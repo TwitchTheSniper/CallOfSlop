@@ -5,33 +5,13 @@
 # A ship being designed goes in with --only; list it here once its look is settled.
 
 # Ships
-Dibber Lander
-Docket Tug
-Dray Container Hauler
-Grapnel Salvage Tug
-Haywain Hauler
 Limpet
-Magpie Mining Ship
-Packet Spine Freighter
-Roamer
-Rust Bucket
-Satchel Courier
 Shuttle
 Zero Day Frigate
 Zero Day Frigate (crewed)
 
 # Part sections
-Dibber lander
-Docket tug
-Dray hauler
-Grapnel salvage tug
-Haywain hauler
 Limpet
-Magpie miner
-Packet freighter
-Roamer
-Rust bucket
-Satchel courier
 Ship fittings
 Shuttle
 Zero Day frigate

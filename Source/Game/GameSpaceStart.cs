@@ -4,7 +4,7 @@ using CallOfSlop.Space;
 namespace CallOfSlop;
 
 /// <summary>
-/// A start aboard a ship in orbit (docs/story/STARTS.md "A ship start"; the rust bucket: Story/Starts/RustBucket.json). An
+/// A start aboard a ship in orbit (docs/story/STARTS.md "A ship start"; the Interactions start: Story/Starts/Interactions.json). An
 /// opening whose <c>"ship"</c> names a blueprint builds it out past the sky's edge over the start, going round at the speed
 /// of a circular orbit, and everyone wakes standing in its frame at the opening's <c>"wake"</c> spots (the ship's own metres).
 /// The next space tick makes it a ship of the system's flight (GameSpaceLaunch.cs), and the people in it go round with it,

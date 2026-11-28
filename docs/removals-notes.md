@@ -1,3 +1,24 @@
+# The old generated ships (2026-11-28)
+
+Karl, 2026-11-28 (the audit of what steers sessions): "Delete the old generator completely, the new one is the standard", then "Keep
+the Zero Day in relation to Twitch's production system building. The starts etc. can be removed." Ships are made in the Ship Designer
+(docs/sandbox/SHIP-DESIGNER.md) since 2026-11-26.
+
+- **Removed:** the Rust Bucket, Magpie, Roamer, Dray, Packet, Haywain, Satchel, Dibber, Grapnel, Docket and Cloche: their part kit
+  generators (`HaulerParts`, `FreighterParts`, `HaywainParts`, `CourierParts`, `DibberParts`, `GrapnelParts`, `TugParts`, `ClocheParts`
+  whole; `ShipParts`, `MinerParts` and `RoamerParts` cut down), their part folders, blueprints, module designs (Module Rust Drive and
+  Rust Engine Block, Module Magpie Drive and Reactor), Assembler rows, docs (`docs/sandbox/constructs/` ship, miner, hauler, freighter,
+  haywain, dibber, cloche, courier, tug, grapnel, roamer), animation files and the `ship-design` skill; the Rust bucket, Magpie and
+  Zero Day frigate starts and their openings.
+- **Kept:** the Zero Day frigate with its Shuttle and Limpet (the Zero Day works build it); the generic fittings the old generators
+  made and other blueprints use: RCS Thruster, Heavy RCS Thruster, Ship Toilet, Ship Basin, Shower Stall, Ship Galley Range, Ship Mess
+  Table, Worn Flight Couch, Grow Rack 2m, Ship Engine Block (`ShipParts`), Magpie Power Plant and Drill Dock (`MinerParts`), Roamer
+  Stair (`RoamerParts`); the Module Long Range Sensor design.
+- **Moved:** the Interactions start and the station haulers (Crew/Stations.json) fly the Zero Day Frigate as a stand-in until a Ship
+  Designer hauler replaces it; the built-in start and the default are On the ground. The dev checks' default ships (`--ride-check`,
+  `--skin-check`, `--stress-check`, the escort check's miner) are the Zero Day Frigate and the Shuttle.
+- **Saves:** no compatibility (Karl, 2026-11-22 and 2026-11-26); tools/MIGRATING.md says so.
+
 # Sawmill tiers (2026-11-24)
 
 The Sawmill became a block machine (plan PR 3: docs/sandbox/constructs/production.md "The Sawmill"), so its tiers went:

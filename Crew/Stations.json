@@ -41,24 +41,24 @@
   // (three times that off a station while it docks); the hauler waits up to two minutes past its "wait" for them before a leg. A lost escort
   // is replaced at the hauler's next station a minute on. The Traders' Zero Day is the placeholder escort.
   "haulers": [
-    { "power": "Traders", "ship": "Magpie Mining Ship", "count": 1, "from": "Caledon Highport", "to": "Glacier Watch", "goods": ["iron ore", "copper ore"], "back": ["steel"], "wait": 30, "needs": true,
+    { "power": "Traders", "ship": "Zero Day Frigate", "count": 1, "from": "Caledon Highport", "to": "Glacier Watch", "goods": ["iron ore", "copper ore"], "back": ["steel"], "wait": 30, "needs": true,
       "escort": { "ship": "Zero Day Frigate", "count": 1, "gap": 150 } },
-    { "power": "Traders", "ship": "Magpie Mining Ship", "count": 1, "from": "Cinder Fuel Depot", "to": "Caledon Highport", "goods": ["hydrogen", "helium"], "back": ["metal"], "wait": 30, "needs": true,
+    { "power": "Traders", "ship": "Zero Day Frigate", "count": 1, "from": "Cinder Fuel Depot", "to": "Caledon Highport", "goods": ["hydrogen", "helium"], "back": ["metal"], "wait": 30, "needs": true,
       "escort": { "ship": "Zero Day Frigate", "count": 1, "gap": 150 } },
-    { "power": "Traders", "ship": "Magpie Mining Ship", "count": 1, "from": "Caledon Highport", "to": "Slopolis Exchange", "goods": ["copper ore", "gold ore"], "back": ["circuits"], "wait": 30, "needs": true,
+    { "power": "Traders", "ship": "Zero Day Frigate", "count": 1, "from": "Caledon Highport", "to": "Slopolis Exchange", "goods": ["copper ore", "gold ore"], "back": ["circuits"], "wait": 30, "needs": true,
       "escort": { "ship": "Zero Day Frigate", "count": 1, "gap": 150 } },
     // Hexkey Orbital's supply (Karl, 2026-11-21): furniture from the flat-pack works at Slopolis Exchange, in the ship's Storage Volumes, by what
-    // the store is short of ("parts": true), in the Packet Spine Freighter's standard containers (Karl, 2026-11-21: the new Traders ship as the placeholder).
-    { "power": "Traders", "ship": "Packet Spine Freighter", "count": 3, "from": "Slopolis Exchange", "to": "Hexkey Orbital", "goods": [], "back": [], "wait": 30, "parts": true,
+    // the store is short of ("parts": true), in a stand-in ship's holds (the Zero Day since the Packet Spine Freighter went, 2026-11-28; a Ship Designer hauler replaces it).
+    { "power": "Traders", "ship": "Zero Day Frigate", "count": 3, "from": "Slopolis Exchange", "to": "Hexkey Orbital", "goods": [], "back": [], "wait": 30, "parts": true,
       "escort": { "ship": "Zero Day Frigate", "count": 1, "gap": 150 } },
     // The Farmers' food runs (economy step 6): produce out to the Highport and Glacier Watch, water home (no escorts: the Farmers don't fight).
-    { "power": "Farmers", "ship": "Magpie Mining Ship", "count": 1, "from": "Caledon Granary", "to": "Caledon Highport", "goods": ["produce"], "back": ["water"], "wait": 30 },
-    { "power": "Farmers", "ship": "Magpie Mining Ship", "count": 1, "from": "Caledon Granary", "to": "Glacier Watch", "goods": ["produce"], "back": ["water"], "wait": 30 },
+    { "power": "Farmers", "ship": "Zero Day Frigate", "count": 1, "from": "Caledon Granary", "to": "Caledon Highport", "goods": ["produce"], "back": ["water"], "wait": 30 },
+    { "power": "Farmers", "ship": "Zero Day Frigate", "count": 1, "from": "Caledon Granary", "to": "Glacier Watch", "goods": ["produce"], "back": ["water"], "wait": 30 },
     // The Militia's fuel run (economy step 9): Glacier Watch buys its hydrogen at the Traders' Cinder Fuel Depot in its own hauler.
-    { "power": "Militia", "ship": "Magpie Mining Ship", "count": 1, "from": "Glacier Watch", "to": "Cinder Fuel Depot", "goods": [], "back": ["hydrogen"], "wait": 30 },
+    { "power": "Militia", "ship": "Zero Day Frigate", "count": 1, "from": "Glacier Watch", "to": "Cinder Fuel Depot", "goods": [], "back": ["hydrogen"], "wait": 30 },
     // The Militia's steel run (2026-11-22, Karl: "make far more steel" for Hexkey's furniture): Glacier Watch's steel to the flat-pack works
     // at Slopolis Exchange over Glacier's moon, with what else Slopolis is short of that the Watch sells (its water).
-    { "power": "Militia", "ship": "Magpie Mining Ship", "count": 4, "from": "Glacier Watch", "to": "Slopolis Exchange", "goods": ["steel", "water"], "back": [], "wait": 30, "needs": true }
+    { "power": "Militia", "ship": "Zero Day Frigate", "count": 4, "from": "Glacier Watch", "to": "Slopolis Exchange", "goods": ["steel", "water"], "back": [], "wait": 30, "needs": true }
   ],
   // Stations come and go (economy step 11b; Karl, 2026-11-22: "stations are dynamic: powers invest where needed, pay build and upkeep;
   // underused ones are sold, else decommissioned"; Game/GameStationLife.cs, docs/sandbox/constructs/station.md "Stations come and go").
@@ -78,7 +78,7 @@
   // ledger counts (a hub moves them for nothing). A station for sale may be bought by a player faction too (neutral or allied space).
   "stationRules": {
     "payback": 72, "window": 6, "saleAfter": 6, "closeAfter": 6, "salvageFor": 6, "saleListed": true,
-    "builders": 2, "builderShip": "Magpie Mining Ship", "haulSave": 0.1, "labourShare": 0.05, "salePrice": 0.5, "salvageShare": 0.25, "saleBelow": 0.5, "holdAfter": 24,
+    "builders": 2, "builderShip": "Zero Day Frigate", "haulSave": 0.1, "labourShare": 0.05, "salePrice": 0.5, "salvageShare": 0.25, "saleBelow": 0.5, "holdAfter": 24,
     "billScale": 0.25, "maxNew": 8, "upkeep": { "hydrogen": 40 }, "labour": 10,
     "hubShare": 0.05, "growAfter": 4, "storageStep": 0.25, "maxStorage": 4, "storageBill": { "steel": 300 },
     "maxBerths": 4, "berthBill": { "steel": 200, "metal": 100 }
@@ -99,7 +99,7 @@
         { "good": "water", "buy": 0.13, "sell": 0.2, "stock": 1000, "most": 10000, "uses": 30, "want": 2000 },
         { "good": "produce", "buy": 0.45, "sell": 0.65, "stock": 500, "most": 4000, "uses": 20, "want": 1000 }
       ],
-      "route": { "ship": "Magpie Mining Ship", "count": 1, "goods": ["hydrogen", "water", "produce"], "back": ["iron ore", "copper ore", "gold ore", "levite ore"] } },
+      "route": { "ship": "Zero Day Frigate", "count": 1, "goods": ["hydrogen", "water", "produce"], "back": ["iron ore", "copper ore", "gold ore", "levite ore"] } },
     { "kind": "Fuel Depot", "blueprint": "Caledon Highport", "orbit": 35, "expect": 1200, "for": ["refinery"],
       "upkeep": { "hydrogen": 40 }, "labour": 12,
       "goods": [
@@ -109,7 +109,7 @@
         { "good": "iron ore", "buy": 0.14, "sell": 0.2, "stock": 0, "most": 40000 },
         { "good": "metal", "buy": 0.6, "sell": 0.85, "stock": 500, "most": 8000, "uses": 40, "want": 2000 }
       ],
-      "route": { "ship": "Magpie Mining Ship", "count": 1, "goods": ["metal"], "back": ["hydrogen", "helium", "iron ore"] } },
+      "route": { "ship": "Zero Day Frigate", "count": 1, "goods": ["metal"], "back": ["hydrogen", "helium", "iron ore"] } },
     { "kind": "Exchange", "blueprint": "Caledon Highport", "orbit": 40, "expect": 1500, "for": ["spaceport"],
       "upkeep": { "hydrogen": 40, "produce": 20 }, "labour": 15,
       "goods": [
@@ -121,7 +121,7 @@
         { "good": "water", "buy": 0.13, "sell": 0.2, "stock": 2000, "most": 20000, "uses": 40, "want": 4000 },
         { "good": "produce", "buy": 0.45, "sell": 0.65, "stock": 1000, "most": 6000, "uses": 40, "want": 2000 }
       ],
-      "route": { "ship": "Magpie Mining Ship", "count": 2, "goods": ["hydrogen", "water", "produce", "steel"], "back": ["iron ore"] } }
+      "route": { "ship": "Zero Day Frigate", "count": 2, "goods": ["hydrogen", "water", "produce", "steel"], "back": ["iron ore"] } }
   ],
   "stations": [
     {

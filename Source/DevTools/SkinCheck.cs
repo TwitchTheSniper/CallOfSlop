@@ -16,7 +16,7 @@ public static class SkinCheck
     public static int Cli(string[] args)
     {
         string Arg(string name, string def) => args.SkipWhile(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() ?? def;
-        const string All = "Rust Bucket,Zero Day Frigate,Magpie Mining Ship,Dray Container Hauler,Shuttle";
+        const string All = "Zero Day Frigate,Shuttle";
         var names = Arg("--skin-check", All);
         if (names.StartsWith("--"))
             names = All;
