@@ -414,6 +414,8 @@ public static partial class DesignSlice
         {
             var step = Math.Min(s.Length, most);
             var min = AutoMin(step);
+            if (step + min > most) // (an end piece may be up to step + min long: keep it within the largest piece)
+                step = most - min;
             for (var i = 0; i < zs.Count - 1; i++)
             {
                 double a = zs[i], b = zs[i + 1];

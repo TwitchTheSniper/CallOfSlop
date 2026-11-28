@@ -84,6 +84,8 @@ public static class SliceCheck
             }
             made++;
         }
+        if (d.Stacked && d.Decks.Count > 0)
+            Console.WriteLine("[slice]   decks: not sliced on a stacked design");
         var deckMade = 0;
         foreach (var g in r.Decks.GroupBy(x => x.Deck))
             Console.WriteLine($"[slice]   deck {g.Key + 1}: {g.Count()} strips, {g.Select(x => (x.Band, x.Copy)).Distinct().Count()} bands, widest {g.Max(x => x.L) / 100.0:0.00} m, cut corners on {g.Count(x => x.Corners.Count > 0)}, fit {string.Join(", ", g.GroupBy(x => x.Fits.Length == 0 ? "(none)" : x.Fits).Select(x => x.Key + " " + x.Count()))}");
