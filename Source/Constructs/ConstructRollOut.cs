@@ -392,7 +392,15 @@ public static class ConstructRollOut
         var at0 = Vector3.Dot((lo + hi) * 0.5f - s, dir);
         var at1 = MathF.Max(half + 0.3f, len - half);
         if (OntoPad(c, k, s, dir, half) is { } onPad)
+        {
+            // (a pad that has no room for it now: it waits in the tunnel. Pieces on a pad are its stock, not bodies, so the check for
+            // something lying in the way below never sees them: a ship slicer's 18 m deck piece rolled out over a skin on the Works II main
+            // pad, wasn't taken in ("pad full") and lay over the skin, so neither was ever fitted, 2026-11-28)
+            var pad = ConstructPads.Owner(c, c.Routes[k].To);
+            if (b.PartCount == 1 && world.StoreOf(c, pad) is { } ps && ConstructConveyor.RackCheck(c, pad, ps, b.DefOf(0)) == 4)
+                return;
             at1 = MathF.Max(at1, onPad); // (a run that ends butted on a pad: on over its deck, where the pad takes it in, Sean 2026-11-27)
+        }
         if (at1 <= at0 + 0.05f)
             return;
         // It is lifted onto the run's line first if it lies lower (settled on the bed's platen between the rollers).
