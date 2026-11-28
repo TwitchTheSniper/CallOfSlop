@@ -522,10 +522,37 @@ public static class DesignArmour
             m.Frame(s[0], s[1], s[2], x, n, along);
             var (baseTop, barrelTop, head0) = RamHeights(hw, len);
             m.Frustum(Math.Max(baseTop + 0.02, barrelTop - RamTravel - 0.05), hw * 0.45, head0 + 0.01, hw * 0.45, 12, PieceKinds.Pale, cap0: false); // (the chrome rod)
-            m.Box(-hw * 1.4, head0, -hw * 1.4, hw * 1.4, len - 0.002 - PanelRise, hw * 1.4, PieceKinds.Armour); // (its head, under the panels)
+            m.Box(-hw * 1.4, head0, -hw * 1.4, hw * 1.4, Math.Max(head0 + 0.02, HeadTop(g, s, n, along, x, u, v, hw * 1.4, off, len)), hw * 1.4, PieceKinds.Armour); // (its head, under the panels)
         }
         m.World();
     }
+
+    /// <summary>
+    /// How high a ram's flat head may reach along its axis and stay under the plate's inner panels all over its square of half side
+    /// <paramref name="half"/>: the panels' lowest point over that square, less a few millimetres. A plate bent round the hull curves away
+    /// from a flat head, so a head as high as the panels at its middle came through them at its edges (Karl, 2026-11-28: dark shards under
+    /// a changed plate).
+    /// </summary>
+    private static double HeadTop(Grid g, double[] s, double[] n, double[] along, double[] x, double u, double v, double half, double off, double len)
+    {
+        var top = len - PanelRise - HeadClear;
+        // Sample the panels' face (as drawn: the grid's points, bilinear between them) over shares a little wider than the head.
+        double du = 1.5 * half / Math.Max(0.2, g.Arc), dv = 1.5 * half / Math.Max(0.2, g.Len);
+        const int Steps = 32;
+        for (var a = 0; a <= Steps; a++)
+            for (var b = 0; b <= Steps; b++)
+            {
+                var q = g.Lerp(Math.Clamp(u + du * (2.0 * a / Steps - 1), 0, 1), Math.Clamp(v + dv * (2.0 * b / Steps - 1), 0, 1), off - PanelRise);
+                var r = Sub(q, s);
+                if (Math.Abs(Dot(r, x)) > half + 0.1 || Math.Abs(Dot(r, along)) > half + 0.1) // (a little past its edge too: between samples)
+                    continue;
+                top = Math.Min(top, Dot(r, n) - HeadClear);
+            }
+        return top;
+    }
+
+    /// <summary>How far a ram's head stays under the inner panels (m): clear of them, not a face sharing their plane.</summary>
+    private const double HeadClear = 0.004;
 
     /// <summary>A ram's frame at shares (u, v): its foot on the skin itself, its axis the plate's normal there, and its height L from the skin
     /// to the plate's back along that axis (the stand-off where the plate follows the hull; more or less where it doesn't).</summary>
