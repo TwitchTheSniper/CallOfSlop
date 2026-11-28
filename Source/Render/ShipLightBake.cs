@@ -110,18 +110,30 @@ public static class ShipLightBake
     }
 
     /// <summary>Bakes <paramref name="input"/> on the thread pool.</summary>
-    public static Task<Grid?> Start(Input input) => Task.Run(() =>
+    public static Task<Grid?> Start(Input input)
     {
-        try
+        Interlocked.Increment(ref Running);
+        return Task.Run(() =>
         {
-            return Bake(input);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[shiplight] \"{input.Name}\": the bake failed: {ex.Message}");
-            return null;
-        }
-    });
+            try
+            {
+                return Bake(input);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[shiplight] \"{input.Name}\": the bake failed: {ex.Message}");
+                return null;
+            }
+            finally
+            {
+                Interlocked.Decrement(ref Running);
+                Interlocked.Increment(ref Finished);
+            }
+        });
+    }
+
+    /// <summary>Bakes running now, and finished since the start (a window shot waits for them: "wait bake").</summary>
+    public static int Running, Finished;
 
     public static Grid? Bake(Input input)
     {
@@ -370,7 +382,7 @@ public static class ShipLightBake
 
     /// <summary>
     /// How much of the lamp's line <paramref name="p"/> sees, 0 to 1: the line cut into pieces (about 40 cm, at most 16), one ray to a
-    /// jittered point on each, each weighed by the angle it fills from <paramref name="p"/> (what it gives of the line's light).
+    /// point at the middle of each (the same for every cell: no speckle), each weighed by the angle it fills from <paramref name="p"/> (what it gives of the line's light).
     /// </summary>
     private static float Visible(Lamp lamp, Vector3 p, Bvh bvh, ref long rays)
     {
@@ -386,7 +398,6 @@ public static class ShipLightBake
         var t = Vector3.Dot(p - lamp.At, ax);
         var dp = MathF.Max((p - lamp.At - ax * t).Length(), 0.05f);
         var k = Math.Clamp((int)MathF.Ceiling(2f * hl / 0.4f), 2, 16);
-        var jit = Hash(p);
         // Each piece's weight first (the angle it fills), then its rays in an order spread along the line (every fourth piece first):
         // once the first four agree, seen or hidden, the rest are taken to as well (open air and the far side of a wall: most cells).
         Span<float> w = stackalloc float[16];
@@ -411,7 +422,7 @@ public static class ShipLightBake
                 if (cast >= 4 && (hits == 0 || hits == cast))
                     return hits == 0 ? 1f : 0f;
                 float u0 = -hl + 2f * hl * s / k, u1 = -hl + 2f * hl * (s + 1) / k;
-                var u = u0 + (u1 - u0) * ((jit + s * 0.618034f) % 1f);
+                var u = (u0 + u1) * 0.5f; // (each piece's middle, the same for every cell: a jitter a cell made speckle where pieces were part hidden)
                 rays++;
                 cast++;
                 if (bvh.Blocked(p, lamp.At + ax * u + face))
@@ -420,14 +431,6 @@ public static class ShipLightBake
                     seen += w[s];
             }
         return seen / all;
-    }
-
-    private static float Hash(Vector3 p)
-    {
-        var h = (uint)(int)(p.X * 7919f) * 73856093u ^ (uint)(int)(p.Y * 7919f) * 19349663u ^ (uint)(int)(p.Z * 7919f) * 83492791u;
-        h ^= h >> 13;
-        h *= 0x5bd1e995u;
-        return (h >> 8) / 16777216f;
     }
 
     /// <summary>RGB9E5 (GL_UNSIGNED_INT_5_9_9_9_REV): a shared exponent, 9 bits a channel.</summary>

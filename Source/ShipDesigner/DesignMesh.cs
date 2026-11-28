@@ -223,6 +223,17 @@ public sealed class DesignMesh
     /// <summary>The mesh as JSON; with a key (the page's cache: the same key is the same mesh), that first as "k".</summary>
     public void Write(StringBuilder sb, string? key = null)
     {
+        if (key != null && BuildContext.Current.Deltas)
+        {
+            // The web page's form (Phase 3 b, 2026-11-28): positions as little-endian float32 and colours as bytes, each in base64 ("pb",
+            // "cb"), not as decimal text, and only a key once the page holds it (DesignSession.Answer trims it to {"k"}).
+            var f = new float[P.Count];
+            for (var i = 0; i < f.Length; i++)
+                f[i] = (float)P[i];
+            sb.Append("{\"k\":\"").Append(key).Append("\",\"pb\":\"").Append(Convert.ToBase64String(System.Runtime.InteropServices.MemoryMarshal.AsBytes(f.AsSpan())))
+                .Append("\",\"cb\":\"").Append(Convert.ToBase64String(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(C))).Append("\"}");
+            return;
+        }
         sb.Append(key is null ? "{\"p\":[" : "{\"k\":\"" + key + "\",\"p\":[");
         for (var i = 0; i < P.Count; i++)
         {

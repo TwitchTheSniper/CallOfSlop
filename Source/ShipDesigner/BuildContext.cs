@@ -30,6 +30,15 @@ public sealed class BuildContext
     /// <summary>The panel size the last cladding build used when it had to raise it to fit the cap; 0 when the body's own size fitted.</summary>
     public double CladFitSize;
 
+    /// <summary>
+    /// The web page's answers (Phase 3 b): keyed meshes go as base64 buffers (<see cref="DesignMesh.Write"/>), and a mesh whose key the last
+    /// answer sent goes as its key alone (<see cref="Sent"/>). Off for the game's own editor and the dev checks, which read the plain form.
+    /// </summary>
+    public bool Deltas;
+
+    /// <summary>The keyed meshes the last answer carried (the page holds them until the next: index.html's take).</summary>
+    internal HashSet<string> Sent = [];
+
     // ---- the caches (DesignSceneCache.cs says what each holds and what its key is made of); each has a cap where it is filled
     internal readonly Dictionary<(int, int), (string Key, string Json)> Meshes = [];
     internal readonly Dictionary<string, (string Key, string Json)> Parts = [];

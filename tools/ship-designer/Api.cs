@@ -5,7 +5,7 @@ namespace CallOfSlop.ShipDesigner;
 /// <summary>What the page calls: the game's own <see cref="DesignSession"/>, which the in-game editor uses too.</summary>
 public static partial class Api
 {
-    private static readonly DesignSession _s = new();
+    private static readonly DesignSession _s = new() { Deltas = true }; // (meshes as buffers, and as their key alone once sent: index.html's take)
 
     public static void Main() { }
 
@@ -17,6 +17,9 @@ public static partial class Api
 
     [JSExport]
     public static string Undo() => _s.Undo();
+
+    [JSExport]
+    public static string Full() => _s.Full();
 
     [JSExport]
     public static string Redo() => _s.Redo();
