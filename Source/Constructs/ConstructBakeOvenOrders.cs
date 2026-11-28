@@ -42,7 +42,7 @@ public static partial class ConstructBakeOven
     /// <summary>Server: will this oven take the order? Null, or why not (<paramref name="say"/> false: <see cref="No"/>, its own checks making no text).</summary>
     public static string? OrderRefusal(ConstructWorld world, Construct c, int part, ConstructPartDef d, in WorkOrder o, bool say = true)
     {
-        if (o.IsPiece || o.Name != null && !o.IsSub && !o.IsMade || BakeKits.OvenDef(o) is not { } made)
+        if (o.IsPiece || o.Name != null && !o.IsSub && !o.IsMade && !o.IsSkin || BakeKits.OvenDef(o) is not { } made)
             return !say ? No : $"the {d.Name} bakes parts made from kits: {ConstructCrafting.NameOf(o)} isn't one";
         if (!BakeKits.Bakes(made) || BakeKits.PrintOfOrder(made) == null)
             return !say ? No : $"the {made.Name} isn't made from a kit: an oven bakes only what Constructs/BakeKits.json and Constructs/BakeKits/ list";
@@ -56,7 +56,7 @@ public static partial class ConstructBakeOven
             return !say ? No : $"the {d.Name} has no bed: weld Oven Bed Blocks beside it";
         if (BakeKits.MinBedCells(made) is var least and > 0 && asm.W * asm.L < least)
             return !say ? No : $"the {made.Name} bakes on a bed of {least} cells or more (Constructs/BakeKits.json \"bigBed\"): this one has {asm.W * asm.L}";
-        if ((BakeKits.ByRule(made) || o.IsSub) && !BedFits(c, asm, BakeKits.BakeSize(made)))
+        if ((BakeKits.ByRule(made) || o.IsSub || o.IsSkin) && !BedFits(c, asm, BakeKits.BakeSize(made)))
             return !say ? No : $"the {made.Name} kit ({BedLacks(c, asm, BakeKits.BakeSize(made))}) fits no way in this oven's tunnel";
         // A one-piece bake (Sean, 2026-11-28: "Yes, skip the station"): an Extruder whose pieces reach the bed makes its piece, no station.
         if (o.IsSub && BakeKits.SubOf(made) is { } sk && SizeClass(c, part) > sk.Oven)

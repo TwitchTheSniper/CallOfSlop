@@ -230,7 +230,10 @@ public static unsafe partial class Program
         if (args.SkipWhile(a => !a.Equals("--factory-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } factoryCheck)
             return FactoryKit.FactoryCheck.Cli(factoryCheck, args); // a generated factory spawned headless, fed and run: every machine works, the tick stays in budget
         if (args.SkipWhile(a => !a.Equals("--station-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } stationCheck)
+        {
+            SavePaths.Init(args); // (a player's blueprint, such as a sliced design's, is read from the save folder: --save-dir counts)
             return FactoryKit.StationCheck.Cli(stationCheck, args); // a site's Building Station started on a blueprint headless: its bill, then what it waits on
+        }
         if (args.Any(a => a.Equals("--excavator-check", StringComparison.OrdinalIgnoreCase)))
             return VehicleKit.ExcavatorCheck.Cli(args); // the Militia Excavator on a host with terrain and a joined client: digs, slews, loads a hauler (docs/vehiclekit/EXCAVATOR-notes.md)
         if (args.Any(a => a.Equals("--economy-sim", StringComparison.OrdinalIgnoreCase)))

@@ -85,6 +85,9 @@ public static class ConstructPanelFormer
                     ? "no Out Table: weld one on the bed's far end, across from it"
                     : $"its Out Tables cover {asm.OutCells} of the bed's {nAcross} blocks across: weld more beside them";
         }
+        if (HullLoft.IsSectionName(panel.Name) && FlatOf(panel, out var flat) && d.BlockRole == BlockRole.Core
+            && (MathF.Max(flat.Length, flat.Width) > MathF.Max(along, across) + 0.005f || MathF.Min(flat.Length, flat.Width) > MathF.Min(along, across) + 0.005f))
+            return $"a hull skin's blank too large for this bed: it lies flat at {flat.Length:0.##} x {flat.Width:0.##} m, the bed is {MathF.Max(along, across):0.##} x {MathF.Min(along, across):0.##} m"; // (a skin is formed from its flat blank, which lies on the bed: the ship slicer's 4.5 m wide band on a 4 m line former, 2026-11-28)
         if (a <= MathF.Max(along, across) + 0.005f && b <= MathF.Min(along, across) + 0.005f)
             return null;
         if (d.BlockRole != BlockRole.Core)

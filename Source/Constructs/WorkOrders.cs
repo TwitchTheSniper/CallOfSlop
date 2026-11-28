@@ -17,14 +17,15 @@ public struct WorkOrder
     public string? Name; // a formed panel or a lofted hull part by its name, which is its key (HullLoft.Panels.cs): a Panel Former's order; Key holds its material only
 
     public readonly bool IsPiece => Part == ConstructParts.None && Name == null;
-    public readonly bool IsPanel => Name != null && !Pressed.IsName(Name) && !AssembledParts.IsName(Name) && !IsSub;
+    public readonly bool IsPanel => Name != null && !Pressed.IsName(Name) && !AssembledParts.IsName(Name) && !IsSub && !IsSkin;
     public readonly bool IsPressed => Pressed.IsName(Name); // a pressed part by its key (Press phase 4): a Press's order
     public readonly bool IsMade => AssembledParts.IsName(Name); // a run-time rack or ordnance design by its key, Part its id here: an Assembler's order
 
     public readonly bool IsSub => Name != null && Name.StartsWith(BakedParts.Prefix, StringComparison.Ordinal); // a sub-assembly by its baked key, Part its id here: a Bake Oven's order (BakeKits.Subs.cs)
+    public readonly bool IsSkin => BakeKits.IsSkinName(Name); // a plain hull skin an oven hands on to a station it has a way to, Part its id here (BakeKits.Skins.cs)
 
     /// <summary>What makes it: 0 an Extruder or a Former (a piece), 1 an Assembler, a Press or an oven (a catalogue part, a sub-assembly), 2 a Panel Former (a named panel) or a Press (a pressed key).</summary>
-    public readonly int Kind => Name != null && !IsMade && !IsSub ? 2 : Part != ConstructParts.None ? 1 : 0;
+    public readonly int Kind => Name != null && !IsMade && !IsSub && !IsSkin ? 2 : Part != ConstructParts.None ? 1 : 0;
     public readonly int Left => Math.Max(0, Count - Made);
 }
 
@@ -110,6 +111,8 @@ public static class WorkOrders
             return ConstructLaserCutter.Refusal(world, c, part, d, o);
         if (d.IsBakeOven)
             return ConstructBakeOven.OrderRefusal(world, c, part, d, o);
+        if (o.IsSkin)
+            return $"the {d.Name} doesn't make it: {ConstructCrafting.NameOf(o)} is a Bake Oven's order";
         if (o.Name != null && HullLoft.IsCutName(o.Name))
             return $"the {d.Name} cuts nothing: a cut part is a Laser Cutter's order";
         if (o.IsMade && !d.IsAssembler)
@@ -834,12 +837,14 @@ public static class WorkOrders
                     named.Made = r.U16();
                     named.Name = r.Text(ConstructParts.MaxRuntimeName);
                     named.Key = new ExtrusionKey(0, 0, 0, 0, nm, false, ExShape.Section);
-                    if (nm > RecyclingTable.Current.Materials.Length || named.Made > named.Count || !HullLoft.IsFormedName(named.Name) && !HullLoft.IsCutName(named.Name) && !Pressed.IsName(named.Name) && !AssembledParts.IsName(named.Name) && !named.IsSub)
+                    if (nm > RecyclingTable.Current.Materials.Length || named.Made > named.Count || !HullLoft.IsFormedName(named.Name) && !HullLoft.IsCutName(named.Name) && !Pressed.IsName(named.Name) && !AssembledParts.IsName(named.Name) && !named.IsSub && !named.IsSkin)
                         throw new MalformedPacketException("a bad panel order");
                     if (AssembledParts.IsName(named.Name)) // (a rack or design by its key: its id is this process's own)
                         named.Part = (ushort)(AssembledParts.Def(named.Name)?.Id ?? ConstructParts.None);
                     else if (named.IsSub) // (a sub-assembly by its baked key: its id is this process's own, protocol 489)
                         named.Part = (ushort)(BakeKits.SubOrder(named.Name, 1)?.Part ?? ConstructParts.None);
+                    else if (named.IsSkin) // (a skin bake by its key: its id is this process's own)
+                        named.Part = (ushort)(BakeKits.SkinOrder(BakeKits.SkinKey(named.Name)!, 1)?.Part ?? ConstructParts.None);
                     q.Add(named);
                     continue;
                 }
@@ -949,6 +954,8 @@ public static class WorkOrders
                 q.Add(pressed with { Made = Math.Min(pm, pc) }); // (a pressed part's order, Press phase 4: a key this build can't read is left out)
             else if (pc is >= 1 and <= MaxCount && AssembledParts.Order(pn2, pc) is { } byKey)
                 q.Add(byKey with { Made = Math.Min(pm, pc) }); // (a rack or design by its key, its id made again here)
+            else if (pc is >= 1 and <= MaxCount && BakeKits.SkinKey(pn2) is { } skinKey && BakeKits.SkinOrder(skinKey, pc) is { } skin)
+                q.Add(skin with { Made = Math.Min(pm, pc) }); // (an oven's skin bake by its key, its id made again here)
             else if (pc is >= 1 and <= MaxCount && BakeKits.SubOrder(pn2, pc) is { } sub)
                 q.Add(sub with { Made = Math.Min(pm, pc) }); // (a sub-assembly by its baked key)
             else if (pn2.StartsWith(BakedParts.Prefix, StringComparison.Ordinal))

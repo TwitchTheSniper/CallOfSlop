@@ -427,6 +427,12 @@ public static class StationCheck
         foreach (var b in w.Bodies)
             if (b != c)
                 Console.WriteLine($"  a body of {b.PartCount} part(s) ({(b.PartCount > 0 ? b.DefOf(0).Name : "")}) at {b.WorldCom.X:0.0}, {b.WorldCom.Y:0.0}, {b.WorldCom.Z:0.0}");
+        if (ConstructStation.Find(build) is { } held)
+            foreach (var kind in held.Steps.Select(x => x.Part).Distinct())
+                if (ConstructParts.Find(kind) is { } kd)
+                    for (var i = 0; i < c.PartCount; i++)
+                        if (w.StoreOf(c, i) is { } hs && ConstructCrafting.Holds(hs, (ushort)kd.Id) is > 0 and var hn)
+                            Console.WriteLine($"  the {c.DefOf(i).Name} {i} at {c.Parts[i].Pos.X:0}, {c.Parts[i].Pos.Z:0} holds {hn} x {kd.Name}"); // (where the build's pieces lie: a pad, a rack, a hold)
         if (args.Contains("--lifters"))
             for (var i = 0; i < c.PartCount; i++)
                 if (ConstructLifters.DefOf(c, i) != null)

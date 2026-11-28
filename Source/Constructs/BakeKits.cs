@@ -864,7 +864,7 @@ public static partial class BakeKits
     /// <summary>A kit's blueprint by its name, <c>{part} kit</c> (null: not a kit's name).</summary>
     public static ConstructBuild.Blueprint? FindPrint(string name) =>
         !name.EndsWith(KitSuffix, StringComparison.OrdinalIgnoreCase) ? null
-        : FindSubPrint(name) ?? (Names.Length > 0 && !name.StartsWith(BakedParts.Prefix, StringComparison.Ordinal) && ConstructParts.Find(name[..^KitSuffix.Length]) is { } d ? BlueprintOf(d) : null);
+        : FindSubPrint(name) ?? (SkinOfPrint(name) is { } skin ? SkinPrint(skin) : null) ?? (Names.Length > 0 && !name.StartsWith(BakedParts.Prefix, StringComparison.Ordinal) && ConstructParts.Find(name[..^KitSuffix.Length]) is { } d ? BlueprintOf(d) : null);
 
     /// <summary>
     /// The part whose kit a design's hash is, at the turn it was baked (null: none). Every kit at every turn, worked out once. Two parts can

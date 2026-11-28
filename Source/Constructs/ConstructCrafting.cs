@@ -364,13 +364,13 @@ public static class ConstructCrafting
     }
 
     /// <summary>An order's kind as a def here (a piece's def is made the first time its key is asked for), or null.</summary>
-    public static ConstructPartDef? DefOf(in WorkOrder o) => o.Name != null ? (HullLoft.IsFormedName(o.Name) || HullLoft.IsCutName(o.Name) ? ConstructParts.Find(o.Name) : Pressed.IsName(o.Name) ? Pressed.Parse(o.Name) : o.IsMade ? ConstructParts.Get(o.Part) ?? AssembledParts.Def(o.Name) : o.IsSub ? BakedParts.Parse(o.Name) : null) : o.IsPiece ? Extrusion.Def(o.Key) : ConstructParts.Get(o.Part);
+    public static ConstructPartDef? DefOf(in WorkOrder o) => o.Name != null ? (o.IsSkin ? BakeKits.SkinDef(o) : HullLoft.IsFormedName(o.Name) || HullLoft.IsCutName(o.Name) ? ConstructParts.Find(o.Name) : Pressed.IsName(o.Name) ? Pressed.Parse(o.Name) : o.IsMade ? ConstructParts.Get(o.Part) ?? AssembledParts.Def(o.Name) : o.IsSub ? BakedParts.Parse(o.Name) : null) : o.IsPiece ? Extrusion.Def(o.Key) : ConstructParts.Get(o.Part);
 
     /// <summary>"Gear Set", "L-angle 0.2 x 0.2 m, 1 m, metal".</summary>
     public static string NameOf(in WorkOrder o)
     {
         if (o.Name != null)
-            return Pressed.IsName(o.Name) ? Pressed.Label(o.Name) : o.IsMade ? o.Name : o.IsSub ? "sub-assembly " + o.Name : HullLoft.PanelLabel(o.Name);
+            return Pressed.IsName(o.Name) ? Pressed.Label(o.Name) : o.IsMade ? o.Name : o.IsSub ? "sub-assembly " + o.Name : o.IsSkin ? "baked " + HullLoft.PanelLabel(BakeKits.SkinKey(o.Name)!) : HullLoft.PanelLabel(o.Name);
         if (!o.IsPiece)
             return ConstructParts.Get(o.Part)?.Name ?? "part";
         var k = o.Key;

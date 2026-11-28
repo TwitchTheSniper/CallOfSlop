@@ -89,17 +89,19 @@ public static partial class BakeKits
             return ConstructParts.Get(o.Part);
         if (o.IsMade) // (an Ord Rack or ordnance design by its key, phase 5: its kit's, when it has one)
             return (ConstructParts.Get(o.Part) is { } got && got.Name == o.Name ? got : AssembledParts.Def(o.Name)) is { } md && Has(md) ? md : null;
+        if (o.IsSkin)
+            return SkinDef(o); // (a plain hull skin an oven hands on: BakeKits.Skins.cs)
         return o.IsSub && SubOf(o.Name) != null ? ConstructParts.Get(o.Part) ?? BakedParts.Parse(o.Name) : null;
     }
 
     /// <summary>Is this part baked from a kit an oven takes an order for: a kit's part, or a sub-kit's baked part?</summary>
-    public static bool Bakes(ConstructPartDef d) => Has(d) || IsSub(d);
+    public static bool Bakes(ConstructPartDef d) => Has(d) || IsSub(d) || IsSkin(d);
 
     /// <summary>The blueprint an oven's order is built from: a sub-kit's, or the part's whole kit (<see cref="BlueprintOf"/>).</summary>
-    public static ConstructBuild.Blueprint? PrintOfOrder(ConstructPartDef d) => SubOf(d) is { } s ? SubPrint(s) : BlueprintOf(d);
+    public static ConstructBuild.Blueprint? PrintOfOrder(ConstructPartDef d) => SubOf(d) is { } s ? SubPrint(s) : IsSkin(d) ? SkinPrint(d) : BlueprintOf(d);
 
     /// <summary>The sides (m) of what an order bakes: a sub-kit's, else the kit's.</summary>
-    public static Vector3 BakeSize(ConstructPartDef d) => SubOf(d) is { } s ? s.Size : KitSize(d);
+    public static Vector3 BakeSize(ConstructPartDef d) => SubOf(d) is { } s ? s.Size : IsSkin(d) ? d.BoundsMax - d.BoundsMin : KitSize(d);
 
     /// <summary>A sub-kit's blueprint, <c>Baked (#hash) kit</c>: its pieces, the biggest the root. Made once.</summary>
     public static ConstructBuild.Blueprint? SubPrint(SubKit s)

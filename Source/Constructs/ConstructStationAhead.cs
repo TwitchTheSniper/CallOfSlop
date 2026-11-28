@@ -96,7 +96,7 @@ public static partial class ConstructStation
             var lack = j.NextNeed[i] + now - OnOwnPads(world, c, t, def) - Asked(q, def);
             if (lack <= 0 || ConstructParts.Get(def) is not { } d)
                 continue;
-            if (ConstructCrafting.Place(world, c, t, OrderFor(d, lack)) is { } no)
+            if (PlaceKind(world, c, t, d, lack) is { } no)
             {
                 if (j.BayLooks == BayEvery)
                     Console.WriteLine($"[station] body {c.Id} part {t}: the next kit's {d.Name} ({j.NextName}) isn't ordered ahead: {no}");
