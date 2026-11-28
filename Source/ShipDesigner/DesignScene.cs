@@ -171,7 +171,14 @@ public static partial class DesignScene
             var w = Where(h, p);
             if (DesignHangar.OpeningOf(p, w) is { } sized)
                 op = sized;
-            AddCut(w, op.Hx * hs, op.Hz * hs, op.Round, cut);
+            if (pk.Socket == "window" && !op.Round)
+            {
+                // Through the skin along the way its glass is laid (straight out of its room's wall: DesignWindows.PieceRay).
+                var (cw, chx, chz) = PieceCut(d, h, p, pk, w, op.Hx * hs, op.Hz * hs);
+                AddCut(cw, chx, chz, false, cut);
+            }
+            else
+                AddCut(w, op.Hx * hs, op.Hz * hs, op.Round, cut);
         }
         // The mouths of the connections that reach this body: its skin opens into them (Karl, 2026-11-24: one mesh, seen through).
         var mouths = d.Joins.SelectMany(j => j.Mouths(d)).Where(m => m.Hull == h.Id).ToList();
@@ -1492,7 +1499,11 @@ public static partial class DesignScene
         if (Holes)
             foreach (var p in d.Pieces)
                 if (p.Hull == h.Id && (PieceKinds.Find(p.Kind)?.Opening is not null || p.Kind == DesignLightBars.Hull)) // (a hull bar cuts the cladding: DesignLightBars.Cuts)
+                {
                     k.Append('#').Append(p.ToJson().ToJsonString());
+                    if (PieceKinds.Find(p.Kind) is { Socket: "window" } wk) // (its cut runs out of its room's wall: a room moved moves it)
+                        k.Append('>').Append(string.Join(',', PieceRay(d, h, p, wk).Out.Select(v => v.ToString("R"))));
+                }
         // The connections' mouths (their shapes, not their cladding) and the windows' cuts.
         foreach (var j in d.Joins)
             if (j.A.Hull == h.Id || j.B.Hull == h.Id)
