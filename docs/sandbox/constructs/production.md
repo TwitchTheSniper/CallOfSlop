@@ -2670,8 +2670,28 @@ Rules learnt on the Zero Day's 70 pieces (all fitted in about 16 minutes of game
 - An oven takes a skin only standing as the station laid it (`BedFits(..., upright: true)`), lands it squared to the tunnel
   (`Landing`, `Squared`) and holds it still on the hearth (`ConstructRollOut.End`): let go, a curved skin tips off the hearth and the oven
   waits for good ("Off the hearth").
-- Dress is not added yet: the pieces are plain skins. Decks (Sean, 2026-11-28: long wide strips, assembled into a deck as a
-  sub-assembly off the main pads) are the next step.
+- Dress is not added yet: the pieces are plain skins.
+
+**Decks (2026-11-28).** Sean: decks are long wide strips across the ship, assembled into a deck as a sub-assembly off the main pads and
+set into the ship; split fore and aft when too big; and the piece size is the player's choice (smaller pieces take longer but fit the
+works they have). The sent blueprint is `SliceDecks.Blueprint` (`Game/GameSandboxSliceDecks.cs`), the skin plus the decks:
+
+- Each deck (each body copy's) is cut along the ship on its bands' edges into `ceil(length / Deck piece)` runs, as equal as the bands
+  allow (the Slice tab's Deck piece, `SliceSettings.DeckPiece`; 0, "Whole deck, one piece", is one), and one more each time a piece
+  fits no oven's hearth (`MakerRoutes.HearthFor`); the notice says when that added pieces.
+- A piece of two or more strips is a baked part, `Baked (#hash)`, its design the strips where they lie in the first strip's frame
+  (`BakedParts.DesignText`), carried in the blueprint's `"bakedDesigns"` (ahead of its steps; `ConstructBuild.ParseBlueprint` registers
+  them, so the blueprint builds wherever it is read). A one-strip piece is its cut plate. Each is welded freeform on the skin's first
+  piece, turned by `DesignSlice.DeckRot`, after the skin bands that start below its floor. The host accepts only designs of plates
+  (`BakeKits.IsSlicedDesign`: cut plates and plain extruded plates) and keeps them in the world (`KeepBaked`).
+- An oven takes such a part's order as a sub-kit's (`BakeKits.SlicedSub`, worked out from the design on any peer the first time):
+  the line's station builds its strips (the line's Laser Cutters count as its machines, `LineLacks`), the oven bakes it and rolls it
+  out to the main pads, and a rover sets it into the ship. A Laser Cutter's lone cut plate goes as a skin bake.
+- New Horizon (2 decks, `--slice-check "New Horizon" --deck-piece 19`: 6 pieces of 15 to 18 m, all for the big oven): 76 of 76 fitted
+  on Works II. What it took: an oven waits in its tunnel while the pad its run ends on is full (`ConstructRollOut.OutOf`: pieces on a pad
+  are stock, not bodies, so an 18 m deck rolled out over a skin there and neither was taken); a station chooses only rovers whose arm
+  lifts the piece clear of both ends from where they can stand (`Lifts`: a Medium rover 8 m off a far pad never reached a 9.1 m band);
+  and a missing baked piece under a step doesn't hold that step back (`Covers`: it is set in whole from above).
 
 ## Production Showcase
 
