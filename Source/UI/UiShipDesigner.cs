@@ -133,7 +133,7 @@ public sealed partial class Ui
         _sdMode = "hull";
     }
 
-    /// <summary>Main menu > Ship Designer: opens on the design kept last time (shipdesign.json), else the Zero Day.</summary>
+    /// <summary>Main menu > Ship Designer: opens on the design kept last time (shipdesign.json), else the New Horizon template.</summary>
     public void OpenShipDesigner()
     {
         ShipDesignerOpen = true;

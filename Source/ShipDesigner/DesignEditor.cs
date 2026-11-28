@@ -87,7 +87,7 @@ public sealed class DesignEditor
                 Design = ShipDesign.FromJson(Str(o, "json"));
                 return "";
             case "start":
-                Design = DesignTemplates.Start(Str(o, "name", "Zero Day"));
+                Design = DesignTemplates.Start(Str(o, "name", "New Horizon"));
                 return "";
             case "rename":
                 d.Name = Str(o, "name", d.Name).Trim();

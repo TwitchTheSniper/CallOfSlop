@@ -19,12 +19,12 @@ public static class SliceCheck
             var i = Array.FindIndex(args, a => a.Equals(flag, StringComparison.OrdinalIgnoreCase));
             return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[i + 1] : null;
         }
-        var what = Arg("--slice-check") ?? "Zero Day";
+        var what = Arg("--slice-check") ?? "New Horizon";
         string? json = File.Exists(what) ? File.ReadAllText(what) : ShipDesignStore.List().FirstOrDefault(x => x.Name.Equals(what, StringComparison.OrdinalIgnoreCase)).Json;
         ShipDesign d;
         try
         {
-            d = json != null ? ShipDesign.FromJson(json) : DesignTemplates.Start(DesignTemplates.Starts.FirstOrDefault(n => n.Equals(what, StringComparison.OrdinalIgnoreCase)) ?? "Zero Day");
+            d = json != null ? ShipDesign.FromJson(json) : DesignTemplates.Start(DesignTemplates.Starts.FirstOrDefault(n => n.Equals(what, StringComparison.OrdinalIgnoreCase)) ?? "New Horizon");
         }
         catch (FormatException e)
         {

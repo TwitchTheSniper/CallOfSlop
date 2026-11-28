@@ -11,7 +11,7 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Ui
 {
-    private string _shapePick = "Zero Day beam";
+    private string _shapePick = "New Horizon beam";
     private string _newBody = "Main hull";
     private (int Hull, int I)? _shapeFrom; // the station whose cross-section Copy shape remembered
     private int _styleFrom; // the body whose settings Copy settings remembered
