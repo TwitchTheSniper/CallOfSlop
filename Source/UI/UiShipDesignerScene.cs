@@ -252,7 +252,7 @@ public sealed partial class Ui
             _gizmoHull = 0;
             return;
         }
-        var ghost = _vXray || Inside || _pickRoomFor != 0;
+        var ghost = _vXray || Inside || _pickRoomFor != 0 || (_sdMode == "slice" && _sliceDecks);
         var fresh = Arr(S, "hulls").All(h => Has(h, "copies"));
         if (fresh)
             _hullGeo.Clear();

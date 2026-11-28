@@ -32,6 +32,11 @@ public sealed class SliceSettings
     public double Size = 3;
     public bool Snap = true;
     public string Limit = "oven";
+    /// <summary>The panel length (Sean, 2026-11-28 20:55), m: a horizontal strip gets a joint every Length along the ship, a vertical ring is
+    /// split round its girth at about Length; 0 is auto (as long as the largest piece allows). Size and Length together make a grid.</summary>
+    public double Length;
+    /// <summary>Joints along a strip: "stagger" (half a panel on in every other band, like brickwork; the default) or "parallel" (in line).</summary>
+    public string Joints = "stagger";
     public List<SliceCut> Cuts = [];
 
     /// <summary>A limit's size in metres: the long side and the short side a piece laid flat may have.</summary>
@@ -42,11 +47,11 @@ public sealed class SliceSettings
         _ => (20, 6),
     };
 
-    public bool IsDefault => Dir == "h" && Size == 3 && Snap && Limit == "oven" && Cuts.Count == 0;
+    public bool IsDefault => Dir == "h" && Size == 3 && Snap && Limit == "oven" && Length == 0 && Joints == "stagger" && Cuts.Count == 0;
 
     public JsonObject ToJson(ShipDesign d) => new()
     {
-        ["dir"] = Dir, ["size"] = ShipDesign.R(Size), ["snap"] = Snap, ["limit"] = Limit,
+        ["dir"] = Dir, ["size"] = ShipDesign.R(Size), ["snap"] = Snap, ["limit"] = Limit, ["length"] = ShipDesign.R(Length), ["joints"] = Joints,
         ["cuts"] = new JsonArray([.. Cuts.Select(c => (JsonNode)new JsonObject { ["id"] = c.Id, ["hull"] = d.HullIndex(c.Hull), ["dir"] = c.Dir, ["at"] = ShipDesign.R(c.At) })]),
     };
 
@@ -58,6 +63,8 @@ public sealed class SliceSettings
             return s;
         s.Dir = (string?)o["dir"] == "v" ? "v" : "h";
         s.Size = Math.Clamp(ShipDesign.F(o["size"], 3), MinSize, MaxSize);
+        s.Length = ClampLength(ShipDesign.F(o["length"], 0));
+        s.Joints = (string?)o["joints"] == "parallel" ? "parallel" : "stagger";
         s.Snap = (bool?)o["snap"] ?? true;
         s.Limit = Limits.Contains((string?)o["limit"]) ? (string)o["limit"]! : "oven";
         foreach (var c in o["cuts"]?.AsArray() ?? [])
@@ -65,6 +72,9 @@ public sealed class SliceSettings
                 s.Cuts.Add(new SliceCut { Id = (int?)co["id"] is int id && id > 0 && s.Cuts.All(k => k.Id != id) ? id : s.Cuts.Count == 0 ? 1 : s.Cuts.Max(k => k.Id) + 1, Hull = d.Hulls[hi].Id, Dir = (string?)co["dir"] == "h" ? "h" : "v", At = ShipDesign.F(co["at"], 0) });
         return s;
     }
+
+    /// <summary>A panel length as kept: 0 (auto), else MinSize to MaxSize.</summary>
+    public static double ClampLength(double m) => m <= 0 ? 0 : Math.Clamp(m, MinSize, MaxSize);
 
     public int NewCutId() => Cuts.Count == 0 ? 1 : Cuts.Max(k => k.Id) + 1;
 }
@@ -81,7 +91,7 @@ public sealed class SliceSettings
 /// where it passes the largest piece). Hand cuts of both directions cut too.
 /// </para>
 /// </summary>
-public static class DesignSlice
+public static partial class DesignSlice
 {
     /// <summary>A Hull Section key's limits (HullLoft.Section.cs: SectionMinCm, SectionMaxCm, SectionMaxHalfCm, SectionMaxYCm, SectionMaxPoints).</summary>
     public const int KeyMinCm = 50, KeyMaxCm = 3200, KeyMaxHalfCm = 1600, KeyMaxYCm = 1600, KeyMinPoints = 3, KeyMaxPoints = 8;
@@ -119,6 +129,8 @@ public static class DesignSlice
         public List<Line> Lines = [];
         /// <summary>Runs left unsliced, with the reason (their two end profiles disagree): --slice-check prints them.</summary>
         public List<string> Skipped = [];
+        /// <summary>The decks' strips (DesignSliceDecks.cs).</summary>
+        public List<DeckStrip> Decks = [];
         public int TooBig => Pieces.Count(p => p.Fits.Length == 0);
     }
 
@@ -174,10 +186,10 @@ public static class DesignSlice
                         {
                             var (p0, p1) = groups[gi];
                             // A ring's girth (vertical) or a strip's height (horizontal) past the limit's short side: split by facets.
-                            foreach (var (q0, q1) in SplitGirth(eah, eay, ebh, eby, p0, p1, limShort))
+                            foreach (var (q0, q1) in SplitGirth(eah, eay, ebh, eby, p0, p1, s.Dir == "v" && s.Length > 0 ? Math.Min(limShort, s.Length) : limShort))
                             {
                                 // Joints along: a horizontal strip passing the limit's long side, staggered band to band.
-                                var along = s.Dir == "h" ? Joints(zs, lim, gi) : zs;
+                                var along = s.Dir == "h" ? Joints(zs, lim, gi, s, h.Front) : zs;
                                 for (var j = 0; j < along.Count - 1; j++)
                                 {
                                     if (r.Pieces.Count >= MaxPieces)
@@ -209,6 +221,7 @@ public static class DesignSlice
         foreach (var c in s.Cuts)
             if (d.Hull(c.Hull) is not null)
                 r.Lines.Add(new(c.Hull, c.Dir, c.At, c.Id));
+        Decks(d, r);
         return r;
     }
 
@@ -388,11 +401,31 @@ public static class DesignSlice
         return outList;
     }
 
-    /// <summary>A strip's joints along: its cut points, with extra joints where a stretch passes the longest piece, half a step on in every other band.</summary>
-    private static List<double> Joints(List<double> zs, double most, int band)
+    /// <summary>
+    /// A strip's joints along: its cut points, with extra joints where a stretch passes the longest piece, or every panel length on a grid
+    /// from the body's front; staggered, every other band's joints are half a step on.
+    /// </summary>
+    private static List<double> Joints(List<double> zs, double most, int band, SliceSettings s, double front)
     {
         var outList = new List<double> { zs[0] };
         most = Math.Min(most, KeyMaxCm / 100.0);
+        var stagger = s.Joints != "parallel" && band % 2 == 1;
+        if (s.Length > 0)
+        {
+            var step = Math.Min(s.Length, most);
+            var min = AutoMin(step);
+            for (var i = 0; i < zs.Count - 1; i++)
+            {
+                double a = zs[i], b = zs[i + 1];
+                var start = front + (stagger ? step / 2 : 0);
+                var k0 = Math.Ceiling((a - start) / step + 1e-9);
+                for (var z = start + k0 * step; z < b - min + 1e-9; z += step)
+                    if (z - outList[^1] >= min - 1e-9)
+                        outList.Add(z);
+                outList.Add(b);
+            }
+            return outList;
+        }
         for (var i = 0; i < zs.Count - 1; i++)
         {
             double a = zs[i], b = zs[i + 1];
@@ -400,7 +433,7 @@ public static class DesignSlice
             if (n > 1)
             {
                 var step = (b - a) / n;
-                var off = band % 2 == 1 ? step / 2 : 0;
+                var off = stagger ? step / 2 : 0;
                 if (off > 0 && step / 2 >= MinPiece)
                 {
                     // Staggered: a half piece at the start, whole ones, a half at the end (each under the limit).
@@ -534,13 +567,15 @@ public static class DesignSlice
 
     private static (string Key, string Json)? _json;
 
-    /// <summary>The scene's slices, kept while the bodies' shapes and the slice settings stay the same (one entry: every designer
+    /// <summary>The scene's slices, kept while the bodies' shapes and the slice settings stay the same (bodies' shapes, decks' floors and the settings; one entry: every designer
     /// answer carries it, a drag tick of a room or a piece too, and the Zero Day takes about 40 ms to slice).</summary>
     public static void Json(ShipDesign d, StringBuilder sb)
     {
         var k = new StringBuilder(d.Stacked ? "S" : "A").Append(d.Slice.ToJson(d).ToJsonString());
         foreach (var h in d.Hulls)
             k.Append('|').Append(h.ShapeKey());
+        foreach (var dk in d.Decks) // (the deck strips: DesignSliceDecks.cs)
+            k.Append('/').Append(ShipDesign.R(dk.Floor)).Append(',').Append(dk.Hull);
         var key = k.ToString();
         if (_json is not { } c || c.Key != key)
         {
@@ -556,7 +591,7 @@ public static class DesignSlice
         var s = d.Slice;
         var r = Slice(d);
         var (l, w) = SliceSettings.LimitSize(s.Limit);
-        sb.Append("{\"dir\":").Append(DesignScene.Q(s.Dir)).Append(",\"size\":").Append(ShipDesign.S(s.Size)).Append(",\"snap\":").Append(s.Snap ? "true" : "false")
+        sb.Append("{\"dir\":").Append(DesignScene.Q(s.Dir)).Append(",\"size\":").Append(ShipDesign.S(s.Size)).Append(",\"snap\":").Append(s.Snap ? "true" : "false").Append(",\"length\":").Append(ShipDesign.S(s.Length)).Append(",\"joints\":").Append(DesignScene.Q(s.Joints))
           .Append(",\"limit\":").Append(DesignScene.Q(s.Limit)).Append(",\"limitSize\":[").Append(ShipDesign.S(l)).Append(',').Append(ShipDesign.S(w)).Append("],\"cuts\":[");
         for (var i = 0; i < s.Cuts.Count; i++)
         {
@@ -586,7 +621,9 @@ public static class DesignSlice
             Mesh(p, sb);
             sb.Append('}');
         }
-        sb.Append("],\"count\":").Append(r.Pieces.Count).Append(",\"tooBig\":").Append(r.TooBig).Append('}');
+        sb.Append("],\"count\":").Append(r.Pieces.Count).Append(",\"tooBig\":").Append(r.TooBig).Append(",\"decks\":");
+        DecksJson(r, sb);
+        sb.Append(",\"deckCount\":").Append(r.Decks.Count).Append('}');
     }
 
     /// <summary>A cut's place from hull-local (as kept) to design metres (as the scene and the commands give it): a height adds the body's y, a z its z.</summary>
