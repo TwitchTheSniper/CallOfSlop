@@ -1147,9 +1147,62 @@ public sealed class DesignEditor
                         p.Room = 0;
             }
                 return "";
+            // ---- slicing into production pieces (DesignSlice.cs; Sean, 2026-11-28). A cut's "at" is in design metres.
+            case "setSlice":
+            {
+                var sl = d.Slice;
+                if (o["dir"] is not null) sl.Dir = Str(o, "dir") == "v" ? "v" : "h";
+                if (o["size"] is not null) sl.Size = Math.Clamp(D(o, "size"), SliceSettings.MinSize, SliceSettings.MaxSize);
+                if (o["snap"] is not null) sl.Snap = (bool)o["snap"]!;
+                if (o["limit"] is not null)
+                {
+                    if (!SliceSettings.Limits.Contains(Str(o, "limit")))
+                        return "the largest piece is oven, ovenXL or section";
+                    sl.Limit = Str(o, "limit");
+                }
+                return "";
+            }
+            case "addCut":
+            {
+                var h = H();
+                if (d.Slice.Cuts.Count >= SliceSettings.MaxCuts)
+                    return $"a design has at most {SliceSettings.MaxCuts} hand cuts";
+                var dir = Str(o, "dir") == "h" ? "h" : "v";
+                var c = new SliceCut { Id = d.Slice.NewCutId(), Hull = h.Id, Dir = dir, At = DesignSlice.FromDesign(d, h.Id, dir, D(o, "at")) };
+                d.Slice.Cuts.Add(c);
+                o["id"] = c.Id;
+                return CutPlace(d, h, c);
+            }
+            case "moveCut":
+            {
+                var c = d.Slice.Cuts.Find(k => k.Id == I(o, "id")) ?? throw new InvalidOperationException("no such cut");
+                c.At = DesignSlice.FromDesign(d, c.Hull, c.Dir, D(o, "at"));
+                return CutPlace(d, d.Hull(c.Hull)!, c);
+            }
+            case "delCut":
+                if (d.Slice.Cuts.RemoveAll(k => k.Id == I(o, "id")) == 0)
+                    return "no such cut";
+                return "";
+            case "resetCuts":
+                d.Slice.Cuts.Clear();
+                return "";
             default:
                 return "unknown command " + op;
         }
+    }
+
+    /// <summary>
+    /// A hand cut kept on its body and clear of the pieces on its skin. Moving off a piece is not an error, so the cut stays; the
+    /// editor's answer has no room for a note, so the scene's cut shows where it went.
+    /// </summary>
+    private static string CutPlace(ShipDesign d, HullBody h, SliceCut c)
+    {
+        if (c.Dir == "v")
+            c.At = Math.Clamp(c.At, h.Front, h.Back);
+        else
+            c.At = Math.Clamp(c.At, h.Ring.Min(s => s.P.Min(q => q.Y)), h.Ring.Max(s => s.P.Max(q => q.Y)));
+        DesignSlice.Clear(d, c);
+        return "";
     }
 
     /// <summary>

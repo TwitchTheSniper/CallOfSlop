@@ -61,6 +61,27 @@ ShipDesigns folder, and the Creative parts menu's Designs tab spawns it (the ope
 Esc, a local reset, death, or walking more than 6 m from the desk (`Program.SandboxDock.cs`). A ship already built is edited at
 a Ship Docking Station instead. It is the way in for slicing a design into production pieces (not built yet).
 
+## Slicing (Sean, 2026-11-28)
+
+A design's skin cut into production pieces: plain Hull Sections (`HullLoft.Section.cs`) the works make (sheet, Panel Former, dress,
+Bake Oven) and a Building Station fits back where they sat. Design page with drawings: https://claude.ai/artifact/PhSEGdPJN19KGxzULiiQoG;
+the three threads' contract: `/mnt/project-files/ship-slicer/CONTRACT.md` (project files). The model is `DesignSlice.cs`:
+
+- Settings in the design file's `"slice"` (written only when not the default, and left out of a spawned ship's hash by `DesignParts.Canon`
+  and of the checks' cache key): bands `h` (strips at a height) or `v` (rings along), the band size, Snap (a horizontal band's edge on
+  the nearest profile corner, or a corner added there), the largest piece (`oven` 20 x 6 m, `ovenXL` 50 x 34 m, `section` 32 m) and the
+  hand cuts (`h` a height, `v` a z, kept hull-local; the commands and the scene give them in design metres). A hand cut slides off any
+  piece on the skin (`DesignSlice.Clear`). Commands: `setSlice`, `addCut`, `moveCut`, `delCut`, `resetCuts`.
+- A Hull Section is one straight loft, so a body is first split into runs of stations whose loft is straight (`DesignSlice.Runs`); every
+  run end is a cut. Inside a run the auto bands go one way; a horizontal strip past the largest piece gets joints, staggered band to band;
+  a ring's girth (or a strip's height) past the largest piece's short side is split by facets. Each side's profile gets the keel's and
+  the spine's middles, as the designer's skin path has them, so port and starboard pieces close the keel and the spine.
+- The scene's `slices` (pieces with key, sizes, the smallest limit each fits, outline and a 2 cm proud mesh; cut lines) and
+  `DesignSlice.Blueprint` (a flat blueprint `NAME (sliced)`, keel bands first, every piece welded freeform onto the first).
+- `--slice-check [NAME|FILE] [--dir h|v] [--size M] [--snap on|off] [--limit ...]` slices headless, makes every key into its part and
+  writes the blueprint to `slice-check.json` beside the DLL. The Zero Day template: 76 pieces horizontal at 3 m, 158 vertical at 4 m, all
+  made, in about 40 ms.
+
 ## Flying a design (Karl, 2026-11-26)
 
 A spawned design flies from its own helm on its own drives and RCS; nothing is turned into the shipped parts. All the mapping
