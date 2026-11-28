@@ -423,7 +423,7 @@ public sealed partial class Game
         return null;
     }
 
-    /// <summary>What the store calls a ship: its power's ("the Traders' Packet Spine Freighter"), a person's, else its blueprint's name.</summary>
+    /// <summary>What the store calls a ship: its power's ("the Traders' Zero Day Frigate"), a person's, else its blueprint's name.</summary>
     private string StoreShipName(Construct c)
     {
         var kind = c.HaulRoute >= 0 && c.HaulRoute < StationMarkets.Haulers.Length && StationMarkets.Haulers[c.HaulRoute].Ship.Length > 0 ? StationMarkets.Haulers[c.HaulRoute].Ship : "ship";
