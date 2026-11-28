@@ -209,6 +209,11 @@ public sealed partial class Ui
 
     private void LeftPanel()
     {
+        if (_sdMode == "slice")
+        {
+            SliceLeftPanel();
+            return;
+        }
         var rooms = Arr(S, "rooms").ToList();
         if (_sdMode == "hull")
         {
@@ -1226,6 +1231,11 @@ public sealed partial class Ui
 
     private void Inspector()
     {
+        if (_sdMode == "slice")
+        {
+            SliceInspector();
+            return;
+        }
         var rooms = Arr(S, "rooms").ToList();
         var stacked = Stacked;
         if (_selKind == "hullwin")

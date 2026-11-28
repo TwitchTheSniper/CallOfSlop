@@ -57,6 +57,7 @@ public sealed partial class Ui
         ["hull"] = "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the left.",
         ["pieces"] = "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
         ["connectors"] = "Ladders and lifts between decks: pick a room and add one going down or up, or pick Ladder or Lift on the left and click a deck.",
+        ["slice"] = "The skin cut into pieces the works can make. Drag a cut to move it; click a piece to see its size.",
         ["interior"] = "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it.",
     };
 
@@ -130,6 +131,8 @@ public sealed partial class Ui
         _sdFileOpen = false;
         _sdHeld.Clear();
         _hullCopies.Clear();
+        _slicePiece = null;
+        _sliceAdding = false;
         _sdMode = "hull";
     }
 
@@ -438,6 +441,10 @@ public sealed partial class Ui
         _sdMode = m;
         if (m != "hull" && _selKind == "hull")
             Select(null, 0, false);
+        if (m != "slice")
+            SliceReset();
+        else if (_selKind != null)
+            Select(null, 0, false); // (a pick from another tab would stay live, unseen, for Delete and Ctrl+X)
         _sdTip = SdTips[m];
         Rebuild();
     }
@@ -557,7 +564,7 @@ public sealed partial class Ui
         else
             ImGuiSafe.TextColored(SdDimText, "loading");
         ImGui.SameLine(0, 24 * _scale);
-        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("interior", "Interior"), ("connectors", "Connectors") })
+        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("interior", "Interior"), ("connectors", "Connectors"), ("slice", "Slice") })
         {
             if (OnButton($"{t}##sdm{k}", _roomView == null && _sdMode == k))
                 SetMode(k);

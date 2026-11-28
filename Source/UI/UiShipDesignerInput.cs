@@ -461,6 +461,11 @@ public sealed partial class Ui
         var hits = CastAt(m);
         Hit? top = hits.Count > 0 ? hits[0] : null;
         Hit? By(params string[] t) => hits.Cast<Hit?>().FirstOrDefault(x => t.Contains(x!.Value.O.Pick?.Type));
+        if (_sdMode == "slice")
+        {
+            SlicePointerDown(m, shift);
+            return;
+        }
         if (_sdMode == "hull")
         {
             var st = By("station");
@@ -813,6 +818,9 @@ public sealed partial class Ui
             return;
         switch (d.What)
         {
+            case "cut":
+                SliceDragMove(d, m);
+                break;
             case "station":
             {
                 var h = ById(Arr(S, "hulls"), d.Hull);
@@ -958,6 +966,11 @@ public sealed partial class Ui
 
     private void Hover(float2 m)
     {
+        if (_sdMode == "slice")
+        {
+            SliceHover(m);
+            return;
+        }
         var hits = CastAt(m);
         if (_sdMode == "hull" && hits.Any(h => h.O.Pick?.Type == "station"))
             _sdCursor = ImGuiMouseCursor.ResizeEW;
@@ -1131,6 +1144,16 @@ public sealed partial class Ui
             _sdTip = SdTips[_sdMode];
             Rebuild();
         }
+        else if (_sliceAdding)
+        {
+            _sliceAdding = false;
+            _sdTip = SdTips[_sdMode];
+        }
+        else if (_slicePiece != null)
+        {
+            _slicePiece = null;
+            Rebuild();
+        }
         else if (_linking != null)
         {
             _linking = null;
@@ -1161,7 +1184,7 @@ public sealed partial class Ui
             if (_canRedo)
                 Take(_sd!.Redo());
         }
-        else if (ctrl && (P(ImGuiKey.C) || P(ImGuiKey.X)))
+        else if (ctrl && _selKind != "cut" && (P(ImGuiKey.C) || P(ImGuiKey.X)))
         {
             if (_selKind == null)
                 return;
@@ -1183,7 +1206,7 @@ public sealed partial class Ui
         }
         else if (ctrl && P(ImGuiKey.V))
             Paste();
-        else if (ctrl && P(ImGuiKey.D) && _selKind != null)
+        else if (ctrl && P(ImGuiKey.D) && _selKind is not (null or "cut"))
         {
             _clip = (_selKind, _selId, false);
             Paste();
@@ -1201,6 +1224,7 @@ public sealed partial class Ui
                 "hullwin" => new JsonObject { ["op"] = "delHullWindow", ["id"] = _selId },
                 "wrapwin" => new JsonObject { ["op"] = "delWrapWindow", ["id"] = _selId },
                 "hull" => new JsonObject { ["op"] = "delHull", ["hull"] = _selId },
+                "cut" => new JsonObject { ["op"] = "delCut", ["id"] = _selId },
                 _ => null,
             };
             if (op != null && Str(Cmd(op), "error").Length == 0)
