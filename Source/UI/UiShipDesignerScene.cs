@@ -252,7 +252,7 @@ public sealed partial class Ui
             _gizmoHull = 0;
             return;
         }
-        var ghost = _vXray || Inside || _pickRoomFor != 0;
+        var ghost = _vXray || Inside || _pickRoomFor != 0 || (_sdMode == "slice" && _sliceDecks);
         var fresh = Arr(S, "hulls").All(h => Has(h, "copies"));
         if (fresh)
             _hullGeo.Clear();
@@ -345,10 +345,12 @@ public sealed partial class Ui
             DrawPassages();
         if (_vHull || Inside)
             DrawHullWindows();
-        if (_vLinks && _sdMode != "hull")
+        if (_vLinks && _sdMode is not ("hull" or "slice"))
             DrawLinks();
         if (Inside)
             DrawDeckPlane();
+        if (_sdMode == "slice")
+            DrawSlices();
         if (_vPerson)
             DrawPerson();
         DrawGrid();

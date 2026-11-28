@@ -11,7 +11,7 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Ui
 {
-    private string _shapePick = "Zero Day beam";
+    private string _shapePick = "New Horizon beam";
     private string _newBody = "Main hull";
     private (int Hull, int I)? _shapeFrom; // the station whose cross-section Copy shape remembered
     private int _styleFrom; // the body whose settings Copy settings remembered
@@ -209,6 +209,11 @@ public sealed partial class Ui
 
     private void LeftPanel()
     {
+        if (_sdMode == "slice")
+        {
+            SliceLeftPanel();
+            return;
+        }
         var rooms = Arr(S, "rooms").ToList();
         if (_sdMode == "hull")
         {
@@ -641,13 +646,12 @@ public sealed partial class Ui
             if (OnButton($"{k}##sdpat{k}", pat == k))
                 Hs(("pattern", k));
         }
-        if (pat != "Blocks")
-            Slider("Stripe width", Math.Round(D(pa, "stripe", 1.5) * 100), 20, 1000, 5, " cm", v => Hs(("stripe", v / 100)), "pst", Dflt("hull", "stripe", 100));
+        Slider(pat == "Blocks" ? "Block size" : "Stripe width", Math.Round(D(pa, "stripe", 1.5) * 100), 20, 1000, 5, " cm", v => Hs(("stripe", v / 100)), "pst", Dflt("hull", "stripe", 100));
         Slider("Wear", Math.Round(D(pa, "wear") * 100), 0, 100, 1, "%", v => Hs(("wear", v / 100)), "pw", Dflt("hull", "wear", 100));
         if (ResetAll("hpaint", "Accent amount, stripe width and wear back to their defaults"))
             Hs(DfltOf("hull", "accentAmount", "stripe", "wear"));
         SeedRow("pseed", I(pa, "seed", 1), v => Hs(("paintSeed", v)));
-        Hint("Blocks: that share of facets and plates in the accent. Stripes run along the ship, bands across it. Wear darkens and varies the tones. Connections take hull A's paint.");
+        Hint("Blocks: that share of the hull in accent areas of the block size. Stripes run along the ship, bands across it. Wear darkens and varies the tones. Connections take hull A's paint.");
 
         H3("Segments");
         if (ImGui.Button("+ Segment at bow##sdsb"u8))
@@ -1226,6 +1230,11 @@ public sealed partial class Ui
 
     private void Inspector()
     {
+        if (_sdMode == "slice")
+        {
+            SliceInspector();
+            return;
+        }
         var rooms = Arr(S, "rooms").ToList();
         var stacked = Stacked;
         if (_selKind == "hullwin")

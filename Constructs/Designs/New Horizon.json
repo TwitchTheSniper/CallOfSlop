@@ -1,12 +1,12 @@
 {
   "format": "CallOfSlop ship design",
   "version": 1,
-  "name": "Zero Day",
+  "name": "New Horizon",
   "decks orientation": "along",
   "door placement": "automatic",
   "hulls": [
     {
-      "name": "Zero Day hull",
+      "name": "New Horizon hull",
       "x": 0,
       "y": 0,
       "z": 0,

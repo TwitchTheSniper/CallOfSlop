@@ -15,7 +15,7 @@ public sealed class DesignSession
     /// <summary>This session's build modes and caches (BuildContext.cs): every build it asks for runs under it.</summary>
     private readonly BuildContext _ctx = new();
 
-    public DesignSession(string start = "Zero Day") => _ed = new DesignEditor(DesignTemplates.Start(start));
+    public DesignSession(string start = "New Horizon") => _ed = new DesignEditor(DesignTemplates.Start(start));
 
     public ShipDesign Design => _ed.Design;
 

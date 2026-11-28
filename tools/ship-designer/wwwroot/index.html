@@ -1320,7 +1320,7 @@ const tips = {
   connectors: "Ladders and lifts between decks: pick a room and add one going down or up, or pick Ladder or Lift on the left and click a deck.",
   interior: "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it.",
 };
-let shapePick = "Zero Day beam";
+let shapePick = "New Horizon beam";
 function shapeIcon(p) {
   const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
   let w = 0.5, y0 = 1e9, y1 = -1e9; for (const [x, y] of p) { w = Math.max(w, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -1863,12 +1863,12 @@ function stationPanel(h) {
     el("div", { class: "row" }, el("span", {}, "Base"), colour(h.skin, "Base colour", "skin"), el("span", {}, "Accent"), colour(pa.accent, "Accent colour", "accent")),
     slider("Accent amount", Math.round(pa.amount * 100), 0, 100, 1, "%", () => {}, v => cmd({ op: "setHull", hull: h.id, accentAmount: v / 100 }), dflt("hull", "accentAmount", 100)),
     el("div", { class: "row" }, el("span", {}, "Pattern"), ...["Blocks", "Stripes", "Bands"].map(k => el("button", { class: pa.pattern === k ? "on" : "", onclick: () => cmd({ op: "setHull", hull: h.id, pattern: k }) }, k))),
-    ...(pa.pattern === "Blocks" ? [] : [slider("Stripe width", Math.round(pa.stripe * 100), 20, 1000, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, stripe: v / 100 }), dflt("hull", "stripe", 100))]),
+    ...([slider(pa.pattern === "Blocks" ? "Block size" : "Stripe width", Math.round(pa.stripe * 100), 20, 1000, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, stripe: v / 100 }), dflt("hull", "stripe", 100))]),
     slider("Wear", Math.round(pa.wear * 100), 0, 100, 1, "%", () => {}, v => cmd({ op: "setHull", hull: h.id, wear: v / 100 }), dflt("hull", "wear", 100)),
     el("div", { class: "row" }, resetAll("Accent amount, stripe width and wear back to their defaults", () => hs(dfltOf("hull", ["accentAmount", "stripe", "wear"])))),
     el("div", { class: "row" }, el("span", {}, "Seed"), num(pa.seed, v => cmd({ op: "setHull", hull: h.id, paintSeed: Math.round(v) }), 1),
       el("button", { onclick: () => cmd({ op: "setHull", hull: h.id, paintSeed: Math.floor(Math.random() * 99999) }) }, "New pattern")),
-    el("p", { class: "hint" }, "Blocks: that share of facets and plates in the accent. Stripes run along the ship, bands across it. Wear darkens and varies the tones. Connections take hull A's paint."));
+    el("p", { class: "hint" }, "Blocks: that share of the hull in accent areas of the block size. Stripes run along the ship, bands across it. Wear darkens and varies the tones. Connections take hull A's paint."));
   const secSel = { get value() { return shapePick; } };
   // The section shapes as a gallery: each drawn whole, three a row, scrolling.
   const gal = el("div", { class: "gal", role: "listbox", "aria-label": "Section shapes" });

@@ -6,7 +6,7 @@ namespace CallOfSlop;
 
 /// <summary>
 /// <c>--design-check [NAME|FILE] [--seconds S] [--write-shipped]</c>: a ship design as a body, headless (DesignParts.cs). The design (a shipped
-/// one by name, a file, or the Zero Day template) is made into its elements and built as the held spawn builds it, set down on the ground and
+/// one by name, a file, or the New Horizon template) is made into its elements and built as the held spawn builds it, set down on the ground and
 /// stepped for S seconds (default 6): what it came to, how long each stage took, where it settled and what a world step of it costs; then its
 /// design through the wire and a save. <c>--write-shipped</c> writes the designer's templates into Constructs/Designs (the shipped designs).
 /// Exit code: the failures.
@@ -46,20 +46,20 @@ public static partial class DesignCheck
         {
             var dir = Path.Combine(Directory.GetCurrentDirectory(), "Constructs", "Designs");
             Directory.CreateDirectory(dir);
-            var d = DesignTemplates.Start("Zero Day");
-            d.Name = "Zero Day";
-            File.WriteAllText(Path.Combine(dir, "Zero Day.json"), d.ToJson() + "\n");
-            Console.WriteLine($"[design] wrote {Path.Combine(dir, "Zero Day.json")}");
+            var d = DesignTemplates.Start("New Horizon");
+            d.Name = "New Horizon";
+            File.WriteAllText(Path.Combine(dir, "New Horizon.json"), d.ToJson() + "\n");
+            Console.WriteLine($"[design] wrote {Path.Combine(dir, "New Horizon.json")}");
             return 0;
         }
         var run = new Run(args);
         void Fail(string why) => run.Fail(why);
         var at = Array.FindIndex(args, a => a.Equals("--design-check", StringComparison.OrdinalIgnoreCase));
-        var what = at >= 0 && at + 1 < args.Length && !args[at + 1].StartsWith("--", StringComparison.Ordinal) ? args[at + 1] : "Zero Day";
+        var what = at >= 0 && at + 1 < args.Length && !args[at + 1].StartsWith("--", StringComparison.Ordinal) ? args[at + 1] : "New Horizon";
         var si = Array.FindIndex(args, a => a.Equals("--seconds", StringComparison.OrdinalIgnoreCase));
         var seconds = si >= 0 && si + 1 < args.Length && float.TryParse(args[si + 1], System.Globalization.CultureInfo.InvariantCulture, out var sv) ? sv : 6f;
         string? json = File.Exists(what) ? File.ReadAllText(what) : ShipDesignStore.List().FirstOrDefault(x => x.Name.Equals(what, StringComparison.OrdinalIgnoreCase)).Json;
-        json ??= DesignTemplates.Start(DesignTemplates.Starts.FirstOrDefault(n => n.Equals(what, StringComparison.OrdinalIgnoreCase)) ?? "Zero Day").ToJson(); // (a designer template by name: "Blank hull")
+        json ??= DesignTemplates.Start(DesignTemplates.Starts.FirstOrDefault(n => n.Equals(what, StringComparison.OrdinalIgnoreCase)) ?? "New Horizon").ToJson(); // (a designer template by name: "Blank hull")
         var t0 = Stopwatch.GetTimestamp();
         if (DesignParts.Canon(json) is not { } text || DesignParts.Register(text) is not { } hash)
         {

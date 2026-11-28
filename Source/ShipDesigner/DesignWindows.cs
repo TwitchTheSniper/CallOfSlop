@@ -133,6 +133,50 @@ public static partial class DesignScene
     }
 
     /// <summary>
+    /// The way out a Window piece is laid along onto its skin and cut through it (Karl, 2026-11-28: the hole outside was skewed and shifted
+    /// against the frame of the opening inside): straight out of the wall of the room it looks out of, as a hull window is laid, so every
+    /// point of its glass, frame and hole sits over the same place on that wall however the skin slopes or tapers under it, and the opening
+    /// in the wall (the flat glass's outline on it) frames it exactly. Along its own normal (+Y) when no room's wall is behind it. With it,
+    /// the cut's frame: the wall's along and up axes (null when laid along +Y, the piece's own frame then).
+    /// </summary>
+    public static (double[] Out, double[]? Along, double[]? Up) PieceRay(ShipDesign d, HullBody h, Piece p, PieceKind kind)
+    {
+        var w = Where(h, p);
+        var (cs, inward) = PieceGlass(h, p, kind);
+        if (PieceWindow(d, cs, inward).Q is not { } q)
+            return (w.Y, null, null);
+        int n = (int)q[6], up = d.Stacked ? 2 : 1, al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
+        var o = new double[3];
+        o[n] = inward[n] > 0 ? -1 : 1;
+        var a = new double[3];
+        a[al] = 1;
+        var u = new double[3];
+        u[up] = 1;
+        return (o, a, u);
+    }
+
+    /// <summary>
+    /// A Window piece's cut through its skin: in its own frame, or (laid straight out of its room's wall: <see cref="PieceRay"/>) in the
+    /// wall's, its outline the piece's (<paramref name="hx"/>, <paramref name="hz"/>) as it falls on that wall.
+    /// </summary>
+    public static (Place W, double Hx, double Hz) PieceCut(ShipDesign d, HullBody h, Piece p, PieceKind kind, Place w, double hx, double hz)
+    {
+        var (o, al, up) = PieceRay(d, h, p, kind);
+        if (al is null || up is null)
+            return (w, hx, hz);
+        double ha = 0, hu = 0;
+        foreach (var (sx, sz) in new[] { (-1.0, -1.0), (1, -1), (1, 1), (-1, 1) })
+        {
+            var c = new double[3];
+            for (var k = 0; k < 3; k++)
+                c[k] = w.X[k] * sx * hx + w.Z[k] * sz * hz;
+            ha = Math.Max(ha, Math.Abs(c[0] * al[0] + c[1] * al[1] + c[2] * al[2]));
+            hu = Math.Max(hu, Math.Abs(c[0] * up[0] + c[1] * up[1] + c[2] * up[2]));
+        }
+        return (new Place(w.O, al, o, up), ha, hu);
+    }
+
+    /// <summary>
     /// A Window piece's sleeve (into <paramref name="m"/>, in the ship's frame): from the inner end of its glazing's reveal on in to the opening its
     /// room's wall has for it (<see cref="PieceWindow"/>), each corner to the wall opening's corner on its side, so the gap between the skin and
     /// the wall is lined, not open onto the hull's insides, and the view out stays clear however the skin slopes. Nothing with no room behind.
@@ -177,6 +221,7 @@ public static partial class DesignScene
         var w = Where(h, p);
         var across = kind.Footprint is not null ? p.Hole : 1;
         double sx = p.Size * across, sz = p.Size * across;
+        var ray = PieceRay(d, h, p, kind).Out; // (straight out of the room's wall, so the glass sits square in the wall's opening)
         // The skin's place along the piece's way out (+Y) through a point of its flat place (lu, lv in its frame's units): metres from
         // the flat place, the crossing nearest it; NaN where the skin isn't within reach.
         double Skin(double lu, double lv)
@@ -185,7 +230,7 @@ public static partial class DesignScene
             var o = new double[3];
             for (var k = 0; k < 3; k++)
                 o[k] = w.O[k] + w.X[k] * lu * sx + w.Z[k] * lv * sz;
-            bool In(double t) => h.Depth(o[0] + w.Y[0] * t, o[1] + w.Y[1] * t, o[2] + w.Y[2] * t) > 0;
+            bool In(double t) => h.Depth(o[0] + ray[0] * t, o[1] + ray[1] * t, o[2] + ray[2] * t) > 0;
             var best = double.NaN;
             var was = In(-reach);
             for (var t = -reach; t < reach; t += step)
@@ -238,7 +283,7 @@ public static partial class DesignScene
         {
             var v = new double[3];
             for (var k = 0; k < 3; k++)
-                v[k] = w.O[k] + w.X[k] * lu * sx + w.Z[k] * lv * sz + w.Y[k] * (t - p.Recess);
+                v[k] = w.O[k] + w.X[k] * lu * sx + w.Z[k] * lv * sz + ray[k] * t - w.Y[k] * p.Recess;
             return (v[0], v[1], v[2]);
         }
         double Lu(int i) => -gx + 2 * gx * i / (nu - 1);

@@ -212,9 +212,10 @@ public sealed class HullBody
     /// <summary>The paint at a plate or facet: z along the body (local m), u round the profile (0 keel to 1 spine, m round it in arcM),
     /// cell a stable index for it. Deterministic from the seed.</summary>
     /// <summary>The paint at a point.</summary>
-    public (byte, byte, byte) Paint(double z, double u, double arcM, int cell)
+    /// <param name="plain">The skin colour only, worn as the rest (the bare skin under cladding: its seams show between the plates).</param>
+    public (byte, byte, byte) Paint(double z, double u, double arcM, int cell, bool plain = false)
     {
-        var amt = Math.Clamp(AccentAmount, 0, 1);
+        var amt = plain ? 0 : Math.Clamp(AccentAmount, 0, 1);
         var w = Math.Max(StripeMin, Stripe);
         bool accent;
         if (amt <= 0)
@@ -231,8 +232,12 @@ public sealed class HullBody
             var at = z + Hash(PaintSeed, 9, 0) * period;
             accent = at - Math.Floor(at / period) * period < w;
         }
-        else
-            accent = Hash(PaintSeed, cell, 1) < amt;
+        else // Blocks: areas of the hull, not single plates (Karl, 2026-11-28: a share of plates picked one by one read as a random
+        {    // scatter of orange). Courses 2w long along the ship, w round it, each course's joints offset; a plate takes its centre's area.
+            var row = (int)Math.Floor(z / (2 * w) + Hash(PaintSeed, 11, 0));
+            var col = (int)Math.Floor(u * arcM / w + Hash(PaintSeed, row, 12));
+            accent = Hash(PaintSeed, row * 7919 + col, 1) < amt;
+        }
         var c = DesignMesh.Hex(accent ? Accent : Skin);
         var wear = Math.Clamp(Wear, 0, 1);
         return DesignMesh.Tone(c, 1 - wear * (0.12 + 0.3 * Hash(PaintSeed, cell, 2)));
