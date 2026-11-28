@@ -69,6 +69,9 @@ public static unsafe partial class Program
     private const string LoadoutLockedText = "You can only change your loadout when you're dead";
     private const string GunGameLoadoutText = "Gun Game: everyone gets the same gun and perks, so there's no loadout this match.";
     private static bool _quit;
+
+    /// <summary>What asked the main loop to stop (logged as "[exit]" when it does): a window closed with no reason in the log read as a crash (2026-11-28).</summary>
+    private static string _quitWhy = "";
     private static bool _vsync;
 
     // Command-line test options
@@ -740,6 +743,11 @@ public static unsafe partial class Program
         _window.OnChar += OnWebChar;
         _window.OnMouseButton += OnMouseButton;
         _window.OnScroll += OnScroll;
+        _window.OnClose += _ =>
+        {
+            _quitWhy = "the window was asked to close (its X, Alt+F4, or Windows)";
+            Console.WriteLine($"[exit] {_quitWhy}, frame phase {CrashLog.Phase}");
+        };
         _window.OnFocus += (_, focus) =>
         {
             if (focus != GlfwFocusEvent.GainFocus)
@@ -1075,6 +1083,7 @@ public static unsafe partial class Program
                     case PauseAction.Quit:
                         g.CloseReason = "The host quit the game.";
                         _quit = true;
+                        _quitWhy = "the pause menu's QUIT GAME";
                         break;
                 }
             }
@@ -1102,7 +1111,10 @@ public static unsafe partial class Program
                         _lobbyMessage = saveWarning; // a save from a newer build that this one won't overwrite (shown once)
                     var action = Ui.DrawLobby(_settings, _lobbyMessage, AudioSystem);
                     if (action == LobbyAction.Quit || Updater.Shared?.QuitRequested == true) // the installed update has started (UiUpdates.cs)
+                    {
                         _quit = true;
+                        _quitWhy = action == LobbyAction.Quit ? "the main menu's QUIT" : "an installed update started";
+                    }
                     else if (action != LobbyAction.None)
                         StartSession(action);
                 }
@@ -1155,6 +1167,7 @@ public static unsafe partial class Program
             if (_allocFrames)
                 AllocFramesTick(); // --alloc-frames (Program.AllocFrames.cs)
         }
+        Console.WriteLine($"[exit] the main loop ended at frame {CrashLog.Frame}: {(_quitWhy.Length > 0 ? _quitWhy : _quit ? "a tool run finished" : "the window closed")}");
     }
 
     /// <summary>
