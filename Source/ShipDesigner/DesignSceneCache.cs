@@ -41,6 +41,7 @@ public static partial class DesignScene
     private static Check Checks(ShipDesign d)
     {
         var o = JsonNode.Parse(d.ToJson(false))!.AsObject();
+        o.Remove("slice"); // (slicing changes how the ship is made, not what the checks read)
         foreach (var h in o["hulls"]!.AsArray())
         {
             h!.AsObject().Remove("clad");
