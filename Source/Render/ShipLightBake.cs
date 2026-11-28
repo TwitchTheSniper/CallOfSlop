@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Numerics;
 
@@ -11,10 +12,17 @@ namespace CallOfSlop;
 /// shadow is a line's (soft, from its whole length), not a point's. The design mesh reads it in the shader (Lighting.Glsl <c>ShipLight</c>);
 /// those lamps then no longer light it live (<see cref="ConstructLamps"/> marks them), though they still light people and loose parts.
 /// <para>
-/// The grid is dense, <see cref="Cell"/> on a side, over the lamps' reach within the mesh's bounds; past <see cref="MaxCells"/> its cell
-/// grows (the log says so). Visibility is traced at every other cell first (20 cm) and only where those corners disagree at each cell,
-/// so open space costs an eighth of the rays and a shadow's edge is still found at 10 cm. A light is the shader's own strip light
-/// (<c>DynLight</c>: the same falloff, face and line gain), so a baked lamp looks as the live one did, less what it can't see.
+/// The grid is sparse: bricks of <see cref="Brick"/> cells of <see cref="Cell"/>, only those holding light kept, over the lamps' reach
+/// within the mesh's bounds; past <see cref="MaxBricks"/> its cell grows (the log says so). Visibility is traced at every other cell
+/// first (20 cm) and only where those corners disagree at each cell, so open space costs an eighth of the rays and a shadow's edge is
+/// still found at 10 cm. A light is the shader's own strip light (<c>DynLight</c>: the same falloff, face and line gain), so a baked
+/// lamp looks as the live one did, less what it can't see.
+/// </para>
+/// <para>
+/// The first bake of a body (<see cref="Ship"/>) keeps what a door can't change: the still parts' triangles and tree, their voxels and
+/// the grid. When a door settles (the performance audit of 2026-11-28: a whole bake's 31 MB sent at once cost 9-22 ms frames), only the
+/// cells a ray through the door's old or new place could reach are lit again (<see cref="Local"/>), in place, and the bricks that changed
+/// are named for the renderer to send a few a frame. The main thread only notes each part's look and pose (<see cref="Take"/>).
 /// </para>
 /// Runs on a worker thread (<see cref="Start"/>); nothing here touches the GL.
 /// </summary>
@@ -32,13 +40,16 @@ public static class ShipLightBake
     /// <summary>A line light of the design, in the body's rest frame (colour without the frame's lamp strength).</summary>
     public readonly record struct Lamp(Vector3 At, Vector3 Half, Vector3 Face, Vector3 Colour);
 
-    /// <summary>What a bake reads, taken on the main thread (<see cref="Gather"/>): occluding triangles and lamps, both in the rest frame.</summary>
-    public sealed class Input
+    /// <summary>A design part as it stood when the bake was asked for: its look and pose in the rest frame (its triangles are placed on the worker). Shown: a door's, not held open now.</summary>
+    public readonly record struct Piece(DesignParts.Look Look, Quaternion Q, Vector3 T, int Part, bool Shown);
+
+    /// <summary>What a bake reads, noted on the main thread (<see cref="Take"/>); one per body, used again by its next bake (one runs at a time).</summary>
+    public sealed class Snapshot
     {
-        public float[] Tris = []; // (9 floats a triangle)
-        public int TriCount;
-        public Lamp[] Lamps = [];
-        public Vector3 Min, Max; // (the mesh's bounds)
+        public readonly List<Piece> Still = [], Doors = [];
+        public readonly List<Lamp> Lamps = [];
+        public int StillCount, LampCount; // (counted on a door's bake too, which notes only the doors: a change past them bakes all again)
+        public bool Full;
         public string Name = "";
     }
 
@@ -46,12 +57,14 @@ public static class ShipLightBake
     /// A finished grid, sparse: cell (0,0,0)'s low corner, the cell, the counts in cells and in bricks of <see cref="Brick"/>, and each
     /// brick that holds light in an atlas of <see cref="Stored"/>-cell blocks (<see cref="AX"/> x <see cref="AY"/> x <see cref="AZ"/>),
     /// light as RGB9E5 and its direction (snorm xyz, w unused), x fastest. <see cref="Index"/>: a brick's place in the atlas + 1, 0 none.
+    /// The atlas has room past <see cref="Kept"/> for the bricks a door's light may add (<see cref="Used"/> of <see cref="Slots"/>).
     /// </summary>
     public sealed class Grid
     {
         public Vector3 Origin;
         public float Cell;
-        public int NX, NY, NZ, BX, BY, BZ, AX, AY, AZ, Kept;
+        public int NX, NY, NZ, BX, BY, BZ, AX, AY, AZ, Kept, Used;
+        public int Slots => AX * AY * AZ;
         public uint[] Index = [];
         public uint[] Light = [];
         public sbyte[] Dir = [];
@@ -61,67 +74,97 @@ public static class ShipLightBake
         public long Bytes => (long)Light.Length * 8 + Index.Length * 4;
     }
 
-    /// <summary>The design body's lamps and occluders now. Null: it has no steady design lamp.</summary>
-    public static Input? Gather(Construct c)
+    /// <summary>A body's bake, kept for its doors' bakes: what they can't change, and the doors as they were last baked.</summary>
+    public sealed class Ship
     {
-        var lamps = new List<Lamp>();
-        var tris = new List<float>(1 << 16);
-        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+        public Grid Grid = null!;
+        public string Name = "";
+        internal Lamp[] Lamps = [];
+        internal Bvh Still = null!, Doors = null!;
+        internal float[] DoorTris = []; // (the doors' triangles as last baked)
+        internal int DoorTriCount;
+        internal Voxels Vox = null!;
+        internal Accum Sums = null!; // (every lamp's light summed, kept: a door's bake takes a lamp's off and puts it back. 12 KB a brick: 67 MB on the Zero Day)
+        internal int Stamp, StillCount;
+        internal int[] DoorPart = [];
+        internal Quaternion[] DoorQ = [];
+        internal Vector3[] DoorT = [], DoorLo = [], DoorHi = [];
+        internal bool[] DoorShown = [];
+        internal readonly Stack<int> Free = new();
+    }
+
+    /// <summary>What a bake gives: a whole new <see cref="Ship"/>, or the atlas bricks a door's bake wrote (and whether the index changed), or that it needs a whole bake.</summary>
+    public sealed class Result
+    {
+        public Ship? Ship;
+        public readonly List<int> Slots = [];
+        public bool Index, NeedFull;
+    }
+
+    /// <summary>
+    /// Notes body <paramref name="c"/>'s design parts and lamps into <paramref name="s"/> (the main thread: a look and a pose a part, nothing
+    /// placed). <paramref name="full"/> false: only its doors (a door's bake). False: it has no steady design lamp.
+    /// </summary>
+    public static bool Take(Construct c, Snapshot s, bool full)
+    {
+        s.Still.Clear();
+        s.Doors.Clear();
+        s.Lamps.Clear();
+        (s.Full, s.StillCount, s.LampCount) = (full, 0, 0);
         c.EnsureDoors();
         for (var i = 0; i < c.PartCount; i++)
         {
             ref var p = ref c.Parts[i];
             var d = p.D;
-            if (!DesignParts.IsDesign(d) || p.Broken)
-                continue;
+            if (!DesignParts.IsDesign(d) || p.Broken || c.MoveSeg(p.Seg) != 0)
+                continue; // (on a moving segment: drawn on its own, lit live)
             var door = d.Door != null || c.DoorOfListed(i) >= 0;
-            if (c.MoveSeg(p.Seg) != 0 || door && c.MovingDoorOf(i) >= 0)
-                continue; // (on a moving segment, or a door moving now: it settles and the ship is baked again)
             c.RestPose(p.Seg, out var sq, out var st);
             var q = sq * Rot24.Quat(p.Rot);
             var t = st + Vector3.Transform(p.Pos, sq);
             if (!door && d.Lamps.Length > 0 && d.LampLines.Length == d.Lamps.Length)
-                for (var l = 0; l < d.Lamps.Length; l++)
-                {
-                    var (at, colour) = d.Lamps[l];
-                    var (half, face) = d.LampLines[l];
-                    lamps.Add(new Lamp(t + Vector3.Transform(at, q), Vector3.Transform(half, q), Vector3.Normalize(Vector3.Transform(face, q)), colour));
-                }
+            {
+                s.LampCount += d.Lamps.Length;
+                if (full)
+                    for (var l = 0; l < d.Lamps.Length; l++)
+                    {
+                        var (at, colour) = d.Lamps[l];
+                        var (half, face) = d.LampLines[l];
+                        s.Lamps.Add(new Lamp(t + Vector3.Transform(at, q), Vector3.Transform(half, q), Vector3.Normalize(Vector3.Transform(face, q)), colour));
+                    }
+            }
             if (DesignParts.LookOf(d) is not { Vertices: > 0 } look)
                 continue;
-            for (var v = 0; v + 2 < look.Vertices; v += 3)
+            if (door)
+                s.Doors.Add(new Piece(look, q, t, i, c.MovingDoorOf(i) < 0)); // (one moving or held open lets light by)
+            else
             {
-                var col = look.Colour[v];
-                if (col >> 24 == DesignParts.GlowAlpha || look.GlassVertices > 0 && DesignParts.IsGlass(col))
-                    continue; // (a lamp's own face and the windows let light through)
-                for (var k = 0; k < 3; k++)
-                {
-                    var w = t + Vector3.Transform(new Vector3(look.Pos[(v + k) * 3], look.Pos[(v + k) * 3 + 1], look.Pos[(v + k) * 3 + 2]), q);
-                    tris.Add(w.X);
-                    tris.Add(w.Y);
-                    tris.Add(w.Z);
-                    (lo, hi) = (Vector3.Min(lo, w), Vector3.Max(hi, w));
-                }
+                s.StillCount++;
+                if (full)
+                    s.Still.Add(new Piece(look, q, t, i, true));
             }
         }
-        if (lamps.Count == 0 || tris.Count == 0)
-            return null;
-        return new Input { Tris = [.. tris], TriCount = tris.Count / 9, Lamps = [.. lamps], Min = lo, Max = hi, Name = DesignParts.ShownName(c.Parts[0].D) ?? $"body {c.Id}" };
+        if (full)
+            s.Name = DesignParts.ShownName(c.Parts[0].D) ?? $"body {c.Id}";
+        return s.LampCount > 0;
     }
 
-    /// <summary>Bakes <paramref name="input"/> on the thread pool.</summary>
-    public static Task<Grid?> Start(Input input)
+    /// <summary>
+    /// Bakes <paramref name="s"/> on the thread pool: the whole body when it was taken full (<paramref name="ship"/> unused), else what
+    /// its doors changed in <paramref name="ship"/>'s grid (written in place: the renderer sends nothing of it while this runs).
+    /// </summary>
+    public static Task<Result?> Start(Snapshot s, Ship? ship)
     {
         Interlocked.Increment(ref Running);
         return Task.Run(() =>
         {
             try
             {
-                return Bake(input);
+                return s.Full || ship == null ? Full(s) is { } sh ? new Result { Ship = sh } : null : Local(ship, s);
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[shiplight] \"{input.Name}\": the bake failed: {ex.Message}");
+                Console.WriteLine($"[shiplight] \"{(ship?.Name ?? s.Name)}\": the bake failed: {ex.Message}");
                 return null;
             }
             finally
@@ -135,18 +178,77 @@ public static class ShipLightBake
     /// <summary>Bakes running now, and finished since the start (a window shot waits for them: "wait bake").</summary>
     public static int Running, Finished;
 
-    public static Grid? Bake(Input input)
+    /// <summary>The occluding triangles of <paramref name="pieces"/> (shown ones), placed (9 floats each), and each piece's bounds when asked.</summary>
+    private static float[] Place(List<Piece> pieces, out int count, ref Vector3 lo, ref Vector3 hi, Vector3[]? plo = null, Vector3[]? phi = null)
+    {
+        count = 0;
+        foreach (var pc in pieces)
+            if (pc.Shown)
+                count += Occluding(pc.Look);
+        var tris = new float[count * 9];
+        var n = 0;
+        for (var k = 0; k < pieces.Count; k++)
+        {
+            var (look, q, t, _, shown) = pieces[k];
+            Vector3 a = new(float.MaxValue), b = new(float.MinValue);
+            for (var v = 0; v + 2 < look.Vertices; v += 3)
+            {
+                if (!Occludes(look, v))
+                    continue;
+                for (var j = 0; j < 3; j++)
+                {
+                    var w = t + Vector3.Transform(new Vector3(look.Pos[(v + j) * 3], look.Pos[(v + j) * 3 + 1], look.Pos[(v + j) * 3 + 2]), q);
+                    (a, b) = (Vector3.Min(a, w), Vector3.Max(b, w));
+                    if (!shown)
+                        continue;
+                    (tris[n], tris[n + 1], tris[n + 2]) = (w.X, w.Y, w.Z);
+                    n += 3;
+                }
+            }
+            if (plo != null)
+                (plo[k], phi![k]) = (a, b);
+            if (shown && a.X <= b.X)
+                (lo, hi) = (Vector3.Min(lo, a), Vector3.Max(hi, b));
+        }
+        return tris;
+    }
+
+    private static int Occluding(DesignParts.Look look)
+    {
+        var n = 0;
+        for (var v = 0; v + 2 < look.Vertices; v += 3)
+            if (Occludes(look, v))
+                n++;
+        return n;
+    }
+
+    /// <summary>A lamp's own face and the windows let light through.</summary>
+    private static bool Occludes(DesignParts.Look look, int v)
+    {
+        var col = look.Colour[v];
+        return col >> 24 != DesignParts.GlowAlpha && !(look.GlassVertices > 0 && DesignParts.IsGlass(col));
+    }
+
+    /// <summary>The whole body baked (<see cref="Start"/>; a check calls it on its own thread). Null: no grid (no lamp, no mesh).</summary>
+    public static Ship? Full(Snapshot s)
     {
         var sw = Stopwatch.StartNew();
+        Vector3 mlo = new(float.MaxValue), mhi = new(float.MinValue);
+        var still = Place(s.Still, out var stillCount, ref mlo, ref mhi);
+        var dlo = new Vector3[s.Doors.Count];
+        var dhi = new Vector3[s.Doors.Count];
+        var doors = Place(s.Doors, out var doorCount, ref mlo, ref mhi, dlo, dhi);
+        if (s.Lamps.Count == 0 || stillCount + doorCount == 0)
+            return null;
         // The grid: the lamps' reach, within the mesh.
         Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
-        foreach (var l in input.Lamps)
+        foreach (var l in s.Lamps)
         {
             var a = Vector3.Abs(l.Half);
             (lo, hi) = (Vector3.Min(lo, l.At - a - new Vector3(Range)), Vector3.Max(hi, l.At + a + new Vector3(Range)));
         }
-        lo = Vector3.Max(lo, input.Min - new Vector3(Cell));
-        hi = Vector3.Min(hi, input.Max + new Vector3(Cell));
+        lo = Vector3.Max(lo, mlo - new Vector3(Cell));
+        hi = Vector3.Min(hi, mhi + new Vector3(Cell));
         var size = hi - lo;
         if (size.X <= 0 || size.Y <= 0 || size.Z <= 0)
             return null;
@@ -154,22 +256,262 @@ public static class ShipLightBake
         while ((long)Math.Ceiling(size.X / cell / Brick) * (long)Math.Ceiling(size.Y / cell / Brick) * (long)Math.Ceiling(size.Z / cell / Brick) > MaxBricks)
             cell *= 1.05f;
         int nx = (int)MathF.Ceiling(size.X / cell), ny = (int)MathF.Ceiling(size.Y / cell), nz = (int)MathF.Ceiling(size.Z / cell);
-        var bvh = new Bvh(input.Tris, input.TriCount);
-        var acc = new Accum(nx, ny, nz);
-        long rays = 0;
-        var vox = new Voxels(input.Tris, input.TriCount, lo, cell * 2f, (nx + 1) / 2, (ny + 1) / 2, (nz + 1) / 2);
-        for (var li = 0; li < input.Lamps.Length; li++)
+        var ship = new Ship
         {
-            var stamp = vox.Flood(input.Lamps[li], li + 1);
-            rays += LightOne(input.Lamps[li], bvh, vox, stamp, lo, cell, nx, ny, nz, acc);
-        }
-        var grid = acc.Pack();
-        (grid.Origin, grid.Cell, grid.Lamps, grid.Rays) = (lo, cell, input.Lamps.Length, rays);
+            Name = s.Name, Lamps = [.. s.Lamps], StillCount = s.StillCount, Still = new Bvh(still, stillCount),
+            Vox = new Voxels(lo, cell * 2f, (nx + 1) / 2, (ny + 1) / 2, (nz + 1) / 2),
+            DoorPart = new int[s.Doors.Count], DoorQ = new Quaternion[s.Doors.Count], DoorT = new Vector3[s.Doors.Count], DoorShown = new bool[s.Doors.Count],
+            DoorLo = dlo, DoorHi = dhi,
+        };
+        for (var k = 0; k < s.Doors.Count; k++)
+            (ship.DoorPart[k], ship.DoorQ[k], ship.DoorT[k], ship.DoorShown[k]) = (s.Doors[k].Part, s.Doors[k].Q, s.Doors[k].T, s.Doors[k].Shown);
+        ship.Vox.Still(still, stillCount);
+        ship.Vox.Doors(doors, doorCount);
+        ship.Doors = new Bvh(doors, doorCount);
+        (ship.DoorTris, ship.DoorTriCount) = (doors, doorCount);
+        var occ = new Occluders(ship.Still, ship.Doors);
+        var acc = ship.Sums = new Accum(0, 0, 0, nx, ny, nz);
+        long rays = 0;
+        foreach (var lamp in ship.Lamps)
+            rays += LightOne(lamp, occ, ship.Vox, ship.Vox.Flood(lamp, ++ship.Stamp), lo, cell, 0, 0, 0, nx - 1, ny - 1, nz - 1, acc, 1f);
+        var grid = acc.Pack(nx, ny, nz);
+        (grid.Origin, grid.Cell, grid.Lamps, grid.Rays) = (lo, cell, ship.Lamps.Length, rays);
         grid.Ms = sw.Elapsed.TotalMilliseconds;
+        ship.Grid = grid;
         if (cell > Cell * 1.01f)
-            Console.WriteLine($"[shiplight] \"{input.Name}\": its lamps reach {size.X:0}x{size.Y:0}x{size.Z:0} m, past {MaxBricks:N0} bricks of {Cell * 100:0} cm cells: cells of {cell * 100:0.#} cm");
-        Console.WriteLine($"[shiplight] \"{input.Name}\": {input.Lamps.Length} lamps baked into {grid.Kept:N0} of {grid.BX * grid.BY * grid.BZ:N0} bricks of {Brick}^3 cells of {cell * 100:0.#} cm ({grid.Bytes / 1048576.0:0.0} MB; {nx}x{ny}x{nz} cells dense would be {(long)nx * ny * nz * 8 / 1048576.0:0} MB), {input.TriCount:N0} triangles, {rays:N0} rays, {grid.Ms:0} ms");
-        return grid;
+            Console.WriteLine($"[shiplight] \"{s.Name}\": its lamps reach {size.X:0}x{size.Y:0}x{size.Z:0} m, past {MaxBricks:N0} bricks of {Cell * 100:0} cm cells: cells of {cell * 100:0.#} cm");
+        Console.WriteLine($"[shiplight] \"{s.Name}\": {ship.Lamps.Length} lamps baked into {grid.Kept:N0} of {grid.BX * grid.BY * grid.BZ:N0} bricks of {Brick}^3 cells of {cell * 100:0.#} cm ({grid.Bytes / 1048576.0:0.0} MB with room for {grid.Slots - grid.Kept:N0} more; {nx}x{ny}x{nz} cells dense would be {(long)nx * ny * nz * 8 / 1048576.0:0} MB), {stillCount + doorCount:N0} triangles, {rays:N0} rays, {grid.Ms:0} ms");
+        return ship;
+    }
+
+    /// <summary>
+    /// What the doors changed since <paramref name="ship"/> was last baked, in its grid in place. Only a lamp whose reach meets a moved
+    /// door's old or new place can light anything differently (a ray from a cell in its reach to its line stays in that reach), so each
+    /// such lamp's light, over the cells a ray through the door can come from (its longest ray past the door), is taken off the kept sums
+    /// as it was baked (the doors as they were) and put back as it is now; every other lamp's stays. The bricks it touches are packed
+    /// again, and each one whose stored cells changed is named in the result. Needs a whole bake when the parts or lamps changed past the
+    /// doors, or the atlas has no room left.
+    /// </summary>
+    public static Result Local(Ship ship, Snapshot s)
+    {
+        var sw = Stopwatch.StartNew();
+        var r = new Result();
+        var g = ship.Grid;
+        if (s.StillCount != ship.StillCount || s.LampCount != ship.Lamps.Length || s.Doors.Count != ship.DoorPart.Length)
+        {
+            r.NeedFull = true;
+            return r;
+        }
+        var moved = 0;
+        for (var k = 0; k < s.Doors.Count; k++)
+        {
+            var d = s.Doors[k];
+            if (d.Part != ship.DoorPart[k])
+            {
+                r.NeedFull = true;
+                return r;
+            }
+            if (d.Q != ship.DoorQ[k] || d.T != ship.DoorT[k] || d.Shown != ship.DoorShown[k])
+                moved++;
+        }
+        if (moved == 0)
+            return r;
+        Vector3 mlo = new(float.MaxValue), mhi = new(float.MinValue), blo = mlo, bhi = mhi;
+        var dlo = new Vector3[s.Doors.Count];
+        var dhi = new Vector3[s.Doors.Count];
+        var doors = Place(s.Doors, out var doorCount, ref mlo, ref mhi, dlo, dhi);
+        for (var k = 0; k < s.Doors.Count; k++)
+        {
+            var d = s.Doors[k];
+            if (d.Q == ship.DoorQ[k] && d.T == ship.DoorT[k] && d.Shown == ship.DoorShown[k])
+                continue;
+            if (ship.DoorLo[k].X <= ship.DoorHi[k].X)
+                (blo, bhi) = (Vector3.Min(blo, ship.DoorLo[k]), Vector3.Max(bhi, ship.DoorHi[k]));
+            if (dlo[k].X <= dhi[k].X)
+                (blo, bhi) = (Vector3.Min(blo, dlo[k]), Vector3.Max(bhi, dhi[k]));
+            (ship.DoorQ[k], ship.DoorT[k], ship.DoorShown[k]) = (d.Q, d.T, d.Shown);
+        }
+        (ship.DoorLo, ship.DoorHi) = (dlo, dhi);
+        var oldDoors = ship.Doors;
+        var (oldTris, oldCount) = (ship.DoorTris, ship.DoorTriCount);
+        (ship.Doors, ship.DoorTris, ship.DoorTriCount) = (new Bvh(doors, doorCount), doors, doorCount);
+        // The lamps whose light gets to the door, as it was or is now (their flood reaches a voxel of its place: a ray through the door
+        // runs through empty voxels from the lamp to it), each with the cells it may light differently (even cells first: the coarse lattice's).
+        var near = new List<(Lamp L, int X0, int Y0, int Z0, int X1, int Y1, int Z1)>();
+        var maybe = new List<Lamp>();
+        var hit = new List<bool>();
+        if (blo.X <= bhi.X)
+            foreach (var l in ship.Lamps)
+                if (Meets(l, blo, bhi, 0f))
+                {
+                    maybe.Add(l);
+                    hit.Add(ship.Vox.ReachedAny(blo, bhi, ship.Vox.Flood(l, ++ship.Stamp))); // (the voxels hold the doors as they were)
+                }
+        ship.Vox.Doors(doors, doorCount);
+        for (var i = 0; i < maybe.Count; i++)
+        {
+            var l = maybe[i];
+            if (!hit[i] && !ship.Vox.ReachedAny(blo, bhi, ship.Vox.Flood(l, ++ship.Stamp)))
+                continue;
+            var m = MathF.Sqrt(Range * Range + 4f * l.Half.LengthSquared()) + g.Cell * 2f;
+            var lo = (blo - new Vector3(m) - g.Origin) / g.Cell;
+            var hi = (bhi + new Vector3(m) - g.Origin) / g.Cell;
+            int x0 = Math.Max(0, (int)MathF.Floor(lo.X)) & ~1, y0 = Math.Max(0, (int)MathF.Floor(lo.Y)) & ~1, z0 = Math.Max(0, (int)MathF.Floor(lo.Z)) & ~1;
+            int x1 = Math.Min(g.NX - 1, (int)hi.X), y1 = Math.Min(g.NY - 1, (int)hi.Y), z1 = Math.Min(g.NZ - 1, (int)hi.Z);
+            if (x0 <= x1 && y0 <= y1 && z0 <= z1)
+                near.Add((l, x0, y0, z0, x1, y1, z1));
+        }
+        long rays = 0;
+        var acc = ship.Sums;
+        Vector3 rlo = new(float.MaxValue), rhi = new(float.MinValue);
+        int bx0 = int.MaxValue, by0 = int.MaxValue, bz0 = int.MaxValue, bx1 = -1, by1 = -1, bz1 = -1;
+        // On as it is now, then (the doors' voxels as they were again) off as it was baked.
+        var occ = new Occluders(ship.Still, ship.Doors);
+        foreach (var n in near)
+        {
+            rays += LightOne(n.L, occ, ship.Vox, ship.Vox.Flood(n.L, ++ship.Stamp), g.Origin, g.Cell, n.X0, n.Y0, n.Z0, n.X1, n.Y1, n.Z1, acc, 1f, blo, bhi);
+            (bx0, by0, bz0) = (Math.Min(bx0, n.X0 / Brick), Math.Min(by0, n.Y0 / Brick), Math.Min(bz0, n.Z0 / Brick));
+            (bx1, by1, bz1) = (Math.Max(bx1, (n.X1 + 1) / Brick), Math.Max(by1, (n.Y1 + 1) / Brick), Math.Max(bz1, (n.Z1 + 1) / Brick));
+            (rlo, rhi) = (Vector3.Min(rlo, new Vector3(n.X0, n.Y0, n.Z0)), Vector3.Max(rhi, new Vector3(n.X1 + 1, n.Y1 + 1, n.Z1 + 1)));
+        }
+        if (near.Count > 0)
+        {
+            ship.Vox.Doors(oldTris, oldCount);
+            var was = new Occluders(ship.Still, oldDoors);
+            foreach (var n in near)
+                rays += LightOne(n.L, was, ship.Vox, ship.Vox.Flood(n.L, ++ship.Stamp), g.Origin, g.Cell, n.X0, n.Y0, n.Z0, n.X1, n.Y1, n.Z1, acc, -1f, blo, bhi);
+            ship.Vox.Doors(doors, doorCount);
+        }
+        if (near.Count == 0)
+            return r; // (no lamp near it)
+        // The bricks it may have changed packed again, and their low neighbours (whose last cells are those bricks' first).
+        Span<uint> light = stackalloc uint[Stored * Stored * Stored];
+        Span<sbyte> dir = stackalloc sbyte[Stored * Stored * Stored * 4];
+        var freed = new List<int>();
+        int tx = g.AX * Stored, ty = g.AY * Stored;
+        for (var bz = Math.Max(0, bz0 - 1); bz <= Math.Min(g.BZ - 1, bz1); bz++)
+            for (var by = Math.Max(0, by0 - 1); by <= Math.Min(g.BY - 1, by1); by++)
+                for (var bx = Math.Max(0, bx0 - 1); bx <= Math.Min(g.BX - 1, bx1); bx++)
+                {
+                    var any = false;
+                    for (var z = 0; z < Stored; z++)
+                        for (var y = 0; y < Stored; y++)
+                            for (var x = 0; x < Stored; x++)
+                            {
+                                var c = (z * Stored + y) * Stored + x;
+                                var (a, o) = acc.At(bx * Brick + x, by * Brick + y, bz * Brick + z);
+                                Encode(a, o, out light[c], dir.Slice(c * 4, 4));
+                                any |= light[c] != 0;
+                            }
+                    var bi = (bz * g.BY + by) * g.BX + bx;
+                    var slot = (int)g.Index[bi] - 1;
+                    if (!any)
+                    {
+                        if (slot >= 0)
+                        {
+                            (g.Index[bi], r.Index) = (0, true);
+                            freed.Add(slot);
+                        }
+                        continue;
+                    }
+                    if (slot < 0)
+                    {
+                        if (ship.Free.Count > 0)
+                            slot = ship.Free.Pop();
+                        else if (g.Used < g.Slots)
+                            slot = g.Used++;
+                        else
+                        {
+                            r.NeedFull = true; // (no room left in the atlas: the whole body again, with more)
+                            return r;
+                        }
+                        (g.Index[bi], r.Index) = ((uint)slot + 1, true);
+                    }
+                    else if (Same(g, slot, light, dir))
+                        continue;
+                    int sx = slot % g.AX * Stored, sy = slot / g.AX % g.AY * Stored, sz = slot / (g.AX * g.AY) * Stored;
+                    for (var z = 0; z < Stored; z++)
+                        for (var y = 0; y < Stored; y++)
+                        {
+                            var t = ((long)(sz + z) * ty + sy + y) * tx + sx;
+                            var c = (z * Stored + y) * Stored;
+                            light.Slice(c, Stored).CopyTo(g.Light.AsSpan((int)t, Stored));
+                            dir.Slice(c * 4, Stored * 4).CopyTo(g.Dir.AsSpan((int)(t * 4), Stored * 4));
+                        }
+                    r.Slots.Add(slot);
+                }
+        foreach (var f in freed)
+            ship.Free.Push(f);
+        g.Kept = g.Used - ship.Free.Count;
+        var sz3 = (rhi - rlo) * g.Cell;
+        Console.WriteLine($"[shiplight] \"{ship.Name}\": {moved} door part(s) moved: {near.Count} of {maybe.Count} lamps in reach get to it, lit again over {sz3.X:0.#}x{sz3.Y:0.#}x{sz3.Z:0.#} m at most, {r.Slots.Count:N0} bricks written ({g.Kept:N0} kept, room for {g.Slots - g.Kept:N0}), {rays:N0} rays, {sw.Elapsed.TotalMilliseconds:0} ms");
+        return r;
+    }
+
+    /// <summary>Does lamp <paramref name="l"/>'s reach (plus <paramref name="more"/>) meet the box?</summary>
+    private static bool Meets(Lamp l, Vector3 lo, Vector3 hi, float more)
+    {
+        var a = Vector3.Abs(l.Half) + new Vector3(Range + more);
+        return l.At.X + a.X >= lo.X && l.At.X - a.X <= hi.X && l.At.Y + a.Y >= lo.Y && l.At.Y - a.Y <= hi.Y && l.At.Z + a.Z >= lo.Z && l.At.Z - a.Z <= hi.Z;
+    }
+
+    /// <summary>Cell (x, y, z) as the grid holds it now (its own brick's stored copy; none: dark).</summary>
+    private static void Old(Grid g, int x, int y, int z, out uint light, Span<sbyte> dir)
+    {
+        var slot = (int)g.Index[((z / Brick) * g.BY + y / Brick) * g.BX + x / Brick] - 1;
+        if (slot < 0)
+        {
+            light = 0;
+            dir.Clear();
+            return;
+        }
+        int tx = g.AX * Stored, ty = g.AY * Stored;
+        int sx = slot % g.AX * Stored + x % Brick, sy = slot / g.AX % g.AY * Stored + y % Brick, sz = slot / (g.AX * g.AY) * Stored + z % Brick;
+        var t = ((long)sz * ty + sy) * tx + sx;
+        light = g.Light[t];
+        g.Dir.AsSpan((int)(t * 4), 4).CopyTo(dir);
+    }
+
+    /// <summary>Cell (x, y, z)'s light as the grid holds it (RGB9E5; a check compares a door's bake with a whole one).</summary>
+    public static uint CellLight(Grid g, int x, int y, int z)
+    {
+        Span<sbyte> d = stackalloc sbyte[4];
+        Old(g, x, y, z, out var light, d);
+        return light;
+    }
+
+    /// <summary>Does atlas brick <paramref name="slot"/> hold these already (a low neighbour whose last cells didn't change)?</summary>
+    private static bool Same(Grid g, int slot, ReadOnlySpan<uint> light, ReadOnlySpan<sbyte> dir)
+    {
+        int tx = g.AX * Stored, ty = g.AY * Stored;
+        int sx = slot % g.AX * Stored, sy = slot / g.AX % g.AY * Stored, sz = slot / (g.AX * g.AY) * Stored;
+        for (var z = 0; z < Stored; z++)
+            for (var y = 0; y < Stored; y++)
+            {
+                var t = (int)(((long)(sz + z) * ty + sy + y) * tx + sx);
+                var c = (z * Stored + y) * Stored;
+                if (!light.Slice(c, Stored).SequenceEqual(g.Light.AsSpan(t, Stored)) || !dir.Slice(c * 4, Stored * 4).SequenceEqual(g.Dir.AsSpan(t * 4, Stored * 4)))
+                    return false;
+            }
+        return true;
+    }
+
+    /// <summary>A cell's six sums (none: dark) as the atlas stores them.</summary>
+    private static void Encode(float[]? a, int o, out uint light, Span<sbyte> dir)
+    {
+        dir.Clear();
+        if (a == null)
+        {
+            light = 0;
+            return;
+        }
+        light = Rgb9e5(a[o], a[o + 1], a[o + 2]);
+        var lum = a[o] + a[o + 1] + a[o + 2];
+        if (lum <= 1e-6f)
+            return;
+        dir[0] = Snorm(a[o + 3] / lum); // (the light's average direction; its length: how one-sided)
+        dir[1] = Snorm(a[o + 4] / lum);
+        dir[2] = Snorm(a[o + 5] / lum);
     }
 
     /// <summary>A brick's side in cells (the GPU's copy holds one more each way, its high neighbours' first cells, so its filtering never reads past it).</summary>
@@ -178,8 +520,11 @@ public static class ShipLightBake
     /// <summary>The most bricks a ship's grid spans before its cell grows (only the ones that hold light are kept).</summary>
     public const long MaxBricks = 4_000_000;
 
-    /// <summary>The light reaching each cell as it is summed, in bricks made on first use (most of a ship's grid gets none: 15% on the Zero Day).</summary>
-    private sealed class Accum(int nx, int ny, int nz)
+    /// <summary>
+    /// The light reaching each cell of a box of the grid (from cell <c>(ox, oy, oz)</c>, <c>nx x ny x nz</c>) as it is summed, in bricks
+    /// made on first use (most of a ship's grid gets none: 15% on the Zero Day). A door's bake sums only its region's.
+    /// </summary>
+    internal sealed class Accum(int ox, int oy, int oz, int nx, int ny, int nz)
     {
         private readonly int _bx = (nx + Brick - 1) / Brick, _by = (ny + Brick - 1) / Brick, _bz = (nz + Brick - 1) / Brick;
         private readonly float[]?[] _b = new float[]?[(long)((nx + Brick - 1) / Brick) * ((ny + Brick - 1) / Brick) * ((nz + Brick - 1) / Brick)];
@@ -187,6 +532,7 @@ public static class ShipLightBake
 
         public void Add(int x, int y, int z, Vector3 col, Vector3 dir)
         {
+            (x, y, z) = (x - ox, y - oy, z - oz);
             var bi = ((z / Brick) * _by + y / Brick) * _bx + x / Brick;
             var a = _b[bi] ?? Make(bi);
             var o = (((z % Brick) * Brick + y % Brick) * Brick + x % Brick) * 6;
@@ -205,16 +551,19 @@ public static class ShipLightBake
             return _b[bi]!;
         }
 
-        /// <summary>Cell (x, y, z)'s six sums, or null where its brick has none (or it is past the grid: the nearest inside).</summary>
-        private (float[]? A, int O) At(int x, int y, int z)
+        /// <summary>Cell (x, y, z)'s six sums (the grid's numbering), or null where its brick has none (past the box: the nearest inside).</summary>
+        public (float[]? A, int O) At(int x, int y, int z)
         {
-            (x, y, z) = (Math.Min(x, nx - 1), Math.Min(y, ny - 1), Math.Min(z, nz - 1));
+            (x, y, z) = (Math.Clamp(x - ox, 0, nx - 1), Math.Clamp(y - oy, 0, ny - 1), Math.Clamp(z - oz, 0, nz - 1));
             var a = _b[((z / Brick) * _by + y / Brick) * _bx + x / Brick];
             return (a, (((z % Brick) * Brick + y % Brick) * Brick + x % Brick) * 6);
         }
 
-        /// <summary>The kept bricks (any cell lit in its stored footprint) into the atlas, and the index of where each went.</summary>
-        public Grid Pack()
+        /// <summary>
+        /// The kept bricks (any cell lit in its stored footprint) into the atlas, and the index of where each went (the whole grid's sums:
+        /// <paramref name="gx"/> x <paramref name="gy"/> x <paramref name="gz"/> cells). The atlas is made a quarter bigger, for the bricks a door may light.
+        /// </summary>
+        public Grid Pack(int gx, int gy, int gz)
         {
             var keep = new List<int>();
             for (var bz = 0; bz < _bz; bz++)
@@ -230,12 +579,13 @@ public static class ShipLightBake
                         if (lit)
                             keep.Add((bz * _by + by) * _bx + bx);
                     }
-            var side = Math.Max(1, (int)Math.Ceiling(Math.Cbrt(keep.Count)));
-            int ax = side, ay = side, az = Math.Max(1, (keep.Count + side * side - 1) / (side * side));
+            var room = keep.Count + keep.Count / 4 + 64;
+            var side = Math.Max(1, (int)Math.Ceiling(Math.Cbrt(room)));
+            int ax = side, ay = side, az = Math.Max(1, (room + side * side - 1) / (side * side));
             int tx = ax * Stored, ty = ay * Stored, tz = az * Stored;
             var g = new Grid
             {
-                NX = nx, NY = ny, NZ = nz, BX = _bx, BY = _by, BZ = _bz, AX = ax, AY = ay, AZ = az, Kept = keep.Count,
+                NX = gx, NY = gy, NZ = gz, BX = _bx, BY = _by, BZ = _bz, AX = ax, AY = ay, AZ = az, Kept = keep.Count, Used = keep.Count,
                 Index = new uint[_bx * _by * _bz], Light = new uint[(long)tx * ty * tz], Dir = new sbyte[(long)tx * ty * tz * 4],
             };
             Parallel.For(0, keep.Count, k =>
@@ -244,6 +594,7 @@ public static class ShipLightBake
                 g.Index[bi] = (uint)k + 1;
                 int bx = bi % _bx, by = bi / _bx % _by, bz = bi / (_bx * _by);
                 int sx = k % ax * Stored, sy = k / ax % ay * Stored, sz = k / (ax * ay) * Stored;
+                Span<sbyte> d = stackalloc sbyte[4];
                 for (var z = 0; z < Stored; z++)
                     for (var y = 0; y < Stored; y++)
                         for (var x = 0; x < Stored; x++)
@@ -252,13 +603,8 @@ public static class ShipLightBake
                             if (a == null)
                                 continue;
                             var t = ((long)(sz + z) * ty + sy + y) * tx + sx + x;
-                            g.Light[t] = Rgb9e5(a[o], a[o + 1], a[o + 2]);
-                            var lum = a[o] + a[o + 1] + a[o + 2];
-                            if (lum <= 1e-6f)
-                                continue;
-                            g.Dir[t * 4] = Snorm(a[o + 3] / lum); // (the light's average direction; its length: how one-sided)
-                            g.Dir[t * 4 + 1] = Snorm(a[o + 4] / lum);
-                            g.Dir[t * 4 + 2] = Snorm(a[o + 5] / lum);
+                            Encode(a, o, out g.Light[t], d);
+                            d.CopyTo(g.Dir.AsSpan((int)(t * 4), 4));
                         }
             });
             return g;
@@ -267,78 +613,133 @@ public static class ShipLightBake
 
     private static sbyte Snorm(float v) => (sbyte)Math.Clamp(MathF.Round(v * 127f), -127f, 127f);
 
-    /// <summary>One lamp into the grid: every cell in its reach, by z slices on the pool. Returns the rays cast.</summary>
-    private static long LightOne(Lamp lamp, Bvh bvh, Voxels vox, int stamp, Vector3 origin, float cell, int nx, int ny, int nz, Accum acc)
+    /// <summary>What stands in a ray's way: the still parts' tree and the doors' as they are now.</summary>
+    internal readonly struct Occluders(Bvh still, Bvh doors)
+    {
+        public bool Blocked(Vector3 from, Vector3 to) => still.Blocked(from, to) || doors.Blocked(from, to);
+    }
+
+    /// <summary>
+    /// One lamp into the sums (<paramref name="sign"/> -1: taken off them): every cell in its reach within cells <c>(x0..x1, y0..y1,
+    /// z0..z1)</c> (a door's bake: what it may change, starting on an even cell), by z slices on the pool. Returns the rays cast.
+    /// </summary>
+    private static long LightOne(Lamp lamp, Occluders bvh, Voxels vox, int stamp, Vector3 origin, float cell, int cx0, int cy0, int cz0, int cx1, int cy1, int cz1, Accum acc, float sign, Vector3 doorLo = default, Vector3 doorHi = default)
     {
         var a = Vector3.Abs(lamp.Half) + new Vector3(Range);
-        int x0 = Math.Max(0, (int)((lamp.At.X - a.X - origin.X) / cell)), x1 = Math.Min(nx - 1, (int)((lamp.At.X + a.X - origin.X) / cell));
-        int y0 = Math.Max(0, (int)((lamp.At.Y - a.Y - origin.Y) / cell)), y1 = Math.Min(ny - 1, (int)((lamp.At.Y + a.Y - origin.Y) / cell));
-        int z0 = Math.Max(0, (int)((lamp.At.Z - a.Z - origin.Z) / cell)), z1 = Math.Min(nz - 1, (int)((lamp.At.Z + a.Z - origin.Z) / cell));
+        int x0 = Math.Max(cx0, (int)((lamp.At.X - a.X - origin.X) / cell)), x1 = Math.Min(cx1, (int)((lamp.At.X + a.X - origin.X) / cell));
+        int y0 = Math.Max(cy0, (int)((lamp.At.Y - a.Y - origin.Y) / cell)), y1 = Math.Min(cy1, (int)((lamp.At.Y + a.Y - origin.Y) / cell));
+        int z0 = Math.Max(cz0, (int)((lamp.At.Z - a.Z - origin.Z) / cell)), z1 = Math.Min(cz1, (int)((lamp.At.Z + a.Z - origin.Z) / cell));
         if (x0 > x1 || y0 > y1 || z0 > z1)
             return 0;
-        x0 &= ~1; y0 &= ~1; z0 &= ~1; // (the coarse lattice on even cells)
+        x0 &= ~1; y0 &= ~1; z0 &= ~1; // (the coarse lattice on even cells; a region starts on a brick, so this stays in it)
         // Pass 1: visibility at every other cell (a byte, 255 seen whole, 0 hidden, 1 out of reach: no ray).
         int cx = (x1 - x0) / 2 + 2, cy = (y1 - y0) / 2 + 2, cz = (z1 - z0) / 2 + 2;
-        var coarse = new byte[cx * cy * cz];
+        var size = cx * cy * cz;
+        // (a door's bake: only the cells some ray to the line could take through the door's box, a fine cell's test grown by its coarse
+        // corners' reach and the light's own offset, a coarse one's by a fine cell's reach more; every other cell's light is the same either way)
+        var only = doorLo != doorHi;
+        Vector3 fineLo = doorLo - new Vector3(cell * 4f), fineHi = doorHi + new Vector3(cell * 4f);
+        Vector3 coarseLo = fineLo - new Vector3(cell * 3.5f), coarseHi = fineHi + new Vector3(cell * 3.5f);
+        var coarse = ArrayPool<byte>.Shared.Rent(size); // (pooled: a lamp's was 0.5-2 MB, on the large object heap each time)
+        Array.Clear(coarse, 0, size);
         long rays = 0;
-        Parallel.For(0, cz, () => 0L, (k, _, local) =>
+        try
         {
-            var z = z0 + k * 2;
-            for (var j = 0; j < cy; j++)
-                for (var i = 0; i < cx; i++)
-                {
-                    var p = origin + new Vector3((x0 + i * 2 + 0.5f) * cell, (y0 + j * 2 + 0.5f) * cell, (z + 0.5f) * cell);
-                    if (!vox.Reached((x0 >> 1) + i, (y0 >> 1) + j, z >> 1, stamp))
-                        continue; // (0: hidden, no ray: no way to it that a wall doesn't close)
-                    coarse[(k * cy + j) * cx + i] = Reaches(lamp, p, 0.6f) ? (byte)MathF.Round(Visible(lamp, p, bvh, ref local) * 254f) : (byte)255;
-                }
-            return local;
-        }, l => Interlocked.Add(ref rays, l));
-        // Pass 2: each cell's light; its visibility from the coarse corners round it where they agree, else traced.
-        Parallel.For(z0, z1 + 1, () => 0L, (z, _, local) =>
-        {
-            var kz = (z - z0) >> 1;
-            var fz = (z - z0) & 1;
-            for (var y = y0; y <= y1; y++)
+            Parallel.For(0, cz, () => 0L, (k, _, local) =>
             {
-                var ky = (y - y0) >> 1;
-                var fy = (y - y0) & 1;
-                for (var x = x0; x <= x1; x++)
-                {
-                    if (!vox.Reached(x >> 1, y >> 1, z >> 1, stamp))
-                        continue;
-                    var p = origin + new Vector3((x + 0.5f) * cell, (y + 0.5f) * cell, (z + 0.5f) * cell);
-                    if (!Light(lamp, p, out var col, out var dir))
-                        continue;
-                    var kx = (x - x0) >> 1;
-                    var fx = (x - x0) & 1;
-                    float vis;
-                    var c0 = coarse[(kz * cy + ky) * cx + kx];
-                    if ((fx | fy | fz) == 0 && c0 != 255)
-                        vis = c0 / 254f;
-                    else
+                var z = z0 + k * 2;
+                for (var j = 0; j < cy; j++)
+                    for (var i = 0; i < cx; i++)
                     {
-                        // (the 8 coarse corners round it: within an eighth of each other (seen whole, hidden, or a soft shadow's smooth
-                        // middle), it is their blend; a hard edge between them, or a corner out of reach, its own rays)
-                        float lo8 = 255f, hi8 = 0f, sum = 0f;
-                        for (var o = 0; o < 8; o++)
-                        {
-                            int ix = Math.Min(kx + (o & 1) * fx, cx - 1), iy = Math.Min(ky + ((o >> 1) & 1) * fy, cy - 1), iz = Math.Min(kz + (o >> 2) * fz, cz - 1);
-                            float cv = coarse[(iz * cy + iy) * cx + ix];
-                            (lo8, hi8, sum) = (MathF.Min(lo8, cv), MathF.Max(hi8, cv), sum + cv);
-                        }
-                        // (a fine cell is a corner, an edge's or a face's middle or the cube's centre of the coarse lattice: with fx, fy or fz 0
-                        // the loop reads a corner twice over, so the sum is the mean of the corners it lies between)
-                        vis = hi8 < 255f && hi8 - lo8 <= 32f ? sum / (8f * 254f) : Visible(lamp, p, bvh, ref local);
+                        var p = origin + new Vector3((x0 + i * 2 + 0.5f) * cell, (y0 + j * 2 + 0.5f) * cell, (z + 0.5f) * cell);
+                        if (!vox.Reached((x0 >> 1) + i, (y0 >> 1) + j, z >> 1, stamp) || only && !Through(lamp, p, coarseLo, coarseHi))
+                            continue; // (0: hidden, no ray: no way to it that a wall doesn't close)
+                        coarse[(k * cy + j) * cx + i] = Reaches(lamp, p, 0.6f) ? (byte)MathF.Round(Visible(lamp, p, bvh, ref local) * 254f) : (byte)255;
                     }
-                    if (vis <= 0f)
-                        continue;
-                    acc.Add(x, y, z, col * vis, dir);
+                return local;
+            }, l => Interlocked.Add(ref rays, l));
+            // Pass 2: each cell's light; its visibility from the coarse corners round it where they agree, else traced.
+            Parallel.For(z0, z1 + 1, () => 0L, (z, _, local) =>
+            {
+                var kz = (z - z0) >> 1;
+                var fz = (z - z0) & 1;
+                for (var y = y0; y <= y1; y++)
+                {
+                    var ky = (y - y0) >> 1;
+                    var fy = (y - y0) & 1;
+                    for (var x = x0; x <= x1; x++)
+                    {
+                        if (!vox.Reached(x >> 1, y >> 1, z >> 1, stamp))
+                            continue;
+                        var p = origin + new Vector3((x + 0.5f) * cell, (y + 0.5f) * cell, (z + 0.5f) * cell);
+                        if (only && !Through(lamp, p, fineLo, fineHi) || !Light(lamp, p, out var col, out var dir))
+                            continue;
+                        var kx = (x - x0) >> 1;
+                        var fx = (x - x0) & 1;
+                        float vis;
+                        var c0 = coarse[(kz * cy + ky) * cx + kx];
+                        if ((fx | fy | fz) == 0 && c0 != 255)
+                            vis = c0 / 254f;
+                        else
+                        {
+                            // (the 8 coarse corners round it: within an eighth of each other (seen whole, hidden, or a soft shadow's smooth
+                            // middle), it is their blend; a hard edge between them, or a corner out of reach, its own rays)
+                            float lo8 = 255f, hi8 = 0f, sum = 0f;
+                            for (var o = 0; o < 8; o++)
+                            {
+                                int ix = Math.Min(kx + (o & 1) * fx, cx - 1), iy = Math.Min(ky + ((o >> 1) & 1) * fy, cy - 1), iz = Math.Min(kz + (o >> 2) * fz, cz - 1);
+                                float cv = coarse[(iz * cy + iy) * cx + ix];
+                                (lo8, hi8, sum) = (MathF.Min(lo8, cv), MathF.Max(hi8, cv), sum + cv);
+                            }
+                            // (a fine cell is a corner, an edge's or a face's middle or the cube's centre of the coarse lattice: with fx, fy or fz 0
+                            // the loop reads a corner twice over, so the sum is the mean of the corners it lies between)
+                            vis = hi8 < 255f && hi8 - lo8 <= 32f ? sum / (8f * 254f) : Visible(lamp, p, bvh, ref local);
+                        }
+                        if (vis <= 0f)
+                            continue;
+                        acc.Add(x, y, z, col * (vis * sign), dir);
+                    }
                 }
-            }
-            return local;
-        }, l => Interlocked.Add(ref rays, l));
+                return local;
+            }, l => Interlocked.Add(ref rays, l));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(coarse);
+        }
         return rays;
+    }
+
+    /// <summary>
+    /// Could a ray from <paramref name="p"/> to a point of the lamp's line cross the box: does the triangle of <paramref name="p"/> and the
+    /// line's ends meet it (the separating axis test: the box's three axes, the triangle's normal, and each edge across each box axis)?
+    /// </summary>
+    private static bool Through(Lamp lamp, Vector3 p, Vector3 lo, Vector3 hi)
+    {
+        var c = (lo + hi) * 0.5f;
+        var h = (hi - lo) * 0.5f;
+        Vector3 v0 = p - c, v1 = lamp.At - lamp.Half - c, v2 = lamp.At + lamp.Half - c;
+        if (MathF.Max(v0.X, MathF.Max(v1.X, v2.X)) < -h.X || MathF.Min(v0.X, MathF.Min(v1.X, v2.X)) > h.X
+            || MathF.Max(v0.Y, MathF.Max(v1.Y, v2.Y)) < -h.Y || MathF.Min(v0.Y, MathF.Min(v1.Y, v2.Y)) > h.Y
+            || MathF.Max(v0.Z, MathF.Max(v1.Z, v2.Z)) < -h.Z || MathF.Min(v0.Z, MathF.Min(v1.Z, v2.Z)) > h.Z)
+            return false;
+        Vector3 e0 = v1 - v0, e1 = v2 - v1, e2 = v0 - v2;
+        if (!Apart(Vector3.Cross(e0, e1)))
+            return false;
+        Span<Vector3> edges = [e0, e1, e2];
+        foreach (var e in edges)
+        {
+            if (!Apart(new Vector3(0f, -e.Z, e.Y)) || !Apart(new Vector3(e.Z, 0f, -e.X)) || !Apart(new Vector3(-e.Y, e.X, 0f)))
+                return false;
+        }
+        return true;
+
+        bool Apart(Vector3 axis) // (true: the box and the triangle overlap along it; a zero axis never separates)
+        {
+            float a = Vector3.Dot(v0, axis), b = Vector3.Dot(v1, axis), d = Vector3.Dot(v2, axis);
+            var r = h.X * MathF.Abs(axis.X) + h.Y * MathF.Abs(axis.Y) + h.Z * MathF.Abs(axis.Z);
+            return !(MathF.Min(a, MathF.Min(b, d)) > r || MathF.Max(a, MathF.Max(b, d)) < -r);
+        }
     }
 
     /// <summary>Is <paramref name="p"/> within the lamp's range (plus <paramref name="more"/>), by its nearest point?</summary>
@@ -384,7 +785,7 @@ public static class ShipLightBake
     /// How much of the lamp's line <paramref name="p"/> sees, 0 to 1: the line cut into pieces (about 40 cm, at most 16), one ray to a
     /// point at the middle of each (the same for every cell: no speckle), each weighed by the angle it fills from <paramref name="p"/> (what it gives of the line's light).
     /// </summary>
-    private static float Visible(Lamp lamp, Vector3 p, Bvh bvh, ref long rays)
+    private static float Visible(Lamp lamp, Vector3 p, Occluders bvh, ref long rays)
     {
         var face = lamp.Face * 0.03f; // (off the strip's own face: its housing is no shadow on what it lights)
         var hh = lamp.Half.LengthSquared();
@@ -458,22 +859,37 @@ public static class ShipLightBake
     /// The mesh as voxels of two cells (which hold a surface), and for each lamp the voxels its light can get to without crossing one: a
     /// flood from its line through the empty voxels in its range, taking the surface voxels it touches. Cells in a voxel it never reaches
     /// (the far side of a wall, the next deck, the outside of the hull) get no ray: on a ship most cells in a lamp's range are those.
+    /// The still parts' voxels are kept; the doors' are laid over a copy of them for each bake (<see cref="Doors"/>).
     /// </summary>
-    private sealed class Voxels
+    internal sealed class Voxels
     {
-        private readonly bool[] _solid;
-        private readonly int[] _reach; // (the last lamp that reached each voxel, + 1)
+        private readonly bool[] _still, _solid;
+        private readonly int[] _reach; // (the last lamp that reached each voxel: its stamp, which goes on rising from bake to bake)
         private readonly int _nx, _ny, _nz;
         private readonly Vector3 _origin;
         private readonly float _v;
         private int[] _queue = new int[4096];
 
-        public Voxels(float[] tris, int count, Vector3 origin, float v, int nx, int ny, int nz)
+        public Voxels(Vector3 origin, float v, int nx, int ny, int nz)
         {
             (_origin, _v, _nx, _ny, _nz) = (origin, v, nx, ny, nz);
+            _still = new bool[nx * ny * nz];
             _solid = new bool[nx * ny * nz];
             _reach = new int[nx * ny * nz];
-            var half = new Vector3(v * 0.5f);
+        }
+
+        public void Still(float[] tris, int count) => Lay(_still, tris, count);
+
+        /// <summary>The doors as they are now over the still parts.</summary>
+        public void Doors(float[] tris, int count)
+        {
+            Array.Copy(_still, _solid, _still.Length);
+            Lay(_solid, tris, count);
+        }
+
+        private void Lay(bool[] solid, float[] tris, int count)
+        {
+            var half = new Vector3(_v * 0.5f);
             for (var t = 0; t < count; t++)
             {
                 var a = new Vector3(tris[t * 9], tris[t * 9 + 1], tris[t * 9 + 2]);
@@ -485,19 +901,34 @@ public static class ShipLightBake
                     continue;
                 nrm /= len;
                 var r = half.X * (MathF.Abs(nrm.X) + MathF.Abs(nrm.Y) + MathF.Abs(nrm.Z)); // (a voxel's reach across the triangle's plane)
-                var lo = (Vector3.Min(a, Vector3.Min(b, c)) - origin) / v;
-                var hi = (Vector3.Max(a, Vector3.Max(b, c)) - origin) / v;
+                var lo = (Vector3.Min(a, Vector3.Min(b, c)) - _origin) / _v;
+                var hi = (Vector3.Max(a, Vector3.Max(b, c)) - _origin) / _v;
                 int x0 = Math.Max(0, (int)lo.X), y0 = Math.Max(0, (int)lo.Y), z0 = Math.Max(0, (int)lo.Z);
-                int x1 = Math.Min(nx - 1, (int)hi.X), y1 = Math.Min(ny - 1, (int)hi.Y), z1 = Math.Min(nz - 1, (int)hi.Z);
+                int x1 = Math.Min(_nx - 1, (int)hi.X), y1 = Math.Min(_ny - 1, (int)hi.Y), z1 = Math.Min(_nz - 1, (int)hi.Z);
                 for (var z = z0; z <= z1; z++)
                     for (var y = y0; y <= y1; y++)
                         for (var x = x0; x <= x1; x++)
                         {
-                            var centre = origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * v;
+                            var centre = _origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * _v;
                             if (MathF.Abs(Vector3.Dot(centre - a, nrm)) <= r)
-                                _solid[(z * ny + y) * nx + x] = true;
+                                solid[(z * _ny + y) * _nx + x] = true;
                         }
             }
+        }
+
+        /// <summary>Did flood <paramref name="stamp"/> reach a voxel of the box (grown by a voxel)?</summary>
+        public bool ReachedAny(Vector3 lo, Vector3 hi, int stamp)
+        {
+            var a = (lo - _origin) / _v;
+            var b = (hi - _origin) / _v;
+            int x0 = Math.Max(0, (int)MathF.Floor(a.X) - 1), y0 = Math.Max(0, (int)MathF.Floor(a.Y) - 1), z0 = Math.Max(0, (int)MathF.Floor(a.Z) - 1);
+            int x1 = Math.Min(_nx - 1, (int)b.X + 1), y1 = Math.Min(_ny - 1, (int)b.Y + 1), z1 = Math.Min(_nz - 1, (int)b.Z + 1);
+            for (var z = z0; z <= z1; z++)
+                for (var y = y0; y <= y1; y++)
+                    for (var x = x0; x <= x1; x++)
+                        if (_reach[(z * _ny + y) * _nx + x] == stamp)
+                            return true;
+            return false;
         }
 
         public bool Reached(int x, int y, int z, int stamp) => (uint)x < (uint)_nx && (uint)y < (uint)_ny && (uint)z < (uint)_nz && _reach[(z * _ny + y) * _nx + x] == stamp;
@@ -548,15 +979,17 @@ public static class ShipLightBake
     }
 
     /// <summary>A bounding volume tree over triangles, for "does anything stand between these two points".</summary>
-    private sealed class Bvh
+    internal sealed class Bvh
     {
         private readonly float[] _t; // (the triangles, reordered: 9 floats each)
         private readonly float[] _box; // (each node's min and max: 6 floats)
         private readonly int[] _a, _n; // (a leaf: its first triangle and count; an inner node: its right child, count 0, the left child next)
         private int _nodes;
+        private readonly int _count;
 
         public Bvh(float[] tris, int count)
         {
+            _count = count;
             var idx = new int[count];
             var cen = new Vector3[count];
             for (var i = 0; i < count; i++)
@@ -688,7 +1121,7 @@ public static class ShipLightBake
         {
             var d = to - from;
             var len = d.Length();
-            if (len < 0.02f)
+            if (len < 0.02f || _count == 0)
                 return false;
             var tmax = 1f - 0.02f / len;
             var inv = new Vector3(1f / (MathF.Abs(d.X) < 1e-12f ? 1e-12f : d.X), 1f / (MathF.Abs(d.Y) < 1e-12f ? 1e-12f : d.Y), 1f / (MathF.Abs(d.Z) < 1e-12f ? 1e-12f : d.Z));

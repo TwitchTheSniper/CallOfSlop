@@ -39,6 +39,8 @@ public sealed unsafe partial class Renderer
         public float Cell;
         public long Bytes;
         public float Offset; // (how far off a surface its grid is read: a cell and a half)
+        internal int FillZ; // (the atlas layers sent so far: BeginShipGrid, FillShipGrid)
+        public bool Ready; // (all of it sent: drawn)
     }
 
     private int _dShipM = -1, _dShipQ = -1, _dShipN = -1, _dShipR = -1;
@@ -46,37 +48,115 @@ public sealed unsafe partial class Renderer
     private Matrix4x4 _shipM;
     private float _shipStrength;
 
-    /// <summary>A baked grid to the GPU (into <paramref name="into"/>'s textures when it has them). Null: none can be drawn here.</summary>
-    public ShipGridGpu? UploadShipGrid(ShipGridGpu? into, ShipLightBake.Grid g)
+    /// <summary>
+    /// A new GPU grid for baked grid <paramref name="g"/>: its textures made at their size with nothing in them (no copy: the audit of
+    /// 2026-11-28 measured 9-22 ms frames sending a whole bake's 31 MB at once), filled a few layers a frame by <see cref="FillShipGrid"/>
+    /// and drawn only once full. Null: none can be drawn here.
+    /// </summary>
+    public ShipGridGpu? BeginShipGrid(ShipLightBake.Grid g)
     {
         if (Recorder != null || !InitDesign())
             return null;
-        var m = into ?? new ShipGridGpu();
-        if (m.TexA == 0)
-        {
-            m.TexA = ShipTexture(true);
-            m.TexB = ShipTexture(true);
-            m.TexI = ShipTexture(false);
-        }
+        var m = new ShipGridGpu { TexA = ShipTexture(true), TexB = ShipTexture(true), TexI = ShipTexture(false) };
         int tx = g.AX * ShipLightBake.Stored, ty = g.AY * ShipLightBake.Stored, tz = g.AZ * ShipLightBake.Stored;
-        Native.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         Native.glActiveTexture(GL_TEXTURE0 + ShipUnitA);
         Native.glBindTexture(GL_TEXTURE_3D, m.TexA);
-        fixed (uint* a = g.Light)
-            Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_RGB9_E5, tx, ty, tz, 0, GL_RGB, GL_UNSIGNED_INT_5_9_9_9_REV, a);
+        Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_RGB9_E5, tx, ty, tz, 0, GL_RGB, GL_UNSIGNED_INT_5_9_9_9_REV, null);
         Native.glActiveTexture(GL_TEXTURE0 + ShipUnitB);
         Native.glBindTexture(GL_TEXTURE_3D, m.TexB);
-        fixed (sbyte* b = g.Dir)
-            Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_RGBA8_SNORM, tx, ty, tz, 0, GL_RGBA, GL_BYTE, b);
+        Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_RGBA8_SNORM, tx, ty, tz, 0, GL_RGBA, GL_BYTE, null);
         Native.glActiveTexture(GL_TEXTURE0 + ShipUnitI);
         Native.glBindTexture(GL_TEXTURE_3D, m.TexI);
-        fixed (uint* i = g.Index)
-            Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_R32UI, g.BX, g.BY, g.BZ, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, i);
+        Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_R32UI, g.BX, g.BY, g.BZ, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, null);
         Native.glActiveTexture(GL_TEXTURE0);
         (m.Origin, m.Cells, m.Atlas, m.AtlasX, m.AtlasY, m.Cell) = (g.Origin, new Vector3(g.NX, g.NY, g.NZ), new Vector3(tx, ty, tz), g.AX, g.AY, g.Cell);
         (m.Bytes, m.Offset) = (g.Bytes, g.Cell * 1.5f);
         _shipGrid = null; // (bound again at the next draw)
         return m;
+    }
+
+    /// <summary>The next layers of <paramref name="g"/>'s atlas into <paramref name="m"/>, about <paramref name="bytes"/> of them; once all are in, its index too. True: it is full (and drawn).</summary>
+    public bool FillShipGrid(ShipGridGpu m, ShipLightBake.Grid g, int bytes)
+    {
+        if (m.Ready || m.TexA == 0)
+            return m.Ready;
+        int tx = g.AX * ShipLightBake.Stored, ty = g.AY * ShipLightBake.Stored, tz = g.AZ * ShipLightBake.Stored;
+        var layer = (long)tx * ty;
+        var z1 = Math.Min(tz, m.FillZ + Math.Max(1, (int)(bytes / (layer * 8))));
+        Native.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitA);
+        Native.glBindTexture(GL_TEXTURE_3D, m.TexA);
+        fixed (uint* a = g.Light)
+            Native.glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, m.FillZ, tx, ty, z1 - m.FillZ, GL_RGB, GL_UNSIGNED_INT_5_9_9_9_REV, a + m.FillZ * layer);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitB);
+        Native.glBindTexture(GL_TEXTURE_3D, m.TexB);
+        fixed (sbyte* b = g.Dir)
+            Native.glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, m.FillZ, tx, ty, z1 - m.FillZ, GL_RGBA, GL_BYTE, b + m.FillZ * layer * 4);
+        Native.glActiveTexture(GL_TEXTURE0);
+        m.FillZ = z1;
+        if (z1 < tz)
+            return false;
+        UploadShipIndex(m, g);
+        m.Ready = true;
+        _shipGrid = null;
+        return true;
+    }
+
+    [ThreadStatic] private static uint[]? _brickLight;
+    [ThreadStatic] private static sbyte[]? _brickDir;
+
+    /// <summary>
+    /// Atlas bricks <paramref name="slots"/> (a door's bake wrote them in <paramref name="g"/>), from <paramref name="at"/>, at most
+    /// <paramref name="most"/> this call, each its own small copy (9^3 cells, 3.6 KB).
+    /// </summary>
+    public void UploadShipBricks(ShipGridGpu m, ShipLightBake.Grid g, List<int> slots, ref int at, int most)
+    {
+        if (m.TexA == 0)
+        {
+            at = slots.Count;
+            return;
+        }
+        const int S = ShipLightBake.Stored;
+        var light = _brickLight ??= new uint[S * S * S];
+        var dir = _brickDir ??= new sbyte[S * S * S * 4];
+        int tx = g.AX * S, ty = g.AY * S;
+        Native.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        for (var end = Math.Min(slots.Count, at + most); at < end; at++)
+        {
+            var slot = slots[at];
+            int sx = slot % g.AX * S, sy = slot / g.AX % g.AY * S, sz = slot / (g.AX * g.AY) * S;
+            for (var z = 0; z < S; z++)
+                for (var y = 0; y < S; y++)
+                {
+                    var t = (int)(((long)(sz + z) * ty + sy + y) * tx + sx);
+                    Array.Copy(g.Light, t, light, (z * S + y) * S, S);
+                    Array.Copy(g.Dir, t * 4, dir, (z * S + y) * S * 4, S * 4);
+                }
+            Native.glActiveTexture(GL_TEXTURE0 + ShipUnitA);
+            Native.glBindTexture(GL_TEXTURE_3D, m.TexA);
+            fixed (uint* a = light)
+                Native.glTexSubImage3D(GL_TEXTURE_3D, 0, sx, sy, sz, S, S, S, GL_RGB, GL_UNSIGNED_INT_5_9_9_9_REV, a);
+            Native.glActiveTexture(GL_TEXTURE0 + ShipUnitB);
+            Native.glBindTexture(GL_TEXTURE_3D, m.TexB);
+            fixed (sbyte* b = dir)
+                Native.glTexSubImage3D(GL_TEXTURE_3D, 0, sx, sy, sz, S, S, S, GL_RGBA, GL_BYTE, b);
+        }
+        Native.glActiveTexture(GL_TEXTURE0);
+        _shipGrid = null;
+    }
+
+    /// <summary>Grid <paramref name="g"/>'s index into <paramref name="m"/> (a brick per texel: 24,000 on the Zero Day, 97 KB).</summary>
+    public void UploadShipIndex(ShipGridGpu m, ShipLightBake.Grid g)
+    {
+        if (m.TexI == 0)
+            return;
+        Native.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitI);
+        Native.glBindTexture(GL_TEXTURE_3D, m.TexI);
+        fixed (uint* i = g.Index)
+            Native.glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 0, g.BX, g.BY, g.BZ, GL_RED_INTEGER, GL_UNSIGNED_INT, i);
+        Native.glActiveTexture(GL_TEXTURE0);
+        _shipGrid = null;
     }
 
     private static uint ShipTexture(bool linear)
@@ -112,7 +192,7 @@ public sealed unsafe partial class Renderer
     /// </summary>
     public void ShipGrid(ShipGridGpu? grid, in Matrix4x4 body, float strength)
     {
-        _shipGrid = grid is { TexA: > 0 } ? grid : null;
+        _shipGrid = grid is { TexA: > 0, Ready: true } ? grid : null;
         if (_shipGrid is not { } g)
             return;
         Matrix4x4.Invert(body, out var inv);

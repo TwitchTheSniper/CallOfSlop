@@ -30,9 +30,15 @@ public static partial class ConstructRender
         public int DoorStamp = int.MinValue;
         public ulong DoorActive = ulong.MaxValue; // (a hash of the door movers drawn on their own when DoorGpu was made)
         public bool AnyDoor;
-        // (its room lamps baked: ShipLightBake.cs; the grid drawn, the bake running, and the door stamp it was baked at)
-        public Renderer.ShipGridGpu? Grid;
-        public Task<ShipLightBake.Grid?>? Baking;
+        // (its room lamps baked: ShipLightBake.cs; the grid drawn and the one being filled, the bake running and what it keeps, the door
+        // stamp it was baked at, and the bricks a door's bake wrote still to send)
+        public Renderer.ShipGridGpu? Grid, Filling;
+        public Task<ShipLightBake.Result?>? Baking;
+        public ShipLightBake.Ship? Ship;
+        public readonly ShipLightBake.Snapshot Snap = new();
+        public readonly List<int> Bricks = [];
+        public int BrickAt;
+        public bool BrickIndex, BakeFull = true;
         public int BakeDoors = int.MinValue, BakeDue = -1;
     }
 
@@ -71,7 +77,7 @@ public static partial class ConstructRender
             {
                 set.Key = key;
                 MergeDesign(gfx, c, set);
-                set.BakeDue = _designFrame; // (its light baked again: a part shot off, a split)
+                (set.BakeDue, set.BakeFull) = (_designFrame, true); // (its light baked again, all of it: a part shot off, a split)
             }
         }
         BakeLight(gfx, c, set);
@@ -137,26 +143,71 @@ public static partial class ConstructRender
     /// <summary>How many frames after a door settles its ship's light is baked again (a door swung to and fro bakes once).</summary>
     private const int BakeSettleFrames = 30;
 
+    /// <summary>A whole grid is sent this much a frame (2 MB: about 20 frames for the Zero Day's), a door's bricks this many (3.6 KB each).</summary>
+    private const int FillBytes = 2 << 20, BricksPerFrame = 64;
+
     /// <summary>
-    /// The body's room light (ShipLightBake.cs): baked on a worker when its mesh is merged and again once a door has settled, the grid
-    /// sent to the GPU when the bake is done. Until the first is done its lamps light it live, as before.
+    /// The body's room light (ShipLightBake.cs): baked whole on a worker when its mesh is merged, and once a door has settled only what
+    /// the door changed. A whole grid goes to the GPU a few layers a frame into new textures, drawn once full; a door's bricks a few a
+    /// frame into the drawn ones, then the index. No bake starts while anything is still to send (a door's bake writes the grid in place).
+    /// Until the first is in, its lamps light it live, as before.
     /// </summary>
     private static void BakeLight(Renderer gfx, Construct c, DesignSet set)
     {
         if (set.Baking is { IsCompleted: true } done)
         {
             set.Baking = null;
-            if (done.Result is { } grid)
-                set.Grid = gfx.UploadShipGrid(set.Grid, grid);
+            if (done.Result is { } r)
+            {
+                if (r.Ship is { } ship)
+                {
+                    set.Ship = ship;
+                    if (set.Filling is { } f)
+                        gfx.FreeShipGrid(f);
+                    set.Filling = gfx.BeginShipGrid(ship.Grid);
+                    (set.BrickAt, set.BrickIndex) = (0, false);
+                    set.Bricks.Clear();
+                }
+                else if (r.NeedFull)
+                    (set.BakeDue, set.BakeFull) = (_designFrame, true);
+                else
+                {
+                    set.Bricks.AddRange(r.Slots);
+                    set.BrickIndex |= r.Index;
+                }
+            }
         }
-        if (set.AnyDoor && c.DoorMovingCount == 0 && set.BakeDoors != c.DoorPoseStamp && set.BakeDue < 0 && set.Grid != null)
+        if (set.Filling is { } fill)
+        {
+            if (set.Ship != null && gfx.FillShipGrid(fill, set.Ship.Grid, FillBytes))
+            {
+                if (set.Grid is { } old)
+                    gfx.FreeShipGrid(old);
+                (set.Grid, set.Filling) = (fill, null);
+            }
+        }
+        else if (set.Bricks.Count > 0 || set.BrickIndex)
+        {
+            if (set.Grid is { } g && set.Ship != null)
+                gfx.UploadShipBricks(g, set.Ship.Grid, set.Bricks, ref set.BrickAt, BricksPerFrame);
+            else
+                set.BrickAt = set.Bricks.Count;
+            if (set.BrickAt >= set.Bricks.Count)
+            {
+                if (set.BrickIndex && set.Grid is { } gi && set.Ship != null)
+                    gfx.UploadShipIndex(gi, set.Ship.Grid);
+                (set.BrickAt, set.BrickIndex) = (0, false);
+                set.Bricks.Clear();
+            }
+        }
+        if (set.AnyDoor && c.DoorMovingCount == 0 && set.BakeDoors != c.DoorPoseStamp && set.BakeDue < 0 && set.Ship != null)
             set.BakeDue = _designFrame + BakeSettleFrames;
-        if (set.BakeDue < 0 || _designFrame < set.BakeDue || set.Baking != null)
+        if (set.BakeDue < 0 || _designFrame < set.BakeDue || set.Baking != null || set.Filling != null || set.Bricks.Count > 0 || set.BrickIndex)
             return;
-        set.BakeDue = -1;
-        set.BakeDoors = c.DoorPoseStamp;
-        if (ShipLightBake.Gather(c) is { } input)
-            set.Baking = ShipLightBake.Start(input);
+        var full = set.BakeFull || set.Ship == null;
+        (set.BakeDue, set.BakeDoors, set.BakeFull) = (-1, c.DoorPoseStamp, false);
+        if (ShipLightBake.Take(c, set.Snap, full))
+            set.Baking = ShipLightBake.Start(set.Snap, full ? null : set.Ship);
     }
 
     /// <summary>Is body <paramref name="c"/>'s room light baked (its lamps then light its design mesh from the grid alone: ConstructLamps)?</summary>
@@ -220,6 +271,8 @@ public static partial class ConstructRender
                 gfx.FreeDesign(gg);
             if (set.Grid is { } sg)
                 gfx.FreeShipGrid(sg);
+            if (set.Filling is { } sf)
+                gfx.FreeShipGrid(sf);
             FreeMovers(gfx, set);
             _designs.Remove(c);
         }

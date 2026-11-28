@@ -177,10 +177,7 @@ public static partial class DesignCheck
         if (run.Has("--light-bake"))
         {
             // (its room lamps baked as the renderer bakes them at spawn: ShipLightBake.cs; the log line has the cells, rays and time)
-            if (ShipLightBake.Gather(c) is not { } input)
-                Console.WriteLine("[design] light bake: no steady lamp to bake");
-            else if (ShipLightBake.Bake(input) is null)
-                Fail("the light bake made no grid");
+            LightBake(run); // DesignCheck.LightBake.cs
         }
         if (run.Has("--doors"))
             Doors(run); // DesignCheck.Doors.cs
