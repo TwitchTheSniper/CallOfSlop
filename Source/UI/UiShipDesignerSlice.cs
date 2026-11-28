@@ -121,6 +121,7 @@ public sealed partial class Ui
             ImGuiSafe.SetTooltip("Joints in line from band to band");
         if (dir == "h")
             Checkbox("Snap to hull corners##slsnap", B(sl, "snap", true), v => Cmd(C("setSlice", ("snap", v))));
+        DeckPieceControls(sl);
         Checkbox("Show deck strips##sldecks", _sliceDecks, v =>
         {
             _sliceDecks = v;
@@ -195,6 +196,32 @@ public sealed partial class Ui
                 : count == 0 ? "Nothing to send" : "The nearest Building Station builds the ship from these pieces, keel first, bow to stern");
         if (send && canSend)
             SliceSend();
+    }
+
+    /// <summary>
+    /// Deck piece length (slice.deckPiece, m; 0 the whole deck as one piece): the works cut each deck along the ship into equal pieces
+    /// of at most this, on band edges, so a deck fits the line stations and ovens the player has. Smaller pieces take longer to make.
+    /// </summary>
+    private void DeckPieceControls(JsonElement sl)
+    {
+        var runs = Arr(sl, "deckRuns").Where(r => I(r, "copy") == 0).ToList();
+        if (runs.Count == 0)
+            return;
+        H3("Deck pieces");
+        var dp = D(sl, "deckPiece");
+        Checkbox("Whole deck, one piece##sldpw", dp <= 0, v => Cmd(C("setSlice", ("deckPiece", v ? 0 : 20))));
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Off: each deck is cut along the ship into pieces that fit your line stations and ovens (smaller pieces take longer)");
+        if (dp > 0)
+            Slider("Deck piece length", Math.Clamp(dp, 6, 48), 6, 48, 1, " m", v => Cmd(C("setSlice", ("deckPiece", v))), "sldp", 20);
+        foreach (var r in runs)
+        {
+            var len = D(r, "len");
+            var bands = Math.Max(1, I(r, "bands"));
+            var n = dp <= 0 ? 1 : Math.Max(1, (int)Math.Ceiling(len / dp - 1e-6));
+            var each = Math.Min(len, Math.Ceiling((double)bands / n) * len / bands); // (whole bands a piece)
+            Hint($"deck {I(r, "deck") + 1}: {n} piece{(n == 1 ? "" : "s")} of {(n > 1 ? "up to " : "")}{Fmt(each)} m");
+        }
     }
 
     /// <summary>"Send pieces to works": the design (with its slices) for Program to hand to the works.</summary>
