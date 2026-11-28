@@ -294,7 +294,9 @@ public static partial class DesignScene
                 var (p0, p1, p2, p3) = (W(u0, v0, 0), W(u1, v1, 0), W(u1, v0, 0), W(u0, v1, 0));
                 taken[a, b] = mask.Blocked(p0, p1) || mask.Blocked(p2, p3);
                 // A cell an opening reaches is trimmed round it, not dropped (Karl, 2026-11-25); hex tiles still drop whole.
-                if (!taken[a, b] && (mask.Near(p0, p1) || mask.Near(p2, p3)))
+                // (Karl, 2026-11-28: every cell the opening's box reached was laid as its own small plate, a dense grid round a window;
+                // a cell the opening's clearance doesn't actually touch is laid and merged as any other.)
+                if (!taken[a, b] && (mask.Near(p0, p1) || mask.Near(p2, p3)) && !CellClear(a, b, nu, nv, arc, len, W, mask.Fine))
                 {
                     taken[a, b] = true;
                     trim[a, b] = !hex;
@@ -310,6 +312,19 @@ public static partial class DesignScene
             for (var b = 0; b < nv; b++)
                 if (trim[a, b])
                     TrimCell(m, a, b, nu, nv, arc, len, trng, heavy, depth, col, W, mask.Fine, paint, damage, dseed);
+    }
+
+    /// <summary>Whether no point of a cell, sampled as finely as <see cref="TrimCell"/> samples it, is in an opening's clearance.</summary>
+    private static bool CellClear(int a, int b, int nu, int nv, double arc, double len, Func<double, double, double, (double, double, double)> W, Func<(double, double, double), bool> fine)
+    {
+        double cw = arc / nu, cl = len / nv;
+        int nx = Math.Clamp((int)Math.Ceiling(cw / 0.05), 2, 20), ny = Math.Clamp((int)Math.Ceiling(cl / 0.05), 2, 20);
+        double ua = (double)a / nu, ub = (double)(a + 1) / nu, va = (double)b / nv, vb = (double)(b + 1) / nv;
+        for (var i = 0; i <= 2 * nx; i++)
+            for (var j = 0; j <= 2 * ny; j++)
+                if (fine(W(ua + (ub - ua) * i / (2 * nx), va + (vb - va) * j / (2 * ny), 0)))
+                    return false;
+        return true;
     }
 
     /// <summary>What may hold cladding: Blocked cells stay bare, Near cells (an opening's clearance reaches them) are trimmed point by point with Fine.</summary>
