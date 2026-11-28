@@ -1,7 +1,7 @@
 namespace CallOfSlop.ShipDesigner;
 
 /// <summary>
-/// Starting points: the Zero Day's hull, decks, rooms and fittings (from TorpedoFrigateParts: its stations, its two decks along the length and
+/// Starting points: the New Horizon (the Zero Day frigate's hull, decks, rooms and fittings, from TorpedoFrigateParts: its stations, its two decks along the length and
 /// its rooms' widths), section shapes a station can take, and bodies to add (pods, a dorsal block, a boom). A shape is a start, never a kit:
 /// every point stays the player's to move.
 /// </summary>
@@ -12,8 +12,8 @@ public static class DesignTemplates
     /// <summary>Section shapes, each a half profile keel first (resampled to a body's point count when applied).</summary>
     public static readonly (string Name, List<(double H, double Y)> P)[] Sections =
     [
-        ("Zero Day beam", L((2.8, -1.6), (5.3, 0.3), (6.0, 3.3), (5.0, 6.3), (2.6, 7.4))),
-        ("Zero Day stern", L((3.0, -1.3), (6.0, 0.1), (6.6, 3.3), (5.7, 6.5), (3.1, 7.6))),
+        ("New Horizon beam", L((2.8, -1.6), (5.3, 0.3), (6.0, 3.3), (5.0, 6.3), (2.6, 7.4))),
+        ("New Horizon stern", L((3.0, -1.3), (6.0, 0.1), (6.6, 3.3), (5.7, 6.5), (3.1, 7.6))),
         ("Raked bow", L((1.5, -0.5), (3.0, 0.45), (3.8, 2.95), (3.3, 5.5), (1.6, 6.2))),
         ("Bow tip", L((0.2, 1.4), (0.45, 1.8), (0.65, 2.7), (0.5, 3.4), (0.25, 3.7))),
         ("Box hauler", L((3.0, 0.0), (3.25, 0.3), (3.25, 3.3), (3.0, 3.6), (2.2, 3.7))),
@@ -117,21 +117,21 @@ public static class DesignTemplates
         return [.. p.Select(q => (q.Item1 * f, mid + (q.Item2 - mid) * f))];
     }
 
-    public static readonly string[] Starts = ["Zero Day", "Blank hull"];
+    public static readonly string[] Starts = ["New Horizon", "Blank hull"];
 
     public static ShipDesign Start(string name)
     {
         var d = new ShipDesign();
-        if (name != "Zero Day")
+        if (name != "New Horizon")
         {
             d.Name = "New ship";
             d.Hulls.Add(Body(d, "Main hull"));
             d.Decks.Add(new Deck { Floor = 0.25, Height = 2.75 });
             return d;
         }
-        d.Name = "Zero Day (copy)";
+        d.Name = "New Horizon (copy)";
         var mid = L((2.8, -1.6), (5.3, 0.3), (6.0, 3.3), (5.0, 6.3), (2.6, 7.4));
-        var hull = new HullBody { Id = d.NewId(), Name = "Zero Day hull", Skin = "#c9cdd2" };
+        var hull = new HullBody { Id = d.NewId(), Name = "New Horizon hull", Skin = "#c9cdd2" };
         void St(double z, List<(double, double)> p) => hull.Stations.Add(new Station { Z = z, P = p });
         St(-3.5, L((0.2, 1.4), (0.45, 1.8), (0.65, 2.7), (0.5, 3.4), (0.25, 3.7)));
         St(2.0, L((1.5, -0.5), (3.0, 0.45), (3.8, 2.95), (3.3, 5.5), (1.6, 6.2)));

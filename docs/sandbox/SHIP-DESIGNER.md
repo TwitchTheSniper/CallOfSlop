@@ -34,7 +34,7 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
   that share 0.9 m of wall get a door (with the Interior panel's door placement on Manual, only the doors the player places); each socket must be within its reach of a room of the kind it needs (a cargo hatch a
   Hold, a boarding hatch a room on the lowest deck over it); every room must be reachable from a way aboard.
 - `DesignEditor`: every edit as a JSON command with undo (a drag's commands after its first merge into one step).
-- `DesignTemplates`: the Zero Day start (its ten stations, two decks and a room plan in its rooms' widths), section shapes and
+- `DesignTemplates`: the New Horizon start (the Zero Day frigate's hull: its ten stations, two decks and a room plan in its rooms' widths), section shapes and
   bodies to add. Shapes are starts only: no ship kit, every point is the player's.
 
 ## The page (`tools/ship-designer`)
@@ -84,7 +84,7 @@ the three threads' contract: `/mnt/project-files/ship-slicer/CONTRACT.md` (proje
 - The scene's `slices` (pieces with key, sizes, the smallest limit each fits, outline and a 2 cm proud mesh; cut lines) and
   `DesignSlice.Blueprint` (a flat blueprint `NAME (sliced)`, keel bands first, every piece welded freeform onto the first).
 - `--slice-check [NAME|FILE] [--dir h|v] [--size M] [--snap on|off] [--limit ...]` slices headless, makes every key into its part and
-  writes the blueprint to `slice-check.json` beside the DLL. The Zero Day template: 76 pieces horizontal at 3 m, 158 vertical at 4 m, all
+  writes the blueprint to `slice-check.json` beside the DLL. The New Horizon template: 76 pieces horizontal at 3 m, 158 vertical at 4 m, all
   made, in about 40 ms.
 
 ## Flying a design (Karl, 2026-11-26)
@@ -107,7 +107,7 @@ is in `DesignParts.cs` (the bill of materials):
   the game its element has no collider and holds lamps along the strip, one a straight run (split past 6 m, at most 14), always on.
 - **Baked room light** (Karl, 2026-11-28, the doc "Ship lighting without hard limits"; `Source/Render/ShipLightBake.cs`): when a
   design body's mesh is merged, every steady lamp (room strips and light bars, as lines) is baked on worker threads into a light
-  grid in the body's frame, 10 cm cells in bricks of 8, only the bricks that hold light kept (the Zero Day template: 149 lamps,
+  grid in the body's frame, 10 cm cells in bricks of 8, only the bricks that hold light kept (the New Horizon template: 149 lamps,
   31 MB, about 40 s on the cloud's 2 cores). Rays go against the design's own mesh, so walls, furniture and shut doors shadow it,
   and there is no cap on a room's lamps. The design shader reads it (`Lighting.Glsl` `ShipLight`) and leaves those lamps' live
   copies out (they are still offered, marked, for people and loose parts). Baked again when a door settles. `--design-check NAME
