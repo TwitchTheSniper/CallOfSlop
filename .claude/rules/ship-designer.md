@@ -70,3 +70,10 @@ date, what went wrong, why, the rule. Older Ship Designer lessons are in `constr
     own `Lighting.Glsl` and `ConstructLamps` constants do. Check a lighting change in game, not in the lab page.
   - Light bars and ceiling strips glow unlit in the designer page and in game alike; the game's lamps come from the same glow mesh
     (`DesignParts.CeilingLamps`, `DesignLightBars.Lamps`), so a change to the glow mesh moves the lamps too.
+  - Karl, 2026-11-28, on why earlier tries failed: "I told it there was a light source which didn't make any sense, and it stayed. I
+    tried to get the bars to have light coming from the whole bar and it stayed the same." Two threads called each fixed from their own
+    reading of the code (PR 736: "the game already covers this") and never saw it on his PC. A lighting fault is fixed when a picture
+    from the game at the spot he named shows it gone, not when the code looks right; a stray light is traced to the lamp that makes it
+    (which element, which part) before anything is changed. Known suspects for "not the whole bar": a strip lamp's cube shadow is cast
+    from its middle point (`LampShadows`), so its lit shape is still a point's; only the 32 nearest lamps light (`LightGrid.MaxDynamic`),
+    so a long bar's far segments drop out; and a bar's lamps stop at `MaxBarLamps`.
