@@ -83,7 +83,7 @@ public static unsafe partial class Program
             case "cmd": Ui.ShipDesignerTestCmd(step[4..]); break; // a designer command's JSON (no ';' in it)
             case "room": Ui.ShipDesignerTestRoom(w.Length > 1 ? (int)F(1) : 0); break; // Room view on that room id (0: out)
             case "cam": Ui.ShipDesignerTestCam(new(F(1), F(2), F(3)), new(F(4), F(5), F(6))); break; // the view from X Y Z at X Y Z
-            case "quit": _quit = true; break;
+            case "quit": QuitBecause("the Ship Designer tool run's quit step"); break;
         }
     }
 
@@ -103,7 +103,7 @@ public static unsafe partial class Program
         {
             _shotFull = true;
             SaveScreenshot("shipdesigner");
-            _quit = true;
+            QuitBecause("the Ship Designer tool run finished");
         }
     }
 }

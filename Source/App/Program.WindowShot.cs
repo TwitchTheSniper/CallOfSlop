@@ -151,7 +151,7 @@ public static unsafe partial class Program
     {
         WsSay($"FAILED: {why}");
         _wsExit = 1;
-        _quit = true;
+        QuitBecause("the WindowShot tool run finished");
     }
 
     /// <summary>Once a frame, before the input and the game's update (the main loop, beside the smoke test).</summary>
@@ -327,7 +327,7 @@ public static unsafe partial class Program
                 WsSay($"done: {_wsSaved.Count} picture(s), {_wsCount} frames");
                 foreach (var s in _wsSaved)
                     WsSay($"saved {s}");
-                _quit = true;
+                QuitBecause("the WindowShot tool run finished");
                 _wsStep = 6;
                 return;
         }

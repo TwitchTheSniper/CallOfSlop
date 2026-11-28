@@ -1,4 +1,5 @@
 using System.IO.MemoryMappedFiles;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace CallOfSlop;
@@ -73,10 +74,15 @@ public static class CrashLog
             if (previous != null)
             {
                 Console.WriteLine($"[crash] the last run did not exit cleanly; its breadcrumb said: {previous}");
+                PreviousRun = previous;
                 foreach (var dump in CrashDumps.Recent(folder))
                     Console.WriteLine($"[crash] crash dump: {dump}");
             }
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => _crumb?.Close(clean: true);
+            AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+            {
+                Console.WriteLine($"[exit] the process is exiting (code {Environment.ExitCode}): {(QuitReason.Length > 0 ? QuitReason : "no quit reason was recorded (the game didn't ask to quit: something outside it ended the process)")}");
+                _crumb?.Close(clean: true);
+            };
         }
         catch (Exception ex)
         {
@@ -98,7 +104,7 @@ public static class CrashLog
     /// <summary>Hooks the process-wide handlers. Call once, early in Main.</summary>
     public static void Install()
     {
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Report("unhandled exception" + (e.IsTerminating ? " (terminating)" : ""), e.ExceptionObject as Exception, e.ExceptionObject);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Report("unhandled exception" + (e.IsTerminating ? " (terminating)" : ""), e.ExceptionObject as Exception, e.ExceptionObject, fatal: e.IsTerminating);
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
             Report("unobserved task exception", e.Exception, e.Exception);
@@ -106,8 +112,69 @@ public static class CrashLog
         };
     }
 
-    /// <summary>Writes a "[crash]" block to the log and to crash.txt. Safe to call from any thread; never throws.</summary>
-    public static string Report(string what, Exception? ex, object? raw = null)
+    /// <summary>
+    /// What the game was doing, for a crash report: the session, the open screens, where the player is (Program.CrashInfo.cs).
+    /// Called on the crashing thread; it must not throw (it is wrapped anyway).
+    /// </summary>
+    public static Func<string>? Describe;
+
+    /// <summary>
+    /// The windowed game played by a person (not a tool run, a self-test or an agent's --no-splash launch): a crash also shows a
+    /// message box with the reason (Windows), so a crash no longer just closes the window.
+    /// </summary>
+    public static bool ShowDialog;
+
+    /// <summary>The last run's breadcrumb when it didn't exit cleanly (set by <see cref="OpenBreadcrumb"/>; the main menu says so once).</summary>
+    public static string? PreviousRun { get; private set; }
+
+    // The last log lines (the tee in front of callofslop.log keeps references to the strings it was given: no allocation).
+    private const int LineRing = 40;
+    private static readonly string?[] _lines = new string?[LineRing];
+    private static int _lineAt;
+
+    internal static void NoteLine(string? line)
+    {
+        if (line == null || line.StartsWith("[crash]", StringComparison.Ordinal))
+            return;
+        lock (_lines)
+        {
+            _lines[_lineAt] = line;
+            _lineAt = (_lineAt + 1) % LineRing;
+        }
+    }
+
+    // The last key presses and clicks: the frame, the key or button (mouse buttons as negative numbers - 1) and the modifiers.
+    private const int InputRing = 24;
+    private static readonly (long Frame, int Key, int Mods, string Phase)[] _inputs = new (long, int, int, string)[InputRing];
+    private static int _inputAt, _inputCount;
+
+    /// <summary>A key press (GLFW key code), noted for a crash report. No allocation.</summary>
+    public static void NoteKey(int key, int mods) => NoteInput(key, mods);
+
+    /// <summary>A mouse button press (0 left, 1 right, 2 middle...), noted for a crash report. No allocation.</summary>
+    public static void NoteClick(int button, int mods) => NoteInput(-1 - button, mods);
+
+    private static void NoteInput(int key, int mods)
+    {
+        _inputs[_inputAt] = (Frame, key, mods, _phase);
+        _inputAt = (_inputAt + 1) % InputRing;
+        if (_inputCount < InputRing)
+            _inputCount++;
+    }
+
+    /// <summary>Why the game is quitting, logged once as "[quit]" (who asked: a menu button, the window's close, a tool run).</summary>
+    public static string QuitReason { get; private set; } = "";
+
+    /// <summary>Records and logs why the game quits. The first reason given is kept; later ones are logged as well.</summary>
+    public static void Quitting(string why)
+    {
+        Console.WriteLine($"[quit] {why} (frame {Frame}, phase {_phase}{(_detail.Length > 0 ? " / " + _detail : "")})");
+        if (QuitReason.Length == 0)
+            QuitReason = why;
+    }
+
+    /// <summary>Writes a "[crash]" block to the log and to crash.txt, and shows the reason when <see cref="ShowDialog"/>. Safe to call from any thread; never throws.</summary>
+    public static string Report(string what, Exception? ex, object? raw = null, bool fatal = false)
     {
         var text = Format(what, ex, raw);
         try
@@ -125,8 +192,99 @@ public static class CrashLog
         {
             // (a crash report must not crash)
         }
+        if (fatal)
+        {
+            if (QuitReason.Length == 0)
+                QuitReason = "a crash (" + what + ": " + (ex?.GetType().Name ?? "no exception object") + "); see crash.txt";
+            ShowCrash(what, ex, raw);
+        }
         return text;
     }
+
+    private static int _shown;
+
+    /// <summary>
+    /// The message box after a crash that ends the game (Windows: the system's own box, which works however broken the GL
+    /// window is; Ctrl+C in it copies the text). Yes opens crash.txt. Shown once; never throws.
+    /// </summary>
+    public static void ShowCrash(string what, Exception? ex, object? raw)
+    {
+        if (!ShowDialog || !OperatingSystem.IsWindows() || Interlocked.Exchange(ref _shown, 1) != 0)
+            return;
+        try
+        {
+            var path = AppFolders.LogPath("crash.txt");
+            var msg = Summary(what, ex, raw) + "\n\nThe full report (with the whole stack and the last log lines) is in:\n" + path
+                + "\n\nOpen it now? (Ctrl+C copies this message.)";
+            const uint YesNo = 0x4, IconError = 0x10, TopMost = 0x40000, SetForeground = 0x10000, Yes = 6;
+            if (MessageBoxW(IntPtr.Zero, msg, "Call of Slop crashed", YesNo | IconError | TopMost | SetForeground) == Yes)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch
+        {
+            // (no box: the log and crash.txt still have it)
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    /// <summary>The short form for the message box: the reason, where it happened, what was going on.</summary>
+    internal static string Summary(string what, Exception? ex, object? raw)
+    {
+        var sb = new StringBuilder();
+        sb.Append("The game hit an error it could not recover from (").Append(what).Append(").\n\n");
+        if (ex != null)
+        {
+            var inner = ex;
+            while (inner is AggregateException { InnerException: { } a } || inner is System.Reflection.TargetInvocationException { InnerException: { } t })
+                inner = inner.InnerException!;
+            sb.Append("Reason: ").Append(inner.GetType().Name).Append(": ").Append(inner.Message).Append('\n');
+            var frames = inner.StackTrace?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+            for (var i = 0; i < Math.Min(4, frames.Length); i++)
+                sb.Append("  ").Append(frames[i]).Append('\n');
+        }
+        else
+            sb.Append("Reason: ").Append(raw?.ToString() ?? "(no exception object)").Append('\n');
+        sb.Append("\nDoing: ").Append(_phase).Append(_detail.Length > 0 ? " / " + _detail : "").Append(", frame ").Append(Frame).Append('\n');
+        var state = DescribeSafe();
+        if (state.Length > 0)
+            sb.Append(state.Length > 600 ? state[..600] + "..." : state).Append('\n');
+        sb.Append("Build ").Append(BuildInfo.Label);
+        return sb.ToString();
+    }
+
+    private static string DescribeSafe()
+    {
+        try
+        {
+            return Describe?.Invoke() ?? "";
+        }
+        catch (Exception e)
+        {
+            return "(the game state could not be read: " + e.GetType().Name + ": " + e.Message + ")";
+        }
+    }
+
+    private static string KeyName(int key) => key switch
+    {
+        -1 => "left click",
+        -2 => "right click",
+        -3 => "middle click",
+        < 0 => $"mouse button {-1 - key}",
+        >= 32 and < 97 => ((char)key).ToString(),
+        256 => "Esc",
+        257 => "Enter",
+        258 => "Tab",
+        259 => "Backspace",
+        261 => "Delete",
+        >= 290 and <= 314 => "F" + (key - 289),
+        _ => $"key {key}",
+    };
+
+    private static string ModNames(int mods) => (mods & 1) != 0 || (mods & 2) != 0 || (mods & 4) != 0
+        ? ((mods & 2) != 0 ? "Ctrl+" : "") + ((mods & 4) != 0 ? "Alt+" : "") + ((mods & 1) != 0 ? "Shift+" : "")
+        : "";
 
     /// <summary>How many reports were written (the self-test).</summary>
     public static int Reported => _reported;
@@ -138,6 +296,32 @@ public static class CrashLog
         sb.Append("[crash] build ").Append(BuildInfo.Label).Append(", protocol ").Append(ServerInfo.ProtocolVersion).Append(", ").Append(Environment.OSVersion).AppendLine();
         sb.Append("[crash] frame phase: ").Append(Phase).Append(Detail.Length > 0 ? " / " + Detail : "").Append(", frame ").Append(Frame).Append(", thread ").Append(Environment.CurrentManagedThreadId).AppendLine();
         sb.Append("[crash] ").Append(ex?.ToString() ?? raw?.ToString() ?? "(no exception object)").AppendLine();
+        var state = DescribeSafe();
+        if (state.Length > 0)
+            foreach (var line in state.Split('\n'))
+                sb.Append("[crash] state: ").Append(line).AppendLine();
+        if (_inputCount > 0)
+        {
+            sb.Append("[crash] last presses (oldest first):");
+            for (var i = 0; i < _inputCount; i++)
+            {
+                var (frame, key, mods, phase) = _inputs[(_inputAt - _inputCount + i + InputRing) % InputRing];
+                sb.Append(i == 0 ? " " : ", ").Append(ModNames(mods)).Append(KeyName(key)).Append(" (frame ").Append(frame).Append(", ").Append(phase).Append(')');
+            }
+            sb.AppendLine();
+        }
+        lock (_lines)
+        {
+            var any = false;
+            for (var i = 0; i < LineRing; i++)
+                if (_lines[(_lineAt + i) % LineRing] is { } line)
+                {
+                    if (!any)
+                        sb.Append("[crash] the last log lines before it:").AppendLine();
+                    any = true;
+                    sb.Append("[crash]   ").Append(line).AppendLine();
+                }
+        }
         return sb.ToString();
     }
 }
@@ -337,5 +521,37 @@ public sealed unsafe class Breadcrumb
     {
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         return ReadAll(fs);
+    }
+}
+
+/// <summary>
+/// The log file's writer, wrapped: everything goes to callofslop.log as before, and each whole line written also goes into
+/// <see cref="CrashLog"/>'s ring of the last lines (a reference to the same string: nothing is copied).
+/// </summary>
+public sealed class CrashLogTee(TextWriter inner) : TextWriter
+{
+    public override Encoding Encoding => inner.Encoding;
+
+    public override void Write(char value) => inner.Write(value);
+
+    public override void Write(string? value) => inner.Write(value);
+
+    public override void Write(char[] buffer, int index, int count) => inner.Write(buffer, index, count);
+
+    public override void WriteLine() => inner.WriteLine();
+
+    public override void WriteLine(string? value)
+    {
+        CrashLog.NoteLine(value);
+        inner.WriteLine(value);
+    }
+
+    public override void Flush() => inner.Flush();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            inner.Dispose();
+        base.Dispose(disposing);
     }
 }

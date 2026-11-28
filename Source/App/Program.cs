@@ -423,6 +423,7 @@ public static unsafe partial class Program
                 args.SkipWhile(a => !a.Equals("--platform", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() ?? UpdateManifest.CurrentPlatform);
 
         CrashLog.OpenBreadcrumb(AppFolders.Logs); // the windowed game: breadcrumb.txt, and the last run's if it crashed (CrashLog.cs)
+        InstallCrashInfo(args); // the game state in a crash report, and the main menu's note after a hard crash (Program.CrashInfo.cs)
 
         // Saves live in %APPDATA%\CallOfSlop (or portable.txt / --save-dir) so they carry over between builds (SavePaths.cs).
         // The smoke test works on a throwaway copy and never touches the real save folder.
@@ -451,6 +452,10 @@ public static unsafe partial class Program
         }
         else
             SavePaths.Init(args);
+        // A crash in the game a person plays shows its reason in a message box (CrashLog.cs); tool runs, an agent's --no-splash
+        // launch and --no-crash-box only log it (a modal box would hold the run until someone closes it).
+        CrashLog.ShowDialog = !(_shotTool || perfShot || megaWindow || _glBench || windowShot || allocFrames)
+                              && !args.Any(a => a.Equals("--no-splash", StringComparison.OrdinalIgnoreCase) || a.Equals("--no-crash-box", StringComparison.OrdinalIgnoreCase));
         // --no-splash: a dev build's test launch (host, join, a plain window) skips the logo too; a release always shows it (licence section 2.2).
         if (!BuildInfo.IsRelease && args.Any(a => a.Equals("--no-splash", StringComparison.OrdinalIgnoreCase)))
             _noSplash = true;
@@ -584,11 +589,15 @@ public static unsafe partial class Program
             else if (_shotTool)
                 RunLightShots(args); // --light-shots: baked lighting on/off pictures of one map, then quit (Program.LightShots.cs)
             else
+            {
                 RunLoop();
+                if (CrashLog.QuitReason.Length == 0) // (every way out names itself: QuitBecause, the window's close callback)
+                    CrashLog.Quitting(_window.ShouldClose ? "the window's close flag was set without a close request" : "the main loop ended without a reason");
+            }
         }
         catch (Exception ex)
         {
-            CrashLog.Report("main loop exception", ex);
+            CrashLog.Report("main loop exception", ex, fatal: true);
             Console.WriteLine($"FATAL: {ex}");
             if (_windowShot)
                 WsSay($"FAILED: {ex.Message} (the window or GL context could not start, or the run crashed: callofslop.log)");
@@ -622,7 +631,8 @@ public static unsafe partial class Program
                 : args.Any(a => a.Equals("--alloc-join", StringComparison.OrdinalIgnoreCase)) ? "alloc-client.log" // --alloc-frames as a joiner, beside a host on the same machine (Program.AllocFrames.cs)
                 : args.Any(a => a.StartsWith("join:", StringComparison.OrdinalIgnoreCase)) ? "callofslop-join.log" // the window tool's joined client (--net join:IP), beside its host: Windows locks the host's log
                 : "callofslop.log";
-            var writer = new StreamWriter(AppFolders.LogPath(name), append: false) { AutoFlush = true };
+            // (the tee keeps the last lines for a crash report: CrashLog.cs)
+            var writer = new CrashLogTee(new StreamWriter(AppFolders.LogPath(name), append: false) { AutoFlush = true });
             Console.SetOut(writer);
             Console.SetError(writer);
         }
@@ -737,6 +747,7 @@ public static unsafe partial class Program
         _window.OnContentScale += (_, _) => Ui.NoteMonitor(_window, Glfw.PrimaryMonitor); // the monitor's scaling changed: Text size Auto follows (UiTextSize.cs)
 
         _window.OnKey += OnKey;
+        _window.OnClose += _ => CrashLog.Quitting("the window was asked to close (its X button, Alt+F4, the taskbar, or Windows closing it)");
         _window.OnChar += OnWebChar;
         _window.OnMouseButton += OnMouseButton;
         _window.OnScroll += OnScroll;
@@ -886,6 +897,13 @@ public static unsafe partial class Program
     // Main loop
     // =====================================================================
 
+    /// <summary>Quits the game at the end of this frame and logs who asked ("[quit]" in callofslop.log: CrashLog.Quitting).</summary>
+    private static void QuitBecause(string why)
+    {
+        CrashLog.Quitting(why);
+        _quit = true;
+    }
+
     private static void RunLoop()
     {
         var last = Glfw.Time;
@@ -894,6 +912,8 @@ public static unsafe partial class Program
             CrashLog.NextFrame(); // the breadcrumb (CrashLog.cs): frame number and phase, readable after a native crash
             CrashLog.Phase = "events";
             CrashLog.Detail = "";
+            if (CrashLog.Frame == _crashTestAt)
+                CrashTest(); // --crash-test N: a crash on purpose, to try the crash message (Program.CrashInfo.cs)
             using (Perf.Measure(PerfArea.Events)) // the perf window's areas (Source/Perf, Program.Perf.cs)
                 Glfw.PollEvents();
             SteamPlatform.RunCallbacks(); // overlay, persona and avatar callbacks (no-op without Steam)
@@ -1074,7 +1094,7 @@ public static unsafe partial class Program
                         break;
                     case PauseAction.Quit:
                         g.CloseReason = "The host quit the game.";
-                        _quit = true;
+                        QuitBecause("the pause menu's QUIT button");
                         break;
                 }
             }
@@ -1101,8 +1121,10 @@ public static unsafe partial class Program
                     if (SavePaths.TakeWarningOnce() is { } saveWarning)
                         _lobbyMessage = saveWarning; // a save from a newer build that this one won't overwrite (shown once)
                     var action = Ui.DrawLobby(_settings, _lobbyMessage, AudioSystem);
-                    if (action == LobbyAction.Quit || Updater.Shared?.QuitRequested == true) // the installed update has started (UiUpdates.cs)
-                        _quit = true;
+                    if (action == LobbyAction.Quit)
+                        QuitBecause("the main menu's QUIT button");
+                    else if (Updater.Shared?.QuitRequested == true) // the installed update has started (UiUpdates.cs)
+                        QuitBecause("the updater: the installed update has started");
                     else if (action != LobbyAction.None)
                         StartSession(action);
                 }
@@ -1351,6 +1373,8 @@ public static unsafe partial class Program
             return; // (a page has the keyboard: Program.SandboxPointer.cs)
         if (action != GlfwKeyAction.Press)
             return;
+        if ((int)key is < 32 or > 96 || !Ui.WantsTextInput) // (what is typed into a text box is never noted)
+            CrashLog.NoteKey((int)key, (int)mods); // the last presses, for a crash report (CrashLog.cs)
 
         // Settings > Controls is waiting for a key: this press is the new binding.
         if (Ui.Rebinding is { } rebind)
@@ -1628,6 +1652,7 @@ public static unsafe partial class Program
     {
         if (action != GlfwButtonAction.Press)
             return;
+        CrashLog.NoteClick((int)button, (int)mods); // (CrashLog.cs)
 
         // A mouse button can be a binding too (ignore the click that opened the capture).
         if (Ui.Rebinding is { } rebind)

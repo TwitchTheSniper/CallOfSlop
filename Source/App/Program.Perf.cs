@@ -204,7 +204,7 @@ public static unsafe partial class Program
             case 4 when t > 10.7 + h:
                 PerfShotSummary();
                 Ui.PerfMode = PerfView.Off;
-                _quit = true;
+                QuitBecause("the Perf tool run finished");
                 Console.WriteLine("[perf-shot] done");
                 break;
         }
