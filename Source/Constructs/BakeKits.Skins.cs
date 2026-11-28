@@ -10,7 +10,7 @@ namespace CallOfSlop;
 /// instead (<see cref="ConstructStation.PlaceKind"/>): the order <c>Skin bake Hull Section (...)</c>, its Part the skin's id here (as a
 /// sub-assembly's is, and never on the wire or in a save: its key is). The oven's kit is the skin alone (<c>Skin bake Hull Section (...) kit</c>),
 /// which the line's station orders of its own Panel Former as any kit's piece; the bake hands the skin on as it is (<see cref="SkinBaked"/>),
-/// and the oven rolls it out to the main station's pads. Dressing the skin on the way is a later step. Docs: production.md "Skin bakes".
+/// and the oven rolls it out to the main station's pads. A Laser Cutter's cut plate (a sliced design's deck strip) goes the same way. Dressing the skin on the way is a later step. Docs: production.md "Skin bakes".
 /// </summary>
 public static partial class BakeKits
 {
@@ -18,18 +18,22 @@ public static partial class BakeKits
 
     /// <summary>Is this an oven's skin order's name (<see cref="SkinPrefix"/> and a plain skin's key)? Allocates nothing.</summary>
     public static bool IsSkinName(string? name) =>
-        name != null && name.StartsWith(SkinPrefix, StringComparison.Ordinal) && name.AsSpan(SkinPrefix.Length).StartsWith(HullLoft.SectionPrefix, StringComparison.Ordinal)
-        && name.Contains(" - 0 - | ", StringComparison.Ordinal); // (the key was read whole where the order was made: SkinOrder)
+        name != null && name.StartsWith(SkinPrefix, StringComparison.Ordinal)
+        && (name.AsSpan(SkinPrefix.Length).StartsWith(HullLoft.SectionPrefix, StringComparison.Ordinal) && name.Contains(" - 0 - | ", StringComparison.Ordinal)
+            || name.AsSpan(SkinPrefix.Length).StartsWith(HullLoft.CutPlatePrefix, StringComparison.Ordinal)); // (the key was read whole where the order was made: SkinOrder)
+
+    /// <summary>Is this a key a skin bake hands on: a plain hull skin's or a cut plate's?</summary>
+    private static bool IsSkinKey(string name) => HullLoft.IsPlainSectionName(name) || name.StartsWith(HullLoft.CutPlatePrefix, StringComparison.Ordinal) && HullLoft.IsCutName(name);
 
     /// <summary>Is this part a plain hull skin an oven may hand on (<see cref="SkinOrder"/>)?</summary>
-    public static bool IsSkin(ConstructPartDef d) => d.IsNamedRuntime && HullLoft.IsPlainSectionName(d.Name) && d.Name.Length + SkinPrefix.Length <= ConstructParts.MaxRuntimeName;
+    public static bool IsSkin(ConstructPartDef d) => d.IsNamedRuntime && IsSkinKey(d.Name) && d.Name.Length + SkinPrefix.Length <= ConstructParts.MaxRuntimeName;
 
     /// <summary>The skin key of an oven's skin order's name (null: not one).</summary>
     public static string? SkinKey(string? name) => IsSkinName(name) ? name![SkinPrefix.Length..] : null;
 
     /// <summary>An oven's order for a plain skin by its key, its id this process's own (null: not a plain skin's key, or its part can't be made).</summary>
     public static WorkOrder? SkinOrder(string key, int count) =>
-        HullLoft.IsPlainSectionName(key) && ConstructParts.Find(key) is { } d && IsSkin(d)
+        IsSkinKey(key) && ConstructParts.Find(key) is { } d && IsSkin(d)
             ? new WorkOrder { Name = SkinPrefix + key, Part = (ushort)d.Id, Count = (ushort)Math.Clamp(count, 1, WorkOrders.MaxCount) }
             : null;
 
@@ -57,7 +61,7 @@ public static partial class BakeKits
     /// <summary>The skin whose kit a blueprint name is (<c>Skin bake {key} kit</c>), or null.</summary>
     private static ConstructPartDef? SkinOfPrint(string name) =>
         name.StartsWith(SkinPrefix, StringComparison.Ordinal) && name.EndsWith(KitSuffix, StringComparison.Ordinal)
-        && name[SkinPrefix.Length..^KitSuffix.Length] is var key && HullLoft.IsPlainSectionName(key) && ConstructParts.Find(key) is { } d && IsSkin(d) ? d : null;
+        && name[SkinPrefix.Length..^KitSuffix.Length] is var key && IsSkinKey(key) && ConstructParts.Find(key) is { } d && IsSkin(d) ? d : null;
 
     /// <summary>
     /// Server, a bake (<see cref="BakedParts.Bake"/>): the skin a lone part on the bed is handed on as, when the oven's order (<paramref name="want"/>)

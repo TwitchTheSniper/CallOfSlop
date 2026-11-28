@@ -291,6 +291,19 @@ public static partial class ConstructBakeOven
         // (2026-11-26: the 14.1 m wall plates).
         Span<int> mine = stackalloc int[64];
         var mn = LineMachines(c, t, mine);
+        // (and the Laser Cutters down their out runs, a few beds deep, as PadLacks walks them for their pads: a line's console runs its Extruder and Panel
+        // Former, whose runs end at a cutter's bed; the ship slicer's deck strips are that cutter's cut plates, 2026-11-28)
+        var n0 = mn;
+        for (var m = 0; m < n0; m++)
+        {
+            var at = mine[m];
+            for (var hop = 0; hop < 8 && at >= 0 && at < c.PartCount; hop++)
+            {
+                at = ConstructConveyor.Out(c, at) is >= 0 and var ro && c.Routes[ro].To < c.PartCount ? c.Routes[ro].To : -1;
+                if (at >= 0 && MachineBlocks.Owner(c, at) is >= 0 and var cut && c.DefOf(cut).IsLaserCutter && mn < mine.Length && !mine[..mn].Contains(cut))
+                    mine[mn++] = cut;
+            }
+        }
         for (var k = 0; k < bp.Steps.Count; k++)
         {
             var name = bp.Steps[k].Part;
