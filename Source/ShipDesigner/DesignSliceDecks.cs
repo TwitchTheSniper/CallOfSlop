@@ -68,6 +68,8 @@ public static partial class DesignSlice
         var s = d.Slice;
         var (lim, limShort) = SliceSettings.LimitSize(s.Limit);
         var longest = Math.Min(lim, PlateMaxCm / 100.0);
+        if (d.Stacked)
+            return; // (a stacked ship's deck floors are places along z, not heights: its decks are not sliced yet)
         for (var di = 0; di < d.Decks.Count; di++)
         {
             var dk = d.Decks[di];
@@ -118,7 +120,7 @@ public static partial class DesignSlice
         {
             Id = $"D{deck}-{h.Id}-{copy}-{band}-{part}", Deck = deck, Hull = h.Id, Copy = copy, Band = band, Part = part, Parts = parts,
             X0 = x0, X1 = x1, Z0 = z0, Z1 = z1, Floor = floor,
-            L = lcm, W = (int)Math.Round((z1 - z0) * 100),
+            L = lcm, W = (int)Math.Floor((z1 - z0) * 100 + 1e-6) - 1, // (a centimetre short, so neighbouring strips never overlap)
         };
         int l = st.L, w = st.W;
         int A(double m) => (int)Math.Round(m * 100);
