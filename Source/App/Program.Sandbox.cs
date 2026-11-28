@@ -495,6 +495,8 @@ public static unsafe partial class Program
             }
             else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).ShipDockRange > 0 && !hit.Body.Loose)
                 OpenShipDock(g, hit.Body, hit.Part); // (a Ship Docking Station: the docked ship in the Ship Designer, Program.SandboxDock.cs)
+            else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsShipDesignerConsole)
+                OpenShipDesignerConsole(hit.Body, hit.Part); // (a Ship Designer Console: the player's own design in the Ship Designer, Program.SandboxDock.cs)
             else if (aimed && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsOrdnanceBench && hit.SlotPlus1 == 0)
             {
                 Ui.OpenOrdnanceBench(g); // (the Ordnance Bench: UiOrdnanceBench.cs)
