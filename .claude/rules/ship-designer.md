@@ -49,3 +49,24 @@ date, what went wrong, why, the rule. Older Ship Designer lessons are in `constr
   `DesignParts.Rooms.cs` still clipped them, so the designer and the game disagreed, and box rooms lost all clipping but their end walls.
   The same change set `HullSideOff` back from 0.08 to 0.015, undoing the 2026-11-27 fix for the shell showing through hull-side panels.
   A constant that carries a dated comment is a past fix: change it only with a picture showing the fault it fixed stays gone.
+- 2026-11-28, interior lighting (gathered from the lighting threads of 2026-11-21 to 11-27, before Phase 3's room lights). Each line was
+  a fault Karl saw; a new lighting scheme for designs keeps every one of them fixed:
+  - Lamps shone through walls (PR 455 gave them cube shadows; the lab's shadowless live lamps leaked into the next room the same way). A
+    light without a shadow is confined to its room in the shader (its room's box, or the box plus its open doors), not only culled: a
+    lamp culled to the eye's room still lights the far side of that room's walls, which are the next room's walls.
+  - Rooms were lit like day with no lamp on (PR 450, `RoomShade`): the sky's ambient is occluded inside. Fewer or no lamps must leave a
+    shut room dark, not fall back to ambient.
+  - Strips lit as bulbs: a hot spot on the ceiling a strip hangs from, and a round spot on the wall beside a bar, for the baked light and
+    again for the live lamps (PR 736, then Karl in the lab: "lights still coming from single source in bar"). Strip light faces into the
+    room (Lambert, x2) and is a line along the strip (closest point on the segment). A room-sized aggregate must not bring back a point
+    look: what a bar lights near it still reads as a line.
+  - "Looks like a horror movie": only the nearest 8 lamps lit, the rest of the room black; and Karl (11-21) asked that a room's light not
+    change with where he stands. A room's light comes from all its lamps whatever the eye's place, a room seen through an open door is
+    lit too (graph from the eye's room, not the eye's room alone), and a lamp's rank in the order moves smoothly (`ConstructLamps.HideEase`),
+    never popping in or out.
+  - The cloud's software renderer measures nothing (PR 762: 1046 to 451 ms there; Karl's GPU took 10 ms on constructs, lit overdraw times
+    every lamp). Light cost is measured on Karl's PC (F9, the "Constructs" GPU pass) aboard his Zero Day copy, before and after.
+  - The lab is not the game: three.js numbers (the rectangle light's 0.35/(length x width), its exposure) don't carry over; the game's
+    own `Lighting.Glsl` and `ConstructLamps` constants do. Check a lighting change in game, not in the lab page.
+  - Light bars and ceiling strips glow unlit in the designer page and in game alike; the game's lamps come from the same glow mesh
+    (`DesignParts.CeilingLamps`, `DesignLightBars.Lamps`), so a change to the glow mesh moves the lamps too.
