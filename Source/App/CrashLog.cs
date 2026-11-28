@@ -90,6 +90,9 @@ public static class CrashLog
         }
     }
 
+    /// <summary>This run is a tool's or a test's: its breadcrumb's state says so, and the next start doesn't report it as a crash.</summary>
+    public static void MarkToolRun() => _crumb?.MarkToolRun();
+
     /// <summary>The self-test: uses <paramref name="b"/> (or none) as the breadcrumb the setters write to; returns the one before.</summary>
     internal static Breadcrumb? UseBreadcrumb(Breadcrumb? b)
     {
@@ -341,7 +344,7 @@ public sealed unsafe class Breadcrumb
     // Line layout (each line ends in '\n'; the values start after the labels).
     private const string Header = "Call of Slop breadcrumb (CrashLog.cs): what the game was doing; overwritten in place\n";
     private const string StateLabel = "state: ", FrameLabel = "frame: ", PhaseLabel = "phase: ", DetailLabel = "detail: ", BuildLabel = "build: ", PidLabel = "pid: ", StartLabel = "started: ";
-    public const string Running = "running", Exited = "exited", Crashed = "crashed";
+    public const string Running = "running", Exited = "exited", Crashed = "crashed", ToolRun = "tool run";
 
     private readonly FileStream _file, _lock;
     private readonly MemoryMappedFile _map;
@@ -444,6 +447,9 @@ public sealed unsafe class Breadcrumb
         _file.Dispose();
         _lock.Dispose();
     }
+
+    /// <summary>Marks the run as a tool's or a test's (not reported at the next start unless it crashes with a report).</summary>
+    public void MarkToolRun() => Field(_state, ToolRun);
 
     /// <summary>Marks the run as crashed (a managed crash report was written) without closing.</summary>
     public void MarkCrashed() => Field(_state, Crashed);

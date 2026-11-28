@@ -452,15 +452,18 @@ public static unsafe partial class Program
         }
         else
             SavePaths.Init(args);
-        // A crash in the game a person plays shows its reason in a message box (CrashLog.cs); tool runs, an agent's --no-splash
-        // launch and --no-crash-box only log it (a modal box would hold the run until someone closes it).
-        CrashLog.ShowDialog = !(_shotTool || perfShot || megaWindow || _glBench || windowShot || allocFrames)
-                              && !args.Any(a => a.Equals("--no-splash", StringComparison.OrdinalIgnoreCase) || a.Equals("--no-crash-box", StringComparison.OrdinalIgnoreCase));
         // --no-splash: a dev build's test launch (host, join, a plain window) skips the logo too; a release always shows it (licence section 2.2).
         if (!BuildInfo.IsRelease && args.Any(a => a.Equals("--no-splash", StringComparison.OrdinalIgnoreCase)))
             _noSplash = true;
         _settings = Settings.Load();
         ShipDesignerArgs(args); // --ship-designer [MODE] [--sd-shot N]: open the Ship Designer at start (Program.ShipDesigner.cs)
+        // A crash in the game a person plays shows its reason in a message box (CrashLog.cs); tool runs (the Ship Designer's
+        // scripted ones too), an agent's --no-splash launch and --no-crash-box only log it (a modal box would hold the run until
+        // someone closes it), and their breadcrumb says "tool run", so a killed one isn't reported as a crash at the next start.
+        CrashLog.ShowDialog = !(_shotTool || perfShot || megaWindow || _glBench || windowShot || allocFrames || ShipDesignerToolRun)
+                              && !args.Any(a => a.Equals("--no-splash", StringComparison.OrdinalIgnoreCase) || a.Equals("--no-crash-box", StringComparison.OrdinalIgnoreCase));
+        if (!CrashLog.ShowDialog)
+            CrashLog.MarkToolRun();
         if (_windowShot)
             WindowShotSettings(args);
         // Steam, when this run asks for it (a Steam build, steam_appid.txt, --steam; Program.Steam.cs). A Steam build

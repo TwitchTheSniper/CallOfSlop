@@ -33,6 +33,9 @@ public static unsafe partial class Program
 
     // --sd-do "wait N; mv X Y; dn; up; rdn; rup; mdn; mup; m4dn; m4up; wheel N; key NAME; ctrl NAME; cam X Y Z X Y Z; shot NAME; quit": the headless mouse and keys, a step a frame.
     private static readonly Queue<string> _sdSteps = new();
+
+    /// <summary>A scripted Ship Designer run (--sd-shot or --sd-do): a tool run, no crash box (CrashLog.ShowDialog).</summary>
+    private static bool ShipDesignerToolRun => _sdShotIn >= 0 || _sdSteps.Count > 0;
     private static int _sdWait;
     private static string? _sdRelease;
 
