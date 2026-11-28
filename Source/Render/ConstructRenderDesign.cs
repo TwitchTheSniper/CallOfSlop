@@ -165,6 +165,11 @@ public static partial class ConstructRender
                     if (set.Filling is { } f)
                         gfx.FreeShipGrid(f);
                     set.Filling = gfx.BeginShipGrid(ship.Grid);
+                    if (set.Filling == null && set.Grid is { } stale)
+                    {
+                        gfx.FreeShipGrid(stale); // (none can be drawn here: the old grid's textures don't fit the new ship's bricks)
+                        set.Grid = null;
+                    }
                     (set.BrickAt, set.BrickIndex) = (0, false);
                     set.Bricks.Clear();
                 }
@@ -208,6 +213,15 @@ public static partial class ConstructRender
         (set.BakeDue, set.BakeDoors, set.BakeFull) = (-1, c.DoorPoseStamp, false);
         if (ShipLightBake.Take(c, set.Snap, full))
             set.Baking = ShipLightBake.Start(set.Snap, full ? null : set.Ship);
+    }
+
+    /// <summary>Is any design body's light grid still going to the GPU (a window shot's "wait bake" waits for it)?</summary>
+    public static bool ShipLightSending()
+    {
+        foreach (var set in _designs.Values)
+            if (set.Filling != null || set.Bricks.Count > 0 || set.BrickIndex)
+                return true;
+        return false;
     }
 
     /// <summary>Is body <paramref name="c"/>'s room light baked (its lamps then light its design mesh from the grid alone: ConstructLamps)?</summary>

@@ -116,7 +116,7 @@ public static class ConstructLamps
                 }
                 var sub = 0;
                 var lines = d.LampLines.Length == d.Lamps.Length ? d.LampLines : null; // (a design room's or light bar's lamps are strips)
-                _offerBaked = baked && lines != null && DesignParts.IsDesign(d) && c.MoveSeg(p.Seg) == 0; // (as ShipLightBake.Gather takes them)
+                _offerBaked = baked && lines != null && DesignParts.IsDesign(d) && c.MoveSeg(p.Seg) == 0; // (as ShipLightBake.Take takes them)
                 for (var l = 0; l < d.Lamps.Length; l++)
                 {
                     var (at, colour) = d.Lamps[l];

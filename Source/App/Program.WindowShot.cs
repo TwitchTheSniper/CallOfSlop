@@ -649,9 +649,9 @@ public static unsafe partial class Program
         switch (verb)
         {
             case "wait":
-                if (arg == "bake") // ("wait bake": until a ship design's light bake has finished and none runs: ShipLightBake.cs)
+                if (arg == "bake") // ("wait bake": until a ship design's light bake has finished, none runs and its grid is all on the GPU: ShipLightBake.cs)
                 {
-                    if (ShipLightBake.Running > 0 || ShipLightBake.Finished == 0)
+                    if (ShipLightBake.Running > 0 || ShipLightBake.Finished == 0 || ConstructRender.ShipLightSending())
                     {
                         _wsQueue.EnqueueFront("wait bake");
                         WsWaitTicks(30);

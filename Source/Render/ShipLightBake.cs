@@ -165,7 +165,7 @@ public static class ShipLightBake
             catch (Exception ex)
             {
                 Console.WriteLine($"[shiplight] \"{(ship?.Name ?? s.Name)}\": the bake failed: {ex.Message}");
-                return null;
+                return s.Full || ship == null ? null : new Result { NeedFull = true }; // (a door's bake may have left the kept sums half done: all again)
             }
             finally
             {

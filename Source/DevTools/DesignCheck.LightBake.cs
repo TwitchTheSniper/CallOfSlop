@@ -46,6 +46,8 @@ public static partial class DesignCheck
             ShipLightBake.Take(c, snap, true);
             if (ShipLightBake.Full(snap) is not { } whole)
                 r.Fail("the light bake after the doors made no grid");
+            else if (whole.Grid.Origin != ship.Grid.Origin || whole.Grid.NX != ship.Grid.NX || whole.Grid.NY != ship.Grid.NY || whole.Grid.NZ != ship.Grid.NZ)
+                Console.WriteLine("[design] light bake: the doors moved the grid's bounds (a door past the mesh): not compared");
             else
             {
                 var (a, b) = (ship.Grid, whole.Grid);
