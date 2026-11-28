@@ -1371,7 +1371,7 @@ public sealed partial class Ui
 
     public void ResetLobby()
     {
-        if (ShipDesignerDock != null)
+        if (ShipDesignerDock != null || ShipDesignerConsole != null)
             ForceCloseShipDesigner(); // (a docked ship's designer never outlives its session: Program.SandboxDock.cs)
         ShipDesignerApply = null;
         _page = Page.Main;

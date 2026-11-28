@@ -66,6 +66,25 @@ public sealed partial class Ui
     /// </summary>
     public (ushort Station, ushort Part, ushort Ship)? ShipDesignerDock;
 
+    /// <summary>
+    /// The Ship Designer Console the designer is open at, over the match (its body and part: Program.SandboxDock.cs): the player's own design,
+    /// the main menu's, kept in shipdesign.json as there. Null: not at a console.
+    /// </summary>
+    public (ushort Body, ushort Part)? ShipDesignerConsole;
+
+    /// <summary>The designer is open over the match: on a docked ship or at a Ship Designer Console.</summary>
+    public bool ShipDesignerInMatch => ShipDesignerOpen && (ShipDesignerDock != null || ShipDesignerConsole != null);
+
+    /// <summary>Opens the designer over the match at a Ship Designer Console, on the player's own design (the main menu's).</summary>
+    public bool OpenShipDesignerAtConsole(ushort body, ushort part)
+    {
+        if (ShipDesignerOpen)
+            return false;
+        ShipDesignerConsole = (body, part);
+        OpenShipDesigner();
+        return true;
+    }
+
     /// <summary>The design APPLY TO SHIP asked for (docked only): Program takes it and sends it to the server.</summary>
     public string? ShipDesignerApply;
 
@@ -174,6 +193,7 @@ public sealed partial class Ui
         ShipDesignerOpen = false;
         ShipYardFrame = null;
         _sdHeld.Clear();
+        ShipDesignerConsole = null; // (the console's design is the menu's: kept as it is)
         if (ShipDesignerDock != null)
         {
             ShipDesignerDock = null;

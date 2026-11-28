@@ -37,7 +37,7 @@ public sealed partial class Ui
         if (ImGui.BeginChild("##sbdesigns"u8, new float2(0, 0), ImGuiChildFlags.None) && _sbDesigns != null)
         {
             if (_sbDesigns.Count == 0)
-                ImGui.TextColored(Dim, "No designs: make one in the Ship Designer (main menu) and keep it."u8);
+                ImGui.TextColored(Dim, "No designs: make one in the Ship Designer (main menu, or a Ship Designer Console) and keep it."u8);
             for (var i = 0; i < _sbDesigns.Count; i++)
                 if (ImGui.Button(_sbDesignLabels[i]))
                 {

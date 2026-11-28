@@ -52,6 +52,15 @@ then copy `OUT/wwwroot/index.html` and `OUT/wwwroot/_framework/*` (not `.br` or 
 `application/wasm`. File names carry a hash: remove the old ones (null) when they change. The game's own build leaves
 `tools/ship-designer` out (`Directory.Build.props`).
 
+## The Ship Designer Console (Sean, 2026-11-28)
+
+A placeable desk (Launch and landing, `Constructs/Parts/ShipDock/ShipDesignerConsole.json`, made by `ShipDockParts.cs`, `"shipDesigner": true`).
+The use key at it opens the designer over the match on the player's own design, the one the main menu's designer keeps
+(`shipdesign.json`, `ShipDesignStore`): no ship is edited and nothing goes to the server. Keep in my designs writes it to the
+ShipDesigns folder, and the Creative parts menu's Designs tab spawns it (the open design is listed there too). It closes on
+Esc, a local reset, death, or walking more than 6 m from the desk (`Program.SandboxDock.cs`). A ship already built is edited at
+a Ship Docking Station instead. It is the way in for slicing a design into production pieces (not built yet).
+
 ## Flying a design (Karl, 2026-11-26)
 
 A spawned design flies from its own helm on its own drives and RCS; nothing is turned into the shipped parts. All the mapping
