@@ -179,7 +179,7 @@ public sealed partial class Ui
         sb.Append(PerfLimit.Line((float)s.Mean, (float)s.AreaMean[(int)PerfArea.Swap], (float)s.AreaMean[(int)PerfArea.Limiter], s.GpuFrames > 0 ? (float)s.GpuTotal : -1f));
         var ticksPerSecond = seconds > 0 ? s.TicksPerFrame * s.Frames / seconds : 0;
         sb.Append(c, $"server ticks: {ticksPerSecond:0}/s, mean {s.TickMean:0.000} ms, worst {s.TickWorst:0.000} ms (budget 8 ms)\n");
-        sb.Append(c, $"allocated per frame: {s.AllocBytes:0} B main thread, {s.AllocAllBytes:0} B all threads; GC: gen0 {s.Gc0}, gen1 {s.Gc1}, gen2 {s.Gc2} ({s.GcFrames} frames with one)\n");
+        sb.Append(c, $"allocated per frame: {s.AllocBytes:0} B main thread, {s.AllocAllBytes:0} B all threads; GC: gen0 {s.Gc0}, gen1 {s.Gc1}, gen2 {s.Gc2} ({s.GcFrames} frames with one), paused {s.GcPauseMs:0.0} ms in all ({(s.Gc0 > 0 ? s.GcPauseMs / s.Gc0 : 0):0.0} ms each)\n");
         sb.Append(c, $"draw calls {s.Draws:0}, triangles {s.Triangles:0}, instances {s.Instances:0} per frame\n");
         if (s.OtherCores >= 0.05)
             sb.Append(c, $"NOT ALONE: {s.Others} used {s.OtherCores:0.0} cores while recording\n");
@@ -187,7 +187,7 @@ public sealed partial class Ui
         sb.Append("worst frames (seconds into the recording; the deepest areas over 0.1 ms):\n");
         foreach (var (index, ms, top) in s.WorstFrames)
         {
-            sb.Append(c, $"  {ms:0.00} ms at {PerfBench.SecondsAt(index):0.00} s{(PerfBench.TicksAt(index) > 0 ? $", {PerfBench.TicksAt(index)} tick(s), longest {PerfBench.TickWorstAt(index):0.00} ms" : ", no tick")}:");
+            sb.Append(c, $"  {ms:0.00} ms at {PerfBench.SecondsAt(index):0.00} s{(PerfBench.TicksAt(index) > 0 ? $", {PerfBench.TicksAt(index)} tick(s), longest {PerfBench.TickWorstAt(index):0.00} ms" : ", no tick")}{(PerfBench.GcGen(PerfBench.GcAt(index)) is var gen and >= 0 ? $", GC gen{gen} (every thread stops: the areas below are what it landed in)" : "")}:");
             foreach (var (a, v) in top)
                 sb.Append(c, $" {Perf.Names[a]} {v:0.00};");
             sb.Append('\n');

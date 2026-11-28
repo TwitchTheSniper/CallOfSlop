@@ -45,6 +45,12 @@ public static class PerfBench
 
     public static float TickWorstAt(int i) => _tickW![i];
 
+    /// <summary>The collections that ended in frame <paramref name="i"/> (bits 1, 2, 4: gen0, gen1, gen2), 0 for none.</summary>
+    public static byte GcAt(int i) => _gcBits![i];
+
+    /// <summary>The deepest collection in bits from <see cref="GcAt"/> (-1: none).</summary>
+    public static int GcGen(byte bits) => (bits & 4) != 0 ? 2 : (bits & 2) != 0 ? 1 : bits != 0 ? 0 : -1;
+
     /// <summary>Seconds from the spot's first kept frame to the start of frame <paramref name="i"/>.</summary>
     public static double SecondsAt(int i)
     {
@@ -56,11 +62,12 @@ public static class PerfBench
 
     private static float[]? _frame, _areas, _tickW;
     private static int[]? _draws, _tris, _inst, _alloc, _allocAll;
-    private static byte[]? _tickN;
+    private static byte[]? _tickN, _gcBits;
     private static int _n, _gcFrames, _ticks, _cap = MaxFrames;
     private static float _tickWorst;
     private static double _tickSum;
     private static int _gc0, _gc1, _gc2;
+    private static TimeSpan _gcPause0;
     private static readonly double[] GpuSum0 = new double[PerfGpu.Count];
     private static readonly int[] GpuSamples0 = new int[PerfGpu.Count];
     private static int _gpuFrames0;
@@ -81,6 +88,9 @@ public static class PerfBench
         public int GpuFrames;
         public double Draws, Triangles, Instances, AllocBytes, AllocAllBytes;
         public int Gc0, Gc1, Gc2, GcFrames;
+
+        /// <summary>Milliseconds every thread stood still for the collections while measuring (GC.GetTotalPauseDuration).</summary>
+        public double GcPauseMs;
         public double TicksPerFrame, TickMean, TickWorst;
         public (int Index, float Ms, (int Area, float Ms)[] Top)[] WorstFrames = [];
         public Dictionary<string, double> Extra = [];
@@ -142,6 +152,7 @@ public static class PerfBench
             _areas = new float[_cap * Perf.Count];
             _tickW = new float[_cap];
             _tickN = new byte[_cap];
+            _gcBits = new byte[_cap];
             _draws = new int[_cap];
             _tris = new int[_cap];
             _inst = new int[_cap];
@@ -156,6 +167,7 @@ public static class PerfBench
         if (!Perf.On)
             Perf.SetOn(true); // (the first frame after this only starts the deltas: Sample skips frames before the profiler's own first)
         (_gc0, _gc1, _gc2) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
+        _gcPause0 = GC.GetTotalPauseDuration();
         if (Perf.Gpu is { } g)
         {
             Array.Copy(g.SumMs, GpuSum0, PerfGpu.Count);
@@ -207,7 +219,8 @@ public static class PerfBench
         _inst![i] = PerfCounters.InstancesAt(0);
         _alloc![i] = PerfCounters.AllocAt(0);
         _allocAll![i] = PerfCounters.AllocAllAt(0);
-        if (PerfCounters.GcAt(0) != 0)
+        _gcBits![i] = (byte)PerfCounters.GcAt(0);
+        if (_gcBits[i] != 0)
             _gcFrames++;
         var t = Perf.Ticks(0);
         _tickN![i] = (byte)Math.Min(t, 255);
@@ -288,6 +301,7 @@ public static class PerfBench
         }
         s.GcFrames = _gcFrames;
         (s.Gc0, s.Gc1, s.Gc2) = (GC.CollectionCount(0) - _gc0, GC.CollectionCount(1) - _gc1, GC.CollectionCount(2) - _gc2);
+        s.GcPauseMs = (GC.GetTotalPauseDuration() - _gcPause0).TotalMilliseconds;
         if (Perf.Gpu is { Available: true } g)
         {
             g.Collect(); // (what is ready; never waits)
