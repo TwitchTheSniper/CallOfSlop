@@ -190,6 +190,22 @@ public static partial class DesignSlice
         sb.Append(']');
     }
 
+    /// <summary>Each deck's length along the ship per body copy (its first strip's fore edge to its last's aft edge), for the tab's
+    /// "deck 1: 3 pieces of 15.5 m": [{deck, copy, z0, z1, len, bands}].</summary>
+    private static void DeckRunsJson(Result r, StringBuilder sb)
+    {
+        sb.Append('[');
+        var first = true;
+        foreach (var g in r.Decks.GroupBy(s => (s.Deck, s.Copy)))
+        {
+            double z0 = g.Min(s => s.Z0), z1 = g.Max(s => s.Z1);
+            sb.Append(first ? "" : ",").Append("{\"deck\":").Append(g.Key.Deck).Append(",\"copy\":").Append(g.Key.Copy).Append(",\"z0\":").Append(ShipDesign.S(z0))
+              .Append(",\"z1\":").Append(ShipDesign.S(z1)).Append(",\"len\":").Append(ShipDesign.S(z1 - z0)).Append(",\"bands\":").Append(g.Select(s => s.Band).Distinct().Count()).Append('}');
+            first = false;
+        }
+        sb.Append(']');
+    }
+
     /// <summary>A strip's part origin (the sheet's U = 0 end, the middle of its width and thickness) in design metres.</summary>
     private static (double X, double Y, double Z) StripOrigin(DeckStrip s) => (s.X0, s.Floor - DeckThick / 2, (s.Z0 + s.Z1) / 2);
 
