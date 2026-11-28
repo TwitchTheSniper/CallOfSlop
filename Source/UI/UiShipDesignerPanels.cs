@@ -1516,13 +1516,15 @@ public sealed partial class Ui
             H2(Str(p, "kind"), B(p, "ok", true) ? "fits" : "see checks");
             Hint(Str(k, "desc"));
             var bay = Has(p, "bay"); // a hangar bay's size is its own width, height and depth (HangarControls), not the Size slider
-            if (!bay)
+            var plate = B(p, "armour"); // an armour plate has its own width, height and stand-off, and sits on struts, not in a recess
+            if (!bay && !plate)
                 Slider("Size", Math.Round(D(p, "size") * 100), 25, 400, 5, "%", v => Cmd(C("setPiece", ("id", pid), ("size", v / 100))), "pcs");
             HangarControls(p, pid);
             if (sock)
                 Slider("Cladding", Math.Round(D(p, "clad") * 100), 0, 200, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("clad", v / 100))), "pcc");
-            Slider("Recess", Math.Round(D(p, "recess") * 100), 0, 200, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("recess", v / 100))), "pcr");
-            if (D(p, "recess") > 0)
+            if (!plate)
+                Slider("Recess", Math.Round(D(p, "recess") * 100), 0, 200, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("recess", v / 100))), "pcr");
+            if (!plate && D(p, "recess") > 0)
             {
                 // Its recess's walls clad (DesignRecess, Karl 2026-11-27), in its hull's cladding colour unless unticked.
                 Checkbox("Clad the recess walls##sdprc" + pid, B(p, "recessClad", false), v => Cmd(C("setPiece", ("id", pid), ("recessClad", v))));
