@@ -335,7 +335,6 @@ public sealed partial class Ui
     {
         var p = g.P;
         var mid = g.Centre + off;
-        var stacked = Stacked;
         Span<Vector3> v = stackalloc Vector3[3];
         Span<float> d = stackalloc float[3];
         for (var t = 0; t + 8 < p.Length; t += 9)
@@ -373,7 +372,7 @@ public sealed partial class Ui
                     n = Vector3.Cross(v[1] - v[0], v[2] - v[0]);
                     n = n.LengthSquared() > 1e-12f ? Vector3.Normalize(n) : Vector3.UnitY;
                     var c = (v[0] + v[1] + v[2]) / 3;
-                    var axis = stacked ? mid : new Vector3(mid.X, mid.Y, c.Z);
+                    var axis = new Vector3(mid.X, mid.Y, c.Z); // (a hull is lofted along z in both layouts)
                     if (Vector3.Dot(n, c - axis) < 0)
                         n = -n;
                     haveN = true;
