@@ -168,8 +168,8 @@ public static class StoryStarts
     /// <summary>The starts the menus offer for a new world, in order.</summary>
     public static StoryStart[] Offered => All;
 
-    /// <summary>The start the menus show picked for <paramref name="id"/>: that one when it is offered, else the first offered.</summary>
-    public static StoryStart Picked(string id) => Find(id) ?? All[0];
+    /// <summary>The start the menus show picked for <paramref name="id"/>: that one when it is offered, else the default (Ground).</summary>
+    public static StoryStart Picked(string id) => Find(id) ?? Default;
 
     /// <summary><c>--check-starts</c>: every start, what it holds, and the refused files. Exit code: the problems found.</summary>
     public static int Check()
