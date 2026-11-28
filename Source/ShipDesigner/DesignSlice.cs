@@ -62,7 +62,7 @@ public sealed class SliceSettings
         s.Limit = Limits.Contains((string?)o["limit"]) ? (string)o["limit"]! : "oven";
         foreach (var c in o["cuts"]?.AsArray() ?? [])
             if (c is JsonObject co && s.Cuts.Count < MaxCuts && (int?)co["hull"] is int hi && hi >= 0 && hi < d.Hulls.Count)
-                s.Cuts.Add(new SliceCut { Id = s.Cuts.Count == 0 ? 1 : s.Cuts.Max(k => k.Id) + 1, Hull = d.Hulls[hi].Id, Dir = (string?)co["dir"] == "h" ? "h" : "v", At = ShipDesign.F(co["at"], 0) });
+                s.Cuts.Add(new SliceCut { Id = (int?)co["id"] is int id && id > 0 && s.Cuts.All(k => k.Id != id) ? id : s.Cuts.Count == 0 ? 1 : s.Cuts.Max(k => k.Id) + 1, Hull = d.Hulls[hi].Id, Dir = (string?)co["dir"] == "h" ? "h" : "v", At = ShipDesign.F(co["at"], 0) });
         return s;
     }
 
@@ -117,6 +117,8 @@ public static class DesignSlice
     {
         public List<SlicePiece> Pieces = [];
         public List<Line> Lines = [];
+        /// <summary>Runs left unsliced, with the reason (their two end profiles disagree): --slice-check prints them.</summary>
+        public List<string> Skipped = [];
         public int TooBig => Pieces.Count(p => p.Fits.Length == 0);
     }
 
@@ -146,17 +148,21 @@ public static class DesignSlice
                     var band0 = 0;
                     foreach (var (za, zb) in runs)
                     {
-                        Profile(h, za, out var ah, out var ay);
-                        Profile(h, zb, out var bh, out var by);
+                        Profile(h, za + Inside, out var ah, out var ay);
+                        Profile(h, zb - Inside, out var bh, out var by);
                         if (ah.Length != bh.Length || ah.Length < 2)
+                        {
+                            if (copy == 0 && side == -1)
+                                r.Skipped.Add($"{h.Name} {za:0.##}..{zb:0.##} m: its ends have {ah.Length} and {bh.Length} points");
                             continue;
+                        }
                         Centre(ref ah, ref ay, ref bh, ref by); // (the keel's and the spine's middles: a half profile runs from the centreline to the centreline)
                         var zs = s.Dir == "v" ? Grid(za, zb, h.Front, s.Size) : [za, zb];
                         zs = Merge(zs, vCuts.Where(z => z > za && z < zb), za, zb);
                         // Height boundaries: horizontal bands every Size from the lowest point, and the hand cuts.
                         var ys = new List<double>(hCuts);
                         if (s.Dir == "h")
-                            for (var y = yLow + s.Size; y < yHigh - MinPiece / 2; y += s.Size)
+                            for (var y = yLow + s.Size; y < yHigh - AutoMin(s.Size); y += s.Size)
                                 ys.Add(y);
                         var (eah, eay, ebh, eby, marks) = Bounds(ah, ay, bh, by, ys, s.Snap);
                         // Facet groups between the marks (point indices); each a band.
@@ -258,6 +264,9 @@ public static class DesignSlice
     }
 
     /// <summary>The skin's half profile at hull-local z, inside one straight run (its own points: the run's stations share a count).</summary>
+    /// <summary>How far inside a run its end profiles are read (HullBody.At takes the segment before a station at the station itself).</summary>
+    private const double Inside = 1e-6;
+
     private static void Profile(HullBody h, double z, out double[] hs, out double[] ys)
     {
         // Taken a hair inside the run, so a station at a run's end gives that run's own segment's points (At picks the segment z is in).
@@ -286,12 +295,17 @@ public static class DesignSlice
     }
 
     /// <summary>Points from a run's start to its end every <paramref name="size"/> from the body's front, the ends kept, none closer than a piece's least.</summary>
+    /// <summary>The shortest piece an auto band leaves at a run's end or the hull's top (a band line nearer than this is dropped, so the
+    /// piece beside it grows instead of leaving a sliver where a line falls just past a station): 1 m, or half the band when it is small.</summary>
+    public static double AutoMin(double size) => Math.Max(MinPiece, Math.Min(1.0, size / 2));
+
     private static List<double> Grid(double za, double zb, double front, double size)
     {
         var zs = new List<double> { za };
         var first = front + Math.Ceiling((za - front) / size + 1e-9) * size;
-        for (var z = first; z < zb - MinPiece + 1e-9; z += size)
-            if (z - zs[^1] >= MinPiece - 1e-9)
+        var min = AutoMin(size);
+        for (var z = first; z < zb - min + 1e-9; z += size)
+            if (z - zs[^1] >= min - 1e-9)
                 zs.Add(z);
         zs.Add(zb);
         return zs;
@@ -518,7 +532,26 @@ public static class DesignSlice
 
     // ---------- the scene's "slices"
 
+    private static (string Key, string Json)? _json;
+
+    /// <summary>The scene's slices, kept while the bodies' shapes and the slice settings stay the same (one entry: every designer
+    /// answer carries it, a drag tick of a room or a piece too, and the Zero Day takes about 40 ms to slice).</summary>
     public static void Json(ShipDesign d, StringBuilder sb)
+    {
+        var k = new StringBuilder(d.Stacked ? "S" : "A").Append(d.Slice.ToJson(d).ToJsonString());
+        foreach (var h in d.Hulls)
+            k.Append('|').Append(h.ShapeKey());
+        var key = k.ToString();
+        if (_json is not { } c || c.Key != key)
+        {
+            var o = new StringBuilder();
+            Write(d, o);
+            _json = c = (key, o.ToString());
+        }
+        sb.Append(c.Json);
+    }
+
+    private static void Write(ShipDesign d, StringBuilder sb)
     {
         var s = d.Slice;
         var r = Slice(d);
