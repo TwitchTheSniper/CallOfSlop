@@ -47,7 +47,9 @@ public static class SliceCheck
             Console.WriteLine($"[slice]   {h.Name}: runs {string.Join(", ", DesignSlice.Runs(h).Select(x => $"{x.A:0.##}..{x.B:0.##}"))} m");
         foreach (var g in r.Pieces.GroupBy(p => p.Fits.Length == 0 ? "(none)" : p.Fits))
             Console.WriteLine($"[slice]   fit {g.Key}: {g.Count()} (longest {g.Max(p => Math.Max(p.Len, p.Width)):0.00} m, widest {g.Max(p => Math.Min(p.Len, p.Width)):0.00} m)");
-        var refused = 0;
+        foreach (var sk in r.Skipped)
+            Console.WriteLine($"[slice] SKIPPED {sk}");
+        var refused = r.Skipped.Count;
         var made = 0;
         foreach (var p in r.Pieces)
         {
