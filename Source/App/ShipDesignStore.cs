@@ -67,8 +67,7 @@ public static class ShipDesignStore
             return false;
         }
         var ok = SavePaths.WriteAtomic(Path.Combine(Folder, FileOf(name)), json);
-        if (!ok)
-            Console.WriteLine($"[ship designer] {FileOf(name)} not written");
+        Console.WriteLine(ok ? $"[ship designer] kept \"{name}\" as {FileOf(name)} ({json.Length / 1024} KB)" : $"[ship designer] {FileOf(name)} not written");
         return ok;
     }
 
