@@ -11,6 +11,7 @@ namespace CallOfSlop;
 public static unsafe partial class Program
 {
     private static int _wsGhostTries;
+    private static int _wsRowDone; // (designrow: ships already asked for, while the spawn queue makes them a few at a time)
 
     private static bool WsGhostKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "ghost" or "shipdesign" or "ghostveh" or "waitghost" or "look" or "swheel" or "esc" or "ghostinfo" or "designrow";
 
@@ -50,15 +51,18 @@ public static unsafe partial class Program
                 var fwd = GravityFrames.FlatForward(me.Position, me.Yaw);
                 var right = Vector3.Cross(fwd, GravityFrames.UpAt(me.Position));
                 var cols = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(n)));
-                for (var i = 0; i < n; i++)
+                for (; _wsRowDone < n; _wsRowDone++)
                 {
+                    var i = _wsRowDone;
                     var at = me.Position + fwd * (gap * (1 + i / cols)) + right * ((i % cols - (cols - 1) * 0.5f) * gap);
-                    if (g.VehicleSpawn.RequestBlueprint(bp, ConstructWorld.Ground(World.Query, at), me.Yaw) is { } why)
+                    if (g.VehicleSpawn.RequestBlueprint(bp, ConstructWorld.Ground(World.Query, at), me.Yaw) is not null)
                     {
-                        WsFail($"designrow: {why}");
+                        _wsQueue.EnqueueFront("designrow " + arg); // (the spawn queue is full: the rest once it has made some)
+                        _wsWait = 30;
                         return true;
                     }
                 }
+                _wsRowDone = 0;
                 WsSay($"designrow: {n} of {listed.Name} asked for, {gap} m apart");
                 _wsWait = 30;
                 return true;
