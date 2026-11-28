@@ -264,6 +264,8 @@ public static partial class ConstructBakeOven
                 Kits(world, c, part, asm, bed, why, open: true, bedKit: BedKit(why)); // (its orders: a kit built at a station and set on the bed, ConstructBakeOvenOrders.cs)
             if (why == OvenStall.Empty && powered && !held && !p.Broken)
                 ConstructRollOut.RiderOnto(world, c, part); // (a piece waiting at the end of a run the oven takes rolls into the tunnel: ConstructRollOut.cs)
+            if (group != 0 && (why is not (OvenStall.None or OvenStall.NoPower or OvenStall.Done) || p.Orders is not { Count: > 0 }) && world.Get((ushort)group) is { } lone)
+                ReleaseSkin(world, lone); // (held still on the hearth for a skin bake that won't come: let go, a player may take it)
             if (why != OvenStall.None || held || p.Broken)
             {
                 SetStall(world, st, why);
@@ -333,6 +335,16 @@ public static partial class ConstructBakeOven
     /// <summary>Un-bake mode is the Core's Mode setting on.</summary>
     public static bool Unbaking(in CPart p, ConstructPartDef d) => ConstructConfig.Get(p, d, CfgKey.Mode, 0) >= 0.5f;
 
+    /// <summary>
+    /// A lone hull skin held still on the hearth for its skin bake (ConstructRollOut.End) let go: its bake was refused, or it can't or won't
+    /// be baked here (no order, off the hearth). Nothing for any other body. Allocates nothing.
+    /// </summary>
+    private static void ReleaseSkin(ConstructWorld world, Construct b)
+    {
+        if (b.PartCount == 1 && b.Frozen && b.Anchored && b.HeldBy == 0 && BakeKits.IsSkin(b.DefOf(0)))
+            ConstructEdits.Unfreeze(world, b);
+    }
+
     /// <summary>The end of the heat: the group on the bed baked into one part, or un-baked into its subparts (BakedParts.cs); JobAmount follows it.</summary>
     private static void Act(ConstructWorld world, Construct c, int part, CStore st)
     {
@@ -350,6 +362,7 @@ public static partial class ConstructBakeOven
         {
             st.OvenFailed = true;
             Console.WriteLine($"[oven] construct {c.Id}: {(unbake ? "un-bake" : "bake")} of construct {group.Id} REFUSED: {BakedParts.LastRefusal}");
+            ReleaseSkin(world, group);
             return;
         }
         st.JobAmount = made.Id; // (the new body is the one that rolls out or waits to be lifted off)

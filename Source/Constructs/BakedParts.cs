@@ -435,8 +435,8 @@ public static partial class BakedParts
             lone = i;
             boxes += d.Boxes.Length;
         }
-        if (bake == 1 && !(lone >= 0 && c.DefOf(lone).IsExtrusion && BakeKits.IsOnePieceKey(c.DefOf(lone).ExKey)))
-            return "nothing to bake: weld two or more subparts"; // (or one extrusion that is a part's whole kit: a one-piece bake, BakeKits.cs)
+        if (bake == 1 && !(lone >= 0 && c.DefOf(lone).IsExtrusion && BakeKits.IsOnePieceKey(c.DefOf(lone).ExKey)) && !(lone >= 0 && BakeKits.IsSkin(c.DefOf(lone))))
+            return "nothing to bake: weld two or more subparts"; // (or one extrusion that is a part's whole kit: a one-piece bake, BakeKits.cs; or a plain skin an oven hands on, BakeKits.Skins.cs)
         if (bake < 1)
             return "nothing to bake: weld two or more subparts";
         if (bake > MaxSubparts)
@@ -565,6 +565,8 @@ public static partial class BakedParts
             ref var p = ref c.Parts[parts[k].Part];
             group[k] = (c.DefOf(parts[k].Part), parts[k].Pos, parts[k].Rot, p.Paint, ConstructFinish.Name(p.Finish));
         }
+        if (parts.Count == 1 && BakeKits.SkinBaked(group[0].Def, want, queue) is { } skin) // (a skin bake: the lone skin handed on as it is, BakeKits.Skins.cs)
+            return Swap(world, c, skin, parts[0].Pos, parts[0].Rot, health / Math.Max(full, 1e-3f), plates, 1);
         var text = DesignText(group, out var origin);
         // A bake kit's design (BakeKits.cs) comes out as the part it is the kit of, turned as the kit was. A baked subpart is read as its own
         // subparts for this (a split kit's baked sub-assemblies: BakeKits.Subs.cs), so a split kit matches its whole kit's design.

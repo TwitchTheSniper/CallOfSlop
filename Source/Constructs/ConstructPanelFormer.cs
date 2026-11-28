@@ -85,6 +85,9 @@ public static class ConstructPanelFormer
                     ? "no Out Table: weld one on the bed's far end, across from it"
                     : $"its Out Tables cover {asm.OutCells} of the bed's {nAcross} blocks across: weld more beside them";
         }
+        if (HullLoft.IsSectionName(panel.Name) && FlatOf(panel, out var flat) && d.BlockRole == BlockRole.Core
+            && (MathF.Max(flat.Length, flat.Width) > MathF.Max(along, across) + 0.005f || MathF.Min(flat.Length, flat.Width) > MathF.Min(along, across) + 0.005f))
+            return $"a hull skin's blank too large for this bed: it lies flat at {flat.Length:0.##} x {flat.Width:0.##} m, the bed is {MathF.Max(along, across):0.##} x {MathF.Min(along, across):0.##} m"; // (a skin is formed from its flat blank, which lies on the bed: the ship slicer's 4.5 m wide band on a 4 m line former, 2026-11-28)
         if (a <= MathF.Max(along, across) + 0.005f && b <= MathF.Min(along, across) + 0.005f)
             return null;
         if (d.BlockRole != BlockRole.Core)
@@ -558,7 +561,11 @@ public static class ConstructPanelFormer
         if (!FlatOf(panel, out var f) || f.Material != st.JobMaterial)
             return false;
         var units = HullLoft.FormedUnits(panel, f.Material);
-        return st.JobAmount * 1.1f + 1 >= units && st.JobAmount <= units * OverMost * OverMost * 1.15f + 2; // (rounding either way: a blank's units round, a panel's go up; a blank holds more than the curved panel, its flat sheet in 5 cm steps)
+        // The most: a blank 25% over each way of the panel's own blank (BlankFor), or of its units when that is more. A skin whose flat
+        // shape is far from its rectangle (the ship slicer's bow bands, 2026-11-28: a 6.21 x 3.28 m flat rectangle round a narrow wedge)
+        // holds far fewer units than its blank, and its own blank was sheared up as "the wrong one" for ever.
+        var blank = BlankFor(panel) is { W: > 0 } bk && Extrusion.Def(bk) is { } bd ? bd.Mass / MathF.Max(0.01f, RecyclingTable.Current.WeightOf(f.Material)) : 0;
+        return st.JobAmount * 1.1f + 1 >= units && st.JobAmount <= MathF.Max(units, blank) * OverMost * OverMost * 1.15f + 2; // (rounding either way: a blank's units round, a panel's go up; a blank holds more than the curved panel, its flat sheet in 5 cm steps)
     }
 
     /// <summary>

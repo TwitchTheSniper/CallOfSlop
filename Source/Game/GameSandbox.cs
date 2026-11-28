@@ -121,6 +121,7 @@ public enum CActKind : byte
     Thrusters, // u16 body (the seat's): ...its thrusters (protocol 418; ConstructShutdown.ToggleThrusters)
     SpawnDesign, // u32 bytes, a ship design's JSON: Creative's Designs tab spawns it, inside SpawnPrepare (protocol 471; GameSandboxDesigns.cs)
     DockDesign, // u16 station body, u16 station part, u16 ship body, u32 bytes, the edited design's JSON: rebuild the docked ship as it (protocol 472; GameSandboxDock.cs)
+    SlicePieces, // u16 body, u16 part (a Ship Designer Console or a Ship Docking Station), u32 bytes, a sliced design's blueprint: kept and started at the nearest Building Station (protocol 496; GameSandboxSlice.cs)
 }
 
 /// <summary>
@@ -1477,6 +1478,8 @@ public sealed partial class Game
                 return SandboxSpawnDesign(p, ref r); // (GameSandboxDesigns.cs)
             case CActKind.DockDesign:
                 return SandboxDockAct(p, ref r); // (a ship rebuilt at a Ship Docking Station: GameSandboxDock.cs)
+            case CActKind.SlicePieces:
+                return SandboxSlicePiecesAct(p, ref r); // (a sliced design sent to the works: GameSandboxSlice.cs)
             case CActKind.SpawnPlace:
             {
                 var token = r.U16();

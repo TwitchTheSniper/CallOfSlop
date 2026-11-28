@@ -76,6 +76,7 @@ public static unsafe partial class Program
             if (!away && Ui.ShipDesignerConsole != null && Ui.ShipDesignerOpen)
             {
                 Ui.DrawShipDesigner(now);
+                SendSlicedPieces(cg!, _consoleAt.Body, _consoleAt.Part);
                 if (Ui.ShipDesignerConsole != null && Ui.ShipDesignerOpen)
                     return;
             }
@@ -91,7 +92,11 @@ public static unsafe partial class Program
             || _dockAt.Part >= st.PartCount || st.DefOf(_dockAt.Part).ShipDockRange <= 0
             || System.Numerics.Vector3.Distance(me!.Position, Game.DockPad(st, _dockAt.Part)) > st.Radius + Game.DockReach;
         if (!gone && Ui.ShipDesignerDocked)
+        {
             Ui.DrawShipDesigner(now);
+            if (g != null)
+                SendSlicedPieces(g, _dockAt.Station, _dockAt.Part);
+        }
         if (Ui.ShipDesignerApply is { } json && g != null)
         {
             Ui.ShipDesignerApply = null;
@@ -100,6 +105,36 @@ public static unsafe partial class Program
         if (!gone && Ui.ShipDesignerDocked)
             return;
         CloseShipDock();
+    }
+
+    /// <summary>
+    /// The Slice tab's "Send pieces to works" (UiShipDesignerSlice.cs): the design it holds sliced into its blueprint here (DesignSlice), and
+    /// sent to the host from the console or dock it was pressed at, which saves it and starts the nearest Building Station on it
+    /// (GameSandboxSlice.cs). Taken once: the field goes back to null.
+    /// </summary>
+    private static void SendSlicedPieces(Game g, ushort body, ushort part)
+    {
+        if (Ui.ShipDesignerSendPieces is not { } json)
+            return;
+        Ui.ShipDesignerSendPieces = null;
+        string? bp, why;
+        try
+        {
+            bp = ShipDesigner.DesignSlice.Blueprint(ShipDesigner.ShipDesign.FromJson(json), out why);
+        }
+        catch (Exception e)
+        {
+            (bp, why) = (null, e.Message);
+            Console.WriteLine($"[slice] the design couldn't be sliced: {e}");
+        }
+        if (bp == null)
+        {
+            g.SandboxSay($"Nothing sent: {why}", 5);
+            return;
+        }
+        if (why.Length > 0)
+            g.SandboxSay(why, 5);
+        g.SandboxSlicePiecesSend(body, part, bp);
     }
 
     /// <summary>The docked designer, or a console's, shuts (Esc, a reset, the player walked off): nothing is sent, the mouse goes back to aiming.</summary>

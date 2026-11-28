@@ -667,7 +667,7 @@ public static partial class ConstructStation
             if (want > asked && d != null && placed < OrdersAStep && (c.Parts[t].Craft?.Count ?? 0) < ConstructCrafting.MaxOrders)
             {
                 placed++;
-                j.KindWhy[i] = ConstructCrafting.Place(world, c, t, OrderFor(d, want - asked));
+                j.KindWhy[i] = PlaceKind(world, c, t, d, want - asked);
             }
             else if (d == null)
                 j.KindWhy[i] = "no such part";
@@ -1755,7 +1755,7 @@ public static partial class ConstructStation
             else if (n > 0)
             {
                 placed++;
-                j.KindWhy[i] = ConstructCrafting.Place(world, c, t, OrderFor(d, n));
+                j.KindWhy[i] = PlaceKind(world, c, t, d, n);
             }
             if (n < ahead)
                 return; // (the hold's room is spoken for)
@@ -1807,7 +1807,7 @@ public static partial class ConstructStation
                 continue;
             if (j.KindWhy[i] != null && j.BayLooks != BayEvery)
                 continue; // (refused before: asked again only every 10 s, not every look)
-            if ((j.KindWhy[i] = ConstructCrafting.Place(world, c, t, OrderFor(d, j.KindAhead[i]))) == null)
+            if ((j.KindWhy[i] = PlaceKind(world, c, t, d, j.KindAhead[i])) == null)
                 placed++;
             else
                 failed++; // (nothing makes it: its reason is the note's; the batch goes on past it)

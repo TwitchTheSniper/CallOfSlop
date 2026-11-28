@@ -844,7 +844,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      start blueprints move the blueprint indices a spawn sends.
     // 495: the old generated ships (Rust Bucket, Magpie, Roamer, Dray, Packet, Haywain, Satchel, Dibber, Grapnel, Docket, Cloche) and
     //      their parts removed (Karl, 2026-11-28: ships come from the Ship Designer): the part ids and blueprint indices move.
-    public const ushort ProtocolVersion = 495;
+    // 496: the ship slicer's "Send pieces to works": CActKind.SlicePieces (u16 body, u16 part, u32 bytes, a sliced design's blueprint), and
+    //      a Bake Oven's skin bake order ("Skin bake Hull Section (...)", its named order on the wire: BakeKits.Skins.cs).
+    public const ushort ProtocolVersion = 496;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

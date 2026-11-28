@@ -2649,6 +2649,30 @@ made that way. Code: `BakeKits.cs` (the kits and their match), `ConstructBakeOve
   a Station Console for each Building Station (Station 1 to 5, in the order the consoles number them), its watch link over the works
   at 10 m and up.
 
+### Skin bakes: a sliced design at the works (2026-11-28)
+
+The Ship Designer's Slice tab cuts a design's skin into plain Hull Sections (`DesignSlice.Blueprint`: "NAME (sliced)", the first piece
+alone and every other welded freeform on it). "Send pieces to works" slices the design on the client (`Program.SandboxDock.cs`) and sends
+the blueprint to the host from the Ship Designer Console or Docking Station it was pressed at (`CActKind.SlicePieces`, protocol 496,
+`GameSandboxSlice.cs`). The host checks it (every step a plain skin's key, the name ending " (sliced)"), keeps it in the player
+blueprints and starts the nearest powered Building Station the player may use on it; the notice names the station or why none took it.
+
+At Zero Day Works II no Panel Former leads to the main station: every former's runs end at its own line's station, and the only way
+from a line to the main pads is its Bake Oven's roll-out. So a station whose own formers can't bring it a skin (`ConstructStation.PlaceKind`,
+`FormerBrings`) orders the skin of an oven instead: `Skin bake Hull Section (...)`, its Part the skin's id (never on the wire or in a save:
+its key is), its kit the skin alone (`BakeKits.SkinPrint`). The line's station orders that skin of its own former as any kit's piece, and
+the bake hands the lone skin on unchanged (`BakeKits.SkinBaked`, `BakedParts.Bake`); the oven rolls it out to the main station's pads.
+Rules learnt on the Zero Day's 70 pieces (all fitted in about 16 minutes of game time):
+
+- A former whose bed can't take a skin's flat blank refuses its order (`BedRefusal`): the 4.46 m band of a 4 m line bed went to a big line.
+- A skin's blank may hold far more units than the skin (a bow band's flat rectangle round a narrow wedge): a blank is "the one for this
+  order" up to 25% over each way of the skin's own blank (`BlankServes`), else it was sheared up as the wrong one for ever.
+- An oven takes a skin only standing as the station laid it (`BedFits(..., upright: true)`), lands it squared to the tunnel
+  (`Landing`, `Squared`) and holds it still on the hearth (`ConstructRollOut.End`): let go, a curved skin tips off the hearth and the oven
+  waits for good ("Off the hearth").
+- Dress is not added yet: the pieces are plain skins. Decks (Sean, 2026-11-28: long wide strips, assembled into a deck as a
+  sub-assembly off the main pads) are the next step.
+
 ## Production Showcase
 
 One shipped blueprint, **Production Showcase** (`Constructs/Blueprints/ProductionShowcase.json`, group Production), with every machine
