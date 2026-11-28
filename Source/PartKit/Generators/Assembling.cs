@@ -1119,6 +1119,8 @@ public sealed class Assembling : IPartGenerator
         (null, null, Rec("Station Console", 3.2, 3, m: [("steel", 8), ("copper", 13)], p: [("Circuit Board", 1)])),
         // (the Bake Oven XL, an Oven Core for a 50 x 34 m bed, 2026-11-28: the parts no smaller oven holds whole; BakeOvenParts.cs; after everything: AfterCloche)
         (null, null, Rec("Bake Oven XL", 300, 3, m: [("steel", 1800), ("copper", 240), ("rubber", 120)], p: [("Circuit Board", 4), ("Wiring Loom", 4)])),
+        // (the Ship Designer Console, a desk that opens the Ship Designer, Sean 2026-11-28: the Station Console's recipe; ShipDockParts; after everything: AfterCloche)
+        (null, null, Rec("Ship Designer Console", 3.2, 3, m: [("steel", 8), ("copper", 13)], p: [("Circuit Board", 1)])),
     ];
 
     /// <summary>
@@ -1305,7 +1307,7 @@ public sealed class Assembling : IPartGenerator
 
     /// <summary>Rows added after the Cloche's, in the order added, after them. Closed: a new row goes at the END of this list (its Tail entry too).</summary>
     private static readonly string[] AfterCloche = ["Crane Rail Small 1 m", "Small Crane Bridge", "Works Floor Slab 8 m", .. FactoryShellParts.MillShedNames, .. FactoryShellParts.MillDressingNames, .. CockpitParts.Names, .. FactoryShellParts.PlinthNames, "Press Bed Block", .. LifterParts.BigArmNames,
-        "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL"];
+        "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console"];
 
     /// <summary>An after row's place: AfterFolded's in their order, then the Cloche's (stable: in their Tail order), then AfterCloche's in theirs.</summary>
     private static int AfterKey(string output) => Array.IndexOf(AfterFolded, output) is var i and >= 0 ? i

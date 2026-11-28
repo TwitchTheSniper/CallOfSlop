@@ -70,5 +70,41 @@ public sealed class ShipDockParts : IPartGenerator
         return p;
     }
 
-    public void Make(PartOutput o) => WriteParts(o, Out, [("", Station())]);
+    /// <summary>
+    /// The Ship Designer Console (Sean, 2026-11-28): a desk whose use key opens the Ship Designer over the match on the player's own design
+    /// (the one the main menu's designer keeps, shipdesign.json), so a design can be drawn, kept in My designs and spawned in Creative without
+    /// leaving the world (Program.SandboxDock.cs). It edits no ship; a ship already built is edited at a Ship Docking Station. The look is the
+    /// Line Console's desk (look.md "Machine look") with a wide raked screen glowing the designer's blue and a lamp over it.
+    /// </summary>
+    private static Part DesignerConsole()
+    {
+        var p = new Part("Ship Designer Console", Small, "Launch and landing",
+            "A desk with the Ship Designer on its screen. The use key opens your own design: draw it, keep it in My designs and spawn it from the parts menu in Creative.",
+            role: "frame", tool: "welder", color: "#3a6f9a", group: "Medium");
+        p.Add(Box([-0.45, 0, -0.25], [0.45, 1.0, 0.25])); // the desk
+        p.Add(Box([-0.43, 0.99, -0.24], [0.43, 1.62, -0.1])); // the screen's housing, standing on the desk's back
+        MachineLook.Skirt(p, -0.45, 0.45, -0.25, 0.25, 0, 0.1, 0.012);
+        p.Add(MachineLook.D([-0.3, 0.1, 0.25], [0.3, 0.82, 0.264], MachineLook.Base)); // the knee recess
+        p.Add(MachineLook.D([-0.3, 0.1, 0.262], [0.3, 0.13, 0.36], MachineLook.Base, "tread plate")); // a foot rest
+        p.Add(MachineLook.D([-0.47, 0.985, -0.04], [0.47, 1.03, 0.3], MachineLook.Steel, "steel")); // the work top, overhanging the front
+        p.Add(MachineLook.D([-0.47, 0.94, 0.286], [0.47, 0.985, 0.3], MachineLook.Base)); // its front lip
+        for (var k = 0; k < 3; k++)
+            p.Add(MachineLook.D([-0.26 + k * 0.18, 1.03, 0.1], [-0.12 + k * 0.18, 1.05, 0.19], MachineLook.Accent)); // keys
+        // The screen: a dark bezel on the housing's face and the lit panel proud of it, in the designer's blue.
+        p.Add(MachineLook.D([-0.415, 1.02, -0.103], [0.415, 1.6, -0.097], Screen));
+        p.Add(Box([-0.39, 1.045, -0.099], [0.39, 1.575, -0.09], ScreenGlow, detail: true, shape: Kw(("glow", true), ("paintable", false))));
+        p.Add(MachineLook.D([-0.47, 1.0, -0.26], [-0.43, 1.66, -0.04], MachineLook.Base)); // the screen's cheeks and hood
+        p.Add(MachineLook.D([0.43, 1.0, -0.26], [0.47, 1.66, -0.04], MachineLook.Base));
+        p.Add(MachineLook.D([-0.47, 1.62, -0.26], [0.47, 1.67, 0.0], MachineLook.Base));
+        p.Add(MachineLook.D([-0.43, 1.0, -0.262], [0.43, 1.62, -0.24], MachineLook.Base)); // its back
+        p.Add(Box([-0.07, 1.666, -0.2], [0.07, 1.74, -0.08], Lamp, detail: true, shape: Kw(("glow", true), ("paintable", false)))); // a lamp on the hood
+        p.Add(MachineLook.D([0.22, 0.1, -0.275], [0.4, 0.98, -0.25], MachineLook.Base)); // a cable trunk down the back, clear of the socket
+        p.Sock("bottom", [0, 0, 0], "-y");
+        p.Sock("back", [0, 0.75, -0.25], "-z");
+        p.Stats(40, 120, 2, 3.0);
+        p.Set(("shipDesigner", true));
+        return p;
+    }
+
+    public void Make(PartOutput o) => WriteParts(o, Out, [("", Station()), ("", DesignerConsole())]);
 }
