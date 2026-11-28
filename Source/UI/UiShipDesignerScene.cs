@@ -349,6 +349,8 @@ public sealed partial class Ui
             DrawLinks();
         if (Inside)
             DrawDeckPlane();
+        if (_sdMode == "slice")
+            DrawSlices();
         if (_vPerson)
             DrawPerson();
         DrawGrid();
