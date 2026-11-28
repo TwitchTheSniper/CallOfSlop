@@ -37,6 +37,10 @@ public sealed class SliceSettings
     public double Length;
     /// <summary>Joints along a strip: "stagger" (half a panel on in every other band, like brickwork; the default) or "parallel" (in line).</summary>
     public string Joints = "stagger";
+    /// <summary>A deck's sub-assembly length (Sean, 2026-11-28 22:01), m: 0, the whole deck as one piece; else the works cut each deck on
+    /// band edges into ceil(length / DeckPiece) equal pieces. 0 to MaxDeckPiece (the tab's slider runs 6 to 48).</summary>
+    public double DeckPiece;
+    public const double MaxDeckPiece = 200;
     public List<SliceCut> Cuts = [];
 
     /// <summary>A limit's size in metres: the long side and the short side a piece laid flat may have.</summary>
@@ -47,11 +51,11 @@ public sealed class SliceSettings
         _ => (20, 6),
     };
 
-    public bool IsDefault => Dir == "h" && Size == 3 && Snap && Limit == "oven" && Length == 0 && Joints == "stagger" && Cuts.Count == 0;
+    public bool IsDefault => Dir == "h" && Size == 3 && Snap && Limit == "oven" && Length == 0 && Joints == "stagger" && DeckPiece == 0 && Cuts.Count == 0;
 
     public JsonObject ToJson(ShipDesign d) => new()
     {
-        ["dir"] = Dir, ["size"] = ShipDesign.R(Size), ["snap"] = Snap, ["limit"] = Limit, ["length"] = ShipDesign.R(Length), ["joints"] = Joints,
+        ["dir"] = Dir, ["size"] = ShipDesign.R(Size), ["snap"] = Snap, ["limit"] = Limit, ["length"] = ShipDesign.R(Length), ["joints"] = Joints, ["deckPiece"] = ShipDesign.R(DeckPiece),
         ["cuts"] = new JsonArray([.. Cuts.Select(c => (JsonNode)new JsonObject { ["id"] = c.Id, ["hull"] = d.HullIndex(c.Hull), ["dir"] = c.Dir, ["at"] = ShipDesign.R(c.At) })]),
     };
 
@@ -65,6 +69,7 @@ public sealed class SliceSettings
         s.Size = Math.Clamp(ShipDesign.F(o["size"], 3), MinSize, MaxSize);
         s.Length = ClampLength(ShipDesign.F(o["length"], 0));
         s.Joints = (string?)o["joints"] == "parallel" ? "parallel" : "stagger";
+        s.DeckPiece = Math.Clamp(ShipDesign.F(o["deckPiece"], 0), 0, MaxDeckPiece);
         s.Snap = (bool?)o["snap"] ?? true;
         s.Limit = Limits.Contains((string?)o["limit"]) ? (string)o["limit"]! : "oven";
         foreach (var c in o["cuts"]?.AsArray() ?? [])
@@ -593,7 +598,7 @@ public static partial class DesignSlice
         var s = d.Slice;
         var r = Slice(d);
         var (l, w) = SliceSettings.LimitSize(s.Limit);
-        sb.Append("{\"dir\":").Append(DesignScene.Q(s.Dir)).Append(",\"size\":").Append(ShipDesign.S(s.Size)).Append(",\"snap\":").Append(s.Snap ? "true" : "false").Append(",\"length\":").Append(ShipDesign.S(s.Length)).Append(",\"joints\":").Append(DesignScene.Q(s.Joints))
+        sb.Append("{\"dir\":").Append(DesignScene.Q(s.Dir)).Append(",\"size\":").Append(ShipDesign.S(s.Size)).Append(",\"snap\":").Append(s.Snap ? "true" : "false").Append(",\"length\":").Append(ShipDesign.S(s.Length)).Append(",\"joints\":").Append(DesignScene.Q(s.Joints)).Append(",\"deckPiece\":").Append(ShipDesign.S(s.DeckPiece))
           .Append(",\"limit\":").Append(DesignScene.Q(s.Limit)).Append(",\"limitSize\":[").Append(ShipDesign.S(l)).Append(',').Append(ShipDesign.S(w)).Append("],\"cuts\":[");
         for (var i = 0; i < s.Cuts.Count; i++)
         {
@@ -625,6 +630,8 @@ public static partial class DesignSlice
         }
         sb.Append("],\"count\":").Append(r.Pieces.Count).Append(",\"tooBig\":").Append(r.TooBig).Append(",\"decks\":");
         DecksJson(r, sb);
+        sb.Append(",\"deckRuns\":");
+        DeckRunsJson(r, sb);
         sb.Append(",\"deckCount\":").Append(r.Decks.Count).Append('}');
     }
 

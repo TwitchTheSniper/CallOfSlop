@@ -1156,6 +1156,7 @@ public sealed class DesignEditor
                 if (o["snap"] is not null) sl.Snap = (bool)o["snap"]!;
                 if (o["length"] is not null) sl.Length = SliceSettings.ClampLength(D(o, "length"));
                 if (o["joints"] is not null) sl.Joints = Str(o, "joints") == "parallel" ? "parallel" : "stagger";
+                if (o["deckPiece"] is not null) sl.DeckPiece = Math.Clamp(D(o, "deckPiece"), 0, SliceSettings.MaxDeckPiece);
                 if (o["limit"] is not null)
                 {
                     if (!SliceSettings.Limits.Contains(Str(o, "limit")))
