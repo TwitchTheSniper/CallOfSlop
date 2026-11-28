@@ -175,6 +175,9 @@ public static class ShipLightBake
         });
     }
 
+    /// <summary>Baked ship lighting on (the Video setting; off: design lamps light live, as before the bake, and no grid is kept).</summary>
+    public static bool On = true;
+
     /// <summary>Bakes running now, and finished since the start (a window shot waits for them: "wait bake").</summary>
     public static int Running, Finished;
 

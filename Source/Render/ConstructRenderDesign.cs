@@ -154,6 +154,21 @@ public static partial class ConstructRender
     /// </summary>
     private static void BakeLight(Renderer gfx, Construct c, DesignSet set)
     {
+        if (!ShipLightBake.On)
+        {
+            // (the setting off: its lamps light it live; a bake still running is let finish and dropped, and all is baked again when it comes back on)
+            if (set.Baking is { IsCompleted: true })
+                set.Baking = null;
+            if (set.Grid is { } g0)
+                gfx.FreeShipGrid(g0);
+            if (set.Filling is { } f0)
+                gfx.FreeShipGrid(f0);
+            (set.Grid, set.Filling, set.Ship, set.BrickAt, set.BrickIndex, set.BakeFull) = (null, null, null, 0, false, true);
+            set.Bricks.Clear();
+            if (set.BakeDue < 0)
+                set.BakeDue = _designFrame;
+            return;
+        }
         if (set.Baking is { IsCompleted: true } done)
         {
             set.Baking = null;
