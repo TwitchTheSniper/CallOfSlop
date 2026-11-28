@@ -110,8 +110,13 @@ is in `DesignParts.cs` (the bill of materials):
   grid in the body's frame, 10 cm cells in bricks of 8, only the bricks that hold light kept (the New Horizon template: 149 lamps,
   31 MB, about 40 s on the cloud's 2 cores). Rays go against the design's own mesh, so walls, furniture and shut doors shadow it,
   and there is no cap on a room's lamps. The design shader reads it (`Lighting.Glsl` `ShipLight`) and leaves those lamps' live
-  copies out (they are still offered, marked, for people and loose parts). Baked again when a door settles. `--design-check NAME
-  --light-bake` times a bake; a window shot waits for one with `wait bake`.
+  copies out (they are still offered, marked, for people and loose parts). The main thread only notes each part's look and pose;
+  the bake places the triangles. A new grid goes to the GPU 2 MB a frame into new textures, drawn once full. When a door settles,
+  only the lamps whose light gets to its old or new place are taken off the kept sums and put back, over the cells a ray through it
+  could come from (2-5 s on the cloud for a Zero Day door, against 35 s for a whole bake), and the bricks that changed go up 64 a
+  frame (performance audit, 2026-11-28: a whole re-bake's 31 MB sent at once made 9-22 ms frames). The bake keeps its sums (67 MB on
+  the Zero Day). `--design-check NAME --light-bake` times a bake, then moves three doors and checks the door bakes' grid against a
+  whole one; a window shot waits for one with `wait bake`.
 - **Interior pieces** (`DesignFurnishings.cs`, 2026-11-27): reactors, batteries, life support, tanks, containers, bunks,
   lockers, consoles, galley, heads, med bay, workshop, armoury and the jump drive, each drawn fresh after the game part named in
   its description. They share the seat's socket and placing (`DesignSeats.PlaceOf`): a free-standing one stands on its room's
