@@ -64,6 +64,8 @@ public sealed class ShipDesign
         return !Decks.Any(k => k.Floor > lo.Floor && k.Floor < hi.Floor);
     }
     public List<HullBody> Hulls = [];
+    /// <summary>How the skin is sliced into production pieces (DesignSlice.cs); saved only when not the default.</summary>
+    public SliceSettings Slice = new();
     public List<Piece> Pieces = [];
     public List<Deck> Decks = [];
     public List<Room> Rooms = [];
@@ -136,6 +138,8 @@ public sealed class ShipDesign
             ["joins"] = new JsonArray([.. Joins.Select(k => { var j = k.ToJson(this); j["id"] = k.Id; return (JsonNode)j; })]),
             ["passages"] = new JsonArray([.. Passages.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["a"] = Rooms.FindIndex(r => r.Id == k.A), ["b"] = Rooms.FindIndex(r => r.Id == k.B), ["join"] = Joins.FindIndex(j => j.Id == k.Join), ["kind"] = k.Kind })]),
         };
+        if (!Slice.IsDefault)
+            o["slice"] = Slice.ToJson(this);
         return indented ? o.ToJsonString(IndentedJson) : o.ToJsonString();
     }
 
@@ -216,6 +220,7 @@ public sealed class ShipDesign
         if (d.Hulls.Count == 0)
             throw new FormatException("a ship design needs at least one hull");
         DesignHangar.Fit(d); // (a bay on its room's floor: its height as the room has it)
+        d.Slice = SliceSettings.FromJson(o["slice"] as JsonObject, d);
         return d;
     }
 

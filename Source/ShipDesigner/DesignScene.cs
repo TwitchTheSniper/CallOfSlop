@@ -1905,6 +1905,8 @@ public static partial class DesignScene
             sb.Append(i > 0 ? "," : "").Append("{\"level\":").Append(Q(c.Issues[i].Level)).Append(",\"text\":").Append(Q(c.Issues[i].Text)).Append(",\"what\":").Append(Q(c.Issues[i].What)).Append('}');
         sb.Append("],\"stats\":");
         Stats(d, sb);
+        sb.Append(",\"slices\":");
+        DesignSlice.Json(d, sb); // (the Slice tab's pieces and cuts: DesignSlice.cs)
         return sb.Append('}').ToString();
     }
 

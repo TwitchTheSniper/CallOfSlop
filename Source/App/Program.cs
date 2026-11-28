@@ -334,6 +334,8 @@ public static unsafe partial class Program
             return DesignCheck.Cli(args); // a ship design as a body, headless: its elements, the held spawn's build, a drop on the ground, its tick cost, wire and save (DesignParts.cs)
         if (args.Any(a => a.Equals("--bake-check", StringComparison.OrdinalIgnoreCase)))
             return BakeCheck.Cli(args); // bakes a group headless and checks the round trip: boxes, meshes, the design's wire and save copies, un-baking (BakedParts.cs)
+        if (args.Any(a => a.Equals("--slice-check", StringComparison.OrdinalIgnoreCase)))
+            return SliceCheck.Cli(args); // a ship design sliced into Hull Section pieces headless: counts, sizes, keys made into parts, the sliced blueprint (DesignSlice.cs)
         if (args.Any(a => a.Equals("--hull-section", StringComparison.OrdinalIgnoreCase)))
             return HullLoft.SectionCli([.. args.SkipWhile(a => !a.Equals("--hull-section", StringComparison.OrdinalIgnoreCase)).Skip(1).TakeWhile(a => !a.StartsWith("--", StringComparison.Ordinal))]); // a dressed hull section from its key: counts and checks (HullLoft.Section.cs)
         if (args.Any(a => a.Equals("--form-panel", StringComparison.OrdinalIgnoreCase)))
