@@ -10,7 +10,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// |x| 33, z 33), whose bed the line's pressed parts rolled through, and the big one by the main station (2026-11-26). They go, and so do
 /// their chutes, Runs, modules and the big one's arm; nothing else moves.
 /// <list type="bullet">
-/// <item>A press line's Assembler gives way to a third press (Sean's plan: the small-parts lines get press pairs): a 2 x 3 bed of Press
+/// <item>A press line's Assembler gives way to a third press (Sean's plan: the small-parts lines get press pairs): a 2 x 4 bed of Press
 /// Bed Blocks over the Assembler's bed cells and the free row beside them, and its Press Core on free floor beside it (<see
 /// cref="Bridges"/>), a Ring Die in its slot (the frigate's 101 Bearings, from bronze rounds: the line's electronics Extruder is chuted from the bronze
 /// bin since). The line's runs meet its bed as they met the Assembler's (a run ends on a bed and starts off one by where the bed lies,
@@ -28,17 +28,19 @@ namespace CallOfSlop.PartKit.Generators;
 public sealed partial class ZeroDayWorks2
 {
     /// <summary>
-    /// The third presses (layout x, z; east, then west): a 2 x 3 bed of Press Bed Blocks over the Assembler's bed cells and one more row,
+    /// The third presses (layout x, z; east, then west): a 2 x 4 bed of Press Bed Blocks over the Assembler's bed cells and a row each side,
     /// and the Press Core beside the bed's first row, its own +x into the bed along the line. A Press's bed is low (the line's runs end on
     /// it and start off it, MachineBlocks.BedAt) only with a row between its two housings' rows, so three rows across the line; and a
     /// Press Core's box stands 0.125 m off its cell, so each Core takes the one free cell beside its bed that meets nothing: east at
     /// (29, 33), the bed's rows 33 to 29 (the Assembler's Core cell among them), west at (-29, 27), its rows 27 to 31 (the free row north
     /// of the Assembler's bed). At the mirror of either the Core met the second press's Core or bed, or a line tile, by 0.13 m.
+    /// 2026-11-28 (Sean: pieces rolled in through the press's outer frame): a fourth row, 27 east and 33 west, so the bed's two middle
+    /// rows, between the housings' rows, lie either side of the line (z 30) and its pieces roll straight through the middle.
     /// </summary>
     private static readonly (int Side, (int X, int Z)[] Cells, (int X, int Z) Core, int Dir)[] Bridges =
     [
-        (1, [(31, 29), (31, 31), (31, 33), (33, 29), (33, 31), (33, 33)], (29, 33), 1),
-        (-1, [(-31, 27), (-31, 29), (-31, 31), (-33, 27), (-33, 29), (-33, 31)], (-29, 27), -1),
+        (1, [(31, 27), (31, 29), (31, 31), (31, 33), (33, 27), (33, 29), (33, 31), (33, 33)], (29, 33), 1),
+        (-1, [(-31, 27), (-31, 29), (-31, 31), (-31, 33), (-33, 27), (-33, 29), (-33, 31), (-33, 33)], (-29, 27), -1),
     ];
 
     /// <summary>The bridge presses' die: Bearings, the most wanted pressed part a line's other presses would swap their dies for.</summary>
@@ -74,7 +76,7 @@ public sealed partial class ZeroDayWorks2
                 OrdersOnly(c);
                 Onto(c, "dieslot", BridgeDie, "mount");
                 _bridgePresses.Add(c);
-                Note($"bridge press on side {s}: a Press at ({at.X:0}, {at.Y:0}) with a {BridgeDie}, its 2 x 3 bed where the line's Assembler stood");
+                Note($"bridge press on side {s}: a Press at ({at.X:0}, {at.Y:0}) with a {BridgeDie}, its 2 x 4 bed where the line's Assembler stood");
             }
         }
 
