@@ -12,14 +12,20 @@ public sealed class DesignSession
 {
     private DesignEditor _ed;
 
+    /// <summary>This session's build modes and caches (BuildContext.cs): every build it asks for runs under it.</summary>
+    private readonly BuildContext _ctx = new();
+
     public DesignSession(string start = "Zero Day") => _ed = new DesignEditor(DesignTemplates.Start(start));
 
     public ShipDesign Design => _ed.Design;
 
-    private string Answer(string error, int id = 0) =>
-        new StringBuilder("{\"error\":").Append(DesignScene.Q(error)).Append(",\"id\":").Append(id)
+    private string Answer(string error, int id = 0)
+    {
+        using var _ = _ctx.Use();
+        return new StringBuilder("{\"error\":").Append(DesignScene.Q(error)).Append(",\"id\":").Append(id)
             .Append(",\"undo\":").Append(_ed.CanUndo ? "true" : "false").Append(",\"redo\":").Append(_ed.CanRedo ? "true" : "false")
             .Append(",\"scene\":").Append(DesignScene.Json(_ed.Design)).Append('}').ToString();
+    }
 
     public string Scene() => Answer("");
 
@@ -29,27 +35,38 @@ public sealed class DesignSession
     /// </summary>
     public string Apply(string command)
     {
+        using var _ = _ctx.Use(); // (the edit's own checks and lays share the session's caches too)
         var o = JsonNode.Parse(command)!.AsObject();
         if ((string?)o["op"] == "view")
         {
             // Room view in or out (no edit, no undo step): {op:"view", roomView:{room, connected}} or roomView null.
-            DesignScene.RoomView = o["roomView"] is JsonObject rv ? ((int?)rv["room"] ?? 0, (bool?)rv["connected"] ?? false) : null;
+            _ctx.RoomView = o["roomView"] is JsonObject rv ? ((int?)rv["room"] ?? 0, (bool?)rv["connected"] ?? false) : null;
             return Answer("");
         }
         var err = _ed.Apply(o.ToJsonString());
-        DesignScene.Holes = !((bool?)o["preview"] ?? false);
-        DesignScene.Light = (bool?)o["light"] ?? false;
+        _ctx.Holes = !((bool?)o["preview"] ?? false);
+        _ctx.Light = (bool?)o["light"] ?? false;
         // A new piece, room, door, window, riser, passage, or merged room's id, so the page can select it.
         var op = (string?)o["op"];
         var id = err.Length == 0 && op is "connect" or "addHullWindow" or "addWrapWindow" or "addDoor" or "addPassage" or "addRiser"
             or "addPiece" or "addRoom" or "pastePiece" or "pasteRoom" or "splitRoom" or "mount" or "mergeRoom" ? _ed.LastId : 0;
         try { return Answer(err, id); }
-        finally { DesignScene.Holes = true; DesignScene.Light = false; }
+        finally { _ctx.Holes = true; _ctx.Light = false; }
     }
 
-    public string Undo() { _ed.Undo(); return Answer(""); }
+    public string Undo()
+    {
+        using (_ctx.Use())
+            _ed.Undo();
+        return Answer("");
+    }
 
-    public string Redo() { _ed.Redo(); return Answer(""); }
+    public string Redo()
+    {
+        using (_ctx.Use())
+            _ed.Redo();
+        return Answer("");
+    }
 
     /// <summary>The design as its file's JSON.</summary>
     public string Save() => _ed.Design.ToJson();

@@ -11,13 +11,8 @@ namespace CallOfSlop.ShipDesigner;
 /// </summary>
 public static partial class DesignScene
 {
-    private static readonly Dictionary<string, (string Key, string Json)> Parts = [];
-    private static (string Key, Check C)? _check;
-
-    private static long _made;
-
     /// <summary>A key for a mesh just made in a slot, new every time one is made, so the page builds its geometry once per key.</summary>
-    private static string Made(string slot) => slot + "." + ++_made;
+    private static string Made(string slot) => slot + "." + ++Ctx.Made;
 
     /// <summary>A mesh's text with its key, kept in a slot as <see cref="Part"/> keeps it.</summary>
     private static string MeshPart(string slot, string key, Func<DesignMesh> make) => Part(slot, key, () =>
@@ -30,10 +25,11 @@ public static partial class DesignScene
     /// <summary>The text under a slot when its key still matches, else made again and kept.</summary>
     private static string Part(string slot, string key, Func<string> make)
     {
-        if (Parts.TryGetValue(slot, out var hit) && hit.Key == key)
+        var parts = Ctx.Parts;
+        if (parts.TryGetValue(slot, out var hit) && hit.Key == key)
             return hit.Json;
         var json = make();
-        Parts[slot] = (key, json);
+        parts[slot] = (key, json);
         return json;
     }
 
@@ -62,10 +58,10 @@ public static partial class DesignScene
             foreach (var k in new[] { "interior", "ribSpacing", "panelColour", "trimColour", "lights", "floor", "wallStyle", "wallColour", "seed" })
                 r!.AsObject().Remove(k);
         var key = o.ToJsonString();
-        if (_check is { } hit && hit.Key == key)
+        if (Ctx.Check is { } hit && hit.Key == key)
             return hit.C;
         var c = Run(d);
-        _check = (key, c);
+        Ctx.Check = (key, c);
         return c;
     }
 
@@ -127,22 +123,20 @@ public static partial class DesignScene
 
     // Each window's Lay answers (glass and boarding) under the key of all they come from: the window, every body's shape and every room's
     // plan. A body's cut and the window's own JSON both ask; a room's interior or a body's cladding changing leaves them be.
-    private static readonly Dictionary<(int, double, double), (string Key, (double[] Pts, int Nu, int Nv, double Gap, bool Ok, double Len) L)> Laid = [];
-
-    /// <summary>The key of what every window is laid from, worked out once a Json call (null outside one: then made on the spot).</summary>
-    private static string? _frames;
-
-    private static string FrameKey(ShipDesign d) => _frames ?? Shapes(d) + "#" + Plans(d);
+    // (BuildContext.Laid; BuildContext.Frames is the key of what every window is laid from, worked out once a Json call: null outside one,
+    // then made on the spot.)
+    private static string FrameKey(ShipDesign d) => Ctx.Frames ?? Shapes(d) + "#" + Plans(d);
 
     private static (double[] Pts, int Nu, int Nv, double Gap, bool Ok, double Len) LayOnce(ShipDesign d, HullWindow w, double grow = 0, double lift = 0.03)
     {
         var key = WindowKey(w) + FrameKey(d);
-        if (Laid.TryGetValue((w.Id, grow, lift), out var hit) && hit.Key == key)
+        var laid = Ctx.Laid;
+        if (laid.TryGetValue((w.Id, grow, lift), out var hit) && hit.Key == key)
             return hit.L;
-        if (Laid.Count > 512)
-            Laid.Clear();
+        if (laid.Count > 512)
+            laid.Clear();
         var l = Lay(d, w, grow, lift);
-        Laid[(w.Id, grow, lift)] = (key, l);
+        laid[(w.Id, grow, lift)] = (key, l);
         return l;
     }
 

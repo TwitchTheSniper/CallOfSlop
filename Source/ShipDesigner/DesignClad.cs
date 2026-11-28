@@ -5,11 +5,11 @@ public static partial class DesignScene
     /// <summary>The most triangles one copy of a body's cladding may add; past it the panel size is raised until the whole body fits (logged).</summary>
     public const int MaxCladTris = 60000;
 
-    /// <summary>The last body whose cladding hit the cap (its name), for the page's log; empty when none did.</summary>
-    public static string CladCapped = "";
+    /// <summary>The last body whose cladding hit the cap (its name), for the page's log; empty when none did (<see cref="BuildContext.CladCapped"/>).</summary>
+    public static string CladCapped => Ctx.CladCapped;
 
-    /// <summary>The panel size the last <see cref="CladBody"/> used when it had to raise it to fit the cap; 0 when the body's own size fitted.</summary>
-    public static double CladFitSize;
+    /// <summary>The panel size the last <see cref="CladBody"/> used when it had to raise it to fit the cap; 0 when the body's own size fitted (<see cref="BuildContext.CladFitSize"/>).</summary>
+    public static double CladFitSize => Ctx.CladFitSize;
 
     private const double CladSeam = 0.02, CladSink = 0.03, CladMin = 0.01;
 
@@ -24,7 +24,7 @@ public static partial class DesignScene
     /// used to cut the cladding off part way, leaving most of a big hull bare; now the whole body is always covered, in bigger panels).</returns>
     private static double CladBody(DesignMesh m, HullBody h, double cx, Func<(double, double, double), (double, double, double), bool> blocked, Func<(double, double, double), (double, double, double), bool> nearCut, Func<(double, double, double), bool> fine)
     {
-        CladFitSize = 0;
+        Ctx.CladFitSize = 0;
         var own = Math.Clamp(h.CladSize, HullBody.CladSizeMin, HullBody.CladSizeMax);
         var size = own;
         var start = m.Tris;
@@ -36,7 +36,7 @@ public static partial class DesignScene
                 break;
             if (size >= HullBody.CladSizeMax || tries >= 6)
             {
-                CladCapped = h.Name;
+                Ctx.CladCapped = h.Name;
                 Console.WriteLine($"ship designer: cladding on \"{h.Name}\" has {made} triangles even at {size * 100:0} cm panels, past its cap of {MaxCladTris}; kept whole");
                 break;
             }
@@ -47,7 +47,7 @@ public static partial class DesignScene
         }
         if (size > own)
         {
-            CladFitSize = size;
+            Ctx.CladFitSize = size;
             Console.WriteLine($"ship designer: cladding on \"{h.Name}\" raised from {own * 100:0} cm to {size * 100:0} cm panels to fit its cap of {MaxCladTris} triangles");
         }
         return size;
