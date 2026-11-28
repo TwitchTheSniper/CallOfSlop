@@ -58,6 +58,33 @@ public static partial class ConstructRender
         return dist > LodDistance && c.PartCount >= LodMinParts && !big ? 2 : 1;
     }
 
+    /// <summary>Routed links (RouteRender) are drawn no farther than this from a body's bounds: a conveyor bed or a rack's
+    /// pieces are a few pixels there. Cables and wires go at <see cref="ThinLinkDistance"/>, under a pixel past it.</summary>
+    public static float LinkDistance = 400f, ThinLinkDistance = 60f;
+
+    /// <summary>
+    /// How far body <paramref name="c"/>'s bounds are from the eye for its routed links (the planes of this frame's
+    /// <see cref="Draw"/>), or -1 when they are out of view or past <see cref="LinkDistance"/> and none is drawn. Every link of
+    /// every body was walked each frame, a whole parked fleet's wiring kilometres off and behind the eye (perf audit, 2026-11-28).
+    /// </summary>
+    public static float LinkSight(Renderer gfx, Construct c, Vector3 pos, Quaternion rot)
+    {
+        if (gfx.ViewProj.IsIdentity)
+            return 0f; // (no camera: a headless renderer draws everything)
+        var centre = pos + Vector3.Transform(c.Com, rot);
+        var r = c.Radius + 2f; // (a conveyor's riders, a rack's pieces stand a little proud of the parts)
+        var dist = MathF.Max(0f, Vector3.Distance(gfx.CameraPosition, centre) - r);
+        if (dist > LinkDistance)
+            return -1f;
+        for (var k = 0; k < 6; k++)
+        {
+            var p = _planes[k];
+            if (p.X * centre.X + p.Y * centre.Y + p.Z * centre.Z + p.W < -r)
+                return -1f;
+        }
+        return dist;
+    }
+
     /// <summary>A far body as one box over its parts' bounds, in its first part's colour.</summary>
     private static int DrawLod(Renderer gfx, Construct c, in Matrix4x4 body)
     {

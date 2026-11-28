@@ -63,6 +63,10 @@ public static class RouteRender
         {
             if (c.RouteCount == 0 && c.PieceRackCount == 0 && c.ToolRackCount == 0)
                 continue;
+            var sight = ConstructRender.LinkSight(gfx, c, blendTicks ? Vector3.Lerp(c.PrevPos, c.Pos, alpha) : c.Pos, blendTicks ? Quaternion.Slerp(c.PrevRot, c.Rot, alpha) : c.Rot);
+            if (sight < 0f)
+                continue; // (out of view or far off: ConstructRenderCull.cs)
+            var thinFar = sight > ConstructRender.ThinLinkDistance;
             Frames(c, alpha, blendTicks);
             if (c.ToolRackCount > 0)
                 DrawToolRacks(gfx, c);
@@ -77,6 +81,8 @@ public static class RouteRender
                 ref var r = ref c.Routes[k];
                 if (Concealed(c, r) && !ConstructRender.ShowWires)
                     continue; // (wired in the walls: seen with the linking tool)
+                if (thinFar && r.Type is RouteType.Data or RouteType.Power)
+                    continue; // (a cable under a pixel wide from here)
                 if (r.Type == RouteType.Conveyor && r.Count == 2 && RollerRuns.IsRun(c, k))
                     continue; // (a Roller Tile run's conveyor: its tiles' rollers are its bed, RollerRuns.cs)
                 var radius = ConstructRoutes.Radius(r.Type);
