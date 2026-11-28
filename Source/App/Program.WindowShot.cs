@@ -649,6 +649,15 @@ public static unsafe partial class Program
         switch (verb)
         {
             case "wait":
+                if (arg == "bake") // ("wait bake": until a ship design's light bake has finished and none runs: ShipLightBake.cs)
+                {
+                    if (ShipLightBake.Running > 0 || ShipLightBake.Finished == 0)
+                    {
+                        _wsQueue.EnqueueFront("wait bake");
+                        WsWaitTicks(30);
+                    }
+                    return;
+                }
                 WsWaitTicks(int.TryParse(arg, out var w) ? Math.Max(0, w) : 30);
                 return;
             case "aimlink":
