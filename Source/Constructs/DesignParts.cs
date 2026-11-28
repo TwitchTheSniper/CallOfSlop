@@ -158,7 +158,9 @@ public static partial class DesignParts
         try
         {
             var d = ShipDesign.FromJson(json);
-            return JsonNode.Parse(d.ToJson())!.ToJsonString();
+            var o = JsonNode.Parse(d.ToJson())!.AsObject();
+            o.Remove("slice"); // (how a design is sliced into production pieces is not the ship: DesignSlice.cs)
+            return o.ToJsonString();
         }
         catch (Exception ex) when (ex is FormatException or InvalidOperationException or System.Text.Json.JsonException or ArgumentException)
         {
