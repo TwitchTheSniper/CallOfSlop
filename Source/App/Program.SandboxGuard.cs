@@ -71,6 +71,7 @@ public static unsafe partial class Program
             Ui.CloseLifter();
             Ui.CloseShellGantry();
             Ui.CloseLinked();
+            Ui.CloseRoomLights();
             SpectateEnd();
             _linkWheel.ResetMode();
             _lkMarkN = 0;
@@ -131,6 +132,7 @@ public static unsafe partial class Program
             DrawLifterInMatch(now);
             DrawShellGantryInMatch(now);
             DrawLinkedInMatch(now);
+            DrawRoomLightsInMatch();
             DrawToolWheelEditorInMatch();
             DrawSandboxTrackInMatch();
             DrawSandboxPaintInMatch();

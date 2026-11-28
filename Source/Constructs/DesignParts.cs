@@ -225,6 +225,8 @@ public static partial class DesignParts
         /// <summary>What its part does in the game: "" structure, "thrust" (a drive, an RCS nozzle), "seat", "flight" (the flight computer); each a <see cref="KindTable.Fn"/>.</summary>
         public string Fn = "";
         public string Role = ""; // a seat's (DesignSeats.Roles)
+        /// <summary>The room whose light switch works its lamps and glow (an index into the design's rooms; -1: none, always on), and that switch's glow group (1..<see cref="MaxLightGroups"/>; 0: none). DesignParts.Switches.cs.</summary>
+        public int LightRoom = -1, LightGroup;
         public byte Rot; // the part's turn (Rot24): a seat faces its own way; everything else stands in the ship's frame
         public Vector3 Exhaust, ThrustAt, SeatAt; // thrust: the way its exhaust leaves and where it pushes; a seat: the sitter's feet (the ship's frame, then the part's)
         public float Force; // thrust: N at full
@@ -309,6 +311,7 @@ public static partial class DesignParts
             RegisterRisers(k);
             RegisterSystems(k);
             RegisterLights(k);
+            RegisterSwitches(k);
             return k;
         }
     }
@@ -405,6 +408,8 @@ public static partial class DesignParts
         foreach (var n in AddSystems(st)) // DesignParts.Systems.cs
             yield return n;
         foreach (var n in AddLights(st)) // DesignParts.Lights.cs (each lit room's lamps)
+            yield return n;
+        foreach (var n in AddSwitches(st)) // DesignParts.Switches.cs (each lit room's light switch and door buttons)
             yield return n;
         foreach (var n in ClipHulls(st)) // DesignParts.Hull.cs (joins and pieces kept out of the rooms; MaxHulls)
             yield return n;
@@ -988,8 +993,17 @@ public static partial class DesignParts
     /// <summary>A lit vertex's alpha (a light bar's strip, a lit room's ceiling strips: DesignMesh.Glows): the design shader draws it unlit and bright.</summary>
     public const uint GlowAlpha = 254;
 
+    /// <summary>A glow vertex's alpha is <see cref="GlowAlpha"/> less its room switch's group (0: always lit; DesignParts.Switches.cs), down to this.</summary>
+    public const uint GlowLow = GlowAlpha - MaxLightGroups;
+
+    /// <summary>The room light switches a design body's glow can follow (each its own group; the shader's uGlowLevel).</summary>
+    public const int MaxLightGroups = 62;
+
+    /// <summary>A lamp's face (drawn unlit and bright), of any switch's group.</summary>
+    public static bool IsGlow(uint colour) => colour >> 24 is >= GlowLow and <= GlowAlpha;
+
     /// <summary>Is a look's vertex colour glass (<see cref="GlassAlpha"/>)?</summary>
-    public static bool IsGlass(uint colour) => colour >> 24 is not (0xff or GlowAlpha);
+    public static bool IsGlass(uint colour) => colour >> 24 != 0xff && !IsGlow(colour);
 
     /// <summary>Gathers triangles into one mesh: flat normals, each turned out from a middle (a hull's axis), colours tinted and made linear.</summary>
     internal sealed class LookBuilder
@@ -1030,6 +1044,14 @@ public static partial class DesignParts
                 var col = ci + 2 < m.C.Count ? new Vector3(m.C[ci], m.C[ci + 1], m.C[ci + 2]) / 255f * tint : tint;
                 _c.Add(glass ? Pack(col) & 0x00ffffffu | GlassAlpha << 24 : glow ? Pack(col) & 0x00ffffffu | GlowAlpha << 24 : Pack(col));
             }
+        }
+
+        /// <summary>Its glow follows room switch group <paramref name="group"/> (its alpha <see cref="GlowAlpha"/> less the group).</summary>
+        public void Regroup(int group)
+        {
+            for (var i = 0; i < _c.Count; i++)
+                if (_c[i] >> 24 == GlowAlpha)
+                    _c[i] = _c[i] & 0x00ffffffu | (GlowAlpha - (uint)group) << 24;
         }
 
         private static uint Pack(Vector3 srgb)

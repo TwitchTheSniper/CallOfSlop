@@ -641,6 +641,18 @@ public static class ConstructConfig
             throw new ConstructPartException($"{file}: a storage volume needs the six box settings in \"config\" (sizeX, sizeY, sizeZ, atX, atY, atZ)");
     }
 
+    /// <summary>
+    /// A design room's light switch (DesignParts.Switches.cs, Karl 2026-11-28: "on/off, brightness, colour" set in game): its toggle's
+    /// settings and the room's light colour and brightness, which tint every lamp and strip it works.
+    /// </summary>
+    public static void ForRoomSwitch(ConstructPartDef d)
+    {
+        var list = d.Config.Where(x => x.Id != CfgKey.Colour && x.Id != CfgKey.Brightness).ToList();
+        list.Add(new CConfigDef { Key = KeyName(CfgKey.Colour), Id = CfgKey.Colour, Type = CfgType.Colour, Default = 0xFFFFFF, Label = "Light colour", Group = "Room light", Tooltip = "The tint of the room's lamps and strips (white: as built)." });
+        list.Add(new CConfigDef { Key = KeyName(CfgKey.Brightness), Id = CfgKey.Brightness, Type = CfgType.Number, Min = 5, Max = 150, Step = 5, Default = 100, Unit = "%", Label = "Brightness", Group = "Room light", Tooltip = "How bright the room's lamps are." });
+        Finish(d, list, d.Name);
+    }
+
     /// <summary>A wheel made at run time (a Wheel Former's): the same tyre settings as a part file's, with no file behind them.</summary>
     public static void ForWheel(ConstructPartDef d)
     {
@@ -957,7 +969,8 @@ public static class ConstructConfig
                 CfgKey.Ramp => d.Logic == CLogic.Display,
                 CfgKey.Limit or CfgKey.Wrap => d.Logic == CLogic.Counter,
                 CfgKey.OrbitX or CfgKey.OrbitY or CfgKey.OrbitZ or CfgKey.OrbitDist or CfgKey.ZoomMin or CfgKey.ZoomMax or CfgKey.FollowYaw => d.Role == PartRole.Seat,
-                CfgKey.Colour or CfgKey.Brightness or CfgKey.Blink => d.Logic == CLogic.Lamp,
+                CfgKey.Colour or CfgKey.Brightness => d.Logic is CLogic.Lamp or CLogic.Toggle, // (a toggle: a design room's light switch, DesignParts.Switches.cs)
+                CfgKey.Blink => d.Logic == CLogic.Lamp,
                 CfgKey.Pitch => d.Logic == CLogic.Horn,
                 CfgKey.Volume => d.Logic == CLogic.Horn || d.IsMedia || d.IsSpeaker,
                 CfgKey.SpeakerMode or CfgKey.HearRange or CfgKey.Rolloff or CfgKey.Curve or CfgKey.ConeInner or CfgKey.ConeOuter or CfgKey.ConeGain => d.IsSpeaker,

@@ -229,6 +229,13 @@ public sealed partial class Game
                 Row(SandboxKeys.KEject, "", "eject");
         }
 
+        // ROOM LIGHTS: at a design's helm or command seat, the list of its rooms' light switches (UiRoomLights.cs).
+        if (DesignLightSwitches.AtHelm(c, seat) && DesignLightSwitches.Count(c) is var rooms and > 0)
+        {
+            Head("ROOM LIGHTS", "");
+            Row(SandboxKeys.KLights, "", $"{rooms} room{(rooms == 1 ? "" : "s")}: lights on or off");
+        }
+
         // LIGHTS, DOORS, DEVICES: the Input Readers that read this seat (wired from it, or unwired on the driver's seat), and parts wired
         // straight from the seat (on while someone sits), each to what it works at the end of its gates.
         var start = sp.Count;

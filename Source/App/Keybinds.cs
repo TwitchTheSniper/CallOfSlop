@@ -95,6 +95,7 @@ public enum GameAction
     SeatReactor, // binds version 34: in the pilot's seat, shut the craft's reactor (its power plants) down or start it (ConstructShutdown.ToggleReactor) on P, which is Replace outside a seat
     SeatThrusters, // ...and its thrusters (ConstructShutdown.ToggleThrusters) on I
     MagBoots, // binds version 35: Sandbox, magnet boots on or off (held to the deck you stand on under felt gravity: ShipGravity.Rider) on 7
+    SeatLights, // binds version 37: at a design's helm, its room lights list (each room's switch on or off: UiRoomLights.cs) on K, which is the connection point outside a seat
     COUNT,
 }
 
@@ -220,7 +221,7 @@ public static class Keybinds
                 or GameAction.ThirdPerson or GameAction.ThirdPersonSide or GameAction.SandboxDrop or GameAction.Noclip or GameAction.BuildMirror or GameAction.BuildLine or GameAction.BuildReplace
                 or GameAction.BuildGantry or GameAction.BuildPlaneUp or GameAction.BuildPlaneDown or GameAction.GantryOrbit or GameAction.SelectMove or GameAction.SelectCopy or GameAction.SelectPaint or GameAction.SelectWeld or GameAction.SelectSave or GameAction.SelectTool or GameAction.StoryWindow or GameAction.FactionWindow or GameAction.Logbook or GameAction.NoclipBoard or GameAction.SpectateCam or GameAction.MagBoots => BindContext.Sandbox,
             // (Sandbox has no scoreboard at all; its inventory is GameAction.SandboxInventory, the Zombies parts inventory stays on its own key)
-            GameAction.SeatRollLeft or GameAction.SeatRollRight or GameAction.SeatHook or GameAction.SeatEject or GameAction.SeatRadar or GameAction.SeatDampeners or GameAction.SeatMouseSteer or GameAction.SeatGear or GameAction.SeatReactor or GameAction.SeatThrusters => BindContext.Seat,
+            GameAction.SeatRollLeft or GameAction.SeatRollRight or GameAction.SeatHook or GameAction.SeatEject or GameAction.SeatRadar or GameAction.SeatDampeners or GameAction.SeatMouseSteer or GameAction.SeatGear or GameAction.SeatReactor or GameAction.SeatThrusters or GameAction.SeatLights => BindContext.Seat,
             GameAction.SpectateNext or GameAction.SpectatePrev or GameAction.Scoreboard or GameAction.Inventory or GameAction.DropItem => BindContext.NotSandbox,
             _ => BindContext.Any,
         };
@@ -435,6 +436,7 @@ public static class Keybinds
         Key(GlfwKey.P), // Reactor shut down or start, in the pilot's seat: binds version 34 (shares Replace's and the selector's P, which a seat doesn't read)
         Key(GlfwKey.I), // Thrusters shut down or start, in the pilot's seat (I is the Zombies inventory, outside Sandbox)
         Key(GlfwKey.Number7), // Magnet boots on or off (Sandbox): binds version 35 (every letter is taken)
+        Key(GlfwKey.K), // Room lights, at a design's helm: binds version 37 (shares the connection point's K, which a seat doesn't read)
     ];
 
     /// <summary>
@@ -478,7 +480,7 @@ public static class Keybinds
     /// 34: Reactor P and Thrusters I in the pilot's seat added (same rule; P shares Replace's and the selector's key, which a seat doesn't read).
     /// 35: Magnet boots on 7 added (same rule). 36: the tool wheel moved off the middle mouse button to Mouse 4, the back side button (Karl, 2026-11-27; a rebound wheel stays where it is).
     /// </summary>
-    public const int DefaultsVersion = 36;
+    public const int DefaultsVersion = 37;
 
     /// <summary>Default keys that changed, per binds version: (version that changed it, action, old default, new default).</summary>
     private static readonly (int Version, int Index, int Old, int New)[] Changes =
@@ -551,6 +553,7 @@ public static class Keybinds
         (34, (int)GameAction.SeatThrusters, Unbound, Key(GlfwKey.I)),
         (35, (int)GameAction.MagBoots, Unbound, Key(GlfwKey.Number7)),
         (36, (int)GameAction.ToolWheel, Mouse(GlfwMouseButton.Middle), Mouse(Mouse4)), // (Karl, 2026-11-27: the wheel off the middle button)
+        (37, (int)GameAction.SeatLights, Unbound, Key(GlfwKey.K)),
     ];
 
     /// <summary>
@@ -737,6 +740,7 @@ public static class Keybinds
             GameAction.SpectateCam => "Spectate camera (creative Sandbox: fly the view round your body to look at things; Sprint for faster)",
             GameAction.SeatReactor => "Reactor shut down or start (in the pilot's seat: every power plant aboard; the batteries carry the circuit while it is down)",
             GameAction.SeatThrusters => "Thrusters shut down or start (in the pilot's seat: every thruster aboard; shut down, it falls or coasts)",
+            GameAction.SeatLights => "Room lights (at a ship design's helm: the list of its rooms, each one's lights on or off)",
             GameAction.MagBoots => "Magnet boots on or off (Sandbox: hold you to the deck you stand on in a hard burn or weightless; no jumping, slower walking)",
             _ => a.ToString(),
         };

@@ -177,6 +177,8 @@ public static unsafe partial class Program
             }
             SeatedFinger(g, me, in h, now); // (a pilot's finger on a Flight Panel: Program.SandboxFlight.cs)
             SeatedRadar(g, me); // (the radar key: Program.SandboxRadar.cs)
+            if (Pressed(GameAction.SeatLights))
+                RoomLightsKey(g, h.SeatBody, h.SeatPart); // (a design's helm: its room lights list, Program.SandboxRoomLights.cs)
             if (Pressed(GameAction.SeatDampeners) && g.Constructs.Get(h.SeatBody) is { } ship && ConstructFlight.HasDampeners(ship))
                 g.SandboxSend(CActKind.Dampeners, body: h.SeatBody); // (a ship's inertia dampeners off or on: ConstructFlight.ToggleDampeners)
             if (Pressed(GameAction.SeatMouseSteer) && g.Constructs.Get(h.SeatBody) is { } steered && ConstructFlight.HasMouseSteer(steered))

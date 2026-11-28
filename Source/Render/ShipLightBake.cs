@@ -34,6 +34,9 @@ public static class ShipLightBake
     /// <summary>How far a baked lamp's light reaches (m; the live lamps' <see cref="ConstructLamps.Range"/> is 4.5: a room's far wall stayed black).</summary>
     public const float Range = 6f;
 
+    /// <summary>A cell's light below this is dark (a lamp taken off the sums leaves rounding behind; a lit cell is a thousand times this).</summary>
+    private const float Dark = 1e-4f;
+
     /// <summary>The shader's strip constants (Lighting.Glsl DynLight): its fill behind its face and the piece a line's gain is measured against.</summary>
     private const float StripFill = 0.05f, StripPiece = 0.9f;
 
@@ -48,6 +51,7 @@ public static class ShipLightBake
     {
         public readonly List<Piece> Still = [], Doors = [];
         public readonly List<Lamp> Lamps = [];
+        public readonly List<Vector3> Eff = []; // (per lamp, in its order, a door's bake too: what its room's switch makes its colour, zero off)
         public int StillCount, LampCount; // (counted on a door's bake too, which notes only the doors: a change past them bakes all again)
         public bool Full;
         public string Name = "";
@@ -80,6 +84,7 @@ public static class ShipLightBake
         public Grid Grid = null!;
         public string Name = "";
         internal Lamp[] Lamps = [];
+        internal Vector3[] Eff = []; // (each lamp's switch as last baked: its colour times this)
         internal Bvh Still = null!, Doors = null!;
         internal float[] DoorTris = []; // (the doors' triangles as last baked)
         internal int DoorTriCount;
@@ -110,6 +115,7 @@ public static class ShipLightBake
         s.Still.Clear();
         s.Doors.Clear();
         s.Lamps.Clear();
+        s.Eff.Clear();
         (s.Full, s.StillCount, s.LampCount) = (full, 0, 0);
         c.EnsureDoors();
         for (var i = 0; i < c.PartCount; i++)
@@ -125,6 +131,9 @@ public static class ShipLightBake
             if (!door && d.Lamps.Length > 0 && d.LampLines.Length == d.Lamps.Length)
             {
                 s.LampCount += d.Lamps.Length;
+                var eff = DesignLightSwitches.Baked(c, i);
+                for (var l = 0; l < d.Lamps.Length; l++)
+                    s.Eff.Add(eff);
                 if (full)
                     for (var l = 0; l < d.Lamps.Length; l++)
                     {
@@ -229,7 +238,7 @@ public static class ShipLightBake
     private static bool Occludes(DesignParts.Look look, int v)
     {
         var col = look.Colour[v];
-        return col >> 24 != DesignParts.GlowAlpha && !(look.GlassVertices > 0 && DesignParts.IsGlass(col));
+        return !DesignParts.IsGlow(col) && !(look.GlassVertices > 0 && DesignParts.IsGlass(col));
     }
 
     /// <summary>The whole body baked (<see cref="Start"/>; a check calls it on its own thread). Null: no grid (no lamp, no mesh).</summary>
@@ -261,7 +270,7 @@ public static class ShipLightBake
         int nx = (int)MathF.Ceiling(size.X / cell), ny = (int)MathF.Ceiling(size.Y / cell), nz = (int)MathF.Ceiling(size.Z / cell);
         var ship = new Ship
         {
-            Name = s.Name, Lamps = [.. s.Lamps], StillCount = s.StillCount, Still = new Bvh(still, stillCount),
+            Name = s.Name, Lamps = [.. s.Lamps], Eff = [.. s.Eff], StillCount = s.StillCount, Still = new Bvh(still, stillCount),
             Vox = new Voxels(lo, cell * 2f, (nx + 1) / 2, (ny + 1) / 2, (nz + 1) / 2),
             DoorPart = new int[s.Doors.Count], DoorQ = new Quaternion[s.Doors.Count], DoorT = new Vector3[s.Doors.Count], DoorShown = new bool[s.Doors.Count],
             DoorLo = dlo, DoorHi = dhi,
@@ -275,8 +284,13 @@ public static class ShipLightBake
         var occ = new Occluders(ship.Still, ship.Doors);
         var acc = ship.Sums = new Accum(0, 0, 0, nx, ny, nz);
         long rays = 0;
-        foreach (var lamp in ship.Lamps)
+        for (var li = 0; li < ship.Lamps.Length; li++)
+        {
+            if (ship.Eff[li] == Vector3.Zero)
+                continue; // (its room's switch is off)
+            var lamp = ship.Lamps[li] with { Colour = ship.Lamps[li].Colour * ship.Eff[li] };
             rays += LightOne(lamp, occ, ship.Vox, ship.Vox.Flood(lamp, ++ship.Stamp), lo, cell, 0, 0, 0, nx - 1, ny - 1, nz - 1, acc, 1f);
+        }
         var grid = acc.Pack(nx, ny, nz);
         (grid.Origin, grid.Cell, grid.Lamps, grid.Rays) = (lo, cell, ship.Lamps.Length, rays);
         grid.Ms = sw.Elapsed.TotalMilliseconds;
@@ -317,52 +331,81 @@ public static class ShipLightBake
             if (d.Q != ship.DoorQ[k] || d.T != ship.DoorT[k] || d.Shown != ship.DoorShown[k])
                 moved++;
         }
-        if (moved == 0)
+        var switched = 0;
+        for (var li = 0; li < ship.Lamps.Length; li++)
+            if (s.Eff[li] != ship.Eff[li])
+                switched++;
+        if (moved == 0 && switched == 0)
             return r;
         Vector3 mlo = new(float.MaxValue), mhi = new(float.MinValue), blo = mlo, bhi = mhi;
-        var dlo = new Vector3[s.Doors.Count];
-        var dhi = new Vector3[s.Doors.Count];
-        var doors = Place(s.Doors, out var doorCount, ref mlo, ref mhi, dlo, dhi);
-        for (var k = 0; k < s.Doors.Count; k++)
-        {
-            var d = s.Doors[k];
-            if (d.Q == ship.DoorQ[k] && d.T == ship.DoorT[k] && d.Shown == ship.DoorShown[k])
-                continue;
-            if (ship.DoorLo[k].X <= ship.DoorHi[k].X)
-                (blo, bhi) = (Vector3.Min(blo, ship.DoorLo[k]), Vector3.Max(bhi, ship.DoorHi[k]));
-            if (dlo[k].X <= dhi[k].X)
-                (blo, bhi) = (Vector3.Min(blo, dlo[k]), Vector3.Max(bhi, dhi[k]));
-            (ship.DoorQ[k], ship.DoorT[k], ship.DoorShown[k]) = (d.Q, d.T, d.Shown);
-        }
-        (ship.DoorLo, ship.DoorHi) = (dlo, dhi);
         var oldDoors = ship.Doors;
         var (oldTris, oldCount) = (ship.DoorTris, ship.DoorTriCount);
-        (ship.Doors, ship.DoorTris, ship.DoorTriCount) = (new Bvh(doors, doorCount), doors, doorCount);
-        // The lamps whose light gets to the door, as it was or is now (their flood reaches a voxel of its place: a ray through the door
-        // runs through empty voxels from the lamp to it), each with the cells it may light differently (even cells first: the coarse lattice's).
-        var near = new List<(Lamp L, int X0, int Y0, int Z0, int X1, int Y1, int Z1)>();
-        var maybe = new List<Lamp>();
+        var (doors, doorCount) = (oldTris, oldCount);
+        if (moved > 0)
+        {
+            var dlo = new Vector3[s.Doors.Count];
+            var dhi = new Vector3[s.Doors.Count];
+            doors = Place(s.Doors, out doorCount, ref mlo, ref mhi, dlo, dhi);
+            for (var k = 0; k < s.Doors.Count; k++)
+            {
+                var d = s.Doors[k];
+                if (d.Q == ship.DoorQ[k] && d.T == ship.DoorT[k] && d.Shown == ship.DoorShown[k])
+                    continue;
+                if (ship.DoorLo[k].X <= ship.DoorHi[k].X)
+                    (blo, bhi) = (Vector3.Min(blo, ship.DoorLo[k]), Vector3.Max(bhi, ship.DoorHi[k]));
+                if (dlo[k].X <= dhi[k].X)
+                    (blo, bhi) = (Vector3.Min(blo, dlo[k]), Vector3.Max(bhi, dhi[k]));
+                (ship.DoorQ[k], ship.DoorT[k], ship.DoorShown[k]) = (d.Q, d.T, d.Shown);
+            }
+            (ship.DoorLo, ship.DoorHi) = (dlo, dhi);
+            (ship.Doors, ship.DoorTris, ship.DoorTriCount) = (new Bvh(doors, doorCount), doors, doorCount);
+        }
+        // Each lamp to take off as it was baked and put back as it is now: one whose light gets to a moved door, as it was or is now (its
+        // flood reaches a voxel of the door's place: a ray through the door runs through empty voxels from the lamp to it), over the cells
+        // a ray through the door can come from (even cells first: the coarse lattice's); and one whose switch, colour or brightness changed,
+        // over its whole reach. Each pass at its colour then (its switch's tint, none while off).
+        var work = new List<(int Li, bool Door, int X0, int Y0, int Z0, int X1, int Y1, int Z1)>();
+        var maybe = new List<int>();
         var hit = new List<bool>();
         if (blo.X <= bhi.X)
-            foreach (var l in ship.Lamps)
-                if (Meets(l, blo, bhi, 0f))
+            for (var li = 0; li < ship.Lamps.Length; li++)
+                if (Meets(ship.Lamps[li], blo, bhi, 0f))
                 {
-                    maybe.Add(l);
-                    hit.Add(ship.Vox.ReachedAny(blo, bhi, ship.Vox.Flood(l, ++ship.Stamp))); // (the voxels hold the doors as they were)
+                    maybe.Add(li);
+                    hit.Add(ship.Vox.ReachedAny(blo, bhi, ship.Vox.Flood(ship.Lamps[li], ++ship.Stamp))); // (the voxels hold the doors as they were)
                 }
-        ship.Vox.Doors(doors, doorCount);
+        if (moved > 0)
+            ship.Vox.Doors(doors, doorCount);
+        var nearDoor = new bool[ship.Lamps.Length];
         for (var i = 0; i < maybe.Count; i++)
         {
-            var l = maybe[i];
+            var li = maybe[i];
+            var l = ship.Lamps[li];
             if (!hit[i] && !ship.Vox.ReachedAny(blo, bhi, ship.Vox.Flood(l, ++ship.Stamp)))
                 continue;
+            nearDoor[li] = true;
+            if (s.Eff[li] != ship.Eff[li])
+                continue; // (switched too: its whole reach, below)
             var m = MathF.Sqrt(Range * Range + 4f * l.Half.LengthSquared()) + g.Cell * 2f;
             var lo = (blo - new Vector3(m) - g.Origin) / g.Cell;
             var hi = (bhi + new Vector3(m) - g.Origin) / g.Cell;
             int x0 = Math.Max(0, (int)MathF.Floor(lo.X)) & ~1, y0 = Math.Max(0, (int)MathF.Floor(lo.Y)) & ~1, z0 = Math.Max(0, (int)MathF.Floor(lo.Z)) & ~1;
             int x1 = Math.Min(g.NX - 1, (int)hi.X), y1 = Math.Min(g.NY - 1, (int)hi.Y), z1 = Math.Min(g.NZ - 1, (int)hi.Z);
+            if (x0 <= x1 && y0 <= y1 && z0 <= z1 && (s.Eff[li] != Vector3.Zero || ship.Eff[li] != Vector3.Zero))
+                work.Add((li, true, x0, y0, z0, x1, y1, z1));
+        }
+        for (var li = 0; li < ship.Lamps.Length; li++)
+        {
+            if (s.Eff[li] == ship.Eff[li])
+                continue;
+            var l = ship.Lamps[li];
+            var a = Vector3.Abs(l.Half) + new Vector3(Range);
+            var lo = (l.At - a - g.Origin) / g.Cell;
+            var hi = (l.At + a - g.Origin) / g.Cell;
+            int x0 = Math.Max(0, (int)MathF.Floor(lo.X)) & ~1, y0 = Math.Max(0, (int)MathF.Floor(lo.Y)) & ~1, z0 = Math.Max(0, (int)MathF.Floor(lo.Z)) & ~1;
+            int x1 = Math.Min(g.NX - 1, (int)hi.X), y1 = Math.Min(g.NY - 1, (int)hi.Y), z1 = Math.Min(g.NZ - 1, (int)hi.Z);
             if (x0 <= x1 && y0 <= y1 && z0 <= z1)
-                near.Add((l, x0, y0, z0, x1, y1, z1));
+                work.Add((li, false, x0, y0, z0, x1, y1, z1));
         }
         long rays = 0;
         var acc = ship.Sums;
@@ -370,22 +413,34 @@ public static class ShipLightBake
         int bx0 = int.MaxValue, by0 = int.MaxValue, bz0 = int.MaxValue, bx1 = -1, by1 = -1, bz1 = -1;
         // On as it is now, then (the doors' voxels as they were again) off as it was baked.
         var occ = new Occluders(ship.Still, ship.Doors);
-        foreach (var n in near)
+        foreach (var n in work)
         {
-            rays += LightOne(n.L, occ, ship.Vox, ship.Vox.Flood(n.L, ++ship.Stamp), g.Origin, g.Cell, n.X0, n.Y0, n.Z0, n.X1, n.Y1, n.Z1, acc, 1f, blo, bhi);
+            if (s.Eff[n.Li] != Vector3.Zero)
+            {
+                var l = ship.Lamps[n.Li] with { Colour = ship.Lamps[n.Li].Colour * s.Eff[n.Li] };
+                rays += LightOne(l, occ, ship.Vox, ship.Vox.Flood(l, ++ship.Stamp), g.Origin, g.Cell, n.X0, n.Y0, n.Z0, n.X1, n.Y1, n.Z1, acc, 1f, n.Door ? blo : default, n.Door ? bhi : default);
+            }
             (bx0, by0, bz0) = (Math.Min(bx0, n.X0 / Brick), Math.Min(by0, n.Y0 / Brick), Math.Min(bz0, n.Z0 / Brick));
             (bx1, by1, bz1) = (Math.Max(bx1, (n.X1 + 1) / Brick), Math.Max(by1, (n.Y1 + 1) / Brick), Math.Max(bz1, (n.Z1 + 1) / Brick));
             (rlo, rhi) = (Vector3.Min(rlo, new Vector3(n.X0, n.Y0, n.Z0)), Vector3.Max(rhi, new Vector3(n.X1 + 1, n.Y1 + 1, n.Z1 + 1)));
         }
-        if (near.Count > 0)
+        if (work.Count > 0)
         {
-            ship.Vox.Doors(oldTris, oldCount);
+            if (moved > 0)
+                ship.Vox.Doors(oldTris, oldCount);
             var was = new Occluders(ship.Still, oldDoors);
-            foreach (var n in near)
-                rays += LightOne(n.L, was, ship.Vox, ship.Vox.Flood(n.L, ++ship.Stamp), g.Origin, g.Cell, n.X0, n.Y0, n.Z0, n.X1, n.Y1, n.Z1, acc, -1f, blo, bhi);
-            ship.Vox.Doors(doors, doorCount);
+            foreach (var n in work)
+                if (ship.Eff[n.Li] != Vector3.Zero)
+                {
+                    var l = ship.Lamps[n.Li] with { Colour = ship.Lamps[n.Li].Colour * ship.Eff[n.Li] };
+                    rays += LightOne(l, n.Door || nearDoor[n.Li] ? was : occ, ship.Vox, ship.Vox.Flood(l, ++ship.Stamp), g.Origin, g.Cell, n.X0, n.Y0, n.Z0, n.X1, n.Y1, n.Z1, acc, -1f, n.Door ? blo : default, n.Door ? bhi : default);
+                }
+            if (moved > 0)
+                ship.Vox.Doors(doors, doorCount);
         }
-        if (near.Count == 0)
+        for (var li = 0; li < ship.Lamps.Length; li++)
+            ship.Eff[li] = s.Eff[li];
+        if (work.Count == 0)
             return r; // (no lamp near it)
         // The bricks it may have changed packed again, and their low neighbours (whose last cells are those bricks' first).
         Span<uint> light = stackalloc uint[Stored * Stored * Stored];
@@ -447,7 +502,7 @@ public static class ShipLightBake
             ship.Free.Push(f);
         g.Kept = g.Used - ship.Free.Count;
         var sz3 = (rhi - rlo) * g.Cell;
-        Console.WriteLine($"[shiplight] \"{ship.Name}\": {moved} door part(s) moved: {near.Count} of {maybe.Count} lamps in reach get to it, lit again over {sz3.X:0.#}x{sz3.Y:0.#}x{sz3.Z:0.#} m at most, {r.Slots.Count:N0} bricks written ({g.Kept:N0} kept, room for {g.Slots - g.Kept:N0}), {rays:N0} rays, {sw.Elapsed.TotalMilliseconds:0} ms");
+        Console.WriteLine($"[shiplight] \"{ship.Name}\": {moved} door part(s) moved, {switched} lamps switched: {work.Count} lamps lit again ({maybe.Count} in a door's reach) over {sz3.X:0.#}x{sz3.Y:0.#}x{sz3.Z:0.#} m at most, {r.Slots.Count:N0} bricks written ({g.Kept:N0} kept, room for {g.Slots - g.Kept:N0}), {rays:N0} rays, {sw.Elapsed.TotalMilliseconds:0} ms");
         return r;
     }
 
@@ -508,10 +563,13 @@ public static class ShipLightBake
             light = 0;
             return;
         }
-        light = Rgb9e5(a[o], a[o + 1], a[o + 2]);
         var lum = a[o] + a[o + 1] + a[o + 2];
-        if (lum <= 1e-6f)
+        if (lum <= Dark)
+        {
+            light = 0; // (a switched-off lamp's sums leave a float's crumb: dark, as a whole bake has it)
             return;
+        }
+        light = Rgb9e5(a[o], a[o + 1], a[o + 2]);
         dir[0] = Snorm(a[o + 3] / lum); // (the light's average direction; its length: how one-sided)
         dir[1] = Snorm(a[o + 4] / lum);
         dir[2] = Snorm(a[o + 5] / lum);
