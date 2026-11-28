@@ -36,12 +36,14 @@ public static class SliceCheck
         if (Arg("--dir") is { } dir) d.Slice.Dir = dir == "v" ? "v" : "h";
         if (Arg("--size") is { } sz && double.TryParse(sz, NumberStyles.Float, CultureInfo.InvariantCulture, out var size)) d.Slice.Size = Math.Clamp(size, SliceSettings.MinSize, SliceSettings.MaxSize);
         if (Arg("--snap") is { } sn) d.Slice.Snap = sn != "off";
+        if (Arg("--length") is { } ln && double.TryParse(ln, NumberStyles.Float, CultureInfo.InvariantCulture, out var len)) d.Slice.Length = SliceSettings.ClampLength(len);
+        if (Arg("--joints") is { } jn) d.Slice.Joints = jn == "parallel" ? "parallel" : "stagger";
         if (Arg("--limit") is { } lim && SliceSettings.Limits.Contains(lim)) d.Slice.Limit = lim;
 
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var r = DesignSlice.Slice(d);
         var ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        Console.WriteLine($"[slice] {d.Name}: {(d.Slice.Dir == "h" ? "horizontal" : "vertical")} bands of {d.Slice.Size:0.##} m, snap {(d.Slice.Snap ? "on" : "off")}, largest piece {d.Slice.Limit}: " +
+        Console.WriteLine($"[slice] {d.Name}: {(d.Slice.Dir == "h" ? "horizontal" : "vertical")} bands of {d.Slice.Size:0.##} m, snap {(d.Slice.Snap ? "on" : "off")}, panels {(d.Slice.Length > 0 ? d.Slice.Length.ToString("0.##", CultureInfo.InvariantCulture) + " m" : "auto")} {d.Slice.Joints}, largest piece {d.Slice.Limit}: " +
             $"{r.Pieces.Count} pieces, {r.TooBig} too big for any limit, {r.Lines.Count} cut lines, in {ms:0.0} ms");
         foreach (var h in d.Hulls)
             Console.WriteLine($"[slice]   {h.Name}: runs {string.Join(", ", DesignSlice.Runs(h).Select(x => $"{x.A:0.##}..{x.B:0.##}"))} m");
@@ -81,6 +83,40 @@ public static class SliceCheck
                 continue;
             }
             made++;
+        }
+        var deckMade = 0;
+        foreach (var g in r.Decks.GroupBy(x => x.Deck))
+            Console.WriteLine($"[slice]   deck {g.Key + 1}: {g.Count()} strips, {g.Select(x => (x.Band, x.Copy)).Distinct().Count()} bands, widest {g.Max(x => x.L) / 100.0:0.00} m, cut corners on {g.Count(x => x.Corners.Count > 0)}, fit {string.Join(", ", g.GroupBy(x => x.Fits.Length == 0 ? "(none)" : x.Fits).Select(x => x.Key + " " + x.Count()))}");
+        foreach (var st in r.Decks)
+        {
+            if (st.Why.Length > 0)
+            {
+                Console.WriteLine($"[slice] PAST LIMITS {st.Id}: {st.Why}");
+                refused++;
+                continue;
+            }
+            var bad = st.Key.StartsWith(HullLoft.CutPlatePrefix, StringComparison.Ordinal) ? HullLoft.CutRefusal(st.Key) : Extrusion.ParseKey(st.Key) is { } k ? HullLoft.StockRefusal(k) : "not an extrusion";
+            if (bad != null)
+            {
+                Console.WriteLine($"[slice] REFUSED {st.Id}: {bad}: {st.Key}");
+                refused++;
+                continue;
+            }
+            if ((st.Key.StartsWith(Extrusion.Prefix, StringComparison.Ordinal) ? Extrusion.Parse(st.Key) : ConstructParts.Find(st.Key)) is null)
+            {
+                Console.WriteLine($"[slice] REFUSED {st.Id}: its part wasn't made (see callofslop.log): {st.Key}");
+                refused++;
+                continue;
+            }
+            deckMade++;
+        }
+        if (r.Decks.Count > 0)
+        {
+            var db = DesignSlice.DeckBlueprint(d, r.Decks[0].Deck, 0, out var dwhy);
+            var dpath = Path.Combine(AppContext.BaseDirectory, "slice-check-deck.json");
+            if (db != null)
+                File.WriteAllText(dpath, db);
+            Console.WriteLine($"[slice] {deckMade} deck strips made; deck {r.Decks[0].Deck + 1}'s blueprint {(db == null ? "not made: " + dwhy : dpath)}; first strip: {r.Decks[0].Key}");
         }
         var bp = DesignSlice.Blueprint(d, out var bwhy);
         var path = Path.Combine(AppContext.BaseDirectory, "slice-check.json");
