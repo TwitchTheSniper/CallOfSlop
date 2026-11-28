@@ -443,6 +443,8 @@ public sealed partial class Ui
             Select(null, 0, false);
         if (m != "slice")
             SliceReset();
+        else if (_selKind != null)
+            Select(null, 0, false); // (a pick from another tab would stay live, unseen, for Delete and Ctrl+X)
         _sdTip = SdTips[m];
         Rebuild();
     }

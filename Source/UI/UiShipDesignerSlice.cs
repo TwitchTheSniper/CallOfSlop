@@ -17,7 +17,7 @@ public sealed partial class Ui
 {
     /// <summary>
     /// The design that "Send pieces to works" asked to send (its JSON, the slice settings and hand cuts in it): Program takes it and
-    /// hands it to the works (the nearest Building Station builds the sliced blueprint). Null when nothing is waiting.
+    /// hands it to the works (the nearest Building Station builds the sliced blueprint) and sets it back to null. Null when nothing is waiting.
     /// </summary>
     public string? ShipDesignerSendPieces;
 

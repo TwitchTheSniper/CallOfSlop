@@ -1149,6 +1149,11 @@ public sealed partial class Ui
             _sliceAdding = false;
             _sdTip = SdTips[_sdMode];
         }
+        else if (_slicePiece != null)
+        {
+            _slicePiece = null;
+            Rebuild();
+        }
         else if (_linking != null)
         {
             _linking = null;
