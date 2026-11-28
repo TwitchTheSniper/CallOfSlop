@@ -541,9 +541,22 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
                         _intoPress[Round(new Vector2(Num(it, "x"), -Num(it, "z")))] = new Vector2(0, -MathF.Sign(dz));
                 }
             }
-            foreach (var (cell, into) in _intoPress.ToList())
-                if (!Entry(((int)(cell.Item1 - 2 * into.X), (int)(cell.Item2 - 2 * into.Y))))
-                    _intoPress.Remove(cell);
+            // Of a press side's turntables, the one laid as the run in is the one in line with the bed's middle row, between the side frames
+            // (Sean, 2026-11-28: blanks rolled in through the outer frame, since the line's run comes into the field on a frame's row); the
+            // field carries each piece across to it (RollerRuns.SyncCrossings), so it needs only that some tile of the side is fed.
+            foreach (var pr in items.Where(i => Str(i, "t") == "lab" && Str(i, "id") == "press"))
+            {
+                float half = Int(pr, "w"), px = Num(pr, "x"), pz = -Num(pr, "z");
+                foreach (var side in _intoPress.Where(e => MathF.Abs(e.Key.Item1 - px) <= half + 1.1f && MathF.Abs(e.Key.Item2 - pz) <= half + 1.1f)
+                    .GroupBy(e => e.Value).ToList())
+                {
+                    var fed = side.Any(e => Entry(((int)(e.Key.Item1 - 2 * e.Value.X), (int)(e.Key.Item2 - 2 * e.Value.Y))));
+                    var keep = side.OrderBy(e => e.Value.X != 0 ? MathF.Abs(e.Key.Item2 - pz) : MathF.Abs(e.Key.Item1 - px)).First().Key;
+                    foreach (var e in side)
+                        if (!fed || e.Key != keep)
+                            _intoPress.Remove(e.Key);
+                }
+            }
             // The plain Roller Tiles in a press line's row, between its presses and the building station the row ends at (beside the presses'
             // beds and the third press's, where the block Assembler stood), roll toward that station: the layout laid them facing the other way, so a pressed part rode
             // away from the station and dropped loose (2026-11-26, Sean: carry pressed parts on to the main station). Only their facing
