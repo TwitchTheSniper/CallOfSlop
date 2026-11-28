@@ -39,23 +39,10 @@ public sealed class DesignSession
         var err = _ed.Apply(o.ToJsonString());
         DesignScene.Holes = !((bool?)o["preview"] ?? false);
         DesignScene.Light = (bool?)o["light"] ?? false;
-        // A new piece or room's id, so the page can select it.
-        var id = 0;
+        // A new piece, room, door, window, riser, passage, or merged room's id, so the page can select it.
         var op = (string?)o["op"];
-        if (err.Length == 0 && op == "connect")
-            id = _ed.Design.Joins.Count == 0 ? 0 : _ed.Design.Joins[^1].Id;
-        else if (err.Length == 0 && op == "addHullWindow")
-            id = _ed.Design.Windows.Count == 0 ? 0 : _ed.Design.Windows[^1].Id;
-        else if (err.Length == 0 && op == "addWrapWindow")
-            id = _ed.Design.WrapWindows.Count == 0 ? 0 : _ed.Design.WrapWindows[^1].Id;
-        else if (err.Length == 0 && op == "addDoor")
-            id = _ed.Design.Doors.Count == 0 ? 0 : _ed.Design.Doors.Max(k => k.Id);
-        else if (err.Length == 0 && op == "addPassage")
-            id = _ed.Design.Passages.Count == 0 ? 0 : _ed.Design.Passages[^1].Id;
-        else if (err.Length == 0 && op == "addRiser")
-            id = _ed.Design.Risers.Count == 0 ? 0 : _ed.Design.Risers[^1].Id;
-        else if (err.Length == 0 && op is "addPiece" or "addRoom" or "pastePiece" or "pasteRoom" or "splitRoom" or "mount")
-            id = Math.Max(_ed.Design.Pieces.Count == 0 ? 0 : _ed.Design.Pieces.Max(p => p.Id), _ed.Design.Rooms.Count == 0 ? 0 : _ed.Design.Rooms.Max(r => r.Id));
+        var id = err.Length == 0 && op is "connect" or "addHullWindow" or "addWrapWindow" or "addDoor" or "addPassage" or "addRiser"
+            or "addPiece" or "addRoom" or "pastePiece" or "pasteRoom" or "splitRoom" or "mount" or "mergeRoom" ? _ed.LastId : 0;
         try { return Answer(err, id); }
         finally { DesignScene.Holes = true; DesignScene.Light = false; }
     }

@@ -240,12 +240,15 @@ public static class DesignLightBars
         {
             var into = dir < 0 ? back : fwd;
             var s = mid;
+            var side = p.Side;
             for (var k = 0; k < half; k++)
             {
                 var head = Heading(s.Nx, s.Ny, p.Turn);
                 double x = s.X + head[0] * step * dir, y = s.Y + head[1] * step * dir;
                 var z = Math.Clamp(s.Z + head[2] * step * dir, h.Front + 0.02, h.Back - 0.02);
-                s = h.OnSkin(z, along ? p.T : h.NearestT(x, y, z), p.Side);
+                if (!along && Math.Abs(x) > 1e-6)
+                    side = x < 0 ? -1 : 1;
+                s = h.OnSkin(z, along ? p.T : h.NearestT(x, y, z), side);
                 into.Add(([cx + s.X, h.Y + s.Y, h.Z + s.Z], [s.Nx, s.Ny, 0]));
             }
         }

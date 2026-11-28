@@ -16,14 +16,17 @@ public sealed class DesignEditor
 
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
+    /// <summary>The id created or selected by the last successful <see cref="Apply"/> (0 when none).</summary>
+    public int LastId { get; private set; }
 
     public bool Undo()
     {
         if (_undo.Count == 0)
             return false;
-        _redo.Add(Design.ToJson());
+        _redo.Add(Design.ToJson(false));
         Design = ShipDesign.FromJson(_undo[^1]);
         _undo.RemoveAt(_undo.Count - 1);
+        LastId = 0;
         return true;
     }
 
@@ -31,19 +34,21 @@ public sealed class DesignEditor
     {
         if (_redo.Count == 0)
             return false;
-        _undo.Add(Design.ToJson());
+        _undo.Add(Design.ToJson(false));
         Design = ShipDesign.FromJson(_redo[^1]);
         _redo.RemoveAt(_redo.Count - 1);
+        LastId = 0;
         return true;
     }
 
     /// <summary>Runs one command; returns "" when it worked, else why it didn't (the design is left as it was).</summary>
     public string Apply(string json)
     {
+        LastId = 0;
         JsonObject o;
         try { o = JsonNode.Parse(json)!.AsObject(); }
         catch (Exception e) { return "bad command: " + e.Message; }
-        var before = Design.ToJson();
+        var before = Design.ToJson(false);
         string why;
         try { why = Run(o); if (why.Length == 0) DesignHangar.Fit(Design); }
         catch (Exception e) { why = e.Message; }
@@ -52,6 +57,7 @@ public sealed class DesignEditor
             Design = ShipDesign.FromJson(before);
             return why;
         }
+        LastId = (int?)o["id"] ?? 0;
         // Ids are made afresh when a design is read back, so undo keeps the design's text, and the ids stay as long as nothing is undone.
         if (!((bool?)o["merge"] ?? false))
         {
@@ -240,6 +246,8 @@ public sealed class DesignEditor
                 if (from == h)
                     return "";
                 h.PasteStyle(from);
+                if (h.CladFrom != 0 && (d.Hull(h.CladFrom) is not { } src || !d.CanMatchClad(h, src)))
+                    h.CladFrom = 0;
                 return "";
             }
             case "delHull":
@@ -270,7 +278,7 @@ public sealed class DesignEditor
                 if (o["name"] is not null) h.Name = Str(o, "name");
                 if (o["mirror"] is not null) h.Mirror = (bool)o["mirror"]!;
                 if (o["cut"] is not null) h.Cut = (bool)o["cut"]!;
-                if (o["skin"] is not null && Str(o, "skin").Length == 7) h.Skin = Str(o, "skin");
+                if (o["skin"] is not null) h.Skin = Room.Colour(Str(o, "skin"), h.Skin);
                 if (o["clad"] is not null)
                 {
                     if (!HullBody.CladKinds.Contains(Str(o, "clad")))
@@ -289,7 +297,7 @@ public sealed class DesignEditor
                 if (o["cladSize"] is not null) h.CladSize = Math.Clamp(Snap(D(o, "cladSize"), 0.05), HullBody.CladSizeMin, HullBody.CladSizeMax);
                 if (o["roundFore"] is not null) h.RoundFore = Math.Clamp(Snap(D(o, "roundFore"), 0.05), 0, HullBody.RoundMax);
                 if (o["roundAft"] is not null) h.RoundAft = Math.Clamp(Snap(D(o, "roundAft"), 0.05), 0, HullBody.RoundMax);
-                if (o["accent"] is not null && Str(o, "accent").Length == 7) h.Accent = Str(o, "accent");
+                if (o["accent"] is not null) h.Accent = Room.Colour(Str(o, "accent"), h.Accent);
                 if (o["accentAmount"] is not null) h.AccentAmount = Math.Clamp(D(o, "accentAmount"), 0, 1);
                 if (o["pattern"] is not null)
                 {
@@ -330,6 +338,7 @@ public sealed class DesignEditor
                 var lo = i == 0 ? -500 : h.Stations[i - 1].Z + HullBody.MinGap;
                 var hi = i == h.Stations.Count - 1 ? 500 : h.Stations[i + 1].Z - HullBody.MinGap;
                 h.Stations[i].Z = Math.Clamp(z, lo, hi);
+                h.MarkDirty();
                 KeepPieces(h);
                 return "";
             }
@@ -451,6 +460,7 @@ public sealed class DesignEditor
                 if (i < 0 || i >= h.Stations.Count)
                     return "no such station";
                 h.Stations.RemoveAt(i);
+                h.MarkDirty();
                 KeepPieces(h);
                 return "";
             }
@@ -576,6 +586,7 @@ public sealed class DesignEditor
                 p.Z = Math.Clamp(p.Z + D(o, "dz", 2), h.Front, h.Back);
                 p.U += p.Surface == "skin" ? 0 : D(o, "dz", 2);
                 d.Pieces.Add(p);
+                o["id"] = p.Id;
                 return "";
             }
             case "pasteRoom":
@@ -587,11 +598,20 @@ public sealed class DesignEditor
                 var len = r.Z1 - r.Z0;
                 r.Z0 += len; r.Z1 += len; // laid next to it, sharing a wall
                 d.Rooms.Add(r);
+                o["id"] = r.Id;
                 return "";
             }
             case "delPiece":
-                d.Pieces.Remove(P());
+            {
+                var p = P();
+                d.Pieces.Remove(p);
+                foreach (var q in d.Pieces)
+                {
+                    if (q.Link == p.Id) q.Link = 0;
+                    if (q.Feed == p.Id) q.Feed = 0;
+                }
                 return "";
+            }
 
             // ---- decks and rooms
             case "orient":
@@ -726,6 +746,7 @@ public sealed class DesignEditor
                 if (k.From < 0 || k.To < 0 || k.From >= d.Decks.Count || k.To >= d.Decks.Count || k.From == k.To)
                     return "pick two different decks";
                 d.Risers.Add(k);
+                o["id"] = k.Id;
                 return "";
             }
             case "setRiser":
@@ -791,6 +812,7 @@ public sealed class DesignEditor
                 if (k is null)
                     d.Doors.Add(k = new RoomDoor { Id = d.NewId(), A = a.Id, B = b.Id, Kind = window ? "Window" : "Door", W = window ? 1.2 : 0.9, H = window ? 0.8 : 2.1 });
                 k.T = Math.Clamp(D(o, "t", k.T), 0, 1);
+                o["id"] = k.Id;
                 return "";
             }
             case "setDoor":

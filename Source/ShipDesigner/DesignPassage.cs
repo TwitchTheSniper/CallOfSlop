@@ -255,10 +255,13 @@ public static partial class DesignScene
         foreach (var (way, _) in c.SocketWays)
             if (Dist(way, b0) < bestD)
                 (bestD, b) = (Dist(way, b0), way);
+        int al = d.Stacked ? 1 : 2, upA = d.Stacked ? 2 : 1;
         if (bestD < 1.5)
         {
             half = Math.Max(half, DoorHalf(b) + FloorDip + 0.001);
-            room = d.Rooms.FirstOrDefault(r => d.Box(r) is var bx && b[0] >= bx[0] - 0.05 && b[0] <= bx[1] + 0.05 && b[2] >= bx[4] - 0.05 && b[2] <= bx[5] + 0.05 && Math.Abs(b[1] - bx[2]) < 0.1);
+            room = d.Rooms.FirstOrDefault(r => d.Box(r) is var bx && b[0] >= bx[0] - 0.05 && b[0] <= bx[1] + 0.05
+                && b[al] >= bx[2 * al] - 0.05 && b[al] <= bx[2 * al + 1] + 0.05
+                && Math.Abs(b[upA] - (d.Stacked ? bx[5] : bx[2])) < 0.1);
         }
         var o = new Connector { Room = room };
         o.Mesh.World();
@@ -281,8 +284,12 @@ public static partial class DesignScene
             if (room is not null)
             {
                 var bx = d.Box(room);
-                var alongX = bx[1] - bx[0] >= bx[5] - bx[4];
-                across = alongX ? [0, 0, (bx[5] - b[2]) >= (b[2] - bx[4]) ? -1 : 1] : [(bx[1] - b[0]) >= (b[0] - bx[0]) ? -1 : 1, 0, 0];
+                var alongX = bx[1] - bx[0] >= bx[2 * al + 1] - bx[2 * al];
+                across = [0, 0, 0];
+                if (alongX)
+                    across[al] = (bx[2 * al + 1] - b[al]) >= (b[al] - bx[2 * al]) ? -1 : 1;
+                else
+                    across[0] = (bx[1] - b[0]) >= (b[0] - bx[0]) ? -1 : 1;
             }
             z = Unit(Sub(across, Scale(y, Dot(across, y))));
             x = Unit(Cross(y, z));

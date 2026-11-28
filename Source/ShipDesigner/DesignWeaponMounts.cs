@@ -344,6 +344,9 @@ public static class PieceWeapons
     public static string? Clipped(ShipDesign d, Piece p, (double[] C, double[] A, double[] B, double[] D) b)
     {
         var h = d.Hull(p.Hull)!;
+        var rooms = new (Room Room, double[] Box)[d.Rooms.Count];
+        for (var r = 0; r < d.Rooms.Count; r++)
+            rooms[r] = (d.Rooms[r], DesignScene.Outer(d, d.Rooms[r]));
         const int n = 4;
         var skin = false;
         for (var i = 0; i <= n; i++)
@@ -352,11 +355,20 @@ public static class PieceWeapons
                 {
                     double fa = (2.0 * i / n - 1) * 0.97, fb = (2.0 * j / n - 1) * 0.97, fc = (2.0 * k / n - 1) * 0.97;
                     double x = b.C[0] + b.A[0] * fa + b.B[0] * fb + b.D[0] * fc, y = b.C[1] + b.A[1] * fa + b.B[1] * fb + b.D[1] * fc, z = b.C[2] + b.A[2] * fa + b.B[2] * fb + b.D[2] * fc;
-                    foreach (var r in d.Rooms)
+                    foreach (var (r, bx) in rooms)
                     {
-                        var bx = d.Box(r);
-                        if (x > bx[0] && x < bx[1] && y > bx[2] && y < bx[3] && z > bx[4] && z < bx[5])
-                            return DesignScene.Name(r);
+                        if (x <= bx[0] || x >= bx[1] || y <= bx[2] || y >= bx[3] || z <= bx[4] || z >= bx[5])
+                            continue;
+                        if (r.ToHull)
+                        {
+                            var dk = d.DeckOf(r);
+                            var v = d.Stacked ? y : z;
+                            var up = d.Stacked ? dk.Floor - z : y - dk.Floor;
+                            var (el, er) = DesignScene.Edges(d, r, v, Math.Clamp(up, 0, dk.Height));
+                            if (x <= el || x >= er)
+                                continue;
+                        }
+                        return DesignScene.Name(r);
                     }
                     if (h.Depth(x, y, z) < -0.02)
                         skin = true;

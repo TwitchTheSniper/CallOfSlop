@@ -40,7 +40,7 @@ public static partial class DesignScene
     /// <summary>The checks, run again only when something they read changed: the design less its cladding, paint and room interiors.</summary>
     private static Check Checks(ShipDesign d)
     {
-        var o = JsonNode.Parse(d.ToJson())!.AsObject();
+        var o = JsonNode.Parse(d.ToJson(false))!.AsObject();
         foreach (var h in o["hulls"]!.AsArray())
         {
             h!.AsObject().Remove("clad");
@@ -139,6 +139,8 @@ public static partial class DesignScene
         var key = WindowKey(w) + FrameKey(d);
         if (Laid.TryGetValue((w.Id, grow, lift), out var hit) && hit.Key == key)
             return hit.L;
+        if (Laid.Count > 512)
+            Laid.Clear();
         var l = Lay(d, w, grow, lift);
         Laid[(w.Id, grow, lift)] = (key, l);
         return l;

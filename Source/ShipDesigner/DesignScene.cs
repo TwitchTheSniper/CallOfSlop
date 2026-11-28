@@ -1589,7 +1589,8 @@ public static partial class DesignScene
     private static string Json(ShipDesign d, string shapes, string plans)
     {
         var c = Checks(d);
-        var doorKey = Doors(c.Doors) + "~" + Doors(WindowWays(d)); // (a room's walls open behind its windows too)
+        var windowWays = WindowWays(d);
+        var doorKey = Doors(c.Doors) + "~" + Doors(windowWays); // (a room's walls open behind its windows too)
         HashSet<int>? shown = null;
         if (RoomView is { } rv && d.RoomById(rv.Room) is not null)
         {
@@ -1597,6 +1598,7 @@ public static partial class DesignScene
             if (rv.Connected && c.Joined.TryGetValue(rv.Room, out var nb))
                 shown.UnionWith(nb);
         }
+        var pieceVoids = shown is not null ? PieceVoids(d) : null;
         var bare = shown is not null || Light; // no hull meshes
         var empty = "{\"p\":[],\"c\":[]}";
         var sb = new StringBuilder(1 << 16);
@@ -1775,7 +1777,7 @@ public static partial class DesignScene
             if (full && (r.WallThick > 0.005 || r.Floor is not ("Plates" or "Hex")))
             {
                 sb.Append(",\"wallMesh\":");
-                sb.Append(MeshPart("rs" + r.Id, ik, () => { var sm = RoomShell(d, r, c.Doors); ClipToHulls(d, sm, ShellInset, r, ShellOver(r)); return sm; }));
+                sb.Append(MeshPart("rs" + r.Id, ik, () => { var sm = RoomShell(d, r, c.Doors, windowWays: windowWays, pieceVoids: pieceVoids); ClipToHulls(d, sm, ShellInset, r, ShellOver(r)); return sm; }));
             }
             sb.Append(",\"interior\":").Append(Q(r.Interior)).Append(",\"ribSpacing\":").Append(ShipDesign.S(r.RibSpacing))
               .Append(",\"panelColour\":").Append(Q(r.PanelColour)).Append(",\"trimColour\":").Append(Q(r.TrimColour)).Append(",\"lights\":").Append(r.Lights ? "true" : "false").Append(",\"floor\":").Append(Q(r.Floor))
@@ -1784,7 +1786,7 @@ public static partial class DesignScene
             {
                 sb.Append(Part("ri" + r.Id, ik, () =>
                 {
-                    var (solid, glow) = RoomInterior(d, r, c.Doors);
+                    var (solid, glow) = RoomInterior(d, r, c.Doors, windowWays, pieceVoids);
                     ClipToHulls(d, solid, InteriorInset, r);
                     ClipToHulls(d, glow, InteriorInset, r);
                     var t = new StringBuilder(",\"intMesh\":");
@@ -1821,7 +1823,7 @@ public static partial class DesignScene
                 var (pts, nu, nv, gap, ok, len) = LayOnce(d, w);
                 t.Append("{\"id\":").Append(Math.Abs(w.Id)).Append(",\"copy\":").Append(w.Id < 0 ? "true" : "false").Append(",\"mirror\":").Append(w.Mirror ? "true" : "false").Append(",\"room\":").Append(w.Room).Append(",\"side\":").Append(Q(w.Side))
                   .Append(",\"t\":").Append(ShipDesign.S(w.T)).Append(",\"w\":").Append(ShipDesign.S(w.W)).Append(",\"h\":").Append(ShipDesign.S(w.H)).Append(",\"sill\":").Append(ShipDesign.S(w.Sill)).Append(",\"shape\":").Append(Q(w.Shape))
-                  .Append(",\"ok\":").Append(ok ? "true" : "false").Append(",\"gap\":").Append(ShipDesign.S(gap)).Append(",\"len\":").Append(ShipDesign.S(len))
+                  .Append(",\"ok\":").Append(ok ? "true" : "false").Append(",\"skinGap\":").Append(ShipDesign.S(gap)).Append(",\"len\":").Append(ShipDesign.S(len))
                   .Append(",\"nu\":").Append(nu).Append(",\"nv\":").Append(nv).Append(",\"pts\":[").Append(string.Join(',', pts.Select(ShipDesign.S))).Append("]");
                 var (fp, fnu, fnv, _, _, _) = w.FrameOut ? LayOnce(d, w, WindowGrow(d, w), 0.045) : ([], 0, 0, 0, false, 0); // (no boarding without its outside frame)
                 var wf = WindowFrame(d, w);
