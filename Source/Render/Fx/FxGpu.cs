@@ -384,9 +384,12 @@ public static unsafe class FxGpu
             _cursor = (_cursor + births) % _cap;
             Native.glMemoryBarrier((GlBitfield)GL_SHADER_STORAGE_BARRIER_BIT);
         }
+        // The draw count back to 0 on the GPU's own queue: a glBufferSubData from here into the buffer last frame's
+        // indirect draw still reads can make the driver hold the CPU until that draw is done (F9 showed Particles at
+        // 1.3 ms of CPU a frame, 6 ms at worst, for 0.04 ms of GPU work).
         Native.glBindBuffer(GL_SHADER_STORAGE_BUFFER, _cmd);
         var zero = 0u;
-        Native.glBufferSubData(GL_SHADER_STORAGE_BUFFER, 4, 4, &zero);
+        Native.glClearBufferSubData(GL_SHADER_STORAGE_BUFFER, GL_R32UI, 4, 4, GL_RED_INTEGER, GL_UNSIGNED_INT, &zero);
         Native.glBindBuffer(GL_SHADER_STORAGE_BUFFER, default);
         _update!.Program.Use();
         Native.glUniform1f(_uDt, dt);
