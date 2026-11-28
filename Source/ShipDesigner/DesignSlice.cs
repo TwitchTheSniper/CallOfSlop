@@ -162,7 +162,7 @@ public static class DesignSlice
                         // Height boundaries: horizontal bands every Size from the lowest point, and the hand cuts.
                         var ys = new List<double>(hCuts);
                         if (s.Dir == "h")
-                            for (var y = yLow + s.Size; y < yHigh - MinPiece / 2; y += s.Size)
+                            for (var y = yLow + s.Size; y < yHigh - AutoMin(s.Size); y += s.Size)
                                 ys.Add(y);
                         var (eah, eay, ebh, eby, marks) = Bounds(ah, ay, bh, by, ys, s.Snap);
                         // Facet groups between the marks (point indices); each a band.
@@ -295,12 +295,17 @@ public static class DesignSlice
     }
 
     /// <summary>Points from a run's start to its end every <paramref name="size"/> from the body's front, the ends kept, none closer than a piece's least.</summary>
+    /// <summary>The shortest piece an auto band leaves at a run's end or the hull's top (a band line nearer than this is dropped, so the
+    /// piece beside it grows instead of leaving a sliver where a line falls just past a station): 1 m, or half the band when it is small.</summary>
+    public static double AutoMin(double size) => Math.Max(MinPiece, Math.Min(1.0, size / 2));
+
     private static List<double> Grid(double za, double zb, double front, double size)
     {
         var zs = new List<double> { za };
         var first = front + Math.Ceiling((za - front) / size + 1e-9) * size;
-        for (var z = first; z < zb - MinPiece + 1e-9; z += size)
-            if (z - zs[^1] >= MinPiece - 1e-9)
+        var min = AutoMin(size);
+        for (var z = first; z < zb - min + 1e-9; z += size)
+            if (z - zs[^1] >= min - 1e-9)
                 zs.Add(z);
         zs.Add(zb);
         return zs;
