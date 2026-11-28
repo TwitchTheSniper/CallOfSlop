@@ -649,6 +649,15 @@ public static unsafe partial class Program
         switch (verb)
         {
             case "wait":
+                if (arg == "bake") // ("wait bake": until a ship design's light bake has finished and none runs: ShipLightBake.cs)
+                {
+                    if (ShipLightBake.Running > 0 || ShipLightBake.Finished == 0)
+                    {
+                        _wsQueue.EnqueueFront("wait bake");
+                        WsWaitTicks(30);
+                    }
+                    return;
+                }
                 WsWaitTicks(int.TryParse(arg, out var w) ? Math.Max(0, w) : 30);
                 return;
             case "aimlink":
@@ -831,8 +840,11 @@ public static unsafe partial class Program
                 _wsWait = 2;
                 return;
             }
-            case "local": // "local X,Y,Z": the eye at that point in the spawned body's own frame (a spot on a design's floor, to feetup onto)
+            case "local": // "local X,Y,Z [LX,LY,LZ]": the eye at that point in the spawned body's own frame (a spot on a design's floor, to feetup onto), looking at the second when given
             {
+                var lsp = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                arg = lsp.Length > 0 ? lsp[0] : "";
+                var lookAt = lsp.Length > 1 ? lsp[1].Split(',') : null;
                 var lv = arg.Split(',');
                 if (WsSpawned(g) is not { } lc || lv.Length != 3 || !lv.All(o => float.TryParse(o, System.Globalization.CultureInfo.InvariantCulture, out _)))
                 {
@@ -841,6 +853,8 @@ public static unsafe partial class Program
                 }
                 var lp = new Vector3(float.Parse(lv[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(lv[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(lv[2], System.Globalization.CultureInfo.InvariantCulture));
                 WsEyeTo(g, me, lc.ToWorld(lp));
+                if (lookAt is { Length: 3 } && lookAt.All(o => float.TryParse(o, System.Globalization.CultureInfo.InvariantCulture, out _)))
+                    WsLook(g, lc.ToWorld(lp), lc.ToWorld(new Vector3(float.Parse(lookAt[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(lookAt[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(lookAt[2], System.Globalization.CultureInfo.InvariantCulture))));
                 _wsWait = 3;
                 return;
             }

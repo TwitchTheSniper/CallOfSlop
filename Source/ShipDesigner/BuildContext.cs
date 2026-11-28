@@ -1,0 +1,68 @@
+namespace CallOfSlop.ShipDesigner;
+
+/// <summary>
+/// What one designer's scene builds are made under, and what they keep between edits (Phase 3 of the 2026-11-28 refactor plan): the mode
+/// flags a command sets for one build (<see cref="Holes"/>, <see cref="Light"/>), the Room view the page is in, what the last build's
+/// cladding had to do (<see cref="CladFitSize"/>, <see cref="CladCapped"/>), and the caches of meshes, checks and laid windows.
+/// <para>Each <see cref="DesignSession"/> owns one and builds inside <see cref="Use"/>, so two sessions (the game's editor screen opened
+/// twice, a thumbnail, a design spawned while the editor is open) never see each other's Room view or drag mode, and a session's caches go
+/// with it. Code that builds outside a session (the game's <c>DesignParts</c>, the dev checks) gets its thread's own context, so a build on
+/// another thread never shares a dictionary with the editor's.</para>
+/// <para>These were static fields of <see cref="DesignScene"/> until 2026-11-28 (a Room view left set by the last editor carried into the
+/// next one, as the game makes a new session each time the screen opens). Add a new mode or cache here, never as a static.</para>
+/// </summary>
+public sealed class BuildContext
+{
+    /// <summary>False while a piece is being dragged: its opening is cut when it is let go (Karl, 2026-11-23).</summary>
+    public bool Holes = true;
+
+    /// <summary>True while a room or a piece is being dragged: the hulls' meshes are left out (the page keeps the last ones), so a drag stays quick.</summary>
+    public bool Light;
+
+    /// <summary>Room view (the page's Interior tab): only this room (and, with Connected, the rooms a door or a riser joins to it) gets
+    /// its meshes (hologram, wall shell, interior); no hull, connection or piece mesh is built or sent. Null: the normal scene, whose
+    /// rooms are plain holograms with no shell or interior. Set by the session's "view" op and kept until it is set again.</summary>
+    public (int Room, bool Connected)? RoomView;
+
+    /// <summary>The last body whose cladding hit the cap (its name), for the page's log; empty when none did.</summary>
+    public string CladCapped = "";
+
+    /// <summary>The panel size the last cladding build used when it had to raise it to fit the cap; 0 when the body's own size fitted.</summary>
+    public double CladFitSize;
+
+    /// <summary>
+    /// The web page's answers (Phase 3 b): keyed meshes go as base64 buffers (<see cref="DesignMesh.Write"/>), and a mesh whose key the last
+    /// answer sent goes as its key alone (<see cref="Sent"/>). Off for the game's own editor and the dev checks, which read the plain form.
+    /// </summary>
+    public bool Deltas;
+
+    /// <summary>The keyed meshes the last answer carried (the page holds them until the next: index.html's take).</summary>
+    internal HashSet<string> Sent = [];
+
+    // ---- the caches (DesignSceneCache.cs says what each holds and what its key is made of); each has a cap where it is filled
+    internal readonly Dictionary<(int, int), (string Key, string Json)> Meshes = [];
+    internal readonly Dictionary<string, (string Key, string Json)> Parts = [];
+    internal (string Key, DesignScene.Check C)? Check;
+    internal readonly Dictionary<(int, double, double), (string Key, (double[] Pts, int Nu, int Nv, double Gap, bool Ok, double Len) L)> Laid = [];
+    internal readonly Dictionary<int, (string Key, DesignScene.WrapLay L)> WrapLaid = [];
+    internal long Made;
+    internal string? Frames;
+
+    [ThreadStatic] private static BuildContext? _current;
+
+    /// <summary>The context builds on this thread run under: the session's inside its <see cref="Use"/>, else the thread's own.</summary>
+    public static BuildContext Current => _current ??= new BuildContext();
+
+    /// <summary>Builds on this thread run under this context until the scope is disposed (then the one before it again).</summary>
+    public Scope Use()
+    {
+        var was = _current;
+        _current = this;
+        return new Scope(was);
+    }
+
+    public readonly struct Scope(BuildContext? was) : IDisposable
+    {
+        public void Dispose() => _current = was;
+    }
+}

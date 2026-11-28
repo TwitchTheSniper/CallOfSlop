@@ -30,6 +30,10 @@ public static partial class ConstructRender
         public int DoorStamp = int.MinValue;
         public ulong DoorActive = ulong.MaxValue; // (a hash of the door movers drawn on their own when DoorGpu was made)
         public bool AnyDoor;
+        // (its room lamps baked: ShipLightBake.cs; the grid drawn, the bake running, and the door stamp it was baked at)
+        public Renderer.ShipGridGpu? Grid;
+        public Task<ShipLightBake.Grid?>? Baking;
+        public int BakeDoors = int.MinValue, BakeDue = -1;
     }
 
     /// <summary>A mesh of a design body that moves on its own: a moving segment's parts (Part -1), or one door part (or leaf).</summary>
@@ -67,8 +71,11 @@ public static partial class ConstructRender
             {
                 set.Key = key;
                 MergeDesign(gfx, c, set);
+                set.BakeDue = _designFrame; // (its light baked again: a part shot off, a split)
             }
         }
+        BakeLight(gfx, c, set);
+        gfx.ShipGrid(set.Grid, body, ConstructLamps.FrameStrength);
         var n = 0;
         if (set.Gpu is { } gpu)
         {
@@ -123,8 +130,37 @@ public static partial class ConstructRender
             LastDesignTris += mg.Count / 3;
             n++;
         }
+        gfx.ShipGrid(null, body, 0f);
         return n == 0 ? 0 : 1;
     }
+
+    /// <summary>How many frames after a door settles its ship's light is baked again (a door swung to and fro bakes once).</summary>
+    private const int BakeSettleFrames = 30;
+
+    /// <summary>
+    /// The body's room light (ShipLightBake.cs): baked on a worker when its mesh is merged and again once a door has settled, the grid
+    /// sent to the GPU when the bake is done. Until the first is done its lamps light it live, as before.
+    /// </summary>
+    private static void BakeLight(Renderer gfx, Construct c, DesignSet set)
+    {
+        if (set.Baking is { IsCompleted: true } done)
+        {
+            set.Baking = null;
+            if (done.Result is { } grid)
+                set.Grid = gfx.UploadShipGrid(set.Grid, grid);
+        }
+        if (set.AnyDoor && c.DoorMovingCount == 0 && set.BakeDoors != c.DoorPoseStamp && set.BakeDue < 0 && set.Grid != null)
+            set.BakeDue = _designFrame + BakeSettleFrames;
+        if (set.BakeDue < 0 || _designFrame < set.BakeDue || set.Baking != null)
+            return;
+        set.BakeDue = -1;
+        set.BakeDoors = c.DoorPoseStamp;
+        if (ShipLightBake.Gather(c) is { } input)
+            set.Baking = ShipLightBake.Start(input);
+    }
+
+    /// <summary>Is body <paramref name="c"/>'s room light baked (its lamps then light its design mesh from the grid alone: ConstructLamps)?</summary>
+    public static bool ShipLightBaked(Construct c) => _designs.TryGetValue(c, out var set) && set.Grid != null;
 
     // The design bodies' glass this frame (their still parts' windows), drawn by DrawGlass once everything solid is down.
     private static readonly (Renderer.DesignGpu Gpu, Matrix4x4 Body)[] _designGlass = new (Renderer.DesignGpu, Matrix4x4)[64];
@@ -182,6 +218,8 @@ public static partial class ConstructRender
                 gfx.FreeDesign(g);
             if (set.GlassGpu is { } gg)
                 gfx.FreeDesign(gg);
+            if (set.Grid is { } sg)
+                gfx.FreeShipGrid(sg);
             FreeMovers(gfx, set);
             _designs.Remove(c);
         }
