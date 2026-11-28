@@ -1180,6 +1180,7 @@ function axisZ(ev, h) {
 }
 // Mounting a socket from a room (Karl, 2026-11-24): hover the room's wall, floor or ceiling and a holo of the piece shows where the
 // line out from that face leaves the hull; a click fits it there, opening into the room. Esc stops.
+let fillMirror = true; // the Fill body with a room tickbox (Karl, 2026-11-28): the mirrored partner too
 let linking = null, deckBody = 0; // the Link rooms tool ({kind, from}); the body whose decks the Interior tab shows (0: all)
 let mounting = null, pieceSize = 1, pieceRecess = 0, extShape = "Box", extUp = "Vault", mergeFrom = 0, mergeAcross = null;
 function startMount(kind, room) {
@@ -1760,6 +1761,15 @@ function leftPanel() {
         el("div", { class: "row" }, ...["Ladder", "Lift"].map(k => el("button", { class: placingRiser?.kind === k && !placingRiser.room ? "on" : "", onclick: () => { placingRiser = placingRiser?.kind === k && !placingRiser.room ? null : { kind: k, dir: 1, room: 0 }; leftPanel(); $("tip").textContent = placingRiser ? `Click this deck where the ${k.toLowerCase()} goes: it runs to the deck above.` : ""; } }, k))),
         el("p", { class: "hint" }, "Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side).")));
       return;
+    }
+    // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
+    if (deckBody && deckBody !== S.hulls[0].id) {
+      const fb = S.hulls.find(h => h.id === deckBody);
+      L.append(el("div", { class: "sec" }, el("h2", {}, `Fill ${fb.name}`),
+        el("button", { onclick: () => { const a = cmd({ op: "fillHull", hull: fb.id, deck, kind: roomKind, mirror: fillMirror }); if (a.error) { toast(a.error); return; }
+          const r = S.rooms.find(r => r.id === a.id); if (r) deck = r.deck; toast(`${fb.name} filled with a ${roomKind}${fillMirror ? ", and its partner too" : ""}. Undo takes it back.`, true); rebuild(); panels(); } }, `Fill with a ${roomKind}`),
+        el("label", { class: "row" }, el("input", { type: "checkbox", ...(fillMirror ? { checked: "" } : {}), onchange: e => { fillMirror = e.target.checked; } }), "Same in its mirrored partner"),
+        el("p", { class: "hint" }, "One room on this body's deck (a new deck if it has none), out to the skin and on into its nose and stern. The partner is the mirrored pair's other side, or a body placed opposite. The room kind is the one picked to draw.")));
     }
     L.append(el("div", { class: "sec" }, el("h2", {}, "Rooms"),
       el("button", { onclick: () => { const a = cmd({ op: "fillUnset" }); toast(a.error || (S.manualDoors ? "Rooms with no interior got Clean cladding. Undo takes it back." : "Rooms with no interior got Clean cladding, and touching rooms with no door got the default door. Undo takes it back."), !a.error); rebuild(); panels(); } }, "Fill unset rooms"),
