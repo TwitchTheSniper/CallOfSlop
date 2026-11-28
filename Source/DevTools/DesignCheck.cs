@@ -174,6 +174,14 @@ public static partial class DesignCheck
             Hollow(run); // DesignCheck.Hull.cs
         if (run.Has("--walk"))
             Walk(run); // DesignCheck.Walk.cs
+        if (run.Has("--light-bake"))
+        {
+            // (its room lamps baked as the renderer bakes them at spawn: ShipLightBake.cs; the log line has the cells, rays and time)
+            if (ShipLightBake.Gather(c) is not { } input)
+                Console.WriteLine("[design] light bake: no steady lamp to bake");
+            else if (ShipLightBake.Bake(input) is null)
+                Fail("the light bake made no grid");
+        }
         if (run.Has("--doors"))
             Doors(run); // DesignCheck.Doors.cs
         if (run.Has("--systems"))

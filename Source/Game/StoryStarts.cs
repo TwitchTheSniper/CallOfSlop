@@ -14,10 +14,10 @@ public sealed class StoryStart
 {
     public const string Format = "call-of-slop-start/1";
 
-    public string Id = ""; // the file's name (Story/Starts/RustBucket.json: "RustBucket"); what a save and the settings keep
+    public string Id = ""; // the file's name (Story/Starts/Ground.json: "Ground"); what a save and the settings keep
     public string Name = ""; // on the Story page's chooser
     public int Order; // the chooser's order (low first)
-    public bool Default; // the start the menus fall back to (the rust bucket); a world saved without one plays StoryStarts.Legacy
+    public bool Default; // the start the menus fall back to (on the ground); a world saved without one plays StoryStarts.Legacy
     public bool Placeholder; // a rough start that only shows starts work (the chooser says so)
     public string Character = ""; // who you are ("Spacer")
     public string Background = ""; // a line on who you were
@@ -35,12 +35,11 @@ public sealed class StoryStart
         ? new OpeningScript { Problem = $"the {Name} start has no opening" }
         : OpeningScript.Load(Path.Combine(AppFolders.Data, "Story", "Opening", Opening));
 
-    /// <summary>Today's start, built in: what plays when Story/Starts has nothing usable (the rust bucket).</summary>
+    /// <summary>Today's start, built in: what plays when Story/Starts has nothing usable (on the ground, Story/Starts/Ground.json).</summary>
     public static StoryStart BuiltIn() => new()
     {
-        Id = "RustBucket", Name = "Rust bucket", Default = true, Character = "Spacer", Map = "Glacier",
-        Opening = "RustBucket.json",
-        About = "You wake aboard the Rust Bucket, a patched two-deck freighter coasting round Glacier.",
+        Id = "Ground", Name = "On the ground", Default = true, Map = "any",
+        About = "You start on the ground of the world you pick, with the start kit by the parts rack in Survival (in Creative, the parts menu has everything).",
     };
 
     public static StoryStart Load(string path)
@@ -169,8 +168,8 @@ public static class StoryStarts
     /// <summary>The starts the menus offer for a new world, in order.</summary>
     public static StoryStart[] Offered => All;
 
-    /// <summary>The start the menus show picked for <paramref name="id"/>: that one when it is offered, else the first offered.</summary>
-    public static StoryStart Picked(string id) => Find(id) ?? All[0];
+    /// <summary>The start the menus show picked for <paramref name="id"/>: that one when it is offered, else the default (Ground).</summary>
+    public static StoryStart Picked(string id) => Find(id) ?? Default;
 
     /// <summary><c>--check-starts</c>: every start, what it holds, and the refused files. Exit code: the problems found.</summary>
     public static int Check()

@@ -285,13 +285,14 @@ public static unsafe class LightGrid
     /// <paramref name="half"/>, lighting from its nearest point, and only on its <paramref name="face"/> (unit) side as a flat diffuser does
     /// (by the cosine off its face), with a faint fill behind it for the light the room throws back (Lighting.Glsl's <c>DynLight</c>, <c>StripFill</c>).
     /// </summary>
-    public static void AddStrip(Vector3 pos, Vector3 color, float range, Vector3 face, Vector3 half)
+    /// <param name="baked">Its light is in a ship's baked grid (ShipLightBake.cs): the design mesh's shader leaves it out (w 3; still a strip, over 1, everywhere else).</param>
+    public static void AddStrip(Vector3 pos, Vector3 color, float range, Vector3 face, Vector3 half, bool baked = false)
     {
         if (_dynCount >= MaxDynamic || range <= 0f)
             return;
         DynPos[_dynCount] = new Vector4(pos, range);
         DynCol[_dynCount] = new Vector4(color, 0f);
-        DynSpot[_dynCount] = new Vector4(face, 2f);
+        DynSpot[_dynCount] = new Vector4(face, baked ? 3f : 2f);
         DynLine[_dynCount] = new Vector4(half, 0f);
         _dynCount++;
     }

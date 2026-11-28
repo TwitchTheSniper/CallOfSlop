@@ -196,8 +196,29 @@ let roomOpaque = false; // Room view's Opaque box (Karl, 2026-11-25): shells, wa
 let roomCut = 100; // Room view's Cutaway slider, % of the room's height (100: no cut); a horizontal clipping plane on every mesh drawn
 const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 
+// The meshes of the last answer by key (Phase 3 b, 2026-11-28): C# sends a keyed mesh as base64 buffers ("pb" float32 positions, "cb"
+// colour bytes), and a mesh the last answer carried as its key alone, filled here from what was kept (DesignSession.Trim). A key not
+// kept (an answer the page never took) asks for the whole scene again (api.Full), so what the rest of the page reads is as before.
+let meshData = new Map();
+function unb64(s) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+function inflate(scene) {
+  const now = new Map(); let missing = false;
+  (function walk(o) {
+    if (Array.isArray(o)) { for (const x of o) if (x && typeof x === "object") walk(x); return; }
+    if (typeof o.k === "string" && (o.pb !== undefined || o.p === undefined)) {
+      if (o.pb !== undefined) { o.p = new Float32Array(unb64(o.pb).buffer); o.c = unb64(o.cb); delete o.pb; delete o.cb; }
+      else { const d = meshData.get(o.k); if (d) { o.p = d.p; o.c = d.c; } else { missing = true; o.p = new Float32Array(0); o.c = new Uint8Array(0); } }
+      now.set(o.k, { p: o.p, c: o.c });
+      return;
+    }
+    for (const v of Object.values(o)) if (v && typeof v === "object") walk(v);
+  })(scene);
+  if (!missing) meshData = now;
+  return !missing;
+}
 function take(answerText) {
   const a = JSON.parse(answerText);
+  if (!inflate(a.scene)) return take(api.Full());
   S = a.scene;
   if (roomView && !S.roomView) { roomView = null; viewCmd(); return a; } // its room went (deleted, undone): back to the ship
   for (const h of S.hulls) if (h.copies) hullCopies.set(h.id, h.copies.map(c => ({ copy: c.copy, cladFit: c.cladFit, skin: { p: c.skin.p.length ? [0] : [] }, fore: { p: c.fore.p.length ? [0] : [] }, aft: { p: c.aft.p.length ? [0] : [] } })));

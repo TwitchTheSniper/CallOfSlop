@@ -77,6 +77,10 @@ Each update unzips into its own folder (`CallOfSlop-<version>`) with a small `.c
 
 The game's built-in sound levels are now the **SeabMix2** mix: your own gun, other players' guns, explosions, bullet whizz and the hit sounds are louder, footsteps a little quieter (README, "Audio mixer", lists every level). If you never saved a mix, you get it straight away. If you have an `audio_mix.json` (or presets in `AudioMixes`), every level you changed in the F8 mixer stays as you set it, and every level you left at its old default moves to the new one the first time the file loads; press **Save** in the mixer to keep the result. To start over from the new defaults, use **Revert to defaults** and Save, or delete `audio_mix.json`.
 
+### The old ships and their starts are gone (2026-11-28)
+
+The Rust Bucket, the Magpie, the Roamer, the Dray, the Packet, the Haywain, the Satchel, the Dibber, the Grapnel, the Docket and the Cloche were removed: ships are made in the Ship Designer now. A world saved with one of them, or started from the Rust bucket, Magpie or Zero Day frigate start, may not load it; start a new world. The Zero Day frigate itself stays. Assembler recipe choices saved in an older world may point at a different recipe.
+
 ### The Assembler builds only what nothing else makes (2026-11-28)
 
 The **Assembler** now builds only what no Press and no Bake Oven makes: the hand-held items no die presses yet (seats, wheels, tyres, receivers, logic, signs and the like) and the giant parts no oven holds whole (the 64 m and 128 m Capital frames, tracks, keels, decks and so on). Everything else a Press presses or a Bake Oven bakes from a kit, and an Assembler set to one of those parts in your world now stands idle: pick another recipe, or build a Press, Extruder and Bake Oven for it. Its bed can now grow to 32 x 32 blocks (64 m a side, 512 blocks), and it needs no upgrade modules or tool blocks.

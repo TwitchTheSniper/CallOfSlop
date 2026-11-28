@@ -8,16 +8,17 @@ namespace CallOfSlop.ShipDesigner;
 /// </summary>
 public static partial class DesignScene
 {
-    /// <summary>False while a piece is being dragged: its opening is cut when it is let go (Karl, 2026-11-23).</summary>
-    public static bool Holes = true;
+    /// <summary>The build's modes and caches (BuildContext.cs): the session's while it builds, else this thread's own.</summary>
+    private static BuildContext Ctx => BuildContext.Current;
 
-    /// <summary>True while a room or a piece is being dragged: the hulls' meshes are left out (the page keeps the last ones), so a drag stays quick.</summary>
-    public static bool Light;
+    /// <summary><see cref="BuildContext.Holes"/>: false while a piece is being dragged.</summary>
+    public static bool Holes => Ctx.Holes;
 
-    /// <summary>Room view (the page's Interior tab): only this room (and, with Connected, the rooms a door or a riser joins to it) gets
-    /// its meshes (hologram, wall shell, interior); no hull, connection or piece mesh is built or sent. Null: the normal scene, whose
-    /// rooms are plain holograms with no shell or interior. Set by the session's "view" op and kept until it is set again.</summary>
-    public static (int Room, bool Connected)? RoomView;
+    /// <summary><see cref="BuildContext.Light"/>: true while a room or a piece is being dragged (no hull meshes).</summary>
+    public static bool Light => Ctx.Light;
+
+    /// <summary><see cref="BuildContext.RoomView"/>: the room the page's Interior tab shows, or null.</summary>
+    public static (int Room, bool Connected)? RoomView => Ctx.RoomView;
 
     public sealed record Issue(string Level, string Text, string What);
 
@@ -320,7 +321,7 @@ public static partial class DesignScene
         near.AddRange(cutters.Select(o => o.B).Distinct());
         // Cladding stays off every opening: a cell any socket, mouth or window may reach, or another body cuts, is left bare.
         var cladSize = 0.0;
-        CladFitSize = 0;
+        Ctx.CladFitSize = 0;
         var hc = CladView(d, h);
         // Each opening's clearance from the plates' height (Karl, 2026-11-25: a default that keeps plates off the frame).
         foreach (var k in cutouts)
@@ -1478,7 +1479,6 @@ public static partial class DesignScene
 
     // Each hull copy's mesh as last written, under the key of all it was made from: an edit that leaves a body, the bodies that cut it and
     // its openings alone (a room, a deck, another body far off) sends the same text without lofting and cutting it again.
-    private static readonly Dictionary<(int, int), (string Key, string Json)> Meshes = [];
 
     private static string MeshKey(ShipDesign d, HullBody h)
     {
@@ -1574,16 +1574,17 @@ public static partial class DesignScene
 
     public static string Json(ShipDesign d)
     {
-        if (Meshes.Count > 4 * ShipDesign.MaxHulls)
-            Meshes.Clear();
-        if (Parts.Count > 4096)
-            Parts.Clear();
+        var ctx = Ctx;
+        if (ctx.Meshes.Count > 4 * ShipDesign.MaxHulls)
+            ctx.Meshes.Clear();
+        if (ctx.Parts.Count > 4096)
+            ctx.Parts.Clear();
         var (shapes, plans) = (ShipDesign.Whole(() => Shapes(d)), ShipDesign.Whole(() => Plans(d)));
-        _frames = shapes + "#" + plans;
+        ctx.Frames = shapes + "#" + plans;
         var was = ShipDesign.Exact;
         ShipDesign.Exact = true; // every key below from whole numbers (the scene's own text is written by S, which rounds anyway)
         try { return Json(d, shapes, plans); }
-        finally { _frames = null; ShipDesign.Exact = was; }
+        finally { ctx.Frames = null; ShipDesign.Exact = was; }
     }
 
     private static string Json(ShipDesign d, string shapes, string plans)
@@ -1633,11 +1634,11 @@ public static partial class DesignScene
             for (var copy = 0; copy < (bare ? 0 : h.Copies); copy++)
             {
                 if (copy > 0) sb.Append(',');
-                if (!Meshes.TryGetValue((h.Id, copy), out var hit) || hit.Key != key)
+                if (!Ctx.Meshes.TryGetValue((h.Id, copy), out var hit) || hit.Key != key)
                 {
                     var (skin, fore, aft, sc, fc, ac) = HullMeshes(d, h, copy);
                     var one = new StringBuilder(1 << 14);
-                    one.Append("{\"copy\":").Append(copy).Append(",\"cladFit\":").Append(CladFitSize > 0 ? ShipDesign.S(CladFitSize) : "null").Append(",\"skinClad\":");
+                    one.Append("{\"copy\":").Append(copy).Append(",\"cladFit\":").Append(Ctx.CladFitSize > 0 ? ShipDesign.S(Ctx.CladFitSize) : "null").Append(",\"skinClad\":");
                     sc.Write(one, Made($"h{h.Id}.{copy}.skinClad"));
                     one.Append(",\"foreClad\":");
                     fc.Write(one, Made($"h{h.Id}.{copy}.foreClad"));
@@ -1650,7 +1651,7 @@ public static partial class DesignScene
                     one.Append(",\"aft\":");
                     aft.Write(one, Made($"h{h.Id}.{copy}.aft"));
                     one.Append('}');
-                    Meshes[(h.Id, copy)] = hit = (key, one.ToString());
+                    Ctx.Meshes[(h.Id, copy)] = hit = (key, one.ToString());
                 }
                 sb.Append(hit.Json);
             }

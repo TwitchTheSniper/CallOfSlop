@@ -25,6 +25,108 @@ public sealed unsafe partial class Renderer
     private MergeLoc _dLoc;
     private int _ddViewProj = -1, _ddBody = -1;
 
+    // ---- A design body's baked room light (ShipLightBake.cs; Lighting.Glsl's ShipLight) --------------------------------------------
+
+    /// <summary>The texture units of a ship's light grid (0-24 are taken: VideoFeeds.Unit, SheetUnit).</summary>
+    private const int ShipUnitA = 25, ShipUnitB = 26, ShipUnitI = 27;
+
+    /// <summary>A baked ship light grid on the GPU: its two 3D textures and where they lie in the body's rest frame.</summary>
+    public sealed class ShipGridGpu
+    {
+        internal uint TexA, TexB, TexI;
+        public Vector3 Origin, Cells, Atlas; // (the grid's low corner in the body's rest frame; its size in cells; the atlas's size in texels)
+        public int AtlasX, AtlasY; // (the atlas's bricks across and down)
+        public float Cell;
+        public long Bytes;
+        public float Offset; // (how far off a surface its grid is read: a cell and a half)
+    }
+
+    private int _dShipM = -1, _dShipQ = -1, _dShipN = -1, _dShipR = -1;
+    private ShipGridGpu? _shipGrid;
+    private Matrix4x4 _shipM;
+    private float _shipStrength;
+
+    /// <summary>A baked grid to the GPU (into <paramref name="into"/>'s textures when it has them). Null: none can be drawn here.</summary>
+    public ShipGridGpu? UploadShipGrid(ShipGridGpu? into, ShipLightBake.Grid g)
+    {
+        if (Recorder != null || !InitDesign())
+            return null;
+        var m = into ?? new ShipGridGpu();
+        if (m.TexA == 0)
+        {
+            m.TexA = ShipTexture(true);
+            m.TexB = ShipTexture(true);
+            m.TexI = ShipTexture(false);
+        }
+        int tx = g.AX * ShipLightBake.Stored, ty = g.AY * ShipLightBake.Stored, tz = g.AZ * ShipLightBake.Stored;
+        Native.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitA);
+        Native.glBindTexture(GL_TEXTURE_3D, m.TexA);
+        fixed (uint* a = g.Light)
+            Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_RGB9_E5, tx, ty, tz, 0, GL_RGB, GL_UNSIGNED_INT_5_9_9_9_REV, a);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitB);
+        Native.glBindTexture(GL_TEXTURE_3D, m.TexB);
+        fixed (sbyte* b = g.Dir)
+            Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_RGBA8_SNORM, tx, ty, tz, 0, GL_RGBA, GL_BYTE, b);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitI);
+        Native.glBindTexture(GL_TEXTURE_3D, m.TexI);
+        fixed (uint* i = g.Index)
+            Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_R32UI, g.BX, g.BY, g.BZ, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, i);
+        Native.glActiveTexture(GL_TEXTURE0);
+        (m.Origin, m.Cells, m.Atlas, m.AtlasX, m.AtlasY, m.Cell) = (g.Origin, new Vector3(g.NX, g.NY, g.NZ), new Vector3(tx, ty, tz), g.AX, g.AY, g.Cell);
+        (m.Bytes, m.Offset) = (g.Bytes, g.Cell * 1.5f);
+        _shipGrid = null; // (bound again at the next draw)
+        return m;
+    }
+
+    private static uint ShipTexture(bool linear)
+    {
+        GlTexture tex = default;
+        Native.glGenTextures(1, &tex);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitA);
+        Native.glBindTexture(GL_TEXTURE_3D, tex.Id);
+        Native.glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, (int)(linear ? GL_LINEAR : GL_NEAREST));
+        Native.glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, (int)(linear ? GL_LINEAR : GL_NEAREST));
+        Native.glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, (int)GL_CLAMP_TO_EDGE);
+        Native.glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, (int)GL_CLAMP_TO_EDGE);
+        Native.glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, (int)GL_CLAMP_TO_EDGE);
+        Native.glActiveTexture(GL_TEXTURE0);
+        return tex.Id;
+    }
+
+    /// <summary>Its textures go (on the render thread).</summary>
+    public void FreeShipGrid(ShipGridGpu g)
+    {
+        if (g.TexA == 0)
+            return;
+        var t = stackalloc uint[3] { g.TexA, g.TexB, g.TexI };
+        Native.glDeleteTextures(3, (GlTexture*)t);
+        (g.TexA, g.TexB, g.TexI) = (0, 0, 0);
+        if (ReferenceEquals(_shipGrid, g))
+            _shipGrid = null;
+    }
+
+    /// <summary>
+    /// The design draws that follow are lit by <paramref name="grid"/> (null: none) laid in the body at <paramref name="body"/> (its world
+    /// pose, not a moving part's: the light stays with the body), at the frame's lamp strength <paramref name="strength"/>.
+    /// </summary>
+    public void ShipGrid(ShipGridGpu? grid, in Matrix4x4 body, float strength)
+    {
+        _shipGrid = grid is { TexA: > 0 } ? grid : null;
+        if (_shipGrid is not { } g)
+            return;
+        Matrix4x4.Invert(body, out var inv);
+        _shipM = inv * Matrix4x4.CreateTranslation(-g.Origin) * Matrix4x4.CreateScale(1f / g.Cell); // (world to cells)
+        _shipStrength = strength;
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitA);
+        Native.glBindTexture(GL_TEXTURE_3D, g.TexA);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitB);
+        Native.glBindTexture(GL_TEXTURE_3D, g.TexB);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitI);
+        Native.glBindTexture(GL_TEXTURE_3D, g.TexI);
+        Native.glActiveTexture(GL_TEXTURE0);
+    }
+
     /// <summary>
     /// The depth-only program of a design mesh's first pass (<see cref="DrawDesign"/>): the same position as the lit one (both
     /// <c>invariant</c>), no colour. Null (0) where it would not link: the mesh is then drawn lit alone, as before.
@@ -128,7 +230,16 @@ public sealed unsafe partial class Renderer
                     gl_Position = uViewProj * w;
                 }
                 """;
-            _designProgram = MakeMerged(vsSrc, out _dLoc);
+            _designProgram = MakeMerged(vsSrc, out _dLoc, "#define SHIP_GRID");
+            int Loc(ReadOnlySpan<byte> name)
+            {
+                fixed (byte* p = name)
+                    return Native.glGetUniformLocation(_designProgram, p);
+            }
+            (_dShipM, _dShipQ, _dShipN, _dShipR) = (Loc("uShipM\0"u8), Loc("uShipQ\0"u8), Loc("uShipN\0"u8), Loc("uShipR\0"u8));
+            Native.glUniform1i(Loc("uShipI\0"u8), ShipUnitI);
+            Native.glUniform1i(Loc("uShipA\0"u8), ShipUnitA);
+            Native.glUniform1i(Loc("uShipB\0"u8), ShipUnitB);
             MakeDesignDepth();
             _program.Use();
             _vao.Bind();
@@ -226,6 +337,16 @@ public sealed unsafe partial class Renderer
         }
         MergedUniforms(_designProgram, in _dLoc);
         Native.glUniformMatrix4fv(_dLoc.Body, 1, false, &f.M11);
+        if (_shipGrid is { } sg)
+        {
+            var sm = _shipM;
+            Native.glUniformMatrix4fv(_dShipM, 1, false, &sm.M11);
+            Native.glUniform4f(_dShipQ, 1f, _shipStrength, sg.Offset, 0f);
+            Native.glUniform4f(_dShipN, sg.Cells.X, sg.Cells.Y, sg.Cells.Z, sg.AtlasX);
+            Native.glUniform4f(_dShipR, sg.Atlas.X, sg.Atlas.Y, sg.Atlas.Z, sg.AtlasY);
+        }
+        else
+            Native.glUniform4f(_dShipQ, 0f, 0f, 0f, 0f);
         Native.glDrawArrays(GL_TRIANGLES, 0, m.Count);
         PerfCounters.Draw(m.Count);
         _program.Use();

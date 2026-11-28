@@ -1,16 +1,16 @@
 {
-  // The Interactions start's opening (Story/Starts/Interactions.json): as the Magpie start's (Story/Opening/Magpie.json), with its own card.
+  // The Interactions start's opening (Story/Starts/Interactions.json), with its own card. The Magpie went with the old ships (2026-11-28):
+  // the ship is the Zero Day Frigate, the one generated ship left, with the Zero Day start's wake points.
   // The ship is a placeholder: any blueprint with a hold goes in "ship" (with "wake" points inside it).
   "format": "call-of-slop-opening/1",
   "warden": "",
   "wreck": "",
-  "ship": "Magpie Mining Ship", // the blueprint everyone wakes aboard (Source/PartKit/Generators/MinerParts.cs)
+  "ship": "Zero Day Frigate", // the blueprint everyone wakes aboard (Source/PartKit/Generators/TorpedoFrigateParts.cs)
   "orbit": 5800, // m over the ground (Karl, 2026-11-17: over Caledon, a bigger world with more pull, not Crumb): past
   // Caledon's sky edge (the map's 29.2 km half width, 5.2 km up since the 4x worlds of 2026-11-19) and GameSpaceStart's margin,
   // clear of Ben Slop (about 2.3 km); about 465 m/s round
-  // Where people wake, one each in turn, in the ship's own metres from its first part's middle (MinerParts' metres less
-  // 0.125): the two cabins, the hall, the mess, the workshop and engineering.
-  "wake": [[4.075, 3.385, 13.075], [7.475, 3.385, 12.875], [4.875, 3.385, 9.875], [5.875, 3.385, 16.375], [5.875, 0.135, 7.875], [5.875, 0.135, 19.375]],
+  // Where people wake, one each in turn, in the ship's own metres from its first part's middle (TorpedoFrigateParts metres less 0.125).
+  "wake": [[4.175, 3.385, 21.875], [8.375, 3.385, 22.175], [4.175, 3.385, 27.875], [6.375, 3.385, 24.375], [6.375, 3.385, 37.875], [6.375, 0.135, 27.875]],
   // Caledon Highport, the station (Karl, 2026-11-18: "around 40km"): on its own circular orbit 40 km up over the start, about
   // 315 m/s (4x worlds, 2026-11-19), so it drifts against the ship's lower, faster orbit (GameSpaceStart.OpeningStation). Caledon's pull there is 14% of
   // the ground's; its reach (Hill sphere) runs out near 40,000 km, so no height near the world is wholly out of its gravity.

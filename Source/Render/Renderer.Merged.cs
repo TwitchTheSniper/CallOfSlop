@@ -94,10 +94,14 @@ public sealed unsafe partial class Renderer
     public bool MergedMeshes => Recorder == null && !_mergeBroken && (_mergeReady || InitMerged());
 
     /// <summary>The merged program (never the openings' variant: the surfaces a flush pod opens are walked, Renderer.Cuts.cs); throws if it doesn't link.</summary>
-    private GlProgram MakeMerged(string vsSrc, out MergeLoc loc)
+    /// <param name="define">A line put after the version (the design meshes' <c>#define SHIP_GRID</c>: Lighting.Glsl's ShipLight), or null.</param>
+    private GlProgram MakeMerged(string vsSrc, out MergeLoc loc, string? define = null)
     {
         var vs = CreateShader(GlShaderType.Vertex).SetSource(RenderCaps.Glsl(vsSrc)).Compile();
-        var fs = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(InstancedFragment(false))).Compile();
+        var fsSrc = InstancedFragment(false);
+        if (define != null)
+            fsSrc = fsSrc.Replace("#version 410 core\n", "#version 410 core\n" + define + "\n");
+        var fs = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(fsSrc)).Compile();
         var program = CreateProgram();
         Native.glAttachShader(program, vs);
         Native.glAttachShader(program, fs);

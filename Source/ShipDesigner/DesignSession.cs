@@ -12,14 +12,72 @@ public sealed class DesignSession
 {
     private DesignEditor _ed;
 
+    /// <summary>This session's build modes and caches (BuildContext.cs): every build it asks for runs under it.</summary>
+    private readonly BuildContext _ctx = new();
+
     public DesignSession(string start = "Zero Day") => _ed = new DesignEditor(DesignTemplates.Start(start));
 
     public ShipDesign Design => _ed.Design;
 
-    private string Answer(string error, int id = 0) =>
-        new StringBuilder("{\"error\":").Append(DesignScene.Q(error)).Append(",\"id\":").Append(id)
+    private string Answer(string error, int id = 0)
+    {
+        using var _ = _ctx.Use();
+        var scene = DesignScene.Json(_ed.Design);
+        return new StringBuilder("{\"error\":").Append(DesignScene.Q(error)).Append(",\"id\":").Append(id)
             .Append(",\"undo\":").Append(_ed.CanUndo ? "true" : "false").Append(",\"redo\":").Append(_ed.CanRedo ? "true" : "false")
-            .Append(",\"scene\":").Append(DesignScene.Json(_ed.Design)).Append('}').ToString();
+            .Append(",\"scene\":").Append(_ctx.Deltas ? Trim(scene) : scene).Append('}').ToString();
+    }
+
+    /// <summary>
+    /// The web page's answers (<see cref="BuildContext.Deltas"/>): keyed meshes as base64 buffers, and a mesh the last answer carried as its
+    /// key alone, which the page fills from what it kept (index.html's take; a key it lacks asks <see cref="Full"/>). Off: the plain form.
+    /// </summary>
+    public bool Deltas
+    {
+        get => _ctx.Deltas;
+        set => (_ctx.Deltas, _ctx.Sent) = (value, []);
+    }
+
+    /// <summary>The scene with every mesh whole (the page lacked a key it was sent as a key alone).</summary>
+    public string Full()
+    {
+        _ctx.Sent = [];
+        return Answer("");
+    }
+
+    /// <summary>Each <c>{"k":"KEY","pb":...,"cb":...}</c> whose key the last answer carried cut to <c>{"k":"KEY"}</c>; the keys this one carries kept for the next.</summary>
+    private string Trim(string scene)
+    {
+        const string Open = "{\"k\":\"";
+        var now = new HashSet<string>();
+        var sb = new StringBuilder(scene.Length);
+        var at = 0;
+        while (true)
+        {
+            var i = scene.IndexOf(Open, at, StringComparison.Ordinal);
+            if (i < 0)
+                break;
+            var ke = scene.IndexOf('"', i + Open.Length);
+            var end = ke < 0 ? -1 : scene.IndexOf("\"}", ke + 1, StringComparison.Ordinal);
+            if (end < 0 || string.CompareOrdinal(scene, ke, "\",\"pb\":\"", 0, 8) != 0)
+            {
+                sb.Append(scene, at, i + Open.Length - at);
+                at = i + Open.Length;
+                continue;
+            }
+            var key = scene.Substring(i + Open.Length, ke - i - Open.Length);
+            sb.Append(scene, at, i - at);
+            if (_ctx.Sent.Contains(key))
+                sb.Append(Open).Append(key).Append("\"}");
+            else
+                sb.Append(scene, i, end + 2 - i);
+            now.Add(key);
+            at = end + 2;
+        }
+        sb.Append(scene, at, scene.Length - at);
+        _ctx.Sent = now;
+        return sb.ToString();
+    }
 
     public string Scene() => Answer("");
 
@@ -29,27 +87,38 @@ public sealed class DesignSession
     /// </summary>
     public string Apply(string command)
     {
+        using var _ = _ctx.Use(); // (the edit's own checks and lays share the session's caches too)
         var o = JsonNode.Parse(command)!.AsObject();
         if ((string?)o["op"] == "view")
         {
             // Room view in or out (no edit, no undo step): {op:"view", roomView:{room, connected}} or roomView null.
-            DesignScene.RoomView = o["roomView"] is JsonObject rv ? ((int?)rv["room"] ?? 0, (bool?)rv["connected"] ?? false) : null;
+            _ctx.RoomView = o["roomView"] is JsonObject rv ? ((int?)rv["room"] ?? 0, (bool?)rv["connected"] ?? false) : null;
             return Answer("");
         }
         var err = _ed.Apply(o.ToJsonString());
-        DesignScene.Holes = !((bool?)o["preview"] ?? false);
-        DesignScene.Light = (bool?)o["light"] ?? false;
+        _ctx.Holes = !((bool?)o["preview"] ?? false);
+        _ctx.Light = (bool?)o["light"] ?? false;
         // A new piece, room, door, window, riser, passage, or merged room's id, so the page can select it.
         var op = (string?)o["op"];
         var id = err.Length == 0 && op is "connect" or "addHullWindow" or "addWrapWindow" or "addDoor" or "addPassage" or "addRiser"
             or "addPiece" or "addRoom" or "pastePiece" or "pasteRoom" or "splitRoom" or "mount" or "mergeRoom" or "addCut" ? _ed.LastId : 0;
         try { return Answer(err, id); }
-        finally { DesignScene.Holes = true; DesignScene.Light = false; }
+        finally { _ctx.Holes = true; _ctx.Light = false; }
     }
 
-    public string Undo() { _ed.Undo(); return Answer(""); }
+    public string Undo()
+    {
+        using (_ctx.Use())
+            _ed.Undo();
+        return Answer("");
+    }
 
-    public string Redo() { _ed.Redo(); return Answer(""); }
+    public string Redo()
+    {
+        using (_ctx.Use())
+            _ed.Redo();
+        return Answer("");
+    }
 
     /// <summary>The design as its file's JSON.</summary>
     public string Save() => _ed.Design.ToJson();

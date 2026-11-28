@@ -87,18 +87,18 @@ public static partial class DesignScene
         public string Why = "";
     }
 
-    private static readonly Dictionary<int, (string Key, WrapLay L)> WrapLaid = [];
 
     /// <summary><see cref="LayWrap"/>, kept under the window's settings and its body's shape.</summary>
     public static WrapLay WrapOnce(ShipDesign d, WrapWindow w)
     {
         var key = w.Key + "|" + (d.Hull(w.Hull) is { } h ? MeshJson(h) : "");
-        if (WrapLaid.TryGetValue(w.Id, out var hit) && hit.Key == key)
+        var wrapLaid = Ctx.WrapLaid;
+        if (wrapLaid.TryGetValue(w.Id, out var hit) && hit.Key == key)
             return hit.L;
-        if (WrapLaid.Count > 256)
-            WrapLaid.Clear();
+        if (wrapLaid.Count > 256)
+            wrapLaid.Clear();
         var l = LayWrap(d, w);
-        WrapLaid[w.Id] = (key, l);
+        wrapLaid[w.Id] = (key, l);
         return l;
     }
 

@@ -34,6 +34,9 @@ public static class DesignLightBars
     private const double FlushGap = 0.01;
     // Its section at Size 1: the channel 8 cm across and 2.5 cm deep, the strip 70% of its width and 6 mm proud of it.
     private const double HalfW = 0.04, Depth = 0.025, StripRise = 0.006;
+
+    /// <summary>How straight a stretch of a bar one lamp covers (<see cref="Lamps"/>): its points turn by less than 10 degrees from its start.</summary>
+    private const double StraightCos = 0.985;
     private const string Channel = "#24272b";
 
     public static bool IsBar(string kind) => kind is Hull or Room;
@@ -451,18 +454,48 @@ public static class DesignLightBars
         for (var i = 1; i < l.P.Count; i++)
             cum[i] = cum[i - 1] + Dist(l.P[i - 1], l.P[i]);
         var total = cum[^1];
-        var n = Math.Clamp((int)Math.Round(total / spacing), 1, max);
-        for (var k = 0; k < n; k++)
+        // One lamp per straight run of the bar (Karl 2026-11-28: light from the whole bar): a room bar is one line its whole length, a bar
+        // laid round a curving hull one line per stretch that turns less than StraightCos, and a run longer than `spacing` (a whole bar's
+        // reach) is split evenly. At most `max`: past it the runs are merged evenly by length (still whole lines end to end).
+        var runs = new List<(int A, int B)>();
+        var a0 = 0;
+        for (var i = 1; i < l.P.Count - 1; i++)
+            if (Dot(Norm(Sub(l.P[i], l.P[a0])), Norm(Sub(l.P[i + 1], l.P[i]))) < StraightCos)
+            {
+                runs.Add((a0, i));
+                a0 = i;
+            }
+        runs.Add((a0, l.P.Count - 1));
+        var pieces = new List<(double T0, double T1)>();
+        foreach (var (ra, rb) in runs)
         {
-            var t = total * (k + 0.5) / n;
+            var len = cum[rb] - cum[ra];
+            var k = Math.Max(1, (int)Math.Ceiling(len / spacing - 1e-9));
+            for (var j = 0; j < k; j++)
+                pieces.Add((cum[ra] + len * j / k, cum[ra] + len * (j + 1) / k));
+        }
+        if (pieces.Count > max)
+        {
+            pieces.Clear();
+            for (var j = 0; j < max; j++)
+                pieces.Add((total * j / max, total * (j + 1) / max));
+        }
+        double[] At(double t, out double[] nn)
+        {
             var i = 1;
             while (i < l.P.Count - 1 && cum[i] < t) i++;
             var f = cum[i] - cum[i - 1] < 1e-9 ? 0 : (t - cum[i - 1]) / (cum[i] - cum[i - 1]);
-            var at = Lerp(l.P[i - 1], l.P[i], f);
-            var nn = Norm(Lerp(l.N[i - 1], l.N[i], f));
-            var along = Norm(Sub(l.P[i], l.P[i - 1]));
+            nn = Norm(Lerp(l.N[i - 1], l.N[i], f));
+            return Lerp(l.P[i - 1], l.P[i], f);
+        }
+        foreach (var (t0, t1) in pieces)
+        {
+            var e0 = At(t0, out var n0);
+            var e1 = At(t1, out var n1);
+            var nn = Norm(Add(n0, n1, 1));
+            var mid = Lerp(e0, e1, 0.5);
             // (in front of the strip, so the bar's own channel never shades it; it lights only the side it faces, so it can sit close)
-            o.Add((Add(at, nn, lift + (Depth + StripRise) * p.Size + 0.04), Add([0, 0, 0], along, total / n * 0.5), nn));
+            o.Add((Add(mid, nn, lift + (Depth + StripRise) * p.Size + 0.04), Lerp(Sub(e1, e0), [0, 0, 0], 0.5), nn));
         }
         return o;
     }
