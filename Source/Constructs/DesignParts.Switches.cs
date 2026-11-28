@@ -17,6 +17,7 @@ public static partial class DesignParts
 {
     private const float SwitchUp = 1.25f; // its middle over the floor (m)
     private const float SwitchBeside = 0.3f; // from the door's edge to the switch's middle (m)
+    private const int MaxSwitchJoins = 3; // hidden joins a switch's buttons may go through (four buttons each), one input kept free
 
     private static IEnumerable<int> AddSwitches(Steps st)
     {
@@ -37,6 +38,7 @@ public static partial class DesignParts
         }
         var group = 0;
         var made = 0;
+        DesignScene.Check? check = null;
         foreach (var ri in lit)
         {
             if (++group > MaxLightGroups)
@@ -45,12 +47,18 @@ public static partial class DesignParts
                 break;
             }
             var r = d.Rooms[ri];
+            check ??= st.Check ??= DesignScene.Run(d);
             var shell = els.FindIndex(e => e.Kind == "floor" && (e.Id == $"room{ri}" || e.Id == $"room{ri}.h0" || e.Id.StartsWith($"room{ri}.", StringComparison.Ordinal)));
             var box = d.Box(r); // [x0, x1, floor, ceiling, z0, z1]
             var spots = new List<(Vector3 At, Vector3 Into)>();
-            foreach (var k in d.Doors)
-                if (k.Kind == "Door" && (k.A == r.Id || k.B == r.Id) && els.FindIndex(e => e.Id == $"door{k.Id}") is var di and >= 0 && SwitchBy(els[di], box) is { } spot)
+            foreach (var q in DesignScene.DoorsOf(d, r, check.Doors))
+            {
+                if (DesignScene.IsHole(q) || DesignScene.IsWindow(q))
+                    continue; // (a shaft's or a hatch's hole, a window: no wall beside it to take a switch)
+                var leaf = LeafAt(els, q);
+                if (SwitchBy(q, box, leaf) is { } spot)
                     spots.Add(spot);
+            }
             if (spots.Count == 0)
             {
                 // (no door of its own: its first wall's middle, at the x0 end)
@@ -61,13 +69,35 @@ public static partial class DesignParts
             els[sw].LightGroup = group;
             if (shell >= 0)
                 Weld(els, shell, sw);
-            for (var k = 1; k < spots.Count; k++)
+            // A switch takes four inputs and keeps one for the player's own wires: past three buttons they go into hidden joins (OR gates, as
+            // the relays are) beside it, four a join, the joins into the switch.
+            var buttons = spots.Count - 1;
+            if (buttons > MaxSwitchJoins * 4)
+            {
+                Console.WriteLine($"[design] \"{d.Name}\": {DesignScene.Name(r)} has {spots.Count} doorways: past {MaxSwitchJoins * 4} buttons, the rest get none");
+                buttons = MaxSwitchJoins * 4;
+            }
+            var joins = new List<int>();
+            for (var k = 1; k <= buttons; k++)
             {
                 var b = Plate(els, $"room{ri}.button{k}", $"{DesignScene.Name(r)} light button", "roombutton", spots[k], false);
                 els[b].LightRoom = ri;
                 if (shell >= 0)
                     Weld(els, shell, b);
-                SwitchWire(els, b, sw, ri, k);
+                var to = sw;
+                if (buttons > 3)
+                {
+                    if ((k - 1) % 4 == 0)
+                    {
+                        var at = Mid(els[sw]) - spots[0].Into * 0.05f + Vector3.UnitY * (0.08f * (joins.Count + 1)); // (in the wall behind it)
+                        els.Add(new Element { Id = $"room{ri}.join{joins.Count}", Kind = "logic", Name = "relay", Fn = "relay", Kg = LogicKg * 0.2f, BoxMin = at - new Vector3(0.03f), BoxMax = at + new Vector3(0.03f), NoCollider = true });
+                        joins.Add(els.Count - 1);
+                        Weld(els, sw, els.Count - 1);
+                        els[^1].Wires.Add(sw);
+                    }
+                    to = joins[^1];
+                }
+                SwitchWire(els, b, to, ri, k);
             }
             // Its lamps and glow follow it: the lights element, its room light bars, and the room's own shells (its strips).
             foreach (var e in els)
@@ -83,42 +113,61 @@ public static partial class DesignParts
         Console.WriteLine($"[design] \"{d.Name}\": {made} room light switches");
     }
 
-    /// <summary>
-    /// Where a switch goes by door element <paramref name="door"/>, inside the room of <paramref name="box"/>: on the wall the door sits in,
-    /// beside its latch side (away from where a slide door goes or a swing door hangs), <see cref="SwitchUp"/> over the floor. Null: no room
-    /// either side of the door within the room's wall.
-    /// </summary>
-    private static (Vector3 At, Vector3 Into)? SwitchBy(Element door, double[] box)
+    /// <summary>The door leaf element hung in doorway <paramref name="q"/> (its look's middle within the doorway's half of its foot), or null: an open doorway.</summary>
+    private static Element? LeafAt(List<Element> els, double[] q)
     {
-        var (lo, hi) = (door.BoxMin, door.BoxMax);
-        var size = hi - lo;
-        var acrossX = size.X < size.Z; // (the leaf is thin across X: its wall stands at an x)
-        var mid = (lo + hi) * 0.5f;
+        var foot = new Vector3((float)q[0], (float)q[1], (float)q[2]);
+        var half = (float)DesignScene.DoorHalf(q);
+        foreach (var e in els)
+        {
+            if (e.Kind != "door" || e.Door == null || e.Mesh is not { Pos.Count: > 0 } look)
+                continue;
+            Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+            for (var i = 0; i + 2 < look.Pos.Count; i += 3)
+            {
+                var p = new Vector3(look.Pos[i], look.Pos[i + 1], look.Pos[i + 2]);
+                (lo, hi) = (Vector3.Min(lo, p), Vector3.Max(hi, p));
+            }
+            var mid = (lo + hi) * 0.5f;
+            if (MathF.Abs(mid.X - foot.X) < half && MathF.Abs(mid.Z - foot.Z) < half && mid.Y > foot.Y && lo.Y < foot.Y + 0.5f)
+                return e;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Where a switch goes by doorway <paramref name="q"/> (Check.Doors: its foot's middle and its clearance either side) of the room of
+    /// <paramref name="box"/>: on the wall the doorway is in, past its clearance by <see cref="SwitchBeside"/>, on the latch side of the
+    /// leaf <paramref name="door"/> hung in it (away from where a slide door goes or a swing door hangs; an open doorway: either),
+    /// <see cref="SwitchUp"/> over the floor. Null: no wall either side within the room.
+    /// </summary>
+    private static (Vector3 At, Vector3 Into)? SwitchBy(double[] q, double[] box, Element? door)
+    {
+        var foot = new Vector3((float)q[0], (float)q[1], (float)q[2]);
+        // Its wall: the room's side its foot is nearest (x0 or x1: a wall along z; z0 or z1: along x).
+        double dx = Math.Min(Math.Abs(foot.X - box[0]), Math.Abs(foot.X - box[1])), dz = Math.Min(Math.Abs(foot.Z - box[4]), Math.Abs(foot.Z - box[5]));
+        var acrossX = dx <= dz; // (the wall stands at an x)
         var along = acrossX ? Vector3.UnitZ : Vector3.UnitX;
-        var half = (acrossX ? size.Z : size.X) * 0.5f;
+        var wall = acrossX ? (Math.Abs(foot.X - box[0]) <= Math.Abs(foot.X - box[1]) ? box[0] : box[1]) : (Math.Abs(foot.Z - box[4]) <= Math.Abs(foot.Z - box[5]) ? box[4] : box[5]);
+        var into = acrossX ? (wall == box[0] ? Vector3.UnitX : -Vector3.UnitX) : (wall == box[4] ? Vector3.UnitZ : -Vector3.UnitZ);
+        var half = (float)DesignScene.DoorHalf(q);
         // The latch side: away from the slide's way, or from the swing's hinge.
         var prefer = 1f;
-        if (door.Door is { } dd)
+        if (door?.Door is { } dd)
         {
-            if (dd.Slide)
-                prefer = -MathF.Sign(Vector3.Dot(ConstructParts.DirVector(dd.Axis), along));
-            else
-                prefer = -MathF.Sign(Vector3.Dot(dd.Pivot - mid, along));
+            prefer = dd.Slide ? -MathF.Sign(Vector3.Dot(ConstructParts.DirVector(dd.Axis), along)) : -MathF.Sign(Vector3.Dot(dd.Pivot - foot, along));
             if (prefer == 0)
                 prefer = 1;
         }
-        // Into the room: the wall's side towards the room's middle.
-        float wall = acrossX ? mid.X : mid.Z, centre = (float)(acrossX ? (box[0] + box[1]) * 0.5 : (box[4] + box[5]) * 0.5);
-        var into = (centre >= wall ? 1f : -1f) * (acrossX ? Vector3.UnitX : Vector3.UnitZ);
         double a0 = acrossX ? box[4] : box[0], a1 = acrossX ? box[5] : box[1];
         foreach (var side in new[] { prefer, -prefer })
         {
-            var at = mid + along * side * (half + SwitchBeside);
+            var at = foot + along * side * (half + SwitchBeside - 0.1f); // (its clearance is 10 cm past the leaf's edge)
             var u = Vector3.Dot(at, along);
             if (u < a0 + 0.1 || u > a1 - 0.1)
                 continue;
-            at = acrossX ? at with { X = wall } : at with { Z = wall };
-            at += into * (0.06f + 0.012f); // (out of the wall's thickness, a plate's half depth proud of its face)
+            at = acrossX ? at with { X = (float)wall } : at with { Z = (float)wall };
+            at += into * (0.06f + 0.012f); // (in from the room's box past its shell's lining, a plate's half depth proud of it)
             at.Y = (float)box[2] + SwitchUp;
             return (at, into);
         }
