@@ -52,6 +52,11 @@ then copy `OUT/wwwroot/index.html` and `OUT/wwwroot/_framework/*` (not `.br` or 
 `application/wasm`. File names carry a hash: remove the old ones (null) when they change. The game's own build leaves
 `tools/ship-designer` out (`Directory.Build.props`).
 
+The page's session answers with deltas (`DesignSession.Deltas`, Phase 3 b, 2026-11-28): a keyed mesh goes as base64 buffers
+(`"pb"` float32 positions, `"cb"` colour bytes), and a mesh the last answer carried as `{"k"}` alone; the page fills it from what
+it kept (`index.html` `inflate`) and asks `Full()` when it lacks one. An unchanged Zero Day scene is 22 KB, not 3 MB. The game's
+own editor and the dev checks read the plain form.
+
 ## The Ship Designer Console (Sean, 2026-11-28)
 
 A placeable desk (Launch and landing, `Constructs/Parts/ShipDock/ShipDesignerConsole.json`, made by `ShipDockParts.cs`, `"shipDesigner": true`).
@@ -78,7 +83,14 @@ is in `DesignParts.cs` (the bill of materials):
   wall nearest the drop point at its height over the floor, or on its ceiling or floor (turned 90 degrees: upright on a wall,
   across on a ceiling). Its strip is a lit run of its mesh (`DesignMesh.Glowing`): the designer and the page draw it unlit,
   and the game's design shader draws a vertex whose colour has alpha 0 unlit with bloom (a lit room's ceiling strips too). In
-  the game its element has no collider and holds lamps along the strip, one every 1.8 m (at most 14), always on.
+  the game its element has no collider and holds lamps along the strip, one a straight run (split past 6 m, at most 14), always on.
+- **Baked room light** (Karl, 2026-11-28, the doc "Ship lighting without hard limits"; `Source/Render/ShipLightBake.cs`): when a
+  design body's mesh is merged, every steady lamp (room strips and light bars, as lines) is baked on worker threads into a light
+  grid in the body's frame, 10 cm cells in bricks of 8, only the bricks that hold light kept (the Zero Day template: 149 lamps,
+  31 MB, about 40 s on the cloud's 2 cores). Rays go against the design's own mesh, so walls, furniture and shut doors shadow it,
+  and there is no cap on a room's lamps. The design shader reads it (`Lighting.Glsl` `ShipLight`) and leaves those lamps' live
+  copies out (they are still offered, marked, for people and loose parts). Baked again when a door settles. `--design-check NAME
+  --light-bake` times a bake; a window shot waits for one with `wait bake`.
 - **Interior pieces** (`DesignFurnishings.cs`, 2026-11-27): reactors, batteries, life support, tanks, containers, bunks,
   lockers, consoles, galley, heads, med bay, workshop, armoury and the jump drive, each drawn fresh after the game part named in
   its description. They share the seat's socket and placing (`DesignSeats.PlaceOf`): a free-standing one stands on its room's

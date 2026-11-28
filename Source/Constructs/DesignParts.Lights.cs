@@ -10,9 +10,9 @@ namespace CallOfSlop;
 /// <item><b>Lamps.</b> Every room with <see cref="Room.Lights"/> was pitch black in the game: the designer's interior draws its light strips
 /// unlit-bright, but nothing lit the room round them. Each lit room gets one hidden element, <c>room{n}.lights</c>, whose part holds the room's
 /// lamps (<see cref="ConstructPartDef.Lamps"/>, lit by <see cref="ConstructLamps"/> as a lined bay's are: always on for now, no switch). The
-/// lamps stand where the designer's own ceiling light strips are (<see cref="DesignScene.RoomInterior"/>'s glow mesh), one every
-/// <see cref="ConstructLamps.StripSpacing"/> along each strip and <see cref="ConstructLamps.StripDrop"/> under it, as
-/// <see cref="ConstructLamps.StripLamps"/> lights a catalogue ship's strips. A room whose interior is Off has no strips drawn: its lamps
+/// lamps stand where the designer's own ceiling light strips are (<see cref="DesignScene.RoomInterior"/>'s glow mesh), each a line along the
+/// strip's whole length (up to <see cref="BarRun"/>, then split evenly; Karl 2026-11-28: light from the whole bar, where it was one every
+/// 1.8 m before) <see cref="ConstructLamps.StripDrop"/> under it. A room whose interior is Off has no strips drawn: its lamps
 /// stand where the Clean interior would put them (the designer's same rule, asked for that room with its interior on).</item>
 /// <item><b>Names.</b> A design part's key (<c>Design (#hash) room10</c>) is no name for a player: <see cref="ShownName"/> gives "Zero Day -
 /// Bridge", a door's own name ("Airlock inner door"), and so on, for the look line.</item>
@@ -95,7 +95,7 @@ public static partial class DesignParts
 
     /// <summary>
     /// The lamps under a room's ceiling strips: the glow mesh's boxes (36 corners each, as DesignMesh.Box lays them) over the room's middle
-    /// height, a lamp every <see cref="ConstructLamps.StripSpacing"/> along each, <see cref="ConstructLamps.StripDrop"/> under it.
+    /// height, a line along each (up to <see cref="BarRun"/> a lamp), <see cref="ConstructLamps.StripDrop"/> under it.
     /// </summary>
     private static List<(Vector3 At, Vector3 Half)> CeilingLamps(ShipDesign d, Room r, DesignMesh glow, Vector3 up)
     {
@@ -119,15 +119,20 @@ public static partial class DesignParts
             var along = MathF.Abs(flat.X) >= MathF.Max(MathF.Abs(flat.Y), MathF.Abs(flat.Z)) ? Vector3.UnitX : MathF.Abs(flat.Z) >= MathF.Abs(flat.Y) ? Vector3.UnitZ : Vector3.UnitY;
             var len = MathF.Abs(Vector3.Dot(size, along));
             var under = centre - up * (MathF.Abs(Vector3.Dot(size, up)) * 0.5f + ConstructLamps.StripDrop);
-            var n = Math.Max(1, (int)MathF.Round(len / ConstructLamps.StripSpacing));
+            // (lines end to end over the strip's whole length, each up to BarRun: Karl 2026-11-28, light from the whole strip)
+            var n = Math.Max(1, (int)MathF.Ceiling(len / (float)BarRun - 1e-4f));
             for (var k = 0; k < n && lamps.Count < MaxRoomLamps; k++)
-                lamps.Add((under + along * (((k + 0.5f) / n - 0.5f) * len), along * (len / n * 0.5f))); // (each a line over its share of the strip)
+                lamps.Add((under + along * (((k + 0.5f) / n - 0.5f) * len), along * (len / n * 0.5f)));
         }
         return lamps;
     }
 
-    /// <summary>The most lamps one light bar holds (a 24 m bar's, one every <see cref="ConstructLamps.StripSpacing"/>).</summary>
+    /// <summary>The most lamps one light bar holds (a bar laid round a curving hull: one per straight stretch).</summary>
     public const int MaxBarLamps = 14;
+
+    /// <summary>The longest one lamp of a light bar runs (Karl 2026-11-28: each lamp lights along its whole length, so a straight room bar
+    /// is one lamp up to this; past it the run is split evenly, so a lamp's shadow, cast from its middle, stays near what it lights).</summary>
+    public const double BarRun = 6.0;
 
     /// <summary>
     /// A light bar's element (DesignLightBars, Karl 2026-11-27): its part holds lamps along its strip in its colour at its brightness, always on
@@ -138,7 +143,7 @@ public static partial class DesignParts
     {
         e.Hulls = [];
         e.NoCollider = true;
-        var lamps = DesignLightBars.Lamps(d, p, ConstructLamps.StripSpacing, MaxBarLamps);
+        var lamps = DesignLightBars.Lamps(d, p, BarRun, MaxBarLamps);
         if (lamps.Count == 0)
             return;
         var at = new Vector3[lamps.Count];

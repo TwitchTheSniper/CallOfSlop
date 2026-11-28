@@ -64,6 +64,14 @@ public static class ConstructLamps
     // (a strip's half length along it and its face, in the world: zero for a point lamp)
     private static readonly Vector3[] BestHalf = new Vector3[Most], BestFace = new Vector3[Most];
 
+    // (a kept lamp baked into its ship's light grid: it lights the design mesh from there alone, so the frame's live copy is marked for
+    // the design shader to leave out, and lights only people and loose parts: ShipLightBake.cs, Lighting.Glsl SHIP_SKIP)
+    private static readonly bool[] BestBaked = new bool[Most];
+    private static bool _offerBaked;
+
+    /// <summary>This frame's lamp strength (by day <see cref="Strength"/>, more in the dark): what a baked ship grid's light is drawn at.</summary>
+    public static float FrameStrength = Strength;
+
     /// <summary>Lamps lit this frame and lamps in reach (the F9 window and the smoke log).</summary>
     public static int LastLit, LastNear;
 
@@ -79,6 +87,7 @@ public static class ConstructLamps
         var dark = Math.Clamp(Dark, 0f, 1f);
         float reach = Reach + (DarkReach - Reach) * dark, range = Range + (DarkRange - Range) * dark, strength = Strength + (DarkStrength - Strength) * dark;
         _range = range;
+        FrameStrength = strength;
         foreach (var c in world.Bodies)
         {
             if (c.SpaceAway != 0)
@@ -92,6 +101,7 @@ public static class ConstructLamps
             if (Vector3.DistanceSquared(c.WorldCom, eye) > far * far)
                 continue; // (every part is within Radius of the centre of mass: a 200 m works is lit at its far end too)
             var rot = blendTicks ? Quaternion.Slerp(c.PrevRot, c.Rot, alpha) : c.Rot;
+            var baked = c.HasDesign && ConstructRender.ShipLightBaked(c);
             foreach (var i in c.LampParts)
             {
                 ref var p = ref c.Parts[i];
@@ -106,6 +116,7 @@ public static class ConstructLamps
                 }
                 var sub = 0;
                 var lines = d.LampLines.Length == d.Lamps.Length ? d.LampLines : null; // (a design room's or light bar's lamps are strips)
+                _offerBaked = baked && lines != null && DesignParts.IsDesign(d) && c.MoveSeg(p.Seg) == 0; // (as ShipLightBake.Gather takes them)
                 for (var l = 0; l < d.Lamps.Length; l++)
                 {
                     var (at, colour) = d.Lamps[l];
@@ -114,6 +125,7 @@ public static class ConstructLamps
                     else
                         Offer(c, i, sub++, at, colour, pos, rot, eye, keep, reach, ref n);
                 }
+                _offerBaked = false;
                 // (a ship's light strips go out with its power; a hull with no battery keeps them, as they glow; a lined bay's lamps already light its panels)
                 if (d.Lamps.Length == 0 && (!c.HasBattery || c.PowerOn))
                     foreach (var s in StripLamps(d))
@@ -150,7 +162,7 @@ public static class ConstructLamps
                 var r = own ? BestRange[k] : range; // (a long lamp keeps its own throw by day and at dusk: it already lights its floor)
                 var col = BestCol[k] * (strength * BestStrength[k] * fade);
                 if (BestFace[k] != Vector3.Zero)
-                    LightGrid.AddStrip(BestPos[k], col, r, BestFace[k], BestHalf[k]); // (a strip: its room side only, along its length)
+                    LightGrid.AddStrip(BestPos[k], col, r, BestFace[k], BestHalf[k], BestBaked[k]); // (a strip: its room side only, along its length)
                 else if (BestCos[k] >= -1f)
                 {
                     LightGrid.AddDynamic(BestPos[k], col, r, BestDir[k], BestCos[k]);
@@ -282,6 +294,18 @@ public static class ConstructLamps
         // from its beam's axis (a pendant 21 m up lights the floor round you), anything else that much nearer. Not plainly by its extra range:
         // a hall of pendants 25 m off then outranked a cabin's own lamps beside the eye (merge review).
         var dist = Vector3.Distance(world, eye);
+        Vector3 stripHalf = default, stripFace = default;
+        if (face != Vector3.Zero)
+        {
+            // (a strip's line and face in the world: turned as the lamp's point is; it counts by the eye's distance from its nearest point,
+            // so a whole bar 20 m long is as near as its near end: Karl 2026-11-28, light from the whole bar)
+            Vector3 h = Rot24.Apply(p.Rot, half), f = Rot24.Apply(p.Rot, face);
+            stripHalf = still ? Vector3.Transform(h, rot) : c.SegToWorld(p.Seg, rest + h) - world;
+            stripFace = Vector3.Normalize(still ? Vector3.Transform(f, rot) : c.SegToWorld(p.Seg, rest + f) - world);
+            var hh = stripHalf.LengthSquared();
+            if (hh > 1e-6f)
+                dist = Vector3.Distance(eye, world + stripHalf * Math.Clamp(Vector3.Dot(eye - world, stripHalf) / hh, -1f, 1f));
+        }
         var seeT = 0f;
         if (light != null && light.LightRange > _range)
         {
@@ -306,7 +330,7 @@ public static class ConstructLamps
         {
             (BestD[k], BestPos[k], BestCol[k]) = (BestD[k - 1], BestPos[k - 1], BestCol[k - 1]);
             (BestRange[k], BestStrength[k], BestCos[k], BestDir[k], BestBodyDir[k], BestSeeT[k]) = (BestRange[k - 1], BestStrength[k - 1], BestCos[k - 1], BestDir[k - 1], BestBodyDir[k - 1], BestSeeT[k - 1]);
-            (BestHalf[k], BestFace[k]) = (BestHalf[k - 1], BestFace[k - 1]);
+            (BestHalf[k], BestFace[k], BestBaked[k]) = (BestHalf[k - 1], BestFace[k - 1], BestBaked[k - 1]);
             (BestBody[k], BestPart[k], BestSub[k], BestLocal[k], BestBodyPos[k], BestRot[k]) = (BestBody[k - 1], BestPart[k - 1], BestSub[k - 1], BestLocal[k - 1], BestBodyPos[k - 1], BestRot[k - 1]);
         }
         (BestD[at], BestPos[at], BestCol[at]) = (dist, world, colour);
@@ -315,14 +339,7 @@ public static class ConstructLamps
         BestCos[at] = -2f;
         BestDir[at] = BestBodyDir[at] = default;
         BestSeeT[at] = 0f;
-        BestHalf[at] = BestFace[at] = default;
-        if (face != Vector3.Zero)
-        {
-            // (a strip's line and face in the world: turned as the lamp's point is)
-            Vector3 h = Rot24.Apply(p.Rot, half), f = Rot24.Apply(p.Rot, face);
-            BestHalf[at] = still ? Vector3.Transform(h, rot) : c.SegToWorld(p.Seg, rest + h) - world;
-            BestFace[at] = Vector3.Normalize(still ? Vector3.Transform(f, rot) : c.SegToWorld(p.Seg, rest + f) - world);
-        }
+        (BestHalf[at], BestFace[at], BestBaked[at]) = (stripHalf, stripFace, _offerBaked);
         if (light is { LightCone: > 0f })
         {
             var bodyDir = Rot24.Apply(p.Rot, light.LightDir);

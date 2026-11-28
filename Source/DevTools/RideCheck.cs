@@ -14,9 +14,9 @@ public static class RideCheck
     public static int Cli(string[] args)
     {
         string Arg(string name, string def) => args.SkipWhile(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() ?? def;
-        var names = Arg("--ride-check", "Rust Bucket,Zero Day Frigate,Magpie Mining Ship");
+        var names = Arg("--ride-check", "Zero Day Frigate,Shuttle");
         if (names.StartsWith("--"))
-            names = "Rust Bucket,Zero Day Frigate,Magpie Mining Ship";
+            names = "Zero Day Frigate,Shuttle";
         var speed = float.Parse(Arg("--speed", "10"), System.Globalization.CultureInfo.InvariantCulture);
         var turn = float.Parse(Arg("--turn", "10"), System.Globalization.CultureInfo.InvariantCulture) * MathF.PI / 180f;
         var spots = int.Parse(Arg("--spots", "8"));
@@ -36,7 +36,7 @@ public static class RideCheck
             LooseSpeeds = Arg("--speeds", args.Any(a => a.Equals("--speed", StringComparison.OrdinalIgnoreCase)) ? Arg("--speed", "10") : "0,60,120,200")
                 .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
                 .Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            if (names == "Rust Bucket,Zero Day Frigate,Magpie Mining Ship")
+            if (names == "Zero Day Frigate,Shuttle")
                 names += ",4x4 Truck";
         }
         var bad = HeldOnly || LooseOnly ? 0 : Lift(speed);

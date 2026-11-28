@@ -411,7 +411,7 @@ public sealed partial class Game
 
     private static string BreakdownCost() => Breakdowns.Current is { RepairCost: > 0 } t ? $"{t.RepairCost} {t.RepairMaterial}" : "free";
 
-    private static readonly string[] BreakdownShips = ["Rust Bucket ", "Magpie ", "Zero Day "]; // (the shipped ships' names, off the front of their parts' names)
+    private static readonly string[] BreakdownShips = ["Zero Day "]; // (the shipped ship's name, off the front of their parts' names)
 
     /// <summary>Where a part is on its ship, for people: "port drive", "forward starboard lift jet", "aft drive core".</summary>
     private static string BreakdownWhere(Construct c, int part)

@@ -45,7 +45,7 @@ public static class StressCheck
         var wrecks = int.Parse(Arg("--wrecks", "300"), inv);
         var haulers = int.Parse(Arg("--haulers", "20"), inv);
         var wreckNames = Arg("--wreck", "Cargo Pod,Cargo Rack,Limpet").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        var haulerName = Arg("--hauler", "Dray Container Hauler");
+        var haulerName = Arg("--hauler", "Shuttle");
         var alt = float.Parse(Arg("--alt", "1500"), inv);
         var seconds = int.Parse(Arg("--seconds", "30"), inv);
         var every = Math.Max(1, int.Parse(Arg("--every", "5"), inv));
@@ -67,7 +67,7 @@ public static class StressCheck
         var w = new ConstructWorld();
         var centre = planet.Center;
         if (args.Contains("--cruise-path"))
-            return CruisePath(w, planet, Arg("--hauler", "Dray Container Hauler"), float.Parse(Arg("--alt", "200"), inv), float.Parse(Arg("--speed", "120"), inv), seconds);
+            return CruisePath(w, planet, Arg("--hauler", "Shuttle"), float.Parse(Arg("--alt", "200"), inv), float.Parse(Arg("--speed", "120"), inv), seconds);
         // The orbits: about the planet's axis, in its equator's plane, from the ground's height under the map's origin.
         var groundR = (ConstructWorld.Ground(World.Query, 0, 0) - centre).Length();
         var axis = Vector3.Normalize(planet.Axis == Vector3.Zero ? Vector3.UnitY : planet.Axis);
