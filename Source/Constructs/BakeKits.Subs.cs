@@ -66,7 +66,70 @@ public static partial class BakeKits
             return null;
         WarmSubs();
         lock (Gate)
-            return SubsByKey.GetValueOrDefault(key);
+            return SubsByKey.GetValueOrDefault(key) ?? SlicedSub(key);
+    }
+
+    private static readonly Dictionary<string, SubKit?> Sliced = new(StringComparer.Ordinal); // by key: a sliced design's deck pieces (null: a baked key that isn't one)
+
+    /// <summary>
+    /// A baked key's sub-kit when its design is a ship slicer deck piece (null: it isn't, or its design hasn't come): a group of deck strips,
+    /// every subpart a Laser Cutter's cut plate or a plain extruded plate (GameSandboxSliceDecks.cs). Worked out from the
+    /// design the first time it is asked for, on every peer alike, and kept (a design is never forgotten in a run). Under <see cref="Gate"/>.
+    /// </summary>
+    private static SubKit? SlicedSub(string key)
+    {
+        if (Sliced.TryGetValue(key, out var have))
+            return have;
+        if (key.Length < BakedParts.Prefix.Length + 2 || !key.EndsWith(')') || BakedParts.Find(key[BakedParts.Prefix.Length..^1]) is not { } design)
+            return null; // (not yet: the design may still come)
+        var sub = SlicedSubOf(key, design);
+        Sliced[key] = sub;
+        return sub;
+    }
+
+    /// <summary>The name a plain extruded plate's key starts with (a deck strip with no hull end to cut).</summary>
+    public const string PlatePrefix = Extrusion.Prefix + "plate ";
+
+    /// <summary>Is this design a ship slicer deck piece's: two or more plates, each a Laser Cutter's cut plate or a plain extruded plate (a middle piece of a deck has no hull end to cut)?</summary>
+    public static bool IsSlicedDesign(BakedParts.Design design)
+    {
+        foreach (var sb in design.Subs)
+            if (!(sb.Name.StartsWith(HullLoft.CutPlatePrefix, StringComparison.Ordinal) && HullLoft.IsCutName(sb.Name))
+                && !(sb.Name.StartsWith(PlatePrefix, StringComparison.Ordinal) && Extrusion.ParseKey(sb.Name) is not null))
+                return false;
+        return design.Subs.Length >= 2;
+    }
+
+    private static SubKit? SlicedSubOf(string key, BakedParts.Design design)
+    {
+        if (!IsSlicedDesign(design))
+            return null;
+        var pieces = new Piece[design.Subs.Length];
+        var group = new (ConstructPartDef Def, Vector3 Pos, byte Rot, uint Paint, string Finish)[pieces.Length];
+        for (var i = 0; i < pieces.Length; i++)
+        {
+            var sb = design.Subs[i];
+            pieces[i] = sb.Name.StartsWith(Extrusion.Prefix, StringComparison.Ordinal) && Extrusion.ParseKey(sb.Name) is { } ek
+                ? new Piece(ek, sb.Pos, sb.Rot, sb.Paint, sb.Finish)
+                : new Piece(default, sb.Pos, sb.Rot, sb.Paint, sb.Finish, sb.Name);
+            if (pieces[i].Def is not { } pd)
+            {
+                Console.WriteLine($"[bake kits] REFUSED the sliced deck piece {key}: its strip {sb.Name} can't be made");
+                return null;
+            }
+            group[i] = (pd, sb.Pos, sb.Rot, sb.Paint, sb.Finish);
+        }
+        var text = BakedParts.DesignText(group, out var origin);
+        if (BakedParts.HashOf(text) != design.Hash)
+        {
+            Console.WriteLine($"[bake kits] REFUSED the sliced deck piece {key}: its strips don't give back its design");
+            return null;
+        }
+        var (lo, hi) = Bounds(pieces, 0, pieces.Length, null);
+        var size = hi - lo;
+        var sub = new SubKit { Key = key, Hash = design.Hash, Text = design.Text, Pieces = pieces, Origin = origin, Size = size, Oven = MakerRoutes.HearthFor(size) };
+        Console.WriteLine(FormattableString.Invariant($"[bake kits] {key}: a sliced deck piece of {pieces.Length} strips, {size.X:0.#} x {size.Y:0.##} x {size.Z:0.#} m, for the {MakerRoutes.OvenName(sub.Oven)}"));
+        return sub;
     }
 
     /// <summary>The sub-kit a part is (a baked part whose key is one), or null. Allocates nothing.</summary>

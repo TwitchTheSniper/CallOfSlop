@@ -139,6 +139,9 @@ public static partial class ConstructStation
                 continue;
             if (bp.Steps[s].On == k || HangsOn(bp, s, k))
                 continue; // (it hangs on this step: it can't go first, so it never holds this one back, or the two would wait for each other)
+            if (j.StepKind[s] is var sk and >= 0 && sk < j.KindDef.Length && ConstructParts.Get(j.KindDef[sk]) is { } sd
+                && (BakedParts.IsBaked(sd) || sd.IsNamedRuntime && (sd.Name.StartsWith(HullLoft.CutPlatePrefix, StringComparison.Ordinal) || sd.Name.StartsWith(BakeKits.PlatePrefix, StringComparison.Ordinal))))
+                continue; // (a baked sub-assembly, or a deck's lone plate, is set in whole from above, no arm reaching in under: a ship slicer's deck piece under a skin band held the band on the oven's roll-out pad, so the deck it waited for could never roll out onto it, 2026-11-28)
             var e = j.StepFoot[s];
             if (e.X < f.Z - 0.05f && e.Z > f.X + 0.05f && e.Y < f.W - 0.05f && e.W > f.Y + 0.05f)
                 return true;
@@ -639,6 +642,8 @@ public static partial class ConstructStation
                         continue;
                     pick = from == -1 ? new Vector3(docks[0].Mid.X, 1.2f, docks[0].Mid.Y) : pq;
                 }
+                if (!Lifts(rc, g, pick ?? place, place))
+                    continue; // (its arm can't lift the piece over both ends from where it can stand: Plan would find no trip for it)
                 var via = pick is { } pp ? new Vector2(pp.X, pp.Z) : new Vector2(place.X, place.Z);
                 var cost = (Vector2.Distance(at, via) + Vector2.Distance(via, new Vector2(place.X, place.Z))) / rc.Speed + 10f
                     + StationRovers.ClassPenalty * Math.Abs(docks[a].Cls - want);
@@ -674,6 +679,19 @@ public static partial class ConstructStation
     }
 
     public const int BlockedLooks = 4; // blocked plans (each up to PlanTries clash checks) one look may make before it waits for the next
+    /// <summary>
+    /// Can a rover of this class, standing where it may by each end, lift a piece clear of both (Plan's least carry height, 0.3 m over the
+    /// higher end, within the arm's top at each stand)? A Medium rover 8 m off a far pad's piece couldn't lift it to a 9.1 m skin band: the
+    /// station chose it as the best rover again and again and the step never went on, though a bigger rover could have taken it (2026-11-28).
+    /// </summary>
+    private static bool Lifts(in RoverClass rc, in StationRovers.Ground g, Vector3 src, Vector3 place)
+    {
+        var need = MathF.Max(src.Y, place.Y) + 0.3f;
+        var s1 = StationRovers.StandFor(g, rc, src);
+        var s2 = StationRovers.StandFor(g, rc, place);
+        return StationRovers.MaxUp(rc, Vector2.Distance(s1, new Vector2(src.X, src.Z))) >= need && StationRovers.MaxUp(rc, Vector2.Distance(s2, new Vector2(place.X, place.Z))) >= need;
+    }
+
     private const int PlanOk = 0, PlanNoReach = 1, PlanBlocked = 2;
     public const int PlanShifts = 6; // stands slid along the lane at once (1 to 3 rover widths each way), before any later start
     public const int PlanTries = 48, PlanTriesMany = 24; // clash checks one plan may make: the slides, then later starts (more than 4 rovers: fewer, each costs more)

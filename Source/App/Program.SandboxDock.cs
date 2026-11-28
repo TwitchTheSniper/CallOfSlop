@@ -118,9 +118,10 @@ public static unsafe partial class Program
             return;
         Ui.ShipDesignerSendPieces = null;
         string? bp, why;
+        var said = "";
         try
         {
-            bp = ShipDesigner.DesignSlice.Blueprint(ShipDesigner.ShipDesign.FromJson(json), out why);
+            bp = SliceDecks.Blueprint(ShipDesigner.ShipDesign.FromJson(json), out why, out said); // (the skin and the deck pieces: GameSandboxSliceDecks.cs)
         }
         catch (Exception e)
         {
@@ -132,8 +133,8 @@ public static unsafe partial class Program
             g.SandboxSay($"Nothing sent: {why}", 5);
             return;
         }
-        if (why.Length > 0)
-            g.SandboxSay(why, 5);
+        if (why.Length > 0 || said.Length > 0)
+            g.SandboxSay(why.Length > 0 && said.Length > 0 ? $"{why}; {said}" : why + said, 5);
         g.SandboxSlicePiecesSend(body, part, bp);
     }
 

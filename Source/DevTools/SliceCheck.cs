@@ -4,7 +4,7 @@ using CallOfSlop.ShipDesigner;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--slice-check [NAME|FILE] [--dir h|v] [--size M] [--snap on|off] [--limit oven|ovenXL|section]</c> (DesignSlice.cs; Sean, 2026-11-28):
+/// <c>--slice-check [NAME|FILE] [--dir h|v] [--size M] [--snap on|off] [--limit oven|ovenXL|section] [--deck-piece M]</c> (DesignSlice.cs; Sean, 2026-11-28):
 /// a ship design sliced into production pieces headless: a designer template, a kept design by name or a design file (default the Zero
 /// Day template). Prints the pieces' count, their sizes and the smallest machine each fits, the ones too big for the chosen largest piece,
 /// and every key the game's Hull Section reader refuses (each key made into its part, as the works would). Writes the sliced blueprint to
@@ -39,6 +39,7 @@ public static class SliceCheck
         if (Arg("--length") is { } ln && double.TryParse(ln, NumberStyles.Float, CultureInfo.InvariantCulture, out var len)) d.Slice.Length = SliceSettings.ClampLength(len);
         if (Arg("--joints") is { } jn) d.Slice.Joints = jn == "parallel" ? "parallel" : "stagger";
         if (Arg("--limit") is { } lim && SliceSettings.Limits.Contains(lim)) d.Slice.Limit = lim;
+        if (Arg("--deck-piece") is { } dp && double.TryParse(dp, NumberStyles.Float, CultureInfo.InvariantCulture, out var dpl)) d.Slice.DeckPiece = Math.Clamp(dpl, 0, SliceSettings.MaxDeckPiece);
 
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var r = DesignSlice.Slice(d);
@@ -120,7 +121,9 @@ public static class SliceCheck
                 File.WriteAllText(dpath, db);
             Console.WriteLine($"[slice] {deckMade} deck strips made; deck {r.Decks[0].Deck + 1}'s blueprint {(db == null ? "not made: " + dwhy : dpath)}; first strip: {r.Decks[0].Key}");
         }
-        var bp = DesignSlice.Blueprint(d, out var bwhy);
+        var bp = SliceDecks.Blueprint(d, out var bwhy, out var dsaid); // (as "Send pieces to works" sends it: the skin and the deck pieces)
+        if (dsaid.Length > 0)
+            Console.WriteLine($"[slice] decks for the works: {dsaid}");
         var path = Path.Combine(AppContext.BaseDirectory, "slice-check.json");
         if (bp != null)
             File.WriteAllText(path, bp);

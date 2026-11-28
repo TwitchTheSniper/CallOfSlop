@@ -37,7 +37,7 @@ public static partial class ConstructStation
         for (var i = 0; i < net.MachineN; i++)
         {
             var m = net.Machines[i];
-            if (c.DefOf(m) is not { IsPanelFormer: true, IsLaserCutter: false } || WorkOrders.Refusal(world, c, m, o) != null)
+            if (!c.DefOf(m).IsPanelFormer || WorkOrders.Refusal(world, c, m, o) != null) // (a former's skin or a Laser Cutter's cut plate: its refusal says which)
                 continue;
             if (ConstructLogisticsPlan.Leads(c, m, t))
                 return true;

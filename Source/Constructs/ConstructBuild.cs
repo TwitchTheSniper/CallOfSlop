@@ -695,6 +695,9 @@ public static class ConstructBuild
         return list;
     }
 
+    /// <summary>The most baked designs a blueprint's "bakedDesigns" carries.</summary>
+    public const int MaxBakedDesigns = 256;
+
     public static Blueprint ParseBlueprint(string json, string file)
     {
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
@@ -888,6 +891,14 @@ public static class ConstructBuild
                 case "shipDesigns":
                     DesignParts.ReadBlueprintBlock(p.Value, file); // (ahead of "steps": the design parts they name are made from these)
                     break;
+                case "bakedDesigns":
+                    // (ahead of "steps": the baked parts they name are made from these; the ship slicer's deck pieces, GameSandboxSliceDecks.cs)
+                    if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() > MaxBakedDesigns)
+                        throw new ConstructPartException($"{file}: \"bakedDesigns\" is a list of at most {MaxBakedDesigns} baked designs' texts");
+                    foreach (var dt in p.Value.EnumerateArray())
+                        if (dt.ValueKind != JsonValueKind.String || BakedParts.Register(dt.GetString() ?? "") is null)
+                            throw new ConstructPartException($"{file}: \"bakedDesigns\": a design that can't be read ({BakedParts.LastRefusal})");
+                    break;
                 case "packed":
                     bp.Packed = SubBlueprints.ParsePacked(p.Value, file);
                     break;
@@ -898,7 +909,7 @@ public static class ConstructBuild
                         bp.Bill.Add(ConstructBill.ParseLine(bl, file, bp.Bill.Count));
                     break;
                 default:
-                    throw new ConstructPartException($"{file}: unknown key \"{p.Name}\" (format, name, description, group, id, version, exactLinks, steps, uses, module, packed, wires, links, connectors, cargo, loot, stored, bill)");
+                    throw new ConstructPartException($"{file}: unknown key \"{p.Name}\" (format, name, description, group, id, version, exactLinks, bakedDesigns, steps, uses, module, packed, wires, links, connectors, cargo, loot, stored, bill)");
             }
         if (bp.Name.Length == 0 || bp.Name.Any(c => c < 32 || c > 126))
             throw new ConstructPartException($"{file}: \"name\" must be plain ASCII text");

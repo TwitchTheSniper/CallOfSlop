@@ -82,6 +82,7 @@ public sealed partial class Game
         if (PlayerBlueprints.Write(name, text) is { } unsaved)
             return $"the sliced blueprint couldn't be kept: {unsaved}";
         Console.WriteLine($"[slice] player {p.Id} sent \"{name}\" ({steps} pieces, {text.Length} bytes)");
+        KeepSlicedDesigns(text);
         var why = "no Building Station you may use is free";
         foreach (var (c, t) in StationsNear(p.Position))
         {
@@ -97,6 +98,17 @@ public sealed partial class Game
         }
         SandboxHands.Notices.Add((p.Id, $"{name} kept among the blueprints ({why}): start it at a Building Station"));
         return null;
+    }
+
+    /// <summary>Server: a sliced blueprint's deck piece designs kept in the world (every peer and the save get them, ahead of its bodies).</summary>
+    private void KeepSlicedDesigns(string text)
+    {
+        using var doc = JsonDocument.Parse(text);
+        if (!doc.RootElement.TryGetProperty("bakedDesigns", out var bd))
+            return;
+        foreach (var t in bd.EnumerateArray())
+            if (BakedParts.Register(t.GetString() ?? "") is { } hash)
+                Constructs.KeepBaked(hash);
     }
 
     /// <summary>The Building Stations of the world, nearest <paramref name="from"/> first.</summary>
@@ -115,6 +127,11 @@ public sealed partial class Game
     /// Why a sent text isn't a sliced design's blueprint (null: it is): its format, a name ending "(sliced)" that a blueprint may have, and
     /// only plain hull skins as its steps (read by name: no part is made here, the station's job reads it off the game thread).
     /// </summary>
+    /// <summary>Is this key a deck strip's: a Laser Cutter's cut plate or a plain extruded plate (read by name)?</summary>
+    private static bool IsDeckStrip(string key) =>
+        key.StartsWith(HullLoft.CutPlatePrefix, StringComparison.Ordinal) && HullLoft.IsCutName(key)
+        || key.StartsWith(BakeKits.PlatePrefix, StringComparison.Ordinal) && Extrusion.ParseKey(key) is not null;
+
     public static string? SliceRefusal(string text, out string name, out int steps)
     {
         name = "";
@@ -132,11 +149,27 @@ public sealed partial class Game
                 return $"the name \"{name}\": {badName}";
             if (!root.TryGetProperty("steps", out var st) || st.ValueKind != JsonValueKind.Array || st.GetArrayLength() == 0)
                 return "the sliced design has no pieces";
+            // (its deck pieces' designs, GameSandboxSliceDecks.cs: only groups of deck strips)
+            var known = new HashSet<string>(StringComparer.Ordinal);
+            if (root.TryGetProperty("bakedDesigns", out var bd))
+            {
+                if (bd.ValueKind != JsonValueKind.Array || bd.GetArrayLength() > ConstructBuild.MaxBakedDesigns)
+                    return "the sliced design's deck pieces can't be read";
+                foreach (var t in bd.EnumerateArray())
+                {
+                    if (t.ValueKind != JsonValueKind.String || BakedParts.Read(t.GetString() ?? "") is not { } design)
+                        return $"a deck piece's design can't be read ({BakedParts.LastRefusal})";
+                    if (!BakeKits.IsSlicedDesign(design))
+                        return "a sliced design's deck pieces are deck strips only";
+                    known.Add(BakedParts.KeyOf(design.Hash));
+                }
+            }
             foreach (var s in st.EnumerateArray())
             {
                 if (s.ValueKind != JsonValueKind.Object || !s.TryGetProperty("part", out var pt) || pt.ValueKind != JsonValueKind.String
-                    || pt.GetString() is not { } key || key.Length > ConstructParts.MaxRuntimeName || !HullLoft.IsPlainSectionName(key))
-                    return "a sliced design's pieces are plain hull skins only";
+                    || pt.GetString() is not { } key || key.Length > ConstructParts.MaxRuntimeName
+                    || !HullLoft.IsPlainSectionName(key) && !known.Contains(key) && !IsDeckStrip(key))
+                    return "a sliced design's pieces are plain hull skins and deck strips only";
                 steps++;
             }
             if (steps >= ushort.MaxValue)
