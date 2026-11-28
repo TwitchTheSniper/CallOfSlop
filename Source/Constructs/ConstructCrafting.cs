@@ -1738,9 +1738,10 @@ public static class ConstructCrafting
                     var cnt = r.U16();
                     var nm = r.Text(ConstructParts.MaxRuntimeName);
                     var sub = nm.StartsWith(BakedParts.Prefix, StringComparison.Ordinal);
-                    if (!HullLoft.IsFormedName(nm) && !HullLoft.IsCutName(nm) && !Pressed.IsName(nm) && !AssembledParts.IsName(nm) && !sub)
+                    var skin = BakeKits.IsSkinName(nm);
+                    if (!HullLoft.IsFormedName(nm) && !HullLoft.IsCutName(nm) && !Pressed.IsName(nm) && !AssembledParts.IsName(nm) && !sub && !skin)
                         throw new MalformedPacketException("a bad panel order");
-                    o = new CraftOrder { What = new WorkOrder { Key = new ExtrusionKey(0, 0, 0, 0, mat, false, ExShape.Section), Part = AssembledParts.IsName(nm) ? (ushort)(AssembledParts.Def(nm)?.Id ?? ConstructParts.None) : sub ? (ushort)(BakeKits.SubOrder(nm, 1)?.Part ?? ConstructParts.None) : ConstructParts.None, Count = cnt, Name = nm } }; // (a sub-assembly by its baked key, protocol 489)
+                    o = new CraftOrder { What = new WorkOrder { Key = new ExtrusionKey(0, 0, 0, 0, mat, false, ExShape.Section), Part = AssembledParts.IsName(nm) ? (ushort)(AssembledParts.Def(nm)?.Id ?? ConstructParts.None) : sub ? (ushort)(BakeKits.SubOrder(nm, 1)?.Part ?? ConstructParts.None) : skin ? (ushort)(BakeKits.SkinOrder(BakeKits.SkinKey(nm)!, 1)?.Part ?? ConstructParts.None) : ConstructParts.None, Count = cnt, Name = nm } }; // (a skin bake by its skin's key, protocol 496) // (a sub-assembly by its baked key, protocol 489)
                     shape = 0;
                 }
                 else
@@ -1841,9 +1842,11 @@ public static class ConstructCrafting
                     var ncnt = r.U16();
                     var nm = r.Str();
                     var (nid, ngot, nasked, nsent) = (r.U16(), r.U16(), r.U16(), r.U16());
-                    var pressedWhat = Pressed.IsName(nm) ? WorkOrders.PressedOrder(nm, ncnt) : AssembledParts.Order(nm, ncnt) ?? BakeKits.SubOrder(nm, ncnt); // (a sub-assembly by its baked key too) // (a pressed part's order, Press phase 4; a rack or a design by its key)
+                    var pressedWhat = Pressed.IsName(nm) ? WorkOrders.PressedOrder(nm, ncnt) : AssembledParts.Order(nm, ncnt) ?? BakeKits.SubOrder(nm, ncnt) ?? (BakeKits.SkinKey(nm) is { } sk ? BakeKits.SkinOrder(sk, ncnt) : null); // (a skin bake by its skin's key: BakeKits.Skins.cs) // (a sub-assembly by its baked key too) // (a pressed part's order, Press phase 4; a rack or a design by its key)
                     if (ncnt is 0 or > WorkOrders.MaxCount || !HullLoft.IsFormedName(nm) && !HullLoft.IsCutName(nm) && pressedWhat == null || nm.Length > ConstructParts.MaxRuntimeName || q.Count >= MaxOrders)
                     {
+                        if (pressedWhat == null && BakeKits.IsSkinName(nm))
+                            Console.WriteLine($"[crafting] a saved line for {nm} is left out: its skin can't be made");
                         if (pressedWhat == null && nm.StartsWith(BakedParts.Prefix, StringComparison.Ordinal))
                             Console.WriteLine($"[crafting] a saved line for the sub-assembly {nm} is left out: this build splits no kit into it (BakeKits.Subs.cs)");
                         continue;

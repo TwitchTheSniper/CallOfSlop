@@ -21,6 +21,11 @@ public sealed partial class Game
     /// <summary>How far (m) a player may stand from a Ship Designer Console's desk to send its pieces (the client closes the designer at 6 m).</summary>
     public const float SliceConsoleReach = 8f;
 
+    /// <summary>The least time (ms) between two sends by one player.</summary>
+    private const long SliceEveryMs = 5000;
+
+    private readonly Dictionary<byte, long> _sliceSentAt = new(); // server: each player's last send (Environment.TickCount64)
+
     /// <summary>The suffix of a sliced design's blueprint name (DesignSlice.BlueprintName's).</summary>
     public const string SlicedSuffix = " (sliced)";
 
@@ -67,6 +72,11 @@ public sealed partial class Game
         }
         else
             return "pieces are sent from a Ship Designer Console or a Ship Docking Station";
+        // (one send each few seconds a player: each one writes a file into the host's blueprints)
+        var nowMs = Environment.TickCount64;
+        if (_sliceSentAt.TryGetValue(p.Id, out var last) && nowMs - last < SliceEveryMs)
+            return "the works are still taking your last pieces: send again in a few seconds";
+        _sliceSentAt[p.Id] = nowMs;
         if (SliceRefusal(text, out var name, out var steps) is { } bad)
             return bad;
         if (PlayerBlueprints.Write(name, text) is { } unsaved)
