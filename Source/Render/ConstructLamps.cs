@@ -102,6 +102,8 @@ public static class ConstructLamps
                 continue; // (every part is within Radius of the centre of mass: a 200 m works is lit at its far end too)
             var rot = blendTicks ? Quaternion.Slerp(c.PrevRot, c.Rot, alpha) : c.Rot;
             var baked = c.HasDesign && ConstructRender.ShipLightBaked(c);
+            if (c.HasDesign)
+                DesignLightSwitches.Step(c, ConstructRender.Now); // (its rooms' lights eased to their switches, once a frame)
             foreach (var i in c.LampParts)
             {
                 ref var p = ref c.Parts[i];
@@ -116,10 +118,14 @@ public static class ConstructLamps
                 }
                 var sub = 0;
                 var lines = d.LampLines.Length == d.Lamps.Length ? d.LampLines : null; // (a design room's or light bar's lamps are strips)
+                var tint = c.HasDesign && d.Lamps.Length > 0 ? DesignLightSwitches.Light(c, i) : Vector3.One; // (its room's switch: off, a fade, its colour and brightness)
+                if (tint == Vector3.Zero)
+                    continue;
                 _offerBaked = baked && lines != null && DesignParts.IsDesign(d) && c.MoveSeg(p.Seg) == 0; // (as ShipLightBake.Take takes them)
                 for (var l = 0; l < d.Lamps.Length; l++)
                 {
                     var (at, colour) = d.Lamps[l];
+                    colour *= tint;
                     if (lines != null)
                         Offer(c, i, sub++, at, colour, pos, rot, eye, keep, reach, ref n, null, lines[l].Half, lines[l].Face);
                     else

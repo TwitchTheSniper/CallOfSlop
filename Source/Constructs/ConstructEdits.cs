@@ -1329,6 +1329,7 @@ public sealed partial class ConstructEdits
                         return locked;
                     lp.State ^= 1;
                     break;
+                case CLogic.Toggle when DesignParts.IsDesign(d): // (a design room's light switch: F flips it, as a pulse into it does; DesignParts.Switches.cs)
                 case CLogic.Switch:
                 case CLogic.Cargo: // (a cargo volume: frozen or not)
                 case CLogic.Conveyor: // (a conveyor nothing is wired into: on or off)

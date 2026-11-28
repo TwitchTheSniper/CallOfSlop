@@ -40,6 +40,7 @@ public static partial class ConstructRender
         public int BrickAt;
         public bool BrickIndex, BakeFull = true;
         public int BakeDoors = int.MinValue, BakeDue = -1;
+        public ulong BakeLights; // (the room switches as last baked: DesignLightSwitches.Key)
     }
 
     /// <summary>A mesh of a design body that moves on its own: a moving segment's parts (Part -1), or one door part (or leaf).</summary>
@@ -80,8 +81,10 @@ public static partial class ConstructRender
                 (set.BakeDue, set.BakeFull) = (_designFrame, true); // (its light baked again, all of it: a part shot off, a split)
             }
         }
+        DesignLightSwitches.Step(c, Now); // (its rooms' switches: the strips' glow eased to them)
         BakeLight(gfx, c, set);
         gfx.ShipGrid(set.Grid, body, ConstructLamps.FrameStrength);
+        gfx.ShipGlow(DesignLightSwitches.Glows(c));
         var n = 0;
         if (set.Gpu is { } gpu)
         {
@@ -137,6 +140,7 @@ public static partial class ConstructRender
             n++;
         }
         gfx.ShipGrid(null, body, 0f);
+        gfx.ShipGlow(null);
         return n == 0 ? 0 : 1;
     }
 
@@ -222,10 +226,13 @@ public static partial class ConstructRender
         }
         if (set.AnyDoor && c.DoorMovingCount == 0 && set.BakeDoors != c.DoorPoseStamp && set.BakeDue < 0 && set.Ship != null)
             set.BakeDue = _designFrame + BakeSettleFrames;
+        var lights = DesignLightSwitches.Key(c);
+        if (lights != set.BakeLights && set.BakeDue < 0 && set.Ship != null)
+            set.BakeDue = _designFrame + 2; // (a room switched: its lamps out of the bake or back in)
         if (set.BakeDue < 0 || _designFrame < set.BakeDue || set.Baking != null || set.Filling != null || set.Bricks.Count > 0 || set.BrickIndex)
             return;
         var full = set.BakeFull || set.Ship == null;
-        (set.BakeDue, set.BakeDoors, set.BakeFull) = (-1, c.DoorPoseStamp, false);
+        (set.BakeDue, set.BakeDoors, set.BakeFull, set.BakeLights) = (-1, c.DoorPoseStamp, false, lights);
         if (ShipLightBake.Take(c, set.Snap, full))
             set.Baking = ShipLightBake.Start(set.Snap, full ? null : set.Ship);
     }

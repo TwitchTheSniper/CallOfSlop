@@ -5,7 +5,8 @@ namespace CallOfSlop;
 /// <summary>
 /// The design check's light bake (DesignCheck.cs): <c>--light-bake</c>. The body's room lamps baked whole as the renderer bakes them at
 /// spawn (ShipLightBake.cs; the log line has the cells, rays and time), then up to three doors moved one after another, each followed by
-/// the door's bake the renderer runs when a door settles (only what it changed), and the grid that leaves compared cell by cell with a
+/// the door's bake the renderer runs when a door settles (only what it changed), then up to two room light switches turned off (each with
+/// its bake), and the grid that leaves compared cell by cell with a
 /// whole bake of the doors as they are then. The doors go back as they were.
 /// </summary>
 public static partial class DesignCheck
@@ -41,7 +42,27 @@ public static partial class DesignCheck
             if (res.NeedFull)
                 r.Fail("a door's light bake asked for a whole bake");
         }
-        if (moved.Count > 0)
+        // Then up to two room light switches turned off, each followed by its bake (the room's lamps taken out).
+        var switches = new List<int>();
+        DesignLightSwitches.List(c, switches);
+        var flipped = new List<int>();
+        foreach (var sw in switches)
+        {
+            if (flipped.Count >= 2)
+                break;
+            ref var p = ref c.Parts[sw];
+            if (p.Out < 0.5f)
+                continue;
+            (p.Out, p.State) = (0f, (byte)(p.State & ~1));
+            flipped.Add(sw);
+            ShipLightBake.Take(c, snap, false);
+            var t = Stopwatch.StartNew();
+            var res = ShipLightBake.Local(ship, snap);
+            Console.WriteLine($"[design] light bake: switch {c.DefOf(sw).Name} off: {(res.NeedFull ? "needs a whole bake" : $"{res.Slots.Count} bricks to send, index {(res.Index ? "changed" : "kept")}")}, {t.Elapsed.TotalMilliseconds:0} ms");
+            if (res.NeedFull)
+                r.Fail("a switch's light bake asked for a whole bake");
+        }
+        if (moved.Count + flipped.Count > 0)
         {
             ShipLightBake.Take(c, snap, true);
             if (ShipLightBake.Full(snap) is not { } whole)
@@ -66,12 +87,14 @@ public static partial class DesignCheck
                             differ++;
                             worst = MathF.Max(worst, MathF.Abs(Lum(la) - Lum(lb)));
                         }
-                Console.WriteLine($"[design] light bake: after {moved.Count} door(s), the door bakes' grid against a whole bake: {differ:N0} of {cells:N0} lit cells differ, the most by {worst:0.###}");
+                Console.WriteLine($"[design] light bake: after {moved.Count} door(s) and {flipped.Count} switch(es), the local bakes' grid against a whole bake: {differ:N0} of {cells:N0} lit cells differ, the most by {worst:0.###}");
                 if (differ * 1000 > cells)
-                    r.Fail("the door bakes' grid differs from a whole bake's");
+                    r.Fail("the local bakes' grid differs from a whole bake's");
             }
             foreach (var (k, open) in moved)
                 ConstructDoors.Settle(c, k, open);
+            foreach (var sw in flipped)
+                (c.Parts[sw].Out, c.Parts[sw].State) = (1f, (byte)(c.Parts[sw].State | 1));
         }
     }
 

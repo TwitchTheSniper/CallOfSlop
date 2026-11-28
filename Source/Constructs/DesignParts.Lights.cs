@@ -82,6 +82,7 @@ public static partial class DesignParts
             {
                 Id = $"room{ri}.lights", Kind = "lights", Name = $"{DesignScene.Name(r)} lights", Fn = "roomlights", Kg = RoomLampKg,
                 BoxMin = mid - new Vector3(0.005f), BoxMax = mid + new Vector3(0.005f), NoCollider = true, // (hidden: the room's strips are its look)
+                LightRoom = ri,
             };
             LampsOf.AddOrUpdate(e, new RoomLamps([.. lamps.Select(l => l.At)], [.. lamps.Select(l => (l.Half, -up))], was == "Industrial" ? IndustrialLamp : CleanLamp));
             els.Add(e);
@@ -164,6 +165,8 @@ public static partial class DesignParts
         }
         var c = DesignMesh.Hex(p.Beam);
         e.Fn = "roomlights";
+        if (p.Kind == DesignLightBars.Room && DesignSeats.RoomOf(d, p) is { } room)
+            e.LightRoom = d.Rooms.IndexOf(room); // (its room's switch works it: DesignParts.Switches.cs)
         LampsOf.AddOrUpdate(e, new RoomLamps(at, lines, new Vector3(c.R, c.G, c.B) / 255f * (float)p.Bright));
     }
 
@@ -235,7 +238,7 @@ public static partial class DesignParts
             if (!IsDesign(di))
                 continue;
             ref var p = ref c.Parts[i];
-            var usable = di.Role == PartRole.Seat || di.Logic is CLogic.Button or CLogic.Switch or CLogic.Lever or CLogic.KeySwitch || KeepsUse(di) && ElementOf(di) is not ({ Kind: "lights" } or { Fn: "roomlights" });
+            var usable = di.Role == PartRole.Seat || di.Logic is CLogic.Button or CLogic.Switch or CLogic.Lever or CLogic.KeySwitch or CLogic.Toggle || KeepsUse(di) && ElementOf(di) is not ({ Kind: "lights" } or { Fn: "roomlights" });
             var room = !usable && ElementOf(di) is { Kind: "floor" };
             if (!usable && !room)
                 continue;

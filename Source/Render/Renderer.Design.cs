@@ -43,7 +43,12 @@ public sealed unsafe partial class Renderer
         public bool Ready; // (all of it sent: drawn)
     }
 
-    private int _dShipM = -1, _dShipQ = -1, _dShipN = -1, _dShipR = -1;
+    private int _dShipM = -1, _dShipQ = -1, _dShipN = -1, _dShipR = -1, _dGlow = -1;
+    private Vector3[]? _shipGlow;
+    private static readonly Vector3[] GlowOnes = [.. Enumerable.Repeat(Vector3.One, DesignParts.MaxLightGroups + 1)];
+
+    /// <summary>The design draws that follow light their strips by these room switch glow groups (null: all lit as built).</summary>
+    public void ShipGlow(Vector3[]? glow) => _shipGlow = glow;
     private ShipGridGpu? _shipGrid;
     private Matrix4x4 _shipM;
     private float _shipStrength;
@@ -275,6 +280,7 @@ public sealed unsafe partial class Renderer
                 uniform vec3 uOrigin;
                 uniform vec3 uCam;
                 uniform float uGlowAlpha;
+                uniform vec3 uGlow[63]; // (each room light switch's glow group: its tint times its level; 0 always one: DesignParts.Switches.cs)
                 out vec3 vWorld;
                 out vec3 vRel;
                 out vec3 vNormal;
@@ -303,9 +309,12 @@ public sealed unsafe partial class Renderer
                     vBody = aPos;
                     vBodyN = aNormal;
                     vUpL = vec3(uBody[0].y, uBody[1].y, uBody[2].y);
-                    bool glow = abs(aCol.a * 255.0 - 254.0) < 0.5; // (a lamp's face, DesignParts.GlowAlpha: unlit and bright, marked for the bloom as the merged boxes' glow is)
-                    vModeI = glow ? 2.0 : 0.0;
-                    vColorI = glow ? vec4(aCol.rgb, uGlowAlpha) : aCol; // (glass has its alpha: DesignParts.GlassAlpha, drawn blended in ConstructRender.DrawGlass; the rest is 1)
+                    float ga = aCol.a * 255.0;
+                    bool glow = ga > 191.5 && ga < 254.5; // (a lamp's face, DesignParts.GlowAlpha less its switch's group: unlit and bright, marked for the bloom as the merged boxes' glow is)
+                    vec3 gl = glow ? uGlow[int(254.5 - ga)] : vec3(1.0);
+                    bool lit = glow && max(gl.r, max(gl.g, gl.b)) > 0.02; // (its room's switch off: a pale diffuser, lit as any surface)
+                    vModeI = lit ? 2.0 : 0.0;
+                    vColorI = lit ? vec4(aCol.rgb * gl, uGlowAlpha) : glow ? vec4(aCol.rgb * 0.45, 1.0) : aCol; // (glass has its alpha: DesignParts.GlassAlpha, drawn blended in ConstructRender.DrawGlass; the rest is 1)
                     vLayerI = 0.0;
                     gl_Position = uViewProj * w;
                 }
@@ -317,6 +326,7 @@ public sealed unsafe partial class Renderer
                     return Native.glGetUniformLocation(_designProgram, p);
             }
             (_dShipM, _dShipQ, _dShipN, _dShipR) = (Loc("uShipM\0"u8), Loc("uShipQ\0"u8), Loc("uShipN\0"u8), Loc("uShipR\0"u8));
+            _dGlow = Loc("uGlow\0"u8);
             Native.glUniform1i(Loc("uShipI\0"u8), ShipUnitI);
             Native.glUniform1i(Loc("uShipA\0"u8), ShipUnitA);
             Native.glUniform1i(Loc("uShipB\0"u8), ShipUnitB);
@@ -427,6 +437,9 @@ public sealed unsafe partial class Renderer
         }
         else
             Native.glUniform4f(_dShipQ, 0f, 0f, 0f, 0f);
+        if (_dGlow >= 0)
+            fixed (Vector3* g = _shipGlow ?? GlowOnes)
+                Native.glUniform3fv(_dGlow, DesignParts.MaxLightGroups + 1, (float*)g);
         Native.glDrawArrays(GL_TRIANGLES, 0, m.Count);
         PerfCounters.Draw(m.Count);
         _program.Use();
