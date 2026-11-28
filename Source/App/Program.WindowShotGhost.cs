@@ -12,7 +12,7 @@ public static unsafe partial class Program
 {
     private static int _wsGhostTries;
 
-    private static bool WsGhostKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "ghost" or "shipdesign" or "ghostveh" or "waitghost" or "look" or "swheel" or "esc" or "ghostinfo";
+    private static bool WsGhostKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "ghost" or "shipdesign" or "ghostveh" or "waitghost" or "look" or "swheel" or "esc" or "ghostinfo" or "designrow";
 
     private static bool WsGhostVerb(Game g, Player me, string verb, string arg)
     {
@@ -32,6 +32,35 @@ public static unsafe partial class Program
                 }
                 Ui.SandboxPartsSpawn(g, index);
                 _wsWait = 3;
+                return true;
+            }
+            case "designrow" when g.IsServer: // host, creative: "designrow N SPACING NAME": N copies of a ship design set down in rows ahead of this player, SPACING m apart (the fleet bench: tools/bench/fleet.json)
+            {
+                var w = arg.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+                var listed = w.Length == 3 ? ShipDesignStore.List().FirstOrDefault(x => x.Name.Equals(w[2], StringComparison.OrdinalIgnoreCase)) : default;
+                if (listed.Json == null || DesignParts.Canon(listed.Json) is not { } text || DesignParts.Register(text) is not { } hash)
+                {
+                    WsFail($"designrow: no ship design \"{(w.Length == 3 ? w[2] : arg)}\" ({DesignParts.LastRefusal})");
+                    return true;
+                }
+                var n = int.Parse(w[0], System.Globalization.CultureInfo.InvariantCulture);
+                var gap = float.Parse(w[1], System.Globalization.CultureInfo.InvariantCulture);
+                g.Constructs.KeepShipDesign(hash);
+                var bp = DesignParts.BlueprintOf(hash, DesignParts.Find(hash)!.Name);
+                var fwd = GravityFrames.FlatForward(me.Position, me.Yaw);
+                var right = Vector3.Cross(fwd, GravityFrames.UpAt(me.Position));
+                var cols = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(n)));
+                for (var i = 0; i < n; i++)
+                {
+                    var at = me.Position + fwd * (gap * (1 + i / cols)) + right * ((i % cols - (cols - 1) * 0.5f) * gap);
+                    if (g.VehicleSpawn.RequestBlueprint(bp, ConstructWorld.Ground(World.Query, at), me.Yaw) is { } why)
+                    {
+                        WsFail($"designrow: {why}");
+                        return true;
+                    }
+                }
+                WsSay($"designrow: {n} of {listed.Name} asked for, {gap} m apart");
+                _wsWait = 30;
                 return true;
             }
             case "shipdesign":
