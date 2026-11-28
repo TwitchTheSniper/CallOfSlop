@@ -76,7 +76,10 @@ public static class DesignLightSwitches
         m.Level[0] = 1f;
         m.Glow[0] = System.Numerics.Vector3.One;
         for (var g = 1; g < m.Level.Length; g++)
-            m.Level[g] = m.GroupPart[g] >= 0 && On(c, m.GroupPart[g]) ? 1f : 0f; // (no fade on the first look)
+        {
+            m.Level[g] = m.GroupPart[g] < 0 || On(c, m.GroupPart[g]) ? 1f : 0f; // (no fade on the first look)
+            m.Glow[g] = m.GroupPart[g] < 0 ? System.Numerics.Vector3.One : Tint(c, m.GroupPart[g]) * m.Level[g]; // (a switch shot off: its room's strips lit, as its lamps are)
+        }
         m.At = double.NaN;
     }
 

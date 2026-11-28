@@ -846,7 +846,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      their parts removed (Karl, 2026-11-28: ships come from the Ship Designer): the part ids and blueprint indices move.
     // 496: the ship slicer's "Send pieces to works": CActKind.SlicePieces (u16 body, u16 part, u32 bytes, a sliced design's blueprint), and
     //      a Bake Oven's skin bake order ("Skin bake Hull Section (...)", its named order on the wire: BakeKits.Skins.cs).
-    public const ushort ProtocolVersion = 496;
+    // 497: room light switches on design bodies (DesignParts.Switches.cs: a switch, buttons and their relays per lit room), so a design
+    //      with lit rooms builds different elements on an older peer; no message changed.
+    public const ushort ProtocolVersion = 497;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
