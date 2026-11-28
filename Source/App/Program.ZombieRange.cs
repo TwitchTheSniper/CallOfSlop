@@ -365,6 +365,6 @@ public static unsafe partial class Program
     private static void ZrQuit(string? why)
     {
         Console.WriteLine(why != null ? $"[zrange] FAILED: {why}" : "[zrange] DONE");
-        _quit = true;
+        QuitBecause("the ZombieRange tool run finished");
     }
 }
