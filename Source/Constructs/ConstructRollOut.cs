@@ -365,6 +365,8 @@ public static class ConstructRollOut
     /// run's end, whichever is further, and is let go there for a crane or an arm. Nothing happens with no way out, while something lies
     /// in its way at the run, or once it is rolling.
     /// </summary>
+    private static readonly Dictionary<int, ushort> PadWaitSaid = new(); // (server: the body each oven last said waits for a full pad, by construct and part)
+
     public static void OutOf(ConstructWorld world, Construct c, int part, int body)
     {
         if (world.Get((ushort)body) is not { } b || b == c || b.HeldBy != 0 || b.CarriedBy != 0 || b.GrabbedBy != 255 || Of(world, b.Id) != null
@@ -398,7 +400,14 @@ public static class ConstructRollOut
             // pad, wasn't taken in ("pad full") and lay over the skin, so neither was ever fitted, 2026-11-28)
             var pad = ConstructPads.Owner(c, c.Routes[k].To);
             if (b.PartCount == 1 && world.StoreOf(c, pad) is { } ps && ConstructConveyor.RackCheck(c, pad, ps, b.DefOf(0)) == 4)
+            {
+                if (!PadWaitSaid.TryGetValue(c.Id << 16 | part, out var said) || said != b.Id)
+                {
+                    PadWaitSaid[c.Id << 16 | part] = b.Id; // (once a body: the wait is looked at every step)
+                    Console.WriteLine($"[rollout] body {b.Id} waits in the {c.DefOf(part).Name} {part}'s tunnel on construct {c.Id}: the pad {pad} its run ends on is full");
+                }
                 return;
+            }
             at1 = MathF.Max(at1, onPad); // (a run that ends butted on a pad: on over its deck, where the pad takes it in, Sean 2026-11-27)
         }
         if (at1 <= at0 + 0.05f)

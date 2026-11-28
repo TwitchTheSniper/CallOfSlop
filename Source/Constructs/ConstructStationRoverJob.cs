@@ -139,8 +139,9 @@ public static partial class ConstructStation
                 continue;
             if (bp.Steps[s].On == k || HangsOn(bp, s, k))
                 continue; // (it hangs on this step: it can't go first, so it never holds this one back, or the two would wait for each other)
-            if (j.StepKind[s] is var sk and >= 0 && sk < j.KindDef.Length && ConstructParts.Get(j.KindDef[sk]) is { } sd && BakedParts.IsBaked(sd))
-                continue; // (a baked sub-assembly is set in whole from above, no arm reaching in under: a ship slicer's deck piece under a skin band held the band on the oven's roll-out pad, so the deck it waited for could never roll out onto it, 2026-11-28)
+            if (j.StepKind[s] is var sk and >= 0 && sk < j.KindDef.Length && ConstructParts.Get(j.KindDef[sk]) is { } sd
+                && (BakedParts.IsBaked(sd) || sd.IsNamedRuntime && (sd.Name.StartsWith(HullLoft.CutPlatePrefix, StringComparison.Ordinal) || sd.Name.StartsWith(BakeKits.PlatePrefix, StringComparison.Ordinal))))
+                continue; // (a baked sub-assembly, or a deck's lone plate, is set in whole from above, no arm reaching in under: a ship slicer's deck piece under a skin band held the band on the oven's roll-out pad, so the deck it waited for could never roll out onto it, 2026-11-28)
             var e = j.StepFoot[s];
             if (e.X < f.Z - 0.05f && e.Z > f.X + 0.05f && e.Y < f.W - 0.05f && e.W > f.Y + 0.05f)
                 return true;
