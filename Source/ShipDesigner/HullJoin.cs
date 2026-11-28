@@ -733,19 +733,21 @@ public sealed class HullJoin
             FollowEnd(rings, centres, rings.Count - 1, rings.Count - 2, hb, B.Face, lift, fb);
             last = rings.Count - 1;
         }
+        var src = d.CladSource(ha);
+        var strut = MatchClad ? Spec(src) : new CladSpec(Clad, CladSeed, CladSize, CladDepth, ha.Damage, ha.DamageSeed);
+        var butt = MatchButtress ? Spec(src) : new CladSpec(ButtressClad, ButtressSeed, ButtressSize, ButtressDepth, ha.Damage, ha.DamageSeed);
         for (var i = 0; i < last; i++)
             for (var j = 0; j < ring.Count; j++)
             {
                 var j1 = (j + 1) % ring.Count;
+                // Skin under cladding unpainted (Karl, 2026-11-28: accent facets showed as orange seams between the plates).
+                var under = dl > 1e-4 && (i <= blend || i >= last - 1 - blend) ? butt.Kind != "Off" : strut.Kind != "Off";
                 // Hull A's paint (the joint takes its colour from A): along by the ring's share of the length, round by j.
-                var pc = pb.Paint(len * i / Math.Max(1, last), (j + 0.5) / ring.Count, 4, Id * 4099 + i * 64 + j);
+                var pc = pb.Paint(len * i / Math.Max(1, last), (j + 0.5) / ring.Count, 4, Id * 4099 + i * 64 + j, under);
                 var shade = DesignMesh.Tone(pc, (i % 2 == 0 ? 1.0 : 0.94) * (j % 2 == 0 ? 1.0 : 0.9));
                 m.Quad(rings[i][j], rings[i + 1][j], rings[i + 1][j1], rings[i][j1], shade, false);
             }
         // The strut's own rings are clad; the flared ends into the skins (dl > 0) stay bare.
-        var src = d.CladSource(ha);
-        var strut = MatchClad ? Spec(src) : new CladSpec(Clad, CladSeed, CladSize, CladDepth, ha.Damage, ha.DamageSeed);
-        var butt = MatchButtress ? Spec(src) : new CladSpec(ButtressClad, ButtressSeed, ButtressSize, ButtressDepth, ha.Damage, ha.DamageSeed);
         if (strut.Kind != "Off")
             CladStrut(m, rings, centres, dl > 1e-4 ? 1 + blend : 0, dl > 1e-4 ? last - 1 - blend : last, col, pb, strut);
         // The buttresses: their own cladding, in rows from the strut out to where the flare sinks under each skin.

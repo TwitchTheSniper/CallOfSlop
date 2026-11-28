@@ -293,6 +293,9 @@ public static partial class DesignScene
         var bh = new double[HullBody.MaxLoft];
         var by = new double[HullBody.MaxLoft];
         var rings = h.Ring;
+        // Under cladding the skin is left unpainted (Karl, 2026-11-28: its accent facets, cut another way than the plates, showed as
+        // orange seams between dark plates and orange slivers where the skin poked through).
+        var bare = CladView(d, h).Clad != "Off";
         for (var i = 0; i < rings.Count - 1; i++)
         {
             var a = rings[i];
@@ -310,12 +313,12 @@ public static partial class DesignScene
             foreach (var s in new[] { -1, 1 })
                 for (var k = 0; k < n - 1; k++)
                 {
-                    var shade = DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, (k + 0.5) / Math.Max(1, n - 1), arcM, i * 64 + k), band * (k % 2 == 0 ? 1.0 : 0.9));
+                    var shade = DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, (k + 0.5) / Math.Max(1, n - 1), arcM, i * 64 + k, bare), band * (k % 2 == 0 ? 1.0 : 0.9));
                     Facet(skin, (s * ah[k], ay[k], a.Z), (s * ah[k + 1], ay[k + 1], a.Z), (s * bh[k], by[k], b.Z), (s * bh[k + 1], by[k + 1], b.Z), shade, holed, step, s < 0);
                 }
             // The keel (across the bottom) and the spine (across the top).
-            Facet(skin, (-ah[0], ay[0], a.Z), (ah[0], ay[0], a.Z), (-bh[0], by[0], b.Z), (bh[0], by[0], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 0, arcM, i * 64 + 60), band * 0.8), holed, step, false);
-            Facet(skin, (ah[n - 1], ay[n - 1], a.Z), (-ah[n - 1], ay[n - 1], a.Z), (bh[n - 1], by[n - 1], b.Z), (-bh[n - 1], by[n - 1], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 1, arcM, i * 64 + 61), band * 1.05), holed, step, false);
+            Facet(skin, (-ah[0], ay[0], a.Z), (ah[0], ay[0], a.Z), (-bh[0], by[0], b.Z), (bh[0], by[0], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 0, arcM, i * 64 + 60, bare), band * 0.8), holed, step, false);
+            Facet(skin, (ah[n - 1], ay[n - 1], a.Z), (-ah[n - 1], ay[n - 1], a.Z), (bh[n - 1], by[n - 1], b.Z), (-bh[n - 1], by[n - 1], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 1, arcM, i * 64 + 61, bare), band * 1.05), holed, step, false);
         }
         near.Clear();
         near.AddRange(cutters.Select(o => o.B).Distinct());
@@ -370,7 +373,7 @@ public static partial class DesignScene
                 for (var i = 1; i < poly.Count - 1; i++)
                     m.Tri(poly[0], poly[i], poly[i + 1], col, false);
         }
-        Cap(fore, cx, h, rings[0], DesignMesh.Tone(h.Paint(h.Front, 0.5, 1, 9001), 0.85), CapCut, CapTri);
+        Cap(fore, cx, h, rings[0], DesignMesh.Tone(h.Paint(h.Front, 0.5, 1, 9001, bare), 0.85), CapCut, CapTri);
         Cap(aft, cx, h, rings[^1], DesignMesh.Tone(dark, 1.2), CapCut, CapTri);
         // The end caps are plated too, in rings round the middle, clear of the drive bells and every other opening (the user, 2026-11-24).
         if (hc.Clad != "Off")
