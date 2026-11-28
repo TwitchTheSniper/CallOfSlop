@@ -20,6 +20,7 @@ public static unsafe partial class Program
         (PostFx.AoStrength, PostFx.AoRadius, PostFx.AoClassic) = (_settings.AoStrength, _settings.AoRadius, _settings.AoClassic);
         (SunShadows.On, SunShadows.Size, SunShadows.KeyLight) = (_settings.SunShadows > VideoLevel.Low, _settings.SunShadows == VideoLevel.High ? 4096 : 2048, _settings.KeyLight);
         RoomShade.On = _settings.DarkInteriors;
+        ShipLightBake.On = _settings.BakedShipLight;
         (LampShadows.On, LampShadows.Size, LampShadows.Slots) = (_settings.LampShadows > VideoLevel.Low, _settings.LampShadows == VideoLevel.High ? 384 : 256, LightGrid.MaxDynamic); // (every lit lamp: an unshadowed one shone through walls, and which ones depended on where you stood)
         LampBeams.On = _settings.LampBeams;
         PostFx.ContactOn = _settings.ContactShadows; // (any Post effects level: one small pass per near body)
