@@ -24,7 +24,8 @@ public sealed partial class Ui
     /// <summary>Raised with the design's JSON when "Send pieces to works" is pressed (the same JSON <see cref="ShipDesignerSendPieces"/> holds).</summary>
     public event Action<string>? ShipDesignerPiecesSent;
 
-    private string? _slicePiece;        // the picked piece's id ("P3"), or null
+    private string? _slicePiece;        // the picked piece's or deck strip's id, or null
+    private bool _sliceDecks;           // the deck strips drawn (the hull see-through)
     private bool _sliceAdding;          // "+ Add cut" is waiting for a click on the hull
     private string _sliceCutDir = "";   // the next hand cut's direction: "h" a height, "v" a place along; "" the bands' own
 
@@ -47,6 +48,7 @@ public sealed partial class Ui
 
     // Piece colours on the hull (sRGB): far apart side by side, none of them red, which is kept for a piece too big.
     private static readonly uint[] SlicePalette = [0x4f8fd8, 0x5cc08a, 0xd8b04f, 0x9a7ad8, 0x4fc4c8, 0xc88a5a, 0x8ab04f, 0xc86fa8];
+    private static readonly uint[] SliceDeckPalette = [0xb8c4cc, 0x8c9aa4];
     private const uint SliceTooBig = 0xe0412e, SliceAutoLine = 0x7ec4ff, SliceHandLine = 0xffb02e, SlicePickedLine = 0xffffff;
 
     private JsonElement Slices => Get(S, "slices");
@@ -99,9 +101,33 @@ public sealed partial class Ui
             Cmd(C("setSlice", ("dir", "v")));
         if (ImGui.IsItemHovered())
             ImGuiSafe.SetTooltip("Rings one behind the other, bow to stern: each one a station-to-station piece");
-        Slider("Band size", D(sl, "size", 3), 0.5, 32, 0.5, " m", v => Cmd(C("setSlice", ("size", v))), "slsize", 3.0);
+        Slider(dir == "h" ? "Band height" : "Band length", D(sl, "size", 3), 0.5, 32, 0.5, " m", v => Cmd(C("setSlice", ("size", v))), "slsize", 3.0);
+        // Panel length: 0 is auto (as long as the largest piece allows); set, the skin is cut both ways, a grid.
+        var plen = D(sl, "length");
+        Slider("Panel length", plen, 0, 32, 0.5, " m", v => Cmd(C("setSlice", ("length", v < 0.5 ? 0 : v))), "sllen", 0);
+        Hint(plen < 0.5 ? "Panel length 0: auto, each panel as long as the largest piece allows. Set it to cut a grid."
+            : dir == "h" ? $"A joint every {Fmt(plen)} m along the ship." : $"Each ring split round its girth at about {Fmt(plen)} m.");
+        var joints = Str(sl, "joints", "stagger");
+        ImGui.Text("Joints"u8);
+        Row();
+        if (OnButton("Staggered##sljs", joints == "stagger"))
+            Cmd(C("setSlice", ("joints", "stagger")));
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Every other band's joints sit half a panel on, so seams don't line up");
+        Row();
+        if (OnButton("Parallel##sljp", joints == "parallel"))
+            Cmd(C("setSlice", ("joints", "parallel")));
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Joints in line from band to band");
         if (dir == "h")
             Checkbox("Snap to hull corners##slsnap", B(sl, "snap", true), v => Cmd(C("setSlice", ("snap", v))));
+        Checkbox("Show deck strips##sldecks", _sliceDecks, v =>
+        {
+            _sliceDecks = v;
+            Rebuild();
+        });
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Each deck cut into strips across the ship, wall to wall, a band deep: the hull goes see-through to show them");
 
         H3("Largest piece");
         var limit = Str(sl, "limit", "oven");
@@ -147,7 +173,9 @@ public sealed partial class Ui
         ImGui.Separator();
         var count = I(sl, "count");
         var tooBig = I(sl, "tooBig");
-        ImGui.Text($"{count} piece{(count == 1 ? "" : "s")}");
+        var deckCount = I(sl, "deckCount");
+        tooBig += Arr(sl, "decks").Count(d => Str(d, "fits").Length == 0);
+        ImGui.Text($"{count} piece{(count == 1 ? "" : "s")}, {deckCount} deck strip{(deckCount == 1 ? "" : "s")}");
         if (tooBig > 0)
         {
             ImGui.SameLine();
@@ -221,6 +249,22 @@ public sealed partial class Ui
             ImGui.Separator();
         }
 
+        else if (_slicePiece != null && Arr(sl, "decks").FirstOrDefault(d => Str(d, "id") == _slicePiece) is { ValueKind: JsonValueKind.Object } dk)
+        {
+            var fits = Str(dk, "fits");
+            H2("Deck strip", $"deck {I(dk, "deck") + 1}");
+            ImGui.Text($"{Fmt(D(dk, "len"))} x {Fmt(D(dk, "w"))} m, {Fmt(D(dk, "z0"))} to {Fmt(D(dk, "z1"))} m along");
+            if (I(dk, "parts") > 1)
+                ImGui.Text($"Part {I(dk, "part") + 1} of {I(dk, "parts")} across");
+            if (fits.Length == 0)
+                ImGuiSafe.TextColoredWrapped(SdBad, "Too big for every machine. Pick a smaller band size or a bigger largest piece.");
+            else
+                ImGuiSafe.TextColoredWrapped(SdGood, $"Made in: {FitsName(fits)}");
+            if (Str(dk, "why") is { Length: > 0 } dwhy)
+                ImGuiSafe.TextColoredWrapped(SdWarn, dwhy);
+            ImGui.Separator();
+        }
+
         H2("Pieces", $"{pieces.Count}");
         if (pieces.Count == 0)
             Hint("No pieces: the design has no skin to cut.");
@@ -248,7 +292,36 @@ public sealed partial class Ui
             if (fits.Length == 0)
                 ImGui.PopStyleColor();
         }
-        if (Arr(sl, "pieces").Any(p => Str(p, "fits").Length == 0))
+        var decks = Arr(sl, "decks").ToList();
+        if (decks.Count > 0)
+        {
+            H2("Deck strips", $"{decks.Count}");
+            var j = 0;
+            foreach (var d in decks)
+            {
+                var id = Str(d, "id");
+                var fits = Str(d, "fits");
+                var col = fits.Length == 0 ? SliceTooBig : SliceDeckPalette[j++ % SliceDeckPalette.Length];
+                var sw0 = ImGui.GetCursorScreenPos() + new float2(0, 3 * _scale);
+                var sw1 = sw0 + new float2(10 * _scale, 10 * _scale);
+                ImDrawListExtensions.AddRectFilled(ImGui.GetWindowDrawList(), in sw0, in sw1, Hex8(col), 2 * _scale, default);
+                ImGui.Dummy(new float2(14 * _scale, 10 * _scale));
+                ImGui.SameLine();
+                if (fits.Length == 0)
+                    ImGui.PushStyleColor(ImGuiCol.Text, SdBad);
+                var label = $"Deck {I(d, "deck") + 1}  {Fmt(D(d, "len"))} x {Fmt(D(d, "w"))} m  {(fits.Length == 0 ? "too big" : FitsName(fits))}##sld{id}";
+                if (ImGui.Selectable(label, _slicePiece == id))
+                {
+                    _slicePiece = _slicePiece == id ? null : id;
+                    if (_selKind == "cut")
+                        Select(null, 0, false);
+                    Rebuild();
+                }
+                if (fits.Length == 0)
+                    ImGui.PopStyleColor();
+            }
+        }
+        if (Arr(sl, "pieces").Any(p => Str(p, "fits").Length == 0) || decks.Any(d => Str(d, "fits").Length == 0))
             Hint("Red: no machine on the list holds it.");
     }
 
@@ -274,8 +347,13 @@ public sealed partial class Ui
                 continue;
             var picked = _slicePiece == id;
             var mat = new Mat(col, Emissive: picked ? 0x2a3a4au : fits.Length == 0 ? 0x3a0a04u : 0, Order: 2);
+            if (_sliceDecks && Arr(sl, "decks").Any())
+                mat = mat with { Alpha = picked ? 0.7f : 0.3f, Transparent = true, DepthWrite = false };
             Add(GeoOf(mesh), mat, new DesignPick("slicepiece", Hull: I(p, "hull"), Copy: I(p, "copy"), Surface: id), true);
         }
+
+        if (_sliceDecks)
+            DrawDeckStrips(sl);
 
         // Every cut line: the hull's skin (each copy's) crossed by the plane y = at (h) or z = at (v).
         var lines = new List<SliceLine>();
@@ -325,6 +403,35 @@ public sealed partial class Ui
             Add(hand, new Mat(SliceHandLine, Unlit: true, Order: 7));
         if (pick.P.Count > 0)
             Add(pick, new Mat(SlicePickedLine, Unlit: true, Order: 8));
+    }
+
+    /// <summary>
+    /// The deck strips: each a flat plate filled from its outline (a fan: the outline is flat and convex, its corners cut), with its
+    /// edge drawn, two greys turn about so neighbours part, red when too big.
+    /// </summary>
+    private void DrawDeckStrips(JsonElement sl)
+    {
+        var edges = new GB { Lines = true };
+        var j = 0;
+        foreach (var d in Arr(sl, "decks"))
+        {
+            var id = Str(d, "id");
+            var fits = Str(d, "fits");
+            var col = fits.Length == 0 ? SliceTooBig : SliceDeckPalette[j++ % SliceDeckPalette.Length];
+            var pts = Arr(d, "outline").Select(V3).ToList();
+            if (pts.Count < 3)
+                continue;
+            var g = new GB();
+            for (var k = 1; k + 1 < pts.Count; k++)
+                g.Tri(pts[0], pts[k], pts[k + 1]);
+            var picked = _slicePiece == id;
+            Add(g, new Mat(col, Emissive: picked ? 0x2a3a4au : fits.Length == 0 ? 0x3a0a04u : 0, Order: 3), new DesignPick("slicedeck", Hull: I(d, "hull"), Copy: I(d, "copy"), Surface: id), true);
+            var up = new Vector3(0, 0.01f, 0);
+            for (var k = 0; k < pts.Count; k++)
+                edges.Seg(pts[k] + up, pts[(k + 1) % pts.Count] + up);
+        }
+        if (edges.P.Count > 0)
+            Add(edges, new Mat(0x2a3238, Unlit: true, Order: 6));
     }
 
     /// <summary>
@@ -439,7 +546,7 @@ public sealed partial class Ui
             _dragFirst = true;
             return;
         }
-        var hit = CastAt(m).Cast<Hit?>().FirstOrDefault(x => x!.Value.O.Pick?.Type == "slicepiece");
+        var hit = CastAt(m).Cast<Hit?>().FirstOrDefault(x => x!.Value.O.Pick?.Type is "slicepiece" or "slicedeck");
         var pid = hit?.O.Pick?.Surface;
         if (_selKind == "cut")
             Select(null, 0, false);
@@ -477,8 +584,14 @@ public sealed partial class Ui
             _sdTip = "Drag the cut to move it; Delete takes a picked cut off.";
             return;
         }
-        var hit = CastAt(m).Cast<Hit?>().FirstOrDefault(x => x!.Value.O.Pick?.Type == "slicepiece");
-        if (hit?.O.Pick?.Surface is { } pid && Arr(Slices, "pieces").FirstOrDefault(p => Str(p, "id") == pid) is { ValueKind: JsonValueKind.Object } pk)
+        var hit = CastAt(m).Cast<Hit?>().FirstOrDefault(x => x!.Value.O.Pick?.Type is "slicepiece" or "slicedeck");
+        if (hit?.O.Pick?.Surface is { } did && hit?.O.Pick?.Type == "slicedeck"
+            && Arr(Slices, "decks").FirstOrDefault(p => Str(p, "id") == did) is { ValueKind: JsonValueKind.Object } dk)
+        {
+            _sdCursor = ImGuiMouseCursor.Hand;
+            _sdTip = $"Deck {I(dk, "deck") + 1} strip: {Fmt(D(dk, "len"))} x {Fmt(D(dk, "w"))} m, {(Str(dk, "fits").Length == 0 ? "too big for every machine" : FitsName(Str(dk, "fits")))}";
+        }
+        else if (hit?.O.Pick?.Surface is { } pid && Arr(Slices, "pieces").FirstOrDefault(p => Str(p, "id") == pid) is { ValueKind: JsonValueKind.Object } pk)
         {
             _sdCursor = ImGuiMouseCursor.Hand;
             _sdTip = $"{pid} {SideName(pk)}: {Fmt(D(pk, "len"))} x {Fmt(D(pk, "w"))} m, {(Str(pk, "fits").Length == 0 ? "too big for every machine" : FitsName(Str(pk, "fits")))}";
