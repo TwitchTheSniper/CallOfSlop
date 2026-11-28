@@ -567,13 +567,15 @@ public static partial class DesignSlice
 
     private static (string Key, string Json)? _json;
 
-    /// <summary>The scene's slices, kept while the bodies' shapes and the slice settings stay the same (one entry: every designer
+    /// <summary>The scene's slices, kept while the bodies' shapes and the slice settings stay the same (bodies' shapes, decks' floors and the settings; one entry: every designer
     /// answer carries it, a drag tick of a room or a piece too, and the Zero Day takes about 40 ms to slice).</summary>
     public static void Json(ShipDesign d, StringBuilder sb)
     {
         var k = new StringBuilder(d.Stacked ? "S" : "A").Append(d.Slice.ToJson(d).ToJsonString());
         foreach (var h in d.Hulls)
             k.Append('|').Append(h.ShapeKey());
+        foreach (var dk in d.Decks) // (the deck strips: DesignSliceDecks.cs)
+            k.Append('/').Append(ShipDesign.R(dk.Floor)).Append(',').Append(dk.Hull);
         var key = k.ToString();
         if (_json is not { } c || c.Key != key)
         {
