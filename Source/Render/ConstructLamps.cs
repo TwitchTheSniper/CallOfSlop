@@ -282,6 +282,18 @@ public static class ConstructLamps
         // from its beam's axis (a pendant 21 m up lights the floor round you), anything else that much nearer. Not plainly by its extra range:
         // a hall of pendants 25 m off then outranked a cabin's own lamps beside the eye (merge review).
         var dist = Vector3.Distance(world, eye);
+        Vector3 stripHalf = default, stripFace = default;
+        if (face != Vector3.Zero)
+        {
+            // (a strip's line and face in the world: turned as the lamp's point is; it counts by the eye's distance from its nearest point,
+            // so a whole bar 20 m long is as near as its near end: Karl 2026-11-28, light from the whole bar)
+            Vector3 h = Rot24.Apply(p.Rot, half), f = Rot24.Apply(p.Rot, face);
+            stripHalf = still ? Vector3.Transform(h, rot) : c.SegToWorld(p.Seg, rest + h) - world;
+            stripFace = Vector3.Normalize(still ? Vector3.Transform(f, rot) : c.SegToWorld(p.Seg, rest + f) - world);
+            var hh = stripHalf.LengthSquared();
+            if (hh > 1e-6f)
+                dist = Vector3.Distance(eye, world + stripHalf * Math.Clamp(Vector3.Dot(eye - world, stripHalf) / hh, -1f, 1f));
+        }
         var seeT = 0f;
         if (light != null && light.LightRange > _range)
         {
@@ -315,14 +327,7 @@ public static class ConstructLamps
         BestCos[at] = -2f;
         BestDir[at] = BestBodyDir[at] = default;
         BestSeeT[at] = 0f;
-        BestHalf[at] = BestFace[at] = default;
-        if (face != Vector3.Zero)
-        {
-            // (a strip's line and face in the world: turned as the lamp's point is)
-            Vector3 h = Rot24.Apply(p.Rot, half), f = Rot24.Apply(p.Rot, face);
-            BestHalf[at] = still ? Vector3.Transform(h, rot) : c.SegToWorld(p.Seg, rest + h) - world;
-            BestFace[at] = Vector3.Normalize(still ? Vector3.Transform(f, rot) : c.SegToWorld(p.Seg, rest + f) - world);
-        }
+        (BestHalf[at], BestFace[at]) = (stripHalf, stripFace);
         if (light is { LightCone: > 0f })
         {
             var bodyDir = Rot24.Apply(p.Rot, light.LightDir);

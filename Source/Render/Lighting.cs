@@ -358,8 +358,20 @@ public static unsafe class Lighting
             vec3 c = uDynPos[i].xyz;
             vec3 h = uDynLine[i].xyz;
             float hh = dot(h, h);
+            float run = 1.0;
             if (hh > 1e-6) // (a strip: lit from its nearest point, so a long one reaches as far all along it)
-                c += h * clamp(dot(p - c, h) / hh, -1.0, 1.0);
+            {
+                // A whole bar is one light (Karl 2026-11-28: light from the whole bar, not points along it). Lit from its nearest point
+                // alone, a long one would light a spot a few metres off as a 1.8 m piece of it did; a line gives by the angle it fills
+                // as seen from p, so it gains that angle over a piece's (StripPiece: the old ConstructLamps.StripSpacing), never under 1.
+                float hl = sqrt(hh);
+                vec3 ax = h / hl;
+                float t = dot(p - c, ax);
+                float dp = max(length(p - c - ax * t), 0.1);
+                const float StripPiece = 0.9;
+                run = max((atan((hl - t) / dp) + atan((hl + t) / dp)) / (2.0 * atan(StripPiece / dp)), 1.0);
+                c += ax * clamp(t, -hl, hl);
+            }
             vec3 l = c - p;
             float d = length(l);
             float q = clamp(d / uDynPos[i].w, 0.0, 1.0);
@@ -372,7 +384,7 @@ public static unsafe class Lighting
             if (s.w < -1.0)
                 return uDynCol[i].rgb * f * face * LampShadow(i, p, n);
             if (s.w > 1.0) // (a strip: a flat diffuser lights its room side by the cosine off its face, twice over so it gives what a bulb gave all round; not the ceiling or wall it is on)
-                return uDynCol[i].rgb * f * face * (2.0 * mix(StripFill, 1.0, max(dot(-ld, s.xyz), 0.0))) * LampShadow(i, p, n);
+                return uDynCol[i].rgb * (f * face * run) * (2.0 * mix(StripFill, 1.0, max(dot(-ld, s.xyz), 0.0))) * LampShadow(i, p, n);
             float cd = dot(-ld, s.xyz);
             float cone = smoothstep(s.w, mix(s.w, 1.0, 0.35), cd);
             float wide = smoothstep(s.w - 0.35, s.w, cd);
