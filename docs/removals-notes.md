@@ -1,3 +1,64 @@
+# The old generated ships (2026-11-28)
+
+Karl, 2026-11-28 (the audit of what steers sessions): "Delete the old generator completely, the new one is the standard", then "Keep
+the Zero Day in relation to Twitch's production system building. The starts etc. can be removed." Ships are made in the Ship Designer
+(docs/sandbox/SHIP-DESIGNER.md) since 2026-11-26.
+
+- **Removed:** the Rust Bucket, Magpie, Roamer, Dray, Packet, Haywain, Satchel, Dibber, Grapnel, Docket and Cloche: their part kit
+  generators (`HaulerParts`, `FreighterParts`, `HaywainParts`, `CourierParts`, `DibberParts`, `GrapnelParts`, `TugParts`, `ClocheParts`
+  whole; `ShipParts`, `MinerParts` and `RoamerParts` cut down), their part folders, blueprints, module designs (Module Rust Drive and
+  Rust Engine Block, Module Magpie Drive and Reactor), Assembler rows, docs (`docs/sandbox/constructs/` ship, miner, hauler, freighter,
+  haywain, dibber, cloche, courier, tug, grapnel, roamer), animation files and the `ship-design` skill; the Rust bucket, Magpie and
+  Zero Day frigate starts and their openings.
+- **Kept:** the Zero Day frigate with its Shuttle and Limpet (the Zero Day works build it); the generic fittings the old generators
+  made and other blueprints use: RCS Thruster, Heavy RCS Thruster, Ship Toilet, Ship Basin, Shower Stall, Ship Galley Range, Ship Mess
+  Table, Worn Flight Couch, Grow Rack 2m, Ship Engine Block (`ShipParts`), Magpie Power Plant and Drill Dock (`MinerParts`), Roamer
+  Stair (`RoamerParts`); the Module Long Range Sensor design.
+- **Moved:** the Interactions start and the station haulers (Crew/Stations.json) fly the Zero Day Frigate as a stand-in until a Ship
+  Designer hauler replaces it; the built-in start and the default are On the ground. The dev checks' default ships (`--ride-check`,
+  `--skin-check`, `--stress-check`, the escort check's miner) are the Zero Day Frigate and the Shuttle.
+- **Saves:** no compatibility (Karl, 2026-11-22 and 2026-11-26); tools/MIGRATING.md says so.
+
+# Sawmill tiers (2026-11-24)
+
+The Sawmill became a block machine (plan PR 3: docs/sandbox/constructs/production.md "The Sawmill"), so its tiers went:
+`Constructs/Parts/Refining/SawmillT2.json` to `SawmillT5.json` (Workshop, Industrial, Military and Plasma Sawmill), the Sawmill line of the
+part kit's `machine_tiers` (`MachineTiers.cs`, its shape in `TierStyle.cs`: two beds and a blade frame, and its dressing in
+`TierMachine.cs`) and their four Assembler recipe rows. It had no recipe gates.
+
+- **Kept:** the Sawmill's file and name (now the Core, from `SawmillParts.cs`), both its recipes, its Assembler row; the Drill and Saw
+  Modules keep their tiers.
+- **Saves and blueprints:** the four names load as the Core (`ConstructParts.Renamed`); a saved recipe keeps its recipe (both were open at
+  every tier).
+- **Rebuilt:** the Production Showcase (a Core, a 2 x 2 and a 1 x 1 of Saw Blocks with Plank Stackers); the Zero Day works keeps a bare
+  Core (its wood chute laid again to the new Chute in), and the Starter Sawmill keeps a bare Core.
+
+# Foundry tiers (2026-11-24)
+
+The Foundry became a block machine (plan PR 2: docs/sandbox/constructs/production.md "The Foundry"), so its tiers went:
+`Constructs/Parts/Refining/FoundryT2.json` to `FoundryT5.json` (Workshop, Industrial, Military and Plasma Foundry), the Foundry line of the
+part kit's `machine_tiers` (`MachineTiers.cs`, its shape in `TierStyle.cs` and `TierMachine.cs`: the furnace, its hopper and tray), their
+four Assembler recipe rows and the Foundry's recipe gates (bronze 2, circuits 3 in `Refining.json`).
+
+- **Kept:** the Foundry's file and name (now the Core, from `FoundryParts.cs`), all its mixes, its Assembler row; the Sawmill kept its tiers until its own PR (the same day, above).
+- **Saves and blueprints:** the four names load as the Core (`ConstructParts.Renamed`); a saved recipe keeps its recipe (each old tier's
+  list was a start of the full one).
+- **Rebuilt:** the Production Showcase (a Core, a 2 x 2 and a 1 x 1 with Mould Lines), the Militia refineries (`--gen-factory refinery`);
+  the Zero Day works keeps a bare Core where each Foundry stood; the Foundry Works and the Starter Foundry keep a bare Core.
+
+# Smelter tiers (2026-11-24)
+
+The Smelter became a block machine (plan PR 1: docs/sandbox/constructs/production.md "Refiners as block machines"), so its tiers went:
+`Constructs/Parts/Refining/SmelterT2.json` to `SmelterT5.json` (Workshop, Industrial, Military and Plasma Smelter), the Smelter line of the
+part kit's `machine_tiers` (`MachineTiers.cs`, its shape in `TierStyle.cs` and `TierMachine.cs`), their four Assembler recipe rows and
+the Smelter's recipe gates (copper 2, gold 3, levite 4 in `Refining.json`).
+
+- **Kept:** the Smelter's file and name (now the Core), its Assembler row; the Foundry and Sawmill kept their tiers until their own PRs (the Foundry's went the same day, above).
+- **Saves and blueprints:** the four names load as the Core (`ConstructParts.Renamed`), and a saved recipe choice keeps its recipe
+  (`ConstructRefining.SavedRecipe`).
+- **Rebuilt:** the Zero Day works' copper smelter (Core and a 1 x 1), the Production Showcase, the Militia refineries (`--gen-factory
+  refinery`); the Starter Smelter and Smelting Station keep a bare Core.
+
 # The IT vehicles (2026-11-21)
 
 Karl asked (2026-11-21) for the IT vehicles to go as well: "We will work on implementing new vehicles for the new factions

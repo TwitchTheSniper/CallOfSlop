@@ -32,7 +32,7 @@ extrusions) as one row per kind.
 
 The page loads three.js 0.160.0 from cdn.jsdelivr.net. A cloud container's browser can't reach that CDN, and the gallery
 fetches its models, so to look at it there serve DIR over http on localhost and route the CDN to the npm package's files
-(Playwright `page.route`; launch with the proxy's `bypass: "localhost"`), as the ship-design skill describes.
+(Playwright `page.route`; launch with the proxy's `bypass: "localhost"`).
 
 ## The Animation gallery
 

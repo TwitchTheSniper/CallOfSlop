@@ -18,7 +18,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// cream trim, rivets, one proper stack), Industrial (concrete grey and safety yellow, big pipes, hazard stripes, ladders), Military
 /// (olive armour on slopes, pale stencil bands, sandbags, no bare pipework), Plasma (dark rounded shells, glowing rings and a violet
 /// core). A line still reads as itself at every tier: the drill's bit and tower, the saw's bin and blades, the mill's two beds and blade
-/// frame, the furnace's hopper, stack and mouth, the foundry's twin stacks and the assembler's open gantry and arm. Details stay clear of
+/// frame and the assembler's open gantry and arm (the Smelter and the Foundry are block machines now). Details stay clear of
 /// sockets, ports, bins, aisles and the assembler's open front.
 /// </summary>
 public static class TierStyle
@@ -174,11 +174,6 @@ public static class TierStyle
     ];
 
     private static TB Floor() => S([-0.5, 0, -0.5], [0.5, 0.02, 0.5]);
-
-    /// <summary>The product tray across the aisle (a Smelter's or a Foundry's): the same at every tier, the aisle's far side.</summary>
-    private static List<TB> Tray(double hw) =>
-        [S([-hw, 0.02, 0.28], [hw, 0.024, 0.5]), .. Walls(-hw, hw, 0.02, 0.24, 0.26, 0.5, 0.04, "body").Take(2),
-            S([-hw, 0.02, 0.3], [-hw + 0.02, 0.24, 0.46]), S([hw - 0.02, 0.02, 0.3], [hw, 0.24, 0.46])];
 
     /// <summary>The solid service blocks the side and back sockets and the chute port stand on.</summary>
     private static List<TB> Plinths(double z, string role = "frame", double top = 0.46) =>
@@ -355,209 +350,6 @@ public static class TierStyle
         };
     }
 
-    // ---- The sawmill: two beds and a blade frame between them
-
-    private static List<TB> Beds(string role = "trim", double top = 0.45) =>
-        [.. Walls(-0.5, 0.5, 0.02, top, -0.5, -0.1, 0.06, role), .. Walls(-0.5, 0.5, 0.02, top, 0.1, 0.5, 0.06, role)];
-
-    private static List<TB> Blades() => [D([-0.015, 0.52, -0.28], [0.015, 0.98, 0.28], "edge"), D([-0.018, 0.46, -0.18], [0.018, 1.03, 0.18], "edge"), D([-0.12, 0.72, -0.03], [0.12, 0.78, 0.03], "dark")];
-
-    private static List<TB> LowBlades() => [D([-0.015, 0.46, -0.24], [0.015, 0.82, 0.24], "edge"), D([-0.018, 0.46, -0.16], [0.018, 0.86, 0.16], "edge"), D([-0.12, 0.62, -0.03], [0.12, 0.68, 0.03], "dark")];
-
-    private static Shape Sawmill(int t)
-    {
-        if (t == 1) // a timber trestle: splayed posts, a motor on the floor with a belt up to the arbor
-            return new Shape
-            {
-                Solid = [Floor(), .. Beds("timber", 0.36),
-                    S([-0.3, 0.02, -0.08], [-0.24, 0.4, 0.08], "timber"), S([-0.25, 0.4, -0.08], [-0.19, 0.72, 0.08], "timber"), S([-0.2, 0.72, -0.08], [-0.14, 0.93, 0.08], "timber"),
-                    S([0.24, 0.02, -0.08], [0.3, 0.4, 0.08], "timber"), S([0.19, 0.4, -0.08], [0.25, 0.72, 0.08], "timber"), S([0.14, 0.72, -0.08], [0.2, 0.93, 0.08], "timber"),
-                    S([-0.24, 0.93, -0.12], [0.24, 0.99, 0.12], "frame"), S([0.3, 0.02, -0.09], [0.44, 0.2, 0.09], "motor")],
-                Detail = [D([-0.015, 0.45, -0.22], [0.015, 0.9, 0.22], "edge"), D([-0.018, 0.45, -0.14], [0.018, 0.92, 0.14], "edge"), D([-0.19, 0.62, -0.03], [0.19, 0.68, 0.03], "dark"),
-                    D([0.2, 0.2, -0.02], [0.22, 0.64, 0.02], "dark"), D([-0.5, 0.02, -0.512], [-0.1, 0.26, -0.5], "plate"), D([0.04, 0.1, -0.512], [0.42, 0.32, -0.5], "plate2"), D([-0.3, 0.08, 0.5], [0.1, 0.3, 0.512], "plate2"),
-                    D([-0.28, 0.99, -0.14], [0.3, 1.03, 0.16], "plate2")],
-            };
-        if (t == 2) // a cast frame with a beam, the motor on the frame, a flywheel on the arbor
-            return new Shape
-            {
-                Solid = [Floor(), .. Beds("body"),
-                    S([-0.18, 0.02, -0.1], [-0.12, 1.05, 0.1]), S([0.12, 0.02, -0.1], [0.18, 1.05, 0.1]), S([-0.2, 1.05, -0.16], [0.2, 1.12, 0.16], "accent"), S([0.18, 0.6, -0.12], [0.46, 0.88, 0.12], "motor")],
-                Detail = [.. Blades(),
-                    D([-0.506, 0.45, -0.506], [0.506, 0.47, -0.437], "trim"), D([-0.506, 0.45, 0.437], [0.506, 0.47, 0.506], "trim"),
-                    Cyl([-0.34, 0.54, -0.14], [-0.28, 0.82, 0.14], "dark", "-x", ("segments", 24)), Ring([-0.345, 0.58, -0.1], [-0.275, 0.78, 0.1], "trim", "-x", 0.72, ("ends", "closed")), D([-0.28, 0.66, -0.03], [-0.18, 0.72, 0.03], "frame"),
-                    D([-0.206, 0.02, -0.126], [-0.1, 0.12, 0.126], "frame"), D([0.1, 0.02, -0.126], [0.206, 0.12, 0.126], "frame"),
-                    .. Rivets([[-0.15, 0.9, 0.1], [0.15, 0.9, 0.1], [-0.15, 0.3, 0.1], [0.15, 0.3, 0.1]], 0.012)],
-            };
-        if (t == 3) // a gantry the width of the mill: tall outer legs, an overhead beam, the motor hung from it
-            return new Shape
-            {
-                Solid = [Floor(), .. Beds("trim"),
-                    S([-0.5, 0.02, -0.07], [-0.42, 1.12, 0.07], "accent"), S([0.42, 0.02, -0.07], [0.5, 1.12, 0.07], "accent"), S([-0.42, 1.04, -0.1], [0.42, 1.12, 0.1], "frame"),
-                    S([-0.16, 0.88, -0.1], [0.16, 1.04, 0.1], "motor"), S([-0.06, 0.02, -0.08], [0.06, 0.42, 0.08], "frame")],
-                Detail = [.. Blades(),
-                    .. Hazard([-0.505, 0.455, -0.505], [0.505, 0.475, -0.44], 3), D([-0.505, 0.455, 0.44], [0.505, 0.475, 0.505], "accent"),
-                    Cyl([0.16, 0.94, -0.04], [0.42, 1.02, 0.04], "pipe", "+x"),
-                    .. SideLadder(-0.07, 0.07, 0.48, 1.04, -0.42, 4, 0.02), D([0.3, 1.12, -0.03], [0.36, 1.16, 0.03], "light")],
-            };
-        if (t == 4) // a low armoured housing over the blade, sandbagged beds
-            return new Shape
-            {
-                Solid = [Floor(), .. Beds("trim", 0.4),
-                    S([-0.34, 0.02, -0.1], [-0.12, 0.84, 0.1], "body", "bevel", ("radius", 0.3), ("edges", "long"), ("front", "+x")), S([0.12, 0.02, -0.1], [0.34, 0.84, 0.1], "body", "bevel", ("radius", 0.3), ("edges", "long"), ("front", "+x")),
-                    S([-0.34, 0.84, -0.14], [0.34, 0.92, 0.14], "plate")],
-                Detail = [.. LowBlades(),
-                    Wedge([-0.34, 0.92, -0.14], [0.34, 1.0, 0.14], "plate2", "+y", L(0.7, 0.4)), D([-0.345, 0.5, -0.105], [-0.12, 0.57, 0.105], "accent"), D([0.12, 0.5, -0.105], [0.345, 0.57, 0.105], "accent"),
-                    Sandbag([-0.5, 0.4, -0.5], [0.5, 0.46, -0.44]), Sandbag([-0.5, 0.4, 0.44], [0.5, 0.46, 0.5]), Sandbag([-0.5, 0.4, -0.16], [0.5, 0.46, -0.1]), Sandbag([-0.5, 0.4, 0.1], [0.5, 0.46, 0.16]),
-                    D([0.26, 0.7, 0.1], [0.32, 0.74, 0.115], "light")],
-            };
-        return new Shape // the blade in a standing ring, two slim pylons
-        {
-            Solid = [Floor(), .. Beds("body"),
-                H([-0.42, 0.02, -0.05], [-0.34, 0.8, 0.05]), H([0.34, 0.02, -0.05], [0.42, 0.8, 0.05]), H([-0.34, 0.86, -0.05], [0.34, 1.1, 0.05])],
-            Detail = [
-                Ring([-0.44, 0.26, -0.05], [0.44, 1.14, 0.05], "plate2", "+z", 0.86, ("segments", 48)),
-                Ring([-0.36, 0.34, -0.06], [0.36, 1.06, 0.06], "coil", "+z", 0.92, ("segments", 48)),
-                D([-0.015, 0.5, -0.26], [0.015, 0.94, 0.26], "stripe"), Ball([-0.1, 0.64, -0.08], [0.1, 0.84, 0.08], "coil"),
-                D([-0.46, 0.452, -0.48], [0.46, 0.468, -0.46], "stripe"), D([-0.46, 0.452, 0.46], [0.46, 0.468, 0.48], "stripe"), D([-0.46, 0.452, -0.14], [0.46, 0.468, -0.12], "stripe"), D([-0.46, 0.452, 0.12], [0.46, 0.468, 0.14], "stripe")],
-        };
-    }
-
-    // ---- The smelter: a furnace with a mouth over the aisle, a hopper and a stack
-
-    /// <summary>The input's hopper: walls round the room the input bin fills.</summary>
-    private static List<TB> Hop(double y0, double y1, string role = "frame", double x0 = -0.34, double x1 = 0.1) => Walls(x0, x1, y0, y1, -0.44, -0.11, 0.04, role);
-
-    private static Shape Smelter(int t)
-    {
-        List<TB> floor = [Floor(), .. Tray(0.36)];
-        if (t == 1) // a squat kiln, lashed together, a short crooked flue
-            return new Shape
-            {
-                Hopper = (0.685, 0.86),
-                Solid = [.. floor, .. Plinths(-0.25, "trim", 0.4).Take(2), .. Hop(0.68, 0.88, "timber"),
-                    S([-0.44, 0.02, -0.5], [0.44, 0.5, -0.05], "core"), S([-0.36, 0.5, -0.46], [0.36, 0.68, -0.09]), S([0.14, 0.68, -0.38], [0.3, 1.0, -0.22], "dark")],
-                Detail = [
-                    D([-0.3, 0.16, -0.06], [0.3, 0.4, -0.04], "heat"), D([-0.4, 0.42, -0.05], [-0.08, 0.49, -0.04], "plate"), D([0.14, 0.04, -0.05], [0.42, 0.14, -0.04], "plate2"),
-                    D([-0.45, 0.06, -0.47], [-0.44, 0.17, -0.37], "plate"), D([-0.42, 0.02, -0.53], [-0.37, 0.72, -0.5], "timber"), D([0.37, 0.02, -0.53], [0.42, 0.66, -0.5], "timber"),
-                    D([-0.46, 0.44, -0.53], [0.46, 0.49, -0.5], "timber"), Cyl([0.39, 0.5, -0.21], [0.49, 0.66, -0.11], "motor"), D([0.1, 1.0, -0.42], [0.28, 1.06, -0.2], "coil"), D([0.13, 0.8, -0.39], [0.31, 0.88, -0.21], "plate2")],
-            };
-        if (t == 2) // a brick-bodied furnace: one proper stack, a cream-banded door
-            return new Shape
-            {
-                Solid = [.. floor, .. Hop(0.8, 1.0),
-                    S([-0.5, 0.02, -0.5], [0.5, 0.6, -0.05], "core"), S([-0.38, 0.6, -0.46], [0.38, 0.8, -0.09]), S([0.16, 0.8, -0.38], [0.32, 1.34, -0.22], "dark"), S([0.14, 1.34, -0.4], [0.34, 1.4, -0.2])],
-                Detail = [
-                    D([-0.3, 0.18, -0.05], [0.3, 0.42, -0.03], "heat"), D([-0.508, 0.03, -0.508], [0.508, 0.1, -0.042], "frame"), D([-0.508, 0.54, -0.508], [0.508, 0.57, -0.042], "trim"), D([-0.386, 0.77, -0.466], [0.386, 0.79, -0.084], "trim"),
-                    Ring([0.135, 1.0, -0.405], [0.345, 1.04, -0.195], "trim", "+y", 0.74, ("ends", "closed")), Ring([0.135, 1.2, -0.405], [0.345, 1.24, -0.195], "trim", "+y", 0.74, ("ends", "closed")),
-                    D([-0.33, 0.43, -0.047], [0.33, 0.46, -0.03], "trim"), D([-0.33, 0.14, -0.05], [-0.3, 0.46, -0.028], "frame"), D([0.3, 0.14, -0.05], [0.33, 0.46, -0.028], "frame"),
-                    .. Rivets([.. new[] { -0.44, -0.38, 0.38, 0.44 }.Select(x => new[] { x, 0.5, -0.044 })], 0.012)],
-            };
-        if (t == 3) // a tall blast furnace: a narrow shaft, a stepped charging ramp up its side, a downcomer pipe
-            return new Shape
-            {
-                Hopper = (1.065, 1.24),
-                Solid = [.. floor, .. Hop(1.06, 1.26),
-                    S([0.44, 0.02, -0.35], [0.5, 0.46, -0.15], "frame"), S([-0.1, 0.02, -0.5], [0.1, 0.46, -0.44], "frame"),
-                    S([-0.36, 0.02, -0.46], [0.12, 0.5, -0.05], "core"), S([-0.34, 0.5, -0.46], [0.1, 1.06, -0.09], "core"),
-                    S([-0.5, 0.02, -0.34], [-0.36, 0.42, -0.14], "trim"), S([-0.44, 0.42, -0.34], [-0.34, 0.74, -0.14], "trim"),
-                    S([0.18, 0.02, -0.38], [0.32, 1.4, -0.24], "dark"), S([0.1, 0.84, -0.34], [0.18, 0.96, -0.28], "dark")],
-                Detail = [
-                    D([-0.3, 0.14, -0.05], [0.08, 0.4, -0.03], "heat"), .. Hazard([-0.36, 0.42, -0.044], [0.12, 0.48, -0.034], 3), .. SideLadder(-0.36, -0.2, 0.5, 1.06, 0.1, 3, 0.016),
-                    Ring([0.16, 1.06, -0.4], [0.34, 1.1, -0.22], "accent", "+y", 0.8, ("ends", "closed")), Ring([0.16, 0.6, -0.4], [0.34, 0.64, -0.22], "accent", "+y", 0.8, ("ends", "closed")),
-                    Wedge([-0.5, 0.42, -0.33], [-0.44, 0.74, -0.15], "plate2", "+y", L(0.2, 1), ("shift", L(0.4, 0))), D([0.14, 0.2, -0.46], [0.17, 0.26, -0.4], "light")],
-            };
-        if (t == 4) // a low bunker: the hopper let into the roof, a sloped front, a stub flue, sandbags
-            return new Shape
-            {
-                Hopper = (0.465, 0.64),
-                Solid = [.. floor, .. Hop(0.46, 0.66, "trim"),
-                    S([-0.5, 0.02, -0.5], [0.5, 0.46, -0.05], "core", "bevel", ("radius", 0.12), ("edges", "long"), ("front", "+x")), S([0.16, 0.46, -0.38], [0.32, 0.82, -0.22], "dark", "bevel", ("radius", 0.3), ("edges", "long"), ("front", "+y"))],
-                Detail = [
-                    D([-0.3, 0.14, -0.05], [0.3, 0.3, -0.03], "heat"), D([-0.52, 0.3, -0.05], [0.52, 0.34, -0.03], "accent"),
-                    Wedge([-0.5, 0.46, -0.2], [-0.34, 0.6, -0.05], "plate", "+y", L(0.6, 0.4)), Wedge([0.34, 0.46, -0.2], [0.5, 0.6, -0.05], "plate", "+y", L(0.6, 0.4)),
-                    Ring([0.13, 0.6, -0.41], [0.35, 0.66, -0.19], "plate2", "+y", 0.7, ("ends", "closed")), Sandbag([-0.5, 0.02, -0.56], [-0.1, 0.07, -0.505]), Sandbag([0.1, 0.02, -0.56], [0.5, 0.07, -0.505]), Sandbag([-0.46, 0.07, -0.56], [-0.14, 0.12, -0.505]), Sandbag([0.14, 0.07, -0.56], [0.46, 0.12, -0.505]),
-                    D([0.38, 0.4, -0.03], [0.44, 0.44, -0.02], "light")],
-            };
-        return new Shape // a standing ring round a violet core, a slim emitter for a stack
-        {
-            Hopper = (1.045, 1.2),
-            Solid = [.. floor, .. Hop(1.04, 1.22, "body"), .. Plinths(-0.25, "trim", 0.46),
-                H([-0.32, 0.02, -0.38], [0.32, 0.12, -0.12]), H([-0.48, 0.3, -0.38], [-0.38, 0.8, -0.12]), H([0.38, 0.3, -0.38], [0.48, 0.8, -0.12]), H([-0.34, 0.96, -0.46], [0.34, 1.04, -0.09]),
-                S([0.16, 1.0, -0.38], [0.32, 1.32, -0.22], "plate2", "rounded", ("radius", 0.48), ("edges", "long"), ("front", "+y"))],
-            Detail = [
-                Ring([-0.49, 0.05, -0.39], [0.49, 1.03, -0.11], "plate2", "+z", 0.8, ("segments", 48)), Ring([-0.39, 0.15, -0.26], [0.39, 0.93, -0.06], "stripe", "+z", 0.94, ("segments", 48)),
-                Ball([-0.2, 0.34, -0.36], [0.2, 0.74, -0.04], "coil"), Ring([0.13, 1.06, -0.41], [0.35, 1.1, -0.19], "stripe", "+y", 0.82, ("segments", 32)), Ring([0.13, 1.2, -0.41], [0.35, 1.24, -0.19], "coil", "+y", 0.82, ("segments", 32)),
-                D([-0.36, 0.236, 0.5], [0.36, 0.246, 0.51], "stripe")],
-        };
-    }
-
-    // ---- The foundry: two furnaces, a mouth between them, twin stacks, a long hopper
-
-    private static List<TB> FoundryHop(double y0, double y1, string role = "frame") =>
-        [.. Walls(-0.42, 0.42, y0, y1, -0.44, -0.11, 0.04, role), S([-0.05, y0, -0.4], [0.05, y1, -0.15], role)];
-
-    private static Shape Foundry(int t)
-    {
-        List<TB> floor = [Floor(), .. Tray(0.38)];
-        List<TB> twin = [S([-0.5, 0.02, -0.5], [-0.12, 0.62, -0.05], "core"), S([0.12, 0.02, -0.5], [0.5, 0.62, -0.05], "core")];
-        var back = S([-0.12, 0.02, -0.5], [0.12, 0.3, -0.12], "dark");
-        if (t == 1) // two squat kilns under one timber beam, odd stacks
-            return new Shape
-            {
-                Hopper = (0.585, 0.74),
-                Solid = [.. floor, .. FoundryHop(0.58, 0.76, "timber"),
-                    S([-0.5, 0.02, -0.48], [-0.1, 0.5, -0.06], "core"), S([0.1, 0.02, -0.48], [0.5, 0.46, -0.06], "core"), back, S([-0.46, 0.5, -0.46], [0.46, 0.58, -0.09]),
-                    S([-0.5, 0.58, -0.44], [-0.42, 0.98, -0.34], "dark"), S([0.42, 0.58, -0.3], [0.5, 0.84, -0.2], "dark")],
-                Detail = [
-                    D([-0.11, 0.05, -0.12], [0.11, 0.28, -0.1], "heat"), D([-0.46, 0.3, -0.05], [-0.2, 0.48, -0.04], "plate"), D([0.18, 0.08, -0.05], [0.44, 0.3, -0.04], "plate2"), D([-0.2, 0.32, -0.07], [0.2, 0.38, -0.055], "timber"),
-                    D([-0.44, 0.02, -0.51], [-0.39, 0.58, -0.48], "timber"), D([0.39, 0.02, -0.51], [0.44, 0.58, -0.48], "timber"), D([-0.5, 0.42, -0.52], [0.5, 0.47, -0.49], "timber"), D([-0.52, 0.98, -0.46], [-0.4, 1.02, -0.32], "coil"), D([0.4, 0.84, -0.32], [0.52, 0.88, -0.18], "plate2")],
-            };
-        if (t == 2) // a matched pair of painted towers, two round stacks on the bridge, a cream arch
-            return new Shape
-            {
-                Solid = [.. floor, .. FoundryHop(0.72, 0.9), .. twin, back, S([-0.46, 0.62, -0.46], [0.46, 0.72, -0.09]),
-                    S([-0.3, 0.9, -0.34], [-0.16, 1.22, -0.2], "dark", "cylinder", ("front", "+y"), ("segments", 20)), S([0.16, 0.9, -0.34], [0.3, 1.22, -0.2], "dark", "cylinder", ("front", "+y"), ("segments", 20))],
-                Detail = [
-                    D([-0.11, 0.05, -0.12], [0.11, 0.28, -0.1], "heat"), D([-0.508, 0.03, -0.508], [-0.114, 0.1, -0.042], "frame"), D([0.114, 0.03, -0.508], [0.508, 0.1, -0.042], "frame"),
-                    D([-0.508, 0.54, -0.508], [-0.114, 0.57, -0.042], "trim"), D([0.114, 0.54, -0.508], [0.508, 0.57, -0.042], "trim"), D([-0.14, 0.3, -0.135], [0.14, 0.34, -0.1], "trim"),
-                    Ring([-0.32, 1.17, -0.36], [-0.14, 1.21, -0.18], "trim", "+y", 0.74, ("ends", "closed")), Ring([0.14, 1.17, -0.36], [0.32, 1.21, -0.18], "trim", "+y", 0.74, ("ends", "closed"))],
-            };
-        if (t == 3) // stepped: a tall tower left, a low one right, stacks at both ends, a pipe bridge
-            return new Shape
-            {
-                Hopper = (0.925, 1.08),
-                Solid = [.. floor, .. FoundryHop(0.92, 1.1),
-                    S([-0.5, 0.02, -0.5], [-0.12, 0.92, -0.05], "core"), S([0.12, 0.02, -0.5], [0.5, 0.46, -0.05], "core"), S([0.12, 0.46, -0.46], [0.46, 0.92, -0.09], "trim"), back, S([-0.12, 0.62, -0.46], [0.12, 0.92, -0.09]),
-                    S([-0.5, 0.92, -0.5], [-0.42, 1.22, -0.44], "dark"), S([0.46, 0.46, -0.3], [0.5, 1.22, -0.2], "dark")],
-                Detail = [
-                    D([-0.11, 0.05, -0.12], [0.11, 0.28, -0.1], "heat"), .. Hazard([-0.508, 0.06, -0.04], [-0.12, 0.12, -0.03], 2), .. Hazard([0.12, 0.06, -0.04], [0.508, 0.12, -0.03], 2),
-                    Cyl([-0.42, 1.14, -0.3], [0.46, 1.2, -0.24], "pipe", "+x"), Ring([-0.035, 1.11, -0.325], [0.035, 1.23, -0.215], "coil", "+x", 0.6, ("ends", "closed")), .. SideLadder(-0.42, -0.2, 0.46, 0.92, 0.46, 2, 0.016), D([0.38, 0.46, -0.05], [0.44, 0.52, -0.02], "light")],
-            };
-        if (t == 4) // one low bunker: a long roof with sloped flanks, stub stacks at the ends
-            return new Shape
-            {
-                Hopper = (0.525, 0.68),
-                Solid = [.. floor, .. FoundryHop(0.52, 0.7, "trim"),
-                    S([-0.5, 0.02, -0.5], [0.5, 0.42, -0.22], "core"), S([-0.5, 0.02, -0.22], [-0.16, 0.26, -0.05], "core"), S([0.16, 0.02, -0.22], [0.5, 0.26, -0.05], "core"), S([-0.42, 0.42, -0.46], [0.42, 0.52, -0.09], "body", "bevel", ("radius", 0.2), ("edges", "long"), ("front", "+x")),
-                    S([-0.5, 0.42, -0.44], [-0.42, 0.82, -0.3], "dark", "bevel", ("radius", 0.3), ("edges", "long"), ("front", "+y")), S([0.42, 0.42, -0.44], [0.5, 0.82, -0.3], "dark", "bevel", ("radius", 0.3), ("edges", "long"), ("front", "+y"))],
-                Detail = [
-                    D([-0.13, 0.05, -0.235], [0.13, 0.26, -0.215], "heat"), D([-0.512, 0.32, -0.512], [0.512, 0.37, -0.215], "accent"), Wedge([-0.5, 0.26, -0.22], [-0.16, 0.42, -0.05], "plate", "+z", L(1, 0.1), ("shift", L(0, -0.45))), Wedge([0.16, 0.26, -0.22], [0.5, 0.42, -0.05], "plate", "+z", L(1, 0.1), ("shift", L(0, -0.45))),
-                    Sandbag([-0.5, 0.02, -0.56], [-0.1, 0.07, -0.505]), Sandbag([0.1, 0.02, -0.56], [0.5, 0.07, -0.505]), Sandbag([-0.46, 0.07, -0.56], [-0.14, 0.12, -0.505]), D([0.3, 0.18, -0.05], [0.36, 0.22, -0.04], "light")],
-            };
-        return new Shape // twin capsule pods joined by a coil round a violet core
-        {
-            Hopper = (0.925, 1.08),
-            Solid = [.. floor, .. FoundryHop(0.92, 1.1, "body"), .. Plinths(-0.25, "trim", 0.46).Skip(2),
-                S([-0.5, 0.02, -0.46], [-0.14, 0.92, -0.09], "core", "rounded", ("radius", 0.45), ("edges", "long"), ("front", "+y")), S([0.14, 0.02, -0.46], [0.5, 0.92, -0.09], "core", "rounded", ("radius", 0.45), ("edges", "long"), ("front", "+y")),
-                S([-0.42, 1.1, -0.32], [-0.3, 1.22, -0.2], "plate2", "cylinder", ("front", "+y"), ("segments", 24)),
-                S([0.3, 1.1, -0.32], [0.42, 1.22, -0.2], "plate2", "cylinder", ("front", "+y"), ("segments", 24))],
-            Detail = [
-                Ring([-0.5, 0.56, -0.47], [-0.14, 0.6, -0.08], "stripe", "+y", 0.9, ("segments", 32)), Ring([0.14, 0.56, -0.47], [0.5, 0.6, -0.08], "stripe", "+y", 0.9, ("segments", 32)),
-                Ring([-0.5, 0.26, -0.47], [-0.14, 0.3, -0.08], "stripe", "+y", 0.9, ("segments", 32)), Ring([0.14, 0.26, -0.47], [0.5, 0.3, -0.08], "stripe", "+y", 0.9, ("segments", 32)),
-                Ball([-0.1, 0.06, -0.26], [0.1, 0.26, -0.06], "coil"), Ring([-0.15, 0.02, -0.12], [0.15, 0.32, -0.09], "stripe", "+z", 0.86, ("segments", 32))],
-        };
-    }
-
     // ---- The assembler: an open gantry with a low hopper at the back and an arm over the tray
 
     private static TB AsmFloor() => S([-0.5, 0, -0.5], [0.5, 0.03, 0.5]);
@@ -655,9 +447,6 @@ public static class TierStyle
     {
         "Drill Module" => Drill(tier),
         "Saw Module" => Saw(tier),
-        "Sawmill" => Sawmill(tier),
-        "Smelter" => Smelter(tier),
-        "Foundry" => Foundry(tier),
         "Assembler" => Assembler(tier),
         "Thruster Assembler" => ThrusterAssembler(tier),
         "Tailor" => Tailor(tier),

@@ -34,15 +34,25 @@ public sealed partial class StationJob
     public ushort LastPart = ushort.MaxValue; // the part fitted last, on Body (clients: where the fitting effect goes)
     public byte FitSeq, LinkSeq; // count up with each part fitted and each link laid (clients: an effect when one changes)
     public string Note = ""; // what it waits for, by name; why it failed
-    // The fitting arms (design page drawing 18: one per 16 Bay Blocks; protocol 394): each carries a part from the hold to its place, and
-    // it goes on when the carry ends. What both peers hold: each arm's carry count, its part, its length and where it goes (the top of
-    // the part's place, in the bay's frame: the middle of its floor, the Core's turn). Ticks 0: the arm is idle.
+    // The arm rovers (the rover docks, ConstructStationRovers.cs; protocol 468): one a dock, the Core's first. What both peers hold: each
+    // rover's trip count, its trip's length in ticks (0: it stands still), the part it carries, the trip itself, and where it stands when
+    // it stands still (set false: parked on its pad).
     public readonly byte[] ArmSeq = new byte[ConstructStation.MaxArms];
     public readonly ushort[] ArmTicks = new ushort[ConstructStation.MaxArms];
     public readonly ushort[] ArmDef = new ushort[ConstructStation.MaxArms];
-    public readonly Vector3[] ArmAt = new Vector3[ConstructStation.MaxArms];
-    public readonly bool[] ArmOffPad = new bool[ConstructStation.MaxArms]; // ...it takes its part off a pick pad of the station's own, not the hold (protocol 421)
-    public readonly Vector3[] ArmPick = new Vector3[ConstructStation.MaxArms]; // ...and where the hook takes it there (the bay's frame)
+    public readonly RoverPlan[] Rov = MakePlans();
+    public readonly Vector2[] RovAt = new Vector2[ConstructStation.MaxArms];
+    public readonly float[] RovH = new float[ConstructStation.MaxArms];
+    public readonly Vector3[] RovHook = new Vector3[ConstructStation.MaxArms];
+    public readonly bool[] RovSet = new bool[ConstructStation.MaxArms];
+
+    private static RoverPlan[] MakePlans()
+    {
+        var a = new RoverPlan[ConstructStation.MaxArms];
+        for (var k = 0; k < a.Length; k++)
+            a[k] = new RoverPlan();
+        return a;
+    }
 
     // ---- Server only.
     public ConstructBuild.Blueprint? Bp;
@@ -75,19 +85,44 @@ public sealed partial class StationJob
     public (ushort Def, int Version) RoomFail; // the part and the hold's version when making room last failed: not tried again until the hold changes
     public readonly List<(ushort Def, int Count, bool Loose)> Return = new(); // parts given back after a cancel or a release, a few a step
     public double CostMs, WorstMs;
-    public readonly int[] ArmStep = [-1, -1, -1, -1, -1, -1, -1, -1]; // each arm's step on its way (-1: idle; MaxArms long)
-    public readonly int[] ArmLeft = new int[ConstructStation.MaxArms]; // ...ticks until it goes on
-    public readonly ushort[] ArmPad = [ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue]; // ...the pick pad it takes its part off (MaxValue: the hold; ConstructStationPads.cs)
+    public readonly int[] ArmStep = Filled(-1); // each rover's step on its way (-1: none; MaxArms long)
+    public readonly int[] ArmLeft = new int[ConstructStation.MaxArms]; // ...ticks until its trip ends
+    public readonly ushort[] RovDock = FilledU(ushort.MaxValue); // ...the dock part each rover is numbered by (a dock gone from the middle renumbers the rest: theirs stop)
+    public readonly ushort[] ArmPad = FilledU(ushort.MaxValue); // ...the pick pad it takes its part off (MaxValue: none; ConstructStationPads.cs)
+    public readonly int[] RovIdle = new int[ConstructStation.MaxArms]; // ticks each rover has stood idle off its pad
+    public readonly RoverPlan Try = new(); // (a trip being planned)
+    public int[] StepRank = [], RankOrder = []; // each step's place in the build order (keel, under the lowest deck, deck by deck), and the steps in that order
+    public int ArmGap = 1; // ticks since the rovers' last look (their caller looks every tick while one moves, else every half second)
+    public int GateRank, GateStall; // the lowest rank with a step still to fit; ticks without a fit (a stall lets the next rank go after 90 s)
+    public Vector2 KeepLo, KeepHi; // the build's footprint in the bay's frame (the rovers' keep-out ring)
+    public RoverFloor? Floor; // server: the cells over fitted parts the rovers keep off (ConstructStationRoverFloor.cs; made again at each fit)
+    public Vector4[] StepFoot = []; // each step's footprint in the bay's frame (x0, z0, x1, z1): a fitted step's is ground the rovers keep off
+    public float[] StepLo = [], StepHi = []; // each step's bottom and top over the bay's floor (the carry height over a path; what a step would cover)
+    public int OpenRank; // the lowest rank with a step still to fit (Gate): a step past it never goes on over an unfitted step of a lower rank
+    public float BuiltTop; // the highest part fitted so far over the bay's floor
+
+    private static int[] Filled(int v)
+    {
+        var a = new int[ConstructStation.MaxArms];
+        Array.Fill(a, v);
+        return a;
+    }
+
+    private static ushort[] FilledU(ushort v)
+    {
+        var a = new ushort[ConstructStation.MaxArms];
+        Array.Fill(a, v);
+        return a;
+    }
+
     public int ArmWait; // server: ticks before idle arms look again after a look found nothing (a long blueprint's scan isn't run every tick)
     public long Started; // Stopwatch ticks at Start (the log's start-to-drivable time)
 
     // ---- Client only: the effects it has shown.
     public byte SeenFit, SeenLink;
     public readonly byte[] ArmSeen = new byte[ConstructStation.MaxArms];
-    public readonly double[] ArmStart = new double[ConstructStation.MaxArms]; // when each arm's carry began, on this peer's clock
-    public readonly Vector3[] ArmFrom = new Vector3[ConstructStation.MaxArms]; // where each arm stood when its carry began (the bay's frame: x, the hook's height, z)
-    public readonly Vector3[] ArmLast = new Vector3[ConstructStation.MaxArms]; // ...and where it was drawn last
-    public readonly bool[] ArmDrawn = new bool[ConstructStation.MaxArms]; // ...once it has been
+    public readonly double[] ArmStart = new double[ConstructStation.MaxArms]; // when each rover's trip began, on this peer's clock (eased onto the ticked trip: DrawnPace)
+    public readonly double[] ArmSetOut = new double[ConstructStation.MaxArms]; // when each trip began as first heard, never eased: the rovers' order off a pad (Rank)
     public byte HeardFit, HeardLink;
     public double FitAt, LinkAt2;
 }
@@ -103,8 +138,6 @@ public sealed partial class StationJob
 public static partial class ConstructStation
 {
     public const float FitSeconds = 2f; // the core fits one part this often by itself...
-    public const float FitSecondsPerKg = 0.02f; // ...plus this for its mass...
-    public const float FitSecondsMax = 10f; // ...at most
     public const float LinkSeconds = 1f; // a wire or a link laid
     public const double CostBudgetMs = 1.0; // a tick's slice of the scratch build
     public const int OrderEvery = 30; // ticks between looks at what to order (2 Hz)
@@ -123,30 +156,111 @@ public static partial class ConstructStation
 
     /// <summary>
     /// The bay's size (across, away from the Core; up; along) from the station's assembly (design page drawing 18; MachineBlocks.cs): its floor is
-    /// the largest full rectangle of Bay Blocks beside the Core, its height the shortest of the Mast Blocks stacked on that rectangle's four
-    /// corners (<see cref="MastStep"/> a block), <see cref="LowBay"/> with none. Zero with no rectangle: weld Bay Blocks beside the Core.
+    /// the largest full rectangle of Bay Blocks beside the Core, its height the clear space over that floor up to the first part of the body that
+    /// stands over it (a roof, a girder, a walkway), <see cref="OpenSky"/> with nothing over it (Sean, 2026-11-26: bays have no height of their
+    /// own; a build fits as long as nothing stands in its way overhead and its rovers can reach it). Zero with no rectangle: weld Bay Blocks
+    /// beside the Core.
     /// </summary>
     public static Vector3 BaySize(Construct c, int part)
     {
         if (!MachineBlocks.TryOf(c, part, out var asm) || asm.W == 0)
             return Vector3.Zero;
         var cell = c.Parts[asm.Core].D.BlockCell;
-        var masts = MachineBlocks.CornerColumns(c, asm);
-        return new Vector3(asm.W * cell, masts > 0 ? masts * MastStep : LowBay, asm.L * cell);
+        return new Vector3(asm.W * cell, ClearHeight(c, part, asm.W * cell, asm.L * cell), asm.L * cell);
     }
 
-    public const float MastStep = 2f; // m of bay height a Mast Block stacked on each corner adds
-    public const float LowBay = 2f; // m: a bay with no masts builds things this low
-    public const int BlocksPerArm = 16; // a fitting arm for every this many Bay Blocks in the bay (at least one)
-    public const int MaxArms = 8; // (a 128-block bay has them all; ArmStep is this long, and the wire sends an arm by its index)
+    public const float OpenSky = 200f; // m: the height of a bay with nothing over it (what limits a build then is its rovers' reach: LoaderRefusal)
+    public const float OverheadFrom = 0.3f; // m: a part over the bay counts as overhead when its underside is at least this far over the floor (lower ones stand on it)
+    private const float OverheadInset = 0.1f; // m: a part over the bay's edge by less than this (a wall or a rail beside it) doesn't count
+    public const int MaxArms = 16; // docks a station takes (the Core and 15 Dock Expansions; ArmStep is this long, and the wire sends a rover by its index)
 
-    /// <summary>The side of the corner cells a build may not take (the masts stand there), or 0 when the bay has no masts.</summary>
-    public static float BayCorner(Construct c, int part) =>
-        MachineBlocks.TryOf(c, part, out var asm) && asm.W > 0 && MachineBlocks.CornerColumns(c, asm) > 0 ? c.Parts[asm.Core].D.BlockCell : 0f;
+    public const float NearTop = 32f; // m: how high over the floor a body still counts as in the bay (a bay open to the sky: a craft lifting off has left it)
 
-    /// <summary>The station's fitting arms: one per <see cref="BlocksPerArm"/> Bay Blocks in its bay, at least one (either peer: both find the same assembly).</summary>
-    public static int Arms(Construct c, int part) =>
-        MachineBlocks.TryOf(c, part, out var asm) && asm.W > 0 ? Math.Clamp(asm.W * asm.L / BlocksPerArm, 1, MaxArms) : 1;
+    /// <summary>How high over the bay's floor a body or a part still counts as in the bay: its clear height, at most <see cref="NearTop"/>.</summary>
+    public static float InTop(Vector3 bay) => MathF.Min(bay.Y, NearTop);
+
+    /// <summary>Half the bay floor's diagonal: what a lifter's reach test adds for the bay (never the height: an open bay is 200 m).</summary>
+    public static float FloorRadius(Vector3 bay) => MathF.Sqrt(bay.X * bay.X + bay.Z * bay.Z) * 0.5f;
+
+    /// <summary>Is the bay open to the sky (nothing of its body stands over it)?</summary>
+    public static bool IsOpen(Vector3 bay) => bay.Y >= OpenSky - 0.01f;
+
+    /// <summary>A bay's height as words: "open above", or "12.0 m high".</summary>
+    public static string HeightText(Vector3 bay) => IsOpen(bay) ? "open above" : $"{bay.Y:0.0} m high";
+
+    private static readonly int[] OverheadScratch = new int[Construct.MaxParts];
+
+    /// <summary>
+    /// The clear height over station <paramref name="part"/>'s bay floor (<paramref name="w"/> across, <paramref name="l"/> along): the lowest
+    /// underside of any part of its body over the floor, but the station's own blocks (Bay Blocks, masts), lifters (they carry over it) and
+    /// parts standing on the floor. Kept per body while its structure holds (<see cref="Construct.StructStamp"/>: not a piece growing on a
+    /// die), so asking it each tick costs a dictionary look; measured through the part tree. Either peer, the same.
+    /// </summary>
+    private static float ClearHeight(Construct c, int part, float w, float l)
+    {
+        if (c.BayClearStamp != c.StructStamp || c.BayClearParts != c.PartCount)
+        {
+            (c.BayClearStamp, c.BayClearParts) = (c.StructStamp, c.PartCount);
+            (c.BayClear ??= new()).Clear();
+        }
+        else if (c.BayClear!.TryGetValue(part, out var kept))
+            return kept;
+        var h = MeasureClear(c, part, w, l);
+        c.BayClear[part] = h;
+        return h;
+    }
+
+    private static float MeasureClear(Construct c, int part, float w, float l)
+    {
+        Freeform.PartWorld(c, part, out var pos, out var rot);
+        var floor = pos + Vector3.Transform(BayFloor(c, part), rot);
+        var inv = Quaternion.Conjugate(rot);
+        var me = MachineBlocks.AsmOf(c, part);
+        float hx = w * 0.5f - OverheadInset, hz = l * 0.5f - OverheadInset;
+        // The column over the bay as a box in the body's frame, for the part tree.
+        var binv = Quaternion.Conjugate(c.Rot);
+        var lo = new Vector3(float.MaxValue);
+        var hi = new Vector3(float.MinValue);
+        for (var k = 0; k < 8; k++)
+        {
+            var p = Vector3.Transform(floor + Vector3.Transform(new Vector3((k & 1) == 0 ? -hx : hx, (k & 2) == 0 ? OverheadFrom : OpenSky, (k & 4) == 0 ? -hz : hz), rot) - c.Pos, binv);
+            lo = Vector3.Min(lo, p);
+            hi = Vector3.Max(hi, p);
+        }
+        var n = c.PartsInBox(lo, hi, OverheadScratch);
+        var best = OpenSky;
+        for (var q = 0; q < n; q++)
+        {
+            var i = OverheadScratch[q];
+            if (i == part || i >= c.PartCount || c.Parts[i].Broken || me >= 0 && MachineBlocks.AsmOf(c, i) == me)
+                continue;
+            var d = c.DefOf(i);
+            if (d.Lifter != null || d.ArmPiece != ArmPieceKind.None)
+                continue; // (a crane or an arm, and a kit arm's pieces, carry over the bay: loaders, not a roof)
+            Freeform.PartWorld(c, i, out var pp, out var pr);
+            var centre = Vector3.Transform(pp + Vector3.Transform((d.BoundsMin + d.BoundsMax) * 0.5f, pr) - floor, inv);
+            var turn = inv * pr;
+            var e = (d.BoundsMax - d.BoundsMin) * 0.5f;
+            var ax = Vector3.Abs(Vector3.Transform(Vector3.UnitX, turn)) * e.X + Vector3.Abs(Vector3.Transform(Vector3.UnitY, turn)) * e.Y + Vector3.Abs(Vector3.Transform(Vector3.UnitZ, turn)) * e.Z;
+            if (MathF.Abs(centre.X) - ax.X >= hx || MathF.Abs(centre.Z) - ax.Z >= hz)
+                continue; // (beside the bay)
+            var under = centre.Y - ax.Y;
+            if (under >= OverheadFrom && under < best)
+                best = under;
+        }
+        return best;
+    }
+
+    /// <summary>The side of the corner cells a build may not take (masts stand there), or 0 when no corner of the bay has one.</summary>
+    public static float BayCorner(Construct c, int part)
+    {
+        if (!MachineBlocks.TryOf(c, part, out var asm) || asm.W == 0)
+            return 0f;
+        int x1 = asm.X0 + asm.W - 1, z1 = asm.Z0 + asm.L - 1;
+        var any = MachineBlocks.ColumnAt(c, asm, asm.X0, asm.Z0) > 0 || MachineBlocks.ColumnAt(c, asm, x1, asm.Z0) > 0
+            || MachineBlocks.ColumnAt(c, asm, asm.X0, z1) > 0 || MachineBlocks.ColumnAt(c, asm, x1, z1) > 0;
+        return any ? c.Parts[asm.Core].D.BlockCell : 0f;
+    }
 
     /// <summary>The bay in the world: the middle of its floor (the Bay Blocks' top), its turn, its size (x across, y up, z along).</summary>
     public static void Bay(Construct c, int part, out Vector3 floor, out Quaternion rot, out Vector3 size)
@@ -185,7 +299,9 @@ public static partial class ConstructStation
         if (fits)
             return null;
         var masts = corner > 0 ? $", less its {corner:0.#} m mast corners" : "";
-        return $"doesn't fit the bay: it is {need.X:0.0} x {need.Z:0.0} m and {need.Y:0.0} m high, the bay {bay.X:0.0} x {bay.Z:0.0} m{masts} and {bay.Y:0.0} m high (add Bay Blocks for room, Mast Blocks on its corners for height)";
+        return need.X <= bay.X + e && need.Z <= bay.Z + e && (corner <= 0 || need.X <= bay.X - 2 * corner + e || need.Z <= bay.Z - 2 * corner + e)
+            ? $"doesn't fit the bay: it is {need.Y:0.0} m high, and something of the station's body stands {bay.Y:0.0} m over the bay's floor (clear what is over the bay)"
+            : $"doesn't fit the bay: it is {need.X:0.0} x {need.Z:0.0} m, the bay {bay.X:0.0} x {bay.Z:0.0} m{masts} (add Bay Blocks for room)";
     }
 
     /// <summary>
@@ -248,10 +364,27 @@ public static partial class ConstructStation
         if (bay.X <= 0)
             return FitRefusal(Vector3.Zero, bay);
         var room = bay.X * bay.Y * bay.Z;
+        if (QuickLack(bp, bay, out var volume) is { } d)
+        {
+            var s = d.BoundsMax - d.BoundsMin;
+            return $"doesn't fit the bay: its {d.Name} alone is {s.X:0.0} x {s.Y:0.0} x {s.Z:0.0} m, the bay {bay.X:0.0} x {bay.Z:0.0} m and {HeightText(bay)} ({(IsOpen(bay) ? "add Bay Blocks for room" : "add Bay Blocks for room, or clear what is over the bay")})";
+        }
+        return volume > room * 1.5
+            ? $"doesn't fit the bay: its {bp.Steps.Count} parts take about {volume:0} m3, the bay holds {room:0} m3 ({bay.X:0.0} x {bay.Z:0.0} m and {HeightText(bay)}: add Bay Blocks)"
+            : null;
+    }
 
-        double volume = 0;
+    /// <summary><see cref="QuickRefusal"/> as yes or no (true: only a build can tell), making no text. Allocates nothing.</summary>
+    public static bool QuickFits(ConstructBuild.Blueprint bp, Vector3 bay) =>
+        bay.X > 0 && QuickLack(bp, bay, out var volume) == null && volume <= bay.X * bay.Y * bay.Z * 1.5;
+
+    /// <summary>The first part of a blueprint that no turn puts inside the bay (null: none), and the parts' boxes' volume up to it.</summary>
+    private static ConstructPartDef? QuickLack(ConstructBuild.Blueprint bp, Vector3 bay, out double volume)
+    {
+        volume = 0;
         string last = "";
         ConstructPartDef? d = null;
+        var (b0, b1, b2) = Sorted(bay);
         foreach (var step in bp.Steps)
         {
             if (step.Part != last)
@@ -261,14 +394,11 @@ public static partial class ConstructStation
             var s = d.BoundsMax - d.BoundsMin;
             // (a part fits when its sides, longest first, are no longer than the bay's, longest first)
             var (p0, p1, p2) = Sorted(s);
-            var (b0, b1, b2) = Sorted(bay);
             if (p0 > b0 + 0.01f || p1 > b1 + 0.01f || p2 > b2 + 0.01f)
-                return $"doesn't fit the bay: its {d.Name} alone is {s.X:0.0} x {s.Y:0.0} x {s.Z:0.0} m, the bay {bay.X:0.0} x {bay.Z:0.0} m and {bay.Y:0.0} m high (add Bay Blocks for room, Mast Blocks on its corners for height)";
+                return d;
             volume += s.X * s.Y * s.Z;
         }
-        return volume > room * 1.5
-            ? $"doesn't fit the bay: its {bp.Steps.Count} parts take about {volume:0} m3, the bay holds {room:0} m3 ({bay.X:0.0} x {bay.Z:0.0} m and {bay.Y:0.0} m high: add Bay Blocks or Mast Blocks)"
-            : null;
+        return null;
     }
 
     /// <summary>What a built body takes up, wheels' travel included: its low corner and its size, body frame.</summary>
@@ -300,11 +430,11 @@ public static partial class ConstructStation
         var size = BaySize(c, t);
         var sb = new System.Text.StringBuilder(c.DefOf(t).Name).Append(": ");
         if (j == null || j.State == StationState.Idle)
-            sb.Append($"bay {size.X:0.#} x {size.Z:0.#} x {size.Y:0.#} m, ").Append(ConstructCrafting.Sees(ConstructCrafting.NetOf(world, c, t)));
+            sb.Append($"bay {size.X:0.#} x {size.Z:0.#} m, {HeightText(size)}, ").Append(ConstructCrafting.Sees(ConstructCrafting.NetOf(world, c, t)));
         else
             sb.Append(StateText(j));
         if (!ConstructRecycler.Powered(world, c, t))
-            sb.Append(" - NO POWER: it waits");
+            sb.Append(" - no power");
         if (st.ItemCount > 0)
             sb.Append($", {st.ItemCount} in the hold");
         if (j is { Note.Length: > 0 })
@@ -315,7 +445,10 @@ public static partial class ConstructStation
     }
 
     /// <summary>The station's screen (panel source <c>station</c>). Either peer; short lines.</summary>
-    public static void FillPanel(ConstructWorld world, Construct c, int part, PanelDef panel, PanelCard card)
+    public static void FillPanel(ConstructWorld world, Construct c, int part, PanelDef panel, PanelCard card) => Fill(world, c, part, card, "BUILDING STATION");
+
+    /// <summary>The station's screen under <paramref name="title"/> (a Station Console's names the station: ConstructStationConsole.cs).</summary>
+    public static void Fill(ConstructWorld world, Construct c, int part, PanelCard card, string title)
     {
         var d = c.DefOf(part);
         if (!d.IsBuildStation || world.StoreOf(c, part) is not { } st)
@@ -328,12 +461,16 @@ public static partial class ConstructStation
             return;
         }
         var j = c.Parts[part].Station;
-        card.Add(0, "BUILDING STATION");
+        card.Add(0, title);
         if (j == null || j.State == StationState.Idle)
         {
             card.State = PanelState.Ok;
             var s = BaySize(c, part);
-            card.Add(1, "Bay ").AddShort(1, s.X).Add(1, 'x').AddShort(1, s.Z).Add(1, 'x').AddShort(1, s.Y);
+            card.Add(1, "Bay ").AddShort(1, s.X).Add(1, 'x').AddShort(1, s.Z);
+            if (IsOpen(s))
+                card.Add(1, " open");
+            else
+                card.Add(1, 'x').AddShort(1, s.Y);
             card.Add(3, "Use the screen:");
             card.Add(4, "pick a blueprint");
             return;
@@ -385,6 +522,8 @@ public static partial class ConstructStation
             return pressed; // (a pressed part by its key: a Press's order, Press phase 4)
         if (AssembledParts.Order(d.Name, n) is { } made)
             return made; // (a run-time Ordnance Rack or ordnance design by its key: an Assembler's order, AssembledParts)
+        if (BakedParts.IsBaked(d) && BakeKits.SubOrder(d.Name, n) is { } sub)
+            return sub; // (a baked sub-assembly by its key: a Bake Oven's order, BakeKits.Subs.cs)
         if (d.Name.StartsWith(Extrusion.Prefix, StringComparison.OrdinalIgnoreCase) && Extrusion.ParseKey(d.Name) is { } key)
             return new WorkOrder { Key = key with { Growing = false }, Part = ConstructParts.None, Count = n };
         return new WorkOrder { Part = (ushort)d.Id, Count = n };
@@ -545,7 +684,10 @@ public static partial class ConstructStation
         {
             j.BayLooks = BayEvery;
             j.Batched = HasHoldingBay(world, c, t);
+            // (a station with no hold, the rover docks, batches too: Sean, 2026-11-26, "have the other lines start production as well ... can
+            // be run in batches". Its pick pads queue pieces ahead while they have room, PadEarly; the rest waits upstream, on its runs and beds.)
             j.PadBatched = HasPickPads(world, c, t, j);
+            NoteNextKit(world, c, t, j); // (the kit its oven bakes next, whose pieces it orders ahead: ConstructStationAhead.cs)
         }
         if (j.ParkFail > 0)
             j.ParkFail--;
@@ -566,6 +708,8 @@ public static partial class ConstructStation
             if (j.PadBatched)
                 OrderBatches(world, c, t, tray, j, near, true, ref placed);
         }
+        if (j.PadBatched && placed < OrdersAStep)
+            OrderNextKit(world, c, t, j, ref placed); // (a kit station: the next kit's pieces once this one's are all asked, Sean 2026-11-27)
         if (j.Fitted >= j.Steps)
             return; // (its links: NextLink's own note)
         // The next part to fit can't come in (a full hold: at the door, or kept in a Router's storage): room is made by moving out what no
@@ -573,7 +717,9 @@ public static partial class ConstructStation
         string? stuck = null;
         if (firstKind >= 0 && j.KindReady[firstKind] > 0 && ConstructCrafting.Holds(tray, j.KindDef[firstKind]) == 0
             && ConstructParts.Get(j.KindDef[firstKind]) is { } nd && ConstructConveyor.RackCheck(c, t, tray, nd, true) is var rc and not 0)
-            stuck = rc == 3 ? HasOwnPad(c, t) ? nd.Mass > LiftKg(c, t) ? $"too heavy for this station's crane ({nd.Mass / 1000f:0.#} t, it lifts {LiftKg(c, t) / 1000f:0.#} t): fit it by hand or with a Hall Crane" : null
+            stuck = rc == 3 && c.DefOf(t).StationNoHold ? !HasOwnPad(c, t) ? "no pick pad: lay Pad Tiles just past the bay's edge, where its rovers take its parts"
+                    : nd.Mass > LiftKg(c, t) ? $"too heavy for this station's rovers ({nd.Mass / 1000f:0.#} t, its largest lifts {LiftKg(c, t) / 1000f:0.#} t): weld a bigger Dock Expansion to the bay" : null
+                : rc == 3 ? HasOwnPad(c, t) ? nd.Mass > LiftKg(c, t) ? $"too heavy for this station's crane ({nd.Mass / 1000f:0.#} t, it lifts {LiftKg(c, t) / 1000f:0.#} t): fit it by hand or with a Hall Crane" : null
                 : ConstructLifters.HasPickPad(world, c, t, nd) ? null // (a crane or an arm fits it from a pick pad: it comes there, as an order)
                 : "too long for this station's hold: lay a Lay-down Pad under its crane just past the bay, or fit it by hand"
                 : tray.ItemCount > 0 && !MakeRoomFor(world, c, t, nd) ? "hold full of parts no step fits yet, no rack with room: take one out" : null;
@@ -626,7 +772,7 @@ public static partial class ConstructStation
             if (b.PartCount != 1 || b.HeldBy != 0 || b.GrabbedBy != 255 || b.Id == j.Body)
                 continue;
             var local = Vector3.Transform(b.WorldCom - floor, inv);
-            if (MathF.Abs(local.X) > bay.X * 0.5f || MathF.Abs(local.Z) > bay.Z * 0.5f || local.Y < -0.5f || local.Y > bay.Y)
+            if (MathF.Abs(local.X) > bay.X * 0.5f || MathF.Abs(local.Z) > bay.Z * 0.5f || local.Y < -0.5f || local.Y > InTop(bay))
                 continue;
             var kind = KindOf(j, b.Parts[0].Def);
             if (kind < 0 || j.KindFit[kind] + ConstructCrafting.Holds(tray, b.Parts[0].Def) >= j.KindNeed[kind])
@@ -771,7 +917,7 @@ public static partial class ConstructStation
         world.StationChanged(c);
     }
 
-    private static void CancelOrders(ConstructWorld world, Construct c, int t)
+    private static void CancelOrders(ConstructWorld world, Construct c, int t, StationJob? keep = null)
     {
         if (world.StoreOf(c, t) is { } hold)
             world.Reserve.Release(world, hold.Handle, ConstructLifters.PadClaim); // (its claims on its arms' pick pads: lifters phase 5)
@@ -780,7 +926,8 @@ public static partial class ConstructStation
         Span<ushort> ids = stackalloc ushort[ConstructCrafting.MaxOrders];
         var n = 0;
         for (var k = 0; k < q.Count; k++)
-            ids[n++] = q.Items[k].Id;
+            if (keep == null || !NextHas(keep, ConstructCrafting.KindOf(ref q.Items[k])))
+                ids[n++] = q.Items[k].Id; // (a done kit keeps the orders of the next kit's kinds: its line goes on making them, ConstructStationAhead.cs)
         for (var k = 0; k < n; k++)
             ConstructCrafting.Cancel(world, c, t, ids[k]);
     }
@@ -902,7 +1049,7 @@ public static partial class ConstructStation
         return null;
     }
 
-    /// <summary>Is step <paramref name="k"/>'s parent in place (and the steps its "also" links name)?</summary>
+    /// <summary>May step <paramref name="k"/> go on now: its parent in place (and the steps its "also" links name), or an early fit's rule (<see cref="EarlyReady"/>)?</summary>
     private static bool Ready(StationJob j, int k)
     {
         var bp = j.Bp!;
@@ -910,14 +1057,7 @@ public static partial class ConstructStation
             return false; // (another station builds it: it comes with its use's body)
         if (k == 0)
             return true;
-        var on = bp.Steps[k].On;
-        if (on < 0 || on >= j.PartOf.Length || j.PartOf[on] < 0)
-            return false;
-        if (k < bp.StepAlso.Count && bp.StepAlso[k] is { } also)
-            foreach (var a in also)
-                if (a.On < 0 || a.On >= j.PartOf.Length || j.PartOf[a.On] < 0)
-                    return false;
-        return true;
+        return ParentsOn(j, k) || EarlyReady(j, k); // (or ahead of its parent, standing on what is on: ConstructStationEarlyFit.cs)
     }
 
     /// <summary>The first unfitted step whose parent is in place and whose kind the hold has (<paramref name="only"/>: that kind, held or not). -1: none.</summary>
@@ -971,7 +1111,7 @@ public static partial class ConstructStation
         string? why;
         try
         {
-            why = ConstructBuild.FitStep(world, b, bp, k, j.PartOf);
+            why = FitEither(world, b, j, k); // (by its socket, or early where the costing had it)
         }
         finally
         {
@@ -1000,6 +1140,7 @@ public static partial class ConstructStation
         if (kind >= 0)
             j.KindFit[kind]++;
         j.LastPart = (ushort)j.PartOf[k];
+        Fitted(c, t, j, k, ConstructParts.Find(bp.Steps[k].Part)); // (the rovers' gate and carry height)
         world.FitThisTick = true; // (one fit a tick a world, whoever fits: ConstructLifters.cs)
         j.FitSeq++;
         world.StationChanged(c);
@@ -1276,126 +1417,6 @@ public static partial class ConstructStation
 
     // ---- The fitting arms (design page drawing 18) ----------------------------------------------------------------------------
 
-    /// <summary>
-    /// Server: the arms' tick. An arm with a part on its way counts down its carry (<see cref="FitTicksFor"/>: as long as a fit took
-    /// before) and fits it when it ends, one fit a tick a world; each idle arm then takes the next ready step the hold has a part for and
-    /// no other arm carries. The part leaves the hold when it goes on, so a player who takes it first only sends the arm back empty.
-    /// True while any arm is on its way.
-    /// </summary>
-    private static bool StepArms(ConstructWorld world, Construct c, int t, StationJob j, CStore tray)
-    {
-        var n = Arms(c, t);
-        var busy = false;
-        for (var a = 0; a < MaxArms; a++)
-        {
-            var k = j.ArmStep[a];
-            if (k < 0)
-                continue;
-            if (a >= n || k >= j.PartOf.Length)
-            {
-                Idle(world, c, j, a); // (the bay lost blocks: that arm is gone)
-                continue;
-            }
-            if (--j.ArmLeft[a] > 0 || world.FitThisTick && (j.ArmLeft[a] = 1) == 1)
-            {
-                busy = true;
-                continue;
-            }
-            var pad = j.ArmPad[a]; // (before Idle clears it)
-            Idle(world, c, j, a);
-            if (j.PartOf[k] != -1)
-                continue; // (a lifter got there first)
-            var d = ConstructParts.Find(j.Bp!.Steps[k].Part)!;
-            if (j.StepKind[k] is var sk and >= 0 && j.KindLaid[sk] ? !TakeLaid(world, c, t, d) : pad != ushort.MaxValue ? pad >= c.PartCount || world.StoreOf(c, pad) is not { } pst || !world.StationTake(c, pad, pst, d) : !world.StationTake(c, t, tray, d))
-                continue; // (taken from the hold or the pad meanwhile, or a laid part's stock gone: it is looked for again)
-            if (pad != ushort.MaxValue)
-                Console.WriteLine($"[station] body {c.Id} part {t}: arm {a} took a {d.Name} ({d.Mass / 1000f:0.#} t) off its pick pad (part {pad})");
-            world.CraftChanged(c);
-            FitOne(world, c, t, j, k);
-            j.ArmWait = 0; // (a part in: the next may be ready now)
-            if (j.State != StationState.Building)
-                return false;
-        }
-        if (j.ArmWait > 0 && --j.ArmWait > 0)
-            return busy;
-        for (var a = 0; a < n; a++)
-        {
-            if (j.ArmStep[a] >= 0)
-                continue;
-            var k = ArmPick(world, c, t, j, tray, out var from);
-            if (k < 0)
-            {
-                j.ArmWait = busy ? OrderEvery : 0; // (nothing to carry now: look again at the order pass's rate; with no arm busy the step itself waits that long)
-                break;
-            }
-            var d = ConstructParts.Find(j.Bp!.Steps[k].Part)!;
-            j.ArmStep[a] = k;
-            j.ArmLeft[a] = FitTicksFor(d);
-            j.ArmTicks[a] = (ushort)j.ArmLeft[a];
-            j.ArmDef[a] = (ushort)d.Id;
-            j.ArmAt[a] = ArmTarget(c, t, j, k, d);
-            j.ArmPad[a] = from < 0 ? ushort.MaxValue : (ushort)from;
-            j.ArmOffPad[a] = from >= 0;
-            j.ArmPick[a] = from >= 0 ? PadPickAt(c, t, from, d) : default;
-            j.ArmSeq[a]++;
-            world.StationChanged(c);
-            busy = true;
-        }
-        return busy;
-    }
-
-    private static bool ArmsBusy(StationJob j)
-    {
-        foreach (var k in j.ArmStep)
-            if (k >= 0)
-                return true;
-        return false;
-    }
-
-    private static void Idle(ConstructWorld world, Construct c, StationJob j, int a)
-    {
-        j.ArmStep[a] = -1;
-        j.ArmTicks[a] = 0;
-        j.ArmPad[a] = ushort.MaxValue;
-        world.StationChanged(c);
-    }
-
-    /// <summary>Every arm idle (a job starts, stops or is done fitting).</summary>
-    private static void ResetArms(ConstructWorld world, Construct c, StationJob j)
-    {
-        j.ArmWait = 0;
-        for (var a = 0; a < MaxArms; a++)
-            if (j.ArmStep[a] >= 0)
-                Idle(world, c, j, a);
-    }
-
-    /// <summary>
-    /// The next ready step whose part the hold (or a pick pad of the station's own, <paramref name="from"/> its part; -1: the hold) has more
-    /// of than the arms already carry from there, and that no arm carries; -1: none.
-    /// </summary>
-    private static int ArmPick(ConstructWorld world, Construct c, int t, StationJob j, CStore tray, out int from)
-    {
-        from = -1;
-        while (j.Cursor < j.PartOf.Length && j.PartOf[j.Cursor] >= 0)
-            j.Cursor++;
-        for (var k = j.Cursor; k < j.PartOf.Length; k++)
-        {
-            if (j.PartOf[k] != -1 || j.StepKind[k] is not (var kind and >= 0) || Array.IndexOf(j.ArmStep, k) >= 0 || !Ready(j, k))
-                continue;
-            if (j.KindLaid[kind])
-            {
-                if (ConstructParts.Get(j.KindDef[kind]) is { } ld && LaidReady(world, c, t, ld))
-                    return k; // (laid from linked stock: no part in the hold)
-                continue;
-            }
-            if (ConstructParts.Get(j.KindDef[kind]) is not { } d || PickFrom(world, c, t, j, tray, kind, d) is not (var src and >= -1))
-                continue;
-            from = src;
-            return k;
-        }
-        return -1;
-    }
-
     /// <summary>Where an arm sets step <paramref name="k"/>'s part: the top of its place (the costing's plan), in the bay's frame.</summary>
     private static Vector3 ArmTarget(Construct c, int t, StationJob j, int k, ConstructPartDef d)
     {
@@ -1408,9 +1429,6 @@ public static partial class ConstructStation
         var world = j.Pos + Vector3.Transform(plan.Centre[k], j.Rot) + Vector3.UnitY * up;
         return Vector3.Transform(world - floor, Quaternion.Conjugate(rot));
     }
-
-    private static int FitTicksFor(ConstructPartDef d) =>
-        (int)(MathF.Min(FitSecondsMax, FitSeconds + d.Mass * FitSecondsPerKg) * World.TickRate);
 
     /// <summary>The next wire or link: laid when the steps it names are fitted and its stock is in a linked bin. True when the job moved on.</summary>
     private static bool NextLink(ConstructWorld world, Construct c, int t, StationJob j, Construct b)
@@ -1489,7 +1507,7 @@ public static partial class ConstructStation
         Free(world, b, j);
         j.State = StationState.Done;
         j.Note = "";
-        CancelOrders(world, c, t); // (every part is in: what it still had ordered is closed, its unstarted lines off their machines' queues, and its pad claims go: leftovers 3, a cut panel's order left open after `station stock`)
+        CancelOrders(world, c, t, keep: j); // (every part is in: what it still had ordered is closed, its unstarted lines off their machines' queues, and its pad claims go: leftovers 3, a cut panel's order left open after `station stock`)
         var s = (Stopwatch.GetTimestamp() - j.Started) / (double)Stopwatch.Frequency;
         Console.WriteLine($"[station] {j.Name}: done in {s:0.0} s ({j.Steps} parts, {j.Links} links); costing {j.CostMs:0.0} ms, worst slice {j.WorstMs:0.00} ms");
         world.StationChanged(c);
@@ -1528,6 +1546,7 @@ public static partial class ConstructStation
         MakeKinds(j);
         LiftCost(j, run, built); // (each step's place on the body, for the lifters: ConstructLifters.cs)
         Console.WriteLine($"[station] {j.Name}: costed in {j.CostMs:0.0} ms, worst slice {j.WorstMs:0.00} ms; {size.X:0.00} x {size.Y:0.00} x {size.Z:0.00} m, {j.KindN} kinds");
+        var fresh = !j.Resume; // (a load's job was checked when it began)
         if (j.Resume)
         {
             j.Resume = false;
@@ -1564,6 +1583,12 @@ public static partial class ConstructStation
             j.LinkAt = 0;
             j.Fitted = j.LinksDone = 0;
             j.Cursor = 0;
+        }
+        BuildOrder(c, t, j); // (the rovers' order: keel, under the lowest deck, deck by deck; and the build's keep-out ring)
+        if (fresh && LoaderRefusal(world, c, t, j) is { } loader)
+        {
+            Fail(world, c, t, j, loader); // (no rover or crane over the bay can lift or reach one of its parts: told before anything is ordered)
+            return;
         }
         j.State = StationState.Building;
         ResetArms(world, c, j);
@@ -1612,21 +1637,29 @@ public static partial class ConstructStation
     /// <summary>Is the bay clear of this body (a sub-job's body carried off frees its station)?</summary>
     public static bool BayClearOf(ConstructWorld world, Construct c, int t, Construct b)
     {
+        if (b != c && GoneToOven(world, c, b))
+            return true; // (rolling onto an oven's bed, or on it: the oven's now, though a long kit on a bed by the bay still reaches into it, 2026-11-27)
         Bay(c, t, out var floor, out var rot, out var bay);
         var local = Vector3.Transform(b.WorldCom - floor, Quaternion.Conjugate(rot));
         var r = b.Radius;
-        return MathF.Abs(local.X) > bay.X * 0.5f + r || MathF.Abs(local.Z) > bay.Z * 0.5f + r || local.Y > bay.Y + r || local.Y < -r;
+        return MathF.Abs(local.X) > bay.X * 0.5f + r || MathF.Abs(local.Z) > bay.Z * 0.5f + r || local.Y > InTop(bay) + r || local.Y < -r;
     }
 
     /// <summary>Is the bay clear of the construct just built (Repeat waits for it)?</summary>
     private static bool BayClear(ConstructWorld world, Construct c, int t, StationJob j)
     {
-        if (world.Get(j.Body) is not { } b)
-            return true;
-        Bay(c, t, out var floor, out var rot, out var bay);
-        var local = Vector3.Transform(b.WorldCom - floor, Quaternion.Conjugate(rot));
-        var r = b.Radius;
-        return MathF.Abs(local.X) > bay.X * 0.5f + r || MathF.Abs(local.Z) > bay.Z * 0.5f + r || local.Y > bay.Y + r || local.Y < -r;
+        return world.Get(j.Body) is not { } b || BayClearOf(world, c, t, b);
+    }
+
+    /// <summary>Is body <paramref name="b"/> rolling onto a Bake Oven's bed of <paramref name="c"/>, or lying on one (ConstructRollOut.FromStation's kits)?</summary>
+    private static bool GoneToOven(ConstructWorld world, Construct c, Construct b)
+    {
+        if (world.BodyRolls.Count > 0 && ConstructRollOut.Of(world, b.Id) is { } roll)
+            return roll.Host == c.Id && roll.Oven >= 0;
+        if (b.HeldBy != 0 && b.HeldBy != c.Id || c.MachineAsmCount == 0)
+            return false;
+        c.WorldFrame(0, out var q, out var o);
+        return ConstructRollOut.OvenAt(c, Vector3.Transform(b.WorldCom - o, Quaternion.Conjugate(q))) >= 0;
     }
 
     /// <summary>
@@ -1827,6 +1860,69 @@ public static partial class ConstructStation
             return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Server: should a piece of kind <paramref name="d"/> stay off pad <paramref name="pad"/> for now? True when the pad is a pick pad of a
+    /// rover station (no hold) building in batches, the build needs the kind, and no step that can be fitted now is left for it once what
+    /// its pick pads hold is counted (Sean, 2026-11-26: the lines make the next pieces in batches and they wait in part storage until the
+    /// station needs them). Pieces no step can take yet queue on its pads too, ahead of the build, while they cover at most half the pad's
+    /// floor (<see cref="EarlyRoom"/>; Sean, 2026-11-27: "they should allow queuing ... so they can make multiple pieces ahead of time"):
+    /// before, only the next pieces a step could take came in and the lines stood behind the rest. The other half keeps room for pieces a
+    /// step can take now; past it the rest wait where they are (on their run, on the machine's bed, in a rack). Allocates nothing.
+    /// </summary>
+    public static bool PadEarly(ConstructWorld world, Construct c, int pad, ConstructPartDef d) =>
+        EarlyFor(world, c, pad, d) && !EarlyRoom(world, c, pad, d); // (the pads queue pieces ahead while they have room: Sean, 2026-11-27)
+
+    /// <summary>Is a piece of kind <paramref name="d"/> one no step on pad <paramref name="pad"/>'s rover station can fit yet (room aside)?</summary>
+    private static bool EarlyFor(ConstructWorld world, Construct c, int pad, ConstructPartDef d)
+    {
+        pad = ConstructPads.Owner(c, pad);
+        if (pad >= c.PartCount || !c.DefOf(pad).IsLayDownPad)
+            return false;
+        Note(c);
+        for (var k = 0; k < c.StationPadN; k++)
+            if (c.StationPadPairs[2 * k + 1] == pad && c.StationPadPairs[2 * k] is var t && t < c.PartCount && Early(world, c, t, d))
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Server: may an early piece (<see cref="PadEarly"/>) that other pieces queue behind on its run lie on pick pad <paramref name="pad"/>
+    /// all the same? True while the early pieces on the pad, this one with them, cover at most half its floor (each by its largest face), so the pad keeps room for the
+    /// pieces a step can take now. A shared run (a Works II press row: two presses and an Assembler onto one pad) must never stand still
+    /// behind one piece the station will want later: the Drive Core Ms made in the first batch held the row, the Assembler's out and both
+    /// presses behind it for good (Sean, 2026-11-27). Allocates nothing.
+    /// </summary>
+    public static bool EarlyRoom(ConstructWorld world, Construct c, int pad, ConstructPartDef d)
+    {
+        pad = ConstructPads.Owner(c, pad);
+        if (pad >= c.PartCount || world.StoreOf(c, pad) is not { } st)
+            return false;
+        var hold = ConstructPads.RackDef(c, pad);
+        var room = MathF.Max(0, hold.RackHoldMax.X - hold.RackHoldMin.X) * MathF.Max(0, hold.RackHoldMax.Z - hold.RackHoldMin.Z) * 0.5f;
+        var early = Face(d.BoundsMax - d.BoundsMin);
+        for (var k = 0; k < st.KindN && early <= room; k++)
+            if (ConstructParts.Def(st.KindDef![k]) is { } kd && EarlyFor(world, c, pad, kd))
+                early += st.KindCount![k] * Face(kd.BoundsMax - kd.BoundsMin);
+        return early <= room;
+        // (by floor, never stacked, each piece by its largest face: a long plate takes a lane however thin, and a flat pad's hold is near 0 m high)
+        static float Face(System.Numerics.Vector3 v) => MathF.Max(v.X * v.Z, MathF.Max(v.X * v.Y, v.Y * v.Z));
+    }
+
+    /// <summary>Is a piece of kind <paramref name="d"/> early for rover station <paramref name="t"/>'s pick pads (<see cref="PadEarly"/>)?</summary>
+    public static bool Early(ConstructWorld world, Construct c, int t, ConstructPartDef d)
+    {
+        if (!c.DefOf(t).StationNoHold || c.Parts[t].Station is not { State: StationState.Building, PadBatched: true } j)
+            return false;
+        var k = KindOf(j, (ushort)d.Id);
+        if (k < 0)
+            return NextHas(j, (ushort)d.Id); // (the next kit's piece, ordered ahead: it queues on the pads as early pieces do, ConstructStationAhead.cs)
+        if (k >= j.KindReady.Length || j.KindLaid[k])
+            return false;
+        // (one piece of a kind may lie on the pads ahead of its ready steps: a kit that repeats a kind with another between, plate A,
+        // frame B, plate A, would otherwise hold the second A at its maker's bed, and B, queued behind it there, never came: merge review)
+        return j.KindReady[k] + 1 <= ConstructLifters.PickPadHolds(world, c, t, (ushort)d.Id);
     }
 
     /// <summary>Free places in the holding bays (each Piece Rack's free items, as <see cref="HasHoldingBay"/> finds them).</summary>
@@ -2133,13 +2229,16 @@ public static partial class ConstructStation
                 Rekind(j);
                 j.Started = Stopwatch.GetTimestamp();
                 j.State = StationState.Building;
+                (j.GateRank, j.GateStall, j.BuiltTop) = (0, 0, 0f);
+                j.HeldStale = true;
                 ResetArms(world, c, j);
                 j.Note = "";
                 world.StationChanged(c);
             }
         }
+        var moving = (j.State != StationState.Building || j.Fitted >= j.Steps) && TickTrips(world, c, t, j); // (rovers driving home)
         if (j.State != StationState.Building)
-            return j.Return.Count > 0 || j.State == StationState.Done && j.Repeat > 0
+            return moving || j.Return.Count > 0 || j.State == StationState.Done && j.Repeat > 0
                 || j.State == StationState.Done && j.Body != 0 && j.RolledBody != j.Body && j.Role != 1 && !Dresses(j) && ConstructRollOut.RunOut(c, t) >= 0; // (open until its build has rolled out)
         if (--j.FitTicks > 0)
             return true;
@@ -2160,11 +2259,11 @@ public static partial class ConstructStation
         }
         if (j.Fitted < j.Steps)
         {
-            j.FitTicks = StepArms(world, c, t, j, tray) ? 1 : OrderEvery; // (an arm on its way: every tick; else a look every half second)
+            j.FitTicks = j.ArmGap = StepArms(world, c, t, j, tray) ? 1 : OrderEvery; // (an arm on its way: every tick; else a look every half second)
             return j.State == StationState.Building;
         }
         if (ArmsBusy(j))
-            ResetArms(world, c, j); // (every step is in: an arm left holding one a lifter fitted goes idle)
+            ResetArms(world, c, j); // (every step is in: a rover left carrying one a lifter fitted drives home)
         if (b == null)
             return true;
         if (j.LinkAt < j.Links)
@@ -2208,7 +2307,7 @@ public static partial class ConstructStation
             if (c.Parts[i].Station is not { } j)
                 continue;
             w.U16((ushort)i).U8((byte)j.State).Str(j.Name).U16(j.Fitted).U16(j.Steps).U16(j.LinksDone).U16(j.Links).U16(j.Repeat).U16(j.Body).U16(j.LastPart).U8(j.FitSeq).U8(j.LinkSeq).Str(j.Note);
-            WriteArms(w, j); // (protocol 394)
+            WriteArms(w, j); // (protocol 468: the rovers)
             ConstructStationTree.Write(w, j); // (protocol 324: its role and its uses' tree)
             n++;
         }
@@ -2246,46 +2345,6 @@ public static partial class ConstructStation
             (j.State, j.Name, j.Fitted, j.Steps, j.LinksDone, j.Links, j.Repeat, j.Body, j.LastPart, j.FitSeq, j.LinkSeq, j.Note) = (state, name, fitted, steps, linksDone, links, repeat, body, last, fitSeq, linkSeq, note);
             ReadArms(ref r, j);
             ConstructStationTree.Read(ref r, j);
-        }
-    }
-
-    /// <summary>The arms on their way: each one's index, carry count, length, part and target.</summary>
-    private static void WriteArms(PacketWriter w, StationJob j)
-    {
-        var n = 0;
-        foreach (var t in j.ArmTicks)
-            if (t > 0)
-                n++;
-        w.U8((byte)n);
-        for (var a = 0; a < MaxArms; a++)
-            if (j.ArmTicks[a] > 0)
-            {
-                w.U8((byte)a).U8(j.ArmSeq[a]).U16(j.ArmTicks[a]);
-                ConstructStorage.WriteDef(w, j.ArmDef[a]);
-                w.CmVec(j.ArmAt[a]);
-                w.U8((byte)(j.ArmOffPad[a] ? 1 : 0)); // (protocol 421: off a pick pad, and where)
-                if (j.ArmOffPad[a])
-                    w.CmVec(j.ArmPick[a]);
-            }
-    }
-
-    private static void ReadArms(ref PacketReader r, StationJob? j)
-    {
-        if (j != null)
-            Array.Clear(j.ArmTicks);
-        int n = r.U8();
-        for (var k = 0; k < n; k++)
-        {
-            int a = r.U8();
-            var seq = r.U8();
-            var ticks = r.U16();
-            var def = ConstructStorage.ReadDef(ref r);
-            var at = r.CmVec();
-            var offPad = r.U8() != 0;
-            var pick = offPad ? r.CmVec() : default;
-            if (j == null || a >= MaxArms)
-                continue;
-            (j.ArmSeq[a], j.ArmTicks[a], j.ArmDef[a], j.ArmAt[a], j.ArmOffPad[a], j.ArmPick[a]) = (seq, ticks, def, at, offPad, pick);
         }
     }
 
@@ -2446,6 +2505,8 @@ public sealed partial class ConstructEdits
         if (refusal != null)
             return refusal;
         var reach = Vector3.Distance(eye, ReachPoint(c, part, eye));
+        if (op != StationOp.Give)
+            reach = MathF.Min(reach, ConstructStationConsole.ReachFrom(c, part, eye)); // (worked from a Station Console that watches it; a part is still given at the station)
         if (op == StationOp.Give && c.Parts[part].Station is { Body: not 0 } held && world.Get(held.Body) is { } build)
             reach = MathF.Min(reach, Vector3.Distance(eye, build.WorldCom) - build.Radius);
         if (reach > ConstructConfig.Reach)

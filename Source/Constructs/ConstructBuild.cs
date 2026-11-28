@@ -555,6 +555,8 @@ public static class ConstructBuild
         public List<int> StepFuse = new(); // each step's fused unit ("fuse": 1, 2, ...: the steps with one number are one unit, under a new tag when built; 0: none; ConstructFuse.cs)
         public List<byte> StepFinish = new(); // each step's texture ("finish": a material's name, Materials/Surfaces.json; 0: its own materials, or a name this build doesn't have; ConstructFinish.cs)
         public List<ConstructCargo.CarrySpec> Carry = new(); // craft it is built carrying in its docks ("carry": [{"blueprint", "at", "turn"}]: the Zero Day's Shuttle; ConstructCargo.BuildCarry)
+        public List<ConstructCargo.CarrySpec> Beside = new(); // anchored bodies spawned beside it ("beside": [{"blueprint", "at", "turn"}]: Zero Day Works II's gensets), each tied by a heavy power cable from its first heavy power terminal to this one's nearest (SpawnBeside)
+        public string DesignHash = ""; // a ship design's body (DesignParts.cs): built from the design's elements, not steps (it has none)
         public string Tow = ""; // a blueprint it spawns coupled behind it ("tow"): its first eye on this one's first ball (BuildOnGround)
         public List<(int Step, string Table)> Loot = new(); // containers that fill from a loot table when it is spawned ("loot": [{"step": n, "table": "raider"}]; ConstructLoot.cs)
         public List<(int Step, int Slot, string Part, int Count)> Stored = new(); // parts set in a container's slot when it is spawned, before its loot ("stored": [{"step": n, "slot": k, "part": "Box Mag", "count": 2}]; ConstructLoot.Stow)
@@ -785,7 +787,7 @@ public static class ConstructBuild
                         bp.StepText.Add(texts);
                         bp.StepMedia.Add(media);
                         bp.StepConfig.Add(config is { } cfg
-                            ? ConstructParts.Find(part) is { } cdef ? ConstructConfig.ParseValues(cdef, cfg, $"{file}: steps[{k}]") : throw new ConstructPartException($"{file}: steps[{k}]: no part named \"{part}\"")
+                            ? ConstructParts.Find(part) is { } cdef ? ConstructConfig.ParseValues(cdef, cfg, $"{file}: steps[{k}]", ConstructRefining.SavedTier(part)) : throw new ConstructPartException($"{file}: steps[{k}]: no part named \"{part}\"")
                             : null);
                         k++;
                     }
@@ -841,6 +843,12 @@ public static class ConstructBuild
                     foreach (var cy in p.Value.EnumerateArray())
                         bp.Carry.Add(ConstructCargo.ParseCarry(cy, file, bp.Carry.Count));
                     break;
+                case "beside":
+                    if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() > 16)
+                        throw new ConstructPartException($"{file}: \"beside\" lists up to 16 bodies");
+                    foreach (var by in p.Value.EnumerateArray())
+                        bp.Beside.Add(ConstructCargo.ParseCarry(by, file, bp.Beside.Count, "beside"));
+                    break;
                 case "tow":
                     bp.Tow = p.Value.GetString() ?? "";
                     break;
@@ -876,6 +884,9 @@ public static class ConstructBuild
                     break;
                 case "module":
                     bp.Module = ModuleBlueprints.Parse(p.Value, file);
+                    break;
+                case "shipDesigns":
+                    DesignParts.ReadBlueprintBlock(p.Value, file); // (ahead of "steps": the design parts they name are made from these)
                     break;
                 case "packed":
                     bp.Packed = SubBlueprints.ParsePacked(p.Value, file);
@@ -966,6 +977,85 @@ public static class ConstructBuild
     /// (and the steps its "also" names) are in <paramref name="partOf"/> (ConstructStation.cs). The reason it refuses, or null.
     /// </summary>
     public static string? FitStep(ConstructWorld world, Construct c, Blueprint bp, int k, int[] partOf) => FitStep(world, c, bp, k, partOf, false);
+
+    /// <summary>
+    /// A Building Station's step put on ahead of its parent (Sean, 2026-11-27: "the outermost lower layer should be built first and build
+    /// up over time"): the part stands at <paramref name="pos"/>, turned <paramref name="rot"/>, where the costing's build had it, and is
+    /// welded by whatever it meets now; its own links to steps not yet on are made when they come (<see cref="LinkLate"/>). Only a plain
+    /// socket step on the body itself goes this way (ConstructStation.EarlyFit decides). The reason it refuses, or null.
+    /// </summary>
+    public static string? FitAt(ConstructWorld world, Construct c, Blueprint bp, int k, int[] partOf, Vector3 pos, byte rot)
+    {
+        if (ConstructParts.Find(bp.Steps[k].Part) is not { } def)
+            return $"step {k}: no part named \"{bp.Steps[k].Part}\"";
+        partOf[k] = world.AddPart(c, def, pos, rot);
+        if (partOf[k] < 0)
+            return $"step {k}: too many parts";
+        if (!Exact(bp, k))
+            AutoLink(world, c, partOf[k]);
+        SetSetting(c, partOf[k], def, bp.StepSettings[k]);
+        SetConfig(world, c, partOf[k], def, bp, k);
+        if (bp.Map != null)
+            SubBlueprints.TagPart(c, bp.Map, k, partOf[k]);
+        return null;
+    }
+
+    /// <summary>
+    /// After step <paramref name="k"/> went on: the links its blueprint names between it and steps that are on that the body lacks: those
+    /// of steps that name it as their parent or "also" and went on before it (<see cref="FitAt"/>), and, when it went on early itself
+    /// (<paramref name="early"/>), its own to the steps it names that are on. A plain fit's own links are made by its step. Allocates nothing.
+    /// </summary>
+    public static void LinkLate(ConstructWorld world, Construct c, Blueprint bp, int k, int[] partOf, bool early)
+    {
+        if (partOf[k] < 0)
+            return;
+        if (early)
+            Ensure(k);
+        for (var s = k + 1; s < bp.Steps.Count && s < partOf.Length; s++)
+            if (partOf[s] >= 0 && (bp.Steps[s].On == k || Names(s)))
+                Ensure(s);
+
+        bool Names(int s)
+        {
+            if (s >= bp.StepAlso.Count || bp.StepAlso[s] is not { } al)
+                return false;
+            foreach (var a in al)
+                if (a.On == k)
+                    return true;
+            return false;
+        }
+
+        void Ensure(int s)
+        {
+            var (_, on, sock, own, _) = bp.Steps[s];
+            if (s > 0 && on >= 0 && on < partOf.Length && partOf[on] >= 0 && sock.Length > 0)
+                One(partOf[on], sock, partOf[s], own);
+            if (s < bp.StepAlso.Count && bp.StepAlso[s] is { } also)
+                foreach (var (ao, asock, aown) in also)
+                    if (ao >= 0 && ao < partOf.Length && partOf[ao] >= 0)
+                        One(partOf[ao], asock, partOf[s], aown);
+        }
+
+        void One(int a, string sa, int b, string sb)
+        {
+            var ia = ConstructMerge.SocketIndex(c, a, sa);
+            var socks = c.DefOf(b).Sockets;
+            var ib = -1;
+            for (var x = 0; x < socks.Length && ib < 0; x++)
+                if (socks[x].Name == sb)
+                    ib = x;
+            if (ia < 0 || ib < 0)
+                return;
+            for (var l = 0; l < c.LinkCount; l++)
+            {
+                ref readonly var ln = ref c.Links[l];
+                if ((ln.A == a && ln.SA == ia && ln.B == b && ln.SB == ib) || (ln.A == b && ln.SA == ib && ln.B == a && ln.SB == ia))
+                    return;
+            }
+            if (world.AddLink(c, a, ia, b, ib))
+                Console.WriteLine($"[station] {bp.Name}: step {Array.IndexOf(partOf, b)} linked to step {Array.IndexOf(partOf, a)} as it came (\"{sb}\" to \"{sa}\"): one went on early");
+        }
+    }
 
     /// <summary>
     /// <see cref="FitStep"/>; <paramref name="deferWeld"/>: a freeform weld step leaves its rebuild to the caller, who does it before the
@@ -1128,6 +1218,16 @@ public static class ConstructBuild
         {
             run.Why = "too many constructs";
             yield break;
+        }
+        if (bp.DesignHash.Length > 0)
+        {
+            foreach (var k in DesignParts.BuildSteps(world, c, bp.DesignHash, run))
+                yield return k;
+            if (run.Why.Length > 0)
+            {
+                world.Remove(c);
+                yield break;
+            }
         }
         var partOf = new int[Math.Max(1, bp.Steps.Count)];
         bool weldRebuild = false, lastWeld = false; // (a weld step's rebuild, put off until a step needs it)
@@ -1334,11 +1434,12 @@ public static class ConstructBuild
         // A ship the game spawns in survival comes with its magazines full (Karl, 2026-11-17): a store the blueprint fills with ammo is
         // filled in any world but by a player's build (a Building Station's fit: PlayerBuild), which comes empty and is filled by hand.
         var magazine = !world.Creative && !world.PlayerBuild && def.IsVolumeStore && FillsAmmo(def, values);
+        var stock = magazine || (world.StockAll && ConstructStoreVolume.HasContents(def));
         foreach (var (slot, v) in values)
-            if (world.Creative || magazine || !def.Config[slot].CreativeOnly) // (a survival world builds it as it comes: an empty tank, whatever the blueprint says)
+            if (world.Creative || stock || !def.Config[slot].CreativeOnly) // (a survival world builds it as it comes: an empty tank, whatever the blueprint says)
                 ConstructConfig.Set(ref c.Parts[part], def, slot, v);
         ConstructConfig.StartState(ref c.Parts[part], def);
-        if (ConstructStoreVolume.HasContents(def) && (world.Creative || magazine))
+        if (ConstructStoreVolume.HasContents(def) && (world.Creative || stock))
             ConstructStoreVolume.SetContents(world, c, part, limit: false); // (its walls may not be up yet: an open box spills what it must later)
     }
 
@@ -1358,7 +1459,7 @@ public static class ConstructBuild
     /// upright along the local up there (a planetoid: away from its centre; <paramref name="yaw"/> turns it about that up).
     /// All at once: a big blueprint costs a tick 10 to 20 ms, so the game's spawns of big ones go through <see cref="GroundJob"/>.
     /// </summary>
-    public static Construct? BuildOnGround(ConstructWorld world, Blueprint bp, Vector3 ground, float yaw, out string why, Blueprint? tow = null)
+    public static Construct? BuildOnGround(ConstructWorld world, Blueprint bp, Vector3 ground, float yaw, out string why, Blueprint? tow = null, bool beside = true)
     {
         var rot = GroundRot(ground, yaw);
         var run = new BuildRun { KeepPartOf = bp.Loot.Count > 0 || bp.Stored.Count > 0 };
@@ -1372,7 +1473,61 @@ public static class ConstructBuild
         SetDown(world, c, bp, run.PartOf, ground, rot);
         if ((tow ?? (bp.Tow.Length > 0 ? FindBlueprint(bp.Tow) : null)) is { } behind)
             SpawnTow(world, c, behind, ground, yaw, rot, null);
+        if (beside)
+            SpawnBeside(world, c, bp);
         return c;
+    }
+
+    /// <summary>
+    /// The bodies a blueprint spawns beside it (<c>"beside"</c>: Zero Day Works II's gensets, each a body of its own, as a body runs one engine),
+    /// built where <paramref name="c"/> stands now, at their spots in its frame, and each tied to it by a heavy power cable: a world power link
+    /// from the body's first heavy power terminal (a battery with a <c>"cableKw"</c>) to <paramref name="c"/>'s nearest one, with no nodes.
+    /// Call it once <paramref name="c"/> is where it stays (a site start moves it first). What wouldn't build or link is logged and left out.
+    /// </summary>
+    public static List<Construct> SpawnBeside(ConstructWorld world, Construct c, Blueprint bp)
+    {
+        var made = new List<Construct>(bp.Beside.Count);
+        if (bp.Beside.Count == 0)
+            return made;
+        if (c.Dirty)
+            c.Rebuild();
+        foreach (var spec in bp.Beside)
+        {
+            if (FindBlueprint(spec.Blueprint) is not { } sub || sub.Beside.Count > 0)
+            {
+                Console.WriteLine($"[build] {bp.Name}: beside: no blueprint \"{spec.Blueprint}\" (or it has bodies beside it of its own): left out");
+                continue;
+            }
+            var b = Build(world, sub, c.ToWorld(spec.At), Quaternion.Normalize(c.Rot * Rot24.Quat(spec.Turn)), out var why);
+            if (b == null)
+            {
+                Console.WriteLine($"[build] {bp.Name}: beside: {spec.Blueprint} didn't build: {why}");
+                continue;
+            }
+            b.Owner = c.Owner;
+            b.NpcFaction = c.NpcFaction;
+            b.PrevPos = b.NetPos = b.NetFromPos = b.Pos;
+            b.NetHistReset();
+            b.Rebuild();
+            made.Add(b);
+            int from = -1, to = -1;
+            for (var i = 0; i < b.PartCount && from < 0; i++)
+                if (b.DefOf(i).CableKw > 0)
+                    from = i;
+            var best = float.MaxValue;
+            if (from >= 0)
+                for (var i = 0; i < c.PartCount; i++)
+                    if (c.DefOf(i).CableKw > 0 && Vector3.DistanceSquared(c.ToWorld(c.Parts[i].Pos), b.ToWorld(b.Parts[from].Pos)) is var d && d < best)
+                        (best, to) = (d, i);
+            if (from < 0 || to < 0)
+            {
+                Console.WriteLine($"[build] {bp.Name}: beside: {spec.Blueprint} has no heavy power cable to it (a Heavy Power Terminal on {(from < 0 ? "it" : "the " + bp.Name)} wanted)");
+                continue;
+            }
+            if (world.AddWorldLink(null, RouteType.Power, b, from, ConstructRoutes.PortByName(b.DefOf(from), RouteType.Power, "Power out", false), ReadOnlySpan<WNode>.Empty, c, to, ConstructRoutes.PortByName(c.DefOf(to), RouteType.Power, "Power in", true)) < 0)
+                Console.WriteLine($"[build] {bp.Name}: beside: the world's links are full: {spec.Blueprint} isn't cabled");
+        }
+        return made;
     }
 
     /// <summary>Upright on the ground there, turned by <paramref name="yaw"/> about its up.</summary>
@@ -1549,6 +1704,47 @@ public static class ConstructBuild
             SetDown(World, c, Bp, partOf, ground, rot);
             if (_towJob != null)
                 SpawnTow(World, c, _tow!, ground, yaw, rot, _towJob);
+            SpawnBeside(World, c, Bp);
+            return c;
+        }
+
+        /// <summary>Why <see cref="JoinAt"/> would refuse now, or null, counting <paramref name="leaving"/> as gone (its id, parts and joints free).</summary>
+        public string? JoinRefusal(ushort id, Construct? leaving)
+        {
+            if (!_ready || _joined)
+                return "its steps aren't done";
+            if (_run.Body is not { } body)
+                return Why;
+            if (World.AdoptRefusal(_scratch, body, id, leaving) is not { } no)
+                return null;
+            return no == ConstructWorld.AdoptUnusual ? _scratch.Bodies.Count > 1 ? $"it comes apart into {_scratch.Bodies.Count} bodies" : no
+                : no.Length > 0 ? no : "the world is full";
+        }
+
+        /// <summary>
+        /// Once <see cref="Step"/> is true: the construct joins <see cref="World"/> exactly at <paramref name="pos"/> and <paramref name="rot"/>
+        /// (not set down on the ground) as body <paramref name="id"/> (0: a free one), still. A ship rebuilt in place at a Ship Docking Station
+        /// (GameSandboxDock.cs). Null and why when it can't; a blueprint with a tow leaves the tow behind.
+        /// </summary>
+        public Construct? JoinAt(Vector3 pos, Quaternion rot, ushort id, out string why)
+        {
+            if (!_ready || _joined)
+                throw new InvalidOperationException(_joined ? "a ground build joins once" : "its steps aren't done");
+            _joined = true;
+            if (_run.Body is not { } body)
+            {
+                why = Why;
+                return null;
+            }
+            var c = World.Adopt(_scratch, body, pos, rot, out why, id);
+            if (c == null)
+                return null;
+            _run.Why = "";
+            FinishBuild(World, c, Bp, _run.PartOf!, _run);
+            why = _run.Why;
+            if (_run.Built == null)
+                return null;
+            c.Vel = c.AngVel = Vector3.Zero;
             return c;
         }
     }

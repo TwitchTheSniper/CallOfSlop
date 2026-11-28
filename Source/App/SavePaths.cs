@@ -28,7 +28,7 @@ public static class SavePaths
     public const string SaveDirFlag = "--save-dir";
 
     /// <summary>The player's own files (copied over by the migration). Everything else next to the game is game data.</summary>
-    public static readonly string[] SaveFiles = ["loadout.txt", "settings.txt", "workbench.txt", BlueprintStore.FileName, "audio_mix.json", AppearanceStore.FileName, OrdnanceStore.FileName];
+    public static readonly string[] SaveFiles = ["loadout.txt", "settings.txt", "workbench.txt", BlueprintStore.FileName, "audio_mix.json", AppearanceStore.FileName, OrdnanceStore.FileName, ShipDesignStore.FileName, ShipDesignStore.UnreadName];
 
     // Also in the save folder but not save files (never migrated; safe to delete): update_check.txt (UpdateCache.cs) and
     // update.log (what the updater's cleanup removed, UpdateCleanup.cs), the Cache folder (cached nav graphs, BotNavBake.cs) and the Logs folder (stuck-spot reports, StuckSpots.cs), and the DevEdits folder (prop editor change packages, DevEditPackage.cs).
@@ -42,7 +42,7 @@ public static class SavePaths
     public const string MarkerFile = "settings.txt";
 
     /// <summary>The player's own folders (copied over file by file).</summary>
-    public static readonly string[] SaveFolders = ["AudioMixes", WorldStore.RootName, PlayerBlueprints.FolderName];
+    public static readonly string[] SaveFolders = ["AudioMixes", WorldStore.RootName, PlayerBlueprints.FolderName, ShipDesignStore.FolderName];
 
     /// <summary>The game's own folder (game data, logs; and the saves in portable mode).</summary>
     public static string ExeFolder => AppContext.BaseDirectory;

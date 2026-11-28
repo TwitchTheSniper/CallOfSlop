@@ -36,6 +36,13 @@ public static partial class Program
     private static string _lvLook = "";
 
     /// <summary>The value as the look line shows it.</summary>
+    /// <summary>The look line's key for a ship design's part: the eye in the ship's own frame, in 0.5 m cells (BoardFrom reads it there).</summary>
+    private static long DesignEyeKey(Construct c, Vector3 eye)
+    {
+        var l = c.ToLocal(eye);
+        return HashCode.Combine((int)MathF.Floor(l.X * 2f), (int)MathF.Floor(l.Y * 2f), (int)MathF.Floor(l.Z * 2f));
+    }
+
     private static string LeverValueText(in CPart p, ConstructPartDef d) => AnalogLever.Text(p, d, AnalogLever.Value(p, d), AnalogLever.ValueY(p, d));
 
     /// <summary>A hand on a lever: the frame's mouse moves it and the view stands still.</summary>
@@ -77,7 +84,7 @@ public static partial class Program
     /// <summary>The lever held, as it is now: null when the construct changed under it (a part taken off shifts the indices).</summary>
     private static Construct? LeverNow(Game g)
     {
-        if (_lvPart < 0 || g.Constructs.Get(_lvBody) is not { } c || _lvPart >= c.PartCount || LinkStamp(c, _lvPart, 255, 0) != _lvStamp || c.DefOf(_lvPart).Logic != CLogic.AnalogLever)
+        if (_lvPart < 0 || g.Constructs.Get(_lvBody) is not { } c || _lvPart >= c.PartCount || LinkStamp(c, _lvPart, CRoute.NoParent, 0) != _lvStamp || c.DefOf(_lvPart).Logic != CLogic.AnalogLever)
             return null;
         return c;
     }
@@ -137,7 +144,7 @@ public static partial class Program
     {
         _lvBody = c.Id;
         _lvPart = part;
-        _lvStamp = LinkStamp(c, part, 255, 0);
+        _lvStamp = LinkStamp(c, part, CRoute.NoParent, 0);
         _lvHeld = true;
         _lvSeated = seated;
         _lvMoved = false;
@@ -292,7 +299,7 @@ public static partial class Program
         var step = ConstructConfig.Get(p, d, CfgKey.Snap, 0);
         _lvBody = c.Id;
         _lvPart = part;
-        _lvStamp = LinkStamp(c, part, 255, 0);
+        _lvStamp = LinkStamp(c, part, CRoute.NoParent, 0);
         _lvStick = false;
         _lvValueY = 0;
         _lvValue = AnalogLever.Snapped(p, d, AnalogLever.Value(p, d) + (float)_lvScroll * (step > 0 ? step : AnalogLever.WheelStep));

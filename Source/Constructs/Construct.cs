@@ -129,6 +129,7 @@ public struct CJoint
     public float Angle, Vel; // radians (a piston: metres), per second
     public float Min, Max;
     public bool Open; // the latch: where Interact last sent it (closed 0, open at the far limit)
+    public bool Stalled; // a boarding ramp's joint held short of its end by what its toe met (ConstructPhysics.ToeStop; the server's alone, not on the wire)
     public float PrevAngle; // last tick (drawing blends)
     public JointType Type;
     public float Speed, Strength; // the motor (from the part)
@@ -379,6 +380,8 @@ public sealed partial class Construct
     internal Quaternion FrameQ0 = Quaternion.Identity;
     internal float FrameDt, FrameFelt;
     internal bool FrameFarSlept; // (carried asleep because nobody was near its frame: woken when someone comes near, ConstructFrames.FarFromPeople)
+    internal long PerfPhysTicks, PerfDrawTicks; // (Stopwatch ticks of its own physics step and its draw since the F9 window's last look: PerfBodies.cs; only while Perf.On)
+    internal int PerfDrawBoxes; // (boxes it drew since then)
     internal bool FrameNew, FrameGround, FrameLoaded; // (FrameGround: the last step had it touch the map; FrameLoaded: FramePos/FrameRot came with it from a save)
     /// <summary>Server: in a frame whose pose it has (not still to be joined from the world): the physics reads its speed against the frame's.</summary>
     internal bool Framed => Frame != 0 && !FrameNew;
@@ -446,6 +449,7 @@ public sealed partial class Construct
 
     // Logic (milestone 2; ConstructLogic.cs)
     public bool HasLogic; // any logic part or wire: the logic step runs
+    public bool HasDesign; // a ship design's element among its parts: drawn as the design's merged mesh (DesignParts.cs, Renderer.Design.cs)
     /// <summary>Host: the station whose berth holds this ship in space (0: none), the berth (a dock part), and where it lies in the
     /// station's frame (its centre of mass, its turn): Game.StationMoor (GameStations.cs). A moored ship isn't carried (it may carry craft of its own).</summary>
     public ushort MooredTo, MoorPart;
@@ -963,23 +967,46 @@ public sealed partial class Construct
         }
         Array.Sort(keys, order);
         var pairs = new List<long>();
+        // Only pairs in different frames count, so one of the two is in a freeform frame: each part, as the sweep reaches its low end,
+        // is tested against the welded parts still open on the axis, and a welded part against every part still open (2026-11-24: the
+        // sweep over every pair of the Zero Day works' 6,272 parts took 1.8 ms of each rebuild, four rebuilds a second as its machines
+        // ran; the pairs are the same, the order is put back by the sort below).
+        var openF = new List<int>();
+        var openRest = new List<int>();
         for (var a = 0; a < PartCount; a++)
         {
-            var pi = order[a];
-            if (Parts[pi].Broken)
+            var p = order[a];
+            if (Parts[p].Broken)
                 continue;
-            for (var b = a + 1; b < PartCount; b++)
+            var at = mn[p][ax];
+            for (var k = openF.Count - 1; k >= 0; k--)
             {
-                var pj = order[b];
-                if (mn[pj][ax] - pad.X > mx[pi][ax])
-                    break; // (sorted by their low end on the axis: none further on can meet it)
-                if (frame[pi] == frame[pj] || Parts[pj].Broken)
+                var q = openF[k];
+                if (mx[q][ax] + pad.X < at)
+                {
+                    openF[k] = openF[^1];
+                    openF.RemoveAt(openF.Count - 1);
                     continue;
-                if (mn[pi].X - pad.X > mx[pj].X || mn[pj].X - pad.X > mx[pi].X || mn[pi].Y - pad.Y > mx[pj].Y || mn[pj].Y - pad.Y > mx[pi].Y
-                    || mn[pi].Z - pad.Z > mx[pj].Z || mn[pj].Z - pad.Z > mx[pi].Z)
-                    continue;
-                pairs.Add(pi < pj ? (long)pi << 32 | (uint)pj : (long)pj << 32 | (uint)pi);
+                }
+                SeamPair(p, q, frame, mn, mx, pad, pairs);
             }
+            if (frame[p] != 0)
+            {
+                for (var k = openRest.Count - 1; k >= 0; k--)
+                {
+                    var q = openRest[k];
+                    if (mx[q][ax] + pad.X < at)
+                    {
+                        openRest[k] = openRest[^1];
+                        openRest.RemoveAt(openRest.Count - 1);
+                        continue;
+                    }
+                    SeamPair(p, q, frame, mn, mx, pad, pairs);
+                }
+                openF.Add(p);
+            }
+            else
+                openRest.Add(p);
         }
         pairs.Sort();
         // Each part's free structural sockets in the rest frame, made once (a cut plate has dozens and is in many pairs).
@@ -1035,6 +1062,17 @@ public sealed partial class Construct
             socks.Add((s, ToRest(Parts[i].Seg, at), DirToRest(Parts[i].Seg, ConstructParts.DirVector(r))));
         }
         socks.Add((-1, default, default)); // (the end of its run)
+    }
+
+    /// <summary>Two parts of <see cref="BuildSeamLinks"/>' sweep, open together on its axis: a pair when they are in different frames and their bounds meet (with the pad).</summary>
+    private static void SeamPair(int pi, int pj, Span<int> frame, Span<Vector3> mn, Span<Vector3> mx, Vector3 pad, List<long> pairs)
+    {
+        if (frame[pi] == frame[pj])
+            return;
+        if (mn[pi].X - pad.X > mx[pj].X || mn[pj].X - pad.X > mx[pi].X || mn[pi].Y - pad.Y > mx[pj].Y || mn[pj].Y - pad.Y > mx[pi].Y
+            || mn[pi].Z - pad.Z > mx[pj].Z || mn[pj].Z - pad.Z > mx[pi].Z)
+            return;
+        pairs.Add(pi < pj ? (long)pi << 32 | (uint)pj : (long)pj << 32 | (uint)pi);
     }
 
     /// <summary>How many sockets part <paramref name="i"/> has in <paramref name="socks"/> (up to its end mark).</summary>
@@ -1285,6 +1323,32 @@ public sealed partial class Construct
     /// <summary>Server: falling free on a rail, out of the physics' list and the per-body systems (ConstructRails.cs). Its pose and speed are true every tick.</summary>
     public bool OnRail;
 
+    /// <summary>
+    /// Server: an NPC ship cruising on a rail far from everyone (ConstructCruise.cs): out of the physics' list, moved each tick at its speed along
+    /// the planet's curve, back in the physics for a far step every <see cref="ConstructCruise.HoldTicks"/> or when anything engages it. Unlike
+    /// <see cref="OnRail"/>, <see cref="Wake"/> doesn't end it (a crew's keys and a stabilizer wake their body every tick).
+    /// </summary>
+    public bool Cruise;
+    /// <summary>Server: the tick its cruise spell ends, and the tick it is looked at again after one (ConstructFar.Tick; 0: none).</summary>
+    public uint CruiseUntil, CruiseRecheck;
+    /// <summary>Server: its speed when last looked at, and that tick (how steady its flight is: ConstructCruise.Steady).</summary>
+    public Vector3 CruiseV0;
+    public uint CruiseT0;
+    /// <summary>Server: its fuel and charge when last looked at; what its physics burned of each a tick before a spell (thrust, rotors, drives: the
+    /// physics' own), the tick the spell began and what it had then. A spell's end takes what the physics would have burned (ConstructCruise.Settle).</summary>
+    public float CruiseF0, CruiseC0, CruiseFuelRate, CruiseChargeRate, CruiseFuelAt, CruiseChargeAt;
+    public uint CruiseFrom;
+    /// <summary>Server: its NPC crew has something to fight, runs, is boarded or scuttles (the captain's look, CrewWorld.Captain): it never cruises.</summary>
+    public bool NpcBusy;
+    /// <summary>Server: the point its NPC crew's order flies it to, while <see cref="CruiseGoalOn"/> (CrewWorld): a cruise spell ends before it gets there (ConstructCruise.SpellFor).</summary>
+    public Vector3 CruiseGoal;
+    public bool CruiseGoalOn;
+    /// <summary>Server: what steers it (its order's point, its autopilot's mode and held point) when its spell began: a change ends the spell (ConstructCruise.SteerKey).</summary>
+    public int CruiseSteer;
+    /// <summary>Server: it was damaged (ConstructWorld.Damage): off its cruise rail, and none for <see cref="ConstructCruise.HitQuiet"/> ticks after (until <see cref="CruiseQuiet"/>).</summary>
+    public bool CruiseHit;
+    public uint CruiseQuiet;
+
     /// <summary>A rail body's lowest distance from the planet's centre until its next check (ConstructRails.cs).</summary>
     public float RailLow;
 
@@ -1511,7 +1575,7 @@ public sealed partial class Construct
         {
             RestBounds(i, out var mn, out var mx);
             var pm = PartMass(i);
-            com += (mn + mx) * 0.5f * pm;
+            com += MassMiddle(i, mn, mx) * pm; // (a design part: where its mass is, DesignParts.cs)
             Mass += pm;
             if (LoadOf(i, out var lm, out var lc, out _))
             {
@@ -1549,7 +1613,7 @@ public sealed partial class Construct
             for (var b = 0; b < d.SolidBoxes; b++)
             {
                 BoxOf(i, b, out var c, out var h);
-                var m = PartMass(i) * (d.Boxes[b].Half.X * d.Boxes[b].Half.Y * d.Boxes[b].Half.Z) / MathF.Max(vol, 1e-9f);
+                var m = PartMass(i) * (d.BoxMass is { } share ? share[b] : d.Boxes[b].Half.X * d.Boxes[b].Half.Y * d.Boxes[b].Half.Z / MathF.Max(vol, 1e-9f)); // (a design part: each box its share of the mass, DesignParts.cs)
                 var s = h * 2;
                 if (turned)
                 {
@@ -1655,7 +1719,7 @@ public sealed partial class Construct
         var table = RecyclingTable.Current;
         if (ConstructStorage.FillBox(this, i, st, out centre, out half))
             kg = st.Amount > 0 ? st.Amount * table.WeightOf(st.Material) : st.ItemKg; // (a Storage Volume's parts weigh what they weigh)
-        if (ConstructStorage.InputBox(Parts[i], Parts[i].D, st.InTotal, out var ic, out var ih))
+        if (ConstructStorage.InputBox(this, i, st.InTotal, out var ic, out var ih))
         {
             var ik = st.InAmount * table.WeightOf(st.InMaterial) + st.ItemKg; // (a mixed input's materials and an Assembler's parts weigh what they weigh)
             for (var k = 0; k < st.MixN; k++)
@@ -1805,6 +1869,9 @@ public sealed partial class Construct
         IsStation = false;
         for (var i = 0; i < PartCount && !IsStation; i++)
             IsStation = Parts[i].D.IsStationPiece; // (the same on every peer: from the parts alone)
+        HasDesign = false;
+        for (var i = 0; i < PartCount && !HasDesign; i++)
+            HasDesign = Parts[i].D.IsNamedRuntime && DesignParts.IsName(Parts[i].D.Name);
         HasRecycler = false;
         HasGatherer = false;
         HasRefiner = false;
@@ -2149,10 +2216,10 @@ public sealed partial class Construct
     public Vector3 SeatForward()
     {
         if (ControlSeat >= 0 && ControlSeat < PartCount && Parts[ControlSeat].Seg == 0)
-            return Rot24.Apply(Parts[ControlSeat].Rot, -Vector3.UnitZ);
+            return Parts[ControlSeat].D.SeatAhead(Parts[ControlSeat].Rot);
         for (var i = 0; i < PartCount; i++)
             if (Parts[i].D.Role == PartRole.Seat && Parts[i].Seg == 0)
-                return Rot24.Apply(Parts[i].Rot, -Vector3.UnitZ);
+                return Parts[i].D.SeatAhead(Parts[i].Rot);
         return -Vector3.UnitZ;
     }
 

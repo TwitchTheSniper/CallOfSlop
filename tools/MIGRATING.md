@@ -22,6 +22,9 @@ Once your saves are there, every future update keeps them automatically. You onl
 | `audio_mix.json` and the `AudioMixes` folder | Your audio mixer levels and presets |
 | The `ConstructBlueprints` folder | Blueprints you saved at a Blueprint Desk in Sandbox |
 | `appearance.txt` | Your soldier's look (newer builds) |
+| `shipdesign.json` | The design open in the Ship Designer (newer builds) |
+| `shipdesign.unread.json` | A saved design this build could not read, kept aside (newer builds) |
+| The `ShipDesigns` folder | Ship designs you kept from the Ship Designer, which Creative can spawn (newer builds) |
 | The `Worlds` folder | Your saved Sandbox worlds, one folder a world (newer builds) |
 
 (`progress.txt`, an older build's level, XP and prestige, is no longer read: levelling, prestige and the prestige hats were removed. It can stay or go.)
@@ -54,8 +57,10 @@ Use this if the automatic copy didn't find your old build, for example because i
    - `blueprints.txt` (if you have it)
    - `audio_mix.json`
    - `appearance.txt` (if you have it)
+   - `shipdesign.json` and `shipdesign.unread.json` (if you have them)
    - the `AudioMixes` folder
    - the `Worlds` folder (if you have it)
+   - the `ShipDesigns` folder (if you have it)
    - the `ConstructBlueprints` folder (with its subfolders: `.versions` holds older versions your blueprints' uses may name)
 4. Paste them into `%APPDATA%\CallOfSlop`. Create the folder if it isn't there. If Windows asks, replace the files that are already there.
 5. Start the new build and check your loadouts in the main menu.
@@ -71,6 +76,62 @@ Each update unzips into its own folder (`CallOfSlop-<version>`) with a small `.c
 ### The new default audio mix
 
 The game's built-in sound levels are now the **SeabMix2** mix: your own gun, other players' guns, explosions, bullet whizz and the hit sounds are louder, footsteps a little quieter (README, "Audio mixer", lists every level). If you never saved a mix, you get it straight away. If you have an `audio_mix.json` (or presets in `AudioMixes`), every level you changed in the F8 mixer stays as you set it, and every level you left at its old default moves to the new one the first time the file loads; press **Save** in the mixer to keep the result. To start over from the new defaults, use **Revert to defaults** and Save, or delete `audio_mix.json`.
+
+### The old ships and their starts are gone (2026-11-28)
+
+The Rust Bucket, the Magpie, the Roamer, the Dray, the Packet, the Haywain, the Satchel, the Dibber, the Grapnel, the Docket and the Cloche were removed: ships are made in the Ship Designer now. A world saved with one of them, or started from the Rust bucket, Magpie or Zero Day frigate start, may not load it; start a new world. The Zero Day frigate itself stays. Assembler recipe choices saved in an older world may point at a different recipe.
+
+### The Assembler builds only what nothing else makes (2026-11-28)
+
+The **Assembler** now builds only what no Press and no Bake Oven makes: the hand-held items no die presses yet (seats, wheels, tyres, receivers, logic, signs and the like) and the giant parts no oven holds whole (the 64 m and 128 m Capital frames, tracks, keels, decks and so on). Everything else a Press presses or a Bake Oven bakes from a kit, and an Assembler set to one of those parts in your world now stands idle: pick another recipe, or build a Press, Extruder and Bake Oven for it. Its bed can now grow to 32 x 32 blocks (64 m a side, 512 blocks), and it needs no upgrade modules or tool blocks.
+
+The **Gantry Carriage**, the **Overdrive Unit**, the **Feed Buffer**, the **Thruster Jig Block** and the **Sewing Table Block** are retired. In a saved world or an old blueprint they still load where they stood, as **Retired Assembler** parts that do nothing: recycle them for their materials. They are no longer in the inventory and no recipe makes them; an Assembler that was set to build one now builds the recipe before it (the Assembly Bed Block, or the Small Solid Booster, which a Bake Oven makes). Power Couplings and the other tier pieces on an Assembler's back do nothing there now; they still work on the machines that have tiers. The **Block Rack** stays, as a die rack with 2 m bays.
+
+A new Survival world's start kit (on the Ground start) now also has a **Starter Press** (a Press fed by an Extruder, with its own genset; fit one of the kit's dies) and the **Starter Works** (Extruders, three Presses, a Building Station that fits a kit's pieces and a Bake Oven that bakes it: order a part such as an Engine at the oven, and tip steel, rubber, bronze and copper into its bins), beside the Starter Assembler, Smelter, Foundry, Sawmill and the rigs. Worlds started before keep the kit they had.
+
+### Assembler recipes in worlds saved before the docks (2026-11-28)
+
+A world saved before the Dock Expansions (2026-11-25) or the Ship Docking Station (2026-11-26) had their recipes put into the middle of the Assembler's list, so some of its Assemblers loaded with a recipe one to four rows off. Those worlds now load with the recipe that was set. A world saved by a development build from 2026-11-24 to 2026-11-28 can't always be told from one saved just after those updates, so it may still show **another recipe** on an Assembler: open it and pick the recipe again.
+
+### The Zero Day Works have no Assemblers (2026-11-28)
+
+A **Zero Day Works** or **Zero Day Works II** spawned from this build has no Assembler. Works II's two press lines each have a third Press (with a Ring Die, for Bearings) where the line's Assembler stood, its bed on the line, so pressed parts still roll through it to the main station; the big Assembler by the main station is gone. Works I's block Assembler in bay 3 gives way to a small Press with a Cable Die. The fittings the Assemblers built are baked in the Bake Ovens from kits, and every kit line's Extruder is now chuted from the copper, concrete, rubber and cloth bins (Works I has no cloth). The **Server Rack**, **Robot Shell** and **Manned Manoeuvring Unit** are now pressed (a Housing Die, a steel box with Circuit Boards in the second bay), and an **Ord Rack** or a designed **bomb or missile** is baked from a kit in a Bake Oven where one can take it; an Assembler set to one of the three pressed parts builds the recipe before it in its list: pick its recipe again. **A works saved before this update keeps its Assemblers**: they still build the parts no oven or press on the works can make, as a fallback. Spawn the works again from the blueprint to get the new layout.
+
+### Thrusters and lift cells are baked or pressed (2026-11-28)
+
+The Thruster Jig's and the Sewing Table's parts are no longer only an Assembler's. Jets, Lift Fans, Turbojets, Rocket Engines, Solid Boosters, Repulsors, Anti-Grav Generators and the bigger Decouplers are made from **kits** baked in a **Bake Oven**, as other placed parts are: their Turbine Stages, Bearings, Thrust Chambers, Field Coils, Levite Cores, Wiring Looms and Circuit Boards are fitted as kit pieces. The Medium, Large and Capital **Lift Cells** are kits too: a steel frame with a **cloth sheet** over it (the small Lift Cell still comes from an Assembler with a Sewing Table). The **Extruder now takes cloth**. The small **Decoupler** is pressed on the **Button Die** from a steel plate with a Circuit Board in the second bay. Where no Bake Oven on the same construct can take the order, or no Extruder there is fed the material a kit piece needs, an Assembler with the right tool block still builds the part, so nothing stalls. A world saved before this update has its Assemblers' recipe choices moved to match when it loads; an Assembler that was set to the Decoupler builds the **Medium Decoupler** instead: pick its recipe again. Its queued orders for Decouplers are dropped when it next works (a log line says so), and the station that asked orders them from a press.
+
+### A construct holds up to 1,000 links (2026-11-28)
+
+A construct used to hold at most 254 links (wires, cables, pipes, shafts, chutes and conveyors); it now holds 1,000, so a big base such as the Zero Day Works II has room for more machines and your own wiring. Older worlds and blueprints load as they were. A world saved with more than 254 links on one construct does not load in an older build, and this build cannot play online with an older one.
+
+### Placed parts are baked, not assembled (2026-11-28)
+
+Every placed part the Assembler used to build (doors, walls, furniture, machines, hull pieces, structure: about 2,250 kinds) is now made from a **kit of extrusions** baked in a **Bake Oven**: a Building Station welds the kit (one extrusion for each of the part's boxes, with its Bearings, Circuit Boards and other components laid on top, and a rubber or concrete sheet where the part takes rubber or concrete) and the oven bakes it into the part itself. A part whose kit is a single extrusion needs no station: an Extruder whose conveyor reaches a roller run into the oven makes the piece and it rolls straight onto the bed. The **Extruder now takes rubber**. Where a Bake Oven on the same construct can take the order (a station whose line makes every piece, a tunnel that holds the kit), the order goes to the oven; otherwise the Assembler still builds the part, so nothing stalls (`callofslop.log` says once per part which way it went). An Assembler set by hand to one of these parts still builds it. Small items, the Thruster Jig and Sewing Table rows still come from the Assembler. Orders go to the smallest oven whose tunnel holds the kit; a bigger oven takes one only when the smaller ones are four orders behind.
+
+### Bearings, lenses, shells and ordnance sections are pressed (2026-11-28)
+
+62 parts the Assembler used to build are now pressed, each from one standard blank with its kit in the press's second bay. Three new dies, cut on the **Die Lathe** like the others: the **Ring Die** presses **Bearings** (a bronze round bar) and **Turbine Stages**; the **Bell Die** presses the **Thrust Chamber** and the ordnance motors and thrusters (Solid, Boost, Liquid and Hybrid Motors, Cold Gas Thruster, Ramjet, Turbojet, Rocket Assist, Jet Vanes); the **Shell Die** presses the four shells and the bomb and missile sections (warheads, fuses, seekers, body tubes, fins, wings, dispensers). The **Lens** is pressed on the Plate Die from glass, the **Field Coil** on the Cable Die, the **Levite Core** on the Board Die, and the Zero Day frigate's small fittings on the Housing, Control and Button Dies (Bulkhead Light, Ammo Box, Ammo Container, Requisition Crate, Medicine Cabinet, Ship Toilet, Ship Basin, Fire Director, Long Range Sensor, Computer, Turret Module, Driving Module). A survival start now has a Ring Die too. Seats and Flight Couches no longer take a Tyre Carcass. A world saved before this update has its Assemblers' recipe choices moved to match when it loads; an Assembler that was set to one of these parts builds the recipe before it in the list instead, or nothing if it was set to Bearings, Control Units or Servo Motors: pick its recipe again. An Assembler's queued orders for any of these parts are dropped when it next works (a log line says so), and the station that asked orders them from a press. A stocked Die Wall now holds a Ring Die, so it no longer holds a Spring Die; the Bell and Shell Dies are cut on the Die Lathe.
+
+### Control Units fold into Circuit Boards; no Gear Sets in guns or thrusters (2026-11-28)
+
+The **Control Unit** is no longer made: everything that took one now takes 2 **Circuit Boards** instead. A world saved before this update has its Assemblers' recipe choices moved to match when it loads (an Assembler that was set to build Control Units builds nothing: pick its recipe again). Control Units you already hold stay in your stores but nothing uses them: recycle them. Guns, gun receivers and thrusters no longer take **Gear Sets**; gearboxes, differentials, shafts and other drivetrain parts still do.
+
+### Servo Motors and the Zero Day Works II in a saved world (2026-11-26)
+
+The **Servo Motor** is now pressed, not assembled: a Press with an **Actuator Die** presses one from a solid steel blank with a **Copper Coil** pressed into it (the coil comes from a Press with a Cable Die). Its row left the Assembler's recipe list, and a world saved before this update has its Assemblers' recipe choices moved to match when it loads, so they keep their recipe (an Assembler that was set to build Servo Motors builds **Control Units** instead: pick its recipe again). The **Heavy Power Terminal** is new at the very end of the list. A block Assembler's bed now lets pieces on a roller run roll across it, as a Panel Former's does, so check any roller run that ends at an Assembler's bed. A **Zero Day Works II** saved before this update keeps its old layout: its pressed parts don't roll on to the main station, its Assemblers have no modules and it has no big Assembler. Spawn it again from the blueprint to get them.
+
+### Sawmills in a saved world (2026-11-24)
+
+The Sawmill is now one **Sawmill** core with no tiers, as the Smelter and the Foundry are: **Saw Blocks** welded on its +x side make it bigger, cut into squares that each work their own band mill (one block makes it 2.25 times as fast, a 2 x 2 seven times), and a **Plank Stacker** on a square's far edge takes the boards. The Workshop, Industrial, Military and Plasma Sawmills are gone: in a world saved before this version each one loads as a plain Sawmill core where it stood, at the core's own speed (4 planks a second) until you weld Saw Blocks on it, and a blueprint naming one builds the core. Its chosen recipe is kept (planks or cloth). The Sawmill core is smaller than the old tier 1 (2 m, not 3 m) and its ports are in other places (the Chute in is on the log bunker on top, the Chute out on its -x side): check the chutes into and out of an old Sawmill. Its tier rows left the plain Assembler's recipe list, and a world saved before this update has its Assemblers' recipe choices moved to match when it loads, so they keep their recipe (an Assembler set to a removed tier builds the Core). A world saved by a development build between the Smelter's and the Scrap Breaker's updates (2026-11-24) may show **another recipe** on an Assembler: open it and pick the recipe again. Saw Block and Plank Stacker are new at the very end of the list, after the Head Stand. Parts welded on an old Sawmill's sides other than its +x come loose when the world loads (`callofslop.log` names each weld dropped). Saw Blocks cut: keep out of a working Sawmill's bands and carriages.
+
+### Foundries in a saved world (2026-11-24)
+
+The Foundry is now one **Foundry** core with no tiers, as the Smelter is: **Crucible Blocks** welded on its +x side make it bigger, cut into squares that each pour from their own crucible (one block makes it 2.25 times as fast, a 2 x 2 seven times), and a **Mould Line** on a square's far edge takes the pour. The Workshop, Industrial, Military and Plasma Foundries are gone: in a world saved before this version each one loads as a plain Foundry core where it stood, at the core's own speed (2 steel a second) until you weld Crucible Blocks on it, and a blueprint naming one builds the core. Its chosen recipe is kept, and every Foundry now makes bronze and circuits, with no tier needed. The Foundry core is smaller than the old tier 1 (2 m, not 4 m), so its ports are in other places: check the chutes into and out of an old Foundry. Its tier rows left the plain Assembler's recipe list, and a world saved before this update has its Assemblers' recipe choices moved to match when it loads, so they keep their recipe (an Assembler set to a removed tier builds the Core). A world saved by a development build between the Smelter's and the Scrap Breaker's updates (2026-11-24) may show **another recipe** on an Assembler: open it and pick the recipe again. Crucible Block and Mould Line are new at the very end of the list. Parts welded on an old Foundry's sides other than its +x come loose when the world loads (`callofslop.log` names each weld dropped).
+
+### Smelters in a saved world (2026-11-24)
+
+The Smelter is now one **Smelter** core with no tiers: **Hearth Blocks** welded on its +x side make it bigger, cut into square furnaces that all work at once (a bigger square pays more: one block makes it 2.25 times as fast, a 2 x 2 seven times), and a **Casting Bed** on a square's far edge takes its pour. The Workshop, Industrial, Military and Plasma Smelters are gone: in a world saved before this version each one loads as a plain Smelter core where it stood, so it works at the core's own speed until you weld Hearth Blocks on it, and a blueprint naming one builds the core. Its chosen recipe is kept. Every Smelter now smelts copper, gold and levite ore, with no tier needed. A blueprint naming one of them keeps its recipe choice too. Its tier rows left the plain Assembler's recipe list, and a world saved before this update has its Assemblers' recipe choices moved to match when it loads, so they keep their recipe (an Assembler set to a removed tier builds the Core). A world saved by a development build between the Smelter's and the Scrap Breaker's updates (2026-11-24) may show **another recipe** on an Assembler: open it and pick the recipe again. Hearth Block and Casting Bed are new at the very end of the list. Parts welded on an old Smelter's -x side or its back come loose when the world loads (those faces have no sockets now: `callofslop.log` names each weld dropped), and a part welded on its +x side stays welded, though the Core's +x socket is in another place now: check what was built against an old Smelter's sides.
 
 ### The Assembler in a saved world (2026-11-21)
 
@@ -191,6 +252,14 @@ A pressed cylinder's **stroke** (its length against its width) now adds power as
 - **Building Stations' Sub-jobs** is now a choice: Off, Auto (as before) or **Linked** (also takes uses sent over a logistics link).
 - **Storage Volumes can have walls.** A new Walls setting gives the box its own concrete walls and floor, 0.15 m inside it, and leaves the top open. A Storage Volume you place new from the inventory comes walled; the ones in your older worlds and blueprints stay open as you built them (turn Walls on in the configure tool if you want it).
 - **A drill works out its spot.** Each 3 m spot of a deposit gives 1,200 units, then the drill says "this spot is worked out". Move it on, or carry it on a Linear Actuator rail with nothing wired into Set: it moves itself on.
+
+### Loader arms in a saved world (2026-11-24)
+
+The fixed Loader Arms (Loader, Workshop, Industrial, Military, Plasma, Heavy, Shipyard, Long) and the Module Fitter S are gone. A saved one comes back as its kit arm (Kit Loader Arm and so on), standing where it stood. An Assembler that was set to build one now builds an Arm Core.
+
+### Building Stations in a saved world (rovers, 2026-11-25)
+
+A Building Station no longer has a hold or a crane: its Core is a dock pad for one rover, which fits every piece from the station's pick pads. A station in an older world loads with its old Core's place and sockets changed, so look at it: weld Bay Blocks to its pad's mouth, lay Pad Tiles just past the bay's edge for its parts (it says "no pick pad" until you do), and weld Dock Expansions to the bay for more rovers or heavier pieces (a Small rover lifts 8 t, a Medium 52 t, a Large 120 t). A conveyor into the old Core's Piece in now ends at nothing: run it onto the pad instead.
 
 ### Keeping saves on a USB stick (portable mode)
 

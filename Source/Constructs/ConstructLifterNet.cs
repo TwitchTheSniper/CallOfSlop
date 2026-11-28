@@ -6,6 +6,26 @@ public sealed partial class Construct
 {
     internal int HasLiftStamp = int.MinValue, HasLiftParts = -1; // (ConstructLifters.HasLifter: the parts it was worked out for)
     internal bool HasLift;
+    private int _joinedKeyStamp = int.MinValue, _joinedKeyParts = -1;
+    private ulong _joinedKey;
+
+    /// <summary>
+    /// A hash of every part joined to another by a link (its place and kind), but run-time pieces,, kept while <see cref="StructStamp"/> holds: the cache keys of
+    /// what is worked out from the built parts (ConstructCrafting.KeyOf, ConstructLifters.EdgeKey) take it in place of the part count, which
+    /// a loose piece an Extruder or a Press makes or hands on changes (2026-11-24). A rail section, a Pad Tile, a bed block or an arm's chain
+    /// piece welded on or taken off changes it.
+    /// </summary>
+    internal ulong JoinedKey()
+    {
+        if (_joinedKeyStamp == StructStamp && _joinedKeyParts == PartCount)
+            return _joinedKey;
+        var h = 14695981039346656037UL;
+        for (var i = 0; i < PartCount; i++)
+            if (FirstLink(i) >= 0 && !Extrusion.IsRuntimeId(Parts[i].Def)) // (a run-time piece, extruded, pressed or baked, is what machines make: never a rail, a tile or a block)
+                h = (h ^ (ulong)i ^ (ulong)Parts[i].Def << 20 ^ (Parts[i].Broken ? 1UL << 40 : 0)) * 1099511628211UL;
+        (_joinedKeyStamp, _joinedKeyParts, _joinedKey) = (StructStamp, PartCount, h);
+        return h;
+    }
 }
 
 /// <summary>One lifter edge of the logistics map (<see cref="LogiMap"/>): the lifter part carries from a pick part to a put part.</summary>
@@ -129,6 +149,17 @@ public static partial class ConstructLifters
         return true;
     }
 
+    /// <summary>Does any lifter's edge put into machine <paramref name="dest"/> (what lies at its picks counts by kind, not by chain entry: <see cref="AtPicks"/>)?</summary>
+    public static bool FedByLifter(Construct c, int dest)
+    {
+        if (c.Logi is not { LiftN: > 0 } m)
+            return false;
+        for (var e = 0; e < m.LiftN; e++)
+            if (m.Lifts[e].To == dest)
+                return true;
+        return false;
+    }
+
     /// <summary>
     /// Server: pieces of a kind on their way to machine <paramref name="dest"/> by a lifter: lying at a pick rack or pad whose lifter puts
     /// to it, or in a hand bound for it. A chained order counts them as riding (a piece that reached a pick point lost its rider's tag),
@@ -210,15 +241,18 @@ public static partial class ConstructLifters
 
     /// <summary>
     /// Either peer: a hash of what a body's lifter edges follow from (each lifter's and each possible point's part, kind, place, whether
-    /// broken, and a lifter's Works setting), so a rebuild that changed none of them keeps the edges (a machine's piece leaving the body).
+    /// broken, and a lifter's Works setting), and of every joined part (<see cref="Construct.JoinedKey"/>), so a rebuild that changed none of them keeps the edges (a machine's piece leaving the body).
     /// </summary>
     public static ulong EdgeKey(Construct c)
     {
-        var h = 14695981039346656037UL ^ (ulong)c.PartCount;
+        // (Every kind PointsOn takes is hashed, and not the part count: a piece an Extruder made or handed on, at the end of the parts, made
+        // the Zero Day works' map walk all its lifters' points again, 3 ms a time, 2026-11-24. A part going from the middle moves the
+        // indices of those after it, which are hashed.)
+        var h = 14695981039346656037UL ^ c.JoinedKey(); // (a lifter's reach follows parts welded to it, rails and chain pieces; a pad's and a bed's size their blocks)
         for (var i = 0; i < c.PartCount; i++)
         {
             var d = c.DefOf(i);
-            if (d.Lifter == null && !d.IsPieceRack && !d.IsAssembler && !d.IsPress && !d.IsExtruder && !d.IsPanelFormer)
+            if (d.Lifter == null && !d.IsPieceRack && !d.IsAssembler && !d.IsPress && !d.IsExtruder && !d.IsPanelFormer && !d.IsRollerTile && !d.IsBakeOven)
                 continue;
             ref readonly var p = ref c.Parts[i];
             h = (h ^ (ulong)i ^ (ulong)d.Id << 16 ^ (ulong)p.Rot << 40 ^ (ulong)p.Seg << 48 ^ (p.Broken ? 1UL << 56 : 0)) * 1099511628211UL;
@@ -327,10 +361,47 @@ public static partial class ConstructLifters
         return false;
     }
 
+    /// <summary>
+    /// Server: the heaviest piece any lifter that works over station <paramref name="t"/>'s bay (<see cref="NearBay"/>) carries, kg (0: none).
+    /// A Building Station's loader check counts them with its rovers (ConstructStation.LoaderRefusal). Allocates nothing.
+    /// </summary>
+    public static float MostOverBay(ConstructWorld world, Construct sc, int t)
+    {
+        if (HasLifter(sc) && !Scanned(world, sc))
+            return float.MaxValue; // (just loaded or placed: the lifters' scan hasn't seen this body yet, so nothing is refused on their account)
+        ConstructStation.Bay(sc, t, out var floor, out var bayRot, out var bay);
+        var most = 0f;
+        for (var bi = 0; bi < world.LiftBodies.Count; bi++)
+        {
+            var lb = world.LiftBodies[bi];
+            if (world.Get(lb.Body) is not { } c)
+                continue;
+            for (var i = 0; i < lb.N; i++)
+            {
+                var l = lb.Lifts[i];
+                if (l.Part >= c.PartCount || c.Parts[l.Part].Broken || ConstructLifters.DefOf(c, l.Part) is not { } ld || ld.Payload <= most
+                    || (int)ConstructConfig.Get(c.Parts[l.Part], c.DefOf(l.Part), CfgKey.LiftMode, 0) is 2 or 3 || !CanWorkNow(world, c, l))
+                    continue; // (off or carry only, unpowered, held off or stuck: it fits nothing for a station)
+                Frame(c, l.Part, ld, out _, out var lr, out var shoulder);
+                if (NearBay(ld, shoulder, lr, floor, bayRot, bay))
+                    most = ld.Payload;
+            }
+        }
+        return most;
+    }
+
+    private static bool Scanned(ConstructWorld world, Construct c)
+    {
+        for (var bi = 0; bi < world.LiftBodies.Count; bi++)
+            if (world.LiftBodies[bi].Body == c.Id)
+                return world.LiftBodies[bi].Stamp >= 0;
+        return false;
+    }
+
     /// <summary>Is pad (<paramref name="padBody"/>, <paramref name="pad"/>) a pick pad of a lifter arm that can fit for station <paramref name="t"/> now?</summary>
     private static bool ArmServes(ConstructWorld world, Construct sc, int t, ushort padBody, int pad)
     {
-        ConstructStation.Bay(sc, t, out var floor, out _, out var bay);
+        ConstructStation.Bay(sc, t, out var floor, out var bayRot, out var bay);
         for (var bi = 0; bi < world.LiftBodies.Count; bi++)
         {
             var lb = world.LiftBodies[bi];
@@ -348,12 +419,40 @@ public static partial class ConstructLifters
                         at = k;
                 if (at < 0 || (int)ConstructConfig.Get(c.Parts[l.Part], c.DefOf(l.Part), CfgKey.LiftMode, 0) is 2 or 3 || !CanWorkNow(world, c, l))
                     continue;
-                Frame(c, l.Part, ld, out _, out _, out var shoulder);
-                if (Vector3.Distance(floor, shoulder) <= ld.ReachMax + bay.Length() * 0.5f + ld.Down)
+                Frame(c, l.Part, ld, out _, out var lr, out var shoulder);
+                if (NearBay(ld, shoulder, lr, floor, bayRot, bay))
                     return true;
             }
         }
         return false;
+    }
+
+    /// <summary>
+    /// Can lifter <paramref name="ld"/> (its shoulder and turn) work over a station's bay (<paramref name="floor"/>, <paramref name="bayRot"/>,
+    /// <paramref name="bay"/>: ConstructStation.Bay)? A crane when its box covers part of the bay (<see cref="CraneOverBay"/>), an arm by its
+    /// reach. Every count of what serves a station asks this one test (ServesPad, PadCounts). Allocates nothing.
+    /// </summary>
+    public static bool NearBay(LifterDef ld, Vector3 shoulder, Quaternion lr, Vector3 floor, Quaternion bayRot, Vector3 bay)
+        => ld.Bridge ? CraneOverBay(ld, shoulder, lr, floor, bayRot, bay) : Vector3.Distance(floor, shoulder) <= ld.ReachMax + ld.Travel + ConstructStation.FloorRadius(bay) + ld.Down;
+
+    /// <summary>
+    /// Does a crane's box (across between its rails, along what both runs share) reach over any of a station's bay floor? A crane's
+    /// ReachMax is its whole box's radius, so the arm's distance cut let a bay crane over lines A and B "serve" line C's station from
+    /// line A's store pad (2026-11-24). Allocates nothing.
+    /// </summary>
+    private static bool CraneOverBay(LifterDef ld, Vector3 shoulder, Quaternion lr, Vector3 floor, Quaternion bayRot, Vector3 bay)
+    {
+        if (ld.RailWhy != 0)
+            return false;
+        var inv = Quaternion.Conjugate(lr);
+        float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+        for (var k = 0; k < 4; k++)
+        {
+            var corner = floor + Vector3.Transform(new Vector3((k & 1) == 0 ? -0.5f * bay.X : 0.5f * bay.X, 0, (k & 2) == 0 ? -0.5f * bay.Z : 0.5f * bay.Z), bayRot);
+            var p = Vector3.Transform(corner - shoulder, inv);
+            (x0, x1, z0, z1) = (MathF.Min(x0, p.X), MathF.Max(x1, p.X), MathF.Min(z0, p.Z), MathF.Max(z1, p.Z));
+        }
+        return x1 >= ld.AcrossMin && x0 <= ld.AcrossMax && z1 >= ld.RunLo && z0 <= ld.RunHi;
     }
 
     /// <summary>
@@ -415,10 +514,21 @@ public static partial class ConstructLifters
     private static int PadLack(ConstructWorld world, Construct b, int pad, CStore ps, Construct sc, int t, StationJob j, CStore tray, ConstructPartDef d)
     {
         var kind = Array.IndexOf(j.KindDef, (ushort)d.Id, 0, j.KindN);
-        if (kind < 0 || !TooBigForHold(sc, t, tray, d) || !ServesPad(world, sc, t, b.Id, pad))
-            return 0;
-        return j.KindNeed[kind] - j.KindFit[kind] - PickPadHolds(world, sc, t, (ushort)d.Id) - RidingTo(b, ps.Handle, 0) - HandsTo(world, b.Id, pad, (ushort)d.Id);
+        if (kind < 0 || !TooBigForHold(sc, t, tray, d) || NeverHolds(b, pad, ps, d) || !ServesPad(world, sc, t, b.Id, pad))
+            return 0; // (a pad the piece can never lie on is no taker: the Routers sent line B's 14.1 m wall plate to line A's store pad, 2026-11-24)
+        var coming = RidingTo(b, ps.Handle, 0) + HandsTo(world, b.Id, pad, (ushort)d.Id);
+        if (ConstructStation.Early(world, sc, t, d) && !(b == sc && coming == 0 && ConstructStation.EarlyRoom(world, b, pad, d)))
+            return 0; // (a rover station's piece no step can fit yet: it queues on its pads while they have room, one on its way at a time, else waits in storage)
+        return j.KindNeed[kind] - j.KindFit[kind] - PickPadHolds(world, sc, t, (ushort)d.Id) - coming;
     }
+
+    /// <summary>
+    /// Can pad <paramref name="pad"/> never take a piece of kind <paramref name="d"/> (too big for its hold, not a piece, not a rack), as
+    /// a put there would refuse it (<see cref="ConstructConveyor.RackCheck"/>)? A full pad is not "never": its arms empty it. Its size is
+    /// asked apart, since RackCheck says "full" before "too big" (a full store pad would else take the address of a piece it can never hold).
+    /// </summary>
+    public static bool NeverHolds(Construct b, int pad, CStore ps, ConstructPartDef d)
+        => ConstructConveyor.RackCheck(b, pad, ps, d) is 1 or 2 or 3 || !ConstructRackPack.Fit(ConstructPads.RackDef(b, pad), d, out _, out _, out _);
 
     /// <summary>Server: is a rider's way to this pad (a station's large part) still wanted? Its order, or the build's lack.</summary>
     public static bool PadOrderOpen(ConstructWorld world, Construct b, int pad, ushort tag, ConstructPartDef d)
@@ -427,7 +537,7 @@ public static partial class ConstructLifters
             return false;
         int si = 0, t = -1;
         while (NextStation(world, ref si, ref t, out var sc, out var j, out var tray))
-            if (TooBigForHold(sc, t, tray, d) && ServesPad(world, sc, t, b.Id, pad) && (OrderOf(sc, t, (ushort)d.Id, tag) >= 0 || PadLack(world, b, pad, ps, sc, t, j, tray, d) + 1 > 0))
+            if (TooBigForHold(sc, t, tray, d) && !NeverHolds(b, pad, ps, d) && ServesPad(world, sc, t, b.Id, pad) && (OrderOf(sc, t, (ushort)d.Id, tag) >= 0 || PadLack(world, b, pad, ps, sc, t, j, tray, d) + 1 > 0))
                 return true; // (+1: this rider is one of those riding there)
         return false;
     }
@@ -439,19 +549,41 @@ public static partial class ConstructLifters
     public static void PadArrived(ConstructWorld world, Construct b, int pad, ushort tag, ConstructPartDef d)
     {
         pad = ConstructPads.Owner(b, pad);
-        if (world.StationOpen.Count == 0 || !b.DefOf(pad).IsLayDownPad) // (no lifters at all: a station's own pad still counts, ServesPad)
+        if (!b.DefOf(pad).IsLayDownPad)
             return;
-        for (var pass = tag == 0 ? 1 : 0; pass < 2; pass++)
+        if (world.StationOpen.Count == 0)
+        {
+            KeptArrived(world, b, pad, d);
+            return;
+        }
+        // (the pad's own station first, then one an arm or crane fits for from it: order ids are each station's own, so lines A and B
+        // both had an order 1 for the same piece, and a piece on line B's own pad counted for line A's, 2026-11-24)
+        for (var pass = tag == 0 ? 2 : 0; pass < 4; pass++)
         {
             int si = 0, t = -1;
             while (NextStation(world, ref si, ref t, out var sc, out _, out _))
             {
-                if (OrderOf(sc, t, (ushort)d.Id, pass == 0 ? tag : (ushort)0) < 0 || !ServesPad(world, sc, t, b.Id, pad))
+                if (OrderOf(sc, t, (ushort)d.Id, pass < 2 ? tag : (ushort)0) < 0
+                    || ((pass & 1) == 0 ? sc.Id != b.Id || !ConstructStation.IsOwnPad(sc, t, pad) : !ServesPad(world, sc, t, b.Id, pad)))
                     continue; // (any size since the hand-offs, 2026-11-22: a part handed on to the pad counts as a large one always has)
                 ConstructCrafting.Arrived(world, sc, t, d);
                 Console.WriteLine($"[lifter] a {d.Name} landed on the pick pad (body {b.Id} part {pad}) for the station (body {sc.Id} part {t})");
                 return;
             }
+        }
+        KeptArrived(world, b, pad, d);
+    }
+
+    /// <summary>
+    /// A piece landed on the pick pad of a station between two kits that kept the next kit's orders (ConstructStationAhead.cs): it counts
+    /// for them, or the next kit would count it twice, on the pad and as still asked, and wait for ever for a piece it never ordered again.
+    /// </summary>
+    private static void KeptArrived(ConstructWorld world, Construct b, int pad, ConstructPartDef d)
+    {
+        if (ConstructStation.KeptOrderStation(b, pad, (ushort)d.Id) is var t and >= 0)
+        {
+            ConstructCrafting.Arrived(world, b, t, d);
+            Console.WriteLine($"[lifter] a {d.Name} landed on the pick pad (body {b.Id} part {pad}) for the next kit of the station (body {b.Id} part {t})");
         }
     }
 

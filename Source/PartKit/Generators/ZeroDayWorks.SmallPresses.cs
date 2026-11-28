@@ -11,7 +11,7 @@ public sealed partial class ZeroDayWorks
         // The frigate's bill, counted through its Assembler recipes, wants 48 Circuit Boards and 29 Gear Sets, the most of any pressed part,
         // and both are pressed from blanks under 0.45 m across, which a Press Core takes alone: the big 3 x 4 presses were wasted on them.
         // So two small presses stand in the free band south of the block Assembler (z -141 to -146, between its masts and the stores'
-        // pads), each a Core with a 2-block bed east of it (no walls: no shells to swing, no swing strip), fed by its own Extruder east
+        // pads), each a Core with a 2-block bed east of it (its swing lid hinges on the south side, away from the masts), fed by its own Extruder east
         // of the bed, turned to face it. Their parts go on a belt into a Large Conveyor Join east of the Assembler and on into the press
         // belts' first Join, so the Router sends them where the order wants them, as the big presses' are.
 
@@ -83,6 +83,8 @@ public sealed partial class ZeroDayWorks
             Belt(_smallPresses[1], "Piece out", join, "Piece in 2", null, General2);
             Belt(_smallPresses[0], "Piece out", join, "Piece in 3", 5.5f, General2); // (east over the Assembler's south masts, north into the Join's north side: under the Line Console's wires at 6 m, over the Block Rack's chute at 5 m)
             Belt(join, "Piece out", firstJoin, "Piece in", 8f, General2, zFirst: true);
+            if (_asmPress != null) // (the press where the block Assembler stood: into the Join's free west side, ZeroDayWorks.NoAssembler.cs)
+                Belt(_asmPress, "Piece out", join, "Piece in", 4.5f, General2);
         }
 
         /// <summary>A small Press: its Core by its "-y.4.4" at (x, z) and a 2-block bed east of it, one row: no walls.</summary>

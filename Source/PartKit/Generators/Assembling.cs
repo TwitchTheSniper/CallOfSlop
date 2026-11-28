@@ -77,7 +77,7 @@ public sealed class Assembling : IPartGenerator
         Rec("Copper Coil", 3, 2, m: [("copper", 3)]),
         Rec("Wiring Loom", 3, 2, m: [("copper", 2), ("rubber", 1)]),
         Rec("Circuit Board", 4, 3, m: [("circuits", 2), ("laminate", 1)]),
-        Rec("Control Unit", 6, 3, m: [("steel", 1)], p: [("Circuit Board", 1), ("Wiring Loom", 1)]),
+        // (the Control Unit row went, Sean 2026-11-28: a recipe that wanted one wants 2 Circuit Boards: ConstructAssemblingTable.Removed)
         Rec("Servo Motor", 6, 2, m: [("steel", 2)], p: [("Copper Coil", 1), ("Bearing", 2)]),
         Rec("Tyre Carcass", 5, 1, m: [("rubber", 4), ("cloth", 2)]),
         Rec("Steel Plate", 2, 1, count: 2, m: [("steel", 5)]),
@@ -90,8 +90,8 @@ public sealed class Assembling : IPartGenerator
         Rec("Small Engine", 10, 2, m: [("steel", 6)], p: [("Piston Set", 1), ("Wiring Loom", 1)]),
         Rec("V8 Engine", 40, 3, m: [("steel", 45)], p: [("Piston Set", 4), ("Wiring Loom", 2), ("Bearing", 4)]),
         Rec("Diesel Engine", 50, 3, m: [("steel", 70)], p: [("Piston Set", 6), ("Wiring Loom", 2), ("Bearing", 6)]),
-        Rec("Turbine", 60, 4, m: [("steel", 25), ("bronze", 10)], p: [("Bearing", 8), ("Control Unit", 1)]),
-        Rec("Electric Motor", 15, 3, m: [("steel", 10)], p: [("Copper Coil", 4), ("Bearing", 2), ("Control Unit", 1)]),
+        Rec("Turbine", 60, 4, m: [("steel", 25), ("bronze", 10)], p: [("Bearing", 8), ("Circuit Board", 2)]),
+        Rec("Electric Motor", 15, 3, m: [("steel", 10)], p: [("Copper Coil", 4), ("Bearing", 2), ("Circuit Board", 2)]),
         Rec("Transmission", 12, 1, m: [("steel", 8)], p: [("Gear Set", 2)]),
         Rec("Differential", 12, 2, m: [("steel", 10)], p: [("Gear Set", 2), ("Bearing", 2)]),
         Rec("Suspension", 5, 1, m: [("steel", 3), ("rubber", 1)]),
@@ -103,7 +103,7 @@ public sealed class Assembling : IPartGenerator
         Rec("Fuel Line", 2, 1, count: 2, m: [("rubber", 1), ("copper", 1)]),
         Rec("Alternator", 8, 2, m: [("steel", 1)], p: [("Copper Coil", 2), ("Bearing", 1)]),
         Rec("Battery", 8, 3, m: [("copper", 4), ("circuits", 2)]),
-        Rec("Battery Pack", 40, 4, m: [("copper", 20), ("steel", 12)], p: [("Control Unit", 1)]),
+        Rec("Battery Pack", 40, 4, m: [("copper", 20), ("steel", 12)], p: [("Circuit Board", 2)]),
         Rec("Seat", 5, 1, m: [("cloth", 3), ("steel", 3)]),
         Rec("Bunk", 6, 1, m: [("cloth", 4), ("steel", 3)]),
         Rec("Driving Module", 3, 1, m: [("steel", 3), ("rubber", 1)]),
@@ -112,10 +112,10 @@ public sealed class Assembling : IPartGenerator
         Rec("Proximity Sensor", 4, 3, p: [("Lens", 1), ("Circuit Board", 1)]),
         Rec("Gun Barrel", 6, 1, m: [("steel", 2)]),
         Rec("Ammo Box", 5, 2, m: [("steel", 3), ("bronze", 3)]),
-        Rec("Rifle Receiver", 10, 2, m: [("steel", 6)], p: [("Gear Set", 1), ("Bearing", 2)]),
+        Rec("Rifle Receiver", 10, 2, m: [("steel", 6)], p: [("Bearing", 2)]),
         Rec("Gun Scope", 4, 2, m: [("steel", 1)], p: [("Lens", 2)]),
-        Rec("Mounted MG", 20, 3, m: [("steel", 10), ("bronze", 4)], p: [("Gear Set", 1), ("Control Unit", 1)]),
-        Rec("Firebreather Receiver", 10, 2, m: [("steel", 6), ("bronze", 2)], p: [("Gear Set", 1)]),
+        Rec("Mounted MG", 20, 3, m: [("steel", 10), ("bronze", 4)], p: [("Circuit Board", 2)]),
+        Rec("Firebreather Receiver", 10, 2, m: [("steel", 6), ("bronze", 2)]),
         Rec("Flame Valve", 3, 1, m: [("steel", 1), ("bronze", 1)]),
         Rec("Flame Nozzle", 4, 1, m: [("steel", 2)]),
         Rec("Fuel Canister", 3, 1, m: [("steel", 2)]),
@@ -129,15 +129,15 @@ public sealed class Assembling : IPartGenerator
         Rec("Harpoon Rack", 5, 2, m: [("steel", 3), ("bronze", 1)]),
         Rec("Harpoon Drum", 7, 2, m: [("steel", 5), ("bronze", 2)], p: [("Bearing", 1)]),
         Rec("Barbed Head", 3, 1, m: [("steel", 2)]),
-        Rec("Field Gun Receiver", 20, 3, m: [("steel", 18), ("bronze", 4)], p: [("Gear Set", 2), ("Bearing", 2)]),
-        Rec("Howitzer Receiver", 30, 3, m: [("steel", 28), ("bronze", 6)], p: [("Gear Set", 3), ("Bearing", 2), ("Control Unit", 1)]),
+        Rec("Field Gun Receiver", 20, 3, m: [("steel", 18), ("bronze", 4)], p: [("Bearing", 2)]),
+        Rec("Howitzer Receiver", 30, 3, m: [("steel", 28), ("bronze", 6)], p: [("Bearing", 2), ("Circuit Board", 2)]),
         Rec("Sliding Breech", 8, 2, m: [("steel", 4), ("bronze", 1)]),
         Rec("Interrupted Breech", 10, 2, m: [("steel", 5), ("bronze", 2)]),
         Rec("Howitzer Tube", 12, 2, m: [("steel", 12)]),
         Rec("Long Gun Tube", 16, 3, m: [("steel", 20)]),
         Rec("Loading Tray", 4, 1, m: [("steel", 3)]),
         Rec("Ready Rack", 8, 2, m: [("steel", 6), ("bronze", 1)]),
-        Rec("Shell Hoist", 12, 3, m: [("steel", 10)], p: [("Gear Set", 1)]),
+        Rec("Shell Hoist", 12, 3, m: [("steel", 10)]),
         Rec("High Explosive Shell", 4, 2, m: [("steel", 3), ("bronze", 1)]),
         Rec("Siege Shell", 7, 3, m: [("steel", 5), ("bronze", 2)]),
         Rec("Smoke Shell", 4, 2, m: [("steel", 2), ("rubber", 1)]),
@@ -145,15 +145,15 @@ public sealed class Assembling : IPartGenerator
         Rec("Materials Bin", 10, 1, m: [("steel", 8), ("concrete", 2)]),
         Rec("Chest", 6, 1, m: [("planks", 8), ("steel", 2)]),
         Rec("Recycler", 30, 2, m: [("steel", 45)], p: [("Gear Set", 4), ("Wiring Loom", 2)]),
-        Rec("Inventory Beacon", 25, 3, m: [("steel", 16), ("copper", 6)], p: [("Control Unit", 2)]),
+        Rec("Inventory Beacon", 25, 3, m: [("steel", 16), ("copper", 6)], p: [("Circuit Board", 4)]),
         Rec("Shelf Bay 0.5", 3, 1, m: [("planks", 2), ("steel", 1)]),
         Rec("Shelf Bay 1", 4, 1, m: [("planks", 4), ("steel", 1)]),
         Rec("Tall Shelf Bay 1", 5, 1, m: [("planks", 4), ("steel", 2)]),
         Rec("Medium Shelf Bay 1", 6, 1, m: [("planks", 8), ("steel", 3)]),
         Rec("Medium Shelf Bay 2", 8, 1, m: [("planks", 14), ("steel", 5)]),
         Rec("Medium Shelf Bay 4", 12, 1, m: [("planks", 30), ("steel", 12)]),
-        Rec("Smart Terminal", 15, 2, m: [("steel", 12), ("glass", 2)], p: [("Control Unit", 1), ("Circuit Board", 2)]),
-        Rec("Computer", 12, 3, m: [("steel", 4), ("glass", 2)], p: [("Circuit Board", 2), ("Control Unit", 1)]),
+        Rec("Smart Terminal", 15, 2, m: [("steel", 12), ("glass", 2)], p: [("Circuit Board", 4)]),
+        Rec("Computer", 12, 3, m: [("steel", 4), ("glass", 2)], p: [("Circuit Board", 4)]),
         Rec("Fax Machine", 10, 3, m: [("steel", 3), ("laminate", 1)], p: [("Circuit Board", 1), ("Copper Coil", 1)]),
         Rec("Server Rack", 15, 3, m: [("steel", 8)], p: [("Circuit Board", 3), ("Wiring Loom", 2)]),
         Rec("Network Switch", 4, 3, m: [("steel", 1), ("copper", 1)], p: [("Circuit Board", 1)]),
@@ -162,11 +162,11 @@ public sealed class Assembling : IPartGenerator
         Rec("Loudhailer", 3, 2, m: [("steel", 1), ("copper", 1)]),
         Rec("Phone Mast", 4, 2, m: [("steel", 2), ("copper", 1)]),
         Rec("Light Bomb", 3, 2, m: [("steel", 6), ("concrete", 2)]),
-        Rec("AA Gun", 20, 3, m: [("steel", 40)], p: [("Gear Set", 1)]),
+        Rec("AA Gun", 20, 3, m: [("steel", 40)]),
         Rec("Rocket Pod Mk2", 12, 3, m: [("steel", 18), ("copper", 3)]),
         Rec("Flare Dispenser", 6, 2, m: [("steel", 6), ("copper", 1)]),
         Rec("AA Sight", 8, 3, m: [("steel", 3), ("glass", 2)], p: [("Lens", 1), ("Circuit Board", 1)]),
-        Rec("Seeker Head", 12, 4, m: [("steel", 3), ("glass", 2)], p: [("Lens", 2), ("Control Unit", 1)]),
+        Rec("Seeker Head", 12, 4, m: [("steel", 3), ("glass", 2)], p: [("Lens", 2), ("Circuit Board", 2)]),
         Rec("Ordnance Bench", 15, 2, m: [("steel", 30), ("planks", 6)]),
         Rec("Impact Fuse", 3, 2, m: [("steel", 2), ("copper", 1)]),
         Rec("Delay Fuse", 4, 2, m: [("steel", 2), ("copper", 2)]),
@@ -188,12 +188,12 @@ public sealed class Assembling : IPartGenerator
         Rec("Canards", 5, 3, m: [("steel", 3)], p: [("Servo Motor", 1)]),
         Rec("Gimbal Mount", 8, 4, m: [("steel", 4)], p: [("Servo Motor", 2)]),
         Rec("Jet Vanes", 5, 3, m: [("steel", 2), ("bronze", 2)]),
-        Rec("Reaction Jets", 8, 4, m: [("steel", 4), ("copper", 2)], p: [("Control Unit", 1)]),
+        Rec("Reaction Jets", 8, 4, m: [("steel", 4), ("copper", 2)], p: [("Circuit Board", 2)]),
         Rec("Heat Seeker", 10, 4, m: [("steel", 2), ("glass", 2)], p: [("Lens", 1), ("Circuit Board", 1)]),
         Rec("Radar Seeker", 12, 4, m: [("steel", 3), ("copper", 2)], p: [("Circuit Board", 2)]),
         Rec("Command Link", 8, 3, m: [("steel", 2), ("copper", 1)], p: [("Circuit Board", 1)]),
         Rec("Laser Seeker", 10, 4, m: [("steel", 2), ("glass", 1)], p: [("Lens", 1), ("Circuit Board", 1)]),
-        Rec("GPS Unit", 10, 4, m: [("steel", 2), ("copper", 1)], p: [("Control Unit", 1)]),
+        Rec("GPS Unit", 10, 4, m: [("steel", 2), ("copper", 1)], p: [("Circuit Board", 2)]),
         Rec("Radio Homer", 8, 3, m: [("steel", 2), ("copper", 2)], p: [("Circuit Board", 1)]),
         Rec("Beacon Homer", 8, 3, m: [("steel", 2), ("copper", 2)], p: [("Circuit Board", 1)]),
         Rec("Proximity Fuse", 6, 3, m: [("steel", 2), ("copper", 1)], p: [("Circuit Board", 1)]),
@@ -206,36 +206,36 @@ public sealed class Assembling : IPartGenerator
         Rec("Cluster Dispenser", 10, 3, m: [("steel", 10), ("concrete", 3)]),
         Rec("Fire Bomblets", 10, 3, m: [("steel", 8), ("concrete", 2), ("rubber", 2)]),
         Rec("Mine Dispenser", 12, 4, m: [("steel", 10), ("concrete", 3)], p: [("Circuit Board", 1)]),
-        Rec("MIRV Bus", 18, 4, m: [("steel", 12), ("copper", 3)], p: [("Control Unit", 1)]),
+        Rec("MIRV Bus", 18, 4, m: [("steel", 12), ("copper", 3)], p: [("Circuit Board", 2)]),
         Rec("Rod Bundle", 10, 3, m: [("steel", 40)]),
         Rec("Kinetic Penetrator", 10, 3, m: [("steel", 40), ("bronze", 4)]),
-        Rec("Fission Warhead", 120, 4, m: [("steel", 120), ("concrete", 40), ("gold", 25)], p: [("Control Unit", 2), ("Circuit Board", 4)]),
-        Rec("Fusion Warhead", 240, 4, m: [("steel", 200), ("gold", 40), ("hydrogen", 120), ("helium", 60)], p: [("Control Unit", 3)]),
-        Rec("Antimatter Warhead", 480, 4, m: [("steel", 160), ("gold", 60), ("levite", 80), ("helium", 40)], p: [("Levite Core", 2), ("Control Unit", 4)]),
+        Rec("Fission Warhead", 120, 4, m: [("steel", 120), ("concrete", 40), ("gold", 25)], p: [("Circuit Board", 8)]),
+        Rec("Fusion Warhead", 240, 4, m: [("steel", 200), ("gold", 40), ("hydrogen", 120), ("helium", 60)], p: [("Circuit Board", 6)]),
+        Rec("Antimatter Warhead", 480, 4, m: [("steel", 160), ("gold", 60), ("levite", 80), ("helium", 40)], p: [("Levite Core", 2), ("Circuit Board", 8)]),
         Rec("Tandem Spacer", 3, 3, m: [("steel", 2)]),
         Rec("Glide Wings", 8, 3, m: [("steel", 8), ("laminate", 2)]),
         Rec("Pop-out Wings", 8, 3, m: [("steel", 6), ("laminate", 1)], p: [("Servo Motor", 1)]),
         Rec("Cruise Wings", 8, 3, m: [("steel", 6), ("laminate", 3)]),
-        Rec("Glide Guidance Kit", 10, 4, m: [("steel", 3)], p: [("Servo Motor", 1), ("Control Unit", 1)]),
+        Rec("Glide Guidance Kit", 10, 4, m: [("steel", 3)], p: [("Servo Motor", 1), ("Circuit Board", 2)]),
         Rec("Rocket Assist", 8, 3, m: [("steel", 6), ("concrete", 3)]),
         Rec("Retard Chute", 4, 2, m: [("cloth", 3), ("steel", 1)]),
         Rec("Ballute", 4, 2, m: [("rubber", 3), ("steel", 1)]),
         Rec("Ring Tail", 3, 2, m: [("steel", 4)]),
         Rec("Parachute", 3, 1, m: [("rubber", 2), ("planks", 2)]),
         Rec("Backpack Glider", 4, 2, m: [("rubber", 3), ("steel", 2)]),
-        Rec("Jetpack", 8, 4, m: [("steel", 6), ("copper", 3)], p: [("Control Unit", 1), ("Wiring Loom", 2)]),
+        Rec("Jetpack", 8, 4, m: [("steel", 6), ("copper", 3)], p: [("Circuit Board", 2), ("Wiring Loom", 2)]),
         Rec("Ejection Seat", 5, 2, m: [("steel", 6), ("rubber", 2)], p: [("Wiring Loom", 1)]),
-        Rec("Space Suit Locker", 20, 3, m: [("steel", 14), ("glass", 4), ("rubber", 8), ("cloth", 6)], p: [("Control Unit", 1)]), // (spacewalk gear: docs/sandbox/EVA.md)
+        Rec("Space Suit Locker", 20, 3, m: [("steel", 14), ("glass", 4), ("rubber", 8), ("cloth", 6)], p: [("Circuit Board", 2)]), // (spacewalk gear: docs/sandbox/EVA.md)
         Rec("MMU Dock", 15, 3, m: [("steel", 24), ("rubber", 2)], p: [("Wiring Loom", 1)]),
-        Rec("Manned Manoeuvring Unit", 30, 4, m: [("steel", 18), ("copper", 4)], p: [("Control Unit", 2), ("Wiring Loom", 2)]),
-        Rec("Life Support Unit", 30, 3, m: [("steel", 20), ("copper", 4), ("rubber", 4)], p: [("Control Unit", 1), ("Wiring Loom", 1)]), // (ship air: docs/sandbox/EVA.md)
+        Rec("Manned Manoeuvring Unit", 30, 4, m: [("steel", 18), ("copper", 4)], p: [("Circuit Board", 4), ("Wiring Loom", 2)]),
+        Rec("Life Support Unit", 30, 3, m: [("steel", 20), ("copper", 4), ("rubber", 4)], p: [("Circuit Board", 2), ("Wiring Loom", 1)]), // (ship air: docs/sandbox/EVA.md)
         Rec("Oxygen Tank", 15, 2, m: [("steel", 22), ("rubber", 2)]),
-        Rec("Mirror Table", 30, 3, m: [("steel", 24), ("glass", 12)], p: [("Control Unit", 2), ("Lens", 2)]),
-        Rec("Line Layer", 30, 3, m: [("steel", 30), ("copper", 6)], p: [("Control Unit", 2), ("Servo Motor", 2)]),
-        Rec("Replacer", 30, 3, m: [("steel", 26), ("copper", 6)], p: [("Control Unit", 2), ("Servo Motor", 3)]),
-        Rec("Build Gantry", 60, 3, m: [("steel", 70), ("copper", 12)], p: [("Control Unit", 4), ("Servo Motor", 4), ("Lens", 4)]),
-        Rec("Selector", 30, 3, m: [("steel", 20), ("circuits", 6)], p: [("Control Unit", 3), ("Lens", 1)]),
-        Rec("Blueprint Desk", 30, 3, m: [("steel", 20), ("laminate", 6)], p: [("Control Unit", 3), ("Circuit Board", 2)]),
+        Rec("Mirror Table", 30, 3, m: [("steel", 24), ("glass", 12)], p: [("Circuit Board", 4), ("Lens", 2)]),
+        Rec("Line Layer", 30, 3, m: [("steel", 30), ("copper", 6)], p: [("Circuit Board", 4), ("Servo Motor", 2)]),
+        Rec("Replacer", 30, 3, m: [("steel", 26), ("copper", 6)], p: [("Circuit Board", 4), ("Servo Motor", 3)]),
+        Rec("Build Gantry", 60, 3, m: [("steel", 70), ("copper", 12)], p: [("Circuit Board", 8), ("Servo Motor", 4), ("Lens", 4)]),
+        Rec("Selector", 30, 3, m: [("steel", 20), ("circuits", 6)], p: [("Circuit Board", 6), ("Lens", 1)]),
+        Rec("Blueprint Desk", 30, 3, m: [("steel", 20), ("laminate", 6)], p: [("Circuit Board", 8)]),
         Rec("Foundation", 15, 1, m: [("concrete", 100), ("steel", 10)]),
         Rec("Frame Block", 4, 1, m: [("steel", 6)]),
         Rec("Frame Beam", 6, 1, m: [("steel", 14)]),
@@ -246,11 +246,11 @@ public sealed class Assembling : IPartGenerator
         // Linked logistics (docs/sandbox/design/linked-logistics.md section 3): the link ends, the dock and port, the ship's and the factory's computers.
         Rec("Logistics Transmitter", 12, 2, m: [("steel", 20), ("copper", 6)], p: [("Circuit Board", 4), ("Copper Coil", 2)]),
         Rec("Logistics Receiver", 12, 2, m: [("steel", 20), ("copper", 6)], p: [("Circuit Board", 4), ("Copper Coil", 2)]),
-        Rec("Logistics Relay", 60, 3, m: [("steel", 200), ("copper", 40)], p: [("Circuit Board", 12), ("Control Unit", 2)]),
+        Rec("Logistics Relay", 60, 3, m: [("steel", 200), ("copper", 40)], p: [("Circuit Board", 16)]),
         Rec("Cargo Dock", 40, 2, m: [("steel", 400), ("copper", 20)], p: [("Gear Set", 4), ("Circuit Board", 2)]),
         Rec("Cargo Port", 8, 1, m: [("steel", 40)], p: [("Circuit Board", 2)]),
         Rec("Route Computer", 15, 2, m: [("steel", 20), ("glass", 2)], p: [("Circuit Board", 6)]),
-        Rec("Logistics Dispatcher", 25, 3, m: [("steel", 60), ("glass", 4)], p: [("Circuit Board", 10), ("Control Unit", 1)])
+        Rec("Logistics Dispatcher", 25, 3, m: [("steel", 60), ("glass", 4)], p: [("Circuit Board", 12)])
     ];
 
     /// <summary>
@@ -275,7 +275,7 @@ public sealed class Assembling : IPartGenerator
         else
         {
             (m, tier, seconds) = (new PyDict { ["steel"] = steel, ["copper"] = 6 }, 4, 20 + 5 * n * g);
-            extra["Control Unit"] = 1;
+            extra["Circuit Board"] = 2; // (2 Boards where a Control Unit was, Sean 2026-11-28)
         }
         if (layout == "drum")
             extra["Gear Set"] = g <= 1.6 ? 1 : 2;
@@ -287,9 +287,11 @@ public sealed class Assembling : IPartGenerator
     private static readonly Dictionary<string, string> RoleParts = new()
     {
         ["engine"] = "Piston Set", ["transmission"] = "Gear Set", ["differential"] = "Gear Set", ["transfer"] = "Gear Set", ["joint"] = "Servo Motor",
-        ["battery"] = "Control Unit", ["alternator"] = "Copper Coil", ["logic"] = "Circuit Board", ["hose"] = "Wiring Loom",
-        ["gun"] = "Gear Set", ["suspension"] = "Bearing", ["seat"] = "Tyre Carcass", ["hinge"] = "Bearing", ["door"] = "Bearing", ["wheel"] = "Tyre Carcass",
-        ["enginePiece"] = "Piston Set", ["generator"] = "Copper Coil", ["thruster"] = "Gear Set",
+        ["battery"] = "Circuit Board", ["alternator"] = "Copper Coil", ["logic"] = "Circuit Board", ["hose"] = "Wiring Loom",
+        ["suspension"] = "Bearing", ["hinge"] = "Bearing", ["door"] = "Bearing", ["wheel"] = "Tyre Carcass",
+        ["enginePiece"] = "Piston Set", ["generator"] = "Copper Coil",
+        // (no Gear Set in a gun or a thruster, Sean 2026-11-28: they stay in drivetrain parts; a gun's or a thruster's working comes from its die)
+        // (no Tyre Carcass in a seat, Sean 2026-11-28: a Flight Couch needs no tyre; retiring the Assembler, phase 2)
     };
 
     // What a part's class costs: (material, share of the part's mass as units of it per kg, second material or null).
@@ -307,12 +309,12 @@ public sealed class Assembling : IPartGenerator
     private static readonly Dictionary<string, int> PartTier = new()
     {
         ["Thrust Chamber"] = 1, ["Turbine Stage"] = 2, ["Field Coil"] = 3, ["Levite Core"] = 4, ["Gear Set"] = 1, ["Tyre Carcass"] = 1, ["Bearing"] = 2, ["Piston Set"] = 2,
-        ["Copper Coil"] = 2, ["Wiring Loom"] = 2, ["Servo Motor"] = 2, ["Circuit Board"] = 3, ["Control Unit"] = 3,
+        ["Copper Coil"] = 2, ["Wiring Loom"] = 2, ["Servo Motor"] = 2, ["Circuit Board"] = 3,
     };
 
     private static readonly string[] SkipFolders = ["Spawn", "Components", "Press/Dies", "Wings", "Lore", "ShipWorks", "Shells/Spares", "SpaceStations"]; // (dies come from a Die Lathe, or the start kit; the colony's lore items are its own)
     // (the old ammo modules: a box's setting does it now) (a data centre's terminal is found, never made: the removed story (docs/removals-notes.md))
-    private static readonly string[] SkipNames = ["Material Bundle", "Construct Core", "Chest Lid", "Lid Hinge", "FMJ Rounds", "AP Rounds", "HE Rounds", "Incendiary Rounds"];
+    private static readonly string[] SkipNames = ["Material Bundle", "Construct Core", "Chest Lid", "Lid Hinge", "FMJ Rounds", "AP Rounds", "HE Rounds", "Incendiary Rounds", .. ArmKitParts.PressedPieces]; // (the arm kit's chain pieces: pressed on the Arm die)
     private const int MaxUnits = 2000;
     // The lowest Assembler for a size class; a part's cost tops out at MaxUnits, its time at 600 s.
     private static readonly Dictionary<string, int> ClassTier = new() { ["small"] = 1, ["medium"] = 2, ["large"] = 3, ["capital"] = 4 };
@@ -320,6 +322,10 @@ public sealed class Assembling : IPartGenerator
     private static int RInt(double v) => (int)Py.RoundInt(v);
 
     private static int Int(object? v) => (int)Py.D(v);
+
+    // Sean, 2026-11-28: the Control Unit folded into Circuit Boards; where a rule gave n Control Units it gives 2n Boards more.
+    private static void Boards(PyDict extra, int controlUnits) =>
+        extra["Circuit Board"] = Math.Min(20, (extra.Has("Circuit Board") ? Int(extra["Circuit Board"]) : 0) + 2 * controlUnits);
 
     private static bool IsItem(PyDict p) => (p.Get("tool") as string ?? "wrench") != "welder" && Py.D(p.Get("mass") ?? 0) <= 40 && !Py.Truthy(p.Get("physicsOnly"));
 
@@ -342,7 +348,7 @@ public sealed class Assembling : IPartGenerator
         if (RoleParts.TryGetValue(role, out var rp))
         {
             var rail = joint?.Get("type") as string == "swivel" ? "free" : (joint?.Get("rail") as PyDict)?.Get("drive") as string;
-            extra[rail == "free" ? "Bearing" : rail == "shaft" ? "Gear Set" : rp] = Math.Min(20, Math.Max(1, RInt(mass / 50)));
+            extra[rail == "free" ? "Bearing" : rail == "shaft" ? "Gear Set" : rp] = Math.Min(20, Math.Max(1, RInt(mass / 50)) * (role == "battery" ? 2 : 1)); // (a battery's 2 Boards a Control Unit was, Sean 2026-11-28)
         }
         if (role is "logic" or "battery" or "alternator" or "hose" && !m.Has("copper"))
             m["copper"] = Math.Min(MaxUnits, Math.Max(1, RInt(mass / 3)));
@@ -358,12 +364,12 @@ public sealed class Assembling : IPartGenerator
             else
                 m["rubber"] = Math.Min(MaxUnits, RInt(mass / 40)); // (a tier 1 machine asks nothing a tier 1 machine can't make, so survival can start)
             if (t >= 3)
-                extra["Control Unit"] = Math.Min(20, t - 2);
+                Boards(extra, t - 2);
         }
         if (role == "enginePiece" && (p.Get("enginePiece") as PyDict)?.Get("kind") as string == "cylinder" && Int(ptier ?? 1) >= 3)
         {
             // The Engine Kit's tier cylinders (Bored 3, Performance 4, Racing 5: Source/EngineKit/EngineKitParts.cs) climb the tech tree:
-            // bronze bearing shells and Bearings from tier 3, copper and a Circuit Board from 4, gold and a Control Unit at 5 (six inputs at most).
+            // bronze bearing shells and Bearings from tier 3, copper and a Circuit Board from 4, gold and 2 more Circuit Boards (once a Control Unit) at 5 (six inputs at most).
             var t = Int(ptier);
             var u = Int(m[material]);
             var pistons = extra.Has("Piston Set") ? Int(extra["Piston Set"]) : 1;
@@ -377,28 +383,29 @@ public sealed class Assembling : IPartGenerator
             else if (t >= 5)
             {
                 m["gold"] = Math.Min(MaxUnits, Math.Max(1, u / 10));
-                extra["Control Unit"] = Math.Min(20, Math.Max(1, pistons / 4));
+                Boards(extra, Math.Max(1, pistons / 4));
             }
         }
         if (p.Get("lifter") is PyDict lif && lif.Get("kind") as string == "bridge")
         {
-            // A Bridge Crane (LifterParts.cs): its hoist drum and travel drives (Gear Sets), the trolley's wheels (Bearings), a Control Unit.
+            // A Bridge Crane (LifterParts.cs): its hoist drum and travel drives (Gear Sets), the trolley's wheels (Bearings), 2 Circuit Boards (once a Control Unit).
             extra["Gear Set"] = 4;
             extra["Bearing"] = 4;
-            extra["Control Unit"] = 1;
+            Boards(extra, 1);
         }
         else if (p.Get("lifter") is PyDict)
         {
             // A Loader Arm (LifterParts.cs) turns on a slewing ring and bends at two joints: Gear Sets at tier 1, Servo Motors from 2, a
-            // Control Unit from 3 (its tier's Assembler makes them).
+            // Control Unit's 2 Circuit Boards from 3.
             var lt = Int(ptier ?? 1);
             extra[lt == 1 ? "Gear Set" : "Servo Motor"] = Math.Min(20, 2 * lt);
             if (lt >= 3)
-                extra["Control Unit"] = lt - 2;
+                Boards(extra, lt - 2);
         }
         if (m.Count + extra.Count < 2 && mass >= 3)
-            // Two chains at least: anything of steel has a little rubber or concrete in its fixings (fixings stay fixings on a 240 t crank).
-            m[mass < 12 ? "bronze" : role != "frame" ? "rubber" : "concrete"] = Math.Min(MaxUnits / 4, Math.Max(1, RInt(mass / 25)));
+            // Two chains at least: anything of steel has a little rubber or concrete in its fixings (fixings stay fixings on a 240 t crank). A small
+            // seat takes rubber, not bronze: its padding, where it had a Tyre Carcass until 2026-11-28, so it stays tier 1.
+            m[mass < 12 && role != "seat" ? "bronze" : role != "frame" ? "rubber" : "concrete"] = Math.Min(MaxUnits / 4, Math.Max(1, RInt(mass / 25)));
         var size = p.Get("sizeClass") as string ?? "small";
         var tier = m.Keys.Select(k => TierOf.GetValueOrDefault(k, 1)).Concat(extra.Keys.Select(k => PartTier.GetValueOrDefault(k, 1)))
             .Append(Math.Min(5, Int(ptier ?? 1))).Append(ClassTier[size]).Max();
@@ -442,7 +449,7 @@ public sealed class Assembling : IPartGenerator
         if (!name.Contains("Solid Booster"))
             extra["Wiring Loom"] = Math.Min(20, Math.Max(1, n / 2));
         if (core == "Field Coil")
-            extra["Control Unit"] = Math.Min(20, Math.Max(1, n / 4));
+            Boards(extra, Math.Max(1, n / 4));
         if (name.Contains("Anti-Grav"))
             extra["Levite Core"] = n;
         r["parts"] = extra;
@@ -509,7 +516,7 @@ public sealed class Assembling : IPartGenerator
         ("Modules", "Module Stand 2x3", null),
         ("Modules", "Module Stand 3x3", null),
         (null, null, Rec("Half Shell", 20, 2, m: [("steel", 12), ("copper", 4), ("rubber", 2)], p: [("Circuit Board", 1)])), // (docs/sandbox/design/half-shell.md)
-        ("Modules/Fitters", "Module Fitter S", null), // (module sockets phase 4: the Module Fitter S)
+        // (the Module Fitter S row went, 2026-11-24: ConstructAssemblingTable.Removed)
         (null, null, Rec("Construction Shell", 120, 2, m: [("steel", 220), ("copper", 30), ("rubber", 16)], p: [("Circuit Board", 6)])), // (docs/sandbox/design/construction-shell.md)
         // (the in-wall bays, Karl 2026-11-20: frames, inserts, pull-outs, ship systems' wear parts and consumables, the hull airlock;
         // WallBayParts.cs, in the folder's file order of 2026-11-20)
@@ -601,7 +608,7 @@ public sealed class Assembling : IPartGenerator
         (null, null, Rec("Armoured Bulkhead Door", 10.0, 2, m: [("steel", 55)], p: [("Bearing", 3)])),
         (null, null, Rec("Worn Ladder", 5, 1, m: [("steel", 8), ("rubber", 1)])), // (the commoner fittings Karl kept, 2026-11-20: CommonerFittingParts; at the end so saved choices keep their index)
         (null, null, Rec("Water Tote", 6, 1, m: [("steel", 6), ("planks", 2), ("rubber", 4)])),
-        (null, null, Rec("Oxygen Generator", 30, 3, m: [("steel", 16), ("copper", 6), ("rubber", 4), ("glass", 4)], p: [("Control Unit", 1), ("Wiring Loom", 1)])), // (a Life Support Unit's)
+        (null, null, Rec("Oxygen Generator", 30, 3, m: [("steel", 16), ("copper", 6), ("rubber", 4), ("glass", 4)], p: [("Circuit Board", 2), ("Wiring Loom", 1)])), // (a Life Support Unit's)
         (null, null, Rec("Radio Set", 8, 1, m: [("steel", 4), ("copper", 4), ("planks", 2), ("glass", 1)])),
         (null, null, Rec("Sling Jump Seat", 5, 1, m: [("cloth", 3), ("steel", 4)])),
         (null, null, Rec("Jacked Strut", 6, 1, m: [("steel", 16), ("planks", 1)])),
@@ -619,118 +626,10 @@ public sealed class Assembling : IPartGenerator
         ("Containers", "Standard Container 2m Hatch", null),
         ("Containers", "Standard Container 3m", null),
         ("Containers", "Standard Container 3m Hatch", null),
-        // (the Roamer, Karl 2026-11-20: RoamerParts; in the folder's file order of 2026-11-20)
-        ("Roamer", "Roamer Air Unit", null),
-        ("Roamer", "Roamer Canopy", null),
-        ("Roamer", "Roamer Chin", null),
-        ("Roamer", "Roamer Deck", null),
-        ("Roamer", "Roamer Frame Aft", null),
-        ("Roamer", "Roamer Frame Fore", null),
-        ("Roamer", "Roamer Frame Mid", null),
-        ("Roamer", "Roamer Keel", null),
-        ("Roamer", "Roamer Lower Port Aft", null),
-        ("Roamer", "Roamer Lower Port Fore", null),
-        ("Roamer", "Roamer Lower Stbd Aft", null),
-        ("Roamer", "Roamer Lower Stbd Fore", null),
-        ("Roamer", "Roamer Lower Stern", null),
-        ("Roamer", "Roamer Partition 1", null),
-        ("Roamer", "Roamer Partition 2", null),
-        ("Roamer", "Roamer Partition 3", null),
-        ("Roamer", "Roamer Partition 4", null),
-        ("Roamer", "Roamer Partition 5", null),
-        ("Roamer", "Roamer Partition 6", null),
-        ("Roamer", "Roamer Partition 7", null),
-        ("Roamer", "Roamer Partition 8", null),
-        ("Roamer", "Roamer Pod L", null),
-        ("Roamer", "Roamer Pod R", null),
-        ("Roamer", "Roamer Ramp", null),
-        ("Roamer", "Roamer Roof", null),
-        ("Roamer", "Roamer Roof Rack", null),
-        ("Roamer", "Roamer Saddle Tank L", null),
-        ("Roamer", "Roamer Saddle Tank R", null),
-        ("Roamer", "Roamer Stair", null),
-        ("Roamer", "Roamer Tail", null),
-        ("Roamer", "Roamer Upper Port Aft", null),
-        ("Roamer", "Roamer Upper Port Fore", null),
-        ("Roamer", "Roamer Upper Stbd Aft", null),
-        ("Roamer", "Roamer Upper Stbd Fore", null),
-        ("Roamer", "Roamer Upper Stern", null),
         // (in-wall bays on the module socket standard, Sean 2026-11-21: the wall base is a 1x2 Module Socket; WallBayParts.cs)
         ("WallBays", "Wall Bay Socket", null),
         ("WallBays", "Wall Bay Socket 1m", null),
         ("WallBays", "Wall Bay Socket 1.5m", null),
-        // (the Packet, the Traders' spine freighter: FreighterParts.cs, in the folder's file order of 2026-11-20)
-        ("Packet", "Packet Belly Hatch", null),
-        ("Packet", "Packet Boarding Ladder", null),
-        ("Packet", "Packet Cab", null),
-        ("Packet", "Packet Cab Ceiling", null),
-        ("Packet", "Packet Cab Hull Port 2", null),
-        ("Packet", "Packet Cab Hull Port 4", null),
-        ("Packet", "Packet Cab Hull Port 5", null),
-        ("Packet", "Packet Cab Hull Stbd 2", null),
-        ("Packet", "Packet Cab Hull Stbd 4", null),
-        ("Packet", "Packet Cab Hull Stbd 5", null),
-        ("Packet", "Packet Cab Wall 1", null),
-        ("Packet", "Packet Cab Wall 10", null),
-        ("Packet", "Packet Cab Wall 2", null),
-        ("Packet", "Packet Cab Wall 3", null),
-        ("Packet", "Packet Cab Wall 4", null),
-        ("Packet", "Packet Cab Wall 5", null),
-        ("Packet", "Packet Cab Wall 6", null),
-        ("Packet", "Packet Cab Wall 7", null),
-        ("Packet", "Packet Cab Wall 8", null),
-        ("Packet", "Packet Cab Wall 9", null),
-        ("Packet", "Packet Cargo Rack", null),
-        ("Packet", "Packet Eng Ceiling", null),
-        ("Packet", "Packet Eng Hull Port 11", null),
-        ("Packet", "Packet Eng Hull Port 12", null),
-        ("Packet", "Packet Eng Hull Stbd 11", null),
-        ("Packet", "Packet Eng Hull Stbd 12", null),
-        ("Packet", "Packet Eng Wall 1", null),
-        ("Packet", "Packet Eng Wall 2", null),
-        ("Packet", "Packet Eng Wall 3", null),
-        ("Packet", "Packet Eng Wall 4", null),
-        ("Packet", "Packet Engineering", null),
-        ("Packet", "Packet Flight Computer", null),
-        ("Packet", "Packet Keel", null),
-        ("Packet", "Packet Keel 10", null),
-        ("Packet", "Packet Keel 11", null),
-        ("Packet", "Packet Keel 12", null),
-        ("Packet", "Packet Keel 2", null),
-        ("Packet", "Packet Keel 3", null),
-        ("Packet", "Packet Keel 4", null),
-        ("Packet", "Packet Keel 6", null),
-        ("Packet", "Packet Keel 7", null),
-        ("Packet", "Packet Keel 8", null),
-        ("Packet", "Packet Keel 9", null),
-        ("Packet", "Packet Lift Jet", null),
-        ("Packet", "Packet Nacelle L", null),
-        ("Packet", "Packet Nacelle R", null),
-        ("Packet", "Packet Nose Cap", null),
-        ("Packet", "Packet Power Plant", null),
-        ("Packet", "Packet Roof", null),
-        ("Packet", "Packet Roof 10", null),
-        ("Packet", "Packet Roof 11", null),
-        ("Packet", "Packet Roof 12", null),
-        ("Packet", "Packet Roof 3", null),
-        ("Packet", "Packet Roof 4", null),
-        ("Packet", "Packet Roof 6", null),
-        ("Packet", "Packet Roof 7", null),
-        ("Packet", "Packet Roof 8", null),
-        ("Packet", "Packet Roof 9", null),
-        ("Packet", "Packet Spine", null),
-        ("Packet", "Packet Spine Ceiling", null),
-        ("Packet", "Packet Spine Hull Port 10", null),
-        ("Packet", "Packet Spine Hull Port 6", null),
-        ("Packet", "Packet Spine Hull Port 7", null),
-        ("Packet", "Packet Spine Hull Port 8", null),
-        ("Packet", "Packet Spine Hull Port 9", null),
-        ("Packet", "Packet Spine Hull Stbd 10", null),
-        ("Packet", "Packet Spine Hull Stbd 6", null),
-        ("Packet", "Packet Spine Hull Stbd 7", null),
-        ("Packet", "Packet Spine Hull Stbd 8", null),
-        ("Packet", "Packet Spine Hull Stbd 9", null),
-        ("Packet", "Packet Stern", null),
         // (the Extruder on the block system, Sean 2026-11-21: its Die Block; the Core keeps the Extruder's row and the Run-out Table its own)
         (null, null, Rec("Die Block", 120, 1, m: [("steel", 600), ("rubber", 150)], p: [("Gear Set", 2), ("Wiring Loom", 2)])),
         // (round module sockets, Sean 2026-11-21: plates, plugs and stands 1-3 m across for nacelles and pods)
@@ -757,228 +656,25 @@ public sealed class Assembling : IPartGenerator
         // (the Press on the block system, Sean 2026-11-21: its Press Block, a 2 m cube of the bed or a wall; the Core keeps the Press's row)
         (null, null, Rec("Press Block", 60, 1, m: [("steel", 400), ("concrete", 200)], p: [("Gear Set", 1)])),
         (null, null, Rec("Press Bed Block", 40, 1, m: [("steel", 240), ("concrete", 120)])), // (a low bed cell at the rollers' height, Sean 2026-11-23)
-        // (the Satchel, the Traders' courier, Karl 2026-11-21: CourierParts; in the folder's file order of 2026-11-21)
-        ("Satchel", "Satchel Bay", null),
-        ("Satchel", "Satchel Bay Ceiling", null),
-        ("Satchel", "Satchel Bay Hull Port 6", null),
-        ("Satchel", "Satchel Bay Hull Port 7", null),
-        ("Satchel", "Satchel Bay Hull Stbd 6", null),
-        ("Satchel", "Satchel Bay Hull Stbd 7", null),
-        ("Satchel", "Satchel Bay Wall 1", null),
-        ("Satchel", "Satchel Bay Wall 2", null),
-        ("Satchel", "Satchel Bay Wall 3", null),
-        ("Satchel", "Satchel Bay Wall 4", null),
-        ("Satchel", "Satchel Belly Hatch", null),
-        ("Satchel", "Satchel Boarding Ladder", null),
-        ("Satchel", "Satchel Cab", null),
-        ("Satchel", "Satchel Cab Ceiling", null),
-        ("Satchel", "Satchel Cab Hull Port 2", null),
-        ("Satchel", "Satchel Cab Hull Port 3", null),
-        ("Satchel", "Satchel Cab Hull Port 4", null),
-        ("Satchel", "Satchel Cab Hull Port 5", null),
-        ("Satchel", "Satchel Cab Hull Stbd 2", null),
-        ("Satchel", "Satchel Cab Hull Stbd 3", null),
-        ("Satchel", "Satchel Cab Hull Stbd 4", null),
-        ("Satchel", "Satchel Cab Hull Stbd 5", null),
-        ("Satchel", "Satchel Cab Wall 1", null),
-        ("Satchel", "Satchel Cab Wall 2", null),
-        ("Satchel", "Satchel Cab Wall 3", null),
-        ("Satchel", "Satchel Cab Wall 4", null),
-        ("Satchel", "Satchel Cab Wall 5", null),
-        ("Satchel", "Satchel Cab Wall 6", null),
-        ("Satchel", "Satchel Cab Wall 7", null),
-        ("Satchel", "Satchel Cab Wall 8", null),
-        ("Satchel", "Satchel Eng Ceiling", null),
-        ("Satchel", "Satchel Eng Hull Port 8", null),
-        ("Satchel", "Satchel Eng Hull Port 9", null),
-        ("Satchel", "Satchel Eng Hull Stbd 8", null),
-        ("Satchel", "Satchel Eng Hull Stbd 9", null),
-        ("Satchel", "Satchel Eng Wall 1", null),
-        ("Satchel", "Satchel Engineering", null),
-        ("Satchel", "Satchel Flight Computer", null),
-        ("Satchel", "Satchel Keel", null),
-        ("Satchel", "Satchel Keel 2", null),
-        ("Satchel", "Satchel Keel 3", null),
-        ("Satchel", "Satchel Keel 5", null),
-        ("Satchel", "Satchel Keel 6", null),
-        ("Satchel", "Satchel Keel 7", null),
-        ("Satchel", "Satchel Keel 8", null),
-        ("Satchel", "Satchel Keel 9", null),
-        ("Satchel", "Satchel Lift Jet", null),
-        ("Satchel", "Satchel Nacelle L", null),
-        ("Satchel", "Satchel Nacelle R", null),
-        ("Satchel", "Satchel Nose Cap", null),
-        ("Satchel", "Satchel Power Plant", null),
-        ("Satchel", "Satchel Roof", null),
-        ("Satchel", "Satchel Roof 3", null),
-        ("Satchel", "Satchel Roof 5", null),
-        ("Satchel", "Satchel Roof 6", null),
-        ("Satchel", "Satchel Roof 7", null),
-        ("Satchel", "Satchel Roof 8", null),
-        ("Satchel", "Satchel Roof 9", null),
-        ("Satchel", "Satchel Stern", null),
-        // (the Dibber, the farmers' vertical lander, Karl 2026-11-21: DibberParts; in the folder's file order of 2026-11-21)
-        ("Dibber", "Dibber Belly", null),
-        ("Dibber", "Dibber Belly Hatch", null),
-        ("Dibber", "Dibber Belly Jet", null),
-        ("Dibber", "Dibber Boarding Ladder", null),
-        ("Dibber", "Dibber Cab", null),
-        ("Dibber", "Dibber Deck Ladder", null),
-        ("Dibber", "Dibber Flight Computer", null),
-        ("Dibber", "Dibber Leg Aft Port", null),
-        ("Dibber", "Dibber Leg Aft Stbd", null),
-        ("Dibber", "Dibber Leg Fore Port", null),
-        ("Dibber", "Dibber Leg Fore Stbd", null),
-        ("Dibber", "Dibber Lower Aft", null),
-        ("Dibber", "Dibber Lower Fore", null),
-        ("Dibber", "Dibber Lower Port", null),
-        ("Dibber", "Dibber Lower Starboard", null),
-        ("Dibber", "Dibber Mid Deck", null),
-        ("Dibber", "Dibber Power Plant", null),
-        ("Dibber", "Dibber Roof", null),
-        ("Dibber", "Dibber Trim Jet", null),
-        ("Dibber", "Dibber Upper Aft", null),
-        ("Dibber", "Dibber Upper Fore", null),
-        ("Dibber", "Dibber Upper Port", null),
-        ("Dibber", "Dibber Upper Starboard", null),
         // (the Hall Crane, design page drawing 24: its rail blocks and its bridge's Core)
         ("Lifters/HallCranes", "Crane Rail Block", null),
         ("Lifters/HallCranes", "Crane Core", null),
         // (the Grow Former, Sean 2026-11-21: one Core and its Former Block in place of the Wheel, Fan and Airframe Formers' twelve parts)
-        (null, null, Rec("Grow Former", 180, 1, m: [("steel", 900), ("rubber", 120), ("copper", 40)], p: [("Gear Set", 4), ("Servo Motor", 2), ("Control Unit", 1)])),
+        (null, null, Rec("Grow Former", 180, 1, m: [("steel", 900), ("rubber", 120), ("copper", 40)], p: [("Gear Set", 4), ("Servo Motor", 2), ("Circuit Board", 2)])),
         (null, null, Rec("Former Block", 90, 1, m: [("steel", 500), ("rubber", 40)], p: [("Gear Set", 1)])),
         ("Pads", "Pad Tile", null), // (drawing 23: Piece Racks fold into Pad Tiles)
         ("Pads", "Rack Side", null),
         ("Pads", "Roller Tile", null), // (drawing 23: a run carries what a conveyor can't)
         ("Pads", "Turntable Tile", null),
-        // (the Grapnel, the Salvagers' salvage tug, Karl 2026-11-21: GrapnelParts; in the folder's file order of 2026-11-21)
-        ("Grapnel", "Grapnel Bay", null),
-        ("Grapnel", "Grapnel Bay Ceiling", null),
-        ("Grapnel", "Grapnel Bay Hull Port 6", null),
-        ("Grapnel", "Grapnel Bay Hull Port 7", null),
-        ("Grapnel", "Grapnel Bay Hull Stbd 6", null),
-        ("Grapnel", "Grapnel Bay Hull Stbd 7", null),
-        ("Grapnel", "Grapnel Bay Wall 1", null),
-        ("Grapnel", "Grapnel Bay Wall 2", null),
-        ("Grapnel", "Grapnel Bay Wall 3", null),
-        ("Grapnel", "Grapnel Bay Wall 4", null),
-        ("Grapnel", "Grapnel Belly Hatch", null),
-        ("Grapnel", "Grapnel Boarding Ladder", null),
-        ("Grapnel", "Grapnel Bow", null),
-        ("Grapnel", "Grapnel Cab", null),
-        ("Grapnel", "Grapnel Cab Ceiling", null),
-        ("Grapnel", "Grapnel Cab Hull Port 1", null),
-        ("Grapnel", "Grapnel Cab Hull Port 2", null),
-        ("Grapnel", "Grapnel Cab Hull Port 3", null),
-        ("Grapnel", "Grapnel Cab Hull Port 4", null),
-        ("Grapnel", "Grapnel Cab Hull Port 5", null),
-        ("Grapnel", "Grapnel Cab Hull Stbd 1", null),
-        ("Grapnel", "Grapnel Cab Hull Stbd 2", null),
-        ("Grapnel", "Grapnel Cab Hull Stbd 3", null),
-        ("Grapnel", "Grapnel Cab Hull Stbd 4", null),
-        ("Grapnel", "Grapnel Cab Hull Stbd 5", null),
-        ("Grapnel", "Grapnel Cab Wall 1", null),
-        ("Grapnel", "Grapnel Cab Wall 2", null),
-        ("Grapnel", "Grapnel Cab Wall 3", null),
-        ("Grapnel", "Grapnel Cab Wall 4", null),
-        ("Grapnel", "Grapnel Cab Wall 5", null),
-        ("Grapnel", "Grapnel Cab Wall 6", null),
-        ("Grapnel", "Grapnel Cab Wall 7", null),
-        ("Grapnel", "Grapnel Cab Wall 8", null),
-        ("Grapnel", "Grapnel Eng Ceiling", null),
-        ("Grapnel", "Grapnel Eng Hull Port 8", null),
-        ("Grapnel", "Grapnel Eng Hull Port 9", null),
-        ("Grapnel", "Grapnel Eng Hull Stbd 8", null),
-        ("Grapnel", "Grapnel Eng Hull Stbd 9", null),
-        ("Grapnel", "Grapnel Engineering", null),
-        ("Grapnel", "Grapnel Flight Computer", null),
-        ("Grapnel", "Grapnel Keel", null),
-        ("Grapnel", "Grapnel Keel 1", null),
-        ("Grapnel", "Grapnel Keel 2", null),
-        ("Grapnel", "Grapnel Keel 3", null),
-        ("Grapnel", "Grapnel Keel 5", null),
-        ("Grapnel", "Grapnel Keel 6", null),
-        ("Grapnel", "Grapnel Keel 7", null),
-        ("Grapnel", "Grapnel Keel 8", null),
-        ("Grapnel", "Grapnel Keel 9", null),
-        ("Grapnel", "Grapnel Lift Jet", null),
-        ("Grapnel", "Grapnel Power Plant", null),
-        ("Grapnel", "Grapnel Roof", null),
-        ("Grapnel", "Grapnel Roof 3", null),
-        ("Grapnel", "Grapnel Roof 5", null),
-        ("Grapnel", "Grapnel Roof 6", null),
-        ("Grapnel", "Grapnel Roof 7", null),
-        ("Grapnel", "Grapnel Roof 8", null),
-        ("Grapnel", "Grapnel Roof 9", null),
-        ("Grapnel", "Grapnel Stern", null),
-        ("Grapnel", "Grapnel Tank Rack L", null),
-        ("Grapnel", "Grapnel Tank Rack R", null),
         // (Hexkey Orbital's shelves and trolley, phase 5: ShelfParts)
         (null, null, Rec("Hexkey Gondola Bay", 5, 1, m: [("planks", 4), ("steel", 2)])),
         (null, null, Rec("Hexkey Rack Bay", 12, 1, m: [("planks", 30), ("steel", 12)])),
         (null, null, Rec("Hexkey Trolley", 6, 1, m: [("planks", 3), ("steel", 8), ("rubber", 2)])),
-        // (the Docket, the Traders' tug, Karl 2026-11-21: TugParts; in the folder's file order of 2026-11-21)
-        ("Docket", "Docket Belly Hatch", null),
-        ("Docket", "Docket Boarding Ladder", null),
-        ("Docket", "Docket Cab", null),
-        ("Docket", "Docket Cab Ceiling", null),
-        ("Docket", "Docket Cab Hull Port 3", null),
-        ("Docket", "Docket Cab Hull Port 4", null),
-        ("Docket", "Docket Cab Hull Stbd 3", null),
-        ("Docket", "Docket Cab Hull Stbd 4", null),
-        ("Docket", "Docket Cab Wall 1", null),
-        ("Docket", "Docket Cab Wall 2", null),
-        ("Docket", "Docket Cab Wall 3", null),
-        ("Docket", "Docket Cab Wall 4", null),
-        ("Docket", "Docket Cab Wall 5", null),
-        ("Docket", "Docket Cab Wall 6", null),
-        ("Docket", "Docket Cab Wall 7", null),
-        ("Docket", "Docket Cab Wall 8", null),
-        ("Docket", "Docket Eng Ceiling", null),
-        ("Docket", "Docket Eng Hull Port 5", null),
-        ("Docket", "Docket Eng Hull Port 6", null),
-        ("Docket", "Docket Eng Hull Port 7", null),
-        ("Docket", "Docket Eng Hull Stbd 5", null),
-        ("Docket", "Docket Eng Hull Stbd 6", null),
-        ("Docket", "Docket Eng Hull Stbd 7", null),
-        ("Docket", "Docket Eng Wall 1", null),
-        ("Docket", "Docket Engineering", null),
-        ("Docket", "Docket Flight Computer", null),
-        ("Docket", "Docket Keel", null),
-        ("Docket", "Docket Keel 1", null),
-        ("Docket", "Docket Keel 2", null),
-        ("Docket", "Docket Keel 3", null),
-        ("Docket", "Docket Keel 5", null),
-        ("Docket", "Docket Keel 6", null),
-        ("Docket", "Docket Keel 7", null),
-        ("Docket", "Docket Keel 8", null),
-        ("Docket", "Docket Lift Jet", null),
-        ("Docket", "Docket Nacelle Lower L", null),
-        ("Docket", "Docket Nacelle Lower R", null),
-        ("Docket", "Docket Nacelle Upper L", null),
-        ("Docket", "Docket Nacelle Upper R", null),
-        ("Docket", "Docket Power Plant", null),
-        ("Docket", "Docket Push Bow", null),
-        ("Docket", "Docket Retro Jet", null),
-        ("Docket", "Docket Roof", null),
-        ("Docket", "Docket Roof 3", null),
-        ("Docket", "Docket Roof 5", null),
-        ("Docket", "Docket Roof 6", null),
-        ("Docket", "Docket Roof 7", null),
-        ("Docket", "Docket Roof 8", null),
-        ("Docket", "Docket Stern", null),
-        ("Docket", "Docket String Cell 1", null),
-        ("Docket", "Docket String Cell 2", null),
-        ("Docket", "Docket String Cell 3", null),
-        ("Docket", "Docket String End", null),
-        ("Docket", "Docket Tow Yoke", null),
-        ("Docket", "Docket Wheelhouse", null),
-        ("Docket", "Docket Wheelhouse Ladder", null),
         // (the block machines' tier pieces, design page drawing 21: MachineTierParts; Sean 2026-11-21)
         (null, null, Rec("Power Coupling", 40, 1, m: [("steel", 30), ("copper", 40), ("rubber", 6)], p: [("Wiring Loom", 2)])),
         (null, null, Rec("Coolant Loop", 60, 1, m: [("steel", 50), ("copper", 20), ("rubber", 10)], p: [("Gear Set", 1), ("Wiring Loom", 1)])),
         (null, null, Rec("Servo Rack", 90, 1, m: [("steel", 70), ("copper", 20)], p: [("Servo Motor", 3), ("Circuit Board", 2)])),
-        (null, null, Rec("Plasma Conditioner", 140, 1, m: [("steel", 50), ("copper", 60), ("gold", 6)], p: [("Control Unit", 2), ("Wiring Loom", 2)])),
+        (null, null, Rec("Plasma Conditioner", 140, 1, m: [("steel", 50), ("copper", 60), ("gold", 6)], p: [("Circuit Board", 4), ("Wiring Loom", 2)])),
         // (steel catwalks in the Roamer Stair's style, Sean 2026-11-21: CatwalkParts; at the end so saved choices keep their index)
         ("Catwalks", "Steel Catwalk 1.5 m", null),
         ("Catwalks", "Steel Catwalk 3 m", null),
@@ -994,67 +690,10 @@ public sealed class Assembling : IPartGenerator
         // (the Assembler on the block system, Sean 2026-11-21: AssemblerParts; the Overdrive Unit and Feed Buffer by hand, as the tier pieces)
         ("Assembler", "Assembler", null),
         ("Assembler", "Assembly Bed Block", null),
-        ("Assembler", "Gantry Carriage", null),
-        (null, null, Rec("Overdrive Unit", 60, 1, m: [("steel", 40), ("copper", 30), ("rubber", 6)], p: [("Gear Set", 2), ("Wiring Loom", 1)])),
-        (null, null, Rec("Feed Buffer", 30, 1, m: [("steel", 45), ("rubber", 4)], p: [("Gear Set", 1)])),
-        // (Assembler PR 3: its tool blocks and the Block Rack, the Die Rack at 2 m bays)
-        ("Assembler", "Thruster Jig Block", null),
-        ("Assembler", "Sewing Table Block", null),
+        // (retiring the Assembler, phase 6: the Gantry Carriage, Overdrive Unit, Feed Buffer, Thruster Jig Block and Sewing Table Block are
+        // retired stand-ins, rows mark 7: AssemblingTable.Removed)
+        // (Assembler PR 3: the Block Rack, the Die Rack at 2 m bays)
         ("Assembler", "Block Rack", null),
-        // (the Cloche, the farmers' greenhouse ship, Karl 2026-11-21: ClocheParts; in the folder's file order of 2026-11-21)
-        ("Cloche", "Cloche Aft Bulkhead", null),
-        ("Cloche", "Cloche Aft Roof", null),
-        ("Cloche", "Cloche Aft Side Port", null),
-        ("Cloche", "Cloche Aft Side Stbd", null),
-        ("Cloche", "Cloche Balcony", null),
-        ("Cloche", "Cloche Bow", null),
-        ("Cloche", "Cloche Bow Ladder", null),
-        ("Cloche", "Cloche Cab", null),
-        ("Cloche", "Cloche Cage Lamp", null),
-        ("Cloche", "Cloche Dashboard", null),
-        ("Cloche", "Cloche Drive", null),
-        ("Cloche", "Cloche Driver Seat", null),
-        ("Cloche", "Cloche Fore Bulkhead", null),
-        ("Cloche", "Cloche Glasshouse P1", null),
-        ("Cloche", "Cloche Glasshouse P2", null),
-        ("Cloche", "Cloche Glasshouse P3", null),
-        ("Cloche", "Cloche Glasshouse S1", null),
-        ("Cloche", "Cloche Glasshouse S2", null),
-        ("Cloche", "Cloche Glasshouse S3", null),
-        ("Cloche", "Cloche Grow Bed", null),
-        ("Cloche", "Cloche Grow Rack", null),
-        ("Cloche", "Cloche Hatch Ladder", null),
-        ("Cloche", "Cloche Keel 1", null),
-        ("Cloche", "Cloche Keel 2", null),
-        ("Cloche", "Cloche Keel 3", null),
-        ("Cloche", "Cloche Keel 4", null),
-        ("Cloche", "Cloche Keel 5", null),
-        ("Cloche", "Cloche Lift Jet", null),
-        ("Cloche", "Cloche Nacelle Port", null),
-        ("Cloche", "Cloche Nacelle Stbd", null),
-        ("Cloche", "Cloche Power Plant", null),
-        ("Cloche", "Cloche Roof 1", null),
-        ("Cloche", "Cloche Roof 2", null),
-        ("Cloche", "Cloche Roof 3", null),
-        ("Cloche", "Cloche Roof 4", null),
-        ("Cloche", "Cloche Seed Bed", null),
-        ("Cloche", "Cloche Side Door", null),
-        ("Cloche", "Cloche Side Port 1", null),
-        ("Cloche", "Cloche Side Port 2", null),
-        ("Cloche", "Cloche Side Port 3", null),
-        ("Cloche", "Cloche Side Port 4", null),
-        ("Cloche", "Cloche Side Stbd 1", null),
-        ("Cloche", "Cloche Side Stbd 2", null),
-        ("Cloche", "Cloche Side Stbd 3", null),
-        ("Cloche", "Cloche Side Stbd 4", null),
-        ("Cloche", "Cloche Step Ladder", null),
-        ("Cloche", "Cloche Step Port", null),
-        ("Cloche", "Cloche Step Stbd", null),
-        ("Cloche", "Cloche Stern", null),
-        ("Cloche", "Cloche Tank Aft Port", null),
-        ("Cloche", "Cloche Tank Aft Stbd", null),
-        ("Cloche", "Cloche Tank Fore Port", null),
-        ("Cloche", "Cloche Tank Fore Stbd", null),
         // (the Small bridge crane, for small container ships, Sean 2026-11-22: LifterParts; after the Cloche's rows: AfterCloche)
         ("Lifters/SmallCranes", "Crane Rail Small 1 m", null),
         ("Lifters/SmallCranes", "Small Crane Bridge", null),
@@ -1070,13 +709,49 @@ public sealed class Assembling : IPartGenerator
         ("Containers", "Heavy Container 3m", null),
         // (the modular cockpit's console bays, faceplates and panel instruments, Karl 2026-11-22: CockpitParts; after the dressing: AfterCloche)
         .. CockpitParts.Names.Select(n => ((string?)"Cockpit", (string?)n, (PyDict?)null)),
-        // (the boarding shafts' telescoping ladder sections, Karl 2026-11-22: BoardingShaft; after the cockpit's parts, ship by ship, for the
-        // folders listed part by part: the Haywain's and the Dray's go by rule)
-        .. new[] { ("Satchel", CourierParts.Shaft), ("Docket", TugParts.Shaft), ("Packet", FreighterParts.Shaft), ("Grapnel", GrapnelParts.Shaft),
-            ("Dibber", DibberParts.Shaft) }.SelectMany(f => BoardingShaft.SectionNames(f.Item2).Select(n => ((string?)f.Item1, (string?)n, (PyDict?)null))),
         // (the Zero Day works' plinths, Sean 2026-11-22: an Extruder raised level with its run; FactoryShellParts.Plinths, after everything: AfterCloche)
         ("Factory/Plinths", "Extruder Plinth", Rec("Extruder Plinth", 40, m: [("concrete", 320), ("steel", 20)])),
         ("Factory/Plinths", "Run-out Table Stand", Rec("Run-out Table Stand", 20, m: [("steel", 60)])),
+        // (the big arms past the Plasma, Sean 2026-11-24: a shipyard's arms; LifterParts.BigArms, by rule, after everything: AfterCloche)
+        .. LifterParts.BigArmsMade.Select(n => ((string?)"Lifters/BigArms", (string?)n, (PyDict?)null)),
+        // (the Smelter on the block system, PR 1 of the refiners: its Hearth Block, fire brick in a steel case, and its Casting Bed; the Core
+        // keeps the Smelter's row, and the Workshop to Plasma Smelters' rows went: tools/MIGRATING.md; after everything: AfterCloche)
+        (null, null, Rec("Hearth Block", 60, 1, m: [("concrete", 320), ("steel", 140)])),
+        (null, null, Rec("Casting Bed", 25, 1, m: [("concrete", 90), ("steel", 80)])),
+        // (the arm kit's Core and Pedestal, Sean 2026-11-24: ArmKitParts; its chain pieces are pressed on the Arm die, no row; after everything: AfterCloche)
+        ("Lifters/ArmKit", "Arm Core", Rec("Arm Core", 60, m: [("steel", 900), ("copper", 60)])),
+        ("Lifters/ArmKit", "Arm Pedestal", Rec("Arm Pedestal", 40, m: [("steel", 700)])),
+        // (the Foundry on the block system, PR 2 of the refiners: its Crucible Block, a steel pit frame lined with brick (about 0.85 of the Core's
+        // 745 units: the design's "a little less than its Core"), and its Mould Line; the
+        // Core keeps the Foundry's row, and the Workshop to Plasma Foundries' rows went: tools/MIGRATING.md; after everything: AfterCloche)
+        (null, null, Rec("Crucible Block", 60, 1, m: [("steel", 380), ("concrete", 250)])),
+        (null, null, Rec("Mould Line", 25, 1, m: [("steel", 110), ("concrete", 30)])),
+        // (the arm kit's Head Stand, part 2; its heads are pressed on the Arm die; after everything: AfterCloche)
+        ("Lifters/ArmKit", "Head Stand", Rec("Head Stand", 20, m: [("steel", 240)])),
+        // (the arm kit's Rail Carriage, part 3; the Knuckle is pressed on the Arm die; after everything: AfterCloche)
+        ("Lifters/ArmKit", "Rail Carriage", Rec("Rail Carriage", 40, m: [("steel", 520), ("rubber", 20)])),
+        // (the Sawmill on the block system, PR 3 of the refiners: its Saw Block, a steel bed and a band mill's running gear (about 0.85 of the
+        // Core's units), and its Plank Stacker; the Core keeps the Sawmill's row, and the Workshop to Plasma Sawmills' rows went:
+        // tools/MIGRATING.md; after everything: AfterCloche)
+        (null, null, Rec("Saw Block", 45, 1, m: [("steel", 190), ("concrete", 40), ("rubber", 40)])),
+        (null, null, Rec("Plank Stacker", 20, 1, m: [("steel", 50), ("concrete", 20)])),
+        // (the Scrap Breaker, PR 4 of the refiners: the Recycler's block version beside it, at its tier; its Breaker Core, a hopper over a bin
+        // with the Recycler's drive, and its Shredder Block, a steel pit with two toothed rotors; after everything: AfterCloche)
+        (null, null, Rec("Breaker Core", 40, 2, m: [("steel", 260)], p: [("Gear Set", 4), ("Wiring Loom", 3)])),
+        (null, null, Rec("Shredder Block", 50, 2, m: [("steel", 600)], p: [("Gear Set", 6)])),
+        // (the Building Station's rover docks, Sean 2026-11-24: a Dock Expansion pad for each rover class; the rover comes with its pad for
+        // now, until rovers are made from the part system; BuildStationParts; after everything: AfterCloche)
+        (null, null, Rec("Dock Expansion", 40, 1, m: [("steel", 500), ("rubber", 40), ("copper", 20)], p: [("Wiring Loom", 1), ("Gear Set", 2)])),
+        (null, null, Rec("Medium Dock Expansion", 70, 2, m: [("steel", 1400), ("rubber", 90), ("copper", 40)], p: [("Wiring Loom", 2), ("Gear Set", 4)])),
+        (null, null, Rec("Large Dock Expansion", 120, 3, m: [("steel", 2000), ("rubber", 200), ("copper", 80)], p: [("Wiring Loom", 3), ("Gear Set", 8)])),
+        // (the Die Wall, a Die Rack of twenty shelves for a press pair's Loader Arm, Sean 2026-11-26; after everything: AfterCloche)
+        (null, null, Rec("Die Wall", 12, 1, m: [("steel", 120), ("rubber", 10)])),
+        // (the Station Console, a Building Station's screen at a desk, Sean 2026-11-26: the Line Console's recipe; after everything: AfterCloche)
+        (null, null, Rec("Station Console", 3.2, 3, m: [("steel", 8), ("copper", 13)], p: [("Circuit Board", 1)])),
+        // (the Bake Oven XL, an Oven Core for a 50 x 34 m bed, 2026-11-28: the parts no smaller oven holds whole; BakeOvenParts.cs; after everything: AfterCloche)
+        (null, null, Rec("Bake Oven XL", 300, 3, m: [("steel", 1800), ("copper", 240), ("rubber", 120)], p: [("Circuit Board", 4), ("Wiring Loom", 4)])),
+        // (the Ship Designer Console, a desk that opens the Ship Designer, Sean 2026-11-28: the Station Console's recipe; ShipDockParts; after everything: AfterCloche)
+        (null, null, Rec("Ship Designer Console", 3.2, 3, m: [("steel", 8), ("copper", 13)], p: [("Circuit Board", 1)])),
     ];
 
     /// <summary>
@@ -1214,26 +889,13 @@ public sealed class Assembling : IPartGenerator
         o.File("Constructs/Assembling.json", Layout(recipes));
     }
 
-    // ---- Upgrade modules in place of tiers (the Assembler on the block system, Sean 2026-11-21: no tiers on the Assembler)
-
-    // What each input asks of the Assembler's Core: the upgrade module that unlocks it (MachineBlocks.TierPieceNames).
-    private static readonly Dictionary<string, string> ModuleOf = new(StringComparer.Ordinal)
-    {
-        ["copper"] = "Power Coupling", ["Copper Coil"] = "Power Coupling", ["Wiring Loom"] = "Power Coupling", ["Servo Motor"] = "Power Coupling",
-        ["bronze"] = "Coolant Loop", ["Bearing"] = "Coolant Loop", ["Piston Set"] = "Coolant Loop", ["Turbine Stage"] = "Coolant Loop",
-        ["gold"] = "Servo Rack", ["circuits"] = "Servo Rack", ["Circuit Board"] = "Servo Rack", ["Control Unit"] = "Servo Rack",
-        ["levite"] = "Plasma Conditioner", ["Field Coil"] = "Plasma Conditioner", ["Levite Core"] = "Plasma Conditioner",
-    };
-
-    private static readonly string[] ModuleOrder = ["Power Coupling", "Coolant Loop", "Servo Rack", "Plasma Conditioner"];
-
-    // The modules themselves need none (a bare Core makes its first ones), and so do the Assembler's own pieces' modules' inputs' makers.
-    private static readonly HashSet<string> NeedsNothing = new(StringComparer.Ordinal) { "Power Coupling", "Coolant Loop", "Servo Rack", "Plasma Conditioner", "Overdrive Unit", "Feed Buffer" };
+    // ---- No tiers, no upgrade modules, no Tool Bay (retiring the Assembler, phase 6, 2026-11-28: the Assembler on the block system had
+    // upgrade modules in place of tiers, Sean 2026-11-21, and a Tool Bay from Assembler PR 3; both went with its retired pieces)
 
     /// <summary>
-    /// Each recipe's "needs" from its inputs, in place of "minTier" (size no longer gates anything: the bed sets it), anti-grav to the Plasma
-    /// Conditioner; and the thruster and tailor families' rows, folded into the one Assembler, go to the end of the list (saved recipe
-    /// numbers before them keep), each naming the tool block it will need ("tool", the Tool Bay of Assembler PR 3).
+    /// Each recipe's old tier as "techTier" (how advanced the part is: faction vehicles and loot tables read it), and the thruster and tailor
+    /// families' rows, folded into the one Assembler, at the end of the list (saved recipe numbers before them keep). A row names no "needs"
+    /// (upgrade modules) and no "tool" (a Tool Bay block) since phase 6.
     /// </summary>
     private static void Modules(List<PyDict> recipes)
     {
@@ -1248,27 +910,14 @@ public sealed class Assembling : IPartGenerator
             if (tech > 1)
                 r["techTier"] = tech;
             var output = (string)r["output"]!;
-            var needs = new HashSet<string>(StringComparer.Ordinal);
-            if (!NeedsNothing.Contains(output))
-            {
-                foreach (var key in ((r.Get("materials") as PyDict)?.Keys ?? []).Concat((r.Get("parts") as PyDict)?.Keys ?? []))
-                    if (ModuleOf.TryGetValue(key, out var m))
-                        needs.Add(m);
-                if (output.Contains("Anti-Grav", StringComparison.Ordinal))
-                    needs.Add("Plasma Conditioner");
-            }
-            var tool = r.Get("machine") as string;
+            var tool = r.Get("machine") as string; // (its old family: where its row stands in the list)
             r.Remove("machine");
-            if (!string.IsNullOrEmpty(tool))
-                r["tool"] = tool;
-            if (needs.Count > 0)
-                r["needs"] = ModuleOrder.Where(needs.Contains).Select(m => (object?)m).ToList();
             if (!string.IsNullOrEmpty(tool))
             {
                 folded.Add(r);
                 recipes.RemoveAt(k--);
             }
-            else if (AfterFolded.Contains(output) || AfterFoldedFolder(output) || AfterCloche.Contains(output))
+            else if (AfterFolded.Contains(output) || AfterCloche.Contains(output))
             {
                 after.Add(r);
                 recipes.RemoveAt(k--);
@@ -1284,11 +933,9 @@ public sealed class Assembling : IPartGenerator
     /// </summary>
     private static readonly string[] AfterFolded = ["Thruster Jig Block", "Sewing Table Block", "Block Rack"];
 
-    /// <summary>Whole ships' parts that came after AfterFolded, in their Tail order, after its rows (the Cloche, 2026-11-22). A later ship's go after these.</summary>
-    private static bool AfterFoldedFolder(string output) => output.StartsWith("Cloche ", StringComparison.Ordinal);
-
     /// <summary>Rows added after the Cloche's, in the order added, after them. Closed: a new row goes at the END of this list (its Tail entry too).</summary>
-    private static readonly string[] AfterCloche = ["Crane Rail Small 1 m", "Small Crane Bridge", "Works Floor Slab 8 m", .. FactoryShellParts.MillShedNames, .. FactoryShellParts.MillDressingNames, .. CockpitParts.Names, .. FactoryShellParts.PlinthNames, "Press Bed Block"];
+    private static readonly string[] AfterCloche = ["Crane Rail Small 1 m", "Small Crane Bridge", "Works Floor Slab 8 m", .. FactoryShellParts.MillShedNames, .. FactoryShellParts.MillDressingNames, .. CockpitParts.Names, .. FactoryShellParts.PlinthNames, "Press Bed Block", .. LifterParts.BigArmNames,
+        "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console"];
 
     /// <summary>An after row's place: AfterFolded's in their order, then the Cloche's (stable: in their Tail order), then AfterCloche's in theirs.</summary>
     private static int AfterKey(string output) => Array.IndexOf(AfterFolded, output) is var i and >= 0 ? i
@@ -1319,9 +966,9 @@ public sealed class Assembling : IPartGenerator
     /// <summary>The Assembler parts moved to the press on 2026-11-22 (Sean: "where they make sense"; PressParts.ToPress.cs says which and why).</summary>
     private static readonly HashSet<string> ToPress = new(PressParts.MovedToPress(), StringComparer.Ordinal);
 
-    /// <summary>A recipe that leaves the plain Assembler for a press: one of <see cref="Moved"/>; a Barrel or Engine die preset with at most one kind of part input (sized parts phase 6: every barrel, the plain three and the builder ones, and every engine piece but the Capital Smokestack, past the dies; receivers are assemblies by the sort and keep theirs beside their presets); or a Housing (the Housing die presses all 21).</summary>
+    /// <summary>A recipe that leaves the plain Assembler for a press: one of <see cref="Moved"/>; a Barrel or Engine die preset with at most one kind of part input (sized parts phase 6: every barrel, the plain three and the builder ones, and every engine piece but the Capital Smokestack, past the dies; receivers are assemblies by the sort and keep theirs beside their presets); or a Housing (the Housing die presses all 21). A tool row goes too where its part is a ToPress one (the Decoupler, retiring the Assembler phase 4).</summary>
     private static bool PressedNow(string output, PyDict r, HashSet<string> sized) =>
-        r.Get("machine") == null && (Moved.Contains(output) || ToPress.Contains(output) || sized.Contains(output) && ((r.Get("parts") as PyDict)?.Count ?? 0) <= 1 ||output.EndsWith(" m", StringComparison.Ordinal) && output.Contains("Housing ", StringComparison.Ordinal));
+        (r.Get("machine") == null || ToPress.Contains(output)) && (ArmKitParts.PressedPieces.Contains(output) || Moved.Contains(output) || ToPress.Contains(output) || sized.Contains(output) && ((r.Get("parts") as PyDict)?.Count ?? 0) <= 1 ||output.EndsWith(" m", StringComparison.Ordinal) && output.Contains("Housing ", StringComparison.Ordinal));
 
     /// <summary>The weapon builder's parts (Parts/*/*.json outside _*, Builds and Tables): made into Sandbox items at load, so a hand
     /// recipe may name one with no file in Constructs/Parts.</summary>

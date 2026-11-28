@@ -35,6 +35,17 @@ along it (negative: ahead; 150 m to 5 km), crewed by that NPC faction kind (Crew
 so friends who join later wake aboard it too. A ship start works in Creative too (no kit; the parts menu has
 everything; stock guns kept): `SandboxStartKit` builds only the ship there. Code: `Source/Game/GameSpaceStart.cs`.
 
+## A site start
+
+An opening whose `"site"` names a blueprint (Sean, 2026-11-25: the Zero Day works test start) builds it whole on the ground,
+on the flattest dry ground within 1.5 km of the map's spawn (its footprint's ground varying under 2.5 m is taken at once, else
+the least varied; never a sea's water), its floor on the highest ground under it, turned as the blueprint is. Everyone wakes
+`"siteGap"` m (default 15) out past its front, the blueprint's low-z end, facing it. `"siteIdle": true` builds every Line Console
+on it stopped (its "start on" setting off too, so a save keeps it so). Survival and Creative: in Creative its stores come
+as any creative spawn of the blueprint (the works' bunkers, silos and fuel full), in Survival empty, and `"kit": []` gives no
+kit. The save keeps the wake spot (the Opening section's crash site). A site and a ship are not both allowed. Code:
+`Source/Game/GameSiteStart.cs`.
+
 ## How a world picks its start
 
 - **New world**: the host's choice (the Start row on the Single player or Multiplayer page; `Settings.PlayedStartId`), on
@@ -49,22 +60,24 @@ everything; stock guns kept): `SandboxStartKit` builds only the ship there. Code
 
 ## The starts now
 
-- `RustBucket` (first): a tramp hauler waking on the floor of their cabin aboard the Rust Bucket (docs/sandbox/constructs/ship.md)
-  in orbit 3 km over Glacier; no faction, the kit aboard (`"kit": []`); the default. Survival and Creative.
-- `Magpie`: a prospector waking in a cabin aboard the Magpie Mining Ship (docs/sandbox/constructs/miner.md) 3.2 km over
-  Caledon, Frostreach's 6 km highland world (gravity 11, stone, iron and sand: docs/planets/WORLDS.md; moved from Crumb, Karl
-  2026-11-17: a bigger world with more gravity), so the first job is to set down and drill. No faction, the kit aboard. Survival and Creative.
-- `ZeroDay`: a captain waking in a cabin aboard their own Zero Day Frigate (docs/sandbox/constructs/torpedo-frigate.md)
-  over Caledon, where the Magpie start wakes, its magazines full and its banks charged (as every ship the game spawns). A
-  Traders' Zero Day, crewed, goes round 400 m behind on the same orbit (Karl, 2026-11-17: an NPC Zero Day of another faction,
-  neutral and nearby; the Traders are neutral to players). Survival and Creative.
-- `Interactions` (Karl, 2026-11-20: the trade world, the Traders first): the Magpie start's ship and orbit over Caledon with
-  Caledon Highport 40 km up, its own card (`Story/Opening/Interactions.json`). The Traders run their supply lines between
+- `RustBucket`, `Magpie` and `ZeroDay` were removed with the old generated ships (Karl, 2026-11-28: ships come from the Ship
+  Designer now; the Zero Day frigate stays as what the Zero Day works build). `Ground` is the default start.
+- `Interactions` (Karl, 2026-11-20: the trade world, the Traders first): a Zero Day Frigate (a stand-in since the Magpie went) over
+  Caledon with Caledon Highport 40 km up, its own card (`Story/Opening/Interactions.json`). The Traders run their supply lines between
   their stations (`Crew/Stations.json`), each station uses and makes goods, and trade is barter with a tab (`Game/GameTabs.cs`).
-  The ship is a placeholder: the opening's `"ship"` (and its `"wake"` points) take any blueprint. Survival and Creative.
+  `--economy-sim` plays it. Survival and Creative.
 - `CapitalDuel` (two Mainframes held 10 km apart off Redrock) was removed with the Mainframe (Karl, 2026-11-20: capital ships
   on the back burner): docs/archive/capital/mainframe.md says how to bring both back. The openings' `"hold"` stays.
-- `Ground`: the map picked on the menu, the shipped start kit round its parts rack in Survival, no opening: what every
+- `ZeroDayWorks` (TEST START, last; Sean, 2026-11-25: "a starting point that spawns you in front of an idle, full Zero Day
+  factory, for quicker testing"): the whole Zero Day works (docs/sandbox/constructs/zeroday-works.md) on Caledon's flattened
+  pole (the landing ground, 175 m across: WORLDS.md "Places kept flat"), its Line Consoles stopped, everyone waking 20 m south
+  of its assembly yard, looking north into it. A site start (above); no kit. Survival and Creative.
+- `ZeroDayWorks2` (TEST START, after it; Sean, 2026-11-25): Zero Day Works II, Sean's Factory Lab layout (`zeroday_works2`,
+  Source/PartKit/Generators/ZeroDayWorks2.cs, the layout in Constructs/Factories/Layouts/ZeroDayWorks2.json) with no walls or roof,
+  224 x 216 m (its corners 156 m from its middle, inside the pole's 175 m), Line Consoles stopped, everyone waking 20 m past its
+  low-z end. A site start; no kit. Survival and Creative. Its four 714 kW gensets are bodies of their own beside it (a body runs one
+  engine), each on a heavy power cable to a Heavy Power Terminal on the floor: power-and-links.md "Heavy power cables".
+- `Ground` (the default): the map picked on the menu, the shipped start kit round its parts rack in Survival, no opening: what every
   Sandbox world was before the openings.
 - `PenalColony` was removed with the colony and its induction (2026-11-17): a world made with it plays the any-map start.
 - `Castaway` (PLACEHOLDER) went with the story (docs/removals-notes.md).

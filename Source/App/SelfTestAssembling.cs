@@ -86,44 +86,24 @@ public static partial class SelfTest
     }
 
     /// <summary>
-    /// The big machines are buildings, not bricks: the size table; less than half of their bounds solid; a player fits their aisle;
-    /// a body can leave and a player can reach from beside a 10 m machine; every chute port on the outside.
+    /// The refiners are block machines' 2 m Cores now (the Smelter, the Sawmill and the Foundry), grown by their blocks, not by tiers (a Core
+    /// is a block, so the old "not a brick" share is gone): one cell across, two chute ports on the outside.
     /// </summary>
     private static void BigMachineChecks(Action<bool, string> want)
     {
-        (string Line, float[] Across)[] lines =
-        [
-            ("Smelter", [0, 3.5f, 4.5f, 6, 8, 10]), ("Sawmill", [0, 3, 4, 5, 7, 9]), ("Foundry", [0, 4, 5, 6.5f, 8, 10]),
-        ];
-        foreach (var (line, across) in lines)
-            for (var tier = 1; tier <= ConstructParts.MaxTier; tier++)
-            {
-                var d = ConstructParts.Need(TierName(line, tier));
-                var size = d.BoundsMax - d.BoundsMin;
-                want(MathF.Abs(MathF.Max(size.X, size.Z) - across[tier]) < 0.1f, $"{d.Name} is {size} across, not {across[tier]}");
-                var solid = 0f;
-                for (var b = 0; b < d.SolidBoxes; b++)
-                {
-                    var h = d.Boxes[b].Half * 2;
-                    solid += h.X * h.Y * h.Z;
-                }
-                want(solid < size.X * size.Y * size.Z * 0.55f, $"{d.Name} is a brick: {solid:0} of {size.X * size.Y * size.Z:0} m3 solid");
-                want(d.NamedPorts.Count(p => p.Type == RouteType.Chute) == 2, $"{d.Name}'s chute ports");
-                want(d.SolidBoxes <= ConstructParts.MaxBoxes, $"{d.Name}'s boxes");
-                if (line is "Smelter" or "Foundry")
-                {
-                    // The aisle: a player stands between the body and the tray, on the floor plate.
-                    var feet = new Vector3(0, 0.03f * across[tier], 0.1f * across[tier]);
-                    var body = new Obb(feet + new Vector3(0, World.PlayerHeight * 0.5f, 0), new Vector3(World.PlayerRadius, World.PlayerHeight * 0.5f, World.PlayerRadius), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ);
-                    for (var b = 0; b < d.SolidBoxes; b++)
-                        want(!Geometry.ObbOverlap(body, new Obb(d.Boxes[b].Center, d.Boxes[b].Half, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ)), $"{d.Name}: box {b} stands in the aisle");
-                }
-            }
+        foreach (var name in (string[])["Smelter", "Sawmill", "Foundry"])
+        {
+            var d = ConstructParts.Need(name);
+            var size = d.BoundsMax - d.BoundsMin;
+            want(d.BlockSquares && MathF.Abs(MathF.Max(size.X, size.Z) - d.BlockCell) < 0.1f, $"{d.Name} is {size} across, not one {d.BlockCell} m cell");
+            want(d.NamedPorts.Count(p => p.Type == RouteType.Chute) == 2, $"{d.Name}'s chute ports");
+            want(d.SolidBoxes <= ConstructParts.MaxBoxes, $"{d.Name}'s boxes");
+        }
     }
 
     /// <summary>
     /// The Foundry, on the real step with real chutes: two bins into one port make steel at the recipe's rate; a batch short of one
-    /// input waits; a third material and a higher tier's recipe are refused; the pair picks the recipe; the bytes; the mass; a spill.
+    /// input waits; a third material is refused; every mix is open (no tiers); the pair picks the recipe; the bytes; the mass; a spill.
     /// </summary>
     private static void RefiningFoundry(Map yard, Action<bool, string> want)
     {
@@ -148,7 +128,7 @@ public static partial class SelfTest
         var d = c.DefOf(fi);
         int a = PartNamed(c, "Materials Bin"), b = PartNamed(c, "Materials Bin", 1), o = PartNamed(c, "Materials Bin", 2);
         var inv = new SandboxInventory();
-        string Look() => ConstructRefining.Look(d, st, false, inv);
+        string Look() => ConstructRefining.Look(c, fi, st, false, inv);
         void WantLook(string text)
         {
             var line = Look();
@@ -174,12 +154,13 @@ public static partial class SelfTest
         want(w.Feed(c, fi, 10, wood) == 0 && st.Refused == wood, "wood at a Foundry");
         WantLook("metal + stone"); // (the list of what it takes: steel + bronze for ammo comes first)
 
-        // Tier 2 and 3 recipes.
-        want(w.Feed(c, fi, 10, copper) == 0 && st.Refused == copper, "copper at a tier 1 Foundry");
-        WantLook("needs a tier 2 foundry");
-        want(ConstructRefining.TipMaterial(inv, d, st) == 0, "nothing carried, nothing to tip");
+        // No tiers: every mix is the Core's own (bronze and circuits were tier 2 and 3), and a saved tier machine loads as the Core.
+        want(RefiningTable.Current.MixesOf("foundry").All(r => r.MinTier <= 1) && RefiningTable.Current.MixesOf("foundry").Any(r => r.Uses(copper)) && RefiningTable.Current.MixesOf("foundry").Any(r => r.Uses(gold)), "every Foundry mix works at the Core");
+        foreach (var old in (string[])["Workshop Foundry", "Industrial Foundry", "Military Foundry", "Plasma Foundry"])
+            want(ConstructParts.Find(old) is { Name: "Foundry" }, $"a saved {old} loads as the Foundry");
+        want(ConstructRefining.TipMaterial(inv, c, fi, st) == 0, "nothing carried, nothing to tip");
         inv.AddMaterial(stone, 5);
-        want(ConstructRefining.TipMaterial(inv, d, st) == stone, "a Foundry holding metal takes stone from what you carry");
+        want(ConstructRefining.TipMaterial(inv, c, fi, st) == stone, "a Foundry holding metal takes stone from what you carry");
 
         // The bytes, and the mass of the mixed input.
         w.Feed(c, fi, 8, stone);
@@ -225,9 +206,6 @@ public static partial class SelfTest
         var bundles = w.Bodies.Where(x => !ids.Contains(x.Id) && x.Wreck && x.PartCount == 1).ToList();
         want(spilled == 2 && bundles.Any(x => x.Parts[0].Setting == metal) && bundles.Any(x => x.Parts[0].Setting == stone), $"a broken Foundry's spill ({bundles.Count} bundles)");
 
-        // The curve, at a higher tier: bronze at tier 2, circuits at tier 3.
-        foreach (var (machine, input, tier) in ((string, byte, int)[])[("Workshop Foundry", copper, 2), ("Industrial Foundry", gold, 3)])
-            want(ConstructParts.Need(machine) is { RefineMix: true } big && big.Tier == tier && RefiningTable.Current.MixesOf("foundry").Any(r => r.Uses(input) && r.MinTier == tier), $"{machine} works {names.NameOf(input)}");
     }
 
     private static int Inputs(CStore st)
@@ -260,6 +238,35 @@ public static partial class SelfTest
         }
         AssemblingTableChecks(Want);
         BigMachineChecks(Want);
+        CheckAssemblingOn(yard, Want, problems);
+    }
+
+    /// <summary>
+    /// A recipe an Assembler still builds since phase 6 of retiring the Assembler, for the sections that drive one: a production
+    /// machine's own part (BakeKits.Bootstrap) a plain Assembler of this tier builds as a body at its output point, from steel alone and
+    /// a few pressed parts a shelf holds, the least steel first. Null: none (the caller fails).
+    /// </summary>
+    internal static AssembleRecipe? KeptRecipe(ConstructPartDef asm)
+    {
+        var steel = RecyclingTable.Current.IdOf("steel");
+        return AssemblingTable.Current.Recipes.Where(r => r.Machine == asm.AsmMachine && r.MinTier <= asm.Tier && r.Output.PhysicsOnly && BakeKits.Bootstrap(r.Output)
+                && !BakeKits.OffAssembler(r.Output) && r.Materials.Length > 0 && r.Materials.All(m => m.Material == steel) && r.Parts.Length is > 0 and <= 2
+                && r.Parts.Sum(p => p.Count) <= 4 && r.Parts.All(p => PressTable.Current.PresetKeyOf(p.Part) != null)) // (a few parts, as the Engine's three: the Assembly Bay's shelf holds them)
+            .OrderBy(r => r.Materials.Sum(m => m.Units)).ThenBy(r => r.Name, StringComparer.Ordinal).FirstOrDefault();
+    }
+
+    /// <summary>A kept recipe's steel units and its parts, one def a part.</summary>
+    private static (int Steel, List<ConstructPartDef> Parts) InputsOf(AssembleRecipe r)
+    {
+        var parts = new List<ConstructPartDef>();
+        foreach (var (p, n) in r.Parts)
+            for (var k = 0; k < n; k++)
+                parts.Add(p);
+        return (r.Materials.Sum(m => m.Units), parts);
+    }
+
+    private static void CheckAssemblingOn(Map yard, Action<bool, string> Want, List<string> problems)
+    {
         var names = RecyclingTable.Current;
         byte ore = names.IdOf("iron ore"), metal = names.IdOf("metal"), stone = names.IdOf("stone"), steel = names.IdOf("steel"), wood = names.IdOf("wood");
         yard.RestoreProps();
@@ -296,7 +303,16 @@ public static partial class SelfTest
             var line = Look();
             Want(line.Contains(text) && line.All(ch => ch is >= ' ' and <= '~'), $"the look line \"{line}\" should say \"{text}\"");
         }
-        var engine = AssemblingTable.Current.Recipes.First(r => r.Name == "Engine");
+        if (KeptRecipe(def) is not { } engine) // (named for the Engine this section drove before phase 6: now a machine's part the Assembler still builds)
+        {
+            Fail("assembling: no recipe an Assembler still builds from steel and pressed parts (BakeKits.Bootstrap)");
+            return;
+        }
+        var (steelNeed, needParts) = InputsOf(engine);
+        var full = steelNeed + needParts.Count;
+        var scale = Math.Max(1, (steelNeed + 19) / 20); // (the chain's ore and stone made the Engine's 20 steel)
+        Want(Recipe()?.Name == "Wheel", $"the Assembly Bay's recipe is {Recipe()?.Name}, not the Wheel");
+        ConstructConfig.Set(ref bay.Parts[asm], def, (byte)def.CfgSlot[(int)CfgKey.Recipe], engine.Choice); // (a production machine's part: still the Assembler's, BakeKits.Bootstrap)
         Want(Recipe() == engine && bay.HasAssembler && bay.RouteCount == 3 && bay.HasBattery && bay.Anchored, $"the Assembly Bay (recipe {Recipe()?.Name}, {bay.RouteCount} chutes, battery {bay.HasBattery})");
         Want(station.RouteCount == 2 && works.RouteCount == 3, $"the chutes reach the machines' ports ({station.RouteCount}, {works.RouteCount})");
 
@@ -307,31 +323,30 @@ public static partial class SelfTest
         var none = ReadOnlySpan<WNode>.Empty;
         Want(w.AddWorldLink(q, RouteType.Chute, station, metalOut, 255, none, works, metalBin, 255) >= 0, $"a chute from the Smelting Station to the Foundry Works: {w.CheckWorldLink(q, RouteType.Chute, station, metalOut, 255, none, works, metalBin, 255)}");
         Want(w.AddWorldLink(q, RouteType.Chute, works, steelOut, 255, none, bay, steelBin, 255) >= 0, $"a chute from the Foundry Works to the Assembly Bay: {w.CheckWorldLink(q, RouteType.Chute, works, steelOut, 255, none, bay, steelBin, 255)}");
-        var piston = ConstructParts.Need("Piston Set");
-        var loom = ConstructParts.Need("Wiring Loom");
-        foreach (var p in (ConstructPartDef[])[piston, piston, loom])
+        foreach (var p in needParts)
             Want(SlotStore.Instance.PutPart(w, bay, shelf, p, false) || SlotStore.Instance.PutPart(w, bay, shelf, p, true), $"a {p.Name} on the shelf");
         Run(0.3f);
         WantLook("needs");
-        w.Deposit(station, oreBin, 44, ore);
-        w.Deposit(works, stoneBin, 12, stone);
+        w.Deposit(station, oreBin, 44 * scale, ore);
+        w.Deposit(works, stoneBin, 12 * scale, stone);
         var known = w.Bodies.Select(b => b.Id).ToHashSet();
         Construct? Made() => w.Bodies.FirstOrDefault(b => !known.Contains(b.Id) && b.PartCount == 1 && b.Parts[0].D == engine.Output);
         var waited = 0f;
-        for (; waited < 70 && Made() == null; waited += 1)
+        for (; waited < 70 * scale && Made() == null; waited += 1)
             Run(1);
         var smelter = w.StoreOf(station, PartNamed(station, "Smelter"))!;
         var foundry = w.StoreOf(works, PartNamed(works, "Foundry"))!;
-        Line($"assembling: the chain made an Engine in {waited} s: steel {st.MixOf(steel)}, {st.KindN} kinds left, Smelter {smelter.InAmount} in, Foundry holds {foundry.MixN}");
+        Line($"assembling: the chain made a {engine.Name} in {waited} s: steel {st.MixOf(steel)}, {st.KindN} kinds left, Smelter {smelter.InAmount} in, Foundry holds {foundry.MixN}");
         if (Made() is not { } built)
         {
-            Fail($"assembling: no Engine after {waited} s: \"{Look()}\"; Smelter in {smelter.InAmount}, Foundry \"{ConstructRefining.Look(works.DefOf(PartNamed(works, "Foundry")), foundry, false, inv)}\"");
+            Fail($"assembling: no {engine.Name} after {waited} s: \"{Look()}\"; Smelter in {smelter.InAmount}, Foundry \"{ConstructRefining.Look(works, PartNamed(works, "Foundry"), foundry, false, inv)}\"");
             return;
         }
-        Want(Inputs(st) <= 2, $"the batch used its inputs: \"{Look()}\"");
+        Want(Inputs(st) - st.MixOf(steel) <= 2, $"the batch used its inputs: \"{Look()}\"");
+        var spare = Inputs(st); // (the chain's steel past the batch's, when it made more than one batch's worth)
         bay.WorldFrame(bay.Parts[asm].Seg, out var fq, out var ft);
         var outPoint = ft + Vector3.Transform(bay.Parts[asm].Pos + Rot24.Apply(bay.Parts[asm].Rot, def.AsmOutAt), fq);
-        Want(Vector3.Distance(built.WorldCom with { Y = 0 }, outPoint with { Y = 0 }) < 2f && built.Owner == bay.Owner, $"the Engine left at {built.WorldCom}, not at the output point {outPoint}");
+        Want(Vector3.Distance(built.WorldCom with { Y = 0 }, outPoint with { Y = 0 }) < 2f && built.Owner == bay.Owner, $"the {engine.Name} left at {built.WorldCom}, not at the output point {outPoint}");
         w.Remove(built);
 
         // ---- A missing input: it says which, and waits.
@@ -341,17 +356,16 @@ public static partial class SelfTest
         // ---- A full batch, then each thing that stops it: power, Run, a blocked output.
         void Fill()
         {
-            for (var k = 0; k < 2; k++)
-                w.FeedPart(bay, asm, piston);
-            w.FeedPart(bay, asm, loom);
-            w.FeedAssembler(bay, asm, 20, steel);
+            foreach (var p in needParts)
+                w.FeedPart(bay, asm, p);
+            w.FeedAssembler(bay, asm, steelNeed, steel);
         }
         void WantInputsFor(string what) => Want(!ConstructAssemblingShort(st, engine), $"{what}: \"{Look()}\"");
         Fill();
         WantInputsFor("filled");
         bay.Charge = 0;
         Run(1);
-        Want(!st.Busy && Look().Contains("no power") && Inputs(st) >= 23, $"no power: \"{Look()}\"");
+        Want(!st.Busy && Look().Contains("no power") && Inputs(st) >= full, $"no power: \"{Look()}\"");
         bay.Charge = bay.ChargeCapacity;
         Run(0.5f);
         Want(st.Busy && bay.PowerUse >= def.PowerDraw, $"powered it works and draws ({st.Busy}, {bay.PowerUse} W)");
@@ -365,47 +379,42 @@ public static partial class SelfTest
         var heldJob = st.JobTicks;
         Want(st.Held && !st.Busy, $"a Run wire off holds it (held {st.Held}, busy {st.Busy})");
         Run(1);
-        Want(st.JobTicks == heldJob && Inputs(st) >= 23, $"held off it worked ({st.JobTicks} from {heldJob})");
+        Want(st.JobTicks == heldJob && Inputs(st) >= full, $"held off it worked ({st.JobTicks} from {heldJob})");
         w.RemoveWires(bay, sw);
         bay.Rebuild();
 
         // Something on the output point: the batch waits with its inputs, says why, and leaves when it clears.
         var outDir = Vector3.Transform(Rot24.Apply(bay.Parts[asm].Rot, def.AsmOutDir), fq);
-        var blocker = ConstructParts.Need("Smelter"); // (dropped by its middle: its floor just off the ground, whatever its height)
-        var block = ConstructEdits.DropLoose(w, blocker, outPoint + outDir * 2.2f + new Vector3(0, (blocker.BoundsMax.Y - blocker.BoundsMin.Y) * 0.5f + 0.15f, 0), Quaternion.Identity)!;
+        var blocker = ConstructParts.Need("Smelter"); // (dropped by its middle, its near side 0.45 m past the point: its floor just off the ground, whatever its height)
+        var block = ConstructEdits.DropLoose(w, blocker, outPoint + outDir * ((blocker.BoundsMax.X - blocker.BoundsMin.X) * 0.5f + 0.45f) + new Vector3(0, (blocker.BoundsMax.Y - blocker.BoundsMin.Y) * 0.5f + 0.15f, 0), Quaternion.Identity)!;
         block.Pinned = true;
         block.Rebuild();
         known = w.Bodies.Select(b => b.Id).ToHashSet();
         for (var t = 0; t < 30 && st.Blocked == 0; t++)
             Run(1);
-        Want(st.Blocked == (byte)AsmBlock.OutputBlocked && Made() == null && Inputs(st) >= 23 && !st.Busy, $"a blocked output: blocked {st.Blocked}, \"{Look()}\"");
+        Want(st.Blocked == (byte)AsmBlock.OutputBlocked && Made() == null && Inputs(st) >= full && !st.Busy, $"a blocked output: blocked {st.Blocked}, \"{Look()}\"");
         WantLook("something is in the way of its output");
         w.Remove(block);
         Run(1.5f);
-        Want(st.Blocked == 0 && Made() is { } after && Inputs(st) <= 2, $"cleared, the Engine leaves: blocked {st.Blocked}, \"{Look()}\"");
+        Want(st.Blocked == 0 && Made() is { } after && Inputs(st) <= spare + 2, $"cleared, the {engine.Name} leaves: blocked {st.Blocked}, \"{Look()}\"");
         if (Made() is { } left)
             w.Remove(left);
 
-        // ---- The module gate: an Engine needs a Power Coupling and a Coolant Loop; an Assembler with no modules refuses it and says so.
+        // ---- Retiring the Assembler, phase 6 (was the module gate, whose modules went): a part an oven or a press makes is no
+        // Assembler's, whichever recipe it is set to, and a work order for one names its maker.
         Run(0.1f);
-        var plain = ModFit(w, bay, "Assembler", "bottom", "assembling");
-        if (plain >= 0)
+        if (AssemblingTable.Current.Recipes.FirstOrDefault(r => r.Output.PhysicsOnly && r != engine && BakeKits.OffAssembler(r.Output)) is { } baked)
         {
             var cfg = (byte)ConstructParts.Need("Assembler").CfgSlot[(int)CfgKey.Recipe];
-            var choice = Array.IndexOf(AssemblingTable.Current.Choices, "Engine");
-            ConstructConfig.Set(ref bay.Parts[plain], bay.DefOf(plain), cfg, choice);
-            var ps = w.StoreOf(bay, plain)!;
-            Want(w.FeedAssembler(bay, plain, 20, steel) == 0 && ps.Refused == steel, $"an Assembler with no modules took steel for an Engine (refused {ps.Refused})");
-            var line = ConstructAssembling.Look(bay.DefOf(plain), ps, engine, ConstructAssembling.FitOf(bay, plain), false, inv, null);
-            Want(line.Contains("needs a Power Coupling and a Coolant Loop on the Core"), $"the module gate's look line: \"{line}\"");
-            w.RemovePart(bay, plain);
-            bay.Rebuild();
-            asm = PartNamed(bay, "Assembler");
-            steelBin = PartNamed(bay, "Materials Bin");
-            shelf = PartNamed(bay, "Parts Shelf");
+            var was = ConstructConfig.Get(bay.Parts[asm], def, CfgKey.Recipe, 0);
+            ConstructConfig.Set(ref bay.Parts[asm], def, cfg, baked.Choice);
+            Want(Recipe() == null, $"an Assembler set to the {baked.Name} (a Bake Oven's) builds it");
+            Want(WorkOrders.Queue(w, bay, asm, new WorkOrder { Part = (ushort)baked.Output.Id, Count = 1 }) is { } refusal && refusal.Contains("Bake Oven"), $"an Assembler took an order for the {baked.Name}");
+            ConstructConfig.Set(ref bay.Parts[asm], def, cfg, was);
+            Run(0.1f);
         }
         else
-            Want(false, "no room for a second Assembler on the bay");
+            Want(false, "no placed part is baked: phase 6 has nothing to refuse");
 
         // ---- A refused chute: what the recipe doesn't use stays in the source, and the look line says so.
         w.Withdraw(bay, steelBin, 100000);
@@ -438,10 +447,9 @@ public static partial class SelfTest
 
         // ---- F: a held part it wants, carried material it wants, the tray, then its input back after a recipe change.
         var eye = ft + Vector3.Transform(bay.Parts[asm].Pos, fq) + new Vector3(0, 1.5f, 0);
-        ConstructConfig.Set(ref bay.Parts[asm], def, slot, Array.IndexOf(AssemblingTable.Current.Choices, "Control Unit"));
-        ConstructConfig.Set(ref bay.Parts[asm], def, slot, Array.IndexOf(AssemblingTable.Current.Choices, "Servo Motor"));
+        ConstructConfig.Set(ref bay.Parts[asm], def, slot, Array.IndexOf(AssemblingTable.Current.Choices, "Alternator")); // (the Servo Motor is pressed now, 2026-11-26, and the Bearing 2026-11-28: the Alternator takes steel and a Bearing as it did)
         Run(0.2f);
-        Want(Recipe()?.Name == "Servo Motor", "the recipe didn't change");
+        Want(Recipe()?.Name == "Alternator", "the recipe didn't change");
         inv.AddMaterial(steel, 40);
         var why = edits.UseBin(w, me, eye, bay.Id, asm);
         Want(why == null && st.MixOf(steel) > 0 && inv.Materials[steel] < 40, $"F tips what it wants: \"{why}\", {st.MixOf(steel)}");
@@ -462,17 +470,17 @@ public static partial class SelfTest
         Want(st.Items == 0 && st.MixN == 0 && st.KindN == 0 && inv.Materials[steel] > before, $"F took everything back (tray {st.Items}, mix {st.MixN}, kinds {st.KindN}, steel {inv.Materials[steel]} from {before})");
         Want(edits.UseBin(w, me, eye, bay.Id, asm) is { } empty && empty.Contains("no recipe"), "F at an empty machine with no recipe says why");
 
-        // ---- From beside a 10 m machine: the server measures reach to the part's nearest point, not its centre.
-        if (OpenSpot(w) is { } farSpot && ConstructBuild.PlaceNew(w, ConstructParts.Need("Plasma Smelter"), new FreePlacement { Pos = farSpot, Rot = Quaternion.Identity, Anchor = true }) is { } huge)
+        // ---- From beside an 8 m bunker: the server measures reach to the part's nearest point, not its centre.
+        if (OpenSpot(w) is { } farSpot && ConstructBuild.PlaceNew(w, ConstructParts.Need("Ore Bunker 8 m"), new FreePlacement { Pos = farSpot, Rot = Quaternion.Identity, Anchor = true }) is { } huge)
         {
             huge.Rebuild();
-            var side = farSpot + new Vector3(5.8f, 1.6f, -2f);
-            Want(edits.UseBin(w, me, side, huge.Id, 0) is null or { } and not "too far away", $"beside a Plasma Smelter F is \"too far away\": {edits.UseBin(w, me, side, huge.Id, 0)}");
-            Want(edits.UseBin(w, me, farSpot + new Vector3(12f, 1.6f, -2f), huge.Id, 0) == "too far away", "from 7 m off it's still in reach");
+            var side = farSpot + new Vector3(5.3f, 1.6f, -2f);
+            Want(edits.UseBin(w, me, side, huge.Id, 0) is null or { } and not "too far away", $"beside an Ore Bunker 8 m F is \"too far away\": {edits.UseBin(w, me, side, huge.Id, 0)}");
+            Want(edits.UseBin(w, me, farSpot + new Vector3(12f, 1.6f, -2f), huge.Id, 0) == "too far away", "from 8 m off it is too far");
             w.Remove(huge);
         }
         else
-            Want(false, "no room for a Plasma Smelter");
+            Want(false, "no room for an Ore Bunker 8 m");
 
         // ---- Creative: instant and unpowered; a broken machine spills its input.
         ConstructConfig.Set(ref bay.Parts[asm], def, slot, Array.IndexOf(AssemblingTable.Current.Choices, "Wall Clock"));
@@ -486,7 +494,7 @@ public static partial class SelfTest
         bay.Charge = bay.ChargeCapacity;
 
         // ---- Nothing allocates: a machine working and a blocked one, over 240 steady ticks.
-        ConstructConfig.Set(ref bay.Parts[asm], def, slot, Array.IndexOf(AssemblingTable.Current.Choices, "Engine"));
+        ConstructConfig.Set(ref bay.Parts[asm], def, slot, engine.Choice);
         Run(0.5f);
         var alloc0 = GC.GetAllocatedBytesForCurrentThread();
         for (var t = 0; t < 240; t++)
@@ -496,7 +504,7 @@ public static partial class SelfTest
 
         // ---- A broken machine spills its input, materials and parts, and its tray.
         var bearing = ConstructParts.Need("Bearing");
-        ConstructConfig.Set(ref bay.Parts[asm], def, slot, Array.IndexOf(AssemblingTable.Current.Choices, "Servo Motor"));
+        ConstructConfig.Set(ref bay.Parts[asm], def, slot, Array.IndexOf(AssemblingTable.Current.Choices, "Alternator"));
         Run(0.2f);
         w.FeedAssembler(bay, asm, 8, steel);
         w.FeedPart(bay, asm, bearing);
@@ -519,6 +527,11 @@ public static partial class SelfTest
     /// parts, the flags, the look line, a blocked output and the mass reach everyone, and a body built reaches all of them.
     /// </summary>
     private static void CheckAssemblingNet()
+    {
+        CheckAssemblingNetOn();
+    }
+
+    private static void CheckAssemblingNetOn()
     {
         if (Maps.Find(ConstructYardMap) is not { } yard || yard.Sandbox is not { } sb)
         {
@@ -605,13 +618,20 @@ public static partial class SelfTest
             if (!Await(() => Store(a) is { Items: >= 2 } || w.StoreOf(bay, PartNamed(bay, "Chest")) is { Items: >= 1 }, 8, [a]))
                 Fail($"assembling network: no Fuel Canisters on the tray (\"{LookOf(a)}\", host tray {st.Items})");
 
-            // An Engine, part way: three stores' worth of state: materials and parts in the input, seen by a late joiner too.
-            a.SandboxConfigure(bay.Id, [(byte)asm], [(byte)def.CfgSlot[(int)CfgKey.Recipe]], [Array.IndexOf(recipes.Choices, "Engine")]);
-            Await(() => RecipeOn(server)?.Name == "Engine", 3, [a]);
+            // A machine's part the Assembler still builds (an Engine before phase 6), part way: three stores' worth of state: materials and
+            // parts in the input, seen by a late joiner too.
+            if (KeptRecipe(def) is not { } kept)
+            {
+                Fail("assembling network: no recipe an Assembler still builds from steel and pressed parts (BakeKits.Bootstrap)");
+                return;
+            }
+            var (steelNeed, needParts) = InputsOf(kept);
+            a.SandboxConfigure(bay.Id, [(byte)asm], [(byte)def.CfgSlot[(int)CfgKey.Recipe]], [Array.IndexOf(recipes.Choices, kept.Name)]);
+            Await(() => RecipeOn(server)?.Name == kept.Name, 3, [a]);
             Pump(server, [a], 0.4, ref now, clock);
-            var piston = ConstructParts.Need("Piston Set");
-            w.FeedAssembler(bay, asm, 12, steel);
-            w.FeedPart(bay, asm, piston);
+            var firstSteel = Math.Max(1, steelNeed / 2);
+            w.FeedAssembler(bay, asm, firstSteel, steel);
+            w.FeedPart(bay, asm, needParts[0]);
             bool Same(Game g) => Store(g) is { } s && s.MixOf(steel) == st.MixOf(steel) && s.KindN == st.KindN && s.ItemCount == st.ItemCount && g.Constructs.Get(bay.Id) is { } cc && MathF.Abs(cc.Mass - bay.Mass) < 0.01f;
             if (!Await(() => Same(a), 4, [a]))
                 Fail($"assembling network: the client's copy (\"{LookOf(a)}\") isn't the server's ({st.MixOf(steel)} steel, {st.KindN} kinds, {bay.Mass} kg)");
@@ -622,27 +642,28 @@ public static partial class SelfTest
                 Fail($"assembling network: the joiner's look line: \"{LookOf(late)}\"");
 
             // Finished, the body reaches everyone; before that, a blocked output's reason does.
-            var outAt = centre + Vector3.Transform(Rot24.Apply(bay.Parts[asm].Rot, def.AsmOutAt + def.AsmOutDir * 2.2f), fq);
-            var blocker = ConstructParts.Need("Smelter"); // (dropped by its middle: its floor just off the ground, whatever its height)
+            var blocker = ConstructParts.Need("Smelter"); // (dropped by its middle, its near side 0.45 m past the point: its floor just off the ground, whatever its height)
+            var outAt = centre + Vector3.Transform(Rot24.Apply(bay.Parts[asm].Rot, def.AsmOutAt + def.AsmOutDir * ((blocker.BoundsMax.X - blocker.BoundsMin.X) * 0.5f + 0.45f)), fq);
             var block = ConstructEdits.DropLoose(w, blocker, outAt + new Vector3(0, (blocker.BoundsMax.Y - blocker.BoundsMin.Y) * 0.5f + 0.15f, 0), Quaternion.Identity)!;
             block.Pinned = true;
             block.Rebuild();
-            w.FeedPart(bay, asm, piston);
-            w.FeedPart(bay, asm, ConstructParts.Need("Wiring Loom"));
-            w.FeedAssembler(bay, asm, 8, steel);
-            if (!Await(() => Store(a) is { Blocked: not 0 } && Store(late) is { Blocked: not 0 }, 16, [a, late]))
+            for (var k = 1; k < needParts.Count; k++)
+                w.FeedPart(bay, asm, needParts[k]);
+            if (steelNeed > firstSteel)
+                w.FeedAssembler(bay, asm, steelNeed - firstSteel, steel);
+            if (!Await(() => Store(a) is { Blocked: not 0 } && Store(late) is { Blocked: not 0 }, 30 + kept.Seconds * 1.5, [a, late])) // (a batch has no Overdrive Unit since phase 6)
                 Fail($"assembling network: nobody heard the blocked output (host {st.Blocked}, client \"{LookOf(a)}\")");
             else if (!LookOf(late).Contains("in the way of its output"))
                 Fail($"assembling network: the joiner's look line: \"{LookOf(late)}\"");
             var ids = w.Bodies.Select(b => b.Id).ToHashSet();
             w.Remove(block);
-            if (!Await(() => w.Bodies.Any(b => !ids.Contains(b.Id) && b.PartCount == 1 && b.Parts[0].D.Name == "Engine"), 3, [a, late]))
-                Fail("assembling network: the Engine didn't leave when the way cleared");
+            if (!Await(() => w.Bodies.Any(b => !ids.Contains(b.Id) && b.PartCount == 1 && b.Parts[0].D == kept.Output), 3, [a, late]))
+                Fail($"assembling network: the {kept.Name} didn't leave when the way cleared");
             else
             {
                 var body = w.Bodies.First(b => !ids.Contains(b.Id) && b.PartCount == 1);
                 if (!Await(() => a.Constructs.Get(body.Id) != null && late.Constructs.Get(body.Id) != null && Store(a) is { Blocked: 0 } && Store(late) is { Blocked: 0 }, 3, [a, late]))
-                    Fail("assembling network: a peer never got the Engine's body");
+                    Fail($"assembling network: a peer never got the {kept.Name}'s body");
             }
         }
         finally

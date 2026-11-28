@@ -14,10 +14,13 @@ workbench.txt
 ordnance.txt
 blueprints.txt
 appearance.txt
+shipdesign.json
+shipdesign.unread.json
 audio_mix.json
 AudioMixes/
 /Worlds/
 ConstructBlueprints/
+/ShipDesigns/
 Cache/
 Logs/
 DevEdits/

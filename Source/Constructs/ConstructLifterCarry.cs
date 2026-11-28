@@ -14,6 +14,8 @@ public enum LiftPointKind : byte
     Tray, // (phase 5b) a Crafting Terminal's tray: put (a part one of its open orders still waits for)
     RunEnd, // a Roller Tile run's last tile with no way on (RollerRuns.EndRunAt): pick (the lead piece waiting at its end)
     RunStart, // a Roller Tile run's own first tile, nothing butted on its in end (RollerRuns.StartRunAt): put (a piece handed on toward a station: ConstructLifterHandOff.cs)
+    DieSlot, // a press's die slot: pick (a die its order no longer needs), put (the die its head order needs) (PressDieArm.cs)
+    DieRack, // a die rack's shelves (Die Rack, Die Wall): pick (a die a press in reach wants), put (a die off a press) (PressDieArm.cs)
 }
 
 /// <summary>A point in a lifter's reach (server; found every <see cref="ConstructLifters.PointEvery"/> ticks, never per tick).</summary>
@@ -79,9 +81,10 @@ public static partial class ConstructLifters
     {
         at = default;
         part = ConstructPads.Owner(b, part);
-        if (!ConstructRackPack.NextOrigin(ConstructPads.RackDef(b, part), st, d, out var o))
+        var rd = ConstructPads.RackDef(b, part);
+        if (!ConstructRackPack.NextOrigin(rd, st, d, out var o))
             return false;
-        at = PartPoint(b, part, o + (d.BoundsMin + d.BoundsMax) * 0.5f);
+        at = PartPoint(b, part, o + Vector3.Transform((d.BoundsMin + d.BoundsMax) * 0.5f, ConstructRackPack.Turn(rd, d))); // (a piece lying turned: ConstructRackPack.Turned)
         return true;
     }
 
@@ -141,6 +144,8 @@ public static partial class ConstructLifters
                 b.WorldFrame(b.Parts[pt.Part].Seg, out var rq, out var rt);
                 at = rt + Vector3.Transform(b.RouteNodes[b.Routes[run].Start + 1].Pos, rq); // (the run's last node, over its end tile)
                 return true;
+            case LiftPointKind.DieSlot or LiftPointKind.DieRack:
+                return DiePointAt(b, pt, d, out at);
             case LiftPointKind.RunStart:
                 if (RollerRuns.StartRunAt(b, pt.Part) is not (var srun and >= 0))
                     return false;
@@ -190,7 +195,7 @@ public static partial class ConstructLifters
         for (var bi = 0; bi < bodies.Count && l.PointN < MaxPoints; bi++)
         {
             var b = bodies[bi];
-            if (Vector3.Distance(b.Pos, shoulder) > ld.ReachMax + ld.Up + ld.Down + b.Radius)
+            if (Vector3.Distance(b.Pos, shoulder) > ld.ReachMax + ld.Travel + ld.Up + ld.Down + b.Radius)
                 continue;
             PointsOn(b, b == c ? l.Part : -1, ld, shoulder, lr, l.Points, ref l.PointN);
         }
@@ -202,14 +207,15 @@ public static partial class ConstructLifters
     /// </summary>
     private static void PointsOn(Construct b, int self, LifterDef ld, Vector3 shoulder, Quaternion lr, LiftPoint[] pts, ref int n)
     {
-        var far = ld.ReachMax + MathF.Max(ld.Up, ld.Down);
+        var far = ld.ReachMax + ld.Travel + MathF.Max(ld.Up, ld.Down);
         var local = Vector3.Transform(shoulder - b.Pos, Quaternion.Conjugate(b.Rot)); // (the shoulder in the body's frame: a cheap cut for parts on it)
         for (var i = 0; i < b.PartCount && n < pts.Length; i++)
         {
             if (i == self || b.Parts[i].Broken)
                 continue;
             var d = b.DefOf(i);
-            if (!d.IsPieceRack && !d.IsAssembler && !d.IsPress && !d.IsExtruder && !d.IsPanelFormer && !d.IsRollerTile && !d.IsBakeOven)
+            var dieRack = IsDieRack(d);
+            if (!d.IsPieceRack && !d.IsAssembler && !d.IsPress && !d.IsExtruder && !d.IsPanelFormer && !d.IsRollerTile && !d.IsBakeOven && !dieRack)
                 continue;
             if (d.IsPieceRack && ConstructPads.IsMember(b, i))
                 continue; // (a tile of a bigger pad: its owner tile is the pad's one point)
@@ -223,6 +229,10 @@ public static partial class ConstructLifters
                 half = MathF.Max(MathF.Abs(pd.RackHoldMin.X), MathF.Abs(pd.RackHoldMax.X)) + MathF.Max(MathF.Abs(pd.RackHoldMin.Z), MathF.Abs(pd.RackHoldMax.Z)) + pd.RackHoldMax.Y + 0.5f; // (a pad's owner: its whole rectangle, measured from the tile)
             if (p.Seg == 0 && Vector3.DistanceSquared(p.Pos + Rot24.Apply(p.Rot, (d.BoundsMin + d.BoundsMax) * 0.5f), local) > (far + half) * (far + half))
                 continue; // (a big body's far parts; one on a moving segment is tested whole)
+            if (dieRack || HasDieSlot(d))
+                DiePointsOn(pts, ref n, b, i, d, ld, shoulder, lr); // (a die rack, or a press's die slot: PressDieArm.cs)
+            if (dieRack)
+                continue;
             if (d.IsRollerTile)
             {
                 // A run's end tile with no way on: its pieces wait there for a crane (the Hall Crane picks from a run's end).
@@ -319,6 +329,8 @@ public static partial class ConstructLifters
     private static int PutFor(ConstructWorld world, CLift l, LifterDef ld, Vector3 shoulder, Quaternion lr, ConstructPartDef d, bool storage, int skip, out Vector3 at, bool asNew = true)
     {
         at = default;
+        if (d.IsPressDie)
+            return DiePutFor(world, l, ld, shoulder, lr, d, skip, out at); // (a die goes only to a press that wants it or a die shelf: PressDieArm.cs)
         var lift = WristLift(d);
         var fromPad = skip >= 0 && l.Points![skip].Kind == LiftPointKind.Rack && world.Get(l.Points[skip].Body) is { } sb && l.Points[skip].Part < sb.PartCount && sb.DefOf(l.Points[skip].Part).IsLayDownPad;
         for (var k = 0; k < l.PointN; k++)
@@ -359,8 +371,8 @@ public static partial class ConstructLifters
             ref readonly var pt = ref l.Points![k];
             if (k == skip || !asNew || pt.Kind != LiftPointKind.Rack || RefusedNow(world, l, pt) || world.Get(pt.Body) is not { } b || pt.Part >= b.PartCount || world.StoreOf(b, pt.Part) is not { } st)
                 continue;
-            if (ConstructConveyor.RackCheck(b, pt.Part, st, d) != 0 || !StockTargets.Accepts(world, b, pt.Part, st, d))
-                continue;
+            if (ConstructConveyor.RackCheck(b, pt.Part, st, d) != 0 || !StockTargets.Accepts(world, b, pt.Part, st, d) || ConstructStation.PadEarly(world, b, pt.Part, d))
+                continue; // (never a rover station's pick pad as storage for a piece no step can fit yet: ConstructStation.PadEarly)
             if (!PutSpot(b, pt.Part, st, d, ld, shoulder, lr, lift, out var p))
                 continue;
             var dist = Vector3.DistanceSquared(p, shoulder) - StockTargets.Priority(b, pt.Part) * 1e4f;
@@ -384,6 +396,11 @@ public static partial class ConstructLifters
         if (l.PointN == 0)
         {
             return false; // (the caller sets the idle reason)
+        }
+        if (CarryDie(world, c, l, ld))
+        {
+            l.PointsAt = world.LiftTick - PointEvery; // (a die off or onto a press renumbers its body's parts: look again next time)
+            return true;
         }
         Frame(c, l.Part, ld, out var lp, out var lr, out var shoulder);
         // A run's end takes its turn with the outs: tried first when it comes before every out from where the turn stands (else an
@@ -415,6 +432,8 @@ public static partial class ConstructLifters
                 var d = lo.DefOf(0);
                 if (!zone.Holds(lo, d) || lo.Vel.LengthSquared() > 0.25f || !Carries(ld, d) || !MadeBy(b, pt.Part, d) || PickWhy(world, lo) != null)
                     continue;
+                if (b.DefOf(pt.Part).IsBakeOven && ConstructBakeOven.Keeps(world, b, pt.Part, lo))
+                    continue; // (in an oven's tunnel: its doors shut, or it rolls out to its way out first)
                 Freeform.PartWorld(lo, 0, out var pp, out var pr);
                 var from = pp + Vector3.Transform((d.BoundsMin + d.BoundsMax) * 0.5f, pr);
                 if (!InReach(ld, shoulder, lr, from, WristLift(d), out _))
@@ -499,6 +518,7 @@ public static partial class ConstructLifters
                 if (!slot)
                     from.Y += (d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f + 0.05f;
                 Freeform.PartWorld(b, pt.Part, out _, out var rr);
+                rr *= RackTurn(b, pt.Part, d); // (a piece lying turned on a pad: ConstructRackPack.Turned)
                 if (ds >= 0)
                     StartDirect(world, c, l, ld, lp, lr, d, from, rr, dsc!, dt, dj!, ds); // (a stock piece straight to the station step, not by its pick pad)
                 else
@@ -534,6 +554,9 @@ public static partial class ConstructLifters
             if (!InReach(ld, shoulder, lr, from, WristLift(d), out _))
                 continue;
             var asNew = rider.Health == 255 && rider.Paint == 0;
+            var (dest, tag) = (rider.Dest, rider.Tag);
+            if (tag != 0 && NeverDest(world, b, dest, d) && ConstructConveyor.AskedOf(b, MachineBlocks.Owner(b, b.Routes[run].From), d, out var oid) is >= 0 and var holder)
+                (dest, tag) = (b.Parts[holder].Store, oid); // (sent to a pad it can never lie on, by a world saved before 2026-11-24: the order that asked its maker, as ConstructConveyor.PastBed tags it)
             // A rider bound only for storage (Sean, 2026-11-23: made pieces went to a store and then on to where they were wanted): a want
             // or a hand-off in reach first, the store it was riding to only after.
             var stored = rider.Tag == 0 && (rider.Dest == 0 || ((LogiFlags)rider.Flags & (LogiFlags.Storage | LogiFlags.Overflow)) == LogiFlags.Storage); // (a stock link's refill keeps its way)
@@ -542,12 +565,12 @@ public static partial class ConstructLifters
             if (stored && asNew)
                 to = PutFor(world, l, ld, shoulder, lr, d, storage: false, skip: k, out toAt);
             if (to < 0)
-                to = DestPoint(world, l, ld, shoulder, lr, d, rider.Dest, out toAt);
-            if (to < 0 && asNew && IsLeadPadHandle(world, b.Id, rider.Dest))
-                to = HandOffFor(world, l, ld, shoulder, lr, d, k, out toAt, rider.Dest); // (handed on toward its station's pick pad, out of this lifter's reach)
+                to = DestPoint(world, l, ld, shoulder, lr, d, dest, out toAt);
+            if (to < 0 && asNew && IsLeadPadHandle(world, b.Id, dest))
+                to = HandOffFor(world, l, ld, shoulder, lr, d, k, out toAt, dest); // (handed on toward its station's pick pad, out of this lifter's reach)
             if (to < 0)
                 to = PutFor(world, l, ld, shoulder, lr, d, storage: true, skip: k, out toAt, asNew);
-            var ds = DirectIf(asNew && StoreLike(l, to), world, c, l, ld, shoulder, lr, d, to, out var dsc, out var dt, out var dj, rider.Tag, rider.Dest);
+            var ds = DirectIf(asNew && StoreLike(l, to), world, c, l, ld, shoulder, lr, d, to, out var dsc, out var dt, out var dj, tag, dest);
             if (ds < 0 && to < 0 || ConstructConveyor.TakeRider(world, b, lead, out from, out fromRot, out var health, out var paint) == null)
                 continue;
             l.OutTurn = k + 1;
@@ -561,6 +584,10 @@ public static partial class ConstructLifters
         }
         return false;
     }
+
+    /// <summary>Is store <paramref name="dest"/> a pick pad a piece of kind <paramref name="d"/> can never lie on (<see cref="NeverHolds"/>)? Server; a scan of the body's parts.</summary>
+    private static bool NeverDest(ConstructWorld world, Construct b, ushort dest, ConstructPartDef d) =>
+        ConstructLogistics.PartOfStore(b, dest) is >= 0 and var p && b.DefOf(p).IsLayDownPad && world.StoreOf(b, p) is { } st && NeverHolds(b, p, st, d);
 
     /// <summary>The put point whose store is <paramref name="dest"/> (a rider's destination: a rack, pad, tray or machine's input), when it takes the piece now and is in reach; else -1.</summary>
     private static int DestPoint(ConstructWorld world, CLift l, LifterDef ld, Vector3 shoulder, Quaternion lr, ConstructPartDef d, ushort dest, out Vector3 at)
@@ -597,6 +624,46 @@ public static partial class ConstructLifters
             return k;
         }
         return -1;
+    }
+
+    /// <summary>
+    /// For a check run (--station-check): why lifter <paramref name="part"/> doesn't take loose piece <paramref name="lo"/> off a machine's out:
+    /// the first rule it fails, by the order the carry tries them, or null when it would take it.
+    /// </summary>
+    public static string? OutWhy(ConstructWorld world, Construct c, int part, Construct lo)
+    {
+        if (DefOf(c, part) is not { } ld || Find(world, c.Id, part) is not { Points: not null } l)
+            return "no lifter state";
+        Frame(c, part, ld, out _, out var lr, out var shoulder);
+        var d = lo.DefOf(0);
+        var why = "no out point";
+        for (var k = 0; k < l.PointN; k++)
+        {
+            var pt = l.Points[k];
+            if (pt.Kind != LiftPointKind.Out || world.Get(pt.Body) is not { } b || !PointAt(b, pt, out var outAt))
+                continue;
+            var zone = OutZone.Of(b, pt.Part, outAt);
+            why = !zone.Holds(lo, d) ? $"not in {b.DefOf(pt.Part).Name} {pt.Part}'s out zone" : lo.Vel.LengthSquared() > 0.25f ? "moving" : !Carries(ld, d) ? "can't carry it"
+                : !MadeBy(b, pt.Part, d) ? "not made by it" : PickWhy(world, lo) is { } pw ? pw : null!;
+            if (why != null)
+                continue;
+            Freeform.PartWorld(lo, 0, out var pp, out var pr);
+            var from = pp + Vector3.Transform((d.BoundsMin + d.BoundsMax) * 0.5f, pr);
+            if (!InReach(ld, shoulder, lr, from, WristLift(d), out _))
+            {
+                why = $"out of reach at {from}";
+                continue;
+            }
+            var to = PutFor(world, l, ld, shoulder, lr, d, storage: true, skip: k, out _, true);
+            if (to >= 0)
+                return null;
+            var racks = "";
+            for (var r = 0; r < l.PointN; r++)
+                if (l.Points[r] is { Kind: LiftPointKind.Rack } rp && world.Get(rp.Body) is { } rb && rp.Part < rb.PartCount && world.StoreOf(rb, rp.Part) is { } rst)
+                    racks += $"; {rb.DefOf(rp.Part).Name} {rp.Part}: refused now {RefusedNow(world, l, rp)}, rack check {ConstructConveyor.RackCheck(rb, rp.Part, rst, d)}, accepts {StockTargets.Accepts(world, rb, rp.Part, rst, d)}, spot {PutSpot(rb, rp.Part, rst, d, ld, shoulder, lr, WristLift(d), out _)}";
+            return "nowhere in reach takes it" + racks;
+        }
+        return why;
     }
 
     /// <summary>
@@ -690,10 +757,11 @@ public static partial class ConstructLifters
                 // (an oven's bed: its clear height over the whole bed, ConstructBakeOven.Bed)
                 if (!MachineBlocks.TryOf(b, part, out var oasm) || oasm.W == 0 || !Matrix4x4.Invert(ConstructBakeOven.CoreFrame(b, part), out toCore))
                     return false;
+                // (and on along its way out: a baked part rolls out of the tunnel's far end onto that run, ConstructRollOut.OutOf)
                 var obed = new ConstructBakeOven.Bed(b, oasm);
-                var oo = b.Parts[part].D.BlockOrigin ?? Vector3.Zero;
-                min = new Vector3(oo.X + (obed.X0 - 0.5f) * obed.Cell, obed.Top, oo.Z + (obed.Z0 - 0.5f) * obed.Cell);
-                max = min + new Vector3(obed.W * obed.Cell, MathF.Max(obed.Clear, 0.5f), obed.L * obed.Cell);
+                var a = Vector3.Transform(new Vector3(0, obed.Top, 0), obed.ToCore);
+                var z = Vector3.Transform(new Vector3(obed.Across, obed.Roof, obed.Along + ConstructRollOut.OutReach(b, part)), obed.ToCore);
+                (min, max) = (Vector3.Min(a, z), Vector3.Max(a, z));
                 return true;
             }
             if (ConstructAssembling.FitOf(b, part) is not { Limited: true, W: > 0 } fit || !MachineBlocks.TryOf(b, part, out var asm)
@@ -713,6 +781,14 @@ public static partial class ConstructLifters
             b.Wake();
     }
 
+    /// <summary>How a piece of kind <paramref name="d"/> lies on rack or pad <paramref name="part"/>, in the rack part's frame (<see cref="ConstructRackPack.Turn"/>).</summary>
+    private static Quaternion RackTurn(Construct b, int part, ConstructPartDef d)
+    {
+        var owner = ConstructPads.Owner(b, part);
+        var rd = ConstructPads.RackDef(b, owner);
+        return rd.IsPieceRack ? ConstructRackPack.Turn(rd, d) : Quaternion.Identity;
+    }
+
     /// <summary>A carry begins: <paramref name="from"/> and <paramref name="toAt"/> are the piece's middle in the world.</summary>
     private static void StartCarry(ConstructWorld world, Construct c, CLift l, LifterDef ld, Vector3 lp, Quaternion lr, ConstructPartDef d, byte health, uint paint, Vector3 from, Quaternion fromRot, int to, Vector3 toAt)
     {
@@ -721,7 +797,11 @@ public static partial class ConstructLifters
         var pt = l.Points![to];
         Quaternion toRot = fromRot;
         if (world.Get(pt.Body) is { } tb && pt.Part < tb.PartCount)
+        {
             Freeform.PartWorld(tb, pt.Part, out _, out toRot);
+            if (pt.Kind == LiftPointKind.Rack)
+                toRot *= RackTurn(tb, pt.Part, d); // (it lies turned on a pad too narrow for it as it is: ConstructRackPack.Turned)
+        }
         var hand = HandNow(ld, l);
         l.OrderId = 0; // (phase 7: OrderCarry sets it after, for a hand order's carry)
         l.Def = (ushort)d.Id;
@@ -746,6 +826,8 @@ public static partial class ConstructLifters
     /// <summary>The carry's end: the piece into its point. Refused: another taker in reach, else it waits in the hand (Stuck).</summary>
     private static void Put(ConstructWorld world, IWorldQuery? query, Construct c, CLift l, LifterDef ld)
     {
+        if (l.ToKind == LiftPointKind.DieSlot && PutDieSlot(world, c, l, ld))
+            return; // (a die into a press, the old one changed for it and on its way to a shelf: PressDieArm.cs)
         var d = ConstructParts.Get(l.Def);
         var ok = d != null && world.Get(l.StationBody) is { } b && l.ToPart < b.PartCount && PutPiece(world, query, b, l.ToKind, l.ToPart, l.ToBay, d, l.Health, l.Paint);
         if (ok)
@@ -812,6 +894,8 @@ public static partial class ConstructLifters
             LiftPointKind.Rack or LiftPointKind.Tray => $"the {name}",
             LiftPointKind.PressBay => $"the {name}'s bay {l.ToBay + 1}",
             LiftPointKind.RunStart => $"the start of the {name} run",
+            LiftPointKind.DieSlot => $"the {name}'s die slot",
+            LiftPointKind.DieRack => $"the {name}'s shelf",
             _ => $"the {name}'s Piece in",
         };
     }
@@ -850,8 +934,11 @@ public static partial class ConstructLifters
             case LiftPointKind.RunStart:
                 ok = health == 255 && paint == 0 && PutOnRun(world, b, part, d); // (a run carries a piece as new: a damaged or painted one stays in the hand)
                 break;
+            case LiftPointKind.DieSlot or LiftPointKind.DieRack:
+                ok = PutDie(world, b, kind, part, d); // (PressDieArm.cs)
+                break;
         }
-        if (ok && kind is not (LiftPointKind.Rack or LiftPointKind.Tray or LiftPointKind.RunStart) && world.ChainCount > 0)
+        if (ok && kind is not (LiftPointKind.Rack or LiftPointKind.Tray or LiftPointKind.RunStart or LiftPointKind.DieSlot or LiftPointKind.DieRack) && world.ChainCount > 0)
             ConstructLogisticsPlan.Arrived(world, b, part, 0, d); // (a chained order's input: it counts for its link by kind, as a conveyor's delivery does)
         if (ok)
         {

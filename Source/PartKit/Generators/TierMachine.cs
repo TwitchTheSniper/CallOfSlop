@@ -4,10 +4,9 @@ namespace CallOfSlop.PartKit.Generators;
 
 /// <summary>
 /// The machine look on the tiered buildings (docs/sandbox/constructs/look.md, "Machine look"): what <see cref="MachineLook"/> gives the
-/// Extruders and the Press, put over each tier's own body from <see cref="TierStyle"/>. A line keeps one set of cues at every tier (a
-/// Smelter's charge door, tap hole and smoking stack; a Sawmill's carriage on rails through a turning blade; a Foundry's crucible over
-/// moulds; an Assembler's stroking tool head over its trays), and a higher tier is built up further (tier by build: guard rails, pipework,
-/// cladding, a taller stack cap), its silhouette its own.
+/// Extruders and the Press, put over each tier's own body from <see cref="TierStyle"/>. A line keeps one set of cues at every tier (an
+/// Assembler's stroking tool head over its trays), and a higher tier is built up further (tier by build: guard rails, pipework,
+/// cladding, a taller stack cap), its silhouette its own. (The Smelter, the Foundry and the Sawmill went to the block system: SmelterParts, FoundryParts, SawmillParts.)
 ///
 /// Everything here is a look box in metres, added after the screen is mounted and the body's faces are settled, so no solid box, socket,
 /// port or screen moves. A box that would cover a port, a socket, a bin, a tray, the screen, the aisle or an Assembler's open front is
@@ -74,13 +73,7 @@ public static class TierMachine
             for (var a = 0; a < 3; a++)
                 if (mn[a] < _lo[a] - margin || mx[a] > _hi[a] + margin)
                     return false;
-            if (Name is "Smelter" or "Foundry") // (the aisle across the machine stays walkable)
-            {
-                double r = 0.41, feet = 0.03 * Size;
-                if (Over(mn, mx, [-0.3 * Size - r, feet, 0.1 * Size - r], [0.3 * Size + r, feet + 1.86, 0.1 * Size + r]))
-                    return false;
-            }
-            else if (Name is not "Sawmill" && Over(mn, mx, U(-0.44, 0.05, 0.47), U(0.44, 0.55, 0.6))) // (an Assembler's open front)
+            if (Over(mn, mx, U(-0.44, 0.05, 0.47), U(0.44, 0.55, 0.6))) // (an Assembler's open front)
                 return false;
             if (clearOfDetails && _old.Any(o => Over(mn, mx, o.Min, o.Max, 0.004)))
                 return false;
@@ -150,15 +143,6 @@ public static class TierMachine
             Port(s, p.At, p.Face, p.In);
         switch (s.Name)
         {
-            case "Smelter":
-                Furnace(s, false);
-                break;
-            case "Foundry":
-                Furnace(s, true);
-                break;
-            case "Sawmill":
-                Sawmill(s);
-                break;
             default:
                 Assembler(s);
                 break;
@@ -260,182 +244,6 @@ public static class TierMachine
         (mn[1], mx[1]) = (floor - 0.004, under + 0.003);
         if (MachineLook.D(mn, mx, MachineLook.Base) is { } stand)
             s.Boxes.Add(stand);
-    }
-
-    /// <summary>A dark kick band round a footprint, a little proud.</summary>
-    private static void Kick(Site s, double x0, double x1, double z0, double z1, double y0, double y1)
-    {
-        s.Add([x0 - Thin, y0, z0 - Thin], [x1 + Thin, y1, z0 + 0.002], MachineLook.Base);
-        s.Add([x0 - Thin, y0, z1 - 0.002], [x1 + Thin, y1, z1 + Thin], MachineLook.Base);
-        s.Add([x0 - Thin, y0, z0 + 0.002], [x0 + 0.002, y1, z1 - 0.002], MachineLook.Base);
-        s.Add([x1 - 0.002, y0, z0 + 0.002], [x1 + Thin, y1, z1 - 0.002], MachineLook.Base);
-    }
-
-    /// <summary>A band round the outside of a walled room, at its top (a hopper's white rim).</summary>
-    private static void Rim(Site s, double x0, double x1, double z0, double z1, double y0, double y1, string color, double proud)
-    {
-        s.Add([x0 - proud, y0, z0 - proud], [x1 + proud, y1, z0 + 0.003], color);
-        s.Add([x0 - proud, y0, z1 - 0.003], [x1 + proud, y1, z1 + proud], color);
-        s.Add([x0 - proud, y0, z0 + 0.003], [x0 + 0.003, y1, z1 - 0.003], color);
-        s.Add([x1 - 0.003, y0, z0 + 0.003], [x1 + proud, y1, z1 - 0.003], color);
-    }
-
-    /// <summary>The solid stacks of a furnace: slim, tall, standing above its hopper's walls.</summary>
-    private static List<TB> Stacks(Site s, double wallTop) =>
-        [.. s.Shape.Solid.Where(b => !b.Hidden && b.Max[0] - b.Min[0] < 0.24 && b.Max[2] - b.Min[2] < 0.24 && b.Max[1] - b.Min[1] > 0.1 && b.Max[1] > wallTop + 0.01)];
-
-    // ---- The Smelter and the Foundry: a vessel that is charged at the top, burns, and is tapped at the front across the aisle
-
-    private static void Furnace(Site s, bool foundry)
-    {
-        var t = s.Tier;
-        var (inMin, inMax) = s.Input!.Value;
-        // The hopper: a white rim (the charge goes in here), and from tier 2 a guard rail round it.
-        double hx0 = inMin[0] - s.U(0.045), hx1 = inMax[0] + s.U(0.045), hz0 = inMin[2] - s.U(0.045), hz1 = inMax[2] + s.U(0.045), hTop = inMax[1] + s.U(0.02);
-        var proud = Math.Max(Thin, s.U(0.004));
-        Rim(s, hx0, hx1, hz0, hz1, hTop - s.U(0.035), hTop + 0.004, MachineLook.In, proud);
-        if (t >= 2)
-        {
-            double post = Math.Max(0.03, s.U(0.008)), railY = hTop + s.U(0.07);
-            foreach (var x in new[] { hx0 - proud, hx1 + proud - post })
-                foreach (var z in new[] { hz0 - proud, hz1 + proud - post })
-                    s.Add([x, hTop + 0.006, z], [x + post, railY, z + post], MachineLook.Base, clear: true);
-            s.Add([hx0 - proud + post, railY - post, hz0 - proud + 0.004], [hx1 + proud - post, railY, hz0 - proud + post - 0.004], MachineLook.Accent, clear: true);
-            s.Add([hx0 - proud + post, railY - post, hz1 + proud - post + 0.004], [hx1 + proud - post, railY, hz1 + proud - 0.004], MachineLook.Accent, clear: true);
-        }
-        if (t >= 3) // pipework: a main along the hopper's back with a valve wheel
-        {
-            double r = s.U(0.016), py = hTop - s.U(0.11);
-            s.Add([hx0, py - r, hz0 - proud - 2 * r], [hx1, py + r, hz0 - proud], MachineLook.Steel, "steel", shape: Cylinder("+x"), clear: true);
-            var mx = (hx0 + hx1) / 2;
-            s.Add([mx - 2.2 * r, py - 2.2 * r, hz0 - proud - 2 * r - 0.03], [mx + 2.2 * r, py + 2.2 * r, hz0 - proud - 2 * r + 0.004], MachineLook.Accent, shape: Cylinder("-z"), clear: true);
-        }
-
-        // The stacks: steel collars, a cap and a flue that smokes while the furnace works. A higher tier's cap stands taller.
-        foreach (var k in Stacks(s, hTop / s.Size))
-        {
-            double x0 = s.U(k.Min[0]), x1 = s.U(k.Max[0]), z0 = s.U(k.Min[2]), z1 = s.U(k.Max[2]), y0 = Math.Max(s.U(k.Min[1]), hTop), y1 = s.U(k.Max[1]);
-            var c = Math.Max(Thin, s.U(0.005));
-            var collars = t >= 5 ? 3 : t >= 2 ? 2 : 1;
-            for (var i = 0; i < collars; i++)
-            {
-                var y = y0 + (y1 - y0) * (0.82 - 0.27 * i);
-                s.Add([x0 - c, y, z0 - c], [x1 + c, y + s.U(0.022), z1 + c], MachineLook.Steel, "steel");
-            }
-            var top = s.TopOver(x0, x1, z0, z1);
-            if (top < y1 + 0.02) // (nothing sits on it yet: a cap, taller by the tier)
-            {
-                var capH = s.U(0.012 + 0.006 * t);
-                s.Add([x0 - c * 1.6, y1 + 0.003, z0 - c * 1.6], [x1 + c * 1.6, y1 + 0.003 + capH, z1 + c * 1.6], MachineLook.Base);
-                top = y1 + 0.003 + capH;
-            }
-            double fx = (x1 - x0) * 0.06, fz = (z1 - z0) * 0.06; // (the puffs are as wide as their box)
-            var flue = s.Add([x0 + fx, top - 0.004, z0 + fz], [x1 - fx, top + Math.Max(0.02, s.U(0.008)), z1 - fz], MachineLook.Ink);
-            MachineLook.Work(flue, "smoke");
-        }
-
-        // The mouth across the aisle.
-        var fl0 = s.U(0.02);
-        var mouth = s.Shape.Detail.FirstOrDefault(b => b.Role == "heat");
-        if (mouth is not null && s.Built(mouth, true) is { } m)
-        {
-            double mx0 = C(m, "min", 0), mx1 = C(m, "max", 0), my0 = C(m, "min", 1), my1 = C(m, "max", 1), mz = C(m, "max", 2), mw = mx1 - mx0, mh = my1 - my0, cx = (mx0 + mx1) / 2;
-            if (!foundry)
-            {
-                // A Smelter: the mouth is a dark charge door with two glowing slots and a handle; under it the tap hole glows over a steel spout.
-                var door = new PyDict();
-                foreach (var (key, v) in m)
-                    if (key != "glow")
-                        door[key] = v;
-                door["color"] = MachineLook.Base;
-                door["paintable"] = false;
-                s.Boxes[s.Boxes.IndexOf(m)] = door;
-                foreach (var f in new[] { 0.3, 0.7 })
-                    MachineLook.Work(s.Add([mx0 + mw * (f - 0.14), my0 + mh * 0.62, mz - 0.004], [mx0 + mw * (f + 0.14), my0 + mh * 0.8, mz + Thin], MachineLook.Hot), "glow");
-                s.Add([mx1 - mw * 0.09, my0 + mh * 0.3, mz - 0.004], [mx1 - mw * 0.04, my0 + mh * 0.7, mz + 0.03], MachineLook.Accent);
-                MachineLook.Work(s.Add([cx - mw * 0.16, my0 + mh * 0.1, mz - 0.004], [cx + mw * 0.16, my0 + mh * 0.46, mz + Thin + 0.004], MachineLook.Hot), "glow");
-                s.Add([cx - mw * 0.2, my0 + mh * 0.02, mz - 0.004], [cx + mw * 0.2, my0 + mh * 0.1 - 0.004, mz + 0.06], MachineLook.Steel, "steel");
-                if (t >= 2) // a steel frame round the door
-                {
-                    var f = Math.Max(0.03, mw * 0.03);
-                    s.Add([mx0 - f, my0, mz - 0.006], [mx0 + 0.004, my1 + f, mz + 0.02], MachineLook.Steel, "steel", clear: true);
-                    s.Add([mx1 - 0.004, my0, mz - 0.006], [mx1 + f, my1 + f, mz + 0.02], MachineLook.Steel, "steel", clear: true);
-                }
-            }
-            else
-            {
-                // A Foundry: the mouth glows; a steel crucible hangs in front of it with its melt showing, and pours into a row of moulds.
-                Hot(s, m);
-                var room = (0.1 * s.Size - 0.41 - 0.03 - (mz + 0.01)) / 2; // (it stands out of the recess, short of the aisle)
-                double r = Math.Min(Math.Min(mw * 0.3, s.U(0.042)), room), cy = my0 + mh * 0.5, cz = mz + 0.01 + r;
-                s.Add([cx - r, cy, cz - r], [cx + r, cy + 2 * r, cz + r], MachineLook.Steel, "steel", shape: Cylinder("+y"));
-                MachineLook.Work(s.Add([cx - r * 0.7, cy + 2 * r - 0.006, cz - r * 0.7], [cx + r * 0.7, cy + 2 * r + 0.01, cz + r * 0.7], MachineLook.Hot, shape: Cylinder("+y")), "glow");
-                s.Add([cx - r * 1.5, cy + r * 0.8, cz - 0.02], [cx + r * 1.5, cy + r * 1.2, cz + 0.02], MachineLook.Accent); // (its trunnion bar)
-                MachineLook.Work(s.Add([cx - 0.02, fl0 + s.U(0.043), cz + r * 0.5], [cx + 0.02, cy + 0.004, cz + r * 0.5 + 0.03], MachineLook.Hot), "glow"); // (the pour)
-                var mould = mw * 0.3;
-                for (var i = -1; i <= 1; i++)
-                {
-                    var x = cx + i * mw * 0.34;
-                    s.Add([x - mould / 2, fl0 - 0.004, mz + 0.006], [x + mould / 2, fl0 + s.U(0.045), cz + r * 0.9], MachineLook.Steel, "steel");
-                    MachineLook.Work(s.Add([x - mould * 0.32, fl0 + s.U(0.045) - 0.008, mz + 0.006 + mould * 0.15], [x + mould * 0.32, fl0 + s.U(0.045) + 0.006, cz + r * 0.9 - mould * 0.15], MachineLook.Hot), "glow");
-                }
-            }
-        }
-
-        // The aisle: tread plate to walk on, hazard paint where a player steps in; the tray's rim says out. Cladding on the tray from tier 4.
-        double fl = s.U(0.02), tx = s.U(foundry ? 0.38 : 0.36);
-        s.Add([s.U(-0.44), fl - 0.004, s.U(-0.03)], [s.U(0.44), fl + 0.01, s.U(0.25)], MachineLook.Steel, "tread plate");
-        s.Add([s.U(-0.497), fl - 0.004, s.U(-0.03)], [s.U(-0.44) - 0.003, fl + 0.012, s.U(0.25)], MachineLook.Accent, "hazard paint");
-        s.Add([s.U(0.44) + 0.003, fl - 0.004, s.U(-0.03)], [s.U(0.497), fl + 0.012, s.U(0.25)], MachineLook.Accent, "hazard paint");
-        s.Add([-tx, s.U(0.2), s.U(0.5) - 0.004], [tx, s.U(0.232), s.U(0.5) + Thin], MachineLook.Out, clear: true);
-        if (t >= 4)
-            s.Add([-tx, s.U(0.03), s.U(0.5) - 0.004], [tx, s.U(0.1), s.U(0.5) + Thin], MachineLook.Base, "tread plate", clear: true);
-    }
-
-    // ---- The Sawmill: a log carriage on rails over the in bed, through a blade that turns, planks over the out bed
-
-    private static void Sawmill(Site s)
-    {
-        var t = s.Tier;
-        // The blade turns (the plates TierStyle draws across the frame).
-        foreach (var b in s.Shape.Detail.Where(b => b.Role is "edge" or "stripe" && b.Max[0] - b.Min[0] < 0.05 && b.Max[1] - b.Min[1] > 0.3 && Math.Abs(b.Min[0] + b.Max[0]) < 0.01))
-            if (s.Built(b, true) is { } blade)
-            {
-                var o = new PyDict(blade);
-                if (o.Has("color") && !o.Has("glow"))
-                {
-                    o["color"] = MachineLook.Steel;
-                    o["paintable"] = false;
-                    o["finish"] = "steel";
-                }
-                MachineLook.Work(o, "spin", "+x");
-                s.Boxes[s.Boxes.IndexOf(blade)] = o;
-            }
-        var bedTop = s.Shape.Solid.Where(b => b.Min[0] <= -0.49 && b.Max[0] >= 0.49 && b.Min[2] <= -0.49).Max(b => b.Max[1]);
-        // Rails from the in bed to the out bed, either side of the blade, on sleepers where the beds are low.
-        double ry0 = s.U(Math.Max(bedTop, 0.44) + 0.004), ry1 = ry0 + s.U(0.026);
-        foreach (var x in new[] { -0.105, 0.075 })
-            s.Add([s.U(x), ry0, s.U(-0.492)], [s.U(x + 0.03), ry1, s.U(0.492)], MachineLook.Steel, "steel");
-        if (ry0 - s.U(bedTop) > 0.014)
-            foreach (var (z0, z1) in new[] { (-0.497, -0.443), (-0.157, -0.103), (0.103, 0.157), (0.443, 0.497) })
-                s.Add([s.U(-0.13), s.U(bedTop) - 0.004, s.U(z0)], [s.U(0.13), ry0 - 0.003, s.U(z1)], MachineLook.Base);
-        // The carriage and its log: they feed towards the blade while the mill works.
-        double cy = ry1 + 0.004, feed = s.U(0.1);
-        MachineLook.Work(s.Add([s.U(-0.13), cy, s.U(-0.43)], [s.U(0.13), cy + s.U(0.02), s.U(-0.19)], MachineLook.Accent), "stroke", "+z", feed);
-        MachineLook.Work(s.Add([s.U(-0.05), cy + s.U(0.02) + 0.003, s.U(-0.46)], [s.U(0.05), cy + s.U(0.12) + 0.003, s.U(-0.16)], "#8a6a40", "wood", shape: Cylinder("+z", 10)), "stroke", "+z", feed);
-        // Planks coming off, over the out bed.
-        var planks = t >= 3 ? 3 : 2;
-        for (var i = 0; i < planks; i++)
-            s.Add([s.U(-0.12 + 0.012 * i), cy + s.U(0.022 * i) + 0.002 * i, s.U(0.3 + 0.008 * i)], [s.U(0.12 - 0.012 * i), cy + s.U(0.022 * i + 0.018) + 0.002 * i, s.U(0.47 - 0.008 * i)], "#b89460", "wood");
-        // A dark kick band round the beds; hazard paint on the bed edges by the blade from tier 2; steel cladding on the long sides from tier 4.
-        Kick(s, s.U(-0.5), s.U(0.5), s.U(-0.5), s.U(0.5), s.U(0.02) + 0.004, s.U(0.065));
-        if (t >= 2)
-            foreach (var (z0, z1) in new[] { (-0.157, -0.103), (0.103, 0.157) })
-                foreach (var (x0, x1) in new[] { (-0.44, -0.2), (0.2, 0.44) })
-                    s.Add([s.U(x0), s.U(bedTop) - 0.004, s.U(z0)], [s.U(x1), s.U(bedTop) + 0.012, s.U(z1)], MachineLook.Accent, "hazard paint", clear: true);
-        if (t >= 4)
-            foreach (var z in new[] { -0.5, 0.5 })
-                s.Add([s.U(-0.4), s.U(0.12), s.U(z) - (z < 0 ? Thin : 0.004)], [s.U(0.4), s.U(0.2), s.U(z) + (z < 0 ? 0.004 : Thin)], MachineLook.Steel, "steel", clear: true);
     }
 
     // ---- The Assembler family: a gantry over a bed, a tool head that strokes, trays with an orange lip; the hopper's rim white

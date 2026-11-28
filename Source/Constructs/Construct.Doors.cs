@@ -28,6 +28,7 @@ public struct CDoor
     public float Squash, PrevSquash; // a sprung landing foot's (CDoorDef.SpringTravel): how far its spring is in, metres (server physics: ConstructPhysics.GearFeet)
     public float Shown; // ...and as drawn on this peer (ConstructPhysics.FitGear)
     public bool Touch; // its spring is on the ground
+    public sbyte Pending; // server: a staged door waiting on its group's first stage (CDoorDef.Seq): 1 to open, 2 to shut, 0 none; not saved
 }
 
 public sealed partial class Construct
@@ -43,7 +44,7 @@ public sealed partial class Construct
     public ushort[] DoorLeaves = [];
     public int DoorLeafCount;
     public int DoorDockCount; // docking hatches among them (ConstructDoors.StepDocks)
-    public int DoorMovingCount, DoorWiredCount; // (the server's step looks at a body only while one is above 0)
+    public int DoorMovingCount, DoorWiredCount, DoorPendingCount; // (the server's step looks at a body only while one is above 0)
     public int GearTicks; // server: ticks until a gear key's second half (ConstructDoors.ToggleGear); not saved
     public bool GearOut; // ...and which way it goes: true lowers the legs (after the canopy), false shuts the canopy (after the legs)
     public int GearFootCount; // sprung landing feet among them (CDoorDef.SpringTravel: ConstructPhysics.GearFeet)
@@ -77,7 +78,7 @@ public sealed partial class Construct
                 _doorOld = new CDoor[Doors.Length];
             Array.Copy(Doors, _doorOld, oldCount);
         }
-        DoorCount = DoorLeafCount = DoorMovingCount = DoorWiredCount = DoorDockCount = DoorHeldCount = GearFootCount = 0;
+        DoorCount = DoorLeafCount = DoorMovingCount = DoorWiredCount = DoorPendingCount = DoorDockCount = DoorHeldCount = GearFootCount = 0;
         foreach (var i in Specials)
         {
             ref var p = ref Parts[i];
@@ -124,6 +125,8 @@ public sealed partial class Construct
                 dr.PrevSquash = _doorOld[o].PrevSquash;
                 dr.Shown = _doorOld[o].Shown;
                 dr.Touch = _doorOld[o].Touch;
+                if ((dr.Pending = _doorOld[o].Pending) != 0)
+                    DoorPendingCount++;
             }
             else
             {
@@ -253,6 +256,39 @@ public sealed partial class Construct
             if (hulls.Length == 0 || !ConstructHulls.Covered(d, b))
                 n++;
         return Math.Max(1, n);
+    }
+
+    /// <summary>
+    /// An arm kit's Rail Carriage ran (ArmKit.Track): the riding parts' collider leaves go from where they were last put
+    /// (<see cref="ArmSpec.Applied"/> along <see cref="ArmSpec.AxisBody"/> from where they were built) to <paramref name="slide"/>.
+    /// Their parts keep their places (saves, links and the part tree stay as built); only the leaves move. Costs the tree's depth
+    /// a part; allocates nothing. A leaf that can't move has the collider built again, at home.
+    /// </summary>
+    internal void ArmSlideLeaves(ArmSpec s, float slide)
+    {
+        if (_collider == null || _colliderStale)
+        {
+            s.Applied = 0;
+            return;
+        }
+        if (_collider.Version != s.ColliderVersion || !ReferenceEquals(_collider, s.ColliderOf))
+            (s.Applied, s.ColliderVersion, s.ColliderOf) = (0, _collider.Version, _collider);
+        var from = s.AxisBody * s.Applied;
+        var to = s.AxisBody * slide;
+        foreach (var part in s.Carried)
+        {
+            ref var p = ref Parts[part];
+            if (p.Broken)
+                continue;
+            ReachBounds(part, out var mn, out var mx);
+            if (p.Seg != 0 || FuseRough(part) || MergeOf[part] != 0 || Rides(part) || !_collider.MovePart(part, ColliderLeaves(part), mn + from, mx + from, p.Pos + from, p.Pos + to, 0))
+            {
+                ColliderChanged();
+                s.Applied = 0;
+                return;
+            }
+        }
+        s.Applied = slide;
     }
 
     internal void DoorPartMoved(int part, Vector3 oldMin, Vector3 oldMax, Vector3 oldPos, byte r)

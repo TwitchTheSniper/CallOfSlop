@@ -34,8 +34,8 @@ public enum CActKind : byte
     GrabFreeze, // freeze what the physics gun holds where it is, and let go (protocol 88)
     UnfreezeAll, // u8 everyone (the host only): unfreeze everything this player froze (protocol 88)
     Configure, // u16 body, u8 n, n x u8 part, u8 m, m x (u8 slot, f32 value): the configure tool sets settings (protocol 89)
-    Route, // u16 body, u8 type (protocol 98: the high nibble, a pipe style, is gone), u8 from, u8 from port, u8 parent link, u8 parent segment, 3 x i16 junction (cm), u8 to, u8 to port, u8 nodes, then each: u8 host part, 3 x i16 (cm): a routed link (protocol 90)
-    RouteEdit, // u16 body, u8 op, u8 link, u8 node, u8 its source, u8 its to, 3 x i16 (cm), u8 host: delete, move a node, repair (protocol 90)
+    Route, // u16 body, u8 type (protocol 98: the high nibble, a pipe style, is gone), u8 from, u8 from port, u8 parent link (u16 since protocol 487), u8 parent segment, 3 x i16 junction (cm), u8 to, u8 to port, u8 nodes, then each: u8 host part, 3 x i16 (cm): a routed link (protocol 90)
+    RouteEdit, // u16 body, u8 op, u8 link (u16 since protocol 487), u8 node, u8 its source, u8 its to, 3 x i16 (cm), u8 host: delete, move a node, repair (protocol 90)
     Spawn, // u8 SbSpawnKind, u8 difficulty, u8 SbLoadKind, u8 its value, u8 zombie mix, u32 count, vec aimed spot: a creative spawn (protocol 92; GameSandboxSpawns.cs)
     ClearSpawns, // every spawned bot and zombie goes (protocol 92)
     Snap, // u8 op (0 undo, 1 quick building off, 2 quick building on, 3 pick: then u16 body, u8 part; 4 take a kind: u16 part id): snappy building (protocol 94; GameSandboxSnap.cs)
@@ -62,7 +62,7 @@ public enum CActKind : byte
     Harpoon, // u8 op: 0 cut the line you hold, 1 reel in, 2 stop reeling, 3 tear out the head stuck in you (protocol 148; GameSandboxHarpoon.cs)
     KeyPress, // u16 body, u16 part, u8 key ('0'-'9', 'C', 'E'): a key of a Numpad or Code Lock (protocol 153; LogicInputs.cs)
     PartText, // u16 body, u16 part, u8 slot, text: a sign's message, a lamp bank's labels (protocol 153; LogicText.cs)
-    Loom, // u16 body, u8 links, each u8 route, u16 source, u16 to; u8 points, each u16 host, vec; vec normal: the Loom lays links along one run (protocol 151)
+    Loom, // u16 body, u8 links, each u8 route (u16 since protocol 487), u16 source, u16 to; u8 points, each u16 host, vec; vec normal: the Loom lays links along one run (protocol 151)
     NoCollide, // u16 body, u16 part, u16 body, u16 part, u8 flags (1: the first is its whole piece, 2: the second): the no-collide tool (protocol 154)
     NudgeBegin, // u8 n, n x u16 body, vec pivot: the Nudge tool takes these bodies (protocol 156; GameSandboxNudge.cs)
     NudgeSteer, // vec move, 4 x i16 turn: what the drag asks for now, since it began (protocol 156, unreliable)
@@ -87,7 +87,7 @@ public enum CActKind : byte
     QuarrySkip, // nothing: skip the first Ministry duty, the quarry (protocol 236; GameQuarry.cs)
     MakeEngine, // u16 kW, u8 tier, u8 EngineLayout, u8 EngineBoost, u8 size (255 any), 3 x u16 fit (cm; 0 any), u32 seed: creative, the Engine Kit makes an engine in front of the player (protocol 241; GameSandboxEngines.cs)
     RackDrop, // u16 body, u16 part: Shift+F on a Piece Rack, the kind looked at drops loose over it (protocol 249; ConstructEditsRack.cs)
-    Rider, // u16 body, u8 conveyor, u16 front (cm), u8 1 the physics gun: a piece off a conveyor, into the hands or the beam (protocol 249; ConstructEditsRack.cs)
+    Rider, // u16 body, u8 conveyor (u16 since protocol 487), u16 front (cm), u8 1 the physics gun: a piece off a conveyor, into the hands or the beam (protocol 249; ConstructEditsRack.cs)
     LineRecipe, // u16 body, u16 console, u16 machine, u16 recipe value, u8 flags (1: every machine of its kind on the line): the recipe picker (protocol 250; ProductionLines.SetRecipe)
     CraftOrder, // u16 body, u16 terminal, the order (u8 shape, u64 mask, u16 w, h, l, wall, u8 material, u16 part, u16 count): a Crafting Terminal's order (protocol 254; ConstructCrafting.Place)
     CraftCancel, // u16 body, u16 terminal, u16 order id: cancels it (protocol 254; ConstructCrafting.Cancel)
@@ -99,7 +99,7 @@ public enum CActKind : byte
     CraftNamed, // u16 body, u16 terminal, u16 count, text name: an order for a formed panel by its key at a Crafting Terminal or a Panel Designer (protocol 260; ConstructCrafting.Place)
     PanelDesign, // u8 op (1 keep, 0 drop), text name, text key: a panel design saved to the world's shared list, or dropped from it (protocol 260; PanelDesigns.cs)
     Celebrate, // server -> one client: text title, text name, text line: a moment in the middle of their screen (protocol 274; GameCelebrate.cs)
-    ExtruderSection, // u16 body, u16 machine, u8 profile, u16 width, height, wall (cm), u64 mask: the Extruder's picker sets its section at once (protocol 284; ConstructExtruderPick.cs)
+    ExtruderSection, // u16 body, u16 machine, u8 profile, u16 width, height, wall (cm), u64 mask, u16 cut every (cm), u16 order count, u8 queue: the Extruder's picker sets its section at once (protocol 284, length/count/queue 490; ConstructExtruderPick.cs)
     TakeMade, // a part by PartRef (a made part's key): set down in front of the player from their Tab inventory (protocol 299; docs/sandbox/design/inventory-run-time-parts.md phase 2)
     Lifter, // u16 body, u16 part, u8 LiftOrderOp, u8 order id, the kind (PartRef), u8 count, from and to (u16 body, u16 part, u8 kind, u8 bay): a hand order at a lifter's panel (protocol 312; GameSandboxLifter.cs)
     ErrandDrop, // nothing: drop the errand under way (protocol 314; GameErrands.cs)
@@ -119,6 +119,8 @@ public enum CActKind : byte
     ModControl, // u16 body, u16 part, u8 control (1 eject, 2 lock, 3 gun pull on, 4 off), vec point (body frame): a module socket's controls (protocol 394; ModuleGuide.cs)
     Reactor, // u16 body (the seat's): the seated player shuts that craft's power plants down or starts them (protocol 418; ConstructShutdown.ToggleReactor)
     Thrusters, // u16 body (the seat's): ...its thrusters (protocol 418; ConstructShutdown.ToggleThrusters)
+    SpawnDesign, // u32 bytes, a ship design's JSON: Creative's Designs tab spawns it, inside SpawnPrepare (protocol 471; GameSandboxDesigns.cs)
+    DockDesign, // u16 station body, u16 station part, u16 ship body, u32 bytes, the edited design's JSON: rebuild the docked ship as it (protocol 472; GameSandboxDock.cs)
 }
 
 /// <summary>
@@ -191,6 +193,7 @@ public sealed partial class Game
         SandboxClearBuilds(); // (built weapons go with the match: GameSandboxBench.cs)
         ResetSandboxSpawns(); // (no spawns queued, no spawned zombies: GameSandboxSpawns.cs)
         _vehicleSpawn?.Reset(); // (no faction vehicles on the way: GameSandboxVehicles.cs)
+        SandboxDockReset(); // (nor ships being rebuilt at a dock: GameSandboxDock.cs)
         Crew.Clear(this); // (no crews from the last world: GameCrew.cs)
         MineReset(); // (nor their miners: GameCrewMine.cs)
         CrewFactionsClear(); // (nor standings: GameCrewFactions.cs; a saved world's follow from its Crew section)
@@ -202,13 +205,12 @@ public sealed partial class Game
         _airEscortAt = 0;
         OpeningReset(); // (no beats, no colony yet: GameSandboxOpening.cs)
         ShellResetAll(); // (nobody wears a robot shell: GameRobotShell.cs)
+        if (SandboxOn)
+            BakeKits.Warm(); // (once a process, either peer: the listed kits and every rule kit, here and not on the first bake's or Catalogue's tick)
         if (!IsServer)
             return;
         if (SandboxOn)
-        {
             VehicleKit.VehicleGenJob.Warm(); // (once a process: the first faction vehicle's compile cost here, at the match's start, not on its ticks: VehicleSpawn.cs)
-            BakeKits.Warm(); // (once a process: dressing the listed kits, about 200 ms, here and not on the first bake's tick)
-        }
         if (had || SandboxOn)
         {
             ConstructNet.WriteClear(SbW);
@@ -485,13 +487,36 @@ public sealed partial class Game
         SandboxAidsTick(); // (build stations: GameSandboxAids.cs)
         AllocProfile.Mark("sandbox: spawns, pilots, debris");
         var perf = Perf.Measure(PerfArea.SandboxWorld);
+        var part = Perf.Measure(PerfArea.SwSpawns); // (the F9 window's rows under "Spawns, pilots, debris")
         SandboxSpawnTick(now); // the Spawn category: queued spawns, the spawner parts, spawned zombies (GameSandboxSpawns.cs)
-        _vehicleSpawn?.Tick(); // faction vehicles made at spawn time, a slice a tick (GameSandboxVehicles.cs)
+        part.Dispose();
+        // One build slice a tick (VehicleSpawner.SliceMs), shared: a ship rebuilt at a Ship Docking Station takes its share first
+        // (half while the spawner is busy too: GameSandboxDock.cs), the faction vehicles and big blueprints the rest (GameSandboxVehicles.cs).
+        var dockMs = 0.0;
+        if (_dockJobs.Count > 0)
+            using (Perf.Measure(PerfArea.SwDock))
+                dockMs = SandboxDockTick(_vehicleSpawn is { Pending: > 0 } ? VehicleSpawner.SliceMs / 2 : VehicleSpawner.SliceMs);
+        if (_vehicleSpawn != null)
+        {
+            using var vs = Perf.Measure(PerfArea.SwVehicles);
+            _vehicleSpawn.Budget = Math.Max(VehicleSpawner.SliceMs - dockMs, VehicleSpawner.MinSliceMs);
+            _vehicleSpawn.Tick();
+        }
+        part = Perf.Measure(PerfArea.SwHeld);
         SpawnHeldTick(); // pending spawns of the dead, the gone and the forgotten go (GameSandboxBlueprintGhost.cs)
+        part.Dispose();
+        part = Perf.Measure(PerfArea.SwPilots);
         SandboxPilotsTick(); // bot pilots of AI aircraft (GameSandboxAircraft.cs)
+        part.Dispose();
+        part = Perf.Measure(PerfArea.SwShots);
         SandboxFireFlush(now); // (before the structure: the shots name the gun parts as they were when they fired)
+        part.Dispose();
+        part = Perf.Measure(PerfArea.SwDebris);
         SandboxDebris(now);
+        part.Dispose();
+        part = Perf.Measure(PerfArea.SwFlush);
         SandboxFlush();
+        part.Dispose();
         perf.Dispose();
         perf = Perf.Measure(PerfArea.Colony);
         AllocProfile.Mark("sandbox: colony");
@@ -593,6 +618,16 @@ public sealed partial class Game
     private void SandboxFlush()
     {
         var w = SbW;
+        if (Constructs.ShipDesignsNew.Count > 0)
+        {
+            foreach (var hash in Constructs.ShipDesignsNew)
+                if (!Net.IsOffline && DesignParts.Find(hash) is { } sd)
+                {
+                    DesignParts.Write(w, sd); // (before the bodies that name its elements: DesignParts.cs)
+                    Net.Broadcast(w.Span, PacketReliability.ReliableOrdered);
+                }
+            Constructs.ShipDesignsNew.Clear();
+        }
         if (Constructs.BakedNew.Count > 0)
         {
             foreach (var hash in Constructs.BakedNew)
@@ -617,6 +652,7 @@ public sealed partial class Game
                     _sbLater.Add(id); // (a big body's edits go together: ConstructPatch.cs)
                     continue;
                 }
+                using var sent = Perf.Measure(PerfArea.SwFlushBodies);
                 if (c.Dirty)
                     c.Rebuild();
                 SandboxBroadcastBody(c);
@@ -861,6 +897,13 @@ public sealed partial class Game
             PanelDesigns.Write(w, Constructs); // (the shared panel designs, before any order that names one)
             Net.SendTo(to, w.Span, PacketReliability.ReliableOrdered);
         }
+        DesignParts.NoteInUse(Constructs);
+        foreach (var hash in Constructs.ShipDesigns)
+            if (DesignParts.Find(hash) is { } sd)
+            {
+                DesignParts.Write(w, sd); // (the ship designs, before any body that names one's elements: DesignParts.cs)
+                Net.SendTo(to, w.Span, PacketReliability.ReliableOrdered);
+            }
         BakedParts.NoteInUse(Constructs); // (a baked part brought by a blueprint or another world, which no oven here made)
         foreach (var hash in Constructs.Baked)
             if (BakedParts.Find(hash) is { } bd)
@@ -974,6 +1017,13 @@ public sealed partial class Game
     /// </summary>
     private string? SandboxActGuarded(Player me, ref PacketReader r)
     {
+        // The host's input runs inside RideDrawnPose (the ridden ship at its drawn pose, between ticks), but the server's
+        // checks measure from the player's tick eye: at orbital speed the two are up to a tick's travel apart (7 m at
+        // 470 m/s), so F on a door beside the player said "too far away" (Karl, 2026-11-24). Every host action is judged
+        // at the tick's poses, as a client's is, and the drawn poses come back after.
+        var drawn = _rideDrawn != null;
+        if (drawn)
+            RideTickPose();
         try
         {
             var why = SandboxAct(me, ref r, SandboxNow);
@@ -990,6 +1040,11 @@ public sealed partial class Game
                 CrashLog.Report("sandbox action exception on the host (recovered, the action was refused)", ex);
             }
             return "that didn't work (an error was logged)";
+        }
+        finally
+        {
+            if (drawn)
+                RideDrawnPose();
         }
     }
 
@@ -1247,6 +1302,8 @@ public sealed partial class Game
                     return hoseWhy; // (a hose part: take, plug, unplug or hang back its hose; GameSandboxWorldLinks.cs)
                 if (Constructs.Get(body) is { Loose: true, PartCount: 1 } module && ToolUpgrades.Current.ModuleOf(module.Parts[0].Def) != null)
                     return hands.FitUpgrade(Constructs, p.Id, eye, module); // (a tool upgrade: fitted, ConstructEditsUpgrades.cs)
+                if (Constructs.Get(body) is { } lf && part < lf.PartCount && ConstructRide.LadderOfFoot(lf, part) is var footOf and >= 0)
+                    part = (ushort)footOf; // (a boarding hatch's lowered ladder: F there is F on the ladder it lowers, so it is climbed)
                 if (Constructs.Get(body) is { } lh && part < lh.PartCount && lh.DefOf(part).LadderTop > 0 && !LadderOnShutDoor(lh, part) && ConstructRide.OpenWay(Constructs, lh, part))
                     return ""; // (a ladder in a shaft: its shut deck hatch, belly door or stowed sections open on F, and F again climbs it)
                 if (Constructs.Get(body) is { } lc && part < lc.PartCount && lc.DefOf(part).LadderTop > 0 && !LadderOnShutDoor(lc, part))
@@ -1302,7 +1359,10 @@ public sealed partial class Game
                 var eh = r.U16();
                 var ewall = r.U16();
                 var mask = (ulong)r.U32() | (ulong)r.U32() << 32;
-                return hands.ExtruderSection(Constructs, p.Id, eye, body, machine, new ExtruderPick(profile, ew, eh, ewall, mask), Constructs.Get(body) is { } ec ? SandboxConfigRefusal(ec, p.Id) : null);
+                var elen = r.U16();
+                var ecount = r.U16();
+                var equeue = r.U8() != 0;
+                return hands.ExtruderSection(Constructs, p.Id, eye, body, machine, new ExtruderPick(profile, ew, eh, ewall, mask, elen, ecount), equeue, Constructs.Get(body) is { } ec ? SandboxConfigRefusal(ec, p.Id) : null);
             }
             case CActKind.CraftOrder:
             {
@@ -1413,6 +1473,10 @@ public sealed partial class Game
                 return SandboxSpawnBlueprint(p, r.U16()); // (protocol 227: two bytes, past 255 blueprints)
             case CActKind.SpawnPrepare:
                 return SandboxSpawnPrepareAct(p, ref r, now); // (GameSandboxBlueprintGhost.cs)
+            case CActKind.SpawnDesign:
+                return SandboxSpawnDesign(p, ref r); // (GameSandboxDesigns.cs)
+            case CActKind.DockDesign:
+                return SandboxDockAct(p, ref r); // (a ship rebuilt at a Ship Docking Station: GameSandboxDock.cs)
             case CActKind.SpawnPlace:
             {
                 var token = r.U16();
@@ -1546,7 +1610,7 @@ public sealed partial class Game
             case CActKind.Rider:
             {
                 var body = r.U16();
-                var route = r.U8();
+                var route = r.U16();
                 var at = r.U16();
                 return hands.TakeRider(Constructs, p.Id, eye, p.Yaw, body, route, at, r.U8() != 0);
             }
@@ -1556,7 +1620,7 @@ public sealed partial class Game
                 var ts = r.U8();
                 var from = r.U16();
                 var fromPort = r.U8();
-                var parent = r.U8();
+                var parent = r.U16(); // (CRoute.NoParent: from a part)
                 var parentSeg = r.U16();
                 var junction = ReadCm(ref r);
                 var to = r.U16();
@@ -1576,7 +1640,7 @@ public sealed partial class Game
             {
                 var body = r.U16();
                 var op = r.U8();
-                var route = r.U8();
+                var route = r.U16();
                 var node = r.U16();
                 var source = r.U16();
                 var to = r.U16();
@@ -1595,7 +1659,7 @@ public sealed partial class Game
                 Span<ushort> to = stackalloc ushort[ConstructRoutes.LoomMaxLinks];
                 for (var i = 0; i < links; i++)
                 {
-                    route[i] = r.U8();
+                    route[i] = r.U16();
                     source[i] = r.U16();
                     to[i] = r.U16();
                 }
@@ -1657,7 +1721,7 @@ public sealed partial class Game
                 w.U16(body).U16(part);
                 break;
             case CActKind.Rider:
-                w.U16(body).U8((byte)part).U16(socket).U8(flags);
+                w.U16(body).U16(part).U16(socket).U8(flags); // (protocol 487: the conveyor is a u16)
                 break;
             case CActKind.StoreIn:
             case CActKind.TakeStored:
@@ -1841,11 +1905,11 @@ public sealed partial class Game
     /// Client (or the host itself): the Extruder's picker sets machine <paramref name="machine"/>'s Profile, Width, Height, Pipe wall and (Custom)
     /// cells in one act. The server checks it as a finger on the machine's Recipe button, and the sizes against its die.
     /// </summary>
-    public void SandboxExtruderSection(ushort body, int machine, in ExtruderPick pick)
+    public void SandboxExtruderSection(ushort body, int machine, in ExtruderPick pick, bool queue = false)
     {
         var w = SbW;
         w.Begin(Msg.CAct).U8((byte)CActKind.ExtruderSection).U16(body).U16((ushort)machine).U8(pick.Profile).U16(pick.W).U16(pick.H).U16(pick.Wall)
-            .U32((uint)pick.Mask).U32((uint)(pick.Mask >> 32));
+            .U32((uint)pick.Mask).U32((uint)(pick.Mask >> 32)).U16(pick.L).U16(pick.Count).U8(queue ? (byte)1 : (byte)0);
         if (IsServer)
         {
             if (Local is { } me)
@@ -1929,7 +1993,7 @@ public sealed partial class Game
     {
         var w = SbW;
         w.Reserve(64 + nodes.Length * 8); // (a long link outgrows the usual buffer)
-        w.Begin(Msg.CAct).U8((byte)CActKind.Route).U16(body).U8((byte)type).U16((ushort)from).U8(fromPort).U8((byte)parent).U16((ushort)parentSeg);
+        w.Begin(Msg.CAct).U8((byte)CActKind.Route).U16(body).U8((byte)type).U16((ushort)from).U8(fromPort).U16((ushort)parent).U16((ushort)parentSeg);
         Cm(w, junction).U16((ushort)to).U8(toPort).U16((ushort)nodes.Length);
         foreach (var n in nodes)
             Cm(w.U16(n.Host), n.Pos);
@@ -1942,7 +2006,7 @@ public sealed partial class Game
         var w = SbW;
         w.Begin(Msg.CAct).U8((byte)CActKind.Loom).U16(body).U8((byte)routes.Length);
         for (var i = 0; i < routes.Length; i++)
-            w.U8((byte)routes[i]).U16(sources[i]).U16(tos[i]);
+            w.U16((ushort)routes[i]).U16(sources[i]).U16(tos[i]);
         w.U8((byte)guide.Length);
         foreach (var n in guide)
             Cm(w.U16(n.Host), n.Pos);
@@ -1954,7 +2018,7 @@ public sealed partial class Game
     public void SandboxSendRouteEdit(ushort body, RouteEditOp op, int route, int node, ushort source, ushort to, Vector3 pos = default, ushort host = 0)
     {
         var w = SbW;
-        w.Begin(Msg.CAct).U8((byte)CActKind.RouteEdit).U16(body).U8((byte)op).U8((byte)route).U16((ushort)node).U16(source).U16(to);
+        w.Begin(Msg.CAct).U8((byte)CActKind.RouteEdit).U16(body).U8((byte)op).U16((ushort)route).U16((ushort)node).U16(source).U16(to);
         Cm(w, pos).U16(host);
         SandboxSendBuilt(w);
     }
@@ -1993,13 +2057,9 @@ public sealed partial class Game
         {
             if (Local is { } me)
             {
-                var drawn = _rideDrawn != null;
-                RideTickPose(); // (the server's checks see the tick's pose: GameSandboxRide.cs)
                 var r = new PacketReader(w.Span[1..]);
-                if (SandboxActGuarded(me, ref r) is { } why)
+                if (SandboxActGuarded(me, ref r) is { } why) // (the server's checks see the tick's pose: SandboxActGuarded)
                     SandboxSay(why);
-                if (drawn)
-                    RideDrawnPose();
             }
             return;
         }
@@ -2211,7 +2271,7 @@ public sealed partial class Game
         // (it moved on since the player aimed: a little more reach the faster it goes)
         var slack = !c.MovesNow ? 0 : MathF.Min((c.Vel - p.Sim.Velocity).Length(), 12f) * 0.15f;
         using var body = World.Body(p.Sim); // (a robot shell's size on the rungs)
-        var why = ladder ? ConstructRide.ClimbLadder(ref p.Sim, c, part, World.HeightOf(Stance.Stand), frame: p.FramedRider)
+        var why = ladder ? ConstructRide.ClimbLadder(ref p.Sim, c, part, World.HeightOf(Stance.Stand), frame: p.FramedRider, look: p.Pitch)
             : ConstructRide.GrabOn(ref p.Sim, c, part, World.HeightOf(p.Sim.Stance), slack, frame: p.FramedRider);
         if (why == null)
             Constructs.Events.Add($"player {p.Id} grabbed on to construct {c.Id}");
@@ -2519,6 +2579,7 @@ public sealed partial class Game
             Constructs.NetRenderTick = _clockStarted ? RenderTick - ConstructNet.BodyExtraDelayTicks : double.NaN; // (cj01: bodies drawn on the server's ticks)
             ConstructNet.Blend(Constructs, now, dt);
             ConstructSeal.Step(Constructs, null, ref Constructs._sealTicks, server: false);
+            BakeKits.WarmOnce(); // (a client that joined a running match: its kits made once here, not in its first Catalogue)
             Constructs.LoadStep(server: false); // (the bins' loads as heard: this copy's mass and centre of mass follow the server's)
             ConstructConveyor.ClientStep(Constructs); // (pieces ride on between the server's word: ConstructConveyor.cs)
             SandboxPredictHeld(dt); // (the holder's own piece at the pose their aim asks for: pr01)

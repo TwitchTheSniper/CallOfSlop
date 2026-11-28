@@ -76,6 +76,7 @@ public static partial class ConstructRender
     public struct Flash
     {
         public Vector3 At, Dir;
+        public Vector3 Carry; // m/s: the firing body's speed, so the flash rides with its gun (a ship in orbit)
         public double Born;
         public GunFx Fx;
     }
@@ -157,10 +158,10 @@ public static partial class ConstructRender
         return n;
     }
 
-    public static void AddFlash(Vector3 at, Vector3 dir, double now, GunFx fx)
+    public static void AddFlash(Vector3 at, Vector3 dir, double now, GunFx fx, Vector3 carry = default)
     {
-        Flashes[_flashNext] = new Flash { At = at, Dir = dir, Born = now, Fx = fx };
-        CallOfSlop.Fx.Muzzle(at, dir, fx switch { GunFx.Cannon => 0.7f, GunFx.Rocket => 0.5f, GunFx.Flame => 0.3f, _ => 0.25f });
+        Flashes[_flashNext] = new Flash { At = at, Dir = dir, Carry = carry, Born = now, Fx = fx };
+        CallOfSlop.Fx.Muzzle(at, dir, fx switch { GunFx.Cannon => 0.7f, GunFx.Rocket => 0.5f, GunFx.Flame => 0.3f, _ => 0.25f }, carry);
         _flashNext = (_flashNext + 1) % Flashes.Length;
     }
 
@@ -239,6 +240,8 @@ public static partial class ConstructRender
         _helmetStep = Math.Clamp((float)(Now - _leverDrawnAt), 0, 0.25f) / HelmetSeconds; // (a second pass in the same frame moves nothing)
         _leverDrawnAt = Now;
         LogicDisplays.Sample(world, Now);
+        if (!CameraFeeds.InPass)
+            DesignFrame(gfx, world); // (ship design meshes of bodies gone let go: ConstructRenderDesign.cs)
         GlassCount = 0;
         LastBatchBoxes = LastBatchWalked = 0;
         ShellRigsBegin();
@@ -254,19 +257,26 @@ public static partial class ConstructRender
         var merge = MergeOn && gfx.MergedMeshes; // (static parts as merged meshes: ConstructRenderBatch.cs)
         BeginMergedFrame(gfx);
         var loopT0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var perf = Perf.Measure(PerfArea.CDrawBodies); // (the F9 window's rows under "Constructs (draw)"; off, a bool test)
+        var perBody = Perf.On && !CameraFeeds.InPass; // (each body's draw for the F9 window's costliest bodies: PerfBodies.cs)
         foreach (var c in world.Bodies)
         {
             AllocProfile.Mark("cr: cull, flames"); // (the benchmark's --trace-frame: AllocProfile.cs; off, a bool test)
+            var bt = perBody ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            var n0 = n;
             if (AwayOnly != 0 ? c.Id != AwayOnly : c.SpaceAway != 0)
                 continue; // (phase 6: a ship in another star system is seen only by its own riders, who see nothing else: GameSpaceJump.cs)
             var pos = blendTicks ? Vector3.Lerp(c.PrevPos, c.Pos, alpha) : c.Pos;
             var rot = blendTicks ? Quaternion.Slerp(c.PrevRot, c.Rot, alpha) : c.Rot;
             var level = cull ? CullLevel(cam, c, pos, rot) : 1; // (out of view or far: nothing, or one box: ConstructRenderCull.cs)
             if (Fx.On && (c.ThrustShow > 0 || c.SmokeLevel > 0 || c.BurnerCount > 0 || c.WheelCount > 0 || c.FlameStamp != c.StructStamp || c.FlameCount > 0))
-                EmitFlames(c, Matrix4x4.CreateFromQuaternion(rot) * Matrix4x4.CreateTranslation(pos), pos, rot, cam, blendTicks ? alpha : 1f); // (seen or not: a flame behind the camera is in view next frame)
+                using (Perf.Measure(PerfArea.CBFlames)) // (the F9 window's rows under "Bodies: cull, chunks, parts"; off, a bool test)
+                    EmitFlames(c, Matrix4x4.CreateFromQuaternion(rot) * Matrix4x4.CreateTranslation(pos), pos, rot, cam, blendTicks ? alpha : 1f); // (seen or not: a flame behind the camera is in view next frame)
             if (level == 0)
             {
                 culled++;
+                if (bt != 0)
+                    PerfBodies.Draw(c, bt, 0);
                 continue;
             }
             // The body's frame from the render origin (a ship far out in space: Renderer.SetCameraAt): the position less the
@@ -278,20 +288,39 @@ public static partial class ConstructRender
             if (ModulePullLook.Count > 0 && ModulePullLook.OfBody(c, out var wiggle))
                 body = wiggle * body; // (a module sliding out of its socket under the physics gun's pull shakes: ModulePullLook.cs)
             if (c.ModActive >= 0)
-                EngineFx.Frame(c, origin == Vector3.Zero ? body : rotM * Matrix4x4.CreateTranslation(pos), Now, alpha); // (a modular engine: its crank turns, it shakes, it smokes; seen from afar too)
+                using (Perf.Measure(PerfArea.CBFlames))
+                    EngineFx.Frame(c, origin == Vector3.Zero ? body : rotM * Matrix4x4.CreateTranslation(pos), Now, alpha); // (a modular engine: its crank turns, it shakes, it smokes; seen from afar too)
             gfx.Relative = true;
             if (level == 1 && !CameraFeeds.InPass)
                 PostFx.OfferContact(c, body, Vector3.DistanceSquared(pos, cam)); // (its shadow on the ground under it, after the opaque world: PostFx.Contact.cs)
+            if (c.HasDesign)
+            {
+                using (Perf.Measure(PerfArea.CBDesign))
+                    n += DrawDesignBody(gfx, c, body, blendTicks ? alpha : 1f); // (a ship design's elements: one merged mesh, near or far: ConstructRenderDesign.cs)
+                if (level == 2)
+                {
+                    gfx.Relative = false;
+                    lod++;
+                    if (bt != 0)
+                        PerfBodies.Draw(c, bt, n - n0);
+                    continue;
+                }
+            }
             if (level == 2)
             {
-                n += DrawLod(gfx, c, body);
+                using (Perf.Measure(PerfArea.CBDesign))
+                    n += DrawLod(gfx, c, body);
                 gfx.Relative = false;
                 lod++;
+                if (bt != 0)
+                    PerfBodies.Draw(c, bt, n - n0);
                 continue;
             }
             AllocProfile.Mark("cr: body parts");
             _bodyCut = CutCodeOf(c); // (the surfaces its flush pods sink into open over their pockets: HostCut)
             if (!merge || !DrawMergedBody(gfx, world, c, body, blendTicks ? alpha : 1f, cull, ref n)) // (too few static boxes, or merging off: part by part)
+            {
+                using var unmerged = Perf.Measure(PerfArea.CBParts);
                 for (var i = 0; i < c.PartCount; i++)
                 {
                     HostCut(gfx, c, i);
@@ -299,8 +328,10 @@ public static partial class ConstructRender
                     if (c.Parts[i].Store != 0)
                         n += DrawStored(gfx, world, c, i, body, blendTicks ? alpha : 1f);
                 }
+            }
             gfx.CutCode = _glassCut = _bodyCut = 0;
             AllocProfile.Mark("cr: panels, volumes, wheel");
+            var panels = Perf.Measure(PerfArea.CBPanels);
             if (c.PanelParts.Length > 0 && !CameraFeeds.InPass)
                 PanelRender.Gather(gfx, world, c, body, blendTicks ? alpha : 1f, cull ? _planes : default, Now); // (display panels near the eye and facing it)
             if (c.HasLogic || c.HasVolumeStore)
@@ -323,28 +354,46 @@ public static partial class ConstructRender
             }
             gfx.Relative = false;
             n += DrawWheel(gfx, c, alpha, blendTicks); // (from the seat's world pose)
+            panels.Dispose();
+            if (bt != 0)
+                PerfBodies.Draw(c, bt, n - n0);
         }
+        perf.Dispose();
         AllocProfile.Mark("cr: flush");
         var loopT1 = System.Diagnostics.Stopwatch.GetTimestamp();
+        perf = Perf.Measure(PerfArea.CDrawFlush);
         FlushMerged(gfx);
         gfx.EndBatch();
         QueryMerged(gfx); // (each queued chunk's box against what was just drawn: next frame draws it only if any of it showed, ConstructRenderOcclusion.cs)
+        perf.Dispose();
+        perf = Perf.Measure(PerfArea.CDrawLinks);
         LoopMs += System.Diagnostics.Stopwatch.GetElapsedTime(loopT0, loopT1).TotalMilliseconds;
         FlushMs += System.Diagnostics.Stopwatch.GetElapsedTime(loopT1).TotalMilliseconds;
         AllocProfile.Mark("cr: sweep, links, tracks, routes, panels");
+        var link = Perf.Measure(PerfArea.CLSweep); // (the F9 window's rows under "Links, tracks, legs, ropes, panels")
         BatchSweep(gfx, world);
         LastCulled = culled;
         LastLod = lod;
         LastStored = LastStoredCount;
         LastStoredCount = 0;
         n += DrawCouplings(gfx, world, alpha, blendTicks);
+        link.Dispose();
+        link = Perf.Measure(PerfArea.CLTracks);
         n += DrawTracks(gfx, world, alpha, blendTicks); // (tracks: links running round their wheels; instanced)
+        link.Dispose();
+        link = Perf.Measure(PerfArea.CLLegs);
         n += DrawLegs(gfx, world, alpha, blendTicks); // (walker legs, posed by IK: ConstructRenderLegs.cs)
+        link.Dispose();
+        link = Perf.Measure(PerfArea.CLRoutes);
         RouteRender.Draw(gfx, world, alpha, blendTicks); // (routed links: cables, pipes, shafts, chutes; instanced)
         n += RouteRender.LastSegments;
+        link.Dispose();
+        link = Perf.Measure(PerfArea.CLRopes);
         n += ConnectorRender.Draw(gfx, world, alpha, blendTicks); // (ropes and springs)
         n += DrawShells(gfx, world, alpha); // (artillery in the air and the gunner's marker)
         n += WorldLinkRender.Draw(gfx, world); // (world links across the ground, hoses off their reels: board item wl01)
+        link.Dispose();
+        link = Perf.Measure(PerfArea.CLPanels);
         if (!CameraFeeds.InPass)
             PanelRender.Flush(gfx); // (the display panels of everything above, one draw: PanelRender.cs)
         // Muzzle flashes (unlit, bright, a few frames).
@@ -355,10 +404,12 @@ public static partial class ConstructRender
             if (f.Born <= 0 || age < 0 || age > FlashSeconds)
                 continue;
             var size = f.Fx switch { GunFx.Cannon => 0.55f, GunFx.Rocket => 0.4f, GunFx.Flame => 0.35f, _ => 0.22f } * (1f - (float)(age / FlashSeconds) * 0.5f);
-            gfx.Draw(Matrix4x4.CreateScale(size * 0.6f, size * 0.6f, size) * Basis(f.Dir) * Matrix4x4.CreateTranslation(f.At + f.Dir * size * 0.5f), new Vector3(1f, 0.8f, 0.35f), 0.9f, mode: 2);
+            gfx.Draw(Matrix4x4.CreateScale(size * 0.6f, size * 0.6f, size) * Basis(f.Dir) * Matrix4x4.CreateTranslation(f.At + f.Carry * (float)age + f.Dir * size * 0.5f), new Vector3(1f, 0.8f, 0.35f), 0.9f, mode: 2);
             n++;
         }
         LastBoxes = n;
+        link.Dispose();
+        perf.Dispose();
         AllocProfile.Stop();
     }
 
@@ -524,8 +575,12 @@ public static partial class ConstructRender
             return 0; // (on a leg segment: drawn there, ConstructRenderLegs.cs)
         ref var p = ref c.Parts[i];
         var d = p.D;
+        if ((d.ArmPiece != ArmPieceKind.None || d.Lifter != null) && ArmKit.Drawn(c, i))
+            return 0; // (a live arm's chain piece, or a part riding its Rail Carriage: LifterRender poses it, ArmKit.cs)
         if (d.ModPart != ModPart.None && ModuleSockets.HiddenLook(c, i))
             return 0; // (a socket connector set hidden: Hide connector, ModuleSockets.HiddenLook)
+        if (d.BlockRole == BlockRole.Block && ConstructPress.Covered(c, i))
+            return 0; // (a cell of a Press's bed: its Core draws the press over it, ConstructRenderPress.cs)
         // A merged receiver (ConstructMerge.cs): its lead draws it N times bigger; the other members aren't drawn.
         var mergeScale = 0f;
         var mergeOrigin = Vector3.Zero;
@@ -642,8 +697,9 @@ public static partial class ConstructRender
             DrawNeedle(gfx, d, p, Matrix4x4.CreateFromQuaternion(Rot24.Quat(p.Rot)) * Matrix4x4.CreateTranslation(p.Pos) * seg * body);
             drawn += 2;
         }
-        // A piston's rod, from its base up to where its leaf has slid to.
-        if (d.Role == PartRole.Joint && d.JointType == JointType.Piston && !d.IsRail && c.JointOf(i) is var pj and >= 0 && c.Joints[pj].Angle > 0.01f)
+        // A piston's rod, from its base up to where its leaf has slid to. Not a ship design's hidden rams (a lift platform's, a lift's
+        // spans): the design draws its own rams, and the rod stood as a white post in the middle of the platform (Karl, 2026-11-27).
+        if (d.Role == PartRole.Joint && d.JointType == JointType.Piston && !d.IsRail && c.JointOf(i) is var pj and >= 0 && c.Joints[pj].Angle > 0.01f && !DesignParts.IsDesign(d))
         {
             ref var jt = ref c.Joints[pj];
             var ext = float.Lerp(jt.PrevAngle, jt.Angle, alpha);
@@ -693,11 +749,12 @@ public static partial class ConstructRender
             : d.IsRollerTile || d.IsTurntable ? d.HasWork && !p.Broken && RollerRuns.Moving(c, i) // (a Roller Tile's rollers turn while a piece rides its run, a turntable's disc while one crosses: drawing 23)
             : workPart >= 0 && !p.Broken && world.StoreOf(c, workPart) is { } workStore && ProductionLines.Working(world, c, workPart, workStore, Now); // (a machine at work: its "work" boxes move, glow and smoke)
         _workCore = workPart; // (a Bed Block's pins read their Core's bed and order: ConstructPanelFormer.PinLift)
+        var drive = DriveLooks(d) && !p.Broken && DrivePrepare(gfx, c, i, d, seg * body); // (a bell and its engine's pieces show the burn: ConstructRender.DriveFx.cs)
         // A Press Core has no work boxes of its own (Sean 2026-11-23: no clamshell on the control module), so its store is read here.
-        var pressStore = d.IsPress && d.BlockRole == BlockRole.Core && !p.Broken ? world.StoreOf(c, i) : null;
-        if (pressStore != null)
+        var pressStore = d.IsPress && d.BlockRole == BlockRole.Core && !p.Broken ? world.StoreOf(c, i) ?? IdlePress : null; // (a body with no store, a ghost or a preview, draws its lid at rest: its bed cells draw nothing of their own, ConstructPress.Covered)
+        if (pressStore != null && pressStore != IdlePress)
             ConstructPress.StrokeUpdate(c, i, pressStore, Now); // (this peer's note of the stroke: when it began, what it presses and makes)
-        var pressWorking = pressStore != null && ProductionLines.Working(world, c, i, pressStore, Now);
+        var pressWorking = pressStore != null && pressStore != IdlePress && ProductionLines.Working(world, c, i, pressStore, Now);
         _pieceCm = working && d.HasPieceWork && c.Parts[workPart].D.IsExtruder ? ConstructExtruder.PieceCm(c, workPart) : 0; // (its rams and shear move by the piece on its die)
         _hubRise = d.HasHubSlide ? ConstructExtruder.HubRise(c, i) : 0; // (a Grow Former's hub stands raised on its slide while a piece is on it, working or not)
         var laserTip = Vector3.Zero;
@@ -718,14 +775,8 @@ public static partial class ConstructRender
         var seams = d.HasSeams && i < c.BlockJoined.Length ? c.BlockJoined[i] : (byte)0;
         var boxSlots = hideSlots != 0 ? ConstructGantry.BoxSlots(d) : null;
         var frame = d.HasMiddle && ModuleSockets.FrameLook(c, i); // (an Opening socket's plate, or the plug on one: a frame with a hole)
-        ConstructPress.ShellPose shellPose = default;
-        var shellOn = d.BlockRole == BlockRole.Block && ConstructPress.Shell(c, i, out shellPose); // (a Press's wall block: a clamshell segment, swung about its hinge: ConstructPressShells.cs)
-        var shellStore = shellOn && !c.Parts[shellPose.Core].Broken ? world.StoreOf(c, shellPose.Core) : null;
-        if (shellStore != null)
-            ConstructPress.StrokeUpdate(c, shellPose.Core, shellStore, Now); // (once a frame per press: the Core may be culled while its housings show)
-        var dieOpen = shellStore != null
-            ? ConstructPress.DieOpen(shellStore, shellPose.Index, Now, ProductionLines.Working(world, c, shellPose.Core, shellStore, Now), out _)
-            : 1f; // (its round die's swing: stowed open, closing on the blank, shut while it is pressed, opening on the new part)
+        var swing = Matrix4x4.Identity;
+        var swung = !p.Broken && GimbalTurn(c, SwingThruster(c, i, d), out swing); // (a bell on its gimbal, swung as the host steers it: whole, about its mount)
         for (var b = 0; b < d.Boxes.Length; b++)
         {
             ref readonly var box = ref d.Boxes[b];
@@ -786,6 +837,10 @@ public static partial class ConstructRender
                 model = rig.Model(in box, in p, model);
             if (working && box.Work != BoxWork.None)
                 WorkMove(gfx, c, in box, in p, centre, seg * body, ref model);
+            else if (drive)
+                DriveMove(c, in box, in p, d, centre, ref model);
+            if (swung)
+                model *= swing;
             if (_hubRise > 0 && box.RigTravel > 0 && box.Work is BoxWork.Slide or BoxWork.Spin)
                 model *= Matrix4x4.CreateTranslation(Rot24.Apply(p.Rot, Vector3.UnitY) * MathF.Min(_hubRise, box.RigTravel)); // (the hub's carriage and its chuck ride up the slide, up to their travel)
             if (box.Fence && routerOn && routerFence != 0)
@@ -811,7 +866,9 @@ public static partial class ConstructRender
                 gfx.Draw(model, !p.Broken && (p.Out >= 0.5f) == (box.Shows == 1) ? box.Color : box.Color * (0.18f * shade), opacity, mode: 2, shape: box.Shape); // (a switch's state lamp: lit in its colour while on, or while off, dark otherwise)
             else if (box.Way != 0 && routerOn && (routerStuck ? MathF.Sin((float)Now * MathF.Tau * 3f) > 0 : routerWay == box.Way))
                 gfx.Draw(model, routerStuck ? RouterStuck : routerState == 2 ? RouterStore : RouterOrder, opacity, mode: 2, shape: box.Shape); // (its way lit: orange to an order, white to storage; every way blinking red while a piece is stuck)
-            else if (box.Work is BoxWork.Glow or BoxWork.Beam && working)
+            else if (drive && box.Work is BoxWork.Glow or BoxWork.Chase && DriveColour(c, i, in box) is { } driveGlow)
+                gfx.Draw(model, driveGlow, opacity, mode: 2, shape: box.Shape); // (a drive's coil, throat or ring lamp, by the burn)
+            else if ((box.Work is BoxWork.Glow or BoxWork.Beam || box.Work == BoxWork.Hinge && Vector3.DistanceSquared(box.Color, HingeMelt) < 1e-4f) && working) // (and a tipping crucible's melt: a "hinge" box in the machines' dull hot colour)
                 gfx.Draw(model, WorkHot * (0.85f + 0.15f * MathF.Sin((float)Now * 5f + i)), opacity, mode: 2, shape: box.Shape); // (a hot die, bright while the machine runs; its own dull colour otherwise)
             else if (box.Glow)
                 gfx.Draw(model, box.Color * shade, opacity, mode: 2, shape: box.Shape); // (a box that always glows, "glow" in the part file)
@@ -827,26 +884,27 @@ public static partial class ConstructRender
         }
         if (d.IsLaserCutter && world.StoreOf(c, i) is { OnBed: true } bedStore && ConstructLaserCutter.BlankOnBed(c, i, bedStore, out var blank, out var blankRot, out var blankAt))
             drawn += DrawBlank(gfx, blank, blankRot, blankAt, in p, seg * body, shade, opacity); // (a Laser Cutter's blank lying on its bed while it is cut)
-        else if (d.IsPanelFormer && !d.IsLaserCutter && world.StoreOf(c, i) is { OnBed: true } formStore && ConstructPanelFormer.BedLook(c, i, formStore, Now, out var sheet, out var sheetRot, out var sheetAt))
-            drawn += DrawBlank(gfx, sheet, sheetRot, sheetAt, in p, seg * body, shade, opacity); // (a Panel Former's blank on its bed, flat; the panel over the pins once they have set)
+        else if (d.IsPanelFormer && !d.IsLaserCutter && world.StoreOf(c, i) is { OnBed: true } formStore && ConstructPanelFormer.BedLook(c, i, formStore, Now, out var sheet, out var sheetRot, out var sheetAt, out var squash))
+            drawn += DrawBlank(gfx, sheet, sheetRot, sheetAt, in p, seg * body, shade, opacity, squash); // (a Panel Former's blank on its bed, flat; the panel stretched over the rising die)
         if ((fitted & ~offSlots) != 0)
             drawn += DrawFitted(gfx, c, i, d, fitted & ~offSlots, seg * body, shade, wear, opacity);
-        if (shellOn && shellPose.Top && shellPose.Gap > 0.05f)
-            drawn += DrawShellDie(gfx, in shellPose, dieOpen, ConstructPress.DieIn(c, shellPose.Core) is var fittedDie and >= 0 ? c.Parts[fittedDie].D : null,
-                seg * body, shade, opacity);
-        else if (d.IsPress && d.BlockRole == BlockRole.Core && pressStore != null && PressBed(c, i, d, pressStore, pressWorking, out var onBed, out var bedAt))
-            drawn += DrawBlank(gfx, onBed, 0, bedAt, in p, seg * body, shade, opacity); // (the blank on the bed under the open dies, then the part they made)
+        if (d.IsPress && d.BlockRole == BlockRole.Core && pressStore != null)
+            drawn += DrawPressLid(gfx, c, i, pressStore, pressWorking, seg * body, shade, opacity); // (a press with a bed: the swing-lid press over it, ConstructRenderPress.cs)
         return drawn;
     }
 
     /// <summary>A part lying on a machine (a Laser Cutter's blank): its drawn boxes, turned by <paramref name="rot"/>, its origin at <paramref name="at"/> in the machine's frame.</summary>
-    private static int DrawBlank(Renderer gfx, ConstructPartDef d, byte rot, Vector3 at, in CPart p, in Matrix4x4 onBody, float shade, float opacity)
+    private static int DrawBlank(Renderer gfx, ConstructPartDef d, byte rot, Vector3 at, in CPart p, in Matrix4x4 onBody, float shade, float opacity) =>
+        DrawBlank(gfx, d, rot, at, in p, in onBody, shade, opacity, Matrix4x4.Identity);
+
+    /// <summary>The same, <paramref name="squash"/> (the machine's frame) applied first: a Panel Former's panel stretched over its rising die.</summary>
+    private static int DrawBlank(Renderer gfx, ConstructPartDef d, byte rot, Vector3 at, in CPart p, in Matrix4x4 onBody, float shade, float opacity, Matrix4x4 squash)
     {
-        var frame = Matrix4x4.CreateFromQuaternion(Rot24.Quat(p.Rot)) * Matrix4x4.CreateTranslation(p.Pos) * onBody;
+        var frame = squash * Matrix4x4.CreateFromQuaternion(Rot24.Quat(p.Rot)) * Matrix4x4.CreateTranslation(p.Pos) * onBody;
         var drawn = 0;
         foreach (ref readonly var box in d.Boxes.AsSpan())
         {
-            if (box.Hidden || box.Bare)
+            if (box.Hidden || box.Bare || box.MergedOnly)
                 continue;
             gfx.Draw(box.Model(rot, at + Rot24.Apply(rot, box.Center)) * frame, box.Color * shade, opacity, mode: 0, shape: box.Shape);
             drawn++;
@@ -877,90 +935,8 @@ public static partial class ConstructRender
         return drawn;
     }
 
-    private static readonly Vector3 DieSteel = new(0.46f, 0.48f, 0.51f), DieEdge = new(0.82f, 0.16f, 0.12f);
-    private static readonly ushort DieShape = PartShapes.For(new PartBox { Shape = "arc", Size = Vector3.One, Inner = 0, Angle = 90, Dir = 45, Segments = 8 });
-    private const float DieLinerInner = 0.95f; // (a die's liner: a ring the same quarter, its inner radius this share of its outer, hidden inside the die)
-    private static readonly ushort DieLinerShape = PartShapes.For(new PartBox { Shape = "arc", Size = Vector3.One, Inner = DieLinerInner, Angle = 90, Dir = 45, Segments = 8 });
-
-    /// <summary>
-    /// A Press housing's round die (Sean, 2026-11-23): a solid quarter round turning about its own centre, the top of the housing's inner
-    /// edge, its radius over the bed. Shut, it reaches down that face to the bed and in to the bed's centre line, where the other side's
-    /// point meets it, its curved face down over the blank (an arch); turned <paramref name="open"/> of the way, it rolls down and out
-    /// into its housing. The fitted die (<paramref name="die"/>) lines the curved face in its colours, so a bigger press shows a bigger
-    /// die; a red strip marks the point. Drawn only: the housing's cell is the collider.
-    /// </summary>
-    private static int DrawShellDie(Renderer gfx, in ConstructPress.ShellPose s, float open, ConstructPartDef? die, in Matrix4x4 onBody, float shade, float opacity)
-    {
-        var r = s.Gap - 0.008f; // (its point 3 mm short of the centre line; its foot 4 mm over the bed; open, within its housing)
-        var centre = s.Hinge - s.Out * 0.005f + s.Up * (r + 0.004f); // (5 mm in front of the housing's face: its flat side never lies on it)
-        var turn = open <= 0 ? Matrix4x4.Identity
-            : Matrix4x4.CreateTranslation(-centre) * Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(s.Axis), -open * MathF.PI * 0.5f) * Matrix4x4.CreateTranslation(centre);
-        var m = turn * onBody;
-        var along = Vector3.Dot(Vector3.Cross(s.Along, s.Up), s.Out) < 0 ? -s.Along : s.Along; // (handed: a mirrored model turns its faces inside out)
-        var len = s.Cell - 0.02f; // (its ends 7 mm inside its housing's)
-        gfx.Draw(Quarter(along, s.Up, s.Out, centre, len, r - (die != null ? 0.045f : 0)) * m, DieSteel * shade, opacity, mode: 0, shape: DieShape); // (with a die, its liner makes up the radius)
-        gfx.Draw(Matrix4x4.CreateScale(len - 0.02f, 0.05f, 0.06f) * Basis(along, s.Up, s.Out, centre - s.Out * (r - 0.03f) + s.Up * 0.029f) * m, DieEdge * shade, opacity); // (its point: on its flat top, 4 mm proud)
-        if (die == null)
-            return 2;
-        // The die's colours on the curved face: its biggest box's as a liner the whole length, the colour least like it (its insert) as
-        // a band down the middle, standing a little proud of the liner.
-        Vector3 baseColour = DieSteel, insert = DieSteel;
-        float most = -1, far = -1;
-        foreach (ref readonly var box in die.Boxes.AsSpan())
-        {
-            if (box.Hidden || box.Bare)
-                continue;
-            var v = box.Half.X * box.Half.Y * box.Half.Z;
-            if (v > most)
-                (most, baseColour) = (v, box.Color);
-        }
-        foreach (ref readonly var box in die.Boxes.AsSpan())
-        {
-            if (box.Hidden || box.Bare)
-                continue;
-            var d = Vector3.DistanceSquared(box.Color, baseColour);
-            if (d > far)
-                (far, insert) = (d, box.Color);
-        }
-        // (the rings' flat ends sit 3 and 6 mm inside the steel's: no shared planes)
-        gfx.Draw(Quarter(along, s.Up, s.Out, centre - (s.Up + s.Out) * 0.003f, len - 0.01f, r - 0.015f) * m, baseColour * shade, opacity, mode: 0, shape: DieLinerShape);
-        gfx.Draw(Quarter(along, s.Up, s.Out, centre - (s.Up + s.Out) * 0.006f, len * 0.7f, r) * m, insert * shade, opacity, mode: 0, shape: DieLinerShape);
-        return 4;
-    }
-
-    /// <summary>A frame with these axes (unit length) and origin.</summary>
-    private static Matrix4x4 Basis(Vector3 x, Vector3 y, Vector3 z, Vector3 at) => new(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, at.X, at.Y, at.Z, 1);
-
-    /// <summary>A quarter round's model (DieShape's arc: down and in from its centre), <paramref name="radius"/> about <paramref name="centre"/>.</summary>
-    private static Matrix4x4 Quarter(Vector3 along, Vector3 up, Vector3 @out, Vector3 centre, float len, float radius)
-    {
-        var at = centre - (up + @out) * (radius * 0.5f);
-        return new Matrix4x4(
-            along.X * len, along.Y * len, along.Z * len, 0,
-            up.X * radius, up.Y * radius, up.Z * radius, 0,
-            @out.X * radius, @out.Y * radius, @out.Z * radius, 0,
-            at.X, at.Y, at.Z, 1);
-    }
-
-    /// <summary>What a Press shows on its bed now (<see cref="ConstructPress.DieOpen"/> of its last segment, the last to shut and open) and where, in the Core's own frame.</summary>
-    private static bool PressBed(Construct c, int core, ConstructPartDef d, CStore st, bool working, out ConstructPartDef what, out Vector3 at)
-    {
-        (what, at) = (null!, default);
-        if (!MachineBlocks.TryOf(c, core, out var asm) || asm.W == 0 || asm.L < 3)
-            return false;
-        ConstructPress.DieOpen(st, Math.Min(asm.W - 1, ConstructPress.RippleMax), Now, working, out var show);
-        var def = show == ConstructPress.BedShow.Blank ? st.StrokeBlank : show == ConstructPress.BedShow.Made ? (working ? st.StrokeLast : st.StrokeMade) : null; // (back to back, the dies open on the last stroke's part)
-        if (def == null)
-            return false;
-        what = def;
-        var o = d.BlockOrigin ?? (d.BoundsMin + d.BoundsMax) * 0.5f;
-        var foot = (def.BoundsMin + def.BoundsMax) * 0.5f;
-        foot.Y = def.BoundsMin.Y;
-        at = new Vector3(o.X + (asm.X0 + (asm.W - 1) * 0.5f) * d.BlockCell, o.Y + (asm.LowBed ? RollerRuns.RunY + ConstructConveyor.BedTop - 0.5f * d.BlockCell - 0.006f : 0.5f * d.BlockCell) + 0.006f, o.Z + (asm.Z0 + (asm.L - 1) * 0.5f) * d.BlockCell) - foot;
-        return true;
-    }
-
     private static readonly Vector3 WorkHot = new(1f, 0.5f, 0.12f);
+    private static readonly Vector3 HingeMelt = new(0x5a / 255f, 0x24 / 255f, 0x14 / 255f); // (MachineLook.Hot: a die's or a melt's colour at rest)
     private static readonly Vector3 RouterOrder = new(1f, 0.5f, 0.1f), RouterStore = new(0.95f, 0.95f, 0.9f), RouterStuck = new(1f, 0.12f, 0.08f);
 
     /// <summary>A "work" box of a machine that runs (<see cref="BoxWork"/>): a spin about its own centre, a ram.s stroke, a stack.s puffs. <paramref name="model"/> is in the body frame.</summary>
@@ -1003,21 +979,43 @@ public static partial class ConstructRender
             case BoxWork.Spin:
                 model = model * Matrix4x4.CreateTranslation(-centre) * Matrix4x4.CreateFromAxisAngle(axis, (float)(Now * 2.4 % Math.Tau)) * Matrix4x4.CreateTranslation(centre);
                 break;
+            case BoxWork.Stroke when _workCore >= 0 && _workCore < c.PartCount && SawmillWorks.Is(c.Parts[_workCore].D):
+            {
+                // A lone Saw Block's carriage and log, on its square's own clock (SawmillWorks.CarriageShare at n 1, as SawmillRender's
+                // merged mills): its boxes are drawn at the stroke's end (share 1) and stroke back along their axis by the travel.
+                ref readonly var core = ref c.Parts[_workCore];
+                var cd = core.D;
+                var rel = Rot24.Apply(Rot24.Inverse(core.Rot), p.Pos - core.Pos) - (cd.BlockOrigin ?? Vector3.Zero);
+                var share = SawmillWorks.CarriageShare(Now, 1, (int)MathF.Round(rel.X / cd.BlockCell), (int)MathF.Round(rel.Z / cd.BlockCell), out _);
+                model *= Matrix4x4.CreateTranslation(axis * (box.RigTravel * (1f - share)));
+                break;
+            }
             case BoxWork.Stroke:
                 var at = (float)(Now * 0.8 % 1.0); // (down fast, up slowly: a press.s stroke)
                 model *= Matrix4x4.CreateTranslation(axis * (box.RigTravel * (at < 0.25f ? at * 4f : (1f - at) / 0.75f)));
                 break;
+            case BoxWork.Hinge when _workCore >= 0 && _workCore < c.PartCount && FoundryWorks.Is(c.Parts[_workCore].D):
+            {
+                // A lone Crucible Block's crucible, tipped toward the front on its square's own clock (FoundryWorks.TiltShare, as FoundryRender's pours):
+                // about the line through its "pivot" across the part's up and the "axis" it opens toward.
+                ref readonly var core = ref c.Parts[_workCore];
+                var cd = core.D;
+                var rel = Rot24.Apply(Rot24.Inverse(core.Rot), p.Pos - core.Pos) - (cd.BlockOrigin ?? Vector3.Zero);
+                var share = FoundryWorks.TiltShare(Now, 1, (int)MathF.Round(rel.X / cd.BlockCell), (int)MathF.Round(rel.Z / cd.BlockCell), out _);
+                var up = Rot24.Apply(p.Rot, Vector3.UnitY);
+                var turn = Vector3.Cross(up, axis);
+                if (share <= 0 || turn.LengthSquared() < 0.5f)
+                    break;
+                var pivot = p.Pos + Rot24.Apply(p.Rot, box.RigPivot);
+                model = model * Matrix4x4.CreateTranslation(-pivot) * Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(turn), share * box.RigTravel * MathF.PI / 180f) * Matrix4x4.CreateTranslation(pivot);
+                break;
+            }
             case BoxWork.Hinge:
-                break; // (a clamshell leaf: no part draws one now; a Press's housings turn their round dies, DrawShellDie)
+                break; // (a clamshell leaf elsewhere: no part draws one now; a Press's lid is its Core's, DrawPressLid)
             case BoxWork.Press:
-                // A Panel Former's upper platen: up while the pins set, down to press, held, then up (drawing 15; one stroke a cycle).
-                model *= Matrix4x4.CreateTranslation(axis * (box.RigTravel * ConstructPanelFormer.PressAt(ConstructPanelFormer.Phase(Now))));
-                break;
+                break; // (the old Panel Former's platen: no part draws one now; the stretch former's die is PanelFormerRender's)
             case BoxWork.Pin:
-                // A Bed Block's pin: it rises in a wave to the shape of the panel being formed, read from the order's key (every client alike).
-                if (_workCore >= 0)
-                    model *= Matrix4x4.CreateTranslation(axis * ConstructPanelFormer.PinLift(c, _workCore, centre, box.RigTravel, Now));
-                break;
+                break; // (the old Bed Block's pins: no part draws one now)
             case BoxWork.Ram:
                 // An Extruder's ram: it pushes the billet as the piece grows and comes back for the next with each metre (drawing 11).
                 model *= Matrix4x4.CreateTranslation(axis * (box.RigTravel * (_pieceCm % 100 / 100f)));
@@ -1150,7 +1148,7 @@ public static partial class ConstructRender
                 for (var b = 0; b < d.Boxes.Length; b++)
                 {
                     ref readonly var box = ref d.Boxes[b];
-                    if (box.Hidden || box.Bare)
+                    if (box.Hidden || box.Bare || box.MergedOnly)
                         continue;
                     ConstructStorage.ItemBox(p, cd.Slots[k], d, st.Rot[k], n, b, out var centre, out _);
                     if (box.IsGlass && QueueGlass(box.Model(turn, centre) * seg * body, box.Color * shade, box.Glass, box.Shape))
@@ -1167,7 +1165,7 @@ public static partial class ConstructRender
                 fh -= new Vector3(0.015f); // (the box ends on the player's walls: clear of their faces)
             drawn += DrawFill(gfx, fc, Vector3.Max(fh, new Vector3(0.01f)), st.Amount > 0 ? table.ColourOf(st.Material) : ConstructStoreVolume.PartsColour, seg * body);
         }
-        if (ConstructStorage.InputBox(p, cd, st.InTotal, out var ic, out var ih))
+        if (ConstructStorage.InputBox(c, i, st.InTotal, out var ic, out var ih))
             drawn += DrawFill(gfx, ic, ih, table.ColourOf(st.MixN > 0 ? st.MixMat![0] : st.InMaterial), seg * body); // (a production machine's input; a mixed one in its first material's colour)
         return drawn;
     }
@@ -1254,7 +1252,7 @@ public static partial class ConstructRender
         var st = Vector3.Zero;
         if (p.Seg > 0 && p.Seg <= c.JointCount)
             SegPoseBlended(c, p.Seg, blendTicks ? alpha : 1f, out sq, out st);
-        rot = Quaternion.Normalize(body * sq * Rot24.Quat(p.Rot));
+        rot = Quaternion.Normalize(body * sq * p.D.SeatRot(p.Rot)); // (a design seat's free turn too: ConstructPartDef.SeatTurn)
         rel = Vector3.Transform(st + Vector3.Transform(p.Pos + Rot24.Apply(p.Rot, p.D.SeatAt), sq), body);
     }
 
@@ -1564,7 +1562,7 @@ public static partial class ConstructRender
                 for (var b = 0; b < def.Boxes.Length; b++)
                 {
                     ref readonly var box = ref def.Boxes[b];
-                    if (box.Hidden || box.Bare || box.Detail && AidCount > 16)
+                    if (box.Hidden || box.Bare || box.MergedOnly || box.Detail && AidCount > 16)
                         continue;
                     gfx.Draw(Matrix4x4.CreateScale(1.01f) * box.Model(g.Rot, g.Pos + Rot24.Apply(g.Rot, box.Center)) * m, GhostBoxColour(in box, g.Ok), 0.3f * pulse * GhostGlass(box), mode: 2, shape: box.Shape);
                 }
@@ -1618,7 +1616,7 @@ public static partial class ConstructRender
                 for (var b = 0; b < def.Boxes.Length; b++)
                 {
                     ref readonly var box = ref def.Boxes[b];
-                    if (box.Hidden || box.Bare)
+                    if (box.Hidden || box.Bare || box.MergedOnly)
                         continue;
                     var gs = g.Scale > 1 ? g.Scale : 1f; // (a gun part going on a merged receiver: N times bigger)
                     var bc = g.Pos + Rot24.Apply(g.Rot, box.Center * gs);
@@ -1972,12 +1970,13 @@ public static partial class ConstructRender
     {
         var n = GlassCount;
         LastGlass = 0;
-        if (n == 0)
+        if (n == 0 && _designGlassCount == 0)
             return;
         gfx.SetBlend(true);
         gfx.SetDepthWrite(false);
         eye -= gfx.Origin; // (the panes were kept relative to the render origin, as their bodies were drawn)
         gfx.Relative = true;
+        DrawDesignGlass(gfx, eye); // (ship design windows: ConstructRenderDesign.cs)
         for (var k = 0; k < n; k++)
         {
             _glassOrder[k] = k;

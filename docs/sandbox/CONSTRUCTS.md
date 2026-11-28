@@ -6,6 +6,9 @@ index of the construct guide, its building system. The guide is split by system 
 a few dozen KB. Read this index, then open only the one file that covers your task; never read all of them. The
 milestone-1 record and how to play are in [overview-and-playing](constructs/overview-and-playing.md).
 
+Ships are made in the Ship Designer ([SHIP-DESIGNER.md](SHIP-DESIGNER.md); Karl, 2026-11-26), which replaces the part-generator
+ships. The old generated ships were deleted on 2026-11-28; the Zero Day frigate stays because the Zero Day works build it.
+
 ## [How a build should look](constructs/look.md), 15 KB
 
 **Every agent that authors a blueprint, a generator or a building reads this first.** Valid is not finished: paint by
@@ -15,14 +18,6 @@ section, finishes, lamps, detail, the authoring fields, a detail budget, and the
 
 Read before authoring a building: what every building needs (the job gives the shape, an outline that reads at 50 m, a
 marked way in), then each faction's style. Brutalism: concrete, cold-war fittings.
-
-## [The rust bucket](constructs/ship.md), 3 KB
-
-The walkable two-deck ship of the rust bucket start: its hull parts, rooms, engines and how it flies.
-
-## [The Magpie mining ship](constructs/miner.md), 4 KB
-
-The first Survival ship: a lofted two-deck miner with four drills on rams through its keel, ore hoppers on its flanks; how it flies.
 
 ## [The Zero Day torpedo frigate](constructs/torpedo-frigate.md), 9 KB
 
@@ -43,38 +38,6 @@ The Zero Day's boarding craft, carried on a cradle on its spine: hull grapples g
 ## [The Limpet](constructs/limpet.md), 4 KB
 
 The Zero Day's 8-person boarding pod, docked under its keel: the command view's Board order flies it to another craft's door (it seals on it) or hull (it cuts through), Game/GameNavBoard.cs.
-
-## [The Dray container hauler](constructs/hauler.md), 3 KB
-
-A cargo ship round a hold of fourteen container slots, an overhead crane on rails and a belly well with sliding doors, two big drives with their engines in a drive room aft, and attitude jets; no legs, lamps or fittings yet.
-
-## [The Packet spine freighter](constructs/freighter.md), 3 KB
-
-The Traders' freighter: a glass-nosed crew cab, a hull-only spine with three cargo racks a side (two standard 2.5 x 2.5 x 6.5 m containers each, open outboard), engineering and two drive nacelles on pylons.
-
-## [The Haywain hauler](constructs/haywain.md), 3 KB
-
-The farmers' medium hauler in a combine harvester's clothes: a glass cab room standing out on the nose, a crew block, six standard containers in a bay open to the sky inside a raised tank coaming, an engine box with exhaust stacks and two low drive pods.
-
-## [The Dibber lander](constructs/dibber.md), 3 KB
-
-The farmers' small vertical lander: an eight-sided capsule on end on four jointed legs, a glass cab low on the nose, two decks (cockpit and belly hatch below, systems above), one belly jet and a trim jet under each leg.
-
-## [The Cloche greenhouse ship](constructs/cloche.md), 3 KB
-
-The farmers' hydroponics ship, its exterior after Karl's picture: a long red ribbed hull, two glass barrel-vault greenhouses on the roof, a cream bus-fronted cab, water tanks on the flanks, nacelles on the taller aft block; its grow racks and beds grow produce on the water aboard.
-
-## [The Satchel courier](constructs/courier.md), 2 KB
-
-The Traders' small fast courier: two standard containers side by side in a bay open to the sky, so a dock crane lifts them out; cab forward, engineering aft, two drive nacelles.
-
-## [The Docket tug](constructs/tug.md), 3 KB
-
-The Traders' tug: a stubby head (push bow, crew cab, a raised glass wheelhouse, four stacked drive nacelles) towing an open truss string of three cells, each taking one standard container on twist locks for a dock crane.
-
-## [The Grapnel salvage tug](constructs/grapnel.md), 3 KB
-
-The Salvagers' salvage tug from Karl's picture: boxy yellow hull, glass cockpit, three tool mounts (sockets) on the chin, tank racks on the flanks, two hull drives on the stern; the Satchel's cab and container bay.
 
 ## [Ship works](design/ship-works.md), 48 KB (the design)
 
@@ -204,6 +167,7 @@ Salvage and the inventory, the salvage haul, gathering, scoops.
 Refining, grow beds (hydroponics on water), extrusion, the Wheel Former, the Press, the Panel Former, the Laser Cutter, machine tiers, assembling, build stations, production lines, production monitors, conveyors, smart logistics, work orders, the crafting terminal, the Panel Designer, reservations, the building station, lifters, the Production Showcase.
 
 - Refining (decision 14)
+- Refiners as block machines (the Smelter, the Foundry, the Sawmill, the Scrap Breaker)
 - Grow beds
 - Extrusion
 - The Wheel Former

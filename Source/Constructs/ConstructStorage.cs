@@ -71,8 +71,16 @@ public sealed class CStore
     public int MixN; // materials held
     public int JobTicks, JobAmount; // a Recycler (server only): ticks left on the part it took, and the units it will give; a drill's JobAmount: units towards its next scoop; a production machine's JobTicks: ticks of work on this batch
     public byte JobMaterial;
-    public byte OvenSeen; // a Bake Oven: the phase this peer last drew (never sent: BakeOvenRender.cs)
+    public ushort JobDef = ConstructParts.None; // a Scrap Breaker: the wreck it is breaking (on the wire, drawn sinking into its rotors: BreakerRender; never saved, so a loaded job shows none)
+    public sbyte JobCellX, JobCellZ; // ...the cell of its mouth it landed on, in the Core's cell frame (0, 0: the Core's own mouth)
+    public byte SinkSeen; // a Scrap Breaker: the Progress the drawing last saw, when, and how fast it went (never sent: BreakerRender runs the sink on between sends)
+    public double SinkAt;
+    public float SinkRate;
+    public byte OvenSeen; // a Bake Oven or an Extruder's billet press: the phase this peer last drew (never sent: BakeOvenRender.cs, ExtruderRender.cs)
     public double OvenSince; // ...when it saw it change (ConstructRender.Now)
+    public int PressTicks; // an Extruder's billet press: ticks into its phase (server only, never sent or saved: ConstructExtruderPress.cs)
+    public bool PressAsked; // ...a Cut signal came while its saw ran: kept for when the saw is through (server only)
+    public float PressNose; // ...where its puller last stood, from the die face (never sent: ExtruderRender.cs runs it home from there)
     public int OvenParts; // a Bake Oven: the parts in the group under way (server only, never sent or saved: ConstructBakeOven.cs)
     public bool OvenFailed, OvenUnbaked; // a Bake Oven: its last bake or un-bake was refused at the end of the heat; that last was an un-bake (server only: ConstructBakeOven.cs)
     public bool OnBed; // a Laser Cutter: a blank lies on its bed (on the wire: its screen and look line; the server keeps it with JobAmount, ConstructLaserCutter.cs)
@@ -82,9 +90,20 @@ public sealed class CStore
     public byte DrawnProgress; // the Progress the drawing last saw, and when (ConstructRender.Now): it runs the job on between sends (AssemblerRender)
     public double DrawnAt;
     public byte StrokeSeen; // a Press: the Progress the drawing last saw, whether it was at work, when its stroke began and ended (ConstructRender.Now; never sent: ConstructPress.StrokeUpdate)
-    public bool StrokeOn, StrokeFromRest; // ...the stroke began with the dies standing open
+    public bool StrokeOn; // ...whether it was at work
+    public float StrokeLidFrom; // ...the lid's angle when the stroke began (open, or still opening)
     public double StrokeSince, StrokeEnd, StrokeAt; // ...StrokeAt: the frame it was last looked at
-    public ConstructPartDef? StrokeBlank, StrokeMade, StrokeLast; // ...the blank on the bed, the part it makes, the last stroke's part (drawn on the bed)
+    public ConstructPartDef? StrokeBlank, StrokeMade, StrokeLast, StrokeBlankPrev; // ...the blank on the die, the part it makes, the last stroke's part, the last blank on this die (the jaws run from its size)
+    public PressDie? StrokeDie; // ...the die the stroke pressed with
+    public uint ShortAt; // an Assembler on orders (server only): the server tick its head order last went short, or last looked past it (ConstructAssembling.ReadyFirst; never sent or saved)
+    public uint DoorAt; // a Press (server only): the server tick it last looked for a later order whose blank is at its door (ConstructPress.DoorFirst; never sent or saved)
+    public bool PressRepeat, StrokeRepeat; // a Press: the stroke under way is a repeat, the lid kept shut (server only, ConstructPress.SameWaiting); StrokeRepeat: this peer drew it so (StrokeUpdate)
+    public byte RepeatHold; // a Press (server only): press steps the shut lid still waits for the same-size blank on its way in
+    public byte LidCool; // a Press (server only): press steps until its lid is open again and the next stroke may start (ConstructPress.LidOpenSteps)
+    public bool FormRollsOut; // a Panel Former: its stroke ends rolling the panel to the bed's out end (it has an out run: read as the stroke begins; never sent)
+    public bool FormSeen; // a Panel Former: the drawing has read its head order's shape; the shape its die shows, the one it left and when that changeover began (ConstructPanelFormer.Pose; never sent)
+    public ConstructPanelFormer.DieInfo? FormDie, FormDieFrom;
+    public double FormChangeAt = -1e9; // (long past: never MinValue in a subtraction)
     public int BeaconStores, BeaconParts; // an Inventory Beacon: its chute network's stores and parts (on the wire: the look line; Empty ignores them)
     public ushort PullId; // a Smart Terminal: what it is bringing now, a part or material id (on the wire: its panel; a pull is never saved)
     public bool PullMaterial; // ...the id is a material
@@ -111,6 +130,7 @@ public sealed class CStore
     public byte[]? SlabLanes; // ...each column's stacks: how many high, MaxLanes a column
     public int SlabN, SlabSum; // ...columns, and the pieces in them (not ItemCount: the places are worked out again)
     public int PackedFor; // ...the hold size they were packed for (ConstructRackPack.Shape; 0: unknown, as a client reads them)
+    public int PadFullVer = -1, PadFullN, PadFullShape; public ushort PadFullDef; // ...a Pad Tile pad found no room for this kind at this version (ConstructRackPack.PadPlace: its search isn't run again every look)
 
     public void Reset(int slots)
     {
@@ -135,12 +155,19 @@ public sealed class CStore
         Blocked = 0;
         MixN = 0;
         JobTicks = JobAmount = 0;
+        PressRepeat = StrokeRepeat = false;
+        RepeatHold = 0;
+        JobDef = ConstructParts.None;
+        JobCellX = JobCellZ = 0;
         JobMaterial = 0;
         JobFull = 0;
         OnBed = false;
         OvenSeen = 0;
         OvenSince = 0;
         OvenParts = 0;
+        PressTicks = 0;
+        PressAsked = false;
+        PressNose = 0;
         Progress = ProgressAge = 0;
         BeaconStores = BeaconParts = 0;
         PullId = 0;
@@ -361,7 +388,7 @@ public static class ConstructStorage
 
     /// <summary>
     /// A shelf that holds a physics-only part all the same: an Assembler's tool block on a rack (a Block Rack, or a Die Rack it fits), so a
-    /// chute can swap it into a Tool Bay (AssemblerToolBay). Taken out by hand, it leaves as a body, as every physics-only part does.
+    /// chute could swap it into an Assembler's Tool Bay, retired in phase 6 of retiring the Assembler). Taken out by hand, it leaves as a body, as every physics-only part does.
     /// </summary>
     public static bool RackHolds(in CSlotDef s, ConstructPartDef d) => s.Rack && d.BlockRole == BlockRole.Tool;
 
@@ -506,7 +533,7 @@ public static class ConstructStorage
         var d = c.Parts[part].D;
         if (d.IsVolumeStore)
             return ConstructStoreVolume.Fill(c, part, st, out centre, out half);
-        if (d.IsGrowFormer) // (its bin grows with its bed and tier: the level is of what it holds now)
+        if (d.IsGrowFormer || d.BlockSquares && (d.IsRefiner || d.IsRecycler)) // (its bin grows with its bed and tier, or a squares Core's with its squares, a Scrap Breaker's too: the level is of what it holds now)
         {
             centre = half = Vector3.Zero;
             return d.IsBin && Level(c.Parts[part], d.FillMin, d.FillMax, st.Amount, Capacity(c, part), out centre, out half);
@@ -518,7 +545,26 @@ public static class ConstructStorage
     public static int Capacity(Construct c, int part)
     {
         var d = c.DefOf(part);
-        return d.IsVolumeStore ? ConstructStoreVolume.Capacity(c, part) : d.IsLaserCutter ? ConstructLaserCutter.BinOf(c, part) : d.IsGrowFormer ? ConstructExtruder.GrowBinOf(c, part) : d.BulkCapacity;
+        return d.IsVolumeStore ? ConstructStoreVolume.Capacity(c, part) : d.IsLaserCutter ? ConstructLaserCutter.BinOf(c, part) : d.IsGrowFormer ? ConstructExtruder.GrowBinOf(c, part)
+            : d.BlockSquares && (d.IsRefiner || d.IsRecycler) ? ConstructRefining.RefineOf(c, part).Out : d.BulkCapacity; // (a Scrap Breaker's bin: 600 x its rate)
+    }
+
+    /// <summary>What a production machine's input takes in all (a mixed input: of each material): its file's, or a squares Core's from its squares (ConstructRefining.RefineOf).</summary>
+    public static int InCapacity(Construct c, int part)
+    {
+        var d = c.DefOf(part);
+        return d.BlockSquares && d.IsRefiner ? ConstructRefining.RefineOf(c, part).In : d.InCapacity;
+    }
+
+    /// <summary>A production machine's input fill on its construct, as <see cref="InputBox(in CPart, ConstructPartDef, int, out Vector3, out Vector3)"/> against its input's size now.</summary>
+    public static bool InputBox(Construct c, int part, int amount, out Vector3 centre, out Vector3 half)
+    {
+        var cd = c.Parts[part].D;
+        if (!cd.BlockSquares)
+            return InputBox(c.Parts[part], cd, amount, out centre, out half);
+        centre = half = Vector3.Zero;
+        var cap = InCapacity(c, part);
+        return cd.IsRefiner && Level(c.Parts[part], cd.InFillMin, cd.InFillMax, amount, cd.RefineMix ? cap * 2 : cap, out centre, out half);
     }
 
     /// <summary>A production machine's input fill, as <see cref="FillBox"/>; false when empty.</summary>
@@ -552,7 +598,7 @@ public static class ConstructStorage
             // A Piece Rack (ConstructConveyor.cs): whole pieces by kind, the largest section and length it holds and how many.
             if (pc.ValueKind != JsonValueKind.Object)
                 throw new ConstructPartException($"{file}: storage \"pieces\" is an object (section, length, count)");
-            ConstructParts.Known(pc, ["section", "length", "count", "hold", "crafting", "station", "designer", "plinth", "open", "lift", "cargo"], $"{bw}.pieces");
+            ConstructParts.Known(pc, ["section", "length", "count", "hold", "crafting", "station", "designer", "plinth", "open", "lift", "cargo", "noHold"], $"{bw}.pieces");
             var sec = ConstructParts.Need(pc, "section", $"{bw}.pieces");
             if (sec.ValueKind != JsonValueKind.Array || sec.GetArrayLength() != 2)
                 throw new ConstructPartException($"{file}: storage.pieces.section is [across, up] in metres");
@@ -587,6 +633,7 @@ public static class ConstructStorage
                 if (d.StationLiftKg is < 0 or > 1e6f)
                     throw new ConstructPartException($"{file}: storage.pieces.lift is 0 to 1,000,000 kg, not {d.StationLiftKg}");
             }
+            d.StationNoHold = d.IsBuildStation && ConstructParts.Opt(pc, "noHold") is { ValueKind: JsonValueKind.True }; // (the rover docks: a Core with no hold, every piece ordered onto a pad; ConstructStationRovers.cs)
             d.IsPanelDesigner = d.IsCraftTerminal && ConstructParts.Opt(pc, "designer") is { ValueKind: JsonValueKind.True }; // (a Panel Designer: the terminal with the designer's panel, UiPanelDesigner.cs)
             if (d.IsPanelDesigner && ConstructParts.Opt(pc, "plinth") is { } pl)
             {
@@ -693,7 +740,7 @@ public static class ConstructStorage
         {
             if (rec.ValueKind != JsonValueKind.Object || d.BulkCapacity == 0)
                 throw new ConstructPartException($"{file}: storage \"recycler\" is an object (intake: min, max) on a bin: its output");
-            ConstructParts.Known(rec, ["min", "max"], $"{bw}.recycler");
+            ConstructParts.Known(rec, ["min", "max", "bin"], $"{bw}.recycler");
             d.IntakeMin = ConstructParts.Vec(ConstructParts.Need(rec, "min", $"{bw}.recycler"), file, "storage.recycler.min");
             d.IntakeMax = ConstructParts.Vec(ConstructParts.Need(rec, "max", $"{bw}.recycler"), file, "storage.recycler.max");
             if (d.IntakeMax.X - d.IntakeMin.X < 0.2f || d.IntakeMax.Y - d.IntakeMin.Y < 0.2f || d.IntakeMax.Z - d.IntakeMin.Z < 0.2f)
@@ -702,6 +749,13 @@ public static class ConstructStorage
                 throw new ConstructPartException($"{file}: a recycler's bin takes \"{Any}\" material");
             d.IsRecycler = true;
             d.DataIn = [ConstructGatherer.RunPort];
+            if (d.BlockSquares) // (a Scrap Breaker Core: its bin at x1 grows with its squares' rate, up to its "capacity": ConstructRefining.RefineOf)
+            {
+                d.RefineOutBin = (int)ConstructParts.Num(ConstructParts.Need(rec, "bin", $"{bw}.recycler"), file, "storage.recycler.bin");
+                ConstructParts.Range(d.RefineOutBin, 1, d.BulkCapacity, file, "storage.recycler.bin");
+            }
+            else if (ConstructParts.Opt(rec, "bin") != null)
+                throw new ConstructPartException($"{file}: storage.recycler's \"bin\" is a squares Core's (machineBlock.squares, the Scrap Breaker): its bin at x1");
         }
         if (ConstructParts.Opt(b, "gather") is { } gat)
         {
@@ -754,7 +808,7 @@ public static class ConstructStorage
         {
             if (rf.ValueKind != JsonValueKind.Object || d.BulkCapacity == 0 || d.IsRecycler || d.IsGatherer || d.IsGrower)
                 throw new ConstructPartException($"{file}: storage \"refine\" is an object (machine, capacity, min, max: its input) on a bin: its output");
-            ConstructParts.Known(rf, ["machine", "capacity", "min", "max", "speed"], $"{bw}.refine");
+            ConstructParts.Known(rf, ["machine", "capacity", "min", "max", "speed", "bin", "outBin"], $"{bw}.refine");
             d.RefineMachine = ConstructParts.Str(ConstructParts.Need(rf, "machine", $"{bw}.refine"), file, "storage.refine.machine");
             if (RefiningTable.Current.Takes(d.RefineMachine).Length == 0)
                 throw new ConstructPartException($"{file}: storage.refine.machine \"{d.RefineMachine}\" has no recipes in Refining.json ({string.Join(", ", RefiningTable.Current.Machines)})");
@@ -765,6 +819,15 @@ public static class ConstructStorage
             var speed = ConstructParts.Opt(rf, "speed") is { } sp ? ConstructParts.Num(sp, file, "storage.refine.speed") : 1f;
             ConstructParts.Range(speed, 0.1f, 100, file, "storage.refine.speed");
             d.RefineWork = (int)MathF.Round(speed * ConstructRefining.BaseWork);
+            if (d.BlockSquares) // (a squares Core: its bins at x1 grow with its squares, up to its "capacity" keys: ConstructRefining.RefineOf)
+            {
+                d.RefineInBin = (int)ConstructParts.Num(ConstructParts.Need(rf, "bin", $"{bw}.refine"), file, "storage.refine.bin");
+                ConstructParts.Range(d.RefineInBin, RefiningTable.MaxUnits, d.InCapacity, file, "storage.refine.bin");
+                d.RefineOutBin = (int)ConstructParts.Num(ConstructParts.Need(rf, "outBin", $"{bw}.refine"), file, "storage.refine.outBin");
+                ConstructParts.Range(d.RefineOutBin, RefiningTable.MaxUnits, d.BulkCapacity, file, "storage.refine.outBin");
+            }
+            else if (ConstructParts.Opt(rf, "bin") != null || ConstructParts.Opt(rf, "outBin") != null)
+                throw new ConstructPartException($"{file}: storage.refine's \"bin\" and \"outBin\" are a squares Core's (machineBlock.squares): its bins at x1");
             d.InFillMin = ConstructParts.Vec(ConstructParts.Need(rf, "min", $"{bw}.refine"), file, "storage.refine.min");
             d.InFillMax = ConstructParts.Vec(ConstructParts.Need(rf, "max", $"{bw}.refine"), file, "storage.refine.max");
             if (d.InFillMax.X - d.InFillMin.X < 0.05f || d.InFillMax.Y - d.InFillMin.Y < 0.05f || d.InFillMax.Z - d.InFillMin.Z < 0.05f)
@@ -863,10 +926,11 @@ public static class ConstructStorage
         var pull = s.PullWaiting > 0; // (a Smart Terminal under way: its panel, on every peer)
         var progress = s.Progress > 0;
         var slabs = s.SlabN > 0 && s.SlabSum == s.ItemCount; // (a Piece Rack's columns: ConstructRackPack.cs)
-        var more = drive || mix || machine || pull || progress || slabs || s.OnBed; // (the flags byte is full: 64 says a second one follows, so a plain store costs the same)
+        var wreck = s.JobDef != ConstructParts.None; // (a Scrap Breaker's wreck under way: its def and the cell it landed on)
+        var more = drive || mix || machine || pull || progress || slabs || s.OnBed || wreck; // (the flags byte is full: 64 says a second one follows, so a plain store costs the same)
         w.U16((ushort)amount).U8(s.Material).U8((byte)((s.Busy ? 1 : 0) | (s.Held ? 2 : 0) | (input ? 4 : 0) | (big ? 8 : 0) | (s.KindN > 0 ? 16 : 0) | (beacon ? 32 : 0) | (more ? 64 : 0)));
         if (more)
-            w.U8((byte)((drive ? 1 : 0) | (mix ? 2 : 0) | (machine ? 4 : 0) | (pull ? 8 : 0) | (progress ? 16 : 0) | (slabs ? 32 : 0) | (s.OnBed ? 64 : 0))); // (64: a Laser Cutter's blank on its bed, no bytes)
+            w.U8((byte)((drive ? 1 : 0) | (mix ? 2 : 0) | (machine ? 4 : 0) | (pull ? 8 : 0) | (progress ? 16 : 0) | (slabs ? 32 : 0) | (s.OnBed ? 64 : 0) | (wreck ? 128 : 0))); // (64: a Laser Cutter's blank on its bed, no bytes; 128: a Scrap Breaker's wreck, protocol 460)
         if (drive)
             w.U8((byte)s.Drive).U16(s.DriveRpm).U8(s.DrivePct);
         if (progress)
@@ -905,6 +969,11 @@ public static class ConstructStorage
         }
         if (slabs)
             ConstructRackPack.Write(w, s);
+        if (wreck)
+        {
+            WriteDef(w, s.JobDef);
+            w.U8((byte)s.JobCellX).U8((byte)s.JobCellZ);
+        }
     }
 
     /// <summary>A stored part's id, or a run-time piece's key (its id is this machine's own: protocol 244).</summary>
@@ -918,9 +987,9 @@ public static class ConstructStorage
         int n = r.U8();
         if (n > CStore.MaxSlots)
             throw new MalformedPacketException($"a store of {n} slots");
-        var (ovenSeen, ovenSince) = (s.OvenSeen, s.OvenSince); // (this peer's own clock for an oven's hood: a send mustn't restart it)
+        var (ovenSeen, ovenSince, nose) = (s.OvenSeen, s.OvenSince, s.PressNose); // (this peer's own clock for an oven's hood or a press's cycle: a send mustn't restart it)
         s.Reset(n);
-        (s.OvenSeen, s.OvenSince) = (ovenSeen, ovenSince);
+        (s.OvenSeen, s.OvenSince, s.PressNose) = (ovenSeen, ovenSince, nose);
         for (var k = 0; k < n; k++)
         {
             var def = ReadDef(ref r);
@@ -941,9 +1010,7 @@ public static class ConstructStorage
         var flags = r.U8();
         s.Busy = (flags & 1) != 0;
         s.Held = (flags & 2) != 0;
-        var more = (flags & 64) != 0 ? r.U8() : 0;
-        if (more >= 128)
-            throw new MalformedPacketException($"a store with more flags {more}");
+        var more = (flags & 64) != 0 ? r.U8() : 0; // (every bit of it is used: 128 is a Scrap Breaker's wreck, protocol 460)
         s.OnBed = (more & 64) != 0;
         if ((more & 1) != 0)
         {
@@ -1030,6 +1097,14 @@ public static class ConstructStorage
             s.PackedFor = 0; // (the writer's columns, packed for the hold as the writer has it)
             if (s.SlabSum != s.ItemCount)
                 throw new MalformedPacketException($"a rack of {s.ItemCount} pieces placed {s.SlabSum}");
+        }
+        if ((more & 128) != 0)
+        {
+            s.JobDef = ReadDef(ref r); // (a Scrap Breaker's wreck under way, drawn sinking: BreakerRender)
+            s.JobCellX = (sbyte)r.U8();
+            s.JobCellZ = (sbyte)r.U8();
+            if (ConstructParts.Get(s.JobDef) == null)
+                throw new MalformedPacketException($"a breaker's wreck {s.JobDef}");
         }
         s.Live = true;
         s.Version++;
@@ -1303,7 +1378,7 @@ public sealed partial class ConstructWorld
             }
             return 0;
         }
-        var n = Math.Min(amount, d.InCapacity - st.InAmount);
+        var n = Math.Min(amount, ConstructStorage.InCapacity(c, part) - st.InAmount); // (an input over its size now, a block taken away: it takes no more until below)
         if (n <= 0)
             return 0;
         st.InMaterial = material;
@@ -1321,7 +1396,7 @@ public sealed partial class ConstructWorld
             NoteRefused(st, material);
             return 0;
         }
-        var n = Math.Min(amount, d.InCapacity - st.MixOf(material));
+        var n = Math.Min(amount, ConstructStorage.InCapacity(c, part) - st.MixOf(material));
         if (n <= 0)
             return 0;
         AddInput(st, material, n);
@@ -1543,7 +1618,7 @@ public sealed partial class ConstructWorld
             best = fd;
             found = -1;
         }
-        if (ConstructStorage.InputBox(p, cd, st.InTotal, out var ic, out var ih) && Geometry.RayAabb(ic - ih, ic + ih, lo, ld, best) is { } id && id < best)
+        if (ConstructStorage.InputBox(c, i, st.InTotal, out var ic, out var ih) && Geometry.RayAabb(ic - ih, ic + ih, lo, ld, best) is { } id && id < best)
         {
             best = id;
             found = -1;

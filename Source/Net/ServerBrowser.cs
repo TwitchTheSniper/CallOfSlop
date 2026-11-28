@@ -759,7 +759,92 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      Press Core gains implicit conveyor ports "Bed in" and "Bed out" after its others.
     // 449: the owner's snapshot carries the pull they feel (own flag 16, a world-axes vector): the felt-g readout (UiVitalsPanel.cs);
     //      the input packet ends with a u8 of magnet-boots bits, one per command (InputCmd.MagBoots, GameSandboxMagBoots.cs).
-    public const ushort ProtocolVersion = 449;
+    // 450: the Heavy, Shipyard and Long Loader Arms (Sean 2026-11-24: big arms that carry the yard's pieces into its bay): three new part
+    //      files move part ids.
+    // 451: the arm kit (Sean 2026-11-24, modular loader arms): LiftWhy gains Folding and ArmChain on the lift word, and new part files
+    //      (Arm Core, Arm Pedestal, the arm pieces' like parts, the Arm Die) move part ids.
+    // 452: the Smelter is a block machine (Core, Hearth Block, Casting Bed; Smelter T2-T5 gone): new part files move part ids, and a
+    //      Core's rate, bins and chute load come from its squares, which each peer works out from the parts (MachineBlocks.Squares).
+    // 453: the Foundry is a block machine (Core, Crucible Block, Mould Line; Foundry T2-T5 gone): new part files move part ids, and a
+    //      Foundry Core's rate, bins and chute load come from its squares as the Smelter's do.
+    // 454: the arm kit's heads (Sean 2026-11-24, part 2): the Spreader, Vacuum Head, Magnet Head, Fork, Fitter Head and Head Stand part files
+    // move part ids, and an Arm Core's Head setting (CfgKey.ArmHead, the retired Stations key's byte) rides in its CBody.
+    // 455: the arm kit's Knuckle and Rail Carriage (Sean 2026-11-24, part 3): the Arm Knuckle and Rail Carriage part files move part ids.
+    // 456: engine trains (Sean 2026-11-24): the Drive Nozzle, Reaction Chamber and Fuel Injector XS part files (phase 1) move part ids, and
+    //      their Press patterns take any blank size (phase 2), so a sized piece's key now names a part an older build refuses.
+    // 457: the Sawmill is a block machine (Core, Saw Block, Plank Stacker; Sawmill T2-T5 gone): new part files move part ids, and a
+    //      Sawmill Core's rate, bins and chute load come from its squares as the Smelter's and the Foundry's do.
+    // 458: engine trains phase 3: the Train Spacer, Fuel Buffer and Cooling Jacket XS part files move part ids.
+    // 459: engine trains phase 4: the Igniter and Sensor Ring XS part files move part ids.
+    // 460: engine trains phase 5: the Throttle Valve and Mixture Controller XS part files move part ids.
+    // 461: the Scrap Breaker (Breaker Core, Shredder Block) beside the Recycler: new part files move part ids, a Breaker's bin, chute load
+    //      and job time come from its squares, and a store's second flags byte's 128 carries a Breaker's wreck under way (its def and cell).
+    // 462: engine trains phase 6: the Reheat Ring and Fuel Filter XS part files move part ids.
+    // 463: engine trains phase 7: the Gimbal Ring and Armour Collar XS part files move part ids.
+    // 464: CBodyKind.Thrust carries each swung bell's gimbal angles after the levels (u16 count, then u16 index, s8 x, s8 y at 0.4 degree a step),
+    //      so a client draws a bell swinging on its gimbal (ConstructThrust.WriteShown).
+    // 465: engine trains: the Fuel Selector XS part file moves part ids.
+    // 466: engine trains: the Bore Adapter XS part file moves part ids (and train pieces carry a bore).
+    // 467: engine trains: the Turbopump Drive XS part file moves part ids (and a big train-fed pressed bell needs a fuel pump).
+    // 468: the rover Building Station: a station's arms are rovers on the wire (dock count, rest poses, driving plans), the Dock Expansion part files move part ids.
+    // 469: the Heavy Power Terminal part file moves part ids.
+    // 470: Works II press lines: a block Assembler's bed has Bed in / Bed out ports (pieces roll through it and a low press bed), the Servo Motor is pressed (its Assembler row is gone, so recipe indexes move).
+    // 471: ship designs as bodies (DesignParts.cs, Karl 2026-11-26): CBodyKind.ShipDesign carries a design's JSON (u32 bytes, its text) before
+    //      any body that names its elements ("Design (#hash) element" keys travel as named run-time parts); CActKind.SpawnDesign (u32 bytes, the
+    //      design's text) asks for one from the Creative parts menu, inside SpawnPrepare.
+    // 472: the Ship Docking Station (GameSandboxDock.cs): its part file moves part ids, and CActKind.DockDesign (u16 station, u16 part,
+    //      u16 ship, u32 bytes, the edited design's text) rebuilds the docked ship as the edited design.
+    // 473: the Station Console (Constructs/Parts/Controls/StationConsole.json, a new part file: part ids after it shift; CLogic.StationConsole
+    //      at the end of CLogic), a Building Station's screen at a desk by a watch link (ConstructStationConsole.cs).
+    // 474: ship designs fly (DesignParts.cs, step 3): a design makes more elements than before (each RCS quad's four nozzles, its seats,
+    //      its flight computer), so a design key names elements an older peer can't make; no message changed.
+    // 475: walkable ship designs (DesignParts.*.cs split per kind): a design makes new and changed elements (hull boxes, doors,
+    //      ladders, turned seats, segments and joints, wires), so a design key names elements an older peer builds differently; no message changed.
+    // 476: walkable ship designs, doors, risers and systems (DesignParts.Doors/Systems.cs, DesignRisers.cs): a design makes door elements
+    //      (airlock hatches, docking and cargo hatches, room doors, a floor cover), ladders and lift piston chains, guns with hidden ammo boxes
+    //      and fire directors, lamps, hitches, clamps and relays on long wires, so a design key names elements an older peer can't make; no message changed.
+    // 477: design wire relays have no collider, design ladders don't collide with people and an open boarding-hatch well gets a floor
+    //      cover (DesignParts*.cs), so a design key builds different elements on an older peer; no message changed.
+    // 478: a station rover's trip names the pick pad it carries its piece off (ConstructStationRoverJob.WriteArms), so a client's pad
+    //      hides that piece while it is carried.
+    // 479: design turrets on turntable and hinge joints, hangar bays as Hangar Bay parts with door, lift and ramp joints, landing legs as gear
+    //      with a drop ladder at the boarding hatch, walled passages, lift passages and connector shafts, and hidden room lamp elements
+    //      (DesignParts*.cs), so a design key builds different elements on an older peer; no message changed.
+    // 480: CfgKey LineSplit in the retired RackSize's slot (the enum is full), a Building Station's "Line split" setting (a new config slot): how its extrusion orders are shared
+    //      over its lines (ConstructCrafting.SplitAsk).
+    // 481: design interior pieces (DesignFurnishings.cs: reactors, tanks, bunks, consoles and the rest) stand on room floors as piece
+    //      elements, so a design holding one builds different elements on an older peer; no message changed.
+    // 482: wraparound windows on design bodies (DesignWrapWindows.cs, DesignParts.WrapWindows.cs) are elements of their own, so a design
+    //      holding one builds different elements on an older peer; no message changed.
+    // 483: a design's lift platform collides as its deck alone and may stow flush with its room's floor (a longer piston, plated deck), so
+    //      a design holding one builds different elements on an older peer; no message changed.
+    // 484: a room out to the hull splits its floor and ceiling strips at a hole's edges (the floor beside a lift platform's well), so a design
+    //      holding one builds different colliders on an older peer; no message changed.
+    // 485: a Pad Tile pad's columns lie side by side as well as along it: each column on the wire carries its place across and its width
+    //      (ConstructRackPack.Write).
+    // 486: a station rover's trip holds up to 40 body keys (was 24), for drives round the parts already fitted (RoverPlan.MaxBase).
+    // 487: a construct holds up to 1,000 links (Construct.MaxRoutes, was 254): a link's index is a u16 wherever it was a u8 (CBody's
+    //      link count and each link's parent, the paint block's painted links, CBodyKind.Riders' link and junction, CActKind.Route's
+    //      parent, CActKind.RouteEdit's link, CActKind.Loom's links, CActKind.Rider's conveyor); none is 65535 (CRoute.NoParent).
+    // 488: retiring the Assembler, phase 4: the Decoupler's Assembler row went to a Button die pattern appended at the die's end (an
+    //      Assembler's recipe choice, sent as a value, numbers its list anew past the Capital Rocket Engine; press pattern numbers keep),
+    //      and cloth extrudes (a piece's material byte may be cloth).
+    // 489: sub-kits (Assembler retirement): a work order or a crafting line may name a baked sub-assembly by its key ("Baked (#hash)",
+    //      a Bake Oven's order; the named-order shape, its id this peer's own), and a split kit's bake reads its baked subparts as their designs.
+    // 490: CActKind.ExtruderSection carries the piece's Cut every (u16 cm) and Order count (u16) after the mask, and a u8 that also queues
+    //      one order of them (the Extruder picker's Length, Quantity and Queue).
+    // 491: a Building Station rover's trip sends which body keys it drives on through (a curve through a corner: a U64 after its keys),
+    //      and a trip keeps up to 64 body keys.
+    // 492: retiring the Assembler, phase 5: the Server Rack, Robot Shell and MMU rows went to Housing die patterns appended at
+    //      the die's end (an Assembler's recipe choice, sent as a value, numbers its list anew past each; press pattern numbers keep).
+    // 493: the Bake Oven XL is a new part file, which moves part ids; kits that fit only the XL oven are split (their sub-kit
+    //      keys go on the wire since 489).
+    // 494: retiring the Assembler, phase 6: the Gantry Carriage, Overdrive Unit, Feed Buffer and the Tool Bay's blocks are retired
+    //      stand-ins (no machine block, no recipe: rows mark 7), an Assembler builds only what no press or oven makes, and three new
+    //      start blueprints move the blueprint indices a spawn sends.
+    // 495: the old generated ships (Rust Bucket, Magpie, Roamer, Dray, Packet, Haywain, Satchel, Dibber, Grapnel, Docket, Cloche) and
+    //      their parts removed (Karl, 2026-11-28: ships come from the Ship Designer): the part ids and blueprint indices move.
+    public const ushort ProtocolVersion = 495;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

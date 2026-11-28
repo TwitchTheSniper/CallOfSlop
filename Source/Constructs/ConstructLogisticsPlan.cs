@@ -27,6 +27,7 @@ public struct ChainEntry
     public ushort Tried; // server: the plan step of that last try
     public string? NoteText; // server: its order note while it is the first link (ConstructLogisticsPlan.Note), and what it was made from
     public uint NoteKey;
+    public bool Shared; // server: a maker has taken it once, so it never splits again (FindMaker: a press's blanks over its Extruders); not saved
 }
 
 [Flags]
@@ -263,7 +264,8 @@ public static class ConstructLogisticsPlan
             // What its input holds counts only when no other order is queued ahead of this one: else that order uses it first. (A station
             // orders every lacking part at once, so a Swing Arm queued behind a Differential counted the Differential's Bearings as its
             // own, was asked short, and waited for one Bearing for good: the Factory Showcase, 2026-11-14.)
-            var ahead = QueuedAhead(c, m, product, parent); // (another order is before this one: what the hopper holds is that one's)
+            var ahead = QueuedAhead(c, m, product, parent) // (another order is before this one: what the hopper holds is that one's)
+                || parent.Depth > 0 && parent.Dest == m; // (made in place for an order on this machine, which counted the hopper when it was asked: a Control Unit for a Computer shares its Circuit Boards)
             foreach (var (rp, rn) in r.Parts)
                 if (inputs < kinds.Length)
                 {
@@ -507,17 +509,20 @@ public static class ConstructLogisticsPlan
     /// a Wheel and its Tyre Carcass on one Assembler, where AheadOfUsers puts the input's line first) takes <paramref name="count"/>: one already making the kind first, else
     /// the shortest queue; queued there, marked with the entry. Nobody: the entry's reason.
     /// </summary>
-    private static void FindMaker(ConstructWorld world, Construct c, CraftNet net, ref ChainEntry e, int count)
+    private static void FindMaker(ConstructWorld world, Construct c, CraftNet net, ref ChainEntry e, int count, int ways = 0)
     {
         var what = OrderOf(e.Kind, count) with { Chain = e.Id };
         var refusalKin = false;
         string? refusal = null;
         var best = -1;
         var bestScore = int.MaxValue;
+        string? noWay = null;
+        var alike = 0; // (the Extruders that would take it and lead to Dest)
         for (var i = 0; i < net.MachineN; i++)
         {
             var mk = net.Machines[i];
-            if (mk == e.Dest && ConstructCrafting.RouteTo(c, mk, mk) < 0 || what.IsPiece != c.DefOf(mk).IsExtruder && !c.DefOf(mk).IsPress && !(WorkOrders.IsWholeFormer(c.DefOf(mk)) && FormerPresets.PartOf(what) != null) && !(what.IsPanel && !what.IsPressed && c.DefOf(mk).IsPanelFormer))
+            var self = mk == e.Dest && MakesInPlace(c, mk, what); // (an Assembler builds its own order's input into its hopper: no way out and back needed)
+            if (mk == e.Dest && !self && ConstructCrafting.RouteTo(c, mk, mk) < 0 || what.IsPiece != c.DefOf(mk).IsExtruder && !c.DefOf(mk).IsPress && !(WorkOrders.IsWholeFormer(c.DefOf(mk)) && FormerPresets.PartOf(what) != null) && !(what.IsPanel && !what.IsPressed && c.DefOf(mk).IsPanelFormer))
                 continue; // (a piece is an Extruder's or a Former's; a part an Assembler's, a Press's or, a preset wing or rotor, a Fan or Airframe Former's; a formed or cut panel a Panel Former's or a Laser Cutter's: Refusal says which)
             var why = WorkOrders.Refusal(world, c, mk, what);
             if (why != null)
@@ -530,14 +535,35 @@ public static class ConstructLogisticsPlan
                 continue;
             }
             var score = (c.Parts[mk].Orders is { Bill: false } q ? q.Count * 2 + (Making(q, e.Kind) ? 0 : 1) : 1) * 256;
-            if (ConstructCrafting.RouteTo(c, mk, e.Dest) == -1)
-                score += 1000 * 256; // (no conveyor way through joins and Routers to it: last; a Splitter's line may still bring it in turn)
-            if (c.DefOf(mk).IsBakeOven && MachineBlocks.TryOf(c, mk, out var oa))
-                score += Math.Min(255, oa.W * oa.L); // (of ovens alike, the smallest bed that takes it: the works' walls on lines A and B, its decks on line C)
+            if (!self && ConstructCrafting.RouteTo(c, mk, e.Dest) == -1)
+            {
+                // No plain conveyor way through joins and Routers: a Splitter's line, a bed it rolls through or an arm may still bring it
+                // (last). A maker nothing at all leads from is never asked: its pieces could never arrive, the link asked it again each
+                // time its order ended, and the works' line Extruders made Housing blanks for a Press without end (Sean, 2026-11-24).
+                if (!Leads(c, mk, e.Dest))
+                {
+                    noWay ??= $"no conveyor or arm leads from the {c.DefOf(mk).Name} to the {c.DefOf(e.Dest).Name}: link one";
+                    continue;
+                }
+                score += 1000 * 256;
+            }
+            if (c.DefOf(mk) is { IsExtruder: true, IsPanelFormer: false })
+                alike++;
+            if (c.DefOf(mk).IsBakeOven)
+                score += ConstructBakeOven.Rank(c, mk) - (c.Parts[mk].Orders?.Count ?? 0) * 256; // (of ovens alike, the smallest bed that takes it: the works' walls on lines A and B, its decks on line C; a bigger size only past SpillAt, 2026-11-28)
             if (score < bestScore)
                 (best, bestScore) = (mk, score);
         }
-        if (best >= 0 && WorkOrders.Queue(world, c, best, what) is var no && no == null)
+        // A press's blanks are shared over the Extruders that lead to it (Sean, 2026-11-26: a second blank Extruder on each small press
+        // line, as a blank takes 15-17 s and a stroke 7 s): this entry keeps its share and a sibling entry asks the next maker for the rest,
+        // which then has the shortest queue. Only an entry no maker has taken yet splits (Shared), so a re-ask after a maker drops its
+        // order never splits again, and never into a press an arm feeds (what lies at its picks counts by kind for every entry: AtPicks).
+        var share = count;
+        ways = ways == 0 ? alike : Math.Min(ways, alike); // (a sibling shares what is left over the makers not yet asked: 6 over two is 3 and 3)
+        if (best >= 0 && ways > 1 && count > 1 && !e.Shared && what.IsPiece && c.DefOf(e.Dest).IsPress && e.Made == 0 && count == e.Asked && world.ChainCount < MaxEntries
+            && !ConstructLifters.FedByLifter(c, e.Dest))
+            share = (count + ways - 1) / ways;
+        if (best >= 0 && WorkOrders.Queue(world, c, best, what with { Count = (ushort)share }) is var no && no == null)
         {
             var at = Ranked(world, c, best, IsStock(e) ? (byte)1 : (byte)(e.Class + 2)); // (where the line went: AheadOfUsers moves that one, not the last)
             if (at >= 0)
@@ -545,15 +571,129 @@ public static class ConstructLogisticsPlan
             e.Maker = (ushort)best;
             e.Flags &= unchecked((byte)~ChainFlags.Expanded);
             e.Reason = "";
+            e.Shared = true;
+            if (share < count)
+            {
+                e.Asked = (ushort)share;
+                var rest = e;
+                rest.Id = NextId(world);
+                rest.Asked = (ushort)(count - share);
+                rest.Maker = NoPart;
+                rest.Made = 0;
+                rest.Born = world.ChainStepNo;
+                rest.NoteText = null;
+                rest.NoteKey = 0;
+                rest.Shared = false;
+                // (ranked as this entry, it goes in after it: this entry's ref stays good)
+                var at2 = Insert(world, rest);
+                FindMaker(world, c, net, ref world.Chains[at2], count - share, Math.Max(1, ways - 1));
+            }
             return;
         }
         var name = ConstructParts.Get(e.Kind)?.Name ?? "part";
         var sheet = refusal != null && c.DefOf(e.Dest) is { IsPanelFormer: true, IsLaserCutter: false } && ConstructParts.Get(e.Kind) is { IsExtrusion: true } sd && Extrusion.IsSheet(sd.ExKey)
             ? TooWideText(c, net, sd.ExKey.W, sd.ExKey.H, sd.ExKey.L) : null;
         var remote = sheet == null && refusal == null ? LinkPlan.AskChain(world, c, e.Id, e.Kind, count) : null; // (a linked network: linked-logistics.md 4.2)
-        var reason = sheet ?? remote ?? (refusal != null ? $"waiting on {name}: {refusal}" : $"waiting on {name}: nothing on the network or linked networks makes it");
+        var reason = sheet ?? remote ?? (noWay != null ? $"waiting on {name}: {noWay}" : refusal != null ? $"waiting on {name}: {refusal}" : $"waiting on {name}: nothing on the network or linked networks makes it");
         if (e.Reason != reason)
             e.Reason = reason; // (made only when it changes)
+    }
+
+    /// <summary>
+    /// Does Assembler <paramref name="m"/> make <paramref name="what"/> for its own order in place (<see cref="ConstructAssembling.ToOwnHopper"/>)?
+    /// A catalogue part only: Zero Day Works II's Assemblers each roll their beds out to the station's pick pads, so a Deck Hatch's Bearings,
+    /// a locker's Control Unit and a couch's Tyre Carcass had no way from any Assembler to the one that needed them (Sean, 2026-11-28).
+    /// </summary>
+    internal static bool MakesInPlace(Construct c, int m, in WorkOrder what) =>
+        c.DefOf(m).IsAssembler && !what.IsPiece && what.Name == null && what.Part != ConstructParts.None;
+
+    private static int[] _reach = [];
+    private static int _reachStamp;
+    private static bool _reachFull; // (the walk ran out of room: nothing it missed is refused)
+    private static (int Body, int Dest, int Struct, int Parts, int Routes, ulong Lifts) _reachKey = (-1, -1, 0, 0, 0, 0);
+
+    /// <summary>
+    /// Could a piece leaving machine <paramref name="from"/> ever reach <paramref name="dest"/> (<see cref="WaysTo"/>)? The walk is kept
+    /// until the body's links or lifters change or another destination is asked.
+    /// </summary>
+    internal static bool Leads(Construct c, int from, int dest)
+    {
+        if (ConstructCrafting.RouteTo(c, from, dest) != -1)
+            return true;
+        var lifts = ConstructLogistics.Map(c).LiftHash;
+        var key = ((int)c.Id, dest, c.StructStamp, c.PartCount, c.RouteCount, lifts);
+        if (key != _reachKey || _reach.Length < c.PartCount)
+        {
+            WaysTo(c, dest);
+            _reachKey = key;
+        }
+        return _reachFull || Node(c, from) is var n and >= 0 && _reach[n] == _reachStamp;
+    }
+
+    /// <summary>
+    /// Marks (<see cref="_reach"/> equal to <see cref="_reachStamp"/>) every part a piece leaving it could reach part <paramref name="dest"/>
+    /// from: backwards along fed conveyors, chutes and lifter edges, on through anything that passes a piece on (joins, Splitters, Routers, stores, run
+    /// tables, a Panel Former's or a Laser Cutter's bed it rolls through), never through a machine that uses what comes in. Allocates only
+    /// when a bigger body is seen first.
+    /// </summary>
+    private static void WaysTo(Construct c, int dest)
+    {
+        if (_reach.Length < c.PartCount)
+            _reach = new int[Math.Max(c.PartCount, _reach.Length * 2)];
+        if (++_reachStamp == int.MaxValue)
+        {
+            Array.Clear(_reach);
+            _reachStamp = 1;
+        }
+        Span<ushort> queue = stackalloc ushort[2048];
+        _reachFull = false;
+        var head = 0;
+        var tail = 0;
+        dest = Node(c, dest);
+        if (dest < 0)
+            return;
+        _reach[dest] = _reachStamp;
+        queue[tail++] = (ushort)dest;
+        if (c.DefOf(dest).IsBakeOven)
+            for (var k = 0; k < c.RouteCount; k++)
+                if (c.Routes[k].Type == RouteType.Conveyor && c.Routes[k].FedEnd && ConstructRollOut.OvenOf(c, k) == dest)
+                    Mark(Node(c, c.Routes[k].To), queue, ref tail); // (a run the oven takes: a piece waiting at its end rolls onto the bed, ConstructRollOut.RiderOnto)
+        var lifts = ConstructLogistics.Map(c); // (its lifter edges: made with the map)
+        while (head < tail)
+        {
+            int at = queue[head++];
+            var plain = at == dest || c.DefOf(at) is var d && (d.Monitor != MonitorKind.Machine || d.IsPanelFormer || d.IsLaserCutter);
+            var bedOnly = !plain && ConstructConveyor.RollsThrough(c, at); // (a low press bed or an Assembler's bed a piece rolls on across, 2026-11-26: only by a run onto its bed, never its Piece in or a chute)
+            if (!plain && !bedOnly)
+                continue; // (it uses what comes in: its own pieces leave it, not what reached it)
+            for (var k = 0; k < c.RouteCount; k++)
+            {
+                ref readonly var r = ref c.Routes[k];
+                if (r.Type is not (RouteType.Conveyor or RouteType.Chute) || !r.FedEnd || Node(c, r.To) != at)
+                    continue;
+                if (bedOnly && (r.Type != RouteType.Conveyor || ConstructRoutes.PortOf(c.DefOf(r.To), RouteType.Conveyor, r.ToPort) is not { OnBed: true }))
+                    continue;
+                Mark(Node(c, r.Source), queue, ref tail);
+            }
+            for (var k = 0; k < lifts.LiftN; k++)
+                if (Node(c, lifts.Lifts[k].To) == at)
+                    Mark(Node(c, lifts.Lifts[k].From), queue, ref tail);
+        }
+    }
+
+    /// <summary>A part as the walk sees it: a machine's block as its Core, a Pad Tile as its pad's owner tile.</summary>
+    private static int Node(Construct c, int part) =>
+        (uint)part >= (uint)c.PartCount ? -1 : MachineBlocks.AsmOf(c, part) is var a and >= 0 ? c.MachineAsms[a].Core : ConstructPads.Owner(c, part);
+
+    private static void Mark(int part, Span<ushort> queue, ref int tail)
+    {
+        if (part < 0 || _reach[part] == _reachStamp)
+            return;
+        _reach[part] = _reachStamp;
+        if (tail < queue.Length)
+            queue[tail++] = (ushort)part;
+        else
+            _reachFull = true;
     }
 
     /// <summary>
@@ -649,6 +789,14 @@ public static class ConstructLogisticsPlan
                 Remove(world, i);
                 continue;
             }
+            if (e.Maker != NoPart && e.Maker != e.Dest && e.Maker < c!.PartCount && (world.ChainStepNo + e.Id) % LeadsEvery == 0 && !Leads(c, e.Maker, e.Dest))
+            {
+                // (asked before nothing-leads was a refusal, or its way was cut since: a saved world's line Extruders kept making
+                // Housing blanks for a Press they never reach. Its lines there stop; asked again of a maker with a way, or it says why)
+                Unask(world, c, e);
+                e.Maker = NoPart;
+                e.Flags &= unchecked((byte)~ChainFlags.Expanded);
+            }
             var riding = Riding(world, c!, e);
             var held = world.Reserve.Held(c!.Parts[e.Dest].Store, e.Id);
             if (e.Maker != NoPart && (e.Maker >= c.PartCount || !QueuedAt(c, e.Maker, e.Id)) && riding + held + e.Made < e.Asked)
@@ -726,6 +874,23 @@ public static class ConstructLogisticsPlan
             }
         }
     }
+
+    /// <summary>
+    /// Has the chained order's link asked for its own inputs yet (<see cref="ChainFlags.Expanded"/>; a player's own order, 0, has none)? Until it
+    /// has, <see cref="Need"/> still counts by the order's place in its queue, so the order must not move (<see cref="ConstructAssembling"/>'s ReadyFirst).
+    /// </summary>
+    internal static bool Settled(ConstructWorld world, Construct c, ushort chain)
+    {
+        if (chain == 0)
+            return true;
+        for (var i = 0; i < world.ChainCount; i++)
+            if (world.Chains[i].Id == chain && world.Chains[i].Body == c.Id)
+                return ((ChainFlags)world.Chains[i].Flags & ChainFlags.Expanded) != 0;
+        return true;
+    }
+
+    /// <summary>Plan steps (0.5 s each: 10 s) between one link's looks at whether its maker still leads to it (<see cref="Leads"/>), spread by its id.</summary>
+    private const int LeadsEvery = 20;
 
     /// <summary>Plan steps (0.5 s each: a minute) a link nobody would make waits at most before it is asked again with nothing seen changing.</summary>
     public const int RetrySteps = 120;
@@ -837,6 +1002,40 @@ public static class ConstructLogisticsPlan
             }
     }
 
+    /// <summary>
+    /// The entry's lines leave its maker's queue: an unstarted one goes, a started one stops at what it made (a head under way finishes
+    /// the piece it is making). Its claims stay: they are the destination's.
+    /// </summary>
+    private static void Unask(ConstructWorld world, Construct c, in ChainEntry e)
+    {
+        if (e.Maker >= c.PartCount || c.Parts[e.Maker].Orders is not { Bill: false } q)
+            return;
+        var md = c.DefOf(e.Maker);
+        var idle = md.IsExtruder && !md.IsPanelFormer ? ConstructExtruder.ProductOf(c, e.Maker) < 0 // (an Extruder's JobTicks are millimetres not yet a step, often 0 mid-piece: the piece on its die says)
+            : world.StoreOf(c, e.Maker) is not { JobTicks: > 0 };
+        var changed = false;
+        for (var k = q.Count - 1; k >= 0; k--)
+        {
+            ref var o = ref q.Items[k];
+            if (o.Chain != e.Id)
+                continue;
+            var keep = o.Made + (k == 0 && !idle ? 1 : 0);
+            if (keep == o.Made)
+                q.RemoveAt(k); // (nothing under way: it is done with what it made)
+            else if (keep < o.Count)
+                o.Count = (ushort)keep;
+            else
+                continue;
+            changed = true;
+        }
+        if (changed)
+        {
+            Console.WriteLine($"[chain] body {c.Id}: the {c.DefOf(e.Maker).Name} (part {e.Maker}) stops making {ConstructParts.Get(e.Kind)?.Name} for the {c.DefOf(e.Dest).Name} (part {e.Dest}): nothing leads from it there");
+            q.Recount();
+            world.OrdersChanged(c);
+        }
+    }
+
     private static void Remove(ConstructWorld world, int i)
     {
         world.ChainCount--;
@@ -869,8 +1068,8 @@ public static class ConstructLogisticsPlan
         for (var i = 0; i < world.ChainCount; i++)
         {
             ref readonly var e = ref world.Chains[i];
-            if (e.Body != c.Id || e.Dest != dest || e.Kind != d.Id || !Wants(world, c, e))
-                continue;
+            if (e.Body != c.Id || e.Dest != dest || e.Kind != d.Id || e.Maker == dest && maker == dest || !Wants(world, c, e))
+                continue; // (a link made in place takes no piece off its own machine's out: ConstructAssembling.ToOwnHopper)
             if (maker < 0 || e.Maker == maker)
                 return e.Id;
             if (any == 0)
@@ -890,7 +1089,7 @@ public static class ConstructLogisticsPlan
         for (var i = 0; i < world.ChainCount; i++)
         {
             ref readonly var e = ref world.Chains[i];
-            if (e.Body == c.Id && e.Maker == maker && e.Kind == d.Id && e.Dest < c.PartCount && Wants(world, c, e))
+            if (e.Body == c.Id && e.Maker == maker && e.Dest != maker && e.Kind == d.Id && e.Dest < c.PartCount && Wants(world, c, e)) // (a link made in place never leaves: ConstructAssembling.ToOwnHopper)
             {
                 dest = e.Dest;
                 stamp = e.Stamp;
@@ -944,7 +1143,7 @@ public static class ConstructLogisticsPlan
         var key = ((uint)f.Kind * 31 + f.Made) * 65599u ^ (uint)f.Asked << 16 ^ f.Maker ^ (uint)c.StructStamp * 2654435761u ^ (uint)(held + 1) << 24; // (the note is made again only when one of these changes: phase 5; the links too, for the short line's warning)
         if (f.NoteText == null || f.NoteKey != key)
         {
-            var end = f.Maker == NoPart || f.Dest >= c.PartCount ? -1 : EndsShort(c, f.Maker, f.Dest);
+            var end = f.Maker == NoPart || f.Maker == f.Dest || f.Dest >= c.PartCount ? -1 : EndsShort(c, f.Maker, f.Dest); // (made in place: it never leaves)
             (f.NoteText, f.NoteKey) = ($"{ConstructParts.Get(f.Kind)?.Name} {f.Made}/{f.Asked} {(f.Maker == NoPart ? "from stock" : $"from the {c.DefOf(f.Maker).Name}")}{(held >= 0 ? $"; the {c.DefOf(held).Name} is held off: press Start on its line console" : "")}{(end >= 0 ? "; " + NoWayText(c, end, f.Dest) : "")}", key);
         }
         return f.NoteText;

@@ -61,6 +61,137 @@ public sealed class AssemblingTable
     /// <summary>The Assembler families: "" the plain Assembler, then the machines that took flight parts over (docs/sandbox/CONSTRUCTS.md "Flight in survival").</summary>
     public static readonly string[] Machines = ["", "thruster", "tailor"];
 
+    /// <summary>
+    /// Written into every world file's key names (WorldNames): a file that has it saved its Assemblers' recipe choices against the
+    /// table as it is now. A file without it was saved before the refiner block machines (PRs 611, 618, 624, 2026-11-24) took the
+    /// Workshop to Plasma Smelter, Foundry and Sawmill rows out of the plain Assembler's list, so its choices after them are moved
+    /// back (<see cref="LegacyChoice"/>). A row only ever goes at the end of a family's list (.claude/rules/production.md); if one
+    /// is ever taken out again, its place is kept here the same way, under a new mark.
+    /// </summary>
+    public const string RowsMark = "asm-rows-2026-11-28-retired-phase6";
+
+    /// <summary>Every rows mark there has been, oldest first (<see cref="RowsMark"/> is the last): a file's level is the newest one it names.</summary>
+    public static readonly string[] Marks = ["asm-rows-2026-11-24", "asm-rows-2026-11-24-arms", "asm-rows-2026-11-26-servo", "asm-rows-2026-11-28-control-unit", "asm-rows-2026-11-28-press-phase2", "asm-rows-2026-11-28-tools-phase4", "asm-rows-2026-11-28-works-phase5", RowsMark];
+
+    /// <summary>
+    /// The rows taken out, by the mark that took them (its place in <see cref="Marks"/>): each group stood right after its After row, and
+    /// an old choice of a gone row becomes its To row's (null: After's). Mark 0: the refiner block machines' Workshop to Plasma tiers.
+    /// Mark 1 (2026-11-24): the fixed loader arms, now kit presets (an old choice builds an Arm Core; MIGRATING.md).
+    /// Mark 2 (2026-11-26): the Servo Motor, now pressed (an Actuator Die round a Copper Coil; an old choice built the Control Unit before it,
+    /// then the Bearing once mark 3 took that row, and no recipe since mark 4 took the Bearing).
+    /// Mark 3 (2026-11-28, Sean): the Control Unit, folded into 2 Circuit Boards (pressed, so no Assembler row: an old choice built the
+    /// Bearing before it, and no recipe since mark 4). Both groups keyed on the Bearing, the row left before them, mark 3's first: in the old list the Servo Motor came
+    /// after the Control Unit, and groups after one row insert in this order.
+    /// Mark 4 (2026-11-28, Sean; retiring the Assembler, phase 2): 62 rows pressed now (PressParts.Phase2.cs: the Ring, Bell and Shell dies,
+    /// the Lens, Field Coil and Levite Core patterns, the frigate's small fittings), the Bearing among them. The Bearing was the plain
+    /// Assembler's first row, so its group and those of marks 3 and 2 (once keyed on it) stand at the start of the list: an After of "" is
+    /// before the plain family's first row, and their old choices become no recipe (the part is pressed). The start groups go in the old
+    /// list's order: Bearing (4), Control Unit (3), Servo Motor (2).
+    /// Mark 5 (2026-11-28; retiring the Assembler, phase 4): the Decoupler, the Thruster Jig's one item, pressed on the Button die. It stood
+    /// after the Capital Rocket Engine (a kit row now, still in the list); an old choice of it builds the Medium Decoupler, its nearest row.
+    /// Mark 6 (2026-11-28; retiring the Assembler, phase 5: the Zero Day Works have no Assemblers): the Server Rack, Robot Shell and Manned
+    /// Manoeuvring Unit, pressed round their Circuit Boards (PressParts.Phase2.cs); an old choice of one builds the row before it, as mark 4's.
+    /// The Robot Shell's group goes after mark 4's on the Laser Seeker: it stood after the Remote Fuse in that list.
+    /// Mark 7 (2026-11-28; retiring the Assembler, phase 6): the Assembler's retired pieces, stand-ins now with no recipe (AssemblerParts.Retire):
+    /// the Gantry Carriage, Overdrive Unit and Feed Buffer after the Assembly Bed Block, the Thruster Jig and Sewing Table Blocks after the
+    /// Small Solid Booster; an old choice of one builds the row before it, as mark 4's.
+    /// </summary>
+    private static readonly (int Mark, string After, string[] Gone, string? To)[] Removed =
+    [
+        (0, "Foundry", ["Workshop Foundry", "Industrial Foundry", "Military Foundry", "Plasma Foundry"], null),
+        (0, "Sawmill", ["Workshop Sawmill", "Industrial Sawmill", "Military Sawmill", "Plasma Sawmill"], null),
+        (0, "Smelter", ["Workshop Smelter", "Industrial Smelter", "Military Smelter", "Plasma Smelter"], null),
+        (1, "Medium Crane Bridge", ["Industrial Loader Arm"], "Arm Core"),
+        (1, "Lifter Cab", ["Loader Arm", "Military Loader Arm", "Plasma Loader Arm", "Workshop Loader Arm"], "Arm Core"),
+        (1, "Half Shell", ["Module Fitter S"], "Arm Core"),
+        (1, "Press Bed Block", ["Heavy Loader Arm", "Shipyard Loader Arm", "Long Loader Arm"], "Arm Core"),
+        (4, "", ["Bearing"], null),
+        (3, "", ["Control Unit"], null),
+        (2, "", ["Servo Motor"], null),
+        (4, "Tyre Carcass", ["Lens", "Turbine Stage", "Thrust Chamber", "Field Coil", "Levite Core"], null),
+        (4, "Bunk", ["Driving Module", "Turret Module"], null),
+        (4, "Proximity Sensor", ["Ammo Box"], null),
+        (4, "Shell Hoist", ["High Explosive Shell", "Siege Shell", "Smoke Shell", "Incendiary Shell"], null),
+        (4, "Smart Terminal", ["Computer"], null),
+        (4, "Ordnance Bench", ["Impact Fuse", "Delay Fuse", "Warhead HE", "Warhead Blast"], null),
+        (4, "Warhead Bunker", ["Bomb Tail Fins", "Solid Motor", "Boost Motor", "Liquid Motor", "Hybrid Motor", "Cold Gas Thruster", "Ramjet", "Turbojet", "Missile Fuel Tank", "Stage Separator", "Body Tube", "Tail Fins", "Canards", "Gimbal Mount", "Jet Vanes", "Reaction Jets"], null),
+        (4, "Heat Seeker", ["Radar Seeker", "Command Link"], null),
+        (4, "Laser Seeker", ["GPS Unit", "Radio Homer", "Beacon Homer", "Proximity Fuse", "Altitude Fuse", "Timer Fuse", "Airburst Fuse", "Remote Fuse"], null),
+        (4, "Shell Control Chair", ["Cluster Dispenser", "Fire Bomblets", "Mine Dispenser", "MIRV Bus"], null),
+        (4, "Antimatter Warhead", ["Tandem Spacer", "Glide Wings", "Pop-out Wings", "Cruise Wings"], null),
+        (4, "Glide Guidance Kit", ["Rocket Assist"], null),
+        (4, "Ballute", ["Ring Tail"], null),
+        (4, "Cargo Winch 16 m", ["Ammo Container"], null),
+        (4, "Bay Marking", ["Bulkhead Light"], null),
+        (4, "Medical Station", ["Medicine Cabinet"], null),
+        (4, "Rust Bucket Upper Stern", ["Ship Basin"], null),
+        (4, "Ship Mess Table", ["Ship Toilet"], null),
+        (4, "Parts Shelf", ["Requisition Crate"], null),
+        (4, "Deck Speed Dial", ["Fire Director", "Long Range Sensor"], null),
+        (5, "Capital Rocket Engine", ["Decoupler"], "Medium Decoupler"),
+        (6, "Fax Machine", ["Server Rack"], null),
+        (6, "Laser Seeker", ["Robot Shell"], null),
+        (6, "MMU Dock", ["Manned Manoeuvring Unit"], null),
+        (7, "Assembly Bed Block", ["Gantry Carriage", "Overdrive Unit", "Feed Buffer"], null),
+        (7, "Small Solid Booster", ["Thruster Jig Block", "Sewing Table Block"], null),
+    ];
+
+    /// <summary>
+    /// Rows put into the middle of the plain list, not at its end, by the newest mark a file without them can name (its place in
+    /// <see cref="Marks"/>, -1 none): a file at that level or older had no such row, so its later choices are moved on past it.
+    /// PR 645 (2026-11-25) put the three Dock Expansions after Grapnel Ladder Section 3 and PR 672 (2026-11-26) the Ship Docking
+    /// Station after Worn Flight Couch, with no new mark, so only the files they can be told from are moved: a file at mark 0 or none
+    /// had neither, one at mark 1 had no Ship Docking Station. A mark 1 file may or may not have the Dock Expansions and a mark 2 file
+    /// the Ship Docking Station (the same mark spans both sides): those are left as they read. Never add to this: a new row goes at the end.
+    /// </summary>
+    private static readonly (int Level, string Name)[] Inserted =
+    [
+        (0, "Dock Expansion"), (0, "Medium Dock Expansion"), (0, "Large Dock Expansion"),
+        (1, "Ship Docking Station"),
+    ];
+
+    private Dictionary<(int, int), int[]>? _legacy; // per (family, file level): an old choice (1 + its place in the old list) to this table's choice
+
+    /// <summary>
+    /// An Assembler's recipe choice from a world saved at an older rows mark (<paramref name="level"/>: the newest of <see cref="Marks"/>
+    /// it names, -1 none), in this table's numbering: a row that was taken out becomes its To row's, and every row after one moves back.
+    /// </summary>
+    public float LegacyChoice(int machine, float v, int level = -1)
+    {
+        if (machine < 0 || machine >= ByMachine.Length || v < 1 || v != MathF.Floor(v) || level >= Marks.Length - 1)
+            return v;
+        _legacy ??= new();
+        if (!_legacy.TryGetValue((machine, level), out var map))
+            _legacy[(machine, level)] = map = LegacyMap(ByMachine[machine], level, machine);
+        var k = (int)v - 1;
+        return k < map.Length ? map[k] : v - (map.Length - ByMachine[machine].Length);
+    }
+
+    private static int[] LegacyMap(AssembleRecipe[] now, int level, int machine)
+    {
+        var map = new List<int>(now.Length + 96);
+        foreach (var (mark, after, gone, to) in Removed) // (After "": the plain family's first rows, before every row there is now)
+            if (mark > level && machine == 0 && after.Length == 0)
+            {
+                var target = to == null ? 0 : Array.Find(now, x => x.Name.Equals(to, StringComparison.OrdinalIgnoreCase))?.Choice ?? 0;
+                foreach (var _ in gone)
+                    map.Add(target);
+            }
+        foreach (var r in now)
+        {
+            if (machine != 0 || Array.FindIndex(Inserted, x => x.Level >= level && r.Name.Equals(x.Name, StringComparison.OrdinalIgnoreCase)) < 0)
+                map.Add(r.Choice); // (a row the file's list didn't have yet takes no old choice)
+            foreach (var (mark, after, gone, to) in Removed)
+                if (mark > level && r.Name.Equals(after, StringComparison.OrdinalIgnoreCase))
+                {
+                    var target = to == null ? r.Choice : Array.Find(now, x => x.Name.Equals(to, StringComparison.OrdinalIgnoreCase))?.Choice ?? 0;
+                    foreach (var _ in gone)
+                        map.Add(target); // (a Workshop Smelter's Assembler now builds the Smelter Core: Renamed maps the part the same way)
+                }
+        }
+        return [.. map];
+    }
+
     public AssembleRecipe[] Recipes = [];
     public string[] Choices = [NoRecipe];
     public AssembleRecipe[][] ByMachine = [[], [], []]; // per family: its recipes, in the file's order
@@ -83,8 +214,8 @@ public sealed class AssemblingTable
     /// <summary>The die that presses such a part ("Gear Die"), or null.</summary>
     public static string? PressedDieOf(ConstructPartDef d) => PressedSpec(d) is { } s ? $"{s.Die.Family} Die" : null;
 
-    private static Pressed.OrderSpec? PressedSpec(ConstructPartDef d) =>
-        Current.Of((ushort)d.Id) == null && PressTable.Current.PresetKeyOf(d) is { } key ? Pressed.SpecOf(key) : null;
+    private static Pressed.OrderSpec? PressedSpec(ConstructPartDef d) => // (row or none: a row a preset keeps is its bill, phase 6)
+        PressTable.Current.PresetKeyOf(d) is { } key ? Pressed.SpecOf(key) : null;
 
     public static string FilePath => Path.Combine(AppFolders.Data, "Constructs", "Assembling.json");
 

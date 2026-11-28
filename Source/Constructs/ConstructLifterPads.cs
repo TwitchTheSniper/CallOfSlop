@@ -96,8 +96,11 @@ public static partial class ConstructLifters
         if (Vector3.DistanceSquared(lo.Pos, c.Pos) > reach * reach || lo.Vel.LengthSquared() > 0.25f)
             return "far or moving";
         var local = Vector3.Transform(lo.WorldCom - pp, inv);
+        // (a Pad Tile pad with no masts holds one piece of any height alone (ConstructRackPack.Fit): a tall one's middle stands over its
+        // hold's 1 m top, a baked 3.25 m deck rolled onto the Works II main station's pad, Sean 2026-11-27; OnDeck still asks that it rests on it)
+        var top = d.RackHoldMax.Y + (d.BlockSeed && d.BlockCell > 0 ? lo.Radius : 0f);
         if (local.X < d.RackHoldMin.X || local.X > d.RackHoldMax.X || local.Z < d.RackHoldMin.Z || local.Z > d.RackHoldMax.Z
-            || local.Y < d.RackHoldMin.Y - 0.25f || local.Y > d.RackHoldMax.Y)
+            || local.Y < d.RackHoldMin.Y - 0.25f || local.Y > top)
             return "not over the hold";
         if (group)
             return GroupTakeInWhy(world, c, part, st, inv, d.RackHoldMin.Y, pp, lo);
@@ -282,7 +285,7 @@ public static partial class ConstructLifters
         Array.Clear(_padHeld, 0, j.KindN);
         Array.Clear(_padReach, 0, j.KindN);
         Array.Clear(_ownHeld, 0, j.KindN);
-        ConstructStation.Bay(sc, t, out var floor, out _, out var bay);
+        ConstructStation.Bay(sc, t, out var floor, out var bayRot, out var bay);
         var seen = 0;
         // The station's own pick pads first (ConstructStationPads.cs): its crane reaches every step, so all a pad holds of a kind it
         // lifts counts as held; a pad an arm also serves is counted once, here.
@@ -318,8 +321,8 @@ public static partial class ConstructLifters
                 if (!CanWorkNow(world, c, l))
                     continue; // (no power, broken, its Run held off or stuck: its pads' pieces are ordered as if it weren't there)
                 Frame(c, l.Part, ld, out _, out var lr, out var shoulder);
-                if (Vector3.Distance(floor, shoulder) > ld.ReachMax + bay.Length() * 0.5f + ld.Down)
-                    continue;
+                if (!NearBay(ld, shoulder, lr, floor, bayRot, bay))
+                    continue; // (a crane only over the bay: the same test as ServesPad's, or a pad it can't bring here counts as held)
                 var any = false;
                 for (var k = 0; k < l.PointN; k++)
                 {

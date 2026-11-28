@@ -28,7 +28,8 @@ public static partial class ConstructLaserCutter
         public int OffTenths; // the offcut, tenths of a unit of Material (the blank's mass less the cut part's)
         public float Longest, Next, Least; // the blank's bounds, sorted (m)
         public Vector2[]? Path; // the head's path over the blank (m: along, across), read once for the look (ConstructLaserCutterBed.cs)
-        public float PathLength;
+        public readonly HeadPlan?[] Plans = new HeadPlan?[4]; // ...and the heads' plans over it, one per size of bed it lies on (ConstructLaserCutterBed.cs)
+        public int NextPlan;
         public ConstructPartDef? BlankDef; // ...and the blank drawn on its bed, as it lies there (a turn for each way the bed runs)
         public byte BlankRotAlong = 255, BlankRotAcross = 255;
     }
@@ -120,7 +121,7 @@ public static partial class ConstructLaserCutter
     public static string? Refusal(ConstructWorld world, Construct c, int part, ConstructPartDef d, in WorkOrder o)
     {
         if (o.Name == null)
-            return $"not a cut part: the {d.Name} cuts panels and plates, {(o.IsPiece ? $"a {Extrusion.Label(o.Key)} is {WorkOrders.Maker(o.Key)}'s order" : $"{ConstructParts.Def(o.Part).Name} is an Assembler's order")}";
+            return $"not a cut part: the {d.Name} cuts panels and plates, {(o.IsPiece ? $"a {Extrusion.Label(o.Key)} is {WorkOrders.Maker(o.Key)}'s order" : $"{ConstructParts.Def(o.Part).Name} is {WorkOrders.CatalogueMaker(o)}'s order")}";
         if (o.Count is < 1 or > WorkOrders.MaxCount)
             return $"an order is for 1 to {WorkOrders.MaxCount} parts";
         if (!HullLoft.IsCutName(o.Name))
@@ -206,6 +207,16 @@ public static partial class ConstructLaserCutter
                 Idle(world, st, stall);
                 return;
             }
+        }
+        else if (ConstructConveyor.OutPad(c, part) is >= 0 and var pad)
+        {
+            // Onto the pick pad its Out Table butts (Zero Day Works II's big lines, 2026-11-26): it waits on the bed while the pad is full.
+            if (ConstructStation.PadEarly(world, c, pad, made) || !world.RackPut(c, pad, made, true))
+            {
+                Idle(world, st, ExtrudeStall.ConveyorFull);
+                return;
+            }
+            ConstructLifters.PadArrived(world, c, pad, 0, made); // (it counts for the station order that waits for it there)
         }
         else
         {
@@ -371,7 +382,7 @@ public static partial class ConstructLaserCutter
         ExtrudeStall.ConveyorSmall => $" - conveyor too narrow for the cut part - aim the linking tool at it: wheel or {SandboxKeys.Reload} to widen",
         ExtrudeStall.ConveyorFull => " - blocked: its conveyor is full",
         ExtrudeStall.ConveyorCut => " - blocked: its conveyor is cut: mend it",
-        ExtrudeStall.NoOrders => ", waiting for orders (a cut part's order: a designer, a terminal or a bill)",
+        ExtrudeStall.NoOrders => ", waiting for orders",
         _ => st.Busy ? ", cutting" : ", waiting",
     };
 

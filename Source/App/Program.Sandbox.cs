@@ -31,6 +31,8 @@ public static unsafe partial class Program
     private static readonly Vector3[] _sbFeet = new Vector3[64];
     private static long _sbJoinKey = -1;
     private static long _sbPieceKey = -1; // what a machine holds under the crosshair, and its look line
+    private static long _sbConsoleKey = -1; // a Station Console under the crosshair, and its look line
+    private static string _sbConsoleText = "";
     private static string _sbPieceText = "";
     private static string _sbJoinText = "";
 
@@ -273,13 +275,14 @@ public static unsafe partial class Program
                       ^ (h.Tool == ConstructTool.Hands ? h.Held == ConstructParts.None ? 1L << 59 : 1L << 58 : 0) // (hands out: what the click does, and whether they are full)
                       ^ (d.Labelled && part.Text != null ? (long)part.Text.GetHashCode() * 6151L : 0) // (a switch's label)
                       ^ (d.ModPart == ModPart.Socket ? (ModControlAt(hit, out _) + 1L) * 104729L ^ (long)hit.Body.RebuildStamp * 7907L ^ (ConstructConfig.Get(part, d, CfgKey.ModLock, 0) >= 0.5f ? 1L << 52 : 0) : 0) // (a socket: its frame's control under the crosshair, its module, its lock)
-                      ^ (g.CrewInfo.TryGetValue(hit.Body.Id, out var crewKey) ? (long)(crewKey.Faction * 256 + crewKey.Alive) * 104729L : 0); // (a crewed body's faction and crew)
+                      ^ (g.CrewInfo.TryGetValue(hit.Body.Id, out var crewKey) ? (long)(crewKey.Faction * 256 + crewKey.Alive) * 104729L : 0) // (a crewed body's faction and crew)
+                      ^ (DesignParts.IsDesign(d) ? DesignEyeKey(hit.Body, eye) * 7368787L : 0); // (a ship design's hull: board from outside only, DesignParts.BoardFrom; the eye in the ship's frame, so a ship in flight keeps its key)
             if (key != _sbLookKey)
             {
                 _sbLookKey = key;
                 var setting = d.Configurable && d.Settings.Length > 0 ? $"{d.Config[0].Label.ToLowerInvariant()} {d.Config[0].Show(ConstructConfig.At(part, d, 0))}" // (what the linking tool's reload key steps)
                     : d.Settings.Length > 0 && d.SettingLabels.Length > 0 ? $"{d.SettingName} {d.SettingLabels[Math.Min(part.Setting, (byte)(d.SettingLabels.Length - 1))]}" : "";
-                var signal = d.IsSignal ? d.Mains ? ConstructLamps.Lit(hit.Body, hit.Part) ? "on" : "off" : d.HasReading ? LogicDisplays.Look(part, d) : d.Logic == CLogic.AnalogLever ? LeverValueText(part, d) : d.Logic == CLogic.Speed ? part.Out.ToString("0.0") : d.Logic is CLogic.FuelGauge or CLogic.ChargeGauge ? $"{part.Out * 100:0}%" : d.Logic == CLogic.Selector ? part.Out.ToString("0") : part.Out >= 0.5f ? "on" : part.Out <= -0.5f ? "back" : "off" : "";
+                var signal = d.IsSignal && d.TrainFn is not (TrainFunction.Sensor or TrainFunction.Throttle or TrainFunction.Selector) ? d.Mains ? ConstructLamps.Lit(hit.Body, hit.Part) ? "on" : "off" : d.HasReading ? LogicDisplays.Look(part, d) : d.Logic == CLogic.AnalogLever ? LeverValueText(part, d) : d.Logic == CLogic.Speed ? part.Out.ToString("0.0") : d.Logic is CLogic.FuelGauge or CLogic.ChargeGauge ? $"{part.Out * 100:0}%" : d.Logic == CLogic.Selector ? part.Out.ToString("0") : part.Out >= 0.5f ? "on" : part.Out <= -0.5f ? "back" : "off" : "";
                 var coupled = d.Role == PartRole.Hitch && g.Constructs.CouplingOf(hit.Body, hit.Part) >= 0;
                 var charge = (int)MathF.Round(ConstructPower.Share(hit.Body) * 100);
                 var unpowered = hit.Body.Electrical && d.Electric && !ConstructPower.On(hit.Body, hit.Part) ? "no power" : "";
@@ -291,6 +294,9 @@ public static unsafe partial class Program
                 _sbLookText = d.Role switch
                 {
                     _ when h.Tool == ConstructTool.Hands && (hit.Body.Loose || ConstructEdits.WreckedAlone(hit.Body)) => HandsLook(hit.Body, d, near, h.Held != ConstructParts.None, carriedIn),
+                    PartRole.Frame or PartRole.Thruster or PartRole.Logic when bare && near && DesignParts.BoardFrom(hit.Body, hit.Part, eye) is var boardSeat and >= 0 => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, hit.Body.DefOf(boardSeat).Helm ? "board: sit at the helm" : "board: sit down")), // (a ship design's solid hull: ConstructEdits.Use)
+                    PartRole.Frame when near && DesignParts.IsRamp(d) => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, "ramp: lower or raise")), // (a ship design's boarding ramp: DesignParts.Systems.cs)
+                    PartRole.Frame when near && DesignParts.IsLift(d) => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, d.Name.EndsWith(".car", StringComparison.Ordinal) ? "lift: on to the next deck" : "lift: call it to this deck")), // (a ship design's lift: DesignParts.Risers.cs)
                     PartRole.Suspension when ConstructRoutes.HalfShaftLook(hit.Body, hit.Part) is { } halfLook => SandboxKeys.Line(d.Name, halfLook),
                     PartRole.Rotor when ConstructRotor.Of(hit.Body, hit.Part) >= 0 => SandboxKeys.Line(d.Name, ConstructRotor.Note(hit.Body, hit.Part), null, null),
                     PartRole.Frame when d.Surface != null && hit.Body.SurfaceCount > 0 => SandboxKeys.Line(d.Name, ConstructAero.Note(hit.Body, hit.Part), null, null),
@@ -324,6 +330,7 @@ public static unsafe partial class Program
                     PartRole.Joint when d.JointType == JointType.Swivel => ConstructLinear.SwivelLook(hit.Body, hit.Part),
                     PartRole.Hinge or PartRole.Joint when JointSides.IsJoint(hit.Body, hit.Part, out var jointAt) => JointSides.Look(hit.Body, hit.Part, jointAt, near ? SandboxKeys.Do(use, "open or shut") : null),
                     PartRole.Hinge or PartRole.Joint when near => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, "open or shut")),
+                    _ when near && !hit.Body.Loose && d.Door is { Seq: > 0 } && ConstructRide.LadderOfFoot(hit.Body, hit.Part) is var foot and >= 0 => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, ConstructRide.NextLid(hit.Body, foot) >= 0 || ConstructRide.StowedFoot(hit.Body, foot) ? "open the way" : "climb")), // (a boarding hatch's lowered ladder: climbed, as its ladder)
                     _ when d.LadderTop > 0 && near && !hit.Body.Loose && ConstructDoor.EventDoor(hit.Body, hit.Part) is var ldr and >= 0 && ldr != hit.Part && !Game.LadderOnShutDoor(hit.Body, hit.Part) => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, "climb")), // (a ladder on an open door's leaf, the Dray's belly hatch: climbed; shut, its door's line below)
                     _ when ConstructDoor.Swings(hit.Body, hit.Part) => ConstructDoor.Look(hit.Body, hit.Part, near ? use : null), // (a door, or any panel hung on a hinge)
                     PartRole.Door when near => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, "open or shut")),
@@ -331,6 +338,8 @@ public static unsafe partial class Program
                     PartRole.Gun when hit.Body.GunOf(hit.Part) is var gk and >= 0 => GunLook(hit.Body, gk, part),
                     PartRole.AmmoBox => SandboxKeys.Line(d.Name, SandboxKeys.Join($"{part.Rounds} rounds", wrecked), part.Burn > 0 ? "ON FIRE" : null),
                     _ when d.LadderTop > 0 && near && !hit.Body.Loose => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, ConstructRide.NextLid(hit.Body, hit.Part) >= 0 || ConstructRide.StowedFoot(hit.Body, hit.Part) ? "open the way" : "climb")), // (a vertical ladder: up from its foot, down from its top; a shut deck hatch over its shaft is opened first)
+                    _ when d.ShipDockRange > 0 && near && !hit.Body.Loose => SandboxKeys.Line(d.Name, hp, null, SandboxKeys.Do(use, "edit the docked ship")), // (a Ship Docking Station: Program.SandboxDock.cs)
+                    _ when d.IsShipDesignerConsole && near && !hit.Body.Loose => SandboxKeys.Line(d.Name, hp, null, SandboxKeys.Do(use, "open the Ship Designer")), // (a Ship Designer Console: Program.SandboxDock.cs)
                     _ when part.Burn > 0 => SandboxKeys.Line(d.Name, hp, "ON FIRE"),
                     _ when hit.Body.Loose && near && h.Tool != ConstructTool.Hands && ToolUpgrades.Current.ModuleOf(d.Id) is { } up => UpgradeLook(g, me, hit.Body, d, up.Stat, up.Level),
                     _ when hit.Body.Loose && d.PhysicsOnly => SandboxKeys.Line(d.Name, carriedIn, "physics gun only"),
@@ -344,6 +353,8 @@ public static unsafe partial class Program
                     _sbLookText = d.ModPart == ModPart.Socket ? SandboxKeys.Line(d.Name, modLook) : $"{_sbLookText}  ({modLook})"; // (module sockets: the socket's state, or the module a part is in, ModuleSockets.cs)
                 if (d.ModPart == ModPart.Socket && near && ModControlAt(hit, out _) is var modCtl and > 0)
                     _sbLookText = $"{_sbLookText}  {SandboxKeys.Do(use, modCtl == 1 ? "eject the module" : ModuleSockets.Locked(hit.Body, hit.Part) ? "unlock" : "lock")}"; // (its frame's eject button and lock slider)
+                if (DesignParts.ShownName(d) is { } shown && _sbLookText != null)
+                    _sbLookText = _sbLookText.Replace(d.Name, shown); // (a ship design's part: "Zero Day - Bridge", "Airlock inner door: shut", never its key)
                 if (HullHoles.IsHoled(d) && _sbLookText != null)
                     _sbLookText = _sbLookText.Replace(d.Name, HullHoles.Shown(d)); // (a cut or sealed part: its file part's name, not its key)
                 if (g.CrewLook(hit.Body.Id) is { } crewNote)
@@ -431,7 +442,28 @@ public static unsafe partial class Program
             if (Pressed(GameAction.Interact))
                 g.SandboxSend(CActKind.Use, body: hit.Body.Id, part: (ushort)hit.Part);
         }
-        if (podFrame.Body != null && Pressed(GameAction.Interact) && !magFill && !leverTook && !terminalTook && !_scrTook)
+        // A Station Console: its station's number and the use key that opens that station's panel from here (ConstructStationConsole.cs).
+        var consoleOf = aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && hit.Body.DefOf(hit.Part).Logic == CLogic.StationConsole
+            ? ConstructStationConsole.StationOf(hit.Body, hit.Body.Parts[hit.Part].Watch) : -1;
+        if (aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && hit.Body.DefOf(hit.Part).Logic == CLogic.StationConsole && !join)
+        {
+            var near = hit.Distance <= ConstructBuild.UseReach;
+            var ck = ((long)hit.Body.Id << 40) ^ ((long)hit.Part << 20) ^ ((long)(consoleOf + 1) << 2) ^ (near ? 1 : 0);
+            if (ck != _sbConsoleKey)
+            {
+                _sbConsoleKey = ck;
+                _sbConsoleText = consoleOf < 0
+                    ? SandboxKeys.Line("Station Console", "watches no station: link its watch output to a Building Station", null, null)
+                    : SandboxKeys.Line("Station Console", $"Building Station {ConstructStationConsole.Number(hit.Body, consoleOf)}", null, near ? SandboxKeys.Do(SandboxKeys.Use, "open its panel") : null);
+            }
+            g.SandboxLookText = _sbConsoleText;
+        }
+        if (consoleOf >= 0 && Pressed(GameAction.Interact) && !magFill && !join && hit.Distance <= ConstructBuild.UseReach && !leverTook && !terminalTook && !_scrTook && !(h.Tool == ConstructTool.PhysicsGun && h.GrabBody != 0) && !MenusOpen)
+        {
+            Ui.OpenCrafting(hit.Body.Id, consoleOf); // (the station's own panel, worked from the desk: the server takes a console that watches it as reach)
+            SetMouseCaptured(false);
+        }
+        else if (podFrame.Body != null && Pressed(GameAction.Interact) && !magFill && !leverTook && !terminalTook && !_scrTook)
             g.SandboxSend(CActKind.Use, body: podFrame.Body.Id, part: (ushort)podFrame.Part); // (the pod's button: the server folds the shell away)
         else if (Pressed(GameAction.Interact) && !magFill && inMachine && storeNear && !(h.Tool == ConstructTool.PhysicsGun && h.GrabBody != 0))
             g.SandboxSend(CActKind.Bin, body: hit.Body.Id, part: (ushort)hit.Part); // (what a machine holds comes out: the server's UseBin)
@@ -462,6 +494,10 @@ public static unsafe partial class Program
                 Ui.OpenSandboxBench(g, ConstructEdits.BenchCentre(hit.Body, hit.Part));
                 SetMouseCaptured(false);
             }
+            else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).ShipDockRange > 0 && !hit.Body.Loose)
+                OpenShipDock(g, hit.Body, hit.Part); // (a Ship Docking Station: the docked ship in the Ship Designer, Program.SandboxDock.cs)
+            else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsShipDesignerConsole && !hit.Body.Loose)
+                OpenShipDesignerConsole(hit.Body, hit.Part); // (a Ship Designer Console: the player's own design in the Ship Designer, Program.SandboxDock.cs)
             else if (aimed && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsOrdnanceBench && hit.SlotPlus1 == 0)
             {
                 Ui.OpenOrdnanceBench(g); // (the Ordnance Bench: UiOrdnanceBench.cs)
@@ -715,15 +751,16 @@ public static unsafe partial class Program
                     if (pl.Alive && feetN < _sbFeet.Length)
                         _sbFeet[feetN++] = pl.Position;
                 var why = ConstructPlace.Pose(World.Query, held, surf.Point, surf.Normal, g.LookYaw, _sbTurn, (flags & ConstructPlace.FlagGrid) != 0, out var fp);
+                var tileJoin = why == null ? ConstructPlace.TileSnap(g.Constructs, held, ref fp, me.Id) : null; // (a tile beside a run squares up to it and joins it: as the server does)
                 if (why == null)
                 {
-                    why = ConstructPlace.LimitRefusal(g.Constructs, me.Id) ?? ConstructPlace.Fits(g.Constructs, World.Query, held, fp, _sbFeet.AsSpan(0, feetN));
+                    why = (tileJoin != null ? null : ConstructPlace.LimitRefusal(g.Constructs, me.Id)) ?? ConstructPlace.Fits(g.Constructs, World.Query, held, fp, _sbFeet.AsSpan(0, feetN));
                     ConstructRender.PlaceAt = fp.Pos;
                     ConstructRender.PlaceRot = fp.Rot;
                     ConstructRender.PlaceTurn = fp.Turn;
                     ConstructRender.PlaceValid = why == null;
                 }
-                var gkey = held.Id | (_sbTurn << 8) | (flags << 16) | (ConstructBuild.ToolFits(h.Tool, held) ? 1 << 20 : 0) | (int)(_sbTurnBinds & 0xff) << 21;
+                var gkey = held.Id | (_sbTurn << 8) | (flags << 16) | (ConstructBuild.ToolFits(h.Tool, held) ? 1 << 20 : 0) | (int)(_sbTurnBinds & 0xff) << 21 | (tileJoin != null ? 1 << 29 : 0);
                 if (gkey != _sbGroundKey || !ReferenceEquals(why, _sbGroundWhy))
                 {
                     _sbGroundKey = gkey;
@@ -731,7 +768,7 @@ public static unsafe partial class Program
                     var how = SandboxKeys.Join((flags & ConstructPlace.FlagAnchor) != 0 || held.Role == PartRole.Foundation ? "anchored" : "", (flags & ConstructPlace.FlagGrid) != 0 ? "on the grid" : "");
                     _sbGroundText = why != null ? $"Can't place here: {why}"
                         : !ConstructBuild.ToolFits(h.Tool, held) ? $"Needs the {held.Tool.Label()}"
-                        : SandboxKeys.Line("New construct", how, null, $"hold {SandboxKeys.Fire}: place");
+                        : SandboxKeys.Line(tileJoin != null ? "Joins the tiles beside it" : "New construct", how, null, $"hold {SandboxKeys.Fire}: place");
                 }
                 g.SandboxLookText = _sbGroundText;
                 if (Pressed(GameAction.Fire) && !_swallowClick)
@@ -1110,14 +1147,14 @@ public static unsafe partial class Program
         var carried = inv.TotalMaterials;
         var hands = g.SandboxHands.Hand(me.Id).Tool == ConstructTool.Hands; // (hands out: the click takes a stored part, as F does)
         var key = ((long)hit.Body.Id << 40) ^ ((long)hit.Part << 32) ^ ((long)hit.SlotPlus1 << 26) ^ ((long)st.Version << 6) ^ ((long)(held?.Id ?? 255) << 52) ^ (near ? 1L << 62 : 0) ^ ((long)Math.Min(carried, 1 << 20) << 8) ^ (st.Busy ? 1L << 61 : 0) ^ ((long)hit.Body.RouteCount << 48) ^ (hands ? 1L << 60 : 0);
-        if (hit.Body.DefOf(hit.Part).IsAssembler && AssemblerToolBay.HeldIn(g.Constructs, hit.Body, hit.Part) is { } toolIn)
-            key ^= (long)toolIn.GetHashCode() * 0x9E3779B97F4AL; // (its line names the store holding the tool block it wants: another store's change)
         if (hit.Body.DefOf(hit.Part).IsGrower)
             key ^= (long)ConstructFluid.Aboard(hit.Body, Fluid.Water) * 40503L; // (its line says the water aboard, which a tank changes, not the store)
         if (hit.Body.DefOf(hit.Part).IsVolumeStore)
             key ^= (long)ConstructStoreVolume.Capacity(hit.Body, hit.Part) * 2654435761L ^ (long)hit.Body.Parts[hit.Part].SealedFaces << 8; // (its capacity moves with the construct's bounds, not the store)
         if (hit.Body.DefOf(hit.Part) is var ad && (ad.IsAssembler || ad.IsRefiner))
             key ^= (long)ConstructConfig.Get(hit.Body.Parts[hit.Part], ad, CfgKey.Recipe, 0) * 2654435761L; // (its recipe is a setting, not the store; a refiner's set recipe too)
+        if (hit.Body.DefOf(hit.Part).BlockSquares && MachineBlocks.TryOf(hit.Body, hit.Part, out var sqa))
+            key ^= ((long)sqa.R4 * 131 + sqa.Broken * 7 + sqa.OffSide * 3 + sqa.OffTop * 5 + sqa.Over * 11 + sqa.SquareCount * 17) * 0x9E3779B97F4AL; // (a squares Core's line says its squares, which its blocks change, not the store)
         if (hit.Body.DefOf(hit.Part).IsPress)
             key ^= (long)ConstructPress.LookKey(hit.Body, hit.Part) * 2654435761L; // (what is in its bays and die slot: parts, not the store)
         if (hit.Body.DefOf(hit.Part).IsPieceRack)
@@ -1150,10 +1187,9 @@ public static unsafe partial class Program
         if (cd.IsPieceRack)
             return _sbStoreText = ConstructConveyor.Look(ConstructPads.RackDef(hit.Body, hit.Part), st, near, hit.RackPlus1 > 0 && hit.RackPlus1 <= st.SlabN ? ConstructParts.Get(st.Slabs![hit.RackPlus1 - 1].Def) : null) is var rl && StockTargets.Look(hit.Body, hit.Part) is { Length: > 0 } kl ? rl + " - " + kl : rl;
         if (cd.IsRefiner)
-            return _sbStoreText = ConstructRefining.Look(cd, st, near, inv, ConstructRefining.SetOf(hit.Body.Parts[hit.Part], cd));
+            return _sbStoreText = ConstructRefining.Look(hit.Body, hit.Part, st, near, inv, ConstructRefining.SetOf(hit.Body.Parts[hit.Part], cd));
         if (cd.IsAssembler && hit.SlotPlus1 == 0)
-            return _sbStoreText = ConstructAssembling.Look(cd, st, ConstructAssembling.RecipeOf(AssemblingTable.Current, hit.Body.Parts[hit.Part], cd), ConstructAssembling.FitOf(hit.Body, hit.Part), near, inv, held, hit.Body.Parts[hit.Part].Orders is { Bill: false },
-                _game is { } ag ? AssemblerToolBay.HeldIn(ag.Constructs, hit.Body, hit.Part) : null);
+            return _sbStoreText = ConstructAssembling.Look(cd, st, ConstructAssembling.RecipeOf(AssemblingTable.Current, hit.Body.Parts[hit.Part], cd), ConstructAssembling.FitOf(hit.Body, hit.Part), near, inv, held, hit.Body.Parts[hit.Part].Orders is { Bill: false });
         if (cd.IsPress && hit.SlotPlus1 == 0)
             return _sbStoreText = ConstructPress.Look(hit.Body, hit.Part, st, near, held, Gfx.CameraPosition);
         if (cd.IsExtruder)
@@ -1161,7 +1197,7 @@ public static unsafe partial class Program
         if (cd.IsScoop)
         {
             var tip = ConstructEdits.TipMaterial(inv, cd, st);
-            var action = !near ? null : tip != 0 ? SandboxKeys.Do(SandboxKeys.Use, $"tip in {Math.Min(inv.Materials[tip], cd.BulkCapacity - st.Amount)} {RecyclingTable.Current.NameOf(tip)}")
+            var action = !near ? null : tip != 0 ? SandboxKeys.Do(SandboxKeys.Use, $"tip in {Math.Min(inv.Materials[tip], ConstructStorage.Capacity(hit.Body, hit.Part) - st.Amount)} {RecyclingTable.Current.NameOf(tip)}")
                 : st.Amount > 0 ? SandboxKeys.Do(SandboxKeys.Use, $"take {Math.Min(ConstructStorage.TakeLoad, st.Amount)} {RecyclingTable.Current.NameOf(st.Material)}") : null;
             return _sbStoreText = ConstructScoops.Look(cd, st, action);
         }
@@ -1169,12 +1205,13 @@ public static unsafe partial class Program
         {
             var tbl = RecyclingTable.Current;
             var tip = ConstructEdits.TipMaterial(inv, cd, st);
-            var act = !near ? "" : tip != 0 ? $" - {SandboxKeys.Use}: tip in {Math.Min(inv.Materials[tip], cd.BulkCapacity - st.Amount)} {tbl.NameOf(tip)}" : st.Amount > 0 ? $" - {SandboxKeys.Use}: take {Math.Min(ConstructStorage.TakeLoad, st.Amount)} {tbl.NameOf(st.Material)}" : "";
+            var act = !near ? "" : tip != 0 ? $" - {SandboxKeys.Use}: tip in {Math.Min(inv.Materials[tip], ConstructStorage.Capacity(hit.Body, hit.Part) - st.Amount)} {tbl.NameOf(tip)}" : st.Amount > 0 ? $" - {SandboxKeys.Use}: take {Math.Min(ConstructStorage.TakeLoad, st.Amount)} {tbl.NameOf(st.Material)}" : "";
             var holds = st.Amount > 0 ? " " + tbl.NameOf(st.Material) : cd.IsRecycler || cd.IsGatherer || cd.IsGrower ? "" : cd.BulkMaterial == ConstructStorage.Any ? ", any one material" : " " + cd.BulkMaterial;
             var rec = cd.IsRecycler ? RecyclerLook(g, cd, st, hit)
                 : cd.IsGatherer ? GathererLook(cd, st, hit, g)
                 : cd.IsGrower ? ConstructGrowing.Look(hit.Body, hit.Part, st) : "";
-            return _sbStoreText = $"{cd.Name}: {st.Amount}/{cd.BulkCapacity}{holds}{rec}{act}";
+            var sized = cd.IsBreaker ? $" - {ConstructRefining.SizeText(hit.Body, hit.Part)}" : ""; // (a Scrap Breaker: its shredders and rate, its bin theirs)
+            return _sbStoreText = $"{cd.Name}: {st.Amount}/{(cd.IsBreaker ? ConstructStorage.Capacity(hit.Body, hit.Part) : cd.BulkCapacity)}{holds}{rec}{sized}{act}";
         }
         if (hit.SlotPlus1 > 0 && hit.SlotPlus1 - 1 < st.SlotCount && ConstructParts.Get(st.Def[hit.SlotPlus1 - 1]) is { } d)
         {
@@ -1328,6 +1365,7 @@ public static unsafe partial class Program
         GatherModulePulls(g, now); // (a module the physics gun pulls on shakes: ModulePullLook.cs)
         ConstructRender.Draw(Gfx, g.Constructs, g.TickAlpha, blendTicks: g.IsServer);
         ConstructRender.ShellRigs = false;
+        var perf = Perf.Measure(PerfArea.CDrawRigs); // (the F9 window's rows under "Constructs (draw)")
         if (ConstructRender.ShellRigCount > 0)
         {
             Gfx.BeginBatch();
@@ -1336,6 +1374,8 @@ public static unsafe partial class Program
         }
         if (g.CrewStandIns.Count > 0)
             g.DrawCrewStandIns(Gfx); // crew with no body, at their seats (GameCrewDraw.cs)
+        perf.Dispose();
+        perf = Perf.Measure(PerfArea.CDrawSounds);
         AllocProfile.Mark("sb: beams, sounds, ambience");
         DrawPhysGunBeams(g, now); // the physics guns' beams (Program.PhysicsGun.cs)
         g.SandboxSounds(now); // horns (GameSandbox.cs)
@@ -1344,6 +1384,7 @@ public static unsafe partial class Program
         g.EngineAudio.Play(g.Audio); // (modular engines: EngineSounds.cs)
         g.SandboxBuildSounds(now); // (building: GameSandboxBuildSounds.cs)
         g.MachineFrameSounds(now); // (reactors' hums, robot shells starting up, the shell chair's link: GameMachineSounds.cs)
+        perf.Dispose();
         AllocProfile.Stop();
     }
 

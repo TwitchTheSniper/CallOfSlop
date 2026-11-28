@@ -17,12 +17,14 @@ public struct WorkOrder
     public string? Name; // a formed panel or a lofted hull part by its name, which is its key (HullLoft.Panels.cs): a Panel Former's order; Key holds its material only
 
     public readonly bool IsPiece => Part == ConstructParts.None && Name == null;
-    public readonly bool IsPanel => Name != null && !Pressed.IsName(Name) && !AssembledParts.IsName(Name);
+    public readonly bool IsPanel => Name != null && !Pressed.IsName(Name) && !AssembledParts.IsName(Name) && !IsSub;
     public readonly bool IsPressed => Pressed.IsName(Name); // a pressed part by its key (Press phase 4): a Press's order
     public readonly bool IsMade => AssembledParts.IsName(Name); // a run-time rack or ordnance design by its key, Part its id here: an Assembler's order
 
-    /// <summary>What makes it: 0 an Extruder or a Former (a piece), 1 an Assembler or a Press (a catalogue part; a preset is a Press's), 2 a Panel Former (a named panel) or a Press (a pressed key).</summary>
-    public readonly int Kind => Name != null && !IsMade ? 2 : Part != ConstructParts.None ? 1 : 0;
+    public readonly bool IsSub => Name != null && Name.StartsWith(BakedParts.Prefix, StringComparison.Ordinal); // a sub-assembly by its baked key, Part its id here: a Bake Oven's order (BakeKits.Subs.cs)
+
+    /// <summary>What makes it: 0 an Extruder or a Former (a piece), 1 an Assembler, a Press or an oven (a catalogue part, a sub-assembly), 2 a Panel Former (a named panel) or a Press (a pressed key).</summary>
+    public readonly int Kind => Name != null && !IsMade && !IsSub ? 2 : Part != ConstructParts.None ? 1 : 0;
     public readonly int Left => Math.Max(0, Count - Made);
 }
 
@@ -111,7 +113,7 @@ public static class WorkOrders
         if (o.Name != null && HullLoft.IsCutName(o.Name))
             return $"the {d.Name} cuts nothing: a cut part is a Laser Cutter's order";
         if (o.IsMade && !d.IsAssembler)
-            return $"the {d.Name} doesn't make it: the {o.Name} is an Assembler's order";
+            return $"the {d.Name} doesn't make it: the {o.Name} is {CatalogueMaker(o)}'s order";
         if (d.IsPress)
             return PressRefusal(world, c, part, d, o);
         if (d.IsPanelFormer)
@@ -121,11 +123,11 @@ public static class WorkOrders
         if (o.IsPanel)
             return $"the {d.Name} takes no panels: {o.Name} is a Panel Former's order";
         if (d.IsAssembler)
-            return AssemblerRefusal(c, part, d, o);
+            return AssemblerRefusal(world, c, part, d, o);
         if (IsWholeFormer(d) && !(d.IsGrowFormer && o.IsPiece && o.Key.Shape == ExShape.Wheel))
             return FormerRefusal(world, c, part, d, o); // (a Grow Former's wheel goes on to the wheel's checks below)
         if (!o.IsPiece)
-            return $"the {d.Name} makes pieces: {ConstructParts.Def(o.Part).Name} is an Assembler's order";
+            return $"the {d.Name} makes pieces: {ConstructParts.Def(o.Part).Name} is {CatalogueMaker(o)}'s order";
         if (o.Count is < 1 or > MaxCount)
             return $"an order is for 1 to {MaxCount} pieces";
         if (c.Parts[part].Orders is { Count: >= MaxOrders })
@@ -164,37 +166,40 @@ public static class WorkOrders
                 return $"a piece {k.L / 100f:0.##} m long: the {d.Name} makes {Extrusion.StepCm / 100f:0.##} to {most / 100f:0.##} m, in {Extrusion.StepCm} cm steps";
             if (k.L > most)
                 return $"a piece {k.L / 100f:0.##} m long is longer than the {d.Name} makes ({most / 100f:0.##} m): {ConstructExtruder.LongFix(d, k.L, k.W, k.H)}";
+            // A piece rides its conveyor whole (ConstructConveyor.HandOff): one longer than the link off its die would wait there as "conveyor
+            // full" for good (Zero Day Works II's small lines, 12.1 m to their Turntable Tile, took the 14.1 m wall plates, 2026-11-26).
+            if (ConstructConveyor.Out(c, part) is var way and >= 0 && ConstructConveyor.Length(c, way) is var ride && k.L > ride * 100 + 1)
+                return $"a piece {k.L / 100f:0.##} m long won't ride the {d.Name}'s conveyor out ({ride:0.#} m long): a longer run, or another line";
         }
         // Whatever no def can be made for (too thin, a round or pipe not square, a pipe's wall, a section with a wall): taken, it would stall for good.
         if (Extrusion.KeyRefusal(k) is { } invalid)
             return invalid;
-        if (world.StoreOf(c, part) is { Amount: > 0 } st && st.Material != k.Material)
+        if (world.StoreOf(c, part) is { Amount: > 0 } st && st.Material != k.Material
+            && !(k.Shape is ExShape.Section or ExShape.Round or ExShape.Pipe && ConstructExtruder.ChutedWith(world, c, part, k.Material))) // (only a sections Extruder hands its stock back: ConstructExtruder.HandBack)
             return $"the {d.Name} is fed {names.NameOf(st.Material)}: an order in {mat} is another line";
         return null;
     }
 
     /// <summary>An Assembler's side: a catalogue part its family has a recipe for, at its tier, and room in the queue.</summary>
-    private static string? AssemblerRefusal(Construct c, int part, ConstructPartDef d, in WorkOrder o)
+    private static string? AssemblerRefusal(ConstructWorld world, Construct c, int part, ConstructPartDef d, in WorkOrder o)
     {
         if (o.IsPiece)
             return $"the {d.Name} makes catalogue parts: a {Extrusion.Label(o.Key)} is {Maker(o.Key)}'s order";
         var made = ConstructParts.Def(o.Part);
         if (o.Count is < 1 or > MaxCount)
             return $"an order is for 1 to {MaxCount} parts";
-        if (BakeKits.Has(made))
-            return $"the {made.Name} is baked from a kit of extrusions: a Bake Oven's order (Sean, 2026-11-23)";
+        if (BakeKits.AssemblerRefuses(world, c, made))
+            return PressTable.Current.PresetKeyOf(made) != null ? $"the {made.Name} is pressed: a Press's order (the Assembler builds only what no press or oven makes, 2026-11-28)"
+                : $"the {made.Name} is baked from a kit of extrusions: a Bake Oven's order (the Assembler builds only what no press or oven makes, 2026-11-28)";
         if (AssemblingTable.Current.Of(o.Part) is not { } r)
             return FormerPresets.Line(made) ?? $"no recipe makes the {made.Name}";
         if (r.Machine != d.AsmMachine)
             return $"the {made.Name} is made by a {FamilyName(r.Machine)}, not the {d.Name}";
         if (r.MinTier > d.Tier)
             return $"the {made.Name} needs a tier {r.MinTier} {FamilyName(r.Machine)} (this is tier {d.Tier})";
-        // A block Assembler builds only what its bed and clear height hold, and only with the modules a recipe needs: taken, such an
-        // order would sit at the head of the queue as Too big or Needs module for good (a 17 m frigate deck on an 8 x 8 m bed). A tool
-        // block isn't checked: a chute from a Block Rack swaps it in (AssemblerToolBay).
+        // A block Assembler builds only what its bed and clear height hold: taken, such an order would sit at the head of the queue as Too
+        // big for good (a 17 m frigate deck on an 8 x 8 m bed). (No upgrade modules or tool blocks since phase 6, 2026-11-28.)
         var fit = ConstructAssembling.FitOf(c, part);
-        if (fit.Missing(r) is var missing and not 0)
-            return $"the {made.Name} needs {AsmFit.ModuleWords(missing)} on the {d.Name}";
         if (fit.AtOnce(made) <= 0)
         {
             fit.Footprint(made, out var fx, out var fz, out _);
@@ -225,8 +230,8 @@ public static class WorkOrders
         // A die it doesn't hold is fine when a chute into it comes from a rack that holds one: it swaps to it for this order (PressDieSwap.cs).
         var die = ConstructPress.SizedDieOf(PressTable.Current, c, part);
         if (!ReferenceEquals(die, spec.Die) && !ConstructPress.DieRackOf(world, c, part, spec.Die, out _, out _))
-            return die == null ? $"the {d.Name} has no die: this order needs a {spec.Die.Family} Die (or a chute from a Die Rack holding one)"
-                : $"the {d.Name} holds a {die.Family} Die: this order needs a {spec.Die.Family} Die (or a chute from a Die Rack holding one)";
+            return die == null ? $"the {d.Name} has no die: this order needs a {spec.Die.Family} Die (or a Die Rack holding one, chuted in or in a Loader Arm's reach)"
+                : $"the {d.Name} holds a {die.Family} Die: this order needs a {spec.Die.Family} Die (or a Die Rack holding one, chuted in or in a Loader Arm's reach)";
         var across = Pressed.Across(spec.Blank);
         if (!ConstructPress.Fits(c, part, spec.Blank))
             return $"the blank is {across / 100f:0.00} m across and {Math.Max(spec.Blank.W, spec.Blank.H) / 100f:0.00} m wide, {ConstructPress.TooBig(c, part)}";
@@ -243,7 +248,7 @@ public static class WorkOrders
     {
         if (!FormerPresets.KeyFor(o, out var k))
             return o.Name != null ? $"the {d.Name} takes no panels or pressed parts: {o.Name} is another machine's order"
-                : AssemblingTable.Current.Of(o.Part) != null ? $"the {ConstructParts.Def(o.Part).Name} is an Assembler's order"
+                : AssemblingTable.Current.Of(o.Part) != null ? $"the {ConstructParts.Def(o.Part).Name} is {CatalogueMaker(o)}'s order"
                 : $"no former's preset makes the {ConstructParts.Def(o.Part).Name}";
         if (o.Count is < 1 or > MaxCount)
             return $"an order is for 1 to {MaxCount} pieces";
@@ -262,7 +267,8 @@ public static class WorkOrders
             return $"sizes go in {Extrusion.StepCm} cm steps";
         if (c.Parts[part].Orders is { Count: >= MaxOrders })
             return $"the {d.Name}'s queue is full ({MaxOrders} orders)";
-        if (world.StoreOf(c, part) is { Amount: > 0 } st && st.Material != k.Material)
+        if (world.StoreOf(c, part) is { Amount: > 0 } st && st.Material != k.Material
+            && !(k.Shape is ExShape.Section or ExShape.Round or ExShape.Pipe && ConstructExtruder.ChutedWith(world, c, part, k.Material))) // (only a sections Extruder hands its stock back: ConstructExtruder.HandBack)
             return $"the {d.Name} is fed {names.NameOf(st.Material)}: an order in {mat} is another line";
         return null;
     }
@@ -271,6 +277,18 @@ public static class WorkOrders
     public static WorkOrder? PressedOrder(string key, int count) => Pressed.SpecOf(key) is { } s
         ? new WorkOrder { Name = key, Key = new ExtrusionKey(0, 0, 0, 0, s.Blank.Material, false, ExShape.Section), Part = ConstructParts.None, Count = (ushort)Math.Clamp(count, 1, MaxCount) }
         : null;
+
+    /// <summary>
+    /// Which machine makes a catalogue part's order: "a Bake Oven" for a part baked from a kit of extrusions (the frigate's hull pieces,
+    /// decks and walls: Sean, 2026-11-23 and 2026-11-26), "a Press" for a die's preset, else "an Assembler". A refusal names the real maker,
+    /// not the Assembler (Sean saw 147 hull pieces called "an Assembler's order" at Zero Day Works II).
+    /// </summary>
+    public static string CatalogueMaker(in WorkOrder o) =>
+        o.IsMade ? (ConstructParts.Get(o.Part) is { } md && md.Name == o.Name && BakeKits.Has(md) ? "a Bake Oven" : "an Assembler")
+        : o.IsPiece || o.Name != null ? "another machine"
+        : ConstructParts.Get(o.Part) is { } d && BakeKits.Has(d) && BakeKits.OffAssembler(d) ? "a Bake Oven" // (a giant part no oven holds is still an Assembler's: phase 6)
+        : Pressed.SpecOf(o) != null ? "a Press"
+        : "an Assembler";
 
     /// <summary>Which machine makes a piece: "an Extruder", "a Wheel Former"...</summary>
     public static string Maker(in ExtrusionKey k) => k.Shape switch
@@ -816,10 +834,12 @@ public static class WorkOrders
                     named.Made = r.U16();
                     named.Name = r.Text(ConstructParts.MaxRuntimeName);
                     named.Key = new ExtrusionKey(0, 0, 0, 0, nm, false, ExShape.Section);
-                    if (nm > RecyclingTable.Current.Materials.Length || named.Made > named.Count || !HullLoft.IsFormedName(named.Name) && !HullLoft.IsCutName(named.Name) && !Pressed.IsName(named.Name) && !AssembledParts.IsName(named.Name))
+                    if (nm > RecyclingTable.Current.Materials.Length || named.Made > named.Count || !HullLoft.IsFormedName(named.Name) && !HullLoft.IsCutName(named.Name) && !Pressed.IsName(named.Name) && !AssembledParts.IsName(named.Name) && !named.IsSub)
                         throw new MalformedPacketException("a bad panel order");
                     if (AssembledParts.IsName(named.Name)) // (a rack or design by its key: its id is this process's own)
                         named.Part = (ushort)(AssembledParts.Def(named.Name)?.Id ?? ConstructParts.None);
+                    else if (named.IsSub) // (a sub-assembly by its baked key: its id is this process's own, protocol 489)
+                        named.Part = (ushort)(BakeKits.SubOrder(named.Name, 1)?.Part ?? ConstructParts.None);
                     q.Add(named);
                     continue;
                 }
@@ -929,6 +949,10 @@ public static class WorkOrders
                 q.Add(pressed with { Made = Math.Min(pm, pc) }); // (a pressed part's order, Press phase 4: a key this build can't read is left out)
             else if (pc is >= 1 and <= MaxCount && AssembledParts.Order(pn2, pc) is { } byKey)
                 q.Add(byKey with { Made = Math.Min(pm, pc) }); // (a rack or design by its key, its id made again here)
+            else if (pc is >= 1 and <= MaxCount && BakeKits.SubOrder(pn2, pc) is { } sub)
+                q.Add(sub with { Made = Math.Min(pm, pc) }); // (a sub-assembly by its baked key)
+            else if (pn2.StartsWith(BakedParts.Prefix, StringComparison.Ordinal))
+                Console.WriteLine($"[orders] a saved order for the sub-assembly {pn2} is left out: this build splits no kit into it (BakeKits.Subs.cs)");
             return;
         }
         var mask = r.U64();
@@ -1081,9 +1105,10 @@ public static class ConstructBill
             bill.Pieces[b] = bill.Pieces[b] with { Count = (ushort)Math.Min(bill.Pieces[b].Count + 1, WorkOrders.MaxCount) };
     }
 
-    /// <summary>A catalogue part no Assembler makes but a die presses (a preset, Press phase 4), as its press order's spec; else null.</summary>
+    /// <summary>A catalogue part a die presses (a preset, Press phase 4), as its press order's spec; else null. Whether or not it keeps an
+    /// Assembler row (its bill: the Differential, the Proximity Sensor, the receivers): since phase 6 no Assembler builds a preset.</summary>
     public static Pressed.OrderSpec? PresetOf(ConstructPartDef? d) =>
-        d != null && RecipeOf(d) == null && PressTable.Current.PresetKeyOf(d) is { } key ? Pressed.SpecOf(key) : null;
+        d != null && PressTable.Current.PresetKeyOf(d) is { } key ? Pressed.SpecOf(key) : null;
 
     private static void AddPressed(Bill bill, string key, Pressed.OrderSpec spec)
     {

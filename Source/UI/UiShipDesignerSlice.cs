@@ -1,0 +1,489 @@
+using System.Numerics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Brutal.ImGuiApi;
+using Brutal.Numerics;
+
+namespace CallOfSlop;
+
+/// <summary>
+/// The Ship Designer's Slice tab (design: the "Ship slicer" Artifact, Sheets 1-3; contract: the project's ship-slicer/CONTRACT.md):
+/// the skin cut into Hull Section pieces. Bands run one way (horizontal strakes or vertical rings) at a band size the player sets; hand
+/// cuts are added, dragged and taken off on the hull. Everything here reads the model's <c>scene.slices</c> and sends its slice
+/// commands (setSlice, addCut, moveCut, delCut, resetCuts) through the session; the pieces are drawn coloured on the hull from their
+/// own meshes, red when no listed machine holds them, and the cut lines are the skin crossed by each cut's plane.
+/// </summary>
+public sealed partial class Ui
+{
+    /// <summary>
+    /// The design that "Send pieces to works" asked to send (its JSON, the slice settings and hand cuts in it): Program takes it and
+    /// hands it to the works (the nearest Building Station builds the sliced blueprint) and sets it back to null. Null when nothing is waiting.
+    /// </summary>
+    public string? ShipDesignerSendPieces;
+
+    /// <summary>Raised with the design's JSON when "Send pieces to works" is pressed (the same JSON <see cref="ShipDesignerSendPieces"/> holds).</summary>
+    public event Action<string>? ShipDesignerPiecesSent;
+
+    private string? _slicePiece;        // the picked piece's id ("P3"), or null
+    private bool _sliceAdding;          // "+ Add cut" is waiting for a click on the hull
+    private string _sliceCutDir = "";   // the next hand cut's direction: "h" a height, "v" a place along; "" the bands' own
+
+    /// <summary>A cut line as drawn: the skin crossed by its plane (world segments, pushed out a little), and the hand cut it is, if any.</summary>
+    private sealed class SliceLine
+    {
+        public int Id, Hull;
+        public string Dir = "h";
+        public double At;
+        public bool Auto;
+        public readonly List<Vector3> Seg = [];
+    }
+
+    private readonly List<SliceLine> _sliceLines = [];
+
+    private static readonly (string Key, string Name)[] SliceLimits =
+    [
+        ("oven", "Bake Oven 20 x 6 m"), ("ovenXL", "Bake Oven XL 50 x 34 m"), ("section", "Hull Section limit 32 x 16 m"),
+    ];
+
+    // Piece colours on the hull (sRGB): far apart side by side, none of them red, which is kept for a piece too big.
+    private static readonly uint[] SlicePalette = [0x4f8fd8, 0x5cc08a, 0xd8b04f, 0x9a7ad8, 0x4fc4c8, 0xc88a5a, 0x8ab04f, 0xc86fa8];
+    private const uint SliceTooBig = 0xe0412e, SliceAutoLine = 0x7ec4ff, SliceHandLine = 0xffb02e, SlicePickedLine = 0xffffff;
+
+    private JsonElement Slices => Get(S, "slices");
+
+    private string SliceDir => Str(Slices, "dir", "h");
+
+    private string NextCutDir => _sliceCutDir.Length > 0 ? _sliceCutDir : SliceDir;
+
+    private static string LimitName(string key) => SliceLimits.FirstOrDefault(l => l.Key == key).Name ?? key;
+
+    private static string FitsName(string fits) => fits switch
+    {
+        "oven" => "Bake Oven",
+        "ovenXL" => "Bake Oven XL",
+        "section" => "Hull Section only",
+        _ => "too big",
+    };
+
+    /// <summary>The tab's state back to a fresh one (another mode, a design loaded).</summary>
+    private void SliceReset()
+    {
+        _sliceAdding = false;
+        _slicePiece = null;
+        if (_selKind == "cut")
+            Select(null, 0, false);
+    }
+
+    // ---------- the left panel
+
+    private void SliceLeftPanel()
+    {
+        var sl = Slices;
+        if (!Found(sl))
+        {
+            H2("Slice");
+            Hint("This version of the designer can't slice yet.");
+            return;
+        }
+        H2("Slice");
+        Hint("Cuts the skin into pieces the works can make. Decks, rooms and fittings are left as they are.");
+
+        H3("Bands");
+        var dir = SliceDir;
+        if (OnButton("Horizontal##slh", dir == "h"))
+            Cmd(C("setSlice", ("dir", "h")));
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Long strips one above the other, like a ship's strakes: good for long plain panels");
+        Row();
+        if (OnButton("Vertical##slv", dir == "v"))
+            Cmd(C("setSlice", ("dir", "v")));
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Rings one behind the other, bow to stern: each one a station-to-station piece");
+        Slider("Band size", D(sl, "size", 3), 0.5, 32, 0.5, " m", v => Cmd(C("setSlice", ("size", v))), "slsize", 3.0);
+        if (dir == "h")
+            Checkbox("Snap to hull corners##slsnap", B(sl, "snap", true), v => Cmd(C("setSlice", ("snap", v))));
+
+        H3("Largest piece");
+        var limit = Str(sl, "limit", "oven");
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("##sllimit"u8, LimitName(limit)))
+        {
+            foreach (var (k, n) in SliceLimits)
+                if (ImGui.Selectable(n, k == limit))
+                    Cmd(C("setSlice", ("limit", k)));
+            ImGui.EndCombo();
+        }
+        Hint("A piece bigger than this is cut again where it can be; one that still won't fit turns red.");
+
+        H3("Hand cuts");
+        var cuts = Arr(sl, "cuts").ToList();
+        var next = NextCutDir;
+        if (OnButton("At a height##slcdh", next == "h"))
+            _sliceCutDir = "h";
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("The next cut runs along the ship at one height");
+        Row();
+        if (OnButton("Across##slcdv", next == "v"))
+            _sliceCutDir = "v";
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("The next cut goes across the ship at one place along it");
+        if (OnButton("+ Add cut##sladd", _sliceAdding))
+        {
+            _sliceAdding = !_sliceAdding;
+            _sdTip = _sliceAdding ? "Click the hull where the cut goes (Shift: keep adding). Esc stops." : SdTips["slice"];
+        }
+        Row();
+        if (OnButton("Reset to auto##slreset", false, cuts.Count == 0))
+        {
+            Cmd(C("resetCuts"));
+            SliceReset();
+            Rebuild();
+        }
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Takes off every hand cut: only the bands are left");
+        Hint(cuts.Count == 0 ? "No hand cuts. Drag a cut on the hull to move it; pick one and press Delete to take it off."
+            : $"{cuts.Count} hand cut{(cuts.Count == 1 ? "" : "s")}. Drag one to move it; pick one and press Delete to take it off.");
+
+        ImGui.Separator();
+        var count = I(sl, "count");
+        var tooBig = I(sl, "tooBig");
+        ImGui.Text($"{count} piece{(count == 1 ? "" : "s")}");
+        if (tooBig > 0)
+        {
+            ImGui.SameLine();
+            ImGuiSafe.TextColored(SdBad, $"{tooBig} too big");
+        }
+        var canSend = count > 0 && tooBig == 0 && ShipDesignerInMatch;
+        ImGui.PushStyleColor(ImGuiCol.Button, canSend ? SdOn : SdOff);
+        if (!canSend)
+            ImGui.BeginDisabled();
+        var send = ImGui.Button("Send pieces to works##slsend"u8, new float2(-1, 0));
+        if (!canSend)
+            ImGui.EndDisabled();
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGuiSafe.SetTooltip(!ShipDesignerInMatch ? "Open the designer at a Ship Designer Console in a world to send the pieces to the works"
+                : tooBig > 0 ? "A red piece is too big for every machine: cut it, or pick a bigger largest piece"
+                : count == 0 ? "Nothing to send" : "The nearest Building Station builds the ship from these pieces, keel first, bow to stern");
+        if (send && canSend)
+            SliceSend();
+    }
+
+    /// <summary>"Send pieces to works": the design (with its slices) for Program to hand to the works.</summary>
+    private void SliceSend()
+    {
+        var json = _sd!.Save();
+        ShipDesignerSendPieces = json;
+        ShipDesignerPiecesSent?.Invoke(json);
+        Toast($"{I(Slices, "count")} pieces sent to the works.", true);
+    }
+
+    // ---------- the right panel: what is picked, and the pieces
+
+    private void SliceInspector()
+    {
+        var sl = Slices;
+        var pieces = Arr(sl, "pieces").ToList();
+        if (_selKind == "cut")
+        {
+            var c = Arr(sl, "cuts").FirstOrDefault(x => I(x, "id") == _selId);
+            if (Found(c))
+            {
+                var cid = I(c, "id");
+                H2("Hand cut", Str(c, "dir") == "h" ? "at a height" : "across");
+                ImGui.Text(Str(c, "dir") == "h" ? "Height"u8 : "Along the ship"u8);
+                ImGui.SameLine();
+                Num("slcut", D(c, "at"), v => Cmd(C("moveCut", ("id", cid), ("at", v))), 0.1, 110 * _scale);
+                ImGui.SameLine();
+                ImGuiSafe.TextColored(SdDimText, "m");
+                if (ImGui.Button("Take this cut off##sldel"u8))
+                {
+                    Cmd(C("delCut", ("id", cid)));
+                    Select(null, 0);
+                }
+                ImGui.Separator();
+            }
+            else
+                Select(null, 0, false); // (ids are renumbered when a design loads, undo included: the pick is let go)
+        }
+        else if (_slicePiece != null && pieces.FirstOrDefault(p => Str(p, "id") == _slicePiece) is { ValueKind: JsonValueKind.Object } pk)
+        {
+            var fits = Str(pk, "fits");
+            H2(Str(pk, "id"), SideName(pk));
+            ImGui.Text($"{Fmt(D(pk, "len"))} x {Fmt(D(pk, "w"))} m, {Fmt(D(pk, "z0"))} to {Fmt(D(pk, "z1"))} m along");
+            ImGui.Text($"Facets {I(pk, "k0")} to {I(pk, "k1")}");
+            if (fits.Length == 0)
+                ImGuiSafe.TextColoredWrapped(SdBad, "Too big for every machine. Add a cut across it, or a smaller band size.");
+            else
+                ImGuiSafe.TextColoredWrapped(SdGood, $"Made in: {FitsName(fits)}");
+            if (Str(pk, "why") is { Length: > 0 } why)
+                ImGuiSafe.TextColoredWrapped(SdWarn, why);
+            ImGui.Separator();
+        }
+
+        H2("Pieces", $"{pieces.Count}");
+        if (pieces.Count == 0)
+            Hint("No pieces: the design has no skin to cut.");
+        var i = 0;
+        foreach (var p in pieces)
+        {
+            var id = Str(p, "id");
+            var fits = Str(p, "fits");
+            var col = fits.Length == 0 ? SliceTooBig : SlicePalette[i++ % SlicePalette.Length];
+            var sw0 = ImGui.GetCursorScreenPos() + new float2(0, 3 * _scale);
+            var sw1 = sw0 + new float2(10 * _scale, 10 * _scale);
+            ImDrawListExtensions.AddRectFilled(ImGui.GetWindowDrawList(), in sw0, in sw1, Hex8(col), 2 * _scale, default);
+            ImGui.Dummy(new float2(14 * _scale, 10 * _scale));
+            ImGui.SameLine();
+            if (fits.Length == 0)
+                ImGui.PushStyleColor(ImGuiCol.Text, SdBad);
+            var label = $"{id} {SideName(p)}  {Fmt(D(p, "len"))} x {Fmt(D(p, "w"))} m  {(fits.Length == 0 ? "too big" : FitsName(fits))}##slp{id}";
+            if (ImGui.Selectable(label, _slicePiece == id))
+            {
+                _slicePiece = _slicePiece == id ? null : id;
+                if (_selKind == "cut")
+                    Select(null, 0, false);
+                Rebuild();
+            }
+            if (fits.Length == 0)
+                ImGui.PopStyleColor();
+        }
+        if (Arr(sl, "pieces").Any(p => Str(p, "fits").Length == 0))
+            Hint("Red: no machine on the list holds it.");
+    }
+
+    private static string SideName(JsonElement p) => Str(p, "side") == "s" ? "starboard" : "port";
+
+    // ---------- the yard: the pieces coloured, the cut lines
+
+    /// <summary>Draws the pieces and the cut lines over the hull (Rebuild, in the Slice tab).</summary>
+    private void DrawSlices()
+    {
+        _sliceLines.Clear();
+        var sl = Slices;
+        if (!Found(sl))
+            return;
+        var i = 0;
+        foreach (var p in Arr(sl, "pieces"))
+        {
+            var mesh = Get(p, "mesh");
+            var id = Str(p, "id");
+            var fits = Str(p, "fits");
+            var col = fits.Length == 0 ? SliceTooBig : SlicePalette[i++ % SlicePalette.Length];
+            if (!Found(mesh) || Get(mesh, "p").GetArrayLength() == 0)
+                continue;
+            var picked = _slicePiece == id;
+            var mat = new Mat(col, Emissive: picked ? 0x2a3a4au : fits.Length == 0 ? 0x3a0a04u : 0, Order: 2);
+            Add(GeoOf(mesh), mat, new DesignPick("slicepiece", Hull: I(p, "hull"), Copy: I(p, "copy"), Surface: id), true);
+        }
+
+        // Every cut line: the hull's skin (each copy's) crossed by the plane y = at (h) or z = at (v).
+        var lines = new List<SliceLine>();
+        var cuts = Arr(sl, "cuts").ToList();
+        foreach (var l in Arr(sl, "lines"))
+        {
+            var ln = new SliceLine { Hull = I(l, "hull"), Dir = Str(l, "dir", "h"), At = D(l, "at"), Auto = B(l, "auto", true) };
+            if (!ln.Auto)
+            {
+                // The hand cut it is: by its id when the line carries one, else by where it lies.
+                ln.Id = Has(l, "id") ? I(l, "id")
+                    : I(cuts.FirstOrDefault(c => I(c, "hull") == ln.Hull && Str(c, "dir") == ln.Dir && Math.Abs(D(c, "at") - ln.At) < 1e-3), "id");
+            }
+            lines.Add(ln);
+        }
+        // Lines are once per body: each crosses the skin of every copy (a mirrored pair's both sides).
+        foreach (var grp in lines.GroupBy(l => l.Hull))
+        {
+            var h = ById(Arr(S, "hulls"), grp.Key);
+            if (!Found(h))
+                continue;
+            var hpos = new Vector3((float)D(h, "x"), (float)D(h, "y"), (float)D(h, "z"));
+            var list = grp.ToList();
+            var copies = _hullCopies.TryGetValue(grp.Key, out var kept) ? kept.Select(k => k.Copy) : [0];
+            foreach (var copy in copies)
+            {
+                if (!_hullGeo.TryGetValue($"{grp.Key}/{copy}/skin", out var hg))
+                    continue;
+                var off = new Vector3((copy == 1 ? -1 : 1) * (hpos.X - hg.At.X), hpos.Y - hg.At.Y, hpos.Z - hg.At.Z);
+                CrossSkin(hg.G, off, list);
+            }
+        }
+        _sliceLines.AddRange(lines);
+
+        var auto = new GB { Lines = true };
+        var hand = new GB { Lines = true };
+        var pick = new GB { Lines = true };
+        foreach (var ln in _sliceLines)
+        {
+            var b = ln.Auto ? auto : _selKind == "cut" && _selId == ln.Id ? pick : hand;
+            for (var k = 0; k + 1 < ln.Seg.Count; k += 2)
+                b.Seg(ln.Seg[k], ln.Seg[k + 1]);
+        }
+        if (auto.P.Count > 0)
+            Add(auto, new Mat(SliceAutoLine, Unlit: true, Order: 6));
+        if (hand.P.Count > 0)
+            Add(hand, new Mat(SliceHandLine, Unlit: true, Order: 7));
+        if (pick.P.Count > 0)
+            Add(pick, new Mat(SlicePickedLine, Unlit: true, Order: 8));
+    }
+
+    /// <summary>
+    /// Each line's segments: every skin triangle that the line's plane crosses gives one segment, pushed 4 cm out along the
+    /// triangle's face (away from the body's middle) so it sits over the piece meshes, which lie 2 cm out.
+    /// </summary>
+    private void CrossSkin(DesignGeo g, Vector3 off, List<SliceLine> lines)
+    {
+        var p = g.P;
+        var mid = g.Centre + off;
+        Span<Vector3> v = stackalloc Vector3[3];
+        Span<float> d = stackalloc float[3];
+        for (var t = 0; t + 8 < p.Length; t += 9)
+        {
+            for (var k = 0; k < 3; k++)
+                v[k] = new Vector3(p[t + k * 3], p[t + k * 3 + 1], p[t + k * 3 + 2]) + off;
+            float y0 = MathF.Min(v[0].Y, MathF.Min(v[1].Y, v[2].Y)), y1 = MathF.Max(v[0].Y, MathF.Max(v[1].Y, v[2].Y));
+            float z0 = MathF.Min(v[0].Z, MathF.Min(v[1].Z, v[2].Z)), z1 = MathF.Max(v[0].Z, MathF.Max(v[1].Z, v[2].Z));
+            Vector3 n = default;
+            var haveN = false;
+            foreach (var ln in lines)
+            {
+                var h = ln.Dir == "h";
+                var at = (float)ln.At;
+                if (h ? at < y0 || at > y1 || y0 == y1 : at < z0 || at > z1 || z0 == z1)
+                    continue;
+                for (var k = 0; k < 3; k++)
+                    d[k] = (h ? v[k].Y : v[k].Z) - at;
+                Vector3? a = null, b = null;
+                for (var k = 0; k < 3; k++)
+                {
+                    var k1 = (k + 1) % 3;
+                    if ((d[k] < 0) == (d[k1] < 0))
+                        continue;
+                    var q = v[k] + (v[k1] - v[k]) * (d[k] / (d[k] - d[k1]));
+                    if (a == null)
+                        a = q;
+                    else
+                        b = q;
+                }
+                if (a is not { } qa || b is not { } qb)
+                    continue;
+                if (!haveN)
+                {
+                    n = Vector3.Cross(v[1] - v[0], v[2] - v[0]);
+                    n = n.LengthSquared() > 1e-12f ? Vector3.Normalize(n) : Vector3.UnitY;
+                    var c = (v[0] + v[1] + v[2]) / 3;
+                    var axis = new Vector3(mid.X, mid.Y, c.Z); // (a hull is lofted along z in both layouts)
+                    if (Vector3.Dot(n, c - axis) < 0)
+                        n = -n;
+                    haveN = true;
+                }
+                ln.Seg.Add(qa + n * 0.04f);
+                ln.Seg.Add(qb + n * 0.04f);
+            }
+        }
+    }
+
+    // ---------- the mouse in the yard
+
+    /// <summary>The nearest hand cut's line within a few pixels of the mouse, and a point on it.</summary>
+    private (SliceLine Line, Vector3 At)? HandLineAt(float2 m)
+    {
+        (SliceLine, Vector3)? best = null;
+        var bd = 8 * _scale;
+        foreach (var ln in _sliceLines)
+        {
+            if (ln.Auto || ln.Id == 0)
+                continue;
+            for (var k = 0; k + 1 < ln.Seg.Count; k += 2)
+            {
+                if (ToScreen(ln.Seg[k]) is not { } a || ToScreen(ln.Seg[k + 1]) is not { } b)
+                    continue;
+                var dd = SegDist(m, a, b);
+                if (dd < bd)
+                {
+                    bd = dd;
+                    best = (ln, (ln.Seg[k] + ln.Seg[k + 1]) / 2);
+                }
+            }
+        }
+        return best;
+    }
+
+    /// <summary>A click in the Slice tab: adds a cut, grabs a hand cut to drag, or picks a piece.</summary>
+    private void SlicePointerDown(float2 m, bool shift)
+    {
+        if (_sliceAdding)
+        {
+            if (HullHit(m) is not { } hh)
+            {
+                Toast("Click on a hull to put the cut there.");
+                return;
+            }
+            var dir = NextCutDir;
+            var a = Cmd(C("addCut", ("hull", hh.O.Pick!.Hull), ("dir", dir), ("at", dir == "h" ? hh.Point.Y : hh.Point.Z)));
+            if (!shift)
+                _sliceAdding = false;
+            if (I(a, "id") is var id && id != 0)
+            {
+                _slicePiece = null;
+                Select("cut", id);
+            }
+            _sdTip = _sliceAdding ? _sdTip : SdTips["slice"];
+            return;
+        }
+        if (HandLineAt(m) is { } hl)
+        {
+            _slicePiece = null;
+            Select("cut", hl.Line.Id);
+            _drag = new SdDrag { What = "cut", Id = hl.Line.Id, I = hl.Line.Dir == "h" ? 0 : 1, At = hl.At, X0 = m.X, Y0 = m.Y };
+            _dragFirst = true;
+            return;
+        }
+        var hit = CastAt(m).Cast<Hit?>().FirstOrDefault(x => x!.Value.O.Pick?.Type == "slicepiece");
+        var pid = hit?.O.Pick?.Surface;
+        if (_selKind == "cut")
+            Select(null, 0, false);
+        if (pid != _slicePiece)
+        {
+            _slicePiece = pid;
+            Rebuild();
+        }
+        else
+            Rebuild();
+    }
+
+    /// <summary>A hand cut dragged: its plane follows the mouse up and down (a height) or along the ship (across).</summary>
+    private void SliceDragMove(SdDrag d, float2 m)
+    {
+        var (o, dir) = RayAt(m);
+        var axis = d.I == 0 ? Vector3.UnitY : Vector3.UnitZ;
+        if (AxisParam(d.At, axis, o, dir) is not { } t)
+            return;
+        var at = d.I == 0 ? d.At.Y + t : d.At.Z + t;
+        DragCmd(new JsonObject { ["op"] = "moveCut", ["id"] = d.Id, ["at"] = Math.Round(at * 100) / 100 });
+        _sdTip = $"{(d.I == 0 ? "Height" : "Along the ship")} {Fmt(at)} m";
+    }
+
+    private void SliceHover(float2 m)
+    {
+        if (_sliceAdding)
+        {
+            _sdCursor = HullHit(m) != null ? ImGuiMouseCursor.Hand : ImGuiMouseCursor.NotAllowed;
+            return;
+        }
+        if (HandLineAt(m) is { } hl)
+        {
+            _sdCursor = hl.Line.Dir == "h" ? ImGuiMouseCursor.ResizeNS : ImGuiMouseCursor.ResizeEW;
+            _sdTip = "Drag the cut to move it; Delete takes a picked cut off.";
+            return;
+        }
+        var hit = CastAt(m).Cast<Hit?>().FirstOrDefault(x => x!.Value.O.Pick?.Type == "slicepiece");
+        if (hit?.O.Pick?.Surface is { } pid && Arr(Slices, "pieces").FirstOrDefault(p => Str(p, "id") == pid) is { ValueKind: JsonValueKind.Object } pk)
+        {
+            _sdCursor = ImGuiMouseCursor.Hand;
+            _sdTip = $"{pid} {SideName(pk)}: {Fmt(D(pk, "len"))} x {Fmt(D(pk, "w"))} m, {(Str(pk, "fits").Length == 0 ? "too big for every machine" : FitsName(Str(pk, "fits")))}";
+        }
+        else
+            _sdTip = SdTips["slice"];
+    }
+}

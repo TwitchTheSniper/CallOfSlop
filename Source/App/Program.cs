@@ -221,6 +221,8 @@ public static unsafe partial class Program
             return PartKit.PropTools.ZFightMoves(args); // how far model boxes moved between two git versions (was tools/props/zfight_moves.py)
         if (args.Any(a => a.Equals("--gen-parts", StringComparison.OrdinalIgnoreCase)))
             return PartKit.PartKit.Cli(args); // the part kit: the construct part generators that were Python (docs/sandbox/PARTKIT.md; --check: compare only)
+        if (args.SkipWhile(a => !a.Equals("--engine-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } engineCheck)
+            return EngineTrainCheck.Cli(engineCheck, args); // an engine train run headless: its bell's level, feed and injector buffer, a pipe cut on the way (EngineTrainCheck.cs)
         if (args.Any(a => a.Equals("--speed-test", StringComparison.OrdinalIgnoreCase)))
             return EngineKit.EngineKitSpeed.Cli(args); // blueprints driven flat out on the flat: top speed, times, and what limits them (docs/vehiclekit/ENGINEKIT.md)
         if (args.SkipWhile(a => !a.Equals("--gen-factory", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } genFactory)
@@ -313,12 +315,24 @@ public static unsafe partial class Program
             return HullLoft.DressCli([.. args.SkipWhile(a => !a.Equals("--dress-skin", StringComparison.OrdinalIgnoreCase)).Skip(1).TakeWhile(a => !a.StartsWith("--", StringComparison.Ordinal))]); // a plain skin's dress plan, its subparts and the built dress (HullLoft.Dress.cs)
         if (args.Any(a => a.Equals("--handoff-check", StringComparison.OrdinalIgnoreCase)))
             return HandOffCheck.Cli(args); // a station's parts handed on by lifters and Roller Tile runs to its pick pad, headless (ConstructLifterHandOff.cs)
+        if (args.Any(a => a.Equals("--arm-kit", StringComparison.OrdinalIgnoreCase)))
+            return ArmKitCheck.Cli(args); // the arm kit's blueprints built headless and each Arm Core's spec: chain, load chart, speed (ArmKit.cs)
+        if (args.Any(a => a.Equals("--arm-swap-carry", StringComparison.OrdinalIgnoreCase)))
+            return ArmKitMigrate.Carry(args);
+        if (args.Any(a => a.Equals("--arm-swap-find", StringComparison.OrdinalIgnoreCase)))
+            return ArmKitMigrate.Find(args); // the nearest place each blocked fixed arm's kit preset fits and keeps its jobs (ArmKit.cs)
+        if (args.Any(a => a.Equals("--arm-swap-check", StringComparison.OrdinalIgnoreCase)))
+            return ArmKitMigrate.Cli(args); // does each fixed arm's kit preset fit where the fixed arm stands (ArmKit.cs)
         if (args.Any(a => a.Equals("--pack-check", StringComparison.OrdinalIgnoreCase)))
             return PackCheck.Cli(args); // welded groups on a pad, packed as one kind and back out as the group (PackedGroups.cs)
         if (args.Any(a => a.Equals("--bake-kit", StringComparison.OrdinalIgnoreCase)))
             return BakeKitCheck.Cli(args); // each bake kit built from its blueprint and baked into its part, then laid at other turns (BakeKits.cs)
+        if (args.Any(a => a.Equals("--design-check", StringComparison.OrdinalIgnoreCase)))
+            return DesignCheck.Cli(args); // a ship design as a body, headless: its elements, the held spawn's build, a drop on the ground, its tick cost, wire and save (DesignParts.cs)
         if (args.Any(a => a.Equals("--bake-check", StringComparison.OrdinalIgnoreCase)))
             return BakeCheck.Cli(args); // bakes a group headless and checks the round trip: boxes, meshes, the design's wire and save copies, un-baking (BakedParts.cs)
+        if (args.Any(a => a.Equals("--slice-check", StringComparison.OrdinalIgnoreCase)))
+            return SliceCheck.Cli(args); // a ship design sliced into Hull Section pieces headless: counts, sizes, keys made into parts, the sliced blueprint (DesignSlice.cs)
         if (args.Any(a => a.Equals("--hull-section", StringComparison.OrdinalIgnoreCase)))
             return HullLoft.SectionCli([.. args.SkipWhile(a => !a.Equals("--hull-section", StringComparison.OrdinalIgnoreCase)).Skip(1).TakeWhile(a => !a.StartsWith("--", StringComparison.Ordinal))]); // a dressed hull section from its key: counts and checks (HullLoft.Section.cs)
         if (args.Any(a => a.Equals("--form-panel", StringComparison.OrdinalIgnoreCase)))
@@ -327,6 +341,8 @@ public static unsafe partial class Program
             return CallOfSlop.Pressed.Cli([.. args.SkipWhile(a => !a.Equals("--press-part", StringComparison.OrdinalIgnoreCase)).Skip(1)]); // a pressed part: its key, numbers and checks; list, presets, sweep (Pressed.cs)
         if (args.Any(a => a.Equals("--former-presets", StringComparison.OrdinalIgnoreCase)))
             return FormerPresets.Cli(); // every catalogue wing and rotor against the key a Fan or Airframe Former would cut for it (FormerPresets.cs)
+        if (args.Any(a => a.Equals("--maker-report", StringComparison.OrdinalIgnoreCase)))
+            return MakerRoutes.Cli(args); // each Assembler recipe's maker as the Assembler retires: press chain, one-piece bake, station kit, and the oven size (MakerRoutes.cs)
         if (args.SkipWhile(a => !a.Equals("--bill", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } billOf)
             return ConstructBill.Cli(billOf); // a blueprint's bill: the pieces it needs by key with counts (WorkOrders.cs)
         if (args.Any(a => a.Equals("--bench-compare", StringComparison.OrdinalIgnoreCase)))
@@ -436,6 +452,7 @@ public static unsafe partial class Program
         if (!BuildInfo.IsRelease && args.Any(a => a.Equals("--no-splash", StringComparison.OrdinalIgnoreCase)))
             _noSplash = true;
         _settings = Settings.Load();
+        ShipDesignerArgs(args); // --ship-designer [MODE] [--sd-shot N]: open the Ship Designer at start (Program.ShipDesigner.cs)
         if (_windowShot)
             WindowShotSettings(args);
         // Steam, when this run asks for it (a Steam build, steam_appid.txt, --steam; Program.Steam.cs). A Steam build
@@ -485,6 +502,8 @@ public static unsafe partial class Program
             ConstructRender.DormOn = false; // idle machine blocks walked every frame, not drawn from their chunk's idle mesh (ConstructRenderBatch.cs)
         if (args.Any(a => a.Equals("--no-eye-steady", StringComparison.OrdinalIgnoreCase)))
             ConstructRender.OcclusionEyeMove = 0; // (throwaway: the branch's behaviour, for comparing)
+        if (args.Any(a => a.Equals("--no-sheets", StringComparison.OrdinalIgnoreCase)))
+            ConstructRender.SheetsOn = false; // floor tiles box by box, not as one textured box per rectangle (ConstructRenderSheets.cs)
         if (args.Any(a => a.Equals("--no-chunk-lod", StringComparison.OrdinalIgnoreCase)))
             ConstructRender.ChunkLodOn = false; // every merged box drawn however far (the far detail level, ConstructRenderBatch.cs)
         if (FlagAfter(args, "--lod-px", 0) is var lodPx and > 0)
@@ -684,6 +703,7 @@ public static unsafe partial class Program
         _window.MakeContextCurrent();
         _vsync = _settings.VSync;
         Glfw.SwapInterval(_vsync ? 1 : 0);
+        PerfLimit.VSync = _vsync; // (F9's "limited by" line: PerfLimit.cs)
 
         if (!Glad.Initialize(GlLoader))
             throw new Exception("Failed to load OpenGL functions (GLAD)");
@@ -835,6 +855,7 @@ public static unsafe partial class Program
 
     private static void EndSession(string message)
     {
+        CloseShipDock(); // (the Ship Designer over a docked ship goes with the session, its apply unsent: Program.SandboxDock.cs)
         if (message.Length > 0)
             _lobbyMessage = message;
         if (_session != null)
@@ -888,6 +909,7 @@ public static unsafe partial class Program
             {
                 _vsync = _settings.VSync;
                 Glfw.SwapInterval(_vsync ? 1 : 0);
+                PerfLimit.VSync = _vsync;
             }
 
             if (_session is { } game)
@@ -947,6 +969,8 @@ public static unsafe partial class Program
             SurfaceThumbs.Pump(Gfx); // the texture paint tool's material swatches, while its list asks for them (Source/Render/SurfaceThumbnails.cs)
             if (Ui.WorkbenchOpen)
                 PartThumbs.Pump(Gfx); // workbench part pictures: a few per frame, cached (Source/Render/PartThumbnails.cs)
+            if (Ui.ShipDesignerOpen)
+                DesignThumbs.Pump(Gfx); // the Ship Designer palette's piece pictures: a few per frame once its Pieces panel wants them (Source/Render/DesignThumbs.cs)
             SandboxTiles.Pump(Gfx); // the Sandbox inventory's tile atlas: made over a few frames once the window wants it, then kept (Source/Render/SandboxTiles.cs)
             if (_session != null && InLobbyRoom)
                 RenderLobbyRoom(now); // the lobby's map behind the menu: its assets are drawn (loaded) before the match
@@ -956,6 +980,8 @@ public static unsafe partial class Program
                 RenderLobbyBackground(now);
             if (Ui.Preview is { } showcase)
                 DrawGunsmithPreview(showcase, now);
+            if (Ui.ShipDesignerOpen && (_session == null || Ui.ShipDesignerInMatch) && Ui.ShipYardFrame is { } designerFrame)
+                DrawShipDesignerYard(designerFrame); // the Ship Designer's 3D yard, behind its panels (UiShipDesigner.cs)
             if (Ui.AppearanceOpen && _session == null && Ui.LookPreview is { } lookPreview)
                 DrawAppearancePreview(lookPreview, now); // the APPEARANCE screen's turning model (Program.Appearance.cs)
             perf.Dispose();
@@ -975,7 +1001,7 @@ public static unsafe partial class Program
             else if (_session is { } g)
             {
                 // While the weapon workbench is open over the match the player HUD is not drawn at all (the match keeps running).
-                var benchCovers = Ui.WorkbenchOpen || Ui.CommandOpen; // (the command view has the whole screen too: Program.Command.cs)
+                var benchCovers = Ui.WorkbenchOpen || Ui.CommandOpen || Ui.ShipDesignerInMatch; // (the command view and the Ship Designer over the match (a docked ship, a console) have the whole screen too: Program.Command.cs, Program.SandboxDock.cs)
                 uiPart.Dispose();
                 uiPart = Perf.Measure(PerfArea.UiHud);
                 if (!benchCovers)
@@ -1055,6 +1081,10 @@ public static unsafe partial class Program
                 {
                     Ui.DrawLobbyLoadouts(AudioSystem, now);
                 }
+                else if (Ui.ShipDesignerOpen)
+                {
+                    Ui.DrawShipDesigner(now); // main menu > Ship Designer (UiShipDesigner.cs)
+                }
                 else if (Ui.AppearanceOpen)
                 {
                     Ui.DrawAppearance(AudioSystem, now, _settings.Name); // main menu > Appearance (UiAppearance.cs)
@@ -1099,6 +1129,7 @@ public static unsafe partial class Program
             perf.Dispose();
             Perf.Gpu?.Mark(PerfGpuPass.Ui);
 
+            ShipDesignerShotFrame();
             if (_shotName != null)
             {
                 SaveScreenshot(_shotName);
@@ -1204,9 +1235,12 @@ public static unsafe partial class Program
         }
         using (Perf.Measure(PerfArea.ConstructDraw))
         {
-            SunShadows.Render(Gfx, g.Constructs, Gfx.CameraPosition, -new Vector3(inv.M31, inv.M32, inv.M33), g.TickAlpha, g.IsServer);
-            RoomShade.Render(Gfx, g.Constructs, Gfx.CameraPosition, g.TickAlpha, g.IsServer); // shut rooms in ships lose the sky's light (Source/Render/RoomShade.cs)
-            LampShadows.Render(Gfx, g.Constructs, g.TickAlpha, g.IsServer); // walls keep the frame's lamps' light in (Source/Render/LampShadows.cs)
+            using (Perf.Measure(PerfArea.CDrawSun))
+                SunShadows.Render(Gfx, g.Constructs, Gfx.CameraPosition, -new Vector3(inv.M31, inv.M32, inv.M33), g.TickAlpha, g.IsServer);
+            using (Perf.Measure(PerfArea.CDrawRooms))
+                RoomShade.Render(Gfx, g.Constructs, Gfx.CameraPosition, g.TickAlpha, g.IsServer); // shut rooms in ships lose the sky's light (Source/Render/RoomShade.cs)
+            using (Perf.Measure(PerfArea.CDrawLamps))
+                LampShadows.Render(Gfx, g.Constructs, g.TickAlpha, g.IsServer); // walls keep the frame's lamps' light in (Source/Render/LampShadows.cs)
         }
     }
 
@@ -1284,7 +1318,7 @@ public static unsafe partial class Program
     // Input
     // =====================================================================
 
-    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.ShellGantryOpen; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
+    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
 
     /// <summary>The menus that dim the scene behind them (Ui.SceneDim): a Zombies workbench too; the lobby room; the Audio mixer, weapon tweak, perf and prop editor windows.</summary>
     private static bool DimmingMenusOpen => Ui.MenuOpen || Ui.PauseOpen || Ui.BenchRun != null || Ui.InventoryOpen || InLobbyRoom || Ui.AudioMixerOpen || Ui.WeaponTweaksOpen || Ui.PerfWindowOpen || Ui.PropEditorOpen;
@@ -1333,6 +1367,18 @@ public static unsafe partial class Program
         if ((_session == null || InLobbyRoom) && key == GlfwKey.Escape && Ui.LobbyLoadouts)
         {
             Ui.LoadoutBack();
+            return;
+        }
+        if (_session == null && key == GlfwKey.Escape && Ui.ShipDesignerOpen)
+        {
+            Ui.ShipDesignerEscape(); // main menu > Ship Designer: Esc drops the pick, then closes (UiShipDesignerInput.cs)
+            return;
+        }
+        if (_session != null && key == GlfwKey.Escape && Ui.ShipDesignerInMatch)
+        {
+            Ui.ShipDesignerEscape(); // the Ship Designer over the match (a docked ship, a console): Esc drops the pick, then cancels (Program.SandboxDock.cs)
+            if (!Ui.ShipDesignerInMatch)
+                CloseShipDock();
             return;
         }
         if (_session == null && key == GlfwKey.Escape && Ui.AppearanceOpen)
@@ -2266,6 +2312,7 @@ public static unsafe partial class Program
         pass = Perf.Pass(PerfArea.ConstructDraw, PerfGpuPass.Constructs); // (the next two draw nothing in Sandbox)
         DrawSandbox(now); // Sandbox: the constructs (Program.Sandbox.cs); nothing in other modes
         DrawBoreScars(now); // the holes bores left in constructs (Program.SandboxBores.cs); nothing until a bore
+        DrawGlassCracks(now); // the cracks rounds left in design windows (Program.SandboxCracks.cs); nothing until one
         DrawAmmoFx(now); // special ammo flashes, in any mode (Program.Zombies.cs)
         DrawPveEnemies(now, eye, fwd); // co-op enemy soldiers, with level of detail (Program.Pve.cs); nothing outside Co-op
         _worldView = view;
@@ -2284,12 +2331,21 @@ public static unsafe partial class Program
         Gfx.BeginBatch(blended: true); // (one draw however many rounds are in the air)
         Span<Vector4> tracerView = stackalloc Vector4[6];
         TerrainRenderer.FrustumPlanes(Gfx.ViewProj, tracerView);
-        foreach (ref readonly var t in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_game.Tracers))
+        foreach (ref readonly var tr in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_game.Tracers))
         {
+            var age = (float)(now - tr.Born);
+            var t = tr;
+            if (t.Carry != Vector3.Zero)
+            {
+                // A moving gun's round leaves its muzzle as the gun moves on (a ship in orbit: left where it was fired, its streak
+                // reached the ship behind on the same orbit and looked like that ship firing).
+                t.From += t.Carry * age;
+                if (t.CarryEnd)
+                    t.To += t.Carry * age;
+            }
             var pad = new Vector3(t.Bow + 1f);
             if (!TerrainRenderer.Visible(tracerView, Vector3.Min(t.From, t.To) - pad, Vector3.Max(t.From, t.To) + pad))
                 continue;
-            var age = (float)(now - t.Born);
             var alpha = Math.Clamp(1f - age / 0.25f, 0f, 1f);
             var d = t.To - t.From;
             var len = d.Length();
@@ -2395,6 +2451,21 @@ public static unsafe partial class Program
     /// The attachment showcase: paints the loadout window's backdrop, then the selected gun large and
     /// slowly turning in the middle (side-on, muzzle to the left). The UI cards are drawn over it.
     /// </summary>
+    /// <summary>The Ship Designer's yard in its viewport (Source/Render/ShipDesignerRenderer.cs).</summary>
+    private static void DrawShipDesignerYard(ShipDesignerFrame f)
+    {
+        var fb = _window.FramebufferSize;
+        var ws = _window.Size;
+        if (fb.X <= 0 || fb.Y <= 0 || ws.X <= 0 || ws.Y <= 0)
+            return;
+        float sx = fb.X / (float)ws.X, sy = fb.Y / (float)ws.Y;
+        int vx = (int)(f.Min.X * sx), vy = (int)(fb.Y - f.Max.Y * sy), vw = (int)((f.Max.X - f.Min.X) * sx), vh = (int)((f.Max.Y - f.Min.Y) * sy);
+        if (vw < 8 || vh < 8)
+            return;
+        ShipDesignerRenderer.Draw(Gfx, f.Objs, f.View, f.Proj, f.Eye, vx, vy, vw, vh, new System.Numerics.Vector3(0x1b / 255f, 0x23 / 255f, 0x29 / 255f));
+        Gfx.SetViewport(0, 0, fb.X, fb.Y);
+    }
+
     private static void DrawGunsmithPreview(GunsmithPreview pv, double now)
     {
         var fb = _window.FramebufferSize;

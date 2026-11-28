@@ -61,6 +61,16 @@ public static class ConstructLamps
     private static readonly Vector3[] BestDir = new Vector3[Most], BestBodyDir = new Vector3[Most];
     // (how far down a long spot's axis the eye's nearest point is (m): Seen looks there, at what it lights, not at its bulb)
     private static readonly float[] BestSeeT = new float[Most];
+    // (a strip's half length along it and its face, in the world: zero for a point lamp)
+    private static readonly Vector3[] BestHalf = new Vector3[Most], BestFace = new Vector3[Most];
+
+    // (a kept lamp baked into its ship's light grid: it lights the design mesh from there alone, so the frame's live copy is marked for
+    // the design shader to leave out, and lights only people and loose parts: ShipLightBake.cs, Lighting.Glsl SHIP_SKIP)
+    private static readonly bool[] BestBaked = new bool[Most];
+    private static bool _offerBaked;
+
+    /// <summary>This frame's lamp strength (by day <see cref="Strength"/>, more in the dark): what a baked ship grid's light is drawn at.</summary>
+    public static float FrameStrength = Strength;
 
     /// <summary>Lamps lit this frame and lamps in reach (the F9 window and the smoke log).</summary>
     public static int LastLit, LastNear;
@@ -77,6 +87,7 @@ public static class ConstructLamps
         var dark = Math.Clamp(Dark, 0f, 1f);
         float reach = Reach + (DarkReach - Reach) * dark, range = Range + (DarkRange - Range) * dark, strength = Strength + (DarkStrength - Strength) * dark;
         _range = range;
+        FrameStrength = strength;
         foreach (var c in world.Bodies)
         {
             if (c.SpaceAway != 0)
@@ -90,6 +101,7 @@ public static class ConstructLamps
             if (Vector3.DistanceSquared(c.WorldCom, eye) > far * far)
                 continue; // (every part is within Radius of the centre of mass: a 200 m works is lit at its far end too)
             var rot = blendTicks ? Quaternion.Slerp(c.PrevRot, c.Rot, alpha) : c.Rot;
+            var baked = c.HasDesign && ConstructRender.ShipLightBaked(c);
             foreach (var i in c.LampParts)
             {
                 ref var p = ref c.Parts[i];
@@ -103,12 +115,21 @@ public static class ConstructLamps
                     continue;
                 }
                 var sub = 0;
-                foreach (var (at, colour) in d.Lamps)
-                    Offer(c, i, sub++, at, colour, pos, rot, eye, keep, reach, ref n);
+                var lines = d.LampLines.Length == d.Lamps.Length ? d.LampLines : null; // (a design room's or light bar's lamps are strips)
+                _offerBaked = baked && lines != null && DesignParts.IsDesign(d) && c.MoveSeg(p.Seg) == 0; // (as ShipLightBake.Gather takes them)
+                for (var l = 0; l < d.Lamps.Length; l++)
+                {
+                    var (at, colour) = d.Lamps[l];
+                    if (lines != null)
+                        Offer(c, i, sub++, at, colour, pos, rot, eye, keep, reach, ref n, null, lines[l].Half, lines[l].Face);
+                    else
+                        Offer(c, i, sub++, at, colour, pos, rot, eye, keep, reach, ref n);
+                }
+                _offerBaked = false;
                 // (a ship's light strips go out with its power; a hull with no battery keeps them, as they glow; a lined bay's lamps already light its panels)
                 if (d.Lamps.Length == 0 && (!c.HasBattery || c.PowerOn))
-                    foreach (var (at, colour) in StripLamps(d))
-                        Offer(c, i, sub++, at, colour, pos, rot, eye, keep, reach, ref n);
+                    foreach (var s in StripLamps(d))
+                        Offer(c, i, sub++, s.At, s.Colour, pos, rot, eye, keep, reach, ref n, null, s.Half, s.Face);
             }
         }
         LastNear = n;
@@ -140,7 +161,9 @@ public static class ConstructLamps
                 var own = BestRange[k] > 0f;
                 var r = own ? BestRange[k] : range; // (a long lamp keeps its own throw by day and at dusk: it already lights its floor)
                 var col = BestCol[k] * (strength * BestStrength[k] * fade);
-                if (BestCos[k] >= -1f)
+                if (BestFace[k] != Vector3.Zero)
+                    LightGrid.AddStrip(BestPos[k], col, r, BestFace[k], BestHalf[k], BestBaked[k]); // (a strip: its room side only, along its length)
+                else if (BestCos[k] >= -1f)
                 {
                     LightGrid.AddDynamic(BestPos[k], col, r, BestDir[k], BestCos[k]);
                     LampBeams.Add(BestPos[k], BestDir[k], BestCos[k], col, r); // (its cone seen in the air: LampBeams.cs)
@@ -261,7 +284,7 @@ public static class ConstructLamps
     }
 
     /// <summary>Lamp <paramref name="sub"/> at <paramref name="local"/> on part i: kept among the nearest <paramref name="keep"/> (sorted by distance).</summary>
-    private static void Offer(Construct c, int i, int sub, Vector3 local, Vector3 colour, Vector3 pos, Quaternion rot, Vector3 eye, int keep, float reach, ref int n, ConstructPartDef? light = null)
+    private static void Offer(Construct c, int i, int sub, Vector3 local, Vector3 colour, Vector3 pos, Quaternion rot, Vector3 eye, int keep, float reach, ref int n, ConstructPartDef? light = null, Vector3 half = default, Vector3 face = default)
     {
         ref var p = ref c.Parts[i];
         var rest = p.Pos + Rot24.Apply(p.Rot, local);
@@ -271,6 +294,18 @@ public static class ConstructLamps
         // from its beam's axis (a pendant 21 m up lights the floor round you), anything else that much nearer. Not plainly by its extra range:
         // a hall of pendants 25 m off then outranked a cabin's own lamps beside the eye (merge review).
         var dist = Vector3.Distance(world, eye);
+        Vector3 stripHalf = default, stripFace = default;
+        if (face != Vector3.Zero)
+        {
+            // (a strip's line and face in the world: turned as the lamp's point is; it counts by the eye's distance from its nearest point,
+            // so a whole bar 20 m long is as near as its near end: Karl 2026-11-28, light from the whole bar)
+            Vector3 h = Rot24.Apply(p.Rot, half), f = Rot24.Apply(p.Rot, face);
+            stripHalf = still ? Vector3.Transform(h, rot) : c.SegToWorld(p.Seg, rest + h) - world;
+            stripFace = Vector3.Normalize(still ? Vector3.Transform(f, rot) : c.SegToWorld(p.Seg, rest + f) - world);
+            var hh = stripHalf.LengthSquared();
+            if (hh > 1e-6f)
+                dist = Vector3.Distance(eye, world + stripHalf * Math.Clamp(Vector3.Dot(eye - world, stripHalf) / hh, -1f, 1f));
+        }
         var seeT = 0f;
         if (light != null && light.LightRange > _range)
         {
@@ -295,6 +330,7 @@ public static class ConstructLamps
         {
             (BestD[k], BestPos[k], BestCol[k]) = (BestD[k - 1], BestPos[k - 1], BestCol[k - 1]);
             (BestRange[k], BestStrength[k], BestCos[k], BestDir[k], BestBodyDir[k], BestSeeT[k]) = (BestRange[k - 1], BestStrength[k - 1], BestCos[k - 1], BestDir[k - 1], BestBodyDir[k - 1], BestSeeT[k - 1]);
+            (BestHalf[k], BestFace[k], BestBaked[k]) = (BestHalf[k - 1], BestFace[k - 1], BestBaked[k - 1]);
             (BestBody[k], BestPart[k], BestSub[k], BestLocal[k], BestBodyPos[k], BestRot[k]) = (BestBody[k - 1], BestPart[k - 1], BestSub[k - 1], BestLocal[k - 1], BestBodyPos[k - 1], BestRot[k - 1]);
         }
         (BestD[at], BestPos[at], BestCol[at]) = (dist, world, colour);
@@ -303,6 +339,7 @@ public static class ConstructLamps
         BestCos[at] = -2f;
         BestDir[at] = BestBodyDir[at] = default;
         BestSeeT[at] = 0f;
+        (BestHalf[at], BestFace[at], BestBaked[at]) = (stripHalf, stripFace, _offerBaked);
         if (light is { LightCone: > 0f })
         {
             var bodyDir = Rot24.Apply(p.Rot, light.LightDir);
@@ -399,10 +436,16 @@ public static class ConstructLamps
         c.LampReachMore = more;
     }
 
-    /// <summary>A light strip's lamps: one every this far along it (m), this far under it.</summary>
-    public const float StripSpacing = 1.8f, StripDrop = 0.2f;
+    /// <summary>
+    /// A light strip's lamps: one every this far along it (m), each a line over its share of the strip, this far in front of it (only clear of its
+    /// own box: a strip lights its room side alone, so its lamp no longer hangs low to keep a hot spot off the ceiling: Karl's Lighting Lab, 2026-11-27).
+    /// </summary>
+    public const float StripSpacing = 1.8f, StripDrop = 0.04f;
 
-    private sealed class StripSet(  (Vector3 At, Vector3 Colour)[] lamps) { public readonly (Vector3 At, Vector3 Colour)[] Lamps = lamps; }
+    /// <summary>One lamp of a light strip, in its part's frame: its middle, colour, half its length along the strip, and the way its face looks (unit).</summary>
+    public readonly record struct StripLamp(Vector3 At, Vector3 Colour, Vector3 Half, Vector3 Face);
+
+    private sealed class StripSet(StripLamp[] lamps) { public readonly StripLamp[] Lamps = lamps; }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ConstructPartDef, StripSet> Strips = new(); // (weak: a run-time part's type is let go)
 
@@ -410,13 +453,15 @@ public static class ConstructLamps
     /// Karl, 2026-11-21: a ship's ceiling light strips glowed white but lit nothing round them (only its wall lamps were lights), so a
     /// corridor under a bright bar stayed dark. A part's glowing boxes that are pale, flat and facing down (thin in the part's y, at
     /// least 0.12 m2 and 0.6 m long: a ceiling strip, not a screen or a coloured stripe) light the room as a row of lamps, one every
-    /// <see cref="StripSpacing"/> along the strip, <see cref="StripDrop"/> under it, in its colour. Worked out once per part type.
+    /// <see cref="StripSpacing"/> along the strip, <see cref="StripDrop"/> under it, in its colour. Worked out once per part type. Each is a
+    /// strip light (<see cref="LightGrid.AddStrip"/>): a line over its share of the strip that lights downwards only (Karl's Lighting Lab,
+    /// 2026-11-27: as bare bulbs they burnt a hot spot onto the ceiling round each, and the strip's light fell off between them).
     /// </summary>
-    public static (Vector3 At, Vector3 Colour)[] StripLamps(ConstructPartDef d)
+    public static StripLamp[] StripLamps(ConstructPartDef d)
     {
         if (Strips.TryGetValue(d, out var have))
             return have.Lamps;
-        List<(Vector3, Vector3)>? found = null;
+        List<StripLamp>? found = null;
         foreach (var b in d.Boxes)
         {
             if (!b.Glow || b.Hidden || b.Glass > 0f)
@@ -433,11 +478,12 @@ public static class ConstructLamps
             var len = MathF.Max(sx, sz);
             var count = Math.Max(1, (int)MathF.Round(len / StripSpacing));
             var colour = col / hi * 0.9f;
-            found ??= new List<(Vector3, Vector3)>();
+            found ??= new List<StripLamp>();
+            var half = along * (len / count * 0.5f);
             for (var k = 0; k < count; k++)
             {
                 var t = ((k + 0.5f) / count - 0.5f) * len;
-                found.Add((b.Center + along * t - Vector3.UnitY * (b.Half.Y + StripDrop), colour));
+                found.Add(new StripLamp(b.Center + along * t - Vector3.UnitY * (b.Half.Y + StripDrop), colour, half, -Vector3.UnitY));
             }
         }
         var r = found?.ToArray() ?? [];

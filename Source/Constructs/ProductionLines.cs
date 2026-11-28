@@ -57,7 +57,7 @@ public static partial class ProductionLines
             return LineState.Idle;
         if (st.Busy)
             return LineState.Running;
-        return ConstructRefining.StateOf(RefiningTable.Current, d, st, out _) switch
+        return ConstructRefining.StateOf(RefiningTable.Current, c, part, st, out _) switch
         {
             RefineState.Empty or RefineState.Short => LineState.Starved,
             RefineState.OutputFull or RefineState.OutputMixed => LineState.Blocked,
@@ -396,7 +396,7 @@ public static partial class ProductionLines
                 card.Add(line, md.IsGatherer ? ConstructGatherer.StallWord(md, (GatherStall)gst.Blocked) : s == LineState.Blocked ? "output full" : "no wrecks in").Add(line, ", ");
             else if (s == LineState.Running)
                 card.Add(line, md.IsRecycler ? "recycling, " : md.GatherSaw ? "cutting, " : "drilling, ");
-            card.Add(line, gst.Amount).Add(line, '/').Add(line, md.BulkCapacity);
+            card.Add(line, gst.Amount).Add(line, '/').Add(line, ConstructStorage.Capacity(c, m)); // (a Scrap Breaker's bin: its squares')
             if (gst.Amount > 0)
                 card.Add(line, ' ').Add(line, RecyclingTable.Current.NameOf(gst.Material));
             return;
@@ -449,7 +449,7 @@ public static partial class ProductionLines
         var set = ConstructRefining.SetOf(mp, md);
         if (why && world.StoreOf(c, m) is { } rs)
         {
-            var state = ConstructRefining.StateOf(RefiningTable.Current, md, rs, out var r);
+            var state = ConstructRefining.StateOf(RefiningTable.Current, c, m, rs, out var r);
             card.Add(line, state switch
             {
                 RefineState.Empty => "needs input",
@@ -473,7 +473,7 @@ public static partial class ProductionLines
             card.Add(line, "makes ").Add(line, set.OutputName);
         else if (world.StoreOf(c, m) is { } ast2)
         {
-            ConstructRefining.StateOf(RefiningTable.Current, md, ast2, out var next);
+            ConstructRefining.StateOf(RefiningTable.Current, c, m, ast2, out var next);
             AutoNext(md, ast2, next, card, line);
         }
         else

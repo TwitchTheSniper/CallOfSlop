@@ -17,7 +17,7 @@ public static class CrewAdmiralsCheck
         var seconds = int.TryParse(Arg("--seconds"), out var s) ? s : 150;
         if (int.TryParse(Arg("--every"), out var ev) && ev > 0)
             DebugEvery = ev;
-        return Escort(seconds, Arg("--escort-ship") ?? "Zero Day Frigate", Arg("--miner") ?? "Magpie Mining Ship", args.Contains("--no-raider"));
+        return Escort(seconds, Arg("--escort-ship") ?? "Zero Day Frigate", Arg("--miner") ?? "Shuttle", args.Contains("--no-raider"));
     }
 
     public static int DebugEvery = 10;

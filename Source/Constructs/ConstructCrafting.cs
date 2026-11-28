@@ -27,6 +27,7 @@ public struct CraftOrder
     public string Note; // Held: why
     public ushort Age; // steps since it was done (server)
     public bool Cancelled; // server: cancelled with parts already riding: they arrive anyway, and it asks for nothing more
+    public bool Split; // server: shared over its station's lines (SplitAsk): asked of every machine holding a share, not only Where (AskedAt); not saved
     public bool Loose; // server: a machine with no conveyor dropped its parts beside itself, and they counted there (MadeLoose)
     public ushort Def; // server: the kind's id here (a run-time piece's is this machine's own); None until worked out
     public byte Lost; // server: why a part for it last went to storage instead (a LogiReason; its row says so until it is done)
@@ -63,7 +64,7 @@ public sealed class CraftList
 /// <summary>What a Crafting Terminal is connected to, worked out when its body's links change (<see cref="ConstructCrafting.NetOf"/>).</summary>
 public sealed class CraftNet
 {
-    public const int MaxMachines = 64, MaxStores = 64, MaxRefiners = 16;
+    public const int MaxMachines = 64, MaxStores = 128, MaxRefiners = 32, MaxSeen = 512; // (2026-11-28: Works II's main station reached 64 stores and 16 refiners and dropped the rest)
 
     public uint Key; // the body's links as they were (0: never worked out)
     public readonly int[] Machines = new int[MaxMachines]; // parts that take orders
@@ -76,6 +77,9 @@ public sealed class CraftNet
     public int RefinerN;
     public int Consoles;
 }
+
+/// <summary>A Building Station's "Line split" (<see cref="CfgKey.LineSplit"/>): how its orders are shared over alike machines on its lines (ConstructCrafting.SplitAsk).</summary>
+public enum LineSplit : byte { Share, Whole, First }
 
 /// <summary>A row of a terminal's list: something its network holds or can make.</summary>
 public sealed class CraftRow
@@ -108,10 +112,14 @@ public static class ConstructCrafting
 
     // ---- The network -----------------------------------------------------------------------------------------------------
 
-    /// <summary>A hash of what the network follows from: the body's links, its part count and the terminal's place.</summary>
+    /// <summary>A hash of what the network follows from: the body's links, their ends' kinds, its joined parts and the terminal's place.</summary>
     private static uint KeyOf(Construct c, int t)
     {
-        var h = 2166136261u ^ (uint)c.PartCount * 16777619u ^ (uint)t;
+        // (Not the part count: a piece an Extruder makes or hands on comes or goes at the end of the parts, joined by no link, and the
+        // Zero Day works' station built its network again for each, 4 ms a look, 2026-11-24. A part that goes from the middle moves the
+        // links' indices, and a part swapped in place changes a link end's def, which are hashed.)
+        var joined = c.JoinedKey(); // (a pad's tiles: which tile owns a link's end)
+        var h = (2166136261u ^ (uint)t ^ (uint)joined ^ (uint)(joined >> 32)) * 16777619u;
         for (var k = 0; k < c.RouteCount; k++)
         {
             ref readonly var r = ref c.Routes[k];
@@ -121,6 +129,8 @@ public static class ConstructCrafting
             h = (h ^ (r.Type == RouteType.Conveyor ? (uint)MachineBlocks.Owner(c, r.Source) : r.Source)) * 16777619u; // (an Out Table's machine: it changes as the table is welded on or off)
             h = (h ^ r.To) * 16777619u;
             h = (h ^ (r.FedEnd ? 1u : 0u)) * 16777619u;
+            if (r.Source < c.PartCount && r.To < c.PartCount)
+                h = (h ^ c.Parts[r.Source].Def ^ (uint)c.Parts[r.To].Def << 16) * 16777619u;
         }
         if (ConstructLifters.HasLifter(c))
             h = (h ^ (uint)ConstructLogistics.Map(c).LiftHash) * 16777619u; // (a lifter's edges join machines too: lifters phase 5)
@@ -148,7 +158,7 @@ public static class ConstructCrafting
     private static void Build(Construct c, int t, CraftNet net)
     {
         net.MachineN = net.StoreN = net.RefinerN = net.Consoles = 0;
-        Span<int> seen = stackalloc int[256];
+        Span<int> seen = stackalloc int[CraftNet.MaxSeen];
         var n = 0;
         seen[n++] = t;
         // The Line Consoles wired into its Orders port bring their machines.
@@ -180,6 +190,7 @@ public static class ConstructCrafting
             }
             n = ConstructLifters.Joined(c, at, seen, n); // (and what a lifter carries between: lifters phase 5)
         }
+        var full = false;
         for (var q = 1; q < n; q++)
         {
             var d = c.DefOf(seen[q]);
@@ -190,11 +201,15 @@ public static class ConstructCrafting
                     net.MachineWay[net.MachineN] = RouteTo(c, seen[q], t) != -1;
                     net.Machines[net.MachineN++] = seen[q];
                 }
+                else
+                    full = true;
             }
             else if (d.IsRefiner)
             {
                 if (net.RefinerN < CraftNet.MaxRefiners)
                     net.Refiners[net.RefinerN++] = seen[q];
+                else
+                    full = true;
             }
             else if (IsStore(d) && c.Parts[seen[q]].Store != 0 && net.StoreN < CraftNet.MaxStores && !ConstructLifters.LiftOnly(c, seen[q]))
             {
@@ -204,7 +219,11 @@ public static class ConstructCrafting
                 net.Via[net.StoreN] = RouteTo(c, seen[q], t);
                 net.Stores[net.StoreN++] = sq;
             }
+            else if (IsStore(d) && c.Parts[seen[q]].Store != 0 && net.StoreN >= CraftNet.MaxStores)
+                full = true;
         }
+        if (full || n >= seen.Length)
+            Console.WriteLine($"[crafting] body {c.Id} terminal {t}: its network is past a limit ({n}/{CraftNet.MaxSeen} parts walked, {net.MachineN}/{CraftNet.MaxMachines} machines, {net.StoreN}/{CraftNet.MaxStores} stores, {net.RefinerN}/{CraftNet.MaxRefiners} refiners): the rest are left out");
     }
 
     /// <summary>How a part leaves store <paramref name="s"/> for terminal <paramref name="t"/>: its conveyor (through joins), -2 a chute straight in, -1 none.</summary>
@@ -222,9 +241,14 @@ public static class ConstructCrafting
             int to = r.To;
             for (var hop = 0; hop < 8 && to != t; hop++)
             {
-                if (to < c.PartCount && c.DefOf(to).IsRouter && ConstructLogistics.Reaches(c, to, t))
+                if (to < c.PartCount && c.DefOf(to).IsRouter && (ConstructLogistics.Reaches(c, to, t) || RouterToPad(c, to, t)))
                 {
                     to = t; // (a Router sends a fetched piece on to its tray: ConstructLogistics)
+                    break;
+                }
+                if (OnOwnPad(c, to, t))
+                {
+                    to = t; // (a station with no hold: its pieces ride to its pick pads, and its rovers take them there)
                     break;
                 }
                 // Through a join (one conveyor out); a splitter sends pieces in turn, so it is no route.
@@ -244,6 +268,21 @@ public static class ConstructCrafting
                 return (short)k;
         }
         return -1;
+    }
+
+    /// <summary>Is part <paramref name="to"/> a tile of station <paramref name="t"/>'s own pick pads, the station having no hold (StationNoHold)?</summary>
+    private static bool OnOwnPad(Construct c, int to, int t) =>
+        to < c.PartCount && t < c.PartCount && c.DefOf(t).StationNoHold && c.DefOf(to).IsLayDownPad && ConstructStation.IsOwnPad(c, t, ConstructPads.Owner(c, to));
+
+    /// <summary>Has Router <paramref name="router"/> a way onto one of station <paramref name="t"/>'s own pick pads (a station with no hold)?</summary>
+    private static bool RouterToPad(Construct c, int router, int t)
+    {
+        if (!c.DefOf(t).StationNoHold)
+            return false;
+        for (var j = 0; j < c.RouteCount; j++)
+            if (c.Routes[j].Type == RouteType.Conveyor && c.Routes[j].To < c.PartCount && OnOwnPad(c, c.Routes[j].To, t) && ConstructLogistics.Reaches(c, router, c.Routes[j].To))
+                return true;
+        return false;
     }
 
     /// <summary>"3 machines, 5 stores" (and its consoles): what the terminal sees, for its look line.</summary>
@@ -325,13 +364,13 @@ public static class ConstructCrafting
     }
 
     /// <summary>An order's kind as a def here (a piece's def is made the first time its key is asked for), or null.</summary>
-    public static ConstructPartDef? DefOf(in WorkOrder o) => o.Name != null ? (HullLoft.IsFormedName(o.Name) || HullLoft.IsCutName(o.Name) ? ConstructParts.Find(o.Name) : Pressed.IsName(o.Name) ? Pressed.Parse(o.Name) : o.IsMade ? ConstructParts.Get(o.Part) ?? AssembledParts.Def(o.Name) : null) : o.IsPiece ? Extrusion.Def(o.Key) : ConstructParts.Get(o.Part);
+    public static ConstructPartDef? DefOf(in WorkOrder o) => o.Name != null ? (HullLoft.IsFormedName(o.Name) || HullLoft.IsCutName(o.Name) ? ConstructParts.Find(o.Name) : Pressed.IsName(o.Name) ? Pressed.Parse(o.Name) : o.IsMade ? ConstructParts.Get(o.Part) ?? AssembledParts.Def(o.Name) : o.IsSub ? BakedParts.Parse(o.Name) : null) : o.IsPiece ? Extrusion.Def(o.Key) : ConstructParts.Get(o.Part);
 
     /// <summary>"Gear Set", "L-angle 0.2 x 0.2 m, 1 m, metal".</summary>
     public static string NameOf(in WorkOrder o)
     {
         if (o.Name != null)
-            return Pressed.IsName(o.Name) ? Pressed.Label(o.Name) : o.IsMade ? o.Name : HullLoft.PanelLabel(o.Name);
+            return Pressed.IsName(o.Name) ? Pressed.Label(o.Name) : o.IsMade ? o.Name : o.IsSub ? "sub-assembly " + o.Name : HullLoft.PanelLabel(o.Name);
         if (!o.IsPiece)
             return ConstructParts.Get(o.Part)?.Name ?? "part";
         var k = o.Key;
@@ -398,7 +437,7 @@ public static class ConstructCrafting
             {
                 foreach (var r in AssemblingTable.Current.ByMachine[md.AsmMachine])
                 {
-                    if (r.Pressed || r.MinTier > md.Tier || BakeKits.Has(r.Output) || !ConstructAssembling.Takes(c, m, r))
+                    if (r.Pressed || r.MinTier > md.Tier || BakeKits.AssemblerRefuses(world, c, r.Output) || !ConstructAssembling.Takes(c, m, r))
                         continue; // (a block Assembler lists only what its modules and bed build: WorkOrders refuses the rest)
                     var row = Row(new WorkOrder { Part = (ushort)r.Output.Id }, r.Output);
                     if (row.Make == 1)
@@ -715,18 +754,23 @@ public static class ConstructCrafting
 
     private static string? MachineMakes(ConstructWorld world, Construct c, CraftNet net, ushort part)
     {
-        if (ConstructParts.Get(part) is { } kd && BakeKits.Has(kd))
+        if (ConstructParts.Get(part) is { } kd && (BakeKits.Has(kd) && (BakeKits.OffAssembler(kd) || BakeKits.Bootstrap(kd)) || BakeKits.IsSub(kd)))
         {
-            // (a part made from a kit: an oven on the net bakes it, a station builds its kit: BakeKits.cs)
+            // (a part made from a kit: an oven on the net bakes it, a station builds its kit: BakeKits.cs; since phase 6 a kit's part some
+            // oven holds is never an Assembler's, and a pressed part goes on to its press below; a machine's own part, with no oven on the
+            // net, goes on to its Assembler row: BakeKits.Bootstrap)
             for (var i = 0; i < net.MachineN; i++)
                 if (c.DefOf(net.Machines[i]) is { IsBakeOven: true } od)
                     return od.Name;
-            return null;
+            if (BakeKits.OffAssembler(kd) || BakeKits.IsSub(kd))
+                return null;
         }
-        if (AssemblingTable.Current.Of(part) is not { } r)
+        // (Press phase 5: a part a die presses, the Gear Set, the Circuit Board: a linked press with that die fitted makes it; since phase 6
+        // whether or not it keeps an Assembler row, which is then its bill only: the Differential, the receivers)
+        var pressed = ConstructBill.PresetOf(ConstructParts.Get(part));
+        if (pressed != null || AssemblingTable.Current.Of(part) is not { } r)
         {
-            // (Press phase 5: a part a die presses, the Gear Set, the Circuit Board: a linked press with that die fitted makes it)
-            if (ConstructBill.PresetOf(ConstructParts.Get(part)) is not { } spec)
+            if (pressed is not { } spec)
             {
                 // (formers' work orders: a catalogue wing or rotor that is a Fan or Airframe Former's preset, at a former it fits)
                 if (FormerPresets.KeyOf(part) is { } fk)
@@ -778,7 +822,7 @@ public static class ConstructCrafting
         };
     }
 
-    private const string RidingToHold = "riding to the hold";
+    private const string RidingToHold = "riding to the hold", RidingToPad = "riding to its pick pad", NoPadRoom = "held: waits for room on a pick pad", OnItsPad = "on its pick pad: the build takes it from there";
     private const string LooseHeld = "held, cancel it: "; // (its own prefix: the step keeps this note without making it again)
 
     private static readonly string[] StateWords = ["waiting", "fetching", "queued", "riding", "in tray", "collect", "held"];
@@ -1145,6 +1189,20 @@ public static class ConstructCrafting
     /// Of the Bake Ovens on <paramref name="net"/> in the same pass (with a way to the tray or not) that take <paramref name="what"/>, the one
     /// with the shortest queue, the smaller bed on a tie (as chains rank them: ConstructLogisticsPlan.FindMaker), or -1. Allocates nothing.
     /// </summary>
+    /// <summary>
+    /// The rank a terminal's line takes at its maker (ConstructLogisticsPlan.Ranked: its feed class + 2). A component (an item, a Bearing or
+    /// a Circuit Board) a Building Station asks for a bake kit it builds ranks Low (Assembler retirement phase 3: the fittings' kits asked
+    /// for their Bearings at the presses that make the ship's own pressed parts, and the ship's waited behind them). Allocates nothing.
+    /// </summary>
+    private static byte AskRank(Construct c, int t, in WorkOrder what)
+    {
+        var rank = (byte)(StockTargets.FeedClass(c, t) + 2);
+        if (rank > 2 && !what.IsPiece && what.Name == null && c.DefOf(t).IsBuildStation && c.Parts[t].Station is { } j
+            && j.Name.EndsWith(BakeKits.KitSuffix, StringComparison.OrdinalIgnoreCase) && ConstructParts.Get(what.Part) is { PhysicsOnly: false })
+            return 2;
+        return rank;
+    }
+
     private static int LeastOven(ConstructWorld world, Construct c, CraftNet net, bool way, in WorkOrder what)
     {
         var best = -1;
@@ -1154,11 +1212,154 @@ public static class ConstructCrafting
             var m = net.Machines[i];
             if (net.MachineWay[i] != way || !c.DefOf(m).IsBakeOven || WorkOrders.Refusal(world, c, m, what) != null)
                 continue;
-            var score = (c.Parts[m].Orders?.Count ?? 0) * 256 + (MachineBlocks.TryOf(c, m, out var a) ? Math.Min(255, a.W * a.L) : 0);
+            var score = ConstructBakeOven.Rank(c, m); // (the smallest bed that holds it, then the shortest queue: Sean, 2026-11-28)
             if (score < bestScore)
                 (best, bestScore) = (m, score);
         }
         return best;
+    }
+
+    /// <summary>A Building Station's "Line split" setting (<see cref="CfgKey.LineSplit"/>); any other terminal: <see cref="LineSplit.First"/>, as before.</summary>
+    public static LineSplit SplitOf(Construct c, int t) =>
+        c.DefOf(t).IsBuildStation ? (LineSplit)Math.Clamp((int)ConstructConfig.Get(c.Parts[t], c.DefOf(t), CfgKey.LineSplit, 0), 0, (int)LineSplit.First) : LineSplit.First;
+
+    /// <summary>
+    /// Which machines count as alike for a split: the extrusion lines' machines, an Extruder or a Former with its kind, a Panel Former with a
+    /// Panel Former (never with a Laser Cutter), a Press with a Press (Sean, 2026-11-27: Zero Day Works II sent every pressed part to the east
+    /// line's first press, which swapped dies all run while the west line's presses stood idle; a press that would have to swap its die
+    /// counts <see cref="DieSwapLoad"/> more, so a press already holding the die is picked first). 0: not split (an Assembler keeps its
+    /// recipes, a Die Lathe its dies; ovens go by LeastOven).
+    /// </summary>
+    private static int SplitClass(ConstructPartDef d) =>
+        d.IsBakeOven || d.IsAssembler || d.IsLathe ? 0 : d.IsPress ? 4 : d.IsLaserCutter ? 1 : d.IsPanelFormer ? 2 : d.IsExtruder ? 3 : 0;
+
+    /// <summary>The extra work a press that holds another die counts in a split (<see cref="SplitLoad"/>'s units: a piece's worth, as a swap takes about one stroke and its blank's wait).</summary>
+    private const int DieSwapLoad = 100;
+
+    /// <summary>An order's work, per piece: an extrusion by its length (whole metres or less count as 1 m), anything else as 1 m.</summary>
+    private static int SplitWeight(in WorkOrder o) => o.IsPiece ? Math.Max(100, (int)o.Key.L) : 100;
+
+    /// <summary>The work machine <paramref name="m"/> has queued (its orders' pieces still to make, by <see cref="SplitWeight"/>). Allocates nothing.</summary>
+    private static int SplitLoad(Construct c, int m)
+    {
+        if (c.Parts[m].Orders is not { Bill: false } q)
+            return 0;
+        var load = 0;
+        for (var k = 0; k < q.Count; k++)
+            load += q.Items[k].Left * SplitWeight(q.Items[k]);
+        return load;
+    }
+
+    /// <summary>
+    /// A station's order shared over its lines (Sean, 2026-11-27: a station with an Extruder line on each side of its pick pads sent every
+    /// extrusion job to one side). The machines of this pass (with a way to its pads or not) alike to <paramref name="first"/> that take it
+    /// share <paramref name="ask"/>: <see cref="LineSplit.Share"/> gives each piece to the one whose queued work would end soonest, so the
+    /// lines finish together; <see cref="LineSplit.Whole"/> sends it whole to the least loaded one. Only a station whose Line Consoles feed its
+    /// Orders splits, and only over the machines they run (its own lines); not at all when <paramref name="first"/> is none of them. Ties go by the order's id, so a station's
+    /// orders alternate sides. Each share is queued and its inputs chained as a whole ask is. Returns how many were asked. Allocates nothing.
+    /// </summary>
+    private static int SplitAsk(ConstructWorld world, Construct c, CraftNet net, int t, ref CraftOrder o, bool way, int first, int ask, LineSplit split, out int maker)
+    {
+        Span<int> ms = stackalloc int[8];
+        Span<int> load = stackalloc int[8];
+        Span<int> share = stackalloc int[8];
+        // (a station with Line Consoles wired into its Orders splits over the machines those run, its own lines: on Zero Day Works II every
+        // line's runs meet, so the network holds other lines' Extruders, whose pieces go through their own formers to other stations)
+        maker = first;
+        Span<int> own = stackalloc int[64];
+        var on = ConstructBakeOven.LineMachines(c, t, own);
+        if (on == 0 || own[..on].IndexOf(first) < 0)
+            return 0; // (no lines of its own: the first machine with a way, as before; never split over every line the conveyors join)
+        var cls = SplitClass(c.DefOf(first));
+        var what = o.What with { Count = (ushort)ask, Made = 0 };
+        var spec = cls == 4 ? Pressed.SpecOf(what) : null; // (a press's split: the die the order needs)
+        var n = 0;
+        for (var i = 0; i < net.MachineN && n < ms.Length; i++)
+        {
+            var m = net.Machines[i];
+            if (m != first && (own[..on].IndexOf(m) < 0 || net.MachineWay[i] != way || SplitClass(c.DefOf(m)) != cls || LooseRefusal(world, c, m) != null || WorkOrders.Refusal(world, c, m, what) != null))
+                continue;
+            var swap = cls == 4 && spec != null && !ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, m), spec.Die);
+            if (swap && m != first && DieClaimed(world, c, net, m, spec!.Die, ms[..n]))
+                continue; // (the rack's die is already another press's to fetch: this one would wait on it)
+            (ms[n], load[n], share[n]) = (m, SplitLoad(c, m) + (swap ? DieSwapLoad : 0), 0);
+            n++;
+        }
+        var w = SplitWeight(o.What);
+        var turn = o.Id % Math.Max(1, n); // (where a tie starts: each order one on)
+        int Least(Span<int> load, Span<int> share)
+        {
+            var best = -1;
+            for (var j = 0; j < n; j++)
+            {
+                var at = (turn + j) % n;
+                if (best < 0 || load[at] + share[at] * w < load[best] + share[best] * w)
+                    best = at;
+            }
+            return best;
+        }
+        if (split == LineSplit.Whole || n == 1)
+            share[Least(load, share)] = ask;
+        else
+            for (var k = 0; k < ask; k++)
+                share[Least(load, share)]++;
+        var asked = 0;
+        var most = 0;
+        for (var j = 0; j < n; j++)
+        {
+            var at = (turn + j) % n;
+            if (share[at] == 0 || WorkOrders.Queue(world, c, ms[at], o.What with { Count = (ushort)share[at], Made = 0 }, blanks: false) != null)
+                continue;
+            if (share[at] > most)
+                (most, maker) = (share[at], ms[at]); // (the order waits on its biggest share's machine; the others count by AskedAt)
+            o.Split |= share[at] < ask;
+            ConstructLogisticsPlan.Ranked(world, c, ms[at], AskRank(c, t, o.What));
+            ConstructLogisticsPlan.Asked(world, c, net, t, o, ms[at], share[at]);
+            o.Asked += (ushort)share[at];
+            asked += share[at];
+        }
+        return asked;
+    }
+
+    /// <summary>
+    /// A press split (<see cref="SplitAsk"/>): would press <paramref name="m"/>, which holds another die, have to wait for <paramref name="die"/>
+    /// because another press fetches it from the same rack? That press either has an order queued that needs it and doesn't hold it yet, or
+    /// is in this split (<paramref name="taken"/>) needing it too. Zero Day Works II's west presses share a Die Wall's one Housing Die: both
+    /// were given housings, one fetched the die and the other stood waiting on it all run (2026-11-27). Allocates nothing.
+    /// </summary>
+    private static bool DieClaimed(ConstructWorld world, Construct c, CraftNet net, int m, PressDie die, ReadOnlySpan<int> taken)
+    {
+        if (!ConstructPress.DieRackOf(world, c, m, die, out var body, out var rack))
+            return false;
+        for (var i = 0; i < net.MachineN; i++)
+        {
+            var p = net.Machines[i];
+            if (p == m || !c.DefOf(p).IsPress || ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, p), die))
+                continue;
+            var claims = taken.IndexOf(p) >= 0;
+            if (!claims && c.Parts[p].Orders is { Bill: false } q)
+                for (var k = 0; k < q.Count && !claims; k++)
+                    claims = q.Items[k].Left > 0 && Pressed.SpecOf(q.Items[k]) is { } ps && ReferenceEquals(ps.Die, die);
+            if (claims && ConstructPress.DieRackOf(world, c, p, die, out var pb, out var pr) && ReferenceEquals(pb, body) && pr == rack)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Server: was order <paramref name="o"/> asked of machine <paramref name="maker"/>? Its <see cref="CraftOrder.Where"/>, or, for an order
+    /// shared over a station's lines (<see cref="SplitAsk"/>), any machine whose queue holds a terminal's order of its kind. Allocates nothing.
+    /// </summary>
+    public static bool AskedAt(Construct c, in CraftOrder o, int maker)
+    {
+        if (o.Where == maker)
+            return true;
+        if (!o.Split || (uint)maker >= (uint)c.PartCount || c.Parts[maker].Orders is not { Bill: false } mq)
+            return false;
+        for (var k = 0; k < mq.Count; k++)
+            if (mq.Items[k].Chain == 0 && mq.Items[k].Left > 0 && mq.Items[k].Key == o.What.Key && mq.Items[k].Part == o.What.Part && mq.Items[k].Name == o.What.Name)
+                return true;
+        return false;
     }
 
     private static void StepTerminal(ConstructWorld world, Construct c, int t, CStore tray, CraftList q)
@@ -1249,6 +1450,8 @@ public static class ConstructCrafting
                 if (via == -1)
                 {
                     state = CraftState.Collect;
+                    if (c.DefOf(t).IsBuildStation && ConstructStation.IsOwnPad(c, t, ConstructPads.Owner(c, where)))
+                        note = OnItsPad; // (no conveyor on from its own pick pad: its fitting arms or rovers take it from there for the build)
                     continue;
                 }
                 state = CraftState.Fetching;
@@ -1267,6 +1470,12 @@ public static class ConstructCrafting
                         }
                         break;
                     }
+                    continue;
+                }
+                if (fits == 3 && c.DefOf(t).StationNoHold)
+                {
+                    state = CraftState.Held; // (a station with no hold: it waits at its store until a pick pad has room, as its rovers clear them)
+                    note = NoPadRoom;
                     continue;
                 }
                 if (fits == 3)
@@ -1315,6 +1524,7 @@ public static class ConstructCrafting
                 // (A maker whose conveyor feeds another machine, a sheet Extruder's into a Panel Former, took a station's chassis bar it
                 // could never deliver while the Extruder with a way waited: the Factory Showcase, 2026-11-14. Chains rank the same way.)
                 var ovenPass = -1; // (the pass whose ovens were asked: each pass asks only its least queued oven, once)
+                var split = SplitOf(c, t);
                 for (var i = 0; i < net.MachineN * 2 && ask > 0; i++)
                 {
                     var m = net.Machines[i % net.MachineN]; // (its way cached with the net: MachineWay)
@@ -1329,10 +1539,22 @@ public static class ConstructCrafting
                         if (LeastOven(world, c, net, pass == 0, o.What with { Count = (ushort)ask, Made = 0 }) is var lo and >= 0)
                             m = lo; // (of the ovens alike, the shortest queue: the yard's 31 frigate walls shared by lines A and B)
                     }
+                    else if (split != LineSplit.First && SplitClass(c.DefOf(m)) != 0 && (LooseRefusal(world, c, m) ?? WorkOrders.Refusal(world, c, m, o.What with { Count = (ushort)ask, Made = 0 })) == null)
+                    {
+                        // (a station with a line each side of its bay: the order is shared over the alike machines of this pass, Sean 2026-11-27)
+                        var got = SplitAsk(world, c, net, t, ref o, i < net.MachineN, m, ask, split, out var maker);
+                        if (got > 0)
+                        {
+                            ask -= got;
+                            if (state == CraftState.Waiting)
+                                where = (ushort)maker;
+                            continue;
+                        }
+                    }
                     var why = LooseRefusal(world, c, m) ?? WorkOrders.Queue(world, c, m, o.What with { Count = (ushort)ask, Made = 0 }, blanks: false); // (its inputs are chained just below: Asked; never asked of a machine that drops it loose)
                     if (why == null)
                     {
-                        ConstructLogisticsPlan.Ranked(world, c, m, (byte)(StockTargets.FeedClass(c, t) + 2)); // (a High terminal's line goes ahead of Normal ones: phase 5)
+                        ConstructLogisticsPlan.Ranked(world, c, m, AskRank(c, t, o.What)); // (a High terminal's line goes ahead of Normal ones: phase 5)
                         ConstructLogisticsPlan.Asked(world, c, net, t, o, m, ask); // (the parts its recipe needs: asked of other machines)
                         o.Asked += (ushort)ask;
                         ask = 0;
@@ -1372,7 +1594,7 @@ public static class ConstructCrafting
                 // What its machine made for it is on the conveyors to this tray (leftovers 3: a station's note still read "queued at the
                 // Assembler" while the container rode): said as riding, as a fetched piece is, until Arrived counts it in.
                 state = CraftState.Riding;
-                note = ConstructLogistics.HeldNote(c, t, o.Id) ?? (c.DefOf(t).IsBuildStation ? RidingToHold : "");
+                note = ConstructLogistics.HeldNote(c, t, o.Id) ?? (c.DefOf(t).IsBuildStation ? c.DefOf(t).StationNoHold ? RidingToPad : RidingToHold : "");
                 if (note != (o.Note ?? ""))
                     changed = true;
             }
@@ -1382,7 +1604,7 @@ public static class ConstructCrafting
                 // A piece of it held at a Router says where, by the Router's name (phase 4c), looked at every fifth step as a queued note is.
                 note = o.State == CraftState.Riding ? o.Note ?? "" : "";
                 if (o.State != CraftState.Riding || o.Age++ % 5 == 0)
-                    note = ConstructLogistics.HeldNote(c, t, o.Id) ?? (c.DefOf(t).IsBuildStation ? RidingToHold : "");
+                    note = ConstructLogistics.HeldNote(c, t, o.Id) ?? (c.DefOf(t).IsBuildStation ? c.DefOf(t).StationNoHold ? RidingToPad : RidingToHold : "");
                 if (note != (o.Note ?? ""))
                     changed = true;
             }
@@ -1515,9 +1737,10 @@ public static class ConstructCrafting
                     mat = r.U8();
                     var cnt = r.U16();
                     var nm = r.Text(ConstructParts.MaxRuntimeName);
-                    if (!HullLoft.IsFormedName(nm) && !HullLoft.IsCutName(nm) && !Pressed.IsName(nm) && !AssembledParts.IsName(nm))
+                    var sub = nm.StartsWith(BakedParts.Prefix, StringComparison.Ordinal);
+                    if (!HullLoft.IsFormedName(nm) && !HullLoft.IsCutName(nm) && !Pressed.IsName(nm) && !AssembledParts.IsName(nm) && !sub)
                         throw new MalformedPacketException("a bad panel order");
-                    o = new CraftOrder { What = new WorkOrder { Key = new ExtrusionKey(0, 0, 0, 0, mat, false, ExShape.Section), Part = AssembledParts.IsName(nm) ? (ushort)(AssembledParts.Def(nm)?.Id ?? ConstructParts.None) : ConstructParts.None, Count = cnt, Name = nm } };
+                    o = new CraftOrder { What = new WorkOrder { Key = new ExtrusionKey(0, 0, 0, 0, mat, false, ExShape.Section), Part = AssembledParts.IsName(nm) ? (ushort)(AssembledParts.Def(nm)?.Id ?? ConstructParts.None) : sub ? (ushort)(BakeKits.SubOrder(nm, 1)?.Part ?? ConstructParts.None) : ConstructParts.None, Count = cnt, Name = nm } }; // (a sub-assembly by its baked key, protocol 489)
                     shape = 0;
                 }
                 else
@@ -1618,9 +1841,13 @@ public static class ConstructCrafting
                     var ncnt = r.U16();
                     var nm = r.Str();
                     var (nid, ngot, nasked, nsent) = (r.U16(), r.U16(), r.U16(), r.U16());
-                    var pressedWhat = Pressed.IsName(nm) ? WorkOrders.PressedOrder(nm, ncnt) : AssembledParts.Order(nm, ncnt); // (a pressed part's order, Press phase 4; a rack or a design by its key)
+                    var pressedWhat = Pressed.IsName(nm) ? WorkOrders.PressedOrder(nm, ncnt) : AssembledParts.Order(nm, ncnt) ?? BakeKits.SubOrder(nm, ncnt); // (a sub-assembly by its baked key too) // (a pressed part's order, Press phase 4; a rack or a design by its key)
                     if (ncnt is 0 or > WorkOrders.MaxCount || !HullLoft.IsFormedName(nm) && !HullLoft.IsCutName(nm) && pressedWhat == null || nm.Length > ConstructParts.MaxRuntimeName || q.Count >= MaxOrders)
+                    {
+                        if (pressedWhat == null && nm.StartsWith(BakedParts.Prefix, StringComparison.Ordinal))
+                            Console.WriteLine($"[crafting] a saved line for the sub-assembly {nm} is left out: this build splits no kit into it (BakeKits.Subs.cs)");
                         continue;
+                    }
                     q.Items[q.Count++] = new CraftOrder { What = pressedWhat ?? ConstructPanelFormer.Order(nm, ncnt), Id = nid, Got = Math.Min(ncnt, ngot), Sent = nsent, Asked = nasked, Where = NoPart, Note = "", Def = ConstructParts.None };
                     continue;
                 }

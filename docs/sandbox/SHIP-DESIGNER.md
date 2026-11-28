@@ -1,0 +1,151 @@
+# The ship designer
+
+Karl (2026-11-23): an in-game ship designer, based on the Zero Day: choose hull segments and shape the hull as you like (the hull
+pieces), put external pieces on it, set docking points, lay out the interior (decks, rooms, cargo holds), connect sockets such
+as docks and cargo hatches to the rooms inside, look round it in 3D, drag parts on and off, and cut open where two
+hull bodies meet (an option a body). First as an Artifact in C#, then in the game.
+
+**State.** Phase 1: the designer's model in C# (`Source/ShipDesigner`, built into the game and, unchanged, into the web page)
+and the web page (`tools/ship-designer`, published as the Ship Designer Artifact, https://claude.ai/artifact/3EGCrZFDUpEqUAEvFVYHni).
+Nothing in the game uses the model yet. Phase 2 is the designer in the game: the same model behind a screen of its own, and a
+design turned into a blueprint (each band of each body a pair of Hull Sections, `HullLoft.Section.cs`, whose key takes the
+same keel-to-spine half profiles; floors, walls and doors from the rooms; the pieces on their sockets).
+
+## The model (`Source/ShipDesigner`)
+
+Plain data, no game types, so it compiles to WebAssembly. Coordinates are the Zero Day generator's: x across (0 the
+centreline), y up, z along the ship with the bow at the smallest z, metres.
+
+- `ShipDesign`: hull bodies, pieces, decks and rooms; the design file (JSON, `"format": "CallOfSlop ship design"`).
+- `HullBody`: a lofted, faceted body between stations, each a half profile of 3 to 8 points keel first (the Zero Day's `At`,
+  `SkinHalf` and `MustFit`, and a Hull Section's profile). Every station of a body has the same point count. Offset, Mirror
+  (a pair at -x) and Cut (where it meets another body, the skin inside the other is left out).
+- `PieceKinds`: drives (on a body's end face), RCS, guns, systems, and the sockets (the Airlock was taken out for rework, Karl 2026-11-27; old designs load without it): Docking collar, Cargo hatch and
+  Boarding hatch (the boarding shaft kit's belly hatch). Each draws itself in its own frame (X across, Y out of the skin, Z
+  towards the bow). A piece sits at a station position and a place round the profile, or on an end face.
+- `WrapWindow` (`DesignWrapWindows.cs`, Karl 2026-11-27): cockpit glass that wraps round a body from a ring on its skin
+  (Hull mode, a body's "+ Wraparound window"). Turn and Wrap set where it sits round the body's axis and how far, Tilt back how
+  far the glass leans from upright, then panes, beading, frame and a bow (the middle standing forward, curving from "Curve
+  starts"). The frame fits itself to the skin: a sill straight in under the glass's foot, a header back along the body from its
+  top (a roof over upright glass), cheeks at the ends; the skin between is cut away and the rooms' walls behind open (`WrapWays`).
+  In the game it is one element (`DesignParts.WrapWindows.cs`) with thin hulls, so the cockpit stays open.
+- `RoomKinds`: what a room is for. A Hold is a cargo hold; a Shaft joins the decks it overlaps.
+- `DesignScene`: the checks and the page's scene. Rooms must sit 6 cm inside the skin (MustFit's margin) and apart; rooms
+  that share 0.9 m of wall get a door (with the Interior panel's door placement on Manual, only the doors the player places); each socket must be within its reach of a room of the kind it needs (a cargo hatch a
+  Hold, a boarding hatch a room on the lowest deck over it); every room must be reachable from a way aboard.
+- `DesignEditor`: every edit as a JSON command with undo (a drag's commands after its first merge into one step).
+- `DesignTemplates`: the New Horizon start (the Zero Day frigate's hull: its ten stations, two decks and a room plan in its rooms' widths), section shapes and
+  bodies to add. Shapes are starts only: no ship kit, every point is the player's.
+
+## The page (`tools/ship-designer`)
+
+`ShipDesigner.Web.csproj` compiles `Source/ShipDesigner` plus `Api.cs` (the `[JSExport]` calls) with the .NET SDK's own
+WebAssembly SDK (no workload). The page draws with three.js and asks C# for everything else. Build and stage:
+
+```
+cd tools/ship-designer
+dotnet publish -c Release -o OUT
+```
+
+then copy `OUT/wwwroot/index.html` and `OUT/wwwroot/_framework/*` (not `.br` or `.gz`) into a folder as `index.html` and
+`framework/` (an Artifact reserves paths starting with `_`), and publish it to the same Artifact with the `.wasm` files as
+`application/wasm`. File names carry a hash: remove the old ones (null) when they change. The game's own build leaves
+`tools/ship-designer` out (`Directory.Build.props`).
+
+The page's session answers with deltas (`DesignSession.Deltas`, Phase 3 b, 2026-11-28): a keyed mesh goes as base64 buffers
+(`"pb"` float32 positions, `"cb"` colour bytes), and a mesh the last answer carried as `{"k"}` alone; the page fills it from what
+it kept (`index.html` `inflate`) and asks `Full()` when it lacks one. An unchanged Zero Day scene is 22 KB, not 3 MB. The game's
+own editor and the dev checks read the plain form.
+
+## The Ship Designer Console (Sean, 2026-11-28)
+
+A placeable desk (Launch and landing, `Constructs/Parts/ShipDock/ShipDesignerConsole.json`, made by `ShipDockParts.cs`, `"shipDesigner": true`).
+The use key at it opens the designer over the match on the player's own design, the one the main menu's designer keeps
+(`shipdesign.json`, `ShipDesignStore`): no ship is edited and nothing goes to the server. Keep in my designs writes it to the
+ShipDesigns folder, and the Creative parts menu's Designs tab spawns it (the open design is listed there too). It closes on
+Esc, a local reset, death, or walking more than 6 m from the desk (`Program.SandboxDock.cs`). A ship already built is edited at
+a Ship Docking Station instead. It is the way in for slicing a design into production pieces (not built yet).
+
+## Slicing (Sean, 2026-11-28)
+
+A design's skin cut into production pieces: plain Hull Sections (`HullLoft.Section.cs`) the works make (sheet, Panel Former, dress,
+Bake Oven) and a Building Station fits back where they sat. Design page with drawings: https://claude.ai/artifact/PhSEGdPJN19KGxzULiiQoG;
+the three threads' contract: `/mnt/project-files/ship-slicer/CONTRACT.md` (project files). The model is `DesignSlice.cs`:
+
+- Settings in the design file's `"slice"` (written only when not the default, and left out of a spawned ship's hash by `DesignParts.Canon`
+  and of the checks' cache key): bands `h` (strips at a height) or `v` (rings along), the band size, Snap (a horizontal band's edge on
+  the nearest profile corner, or a corner added there), the largest piece (`oven` 20 x 6 m, `ovenXL` 50 x 34 m, `section` 32 m) and the
+  hand cuts (`h` a height, `v` a z, kept hull-local; the commands and the scene give them in design metres). A hand cut slides off any
+  piece on the skin (`DesignSlice.Clear`). Commands: `setSlice`, `addCut`, `moveCut`, `delCut`, `resetCuts`.
+- A Hull Section is one straight loft, so a body is first split into runs of stations whose loft is straight (`DesignSlice.Runs`); every
+  run end is a cut. Inside a run the auto bands go one way; a horizontal strip past the largest piece gets joints, staggered band to band;
+  a ring's girth (or a strip's height) past the largest piece's short side is split by facets. Each side's profile gets the keel's and
+  the spine's middles, as the designer's skin path has them, so port and starboard pieces close the keel and the spine.
+- The scene's `slices` (pieces with key, sizes, the smallest limit each fits, outline and a 2 cm proud mesh; cut lines) and
+  `DesignSlice.Blueprint` (a flat blueprint `NAME (sliced)`, keel bands first, every piece welded freeform onto the first).
+- `--slice-check [NAME|FILE] [--dir h|v] [--size M] [--snap on|off] [--limit ...]` slices headless, makes every key into its part and
+  writes the blueprint to `slice-check.json` beside the DLL. The New Horizon template: 76 pieces horizontal at 3 m, 158 vertical at 4 m, all
+  made, in about 40 ms.
+
+## Flying a design (Karl, 2026-11-26)
+
+A spawned design flies from its own helm on its own drives and RCS; nothing is turned into the shipped parts. All the mapping
+is in `DesignParts.cs` (the bill of materials):
+
+- **Seats** (`DesignSeats.cs`): a Seat socket dropped on the skin by a room (or linked to one) stands on that room's floor,
+  facing the bow (turned by Turn). Its role is Helm, Captain, Gunner, Engineer, Navigation, Sensors, Comms or Passenger; in the
+  game it is a seat part on its own element, the Helm the drive seat, the others the cockpit stations' kinds where one
+  matches. The design checks warn when a ship with drives has no Helm. F on the hull sits you at the free helm.
+- **Light bars** (`DesignLightBars.cs`, Karl 2026-11-27): a glowing strip in a dark channel, with its length, colour and
+  brightness. A Light bar goes on the skin (along the hull it follows the skin's curve, turned it runs straight across). Its
+  Cladding setting says how it meets the plates: Cut (the default: the plates are cut along its whole line, run by run, and it
+  lies on the skin in the channel), Flush (cut tight, the bar on a housing with its face level with the plates' tops) or Over
+  (no cut; it sits on a housing over the plates). A Light bar (room) is dropped by a room or linked to one, as a seat is, and goes on that room's
+  wall nearest the drop point at its height over the floor, or on its ceiling or floor (turned 90 degrees: upright on a wall,
+  across on a ceiling). Its strip is a lit run of its mesh (`DesignMesh.Glowing`): the designer and the page draw it unlit,
+  and the game's design shader draws a vertex whose colour has alpha 0 unlit with bloom (a lit room's ceiling strips too). In
+  the game its element has no collider and holds lamps along the strip, one a straight run (split past 6 m, at most 14), always on.
+- **Baked room light** (Karl, 2026-11-28, the doc "Ship lighting without hard limits"; `Source/Render/ShipLightBake.cs`): when a
+  design body's mesh is merged, every steady lamp (room strips and light bars, as lines) is baked on worker threads into a light
+  grid in the body's frame, 10 cm cells in bricks of 8, only the bricks that hold light kept (the New Horizon template: 149 lamps,
+  31 MB, about 40 s on the cloud's 2 cores). Rays go against the design's own mesh, so walls, furniture and shut doors shadow it,
+  and there is no cap on a room's lamps. The design shader reads it (`Lighting.Glsl` `ShipLight`) and leaves those lamps' live
+  copies out (they are still offered, marked, for people and loose parts). Baked again when a door settles. `--design-check NAME
+  --light-bake` times a bake; a window shot waits for one with `wait bake`.
+- **Interior pieces** (`DesignFurnishings.cs`, 2026-11-27): reactors, batteries, life support, tanks, containers, bunks,
+  lockers, consoles, galley, heads, med bay, workshop, armoury and the jump drive, each drawn fresh after the game part named in
+  its description. They share the seat's socket and placing (`DesignSeats.PlaceOf`): a free-standing one stands on its room's
+  floor at the point nearest the drop, a wall one backs onto the nearest wall, facing in. In the game each is solid structure
+  for now (no function yet). The checks warn when one is taller than its room or won't fit its floor. The Pieces palette is a
+  gallery: Outside / Inside and per-category filters, a search, picture cards under category headings.
+- **Thrusters:** a drive pushes along its face's normal (`ThrustExhaust`, any direction, not only an axis), 3 MN for a Main
+  drive and 0.8 MN for a Small one at size 1, by size squared. An RCS quad is four nozzle elements (two across, two along), 5 MN
+  each at size 1 (Heavy RCS 1.6 times its size). **Unfed for now:** `EngineFuel.None`, no tank, no power drawn, in Creative and
+  Survival alike, until designs have tank pieces.
+- **Flight:** a design with thrust gets a hidden flight computer by its helm, a Flight Stabilizer on the Ship pattern with no
+  wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship).
+- `--design-check [NAME]` prints the flight line and flies a sortie from the helm on the proving ground (lift, hover, ahead,
+  stop, turn, hold, land), judging each leg and the world step's time (`--no-fly` skips it).
+
+## Walking inside a design (step 4)
+
+The groundwork is in; the walking is not yet. `DesignParts` is now one partial class: the core (`DesignParts.cs`: the
+elements, the stage pipeline AddBands, AddJoins, AddPieces, AddRooms, AddDoors, AddRisers, AddSystems, the kinds' tables
+and `PartOf`) and a file per kind (`.Hull`, `.Pieces`, `.Rooms`, `.Doors`, `.Risers`, `.Systems`, `.Templates`). An element
+can now carry boxes, a door, a ladder, a seat turn, a segment and joint, and wires, and `BuildSteps` adds the joints and
+wires. Today a room's floor is still a slab welded to its band (the room's own shell replaces it later), and no doors,
+ladders or lifts are made yet; F on a design's door, ladder, hitch, dock or lamp is no longer sent to the helm.
+`ProtocolVersion` is 475, since a design key now names elements an older peer builds differently. `--design-check`
+gains `--fingerprint` (prints only the hashes of the elements and of the built body, for a before and after, and stops),
+and `--walk`, `--doors` and `--systems` (stubs for now, which say "not made yet"). The test tools spawn designs too:
+`--window-shot --design NAME|FILE` sets one down in front of the host's player, its elements answering the verbs by id,
+name, kind or role (`sit Helm seat`), and `--ladder-check --design NAME|FILE[,...]` climbs a design's ladders.
+
+**The hollow hull** (DesignParts.Hull.cs). The skin collides as thin plates (`PlateM`, 5 cm, thickened inwards), one a facet
+of the loft between two rings plus strips across the two true end caps, so a person fits inside; the rings between bands
+are open. A facet is plated where the designer's own skin mesh covers it, so every socket's opening, connection mouth and
+cutting body the designer cut is left open: a facet covered whole is one plate, one covered in part is tested in 20 cm cells
+merged into rectangles. Joins' and pieces' colliders are kept out of the rooms and out of the sockets' openings (split by
+the side they are on, so a hatch keeps its frame; a fitting wholly inside a room keeps its collider). A design's colliders
+are held to `MaxHulls` (the overflow is logged). `--design-check NAME --hollow` prints the counts, stands a person in each
+room, measures each opening's clearance, drops a chest on the spine at 8 to 153 m/s (tunnelling) and drops the ship rolled.

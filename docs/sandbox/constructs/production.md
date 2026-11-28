@@ -9,9 +9,9 @@ out. Chutes move it between them. [Assembling](#assembling) uses the results. Th
 materials (a Smelter's metal, copper, gold and glass, a Sawmill's planks and cloth, with stone and sand as they come out of the ground); second tier materials
 from a **Foundry**, which mixes two first tier ones.
 
-- **The machines** (`Constructs/Parts/Refining`, attach tool, physics-only; five tiers each, the numbers here are tier 1's, and what each looks like is tier 2's, the plainest: each tier has its own shape, [Machine tiers](#machine-tiers)). All are buildings. The **Smelter** (3.5 m, 5,145 kg, 3 kW): a brick furnace with
-  a chimney, a glowing mouth, a hopper on top (its input) and, across an aisle, a tray at the front (its output). The **Sawmill** (3 m, 2,160 kg, 1.8 kW): a blade
-  between a trough at the back (input) and a rack at the front (output). The **Foundry** (4 m, 7,680 kg, 3.5 kW): a double furnace with a hopper across its top and twin stacks, with a mixed input. Any part with `storage.refine` is a machine: its
+- **The machines** (`Constructs/Parts/Refining`, attach tool, physics-only). The **Smelter**, the **Sawmill** and the **Foundry** are block machines with no tiers (2026-11-24, [Refiners as block machines](#refiners-as-block-machines)); the Smelter is
+  a 2 m Core (3 t, 3 kW) with a hopper on top (its input), a screen and a small glowing hearth on its front and its output bin inside, made bigger by Hearth Blocks welded on its +x side. The **Sawmill** is a 2 m Core (1.5 t, 1.8 kW) with a log bunker on top (its input)
+  under a cyclone tower, made bigger by Saw Blocks ([The Sawmill](#the-sawmill)). The **Foundry** is a 2 m Core (3.5 t, 3.5 kW) with two mixer hoppers on top (its mixed input) and a screen and sight glass on its front, made bigger by Crucible Blocks ([The Foundry](#the-foundry)). Any part with `storage.refine` is a machine: its
   `machine` names it in the table, `capacity`, `min` and `max` are the input bin, and `storage.bulk` (material `any`) is the
   output bin. Both bins draw their fill, in the material's colour (all bins now do), and both must hold at least a batch (100).
 - **The table** (`Constructs/Refining.json`, format `call-of-slop-refining/1`; `RefiningTable`). Each recipe gives `machine`,
@@ -29,8 +29,10 @@ from a **Foundry**, which mixes two first tier ones.
 | Sawmill | 1 wood | 2 planks | 0.5 | 4 planks/s |
 | Sawmill | 3 planks | 1 cloth | 1.0 | 1 cloth/s |
 
-  Iron ore gives the same `metal` as the Recycler. A Drill Module (10 a second) feeds several Smelters (4 ore a second each). A
-  chute moves 10 a second, more with a higher tier machine at either end.
+  Iron ore gives the same `metal` as the Recycler. A Drill Module (10 a second) feeds several bare Smelter Cores (4 ore a second each), or one
+  with a 1 x 1 and a few more. A chute moves 10 a second, more with a higher tier machine or a bigger Smelter at either end. The rates are a
+  bare Smelter Core's: its squares multiply them ([the numbers](#the-numbers)). No Smelter recipe asks for a tier any more: a bare Core smelts
+  copper, gold and levite ore too.
 - **The Foundry's recipes** (machine `foundry`). A recipe lists `inputs`, 2 to 4 of `{"material", "units"}`, in place of `input` and `unitsIn`, and all of a machine's recipes
   are one kind or the other: a mixed machine's `RefineMix` makes its input `CStore`'s mixed one. Same material twice, a repeat of the same set, or the two kinds on one machine are refused.
 
@@ -70,7 +72,7 @@ from a **Foundry**, which mixes two first tier ones.
   both), by the usual `LoadChanged` path. `LoadKey` also follows where a load sits, so a batch that keeps its weight still moves
   the centre of mass.
 - **Spilling.** A broken machine spills up to six Material Bundles for each bin, of that bin's material.
-- **The Smelting Station** blueprint: a Smelter on a Concrete Foundation 4x4 m, and a second slab beside it with a Battery and two Materials Bins, chutes from the first bin into the
+- **The Smelting Station** blueprint (and the survival start's **Starter Smelter**, the same with a Small Genset): a bare Smelter Core on a Concrete Foundation 4x4 m, and a second slab beside it with a Battery and two Materials Bins, chutes from the first bin into the
   Smelter and from the Smelter to the second. Tip ore or sand into the first bin (or chute it in), take the product from the second.
   A battery of 300 kJ runs a Smelter for 100 s of work: 200 metal. The **Foundry Works** blueprint is the same with a Foundry and two bins feeding it: tip metal into one and stone into the other.
 - **Chute ports.** The machines have named ports on their outside, `Chute in` and `Chute out`, both on the +x side, so a chute needn't reach a building's middle. A port takes any number of chutes.
@@ -87,6 +89,246 @@ Choices made (the developer may change them): the numbers above; the input can't
 machine); a machine takes one input material at a time, so a stray unit short of a batch waits for its fellows; a refusal shows on the
 machine's look line, not the source bin's; no named chute ports; pipes carry no bulk yet, only chutes do; the Sawmill has no blueprint of
 its own.
+
+## Refiners as block machines
+
+The Smelter (2026-11-24; the Foundry and the Sawmill the same day, [The Foundry](#the-foundry), [The Sawmill](#the-sawmill); a Scrap Breaker is to follow) is a block machine with no tiers, as the Assembler
+and the Press are: a **Smelter Core** and **Hearth Blocks** welded on its +x side, the blocks cut into square furnaces that all work at
+once, and **Casting Beds** past their far edge. Bigger squares pay more than the same blocks in small ones, so a player plans the furnace,
+and every peer works the machine out from its parts alone (`MachineBlocks.Squares`, nothing on the wire). Parts by the part kit's
+`smelter_parts` (`Source/PartKit/Generators/SmelterParts.cs`, `--gen-parts smelter_parts`): fix it, not its files.
+
+- **Smelter Core** (`Smelter.json`, the old name and file, tier 1): 2 x 2 x 2 m, 3 t, 6,000 hp, 3 kW. Its hopper on top is **Chute in**,
+  **Chute out** is on its free -x side, ports drawn by `MachineLook.Port`; a screen and a small glowing hearth on its front (-z); nothing
+  moves. Its `machineBlock` says `"role": "core"`, `"squares": true`, `maxCells` 50, `maxSide` 10, and its `storage.refine` gives the bins
+  at x1 (`"bin"` 200, `"outBin"` 400) and the most they grow to (`capacity` 30,000 in, the bulk's 60,000 out).
+- **Hearth Block** (`HearthBlock.json`): 2 x 2 x 3 m, 2.6 t, no power of its own, sockets on all four sides and the bottom. Alone (a 1 x 1)
+  it is a small furnace: a stub stack, a glowing door and a taphole. In a square of 2 x 2 or more (`MachineBlocks.Merged`, bit 0x80 of
+  `Construct.BlockJoined`) its `"alone"` boxes hide and its `"merged"` boxes draw: a charge door each, and the faces between blocks of one
+  square lose their dressing (`"seam"`), so a square reads as one furnace.
+- **Casting Bed** (`CastingBed.json`): an end piece of the smelter family, 2 x 2 m and 0.5 m tall, sand in steel kerbs with a sow and pig
+  moulds. Its pigs glow on each tap and cool to grey. One just past a square's far (+x) edge is that row's bed (`CMachineSquare.Ends`).
+- **Recipes** (Assembler, `Assembling.cs`'s Tail): the Core keeps its row; Hearth Block 320 concrete and 140 steel, Casting Bed 90
+  concrete and 80 steel.
+
+### The rule
+
+Every Hearth Block on the Core's own layer at cell x 1 or more (the Core is cell 0, 0) works. The cells are cut into full n x n squares,
+n 1 to 5 (`MachineBlocks.MaxSquare`), by the **best** split, not a greedy one: of every way to cover the blocks with squares, the one with
+the highest rate (`BestSplit`; past its memo of 65,536 states, largest square first, with a `[blocks]` line in the log). The scan runs its
+outer loop along the patch's longer side (x on a tie), so the search's frontier is the short side: about 1,100 states for 50 cells, where a
+3 x 16 strip scanned across took 70,000; the order comes from the bounds, so every peer splits alike. The list is largest first, then nearest
+the Core. Each square
+of side n adds n x n (4 + n) to four times the rate, so a 3 x 3 (x16.75) beats nine 1 x 1s (x12.25), and a 2 x 2 beside it is its own
+furnace. **Several squares** are fine and all work at once; they need not touch the Core, only its blocks.
+
+- **Rate** r = R4 / 4, R4 = 4 + the sum over squares of whole cells x (4 + n): the Core's own hearth is 1. Work and the bins go x r (the
+  bins up to the file's capacities), power is one 3 kW share for the Core and each whole cell, and a chute's load is ceil(10 r) a second,
+  eight times that in creative so one chute keeps up (`ConstructRefining.RefineOf`, `Sized`, `ChuteLoadOf`; every reader of a refiner's
+  rate, bins, load or power goes through `RefineOf`).
+- **Do nothing** (the look line says how many and why): a block stacked on another, one off the Core's +x side, and blocks past 50 cells.
+  A **wrecked** block keeps its place in the split, so the squares don't change, and adds nothing until it is mended. A block taken away
+  splits the rest again; an input or output over its new size takes no more until it is below it.
+- **Look line and screen**: "Smelter: in 120/1400 iron ore, out 30/2800 metal - REFINING iron ore to metal - furnaces 2x2: speed x7 - 4 more
+  beside the 2x2 fill a 3x3" (the fewest blocks that fill the next size round the largest square, counting cells other squares hold);
+  its screen says "Speed x7: 2x2". A bare Core says "speed x1: weld its blocks on its +x side", and the size text names wrecked
+  blocks, blocks that do nothing (off its +x side, stacked, or past its 50: only blocks that can work count to the 50) (`ConstructRefining.SizeText`,
+  `MachineBlocks.SquaresText`). `--machine-blocks` prints each Core's squares as `[NxN at x,z, whole, ends bits]`.
+
+### The numbers
+
+| Furnaces | Rate | Power | Input bin | Output bin | Chute a second (creative) | Blocks, mass |
+| --- | --- | --- | --- | --- | --- | --- |
+| bare Core | x1 | 3 kW | 200 | 400 | 10 (80) | 0, 3 t |
+| 1x1 | x2.25 | 6 kW | 450 | 900 | 23 (184) | 1, 5.6 t |
+| 2x2 | x7 | 15 kW | 1,400 | 2,800 | 70 (560) | 4, 13.4 t |
+| 3x3 | x16.75 | 30 kW | 3,350 | 6,700 | 168 (1,344) | 9, 26.4 t |
+| 3x3, 2x2, 1x1 | x24 | 45 kW | 4,800 | 9,600 | 240 (1,920) | 14, 39.4 t |
+| 4x4 | x33 | 51 kW | 6,600 | 13,200 | 330 (2,640) | 16, 44.6 t |
+| 5x5 | x57.25 | 78 kW | 11,450 | 22,900 | 573 (4,584) | 25, 68 t |
+| 2 x 5x5 (50 cells) | x113.5 | 153 kW | 22,700 | 45,400 | 1,135 (9,080) | 50, 133 t |
+
+A bare Core makes 2 metal a second, a 2 x 2 14, a 5 x 5 about 115. The old tiers (Workshop to Plasma, x2 to x16) sit between these.
+
+### Where the works go
+
+What joins the squares is drawn and burns, not built: `SmelterWorks` places it, `SmelterRender` draws it and `SmelterWorks.AddHazards`
+burns by it, every peer alike, all in the Core's frame. The front is -z (the Core's screen side).
+
+- **The runner.** One line 0.45 m in front of the frontmost square. Each square's **taphole** is in the column of its front row nearest its
+  middle whose cells down to that line are free (none free: it taps into a covered launder, not drawn), with a spur out to the line. The
+  runner ends at the Casting Bed nearest the front line (the furthest along x of those), with a short lip into its sow; with no bed it ends
+  past the last square's far edge. Each square taps every 4 + n s on its own clock: a glow runs down its spur and the line into the bed,
+  sparks fly, and the bed's pigs glow and cool to grey in 3 s.
+- **Stacks.** Each square of 2 or more has a row of collared stacks along its back row, one for each column, their tops 1 + n m over the
+  furnace top (a 1 x 1 is a lone block: its own stub stack), smoking while it works.
+- **The charging belt** leaves the Core's hopper spout up onto the tops along the Core's row, as far as the furthest square, its rollers
+  turning and ore riding it; a square off that row gets a cross belt from it on the cell joint by its middle (stacks stand on the column
+  middles). A belt over an empty cell stands on a post.
+- **The hot-blast main** runs along each square's front at 2.62 m over its free front columns, a tuyere down into each, and rises over the
+  roof at its -x end (the stoves' duct).
+- **Burns.** While a Smelter works (powered, busy, not held), the band in front of each square's charge doors, the runner's spurs, line and
+  lip and every Casting Bed are hot (`world.Hazards`, as the Assemblers' welding: 1 damage a tick, at most 60 boxes in all). A bare Core
+  burns no one: its hearth is behind a door. A HOT plate on the Hearth Block and the Casting Bed says so.
+- **Cost.** All of it is worked out from the squares each frame and tick, allocating nothing; drawn spans are culled past 150 m.
+
+**The wire.** Part ids moved (protocol 452); nothing else is new: the blocks' joins and the squares are each peer's own. Saves keep
+working: "Workshop Smelter" to "Plasma Smelter" load as the Smelter Core (`ConstructParts.Renamed`), and a saved recipe choice keeps its
+recipe (`ConstructRefining.SavedRecipe`). **Self-test**: "Machine tier looks", "Refining", "Refining network" (a Hearth Block welded on the
+host reaches the client's look line), "Gathering" (`SelfTestMachineTiers.cs`: a bare Core, a 1 x 1 and a 2 x 2 at x1, x2.25 and x7; a
+wrecked block), "Display screens", "Assembling".
+
+### The Foundry
+
+The Foundry (2026-11-24) is a block machine on the same rule as the Smelter: the same best split, R4, power shares, bins, chute load and
+next-size hint, one recipe at a time, and all of its mixes (ammo, steel, concrete, laminate, rubber, bronze, circuits) at the Core; the
+Foundry's tiers and its recipe gates are gone. Parts by the part kit's `foundry_parts` (`Source/PartKit/Generators/FoundryParts.cs`).
+
+- **Foundry Core** (`Foundry.json`, the old name and file, tier 1): 2 x 2 x 2 m, 3.5 t, 3.5 kW. Its two mixer hoppers on top take the
+  **Chute in** (on the manifold between them), **Chute out** is on its free -x side, a screen and a sight glass on its front (-z); nothing
+  moves but the mixers' paddles. Alone it is the old tier 1: 2 steel a second.
+- **Crucible Block** (`CrucibleBlock.json`): 2 x 2 m, a 1.6 m pit frame, 3 t, sockets on all four sides and the bottom. Alone (a 1 x 1)
+  it carries its own small crucible on trunnions (`"work": "hinge"` boxes, tipping 30 degrees toward the front on the square's clock, its steel shell
+  widening to the rim) with a glowing melt; in a square of 2 or more the faces between its blocks lose their dressing and one crucible 2n - 0.4 m across is drawn over
+  the square.
+- **Mould Line** (`MouldLine.json`): an end piece of the foundry family, 2 x 2 m and 1 m tall, eight sand moulds on a roller deck. Its
+  moulds take the colour of what the Foundry makes as each pour reaches them. Looks only.
+- **Recipes** (`Assembling.cs`'s Tail, at the end of AfterCloche): Crucible Block 380 steel and 250 concrete (about 0.85 of the Core's 745
+  units), Mould Line 110 steel and 30
+  concrete.
+
+| Squares | Rate | Power | Input bin | Output bin | Blocks, mass |
+| --- | --- | --- | --- | --- | --- |
+| bare Core | x1 | 3.5 kW | 200 | 400 | 0, 3.5 t |
+| 1x1 | x2.25 | 7 kW | 450 | 900 | 1, 6.5 t |
+| 2x2 | x7 | 17.5 kW | 1,400 | 2,800 | 4, 15.5 t |
+| 3x3, 2x2, 1x1 | x24 | 52.5 kW | 4,800 | 9,600 | 14, 45.5 t |
+| 5x5 | x57.25 | 91 kW | 11,450 | 22,900 | 25, 78.5 t |
+
+**Where the works go** (`FoundryWorks` places them, `FoundryRender` draws them, `FoundryWorks.AddHazards` burns by them, in the Core's
+frame, allocating nothing; culled past 150 m):
+
+- **Crucibles.** One over each square's middle, 2n - 0.4 m across at the rim and 0.96 + 0.6 (n - 1) m tall, a steel shell in three
+  courses widening about 15% to the rim with dark bands over the joints, a crust round the melt. It hangs on trunnions along x on two
+  A-frame stands in the square's 0.2 m margin (a sector gear and motor on the +x one). Each tips toward the front on its own clock (a
+  cycle of 7 + n s from its corner cell: 1.5 s up, 1.5 + 0.4n s pouring, 1.5 s back) by 30 / sqrt(n) degrees, and stands high enough on
+  its trunnions that the tipped shell clears the pit's top by 5 cm (`FoundryWorks.Bottom`: 1.98 m on a 1 x 1, 2.71 m on a 5 x 5); its
+  spout is long enough that the tipped lip is over the launder's middle (`Spout`). It pours a stream in the colour of the melt (the
+  output's colour while the bin holds any, else the recipe it works, set or picked by its input; iron grey before any).
+- **The launder.** One trough on trestles 0.3 m in front of the frontmost square, from the first crucible's lip to the Mould Line nearest
+  the front (the furthest along x of those), with a lip into its first mould; with no Mould Line it ends in a ladle past the last square.
+  A square behind another pours by a spur when the cells in front of its middle are free, else into a covered launder (not drawn). The
+  launder glows from the first pouring lip on, and the moulds fill one by one in the output's colour.
+- **The hood.** One hood on four posts over the whole bed and its Mould Lines, its eaves at the biggest square's n + 3 m, three stepped
+  courses of plated steel (the top one sooted) with a steel batten and bolts along their edges, a ridge vent, a hazard fascia on the front
+  eave and gutters, all on Base steel posts and braces, and one collared stack to 12 m that smokes while it works.
+- **Burns.** While a Foundry works, each open square's pour and spur, the launder and its lip and every Mould Line are hot (the Smelter's
+  `world.Hazards` and cap). A bare Core burns no one: its melt is behind the sight glass.
+
+**The wire.** Part ids moved (protocol 453). Saves keep working: "Workshop Foundry" to "Plasma Foundry" load as the Foundry Core
+(`ConstructParts.Renamed`), and a saved recipe keeps its recipe (each old tier's list was a start of the full one). **Self-test**:
+"Machine tier looks", "Refining", "Assembling", "Display screens".
+
+### The Sawmill
+
+The Sawmill (2026-11-24) is a block machine on the same rule as the Smelter and the Foundry: the same best split, R4, power shares, bins,
+chute load and next-size hint, and both of its recipes (wood to planks, planks to cloth) at the Core; the Sawmill's tiers are gone (it had
+no recipe gates). Parts by the part kit's `sawmill_parts` (`Source/PartKit/Generators/SawmillParts.cs`, `--gen-parts sawmill_parts`).
+
+- **Sawmill Core** (`Sawmill.json`, the old name and file, tier 1): 2 x 2 x 2 m, 1.5 t, 1.8 kW. A log bunker on top takes the **Chute in**
+  (on its mouth, 2.72 m up), **Chute out** is on its free -x side, the screen on its front (-z), a sawdust hatch and a CUT HAZARD plate
+  beside it. A static cyclone tower stands on it to 7.6 m (cone, barrel, outlet and rain cap, a rotary valve and drop pipe, the inlet stub
+  the ducts come to); nothing on it moves. Alone it is the old tier 1: 4 planks a second.
+- **Saw Block** (`SawBlock.json`): 2 x 2 m, a 1 m bed under a tread plate deck, 1.2 t, sockets on all four sides and the bottom. Alone (a
+  1 x 1) it carries its own small band mill: a column with its upper wheel (`"work": "spin"` boxes about x), the band's runs and their
+  guards, and a carriage on two rails with a log on it that strokes along x through the band (`"work": "stroke"`, travel 1 m). In a
+  square of 2 or more the faces between its blocks lose their dressing and one bigger band mill is drawn over the square.
+- **Plank Stacker** (`PlankStacker.json`): an end piece of the sawmill family, 2 x 2 m, a roller table with four stakes. Its pile of
+  boards grows while the mill works and clears when it is full. Looks only.
+- **Recipes** (`Assembling.cs`'s Tail, at the end of AfterCloche): Saw Block 190 steel, 40 concrete and 40 rubber (about 0.85 of the
+  Core's units), Plank Stacker 50 steel and 20 concrete.
+
+| Squares | Rate | Planks | Power | Input bin | Output bin | Blocks, mass |
+| --- | --- | --- | --- | --- | --- | --- |
+| bare Core | x1 | 4/s | 1.8 kW | 200 | 400 | 0, 1.5 t |
+| 1x1 | x2.25 | 9/s | 3.6 kW | 450 | 900 | 1, 2.7 t |
+| 2x2 | x7 | 28/s | 9 kW | 1,400 | 2,800 | 4, 6.3 t |
+| 3x3, 2x2, 1x1 | x24 | 96/s | 27 kW | 4,800 | 9,600 | 14, 18.3 t |
+| 5x5 | x57.25 | 229/s | 46.8 kW | 11,450 | 22,900 | 25, 31.5 t |
+
+Cloth goes at a quarter of the planks' rate (1 a second bare).
+
+**Where the works go** (`SawmillWorks` places them, `SawmillRender` draws them, `SawmillWorks.AddHazards` cuts by them, in the Core's
+frame, allocating nothing; culled past 150 m):
+
+- **Band mills.** One headrig over each square: from front to back (z), the log on its carriage, the band's cutting run (which takes a
+  board off the log's front), its back run behind a guard and the column, 3 + n m tall, with the upper wheel (radius 0.35 + 0.15n m, its
+  axle along x) on two arms over the log; the lower wheel is in the pit under the deck. The wheels and the band's teeth run while it
+  works. A bigger square takes a longer, thicker log (n - 0.2 m long, radius 0.2 + 0.1n m).
+- **Carriages.** Each square's carriage rides two rails along x behind the band on its own clock (a cycle of 4 + n s from its corner
+  cell): 0.7 of it through the band, slowly (the cut), 0.2 back, then a pause while the log is set. It carries bolsters, knees, dogs and a
+  setworks box; at every pose neither it nor its log meets the column, the arms, the guide or the back run (`SawmillWorks` lays them out
+  so).
+- **The log deck.** Behind each column of a square of 2 or more, up to three logs waiting on skids.
+- **The plank chain.** One chain bed on trestles 0.35 m in front of the frontmost square, from the first square to the Plank Stacker
+  nearest the front (the furthest along x of those); with no Stacker it ends in a stop past the last square. A square behind another
+  sends its boards by a transfer when the cells in front of its middle are free, else under a covered way (not drawn). Boards ride the
+  chain while it works, in the output's colour.
+- **The sawdust duct.** A duct rises from each headrig's top to one trunk along x over the Core's row (over every headrig, at least the
+  cyclone's inlet at 6.4 m) and into the cyclone.
+- **Cuts.** While a Sawmill works, each square's band (deck to upper wheel) and its carriage's path with the log on it cut a player in
+  them (the Smelter's `world.Hazards` and cap; a 1 x 1's too). A bare Core cuts no one.
+
+**The wire.** Part ids moved (protocol 457). Saves keep working: "Workshop Sawmill" to "Plasma Sawmill" load as the Sawmill Core
+(`ConstructParts.Renamed`), and a saved recipe keeps its recipe (both were open at every tier). Its ports moved: the Chute in is on the
+bunker's mouth on top and the Chute out on the -x side, so a saved chute is laid again to the new ports. **Self-test**: "Machine tier
+looks", "Refining", "Assembling", "Gathering".
+
+### The Scrap Breaker
+
+The Scrap Breaker (2026-11-24) is the Recycler on the block system, beside it: the Recycler stays as it is. Same rule as the refiners
+above (best split, R4, power share, chute load, next-size hint), with wrecks in place of ore. Parts by the part kit's `breaker_parts`
+(`Source/PartKit/Generators/BreakerParts.cs`); the rule is `BreakerWorks`, the take-in `ConstructRecycler.TakeIn`, the drawing
+`BreakerRender`, the hurt `BreakerWorks.AddHazards`.
+
+- **Breaker Core** (`Storage/BreakerCore.json`): 2 x 2 x 2 m, 1 t, 0.6 kW, olive like the Recycler. Its own 1.6 m mouth on top (grizzly
+  bars over the throat, a white rim with hazard paint at the front), the bin inside, **Chute out** on its -x side (`MachineLook.Port`), the
+  screen on its front (-z), a belt hatch under it where the collecting belt comes in, gauges, a mains box, a KEEP CLEAR plate. Nothing on
+  it moves. Alone it is a Recycler that takes a wreck bigger than its bin (below).
+- **Shredder Block** (`Storage/ShredderBlock.json`): 2 x 2 m, 2 t, a pit 0.3 m up to a 2 m rim, sockets on all four sides and the bottom,
+  welded on the Core's +x side. Alone (a 1 x 1) it carries its own small twin rotors, bearings, drive guard and motor and a belt under
+  them; in a square of 2 or more the faces between its blocks lose their dressing and one pair of rotors runs across the square.
+- **Recipes** (`Assembling.cs`'s Tail, at the end of AfterCloche): Breaker Core 260 steel, 4 Gear Sets, 3 Wiring Looms; Shredder Block
+  600 steel, 6 Gear Sets.
+- **The mouth is the whole bed**: the Core's own intake and every square's top, up to 3.6 m over the floor (`BreakerWorks.InMouth`). A
+  wreck (a single wrecked part, let go: `ConstructRecycler.Feedable`) is taken in when its middle is over any of them, the far squares too.
+- **The job**: one wreck at a time, `min(15, 2 + 0.04 kg)` s for each 600 units of its yield (never less than one), over the rate r
+  (`BreakerWorks.JobTicks`): a bare Core works at the Recycler's speed. The yield is the Recycler's (`RecyclingTable.YieldOf`). A wreck
+  bigger than the bin goes into an empty bin and the rest waits in the job until a chute empties it (the Recycler takes only what fits
+  whole). Creative: instant, unpowered, as the Recycler.
+- **Bin**: 600 x r units, at most 60,000 (`Storage.recycler.bin`, `ConstructRefining.RefineOf`). Power: 0.6 kW times the square system's
+  share, only while it works.
+
+| Squares | Rate | Bin | Blocks, mass | A 2 t wreck (1,000 metal) |
+| --- | --- | --- | --- | --- |
+| bare Core | x1 | 600 | 0, 1 t | 25 s |
+| 1x1 | x2.25 | 1,350 | 1, 3 t | 11.1 s |
+| 2x2 | x7 | 4,200 | 4, 9 t | 3.6 s |
+| 2x2, 1x1 (Production Showcase) | x8.25 | 4,950 | 5, 11 t | 3.0 s |
+| 3x3, 2x2, 1x1 | x24 | 14,400 | 14, 29 t | 1.1 s |
+| 4x4 | x33 | 19,800 | 16, 33 t | 0.8 s |
+
+**What is drawn** (`BreakerRender`, in the Core's frame, allocating nothing): each square's two toothed rotors along x (drum radius
+0.25 + 0.05n m, counter-turning while it works, a 1 x 1's too) with bearings, gearbox, motor and guard; a belt along z under them to the
+square's front; one collecting belt along the bed's front into the Core's belt hatch; a funnel skirt round the bed's outer edges (a tilted
+plate per cell edge, flaring 0.55 m out and 0.6 m up, hazard paint on its lip). The wreck being broken is drawn on the square it landed on,
+sinking into the rotors and squashing as the job goes (a draw offset only: its body is gone). **Hurt**: while it works, a box over each
+square from under its rotors to a metre over the rim hurts a player in it (the Smelter's `world.Hazards` and cap). The Core's own mouth
+hurts no one.
+
+**The wire** (protocol 461): a Breaker's store sends the wreck's def (`WriteDef`) and the cell it landed on, under the store's second flags
+byte's last bit (128). It isn't saved: a world loaded mid-job finishes the job but draws no wreck. **Self-test**: "Salvage haul",
+"Refining", "Assembling".
 
 ## Grow beds
 
@@ -166,6 +408,21 @@ Self-test: "Extruder", "Extruder network" (`Source/App/SelfTestExtruder.cs`).
   while the Extruder it serves works (`ConstructExtruder.TableMachine`). A block's work boxes show its Core's work. Each block keeps its
   own collision and health: a broken one leaves the die at the next rebuild. A piece off a block's die still hands off to the Core's `Piece out`
   conveyor (a conveyor takes at most 2 m, so a wide die's pieces go on Run-out Tables, pads or the crane).
+- **The billet press** (Sean, 2026-11-24: the Extruder Lab's direct billet press with the silo tower Core, approved as v12; https://claude.ai/artifact/29CuAK9qB1fhuhhkGRUtXF,
+  model `lab-machines/extruder.js` in the project files). The Extruder Core carries a silo tower over its hopper (look boxes only, no collision: legs, bands, a capped top
+  with the fume stack, a ladder up its +z side from the cabinet's top, a level glass down its -x side lit to the bin's level). On Die Blocks it is a direct billet press,
+  drawn over the die's rectangle by `ExtruderRender.cs` (the press's frame and container enclose the Die Blocks' bodies; only a block's die face details and the ram housing behind it are
+  `"bare"`, drawn only while it is no machine's cell, so ghosts, stores, paint, a far die and an idle block still show the blocks): a front platen with the die plate and the glowing aperture, a cylinder
+  platen about 9 m behind the die face with the main and side cylinders, four chrome tie bars, a fixed long container on floor rails from the front platen back to the ram's
+  rest face, a ram whose long push bar keeps its head out of the container, a heated feed throat over the container's back end with a sight glass and a slide gate, the chute
+  to it from the silo's wall aimed at the silo's axis, a butt shear parked over the die, a hot saw on a trolley riding a beam across the line (its posts clear of the parked
+  blade and hood), and a puller carriage on its own rail along the tables' +x side whose hinged arm holds a pad (the section's size, at most 1.2 x 0.9 m) on the piece's nose
+  at the section's mid height. It runs as one (`ConstructExtruderPress.cs`): each piece is a charge, **Fill charge** (the bin must hold material), **Load**, **Upset**,
+  **Extruding** (the ram's travel follows the piece's length against its cut length), **Saw** (when the piece is due off; the cut lands as the saw finishes, a Cut signal is
+  kept until then, and a press's chute takes the piece only once the saw is through: `DueOff`), **Ram back**. The step is the store's `Blocked` byte (`PressPhase`, on the wire and in saves), each step's seconds part data (`storage.extrude.press`:
+  5, 3, 1.5, 3 and 2 s, the Lab's), so a block Extruder spends 14.5 s a piece besides growing it. Run held, no power or no orders stop the steps where they stand. A Core on
+  its own die is no press: it runs on as before (the presses' feed Extruders on the Zero Day works). The press is drawn only (no collision past the blocks), and it reaches
+  about 6 m further back than the blocks did. Not tried: a joined client's view, a die taller than two blocks.
 - **Run-out Tables** (`"runOut": 8`): one roller bed, 2 m wide and 8 m long, on the Core's or any block's `outBed` socket (kind `runOut`: nothing else
   fits), the next on the last one's far end; lay them side by side under a wide die. The longest piece is the Core's 16 m, or out to the farthest
   table's end, up to 192 m (`growLength`, `Extrusion.MaxLengthCm`). A table's top is level with the machine's foot, so a block machine stands on
@@ -306,15 +563,16 @@ The user's "complex parts made in the world, not in menus". A **Press** stamps p
 - **Performance.** `ConstructPress.Step` at 10 Hz looks only at constructs with `HasPress`; a bay's mouth is a `Near` query only while the bay is empty. Nothing allocates but the bodies it makes.
 - **Wire (protocol 144).** No new message. Parts and links carry what is in it, `CBodyKind.Extrude` a shorter piece; the stall is `Refused`, the refusal `Blocked`.
 
-### The clamshell (block system, 2026-11-21)
+### The block press and its swing lid (block system 2026-11-21, swing lid 2026-11-25)
 
-Since the block-system rework (design page drawing 17b) the Press is one Core (2 m cell) and **Press Blocks** welded round it: the bed is the largest rectangle of blocks level with the Core (`CMachineAsm` X0, Z0, W along the Core's x, the flow; L along z), and its width and bites come from that rectangle. The Medium, Large and Capital presses are gone: a bigger press is more blocks. Code: `ConstructPressBlocks.cs` (sizes), `ConstructPressShells.cs` (the shells), `Game/GameSandboxPress.cs` (the crush test); parts from `--gen-parts press_parts`.
+Since the block-system rework (design page drawing 17b) the Press is one Core (2 m cell) and **Press Blocks** welded round it: the bed is the largest rectangle of blocks level with the Core (`CMachineAsm` X0, Z0, W along the Core's x, the flow; L along z), and its width and bites come from that rectangle. The Medium, Large and Capital presses are gone: a bigger press is more blocks. Code: `ConstructPressBlocks.cs` (sizes), `ConstructPressLid.cs` (the lid's timing, swing check and crush space), `Render/ConstructRenderPress.cs` (the drawn press), `Game/GameSandboxPress.cs` (the crush test); parts from `--gen-parts press_parts`.
 
-- **Housings and round dies** (Sean, 2026-11-23, his second sketch). Blocks stacked on the bed's two long edges (z rows Z0 and Z0+L-1, L at least 2) are the housings: they stand still. Each wall column holds a **round die** (Sean's video, 2026-11-23: the first version flipped about the housing's foot and its points swung up past each other): a solid quarter round, as long as the block, turning about its own centre, the top of the housing's inner edge, its radius (`Gap`, (L-2) x 1 m) over the bed. Shut, it reaches down the housing's face to the bed and in to the bed's centre line, where the other side's point meets it: from outside a flat top between the housings, inside an arch over the bed, which is the room the piece lies in. Open, it is turned down and out into its housing (on a bed four blocks wide it fills the housing's cell). The fitted die (the part in the Core's die socket) lines the curved faces in its colours (its biggest box's colour the whole length, the colour least like it as a band down the middle), so a bigger press shows a bigger die; a red strip marks each point. The Core is the control module: its own small clamshell went (Sean), and its die stands on its deck. **Each stroke closes them on the blank:** the blank lies on the bed under the open dies, they swing shut over it (SlamFrom to SlamAt, 0.75 to 1 s), rippling down the bed 0.05 s a segment (at most 8), and stay shut with the blank between them until the stroke ends and the part is made; then they open on the new part, which lies on the bed for 1.5 s. Back-to-back strokes open on the last part first (0.55 s). A stroke is never shorter than that (`StrokeMinSteps`, 1.5 s), and a creative one, which costs nothing, still takes `CreativeStrokeSteps` (2 s). At rest the dies stand open. The dies and the pieces on the bed are drawn only (the housings' cells are the collision): each peer notes a stroke's start when its store turns Busy or its progress falls back to the 0 each stroke sends at its start, and the stroke's end when Busy falls, and then names the blank in the ready bay and what the die will make of it (`ConstructPress.StrokeUpdate`, `DieOpen`; `ConstructRender.DrawShellDie`, `PressBed`); the crush test reads the stroke's work so far (`StrokeSecondsServer`). Nothing new on the wire.
-- **Bed and housing looks.** One Press Block draws by what it is, from its seams on `-y`: a bed block (nothing of its press under it) is a framed table (deck slab with the tread plate and hazard edge, a leg at each corner, the body set back under the deck); a wall block (a block of its press under it) is a solid unpainted steel housing (`Lid`, so a bed's paint never makes the press one black box) with a dark cap, two stiffeners (12 mm under an open die's face) and a hazard band round its foot. Its collision is still the whole cell (a hidden box).
-- **Low bed and rolling through** (Sean, 2026-11-23: "parts can roll into the big press bay and roll out"). A **Press Bed Block** is a bed cell whose deck is at the rollers' height (`OutTableParts.WorkY`, 1 m: a piece's underside on a Roller Tile run), on the same 2 m lattice (its sides' sockets 1 m up, as a Press Block's, and 0.5 m up for a Roller Tile's). Rows of them go between the two rows of Press Blocks that carry the housings (those stay full height, as the housings' feet); nothing stacks on one. A press with one between its housings' rows has `CMachineAsm.LowBed` (`--machine-blocks` says "low bed"), and then its bed takes runs as a Panel Former's does (`MachineBlocks.BedAt`): a Roller Tile run whose out end meets the bed ends on the Core's implicit **Bed in** (the bed's middle at the run's line: a blank rolls onto the bed and into bay 1), and a run whose in end meets the bed starts at the Core's **Bed out** (`ConstructParts.BedOutPort`): it is the press's Piece out conveyor (`ConstructConveyor.Out` takes the first), so a stamped part that rides (`PutOut`'s rule: anything too big for a tray, or a tray part when the run leads somewhere that takes it) rolls off the bed. The shut dies stand 1 m over a low deck, the room the part lies in; the part on the bed is drawn on the deck (`ConstructRender.PressBed`). Keep the cell in front of the Core's bays (its -z side) clear: the bays' mouths stick out there, so a run along the Core's own row would leave no room for a blank (bay 1 refuses it, "no room out of its mouth"). The works' presses have the low bed (`ZeroDayWorks.Press`). `--window-shot ... --do "logi onto Roller Tile#2 KEY; logi press Press#1"` puts a piece on a run and reads the press.
-- **Swing strip.** A die sweeps the half round under its centre, from over the bed down and out into its housing. A die wider than its housing (a bed more than four blocks wide) reaches past the housing's outer side, so that side needs a clear strip as wide as the overhang, up to the die's centre's height. At the machine's rebuild the first fixed part of the construct in that sweep, not one of its own blocks, is kept as `CMachineAsm.Blocker`; the press stalls with "Shell swing blocked" (`PressStall.SwingBlocked`, a Fault on its line) and the look line names the part and the space to keep clear. `--machine-blocks NAME` prints any blocked press.
-- **No stopping for people.** At 10 Hz, for each working press, players are put in the Core's frame (`ShellSpace`): one on the bed between the housings as their segment's phase passes the slam (`SlamAt`) is crushed (killed). Nothing allocates; nothing runs while no press works.
+- **The swing lid** (Sean, 2026-11-25, the Press Lab's approved design: https://claude.ai/artifact/GHc8jevPq1UbHiNLmHjpFJ, spec `/mnt/project-files/press-lab/BUILD-SPEC.md`). It replaced the housings and round dies of 2026-11-23 (the walls). A press whose bed is at least one block (`HasLid`: `Bed()`) draws, all from its Core (`ConstructRender.DrawPressLid`, nothing in the part files): the bed slab with the deep die's pit, a side frame along each long edge, a hinge pedestal with mitred cheek plates on the hinge side, one heavy lid on a pin with knuckles and arms, two gas struts (barrel and chrome rod), latch posts with hooks through holes in the lid, and the lower and upper dies. The hinge is on the bed's long edge farther from the Core's row (`HingeSide`; a bed centred on the Core's row, a small press, hinges on -z). The top stays open, so a crane can drop a blank on the die. Press Blocks on the bed are covered by it and not drawn (`Covered`); the Core draws as the Power Pack (oil tank, motor, pump, chrome feed lines, a cheek guard; the die screen across its bed side over the bays' mouths, the bays' screens on the front).
+- **Daylight from the bed.** The walls are gone, so the daylight comes from the bed's width (`LidSteps` = L / 2: 1.6 m for two or three blocks across, 2 m more for each pair more). Nothing stacks on the bed: a block there stalls the press (`SwingBlocked`, "take the blocks off the bed").
+- **Each stroke** (`LidAt`): the lid swings shut from wherever it was (`ShutSec`, 2.2 s, easing in) while the jaws close from the last blank's size to this one's (adjustable jaws: fences on lead screws, scaled to the blank, open on a die swap), the latches swing in (`LatchSec`), the lid squeezes down (`SqueezeSec`); the part is made at the stroke's end, then the latches let go and the lid rises (`UnlatchSec`), swings open to `OpenAngle` (`OpenSec`) and the part is lifted out of a deep die (`EjectSec`), lying on the bed for `MadeShows`. The server waits that opening out before the next stroke (`CStore.LidCool`, `LidOpenSteps`), so a piece costs about 3.3 s more than with the round dies and the shortest stroke is `StrokeMinSteps` (3.4 s). Deep dies by the die's family (`PressJob`): a draw die (housings, tanks, cylinders, pistons, engines, barrels) sinks the part into the pit; a bend die (brackets, arms, beams, springs, shafts) a V; a blank die (gears, buttons, boards, controls, drives) a ring cut-out; the rest ribs. Each peer infers the stroke from the store as before (`StrokeUpdate`); nothing new on the wire.
+- **Swing strip.** The open lid stands up past the hinge side, so a strip beside the hinge side, `SwingReach` out (about 1.8 m for a 4-block bed, 1.2 m for a small press) from the frame's top up, must be clear. At the machine's rebuild the first fixed part there, or a block stacked on the bed, is kept as `CMachineAsm.Blocker`; the press stalls with "Lid swing blocked" (`PressStall.SwingBlocked`, a Fault on its line) and the look line names the part and the space to keep clear. `--machine-blocks NAME` prints any blocked press.
+- **No stopping for people.** At 10 Hz, for each working press with a lid, players are put in the Core's frame (`LidSpace`: between the frames over the bed, 2.5 m up): one there as the lid shuts (the stroke's clock crossing `ShutSec`) is crushed (killed). Nothing allocates; nothing runs while no press works.
+- **Low bed and rolling through** (Sean, 2026-11-23: "parts can roll into the big press bay and roll out"). A **Press Bed Block** is a bed cell whose deck is at the rollers' height (`OutTableParts.WorkY`, 1 m: a piece's underside on a Roller Tile run), on the same 2 m lattice (its sides' sockets 1 m up, as a Press Block's, and 0.5 m up for a Roller Tile's). Rows of them go between the two rows of Press Blocks under the lid's side frames (those stay full height); nothing stacks on one. A press with one between those rows has `CMachineAsm.LowBed` (`--machine-blocks` says "low bed"), and then its bed takes runs as a Panel Former's does (`MachineBlocks.BedAt`): a Roller Tile run whose out end meets the bed ends on the Core's implicit **Bed in** (the bed's middle at the run's line: a blank rolls onto the bed and into bay 1), and a run whose in end meets the bed starts at the Core's **Bed out** (`ConstructParts.BedOutPort`): it is the press's Piece out conveyor (`ConstructConveyor.Out` takes the first), so a stamped part that rides (`PutOut`'s rule: anything too big for a tray, or a tray part when the run leads somewhere that takes it) rolls off the bed. The part on the bed is drawn on the deck under the lid (`ConstructRender.DrawPressLid`). Keep the cell in front of the Core's bays (its -z side) clear: the bays' mouths stick out there, so a run along the Core's own row would leave no room for a blank (bay 1 refuses it, "no room out of its mouth"). The works' presses have the low bed (`ZeroDayWorks.Press`). `--window-shot ... --do "logi onto Roller Tile#2 KEY; logi press Press#1"` puts a piece on a run and reads the press.
 - **Saves.** Old saved Medium, Large and Capital presses no longer load as presses, and their Assembling recipe rows went (recipes are saved by index within a family, so a saved Assembler on a later row of that family moves up; the Extruder rework did the same).
 
 ### Sized dies (the Press rework)
@@ -410,27 +668,37 @@ the parts come from the part kit's `--gen-parts panel_former_parts`. Phase 1 (fe
   output in `callofslop.log`.
 - **The machine** (design page drawing 15; `storage.panel`: `speed`, `at`, `maxWidth`, `maxLength`, `blockPower`, on an `any` bin;
   `IsPanelFormer`, a member of the Extruder family, so the bin, feed, power, Run, status lamp, line state, console list and saves are the
-  Extruder's) is built on the block system (`MachineBlocks.cs`, family `panel`): a **Panel Former** Core (2 m wide: screen and queue,
-  Orders, power, Piece in and its in rollers, the offcut bin with its Offcut chute port; bin 60,000, 1.2 kW) with identical 2 x 2 m **Bed Blocks** (3.2 m tall:
-  a lower and an upper die on rails at the work height, corner posts, their own hydraulics; 900 W each while forming) welded on its far side and to each
-  other, and **Out Tables** (role `end`) welded across the bed's last row, which carry **Piece out** (a conveyor off a table is its
-  machine's: `MachineBlocks.Owner`). The bed is the largest full rectangle of blocks between Core and tables (at most 16 x 16, 128 in
-  all). A panel fits when its longest side fits the bed's length and the next its width (it is laid along the bed) and it is no deeper
-  than the pins' travel: 2 m, or 4 m with **Mast Blocks** standing on all four of the bed's corner Bed Blocks (on their crossheads,
-  socket `top`; one level, past the deepest panel HullLoft allows; a Bed Block stacked there is not a mast and idles;
-  `ConstructPanelFormer.PinDepth`; the Zero Day's upper hull pieces need it) (`ConstructPanelFormer.Bed`, `BedRefusal`, which names the masts it needs; `BedFits`
-  per step). With corner masts the former draws its deep head (`PanelFormerRender.cs`): ring girders on the mast tops, a cross girder
-  over each row seam, an oil main with a drop hose to each row, a booster cylinder on each corner mast whose collar rides with the
-  stroke, and corner lamps lit while it forms; a corner block's ram head isn't drawn under its mast (seam `+y`). One stroke is 4 s set and 8 s press at any
-  size. Seams between cells are hidden (`seam`, `seamFill` boxes), so a bed reads as one machine: posts at its corners, an oil manifold
-  down one side, a hazard edge round the outside. **Shaped dies** (Sean, 2026-11-24; `PanelFormerRender.DrawDies`, drawn only): small
-  rails run along the bed at the work height (the in rollers' and Out Tables' height, `OutTableParts.WorkY`), a metre apart; a lower die
-  stands on the deck under them and an upper die hangs under the crosshead, each one solid steel inside the corner posts. While the
-  former works, both take on the head order's panel shape (`ConstructPanelFormer.DieShaping`, `Die`: the key's `PanelLift`, cached per
-  name): the lower die rises into it and lifts the blank on its highest point, the upper die comes down (`PressAt`) and squeezes it into
-  the panel, then lifts, and the lower die goes flat, leaving the panel with its lowest point on the rails (`BedLook`). Over the sheet the
-  dies are half-metre cells, a column and a face plate turned to the slope; a key with no shape (a kit's loft, a plain skin) keeps them
-  flat. The in rollers spin. The Medium Panel Former is gone (2026-11-21). Recipes are the Assembling generator's.
+  Extruder's) is built on the block system (`MachineBlocks.cs`, family `panel`). It is a **stretch former** (Sean, 2026-11-24, from the
+  Panel Former Lab, https://claude.ai/artifact/WNECeRGzmy6ps8hgPRcNQX). The **Panel Former** Core is the slim "Stack" (modules bolted on
+  a lattice column, a tread deck and trim cage holding the offcut bin, a beacon; screen and queue, Orders, power, Piece in on its back,
+  the Offcut chute port; bin 60,000, 1.2 kW). It stands beside the bed's head row, its bed side `+z`, its screen on `-x` facing the
+  in-feed, tied to the bed by a low ribbed base link under the parked side jaw. Identical 2 x 2 m **Bed Blocks** (solid to the roll line,
+  1 m; 900 W each while forming) are welded beside it and to each other, and **Out Tables** (role `end`) across the bed's far row carry
+  **Piece out** (`MachineBlocks.Owner`). A Roller Tile run butted on the bed's head rolls each blank in (the Core's Bed in). The bed is
+  the largest full rectangle of blocks (at most 16 x 16, 128 in all). A panel fits when its longest side fits the bed's length and the
+  next its width; **any depth**: the die sinks into a closed pocket under the floor as deep as its shape needs (the Lab's cheat; no
+  masts) (`ConstructPanelFormer.Bed`, `BedRefusal`, `BedFits` per step). One stroke is 12 s at any size (`StrokeSeconds`).
+- **What it draws** (`PanelFormerRender.cs`, over the whole bed in the bed's frame; drawn only, nothing on the wire): roller lanes along
+  both long sides at the roll line (`OutTableParts.WorkY`), the post zones outside them, both cut through by a slot at each out-rigger
+  rail; between the lanes the pocket's mouth with a hazard lip, an always-on faint fill and strip lamps (glowing boxes, not real lights),
+  and under the floor the pocket's closed box (bare ground hides it). In it the **die**: 0.3 m columns on a table and rams, their tops
+  tilted to the head order's panel shape (`ConstructPanelFormer.Die`: the key's surface as it lies, no depth cap). Two jaw sets: swing-out
+  **end gates** (two half-gates each end, hinged on lift cylinders in the post zones) for shapes along the bed, and **side jaws** (a beam
+  each side on thick carriages riding out-rigger rails through the slots, parked 0.4 m past the bed's edge) for shapes across it
+  (`DieInfo.SideGrip`). The stroke (`ConstructPanelFormer.Pose`, clocked on the store from when the drawing first saw it at work), as the
+  Lab runs it: the blank rolls in from the bed's in end, the jaws grip, the die rises and the sheet takes its shape exactly (the blank,
+  then the panel drawn squashed toward it, `BedLook`) while the end gates pull it 0.2 m out along the bed, it holds, the jaws let go and
+  ease down, the die sinks, and the panel rolls to the bed's out end, where the out run takes it (`FormPose.Slide`; with no out run the
+  panel stays on the bed's middle, where the server drops it). Each die column is its body, a face plate on its tilted top and thin
+  skins cut along the face's edge where it rises (a plate made thick along its tilted normal once stood out sideways over the bed). Columns past the sheet's edge stay down. **Pre-positioning**: while a blank rolls
+  in, the set the head order needs waits at its sheet (the gates open at its ends, the side jaws 12 cm outside its edges), the other set
+  stowed. A **changeover** (a head order of another shape, 4 s): the die sinks, its columns run a travelling wave (amplitude 0.5) while
+  their tops tilt to the new shape, and the jaw sets move to the new panel's spots. A key with no shape (a kit's loft, a plain skin) has
+  a flat die. **Draw cost** (2026-11-24): at most 16 columns each way (Sean), so a die over 4.8 m has wider columns; still, columns
+  on one plane at one height draw as one face (a fold's flats one face each, a big die 8 to 128 draws where it was 2,720); detail goes
+  by the eye's distance from the bed's own outline (rollers, slot linings, pocket ribs within 20 m; tilted faces and the pocket within
+  45 m; past that plain sides and a 10 x 10 die). Not done: a sheet narrower than the lanes floats between them while it rolls in.
+  Recipes are the Assembling generator's.
 - **Stock is one blank a panel** (Sean, 2026-11-21; no stock bin, hopper or chute in). A blank is a flat sheet off an Extruder's Sheet
   profile (`Extrusion.IsSheet`: a solid section, full mask, 1 to 10 cm thick), riding a conveyor into the Core's **Piece in**. Its size
   comes from the panel's **flat size**: the surface unrolled (`HullLoft.PanelFlat`, three lines each way), its thickness in whole cm
@@ -442,7 +710,7 @@ the parts come from the part kit's `--gen-parts panel_former_parts`. Phase 1 (fe
   trim (the blank's units less the panel's, `HullLoft.FormedUnits`) goes whole into the **offcut bin** (one material: "offcut bin
   full", empty it by chute from its Offcut port); Cancel or Clear puts a blank on the bed back into the bin whole (`GiveBack`). The
   look line and screen name the blank needed: "needs a 1.71 x 0.47 m steel blank, 2 cm (up to 25% over each way) on Piece in"
-  (`Lacks`, `BlankText`). Drawn: the blank lies flat on the bed, and the panel over the pins late in the stroke (`BedLook`).
+  (`Lacks`, `BlankText`). Drawn: the blank lies flat on the lanes, then the panel stretched over the rising die (`BedLook`).
 - **Plain hull skins** (Sean, 2026-11-21: "the whole sections should start in the panel former": a formed piece is the base, the
   other pieces are added to it). A plain skin's key, `Hull Section (... - 0 - | ...)` (style `-`, salt 0, extras `-`;
   docs/sandbox/design/hull-dress.md), is a formed name (`HullLoft.IsPlainSectionName`, read with no allocation), so a former takes its order
@@ -450,8 +718,8 @@ the parts come from the part kit's `--gen-parts panel_former_parts`. Phase 1 (fe
   side by side (`HullLoft.SectionFlat`: the longest facet edge along, the facet widths added across at the wider end), its blank a 4 cm
   steel sheet (`HullLoft.SectionSkinCm`); the skin weighs its 4 cm plate (area x 0.04 m x the steel row's units a m3 x a unit's weight), so it
   costs what its blank holds. It is made standing as it sits on the hull, so the bed lays it turned (`ConstructPanelFormer.LayOf`): its
-  shallowest side up (that is its depth for the pins: most of the Zero Day's need corner masts), its longest along the bed, its outer face
-  up. The pins rise evenly under it (no key shape to read). A dressed section's key is refused: "a dressed hull section: the Panel Former
+  shallowest side up, its longest along the bed, its outer face
+  up. The die stays flat under it (no key shape to read). A dressed section's key is refused: "a dressed hull section: the Panel Former
   forms its plain skin, Hull Section (...); a Building Station's Dress skins job dresses it". `--form-panel "Hull Section (...)"` prints
   the flat size, the blank, the depth and the laid turn.
 - **Orders only** ([Work orders](#work-orders)). `WorkOrder.Name` is the panel's name; a former with no queue, or an empty one, waits
@@ -460,7 +728,7 @@ the parts come from the part kit's `--gen-parts panel_former_parts`. Phase 1 (fe
   linked Sheet Extruder for its blanks (`AskBlanks`: those with a conveyor way to the former first); a chained order (a terminal, the
   designer) asks the blank through the planner (`ConstructLogisticsPlan.FormerInputs`), which refuses a blank wider than any linked
   Extruder's die ("Too wide", with the Die Blocks or Run-out Tables it needs). Refusals (`ConstructPanelFormer.Refusal`): "not a panel" (a piece, a
-  catalogue part or a name nothing makes), "no bed", "no Out Table", "its Out Tables cover 1 of the bed's 2 blocks across", "panel too deep for the pins", "panel too large for this bed: 5.98 x 2.98 m needs a 3 x 2 bed, this one is 2 x 2" (the screen: "Bed can't take it"),
+  catalogue part or a name nothing makes), "no bed", "no Out Table", "its Out Tables cover 1 of the bed's 2 blocks across", "panel too large for this bed: 5.98 x 2.98 m needs a 3 x 2 bed, this one is 2 x 2" (the screen: "Bed can't take it"),
   a full queue. An Extruder or an Assembler refuses a panel ("a Panel Former's order").
 - **Forming is a timed stroke**: 12 s on the block machine; the finished panel then rides out of the Out Table's **Piece out** on a
   conveyor to a rack, waiting as an Extruder's piece does (too narrow, full, cut; a conveyor out shorter than the panel says so), or with none linked drops on the middle of the bed as
@@ -530,7 +798,10 @@ are no size classes. Code: `ConstructLaserCutterBed.cs`.
 - **Look**: seams hide the rails, skirts and bridge where blocks are welded (`seam`, `seamFill`), so one bridge spans the whole bed and
   rails show on its outer edges only (the Core says `"coreSeams": false`, so only a weld to another bed block hides a block's seam: the rails beside the Core and beside the Out Table stay). While it cuts, the bridge and its
   heads follow the cut's outline over the blank lying on the bed (`LookPose`, the path from `HullLoft.CutOutline`), the beam glows and
-  sparks fly where it meets the plate. Ports use `MachineLook.Port`. Body `#a8365e`.
+  sparks fly where it meets the plate. The heads cut at once (`HeadPlan`, Laser Cutter Lab, Sean 2026-11-24): each rides the bridge on
+  its own carriage; cuts that run through the same stations along the bed (an opening repeated across the sheet, a pair of corners) are
+  one pass, a block of neighbouring heads taking one each, and the heads with nothing to cut run out to the bridge's ends, packed 0.36 m
+  apart (a carriage is 0.34 m), pushed ahead of a head cutting out to the blank's edge, onto the end truck if need be. The plan is walked over the cut's own time; the time law is unchanged. Ports use `MachineLook.Port`. Body `#a8365e`.
 
 - **Orders only.** A cut key is a named order; the cutter refuses anything else ("nothing to cut: a Panel Former's order", "too large for
   this cutter", "too tall for the bed", the key's own rule broken). Every other machine refuses a cut key: "a cut part is a Laser Cutter's
@@ -569,9 +840,11 @@ Next: the designer's drawn plan of the sheet (cuts dragged by mouse) and cut pla
 
 ## Machine tiers
 
-Each of the six machine lines comes in five tiers, one for each step of the threat ladder (zombies, raiders, military, the
+(History: the Smelter column is gone since 2026-11-24: the Smelter is a block machine with no tiers, [Refiners as block machines](#refiners-as-block-machines), and "Workshop Smelter" to "Plasma Smelter" load as its Core; the Foundry the same day ([The Foundry](#the-foundry)), "Workshop Foundry" to "Plasma Foundry" loading as its Core, and the Sawmill too ([The Sawmill](#the-sawmill)), "Workshop Sawmill" to "Plasma Sawmill" loading as its Core, so the Smelter, Sawmill and Foundry columns below are history; tiers are left only for the Drill and Saw Modules. The Assembler went the same way on 2026-11-21.)
+
+Each of the machine lines comes in five tiers, one for each step of the threat ladder (zombies, raiders, military, the
 sci-fi faction, each giving better loot): **1 Scrap, 2 Workshop, 3 Industrial, 4 Military, 5 Plasma**. Tier 1 has the plain name
-(Drill Module, Saw Module, Sawmill, Smelter, Foundry); the others are named after their tier ("Industrial Drill Module", "Plasma Smelter").
+(Drill Module, Saw Module); the others are named after their tier ("Industrial Drill Module", "Plasma Saw Module").
 
 The gathering modules are vehicle-sized. The drill's bin is a small buffer ([The drill's buffer and shaft](gathering-and-salvage.md#the-drills-buffer-and-shaft)), so the Bin column is the Saw Module's:
 
@@ -606,7 +879,7 @@ Fitting time grows from x1 to x2.
 
 - **Data.** `"tier"` (1 to 5, default 1) in a part file, on any part; `storage.gather.rate`, `storage.refine.speed` (a multiplier on
   a recipe's `seconds`, default 1) and `storage.bulk.chuteLoad` (default 10, at least 10) carry the numbers.
-  the part kit's `machine_tiers` (`Source/PartKit/Generators/MachineTiers.cs`, `--gen-parts machine_tiers`) writes all 40 files from one
+  the part kit's `machine_tiers` (`Source/PartKit/Generators/MachineTiers.cs`, `--gen-parts machine_tiers`) writes the Drill and Saw Modules' 10 files from one
   table per line and `TierStyle.cs`: fix them, not their output (`--check` compares). The files are `DrillModule.json`, `DrillModuleT2.json` and so on.
 - **Size.** Every box, bin and work box grows by the tier's size from the part's origin, the centre of its bottom socket. Collision,
   rays, the outline, ghosts and a player's push all read those boxes, so they follow. Only what hangs below the floor keeps tier 1's
@@ -631,7 +904,7 @@ Fitting time grows from x1 to x2.
   `"glow": true` on a part box draws it unlit and bright (never paintable here). `"front"` on a shaped box (`+x`, `-y`...) says which way its front end points, so a cylinder can stand up or a wedge slope any way; the box is still the one it fills. A part takes up to 256 boxes (it was 32 while each box was a draw; static parts are merged meshes now, docs/render/MERGED-MESHES.md), and a box may reach 16 m from its origin
   (`ConstructParts.MaxPartReach`), for the tier 5 stacks. A box may show its machine working (`"work"`: spin, stroke, glow, smoke; [Machine look](look.md#machine-look)); the tiers here do not use it yet.
 - **The gate.** A deposit or a recipe may ask for a tier: `"minTier"` in `Constructs/Resources.json` and `Constructs/Refining.json`,
-  default 1. Iron, stone, sand and wood are tier 1; copper is tier 2; gold is tier 3. A drill or saw below it gathers nothing; the look
+  default 1. Iron, stone, sand and wood are tier 1; copper is tier 2; gold is tier 3 (deposits; no recipe asks now: the Smelter's and the Foundry's gates went with their tiers). A drill or saw below it gathers nothing; the look
   line says "gold vein needs a tier 3 drill, this is tier 1" and still gives the nearest deposit it can work. A machine
   below it takes nothing: a chute's load stays in the source, F passes over that material, and the look line says why
   ("chute refused: copper ore stays in the source, it needs a tier 2 smelter, this is tier 1"; an empty one, "takes iron ore, sand (copper
@@ -644,7 +917,7 @@ Fitting time grows from x1 to x2.
   plain bins still move 10 a second.
 - **The wire.** Nothing changed (protocol 114): a part's tier and the tables are data on every peer, and the refused material was already
   on the wire, so a client works out the same look line.
-- **The inventory.** All 30 are in the **Production** category, sections Drills, Saws, Sawmills, Smelters, Foundries and Assemblers, in tier order, with the sub-components in Components.
+- **The inventory.** The tiered modules are in the **Production** category, sections Drills and Saws, in tier order (the Sawmills, Smelters and Foundries sections hold each Core with its blocks), with the sub-components in Components.
 
 Not yet (choices made, the developer may change them): tiers cost what their recipe says in survival, but nothing unlocks them, since scanning isn't built;
 a full tier 5 bin weighs what it holds (6,400 iron ore is 25.6 t, gold ore 51 t) and nothing
@@ -655,6 +928,13 @@ run from "Gathering", "Gathering network", "Refining" and "Refining network".
 
 The step after refining: an **Assembler** builds parts from what the chains make. Code: `Source/Constructs/ConstructAssembling.cs`, `ConstructAssemblingTable.cs`; generator: the part kit's `--gen-parts assembling`.
 
+**Since phase 6 of retiring the Assembler (2026-11-28, [below](#retiring-the-assembler-2026-11-28))** an Assembler builds only what no
+press and no oven makes (`BakeKits.OffAssembler`): the hand-held items no die presses yet, the giant parts no oven holds whole, and
+(as well as their kits) the production machines' own parts (`BakeKits.Bootstrap`), so an old world with only an Assembler can build
+its first oven or press. Its
+upgrade modules, Gantry Carriages and Tool Bay are gone (retired stand-ins), so the bullets below on them are history; the table stays
+whole as the bill of materials.
+
 - **The machine** (block system, Sean 2026-11-21; design doc "Assembler on the block system"; parts `Constructs/Parts/Assembler`, generator `AssemblerParts.cs`; `MachineBlocks` family `assembler`). It has **no tiers**. The **Assembler** is its Core: a 2 m cell with the hopper on its top (Chute in), four tray cubbies on its front, Chute out on its side, its screen on -x, its own arm over a deck on its front half, and six **upgrade slots** on its back (sockets `module1` to `module6`, kind `tier`). **Assembly Bed Blocks** (2 x 2 x 0.4 m) welded beside it make the bed: the largest full rectangle next to the Core, up to 16 x 16 cells. **Mast Blocks** stand on the floor just *outside* the bed's four corners, welded to a corner block's side by their low sockets (`+x.low` ...), and stack: the shortest corner column sets the clear height, 2 m a mast block, 2 m with none (`CMachineAsm.Masts`). A **Gantry Carriage** welded on a bed block's `carriage` socket (its yellow rail edge) is one more arm: a bare Core has its own one, and the bed takes one a block, 32 a machine at most (`CMachineAsm.Carriages`, `MachineBlocks.MaxCarriages`). `storage.assemble` holds `capacity` (the fill's scale), `speed`, `chuteLoad`, `batches` (how many batches of each input it buffers an arm: 4), and `outAt`, `outDir`, where a body leaves a bare Core. Its `slots` are the tray.
 - **Upgrade modules** bolt on the upgrade slots, any mix, any order (`AsmFit`, `ConstructAssembling.FitOf`): the tier pieces are its unlocking modules, each unlocking one kind of work whatever else is fitted: **Power Coupling** (copper, Copper Coils, Wiring Looms, Servo Motors), **Coolant Loop** (bronze, Bearings, Piston Sets, Turbine Stages), **Servo Rack** (gold, circuits, Circuit Boards, Control Units), **Plasma Conditioner** (levite, Field Coils, Levite Cores, anti-grav). Two more stack, 4 at most: the **Overdrive Unit** (build speed x2, draw x1.8, each) and the **Feed Buffer** (the hopper holds twice the batches, each). A module's own recipe needs no module, so a bare Core starts the ladder.
 - **Fit.** A recipe's part has a footprint: its plan sides rounded up to whole cells (2 cm slack), either way round. The bed packs as many as fit (its **places**); the part's height must stand under the clear height. A bare Core builds a part up to 2 m a side (an Assembly Bed Block, so survival can start a bed). **Parts at once** = the smaller of its arms and the places: a wave of the recipe's seconds (divided by the Overdrive speed) builds one part an arm that has its batch in, every arm the head order's part. Each working arm draws the Core's 1.5 kW (x1.8 an Overdrive Unit). A part that doesn't fit says what to weld ("needs a 1 x 3 bed, this one is 2 x 2", "needs 4 m clear, this one has 2 m: stack 2 Mast Blocks on each mast column"); a missing module says which ("needs a Servo Rack on the Core"). A work order (a terminal's, a chain's, a station's) is refused by the same rules, so it never sits at the head of the queue for good: a part the bed or clear height can't hold now says what to weld, one bigger than any bed of its Core can grow (`BlockMaxSide`, `BlockMaxCells`) says so, and a missing module names it (`WorkOrders.AssemblerRefusal`, 2026-11-22: the frigate test run's 17 m decks and 33 m railgun were taken by an 8 x 8 m bed). A tool block isn't checked there: a chute from a Block Rack swaps it in. A body built on a bed is set down at its place on the bed for a crane, a Loader Arm or a Piece out conveyor (from an Out Table) to take; a place still holding the last one waits. `--machine-blocks BLUEPRINT` prints a machine's arms, masts and modules and what a few parts fit.
@@ -663,18 +943,17 @@ The step after refining: an **Assembler** builds parts from what the chains make
 - **Tool Bay and tool blocks** (Assembler PR 3; `AssemblerToolBay.cs`). A recipe with `"tool"` (`thruster`: thrusters, rocket engines, boosters; `tailor`: lift cells) needs that tool block docked in the Core's Tool Bay: a **Thruster Jig Block** or a **Sewing Table Block** (2 x 2 m, role `tool` in `machineBlock` with its `tool`) on a Core side socket (`+x`, `-x` or `+z`) its bed doesn't use, by its `dock` socket. `MachineBlocks` finds it at the rebuild (`CMachineAsm.Tool`, `ToolPart`; it joins the assembly and shows the Core's work); without it the state is `NeedsTool` and the look line names the block. The **Block Rack** is the Die Rack at 2 m bays (one generator, `PressParts.Rack`; Sean: "the die rack and the block rack the same piece"): two shelves, one kind a shelf, that hold tool blocks and dies. Tool blocks are physics-only, but a rack shelf holds them all the same (`ConstructStorage.RackHolds`); taken by hand, one leaves as a body; let go low over a rack's bay with the physics gun, it goes on the shelf (`ConstructTerminal.Shelve`). An Assembler hands a made tool block out as a body. Its three rows sit after the folded thruster and tailor rows (`Assembling.AfterFolded`), so no saved recipe number moves. **The swap:** a chute from a store into the Core takes the tool block its head recipe needs (`AssemblerToolBay.Chute`); at the start of the next step the old block goes back into that store and the new one docks in its place (`Deliver`, `Dock`); a swap that couldn't finish (no slot for the old block, no free side) is never started (`CanSwap`). Tool blocks on a rack are never refused at the Core (they wait). The look line names the store that holds the wanted block (a store chuted into the Core first, else one on its body: `AssemblerToolBay.HeldIn`). Not done yet: a Hall Crane, Loader Arm or carriage carrying the blocks (Sean: with the factory layout threads).
 - **The recipe** is a setting (`"config": [{"key": "recipe"}]`): a choice filled from the table as the parts load, so the configure tool lists every recipe (a filter box stands over a long list) and a blueprint step names one (`"config": {"recipe": "Engine"}`). 0 is none.
 - **The table** (`Constructs/Assembling.json`, format `call-of-slop-assembling/1`; `AssemblingTable`). Each recipe gives `output` (a part), `count` (default 1), `materials` (material: units), `parts` (part: count), `seconds` (at speed 1) and optionally `needs` (the upgrade modules it takes, written by the generator from its inputs), `tool` (thruster or tailor: the tool block it will need in the Core's Tool Bay, Assembler PR 3; not yet enforced), `techTier` (how advanced the part is, the old Assembler tier: faction vehicles weigh parts and loot tables cap them by it; the Assembler ignores it) and `minTier` (unused by the Assembler now). At most 6 inputs, one recipe a part. A physics-only part can't be an input, since no chute or hands can bring one, so a chain goes through **components**. A refused file gives no recipes and the reason (`--check-construct-parts`). A part a die presses from a standard blank has no row: it is pressed, not assembled ([The Press](#the-press)).
-- **Components** (`Constructs/Parts/Components`, items, in the parts menu's Production category): Gear Set, Bearing, Piston Set, Copper Coil, Wiring Loom, Circuit Board, Control Unit, Servo Motor, Tyre Carcass, Steel Plate, Lens.
+- **Components** (`Constructs/Parts/Components`, items, in the parts menu's Production category): Gear Set, Bearing, Piston Set, Copper Coil, Wiring Loom, Circuit Board, Servo Motor, Tyre Carcass, Steel Plate, Lens. The Control Unit part still loads but has no recipe: it folded into 2 Circuit Boards (Sean, 2026-11-28; [Retiring the Assembler](#retiring-the-assembler-2026-11-28)).
 - **Written and generated.** the part kit's `--gen-parts assembling` holds 46 recipes by hand (every component, and what a player reaches for first) and generates 437 for the long tail from the part files, by rule: half a part's mass in its class's material, what its role must have (an engine's Piston Sets, a gearbox's Gear Sets, an actuator's Servo Motors, a logic part's Circuit Board), and the modules from what that needs. The Thruster Assembler's and the Tailor's rows went to the end of the one list (`tool`), so saved recipe numbers before them keep. Spawners, the Construct Core, a chest's lid and damage stages have none, nor do the weapon builder's generated parts. Fix the tool, not its output (`--check` compares).
 
 | Example (by hand) | Takes | Seconds | Needs |
 | --- | --- | --- | --- |
 | Tyre Carcass | 4 rubber + 2 cloth | 5 | nothing |
 | Wheel | 2 steel + 1 Tyre Carcass | 5 | nothing |
-| Bearing (2) | 2 bronze | 2 | Coolant Loop |
+| Seat | 3 cloth + 3 steel | 5 | nothing |
 | Engine | 20 steel + 2 Piston Set + 1 Wiring Loom | 20 | Power Coupling, Coolant Loop |
-| Control Unit | 1 steel + 1 Circuit Board + 1 Wiring Loom | 6 | Power Coupling, Servo Rack |
 
-  (Gear Sets, Piston Sets, Wiring Looms and Circuit Boards are pressed: [The Press](#the-press).)
+  (Gear Sets, Piston Sets, Wiring Looms, Circuit Boards and Bearings are pressed: [The Press](#the-press); [Retiring the Assembler](#retiring-the-assembler-2026-11-28).)
 - **Input.** Materials sit in the mixed input, parts in the store's kinds. Chutes bring both, as many at once as you run: a chute from a bin brings a load of a material the recipe uses; a chute from a shelf or a Storage Volume brings one part a second that the recipe wants, passing over others. What it can't use stays in the source, and the look line says so. Each input holds up to `batches` of what a batch asks. F, in order: the held part if the recipe wants it, the materials it wants from what you carry, a part off the tray, then its input back, which clears a machine whose recipe changed.
 - **Output.** An item lands on the tray, in a pile of 12 a slot, and a chute, F or a beacon takes it as from any slots; nothing can be set in. A physics-only part, or one too big for a slot, leaves as a body at the output point, its near side at the point, level, and owned as the machine is. If the world or a player is in the way (or there is no room for another construct) the batch waits with its inputs, draws nothing, looks again twice a second and says why. With a conveyor out of its **Piece out** each batch rides to a rack instead, and with a queue of
   **work orders** its head order sets the recipe ([Work orders](#work-orders), protocol 251); a status lamp stands over its screen, which
@@ -688,7 +967,7 @@ The step after refining: an **Assembler** builds parts from what the chains make
 
 **In survival ([Creative or Survival](overview-and-playing.md#creative-or-survival)).** The Assembler is, with salvage, how parts come into being: nothing comes from nothing. Its upgrade modules need no module to make, but it can't start from nothing: a first Assembler, Foundry, Smelter and Sawmill come with the start kit (or the map). A Battery needs circuits, circuits need gold, and gold needs tier 3 machines, so the first Batteries come from the map too, or from circuits the Recycler gives for wrecked electronics. In survival the physics gun starts at 1,500 kg (a player's Lift Coils raise it), so a heavy built machine stays where it left until the attach tool fits it.
 
-**Self-test**: "Assembling" and "Assembling network" (`Source/App/SelfTestAssembling.cs`): the table and its refusals; the size table, aisle and solid share; ore to metal and stone to steel, into an assembler by real chutes with a shelf of parts, an Engine leaving as a body; missing input, blocked output, power, Run, the module gate, a refused chute; items on the tray and down a chute; F; reach beside a Plasma Smelter; creative; allocation; a real host, a client and a late joiner. "Refining" drives the Foundry.
+**Self-test**: "Assembling" and "Assembling network" (`Source/App/SelfTestAssembling.cs`): the table and its refusals; the size table, aisle and solid share; ore to metal and stone to steel, into an assembler by real chutes with a shelf of parts, an Engine leaving as a body; missing input, blocked output, power, Run, the module gate, a refused chute; items on the tray and down a chute; F; reach beside a Plasma Foundry; creative; allocation; a real host, a client and a late joiner. "Refining" drives the Foundry.
 
 Choices made (the developer may change them): the recipes and every number; no named input ports (one port takes every chute, and the input sorts itself); physics-only parts can't be inputs, so an Engine can't go into a Monster Truck recipe; a machine buffers 4 batches an arm (x2 a Feed Buffer), and an Assembler on orders no more than its queued orders still need: materials for the head's part (`ConstructAssembling.OrderedBatches`: one Zero Day Keel takes 208 rubber, never 2,800), parts for every queued order that uses them (`PartRoom`, pooled); the tray is 4 slots of 12; one recipe a part and one output a recipe; outputs fit in a slot or leave as bodies; a parts input isn't drawn, only a level; a batch started under one recipe restarts if the recipe changes; generated parts from the weapon builder have no recipes.
 
@@ -1015,8 +1294,10 @@ Code: `Source/Constructs/ConstructConveyor.cs`; drawing in `RouteRender.Conveyor
   out where it lay and holds it. F on a riding piece takes it off its conveyor (the physics gun grabs it): the request names the
   conveyor and where the piece's front was, and the server takes the one nearest that (within 1.5 m); the pieces behind close up.
   A conveyor's look line, and its lead piece's, say why it waits ("jammed: rack full").
-- **The rack shows what it holds.** Every piece at its packed place at true size within 30 m (plus half the rack), one box a
-  column in its first box's colour further off (`RouteRender.DrawRacks`, the links' batch, from the store as heard).
+- **The rack shows what it holds.** Every piece at its packed place at true size within 50 m of the rack's near side, out to 130 m
+  every piece less the boxes under 1/350 of the distance (14 cm at 50 m, 37 cm at 130 m), one box a column in its first box's
+  colour further off (`RouteRender.DrawRacks`, the links' batch, from the store as heard; 30 m and no middle range before
+  2026-11-27, Sean: the pads' pieces went to plain boxes too near).
 - **Collisions.** The conveyor is a drawn link: shots and blasts hit its segments (health 120); players and bodies pass through it
   as through every routed link, and through riding pieces.
 - **Network (protocol 244, riders 245).** A conveyor's size is 4 bytes after its link in a Full. `CBodyKind.Riders` sends a body's
@@ -1093,7 +1374,12 @@ where they are wanted, else to storage.** Code: `Source/Constructs/ConstructLogi
   asked, free stock of the kind in the root's network's stores with a conveyor way to the destination (`ConstructCrafting.RouteTo`,
   joins and Routers) is claimed for it (a `ConstructReserve` claim owned by the destination's store, id the entry's) and sent one
   piece a step with the entry as its destination; only the rest is made (a chute into the machine brings what it wants by itself,
-  so stock behind a chute is not claimed). A maker is the Assembler already making that kind, else the shortest queue; the chained
+  so stock behind a chute is not claimed). A maker is the Assembler already making that kind, else the shortest queue (one with no plain conveyor way last); a maker
+  nothing leads from to the destination (no conveyor, chute, join, Splitter, Router, store, rolled-through bed or lifter edge, walked
+  backwards by `ConstructLogisticsPlan.Leads`) is never asked, and the row says "no conveyor or arm leads from the X to the Y: link
+  one"; a link whose maker stops leading there (an older save, a cut way) takes its lines back off that maker (`Unask`, a look every
+  10 s). Before, such a maker made the pieces, they went to storage, and the link asked again without end (the Zero Day works' line
+  Extruders and the Leg Pod Housing XL blanks, 2026-11-24). The chained
   line goes ahead of the first line in that queue it is an input for (else a machine asked for a part and for that part's input
   would wait on itself; that line has no batch under way, an Assembler starts one only with every input in). Cancelling drops a
   chained head line too when its Assembler has no batch under way. **Rank:** roots compete by priority class, then age (the user,
@@ -1103,6 +1389,16 @@ where they are wanted, else to storage.** Code: `Source/Constructs/ConstructLogi
   best-ranked link, and a terminal's own order that asked the same machine for that kind earlier is served first. Every root is
   Normal until phase 3's priorities; stock targets will rank below Low. **The Building Station** is a root like a terminal (it is
   one by data): its craft orders chain the same way, and its panel lists the chained orders' lines under its note.
+- **Line split** (2026-11-27, Sean: a station with an extrusion line on each side of its pick pads sent every extrusion job to one
+  side; protocol 480). A Building Station's `lineSplit` setting (group Lines) says how an order it asks of its network's machines is
+  shared over the alike ones of the same pass (a way to its pads, or none): Extruders and Formers with each other, Panel Formers with
+  each other, Laser Cutters with each other (`ConstructCrafting.SplitAsk`; a Press, an Assembler and an oven are never split, ovens
+  keep `LeastOven`). **Share** (the default) gives each piece of the order to the machine whose queued work would end soonest (work: an
+  extrusion's length, 1 m at least, times the pieces left), so the lines either side of the bay finish together; **Whole orders** sends
+  the order whole to the least loaded machine; **First line** is the old rule, the first machine that takes it. Ties go by the order's
+  id, so a station's orders alternate. A machine that refuses the order (too short a run, too narrow a die, its pads can't hold the
+  piece) takes no share, so a future line with other machines splits only what it can make. Zero Day Works II's line stations are
+  laid with Share (`ZeroDayWorks2.Orders`); a player sets it with the configure tool on the station's Core.
 - **Chain lines** (protocol 268). Each order's chain is made into at most 6 lines on the server (`ChainLine`: depth, kind, arrived,
   asked, maker, destination, stock claimed, the reason; "and N more"), only when they change, and sent with the order in
   `CBodyKind.Craft`; the Orders tab draws them indented under the order's row on both peers (`ConstructLogisticsPlan.LineText`), a
@@ -1492,6 +1788,70 @@ of a blueprint and builds it in a bay, part by part, where it can be seen. Phase
 (the job, the bay, the wire, saves, `StationPreview`), `ConstructBuild.FitStep` (a blueprint's one step, shared with the loader),
 `Source/UI/UiStation.cs` (the panel), `RouteRender.DrawBays` (the outline and the effects); the parts from the part kit's `BuildStationParts.cs`; the crane `StationRender.cs`.
 
+**Rovers and docks (2026-11-24, Sean: "Okay, I like it. Build it.", the Building Station Lab's rover design).** The crane, the hold and
+the fitting arms below are history: the station's fitting is done by rovers. Code: `ConstructStationRovers.cs` (the classes, the docks,
+the driving and carrying plans), `ConstructStationRoverJob.cs` (the build order, the trips, the wire), `StationRender.cs` (the drawing).
+
+- **The Core** is a flat dock pad for one rover (4 x 2 m, its deck level with the Bay Blocks at 1 m), a console at its back end with the
+  screen tilted to the player, and a link-stock hopper with the **Chute in** on top; also **Fluid in** and **Orders**. Its mouth
+  (`+x.0`) welds to a Bay Block's side; its foot is `-y.0.0`. It has no hold (`"noHold"` on its pieces store, `StationNoHold`): every
+  piece goes to its pick pads (`RackCheck` 3), and an order is taken there (`ConstructCrafting.RouteTo` counts a run ending on one of its
+  own pick pads, or a Router with a way there, as the route to the station). It orders in batches as a station
+  with pick pads does (the first `BatchSteps` unfitted steps in build order; Sean, 2026-11-26: "have the other lines start production as
+  well ... can be run in batches"), so every line works at once, but its pick pads take only a piece a step can fit now
+  (`ConstructStation.PadEarly`: the kind's ready steps less what its pads hold). An early piece waits where it is: on its run, on its
+  machine's bed, at its store ("waits for room on a pick pad"), in a rack a lifter keeps it in; the conveyors' Deliver, a bed's or a Laser
+  Cutter's hand-off to its pad, a lifter's want, storage and hand-off all ask. So a pad never fills with parts whose parents can't come,
+  and the build-order stall rule (`StallTicks`) keeps the ready ones moving.
+  A Piece Rack or pad whose gaps together hold a piece closes its columns up (`ConstructRackPack.Place`).
+- **Dock Expansions** (`stationDock`: small 4 x 2 m, medium 6 x 4, large 12 x 8; Assembler recipes at the end of its list) each hold one
+  more rover. A dock is the station's when its mouth lies on the bay's edge (within 0.35 m) and opens into the bay; one on two
+  stations' edges is the first station's.
+- **Classes** (`StationRovers.Classes`): Small 9 m reach, 8 t, 5 m/s, 4 wheels, 5 m mast; Medium 15 m, 52 t, 3 m/s, 6 wheels, 9 m;
+  Large 26 m, 120 t, 1.5 m/s, 8 wheels, 13 m. A piece up to 8 t and 3 m wants a small rover, up to 52 t and 10 m a medium, the rest a
+  large. Any idle rover that lifts a piece and reaches its place takes it (Sean 2026-11-28): a step never waits for a busy rover of a
+  better size, and the size only breaks near ties between idle ones (5 s a class, `ClassPenalty`; it was 90 s). The hand swings round
+  the mast at twice the drive speed (`HandSpeed`). Of the pick pads that hold the piece, a rover takes it off the one that makes its trip
+  (to the piece, then to its place) shortest (`PickNear`).
+- **Trips**: a rover drives (it never teleports): it turns on the spot to face its way, then drives on through its corners in arcs of
+  about one and a half body lengths (Sean 2026-11-28, `StationRovers.Path`: the keys it drives on through are `RoverPlan.Smooth`'s bits,
+  protocol 491, eased once over a run by distance), stopping only at the end or at a corner sharper than 120 degrees; round the parts already fitted (Sean
+  2026-11-28: `RoverFloor`, the bay in 1 m cells marked where the class's body would be over a fitted step's footprint; the cheapest
+  way over the cells, a metre over a fitted part costing 25 of free floor, pulled straight between corners; over the build only when
+  there is no room, as a large rover in Works II's 24 m bay). It stands at the nearest spot off the ring round what is fitted so far
+  (Sean 2026-11-28; it was the finished build's whole footprint) that reaches, inside it when that doesn't (`StandFor`), moved off fitted parts when a spot within half its reach still reaches (`StationRovers.FreeStand`); out of and into its dock straight by the mouth; it
+  squares up with its short end to the work, never drives onto a pick pad (a piece lies against the pad's bay-side edge) and swings its
+  arm rather than drive. A piece swings round the mast in an arc. Rovers keep apart, and never go through one another (Sean
+  2026-11-28): an idle rover standing in the way goes home first, then a spot beside along the lane (1 to 3 widths), then a later start up
+  to 300 s, each try checked a second apart and, clear at that, a quarter second apart (`FirstClash`); a rover parked on its dock is its
+  box there. With no clear trip in 48 tries the step waits for the next look (`PlanBlocked`), and the steps after it still go (up to 4 blocked plans a look, `BlockedLooks`). An idle rover drives home at once when no ready step is its own (a piece it lifts, of no nearer class at another dock), else after 15 s; its arm folds as it sets off, and a rover standing in its way doesn't hold it back (Sean 2026-11-27). On a home trip, and on an empty drive over 6 m to a pick (`StationRovers.TuckDrive`), the hook tucks in by the mast and the rover is drawn in its driving pose: mast down, lower arm up, forearm hung beside it. Plans are sent whole (keys of base and hook), and both peers
+  play them from the start time; the mast rises as a rover leaves its dock and folds down with its arm when parked.
+- **The drop** (Sean 2026-11-27: "moving over there is the time; once there it can drop the piece quickly"): the hook goes down onto a
+  piece and onto its place at 4 m/s (`DropSpeed`; it lifts at 1.5 m/s), grips in 0.4 s and holds the piece on its place 0.5 s
+  (`DropSeconds`) before it lets go; a rover no longer takes the Core's weld time (2 s + 0.02 s/kg, up to 10 s). On the host the drawn
+  trip is eased onto the ticked one each tick (`DrawnPace`: a rover drawn ahead slows, never goes back), so on a works whose tick runs
+  over its budget the piece goes on where and when the rover is drawn putting it. A joined client's start is set again from a station
+  message more than 0.25 s out; between messages it can still run ahead. The rovers' order off a pad (`Rank`) reads `ArmSetOut`, the
+  trip's start as first heard, never the eased one. A piece that goes on more than
+  0.25 m from where its rover put it is logged (`FitDrift`: `went on N m from where rover K put it`).
+- **The wrist** (the lab's, 2026-11-27): between leaving its pad and coming over its place a piece swings round (yaw) with its
+  leading end lifted (pitch), square again before it goes down (a long piece more, a plate tilted edge first; the side alternates trip
+  by trip), on top of its turn towards its place. The gripper's head turns about its knuckle to keep the jaws across the piece and tilts
+  with it, easing back once it lets go. While a piece is held on its place before it is let go a pale blue shell flickers round it. Times
+  come from the trip's hook keys (`RoverPlan.CarryTimes`), so a client draws the same with nothing more on the wire.
+- **Clearance** (Sean 2026-11-28, "keep their pieces from clipping through the floor and each other"): the carry height puts the
+  piece's lowest point, as it hangs turned and tilted at the top of its swing (`StationRovers.HangDepth`, `TiltOf`), 0.6 m over the
+  highest fitted part under its way (Sean 2026-11-28: the way sampled a quarter second apart, the piece's half length and 0.5 m round
+  each point, `PathTop`, `RoverFloor.TopNear`), as high as the arm lifts it; a piece drawn where its arm can't lift it that high hangs flatter, never tilted
+  into the floor. A trip's tries (a spot beside, a later start) also keep its piece apart from another rover's carried piece at a
+  height they share, and low pieces off another rover's chassis (`FirstClash`, `PieceAt`).
+- **The build order** (`BuildOrder`): Keel pieces first, then what lies wholly under the lowest deck, then deck by deck (structure, then
+  fittings); a step never goes before its parent's rank. With nothing fitted for 30 s the next rank may go (`StallTicks`), but a step past
+  the lowest open rank never goes on over a lower rank's step still to fit (its footprint overlapping, its top under the step's bottom:
+  a deck over a missing chair, Sean 2026-11-28, `Covers`), so no arm has to reach in under it later.
+- **Zero Day Works**: every station keeps its Core's Small rover; the yard has two Large Dock Expansions between and east of its pick
+  pads (where two Shipyard Loader Arms stood). `--station-check SITE --build NAME` lists the riders on the station's conveyors.
+
 - **The part** (`Constructs/Parts/BuildingStation/BuildingStation.json`, the station's Core, 2 by 6 m, 600 W while it builds; drawing 18 of
   the block machines' design page, Sean 2026-11-21): an intake housing with the Piece in face and the chute lid, the hold down its
   length, and a control cabinet with the screen, the work top and the power meter. It is a Crafting Terminal by
@@ -1503,8 +1863,13 @@ of a blueprint and builds it in a bay, part by part, where it can be seen. Phase
   2026-11-24; the Core stays on the floor, its screen at hand height; their side sockets at a Pad Tile's, 0.1 m, so a bay welds butted on a pad,
   their recipe at the end of the Assembler's list) welded beside the Core make the bay: the largest full rectangle of them, up to 32 cells a
   side and 512 cells in all, masts included (the station's own limit, `"maxSide"` and `"maxCells"` in its `"machineBlock"`; Sean 2026-11-21,
-  so one station builds the whole 53 m Zero Day in a 30 x 12 bay, 60 x 24 m; every other block machine keeps 16 a side and 128). **Mast Blocks** (the block machines' shared 2 m cube) stacked on its four corner tiles set its
-  height, 2 m a block, by the shortest mast; a bay with no masts builds up to 2 m. With masts the corner cells are theirs, so a build
+  so one station builds the whole 53 m Zero Day in a 30 x 12 bay, 60 x 24 m; every other block machine keeps 16 a side and 128). The bay has **no height of its own** (Sean
+  2026-11-26; masts set it before): it is the clear space over the floor up to the lowest part of the station's body standing over it (a
+  roof truss, a pipe, a lamp), `ConstructStation.OpenSky` (200 m, "open above") with nothing over it. The station's own blocks, lifters and
+  kit arm pieces, and parts standing on the floor (underside under 0.3 m), don't count (`ClearHeight`, kept per body by `StructStamp`). What
+  else limits a build is its **loaders**: as a build starts, each part must be lifted (mass) and reached where it goes (`StationRovers.Reaches`)
+  by a docked rover, or lifted by a crane or arm over the bay (`ConstructLifters.MostOverBay`), or the job stops naming the part and what to
+  weld (`LoaderRefusal`). Mast Blocks on the corners are optional now; where any corner has one, the corner cells are theirs, so a build
   fits when it is no longer than the bay less two cells on one of its sides (`ConstructStation.FitRefusal(need, bay, BayCorner)`).
   `ConstructStation.Bay` gives the box over the rectangle (floor at the tiles' top); no rectangle, no bay, and Start says to weld Bay
   Blocks. The box is drawn (floor, four posts, top) while the station is looked at or its panel is open (amber; red when the picked
@@ -1546,8 +1911,8 @@ of a blueprint and builds it in a bay, part by part, where it can be seen. Phase
   machines. Every part that can be fitted on arrival (what it goes onto is fitted, or it is the first step) is asked for at once (2026-11-14, the user: no waiting for one part before the next order starts; four new orders a look), and the next level is ordered ahead, parts whose parent's part is held or on its way, one at a time while the hold, packed by its own rule with everything held and coming (a scratch copy, `OrderAhead`/`SimHold`), still has room for the largest ready part not yet in it (the user's choice: "order ahead, keep room"). Nothing deeper is ordered. **In batches with holding bays** (Sean, 2026-11-23: "make as many pieces as possible whenever it can"): when the station's network has a Piece Rack (not a pad, not a terminal) with a road back to the hold, the wait for a parent goes: each look also orders the next batch, the first `BatchSteps` (24) unfitted steps in the blueprint's order whose parts are neither held nor asked, whatever their parents, so the machines work through the whole build in its order (`ConstructStation.OrderBatches`; a terminal keeps up to 96 open orders, `ConstructCrafting.MaxOrders`, protocol 445). The ahead rule above then says only what may come into the hold (`KindDue`): a piece at the door that isn't due goes into a holding bay instead and counts as delivered (`ParkEarly`), the next batch claims it there as stock, and a claimed part is sent on only when due (`Due`; its order reads "held in a holding bay until the build nears its step"). No rack with room: no new batch for 30 s. A station with no such rack but pick pads (its own, or a Loader Arm's or crane's) orders the parts too big for its hold in batches all the same, since lifters lay early ones on its pads or keep them in storage; its hold's parts keep the ahead rule. When the next part can't come in (the hold full of parts left over or brought by hand), the station moves parts no step can take yet to a Piece Rack on its network with a road back, in one decision with a fit check, once per change of the hold (`ConstructStation.MakeRoomFor`); a moved kind is saved with the job and fetched back as stock. With no rack its note says to take one out; a part a player took out by hand isn't asked again while a player is within 16 m (`HandTook`); a part too long for the hold is never moved round: the note says to build a larger station or fit it by hand. A terminal's or station's ask goes first to a machine with a way to it (a conveyor through Joins and Routers, or a chute), then to any (`ConstructCrafting.StepTerminal`).
   What nothing holds or makes is named on the screen with the reason; only what hangs off it waits.
 - **Fitting.** The vehicle is an ordinary construct, frozen at its final pose in the bay and `HeldBy` the station: no physics, and every
-  edit, grab and seat refuses ("a Building Station is building it"). Each arm fits one part every `FitSeconds` (2 s) plus 0.02 s a kg,
-  10 s at most, the arms in parallel (one fit a tick in the world; an arm takes a step no other arm carries, and only while the hold has
+  edit, grab and seat refuses ("a Building Station is building it"). Each arm fits one part at the end of its trip (a rover's drive,
+  its quick drop and a 0.5 s hold: "The drop" above; before the rovers, every `FitSeconds` plus 0.02 s a kg, 10 s at most), the arms in parallel (one fit a tick in the world; an arm takes a step no other arm carries, and only while the hold has
   more of its kind than the arms carry; an arm's carry is on the wire, `ArmSeq`, never saved: the part leaves the hold at the fit): the first unfitted step, in the blueprint's order, whose parent step (and the steps its `"also"` names) is in place and
   whose kind is in the hold, through `ConstructBuild.FitStep`, the loader's own step (socket, turn, `"at"`, weld, also-links, setting,
   config), then its paint and finish. Each fit flashes a shell round the new part and plays the weld's end on every peer.
@@ -1621,6 +1986,24 @@ Proposed (the user's to confirm): size settings rather than marker posts; the ba
 a hand-delivered part fitted at once; copper and steel as the link stock, a unit a metre, taken from linked bins; links laid after
 the last part, in the blueprint's order (a link's branch and its hosts depend on that order); the frozen body refusing every edit;
 blueprints by name.
+
+### The Station Console (2026-11-26)
+
+Sean: "a console ... similar to the line console that just mirrors the build station screen so that a player could set up a control
+room with a bunch of consoles and not have to walk around the entire factory." The **Station Console** (`Constructs/Parts/Controls/
+StationConsole.json`, `ControlParts.StationConsole`; code `Source/Constructs/ConstructStationConsole.cs`) is the Line Console's desk
+in the station colour. It is a logic part (`CLogic.StationConsole`) whose outputs are **Done** and **watch**: link the watch output
+to a Building Station on the same body, as a Level Sensor's to a tank (the link carries no signal; `CPart.Watch` names the station).
+- **Its screen** (panel source `station.remote`) is the station's own screen (`ConstructStation.Fill`: parts, links, hold, what it
+  waits for), titled **STATION n**: the station's number on the body, 1 up in part order, the same number its look line gives. Unlinked
+  it says how to link it; unpowered, "No power".
+- **The use key** at the desk opens that station's panel (pick a blueprint, cancel, release, repeat) as if at the station. The server
+  takes a Station Console that watches the station as reach for those (`ConstructStationConsole.ReachFrom`); handing it a part (Give)
+  still needs the station itself.
+- **Done** is on while the station's build is done (waiting to be driven out): wire it to a lamp or a horn.
+- Nothing new goes on the wire: the watch link is an ordinary data link, and the station's job reaches clients as before. The new part
+  file moved the part ids (protocol 473). Its Assembler recipe is the Line Console's, at the end of the list (`Assembling.Tail`).
+- Not yet: a console on another body (a link stays on its body), and naming a station (it is a number).
 
 ### Submodules (sub-blueprints, 2026-11-16)
 
@@ -1725,6 +2108,13 @@ Scripted machines that carry pieces (design: `docs/sandbox/design/arms-and-crane
 drawing `Source/Render/LifterRender.cs`, parts `Source/PartKit/Generators/LifterParts.cs`, `--gen-parts lifter_parts`). Nothing is
 simulated: a carried piece moves on a path worked out from the move's ends on every peer, and passes through everything.
 
+**The fixed arms went (2026-11-24, arm kit part 4).** The tier arms (Loader to Plasma), the Heavy, Shipyard and Long arms and the Module Fitter S
+are kit presets now (`ArmKitParts`, "Kit Loader Arm" and on; the Zero Day works' Heavy is a Kit Heavy Arm XL, booms 80 cm longer, so it
+reaches its jobs from 3 m over). Their part files and Assembler rows are gone (`AssemblingTable.Removed`, mark `asm-rows-2026-11-24-arms`:
+an old choice of one builds an Arm Core). A saved one loads as its preset, shoulder where its shoulder was, bottom on its floor
+(`ArmKitMigrate.Restand`). The yard's two north arms stand their folded 30 m masts under the yard crane's rail, raised to 32 m
+(`YardMasts` 16), south of the shed's last truss (the 4 m bay at z -197 went: `TrussSouth`). The table below is the old arms', for reading old notes.
+
 **The Loader Arm** stands beside a Building Station and is one more pair of hands: when idle and powered it asks the stations
 building in its reach for a step it can fit (the part's middle in reach, the part within its payload and size, its kind in the
 hold), takes the part out of the hold, carries it up, round its base and down, and fits it with the station's own fit. A world fits
@@ -1739,14 +2129,35 @@ inverse kinematics from the hand (`ArmIk.Solve`), in the tier's colours (`lifter
 | 3 | Industrial Loader Arm | 1.5 to 6 m | 2 t | 1.5 by 6 m | 6 m/s | 0.45 s | 1.9 kW |
 | 4 | Military Loader Arm | 2 to 8 m | 4 t | 2.0 by 8 m | 9 m/s | 0.3 s | 3.4 kW |
 | 5 | Plasma Loader Arm | 2.5 to 10 m | 8 t | 2.5 by 10 m | 12 m/s | 0.2 s | 5.8 kW |
+| big | Heavy Loader Arm | 3 to 14 m | 16 t | 6 by 16 m | 10 m/s | 0.3 s | 12 kW |
+| big | Shipyard Loader Arm | 3.5 to 18 m | 24 t | 10 by 24 m | 9 m/s | 0.4 s | 20 kW |
+| big | Long Loader Arm | 3 to 14 m | 6 t | 4 by 16 m | 10 m/s | 0.3 s | 8 kW |
 
 Each tier grows by the machine tiers' size (x1 to x2.5) and has its look: a rusty derrick on timber props, blue cast iron with
 cream trim, a yellow hydraulic arm with its power pack, olive armour with sandbags, a dark rounded drum with a glowing ring.
-Recipes come from the Assembling generator's rule: Gear Sets at tier 1, Servo Motors from 2, a Control Unit from 3.
+Recipes come from the Assembling generator's rule: Gear Sets at tier 1, Servo Motors from 2, 2 Circuit Boards (once a Control Unit) from 3.
+
+**The big arms** (Sean, 2026-11-24: arms that carry a shipyard's pieces from the line pads straight into its building bay;
+`LifterParts.BigArms`, folder `Lifters/BigArms`) are past the tiers: a 3.5 m square pedestal (14 cells, `"centre -y"` stands it
+by its middle; the Long arm's is 2 m, the Industrial's, for a narrow strip between two bays) with the Industrial look (yellow, hydraulic) scaled up, the shoulder 4.6 and 6.5 m up and the links 3.5 and 5 times
+the tier-1 arm's (the drawing scales by `Upper / 2.3`; the lifter key's `"housing"` keeps the drawn housing and counterweight to the
+pedestal's size, so they turn within 1.6 m of its middle). Their screens and the station's Fitters line name them by the part's name
+("Shipyard"), not by their machine tier (5). They carry the hull pieces, decks and keel bands a Plasma arm can't (the Zero Day frigate's run
+to 14 t and 22 m), and work as every arm does: a piece on a pad or a run's end in reach goes straight to a ready step
+(`ConstructLifterDirect.cs`), and the station's offers give them steps whose part lies on a pad they reach. Their Assembling rows
+are the last in the table (`AfterCloche`).
+
+`--station-check SITE --build NAME --seconds 3 --reach` reports, for every arm by a station's bay: the steps of the build it can fit
+(size, payload and reach at the part's middle with its wrist lift), whether it reaches the hold, and how much of each pad's deck
+(the station's own pick pads and any pad within 30 m of the bay) is in its reach; then each pad's cover by any arm, and the steps no
+arm fits with the reason.
 
 - **Settings** (configure tool, group Lifter): **Works** (Auto, Station only, Carry only, Off; carrying between machines comes in a
   later phase, so Carry only and Off keep it from station work) and **Carry height** (m over the higher end of a move before it
-  turns; capped so the arm never stretches straight).
+  turns; capped so the arm never stretches straight). A loaded carry goes higher when something stands in its way: the server
+  looks along the arc the piece makes round the base (its footprint as it turns) for the tallest box under the arm's highest carry
+  and lifts the piece 0.3 m over it, as a crane does over its straight run (`ConstructLifterClear.cs`, 2026-11-24, for the big arms'
+  17 m decks); what stands taller than the arm can reach is passed through.
 - **Ports**: in **Run** (a wire held low keeps it from starting a move); out **Busy** (a move runs), **Alarm** (it holds a piece
   nothing takes), **Moved** (parts it fitted since the world loaded).
 - **Looking at it**: the look line says what it does or waits on ("fitting a Wheel Hub to the Buggy, step 12 of 26", "waiting:
@@ -1828,7 +2239,13 @@ logistics map's node to it, and `ConstructPads.RackDef` gives every tile the rec
 capped at `CStore.MaxPerKind`), so packing, drawing and lifters read the same places from any tile. Lists of stores (racks, lifter
 points, stock targets, the dock's fill) skip the other tiles. The stack is 1 m with no mast, and 2 m more for each Mast Block on the
 tallest column stood on the rectangle; the hold sits inside the kerb and the corner posts, but a mast in the middle of a pad stands in
-its hold. The kerb, its white in bands and the three in ports (-z, -x, +x; +z is the implicit Piece out) are seams, so a pad shows
+its hold. A pad lies flat and open, so one piece wider than its hold may use it to its tiles' edges, and with no mast on it one piece
+of any height lies there alone (`ConstructRackPack.Fit`; Sean, 2026-11-26: Works II's keel Hull Sections, 3.83 m wide and 2 m tall,
+sat on a Laser Cutter's bed for good, as the 4 m lay-by pad it rolls onto could never hold them). Pieces on a pad lie side by side
+as well as along it (`ConstructRackPack.PadPlace`; Sean, 2026-11-27: a 9.5 m deck took a whole 20 m row of Works II's main station
+pad, centred, and the hull piece the station wanted next sat half on the pad for good): a new column goes in the first free spot by
+its near end, then across, its stacks covering at most half the pad's width; with no spot free the pad's columns (24 at most) are
+laid out again, largest first, and nothing moves unless they all fit. Each column's place across and width go on the wire. The kerb, its white in bands and the three in ports (-z, -x, +x; +z is the implicit Piece out) are seams, so a pad shows
 them only on its open edges. A **Rack Side** is drawn only: a 2 m fence of bars welded to a tile's side; sides end to end show one post
 at each joint (`"seamSame"`: a part's seams hide on faces welded to its own kind, `MachineBlocks.SeamSame`). A tile's own store
 holds nothing while it is in a bigger pad; pieces it held from before it joined show again if it is split off. Not yet: the showcases'
@@ -1838,13 +2255,13 @@ Piece Racks and Lay-down Pads aren't swapped for tiles, and the old rack parts s
 Roller Tile is a 2 m bed of powered rollers with its tops at the bed machines' work height (1 m, as an Out Table's), going its +z way.
 Tiles welded together are one **run** (`machineBlock` family `roller`, seeded as Pad Tiles are; all turned one way): the largest full
 rectangle holding the lowest-index tile. A run is one ordinary conveyor link along its middle, as wide as its tiles across (6 tiles,
-12 m, at most), from its -z end to its +z end, which the server lays and lays again after any rebuild that changes it
+12 m, at most) and 30 cm more, since a piece may overhang its rollers a little (`RollerRuns.OverhangCm`: a one-tile run carries 2.3 m), from its -z end to its +z end, which the server lays and lays again after any rebuild that changes it
 (`RollerRuns.Sync` on the conveyor step; `IsRun`: a link of two nodes, both on Roller Tiles), so riders, saves and the wire are a
 conveyor's and pieces ride at `ConstructConveyor.Speed`. It starts at what is butted on its in end (an Out Table gives its machine's
 out table, which the former or cutter hands its piece to; a Run-out Table gives its Extruder's Piece out, "Extrusion" above; a Turntable Tile; a Pad Tile's Piece out; any conveyor out port there) or at
 its own first tile's **Run start** port, and ends at what is butted on its out end (a machine's or a pad's Piece in, a Turntable Tile, a Panel Former's or Laser
 Cutter's bed: its Core's Bed in, "Extrusion" above) or at its last tile's **Run end**, where pieces wait at the end for a crane, or go on along a conveyor linked from the tile's
-**Piece out**. A conveyor linked into any tile's **Piece in** puts its pieces on the run at its start (`ConstructConveyor.Pass`, `RollerRuns.RunOf`). A run butted on another run's tile doesn't join it: crossing runs meet at a Turntable Tile. Tiles on a freeform weld make no run, and a body keeps at most 128 runs laid. A run an even number of tiles wide
+**Piece out**. A conveyor linked into any tile's **Piece in** puts its pieces on the run at its start (`ConstructConveyor.Pass`, `RollerRuns.RunOf`). A run butted on another run's tile doesn't join it: crossing runs meet at a Turntable Tile. Tiles on a freeform weld make no run, and a body keeps at most 128 runs laid. **Tiles set down together are one body** (Sean, 2026-11-25): a Roller Tile or Turntable Tile set down on the ground within a metre of a still body's tile squares up so a free side socket meets it (`ConstructPlace.TileSnap`, the ghost and the server alike; the look line says "Joins the tiles beside it"), and when it is done it is welded into every body whose tile it touches, as F with the attach tool would (`ConstructEdits.JoinTiles`: the bigger body stays; only bodies the player may join). One welded onto a body that touches another body's tile joins that too. Tiles already apart in a save stay apart until joined with F. A run an even number of tiles wide
 uses the `+x` twins of the run ports, on the line between its middle tiles. Tiles have sockets at 0.5 m (an Out Table's) and at 0.1 m
 (a Pad Tile's), so a run welds to either. The rollers turn while a piece is on the run (`RollerRuns.Moving`). The **Turntable Tile** is
 a junction: a run ending in it passes its pieces in turn to the runs that start at it, never back out the side they came in, turned
@@ -1855,7 +2272,20 @@ reads its next hop, never back out the side the piece came in; while that way is
 a piece with none, or with no way from here, goes each way in turn as before, and a turntable never sets a piece off the line, holds
 it stuck or has an Alarm. Hall Bay has a line: a Pad Tile, two tiles, a turntable, then one tile north into the big pad and one
 tile east into a one-tile pad (`logi spawn 3` sends three Gear Sets along it; `logi dest Pad Tile@<tile>` gives every rider that
-pad as its destination). Not yet: a run doesn't carry a person along.
+pad as its destination). **Turntable fields** (2026-11-26, Zero Day Works II's narrow lines): Turntable Tiles butted side by side, level, are a
+field. A run that ends in a tile of a field with no way on from it is carried across, along the field's rows and columns, to the nearest tile
+of the same field that a run or a link starts from: one conveyor from tile to tile through each turn, laid by the server as a run's is
+(`RollerRuns.SyncCrossings`, `IsCrossing`; out of the first tile's face it leaves by, into the last tile's face it comes in by) and matched
+again after each rebuild; the log says "a turntable field carries pieces from tile A to tile B". Before, a piece waited for ever on the
+first tile. A crossing whose exit tile hands on only to a short run (under 4 cells) into a bed's Bed in ends in that bed instead, from
+the exit tile's middle, so a piece leaves the field sideways straight onto the Panel Former beside it. **Side beds:** a run with nothing
+butted on its out end and a bed lying along its long side (two rows or more, its Bed in on that side, not the machine it comes from)
+ends in that bed (`RollerRuns.SideBed`), at the bed's point along the run: the narrow lines' 2 m strip between a former's Out Tables and
+its Laser Cutter hands each piece sideways onto the cutter. **Transfer tables (2026-11-27, Sean: "weird transfer table routing"):** a
+crossing into a bed goes on from the tile it comes in on the way its in-run comes, to the field tile level with the bed's middle, then
+straight across onto the bed (`RollerRuns.StraightIntoBed`), never turning through the field's tiles; on a run or a crossing a piece
+keeps facing the way of its first segment and slides sideways at the turn (`ConstructConveyor.Pose`), as a transfer table's rollers carry
+it; and a crossing is drawn as its tiles, never as a belt (`RouteRender`, as runs). Not yet: a run doesn't carry a person along.
 
 **Hand orders** (phase 7, `ConstructLifterOrders.cs`, the panel `UI/UiLifter.cs`; notes `lifters-phase7-notes.md`). F on an arm, or
 on a crane's cabinet from anywhere on the floor under its rails, opens its panel: its points in reach with what each pick point holds
@@ -1924,19 +2354,48 @@ it; its size and mass as packed), so a Hall Crane can set one on a pad. `--pack-
 different orders and turns go in as one kind, a damaged one is refused, one taken out is its group again. Not yet: arms and cranes
 carrying a group by order (only the cab does), and a stock target naming a packed kind.
 
+### Arm kit (2026-11-24, part 1)
+
+A modular loader arm built from pieces (Sean's design page "Design modular loader arms"). Code: `Source/Constructs/ArmKit.cs` (the spec), `Source/Render/ArmKitRender.cs` (the posed chain), the generator `Source/PartKit/Generators/ArmKitParts.cs` (`--gen-parts arm_kit`) and the Arm die in `PressParts.cs`.
+
+- **Arm Core**: a 2 m block (lifter `"kit": true`) with its screen on +x, the slewing bearing on top. Its "chain" socket takes the chain: shoulder **Arm Joint**, upper **Arm Boom**, elbow Joint, fore Boom, **Arm Wrist**, **Pad Clamp**, each on the one before's "tip" by its own "base". **Arm Counterweights** chain from its "weight" socket (-x) through their "back"; **Arm Drive Packs** bolt on its and its **Arm Pedestals'** +z and -z sides; Pedestals stack under it (at most 4 Pedestals, 4 Counterweights, 8 Packs, reach 32 m).
+- Every piece but the Core and the Pedestal is pressed to order on the **Arm die** (like bodies of the catalogue pieces: `Pressed Part (arm.boom hollow 40x40x400 steel)`), so its size is the order's. Its numbers come from its size: a joint's moment 1443 a^3 kN m, a boom's from its tube section at 160 MPa, a counterweight by its volume of steel on a 3.25 m lever, a Pack 3 kW a metre of height, the Core 2 kW and a 1,500 kN m bearing, a Pad Clamp's own limit by its width. (The design page's route was Extruder, Cutter and End die; one press die per piece keeps orders to one machine.)
+- **Load chart**: P(r) = min((T_sh - M_arm)/(g r), (T_el - M_fore)/(g (r - x_el)), (T_bear - M_arm)/(g r), P_head) at four radii; the payload is the chart at full reach, and the look line names the piece that sets it. **Speed**: v = v_cap min(1, kW / (0.8 kW/t (m_arm + m_load))), v_cap = 10 / (1 + joint side).
+- **Mast and fold-out**: the chain stands straight up on the Core as it is built (plain parts). Once it is a whole arm its chain pieces are drawn posed by LifterRender (no collider, left out of the merged batch) and, with power, it folds out over 6 s (`LiftWhy.Folding`) before it works; an idle arm without power folds back. Both peers step the fold (`CLift.Fold`, never sent). A chain that isn't whole says what to fit next (`LiftWhy.ArmChain`, its look line).
+- **Presets**: blueprints Bench Arm, Line Arm, Heavy Arm and Yard Arm. `--arm-kit [NAME,...]` builds them headless and prints each Core's chain, chart, speed and power.
+- To come: heads and the Head Stand (part 2), the Knuckle and Rail Carriage (part 3), then every fixed arm replaced (part 4).
+
 ## Bake Oven and baked parts (2026-11-21)
 
-The Bake Oven (`ConstructBakeOven.cs`, design page drawing 19) is an Oven Core, the Oven Bed Blocks welded beside it and a Mast Block
-column on each corner of the bed. A welded group set on the bed bakes into one part, or a baked part un-bakes back into its subparts
-(the Core's Mode setting: Bake or Un-bake). The code is `BakedParts.cs`.
+The Bake Oven (`ConstructBakeOven.cs`, design page drawing 19) is a roller hearth tunnel (Sean, 2026-11-24: the Bake Oven Lab's
+tunnel with swing doors): a Recuperator Core (the Oven Core's part, still named "Bake Oven") and the Oven Bed Blocks welded beside it.
+Masts are gone. A welded group rolled or set on the hearth bakes into one part, or a baked part un-bakes back into its subparts (the
+Core's Mode setting: Bake or Un-bake). The code is `BakedParts.cs`; the looks are `BakeOvenRender.cs`.
 
-- **The cycle.** With power, the group on the clear cells, settled and under the hood, the hood drops, the bed heats (2 s a subpart times
-  12 over the bed's blocks), it cools and lifts. The bake or un-bake happens at the end of the heat. The screen then reads "Done: lift it
-  off" until the new body leaves the bed (or the mode is turned). Anyone under the hood is crushed or burned.
+- **The tunnel.** Its Roller Tile runs lay it (Sean, 2026-11-28: a Core may stand anywhere round its bed, so a layout puts it where
+  nothing else needs the floor): a run whose line meets one end of the bed heading along it makes that end the way in, else a run that
+  leaves one end makes that end the way out (`ConstructRollOut.OvenWays`, at the rebuild, into `CMachineAsm.OvenWay`; the first run in
+  link order wins, runs along the way the Core's place would give first: a run onto the bed's side turns the tunnel only when no run meets an end that way). An oven with no run in or out falls back to its Core's place: the tunnel runs along the bed's edge the Core stands
+  beside, its in end the end nearer the Core. `--station-check` prints each oven's way ("tunnel laid by its runs", its way out). `ConstructBakeOven.Bed`
+  gives its frame (`ToCore`: x across, z along from the in end, y up from the foot; a turn about y, never a mirror): 0.4 m walls on the
+  bed's outer cells, a swing door zone 0.45 m deep at each end, the hearth's roll line at 1.0 m (`rollTop`, an Out Table's work height:
+  the Bed Block is solid to it, so a kit rests on the rollers) and a clear height from the Core's Tunnel height setting (1.5 to 12 m,
+  default 3). A group must lie wholly in the clear box (`Overhang`) and under the roof (`TooTall`). Looks: hearth rollers, ribbon windows
+  on both walls, radiant tubes, burner boxes and flues, a fill glow in the chamber while it heats (no lamps), two swing leaves at each
+  end that open outward, and the Core's drums, blower and a duct to the tunnel wall.
+- **The cycle.** With power and the group settled in the tunnel, the doors swing shut (3 s, `doorSeconds`), it heats (2 s a subpart
+  times 12 over the bed's blocks, at least 0.5 s a subpart), cools 3 s and the doors swing open. The bake or un-bake happens at the end
+  of the heat. A person in a door's swing is hit, one in the tunnel while it heats or cools is burned. Phase and stall bytes are the old
+  ones (Drop is doors shutting, Lift doors opening), so saves and the wire are unchanged.
+- **Roll-out.** A Roller Tile run butted on the tunnel's out end (its line over the bed past the tunnel's middle: `OutRunOf`) is the
+  oven's way out: when the doors are open the baked body is lifted onto the run's line if it lies lower, rolls along the run and is let
+  go at its end, or short of the first part of the site in its way (a pad's masts; a pad whose deck is under it is rolled over), once per
+  body (`ConstructWorld.OvenRolled`). Lifters leave a body in the tunnel alone while the oven has a way out (`ConstructBakeOven.Keeps`);
+  with none, a crane or an arm lifts it off as before. The screen reads "Done: roll it out".
 - **What bakes.** Plain structure only: frames, panels and foundations, part files and run-time parts alike (formed skins, pressed slabs,
   extrusions, hull sections, other baked parts), on the body or on freeform welds at a grid turn. Module Socket plates are never baked:
   they stay real parts beside the baked one. A part that works, moves or holds, a joint, a weld at an angle, or more than 256 boxes in all
-  is refused before the hood drops ("Can't bake that"; the oven verb and the log say which part). Un-bake takes a body of one baked part
+  is refused before the doors shut ("Can't bake that"; the oven verb and the log say which part). Un-bake takes a body of one baked part
   and its plates ("Not a baked part" otherwise).
 - **The part.** `Baked (#hash)`: every subpart's boxes turned and moved to its place, with its paint and finish drawn in (a shaped box
   keeps its subpart's turn in `CPartBox.Turn`), so armour stays where the slabs were; the subparts' sockets less the pairs that met inside
@@ -1953,6 +2412,37 @@ column on each corner of the bed. A welded group set on the bed bakes into one p
   `oven mode bake|unbake` turns the setting.
 - **Not yet.** The no-collide socket hole on a baked part (hull-dress.md) and a Piece out conveyor. Baking by order: [Bake kits](#bake-kits).
 
+### Arm kit heads and the Head Stand (2026-11-24, part 2)
+
+Five more heads go on a Wrist's tip by their "base" socket, each pressed to size on the Arm die (`arm.spreader`, `arm.vacuum`, `arm.magnet`, `arm.fork`, `arm.fitter`). A head's width (its x size) gives the Pad Clamp's rating (`ArmKit.HeadRating`) times its kind's factor, and its kind says what it takes by shape (`ArmKit.Fits`, sides a >= b >= c, w the width):
+
+| Head | Factor | Takes |
+| --- | --- | --- |
+| Pad Clamp | 1 | b <= 1.5 w |
+| Spreader | 1.2 | a >= 2 m and b <= 3 w |
+| Vacuum Head | 0.4 | c <= a / 10 and b <= 6 w |
+| Magnet Head | 0.8 | steel or iron, b <= 3 w |
+| Fork | 1.5 | a <= 3 w |
+| Fitter Head | 1 | as a clamp; an arm built with one fits modules as a Module Fitter |
+
+A **Head Stand** (catalogue part, one Assembling row) holds three spares on its `slot0..2` sockets; it stands on the floor or bolts on a Core's or Pedestal's side by its `mount` socket. Every spare on a stand of the same body whose slot is in the arm's reach joins its heads (`ArmSpec.Heads`: its own first, then the spares, at most 8). The Core's **Head** setting (`CfgKey.ArmHead`, which took the retired `Stations` byte) is a choice: Own, or a head kind (`ArmKit.HeadKinds`; its own head if it is that kind, else the first spare of it, else its own). It saves the kind, never a place in the list, so adding or taking away a stand can't change the head an arm wears after a reload; the chart and payload are the chain's held to that head's rating (`ArmKit.Mount`). A carry asks `Carries` whether any head takes the piece; at its start (`Approach`) the arm keeps the mounted head if it fits, else puts on the strongest that does (`SwapFor`): the setting changes, the body goes to clients, and the move waits `SwapTicks` (2.5 s) while the hand goes to the stand and back. Clients draw the swap from the setting changing (`LifterRender.HeadSwap`): the hand goes to the slot, the heads change places at half way, and the spares are drawn on their slots by `ArmKitRender`. The **Line Arm Heads** preset is a Line Arm with a stand of a Spreader, a Vacuum Head and a Fork.
+
+Not yet: a spare on a stand has no collider while it belongs to an arm (as the chain); two spares of one kind are told apart by their order on the body; and a swap between two spares shows the arm's own head on the first spare's slot until it ends.
+
+### Arm kit Knuckle and Rail Carriage (2026-11-24, part 3)
+
+An **Arm Knuckle** (pressed on the Arm die, `arm.knuckle`) goes on the forearm's tip, then a drop Boom, then the Wrist. The forearm runs to the knuckle's middle and the drop hangs plumb from there whatever the arm does (`ArmSpec.Drop`, at most `ArmKit.MaxDrop`), so the hand reaches down into a bay over a wall without losing reach: the two-link solve ends the drop over the hand (`ArmIk.Solve` adds `LifterDef.Drop` to the wrist's lift), `InReach` measures the wrist that much higher, and the arm's `Down` grows by it. The knuckle and drop are hand weight on the chart, and the elbow's limit is held to a tenth of the knuckle's moment over the drop. Drawn up the mast as it stands, plumb once it folds out (`ArmKitRender`).
+
+A **Rail Carriage** (catalogue part, one Assembling row) goes under the Core or its lowest Pedestal, on a Small crane rail (Crane Rail Small 1 m sections end to end) lying along the Core's z. Its run is the rail under its middle (`ArmKit.Carry`, the cranes' `Run`), less half its length at each end (`SlideLo`, `SlideHi`). The arm's shoulder runs along its z with the hand, the same on every peer from the hand alone (`ConstructLifters.Slide`: level with the hand, held to the rail, stepped back when that would put the hand inside its nearest reach), so nothing is sent. Reach checks measure from there; the distance cuts that skip far machines add `LifterDef.Travel`. The Core, its Pedestals, the carriage, its Counterweights and Drive Packs are drawn where it runs (`ArmSpec.Carried`, its wheels roll), left out of the body's batches (`ArmKit.Drawn`). Their collider leaves run with it (`ArmKit.Track` on each peer, from the hand: the server's lifter step and a client's drawing; `Construct.ArmSlideLeaves` moves them by `ConstructCollider.MovePart` once it has gone 2 cm, and a collider rebuild puts them home), and the Core's screen is drawn where it is (`ArmKit.Shift`). The parts themselves keep their places, so saves, links and the part tree stay as built; `--arm-kit` runs a carriage 3 m and back and reads its Core's leaves. The presets **Knuckle Arm** and **Rail Arm** (a Line Arm on 24 m of rail) show both.
+
+Not yet: building onto a riding part while it is away uses its built place (the part tree); an idle arm comes back to its rest point, which is where it was built.
+
+### Arm kit: the fixed arms (2026-11-24, part 4, first step)
+
+Each fixed arm has a kit preset built to at least its reach and its load at full reach (`ArmKitMigrate.Map`; numbers from `--arm-kit`): Kit Loader Arm (4.0 m, 603 kg), Kit Workshop Arm (5.1 m, 1.6 t), Kit Industrial Arm (6.1 m, 2.1 t), Kit Military Arm (8.2 m, 6.9 t), Kit Plasma Arm (10.2 m, 14.1 t), Kit Long Arm (14.4 m, 13.8 t, 1 pedestal), Kit Heavy Arm (14.2 m, 16.4 t, 1 pedestal), Kit Shipyard Arm (18.4 m, 25.7 t, 2 pedestals) and Kit Module Fitter (8.6 m, 20.8 t, a Fitter Head). `--arm-swap-check [BLUEPRINT,...]` (to callofslop.log) says, for each fixed arm in a blueprint, whether its preset fits where it stands: its Core's bottom on the arm's, centred and turned as it is, every part but the chain, and the mast as it stands unpowered, against every part rising over its floor. On 2026-11-24 16 of the 24 placed arms fit; 8 don't (two Long arms' Drive Packs meet a Building Station, one's Counterweights a Mast Block, five Shipyard arms' Counterweights meet Mast Blocks and two of their masts the yard's crane rails and roof, the Production Showcase's Core a Long Piece Rack). Those 8 stay fixed arms, as does the Heavy arm at (63, -118) by line D, whose kit mast would stand in the Ore Bunker's chute to the Assembler; the other 15 are kit presets now (`ZeroDayWorks.Arm`: the preset's Core on the whole metre of floor nearest the fixed arm's shoulder; the Submodule Yard's on the foundation's top23, 0.18 m off). Moving saves and deleting the fixed arms wait on Sean's call on the 9 (factory layout is his); the fixed parts keep loading till then.
+
+**Big pieces (Sean, 2026-11-24: "allow the arms to take bigger pieces ... not a constant bellyache"):** a kit arm takes a piece whose middle side is up to 0.55 of its reach (to 12 m) and whose longest is up to 1.35 times its reach (to 32 m) (`ArmKit.PieceAcross`, `PieceLong`). `ArmKit.HeadFor` first picks a head whose own grip suits the piece (the swap goes to it), and failing that any head that holds the mass, the piece within those sizes. So every preset carries every part of the Zero Day Frigate its fixed arm did (`--arm-swap-carry [BLUEPRINT]`: the parts a fixed arm carries and its preset doesn't), and the yard's swapped Shipyard arms fit as many of the frigate's steps as the fixed ones or more (`--station-check "Zero Day Works" --build "Zero Day Frigate" --reach`).
+
 ### Roll-out and roll-in (2026-11-23)
 
 Sean: "The oven should allow parts coming in to be rolled directly into it. Also, the construction station should be able to roll out,
@@ -1966,9 +2456,9 @@ so it can push pieces it's finished constructing out into the conveying system."
   next build once the bay is clear, as before. Sub-jobs (their main station takes them) and Dress jobs never roll; a station tries once
   a build (`StationJob.RolledBody`), so a body that can't roll stays for a crane or its driver.
 - **An oven's way in.** A run whose line, run on 0.3 m past its last tile, meets a Bake Oven's bed is taken by that oven
-  (`ConstructRollOut.OvenOf`). A body rolling along it waits at the run's end until the bed is empty with its hood up and no other kit is
+  (`ConstructRollOut.OvenOf`). A body rolling along it waits at the run's end until the bed is empty with its doors open and no other kit is
   bound there, then goes on onto the bed's middle as a crane sets a kit (`ConstructBakeOven.Landing`, a quarter turn if that is what
-  fits the clear cells), turning as it goes, and is let go; the oven bakes it. A kit for an oven's order whose station's way out leads to
+  fits the clear cells; a kit too tall standing is laid on its side, as the Zero Day Stern's 9.3 m ring lies 4.5 m in a 6 m tunnel), turning as it goes, and is let go; the oven bakes it. A kit for an oven's order whose station's way out leads to
   that oven rolls (the oven's `Kits` leaves it to the station rather than calling a lifter), and the oven counts it as on its way
   (`OvenKits`) from the start of the roll. A piece riding a run the oven takes, waiting at its end while the bed is empty, comes off as
   a loose body and rolls onto the bed the same way (`RiderOnto`), so a baked part can be sent in to be un-baked.
@@ -1983,7 +2473,10 @@ so it can push pieces it's finished constructing out into the conveying system."
   its oven's bed, beside the oven's Core): the kit rolled out of the bay (7.4 s), onto the bed and baked at 40.5 s, no crane. The works
   doesn't lay that tile: line C's oven Core stands in that row, so the kit passes through it (a layout matter for the works' threads).
 - **Not yet.** A body going on through a Turntable Tile to another run; the rollers turning under a rolling body (they turn for riders
-  only); a lifter putting a body on a run; the oven rolling its baked part out.
+  only); a lifter putting a body on a run. The oven's roll-out is in [Bake Oven and baked parts](#bake-oven-and-baked-parts-2026-11-21).
+- **The works (2026-11-24).** Each of the Zero Day works' four ovens (lines A to D) has an in run from its station's bay and an out run
+  from the tunnel's far end. Tried headless: lines A and B (`--oven-at 7,-147` / `21,-147`, a Lower Aft Wall) and C (`39,-160`, the
+  Upper Deck Aft) roll in, bake and roll out onto their store pads (`--after 40` keeps the run going after the part is made).
 
 ### Bake kits (2026-11-23)
 
@@ -2010,6 +2503,15 @@ made that way. Code: `BakeKits.cs` (the kits and their match), `ConstructBakeOve
   off the bed (the bed is the oven's Out point, as a block Assembler's is) to whoever wants it, or to storage. Once a second an oven, at
   its 10 Hz step; the kit on the hook is the world's (`OvenKits`), not saved (a load mid-carry leaves the kit in the bay, carried again).
   The oven's queue note says what it waits for (no free station, no lifter reaches both, the kit doesn't fit the bed).
+- **Kits ahead (2026-11-27).** Sean: the hull lines waited for each piece to be baked before starting the next segment's pieces, while
+  the rovers are rarely the limit. A station whose builds roll along a run onto an oven's bed (Zero Day Works II) works ahead: once every
+  piece of the kit it builds is fitted, held or asked, it orders the pieces of the kit its oven bakes next (`ConstructBakeOven.NextKitFor`:
+  the queue's unit after every kit under way, on the bed, rolling to it and at its stations), and those orders outlive the kit's end; the
+  pieces queue on its pick pads as early pieces do (half the pad's floor). The oven starts that next kit at the station as soon as its bay
+  is clear, while it bakes (a kit rolling to a bed, or lying on one, no longer holds the bay: `ConstructStation.BayClearOf`). A
+  crane-fed station still takes one kit at a time. Code: `ConstructStationAhead.cs`. Headless Works II, 900 s: 16 hull pieces baked
+  before, 29 after. Sean then saw a line's Extruder still wait on its oven: the station orders the pieces of the next three kits
+  (`ConstructStation.AheadKits`), nearest first; 900 s: 34 baked, each big line's Extruder idle about 70 s instead of about 200.
 - **Trying it.** `--bake-kit [NAME;NAME...|all]` builds each kit from its blueprint and bakes it, then lays it at five other turns: it
   must come out as the part, at the turn, where the kit lay. `--station-check "Zero Day Works" --oven-order PART [--oven-at X,Z]
   [--kit-loose] [--kit-carry]` queues an order on a site's oven and runs it: `--kit-loose` sets the kit's pieces down in the station's
@@ -2029,7 +2531,10 @@ made that way. Code: `BakeKits.cs` (the kits and their match), `ConstructBakeOve
   orders go to the former. A formed skin meant for a station rides past the Laser Cutter as a deck's plate rides past the former: it
   rolls on across the cutter's bed to its pick run's end, where the bay crane lifts it (2026-11-23, rolling through; before, it
   waited at the cutter bed's edge: `ConstructConveyor.PastBed`; `RollerRuns.BedRunAt` also takes a
-  run onto a Lay-down Pad, where a skin too long for the pad or not its way waits at the pad's edge). Line C's store,
+  run onto a Lay-down Pad, where a skin too long for the pad or not its way waits at the pad's edge). A piece with no order's address
+  that no order of the cutter (or the Panel Former) takes rolls on across its bed the same way, onto its out run or its Out Table's pick
+  pad (Sean, 2026-11-26: a whole piece needing no cut sat on the cutter's bed for good; `ConstructConveyor.Deliver`'s `idle`; a former
+  sheared such a piece into its offcut bin before, and still does where nothing leads on). Line C's store,
   the kit station's and the yard station's pick pad, is 18 x 12 m turned East (its hold 17.7 m long across the bay, a deck 17.25 m) with
   two masts a corner (its stack 4 m: a lower deck is 3.25 m tall); a pad takes a part only along its own z. A 9000 s
   `--station-check "Zero Day Works" --build "Zero Day Frigate"` run (2026-11-23): the Keel bands and the decks made and baked on line C
@@ -2067,6 +2572,83 @@ made that way. Code: `BakeKits.cs` (the kits and their match), `ConstructBakeOve
   and Lower Fore Wall 3 on line B in 136 and 221 s, the Upper Deck Aft still on line C in 317 s (refused at A's oven); the yard's
   frigate order puts 16 walls on A's oven and 15 on B's.
 
+- **The rest of the hull (2026-11-26).** Sean: "hulls should almost always be made exclusively on extrusion lines". The hull pieces that
+  had no listed kit (the Bow, whose dressed skins pass one part's boxes, the Drive Collar, Spine 5, both Torpedo Bays and both upper
+  Ceilings) are box kits in BakeKits.json, the big ones on a `bigBed`; `--bake-kit` passes on each. A refusal that names a catalogue
+  part's maker says which (`WorkOrders.CatalogueMaker`: a Bake Oven, a Press or an Assembler), not "an Assembler's order" for all.
+- **On Zero Day Works II.** Each line's station takes the console of the first line that ends at its bay (nearest its Laser Cutter),
+  wired to every Extruder and Panel Former of the lines that end there (a former takes one input: only this console runs it); the main
+  station takes the press line's console, wired to every Bake Oven, Press and Assembler. Each oven's Core stands by its bed's up-flow
+  row, the tunnel's in end (Sean's card, 2026-11-26: the layout drew them at the out end; a small line's rover dock in the way slides
+  2 m along its bay). `--station-check` starts every stopped Line Console and prints each station's roll-out (into which oven's bed,
+  or why none). The frigate's bill there: every deck, wall, keel and hull piece an oven's order.
+- **Works II pick pads and presses (2026-11-26).** The big square stations' roller lay-bys are laid as Pad Tiles in the same cells
+  (Sean's card: "Swap them to Pad Tiles"), turned so a pad's z runs along the bay's side. A bed machine with no out conveyor hands to
+  the pick pad its Out Table butts (`ConstructConveyor.OutPad`): a Laser Cutter's cut part, and a piece rolling through its bed for a
+  station's order. An Extruder refuses an order longer than its conveyor out (the piece rides it whole and would wait as "conveyor
+  full"), and an oven's kit check asks only the machines its station's own Line Consoles run (`LineLacks`), so the small lines' ovens
+  refuse the 14.1 m wall kits and the long lines take them (Lower Aft Wall 1 baked end to end in 274 s). Each press starts with a die
+  (Housing, Bracket, Plate, Actuator; a blueprint can't shelve dies on a Die Rack), and the turntable each press line's run comes into
+  hands on through one Roller Tile into the press bed beside it (Sean's card: "Lay a short roller run"). Open: a pressed part drops
+  loose beside its press (no way on to the main station), the Actuator die's Motor Hinge needs Servo Motors no Assembler there makes,
+  and the two unfed presses and the Housing die's big blanks (too big for a 6 m bed) wait for a layout change.
+  `--station-check` tools: `--press-order PART --oven-at X,Z [--via-station]`, `--why "PART;..."`, `--near X0,Z0,X1,Z1`, `--nets`.
+- **Works II deep deck pads (2026-11-26).** A Lower Deck's sheet (9.5 x 10.2 m, riding lengthwise) never fitted the big stations'
+  4 m lay-by pads and sat on its cutter's bed. Sean chose "Move cutter lines 8 m out": the generator's `LinesOut` moves everything past
+  each big station's lay-by, within its bay's width (cutter, former, Extruder, bin, console, their runs), 8 m away from the bay, and
+  `DeepPads` fills the freed cells as more lay-by, so its pads are 12 m deep. The big line ovens (10 x 10 cells) clear 6 m
+  (`BigOvenClear`): a deck's kit stands 3.2 m tall, past the default 3 m tunnel.
+- **Works II press lines carry on to the main station (2026-11-26).** Sean: "Motors should be made in the presses if possible, 2
+  items pressed together", and fix the rest. What now happens:
+  - *Rolling through beds.* A low press bed and a block Assembler's bed pass a piece on when it isn't theirs
+    (`ConstructConveyor.RollsThrough`), as a Panel Former's does. Each has implicit `Bed in`/`Bed out` ports (`ConstructPorts`), and the
+    piece goes on unless a queued order or the current recipe uses it (`ConstructPress.Keeps`, `ConstructWorld.Keeps`). The logistics
+    reach walk counts those beds as passing. So the inner press is fed through the outer one, and a pressed part rolls on through the
+    Assembler and the row's tiles onto the station's pick pad.
+  - *The generator's changes.* The row's tiles face the station (`_towardStation`) and the pad's tiles lie along the row (`_padAlong`).
+    Each pad corner carries three Mast Blocks (6 m stack). A pad butting one of the station's own bay or dock blocks outside its bay
+    rectangle is one of its pick pads (`ConstructStationPads.ButtOff`).
+  - *Turntable runs.* A run from a Turntable Tile takes a piece up to half a tile longer than itself (`TurnOver`: the 5.65 m Housing blank).
+  - *Servo Motors.* The `actuator.servo` pattern presses a Servo Motor from a solid 20x20x35 steel blank with a Copper Coil in bay 2.
+    Its Assembler row is gone: rows mark `asm-rows-2026-11-26-servo`, and old choices of it become the Control Unit (the Circuit Board since rows mark `asm-rows-2026-11-28-control-unit`).
+  - *The Housing press.* It has a 4-row bed (3.6 m of daylight, for the Fuel Pump M and Drive Core M) and its Die Rack stands 2 m
+    further out. Both come from `ZeroDayWorks2.Revisions`, Sean's card answers laid over the lab's export.
+  - *Assemblers.* Every Works II Assembler carries a Power Coupling, a Servo Rack and a Coolant Loop. A big Assembler stands west of
+    the south-west pick pad (`BigAssembler`: 4 x 4 bed, three Mast Blocks a corner for 6 m clear, a Kit Long Arm onto the pad) for the
+    ladders, bulkhead doors, reactor, hatches, shower, Robot Shell Docks and ord racks.
+  - *Still open.* The Fuel Pump M's 2.2 m blank is wider than the 2 m roller runs to its press. The Button, Bakelite Switch, OR Gate,
+    Input Reader and Leg Pod Carriage XL have no maker. The Railgun is longer than any Assembler bed.
+  - *Jams on a shared row (2026-11-27).* A press whose bays are empty takes first a queued order whose blank is at its door
+    (`ConstructPress.DoorFirst`; a Loader Arm then swaps the die), so a blank for its next order never holds the head order's blanks
+    behind it. A rover station's early piece waits on its run only while nothing queues behind it; with others behind, it lies on the
+    pick pad while early pieces cover at most half its floor, each by its largest face (`ConstructStation.EarlyRoom`); a press looks at its door at most once a second and never passes a head whose blank waits at another of its doors.
+  - *Check tools.* `--station-check` adds `--floor-map X0,Z0,X1,Z1` (a 1 m map of the floor), Assembler and Extruder looks in
+    `--press-order`, and, for a loose piece, why each lifter near it does or doesn't take it (`ConstructLifters.OutWhy`).
+- **Works II lines all at once (2026-11-26).** Sean: "Have the other lines start production as well for pieces, like the side pieces
+  that come after the keel. Can be run in batches." The yard's rover station used to order only what its next step could take (the
+  keel), so one line ran; it now orders in batches (above, "The Core") and all four ovens start kits together, with every press and
+  Assembler taking orders; early parts wait on their runs, never on the yard's pick pads. Two faults on the narrow lines came out on the
+  way: their turntable fields had no way across (now crossings, "Roller Tiles" above), and their 10 x 3 Panel Formers had no bed (each
+  Core stood on the Out Table row, welded to Out Tables only; now by the up-flow row, as an oven's). Pieces now go sideways off the field
+  onto the former and off its strip onto the cutter ("Side beds" above), and the strip past each narrow cutter's Out Tables, which butts
+  the station's dock, is laid as Pad Tiles: the line's end pick pad (`ZeroDayWorks2.Lay`). The west narrow line ran end to end (Lower Aft
+  Wall 3 and 5 built and baked). **An oven refuses a kit its station's end pads can't hold:** for a rover station, a kit piece kind that
+  fits none of the pads its own lines' bed machines drop onto (followed down their out runs, a turntable field's crossing included), or
+  of all its pick pads when no line drops onto one, is refused with "fits none of the pick pads" (`ConstructBakeOven.PadLacks`), so the
+  kit goes to another oven: the 2.75 m plates of Lower Aft Wall 4 waited for ever at the east narrow cutter, whose strip is 2 m deep,
+  and now bake on a wide line. **Narrow lines 2 m out (2026-11-27, Sean's card):** most frigate walls have 3 m plates, so the narrow
+  lines (cutter, former, transfer table, Extruder and its bin) stand 2 m further from their station (`ZeroDayWorks2.NarrowOut`) and the
+  freed row is a second row of the end pad, 4 m deep (`NarrowStrip`); the east narrow line then baked Lower Aft Walls 4 and 6. The line
+  consoles pair with their own cutters as a whole (least total distance) and a line's station is the one nearest its cutter's middle:
+  paired nearest first, the big cutters' 8 m move gave a narrow console a big line's cutter and the main station lost its ovens (PR 681).
+  Still open: the Fuel Pump M's blank is too wide for its run.
+- **Works II control row (2026-11-26).** Sean: "all of the line consoles for this entire factory are sitting next to each other in a
+  line, so I can just walk through them all", on the open floor by the west gensets. Every Line Console stands in one row along z at
+  x -45 from z -38.5 south, a desk every 1.5 m, screens east to the walk by the gensets (`ZeroDayWorks2.ControlRow.cs`); which machines
+  and station each one runs is still worked out from where the layout puts it, so only the cables are longer. After a one-desk gap,
+  a Station Console for each Building Station (Station 1 to 5, in the order the consoles number them), its watch link over the works
+  at 10 m and up.
+
 ## Production Showcase
 
 One shipped blueprint, **Production Showcase** (`Constructs/Blueprints/ProductionShowcase.json`, group Production), with every machine
@@ -2080,6 +2662,9 @@ a step the rules refuse fails there with their reason. It reads the part files: 
   while its stock lasts), a Press with a Bracket Die, a Lay-down Pad. The crane takes each angle into the press's bay and each bracket
   to the pad (about 8 s a carry and 6 s back at its 1 m carry height; in a minute: two angles in, a bracket out) and takes hand orders at its
   cabinet. The whole blueprint is now 86 by 22 m.
+- **The Scrap Breaker corner** (2026-11-24): its own floor east of the station's (x 82 to 94, z 0 to -14), a Breaker Core facing the
+  front aisle with a 2 x 2 and a 1 x 1 of Shredder Blocks west of it (x8.25, a bin of 4,950) and its Chute out into a Materials Bin;
+  signs "drop wrecks on any square" and KEEP CLEAR. The whole blueprint is now 94 by 22 m ([The Scrap Breaker](#the-scrap-breaker)).
 - **The layout**, left to right as material flows, a 2 m walkway along the front and one behind the first row, every screen, status lamp
   and sign facing a walkway: **power** (a Small Genset on two Fuel Tanks, a Battery, the main Switch with a Charge Gauge); **stock**
   (Storage Volumes, each beside the machine it feeds); **refining** (Smelter on iron ore, Sawmill on wood, Foundry on metal and stone,
@@ -2178,3 +2763,215 @@ with the Runabout's blueprint, `WorksRunabout.json`, beside it). Notes, the mach
 - **Measured** (2026-11-14, host, creative, the window tool): Start to Done in under four minutes, 30 of 30 parts and 3 of 3 links; the
   server tick median 0.14 ms, worst 0.72 ms over the sampled frames while it built (`station measure`); the station's own step worst
   3.3 ms in one tick (its costing), 0.4 MB over the build. Notes: `docs/sandbox/design/showcase-new-notes.md`.
+
+### Retiring the Assembler (2026-11-28)
+
+Sean: "Wherever possible, I really want to get rid of the assembler as a machine in the game." The plan (Claude Doc "Retire the
+Assembler: migration plan", https://claude.ai/artifact/JFJcWdn8bwkVJfgoPhxtjN) moves every Assembler row to a press chain (items and
+components: a die gives a blank its working), a one-piece bake (a placed part of one solid box, baked from one extrusion on an oven with
+no station) or a station kit baked in an oven (its components fitted as kit pieces, rubber or concrete as sheet pieces where the recipe
+had them). Big parts are made as baked sub-assemblies on the smallest oven that holds them, so the work spreads over every oven size;
+only a part that can't be split (a railgun barrel) needs a bigger bed. The Assembler stays a fallback until the last phase.
+
+- **Phase 1.** No Gear Set in a gun or a thruster: the part kit's role map gives `gun` and `thruster` nothing, the hand
+  rows for receivers, the Mounted MG, the Shell Hoist and the AA Gun lost theirs, and the Receiver die's bay 2 takes none. Gear Sets
+  stay in drivetrain parts (gearboxes, differentials, shafts, hubs, axles, suspension, an Ordnance drum's turning gear). The Zero Day
+  Frigate's bill went from 326 Gear Sets to 4. The **Control Unit** row went: every rule and row that gave n Control Units gives 2n
+  Circuit Boards (`Assembling.Boards`, at most 20), the run-time Ordnance Rack's too (`AssembledParts`); rows mark
+  `asm-rows-2026-11-28-control-unit` moves an old Assembler's choice of it to the Bearing, the row before it. Loot's Control Units became Circuit
+  Boards.
+- **`--maker-report [--build NAME] [--out FILE]`** (`MakerRoutes.cs`): every Assembler row's route (press chain, one-piece bake,
+  station kit + bake, kit already, pressed already) and, for a placed part, the smallest oven that holds it whole (small 20 x 6 m, big
+  20 x 20 m, the largest bed a Core takes 32 x 16 m, or a bigger bed); with `--build`, a blueprint's Assembler-made parts by route and
+  oven, and its kit pieces by length. 2026-11-28: 433 press chain, 1,452 one-piece bake, 830 station kit, 70 kits already; the frigate's
+  76 Assembler-made kinds hold 429 kit pieces, 285 of them 2 m or shorter. With `--build` it also names the blueprint's press chain kinds.
+- **Phase 2 (this change; `PressParts.Phase2.cs`).** 62 rows left the Assembler for press presets, each pattern pressing its
+  catalogue part from one standard blank (the part's bounds on the 5 cm lattice, a slice of a bar for a disc) with the rest of its old
+  row in bay 2 as a kit of one kind, and `"presetsOnly"` (a stretched copy would keep its like's thrust, payload or sensing). Three new
+  dies, appended to the Die Lathe's list: the **Ring** (a Bearing from a bronze round, counts unchanged: the frigate still takes 101;
+  the Turbine Stage, bronze in bay 2), the **Bell** (a tube pressed on it is a thruster bell: the Thrust Chamber and nine ordnance motors
+  and thrusters) and the **Shell** (the four shells and 31 ordnance sections). New patterns on older dies: the **Lens** on the Plate die
+  (glass, now one of its materials), the **Field Coil** on the Cable die, the **Levite Core** on the Board die, and the Zero Day
+  frigate's small fittings (Bulkhead Light, Ammo Box and Container, Requisition Crate, Medicine Cabinet, Ship Toilet and Basin on the
+  Housing die; Fire Director, Long Range Sensor and Computer on the Control die; Turret and Driving Modules on the Button die). The
+  frigate's press chain kinds went from 14 to 3 (Server Rack: Boards and Looms; Robot Shell; MMU). Seats and Flight Couches lost their
+  Tyre Carcass (the role map gives `seat` nothing). Rows mark `asm-rows-2026-11-28-press-phase2`: the Bearing was the plain list's first
+  row, so its group and the groups of marks 3 and 2 that keyed on it stand at the list's start (an After of `""`), and an old choice of one of
+  them is no recipe; the other groups key on the row left before them. A stocked Die Wall takes the Ring after the Board; the survival
+  start kit carries a Ring Die. Left on the Assembler: rows with two kinds of part input (bay 2 takes one kit: Heat, Laser and Seeker
+  Heads, AA Sight, Glide Guidance Kit, Server Rack), assemblies (Robot Shell, MMU, Jetpack), the Thruster Jig rows (phase 4), and the
+  long tail of the press chain list (371 rows) not yet sorted die by die.
+- **Phase 3 (this change; `BakeKits.cs`, `ConstructBakeOvenOrders.cs`).** `BakeKits` is a rule, not a list: every placed part
+  (`PhysicsOnly`) with an Assembler row, no press preset and no tool block (phase 4 lifted that) is made from a box kit worked out from its own boxes
+  (`BakeKits.ByRule`, `Make`) and baked into the catalogue part (name, sockets, mass, job unchanged). BakeKits.json and
+  `Constructs/BakeKits/` still list kits by hand and win over the rule. The row stays in Assembling.json as the bill (costs, loot,
+  market, `--bill`). A rule kit is extruded in its row's main material where an Extruder takes it (else steel); a part drawn only by
+  detail and lathe shapes (wheels, domes, bombs) takes its hidden solid boxes. Its row's **components** (Bearings, Circuit Boards, Wiring
+  Looms...) are kit pieces laid in rows on the part's top face, and its **rubber or concrete**, where that isn't the kit's own
+  material, a 1 cm sheet piece over the top face (the Extruder now takes rubber: Extrusion.json's `materials`; it recycles and colours as
+  any rubber part). A kit is at most 193 pieces (one body's freeform welds) and one part's boxes. The kit stands on its biggest extrusion.
+  A part whose kit is **one extrusion** bakes alone (a one-piece bake, Sean: "Yes, skip the station"): the piece is unpainted, a lone
+  extrusion on a bed bakes when it is a known one-piece kit (`BakeKits.IsOnePieceKey`), and an oven whose head order is one orders the
+  piece of an Extruder whose conveyors reach a run the oven takes (`DirectExtruder`, `OnePieceFeed`, one or two pieces under way; the
+  reach walk counts such a run as the oven's way in) and the piece rolls off the run's end onto the bed; with no such Extruder the
+  one-step kit is built at a station as any other. A rule kit is matched by its oven's orders (its head, then its queue: rule kits are
+  too many to hash at a match's start). **Which oven:** an order goes to the smallest oven whose tunnel holds the kit
+  (`ConstructBakeOven.BedLacks` refuses the rest), by size class (MakerRoutes.Ovens): a bigger oven takes one only when every smaller
+  one that fits has `SpillAt` (4) more orders queued (`ConstructBakeOven.Rank`, used by a station's ask and by chains). **Assemblers:** the
+  Assembler stays a fallback until phase 6. A listed kit's part no Assembler builds, as before; a rule kit's part an Assembler refuses
+  only while a Bake Oven on its construct takes the order (`BakeKits.OvenServes`: `OrderRefusal`, the kit's pieces made on a station's
+  line, its tunnel big enough; asked quietly, with no text made, and kept in the world (`ConstructWorld.OvenServed`) a construct and part:
+  again when the body is rebuilt or every 2 s of `SealTick`, which both peers advance, staggered by the key, at most `ServeBudget` (8)
+  work-outs a quarter second; the log says once which way each part went), else its
+  row builds it (orders, chains, the catalogue, `MachineMakes`). A component a station asks for a bake kit it builds ranks Low at its
+  maker (`ConstructCrafting.AskRank`), so the fittings' Bearings never hold the ship's own pressed parts. **`--maker-report`** prints each baked part's tree (its
+  pieces, sub-kits and the oven each bakes on) and the work per oven size, whole kits against split ones: a kit too big for the small oven
+  is split along its boxes (`BakeKits.Split`: the gap along its longest side that leaves the smallest ovens) until each sub-kit fits it
+  or is one piece. 2026-11-28: 140 one-piece bakes, 2,104 station kits, 70 listed, 38 still Assembler (the tool rows); 326 parts split;
+  every baked part's subparts, whole 69% small oven, split 82%. With the Bake Oven XL (Sub-kits, below): 168 placed parts need the XL
+  whole, 93 fit no oven (83 of them past 50 m), and the report lists those (its oven column is now the hearth's, as the split's). The frigate: 1 one-piece and 46 station-kit kinds (its fittings carry
+  Circuit Boards or rubber), its oven work 96% small whole, 97% split. The split is built since 2026-11-28 ([Sub-kits](#sub-kits-2026-11-28)). `--bake-kit rule:N` checks every Nth rule kit. A one-piece kit's direct
+  feed needs an Extruder whose conveyor reaches a run into the oven, which no shipped works has yet. On Zero Day Works II (300 s,
+  `--station-check ... --build "Zero Day Frigate" --dies`) the frigate fitted 16 of 346 parts (main 17; the leg pod parts come off the presses in another
+  order): its kits with a rubber or concrete sheet (Lift, Retro and Drive Jets, Heavy RCS Thrusters, ladders, lockers) fall back to its
+  Assemblers, since no line's Extruder there is fed rubber; its doors and hatches go to the ovens. The works rebuild (phase 5) gives
+  them their lines. The
+  Railgun's 32.9 m kit fits no oven (it never fitted an Assembler bed either).
+- **Phase 4 (this change).** The 38 tool rows (Thruster Jig, Sewing Table). `BakeKits.ByRule` no longer leaves out a row with a
+  tool block: the 33 placed thruster rows (jets, lift fans, turbojets, rocket engines, solid boosters, repulsors, anti-grav generators,
+  the Medium, Large and Capital Decouplers) bake from rule kits, their Turbine Stages, Bearings, Thrust Chambers, Field Coils, Levite
+  Cores, Wiring Looms and Circuit Boards as kit pieces (6 to 61 pieces). The Medium, Large and Capital Lift Cells bake too: a steel
+  frame cored to the part's mass and a 1 cm **cloth sheet** over its top. The 20 kg Lift Cell is an item and stays the Sewing Table
+  Assembler's: an oven puts out a body and nothing yet takes a baked item into a store, so items stay off the rule. Cloth is never a
+  kit's own material (`MainMaterial` skips it): a placed rule part whose row takes cloth gets a cloth sheet, as rubber and concrete do
+  (the Bunk, the Space Suit Locker and the like; items such as the Seat and Tyre Carcass aren't rule kits). The Extruder takes cloth (Extrusion.json's `materials`: 267
+  units a cubic metre, the wing row's; it recycles and colours as cloth already did). The Thruster Jig's one item, the 10 kg
+  **Decoupler**, is a Button die pattern (a 50 x 10 x 50 cm steel plate, a Circuit Board in bay 2; `PressParts.Phase2.cs`, appended)
+  and its row left the list (`Assembling.PressedNow` takes a tool row whose part is pressed). No Bell die preset was added: every
+  other thruster row is a placed part. Rows mark `asm-rows-2026-11-28-tools-phase4` (mark 5): the Decoupler stood after the Capital
+  Rocket Engine, and an old choice of it builds the Medium Decoupler; an Assembler's queued Decoupler orders drop as phase 2's do
+  (every row is in the plain family now). Protocol 488. The tool rows stay in Assembling.json as the bill, and an Assembler with the
+  tool block stays the fallback where no oven on its construct serves (`OvenServes`), as for phase 3's kits; the Thruster Jig and
+  Sewing Table blocks still load (phase 6). `--maker-report`: 369 press chain, 165 one-piece bakes, 2,140 station kits, 70 listed,
+  3 still Assembler (the Lift Cell, and the Dibber Mid Deck and Roof, whose kits are past a part's boxes); 37 rows still name a tool.
+  **An Extruder serves a kit piece only if it can get the material** (`ConstructExtruder.Feeds`: its hopper holds it, or a chute from a
+  bin that does): an Extruder takes an order in any material its table lists, so an idle empty one made `OvenServes` say yes to a
+  cloth, rubber or concrete sheet nothing brings it, and the Assembler that could build the part refused it for good. The station
+  line check (`LineLacks`) and the one-piece feed (`DirectExtruder`) both ask it, so the Assembler fallback stands until the material comes. The capital
+  thrusters and the Capital Lift Cell (16 m) need a bigger bed. Works II's frigate: 17 of 346 in 300 s, as main (no tool row is in it).
+ - **Phase 5 (this change; `ZeroDayWorks2.NoAssembler.cs`, `ZeroDayWorks.NoAssembler.cs`).** The Zero Day Works lose their
+   Assemblers; nothing Sean placed moved. Works II: each press line's Assembler gives way to a third Press (Ring Die, Bearings) on a
+   2 x 3 low bed over the Assembler's cells and one free row, its Core on the one free cell beside it (a Press bed is low, so the line's
+   runs end on it and start off it, only with three rows across the line); its Run comes from the main station's console. The big
+   Assembler and its arm go. Works I: bay 3's block Assembler (and its Block Rack, Sewing Table Block and Thruster Jig) gives way to a
+   small Press with a Cable Die, belted into the small presses' join. Every kit line's Extruder is chuted from the copper, concrete,
+   rubber and (Works II only: Works I has none) cloth bins beside its steel, by way of its own bin (a straight drop near freeform welds
+   was refused, "a segment reaches at most 8 m"); Works II's electronics Extruders take bronze too (Bearing rounds). Works II's frigate:
+   16 and 19 of 346 in 300 s (main 16 to 19), 18 with the rows below. The frigate's last Assembler kinds moved too: the **Server Rack**,
+   **Robot Shell** and **Manned Manoeuvring Unit** are pressed (Housing die patterns appended at the die's end, a die both works carry;
+   `PressParts.Phase2.cs`; bay 2 takes one kit, so each is a steel box round its Circuit Boards, a Wiring Loom counted as one more Board
+   and the Robot Shell's copper and rubber dropped), their rows gone under rows mark 6 (protocol 492); a run-time **Ord Rack** or
+   **ordnance design** (AssembledParts) bakes from a kit by the rule (`BakeKits.IsMadeKind`: its boxes and its made recipe's components,
+   an ordnance round's sections among them; kept by its key, never its id), as a named oven order (`WorkOrder.IsMade`). The station
+   check's start report lists oven orders as "NOTHING MAKES" before the line's bins fill, though they queue and bake. A saved works keeps
+   its Assemblers (tools/MIGRATING.md).
+
+- **Phase 6 (this change: the machine retires, Sean's card, the recommended option).** The Assembler stays only for what no oven
+  (the Bake Oven XL included) and no press makes: `BakeKits.OffAssembler` (worked out once a part, either peer) is true for a part with a
+  press preset (whether or not it keeps a row: the Differential, the Proximity Sensor and the Rifle, Heavy and Shell Receivers do, and
+  route to presses, carry their blanks on bills and show in the picker's Pressed group: `ConstructBill.PresetOf`,
+  `AssemblingTable.PressedSpec`), or a baked part (listed or by the rule) whose kit some oven's hearth holds (`MakerRoutes.OvenFor`;
+  a part whose bounds already lie in a hearth is taken as fitting without its kit's size). **Bootstrap** (merge review): every part of the
+  Production group and every machine block (the Bake Oven, Press, Extruder, Building Station, Smelter, Foundry, Sawmill and their blocks,
+  pads, rollers, racks, dies, modules: `BakeKits.Bootstrap`, from the parts' `group` and `machineBlock`) stays on the Assembler too; a
+  station asks a net's oven for one first, else its Assembler (`MachineMakes`); `--maker-report` marks them "the Assembler too" (101 rows,
+  563 left on the Assembler in all). `BakeKits.Warm` asks every row's answer at a match's start (the log's "rows off the Assembler"
+  time), so a picker or terminal catalogue makes no kits. A saved Assembler set to a row that left says so once in the log and builds
+  nothing; a saved queued order for one is dropped with the "[assembler] dropped an order" line. Such a part's row
+  stays in Assembling.json as its bill (costs, loot, the market, `--bill`, the bake rule's own test), but no Assembler builds it, whatever
+  it is set to (`ConstructAssembling.RecipeOf`), a work order for it is refused with its maker named (`WorkOrders.AssemblerRefusal`), a
+  station never asks one (`ConstructCrafting`), and the recipe picker leaves it out. The phase 3 fallback (`OvenServes`: an Assembler
+  built a rule kit's part where no oven on its construct took the order) is gone. `--maker-report` 2026-11-28 (its new line "left on the
+  Assembler"): 2,720 rows, of which 367 press chain items (the Lift Cell among them now), 2 still Assembler (the Dibber Mid Deck and Roof,
+  whose kits are past a part's boxes) and 93 placed parts no oven holds whole stay the Assembler's (462); the 2,253 baked rows and 5
+  pressed ones are bill only. The numbering of the recipe setting is unchanged (a row
+  that left the Assembler keeps its place, so no saved choice moves for it). **Retired stand-ins:** the Gantry Carriage, Overdrive Unit,
+  Feed Buffer, Thruster Jig Block and Sewing Table Block keep their files, names, boxes and sockets, so old saves and blueprints load them
+  where they stood, but each is `"retired"` (not offered, no recipe) with no `machineBlock` (no machine counts it), its description
+  "Retired Assembler part (was the ...)"; it recycles by its mass (`AssemblerParts.Retire`). Their five rows went under rows mark 7
+  (`asm-rows-2026-11-28-retired-phase6`: after the Assembly Bed Block and after the Small Solid Booster; an old choice of one builds the
+  row before it). No row names `needs` or `tool` now; `AsmFit.Missing` and `LacksTool` are always nothing, and `AssemblerToolBay.cs`
+  went (its chute swap, dock and look line). The Block Rack stays as a die rack at 2 m bays (the Die Rack's piece). The **Assembler
+  Core**'s bed grows to `GridHalf` (32 cells, 64 m) a side and `MaxCellsAny` (512) blocks, so the giant rows up to 64 m a side have a
+  bed (the 128 m and 144 m ones still need more than any Core may ask: the refusal says so). Its render, recipe setting, orders and
+  hazards stay. **Blueprints:** the Production Showcase's two Assemblers lost their upgrade modules (generator); the hand-written
+  **Assembly Bay** builds Wheels, with no modules (the "Assembling" self-tests drive its chain on a machine's part the Assembler still
+  builds, from steel and a few pressed parts: `SelfTestAssembling.KeptRecipe`, the Cargo Port today; the old module gate check became one
+  that a baked part is refused). **Survival start**
+  (`Constructs/SurvivalStart.json`, the Ground start's kit): the Starter Assembler stays (items) and three hand-written blueprints join
+  it: **Starter Press** (the Press Line with a Small Genset on a Fuel Tank in place of its Battery, hand-written) and **Starter
+  Works** (generator `starter_works`, `Source/PartKit/Generators/StarterWorks.cs`, 30 x 14 m): an Extruder with a Die Block fed by two
+  Materials Bins (steel; a kit's rubber, concrete or cloth sheet), its pieces on a conveyor onto two Pad Tiles beside a Building Station's
+  4 x 3 bay, a Line Console wiring the Extruder into the station's Orders, two Roller Tiles from the bay into a 4 x 3 Bake Oven bed, and a
+  Small Genset on two Fuel Tanks with a Battery; south of the pad three Press Cores with the Piston, Cable and Ring Dies fitted (Piston
+  Sets, Wiring Looms, Bearings, Turbine Stages), each fed by its own orders-only Extruder, on the console's Run, their Piece out onto the
+  pad, bay 2's bronze from a bin of its own (an Extruder's hopper drew a shared bin dry and the Ring press starved). Proven headless with
+  `--station-check "Starter Works" --oven-order PART --fill "-0.5,-10,steel,500;-0.5,-8,rubber,200;3.5,-19.5,bronze,300;14.5,-14,bronze,300;15.5,-19.5,copper,300"`:
+  Engine 63 s, Small Jet 214 s, Chassis Tub 2 m 75 s, Bolt Deck 1 m 65 s (the console first stood in the Die Block's run, so 2 m pieces
+  stuck as "Blocked"). A pressed part is its press's at a station's ask, never an oven's
+  (`ConstructCrafting.MachineMakes` asks `BakeKits.Has` with `OffAssembler`). Works II's frigate: 16 of 346 in 300 s (main 16 to 19).
+  Protocol 494.
+
+### Sub-kits (2026-11-28)
+
+Sean: bigger oven beds only for parts that can't be split; everything else is built as sub-assemblies on the smallest oven that fits, so
+the work spreads over every oven size instead of everything waiting on the big oven. Code: `BakeKits.Subs.cs`; the oven's side in
+`ConstructBakeOvenOrders.cs` (`PrintFor`). Protocol 489.
+
+- **The split.** A rule kit (not a listed one: the decks and the keel bake as listed) of three pieces or more whose bounds need more than
+  the small oven is split along its boxes (`BakeKits.Split`, sized to the hearth: `MakerRoutes.HearthFor`, the bed less 0.95 m each way,
+  as Works II's 20 x 6 m bed has a 19.1 x 5.1 m hearth). Each group of two or more pieces the split leaves on an oven smaller than the
+  whole kit's is a **sub-kit**; the rest stay pieces. Worked out once a process at the match's start (`WarmSubs`, with `Warm`: about
+  40 ms; 150 kits into 310 sub-kits, 249 designs), the same on every peer.
+- **Keys, not ids.** A sub-kit's baked part is `Baked (#hash)`, its canonical design the sub-kit's pieces where they stand in the part
+  (registered at the warm, so every peer makes it from its key; kept in the world, `KeepBaked`, with its first order). Its blueprint is
+  `Baked (#hash) kit`; the part's **split kit** is `{part} split kit`: the baked sub-assemblies and the leftover pieces at their places,
+  the biggest the root (`BakeKits.FindPrint` finds both). Two parts with a sub-kit alike share it, each placing it where its own kit puts it.
+- **Orders.** A station building a split kit asks for each sub-assembly by its key (`ConstructStation.OrderFor`: a `WorkOrder` whose
+  `Name` is the key and `Part` this peer's id, `IsSub`, kind 1; saved and sent by key in the named-order shape, as a rack's is). Only an oven
+  takes it, and only one of the size class the sub-kit needs (`OrderRefusal`: never a bigger one, which may hold the split kit's own order
+  at its head). That oven builds the sub-kit at its station like any kit, bakes it, and the bake comes out as the canonical part at the
+  turn it lay (`BakeKits.SubTarget`, 24 turns hashed at its first bake); a lifter takes it off the bed to the station that asked.
+- **The final bake.** `BakedParts.Bake` asks `BakeKits.Target` for the group as it stands, then with every baked subpart read as its
+  design's subparts (`Flat`), so the split kit's design is the whole kit's and comes out as the part; anything else still bakes as before
+  (a baked part of baked parts).
+- **Which kit an oven builds** (`ConstructBakeOven.PrintFor`, at the station it starts the kit at): the split kit when every sub-kit of it
+  is taken by an oven of a smaller size class than this one that the station's orders reach (its craft network, as `ConstructCrafting.Place`
+  asks) and whose bed leads to the station (`ConstructLogisticsPlan.Leads`), else the whole kit as before; the log says which, once. Kept
+  an oven, part and station, worked out again about every 20 s, at most 4 work-outs an oven look of the world. A station's kit of either
+  print counts as the order's (`BakeKits.IsKitOf`), so a change between them never starts a second. A saved `{part} split kit` job whose
+  split this build doesn't make takes the whole kit (said once); a saved sub-assembly order this build has no sub-kit for is left out, said
+  in the log.
+- **Not split:** a kit that fits no oven whole: the split kit's last bake holds the whole kit as its own does, so splitting can't bring
+  it onto any oven, and its Assembler row stays its maker. 184 parts at the warm before the Bake Oven XL (below), 64 since (every one
+  past its 49 x 33 m hearth or 17 m tunnel: the 112 m capital drive shafts, 64 m capital plates, 48 m capital wheels and buckets).
+- **The Bake Oven XL (2026-11-28).** Sean: bigger beds only for parts that can't be split. A second Oven Core (`BakeOvenParts.cs`,
+  `Core(xl: true)`; a yellow band round its header) takes the same Oven Bed Blocks in a bed of up to 25 x 17 cells (`"maxSide"` 25,
+  `"maxCells"` 425: 50 x 34 m, a 49.1 x 33.1 m hearth) and a Tunnel height of up to 17 m (the Bed's clear height is clamped at
+  `ConstructBakeOven.MaxClear`, 24 m; each Core's setting limits it). It is `MakerRoutes.Ovens`' last class ("XL oven 50 x 34 m",
+  17 m high), so everything that reads the classes takes it: `HearthFor`, the split (a kit that fits the XL whole now splits into
+  sub-kits for the smaller ovens, 230 split kits at the warm, 436 sub-kits; the warm takes about 200 ms against 150 before), `Rank`
+  (an order goes to the smallest oven that holds it; a sub-kit never to a bigger class) and `OvenServes` (where an XL oven on the
+  construct takes a part's order the Assembler refuses it, else its row stays the fallback). No row moved: the 120 parts it brings in
+  were rule kits already, built by the Assembler only because no oven held them. Its row is the last of the table (`Tail`, `AfterCloche`).
+  No works carries one yet: the Zero Day Railgun's kit (a 28.5 m steel bar and a 32.9 m rubber sheet among its 4 pieces) needs an XL
+  oven on Works II, a station whose bay holds 33 m, and Extruders whose conveyors carry 33 m pieces (Sean places the layouts).
+  `--station-check SITE --oven-bake PART [--oven-at X,Z]` sets a part's kit on the nearest oven's bed by hand, queues its order and
+  bakes it (a site of an oven alone): on a 25 x 17 bed at 17 m the Railgun, the Capital Axle and the Capital Burner come out as the
+  parts in 5, 14 and 4 s.
+- **Trying it.** `--bake-kit split:N` builds every Nth split part's sub-kits from their blueprints and at a turn, bakes each into its baked
+  part, then builds the split kit with them and bakes it into the part (2026-11-28: all 103 split parts with a big-oven whole pass).
+  `--station-check SITE --oven-order PART` lists every oven's answer and the Extruders when the order is refused; `--fill-extruder
+  X,Z,MATERIAL,N` fills the nearest Extruder's hopper. On Zero Day Works II the frigate's 300 s run fits 19 of 346, as main does (twice each); none of
+  its oven kits splits (they fit the small oven, or are listed). The split candidates there all carry a concrete, rubber or cloth sheet
+  or pieces wider than its lines make, so the chain station, small oven, lifter, station, big oven hasn't run on a shipped works yet.

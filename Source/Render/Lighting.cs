@@ -143,7 +143,8 @@ public static unsafe class Lighting
             vec4 uProbeC;    // mode 2: sun, flicker phasor (x, y), flicker pace
             vec4 uDynPos[32]; // dynamic lights: position, range (the size is LightGrid.MaxDynamic: its check below)
             vec4 uDynCol[32]; // colour * intensity
-            vec4 uDynSpot[32]; // a spot's direction and the cosine of its half angle (w under -1: all round; ConstructLamps' cones)
+            vec4 uDynSpot[32]; // a spot's direction and the cosine of its half angle (w under -1: all round; ConstructLamps' cones; w over 1: a strip, xyz its face)
+            vec4 uDynLine[32]; // a strip's half length along it (xyz; zero: a point)
             vec4 uSurfQ;     // x: the materials setting (0 Low: the classic light, 1 Medium, 2 High; docs/render/MATERIALS.md); y: 1 while glow is marked for the bloom; z: edge bevels on; w: material contrast on
             mat4 uShadowVP;  // world less uShadowC to the sun shadow map's u, v and stored depth (SunShadows.cs)
             vec4 uShadowC;   // xyz: the map's centre; w: the normal offset (m)
@@ -349,9 +350,29 @@ public static unsafe class Lighting
         // fill under a wider cone, the light its pool throws back (SpotFill of it), so a lit hall's machines aren't black on their
         // sides. Its shadow is read only where it lights.
         const float SpotFill = 0.14;
+        // A strip's light behind its face (the room's light thrown back onto the ceiling it hangs from), and what reaches its sides.
+        const float StripFill = 0.05;
+
         vec3 DynLight(int i, vec3 p, vec3 n)
         {
-            vec3 l = uDynPos[i].xyz - p;
+            vec3 c = uDynPos[i].xyz;
+            vec3 h = uDynLine[i].xyz;
+            float hh = dot(h, h);
+            float run = 1.0;
+            if (hh > 1e-6) // (a strip: lit from its nearest point, so a long one reaches as far all along it)
+            {
+                // A whole bar is one light (Karl 2026-11-28: light from the whole bar, not points along it). Lit from its nearest point
+                // alone, a long one would light a spot a few metres off as a 1.8 m piece of it did; a line gives by the angle it fills
+                // as seen from p, so it gains that angle over a piece's (StripPiece: the old ConstructLamps.StripSpacing), never under 1.
+                float hl = sqrt(hh);
+                vec3 ax = h / hl;
+                float t = dot(p - c, ax);
+                float dp = max(length(p - c - ax * t), 0.1);
+                const float StripPiece = 0.9;
+                run = max((atan((hl - t) / dp) + atan((hl + t) / dp)) / (2.0 * atan(StripPiece / dp)), 1.0);
+                c += ax * clamp(t, -hl, hl);
+            }
+            vec3 l = c - p;
             float d = length(l);
             float q = clamp(d / uDynPos[i].w, 0.0, 1.0);
             float f = (1.0 - q * q) * (1.0 - q * q);
@@ -362,6 +383,8 @@ public static unsafe class Lighting
             vec4 s = uDynSpot[i];
             if (s.w < -1.0)
                 return uDynCol[i].rgb * f * face * LampShadow(i, p, n);
+            if (s.w > 1.0) // (a strip: a flat diffuser lights its room side by the cosine off its face, twice over so it gives what a bulb gave all round; not the ceiling or wall it is on)
+                return uDynCol[i].rgb * (f * face * run) * (2.0 * mix(StripFill, 1.0, max(dot(-ld, s.xyz), 0.0))) * LampShadow(i, p, n);
             float cd = dot(-ld, s.xyz);
             float cone = smoothstep(s.w, mix(s.w, 1.0, 0.35), cd);
             float wide = smoothstep(s.w - 0.35, s.w, cd);
@@ -369,6 +392,48 @@ public static unsafe class Lighting
                 return vec3(0.0);
             return uDynCol[i].rgb * f * (face * cone + SpotFill * wide) * LampShadow(i, p, n);
         }
+
+        // A ship design's baked room light (ShipLightBake.cs, Karl 2026-11-28: no cap on a room's lamps), only in the design mesh's
+        // program (SHIP_GRID: Renderer.Design.cs). Read a cell and a half off the surface, so a thin wall's far side never reads the
+        // room behind it. Its lamps are marked among the frame's dynamic lights (uDynSpot.w 3) and left out here.
+        #ifdef SHIP_GRID
+        uniform sampler3D uShipA;  // the atlas of bricks that hold light (ShipLightBake.Grid): rgb the light reaching the cell (RGB9E5)
+        uniform sampler3D uShipB;  // ...xyz its average direction (length: how one-sided)
+        uniform usampler3D uShipI; // each brick of 8 cells: its place in the atlas + 1, 0 none (no light there)
+        uniform mat4 uShipM;       // world to the grid's cells
+        uniform vec4 uShipQ;       // x: 1 while the body has one, y: the frame's lamp strength, z: the normal offset (m)
+        uniform vec4 uShipN;       // xyz: the grid's size in cells; w: the atlas's bricks across
+        uniform vec4 uShipR;       // xyz: the atlas's size in texels; w: its bricks down
+        vec3 ShipLight(vec3 p, vec3 n)
+        {
+            if (uShipQ.x < 0.5)
+                return vec3(0.0);
+            vec3 g = (uShipM * vec4(p + n * uShipQ.z, 1.0)).xyz - 0.5; // (in cells, from the first cell's centre)
+            if (any(lessThan(g, vec3(-0.5))) || any(greaterThan(g, uShipN.xyz - 0.5)))
+                return vec3(0.0);
+            // The brick of the low corner of the 8 cells round the point: its stored block holds its high neighbours' first cells
+            // too (ShipLightBake.Stored), so the hardware's filtering inside it is the whole grid's.
+            ivec3 c0 = clamp(ivec3(floor(g)), ivec3(0), ivec3(uShipN.xyz) - 1);
+            ivec3 br = c0 / 8;
+            uint id = texelFetch(uShipI, br, 0).r;
+            if (id == 0u)
+                return vec3(0.0);
+            int k = int(id) - 1;
+            int ax = int(uShipN.w + 0.5), ay = int(uShipR.w + 0.5);
+            ivec3 slot = ivec3(k % ax, (k / ax) % ay, k / (ax * ay));
+            vec3 local = clamp(g - vec3(br * 8), vec3(0.0), vec3(8.0));
+            vec3 uvw = (vec3(slot * 9) + local + 0.5) / uShipR.xyz;
+            vec3 a = texture(uShipA, uvw).rgb;
+            vec4 b = texture(uShipB, uvw);
+            float one = min(length(b.xyz), 1.0);
+            float face = mix(0.6, max(dot(n, b.xyz / max(one, 1e-3)) * 0.8 + 0.2, 0.0), one); // (DynLight's face, by the light's direction)
+            return a * face * uShipQ.y;
+        }
+        #define SHIP_SKIP(i) if (uDynSpot[i].w > 2.5) continue;
+        #else
+        vec3 ShipLight(vec3 p, vec3 n) { return vec3(0.0); }
+        #define SHIP_SKIP(i)
+        #endif
 
         // ApplyLight plus the baked light at world position p (mode 0: ApplyLight, with the sun shadows and the key light).
         vec3 ApplyLightAt(vec3 albedo, vec3 n, float wrap, vec3 p)
@@ -382,13 +447,20 @@ public static unsafe class Lighting
                 shade *= roomSun; // (no sun map: the dark interiors' share towards the sun keeps it out of shut rooms)
             gSunVis = shade;
             if (uLitMode.x < 0.5)
-                return ApplyLightVisAmb(albedo, n, wrap, uSunColor * key * shade, room);
+            {
+                vec3 sl = ShipLight(p, n);
+                sl = sl / (1.0 + 0.45 * max(max(sl.r, sl.g), sl.b));
+                return ApplyLightVisAmb(albedo, n, wrap, uSunColor * key * shade, room) + albedo * sl;
+            }
             if (uLitMode.x > 4.5) // (an unlit map's classic light plus the frame's dynamic lights: lamps on constructs, ConstructLamps.cs)
             {
-                vec3 dl = vec3(0.0);
+                vec3 dl = ShipLight(p, n);
                 int nd5 = int(uLitMode.w + 0.5);
                 for (int i = 0; i < nd5; i++) // at most LightGrid.MaxDynamic
+                {
+                    SHIP_SKIP(i)
                     dl += DynLight(i, p, n);
+                }
                 // A soft knee (2026-11-14): a lamp's pool stays strong, but a wall or a roof a metre or two from a lamp is no
                 // longer burnt white (ConstructLamps' strengths are set for it: a brightest channel of 1 comes out 0.69, 2 comes out 1.05).
                 dl = dl / (1.0 + 0.45 * max(max(dl.r, dl.g), dl.b)); // (on the brightest channel: the sodium's amber keeps its hue)
@@ -419,8 +491,12 @@ public static unsafe class Lighting
             float facing = (1.0 - min(length(b.xyz), 1.0)) * 0.6 + max((dot(n, b.xyz) + wrap) / (1.0 + wrap), 0.0);
             vec3 lit = a.rgb * facing * LitFlicker(uLitMode.y, c, a.a);
             int nd = uLitMode.x < 1.5 ? int(uLitMode.w + 0.5) : 0;
+            lit += ShipLight(p, n);
             for (int i = 0; i < nd; i++) // at most LightGrid.MaxDynamic
+            {
+                SHIP_SKIP(i)
                 lit += DynLight(i, p, n);
+            }
             if (uLitMode.x > 2.5) // (--light-debug's pictures: the grid's light alone, or its sky and sun visibility)
                 return uLitMode.x < 3.5 ? lit + vec3(0.02) : vec3(b.w * 0.6 + sunVis * 0.4, b.w * 0.6 + sunVis * 0.4, b.w * 0.6);
             return albedo * (amb + uSunColor * key * diff + lit);

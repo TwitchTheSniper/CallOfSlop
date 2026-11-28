@@ -58,7 +58,11 @@ public struct CModule
     public ushort Tags; // a bit per ModTag
     public ModTag Primary;
     public int Parts;
-    public float Mass, Thrust, Made, Draw; // kg, N, kW made, W drawn
+    public float Mass, Thrust, Made, Draw; // kg, N, kW made, W drawn (Thrust at its peak: a train with a Mixture Controller on rich)
+    public float TrainThrust; // N: its bells that need an injector (engine trains), at their peak so far
+    public bool Rich; // a bell in it has a Mixture Controller in its train: counted at ConstructPhysics.MixRichPush more
+    public bool Reheated; // ...a Reheat Ring: counted boosting (ShipWorks.ReheatBoost more)
+    public float TrainNoMix, TrainNoReheat; // N: TrainThrust's bells with no Mixture Controller, and with no Reheat Ring (what one welded in later raises)
     public int Guns, Stores, Harvest;
     public Vector3 Min, Max; // its bounds (the plug's segment rest frame)
     public bool Bridged; // its parts reach the hull other than through its plug (welded to more than its socket)
@@ -242,9 +246,9 @@ public static class ModuleSockets
                 Tooltip = "Any module of its size, or engines, reactors or turrets only (by the module's primary tag)." });
             Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModStyle), Id = CfgKey.ModStyle, Type = CfgType.Choice, Options = ModuleSocketTable.StyleLabels, Label = "Style", Group = "Module socket",
                 Tooltip = "Proud: the module stands on the plate. Flush and Well: the plate is a frame on the hull and digs a well Depth deep into what it is on; the module sits in it, level with the frame (Flush) or standing up out of it (Well). Opening: the plate is a frame with a hole, and punches through whatever it is on, Depth on behind it, so the module can retract into it." });
-            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModDepth), Id = CfgKey.ModDepth, Type = CfgType.Number, Min = t.StepOf(d.ModCells), Max = MathF.Max(t.StepOf(d.ModCells) * 2, t.MostDepth(d.ModW, d.ModCells)), Step = t.StepOf(d.ModCells), Default = t.StepOf(d.ModCells), Unit = "m",
+            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModDepth), Id = CfgKey.ModDepth, Type = CfgType.Number, Min = t.StepOf(d.ModCells), Max = MathF.Max(t.StepOf(d.ModCells) * 2, t.MostDepth(d.ModW, d.ModCells)), Step = t.StepOf(d.ModCells), Fine = ModuleSocketTable.FineStep, Default = t.StepOf(d.ModCells), Unit = "m",
                 Label = "Depth", Group = "Module socket", Tooltip = "Flush and Well: how deep the well goes, from the frame's face to its floor (a flush module is this tall). Opening: how far the hole goes on behind the plate." });
-            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModAbove), Id = CfgKey.ModAbove, Type = CfgType.Number, Min = 0, Max = t.MostAbove(d.ModL, d.ModCells), Step = d.ModCells ? ModuleSocketTable.CellStep : t.AboveStep, Default = 0, Unit = "m",
+            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModAbove), Id = CfgKey.ModAbove, Type = CfgType.Number, Min = 0, Max = t.MostAbove(d.ModL, d.ModCells), Step = d.ModCells ? ModuleSocketTable.CellStep : t.AboveStep, Fine = ModuleSocketTable.FineStep, Default = 0, Unit = "m",
                 Label = "Room above", Group = "Module socket", Tooltip = "How tall a module may stand over the plate (0: twice its short side). Nothing of the ship may be in this room." });
             Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModCut), Id = CfgKey.ModCut, Type = CfgType.Number, Hidden = true, Min = 0, Max = 100000, Default = 0, Unit = "s",
                 Label = "Cut", Group = "Module socket", Tooltip = "Not on the panel." });
@@ -483,6 +487,9 @@ public static class ModuleSockets
             m.Min = new Vector3(float.MaxValue);
             m.Max = new Vector3(float.MinValue);
             var seg = c.Parts[i].Seg;
+            m.TrainThrust = 0;
+            m.Rich = m.Reheated = false;
+            m.TrainNoMix = m.TrainNoReheat = 0;
             while (top > 0)
             {
                 var at = stack[--top];
@@ -492,6 +499,28 @@ public static class ModuleSockets
                 m.Mass += pd.Mass;
                 if (pd.Role == PartRole.Thruster)
                     m.Thrust += pd.ThrustForce + pd.AbForce;
+                if (pd.Role == PartRole.Thruster && ConstructWorks.InjectorFedHead(pd))
+                {
+                    // Its peak: on rich, when its train (the works, built before the modules) has a Mixture Controller, wherever it sits.
+                    var wh = c.WorksHeadOf(at);
+                    var peak = 1f;
+                    if (wh >= 0 && c.WorksHeads[wh].Mixer >= 0)
+                    {
+                        peak *= 1 + ConstructPhysics.MixRichPush;
+                        m.Rich = true;
+                    }
+                    if (wh >= 0 && c.WorksHeads[wh].Reheat >= 0)
+                    {
+                        peak *= 1 + ShipWorks.Current.ReheatBoost; // (and boosting)
+                        m.Reheated = true;
+                    }
+                    m.Thrust += (peak - 1) * pd.ThrustForce;
+                    m.TrainThrust += peak * pd.ThrustForce; // (a mixer or a ring welded in later raises these)
+                    if (wh < 0 || c.WorksHeads[wh].Mixer < 0)
+                        m.TrainNoMix += peak * pd.ThrustForce;
+                    if (wh < 0 || c.WorksHeads[wh].Reheat < 0)
+                        m.TrainNoReheat += peak * pd.ThrustForce;
+                }
                 if (pd.Role == PartRole.Generator)
                     m.Made += pd.PlantRate;
                 m.Draw += pd.PowerDraw;
@@ -629,7 +658,7 @@ public static class ModuleSockets
     {
         var any = false;
         for (var k = 0; k < c.RouteCount && !any; k++)
-            any = Passes(c.Routes[k].Type) && c.Routes[k].Parent == 255 && c.Routes[k].From < c.PartCount && c.DefOf(c.Routes[k].From).ModPart == ModPart.Plug;
+            any = Passes(c.Routes[k].Type) && c.Routes[k].Parent == CRoute.NoParent && c.Routes[k].From < c.PartCount && c.DefOf(c.Routes[k].From).ModPart == ModPart.Plug;
         if (any)
             for (var pass = 0; pass < PassDepth; pass++)
             {
@@ -637,7 +666,7 @@ public static class ModuleSockets
                 for (var k = 0; k < c.RouteCount; k++)
                 {
                     ref var r = ref c.Routes[k];
-                    if (!Passes(r.Type) || r.Parent != 255 || r.From >= c.PartCount || c.DefOf(r.From).ModPart != ModPart.Plug)
+                    if (!Passes(r.Type) || r.Parent != CRoute.NoParent || r.From >= c.PartCount || c.DefOf(r.From).ModPart != ModPart.Plug)
                         continue;
                     var j = PlateLink(c, r.Type, r.From, r.FromPort);
                     ushort src = r.From;
@@ -654,7 +683,7 @@ public static class ModuleSockets
                 for (var k = 0; k < c.RouteCount; k++)
                 {
                     ref var r = ref c.Routes[k];
-                    if (!Passes(r.Type) || r.Parent == 255 || r.Parent >= k)
+                    if (!Passes(r.Type) || r.Parent == CRoute.NoParent || r.Parent >= k)
                         continue;
                     ref var p = ref c.Routes[r.Parent];
                     (r.Source, r.SourcePort, r.Fed) = (p.Source, p.SourcePort, p.Fed && p.FirstCut > r.ParentNode);
@@ -1018,7 +1047,7 @@ public static class ModuleSockets
         if (m.Mass > t.MassRating(s))
             return $"the module weighs {m.Mass / 1000f:0.#} t: a {ModuleSocketTable.SizeText(s)} socket holds {t.MassRating(s) / 1000f:0.#} t";
         if (m.Thrust > t.ThrustRating(s))
-            return $"the module pushes {m.Thrust / 1000f:0} kN: a {ModuleSocketTable.SizeText(s)} socket takes {t.ThrustRating(s) / 1000f:0} kN";
+            return $"the module pushes {m.Thrust / 1000f:0} kN{(m.Rich || m.Reheated ? " at its peak (rich mix, reheat)" : "")}: a {ModuleSocketTable.SizeText(s)} socket takes {t.ThrustRating(s) / 1000f:0} kN";
         if (KindTag(s.Kind) is { } want && m.Primary != want)
             return $"this socket takes {TagName(want)} modules only: this one is {TagName(m.Primary)} ({TagsText(m.Tags)})";
         if (byHand && !creative)
@@ -1099,8 +1128,11 @@ public static class ModuleSockets
             var t = ModuleSocketTable.Current;
             if (c.Modules[mi].Mass + def.Mass > t.MassRating(s))
                 return $"the module would weigh {(c.Modules[mi].Mass + def.Mass) / 1000f:0.#} t: the socket holds {t.MassRating(s) / 1000f:0.#} t";
-            if (def.Role == PartRole.Thruster && c.Modules[mi].Thrust + def.ThrustForce + def.AbForce > t.ThrustRating(s))
-                return $"the module would push more than its socket's {t.ThrustRating(s) / 1000f:0} kN";
+            var adds = def.Role == PartRole.Thruster ? def.ThrustForce + def.AbForce + (ConstructWorks.InjectorFedHead(def) ? ((c.Modules[mi].Rich ? 1 + ConstructPhysics.MixRichPush : 1) * (c.Modules[mi].Reheated ? 1 + ShipWorks.Current.ReheatBoost : 1) - 1) * def.ThrustForce : 0)
+                : def.TrainFn == TrainFunction.Mixture ? ConstructPhysics.MixRichPush * c.Modules[mi].TrainNoMix
+                : def.TrainFn == TrainFunction.Reheat ? ShipWorks.Current.ReheatBoost * c.Modules[mi].TrainNoReheat : 0; // (at its peak; the bells still without one, since a second train may take it)
+            if (adds > 0 && c.Modules[mi].Thrust + adds > t.ThrustRating(s))
+                return $"the module would push more than its socket's {t.ThrustRating(s) / 1000f:0} kN{(def.TrainFn is TrainFunction.Mixture or TrainFunction.Reheat || c.Modules[mi].Rich || c.Modules[mi].Reheated ? " at its peak (rich mix, reheat)" : "")}";
         }
         // Would its free sockets weld onto a part of another side (the module and the ship, or two modules)?
         var hits = Construct.PartScratch;

@@ -88,16 +88,22 @@ public static class PartKit
         new Generators.MachineTierParts(), // (the block machines' tier pieces, drawing 21: the Power Coupling to the Plasma Conditioner)
         new Generators.PieceRackParts(),
         new Generators.RecyclerParts(),
+        new Generators.BreakerParts(), // (the Scrap Breaker, the Recycler's block version beside it: Breaker Core, Shredder Block)
         new Generators.PanelFormerParts(),
         new Generators.LaserCutterParts(),
+        new Generators.SmelterParts(), // (the Smelter on the block system: Core, Hearth Block, Casting Bed; beside the Foundry's and the Sawmill's in Refining/)
+        new Generators.FoundryParts(), // (the Foundry on the block system: Core, Crucible Block, Mould Line)
+        new Generators.SawmillParts(), // (the Sawmill on the block system: Core, Saw Block, Plank Stacker)
         new Generators.BakeOvenParts(),
         new Generators.AssemblerParts(), // (the Assembler on the block system: Core, Assembly Bed Block, Gantry Carriage, Overdrive Unit, Feed Buffer; before Assembling, which reads them)
         new Generators.ConveyorJunctionParts(),
         new Generators.CraftingTerminalParts(),
         new Generators.BuildStationParts(),
         new Generators.LifterParts(),
+        new Generators.ArmKitParts(),
         new Generators.LinkedLogisticsParts(), // (linked logistics: link ends, the Cargo Dock and Port, the Route Computer, the Dispatcher)
         new Generators.PanelDesignerParts(),
+        new Generators.ShipDockParts(), // (the Ship Docking Station: a design ship docked at it opens in the Ship Designer, GameSandboxDock.cs)
         new Generators.StructureParts(),
         new Generators.CapitalParts(),
         new Generators.LargeSystems(),
@@ -109,6 +115,7 @@ public static class PartKit
         new Generators.BuildingParts(),
         new Generators.InteriorParts(),
         new Generators.ShipWorksParts(), // (ship works: the drives' nozzles, mounts, works and pods any ship builds from)
+        new Generators.EngineTrainParts(), // (engine trains: a bell with its engine welded on behind it, whole on one round plug)
         new Generators.CrewFittingsParts(), // (the couches, the gunnery console, the coffee station and the robot cradle the ships hang: before them)
         new Generators.StyleSheetParts(), // (the style grading sheet's drafts: several looks of one item, group Style, unlisted)
         new Generators.CommonerFittingParts(), // (ship fittings in the commoners' worn camper look, kept from the Commoner Style Sheet)
@@ -120,27 +127,21 @@ public static class PartKit
         new Generators.ModuleSocketParts(), // (module sockets: plates, plugs and stands, docs/sandbox/design/module-sockets.md)
         new Generators.CockpitParts(), // (the modular cockpit: cell-class console bays, faceplates and panel instruments, docs/sandbox/constructs/cockpits.md)
         new Generators.ContainerParts(), // (standard cargo containers: a draft for the Animation gallery, unlisted, no recipe)
-        new Generators.ShipParts(), // (the rust bucket: its blueprint uses the building and interior parts)
+        new Generators.ShipParts(), // (ship fittings any ship uses: RCS jets, wash room, galley, couch, grow rack, engine block)
         new Generators.CatwalkParts(), // (steel catwalks in the Roamer Stair's style: its "head" socket meets their open ends)
-        new Generators.RoamerParts(), // (the Roamer, the rust bucket's camper sister: reuses its drives, jets, legs and fittings, so after it)
-        new Generators.MinerParts(), // (the Magpie mining ship)
-        new Generators.TorpedoFrigateParts(), // (the Zero Day torpedo frigate: likewise)
-        new Generators.HaulerParts(), // (the Dray container hauler: likewise)
-        new Generators.FreighterParts(), // (the Packet, the Traders' spine freighter: likewise)
-        new Generators.HaywainParts(), // (the Haywain, the farmers' medium hauler: likewise)
-        new Generators.CourierParts(), // (the Satchel, the Traders' courier: likewise)
-        new Generators.DibberParts(), // (the Dibber, the farmers' vertical lander: likewise)
-        new Generators.GrapnelParts(), // (the Grapnel, the Salvagers' salvage tug: likewise)
-        new Generators.TugParts(), // (the Docket, the Traders' tug: likewise)
-        new Generators.ClocheParts(), // (the Cloche, the farmers' greenhouse ship: likewise)
+        new Generators.RoamerParts(), // (the Roamer Stair, all that is left of the Roamer: the works and the catwalks use it)
+        new Generators.MinerParts(), // (the Magpie Power Plant and the Drill Dock, all that is left of the Magpie)
+        new Generators.TorpedoFrigateParts(), // (the Zero Day torpedo frigate, which the Zero Day works build)
         new Generators.SpaceStationParts(), // (space stations from the station kit: Caledon Highport; its blueprint hangs docking clamps and hatches)
         new Generators.MakeRv(),
         new Generators.MachineTiers(),
         new Generators.Assembling(),
         new Generators.ProductionShowcase(), // (a blueprint built through the game's rules from the part files: last)
         new Generators.SubmoduleShowcase(),
+        new Generators.StarterWorks(), // (the Survival start's kit line: Extruder, station, oven; retiring the Assembler, phase 6)
         new Generators.HallShowcase(), // (the Hall Bay: the Hall Crane, pads and roller runs on the block rules)
         new Generators.ZeroDayWorks(), // (the Zero Day works: the factory that builds the frigate, Sean 2026-11-22; after the machines it lays)
+        new Generators.ZeroDayWorks2(), // (Zero Day Works II: Sean's Factory Lab layout, 2026-11-25; after the machines it lays)
         new Generators.LinkedLogisticsShowcase(), // (linked logistics: a works, a yard and a hauler) // (sub-blueprints: a pod, a skiff that uses it twice, a yard of two stations and an arm)
     ];
 

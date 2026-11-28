@@ -173,9 +173,9 @@ public enum CfgKey : byte
     Throw, // control surface, nozzle: a share of its full deflection (ConstructAero.ThrowOf)
     Expo, // control surface, nozzle: soft around the middle, %
     HomeY, WaypointY, // Flight Stabilizer: on a round world, the rest of the point
-    Stations, // retired: the Modular Bomb Rack's station count (no part has it; the Ordnance Rack's RackRows and RackColumns took over)
+    ArmHead, // an Arm Core: which head is on its Wrist (0 its own, then the spares on Head Stands in reach; ArmKit.cs). Was Stations, retired: the Modular Bomb Rack's station count, which no part had
     RackLayout, // Ordnance Rack: grid or drum (its shape follows: ModularRack.cs)
-    RackSize, // retired: the Modular Bomb Rack's light, heavy or giant (RackLength and RackDiameter took over)
+    LineSplit, // Building Station: how its line orders are shared over alike machines (LineSplit: share, whole orders, first line; ConstructCrafting.SplitAsk). Was the retired RackSize, 2026-11-27: the enum is full
     FireOrder, // bomb rack: one at a time, or a salvo (everything it holds on one press)
     RackInterval, // bomb rack: seconds between drops one at a time (a drum's turn)
     RackRows, // Ordnance Rack: a grid's rows fore and aft, a drum's layers along its axis
@@ -246,6 +246,14 @@ public enum CfgKey : byte
 /// <summary>One setting a part declares (its file's <c>"config"</c> list; docs/sandbox/CONSTRUCTS.md, "The configure tool").</summary>
 public sealed class CConfigDef
 {
+    /// <summary>A copy with another default (a design's flight computer: DesignParts.cs).</summary>
+    public CConfigDef Copy(float dflt)
+    {
+        var c = (CConfigDef)MemberwiseClone();
+        c.Default = dflt;
+        return c;
+    }
+
     public string Key = "";
     public CfgKey Id;
     public CfgType Type;
@@ -257,6 +265,7 @@ public sealed class CConfigDef
     public bool CreativeOnly; // set only in creative worlds: the server refuses it in survival, the panel shows it read-only, a blueprint's value is left out there
     public bool Bound; // kept in CPart.Setting (the part's legacy choice: the linking tool's R cycles it) rather than CPart.Cfg
     public float[] Presets = []; // the values the linking tool's R cycles a number through (the part's old "settings" list)
+    public float Fine; // > 0: a typed number keeps this fine a value (m: 0.001) and only the slider snaps to Step (Sean, 2026-11-28: a socket's depth typed in isn't rounded); 0: every value snaps to Step
     public float Rated; // a rotary joint's speed: its rated speed (deg/s) when the range runs from stopped to twice it, so the panel's slider shows -100% to +100% of it; else 0
 
     // Text made once at load (the panel draws without allocating)
@@ -280,11 +289,15 @@ public sealed class CConfigDef
                 return Math.Clamp(MathF.Round(v), 0, 0xFFFF);
             default:
                 v = Math.Clamp(v, Min, Max);
-                if (Step > 0)
-                    v = Math.Clamp(Min + MathF.Round((v - Min) / Step) * Step, Min, Max);
+                var step = Fine > 0 ? Fine : Step;
+                if (step > 0)
+                    v = Math.Clamp(Min + MathF.Round((v - Min) / step) * step, Min, Max);
                 return v;
         }
     }
+
+    /// <summary>A slider's value: on its Step even when a typed value may be finer (<see cref="Fine"/>).</summary>
+    public float Snap(float v) => Step > 0 && Fine > 0 ? Clamp(Min + MathF.Round((v - Min) / Step) * Step) : Clamp(v);
 
     /// <summary>The value as the panel and the HUD show it ("2.5 s", "on", "fire", "#ffd080").</summary>
     public string Show(float v) => Type switch
@@ -292,7 +305,7 @@ public sealed class CConfigDef
         CfgType.Toggle => v >= 0.5f ? "on" : "off",
         CfgType.Choice or CfgType.Key => Options.Length > 0 ? Options[(int)Math.Clamp(v, 0, Options.Length - 1)] : "",
         CfgType.Colour => "#" + ((int)v).ToString("x6", CultureInfo.InvariantCulture),
-        _ => v.ToString(Step >= 1 ? "0" : Step >= 0.1f ? "0.#" : "0.##", CultureInfo.InvariantCulture) + (Unit.Length > 0 ? " " + Unit : ""),
+        _ => v.ToString(Fine > 0 ? "0.###" : Step >= 1 ? "0" : Step >= 0.1f ? "0.#" : "0.##", CultureInfo.InvariantCulture) + (Unit.Length > 0 ? " " + Unit : ""),
     };
 }
 
@@ -575,6 +588,7 @@ public static class ConstructConfig
         ConstructShellPod.AddSettings(d, list); // (what a shell pod holds, hidden)
         ModuleSockets.AddSettings(d, list); // (a Module Socket's kind, style and room; a Module Plug's primary tag)
         ToolRacks.AddSettings(d, list); // (a Tool Rack's tools out, hidden)
+        ArmKit.AddSettings(d, list); // (an Arm Core's Head)
         AddThrowSettings(d, list);
         // Every part that shows text: its size (last, so a part file's own settings keep their slots).
         if (ConstructPanels.HasText(d) && list.Count < MaxSlots && !list.Exists(e => e.Id == CfgKey.TextSize))
@@ -612,7 +626,8 @@ public static class ConstructConfig
             e.InputId = $"##cfgi{a}";
             e.ResetId = $"x##cfgr{a}";
             e.CaptureId = $"##cfgk{a}";
-            e.Format = e.Type == CfgType.Number ? "%." + (e.Step >= 1 ? 0 : e.Step >= 0.1f || e.Step == 0 && e.Max - e.Min >= 20 ? 1 : 2) + "f" + (e.Unit.Length > 0 ? " " + e.Unit.Replace("%", "%%") : "") : "";
+            e.Format = e.Type != CfgType.Number ? ""
+                : (e.Fine > 0 ? "%g" : "%." + (e.Step >= 1 ? 0 : e.Step >= 0.1f || e.Step == 0 && e.Max - e.Min >= 20 ? 1 : 2) + "f") + (e.Unit.Length > 0 ? " " + e.Unit.Replace("%", "%%") : ""); // (%g: a fine value shows as typed, 1.234 m)
             e.DefaultText = "Default: " + e.Show(e.Default);
             e.TooltipText = (e.Tooltip.Length > 0 ? e.Tooltip + "\n" : "") + (e.Type == CfgType.Number ? $"{e.Show(e.Min)} to {e.Show(e.Max)}. " : "") + e.DefaultText;
         }
@@ -808,7 +823,7 @@ public static class ConstructConfig
         >= CfgKey.ShellKit0 and <= CfgKey.ShellKit2 => "mask",
         CfgKey.Colour or CfgKey.Ink => "colour",
         CfgKey.Ramp => "choice",
-        CfgKey.DressStyle or CfgKey.DressExtras => "choice",
+        CfgKey.DressStyle or CfgKey.DressExtras or CfgKey.LineSplit => "choice",
         CfgKey.ModKind or CfgKey.ModStyle or CfgKey.ModPrimary => "choice",
         CfgKey.SeatFn => "choice",
         CfgKey.ModKeyed or CfgKey.ModLock => "toggle",
@@ -859,7 +874,7 @@ public static class ConstructConfig
                 CfgKey.LinePick or CfgKey.OrderKind or CfgKey.OrderMaterial or CfgKey.LinePage or CfgKey.LineStopAfter => ProductionLines.IsConsole(d),
                 CfgKey.TextSize => ConstructPanels.HasText(d),
                 CfgKey.OrderCount => ProductionLines.IsConsole(d) || WorkOrders.TakesOrders(d),
-                CfgKey.DressStyle or CfgKey.DressSalt or CfgKey.DressExtras or (>= CfgKey.FillFuel and <= CfgKey.FillWait) or CfgKey.SubJobs => d.IsBuildStation,
+                CfgKey.DressStyle or CfgKey.DressSalt or CfgKey.DressExtras or (>= CfgKey.FillFuel and <= CfgKey.FillWait) or CfgKey.SubJobs or CfgKey.LineSplit => d.IsBuildStation,
                 CfgKey.RouterSpill or CfgKey.RouterHold => d.IsRouter && d.IsConveyorJunction,
                 CfgKey.StoreKeep or CfgKey.StorePriority or CfgKey.StoreTakes => StockTargets.IsStore(d),
                 CfgKey.LiftMode or CfgKey.CarryHeight => d.Lifter != null, // (a Loader Arm: ConstructLifters.cs)
@@ -885,6 +900,7 @@ public static class ConstructConfig
                 CfgKey.Mode => d.Logic == CLogic.Delay || d.IsBakeOven, // (a Bake Oven: Bake or Un-bake)
                 CfgKey.Seconds => d.Logic is CLogic.Delay or CLogic.Filter,
                 CfgKey.Grip => d.Role == PartRole.Panel || d.Walk != WalkKind.None,
+                CfgKey.Height when d.IsBakeOven => true, // (a Bake Oven: its tunnel's clear height over the rollers)
                 CfgKey.Profile or CfgKey.Width or CfgKey.Height or CfgKey.Wall or CfgKey.CutLength => d.IsExtruder && !d.IsPanelFormer || ProductionLines.IsConsole(d), // (a console's: its next bill line)
                 CfgKey.MaskA or CfgKey.MaskB or CfgKey.MaskC or CfgKey.MaskD => d.IsExtruder && !d.IsPanelFormer,
                 (>= CfgKey.ShellWear0 and <= CfgKey.ShellWear3) or CfgKey.ShellDamage or (>= CfgKey.ShellKit0 and <= CfgKey.ShellKit2) => d.ShellBody || d.ShellPod != null, // (a pod keeps its docked shell's: ConstructShellPod.cs)
@@ -896,6 +912,7 @@ public static class ConstructConfig
                 CfgKey.ModHide => d.ModPart == ModPart.Socket && !d.ModStand && !d.ModNoHide,
                 CfgKey.ModLock => d.ModPart == ModPart.Socket && !d.ModStand,
                 CfgKey.ToolsOut => d.IsToolRack, // (ToolRacks.cs)
+                CfgKey.ArmHead => d.Lifter is { Kit: true }, // (ArmKit.cs)
                 CfgKey.RunMode => d.IsWheelFormer && !d.IsPanelFormer,
                 CfgKey.GrowMakes => d.IsGrowFormer,
                 CfgKey.Shutdown => ConstructShutdown.Takes(d),
@@ -947,7 +964,7 @@ public static class ConstructConfig
                 CfgKey.Loop => d.IsMedia,
                 CfgKey.Min or CfgKey.Max => d.HasJoint && (d.JointLimited || d.JointType == JointType.Swivel) && d.JointType != JointType.Steering,
                 CfgKey.Speed => d.Role == PartRole.Joint && d.JointType is not (JointType.Steering or JointType.Flex or JointType.Slider or JointType.Swivel),
-                CfgKey.Strength => d.Role == PartRole.Joint && d.JointType is not (JointType.Steering or JointType.Flex or JointType.Slider or JointType.Swivel) || d.Logic is CLogic.Brake or CLogic.GravityWell or CLogic.GravityGen or CLogic.FlightStabilizer,
+                CfgKey.Strength => d.Role == PartRole.Joint && d.JointType is not (JointType.Steering or JointType.Flex or JointType.Slider or JointType.Swivel) || d.Logic is CLogic.Brake or CLogic.GravityWell or CLogic.GravityGen or CLogic.FlightStabilizer || d.TrainFn is TrainFunction.Throttle or TrainFunction.Mixture, // (an engine train's Throttle Valve level, Mixture Controller dial: %)
                 CfgKey.Friction or CfgKey.DirtGrip or CfgKey.SideGrip or CfgKey.Rolling or CfgKey.Bounciness => d.Role == PartRole.Wheel,
                 CfgKey.Stiffness or CfgKey.Damping => d.Role == PartRole.Suspension && d.SuspFrequency.Length == 0 || d.JointType == JointType.Flex,
                 CfgKey.RackLayout or CfgKey.RackRows or CfgKey.RackColumns or CfgKey.RackLength or CfgKey.RackDiameter => d.IsModularRack,
@@ -969,8 +986,12 @@ public static class ConstructConfig
 
     // ---- Blueprints --------------------------------------------------------------------------------------------------
 
-    /// <summary>A blueprint step's <c>"config"</c> object (setting key: value) for a part kind; throws a ConstructPartException-like message.</summary>
-    public static List<(int Slot, float Value)> ParseValues(ConstructPartDef d, JsonElement obj, string where)
+    /// <summary>
+    /// A blueprint step's <c>"config"</c> object (setting key: value) for a part kind; throws a ConstructPartException-like message.
+    /// <paramref name="savedTier"/>: the tier a step's old part name gave (a "Workshop Smelter" builds the Core, ConstructRefining.SavedTier),
+    /// whose recipe choice by number named that tier's list (ConstructRefining.SavedRecipe; a recipe by name is the Core's already).
+    /// </summary>
+    public static List<(int Slot, float Value)> ParseValues(ConstructPartDef d, JsonElement obj, string where, int savedTier = 0)
     {
         var list = new List<(int, float)>();
         if (obj.ValueKind != JsonValueKind.Object)
@@ -1000,6 +1021,8 @@ public static class ConstructConfig
                     && AssemblingTable.PressedLine(rd) is { } why => PressedRecipe(where, why),
                 _ => throw new ConstructPartException($"{where}: \"{p.Name}\" isn't a value a {d.Name}'s {e.Label.ToLowerInvariant()} takes"),
             };
+            if (savedTier > 1 && e.Id == CfgKey.Recipe && p.Value.ValueKind == JsonValueKind.Number)
+                v = ConstructRefining.SavedRecipe(d, savedTier, v);
             if (e.Type == CfgType.Number && (v < e.Min || v > e.Max))
                 throw new ConstructPartException($"{where}: \"{p.Name}\" is {v.ToString(CultureInfo.InvariantCulture)}, it must be {e.Min.ToString(CultureInfo.InvariantCulture)} to {e.Max.ToString(CultureInfo.InvariantCulture)}");
             if (e.Id is CfgKey.RackLayout or CfgKey.RackRows or CfgKey.RackColumns or CfgKey.RackLength or CfgKey.RackDiameter && e.Clamp(v) != e.Default)

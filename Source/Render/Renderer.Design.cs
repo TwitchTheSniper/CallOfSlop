@@ -1,0 +1,355 @@
+using System.Numerics;
+using Brutal.OpenGlApi;
+using static Brutal.OpenGlApi.OpenGl;
+
+namespace CallOfSlop;
+
+/// <summary>
+/// Ship design bodies (DesignParts.cs): a body's design elements as one merged, vertex-coloured triangle mesh in its frame (made by
+/// ConstructRenderDesign.cs), drawn with the box shader's own fragment shader (<see cref="InstancedFragment"/>), so the sun, sky, fog and lamps
+/// light it as they light the boxes round it. A vertex is its position, flat normal and colour (as the designer's sRGB, the way every box colour is given). Its triangles cast
+/// into the sun shadows, the dark interiors and the lamp shadows as shapes (SunShadows.AddDesign).
+/// </summary>
+public sealed unsafe partial class Renderer
+{
+    /// <summary>One merged design mesh on the GPU.</summary>
+    public sealed class DesignGpu
+    {
+        internal GlVertexArray Vao;
+        internal GlBuffer Vbo;
+        public int Count;
+    }
+
+    private GlProgram _designProgram, _designDepth;
+    private bool _designReady, _designBroken;
+    private MergeLoc _dLoc;
+    private int _ddViewProj = -1, _ddBody = -1;
+
+    // ---- A design body's baked room light (ShipLightBake.cs; Lighting.Glsl's ShipLight) --------------------------------------------
+
+    /// <summary>The texture units of a ship's light grid (0-24 are taken: VideoFeeds.Unit, SheetUnit).</summary>
+    private const int ShipUnitA = 25, ShipUnitB = 26, ShipUnitI = 27;
+
+    /// <summary>A baked ship light grid on the GPU: its two 3D textures and where they lie in the body's rest frame.</summary>
+    public sealed class ShipGridGpu
+    {
+        internal uint TexA, TexB, TexI;
+        public Vector3 Origin, Cells, Atlas; // (the grid's low corner in the body's rest frame; its size in cells; the atlas's size in texels)
+        public int AtlasX, AtlasY; // (the atlas's bricks across and down)
+        public float Cell;
+        public long Bytes;
+        public float Offset; // (how far off a surface its grid is read: a cell and a half)
+    }
+
+    private int _dShipM = -1, _dShipQ = -1, _dShipN = -1, _dShipR = -1;
+    private ShipGridGpu? _shipGrid;
+    private Matrix4x4 _shipM;
+    private float _shipStrength;
+
+    /// <summary>A baked grid to the GPU (into <paramref name="into"/>'s textures when it has them). Null: none can be drawn here.</summary>
+    public ShipGridGpu? UploadShipGrid(ShipGridGpu? into, ShipLightBake.Grid g)
+    {
+        if (Recorder != null || !InitDesign())
+            return null;
+        var m = into ?? new ShipGridGpu();
+        if (m.TexA == 0)
+        {
+            m.TexA = ShipTexture(true);
+            m.TexB = ShipTexture(true);
+            m.TexI = ShipTexture(false);
+        }
+        int tx = g.AX * ShipLightBake.Stored, ty = g.AY * ShipLightBake.Stored, tz = g.AZ * ShipLightBake.Stored;
+        Native.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitA);
+        Native.glBindTexture(GL_TEXTURE_3D, m.TexA);
+        fixed (uint* a = g.Light)
+            Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_RGB9_E5, tx, ty, tz, 0, GL_RGB, GL_UNSIGNED_INT_5_9_9_9_REV, a);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitB);
+        Native.glBindTexture(GL_TEXTURE_3D, m.TexB);
+        fixed (sbyte* b = g.Dir)
+            Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_RGBA8_SNORM, tx, ty, tz, 0, GL_RGBA, GL_BYTE, b);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitI);
+        Native.glBindTexture(GL_TEXTURE_3D, m.TexI);
+        fixed (uint* i = g.Index)
+            Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_R32UI, g.BX, g.BY, g.BZ, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, i);
+        Native.glActiveTexture(GL_TEXTURE0);
+        (m.Origin, m.Cells, m.Atlas, m.AtlasX, m.AtlasY, m.Cell) = (g.Origin, new Vector3(g.NX, g.NY, g.NZ), new Vector3(tx, ty, tz), g.AX, g.AY, g.Cell);
+        (m.Bytes, m.Offset) = (g.Bytes, g.Cell * 1.5f);
+        _shipGrid = null; // (bound again at the next draw)
+        return m;
+    }
+
+    private static uint ShipTexture(bool linear)
+    {
+        GlTexture tex = default;
+        Native.glGenTextures(1, &tex);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitA);
+        Native.glBindTexture(GL_TEXTURE_3D, tex.Id);
+        Native.glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, (int)(linear ? GL_LINEAR : GL_NEAREST));
+        Native.glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, (int)(linear ? GL_LINEAR : GL_NEAREST));
+        Native.glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, (int)GL_CLAMP_TO_EDGE);
+        Native.glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, (int)GL_CLAMP_TO_EDGE);
+        Native.glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, (int)GL_CLAMP_TO_EDGE);
+        Native.glActiveTexture(GL_TEXTURE0);
+        return tex.Id;
+    }
+
+    /// <summary>Its textures go (on the render thread).</summary>
+    public void FreeShipGrid(ShipGridGpu g)
+    {
+        if (g.TexA == 0)
+            return;
+        var t = stackalloc uint[3] { g.TexA, g.TexB, g.TexI };
+        Native.glDeleteTextures(3, (GlTexture*)t);
+        (g.TexA, g.TexB, g.TexI) = (0, 0, 0);
+        if (ReferenceEquals(_shipGrid, g))
+            _shipGrid = null;
+    }
+
+    /// <summary>
+    /// The design draws that follow are lit by <paramref name="grid"/> (null: none) laid in the body at <paramref name="body"/> (its world
+    /// pose, not a moving part's: the light stays with the body), at the frame's lamp strength <paramref name="strength"/>.
+    /// </summary>
+    public void ShipGrid(ShipGridGpu? grid, in Matrix4x4 body, float strength)
+    {
+        _shipGrid = grid is { TexA: > 0 } ? grid : null;
+        if (_shipGrid is not { } g)
+            return;
+        Matrix4x4.Invert(body, out var inv);
+        _shipM = inv * Matrix4x4.CreateTranslation(-g.Origin) * Matrix4x4.CreateScale(1f / g.Cell); // (world to cells)
+        _shipStrength = strength;
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitA);
+        Native.glBindTexture(GL_TEXTURE_3D, g.TexA);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitB);
+        Native.glBindTexture(GL_TEXTURE_3D, g.TexB);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitI);
+        Native.glBindTexture(GL_TEXTURE_3D, g.TexI);
+        Native.glActiveTexture(GL_TEXTURE0);
+    }
+
+    /// <summary>
+    /// The depth-only program of a design mesh's first pass (<see cref="DrawDesign"/>): the same position as the lit one (both
+    /// <c>invariant</c>), no colour. Null (0) where it would not link: the mesh is then drawn lit alone, as before.
+    /// </summary>
+    private void MakeDesignDepth()
+    {
+        const string vs = """
+            #version 410 core
+            layout(location = 0) in vec3 aPos;
+            uniform mat4 uViewProj;
+            uniform mat4 uBody;
+            invariant gl_Position;
+            void main()
+            {
+                vec4 w = uBody * vec4(aPos, 1.0);
+                gl_Position = uViewProj * w;
+            }
+            """;
+        const string fs = """
+            #version 410 core
+            void main() { }
+            """;
+        try
+        {
+            var v = CreateShader(GlShaderType.Vertex).SetSource(RenderCaps.Glsl(vs)).Compile();
+            var f = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(fs)).Compile();
+            var program = CreateProgram();
+            Native.glAttachShader(program, v);
+            Native.glAttachShader(program, f);
+            Native.glLinkProgram(program);
+            int linked;
+            Native.glGetProgramiv(program, GL_LINK_STATUS, &linked);
+            v.Dispose();
+            f.Dispose();
+            if (linked == 0)
+            {
+                Console.WriteLine("[render] ship design depth pass off: it did not link");
+                return;
+            }
+            GlDebug.Label(GL_PROGRAM, program.Id, "Renderer.designDepth");
+            fixed (byte* p = "uViewProj\0"u8)
+                _ddViewProj = Native.glGetUniformLocation(program, p);
+            fixed (byte* p = "uBody\0"u8)
+                _ddBody = Native.glGetUniformLocation(program, p);
+            _designDepth = program;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[render] ship design depth pass off: {ex.Message}");
+        }
+    }
+
+    private bool InitDesign()
+    {
+        if (_designReady || _designBroken)
+            return _designReady;
+        try
+        {
+            const string vsSrc = """
+                #version 410 core
+                layout(location = 0) in vec3 aPos;
+                layout(location = 1) in vec3 aNormal;
+                layout(location = 2) in vec4 aCol;
+                uniform mat4 uViewProj;
+                uniform mat4 uBody;
+                uniform vec3 uOrigin;
+                uniform vec3 uCam;
+                uniform float uGlowAlpha;
+                out vec3 vWorld;
+                out vec3 vRel;
+                out vec3 vNormal;
+                out vec3 vLocal;
+                out vec3 vLocalN;
+                flat out vec3 vSize;
+                out vec3 vBody;
+                flat out vec3 vBodyN;
+                flat out vec3 vUpL;
+                out vec4 vColorI;
+                flat out float vModeI;
+                flat out float vLayerI;
+                invariant gl_Position; // (the depth pass below works it out the same, to the bit: DrawDesign)
+                void main()
+                {
+                    vec4 w = uBody * vec4(aPos, 1.0);
+                    vRel = w.xyz;
+                    vWorld = w.xyz + uOrigin;
+                    vec3 n = mat3(uBody) * aNormal;
+                    if (dot(n, uCam - vWorld) < 0.0)
+                        n = -n; // (seen from its other side: lit as the side that faces the eye, as the designer's yard draws it)
+                    vNormal = n;
+                    vSize = vec3(1.0);
+                    vLocal = aPos;
+                    vLocalN = aNormal;
+                    vBody = aPos;
+                    vBodyN = aNormal;
+                    vUpL = vec3(uBody[0].y, uBody[1].y, uBody[2].y);
+                    bool glow = abs(aCol.a * 255.0 - 254.0) < 0.5; // (a lamp's face, DesignParts.GlowAlpha: unlit and bright, marked for the bloom as the merged boxes' glow is)
+                    vModeI = glow ? 2.0 : 0.0;
+                    vColorI = glow ? vec4(aCol.rgb, uGlowAlpha) : aCol; // (glass has its alpha: DesignParts.GlassAlpha, drawn blended in ConstructRender.DrawGlass; the rest is 1)
+                    vLayerI = 0.0;
+                    gl_Position = uViewProj * w;
+                }
+                """;
+            _designProgram = MakeMerged(vsSrc, out _dLoc, "#define SHIP_GRID");
+            int Loc(ReadOnlySpan<byte> name)
+            {
+                fixed (byte* p = name)
+                    return Native.glGetUniformLocation(_designProgram, p);
+            }
+            (_dShipM, _dShipQ, _dShipN, _dShipR) = (Loc("uShipM\0"u8), Loc("uShipQ\0"u8), Loc("uShipN\0"u8), Loc("uShipR\0"u8));
+            Native.glUniform1i(Loc("uShipI\0"u8), ShipUnitI);
+            Native.glUniform1i(Loc("uShipA\0"u8), ShipUnitA);
+            Native.glUniform1i(Loc("uShipB\0"u8), ShipUnitB);
+            MakeDesignDepth();
+            _program.Use();
+            _vao.Bind();
+            _designReady = true;
+            Console.WriteLine("[render] ship design meshes ready");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[render] ship design meshes off: {ex.Message}");
+            _designBroken = true;
+            _program.Use();
+            _vao.Bind();
+        }
+        return _designReady;
+    }
+
+    /// <summary>A merged design mesh to the GPU (positions, normals, packed colours), into <paramref name="into"/>'s buffers when it has them. Null: none can be drawn here.</summary>
+    public DesignGpu? UploadDesign(DesignGpu? into, float[] pos, float[] normal, uint[] colour, int vertices)
+    {
+        if (Recorder != null || !InitDesign())
+            return null;
+        var m = into ?? new DesignGpu();
+        if (m.Vao.Id == 0)
+        {
+            m.Vao = GenVertexArray();
+            m.Vbo = GenBuffer();
+            m.Vao.Bind();
+            Native.glBindBuffer(GL_ARRAY_BUFFER, m.Vbo);
+            const int stride = 7 * sizeof(float);
+            Native.glVertexAttribPointer(0, 3, GL_FLOAT, false, stride, (void*)0);
+            EnableVertexAttribArray(0);
+            Native.glVertexAttribPointer(1, 3, GL_FLOAT, false, stride, (void*)(3 * sizeof(float)));
+            EnableVertexAttribArray(1);
+            Native.glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, true, stride, (void*)(6 * sizeof(float)));
+            EnableVertexAttribArray(2);
+            GlDebug.Label(GL_VERTEX_ARRAY, m.Vao.Id, "Renderer.design");
+        }
+        var data = new float[Math.Max(1, vertices) * 7];
+        for (var i = 0; i < vertices; i++)
+        {
+            data[i * 7] = pos[i * 3];
+            data[i * 7 + 1] = pos[i * 3 + 1];
+            data[i * 7 + 2] = pos[i * 3 + 2];
+            data[i * 7 + 3] = normal[i * 3];
+            data[i * 7 + 4] = normal[i * 3 + 1];
+            data[i * 7 + 5] = normal[i * 3 + 2];
+            data[i * 7 + 6] = BitConverter.UInt32BitsToSingle(colour[i]);
+        }
+        Native.glBindBuffer(GL_ARRAY_BUFFER, m.Vbo);
+        fixed (float* p = data)
+            Native.glBufferData(GL_ARRAY_BUFFER, data.Length * sizeof(float), p, GL_STATIC_DRAW);
+        m.Count = vertices;
+        Native.glBindBuffer(GL_ARRAY_BUFFER, _vbo);
+        _vao.Bind();
+        return m;
+    }
+
+    /// <summary>Its GPU buffers go (on the render thread).</summary>
+    public void FreeDesign(DesignGpu m)
+    {
+        if (m.Vao.Id == 0)
+            return;
+        var b = m.Vbo;
+        Native.glDeleteBuffers(1, &b);
+        var a = m.Vao;
+        Native.glDeleteVertexArrays(1, &a);
+        m.Vao = default;
+        m.Vbo = default;
+        m.Count = 0;
+    }
+
+    /// <summary>
+    /// Draws a merged design mesh at <paramref name="frame"/> (its body's pose; relative to the origin while <see cref="Relative"/>).
+    /// <paramref name="depthFirst"/> (a solid mesh): its depth alone first, then lit where it is nearest, so each pixel is lit once.
+    /// A design's mesh is in part order, the hull skin first and the rooms and their fittings inside it after, so from inside the
+    /// ship every layer behind the nearest was lit too, with every lamp near (Karl, 2026-11-27: 60 fps aboard his Zero Day design
+    /// with the GPU 10 ms a frame on it). The depth test passes on equal (LessEqual, GreaterEqual reversed), and both programs
+    /// work the position out alike (<c>invariant</c>). Never for glass, which is blended over what is behind it.
+    /// </summary>
+    public void DrawDesign(DesignGpu m, in Matrix4x4 frame, bool depthFirst = false)
+    {
+        if (m.Count == 0 || m.Vao.Id == 0 || !_designReady)
+            return;
+        var f = FromOrigin(frame);
+        m.Vao.Bind();
+        if (depthFirst && _designDepth.Id != 0)
+        {
+            _designDepth.Use();
+            var vp = _viewProjRel;
+            Native.glUniformMatrix4fv(_ddViewProj, 1, false, &vp.M11);
+            Native.glUniformMatrix4fv(_ddBody, 1, false, &f.M11);
+            Native.glColorMask(false, false, false, false);
+            Native.glDrawArrays(GL_TRIANGLES, 0, m.Count);
+            Native.glColorMask(true, true, true, true);
+        }
+        MergedUniforms(_designProgram, in _dLoc);
+        Native.glUniformMatrix4fv(_dLoc.Body, 1, false, &f.M11);
+        if (_shipGrid is { } sg)
+        {
+            var sm = _shipM;
+            Native.glUniformMatrix4fv(_dShipM, 1, false, &sm.M11);
+            Native.glUniform4f(_dShipQ, 1f, _shipStrength, sg.Offset, 0f);
+            Native.glUniform4f(_dShipN, sg.Cells.X, sg.Cells.Y, sg.Cells.Z, sg.AtlasX);
+            Native.glUniform4f(_dShipR, sg.Atlas.X, sg.Atlas.Y, sg.Atlas.Z, sg.AtlasY);
+        }
+        else
+            Native.glUniform4f(_dShipQ, 0f, 0f, 0f, 0f);
+        Native.glDrawArrays(GL_TRIANGLES, 0, m.Count);
+        PerfCounters.Draw(m.Count);
+        _program.Use();
+        _vao.Bind();
+    }
+}

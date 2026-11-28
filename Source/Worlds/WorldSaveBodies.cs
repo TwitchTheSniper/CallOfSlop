@@ -10,6 +10,9 @@ public sealed class WorldNames
     private readonly Dictionary<string, ushort> _keys = new();
     public readonly List<string> Parts = new(), Keys = new();
 
+    /// <summary>Every file names <see cref="AssemblingTable.RowsMark"/>: its Assemblers' recipe choices are this table's.</summary>
+    public WorldNames() => Key(AssemblingTable.RowsMark);
+
     /// <summary>A part's number in this file (the extrusions' names hold their whole key).</summary>
     public ushort Part(ushort def)
     {
@@ -70,6 +73,7 @@ public sealed class WorldNamesRead
     public ushort[] Parts = [];
     public string[] PartNames = [];
     public string[] Keys = [];
+    public int RowsLevel = AssemblingTable.Marks.Length - 1; // the newest AssemblingTable.Marks the file names (-1 none): an older one moves its Assemblers' old recipe choices (LegacyChoice)
     public byte[] Materials = [];
     public string[] MaterialNames = [];
     public readonly Dictionary<string, int> Missing = new();
@@ -89,6 +93,10 @@ public sealed class WorldNamesRead
         Keys = new string[n];
         for (var k = 0; k < n; k++)
             Keys[k] = r.Str();
+        RowsLevel = -1;
+        for (var m = 0; m < AssemblingTable.Marks.Length; m++)
+            if (Array.IndexOf(Keys, AssemblingTable.Marks[m]) >= 0)
+                RowsLevel = m;
         n = r.Count(4);
         Materials = new byte[n + 1];
         MaterialNames = new string[n + 1];
@@ -297,6 +305,8 @@ public sealed partial class ConstructWorld
         SnapshotNoCollides(s);
         s.NextTag = _nextTag;
         s.Designs = [.. Designs]; // (the world's shared panel designs: PanelDesigns.cs)
+        DesignParts.NoteInUse(this);
+        s.ShipDesigns = DesignParts.TextsOf(this); // (the ship designs: DesignParts.cs)
         BakedParts.NoteInUse(this);
         s.Baked = BakedParts.TextsOf(this); // (the baked designs: BakedParts.cs)
     }
@@ -466,8 +476,9 @@ public sealed partial class ConstructWorld
         w.I32(b.RouteCount);
         foreach (ref var r in s.Routes.AsSpan(b.Routes, b.RouteCount))
         {
-            w.U8((byte)r.Type).U16(r.From).U16(r.To).U8(r.FromPort).U8(r.ToPort).U8(r.Parent);
-            if (r.Parent == 255 || r.ParentNode < LinkSave.NodeEscape)
+            w.U8((byte)r.Type).U16(r.From).U16(r.To).U8(r.FromPort).U8(r.ToPort);
+            LinkSave.WriteRoute(w, r.Parent);
+            if (r.Parent == CRoute.NoParent || r.ParentNode < LinkSave.NodeEscape)
                 w.U8((byte)Math.Min((int)r.ParentNode, 255));
             else
                 w.U8(LinkSave.NodeEscape).U16(r.ParentNode);
@@ -703,10 +714,20 @@ public sealed partial class ConstructWorld
             throw new WorldFileException($"a construct of {n} parts");
         var stand = new bool[n];
         var parts = new CPart[n];
+        List<(int I, string Old)>? armsAt = null;
+        byte[]? tiers = null; // (a Smelter saved at tier 2 to 5: its recipe choice is moved to the Core's list, ConstructRefining.SavedRecipe)
         for (var i = 0; i < n; i++)
         {
-            var def = names.Part(r.U16(), "a construct");
+            var number = r.U16();
+            var def = names.Part(number, "a construct");
+            if (number < names.PartNames.Length && ConstructRefining.SavedTier(names.PartNames[number]) is var tier and > 1)
+                (tiers ??= new byte[n])[i] = (byte)tier;
             stand[i] = def == ConstructParts.None;
+            if (number < names.PartNames.Length && ArmKitMigrate.Gone(names.PartNames[number]) != null)
+            {
+                stand[i] = true; // (a fixed arm whose part file went: not the Arm Core its name finds now, but its kit preset, stood there below)
+                (armsAt ??= []).Add((i, names.PartNames[number]));
+            }
             parts[i].Def = stand[i] ? StandIn.Id : def;
         }
         for (var i = 0; i < n; i++)
@@ -831,6 +852,10 @@ public sealed partial class ConstructWorld
             }
             var d = parts[part].D;
             var slot = Array.FindIndex(d.Config, e => !e.Bound && e.Key == names.Keys[key]);
+            if (slot >= 0 && float.IsFinite(v) && tiers != null && tiers[part] > 1 && slot == d.CfgSlot[(int)CfgKey.Recipe])
+                v = ConstructRefining.SavedRecipe(d, tiers[part], v);
+            else if (slot >= 0 && float.IsFinite(v) && names.RowsLevel < AssemblingTable.Marks.Length - 1 && d.IsAssembler && slot == d.CfgSlot[(int)CfgKey.Recipe])
+                v = AssemblingTable.Current.LegacyChoice(d.AsmMachine, v, names.RowsLevel);
             if (slot >= 0 && float.IsFinite(v))
                 parts[part].Cfg[slot] = d.Config[slot].Clamp(v);
             else if (slot < 0 && d.TextSlots > 0 && float.IsFinite(v))
@@ -850,8 +875,13 @@ public sealed partial class ConstructWorld
             var l = new CLink { A = r.U16(), B = r.U16(), SA = r.U8(), SB = r.U8() };
             if (l.A >= n || l.B >= n)
                 throw new WorldFileException("a link to a part that isn't there");
-            if (stand[l.A] || stand[l.B] || SocketGone(parts[l.A], l.SA) || SocketGone(parts[l.B], l.SB))
-                continue; // (a socket a part file has since lost goes like the link's part would)
+            if (stand[l.A] || stand[l.B])
+                continue;
+            if (SocketGone(parts[l.A], l.SA) || SocketGone(parts[l.B], l.SB))
+            { // (a socket a part file has since lost goes like the link's part would: an old Smelter's -x and back faces, tools/MIGRATING.md)
+                Console.WriteLine($"[world] a weld between {parts[l.A].D.Name} socket {l.SA} and {parts[l.B].D.Name} socket {l.SB}: the socket is gone, the weld dropped");
+                continue;
+            }
             linkList[keptLinks++] = l;
         }
         var joints = r.Count(64);
@@ -905,7 +935,7 @@ public sealed partial class ConstructWorld
             rt.To = r.U16();
             rt.FromPort = r.U8();
             rt.ToPort = r.U8();
-            rt.Parent = r.U8();
+            rt.Parent = LinkSave.ReadRoute(r);
             rt.ParentNode = r.U8();
             if (rt.ParentNode == LinkSave.NodeEscape)
                 rt.ParentNode = r.U16();
@@ -915,7 +945,7 @@ public sealed partial class ConstructWorld
             rt.Timer = r.F32();
             rt.Cursor = r.U8();
             rt.Start = (ushort)nodeList.Count;
-            if (rt.To >= n || (rt.Parent == 255 ? rt.From >= n : rt.Parent >= k || rt.ParentNode >= routeList[rt.Parent].Count) || rt.Count > Construct.MaxNodesPerRoute
+            if (rt.To >= n || (rt.Parent == CRoute.NoParent ? rt.From >= n : rt.Parent >= k || rt.ParentNode >= routeList[rt.Parent].Count) || rt.Count > Construct.MaxNodesPerRoute
                 || nodeList.Count + rt.Count > Construct.MaxRouteNodes)
                 throw new WorldFileException("a routed link that doesn't fit");
             for (var i = 0; i < rt.Count; i++)
@@ -1158,9 +1188,15 @@ public sealed partial class ConstructWorld
         var doomed = 0;
         foreach (var gone in stand)
             doomed += gone ? 1 : 0;
+        List<(string, Vector3, byte, byte)>? arms = null;
+        if (armsAt != null)
+            foreach (var (ai, old) in armsAt)
+                (arms ??= []).Add((old, c.Parts[ai].Pos, c.Parts[ai].Rot, c.Parts[ai].Seg)); // (read before the stand-ins go and the parts renumber)
         if (doomed > 0)
         {
             RemoveParts(c, stand);
+            if (arms != null && Get(id) is { } ac)
+                ArmKitMigrate.Restand(this, ac, arms);
             if (Get(id) is { Dirty: true } left)
                 left.Rebuild();
         }
@@ -1383,11 +1419,30 @@ public sealed partial class ConstructWorld
 /// <summary>
 /// A link's node counts in a world save: a byte, as saves always had them (links once had at most 32 nodes, so every old file
 /// reads the same), or an escape byte and a u16 for a long link. A root link's parent node is 255, so the escape there is 254.
+/// A link's index (a branch's parent, a rider's or a conveyor size's link) is a byte below <see cref="RouteEscape"/>, 255 for
+/// none, or the escape and a u16: links were at most 254 a construct (so an index was at most 253) until the cap rose to
+/// <see cref="Construct.MaxRoutes"/>, and every old file reads the same.
 /// </summary>
 internal static class LinkSave
 {
     public const byte NodeEscape = 254;
     private const byte CountEscape = 255;
+    public const byte RouteEscape = 254;
+    private const byte RouteNone = 255;
+
+    /// <summary>A link's index, or none (<see cref="CRoute.NoParent"/>, <see cref="CRider.NoRoute"/>: 65535).</summary>
+    public static SaveWriter WriteRoute(SaveWriter w, int k)
+    {
+        if (k == ushort.MaxValue)
+            return w.U8(RouteNone);
+        return k < RouteEscape ? w.U8((byte)k) : w.U8(RouteEscape).U16((ushort)k);
+    }
+
+    public static ushort ReadRoute(SaveReader r)
+    {
+        var b = r.U8();
+        return b == RouteNone ? ushort.MaxValue : b == RouteEscape ? r.U16() : b;
+    }
 
     public static void WriteNodeCount(SaveWriter w, int count)
     {

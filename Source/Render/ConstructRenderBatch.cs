@@ -49,6 +49,10 @@ public static partial class ConstructRender
         public bool Ever; // built at least once (before that, Centre and Radius are a rough sphere round its parts' places: WaitUnbuilt)
         public bool DormDirty, DormWake;
         public byte[] SlotMask = []; // slot k's faces covered by another box of the chunk (bit 2 * axis + side, side 1 the + face: HideCovered)
+        public int SheetFrom; // its slots from here on are floor sheets (ConstructRenderSheets.cs), each standing for a rectangle of tiles
+        public float[] SheetCode = []; // each sheet's look code (its kind and welded edges)
+        public bool SheetTypes; // a member is of a sheet type: a look change that changes which tiles can be in sheets rebuilds it (SheetKey)
+        public long SheetKey;
         public bool Dirty = true, LookDue = true;
         public bool Lamps; // a member is a lamp: its looks are checked every check
         public Vector3 Centre; // a sphere round its boxes, in the segment's frame
@@ -145,7 +149,7 @@ public static partial class ConstructRender
         // (a lamp merges with its lit look in the chunk's looks; designed ordnance with its wings folded, as it sits until it drops;
         // a part with glass merges its opaque boxes and only the panes are walked: GlassOnly)
         var split = WorkSplits(d);
-        if (d.Role == PartRole.Joint || d.IsRail || d.HasRig || d.HasDial || d.IsBeacon || d.IsTerminal || d.IsSpawner
+        if (d.Role == PartRole.Joint || d.IsRail || d.Role == PartRole.Thruster && d.ThrustGimbal > 0 || d.HasRig || d.HasDial || d.IsBeacon || d.IsTerminal || d.IsSpawner
             || d.HasWork && !split || d.HasRouterBoxes || d.HasEngineBoxes || d.Rotor != null || d.TrackRays > 0 || d.Logic is CLogic.AnalogLever || d.Surface is { Control: > 0 })
             n = -1;
         else
@@ -207,14 +211,18 @@ public static partial class ConstructRender
             return -1; // (a piece growing on a die: walked, drawn at its length now, so its new length plans nothing: Construct.GrowStamp)
         if (p.Burn > 0 || c.GantryHold || c.MergeOf[i] != 0 || c.Rides(i) || c.PartScale[i] > 1 || c.EngineOf[i] != 0 || _wheelMark[i] == _wheelToken)
             return -1;
+        if (ArmKit.Drawn(c, i))
+            return -1; // (a live arm's chain piece: walked, and DrawPart leaves it to LifterRender, ArmKit.cs)
         if (ModulePullLook.Walks(c, i))
             return -1; // (a fitted module the physics gun strains on: walked, rocking on its seat, ModulePullLook.cs)
         if (p.D.ModPart != ModPart.None && ModuleSockets.HiddenLook(c, i))
             return -1; // (a hidden socket connector: walked, and DrawPart draws nothing)
         if (p.D.HasMiddle && ModuleSockets.FrameLook(c, i))
             return -1; // (an Opening socket's frame, or the plug on one: walked, DrawPart leaves its middle out)
-        if (p.D.BlockRole == BlockRole.Block && ConstructPress.Shell(c, i, out _))
-            return -1; // (a Press's clamshell segment: walked, swung about its hinge while the press works, ConstructPressShells.cs)
+        if (p.D.BlockRole == BlockRole.Block && ConstructPress.Covered(c, i))
+            return 0; // (a cell of a Press's bed: nothing of its own, its Core draws the press over it: ConstructRenderPress.cs)
+        if (p.D.IsPress && p.D.BlockRole == BlockRole.Core)
+            return -1; // (a Press Core: walked, it draws its press's lid, jaws and pieces as they move)
         if (p.D.ShellBody)
             return -1; // (a standing shell: walked, drawn as a worn one (ConstructRenderShellRigs.cs) or with its fitted modules from their parts, ShellFittedLooks)
         if (c.DoorCount > 0 && c.DoorOfListed(i) >= 0)
@@ -254,7 +262,9 @@ public static partial class ConstructRender
         {
             ref var p = ref c.Parts[i];
             h = Mix(h, RuntimeHelpers.GetHashCode(p.D) | (p.Burn > 0 ? 1L << 40 : 0) | (p.Store != 0 ? 1L << 41 : 0) | (p.D.ShellBody ? (long)ShellFittedLooks.FittedMask(in p, p.D) << 42 : 0) | (p.D.HasSeams && i < c.BlockJoined.Length ? (long)c.BlockJoined[i] << 50 : 0)); // (a shell's fitted modules: walked once one is)
-            if (p.D.Logic == CLogic.Lamp && ConstructConfig.Get(p, p.D, CfgKey.Blink, 0) > 0)
+            if ((p.D.ArmPiece != ArmPieceKind.None || p.D.Lifter != null) && ArmKit.Drawn(c, i))
+                h = Mix(h, ~(long)i * 31); // (a live arm's chain piece is walked, drawn by LifterRender)
+            else if (p.D.Logic == CLogic.Lamp && ConstructConfig.Get(p, p.D, CfgKey.Blink, 0) > 0)
                 h = Mix(h, i); // (a lamp set blinking is walked)
             else if (p.D.ModPart != ModPart.None && ModuleSockets.HiddenLook(c, i))
                 h = Mix(h, ~i); // (a hidden socket connector is walked, drawing nothing)
@@ -298,7 +308,7 @@ public static partial class ConstructRender
         var d = p.D;
         if (p.Seg != 0 || p.Burn > 0 || d.HasWork && !d.WorkGlowOnly || d.Logic == CLogic.AnalogLever || d.Rotor != null || d.Role is PartRole.Joint or PartRole.Suspension || d.IsRail || d.HasRig || d.TrackRays > 0
             || _wheelMark[i] == _wheelToken || c.DoorCount > 0 && c.DoorOfListed(i) >= 0 || c.MergeOf[i] != 0 || c.EngineOf[i] != 0 || d.ShellBody
-            || d.BlockRole == BlockRole.Block && ConstructPress.Shell(c, i, out _) // (a Press's shell swings out past its welded cell)
+            || d.IsPress && d.BlockRole == BlockRole.Core // (a Press Core draws its whole press, and the lid swings out past its bed)
             || ModulePullLook.Walks(c, i) // (a module rocking under the physics gun's pull)
             || c.Growing(i)) // (a piece growing on a die: longer each step than the sphere it had when the body was planned)
             return new Vector4(0, 0, 0, -1);
@@ -325,12 +335,25 @@ public static partial class ConstructRender
 
     /// <summary>
     /// The far detail level (docs/render/MERGED-MESHES.md "Far detail"): a merged box's size class by the square root of its
-    /// two biggest sides (a long rod counts by its length as well as its width); a glowing box two classes bigger, so lit
+    /// two biggest sides (a long rod counts by its length as well as its width); a glowing box four classes bigger, so lit
     /// lamps still read from afar. A chunk past a class's distance doesn't draw that class: a box that would be under
     /// <see cref="LodPixels"/> pixels on screen isn't drawn.
     /// </summary>
-    public const int LodClasses = 5;
-    private static readonly float[] LodClassTop = [float.PositiveInfinity, 4f, 1f, 0.25f, 0.0625f]; // metres: class k's biggest box
+    public const int LodClasses = 9;
+    // Metres: class k's biggest box. Halving steps (2026-11-27; they were quarters, 4 m / 1 m / 25 cm / 6 cm): a class is left
+    // out once its biggest box is under LodPixels, so with steps of four a 7 cm bolt was drawn until a 25 cm box went, out to
+    // nearly four times the distance where it was itself under a pixel. Works II's floor tiles are mostly such bolts and plates.
+    private static readonly float[] LodClassTop = [float.PositiveInfinity, 4f, 2f, 1f, 0.5f, 0.25f, 0.125f, 0.0625f, 0.03125f];
+    private const int LodGlowClasses = 4; // a glowing box or a lamp counts this many classes bigger (sixteen times its size: lights read from afar)
+
+    /// <summary>The size class of a box whose two biggest sides' square root is <paramref name="m"/> metres (0 the biggest).</summary>
+    private static int ClassOfSize(float m)
+    {
+        var k = 0;
+        while (k < LodClasses - 1 && m < LodClassTop[k + 1])
+            k++;
+        return k;
+    }
     public static float LodPixels = 1f;
     public static bool LodPixelsForced; // (--lod-px: the Video settings leave it alone)
     public static bool ChunkLodOn = true; // (--no-chunk-lod, the bench)
@@ -344,9 +367,8 @@ public static partial class ConstructRender
         var c = MathF.Abs(box.Half.Z) * 2;
         var big = MathF.Max(a, MathF.Max(b, c));
         var mid = MathF.Max(MathF.Min(a, b), MathF.Min(MathF.Max(a, b), c));
-        var m = MathF.Sqrt(big * mid);
-        var k = m >= 4f ? 0 : m >= 1f ? 1 : m >= 0.25f ? 2 : m >= 0.0625f ? 3 : 4;
-        return box.Glow || lamp ? Math.Max(0, k - 2) : k;
+        var k = ClassOfSize(MathF.Sqrt(big * mid));
+        return box.Glow || lamp ? Math.Max(0, k - LodGlowClasses) : k;
     }
 
     /// <summary>
@@ -362,9 +384,8 @@ public static partial class ConstructRender
         var c = new Vector3(m.M31, m.M32, m.M33).Length();
         var big = MathF.Max(a, MathF.Max(b, c));
         var mid = MathF.Max(MathF.Min(a, b), MathF.Min(MathF.Max(a, b), c));
-        var s = MathF.Sqrt(big * mid);
-        var k = s >= 4f ? 0 : s >= 1f ? 1 : s >= 0.25f ? 2 : s >= 0.0625f ? 3 : 4;
-        return box.Code < 0 ? Math.Max(0, k - 2) : k; // (Code -1: drawn glowing)
+        var k = ClassOfSize(MathF.Sqrt(big * mid));
+        return box.Code < 0 ? Math.Max(0, k - LodGlowClasses) : k; // (Code -1: drawn glowing)
     }
 
     /// <summary>The smallest size class a chunk this far off (metres to its nearest side) draws.</summary>
@@ -577,6 +598,14 @@ public static partial class ConstructRender
         var lampGlow = Vector3.Zero;
         for (var s = 0; s < n; s++)
         {
+            if (s >= ch.SheetFrom)
+            {
+                // A floor sheet: its tiles' look is in the baked texture (they are at full health, their paint baked in); the code names its kind and welded edges.
+                var so = s * 4;
+                look[so] = look[so + 1] = look[so + 2] = 1f;
+                look[so + 3] = ch.SheetCode[s - ch.SheetFrom];
+                continue;
+            }
             var i = ch.Members[ch.SlotPart[s]];
             ref var p = ref c.Parts[i];
             var d = p.D;
@@ -762,9 +791,14 @@ public static partial class ConstructRender
         Grow(ref _bKind, n);
         var keys = _slotKey;
         var s = 0;
+        var rects = SheetRectangles(c, ch); // (floor tiles in rectangles: one slot each, after the rest)
+        ch.SheetTypes = false;
         for (var k = 0; k < ch.MemberCount; k++)
         {
             var i = ch.Members[k];
+            ch.SheetTypes |= c.Parts[i].D.Sheet;
+            if (_sheetMember[k])
+                continue;
             var boxes = c.Parts[i].D.Boxes;
             // (BuildChunk's slot key: shape from bit 40, size class 36-39, member 8-35, box 0-7)
             for (var b = 0; b < boxes.Length; b++)
@@ -813,7 +847,7 @@ public static partial class ConstructRender
             var m = box.Model(p.Rot, centre);
             if (p.D.IsOrdnance)
                 FoldWing(p.D, b, in box, p.Rot, centre, ref m); // (a designed weapon's wings, folded as it sits until it drops)
-            var gone = (box.Seam != 0 || box.InMachine || box.Bare) && box.SeamHidden(i < c.BlockJoined.Length ? c.BlockJoined[i] : (byte)0);
+            var gone = box.BySeams && box.SeamHidden(i < c.BlockJoined.Length ? c.BlockJoined[i] : (byte)0);
             if (gone)
                 m = Matrix4x4.CreateScale(0f) * Matrix4x4.CreateTranslation(centre); // (a block machine's seam box on a welded face: kept in the chunk at no size, so the counts stand: MachineBlocks.cs)
             (_bLo[k], _bHi[k]) = (centre - half, centre + half);
@@ -824,6 +858,54 @@ public static partial class ConstructRender
             xf[o] = m.M11; xf[o + 1] = m.M12; xf[o + 2] = m.M13; xf[o + 3] = m.M41;
             xf[o + 4] = m.M21; xf[o + 5] = m.M22; xf[o + 6] = m.M23; xf[o + 7] = m.M42;
             xf[o + 8] = m.M31; xf[o + 9] = m.M32; xf[o + 10] = m.M33; xf[o + 11] = m.M43;
+        }
+        ch.SheetFrom = s;
+        ch.SheetKey = ch.SheetTypes ? SheetKey(c, ch) : 0;
+        if (rects > 0)
+        {
+            // The sheets: one group of their own (Renderer.SheetShape), drawn by the sheet shader in the main view and as plain
+            // boxes in the shadow passes; class 0, so the far detail level never leaves one out.
+            var all = s + rects;
+            Grow(ref _mergeXform, all * Renderer.MergeXformFloats);
+            xf = _mergeXform;
+            Grow(ref ch.SlotPart, all);
+            Grow(ref ch.SlotBox, all);
+            Grow(ref ch.SlotMask, all);
+            Grow(ref _bLo, all);
+            Grow(ref _bHi, all);
+            Grow(ref _bOcc, all);
+            Grow(ref _bKind, all);
+            Grow(ref ch.SheetCode, rects);
+            Grow(ref gl.GroupShape, gl.Groups + 1);
+            Grow(ref gl.GroupFirst, gl.Groups + 1);
+            Grow(ref gl.GroupCount, gl.Groups + 1);
+            Grow(ref gl.GroupClassEnd, (gl.Groups + 1) * LodClasses);
+            for (var q = 0; q < LodClasses; q++)
+                gl.GroupClassEnd[gl.Groups * LodClasses + q] = rects;
+            (gl.GroupShape[gl.Groups], gl.GroupFirst[gl.Groups], gl.GroupCount[gl.Groups]) = (Renderer.SheetShape, s, rects);
+            gl.Groups++;
+            for (var r = 0; r < rects; r++)
+            {
+                ref var sr = ref _sheetRects[r];
+                var k = s + r;
+                ch.SlotPart[k] = sr.Member;
+                ch.SlotBox[k] = 0;
+                ch.SlotMask[k] = 0;
+                ch.SheetCode[r] = sr.Code;
+                (_bLo[k], _bHi[k]) = (sr.Lo, sr.Hi);
+                _bKind[k] = 1; // (turned with its tiles: its faces are never dropped one by one, as a shape's aren't)
+                _bOcc[k] = true; // (it hides what lies inside it: a tile's own boxes would, and what stands on it puts its foot on the deck)
+                mn = Vector3.Min(mn, sr.Lo);
+                mx = Vector3.Max(mx, sr.Hi);
+                ref readonly var m = ref sr.Model;
+                var o = k * Renderer.MergeXformFloats;
+                xf[o] = m.M11; xf[o + 1] = m.M12; xf[o + 2] = m.M13; xf[o + 3] = m.M41;
+                xf[o + 4] = m.M21; xf[o + 5] = m.M22; xf[o + 6] = m.M23; xf[o + 7] = m.M42;
+                xf[o + 8] = m.M31; xf[o + 9] = m.M32; xf[o + 10] = m.M33; xf[o + 11] = m.M43;
+                SheetTiles += sr.Tiles;
+                SheetBoxes++;
+            }
+            s = all;
         }
         HideCovered(ch, s);
         gfx.UploadMergedXforms(gl, xf, s);
@@ -892,6 +974,7 @@ public static partial class ConstructRender
         var check = (++set.Draws + c.Id) % MergeCheckFrames == 0; // (counted in its own draws: a camera pass or a frame it is culled in doesn't skip a check)
         if (set.Stamp != c.StructStamp || set.Parts != c.PartCount || set.Doors != c.DoorEpoch) // (parts taken out and not yet rebuilt: the indices moved; the door list was built again)
         {
+            using var planned = Perf.Measure(PerfArea.CBPlan); // (the F9 window's rows under "Bodies: cull, chunks, parts")
             c.EnsureDoors();
             Plan(gfx, set, c);
             set.Stamp = c.StructStamp;
@@ -901,6 +984,7 @@ public static partial class ConstructRender
         }
         else if (check && DynKey(c) is var dyn && dyn != set.Dyn)
         {
+            using var planned = Perf.Measure(PerfArea.CBPlan);
             Plan(gfx, set, c);
             set.Dyn = dyn;
         }
@@ -920,18 +1004,21 @@ public static partial class ConstructRender
             _waitToken = 1;
         }
         var previewed = PreviewBody == c; // (a lamp's panel is open: its chunk's looks follow the colour being picked every frame)
+        var stage = Perf.Measure(PerfArea.CBChunks);
         for (var k = 0; k < set.ChunkCount; k++)
         {
             var ch = set.Chunks[k];
             if (ch.Dirty && _mergeBudget > 0)
             {
-                BuildChunk(gfx, c, ch);
+                using (Perf.Measure(PerfArea.CBChunkBuild))
+                    BuildChunk(gfx, c, ch);
                 _mergeBudget -= ch.Boxes;
                 LastMergedBuilt++;
             }
             if (ch.Dirty)
             {
                 // Waiting its turn to be rebuilt: drawn part by part, as it was before merged meshes.
+                using var waiting = Perf.Measure(PerfArea.CBChunkWait);
                 LastMergedWaiting++;
                 var undrawn = cull && !ch.Ever && WaitUnbuilt(c, ch, body, alpha, origin);
                 Grow(ref _partWaiting, c.PartCount);
@@ -954,7 +1041,9 @@ public static partial class ConstructRender
             if (ch.LookDue || ch.Lamps && (check || previewed) || check && ((k + set.Draws / MergeCheckFrames) & 1) == 0) // (half the chunks each check: each every 8 draws; a chunk with lamps every check, so a row of lamps across chunks switches together)
             {
                 var look = ChunkLook(c, ch);
-                if (look != ch.Look || ch.LookDue)
+                if ((look != ch.Look || ch.LookDue) && ch.SheetTypes && SheetKey(c, ch) != ch.SheetKey)
+                    ch.Dirty = true; // (a tile damaged, painted or frosted leaves its sheet, or one mended joins one: built again next frame, its looks with it)
+                else if (look != ch.Look || ch.LookDue)
                 {
                     if (look != ch.Look && FillLooks(c, ch) is var looks)
                         gfx.UploadMergedLooks(ch.Gl, _mergeLook, looks);
@@ -1009,7 +1098,9 @@ public static partial class ConstructRender
             LastLodDropped += ch.Gl.Slots - drawnSlots;
             n += drawnSlots;
         }
+        stage.Dispose();
         AllocProfile.Mark("cr: walked parts"); // (the benchmark's --trace-frame)
+        stage = Perf.Measure(PerfArea.CBWalked);
         for (var k = 0; k < set.WalkedCount; k++)
         {
             var i = set.Walked[k];
@@ -1053,8 +1144,11 @@ public static partial class ConstructRender
             }
         }
         LastBatchWalked += set.WalkedCount;
+        stage.Dispose();
         if (set.ChunkMapStamp != set.Stamp)
-            DormMap(gfx, c, set);
+            using (Perf.Measure(PerfArea.CBIdle))
+                DormMap(gfx, c, set);
+        stage = Perf.Measure(PerfArea.CBExtra);
         if (!Matrix4x4.Invert(body, out var invBody))
             invBody = Matrix4x4.Identity;
         for (var k = 0; k < set.ExtraCount; k++)
@@ -1130,9 +1224,11 @@ public static partial class ConstructRender
                     set.ExtraSeen[k] = Vector4.Zero; // (nothing drawn: a far glow, a chunk still waiting)
             }
         }
+        stage.Dispose();
         for (var q = 0; q < set.ChunkCount; q++)
             if (set.Chunks[q].DormDirty && (set.Chunks[q].DormWake || _dormBudget-- > 0))
-                DormBuild(gfx, set, q);
+                using (Perf.Measure(PerfArea.CBIdle))
+                    DormBuild(gfx, set, q);
         drawn += n;
         return true;
     }
@@ -1482,6 +1578,7 @@ public static partial class ConstructRender
     {
         if (_mergeQueued == 0)
             return;
+        var sheets = SheetBoxes > 0 && gfx.SheetsDrawable; // (before BeginMerged: the sheet program is made on first use and leaves the box program bound)
         gfx.BeginMerged();
         var rel = gfx.Relative;
         gfx.Relative = true; // (the frames are relative to the render origin already)
@@ -1491,13 +1588,25 @@ public static partial class ConstructRender
         for (var k = 0; k < _mergeQueued; k++)
             (_mergeOrderKey[k], _mergeOrder[k]) = (_mergeQueue[k].Away, k);
         Array.Sort(_mergeOrderKey, _mergeOrder, 0, _mergeQueued);
+        gfx.SheetsApart = sheets; // (the floor sheets go after, textured: DrawSheets)
         for (var o = 0; o < _mergeQueued; o++)
         {
             ref var q = ref _mergeQueue[_mergeOrder[o]];
             gfx.DrawMerged(q.Mesh, in q.Frame, q.Detail, q.Test && q.Use && _occlusionUse);
         }
-        gfx.Relative = rel;
+        gfx.SheetsApart = false;
         gfx.EndMerged();
+        if (sheets)
+        {
+            gfx.BeginSheets();
+            for (var o = 0; o < _mergeQueued; o++)
+            {
+                ref var q = ref _mergeQueue[_mergeOrder[o]];
+                gfx.DrawSheets(q.Mesh, in q.Frame, q.Test && q.Use && _occlusionUse);
+            }
+            gfx.EndSheets();
+        }
+        gfx.Relative = rel;
     }
 
     /// <summary>After a frame: the merged meshes of bodies not drawn for a while go (their GL objects with them).</summary>

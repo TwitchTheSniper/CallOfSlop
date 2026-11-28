@@ -19,8 +19,7 @@ public static class PartChunky
     /// <summary>The ship generators whose parts are grown (docs/sandbox/PARTKIT.md, "Chunky details").</summary>
     public static readonly HashSet<string> Generators = new(StringComparer.Ordinal)
     {
-        "ship_parts", "roamer_parts", "miner_parts", "torpedo_frigate_parts", "hauler_parts", "freighter_parts",
-        "haywain_parts", "courier_parts", "dibber_parts",
+        "ship_parts", "roamer_parts", "miner_parts", "torpedo_frigate_parts",
     };
 
     /// <summary>Set by <see cref="PartKit"/> while a generator in <see cref="Generators"/> makes its files.</summary>
@@ -65,7 +64,7 @@ public static class PartChunky
             var any = false;
             for (var a = 0; a < 3; a++)
             {
-                // (and never a face flush with the part's own end: it meets the next part there, the Haywain cab's corner rails)
+                // (and never a face flush with the part's own end: it meets the next part there, a cab's corner rails)
                 grow[a * 2] = lo[a] < on.Min(q => q.Lo[a]) - 0.0005 && Math.Abs(lo[a] - allLo[a]) > 0.0015;
                 grow[a * 2 + 1] = hi[a] > on.Max(q => q.Hi[a]) + 0.0005 && Math.Abs(hi[a] - allHi[a]) > 0.0015;
                 any |= grow[a * 2] || grow[a * 2 + 1];
@@ -73,7 +72,7 @@ public static class PartChunky
             if (!any)
                 continue;
             // Each box grows by its own share (85-100%, from where it is): two parts' details that end on one plane once the
-            // ship is built (the Haywain cab's corner rails) would grow onto one plane again, and the coplanar pass sees one part.
+            // ship is built (a cab's corner rails) would grow onto one plane again, and the coplanar pass sees one part.
             var h = Math.Sin(lo[0] * 12.9898 + lo[1] * 78.233 + lo[2] * 37.719 + hi[0] * 4.1414 + hi[1] * 9.731 + hi[2] * 2.3197) * 43758.5453;
             d *= 0.85 + 0.15 * (h - Math.Floor(h));
             // A grown face that lands on another box's plane (a facet, a plate it stands beside) would z-fight, and the

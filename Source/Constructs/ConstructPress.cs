@@ -20,7 +20,7 @@ public enum PressStall : byte
     ConveyorCut, // its Piece out conveyor is cut
     Bay2Short, // a sized die's pattern wants more of its kit in bay 2 than it holds
     WantsOrder, // it has a queue (Press phase 4) and the queue is empty: it presses nothing until an order comes
-    SwingBlocked, // a fixed part stands in a shell's swing (the clamshell, ConstructPressShells.cs): it never swings into its own machine's neighbours
+    SwingBlocked, // a fixed part stands in the lid's swing, or a block is stacked on the bed (ConstructPressLid.cs): it never swings into its own machine's neighbours
 }
 
 /// <summary>Why a bay turned a piece away. <see cref="CStore.Blocked"/> holds this times 4 plus the bay (3: the die slot), on the wire.</summary>
@@ -65,9 +65,11 @@ public static partial class ConstructPress
 
     public static void Step(ConstructWorld world, IWorldQuery query)
     {
-        for (var k = 0; k < world.PressFeeds.Count; k++)
-            if (Deliver(world, query, world.PressFeeds[k]) is var (body, removed) && removed >= 0)
-                ShiftFeeds(world, k + 1, body, removed); // (a die swap took a part off: the later feeds' indices on that body move down)
+        if (world.PressFeeds.Count > 0)
+            using (Perf.Measure(PerfArea.PPressFeeds))
+                for (var k = 0; k < world.PressFeeds.Count; k++)
+                    if (Deliver(world, query, world.PressFeeds[k]) is var (body, removed) && removed >= 0)
+                        ShiftFeeds(world, k + 1, body, removed); // (a die swap took a part off: the later feeds' indices on that body move down)
         world.PressFeeds.Clear();
         if (++world.PressTicks < Every)
             return;
@@ -80,7 +82,8 @@ public static partial class ConstructPress
             if (!c.HasPress)
                 continue;
             if (c.Dirty)
-                c.Rebuild();
+                using (Perf.Measure(PerfArea.PPressRebuild))
+                    c.Rebuild();
             for (var i = 0; i < c.PartCount; i++)
                 if (c.Parts[i].D.IsPress && world.StoreOf(c, i) is { } st && Work(world, query, table, c, i, st))
                     break; // (parts went: the indices moved, and the rest wait for the next step)
@@ -493,6 +496,35 @@ public static partial class ConstructPress
     private static void SizedMakes(PanelCard card, int line, PressPattern pattern, ConstructPartDef? preset) =>
         card.Add(line, preset != null ? "Makes " : "Sized ").Add(line, preset?.Name ?? pattern.Label);
 
+    /// <summary>A sized stroke's work until the part is made (the lid shut): creative or not, never shorter than the lid's swing.</summary>
+    private static int StrokeFull(ConstructWorld world, Construct c, int part, CStore st, PressDie die, in ExtrusionKey blank)
+    {
+        var work = WorkOf(c, part);
+        var min = st.PressRepeat ? RepeatMinSteps : StrokeMinSteps; // (a repeat: the lid is shut and latched already, only the stamp)
+        return world.CreativeRecycling ? (min + 2) * work
+            : Math.Max(min * work, SizedTicks(die, blank) * Bites(c, part, blank) * Milli); // (a blank longer than the bed goes in bites)
+    }
+
+    /// <summary>
+    /// Server: is another blank the same size as <paramref name="blank"/> waiting for this press: in another of its bays, or riding a
+    /// conveyor or roller run into it? Then the lid stays shut and the next stroke is the stamp alone (Sean, 2026-11-28). Allocates nothing.
+    /// </summary>
+    private static bool SameWaiting(Construct c, int part, int bay, in ExtrusionKey blank)
+    {
+        var d = c.Parts[part].D;
+        for (var b = 0; b < d.PressBays.Length; b++)
+            if (b != bay && b != HopperBay && PieceIn(c, part, b) is var i and >= 0 && (c.Parts[i].D.ExKey with { Growing = false }) == blank)
+                return true;
+        for (var i = 0; i < c.ConveyedCount; i++)
+        {
+            int k = c.Conveyed[i].Route;
+            if (k < c.RouteCount && c.Routes[k].Type == RouteType.Conveyor && c.Routes[k].To == part
+                && ConstructParts.Def(c.Conveyed[i].Def) is { IsExtrusion: true } rd && (rd.ExKey with { Growing = false }) == blank)
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>A step of a press with a sized die. True when parts came or went.</summary>
     private static bool WorkSized(ConstructWorld world, IWorldQuery query, Construct c, int part, CStore st, PressDie die, bool held)
     {
@@ -512,29 +544,55 @@ public static partial class ConstructPress
             : SwingBlocked(c, part) ? PressStall.SwingBlocked
             : ConstructRecycler.Powered(world, c, part) ? PressStall.None : PressStall.NoPower;
         SetStall(world, st, why);
-        if (why != PressStall.None || held || p.Broken)
+        if (st.LidCool > 0)
+            st.LidCool--; // (the lid still opening on the last part: ConstructPressLid.cs)
+        if (st.PressRepeat && st.JobTicks == 0 && why == PressStall.Wants && !held && !p.Broken && st.RepeatHold > 0)
+        {
+            st.RepeatHold--; // (the lid stays shut a moment for the same-size blank on its way in: SameWaiting)
+            return false;
+        }
+        // (a stroke already over, its lid opening on the made part: a stop, a power dip or a full tray no longer throws the part away;
+        // only the blank leaving its bay or the press breaking does)
+        var opening = bay >= 0 && st.JobTicks > 0 && HasLid(c, part) && !p.Broken && st.JobTicks >= StrokeFull(world, c, part, st, die, c.Parts[PieceIn(c, part, bay)].D.ExKey with { Growing = false });
+        if (!opening && (why != PressStall.None || held || p.Broken || st.LidCool > 0 && st.JobTicks == 0))
         {
             st.JobTicks = 0;
+            st.PressRepeat = false; // (the lid opens: the next stroke swings it shut again)
             ConstructGatherer.SetBusy(world, st, false);
             return false;
         }
         var piece = PieceIn(c, part, bay);
         var blank = c.Parts[piece].D.ExKey with { Growing = false };
         // Every stroke takes time, in creative too (Sean, 2026-11-23: "the press frames were meant to close on the part to transform it"):
-        // the shells swing open over the blank, slam shut on it, and the part is made at the stroke's end, while they are shut. A
-        // stroke is never shorter than the shells' swing (StrokeMinSteps); a creative one takes CreativeStrokeSteps (it costs nothing).
+        // the lid swings shut on the blank, latches and squeezes, and the part is made at the stroke's end, while it is shut. A stroke is
+        // never shorter than the lid's shutting and latching (StrokeMinSteps); a creative one takes CreativeStrokeSteps (it costs nothing).
+        // After it the lid opens and the ejector lifts the part, and only then does the part leave the press (Sean, 2026-11-27: on the
+        // Zero Day works the part came out while the lid was still shut). Busy falls at the stroke's end, so every peer draws the lid
+        // opening (LidAt), while the work runs on for LidOpenSteps; the blank stays on its bay until the part goes.
         var work = WorkOf(c, part);
-        var full = world.CreativeRecycling ? CreativeStrokeSteps * work
-            : Math.Max(StrokeMinSteps * work, SizedTicks(die, blank) * Bites(c, part, blank) * Milli); // (a blank longer than the bed goes in bites)
+        var full = StrokeFull(world, c, part, st, die, blank);
+        var open = HasLid(c, part) ? LidOpenSteps * work : 0;
         if (st.JobTicks == 0)
             MachineScreens.SetProgress(world, st, 0); // (a new stroke: sent at once, so every peer starts its shells' swing: StrokeAt)
-        ConstructGatherer.SetBusy(world, st, true);
         st.JobTicks += work;
         if (st.JobTicks < full)
         {
+            ConstructGatherer.SetBusy(world, st, true);
             MachineScreens.SetProgress(world, st, (int)((long)st.JobTicks * 100 / full));
             return false;
         }
+        // Small pieces of one size one after another (Sean, 2026-11-28): with another such blank waiting (SameWaiting) the lid stays shut,
+        // the part goes at once and the next stroke is the stamp alone (RepeatMinSteps; drawn by LidAt from Busy never falling). The last
+        // of the run opens the lid and waits for the ejector as above.
+        var again = open > 0 && st.JobTicks - work < full && SameWaiting(c, part, bay, blank);
+        if (!again && st.JobTicks < full + open)
+        {
+            ConstructGatherer.SetBusy(world, st, false); // (the stroke is over: the lid unlatches, swings open and the ejector lifts)
+            MachineScreens.SetProgress(world, st, 100);
+            return false;
+        }
+        if (!again)
+            ConstructGatherer.SetBusy(world, st, false);
         st.JobTicks = 0;
         // The part: a preset is the catalogue part; anything else is made from its key (once a machine, then shared: Pressed.Parse).
         var output = preset ?? Pressed.Parse(Pressed.KeyOf(die, pattern!, blank));
@@ -544,7 +602,20 @@ public static partial class ConstructPress
             return false;
         }
         if (!PutOut(world, query, c, part, st, output, 1))
+        {
+            if (again)
+            {
+                st.PressRepeat = false; // (it can't go: the lid opens on it as for the last of a run, and it tries again when open)
+                st.JobTicks = full;
+            }
+            else if (open > 0)
+                st.JobTicks = full + open - work; // (the lid stays open on the made part and it tries again next step, not a whole new stroke)
             return false;
+        }
+        st.PressRepeat = again;
+        st.RepeatHold = again ? RepeatHoldSteps : (byte)0;
+        if (again)
+            MachineScreens.SetProgress(world, st, 100); // (the stroke's end: the next one's 0 tells every peer a new stamp began)
         if (need > 0 && pattern!.Bay2 is { } kit)
         {
             if (kit.Part != null)
@@ -653,6 +724,29 @@ public static partial class ConstructPress
             return false;
         world.AddInputPart(st, item.Id, 1);
         return true;
+    }
+
+    /// <summary>
+    /// Does this press use piece or part <paramref name="pd"/>: a blank or the kit of an order queued at it (any, not only its head: a die
+    /// swap may come first), or with no queue a blank its die takes now? A piece rolling across its low bed that it doesn't goes on to the
+    /// bed's out run (ConstructConveyor.Deliver, Zero Day Works II's press lines, 2026-11-26); one it does waits for its bay. Allocates nothing.
+    /// </summary>
+    public static bool Keeps(ConstructWorld world, Construct c, int part, ConstructPartDef pd)
+    {
+        var d = c.Parts[part].D;
+        if (!d.IsPress || d.IsLathe)
+            return false;
+        if (c.Parts[part].Orders is { Bill: false } q)
+        {
+            var key = pd.IsExtrusion ? pd.ExKey with { Growing = false } : default;
+            for (var k = 0; k < q.Count; k++)
+                if (Pressed.SpecOf(q.Items[k]) is { } spec && (pd.IsExtrusion ? spec.Blank == key : spec.Pattern.Bay2?.Part?.Id == pd.Id))
+                    return true;
+            return false;
+        }
+        if (!pd.IsExtrusion) // (its kit's part, full hopper or not: it waits at the bed for room rather than rolling past, review 2026-11-26)
+            return SizedDieOf(PressTable.Current, c, part) is { } die && KitWanted(die, c, part, out _, out _) is { Part: { } want } && want.Id == pd.Id;
+        return pd.ExKey.Shape != ExShape.Wheel && Refusal(PressTable.Current, c, part, 0, pd.ExKey) == BayRefuse.None;
     }
 
     /// <summary>Would the hopper take this part now? (A chute looking through its source: nothing is noted.)</summary>
@@ -765,7 +859,7 @@ public static partial class ConstructPress
     /// A piece off a conveyor into bay <paramref name="bay"/> (its implicit Piece in: ConstructPorts.cs), by the same rules as a
     /// loose piece left in its mouth: true when it went in (fitted to the bay, a part of the machine's construct). Server.
     /// </summary>
-    public static bool TakeFromConveyor(ConstructWorld world, IWorldQuery query, Construct c, int part, int bay, ConstructPartDef pd, float health, uint paint)
+    public static bool TakeFromConveyor(ConstructWorld world, IWorldQuery query, Construct c, int part, int bay, ConstructPartDef pd, float health, uint paint, bool onBed = false)
     {
         var d = c.Parts[part].D;
         if (!pd.IsExtrusion && d.IsPress && !d.IsLathe && !c.Parts[part].Broken && WantsKitPart(world, c, part, (ushort)pd.Id))
@@ -785,8 +879,8 @@ public static partial class ConstructPress
         if (!pd.IsExtrusion || pd.ExKey.Shape == ExShape.Wheel)
             return false; // (a stamped part riding into a bay waits: only pieces go in)
         var why = Refusal(PressTable.Current, c, part, bay, pd.ExKey);
-        if (why == BayRefuse.None && !Room(world, query, c, part, bay, pd, null))
-            why = BayRefuse.Room;
+        if (why == BayRefuse.None && !onBed && !Room(world, query, c, part, bay, pd, null))
+            why = BayRefuse.Room; // (one rolled in at a low bed's Bed in lies on the bed, drawn on its deck: nothing stands out of the bay's mouth, 2026-11-26: a 1.8 m tall Housing blank met the floor there)
         if (why != BayRefuse.None)
         {
             if (st.Blocked == 0)
@@ -978,7 +1072,7 @@ public static partial class ConstructPress
         if (fd.IsExtruder && !fd.IsWheelFormer)
         {
             var piece = ConstructExtruder.ProductOf(cf, from);
-            if (piece < 0 || !cf.Parts[piece].D.IsExtrusion || !ConstructExtruder.DueOff(cf, from, piece))
+            if (piece < 0 || !cf.Parts[piece].D.IsExtrusion || !ConstructExtruder.DueOff(cf, from, piece, src))
                 return false;
             var key = cf.Parts[piece].D.ExKey;
             if (BayFor(PressTable.Current, world, null, ct, to, key, cf.Parts[piece].D, out var why, out var bay) < 0)
@@ -1004,7 +1098,7 @@ public static partial class ConstructPress
             // Bay 2's kit: bulk from a bin, a part from a store's slots or kinds (as into an Assembler's input).
             if ((fd.IsBin || fd.IsTerminal) && src.Amount > 0)
             {
-                var put = FeedKitMaterial(world, ct, to, Math.Min(Math.Max(fd.ChuteLoad, d.ChuteLoad), src.Amount), src.Material);
+                var put = FeedKitMaterial(world, ct, to, Math.Min(Math.Max(ConstructRefining.ChuteLoadOf(world, cf, from), d.ChuteLoad), src.Amount), src.Material);
                 if (put > 0)
                     world.Withdraw(cf, from, put);
                 return put > 0;
@@ -1433,6 +1527,8 @@ public static partial class ConstructPress
             card.Add(1, "Cuts: ").Add(1, row == null ? "nothing" : row.Output.Name);
         else
             card.Add(1, "Die: ").Add(1, die >= 0 ? c.Parts[die].D.Name : "none");
+        if (!d.IsLathe && d.BlockRole == BlockRole.Core && MachineBlocks.TryOf(c, part, out var sasm) && sasm.W > 0)
+            card.Add(0, " x").AddFixed(0, Speed(c, part), 1); // (its speed from its blocks: the look line leaves it out)
         if (!d.IsLathe && SizedDieOf(PressTable.Current, c, part) is { } sized)
         {
             // The Pattern: the set one's label, or on Auto what the ready blank makes.
@@ -1483,7 +1579,7 @@ public static partial class ConstructPress
         PressStall.ConveyorCut => "Output conveyor cut",
         PressStall.Bay2Short => "Bay 2 needs its kit",
         PressStall.WantsOrder => "No orders: waiting",
-        PressStall.SwingBlocked => "Shell swing blocked",
+        PressStall.SwingBlocked => "Lid swing blocked",
         _ => "Ready",
     };
 
@@ -1500,15 +1596,13 @@ public static partial class ConstructPress
             state += $", tray {st.Items}";
         if (!d.IsLathe && SizeText(c, part) is { Length: > 0 } size)
             state += ", " + size; // (a Press Core: its bed, daylight and speed from its blocks)
-        if (ConstructConveyor.Out(c, part) >= 0)
-            state += ", what it makes leaves on its Piece out conveyor";
         string? problem = p.Broken ? "wrecked"
             : st.Held ? "held off by its Run wire"
             : st.Busy ? null
             : (PressStall)st.Refused switch
             {
                 PressStall.None => null,
-                PressStall.Bay2Short when sized != null && KitWanted(sized, c, part, out var need, out _) is { } kit => $"needs {need} {kit.What} in bay 2, holds {KitHeld(st, kit)}",
+                PressStall.Bay2Short when sized != null && KitWanted(sized, c, part, out var need, out _) is { } kit => KitHeld(st, kit) is var kh and > 0 ? $"needs {need} {kit.What} in bay 2, holds {kh}" : $"needs {need} {kit.What} in bay 2",
                 PressStall.Wants when sized != null => $"needs a blank in a bay: {SectionName(sized.Blanks[0]).ToLowerInvariant()}{(sized.Blanks.Length > 1 ? " or another" : "")}, {sized.AcrossMin / 100f:0.00} to {Math.Min(sized.AcrossMax, MaxCm(c, part)) / 100f:0.00} m across",
                 PressStall.Wants when row != null => "needs " + Wants(row, c, part),
                 var s => StallText(s).ToLowerInvariant(),
@@ -1521,7 +1615,7 @@ public static partial class ConstructPress
         else if (why != BayRefuse.None)
             problem = (bay == 3 ? "die slot: " : $"bay {bay + 1}: ") + WhyText(why) + (why is BayRefuse.Material or BayRefuse.Section or BayRefuse.Size && row != null && SpecFor(row, bay) is { } want ? ", wants " + Spec(want) : "");
         if (!p.Broken && !st.Busy && DieWanted(c, part) is { } wanted)
-            problem = $"its order needs the {wanted.Family} Die: waits for it from a Die Rack chuted into it"; // (PressDieSwap.cs: from the rack, or given back by a press sharing it)
+            problem = $"waiting for the {wanted.Family} Die from a Die Rack"; // (PressDieSwap.cs, PressDieArm.cs: from the rack, or given back by a press sharing it)
         string? action = null;
         if (near)
         {
@@ -1540,7 +1634,7 @@ public static partial class ConstructPress
         var h = 17;
         for (var b = 0; b < c.Parts[part].D.PressBays.Length; b++)
             h = h * 31 + (PieceIn(c, part, b) is var i and >= 0 ? (int)c.Parts[i].D.ExKey.Stable() : 0);
-        return (h * 31 + (DieIn(c, part) is var k and >= 0 ? c.Parts[k].Def : 0)) * 2 + (ConstructConveyor.Out(c, part) >= 0 ? 1 : 0); // (and whether a Piece out conveyor leads away)
+        return h * 31 + (DieIn(c, part) is var k and >= 0 ? c.Parts[k].Def : 0);
     }
 
     private static string Spec(PressBaySpec s) => $"{RecyclingTable.Current.NameOf(s.Materials[0])} {SectionName(s.Sections[0]).ToLowerInvariant()}";

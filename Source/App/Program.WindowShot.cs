@@ -6,11 +6,13 @@ using Brutal.OpenGlApi;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--window-shot OUT.png|bmp [--map NAME] [--creative] [--blueprint NAME] [--at X,Y,Z] [--look-at X,Y,Z | --yaw D --pitch D] [--calm] [--frames N] [--every N] [--do "a; b; ..."] [--size WxH]</c>:
+/// <c>--window-shot OUT.png|bmp [--map NAME] [--creative] [--blueprint NAME | --design NAME|FILE] [--at X,Y,Z] [--look-at X,Y,Z | --yaw D --pitch D] [--calm] [--frames N] [--every N] [--do "a; b; ..."] [--size WxH]</c>:
 /// pictures of the real game in its real window, for an agent's own checking (README.md "Testing without playing"). It starts an offline creative
 /// Sandbox world (default map Proving Ground: a big blueprint fits inside its arena) on a throwaway copy of the saves, optionally spawns a blueprint in front of the player through the
 /// parts menu's own call (CActKind.Blueprint), flies the player (noclip) to the camera, runs a short script of actions through the real input
-/// paths, waits <c>--frames</c> frames and saves the frame (with <c>--every N</c> a numbered series over those frames), prints the paths and quits.
+/// paths, waits <c>--frames</c> frames (<c>--design</c>: a ship design, shipped or saved by name or a design file, read and asked for as a
+/// blueprint of its body as DesignCheck does, set down in front of the host's player through the spawner's queue; its elements answer the
+/// verbs by element id, name, kind or role: <see cref="DesignByName.NamesOf"/>) and saves the frame (with <c>--every N</c> a numbered series over those frames), prints the paths and quits.
 /// Exit code: 0, or 1 when the window, the world or an action failed (the reason is printed).
 /// Actions (<see cref="WsActions"/>): aim PART[#n], near PART[#n] [m], use, key ACTION, touch LABEL[@PART#n], wheel N, wait N, tool NAME, mains off|on, gang NAME SIDE,UP,OUT, period NAME, incident GANG KIND, panel PART[#n], shot [NAME], deposit [TIER], fill PART[#n] N MATERIAL, link FROM[#n] > TO[#m].
 /// </summary>
@@ -19,7 +21,7 @@ public static unsafe partial class Program
     private static bool _windowShot, _wsCalm;
     private static float _wsDusk; // --dusk F: 0 day to 1 dark, on any map (Program.Storm.cs)
     private static int _wsExit;
-    private static string _wsOut = "", _wsMap = "Proving Ground", _wsBlueprint = "";
+    private static string _wsOut = "", _wsMap = "Proving Ground", _wsBlueprint = "", _wsDesign = ""; // (--design: _wsBlueprint holds its name once picked)
     private static Vector3? _wsAt, _wsLookAt, _wsSpawnAt;
     private static float? _wsSpawnYaw;
     private static bool _wsNoHands; // (--no-hands: nothing drawn in the first-person hands and no legs, so a picture from the flying camera shows the scene)
@@ -75,6 +77,9 @@ public static unsafe partial class Program
         _wsOut = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? Path.GetFullPath(args[i + 1]) : AppFolders.LogPath("window_shot.png");
         _wsMap = Val("--map") ?? _wsMap;
         _wsBlueprint = Val("--blueprint") ?? "";
+        _wsDesign = Val("--design") ?? "";
+        if (_wsDesign.Length > 0)
+            _wsBlueprint = _wsDesign; // (spawned and found as a blueprint is; its name is the design's once read)
         _wsAt = Val("--at") is { } at ? WsVec(at) : null;
         _wsCalm = args.Any(a => a.Equals("--calm", StringComparison.OrdinalIgnoreCase)); // (no cold storm: a site is seen whole)
         _wsNoHands = args.Any(a => a.Equals("--no-hands", StringComparison.OrdinalIgnoreCase));
@@ -85,7 +90,7 @@ public static unsafe partial class Program
         _wsSpawnYaw = Val("--spawn-yaw") is { } sy && float.TryParse(sy, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var syd) ? syd : null;
         _wsNet = Val("--net") ?? "";
         if (_wsNet.StartsWith("join:", StringComparison.OrdinalIgnoreCase))
-            _wsBlueprint = ""; // (a client finds the host's constructs by their parts' names)
+            _wsBlueprint = _wsDesign = ""; // (a client finds the host's constructs by their parts' names)
         _wsYaw = float.TryParse(Val("--yaw"), System.Globalization.CultureInfo.InvariantCulture, out var y) ? y * MathF.PI / 180 : null;
         _wsPitch = float.TryParse(Val("--pitch"), System.Globalization.CultureInfo.InvariantCulture, out var p) ? p * MathF.PI / 180 : null;
         _wsFrames = int.TryParse(Val("--frames"), out var f) ? Math.Max(1, f) : _wsFrames;
@@ -134,7 +139,7 @@ public static unsafe partial class Program
         s.Split(',') is [var x, var y, var z] && float.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out var a)
         && float.TryParse(y, System.Globalization.CultureInfo.InvariantCulture, out var b) && float.TryParse(z, System.Globalization.CultureInfo.InvariantCulture, out var c) ? new Vector3(a, b, c) : null;
 
-    private static bool WsKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "design" or "extr" or "oven" or "plate" or "fitpart" or "inv" or "fuel" or "cutter" or "put" or "side" or "walk" or "ray" or "guns" or "engines" or "bundle" or "drag" or "mousemove" or "station" or "subbp" or "linked" or "bpui" or "lifter" or "aimlink" or "aim" or "near" or "from" or "inside" or "me" or "mmu" or "coast" or "person" or "use" or "waitnear" or "key" or "touch" or "ladder" or "ladderclimb" or "wheel" or "wait" or "tool" or "mains" or "panel" or "shot" or "deposit" or "fill" or "link" or "click" or "clickup" or "esc" or "ui" or "picker" or "bring" or "craft" or "disown" or "saveload" or "stock" or "feed" or "kit" or "poke" or "joints" or "timed" or "saveworld" or "loadworld" or "logi" or "period" or "gang" or "incident" || WsGhostKnown(action) || WsNavKnown(action) || WsTourKnown(action) || WsScriptKnown(action) || WsPlayKnown(action) || WsHeldKnown(action) || WsBoreKnown(action);
+    private static bool WsKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "design" or "extr" or "oven" or "plate" or "fitpart" or "inv" or "fuel" or "cutter" or "put" or "side" or "walk" or "ray" or "guns" or "engines" or "bundle" or "drag" or "mousemove" or "station" or "subbp" or "linked" or "bpui" or "lifter" or "aimlink" or "aim" or "near" or "from" or "inside" or "me" or "mmu" or "coast" or "person" or "use" or "waitnear" or "key" or "touch" or "ladder" or "ladderclimb" or "wheel" or "wait" or "tool" or "mains" or "panel" or "shot" or "deposit" or "fill" or "link" or "click" or "clickup" or "esc" or "ui" or "picker" or "bring" or "craft" or "disown" or "saveload" or "stock" or "feed" or "kit" or "poke" or "joints" or "local" or "timed" or "saveworld" or "loadworld" or "logi" or "period" or "gang" or "incident" || WsGhostKnown(action) || WsDockKnown(action) || WsNavKnown(action) || WsTourKnown(action) || WsScriptKnown(action) || WsPlayKnown(action) || WsHeldKnown(action) || WsBoreKnown(action);
 
     private static void WsSay(string s)
     {
@@ -220,7 +225,14 @@ public static unsafe partial class Program
                         WsFail($"{World.Map.Name} isn't a Sandbox map");
                         return;
                     }
-                    if (_wsBlueprint.Length > 0)
+                    if (_wsBlueprint.Length == 0 && _wsSpawnAt is { } sp0)
+                        me.Teleport(new Vector3(sp0.X, World.Map.GroundHeight(sp0.X, sp0.Z), sp0.Z)); // (no blueprint: the player stands there, for the actions)
+                    if (_wsDesign.Length > 0)
+                    {
+                        if (!WsSpawnDesign(g, me))
+                            return;
+                    }
+                    else if (_wsBlueprint.Length > 0)
                     {
                         var all = ConstructBuild.Blueprints;
                         var index = -1;
@@ -390,6 +402,39 @@ public static unsafe partial class Program
 
     private static Construct? WsSpawned(Game g) => _wsBlueprint.Length > 0 ? g.Constructs.Get(_wsBody) : null;
 
+    /// <summary>
+    /// <c>--design NAME|FILE</c> (the host): the design read and registered as DesignCheck does (DesignByName), kept in the world so its body's
+    /// elements reach every peer first, and asked for as a blueprint of its body, set down in front of the player (--spawn-at, --spawn-yaw).
+    /// </summary>
+    private static bool WsSpawnDesign(Game g, Player me)
+    {
+        if (!g.IsServer)
+        {
+            WsFail("--design: the host spawns it (a joined client finds it by its elements' names)");
+            return false;
+        }
+        if (DesignByName.Find(_wsDesign, out var why) is not { } f)
+        {
+            WsFail($"--design: {why}");
+            return false;
+        }
+        if (_wsSpawnAt is { } sp)
+            me.Teleport(new Vector3(sp.X, World.Map.GroundHeight(sp.X, sp.Z), sp.Z));
+        if (_wsSpawnYaw is { } sy)
+            me.Yaw = g.LookYaw = sy * MathF.PI / 180f;
+        _wsBlueprint = f.Name;
+        _wsBody = (ushort)(g.Constructs.Bodies.Count > 0 ? g.Constructs.Bodies.Max(b => b.Id) : 0);
+        g.Constructs.KeepShipDesign(f.Hash);
+        var ground = ConstructWorld.Ground(World.Query, me.Position + GravityFrames.FlatForward(me.Position, me.Yaw) * 6f); // (as the Designs tab's spawn: GameSandboxDesigns.cs)
+        if (g.VehicleSpawn.RequestBlueprint(DesignParts.BlueprintOf(f.Hash, f.Name), ground, me.Yaw, me.Id, me.Id) is { } busy)
+        {
+            WsFail($"--design: the spawner refused the {f.Name}: {busy}");
+            return false;
+        }
+        WsSay($"--design: {f.Name} ({f.Hash}, {f.Text.Length} bytes) asked for at {ground:0.0}");
+        return true;
+    }
+
     /// <summary>The player's eye to a place (noclip holds them there).</summary>
     private static void WsEyeTo(Game g, Player p, Vector3 eye)
     {
@@ -420,6 +465,8 @@ public static unsafe partial class Program
     /// <summary>The n-th part (from 1) of a name on the spawned blueprint ("Extruder#2"), or any body when nothing was spawned.</summary>
     private static (Construct? C, int Part) WsFind(Game g, string spec)
     {
+        if (spec.Trim().Equals("helm", StringComparison.OrdinalIgnoreCase))
+            return WsHelm(g, g.Local);
         Construct? only = null; // ("NAME@bN": on body N, past the spawned blueprint; "NAME@w": the newest wrecked loose one of that name)
         if (spec.LastIndexOf("@b", StringComparison.Ordinal) is var ab and > 0 && ushort.TryParse(spec[(ab + 2)..], out var bid))
             (only, spec) = (g.Constructs.Get(bid), spec[..ab]);
@@ -539,8 +586,19 @@ public static unsafe partial class Program
     private static bool WsNamed(Construct c, int i, string name)
     {
         var d = c.DefOf(i);
-        return d.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || HullHoles.IsHoled(d) && HullHoles.BaseOf(d).Name.Equals(name, StringComparison.OrdinalIgnoreCase);
+        if (d.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || HullHoles.IsHoled(d) && HullHoles.BaseOf(d).Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!DesignParts.IsDesign(d))
+            return false;
+        if (!WsDesignNames.TryGetValue(d, out var names))
+            WsDesignNames[d] = names = DesignByName.NamesOf(d) ?? [];
+        foreach (var n in names)
+            if (n.Length > 0 && n.Equals(name, StringComparison.OrdinalIgnoreCase))
+                return true; // (a design's element by its id, name, kind or role: "near p3", "sit Helm seat", "panel seat")
+        return false;
     }
+
+    private static readonly Dictionary<ConstructPartDef, string[]> WsDesignNames = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Where a part is looked at: the middle of its first screen, else the middle of the part.</summary>
     private static Vector3 WsPartSpot(Construct c, int part, out Vector3 normal)
@@ -580,6 +638,8 @@ public static unsafe partial class Program
             return; // (cut parts: Program.WindowShotCuts.cs)
         if (WsGhostVerb(g, me, verb, arg))
             return; // (the blueprint ghost's actions: Program.WindowShotGhost.cs)
+        if (WsDockVerb(g, verb, arg))
+            return; // (the Ship Docking Station's: Program.WindowShotDock.cs)
         if (WsHeldVerb(g, verb, arg))
             return; // (the physics gun's swing: Program.WindowShotPhysGun.cs)
         if (WsBoreVerb(g, verb, arg))
@@ -589,6 +649,15 @@ public static unsafe partial class Program
         switch (verb)
         {
             case "wait":
+                if (arg == "bake") // ("wait bake": until a ship design's light bake has finished and none runs: ShipLightBake.cs)
+                {
+                    if (ShipLightBake.Running > 0 || ShipLightBake.Finished == 0)
+                    {
+                        _wsQueue.EnqueueFront("wait bake");
+                        WsWaitTicks(30);
+                    }
+                    return;
+                }
                 WsWaitTicks(int.TryParse(arg, out var w) ? Math.Max(0, w) : 30);
                 return;
             case "aimlink":
@@ -771,13 +840,34 @@ public static unsafe partial class Program
                 _wsWait = 2;
                 return;
             }
+            case "local": // "local X,Y,Z [LX,LY,LZ]": the eye at that point in the spawned body's own frame (a spot on a design's floor, to feetup onto), looking at the second when given
+            {
+                var lsp = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                arg = lsp.Length > 0 ? lsp[0] : "";
+                var lookAt = lsp.Length > 1 ? lsp[1].Split(',') : null;
+                var lv = arg.Split(',');
+                if (WsSpawned(g) is not { } lc || lv.Length != 3 || !lv.All(o => float.TryParse(o, System.Globalization.CultureInfo.InvariantCulture, out _)))
+                {
+                    WsFail("local X,Y,Z");
+                    return;
+                }
+                var lp = new Vector3(float.Parse(lv[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(lv[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(lv[2], System.Globalization.CultureInfo.InvariantCulture));
+                WsEyeTo(g, me, lc.ToWorld(lp));
+                if (lookAt is { Length: 3 } && lookAt.All(o => float.TryParse(o, System.Globalization.CultureInfo.InvariantCulture, out _)))
+                    WsLook(g, lc.ToWorld(lp), lc.ToWorld(new Vector3(float.Parse(lookAt[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(lookAt[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(lookAt[2], System.Globalization.CultureInfo.InvariantCulture))));
+                _wsWait = 3;
+                return;
+            }
             case "joints": // each joint of the spawned body as this peer has it: its part, type, angle (a piston's metres), limits and input
                 if (WsSpawned(g) is { } jc)
+                {
+                    WsSay(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"joints: body at <{jc.Pos.X:0.000}, {jc.Pos.Y:0.000}, {jc.Pos.Z:0.000}> rot {jc.Rot.X:0.00000} {jc.Rot.Y:0.00000} {jc.Rot.Z:0.00000} {jc.Rot.W:0.00000}"));
                     for (var j = 0; j < jc.JointCount; j++)
                     {
                         ref var jt = ref jc.Joints[j];
-                        WsSay(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"joints: {j} {jc.DefOf(jt.Hinge).Name} {jt.Type} at {jt.Angle:0.000} ({jt.Min:0.00}..{jt.Max:0.00}) input {jt.Input:0.00} wired {jt.Wired}"));
+                        WsSay(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"joints: {j} {jc.DefOf(jt.Hinge).Name} {jt.Type} at {jt.Angle:0.000} ({jt.Min:0.00}..{jt.Max:0.00}) input {jt.Input:0.00} wired {jt.Wired} axis {jt.Axis} pivot {jt.Pivot} seg {jc.SegMass[j + 1]:0} kg"));
                     }
+                }
                 else
                     WsSay("joints: no spawned body");
                 return;
@@ -1854,7 +1944,7 @@ public static unsafe partial class Program
                 }
                 else if (arg.Length > 0 && char.IsLetter(arg[0]))
                 {
-                    // An Extruder's picker (UiRecipePickerExtruder.cs): "picker size W H [WALL]" (cm), "picker cell N", "picker set".
+                    // An Extruder's picker (UiRecipePickerExtruder.cs): "picker size W H [WALL]" (cm), "picker length CM", "picker count N", "picker cell N", "picker set", "picker queue".
                     WsSay($"picker: {Ui.ExtruderPickerDo(arg) ?? "no Extruder picker open"}");
                     _wsWait = 3;
                 }
@@ -1945,8 +2035,8 @@ public static unsafe partial class Program
                     for (var s = 0; s <= segs; s++)
                         pnodes[s + 1] = new CRouteNode { Host = (ushort)(s * 2 < segs ? from : to), Pos = Vector3.Lerp(pa, pb, s / (float)segs) + up };
                     pnodes[segs + 2] = new CRouteNode { Host = (ushort)to, Pos = pb };
-                    var bad = ConstructRoutes.Check(g.Constructs, c, RouteType.Pipe, from, outP, 255, 0, default, pnodes, to, inP);
-                    if (bad == null && ConstructRoutes.Add(g.Constructs, c, RouteType.Pipe, from, outP, 255, 0, default, pnodes, to, inP) < 0)
+                    var bad = ConstructRoutes.Check(g.Constructs, c, RouteType.Pipe, from, outP, CRoute.NoParent, 0, default, pnodes, to, inP);
+                    if (bad == null && ConstructRoutes.Add(g.Constructs, c, RouteType.Pipe, from, outP, CRoute.NoParent, 0, default, pnodes, to, inP) < 0)
                         bad = "no room for another link";
                     if (bad == null)
                     {
@@ -1958,7 +2048,7 @@ public static unsafe partial class Program
                     return;
                 }
                 var port = c.DefOf(from).DataOut is { Length: > 1 } outs ? ConstructRoutes.DataPortByte(Array.IndexOf(outs, "Data out")) : (byte)255;
-                g.SandboxSendRoute(c.Id, RouteType.Data, from, port, 255, 0, default, ReadOnlySpan<CRouteNode>.Empty, to, 255);
+                g.SandboxSendRoute(c.Id, RouteType.Data, from, port, CRoute.NoParent, 0, default, ReadOnlySpan<CRouteNode>.Empty, to, 255);
                 _wsWait = 5;
                 return;
             }
@@ -1979,7 +2069,7 @@ public static unsafe partial class Program
                     WsFail($"fill: no store or material in \"{arg}\"");
                     return;
                 }
-                st.Amount = Math.Clamp(amount, 0, c.DefOf(part).BulkCapacity);
+                st.Amount = Math.Clamp(amount, 0, ConstructStorage.Capacity(c, part));
                 st.Material = st.Amount > 0 ? mat : (byte)0;
                 st.Version++;
                 g.Constructs.StoreDirty.Add(st.Handle);

@@ -48,7 +48,7 @@ public sealed class ProductionShowcase : IPartGenerator
 
         public static Script Build()
         {
-            var s = new Script { Description = "Every new production machine on one floor, stocked and wired: read the signs, press Start, send the bill. Set it on flat ground: it is 86 by 22 m, and a slope through the back strip buries the panel line's Extruder." };
+            var s = new Script { Description = "Every new production machine on one floor, stocked and wired: read the signs, press Start, send the bill. Set it on flat ground: it is 94 by 22 m, and a slope through the back strip buries the panel line's Extruder." };
             s.Group = "Production";
             s.Lay();
             return s;
@@ -57,6 +57,29 @@ public sealed class ProductionShowcase : IPartGenerator
         private static Vector3 V(float x, float y, float z) => new(x, y, z);
 
         /// <summary>A part standing on the floor by its own socket <paramref name="by"/> at (x, z).</summary>
+        /// <summary>An arm kit preset (ArmKitParts.PresetSteps) with its first part's middle over (x, z) on the floor; hands back its Arm Core.</summary>
+        private VPart KitArm(string preset, float x, float z)
+        {
+            var steps = ArmKitParts.PresetSteps(preset);
+            var placed = new VPart[steps.Count];
+            VPart? core = null;
+            for (var k = 0; k < steps.Count; k++)
+            {
+                var (p, on, socket, own) = steps[k];
+                if (on < 0)
+                {
+                    var d0 = Def(p);
+                    var lift = (d0.BoundsMin + d0.BoundsMax) * 0.5f - Array.Find(d0.Sockets, s => s.Name == "bottom").At;
+                    placed[k] = Put(p, V(x, FloorY + lift.Y, z), Front, 0.5f, null, "bottom");
+                }
+                else
+                    placed[k] = Onto(placed[on], socket, p, own);
+                if (p == "Arm Core")
+                    core = placed[k];
+            }
+            return core!;
+        }
+
         private VPart On(string part, float x, float z, Orient o, string by = "bottom", string? paint = null, string? finish = null)
         {
             var p = Stand(part, V(x, FloorY, z), o, null, by);
@@ -110,21 +133,51 @@ public sealed class ProductionShowcase : IPartGenerator
             Sign(5.25f, Posts1, Stock, "STOCK: creative fills these bins; survival builds them empty");
 
             // ---- 3. Refining: Smelter, Sawmill and Foundry, chuted from stock into Materials Bins, one Line Console on their Runs. -----
-            var smelter = On("Smelter", 9.25f, Row1, Back, paint: Refining);
-            var sawmill = On("Sawmill", 15.25f, Row1, Back, paint: Refining);
-            var foundry = On("Foundry", 20.25f, Row1, Flow, paint: Refining);
-            Feed(StockOf("iron ore", 6.25f, -3.75f), smelter);
-            Feed(StockOf("wood", 12.25f, -3.75f), sawmill);
-            Feed(StockOf("metal", 18.25f, -8.25f), foundry);
-            Feed(StockOf("stone", 19.75f, -8.25f), foundry);
-            Output(smelter, 6.75f, -6.25f);
-            Output(sawmill, 12.75f, -6.25f);
-            Output(foundry, 21.75f, -7.75f);
+            // The Smelter is a block machine (production.md "Refiners as block machines"): its Core faces the back aisle at x 13.25 on the
+            // second row, its furnaces west of it (its own +x): a 2 x 2 square and a 1 x 1 of Hearth Blocks (x8.25), a Casting Bed past each.
+            var smelter = On("Smelter", 13.25f, -9.75f, Back, paint: Refining);
+            var h10 = Hearth(smelter, "+x", "-x");
+            var h20 = Hearth(h10, "+x", "-x");
+            Hearth(h10, "+z", "-z");
+            var h21 = Hearth(h20, "+z", "-z");
+            var h30 = Hearth(h20, "+x", "-x");
+            Onto(h30, "+x", "Casting Bed", "-x"); // (the 1 x 1's)
+            Onto(h21, "+x", "Casting Bed", "-x"); // (the 2 x 2's, beside the 1 x 1)
+            Sign(3.25f, Posts2, Refining, "SMELTER: Hearth Blocks in squares; bigger squares pay more");
+            // The Sawmill too: its Core on the first row at x 15.25, its front 0.75 m behind the front aisle, its band mills west of it (its own +x):
+            // a 2 x 2 square and a 1 x 1 of Saw Blocks (to x 8.25), a Plank Stacker past each; its plank chain runs along the front aisle.
+            var sawmill = On("Sawmill", 15.25f, -3.75f, Back, paint: Refining);
+            var w10 = Saw(sawmill, "+x", "-x");
+            var w20 = Saw(w10, "+x", "-x");
+            Saw(w10, "+z", "-z");
+            var w21 = Saw(w20, "+z", "-z");
+            var w30 = Saw(w20, "+x", "-x");
+            Paint(Onto(w30, "+x", "Plank Stacker", "-x"), Refining); // (the 1 x 1's)
+            Paint(Onto(w21, "+x", "Plank Stacker", "-x"), Refining); // (the 2 x 2's, beside the 1 x 1)
+            Sign(5.75f, -6.25f, Refining, "SAWMILL: Saw Blocks in squares; bigger squares pay more");
+            // The Foundry is one too: its Core on the second row at x 26.75 facing the back aisle, its crucibles west of it (its own +x): a
+            // 2 x 2 square and a 1 x 1 of Crucible Blocks (to x 19.75), a Mould Line past each; its hood stays clear of the Press (x 28.35).
+            var foundry = On("Foundry", 26.75f, -9.75f, Back, paint: Refining);
+            var c10 = Crucible(foundry, "+x", "-x");
+            var c20 = Crucible(c10, "+x", "-x");
+            Crucible(c10, "+z", "-z");
+            var c21 = Crucible(c20, "+z", "-z");
+            var c30 = Crucible(c20, "+x", "-x");
+            Paint(Onto(c30, "+x", "Mould Line", "-x"), Refining); // (the 1 x 1's)
+            Paint(Onto(c21, "+x", "Mould Line", "-x"), Refining); // (the 2 x 2's, beside the 1 x 1)
+            Sign(17.25f, Posts2, Refining, "FOUNDRY: Crucible Blocks in squares; bigger squares pay more");
+            Feed(StockOf("iron ore", 15.75f, -12.75f), smelter);
+            Feed(StockOf("wood", 17.25f, -5.75f), sawmill); // (east of the Core, chuted up into its log bunker)
+            Feed(StockOf("metal", 23.25f, -7.75f), foundry);
+            Feed(StockOf("stone", 24.75f, -7.75f), foundry);
+            Output(smelter, 15.75f, -9.75f);
+            Output(sawmill, 17.25f, -3.75f); // (by its Chute out, on its east side)
+            Output(foundry, 26.75f, -7.75f);
             var refine = On("Line Console", 17.75f, Posts1, Front, paint: Control);
             Sign(16.25f, Posts1, Refining, "Press Start on the console: all three refiners run");
-            Run(refine, smelter, V(17.75f, 0, -2.0f), V(13.5f, 0, -2.0f), V(9.25f, 0, -2.0f));
+            Run(refine, smelter, V(18.4f, 0, -2.5f), V(18.4f, 0, -8.0f), V(13.25f, 0, -8.0f)); // (east of the Sawmill's bins, between it and the Foundry, to the back aisle)
             Run(refine, sawmill);
-            Run(refine, foundry);
+            Run(refine, foundry, V(19.25f, 0, -2.5f), V(19.25f, 0, -8.4f), V(26.75f, 0, -8.4f)); // (through the old Foundry's place in the first row)
 
             // ---- 4. Extrusion line A (metal): Extruder, conveyor, splitter; one branch to the Press, one through the join to the rack. --
             var exA = On("Extruder", 25.25f, Row1, Flow, paint: LineA);
@@ -176,8 +229,7 @@ public sealed class ProductionShowcase : IPartGenerator
             Sign(54.75f, Posts1, Wheels, "Narrow this conveyor (linking tool, wheel): a refusal");
 
             // ---- 6b. The assembling line: an Assembler fed steel, its Piece out onto a conveyor to a Piece Rack (catalogue parts). --
-            var asm = On("Assembler", 50.25f, Row2, Flow, paint: Assembly);
-            Modules(asm);
+            var asm = On("Assembler", 50.25f, Row2, Flow, paint: Assembly); // (no upgrade modules since phase 6 of retiring the Assembler)
             Feed(StockOf("steel", 52.25f, -13.25f), asm);
             Feed(StockOf("rubber", 47.25f, -13.25f), asm); // (an Ammo Container, a switch, an Assembler: steel and rubber. Steel alone left those orders "needs 1 rubber": verification 2026-11-13c)
             var partRack = On("Piece Rack", 56.25f, -10.75f, Flow, "-y.0.0", Assembly);
@@ -213,6 +265,7 @@ public sealed class ProductionShowcase : IPartGenerator
             ChainCorner(asm); // (on the panel strip's floor: after it is laid)
             BackStrip(orders);
             CraneBay(); // (arms and cranes phase 7: a Bridge Crane working a line of its own behind the refiners)
+            BreakerCorner(); // (the Scrap Breaker, PR 4 of the refiners: past the Building Station's floor)
 
             Monitors(refine, orders);
             NetworkBoard(router);
@@ -264,14 +317,6 @@ public sealed class ProductionShowcase : IPartGenerator
         /// part rack (storage), its way 3 along the back of the rack to a Join before the Crafting Terminal's side (CraftingCorner). A
         /// part ordered at the terminal rides straight to its tray; a part nobody ordered (the bill's) goes to the rack. The Router.
         /// </summary>
-        /// <summary>An Assembler's upgrade modules for the catalogue's parts (copper, bronze and circuits: Assembler block system, Sean 2026-11-21).</summary>
-        private void Modules(VPart asm)
-        {
-            Onto(asm, "module1", "Power Coupling", "mount");
-            Onto(asm, "module2", "Coolant Loop", "mount");
-            Onto(asm, "module3", "Servo Rack", "mount");
-        }
-
         private VPart SmartCorner(VPart asm, VPart partRack)
         {
             var o = PortAt(asm, "Piece out");
@@ -291,7 +336,6 @@ public sealed class ProductionShowcase : IPartGenerator
         private void ChainCorner(VPart asm)
         {
             var asm2 = On("Assembler", 46.25f, -15.25f, Flow, paint: Assembly);
-            Modules(asm2);
             Feed(StockOf("steel", 43.25f, -15.25f), asm2);
             var o = PortAt(asm2, "Piece out");
             var i = PortAt(asm, "Piece in");
@@ -300,9 +344,10 @@ public sealed class ProductionShowcase : IPartGenerator
         }
 
         /// <summary>
-        /// The Building Station (production.md "Building station"), on its own floor past the end (x 64 to 82): the station with its bay
-        /// on its far side, the orders console's wire into its Orders port, a kit rack behind the bay holding every part of the Swing Arm
-        /// Buggy with a conveyor into the station's Piece in, and copper for its wires chuted to it (steel is the Assembler's stock).
+        /// The Building Station (production.md "Building station"), on its own floor past the end (x 64 to 82): the Core's dock pad with
+        /// its bay out of the pad's mouth, the orders console's wire into its Orders port, a kit rack behind the bay holding every part of
+        /// the Swing Arm Buggy with a conveyor round onto a Part Pad past the bay's far end (its rover picks them there), and copper for its
+        /// wires chuted to it (steel is the Assembler's stock).
         /// </summary>
         private VPart StationBay(VPart orders)
         {
@@ -313,43 +358,50 @@ public sealed class ProductionShowcase : IPartGenerator
                     Paint(t, j == 0 ? Aisle : Floor);
                     Finish(t, j == 0 ? "painted deck plate" : "concrete");
                 }
-            var station = On("Building Station", 65.25f, -9.25f, Front, "-y.0.0");
-            foreach (var cell in new[] { "+x.1", "+x.2" }) // (its bay, drawing 18: four Bay Blocks beside the Core, 4 x 4 m, 2 m high with no masts)
-                Onto(Onto(station, cell, "Bay Block", "-x"), "+x", "Bay Block", "-x");
+            var station = On("Building Station", 67.25f, -9.25f, Front, "-y.0.0"); // (its pad x 64.25 to 68.25, clear of the Crafting Terminal's corner)
+            // The bay: four Bay Blocks out of the pad's mouth, 4 x 4 m (x 68.25 to 72.25, z -10.25 to -6.25).
+            var b0 = Onto(station, "+x.0", "Bay Block", "-x");
+            Onto(b0, "+x", "Bay Block", "-x");
+            Onto(Onto(b0, "+z", "Bay Block", "-z"), "+x", "Bay Block", "-x");
             Link("data", orders, station, null, "Orders", Control, true, null,
                 new[] { V(24.25f, 0, -2.05f), V(31.75f, 0, -2.05f), V(39.25f, 0, -2.05f), V(46.75f, 0, -2.05f), V(54.25f, 0, -2.05f), V(60.5f, 0, -2.05f), V(64.6f, 0, -2.05f), V(64.6f, 0, -6.0f) }
                     .Select(p => V(p.X, FloorY + 0.03f, p.Z)).ToArray());
             Feed(StockOf("copper", 65.25f, -3.25f), station);
-            var kit = On("Long Piece Rack", 81.25f, -13.75f, Toward, "-y.0.0", Assembly); // (15 kinds, a column each along its 12 m)
+            // The Part Pad: four Pad Tiles past the bay's +x end, within its span (the rover reaches over the bay's edge to them).
+            var pad = new VPart[2, 2];
+            for (var i = 0; i < 2; i++)
+                for (var j = 0; j < 2; j++)
+                    pad[i, j] = On("Pad Tile", 73.25f + 2 * i, -9.25f + 2 * j, Front, "bottom", Hazard);
+            // A Long Piece Rack behind the bay (x 66.25 to 79, z -10.75 to -13.6): the Router's parts come in at its west end, its Piece out
+            // at the east end runs round to the Part Pad's east side.
+            var kit = KitRack = On("Long Piece Rack", 66.25f, -10.75f, Flow, "-y.0.0", Assembly); // (15 kinds, a column each along its 12 m)
             foreach (var (part, n) in new[]
                      {
                          ("Differential", 1), ("Engine", 1), ("Transmission", 1), ("Tow Hitch", 1), ("Fuel Tank", 1), ("Driving Module", 1), ("Seat", 1),
                          ("Wedge 1:1 0.25 m", 3), ("Square Beam 0.5 m", 2), ("Square Beam 2 m", 2), ("Plate Steel 1 m", 1), ("Square Beam 0.75 m", 1),
                          ("Swing Arm", 4), ("Wheel", 4), ("Steering Pivot", 2),
                      })
-                Store(kit, -1, part, n); // (the Swing Arm Buggy's 26 parts: the station reserves them here and they ride in)
+                Store(kit, -1, part, n); // (the Swing Arm Buggy's 26 parts: the station reserves them here and they ride to its pad)
             var from = PortAt(kit, "Piece out");
-            var to = PortAt(station, "Piece in");
-            Convey(kit, "Piece out", station, "Piece in", Assembly, null, V((from.X + to.X) * 0.5f, from.Y, from.Z), V(to.X, from.Y, from.Z), V(to.X, from.Y, (from.Z + to.Z) * 0.5f)); // (out of the rack's end, then straight up to the hold's back)
-            Sign(68.75f, Posts1, Assembly, "F on the station: pick Swing Arm Buggy, Start. Parts ride in");
-            // Loader Arms (production.md "The Loader Arm") at the bay's two corners by the hold (the window tool's "lifter place" slots 0 and 1),
-            // on this body: its mains power them (a placed arm is a body of its own, with no battery: "No power" in a timed world). Each picks
-            // along the hold's side. (Slots 2 and 3, 6 m further along the bay, are out of a Loader Arm's 4 m reach of the hold: "NoPoint".)
-            On("Loader Arm", 68.75f, -10.75f, Front, "-y.0.0");
-            // (its second arm stood where the bay's Bay Blocks are now, drawing 18: the station's own arms fit parts there)
+            var to = PortAt(pad[1, 1], "Piece in +x");
+            Convey(kit, "Piece out", pad[1, 1], "Piece in +x", Assembly, null, V(from.X + 0.8f, from.Y, from.Z), V(from.X + 0.8f, from.Y, to.Z)); // (out of the rack's end, north, then west onto the pad)
+            Sign(68.75f, Posts1, Assembly, "F on the station: pick Swing Arm Buggy, Start");
             return station;
         }
 
+        /// <summary>The station's kit rack, which the Assembler's parts ride into (StationFeed).</summary>
+        private VPart? KitRack;
+
         /// <summary>
         /// The Assembler's parts to the station (verification 2026-11-13c: a store part an order asked for had no way there): the Router's
-        /// way 2, south past the part rack, along the row's back edge and up between the terminal and the station into its Piece in 2.
+        /// way 2, south past the part rack, along the row's back edge and into the station's kit rack, which sends them on to its Part Pad.
         /// </summary>
         private void StationFeed(VPart router, VPart station)
         {
             var o = PortAt(router, "Piece out 2");
-            var i = PortAt(station, "Piece in 2");
-            Convey(router, "Piece out 2", station, "Piece in 2", Assembly, null,
-                V(o.X, o.Y, -13.6f), V(59.0f, o.Y, -13.6f), V(i.X - 0.6f, o.Y, -13.6f), V(i.X - 0.6f, o.Y, (i.Z - 13.6f) * 0.5f), V(i.X - 0.6f, o.Y, i.Z));
+            var i = PortAt(KitRack!, "Piece in");
+            Convey(router, "Piece out 2", KitRack!, "Piece in", Assembly, null,
+                V(o.X, o.Y, -13.6f), V(59.0f, o.Y, -13.6f), V(i.X - 0.8f, o.Y, -13.6f), V(i.X - 0.8f, o.Y, i.Z));
         }
 
         /// <summary>
@@ -471,6 +523,40 @@ public sealed class ProductionShowcase : IPartGenerator
             On("Lay-down Pad", 12.75f, -16.25f, Flow, "-y.0.0", Hazard);
             Sign(17.75f, -15.25f, CraneCol, "BRIDGE CRANE: die, press, pad. F on its cabinet: orders", false);
             Stripe(5.75f, -18.25f, true);
+        }
+
+        /// <summary>
+        /// The Scrap Breaker's corner (production.md "The Scrap Breaker"), on its own floor past the Building Station's (x 82 to 94, z 0 to
+        /// -14): a Breaker Core at x 90.25 with its screen to the front aisle, its Shredder Blocks west of it (its own +x): a 2 x 2 square and
+        /// a 1 x 1 beside it (x8.25 together), the mouth their whole bed; its Chute out east into a Materials Bin. Drop a wreck on any square.
+        /// </summary>
+        private void BreakerCorner()
+        {
+            for (var j = 0; j < TilesZ; j++)
+                for (var i = TilesX + 9; i < TilesX + 15; i++)
+                {
+                    var t = Put("Foundation", V(1 + 2 * i, 0.15f, -1 - 2 * j), Front);
+                    Paint(t, j == 0 ? Aisle : Floor);
+                    Finish(t, j == 0 ? "painted deck plate" : "concrete");
+                }
+            var core = On("Breaker Core", 90.25f, -6.25f, Back, paint: Recycling);
+            var b10 = Shred(core, "+x", "-x");
+            var b20 = Shred(b10, "+x", "-x");
+            Shred(b10, "+z", "-z");
+            Shred(b20, "+z", "-z");
+            Shred(b20, "+x", "-x"); // (the 1 x 1, beside the 2 x 2 on the Core's row)
+            Output(core, 92.75f, -6.25f); // (by its Chute out, on its east side)
+            Sign(88.25f, -2.75f, Recycling, "SCRAP BREAKER: drop wrecks on any square; big squares pay");
+            Sign(92.75f, -9.75f, Recycling, "KEEP CLEAR of the rotors while it works");
+        }
+
+        private const string Recycling = "#7d9a4a";
+
+        private VPart Shred(VPart on, string socket, string by)
+        {
+            var b = Onto(on, socket, "Shredder Block", by);
+            Paint(b, Recycling);
+            return b;
         }
 
         /// <summary>A part's socket's place (vehicle coordinates).</summary>
@@ -631,6 +717,27 @@ public sealed class ProductionShowcase : IPartGenerator
             // (the box from 5 cm over the floor, 1.2 m square and 1 m high; 24% full stays under every open side's lip)
             Config(v, ("sizeX", 1.2), ("sizeY", 1.0), ("sizeZ", 1.2), ("atY", 0.35), ("material", material), ("fill", 24));
             return v;
+        }
+
+        private VPart Crucible(VPart on, string socket, string by)
+        {
+            var c = Onto(on, socket, "Crucible Block", by);
+            Paint(c, Refining);
+            return c;
+        }
+
+        private VPart Saw(VPart on, string socket, string by)
+        {
+            var w = Onto(on, socket, "Saw Block", by);
+            Paint(w, Refining);
+            return w;
+        }
+
+        private VPart Hearth(VPart on, string socket, string by)
+        {
+            var h = Onto(on, socket, "Hearth Block", by);
+            Paint(h, Refining);
+            return h;
         }
 
         private void Feed(VPart from, VPart machine) => Link("chute", from, machine, "Chute out", machine.Def.IsRefiner ? "Chute in" : null, Stock);

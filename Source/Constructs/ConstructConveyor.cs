@@ -9,12 +9,13 @@ namespace CallOfSlop;
 /// </summary>
 public struct CRider
 {
+    public const ushort NoRoute = ushort.MaxValue; // Route: its link went
     public ushort Def; // this machine's id of the piece (Extrusion.Def of its key)
-    public byte Route; // the conveyor it rides on its construct (255: its link went: it drops at the next step where it last was)
+    public ushort Route; // the conveyor it rides on its construct (NoRoute: its link went: it drops at the next step where it last was)
     public float At; // its front, metres along the link from where it starts
     public byte Health; // its health share (255: whole)
     public uint Paint;
-    public byte ViaPlus1; // the conveyor it came off through a junction, plus one, while its back is still in the junction (0: none): its pose there follows the junction's lead-in
+    public ushort ViaPlus1; // the conveyor it came off through a junction, plus one, while its back is still in the junction (0: none): its pose there follows the junction's lead-in
     public Vector3 LastPos; // server: its centre and turn in the world at the last step (where it drops if its link goes)
     public Quaternion LastRot;
     // Smart logistics (ConstructLogistics.cs): where it is going, on either peer as the server last said.
@@ -120,11 +121,12 @@ public sealed partial class ConstructWorld
         var rd = ConstructPads.RackDef(c, part);
         var d = ConstructParts.Def(st.Slabs![slab].Def);
         int n = st.SlabLanes![slab * ConstructRackPack.MaxLanes + lane];
-        var o = ConstructRackPack.Origin(rd, st.Slabs[slab], d, lane, Math.Max(0, n - 1)) + (d.BoundsMin + d.BoundsMax) * 0.5f;
+        var lie = ConstructRackPack.Turn(rd, d); // (a piece lying a quarter turned on a pad too narrow for it as it is: ConstructRackPack.Turned)
+        var o = ConstructRackPack.Origin(rd, st.Slabs[slab], d, lane, Math.Max(0, n - 1)) + Vector3.Transform((d.BoundsMin + d.BoundsMax) * 0.5f, lie);
         c.WorldFrame(p.Seg, out var q, out var t);
         var r = Rot24.Quat(p.Rot);
         at = t + Vector3.Transform(p.Pos + Vector3.Transform(o, r), q);
-        turn = q * r;
+        turn = q * r * lie;
     }
 
     /// <summary>Server: every piece of a kind off a rack, loose bodies stacked over it, at most <paramref name="most"/> (a world of bodies costs). How many.</summary>
@@ -249,6 +251,8 @@ public static class ConstructConveyor
             return 1; // (a Pad Tile in a bigger pad holds nothing itself: its pad is its owner tile's, ConstructPads.Owner)
         if (d.Role == PartRole.Storage && !rd.IsBuildStation && !rd.IsLayDownPad && !(ordered && (rd.IsCraftTerminal || rd.IsCargoHold))) // (a Heavy Container's hold takes a new empty store only from a hauler's load, ordered: GameStationHaulers.HaulParts) // (lifters phase 7: a Lay-down Pad takes a store part as the hold does: a def, new and empty; a loaded loose one is refused at its take-in, ConstructLifters.TakeInWhy) // (a terminal's tray only for its order's rider, a def, new and empty (<paramref name="ordered"/>, logistics fix-ups 2): an arm, a hand, a chute or a fetch is refused, so a loaded store never becomes a count)
             return 2; // (a piece, or anything a press stamps that fits: not storage, whose contents would be lost. A Building Station's hold takes any store part a blueprint names, a machine too, since a hold is a def count and what reaches it is new and empty: an order's rider, a hand, a stock; a loose loaded one in the bay is left alone, ConstructStation.TakeDropped: verification 2026-11-13c)
+        if (rd.StationNoHold)
+            return 3; // (a rover-dock Core has no hold: every piece goes onto a pad beside its bay, ConstructStationRovers.cs)
         ConstructRackPack.Ensure(rd, st);
         if (st.KindIndex(d.Id) < 0 && st.KindN >= CStore.MaxKinds || st.ItemCount >= rd.RackCount)
             return 4;
@@ -308,7 +312,9 @@ public static class ConstructConveyor
     }
 
     public const int DropMost = 40; // the most pieces one held F drops loose (each is a body)
-    public const float RackDrawNear = 30f; // nearer than this a rack draws every piece; further, one box a column
+    public const float RackDrawNear = 50f; // nearer than this a rack draws every piece whole (30 m before 2026-11-27, Sean: "a little aggressive")
+    public const float RackDrawMid = 130f; // nearer than this every piece, less its boxes too small to see (RackDetailPerMetre); further, one box a column
+    public const float RackDetailPerMetre = 1f / 350f; // between the two: a box under this many metres a metre away isn't drawn (2.9 px on a 1080p view; 14 cm at 50 m, 37 cm at 130 m)
 
     /// <summary>With the caches: a body's Piece Racks (they are special parts: they have stores).</summary>
     public static void BuildRacks(Construct c)
@@ -512,8 +518,39 @@ public static class ConstructConveyor
         if (c.MachineAsmCount > 0 && c.Parts[part].D.BlockRole == BlockRole.Core && MachineBlocks.TryOf(c, part, out var asm) && MachineBlocks.OutTable(c, asm) is var table and >= 0)
             part = table;
         for (var k = 0; k < c.RouteCount; k++)
-            if (c.Routes[k].Type == RouteType.Conveyor && c.Routes[k].Parent == 255 && c.Routes[k].From == part)
+            if (c.Routes[k].Type == RouteType.Conveyor && c.Routes[k].Parent == CRoute.NoParent && c.Routes[k].From == part)
                 return k;
+        return -1;
+    }
+
+    /// <summary>
+    /// The pick pad a bed machine with no out conveyor hands to: a Lay-down Pad tile within a metre of its Out Table's Piece out (its
+    /// pad's owner), or -1. Zero Day Works II's big lines end in their stations' pick pads, laid where the roller lay-bys were (Sean,
+    /// 2026-11-26). Kept per body until its structure changes (a walk of its parts once a machine).
+    /// </summary>
+    public static int OutPad(Construct c, int part)
+    {
+        if (c.MachineAsmCount == 0 || MachineBlocks.AsmOf(c, part) is not (>= 0 and var a))
+            return -1;
+        // (kept on the machine's assembly, made again with it at each rebuild: a conveyor step asks it for every lead rider at such a
+        // bed, PassesThrough; allocates nothing)
+        ref var asm = ref c.MachineAsms[a];
+        if (asm.OutPad == 0)
+            asm.OutPad = FindOutPad(c, part) is var found and >= 0 ? found + 1 : -1;
+        return asm.OutPad > 0 ? asm.OutPad - 1 : -1;
+    }
+
+    private static int FindOutPad(Construct c, int part)
+    {
+        if (!MachineBlocks.TryOf(c, part, out var asm) || MachineBlocks.OutTable(c, asm) is not (>= 0 and var table)
+            || RollerRuns.PortByte(c.DefOf(table), "Piece out") is not (>= 0 and var pb))
+            return -1;
+        var at = ConstructRoutes.PortPoint(c, table, (byte)pb, RouteType.Conveyor);
+        var seg = c.Parts[table].Seg;
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.Parts[i].Seg == seg && c.DefOf(i).IsLayDownPad && MathF.Abs(c.Parts[i].Pos.X - at.X) < 1.05f && MathF.Abs(c.Parts[i].Pos.Z - at.Z) < 1.05f
+                && MathF.Abs(c.Parts[i].Pos.Y - c.Parts[table].Pos.Y) < 1.5f)
+                return ConstructPads.Owner(c, i);
         return -1;
     }
 
@@ -632,6 +669,10 @@ public static class ConstructConveyor
                 shaft = true;
                 z = ShaftFacing(c, route, i);
             }
+            else if (i > 0 && (RollerRuns.IsRun(c, route) || RollerRuns.IsCrossing(c, route))
+                     && LevelWay(ConstructRoutes.Point(c, route, -1, out _), ConstructRoutes.Point(c, route, 0, out _), out var facing))
+                z = facing; // (on a tile way, a transfer table's or a strip's into a bed beside it, a piece keeps the way it came on facing and
+                            // slides sideways at the turn, as the tiles' rollers carry it: Sean 2026-11-27, never turning on the table)
         }
         var up = Vector3.UnitY - z * z.Y;
         up = up.LengthSquared() > 1e-4f ? Vector3.Normalize(up) : Vector3.UnitX;
@@ -749,7 +790,7 @@ public static class ConstructConveyor
         var rider = new CRider
         {
             Def = piece.Id,
-            Route = (byte)route,
+            Route = (ushort)route,
             At = along,
             Health = (byte)Math.Clamp((int)MathF.Round(pp.Health / MathF.Max(1, was.Health) * 255), 1, 255),
             Paint = pp.Paint,
@@ -801,7 +842,7 @@ public static class ConstructConveyor
             return false;
         for (var n = 0; n < count; n++)
         {
-            var rider = new CRider { Def = d.Id, Route = (byte)route, At = along + (count - 1 - n) * (along + Gap), Health = 255 };
+            var rider = new CRider { Def = d.Id, Route = (ushort)route, At = along + (count - 1 - n) * (along + Gap), Health = 255 };
             WorldPose(c, route, rider, d, out rider.LastPos, out rider.LastRot);
             if (dest != 0)
                 (rider.Dest, rider.Tag, rider.Flags) = (dest, tag, (byte)LogiFlags.Fetched); // (a terminal's fetch: it knows where)
@@ -827,7 +868,7 @@ public static class ConstructConveyor
         if (via >= c.RouteCount || route >= c.RouteCount || c.Routes[via].Type != RouteType.Conveyor)
             return 0;
         int j = c.Routes[route].From;
-        if (c.Routes[route].Parent != 255 || c.Routes[via].To != j || j >= c.PartCount)
+        if (c.Routes[route].Parent != CRoute.NoParent || c.Routes[via].To != j || j >= c.PartCount)
             return 0;
         inEnd = ConstructRoutes.Point(c, via, c.Routes[via].Count, out _);
         outStart = ConstructRoutes.Point(c, route, -1, out _);
@@ -889,6 +930,12 @@ public static class ConstructConveyor
         return -1;
     }
 
+    /// <summary>
+    /// How much longer than a link a piece it takes from a Turntable Tile may be: half a tile, since it still lies over the turntable it
+    /// turned on (Zero Day Works II's press feed, 2026-11-26: a 5.65 m Housing blank onto the 5.6 m run from the turntable into the bed).
+    /// </summary>
+    private static float TurnOver(Construct c, in CRoute r) => r.From < c.PartCount && c.DefOf(r.From).IsTurntable ? RollerRuns.Cell * 0.5f : 0f;
+
     /// <summary>Whether conveyor <paramref name="o"/> takes piece <paramref name="d"/> at its start now (whole, fits its size, room behind the last on it).</summary>
     private static bool Takes(Construct c, int o, ConstructPartDef d, float startAt)
     {
@@ -896,7 +943,7 @@ public static class ConstructConveyor
         if (r.FirstCut <= r.Count)
             return false;
         Size(d, out var across, out var up, out var along);
-        if (!Fits(across, up, r) || along > Length(c, o) + 0.01f)
+        if (!Fits(across, up, r) || along > Length(c, o) + TurnOver(c, r) + 0.01f)
             return false;
         if (LastOn(c, o) is var last and >= 0)
         {
@@ -922,13 +969,13 @@ public static class ConstructConveyor
         var d = ConstructParts.Def(c.Conveyed[lead].Def);
         var jd = c.DefOf(j);
         var rollers = jd.IsRollerTile || jd.IsTurntable; // (a run's tile or a turntable: which way on, RollerRuns.Passes)
-        Span<byte> outs = stackalloc byte[8];
+        Span<ushort> outs = stackalloc ushort[8];
         var n = 0;
         for (var o = 0; o < c.RouteCount && n < outs.Length; o++)
-            if (c.Routes[o].Type == RouteType.Conveyor && c.Routes[o].Parent == 255 && c.Routes[o].From == j && (!rollers || RollerRuns.Passes(c, j, k, o)))
-                outs[n++] = (byte)o;
+            if (c.Routes[o].Type == RouteType.Conveyor && c.Routes[o].Parent == CRoute.NoParent && c.Routes[o].From == j && (!rollers || RollerRuns.Passes(c, j, k, o)))
+                outs[n++] = (ushort)o;
         if (n < outs.Length && jd.IsRollerTile && !RollerRuns.IsRunPort(jd, c.Routes[k].ToPort) && RollerRuns.RunOf(c, j) is var run and >= 0)
-            outs[n++] = (byte)run; // (a link into any tile's Piece in: onto its run, at the run's start)
+            outs[n++] = (ushort)run; // (a link into any tile's Piece in: onto its run, at the run's start)
         for (var t = 0; t < n; t++)
         {
             var pick = (c.Routes[k].Cursor + t) % n;
@@ -938,9 +985,9 @@ public static class ConstructConveyor
                 continue;
             var r = c.Conveyed[lead];
             Remove(c, lead);
-            r.Route = (byte)o;
+            r.Route = (ushort)o;
             r.At = -lead0;
-            r.ViaPlus1 = (byte)(k + 1);
+            r.ViaPlus1 = (ushort)(k + 1);
             if (r.Hops < 255)
                 r.Hops++; // (a Router further on knows a piece a Splitter keeps sending round)
             Insert(c, r);
@@ -961,15 +1008,15 @@ public static class ConstructConveyor
             return false;
         var r = c.Conveyed[lead];
         Remove(c, lead);
-        r.Route = (byte)o;
+        r.Route = (ushort)o;
         r.At = -lead0;
-        r.ViaPlus1 = (byte)(k + 1);
+        r.ViaPlus1 = (ushort)(k + 1);
         r.Hops = (byte)Math.Min(255, r.Hops + 1);
         r.Wait = 0;
         r.Flags &= unchecked((byte)~LogiFlags.Stuck);
         Insert(c, r);
         for (var u = 0; u < c.RouteCount; u++)
-            if (c.Routes[u].Type == RouteType.Conveyor && c.Routes[u].Parent == 255 && c.Routes[u].From == c.Routes[k].To)
+            if (c.Routes[u].Type == RouteType.Conveyor && c.Routes[u].Parent == CRoute.NoParent && c.Routes[u].From == c.Routes[k].To)
                 c.Routes[u].Timer = k + 1; // (as a join's: the input served last waits behind the others)
         return true;
     }
@@ -994,21 +1041,29 @@ public static class ConstructConveyor
         {
             var c = bodies[ci];
             if (c.RollersStale && !c.Dirty)
-                RollerRuns.Sync(world, c); // (Roller Tile runs after a rebuild: each run's conveyor as its tiles are)
+                using (Perf.Measure(PerfArea.PConvRollers)) // (the F9 window's rows under "Conveyors")
+                    RollerRuns.Sync(world, c); // (Roller Tile runs after a rebuild: each run's conveyor as its tiles are)
             if (c.Logi is { OffAny: > 0 })
-                ConstructLogistics.Piles(world, c); // (a pile set off beside a Router: the pieces taken away leave it, the last ends its Alarm)
+                using (Perf.Measure(PerfArea.PConvLogistics))
+                    ConstructLogistics.Piles(world, c); // (a pile set off beside a Router: the pieces taken away leave it, the last ends its Alarm)
             if (c.ConveyedCount == 0)
             {
                 if (c.Logi is { AnyOut: true } && !c.Dirty)
-                    ConstructLogistics.Refresh(c, server: true); // (the last piece taken off by hand: its Router's Alarm and Moving go to 0)
+                    using (Perf.Measure(PerfArea.PConvLogistics))
+                        ConstructLogistics.Refresh(c, server: true); // (the last piece taken off by hand: its Router's Alarm and Moving go to 0)
                 continue;
             }
             if (c.Dirty)
-                c.Rebuild();
-            if (StepBody(world, query, c, dt, server: true))
+                using (Perf.Measure(PerfArea.PConvRebuild))
+                    c.Rebuild();
+            bool moved;
+            using (Perf.Measure(PerfArea.PConvRiders))
+                moved = StepBody(world, query, c, dt, server: true);
+            if (moved)
             {
                 world.RidersChanged(c);
-                ConstructLogistics.Refresh(c, server: true);
+                using (Perf.Measure(PerfArea.PConvLogistics))
+                    ConstructLogistics.Refresh(c, server: true);
             }
             c.ConveyedStamp = now;
         }
@@ -1037,7 +1092,7 @@ public static class ConstructConveyor
     {
         Span<float> lengths = stackalloc float[Construct.MaxRoutes];
         Span<float> tail = stackalloc float[Construct.MaxRoutes];
-        Span<byte> waiting = stackalloc byte[16]; // conveyors whose lead waits at a junction this step
+        Span<ushort> waiting = stackalloc ushort[16]; // conveyors whose lead waits at a junction this step
         lengths.Clear();
         Tails(c, tail);
         var nWaiting = 0;
@@ -1081,7 +1136,7 @@ public static class ConstructConveyor
                     if (nWaiting < waiting.Length)
                         waiting[nWaiting++] = k;
                 }
-                else if (Deliver(world, query!, c, k, r, d))
+                else if (Deliver(world, query!, c, k, r, d, i + 1 < c.ConveyedCount && c.Conveyed[i + 1].Route == k))
                 {
                     Remove(c, i);
                     changed = true;
@@ -1107,10 +1162,16 @@ public static class ConstructConveyor
         }
         _throughN = 0;
         // Leads at junctions go on, the one that waited longest first (a join takes its inputs in turn: Timer is the last served, plus one).
+        Span<int> turns = stackalloc int[16]; // (each one's turn once: Turn walks the links)
+        for (var a = 0; a < nWaiting; a++)
+            turns[a] = Turn(c, waiting[a]);
         for (var a = 0; a < nWaiting; a++)
             for (var b = a + 1; b < nWaiting; b++)
-                if (Turn(c, waiting[b]) < Turn(c, waiting[a]))
+                if (turns[b] < turns[a])
+                {
                     (waiting[a], waiting[b]) = (waiting[b], waiting[a]);
+                    (turns[a], turns[b]) = (turns[b], turns[a]);
+                }
         for (var w = 0; w < nWaiting; w++)
             for (var lead = 0; lead < c.ConveyedCount; lead++)
                 if (c.Conveyed[lead].Route == waiting[w])
@@ -1123,13 +1184,15 @@ public static class ConstructConveyor
     }
 
     /// <summary>A waiting input's place in its junction's turn: how far after the input it served last (0: next).</summary>
+    private const int TurnSpan = Construct.MaxRoutes + 1; // (Timer is a link index plus one: 0 to MaxRoutes; it was 256 while links were at most 254)
+
     private static int Turn(Construct c, int k)
     {
         int j = c.Routes[k].To;
         for (var o = 0; o < c.RouteCount; o++)
-            if (c.Routes[o].Type == RouteType.Conveyor && c.Routes[o].Parent == 255 && c.Routes[o].From == j)
-                return j * 256 + ((k - (int)c.Routes[o].Timer + 256) & 255);
-        return j * 256;
+            if (c.Routes[o].Type == RouteType.Conveyor && c.Routes[o].Parent == CRoute.NoParent && c.Routes[o].From == j)
+                return j * TurnSpan + ((k - (int)c.Routes[o].Timer) % TurnSpan + TurnSpan) % TurnSpan;
+        return j * TurnSpan;
     }
 
     /// <summary>
@@ -1167,6 +1230,21 @@ public static class ConstructConveyor
         var crane = ConstructLifters.PicksRunEnd(world, c.Id, c.RouteNodes[r.Start + 1].Host);
         if (!crane && !PassesThrough(c, r.To, piece))
             return; // (no crane picks at the run's end and no out run to roll on to: it goes on onto the bed as before, never held there for ever)
+        if (AskedOf(c, maker, piece, out var id) is not (>= 0 and var t))
+            return;
+        if (!crane && !ThroughReaches(world, c, r.To, piece, t, 0))
+            return; // (rolling on would leave it where nothing takes it to the order: onto the bed as before)
+        (rider.Dest, rider.Tag, rider.Flags) = (c.Parts[t].Store, id, 0);
+    }
+
+    /// <summary>
+    /// Server: the open order (a Crafting Terminal's or a building station's) that asked machine <paramref name="maker"/> for a piece of
+    /// kind <paramref name="piece"/>: the part that holds it (its store is a rider's Dest, <paramref name="id"/> its Tag), or -1. The first
+    /// in part order, as <see cref="PastBed"/> has always taken it. Allocates nothing.
+    /// </summary>
+    public static int AskedOf(Construct c, int maker, ConstructPartDef piece, out ushort id)
+    {
+        id = 0;
         for (var t = 0; t < c.PartCount; t++)
         {
             if (c.Parts[t].Craft is not { Count: > 0 } q)
@@ -1174,19 +1252,30 @@ public static class ConstructConveyor
             for (var k = 0; k < q.Count; k++)
             {
                 ref readonly var o = ref q.Items[k];
-                if (o.Asked > 0 && o.Where == maker && !o.Done && !o.Cancelled && ConstructCrafting.KindOf(ref q.Items[k]) == piece.Id)
+                if (o.Asked > 0 && ConstructCrafting.AskedAt(c, o, maker) && !o.Done && !o.Cancelled && ConstructCrafting.KindOf(ref q.Items[k]) == piece.Id)
                 {
-                    if (!crane && !ThroughReaches(world, c, r.To, piece, t, 0))
-                        return; // (rolling on would leave it where nothing takes it to the order: onto the bed as before)
-                    (rider.Dest, rider.Tag, rider.Flags) = (c.Parts[t].Store, o.Id, 0);
-                    return;
+                    id = o.Id;
+                    return t;
                 }
             }
         }
+        return -1;
     }
 
     /// <summary>Does a piece on a run into bed Core <paramref name="to"/> ride past the bed (made for another's order: <see cref="PastBed"/>)? Either peer (a rider's Dest is on the wire).</summary>
     public static bool PassesBed(Construct c, int to, in CRider r) => r.Dest != 0 && to < c.PartCount && r.Dest != c.Parts[ConstructPads.Owner(c, to)].Store; // (a pad's tile: its owner's store)
+
+    /// <summary>
+    /// Is part <paramref name="core"/> a bed machine a piece may roll on across (a Panel Former's or Laser Cutter's Core, a low-bedded Press's,
+    /// a block Assembler's with a bed: Zero Day Works II's press lines, 2026-11-26, where pressed parts roll on through the next press and
+    /// the Assembler to the main station's pad)? Either peer; allocates nothing.
+    /// </summary>
+    public static bool RollsThrough(Construct c, int core)
+    {
+        if ((uint)core >= (uint)c.PartCount || c.DefOf(core) is not { BlockRole: BlockRole.Core } d)
+            return false;
+        return d.IsPanelFormer || (d.IsPress && !d.IsLathe || d.IsAssembler) && MachineBlocks.TryOf(c, core, out var asm) && asm.W > 0 && (!d.IsPress || asm.LowBed);
+    }
 
     /// <summary>
     /// Can a piece of kind <paramref name="d"/> that rides past bed Core <paramref name="to"/>'s machine (<see cref="PassesBed"/>) roll on
@@ -1196,19 +1285,23 @@ public static class ConstructConveyor
     /// </summary>
     public static bool PassesThrough(Construct c, int to, ConstructPartDef d)
     {
-        if (to >= c.PartCount || !c.DefOf(to).IsPanelFormer || Out(c, to) is not (>= 0 and var o))
+        if (!RollsThrough(c, to))
             return false;
+        if (Out(c, to) is not (>= 0 and var o))
+            return OutPad(c, to) is >= 0 and var pad && ConstructRackPack.Fit(ConstructPads.RackDef(c, pad), d, out _, out _, out _); // (no out run: onto the pick pad its Out Table butts, if that pad could ever hold it: Deliver)
         Size(d, out var across, out var up, out var along);
         return Fits(across, up, c.Routes[o]) && c.Routes[o].FirstCut > c.Routes[o].Count && along <= Length(c, o) + 0.01f;
     }
 
     /// <summary>
     /// Server: does rolling a piece of kind <paramref name="d"/> on across bed Core <paramref name="to"/>'s machine bring it to where order
-    /// holder <paramref name="holder"/> gets it: its own store, a pick pad of it (a station's own), across another bed machine on, or a run's
-    /// end a crane picks at? Follows the out runs a few machines deep; allocates nothing.
+    /// holder <paramref name="holder"/> gets it: its own store, a pick pad of it (a station's own), across another bed machine on, a Router
+    /// (it sends the piece on by the Routers' rule), or a run's end a crane picks at? Follows the out runs a few machines deep; allocates nothing.
     /// </summary>
     private static bool ThroughReaches(ConstructWorld world, Construct c, int to, ConstructPartDef d, int holder, int depth)
     {
+        if (depth <= 4 && to < c.PartCount && c.DefOf(to).IsPanelFormer && Out(c, to) < 0 && OutPad(c, to) is >= 0 and var pad)
+            return PassesThrough(c, to, d) && (pad == holder || c.DefOf(holder).IsBuildStation && ConstructStation.IsOwnPad(c, holder, pad)); // (its Out Table onto a station's own pick pad that could hold it)
         if (depth > 4 || !PassesThrough(c, to, d) || Out(c, to) is not (>= 0 and var o))
             return false;
         ref readonly var r = ref c.Routes[o];
@@ -1217,8 +1310,10 @@ public static class ConstructConveyor
             var end = ConstructPads.Owner(c, r.To);
             if (end == holder || c.DefOf(holder).IsBuildStation && ConstructStation.IsOwnPad(c, holder, end))
                 return true;
-            if (c.DefOf(r.To).IsPanelFormer && ConstructRoutes.PortOf(c.DefOf(r.To), RouteType.Conveyor, r.ToPort) is { OnBed: true })
-                return ThroughReaches(world, c, r.To, d, holder, depth + 1);
+            if (RollsThrough(c, r.To) && ConstructRoutes.PortOf(c.DefOf(r.To), RouteType.Conveyor, r.ToPort) is { OnBed: true })
+                return ThroughReaches(world, c, r.To, d, holder, depth + 1); // (across another bed machine on: a press or an Assembler it only passes, 2026-11-26)
+            if (c.DefOf(r.To).IsRouter)
+                return ConstructLogistics.Reaches(c, r.To, holder); // (a Router with a way to the holder sends it on: to the order's holder by a way that takes it, else to storage, never lost; a piece no pad can hold was shorn into offcuts here once pads stopped taking its address, 2026-11-24)
         }
         return r.Count == 2 && RollerRuns.IsRun(c, o) && ConstructLifters.PicksRunEnd(world, c.Id, c.RouteNodes[r.Start + 1].Host);
     }
@@ -1245,13 +1340,13 @@ public static class ConstructConveyor
             if (_through[t].Route == o)
                 return false;
         var n = r;
-        (n.Route, n.At, n.ViaPlus1, n.Wait) = ((byte)o, along, 0, 0);
+        (n.Route, n.At, n.ViaPlus1, n.Wait) = ((ushort)o, along, (ushort)0, (byte)0);
         _through[_throughN++] = n;
         return true;
     }
 
     /// <summary>The lead piece into what the link ends at (a Piece Rack, or a Press's bay): true when it went in.</summary>
-    private static bool Deliver(ConstructWorld world, IWorldQuery query, Construct c, int route, in CRider r, ConstructPartDef d)
+    private static bool Deliver(ConstructWorld world, IWorldQuery query, Construct c, int route, in CRider r, ConstructPartDef d, bool queued = false)
     {
         var to = ConstructPads.Owner(c, c.Routes[route].To); // (a conveyor into any tile of a pad puts into its owner's store)
         if (to >= c.PartCount)
@@ -1259,6 +1354,8 @@ public static class ConstructConveyor
         var td = c.DefOf(to);
         if (td.IsPieceRack)
         {
+            if (td.IsLayDownPad && ConstructStation.PadEarly(world, c, to, d) && !(queued && ConstructStation.EarlyRoom(world, c, to, d)))
+                return false; // (a rover station's piece no step can fit yet: it waits on its run until one can; one others queue behind lies on the pad while early pieces fill at most half of it, 2026-11-27)
             var ordered = r.Tag != 0 && ((LogiFlags)r.Flags & LogiFlags.Storage) == 0;
             if (!(td.IsBuildStation && ConstructStation.ParkEarly(world, c, to, d)) // (a batched station's early part waits in a holding bay: it counts as delivered)
                 && !world.RackPut(c, to, d, ordered) && !(td.IsBuildStation && (ConstructStation.MakeRoomFor(world, c, to, d) && world.RackPut(c, to, d, ordered) || ConstructStation.ParkEarly(world, c, to, d, full: true))))
@@ -1273,13 +1370,35 @@ public static class ConstructConveyor
         }
         if (td.IsPanelFormer)
         {
-            if (PassesBed(c, c.Routes[route].To, r) && PassesThrough(c, to, d))
-                return PassOn(c, to, r, d); // (made for another's order: it rolls on across the bed, never into the machine)
+            // (sent elsewhere, or sent nowhere and no order of this machine takes it: a whole piece that needs no forming or no cut rolls
+            // on across the bed, never left on it for ever; Sean, 2026-11-26)
+            var idle = r.Dest == 0 && ConstructRoutes.PortOf(td, RouteType.Conveyor, c.Routes[route].ToPort) is { OnBed: true } && !ConstructPanelFormer.Takes(c, to, d);
+            if ((idle || PassesBed(c, c.Routes[route].To, r)) && PassesThrough(c, to, d))
+            {
+                if (Out(c, to) < 0 && OutPad(c, to) is >= 0 and var pad)
+                {
+                    if (!idle && ConstructLogistics.PartOfStore(c, r.Dest) is var holder && holder != pad
+                        && !(holder >= 0 && c.DefOf(holder).IsBuildStation && ConstructStation.IsOwnPad(c, holder, pad)))
+                        return false; // (another holder's piece: it waits here, as with no way on, never left on a pad nothing takes it from)
+                    // (no out run: it rolls across the bed onto the pick pad its Out Table butts, Zero Day Works II's big lines, 2026-11-26)
+                    var ordered = r.Tag != 0 && ((LogiFlags)r.Flags & LogiFlags.Storage) == 0;
+                    if (ConstructStation.PadEarly(world, c, pad, d) || !world.RackPut(c, pad, d, ordered))
+                        return false; // (it waits on the bed while the pad can't take it, or no step of a rover station's can fit it yet)
+                    ConstructLogisticsPlan.Arrived(world, c, ConstructPads.Owner(c, pad), r.Tag, d);
+                    ConstructLifters.PadArrived(world, c, pad, ordered ? r.Tag : (ushort)0, d);
+                    return true;
+                }
+                return PassOn(c, to, r, d); // (made for another's order, or of no use here: it rolls on across the bed, never into the machine)
+            }
             if (!(td.IsLaserCutter ? ConstructLaserCutter.TakeFromConveyor(world, c, to, d) : ConstructPanelFormer.TakeFromConveyor(world, c, to, d, scrap: true))) // (extruded sheet into its bin; a cutter's blank onto its bed)
                 return false;
             ConstructLogisticsPlan.Arrived(world, c, to, r.Tag, d); // (a chained panel order's sheet: it counts for its link)
             return true;
         }
+        if ((td.IsAssembler || td.IsPress) && ConstructRoutes.PortOf(td, RouteType.Conveyor, c.Routes[route].ToPort) is { OnBed: true }
+            && r.Dest != c.Parts[to].Store && PassesThrough(c, to, d)
+            && (r.Dest != 0 || !(td.IsAssembler ? world.Keeps(c, to, d.Id) : ConstructPress.Keeps(world, c, to, d))))
+            return PassOn(c, to, r, d); // (onto a press's or an Assembler's bed, sent elsewhere, or sent nowhere and of no use to it: it rolls on across the bed to its out run, Zero Day Works II's press lines, 2026-11-26; a piece sent elsewhere always goes on, or a bed whose recipe uses it took another order's piece)
         if (td.IsAssembler)
         {
             // A part its recipe uses, while it has room: the chute's own test (a part it doesn't use waits at its door).
@@ -1292,8 +1411,11 @@ public static class ConstructConveyor
         if (td.IsPress && ConstructRoutes.PortOf(td, RouteType.Conveyor, c.Routes[route].ToPort) is { } port)
         {
             var bay = port.Name.Length > 9 && int.TryParse(port.Name.AsSpan(9), out var nb) ? nb - 1 : 0; // ("Piece in", "Piece in 2"...)
-            if (!ConstructPress.TakeFromConveyor(world, query, c, to, bay, d, r.Health / 255f, r.Paint))
+            if (!ConstructPress.TakeFromConveyor(world, query, c, to, bay, d, r.Health / 255f, r.Paint, port.OnBed))
+            {
+                ConstructPress.DoorFirst(world, c, to, d); // (a later order's blank at the door: that order goes first, never a jam behind it, 2026-11-27)
                 return false;
+            }
             ConstructLogisticsPlan.Arrived(world, c, to, r.Tag, d); // (a chained press order's blank or kit: it counts for its link, Press phase 4)
             return true;
         }
@@ -1421,9 +1543,9 @@ public static class ConstructConveyor
         for (var i = 0; i < c.ConveyedCount; i++)
         {
             ref var r = ref c.Conveyed[i];
-            r.Route = r.Route < oldCount && map[r.Route] >= 0 ? (byte)map[r.Route] : (byte)255;
+            r.Route = r.Route < oldCount && map[r.Route] >= 0 ? (ushort)map[r.Route] : CRider.NoRoute;
             var via = r.ViaPlus1 - 1;
-            r.ViaPlus1 = via >= 0 && via < oldCount && map[via] >= 0 ? (byte)(map[via] + 1) : (byte)0;
+            r.ViaPlus1 = via >= 0 && via < oldCount && map[via] >= 0 ? (ushort)(map[via] + 1) : (ushort)0;
         }
     }
 
@@ -1436,9 +1558,9 @@ public static class ConstructConveyor
             var r = src.Conveyed[i];
             if (r.Route < map.Length && map[r.Route] >= 0 && dst.ConveyedCount < Construct.MaxConveyed)
             {
-                r.Route = (byte)map[r.Route];
+                r.Route = (ushort)map[r.Route];
                 var via = r.ViaPlus1 - 1;
-                r.ViaPlus1 = via >= 0 && via < map.Length && map[via] >= 0 ? (byte)(map[via] + 1) : (byte)0;
+                r.ViaPlus1 = via >= 0 && via < map.Length && map[via] >= 0 ? (ushort)(map[via] + 1) : (ushort)0;
                 dst.ReserveConveyed(dst.ConveyedCount + 1);
                 dst.Conveyed[dst.ConveyedCount++] = r;
                 Remove(src, i);
@@ -1454,8 +1576,8 @@ public static class ConstructConveyor
         for (var i = 0; i < b.ConveyedCount && a.ConveyedCount < Construct.MaxConveyed; i++)
         {
             var r = b.Conveyed[i];
-            r.Route = baseRoute + r.Route < Construct.MaxRoutes ? (byte)(baseRoute + r.Route) : (byte)255;
-            r.ViaPlus1 = r.ViaPlus1 != 0 && baseRoute + r.ViaPlus1 <= Construct.MaxRoutes ? (byte)(baseRoute + r.ViaPlus1) : (byte)0;
+            r.Route = r.Route != CRider.NoRoute && baseRoute + r.Route < Construct.MaxRoutes ? (ushort)(baseRoute + r.Route) : CRider.NoRoute;
+            r.ViaPlus1 = r.ViaPlus1 != 0 && baseRoute + r.ViaPlus1 <= Construct.MaxRoutes ? (ushort)(baseRoute + r.ViaPlus1) : (ushort)0;
             a.ReserveConveyed(a.ConveyedCount + 1);
             a.Conveyed[a.ConveyedCount++] = r;
         }
@@ -1464,14 +1586,14 @@ public static class ConstructConveyor
 
     // ---- The wire (protocol 244: CBodyKind.Riders) -------------------------------------------------------------------
 
-    /// <summary>One body's riders, the whole list: u16 body, u16 n, each u8 link, f32 front (m: before a junction's output starts, below 0), u8 health, u32 paint, u8 the link it came through plus one, u16 destination store handle, u16 order, u8 LogiFlags (protocol 264), then the piece's key (protocol 245).</summary>
+    /// <summary>One body's riders, the whole list: u16 body, u16 n, each u16 link (protocol 487: was u8), f32 front (m: before a junction's output starts, below 0), u8 health, u32 paint, u16 the link it came through plus one (protocol 487), u16 destination store handle, u16 order, u8 LogiFlags (protocol 264), then the piece's key (protocol 245).</summary>
     public static void Write(PacketWriter w, Construct c)
     {
         w.Begin(Msg.CBody).U8((byte)CBodyKind.Riders).U16(c.Id).U16((ushort)c.ConveyedCount);
         for (var i = 0; i < c.ConveyedCount; i++)
         {
             ref var r = ref c.Conveyed[i];
-            w.U8(r.Route).F32(r.At).U8(r.Health).U32(r.Paint).U8(r.ViaPlus1).U16(r.Dest).U16(r.Tag).U8(r.Flags);
+            w.U16(r.Route).F32(r.At).U8(r.Health).U32(r.Paint).U16(r.ViaPlus1).U16(r.Dest).U16(r.Tag).U8(r.Flags);
             ConstructStorage.WriteDef(w, r.Def); // (a piece's key, or a press's part by its id: protocol 247)
         }
     }
@@ -1489,11 +1611,11 @@ public static class ConstructConveyor
             c.ConveyedCount = 0;
         for (var i = 0; i < n; i++)
         {
-            var route = r.U8();
+            var route = r.U16();
             var at = r.F32();
             var hp = r.U8();
             var paint = r.U32();
-            var via = r.U8();
+            var via = r.U16();
             var dest = r.U16();
             var tag = r.U16();
             var flags = r.U8();
@@ -1526,16 +1648,16 @@ public static class ConstructConveyor
         w.I32(n);
         for (var k = 0; k < routes.Length; k++)
             if (routes[k].Type == RouteType.Conveyor)
-                w.U8((byte)k).U16(routes[k].ConvW).U16(routes[k].ConvH);
+                LinkSave.WriteRoute(w, k).U16(routes[k].ConvW).U16(routes[k].ConvH);
         w.I32(riders.Length);
         foreach (ref readonly var r in riders)
-            w.U8(r.Route).F32(r.At).U8(r.Health).U32(r.Paint).U16(names.Part(r.Def));
+            LinkSave.WriteRoute(w, r.Route).F32(r.At).U8(r.Health).U32(r.Paint).U16(names.Part(r.Def));
     }
 
     /// <summary>What a save holds of a body's conveyors: read before the body is made, put on it once its links are (<see cref="Apply"/>).</summary>
     public sealed class Saved
     {
-        public readonly List<(byte Route, ushort W, ushort H)> Sizes = new();
+        public readonly List<(ushort Route, ushort W, ushort H)> Sizes = new();
         public readonly List<CRider> Riders = new();
         public readonly List<int> Index = new(); // each kept rider's place in the save's list (the LOGI block is in that order)
     }
@@ -1550,13 +1672,13 @@ public static class ConstructConveyor
         if (n < 0 || n > Construct.MaxRoutes)
             throw new WorldFileException($"{n} conveyor sizes");
         for (var i = 0; i < n; i++)
-            saved.Sizes.Add((r.U8(), r.U16(), r.U16()));
+            saved.Sizes.Add((LinkSave.ReadRoute(r), r.U16(), r.U16()));
         var m = r.I32();
         if (m < 0 || m > Construct.MaxConveyed)
             throw new WorldFileException($"{m} riders");
         for (var i = 0; i < m; i++)
         {
-            var route = r.U8();
+            var route = LinkSave.ReadRoute(r);
             var at = r.F32();
             var hp = r.U8();
             var paint = r.U32();

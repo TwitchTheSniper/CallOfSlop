@@ -4,7 +4,7 @@ namespace CallOfSlop;
 /// A press swaps its die for its orders (the Zero Day works: four Presses, ten die families): when the head order of a press's queue
 /// needs a die the press doesn't hold, a chute into the press from a store that holds that die (a Die Rack, a Block Rack) brings it, and
 /// the old die goes back onto the rack the new one came from, as an Assembler Core's Tool Bay swaps tool blocks
-/// (<see cref="AssemblerToolBay"/>). So a press with a chute from a rack of dies takes an order for any die on that rack
+/// (the retired Assembler Tool Bay's). So a press with a chute from a rack of dies takes an order for any die on that rack
 /// (<see cref="WorkOrders.Refusal"/>). The take happens at the chute's move, the swap at the start of the next step (a chute moves inside
 /// the routes' own loop, where parts can't come and go: <see cref="Feed"/>). A swap starts only while no stroke is running: the head
 /// order's die isn't fitted, so no bay is ready. Server only; nothing allocates.
@@ -21,11 +21,11 @@ public static partial class ConstructPress
     }
 
     /// <summary>Is <paramref name="def"/> a die of the family <paramref name="die"/> that fits this press's die slot?</summary>
-    private static bool IsDieFor(ConstructPartDef def, PressDie die, ConstructPartDef press) =>
+    internal static bool IsDieFor(ConstructPartDef def, PressDie die, ConstructPartDef press) =>
         def.IsPressDie && def.DieFamily == die.Family && press.PressDieSocket >= 0 && DieClassOf(def) == press.Sockets[press.PressDieSocket].Class;
 
     /// <summary>A slot of a store holding a die of the family <paramref name="die"/> for this press, or -1.</summary>
-    private static int DieSlot(CStore st, PressDie die, ConstructPartDef press)
+    internal static int DieSlot(CStore st, PressDie die, ConstructPartDef press)
     {
         for (var k = 0; k < st.SlotCount; k++)
             if (st.Count[k] > 0 && ConstructParts.Get(st.Def[k]) is { } d && IsDieFor(d, die, press))
@@ -116,7 +116,97 @@ public static partial class ConstructPress
                 return true;
             }
         }
-        (rackBody, rack) = (null, -1);
+        return ConstructLifters.ArmDieRack(world, c, part, die, out rackBody, out rack); // (a Loader Arm reaching the press and a die rack: PressDieArm.cs)
+    }
+
+    /// <summary>Server: what the last die turned away says nothing now (a die changed in place by a Loader Arm, PressDieArm.cs).</summary>
+    public static void ClearRefusal(ConstructWorld world, CStore st) => SetRefusal(world, st, 0, BayRefuse.None);
+
+    /// <summary>
+    /// Server: a press whose head order needs a die it doesn't hold presses first a later order its fitted die makes, whose blank is
+    /// already in a bay (a swap costs two carries): that order moves to the head. True when one did.
+    /// </summary>
+    public static bool DieFirst(ConstructWorld world, Construct c, int part)
+    {
+        if (c.Parts[part].Orders is not { Bill: false, Count: > 1 } q || SizedDieOf(PressTable.Current, c, part) is not { } held || DieWanted(c, part) == null)
+            return false;
+        var bays = c.DefOf(part).PressBays.Length;
+        for (var k = 1; k < q.Count; k++)
+        {
+            if (Pressed.SpecOf(q.Items[k]) is not { } spec || !ReferenceEquals(spec.Die, held))
+                continue;
+            var ready = false;
+            for (var b = 0; b < bays && !ready; b++)
+                ready = b != HopperBay && PieceIn(c, part, b) is var i and >= 0 && (c.Parts[i].D.ExKey with { Growing = false }) == spec.Blank;
+            if (!ready)
+                continue;
+            var o = q.Items[k];
+            Array.Copy(q.Items, 0, q.Items, 1, k);
+            q.Items[0] = o;
+            world.OrdersChanged(c);
+            Console.WriteLine($"[press] the {c.DefOf(part).Name} presses its {o.Count} x {o.Name ?? ConstructParts.Def(o.Part).Name} on the {held.Family} Die it holds before it swaps");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Server: a blank at a press's door (the lead piece of a conveyor into it) that a bay turned away as "not its order", while no bay holds
+    /// a blank: a later order of the queue that takes that blank goes to the head, so the press works what has reached it. Without this, a
+    /// small press pair on Zero Day Works II jammed for good (Sean, 2026-11-27): the Housing press swapped to its Gear Die for a Drive Bell's
+    /// Gear Sets, the Drive Core M blanks already made for it reached its door first, and the Gear Set blanks queued behind them on the same
+    /// run. The order taken must be one the press can run: its die fitted, or on a rack or Die Wall it swaps from. True when one moved.
+    /// </summary>
+    public static bool DoorFirst(ConstructWorld world, Construct c, int part, ConstructPartDef blank)
+    {
+        if (!blank.IsExtrusion || c.Parts[part].Broken || c.Parts[part].Orders is not { Bill: false, Count: > 1 } q || world.StoreOf(c, part) is not { } st)
+            return false;
+        if (st.DoorAt != 0 && MoverPhysics.Clock - st.DoorAt < DoorEvery)
+            return false; // (at most once a second a press: a blocked door is asked every tick, and two orders' blanks never trade the head back and forth)
+        st.DoorAt = Math.Max(1u, MoverPhysics.Clock);
+        var d = c.DefOf(part);
+        for (var b = 0; b < d.PressBays.Length; b++)
+            if (b != HopperBay && PieceIn(c, part, b) >= 0)
+                return false; // (a blank in: the press works it first; the door's piece waits its turn)
+        if (SizedDieOf(PressTable.Current, c, part) is not { } held)
+            return false; // (no die fitted: a swap is under way for the head order, whose die must find it the head when it docks)
+        var key = blank.ExKey with { Growing = false };
+        if (Pressed.SpecOf(q.Head) is { } head && (key == head.Blank || HeadAtDoor(c, part, head.Blank)))
+            return false; // (the head's own blank is at this door or another: refused for its size or room, or it goes in from there)
+        for (var k = 1; k < q.Count; k++)
+        {
+            if (Pressed.SpecOf(q.Items[k]) is not { } spec || spec.Blank != key)
+                continue;
+            if (!ReferenceEquals(spec.Die, held) && !DieRackOf(world, c, part, spec.Die, out _, out _))
+                continue; // (no die for it in reach: promoting it would stand the press still)
+            var o = q.Items[k];
+            Array.Copy(q.Items, 0, q.Items, 1, k);
+            q.Items[0] = o;
+            world.OrdersChanged(c);
+            ClearRefusal(world, st);
+            Console.WriteLine($"[press] the {d.Name} takes its {o.Count} x {o.Name ?? ConstructParts.Def(o.Part).Name} first: its blank is at the door, ahead of the head order's");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Server ticks between two looks of <see cref="DoorFirst"/> at one press.</summary>
+    private const uint DoorEvery = World.TickRate;
+
+    /// <summary>Is a blank of key <paramref name="want"/> the lead piece on any conveyor into press <paramref name="part"/>? (Riders are kept grouped by link, the lead first.)</summary>
+    private static bool HeadAtDoor(Construct c, int part, in ExtrusionKey want)
+    {
+        var prev = -1;
+        for (var i = 0; i < c.ConveyedCount; i++)
+        {
+            int k = c.Conveyed[i].Route;
+            if (k == prev)
+                continue;
+            prev = k;
+            if (k < c.RouteCount && c.Routes[k].Type == RouteType.Conveyor && c.Routes[k].To == part
+                && ConstructParts.Def(c.Conveyed[i].Def) is { IsExtrusion: true } rd && (rd.ExKey with { Growing = false }) == want)
+                return true;
+        }
         return false;
     }
 
@@ -213,7 +303,7 @@ public static partial class ConstructPress
     }
 
     /// <summary>The die a press's head order needs, or null (no order).</summary>
-    private static PressDie? DieOfHead(Construct c, int part) =>
+    internal static PressDie? DieOfHead(Construct c, int part) =>
         c.Parts[part].Orders is { Bill: false, Count: > 0 } q && Pressed.SpecOf(q.Head) is { } spec ? spec.Die : null;
 
     /// <summary>
@@ -251,7 +341,7 @@ public static partial class ConstructPress
     /// <summary>A chute's plain die move into an empty slot (a press with no order): false for a die another press on the same rack waits for.</summary>
     public static bool FreeToTake(ConstructWorld world, Construct cf, int from, Construct ct, int to, ConstructPartDef def) => !SiblingWants(world, cf, from, ct, to, def);
 
-    private static int FreeDieSlot(ConstructWorld world, Construct c, int part, ConstructPartDef d)
+    internal static int FreeDieSlot(ConstructWorld world, Construct c, int part, ConstructPartDef d)
     {
         if (world.StoreOf(c, part) is not { } st)
             return -1;

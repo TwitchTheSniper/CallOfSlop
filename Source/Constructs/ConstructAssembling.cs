@@ -62,10 +62,11 @@ public readonly struct AsmFit
     public float DrawScale => Limited ? MathF.Pow(1.8f, Overdrive) : 1f;
 
     /// <summary>The modules a recipe needs that this one hasn't got (bits), 0 when it has them all.</summary>
-    public byte Missing(AssembleRecipe r) => Limited ? (byte)(r.Needs & ~Modules) : (byte)0;
+    /// Retiring the Assembler, phase 6 (2026-11-28): the upgrade modules went, so a recipe needs none (a run-time Ord Rack's Needs is ignored too).
+    public byte Missing(AssembleRecipe r) => 0;
 
-    /// <summary>Does a recipe need a tool block this one hasn't docked?</summary>
-    public bool LacksTool(AssembleRecipe r) => Limited && r.ToolId != 0 && r.ToolId != Tool;
+    /// <summary>Does a recipe need a tool block this one hasn't docked? Never since phase 6: the Tool Bay and its blocks went.</summary>
+    public bool LacksTool(AssembleRecipe r) => false;
 
     /// <summary>The tool block that gives a tool (AssemblingTable.Machines index).</summary>
     public static string ToolBlockName(int tool) => tool switch
@@ -201,8 +202,6 @@ public static class ConstructAssembling
 
     public static void Step(ConstructWorld world, IWorldQuery query)
     {
-        if (world.ToolSwaps.Count > 0)
-            AssemblerToolBay.Deliver(world); // (a tool block a chute took from a rack last tick docks now)
         if (++world.AssembleTicks < ConstructRefining.Every)
             return;
         world.AssembleTicks = 0;
@@ -228,10 +227,19 @@ public static class ConstructAssembling
     public static AssembleRecipe? RecipeOf(AssemblingTable table, in CPart p, ConstructPartDef d)
     {
         if (p.Orders is { Bill: false } q)
-            return q.Count > 0 && table.Of(q.Head.Part) is { } r && r.Machine == d.AsmMachine ? r : null;
+            return q.Count > 0 && table.Of(q.Head.Part) is { } r && r.Machine == d.AsmMachine && !BakeKits.OffAssembler(r.Output) ? r : null;
         var k = (int)ConstructConfig.Get(p, d, CfgKey.Recipe, 0) - 1;
         var list = table.ByMachine[d.AsmMachine];
-        return k >= 0 && k < list.Length && !BakeKits.Has(list[k].Output) ? list[k] : null; // (a part made from a kit is baked, never assembled: BakeKits.cs; its row stays for saved settings)
+        return k >= 0 && k < list.Length && !BakeKits.OffAssembler(list[k].Output) ? list[k] : null; // (a part a press or an oven makes is never assembled since phase 6: BakeKits.OffAssembler; its row stays as its bill and for saved settings)
+    }
+
+    /// <summary>The Assemblers (body, part) whose set recipe left the Assembler that the log has named once (server; a saved world's).</summary>
+    private static readonly HashSet<long> SaidOff = new();
+
+    private static bool SayOff(int body, int part)
+    {
+        lock (SaidOff)
+            return SaidOff.Add((long)body << 16 | (uint)part);
     }
 
     private static void Work(ConstructWorld world, IWorldQuery query, AssemblingTable table, Construct c, int part, CStore st)
@@ -246,6 +254,19 @@ public static class ConstructAssembling
         }
         var d = c.Parts[part].D;
         var recipe = RecipeOf(table, c.Parts[part], d);
+        if (recipe == null && table.Recipes.Length > 0 && c.Parts[part].Orders is { Bill: false, Count: > 0 } q && q.Head.Part != ConstructParts.None
+            && (table.Of(q.Head.Part) is not { } hr || hr.Machine != d.AsmMachine || BakeKits.OffAssembler(hr.Output)))
+        {
+            // A head order no Assembler of this kind makes (a world saved before its part moved to a press or an oven: retiring the Assembler,
+            // 2026-11-28, phase 6's BakeKits.OffAssembler too) would hold the whole queue for good: it goes, said once, and whoever asked for it asks its maker again.
+            Console.WriteLine($"[assembler] body {c.Id} part {part}: dropped an order for {q.Head.Count} {(q.Head.Part < Extrusion.RuntimeBase ? ConstructParts.Def(q.Head.Part).Name : "a run-time part")}: no Assembler recipe makes it now");
+            q.RemoveAt(0);
+            world.OrdersChanged(c);
+            return;
+        }
+        if (recipe == null && c.Parts[part].Orders is not { Bill: false } && (int)ConstructConfig.Get(c.Parts[part], d, CfgKey.Recipe, 0) - 1 is var k and >= 0
+            && k < table.ByMachine[d.AsmMachine].Length && BakeKits.OffAssembler(table.ByMachine[d.AsmMachine][k].Output) && SayOff(c.Id, part))
+            Console.WriteLine($"[assembler] body {c.Id} part {part}: its recipe {table.ByMachine[d.AsmMachine][k].Name} left the Assembler for a press or an oven (retiring the Assembler, phase 6): it builds nothing until another recipe is set");
         var id = recipe?.Choice ?? 0;
         if (st.JobAmount != id)
         {
@@ -268,6 +289,10 @@ public static class ConstructAssembling
         ConstructGatherer.SetHeld(world, st, held);
         var fit = FitOf(c, part);
         var state = StateOf(d, st, recipe, fit);
+        if (state != AsmState.Short)
+            st.ShortAt = 0;
+        else if (c.Parts[part].Orders is { Bill: false, Count: > 1 } && ReadyFirst(world, table, c, part, st, d, fit))
+            return; // (a later order goes first: its batch starts on the next step)
         if (state is not (AsmState.Ready or AsmState.Blocked))
         {
             st.JobTicks = 0;
@@ -304,6 +329,86 @@ public static class ConstructAssembling
             return;
         st.JobTicks -= need; // (what is left over carries into the next batch)
         Wave(world, query, c, part, st, recipe, fit);
+    }
+
+    /// <summary>Server ticks an Assembler's head order waits short of an input before a later ready order goes first (<see cref="ReadyFirst"/>).</summary>
+    private const uint ShortWait = 10 * World.TickRate;
+
+    /// <summary>
+    /// Server: the head order has been short of an input for <see cref="ShortWait"/> (a part made elsewhere, a material no chute brings): the
+    /// first later order this Assembler can start now goes to the head, so the machine works while the head waits (Sean, 2026-11-28: Works
+    /// II's main Assembler stood for good behind 4 Drive Bells waiting on Gear Sets, its lockers, crates and Bearings queued behind them).
+    /// Ready means it builds here (tier, modules, bed, tool), every part input is in the hopper over what the orders ahead of it need
+    /// (it never takes the head's gathered inputs), and every material is in the hopper or in a store chuted into it. No batch of the head
+    /// is under way (it is short), so nothing is lost; it goes back one place, and takes the head again when the order then at the head
+    /// finishes or is itself short for <see cref="ShortWait"/> with the old head ready (the search runs in queue order). A chained order
+    /// moves only once its link has asked for its own inputs (<see cref="ConstructLogisticsPlan.Settled"/>), so its count of the hopper stands.
+    /// True when one moved.
+    /// </summary>
+    private static bool ReadyFirst(ConstructWorld world, AssemblingTable table, Construct c, int part, CStore st, ConstructPartDef d, in AsmFit fit)
+    {
+        var now = Math.Max(1u, MoverPhysics.Clock);
+        if (st.ShortAt == 0)
+        {
+            st.ShortAt = now;
+            return false;
+        }
+        if (now - st.ShortAt < ShortWait)
+            return false;
+        st.ShortAt = now; // (looks again a wait later)
+        var q = c.Parts[part].Orders!;
+        for (var k = 1; k < q.Count; k++)
+        {
+            if (q.Items[k].IsPiece || !ConstructLogisticsPlan.Settled(world, c, q.Items[k].Chain) || table.Of(q.Items[k].Part) is not { } r || r.Machine != d.AsmMachine || r.MinTier > d.Tier
+                || fit.Missing(r) != 0 || fit.LacksTool(r) || fit.AtOnce(r.Output) == 0 || !CanStart(world, table, c, part, st, q, k, r))
+                continue;
+            var o = q.Items[k];
+            Array.Copy(q.Items, 0, q.Items, 1, k);
+            q.Items[0] = o;
+            world.OrdersChanged(c);
+            Console.WriteLine($"[assembler] the {d.Name} at {c.Parts[part].Pos.X:0}, {c.Parts[part].Pos.Z:0} takes its {o.Count} x {r.Output.Name} first: its head order waits for an input");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Has the Assembler what a batch of order <paramref name="k"/> takes, over what the orders ahead of it need of the same parts?</summary>
+    private static bool CanStart(ConstructWorld world, AssemblingTable table, Construct c, int part, CStore st, OrderList q, int k, AssembleRecipe r)
+    {
+        foreach (var (p, count) in r.Parts)
+        {
+            var have = st.KindIndex(p.Id) is var i and >= 0 ? st.KindCount![i] : 0;
+            for (var j = 0; j < k && have >= count; j++)
+                if (!q.Items[j].IsPiece && table.Of(q.Items[j].Part) is { } rj)
+                    have -= rj.CountOf(p.Id) * ((q.Items[j].Left + rj.Count - 1) / rj.Count); // (whole batches: a recipe makes Count a batch)
+            if (have < count)
+                return false;
+        }
+        foreach (var (m, units) in r.Materials)
+        {
+            var have = st.MixOf(m);
+            for (var j = 0; j < k && have >= units; j++)
+                if (!q.Items[j].IsPiece && table.Of(q.Items[j].Part) is { } rj)
+                    foreach (var (mj, uj) in rj.Materials)
+                        if (mj == m)
+                            have -= uj * ((q.Items[j].Left + rj.Count - 1) / rj.Count);
+            if (have < units && !Chuted(world, c, part, m))
+                return false; // (what the hopper holds over the orders ahead, or a chute that brings more: a tipped-in material is kept for them)
+        }
+        return true;
+    }
+
+    /// <summary>Does a chute into the Assembler come from a store holding <paramref name="material"/>?</summary>
+    private static bool Chuted(ConstructWorld world, Construct c, int part, byte material)
+    {
+        for (var k = 0; k < c.RouteCount; k++)
+        {
+            ref var r = ref c.Routes[k];
+            if (r.Type == RouteType.Chute && r.To == part && r.Source < c.PartCount && r.Source != part && world.StoreOf(c, r.Source) is { } src
+                && (src.Amount > 0 && src.Material == material || src.MixOf(material) > 0))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -353,7 +458,16 @@ public static class ConstructAssembling
         var dest = OutputOf(d, st, recipe);
         var conveyor = ConstructConveyor.Out(c, part);
         var rode = false;
-        if (conveyor >= 0)
+        var own = ToOwnHopper(world, c, part, recipe.Output);
+        if (own != 0)
+        {
+            // Its own later order's input: it goes straight into its hopper, counted for that order's link (made in place).
+            world.AddInputPart(st, (ushort)recipe.Output.Id, recipe.Count);
+            for (var n = 0; n < recipe.Count; n++)
+                ConstructLogisticsPlan.Arrived(world, c, part, own, recipe.Output);
+            rode = true;
+        }
+        else if (conveyor >= 0)
         {
             // A Piece out conveyor takes what it makes, whole batches only; a part too wide for it goes to the tray when a slot takes it.
             rode = ConstructConveyor.PutMade(world, c, conveyor, recipe.Output, recipe.Count, out var full);
@@ -396,6 +510,15 @@ public static class ConstructAssembling
             WorkOrders.Made(world, c, q, recipe.Count); // (its head order: at its count the next order's recipe starts)
         return true;
     }
+
+    /// <summary>
+    /// The link a batch is made for when its head order is an input of another order on this same Assembler (ConstructLogisticsPlan
+    /// asks it to make its own input in place: <see cref="ConstructLogisticsPlan.MakesInPlace"/>), else 0. Such a part never leaves: it
+    /// goes into the hopper, as Zero Day Works II's Assemblers have no way from their beds back in (Sean, 2026-11-28).
+    /// </summary>
+    internal static ushort ToOwnHopper(ConstructWorld world, Construct c, int part, ConstructPartDef made) =>
+        c.Parts[part].Orders is { Bill: false, Count: > 0 } q && q.Head.Chain is var id and not 0 && !q.Head.IsPiece && q.Head.Part == made.Id
+        && ConstructLogisticsPlan.Open(world, c, part, id) ? id : (ushort)0;
 
     /// <summary>
     /// A body leaves at the output point, on its far side and level, its near side at the point. Why not, or None. An Assembler with a bed
@@ -702,12 +825,12 @@ public static class ConstructAssembling
                 AsmState.NeedsModule => $" - the {r!.Name} needs {AsmFit.ModuleWords(fit.Missing(r))} on the Core",
                 AsmState.TooBig => $" - the {r!.Name} {fit.TooBigWhy(r.Output)}",
                 AsmState.NeedsTool => toolIn != null
-                    ? $" - the {r!.Name} needs the {AsmFit.ToolBlockName(r.ToolId)} in its Tool Bay: one is on the {toolIn} (chute it in from there, or dock it on a free side of the Core)"
-                    : $" - the {r!.Name} needs the {AsmFit.ToolBlockName(r.ToolId)} in its Tool Bay: dock one on a free side of the Core, or chute one in from a Block Rack",
+                    ? $" - the {r!.Name} needs the {AsmFit.ToolBlockName(r.ToolId)} in its Tool Bay: one is on the {toolIn}"
+                    : $" - the {r!.Name} needs the {AsmFit.ToolBlockName(r.ToolId)} in its Tool Bay",
                 AsmState.Short => MissingOf(st, r!, out var m, out var p) ? $" - needs {(p != null ? $"{r!.CountOf(p.Id)} {p.Name}" : $"{r!.UnitsOf(m)} {names.NameOf(m)}")}" : "",
                 AsmState.Untaught => TaughtBy?.Invoke(r!.Output.Name) is { } who ? $" - not taught: {who}" : " - not taught: a faction must teach it first (F2)",
                 AsmState.OutputFull => " - tray full",
-                AsmState.NoOrders => " - waiting for orders (Clear on its screen: back to its recipe)",
+                AsmState.NoOrders => " - waiting for orders",
                 AsmState.Blocked => BlockedWhy(st),
                 _ => " - no power: needs a charged battery",
             };
@@ -735,7 +858,7 @@ public static class ConstructAssembling
         AsmBlock.ConveyorSmall => " - refused: the part is too wide for its conveyor: widen it",
         AsmBlock.ConveyorFull => " - blocked: its conveyor is full",
         AsmBlock.ConveyorCut => " - its conveyor is cut",
-        AsmBlock.BedFull => " - its bed is full of what it made: a crane or an arm must lift them off (to a station or a rack with room)",
+        AsmBlock.BedFull => " - bed full: lift its pieces off",
         _ => " - something is in the way of its output",
     };
 
@@ -944,6 +1067,16 @@ public sealed partial class ConstructWorld
     }
 
     /// <summary>Would this Assembler take a part now? (For a chute looking through its source: nothing is noted.)</summary>
+    /// <summary>
+    /// Does this Assembler use <paramref name="item"/>: its recipe setting or an order queued at it? A piece rolling across its bed that it
+    /// doesn't goes on to the bed's out run (ConstructConveyor.Deliver); one it does waits at its bed for room. Allocates nothing.
+    /// </summary>
+    public bool Keeps(Construct c, int part, ushort item)
+    {
+        var d = c.DefOf(part);
+        return d.IsAssembler && (UsedByQueue(c, part, item) || ConstructAssembling.RecipeOf(AssemblingTable.Current, c.Parts[part], d) is { } r && r.CountOf(item) > 0);
+    }
+
     public bool WantsPart(Construct c, int part, ushort item)
     {
         if (StoreOf(c, part) is not { } st)

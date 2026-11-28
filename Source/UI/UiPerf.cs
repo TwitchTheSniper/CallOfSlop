@@ -80,6 +80,7 @@ public sealed partial class Ui
             _perfStats.Update();
         }
         SamplePerfNet(game, now);
+        PerfBodies.Sample(game?.Constructs, now); // (the costliest constructs, taken every half second: PerfBodies.cs)
         _perfOverlayGame = game;
         if (PerfMode == PerfView.Overlay)
             DrawPerfOverlay();
@@ -199,6 +200,7 @@ public sealed partial class Ui
 
             // ---- Frame time ----
             ImGui.Text($"{s.Fps:0} fps   avg {s.AvgMs:0.00} ms   min {s.MinMs:0.00}   max {s.MaxMs:0.00}   1% low {s.Low1Ms:0.00} ms ({s.Low1Fps:0} fps)   {s.Frames} frames");
+            DrawLimitLine(s);
             if (FrameLimiter.ActiveFps > 0)
                 ImGuiSafe.TextColored(PerfCapText, $"Max FPS cap {FrameLimiter.ActiveFps} ({1000f / FrameLimiter.ActiveFps:0.0} ms, the blue line): the limiter waits {s.AreaAvg[(int)PerfArea.Limiter]:0.00} ms a frame on average (not part of Swap)");
             if (s.WorstBack[0] >= 0)
@@ -220,6 +222,8 @@ public sealed partial class Ui
                 DrawCpuTable(s);
             if (ImGui.CollapsingHeader("GPU passes"u8, ImGuiTreeNodeFlags.DefaultOpen))
                 DrawGpuTable(s);
+            if (game != null && game.Constructs.Bodies.Count > 0 && ImGui.CollapsingHeader("Constructs (the costliest bodies)"u8, ImGuiTreeNodeFlags.DefaultOpen))
+                DrawPerfBodies(game);
             if (ImGui.CollapsingHeader("Counters"u8, ImGuiTreeNodeFlags.DefaultOpen))
                 DrawPerfCounters(game, s);
             if (Perf.Misnested > 0)
@@ -463,6 +467,52 @@ public sealed partial class Ui
         ImGui.EndTable();
     }
 
+    /// <summary>The constructs' counts this frame, then each body's own physics and draw, costliest first (PerfBodies.cs).</summary>
+    private void DrawPerfBodies(Game game)
+    {
+        ImGui.Text($"{PerfBodies.Bodies} bodies, {PerfBodies.Awake} awake; physics stepped {ConstructPhysics.LastSimulated} last tick ({ConstructFar.LastFar} far, stepped every {ConstructFar.Every} ticks past {ConstructFar.Range:0} m; {ConstructCruise.Count} cruising, {ConstructRails.Count} on rails), {ConstructPhysics.LastContacts} contacts");
+        ImGui.Text($"Drawn: {ConstructRender.LastBoxes} boxes ({ConstructRender.LastBatchBoxes} from merged chunks, {ConstructRender.LastLodDropped} left out by far detail); bodies culled {ConstructRender.LastCulled}, as one box {ConstructRender.LastLod}");
+        ImGui.Text($"Merged chunks {ConstructRender.LastMergedChunks} ({ConstructRender.LastMergedBuilt} built this frame, {ConstructRender.LastMergedWaiting} waiting), idle machines {ConstructRender.LastDormant}, occlusion queries {ConstructRender.LastOccQueries}");
+        if (!game.IsServer)
+            ImGuiSafe.TextColored(Dim, "A joined client steps no construct physics: only the draw is billed here.");
+        ImGuiSafe.TextColored(Dim, $"Each body's own share over the last {PerfBodies.Seconds:0.0} s: physics {PerfBodies.PhysTotalMs:0.000} ms a tick in all (rebuilds, forces, wheels, feet, world contacts; contacts between bodies and the solver are shared), draw {PerfBodies.DrawTotalMs:0.000} ms a frame");
+        DrawPerfBodyTable("##perfbodyphys"u8, "physics ms/tick"u8, PerfBodies.ByPhys, PerfBodies.PhysRows, PerfBodies.PhysTotalMs, true);
+        DrawPerfBodyTable("##perfbodydraw"u8, "draw ms/frame"u8, PerfBodies.ByDraw, PerfBodies.DrawRows, PerfBodies.DrawTotalMs, false);
+    }
+
+    private void DrawPerfBodyTable(ReadOnlySpan<byte> id, ReadOnlySpan<byte> head, PerfBodies.Row[] rows, int count, float total, bool phys)
+    {
+        if (count == 0 || !ImGui.BeginTable(id, phys ? 4 : 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
+            return;
+        ImGui.TableSetupColumn("Body"u8, ImGuiTableColumnFlags.WidthStretch, 0, default);
+        ImGui.TableSetupColumn("parts"u8, ImGuiTableColumnFlags.WidthFixed, 50 * _scale, default);
+        ImGui.TableSetupColumn(head, ImGuiTableColumnFlags.WidthFixed, 95 * _scale, default);
+        if (!phys)
+            ImGui.TableSetupColumn("boxes"u8, ImGuiTableColumnFlags.WidthFixed, 60 * _scale, default);
+        ImGui.TableSetupColumn("share"u8, ImGuiTableColumnFlags.WidthFixed, 110 * _scale, default);
+        ImGui.TableHeadersRow();
+        total = MathF.Max(total, 1e-6f);
+        for (var k = 0; k < count; k++)
+        {
+            ref readonly var r = ref rows[k];
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.Text($"#{r.Id} {r.Name}{PerfBodies.Flags(in r)}");
+            ImGui.TableNextColumn();
+            ImGui.Text($"{r.Parts}");
+            ImGui.TableNextColumn();
+            ImGui.Text($"{(phys ? r.PhysMs : r.DrawMs):0.000}");
+            if (!phys)
+            {
+                ImGui.TableNextColumn();
+                ImGui.Text($"{r.Boxes:0}");
+            }
+            ImGui.TableNextColumn();
+            ImGui.ProgressBar(Math.Clamp((phys ? r.PhysMs : r.DrawMs) / total, 0f, 1f), new float2(-1, ImGui.GetTextLineHeight()), ImString.Empty);
+        }
+        ImGui.EndTable();
+    }
+
     private void DrawPerfCounters(Game? game, PerfStats s)
     {
         ImGui.Text($"Draw calls {s.Draws:0}   triangles {s.Triangles / 1000f:0.0}k   instances {s.Instances:0}   (per frame, the 3D renderers; ImGui not counted)");
@@ -536,6 +586,8 @@ public sealed partial class Ui
             sb.Append(inv, $"net in {_perfIn / 1024:0.0} KB/s, out {_perfOut / 1024:0.0} KB/s, snapshots {_perfSnapRate:0}/s avg {_perfSnapSize:0} B{(game.IsServer ? "" : $", ping {game.Net.PingTo(game.Net.ServerGuid)} ms")}\n");
         if (game.CrowdOn)
             sb.Append(inv, $"{PerfCrowdText(game, walk + run + sprint)}\n");
+        if (game.Constructs.Bodies.Count > 0)
+            PerfBodies.Append(sb);
         return sb.ToString();
     }
 
@@ -593,6 +645,27 @@ public sealed partial class Ui
             ImGui.Text($"horde: crowd {game.CrowdSeen.Total}  drawn {Program.CrowdDrawnNear + Program.CrowdDrawnMid + Program.CrowdDrawnFar}");
     }
 
+    /// <summary>The window's "limited by" line: CPU or GPU, at a glance (PerfLimit.cs; over the last second).</summary>
+    private static void DrawLimitLine(PerfStats s)
+    {
+        var col = LimitColour(s.Limit);
+        ImGuiSafe.TextColored(col, $"Limited by: {PerfLimit.Label(s.Limit)}");
+        ImGui.SameLine();
+        if (s.LimitGpuMs >= 0)
+            ImGuiSafe.TextColored(Dim, $"CPU {s.LimitCpuMs:0.00} ms busy, GPU {s.LimitGpuMs:0.00} ms, Swap wait {s.AreaAvg[(int)PerfArea.Swap]:0.00}: {PerfLimit.Hint(s.Limit)}");
+        else
+            ImGuiSafe.TextColored(Dim, $"CPU {s.LimitCpuMs:0.00} ms busy, no GPU timer, Swap wait {s.AreaAvg[(int)PerfArea.Swap]:0.00}: {PerfLimit.Hint(s.Limit)}");
+    }
+
+    private static float4 LimitColour(PerfLimitKind k) => k switch
+    {
+        PerfLimitKind.Cpu => new float4(1f, 0.62f, 0.25f, 1f),
+        PerfLimitKind.Gpu => new float4(0.72f, 0.55f, 1f, 1f),
+        PerfLimitKind.Even => new float4(1f, 0.9f, 0.4f, 1f),
+        PerfLimitKind.VSync or PerfLimitKind.Cap => new float4(0.45f, 0.85f, 0.5f, 1f),
+        _ => Dim,
+    };
+
     private void DrawPerfOverlay()
     {
         var s = _perfStats;
@@ -604,6 +677,7 @@ public sealed partial class Ui
         if (ImGui.Begin("##perfoverlay"u8, flags))
         {
             ImGui.Text($"{s.Fps:0} fps  avg {s.AvgMs:0.0}  max {s.MaxMs:0.0}  1% low {s.Low1Ms:0.0} ms");
+            ImGuiSafe.TextColored(LimitColour(s.Limit), $"limit: {PerfLimit.Label(s.Limit)}  (CPU {s.LimitCpuMs:0.00}  GPU {(s.LimitGpuMs >= 0 ? s.LimitGpuMs : 0f):0.00} ms)");
             DrawCaptureOverlayLine();
             DrawFrameGraph(new float2(240 * _scale, 44 * _scale), s.MaxMs > 36 ? 70f : 40f, false);
             // The three busiest roots (by average).

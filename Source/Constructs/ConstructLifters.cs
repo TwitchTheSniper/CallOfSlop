@@ -14,8 +14,12 @@ public sealed class LifterDef
     public float Speed, Handle; // m/s at the hand; seconds for a pick and a place together
     public float Upper, Fore; // an arm's two links (m): shoulder to elbow, elbow to wrist ("arm")
     public int Tier = 1; // the part's tier (its "tier" key): the drawn half's dressing
+    public bool Kit; // "kit": true: an Arm Core (ArmKit.cs): its links, reach, payload and speed come from the pieces built on it (a copy per part: ArmKit.DefOf)
+    public ArmSpec? Spec; // (a kit copy's) what its chain is
     public bool Fitter; // "fitter": true: a Module Fitter (module-sockets.md 7): it carries modules to sockets and welds them on (ConstructModuleFitters.cs); its hand is a tool head
     public float Ring; // the slewing ring's top in the part's frame, where the drawn turret stands ("ring"; default 0.66 m under the shoulder)
+    public float Housing; // "housing": the drawn turret housing's and counterweight's size, at most the links' (Upper / 2.3); 0: the links'. A big arm's links outgrow its pedestal (LifterParts.BigArms)
+    public string? Grade, Screen; // (from the part's name, "<Grade> Loader Arm": the station's Fitters line and the arm's own screen; null: by tier)
     public Vector3 Turret = new(0.478f, 0.267f, 0.196f), Weight = new(0.184f, 0.165f, 0.149f), UpperCol = new(0.478f, 0.267f, 0.196f),
         ForeCol = new(0.42f, 0.29f, 0.21f), Joint = new(0.545f, 0.522f, 0.478f), Pin = new(0.94f, 0.47f, 0.09f); // the drawn half's colours ("look")
     // ---- A Bridge Crane (kind "bridge", phase 6: ConstructCraneRails.cs). Its frame: +x across the span from the near rail's top
@@ -31,6 +35,9 @@ public sealed class LifterDef
     public bool Hall; // "hall": true: a Hall Crane's Crane Core (design page drawing 24): its span, lift, drop and piece come from its rails (ConstructCraneRails.HallWalk)
     public string? Blocker; // (a copy's, RailWhy 3) the part that stands up into the bridge's way
     public LifterDef? Of; // (a copy's) the part file's own def
+    public float Drop; // (an arm kit with a Knuckle) its last link hangs plumb this far under the forearm's end (m)
+    public float SlideLo, SlideHi; // (an arm kit on a Rail Carriage) how far its shoulder runs along its part's z (m); both 0: it stands still
+    public float Travel => MathF.Max(-SlideLo, SlideHi); // how far its shoulder can be from where it was built, for the distance cuts
     public LifterDef CraneCopy() => (LifterDef)MemberwiseClone();
     public const float Fold = 0.6f; // the elbow never folds the wrist closer to the shoulder than this past the links' difference (no arm through itself)
     public const float Straight = 0.98f; // ...nor reaches past this share of the two links (never stretched straight)
@@ -42,12 +49,12 @@ public sealed class LifterDef
         if (e.ValueKind != JsonValueKind.Object)
             throw new ConstructPartException($"{file}: \"lifter\" is an object");
         foreach (var p in e.EnumerateObject())
-            if (p.Name is not ("kind" or "base" or "reach" or "up" or "down" or "payload" or "piece" or "speed" or "handle" or "arm" or "ring" or "look" or "span" or "hoist" or "depth" or "fitter" or "hall" or "ramp"))
+            if (p.Name is not ("kind" or "base" or "reach" or "up" or "down" or "payload" or "piece" or "speed" or "handle" or "arm" or "ring" or "look" or "span" or "hoist" or "depth" or "fitter" or "hall" or "ramp" or "housing" or "kit"))
                 throw new ConstructPartException($"{file}: lifter.{p.Name}: no such key");
         var kind = e.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
         if (kind is not ("arm" or "bridge"))
             throw new ConstructPartException($"{file}: lifter.kind is \"arm\" or \"bridge\"");
-        var d = new LifterDef { Bridge = kind == "bridge", Fitter = e.TryGetProperty("fitter", out var ft) && ft.ValueKind == JsonValueKind.True };
+        var d = new LifterDef { Bridge = kind == "bridge", Fitter = e.TryGetProperty("fitter", out var ft) && ft.ValueKind == JsonValueKind.True, Kit = e.TryGetProperty("kit", out var kt) && kt.ValueKind == JsonValueKind.True };
         var b = Nums(e, "base", 3, file);
         d.Base = new Vector3(b[0], b[1], b[2]);
         var reach = Nums(e, "reach", 2, file);
@@ -78,6 +85,7 @@ public sealed class LifterDef
                 throw new ConstructPartException($"{file}: lifter.arm is [upper arm, forearm] in m, each 0.3 m or more and near enough alike to bend");
         }
         d.Ring = e.TryGetProperty("ring", out var rg) ? Num(e, "ring", -64, 64, file) : d.Base.Y - 0.66f;
+        d.Housing = e.TryGetProperty("housing", out _) ? Num(e, "housing", 0.2f, 32, file) : 0;
         if (d.Ring > d.Base.Y - 0.2f)
             throw new ConstructPartException($"{file}: lifter.ring (the slewing ring's top) is 0.2 m or more under the shoulder (base)");
         if (e.TryGetProperty("look", out var look))
@@ -162,6 +170,8 @@ public enum LiftWhy : byte
     CabDropped, // (phase 8) the cab set its piece down loose
     CabRefused, // (phase 8) no room to set it down there
     CabNotNew, // (phase 8) what is under the hook holds something (a store, rounds, fluid, settings) that a hand would lose
+    Folding, // (arm kit) an Arm Core's chain folding out of its mast (or back in): it works once out (ArmKit.cs)
+    ArmChain, // (arm kit) an Arm Core whose chain isn't a whole arm yet: its look line says what to fit
 }
 
 /// <summary>
@@ -180,6 +190,10 @@ public sealed class CLift
     public uint Start; // the server tick (the mover clock) the move began
     public int Held; // ticks the move has waited (a player in the way, no power): the path runs on Start + Held
     public uint WaitFrom; // the tick it stopped at while it waits (0: it runs): both peers pose it there (ConstructLifterPush.cs)
+    public bool FoldServer; // (arm kit) the server's step moves Fold (a host's copy): drawing leaves it alone
+    public int SeenHead = -1, SwapFrom; // (arm kit, drawing) the head last drawn on and the one a swap took off
+    public float Swap = 1; // (arm kit, drawing) a head swap's progress, 0..1 (ArmKit.SwapTicks)
+    public float Fold; // (arm kit) 0: standing as a mast, 1: folded out; each peer steps it (ArmKit.FoldSeconds; never sent)
     public bool Moved; // a move has been made or heard (else the hand is drawn at its rest)
     public float Rise = ConstructLifters.CarryRise; // the carry height over the higher end, from its Carry height setting when the move began
     public Vector3 Hand0; // (a loaded carry with Fetch) where the empty hand was when the carry began, in the lifter part's frame
@@ -189,6 +203,7 @@ public sealed class CLift
     public ushort StationBody; // the station it works for in this move (0: none)
     public int Step = -1; // the station's step it carries (-1: none)
     public LiftPointKind ToKind; // (phase 4) a carry between points: what it puts to (StationBody is the point's body), else None
+    public ushort DieFromBody, DieFromPart; // (a die carry, server) the press or rack it came from: one change at a time per press (PressDieArm.cs)
     public ushort ToPart; // ...the point's part
     public byte ToBay; // ...a press bay's index
 
@@ -241,6 +256,7 @@ public sealed class LiftBody
 public static partial class ConstructLifters
 {
     public const int Every = 6; // the step's rate: 10 Hz
+    private const float Dt = Every / 60f; // (seconds a step)
     public const int ScanEvery = 60; // ticks between looks for lifter parts while any station is open (a body is looked at only when its parts changed)
     public const int DecisionsAStep = 4; // idle lifters that ask in one step
     public const float CarryRise = 0.4f; // over the higher end of a move, before it turns
@@ -367,6 +383,7 @@ public static partial class ConstructLifters
 
     private static void StepLifts(ConstructWorld world, IWorldQuery? query, bool fitTaken)
     {
+        ArmKit.ServerWorld = world;
         Now = MoverPhysics.Clock; // (the server tick: Game.ServerTickStep sets it first)
         world.LiftTick++;
         if (world.LiftTick % ScanEvery == 1)
@@ -408,6 +425,8 @@ public static partial class ConstructLifters
                 // A crane whose rails went, or no longer reach either end of the move it is in: it stops where it is, its piece in its hand,
                 // as without power, and goes on when the rails are back.
                 var railless = ld.Bridge && (ld.RailWhy != 0 || l.State is LiftState.Carry or LiftState.Return && (l.State == LiftState.Carry && OffRails(ld, l, false) || OffRails(ld, l, true))); // (an empty hook going back starts where its last piece was put, tested then)
+                if (ld.Kit && l.State == LiftState.Idle && !ConstructRecycler.Powered(world, c, l.Part))
+                    l.Fold = MathF.Max(0, l.Fold - Dt / ArmKit.FoldSeconds); // (no power: an idle arm folds back into its mast)
                 if (railless || !ConstructRecycler.Powered(world, c, l.Part) || !CrewGate.Works(world, c, l.Part)) // (an NPC crew's crane with nobody at it: as without power)
                 {
                     Why(world, l, !railless ? LiftWhy.NoPower : ld.RailWhy == 1 ? LiftWhy.NoRail : ld.RailWhy == 2 ? LiftWhy.NoFarRail : LiftWhy.RailsShort); // (it stops where it is, and goes on when power returns; a client poses it there too)
@@ -419,6 +438,13 @@ public static partial class ConstructLifters
                     busy += l.State == LiftState.Idle ? 0 : 1;
                     Ports(c, l);
                     continue;
+                }
+                if (ld.Kit && ld.SlideHi > ld.SlideLo)
+                    ArmKit.Track(c, ld, HandNow(ld, l)); // (a Rail Carriage: its riding parts' colliders follow the hand)
+                if (ld.Kit && KitWaits(world, c, l, ld))
+                {
+                    Ports(c, l);
+                    continue; // (an Arm Core folding out, or not a whole arm: ArmKit.cs)
                 }
                 if (l.PowerWait)
                 {
@@ -607,12 +633,36 @@ public static partial class ConstructLifters
             // A crane's box (phase 6): across between its rails, along what both runs share, under the hook's highest point.
             return ld.RailWhy == 0 && d.X >= ld.AcrossMin - 0.01f && d.X <= ld.AcrossMax + 0.01f && d.Z >= ld.RunLo - 0.01f && d.Z <= ld.RunHi + 0.01f
                 && d.Y + lift <= -ld.Depth + 0.01f && d.Y >= -ld.Down - 0.01f;
+        if (ld.SlideHi > ld.SlideLo) // (an arm on a Rail Carriage: measured from where its shoulder runs to for this point)
+        {
+            d.Z -= Slide(ld, d.X, d.Z);
+            far = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
+        }
         if (far < ld.ReachMin - 0.01f || far > ld.ReachMax + 0.01f || d.Y > ld.Up + 0.01f || d.Y < -ld.Down - 0.01f)
             return false;
         if (ld.Bridge)
             return true;
-        var wrist = MathF.Sqrt(far * far + (d.Y + lift) * (d.Y + lift));
+        var wy = d.Y + lift + ld.Drop; // (a Knuckle: the wrist hangs its drop over the hand)
+        var wrist = MathF.Sqrt(far * far + wy * wy);
         return wrist <= ld.LinkMax && wrist >= ld.LinkMin;
+    }
+
+    /// <summary>
+    /// Where an arm on a Rail Carriage has its shoulder along its part's z for a hand at (<paramref name="x"/>, <paramref name="z"/>) in its
+    /// frame (from Base): level with the hand, held to its rail, and stepped back along the rail when that would put the hand inside its
+    /// nearest reach. The same on every peer, from the hand alone (nothing sent).
+    /// </summary>
+    public static float Slide(LifterDef ld, float x, float z)
+    {
+        var s = Math.Clamp(z, ld.SlideLo, ld.SlideHi);
+        var rm = ld.ReachMin + 0.1f;
+        if (x * x + (z - s) * (z - s) >= rm * rm)
+            return s;
+        var k = MathF.Sqrt(MathF.Max(0, rm * rm - x * x));
+        float back = z - k, fwd = z + k;
+        var bOk = back >= ld.SlideLo && back <= ld.SlideHi;
+        var fOk = fwd >= ld.SlideLo && fwd <= ld.SlideHi;
+        return bOk && (!fOk || MathF.Abs(back - s) <= MathF.Abs(fwd - s)) ? back : fOk ? fwd : s;
     }
 
     public const float Wrist = 0.35f; // the wrist over the gripper bar
@@ -637,6 +687,8 @@ public static partial class ConstructLifters
     /// <summary>Does a part fit the hand: its mass and its size (the longest side against the length, the next against across)?</summary>
     public static bool Carries(LifterDef ld, ConstructPartDef d)
     {
+        if (ld.Spec is { Valid: true } kit) // (an arm kit: any of its heads, the mounted one or a spare it swaps to: ArmKit.HeadFor)
+            return ArmKit.HeadFor(kit, d) >= 0 && MaxSide(d) <= ld.PieceLong + 0.005f;
         var s = d.BoundsMax - d.BoundsMin;
         var a = MathF.Max(s.X, MathF.Max(s.Y, s.Z));
         var b = s.X + s.Y + s.Z - a - MathF.Min(s.X, MathF.Min(s.Y, s.Z));
@@ -659,7 +711,7 @@ public static partial class ConstructLifters
                 if (world.StoreOf(sc, t) is not { } tray || !ConstructRecycler.Powered(world, sc, t))
                     continue;
                 ConstructStation.Bay(sc, t, out var floor, out _, out var bay);
-                if (Vector3.Distance(floor, shoulder) > ld.ReachMax + bay.Length() * 0.5f + ld.Down)
+                if (Vector3.Distance(floor, shoulder) > ld.ReachMax + ld.Travel + ConstructStation.FloorRadius(bay) + ld.Down)
                     continue;
                 // The pick: the nearest point along the hold's side the empty hand reaches, a hand's height over its floor (the user, 2026-11-13).
                 // Phase 5: or a pick pad (a Lay-down Pad among its points) that holds the step's part, for a bay longer than the hold's side reaches.
@@ -1214,8 +1266,16 @@ public static partial class ConstructLifters
     /// was, <see cref="HandNow"/>) to the piece, on the same eased legs, and only then lifts it: no jump between jobs. The piece
     /// stays where it lies meanwhile (<see cref="Pose"/>).
     /// </summary>
+    private static float MaxSide(ConstructPartDef d)
+    {
+        var s = d.BoundsMax - d.BoundsMin;
+        return MathF.Max(s.X, MathF.Max(s.Y, s.Z));
+    }
+
     internal static void Approach(LifterDef ld, CLift l, Vector3 hand)
     {
+        if (ld.Kit && l.Def != 0 && ConstructParts.Get(l.Def) is { } piece)
+            ArmKit.SwapFor(ld, l, piece); // (an arm kit wears the head its piece needs: a swap first, part 2)
         var grip = GripOf(l);
         if (l.Steered || Vector3.DistanceSquared(hand, grip) < 0.0025f)
             return;
@@ -1313,7 +1373,7 @@ public static partial class ConstructLifters
                 if (!HoldPick(sc, t, ld, shoulder, lr, SafeLift, SafeLift, out var hold))
                     continue;
                 n++;
-                tiers.Append(tiers.Length > 0 ? ", " : "").Append(ld.Bridge ? "Bridge Crane" : TierName(ld.Tier));
+                tiers.Append(tiers.Length > 0 ? ", " : "").Append(ld.Bridge ? "Bridge Crane" : ld.Grade ?? TierName(ld.Tier));
                 rate += 1f / (ld.Handle * 1.25f + 2 * Vector3.Distance(hold, middle) / (ld.Bridge ? MathF.Min(ld.Speed, ld.Hoist) : ld.Speed)); // (a crane: its slower of travel and hoist)
             }
         }
@@ -1343,6 +1403,38 @@ public static partial class ConstructLifters
     }
 
     /// <summary>"Workshop Loader Arm: fitting a Wheel Hub to the Buggy, step 12 of 26 - reaches 1.2 to 5 m, carries 1 t; 7 fitted".</summary>
+    /// <summary>An Arm Core's gate before it works: whole and folded out (true: it waits this step, with its reason).</summary>
+    private static bool KitWaits(ConstructWorld world, Construct c, CLift l, LifterDef ld)
+    {
+        l.FoldServer = true;
+        if (ld.Spec is { Valid: true } live && ArmKit.ChainBroken(c, live))
+        {
+            c.ArmStamp = -1; // (a piece broken before the body's rebuild: the chain is worked out again now, not at full payload with a gap)
+            ld = ConstructLifters.DefOf(c, l.Part) ?? ld;
+        }
+        if (ld.Spec is not { Valid: true })
+        {
+            // Not a whole arm (a piece taken off or broken, even mid-move): it stops where it is, its piece in its hand, and says what to fit.
+            l.Fold = MathF.Max(0, l.Fold - Dt / ArmKit.FoldSeconds);
+            Why(world, l, LiftWhy.ArmChain);
+            if (l.State is LiftState.Carry or LiftState.Return && !l.PowerWait)
+            {
+                l.PowerWait = true;
+                Freeze(world, l, Now);
+            }
+            return true;
+        }
+        if (l.Fold >= 1)
+        {
+            if (l.Why is LiftWhy.Folding or LiftWhy.ArmChain)
+                Why(world, l, LiftWhy.None);
+            return false;
+        }
+        l.Fold = MathF.Min(1, l.Fold + Dt / ArmKit.FoldSeconds);
+        Why(world, l, LiftWhy.Folding);
+        return true;
+    }
+
     public static string Look(ConstructWorld world, Construct c, int part)
     {
         var d = c.DefOf(part);
@@ -1402,7 +1494,11 @@ public static partial class ConstructLifters
         var carries = ld.Payload >= 1000 ? $"{ld.Payload / 1000f:0.#} t" : $"{ld.Payload:0} kg";
         if (ld.Bridge)
             return $"{d.Name}: {what} - spans {ld.Span:0.#} m over {MathF.Max(0, ld.RunHi - ld.RunLo):0.#} m of rail, hook drop {ld.Down:0.#} m, carries {carries}{(l is { Moves: > 0 } ? $"; {l.Moves} moved" : "")}";
-        return $"{d.Name}: {what} - reaches {ld.ReachMin:0.#} to {ld.ReachMax:0.#} m, carries {carries}{(l is { Moves: > 0 } ? $"; {l.Moves} moved" : "")}";
+        if (ld.Kit && l is { Why: LiftWhy.Folding })
+            what = "folding out of its mast";
+        if (ld.Kit && ld.Spec is not { Valid: true })
+            return $"{d.Name}: idle{ArmKit.LookText(ld)}";
+        return $"{d.Name}: {what} - reaches {ld.ReachMin:0.#} to {ld.ReachMax:0.#} m, carries {carries}{(l is { Moves: > 0 } ? $"; {l.Moves} moved" : "")}{(ld.Kit ? ArmKit.LookText(ld) : "")}";
     }
 
     private static readonly string[] ScreenName = ["", "SCRAP ARM", "WORKSHOP ARM", "INDUSTRIAL ARM", "MILITARY ARM", "PLASMA ARM"];
@@ -1416,7 +1512,7 @@ public static partial class ConstructLifters
         var d = c.DefOf(part);
         if (d.Lifter is not { } ld)
             return;
-        card.Add(0, ld.Hall ? "HALL CRANE" : ld.Bridge ? "BRIDGE CRANE" : ScreenName[Math.Clamp(ld.Tier, 1, 5)]);
+        card.Add(0, ld.Hall ? "HALL CRANE" : ld.Bridge ? "BRIDGE CRANE" : ld.Screen ?? ScreenName[Math.Clamp(ld.Tier, 1, 5)]);
         if (c.Parts[part].Broken)
         {
             card.State = PanelState.Fault;
@@ -1619,6 +1715,9 @@ public sealed partial class StationJob
     {
         public Vector3[] At = [], Centre = [];
         public Quaternion[] Rot = [];
+        public Vector3[] Lo = [], Hi = []; // each step's part bounds on the body (body frame): what an early fit stands on (ConstructStationEarlyFit.cs)
+        public byte[] RotIx = []; // each step's Rot24 turn
+        public bool[] Free = []; // the step may go on before its parent, where the costing had it (a plain socket step on the body itself)
     }
 
     public LiftPlan? Plan; // server: null until costed
@@ -1632,7 +1731,7 @@ public static partial class ConstructStation
     private static void LiftCost(StationJob j, ConstructBuild.BuildRun run, Construct built)
     {
         var n = j.Bp!.Steps.Count;
-        var plan = new StationJob.LiftPlan { At = new Vector3[n], Centre = new Vector3[n], Rot = new Quaternion[n] };
+        var plan = new StationJob.LiftPlan { At = new Vector3[n], Centre = new Vector3[n], Rot = new Quaternion[n], Lo = new Vector3[n], Hi = new Vector3[n], RotIx = new byte[n], Free = new bool[n] };
         var of = run.PartOf;
         for (var k = 0; k < n; k++)
         {
@@ -1647,6 +1746,9 @@ public static partial class ConstructStation
             plan.Rot[k] = Rot24.Quat(p.Rot);
             var d = built.DefOf(i);
             plan.Centre[k] = p.Pos + Vector3.Transform((d.BoundsMin + d.BoundsMax) * 0.5f, plan.Rot[k]);
+            built.PartBounds(i, out plan.Lo[k], out plan.Hi[k]);
+            plan.RotIx[k] = p.Rot;
+            plan.Free[k] = EarlyFree(j.Bp!, k, built, i, d);
         }
         j.Plan = plan;
     }
@@ -1668,7 +1770,7 @@ public static partial class ConstructStation
             if (j.PartOf[k] != -1)
                 continue;
             looked++;
-            if (!Ready(j, k) || j.StepKind[k] < 0)
+            if (!Ready(j, k) || !Gated(j, k) || j.StepKind[k] < 0)
                 continue;
             var def = j.KindDef[j.StepKind[k]];
             if (ConstructParts.Get(def) is not { } d || !ConstructLifters.Carries(ld, d))
@@ -1844,7 +1946,9 @@ public static partial class LifterProbe
         for (var a = 0; a <= l.Dur; a += 3)
         {
             var grip = Grip(ld, l, a);
-            var len = (grip + Vector3.UnitY * ConstructLifters.Wrist - ld.Base).Length();
+            if (ld.SlideHi > ld.SlideLo) // (as drawn: a Rail Carriage's shoulder runs with the hand)
+                grip.Z -= ConstructLifters.Slide(ld, grip.X - ld.Base.X, grip.Z - ld.Base.Z);
+            var len = (grip + Vector3.UnitY * (ConstructLifters.Wrist + ld.Drop) - ld.Base).Length();
             lo = MathF.Min(lo, len);
             hi = MathF.Max(hi, len);
             clamped += len < ld.LinkMin - 0.001f || len > ld.LinkMax + 0.001f ? 1 : 0;
@@ -1951,7 +2055,7 @@ public static class ArmIk
     /// <summary>All in the lifter part's frame. <paramref name="grip"/>: where the gripper bar is wanted.</summary>
     public static void Solve(LifterDef ld, Vector3 grip, out float yaw, out Vector3 elbow, out Vector3 wrist)
     {
-        var want = grip + Vector3.UnitY * ConstructLifters.Wrist;
+        var want = grip + Vector3.UnitY * (ConstructLifters.Wrist + ld.Drop); // (a Knuckle: the two links end its drop over the hand)
         var v = want - ld.Base;
         var flat = MathF.Sqrt(v.X * v.X + v.Z * v.Z);
         yaw = flat > 1e-3f ? MathF.Atan2(v.Z, v.X) : 0f;
