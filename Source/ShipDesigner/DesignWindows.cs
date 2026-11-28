@@ -140,7 +140,7 @@ public static partial class DesignScene
     public static void WindowSleeve(ShipDesign d, HullBody h, Piece p, PieceKind kind, DesignMesh m)
     {
         var (skin, inward) = PieceGlass(h, p, kind);
-        if (PieceWindow(d, skin, inward) is not { Q: { } q, Room.ToHull: false })
+        if (PieceWindow(d, skin, inward) is not { Q: { } q, Room: { ToHull: false } room })
             return; // (a room lined out to the hull has its wall on the skin: no sleeve stands into it, Karl 2026-11-27)
         var inner = PieceGlass(h, p, kind, -(Math.Max(p.Depth / Math.Max(0.05, p.Size), 0.05) + 0.06)).C; // (where Glazing's well ends)
         int up = d.Stacked ? 2 : 1, n = (int)q[6], al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
@@ -157,7 +157,7 @@ public static partial class DesignScene
             v[up] = q[up] + (c[up] < um == (dir > 0) ? 0 : dir * DoorTop(q));
             wall.Add((v[0], v[1], v[2]));
         }
-        var col = DesignMesh.Hex(p.RevealClad ? DesignRecess.RevealColour(PieceWindow(d, skin, inward).Room) : PieceKinds.Gun); // (lined with a wall panel when asked: DesignRecess)
+        var col = DesignMesh.Hex(p.RevealClad ? DesignRecess.RevealColour(room) : PieceKinds.Gun); // (lined with a wall panel when asked: DesignRecess)
         for (var k = 0; k < 4; k++)
         {
             var (a, b) = (inner[k], inner[(k + 1) % 4]);

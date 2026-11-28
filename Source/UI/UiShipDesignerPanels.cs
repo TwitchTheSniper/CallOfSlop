@@ -1237,7 +1237,7 @@ public sealed partial class Ui
             var wid = I(w, "id");
             void Sl(string label, string key, double v, double min, double max, double step, string unit, double scale) =>
                 Slider(label, Math.Round(v * scale), min, max, step, unit, x => Cmd(C("setHullWindow", ("id", wid), (key, x / scale))), "hw" + key);
-            H2("Hull window", B(w, "ok") ? $"{Fmt(D(w, "gap"))} m out" : "too far from the skin");
+            H2("Hull window", B(w, "ok") ? $"{Fmt(D(w, "skinGap"))} m out" : "too far from the skin");
             var side = Str(w, "side") switch { "x0" => "port", "x1" => "starboard", "z0" => stacked ? "lower" : "fore", _ => stacked ? "upper" : "aft" };
             Hint($"On {(Found(r) ? RoomName(r) : "a room")}'s {side} wall. It follows the hull's contour; sizes apply when you let go.");
             Sl("Along the wall", "t", D(w, "t"), 0, 100, 1, "%", 100);

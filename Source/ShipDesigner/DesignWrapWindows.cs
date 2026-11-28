@@ -95,6 +95,8 @@ public static partial class DesignScene
         var key = w.Key + "|" + (d.Hull(w.Hull) is { } h ? MeshJson(h) : "");
         if (WrapLaid.TryGetValue(w.Id, out var hit) && hit.Key == key)
             return hit.L;
+        if (WrapLaid.Count > 256)
+            WrapLaid.Clear();
         var l = LayWrap(d, w);
         WrapLaid[w.Id] = (key, l);
         return l;

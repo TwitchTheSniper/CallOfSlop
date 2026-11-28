@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 
 namespace CallOfSlop.ShipDesigner;
@@ -122,9 +121,12 @@ public sealed class HullBody
 
     // ---- rounded ends (Karl, 2026-11-24)
 
+    private double _roundFore, _roundAft;
+
     /// <summary>Rounded ends: a radius (m) at the bow and the stern, 0 for a hard edge. The end station's profile is shrunk towards its
     /// centre and its z pulled back along a quarter circle, in RoundSteps generated rings, so the skin curves into the cap.</summary>
-    public double RoundFore, RoundAft;
+    public double RoundFore { get => _roundFore; set { if (_roundFore != value) { _roundFore = value; MarkDirty(); } } }
+    public double RoundAft { get => _roundAft; set { if (_roundAft != value) { _roundAft = value; MarkDirty(); } } }
     public const int RoundSteps = 4;
     public const double RoundMax = 8;
 
@@ -141,7 +143,10 @@ public sealed class HullBody
     }
 
     private List<Station>? _ring;
-    private long _ringKey;
+    private bool _ringDirty = true;
+
+    /// <summary>Marks cached loft rings dirty after mutating <see cref="Stations"/> directly.</summary>
+    public void MarkDirty() => _ringDirty = true;
 
     /// <summary>The stations the skin is made of: the saved ones, with the rounded ends' generated rings. Everything that reads the
     /// skin's shape (the mesh, caps, cladding, At, SkinHalf, OnSkin) reads these, so they agree.</summary>
@@ -149,10 +154,9 @@ public sealed class HullBody
     {
         get
         {
-            var key = Key();
-            if (_ring is not null && key == _ringKey)
+            if (_ring is not null && !_ringDirty)
                 return _ring;
-            _ringKey = key;
+            _ringDirty = false;
             var rf = Math.Min(RoundFore, RoundLimit(false));
             var ra = Math.Min(RoundAft, RoundLimit(true));
             if (rf < 0.01 && ra < 0.01)
@@ -185,18 +189,6 @@ public sealed class HullBody
         if (aft)
             rings.Reverse();
         list.AddRange(rings);
-    }
-
-    private long Key()
-    {
-        var k = BitConverter.DoubleToInt64Bits(RoundFore) * 31 + BitConverter.DoubleToInt64Bits(RoundAft);
-        foreach (var s in Stations)
-        {
-            k = k * 1000003 + BitConverter.DoubleToInt64Bits(s.Z) + s.P.Count;
-            foreach (var (h, y) in s.P)
-                k = k * 31 + BitConverter.DoubleToInt64Bits(h) * 7 + BitConverter.DoubleToInt64Bits(y);
-        }
-        return k ^ RuntimeHelpers.GetHashCode(Stations);
     }
 
     // ---- paint (Karl, 2026-11-24: the Rocinante, mostly dark with bold orange areas)
@@ -348,10 +340,29 @@ public sealed class HullBody
     /// <summary>Takes every setting of <paramref name="o"/> but its id, name, place and mirroring (the nacelles' Copy/Paste settings).</summary>
     public void PasteStyle(HullBody o)
     {
-        var c = o.Clone(Id);
-        c.Name = Name; c.X = X; c.Y = Y; c.Z = Z; c.Mirror = Mirror;
-        foreach (var f in typeof(HullBody).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
-            f.SetValue(this, f.GetValue(c));
+        Cut = o.Cut;
+        Skin = o.Skin;
+        Stations = [.. o.Stations.Select(s => s.Clone())];
+        Clad = o.Clad;
+        CladSeed = o.CladSeed;
+        CladSize = o.CladSize;
+        CladDepth = o.CladDepth;
+        CladMaterial = o.CladMaterial;
+        CladFrom = o.CladFrom == Id ? 0 : o.CladFrom;
+        CladFore = o.CladFore;
+        CladAft = o.CladAft;
+        CladSmooth = o.CladSmooth;
+        Material = o.Material;
+        Damage = o.Damage;
+        DamageSeed = o.DamageSeed;
+        RoundFore = o.RoundFore;
+        RoundAft = o.RoundAft;
+        Accent = o.Accent;
+        Pattern = o.Pattern;
+        AccentAmount = o.AccentAmount;
+        Stripe = o.Stripe;
+        Wear = o.Wear;
+        PaintSeed = o.PaintSeed;
         Tidy();
     }
 
@@ -374,6 +385,7 @@ public sealed class HullBody
                     y = s.P[k - 1].Y + 0.05;
                 s.P[k] = (Math.Round(h, 3), Math.Round(y, 3));
             }
+        MarkDirty();
     }
 
     // ---- the shape
@@ -426,31 +438,30 @@ public sealed class HullBody
     /// <summary>How far a world point is inside this body (either copy), metres in from the skin across; negative outside.</summary>
     public double Depth(double wx, double wy, double wz)
     {
-        var best = double.NegativeInfinity;
-        for (var c = 0; c < Copies; c++)
-        {
-            var lz = wz - Z;
-            var ly = wy - Y;
-            var half = SkinHalf(lz, ly);
-            if (half < 0)
-                continue;
-            var lx = Math.Abs(wx - CopyX(c));
-            var d = Math.Min(half - lx, Math.Min(Math.Min(lz - Front, Back - lz), Math.Min(ly - Bottom(lz), Top(lz) - ly)));
-            best = Math.Max(best, d);
-        }
-        return best;
-    }
-
-    private double Bottom(double z) => Edge(z, 0);
-    private double Top(double z) => Edge(z, -1);
-
-    /// <summary>A profile point's height at z (k -1: the last, the spine).</summary>
-    private double Edge(double z, int k)
-    {
+        var lz = wz - Z;
+        var ly = wy - Y;
         Span<double> hs = stackalloc double[MaxLoft];
         Span<double> ys = stackalloc double[MaxLoft];
-        var n = At(z, hs, ys);
-        return n == 0 ? 0 : ys[k < 0 ? n - 1 : k];
+        var n = At(lz, hs, ys);
+        if (n == 0 || ly < ys[0] || ly > ys[n - 1])
+            return double.NegativeInfinity;
+        var half = hs[n - 1];
+        for (var k = 0; k < n - 1; k++)
+            if (ly <= ys[k + 1])
+            {
+                half = ys[k + 1] - ys[k] < 1e-9 ? Math.Max(hs[k], hs[k + 1]) : hs[k] + (hs[k + 1] - hs[k]) * (ly - ys[k]) / (ys[k + 1] - ys[k]);
+                break;
+            }
+        var cap = Math.Min(Math.Min(lz - Front, Back - lz), Math.Min(ly - ys[0], ys[n - 1] - ly));
+        var best = double.NegativeInfinity;
+        var copies = Copies;
+        for (var c = 0; c < copies; c++)
+        {
+            var d = Math.Min(half - Math.Abs(wx - CopyX(c)), cap);
+            if (d > best)
+                best = d;
+        }
+        return best;
     }
 
     /// <summary>

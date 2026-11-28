@@ -1978,7 +1978,7 @@ function inspector() {
     const r = S.rooms.find(r => r.id === w.room);
     // Sized on letting go: the glass is laid on the skin again then (Karl, 2026-11-24).
     const sl = (label, key, v, min, max, step, unit, scale) => slider(label, Math.round(v * scale), min, max, step, unit, () => {}, x => cmd({ op: "setHullWindow", id: w.id, [key]: x / scale }));
-    I.append(el("h2", {}, "Hull window", el("span", { class: "n" }, w.ok ? `${fmt(w.gap)} m out` : "too far from the skin")),
+    I.append(el("h2", {}, "Hull window", el("span", { class: "n" }, w.ok ? `${fmt(w.skinGap)} m out` : "too far from the skin")),
       el("p", { class: "hint" }, `On ${r ? r.label || r.kind : "a room"}'s ${{ x0: "port", x1: "starboard", z0: S.stacked ? "lower" : "fore", z1: S.stacked ? "upper" : "aft" }[w.side]} wall. It follows the hull's contour; sizes apply when you let go.`),
       sl("Along the wall", "t", w.t, 0, 100, 1, "%", 100), sl("Width", "w", Math.min(w.w, w.len), 30, Math.max(30, Math.round(w.len * 100)), 5, " cm", 100),
       sl("Height", "h", w.h, 30, 400, 5, " cm", 100), sl("Sill", "sill", w.sill, 0, 300, 5, " cm", 100),

@@ -943,7 +943,7 @@ public static partial class DesignScene
     /// face's four, then the outer's), a thin convex piece each.</param>
     /// <param name="neutral">The game's copy (Karl, 2026-11-27: the designer's room tint showed in game through the cladding's seams): a room
     /// whose wall colour is its kind's (none picked) is walled in steel, a dark tone of its panels' colour behind interior cladding.</param>
-    public static DesignMesh RoomShell(ShipDesign d, Room r, List<double[]> allDoors, List<(double[] Lo, double[] Hi)>? boxes = null, List<double[]>? strips = null, bool neutral = false)
+    public static DesignMesh RoomShell(ShipDesign d, Room r, List<double[]> allDoors, List<(double[] Lo, double[] Hi)>? boxes = null, List<double[]>? strips = null, bool neutral = false, List<double[]>? windowWays = null, List<Void>? pieceVoids = null)
     {
         var m = new DesignMesh();
         m.World();
@@ -956,7 +956,7 @@ public static partial class DesignScene
         // Only this room's doorways: a door in a wall at its floor, a hole through its floor or its ceiling (walkable rooms, step 4: a door's
         // clearance once cut a notch in both rooms' floors, and in the ceiling and walls of the room under it).
         var doors = DoorsOf(d, r, allDoors);
-        doors.AddRange(RoomWindows(d, r)); // (its walls open behind its windows: DesignWindows.cs)
+        doors.AddRange(windowWays is not null ? DoorsOf(d, r, windowWays) : RoomWindows(d, r)); // (its walls open behind its windows: DesignWindows.cs)
         var colour = r.WallColour.Length == 7 ? DesignMesh.Hex(r.WallColour) :
             neutral ? (r.Interior != "Off" ? DesignMesh.Tone(DesignMesh.Hex(r.PanelColour), 0.42) : DesignMesh.Hex(SteelWall)) :
             DesignMesh.Tone(DesignMesh.Hex(RoomKinds.Find(r.Kind)!.Colour), 0.55);
@@ -987,7 +987,7 @@ public static partial class DesignScene
             }
             return false;
         }
-        var voids = PieceVoids(d); // (an open hangar or airlock is seen and passed through: no shell across it)
+        var voids = pieceVoids ?? PieceVoids(d); // (an open hangar or airlock is seen and passed through: no shell across it)
         bool Keep(double[] p, double[]? probe, bool hull, bool flat)
         {
             foreach (var v in voids)

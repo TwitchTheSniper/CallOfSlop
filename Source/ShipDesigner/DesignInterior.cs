@@ -17,13 +17,13 @@ public static partial class DesignScene
     /// skin's own surface (the shell's slices and rows), its floor and ceiling reach out to them, its ends close where it runs on to; and a
     /// room's extensions are clad too (their walls, floor and ceiling, an up one's vault), the room's wall opened to them.
     /// </summary>
-    public static (DesignMesh Solid, DesignMesh Glow) RoomInterior(ShipDesign d, Room r, List<double[]> doors)
+    public static (DesignMesh Solid, DesignMesh Glow) RoomInterior(ShipDesign d, Room r, List<double[]> doors, List<double[]>? windowWays = null, List<Void>? pieceVoids = null)
     {
         var m = new DesignMesh();
         var g = new DesignMesh();
         if (r.Interior == "Off")
             return (m, g);
-        doors = [.. doors, .. RoomWindows(d, r)]; // (its panels open behind its windows: DesignWindows.cs)
+        doors = [.. doors, .. (windowWays is not null ? DoorsOf(d, r, windowWays) : RoomWindows(d, r))]; // (its panels open behind its windows: DesignWindows.cs)
         m.World();
         g.World();
         var ind = r.Interior == "Industrial";
@@ -121,7 +121,7 @@ public static partial class DesignScene
             else
                 open.Add((q[ax] - half, q[ax] + half, dL0 < dL1 ? q[al] - 0.6 : q[al] - reach, dL0 < dL1 ? q[al] + reach : q[al] + 0.6, u0, u1, false));
         }
-        var voids = PieceVoids(d); // (an open hangar or airlock: no cladding across it, as no shell)
+        var voids = pieceVoids ?? PieceVoids(d); // (an open hangar or airlock: no cladding across it, as no shell)
         bool Clear(double[] c0, double[] c1)
         {
             double[] mid = [(c0[0] + c1[0]) / 2, (c0[1] + c1[1]) / 2, (c0[2] + c1[2]) / 2];
