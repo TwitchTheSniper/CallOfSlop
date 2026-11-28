@@ -56,7 +56,7 @@ public static partial class ConstructBakeOven
             return !say ? No : $"the {d.Name} has no bed: weld Oven Bed Blocks beside it";
         if (BakeKits.MinBedCells(made) is var least and > 0 && asm.W * asm.L < least)
             return !say ? No : $"the {made.Name} bakes on a bed of {least} cells or more (Constructs/BakeKits.json \"bigBed\"): this one has {asm.W * asm.L}";
-        if ((BakeKits.ByRule(made) || o.IsSub || o.IsSkin) && !BedFits(c, asm, BakeKits.BakeSize(made)))
+        if ((BakeKits.ByRule(made) || o.IsSub || o.IsSkin) && !BedFits(c, asm, BakeKits.BakeSize(made), upright: o.IsSkin))
             return !say ? No : $"the {made.Name} kit ({BedLacks(c, asm, BakeKits.BakeSize(made))}) fits no way in this oven's tunnel";
         // A one-piece bake (Sean, 2026-11-28: "Yes, skip the station"): an Extruder whose pieces reach the bed makes its piece, no station.
         if (o.IsSub && BakeKits.SubOf(made) is { } sk && SizeClass(c, part) > sk.Oven)
@@ -100,8 +100,8 @@ public static partial class ConstructBakeOven
         return FormattableString.Invariant($"{kit.X:0.#} x {kit.Y:0.#} x {kit.Z:0.#} m, the hearth {room.X:0.#} x {room.Z:0.#} m, {room.Y:0.#} m clear");
     }
 
-    /// <summary>Does a kit of these sides lie some way in the oven's tunnel (any of the six ways a box lies)? Allocates nothing.</summary>
-    internal static bool BedFits(Construct c, in CMachineAsm asm, Vector3 kit)
+    /// <summary>Does a kit of these sides lie some way in the oven's tunnel (any of the six ways a box lies; <paramref name="upright"/>: only the two with its up kept)? Allocates nothing.</summary>
+    internal static bool BedFits(Construct c, in CMachineAsm asm, Vector3 kit, bool upright = false)
     {
         var bed = new Bed(c, asm);
         var room = bed.InMax - bed.InMin; // (x across, y the clear height, z along)
@@ -110,6 +110,8 @@ public static partial class ConstructBakeOven
         {
             // (each of the six ways a box lies: which side goes across, up and along)
             var (a, b, l) = k switch { 0 => (0, 1, 2), 1 => (0, 2, 1), 2 => (1, 0, 2), 3 => (1, 2, 0), 4 => (2, 0, 1), _ => (2, 1, 0) };
+            if (upright && b != 1)
+                continue; // (a skin goes in as the station laid it, its up kept: a 5.5 m bow band "fitted" a 4 m oven on end, rolled in flat and stood off the hearth for ever, 2026-11-28)
             if (s[a] <= room.X + 0.05f && s[b] <= room.Y + 0.05f && s[l] <= room.Z + 0.05f)
                 return true;
         }
@@ -615,6 +617,21 @@ public static partial class ConstructBakeOven
         return Landing(c, part, asm, new Bed(c, asm), kit, out pos, out rot);
     }
 
+    /// <summary>A turn squared to a frame: of the 24 quarter turns in <paramref name="frame"/>, the one nearest <paramref name="rot"/>. Allocates nothing.</summary>
+    private static Quaternion Squared(Quaternion rot, Quaternion frame)
+    {
+        var local = Quaternion.Normalize(Quaternion.Conjugate(frame) * rot);
+        var (best, near) = (-1f, Quaternion.Identity);
+        for (byte q = 0; q < Rot24.Count; q++)
+        {
+            var cand = Rot24.Quat(q);
+            var dot = MathF.Abs(Quaternion.Dot(cand, local));
+            if (dot > best)
+                (best, near) = (dot, cand);
+        }
+        return Quaternion.Normalize(frame * near);
+    }
+
     private static string? Landing(Construct c, int part, in CMachineAsm asm, in Bed bed, Construct kit, out Vector3 pos, out Quaternion rot)
     {
         pos = kit.Pos;
@@ -627,12 +644,15 @@ public static partial class ConstructBakeOven
         var (inLo, inHi) = (bed.InMin, bed.InMax);
         string? why = null;
         string? standing = null;
+        // A lone hull skin (a skin bake's kit) may have tipped on its curved face on the way (a bow band on the run, 2026-11-28): it lands
+        // squared to the tunnel at the nearest quarter turn, never at the tilt it rolled in at, which reads taller and wider than it is.
+        var start = kit.PartCount == 1 && BakeKits.IsSkin(kit.DefOf(0)) ? Squared(kit.Rot, tunnelRot) : kit.Rot;
         for (var turn = 0; turn < 6; turn++)
         {
             if (turn == 2)
                 standing = why; // (what keeps it from standing: said if it fits lying no way either)
             // 0, 1: standing (as it is, a quarter turn about the bed's up); 2, 3: laid over about the tunnel's across axis; 4, 5: about its along.
-            var r = kit.Rot;
+            var r = start;
             if (turn >= 2)
                 r = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.Transform(turn < 4 ? Vector3.UnitX : Vector3.UnitZ, tunnelRot), MathF.PI / 2) * r);
             if ((turn & 1) == 1)
