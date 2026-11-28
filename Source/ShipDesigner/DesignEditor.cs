@@ -1154,6 +1154,8 @@ public sealed class DesignEditor
                 if (o["dir"] is not null) sl.Dir = Str(o, "dir") == "v" ? "v" : "h";
                 if (o["size"] is not null) sl.Size = Math.Clamp(D(o, "size"), SliceSettings.MinSize, SliceSettings.MaxSize);
                 if (o["snap"] is not null) sl.Snap = (bool)o["snap"]!;
+                if (o["length"] is not null) sl.Length = SliceSettings.ClampLength(D(o, "length"));
+                if (o["joints"] is not null) sl.Joints = Str(o, "joints") == "parallel" ? "parallel" : "stagger";
                 if (o["limit"] is not null)
                 {
                     if (!SliceSettings.Limits.Contains(Str(o, "limit")))
