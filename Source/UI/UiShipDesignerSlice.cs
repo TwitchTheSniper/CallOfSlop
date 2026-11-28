@@ -203,6 +203,8 @@ public sealed partial class Ui
                 }
                 ImGui.Separator();
             }
+            else
+                Select(null, 0, false); // (ids are renumbered when a design loads, undo included: the pick is let go)
         }
         else if (_slicePiece != null && pieces.FirstOrDefault(p => Str(p, "id") == _slicePiece) is { ValueKind: JsonValueKind.Object } pk)
         {
@@ -211,9 +213,11 @@ public sealed partial class Ui
             ImGui.Text($"{Fmt(D(pk, "len"))} x {Fmt(D(pk, "w"))} m, {Fmt(D(pk, "z0"))} to {Fmt(D(pk, "z1"))} m along");
             ImGui.Text($"Facets {I(pk, "k0")} to {I(pk, "k1")}");
             if (fits.Length == 0)
-                ImGuiSafe.TextColoredWrapped(SdBad, $"Too big for every machine. Add a cut across it, or a smaller band size.");
+                ImGuiSafe.TextColoredWrapped(SdBad, "Too big for every machine. Add a cut across it, or a smaller band size.");
             else
                 ImGuiSafe.TextColoredWrapped(SdGood, $"Made in: {FitsName(fits)}");
+            if (Str(pk, "why") is { Length: > 0 } why)
+                ImGuiSafe.TextColoredWrapped(SdWarn, why);
             ImGui.Separator();
         }
 

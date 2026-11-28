@@ -345,7 +345,7 @@ public sealed partial class Ui
             DrawPassages();
         if (_vHull || Inside)
             DrawHullWindows();
-        if (_vLinks && _sdMode != "hull")
+        if (_vLinks && _sdMode is not ("hull" or "slice"))
             DrawLinks();
         if (Inside)
             DrawDeckPlane();
