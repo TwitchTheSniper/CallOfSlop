@@ -17,7 +17,7 @@ public static class SandboxKeys
     public static string BuildMirror = "M", BuildLine = "O", BuildReplace = "P", BuildGantry = "U", GantryKeys = "";
 
     /// <summary>Single keys, as the seat controls panel shows them (Game/GameSeatControls.cs).</summary>
-    public static string KForward = "W", KBack = "S", KLeft = "A", KRight = "D", KCrouch = "Left Ctrl", KRollLeft = "Q", KRollRight = "E", KHook = "G", KEject = "L", KRadar = "MMB", KDampeners = "Z", KMouseSteer = "M", KGear = "B", KReactor = "P", KThrusters = "I";
+    public static string KForward = "W", KBack = "S", KLeft = "A", KRight = "D", KCrouch = "Left Ctrl", KRollLeft = "Q", KRollRight = "E", KHook = "G", KEject = "L", KRadar = "MMB", KDampeners = "Z", KMouseSteer = "M", KGear = "B", KReactor = "P", KThrusters = "I", KLights = "K";
 
     /// <summary>The key an input reader's key name stands for (ConstructParts.ReaderKeys).</summary>
     public static string ReaderKey(string name) => name switch
@@ -87,7 +87,7 @@ public static class SandboxKeys
             GameAction.Aim => "RMB", GameAction.Reload => "R", GameAction.SandboxDrop => "Delete", GameAction.SandboxInventory => "Tab", GameAction.ToolWheel => "Mouse 4", GameAction.Weapon3 => "3",
             GameAction.BuildMirror => "M", GameAction.BuildLine => "O", GameAction.BuildReplace => "P", GameAction.BuildGantry => "U", GameAction.BuildPlaneUp => "Page Up", GameAction.BuildPlaneDown => "Page Down", GameAction.GantryOrbit => "Left Alt",
             GameAction.SelectMove => "M", GameAction.SelectCopy => "O", GameAction.SelectPaint => "P", GameAction.SelectWeld => "U", GameAction.SelectSave => ",", GameAction.SelectTool => ".", GameAction.SeatRollLeft => "Q", GameAction.SeatRollRight => "E", GameAction.SnapSwitch => "K",
-            GameAction.SeatHook => "G", GameAction.SeatEject => "L", GameAction.SeatRadar => "MMB", GameAction.SeatDampeners => "Z", GameAction.SeatMouseSteer => "M", GameAction.SeatGear => "B", GameAction.SeatReactor => "P", GameAction.SeatThrusters => "I", _ => "?",
+            GameAction.SeatHook => "G", GameAction.SeatEject => "L", GameAction.SeatRadar => "MMB", GameAction.SeatDampeners => "Z", GameAction.SeatMouseSteer => "M", GameAction.SeatGear => "B", GameAction.SeatReactor => "P", GameAction.SeatThrusters => "I", GameAction.SeatLights => "K", _ => "?",
         };
         Use = K(GameAction.Interact);
         Fire = K(GameAction.Fire);
@@ -122,6 +122,7 @@ public static class SandboxKeys
         KGear = K(GameAction.SeatGear);
         KReactor = K(GameAction.SeatReactor);
         KThrusters = K(GameAction.SeatThrusters);
+        KLights = K(GameAction.SeatLights);
         ThrustersOff = $"THRUSTERS SHUT DOWN: nothing burns - {KThrusters}: start them";
         ReactorOff = $"REACTOR SHUT DOWN: running on the batteries - {KReactor}: start it";
         BuildMirror = K(GameAction.BuildMirror);

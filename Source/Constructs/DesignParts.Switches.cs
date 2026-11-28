@@ -176,6 +176,10 @@ public static partial class DesignParts
         return d;
     }
 
+    /// <summary>The room a light switch part works, as the helm's list names it ("" for a part that is no switch).</summary>
+    public static string SwitchRoom(ConstructPartDef d) =>
+        ElementOf(d) is { Fn: "roomswitch" } e ? e.Name.EndsWith(" light switch", StringComparison.Ordinal) ? e.Name[..^" light switch".Length] : e.Name : "";
+
     /// <summary>A design part's room light switch link: the room whose switch works it (-1 none), its glow group, and whether it is that switch.</summary>
     public static (int Room, int Group, bool IsSwitch) LightOf(ConstructPartDef d)
     {

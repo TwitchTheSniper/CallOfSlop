@@ -1251,7 +1251,8 @@ public sealed partial class ConstructEdits
         c.PartBounds(part, out var mn, out var mx);
         // A seat on a moving construct is reached a little further (it moved on since the player aimed: board item ba01).
         var reach = ConstructBuild.UseReach + (d.Role == PartRole.Seat && !c.Anchored && !c.Asleep ? MathF.Min(c.Vel.Length(), SeatReachSpeed) * 0.2f : 0);
-        if (Reachable(eye, ReachPoint(c, part, eye), reach) is { } far)
+        var fromHelm = h.Seated && h.SeatBody == c.Id && DesignParts.LightOf(d).IsSwitch && DesignLightSwitches.AtHelm(c, h.SeatPart); // (the helm's room lights list: UiRoomLights.cs)
+        if (!fromHelm && Reachable(eye, ReachPoint(c, part, eye), reach) is { } far)
             return far;
         if (DesignParts.IsArmourButton(d))
             return DesignParts.ArmourButtonUse(world, c, part); // (a utilities console's button: its plates out, then let go)

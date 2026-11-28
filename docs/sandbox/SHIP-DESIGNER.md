@@ -116,7 +116,15 @@ is in `DesignParts.cs` (the bill of materials):
   could come from (2-5 s on the cloud for a Zero Day door, against 35 s for a whole bake), and the bricks that changed go up 64 a
   frame (performance audit, 2026-11-28: a whole re-bake's 31 MB sent at once made 9-22 ms frames). The bake keeps its sums (67 MB on
   the Zero Day). `--design-check NAME --light-bake` times a bake, then moves three doors and checks the door bakes' grid against a
-  whole one; a window shot waits for one with `wait bake`.
+  whole one, then turns two room switches off and checks again; a window shot waits for one with `wait bake`.
+- **Room light switches** (Karl, 2026-11-28; `DesignParts.Switches.cs`, `DesignLightSwitches.cs`): each lit room (its ceiling
+  strips, its room light bars) gets a light switch on the wall inside its first door, on the latch side 1.25 m up (a room with no
+  door: its first wall), and a button by each other door wired into it. The switch is a Toggle, on at the spawn: F flips it, a
+  pulse on its input flips it, and the configure tool sets its room's light colour and brightness. At the helm or the command seat,
+  K opens the room lights list (`UiRoomLights.cs`; the server lets the helm reach a switch). The room's lamps follow the switch with
+  a quarter-second fade, its strips' glow follows it in the shader (each switch a glow group in the glow vertices' alpha, at most 62
+  rooms; a stacked design's lights have no switches yet), and the baked light takes the room's lamps out or puts them back as a
+  door's bake does (about 1 s on the cloud).
 - **Interior pieces** (`DesignFurnishings.cs`, 2026-11-27): reactors, batteries, life support, tanks, containers, bunks,
   lockers, consoles, galley, heads, med bay, workshop, armoury and the jump drive, each drawn fresh after the game part named in
   its description. They share the seat's socket and placing (`DesignSeats.PlaceOf`): a free-standing one stands on its room's

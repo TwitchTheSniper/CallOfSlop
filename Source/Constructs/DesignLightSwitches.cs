@@ -162,6 +162,13 @@ public static class DesignLightSwitches
     /// <summary>A bit per switch that is on (the bake starts again when it changes).</summary>
     public static ulong Mask(Construct c) => Of(c) is { Switches: > 0 } m ? m.Mask : 0;
 
+    /// <summary>How many room switches body <paramref name="c"/> has (0: none, or not a design).</summary>
+    public static int Count(Construct c) => Of(c) is { } m ? m.Switches : 0;
+
+    /// <summary>Is seat part <paramref name="seat"/> one the room lights list is worked from: the design's helm or its command seat?</summary>
+    public static bool AtHelm(Construct c, int seat) =>
+        c.HasDesign && (uint)seat < (uint)c.PartCount && (seat == c.DriveSeat || CockpitStations.Of(c, seat) == SeatStation.Command);
+
     /// <summary>The body's room switches, for the helm's list: each switch part, in room order (none: empty).</summary>
     public static void List(Construct c, List<int> into)
     {
