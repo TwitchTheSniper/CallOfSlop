@@ -1257,11 +1257,15 @@ public static partial class DesignScene
             // A cargo hatch's cut reaches its 3 m opening's top (Karl, 2026-11-27: a door's 2.1 m left its upper part walled, a dark panel
             // from inside and out), however its sloping skin tilts it.
             var w0 = Where(ah, p);
-            double s = p.Size, ex = op!.Value.Hx * s * p.Hole, dz = op!.Value.Hz * s * p.Hole, dd = CargoWell(d, p, kind) * s + p.Recess;
-            foreach (var de in new[] { p.Recess, dd }) // (a hatch's opening on the skin and at its well's inner end)
+            double s = p.Size, ex = op!.Value.Hx * s * p.Hole, dz = op!.Value.Hz * s * p.Hole;
+            var (cw, ckx, ckz) = CargoWellSlant(d, p, kind);
+            // (a hatch's opening on the skin and at its well's inner end; into a box room only the inner end, where its well meets the wall: cut
+            // to the skin's corners, the wall stood open over the tilted well and the void behind the wall showed; 2026-11-29, --gaps on New Horizon)
+            foreach (var inner in r.ToHull ? new[] { false, true } : [true])
                 foreach (var sx in new[] { -1.0, 1 })
                     foreach (var sz in new[] { -1.0, 1 })
                     {
+                        var de = inner ? Math.Max(0.15, cw + ckx * sx * op!.Value.Hx * p.Hole + ckz * sz * op!.Value.Hz * p.Hole) * s + p.Recess : p.Recess;
                         var h = w0.O[up] - w0.Y[up] * de + w0.X[up] * sx * ex + w0.Z[up] * sz * dz - fl;
                         top = Math.Max(top, h + 0.1);
                         sill = Math.Min(sill, h - 0.1);
@@ -1602,7 +1606,10 @@ public static partial class DesignScene
             }
         }
         else if (kind.Socket == "cargo")
-            PieceKinds.CargoHatch(m, CargoWell(d, p, kind)); // (its well runs in to its room's wall and no further: DesignWindows.cs)
+        {
+            var (cw, ckx, ckz) = CargoWellSlant(d, p, kind);
+            PieceKinds.CargoHatch(m, cw, ckx, ckz); // (its well runs in to its room's wall and no further, on a slant where the wall meets it so: DesignWindows.cs)
+        }
         else if (PieceWeapons.MountOf(p.Kind) is { } mk)
         {
             // A weapon mount and the weapon fitted to it, the weapon standing on the mount (Karl, 2026-11-26).
