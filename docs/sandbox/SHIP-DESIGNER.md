@@ -248,6 +248,17 @@ is in `DesignParts.cs` (the bill of materials):
   ground's air does much of the stop there, so it also prints the vacuum figures).
 - `--design-check [NAME]` prints the flight line and flies a sortie from the helm on the proving ground (lift, hover, ahead,
   stop, turn, hold, land), judging each leg and the world step's time (`--no-fly` skips it).
+- `--design-check FILE --lift-ride [--rider "Buggy,part:Crate Stack"] [--lift-trace]` lets each lift platform down (F), sets each
+  rider (a shipped blueprint, or `part:NAME` for one loose part) in the middle of its deck and rides it up, down and up again: it
+  passes when the rider ends where it stood on the deck, level, with the lift at its stop (a rider bigger than the deck is left out).
+  `--lift-trace` logs the ride four times a second, with what pushes on the rider and what each wheel stands on. Karl's rover
+  (2026-11-29) clipped near the top for three reasons, each fixed in the physics, not in the lift: a wheel standing on a ship read
+  every part's solid box, and a design element's is its whole bounds, so inside the hull's outline the wheels lost the deck and the
+  vehicle fell onto its frame (`DeckRay` now skips boxes a part's hulls stand for and meets the hulls); a lift's ram, an element
+  with no collider, still collided with other bodies as its 1 cm mass box in the middle of the well (`ConstructPartDef.MassOnly`:
+  no other body, wheel or foot meets it); and a parked vehicle crept sideways on a moving deck (the wheels' hold now holds still
+  against a deck moving straight). A crate on the lowered deck was also thrown off as the lift set off: a joint's push on a body
+  asleep that tick is no longer carried into the next tick's warm start.
 
 ## Walking inside a design (step 4)
 
