@@ -376,7 +376,13 @@ public static class DesignHangar
             // The door against the bay's side it is in (a roof or belly bay's door height runs along its depth, a side bay's up its height).
             var (dx, dz) = DoorExtent(p, w);
             if (Math.Max(dx * p.Hole - ex, dz * p.Hole - ez) > 1e-6)
-                c.Issues.Add(new("warn", $"{p.Kind}'s door ({p.BayDoorW:0.#} x {p.BayDoorH:0.#} m) is bigger than the bay's side it is in ({(Vertical(w) == 0 ? ez : ex):0.#} x {(Vertical(w) == 0 ? ex : ez):0.#} m): make the door smaller or the bay bigger", $"piece:{p.Id}"));
+            {
+                // The fix: the door taken down (in the half-metre steps the door's fields keep) to the side it is in, when it can be.
+                double wMax = Math.Floor((Vertical(w) == 0 ? ez : ex) / p.Hole * 2 + 1e-9) / 2, hMax = Math.Floor((Vertical(w) == 0 ? ex : ez) / p.Hole * 2 + 1e-9) / 2;
+                var fits = !p.BayMatch && wMax >= DoorMinW && hMax >= DoorMinH;
+                c.Issues.Add(new("warn", $"{p.Kind}'s door ({p.BayDoorW:0.#} x {p.BayDoorH:0.#} m) is bigger than the bay's side it is in ({(Vertical(w) == 0 ? ez : ex):0.#} x {(Vertical(w) == 0 ? ex : ez):0.#} m): make the door smaller or the bay bigger", $"piece:{p.Id}",
+                    fits ? DesignFixes.Op("setPiece", ("id", p.Id), ("bayDoorW", Math.Min(p.BayDoorW, wMax)), ("bayDoorH", Math.Min(p.BayDoorH, hMax))) : "", fits ? "Fit the door to the bay" : ""));
+            }
             if (p.BayDoorType == "Side shutter")
             {
                 var run = (p.ShutterSide is "Fore" or "Aft" ? dz : dx) * p.Hole / (p.ShutterRollers == 2 ? 2 : 1);
@@ -412,7 +418,7 @@ public static class DesignHangar
                 if (d.RoomById(p.Room) is not { } lr)
                 {
                     ok = false;
-                    c.Issues.Add(new("error", $"{p.Kind}'s room is gone: pick another", $"piece:{p.Id}"));
+                    c.Issues.Add(new("error", $"{p.Kind}'s room is gone: pick another", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("room", 0)), "Link the nearest room"));
                 }
                 else
                 {
@@ -440,12 +446,21 @@ public static class DesignHangar
         if (IsFitting(p.Kind))
         {
             var ok = true;
+            // The fix for no bay or a bay that is gone: the nearest bay, as a fitting dropped in is linked (Defaults).
+            DesignScene.Issue Unlinked(string level, string text)
+            {
+                var at = DesignScene.Where(h, p).O; // (where it was dropped, as Init links one)
+                // (a bay with no arm or cradle yet before one that has: the nearest of those)
+                var near = d.Pieces.Where(q => IsBay(q.Kind) && d.Hull(q.Hull) is not null)
+                    .OrderBy(q => d.Pieces.Any(f => f != p && IsFitting(f.Kind) && f.Link == q.Id) ? 1 : 0).ThenBy(q => Dist(at, DesignScene.Where(d.Hull(q.Hull)!, q).O)).FirstOrDefault();
+                return near is null ? new(level, text, $"piece:{p.Id}") : new(level, text, $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("link", near.Id)), "Link the nearest bay");
+            }
             if (p.Link == 0)
-                c.Issues.Add(new("warn", $"{p.Kind} isn't linked to a hangar bay: link it to the bay it serves", $"piece:{p.Id}"));
+                c.Issues.Add(Unlinked("warn", $"{p.Kind} isn't linked to a hangar bay: link it to the bay it serves"));
             else if (d.PieceById(p.Link) is not { } bay || !IsBay(bay.Kind) || d.Hull(bay.Hull) is not { } bh)
             {
                 ok = false;
-                c.Issues.Add(new("error", $"{p.Kind}'s hangar bay is gone: link it to another", $"piece:{p.Id}"));
+                c.Issues.Add(Unlinked("error", $"{p.Kind}'s hangar bay is gone: link it to another"));
             }
             else if (PlaceOf(d, p) is { } fw)
             {

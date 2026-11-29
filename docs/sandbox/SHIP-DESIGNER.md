@@ -39,6 +39,17 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
 - `DesignScene`: the checks and the page's scene. Rooms must sit 6 cm inside the skin (MustFit's margin) and apart; rooms
   that share 0.9 m of wall get a door (with the Interior panel's door placement on Manual, only the doors the player places); each socket must be within its reach of a room of the kind it needs (a cargo hatch a
   Hold, a boarding hatch a room on the lowest deck over it); every room must be reachable from a way aboard.
+- `DesignFixes` (Karl, 2026-11-29): automatic fixes in the Checks list, page and game alike. A check with one safe answer carries
+  it as an editor command and a button label (`Issue.Fix`, `FixLabel`; the page gets only the label as `fix`); the button sends
+  `{op:"fix", text, what, n}` and Fix all `{op:"fixAll"}`, each one undo step. A fix is kept only if one fewer of its own problem
+  is left, no problem is new or more often, and no room lost a way to a neighbour (`DesignFixes.Holds`), else it is taken back with
+  the reason. A fix that adds to the ship (an airlock room, a connector link past a socket's reach) is `Issue.Alone` (`fixOne` on
+  the page): its own button only, never Fix all. Fix all stops after 32 fixes or 1.5 s (`MaxAll`, `MaxAllMs`). Fixed now: tow points
+  centred, a helm picked (the bridge seat first), sockets and service sockets linked to the room a connector reaches, links to a
+  gone room or bay re-linked to the nearest, docking arms linked to the nearest bay, a bay door fitted to its bay, a door slid
+  off a riser's well, an airlock room behind a socket with none (`autoRoom`), a door or window with no wall to sit in removed,
+  and a room through the skin brought in (`fitRoom`, `DesignScene.FitRoom` as a deck move fits its rooms, at most
+  `MaxRoomMove` 2 m of wall travel). The helm fix picks a bridge seat, a passenger's before a crew post's. The rest need the player's eye and carry no fix. No fix restyles the ship or fills the hull.
 - `DesignEditor`: every edit as a JSON command with undo (a drag's commands after its first merge into one step).
 - `DesignHandles` (Karl, 2026-11-28): a picked room's handles in the Interior tab, a block on each wall and its top (size it along
   that axis, the far side kept) and two arrows on its top (move it across or along). Where they sit (`ForRoom`, the page's

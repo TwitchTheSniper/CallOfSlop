@@ -656,10 +656,28 @@ public sealed class DesignEditor
                 else
                     p.T = p.T < 0.5 ? 0 : 1;
                 p.Mirror = false;
+                if ((bool?)o["single"] ?? false)
+                    p.Pair = false; // (a tow point's fix: one point, not one on each body of a pair either)
                 return "";
             }
             case "autoRoom":
                 return AutoRoom(P());
+            case "fix":
+            {
+                // One problem's automatic fix (DesignFixes.cs): {op:"fix", text, what, n}, the issue as the scene listed it.
+                var c = DesignScene.Run(d);
+                return DesignFixes.Find(c, Str(o, "text"), Str(o, "what"), I(o, "n")) is { } i ? TryFix(i, c, out _) : "that problem is gone or has no fix";
+            }
+            case "fixAll":
+                return FixAll();
+            case "fitRoom":
+            {
+                // A room that pokes through the skin, its sides brought in as a deck move fits it (DesignScene.FitRoom); its plan (Want) kept.
+                var r = Rm();
+                if (r.Group != 0)
+                    return "a room in parts is fitted a part at a time: drag its sides in";
+                return DesignScene.FitRoom(d, r, DesignFixes.MaxRoomMove) ? "" : $"it doesn't fit the skin with its walls at most {DesignFixes.MaxRoomMove:0} m in: drag its sides in yourself, or move it";
+            }
             case "pastePiece":
             {
                 // A copy of a piece, moved along its hull (Ctrl+V).
@@ -1247,6 +1265,73 @@ public sealed class DesignEditor
     }
 
     /// <summary>
+    /// Runs one issue's fix command and keeps it only if it holds (<see cref="DesignFixes.Holds"/>); else the design goes back as it was
+    /// and the answer says why. <paramref name="after"/>: the checks as the design now stands (after the fix, or <paramref name="before"/>
+    /// when it was taken back), so Fix all needn't run them again.
+    /// </summary>
+    private string TryFix(DesignScene.Issue i, DesignScene.Check before, out DesignScene.Check after)
+    {
+        after = before;
+        var fix = JsonNode.Parse(i.Fix)!.AsObject();
+        if ((string?)fix["op"] is "fix" or "fixAll")
+            return "a fix can't run another fix";
+        var snap = Design.ToJson(false);
+        string why;
+        try { why = Run(fix); if (why.Length == 0) DesignHangar.Fit(Design); }
+        catch (Exception e) { why = e.Message; }
+        if (why.Length == 0)
+        {
+            var now = DesignScene.Run(Design);
+            if (DesignFixes.Holds(i, before, now))
+                after = now;
+            else
+                why = "the fix didn't clear it without making something else wrong, so it was taken back";
+        }
+        if (why.Length > 0)
+            Design = ShipDesign.FromJson(snap);
+        return why;
+    }
+
+    /// <summary>
+    /// Every problem that has a fix, one at a time, the checks carried on from each (a fix can clear or change others). A fix that doesn't
+    /// hold is passed over (of two alike, only the one that failed); one that adds to the ship (<see cref="DesignScene.Issue.Alone"/>) is
+    /// left to its own button. At most <see cref="DesignFixes.MaxAll"/> fixes, and <see cref="DesignFixes.MaxAllMs"/> of work: the page and
+    /// the game run it on their one thread, so a big ship gets the rest on the next press. One editor command, so one undo step; refused
+    /// when nothing was fixed.
+    /// </summary>
+    private string FixAll()
+    {
+        var failed = new Dictionary<(string, string), int>(); // (text, what) -> how many alike were tried and failed
+        var done = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var c = DesignScene.Run(Design);
+        for (var k = 0; k < DesignFixes.MaxAll && clock.ElapsedMilliseconds < DesignFixes.MaxAllMs; k++)
+        {
+            DesignScene.Issue? pick = null;
+            var seen = new Dictionary<(string, string), int>();
+            foreach (var q in c.Issues)
+            {
+                if (q.Fix.Length == 0 || q.Alone)
+                    continue;
+                var n = seen.GetValueOrDefault((q.Text, q.What));
+                seen[(q.Text, q.What)] = n + 1;
+                if (n >= failed.GetValueOrDefault((q.Text, q.What)))
+                {
+                    pick = q;
+                    break;
+                }
+            }
+            if (pick is null)
+                break;
+            if (TryFix(pick, c, out c).Length == 0)
+                done++;
+            else
+                failed[(pick.Text, pick.What)] = failed.GetValueOrDefault((pick.Text, pick.What)) + 1;
+        }
+        return done > 0 ? "" : "nothing here can be fixed automatically";
+    }
+
+    /// <summary>
     /// A hand cut kept on its body and clear of the pieces on its skin. Moving off a piece is not an error, so the cut stays; the
     /// editor's answer has no room for a note, so the scene's cut shows where it went.
     /// </summary>
@@ -1273,7 +1358,15 @@ public sealed class DesignEditor
         var (pu, pv, nu, nv, nUp) = d.Stacked ? (at[0], at[1], n[0], n[1], n[2]) : (at[0], at[2], n[0], n[2], n[1]);
         if (Math.Abs(nUp) > 0.7)
             return "an airlock room goes behind a door in a wall; through a floor or a ceiling, lay the room yourself";
-        var deck = d.Decks.FindIndex(k => d.Stacked ? at[2] <= k.Floor + 0.6 && at[2] >= k.Floor - k.Height : at[1] >= k.Floor - 0.6 && at[1] <= k.Ceiling);
+        if (d.Rooms.Count >= ShipDesign.MaxRooms)
+            return $"at most {ShipDesign.MaxRooms} rooms";
+        // The deck its door opens onto: of decks at that height, one in the socket's own body first, then one in any body.
+        bool At(Deck k) => d.Stacked ? at[2] <= k.Floor + 0.6 && at[2] >= k.Floor - k.Height : at[1] >= k.Floor - 0.6 && at[1] <= k.Ceiling;
+        var deck = d.Decks.FindIndex(k => At(k) && k.Hull == p.Hull);
+        if (deck < 0)
+            deck = d.Decks.FindIndex(k => At(k) && k.Hull == 0);
+        if (deck < 0)
+            deck = d.Decks.FindIndex(At);
         if (deck < 0)
             return "the door is on no deck: move it to a deck";
         var dk = d.Decks[deck];

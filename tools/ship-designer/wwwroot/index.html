@@ -90,6 +90,8 @@ button.reset { padding: 1px 6px; font-size: 12px; }
 .issues li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; background: var(--warn); }
 .issues li.error::before { background: var(--bad); }
 .issues li.good { cursor: default; } .issues li.good::before { background: var(--ok); }
+.issues li.fixall { grid-template-columns: 1fr; cursor: default; } .issues li.fixall::before { display: none; }
+.issues button.fix { margin-left: 8px; padding: 1px 8px; font-size: 11.5px; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .stat { background: var(--chip); border-radius: 4px; padding: 6px 8px; }
 .stat b { display: block; font: 600 20px/1.1 var(--display); font-variant-numeric: tabular-nums; }
@@ -2605,12 +2607,23 @@ function checks() {
   const errs = S.issues.filter(i => i.level === "error").length;
   $("icount").textContent = S.issues.length ? `${errs} to fix, ${S.issues.length - errs} to look at` : "all clear";
   if (!S.issues.length) ul.append(el("li", { class: "good" }, "Every room fits, every socket opens into a room, and every room can be reached."));
-  for (const i of S.issues) ul.append(el("li", { class: i.level, onclick: () => {
+  // Automatic fixes (DesignFixes.cs): a Fix button on each problem that has a safe one, Fix all over the list; each is one undo step.
+  const fixable = S.issues.filter(i => i.fix && !i.fixOne).length; // (a fix that adds a room or a connector: its own button only)
+  if (fixable) ul.append(el("li", { class: "fixall" }, el("button", { onclick: () => {
+    const was = S.issues.length, a = cmd({ op: "fixAll" });
+    const gone = was - S.issues.length;
+    if (!a.error) toast(`${gone > 0 ? `${gone} fixed` : "Fixed"}, ${S.issues.length ? `${S.issues.length} left for you` : "all clear"}. Undo takes it back.`, true);
+  } }, `Fix all (${fixable})`)));
+  const seen = new Map();
+  for (const i of S.issues) {
+    const key = i.what + "|" + i.text, n = seen.get(key) ?? 0; if (i.fix) seen.set(key, n + 1);
+    ul.append(el("li", { class: i.level, onclick: () => {
     const [k, id] = i.what.split(":");
     if (k === "room") { const r = S.rooms.find(r => r.id === +id); if (r && mode === "plan") { setPlanDeck(r.deck); select("room", +id); } else if (r) { deck = r.deck; if (mode !== "interior") setMode("interior"); select("room", +id); } } // (the Plan tab stays, on the room's deck)
     else if (k === "piece") { if (mode !== "pieces" && !(mode === "plan" && ["seat", "window"].includes(S.pieces.find(p => p.id === +id)?.socket))) setMode("pieces"); select("piece", +id); }
     else if (k === "passage") { if (mode !== "interior") setMode("interior"); select("passage", +id); }
-  } }, i.text));
+  } }, el("span", {}, i.text, i.fix ? el("button", { class: "fix", title: "Fix this automatically (undo takes it back)", onclick: e => { e.stopPropagation(); cmd({ op: "fix", text: i.text, what: i.what, n }); } }, i.fix) : "")));
+  }
   const st = S.stats;
   $("stats").replaceChildren(...[["length", `${fmt(st.length)} m`], ["beam", `${fmt(st.beam)} m`], ["height", `${fmt(st.height)} m`], ["floor", `${fmt(st.floor)} m2`],
     ["cargo hold", `${fmt(st.hold)} m3`], ["bunks", `${st.bunks}`], ["rooms", `${st.rooms}${st.podRooms ? ` (${st.podRooms} in pods)` : ""}`], ...(st.podRooms ? [["pod floor", `${fmt(st.podFloor)} m2`]] : []), ...(st.passages ? [["passages", `${st.passages}`]] : []), ["pieces", `${st.pieces}`]].map(([k, v]) => el("div", { class: "stat" }, el("b", {}, v), el("span", {}, k))));
