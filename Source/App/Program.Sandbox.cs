@@ -493,7 +493,7 @@ public static unsafe partial class Program
             if (aimed && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsGunBench && hit.SlotPlus1 == 0)
             {
                 // The Gun Workbench: F opens the weapon builder (GameSandboxBench.cs, UiWorkbenchRun.cs); a lit slot is still F to take.
-                Ui.OpenSandboxBench(g, ConstructEdits.BenchCentre(hit.Body, hit.Part));
+                Ui.OpenSandboxBench(g, ConstructEdits.BenchCentre(hit.Body, hit.Part), hit.Body); // (kept in the bench's body frame: on a ship in orbit a world point is left behind)
                 SetMouseCaptured(false);
             }
             else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).ShipDockRange > 0 && !hit.Body.Loose)
