@@ -1058,7 +1058,8 @@ public sealed partial class Ui
         var w = 400 * _scale;
         var line = 19 * _scale;
         var lines = 13 + CmdCrewLines() + (k.Orbit.Length > 0 ? 1 : 0) + (k.HasOrder ? 3 : 0) + (k.Trip.Length > 0 ? 1 : 0) + (k.Problem.Length > 0 ? 1 : 0);
-        var p0 = new float2(_cvOrg.X + _cvSize.X - pad - w, _cvOrg.Y + pad);
+        var p0 = new float2(_cvOrg.X + _cvSize.X - pad - w, 0);
+        p0.Y = CmdCardTop(p0.X);
         var p1 = p0 + new float2(w, 64 * _scale + lines * line + 50 * _scale);
         var edge = k.HasOrder ? CmdAmber : CmdCyan;
         CmdPlate(dl, p0, p1, fade, edge);
@@ -1188,7 +1189,8 @@ public sealed partial class Ui
         }
         var pad = 22 * _scale;
         var w = 400 * _scale;
-        var p0 = new float2(_cvOrg.X + _cvSize.X - pad - w, _cvOrg.Y + pad);
+        var p0 = new float2(_cvOrg.X + _cvSize.X - pad - w, 0);
+        p0.Y = CmdCardTop(p0.X);
         var p1 = p0 + new float2(w, 148 * _scale);
         CmdPlate(dl, p0, p1, fade, CmdCyan);
         CmdPanelArea(p0, p1);
