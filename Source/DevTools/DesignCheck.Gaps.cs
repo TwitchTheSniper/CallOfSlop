@@ -13,8 +13,10 @@ namespace CallOfSlop;
 /// <item><b>Seams.</b> Every open edge of each body's bare skin (HullMeshes: the cuts for windows, sockets, joins' mouths and cutting bodies;
 /// cladding left out) is measured to the nearest other mesh that should meet it (a window's frame, a join's arm, a hatch, another body's
 /// skin): an edge farther than the gap (default 2 cm) from all of them is a slit.</item>
-/// <item><b>Poke-through.</b> From the same points, 26 chords: the first thing a chord meets inside the room's box that belongs outside
-/// (skin, a join, armour, an outside piece) pokes into the room.</item>
+/// <item><b>Lining.</b> From the same points, 26 chords: one whose first hit is the bare skin went through a hole in the room's lining (a
+/// wall cut wider than the socket or window that fills it, a strip left out).</item>
+/// <item><b>Poke-through.</b> The same chords: the first thing one meets inside the room's box that belongs outside (a join, armour, an
+/// outside piece: a drive's base, a turret's trunk) pokes into the room.</item>
 /// </list>
 /// Findings are grouped by place (within 0.6 m) and printed with the elements nearest, worst first; each group is a failure.
 /// A room point counts only when at least four of its six axis rays meet a room's or a walkway's own shell first (a point of a room's box
@@ -98,7 +100,9 @@ public static partial class DesignCheck
             var best = -1;
             if (_count == 0)
                 return -1;
-            var inv = new Vector3(1f / dir.X, 1f / dir.Y, 1f / dir.Z);
+            // (a zero component would give 0 * infinity = NaN in the slab test on a bound the ray's origin lies on, and drop that node)
+            static float Inv(float v) => 1f / (MathF.Abs(v) < 1e-9f ? (v < 0 ? -1e-9f : 1e-9f) : v);
+            var inv = new Vector3(Inv(dir.X), Inv(dir.Y), Inv(dir.Z));
             Span<int> stack = stackalloc int[256];
             var sp = 0;
             stack[sp++] = 0;
@@ -282,11 +286,52 @@ public static partial class DesignCheck
         Console.WriteLine($"[gaps] {all.Tris} triangles from {els.Count} elements, BVH in {Ms(t0):0} ms; a seam's gap over {gap * 100:0.#} cm counts");
 
         var hits = new List<GapHit>();
+        if (Environment.GetEnvironmentVariable("GAPS_ROOM") is { } gr && int.TryParse(gr, out var gri))
+        {
+            var chk = DesignScene.Run(d);
+            var sm = DesignScene.RoomShell(d, d.Rooms[gri], chk.Doors, neutral: true);
+            if (Environment.GetEnvironmentVariable("GAPS_CLIP") == "1")
+                DesignScene.ClipToHulls(d, sm, DesignScene.ShellInset, d.Rooms[gri], DesignScene.ShellOver(d.Rooms[gri]));
+            var ts = new TriSet();
+            for (var tr = 0; tr < sm.Tris; tr++)
+                ts.Add(new((float)sm.P[tr * 9], (float)sm.P[tr * 9 + 1], (float)sm.P[tr * 9 + 2]), new((float)sm.P[tr * 9 + 3], (float)sm.P[tr * 9 + 4], (float)sm.P[tr * 9 + 5]), new((float)sm.P[tr * 9 + 6], (float)sm.P[tr * 9 + 7], (float)sm.P[tr * 9 + 8]), 0, false);
+            ts.Build();
+            foreach (var e in els.Where(e => e.Id == $"room{gri}" || e.Id.StartsWith($"room{gri}.", StringComparison.Ordinal)))
+                Console.WriteLine($"[gaps] element {e.Id} {e.Name}: {e.Look.Vertices / 3} tris, origin {F(e.Origin)}, rot {e.Rot}");
+            foreach (var z in new[] { 10.5f, 11f, 11.55f, 12f })
+            {
+                var gt = all.Ray(new Vector3(1.8f, 0.6f, z), -Vector3.UnitY, 5, out var ght, t => !els[all.Owner[t]].Id.StartsWith($"room{gri}", StringComparison.Ordinal));
+                Console.WriteLine($"[gaps] room {gri} game look alone, down at z {z}: {(gt >= 0 ? ght.ToString("0.00") : "none")}");
+                Console.WriteLine($"[gaps] room {gri} shell alone, down at z {z}: {(ts.Ray(new Vector3(1.8f, 0.6f, z), -Vector3.UnitY, 5, out var ht0) >= 0 ? ht0.ToString("0.00") : "none")}; its tris {sm.Tris}");
+            }
+        }
+        if (Environment.GetEnvironmentVariable("GAPS_VERIFY") == "1")
+        {
+            var rnd = new Random(1);
+            int bad = 0;
+            for (var k = 0; k < 300; k++)
+            {
+                var o = lo + (hi - lo) * new Vector3(rnd.NextSingle(), rnd.NextSingle(), rnd.NextSingle());
+                var dv = k % 3 == 0 ? new[] { Vector3.UnitX, -Vector3.UnitY, Vector3.UnitZ }[k % 9 / 3] : Vector3.Normalize(new Vector3(rnd.NextSingle() - 0.5f, rnd.NextSingle() - 0.5f, rnd.NextSingle() - 0.5f));
+                if (k % 2 == 0) o = new Vector3(MathF.Round(o.X * 4) / 4, MathF.Round(o.Y * 4) / 4, MathF.Round(o.Z * 4) / 4);
+                all.Ray(o, dv, reach, out var bt);
+                var brute = reach;
+                for (var t = 0; t < all.Tris; t++)
+                    if (HitTri(o, dv, all.A(t), all.B(t), all.C(t), out var tt) && tt > 1e-4f && tt < brute)
+                        brute = tt;
+                if (MathF.Abs(brute - bt) > 1e-3f)
+                    bad++;
+            }
+            Console.WriteLine($"[gaps] verify: {bad} of 300 rays differ from brute force");
+        }
+        if (Environment.GetEnvironmentVariable("GAPS_DOORS") == "1")
+            foreach (var q in DesignScene.Run(d).Doors)
+                Console.WriteLine("[gaps] door " + string.Join(", ", q.Select(v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))));
         // --gap-trace "X,Y,Z DX,DY,DZ": what lies along one ray, every 5 cm, within 10 cm of it (a finding looked into).
         var traceAt = run.Args.ToList().IndexOf("--gap-trace");
-        if (traceAt >= 0 && traceAt + 1 < run.Args.Length)
+        foreach (var one in traceAt >= 0 && traceAt + 1 < run.Args.Length ? run.Args[traceAt + 1].Split(';', StringSplitOptions.RemoveEmptyEntries) : [])
         {
-            var nums = run.Args[traceAt + 1].Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var nums = one.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             var (o, dv) = (new Vector3(nums[0], nums[1], nums[2]), Vector3.Normalize(new Vector3(nums[3], nums[4], nums[5])));
             var firstHit = all.Ray(o, dv, reach, out var ft);
             Console.WriteLine($"[gaps] trace from {F(o)} along {F(dv)}: first hit {(firstHit < 0 ? "none" : $"{els[all.Owner[firstHit]].Name} ({els[all.Owner[firstHit]].Id}) at {ft:0.00} m")}");
@@ -360,20 +405,26 @@ public static partial class DesignCheck
                             if (all.Ray(p, dir, reach, out var ht) is not (var t and >= 0) || sides[all.Owner[t]] != Side.Outside)
                                 continue;
                             var at = p + dir * ht;
+                            var e = els[all.Owner[t]];
+                            if (e.Kind == "band")
+                            {
+                                // The bare skin seen from inside a room: a hole in its lining (a wall cut wider than what fills it, a strip left out).
+                                hits.Add(new GapHit("lining", at, 1, $"{name}: the bare skin ({e.Name}) is seen from {F(p)} along {F(dir)}, at {F(at)}, {ht:0.0} m off{NearNames(all, els, at, 0.8f, t2 => els[all.Owner[t2]].Kind == "band")}"));
+                                continue;
+                            }
                             var depth = InsideBy(at, bmin, bmax);
                             if (depth < 0.02f)
                                 continue;
-                            var e = els[all.Owner[t]];
                             hits.Add(new GapHit("poke", at, depth, $"{name}: {e.Name} ({e.Id}, {e.Kind}) is the first thing seen from {F(p)} along {F(dir)}, at {F(at)}, {depth * 100:0} cm inside the room's box"));
                         }
                     }
-            if (mine == 0)
-                Console.WriteLine($"[gaps]   {name}: no point inside its shell to look from (box {F(bmin)} .. {F(bmax)})");
+            Console.WriteLine(mine == 0 ? $"[gaps]   {name}: no point inside its shell to look from (box {F(bmin)} .. {F(bmax)})" : $"[gaps]   {name}: {mine} points, box {F(bmin)} .. {F(bmax)}");
         }
         Console.WriteLine($"[gaps] rooms: {points} points inside of {tried} tried, {rays} rays, {Ms(t0):0} ms so far");
 
         // ---- Seams: each body copy's bare skin and end caps, their open edges against everything else.
         var seamEdges = 0;
+        var covered = 0; // (edges off from everything but with no line through: under a collar or a frame)
         for (var hi2 = 0; hi2 < d.Hulls.Count; hi2++)
         {
             var h = d.Hulls[hi2];
@@ -422,10 +473,18 @@ public static partial class DesignCheck
                     if (inner)
                         continue;
                     seamEdges++;
-                    // Its worst sample against everything but this copy's own bands' skin (other bodies' skins count: a cutting body meets the cut).
+                    // Its samples (each 10 cm), each against everything but this copy's own bands' skin (other bodies' skins count: a cutting body
+                    // meets the cut). A sample farther than the gap from all of them is looked through: from a point 3 cm into the hole, is there a
+                    // line from something (the ship's inside) through it to the sky? A collar or a frame that stands off the cut but covers it
+                    // leaves no such line, and isn't a fault.
                     var tri = c.Tri;
+                    var third = own.V[tri * 3 + (c.K + 2) % 3];
+                    var along = Vector3.Normalize(bb - a);
+                    var off = third - a - along * Vector3.Dot(third - a, along);
+                    var into = off.LengthSquared() > 1e-12f ? -Vector3.Normalize(off) : Vector3.Zero; // (in the triangle's plane, away from it: into the hole)
                     float worst = 0;
                     var worstAt = a;
+                    var seen = "";
                     var n = Math.Max(1, (int)MathF.Ceiling(len / 0.1f));
                     for (var s = 0; s <= n; s++)
                     {
@@ -433,19 +492,24 @@ public static partial class DesignCheck
                         if (own.Near(at, 0.002f, out _, t => t == tri) >= 0)
                             continue; // (this stretch of the edge lies on the skin's next cell: a T-junction)
                         all.Near(at, 0.3f, out var dist, t => IsOwnBand(els[all.Owner[t]], hi2, copy));
-                        if (dist > worst)
-                            (worst, worstAt) = (dist, at);
+                        if (dist <= gap)
+                            continue;
+                        if (seen.Length == 0 && SeeThrough(all, at + into * 0.03f, dirs, reach) is { } line)
+                            (seen, worstAt) = (line, at);
+                        worst = Math.Max(worst, dist);
                     }
-                    if (worst > gap)
-                        hits.Add(new GapHit("seam", worstAt, worst, $"{bodyName}: an open skin edge {len * 100:0} cm long at {F(worstAt)} is {(worst >= 0.299f ? "30+" : (worst * 100).ToString("0.0"))} cm from anything{NearNames(all, els, worstAt, 1.2f, t => IsOwnBand(els[all.Owner[t]], hi2, copy))}"));
+                    if (seen.Length > 0)
+                        hits.Add(new GapHit("seam", worstAt, worst, $"{bodyName}: an open skin edge {len * 100:0} cm long at {F(worstAt)}, {(worst >= 0.299f ? "30+" : (worst * 100).ToString("0.0"))} cm from anything, {seen}{NearNames(all, els, worstAt, 1.2f, t => IsOwnBand(els[all.Owner[t]], hi2, copy))}"));
+                    else if (worst > gap)
+                        covered++;
                 }
             }
         }
-        Console.WriteLine($"[gaps] seams: {seamEdges} open skin edges measured; {Ms(t0):0} ms in all");
+        Console.WriteLine($"[gaps] seams: {seamEdges} open skin edges measured, {covered} off from everything but covered; {Ms(t0):0} ms in all");
 
         // ---- Grouped by place and printed, worst first.
         var groups = 0;
-        foreach (var kind in new[] { "leak", "seam", "poke" })
+        foreach (var kind in new[] { "leak", "seam", "lining", "poke" })
         {
             var mine = hits.Where(x => x.Check == kind).OrderByDescending(x => x.Size).ToList();
             var clusters = new List<(GapHit Head, int N)>();
@@ -457,7 +521,7 @@ public static partial class DesignCheck
                 else
                     clusters.Add((x, 1));
             }
-            var label = kind switch { "leak" => "leaks (rays out to the sky)", "seam" => "seams (open skin edges nothing meets)", _ => "poke-through (outside things seen inside rooms)" };
+            var label = kind switch { "leak" => "leaks (rays out to the sky)", "seam" => "seams (open skin edges nothing meets)", "lining" => "lining (bare skin seen from inside a room)", _ => "poke-through (outside things seen inside rooms)" };
             Console.WriteLine($"[gaps] {label}: {clusters.Count} place(s), {mine.Count} finding(s)");
             foreach (var (head, n) in clusters.Take(list))
                 Console.WriteLine($"[gaps]   {head.What}{(n > 1 ? $" (+{n - 1} more within 0.6 m)" : "")}");
@@ -469,6 +533,15 @@ public static partial class DesignCheck
         }
         Console.WriteLine(groups == 0 ? $"[gaps] clean, {Ms(t0):0} ms" : $"[gaps] {groups} place(s) found, {Ms(t0):0} ms");
         return groups;
+    }
+
+    /// <summary>A line through p from something to the sky: a direction whose ray meets nothing while its opposite meets something; or null.</summary>
+    private static string? SeeThrough(TriSet all, Vector3 p, Vector3[] dirs, float reach)
+    {
+        foreach (var d in dirs)
+            if (all.Ray(p, d, reach, out _) < 0 && all.Ray(p, -d, reach, out var bt) >= 0)
+                return $"seen through to the sky along {F(d)} (from {bt:0.0} m behind)";
+        return null;
     }
 
     private static bool IsOwnBand(DesignParts.Element e, int hull, int copy) => e.Kind == "band" && e.Id.StartsWith($"h{hull}.{copy}.b", StringComparison.Ordinal);

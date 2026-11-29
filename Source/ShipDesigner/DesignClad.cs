@@ -1018,6 +1018,10 @@ public static partial class DesignScene
             {
                 if (IsHole(q) != flat)
                     continue;
+                // A hole is through the floor or the ceiling it was cut at, not both: a riser's hole in a room's floor once opened its ceiling
+                // too, and the bare skin showed above (2026-11-29, --design-check --gaps on New Horizon's upper corridor).
+                if (flat && Math.Abs(p[up] - q[up]) > Math.Min(1.0, (hi[up] - lo[up]) / 2))
+                    continue;
                 var half = DoorHalf(q);
                 var rise = d.Stacked ? q[up] - p[up] : p[up] - q[up];
                 if (IsWindow(q))
