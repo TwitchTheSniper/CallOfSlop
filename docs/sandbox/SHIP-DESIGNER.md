@@ -92,6 +92,12 @@ the three threads' contract: `/mnt/project-files/ship-slicer/CONTRACT.md` (proje
 A spawned design flies from its own helm on its own drives and RCS; nothing is turned into the shipped parts. All the mapping
 is in `DesignParts.cs` (the bill of materials):
 
+- **Fill a body with a room** (Karl, 2026-11-28; `DesignEditor.FillHull`, op `fillHull`): with a side pod or a nacelle picked as
+  the Interior tab's Body, "Fill with a ..." lays one room of the kind picked to draw on that body's deck (its first, or a new one):
+  out to the skin (ToHull), running on into the nose and stern, its ends brought in until no sample pokes out. The tickbox "Same in
+  its mirrored partner" does the same in the mirrored pair's other copy, or in a body of its own at -x (same y and z; its deck of
+  the same rank, or a new one level with ours). Refused on the main hull, where a room is already, or when the deck is taller than
+  the body (the Pod pair preset is 2 m inside: too low for a 2.2 m deck).
 - **Seats** (`DesignSeats.cs`): a Seat socket dropped on the skin by a room (or linked to one) stands on that room's floor,
   facing the bow (turned by Turn). Its role is Helm, Captain, Gunner, Engineer, Navigation, Sensors, Comms or Passenger; in the
   game it is a seat part on its own element, the Helm the drive seat, the others the cockpit stations' kinds where one

@@ -1288,12 +1288,16 @@ public static partial class DesignScene
 
     // ---- rooms out to the hull
 
-    /// <summary>Which sides of a room go out to the skin: those with no room of its deck beyond them.</summary>
+    /// <summary>Which sides of a room go out to the skin: those with no room of its deck beyond them. A room in the other copy of a
+    /// mirrored body (2026-11-28: both copies' rooms share the body's deck) is not beyond it: the gap between the copies is outside.</summary>
     public static (bool L, bool R) Expands(ShipDesign d, Room r)
     {
         if (!r.ToHull)
             return (false, false);
-        bool Beyond(Func<Room, bool> side) => d.Rooms.Any(o => o != r && o.Deck == r.Deck && Math.Min(r.Z1, o.Z1) - Math.Max(r.Z0, o.Z0) > 0.01 && side(o));
+        var home = HomeBody(d, r);
+        var twin = home is { Copies: 2 } ? Math.Sign(r.X0 + r.X1) : 0; // the side of the ship its copy is on
+        bool Beyond(Func<Room, bool> side) => d.Rooms.Any(o => o != r && o.Deck == r.Deck && Math.Min(r.Z1, o.Z1) - Math.Max(r.Z0, o.Z0) > 0.01
+            && (twin == 0 || Math.Sign(o.X0 + o.X1) == twin) && side(o));
         return (!Beyond(o => o.X1 <= r.X0 + 0.01), !Beyond(o => o.X0 >= r.X1 - 0.01));
     }
 

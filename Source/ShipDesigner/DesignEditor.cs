@@ -643,23 +643,7 @@ public sealed class DesignEditor
                 // last of that body's; its rooms clip to that body.
                 if (I(o, "hull") is var bh and > 0)
                 {
-                    var hb = d.Hull(bh) ?? throw new InvalidOperationException("no such hull");
-                    var bb = hb.Bounds();
-                    var own = d.Decks.Where(k => k.Hull == hb.Id).ToList();
-                    Deck nd;
-                    if (d.Stacked)
-                    {
-                        var fore = own.MinBy(k => k.Floor);
-                        nd = new Deck { Floor = fore is null ? Snap(bb.Z1 - 1, 0.25) : fore.Floor - fore.Height - 0.25, Height = fore?.Height ?? 3 };
-                    }
-                    else
-                    {
-                        var last = own.MaxBy(k => k.Floor);
-                        var room = bb.Y1 - bb.Y0 - 0.8;
-                        nd = new Deck { Floor = last is null ? Math.Ceiling((bb.Y0 + 0.4) * 4) / 4 : last.Ceiling + 0.25, Height = last?.Height ?? Math.Clamp(Math.Floor(room * 4) / 4, 2.2, 3) };
-                    }
-                    nd.Hull = hb.Id;
-                    d.Decks.Add(nd);
+                    BodyDeck(d.Hull(bh) ?? throw new InvalidOperationException("no such hull"));
                     return "";
                 }
                 if (d.Stacked)
@@ -672,6 +656,8 @@ public sealed class DesignEditor
                 d.Decks.Add(new Deck { Floor = top is null ? 0.25 : top.Ceiling + 0.25, Height = top?.Height ?? 3 });
                 return "";
             }
+            case "fillHull":
+                return FillHull(o);
             case "setDeck":
             {
                 var i = I(o, "deck");
@@ -1252,6 +1238,128 @@ public sealed class DesignEditor
             return "";
         }
         return $"no 2.5 m airlock room fits behind the {kind.Name} on deck {deck + 1}";
+    }
+
+    /// <summary>A new deck in a body (Karl, 2026-11-26: a side pod's own decks): the first 40 cm over its keel, the next over the last
+    /// of that body's; its rooms clip to that body. Returns its index.</summary>
+    private int BodyDeck(HullBody hb)
+    {
+        var d = Design;
+        var bb = hb.Bounds();
+        var own = d.Decks.Where(k => k.Hull == hb.Id).ToList();
+        Deck nd;
+        if (d.Stacked)
+        {
+            var fore = own.MinBy(k => k.Floor);
+            nd = new Deck { Floor = fore is null ? Snap(bb.Z1 - 1, 0.25) : fore.Floor - fore.Height - 0.25, Height = fore?.Height ?? 3 };
+        }
+        else
+        {
+            var last = own.MaxBy(k => k.Floor);
+            var room = bb.Y1 - bb.Y0 - 0.8;
+            nd = new Deck { Floor = last is null ? Math.Ceiling((bb.Y0 + 0.4) * 4) / 4 : last.Ceiling + 0.25, Height = last?.Height ?? Math.Clamp(Math.Floor(room * 4) / 4, 2.2, 3) };
+        }
+        nd.Hull = hb.Id;
+        d.Decks.Add(nd);
+        return d.Decks.Count - 1;
+    }
+
+    /// <summary>
+    /// Fills a secondary body (a side pod, a nacelle) with one room (Karl, 2026-11-28): <c>hull</c>, which <c>copy</c> of a mirrored body,
+    /// the <c>deck</c> (one of that body's; otherwise its first, or a new one), the room's <c>kind</c>, and <c>mirror</c>: the same room in
+    /// its partner too (a mirrored body's other copy, or a body of its own placed opposite, at -x). The room runs out to the skin at its
+    /// sides and on into the nose and the stern, as long as the body's floor reaches, so it takes the whole body at that deck.
+    /// </summary>
+    private string FillHull(JsonObject o)
+    {
+        var d = Design;
+        var h = d.Hull(I(o, "hull")) ?? throw new InvalidOperationException("no such hull");
+        if (d.Hulls.Count > 0 && h == d.Hulls[0])
+            return "the main hull holds the whole ship's decks: fill a side pod or a nacelle, or lay its rooms yourself";
+        var copy = Math.Clamp(I(o, "copy"), 0, h.Copies - 1);
+        var kind = RoomKinds.Find(Str(o, "kind"))?.Name ?? "Cabin";
+        var deck = I(o, "deck", -1);
+        if (deck < 0 || deck >= d.Decks.Count || d.Decks[deck].Hull != h.Id)
+            deck = d.Decks.FindIndex(k => k.Hull == h.Id);
+        if (deck < 0)
+        {
+            if (d.Decks.Count >= ShipDesign.MaxDecks)
+                return $"at most {ShipDesign.MaxDecks} decks";
+            deck = BodyDeck(h);
+        }
+        var why = FillOne(h, copy, deck, kind, out var room);
+        if (why.Length > 0)
+            return why;
+        o["id"] = room!.Id;
+        if (!((bool?)o["mirror"] ?? false))
+            return "";
+        // Its partner: the mirrored body's other copy, on the same deck, or a body of its own at -x with the same height and place along.
+        if (h.Copies == 2)
+            return FillOne(h, 1 - copy, deck, kind, out _);
+        var p = d.Hulls.Find(q => q != h && q != d.Hulls[0] && q.Copies == 1 && Math.Abs(q.X + h.X) < 0.05 && Math.Abs(q.Y - h.Y) < 0.05 && Math.Abs(q.Z - h.Z) < 0.05);
+        if (p is null || Math.Abs(h.X) < 0.05)
+            return $"{h.Name} has no mirrored partner: tick Mirror on the body, or set a body opposite it";
+        // The partner's deck of the same rank (its first if ours is its first), or a new one.
+        var rank = d.Decks.Take(deck).Count(k => k.Hull == h.Id);
+        var theirs = d.Decks.Select((k, i) => (k, i)).Where(q => q.k.Hull == p.Id).Select(q => q.i).ToList();
+        int pd;
+        if (rank < theirs.Count)
+            pd = theirs[rank];
+        else if (d.Decks.Count >= ShipDesign.MaxDecks)
+            return $"at most {ShipDesign.MaxDecks} decks";
+        else
+        {
+            pd = BodyDeck(p);
+            var mine = d.Decks[deck];
+            (d.Decks[pd].Floor, d.Decks[pd].Height) = (mine.Floor, mine.Height); // level with ours
+        }
+        return FillOne(p, 0, pd, kind, out _);
+    }
+
+    /// <summary>One room filling one copy of a body on one of its decks; refused when a room is already there or none fits.</summary>
+    private string FillOne(HullBody h, int copy, int deck, string kind, out Room? room)
+    {
+        room = null;
+        var d = Design;
+        if (d.Rooms.Count >= ShipDesign.MaxRooms)
+            return $"at most {ShipDesign.MaxRooms} rooms";
+        var cx = h.CopyX(copy);
+        var b = h.Bounds();
+        var half = b.X1 - Math.Max(h.CopyX(0), h.CopyX(h.Copies - 1)); // the widest half width of one copy
+        var (v0, v1) = d.Stacked ? (b.Y0, b.Y1) : (b.Z0, b.Z1);
+        var name = h.Name;
+        if (d.Rooms.Any(q => q.Deck == deck && Math.Min(q.X1, cx + half) - Math.Max(q.X0, cx - half) > 0.01))
+            return $"{name} already has rooms on deck {deck + 1}: delete them first, or pick another deck";
+        // A metre wide at the copy's middle: its sides go out to the skin by themselves (ToHull). Its ends come in a quarter metre at a
+        // time from whichever end pokes out, then run on into the nose and the stern (RunOn, RunAft).
+        var r = new Room
+        {
+            Id = d.NewId(), Deck = deck, Kind = kind, ToHull = true, RunOn = true, RunAft = true,
+            X0 = Snap(cx, 0.25) - 0.5, X1 = Snap(cx, 0.25) + 0.5, Z0 = Math.Ceiling((v0 + 0.25) * 4) / 4, Z1 = Math.Floor((v1 - 0.25) * 4) / 4,
+        };
+        r.KindDefaults();
+        if (r.Z1 - r.Z0 < 1)
+            return $"{name} is too short for a room";
+        d.Rooms.Add(r);
+        var outs = new List<(double X, double Z)>();
+        for (var k = 0; k < 400 && DesignScene.Outside(d, r, outs) > 0; k++)
+        {
+            if (r.Z1 - r.Z0 < 1.25)
+                break;
+            var mid = (r.Z0 + r.Z1) / 2;
+            int fore = outs.Count(q => q.Z < mid), aft = outs.Count - fore;
+            if (fore >= aft) r.Z0 += 0.25;
+            else r.Z1 -= 0.25;
+            outs.Clear();
+        }
+        outs.Clear();
+        if (DesignScene.Outside(d, r, outs) > 0)
+        {
+            d.Rooms.Remove(r);
+            return $"no room fits in {name} on deck {deck + 1} ({d.Decks[deck].Height:0.##} m tall): move the deck, lower it, or make the body roomier";
+        }
+        room = r;
+        return "";
     }
 
     private static void SetBox(Room r, JsonObject o)

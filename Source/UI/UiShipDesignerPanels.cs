@@ -342,6 +342,29 @@ public sealed partial class Ui
                 Hint("Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side).");
                 return;
             }
+            // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
+            var fillHulls = Arr(S, "hulls").ToList();
+            if (_deckBody != 0 && fillHulls.Count > 0 && _deckBody != I(fillHulls[0], "id") && ById(fillHulls, _deckBody) is var fb && Found(fb))
+            {
+                var fbName = Str(fb, "name");
+                H2($"Fill {fbName}");
+                if (ImGui.Button($"Fill with a {_roomKind}##sdfillhull"))
+                {
+                    var a = Cmd(new JsonObject { ["op"] = "fillHull", ["hull"] = _deckBody, ["deck"] = _sdDeck, ["kind"] = _roomKind, ["mirror"] = _fillMirror });
+                    if (Str(a, "error") is { Length: > 0 } e)
+                        Toast(e);
+                    else
+                    {
+                        var made = ById(Arr(S, "rooms"), I(a, "id"));
+                        if (Found(made))
+                            _sdDeck = I(made, "deck");
+                        Toast($"{fbName} filled with a {_roomKind}{(_fillMirror ? ", and its partner too" : "")}. Undo takes it back.", true);
+                        Rebuild();
+                    }
+                }
+                Checkbox("Same in its mirrored partner##sdfillmir", _fillMirror, v => _fillMirror = v);
+                Hint("One room on this body's deck (a new deck if it has none), out to the skin and on into its nose and stern. The partner is the mirrored pair's other side, or a body placed opposite. The room kind is the one picked to draw.");
+            }
             H2("Rooms");
             if (ImGui.Button("Fill unset rooms##sdfill"u8))
             {
@@ -462,6 +485,7 @@ public sealed partial class Ui
 
     private SdLink? _linking;
     private int _deckBody;
+    private bool _fillMirror = true; // the Fill body with a room tickbox (Karl, 2026-11-28)
 
     /// <summary>
     /// A cutout's sliders: how far the hull cladding keeps clear (reset: auto, from the plates' depth), the hole's size, and a window's
