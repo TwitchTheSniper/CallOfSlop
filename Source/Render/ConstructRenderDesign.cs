@@ -85,6 +85,8 @@ public static partial class ConstructRender
         BakeLight(gfx, c, set);
         gfx.ShipGrid(set.Grid, body, ConstructLamps.FrameStrength);
         gfx.ShipGlow(DesignLightSwitches.Glows(c));
+        ReentryHeat.Step(c, c.Vel, c.Rot, Now); // (its skin's heat from its speed through the air: the glow, every peer alike)
+        gfx.ShipHeat(c.HeatFaces, c.HeatFlow);
         var n = 0;
         if (set.Gpu is { } gpu)
         {
@@ -421,6 +423,9 @@ public static partial class ConstructRender
             }
     }
 
+    /// <summary>The alpha (of 255) a hull band's opaque vertex is sent with: the design shader draws it opaque and lets it glow with reentry heat (Renderer.Design.cs, ReentryHeat.cs). Only on the GPU: a look's own colours never hold it.</summary>
+    public const uint SkinAlpha = 191;
+
     /// <summary>Which of a look's vertices a mesh takes: all (a moving part's glass is drawn with it, solid), the solid ones, or the glass.</summary>
     private enum Glass : byte { All, Solid, Only }
 
@@ -444,6 +449,7 @@ public static partial class ConstructRender
     private static int AddLook(Construct c, int i, DesignParts.Look l, float[] pos, float[] nor, uint[] col, int at, int n, Glass which = Glass.All)
     {
         ref var p = ref c.Parts[i];
+        var skin = which != Glass.Only && DesignParts.IsBand(p.D); // (the hull's skin and cladding: the reentry glow's, SkinAlpha)
         c.RestPose(p.Seg, out var sq, out var st);
         var q = sq * Rot24.Quat(p.Rot);
         var t = st + Vector3.Transform(p.Pos, sq);
@@ -456,6 +462,8 @@ public static partial class ConstructRender
             (pos[at * 3], pos[at * 3 + 1], pos[at * 3 + 2]) = (w.X, w.Y, w.Z);
             (nor[at * 3], nor[at * 3 + 1], nor[at * 3 + 2]) = (m.X, m.Y, m.Z);
             col[at] = which == Glass.All ? l.Colour[v] | 0xff000000u : l.Colour[v]; // (glass drawn with the solid parts is solid)
+            if (skin && col[at] >> 24 == 0xff)
+                col[at] = (col[at] & 0xffffffu) | SkinAlpha << 24;
             at++;
         }
         return at;
