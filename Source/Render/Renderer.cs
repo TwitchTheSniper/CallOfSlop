@@ -182,8 +182,9 @@ public sealed unsafe partial class Renderer
                                    mix(mix(HH(vec3(0, 0, 1)), HH(vec3(1, 0, 1)), qf.x), mix(HH(vec3(0, 1, 1)), HH(vec3(1, 1, 1)), qf.x), qf.y), qf.z);
                 #undef HH
                 float flick = 0.9 + 0.1 * sin(uHeatF.w * 11.0 + streak * 6.2832);
-                float g = k * k * (0.35 + 1.1 * streak * streak) * flick;
-                col += mix(vec3(1.0, 0.16, 0.03), vec3(1.0, 0.62, 0.3), k) * (g * 2.5);
+                float s4 = streak * streak;
+                float g = k * k * (0.3 + 2.6 * s4 * s4) * flick; // (a dull glow all over, bright thin streaks through it)
+                col += mix(vec3(1.0, 0.16, 0.03), vec3(1.0, 0.62, 0.3), k) * (g * 3.0);
                 if (g > 0.25)
                     outA = uGlowAlpha;
             }
