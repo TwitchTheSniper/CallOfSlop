@@ -493,6 +493,7 @@ public sealed unsafe partial class Renderer
             Native.glUniform3f(_locCam, CameraPosition.X, CameraPosition.Y, CameraPosition.Z);
         }
         Native.glUniform3f(_locOrigin, origin.X, origin.Y, origin.Z);
+        LightGrid.NoteCamera(CameraPosition, view, proj); // (the dynamic lights' clusters are made for the camera of the world pass that follows)
     }
 
     /// <summary>The render origin of the last <see cref="SetCameraAt"/> (zero: none).</summary>

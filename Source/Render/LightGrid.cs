@@ -33,15 +33,35 @@ public static unsafe class LightGrid
     public const uint Binding = 7;
 
     /// <summary>
-    /// The most dynamic lights (muzzle flashes, blasts, construct lamps: ConstructLamps.cs) a frame takes; more are dropped.
-    /// The shader's arrays take their size from <see cref="MaxDynamicGlsl"/>, which must say the same number.
+    /// The most dynamic lights (muzzle flashes, blasts, construct lamps: ConstructLamps.cs) a frame takes; more are dropped. They go
+    /// to the GPU in a storage buffer (<see cref="LightsBinding"/>, 64 bytes a light) and a compute pass sorts them into clusters of the
+    /// view (<see cref="ClusterX"/> x <see cref="ClusterY"/> x <see cref="ClusterZ"/>), so a pixel loops over only the lights whose
+    /// range reaches its cluster (Lighting.Glsl's <c>LitList</c>; docs/render/OPENGL46.md "Clustered lights").
     /// </summary>
     /// (32, Karl 2026-11-21: with 12, a ship room's far end went dark or lit by where you stood, a Zero Day deck having 30 lamps
-    /// in reach. A pixel pays only for the lights within their range of it, so more lights cost little where they don't reach.)
-    public const int MaxDynamic = 32;
+    /// in reach. 1,024 from 2026-11-29, with the clusters: step 1 of the OpenGL 4.6 plan.)
+    public const int MaxDynamic = 1024;
 
-    /// <summary>Is the shader's block the same size as <see cref="FrameBlock"/> (its arrays sized <see cref="MaxDynamic"/>)? Checked when the block is made.</summary>
-    public static bool ShaderAgrees => Lighting.Glsl.Contains($"uDynPos[{MaxDynamic}]", StringComparison.Ordinal) && Lighting.Glsl.Contains($"uDynCol[{MaxDynamic}]", StringComparison.Ordinal) && Lighting.Glsl.Contains($"uDynSpot[{MaxDynamic}]", StringComparison.Ordinal) && Lighting.Glsl.Contains($"uDynLine[{MaxDynamic}]", StringComparison.Ordinal);
+    /// <summary>The most of them that are shadowed (LampShadows.cs: a slot each, six cube faces) and that cast beams (LampBeams.cs).</summary>
+    public const int MaxShadowed = 32;
+
+    /// <summary>The storage buffer bindings of the lights and the clusters (the particles take 1 to 4, the materials 6).</summary>
+    public const uint LightsBinding = 5, ClustersBinding = 7;
+
+    /// <summary>The clusters: tiles across, tiles down and depth slices (by the log of the depth, from <see cref="ClusterNear"/> to <see cref="ClusterFar"/>; the last slice runs on).</summary>
+    public const int ClusterX = 16, ClusterY = 9, ClusterZ = 24, Clusters = ClusterX * ClusterY * ClusterZ;
+
+    /// <summary>The most lights one cluster lists (the lights are in rank order, so the least wanted are the ones left out).</summary>
+    public const int ClusterSlots = 64;
+
+    /// <summary>The depths (m) the slices are spread over.</summary>
+    public const float ClusterNear = 0.5f, ClusterFar = 200f;
+
+    /// <summary>
+    /// The lights a pixel loops over when the clusters can't be used: no compute pass, an orthographic view, or a pixel outside the
+    /// view the clusters were made for (a pass with its own camera drawn after the world's).
+    /// </summary>
+    public const int PlainMost = 64;
 
     /// <summary>The dark interiors' lookups (RoomShade.cs), one mat4 each, as the std140 array lays them out.</summary>
     [System.Runtime.CompilerServices.InlineArray(RoomShade.Layers)]
@@ -53,13 +73,6 @@ public static unsafe class LightGrid
     /// <summary>The lamp shadows' turns (LampShadows.cs), three rows a slot, one vec4 each, as the std140 array lays them out.</summary>
     [System.Runtime.CompilerServices.InlineArray(LampShadows.MaxSlots * 3)]
     public struct LampRowArray
-    {
-        private Vector4 _first;
-    }
-
-    /// <summary>The block's dynamic lights, one vec4 each, as the std140 array lays them out.</summary>
-    [System.Runtime.CompilerServices.InlineArray(MaxDynamic)]
-    public struct DynArray
     {
         private Vector4 _first;
     }
@@ -76,7 +89,7 @@ public static unsafe class LightGrid
     /// <summary>Settings > Video > Dynamic lights (muzzle flashes and blasts light lit maps, at most <see cref="MaxDynamic"/>).</summary>
     public static bool DynamicEnabled = true;
 
-    /// <summary>The LitFrame block as std140 lays it out: 6 vec4s, then the dynamic lights, the materials setting, the sun shadow map and the key light.</summary>
+    /// <summary>The LitFrame block as std140 lays it out: 6 vec4s, then the dynamic lights' clusters, the materials setting, the sun shadow map and the key light.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct FrameBlock
     {
@@ -86,10 +99,9 @@ public static unsafe class LightGrid
         public Vector4 ProbeA;  // probe: light rgb, flicker share
         public Vector4 ProbeB;  // probe: direction (view space), ambient
         public Vector4 ProbeC;  // probe: sun, flicker phasor x, y, pace (as stored: LightFlicker)
-        public DynArray Dyn;  // dynamic lights: position, range
-        public DynArray DynC; // colour * intensity
-        public DynArray DynS; // a spot's direction (unit) and the cosine of its half angle; w under -1: all round (ConstructLamps' cones); w over 1: a strip, xyz its face
-        public DynArray DynL; // a strip's half length along it (xyz; zero: a point)
+        public Matrix4x4 ClusterView; // the view the clusters were made for (its turn alone is read: world less ClusterEye to view)
+        public Vector4 ClusterEye;    // xyz: its eye; w: slices / log(ClusterFar / ClusterNear)
+        public Vector4 ClusterQ;      // x: 1 while the clusters are live; y, z: the tangents of the half view across and up; w: ClusterNear
         public Vector4 Surf;    // x: the materials setting (Surfaces.cs); z: edge bevels on; w: material contrast on
         public Matrix4x4 ShadowVP; // world (less ShadowC) to the sun shadow map's u, v and stored depth (SunShadows.cs)
         public Vector4 ShadowC;   // xyz: the map's centre; w: the normal offset (m)
@@ -121,7 +133,29 @@ public static unsafe class LightGrid
     private static bool _shadowSent, _roomSent, _lampSent;
 
     private static FrameBlock _block;
+    // (the lights as they go to the storage buffer: position and range, colour and shadow slot + 1, spot or strip face, a strip's half length)
     private static readonly Vector4[] DynPos = new Vector4[MaxDynamic], DynCol = new Vector4[MaxDynamic], DynSpot = new Vector4[MaxDynamic], DynLine = new Vector4[MaxDynamic];
+
+    // (the lights' storage ring, the clusters' buffer and the pass that fills it; the camera they are made for, noted by Renderer.SetCameraAt)
+    private static StreamRing? _lights;
+    private static GlBuffer _clusters;
+    private static GlCompute? _binner;
+    private static bool _lightsBroken;
+    private static int _lightAlign = 1; // (a bound range starts on a multiple of this many lights: GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT / 64)
+    private static int _locView = -1, _locEye = -1, _locQ = -1;
+    private static Matrix4x4 _camView;
+    private static Vector3 _camEye;
+    private static Vector2 _camTan;
+    private static bool _camPerspective;
+
+    /// <summary>--no-light-clusters: every pixel loops over the first <see cref="PlainMost"/> lights (a before for the clusters' cost).</summary>
+    public static bool ClustersForcedOff;
+
+    /// <summary>Cluster passes run since start.</summary>
+    public static long ClusterPasses;
+
+    /// <summary>The lights the last world pass sent (0: none).</summary>
+    public static int LastSent;
 
     /// <summary>A light that shines all round (<see cref="FrameBlock.DynS"/>'s w).</summary>
     private static readonly Vector4 AllRound = new(0f, 0f, 0f, -2f);
@@ -168,12 +202,18 @@ public static unsafe class LightGrid
         }
     }
 
+    /// <summary>Do Lighting.Glsl and the clusters' pass take the cluster sizes this class makes? Checked when the block is made.</summary>
+    public static bool ShaderAgrees => Lighting.Glsl.Contains($"uClusterN[{Clusters}]", StringComparison.Ordinal) && Lighting.Glsl.Contains($"const int ClusterSlots = {ClusterSlots};", StringComparison.Ordinal)
+        && Lighting.Glsl.Contains($"const int PlainMost = {PlainMost};", StringComparison.Ordinal) && BinSrc.Contains($"uClusterN[{Clusters}]", StringComparison.Ordinal)
+        && BinSrc.Contains($"const uint Slots = {ClusterSlots}u;", StringComparison.Ordinal) && BinSrc.Contains($"local_size_x = {ClusterX}, local_size_y = {ClusterY},", StringComparison.Ordinal)
+        && BinSrc.Contains($"z == {ClusterZ - 1}u", StringComparison.Ordinal);
+
     private static bool Init()
     {
         if (_ready || _broken)
             return _ready;
         if (!ShaderAgrees)
-            throw new InvalidOperationException($"LightGrid.MaxDynamic is {MaxDynamic} but Lighting.Glsl's uDynPos/uDynCol arrays are another size: change both");
+            throw new InvalidOperationException("LightGrid's cluster sizes and Lighting.Glsl's (or the clusters' pass) are not the same: change both");
         try
         {
             _ubo = GenBuffer();
@@ -320,9 +360,167 @@ public static unsafe class LightGrid
         Fill(ref _block, bake, time, DynamicEnabled ? _dynCount : 0, DynPos, DynCol, DynSpot, DynLine);
         if (DebugView > 0 && bake != null)
             _block.Mode.X = DebugView;
+        _block.ClusterQ = Vector4.Zero;
+        var n = (int)_block.Mode.W;
+        if (n > 0 && !SendLights(n))
+        {
+            _block.Mode.W = 0f; // (no storage buffer: no dynamic lights, as with the setting off)
+            if (_block.Mode.X > 4.5f)
+                _block.Mode = Vector4.Zero;
+            n = 0;
+        }
+        LastSent = n;
         _dynCount = 0;
         Send();
     }
+
+    /// <summary>The camera the next world pass's clusters are made for (Renderer.SetCameraAt: the world's view, the GPU projection, the eye).</summary>
+    public static void NoteCamera(Vector3 eye, Matrix4x4 view, Matrix4x4 proj)
+    {
+        _camEye = eye;
+        _camView = view;
+        _camPerspective = proj.M34 != 0f && proj.M11 != 0f && proj.M22 != 0f;
+        _camTan = _camPerspective ? new Vector2(1f / MathF.Abs(proj.M11), 1f / MathF.Abs(proj.M22)) : default;
+    }
+
+    /// <summary>
+    /// Writes this frame's <paramref name="n"/> lights into the storage ring, binds them at <see cref="LightsBinding"/> and, with a
+    /// perspective camera, runs the pass that lists each cluster's lights (a work group per depth slice, an invocation per cluster).
+    /// False when there is no storage buffer at all.
+    /// </summary>
+    private static bool SendLights(int n)
+    {
+        if (_lights == null && !MakeLights())
+            return false;
+        var ring = _lights!;
+        var v = (Vector4*)ring.Reserve(n + _lightAlign - 1, out var first);
+        var start = (first + _lightAlign - 1) / _lightAlign * _lightAlign; // (a bound range starts on the driver's alignment)
+        v += (start - first) * 4;
+        for (var i = 0; i < n; i++)
+        {
+            v[0] = DynPos[i];
+            v[1] = DynCol[i];
+            v[2] = DynSpot[i];
+            v[3] = DynLine[i];
+            v += 4;
+        }
+        Native.glBindBufferRange(GL_SHADER_STORAGE_BUFFER, LightsBinding, ring.Buffer, (nint)((long)start * 64), (nint)((long)n * 64));
+        Native.glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ClustersBinding, _clusters);
+        if (_binner == null || !_camPerspective || ClustersForcedOff)
+            return true; // (every pixel loops over the first PlainMost)
+        int bound;
+        Native.glGetIntegerv(GL_CURRENT_PROGRAM, &bound);
+        var prog = _binner.Program;
+        var view = _camView;
+        var k = ClusterZ / MathF.Log(ClusterFar / ClusterNear);
+        Native.glProgramUniformMatrix4fv(prog, _locView, 1, false, &view.M11);
+        Native.glProgramUniform4f(prog, _locEye, _camEye.X, _camEye.Y, _camEye.Z, n);
+        Native.glProgramUniform4f(prog, _locQ, _camTan.X, _camTan.Y, ClusterNear, k);
+        _binner.Dispatch(1, 1, ClusterZ);
+        Native.glMemoryBarrier((GlBitfield)GL_SHADER_STORAGE_BARRIER_BIT); // (the lit passes read what it wrote)
+        Native.glUseProgram(new GlProgram((uint)bound));
+        _block.ClusterView = view;
+        _block.ClusterEye = new Vector4(_camEye, k);
+        _block.ClusterQ = new Vector4(1f, _camTan.X, _camTan.Y, ClusterNear);
+        ClusterPasses++;
+        return true;
+    }
+
+    private static bool MakeLights()
+    {
+        if (_lightsBroken)
+            return false;
+        try
+        {
+            int align;
+            Native.glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &align);
+            _lightAlign = Math.Max(1, (align + 63) / 64);
+            _lights = new StreamRing(64, 256, "LightGrid.lights");
+            GlBuffer b;
+            Native.glCreateBuffers(1, &b);
+            Native.glNamedBufferStorage(b, (nint)((long)Clusters * (1 + ClusterSlots) * sizeof(uint)), null, 0);
+            GlDebug.Label(GL_BUFFER, b.Id, "LightGrid.clusters");
+            _clusters = b;
+            _binner = GlCompute.Create(BinSrc, "LightGrid.bin");
+            if (_binner != null)
+            {
+                var prog = _binner.Program;
+                fixed (byte* a = "uCView\0"u8)
+                    _locView = Native.glGetUniformLocation(prog, a);
+                fixed (byte* a = "uCEye\0"u8)
+                    _locEye = Native.glGetUniformLocation(prog, a);
+                fixed (byte* a = "uCQ\0"u8)
+                    _locQ = Native.glGetUniformLocation(prog, a);
+            }
+            Console.WriteLine($"[lighting] dynamic lights in a storage buffer (binding {LightsBinding}, up to {MaxDynamic}); clusters {ClusterX} x {ClusterY} x {ClusterZ} "
+                + (_binner != null ? "on" : $"OFF (their pass did not build: every pixel loops over the first {PlainMost})") + $"; offset alignment {align} B, GL error 0x{GlDebug.Error():x}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _lightsBroken = true;
+            _lights = null;
+            Console.WriteLine($"[lighting] dynamic lights unavailable: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The clusters' pass: a work group per depth slice, an invocation per tile of it. The group loads the lights a batch at a time
+    /// (turned into view space, each a sphere of its range plus a strip's half length) and each invocation keeps those that reach its
+    /// cluster's box, in rank order, up to <see cref="ClusterSlots"/>. The last slice runs on past <see cref="ClusterFar"/>.
+    /// </summary>
+    private const string BinSrc = """
+        #version 460 core
+        layout(local_size_x = 16, local_size_y = 9, local_size_z = 1) in;
+        layout(std430, binding = 5) readonly buffer LitLights { vec4 uLights[]; };
+        layout(std430, binding = 7) writeonly buffer LitClusters { uint uClusterN[3456]; uint uClusterI[]; };
+        uniform mat4 uCView; // the world's view (its turn alone: world less the eye to view space)
+        uniform vec4 uCEye;  // xyz: the eye; w: the lights
+        uniform vec4 uCQ;    // x, y: the tangents of the half view across and up; z: the near slice's depth; w: slices / log(far / near)
+        const uint Slots = 64u;
+        const uint Group = 144u;
+        shared vec4 sL[144];
+        void main()
+        {
+            uvec2 t = gl_LocalInvocationID.xy;
+            uint z = gl_WorkGroupID.z;
+            uint idx = t.x + t.y * 16u + z * 144u;
+            float z0 = z == 0u ? 0.0 : uCQ.z * exp(float(z) / uCQ.w);
+            float z1 = z == 23u ? 1.0e7 : uCQ.z * exp(float(z + 1u) / uCQ.w);
+            vec2 a0 = (vec2(t) / vec2(16.0, 9.0) * 2.0 - 1.0) * uCQ.xy;
+            vec2 a1 = (vec2(t + 1u) / vec2(16.0, 9.0) * 2.0 - 1.0) * uCQ.xy;
+            vec3 lo = vec3(min(a0 * z0, a0 * z1), z0);
+            vec3 hi = vec3(max(a1 * z0, a1 * z1), z1);
+            uint n = uint(uCEye.w + 0.5);
+            uint count = 0u;
+            for (uint b = 0u; b < n; b += Group)
+            {
+                uint li = b + gl_LocalInvocationIndex;
+                if (li < n)
+                {
+                    vec4 pr = uLights[li * 4u];
+                    vec3 v = mat3(uCView) * (pr.xyz - uCEye.xyz);
+                    float r = pr.w * 1.02 + length(uLights[li * 4u + 3u].xyz) + 0.05;
+                    sL[gl_LocalInvocationIndex] = vec4(v.x, v.y, -v.z, r);
+                }
+                barrier();
+                uint m = min(Group, n - b);
+                for (uint k = 0u; k < m; k++)
+                {
+                    vec4 s = sL[k];
+                    vec3 d = clamp(s.xyz, lo, hi) - s.xyz;
+                    if (dot(d, d) <= s.w * s.w && count < Slots)
+                    {
+                        uClusterI[idx * Slots + count] = b + k;
+                        count++;
+                    }
+                }
+                barrier();
+            }
+            uClusterN[idx] = count;
+        }
+        """;
 
     /// <summary>The first-person gun (drawn in camera space): the grid sampled once at the eye, its direction turned into view space (mode 2).</summary>
     public static void BeginViewModel(Map map, Vector3 eye, Matrix4x4 view, double time)
@@ -419,7 +617,7 @@ public static unsafe class LightGrid
     /// <summary>The same up and down (taller cells: a floor reads the air a little over half a cell above it).</summary>
     public static float NormalOffsetY(LightBake bake) => bake.CellY * LightBake.NormalNudge;
 
-    /// <summary>Fills the world pass's block (no GL: the self-test runs it; no allocation).</summary>
+    /// <summary>Fills the world pass's block (no GL: the self-test runs it; no allocation). The lights themselves go to the storage buffer (<see cref="SendLights"/>).</summary>
     public static void Fill(ref FrameBlock b, LightBake? bake, double time, int dynamic, Vector4[] dynPos, Vector4[] dynCol, Vector4[]? dynSpot = null, Vector4[]? dynLine = null)
     {
         var n = Math.Min(dynamic, MaxDynamic);
@@ -435,13 +633,6 @@ public static unsafe class LightGrid
             b.Mode = new Vector4(1f, PropAnim.ShaderTime(time), NormalOffset(bake), n);
             b.Origin = new Vector4(bake.Origin, NormalOffsetY(bake));
             b.Scale = new Vector4(1f / (bake.NX * bake.Cell), 1f / (bake.NY * bake.CellY), 1f / (bake.NZ * bake.Cell), 0f);
-        }
-        for (var i = 0; i < MaxDynamic; i++)
-        {
-            b.Dyn[i] = i < n ? dynPos[i] : default;
-            b.DynC[i] = i < n ? dynCol[i] : default;
-            b.DynS[i] = i < n && dynSpot != null ? dynSpot[i] : AllRound;
-            b.DynL[i] = i < n && dynLine != null ? dynLine[i] : default;
         }
     }
 

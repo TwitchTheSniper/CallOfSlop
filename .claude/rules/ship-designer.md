@@ -52,7 +52,7 @@ date, what went wrong, why, the rule. Older Ship Designer lessons are in `constr
     reading of the code (PR 736: "the game already covers this") and never saw it on his PC. A lighting fault is fixed when a picture
     from the game at the spot he named shows it gone, not when the code looks right; a stray light is traced to the lamp that makes it
     (which element, which part) before anything is changed. Known suspects for "not the whole bar": a strip lamp's cube shadow is cast
-    from its middle point (`LampShadows`), so its lit shape is still a point's; only the 32 nearest lamps light (`LightGrid.MaxDynamic`),
+    from its middle point (`LampShadows`), so its lit shape is still a point's; only the nearest lamps light (`ConstructLamps.LampsLit`, 32 until 2026-11-29),
     so a long bar's far segments drop out; and a bar's lamps stop at `MaxBarLamps`. A bar's light is a row of 1.8 m lamps
     (`ConstructLamps.StripSpacing`, `DesignLightBars.Lamps`), each lit from its nearest point since PR 736, made apart from its glow
     mesh, so changing a bar's glow or material never changes how its light falls.

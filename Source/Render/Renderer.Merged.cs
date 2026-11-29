@@ -31,7 +31,7 @@ public sealed unsafe partial class Renderer
         internal GlVertexArray Vao;
         internal GlBuffer XformVbo, LookVbo;
         internal int XformCap, LookCap; // bytes allocated
-        internal int PointedAt = -1; // the slot the instance attributes start at now
+        internal int PointedAt = -1; // the slot the instance attributes start at now (0 once pointed: each group is drawn with its base instance)
         public int Slots;
 
         /// <summary>The slots by shape: group k is <see cref="GroupCount"/>[k] slots of shape <see cref="GroupShape"/>[k] from slot <see cref="GroupFirst"/>[k].</summary>
@@ -251,6 +251,7 @@ public sealed unsafe partial class Renderer
             EnableVertexAttribArray(a);
             Native.glVertexAttribDivisor(a, 1);
         }
+        Native.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, CubeElements()); // (the VAO keeps it: a cube group is drawn indexed)
         m.PointedAt = -1;
         GlDebug.Label(GL_VERTEX_ARRAY, m.Vao.Id, "Renderer.merged");
         GlDebug.Label(GL_BUFFER, m.XformVbo.Id, "Renderer.mergedXform");
@@ -280,6 +281,58 @@ public sealed unsafe partial class Renderer
             FillArray(m.LookVbo, ref m.LookCap, p, slots * MergeLookFloats * sizeof(float));
         Native.glBindBuffer(GL_ARRAY_BUFFER, _vbo);
         m.PointedAt = -1;
+    }
+
+    /// <summary>
+    /// Merged draws without re-pointing the attributes per group (2026-11-29, step 2 of the OpenGL 4.6 plan): the attributes point at
+    /// slot 0 once and each group is drawn from its first slot with a base instance, and a cube group indexed (24 vertices shaded
+    /// instead of 36). <c>--merged-repoint</c> turns it off, for the before and after of <c>--gl-bench</c>.
+    /// </summary>
+    public static bool MergedBaseInstance = true;
+
+    private GlBuffer _cubeElements;
+
+    /// <summary>
+    /// The box buffer's cube (its first 36 vertices, six a face as a, b, d, a, d, e) as 36 indices into its 24 different vertices: the
+    /// GPU shades each corner of a face once and reuses it for the second triangle.
+    /// </summary>
+    private GlBuffer CubeElements()
+    {
+        if (_cubeElements.Id != 0)
+            return _cubeElements;
+        var idx = stackalloc ushort[36];
+        for (var f = 0; f < 6; f++)
+        {
+            var b = (ushort)(f * 6);
+            (idx[f * 6], idx[f * 6 + 1], idx[f * 6 + 2], idx[f * 6 + 3], idx[f * 6 + 4], idx[f * 6 + 5]) = (b, (ushort)(b + 1), (ushort)(b + 2), b, (ushort)(b + 2), (ushort)(b + 5));
+        }
+        GlBuffer e;
+        Native.glCreateBuffers(1, &e);
+        Native.glNamedBufferStorage(e, 36 * sizeof(ushort), idx, 0);
+        GlDebug.Label(GL_BUFFER, e.Id, "Renderer.cubeElements");
+        _cubeElements = e;
+        return e;
+    }
+
+    /// <summary>
+    /// Draws <paramref name="instances"/> slots of a group from slot <paramref name="slot"/>: a <paramref name="cube"/> (shape 0, a sheet) or
+    /// <paramref name="count"/> vertices from <paramref name="first"/> of the box buffer (bound VAO).
+    /// </summary>
+    private static void MergedInstances(MergedMesh m, bool cube, int first, int count, int instances, int slot)
+    {
+        if (!MergedBaseInstance)
+        {
+            if (m.PointedAt != slot)
+                PointMerged(m, slot);
+            Native.glDrawArraysInstanced(GL_TRIANGLES, cube ? 0 : first, cube ? 36 : count, instances);
+            return;
+        }
+        if (m.PointedAt != 0)
+            PointMerged(m, 0);
+        if (cube)
+            Native.glDrawElementsInstancedBaseInstance(GL_TRIANGLES, 36, GL_UNSIGNED_SHORT, null, instances, (uint)slot);
+        else
+            Native.glDrawArraysInstancedBaseInstance(GL_TRIANGLES, first, count, instances, (uint)slot);
     }
 
     /// <summary>Points the instance attributes at slot <paramref name="first"/> (bound VAO).</summary>
@@ -344,23 +397,22 @@ public sealed unsafe partial class Renderer
         {
             var shape = m.GroupShape[g];
             int first, count;
+            var cube = false;
             if (shape == SheetShape)
             {
                 if (SheetsApart)
                     continue; // (the main view draws its floor sheets textured, after: DrawSheets)
-                (first, count) = (0, 36); // (a shadow or other pass: a sheet is a plain box)
+                (first, count, cube) = (0, 36, true); // (a shadow or other pass: a sheet is a plain box)
             }
             else if (shape == 0)
-                (first, count) = (0, 36);
+                (first, count, cube) = (0, 36, true);
             else if (!ShapeRange(shape, out first, out count))
                 continue;
             var instances = all ? m.GroupCount[g] : m.GroupClassEnd[g * m.ClassCount + Math.Max(0, detail)];
             if (instances <= 0)
                 continue; // (a far chunk's group of small boxes: none drawn)
-            if (m.PointedAt != m.GroupFirst[g])
-                PointMerged(m, m.GroupFirst[g]);
             PerfCounters.Draw(count, instances);
-            Native.glDrawArraysInstanced(GL_TRIANGLES, first, count, instances);
+            MergedInstances(m, cube, first, count, instances, m.GroupFirst[g]);
             MergedDraws++;
             slots += instances;
         }

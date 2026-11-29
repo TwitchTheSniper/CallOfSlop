@@ -44,6 +44,22 @@ checks each takes the prelude and has no `GL46` branch left, and checks the expe
 - **GPU particles** (`Source/Render/Fx`, docs/render/MATERIALS.md "Effects"): a storage buffer pool stepped by compute
   shaders, births through a persistent `StreamRing`, one `glDrawArraysIndirect`. The CPU pool the 4.1 path used is gone.
 - **The material table** (`SurfaceGpu`) is a storage buffer at binding 6.
+- **Clustered lights** (`LightGrid.SendLights`, 2026-11-29): the frame's dynamic lights (up to 1,024; muzzle flashes,
+  blasts, construct lamps) go into a storage buffer at binding 5, four vec4s a light, through a `StreamRing`. A compute
+  pass (`LightGrid.BinSrc`) sorts them into 16 x 9 x 24 clusters of the world pass's view (depth slices by the log of
+  the linear view depth, 0.5 to 200 m, the last running on), up to 64 lights a cluster in the order they were added
+  (their rank), into a buffer at binding 7, then `glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT)`. A pixel finds its
+  cluster with the camera the clusters were made for (`LitList` in `Lighting.Glsl`) and loops over that list alone; a
+  pixel outside that view (a pass with its own camera), an orthographic view or no compute pass loop over the first 64.
+  `ConstructLamps` still picks which lamps light (the rooms the eye sees first): up to `LampsLit` (128), the first 32
+  shadowed (`LightGrid.MaxShadowed`, a `LampShadows` slot each) and the rest only while the eye sees them, since their
+  light goes through walls. `--no-light-clusters` turns the clusters off (the before for a timing).
+- **Base-instance merged draws** (`Renderer.MergedInstances`, 2026-11-29): a merged mesh's instance attributes point at
+  slot 0 once and each shape group is drawn from its first slot with a base instance; a cube group is drawn indexed
+  (36 indices into the cube's 24 different vertices). `--merged-repoint` draws as before (the attributes re-pointed per
+  group, 36 vertices a cube).
+- **`StreamRing` grows safely mid-frame**: the buffer it grew out of stays mapped for three frames, so a pointer handed
+  out before the grow (or a worker still writing through one) stays good.
 - **Reversed float depth** (`glClipControl`, docs/render/DEPTH.md), unless `--gl-no=revz`.
 - **Conservative occlusion queries** for merged construct chunks (`GL_ANY_SAMPLES_PASSED_CONSERVATIVE`).
 - **DSA** for `StreamRing`'s buffer (`glCreateBuffers` / `glNamedBufferStorage`).
@@ -67,7 +83,7 @@ fails, logged), `BindStorage` binds an SSBO, `Dispatch` runs it and `Barrier` ma
 vertex fetch, indirect command or read-back. `--gl-bench` runs `GlCompute.SelfCheck` first (a kernel that doubles 256
 floats, read back: `[glbench] compute self-check: ok`). The particles use it. Where else it can go, now with no
 fallback to keep: GPU culling that writes its own indirect commands (`glMultiDrawElementsIndirectCount`), skinning,
-the ship light bake (`ShipLightBake.cs`, today traced on worker threads), clustered light lists.
+the ship light bake (`ShipLightBake.cs`, today traced on worker threads). Clustered light lists use it (above).
 
 ## Measuring: `--gl-bench`
 
@@ -79,7 +95,9 @@ configurations taking turns frame by frame, and the log gets per configuration t
 frame, the median frame time with `glFinish`, the median GPU time, the prop draw calls and a per-pass CPU/GPU split.
 It uses a throwaway save copy, no debug context and vsync off. `--bench-size 320x180` keeps the pixels cheap so
 submission shows. The numbers measured in the agent container (llvmpipe, software GL) are CPU numbers and say nothing
-about a real driver; draw-call counts and pictures are what they are good for.
+about a real driver; draw-call counts and pictures are what they are good for. With constructs (`--bench-bp "Zero Day
+Works"`) the configurations also take in "no base instance"; `--bench-gl46` runs only "all on", "no base instance" and
+"no light clusters" (the plan's gates).
 
 ## Testing
 

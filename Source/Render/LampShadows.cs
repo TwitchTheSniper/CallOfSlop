@@ -26,8 +26,8 @@ public static unsafe class LampShadows
 {
     public const int Unit = 22;
 
-    /// <summary>Most slots (one lamp each): every dynamic light could be a lamp.</summary>
-    public const int MaxSlots = LightGrid.MaxDynamic;
+    /// <summary>Most slots (one lamp each): the first <see cref="LightGrid.MaxShadowed"/> lamps lit (ConstructLamps keeps an unshadowed lamp past them to the ones the eye sees).</summary>
+    public const int MaxSlots = LightGrid.MaxShadowed;
 
     /// <summary>The setting (Video: Lamp shadows Low off, Medium, High); <see cref="ForcedOff"/>: --no-lamp-shadows.</summary>
     public static bool On = true, ForcedOff;

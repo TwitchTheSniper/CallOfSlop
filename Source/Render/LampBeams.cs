@@ -15,7 +15,7 @@ namespace CallOfSlop;
 public static unsafe class LampBeams
 {
     /// <summary>Beams a frame at most (every dynamic light could be a spot lamp).</summary>
-    public const int Max = LightGrid.MaxDynamic;
+    public const int Max = LightGrid.MaxShadowed;
 
     /// <summary>How far down its range a beam is drawn (the rest of its light is on the floor, not in the air).</summary>
     public const float LengthShare = 0.6f;
