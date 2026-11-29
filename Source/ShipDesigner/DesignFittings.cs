@@ -241,9 +241,9 @@ public static class DesignFittings
         var off = Math.Min(Math.Abs(w.O[0] - cx), Math.Abs(w.O[0]));
         if (off > TowOff)
             c.Issues.Add(new("warn", $"{p.Kind} is {off:0.0} m off the keel and the centreline: a tow pulls the ship round. Press Centre to put it there", $"piece:{p.Id}",
-                DesignFixes.Op("centrePiece", ("id", p.Id)), "Centre it"));
+                DesignFixes.Op("centrePiece", ("id", p.Id), ("single", true)), "Centre it"));
         else if (p.Mirror || (p.Pair && h.Copies == 2 && Math.Abs(w.O[0]) > TowOff))
             c.Issues.Add(new("warn", $"{p.Kind} is mirrored: a ship tows from one point on its centreline", $"piece:{p.Id}",
-                p.Mirror ? DesignFixes.Op("centrePiece", ("id", p.Id)) : DesignFixes.Op("setPiece", ("id", p.Id), ("pair", false)), p.Mirror ? "Centre it" : "Make it one"));
+                p.Mirror ? DesignFixes.Op("centrePiece", ("id", p.Id), ("single", true)) : DesignFixes.Op("setPiece", ("id", p.Id), ("pair", false)), p.Mirror ? "Centre it" : "Make it one"));
     }
 }

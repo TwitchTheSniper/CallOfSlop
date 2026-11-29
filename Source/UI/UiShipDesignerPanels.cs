@@ -2072,7 +2072,7 @@ public sealed partial class Ui
         if (issues.Count == 0)
             ImGuiSafe.TextColoredWrapped(SdGood, "Every room fits, every socket opens into a room, and every room can be reached.");
         // Automatic fixes (ShipDesigner/DesignFixes.cs): a button on each problem that has a safe one, and Fix all; each is one undo step.
-        var fixable = issues.Count(i => Str(i, "fix").Length > 0);
+        var fixable = issues.Count(i => Str(i, "fix").Length > 0 && !B(i, "fixOne")); // (a fix that adds a room or a connector: its own button only)
         if (fixable > 0 && ImGui.Button($"Fix all ({fixable})##sdfixall"))
         {
             var was = issues.Count;
@@ -2138,7 +2138,7 @@ public sealed partial class Ui
                 var k = seen.GetValueOrDefault(key);
                 seen[key] = k + 1;
                 ImGui.Indent();
-                var hit = ImGui.SmallButton($"{label}##sdfix{n}");
+                var hit = ImGui.SmallButton($"{label.Replace("#", "")}##sdfix{n}"); // (a room's name may hold ImGui's ## id mark)
                 if (ImGui.IsItemHovered())
                     ImGuiSafe.SetTooltip("Fix this automatically (undo takes it back).");
                 ImGui.Unindent();

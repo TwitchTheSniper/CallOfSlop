@@ -373,7 +373,7 @@ public static class DesignHangar
             if (Math.Max(dx * p.Hole - ex, dz * p.Hole - ez) > 1e-6)
             {
                 // The fix: the door taken down (in the half-metre steps the door's fields keep) to the side it is in, when it can be.
-                double wMax = Math.Floor((Vertical(w) == 0 ? ez : ex) / p.Hole * 2 + 1e-6) / 2, hMax = Math.Floor((Vertical(w) == 0 ? ex : ez) / p.Hole * 2 + 1e-6) / 2;
+                double wMax = Math.Floor((Vertical(w) == 0 ? ez : ex) / p.Hole * 2 + 1e-9) / 2, hMax = Math.Floor((Vertical(w) == 0 ? ex : ez) / p.Hole * 2 + 1e-9) / 2;
                 var fits = !p.BayMatch && wMax >= DoorMinW && hMax >= DoorMinH;
                 c.Issues.Add(new("warn", $"{p.Kind}'s door ({p.BayDoorW:0.#} x {p.BayDoorH:0.#} m) is bigger than the bay's side it is in ({(Vertical(w) == 0 ? ez : ex):0.#} x {(Vertical(w) == 0 ? ex : ez):0.#} m): make the door smaller or the bay bigger", $"piece:{p.Id}",
                     fits ? DesignFixes.Op("setPiece", ("id", p.Id), ("bayDoorW", Math.Min(p.BayDoorW, wMax)), ("bayDoorH", Math.Min(p.BayDoorH, hMax))) : "", fits ? "Fit the door to the bay" : ""));
@@ -445,7 +445,9 @@ public static class DesignHangar
             DesignScene.Issue Unlinked(string level, string text)
             {
                 var at = DesignScene.Where(h, p).O; // (where it was dropped, as Init links one)
-                var near = d.Pieces.Where(q => IsBay(q.Kind) && d.Hull(q.Hull) is not null).MinBy(q => Dist(at, DesignScene.Where(d.Hull(q.Hull)!, q).O));
+                // (a bay with no arm or cradle yet before one that has: the nearest of those)
+                var near = d.Pieces.Where(q => IsBay(q.Kind) && d.Hull(q.Hull) is not null)
+                    .OrderBy(q => d.Pieces.Any(f => f != p && IsFitting(f.Kind) && f.Link == q.Id) ? 1 : 0).ThenBy(q => Dist(at, DesignScene.Where(d.Hull(q.Hull)!, q).O)).FirstOrDefault();
                 return near is null ? new(level, text, $"piece:{p.Id}") : new(level, text, $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("link", near.Id)), "Link the nearest bay");
             }
             if (p.Link == 0)

@@ -2574,7 +2574,7 @@ function checks() {
   $("icount").textContent = S.issues.length ? `${errs} to fix, ${S.issues.length - errs} to look at` : "all clear";
   if (!S.issues.length) ul.append(el("li", { class: "good" }, "Every room fits, every socket opens into a room, and every room can be reached."));
   // Automatic fixes (DesignFixes.cs): a Fix button on each problem that has a safe one, Fix all over the list; each is one undo step.
-  const fixable = S.issues.filter(i => i.fix).length;
+  const fixable = S.issues.filter(i => i.fix && !i.fixOne).length; // (a fix that adds a room or a connector: its own button only)
   if (fixable) ul.append(el("li", { class: "fixall" }, el("button", { onclick: () => {
     const was = S.issues.length, a = cmd({ op: "fixAll" });
     const gone = was - S.issues.length;
