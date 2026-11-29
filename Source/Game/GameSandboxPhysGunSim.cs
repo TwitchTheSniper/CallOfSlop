@@ -260,7 +260,7 @@ public sealed partial class Game
         // ConstructPhysics.Integrate: the gentle damping, the limits, then the move about the centre of mass.
         var air = GravityFrames.Point != null ? ConstructPhysics.AirAt(_simFt + Vector3.Transform(worldCom, _simFq)) : 1f; // (a planetoid's air thins with height: the server's damping and limit there)
         _simVel *= air >= 1 ? 0.999f : 1 - 0.001f * air;
-        _simSpin *= 0.985f;
+        _simSpin *= ConstructPhysics.SpinKept(air);
         var top = ConstructPhysics.TopAt(air);
         if (_simVel.LengthSquared() > top * top)
             _simVel *= top / _simVel.Length();

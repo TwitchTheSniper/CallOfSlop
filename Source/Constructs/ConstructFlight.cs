@@ -49,6 +49,7 @@ public struct CStab
     public float AltIntegral;
     public float HoldAlt, HoldHead;
     public Vector3 HoldPos; // the point it holds or flies to; only the way along the ground to it counts
+    public bool Settling; // Ship keys: let go and still coasting to a stop, so HoldPos follows it until it is still (a push or a hit is flown back from)
     public Vector3 North; // what its headings are measured from: on a round world carried along with it, so a held heading is a great circle and there is no pole
     public bool AltHeld, HeadHeld, PosHeld, ApWas;
     public float AltCfg, HeadCfg; // the settings when last read: a change takes over from the pilot's nudges
@@ -1204,14 +1205,19 @@ public static partial class ConstructFlight
         var vFront = Vector3.Dot(vel, a.FlatFront);
         var vSide = Vector3.Dot(vel, a.FlatRight);
         float wantFront, wantSide;
-        if (holdPos && mode == FlightMode.Hover && pattern == FlightPattern.Ship && vel.LengthSquared() > ShipStill * ShipStill)
+        if (s.Settling && vel.LengthSquared() <= ShipStill * ShipStill)
+            s.Settling = false;
+        if (s.Settling && holdPos && mode == FlightMode.Hover && pattern == FlightPattern.Ship)
             s.HoldPos = pos; // (let go, a ship holds where it comes to rest, not where the keys were let go: on its retros it takes 60 m to stop from 37 m/s, and flew back)
         if (ask.Forward != 0 || ask.Side != 0 || !holdPos)
         {
             wantFront = ask.Forward * maxSpeed;
             wantSide = ask.Side * maxSpeed;
             if (holdPos && mode == FlightMode.Hover)
+            {
                 s.HoldPos = pos;
+                s.Settling = true;
+            }
         }
         else
         {
