@@ -1108,7 +1108,7 @@ public static partial class DesignScene
             }
             foreach (var (at, n) in Spots(d, p))
             {
-                if (d.Hulls.Any(o => o != h && (o.Cut || h.Cut) && o.Depth(at[0], at[1], at[2]) > 0.05))
+                if (p.At is null && d.Hulls.Any(o => o != h && (o.Cut || h.Cut) && o.Depth(at[0], at[1], at[2]) > 0.05)) // (a piece on a room's floor is inside, not on the skin)
                 {
                     ok = false;
                     c.Issues.Add(new("warn", $"{p.Kind} sits where the skin is cut away (inside {OtherName(d, h, at)})", $"piece:{p.Id}"));

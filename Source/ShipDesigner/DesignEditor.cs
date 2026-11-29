@@ -507,8 +507,13 @@ public sealed class DesignEditor
                 return "";
             }
             case "movePiece":
-                Attach(P(), o);
+            {
+                // Dragged on the skin: a piece put on a floor in the Plan tab goes back to its skin spot.
+                var mp = P();
+                Attach(mp, o);
+                mp.At = null;
                 return "";
+            }
             case "placeInside":
             case "moveInside":
             {
@@ -616,7 +621,17 @@ public sealed class DesignEditor
                 var p = Piece.FromJson(src.ToJson(), d.NewId());
                 p.Hull = src.Hull;
                 if (src.At is { } sa)
-                    p.At = d.Stacked ? [sa[0], sa[1] + D(o, "dz", 2), sa[2]] : [sa[0], sa[1], sa[2] + D(o, "dz", 2)]; // (along its floor; it stays in its room)
+                {
+                    // Along its floor; the other way when that leaves the room, and it takes the room it lands in.
+                    double[] Along(double dz) => d.Stacked ? [sa[0], sa[1] + dz, sa[2]] : [sa[0], sa[1], sa[2] + dz];
+                    var dz = D(o, "dz", 2);
+                    var room = DesignScene.RoomAt(d, Along(dz));
+                    if (room is null && DesignScene.RoomAt(d, Along(-dz)) is { } back)
+                        (room, dz) = (back, -dz);
+                    p.At = Along(dz);
+                    if (room is not null)
+                        p.Room = room.Id;
+                }
                 p.Z = Math.Clamp(p.Z + D(o, "dz", 2), h.Front, h.Back);
                 p.U += p.Surface == "skin" ? 0 : D(o, "dz", 2);
                 d.Pieces.Add(p);
