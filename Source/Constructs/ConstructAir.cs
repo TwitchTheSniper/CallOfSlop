@@ -10,8 +10,12 @@ public sealed record BladeStyleRow(string Id, string Label, float Push, float Po
     public float Area => (Stations[0].X + Stations[1].X + Stations[2].X + Stations[3].X) / 4;
 }
 
-/// <summary>A planetoid's air: <paramref name="Surface"/> its thickness at the ground (1: sea level's, 0: none), thinning by e every <paramref name="ScaleHeight"/> m up.</summary>
-public readonly record struct WorldAir(float Surface, float ScaleHeight);
+/// <summary>
+/// A planetoid's air: <paramref name="Surface"/> its thickness at the ground (1: sea level's, 0: none), thinning by e every
+/// <paramref name="ScaleHeight"/> m up; its fog (VolumeFog.cs): <paramref name="FogDensity"/> per metre at the ground (0: none),
+/// thinning by e every <paramref name="FogHeight"/> m, scattering light by <paramref name="FogTint"/>.
+/// </summary>
+public readonly record struct WorldAir(float Surface, float ScaleHeight, float FogDensity = 0f, float FogHeight = 300f, Vector3 FogTint = default);
 
 /// <summary>The air's numbers (Constructs/Air.json), loaded once; the defaults when the file is missing or refused.</summary>
 public sealed class AirTable
@@ -91,8 +95,27 @@ public sealed class AirTable
         if (ConstructParts.Opt(root, "worlds") is { } worlds)
             foreach (var w in worlds.EnumerateObject())
             {
-                ConstructParts.Known(w.Value, ["air", "scaleHeight", "about"], $"Air.json, worlds, {w.Name}");
-                t.Worlds[w.Name] = new WorldAir(Num(w.Value, "air", 1, 0, 100), Num(w.Value, "scaleHeight", t.PlanetScale, 10, 100_000));
+                ConstructParts.Known(w.Value, ["air", "scaleHeight", "fog", "about"], $"Air.json, worlds, {w.Name}");
+                var air = Num(w.Value, "air", 1, 0, 100);
+                float fogD = 0f, fogH = 300f;
+                var tint = Vector3.One;
+                if (ConstructParts.Opt(w.Value, "fog") is { } fog)
+                {
+                    ConstructParts.Known(fog, ["density", "height", "tint"], $"Air.json, worlds, {w.Name}, fog");
+                    fogD = Num(fog, "density", 0, 0, 1);
+                    fogH = Num(fog, "height", fogH, 1, 100_000);
+                    if (ConstructParts.Opt(fog, "tint") is { } tc)
+                    {
+                        if (tc.GetArrayLength() != 3)
+                            throw new ConstructPartException($"worlds, {w.Name}, fog: \"tint\" is [r, g, b]");
+                        tint = new Vector3(tc[0].GetSingle(), tc[1].GetSingle(), tc[2].GetSingle());
+                        if (!(tint.X is >= 0 and <= 2 && tint.Y is >= 0 and <= 2 && tint.Z is >= 0 and <= 2))
+                            throw new ConstructPartException($"worlds, {w.Name}, fog: \"tint\" is 0 to 2 a channel");
+                    }
+                    if (air <= 0 && fogD > 0)
+                        throw new ConstructPartException($"worlds, {w.Name}: fog needs air");
+                }
+                t.Worlds[w.Name] = new WorldAir(air, Num(w.Value, "scaleHeight", t.PlanetScale, 10, 100_000), fogD, fogH, tint);
             }
         if (ConstructParts.Opt(root, "lift") is { } lift)
         {

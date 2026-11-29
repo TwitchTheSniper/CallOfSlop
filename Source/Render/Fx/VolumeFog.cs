@@ -1,0 +1,341 @@
+using System.Numerics;
+using Brutal.OpenGlApi;
+using static Brutal.OpenGlApi.OpenGl;
+
+namespace CallOfSlop;
+
+/// <summary>
+/// Volumetric fog over a planetoid (landing and orbit atmosphere step 4, Karl 2026-11-29: a ship coming down through thick night fog,
+/// its floodlights making cones in it). Each planet's own fog (Air.json "worlds", <see cref="WorldAir"/>): a density at its ground
+/// thinning with height, broken up by a slow drifting noise. After the opaque world (and its ambient occlusion), one pass at half the
+/// window's size marches each pixel's ray from the eye to what it meets (at most <see cref="MaxDistance"/>), and at each step lights
+/// the fog with the sun (through the ships' sun shadow, so a hull throws a shaft of shade), the sky's ambient, and the frame's lamps
+/// from the GPU's light clusters (<c>LitList</c>: the same lights as the surfaces, their shadows too), each scattered forward by a
+/// Henyey-Greenstein lobe, so a floodlight looked along glows. Fog only fills the open air: a point under a roof (the dark interiors'
+/// maps, <c>RoomShade</c>) holds none, so a cabin isn't fogged. A second pass lays it over the picture (colour times what gets
+/// through, plus what the fog scattered), leaving the back buffer's alpha (the bloom's mark) alone. The old distance fog in every
+/// shader stays as the far haze; this is the near, thick, lit fog. Client only; nothing on the wire.
+/// <para>Video > Volumetric fog; --no-volume-fog. Cost: <see cref="Steps"/> samples a half-size pixel, each a few lights.</para>
+/// </summary>
+public static unsafe class VolumeFog
+{
+    /// <summary>Samples along each ray.</summary>
+    public const int Steps = 28;
+
+    /// <summary>How far a ray is marched (m): past this the shaders' own distance fog is the haze.</summary>
+    public const float MaxDistance = 1200f;
+
+    /// <summary>Lamps lighting each sample at most (the nearest the cluster lists first).</summary>
+    public const int LampsPerSample = 24;
+
+    /// <summary>How much of each light the fog scatters back: lamps (their light is a surface's, so less), the sun, the sky's ambient.</summary>
+    public const float LampGain = 0.22f, SunGain = 0.5f, AmbientGain = 0.9f;
+
+    /// <summary>The setting (Video: Volumetric fog); <see cref="ForcedOff"/>: --no-volume-fog.</summary>
+    public static bool On = true, ForcedOff;
+
+    /// <summary>True when the last frame drew fog (F9, checks).</summary>
+    public static bool LastDrawn { get; private set; }
+
+    private const int UnitDepth = 17, UnitFog = 18; // (PostFx's units: its passes are done by now)
+
+    private const string QuadVs = """
+        #version 460 core
+        out vec2 vUv;
+        void main()
+        {
+            vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+            vUv = p;
+            gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+        }
+        """;
+
+    private static readonly string MarchFs = "#version 460 core\n" + Lighting.Glsl + """
+        in vec2 vUv;
+        out vec4 FragColor;
+        uniform sampler2D uDepthTex;
+        uniform mat4 uInvVp;       // clip to world less uOrigin
+        uniform vec3 uOrigin;      // the render origin (world)
+        uniform vec3 uEyeRel;      // the camera, from the origin
+        uniform vec4 uPlanet;      // xyz: the planet's centre less the origin; w: its ground radius (Planetoid.Ground)
+        uniform vec4 uFogA;        // x: density at the ground (1/m); y: scale height (m); z: the march's reach (m); w: time (s)
+        uniform vec4 uFogB;        // rgb: the fog's tint (what it scatters); w: forward scattering g
+        uniform vec4 uFogC;        // x: lamp scatter gain; y: sun gain; z: ambient gain
+        const int Steps = 28;
+        const int LampMost = 24;
+
+        float Hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+        float Noise(vec3 p)
+        {
+            vec3 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            float a = mix(mix(Hash(i), Hash(i + vec3(1, 0, 0)), f.x), mix(Hash(i + vec3(0, 1, 0)), Hash(i + vec3(1, 1, 0)), f.x), f.y);
+            float b = mix(mix(Hash(i + vec3(0, 0, 1)), Hash(i + vec3(1, 0, 1)), f.x), mix(Hash(i + vec3(0, 1, 1)), Hash(i + vec3(1, 1, 1)), f.x), f.y);
+            return mix(a, b, f.z);
+        }
+        float Hg(float c, float g)
+        {
+            float g2 = g * g;
+            return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5); // (4 pi times the lobe: 1 everywhere for g = 0)
+        }
+        // A lamp's light reaching fog at p (DynLight with the surface turned to face it): points and spots, not room strips.
+        vec3 FogLamp(int i, vec3 p, vec3 rd, float g)
+        {
+            vec4 lp = uDynPos(i);
+            vec4 s = uDynSpot(i);
+            if (s.w > 1.0)
+                return vec3(0.0);
+            vec3 l = lp.xyz - p;
+            float d2 = dot(l, l);
+            if (d2 >= lp.w * lp.w)
+                return vec3(0.0);
+            float d = sqrt(d2);
+            float q = d / lp.w;
+            float f = (1.0 - q * q) * (1.0 - q * q);
+            vec3 ld = l / max(d, 1e-3);
+            float cone = 1.0;
+            if (s.w >= -1.0)
+            {
+                cone = smoothstep(s.w, mix(s.w, 1.0, 0.35), dot(-ld, s.xyz));
+                if (cone <= 0.0)
+                    return vec3(0.0);
+            }
+            return uDynCol(i).rgb * (f * cone * Hg(dot(-ld, -rd), g)) * LampShadow(i, p, ld);
+        }
+        void main()
+        {
+            float nd = texture(uDepthTex, vUv).r;
+        #ifndef REVZ
+            nd = nd * 2.0 - 1.0;
+        #endif
+            vec4 h = uInvVp * vec4(vUv * 2.0 - 1.0, nd, 1.0);
+            vec3 hitRel = h.xyz / h.w;
+            vec3 ray = hitRel - uEyeRel;
+            float sceneD = length(ray);
+            vec3 rd = ray / max(sceneD, 1e-4);
+        #ifdef REVZ
+            bool sky = nd <= 0.0;
+        #else
+            bool sky = nd >= 1.0;
+        #endif
+            float reach = sky ? uFogA.z : min(sceneD, uFogA.z);
+            float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+            float g = uFogB.w;
+            float sunPhase = Hg(dot(uSunDir, rd), g) * 0.7 + 0.3;
+            vec3 scat = vec3(0.0);
+            float trans = 1.0;
+            float prevT = 0.0;
+            int nd5 = int(uLitMode.w + 0.5); // (the frame's dynamic lights)
+            for (int k = 0; k < Steps; k++)
+            {
+                float u = (float(k) + jitter) / float(Steps);
+                float t = reach * u * u;
+                float dt = t - prevT;
+                prevT = t;
+                vec3 pr = uEyeRel + rd * t;
+                vec3 fromC = pr - uPlanet.xyz;
+                float r = length(fromC);
+                vec3 up = fromC / max(r, 1e-3);
+                float height = max(r - uPlanet.w, 0.0);
+                float dens = uFogA.x * exp(-height / uFogA.y);
+                if (dens < 1e-6)
+                    continue;
+                vec3 p = pr + uOrigin; // (world: what the lighting reads)
+                float n = Noise(p * 0.018 + vec3(uFogA.w * 0.05, 0.0, uFogA.w * 0.031)) * 0.65 + Noise(p * 0.07 - vec3(0.0, uFogA.w * 0.04, 0.0)) * 0.35;
+                dens *= 0.35 + 1.3 * n;
+                float amb, sunOpen;
+                RoomShade(p, up, amb, sunOpen); // (a point under a roof: a shut room holds no fog)
+                float open = uRoomQ.x > 0.5 ? clamp((amb - uRoomQ.y) / max(1.0 - uRoomQ.y, 1e-3), 0.0, 1.0) : 1.0;
+                dens *= open;
+                if (dens < 1e-6)
+                    continue;
+                float day = smoothstep(-0.15, 0.1, dot(uSunDir, up));
+                vec3 light = uAmbSky * (uFogC.z * mix(0.06, 1.0, day));
+                light += uSunColor * (uFogC.y * sunPhase * day * SunShadow(p, vec3(0.0)));
+                int cl;
+                int nl = min(LitList(p, nd5, cl), LampMost);
+                vec3 lamps = vec3(0.0);
+                for (int j = 0; j < nl; j++)
+                {
+                    int i = cl < 0 ? j : int(uClusterI[cl + j]);
+                    lamps += FogLamp(i, p, rd, g);
+                }
+                light += lamps * uFogC.x;
+                float ext = dens * dt;
+                float through = exp(-ext);
+                scat += trans * (1.0 - through) * light * uFogB.rgb;
+                trans *= through;
+                if (trans < 0.01)
+                    break;
+            }
+            FragColor = vec4(scat, trans);
+        }
+        """;
+
+    private const string LayFs = """
+        #version 460 core
+        in vec2 vUv;
+        out vec4 FragColor;
+        uniform sampler2D uFogTex;
+        void main() { FragColor = texture(uFogTex, vUv); } // (blended: picture x a + rgb)
+        """;
+
+    private static GlProgram _march, _lay;
+    private static GlVertexArray _vao;
+    private static int _lInvVp, _lOrigin, _lEye, _lPlanet, _lA, _lB, _lC;
+    private static uint _tex;
+    private static GlFramebuffer _fbo;
+    private static int _w, _h;
+    private static bool _ready, _broken;
+
+    /// <summary>Whether this frame has fog to draw: the setting, a planetoid with fog in its air, near enough to the ground for it to show.</summary>
+    public static bool Wanted(Map map, Vector3 eye, out WorldAir air)
+    {
+        air = default;
+        if (!On || ForcedOff || map.Planetoid is not { } pl || SpaceSky.Away)
+            return false;
+        air = ConstructAir.Planet;
+        if (air.FogDensity <= 0f)
+            return false;
+        var height = Vector3.Distance(eye, pl.Center) - pl.Ground;
+        return air.FogDensity * MathF.Exp(-MathF.Max(height - MaxDistance, 0f) / air.FogHeight) > 1e-5f; // (high above, the fog under it is out of the march's reach)
+    }
+
+    /// <summary>The fog over the opaque world drawn so far (after the ambient occlusion, before the blended effects).</summary>
+    public static void Apply(Renderer gfx, int w, int h, double now)
+    {
+        LastDrawn = false;
+        var map = World.Map;
+        if (!Wanted(map, gfx.CameraPosition, out var air) || !Init())
+            return;
+        var depth = PostFx.FreshDepth(gfx, w, h);
+        if (depth == 0)
+            return;
+        Size(Math.Max(w / 2, 1), Math.Max(h / 2, 1));
+        var pl = map.Planetoid!;
+        var origin = gfx.Origin;
+        if (!Matrix4x4.Invert(gfx.ViewProjRelative, out var inv))
+            return;
+        var eyeRel = gfx.CameraPosition - origin;
+        var centre = pl.Center - origin;
+        Native.glDisable(GlCapability.DepthTest);
+        Native.glDisable(GlCapability.Blend);
+        Native.glDepthMask(false);
+        _vao.Bind();
+        Native.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, _fbo);
+        Native.glViewport(0, 0, _w, _h);
+        _march.Use();
+        Native.glUniformMatrix4fv(_lInvVp, 1, false, &inv.M11);
+        Native.glUniform3f(_lOrigin, origin.X, origin.Y, origin.Z);
+        Native.glUniform3f(_lEye, eyeRel.X, eyeRel.Y, eyeRel.Z);
+        Native.glUniform4f(_lPlanet, centre.X, centre.Y, centre.Z, pl.Ground);
+        Native.glUniform4f(_lA, air.FogDensity, air.FogHeight, MaxDistance, (float)(now % 100000.0));
+        Native.glUniform4f(_lB, air.FogTint.X, air.FogTint.Y, air.FogTint.Z, 0.55f);
+        Native.glUniform4f(_lC, LampGain, SunGain, AmbientGain, 0f);
+        Native.glActiveTexture(GL_TEXTURE0 + UnitDepth);
+        Native.glBindTexture(GL_TEXTURE_2D, depth);
+        Native.glDrawArrays(GL_TRIANGLES, 0, 3);
+        // Laid over the picture: colour x what got through + what the fog scattered; the alpha (the bloom's mark) left alone.
+        Native.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Renderer.MainFbo);
+        Native.glViewport(0, 0, w, h);
+        Native.glEnable(GlCapability.Blend);
+        Native.glBlendFunc(GL_ONE, GL_SRC_ALPHA);
+        Native.glColorMask(true, true, true, false);
+        _lay.Use();
+        Native.glActiveTexture(GL_TEXTURE0 + UnitFog);
+        Native.glBindTexture(GL_TEXTURE_2D, _tex);
+        Native.glDrawArrays(GL_TRIANGLES, 0, 3);
+        Native.glBindFramebuffer(GL_FRAMEBUFFER, Renderer.MainFbo);
+        Native.glColorMask(true, true, true, true);
+        Native.glDisable(GlCapability.Blend);
+        Native.glEnable(GlCapability.DepthTest);
+        Native.glDepthMask(true);
+        Native.glActiveTexture(GL_TEXTURE0);
+        gfx.AfterFx();
+        LastDrawn = true;
+    }
+
+    private static void Size(int w, int h)
+    {
+        if (w == _w && h == _h && _tex != 0)
+            return;
+        _w = w;
+        _h = h;
+        if (_tex == 0)
+        {
+            GlTexture t = default;
+            Native.glGenTextures(1, &t);
+            _tex = t.Id;
+            GlFramebuffer fb;
+            Native.glGenFramebuffers(1, &fb);
+            _fbo = fb;
+        }
+        Native.glActiveTexture(GL_TEXTURE0 + UnitFog);
+        Native.glBindTexture(GL_TEXTURE_2D, _tex);
+        Native.glTexImage2D(GL_TEXTURE_2D, 0, (int)GL_RGBA16F, w, h, 0, GL_RGBA, GL_FLOAT, null);
+        Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, (int)GL_LINEAR);
+        Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (int)GL_LINEAR);
+        Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, (int)GL_CLAMP_TO_EDGE);
+        Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, (int)GL_CLAMP_TO_EDGE);
+        Native.glBindFramebuffer(GL_FRAMEBUFFER, _fbo);
+        Native.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, _tex, 0);
+        Native.glBindFramebuffer(GL_FRAMEBUFFER, Renderer.MainFbo);
+    }
+
+    private static bool Init()
+    {
+        if (_ready || _broken)
+            return _ready;
+        try
+        {
+            _march = Link(QuadVs, MarchFs, "VolumeFog.march");
+            Lighting.Upload(_march); // (the LitFrame block, the light clusters and the shadow maps, as every scene shader)
+            _march.Use();
+            Sampler(_march, "uDepthTex\0"u8, UnitDepth);
+            _lInvVp = Loc(_march, "uInvVp\0"u8);
+            _lOrigin = Loc(_march, "uOrigin\0"u8);
+            _lEye = Loc(_march, "uEyeRel\0"u8);
+            _lPlanet = Loc(_march, "uPlanet\0"u8);
+            _lA = Loc(_march, "uFogA\0"u8);
+            _lB = Loc(_march, "uFogB\0"u8);
+            _lC = Loc(_march, "uFogC\0"u8);
+            _lay = Link(QuadVs, LayFs, "VolumeFog.lay");
+            _lay.Use();
+            Sampler(_lay, "uFogTex\0"u8, UnitFog);
+            _vao = GenVertexArray();
+            _ready = true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[postfx] volumetric fog off: {ex.Message}");
+            _broken = true;
+        }
+        return _ready;
+    }
+
+    private static GlProgram Link(string vs, string fs, string label)
+    {
+        var v = CreateShader(GlShaderType.Vertex).SetSource(RenderCaps.Glsl(vs)).Compile();
+        var f = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(fs)).Compile();
+        var p = CreateProgram();
+        Native.glAttachShader(p, v);
+        Native.glAttachShader(p, f);
+        Native.glLinkProgram(p);
+        GlDebug.Label(GL_PROGRAM, p.Id, label);
+        int linked;
+        Native.glGetProgramiv(p, GL_LINK_STATUS, &linked);
+        if (linked == 0)
+            throw new InvalidOperationException(label + " did not link");
+        v.Dispose();
+        f.Dispose();
+        return p;
+    }
+
+    private static int Loc(GlProgram p, ReadOnlySpan<byte> name)
+    {
+        fixed (byte* n = name)
+            return Native.glGetUniformLocation(p, n);
+    }
+
+    private static void Sampler(GlProgram p, ReadOnlySpan<byte> name, int unit) => Native.glUniform1i(Loc(p, name), unit);
+}

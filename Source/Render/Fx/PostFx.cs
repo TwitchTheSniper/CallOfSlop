@@ -620,6 +620,23 @@ public static unsafe partial class PostFx
         End(gfx, w, h);
     }
 
+    /// <summary>
+    /// The depth drawn so far as a texture for another pass (the volumetric fog, VolumeFog.cs): the one ambient occlusion copied this
+    /// frame, else copied now. 0 when it can't be read.
+    /// </summary>
+    public static uint FreshDepth(Renderer gfx, int w, int h)
+    {
+        if (_aoBroken && !_depthFresh || !Init())
+            return 0;
+        if (!_depthFresh)
+        {
+            Resize(w, h);
+            _depthFresh = CopyDepth(w, h);
+            Native.glBindFramebuffer(GL_FRAMEBUFFER, Renderer.MainFbo);
+        }
+        return _depthFresh ? _depthTex : 0;
+    }
+
     /// <summary>The depth drawn so far copied into <c>_depthTex</c> (made at this size and format on first use): ambient occlusion and contact shadows read it. False when the blit failed.</summary>
     private static bool CopyDepth(int w, int h)
     {
