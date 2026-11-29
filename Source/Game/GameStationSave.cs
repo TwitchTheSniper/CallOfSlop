@@ -6,12 +6,12 @@ namespace CallOfSlop;
 /// The stations' markets in a saved world (the MRKT section, <see cref="WorldSaveWriter.MarketsTag"/>; Karl, 2026-11-22: "station stock isn't saved").
 /// The host's main world keeps every station's stock (by station, good or part name, so a changed Crew/Stations.json still finds what it can,
 /// and a line the file no longer lists is dropped with a log line); every world file keeps the moorings of its own ships, so a ship left in a
-/// berth is still held there and its hauler's leg goes on (HaulAdopt). A landing keeps the markets it had in memory and reads only the
+/// berth is still held there (a station hauler's ship isn't saved: its record is, GameHaulRecords.cs). A landing keeps the markets it had in memory and reads only the
 /// moorings of the world it arrives at (GameSpaceLanding.cs).
 /// </summary>
 public sealed partial class Game
 {
-    private const byte MarketsSaveVersion = 3; // 2: the stations' life first (GameStationLife.cs), its length before it; 3: each station's owner (a player faction) and growth
+    private const byte MarketsSaveVersion = 4; // 2: the stations' life first (GameStationLife.cs), its length before it; 3: each station's owner (a player faction) and growth; 4: the economy clock and the hauler records last (GameHaulRecords.cs)
 
     /// <summary>Host: moorings read from a world, set once their ships and stations are in (<see cref="StationMoorsAdopt"/>).</summary>
     private readonly List<(ushort Ship, ushort Station, ushort Part, Vector3 At, Quaternion Rot)> _moorsLoaded = new();
@@ -67,13 +67,14 @@ public sealed partial class Game
         {
             ConsignWrite(w); // (after the moorings: an older reader stops before them, GameConsignments.cs)
             CampWrite(w); // (GameCamps.cs)
+            RecordsWrite(w); // (the economy clock and the haulers, last: GameHaulRecords.cs)
         }
         if (stock && n > 0)
             Log($"[station] markets saved: {n} stations, {StockTotal()} units in stock; {moors} moorings; {_consigns.Count} consignments");
-        return n == 0 && moors == 0 && (!stock || _consigns.Count == 0) ? null : w.Span.ToArray();
+        return n == 0 && moors == 0 && (!stock || _consigns.Count == 0 && _recs.Count == 0 && EconTick == 0) ? null : w.Span.ToArray();
 
         // (a mooring is kept when the ship is in its berth and both bodies go into this file: a planetoid's stash takes only some)
-        bool Kept(Construct c, Func<Construct, bool>? keep) => c.MooredTo != 0 && c.MoorDraw >= 1 && Constructs.Get(c.MooredTo) is { IsStation: true } st
+        bool Kept(Construct c, Func<Construct, bool>? keep) => c.MooredTo != 0 && c.MoorDraw >= 1 && c.HaulRec == 0 && !c.HaulEscort && Constructs.Get(c.MooredTo) is { IsStation: true } st
             && (keep == null || keep(c) && keep(st));
     }
 
@@ -167,6 +168,8 @@ public sealed partial class Game
         {
             ConsignRead(s); // (GameConsignments.cs)
             CampRead(s); // (GameCamps.cs)
+            if (v >= 4)
+                RecordsRead(s); // (GameHaulRecords.cs)
         }
         if (stock)
             Log($"[station] markets loaded: {kept} stock lines kept, {dropped} dropped, {StockTotal()} units in stock; {_moorsLoaded.Count} moorings to take up");

@@ -790,34 +790,22 @@ public sealed partial class Game
         return (int)Math.Floor(share * def.Steps);
     }
 
-    /// <summary>Host: hauler <paramref name="i"/>, whose route stopped, leaves it at the station it is at: the ship goes (back to its power's yard), its escorts with it.</summary>
+    /// <summary>Host: hauler ship <paramref name="i"/>, whose route stopped, leaves it at the station it is at: the ship goes (back to its power's yard), its escorts with it, and its record.</summary>
     private void HaulRetire(int i)
     {
         var run = _hauls[i];
         var h = StationMarkets.Haulers[run.Route];
-        var at = run.AtTo ? h.To : h.From;
-        for (var k = 0; k < _consigns.Count; k++)
-            if (_consigns[k] is { } cn && cn.Ship == run.Ship && cn.Route == run.Route)
-            {
-                (cn.Ship, cn.At, cn.Waits) = (0, at, ServerTick); // (what it carried for others gets off here and waits, as at a hop: GameConsignments.cs)
-                _consigns[k] = cn;
-            }
         for (var e = _escorts.Count - 1; e >= 0; e--)
             if (_escorts[e].Hauler == run.Ship || _escorts[e].Hauler == 0 && _escorts[e].Route == run.Route)
             {
                 if (Constructs.Get(_escorts[e].Ship) is { } es)
-                    Constructs.Remove(es);
+                    FarRemove(es, "went with its ship: its route stopped");
                 _escorts.RemoveAt(e);
             }
         if (Constructs.Get(run.Ship) is { } c)
-        {
-            if (c.MooredTo != 0)
-                c.MooredTo = 0;
-            Constructs.Remove(c);
-        }
+            FarRemove(c, "went with its ship: its route stopped");
         _hauls.RemoveAt(i);
-        StationsVersion++;
-        Log($"[haul] construct {run.Ship} ({h.Power}) goes off its stopped route {StationMarkets.All[h.From].Name} - {StationMarkets.All[h.To].Name}{(h.Builder && StationMarkets.All[h.To].State == MarketState.Open ? ": its builders' work is done" : "")}");
+        RecordRetire(run.Rec, run.AtTo ? h.To : h.From); // (what it carried for others gets off here: GameHaulRecords.cs)
     }
 
     /// <summary>Steps a site puts up a second in its world, at most (so it is seen going up).</summary>

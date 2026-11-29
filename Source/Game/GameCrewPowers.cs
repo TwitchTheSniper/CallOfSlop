@@ -162,12 +162,7 @@ public sealed partial class Game : IPowerHost
         return true;
     }
 
-    void IPowerHost.Dock(Construct c)
-    {
-        if (Crew.ShipOf(c.Id) is { } s)
-            Crew.Disband(s, Constructs, this, "docked at home");
-        Constructs.Remove(c);
-    }
+    void IPowerHost.Dock(Construct c) => FarRemove(c, "docked at home"); // (the far boundary's one way off the world: GameHaulRecords.cs)
 
     int IPowerHost.Bands(byte power) => IsServer && power != 0 && power == CrewPowers.Find("Raiders") ? _bands : 0;
 

@@ -28,27 +28,20 @@ public sealed partial class Game
     /// <summary>Places behind a station a new hauler is built at, 900 m apart from 1.5 km (a route's ships share its routes' places in turn).</summary>
     private const int HaulSlots = 12;
 
+    /// <summary>A record's ship in the world (GameHaulRecords.cs): its leg as it flies it, its stops and its escorts' replacement.</summary>
     private sealed class HaulRun
     {
+        public required HaulerRecord Rec;
         public ushort Ship;
-        public int Route;
-        public bool AtTo; // the leg it is on: false, to the route's first station ("from"); true, to its second ("to")
+        public int Route => Rec.Route;
+        public bool AtTo { get => Rec.AtTo; set => Rec.AtTo = value; } // the leg it is on: false, to the route's first station ("from"); true, to its second ("to")
         public HaulStage Stage;
         public long Since, RetryAt, FuelRetry;
-        public string Last = ""; // the last line logged for its leg (so a refusal repeated every try is logged once)
-        public long EscortNext; // when a lost escort may be replaced
+        public string Last { get => Rec.Last; set => Rec.Last = value; } // the last line logged for its leg (so a refusal repeated every try is logged once)
+        public long EscortNext { get => Rec.EscortNext; set => Rec.EscortNext = value; } // when a lost escort may be replaced
         public long FarUntil; // on a leg between planets: when it gets there (0: not on one; HaulFarOut)
-        public int PutAt = -1; // a hauler of a route with neither station in this world, just built: the planet it is put at once it is in space (HaulPut)
-        public long PutSince;
-        public bool Adopted; // taken up from a loaded world (HaulAdopt): a leg between planets it was on is not paid for twice
-        public bool Ledger; // its last leg was taken on the ledger (nobody near): its escorts fly nothing (GameHaulLedger.cs)
-        public long LedgerUntil; // on a ledger leg: when it gets there (0: not on one)
-        public bool RouteTried; // this leg's real route between planets was looked for and none fits (it isn't tried again each second)
-        public LedgerTrip? Trip; // a ledger leg round one planet in play: its path, burns and coast in space time (GameHaulLedger.cs)
-        public bool Flying; // this leg is flown from here on (a person saw it): it doesn't go on the ledger part way (GameHaulLedger.cs)
-        public long LegAt; // when this leg began (0: not known), and its fuel then: a leg flown out of the bubble before the ledger takes it is not paid twice
+        public long LegAt; // when this leg began (0: not known), and its fuel then: a leg it goes back to its record on part way is paid its share
         public float LegFuel;
-        public bool Fresh; // just built beside the station it is bound for: its first leg is a hop there, not one from the route's other end (GameHaulLedger.cs)
     }
 
     /// <summary>An escort (phase 3: convoys): a warship of the route's power that holds beside its hauler with a Meet order, and off the station while the hauler docks.</summary>
@@ -78,7 +71,6 @@ public sealed partial class Game
     private const float HaulDockFrom = 6000, HaulPhaseBy = 8000, HaulDockMost = 600;
     private long[] _haulNext = []; // by route: when the next hauler may set out
     private bool _stationsBuilt; // this world's stations were looked for (StationsBuildTick)
-    private bool _haulAdopt; // a world was loaded or landed in: take up its saved haulers (HaulAdopt)
     private long _stationsBuildAt;
 
     /// <summary>Host: the body of the station whose market is <paramref name="def"/>, in this world (0: none here).</summary>
@@ -138,7 +130,7 @@ public sealed partial class Game
     /// </summary>
     private void StationsBuildTick()
     {
-        if (_stationsBuilt || ServerTick < _stationsBuildAt || !SandboxOn)
+        if (_stationsBuilt || EconTick < _stationsBuildAt || !SandboxOn)
             return;
         _stationsBuilt = true;
         if (World.Map.Planetoid is not { } pl || GravityFrames.Point is not { } planet || !StarSystems.ForMap(World.Map.Name, out var e, out var body))
@@ -171,110 +163,69 @@ public sealed partial class Game
     }
 
     /// <summary>
-    /// Server: a hauler for route <paramref name="ri"/> is put in hand beside station <paramref name="st"/>: its blueprint's steps run a
-    /// slice a tick (<see cref="HaulBuildsTick"/>), and it joins the world a kilometre and a half (and more for each one out already) behind
-    /// the station on its orbit, going round with it, nobody's and crewed by the route's power (<see cref="HaulerJoin"/>). False: none will be.
-    /// <paramref name="putAt"/>: the planet a hauler whose route has neither station here is put at once it is in space (HaulPut; -1: none).
+    /// Server: a record's ship whose steps are done (<see cref="RecordMaterialise"/>) joins the world out of everyone's sight behind its station on
+    /// the station's orbit (<see cref="LedgerOutOfSight"/>: 20 km and more round it), going round with it, nobody's and crewed by the route's power,
+    /// its record's fuel in its tanks and its manifest in its stores; it flies in and docks (<see cref="HaulStep"/>), and its escorts are put in hand.
+    /// Null: it didn't (logged), and the record trades as a record.
     /// </summary>
-    private bool HaulerOut(int ri, Construct st, bool atTo, int putAt = -1)
-    {
-        var h = StationMarkets.Haulers[ri];
-        var power = CrewPowers.Find(h.Power);
-        if (power == 0 || ConstructBuild.FindBlueprint(h.Ship) is not { } bp || GravityFrames.Point == null)
-        {
-            Log($"[haul] route {ri} ({h.Power}): {(power == 0 ? "no such power" : "no blueprint " + h.Ship)}");
-            return false;
-        }
-        _haulBuilds.Add(new HaulBuild { Job = new ConstructBuild.GroundJob(Constructs, bp), Route = ri, AtTo = atTo, Near = st.Id, PutAt = putAt });
-        return true;
-    }
-
-    /// <summary>Server: a hauler whose steps are done (<see cref="HaulerOut"/>) joins the world beside its station. Null: it didn't (logged).</summary>
     private HaulRun? HaulerJoin(HaulBuild b)
     {
+        var rec = b.Rec!;
         var ri = b.Route;
-        var atTo = b.AtTo;
         var h = StationMarkets.Haulers[ri];
         var power = CrewPowers.Find(h.Power);
+        if (!_recById.ContainsKey(rec.Id) || rec.State != RecState.Building)
+            return null; // (its record went while it was built)
         if (power == 0 || Constructs.Get(b.Near) is not { Wreck: false, IsStation: true } st || GravityFrames.Point is not { } planet)
         {
             Log($"[haul] a {h.Ship} for {h.Power} didn't set out: {(power == 0 ? "no such power" : "its station went while it was built")}");
+            RecordAtStation(rec);
             return null;
         }
         if (st.Dirty)
             st.Rebuild();
-        var up = Vector3.Normalize(st.WorldCom - planet.Center);
+        var rel = st.WorldCom - planet.Center;
+        var up = Vector3.Normalize(rel);
         var fwd = st.Vel.LengthSquared() > 1 ? Vector3.Normalize(st.Vel - up * Vector3.Dot(st.Vel, up)) : Vector3.Normalize(Vector3.Cross(up, Vector3.UnitX));
-        var rot = OrbitRot(up, fwd);
-        var slot = 0; // (its route's place behind the station, and its own on the route: never further out than a few km however many haulers there are)
+        var slot = 0; // (its route's place behind the station, and its own on the route: a few hundred metres apart)
         foreach (var run in _hauls)
             if (run.Route == ri)
                 slot++;
-        var c = HaulJoin(b, st.WorldCom - fwd * (1500f + 900f * ((ri * 4 + slot) % HaulSlots)), rot, out var why);
+        // Round the planet behind the station by an arc out of everyone's sight, at the station's speed turned with it.
+        var behind = LedgerOutOfSight(st.WorldCom, rel.Length()) + 400f * ((ri * 4 + slot) % HaulSlots);
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(up, fwd)), -behind / Math.Max(1, rel.Length()));
+        var at = planet.Center + Vector3.Transform(rel, turn);
+        var c = HaulJoin(b, at, OrbitRot(Vector3.Normalize(at - planet.Center), Vector3.Transform(fwd, turn)), out var why);
         if (c == null)
         {
             Log($"[haul] a {h.Ship} for {h.Power} didn't build in orbit: {why}");
+            RecordAtStation(rec);
             return null;
         }
         if (c.Dirty)
             c.Rebuild(); // (its build ends rebuilt)
         c.Owner = 255; // (nobody's: the power's)
-        c.Vel = st.Vel;
+        c.Vel = Vector3.Transform(st.Vel, turn);
         c.PrevPos = c.Pos;
         c.Wake();
         var crew = Crew.Crew(c, ShipAiMode.Strangers, faction: power);
         if (Crew.Events.Count > 0)
             CrewLog();
         c.HaulRoute = (short)ri;
-        c.HaulAtTo = atTo;
-        var r = new HaulRun { Ship = c.Id, Route = ri, AtTo = atTo, RetryAt = ServerTick + 5 * World.TickRate, Fresh = b.PutAt < 0 };
-        if (b.PutAt >= 0)
-            (r.PutAt, r.PutSince) = (b.PutAt, ServerTick); // (neither end here: it runs out of sight, from its first station: HaulPut)
+        c.HaulRec = rec.Id;
+        c.Fuel = MathF.Min(rec.Fuel, c.FuelCapacity());
+        HoldWrite(Constructs, c, rec.Hold);
+        rec.State = RecState.Live;
+        rec.Live = c.Id;
+        rec.UnseenSince = 0;
+        var r = new HaulRun { Rec = rec, Ship = c.Id, RetryAt = EconTick + 5 * World.TickRate, LegAt = EconTick, LegFuel = c.Fuel };
         _hauls.Add(r);
         RouteSeen(r.Route); // (its supply line runs: GameSupplyLines.cs)
-        Log($"[haul] construct {c.Id}, a {h.Ship} crewed by {h.Power} ({(crew != null ? Crew.Alive(crew) : 0)} aboard), sets out from {StationName(st)} on the run between {StationMarkets.All[h.From].Name} and {StationMarkets.All[h.To].Name}");
-        EscortsAdopt(r); // (a lost hauler's escorts first)
-        for (var k = EscortsOf(r); k < h.Escorts; k++)
+        Log(FormattableString.Invariant($"[haul] hauler #{rec.Id} is construct {c.Id} now, a {h.Ship} crewed by {h.Power} ({(crew != null ? Crew.Alive(crew) : 0)} aboard), {behind / 1000:0} km behind {StationName(st)} with {HoldBulk(rec.Hold)} units aboard"));
+        for (var k = 0; k < rec.Escorts; k++)
             if (!EscortOut(r, k))
                 break;
         return r;
-    }
-
-    /// <summary>Host, once after a world is loaded or landed in: its saved haulers (Construct.HaulRoute) go on with their legs, so none is lost track of and no extra one sets out.</summary>
-    private void HaulAdopt(int routes)
-    {
-        _haulAdopt = false;
-        foreach (var c in Constructs.Bodies)
-        {
-            if (c.HaulRoute < 0 || c.PartCount == 0 || c.Wreck)
-                continue;
-            if (c.HaulRoute >= routes)
-            {
-                c.HaulRoute = -1; // (a route the data no longer has: a plain crewed ship now)
-                c.HaulEscort = false;
-                continue;
-            }
-            if (c.HaulEscort)
-            {
-                var had = false;
-                foreach (var e in _escorts)
-                    had |= e.Ship == c.Id;
-                if (!had)
-                {
-                    _escorts.Add(new EscortRun { Ship = c.Id, Route = c.HaulRoute }); // (its hauler is found again: EscortStep)
-                    Log($"[haul] construct {c.Id} goes on escorting on route {c.HaulRoute}");
-                }
-                continue;
-            }
-            var known = false;
-            foreach (var run in _hauls)
-                known |= run.Ship == c.Id;
-            if (known)
-                continue;
-            _hauls.Add(new HaulRun { Ship = c.Id, Route = c.HaulRoute, AtTo = c.HaulAtTo, RetryAt = ServerTick + 5 * World.TickRate, EscortNext = ServerTick + 60 * World.TickRate, Adopted = true });
-            RouteSeen(c.HaulRoute);
-            Log($"[haul] construct {c.Id} goes on hauling (route {c.HaulRoute}, bound for {StationMarkets.All[c.HaulAtTo ? StationMarkets.Haulers[c.HaulRoute].To : StationMarkets.Haulers[c.HaulRoute].From].Name})");
-        }
     }
 
     /// <summary>The route a hauler runs and the station it is bound for, for the command view's card (null: it is no hauler).</summary>
@@ -294,8 +245,8 @@ public sealed partial class Game
     }
 
     /// <summary>
-    /// Host, once a second while space is up: the stations this world builds, each route's haulers, and each hauler's leg and trade
-    /// (<paramref name="spread"/>: those are left to <see cref="StationHaulShips"/>, a slot of them each tick).
+    /// Host, once a second while space is up: the stations this world builds, each route's records made up, lost ships' records ended and
+    /// stopped routes' ships retired (<paramref name="spread"/>: each ship's second is left to <see cref="StationHaulShips"/>, a slot of them each tick).
     /// </summary>
     private void StationHaulTick(SpaceSession s, bool spread = false)
     {
@@ -308,49 +259,31 @@ public sealed partial class Game
             var was = _haulNext.Length;
             Array.Resize(ref _haulNext, routes.Length); // (a route made in play goes on the end: the others keep their times, GameStationLife.cs)
             for (var i = was; i < routes.Length; i++)
-                _haulNext[i] = ServerTick + 10 * World.TickRate; // (the first set out once the world has settled)
+                _haulNext[i] = EconTick + 10 * World.TickRate; // (the first set out once the world has settled)
         }
-        if (_haulAdopt)
-        {
-            HaulAdopt(routes.Length);
-            foreach (var run in _hauls)
-                EscortsAdopt(run); // (a loaded world's escorts with its haulers, before any is replaced)
-        }
+        Controllers.OtherBodies = HaulBodies(); // (the far layer's cap counts the haulers' ships: GameHaulRecords.cs)
+        ConsignGraph(); // (the consignments' routes worked out again when the routes changed: GameConsignments.cs)
         for (var i = _hauls.Count - 1; i >= 0; i--)
-            if (Constructs.Get(_hauls[i].Ship) is not { Wreck: false, PartCount: > 0 })
+            if (Constructs.Get(_hauls[i].Ship) is not { Wreck: false, PartCount: > 0 } hc || hc.HaulRec != _hauls[i].Rec.Id)
             {
-                Log($"[haul] construct {_hauls[i].Ship} is gone: another sets out in a minute");
-                _haulNext[_hauls[i].Route] = Math.Max(_haulNext[_hauls[i].Route], ServerTick + 60 * World.TickRate);
+                var run = _hauls[i];
                 _hauls.RemoveAt(i);
-                StationsVersion++; // (a supply line may be cut: the cards hear it, GameSupplyLines.cs)
+                _haulNext[run.Route] = Math.Max(_haulNext[run.Route], EconTick + 60 * World.TickRate);
+                RecRemove(run.Rec, $"is lost with its ship (construct {run.Ship}): another sets out in a minute");
+                foreach (var e in _escorts)
+                    if (e.Hauler == run.Ship)
+                        e.Hauler = 0; // (its escorts join the route's next ship, or go when nobody is near)
             }
             else if (routes[_hauls[i].Route].Count == 0 && _hauls[i].Stage != HaulStage.Going)
                 HaulRetire(i); // (its route stopped: it goes off it at a station, GameStationLife.cs)
-        for (var ri = 0; ri < routes.Length; ri++)
-        {
-            if (ServerTick < _haulNext[ri])
-                continue;
-            var live = HaulBuildsOf(ri); // (those being built count: one sets out once its steps are done)
-            foreach (var run in _hauls)
-                if (run.Route == ri)
-                    live++;
-            _haulNext[ri] = ServerTick + 60 * World.TickRate; // (full or not: a full route counts its haulers again in a minute, not every second; a lost one sets the time itself)
-            if (live >= routes[ri].Count)
-                continue;
-            var from = StationBodyOf(routes[ri].From);
-            var to = StationBodyOf(routes[ri].To);
-            if (Constructs.Get(from != 0 ? from : to) is { SpaceAway: 0, SpaceShip: not 0 } st) // (a station here, in this world's space)
-                HaulerOut(ri, st, from == 0);
-            else if (from == 0 && to == 0 && StationPlanet(s, StationMarkets.All[routes[ri].From]) is var fp and >= 0 && AnyStationHere() is { } any)
-                HaulerOut(ri, any, false, fp); // (neither end here: it runs out of sight, from its first station: HaulPut)
-        }
+        RecordsSpawn(s);
         for (var i = _escorts.Count - 1; i >= 0; i--)
             if (Constructs.Get(_escorts[i].Ship) is not { Wreck: false, PartCount: > 0 })
             {
                 Log($"[haul] escort {_escorts[i].Ship} is gone");
                 foreach (var run in _hauls)
                     if (run.Ship == _escorts[i].Hauler)
-                        run.EscortNext = Math.Max(run.EscortNext, ServerTick + 60 * World.TickRate);
+                        run.EscortNext = Math.Max(run.EscortNext, EconTick + 60 * World.TickRate);
                 _escorts.RemoveAt(i);
             }
         if (!spread)
@@ -358,29 +291,39 @@ public sealed partial class Game
     }
 
     /// <summary>
-    /// Host: each hauler's and escort's second (its leg, its trade and its escort's replacement), those whose id falls in
-    /// <paramref name="slot"/> of the second's ticks (-1: all). Play steps one slot a tick, so ships that arrive or trade in
-    /// the same second don't add up in one tick (2026-11-29: three haulers come to their planets on one tick, 43 ms).
+    /// Host: each hauler ship's and escort's second (its leg, its trade, its escort's replacement, its going back to its record), those whose id
+    /// falls in <paramref name="slot"/> of the second's ticks (-1: all). Play steps one slot a tick, so ships that arrive or trade in the same
+    /// second don't add up in one tick (2026-11-29: three haulers come to their planets on one tick, 43 ms).
     /// </summary>
     private void StationHaulShips(SpaceSession s, int slot)
     {
         var routes = StationMarkets.Haulers;
-        foreach (var run in _hauls)
-            if ((slot < 0 || run.Ship % World.TickRate == slot) && Constructs.Get(run.Ship) is { Wreck: false, PartCount: > 0 } c)
+        for (var i = _hauls.Count - 1; i >= 0; i--)
+        {
+            if (i >= _hauls.Count)
+                continue;
+            var run = _hauls[i];
+            if ((slot >= 0 && run.Ship % World.TickRate != slot) || Constructs.Get(run.Ship) is not { Wreck: false, PartCount: > 0 } c || c.HaulRec != run.Rec.Id)
+                continue;
+            if (RecordCollapseCheck(run, c))
+                continue; // (nobody near: back to its record, GameHaulRecords.cs)
+            run.Rec.Fuel = c.Fuel;
+            HaulStep(s, run, c);
+            // A lost escort is replaced at the hauler's next station in this world, a minute on at least.
+            if (run.Stage is HaulStage.Moored or HaulStage.Orbiting && EconTick >= run.EscortNext && EscortsOf(run) + EscortBuildsOf(run.Ship) < routes[run.Route].Escorts)
             {
-                HaulStep(s, run, c);
-                // A lost escort is replaced at the hauler's next station in this world, a minute on at least.
-                if (run.Stage is HaulStage.Moored or HaulStage.Orbiting && ServerTick >= run.EscortNext && EscortsOf(run) + EscortBuildsOf(run.Ship) < routes[run.Route].Escorts)
-                {
-                    run.EscortNext = ServerTick + 60 * World.TickRate;
-                    EscortsAdopt(run);
-                    if (EscortsOf(run) + EscortBuildsOf(run.Ship) < routes[run.Route].Escorts)
-                        EscortOut(run, EscortsOf(run) + EscortBuildsOf(run.Ship));
-                }
+                run.EscortNext = EconTick + 60 * World.TickRate;
+                EscortsAdopt(run);
+                if (EscortsOf(run) + EscortBuildsOf(run.Ship) < routes[run.Route].Escorts)
+                    EscortOut(run, EscortsOf(run) + EscortBuildsOf(run.Ship));
             }
-        foreach (var e in _escorts)
+        }
+        for (var i = _escorts.Count - 1; i >= 0; i--)
+        {
+            var e = _escorts[i];
             if ((slot < 0 || e.Ship % World.TickRate == slot) && Constructs.Get(e.Ship) is { Wreck: false, PartCount: > 0 } c)
                 EscortStep(s, e, c);
+        }
     }
 
     /// <summary>Escorts on <paramref name="run"/>'s route with no hauler (theirs was lost, or a loaded world's) join it, up to the route's count.</summary>
@@ -476,7 +419,7 @@ public sealed partial class Game
             CrewLog();
         c.HaulRoute = (short)run.Route;
         c.HaulEscort = true;
-        _escorts.Add(new EscortRun { Ship = c.Id, Hauler = run.Ship, Route = run.Route, RetryAt = ServerTick + 3 * World.TickRate });
+        _escorts.Add(new EscortRun { Ship = c.Id, Hauler = run.Ship, Route = run.Route, RetryAt = EconTick + 3 * World.TickRate });
         Log($"[haul] construct {c.Id}, a {h.Escort} crewed by {h.Power} ({(crew != null ? Crew.Alive(crew) : 0)} aboard), escorts hauler {run.Ship}");
         return c;
     }
@@ -488,9 +431,6 @@ public sealed partial class Game
     /// </summary>
     private void EscortStep(SpaceSession s, EscortRun e, Construct c)
     {
-        if (EscortOnLedger(e))
-            return; // (its hauler's legs are on the ledger: it is put beside it at each end, GameHaulLedger.cs)
-        c.LedgerCoast = false; // (its drive its own again)
         var h = StationMarkets.Haulers[e.Route];
         HaulRun? run = null;
         foreach (var r in _hauls)
@@ -504,11 +444,19 @@ public sealed partial class Game
                 if (r.Route == e.Route && EscortsOf(r) < Math.Min(fewest, h.Escorts))
                     (run, fewest) = (r, EscortsOf(r));
             if (run == null)
-                return; // (it keeps its last order until the route's next hauler sets out)
+            {
+                if (!LedgerSeesAt(c.WorldCom, HaulCollapseRange))
+                {
+                    _escorts.Remove(e);
+                    FarRemove(c, "went with its ship: an escort with no hauler, out of sight"); // (its convoy is gone: nothing keeps it)
+                    Log($"[haul] escort {c.Id} with no hauler goes: nobody is near");
+                }
+                return; // (it keeps its last order until a hauler of its route needs it, or nobody is near)
+            }
             e.Hauler = run.Ship;
             Log($"[haul] construct {c.Id} now escorts hauler {run.Ship}");
         }
-        if (ServerTick < e.RetryAt || Constructs.Get(run.Ship) is not { } hauler)
+        if (EconTick < e.RetryAt || Constructs.Get(run.Ship) is not { } hauler)
             return;
         var d = StationMarkets.All[run.AtTo ? h.To : h.From];
         var st = StationBodyOf(run.AtTo ? h.To : h.From);
@@ -524,15 +472,15 @@ public sealed partial class Game
         {
             if (c.MooredTo == st)
                 return; // (moored beside it)
-            if (o is { Kind: NavKind.Dock } && o.Target == st && ServerTick - e.DockSince < HaulDockMost * World.TickRate)
+            if (o is { Kind: NavKind.Dock } && o.Target == st && EconTick - e.DockSince < HaulDockMost * World.TickRate)
                 return; // (on its way in)
             if (c.Dirty)
                 c.Rebuild();
             why = NavApply(s, c, NavKind.Dock, 0, Vec3d.Zero, 0, 255, h.Power + " escort", null, out _, st);
             if (why == null)
             {
-                e.DockSince = ServerTick;
-                e.RetryAt = ServerTick + 10 * World.TickRate;
+                e.DockSince = EconTick;
+                e.RetryAt = EconTick + 10 * World.TickRate;
                 line = $"docks at {d.Name} beside hauler {hauler.Id}";
                 if (line != e.Last)
                 {
@@ -574,7 +522,7 @@ public sealed partial class Game
             why = NavApply(s, c, NavKind.Meet, 0, Vec3d.Zero, h.EscortGap, 255, h.Power + " escort", null, out _, hauler.Id);
             line = why != null ? $"can't hold with hauler {hauler.Id}: {why}" : $"flies with hauler {hauler.Id}";
         }
-        e.RetryAt = ServerTick + 10 * World.TickRate;
+        e.RetryAt = EconTick + 10 * World.TickRate;
         if (line != e.Last)
         {
             e.Last = line;
@@ -606,21 +554,21 @@ public sealed partial class Game
         if (run.Stage == HaulStage.Going && (st != 0 && c.MooredTo == st || circling))
         {
             run.Stage = circling ? HaulStage.Orbiting : HaulStage.Moored;
-            run.Since = ServerTick;
+            run.Since = EconTick;
             RouteArrived(run.Route); // (its supply line runs: GameSupplyLines.cs)
-            HaulTrade(run, c, h, def, st != 0 && c.MooredTo == st ? StationMarketOf(Constructs.Get(st)!) : MarketOfDef(def));
+            HaulTrade(run.Rec, Constructs, c, circling, h, def, st != 0 && c.MooredTo == st ? StationMarketOf(Constructs.Get(st)!) : MarketOfDef(def));
             return;
         }
         if (run.Stage != HaulStage.Going)
         {
-            if (ServerTick - run.Since < (long)(h.Wait * World.TickRate))
+            if (EconTick - run.Since < (long)(h.Wait * World.TickRate))
                 return;
-            if (ServerTick - run.Since < (long)((h.Wait + AshoreMost + OffFor) * World.TickRate) && StoreCrewAshore(c.Id))
+            if (EconTick - run.Since < (long)((h.Wait + AshoreMost + OffFor) * World.TickRate) && StoreCrewAshore(c.Id))
             {
                 HaulSay(run, c, "waits for its crew shopping aboard the store");
                 return; // (its shoppers come back aboard first: GameStoreLife.cs)
             }
-            if (ServerTick - run.Since < (long)((h.Wait + EscortGatherMost) * World.TickRate) && !run.Ledger && !EscortsGathered(run, c)) // (on the ledger its escorts were put beside it)
+            if (EconTick - run.Since < (long)((h.Wait + EscortGatherMost) * World.TickRate) && !EscortsGathered(run, c))
             {
                 HaulSay(run, c, "waits for its escorts");
                 return; // (a convoy sets out together)
@@ -628,10 +576,10 @@ public sealed partial class Game
             if (c.Fuel < c.FuelCapacity() * HaulFuelLeast)
             {
                 // (fuel isn't free: a hauler with too little for a leg waits at the station for its hydrogen, rather than set out and drift dry)
-                if (ServerTick >= run.FuelRetry)
+                if (EconTick >= run.FuelRetry)
                 {
-                    run.FuelRetry = ServerTick + 30 * World.TickRate;
-                    HaulFuel(c, MarketOfDef(def), Controllers.Powers[CrewPowers.Find(h.Power)], h.Power, d.Name, "construct", quiet: true);
+                    run.FuelRetry = EconTick + 30 * World.TickRate;
+                    HaulFuel(c, MarketOfDef(def), Controllers.Powers[CrewPowers.Find(h.Power)], h.Power, d.Name, $"construct {c.Id}", quiet: true);
                 }
                 if (c.Fuel < c.FuelCapacity() * HaulFuelLeast)
                 {
@@ -639,34 +587,27 @@ public sealed partial class Game
                     return;
                 }
             }
+            if (h.Count == 0)
+                return; // (its route stopped: it goes off it here, StationHaulTick)
+            var from = def;
             run.AtTo = !run.AtTo; // (the next leg)
-            c.HaulAtTo = run.AtTo;
             run.Stage = HaulStage.Going;
-            run.Flying = false; // (a new leg: the ledger may take it)
-            run.RouteTried = false;
-            (run.LegAt, run.LegFuel) = (ServerTick, c.Fuel);
+            (run.LegAt, run.LegFuel) = (EconTick, c.Fuel);
             run.RetryAt = 0;
+            // (its record's leg: the time it would take as a record, so one that goes back to its record part way comes in when it would have)
+            var minutes = RecordLegMinutes(from, run.AtTo ? h.To : h.From);
+            (run.Rec.Depart, run.Rec.Arrive) = (EconTick, EconTick + (long)(Math.Max(1, minutes) * 60 * World.TickRate));
+            RecordLegs++;
             HaulStep(s, run, c);
-            return;
-        }
-        if (HaulLedger(s, run, c, def, d, planet))
-            return; // (nobody near: the leg on a schedule, GameHaulLedger.cs)
-        run.Ledger = false;
-        c.LedgerCoast = false;
-        if (run.PutAt >= 0)
-        {
-            HaulPut(s, run, c);
             return;
         }
         if (run.FarUntil != 0)
         {
-            if (LedgerFarTake(s, run, c, def, d, planet))
-                return; // (out of everyone's sight: the rest on the real route, GameHaulLedger.cs)
-            if (ServerTick >= run.FarUntil)
+            if (EconTick >= run.FarUntil)
                 HaulFarArrive(s, run, c, def, d, planet, st, here);
             return;
         }
-        if (ServerTick < run.RetryAt)
+        if (EconTick < run.RetryAt)
             return;
         if (HaulFarOut(s, run, c, d, planet))
             return;
@@ -693,7 +634,7 @@ public sealed partial class Game
                 dock = false;
             }
         }
-        if (dock ? o is { Kind: NavKind.Dock } && o.Target == st && ServerTick - run.Since < HaulDockMost * World.TickRate
+        if (dock ? o is { Kind: NavKind.Dock } && o.Target == st && EconTick - run.Since < HaulDockMost * World.TickRate
             : o is { Kind: NavKind.Orbit } && o.Body == planet && o.Phase != NavPhase.Short && (!phasing || Math.Abs(o.Radius - radius) < HaulPhaseBy * 2))
             return; // (on its way)
         if (dock && o is { Kind: NavKind.Dock })
@@ -701,7 +642,7 @@ public sealed partial class Game
         if (!dock && (planet < 0 || d.Orbit <= 0))
         {
             HaulSay(run, c, $"{d.Name} is in another world and its planet or orbit isn't known: it waits");
-            run.RetryAt = ServerTick + 60 * World.TickRate;
+            run.RetryAt = EconTick + 60 * World.TickRate;
             return;
         }
         if (c.Dirty)
@@ -709,20 +650,20 @@ public sealed partial class Game
         if (c.MooredTo != 0)
             StationCastOff(c); // (an order isn't taken by a moored ship: NavDockCheck)
         if (dock)
-            run.Since = ServerTick; // (when its Dock order was given)
+            run.Since = EconTick; // (when its Dock order was given)
         var why = dock ? NavApply(s, c, NavKind.Dock, 0, Vec3d.Zero, 0, 255, h.Power + " hauler", null, out _, st)
             : NavApply(s, c, NavKind.Orbit, planet, Vec3d.Zero, radius, 255, h.Power + " hauler", null, out _);
         if (dock && why != null && StandoffFree(def))
         {
             // (no berth for it, and the station grew standoff berths: it trades from beside it, GameStationLife.cs)
             run.Stage = HaulStage.Orbiting;
-            run.Since = ServerTick;
+            run.Since = EconTick;
             RouteArrived(run.Route);
             HaulSay(run, c, $"trades from a standoff berth beside {d.Name}");
-            HaulTrade(run, c, h, def, MarketOfDef(def));
+            HaulTrade(run.Rec, Constructs, c, true, h, def, MarketOfDef(def));
             return;
         }
-        run.RetryAt = ServerTick + 30 * World.TickRate; // (an order that ends short of its station is given again after this)
+        run.RetryAt = EconTick + 30 * World.TickRate; // (an order that ends short of its station is given again after this)
         HaulSay(run, c, why != null ? $"can't set out for {d.Name}: {why}"
             : dock ? $"docks at {d.Name}"
             : phasing ? FormattableString.Invariant($"closes on {d.Name} on a circle {(radius - s.System.Bodies[planet].Radius) / 1000:0} km up")
@@ -753,10 +694,6 @@ public sealed partial class Game
         if (at == planet)
             return false;
         var minutes = HaulFarMinutes(s.System, at, planet, f.Ships.Time);
-        var resumed = run.Adopted && c.MooredTo == 0; // (a loaded world's hauler out on a leg: half a leg more, its fuel spent already; the leg's own time isn't saved)
-        run.Adopted = false;
-        if (resumed)
-            minutes *= 0.5;
         if (c.MooredTo != 0)
             StationCastOff(c);
         if (NavOf(c.Id) is { } o)
@@ -766,44 +703,14 @@ public sealed partial class Game
             f.Ships.RelativeOf(i, out _, out var r, out _);
             NavApply(s, c, NavKind.Orbit, at, Vec3d.Zero, r.Length + HaulPhaseBy * 2, 255, StationMarkets.Haulers[run.Route].Power + " hauler", null, out _); // (seen leaving: it climbs away)
         }
-        if (!resumed)
-            c.Fuel = MathF.Max(0, c.Fuel - c.FuelCapacity() * HaulFarFuel);
-        run.FarUntil = ServerTick + (long)(minutes * 60 * World.TickRate);
+        c.Fuel = MathF.Max(0, c.Fuel - c.FuelCapacity() * HaulFarFuel);
+        (run.LegAt, run.LegFuel) = (EconTick, c.Fuel + c.FuelCapacity() * HaulFarFuel); // (its share is paid: one that goes back to its record pays nothing more)
+        run.FarUntil = EconTick + (long)(minutes * 60 * World.TickRate);
+        run.Rec.Arrive = run.FarUntil;
         run.RetryAt = 0;
         HaulSay(run, c, FormattableString.Invariant($"sets out for {d.Name} round {d.Planet}: {minutes:0} minutes of play away"));
         RouteArrived(run.Route); // (set out: its supply line runs)
         return true;
-    }
-
-    /// <summary>Host: a station body in this world's space (where a hauler of a route with neither end here is built), or null.</summary>
-    private Construct? AnyStationHere()
-    {
-        foreach (var m in StationMarketsHere.Values)
-            if (Constructs.Get(m.Body) is { Wreck: false, IsStation: true, SpaceAway: 0, SpaceShip: not 0 } c)
-                return c;
-        return null;
-    }
-
-    /// <summary>
-    /// Host: a hauler of a route with neither station in this world (Slopolis Exchange to Hexkey Orbital while Caledon is played), built
-    /// beside a station here: once it and its escorts are in space (or after a minute) they are put on its first station's circle,
-    /// out of sight, and it trades there as a hauler come from another planet does (<see cref="HaulFarArrive"/>).
-    /// </summary>
-    private void HaulPut(SpaceSession s, HaulRun run, Construct c)
-    {
-        var ready = c.SpaceShip != 0;
-        foreach (var e in _escorts)
-            if (e.Hauler == run.Ship && Constructs.Get(e.Ship) is { SpaceShip: 0 })
-                ready = false;
-        if (!ready && !LedgerAll && (c.SpaceShip == 0 || ServerTick - run.PutSince < 60 * World.TickRate))
-            return; // (on the fast clock nothing flies out of the bubble: it goes at once, and the ledger takes its legs, GameHaulLedger.cs)
-        var planet = run.PutAt;
-        run.PutAt = -1;
-        run.AtTo = false;
-        c.HaulAtTo = false;
-        run.Stage = HaulStage.Going;
-        var def = StationMarkets.Haulers[run.Route].From;
-        HaulFarArrive(s, run, c, def, StationMarkets.All[def], planet, 0, here: false);
     }
 
     /// <summary>Minutes of play a leg from body <paramref name="from"/> to <paramref name="to"/> takes, by how far apart they are now against the system's widest span.</summary>
@@ -859,9 +766,9 @@ public sealed partial class Game
         if (!here)
         {
             run.Stage = HaulStage.Orbiting;
-            run.Since = ServerTick;
+            run.Since = EconTick;
             RouteArrived(run.Route);
-            HaulTrade(run, c, StationMarkets.Haulers[run.Route], def, MarketOfDef(def));
+            HaulTrade(run.Rec, Constructs, c, true, StationMarkets.Haulers[run.Route], def, MarketOfDef(def));
         }
     }
 
@@ -896,7 +803,7 @@ public sealed partial class Game
                 k = i;
         if (k < 0)
         {
-            Log($"[haul] {what} {c.Id} took on {cap - c.Fuel:0} L of fuel at {name}");
+            Log($"[haul] {what} took on {cap - c.Fuel:0} L of fuel at {name}");
             c.Fuel = cap;
             return;
         }
@@ -917,34 +824,35 @@ public sealed partial class Game
         if (units <= 0)
         {
             if (!quiet)
-                Log($"[haul] {what} {c.Id} gets no fuel at {name}: {(m.Stock[k] <= 0 ? "it is out of hydrogen" : "its power can't pay for it")} ({c.Fuel:0} of {cap:0} L aboard)");
+                Log($"[haul] {what} gets no fuel at {name}: {(m.Stock[k] <= 0 ? "it is out of hydrogen" : "its power can't pay for it")} ({c.Fuel:0} of {cap:0} L aboard)");
             return;
         }
         m.Stock[k] -= units;
         StationsVersion++;
         var was = c.Fuel;
         c.Fuel = Math.Min(cap, c.Fuel + units * FuelPerHydrogen);
-        Log($"[haul] {what} {c.Id} took on {c.Fuel - was:0} L of fuel at {name} for {units} hydrogen{(units < want ? " (all it had)" : "")}");
+        Log($"[haul] {what} took on {c.Fuel - was:0} L of fuel at {name} for {units} hydrogen{(units < want ? " (all it had)" : "")}");
     }
 
     private byte _hydrogenId => RecyclingTable.Current.IdOf("hydrogen");
 
-    private void HaulTrade(HaulRun run, Construct c, StationHaulerDef h, int def, StationMarket? m)
+    private void HaulTrade(HaulerRecord rec, ConstructWorld w, Construct c, bool circling, StationHaulerDef h, int def, StationMarket? m)
     {
-        run.Fresh = false;
         if (m == null || StationMarkets.All[def].State is MarketState.Closing or MarketState.Closed)
             return; // (a closed station trades with nobody: the hauler goes off its stopped route here)
         var name = StationMarkets.All[def].Name;
-        var where = run.Stage == HaulStage.Orbiting ? $"{name} (on its circle: the station is in another world)" : name;
+        var where = circling ? $"{name} (on its circle: the station is in another world)" : name;
+        var who = ReferenceEquals(w, Constructs) ? $"construct {c.Id}" : $"hauler #{rec.Id}"; // (a record trades on its template: GameHaulRecords.cs)
         var pw = Controllers.Powers[CrewPowers.Find(h.Power)];
-        HaulFuel(c, m, pw, h.Power, name, "construct"); // (a station fills its haulers' tanks from its hydrogen: a leg between planets takes most of a tank)
-        foreach (var e in _escorts)
-            if (e.Hauler == run.Ship && Constructs.Get(e.Ship) is { } es)
-                HaulFuel(es, m, pw, h.Power, name, "escort"); // (its escorts' too, wherever they hold)
-        ConsignAtStation(c, run.Route, h, def, run.AtTo ? h.From : h.To); // (consignments off here and on for the next leg: GameConsignments.cs)
+        HaulFuel(c, m, pw, h.Power, name, who); // (a station fills its haulers' tanks from its hydrogen: a leg between planets takes most of a tank)
+        if (ReferenceEquals(w, Constructs))
+            foreach (var e in _escorts)
+                if (e.Hauler == c.Id && Constructs.Get(e.Ship) is { } es)
+                    HaulFuel(es, m, pw, h.Power, name, "escort " + es.Id); // (its escorts' too, wherever they hold; a record's escorts are a count)
+        ConsignAtStation(rec.Id, rec.Route, h, def, rec.AtTo ? h.From : h.To); // (consignments off here and on for the next leg: GameConsignments.cs)
         Span<int> sold = stackalloc int[StationMarkets.All[def].Goods.Length];
         var own = pw != null && StationPower(m) == CrewPowers.Find(h.Power); // (its own power's station: goods move between its stations for nothing, 2026-11-22)
-        var value = StationTakeCargo(m, c, sold, own);
+        var value = StationTakeCargo(m, w, c, sold, own);
         var unloaded = 0;
         foreach (var n in sold)
             unloaded += n;
@@ -955,7 +863,7 @@ public sealed partial class Game
                 moved += sold[k] * (double)TradeValues.Of(StationMarkets.All[def].Goods[k].Material);
             StationGain(m, moved * StationLife.HubShare); // (a hub moves its own power's goods for nothing: its ledger counts a share of their value)
             StationsVersion++;
-            Log($"[haul] construct {c.Id} ({h.Power}) unloaded {StationGoodsText(m, sold)} at its own {where}");
+            Log($"[haul] {who} ({h.Power}) unloaded {StationGoodsText(m, sold)} at its own {where}");
         }
         if (value > 0)
         {
@@ -965,20 +873,20 @@ public sealed partial class Game
                 pw.Earned += value;
             }
             StationsVersion++;
-            Log($"[haul] construct {c.Id} ({h.Power}) sold {StationGoodsText(m, sold)} to {where} for {value:0} (value)");
+            Log($"[haul] {who} ({h.Power}) sold {StationGoodsText(m, sold)} to {where} for {value:0} (value)");
         }
         var goods = StationMarkets.All[def].Goods;
         Span<int> bought = stackalloc int[goods.Length];
         double cost = 0;
         // What it loads for the next leg, most needed at the far end first (phase 3: supply lines by what a station lacks): the route's own
         // goods, and with "needs" any good this station sells that the far one is short of (under its want). A good the far one is full of stays.
-        var far = run.AtTo ? h.From : h.To;
+        var far = rec.AtTo ? h.From : h.To;
         var fm = MarketOfDef(far);
         var fg = StationMarkets.All[far].Goods;
         Span<int> pick = stackalloc int[goods.Length];
         Span<float> want = stackalloc float[goods.Length];
         var np = 0;
-        var listed = run.AtTo ? h.Back : h.Goods;
+        var listed = rec.AtTo ? h.Back : h.Goods;
         for (var k = 0; k < goods.Length; k++)
         {
             if (goods[k].Sell <= 0 || m.Stock[k] <= 0)
@@ -1009,7 +917,7 @@ public sealed partial class Game
                 afford = Math.Min(afford, Math.Max(0, fg[bk].Most - fm.Stock[bk])); // (a builder takes what its site's bill still lacks, and dips into half its station's reserve for it: GameStationLife.cs)
             if (afford < HaulLeastLot && !(h.Builder && afford > 0 && fk_(k) is var lk and >= 0 && afford >= fg[lk].Most - fm.Stock[lk]))
                 continue; // (a handful isn't worth a bin: what its power can afford of it, or the station has)
-            var n = StationLoadCargo(m, c, k, afford, out var paid, own);
+            var n = StationLoadCargo(m, w, c, k, afford, out var paid, own);
             bought[k] += n;
             cost += paid;
         }
@@ -1022,7 +930,7 @@ public sealed partial class Game
         }
         if (h.Parts)
         {
-            var (pv, pc) = HaulParts(run, c, h, def, m, pw, cost, where, own);
+            var (pv, pc) = HaulParts(rec, w, c, who, h, def, m, pw, cost, where, own);
             value += pv;
             cost += pc;
         }
@@ -1033,12 +941,12 @@ public sealed partial class Game
         {
             pw.Stock -= cost;
             pw.Spent += cost;
-            Log($"[haul] construct {c.Id} ({h.Power}) bought {(StationGoodsText(m, bought) is { Length: > 0 } t ? t : "parts")} at {where} for {cost:0} (value)");
+            Log($"[haul] {who} ({h.Power}) bought {(StationGoodsText(m, bought) is { Length: > 0 } t ? t : "parts")} at {where} for {cost:0} (value)");
         }
         else if (own && took > 0)
-            Log($"[haul] construct {c.Id} ({h.Power}) loaded {StationGoodsText(m, bought)} at its own {where}");
+            Log($"[haul] {who} ({h.Power}) loaded {StationGoodsText(m, bought)} at its own {where}");
         else if (value <= 0 && unloaded == 0 && !h.Parts)
-            Log($"[haul] construct {c.Id} ({h.Power}) traded nothing at {where}");
+            Log($"[haul] {who} ({h.Power}) traded nothing at {where}");
     }
 
     /// <summary>
@@ -1048,18 +956,18 @@ public sealed partial class Game
     /// what its power can afford. The value it earned (already in its power's books) and what the load cost (for the caller to book).
     /// </summary>
     /// <summary>Host: up to <paramref name="most"/> pieces of a kind off a piece hold (a heavy container's), each off the top of its stack; how many.</summary>
-    private int HaulRackTake(Construct b, int part, ushort def, int most)
+    private static int HaulRackTake(ConstructWorld w, Construct b, int part, ushort def, int most)
     {
-        if (Constructs.StoreOf(b, part) is not { } st)
+        if (w.StoreOf(b, part) is not { } st)
             return 0;
         ConstructRackPack.Ensure(ConstructPads.RackDef(b, part), st);
         var n = 0;
-        while (n < most && ConstructRackPack.LastOf(st, def, out var slab, out var lane) && Constructs.RackTakeAt(b, part, slab, lane) != null)
+        while (n < most && ConstructRackPack.LastOf(st, def, out var slab, out var lane) && w.RackTakeAt(b, part, slab, lane) != null)
             n++;
         return n;
     }
 
-    private (double Value, double Cost) HaulParts(HaulRun run, Construct c, StationHaulerDef h, int def, StationMarket m, PowerControllers.Power? pw, double spent, string where, bool own)
+    private (double Value, double Cost) HaulParts(HaulerRecord rec, ConstructWorld w, Construct c, string who, StationHaulerDef h, int def, StationMarket m, PowerControllers.Power? pw, double spent, string where, bool own)
     {
         var sd = StationMarkets.All[def];
         var parts = sd.Parts;
@@ -1069,7 +977,7 @@ public sealed partial class Game
         var (mostTook, mostPart) = (0, ConstructParts.None);
         // its holds: its own Storage Volumes and those of the cargo it carries (the Packet's standard containers)
         var holds = new List<Construct> { c };
-        foreach (var b in Constructs.Bodies)
+        foreach (var b in w.Bodies)
             if (b.CarriedBy == c.Id && !b.Wreck)
                 holds.Add(b);
         // their stores and volumes, found once a stop (not once per part kind or unit)
@@ -1079,7 +987,7 @@ public sealed partial class Game
         foreach (var b in holds)
             for (var i = 0; i < b.PartCount; i++)
             {
-                if (Constructs.StoreOf(b, i) is not null)
+                if (w.StoreOf(b, i) is not null)
                     stores.Add((b, i));
                 if (b.DefOf(i).IsVolumeStore)
                     vols.Add((b, i));
@@ -1097,7 +1005,7 @@ public sealed partial class Game
             var took = 0;
             foreach (var (b, i) in stores)
                 if (took < room)
-                    took += b.DefOf(i).IsPieceRack ? HaulRackTake(b, i, parts[j].Part, room - took) : Constructs.TakeHolding(b, i, what, room - took);
+                    took += b.DefOf(i).IsPieceRack ? HaulRackTake(w, b, i, parts[j].Part, room - took) : w.TakeHolding(b, i, what, room - took);
             if (took == 0)
                 continue;
             if (took > mostTook)
@@ -1116,11 +1024,12 @@ public sealed partial class Game
                 pw.Earned += value;
             }
             StationsVersion++;
-            StoreDelivered(m.Body, mostPart); // (a store's Spotlight room shows it: GameStoreShop.cs)
-            Log($"[haul] construct {c.Id} ({h.Power}) delivered {sold} parts to {where} for {value:0} (value)");
+            if (ReferenceEquals(w, Constructs))
+                StoreDelivered(m.Body, mostPart); // (a store's Spotlight room shows it: GameStoreShop.cs)
+            Log($"[haul] {who} ({h.Power}) delivered {sold} parts to {where} for {value:0} (value)");
         }
         // What the far station is short of, most needed first.
-        var far = run.AtTo ? h.From : h.To;
+        var far = rec.AtTo ? h.From : h.To;
         var fd = StationMarkets.All[far];
         var fm = MarketOfDef(far);
         var fng = fd.Goods.Length;
@@ -1166,7 +1075,7 @@ public sealed partial class Game
                 for (var t = 0; t < cargo.Count && !put && heavy; t++)
                 {
                     var (b, p) = cargo[(ci + t) % cargo.Count];
-                    if (Constructs.RackPut(b, p, pd, ordered: true))
+                    if (w.RackPut(b, p, pd, ordered: true))
                     {
                         put = true;
                         ci = (ci + t) % cargo.Count;
@@ -1177,7 +1086,7 @@ public sealed partial class Game
                 for (var t = 0; t < vols.Count && !put && !heavy; t++)
                 {
                     var (b, p) = vols[(vi + t) % vols.Count]; // (from the volume that took the last one)
-                    if (Constructs.PutPart(b, p, pd) is { } why)
+                    if (w.PutPart(b, p, pd) is { } why)
                         refusal ??= why;
                     else
                     {
@@ -1196,10 +1105,10 @@ public sealed partial class Game
         if (loaded > 0)
         {
             StationsVersion++;
-            Log($"[haul] construct {c.Id} ({h.Power}) loaded {loaded} parts at {where} for {StationMarkets.All[far].Name}");
+            Log($"[haul] {who} ({h.Power}) loaded {loaded} parts at {where} for {StationMarkets.All[far].Name}");
         }
         else if (np > 0)
-            HaulSay(run, c, $"loads no parts at {where}: {refusal ?? "its power can't afford them, or it has no Storage Volume"}");
+            RecSay(rec, $"loads no parts at {where}: {refusal ?? "its power can't afford them, or it has no Storage Volume"}");
         return (value, cost);
     }
 }

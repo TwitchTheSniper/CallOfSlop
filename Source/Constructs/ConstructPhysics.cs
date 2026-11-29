@@ -1463,13 +1463,6 @@ public static partial class ConstructPhysics
         return n;
     }
 
-    /// <summary>
-    /// A hauler on the ledger (Game.LedgerCoasting), or what it carries or holds in its frame: posed at its route's pace (140 km/s on a
-    /// leg between planets, 2026-11-29) with nobody near, so a station a kilometre off was a candidate for every piece (130 ms a pair).
-    /// </summary>
-    private static bool OnLedger(ConstructWorld world, Construct c)
-        => c.LedgerCoast || c.CarriedBy != 0 && world.Get(c.CarriedBy) is { LedgerCoast: true } || c.Frame != 0 && world.Get(c.Frame) is { LedgerCoast: true };
-
     /// <summary>Each moving body against every body near it (each pair once).</summary>
     private static void BodyContacts(ConstructWorld world, int n, float dt)
     {
@@ -1497,8 +1490,6 @@ public static partial class ConstructPhysics
                     continue; // (loaded, waiting to be placed by its frame: ConstructFrames.Carry)
                 if (Pass != 3 && (a.LocalStep || b.LocalStep))
                     continue; // (a local island's rider meets its island in its own step, and nothing else is near it: ConstructFramesLocal.cs)
-                if (OnLedger(world, a) || OnLedger(world, b))
-                    continue; // (a hauler on the ledger is posed at its route's pace with nobody near, and meets nothing: Game.SpaceCollide)
                 if (a.Frame == b.Id && a.Asleep || b.Frame == a.Id && b.Asleep)
                 {
                     // Asleep in its frame: carried by it rigidly (ConstructFrames.Carry), so no contact with it; it wakes when the
