@@ -405,7 +405,8 @@ public sealed partial class Game
         var ship = Constructs.Get(me.Sim.RideBody) ?? Constructs.Bodies.Where(c => c.Owner == me.Id && !c.Wreck && c.PartCount > 4).OrderBy(c => Vector3.Distance(c.WorldCom, me.Position)).FirstOrDefault();
         if (ship == null)
             return "no ship of yours here";
-        var power = arg.Length > 0 ? CrewPowers.Find(arg) : (byte)0;
+        var words = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var power = words.Length > 0 && !int.TryParse(words[0], out _) ? CrewPowers.Find(words[0]) : (byte)0;
         if (power == 0)
             for (var f = 1; f < TabPowers && power == 0; f++)
                 if (CrewPowers.KindOf((byte)f) is { CanHire: true, Name: not "Player Crew" })
@@ -430,6 +431,7 @@ public sealed partial class Game
                 if (m < 0)
                     return "the crew is full";
                 (Crew.Fac[m], Crew.Seed[m], Crew.Xp[m], Crew.Mood[m], Crew.Loyal[m]) = (h.Power, h.Seed, h.Xp, 200, 30);
+                _hallSigned.Add(HallKey(ship.Id, MusterDay, h.Slot));
                 roster.SeatsDirty = roster.RosterDirty = true;
                 return $"signed {CrewNames.Of(h.Name)} onto construct {ship.Id} ({CrewHands(roster)} hands, {CrewBerths(ship, roster)} berths)";
             case "day":
@@ -441,6 +443,6 @@ public sealed partial class Game
                 TabTake(me.Id, power, int.TryParse(arg.Split(' ')[^1], out var v) ? v : 1000);
                 return $"took on the tab with the {TabPowerName(power)}: it is {TabOf(me.Id, power)}";
         }
-        return "crewmuster hall [POWER] | sign N | day | take [POWER] N";
+        return "crewmuster hall [POWER] | sign [POWER] N | day | take [POWER] N";
     }
 }

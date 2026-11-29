@@ -98,12 +98,8 @@ public sealed partial class Ui
             ImGuiSafe.TextColored(Dim, "No hands aboard yet. Moor at a station and sign people on (the Sign on tab), or take a ship and sign its prisoners.");
             return;
         }
-        if (v.Own)
-        {
-            ImGui.SameLine();
-            if (ImGui.SmallButton(v.HoldFire ? "Fire at will"u8 : "Hold fire"u8))
-                game.SandboxSendCrewOrder(c.Id, 0, v.HoldFire ? CrewOrder.FireAtWill : CrewOrder.HoldFire);
-        }
+        if (v.Own && ImGui.SmallButton(v.HoldFire ? "Fire at will"u8 : "Hold fire"u8))
+            game.SandboxSendCrewOrder(c.Id, 0, v.HoldFire ? CrewOrder.FireAtWill : CrewOrder.HoldFire);
         ImGui.Separator();
         if (ImGui.BeginChild("##cmroster"u8, new float2(0, 0)))
         {

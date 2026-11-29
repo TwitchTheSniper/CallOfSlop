@@ -41,7 +41,7 @@ public static partial class Program
             _wsWait = Math.Max(_wsWait, 2);
     }
 
-    private static bool WsScriptKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "heard" or "secs" or "hold" or "where" or "seat" or "crew" or "crewshoot" or "crewbodies" or "crewconvoy" or "crewfleet" or "crewpowers" or "crewterritory" or "crewpolitics" or "crewofficer" or "crewhit" or "npcstanding" or "crewbreak" or "crewkill" or "crewfaction" or "crewgroup" or "crewown" or "crewdisarm" or "crewprisoner" or "crewadmiral";
+    private static bool WsScriptKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "heard" or "secs" or "hold" or "where" or "seat" or "crew" or "crewshoot" or "crewbodies" or "crewconvoy" or "crewfleet" or "crewpowers" or "crewterritory" or "crewpolitics" or "crewofficer" or "crewhit" or "npcstanding" or "crewbreak" or "crewkill" or "crewfaction" or "crewgroup" or "crewown" or "crewmuster" or "crewdisarm" or "crewprisoner" or "crewadmiral";
 
     private static bool WsScriptVerb(Game g, Player me, string verb, string arg)
     {

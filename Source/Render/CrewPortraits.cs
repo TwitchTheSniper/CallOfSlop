@@ -119,16 +119,14 @@ public static unsafe class CrewPortraits
         p.Alive = true;
         p.Health = World.MaxHealth;
         p.RenderPosition = Vector3.Zero;
-        p.RenderYaw = MathF.PI + 0.32f; // (facing the camera, turned a little)
+        p.RenderYaw = 0.3f; // (facing the camera, turned a little)
         p.RenderPitch = 0;
         p.RenderStance = Stance.Stand;
         p.RenderVelocity = Vector3.Zero;
         p.RenderGrounded = true;
         p.RenderMantling = false;
-        var s = BodyModel.Stances[0];
-        var head = new Vector3(0, s.HeadAt.Y + s.TorsoAt.Y, 0);
-        var look = head - new Vector3(0, s.HeadSize.Y * 0.9f, 0);
-        var eye = look + new Vector3(0, s.HeadSize.Y * 0.4f, -2.2f);
+        var look = new Vector3(0, World.PlayerHeight - 0.24f, 0); // (the chin: head and shoulders in the frame)
+        var eye = look + new Vector3(0, 0.08f, -2.6f);
         var view = Matrix4x4.CreateLookAt(eye, look, Vector3.UnitY);
         gfx.ClearDepthBuffer();
         gfx.SetDepthTest(true);
