@@ -613,8 +613,8 @@ public static partial class ConstructPhysics
                 if (close < WakeAheadSpeed)
                     continue; // (sleeping in the same moving frame, at its speed: nothing closes)
                 var reach = a.Radius + b.Radius + close * dt;
-                if (Vector3.DistanceSquared(a.WorldCom, b.WorldCom) <= reach * reach && BoxesMeet(a, b, close * dt + Skin))
-                    b.Wake();
+                if (Vector3.DistanceSquared(a.WorldCom, b.WorldCom) <= reach * reach && BoxesMeet(a, b, close * dt + Skin) && !BoxesMeet(a, b, Skin))
+                    b.Wake(); // (only coming at it: boxes that meet already (a buggy driven over a parked ship's deck) are left to the contacts, or the ship never sleeps)
             }
         }
     }

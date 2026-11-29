@@ -265,9 +265,12 @@ public static partial class ConstructPhysics
 
     /// <summary>
     /// Group <paramref name="g"/>'s move this step (<paramref name="move"/>, world axes, at most <see cref="MaxSweep"/>) and the
-    /// metres its spin may carry a piece any way, with the skin (<paramref name="round"/>): what it can reach of the world is its box
+    /// metres its spin (and up to <see cref="AllRound"/> of its move) may carry a piece any way, with the skin (<paramref name="round"/>): what it can reach of the world is its box
     /// swept along the one and grown by the other (<see cref="WorldCompound"/>, <see cref="ShapesAgainst"/>).
     /// </summary>
+    /// <summary>Metres of a group's move it reaches every way, not only ahead (<see cref="Sweep"/>): up to a tick at 60 m/s nothing changes.</summary>
+    private const float AllRound = 1f;
+
     private static void Sweep(in CFrame f, ConstructCollider col, int g, Vector3 v, Vector3 w, float dt, out Vector3 move, out float round)
     {
         move = v * dt;
@@ -276,7 +279,7 @@ public static partial class ConstructPhysics
             move *= MaxSweep / len;
         else if (!float.IsFinite(len))
             move = Vector3.Zero;
-        round = Skin + MathF.Min(MaxSweep, w.Length() * dt * col.Nodes[col.Groups[g].Root].Half.Length());
+        round = Skin + MathF.Min(AllRound, move.Length()) + MathF.Min(MaxSweep, w.Length() * dt * col.Nodes[col.Groups[g].Root].Half.Length()); // (a slow body still reaches its whole travel every way, as before: the solve may turn it back onto what is behind it)
     }
 
     /// <summary>The map and the ground against every piece of a moving construct.</summary>

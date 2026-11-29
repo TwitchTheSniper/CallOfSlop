@@ -64,7 +64,7 @@ public sealed partial class ConstructWorld
     internal static float StepTravel(Construct c)
     {
         var v = c.Vel.Length() * (World.TickDt * Math.Max(1, (int)c.FarRate));
-        return float.IsFinite(v) ? v : 0f;
+        return float.IsFinite(v) ? MathF.Min(v, ConstructPhysics.MaxSweep) : 0f; // (as the contacts' own reach: a body flung absurdly fast never asks for a planet's worth)
     }
 
     private void GridAdded(Construct c)
