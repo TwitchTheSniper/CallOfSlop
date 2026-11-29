@@ -516,6 +516,9 @@ public static class RideCheck
         var prevDrawn = Vector3.Zero;
         var lost = "";
         var localMost = 0;
+        var awakeSum = 0L;
+        (ConstructFrames.MarkMs, ConstructFrames.StepMs) = (0, 0);
+        Array.Clear(ConstructPhysics.PartMs);
         for (var t = 0; t < 660; t++)
         {
             var ph = t < 180 ? 0 : t < 420 ? 1 : t < 540 ? 2 : 3;
@@ -547,6 +550,13 @@ public static class RideCheck
             }
             asleep[ph] += rest.Asleep ? 1 : 0;
             localMost = Math.Max(localMost, ConstructFrames.LastLocalRiders);
+            foreach (var b in extra)
+                awakeSum += b.Asleep ? 0 : 1;
+            if (Trace && t % 15 == 0 && extra.Count > 0)
+            {
+                var top = extra.OrderByDescending(b => b.FrameVel.LengthSquared()).First();
+                Console.WriteLine(FormattableString.Invariant($"    t{t} extras awake {extra.Count(b => !b.Asleep)}, framed {extra.Count(b => b.Frame == c.Id)}, fastest {top.FrameVel.Length():0.000} m/s spin {top.FrameSpin.Length():0.000} at {L(top).X:0.00},{L(top).Y:0.00},{L(top).Z:0.00} sleepTicks {top.SleepTicks}"));
+            }
             if (Trace && t % 15 == 0)
                 Console.WriteLine(FormattableString.Invariant($"    t{t} rest asleep {rest.Asleep} sleepTicks {rest.SleepTicks} fv {rest.FrameVel.Length():0.0000} spin {rest.FrameSpin.Length():0.0000} felt {rest.FrameFelt:0.00} free {rest.FrameFree.Length():0.00} turn {rest.FrameTurnPull.Length():0.00} local {ConstructFrames.LastLocalRiders} at {L(rest).X:0.000},{L(rest).Y:0.000},{L(rest).Z:0.000} retook {ConstructFrames.RetookPose}/{ConstructFrames.RetookVel}/{ConstructFrames.RetookCarry}"));
             if (w.Get(rest.Id) != rest || w.Get(thrown.Id) != thrown)
@@ -581,7 +591,7 @@ public static class RideCheck
         foreach (var b in extra)
             w.Remove(b);
         if (posed)
-            line.Append(FormattableString.Invariant($" local solve: {localMost} riders most;"));
+            line.Append(FormattableString.Invariant($" local solve: {localMost} riders most, mark {ConstructFrames.MarkMs / 660:0.000} ms, step {ConstructFrames.StepMs / 660:0.000} ms a tick; {awakeSum / 660.0:0.0} of the more awake a tick; physics parts {string.Join("/", ConstructPhysics.PartMs.Select(x => (x / 660).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)))};"));
         line.Append(FormattableString.Invariant($" rest block in frame {inA} (in the ship's {(rest.Frame == c.Id ? "frame" : "WORLD")}); step {msSum / 654:0.00} ms mean, {msMax:0.00} most{lost}"));
         Console.WriteLine(line.ToString());
         w.Remove(rest);

@@ -289,3 +289,34 @@ three blocks on its bed: 0.1-0.4 mm a frame on both, a hard brake slides them 0.
 
 **Not settled**: a joined client's physics-gun grab aboard was not tried through (the tool's aim missed before the `aimat`
 fix); crews still ride the plain way (phase 3).
+
+## The local solve for ships out of the bubble (2026-11-29)
+
+Trial 8 (the second opinions on loose things aboard moving ships) found the faults kept coming from one place: the truth is in
+the frame, but the solver, the contacts and sleep still worked in world floats, at orbital speed, with a posed ship a tick's
+travel from its cargo. Karl chose "small fixes, then local solve": PR 846 fixed the confirmed bugs, and this step solves the
+riders of ships out of the bubble (`SpaceShip != 0`) in their ships' own coordinates (`Constructs/ConstructFramesLocal.cs`).
+Ships in the bubble keep option B.
+
+- **Which islands.** Before the world's physics (`ConstructFrames.LocalMark`), each posed ship with riders is an island when its
+  riders are plain rigid bodies (no wheels, feet, drives, flight parts or moving joints), none is held (physics gun, lifter,
+  nudge) or tied (coupling, rope, beam), no moving segment of the hull is by one (`JointMovesNear`), and nothing else is within
+  the hull's sphere but its riders and what it carries (docked craft, frozen cargo). Its riders are `LocalStep`: the world's
+  passes leave them out (a fixed obstacle in no pair). Any other posed ship's riders are stepped as before.
+- **The step** (`ConstructFrames.LocalStep`, after the world's passes, `ConstructPhysics.StepLocal`, Pass 3). Each island goes into
+  its ship's coordinates: the hull at the origin, still; what it carries where it holds it (`ConstructCargo.Follow`); the riders
+  at `FramePos`/`FrameRot` with `FrameVel`/`FrameSpin`, unless something moved them since the carry (then taken from the world).
+  Their pull is in the ship's axes: the deck's (or a generator's), `FrameFree` (the drive and hits; an orbit is rest), and the
+  turn (`FrameTurnPull`, measured at the carry: Euler and centrifugal; Coriolis from the body's speed at the step). One list,
+  each member meeting only its island's (islands overlap in their own coordinates), no ground, no world shapes, no couplings;
+  contacts with a frame whose joints would be active get the joints' solver passes, as in the world's step. After it the frame
+  and its cargo are put back, the riders' truth is the step's and their world copies are set by the frame's pose in the step.
+- **The carry** (posed pass) takes that truth (`TakeLocal`: a change to the world copies between the step and the carry, a tool
+  or a blast, goes into it), keeps the body's own spin as the frame's turn changes under it, and places it by the ship's new pose.
+- **What it changes** (`--ride-check --loose --loose-many 40`, `--offset 30000` for Caledon's floats, `--world-solve` for the old
+  solve): the same results at the origin and 30 km out (the old solve at 30 km sleeps a braked heap sooner only because its grain
+  allowance raises the still threshold there); the turn's slide on the Zero Day matches the stepped ship's; `--held` is
+  unchanged (a held piece keeps its island on the old solve). Cost: 0.1-0.2 ms a tick more with 42 riders on the Zero Day.
+- **Not covered yet**: ships in the bubble (their cargo pushes back on them, so they need two-way coupling or a mass rule);
+  a hull's joints don't feel cargo resting on them while its island is local; a held piece, a rider with wheels or a moving door
+  by a rider sends the whole island back to the old solve for that tick.

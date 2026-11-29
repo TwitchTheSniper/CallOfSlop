@@ -15,8 +15,8 @@ namespace CallOfSlop;
 /// <para>
 /// An island is solved this way only when nothing outside it could touch it this tick: its riders are plain rigid bodies (no wheels,
 /// feet, drives, flight parts, moving joints), none is held in a physics gun, by a lifter or nudged, none is tied by a coupling, a rope
-/// or a beam, and no other body is within the hull's sphere but its riders and what it carries (a docked craft, cargo in a frozen
-/// volume). Any other island stays as before (option B: stepped in the world with the frame subtracted). Ships in the bubble are
+/// or a beam, no moving segment of the hull (a door, a lift, a ramp) is by one, and no other body is within the hull's sphere but its
+/// riders and what it carries (a docked craft, cargo in a frozen volume). The hull's joints don't feel what rests on them meanwhile. Any other island stays as before (option B: stepped in the world with the frame subtracted). Ships in the bubble are
 /// all option B still. Nothing here allocates in a steady tick; the arrays grow once to the largest island list seen.
 /// </para>
 /// </summary>
@@ -30,6 +30,9 @@ public static partial class ConstructFrames
 
     /// <summary>Dev counts: riders whose frame truth was taken from the world (moved since the carry; moved between the step and the carry), and whose motion was.</summary>
     public static int RetookPose, RetookVel, RetookCarry;
+
+    /// <summary>Dev: milliseconds the local solve took (its marking, its step), summed since a tool last cleared them.</summary>
+    public static double MarkMs, StepMs;
 
     private static Construct[] _frames = new Construct[16];
     private static bool[] _good = new bool[16], _awake = new bool[16];
@@ -91,6 +94,19 @@ public static partial class ConstructFrames
     /// </summary>
     public static void LocalMark(ConstructWorld w)
     {
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            Mark(w);
+        }
+        finally
+        {
+            MarkMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        }
+    }
+
+    private static void Mark(ConstructWorld w)
+    {
         var bodies = w.Bodies;
         _frameCount = 0;
         _local.Clear();
@@ -118,9 +134,9 @@ public static partial class ConstructFrames
             if (c.Frame == 0 || w.Get(c.Frame) is not { LocalIsland: >= 0 } f)
                 continue;
             var k = f.LocalIsland;
-            if (!LocalRider(c))
+            if (!LocalRider(c) || f.MovingJoints > 0 && ConstructPhysics.JointMovesNear(f, c.WorldCom, c.Radius))
             {
-                _good[k] = false;
+                _good[k] = false; // (or a door, a lift, a ramp moving by it: that pushes it, and the island's hull stands still)
                 continue;
             }
             if (!c.Asleep && !c.FrameFarSlept)
@@ -234,6 +250,19 @@ public static partial class ConstructFrames
         var n = _local.Count;
         if (n == 0)
             return;
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            Step(w, query, dt, n);
+        }
+        finally
+        {
+            StepMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        }
+    }
+
+    private static void Step(ConstructWorld w, IWorldQuery query, float dt, int n)
+    {
         var turnFelt = SpaceTimeSpeed <= 1; // (at a raised time speed a ship's change of motion isn't felt: FreeFall)
         for (var k = 0; k < _frameCount; k++)
             if (_frames[k].LocalIsland >= 0)

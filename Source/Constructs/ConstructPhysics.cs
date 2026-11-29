@@ -1493,6 +1493,8 @@ public static partial class ConstructPhysics
                     continue; // (a carrier and what its frozen cargo volumes carry don't collide, nor a lifter's body and what its hook holds, nor a fitted module and the ship a dock's fitter fits it to)
                 if (a.FramePending || b.FramePending)
                     continue; // (loaded, waiting to be placed by its frame: ConstructFrames.Carry)
+                if (Pass != 3 && (a.LocalStep || b.LocalStep))
+                    continue; // (a local island's rider meets its island in its own step, and nothing else is near it: ConstructFramesLocal.cs)
                 if (OnLedger(world, a) || OnLedger(world, b))
                     continue; // (a hauler on the ledger is posed at its route's pace with nobody near, and meets nothing: Game.SpaceCollide)
                 if (a.Frame == b.Id && a.Asleep || b.Frame == a.Id && b.Asleep)
@@ -2592,7 +2594,7 @@ public static partial class ConstructPhysics
     /// its centre as the joints stand now and its spread, plus <paramref name="reach"/>)? A ship's turret turning on its far side
     /// leaves the cargo asleep in its hold; a tailgate under it does not.
     /// </summary>
-    private static bool JointMovesNear(Construct c, Vector3 at, float reach)
+    internal static bool JointMovesNear(Construct c, Vector3 at, float reach)
     {
         Vector3? local = null;
         for (var j = 0; j < c.JointCount; j++)
