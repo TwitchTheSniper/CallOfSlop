@@ -5,6 +5,12 @@ public static partial class DesignScene
     /// <summary>The most triangles one room's interior cladding may add (solid and glow together); past it the rest is left bare.</summary>
     private const double HullSideOff = 0.08; // how much further off its skin's line a side out to the hull is clad (Side; 1.2 cm left the shell showing through the panels in jags on the sloped upper and lower walls, Karl 2026-11-27)
 
+    private const double WearDepth = 0.075; // how far a worn room's panels stand off its wall (the cavity the runs lie in), m
+    private const string WearBoard = "#5b6166", WearStud = "#8c9298"; // the cavity's insulation board and its galvanised studs
+    private const string WearFoam = "#8b8668", WearDuct = "#a9aeb2"; // sprayed foam insulation, an air duct's galvanised sheet
+    private static readonly string[] WearCables = ["#26282a", "#4a4e52", "#a3352a", "#c29a2e", "#33598a", "#7d8389", "#2f6a3c"];
+    private static readonly string[] WearPipes = ["#6f7d5e", "#a0693e", "#9aa1a8", "#5a6e85"];
+
     public const int MaxInteriorTris = 20000; // (9000 ran out on a long room out to the hull, its later posts and trim left bare: Karl, 2026-11-27)
 
     /// <summary>
@@ -419,6 +425,9 @@ public static partial class DesignScene
             return o;
         }
 
+        var wear = r.Wear == "Wrecked" ? 2 : r.Wear == "Worn" ? 1 : 0;
+        var dp = wear > 0 ? WearDepth : 0.0; // (a worn room's panels stand off the wall, the cavity behind them holding its runs)
+        var wallNo = 0;
         // ---- walls: framed panels between the ribs, a kick plate, Industrial vents. surf: the wall's face (s, u, off) where it is not a
         // plane of the box (a side out to the hull); clip: how far across it reaches between two heights (an end out to the hull).
         void Wall(bool across, double at, double inward, double s0, double s1, List<(double S0, double S1, double H0, double H1)> extra,
@@ -456,7 +465,234 @@ public static partial class DesignScene
                 return (Math.Max(sa, c0), Math.Min(sb, c1));
             }
             // Its doors' frames: a lining through the shell and an architrave over the panels' cut ends.
-            DoorFrames(framed, s0, s1, FL - 0.009, H, -wt + 0.004, P + 0.04, (a, b2, c, e, o0, o1, col) => WBox1(m, a, b2, o0, o1, c, e, col), pFrame, tHex);
+            DoorFrames(framed, s0, s1, FL - 0.009, H, -wt + 0.004, P + 0.04 + dp, (a, b2, c, e, o0, o1, col) => WBox1(m, a, b2, o0, o1, c, e, col), pFrame, tHex);
+            // ---- wear (Karl, 2026-11-28: dilapidated cladding, pieces missing with the wires and pipes behind showing). A worn room's
+            // panels stand WearDepth off the wall on studs, and the cavity carries the ship's runs along the wall at the same heights the
+            // whole wall long (a cable tray low, a pipe at waist height, a high bundle), so every hole shows the same runs. Each panel is
+            // seeded: whole (its paint toned by grime), gone, broken off part way up (a ragged top) or hanging off one fixing.
+            var wr = new Random(unchecked(r.Id * 7919 + r.Seed * 31337 + wallNo++ * 104729 + 55));
+            double runLow = 0.42 + 0.08 * wr.NextDouble(), runPipe = Math.Min(H * 0.5, 0.95 + 0.15 * wr.NextDouble()), runHigh = Math.Min(H - 0.3, 1.75 + 0.15 * wr.NextDouble());
+            var pipeCol = WearPipes[wr.Next(WearPipes.Length)];
+            int cabA = wr.Next(WearCables.Length), cabB = wr.Next(WearCables.Length);
+            double[] Ctr() { var a = Pt(0, 0, 0); var b = Pt(0, 1, 0); return [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; }
+            var inDir = Ctr(); // the wall's normal into the room (world), for facing the tubes' quads out
+            // A quad facing away from c (world): flipped when its winding faces c.
+            void OQuad(double[] a, double[] b, double[] c2, double[] dd, double[] centre, (byte, byte, byte) col)
+            {
+                double ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c2[0] - a[0], vy = c2[1] - a[1], vz = c2[2] - a[2];
+                double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+                double ox = (a[0] + c2[0]) / 2 - centre[0], oy = (a[1] + c2[1]) / 2 - centre[1], oz = (a[2] + c2[2]) / 2 - centre[2];
+                if (nx * ox + ny * oy + nz * oz >= 0)
+                    m.Quad(T(a), T(b), T(c2), T(dd), col, false);
+                else
+                    m.Quad(T(a), T(dd), T(c2), T(b), col, false);
+            }
+            // A tube through points (s, u, off) of the wall, six sided; its faces shaded round it as a lit pipe's are.
+            void Tube(List<(double S, double U, double O)> path, double rad, string colour)
+            {
+                const int n = 6;
+                var cost = 2 * n * (path.Count - 1);
+                if (path.Count < 2 || budget < cost + 12)
+                    return;
+                var c = DesignMesh.Hex(colour);
+                var ring = new double[path.Count][][];
+                var mids = new double[path.Count][];
+                for (var i = 0; i < path.Count; i++)
+                {
+                    var (ps, pu, po) = path[i];
+                    var (qs0, qu0, _) = path[Math.Max(0, i - 1)];
+                    var (qs1, qu1, _) = path[Math.Min(path.Count - 1, i + 1)];
+                    double ds = qs1 - qs0, du = qu1 - qu0, len = Math.Max(1e-6, Math.Sqrt(ds * ds + du * du));
+                    double ns = -du / len, nu = ds / len;
+                    ring[i] = new double[n][];
+                    for (var k = 0; k < n; k++)
+                    {
+                        var t = 2 * Math.PI * k / n;
+                        ring[i][k] = Pt(ps + ns * Math.Cos(t) * rad, po + Math.Sin(t) * rad, pu + nu * Math.Cos(t) * rad);
+                    }
+                    mids[i] = Pt(ps, po, pu);
+                }
+                for (var i = 0; i + 1 < path.Count; i++)
+                    for (var k = 0; k < n; k++)
+                    {
+                        var t = 2 * Math.PI * (k + 0.5) / n;
+                        // (lit from above and from the room: brightest on the top front, darkest under and behind)
+                        var shade = DesignMesh.Tone(c, 0.55 + 0.25 * (0.5 + 0.5 * Math.Sin(t)) + 0.2 * (0.5 + 0.5 * Math.Cos(t - 1.2)));
+                        double[] cm = [(mids[i][0] + mids[i + 1][0]) / 2, (mids[i][1] + mids[i + 1][1]) / 2, (mids[i][2] + mids[i + 1][2]) / 2];
+                        OQuad(ring[i][k], ring[i + 1][k], ring[i + 1][(k + 1) % n], ring[i][(k + 1) % n], cm, shade);
+                    }
+                budget -= cost;
+            }
+            // A straight run along the wall, sa..sb at height u, off the wall by o.
+            void Run(double sa, double sb, double u, double o, double rad, string col) => Tube([(sa, u, o), (sb, u, o)], rad, col);
+            // A cable come loose: sagging between sa and sb, its middle drop lower and out of the cavity.
+            void Sag(double sa, double sb, double u, double o, double drop, double rad, string col)
+            {
+                var p = new List<(double, double, double)>();
+                for (var k = 0; k <= 6; k++)
+                {
+                    var t = k / 6.0;
+                    var bow = 4 * t * (1 - t);
+                    p.Add((sa + (sb - sa) * t, u - drop * bow, o + (WearDepth + 0.04) * bow));
+                }
+                Tube(p, rad, col);
+            }
+            // The cavity behind an open panel: the wall's insulation board, its studs, and the runs crossing it.
+            void Cavity(double sa, double sb, double u0, double u1, Random rr, bool loose = true)
+            {
+                // (the shell's primer, or the foam insulation sprayed on it, torn back in places)
+                var foam = rr.NextDouble() < 0.45;
+                if (!WBox(m, sa, sb, P, P + 0.004, u0, u1, WearBoard))
+                    return;
+                if (foam)
+                {
+                    var fu = u0 + (u1 - u0) * (0.25 + 0.5 * rr.NextDouble());
+                    WBox(m, sa + 0.035, sb - 0.035, P + 0.004, P + 0.022, u0, fu, WearFoam);
+                    WBox(m, sa + 0.035 + (sb - sa) * 0.3 * rr.NextDouble(), sb - 0.035 - (sb - sa) * 0.3 * rr.NextDouble(), P + 0.004, P + 0.02, fu, Math.Min(u1, fu + 0.15 + 0.3 * rr.NextDouble()), WearFoam);
+                }
+                WBox(m, sa, sa + 0.035, P + 0.004, P + WearDepth, u0, u1, WearStud);
+                WBox(m, sb - 0.035, sb, P + 0.004, P + WearDepth, u0, u1, WearStud);
+                double ra = sa + 0.035, rb = sb - 0.035;
+                bool In(double u, double half) => u - half > u0 + 0.01 && u + half < u1 - 0.01;
+                // The tray: a shallow channel holding a flat bed of cables.
+                if (In(runLow, 0.05))
+                {
+                    WBox(m, ra, rb, P + 0.004, P + 0.06, runLow - 0.07, runLow - 0.062, WearStud);
+                    WBox(m, ra, rb, P + 0.052, P + 0.06, runLow - 0.062, runLow - 0.035, WearStud);
+                    for (var k = 0; k < 6; k++)
+                        Run(ra, rb, runLow - 0.05 + (k / 3) * 0.024, P + 0.016 + (k % 3) * 0.022, 0.011, WearCables[(cabA + k) % WearCables.Length]);
+                }
+                // The pipe on its brackets, and a thin line beside it.
+                if (In(runPipe, 0.04))
+                {
+                    WBox(m, ra, ra + 0.03, P + 0.004, P + 0.045, runPipe - 0.045, runPipe + 0.045, WearStud);
+                    Run(ra - 0.03, rb + 0.03, runPipe, P + 0.034, 0.03, pipeCol);
+                    if (In(runPipe + 0.1, 0.02))
+                        Run(ra - 0.03, rb + 0.03, runPipe + 0.1, P + 0.02, 0.013, WearPipes[(Array.IndexOf(WearPipes, pipeCol) + 1) % WearPipes.Length]);
+                }
+                // The high bundle, tied in loose loops.
+                if (In(runHigh, 0.04))
+                {
+                    var sagged = loose && wear > 1 && rr.NextDouble() < 0.45;
+                    for (var k = 0; k < 9; k++)
+                    {
+                        var col = WearCables[(cabB + k * 2) % WearCables.Length];
+                        double cu = runHigh - 0.03 + (k / 3) * 0.022 + (k % 2) * 0.006, co = P + 0.024 + (k % 3) * 0.02;
+                        if (sagged && k == 1)
+                            Sag(ra, rb, cu, co, 0.12 + 0.25 * rr.NextDouble(), 0.011, col);
+                        else
+                            Run(ra, rb, cu, co, 0.011, col);
+                    }
+                }
+                // A big duct high up (air), on its own hangers.
+                if (In(runHigh + 0.16, 0.06))
+                {
+                    WBox(m, ra, rb, P + 0.004, P + 0.07, runHigh + 0.1, runHigh + 0.22, WearDuct);
+                    for (var x = ra + 0.15; x < rb - 0.05; x += 0.6)
+                        WBox(m, x, x + 0.03, P + 0.004, P + 0.074, runHigh + 0.095, runHigh + 0.225, WearStud);
+                }
+                // Now and then a conduit drop from the bundle down to the tray, or a junction box on the board.
+                if (rb - ra > 0.4 && rr.NextDouble() < 0.4 && In((runLow + runHigh) / 2, (runHigh - runLow) / 2 - 0.02))
+                {
+                    var cs = ra + 0.08 + (rb - ra - 0.16) * rr.NextDouble();
+                    Run2(cs, runLow + 0.02, runHigh - 0.04, P + 0.02, 0.016, "#8e959c");
+                }
+                else if (rb - ra > 0.4 && rr.NextDouble() < 0.5 && In(runPipe + 0.35, 0.1))
+                {
+                    var cs = ra + 0.06 + (rb - ra - 0.3) * rr.NextDouble();
+                    WBox(m, cs, cs + 0.18, P + 0.004, P + 0.06, runPipe + 0.24, runPipe + 0.44, "#7d848b");
+                    WBox(m, cs + 0.02, cs + 0.16, P + 0.06, P + 0.063, runPipe + 0.26, runPipe + 0.42, "#585d63");
+                }
+                // A cut end hanging out of the top (Wrecked).
+                if (wear > 1 && rr.NextDouble() < 0.5)
+                {
+                    var cs = ra + 0.05 + (rb - ra - 0.1) * rr.NextDouble();
+                    var drop = 0.25 + 0.3 * rr.NextDouble();
+                    var top = Math.Min(u1 - 0.02, runHigh + 0.02);
+                    if (top - drop > u0 + 0.05)
+                        Tube([(cs, top, P + 0.02), (cs + 0.01, top - drop * 0.4, P + WearDepth + 0.015), (cs + 0.03, top - drop, P + WearDepth + 0.03)], 0.009, WearCables[rr.Next(WearCables.Length)]);
+                }
+            }
+            void Run2(double s, double ua, double ub, double o, double rad, string col) => Tube([(s, ua, o), (s, ub, o)], rad, col);
+            // A tilted plate: its foot at off o0 from u0, its top leant out to o0 + lean, slipped down by drop and over by slide.
+            void Lean(double sa, double sb, double u0, double u1, double o0, double th, double lean, double drop, double slide, string col)
+            {
+                if (budget < 12)
+                    return;
+                double[] Q(double sv, double uv, double ov) => Pt(sv + slide * (uv - u0) / (u1 - u0), ov + lean * (uv - u0) / (u1 - u0), uv - drop);
+                Hexa(m, Q(sa, u0, o0), Q(sb, u0, o0), Q(sb, u1, o0), Q(sa, u1, o0), Q(sa, u0, o0 + th), Q(sb, u0, o0 + th), Q(sb, u1, o0 + th), Q(sa, u1, o0 + th), col);
+            }
+            bool WornPanel(double sa, double sb, double u0, double u1)
+            {
+                const double f = 0.045;
+                var rr = new Random(unchecked(wr.Next() ^ (int)(sa * 1000) * 31 ^ (int)(u0 * 1000)));
+                var roll = rr.NextDouble();
+                var gone = wear > 1 ? 0.3 : 0.1;
+                var broken = wear > 1 ? 0.14 : 0.07;
+                var hang = wear > 1 ? 0.1 : 0.04;
+                // (never next to a door: the frame and its architrave hold those panels)
+                if (holes.Any(o => sb > o.S0 - 0.06 && sa < o.S1 + 0.06 && u1 > o.H0 - 0.06 && u0 < o.H1 + 0.06))
+                    roll = 1;
+                var grime = DesignMesh.Tone(panel, 0.78 + 0.2 * rr.NextDouble());
+                var face = Hx(grime);
+                var frameCol = Hx(DesignMesh.Tone(DesignMesh.Hex(pFrame), 0.8 + 0.18 * rr.NextDouble()));
+                double fo = P + WearDepth; // the panel's back, on its studs
+                void Frames(double keep)
+                {
+                    if (rr.NextDouble() < keep) WBox(m, sa, sa + f, fo + 0.002, fo + 0.02, u0 + 0.03, u1 - 0.03, frameCol);
+                    if (rr.NextDouble() < keep) WBox(m, sb - f, sb, fo + 0.002, fo + 0.02, u0 + 0.03, u1 - 0.03, frameCol);
+                    if (rr.NextDouble() < keep) WBox(m, sa + 0.03, sb - 0.03, fo + 0.002, fo + 0.02, u0, u0 + f, frameCol);
+                    if (rr.NextDouble() < keep) WBox(m, sa + 0.03, sb - 0.03, fo + 0.002, fo + 0.02, u1 - f, u1, frameCol);
+                }
+                if (roll < gone)
+                {
+                    Cavity(sa, sb, u0, u1, rr);
+                    Frames(wear > 1 ? 0.35 : 0.6);
+                    // Wrecked: now and then the panel lies where it fell, leant against the wall at its foot.
+                    if (wear > 1 && rr.NextDouble() < 0.35 && !holes.Any(o => sb > o.S0 - 0.3 && sa < o.S1 + 0.3 && o.H0 < 1.2))
+                    {
+                        double ph = Math.Min(u1 - u0, 1.05), foot = 0.22 + 0.12 * rr.NextDouble(), fb = FL + 0.012;
+                        var top = fb + Math.Sqrt(Math.Max(0.01, ph * ph - foot * foot));
+                        double wsh = (sb - sa) * 0.06 * (rr.NextDouble() - 0.5);
+                        double[] F(double sv, double uv, double ov) => Pt(sv, ov, uv);
+                        double s0 = sa + 0.05 + wsh, s1 = sb - 0.05 + wsh, back = P + dp + 0.03;
+                        if (budget >= 12)
+                            Hexa(m, F(s0, fb, back + foot), F(s1, fb, back + foot), F(s1, top, back), F(s0, top, back),
+                                F(s0, fb + 0.01, back + foot + 0.008), F(s1, fb + 0.01, back + foot + 0.008), F(s1, top + 0.002, back + 0.008), F(s0, top + 0.002, back + 0.008), face);
+                    }
+                    return false;
+                }
+                if (roll < gone + broken)
+                {
+                    // Broken off part way up: its lower part left on the studs, the top edge ragged (three steps).
+                    Cavity(sa, sb, u0, u1, rr, false);
+                    var cut = u0 + (u1 - u0) * (0.3 + 0.35 * rr.NextDouble());
+                    for (var k = 0; k < 3; k++)
+                    {
+                        double a = sa + (sb - sa) * k / 3, b = sa + (sb - sa) * (k + 1) / 3;
+                        WBox(m, a, b, fo, fo + 0.008, u0, cut + (rr.NextDouble() - 0.5) * 0.12, face);
+                    }
+                    WBox(m, sa + 0.03, sb - 0.03, fo + 0.002, fo + 0.02, u0, u0 + f, frameCol);
+                    return false;
+                }
+                if (roll < gone + broken + hang)
+                {
+                    // Hanging off one fixing: tipped out from its foot, slipped down a little and over to one side.
+                    Cavity(sa, sb, u0, u1, rr);
+                    var side = rr.NextDouble() < 0.5 ? -1 : 1;
+                    Lean(sa, sb, u0, u1, fo, 0.008, 0.06 + 0.14 * rr.NextDouble(), 0.02 + 0.05 * rr.NextDouble(), side * (0.03 + 0.08 * rr.NextDouble()), face);
+                    return false;
+                }
+                // Whole: on its studs, its paint gone dull. A few are dented (a darker, shallower face).
+                WBox(m, sa, sb, P + 0.004, fo, u0 + 0.05, u1 - 0.05, WearBoard); // (the cavity's back, seen down the seams)
+                WBox(m, sa, sb, fo, fo + 0.008, u0, u1, face);
+                Frames(wear > 1 ? 0.85 : 0.97);
+                // Grime: a scuffed band along a low panel's foot, darker than its face.
+                if (u0 < 0.5 && rr.NextDouble() < 0.6)
+                    WBox(m, sa + 0.05, sb - 0.05, fo + 0.008, fo + 0.0095, u0 + 0.05, u0 + 0.12 + 0.12 * rr.NextDouble(), Hx(DesignMesh.Tone(grime, 0.72)));
+                return true;
+            }
+
             // Columns: between the ribs on a side wall, about a metre on an end wall.
             var cuts = new List<double> { s0 };
             if (across)
@@ -474,6 +710,7 @@ public static partial class DesignScene
             var vent = 0;
             foreach (var (c0, c1) in cols)
             {
+                var whole = true;
                 double sa0 = c0 + 0.02 + (ribs.Any(q => Math.Abs(q - c0) < 1e-6) ? gapR : 0), sb0 = c1 - 0.02 - (ribs.Any(q => Math.Abs(q - c1) < 1e-6) ? gapR : 0);
                 if (sb0 - sa0 < 0.15)
                     continue;
@@ -486,32 +723,37 @@ public static partial class DesignScene
                         continue;
                     // A frame round a recessed face: Clean's frame is light and rounded off by its chamfered corners, Industrial's dark.
                     const double f = 0.045;
+                    if (wear > 0)
+                    {
+                        whole = WornPanel(sa, sb, u0, u1); // (a vent stays only on a panel still there)
+                        continue;
+                    }
                     WBox(m, sa, sb, P, P + 0.008, u0, u1, pHex);
                     WBox(m, sa, sa + f, P + 0.002, P + 0.02, u0 + 0.03, u1 - 0.03, pFrame);
                     WBox(m, sb - f, sb, P + 0.002, P + 0.02, u0 + 0.03, u1 - 0.03, pFrame);
                     WBox(m, sa + 0.03, sb - 0.03, P + 0.002, P + 0.02, u0, u0 + f, pFrame);
                     WBox(m, sa + 0.03, sb - 0.03, P + 0.002, P + 0.02, u1 - f, u1, pFrame);
                 }
-                if (ind && (vent++ % 2 == 0) && H > 2.2 && sb0 - sa0 > 0.7)
+                if (ind && (vent++ % 2 == 0) && whole && H > 2.2 && sb0 - sa0 > 0.7)
                 {
                     // A vent box: a housing high on the wall with grille slats across it.
                     double vm = (sa0 + sb0) / 2, vu = Math.Min(H - 0.45, 1.85);
                     var (va, vb) = Clip(vm - 0.28, vm + 0.28, vu, vu + 0.3);
-                    if (vb - va > 0.5 && !holes.Any(o => vm + 0.28 > o.S0 - 0.1 && vm - 0.28 < o.S1 + 0.1 && vu + 0.3 > o.H0 - 0.1 && vu < o.H1 + 0.1) && WBox(m, vm - 0.28, vm + 0.28, P + 0.008, P + 0.08, vu, vu + 0.3, pDark))
+                    if (vb - va > 0.5 && !holes.Any(o => vm + 0.28 > o.S0 - 0.1 && vm - 0.28 < o.S1 + 0.1 && vu + 0.3 > o.H0 - 0.1 && vu < o.H1 + 0.1) && WBox(m, vm - 0.28, vm + 0.28, P + 0.008 + dp, P + 0.08 + dp, vu, vu + 0.3, pDark))
                         for (var k = 0; k < 4; k++)
-                            WBox(m, vm - 0.24, vm + 0.24, P + 0.08, P + 0.095, vu + 0.04 + k * 0.065, vu + 0.075 + k * 0.065, groove);
+                            WBox(m, vm - 0.24, vm + 0.24, P + 0.08 + dp, P + 0.095 + dp, vu + 0.04 + k * 0.065, vu + 0.075 + k * 0.065, groove);
                 }
             }
             // The kick plate along the wall's foot; Industrial's is hazard-striped (accent and black, 20 cm each).
             var (k0, k1) = Clip(s0 + 0.01, s1 - 0.01, P, skirt);
             if (!ind)
-                WBox(m, k0, k1, P, P + 0.03, P, skirt, tHex);
+                WBox(m, k0, k1, P, P + 0.03 + dp, P, skirt, tHex);
             else
             {
-                WBox(m, k0, k1, P, P + 0.025, P, skirt, "#1b1c1e");
+                WBox(m, k0, k1, P, P + 0.025 + dp, P, skirt, "#1b1c1e");
                 var n = Math.Clamp((int)((k1 - k0 + 0.02) / 0.4), 0, 80);
                 for (var k = 0; k < n; k++)
-                    WBox(m, k0 + 0.04 + k * 0.4, k0 + 0.24 + k * 0.4, P + 0.025, P + 0.032, P + 0.02, skirt - 0.02, tHex);
+                    WBox(m, k0 + 0.04 + k * 0.4, k0 + 0.24 + k * 0.4, P + 0.025 + dp, P + 0.032 + dp, P + 0.02, skirt - 0.02, tHex);
             }
         }
         var lm0 = (L0 + L1) / 2;
