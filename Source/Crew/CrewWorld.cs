@@ -138,6 +138,9 @@ public sealed class CrewShip
     public int Helm = -1; // the helm's station index
     public int Stamp = -1, PartsSeen = -1; // (the construct's RebuildStamp and part count when its stations were scanned)
     public long GraceUntil; // the tick an empty helm stops keeping its last input
+    public readonly short[] Lockers = new short[8]; // suit lockers aboard (GameShipAir.cs CrewLockers): the first LockerCount parts, LockersAll in all
+    public int LockerCount, LockersAll, LockerStamp = -1, LockerParts = -1;
+    public long LockerNext;
     public bool FromSetting; // made by its Flight Stabilizer's AI crew setting: it stands down when the setting goes off
     public bool BodiesShort; // the last try for a body found none (logged once)
     public bool AirOff; // an aircraft's autopilot was let go for want of a pilot (GameSandboxAircraft.cs)
@@ -202,7 +205,16 @@ public sealed class CrewShip
     public void MarkFoe(byte player) => Foes[player >> 6] |= 1UL << (player & 63);
     public void UnmarkFoe(byte player) => Foes[player >> 6] &= ~(1UL << (player & 63)); // (phase 5: a pact partner's stray round, forgiven)
 
-    public bool HelmOn(CrewWorld w) => Helm >= 0 && StMember[Helm] is var m and >= 0 && w.State[m] == CrewState.Station;
+    public bool HelmOn(CrewWorld w) => Helm >= 0 && StMember[Helm] is var m and >= 0 && w.State[m] == CrewState.Station && !w.Suiting(m);
+
+    /// <summary>The member at seat or station part <paramref name="part"/> (-1: nobody).</summary>
+    public int MemberAt(int part)
+    {
+        for (var s = 0; s < StCount; s++)
+            if (StPart[s] == part)
+                return StMember[s];
+        return -1;
+    }
     public bool InGrace(long tick) => tick < GraceUntil;
 
     /// <summary>A living member works seat <paramref name="part"/> (the rule-1 gate: bot-brain.md section 3).</summary>
@@ -210,7 +222,7 @@ public sealed class CrewShip
     {
         for (var s = 0; s < StCount; s++)
             if (StPart[s] == part)
-                return StMember[s] is var m and >= 0 && w.State[m] == CrewState.Station;
+                return StMember[s] is var m and >= 0 && w.State[m] == CrewState.Station && !w.Suiting(m); // (off getting a suit on: away from it)
         return false;
     }
 
@@ -220,6 +232,8 @@ public sealed class CrewShip
         StCount = 0;
         Helm = -1;
         Stamp = PartsSeen = -1;
+        LockerStamp = LockerParts = -1;
+        LockerNext = 0;
         GraceUntil = 0;
         HelmLost = false;
         AirOff = false;
@@ -324,6 +338,14 @@ public sealed class CrewWorld
     public byte[] Loyal = [];
     public byte[] Unfed = [];
     public byte[] Dry = [];
+    // Suits (Karl, 2026-11-29: crew suit up when their room vents; GameShipAir.cs ShipRoomsTick): worn, the tick they're into one while
+    // getting it on (0: not getting one), its air left (s) and since when their spot has been calm (breathable, no fight) while worn.
+    public bool[] Suited = [];
+    public long[] SuitAt = [];
+    public float[] SuitAir = [];
+    public long[] SuitCalm = [];
+    /// <summary>Checks only: every member's every stat is this (-1: their own). <c>--crew-check --crew-stat N</c>.</summary>
+    public int StatOverride = -1;
     /// <summary>Player ids that are crew bodies (a seat they sit in is still the crew's).</summary>
     public readonly bool[] IsBody = new bool[256];
     private int[] _free = [];
@@ -391,12 +413,45 @@ public sealed class CrewWorld
         Array.Resize(ref Loyal, n);
         Array.Resize(ref Unfed, n);
         Array.Resize(ref Dry, n);
+        Array.Resize(ref Suited, n);
+        Array.Resize(ref SuitAt, n);
+        Array.Resize(ref SuitAir, n);
+        Array.Resize(ref SuitCalm, n);
         Array.Resize(ref _free, n);
         for (var i = was; i < n; i++)
             Ship[i] = -1;
     }
 
     public bool Has(ushort body) => _shipOf.ContainsKey(body);
+
+    /// <summary>Off at a suit locker getting a suit on (the station is unmanned meanwhile).</summary>
+    public bool Suiting(int m) => SuitAt[m] > Tick;
+
+    /// <summary>
+    /// Member <paramref name="m"/>'s stat as they work now (docs/sandbox/crew.md "What the stats do"): their own (CrewPeople.Stat), less up
+    /// to 10 when their morale is low (a hand who wants off doesn't try). Allocates nothing.
+    /// </summary>
+    public int StatOf(int m, CrewStat stat)
+    {
+        if (m < 0 || m >= High)
+            return 50;
+        if (StatOverride >= 0)
+            return StatOverride;
+        var v = CrewPeople.Stat(stat, Seed[m], Fac[m], Skill[m], Xp[m]);
+        if (Mood[m] < 128)
+            v -= (128 - Mood[m]) / 12;
+        return Math.Clamp(v, 5, 99);
+    }
+
+    /// <summary>The best of a stat among the living members of <paramref name="s"/> who aren't fighting or held (-1: nobody).</summary>
+    public int BestStat(CrewShip s, CrewStat stat)
+    {
+        var best = -1;
+        for (var i = 0; i < s.MemberCount; i++)
+            if (State[s.Members[i]] is CrewState.Free or CrewState.Station or CrewState.Walking)
+                best = Math.Max(best, StatOf(s.Members[i], stat));
+        return best;
+    }
     public CrewShip? ShipOf(ushort body) => _shipOf.TryGetValue(body, out var s) ? Ships[s] : null;
 
     /// <summary>Members alive in the world, and how many have bodies.</summary>
@@ -530,6 +585,9 @@ public sealed class CrewWorld
         Mood[m] = 200;
         Loyal[m] = 40;
         Unfed[m] = Dry[m] = 0;
+        Suited[m] = false;
+        SuitAt[m] = SuitCalm[m] = 0;
+        SuitAir[m] = 0;
         Station[m] = -1;
         Tag[m] = 0;
         State[m] = CrewState.Free;
@@ -1123,6 +1181,7 @@ public sealed class CrewWorld
         c.CruiseGoalOn = s.Ordered(Tick) && s.Order.Kind is OrderKind.GoTo or OrderKind.Retreat or OrderKind.Route or OrderKind.Deliver or OrderKind.Load or OrderKind.Unload or OrderKind.Mine;
         c.CruiseGoal = s.Order.At; // (where its order takes it: a cruise spell ends before it gets there, ConstructCruise.cs)
         NavLook(c, s, host);
+        Sort(c, s, host);
         Fill(c, s, host);
         if (Tick >= s.CaptainAt)
             Captain(c, s, host);
@@ -1489,6 +1548,7 @@ public sealed class CrewWorld
             if (!Reaches(s, m, st))
                 continue; // (cut off from it: CrewNav's graph has no way)
             var d = cur >= 0 ? Vector3.Distance(ConstructRender.PartCentre(c, s.StPart[cur]), to) : 6f;
+            d -= Fit(m, kind); // (the hand best at the work, unless they're far further off)
             if (d + penalty < bestScore)
             {
                 bestScore = d + penalty;
@@ -1496,6 +1556,63 @@ public sealed class CrewWorld
             }
         }
         return best;
+    }
+
+    /// <summary>How much better suited member <paramref name="m"/> is to a station's work, in metres they'd walk further for it: their stat for it (<see cref="CrewPeople.StatFor"/>; 0 for none).</summary>
+    private float Fit(int m, CrewStationKind kind) => CrewPeople.StatFor(kind) is var st and >= 0 ? StatOf(m, (CrewStat)st) * FitPerPoint : 0;
+
+    /// <summary>Metres a hand walks further to a station for each point of the stat its work goes by (Fit).</summary>
+    public const float FitPerPoint = 1f;
+
+    /// <summary>A sort look every this many ticks (spread by the ship's slot), and how much better (Fit, metres) a hand must be to take over.</summary>
+    public const int SortTicks = 5 * World.TickRate;
+    public const float SortMargin = 8f;
+
+    /// <summary>
+    /// Hands go to the work they're best at (docs/sandbox/crew.md): every <see cref="SortTicks"/>, while the ship isn't in a fight, one member at a
+    /// station whose work goes by a stat stands down when a free hand (a spare, or one on a couch) would do it clearly better, walk and all; the
+    /// next fill gives the station to the best. A seated body stands up beside its seat first. One a look; allocates nothing.
+    /// </summary>
+    private void Sort(Construct c, CrewShip s, ICrewHost? host)
+    {
+        if (s.Goal == CrewGoal.Engage || s.Boarded || s.Prize || s.Act != BoardAct.Hold || (Tick + s.Slot) % SortTicks != 0)
+            return;
+        for (var st = 0; st < s.StCount; st++)
+        {
+            var kind = s.StKind[st];
+            var m0 = s.StMember[st];
+            if (CrewPeople.StatFor(kind) < 0 || m0 < 0 || State[m0] != CrewState.Station || Suiting(m0) || s.StPart[st] >= c.PartCount)
+                continue;
+            var mine = -Fit(m0, kind);
+            var to = ConstructRender.PartCentre(c, s.StPart[st]);
+            var better = -1;
+            for (var i = 0; i < s.MemberCount; i++)
+            {
+                var m = s.Members[i];
+                var cur = Station[m];
+                var free = State[m] == CrewState.Free || State[m] == CrewState.Station && cur >= 0 && s.StKind[cur] == CrewStationKind.Rest;
+                if (m == m0 || !free || Job[m] is CrewJob.Admiral or CrewJob.Interrogator || !Reaches(s, m, st))
+                    continue;
+                var d = cur >= 0 ? Vector3.Distance(ConstructRender.PartCentre(c, s.StPart[cur]), to) : 6f;
+                if (d - Fit(m, kind) < mine - SortMargin)
+                {
+                    better = m;
+                    break;
+                }
+            }
+            if (better < 0)
+                continue;
+            if (Player[m0] != 0)
+            {
+                if (host == null)
+                    continue;
+                host.StandAt((byte)(Player[m0] - 1), c, PartFoot(c, s.StPart[st]));
+            }
+            Unseat(s, m0);
+            State[m0] = CrewState.Free;
+            Events.Add($"construct {c.Id}: crew member {Uid[m0]} stands down from the {StationName(kind)} for a better hand ({Uid[better]})");
+            return;
+        }
     }
 
     private static byte Sitter(Construct c, int part) => part >= 0 && part < c.PartCount ? c.Parts[part].SitterPlus1 : (byte)0;

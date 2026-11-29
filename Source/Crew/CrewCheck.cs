@@ -41,6 +41,7 @@ public static class CrewCheck
             return 1;
         }
         _faction = Arg("--crew-faction") is { } cf ? CrewPowers.Find(cf) : (byte)0;
+        _stat = int.TryParse(Arg("--crew-stat"), out var cst) ? Math.Clamp(cst, 5, 99) : -1; // (every member's every stat: docs/sandbox/crew.md)
         if (args.Any(a => a.Equals("--crew-work", StringComparison.OrdinalIgnoreCase)))
             return Work(shipBp, _faction != 0 ? _faction : CrewPowers.Find("Traders")) ? 0 : 1;
         if (args.Any(a => a.Equals("--crew-walk", StringComparison.OrdinalIgnoreCase)))
@@ -62,6 +63,7 @@ public static class CrewCheck
     }
 
     private static byte _faction;
+    private static int _stat = -1;
 
     /// <summary>
     /// <c>--crew-check [SHIP] --crew-defence [--target NAME] [--range M] [--seconds S]</c>: two crewed ships after each other, each launching its torpedoes
@@ -75,7 +77,7 @@ public static class CrewCheck
         var q = new SelfTest.DriveWorld();
         var a = Build(w, shipBp, Vector3.Zero, 0, place);
         var b = Build(w, targetBp, new Vector3(0, 0, -range), MathF.PI, place);
-        var crew = new CrewWorld();
+        var crew = new CrewWorld { StatOverride = _stat };
         var ca = crew.Crew(a, ShipAiMode.Everyone, faction: _faction)!;
         var cb = crew.Crew(b, ShipAiMode.Everyone, faction: _faction)!;
         crew.FixedFor = (Construct c, CrewShip s, out ShipAiTarget t) =>
@@ -127,7 +129,7 @@ public static class CrewCheck
         var q = new SelfTest.DriveWorld();
         var ship = Build(w, shipBp, Vector3.Zero, MathF.PI, place); // (facing south, away from the target: it must turn to fight)
         var target = Build(w, targetBp, new Vector3(0, 0, -range), 0, place);
-        var crew = new CrewWorld();
+        var crew = new CrewWorld { StatOverride = _stat };
         var cs = crew.Crew(ship, ShipAiMode.Everyone, faction: _faction)!;
         var tSeat = target.StabCount > 0 ? ConstructFlight.SeatFor(target, target.Stabs[0].Part) : -1;
         var hp0 = Health(target);
@@ -246,7 +248,7 @@ public static class CrewCheck
         var place = VehicleDriveCheck.Place(1);
         var w = new ConstructWorld();
         var q = new SelfTest.DriveWorld();
-        var crew = new CrewWorld();
+        var crew = new CrewWorld { StatOverride = _stat };
         const int perBody = 24, Near = 20;
         var bodies = (members + perBody - 1) / perBody;
         var mem0 = GC.GetTotalMemory(true);
@@ -303,7 +305,7 @@ public static class CrewCheck
         var place = VehicleDriveCheck.Place(1);
         var w = new ConstructWorld();
         var q = new SelfTest.DriveWorld();
-        var crew = new CrewWorld();
+        var crew = new CrewWorld { StatOverride = _stat };
         var bodies = new List<Construct>();
         var back = 0f;
         foreach (var name in names)
@@ -572,7 +574,7 @@ public static class CrewCheck
         }
         c.Rebuild();
         c.Owner = 255;
-        var crew = new CrewWorld();
+        var crew = new CrewWorld { StatOverride = _stat };
         var s = crew.Crew(c, ShipAiMode.Strangers, faction: faction, spares: 2)!;
         Flush(crew);
         var people = new[] { c.WorldCom + new Vector3(0, 0, 50) };

@@ -12,6 +12,7 @@ public sealed class CrewTrait
     public string[] Kinds = []; // the faction kinds it comes with (empty: any)
     public readonly sbyte[] Stats = new sbyte[CrewPeople.StatCount];
     public float Food = 1, MoodDay, Loyalty = 1, FightMood = 1;
+    public float UnderFire = 1, SuitUp = 1; // how much being shot at shakes their aim, and how long they take to get into a suit (times; 1: as anyone)
     public int Share;
 }
 
@@ -21,6 +22,7 @@ public sealed class CrewKindPeople
     public readonly sbyte[] Lean = new sbyte[CrewPeople.StatCount];
     public int MinStanding, Share;
     public float Loyalty = 1, QuitMood = 0.25f, Signing = 1;
+    public bool SuitForBattle; // its crews put their suits on when they go into a fight in vacuum (drilled navies do)
     public string About = "";
 }
 
@@ -46,6 +48,8 @@ public static class CrewPeople
         public CrewRank[] Ranks = [new("Green", 0, 0, 1, 1)];
         public float DayMinutes = 20;
         public string FoodMat = "produce", WaterMat = "water";
+        public int SuitsPerLocker = 4;
+        public float DonSeconds = 15, SuitOffSeconds = 60;
         public int FoodUnits = 4, WaterUnits = 3, BerthsPerBunk = 2, ShareCap = 50, XpDay = 10, XpFight = 25, XpTake = 15, DryDays = 3, HallMin = 3, HallMax = 6;
         public float MoodFed = 0.03f, MoodHungry = -0.12f, MoodThirsty = -0.18f, MoodNoBerth = -0.06f, MoodDry = -0.04f, MoodPaid = 0.08f, MoodFight = -0.05f, MoodWin = 0.06f, MoodShipmateLost = -0.1f, LoyaltyDay = 0.01f;
     }
@@ -121,10 +125,18 @@ public static class CrewPeople
         for (var tries = 0; tries < 8; tries++, h = Mix(h))
         {
             var i = (int)(h % (uint)traits.Length);
-            if (traits[i].Kinds.Length == 0 || Array.Exists(traits[i].Kinds, k => string.Equals(k, kind, StringComparison.OrdinalIgnoreCase)))
+            if (traits[i].Kinds.Length == 0 || HasKind(traits[i].Kinds, kind))
                 return i;
         }
         return -1;
+    }
+
+    private static bool HasKind(string[] kinds, string kind)
+    {
+        foreach (var k in kinds) // (no lambda: a stat is read on a tick, CrewWorld.StatOf)
+            if (string.Equals(k, kind, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
     }
 
     /// <summary>One stat (5-99): the skill's base, a spread of the seed's, the kind's lean, the rank's bonus and the traits'.</summary>
@@ -145,6 +157,42 @@ public static class CrewPeople
 
     /// <summary>A stat as a factor on a job's time: 50 is 1, 99 about 0.6, 5 about 1.4.</summary>
     public static float TimeFactor(int stat) => 1.4f - stat * 0.008f;
+
+    // ---- What the stats do in a fight (docs/sandbox/crew.md "What the stats do") ------------------------------------------------------
+
+    /// <summary>
+    /// A gunner's (or for the helm's fixed guns, the pilot's) aim error, degrees (one sigma of a slow wander off the true lead): 50 is about
+    /// 0.6 (6 m at 600 m), 99 a thirtieth of a degree, 5 over a degree.
+    /// </summary>
+    public static float AimErrorDeg(int stat) => 0.03f + (99 - Math.Clamp(stat, 5, 99)) * 0.012f;
+
+    /// <summary>How far off a gunner judges a target's lead (a share of it, one sigma): 50 about 15%, 99 none.</summary>
+    public static float LeadError(int stat) => (99 - Math.Clamp(stat, 5, 99)) * 0.003f;
+
+    /// <summary>A pilot's reaction lag, seconds: how old the picture is that they fly by (70 and up: none; 50 about 0.12 s; 5 about 0.4 s).</summary>
+    public static float HelmLag(int helm) => Math.Max(0, 70 - helm) * 0.006f;
+
+    /// <summary>The stat a station's work goes by (Command, Comms, the work stations and the couches: none, -1).</summary>
+    public static int StatFor(CrewStationKind k) => k switch
+    {
+        CrewStationKind.Helm or CrewStationKind.Nav => (int)CrewStat.Helm,
+        CrewStationKind.Gun or CrewStationKind.Spot or CrewStationKind.Sensors => (int)CrewStat.Gunnery,
+        CrewStationKind.Works or CrewStationKind.Damage => (int)CrewStat.Engineering,
+        CrewStationKind.Magazine => (int)CrewStat.Ordnance,
+        _ => -1,
+    };
+
+    /// <summary>Their traits' product of one of the "times" fields (<see cref="CrewTrait.UnderFire"/>, <see cref="CrewTrait.SuitUp"/>).</summary>
+    public static float TraitTimes(ushort seed, byte power, bool underFire)
+    {
+        var f = 1f;
+        var (a, b) = TraitsOf(seed, power);
+        if (a >= 0)
+            f *= underFire ? T.Traits[a].UnderFire : T.Traits[a].SuitUp;
+        if (b >= 0)
+            f *= underFire ? T.Traits[b].UnderFire : T.Traits[b].SuitUp;
+        return f;
+    }
 
     /// <summary>The share of the take (percent) a person asks: their rank's, their kind's and their traits'.</summary>
     public static int ShareOf(ushort seed, byte power, int xp)
@@ -238,6 +286,7 @@ public static class CrewPeople
                         Loyalty = Num(k.Value, "loyalty", 1, 0.1f, 5),
                         QuitMood = Num(k.Value, "quitMood", 0.25f, 0, 0.9f),
                         Signing = Num(k.Value, "signing", 1, 0, 10),
+                        SuitForBattle = k.Value.TryGetProperty("suitForBattle", out var sb) && sb.ValueKind == JsonValueKind.True,
                         About = k.Value.TryGetProperty("about", out var ab) ? ab.GetString() ?? "" : "",
                     };
                     StatsOf(k.Value, "lean", kp.Lean, path);
@@ -262,6 +311,8 @@ public static class CrewPeople
                         MoodDay = Num(e, "moodDay", 0, -0.2f, 0.2f),
                         Loyalty = Num(e, "loyalty", 1, 0.1f, 5),
                         FightMood = Num(e, "fightMood", 1, 0, 5),
+                        UnderFire = Num(e, "underFire", 1, 0, 3),
+                        SuitUp = Num(e, "suitUp", 1, 0.2f, 3),
                         Share = (int)Num(e, "share", 0, -10, 10),
                     };
                     StatsOf(e, "stats", tr.Stats, path);
@@ -306,6 +357,12 @@ public static class CrewPeople
                 t.MoodWin = Num(u, "moodWin", 0.06f, -1, 1);
                 t.MoodShipmateLost = Num(u, "moodShipmateLost", -0.1f, -1, 1);
                 t.LoyaltyDay = Num(u, "loyaltyDay", 0.01f, 0, 1);
+                if (u.TryGetProperty("suits", out var su))
+                {
+                    t.SuitsPerLocker = (int)Num(su, "perLocker", 4, 1, 16);
+                    t.DonSeconds = Num(su, "donSeconds", 15, 1, 120);
+                    t.SuitOffSeconds = Num(su, "offAfter", 60, 5, 600);
+                }
                 if (u.TryGetProperty("hall", out var ha))
                 {
                     t.HallMin = (int)Num(ha, "min", 3, 0, 12);

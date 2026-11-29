@@ -294,13 +294,18 @@ public sealed partial class ShipAi
             return;
         }
         _idle = 0;
-        var line = t.At - com;
+        // The helm flies by what its pilot makes of the target: a slower one by a picture a little old (docs/sandbox/crew.md, Helm).
+        var helm = StatAt(_pilot, CrewStat.Helm);
+        var tp = t;
+        if (helm >= 0)
+            tp.At -= (t.Vel - c.Vel) * CrewPeople.HelmLag(helm);
+        var line = tp.At - com;
         var dist = line.Length();
         var dir = dist > 1 ? line / dist : Vector3.UnitZ;
 
         // Height: level with the target, a little over it, never low over the ground or into a hill ahead.
         var height = ConstructPhysics.HoldHeight(com);
-        var want = ConstructPhysics.HoldHeight(t.At) + AboveTarget;
+        var want = ConstructPhysics.HoldHeight(tp.At) + AboveTarget;
         if (_ground < MinClearance)
             want = MathF.Max(want, height + (MinClearance - _ground));
         var climb = Vector3.Dot(c.Vel, up);
@@ -313,17 +318,19 @@ public sealed partial class ShipAi
         var close = Vector3.Dot(c.Vel - t.Vel, dir);
         var gap = dist - StandOffNow; // (a Board order closes to boarding range)
         var wantClose = Math.Clamp(gap * 0.12f, -25, 60);
-        if (wantClose - close > 2)
+        var band = helm >= 0 ? 1 + (99 - helm) / 25f : 2; // (m/s off the closing speed it wants before it touches the throttle: a good pilot holds it finer)
+        if (wantClose - close > band)
             pilot |= (ushort)Buttons.Forward;
-        else if (wantClose - close < -2)
+        else if (wantClose - close < -band)
             pilot |= (ushort)Buttons.Back;
-        // In its band it slides one way and then the other, so it isn't a sitting target.
-        if (MathF.Abs(gap) < StandBand * 2)
+        // In its band it slides one way and then the other, so it isn't a sitting target: a better pilot more often, a green one (under
+        // JinkMin) not at all.
+        if (MathF.Abs(gap) < StandBand * 2 && (helm < 0 || helm >= JinkMin))
         {
             if (_tick >= _strafeUntil)
             {
                 _strafe = (sbyte)-_strafe;
-                _strafeUntil = _tick + (6 + (int)(c.Id % 5)) * World.TickRate;
+                _strafeUntil = _tick + (int)((6 + (int)(c.Id % 5)) * World.TickRate * (helm >= 0 ? CrewPeople.TimeFactor(helm) : 1));
             }
             pilot |= _strafe > 0 ? SlideRight : SlideLeft;
         }
@@ -336,7 +343,7 @@ public sealed partial class ShipAi
         // The guns: each seat looks at where its guns' rounds meet the target, and fires when a gun on it bears and reaches.
         if (pilotOn)
         {
-            var (pilotLook, pilotFire) = fleeing ? (GravityFrames.Angles(com, -dir * 100), false) : Gunnery(world, c, _pilot, t, dist, fixedGuns: true);
+            var (pilotLook, pilotFire) = fleeing ? (GravityFrames.Angles(com, -dir * 100), false) : Gunnery(world, c, _pilot, tp, dist, fixedGuns: true);
             if (pilotFire && !held)
                 pilot |= ConstructParts.KeyFire;
             PilotSeat(c, pilot, pilotLook.Yaw, pilotLook.Pitch);
@@ -370,14 +377,14 @@ public sealed partial class ShipAi
                     ConstructRadar.SetLock(world, c, t.Body); // (the radar's lock for the torpedo, when the ship can lock: a Fire Director wired to its radar)
                     Press(c, button, 2); // (two ticks: one round out before the rack's interval)
                     _nextRack = r + 1;
-                    _launchAt = _tick + (int)(LaunchGap * World.TickRate);
+                    _launchAt = _tick + (int)(LaunchGap * World.TickRate * OrdnanceFactor()); // (the next readied by the best hand with ordnance aboard)
                     Launches++;
                     break;
                 }
         }
 
         // Flares: when a missile steers for it, every few seconds while one does.
-        if (_flareCount > 0 && _tick >= _flaresAt && _tick % 10 == 0 && Incoming(world, c, com))
+        if (_flareCount > 0 && _tick >= _flaresAt && _tick % (helm >= 0 ? Math.Max(4, (int)(10 * CrewPeople.TimeFactor(helm))) : 10) == 0 && Incoming(world, c, com)) // (a quicker pilot sees it sooner)
         {
             for (var f = 0; f < _flareCount; f++)
                 if (_flares[f] < c.PartCount && !c.Parts[_flares[f]].Broken)
@@ -466,6 +473,8 @@ public sealed partial class ShipAi
             if (Fires(c, k, seat, fixedGuns) && c.Guns[k].Def != null)
                 speed = MathF.Max(speed, c.Guns[k].RoundV > 0 ? c.Guns[k].RoundV : c.Guns[k].Speed);
         var at = Lead(c, eye, t, speed);
+        var off = Misjudge(c, seat, eye, t, at, fixedGuns); // (its gunner's aim, off the true lead: docs/sandbox/crew.md, Gunnery)
+        at += off;
         var look = GravityFrames.Angles(c.WorldCom, at - eye);
         var fire = false;
         var spotted = Ship != null && Crew != null ? Crew.Spotted(Ship) : -1; // (phase 7: a spotter at the capital gun)
@@ -475,7 +484,7 @@ public sealed partial class ShipAi
             if (!Fires(c, k, seat, fixedGuns) || g.Def == null || g.Part >= c.PartCount || c.Parts[g.Part].Broken || dist > g.MaxRange * 1.2f)
                 continue;
             ConstructWeapons.MuzzleWorld(c, k, out var muzzle, out var fwd);
-            var to = Lead(c, muzzle, t, g.RoundV > 0 ? g.RoundV : g.Speed) - muzzle;
+            var to = Lead(c, muzzle, t, g.RoundV > 0 ? g.RoundV : g.Speed) + off - muzzle; // (it fires when its guns bear where it thinks they should)
             var bear = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(fwd), Vector3.Normalize(to)), -1, 1)) * 180 / MathF.PI;
             if (bear > (g.AimJoints > 0 ? TurretBear : FixedBear) * (g.Part == spotted ? SpotBear : 1))
                 continue;
@@ -527,6 +536,62 @@ public sealed partial class ShipAi
             secs = MathF.Min(6, Vector3.Distance(from, t.At + rel * secs) / speed);
         return t.At + rel * secs;
     }
+
+    /// <summary>A pilot under this Helm doesn't jink in its stand-off band (a green hand flies straight at its range).</summary>
+    public const int JinkMin = 25;
+
+    /// <summary>Seconds after the ship was last shot at that its gunners' aim is shaken (<see cref="Misjudge"/>), and by how much (times the sigma, before traits).</summary>
+    public const float ShakenSeconds = 3, Shaken = 0.75f;
+
+    /// <summary>Ticks over which a gunner's aim error wanders from one value to the next.</summary>
+    public const int WanderTicks = 45;
+
+    /// <summary>The stat of the member at <paramref name="seat"/> (-1: no crew, or nobody: the driver aims and flies true, as in a check with no crew).</summary>
+    private int StatAt(int seat, CrewStat stat) => Crew != null && Ship != null && Ship.MemberAt(seat) is var m and >= 0 ? Crew.StatOf(m, stat) : -1;
+
+    /// <summary>The racks' launch gap as the best Ordnance hand aboard readies the next (1 with no crew).</summary>
+    private float OrdnanceFactor() => Crew != null && Ship != null && Crew.BestStat(Ship, CrewStat.Ordnance) is var o and >= 0 ? CrewPeople.TimeFactor(o) : 1;
+
+    /// <summary>
+    /// How far off the true lead <paramref name="at"/> its gunner (the pilot, for the helm's fixed guns: they aim with the ship) lays the guns: a
+    /// slow wander across the line of sight of <see cref="CrewPeople.AimErrorDeg"/> and a misjudged share of the lead
+    /// (<see cref="CrewPeople.LeadError"/>), both wider for a while after the ship is shot at (less for one steady under fire). Zero with no
+    /// crew. Allocates nothing.
+    /// </summary>
+    private Vector3 Misjudge(Construct c, int seat, Vector3 eye, in ShipAiTarget t, Vector3 at, bool helm)
+    {
+        if (Crew == null || Ship == null || Ship.MemberAt(seat) is not (var m and >= 0))
+            return Vector3.Zero;
+        var stat = Crew.StatOf(m, helm ? CrewStat.Helm : CrewStat.Gunnery);
+        var shake = 1f;
+        if (Ship.DoerAt > 0 && Crew.Tick - Ship.DoerAt < (long)(ShakenSeconds * World.TickRate))
+            shake += Shaken * CrewPeople.TraitTimes(Crew.Seed[m], Crew.Fac[m], underFire: true);
+        var line = at - eye;
+        var dist = line.Length();
+        if (dist < 1)
+            return Vector3.Zero;
+        line /= dist;
+        var up = GravityFrames.UpAt(eye);
+        var right = Vector3.Cross(line, up);
+        right = right.LengthSquared() > 1e-4f ? Vector3.Normalize(right) : Vector3.Normalize(Vector3.Cross(line, Vector3.UnitX));
+        var across = Vector3.Cross(right, line);
+        var key = (uint)c.Id * 73856093u ^ (uint)seat * 19349663u;
+        var sigma = CrewPeople.AimErrorDeg(stat) * (MathF.PI / 180) * shake;
+        var off = (right * Wander(key, _tick) + across * Wander(key + 1, _tick)) * (dist * sigma);
+        return off + (at - t.At) * (Wander(key + 2, _tick) * CrewPeople.LeadError(stat) * shake);
+    }
+
+    /// <summary>A smooth value in about -1.5 to 1.5 (one sigma about 1) that drifts from one to the next over <see cref="WanderTicks"/>.</summary>
+    private static float Wander(uint key, long tick)
+    {
+        var p = (uint)(tick / WanderTicks);
+        var f = tick % WanderTicks / (float)WanderTicks;
+        f = f * f * (3 - 2 * f);
+        float a = Hash(key, p), b = Hash(key, p + 1);
+        return (a + (b - a) * f) * 1.7f;
+    }
+
+    private static float Hash(uint key, uint p) => (CrewPeople.Mix(key * 2654435761u ^ p * 40503u) & 0xFFFF) / 32767.5f - 1;
 
     /// <summary>The seat has nobody in it, or one of the crew's bodies.</summary>
     private bool SeatFree(Construct c, int seat) => c.Parts[seat].SitterPlus1 is var s && (s == 0 || Crew != null && Crew.IsBody[s - 1]);
