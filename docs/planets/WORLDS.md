@@ -25,6 +25,7 @@ keeps what floats can't hold (PLANETS.md "Origin").
 | Frostreach | Caledon | 24 km, 11 | bens with snow on top, long glens, heather slopes, bog | the Glen's floor | a shelf under Ben Slop |
 | Frostreach | Mille | 4 km, 8 | hollow: a golden crust stepped in layers, 254 m thick, round a glowing cavity | a terrace | inside the cavity |
 | Frostreach (moonlet of Mille) | Crumb | 2.4 km, 1.5 | a grey lump of rubble pocked with craters; the sky's edge only 2.8 km up (`"sky"` in make_worlds.py) | none | the Magpie start wakes over it (docs/story/STARTS.md): iron, stone and sand, the ores a tier 1 drill works |
+| Frostreach (moon of Caledon) | Tangle | 16 km, 10 | jungle from pole to pole: emergent giants over a closed canopy, palms, ferns, karst towers on the slopes, ridged volcanic peaks with cloud forest, gorges, crater lakes and murky seas with palm swamp (Karl, 2026-11-29) | none yet | gold and copper; to be populated with zombies |
 | Frostreach (moon of Glacier) | Slopolis | 14 km, 10 | one city over the north (docs/planets/CITY.md), hills beyond | none: the free port | towers, streets, the elevated loop |
 
 ## Places kept flat
