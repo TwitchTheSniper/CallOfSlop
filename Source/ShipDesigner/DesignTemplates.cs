@@ -186,8 +186,10 @@ public static class DesignTemplates
         At("Radiator", 40, 1, 5.0, mirror: true);
         At("RCS quad", 4, 1, 4.5, mirror: true);
         At("RCS quad", 44.5, 1, 6.0, mirror: true);
-        Keel("Landing leg", 18.2, 0.08, mirror: true);
-        Keel("Landing leg", 35.4, 0.08, mirror: true);
+        // Its legs well out on the belly (Karl, 2026-11-29: at t 0.08 its pads stood 2.1 m either side of a centre of mass 7.6 m up and it tipped
+        // past 16 deg; at 0.2 they stand 5.9 m out, 40 deg).
+        Keel("Landing leg", 18.2, 0.2, mirror: true);
+        Keel("Landing leg", 35.4, 0.2, mirror: true);
         // Its lift drives (Karl, 2026-11-29): two mirrored pairs on the belly, under the airlock and the armoury and under Engineering, either side of
         // its centre of mass, so their throttles alone hold it level (on the keel line alone it had no roll but the RCS's, and rolled over).
         Keel("Lift drive", 10, 0.12, mirror: true);
