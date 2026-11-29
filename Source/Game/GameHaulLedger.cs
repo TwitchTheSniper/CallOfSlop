@@ -68,7 +68,7 @@ public sealed partial class Game
             }
         }
         var h = StationMarkets.Haulers[run.Route];
-        var leaving = StationMarkets.All[run.AtTo ? h.From : h.To];
+        var leaving = StationMarkets.All[run.AtTo != run.Fresh ? h.From : h.To]; // (a fresh hauler leaves the station it is bound for: a short hop round it)
         var from = StationPlanet(s, leaving);
         var far = from >= 0 && from != planet;
         var minutes = HaulLedgerMinutes(s, from >= 0 ? from : planet, leaving.Orbit, planet, d.Orbit);
