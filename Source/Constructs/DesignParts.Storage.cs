@@ -62,8 +62,10 @@ public static partial class DesignParts
             at = Piece(sa[0], sa[1], sa[2]);
         else
         {
-            var c = new Vector3((t.BoundsMin.X + t.BoundsMax.X) * 0.5f, t.BoundsMin.Y, (t.BoundsMin.Z + t.BoundsMax.Z) * 0.5f); // (the part's footprint's middle, at its foot)
-            at = Piece(-c.X, -c.Y, -c.Z);
+            // (the part's footprint's middle, at its foot, on the piece's floor point: stepped along the part's own turned axes, since a
+            // mirrored or paired piece's frame is left-handed and its x is not the part's)
+            var c = new Vector3((t.BoundsMin.X + t.BoundsMax.X) * 0.5f, t.BoundsMin.Y, (t.BoundsMin.Z + t.BoundsMax.Z) * 0.5f);
+            at = o - s * Vector3.Transform(c, q);
         }
         (e.StoreAt, e.StoreScale) = (at, s);
         var boxes = new List<ElementBox>();
@@ -136,10 +138,13 @@ public static partial class DesignParts
 
     /// <summary>
     /// A chute from a design's Smart Terminal (<see cref="StoreChutes"/>): it runs in the walls, so it is drawn and met by a look only while the
-    /// linking tool is out, as a buried link is (RouteRender.Concealed, ConstructRoutes.Ray), and a round passes it.
+    /// linking tool is out, as a buried link is (RouteRender.Concealed, ConstructRoutes.Ray), and a round passes it. Only the Network chutes
+    /// to the ship's own stores: one a player lays from the terminal's Chute out stays in sight.
     /// </summary>
     public static bool HiddenChute(Construct c, in CRoute r) =>
-        r.Type == RouteType.Chute && r.Parent == CRoute.NoParent && r.From < c.PartCount && c.Parts[r.From].D is { IsTerminal: true } d && IsDesign(d);
+        r.Type == RouteType.Chute && r.Parent == CRoute.NoParent && r.From < c.PartCount && r.To < c.PartCount
+        && c.Parts[r.From].D is { IsTerminal: true } d && IsDesign(d) && IsDesign(c.Parts[r.To].D)
+        && r.FromPort == ConstructRoutes.PortByName(d, RouteType.Chute, "Network", input: false);
 
     /// <summary>
     /// Server, as the body is built: a straight chute from each Smart Terminal's Network port to every other store aboard (a shelf's chute

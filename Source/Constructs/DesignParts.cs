@@ -996,23 +996,24 @@ public static partial class DesignParts
                     yield break;
                 }
         c.Rebuild();
-        if (StoreChutes(world, c, made, partOf) > 0) // (a Smart Terminal's Network chuted to every store aboard: DesignParts.Storage.cs)
-            c.Rebuild();
-        if (!wires)
-            yield break;
-        yield return made.Elements.Count;
-        for (var k = 0; k < made.Elements.Count; k++)
-            foreach (var n in made.Elements[k].Wires)
-            {
-                if (ConstructBuild.CanWire(world, c, partOf[k], partOf[n]) is { } no)
-                    Console.WriteLine($"[design] a wire from {made.Elements[k].Id} to {made.Elements[n].Id} of \"{made.E.Name}\" is refused: {no}");
-                else if (!world.AddWire(c, partOf[k], partOf[n], rebuild: false))
+        if (wires)
+        {
+            yield return made.Elements.Count;
+            for (var k = 0; k < made.Elements.Count; k++)
+                foreach (var n in made.Elements[k].Wires)
                 {
-                    run.Why = "too many wires";
-                    yield break;
+                    if (ConstructBuild.CanWire(world, c, partOf[k], partOf[n]) is { } no)
+                        Console.WriteLine($"[design] a wire from {made.Elements[k].Id} to {made.Elements[n].Id} of \"{made.E.Name}\" is refused: {no}");
+                    else if (!world.AddWire(c, partOf[k], partOf[n], rebuild: false))
+                    {
+                        run.Why = "too many wires";
+                        yield break;
+                    }
                 }
-            }
-        c.Rebuild();
+        }
+        // (a Smart Terminal's Network chuted to every store aboard, after the wires so they take only the links left: DesignParts.Storage.cs)
+        if (StoreChutes(world, c, made, partOf) > 0 || wires)
+            c.Rebuild();
     }
 
     // ---- The look ----------------------------------------------------------------------------------------------------------
