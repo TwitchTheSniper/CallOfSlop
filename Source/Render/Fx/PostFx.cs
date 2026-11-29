@@ -624,10 +624,14 @@ public static unsafe partial class PostFx
     /// The depth drawn so far as a texture for another pass (the volumetric fog, VolumeFog.cs): the one ambient occlusion copied this
     /// frame, else copied now. 0 when it can't be read.
     /// </summary>
+    private static long _depthCopiedAt = -1; // (the render frame, StreamRing.Frame, of the last good depth copy)
+
     public static uint FreshDepth(Renderer gfx, int w, int h)
     {
         if (_aoBroken && !_depthFresh || !Init())
             return 0;
+        if (_depthCopiedAt == StreamRing.Frame)
+            return _depthTex; // (copied this frame already, by AO or the contact shadows, which spend _depthFresh: nothing draws depth between them and the fog)
         if (!_depthFresh)
         {
             Resize(w, h);
@@ -683,6 +687,7 @@ public static unsafe partial class PostFx
         var e = (uint)Native.glGetError();
         if (e != 0)
             Console.WriteLine($"[postfx] depth copy failed: GL error 0x{e:x} ({w}x{h}, scene target {(floatDepth ? "on" : "off")})");
+        _depthCopiedAt = e == 0 ? StreamRing.Frame : -1;
         return e == 0;
     }
 

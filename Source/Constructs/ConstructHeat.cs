@@ -30,7 +30,7 @@ public sealed partial class Construct
 
     // Which sides carry plates (a bit a side), as worked out at StructStamp CladStamp (ReentryHeat.Faces).
     internal byte CladFaces;
-    internal int CladStamp = int.MinValue;
+    internal int CladStamp = int.MinValue, CladBands;
 }
 
 /// <summary>
@@ -84,7 +84,7 @@ public static class ReentryHeat
         if (TestSpeed > 0f)
             vel = -ConstructPhysics.HoldUp(c.WorldCom) * TestSpeed;
         var speed = vel.Length();
-        var air = speed > FloorSpeed && World.Map.Planetoid != null ? ConstructAir.DragShare(c.WorldCom) : 0f;
+        var air = speed > FloorSpeed && World.Map.Planetoid != null ? ConstructAir.AirShare(c.WorldCom) : 0f;
         var rise = StagnationRise(speed, air);
         if (c.HeatFaces == null)
         {
@@ -132,9 +132,11 @@ public static class ReentryHeat
         for (var b = 0; b < bodies.Count; b++)
         {
             var c = bodies[b];
-            if (!c.HasDesign || c.PartCount == 0)
-                continue;
+            if (!c.HasDesign || c.PartCount == 0 || c.HaulRec != 0 || c.HaulEscort)
+                continue; // (a station's haulers and escorts: posed at their route's pace, never flown through air by anyone)
             c.HeatServer = true;
+            if (c.CladWear != null && c.CladStamp != c.StructStamp)
+                Faces(c); // (new hull bands fitted: fresh cladding, Faces)
             Step(c, c.Vel, c.Rot, clock);
             if (c.HeatFaces is not { } heat || Hottest(c) <= WearFrom)
                 continue;
@@ -162,12 +164,27 @@ public static class ReentryHeat
     /// <summary>A side's wear as the wire and the save hold it.</summary>
     public static byte Byte(float wear) => (byte)Math.Clamp(MathF.Round(wear * 255f), 0, 255);
 
-    /// <summary>Which sides of <paramref name="c"/> carry cladding plates: a bit a side (its parts' looks, turned to the body), kept to its structure.</summary>
+    /// <summary>
+    /// Which sides of <paramref name="c"/> carry cladding plates: a bit a side (its parts' looks, turned to the body), kept to its structure.
+    /// A structure change that adds hull bands while it is cool (bands fitted again after a burn) gives it fresh cladding: its wear is
+    /// cleared (a merge review, 2026-11-29: wear only rose, so a rebuilt side came back already stripped). A piece broken off keeps its own.
+    /// </summary>
     public static byte Faces(Construct c)
     {
         if (c.CladStamp == c.StructStamp)
             return c.CladFaces;
         byte f = 0;
+        var bands = 0;
+        for (var i = 0; i < c.PartCount; i++)
+            if (!c.Parts[i].Broken && DesignParts.IsBand(c.Parts[i].D))
+                bands++;
+        if (c.CladStamp != int.MinValue && bands > c.CladBands && Hottest(c) <= WearFrom && c.CladWear is { } worn)
+        {
+            Array.Clear(worn);
+            c.CladSent ??= new byte[6];
+            c.CladStale = true;
+        }
+        c.CladBands = bands;
         for (var i = 0; i < c.PartCount; i++)
             if (DesignParts.LookOf(c.Parts[i].D) is { CladFaces: not 0 } l)
             {

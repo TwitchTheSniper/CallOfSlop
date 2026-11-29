@@ -220,16 +220,22 @@ public static class ConstructAir
     }
 
     /// <summary>
-    /// How much of the arcade air drag a flyer feels (the old <see cref="ConstructPhysics.AirAt"/>): on a planetoid its own air
-    /// (<see cref="Planet"/>: its thickness at the ground, thinning by e every scale height over <see cref="Planetoid.Ground"/>), 0 on an airless one.
+    /// How much of the arcade air drag a flyer feels (the old <see cref="ConstructPhysics.AirAt"/>): 1 at a planetoid's ground, thinning
+    /// by e every scale height of its own air (<see cref="Planet"/>) over <see cref="Planetoid.Ground"/>. Not by how thick its air is at the
+    /// ground: this is the game's damping of players, loose bodies and flyers near a world (a merge review, 2026-11-29: scaled by it, a
+    /// jump in thin air kept an eighth of its steering, and on airless Crumb blast debris went undamped past its 85 m/s escape speed).
+    /// What heats and what is drawn reads <see cref="AirShare"/>.
     /// </summary>
     public static float DragShare(Vector3 p)
     {
         if (GravityFrames.Point is not { } planet || World.Map.Planetoid is not { } pl)
             return 1f;
-        var a = Planet;
-        return a.Surface <= 0 ? 0f : a.Surface * MathF.Exp(-MathF.Max(0, Vector3.Distance(p, planet.Center) - pl.Ground) / a.ScaleHeight);
+        return MathF.Exp(-MathF.Max(0, Vector3.Distance(p, planet.Center) - pl.Ground) / Planet.ScaleHeight);
     }
+
+    /// <summary>How thick a planetoid's air really is at a point, of sea level's (<see cref="DragShare"/> times its air at the ground; 0 on an airless world): reentry heat's.</summary>
+    public static float AirShare(Vector3 p) =>
+        World.Map.Planetoid == null ? DragShare(p) : Planet.Surface <= 0 ? 0f : Planet.Surface * DragShare(p);
 
     /// <summary>Reads the weather's wind (server, four times a second). Weather only runs on a map with a "weather" section.</summary>
     public static void ReadWeather()
