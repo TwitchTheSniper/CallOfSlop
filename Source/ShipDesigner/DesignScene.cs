@@ -976,6 +976,8 @@ public static partial class DesignScene
                         if (w1 - w0 < 2 * half - 0.01)
                             continue; // too short a wall: the check says so below
                         double lo = w0 + half, hi = w1 - half, mid = lo + (hi - lo) * k.T;
+                        if (k.Kind == "Door" && Untouched(d, k))
+                            mid = OffRisers(d, a.Deck, alongZ, wall, lo, hi, mid, half);
                         c.Placed.Add((k.Id, At(mid, 0), At(lo, 0), At(hi, 0)));
                     }
                     var placed = d.Doors.Find(k => k.Kind == "Door" && k.Joins(a, b));
@@ -985,7 +987,12 @@ public static partial class DesignScene
                     if ((alongZ || alongX) && w1 - w0 >= dw - 0.01 && (placed is not null || !d.ManualDoors)) // (manual placement: only placed doors)
                     {
                         double lo = w0 + dw / 2, hi = w1 - dw / 2;
-                        door = At(lo + (hi - lo) * t, 0);
+                        var sAt = lo + (hi - lo) * t;
+                        if (placed is null || Untouched(d, placed)) // (where the designer put it: off a riser's well, which a person can't step past to the doorway)
+                            sAt = OffRisers(d, a.Deck, alongZ, wall, lo, hi, sAt, dw / 2);
+                        if (!Clears(d, a.Deck, alongZ, wall, sAt, dw / 2)) // (slid there by the player, or no clear place on its wall)
+                            c.Issues.Add(new("warn", $"The door between {Name(a)} and {Name(b)} opens beside a {(d.Risers.FirstOrDefault(k => OnDeck(d, k, a.Deck))?.Kind ?? "riser").ToLowerInvariant()}'s well: slide it along its wall", $"room:{a.Id}"));
+                        door = At(sAt, 0);
                         if (placed is not null) // (its own width and height: the clearance is 10 cm either side of the leaf)
                             door = DoorAt(door, placed.W / 2 + 0.1, placed.H);
                         (s0, s1) = (At(lo, 0), At(hi, 0));
@@ -1063,6 +1070,7 @@ public static partial class DesignScene
                 c.Issues.Add(new("warn", $"{k.Kind} has no room round it on deck {string.Join(", ", stops)} (it needs a room its whole {2 * k.Half.Hx:0.0} x {2 * k.Half.Hz:0.0} m fits in)", $"riser:{k.Id}"));
             if (DesignRisers.Of(d, k) is { } lay)
                 DesignRisers.Holes(d, lay, c.Doors); // (its well through each floor over its foot: DesignRisers.cs)
+            SplitBy(d, k, c);
         }
 
         // Passages through the arms between bodies (Karl, 2026-11-26): each joins its two rooms through a door in each one's wall.
@@ -1405,6 +1413,81 @@ public static partial class DesignScene
         return (v0, v1);
     }
 
+    /// <summary>
+    /// Where along a wall (plan: at <paramref name="wall"/>, along z when <paramref name="alongZ"/>) a door the designer places goes, kept off
+    /// every riser on its deck: the nearest place to <paramref name="at"/>, between lo and hi, where a person (60 cm, and a step either side of
+    /// the leaf) can come up to the doorway and turn into it on both sides with no ladder's or lift's well in the way, else where it was.
+    /// Found 2026-11-29 on Karl's cockpit-window Zero Day: a cabin door put in the middle of its wall opened beside a 2 m lift's well with
+    /// 35 cm to pass it.
+    /// </summary>
+    public static double OffRisers(ShipDesign d, int deck, bool alongZ, double wall, double lo, double hi, double at, double half)
+    {
+        bool Clear(double sv) => Clears(d, deck, alongZ, wall, sv, half);
+        if (hi < lo || Clear(at))
+            return at;
+        for (var step = 0.05; step <= hi - lo + 1e-6; step += 0.05)
+            foreach (var sv in new[] { at + step, at - step })
+                if (sv >= lo - 1e-6 && sv <= hi + 1e-6 && Clear(sv))
+                    return sv;
+        return at;
+    }
+
+    /// <summary>A door the designer placed and the player never slid (automatic placement, at the middle of its wall).</summary>
+    private static bool Untouched(ShipDesign d, RoomDoor k) => !d.ManualDoors && Math.Abs(k.T - 0.5) < 1e-9;
+
+    /// <summary>Can a person come up to a doorway at sv along the wall, on both sides, with no riser's well in the way (<see cref="OffRisers"/>)?</summary>
+    public static bool Clears(ShipDesign d, int deck, bool alongZ, double wall, double sv, double half)
+    {
+        const double reach = 1.0, side = 0.3; // how far into each room a person comes up to the doorway, and their clearance past the leaf
+        foreach (var k in d.Risers)
+        {
+            if (!OnDeck(d, k, deck))
+                continue;
+            var (hx, hz) = k.Half;
+            double gx = hx + DesignRisers.LiftGap, gz = hz + DesignRisers.LiftGap;
+            // The way up to the door in plan: along the wall sv +- (half + side), across it wall +- reach.
+            var (a0, a1, c0, c1) = alongZ ? (k.Z - gz, k.Z + gz, k.X - gx, k.X + gx) : (k.X - gx, k.X + gx, k.Z - gz, k.Z + gz);
+            if (a0 < sv + half + side && a1 > sv - half - side && c0 < wall + reach && c1 > wall - reach)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// A warning when a riser's well, open in a floor over its foot, leaves less than a person's width (<see cref="Walkable"/>) beside it on
+    /// both sides with floor beyond both its ends, so the room it stands in is cut in two (Karl's cockpit-window Zero Day, 2026-11-29: a 2 m
+    /// lift in a 2.5 m cabin left 35 cm, and its fore door could be reached only over the well).
+    /// </summary>
+    private static void SplitBy(ShipDesign d, Riser k, Check c)
+    {
+        var (hx, hz) = k.Half;
+        double gx = hx + DesignRisers.LiftGap, gz = hz + DesignRisers.LiftGap;
+        int foot = -1;
+        for (var di = 0; di < d.Decks.Count; di++)
+            if (OnDeck(d, k, di) && (foot < 0 || d.Under(di, foot)))
+                foot = di;
+        foreach (var r in d.Rooms)
+        {
+            if (r.Deck == foot || r.Kind == "Shaft" || !OnDeck(d, k, r.Deck) || k.X - hx < r.X0 - 0.01 || k.X + hx > r.X1 + 0.01 || k.Z - hz < r.Z0 - 0.01 || k.Z + hz > r.Z1 + 0.01)
+                continue;
+            var (x0, x1) = r.ToHull ? Edges(d, r, k.Z, 1.0) : (r.X0, r.X1);
+            double t = r.WallThick, left = k.X - gx - x0 - t, right = x1 - t - (k.X + gx), fore = k.Z - gz - r.Z0 - t, aft = r.Z1 - t - (k.Z + gz);
+            var acrossX = left < Walkable && right < Walkable && fore > 0.1 && aft > 0.1; // (the well spans the room side to side)
+            var acrossZ = fore < Walkable && aft < Walkable && left > 0.1 && right > 0.1;
+            if (acrossX || acrossZ)
+                c.Issues.Add(new("warn", $"The {k.Kind.ToLowerInvariant()} cuts {Name(r)} on deck {r.Deck + 1} in two: {Math.Max(0, acrossX ? Math.Max(left, right) : Math.Max(fore, aft)):0.00} m beside its well, a person needs {Walkable:0.0} m (make it smaller, move it, or widen the room)", $"riser:{k.Id}"));
+        }
+    }
+
+    /// <summary>Does a riser stand on this deck (it stops there, or passes up through it)?</summary>
+    public static bool OnDeck(ShipDesign d, Riser k, int deck)
+    {
+        if (deck < 0 || deck >= d.Decks.Count || k.From < 0 || k.To < 0 || k.From >= d.Decks.Count || k.To >= d.Decks.Count)
+            return false;
+        double f0 = d.Decks[k.From].Floor, f1 = d.Decks[k.To].Floor, f = d.Decks[deck].Floor;
+        return f >= Math.Min(f0, f1) - 1e-6 && f <= Math.Max(f0, f1) + 1e-6 && (d.Decks[deck].Hull == d.Decks[k.From].Hull);
+    }
+
     /// <summary>A room's world box, out to the skin where it expands.</summary>
     public static double[] Outer(ShipDesign d, Room r)
     {
@@ -1414,7 +1497,9 @@ public static partial class DesignScene
         double lo = r.X0, hi = r.X1;
         var dk = d.DeckOf(r);
         var (s0, s1) = Span(d, r);
-        b[4] = Math.Min(b[4], s0); b[5] = Math.Max(b[5], s1);
+        // The along axis is world z on decks along the length, world y on stacked decks (Box and World agree).
+        var (iv0, iv1) = d.Stacked ? (2, 3) : (4, 5);
+        b[iv0] = Math.Min(b[iv0], s0); b[iv1] = Math.Max(b[iv1], s1);
         for (var v = s0; v <= s1 + 1e-6; v += Math.Max(0.25, (s1 - s0) / 8))
             foreach (var up in new[] { 0.05, dk.Height / 2, dk.Height - 0.02 })
             {

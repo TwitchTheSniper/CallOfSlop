@@ -1210,8 +1210,10 @@ public static partial class ConstructFlight
                     pitchTo = Vector3.Dot(turn, a.Right);
                     yawTo = -Vector3.Dot(turn, a.Up);
                 }
-                else if (autopilot && level && ask.Pitch == 0 && g > 0.3f)
-                    pitchTo = -a.Pitch; // (its autopilot in a sky, nobody steering: nose level to the ground's up, or an order lands it tipped as it came in)
+                else if (level && ask.Pitch == 0 && g > 0.3f)
+                    pitchTo = -a.Pitch; // (in a sky, nobody pitching it: nose level to the ground's up, as Level says, or an order lands it tipped as it came in.
+                                        // Its rate loop has no integral on Ship keys, so held at a rate of nought alone a steady push off the centre of mass
+                                        // (lift jets at full on Shift) tipped a design's nose up 21 deg, and W then sank it 1.4 m: 2026-11-29)
                 acroPitch = Math.Clamp(Toward(pitchTo, loop * response.X, s.Turning.X, s.Inertia.X) + ask.Pitch * rates.X, -rates.X, rates.X);
                 if (!(autopilot && !mouse && ask.Yaw == 0)) // (its autopilot, nobody steering: the heading it holds or the way to its point, as worked out above)
                     yawRate = Math.Clamp(Toward(yawTo, loop * response.Z, s.Turning.Z, s.Inertia.Z) + ask.Yaw * rates.Z, -rates.Z, rates.Z);
