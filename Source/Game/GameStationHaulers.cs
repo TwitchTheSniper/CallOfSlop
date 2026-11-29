@@ -25,6 +25,9 @@ public sealed partial class Game
 {
     private enum HaulStage : byte { Going, Moored, Orbiting }
 
+    /// <summary>Places behind a station a new hauler is built at, 900 m apart from 1.5 km (a route's ships share its routes' places in turn).</summary>
+    private const int HaulSlots = 12;
+
     private sealed class HaulRun
     {
         public ushort Ship;
@@ -45,6 +48,7 @@ public sealed partial class Game
         public bool Flying; // this leg is flown from here on (a person saw it): it doesn't go on the ledger part way (GameHaulLedger.cs)
         public long LegAt; // when this leg began (0: not known), and its fuel then: a leg flown out of the bubble before the ledger takes it is not paid twice
         public float LegFuel;
+        public bool Fresh; // just built beside the station it is bound for: its first leg is a hop there, not one from the route's other end (GameHaulLedger.cs)
     }
 
     /// <summary>An escort (phase 3: convoys): a warship of the route's power that holds beside its hauler with a Meet order, and off the station while the hauler docks.</summary>
@@ -202,7 +206,11 @@ public sealed partial class Game
         var up = Vector3.Normalize(st.WorldCom - planet.Center);
         var fwd = st.Vel.LengthSquared() > 1 ? Vector3.Normalize(st.Vel - up * Vector3.Dot(st.Vel, up)) : Vector3.Normalize(Vector3.Cross(up, Vector3.UnitX));
         var rot = OrbitRot(up, fwd);
-        var c = HaulJoin(b, st.WorldCom - fwd * (1500f + 900f * _hauls.Count), rot, out var why);
+        var slot = 0; // (its route's place behind the station, and its own on the route: never further out than a few km however many haulers there are)
+        foreach (var run in _hauls)
+            if (run.Route == ri)
+                slot++;
+        var c = HaulJoin(b, st.WorldCom - fwd * (1500f + 900f * ((ri * 4 + slot) % HaulSlots)), rot, out var why);
         if (c == null)
         {
             Log($"[haul] a {h.Ship} for {h.Power} didn't build in orbit: {why}");
@@ -217,9 +225,9 @@ public sealed partial class Game
         var crew = Crew.Crew(c, ShipAiMode.Strangers, faction: power);
         if (Crew.Events.Count > 0)
             CrewLog();
-        c.HaulRoute = (sbyte)ri;
+        c.HaulRoute = (short)ri;
         c.HaulAtTo = atTo;
-        var r = new HaulRun { Ship = c.Id, Route = ri, AtTo = atTo, RetryAt = ServerTick + 5 * World.TickRate };
+        var r = new HaulRun { Ship = c.Id, Route = ri, AtTo = atTo, RetryAt = ServerTick + 5 * World.TickRate, Fresh = b.PutAt < 0 };
         if (b.PutAt >= 0)
             (r.PutAt, r.PutSince) = (b.PutAt, ServerTick); // (neither end here: it runs out of sight, from its first station: HaulPut)
         _hauls.Add(r);
@@ -326,9 +334,9 @@ public sealed partial class Game
             foreach (var run in _hauls)
                 if (run.Route == ri)
                     live++;
+            _haulNext[ri] = ServerTick + 60 * World.TickRate; // (full or not: a full route counts its haulers again in a minute, not every second; a lost one sets the time itself)
             if (live >= routes[ri].Count)
                 continue;
-            _haulNext[ri] = ServerTick + 60 * World.TickRate;
             var from = StationBodyOf(routes[ri].From);
             var to = StationBodyOf(routes[ri].To);
             if (Constructs.Get(from != 0 ? from : to) is { SpaceAway: 0, SpaceShip: not 0 } st) // (a station here, in this world's space)
@@ -362,7 +370,7 @@ public sealed partial class Game
             {
                 HaulStep(s, run, c);
                 // A lost escort is replaced at the hauler's next station in this world, a minute on at least.
-                if (run.Stage == HaulStage.Moored && ServerTick >= run.EscortNext && EscortsOf(run) + EscortBuildsOf(run.Ship) < routes[run.Route].Escorts)
+                if (run.Stage is HaulStage.Moored or HaulStage.Orbiting && ServerTick >= run.EscortNext && EscortsOf(run) + EscortBuildsOf(run.Ship) < routes[run.Route].Escorts)
                 {
                     run.EscortNext = ServerTick + 60 * World.TickRate;
                     EscortsAdopt(run);
@@ -466,7 +474,7 @@ public sealed partial class Game
         var crew = Crew.Crew(c, ShipAiMode.Strangers, faction: power);
         if (Crew.Events.Count > 0)
             CrewLog();
-        c.HaulRoute = (sbyte)run.Route;
+        c.HaulRoute = (short)run.Route;
         c.HaulEscort = true;
         _escorts.Add(new EscortRun { Ship = c.Id, Hauler = run.Ship, Route = run.Route, RetryAt = ServerTick + 3 * World.TickRate });
         Log($"[haul] construct {c.Id}, a {h.Escort} crewed by {h.Power} ({(crew != null ? Crew.Alive(crew) : 0)} aboard), escorts hauler {run.Ship}");
@@ -923,6 +931,7 @@ public sealed partial class Game
 
     private void HaulTrade(HaulRun run, Construct c, StationHaulerDef h, int def, StationMarket? m)
     {
+        run.Fresh = false;
         if (m == null || StationMarkets.All[def].State is MarketState.Closing or MarketState.Closed)
             return; // (a closed station trades with nobody: the hauler goes off its stopped route here)
         var name = StationMarkets.All[def].Name;

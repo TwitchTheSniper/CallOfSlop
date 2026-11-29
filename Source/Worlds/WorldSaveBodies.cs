@@ -792,7 +792,7 @@ public sealed partial class ConstructWorld
         Span<float> framePose = stackalloc float[7];
         var framePoseHave = 0;
         var titleSaved = "";
-        sbyte haulSaved = -1;
+        short haulSaved = -1;
         var haulAtTo = false;
         var haulEscort = false;
         ConstructFuse.Renumber? units = null;
@@ -836,7 +836,7 @@ public sealed partial class ConstructWorld
             }
             if (names.Keys[key].StartsWith(HaulKey, StringComparison.Ordinal))
             {
-                if (sbyte.TryParse(names.Keys[key].AsSpan(HaulKey.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var hr))
+                if (short.TryParse(names.Keys[key].AsSpan(HaulKey.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var hr))
                     (haulSaved, haulAtTo, haulEscort) = (hr, v % 2 >= 0.5f, v >= 1.5f);
                 continue;
             }
