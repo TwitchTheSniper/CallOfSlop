@@ -102,6 +102,8 @@ public static partial class DesignParts
     {
         k.Piece("Main drive", Drive);
         k.Piece("Small drive", Drive);
+        k.Piece("Lift drive", Drive);
+        k.Piece("Retro drive", Retro);
         k.Piece("RCS quad", Rcs);
         k.Piece("Heavy RCS", Rcs);
         k.Piece(DesignSeats.Kind, Seat);
@@ -279,12 +281,28 @@ public static partial class DesignParts
     private static void Drive(in PieceAt a)
     {
         var (p, e, s) = (a.P, a.E, a.S);
-        var main = p.Kind == "Main drive";
+        var (bell, force, mouth) = p.Kind switch
+        {
+            "Main drive" => (MainDriveBell, MainDriveN, 2.0f),
+            "Lift drive" => (LiftDriveBell, LiftDriveN, 1.5f),
+            _ => (SmallDriveBell, SmallDriveN, 1.0f),
+        };
         e.Fn = "thrust";
         e.Exhaust = Vector3.Normalize(a.Y);
-        e.ThrustAt = a.O + a.Y * ((main ? MainDriveBell : SmallDriveBell) * s);
-        e.Force = (main ? MainDriveN : SmallDriveN) * s * s;
-        e.Mouth = (main ? 2.0f : 1.0f) * s; // (the bell's mouth in PieceKinds' drawing)
+        e.ThrustAt = a.O + a.Y * (bell * s);
+        e.Force = force * s * s;
+        e.Mouth = mouth * s; // (the bell's mouth in PieceKinds' drawing)
+    }
+
+    /// <summary>A retro drive pushes astern from its pod's bell, which faces ahead along its frame's Z (PieceKinds' drawing).</summary>
+    private static void Retro(in PieceAt a)
+    {
+        var (e, s) = (a.E, a.S);
+        e.Fn = "thrust";
+        e.Exhaust = Vector3.Normalize(a.Z);
+        e.ThrustAt = a.O + a.Y * (0.45f * s) + a.Z * (RetroDriveBell * s);
+        e.Force = RetroDriveN * s * s;
+        e.Mouth = 0.96f * s;
     }
 
     /// <summary>An RCS quad gets an element for each of its four nozzles, welded to it.</summary>
@@ -365,6 +383,7 @@ public static partial class DesignParts
         def.ThrustAt = e.ThrustAt;
         def.ThrustForce = e.Force;
         def.ThrustSpool = e.Kind == "nozzle" ? 0.15f : 0.5f;
+        def.ThrustRcs = e.Kind == "nozzle";
         // Its flame from its mouth, not its force (a part file's sqrt(F) rule made a 5 MN nozzle's jet 4.5 m wide and 29 m long
         // from a 12 cm nozzle): a drive's a long plume, a nozzle's a short puff.
         var r = 0.9f * e.Mouth;

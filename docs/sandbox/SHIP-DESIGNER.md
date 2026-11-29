@@ -180,11 +180,19 @@ is in `DesignParts.cs` (the bill of materials):
   for now (no function yet). The checks warn when one is taller than its room or won't fit its floor. The Pieces palette is a
   gallery: Outside / Inside and per-category filters, a search, picture cards under category headings.
 - **Thrusters:** a drive pushes along its face's normal (`ThrustExhaust`, any direction, not only an axis), 3 MN for a Main
-  drive and 0.8 MN for a Small one at size 1, by size squared. An RCS quad is four nozzle elements (two across, two along), 5 MN
-  each at size 1 (Heavy RCS 1.6 times its size). **Unfed for now:** `EngineFuel.None`, no tank, no power drawn, in Creative and
+  drive and 0.8 MN for a Small one at size 1, by size squared. A **Lift drive** (skin, the belly: a short 3 m bell, 3 MN) is what a
+  ship hovers and lands on, and a **Retro drive** (skin: a pod whose 1 m bell faces ahead, 1.5 MN) what it brakes on; both have a
+  drive's service socket, so each wants a room within 3 m behind it (Karl, 2026-11-29). An RCS quad is four nozzle elements (two
+  across, two along), 0.15 MN each at size 1, 5% of a main drive (Heavy RCS 1.6 times its size): it turns the ship and nudges it,
+  and no longer holds it up or stops it (it was 5 MN, more than a main drive). New Horizon has four lift drives (two mirrored pairs
+  under the airlock and Engineering, either side of its centre of mass, so their throttles hold it level) and two retros low on its
+  bow flanks. A design with no lift drives can't hover under gravity now. **Unfed for now:** `EngineFuel.None`, no tank, no power drawn, in Creative and
   Survival alike, until designs have tank pieces.
 - **Flight:** a design with thrust gets a hidden flight computer by its helm, a Flight Stabilizer on the Ship pattern with no
-  wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship).
+  wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship). Its nozzles are RCS by name
+  (`ThrustRcs`): it turns on them alone, at their spool's pace, and each translation goes on the drives the way it has a strong
+  one and on the RCS the way it hasn't (`ConstructFlight.Mix`). Spin is lost only to the air (none in vacuum), and the speed the
+  keys ask for rises as the air thins, to 2,000 m/s (2026-11-29).
 - `--design-check [NAME]` prints the flight line and flies a sortie from the helm on the proving ground (lift, hover, ahead,
   stop, turn, hold, land), judging each leg and the world step's time (`--no-fly` skips it).
 

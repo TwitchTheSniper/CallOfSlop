@@ -278,3 +278,7 @@ Put an empty file called `portable.txt` next to `CallOfSlop.exe`. The game then 
 ### Station haulers are records (2026-11-29)
 
 The stations' haulers and their escorts are no longer saved as ships in a world: each is a record saved with the stations, and a ship is built for it only when you are near. A world saved before this build loads its old haulers as plain parked ships that nothing flies (fly or scrap them as you like), the stations start a new set of haulers, and any consignment that was aboard an old hauler waits at the station it left.
+
+### Ships fly with weight and inertia (2026-11-29)
+
+Ship Designer ships now handle like heavy ships: RCS nozzles are far weaker (they turn the ship and nudge it, they no longer hold it up), spin and drag fade only in air, and the speed limit rises as the air thins. A ship hovers on **Lift drive** pieces on its belly and brakes on **Retro drive** pieces at its bow. A design you made before this build, or one parked in a saved world, has neither: open it in the Ship Designer and add lift drives under it (a pair either side of its middle) and retro drives forward, or it can't take off or hover under gravity.

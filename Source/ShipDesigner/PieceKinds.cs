@@ -29,7 +29,7 @@ public sealed record PieceKind(string Name, string Group, string Where, string? 
     /// clearance and hole size sliders (Karl, 2026-11-25).</summary>
     public (double Hx, double Hz, bool Round)? Footprint => Opening ?? Name switch
     {
-        "Main drive" => (1.35, 1.35, true), "Small drive" => (0.7, 0.7, true), "RCS quad" => (0.35, 0.35, false), _ => PieceDocking.Footprint(Name) ?? DesignFittings.Footprint(Name) ?? DesignLightBars.Footprint(Name),
+        "Main drive" => (1.35, 1.35, true), "Small drive" => (0.7, 0.7, true), "Lift drive" => (1.2, 1.2, true), "Retro drive" => (0.5, 1.0, false), "RCS quad" => (0.35, 0.35, false), _ => PieceDocking.Footprint(Name) ?? DesignFittings.Footprint(Name) ?? DesignLightBars.Footprint(Name),
     };
 }
 
@@ -51,6 +51,24 @@ public static class PieceKinds
             m.Frustum(-0.2, 0.7, 0.3, 0.7, 12, Armour);
             m.Frustum(0.3, 0.6, 1.8, 1.0, 12, Gun, cap0: false, cap1: false);
             m.Frustum(0.35, 0.5, 1.75, 0.92, 12, Black, cap1: false);
+        }),
+        // A lift drive (Karl, 2026-11-29): a short, wide bell for the belly, pushing the ship up. RCS is a few percent of a drive now, so a
+        // ship hovers and lands on these; it has a drive's service socket, so it wants a room over it as the stern's drives want one ahead.
+        new("Lift drive", "Drives", "skin", null, "", "A short drive bell for the belly, 3 m across: what a ship hovers and lands on.", m =>
+        {
+            m.Frustum(-0.3, 1.2, 0.3, 1.2, 16, Armour);
+            m.Frustum(0.3, 1.0, 1.4, 1.5, 16, Gun, cap0: false, cap1: false);
+            m.Frustum(0.35, 0.85, 1.35, 1.38, 16, Black, cap0: true, cap1: false);
+            m.Frustum(1.35, 1.55, 1.45, 1.55, 16, Amber, cap0: false, cap1: false);
+        }),
+        // A retro drive (Karl, 2026-11-29): a pod on the skin with a bell facing ahead (its frame's +Z is the bow's way), to brake on, as the stern's
+        // drives push on: with the RCS at a few percent of a drive, a ship couldn't stop without one.
+        new("Retro drive", "Drives", "skin", null, "", "A pod with a drive bell facing ahead, 1 m across: what a ship brakes on.", m =>
+        {
+            m.Box(-0.5, 0, -1.0, 0.5, 0.8, 1.0, Armour);
+            m.Barrel(0, 0.45, 1.0, 1.5, 0.38, 12, Gun);
+            m.Barrel(0, 0.45, 1.5, 1.9, 0.48, 12, Gun);
+            m.Barrel(0, 0.45, 1.6, 1.92, 0.4, 12, Black);
         }),
         new("RCS quad", "Drives", "skin", null, "", "Four small thrusters for turning.", m =>
         {
