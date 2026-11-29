@@ -46,7 +46,7 @@ public sealed partial class Ui
                     _speedReachedKey = key;
                     _speedReachedText = $"Reached {key / 10f:0.0}x";
                 }
-                ImGui.TextColored(game.TimeScaleReached < game.TimeScale * 0.9f ? new float4(1f, 0.7f, 0.3f, 1f) : Dim, _speedReachedText);
+                ImGuiSafe.TextColored(game.TimeScaleReached < game.TimeScale * 0.9f ? new float4(1f, 0.7f, 0.3f, 1f) : Dim, _speedReachedText);
             }
         }
         ImGui.End();
