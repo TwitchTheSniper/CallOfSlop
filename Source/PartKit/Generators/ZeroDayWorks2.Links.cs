@@ -486,7 +486,9 @@ public sealed partial class ZeroDayWorks2
                         Cable(console, former, "Run", 6.5f + 0.5f * k);
                 }
             }
-            foreach (var (at, station) in _stations.Where(s => !lines.ContainsKey(s.Core)))
+            if (_stations.FirstOrDefault(s => IsCellStation(s.At)).Core is { } cell)
+                CellOrders(cell); // (the small-parts cell's station and its own console: ZeroDayWorks2.CompactCells.cs)
+            foreach (var (at, station) in _stations.Where(s => !lines.ContainsKey(s.Core) && !IsCellStation(s.At)))
             {
                 var best = _consoles.Where(c => !used.Contains(c.Console)).OrderBy(c => _labs.Any(l => l.Id == "press" && Vector2.Distance(l.At, c.At) < 20) ? 0 : 1)
                     .ThenBy(c => Vector2.Distance(c.At, at)).FirstOrDefault();
@@ -505,9 +507,6 @@ public sealed partial class ZeroDayWorks2
                 PressLaneRuns(best.Console); // (the electronics Extruders, which feed the kit presses: ZeroDayWorks2.PressLanes.cs)
                 foreach (var c in _consoles.Where(c => c.Console != best.Console && !used.Contains(c.Console) && _labs.Any(l => l.Id == "press" && Vector2.Distance(l.At, c.At) < 20)))
                     Cable(best.Console, NearestLab("extruder", c.At, 12), "Run", 8f);
-                // (the compact extruder cells beside the main station's north end: the station nearest the site's middle, ZeroDayWorks2.CompactCells.cs)
-                if (_stations.OrderBy(st => st.At.Length()).First().Core == station)
-                    CompactCellRuns(best.Console);
             }
         }
     }
