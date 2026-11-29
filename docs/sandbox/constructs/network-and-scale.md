@@ -78,6 +78,15 @@ anything, the segments beyond a joint were posed from the joint value and went t
   whole tick's travel using the speed a motor can reach this tick, so a stalled arm keeps seeing what it pushes against, and
   a fast thin piece is tried along its way. A door swung at 25 rad/s (25 m/s at its edge) stops at a 5 cm wall. Joints are
   capped at 25 rad/s (or m/s).
+  At any speed (2026-11-29, for ships in from orbit): the broadphase grid widens each body's cells by its own travel in its
+  next step (`ConstructWorld.StepTravel`) and the body pairs and the step's body list ask with theirs, so two bodies closing
+  faster than the grid's 1.2 m margin (72 m/s) still pair; what a group meets of the world is its box swept along its move,
+  not its travel every way (the New Horizon skimming the ground at 600 m/s was 30-60 ms a step, now under 2 ms); a free
+  sleeping body that something closes on at 8 m/s or more is woken before the solve (`WakeAhead`: asleep it was a wall for
+  that step, and a ship at 300 m/s stopped dead on a 1 m box), and keeps the speed it is struck with past the air's limit
+  (`StruckKeep`, by `SpeedKept`). `--tunnel-check [--speeds ...] [--fill N] [--ship NAME]` fires a 1 m box at small targets
+  and a design into them, in a walked world and a gridded one, and times a design skimming the ground. Known leftover: a 1 m
+  box at 300 m/s or more meeting an anchored 5 cm plate edge-on ends a metre into it and glances off.
 - **Why reduced coordinates still**: the joint stays one number, so the pieces can never drift apart, stretch or explode,
   and it stays the cheapest thing to send (`CPose` already carries each joint's angle and speed; no wire change,
   protocol 79). Contacts drive the joint value directly, which is what constraint-linked bodies would have to work hard
