@@ -4,7 +4,7 @@
   "survival": false,
   "calm": true,
   "design": "Zero Day",
-  "setup": ["local 0.3,1.2,11.5 0.3,1.2,13", "wait 10", "use", "wait 60", "local 0,1.2,14 0,1.2,16", "wait 10", "use", "wait 60", "local 0,1.2,31 0,1.2,34", "wait 10", "use", "wait 60"],
+  "setup": ["local 0.3,1.2,11.5 0.3,1.2,13", "wait 10", "use", "wait 60", "local 0,1.2,14 0,1.2,16", "wait 10", "use", "wait 60"],
   "size": "1600x900",
   "settle": 300,
   "frames": 600,
