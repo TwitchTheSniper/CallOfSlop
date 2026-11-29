@@ -185,7 +185,9 @@ public static class ShipGravity
             }
             return -Vector3.Normalize(s.RideUpW) * G; // (the deck's 1 g)
         }
-        return s.Grounded ? WorldPull(s.Position) : Vector3.Zero;
+        // On the ground, the world's pull in felt terms: the mover's 1 g is World.Gravity (18 m/s2), not G, so a flat map at the
+        // host's 100% read 1.8 g, amber, past SlowG (2026-11-29). Scaled, it reads 1.0 g there and follows the setting and the map.
+        return s.Grounded ? WorldPull(s.Position) * (G / World.Gravity) : Vector3.Zero;
     }
 
     /// <summary>A rider's step with the rule on: the pull along their down, the rest as a push, and how much they can still move.</summary>
