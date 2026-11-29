@@ -321,8 +321,11 @@ public static partial class ConstructRender
             if (!merge || !DrawMergedBody(gfx, world, c, body, blendTicks ? alpha : 1f, cull, ref n)) // (too few static boxes, or merging off: part by part)
             {
                 using var unmerged = Perf.Measure(PerfArea.CBParts);
+                var design = c.HasDesign;
                 for (var i = 0; i < c.PartCount; i++)
                 {
+                    if (design && NoLook(c, i))
+                        continue; // (a design element: drawn in the body's design mesh, its own boxes hidden)
                     HostCut(gfx, c, i);
                     n += DrawPart(gfx, world, c, i, body, blendTicks ? alpha : 1f, 1f);
                     if (c.Parts[i].Store != 0)
@@ -362,6 +365,7 @@ public static partial class ConstructRender
         AllocProfile.Mark("cr: flush");
         var loopT1 = System.Diagnostics.Stopwatch.GetTimestamp();
         perf = Perf.Measure(PerfArea.CDrawFlush);
+        gfx.FlushDesigns(); // (every design body's solid meshes: one depth pass, one lit pass)
         FlushMerged(gfx);
         gfx.EndBatch();
         QueryMerged(gfx); // (each queued chunk's box against what was just drawn: next frame draws it only if any of it showed, ConstructRenderOcclusion.cs)
