@@ -548,6 +548,7 @@ public static unsafe class LightGrid
         SunShadows.EndWorld(); // (camera space: the world's shadow map means nothing here, and an unlit map's probe is mode 0)
         RoomShade.BeginProbe(); // (the dark interiors' maps are read at the eye: the gun is as dark as the room)
         FillProbe(ref _block, bake, eye, view, time);
+        FillProbeLamps(ref _block, ConstructLamps.EyeLight, ConstructLamps.EyeDir, view);
         Send();
     }
 
@@ -650,6 +651,24 @@ public static unsafe class LightGrid
             b.Origin = new Vector4(bake.Origin, NormalOffsetY(bake));
             b.Scale = new Vector4(1f / (bake.NX * bake.Cell), 1f / (bake.NY * bake.CellY), 1f / (bake.NZ * bake.Cell), 0f);
         }
+    }
+
+    /// <summary>
+    /// The lamps at the eye for the first-person gun's pass (ConstructLamps.EyeLight, world <paramref name="dir"/>): Mode.Z 1 with
+    /// the light in Origin and its way in camera space in Scale, which that pass reads no grid from (Lighting.Glsl's ProbeLamps).
+    /// </summary>
+    public static void FillProbeLamps(ref FrameBlock b, Vector3 light, Vector3 dir, Matrix4x4 view)
+    {
+        if (light.X + light.Y + light.Z <= 1e-4f)
+        {
+            b.Mode.Z = 0f;
+            return;
+        }
+        var sum = light.X + light.Y + light.Z;
+        var d = Vector3.TransformNormal(dir / sum, view); // (its length: how one-sided)
+        b.Mode.Z = 1f;
+        b.Origin = new Vector4(light, 0f);
+        b.Scale = new Vector4(d, 0f);
     }
 
     /// <summary>Fills the first-person gun's block: one CPU sample of the grid at <paramref name="eye"/> (no GL, no allocation).</summary>

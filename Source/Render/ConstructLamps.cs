@@ -109,10 +109,18 @@ public static class ConstructLamps
     public static long Dropped;
     private static long _droppedLogged;
 
+    /// <summary>
+    /// The frame's lamps as they reach the eye (2026-11-29): the first-person gun is drawn in camera space and lit by one sample at
+    /// the eye (LightGrid.BeginViewModel), which held no lamps, so aboard a lamp-lit ship (a dark interior to the sun) it drew black.
+    /// <see cref="EyeLight"/> is the light arriving there, each lamp as the eye sees it (Seen); <see cref="EyeDir"/> its weighted way.
+    /// </summary>
+    public static Vector3 EyeLight, EyeDir;
+
     public static void AddLights(ConstructWorld world, Vector3 eye, float alpha, bool blendTicks)
     {
         var free = LightGrid.DynamicFree;
         LastLit = LastNear = 0;
+        EyeLight = EyeDir = Vector3.Zero;
         LampBeams.Clear();
         if (free <= 0)
             return;
@@ -247,6 +255,7 @@ public static class ConstructLamps
                     LampShadows.Offer(light, body, BestPart[k], BestSub[k], BestLocal[k], BestBodyPos[k], BestRot[k], own ? r : 0f, BestBodyDir[k], BestCos[k] >= -1f ? BestCos[k] - FillCos : -2f); // (its walls keep its light in: LampShadows.cs)
                 LastLit++;
                 lamps++;
+                AtEye(eye, BestPos[k], col, r, BestFace[k], BestHalf[k], BestDir[k], BestCos[k], 1f - Math.Clamp(BestHide[k], 0f, 1f));
             }
         }
         for (var k = 0; k < n; k++)
@@ -364,6 +373,48 @@ public static class ConstructLamps
         if (d < 0.6f)
             return true;
         return !world.Raycast(from, dir / d, d - shortOf, out var hit) || hit.Glass;
+    }
+
+    // One lamp's light at the eye, as Lighting.Glsl's DynLight gives it to a face turned to it (no shadow: weighted by how much
+    // the eye sees the lamp instead), added to EyeLight and EyeDir.
+    private static void AtEye(Vector3 eye, Vector3 pos, Vector3 col, float range, Vector3 face, Vector3 half, Vector3 dir, float cos, float seen)
+    {
+        if (seen <= 0f || range <= 0f)
+            return;
+        var c = pos;
+        var run = 1f;
+        var hh = half.LengthSquared();
+        if (hh > 1e-6f)
+        {
+            var hl = MathF.Sqrt(hh);
+            var ax = half / hl;
+            var t = Vector3.Dot(eye - c, ax);
+            var dp = MathF.Max((eye - c - ax * t).Length(), 0.1f);
+            const float StripPiece = 0.9f;
+            run = MathF.Max((MathF.Atan((hl - t) / dp) + MathF.Atan((hl + t) / dp)) / (2f * MathF.Atan(StripPiece / dp)), 1f);
+            c += ax * Math.Clamp(t, -hl, hl);
+        }
+        var l = c - eye;
+        var d = l.Length();
+        var q = Math.Clamp(d / range, 0f, 1f);
+        var f = (1f - q * q) * (1f - q * q);
+        if (f <= 0f)
+            return;
+        var ld = l / MathF.Max(d, 1e-3f);
+        float k;
+        if (face != Vector3.Zero)
+            k = f * run * 2f * (0.05f + 0.95f * MathF.Max(Vector3.Dot(-ld, face), 0f)); // (a strip: Lighting.Glsl's StripFill)
+        else if (cos >= -1f)
+        {
+            var cd = Vector3.Dot(-ld, dir);
+            float Smooth(float a, float b, float x) { var u = Math.Clamp((x - a) / (b - a), 0f, 1f); return u * u * (3f - 2f * u); }
+            k = f * (Smooth(cos, cos + (1f - cos) * 0.35f, cd) + 0.14f * Smooth(cos - 0.35f, cos, cd)); // (a spot: its SpotFill)
+        }
+        else
+            k = f;
+        var add = col * (k * seen);
+        EyeLight += add;
+        EyeDir += ld * (add.X + add.Y + add.Z);
     }
 
     /// <summary>Lamp <paramref name="sub"/> at <paramref name="local"/> on part i: noted when within its reach (the nearest are picked after: AddLights).</summary>

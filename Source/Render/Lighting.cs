@@ -135,7 +135,7 @@ public static unsafe class Lighting
         // The map's light grid as three 3D textures, and one block of per-pass values shared by every program.
         layout(std140) uniform LitFrame
         {
-            vec4 uLitMode;   // x: 0 classic light, 1 the grid at the pixel, 2 the probe below (first-person gun); y: time; z: normal offset; w: dynamic lights
+            vec4 uLitMode;   // x: 0 classic light, 1 the grid at the pixel, 2 the probe below (first-person gun); y: time; z: normal offset (mode 1; the gun's pass: 1 with lamps at the eye, ProbeLamps); w: dynamic lights
             vec4 uLitOrigin; // the grid's min corner; w: the normal offset up and down
             vec4 uLitScale;  // 1 / the grid's size
             vec4 uProbeA;    // mode 2: light rgb, flicker share
@@ -474,6 +474,18 @@ public static unsafe class Lighting
         #define SHIP_SKIP(i)
         #endif
 
+        // The first-person gun's pass (drawn in camera space, so no lamp of the frame's reaches it): the lamps as they reach the eye
+        // (ConstructLamps.EyeLight), in uLitOrigin, their way in uLitScale (camera space). Zero in any other pass (uLitMode.z).
+        vec3 ProbeLamps(vec3 n, float wrap)
+        {
+            if (uLitMode.z < 0.5 || uLitMode.x > 0.5 && uLitMode.x < 1.5)
+                return vec3(0.0);
+            vec3 d = uLitScale.xyz;
+            float facing = (1.0 - min(length(d), 1.0)) * 0.6 + max((dot(n, d) + wrap) / (1.0 + wrap), 0.0); // (as mode 2's grid probe)
+            vec3 l = uLitOrigin.rgb * facing;
+            return l / (1.0 + 0.45 * max(max(l.r, l.g), l.b)); // (the soft knee the lamps get in mode 5)
+        }
+
         // ApplyLight plus the baked light at world position p (mode 0: ApplyLight, with the sun shadows and the key light).
         vec3 ApplyLightAt(vec3 albedo, vec3 n, float wrap, vec3 p)
         {
@@ -489,7 +501,7 @@ public static unsafe class Lighting
             {
                 vec3 sl = ShipLight(p, n);
                 sl = sl / (1.0 + 0.45 * max(max(sl.r, sl.g), sl.b));
-                return ApplyLightVisAmb(albedo, n, wrap, uSunColor * key * shade, room) + albedo * sl;
+                return ApplyLightVisAmb(albedo, n, wrap, uSunColor * key * shade, room) + albedo * (sl + ProbeLamps(n, wrap));
             }
             if (uLitMode.x > 4.5) // (an unlit map's classic light plus the frame's dynamic lights: lamps on constructs, ConstructLamps.cs)
             {
@@ -542,7 +554,7 @@ public static unsafe class Lighting
             }
             if (uLitMode.x > 2.5) // (--light-debug's pictures: the grid's light alone, or its sky and sun visibility)
                 return uLitMode.x < 3.5 ? lit + vec3(0.02) : vec3(b.w * 0.6 + sunVis * 0.4, b.w * 0.6 + sunVis * 0.4, b.w * 0.6);
-            return albedo * (amb + uSunColor * key * diff + lit);
+            return albedo * (amb + uSunColor * key * diff + lit + ProbeLamps(n, wrap));
         }
 
         // The sky's colour in direction d (unit) without sun, moon, stars or clouds (SkySettings.Gradient in C#).
