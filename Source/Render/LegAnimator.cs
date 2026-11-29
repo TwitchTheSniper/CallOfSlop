@@ -150,6 +150,12 @@ public static class LegAnimator
     private static readonly State[] ShellBodyStates = new State[256]; // (a robot shell wearer's body in the chair: legs of its own, so the robot's stride and steps are left alone)
 
     /// <summary>Before and after drawing a shell wearer's body in the chair (Program.DrawShellBodies): swaps in its own leg state.</summary>
+    private static State _borrowed;
+
+    /// <summary>A picture borrows a player id's gait state (CrewPortraits: a still body drawn mid-match) and gives it back untouched after.</summary>
+    public static void Borrow(byte id) => _borrowed = States[id];
+    public static void GiveBack(byte id) => States[id] = _borrowed;
+
     public static void SwapShellBody(byte id) => (States[id], ShellBodyStates[id]) = (ShellBodyStates[id], States[id]);
 
     // ---- Stats ----

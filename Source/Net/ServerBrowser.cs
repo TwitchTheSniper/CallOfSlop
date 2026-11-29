@@ -861,7 +861,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 503: pressurised rooms (ShipRooms.cs): CBodyKind.Air (u16 body, u8 n, u16 each compartment's
     //      pressure in 1/40000 atm); design bodies get sliding leaves in every doorway the designer added and a door in each gangway and
     //      ladder socket, so a design builds different elements on an older peer; CfgKey.AirGas takes the retired FormerStrips slot.
-    public const ushort ProtocolVersion = 503;
+    // 504: crew hiring (docs/sandbox/crew.md): Msg.CrewHall (in RemovedBreakout's slot), CrewOrder.Hall and Sign, a roster's berths and
+    //      each member's seed, skill, experience, morale, loyalty and days unfed and dry; the crew console design piece.
+    public const ushort ProtocolVersion = 504;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

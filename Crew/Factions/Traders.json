@@ -97,8 +97,7 @@
     "brig"
   ],
   "hire": {
-    "cost": 120,
-    "wage": 12
+    "cost": 120
   },
   "needs": {},
   "wants": {}

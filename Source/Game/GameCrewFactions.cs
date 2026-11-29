@@ -450,7 +450,7 @@ public sealed partial class Game : IPowerSight
     {
         _ = CrewFactions.All; // (the kinds' and powers' files and the names read here, at a world's start, never inside a server tick)
         _ = CrewPowers.All;
-        _ = CrewNames.All;
+        _ = CrewPeople.T;
         Crew.Fleet.Rules = FleetRules.Current; // (Crew/Fleet.json read here too)
         _questioning.Clear(); // (officer prisoners are the Fleet section's: CrewFleet.Officers)
         IntelMarks.Clear();

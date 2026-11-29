@@ -2480,6 +2480,9 @@ public sealed partial class Game : IDisposable
             case (byte)Msg.CrewRoster when !IsServer:
                 ReadCrewRoster(ref r); // own crews and prizes (GameCrewHire.cs)
                 break;
+            case (byte)Msg.CrewHall when !IsServer:
+                ReadCrewHall(ref r); // the people at the station to sign on (GameCrewMuster.cs)
+                break;
             case (byte)Msg.Tabs when !IsServer:
                 ReadTabs(ref r); // what each power owes this player (GameTabs.cs)
                 break;

@@ -67,8 +67,7 @@
     "release"
   ],
   "hire": {
-    "cost": 0,
-    "wage": 1
+    "cost": 0
   },
   "needs": {},
   "wants": {}

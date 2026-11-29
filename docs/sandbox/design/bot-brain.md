@@ -173,7 +173,7 @@ the construct data, loaded at start-up like any other, a bad file refused with a
   `Raiders` (the Raider style's), `Militia` (a planet's holder), `Salvagers`, plus `Player Crew` (section 9) and
   `Test Hostile` (what "Fights everyone" means today).
 - `Crew/Jobs.json`: each job's methods (the steps of section 3), its station kinds, the stations a goal needs manned.
-- `Crew/Names.json`: crew names per faction (ASCII).
+- `Crew/People.json`: crew names per faction, stats, traits, ranks and upkeep (docs/sandbox/crew.md).
 
 A faction file holds:
 
@@ -394,4 +394,4 @@ The "To agree with Karl" list stands: raise it with him before phase 1 changes h
 
 **Karl agreed (2026-11-16, via the user)** to the "To agree with Karl" list: seated crew replace his bodiless crew, NPC ships get breakdowns once engineers exist, `--ship-ai-check` becomes `--crew-check`, scuttling as the design proposes, and his crew fittings become stations.
 
-**Hiring and credits (user, 2026-11-16):** hired NPC crew are paid in a placeholder currency, **credits**, added to the game for now (name may change). In Creative the player has unlimited credits. Hiring, wages and prisoners for ransom use credits; the trade design comes later.
+**Hiring and credits (user, 2026-11-16):** hired NPC crew are paid in a placeholder currency, **credits**, added to the game for now (name may change). In Creative the player has unlimited credits. Hiring, wages and prisoners for ransom use credits; the trade design comes later. (Since replaced: no credits, tabs and barter from 2026-11-20, and no wages from 2026-11-29: crew are kept by upkeep and shares, docs/sandbox/crew.md.)

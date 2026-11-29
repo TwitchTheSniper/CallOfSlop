@@ -1,0 +1,82 @@
+{
+  "format": "call-of-slop-crew-people/1",
+  "about": "Who crew members are (docs/sandbox/crew.md): their names by the faction kind they come from, the stats their kind leans to, traits, ranks, and what keeping a hand costs (food and water each crew day, a berth, a share of the take). ASCII. A member keeps its name number for life: its top four bits pick the names list (pools[n], 0 when there is none), the rest the first name and surname. Stats are 5-99; leans and trait stats add to them.",
+  "pools": [
+    {
+      "kinds": [],
+      "first": ["Abel", "Ada", "Anders", "Bea", "Cato", "Dina", "Edda", "Emil", "Fenna", "Greta", "Hale", "Ines", "Jory", "Juno", "Kai", "Lena", "Milo", "Nora", "Olga", "Rafe", "Rhea", "Sven", "Tova", "Vera"],
+      "last": ["Holm", "Barros", "Keller", "Novak", "Moreau", "Lindqvist", "Okafor", "Petrov", "Sato", "Varga", "Quinn", "Ferreira", "Hughes", "Ahn", "Brandt", "Castillo", "Dahl", "Ekwueme", "Fischer", "Grieve", "Ibarra", "Jansen", "Kowal", "Lowe"]
+    },
+    {
+      "kinds": ["Militia"],
+      "first": ["Anselm", "Berit", "Chen", "Dariusz", "Elena", "Farid", "Gaia", "Hiro", "Imani", "Jonas", "Kamala", "Lucas", "Marisol", "Nikolai", "Oren", "Priya", "Rashid", "Sabine", "Tomas", "Ulla", "Vikram", "Wen", "Yusuf", "Zara"],
+      "last": ["Dressler", "Achterberg", "Mbeki", "Ostrowski", "Tanaka", "Haddad", "Villanueva", "Lindgren", "Abara", "Kovacs", "Reyes", "Strand", "Nakamura", "Okonkwo", "Brennan", "Halvorsen", "Iyer", "Marchetti", "Sokolov", "Toure", "Wexler", "Yilmaz", "Zielinski", "Aldana"]
+    },
+    {
+      "kinds": ["Traders"],
+      "first": ["Agnes", "Benedikt", "Carmen", "Desmond", "Esther", "Frank", "Gloria", "Harold", "Irene", "Jasper", "Katrin", "Leon", "Margit", "Nathan", "Odette", "Pieter", "Rosa", "Stefan", "Thea", "Viktor", "Wilma", "Xavier", "Yvonne", "Zoltan"],
+      "last": ["Hartmann", "Van Dijk", "Abernathy", "Coelho", "Dumont", "Engstrom", "Galloway", "Hoffer", "Ishikawa", "Jaramillo", "Kessler", "Lombardi", "Merriweather", "Nordin", "Olsen", "Pasquale", "Rasmussen", "Schuyler", "Thorne", "Underhill", "Vasquez", "Whitlock", "Yoshida", "Zamora"]
+    },
+    {
+      "kinds": ["Salvagers"],
+      "first": ["Abe", "Birgit", "Cass", "Dov", "Etta", "Fen", "Gil", "Hanne", "Ivo", "Jule", "Kostya", "Lio", "Mags", "Ned", "Ossie", "Pell", "Ruth", "Saul", "Tilly", "Uri", "Vin", "Wyn", "Yara", "Zeke"],
+      "last": ["Burrows", "Kask", "Mendes", "Rook", "Tallis", "Ashby", "Brodsky", "Cutter", "Dunmore", "Frayne", "Gorski", "Hackett", "Imrie", "Jukes", "Kittredge", "Lusk", "Marr", "Nyberg", "Orme", "Prentice", "Rusk", "Scully", "Tremblay", "Vane"]
+    },
+    {
+      "kinds": ["Mercenaries"],
+      "first": ["Anton", "Bram", "Cyra", "Dante", "Elif", "Goran", "Hesper", "Ilya", "Jax", "Kenji", "Lina", "Marek", "Nadia", "Omar", "Petra", "Radek", "Selene", "Teodor", "Ursa", "Vasco", "Wolf", "Ximena", "Yuri", "Zofia"],
+      "last": ["Krol", "Mazur", "Dragan", "Falk", "Grau", "Hask", "Jovanovic", "Karim", "Lazar", "Molnar", "Nemeth", "Orlov", "Pavlak", "Radu", "Stoica", "Tamas", "Urban", "Volkov", "Wren", "Zoric", "Acheson", "Brandvold", "Cardenas", "Dekker"]
+    },
+    {
+      "kinds": ["Raiders"],
+      "first": ["Ash", "Bix", "Cole", "Dara", "Eli", "Fitz", "Gray", "Hank", "Isa", "Jett", "Kane", "Lux", "Mace", "Nix", "Ory", "Pike", "Reno", "Shay", "Tess", "Vex", "Wade", "Yana", "Zed", "Rook"],
+      "last": ["Mallory", "Boyle", "Crane", "Dorsey", "Flynn", "Garrity", "Hollis", "Keane", "Lynch", "Malone", "Nash", "Pruitt", "Quill", "Riordan", "Slade", "Teague", "Voss", "Ware", "Yates", "Coyle", "Doyle", "Fogarty", "Kerr", "Rafferty"]
+    },
+    {
+      "kinds": ["Farmers"],
+      "first": ["Alma", "Bert", "Clara", "Dale", "Edith", "Floyd", "Hattie", "Ira", "June", "Abner", "Lottie", "Mae", "Ned", "Opal", "Percy", "Ruby", "Silas", "Tess", "Vern", "Willa", "Amos", "Della", "Hugo", "Iris"],
+      "last": ["Ashworth", "Bramley", "Calder", "Dunning", "Fairweather", "Greaves", "Hollins", "Kirby", "Langley", "Meadows", "Oakes", "Pickering", "Rowntree", "Shepherd", "Thatcher", "Wainwright", "Yeoman", "Aldous", "Beckett", "Cropper", "Furlong", "Harrow", "Millward", "Tillman"]
+    }
+  ],
+  "stats": ["Helm", "Gunnery", "Engineering", "Ordnance", "Medical", "Boarding"],
+  "kinds": {
+    "Militia": { "lean": { "Gunnery": 10, "Ordnance": 8, "Boarding": 6 }, "minStanding": 20, "loyalty": 1.2, "quitMood": 0.2, "share": 0, "signing": 1.0, "about": "Disciplined and drilled. They won't sign with a captain the Militia don't think well of." },
+    "Traders": { "lean": { "Helm": 8, "Engineering": 6 }, "minStanding": 0, "loyalty": 1.0, "quitMood": 0.3, "share": 1, "signing": 1.0, "about": "Hands off the commercial lines: they sign on written terms and expect their share on time." },
+    "Salvagers": { "lean": { "Engineering": 10, "Medical": 4 }, "minStanding": 0, "loyalty": 1.1, "quitMood": 0.25, "share": 1, "signing": 0.8, "about": "Practical people who keep old hulls running. Used to living on shares." },
+    "Mercenaries": { "lean": { "Boarding": 12, "Gunnery": 8 }, "minStanding": 0, "loyalty": 0.6, "quitMood": 0.4, "share": 2, "signing": 1.5, "about": "The best fighters for hire and the first to leave when the take dries up." },
+    "Raiders": { "lean": { "Boarding": 8, "Helm": 4, "Medical": -8 }, "minStanding": 0, "loyalty": 0.5, "quitMood": 0.35, "share": -1, "signing": 0.6, "about": "Cheap to sign and quick with a knife. Little loyalty to anyone." },
+    "Farmers": { "lean": { "Medical": 6, "Engineering": 4 }, "minStanding": 0, "loyalty": 1.3, "quitMood": 0.2, "share": 0, "signing": 0.7, "about": "Steady, patient workers off the agri stations. Slow to sign, slow to leave." }
+  },
+  "traits": [
+    { "name": "Steady under fire", "stats": { "Gunnery": 6 }, "fightMood": 0.5, "about": "A fight hurts their morale half as much." },
+    { "name": "Ex-Militia", "kinds": ["Militia", "Mercenaries", "Traders", "Salvagers"], "stats": { "Gunnery": 5, "Boarding": 5 }, "loyalty": 1.2, "about": "Served in the Militia: drilled, and loyal to a fair captain." },
+    { "name": "Drinker", "moodDay": -0.02, "stats": { "Helm": -4 }, "about": "Morale slips a little every day." },
+    { "name": "Light eater", "food": 0.6, "about": "Eats little." },
+    { "name": "Big appetite", "food": 1.5, "about": "Eats half as much again." },
+    { "name": "Tinkerer", "stats": { "Engineering": 10 }, "about": "Can't leave a machine alone. Mends faster." },
+    { "name": "Spacer born", "stats": { "Helm": 8 }, "moodDay": 0.01, "about": "Born off-world: at home aboard a ship." },
+    { "name": "Medic's training", "stats": { "Medical": 15 }, "about": "Did a year as a ship's medic." },
+    { "name": "Union card", "kinds": ["Traders", "Farmers"], "share": 1, "loyalty": 1.2, "about": "Asks a larger share, and keeps to the contract." },
+    { "name": "Restless", "loyalty": 0.5, "about": "Never stays on one ship long." },
+    { "name": "Old injury", "stats": { "Boarding": -10 }, "moodDay": 0, "about": "A bad knee from an old boarding action." },
+    { "name": "Careful", "stats": { "Ordnance": 8 }, "about": "Handles rounds and charges by the book." },
+    { "name": "Hot-headed", "kinds": ["Raiders", "Mercenaries"], "stats": { "Boarding": 8 }, "fightMood": 1.5, "about": "First into a fight, and shaken worst after." }
+  ],
+  "ranks": [
+    { "name": "Green", "xp": 0, "bonus": 0, "share": 1, "signing": 1.0 },
+    { "name": "Able", "xp": 300, "bonus": 6, "share": 2, "signing": 1.5 },
+    { "name": "Veteran", "xp": 1000, "bonus": 12, "share": 3, "signing": 2.2 },
+    { "name": "Old Hand", "xp": 2500, "bonus": 18, "share": 4, "signing": 3.0 }
+  ],
+  "upkeep": {
+    "dayMinutes": 20,
+    "food": { "material": "produce", "units": 4 },
+    "water": { "material": "water", "units": 3 },
+    "berthsPerBunk": 2,
+    "shareCap": 50,
+    "xpDay": 10, "xpFight": 25, "xpTake": 15,
+    "moodFed": 0.03, "moodHungry": -0.12, "moodThirsty": -0.18, "moodNoBerth": -0.06, "moodDry": -0.04, "dryDays": 3, "moodPaid": 0.08, "moodFight": -0.05, "moodWin": 0.06, "moodShipmateLost": -0.1,
+    "loyaltyDay": 0.01,
+    "hall": { "min": 3, "max": 6 }
+  }
+}

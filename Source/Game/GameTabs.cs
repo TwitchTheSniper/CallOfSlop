@@ -6,9 +6,9 @@ namespace CallOfSlop;
 /// Barter and the tab (Karl, 2026-11-20: option C of the "Trade without currency" study, credits removed everywhere at once). There is no
 /// money: goods and parts are physical and carry a value (<see cref="TradeValues"/>). When a trade with a power is uneven, the difference
 /// stays on a tab: what that power owes the person (in value units, the old credit prices), spendable only with that power. A sale to a
-/// station of the Traders puts value on your tab with the Traders; a hire, a wage, a tribute or a purchase from them spends it. A power
+/// station of the Traders puts value on your tab with the Traders; a hire's signing, a tribute or a purchase from them spends it (crew take a share of every take instead of wages: GameCrewMuster.cs). A power
 /// that goes to war with you (its standing at or below the war line) or falls wipes its tab with you. Every place that paid credits pays
-/// a tab now (a hire, a wage or a tribute short on the tab is paid in goods from a ship's bins instead: <see cref="TabOrGoods"/>): stations (GameStationMarket.cs), hiring and wages (GameCrewHire.cs, with the hand's own power), a capture's bounty (the power
+/// a tab now (a hire or a tribute short on the tab is paid in goods from a ship's bins instead: <see cref="TabOrGoods"/>): stations (GameStationMarket.cs), hiring (GameCrewHire.cs and GameCrewMuster.cs, with the hand's own power), a capture's bounty (the power
 /// most hostile to the ship taken that trades with you), ransom (the officer's power), tribute and trade pacts (GameCrewPolitics.cs) and
 /// contracts (the power that offered it). Creative: every tab is unlimited. Server side; each person's tabs reach their client in
 /// <see cref="Msg.Tabs"/> when they change, and are saved with the world (the Crew section, version 2).

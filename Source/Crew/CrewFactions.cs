@@ -53,7 +53,7 @@ public sealed class NpcFactionDef
     public float ScuttleArm = 15, ScuttleCountdown = 90, ScuttleDisarm = 5; // s
     public string[] ScuttlePoints = [];
     public bool CanRelease, CanDrop, CanHire, CanBrig;
-    public int HireCost, Wage; // credits
+    public int HireCost; // a hire's signing (tab or goods); no wages: GameCrewMuster.cs
     /// <summary>False ("controller": false): a power made from it keeps its relations as they start (Player Crew, Test Hostile: faction-controllers.md section 2).</summary>
     public bool Controller = true;
     /// <summary>Its admirals' doctrine in Crew/Fleet.json (empty: the one named as the kind, else Standard: CrewFleetRules.cs).</summary>
@@ -242,7 +242,6 @@ public static class CrewFactions
         if (root.TryGetProperty("hire", out var hi))
         {
             d.HireCost = (int)Num(hi, "cost", 0, 0, 1_000_000);
-            d.Wage = (int)Num(hi, "wage", 0, 0, 100_000);
         }
         return (d, rel);
     }

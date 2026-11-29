@@ -988,7 +988,7 @@ public sealed partial class Game
             return $"nothing aboard is wanted at {name} (or it holds all it can of what you carry)";
         var power = StationPower(m);
         var owed = (long)Math.Floor(value * StandingRate(power, p.Id)); // (a friend is paid more: StandingRate)
-        TabGive(p.Id, power, owed); // (barter: the goods for value on your tab with the station's power, spendable only with them)
+        TabTake(p.Id, power, owed); // (barter: the goods for value on your tab with the station's power, spendable only with them)
         StationsVersion++;
         var what = StationGoodsText(m, sold);
         if (StationMember(m, p))
@@ -1124,7 +1124,7 @@ public sealed partial class Game
         m.Stock[k] += took;
         var power = StationPower(m);
         var owed = (long)Math.Floor(took * (double)part.Buy * StandingRate(power, p.Id));
-        TabGive(p.Id, power, owed);
+        TabTake(p.Id, power, owed); // (a take: the crew's shares first, GameCrewMuster.cs)
         StationsVersion++;
         SandboxHands.Notices.Add((p.Id, $"Traded {took} {pd.Name} to {name}: the {TabPowerName(power)} owe you {owed} more."));
         Log($"[station] {p.Name} traded {took} {pd.Name} from construct {ship.Id} to {name} for {owed} on their tab");
