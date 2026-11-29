@@ -74,6 +74,7 @@ public sealed partial class Ui
         public int Id;
         public bool Off;
         public bool Carry; // taken from the quick wheel: it follows the pointer until a click (UiShipDesignerWheel.cs)
+        public bool Door; // an Interior window: Id is a window between rooms (a door's id), not a piece's
     }
 
     private PaletteDrag? _paletteDrag;
@@ -753,15 +754,6 @@ public sealed partial class Ui
             }
             return;
         }
-        if (Inside || _sdMode == "pieces")
-        {
-            var hw = By("hullwin", "room", "piece");
-            if (hw is { } w && w.O.Pick!.Type == "hullwin" && _placingRiser == null && _mergeFrom == 0)
-            {
-                Select("hullwin", w.O.Pick.Id);
-                return;
-            }
-        }
         if (_sdMode == "interior")
         {
             var rz = By("riser", "passage");
@@ -1163,7 +1155,7 @@ public sealed partial class Ui
         if (p.Id != 0 && p.Off)
         {
             _sdPending = null;
-            Cmd(new JsonObject { ["op"] = "delPiece", ["id"] = p.Id }, true);
+            Cmd(new JsonObject { ["op"] = p.Door ? "delDoor" : "delPiece", ["id"] = p.Id }, true);
             Select(null, 0);
         }
         else
@@ -1172,7 +1164,7 @@ public sealed partial class Ui
             if (p.Id != 0)
             {
                 Take(_sd!.Scene()); // now cut its opening
-                Select("piece", p.Id);
+                Select(p.Door ? "door" : "piece", p.Id);
             }
         }
         _sdTip = SdTips[_sdMode];
@@ -1277,7 +1269,6 @@ public sealed partial class Ui
                 "riser" => new JsonObject { ["op"] = "delRiser", ["id"] = _selId },
                 "passage" => new JsonObject { ["op"] = "delPassage", ["id"] = _selId },
                 "door" => new JsonObject { ["op"] = "delDoor", ["id"] = _selId },
-                "hullwin" => new JsonObject { ["op"] = "delHullWindow", ["id"] = _selId },
                 "wrapwin" => new JsonObject { ["op"] = "delWrapWindow", ["id"] = _selId },
                 "hull" => new JsonObject { ["op"] = "delHull", ["hull"] = _selId },
                 "cut" => new JsonObject { ["op"] = "delCut", ["id"] = _selId },

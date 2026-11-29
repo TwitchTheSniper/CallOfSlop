@@ -867,7 +867,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      haulers on a leg as records for the command view.
     // 506: storage pieces in the Ship Designer (DesignParts.Storage.cs): a design's Shelf Bays, Smart Terminal and storage bin are storage
     //      parts with stores, and its terminals are chuted to its stores, which an older peer builds as plain structure.
-    public const ushort ProtocolVersion = 506;
+    // 507: Ship Designer windows are pieces (DesignWindowPieces.cs): the Window piece is the Hull window with its own width, height and
+    //      shape, and the room-wall hull windows and their elements are gone.
+    public const ushort ProtocolVersion = 507;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

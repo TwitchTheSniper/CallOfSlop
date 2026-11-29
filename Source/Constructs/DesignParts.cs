@@ -32,7 +32,7 @@ namespace CallOfSlop;
 /// tables (<see cref="KindTable"/>), the part a key names (<see cref="PartOf"/>), the body built (<see cref="BuildSteps"/>), the look, the wire and the save.</item>
 /// <item>DesignParts.Hull.cs: the bands, the joins and the colliders taken from a mesh. DesignParts.Pieces.cs: the pieces, the drives, RCS,
 /// seats and the flight computer. DesignParts.Rooms.cs: the rooms. DesignParts.Doors.cs, DesignParts.Risers.cs, DesignParts.Systems.cs:
-/// doors and hatches; ladders and lifts; tow points, lights, clamps, guns and turrets. DesignParts.Windows.cs: the hull windows' glass. DesignParts.Lights.cs: the rooms' lamps, and what a
+/// doors and hatches; ladders and lifts; tow points, lights, clamps, guns and turrets. DesignParts.Lights.cs: the rooms' lamps, and what a
 /// player is told and given on aiming at a design (its names, the board-at-the-helm redirect). DesignParts.Templates.cs: the part files a working def starts from.</item>
 /// </list>
 /// A kind file gives the pipeline a stage (<c>AddX(Steps)</c>, called in order from <see cref="ElementSteps"/>) and fills the tables in its
@@ -418,8 +418,6 @@ public static partial class DesignParts
         foreach (var n in AddJoins(st)) // DesignParts.Hull.cs
             yield return n;
         foreach (var n in AddPieces(st)) // DesignParts.Pieces.cs (and the flight computer)
-            yield return n;
-        foreach (var n in AddWindows(st)) // DesignParts.Windows.cs (the hull windows' glass)
             yield return n;
         foreach (var n in AddWrapWindows(st)) // DesignParts.WrapWindows.cs (the wraparound windows)
             yield return n;

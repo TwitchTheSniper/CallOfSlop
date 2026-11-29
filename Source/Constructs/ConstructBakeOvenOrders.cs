@@ -393,6 +393,24 @@ public static partial class ConstructBakeOven
     /// A kit's first piece kind that no machine station <paramref name="t"/>'s Line Consoles run takes an order for (a laid part, a Hull Dress piece,
     /// comes from steel at the station), or null. Allocates nothing.
     /// </summary>
+    /// <summary>
+    /// Could component <paramref name="pd"/> (a kit's Bearing, Circuit Board ...) reach station <paramref name="t"/>: a machine on its
+    /// network that takes the order and leads to it (<see cref="ConstructLogisticsPlan.Leads"/>)?
+    /// Allocates nothing.
+    /// </summary>
+    private static bool ComponentReaches(ConstructWorld world, Construct c, int t, ConstructPartDef pd)
+    {
+        var net = ConstructCrafting.NetOf(world, c, t);
+        var o = ConstructStation.OrderFor(pd, 1);
+        for (var i = 0; i < net.MachineN; i++)
+        {
+            var m = net.Machines[i];
+            if (!c.Parts[m].Broken && !c.DefOf(m).IsBakeOven && WorkOrders.Refusal(world, c, m, o) == null && ConstructLogisticsPlan.Leads(c, m, t))
+                return true;
+        }
+        return false;
+    }
+
     private static string? LineLacks(ConstructWorld world, Construct c, int t, ConstructBuild.Blueprint bp)
     {
         // The machines its own Line Consoles run, not the whole network the conveyors join: on Zero Day Works II every line's runs meet,
@@ -427,7 +445,14 @@ public static partial class ConstructBakeOven
             if (pd == null || ConstructStation.IsLaid(pd))
                 continue;
             if (!pd.IsExtrusion && !pd.IsNamedRuntime && !pd.PhysicsOnly)
-                continue; // (a rule kit's component, a Bearing or a Circuit Board: a press or stock on the station's network makes it, not its line)
+            {
+                // (a rule kit's component, a Bearing or a Circuit Board: a press or stock on the station's network makes it, not its line;
+                // but some maker of it must lead to this station: Works II's small-parts cell, whose pad only its own Extruders reach, took a
+                // Deck Hatch kit and waited on its Bearing for good, every kit behind it too, merge review 2026-11-29)
+                if (!ComponentReaches(world, c, t, pd))
+                    return pd.Name;
+                continue;
+            }
             var o = ConstructStation.OrderFor(pd, 1);
             var any = false;
             for (var m = 0; m < mn && !any; m++)
