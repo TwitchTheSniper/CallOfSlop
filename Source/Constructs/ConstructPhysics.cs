@@ -2615,13 +2615,26 @@ public static partial class ConstructPhysics
         spin2 = MathF.Max(spin2, turn * turn);
     }
 
+    /// <summary>
+    /// Does <paramref name="c"/>'s frame carry it more than a float's grain a tick where it is, so its world pose rounds anew each
+    /// tick? (Was a 1 m/s gate: 30 km out a frame creeping at 0.5 m/s moves 8 mm a tick, past the 2-4 mm grain, and a heap aboard a
+    /// ship docking slowly never slept.)
+    /// </summary>
+    private static bool FrameOutGrains(Construct c)
+    {
+        var p = c.Pos;
+        var far = MathF.Max(MathF.Abs(p.X), MathF.Max(MathF.Abs(p.Y), MathF.Abs(p.Z)));
+        var grain = (MathF.BitIncrement(far) - far) * World.TickRate;
+        return c.FrameV.LengthSquared() > grain * grain;
+    }
+
     /// <summary>Does a body touching a sleeper move enough to wake it (through their shared frame when <paramref name="inFrame"/>, with its grain allowed: <see cref="FrameGrainStill"/>)?</summary>
     private static bool MovesToWake(Construct c, bool inFrame)
     {
         var v = inFrame ? c.Vel - c.FrameV : c.Vel;
         var w = inFrame ? c.AngVel - c.FrameW : c.AngVel;
         float still2 = StillSpeed2, spin2 = StillSpeed2;
-        if (inFrame && c.FrameV.LengthSquared() > 1f)
+        if (inFrame && FrameOutGrains(c))
             FrameGrainStill(c, ref still2, ref spin2);
         return v.LengthSquared() >= still2 || w.LengthSquared() >= spin2;
     }
@@ -2634,7 +2647,7 @@ public static partial class ConstructPhysics
         var v = framed ? c.Vel - c.FrameV : c.Vel;
         var w = framed ? c.AngVel - c.FrameW : c.AngVel;
         var spin2 = still2;
-        if (framed && c.FrameV.LengthSquared() > 1f)
+        if (framed && FrameOutGrains(c))
             FrameGrainStill(c, ref still2, ref spin2);
         var still = c.Anchored || v.LengthSquared() < still2 && w.LengthSquared() * MathF.Max(1, c.Radius * c.Radius / 64f) < spin2;
         still &= (!c.Driven || (c.Throttle == 0 && c.SteerInput == 0 && c.LiftInput == 0 && c.RollInput == 0)) && !(c.EngineWired && c.EngineSignal != 0) && c.SteerSignal == 0 && !c.HoverOn && !c.ActiveSignal && !c.StabLive && c.ThrustShow <= 0 && !c.RotorLive;

@@ -400,6 +400,7 @@ public sealed partial class Construct
     public Vector3 Felt; // server: the pull a rider aboard feels, world axes, filtered (ShipGravity.cs; with deck gravity, the hull's acceleration alone)
     // Server and client: loose bodies in this construct's frame at the last carry (most constructs: 0).
     internal int FrameRiders;
+    internal bool FramePosedLast; // (its frame was a ship out of the bubble at the last carry: the tick it comes into the bubble it is still carried by the posed pass, ConstructFrames.After)
     // Client: the newest pose heard was in a frame (Frame), so the pose history holds frame poses.
     internal ushort NetFrame;
     internal Vector3 NetFrameVel, NetFrameSpin;
