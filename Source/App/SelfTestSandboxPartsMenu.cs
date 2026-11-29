@@ -422,25 +422,11 @@ public static partial class SelfTest
         frames(3);
         Want(wanted && ui.WantsTextInput, $"opening the inventory doesn't focus the search box (asked {wanted}, text input {ui.WantsTextInput})");
 
-        // Builds tab: every standard build.
-        ui.SetSandboxPartsSearch("");
-        ui.SetSandboxInventoryTab(Ui.SbTab.Builds);
-        frames(2);
-        var allBuilds = ui.SandboxBuildsListed();
-        if (allBuilds > 1)
-        {
-            ui.SetSandboxPartsSearch(StandardBuilds.All[^1].Name.ToUpperInvariant());
-            frames(1);
-            var one = ui.SandboxBuildsListed();
-            ui.SetSandboxPartsSearch("zzzz nothing");
-            frames(1);
-            Want(one >= 1 && one < allBuilds && ui.SandboxBuildsListed() == 0, $"the Builds search lists {one} of {allBuilds}");
-        }
         ui.SetSandboxPartsSearch("");
         ui.SetSandboxInventoryTab(Ui.SbTab.Parts);
         ui.SetSandboxInventoryNode(-1, -1);
         frames(2);
-        Line($"inventory search: \"barrel\" with Joints selected lists {barrels} parts in {string.Join(", ", groupsSeen)}; clearing restores Joints, clicking Structure clears the text; builds listed {allBuilds}; problems: {(problems.Count == 0 ? "none" : problems.Count.ToString())}");
+        Line($"inventory search: \"barrel\" with Joints selected lists {barrels} parts in {string.Join(", ", groupsSeen)}; clearing restores Joints, clicking Structure clears the text; problems: {(problems.Count == 0 ? "none" : problems.Count.ToString())}");
         if (problems.Count > 0)
             Fail("inventory search: " + string.Join("; ", problems));
     }

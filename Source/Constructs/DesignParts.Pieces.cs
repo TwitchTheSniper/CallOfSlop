@@ -38,6 +38,7 @@ public static partial class DesignParts
                     sets.Add((Mirror(sets[k].M, 0), 1 - sets[k].Copy, Mirror(sets[k].W, 0))); // (the same on the other body of the pair, across the ship)
                     flips.Add((-flips[k].S, -flips[k].O));
                 }
+            var trunk = PieceWeapons.MountOf(p.Kind) is { } mk ? -DesignScene.TrunkDepth(d, p, w0, -mk.Base) : double.NaN; // (a mount's trunk, short of a room in the way: drawn so by PieceMesh)
             var armour = DesignArmour.Is(p) ? DesignArmour.Solids(d, p) : null;
             var plateCells = armour is not null ? DesignArmour.PlateCells(d, p) : null;
             for (var k = 0; k < sets.Count; k++)
@@ -57,7 +58,7 @@ public static partial class DesignParts
                 els.Add(e);
                 if (st.BandAt(p.Hull, sets[k].Copy, (e.BoxMin.Z + e.BoxMax.Z) * 0.5f) is var b and >= 0)
                     Weld(els, b, at);
-                Works(new PieceAt(p, e, at, sets[k].W, els));
+                Works(new PieceAt(p, e, at, sets[k].W, els, trunk));
                 if (DesignLightBars.IsBar(p.Kind))
                     BarLamps(d, p, w0, sets[k].W, e); // (its lamps along its strip, moved to this copy's place)
                 if (p.Kind == "Landing leg")

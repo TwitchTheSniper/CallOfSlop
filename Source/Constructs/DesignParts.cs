@@ -32,7 +32,7 @@ namespace CallOfSlop;
 /// tables (<see cref="KindTable"/>), the part a key names (<see cref="PartOf"/>), the body built (<see cref="BuildSteps"/>), the look, the wire and the save.</item>
 /// <item>DesignParts.Hull.cs: the bands, the joins and the colliders taken from a mesh. DesignParts.Pieces.cs: the pieces, the drives, RCS,
 /// seats and the flight computer. DesignParts.Rooms.cs: the rooms. DesignParts.Doors.cs, DesignParts.Risers.cs, DesignParts.Systems.cs:
-/// doors and hatches; ladders and lifts; tow points, lights, clamps, guns and turrets. DesignParts.Windows.cs: the hull windows' glass. DesignParts.Lights.cs: the rooms' lamps, and what a
+/// doors and hatches; ladders and lifts; tow points, lights, clamps, guns and turrets. DesignParts.Lights.cs: the rooms' lamps, and what a
 /// player is told and given on aiming at a design (its names, the board-at-the-helm redirect). DesignParts.Templates.cs: the part files a working def starts from.</item>
 /// </list>
 /// A kind file gives the pipeline a stage (<c>AddX(Steps)</c>, called in order from <see cref="ElementSteps"/>) and fills the tables in its
@@ -271,6 +271,9 @@ public static partial class DesignParts
         public bool Glass;
         /// <summary>Its part is a compartment's walls and floor (a room's shell, a passage's): set by the air stage (DesignParts.Air.cs). It is holed by hits and wrecked, never shot away whole.</summary>
         public bool AirShell;
+        /// <summary>A storage piece (DesignParts.Storage.cs): where its game part's origin stands (the ship's frame while made, the part's after; NaN: not one) and the piece's size its part is scaled by.</summary>
+        public Vector3 StoreAt = new(float.NaN);
+        public float StoreScale = 1f;
     }
 
     /// <summary>One of an element's solid boxes (<see cref="Element.Boxes"/>): its corners (the ship's frame while made, the part's after) and its mass (0 for all: shared by volume).</summary>
@@ -290,7 +293,7 @@ public static partial class DesignParts
     }
 
     /// <summary>What a piece kind's work (<see cref="KindTable.Piece"/>) is handed: the piece, its copy's element and index, its copy's place, the list.</summary>
-    private readonly record struct PieceAt(Piece P, Element E, int At, DesignScene.Place W, List<Element> Els)
+    private readonly record struct PieceAt(Piece P, Element E, int At, DesignScene.Place W, List<Element> Els, double Trunk = double.NaN)
     {
         public float S => (float)P.Size;
         public Vector3 O => V(W.O) - V(W.Y) * (float)P.Recess; // (its foot on the skin, past its recess)
@@ -329,6 +332,7 @@ public static partial class DesignParts
             RegisterSystems(k);
             RegisterLights(k);
             RegisterSwitches(k);
+            RegisterStorage(k);
             return k;
         }
     }
@@ -415,8 +419,6 @@ public static partial class DesignParts
             yield return n;
         foreach (var n in AddPieces(st)) // DesignParts.Pieces.cs (and the flight computer)
             yield return n;
-        foreach (var n in AddWindows(st)) // DesignParts.Windows.cs (the hull windows' glass)
-            yield return n;
         foreach (var n in AddWrapWindows(st)) // DesignParts.WrapWindows.cs (the wraparound windows)
             yield return n;
         foreach (var n in AddRooms(st)) // DesignParts.Rooms.cs
@@ -473,6 +475,8 @@ public static partial class DesignParts
             e.Exhaust = Vector3.Transform(e.Exhaust, back);
             e.ThrustAt = Vector3.Transform(e.ThrustAt - e.Origin, back);
             e.SeatAt = Vector3.Transform(e.SeatAt - e.Origin, back);
+            if (!float.IsNaN(e.StoreAt.X))
+                e.StoreAt = Vector3.Transform(e.StoreAt - e.Origin, back);
             e.Look = e.Mesh?.Done(-e.Origin, back) ?? new Look();
             e.Mesh = null;
             if (e.Boxes != null)
@@ -928,7 +932,7 @@ public static partial class DesignParts
     /// Whether F on a design part works the part itself rather than sitting the player at the ship's helm (<see cref="BoardSeat"/>,
     /// ConstructEdits.Use): a door, a ladder, a hitch, a dock or a lamp is used where it is.
     /// </summary>
-    public static bool KeepsUse(ConstructPartDef d) => d.Door != null || d.Air != AirPart.None || d.Eva != EvaPart.None || d.LadderTop > 0 || d.Role == PartRole.Hitch || d.DockSide > 0 || d.Lamps.Length > 0 || d.LightRange > 0 || IsLift(d);
+    public static bool KeepsUse(ConstructPartDef d) => d.Door != null || d.Air != AirPart.None || d.Eva != EvaPart.None || d.LadderTop > 0 || d.Role == PartRole.Hitch || d.DockSide > 0 || d.Lamps.Length > 0 || d.LightRange > 0 || IsLift(d) || d.Role == PartRole.Storage;
 
     /// <summary>
     /// A design's body built in <paramref name="c"/> (ConstructBuild.BuildSteps, for a blueprint of <see cref="BlueprintOf"/>): its elements'
@@ -990,21 +994,24 @@ public static partial class DesignParts
                     yield break;
                 }
         c.Rebuild();
-        if (!wires)
-            yield break;
-        yield return made.Elements.Count;
-        for (var k = 0; k < made.Elements.Count; k++)
-            foreach (var n in made.Elements[k].Wires)
-            {
-                if (ConstructBuild.CanWire(world, c, partOf[k], partOf[n]) is { } no)
-                    Console.WriteLine($"[design] a wire from {made.Elements[k].Id} to {made.Elements[n].Id} of \"{made.E.Name}\" is refused: {no}");
-                else if (!world.AddWire(c, partOf[k], partOf[n], rebuild: false))
+        if (wires)
+        {
+            yield return made.Elements.Count;
+            for (var k = 0; k < made.Elements.Count; k++)
+                foreach (var n in made.Elements[k].Wires)
                 {
-                    run.Why = "too many wires";
-                    yield break;
+                    if (ConstructBuild.CanWire(world, c, partOf[k], partOf[n]) is { } no)
+                        Console.WriteLine($"[design] a wire from {made.Elements[k].Id} to {made.Elements[n].Id} of \"{made.E.Name}\" is refused: {no}");
+                    else if (!world.AddWire(c, partOf[k], partOf[n], rebuild: false))
+                    {
+                        run.Why = "too many wires";
+                        yield break;
+                    }
                 }
-            }
-        c.Rebuild();
+        }
+        // (a Smart Terminal's Network chuted to every store aboard, after the wires so they take only the links left: DesignParts.Storage.cs)
+        if (StoreChutes(world, c, made, partOf) > 0 || wires)
+            c.Rebuild();
     }
 
     // ---- The look ----------------------------------------------------------------------------------------------------------

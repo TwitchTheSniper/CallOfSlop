@@ -71,6 +71,9 @@ public static partial class DesignCheck
                 else
                     Console.WriteLine($"[design] --ops: {line.Trim()} (id {ed.LastId})");
             json = ed.Design.ToJson();
+            // (--ops-save FILE: the variant written out, to open in the designer or spawn with --window-shot --design FILE)
+            if (Array.FindIndex(args, x => x.Equals("--ops-save", StringComparison.OrdinalIgnoreCase)) is var os and >= 0 && os + 1 < args.Length)
+                File.WriteAllText(args[os + 1], json);
         }
         var t0 = Stopwatch.GetTimestamp();
         if (DesignParts.Canon(json) is not { } text || DesignParts.Register(text) is not { } hash)
@@ -123,8 +126,17 @@ public static partial class DesignCheck
         Console.WriteLine($"[design] elements (made in {DesignParts.LastBuildMs:0} ms, its longest step {DesignParts.LastStepMs:0.0} ms): {DesignParts.LastSummary}");
         foreach (var g in els.GroupBy(e => e.Kind))
             Console.WriteLine($"[design]   {g.Key}: {g.Count()}, {g.Sum(e => e.Kg) / 1000:0.0} t, hulls {g.Sum(e => e.Hulls.Length)} (most corners {g.SelectMany(e => e.Hulls).Select(h => h.V.Length).DefaultIfEmpty(0).Max()}), triangles {g.Sum(e => e.Look.Vertices) / 3}");
-        foreach (var e in els.Where(e => e.Kind is not ("floor" or "nozzle" or "flight") && e.Hulls.Length == 0))
-            Console.WriteLine($"[design]   no collider: {e.Id} ({e.Name})");
+        // What collides with no hull of its own (DesignParts.PartOf): its own boxes (door leaves, legs), or its bounds as one box (light
+        // switches and buttons, light bars, lift cars); only an element left with nothing (NoCollider or a band with no hull) meets nothing,
+        // which is meant for the hidden ones (relays, rams, lamps) and named when it isn't (colliders left out past MaxHulls). Every element
+        // with no hull was listed as "no collider" until 2026-11-29, the switches among them, though they collide as their boxes.
+        var hulless = els.Where(e => e.Kind is not ("floor" or "nozzle" or "flight") && e.Hulls.Length == 0).ToList();
+        bool Nothing(DesignParts.Element e) => e.Boxes is not { Count: > 0 } && (e.NoCollider || e.Kind == "band");
+        bool Hidden(DesignParts.Element e) => e.Fn is "relay" or "roomlights" || e.Kind is "lift" or "turret" or "armour" || e.Name is "Turret trunnion" || e.Id.EndsWith(".lamps", StringComparison.Ordinal);
+        Console.WriteLine($"[design] with no hull: {hulless.Count(e => e.Boxes is { Count: > 0 })} collide as their own boxes, {hulless.Count(e => e.Boxes is not { Count: > 0 } && !Nothing(e))} as their bounds' box, "
+            + $"{hulless.Count(e => Nothing(e) && Hidden(e))} hidden ones meet nothing (relays, rams, lamps)");
+        foreach (var e in hulless.Where(e => Nothing(e) && !Hidden(e)))
+            Console.WriteLine($"[design]   no collider: {e.Id} ({e.Name}, {e.Kind}{(e.Fn is { Length: > 0 } fn ? ", " + fn : "")})");
         var low = ConstructBuild.LowOf(job.Scratch, scratch);
         var ground = ConstructWorld.Ground(World.Query, 0, 0);
         var t3 = Stopwatch.GetTimestamp();
@@ -205,6 +217,12 @@ public static partial class DesignCheck
             Doors(run); // DesignCheck.Doors.cs
         if (run.Has("--systems"))
             Systems(run); // DesignCheck.Systems.cs
+        if (run.Has("--stores"))
+        {
+            Stores(run); // DesignCheck.Stores.cs
+            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
+            return run.Fails;
+        }
         if (run.Has("--air"))
         {
             Air(run); // DesignCheck.Air.cs

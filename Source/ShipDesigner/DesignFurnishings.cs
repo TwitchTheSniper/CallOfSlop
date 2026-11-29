@@ -16,10 +16,27 @@ public static class DesignFurnishings
 
     /// <summary>One interior piece: its kind's name and gallery group, half its width (X) and depth (Z), its height, whether it backs onto a
     /// wall, its description and its drawing.</summary>
-    public sealed record Fur(string Name, string Group, double Hx, double Hz, double H, bool Wall, string Desc, Action<DesignMesh> Draw);
+    public sealed record Fur(string Name, string Group, double Hx, double Hz, double H, bool Wall, string Desc, Action<DesignMesh> Draw)
+    {
+        /// <summary>
+        /// The game's storage part it is (Constructs/Parts/Shelves), or null: in a spawned ship it holds and lists as that part does, its slots
+        /// and solid boxes the part's own, scaled by the piece's size (DesignParts.Storage.cs). Its drawing here is that part's boxes, the
+        /// part's footprint centred on the piece's floor point.
+        /// </summary>
+        public string? Store { get; init; }
+
+        /// <summary>Where the game part's origin stands in the piece's frame (at Size 1); null: the part's footprint centred on the floor point, its foot on the floor.</summary>
+        public double[]? StoreAt { get; init; }
+
+        /// <summary>A Storage Volume's box, inside its walls, in the piece's frame at Size 1 ([x0, y0, z0, x1, y1, z1]); null: not one.</summary>
+        public double[]? StoreBox { get; init; }
+
+        /// <summary>Solid boxes drawn here that the game part doesn't have (a bin's walls and floor), in the piece's frame at Size 1, each [x0, y0, z0, x1, y1, z1].</summary>
+        public double[][]? StoreSolids { get; init; }
+    }
 
     /// <summary>The gallery's inside groups, in the order they are shown.</summary>
-    public static readonly string[] Groups = ["Crew", "Command", "Power", "Life support", "Tanks", "Cargo", "Galley", "Hygiene", "Medical", "Workshop", "Armoury", "Drive room"];
+    public static readonly string[] Groups = ["Crew", "Command", "Power", "Life support", "Tanks", "Cargo", "Storage", "Galley", "Hygiene", "Medical", "Workshop", "Armoury", "Drive room"];
 
     public static readonly Fur[] All =
     [
@@ -45,6 +62,21 @@ public static class DesignFurnishings
         new("Container cradle", "Cargo", 1.3, 1.3, 0.35, false, "A deck cradle with corner clamps that a 2 m container locks into (after the Container Cradle 2x2).", Cradle),
         new("Cargo racks", "Cargo", 1.2, 0.4, 2.4, true, "Wall racking with crates on three shelves and a cargo net.", CargoRacks),
         new("Crate stack", "Cargo", 0.8, 0.6, 1.4, false, "Strapped crates stacked on a pallet.", CrateStack),
+        // ---- Storage (Karl, 2026-11-29: the game's own storage system as pieces): the modular Shelf Bays and the Smart Terminal, each the game part
+        new("Shelf bay 0.5", "Storage", 0.25, 0.25, 0.5, true, "A small Shelf Bay: one shelf slot, parts stack in it as they fit (the game's Shelf Bay 0.5).", m => Bay(m, 0.25, 2, 2, 2, 1, 1)) { Store = "Shelf Bay 0.5" },
+        new("Shelf bay 1", "Storage", 0.5, 0.25, 0.5, true, "A Shelf Bay: two shelf slots, parts stack in them as they fit (the game's Shelf Bay 1).", m => Bay(m, 0.25, 4, 2, 2, 2, 1)) { Store = "Shelf Bay 1" },
+        new("Tall shelf bay 1", "Storage", 0.5, 0.25, 1.0, true, "A tall Shelf Bay: four shelf slots on two tiers (the game's Tall Shelf Bay 1).", m => Bay(m, 0.25, 4, 4, 2, 2, 2)) { Store = "Tall Shelf Bay 1" },
+        new("Store rack 1", "Storage", 0.5, 0.5, 1.0, true, "A store-room rack, 1 m: one shelf slot (the game's Medium Shelf Bay 1).", m => Bay(m, 1.0, 1, 1, 1, 1, 1)) { Store = "Medium Shelf Bay 1" },
+        new("Store rack 2", "Storage", 1.0, 0.5, 1.0, true, "A store-room rack, 2 m: two shelf slots (the game's Medium Shelf Bay 2).", m => Bay(m, 1.0, 2, 1, 1, 2, 1)) { Store = "Medium Shelf Bay 2" },
+        new("Store rack 4", "Storage", 2.0, 0.5, 2.0, true, "A store-room rack, 4 m: eight shelf slots on two tiers (the game's Medium Shelf Bay 4).", m => Bay(m, 1.0, 4, 2, 1, 4, 2)) { Store = "Medium Shelf Bay 4" },
+        new("Storage bin", "Storage", BinHx, BinHz, BinH + 0.4, false, "A walled Storage Volume: one bulk material, or loose parts by kind, up to its brim; its hopper's chutes on the back wall (the game's Storage Volume, walled). Its size scales the bin.", StorageBin)
+        {
+            Store = "Storage Volume",
+            StoreAt = [0, BinH + 0.2, -BinHz + 0.2],
+            StoreBox = [-BinHx + BinWall, BinWall, -BinHz + BinWall, BinHx - BinWall, BinH, BinHz - BinWall],
+            StoreSolids = [.. BinWalls()],
+        },
+        new("Smart terminal", "Storage", 0.49, 0.39, 1.38, true, "A Smart Terminal: its screen lists every shelf and rack on the ship, and pulls an item to its tray or your hands (the game's Smart Terminal; in a spawned ship it is chuted to every store aboard).", SmartTerminal) { Store = "Smart Terminal" },
         // ---- Crew
         new("Bunk", "Crew", 1.05, 0.45, 1.9, true, "Two crew bunks, one over the other, against the wall (after the Bunk and the Magpie Bunk).", Bunk),
         new("Crash couch", "Crew", 0.45, 1.05, 1.0, false, "An acceleration couch, padded and harnessed (after the Crash Couch).", CrashCouch),
@@ -384,6 +416,76 @@ public static class DesignFurnishings
         m.Box(-0.36, 0.6, -1.0, 0.36, 0.95, -0.55, Cloth);
         m.Box(-0.46, 0.5, -0.4, -0.416, 0.7, 0.3, Am); // harness rails
         m.Box(0.416, 0.5, -0.4, 0.46, 0.7, 0.3, Am);
+    }
+
+    private const string ShelfPost = "#46525e", ShelfBoard = "#8a6b45", ShelfBrace = "#5a6672", ShelfLip = "#c9a21c";
+
+    /// <summary>
+    /// A Shelf Bay as the part kit's ShelfParts.Bay draws it, nx x ny x nz cells of <paramref name="cell"/> m, centred on the floor point: two
+    /// sides, a back, boards at the bottom, the top and between the tiers, a lip on each lower board's front, open at the front (+Z).
+    /// </summary>
+    private static void Bay(DesignMesh m, double cell, int nx, int ny, int nz, int slots, int tiers)
+    {
+        _ = slots;
+        double x0 = -nx * cell / 2, x1 = -x0, y0 = 0, y1 = ny * cell, z0 = -nz * cell / 2, z1 = -z0;
+        var small = cell < 0.5;
+        double board = small ? 0.03 : 0.05, side = small ? 0.03 : 0.05, back = small ? 0.015 : 0.025, inset = small ? 0.01 : 0.02;
+        m.Box(x0, y0, z0, x0 + side, y1, z1, ShelfPost);
+        m.Box(x1 - side, y0, z0, x1, y1, z1, ShelfPost);
+        m.Box(x0 + side, y0, z0, x1 - side, y1, z0 + back, ShelfBrace);
+        double bx0 = x0 + side, bx1 = x1 - side, bz0 = z0 + back, bz1 = z1 - inset;
+        for (var k = 0; k <= tiers; k++)
+        {
+            var y = y0 + (y1 - y0) * k / tiers;
+            var lo = k == 0 ? y : k == tiers ? y - board : y - board / 2;
+            m.Box(bx0, lo, bz0, bx1, lo + board, bz1, ShelfBoard);
+            if (k < tiers)
+                m.Box(bx0, lo + board, bz1 - 0.02, bx1, lo + board + 0.03, bz1 - 0.005, ShelfLip);
+        }
+    }
+
+    // A storage bin at Size 1: 2 x 2 m, 1.2 m to its brim, walls and floor as thick as a walled Storage Volume's (ConstructStoreVolume.WallT)
+    private const double BinHx = 1.0, BinHz = 1.0, BinH = 1.2, BinWall = 0.15;
+
+    /// <summary>A storage bin's floor and four walls (the floor 4 mm in from the walls, the walls 4 mm in from each other's faces where they meet).</summary>
+    private static IEnumerable<double[]> BinWalls()
+    {
+        double x = BinHx, z = BinHz, t = BinWall, g = 0.004;
+        yield return [-x + t + g, 0, -z + t + g, x - t - g, t, z - t - g]; // the floor
+        yield return [-x, 0, -z, -x + t, BinH, z]; // the sides, the length of the bin
+        yield return [x - t, 0, -z, x, BinH, z];
+        yield return [-x + t + g, 0, -z, x - t - g, BinH - g, -z + t]; // the ends, between them
+        yield return [-x + t + g, 0, z - t, x - t - g, BinH - g, z];
+    }
+
+    /// <summary>A walled Storage Volume: its floor and walls, and the game part's hopper (a 0.4 m box with its chute plates) on the back wall.</summary>
+    private static void StorageBin(DesignMesh m)
+    {
+        const string Wall = "#5d6660", Floor = "#4a524d", Hop = "#46524a";
+        var k = 0;
+        foreach (var b in BinWalls())
+            m.Box(b[0], b[1], b[2], b[3], b[4], b[5], k++ == 0 ? Floor : Wall);
+        m.Box(-BinHx + 0.004, BinH, -BinHz + 0.004, BinHx - 0.004, BinH + 0.03, -BinHz + BinWall - 0.004, ShelfLip); // the back wall's cap
+        double y = BinH + 0.2, z = -BinHz + 0.2;
+        m.Box(-0.2, y - 0.2 + 0.03, z - 0.2, 0.2, y + 0.2, z + 0.2, Hop); // the hopper (its foot on the cap)
+        m.Box(-0.19, y + 0.195, z - 0.07, -0.05, y + 0.215, z + 0.07, "#4f9f5a"); // Chute in
+        m.Box(0.05, y + 0.195, z - 0.07, 0.19, y + 0.215, z + 0.07, "#c8863a"); // Chute out
+    }
+
+    /// <summary>The Smart Terminal as ShelfParts.Terminal draws it: a plinth, a cabinet with a lit screen in its hood, a tray at the front (+Z).</summary>
+    private static void SmartTerminal(DesignMesh m)
+    {
+        const string Case = "#3f4c5a", Dark = "#2a3036";
+        double w = 0.45, d = 0.35;
+        m.Box(-w - 0.04, 0, -d - 0.04, w + 0.04, 0.07, d + 0.04, Dark);
+        m.Box(-w, 0.06, -d, w, 0.3, d, Case);
+        m.Box(-w, 0.3, -d, w, 1.3, -0.02, Case);
+        m.Box(-w, 0.3, -0.02, -w + 0.03, 0.76, d, Case);
+        m.Box(w - 0.03, 0.3, -0.02, w, 0.76, d, Case);
+        m.Box(-w, 0.76, -0.02, w, 1.3, 0.1, Case);
+        m.Box(-0.4, 0.82, 0.094, 0.4, 1.26, 0.106, Gl); // its screen (the game's panel stands on it)
+        m.Box(-0.34, 0.31, 0.32, 0.34, 0.34, 0.345, ShelfLip);
+        m.Box(-0.05, 1.3, -0.1, 0.05, 1.38, 0.0, Bl); // its lamp
     }
 
     private static void Locker(DesignMesh m)
