@@ -341,12 +341,12 @@ public static unsafe partial class Program
                 _wsWait = 10;
                 return true;
             }
-            case "reentry": // "reentry SPEED [UP]": the glow test, every design body's heat worked out as if it fell belly first at SPEED m/s (0: its own speed again); UP: the host's bodies lifted that far and held still
+            case "reentry": // "reentry SPEED [UP] [WEAR]": the glow test, every design body's heat worked out as if it fell belly first at SPEED m/s (0: its own speed again); UP: the host's bodies lifted that far and held still; WEAR: their cladding that worn on every side (0 to 1)
             {
                 var parts = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length < 1 || !float.TryParse(parts[0], inv, out var sp))
                 {
-                    WsFail("reentry SPEED [UP]");
+                    WsFail("reentry SPEED [UP] [WEAR]");
                     return true;
                 }
                 ReentryHeat.TestSpeed = sp;
@@ -358,6 +358,14 @@ public static unsafe partial class Program
                             c.PrevPos = c.Pos;
                             c.Vel = c.AngVel = Vector3.Zero;
                             c.Pinned = true;
+                        }
+                if (parts.Length > 2 && float.TryParse(parts[2], inv, out var worn) && g.IsServer)
+                    foreach (var c in g.Constructs.Bodies)
+                        if (c.HasDesign)
+                        {
+                            c.CladWear ??= new float[6];
+                            Array.Fill(c.CladWear, Math.Clamp(worn, 0f, 1f));
+                            c.CladStale = true;
                         }
                 WsSay(string.Create(inv, $"[nav] reentry heat as at {sp:0} m/s"));
                 _wsWait = 10;

@@ -41,6 +41,7 @@ public enum CBodyKind : byte
     Link, // protocol 328: one body's linked logistics parts as their panels show them (LinkedLogistics.Write)
     Baked, // protocol 422: one baked part's design: u32 bytes, its text (BakedParts.Write), before any body that names it
     ShipDesign, // protocol 471: one ship design (Ship Designer JSON): u32 bytes, its text (DesignParts.Write), before any body that names its elements
+    Clad, // protocol 501: design bodies' cladding worn by reentry heat: u8 n, each u16 body and a byte a side (ReentryHeat.Write)
 }
 
 /// <summary>
@@ -969,6 +970,9 @@ public static partial class ConstructNet
                 break;
             case CBodyKind.ShipDesign:
                 DesignParts.Read(ref r, world);
+                break;
+            case CBodyKind.Clad:
+                ReentryHeat.Read(ref r, world);
                 break;
             case CBodyKind.Baked:
                 BakedParts.Read(ref r, world);

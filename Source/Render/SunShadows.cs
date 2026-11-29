@@ -798,6 +798,8 @@ public static unsafe class SunShadows
         {
             if (look.GlassVertices > 0 && DesignParts.IsGlass(look.Colour[v - v % 3]))
                 continue; // (a window's glass lets the sun and the lamps through: Karl, 2026-11-27)
+            if (look.Clad != null && look.Clad[v - v % 3] != 0)
+                continue; // (cladding casts nothing: the skin under it does, so a plate heat strips leaves no shadow behind, ReentryHeat.cs)
             var at = pos + Rot24.Apply(rot, new Vector3(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]));
             var so = (sv + kept++) * 6;
             (_shapes[so], _shapes[so + 1], _shapes[so + 2], _shapes[so + 3], _shapes[so + 4], _shapes[so + 5]) = (at.X, at.Y, at.Z, 0f, 0f, 0f);

@@ -40,8 +40,7 @@ public static partial class DesignScene
                 Console.WriteLine($"ship designer: cladding on \"{h.Name}\" has {made} triangles even at {size * 100:0} cm panels, past its cap of {MaxCladTris}; kept whole");
                 break;
             }
-            m.P.RemoveRange(start * 9, m.P.Count - start * 9);
-            m.C.RemoveRange(start * 9, m.C.Count - start * 9);
+            m.TrimTo(start);
             // Triangles go as 1/size^2; a margin and a 5 cm step so one more try is rarely needed.
             size = Math.Min(HullBody.CladSizeMax, Math.Ceiling(size * Math.Sqrt((double)made / MaxCladTris) * 1.05 / 0.05) * 0.05);
         }
@@ -372,6 +371,7 @@ public static partial class DesignScene
             return;
         var top = DesignMesh.Tone(pc, tone * fx.Tone);
         var side = DesignMesh.Tone(pc, tone * 0.72 * fx.Tone);
+        m.PlateStart();
         (double, double, double) T(double u, double v) => W(u, v, hgt);
         (double, double, double) S(double u, double v) => W(u, v, -CladSink);
         // Tops: runs across each row, a run carried along while the next row has the same.
@@ -466,6 +466,7 @@ public static partial class DesignScene
                     continue;
                 var pc = paint?.Invoke((pu0 + pu1) / 2, (pv0 + pv1) / 2, b * 64 + a) ?? col;
                 var fx = Fx(damage, dseed, W((pu0 + pu1) / 2, (pv0 + pv1) / 2, 0));
+                m.PlateStart(); // (the plate's top, skirts, scuffs and box go together: DesignMesh.Plates)
                 if (fx.Gone)
                 {
                     Under(m, pu0 - du, pu1 + du, pv0 - dv, pv1 + dv, arc, len, W, pc, dseed);
@@ -768,6 +769,7 @@ public static partial class DesignScene
                 double uc = gx / arc, vc = gy / len;
                 var fx = Fx(damage, dseed, W(uc, vc, 0));
                 var pc = paint?.Invoke(uc, vc, Cv(gy) * 64 + Cu(gx)) ?? col;
+                m.PlateStart();
                 if (fx.Gone)
                 {
                     // The tile's middle as a box (inside its outline, so the frame stays clear of the tiles round it).

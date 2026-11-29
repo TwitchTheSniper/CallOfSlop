@@ -71,6 +71,13 @@ public static partial class DesignParts
         public int Vertices => Pos.Length / 3;
         public Vector3 Min, Max;
         public int GlassVertices; // (its vertices that are glass: IsGlass)
+        /// <summary>
+        /// Its cladding (a hull band's: ReentryHeat.cs), a byte a vertex: 0 not cladding, else <see cref="CladTag"/> of its plate (the side it
+        /// faces, in the part's frame, and when heat strips it). Null: none.
+        /// </summary>
+        public byte[]? Clad;
+        public byte CladFaces; // (a bit for each side, part's frame, that has a plate facing it: 1 +X, 2 -X, 4 +Y, 8 -Y, 16 +Z, 32 -Z)
+        public float[]? SkinFaces; // (how its bare skin's area faces each side, part's frame, as shares of the whole: where heat burns the hull)
         internal object? Gpu; // (the render thread's buffers: Renderer.Design.cs)
     }
 
@@ -1008,17 +1015,35 @@ public static partial class DesignParts
     /// <summary>Is a look's vertex colour glass (<see cref="GlassAlpha"/>)?</summary>
     public static bool IsGlass(uint colour) => colour >> 24 != 0xff && !IsGlow(colour);
 
+    /// <summary>Plates are stripped in this many steps (a plate's own step: its tag's <c>t</c>, 0 to CladSteps - 1).</summary>
+    public const int CladSteps = 15;
+
+    /// <summary>A cladding vertex's tag: 1 + its plate's side (0 to 5: +X, -X, +Y, -Y, +Z, -Z) + 6 x its step (0 to <see cref="CladSteps"/> - 1).</summary>
+    public static byte CladTag(int face, int step) => (byte)(1 + face + 6 * step);
+
+    /// <summary>The side (0 to 5: +X, -X, +Y, -Y, +Z, -Z) a direction faces most.</summary>
+    public static int FaceOf(Vector3 v)
+    {
+        var a = Vector3.Abs(v);
+        return a.X >= a.Y && a.X >= a.Z ? (v.X >= 0 ? 0 : 1) : a.Y >= a.Z ? (v.Y >= 0 ? 2 : 3) : (v.Z >= 0 ? 4 : 5);
+    }
+
+    /// <summary>The unit normal of side <paramref name="face"/> (<see cref="FaceOf"/>'s numbering).</summary>
+    public static Vector3 FaceNormal(int face) => face switch { 0 => Vector3.UnitX, 1 => -Vector3.UnitX, 2 => Vector3.UnitY, 3 => -Vector3.UnitY, 4 => Vector3.UnitZ, _ => -Vector3.UnitZ };
+
     /// <summary>Gathers triangles into one mesh: flat normals, each turned out from a middle (a hull's axis), colours tinted and made linear.</summary>
     internal sealed class LookBuilder
     {
         private readonly List<float> _p = new(1024), _n = new(1024);
         private readonly List<uint> _c = new(256);
+        private List<byte>? _clad; // (a cladding tag a vertex, once there is one: Look.Clad)
         public float Area;
         public List<float> Pos => _p; // (its corners so far, x y z a corner: what a collider is cut from)
 
         /// <param name="middle">What a normal faces away from: a point, or (NaN z) a line along z through x, y; all NaN: the triangle's own side (as drawn).</param>
         /// <param name="glow">Drawn unlit and bright (a lamp's face: <see cref="GlowAlpha"/>, which the design shader reads as glow).</param>
-        public void AddTri(DesignMesh m, int t, Vector3 tint, Vector3 middle, bool glow = false)
+        /// <param name="clad">Its cladding plate's tag (<see cref="CladTag"/>; 0: not cladding).</param>
+        public void AddTri(DesignMesh m, int t, Vector3 tint, Vector3 middle, bool glow = false, byte clad = 0)
         {
             var glass = m.InPane(t);
             var i = t * 9;
@@ -1047,6 +1072,15 @@ public static partial class DesignParts
                 var col = ci + 2 < m.C.Count ? new Vector3(m.C[ci], m.C[ci + 1], m.C[ci + 2]) / 255f * tint : tint;
                 _c.Add(glass ? Pack(col) & 0x00ffffffu | GlassAlpha << 24 : glow ? Pack(col) & 0x00ffffffu | GlowAlpha << 24 : Pack(col));
             }
+            if (clad != 0 && _clad == null)
+            {
+                _clad = new List<byte>(_c.Count + 256);
+                for (var k = 0; k < _c.Count - 3; k++)
+                    _clad.Add(0);
+            }
+            if (_clad != null)
+                for (var k = 0; k < 3; k++)
+                    _clad.Add(clad);
         }
 
         /// <summary>Its glow follows room switch group <paramref name="group"/> (its alpha <see cref="GlowAlpha"/> less the group).</summary>
@@ -1084,6 +1118,42 @@ public static partial class DesignParts
             foreach (var c in l.Colour)
                 if (IsGlass(c))
                     l.GlassVertices++;
+            if (_clad != null)
+            {
+                l.Clad = [.. _clad];
+                if (turned) // (a plate's side in the part's frame: turned with it)
+                    for (var v = 0; v < l.Clad.Length; v++)
+                        if (l.Clad[v] != 0)
+                        {
+                            var (face, step) = ((l.Clad[v] - 1) % 6, (l.Clad[v] - 1) / 6);
+                            l.Clad[v] = CladTag(FaceOf(Vector3.Transform(FaceNormal(face), turn)), step);
+                        }
+                foreach (var t in l.Clad)
+                    if (t != 0)
+                        l.CladFaces |= (byte)(1 << ((t - 1) % 6));
+            }
+            // Where its bare skin faces (the hull a stripped side burns): area shares, part's frame.
+            var sides = new float[6];
+            var all = 0f;
+            for (var v = 0; v + 2 < l.Vertices; v += 3)
+            {
+                if (l.Clad != null && l.Clad[v] != 0 || IsGlass(l.Colour[v]) || IsGlow(l.Colour[v]))
+                    continue;
+                var a = new Vector3(l.Pos[v * 3], l.Pos[v * 3 + 1], l.Pos[v * 3 + 2]);
+                var e1 = new Vector3(l.Pos[v * 3 + 3], l.Pos[v * 3 + 4], l.Pos[v * 3 + 5]) - a;
+                var e2 = new Vector3(l.Pos[v * 3 + 6], l.Pos[v * 3 + 7], l.Pos[v * 3 + 8]) - a;
+                var area = 0.5f * Vector3.Cross(e1, e2).Length();
+                var n = new Vector3(l.Normal[v * 3], l.Normal[v * 3 + 1], l.Normal[v * 3 + 2]);
+                for (var k = 0; k < 6; k++)
+                    sides[k] += area * MathF.Max(0f, Vector3.Dot(n, FaceNormal(k)));
+                all += area;
+            }
+            if (all > 0f)
+            {
+                for (var k = 0; k < 6; k++)
+                    sides[k] /= all;
+                l.SkinFaces = sides;
+            }
             return l;
         }
     }
