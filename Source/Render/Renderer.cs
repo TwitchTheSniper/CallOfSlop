@@ -437,6 +437,7 @@ public sealed unsafe partial class Renderer
     public void BeginFrame(int width, int height, Vector3 clear)
     {
         StreamRing.Frame++; // persistent instance rings move to their next segment
+        ShipLightGpu.Pump(StreamRing.Frame); // a ship light bake's lamps on the GPU, a frame's share (ShipLightGpu.cs; once a frame, before any drawing)
         Viewport(0, 0, width, height);
         ViewportHeight = Math.Max(1, height);
         Native.glClearColor(clear.X, clear.Y, clear.Z, 1f);

@@ -20,7 +20,7 @@ public sealed partial class Game
     private void RouteArrived(int route)
     {
         RoutesSized();
-        _routeArrived[route] = ServerTick == 0 ? 1 : ServerTick;
+        _routeArrived[route] = Math.Max(1, EconTick);
     }
 
     /// <summary>Host: a hauler of route <paramref name="route"/> is out in this world (set out or taken up again).</summary>
@@ -31,7 +31,7 @@ public sealed partial class Game
             return;
         _routeHadHauler[route] = true;
         if (_routeArrived[route] == 0)
-            _routeArrived[route] = Math.Max(1, ServerTick); // (just set out: running until it is late)
+            _routeArrived[route] = Math.Max(1, EconTick); // (just set out: running until it is late)
         StationsVersion++;
     }
 
@@ -62,13 +62,11 @@ public sealed partial class Game
             if (h.From != def && h.To != def)
                 continue;
             var other = all[h.From == def ? h.To : h.From].Name;
-            var running = false;
-            foreach (var run in _hauls)
-                running |= run.Route == r;
+            var running = RouteRecords(r) > 0; // (its haulers are records, wherever they are: GameHaulRecords.cs)
             if (h.Count == 0 && !running)
                 continue; // (a route stopped: a site's builders done, a sale, a closing)
             var state = !running ? _routeHadHauler[r] ? "CUT" : "NOT SEEN HERE"
-                : _routeArrived[r] != 0 && ServerTick - _routeArrived[r] < LateAfter ? "RUNNING" : "LATE";
+                : _routeArrived[r] != 0 && EconTick - _routeArrived[r] < LateAfter ? "RUNNING" : "LATE";
             into.Add($"{h.Power.ToUpperInvariant()} TO {other.ToUpperInvariant()}: {state}");
         }
         foreach (var cn in _consigns)
@@ -76,7 +74,7 @@ public sealed partial class Game
             if (cn.To != def || into.Count >= MaxSupplyLines)
                 continue;
             var what = $"{cn.Units} {RecyclingTable.Current.NameOf(cn.Material).ToUpperInvariant()}";
-            into.Add(cn.Ship != 0 ? $"{what} COMING, BOUND FOR {all[cn.Next].Name.ToUpperInvariant()}"
+            into.Add(cn.Carrier != 0 ? $"{what} COMING, BOUND FOR {all[cn.Next].Name.ToUpperInvariant()}"
                 : $"{what} COMING, WAITS AT {all[cn.At].Name.ToUpperInvariant()}");
         }
     }

@@ -231,9 +231,10 @@ public static partial class ConstructLift
     /// <summary>Server: the gas in every cell, the burners, and whether a sleeping craft has to wake.</summary>
     public static void Step(ConstructWorld world, IWorldQuery query, ref int ticks)
     {
-        if (++ticks < Every)
-            return;
-        ticks = 0;
+        // Each body on its own tick of the Every (by its id), as ConstructSeal.Step: 4 Hz a body, not every body in one tick.
+        if (++ticks >= Every)
+            ticks = 0;
+        var slot = ticks;
         ConstructAir.ReadWeather();
         var dt = Every / (float)World.TickRate;
         var bodies = world.Bodies;
@@ -241,7 +242,7 @@ public static partial class ConstructLift
         for (var n = 0; n < bodies.Count; n++)
         {
             var c = bodies[n];
-            if (c.CellCount + c.CompressorCount + c.SurfaceCount + c.RotorCount == 0 || c.Dirty)
+            if (c.CellCount + c.CompressorCount + c.SurfaceCount + c.RotorCount == 0 || c.Dirty || c.Id % Every != slot)
                 continue;
             StepBody(world, query, c, near, dt);
         }

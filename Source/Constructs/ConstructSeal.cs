@@ -269,15 +269,19 @@ public static class ConstructSeal
     /// <summary>A joint moved a door or a wall: the masks again, on either side of the wire; the server's penalties follow.</summary>
     public static void Step(ConstructWorld world, IWorldQuery? query, ref int ticks, bool server)
     {
-        if (++ticks < Every)
-            return;
-        ticks = 0;
-        world.SealTick++;
+        // Each body has its own tick of the Every (by its id): still 4 Hz a body, but a world of ships doesn't do all of
+        // theirs in one tick (F9 2026-11-29: ten Zero Day haulers' masks and volumes together were 13-16 ms ticks).
+        if (++ticks >= Every)
+        {
+            ticks = 0;
+            world.SealTick++; // (once a round, as before: the spill effects' spacing counts these)
+        }
+        var slot = ticks;
         var bodies = world.Bodies;
         for (var n = 0; n < bodies.Count; n++)
         {
             var c = bodies[n];
-            if (c.SealCount == 0 || c.Dirty)
+            if (c.SealCount == 0 || c.Dirty || c.Id % Every != slot)
                 continue;
             if (c.MovingJoints > 0 && c.SealJointsMoved())
                 Check(c);

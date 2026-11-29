@@ -63,7 +63,7 @@ public static partial class ConstructFrames
     /// <summary>Is <paramref name="f"/> a frame whose riders may be solved in its island this tick (a ship out of the bubble, posed, here)?</summary>
     private static bool LocalFrame(Construct f) =>
         f.SpaceShip != 0 && f.SpaceAway == 0 && f.FrameRiders > 0 && f.PartCount > 0 && f.CarriedBy == 0 && f.Frame == 0 && !f.Anchored
-        && f.NudgeBy == 255 && !f.LedgerCoast;
+        && f.NudgeBy == 255;
 
     /// <summary>The island of the frame <paramref name="b"/> belongs to this tick (the frame itself, what it carries, its riders), or -1.</summary>
     private static int IslandOf(ConstructWorld w, Construct b)

@@ -105,24 +105,35 @@ public sealed unsafe partial class PlanetRenderer
             ivec2 odd = tex & 1;
             if (m > 0.0 && odd.x + odd.y > 0)
             {
-                vec2 f = vec2(odd) * m;
-                vec3 pb, pc, pd; vec3 nb, nc, nd; vec4 cb, cc, cd;
-                Fetch(tex - ivec2(odd.x, 0), layer, pb, nb, cb);
-                Fetch(tex - ivec2(0, odd.y), layer, pc, nc, cc);
-                Fetch(tex - odd, layer, pd, nd, cd);
-                p = mix(mix(p, pb, f.x), mix(pc, pd, f.x), f.y);
-                n = mix(mix(n, nb, f.x), mix(nc, nd, f.x), f.y);
-                c = mix(mix(c, cb, f.x), mix(cc, cd, f.x), f.y);
+                vec3 pb; vec3 nb; vec4 cb;
+                if (odd.x + odd.y == 2)
+                {
+                    vec3 pc, pd; vec3 nc, nd; vec4 cc, cd;
+                    Fetch(tex - ivec2(1, 0), layer, pb, nb, cb);
+                    Fetch(tex - ivec2(0, 1), layer, pc, nc, cc);
+                    Fetch(tex - ivec2(1, 1), layer, pd, nd, cd);
+                    p = mix(mix(p, pb, m), mix(pc, pd, m), m);
+                    n = mix(mix(n, nb, m), mix(nc, nd, m), m);
+                    c = mix(mix(c, cb, m), mix(cc, cd, m), m);
+                }
+                else
+                {
+                    // (odd along one axis only: the other two corners of the bilinear blend weigh nothing, so one fetch)
+                    Fetch(tex - odd, layer, pb, nb, cb);
+                    p = mix(p, pb, m);
+                    n = mix(n, nb, m);
+                    c = mix(c, cb, m);
+                }
             }
             vec3 world = iA.xyz + p;
             vec3 up = normalize(world - uCenter);
-            if (skirt)
-                world -= up * (abs(iB.w) * 3.0 + 1.0); // hangs down from the edge: covers a crack while a neighbour's page is coming
+            vec3 drop = skirt ? up * (abs(iB.w) * 3.0 + 1.0) : vec3(0.0); // a skirt hangs down from the edge: covers a crack while a neighbour's page is coming
+            world -= drop;
             vGrid = vec2(tex);
             vDug = iB.w < 0.0 ? iA.w : -1.0;
             vSkirt = skirt ? 1.0 : 0.0;
             vWorld = world;
-            vTex = world - uTexOrigin; // (small numbers for the texture lookups: the origin moves in whole texture repeats)
+            vTex = (iA.xyz - uTexOrigin) + p - drop; // (small numbers for the texture lookups, taken before the 24 km world point rounds: the origin moves in whole texture repeats)
             vNormal = n;
             vUp = up;
             vColor = c;
@@ -143,13 +154,13 @@ public sealed unsafe partial class PlanetRenderer
         flat in float vDug;
         in float vSkirt;
         uniform sampler2DArray uDug;  // level-0 pages over dug ground: their cells (and a ring of the next pages'), 1 = dug
+        uniform vec4 uCityClip; // a city's ground (docs/planets/CITY.md): its direction and the cosine of its reach (w 0: none)
+        uniform float uCityTop; // ...and the radius under which its own paving covers the ground
         #endif
         uniform float uGroundLayer;
         uniform float uRockLayer;
         uniform mat3 uToLocal; // world -> the camera's local frame (y = up there)
-        uniform vec4 uCityClip; // a city's ground (docs/planets/CITY.md): its direction and the cosine of its reach (w 0: none)
         uniform vec3 uCenter;   // the planetoid's middle (also the vertex stage's): the city clip measures from it
-        uniform float uCityTop; // ...and the radius under which its own paving covers the ground
         uniform float uDip;    // sin of how far the limb is below level (the sky's horizon drops to it: SkyRenderer)
         out vec4 FragColor;
 
@@ -186,10 +197,12 @@ public sealed unsafe partial class PlanetRenderer
 
         void main()
         {
+            // The plain program has no discard at all, so the GPU tests and writes depth before shading; quarters over dug
+            // ground or under a city are drawn apart with this one (PlanetRenderer.AddQuarter).
+            #ifdef DUG_MASK
             // Under a city the ground is its paving's to draw: the terrain under it is left out, so it never shows through.
             if (uCityClip.w > 0.0 && dot(normalize(vWorld - uCenter), uCityClip.xyz) > uCityClip.w && length(vWorld - uCenter) < uCityTop)
                 discard;
-            #ifdef DUG_MASK
             if (vDug >= 0.0)
             {
                 // Dug cells are drawn as blocks (PlanetRendererDug.cs): the surface leaves them out (texel = cell + 1).
@@ -219,15 +232,20 @@ public sealed unsafe partial class PlanetRenderer
             float rock = vColor.a > 0.01 ? Tri(vTex * 0.13 + 0.37, w, uRockLayer) : 0.0;
             vec3 col = vColor.rgb * mix(ground, rock, vColor.a) * 1.25;
             vec3 lit = ApplyLightAt(col, n, 0.0, vWorld);
-            lit += col * (Amb(dot(n, up)) - Amb(n.y)); // the sky is above "up" here, not above world +Y
+            // ApplyLightAt's ambient leans on uUp (the camera's up in a star system, world +Y otherwise: LightSetup.Up); here the
+            // sky is above this point's own "up", so swap the one for the other, scaled as ApplyLightAt scaled its own (gLitAmb).
+            lit += col * gLitAmb * (Amb(dot(n, up)) - Amb(dot(n, uUp)));
             if (uFogRange.y > uFogRange.x)
             {
                 vec3 v = vWorld - uCam;
                 float dist = length(v);
                 float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0) * uFogMax;
-                vec3 d = v / max(dist, 1e-4);
-                vec3 fogCol = uSkyFog > 0.5 ? GradientLocal(uToLocal * d, d) : uFog;
-                lit = mix(lit, fogCol, f);
+                if (f > 0.0) // (the near ground: no fog, so no sky gradient to work out)
+                {
+                    vec3 d = v / max(dist, 1e-4);
+                    vec3 fogCol = uSkyFog > 0.5 ? GradientLocal(uToLocal * d, d) : uFog;
+                    lit = mix(lit, fogCol, f);
+                }
             }
             FragColor = vec4(lit, 1.0);
         }
@@ -306,6 +324,9 @@ public sealed unsafe partial class PlanetRenderer
     /// <summary>Instances (quarter-nodes) drawn last frame, pages held, pages made since the planetoid was set, triangles.</summary>
     public (int Instances, int Pages, int Made, int Triangles) Stats => (_instances, _pagesHeld, _made, _instances * TrianglesPerInstance);
 
+    /// <summary>The last drawn frame's ground (the F9 recording's "planet" line): quarters drawn, those with the masked program, pages held, triangles.</summary>
+    public static (int Instances, int Masked, int Pages, int Triangles) LastDrawn;
+
     /// <summary>Has the worker nothing left to do (the self-test waits on it)?</summary>
     public bool Settled => _requests.IsEmpty && _results.IsEmpty && _pending.Count == 0;
 
@@ -328,7 +349,7 @@ public sealed unsafe partial class PlanetRenderer
     }
 
     private Ground _plain, _masked;
-    private bool _dugInView;
+    private int _plainCount, _maskCount; // this frame's instances: the plain ones first, then those drawn with the masked program
     private GlVertexArray _vao;
     private GlBuffer _ibo, _instVbo;
     private uint _posTex, _nrmTex;
@@ -347,6 +368,7 @@ public sealed unsafe partial class PlanetRenderer
     public void Reset(Planetoid? p, ResourceField? ore = null)
     {
         _gen++;
+        LastDrawn = default;
         _pageOf.Clear();
         _pending.Clear();
         _pagesHeld = 0;
@@ -538,8 +560,7 @@ public sealed unsafe partial class PlanetRenderer
     /// </summary>
     public void Update(Vector3 cam, ReadOnlySpan<Vector4> planes)
     {
-        _instances = 0;
-        _dugInView = false;
+        _instances = _plainCount = _maskCount = 0;
         if (_src is not { } src)
             return;
         _frame++;
@@ -563,7 +584,21 @@ public sealed unsafe partial class PlanetRenderer
         Nearest(near, order);
         for (var f = 0; f < 6; f++)
             Select(order[f], _levels - 1, 0, 0);
-        if (_requests.Count > 0)
+        // The masked quarters were laid from the far end down (AddQuarter): put them straight after the plain ones, nearest
+        // first as they were taken, so one buffer holds both draws.
+        _plainCount = _instances;
+        if (_maskCount > 0)
+        {
+            // (reversed where they lie, then moved in one copy: the two ranges can overlap near the cap, and Array.Copy moves a
+            // whole overlapping range safely, where one instance at a time would overwrite masked ones not yet moved)
+            var top = MaxInstances - _maskCount;
+            for (int a = top, b = MaxInstances - 1; a < b; a++, b--)
+                for (var k = 0; k < FloatsPerInstance; k++)
+                    (_inst[a * FloatsPerInstance + k], _inst[b * FloatsPerInstance + k]) = (_inst[b * FloatsPerInstance + k], _inst[a * FloatsPerInstance + k]);
+            Array.Copy(_inst, top * FloatsPerInstance, _inst, _plainCount * FloatsPerInstance, _maskCount * FloatsPerInstance);
+        }
+        _instances = _plainCount + _maskCount;
+        if (_requests.Count > 0 && _wake.CurrentCount == 0) // (one wake is enough: the worker drains the whole queue)
             _wake.Release();
     }
 
@@ -688,13 +723,16 @@ public sealed unsafe partial class PlanetRenderer
 
     private void AddQuarter(int page, int level, int q)
     {
-        if (_instances == MaxInstances)
+        if (_instances + _maskCount == MaxInstances)
             return;
         var min = _pageMin[page * 5 + 1 + q];
         var max = _pageMax[page * 5 + 1 + q];
         if (!TerrainRenderer.Visible(_planes, min, max) || BelowHorizon(_src!.Planet.Center, min, max, _pageTop[page * 5 + 1 + q]))
             return;
-        var o = _instances++ * FloatsPerInstance;
+        var dug = level == 0 && _pageDug[page];
+        // A quarter over dug ground or under a city needs the masked program's discard; the rest keep early depth testing.
+        var masked = dug || UnderCity(_src.Planet.Center, min, max);
+        var o = (masked ? MaxInstances - 1 - _maskCount++ : _instances++) * FloatsPerInstance;
         var origin = _pageOrigin[page];
         _inst[o] = origin.X;
         _inst[o + 1] = origin.Y;
@@ -703,9 +741,26 @@ public sealed unsafe partial class PlanetRenderer
         _inst[o + 4] = (q & 1) * Quarter;
         _inst[o + 5] = (q >> 1) * Quarter;
         _inst[o + 6] = level;
-        var dug = level == 0 && _pageDug[page];
-        _dugInView |= dug;
         _inst[o + 7] = (float)(_cell * (1 << level)) * (dug ? -1f : 1f); // (negative: its dug mask is on)
+    }
+
+    /// <summary>
+    /// Could any of the box be ground the city's paving covers (<see cref="CityClip"/>: inside its cone and under
+    /// <see cref="CityTop"/>)? Its bounding ball against both, so a quarter that might be clipped always is.
+    /// </summary>
+    private static bool UnderCity(Vector3 centre, Vector3 min, Vector3 max)
+    {
+        if (CityClip.W <= 0f)
+            return false;
+        var c = (min + max) * 0.5f - centre;
+        var len = c.Length();
+        var r = (max - min).Length() * 0.5f;
+        if (r >= len)
+            return true;
+        if (len - r >= CityTop)
+            return false;
+        var cos = Math.Clamp(Vector3.Dot(c, new Vector3(CityClip.X, CityClip.Y, CityClip.Z)) / len, -1f, 1f);
+        return MathF.Acos(cos) - MathF.Asin(r / len) <= MathF.Acos(Math.Clamp(CityClip.W, -1f, 1f));
     }
 
     private void Ask(Source src, long key, int face, int level, int nx, int nz)
@@ -781,7 +836,9 @@ public sealed unsafe partial class PlanetRenderer
         {
             if (_pageKey[p] < 0)
                 return p;
-            if (_pageUsed[p] < oldest && _pageUsed[p] < _frame)
+            // (not one drawn in the last two frames: the GPU may still be reading it, and writing it there makes the driver
+            // wait for that frame or copy the layer aside)
+            if (_pageUsed[p] < oldest && _pageUsed[p] < _frame - 2)
             {
                 oldest = _pageUsed[p];
                 best = p;
@@ -800,53 +857,74 @@ public sealed unsafe partial class PlanetRenderer
         if (!_glReady)
             InitGl();
         Update(gfx.CameraPosition, planes);
+        LastDrawn = default;
         if (_instances == 0 && _dug.Count == 0)
             return;
-        var vp = gfx.ViewProj;
-        ref readonly var g = ref _dugInView ? ref _masked : ref _plain;
-        g.Program.Use();
-        Native.glUniformMatrix4fv(g.ViewProj, 1, false, &vp.M11);
         var cam = gfx.CameraPosition;
+        var to = new Vector3(MathF.Floor(cam.X / 64f) * 64f, MathF.Floor(cam.Y / 64f) * 64f, MathF.Floor(cam.Z / 64f) * 64f);
+        var toLocal = LocalFrame(src.Planet, cam);
+        Enable(GlCapability.CullFace); // (slopes facing away: the rest of the frame draws with it off)
+        Native.glCullFace(GlFace.Back);
+        if (_instances > 0)
+        {
+            Native.glActiveTexture(GL_TEXTURE0 + PosUnit);
+            Native.glBindTexture(GL_TEXTURE_2D_ARRAY, _posTex);
+            Native.glActiveTexture(GL_TEXTURE0 + NrmUnit);
+            Native.glBindTexture(GL_TEXTURE_2D_ARRAY, _nrmTex);
+            Native.glActiveTexture(GL_TEXTURE0 + DugUnit);
+            Native.glBindTexture(GL_TEXTURE_2D_ARRAY, _dugTex);
+            Native.glActiveTexture(GL_TEXTURE0);
+            _vao.Bind();
+            Native.glBindBuffer(GL_ARRAY_BUFFER, _instVbo);
+            Native.glBufferData(GL_ARRAY_BUFFER, MaxInstances * FloatsPerInstance * sizeof(float), null, GL_DYNAMIC_DRAW); // (orphan: never waits for a frame still drawing from it)
+            fixed (float* p = _inst)
+                Native.glBufferSubData(GL_ARRAY_BUFFER, 0, (nint)_instances * FloatsPerInstance * sizeof(float), p);
+            PerfCounters.Draw(_indexCount * _instances);
+            LastDrawn = (_instances, _maskCount, _pagesHeld, _instances * TrianglesPerInstance);
+            // Two draws from the one buffer: the plain quarters (no discard: depth is tested and written before shading, so
+            // the near ground drawn first hides the far), then those over dug ground or under a city with the masked program.
+            if (_plainCount > 0)
+            {
+                Bind(in _plain, gfx, src, cam, to, in toLocal);
+                Native.glDrawElementsInstanced(GL_TRIANGLES, _indexCount, GL_UNSIGNED_INT, (void*)0, _plainCount);
+            }
+            if (_maskCount > 0)
+            {
+                Bind(in _masked, gfx, src, cam, to, in toLocal);
+                Native.glDrawElementsInstancedBaseInstance(GL_TRIANGLES, _indexCount, GL_UNSIGNED_INT, (void*)0, _maskCount, (uint)_plainCount);
+            }
+        }
+        DrawDug(gfx, src.Planet, planes, to, toLocal); // (PlanetEdits.Emit winds every quad to its normal)
+        Native.glDisable(GlCapability.CullFace);
+        DrawCavity(gfx, src.Planet); // a hollow planetoid's cavity (PlanetRendererCavity.cs), after the ground that hides most of it
+    }
+
+    /// <summary>Uses <paramref name="g"/> and sends it this frame's uniforms.</summary>
+    private void Bind(in Ground g, Renderer gfx, Source src, Vector3 cam, Vector3 to, in Matrix3x3 toLocal)
+    {
+        g.Program.Use();
+        var vp = gfx.ViewProj;
+        Native.glUniformMatrix4fv(g.ViewProj, 1, false, &vp.M11);
         Native.glUniform3f(g.Cam, cam.X, cam.Y, cam.Z);
         var c = src.Planet.Center;
         Native.glUniform3f(g.Center, c.X, c.Y, c.Z);
-        Native.glUniform4f(g.CityClip, CityClip.X, CityClip.Y, CityClip.Z, CityClip.W);
+        Native.glUniform4f(g.CityClip, CityClip.X, CityClip.Y, CityClip.Z, CityClip.W); // (-1 in the plain program: ignored)
         Native.glUniform1f(g.CityTop, CityTop);
-        var to = new Vector3(MathF.Floor(cam.X / 64f) * 64f, MathF.Floor(cam.Y / 64f) * 64f, MathF.Floor(cam.Z / 64f) * 64f);
         Native.glUniform3f(g.TexOrigin, to.X, to.Y, to.Z);
         fixed (Vector2* m = _morph)
             Native.glUniform2fv(g.Morph, MaxLevels, (float*)m);
-        var toLocal = LocalFrame(src.Planet, cam);
-        Native.glUniformMatrix3fv(g.ToLocal, 1, false, &toLocal.M11);
+        var l = toLocal;
+        Native.glUniformMatrix3fv(g.ToLocal, 1, false, &l.M11);
         Native.glUniform1f(g.Dip, HorizonDip(src.Planet, cam));
         Native.glUniform1i(g.Tex, 0);
         Native.glUniform1i(g.Pos, PosUnit);
         Native.glUniform1i(g.Nrm, NrmUnit);
+        Native.glUniform1i(g.Dug, DugUnit);
         Native.glUniform1f(g.GroundLayer, (float)Material.Dirt);
         Native.glUniform1f(g.Rock, (float)Material.Dirt); // (the dirt grain at another scale: the concrete layer's blocks drew a grid of mortar lines over every slope)
         var fog = gfx.FogColor;
         Native.glUniform3f(g.Fog, fog.X, fog.Y, fog.Z);
         Native.glUniform2f(g.FogRange, gfx.FogRange.X, gfx.FogRange.Y);
-        Native.glActiveTexture(GL_TEXTURE0 + PosUnit);
-        Native.glBindTexture(GL_TEXTURE_2D_ARRAY, _posTex);
-        Native.glActiveTexture(GL_TEXTURE0 + NrmUnit);
-        Native.glBindTexture(GL_TEXTURE_2D_ARRAY, _nrmTex);
-        Native.glActiveTexture(GL_TEXTURE0 + DugUnit);
-        Native.glBindTexture(GL_TEXTURE_2D_ARRAY, _dugTex);
-        Native.glUniform1i(g.Dug, DugUnit);
-        Native.glActiveTexture(GL_TEXTURE0);
-        _vao.Bind();
-        Native.glBindBuffer(GL_ARRAY_BUFFER, _instVbo);
-        Native.glBufferData(GL_ARRAY_BUFFER, MaxInstances * FloatsPerInstance * sizeof(float), null, GL_DYNAMIC_DRAW); // (orphan: never waits for a frame still drawing from it)
-        fixed (float* p = _inst)
-            Native.glBufferSubData(GL_ARRAY_BUFFER, 0, (nint)_instances * FloatsPerInstance * sizeof(float), p);
-        PerfCounters.Draw(_indexCount * _instances);
-        Enable(GlCapability.CullFace); // (slopes facing away: the rest of the frame draws with it off)
-        Native.glCullFace(GlFace.Back);
-        Native.glDrawElementsInstanced(GL_TRIANGLES, _indexCount, GL_UNSIGNED_INT, (void*)0, _instances);
-        DrawDug(gfx, src.Planet, planes, to, toLocal); // (PlanetEdits.Emit winds every quad to its normal)
-        Native.glDisable(GlCapability.CullFace);
-        DrawCavity(gfx, src.Planet); // a hollow planetoid's cavity (PlanetRendererCavity.cs), after the ground that hides most of it
     }
 
     /// <summary>

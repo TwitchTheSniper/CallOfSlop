@@ -221,6 +221,8 @@ public static partial class ConstructPhysics
                 WakeCheck(c);
             _dyn[i] = !c.Anchored && !c.Asleep && c.CarriedBy == 0 && c.SpaceShip == 0 && c.NudgeBy == 255 && !c.FramePending; // (out of the bubble: posed by its space ship, GameSpaceLaunch.cs; cargo in a frozen volume rides kinematically: ConstructCargo.cs)
             _jact[i] = !c.Asleep && c.MovingJoints > 0 && c.CarriedBy == 0; // (freeform welds are rigid: their parts are hull points)
+            if (_jact[i] && c.SpaceShip != 0 && JointsStill(c))
+                _jact[i] = false; // (a ship out of the bubble is posed awake every tick (SpacePose): its doors and hinges are stepped only while one moves or is driven; F9 2026-11-29: ten moored Zero Day haulers at 0.05 ms a tick each)
             _jrows[i] = _jact[i];
             _invI[i] = _dyn[i] ? c.InvInertiaWorld() : default;
             var weight = g;
@@ -1463,13 +1465,6 @@ public static partial class ConstructPhysics
         return n;
     }
 
-    /// <summary>
-    /// A hauler on the ledger (Game.LedgerCoasting), or what it carries or holds in its frame: posed at its route's pace (140 km/s on a
-    /// leg between planets, 2026-11-29) with nobody near, so a station a kilometre off was a candidate for every piece (130 ms a pair).
-    /// </summary>
-    private static bool OnLedger(ConstructWorld world, Construct c)
-        => c.LedgerCoast || c.CarriedBy != 0 && world.Get(c.CarriedBy) is { LedgerCoast: true } || c.Frame != 0 && world.Get(c.Frame) is { LedgerCoast: true };
-
     /// <summary>Each moving body against every body near it (each pair once).</summary>
     private static void BodyContacts(ConstructWorld world, int n, float dt)
     {
@@ -1497,8 +1492,6 @@ public static partial class ConstructPhysics
                     continue; // (loaded, waiting to be placed by its frame: ConstructFrames.Carry)
                 if (Pass != 3 && (a.LocalStep || b.LocalStep))
                     continue; // (a local island's rider meets its island in its own step, and nothing else is near it: ConstructFramesLocal.cs)
-                if (OnLedger(world, a) || OnLedger(world, b))
-                    continue; // (a hauler on the ledger is posed at its route's pace with nobody near, and meets nothing: Game.SpaceCollide)
                 if (a.Frame == b.Id && a.Asleep || b.Frame == a.Id && b.Asleep)
                 {
                     // Asleep in its frame: carried by it rigidly (ConstructFrames.Carry), so no contact with it; it wakes when the
@@ -2687,6 +2680,23 @@ public static partial class ConstructPhysics
         if (inFrame && FrameOutGrains(c))
             FrameGrainStill(c, ref still2, ref spin2);
         return v.LengthSquared() >= still2 || w.LengthSquared() >= spin2;
+    }
+
+    /// <summary>Every joint still and no motor pushing: the joint half of <see cref="Sleep"/>'s test.</summary>
+    private static bool JointsStill(Construct c)
+    {
+        for (var j = 0; j < c.JointCount; j++)
+        {
+            ref var jt = ref c.Joints[j];
+            if (jt.Freeform)
+                continue;
+            if (!jt.Motorised)
+                return false; // (a free hinge swings with the ship's turns and burns, and is pushed by what hits it: always stepped)
+            var lim = jt.Motorised && jt.Speed > 0 ? Math.Clamp(jt.Speed * 0.5f, 0.005f, 0.05f) : 0.05f;
+            if (!(MathF.Abs(jt.Vel) < lim && (!jt.Motorised || jt.Frozen || MathF.Abs(MotorWant(c, jt)) <= lim && jt.Over <= 1)))
+                return false;
+        }
+        return true;
     }
 
     private static void Sleep(Construct c)

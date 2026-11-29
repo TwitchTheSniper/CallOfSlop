@@ -82,28 +82,47 @@ public sealed partial class Game
         f.AnyoneBusy = SpaceAnyoneBusy();
         if (_opHolds.Count > 0)
             OpeningHoldsTick(Space); // (an opening's company held still: GameSpaceStart.cs)
+        AllocProfile.Mark("space: nav");
         ServerTickNav(Space); // (ships under orders: where their drives point and how hard they push, GameNav.cs)
+        AllocProfile.Mark("space: link routes");
         ServerTickLinkRoutes(Space); // (route ships' legs through space: GameSandboxLinked.cs)
+        AllocProfile.Mark("space: launch before");
         SpaceLaunchBefore(f); // (ships that are constructs: their thrust and turn, GameSpaceLaunch.cs)
+        AllocProfile.Mark("space: station hauls");
         if (ServerTick % World.TickRate == 13)
             StationHaulTick(Space, spread: true); // (stations a world builds and their routes' haulers: GameStationHaulers.cs)
-        StationHaulShips(Space, (int)(ServerTick % World.TickRate)); // (each hauler's leg and trade, once a second, spread over the second's ticks)
+        AllocProfile.Mark("space: hauler ships");
+        StationHaulShips(Space, (int)(ServerTick % World.TickRate)); // (each hauler ship's leg and trade, once a second, spread over the second's ticks)
+        AllocProfile.Mark("space: haul records");
+        RecordsTick(); // (the haulers that are records: their due legs and trades, GameHaulRecords.cs)
+        AllocProfile.Mark("space: haul builds");
         HaulBuildsTick(); // (the haulers and escorts being built, a slice a tick: GameStationHaulBuilds.cs)
+        AllocProfile.Mark("space: haul templates");
+        TemplatesTick(HaulBuildMs); // (a hauler blueprint's copy for its records' trades, a slice a tick)
+        AllocProfile.Mark("space: moorings");
         StationMoorStep(f); // (ships moored at a station's berths go round with it; slow ships in an empty berth are moored: GameStations.cs)
+        AllocProfile.Mark("space: other systems");
         SpaceAwayBefore(Space); // (and those in other systems: GameSpaceJump.cs)
         foreach (var af in Space.Away)
             if (af != null && af.Ships.AnyThrust())
                 f.AnyoneBusy = true; // (a burn this tick is real time wherever it is: its own flight's test only sees its own)
+        AllocProfile.Mark("space: skies");
         SpaceSkies(Space, f); // (where ships stop being ships, so time slows before one gets there: GameSpaceLanding.cs)
         var allowed = Math.Min(NavSpeedCap, Math.Max(1, TimeSpeedMost));
+        AllocProfile.Mark("space: flight tick");
         f.Tick(Math.Min(Space.AwaySpeedLimit, allowed), allowed); // (ships under orders slow it before a burn: GameNavTrip.cs)
         foreach (var af in Space.Away)
             af?.Follow(f.Clock); // (the other systems' ships, on the same galaxy time)
+        AllocProfile.Mark("space: launch after");
         SpaceLaunchAfter(f); // (constructs past the sky's edge become ships; ships pose their constructs or come back in)
+        AllocProfile.Mark("space: jumps");
         SpaceJumpStep(Space); // (jump drives charge and jump; constructs in other systems are posed: GameSpaceJump.cs)
+        AllocProfile.Mark("space: posed cargo");
         ConstructCargo.FollowPosed(Constructs); // (what the posed ships carry, where they now are)
         ConstructFrames.SpaceTimeSpeed = (float)f.Clock.Speed;
+        AllocProfile.Mark("space: frames after");
         ConstructFrames.After(Constructs, posed: true, search: SpaceLaunched > 0); // (loose bodies aboard the posed ships: carried by their new poses, ConstructFrames.cs)
+        AllocProfile.Mark("space: landings");
         SpaceLandingStep(Space, f); // (a ship within another planetoid's sky lands there, everyone aboard: GameSpaceLanding.cs)
         if (f.Clock.Speed != _spaceSentSpeed || SpaceFuelPercent != _spaceSentFuel)
         {

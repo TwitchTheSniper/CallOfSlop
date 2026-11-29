@@ -152,6 +152,13 @@ is in `DesignParts.cs` (the bill of materials):
   frame (performance audit, 2026-11-28: a whole re-bake's 31 MB sent at once made 9-22 ms frames). The bake keeps its sums (67 MB on
   the Zero Day). `--design-check NAME --light-bake` times a bake, then moves three doors and checks the door bakes' grid against a
   whole one, then turns two room switches off and checks again; a window shot waits for one with `wait bake`.
+  The rays and cells are traced on the GPU (2026-11-29, step 4 of the OpenGL 4.6 plan; `Source/Render/ShipLightGpu.cs`): the
+  worker still places the triangles, builds the trees and voxels, floods each lamp (now side by side on the pool) and packs the
+  sums; a compute shader runs `LightOne`'s two passes lamp by lamp within 6 ms of GPU a frame (2 ms took 5-8 s for a whole bake on an RTX 4070 Ti: a slice waits on its slowest thread), the main thread sending its data
+  4 MB a frame, and the sums come back in batches through a mapped buffer. With no context (a headless check) or `--cpu-light-bake`
+  the CPU's tracer runs, and it stays the reference: `--light-bake --gpu` bakes in a hidden window and compares the GPU's whole
+  bake with the CPU's cell by cell (Light Test, a Zero Day copy: the same rays, 0.2% of lit cells a rounding apart, 1 by more than
+  2%); `--bake-budget MS` and `--frame-ms MS` (0: straight on) set the pace.
 - **Room light switches** (Karl, 2026-11-28; `DesignParts.Switches.cs`, `DesignLightSwitches.cs`): each lit room (its ceiling
   strips, its room light bars) gets a light switch on the wall inside its first door, on the latch side 1.25 m up (a room with no
   door: its first wall), and a button by each other door wired into it. The switch is a Toggle, on at the spawn: F flips it, a

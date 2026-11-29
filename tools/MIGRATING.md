@@ -274,3 +274,7 @@ Put an empty file called `portable.txt` next to `CallOfSlop.exe`. The game then 
 - **A save got damaged:** every save keeps its previous version as `NAME.bak`, for example `loadout.txt.bak`, in the same folder. Close the game, delete the damaged file, rename the `.bak` file back to the original name, and start the game again.
 - **Still stuck:** send `callofslop.log` from the game folder. Its `[saves]` lines say which folder the game used and what it copied.
 - **The game crashed:** send `callofslop.log`, `crash.txt`, `breadcrumb.txt` and the newest `crash-NNNN.dmp` from the game folder (on a Mac: `~/Library/Logs/CallOfSlop`). They are logs, not saves: you don't need to copy them to a new build, and they are safe to delete.
+
+### Station haulers are records (2026-11-29)
+
+The stations' haulers and their escorts are no longer saved as ships in a world: each is a record saved with the stations, and a ship is built for it only when you are near. A world saved before this build loads its old haulers as plain parked ships that nothing flies (fly or scrap them as you like), the stations start a new set of haulers, and any consignment that was aboard an old hauler waits at the station it left.

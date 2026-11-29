@@ -484,9 +484,11 @@ public sealed partial class Game
     {
         if (!SandboxOn)
             return;
-        using var perf = Perf.Measure(PerfArea.Zombies);
+        AllocProfile.Mark("spawns: spawner parts");
         SandboxSpawners(now);
+        AllocProfile.Mark("spawns: queued jobs");
         SandboxRunJobs(now);
+        AllocProfile.Mark("spawns: spawned bots gone");
         // Spawned bots never respawn: a while after they die, they go.
         var removed = false;
         for (var id = 1; id < MaxPlayers; id++)
@@ -513,6 +515,9 @@ public sealed partial class Game
             BroadcastRoster();
         }
         // The zombies: the Zombies AI and horde on the stand-in map, then constructs keep them out (and get swiped at).
+        // (only this part is timed as Zombies: the spawners and the queue above are the "Spawn queue, spawners" row's alone)
+        AllocProfile.Mark("spawns: zombies");
+        using var perf = Perf.Measure(PerfArea.Zombies);
         var zLive = Horde.Count > 0 || Crowd.Total > 0;
         if (zLive || _crowdRound != _zFlushRound)
             _zFlushUntil = ServerTick + ZFlushTicks; // (the last zombie gone, or Clear all: the empty crowd still goes out)

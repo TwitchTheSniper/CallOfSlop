@@ -17,14 +17,14 @@ public sealed partial class Game
     {
         public byte Owner, Material;
         public int Units, From, To, At; // stations by index in StationMarkets.All
-        public ushort Ship; // aboard this hauler (0: waiting at At)
+        public uint Carrier; // aboard this hauler's record (0: waiting at At; GameHaulRecords.cs)
         public int Next; // the station it is on its way to aboard Ship
         public long Since; // when it was made (ticks)
         public long Waits; // when it last got off at a station (ticks)
-        public int Route; // the hauler route it rides (with Ship)
+        public int Route; // the hauler route it rides (with Carrier)
     }
 
-    private const int MaxConsignments = 32, ConsignMost = 2000, ConsignLeast = 50, ConsignWaitMost = 2 * 60 * 60 * World.TickRate; // (a consignment waiting longer than two hours of play goes back into its station's stock)
+    private const int MaxConsignments = 1024, ConsignMost = 2000, ConsignLeast = 50, ConsignWaitMost = 2 * 60 * 60 * World.TickRate; // (a consignment waiting longer than two hours of play goes back into its station's stock)
     private const float ConsignFee = 0.05f, ConsignForeign = 2f; // the space's price, a share of the goods' value a hop; another power's route counts this many hops
     private readonly List<Consignment> _consigns = new(MaxConsignments);
     private int[] _routeDist = [], _routeVia = [];
@@ -35,12 +35,12 @@ public sealed partial class Game
         for (var i = _consigns.Count - 1; i >= 0; i--)
         {
             var cn = _consigns[i];
-            if (cn.Ship != 0 && HaulerLost(cn))
+            if (cn.Carrier != 0 && !_recById.ContainsKey(cn.Carrier))
             {
-                Log($"[consign] {cn.Units} {RecyclingTable.Current.NameOf(cn.Material)} for {StationMarkets.All[cn.To].Name} were lost with hauler {cn.Ship}");
+                Log($"[consign] {cn.Units} {RecyclingTable.Current.NameOf(cn.Material)} for {StationMarkets.All[cn.To].Name} were lost with hauler #{cn.Carrier}");
                 _consigns.RemoveAt(i);
             }
-            else if (cn.Ship == 0 && ServerTick - cn.Waits > ConsignWaitMost)
+            else if (cn.Carrier == 0 && EconTick - cn.Waits > ConsignWaitMost)
             {
                 var back = ConsignStock(cn.At, cn.Material, cn.Units);
                 Log($"[consign] {cn.Units} {RecyclingTable.Current.NameOf(cn.Material)} for {StationMarkets.All[cn.To].Name} waited too long at {StationMarkets.All[cn.At].Name}: {back} go back into its stock{(back < cn.Units ? ", the rest is lost (it is full or doesn't trade it)" : "")}");
@@ -95,26 +95,6 @@ public sealed partial class Game
             if (g.Material == mat && g.Sell > 0)
                 return true;
         return false;
-    }
-
-    /// <summary>
-    /// Is the hauler a consignment rides lost? Only where its route's haulers are (they were taken up in this world): a landing leaves them in
-    /// the world behind, and a body of the same id elsewhere is not it. Lost: the route's haulers are here and it is not one of them, or a wreck.
-    /// </summary>
-    private bool HaulerLost(in Consignment cn)
-    {
-        if (_haulAdopt)
-            return false; // (the haulers of a world just loaded aren't taken up yet)
-        var routeHere = false;
-        foreach (var r in _hauls)
-        {
-            if (r.Route != cn.Route)
-                continue;
-            if (r.Ship == cn.Ship)
-                return Constructs.Get(cn.Ship) is not { Wreck: false };
-            routeHere = true;
-        }
-        return routeHere;
     }
 
     /// <summary>Host: <paramref name="units"/> of <paramref name="mat"/> into station <paramref name="def"/>'s stock, up to its most. Returns what went in.</summary>
@@ -183,28 +163,51 @@ public sealed partial class Game
         src.Stock[bestK] -= units;
         if (src.Body != 0)
             StationsVersion++;
-        _consigns.Add(new Consignment { Owner = owner, Material = mat, Units = units, From = best, To = to, At = best, Since = ServerTick, Waits = ServerTick });
+        _consigns.Add(new Consignment { Owner = owner, Material = mat, Units = units, From = best, To = to, At = best, Since = EconTick, Waits = EconTick });
         Log($"[consign] {CrewPowers.Of(owner)?.Name}: {units} {RecyclingTable.Current.NameOf(mat)} from {all[best].Name} to {all[to].Name}, route cost {bestDist} (2 a hop on its own routes, {2 * ConsignForeign:0} on another power's)");
     }
 
     /// <summary>What a station keeps of a good it gives to a consignment: its want of one it uses, a quarter of it (its price's anchor) of one it only sells.</summary>
     private static int Keeps(StationGood g) => g.Use > 0 ? g.Target : g.Target / 4;
 
+    /// <summary>Routing tables by (station, power), each worked out once while the routes stay as they are (<see cref="ConsignGraph"/>).</summary>
+    private readonly Dictionary<int, (int[] Dist, int[] Via)> _routeTables = new();
+    private long _routeGraph = -1;
+
+    /// <summary>Host, once a second: the routes' shape (which run, between which stations); a change drops every routing table.</summary>
+    private void ConsignGraph()
+    {
+        var hs = StationMarkets.Haulers;
+        long hash = hs.Length * 31L + StationMarkets.All.Length;
+        foreach (var h in hs)
+            hash = hash * 1000003L + (h.Count > 0 ? h.From * 4099L + h.To * 7L + CrewPowers.Find(h.Power) : 0);
+        if (hash == _routeGraph)
+            return;
+        _routeGraph = hash;
+        _routeTables.Clear();
+    }
+
     /// <summary>
     /// The routes' distances to station <paramref name="target"/> (<see cref="_routeDist"/>, by station; <see cref="_routeVia"/>: the next
     /// station on the way there), a hop on <paramref name="owner"/>'s own route counting 2 and another power's <see cref="ConsignForeign"/> times
-    /// that. A few stations and routes: worked out only when a consignment is made or moves, never a tick.
+    /// that. Worked out once for a station and a power until the routes change (a consignment is routed again at each hop from the table:
+    /// many consignments and haulers cost a lookup each, not a search).
     /// </summary>
     private void RouteFrom(int target, byte owner)
     {
         var all = StationMarkets.All;
         var n = all.Length;
-        if (_routeDist.Length < n)
-            (_routeDist, _routeVia) = (new int[n], new int[n]); // (grown when stations are made in play: GameStationLife.cs)
+        var key = target * 256 + owner;
+        if (_routeTables.TryGetValue(key, out var t) && t.Dist.Length == n)
+        {
+            (_routeDist, _routeVia) = t;
+            return;
+        }
+        (_routeDist, _routeVia) = (new int[n], new int[n]);
         for (var i = 0; i < n; i++)
             (_routeDist[i], _routeVia[i]) = (int.MaxValue, -1);
         _routeDist[target] = 0;
-        // (Bellman-Ford over the routes: at most a few dozen edges)
+        // (Bellman-Ford over the routes: stations and routes are tens to hundreds, and this runs once a table)
         for (var pass = 0; pass < n; pass++)
         {
             var changed = false;
@@ -218,6 +221,7 @@ public sealed partial class Game
             if (!changed)
                 break;
         }
+        _routeTables[key] = (_routeDist, _routeVia);
 
         bool Relax(int a, int b, int w)
         {
@@ -230,7 +234,7 @@ public sealed partial class Game
     }
 
     /// <summary>Host, a hauler at station <paramref name="def"/> (HaulTrade): consignments aboard it get off here, and those here routed on to <paramref name="next"/> get on.</summary>
-    private void ConsignAtStation(Construct c, int route, StationHaulerDef h, int def, int next)
+    private void ConsignAtStation(uint carrier, int route, StationHaulerDef h, int def, int next)
     {
         if (_consigns.Count == 0)
             return;
@@ -238,15 +242,15 @@ public sealed partial class Game
         for (var i = _consigns.Count - 1; i >= 0; i--)
         {
             var cn = _consigns[i];
-            if (cn.Ship != c.Id || cn.Route != route || cn.Next != def)
+            if (cn.Carrier != carrier || cn.Next != def)
                 continue;
-            cn.Ship = 0;
+            cn.Carrier = 0;
             cn.At = def;
-            cn.Waits = ServerTick;
+            cn.Waits = EconTick;
             if (def == cn.To)
             {
                 var put = ConsignStock(def, cn.Material, cn.Units);
-                Log($"[consign] {cn.Units} {RecyclingTable.Current.NameOf(cn.Material)} from {all[cn.From].Name} delivered to {all[def].Name} after {(ServerTick - cn.Since) / (60.0 * World.TickRate):0} min{(put < cn.Units ? $" ({cn.Units - put} lost: its stock is full)" : "")}");
+                Log($"[consign] {cn.Units} {RecyclingTable.Current.NameOf(cn.Material)} from {all[cn.From].Name} delivered to {all[def].Name} after {(EconTick - cn.Since) / (60.0 * World.TickRate):0} min{(put < cn.Units ? $" ({cn.Units - put} lost: its stock is full)" : "")}");
                 _consigns.RemoveAt(i);
                 continue;
             }
@@ -255,12 +259,12 @@ public sealed partial class Game
         }
         var aboard = 0;
         foreach (var cn in _consigns)
-            aboard += cn.Ship == c.Id && cn.Route == route ? 1 : 0;
+            aboard += cn.Carrier == carrier ? 1 : 0;
         var operatorPower = CrewPowers.Find(h.Power);
         for (var i = 0; i < _consigns.Count; i++)
         {
             var cn = _consigns[i];
-            if (cn.Ship != 0 || cn.At != def)
+            if (cn.Carrier != 0 || cn.At != def)
                 continue;
             RouteFrom(cn.To, cn.Owner); // (routed again at each hop: a route gone quiet is gone round)
             if (_routeVia[def] != next)
@@ -279,12 +283,12 @@ public sealed partial class Game
                     op.Earned += fee;
                 }
             }
-            cn.Ship = c.Id;
+            cn.Carrier = carrier;
             cn.Route = route;
             cn.Next = next;
             _consigns[i] = cn;
             aboard++;
-            Log($"[consign] {cn.Units} {RecyclingTable.Current.NameOf(cn.Material)} for {all[cn.To].Name} go aboard {h.Power} hauler {c.Id} at {all[def].Name}, for {all[next].Name}");
+            Log($"[consign] {cn.Units} {RecyclingTable.Current.NameOf(cn.Material)} for {all[cn.To].Name} go aboard {h.Power} hauler #{carrier} at {all[def].Name}, for {all[next].Name}");
         }
     }
 
@@ -294,12 +298,12 @@ public sealed partial class Game
         w.I32(_consigns.Count);
         foreach (var cn in _consigns)
             w.Str(CrewPowers.Of(cn.Owner)?.Name ?? "").Str(RecyclingTable.Current.NameOf(cn.Material)).I32(cn.Units)
-                .Str(StationMarkets.All[cn.From].Name).Str(StationMarkets.All[cn.To].Name).Str(StationMarkets.All[cn.At].Name).U16(cn.Ship)
-                .Str(cn.Ship != 0 ? StationMarkets.All[cn.Next].Name : "").I32(cn.Route);
+                .Str(StationMarkets.All[cn.From].Name).Str(StationMarkets.All[cn.To].Name).Str(StationMarkets.All[cn.At].Name).U32(cn.Carrier)
+                .Str(cn.Carrier != 0 ? StationMarkets.All[cn.Next].Name : "").I32(cn.Route);
     }
 
     /// <summary>Host, loading: the saved consignments, by name; one whose power, good or stations are gone is dropped with a log line.</summary>
-    private void ConsignRead(SaveReader s)
+    private void ConsignRead(SaveReader s, int v)
     {
         _consigns.Clear();
         if (!s.Has(4))
@@ -310,11 +314,13 @@ public sealed partial class Game
             string owner = s.Str(), mat = s.Str();
             var units = s.I32();
             string from = s.Str(), to = s.Str(), at = s.Str();
-            var ship = s.U16();
+            var ship = v >= 4 ? s.U32() : s.U16(); // (before version 4 a ship id: the ships are records now, so one aboard waits where it left)
+            if (v < 4)
+                ship = 0;
             var next = s.Str();
             var route = s.I32();
             var cn = new Consignment { Owner = CrewPowers.Find(owner), Material = RecyclingTable.Current.IdOf(mat), Units = units, From = StationMarkets.Find(from),
-                To = StationMarkets.Find(to), At = StationMarkets.Find(at), Ship = ship, Next = ship != 0 ? StationMarkets.Find(next) : 0, Since = ServerTick, Waits = ServerTick, Route = route };
+                To = StationMarkets.Find(to), At = StationMarkets.Find(at), Carrier = ship, Next = ship != 0 ? StationMarkets.Find(next) : 0, Since = EconTick, Waits = EconTick, Route = route };
             if (cn.Owner == 0 || cn.Material == 0 || units <= 0 || cn.From < 0 || cn.To < 0 || cn.At < 0 || cn.Next < 0 || ship != 0 && (route < 0 || route >= StationMarkets.Haulers.Length) || _consigns.Count >= MaxConsignments)
             {
                 Log($"[consign] a saved consignment of {units} {mat} for {to} is dropped: its power, good or stations are gone");

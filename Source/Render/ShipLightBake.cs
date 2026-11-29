@@ -165,7 +165,7 @@ public static class ShipLightBake
     public static Task<Result?> Start(Snapshot s, Ship? ship)
     {
         Interlocked.Increment(ref Running);
-        return Task.Run(() =>
+        return Task.Factory.StartNew(() =>
         {
             try
             {
@@ -181,7 +181,7 @@ public static class ShipLightBake
                 Interlocked.Decrement(ref Running);
                 Interlocked.Increment(ref Finished);
             }
-        });
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default); // (a thread of its own: a GPU bake waits on frames for a while, which would hold a pool thread)
     }
 
     /// <summary>Baked ship lighting on (the Video setting; off: design lamps light live, as before the bake, and no grid is kept).</summary>
@@ -283,13 +283,33 @@ public static class ShipLightBake
         (ship.DoorTris, ship.DoorTriCount) = (doors, doorCount);
         var occ = new Occluders(ship.Still, ship.Doors);
         var acc = ship.Sums = new Accum(0, 0, 0, nx, ny, nz);
-        long rays = 0;
-        for (var li = 0; li < ship.Lamps.Length; li++)
+        long rays = -1;
+        string how = "CPU";
+        if (ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, null))
         {
-            if (ship.Eff[li] == Vector3.Zero)
-                continue; // (its room's switch is off)
-            var lamp = ship.Lamps[li] with { Colour = ship.Lamps[li].Colour * ship.Eff[li] };
-            rays += LightOne(lamp, occ, ship.Vox, ship.Vox.Flood(lamp, ++ship.Stamp), lo, cell, 0, 0, 0, nx - 1, ny - 1, nz - 1, acc, 1f);
+            // (the GPU's tracer: ShipLightGpu.cs; the floods here on the pool, every lamp's cells and rays there)
+            var tasks = new List<GpuLamp>();
+            for (var li = 0; li < ship.Lamps.Length; li++)
+                if (ship.Eff[li] != Vector3.Zero)
+                    tasks.Add(new GpuLamp(ship.Lamps[li] with { Colour = ship.Lamps[li].Colour * ship.Eff[li] }, lo, cell, 0, 0, 0, nx - 1, ny - 1, nz - 1));
+            ship.Vox.FloodAll(tasks, new Vector3(float.MaxValue), new Vector3(float.MinValue)); // (no door)
+            var prep = sw.Elapsed.TotalMilliseconds;
+            rays = ShipLightGpu.Run(new ShipLightGpu.Job(s.Name, lo, cell, nx, ny, nz, ship.Still, ship.Doors, null, tasks, acc), out var gpuHow);
+            if (rays >= 0)
+                how = $"GPU ({prep:0} ms floods and setup, {gpuHow})";
+            else
+                acc = ship.Sums = new Accum(0, 0, 0, nx, ny, nz); // (the GPU couldn't: the CPU's tracer, from nothing)
+        }
+        if (rays < 0)
+        {
+            rays = 0;
+            for (var li = 0; li < ship.Lamps.Length; li++)
+            {
+                if (ship.Eff[li] == Vector3.Zero)
+                    continue; // (its room's switch is off)
+                var lamp = ship.Lamps[li] with { Colour = ship.Lamps[li].Colour * ship.Eff[li] };
+                rays += LightOne(lamp, occ, ship.Vox, ship.Vox.Flood(lamp, ++ship.Stamp), lo, cell, 0, 0, 0, nx - 1, ny - 1, nz - 1, acc, 1f);
+            }
         }
         var grid = acc.Pack(nx, ny, nz);
         (grid.Origin, grid.Cell, grid.Lamps, grid.Rays) = (lo, cell, ship.Lamps.Length, rays);
@@ -297,7 +317,7 @@ public static class ShipLightBake
         ship.Grid = grid;
         if (cell > Cell * 1.01f)
             Console.WriteLine($"[shiplight] \"{s.Name}\": its lamps reach {size.X:0}x{size.Y:0}x{size.Z:0} m, past {MaxBricks:N0} bricks of {Cell * 100:0} cm cells: cells of {cell * 100:0.#} cm");
-        Console.WriteLine($"[shiplight] \"{s.Name}\": {ship.Lamps.Length} lamps baked into {grid.Kept:N0} of {grid.BX * grid.BY * grid.BZ:N0} bricks of {Brick}^3 cells of {cell * 100:0.#} cm ({grid.Bytes / 1048576.0:0.0} MB with room for {grid.Slots - grid.Kept:N0} more; {nx}x{ny}x{nz} cells dense would be {(long)nx * ny * nz * 8 / 1048576.0:0} MB), {stillCount + doorCount:N0} triangles, {rays:N0} rays, {grid.Ms:0} ms");
+        Console.WriteLine($"[shiplight] \"{s.Name}\": {ship.Lamps.Length} lamps baked into {grid.Kept:N0} of {grid.BX * grid.BY * grid.BZ:N0} bricks of {Brick}^3 cells of {cell * 100:0.#} cm ({grid.Bytes / 1048576.0:0.0} MB with room for {grid.Slots - grid.Kept:N0} more; {nx}x{ny}x{nz} cells dense would be {(long)nx * ny * nz * 8 / 1048576.0:0} MB), {stillCount + doorCount:N0} triangles, {rays:N0} rays, {grid.Ms:0} ms on the {how}");
         return ship;
     }
 
@@ -337,6 +357,7 @@ public static class ShipLightBake
                 switched++;
         if (moved == 0 && switched == 0)
             return r;
+        ship.Sums.Untouch(); // (the bricks this bake adds to are packed again, no others)
         Vector3 mlo = new(float.MaxValue), mhi = new(float.MinValue), blo = mlo, bhi = mhi;
         var oldDoors = ship.Doors;
         var (oldTris, oldCount) = (ship.DoorTris, ship.DoorTriCount);
@@ -359,6 +380,15 @@ public static class ShipLightBake
             }
             (ship.DoorLo, ship.DoorHi) = (dlo, dhi);
             (ship.Doors, ship.DoorTris, ship.DoorTriCount) = (new Bvh(doors, doorCount), doors, doorCount);
+        }
+        if (ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, oldDoors))
+        {
+            var gr = LocalGpu(ship, s, r, sw, moved, switched, blo, bhi, oldDoors, doors, doorCount);
+            if (gr != null)
+                return gr;
+            // (the GPU couldn't: the voxels hold the doors as they are now, as the CPU's pass below expects them at its start: as they were)
+            if (moved > 0)
+                ship.Vox.Doors(oldTris, oldCount);
         }
         // Each lamp to take off as it was baked and put back as it is now: one whose light gets to a moved door, as it was or is now (its
         // flood reaches a voxel of the door's place: a ray through the door runs through empty voxels from the lamp to it), over the cells
@@ -442,6 +472,16 @@ public static class ShipLightBake
             ship.Eff[li] = s.Eff[li];
         if (work.Count == 0)
             return r; // (no lamp near it)
+        return PackLocal(ship, r, sw, bx0, by0, bz0, bx1, by1, bz1, rlo, rhi, moved, switched, work.Count, maybe.Count, rays, "CPU");
+    }
+
+    /// <summary>A door's or switch's bake, its sums changed: the bricks of cells (<paramref name="bx0"/>.. <paramref name="bx1"/>) packed again, and those that changed named in <paramref name="r"/>.</summary>
+    private static Result PackLocal(Ship ship, Result r, Stopwatch sw, int bx0, int by0, int bz0, int bx1, int by1, int bz1, Vector3 rlo, Vector3 rhi, int moved, int switched, int lit, int maybe, long rays, string how)
+    {
+        var g = ship.Grid;
+        var acc = ship.Sums;
+        var packAt = sw.Elapsed.TotalMilliseconds;
+        var scanned = 0;
         // The bricks it may have changed packed again, and their low neighbours (whose last cells are those bricks' first).
         Span<uint> light = stackalloc uint[Stored * Stored * Stored];
         Span<sbyte> dir = stackalloc sbyte[Stored * Stored * Stored * 4];
@@ -451,6 +491,10 @@ public static class ShipLightBake
             for (var by = Math.Max(0, by0 - 1); by <= Math.Min(g.BY - 1, by1); by++)
                 for (var bx = Math.Max(0, bx0 - 1); bx <= Math.Min(g.BX - 1, bx1); bx++)
                 {
+                    if (!acc.Touched(bx, by, bz) && !acc.Touched(bx + 1, by, bz) && !acc.Touched(bx, by + 1, bz) && !acc.Touched(bx + 1, by + 1, bz)
+                        && !acc.Touched(bx, by, bz + 1) && !acc.Touched(bx + 1, by, bz + 1) && !acc.Touched(bx, by + 1, bz + 1) && !acc.Touched(bx + 1, by + 1, bz + 1))
+                        continue; // (its sums are as they were packed)
+                    scanned++;
                     var any = false;
                     for (var z = 0; z < Stored; z++)
                         for (var y = 0; y < Stored; y++)
@@ -501,9 +545,149 @@ public static class ShipLightBake
         foreach (var f in freed)
             ship.Free.Push(f);
         g.Kept = g.Used - ship.Free.Count;
+        acc.Untouch();
         var sz3 = (rhi - rlo) * g.Cell;
-        Console.WriteLine($"[shiplight] \"{ship.Name}\": {moved} door part(s) moved, {switched} lamps switched: {work.Count} lamps lit again ({maybe.Count} in a door's reach) over {sz3.X:0.#}x{sz3.Y:0.#}x{sz3.Z:0.#} m at most, {r.Slots.Count:N0} bricks written ({g.Kept:N0} kept, room for {g.Slots - g.Kept:N0}), {rays:N0} rays, {sw.Elapsed.TotalMilliseconds:0} ms");
+        Console.WriteLine($"[shiplight] \"{ship.Name}\": {moved} door part(s) moved, {switched} lamps switched: {lit} lamps lit again ({maybe} in a door's reach) over {sz3.X:0.#}x{sz3.Y:0.#}x{sz3.Z:0.#} m at most, {r.Slots.Count:N0} bricks written ({g.Kept:N0} kept, room for {g.Slots - g.Kept:N0}), {rays:N0} rays, {sw.Elapsed.TotalMilliseconds:0} ms on the {how}, {sw.Elapsed.TotalMilliseconds - packAt:0} ms packing {scanned:N0} bricks");
         return r;
+    }
+
+    /// <summary>
+    /// <see cref="Local"/>'s middle on the GPU (ShipLightGpu.cs), the same lamps and cells as the CPU's: each lamp a moved door's box or
+    /// a switch could change flooded on the pool with the doors as they were, then as they are now (the voxels are left so), its light
+    /// as it is now put on and as it was taken off by the GPU's tracer, and what that changed added to the kept sums. Null: the GPU
+    /// couldn't, and nothing was changed but the voxels (the doors now).
+    /// </summary>
+    private static Result? LocalGpu(Ship ship, Snapshot s, Result r, Stopwatch sw, int moved, int switched, Vector3 blo, Vector3 bhi, Bvh oldDoors, float[] doors, int doorCount)
+    {
+        var g = ship.Grid;
+        var door = blo.X <= bhi.X;
+        // Each lamp that may count: one whose reach meets a moved door's box (as the CPU's "maybe"), or whose switch changed.
+        var cand = new List<int>();
+        var isMaybe = new List<bool>();
+        var was = new List<GpuLamp>();
+        var now = new List<GpuLamp>();
+        for (var li = 0; li < ship.Lamps.Length; li++)
+        {
+            var maybe = door && Meets(ship.Lamps[li], blo, bhi, 0f);
+            var sw0 = s.Eff[li] != ship.Eff[li];
+            if (!maybe && !sw0)
+                continue;
+            var l = ship.Lamps[li];
+            int x0, y0, z0, x1, y1, z1;
+            if (sw0)
+            {
+                var a = Vector3.Abs(l.Half) + new Vector3(Range);
+                var lo = (l.At - a - g.Origin) / g.Cell;
+                var hi = (l.At + a - g.Origin) / g.Cell;
+                (x0, y0, z0) = (Math.Max(0, (int)MathF.Floor(lo.X)) & ~1, Math.Max(0, (int)MathF.Floor(lo.Y)) & ~1, Math.Max(0, (int)MathF.Floor(lo.Z)) & ~1);
+                (x1, y1, z1) = (Math.Min(g.NX - 1, (int)hi.X), Math.Min(g.NY - 1, (int)hi.Y), Math.Min(g.NZ - 1, (int)hi.Z));
+            }
+            else
+            {
+                var m = MathF.Sqrt(Range * Range + 4f * l.Half.LengthSquared()) + g.Cell * 2f;
+                var lo = (blo - new Vector3(m) - g.Origin) / g.Cell;
+                var hi = (bhi + new Vector3(m) - g.Origin) / g.Cell;
+                (x0, y0, z0) = (Math.Max(0, (int)MathF.Floor(lo.X)) & ~1, Math.Max(0, (int)MathF.Floor(lo.Y)) & ~1, Math.Max(0, (int)MathF.Floor(lo.Z)) & ~1);
+                (x1, y1, z1) = (Math.Min(g.NX - 1, (int)hi.X), Math.Min(g.NY - 1, (int)hi.Y), Math.Min(g.NZ - 1, (int)hi.Z));
+            }
+            cand.Add(li);
+            isMaybe.Add(maybe);
+            var only = !sw0;
+            was.Add(new GpuLamp(l with { Colour = l.Colour * ship.Eff[li] }, g.Origin, g.Cell, x0, y0, z0, x1, y1, z1) { Neg = true, Only = only, DoorLo = blo, DoorHi = bhi });
+            now.Add(new GpuLamp(l with { Colour = l.Colour * s.Eff[li] }, g.Origin, g.Cell, x0, y0, z0, x1, y1, z1) { Only = only, DoorLo = blo, DoorHi = bhi });
+        }
+        var t0 = sw.Elapsed.TotalMilliseconds;
+        ship.Vox.FloodAll(was, blo, bhi); // (the voxels hold the doors as they were)
+        var t1 = sw.Elapsed.TotalMilliseconds;
+        if (moved > 0)
+            ship.Vox.Doors(doors, doorCount);
+        var t2 = sw.Elapsed.TotalMilliseconds;
+        ship.Vox.FloodAll(now, blo, bhi);
+        var t3 = sw.Elapsed.TotalMilliseconds;
+        // The work, in the CPU's order: the door lamps whose flood gets to a door's box, as it was or is now (their light over the cells a ray
+        // through it can come from), then each switched lamp (over its whole reach); on as it is now, then off as it was baked.
+        var on = new List<GpuLamp>();
+        var off = new List<GpuLamp>();
+        int bx0 = int.MaxValue, by0 = int.MaxValue, bz0 = int.MaxValue, bx1 = -1, by1 = -1, bz1 = -1;
+        Vector3 rlo = new(float.MaxValue), rhi = new(float.MinValue);
+        var maybeCount = isMaybe.Count(m => m);
+        var lit = 0;
+        for (var pass = 0; pass < 2; pass++)
+            for (var k = 0; k < cand.Count; k++)
+            {
+                var li = cand[k];
+                var sw0 = s.Eff[li] != ship.Eff[li];
+                if (sw0 != (pass == 1))
+                    continue;
+                var near = isMaybe[k] && (was[k].ReachedDoor || now[k].ReachedDoor);
+                if (was[k].WorkEmpty || !sw0 && (!near || s.Eff[li] == Vector3.Zero && ship.Eff[li] == Vector3.Zero))
+                    continue;
+                lit++;
+                if (s.Eff[li] != Vector3.Zero && !now[k].Empty)
+                    on.Add(now[k]);
+                if (ship.Eff[li] != Vector3.Zero && !was[k].Empty)
+                {
+                    was[k].Old = moved > 0 && (!sw0 || near); // (the doors as they were; a switched lamp no door could reach: as they are, as the CPU's)
+                    off.Add(was[k]);
+                }
+                var w = was[k];
+                (bx0, by0, bz0) = (Math.Min(bx0, w.CX0 / Brick), Math.Min(by0, w.CY0 / Brick), Math.Min(bz0, w.CZ0 / Brick));
+                (bx1, by1, bz1) = (Math.Max(bx1, (w.CX1 + 1) / Brick), Math.Max(by1, (w.CY1 + 1) / Brick), Math.Max(bz1, (w.CZ1 + 1) / Brick));
+                (rlo, rhi) = (Vector3.Min(rlo, new Vector3(w.CX0, w.CY0, w.CZ0)), Vector3.Max(rhi, new Vector3(w.CX1 + 1, w.CY1 + 1, w.CZ1 + 1)));
+            }
+        on.AddRange(off);
+        long rays = 0;
+        var how = "GPU";
+        if (on.Count > 0)
+        {
+            rays = ShipLightGpu.Run(new ShipLightGpu.Job(ship.Name, g.Origin, g.Cell, g.NX, g.NY, g.NZ, ship.Still, ship.Doors, moved > 0 ? oldDoors : null, on, ship.Sums), out var gpuHow);
+            if (rays < 0)
+            {
+                if (gpuHow != "untouched")
+                {
+                    r.NeedFull = true; // (part of its light is in the sums: all again)
+                    return r;
+                }
+                return null;
+            }
+            how = $"GPU ({t0:0} ms to place the doors, {t1 - t0 + t3 - t2:0} ms for {cand.Count * 2} floods, {t2 - t1:0} ms to lay the doors' voxels, {gpuHow})";
+        }
+        for (var li = 0; li < ship.Lamps.Length; li++)
+            ship.Eff[li] = s.Eff[li];
+        if (lit == 0)
+            return r; // (no lamp near it)
+        return PackLocal(ship, r, sw, bx0, by0, bz0, bx1, by1, bz1, rlo, rhi, moved, switched, lit, maybeCount, rays, how);
+    }
+
+    /// <summary>
+    /// One lamp's pass for the GPU's tracer (ShipLightGpu.cs): its light (the colour its switch gives it), the cells it lights as
+    /// <see cref="LightOne"/> takes them (the box <c>CX0..CX1</c> asked for, cut to its reach, from an even cell: <c>X0..X1</c>, and
+    /// the coarse lattice's <c>NX x NY x NZ</c>), taken off (<see cref="Neg"/>), only where a ray can cross the door's box (<see cref="Only"/>),
+    /// past the doors as they were (<see cref="Old"/>). <see cref="Voxels.FloodAll"/> fills <see cref="List"/>: the voxels of its coarse
+    /// box its flood reaches (i | j &lt;&lt; 10 | k &lt;&lt; 20), and whether it reached the door's box.
+    /// </summary>
+    internal sealed class GpuLamp
+    {
+        public readonly Lamp L;
+        public readonly int CX0, CY0, CZ0, CX1, CY1, CZ1, X0, Y0, Z0, X1, Y1, Z1, NX, NY, NZ;
+        public readonly bool Empty, WorkEmpty;
+        public bool Neg, Only, Old, ReachedDoor;
+        public Vector3 DoorLo, DoorHi;
+        public uint[] List = [];
+
+        public GpuLamp(Lamp l, Vector3 origin, float cell, int cx0, int cy0, int cz0, int cx1, int cy1, int cz1)
+        {
+            L = l;
+            (CX0, CY0, CZ0, CX1, CY1, CZ1) = (cx0, cy0, cz0, cx1, cy1, cz1);
+            var a = Vector3.Abs(l.Half) + new Vector3(Range);
+            int x0 = Math.Max(cx0, (int)((l.At.X - a.X - origin.X) / cell)), x1 = Math.Min(cx1, (int)((l.At.X + a.X - origin.X) / cell));
+            int y0 = Math.Max(cy0, (int)((l.At.Y - a.Y - origin.Y) / cell)), y1 = Math.Min(cy1, (int)((l.At.Y + a.Y - origin.Y) / cell));
+            int z0 = Math.Max(cz0, (int)((l.At.Z - a.Z - origin.Z) / cell)), z1 = Math.Min(cz1, (int)((l.At.Z + a.Z - origin.Z) / cell));
+            WorkEmpty = cx0 > cx1 || cy0 > cy1 || cz0 > cz1;
+            Empty = x0 > x1 || y0 > y1 || z0 > z1 || WorkEmpty;
+            (X0, Y0, Z0, X1, Y1, Z1) = (x0 & ~1, y0 & ~1, z0 & ~1, x1, y1, z1);
+            (NX, NY, NZ) = Empty ? (0, 0, 0) : ((x1 - X0) / 2 + 2, (y1 - Y0) / 2 + 2, (z1 - Z0) / 2 + 2);
+        }
     }
 
     /// <summary>Does lamp <paramref name="l"/>'s reach (plus <paramref name="more"/>) meet the box?</summary>
@@ -590,12 +774,20 @@ public static class ShipLightBake
         private readonly int _bx = (nx + Brick - 1) / Brick, _by = (ny + Brick - 1) / Brick, _bz = (nz + Brick - 1) / Brick;
         private readonly float[]?[] _b = new float[]?[(long)((nx + Brick - 1) / Brick) * ((ny + Brick - 1) / Brick) * ((nz + Brick - 1) / Brick)];
         private const int Per = Brick * Brick * Brick;
+        private readonly byte[] _touched = new byte[(long)((nx + Brick - 1) / Brick) * ((ny + Brick - 1) / Brick) * ((nz + Brick - 1) / Brick)];
+
+        /// <summary>Whether brick (<paramref name="bx"/>, <paramref name="by"/>, <paramref name="bz"/>)'s sums were added to since <see cref="Untouch"/> (past the grid: no).</summary>
+        public bool Touched(int bx, int by, int bz) =>
+            (uint)bx < (uint)_bx && (uint)by < (uint)_by && (uint)bz < (uint)_bz && _touched[(bz * _by + by) * _bx + bx] != 0;
+
+        public void Untouch() => Array.Clear(_touched);
 
         public void Add(int x, int y, int z, Vector3 col, Vector3 dir)
         {
             (x, y, z) = (x - ox, y - oy, z - oz);
             var bi = ((z / Brick) * _by + y / Brick) * _bx + x / Brick;
             var a = _b[bi] ?? Make(bi);
+            _touched[bi] = 1;
             var o = (((z % Brick) * Brick + y % Brick) * Brick + x % Brick) * 6;
             var lum = col.X + col.Y + col.Z;
             a[o] += col.X;
@@ -604,6 +796,23 @@ public static class ShipLightBake
             a[o + 3] += dir.X * lum;
             a[o + 4] += dir.Y * lum;
             a[o + 5] += dir.Z * lum;
+        }
+
+        /// <summary>Brick <paramref name="bi"/>'s six sums a cell (its cells in this order) added to it, made when there is anything to add (the GPU's tracer: ShipLightGpu.cs).</summary>
+        public void AddBrick(int bi, ReadOnlySpan<float> sums)
+        {
+            var a = _b[bi];
+            if (a == null)
+            {
+                if (!sums.ContainsAnyExcept(0f))
+                    return;
+                a = Make(bi);
+            }
+            else if (!sums.ContainsAnyExcept(0f))
+                return; // (nothing to add: it packs as it did)
+            _touched[bi] = 1;
+            for (var i = 0; i < a.Length; i++)
+                a[i] += sums[i];
         }
 
         private float[] Make(int bi)
@@ -677,7 +886,7 @@ public static class ShipLightBake
     /// <summary>What stands in a ray's way: the still parts' tree and the doors' as they are now.</summary>
     internal readonly struct Occluders(Bvh still, Bvh doors)
     {
-        public bool Blocked(Vector3 from, Vector3 to) => still.Blocked(from, to) || doors.Blocked(from, to);
+        public bool Blocked(Vector3 from, Vector3 to) => doors.Blocked(from, to) || still.Blocked(from, to); // (the doors' small tree first: a door's bake's rays mostly cross a door)
     }
 
     /// <summary>
@@ -994,6 +1203,140 @@ public static class ShipLightBake
 
         public bool Reached(int x, int y, int z, int stamp) => (uint)x < (uint)_nx && (uint)y < (uint)_ny && (uint)z < (uint)_nz && _reach[(z * _ny + y) * _nx + x] == stamp;
 
+        /// <summary>One worker's flood scratch for <see cref="FloodAll"/>: a stamp per voxel of a lamp's region, the queue and what was marked.</summary>
+        private sealed class Scratch
+        {
+            public int[] Mark = [];
+            public int Stamp;
+            public int[] Queue = ArrayPool<int>.Shared.Rent(4096);
+            public readonly List<uint> List = [];
+        }
+
+        /// <summary>
+        /// Each lamp's flood (<see cref="Flood"/>'s, voxel for voxel) on the pool, each in its own scratch over the voxels its flood can
+        /// get to: the voxels of its coarse box it reaches into its list (z, then y, then x), and whether it reached the box
+        /// <paramref name="doorLo"/>..<paramref name="doorHi"/> (as <see cref="ReachedAny"/>; none when that box is empty). The voxels aren't changed.
+        /// </summary>
+        public void FloodAll(List<GpuLamp> lamps, Vector3 doorLo, Vector3 doorHi)
+        {
+            var door = doorLo.X <= doorHi.X;
+            Parallel.For(0, lamps.Count, () => new Scratch(), (t, _, sc) =>
+            {
+                var g = lamps[t];
+                if (!g.Empty || door)
+                    FloodInto(g, sc, door, doorLo, doorHi);
+                return sc;
+            }, sc =>
+            {
+                if (sc.Mark.Length > 0)
+                    ArrayPool<int>.Shared.Return(sc.Mark);
+                ArrayPool<int>.Shared.Return(sc.Queue);
+            });
+        }
+
+        private void FloodInto(GpuLamp g, Scratch sc, bool door, Vector3 doorLo, Vector3 doorHi)
+        {
+            var lamp = g.L;
+            var far = Range + _v * 1.8f;
+            var a = Vector3.Abs(lamp.Half) + new Vector3(far + _v);
+            var lo = (lamp.At - a - _origin) / _v;
+            var hi = (lamp.At + a - _origin) / _v;
+            int rx0 = Math.Clamp((int)MathF.Floor(lo.X), 0, _nx - 1), ry0 = Math.Clamp((int)MathF.Floor(lo.Y), 0, _ny - 1), rz0 = Math.Clamp((int)MathF.Floor(lo.Z), 0, _nz - 1);
+            int rx1 = Math.Clamp((int)MathF.Floor(hi.X), 0, _nx - 1), ry1 = Math.Clamp((int)MathF.Floor(hi.Y), 0, _ny - 1), rz1 = Math.Clamp((int)MathF.Floor(hi.Z), 0, _nz - 1);
+            int rw = rx1 - rx0 + 1, rh = ry1 - ry0 + 1, rd = rz1 - rz0 + 1;
+            var size = rw * rh * rd;
+            if (sc.Mark.Length < size)
+            {
+                if (sc.Mark.Length > 0)
+                    ArrayPool<int>.Shared.Return(sc.Mark);
+                sc.Mark = ArrayPool<int>.Shared.Rent(size); // (pooled, as LightOne's: a lamp's is 1-3 MB)
+                Array.Clear(sc.Mark);
+                sc.Stamp = 0;
+            }
+            var stamp = ++sc.Stamp;
+            var mark = sc.Mark;
+            int head = 0, tail = 0;
+            var len = lamp.Half.Length() * 2f;
+            var steps = Math.Max(1, (int)MathF.Ceiling(len / (_v * 0.5f)));
+            for (var s = 0; s <= steps; s++)
+            {
+                var p = lamp.At + lamp.Half * (2f * s / steps - 1f) + lamp.Face * 0.05f;
+                var q = (p - _origin) / _v;
+                Visit((int)MathF.Floor(q.X), (int)MathF.Floor(q.Y), (int)MathF.Floor(q.Z), true);
+            }
+            while (head < tail)
+            {
+                var i = sc.Queue[head++];
+                int x = i % _nx, y = i / _nx % _ny, z = i / (_nx * _ny);
+                Visit(x + 1, y, z, false);
+                Visit(x - 1, y, z, false);
+                Visit(x, y + 1, z, false);
+                Visit(x, y - 1, z, false);
+                Visit(x, y, z + 1, false);
+                Visit(x, y, z - 1, false);
+            }
+            // What it reached: the voxels of the lamp's coarse box (in z, y, x order), and the door's box (grown by a voxel, as ReachedAny).
+            var reached = false;
+            if (door)
+            {
+                var da = (doorLo - _origin) / _v;
+                var db = (doorHi - _origin) / _v;
+                int dx0 = Math.Max(rx0, (int)MathF.Floor(da.X) - 1), dy0 = Math.Max(ry0, (int)MathF.Floor(da.Y) - 1), dz0 = Math.Max(rz0, (int)MathF.Floor(da.Z) - 1);
+                int dx1 = Math.Min(rx1, (int)db.X + 1), dy1 = Math.Min(ry1, (int)db.Y + 1), dz1 = Math.Min(rz1, (int)db.Z + 1);
+                for (var z = dz0; z <= dz1 && !reached; z++)
+                    for (var y = dy0; y <= dy1 && !reached; y++)
+                        for (var x = dx0; x <= dx1; x++)
+                            if (mark[((z - rz0) * rh + y - ry0) * rw + x - rx0] == stamp)
+                            {
+                                reached = true;
+                                break;
+                            }
+            }
+            g.ReachedDoor = reached;
+            if (g.Empty)
+                return;
+            int vx0 = g.X0 >> 1, vy0 = g.Y0 >> 1, vz0 = g.Z0 >> 1;
+            int bx0 = Math.Max(rx0, vx0), by0 = Math.Max(ry0, vy0), bz0 = Math.Max(rz0, vz0);
+            int bx1 = Math.Min(rx1, vx0 + g.NX - 1), by1 = Math.Min(ry1, vy0 + g.NY - 1), bz1 = Math.Min(rz1, vz0 + g.NZ - 1);
+            var list = sc.List;
+            list.Clear();
+            for (var z = bz0; z <= bz1; z++)
+                for (var y = by0; y <= by1; y++)
+                {
+                    var row = ((z - rz0) * rh + y - ry0) * rw - rx0;
+                    for (var x = bx0; x <= bx1; x++)
+                        if (mark[row + x] == stamp)
+                            list.Add((uint)(x - vx0) | (uint)(y - vy0) << 10 | (uint)(z - vz0) << 20);
+                }
+            g.List = [.. list];
+
+            void Visit(int x, int y, int z, bool seed)
+            {
+                if ((uint)x >= (uint)_nx || (uint)y >= (uint)_ny || (uint)z >= (uint)_nz)
+                    return;
+                int lx = x - rx0, ly = y - ry0, lz = z - rz0;
+                if ((uint)lx >= (uint)rw || (uint)ly >= (uint)rh || (uint)lz >= (uint)rd)
+                    return; // (past its range: Flood's range test would refuse it too)
+                var li = (lz * rh + ly) * rw + lx;
+                if (mark[li] == stamp)
+                    return;
+                if (!seed && !Reaches(lamp, _origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * _v, far - Range))
+                    return;
+                mark[li] = stamp;
+                var i = (z * _ny + y) * _nx + x;
+                if (_solid[i] && !seed)
+                    return; // (a surface: lit on the side it was come to from, not gone through)
+                if (tail == sc.Queue.Length)
+                {
+                    var q = ArrayPool<int>.Shared.Rent(tail * 2);
+                    Array.Copy(sc.Queue, q, tail);
+                    ArrayPool<int>.Shared.Return(sc.Queue);
+                    sc.Queue = q;
+                }
+                sc.Queue[tail++] = i;
+            }
+        }
+
         /// <summary>Floods from <paramref name="lamp"/>'s line, marking what it reaches with <paramref name="stamp"/>; returns the stamp.</summary>
         public int Flood(Lamp lamp, int stamp)
         {
@@ -1048,6 +1391,44 @@ public static class ShipLightBake
         private int _nodes;
         private readonly int _count;
 
+        /// <summary>Its triangles, its nodes and its deepest leaf's depth (the GPU's tracer keeps a stack of 64).</summary>
+        public int Count => _count;
+        public int Nodes => _nodes;
+        public int Depth { get; private set; }
+
+        /// <summary>
+        /// The tree as the GPU's tracer reads it (ShipLightGpu.cs): each node 8 words from <paramref name="nodeAt"/> (its box's low corner
+        /// and its first triangle or right child, its high corner and its count, 0 inner), each triangle 12 from <paramref name="triAt"/> (three corners, each a vec4).
+        /// </summary>
+        public uint[] GpuWords()
+        {
+            if (_words != null)
+                return _words;
+            var w = new uint[Math.Max(1, _nodes * 8 + _count * 12)];
+            Write(w, 0, w, _nodes * 8);
+            return _words = w;
+        }
+
+        private uint[]? _words; // (kept: the still tree's goes to the GPU's tracer for every bake of its body; a quarter of the tree's size again)
+
+        public void Write(uint[] nodes, int nodeAt, uint[] tris, int triAt)
+        {
+            for (var n = 0; n < _nodes; n++)
+            {
+                var o = nodeAt + n * 8;
+                for (var k = 0; k < 3; k++)
+                {
+                    nodes[o + k] = BitConverter.SingleToUInt32Bits(_box[n * 6 + k]);
+                    nodes[o + 4 + k] = BitConverter.SingleToUInt32Bits(_box[n * 6 + 3 + k]);
+                }
+                (nodes[o + 3], nodes[o + 7]) = ((uint)_a[n], (uint)_n[n]);
+            }
+            for (var t = 0; t < _count; t++)
+                for (var v = 0; v < 3; v++)
+                    for (var k = 0; k < 3; k++)
+                        tris[triAt + t * 12 + v * 4 + k] = BitConverter.SingleToUInt32Bits(_t[t * 9 + v * 3 + k]);
+        }
+
         public Bvh(float[] tris, int count)
         {
             _count = count;
@@ -1062,15 +1443,16 @@ public static class ShipLightBake
             _box = new float[max * 6];
             _a = new int[max];
             _n = new int[max];
-            Build(tris, idx, cen, 0, count);
+            Build(tris, idx, cen, 0, count, 1);
             _t = new float[count * 9];
             for (var i = 0; i < count; i++)
                 Array.Copy(tris, idx[i] * 9, _t, i * 9, 9);
         }
 
-        private int Build(float[] tris, int[] idx, Vector3[] cen, int start, int count)
+        private int Build(float[] tris, int[] idx, Vector3[] cen, int start, int count, int depth)
         {
             var node = _nodes++;
+            Depth = Math.Max(Depth, depth);
             Vector3 lo = new(float.MaxValue), hi = new(float.MinValue), clo = new(float.MaxValue), chi = new(float.MinValue);
             for (var i = start; i < start + count; i++)
             {
@@ -1163,8 +1545,8 @@ public static class ShipLightBake
             var left = i0 - start;
             if (left == 0 || left == count)
                 left = count / 2; // (all on one side of the middle: split by order)
-            Build(tris, idx, cen, start, left);
-            _a[node] = Build(tris, idx, cen, start + left, count - left);
+            Build(tris, idx, cen, start, left, depth + 1);
+            _a[node] = Build(tris, idx, cen, start + left, count - left, depth + 1);
             _n[node] = 0;
             return node;
         }
