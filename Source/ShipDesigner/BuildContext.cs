@@ -24,6 +24,11 @@ public sealed class BuildContext
     /// rooms are plain holograms with no shell or interior. Set by the session's "view" op and kept until it is set again.</summary>
     public (int Room, bool Connected)? RoomView;
 
+    /// <summary>Plan view (the Plan tab, Karl 2026-11-28): the deck looked down on. Every room on it (or running through it) gets its shell
+    /// and interior as Room view's does, the hull and pieces stay, and the scene's "plan" says where the page cuts away what is above.
+    /// Null: off. Set by the session's "view" op (which clears <see cref="RoomView"/>) and kept until it is set again.</summary>
+    public int? Plan;
+
     /// <summary>The last body whose cladding hit the cap (its name), for the page's log; empty when none did.</summary>
     public string CladCapped = "";
 

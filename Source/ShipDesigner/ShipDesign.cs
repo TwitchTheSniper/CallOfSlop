@@ -432,7 +432,22 @@ public sealed class Piece
     public double ArmFollow = 1; // 1: it follows the hull's shape; 0: flat
     public int ArmButton; // the utilities console button that works it (1-8; 0: none, F on the plate only)
 
-    public JsonObject ToJson() => DesignArmour.Write(this, DesignRecess.Write(this, DesignLightBars.Write(this, DesignRamp.Write(this, DesignSeats.Write(this, DesignFittings.Write(this, DesignHangar.Write(this, new()
+    /// <summary>
+    /// A seat or an interior piece placed in the Plan tab (Karl, 2026-11-28): the world point on its room's floor it was put at, which
+    /// <see cref="DesignSeats.PlaceOf"/> reads in place of the skin point (so it stands anywhere on the floor, not only at the wall nearest the
+    /// skin). Null for one dropped on the skin, as before. Written only when set, so older pieces' files and keys are unchanged.
+    /// </summary>
+    public double[]? At;
+
+    public JsonObject ToJson()
+    {
+        var o = Write();
+        if (At is { Length: 3 } a)
+            o["at"] = new JsonArray(ShipDesign.R(a[0]), ShipDesign.R(a[1]), ShipDesign.R(a[2]));
+        return o;
+    }
+
+    private JsonObject Write() => DesignArmour.Write(this, DesignRecess.Write(this, DesignLightBars.Write(this, DesignRamp.Write(this, DesignSeats.Write(this, DesignFittings.Write(this, DesignHangar.Write(this, new()
     {
         ["kind"] = Kind, ["surface"] = Surface, ["z"] = ShipDesign.R(Z), ["t"] = ShipDesign.R4(T), ["u"] = ShipDesign.R(U), ["v"] = ShipDesign.R(V),
         ["side"] = Side, ["copy"] = Copy, ["mirror"] = Mirror, ["pair"] = Pair, ["size"] = ShipDesign.R(Size), ["recess"] = ShipDesign.R(Recess), ["clad"] = ShipDesign.R(Clad), ["turn"] = ShipDesign.R(Turn), ["room"] = Room,
@@ -446,6 +461,8 @@ public sealed class Piece
         var p = DesignArmour.Read(o, DesignRecess.Read(o, DesignLightBars.Read(o, DesignRamp.Read(o, DesignSeats.Read(o, DesignFittings.Read(o, DesignHangar.Read(o, Read(o, id))))))));
         if ((string?)o["fit"] is { } fit && PieceWeapons.Fits(p.Kind, fit))
             p.Fit = fit;
+        if (o["at"] is JsonArray { Count: 3 } at && DesignSeats.Placeable(p.Kind))
+            p.At = [ShipDesign.F(at[0], 0), ShipDesign.F(at[1], 0), ShipDesign.F(at[2], 0)];
         PieceWeapons.Init(p);
         return p;
     }

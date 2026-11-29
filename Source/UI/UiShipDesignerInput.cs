@@ -100,7 +100,7 @@ public sealed partial class Ui
         var b = Vector4.Transform(new Vector4(nx, ny, 1, 1), inv);
         var p0 = new Vector3(a.X, a.Y, a.Z) / a.W;
         var p1 = new Vector3(b.X, b.Y, b.Z) / b.W;
-        return (_camPos, Vector3.Normalize(p1 - p0));
+        return (Plan ? p0 : _camPos, Vector3.Normalize(p1 - p0)); // (Plan's camera is orthographic: each pixel's ray starts at its own point)
     }
 
     private float2? ToScreen(Vector3 p)
@@ -127,6 +127,8 @@ public sealed partial class Ui
         var aspect = MathF.Max(1, max.X - min.X) / MathF.Max(1, max.Y - min.Y);
         _sdView = Matrix4x4.CreateLookAt(_camPos, _camTarget, Vector3.UnitY);
         _sdProj = Matrix4x4.CreatePerspectiveFieldOfView(Fov, aspect, 0.1f, 2000f);
+        if (Plan)
+            PlanCamera(aspect);
         if (_sdFramePending && _sdLoaded)
         {
             _sdFramePending = false;
@@ -137,7 +139,13 @@ public sealed partial class Ui
 
         // The view toggles over the yard's corner.
         ImGui.SetCursorScreenPos(min + new float2(10 * _scale, 10 * _scale));
-        if (ImGui.Button("Frame ship##sdv"u8))
+        if (Plan)
+        {
+            // (Plan's own toggles are on the left: the 3D view's don't apply)
+            if (ImGui.Button("Fit the deck##sdv"u8))
+                FramePlan();
+        }
+        else if (ImGui.Button("Frame ship##sdv"u8))
             FrameShip();
         ImGui.SameLine();
         void Toggle(string label, ref bool v)
@@ -149,15 +157,19 @@ public sealed partial class Ui
             }
             ImGui.SameLine();
         }
-        Toggle("X-ray hull##sdv", ref _vXray);
-        Toggle("Rooms##sdv", ref _vRooms);
-        Toggle("Socket links##sdv", ref _vLinks);
-        Toggle("Person##sdv", ref _vPerson);
-        Toggle("Hull shown##sdv", ref _vHull);
-        Toggle("Parts shown##sdv", ref _vParts);
+        if (!Plan)
+        {
+            Toggle("X-ray hull##sdv", ref _vXray);
+            Toggle("Rooms##sdv", ref _vRooms);
+            Toggle("Socket links##sdv", ref _vLinks);
+            Toggle("Person##sdv", ref _vPerson);
+            Toggle("Hull shown##sdv", ref _vHull);
+            Toggle("Parts shown##sdv", ref _vParts);
+        }
         ImGui.NewLine();
 
         var dl = ImGui.GetWindowDrawList();
+        PlanLabels(dl);
         if (_sdTip.Length > 0)
         {
             var tp = new float2(min.X + 12 * _scale, max.Y - 30 * _scale);
@@ -186,7 +198,9 @@ public sealed partial class Ui
         GizmoFrame(mouse, free);
         HandlesHover(mouse, free && _gizmoHover < 0 && _gizmoAxis < 0);
         var wheel = SdWheelFrame(io, mouse); // (the quick wheel holds the mouse while open)
-        if (free && _gizmoAxis < 0 && !wheel)
+        if (Plan)
+            PlanMouse(io, mouse, free && !wheel);
+        else if (free && _gizmoAxis < 0 && !wheel)
         {
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && _paletteDrag == null)
             {
@@ -284,12 +298,15 @@ public sealed partial class Ui
             Keys(io);
 
         _sdView = Matrix4x4.CreateLookAt(_camPos, _camTarget, Vector3.UnitY);
+        if (Plan)
+            PlanCamera(MathF.Max(1, max.X - min.X) / MathF.Max(1, max.Y - min.Y));
         var objs = new List<DesignObj>(_sdObjs.Count + _sdPreview.Count + 8);
         objs.AddRange(_sdObjs);
         objs.AddRange(_sdPreview);
         objs.AddRange(GizmoObjs());
-        objs.AddRange(HandleObjs());
-        ShipYardFrame = new ShipDesignerFrame(min, max, objs, _sdView, _sdProj, _camPos);
+        if (!Plan)
+            objs.AddRange(HandleObjs());
+        ShipYardFrame = new ShipDesignerFrame(min, max, objs, _sdView, _sdProj, Plan ? PlanEye : _camPos);
         SdWheelDraw();
     }
 
@@ -574,7 +591,7 @@ public sealed partial class Ui
             Toast($"{kind} fitted: it cuts the hull there and opens into the room.", true);
             return;
         }
-        if (Inside && _placingRiser is { } pr)
+        if ((Inside || Plan) && _placingRiser is { } pr)
         {
             var rm = ById(Arr(S, "rooms"), pr.Room);
             _placingRiser = null;
@@ -603,7 +620,7 @@ public sealed partial class Ui
             Toast($"{pr.Kind} from deck {from + 1} to deck {to + 1}{(Found(rm) ? ", from " + RoomName(rm) : "")}. Pick its decks on the right to run it farther.", true);
             return;
         }
-        if (_sdMode == "connectors")
+        if (_sdMode == "connectors" || Plan) // (the Plan tab sends its door clicks here: PlanPick)
         {
             // Doors and ladders win over the rooms round them (a room's walls are in front of its doors from most angles).
             var h = By("door") ?? By("riser") ?? By("room");
@@ -761,38 +778,50 @@ public sealed partial class Ui
             }
             if (r is { } rh)
             {
-                Select("room", rh.O.Pick!.Id);
-                var room = ById(Arr(S, "rooms"), rh.O.Pick.Id);
-                var at = DeckPoint(m);
-                var hp = rh.Point;
-                (double X, double Z) onPlan = Stacked ? (hp.X, hp.Y) : (hp.X, hp.Z);
-                // Its top grabbed: drag up or down to set its height (it can rise through the decks above).
-                var bx = Nums(Get(room, "box"));
-                var onTop = Stacked ? Math.Abs(hp.Z - bx[4]) < 0.12 : Math.Abs(hp.Y - bx[3]) < 0.12;
-                if (onTop)
-                {
-                    _drag = new SdDrag { What = "roomTop", Id = I(room, "id"), H0 = D(room, "height"), At = hp, X0 = m.X, Y0 = m.Y };
-                    _dragFirst = true;
-                    return;
-                }
-                _drag = new SdDrag
-                {
-                    What = "room", Id = I(room, "id"), Rx0 = D(room, "x0"), Rx1 = D(room, "x1"), Rz0 = D(room, "z0"), Rz1 = D(room, "z1"),
-                    Start = at, X0 = m.X, Y0 = m.Y, Edges = EdgesNear(room, onPlan, rh),
-                };
-                _dragFirst = true;
+                RoomGrab(rh, m);
                 return;
             }
             if (shift || _drawing)
             {
-                var at = DeckPoint(m);
-                if (at == null)
-                    return;
-                _drag = new SdDrag { What = "draw", Start = at, X0 = m.X, Y0 = m.Y };
+                RoomDraw(m);
                 return;
             }
             Select(null, 0);
         }
+    }
+
+    /// <summary>A room pressed on (Interior, Plan): picked, and dragged to move it, or by an edge or a corner to size it, or by its top for its height.</summary>
+    private void RoomGrab(Hit rh, float2 m)
+    {
+        Select("room", rh.O.Pick!.Id);
+        var room = ById(Arr(S, "rooms"), rh.O.Pick.Id);
+        var at = DeckPoint(m);
+        var hp = rh.Point;
+        (double X, double Z) onPlan = Stacked ? (hp.X, hp.Y) : (hp.X, hp.Z);
+        // Its top grabbed: drag up or down to set its height (it can rise through the decks above).
+        var bx = Nums(Get(room, "box"));
+        var onTop = !Plan && (Stacked ? Math.Abs(hp.Z - bx[4]) < 0.12 : Math.Abs(hp.Y - bx[3]) < 0.12);
+        if (onTop)
+        {
+            _drag = new SdDrag { What = "roomTop", Id = I(room, "id"), H0 = D(room, "height"), At = hp, X0 = m.X, Y0 = m.Y };
+            _dragFirst = true;
+            return;
+        }
+        _drag = new SdDrag
+        {
+            What = "room", Id = I(room, "id"), Rx0 = D(room, "x0"), Rx1 = D(room, "x1"), Rz0 = D(room, "z0"), Rz1 = D(room, "z1"),
+            Start = at, X0 = m.X, Y0 = m.Y, Edges = EdgesNear(room, onPlan, rh),
+        };
+        _dragFirst = true;
+    }
+
+    /// <summary>A new room drawn by dragging on the deck (Interior with Draw rooms on or Shift, Plan with Shift).</summary>
+    private void RoomDraw(float2 m)
+    {
+        var at = DeckPoint(m);
+        if (at == null)
+            return;
+        _drag = new SdDrag { What = "draw", Start = at, X0 = m.X, Y0 = m.Y };
     }
 
     /// <summary>
@@ -1081,6 +1110,11 @@ public sealed partial class Ui
         var p = _paletteDrag!;
         if (!inYard)
             return;
+        if (Plan)
+        {
+            PlanPaletteMove(m);
+            return;
+        }
         var hit = HullHit(m);
         if (hit is not { } hv)
         {
@@ -1226,6 +1260,10 @@ public sealed partial class Ui
             _clip = (_selKind, _selId, false);
             Paste();
         }
+        else if (Plan && (P(ImGuiKey.PageUp) || P(ImGuiKey.PageDown)))
+            SetPlanDeck(NextDeck(P(ImGuiKey.PageUp) ? 1 : -1));
+        else if (Plan && !ctrl && P(ImGuiKey.R))
+            PlanTurn(io.KeyShift ? 15 : 90);
         else if (P(ImGuiKey.Delete) || P(ImGuiKey.Backspace))
         {
             var op = _selKind switch

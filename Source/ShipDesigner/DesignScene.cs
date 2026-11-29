@@ -94,6 +94,12 @@ public static partial class DesignScene
         var h = d.Hull(p.Hull);
         if (h is null)
             yield break;
+        if (p.At is { } fa)
+        {
+            // Placed on its room's floor in the Plan tab: that point alone (no skin spot, no twin).
+            yield return (fa, d.Stacked ? [0, 0, -1] : [0, 1, 0]);
+            yield break;
+        }
         var w = Where(h, p);
         var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
         var pair = p.Pair && h.Copies == 2;
@@ -1102,7 +1108,7 @@ public static partial class DesignScene
             }
             foreach (var (at, n) in Spots(d, p))
             {
-                if (d.Hulls.Any(o => o != h && (o.Cut || h.Cut) && o.Depth(at[0], at[1], at[2]) > 0.05))
+                if (p.At is null && d.Hulls.Any(o => o != h && (o.Cut || h.Cut) && o.Depth(at[0], at[1], at[2]) > 0.05)) // (a piece on a room's floor is inside, not on the skin)
                 {
                     ok = false;
                     c.Issues.Add(new("warn", $"{p.Kind} sits where the skin is cut away (inside {OtherName(d, h, at)})", $"piece:{p.Id}"));
@@ -1605,6 +1611,55 @@ public static partial class DesignScene
         finally { ctx.Frames = null; ShipDesign.Exact = was; }
     }
 
+    /// <summary>
+    /// Plan view's deck (Karl, 2026-11-28: the Plan tab looks straight down on a deck with what is above it cut away): the rooms drawn whole
+    /// (those on the deck and those running through its floor), the deck's floor along the up axis and the cut's height over it, a little
+    /// under the lowest ceiling of the deck's own rooms so their ceilings and strips go but their walls stay. Null when Plan view is off.
+    /// </summary>
+    public static (int Deck, double Floor, double Cut, HashSet<int> Rooms)? PlanOf(ShipDesign d)
+    {
+        if (Ctx.Plan is not { } pd || pd < 0 || pd >= d.Decks.Count)
+            return null;
+        var fl = d.Decks[pd].Floor;
+        var rooms = new HashSet<int>();
+        var low = double.MaxValue;
+        foreach (var r in d.Rooms)
+        {
+            var b = d.Box(r);
+            var through = d.Stacked ? b[4] < fl - 0.1 && b[5] >= fl - 0.01 : b[2] <= fl + 0.01 && b[3] > fl + 0.1;
+            if (r.Deck != pd && !through)
+                continue;
+            rooms.Add(r.Id);
+            if (r.Deck == pd)
+                low = Math.Min(low, d.Stacked ? b[5] - b[4] : b[3] - b[2]);
+        }
+        var h = low < double.MaxValue ? low : d.Decks[pd].Height;
+        return (pd, fl, Math.Max(1.2, h - 0.3), rooms);
+    }
+
+    /// <summary>The room a floor point is in (the Plan tab's drop): its plan box holds the point and the point is between its floor (less
+    /// 30 cm) and its top; the smallest such room, else null.</summary>
+    public static Room? RoomAt(ShipDesign d, double[] at)
+    {
+        int al = d.Stacked ? 1 : 2, up = d.Stacked ? 2 : 1;
+        Room? best = null;
+        var area = double.MaxValue;
+        foreach (var r in d.Rooms)
+        {
+            var b = d.Box(r);
+            // (box: [x0, x1, a0, a1, b0, b1] by axis x, y, z; the floor is the low end of up, or the high end on a stacked design)
+            double l0 = b[2 * al], l1 = b[2 * al + 1], u0 = b[2 * up], u1 = b[2 * up + 1];
+            var floor = d.Stacked ? u1 : u0;
+            var inUp = d.Stacked ? at[up] <= floor + 0.3 && at[up] >= u0 : at[up] >= floor - 0.3 && at[up] <= u1;
+            if (at[0] < b[0] || at[0] > b[1] || at[al] < l0 || at[al] > l1 || !inUp)
+                continue;
+            var a = (b[1] - b[0]) * (l1 - l0);
+            if (a < area)
+                (best, area) = (r, a);
+        }
+        return best;
+    }
+
     private static string Json(ShipDesign d, string shapes, string plans)
     {
         var c = Checks(d);
@@ -1617,11 +1672,16 @@ public static partial class DesignScene
             if (rv.Connected && c.Joined.TryGetValue(rv.Room, out var nb))
                 shown.UnionWith(nb);
         }
+        var roomOnly = shown is not null; // Room view: nothing of the ship but its rooms
+        var plan = roomOnly ? null : PlanOf(d);
+        if (plan is { } pl)
+            shown = pl.Rooms;
         var pieceVoids = shown is not null ? PieceVoids(d) : null;
-        var bare = shown is not null || Light; // no hull meshes
+        var bare = roomOnly || Light; // no hull meshes
         var empty = "{\"p\":[],\"c\":[]}";
         var sb = new StringBuilder(1 << 16);
-        sb.Append("{\"name\":").Append(Q(d.Name)).Append(",\"roomView\":").Append(shown is null ? "null" : "[" + string.Join(',', shown) + "]").Append(",\"stacked\":").Append(d.Stacked ? "true" : "false").Append(",\"manualDoors\":").Append(d.ManualDoors ? "true" : "false").Append(",\"hulls\":[");
+        sb.Append("{\"name\":").Append(Q(d.Name)).Append(",\"roomView\":").Append(!roomOnly ? "null" : "[" + string.Join(',', shown!) + "]")
+          .Append(",\"plan\":").Append(plan is { } pj ? "{\"deck\":" + pj.Deck + ",\"floor\":" + ShipDesign.S(pj.Floor) + ",\"cut\":" + ShipDesign.S(pj.Cut) + ",\"rooms\":[" + string.Join(',', pj.Rooms) + "]}" : "null").Append(",\"stacked\":").Append(d.Stacked ? "true" : "false").Append(",\"manualDoors\":").Append(d.ManualDoors ? "true" : "false").Append(",\"hulls\":[");
         for (var i = 0; i < d.Hulls.Count; i++)
         {
             var h = d.Hulls[i];
@@ -1695,7 +1755,7 @@ public static partial class DesignScene
               .Append(",\"paint\":{\"skin\":").Append(Q(j.Own.Skin)).Append(",\"accent\":").Append(Q(j.Own.Accent)).Append(",\"amount\":").Append(ShipDesign.S(j.Own.AccentAmount)).Append(",\"pattern\":").Append(Q(j.Own.Pattern)).Append(",\"wear\":").Append(ShipDesign.S(j.Own.Wear)).Append(",\"seed\":").Append(j.Own.PaintSeed).Append(",\"material\":").Append(Q(j.Own.Material)).Append('}')
               .Append(",\"material\":").Append(Q(j.PaintOf(d).Material)).Append(",\"cladMaterial\":").Append(Q(j.MatchColour ? d.Hull(j.A.Hull)?.CladMaterial ?? "Hull" : "Hull"))
               .Append(",\"mesh\":");
-            if (shown is not null)
+            if (roomOnly)
                 sb.Append(empty);
             else
             sb.Append(Part("j" + j.Id, j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + Paint(d.Hull(j.A.Hull)) + (j.MatchClad || j.MatchButtress ? "@" + (d.Hull(j.A.Hull) is { } jha ? CladKeyOf(d.CladSource(jha)) : "") : "") + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes,
@@ -1710,7 +1770,7 @@ public static partial class DesignScene
             var kind = PieceKinds.Find(p.Kind)!;
             var w = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? Where(h, p);
             // Its mesh follows its body's shape and (a ramp) the rooms' plans.
-            var mesh = shown is not null ? empty : Part("p" + p.Id, p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p), () =>
+            var mesh = roomOnly ? empty : Part("p" + p.Id, p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p), () =>
             {
                 var text = new StringBuilder();
                 var pm = PieceMesh(d, p);
@@ -1779,7 +1839,7 @@ public static partial class DesignScene
                     return all;
                 }));
             }
-            var full = shown?.Contains(r.Id) ?? false; // Room view: its shell and interior; the normal scene has neither
+            var full = shown?.Contains(r.Id) ?? false; // Room view and Plan view: its shell and interior; the normal scene has neither
             if (shown is not null && !full) { }
             else if (r.ToHull)
             {
@@ -1832,7 +1892,7 @@ public static partial class DesignScene
               .Append("],\"s1\":[").Append(string.Join(',', s1.Select(ShipDesign.S))).Append("]}");
         }
         sb.Append("],\"hullWindows\":[");
-        var glazed = shown is null ? Glazed(d).ToList() : [];
+        var glazed = !roomOnly ? Glazed(d).ToList() : [];
         for (var i = 0; i < glazed.Count; i++)
         {
             var w = glazed[i]; // (a mirrored copy has the negated id: sent with its window's, so picking it picks that window)
@@ -1857,7 +1917,7 @@ public static partial class DesignScene
             sb.Append(i > 0 ? "," : "").Append(wpart, 0, wpart.Length - 1).Append(",\"gapAuto\":").Append(ShipDesign.S(wAuto)).Append('}');
         }
         sb.Append("],\"wrapWindows\":[");
-        for (var i = 0; i < (shown is null ? d.WrapWindows.Count : 0); i++)
+        for (var i = 0; i < (!roomOnly ? d.WrapWindows.Count : 0); i++)
         {
             var ww = d.WrapWindows[i];
             sb.Append(i > 0 ? "," : "").Append(Part("ww" + ww.Id, ww.Key + "|" + (d.Hull(ww.Hull) is { } wh ? MeshJson(wh) + wh.Skin : "") + "|" + plans, () => WrapJson(d, ww)));
