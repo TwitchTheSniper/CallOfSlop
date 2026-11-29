@@ -71,6 +71,16 @@ public static partial class DesignCheck
         Console.WriteLine($"[design] the designer's checks: {issues.Count(i => i.Level == "error")} errors, {issues.Count(i => i.Level == "warn")} warnings");
         foreach (var i in issues)
             Console.WriteLine($"[design]   {i.Level}: {i.Text}");
+        if (run.Has("--gaps"))
+        {
+            // (the meshes alone, as the game draws them: no drop, no flight; DesignCheck.Gaps.cs)
+            if (DesignParts.Elements(hash) is not { } gels)
+                Fail("its elements couldn't be made");
+            else
+                Gaps(run, ShipDesign.FromJson(text), gels);
+            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
+            return run.Fails;
+        }
         // Built as the held spawn builds it, then joined on the ground of the proving ground (flat and wide: the bare map's ground ends 20 m out).
         if (Maps.Find("Proving Ground") is { } yard)
         {
