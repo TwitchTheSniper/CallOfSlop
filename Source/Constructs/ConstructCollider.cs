@@ -181,6 +181,9 @@ internal sealed partial class ConstructCollider
             if (p.D.IsScoop)
                 for (var l = first; l < LeafCount; l++)
                     Leaves[l].Scoop = true;
+            if (p.D.MassOnly)
+                for (var l = first; l < LeafCount; l++)
+                    Leaves[l].Stub = true; // (a design's mass box: no other body meets it, ConstructParts.MassOnly)
             if (wheel && !c.Wheels[_wheelOf[i]].Track)
             {
                 for (var l = first; l < LeafCount; l++)

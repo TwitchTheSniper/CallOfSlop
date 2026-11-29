@@ -205,6 +205,12 @@ public static partial class DesignCheck
             Doors(run); // DesignCheck.Doors.cs
         if (run.Has("--systems"))
             Systems(run); // DesignCheck.Systems.cs
+        if (run.Has("--lift-ride"))
+        {
+            LiftRide(run); // DesignCheck.Lifts.cs
+            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
+            return run.Fails;
+        }
         if (run.Has("--air"))
         {
             Air(run); // DesignCheck.Air.cs

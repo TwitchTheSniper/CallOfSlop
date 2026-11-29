@@ -439,6 +439,21 @@ public static partial class ConstructPhysics
         }
     }
 
+    /// <summary>Dev (DesignCheck --lift-ride --lift-trace): this tick's contacts that push on <paramref name="c"/>: the other body (null: the map), the point, the normal into <paramref name="c"/>, the gap and the impulse.</summary>
+    public static void DevContactsOf(Construct c, List<(Construct? Other, Vector3 At, Vector3 N, float Gap, float Jn)> into)
+    {
+        for (var k = 0; k < _contactCount; k++)
+        {
+            ref var ct = ref _contacts[k];
+            if (ct.Bilateral || ct.Soft || ct.Beam > 0 || ct.A < 0)
+                continue;
+            if (ReferenceEquals(_bodies[ct.A], c))
+                into.Add((ct.B < 0 ? null : _bodies[ct.B], ct.Point, ct.Normal, ct.Gap, ct.Jn));
+            else if (ct.B >= 0 && ReferenceEquals(_bodies[ct.B], c))
+                into.Add((_bodies[ct.A], ct.Point, -ct.Normal, ct.Gap, ct.Jn));
+        }
+    }
+
     /// <summary>Where the physics' time goes (ms in all; a tool reads and clears it): the list, each body's forces and ground, the contacts between bodies, the solver, the rest.</summary>
     public static readonly double[] PartMs = new double[5];
 
@@ -935,6 +950,12 @@ public static partial class ConstructPhysics
         var parked = 0;
         var rolling = false;
         var onDeck = false;
+        // What the held wheels stand on moves as one (the map, or one deck's segment moving straight: a lift platform's car), at this:
+        // the hold below holds the body still against it, not the world (2026-11-29: a buggy on a rising lift crept 13 cm sideways a ride).
+        var standVel = Vector3.Zero;
+        Construct? standOn = null;
+        var standKnown = false;
+        var standMixed = false;
         var spare = 0f;
         var ground = Vector3.Zero;
         // A track on a grade: its pads bite and it pulls low (ConstructTracks.ClimbBoost). Nothing physical: the band has no collider.
@@ -1109,8 +1130,12 @@ public static partial class ConstructPhysics
             jFwd += hub;
             var stop = -vFwd / InvMassAt(c, invI, r, fwd) * shareOf;
             var held = brake || ((!driving || want == 0) && hub == 0 && MathF.Abs(vFwd) < 1.5f && !c.Towed && c.RotorThrust < 1); // (a propeller pulling is a tow)
-            rolling |= !held || deck != null;
+            rolling |= !held;
             onDeck |= deck != null;
+            if (!standKnown)
+                (standKnown, standVel, standOn) = (true, deckVel, deck);
+            else if (deck != standOn || Vector3.DistanceSquared(deckVel, standVel) > StandSame * StandSame)
+                standMixed = true;
             if (held)
                 jFwd = brake || !w.Track ? stop : stop * ConstructTracks.Settle(vFwd, Vector3.Dot(fwd, Vector3.UnitY) * g, dt); // brakes (and a car left in neutral stays put, unless something drives it on a tow; a track runs down to it)
             else
@@ -1170,8 +1195,8 @@ public static partial class ConstructPhysics
             if (w.Share > 0 && w.Group < Construct.MaxGroups && ConstructDrive.GroupKind(c, w.Group) == DiffKind.Locked && c.GroupPart[w.Group] < c.PartCount && c.Parts[c.GroupPart[w.Group]].D.Role == PartRole.Differential)
                 lockedTouch++;
         }
-        if (parked > 0 && !rolling)
-            HoldStill(c, ground, spare);
+        if (parked > 0 && !rolling && !standMixed && (standOn == null || standOn.AngVel.LengthSquared() < StandSame * StandSame))
+            HoldStill(c, ground, spare, standVel);
         else if (parked > 0 && driving && steer == 0 && MathF.Abs(c.Steer) < 0.01f && !onDeck && !c.Towed && c.TrackCount == 0 && !c.TrackUnits)
             HoldHeading(c, ground, spare);
         if (c.TrackCount > 0)
@@ -1189,19 +1214,24 @@ public static partial class ConstructPhysics
         }
     }
 
+    /// <summary>Held wheels' grounds move as one when their speeds there are within this (m/s), and a deck turning slower than this (rad/s) is held against.</summary>
+    private const float StandSame = 0.05f;
+
     /// <summary>
     /// Every wheel on the ground is holding still, so the body stands. Each tyre's impulse above takes only its share of what it
     /// sees, thinned by the turn it gives the body, so on its own it leaves a little of each tick's gravity: a steady creep down
     /// any slope, sideways worst, at a speed that grows with the grade. So what is left is taken off the body as one, along
     /// the ground and about its normal, out of the grip the tyres have spare; past that (a slope too steep, a hard shove) it slides.
-    /// A towed body doesn't come here (<see cref="Construct.Towed"/>), and neither does one a physics gun holds.
+    /// A towed body doesn't come here (<see cref="Construct.Towed"/>), and neither does one a physics gun holds. Still is against what the
+    /// wheels stand on (<paramref name="standVel"/>: the map's zero, or a deck moving straight, such as a lift platform's car).
     /// </summary>
-    private static void HoldStill(Construct c, Vector3 ground, float spare)
+    private static void HoldStill(Construct c, Vector3 ground, float spare, Vector3 standVel)
     {
         if (c.GrabbedBy != 255)
             return;
         var n = Vector3.Normalize(ground);
-        var slide = c.Vel - n * Vector3.Dot(c.Vel, n);
+        var rel = c.Vel - standVel;
+        var slide = rel - n * Vector3.Dot(rel, n);
         var need = slide.Length() * c.Mass;
         var share = need <= spare ? 1f : spare / need;
         c.Vel -= slide * share;
