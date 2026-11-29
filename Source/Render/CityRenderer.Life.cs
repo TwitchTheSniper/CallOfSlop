@@ -16,7 +16,7 @@ public sealed unsafe partial class CityRenderer
     public static float PeopleRange = 260f;
 
     private const string FigureVs = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in float aBone;
@@ -166,7 +166,7 @@ public sealed unsafe partial class CityRenderer
         }
         """;
 
-    private static readonly string FigureFs = "#version 410 core\n" + Lighting.Glsl + """
+    private static readonly string FigureFs = "#version 460 core\n" + Lighting.Glsl + """
 
         in vec3 vWorld;
         in vec3 vNormal;

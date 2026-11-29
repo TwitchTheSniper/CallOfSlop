@@ -234,13 +234,12 @@ The log lines are what stages 3, 5 and 6 are judged on.
 ### 4.4 OpenGL
 
 - **One GL context**, made by GLFW on the main thread. There are no shared contexts. GLFW's event polling and window
-  calls must stay on that thread (strictly so on macOS, where 4.1 is the only path). So render stays where the window
+  calls must stay on that thread (strictly so on macOS). So render stays where the window
   is. A "render thread" would mean moving the context and keeping events on the main thread, which is more risk for
   nothing the sim thread wouldn't give.
-- Workers never call GL. On the 4.6 path the `StreamRing` (`Source/Render/StreamRing.cs`, a persistently mapped
-  buffer with fences) is plain memory, so workers may write instance data straight into a segment the main thread
-  has reserved for the frame. On the 4.1 path (macOS, `--gl41`, llvmpipe by default) workers fill CPU arrays and the
-  main thread uploads them (`glBufferSubData`), as it does now. Both paths stay, as docs/render/OPENGL46.md requires.
+- Workers never call GL. The `StreamRing` (`Source/Render/StreamRing.cs`, a persistently mapped buffer with fences)
+  is plain memory, so workers may write instance data straight into a segment the main thread has reserved for the
+  frame. (Until 2026-11-29 a 4.1 path needed CPU arrays uploaded by the main thread as well; the game needs 4.6 now.)
 - Texture uploads (decal atlas, thumbnails, the ImGui font atlas) stay on the main thread. KHR_debug callbacks arrive
   on the GL thread.
 

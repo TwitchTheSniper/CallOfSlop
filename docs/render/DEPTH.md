@@ -18,8 +18,7 @@ Mainframe's hull seen from above (Karl, 2026-11-20).
   full-screen triangle (`PostFx.DrawFullScreen`), since a blit may not write a multisampled window. If the target can't
   be made, it logs once and the world draws straight to the window from then on. A float's
   precision follows the reversed perspective's, so the step at 300 m is a few hundredths of a millimetre.
-- Off with `--gl-no=revz` (a start-up switch, not a bench experiment: shaders are built for it). The 4.1 path never
-  has it and is unchanged. Thumbnails, camera feeds and the lobby draw into 24-bit buffers with the same reversed
+- Off with `--gl-no=revz` (a start-up switch, not a bench experiment: shaders are built for it). Thumbnails, camera feeds and the lobby draw into 24-bit buffers with the same reversed
   convention: correct, with the old precision.
 
 ## Rules for new code

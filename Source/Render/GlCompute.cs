@@ -4,10 +4,9 @@ using static Brutal.OpenGlApi.OpenGl;
 namespace CallOfSlop;
 
 /// <summary>
-/// A compute program on the 4.6 path (<see cref="RenderCaps.Compute"/>; docs/render/OPENGL46.md "Compute"): the particles' step
+/// A compute program (docs/render/OPENGL46.md "Compute"): the particles' step
 /// (Source/Render/Fx/FxGpu.cs), and the hook for GPU skinning of the horde and for GPU culling, neither of which is written yet. The source goes through the
-/// shader prelude like every other shader (so it starts with <c>#version 410 core</c> and compiles as 460; the 4.1
-/// path never compiles it: <see cref="Create"/> returns null there). Storage buffers bind with
+/// shader prelude like every other shader (so it starts with <c>#version 460 core</c>). Storage buffers bind with
 /// <see cref="BindStorage"/> (a <c>layout(std430, binding = N) buffer</c> block in the source), the work runs with
 /// <see cref="Dispatch"/>, and <see cref="Barrier"/> makes what it wrote visible to the next vertex fetch or read.
 /// <c>--gl-bench</c> runs <see cref="SelfCheck"/> first: a kernel that doubles a buffer of floats, read back.
@@ -20,10 +19,10 @@ public sealed unsafe class GlCompute : IDisposable
 
     private GlCompute(GlProgram program) => _program = program;
 
-    /// <summary>Compiles and links <paramref name="source"/> (a compute shader), or returns null without compute or when it fails (logged).</summary>
+    /// <summary>Compiles and links <paramref name="source"/> (a compute shader), or returns null when it fails (logged) or there is no context.</summary>
     public static GlCompute? Create(string source, string label)
     {
-        if (!RenderCaps.Compute)
+        if (!RenderCaps.Ready)
             return null;
         try
         {
@@ -65,7 +64,7 @@ public sealed unsafe class GlCompute : IDisposable
         Native.glMemoryBarrier((GlBitfield)(GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL_COMMAND_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT));
 
     private const string CheckSrc = """
-        #version 410 core
+        #version 460 core
         layout(local_size_x = 64) in;
         layout(std430, binding = 0) buffer Data { float v[]; };
         void main()
@@ -76,12 +75,12 @@ public sealed unsafe class GlCompute : IDisposable
         }
         """;
 
-    /// <summary>Doubles 256 floats on the GPU and reads them back: "ok", "off" (4.1 path), or what went wrong.</summary>
+    /// <summary>Doubles 256 floats on the GPU and reads them back: "ok", "off" (no context), or what went wrong.</summary>
     public static string SelfCheck()
     {
         using var k = Create(CheckSrc, "GlCompute.selfCheck");
         if (k == null)
-            return RenderCaps.Compute ? "program failed" : "off";
+            return RenderCaps.Ready ? "program failed" : "off";
         const int n = 256;
         var data = new float[n];
         for (var i = 0; i < n; i++)

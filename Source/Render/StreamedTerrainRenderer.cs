@@ -45,7 +45,7 @@ public sealed unsafe class StreamedTerrainRenderer
     private const int PageUnit = 10, DugUnit = 11; // texture units (0: the box texture array, 12-14: the light grid)
 
     private const string VertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec4 iA; // quarter's world origin x, z; spacing; page layer
         layout(location = 1) in vec4 iB; // quarter's first texel in the page x, z; level; dug mask on
         uniform mat4 uViewProj;
@@ -122,7 +122,7 @@ public sealed unsafe class StreamedTerrainRenderer
         """;
 
     // The same look as TerrainRenderer's shader (sun, ambient, fog from Lighting.Glsl), plus the dug-cell mask.
-    private static readonly string FragmentSrc = "#version 410 core\n" + Lighting.Glsl + """
+    private static readonly string FragmentSrc = "#version 460 core\n" + Lighting.Glsl + """
 
         in vec3 vWorld;
         in vec3 vNormal;

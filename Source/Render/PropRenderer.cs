@@ -26,7 +26,7 @@ namespace CallOfSlop;
 public sealed unsafe class PropRenderer
 {
     private const string VertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec4 aColor;      // RGB8 and the shared material's row (PropMeshes.Pack)
@@ -83,7 +83,7 @@ public sealed unsafe class PropRenderer
     /// shader, so static props render exactly as before.
     /// </summary>
     private const string AnimVertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec4 aColor;
@@ -226,7 +226,7 @@ public sealed unsafe class PropRenderer
         """;
 
     private const string DebrisVertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec4 iPosFade;    // per piece: position, fade
@@ -299,7 +299,7 @@ public sealed unsafe class PropRenderer
             float rim = 0.12 * (1.0 - abs(n.y));
             """);
 
-    private static readonly string FragmentSrc = "#version 410 core\n" + Lighting.Glsl + Surfaces.Glsl + """
+    private static readonly string FragmentSrc = "#version 460 core\n" + Lighting.Glsl + Surfaces.Glsl + """
 
         in vec3 vWorld;
         in vec3 vEye;
@@ -502,7 +502,7 @@ public sealed unsafe class PropRenderer
                 else
                     DrawChunks(d, cam, def.FadeDistance, 0f, float.PositiveInfinity, 0f, ref draws, ref instances);
             }
-            FlushIndirect(ref draws); // 4.6 path: every type's runs in one glMultiDrawElementsIndirect (nothing queued otherwise)
+            FlushIndirect(ref draws); // every type's runs in one glMultiDrawElementsIndirect
         }
 
         var debris = PropDebris.Write(_debrisData);
@@ -631,7 +631,6 @@ public sealed unsafe class PropRenderer
     private void DrawChunks(int d, Vector3 cam, float fadeEnd, float nearMin, float nearMax, float margin, ref long draws, ref long instances)
     {
         var mesh = _meshes!.Ranges[d];
-        var indirect = RenderCaps.MultiDrawIndirectProps; // queue the runs for one multi-draw instead of a draw each
         var ranged = fadeEnd > 0 || nearMin > 0 || nearMax < float.PositiveInfinity;
         var grow = new Vector3(margin);
         int runStart = -1, runCount = 0;
@@ -649,13 +648,7 @@ public sealed unsafe class PropRenderer
             }
             if (runStart >= 0)
             {
-                if (indirect)
-                    QueueRun(mesh, runStart, runCount);
-                else
-                {
-                    DrawRun(mesh, runStart, runCount);
-                    draws++;
-                }
+                QueueRun(mesh, runStart, runCount); // (drawn together in one multi-draw: FlushIndirect)
                 _frameRuns++;
                 instances += runCount;
                 runStart = -1;
@@ -668,19 +661,13 @@ public sealed unsafe class PropRenderer
         }
         if (runStart >= 0)
         {
-            if (indirect)
-                QueueRun(mesh, runStart, runCount);
-            else
-            {
-                DrawRun(mesh, runStart, runCount);
-                draws++;
-            }
+            QueueRun(mesh, runStart, runCount);
             _frameRuns++;
             instances += runCount;
         }
     }
 
-    // ---- Multi-draw indirect (4.6 path, RenderCaps.MultiDrawIndirectProps) ---------------------------------------
+    // ---- Multi-draw indirect ------------------------------------------------------------------------------------------
     // Each visible run becomes one DrawElementsIndirectCommand {count, instanceCount, firstIndex, baseVertex,
     // baseInstance}; the base instance offsets the instanced attributes (4-5, pointed at offset 0), so the vertex
     // shader is the same and the per-run glVertexAttribPointer calls go away. The commands stream through a small
@@ -692,7 +679,7 @@ public sealed unsafe class PropRenderer
     private GlBuffer _indirectVbo;
     private int _indirectCap;
 
-    /// <summary>Last frame's GL draw calls and visible runs (a run is one draw on the 4.1 path; many runs share a multi-draw on the 4.6 path).</summary>
+    /// <summary>Last frame's GL draw calls and visible runs (many runs share a multi-draw).</summary>
     public long LastDraws, LastRuns;
 
     private long _frameRuns;
@@ -716,7 +703,7 @@ public sealed unsafe class PropRenderer
         if (_cmdCount == 0)
             return;
         const int stride = PropBatches.FloatsPerInstance * sizeof(float);
-        Native.glVertexAttribPointer(4, 4, GL_FLOAT, false, stride, (void*)0); // DrawRun (the 4.1 path, or the bench's A/B) may have moved them
+        Native.glVertexAttribPointer(4, 4, GL_FLOAT, false, stride, (void*)0); // (at offset 0: the base instance offsets them)
         Native.glVertexAttribPointer(5, 4, GL_FLOAT, false, stride, (void*)(4 * sizeof(float)));
         if (_indirectVbo.Id == 0)
         {
@@ -743,16 +730,6 @@ public sealed unsafe class PropRenderer
         s.Instances += instances;
         s.Debris += debris;
         s.CpuMs += cpuMs;
-    }
-
-    private void DrawRun(PropMeshes.Range mesh, int start, int count)
-    {
-        var offset = (nint)start * PropBatches.FloatsPerInstance * sizeof(float);
-        const int stride = PropBatches.FloatsPerInstance * sizeof(float);
-        Native.glVertexAttribPointer(4, 4, GL_FLOAT, false, stride, (void*)offset);
-        Native.glVertexAttribPointer(5, 4, GL_FLOAT, false, stride, (void*)(offset + 4 * sizeof(float)));
-        PerfCounters.Draw(mesh.IndexCount, count); // the perf window's counters (Source/Perf/PerfCounters.cs)
-        Native.glDrawElementsInstanced(GL_TRIANGLES, mesh.IndexCount, GL_UNSIGNED_INT, (void*)((nint)mesh.FirstIndex * sizeof(uint)), count);
     }
 
     // ---- Culling (same as the foliage renderer) -----------------------------------------------

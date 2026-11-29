@@ -30,7 +30,7 @@ public enum PerfGpuPass : byte
 
 /// <summary>
 /// GPU time per pass for the performance window: one <see cref="GpuStampRing"/> of timestamp queries (glQueryCounter,
-/// core since GL 3.3, so fine on the GL 4.1 / Mac target) over the whole frame, a ring of <see cref="Ring"/> frames in
+/// core since GL 3.3, so fine everywhere) over the whole frame, a ring of <see cref="Ring"/> frames in
 /// flight, each read back only once its results are available (never a stall). Each pass is stamped where it starts
 /// (<see cref="Begin"/>, from <see cref="Perf.Pass"/>) and where it ends (<see cref="Mark"/>), so time the GPU spends
 /// waiting for the CPU between passes is shown apart (<see cref="GapAvgMs"/>) instead of billed to the next pass;

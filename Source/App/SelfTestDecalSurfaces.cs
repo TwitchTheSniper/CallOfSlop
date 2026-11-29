@@ -128,7 +128,7 @@ public static partial class SelfTest
         if (totalMs > 1000)
             Fail($"painting the surface decals one by one took {totalMs:0} ms (budget 1000 ms)");
         if (all.Length > Decals.MaxGlobal * 3 / 4)
-            Fail($"{all.Length} decals: the global library holds {Decals.MaxGlobal}; leave room or raise MaxGlobal (the atlas holds {DecalAtlas.MaxLayers} layers with the packs' decals; GL 4.1 guarantees 2048)");
+            Fail($"{all.Length} decals: the global library holds {Decals.MaxGlobal}; leave room or raise MaxGlobal (the atlas holds {DecalAtlas.MaxLayers} layers with the packs' decals; OpenGL guarantees 2048)");
 
         CheckDecalSurfacesMap(placeable);
         Line("::notice title=Decal surfaces (results)::" + string.Join("%0A", DecalNotes.Select(n => n.Replace("%", "%25").Replace("\r", "").Replace("\n", " "))));

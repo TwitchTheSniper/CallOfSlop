@@ -83,7 +83,7 @@ if ($Step -ne "zip") {
         "-o", $folder, "-nologo"
     )
     if ($Sha -ne "") { $publishArgs += "-p:SourceRevisionId=$Sha" }
-    # The csproj says x64 (win-x64, linux-x64); an Apple Silicon publish (tools/mac/package_mac.sh) overrides it here.
+    # The csproj says x64 (win-x64, linux-x64); an arm64 runtime overrides it here.
     if ($Runtime -like "*-arm64") { $publishArgs += "-p:PlatformTarget=arm64" }
     $ErrorActionPreference = "Continue" # dotnet may write warnings to stderr; its exit code decides
     & dotnet @publishArgs *> $log

@@ -49,7 +49,7 @@ public sealed unsafe partial class PlanetRenderer
     private const int PosUnit = 10, NrmUnit = 11; // texture units (0: the box texture array, 12-14: the light grid)
 
     private const string VertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec4 iA; // page origin (world x, y, z); page layer
         layout(location = 1) in vec4 iB; // quarter's first texel x, z; level; spacing (metres; negative: the page has a dug mask)
         uniform mat4 uViewProj;
@@ -130,7 +130,7 @@ public sealed unsafe partial class PlanetRenderer
         }
         """;
 
-    private static readonly string FragmentSrc = "#version 410 core\n" + Lighting.Glsl + """
+    private static readonly string FragmentSrc = "#version 460 core\n" + Lighting.Glsl + """
 
         in vec3 vWorld;
         in vec3 vTex;
@@ -893,7 +893,7 @@ public sealed unsafe partial class PlanetRenderer
     private void InitGl()
     {
         _plain = MakeGround(FragmentSrc);
-        _masked = MakeGround(FragmentSrc.Replace("#version 410 core\n", "#version 410 core\n#define DUG_MASK\n"));
+        _masked = MakeGround(FragmentSrc.Replace("#version 460 core\n", "#version 460 core\n#define DUG_MASK\n"));
 
         var idx = new List<uint>(Quarter * Quarter * 6 + 4 * Quarter * 6);
         const uint nv = QuarterVerts;

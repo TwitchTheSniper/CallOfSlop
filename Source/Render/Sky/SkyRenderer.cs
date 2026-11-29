@@ -35,7 +35,7 @@ namespace CallOfSlop;
 public static unsafe class SkyRenderer
 {
     private const string VertexSrc = """
-        #version 410 core
+        #version 460 core
         uniform mat4 uInvVP;   // inverse of (view without translation) * projection
         out vec4 vRay;
         void main()
@@ -291,10 +291,10 @@ public static unsafe class SkyRenderer
         }
         """;
 
-    private static readonly string FragmentSrc = "#version 410 core\n" + Lighting.Glsl + FragmentBody;
+    private static readonly string FragmentSrc = "#version 460 core\n" + Lighting.Glsl + FragmentBody;
 
     /// <summary>The fragment source of one kind of sky (<see cref="VariantOf"/>): the variant's define, then the rest.</summary>
-    public static string VariantSource(int variant) => $"#version 410 core\n#define SKY_VARIANT {variant}\n" + Lighting.Glsl + FragmentBody;
+    public static string VariantSource(int variant) => $"#version 460 core\n#define SKY_VARIANT {variant}\n" + Lighting.Glsl + FragmentBody;
 
     /// <summary>The program a sky is drawn with: 0 procedural at High, 1 procedural at Low (no clouds or stars), 2 cube map, 3 panorama.</summary>
     public static int VariantOf(SkyType type, SkyQuality quality) => type switch

@@ -53,7 +53,7 @@ public static unsafe partial class Program
             ConstructLamps.AddLights(_game.Constructs, eye, _game.TickAlpha, _game.IsServer); // (phase 7b: the lights left over go to lamps on constructs, nearest first)
     }
 
-    /// <summary>The clock --light-shots draws at, so two runs (or the 4.6 and 4.1 paths) give the same pictures.</summary>
+    /// <summary>The clock --light-shots draws at, so two runs give the same pictures.</summary>
     private const double ShotTime = 100.0;
 
     private static void RunLightShots(string[] args)

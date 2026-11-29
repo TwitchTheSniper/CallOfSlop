@@ -15,7 +15,7 @@ namespace CallOfSlop;
 public static unsafe class BloodOverlayRenderer
 {
     private const string VertexSrc = """
-        #version 410 core
+        #version 460 core
         uniform vec4 uA[27];
         uniform vec4 uB[27];
         uniform vec2 uScreen;
@@ -43,7 +43,7 @@ public static unsafe class BloodOverlayRenderer
         """;
 
     private const string FragmentSrc = """
-        #version 410 core
+        #version 460 core
         uniform sampler2DArray uMask;
         uniform vec3 uRed;
         uniform vec3 uDark;

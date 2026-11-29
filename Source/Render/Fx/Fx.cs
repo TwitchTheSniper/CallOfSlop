@@ -41,19 +41,16 @@ public struct FxParticle
 /// The game's particles (docs/render/MATERIALS.md, "Effects"): flames, smoke, sparks, dust, blasts. One pool, one kind table
 /// (Materials/Particles.json), one way in: everything that wants an effect calls an emitter here, on any peer, from state that
 /// peer has; nothing here touches the simulation or goes on the wire. <see cref="Frame"/> hands the frame's births to the
-/// pool. On the 4.6 path (<see cref="RenderCaps.GpuParticles"/>) they go through a persistent ring into a storage buffer and compute
-/// shaders do the rest, so the CPU's cost is the births only, whatever is alive. On the 4.1 path the same particles, with the same
-/// shader, step in <see cref="StepCpu"/> over a pool a tenth the size. Nothing allocates.
+/// pool (<see cref="FxGpu"/>): they go through a persistent ring into a storage buffer and compute shaders do the rest, so the
+/// CPU's cost is the births only, whatever is alive. Nothing allocates.
 /// </summary>
 public static class Fx
 {
     /// <summary>Births a frame at most; more are dropped (a frame of many blasts thins out, it doesn't stall).</summary>
     public const int MaxBirths = 8192;
 
-    /// <summary>The pool's size by setting: GPU pool, fallback pool.</summary>
-    public static int Capacity(VideoLevel level, bool gpu) => gpu
-        ? level switch { VideoLevel.Low => 16384, VideoLevel.Medium => 65536, _ => 131072 }
-        : level switch { VideoLevel.Low => 512, VideoLevel.Medium => 1024, _ => 2048 };
+    /// <summary>The pool's size by setting.</summary>
+    public static int Capacity(VideoLevel level) => level switch { VideoLevel.Low => 16384, VideoLevel.Medium => 65536, _ => 131072 };
 
     /// <summary>Settings > Video > Particles.</summary>
     public static VideoLevel Level = VideoLevel.Medium;
@@ -61,11 +58,8 @@ public static class Fx
     /// <summary>A window is up and draws them: emitters do nothing otherwise (a dedicated run, the headless self-tests).</summary>
     public static bool On;
 
-    /// <summary>The GPU pool is running (else the fallback).</summary>
-    public static bool Gpu;
-
-    /// <summary>What share of what is asked for is made: fewer on the lower settings, and fewer again on the fallback.</summary>
-    public static float Density => (Level switch { VideoLevel.Low => 0.4f, VideoLevel.Medium => 0.75f, _ => 1f }) * (Gpu ? 1f : 0.3f);
+    /// <summary>What share of what is asked for is made: fewer on the lower settings.</summary>
+    public static float Density => Level switch { VideoLevel.Low => 0.4f, VideoLevel.Medium => 0.75f, _ => 1f };
 
     internal static readonly FxParticle[] Births = new FxParticle[MaxBirths];
     internal static int BirthCount;
@@ -261,9 +255,6 @@ public static class Fx
         rows[c + 3] = Vector4.Zero;
     }
 
-    private static Vector3 Turn(Vector4[] rows, int c, Vector3 v) =>
-        new(rows[c].X * v.X + rows[c].Y * v.Y + rows[c].Z * v.Z, rows[c + 1].X * v.X + rows[c + 1].Y * v.Y + rows[c + 1].Z * v.Z, rows[c + 2].X * v.X + rows[c + 2].Y * v.Y + rows[c + 2].Z * v.Z);
-
     /// <summary>
     /// A body (by its id, not 0) as drawn this frame, whose particles should move with it: 1 + its slot, to pass to an emitter,
     /// or 0 when every slot is taken (the particle then keeps the body's speed as its carry). Its particles follow the body's
@@ -332,63 +323,6 @@ public static class Fx
             rows[c + 3] = new Vector4(from, 0);
             (_carrierPos[s], _carrierRot[s]) = (_carrierNewPos[s], _carrierNewRot[s]);
         }
-    }
-
-    // ---- The fallback's step: the same maths as the compute shader (FxGpu.UpdateSrc), over a small array ----------------
-
-    internal static FxParticle[] CpuPool = [];
-    internal static int CpuCursor, CpuAlive;
-    internal static readonly FxParticle[] CpuDraw = new FxParticle[Capacity(VideoLevel.High, false)];
-
-    /// <summary>Takes the frame's births and moves everything on. No GL: the self-test can run it.</summary>
-    public static void StepCpu(float dt)
-    {
-        var cap = Capacity(Level, false);
-        if (CpuPool.Length != cap)
-        {
-            CpuPool = new FxParticle[cap];
-            CpuCursor = 0;
-        }
-        var kinds = FxKinds.Rows;
-        CarriersStep(dt);
-        var rows = CarrierRows;
-        for (var i = 0; i < BirthCount; i++)
-        {
-            CpuPool[CpuCursor] = Births[i];
-            CpuCursor = (CpuCursor + 1) % cap;
-        }
-        BirthCount = 0;
-        var n = 0;
-        var pool = CpuPool;
-        for (var i = 0; i < pool.Length; i++)
-        {
-            ref var p = ref pool[i];
-            if (p.Life <= 0)
-                continue;
-            if (p.Carrier > 0.5f && p.Age > 0)
-            {
-                // Moved with its body since last frame (born this frame, it is where the body is drawn now already).
-                var c = ((int)(p.Carrier + 0.5f) - 1) * 4;
-                if ((uint)c < (uint)rows.Length)
-                {
-                    var pivot = new Vector3(rows[c + 3].X, rows[c + 3].Y, rows[c + 3].Z);
-                    var r = p.Pos - pivot;
-                    p.Pos = pivot + Turn(rows, c, r) + new Vector3(rows[c].W, rows[c + 1].W, rows[c + 2].W);
-                    p.Vel = Turn(rows, c, p.Vel);
-                }
-            }
-            p.Age += dt;
-            if (p.Age >= p.Life)
-            {
-                p.Life = 0;
-                continue;
-            }
-            ref readonly var k = ref kinds[(int)p.Kind];
-            p.Vel = p.Vel * MathF.Max(0f, 1f - k.Drag * dt) - new Vector3(0, k.Gravity * dt, 0);
-            p.Pos += (p.Vel + p.Carry) * dt;
-            CpuDraw[n++] = p;
-        }
-        CpuAlive = n;
     }
 }
 

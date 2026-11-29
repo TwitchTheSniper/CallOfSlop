@@ -16,8 +16,7 @@ began as an arena shooter, and those modes (Free-for-all, Team Deathmatch and mo
 ## Requirements
 
 - .NET 10 SDK
-- Windows x64 or Linux x64, a GPU with OpenGL 4.1 (4.6 is used where the driver has it), and speakers or headphones
-- macOS: Apple Silicon (M1 or newer) with macOS 14 or newer. The Mac download is built and tested but **not shipped yet**; see [Mac (Apple Silicon)](docs/MANUAL.md#mac-apple-silicon-not-yet-shipped)
+- Windows x64 or Linux x64, a GPU with OpenGL 4.6 (NVIDIA or AMD from 2012 on, Intel from 2015 on), and speakers or headphones. There is no Mac build: macOS stops at OpenGL 4.1 (docs/render/OPENGL46.md)
 - Internet access the first time you build (NuGet restores the BRUTAL packages)
 
 ## Play
@@ -53,7 +52,7 @@ The rule (CLAUDE.md, "Tests only when asked"): a change must build and be tried 
 - **Benches and pictures** (only when a change needs them; see CLAUDE.md on pictures):
   - `--bench [SPOTS] [--out FILE.json]` and `--bench-compare BASE NEW`: the frame-rate benchmark on a real GPU, a tour of fixed spots with the F9 breakdown per spot as JSON, and two runs side by side (docs/perf/BENCHMARK.md).
   - `--bot-bench [50,100,192] [--seconds S] [--map NAME] [--net]` runs headless a Sandbox fight of spawned bots (Sandbox's own Spawn category, not the archived arena bots' matches) at each size and writes `botbench.log` (tick cost, the F9 profiler's areas, allocations, snapshot size; `--net` over the real transport). See docs/sandbox/constructs/network-and-scale.md.
-  - `--gl-bench ["Map" ...] [--frames N] [--bench-shots] [--bench-bp "A,B" ...]` times the OpenGL 4.6 experiments with each on and off (docs/render/OPENGL46.md); `--gl41` forces the 4.1 path in any run, `--no-merge` draws constructs box by box (docs/render/MERGED-MESHES.md).
+  - `--gl-bench ["Map" ...] [--frames N] [--bench-shots] [--bench-bp "A,B" ...]` times the OpenGL 4.6 experiments with each on and off (docs/render/OPENGL46.md), `--no-merge` draws constructs box by box (docs/render/MERGED-MESHES.md).
   - `--light-shots "Map Name" [--at x,y,z,yaw,pitch ...]` draws a map with baked lighting on and off and saves the pictures next to the log (`--light-debug` adds what the bake sees; docs/render/LIGHTING.md). `--ragdoll-shots` and `--perf-shot` are the other picture commands.
 
 ## How it works
