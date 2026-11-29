@@ -94,6 +94,12 @@ public static partial class DesignScene
         var h = d.Hull(p.Hull);
         if (h is null)
             yield break;
+        if (p.At is { } fa)
+        {
+            // Placed on its room's floor in the Plan tab: that point alone (no skin spot, no twin).
+            yield return (fa, d.Stacked ? [0, 0, -1] : [0, 1, 0]);
+            yield break;
+        }
         var w = Where(h, p);
         var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
         var pair = p.Pair && h.Copies == 2;
@@ -1625,6 +1631,29 @@ public static partial class DesignScene
         }
         var h = low < double.MaxValue ? low : d.Decks[pd].Height;
         return (pd, fl, Math.Max(1.2, h - 0.3), rooms);
+    }
+
+    /// <summary>The room a floor point is in (the Plan tab's drop): its plan box holds the point and the point is between its floor (less
+    /// 30 cm) and its top; the smallest such room, else null.</summary>
+    public static Room? RoomAt(ShipDesign d, double[] at)
+    {
+        int al = d.Stacked ? 1 : 2, up = d.Stacked ? 2 : 1;
+        Room? best = null;
+        var area = double.MaxValue;
+        foreach (var r in d.Rooms)
+        {
+            var b = d.Box(r);
+            // (box: [x0, x1, a0, a1, b0, b1] by axis x, y, z; the floor is the low end of up, or the high end on a stacked design)
+            double l0 = b[2 * al], l1 = b[2 * al + 1], u0 = b[2 * up], u1 = b[2 * up + 1];
+            var floor = d.Stacked ? u1 : u0;
+            var inUp = d.Stacked ? at[up] <= floor + 0.3 && at[up] >= u0 : at[up] >= floor - 0.3 && at[up] <= u1;
+            if (at[0] < b[0] || at[0] > b[1] || at[al] < l0 || at[al] > l1 || !inUp)
+                continue;
+            var a = (b[1] - b[0]) * (l1 - l0);
+            if (a < area)
+                (best, area) = (r, a);
+        }
+        return best;
     }
 
     private static string Json(ShipDesign d, string shapes, string plans)

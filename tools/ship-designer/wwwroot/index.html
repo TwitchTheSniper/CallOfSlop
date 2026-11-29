@@ -369,6 +369,53 @@ renderer.domElement.addEventListener("wheel", ev => {
   planCtl.target.addScaledVector(right, nx * a * (h0 - h1)).addScaledVector(up, ny * (h0 - h1));
   planCtl.half = h1; planCtl.update();
 }, { passive: false });
+// Plan view's floor point under the pointer: on the shown deck's floor plane (world), or null.
+function planFloorPoint(ev) {
+  if (!S?.plan) return null;
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const pt = new THREE.Vector3(), pl = S.stacked ? new THREE.Plane(new THREE.Vector3(0, 0, 1), -S.plan.floor) : new THREE.Plane(new THREE.Vector3(0, 1, 0), -S.plan.floor);
+  return ray.ray.intersectPlane(pl, pt) ? pt : null;
+}
+// Snapped to 25 cm across and along (Plan's Snap box); the floor's own height kept.
+function planSnapPoint(p) {
+  if (!planSnap) return p;
+  const q = v => Math.round(v * 4) / 4;
+  p.x = q(p.x); if (S.stacked) p.y = q(p.y); else p.z = q(p.z);
+  return p;
+}
+// The deck's room a floor point is in (its plan box), the smallest when they overlap.
+function planRoomAt(p) {
+  const shown = new Set(S.plan?.rooms ?? []), l = S.stacked ? p.y : p.z;
+  let best = null, area = Infinity;
+  for (const r of S.rooms) {
+    if (!shown.has(r.id)) continue;
+    const b = r.box, l0 = S.stacked ? b[2] : b[4], l1 = S.stacked ? b[3] : b[5];
+    if (p.x < b[0] || p.x > b[1] || l < l0 || l > l1) continue;
+    const a = (b[1] - b[0]) * (l1 - l0); if (a < area) { best = r; area = a; }
+  }
+  return best;
+}
+// The palette's piece dragged over the plan: put on the floor of the room under the pointer, then moved with it; let go off every room
+// and it is taken back (paletteDrop).
+function planPaletteMove(ev) {
+  const at = planFloorPoint(ev); if (at) planSnapPoint(at);
+  const room = at && planRoomAt(at);
+  if (!room) { paletteDrag.off = true; $("tip").textContent = paletteDrag.id ? "Release here to leave it off." : `Drag the ${paletteDrag.kind} onto a room's floor.`; return; }
+  paletteDrag.off = false;
+  $("tip").textContent = `In ${room.label || room.kind}. Release to put it here.`;
+  if (!paletteDrag.id) {
+    const a = cmd({ op: "placeInside", preview: true, light: true, kind: paletteDrag.kind, room: room.id, size: pieceSize, x: at.x, y: at.y, z: at.z });
+    if (a.error) { paletteDrag = null; return; }
+    paletteDrag.id = a.id; dragFirst = false; select("piece", a.id, false);
+  } else dragCmd({ op: "moveInside", preview: true, light: true, id: paletteDrag.id, room: room.id, x: at.x, y: at.y, z: at.z });
+}
+// R turns the picked seat or interior piece a quarter (Shift+R: 15 degrees) about the floor's normal.
+function planTurn(step) {
+  const p = sel.kind === "piece" && S.pieces.find(p => p.id === sel.id); if (!p || p.socket !== "seat") return;
+  cmd({ op: "setPiece", id: p.id, turn: ((p.turn ?? 0) + step + 360) % 360 });
+}
 // The camera onto the deck's rooms (else the whole ship), from straight above.
 function framePlan() {
   if (!S) return;
@@ -384,7 +431,7 @@ function framePlan() {
   planCtl.half = Math.min(150, Math.max(3, Math.max(along / 2, across / 2 / a) * 1.12));
   planCtl.update();
 }
-let planGrid = true, planLabels = true, planHull = true;
+let planGrid = true, planLabels = true, planHull = true, planSnap = true;
 scene.add(new THREE.HemisphereLight(0xdfe9f2, 0x2a3036, 1.25));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(30, 50, -20); scene.add(sun);
 const fill = new THREE.DirectionalLight(0x9fc0e0, 0.5); fill.position.set(-30, -10, 40); scene.add(fill);
@@ -1104,6 +1151,13 @@ renderer.domElement.addEventListener("pointerdown", ev => {
   if (mode === "plan") {
     // Plan view: a click picks what is under it (a piece over a riser over a room); a left drag on nothing pans.
     const pick = hits.find(h => ["piece", "riser", "passage", "room"].includes(h.object.userData.type));
+    if (pick?.object.userData.type === "piece") {
+      // A seat or an interior piece: picked, and dragged over the floor (its own point on it: Piece.At).
+      const p = S.pieces.find(p => p.id === pick.object.userData.id), at = planFloorPoint(ev);
+      select("piece", p.id);
+      if (p.socket === "seat" && at) { drag = { what: "planPiece", id: p.id, grab: at.clone().sub(new THREE.Vector3(...p.at)), x0: ev.clientX, y0: ev.clientY, moved: false }; controls.enabled = false; dragFirst = true; }
+      return;
+    }
     if (pick) { select(pick.object.userData.type, pick.object.userData.id); return; }
     planCtl.pan = { x: ev.clientX, y: ev.clientY };
     if (sel.kind) select(null, 0);
@@ -1267,6 +1321,13 @@ window.addEventListener("pointermove", ev => {
     const t = (b * e - dd) / den, h = Math.max(2.2, Math.round((drag.h0 + t) * 4) / 4);
     dragCmd({ op: "setRoom", light: true, id: drag.id, height: h });
     $("tip").textContent = `${fmt(h)} m high`;
+  } else if (drag.what === "planPiece") {
+    // Plan view: the piece follows the pointer over the floor, kept where it was grabbed; off every room it stays where it was.
+    const at = planFloorPoint(ev); if (!at) return;
+    at.sub(drag.grab); planSnapPoint(at);
+    const room = planRoomAt(at);
+    if (room) dragCmd({ op: "moveInside", preview: true, light: true, id: drag.id, room: room.id, x: at.x, y: at.y, z: at.z });
+    $("tip").textContent = room ? `In ${room.label || room.kind}. R turns it 90 degrees (Shift+R 15).` : "Not over a room on this deck.";
   } else if (drag.what === "draw") {
     const at = deckPoint(ev); if (!at) return;
     drag.end = at; drawPreview(drag.start, at);
@@ -1286,7 +1347,7 @@ window.addEventListener("pointerup", ev => {
       const x0 = Math.min(d.start.x, d.end.x), x1 = Math.max(d.start.x, d.end.x), z0 = Math.min(d.start.z, d.end.z), z1 = Math.max(d.start.z, d.end.z);
       if (x1 - x0 >= 0.9 && z1 - z0 >= 0.9) { const a = cmd({ op: "addRoom", deck, kind: roomKind, x0, x1, z0, z1 }); if (!a.error) select("room", a.id); }
     }
-  } else { flush(); if (d.what === "piece" || d.what === "room") take(api.Scene()); }
+  } else { flush(); if (d.what === "piece" || d.what === "room" || d.what === "planPiece") take(api.Scene()); }
   $("tip").textContent = tips[mode];
 });
 
@@ -1407,6 +1468,7 @@ function paletteStart(ev, kind) {
 function paletteMove(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) return;
+  if (mode === "plan") { planPaletteMove(ev); return; }
   const hit = hullHit(ev);
   if (!hit) { if (paletteDrag.id) $("tip").textContent = "Release here to leave it off."; paletteDrag.off = true; return; }
   paletteDrag.off = false;
@@ -1879,6 +1941,21 @@ function leftPanel() {
         el("div", { class: "row" }, el("button", { onclick: framePlan }, "Fit the deck"))),
       el("div", { class: "sec" }, el("h2", {}, "Rooms on this deck", el("span", { class: "n" }, `${mine.length}`)),
         ...mine.map(r => el("button", { class: sel.kind === "room" && sel.id === r.id ? "on" : "", onclick: () => select("room", r.id) }, `${r.label || r.kind}${r.deck !== deck ? ` (from deck ${r.deck + 1})` : ""}`))));
+    // The interior pieces (Karl, 2026-11-28): dragged onto a room's floor; a wall piece backs onto the wall nearest where it is let go.
+    L.append(el("div", { class: "sec" }, el("h2", {}, "Interior pieces"),
+      el("p", { class: "hint" }, "Drag one onto a room's floor. Drag a placed one to move it, R turns it (Shift+R by 15 degrees), Delete takes it out, Ctrl+D copies it."),
+      el("label", { class: "row" }, el("input", { type: "checkbox", id: "psnap", ...(planSnap ? { checked: "" } : {}), onchange: e => planSnap = e.target.checked }), "Snap to 25 cm"),
+      slider("Size to place", Math.round(pieceSize * 100), 25, 400, 5, "%", v => { pieceSize = v / 100; })));
+    const inner = CAT.pieces.filter(p => p.socket === "seat" && !(CAT.legacy || []).includes(p.name));
+    for (const g of [...new Set(inner.map(p => p.group))]) {
+      const pal = el("div", { class: "pal" });
+      for (const k of inner.filter(p => p.group === g)) {
+        const b = el("button", { title: k.desc }, el("b", {}, k.name), el("i", {}, "on a room's floor"));
+        b.addEventListener("pointerdown", ev => paletteStart(ev, k.name));
+        pal.append(b);
+      }
+      L.append(el("div", { class: "sec" }, el("h2", {}, g), pal));
+    }
   } else {
     if (roomView) {
       const r = S.rooms.find(r => r.id === roomView.room);
@@ -2448,6 +2525,7 @@ window.addEventListener("keydown", e => {
     else if (sel.kind === "wrapwin") { cmd({ op: "delWrapWindow", id: sel.id }); select(null, 0); }
     else if (sel.kind === "hull") { const a = cmd({ op: "delHull", hull: sel.id }); if (!a.error) select(null, 0); }
   } else if (mode === "plan" && (e.key === "PageUp" || e.key === "PageDown")) { e.preventDefault(); setPlanDeck(nextDeck(e.key === "PageUp" ? 1 : -1)); }
+  else if (mode === "plan" && !ctrl && k === "r") { e.preventDefault(); planTurn(e.shiftKey ? 15 : 90); }
   else if (e.key === "Escape") { if (linking) { linking = null; leftPanel(); rebuild(); } else if (mounting) stopMount(); else if (roomView) exitRoomView(); else select(null, 0); }
 });
 

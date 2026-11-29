@@ -1082,6 +1082,11 @@ public sealed partial class Ui
         var p = _paletteDrag!;
         if (!inYard)
             return;
+        if (Plan)
+        {
+            PlanPaletteMove(m);
+            return;
+        }
         var hit = HullHit(m);
         if (hit is not { } hv)
         {
@@ -1229,6 +1234,8 @@ public sealed partial class Ui
         }
         else if (Plan && (P(ImGuiKey.PageUp) || P(ImGuiKey.PageDown)))
             SetPlanDeck(NextDeck(P(ImGuiKey.PageUp) ? 1 : -1));
+        else if (Plan && !ctrl && P(ImGuiKey.R))
+            PlanTurn(io.KeyShift ? 15 : 90);
         else if (P(ImGuiKey.Delete) || P(ImGuiKey.Backspace))
         {
             var op = _selKind switch

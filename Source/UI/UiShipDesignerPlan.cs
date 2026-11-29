@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
 
@@ -15,7 +16,10 @@ public sealed partial class Ui
 {
     private Vector3 _planTarget;
     private float _planHalf = 20; // half the view's height, metres
-    private bool _planPan, _planGrid = true, _planLabels = true, _planHull = true;
+    private bool _planPan, _planGrid = true, _planLabels = true, _planHull = true, _planSnap = true;
+
+    /// <summary>A seat or interior piece being dragged over the floor: its id, and where it was grabbed from its standing point.</summary>
+    private (int Id, Vector3 Grab, float2 From, bool Moved)? _planDrag;
 
     /// <summary>The Plan tab is open (and not left for a room's Room view).</summary>
     private bool Plan => _sdMode == "plan" && _roomView == null;
@@ -132,6 +136,31 @@ public sealed partial class Ui
                 _planHalf = h1;
             }
         }
+        if (_planDrag is { } pd)
+        {
+            if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+            {
+                if (!pd.Moved && float2.Distance(mouse, pd.From) > 4)
+                    _planDrag = pd = pd with { Moved = true };
+                if (pd.Moved && PlanFloorPoint(mouse) is { } at)
+                {
+                    // The piece follows the pointer over the floor, kept where it was grabbed; off every room it stays where it was.
+                    var p = PlanSnap(at - pd.Grab);
+                    var room = PlanRoomAt(p);
+                    if (Found(room))
+                        DragCmd(new JsonObject { ["op"] = "moveInside", ["preview"] = true, ["light"] = true, ["id"] = pd.Id, ["room"] = I(room, "id"), ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z });
+                    _sdTip = Found(room) ? $"In {RoomName(room)}. R turns it 90 degrees (Shift+R 15)." : "Not over a room on this deck.";
+                }
+            }
+            else
+            {
+                _planDrag = null;
+                Flush();
+                if (pd.Moved)
+                    Take(_sd!.Scene());
+                _sdTip = SdTips[_sdMode];
+            }
+        }
         if (_planPan)
         {
             if (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseDown(ImGuiMouseButton.Middle) || ImGui.IsMouseDown(ImGuiMouseButton.Right))
@@ -148,11 +177,108 @@ public sealed partial class Ui
             if (h.O.Pick is { Type: "piece" or "riser" or "passage" or "room" } p)
             {
                 Select(p.Type, p.Id);
+                // A seat or an interior piece is dragged over the floor (its own point on it: Piece.At).
+                var pc = p.Type == "piece" ? ById(Arr(S, "pieces"), p.Id) : default;
+                if (Found(pc) && Str(pc, "socket") == "seat" && PlanFloorPoint(m) is { } at)
+                {
+                    var o = Nums(Get(pc, "at"));
+                    _planDrag = (p.Id, at - new Vector3((float)o[0], (float)o[1], (float)o[2]), m, false);
+                    _dragFirst = true;
+                }
                 return true;
             }
         if (_selKind != null)
             Select(null, 0);
         return false;
+    }
+
+    /// <summary>Plan view's floor point under the pointer: on the shown deck's floor plane (world), or null.</summary>
+    private Vector3? PlanFloorPoint(float2 m)
+    {
+        if (!Has(S, "plan"))
+            return null;
+        var fl = (float)D(Get(S, "plan"), "floor");
+        var (o, d) = RayAt(m);
+        var n = PlanUp;
+        var dn = Vector3.Dot(d, n);
+        if (MathF.Abs(dn) < 1e-5f)
+            return null;
+        var t = ((Stacked ? -fl : fl) - Vector3.Dot(o, n)) / dn; // (stacked: the plane z = fl, its normal -z)
+        return o + d * t;
+    }
+
+    /// <summary>Snapped to 25 cm across and along (the panel's Snap box); the floor's own height kept.</summary>
+    private Vector3 PlanSnap(Vector3 p)
+    {
+        if (!_planSnap)
+            return p;
+        static float Q(float v) => MathF.Round(v * 4) / 4;
+        return Stacked ? new Vector3(Q(p.X), Q(p.Y), p.Z) : new Vector3(Q(p.X), p.Y, Q(p.Z));
+    }
+
+    /// <summary>The deck's shown room a floor point is in (its plan box), the smallest when they overlap; default when none.</summary>
+    private JsonElement PlanRoomAt(Vector3 p)
+    {
+        var shown = Has(S, "plan") ? Arr(Get(S, "plan"), "rooms").Select(x => x.GetInt32()).ToHashSet() : [];
+        JsonElement best = default;
+        var area = double.MaxValue;
+        var l = Stacked ? p.Y : p.Z;
+        foreach (var r in Arr(S, "rooms"))
+        {
+            if (!shown.Contains(I(r, "id")))
+                continue;
+            var b = Nums(Get(r, "box"));
+            if (b.Length < 6)
+                continue;
+            double l0 = Stacked ? b[2] : b[4], l1 = Stacked ? b[3] : b[5];
+            if (p.X < b[0] || p.X > b[1] || l < l0 || l > l1)
+                continue;
+            var a = (b[1] - b[0]) * (l1 - l0);
+            if (a < area)
+                (best, area) = (r, a);
+        }
+        return best;
+    }
+
+    /// <summary>The palette's piece dragged over the plan: put on the floor of the room under the pointer, then moved with it; let go off every
+    /// room and it is taken back (PaletteDrop).</summary>
+    private void PlanPaletteMove(float2 m)
+    {
+        var pd = _paletteDrag!;
+        var at = PlanFloorPoint(m) is { } fp ? PlanSnap(fp) : (Vector3?)null;
+        var room = at is { } a0 ? PlanRoomAt(a0) : default;
+        if (at is not { } p || !Found(room))
+        {
+            pd.Off = true;
+            _sdTip = pd.Id != 0 ? "Release here to leave it off." : $"Drag the {pd.Kind} onto a room's floor.";
+            return;
+        }
+        pd.Off = false;
+        _sdTip = $"In {RoomName(room)}. Release to put it here.";
+        if (pd.Id == 0)
+        {
+            var a = Cmd(new JsonObject { ["op"] = "placeInside", ["preview"] = true, ["light"] = true, ["kind"] = pd.Kind, ["room"] = I(room, "id"), ["size"] = _pieceSize, ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z });
+            if (Str(a, "error").Length > 0)
+            {
+                Toast(Str(a, "error"));
+                _paletteDrag = null;
+                return;
+            }
+            pd.Id = I(a, "id");
+            _dragFirst = false;
+            Select("piece", pd.Id, false);
+        }
+        else
+            DragCmd(new JsonObject { ["op"] = "moveInside", ["preview"] = true, ["light"] = true, ["id"] = pd.Id, ["room"] = I(room, "id"), ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z });
+    }
+
+    /// <summary>R turns the picked seat or interior piece a quarter (Shift+R: 15 degrees) about the floor's normal.</summary>
+    private void PlanTurn(double step)
+    {
+        var p = _selKind == "piece" ? ById(Arr(S, "pieces"), _selId) : default;
+        if (!Found(p) || Str(p, "socket") != "seat")
+            return;
+        Cmd(new JsonObject { ["op"] = "setPiece", ["id"] = _selId, ["turn"] = ((D(p, "turn") + step) % 360 + 360) % 360 });
     }
 
     /// <summary>Plan view's metre grid over the deck (faint, over everything, at the cut), every fifth line brighter.</summary>
@@ -263,5 +389,13 @@ public sealed partial class Ui
         foreach (var r in mine)
             if (OnButton($"{RoomName(r)}{(I(r, "deck") != _sdDeck ? $" (from deck {I(r, "deck") + 1})" : "")}##sdpr{I(r, "id")}", _selKind == "room" && _selId == I(r, "id")))
                 Select("room", I(r, "id"));
+        // The interior pieces (Karl, 2026-11-28): dragged onto a room's floor; a wall piece backs onto the wall nearest where it is let go.
+        ImGui.Separator();
+        H2("Interior pieces");
+        Hint("Drag one onto a room's floor. Drag a placed one to move it, R turns it (Shift+R by 15 degrees), Delete takes it out, Ctrl+D copies it.");
+        Checkbox("Snap to 25 cm##sdpsnap", _planSnap, v => _planSnap = v);
+        Slider("Size to place", Math.Round(_pieceSize * 100), 25, 400, 5, "%", v => _pieceSize = v / 100, "pps");
+        DesignThumbs.Want();
+        PieceGallery(insideOnly: true);
     }
 }

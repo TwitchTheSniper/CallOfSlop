@@ -509,6 +509,37 @@ public sealed class DesignEditor
             case "movePiece":
                 Attach(P(), o);
                 return "";
+            case "placeInside":
+            case "moveInside":
+            {
+                // The Plan tab (Karl, 2026-11-28): a seat or an interior piece put on a room's floor at a world point {x, y, z} (placeInside:
+                // a new one of "kind", with "size" and "turn"; moveInside: piece "id" moved there). It stands in "room", else the room under
+                // the point. Its skin spot follows (the hull the room is in, beside it), so the rest of the model has one as before.
+                var make = Str(o, "op") == "placeInside";
+                if (make && d.Pieces.Count >= ShipDesign.MaxPieces)
+                    return $"at most {ShipDesign.MaxPieces} pieces";
+                double[] at = [D(o, "x"), D(o, "y"), D(o, "z")];
+                var room = d.RoomById(I(o, "room")) ?? DesignScene.RoomAt(d, at) ?? throw new InvalidOperationException("no room there");
+                var kind = make ? PieceKinds.Find(Str(o, "kind")) ?? throw new InvalidOperationException("no such piece") : PieceKinds.Find(P().Kind)!;
+                if (!DesignSeats.Placeable(kind.Name))
+                    return $"a {kind.Name} goes on the hull, not on a floor";
+                var p = make ? new Piece { Id = d.NewId(), Kind = kind.Name, Size = Math.Clamp(D(o, "size", 1), 0.25, 4), Turn = Snap(D(o, "turn"), 5) % 360 } : P();
+                p.Mirror = false;
+                p.Pair = false;
+                p.Room = room.Id;
+                p.At = [Snap(at[0], 0.05), Snap(at[1], 0.05), Snap(at[2], 0.05)];
+                var hull = (d.Decks.ElementAtOrDefault(room.Deck)?.Hull is > 0 and var dh ? d.Hull(dh) : null)
+                    ?? d.Hulls.FirstOrDefault(b => b.Depth(at[0], at[1], at[2]) > 0) ?? d.Hulls.FirstOrDefault() ?? throw new InvalidOperationException("no hull");
+                if (make)
+                    d.Pieces.Add(p);
+                Attach(p, new JsonObject { ["hull"] = hull.Id, ["copy"] = hull.Copies == 2 && Math.Abs(at[0] - hull.CopyX(1)) < Math.Abs(at[0] - hull.CopyX(0)) ? 1 : 0, ["surface"] = "skin", ["x"] = at[0], ["y"] = at[1], ["z"] = at[2] });
+                if (make)
+                {
+                    DesignSeats.Init(d, p);
+                    o["id"] = p.Id;
+                }
+                return "";
+            }
             case "setPiece":
             {
                 var p = P();
@@ -583,6 +614,8 @@ public sealed class DesignEditor
                 var h = d.Hull(src.Hull)!;
                 var p = Piece.FromJson(src.ToJson(), d.NewId());
                 p.Hull = src.Hull;
+                if (src.At is { } sa)
+                    p.At = d.Stacked ? [sa[0], sa[1] + D(o, "dz", 2), sa[2]] : [sa[0], sa[1], sa[2] + D(o, "dz", 2)]; // (along its floor; it stays in its room)
                 p.Z = Math.Clamp(p.Z + D(o, "dz", 2), h.Front, h.Back);
                 p.U += p.Surface == "skin" ? 0 : D(o, "dz", 2);
                 d.Pieces.Add(p);

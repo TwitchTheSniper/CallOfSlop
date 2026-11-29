@@ -143,15 +143,19 @@ public sealed partial class Ui
     /// and descriptions, then picture cards (DesignThumbs.cs) under their category headings, outside pieces first. A piece is inside when it
     /// stands on a room's floor (the seat's socket: DesignSeats, DesignFurnishings).
     /// </summary>
-    private void PieceGallery()
+    private void PieceGallery(bool insideOnly = false)
     {
         var pieces = Arr(CAT, "pieces").ToList();
         bool Inside(JsonElement k) => Str(k, "socket") == "seat";
+        if (insideOnly)
+            pieces = [.. pieces.Where(Inside)]; // (the Plan tab: only what stands on a floor)
         var groups = pieces.Select(p => Str(p, "group")).Distinct().ToList();
         int Order(string g) => Array.IndexOf(OutsideGroups, g) is var i and >= 0 ? i : Array.IndexOf(ShipDesigner.DesignFurnishings.Groups, g) is var j and >= 0 ? 100 + j : 200;
         groups = [.. groups.OrderBy(Order)];
         EndRow();
-        foreach (var f in new[] { "All", "Outside", "Inside" })
+        if (insideOnly && _palCat is "Outside")
+            _palCat = "All";
+        foreach (var f in insideOnly ? ["All"] : new[] { "All", "Outside", "Inside" })
             if (WrapButton($"{f}##sdpalf{f}", _palCat == f))
                 _palCat = f;
         EndRow();
@@ -184,7 +188,7 @@ public sealed partial class Ui
                     head = true;
                     ImGui.Separator();
                     H2(inside ? "Inside a room" : "Outside the hull");
-                    Hint(inside ? "Drop it on the hull by a room (or link it to one): it stands on that room's floor, a wall piece against the nearest wall." :
+                    Hint(insideOnly ? "Drag it onto a room's floor in the plan." : inside ? "Drop it on the hull by a room (or link it to one): it stands on that room's floor, a wall piece against the nearest wall." :
                         "Drag onto the hull. Sockets (amber edge) cut their opening through the skin and open into a room inside.");
                 }
                 H2(GroupTitle(g), $"{inG.Count}");
