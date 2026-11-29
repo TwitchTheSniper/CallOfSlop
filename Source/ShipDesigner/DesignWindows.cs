@@ -76,7 +76,10 @@ public static partial class DesignScene
             var n = Axis(f.N);
             if (n == up)
                 continue;
-            double hx = f.Hx + WindowMargin, hz = f.Hz + WindowMargin;
+            // (a room out to the hull has its wall on the skin, right at the glass's reveal: cut 5 cm wider, the bare skin showed in a ring
+            // round the window; its wall now stops 5 mm over the reveal; 2026-11-29, --gaps on Karl's Zero Day bridge)
+            var margin = d.RoomById(w.Room) is { ToHull: true } ? -0.005 : WindowMargin;
+            double hx = f.Hx + margin, hz = f.Hz + margin;
             var foot = new double[3];
             for (var k = 0; k < 3; k++)
                 foot[k] = f.O[k] - f.V[k] * hz;

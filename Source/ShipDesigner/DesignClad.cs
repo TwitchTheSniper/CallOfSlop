@@ -1036,8 +1036,10 @@ public static partial class DesignScene
                 if (IsWindow(q))
                 {
                     // A window's opening: from its sill to its head, along its wall, any wall cell up to its reach along the wall's normal.
+                    // (only on its own wall: an end wall's cells out to the hull lie within its reach of a window near that end, and were cut too,
+                    // so the void behind the end wall showed through; 2026-11-29, --gaps on Karl's Zero Day bridge)
                     int wn = (int)q[6], wa = wn == ax ? al : ax;
-                    if (Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < half && rise > 0 && rise < DoorTop(q))
+                    if (Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < half && rise > 0 && rise < DoorTop(q) && p[wa] > lo[wa] && p[wa] < hi[wa])
                         return false;
                     continue;
                 }
