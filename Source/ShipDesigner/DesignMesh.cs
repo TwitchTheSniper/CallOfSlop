@@ -60,6 +60,67 @@ public sealed class DesignMesh
         return false;
     }
 
+    /// <summary>
+    /// Its moving runs (hydroponics, Karl 2026-11-29): triangles From to To that move or shimmer by <see cref="DesignAnim"/>'s kind (leaves
+    /// sway, water flows, bubbles rise, drips fall), drawn so by the page, the in-game designer and the game's design shader alike, from
+    /// the same GLSL (<see cref="DesignAnim.Glsl"/>). Null: none.
+    /// </summary>
+    public List<(int From, int To, int Kind)>? Anims;
+
+    /// <summary>Draws <paramref name="draw"/>'s triangles as a moving run of <paramref name="kind"/> (<see cref="DesignAnim"/>).</summary>
+    public void Animated(int kind, Action draw)
+    {
+        var from = Tris;
+        draw();
+        if (Tris > from)
+            (Anims ??= []).Add((from, Tris, kind));
+    }
+
+    /// <summary>Triangle t's moving kind (<see cref="DesignAnim"/>), or 0: still.</summary>
+    public int AnimOf(int t)
+    {
+        if (Anims is not { } a)
+            return 0;
+        foreach (var r in a)
+            if (t >= r.From && t < r.To)
+                return r.Kind;
+        return 0;
+    }
+
+    /// <summary>Its still triangles, and each moving kind's (the page's piece mesh and its "anim" meshes): its glow is left in the still one.</summary>
+    public (DesignMesh Still, List<(int Kind, DesignMesh Mesh)> Moving) SplitAnim()
+    {
+        var still = new DesignMesh();
+        var moving = new List<(int Kind, DesignMesh Mesh)>();
+        for (var t = 0; t < Tris; t++)
+        {
+            var k = AnimOf(t);
+            DesignMesh o;
+            if (k == 0)
+            {
+                o = still;
+                if (IsGlow(t))
+                {
+                    var g = still.Tris;
+                    (still.Glows ??= []).Add((g, g + 1)); // (one run a triangle; the page splits them again)
+                }
+            }
+            else
+            {
+                var at = moving.FindIndex(x => x.Kind == k);
+                if (at < 0)
+                {
+                    at = moving.Count;
+                    moving.Add((k, new DesignMesh()));
+                }
+                o = moving[at].Mesh;
+            }
+            o.P.AddRange(P.GetRange(t * 9, 9));
+            o.C.AddRange(C.GetRange(t * 9, 9));
+        }
+        return (still, moving);
+    }
+
     /// <summary>Its triangles split into the plain and the lit (the page's piece mesh and its "glow").</summary>
     public (DesignMesh Solid, DesignMesh Glow) SplitGlow()
     {
@@ -238,6 +299,10 @@ public sealed class DesignMesh
             foreach (var p in ps.ToArray())
                 if (p.From >= fromTri && p.To <= end)
                     ps.Add((p.From - fromTri + end, p.To - fromTri + end)); // (mirrored glass stays tagged as a pane)
+        if (Anims is { } an)
+            foreach (var r in an.ToArray())
+                if (r.From >= fromTri && r.To <= end)
+                    an.Add((r.From - fromTri + end, r.To - fromTri + end, r.Kind)); // (a mirrored run moves as its first)
         if (Leaves is { } ls)
             foreach (var l in ls.ToArray())
                 if (l.From >= fromTri && l.To <= end)

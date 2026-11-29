@@ -18,12 +18,14 @@ public static unsafe class ShipDesignerRenderer
         layout(location = 1) in vec4 aCol;
         uniform mat4 uVP;
         uniform vec3 uOff;
+        uniform vec3 uAnim; // a moving run's kind (0: still), 1 on a stacked design, and the clock (DesignAnim)
         out vec3 vW;
         out vec4 vC;
+        """ + CallOfSlop.ShipDesigner.DesignAnim.Glsl + """
         void main()
         {
-            vW = aPos + uOff;
-            vC = aCol;
+            vW = DesignAnimMove(aPos, uAnim.x, uAnim.y, uAnim.z) + uOff;
+            vC = vec4(DesignAnimTint(aCol.rgb, aPos, uAnim.x, uAnim.y, uAnim.z), aCol.a);
             gl_Position = uVP * vec4(vW, 1.0);
         }
         """;
@@ -100,7 +102,7 @@ public static unsafe class ShipDesignerRenderer
         """;
 
     private static GlProgram _prog;
-    private static int _lVP, _lOff, _lEye, _lTint, _lEmit, _lMode, _lSurf, _lPlane, _lCut, _lNearBox, _lNearMask, _lNearInfo;
+    private static int _lVP, _lOff, _lAnim, _lEye, _lTint, _lEmit, _lMode, _lSurf, _lPlane, _lCut, _lNearBox, _lNearMask, _lNearInfo;
 
     /// <summary>Room view's cutaway plane (n, d: n.p + d below 0 is cut), or null for none.</summary>
     public static Vector4? Cut;
@@ -137,6 +139,7 @@ public static unsafe class ShipDesignerRenderer
             fs.Dispose();
             _lVP = Loc("uVP\0"u8);
             _lOff = Loc("uOff\0"u8);
+            _lAnim = Loc("uAnim\0"u8);
             _lEye = Loc("uEye\0"u8);
             _lTint = Loc("uTint\0"u8);
             _lEmit = Loc("uEmit\0"u8);
@@ -275,6 +278,7 @@ public static unsafe class ShipDesignerRenderer
         gfx.SetDepthTest(o.DepthTest);
         gfx.SetDepthWrite(o.DepthWrite);
         Native.glUniform3f(_lOff, o.Pos.X, o.Pos.Y, o.Pos.Z);
+        Native.glUniform3f(_lAnim, o.Anim, o.AnimZup ? 1 : 0, o.Anim != 0 ? CallOfSlop.ShipDesigner.DesignAnim.Time(Environment.TickCount64 / 1000.0) : 0);
         Native.glUniform4f(_lTint, o.Tint.X, o.Tint.Y, o.Tint.Z, o.Alpha);
         Native.glUniform3f(_lEmit, o.Emissive.X, o.Emissive.Y, o.Emissive.Z);
         Native.glUniform3f(_lMode, o.Unlit || g.Lines ? 1 : 0, o.Metal, o.VertexColours ? 1 : 0);
@@ -340,4 +344,6 @@ public sealed class DesignObj
     public Vector4 NearMask; // and which of the box's sides are cut over the stub
     public int Order;
     public DesignPick? Pick;
+    public int Anim; // a moving run's kind (DesignAnim; 0: still), drawn moving by the shader
+    public bool AnimZup; // ...on a stacked design (its up is +Z)
 }

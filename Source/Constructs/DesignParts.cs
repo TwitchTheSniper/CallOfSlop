@@ -237,6 +237,7 @@ public static partial class DesignParts
         /// <summary>What its part does in the game: "" structure, "thrust" (a drive, an RCS nozzle), "seat", "flight" (the flight computer); each a <see cref="KindTable.Fn"/>.</summary>
         public string Fn = "";
         public string Role = ""; // a seat's (DesignSeats.Roles)
+        public float Oxygen; // a garden's: the oxygen its plants make, as a share of one person's breath (DesignFurnishings.Oxygen)
         /// <summary>The room whose light switch works its lamps and glow (an index into the design's rooms; -1: none, always on), and that switch's glow group (1..<see cref="MaxLightGroups"/>; 0: none). DesignParts.Switches.cs.</summary>
         public int LightRoom = -1, LightGroup;
         public byte Rot; // the part's turn (Rot24): a seat faces its own way; everything else stands in the ship's frame
@@ -558,7 +559,7 @@ public static partial class DesignParts
 
     private static DesignMesh Mirror(DesignMesh m, double cx)
     {
-        var o = new DesignMesh { Leaves = m.Leaves, Panes = m.Panes, Glows = m.Glows }; // (its triangles in the same order: its door leaves, glass and lit runs too)
+        var o = new DesignMesh { Leaves = m.Leaves, Panes = m.Panes, Glows = m.Glows, Anims = m.Anims }; // (its triangles in the same order: its door leaves, glass, lit and moving runs too)
         for (var t = 0; t < m.Tris; t++)
             for (var v = 2; v >= 0; v--)
             {
@@ -1047,8 +1048,17 @@ public static partial class DesignParts
     /// <summary>A lamp's face (drawn unlit and bright), of any switch's group.</summary>
     public static bool IsGlow(uint colour) => colour >> 24 is >= GlowLow and <= GlowAlpha;
 
+    /// <summary>
+    /// A moving vertex's alpha (hydroponics' leaves, water, bubbles, drips: DesignMesh.Anims) is this plus its kind x 2 (1 to
+    /// <see cref="DesignAnim.Max"/>) plus 1 on a stacked design; the design shader moves and tints it by <see cref="DesignAnim.Glsl"/>.
+    /// </summary>
+    public const uint AnimAlpha = 20;
+
+    /// <summary>A moving vertex (<see cref="AnimAlpha"/>), drawn solid.</summary>
+    public static bool IsAnim(uint colour) => colour >> 24 is >= AnimAlpha + 2 and <= AnimAlpha + 2 * DesignAnim.Max + 1;
+
     /// <summary>Is a look's vertex colour glass (<see cref="GlassAlpha"/>)?</summary>
-    public static bool IsGlass(uint colour) => colour >> 24 != 0xff && !IsGlow(colour);
+    public static bool IsGlass(uint colour) => colour >> 24 != 0xff && !IsGlow(colour) && !IsAnim(colour);
 
     /// <summary>Plates are stripped in this many steps (a plate's own step: its tag's <c>t</c>, 0 to CladSteps - 1).</summary>
     public const int CladSteps = 15;
@@ -1078,7 +1088,8 @@ public static partial class DesignParts
         /// <param name="middle">What a normal faces away from: a point, or (NaN z) a line along z through x, y; all NaN: the triangle's own side (as drawn).</param>
         /// <param name="glow">Drawn unlit and bright (a lamp's face: <see cref="GlowAlpha"/>, which the design shader reads as glow).</param>
         /// <param name="clad">Its cladding plate's tag (<see cref="CladTag"/>; 0: not cladding).</param>
-        public void AddTri(DesignMesh m, int t, Vector3 tint, Vector3 middle, bool glow = false, byte clad = 0)
+        /// <param name="anim">Its moving kind (<see cref="DesignAnim"/>; 0: still), on a stacked design when <paramref name="zup"/>.</param>
+        public void AddTri(DesignMesh m, int t, Vector3 tint, Vector3 middle, bool glow = false, byte clad = 0, int anim = 0, bool zup = false)
         {
             var glass = m.InPane(t);
             var i = t * 9;
@@ -1105,7 +1116,8 @@ public static partial class DesignParts
                 _n.Add(n.X); _n.Add(n.Y); _n.Add(n.Z);
                 var ci = (t * 3 + k) * 3;
                 var col = ci + 2 < m.C.Count ? new Vector3(m.C[ci], m.C[ci + 1], m.C[ci + 2]) / 255f * tint : tint;
-                _c.Add(glass ? Pack(col) & 0x00ffffffu | GlassAlpha << 24 : glow ? Pack(col) & 0x00ffffffu | GlowAlpha << 24 : Pack(col));
+                _c.Add(anim > 0 ? Pack(col) & 0x00ffffffu | (AnimAlpha + 2 * (uint)Math.Min(anim, DesignAnim.Max) + (zup ? 1u : 0u)) << 24
+                    : glass ? Pack(col) & 0x00ffffffu | GlassAlpha << 24 : glow ? Pack(col) & 0x00ffffffu | GlowAlpha << 24 : Pack(col));
             }
             if (clad != 0 && _clad == null)
             {

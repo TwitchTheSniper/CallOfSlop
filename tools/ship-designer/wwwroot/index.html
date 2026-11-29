@@ -566,6 +566,22 @@ function meshFrom(m, opts = {}, geo = null) {
   return new THREE.Mesh(g, mat);
 }
 
+// Moving runs (DesignAnim): a standard material whose vertex shader moves and tints by the shared GLSL, all on one clock.
+const animTime = { value: 0 };
+let animGlsl = null;
+function animMaterial(mat, kind) {
+  animGlsl ??= api.AnimGlsl();
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uAnimT = animTime;
+    sh.uniforms.uAnimKind = { value: kind };
+    sh.uniforms.uAnimZup = { value: S?.stacked ? 1 : 0 };
+    sh.vertexShader = "uniform float uAnimT;\nuniform float uAnimKind;\nuniform float uAnimZup;\n" + animGlsl + sh.vertexShader
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = DesignAnimMove(position, uAnimKind, uAnimZup, uAnimT);")
+      .replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb = DesignAnimTint(vColor.rgb, position, uAnimKind, uAnimZup, uAnimT);");
+  };
+  mat.customProgramCacheKey = () => "designAnim" + kind + (S?.stacked ? "z" : "");
+}
+
 let pickables = [];
 function rebuild() {
   if (!S) return;
@@ -623,6 +639,15 @@ function rebuild() {
     if (!p.ok) m.material.emissive = new THREE.Color(0x5a1408);
     m.userData = { type: "piece", id: p.id };
     world.add(m); pickables.push(m);
+    for (const a of p.anim ?? []) {
+      // Its moving runs (hydroponics, 2026-11-29): leaves sway, water ripples, bubbles rise, drips fall, by the game's own GLSL (DesignAnim).
+      if (!a.mesh.p.length) continue;
+      const am = meshFrom(a.mesh, inside() ? { transparent: true, opacity: 0.35, depthWrite: false } : {});
+      animMaterial(am.material, a.kind);
+      if (sel.kind === "piece" && sel.id === p.id) am.material.emissive = new THREE.Color(0x1d4f86);
+      am.userData = { type: "piece", id: p.id };
+      world.add(am); pickables.push(am);
+    }
     if (p.glow && p.glow.p.length) {
       // A light bar's strip, unlit so it reads as a lamp (Karl, 2026-11-27).
       const g = new THREE.Mesh(geoOf(p.glow), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: inside(), opacity: inside() ? 0.35 : 1 }));
@@ -2701,7 +2726,7 @@ window.addEventListener("keydown", e => {
 });
 
 window.shipDesigner = { cmd, enterRoomView, exitRoomView, roomView: () => roomView, world, selectStation, select, setMode, camera, controls, timing }; // (for a page test)
-function loop() { requestAnimationFrame(loop); flush(true); mountTick(); controls.update(); sizeHandles(); renderer.render(scene, camera); planLabelsTick(); }
+function loop() { requestAnimationFrame(loop); animTime.value = (performance.now() / 1000) % 3600; flush(true); mountTick(); controls.update(); sizeHandles(); renderer.render(scene, camera); planLabelsTick(); }
 
 try {
   await bootCs();
