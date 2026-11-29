@@ -954,6 +954,7 @@ public static partial class ConstructPhysics
         // the hold below holds the body still against it, not the world (2026-11-29: a buggy on a rising lift crept 13 cm sideways a ride).
         var standVel = Vector3.Zero;
         Construct? standOn = null;
+        var standSeg = 0;
         var standKnown = false;
         var standMixed = false;
         var spare = 0f;
@@ -1133,8 +1134,8 @@ public static partial class ConstructPhysics
             rolling |= !held;
             onDeck |= deck != null;
             if (!standKnown)
-                (standKnown, standVel, standOn) = (true, deckVel, deck);
-            else if (deck != standOn || Vector3.DistanceSquared(deckVel, standVel) > StandSame * StandSame)
+                (standKnown, standVel, standOn, standSeg) = (true, deckVel, deck, deckSeg);
+            else if (deck != standOn || (deck != null && deckSeg != standSeg) || Vector3.DistanceSquared(deckVel, standVel) > StandSame * StandSame)
                 standMixed = true;
             if (held)
                 jFwd = brake || !w.Track ? stop : stop * ConstructTracks.Settle(vFwd, Vector3.Dot(fwd, Vector3.UnitY) * g, dt); // brakes (and a car left in neutral stays put, unless something drives it on a tow; a track runs down to it)
@@ -1195,8 +1196,9 @@ public static partial class ConstructPhysics
             if (w.Share > 0 && w.Group < Construct.MaxGroups && ConstructDrive.GroupKind(c, w.Group) == DiffKind.Locked && c.GroupPart[w.Group] < c.PartCount && c.Parts[c.GroupPart[w.Group]].D.Role == PartRole.Differential)
                 lockedTouch++;
         }
-        if (parked > 0 && !rolling && !standMixed && (standOn == null || standOn.AngVel.LengthSquared() < StandSame * StandSame))
-            HoldStill(c, ground, spare, standVel);
+        var standSpin = standOn != null ? ConstructRide.SurfaceSpin(standOn, standSeg) : Vector3.Zero; // (a turntable's or a slowly turning ship's: 2026-11-29 review)
+        if (parked > 0 && !rolling && !standMixed && standSpin.LengthSquared() < StandSame * StandSame)
+            HoldStill(c, ground, spare, standVel, standSpin);
         else if (parked > 0 && driving && steer == 0 && MathF.Abs(c.Steer) < 0.01f && !onDeck && !c.Towed && c.TrackCount == 0 && !c.TrackUnits)
             HoldHeading(c, ground, spare);
         if (c.TrackCount > 0)
@@ -1223,9 +1225,10 @@ public static partial class ConstructPhysics
     /// any slope, sideways worst, at a speed that grows with the grade. So what is left is taken off the body as one, along
     /// the ground and about its normal, out of the grip the tyres have spare; past that (a slope too steep, a hard shove) it slides.
     /// A towed body doesn't come here (<see cref="Construct.Towed"/>), and neither does one a physics gun holds. Still is against what the
-    /// wheels stand on (<paramref name="standVel"/>: the map's zero, or a deck moving straight, such as a lift platform's car).
+    /// wheels stand on (<paramref name="standVel"/>: the map's zero, or a deck moving straight, such as a lift platform's car), and so is its
+    /// turn about the ground's normal (<paramref name="standSpin"/>: a slowly turning ship or turntable it stands on).
     /// </summary>
-    private static void HoldStill(Construct c, Vector3 ground, float spare, Vector3 standVel)
+    private static void HoldStill(Construct c, Vector3 ground, float spare, Vector3 standVel, Vector3 standSpin)
     {
         if (c.GrabbedBy != 255)
             return;
@@ -1235,7 +1238,7 @@ public static partial class ConstructPhysics
         var need = slide.Length() * c.Mass;
         var share = need <= spare ? 1f : spare / need;
         c.Vel -= slide * share;
-        c.AngVel -= n * (Vector3.Dot(c.AngVel, n) * share);
+        c.AngVel -= n * (Vector3.Dot(c.AngVel - standSpin, n) * share);
     }
 
     /// <summary>

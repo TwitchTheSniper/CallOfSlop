@@ -345,7 +345,7 @@ internal sealed partial class ConstructCollider
         if (_mainLeaves < FastMin || _mainLeaves > LeafCount)
             return false;
         for (var i = from; i < to; i++)
-            if (ConstructHulls.Of(c.Parts[i].D).Length > 0 || c.Parts[i].Seg != 0)
+            if (ConstructHulls.Of(c.Parts[i].D).Length > 0 || c.Parts[i].Seg != 0 || c.Parts[i].D.MassOnly)
                 return false;
         if (_extraGroup < 0 && (GroupCount >= Groups.Length || GroupCount > Construct.MaxJoints))
             return false;
