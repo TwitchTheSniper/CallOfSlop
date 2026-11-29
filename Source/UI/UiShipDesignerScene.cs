@@ -571,7 +571,7 @@ public sealed partial class Ui
             Add(edges, new Mat(ec, Alpha: dim ? 0.2f : 0.85f, Transparent: true, Unlit: true));
         }
         // Placed doors: a frame you can pick and drag along the wall the two rooms share.
-        if (_sdMode == "connectors")
+        if (_sdMode == "connectors" || Plan)
             foreach (var p in Arr(S, "placedDoors"))
                 DrawDoor(p);
         bool NearShown(Vector3 q) => rooms.Any(r => only!.Contains(I(r, "id")) && Nums(Get(r, "box")) is { Length: 6 } o

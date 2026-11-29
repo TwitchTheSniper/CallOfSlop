@@ -57,6 +57,31 @@ The page's session answers with deltas (`DesignSession.Deltas`, Phase 3 b, 2026-
 it kept (`index.html` `inflate`) and asks `Full()` when it lacks one. An unchanged Zero Day scene is 22 KB, not 3 MB. The game's
 own editor and the dev checks read the plain form.
 
+## The Plan tab (Karl, 2026-11-28)
+
+A deck seen straight down, with everything over its ceilings cut away (the hull too), for laying out the inside. It is its own tab
+beside Interior (which keeps its 3D view), in the page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCtl`).
+
+- **The model.** The session's `view` op takes `plan: deck` (`BuildContext.Plan`, cleared by Room view and the other way round). The
+  scene then carries `"plan": {deck, floor, cut, rooms}` (`DesignScene.PlanOf`): the rooms on that deck or running through its floor get
+  their shells and interiors (as Room view's one room does), the hull and pieces stay, and `cut` is the height over the floor where
+  everything is cut, 30 cm under the lowest ceiling of the deck's own rooms (at least 1.2 m).
+- **The view.** An orthographic camera over the deck, the bow at the top of the screen (a stacked design's dorsal side): a left drag on
+  nothing, or a right or middle drag, pans; the wheel zooms on the pointer; Page Up and Page Down change deck. The cut is the renderer's
+  clipping plane, and picking skips what it leaves out. A metre grid (every fifth line brighter) and each room's name and size are drawn
+  over it; a room that fails the checks has its label edged red, one not reached from a way aboard amber.
+- **Interior pieces.** Seats, the interior pieces (`DesignFurnishings`) and room light bars are dragged from the Inside gallery onto a
+  room's floor, dragged to move (25 cm snap, a box to turn it off), turned with R (Shift+R by 15 degrees), and deleted and copied as
+  anywhere. A piece placed this way keeps its own floor point, `Piece.At` (the file's `"at"`, written only when set), which
+  `DesignSeats.PlaceOf`, `RoomOf`, `DesignLightBars.RoomLine` and `DesignScene.Spots` read in place of the skin point; it still gets a skin
+  spot beside its room so the rest of the model has one. Ops: `placeInside` (kind, room or the room under the point by
+  `DesignScene.RoomAt`, size, turn, a world point) and `moveInside` (id, point). A piece dropped on the skin (no `At`) works as before.
+- **Rooms, doors and ladders.** Shift+drag on the deck draws a room of the kind picked on the left; a room is dragged to move it, or by
+  an edge or a corner to size it (Interior's `RoomGrab`, `RoomDraw`). A picked room shows Connectors' ladder, lift, door and window
+  buttons, then its own settings with its walls and interior (Room view's). Placed doors are drawn and dragged along their wall; Ladder and
+  Lift on the left place one on the deck. A check's room or interior piece clicked in the checks list keeps the Plan tab.
+- **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME` and `deck N` change tab and deck.
+
 ## The Ship Designer Console (Sean, 2026-11-28)
 
 A placeable desk (Launch and landing, `Constructs/Parts/ShipDock/ShipDesignerConsole.json`, made by `ShipDockParts.cs`, `"shipDesigner": true`).

@@ -118,7 +118,7 @@ public sealed partial class Ui
     {
         if (free)
         {
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !PlanPick(mouse))
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !PlanPick(mouse, io.KeyShift))
                 _planPan = true;
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Middle) || ImGui.IsMouseClicked(ImGuiMouseButton.Right))
                 _planPan = true;
@@ -170,11 +170,32 @@ public sealed partial class Ui
         }
     }
 
-    /// <summary>A click in the plan: a piece over a riser over a room (what is cut away is not picked). False when it hit nothing.</summary>
-    private bool PlanPick(float2 m)
+    /// <summary>
+    /// A click in the plan: placing a ladder or a door goes on as in Connectors, a door is dragged along its wall, a piece over a riser over a
+    /// room is picked (what is cut away is not), a room is moved or sized as in Interior, and Shift on nothing draws a room. False when it hit
+    /// nothing and the press pans.
+    /// </summary>
+    private bool PlanPick(float2 m, bool shift)
     {
-        foreach (var h in CastAt(m))
-            if (h.O.Pick is { Type: "piece" or "riser" or "passage" or "room" } p)
+        var hits = CastAt(m);
+        var first = hits.FirstOrDefault(h => h.O.Pick?.Type is "piece" or "riser" or "passage" or "room" or "door");
+        if (_placingRiser != null || _doorFrom != 0 || first.O?.Pick?.Type == "door")
+        {
+            PointerDown(m, shift);
+            return true;
+        }
+        if (first.O?.Pick is { Type: "room" } && !shift)
+        {
+            RoomGrab(first, m);
+            return true;
+        }
+        if (first.O is null && shift)
+        {
+            RoomDraw(m);
+            return true;
+        }
+        foreach (var h in hits)
+            if (h.O.Pick is { Type: "piece" or "riser" or "passage" } p)
             {
                 Select(p.Type, p.Id);
                 // A seat or an interior piece is dragged over the floor (its own point on it: Piece.At).
@@ -342,6 +363,9 @@ public sealed partial class Ui
             var t0 = s - new float2(w / 2 + 6 * _scale, ns.Y + 3 * _scale);
             var t1 = s + new float2(w / 2 + 6 * _scale, ss.Y + 3 * _scale);
             ImDrawListExtensions.AddRectFilled(dl, in t0, in t1, new ImColor8(20, 28, 34, 184), 3 * _scale, default);
+            // The checks on the plan: a room that fails them edged red, one not reached from a way aboard amber.
+            if (!B(r, "ok", true) || !B(r, "reached", true))
+                dl.AddRect(t0, t1, !B(r, "ok", true) ? Hex8(0xff6a50) : Hex8(0xffb02e), 3 * _scale, ImDrawFlags.None, 1.5f * _scale);
             var np = new float2(s.X - ns.X / 2, s.Y - ns.Y - 1 * _scale);
             var sp = new float2(s.X - ss.X / 2, s.Y + 1 * _scale);
             ImDrawListExtensions.AddText(dl, in np, new ImColor8(242, 245, 247, 255), name);
@@ -389,6 +413,23 @@ public sealed partial class Ui
         foreach (var r in mine)
             if (OnButton($"{RoomName(r)}{(I(r, "deck") != _sdDeck ? $" (from deck {I(r, "deck") + 1})" : "")}##sdpr{I(r, "id")}", _selKind == "room" && _selId == I(r, "id")))
                 Select("room", I(r, "id"));
+        // Rooms, ladders and lifts, as Interior and Connectors have them (Karl, 2026-11-28: "any features needed to make internal changes").
+        ImGui.Separator();
+        H2("Rooms");
+        Hint("Shift+drag on the deck draws a room of the kind picked here. Drag a room to move it, or by an edge or a corner to size it. Pick a room for its walls, interior, doors and ladders on the right.");
+        RoomKindButtons();
+        H2("Ladders and lifts");
+        foreach (var k in new[] { "Ladder", "Lift" })
+        {
+            var on = _placingRiser is { } pr && pr.Kind == k && pr.Room == 0;
+            if (OnButton($"{k}##sdplr{k}", on))
+            {
+                _placingRiser = on ? null : (k, 1, 0);
+                _sdTip = _placingRiser != null ? $"Click this deck where the {k.ToLowerInvariant()} goes: it runs to the deck above." : SdTips[_sdMode];
+            }
+            Row();
+        }
+        ImGui.NewLine();
         // The interior pieces (Karl, 2026-11-28): dragged onto a room's floor; a wall piece backs onto the wall nearest where it is let go.
         ImGui.Separator();
         H2("Interior pieces");

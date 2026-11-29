@@ -211,6 +211,28 @@ public sealed partial class Ui
             Hint("No piece matches.");
     }
 
+
+    /// <summary>The room kinds to draw (Interior, Plan), each with its colour.</summary>
+    private void RoomKindButtons()
+    {
+        EndRow();
+        foreach (var k in Arr(CAT, "rooms"))
+        {
+            var name = Str(k, "name");
+            var c = DesignMeshHex(Str(k, "colour"));
+            ImGui.PushStyleColor(ImGuiCol.Text, name == _roomKind ? new float4(1, 1, 1, 1) : new float4(c.X * 0.5f + 0.5f, c.Y * 0.5f + 0.5f, c.Z * 0.5f + 0.5f, 1));
+            if (WrapButton($"{name}##sdrk{name}", name == _roomKind))
+                _roomKind = name;
+            ImGui.PopStyleColor();
+            var mn = ImGui.GetItemRectMin();
+            var mx = new float2(mn.X + 4 * _scale, ImGui.GetItemRectMax().Y);
+            ImDrawListExtensions.AddRectFilled(ImGui.GetWindowDrawList(), in mn, in mx, new ImColor8((byte)(c.X * 255), (byte)(c.Y * 255), (byte)(c.Z * 255), 255), 0, default);
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.WrappedTooltip(Str(k, "desc"), 300 * _scale);
+        }
+        EndRow();
+    }
+
     private void LeftPanel()
     {
         if (_sdMode == "slice")
@@ -426,22 +448,7 @@ public sealed partial class Ui
             }
             H2("Rooms");
             Checkbox("Draw rooms by dragging##sddraw", _drawing, v => _drawing = v);
-            EndRow();
-            foreach (var k in Arr(CAT, "rooms"))
-            {
-                var name = Str(k, "name");
-                var c = DesignMeshHex(Str(k, "colour"));
-                ImGui.PushStyleColor(ImGuiCol.Text, name == _roomKind ? new float4(1, 1, 1, 1) : new float4(c.X * 0.5f + 0.5f, c.Y * 0.5f + 0.5f, c.Z * 0.5f + 0.5f, 1));
-                if (WrapButton($"{name}##sdrk{name}", name == _roomKind))
-                    _roomKind = name;
-                ImGui.PopStyleColor();
-                var mn = ImGui.GetItemRectMin();
-                var mx = new float2(mn.X + 4 * _scale, ImGui.GetItemRectMax().Y);
-                ImDrawListExtensions.AddRectFilled(ImGui.GetWindowDrawList(), in mn, in mx, new ImColor8((byte)(c.X * 255), (byte)(c.Y * 255), (byte)(c.Z * 255), 255), 0, default);
-                if (ImGui.IsItemHovered())
-                    ImGuiSafe.WrappedTooltip(Str(k, "desc"), 300 * _scale);
-            }
-            EndRow();
+            RoomKindButtons();
             Hint("Rooms snap to 25 cm. Rooms that share 0.9 m of wall get a door. A Shaft joins the decks it overlaps. A cargo hatch needs a Hold behind it.");
             H2("Between bodies", $"{Arr(S, "passages").Count()}");
             foreach (var k in new[] { "Lift", "Walkway" })
@@ -1730,7 +1737,7 @@ public sealed partial class Ui
         var rid = I(r, "id");
         var rd = I(r, "deck");
         var stacked = Stacked;
-        if (_sdMode == "connectors")
+        if (_sdMode == "connectors" || Plan) // (the Plan tab: these first, then the room's own settings)
         {
             H2(RoomName(r), $"deck {rd + 1}");
             H3("Ladder or lift from this room");
@@ -1759,7 +1766,9 @@ public sealed partial class Ui
             }
             ImGui.NewLine();
             Hint("Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms; as many windows as fit.");
-            return;
+            if (!Plan)
+                return;
+            ImGui.Separator();
         }
         H2(RoomName(r), $"deck {rd + 1}, {Fmt(D(r, "area"))} m2");
         Checkbox("Out to the hull (its open sides follow the skin)##sdth", B(r, "toHull"), v => Cmd(C("setRoom", ("id", rid), ("toHull", v))));
@@ -1929,8 +1938,8 @@ public sealed partial class Ui
             }
         }
         Hint("Grows the room out of a wall (a box, an angled bay, half a hexagon or a round apse) or raises its ceiling (vaulted, gabled or chamfered). Red: it pokes through the skin.");
-        if (_roomView == null)
-            Hint("Walls and interior cladding are set in Room view (the drop-down by the Interior tab).");
+        if (_roomView == null && !Plan)
+            Hint("Walls and interior cladding are set in Room view (the drop-down by the Interior tab), or in the Plan tab.");
         else
         {
             H3("Walls");
@@ -2041,7 +2050,12 @@ public sealed partial class Ui
                     if (what[0] == "room")
                     {
                         var r = ById(Arr(S, "rooms"), id);
-                        if (Found(r))
+                        if (Found(r) && Plan)
+                        {
+                            SetPlanDeck(I(r, "deck")); // (the Plan tab stays, on the room's deck)
+                            Select("room", id);
+                        }
+                        else if (Found(r))
                         {
                             _sdDeck = I(r, "deck");
                             if (_sdMode != "interior")
@@ -2057,7 +2071,7 @@ public sealed partial class Ui
                     }
                     else if (what[0] == "piece")
                     {
-                        if (_sdMode != "pieces")
+                        if (_sdMode != "pieces" && !(Plan && Str(ById(Arr(S, "pieces"), id), "socket") == "seat"))
                             SetMode("pieces");
                         Select("piece", id);
                     }

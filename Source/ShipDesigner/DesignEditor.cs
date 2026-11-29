@@ -536,6 +536,7 @@ public sealed class DesignEditor
                 if (make)
                 {
                     DesignSeats.Init(d, p);
+                    DesignLightBars.Init(p);
                     o["id"] = p.Id;
                 }
                 return "";

@@ -578,7 +578,7 @@ public sealed partial class Ui
             Toast($"{kind} fitted: it cuts the hull there and opens into the room.", true);
             return;
         }
-        if (Inside && _placingRiser is { } pr)
+        if ((Inside || Plan) && _placingRiser is { } pr)
         {
             var rm = ById(Arr(S, "rooms"), pr.Room);
             _placingRiser = null;
@@ -607,7 +607,7 @@ public sealed partial class Ui
             Toast($"{pr.Kind} from deck {from + 1} to deck {to + 1}{(Found(rm) ? ", from " + RoomName(rm) : "")}. Pick its decks on the right to run it farther.", true);
             return;
         }
-        if (_sdMode == "connectors")
+        if (_sdMode == "connectors" || Plan) // (the Plan tab sends its door clicks here: PlanPick)
         {
             // Doors and ladders win over the rooms round them (a room's walls are in front of its doors from most angles).
             var h = By("door") ?? By("riser") ?? By("room");
@@ -765,38 +765,50 @@ public sealed partial class Ui
             }
             if (r is { } rh)
             {
-                Select("room", rh.O.Pick!.Id);
-                var room = ById(Arr(S, "rooms"), rh.O.Pick.Id);
-                var at = DeckPoint(m);
-                var hp = rh.Point;
-                (double X, double Z) onPlan = Stacked ? (hp.X, hp.Y) : (hp.X, hp.Z);
-                // Its top grabbed: drag up or down to set its height (it can rise through the decks above).
-                var bx = Nums(Get(room, "box"));
-                var onTop = Stacked ? Math.Abs(hp.Z - bx[4]) < 0.12 : Math.Abs(hp.Y - bx[3]) < 0.12;
-                if (onTop)
-                {
-                    _drag = new SdDrag { What = "roomTop", Id = I(room, "id"), H0 = D(room, "height"), At = hp, X0 = m.X, Y0 = m.Y };
-                    _dragFirst = true;
-                    return;
-                }
-                _drag = new SdDrag
-                {
-                    What = "room", Id = I(room, "id"), Rx0 = D(room, "x0"), Rx1 = D(room, "x1"), Rz0 = D(room, "z0"), Rz1 = D(room, "z1"),
-                    Start = at, X0 = m.X, Y0 = m.Y, Edges = EdgesNear(room, onPlan, rh),
-                };
-                _dragFirst = true;
+                RoomGrab(rh, m);
                 return;
             }
             if (shift || _drawing)
             {
-                var at = DeckPoint(m);
-                if (at == null)
-                    return;
-                _drag = new SdDrag { What = "draw", Start = at, X0 = m.X, Y0 = m.Y };
+                RoomDraw(m);
                 return;
             }
             Select(null, 0);
         }
+    }
+
+    /// <summary>A room pressed on (Interior, Plan): picked, and dragged to move it, or by an edge or a corner to size it, or by its top for its height.</summary>
+    private void RoomGrab(Hit rh, float2 m)
+    {
+        Select("room", rh.O.Pick!.Id);
+        var room = ById(Arr(S, "rooms"), rh.O.Pick.Id);
+        var at = DeckPoint(m);
+        var hp = rh.Point;
+        (double X, double Z) onPlan = Stacked ? (hp.X, hp.Y) : (hp.X, hp.Z);
+        // Its top grabbed: drag up or down to set its height (it can rise through the decks above).
+        var bx = Nums(Get(room, "box"));
+        var onTop = !Plan && (Stacked ? Math.Abs(hp.Z - bx[4]) < 0.12 : Math.Abs(hp.Y - bx[3]) < 0.12);
+        if (onTop)
+        {
+            _drag = new SdDrag { What = "roomTop", Id = I(room, "id"), H0 = D(room, "height"), At = hp, X0 = m.X, Y0 = m.Y };
+            _dragFirst = true;
+            return;
+        }
+        _drag = new SdDrag
+        {
+            What = "room", Id = I(room, "id"), Rx0 = D(room, "x0"), Rx1 = D(room, "x1"), Rz0 = D(room, "z0"), Rz1 = D(room, "z1"),
+            Start = at, X0 = m.X, Y0 = m.Y, Edges = EdgesNear(room, onPlan, rh),
+        };
+        _dragFirst = true;
+    }
+
+    /// <summary>A new room drawn by dragging on the deck (Interior with Draw rooms on or Shift, Plan with Shift).</summary>
+    private void RoomDraw(float2 m)
+    {
+        var at = DeckPoint(m);
+        if (at == null)
+            return;
+        _drag = new SdDrag { What = "draw", Start = at, X0 = m.X, Y0 = m.Y };
     }
 
     /// <summary>

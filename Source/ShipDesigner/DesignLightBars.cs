@@ -291,7 +291,7 @@ public static class DesignLightBars
         var stand = sd + (r.Interior != "Off" ? 0.045 : 0.004); // (off its wall's shell, and proud of the interior cladding's panels)
         var (l0, l1) = DesignScene.Span(d, r);
         var hull = r.ToHull;
-        var at = DesignScene.Where(h, p).O;
+        var at = p.At ?? DesignScene.Where(h, p).O; // (placed in the Plan tab: its own floor point)
         double fa = at[ax], fl = at[al];
         var upright = Math.Abs(Math.IEEERemainder(p.Turn, 180)) > 45; // (turned: upright on a wall, across on a ceiling or floor)
         double[] W(double a, double l, double u) { var v = new double[3]; v[ax] = a; v[al] = l; v[up] = floor + sg * u; return v; }

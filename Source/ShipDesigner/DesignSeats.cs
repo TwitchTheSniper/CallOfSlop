@@ -23,8 +23,9 @@ public static class DesignSeats
 
     public static bool IsSeat(string kind) => kind == Kind;
 
-    /// <summary>A piece that stands on a room's floor (a seat or an interior piece): the Plan tab places and moves it by a floor point (<see cref="Piece.At"/>).</summary>
-    public static bool Placeable(string kind) => IsSeat(kind) || DesignFurnishings.Of(kind) is not null;
+    /// <summary>A piece placed by a room's floor (a seat, an interior piece, a room light bar): the Plan tab places and moves it by a floor
+    /// point (<see cref="Piece.At"/>).</summary>
+    public static bool Placeable(string kind) => IsSeat(kind) || DesignFurnishings.Of(kind) is not null || kind == DesignLightBars.Room;
 
     public static readonly PieceKind[] Kinds =
     [
