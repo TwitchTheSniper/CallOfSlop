@@ -728,7 +728,7 @@ public static unsafe partial class Program
             _swallowClick = true;
             return;
         }
-        if (Ui.BenchRun is { Sandbox: true } sbBench && (_game.Mode != GameMode.Sandbox || System.Numerics.Vector3.Distance(_game.Local.Eye, sbBench.At) > ConstructEdits.BenchReach + 2f))
+        if (Ui.BenchRun is { Sandbox: true } sbBench && (_game.Mode != GameMode.Sandbox || SandboxBenchGone(sbBench)))
             Ui.WorkbenchOpen = false; // (walked away from the Gun Workbench)
         else
             Ui.DrawWorkbench(AudioSystem, now);
@@ -738,5 +738,23 @@ public static unsafe partial class Program
             SetMouseCaptured(true);
             _swallowClick = true;
         }
+    }
+
+    /// <summary>
+    /// Has the player walked away from the Sandbox's Gun Workbench (or has it gone)? A bench on a construct is measured where that body is
+    /// now, from the tick's eye (both tick poses here): on a ship in orbit the world point it was opened at is metres behind within a frame.
+    /// </summary>
+    private static bool SandboxBenchGone(ZBenchSession b)
+    {
+        if (_game.Local is not { } me)
+            return true;
+        var at = b.At;
+        if (b.Body != 0)
+        {
+            if (_game.Constructs.Get(b.Body) is not { } c)
+                return true; // (the bench's body went)
+            at = c.ToWorld(b.AtLocal);
+        }
+        return System.Numerics.Vector3.Distance(me.Eye, at) > ConstructEdits.BenchReach + 2f;
     }
 }

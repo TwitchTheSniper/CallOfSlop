@@ -1498,7 +1498,17 @@ public sealed partial class Game
                 return hands.HandTake(Constructs, p.Id, eye, r.U16());
             case CActKind.HandDrop:
             {
+                var frameBody = r.U16();
+                var frameSeg = r.U8();
                 var at = r.Vec();
+                if (!float.IsFinite(at.X + at.Y + at.Z))
+                    return "bad drop";
+                if (frameBody != 0)
+                {
+                    if (Constructs.Get(frameBody) is not { } fb || frameSeg > fb.JointCount)
+                        return "that isn't there any more";
+                    at = ConstructRide.ToWorld(fb, frameSeg, at); // (the rider's frame at the tick's pose, where the server's eye is)
+                }
                 if (hands.Hand(p.Id).Tool == ConstructTool.Hands && Constructs.HoseLetGo(p.Id))
                     return null; // (the hose's receiver first: it reels back)
                 return hands.DropAt(Constructs, p.Id, eye, at, p.Yaw, SandboxCarry(p, eye));
@@ -1770,7 +1780,7 @@ public sealed partial class Game
                 w.U16(body);
                 break;
             case CActKind.HandDrop:
-                w.Vec(at);
+                w.U16(body).U8((byte)part).Vec(at); // (body 0: a world point; else a point in that body's segment's frame, the rider's: protocol 499)
                 break;
             case CActKind.KeyPress:
                 w.U16(body).U16(part).U8(flags);
