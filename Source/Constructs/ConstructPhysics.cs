@@ -221,6 +221,8 @@ public static partial class ConstructPhysics
                 WakeCheck(c);
             _dyn[i] = !c.Anchored && !c.Asleep && c.CarriedBy == 0 && c.SpaceShip == 0 && c.NudgeBy == 255 && !c.FramePending; // (out of the bubble: posed by its space ship, GameSpaceLaunch.cs; cargo in a frozen volume rides kinematically: ConstructCargo.cs)
             _jact[i] = !c.Asleep && c.MovingJoints > 0 && c.CarriedBy == 0; // (freeform welds are rigid: their parts are hull points)
+            if (_jact[i] && c.SpaceShip != 0 && JointsStill(c))
+                _jact[i] = false; // (a ship out of the bubble is posed awake every tick (SpacePose): its doors and hinges are stepped only while one moves or is driven; F9 2026-11-29: ten moored Zero Day haulers at 0.05 ms a tick each)
             _jrows[i] = _jact[i];
             _invI[i] = _dyn[i] ? c.InvInertiaWorld() : default;
             var weight = g;
@@ -2671,6 +2673,23 @@ public static partial class ConstructPhysics
         if (inFrame && FrameOutGrains(c))
             FrameGrainStill(c, ref still2, ref spin2);
         return v.LengthSquared() >= still2 || w.LengthSquared() >= spin2;
+    }
+
+    /// <summary>Every joint still and no motor pushing: the joint half of <see cref="Sleep"/>'s test.</summary>
+    private static bool JointsStill(Construct c)
+    {
+        for (var j = 0; j < c.JointCount; j++)
+        {
+            ref var jt = ref c.Joints[j];
+            if (jt.Freeform)
+                continue;
+            if (!jt.Motorised)
+                return false; // (a free hinge swings with the ship's turns and burns, and is pushed by what hits it: always stepped)
+            var lim = jt.Motorised && jt.Speed > 0 ? Math.Clamp(jt.Speed * 0.5f, 0.005f, 0.05f) : 0.05f;
+            if (!(MathF.Abs(jt.Vel) < lim && (!jt.Motorised || jt.Frozen || MathF.Abs(MotorWant(c, jt)) <= lim && jt.Over <= 1)))
+                return false;
+        }
+        return true;
     }
 
     private static void Sleep(Construct c)

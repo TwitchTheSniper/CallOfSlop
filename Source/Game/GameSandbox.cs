@@ -540,6 +540,14 @@ public sealed partial class Game
     private void SandboxBroadcastBody(Construct c)
     {
         var w = SbW;
+        if (Net.IsOffline)
+        {
+            // Nobody to send it to (single player): no write, no patch base (F9 2026-11-29: 8.7 ms of a tick for the bodies
+            // a world starts with). A base never kept is never patched against: a game opened later sends it whole.
+            c.StructSentTick = ServerTick;
+            Constructs.PatchBase.Remove(c.Id);
+            return;
+        }
         ConstructNet.WriteFull(w, c, ServerTick);
         c.StructSentTick = ServerTick;
         if (!ConstructPatch.Big(c))
