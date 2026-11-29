@@ -522,6 +522,9 @@ public static class ShipRooms
             // Matched: the way's leaves open (by the way, whose parts Build maps again after a rebuild: never a part index kept from before).
             var way = R.Cycle;
             EndCycle(R);
+            // (the bulkheads leave a door just cycled open alone, as they do a forced one: the last of the matched air going out through it
+            // read as a breach and shut it again, so an airlock's door out never stayed open; found 2026-11-29 on the Gleaner's belly hatch)
+            R.ForcedAt[way] = Environment.TickCount64;
             foreach (var part in (ReadOnlySpan<short>)[R.WayPart[way], R.WayPart2[way]])
                 if (part >= 0 && part < c.PartCount && c.DoorOf(part) is var dk and >= 0 && !ConstructDoors.Locked(c, c.Doors[dk].Part))
                     ConstructDoors.Command(world, c, dk, true);

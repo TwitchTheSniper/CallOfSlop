@@ -110,11 +110,6 @@ public static class PieceKinds
             });
             m.Box(-0.82, 0.3, -1.32, 0.82, 0.42, 1.32, Amber);
         }),
-        new("Window", "Sockets", "skin", "window", "any room", "A viewport: armoured glass in a frame, cut through the skin. Opens onto the room behind it.", m =>
-        {
-            WindowFrame(m);
-            Glazing(m, 0.55, 0.9, 0.2, true);
-        }),
         new("Docking collar", "Sockets", "skin", "dock", "any room", "A docking collar for another ship or a station's clamp.", m =>
         {
             m.Frustum(0, 1.45, 0.7, 1.35, 16, Armour, cap1: false);
@@ -167,6 +162,8 @@ public static class PieceKinds
         ..DesignArmour.Kinds,
         // Interior equipment that stands on a room's floor (Karl, 2026-11-27): DesignFurnishings.
         ..DesignFurnishings.Kinds,
+        // Windows (Karl, 2026-11-29): one on the hull, one between two rooms, placed in the Hull and Plan views: DesignWindowPieces.
+        .. DesignWindowPieces.Kinds,
     ];
 
     /// <summary>The boarding ramp's frame on the skin and its well in to the room's floor (depth metres).</summary>
@@ -271,13 +268,14 @@ public static class PieceKinds
             m.Box(-0.25, y, 0.39, 0.25, y + 0.04, 0.42, Gun);
     }
 
-    /// <summary>A window socket's armoured frame round its 1.1 x 1.8 m opening.</summary>
-    public static void WindowFrame(DesignMesh m)
+    /// <summary>A window socket's armoured frame round its opening (half sides hx, hz; the default 1.1 x 1.8 m), 15 cm wide.</summary>
+    public static void WindowFrame(DesignMesh m, double hx = 0.55, double hz = 0.9)
     {
-        m.Box(-0.7, 0, -1.05, 0.7, 0.12, -0.9, Armour);
-        m.Box(-0.7, 0, 0.9, 0.7, 0.12, 1.05, Armour);
-        m.Box(-0.7, 0, -0.9, -0.55, 0.12, 0.9, Armour);
-        m.Box(0.55, 0, -0.9, 0.7, 0.12, 0.9, Armour);
+        double fx = hx + 0.15, fz = hz + 0.15;
+        m.Box(-fx, 0, -fz, fx, 0.12, -hz, Armour);
+        m.Box(-fx, 0, hz, fx, 0.12, fz, Armour);
+        m.Box(-fx, 0, -hz, -hx, 0.12, hz, Armour);
+        m.Box(hx, 0, -hz, fx, 0.12, hz, Armour);
     }
 
     /// <summary>

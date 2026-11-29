@@ -496,7 +496,11 @@ public sealed class DesignEditor
                 if (d.Pieces.Count >= ShipDesign.MaxPieces)
                     return $"at most {ShipDesign.MaxPieces} pieces";
                 var kind = PieceKinds.Find(Str(o, "kind")) ?? throw new InvalidOperationException("no such piece");
+                if (kind.Socket == "interior")
+                    return "an Interior window goes in a wall between two rooms: place it in the Plan view";
                 var p = new Piece { Id = d.NewId(), Kind = kind.Name, Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? true, Size = Math.Clamp(D(o, "size", 1), 0.25, 4), Recess = Math.Clamp(D(o, "recess", 0), 0, 2) };
+                if (DesignWindowPieces.Is(p))
+                    p.Size = 1; // (a window's own width and height size it: DesignWindowPieces)
                 d.Pieces.Add(p);
                 Attach(p, o);
                 DesignHangar.Init(d, p);
@@ -547,12 +551,56 @@ public sealed class DesignEditor
                 }
                 return "";
             }
+            case "placeWindow":
+            {
+                // The Plan tab (Karl, 2026-11-29): a Hull window put on the outside wall of the room at a floor point {x, y, z} (in "room", else
+                // the room under the point), its glass on the skin straight out from that wall (DesignWindowPieces.SkinOut). A new one, or
+                // window "id" moved there. It opens into that room alone: no mirrored or paired copy unless the player asks for one.
+                var make = I(o, "id") == 0;
+                if (make && d.Pieces.Count >= ShipDesign.MaxPieces)
+                    return $"at most {ShipDesign.MaxPieces} pieces";
+                double[] at = [D(o, "x"), D(o, "y"), D(o, "z")];
+                var room = d.RoomById(I(o, "room")) ?? DesignScene.RoomAt(d, at) ?? throw new InvalidOperationException("no room there");
+                var p = make ? new Piece { Id = d.NewId(), Kind = DesignWindowPieces.Kind } : P();
+                if (!DesignWindowPieces.Is(p))
+                    return "only a Hull window goes on a room's outside wall";
+                var (err, hull, copy, skin) = DesignWindowPieces.SkinOut(d, room, at, p.GlassH);
+                if (err.Length > 0)
+                    return err;
+                if (make)
+                {
+                    d.Pieces.Add(p);
+                    (p.Mirror, p.Pair) = (false, false); // (a window moved keeps the mirror or pair the player gave it)
+                }
+                (p.Room, p.At) = (room.Id, null);
+                Attach(p, new JsonObject { ["hull"] = hull!.Id, ["copy"] = copy, ["surface"] = "skin", ["x"] = skin[0], ["y"] = skin[1], ["z"] = skin[2] });
+                o["id"] = p.Id;
+                return "";
+            }
+            case "placeInteriorWindow":
+            {
+                // The Plan tab (Karl, 2026-11-29): an Interior window put in the wall two rooms share nearest a floor point {x, y, z} on
+                // "deck": a new one, or window "id" (a RoomDoor of kind Window) moved there.
+                double[] at = [D(o, "x"), D(o, "y"), D(o, "z")];
+                var k = I(o, "id") == 0 ? null : d.Doors.Find(q => q.Id == I(o, "id") && q.Kind == "Window") ?? throw new InvalidOperationException("no such window");
+                var (a, b, t) = DesignWindowPieces.WallBetween(d, at, I(o, "deck"), k?.W ?? 1.2);
+                if (a is null || b is null)
+                    return "an Interior window goes in a wall two rooms share";
+                if (k is null)
+                    d.Doors.Add(k = new RoomDoor { Id = d.NewId(), Kind = "Window", W = 1.2, H = 0.8 });
+                (k.A, k.B, k.T) = (a.Id, b.Id, t);
+                o["id"] = k.Id;
+                return "";
+            }
             case "setPiece":
             {
                 var p = P();
                 if (o["mirror"] is not null) p.Mirror = (bool)o["mirror"]!;
                 if (o["pair"] is not null) p.Pair = (bool)o["pair"]!;
-                if (o["size"] is not null) p.Size = Math.Clamp(Snap(D(o, "size"), 0.05), 0.25, 4);
+                if (o["size"] is not null && !DesignWindowPieces.Is(p)) p.Size = Math.Clamp(Snap(D(o, "size"), 0.05), 0.25, 4);
+                if (o["glassW"] is not null) p.GlassW = Math.Clamp(Snap(D(o, "glassW"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxW);
+                if (o["glassH"] is not null) p.GlassH = Math.Clamp(Snap(D(o, "glassH"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxH);
+                if (o["shape"] is not null && WindowShapes.All.Contains(Str(o, "shape"))) p.Shape = Str(o, "shape");
                 if (o["recess"] is not null) p.Recess = Math.Clamp(Snap(D(o, "recess"), 0.05), 0, 2);
                 if (o["clad"] is not null) p.Clad = Math.Clamp(Snap(D(o, "clad"), 0.05), 0, 2);
                 if (o["recessClad"] is not null) p.RecessClad = (bool)o["recessClad"]!;
@@ -608,10 +656,28 @@ public sealed class DesignEditor
                 else
                     p.T = p.T < 0.5 ? 0 : 1;
                 p.Mirror = false;
+                if ((bool?)o["single"] ?? false)
+                    p.Pair = false; // (a tow point's fix: one point, not one on each body of a pair either)
                 return "";
             }
             case "autoRoom":
                 return AutoRoom(P());
+            case "fix":
+            {
+                // One problem's automatic fix (DesignFixes.cs): {op:"fix", text, what, n}, the issue as the scene listed it.
+                var c = DesignScene.Run(d);
+                return DesignFixes.Find(c, Str(o, "text"), Str(o, "what"), I(o, "n")) is { } i ? TryFix(i, c, out _) : "that problem is gone or has no fix";
+            }
+            case "fixAll":
+                return FixAll();
+            case "fitRoom":
+            {
+                // A room that pokes through the skin, its sides brought in as a deck move fits it (DesignScene.FitRoom); its plan (Want) kept.
+                var r = Rm();
+                if (r.Group != 0)
+                    return "a room in parts is fitted a part at a time: drag its sides in";
+                return DesignScene.FitRoom(d, r, DesignFixes.MaxRoomMove) ? "" : $"it doesn't fit the skin with its walls at most {DesignFixes.MaxRoomMove:0} m in: drag its sides in yourself, or move it";
+            }
             case "pastePiece":
             {
                 // A copy of a piece, moved along its hull (Ctrl+V).
@@ -866,43 +932,6 @@ public sealed class DesignEditor
                 d.Doors.RemoveAll(q => q.Id == I(o, "id"));
                 return "";
             }
-            // ---- windows in the hull, on a room's wall that is within a metre of the skin (Karl, 2026-11-24)
-            case "addHullWindow":
-            {
-                var r = d.RoomById(I(o, "room")) ?? throw new InvalidOperationException("no such room");
-                var w = new HullWindow { Id = d.NewId(), Room = r.Id, Side = HullWindow.Sides.Contains(Str(o, "side")) ? Str(o, "side") : "x0" };
-                var dk = d.DeckOf(r);
-                w.H = Math.Min(1.0, dk.Height - 1.2);
-                var (_, _, _, gap, ok, len) = DesignScene.Lay(d, w);
-                if (!ok)
-                    return $"that wall is more than {HullWindow.MaxGap:0} m from the skin: a hull window needs the room within a metre of the hull";
-                w.W = Math.Min(1.5, len);
-                d.Windows.Add(w);
-                o["id"] = w.Id;
-                return "";
-            }
-            case "setHullWindow":
-            {
-                var w = d.Windows.Find(q => q.Id == I(o, "id")) ?? throw new InvalidOperationException("no such window");
-                if (o["t"] is not null) w.T = Math.Clamp(D(o, "t"), 0, 1);
-                if (o["w"] is not null) w.W = Math.Clamp(Snap(D(o, "w"), 0.05), 0.3, 40);
-                if (o["h"] is not null) w.H = Math.Clamp(Snap(D(o, "h"), 0.05), 0.3, 6);
-                if (o["sill"] is not null) w.Sill = Math.Clamp(Snap(D(o, "sill"), 0.05), 0, 6);
-                if (o["shape"] is not null && HullWindow.Shapes.Contains(Str(o, "shape"))) w.Shape = Str(o, "shape");
-                if (o["gap"] is not null) w.Gap = D(o, "gap") < 0 ? -1 : Math.Clamp(Snap(D(o, "gap"), 0.01), 0, 2);
-                if (o["hole"] is not null) w.Hole = Math.Clamp(Snap(D(o, "hole"), 0.05), 0.5, 2.5);
-                if (o["depth"] is not null) w.Depth = Math.Clamp(Snap(D(o, "depth"), 0.01), 0.05, 1);
-                if (o["double"] is not null) w.Double = (bool)o["double"]!;
-                if (o["frameOut"] is not null) w.FrameOut = (bool)o["frameOut"]!;
-                if (o["frameIn"] is not null) w.FrameIn = (bool)o["frameIn"]!;
-                if (o["mirror"] is not null) w.Mirror = (bool)o["mirror"]!;
-                return "";
-            }
-            case "delHullWindow":
-            {
-                d.Windows.RemoveAll(q => q.Id == I(o, "id"));
-                return "";
-            }
             // ---- wraparound windows round a body's skin (Karl, 2026-11-27: cockpits): DesignWrapWindows.cs
             case "addWrapWindow":
             {
@@ -1029,8 +1058,6 @@ public sealed class DesignEditor
                     foreach (var p in d.Pieces)
                         if (p.Room == other.Id)
                             p.Room = own.Id;
-                    foreach (var hw in d.Windows.Where(q => q.Room == other.Id))
-                        hw.Room = own.Id;
                     foreach (var k in d.Doors)
                     {
                         if (k.A == other.Id) k.A = own.Id;
@@ -1063,8 +1090,6 @@ public sealed class DesignEditor
                     foreach (var p in d.Pieces)
                         if (p.Room == b.Id)
                             p.Room = a.Id;
-                    foreach (var hw in d.Windows.Where(q => q.Room == b.Id))
-                        hw.Room = a.Id;
                     foreach (var k in d.Doors)
                     {
                         if (k.A == b.Id) k.A = a.Id;
@@ -1187,7 +1212,6 @@ public sealed class DesignEditor
                 d.Rooms.Remove(r);
                 d.Doors.RemoveAll(q => q.A == r.Id || q.B == r.Id);
                 d.Passages.RemoveAll(q => q.A == r.Id || q.B == r.Id);
-                d.Windows.RemoveAll(q => q.Room == r.Id);
                 foreach (var p in d.Pieces)
                     if (p.Room == r.Id)
                         p.Room = 0;
@@ -1241,6 +1265,73 @@ public sealed class DesignEditor
     }
 
     /// <summary>
+    /// Runs one issue's fix command and keeps it only if it holds (<see cref="DesignFixes.Holds"/>); else the design goes back as it was
+    /// and the answer says why. <paramref name="after"/>: the checks as the design now stands (after the fix, or <paramref name="before"/>
+    /// when it was taken back), so Fix all needn't run them again.
+    /// </summary>
+    private string TryFix(DesignScene.Issue i, DesignScene.Check before, out DesignScene.Check after)
+    {
+        after = before;
+        var fix = JsonNode.Parse(i.Fix)!.AsObject();
+        if ((string?)fix["op"] is "fix" or "fixAll")
+            return "a fix can't run another fix";
+        var snap = Design.ToJson(false);
+        string why;
+        try { why = Run(fix); if (why.Length == 0) DesignHangar.Fit(Design); }
+        catch (Exception e) { why = e.Message; }
+        if (why.Length == 0)
+        {
+            var now = DesignScene.Run(Design);
+            if (DesignFixes.Holds(i, before, now))
+                after = now;
+            else
+                why = "the fix didn't clear it without making something else wrong, so it was taken back";
+        }
+        if (why.Length > 0)
+            Design = ShipDesign.FromJson(snap);
+        return why;
+    }
+
+    /// <summary>
+    /// Every problem that has a fix, one at a time, the checks carried on from each (a fix can clear or change others). A fix that doesn't
+    /// hold is passed over (of two alike, only the one that failed); one that adds to the ship (<see cref="DesignScene.Issue.Alone"/>) is
+    /// left to its own button. At most <see cref="DesignFixes.MaxAll"/> fixes, and <see cref="DesignFixes.MaxAllMs"/> of work: the page and
+    /// the game run it on their one thread, so a big ship gets the rest on the next press. One editor command, so one undo step; refused
+    /// when nothing was fixed.
+    /// </summary>
+    private string FixAll()
+    {
+        var failed = new Dictionary<(string, string), int>(); // (text, what) -> how many alike were tried and failed
+        var done = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var c = DesignScene.Run(Design);
+        for (var k = 0; k < DesignFixes.MaxAll && clock.ElapsedMilliseconds < DesignFixes.MaxAllMs; k++)
+        {
+            DesignScene.Issue? pick = null;
+            var seen = new Dictionary<(string, string), int>();
+            foreach (var q in c.Issues)
+            {
+                if (q.Fix.Length == 0 || q.Alone)
+                    continue;
+                var n = seen.GetValueOrDefault((q.Text, q.What));
+                seen[(q.Text, q.What)] = n + 1;
+                if (n >= failed.GetValueOrDefault((q.Text, q.What)))
+                {
+                    pick = q;
+                    break;
+                }
+            }
+            if (pick is null)
+                break;
+            if (TryFix(pick, c, out c).Length == 0)
+                done++;
+            else
+                failed[(pick.Text, pick.What)] = failed.GetValueOrDefault((pick.Text, pick.What)) + 1;
+        }
+        return done > 0 ? "" : "nothing here can be fixed automatically";
+    }
+
+    /// <summary>
     /// A hand cut kept on its body and clear of the pieces on its skin. Moving off a piece is not an error, so the cut stays; the
     /// editor's answer has no room for a note, so the scene's cut shows where it went.
     /// </summary>
@@ -1267,7 +1358,15 @@ public sealed class DesignEditor
         var (pu, pv, nu, nv, nUp) = d.Stacked ? (at[0], at[1], n[0], n[1], n[2]) : (at[0], at[2], n[0], n[2], n[1]);
         if (Math.Abs(nUp) > 0.7)
             return "an airlock room goes behind a door in a wall; through a floor or a ceiling, lay the room yourself";
-        var deck = d.Decks.FindIndex(k => d.Stacked ? at[2] <= k.Floor + 0.6 && at[2] >= k.Floor - k.Height : at[1] >= k.Floor - 0.6 && at[1] <= k.Ceiling);
+        if (d.Rooms.Count >= ShipDesign.MaxRooms)
+            return $"at most {ShipDesign.MaxRooms} rooms";
+        // The deck its door opens onto: of decks at that height, one in the socket's own body first, then one in any body.
+        bool At(Deck k) => d.Stacked ? at[2] <= k.Floor + 0.6 && at[2] >= k.Floor - k.Height : at[1] >= k.Floor - 0.6 && at[1] <= k.Ceiling;
+        var deck = d.Decks.FindIndex(k => At(k) && k.Hull == p.Hull);
+        if (deck < 0)
+            deck = d.Decks.FindIndex(k => At(k) && k.Hull == 0);
+        if (deck < 0)
+            deck = d.Decks.FindIndex(At);
         if (deck < 0)
             return "the door is on no deck: move it to a deck";
         var dk = d.Decks[deck];

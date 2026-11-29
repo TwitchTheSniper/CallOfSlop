@@ -134,7 +134,7 @@ public sealed partial class Ui
     private ImInputString? _palFind;
 
     /// <summary>The outside groups in the gallery's order (any other group the catalogue names goes after them).</summary>
-    private static readonly string[] OutsideGroups = ["Sockets", "Boarding", "Docking", "Hangar", "Drives", "Weapons", "Armour", "Systems", "Lights"];
+    private static readonly string[] OutsideGroups = ["Windows", "Sockets", "Boarding", "Docking", "Hangar", "Drives", "Weapons", "Armour", "Systems", "Lights"];
 
     private static string GroupTitle(string g) => g == "Sockets" ? "Windows, docks and hatches" : g;
 
@@ -146,9 +146,11 @@ public sealed partial class Ui
     private void PieceGallery(bool insideOnly = false)
     {
         var pieces = Arr(CAT, "pieces").ToList();
-        bool Inside(JsonElement k) => Str(k, "socket") == "seat";
+        bool Inside(JsonElement k) => Str(k, "socket") is "seat" or "interior";
         if (insideOnly)
-            pieces = [.. pieces.Where(Inside)]; // (the Plan tab: only what stands on a floor)
+            pieces = [.. pieces.Where(k => Inside(k) || Str(k, "socket") == "window")]; // (the Plan tab: what stands on a floor, and the windows)
+        else
+            pieces = [.. pieces.Where(k => Str(k, "socket") != "interior")]; // (an Interior window goes between two rooms: the Plan tab's)
         var groups = pieces.Select(p => Str(p, "group")).Distinct().ToList();
         int Order(string g) => Array.IndexOf(OutsideGroups, g) is var i and >= 0 ? i : Array.IndexOf(ShipDesigner.DesignFurnishings.Groups, g) is var j and >= 0 ? 100 + j : 200;
         groups = [.. groups.OrderBy(Order)];
@@ -188,7 +190,7 @@ public sealed partial class Ui
                     head = true;
                     ImGui.Separator();
                     H2(inside ? "Inside a room" : "Outside the hull");
-                    Hint(insideOnly ? "Drag it onto a room's floor in the plan." : inside ? "Drop it on the hull by a room (or link it to one): it stands on that room's floor, a wall piece against the nearest wall." :
+                    Hint(insideOnly ? (inside ? "Drag it onto a room's floor in the plan; an Interior window onto the wall two rooms share." : "Drag a Hull window onto a room's outside wall in the plan: its glass goes on the hull straight out from there.") : inside ? "Drop it on the hull by a room (or link it to one): it stands on that room's floor, a wall piece against the nearest wall." :
                         "Drag onto the hull. Sockets (amber edge) cut their opening through the skin and open into a room inside.");
                 }
                 H2(GroupTitle(g), $"{inG.Count}");
@@ -351,25 +353,6 @@ public sealed partial class Ui
                 return;
             }
             var d = _sdDeck < decks.Count ? decks[_sdDeck] : default;
-            if (_sdMode == "connectors")
-            {
-                H2("Decks");
-                DeckButtons();
-                H2("Ladders and lifts");
-                foreach (var k in new[] { "Ladder", "Lift" })
-                {
-                    var on = _placingRiser is { } pr && pr.Kind == k && pr.Room == 0;
-                    if (OnButton($"{k}##sdpr{k}", on))
-                    {
-                        _placingRiser = on ? null : (k, 1, 0);
-                        _sdTip = _placingRiser != null ? $"Click this deck where the {k.ToLowerInvariant()} goes: it runs to the deck above." : "";
-                    }
-                    Row();
-                }
-                ImGui.NewLine();
-                Hint("Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side).");
-                return;
-            }
             // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
             var fillHulls = Arr(S, "hulls").ToList();
             if (_deckBody != 0 && fillHulls.Count > 0 && _deckBody != I(fillHulls[0], "id") && ById(fillHulls, _deckBody) is var fb && Found(fb))
@@ -513,7 +496,7 @@ public sealed partial class Ui
         var gap = D(o, "gap", -1);
         Slider(gap < 0 ? "Cladding clearance (auto)" : "Cladding clearance", gap < 0 ? auto : Math.Round(gap * 100), 0, 100, 1, " cm", v => send([("gap", v / 100)]), kind + "gap",
             auto, _ => send([("gap", D(dk, "gap", -1))]));
-        if (!(kind == "piece" && Str(o, "socket") == "ramp") && !(kind == "hullWindow" && !B(o, "frameOut", true))) // (a ramp's hole is its own width and length: its Ramp section; a frameless window's is its glass)
+        if (!(kind == "piece" && Str(o, "socket") == "ramp")) // (a ramp's hole is its own width and length: its Ramp section)
             Slider("Hole size", Math.Round(D(o, "hole", 1) * 100), 50, 250, 5, "%", v => send([("hole", v / 100)]), kind + "hole", Math.Round(D(dk, "hole", 1) * 100),
                 _ => send([("hole", D(dk, "hole", 1))]));
         if (!glass)
@@ -526,15 +509,6 @@ public sealed partial class Ui
             send([("depth", D(dk, "depth", 0.2)), ("double", B(dk, "double", true))]);
         if (ImGui.IsItemHovered())
             ImGuiSafe.SetTooltip("Glazing back to its default");
-        if (kind != "hullWindow")
-            return;
-        // Its frames (Karl, 2026-11-27): without one, the cladding on that side runs up to the glass.
-        Checkbox("Outside frame##sdfo", B(o, "frameOut", true), v => send([("frameOut", v)]));
-        if (ImGui.IsItemHovered())
-            ImGuiSafe.SetTooltip("The boarding round the glass on the hull. Off: the hull plates run up to the glass");
-        Checkbox("Inside frame##sdfi", B(o, "frameIn", true), v => send([("frameIn", v)]));
-        if (ImGui.IsItemHovered())
-            ImGuiSafe.SetTooltip("The lining and trim round the room wall's opening. Off: the wall panels run up to it");
     }
 
     private static float3 DesignMeshHex(string hex)
@@ -1274,42 +1248,6 @@ public sealed partial class Ui
         }
         var rooms = Arr(S, "rooms").ToList();
         var stacked = Stacked;
-        if (_selKind == "hullwin")
-        {
-            var w = ById(Arr(S, "hullWindows"), _selId);
-            if (!Found(w))
-                return;
-            var r = ById(rooms, I(w, "room"));
-            var wid = I(w, "id");
-            void Sl(string label, string key, double v, double min, double max, double step, string unit, double scale) =>
-                Slider(label, Math.Round(v * scale), min, max, step, unit, x => Cmd(C("setHullWindow", ("id", wid), (key, x / scale))), "hw" + key);
-            H2("Hull window", B(w, "ok") ? $"{Fmt(D(w, "skinGap"))} m out" : "too far from the skin");
-            var side = Str(w, "side") switch { "x0" => "port", "x1" => "starboard", "z0" => stacked ? "lower" : "fore", _ => stacked ? "upper" : "aft" };
-            Hint($"On {(Found(r) ? RoomName(r) : "a room")}'s {side} wall. It follows the hull's contour; sizes apply when you let go.");
-            Sl("Along the wall", "t", D(w, "t"), 0, 100, 1, "%", 100);
-            Sl("Width", "w", Math.Min(D(w, "w"), D(w, "len")), 30, Math.Max(30, Math.Round(D(w, "len") * 100)), 5, " cm", 100);
-            Sl("Height", "h", D(w, "h"), 30, 400, 5, " cm", 100);
-            Sl("Sill", "sill", D(w, "sill"), 0, 300, 5, " cm", 100);
-            // Mirrored across the ship's middle (Karl, 2026-11-27): the copy goes on the room that mirrors this one.
-            Checkbox("Mirror to the other side##sdhwm", B(w, "mirror", false), v => Cmd(C("setHullWindow", ("id", wid), ("mirror", v))));
-            if (B(w, "mirror", false) && !Arr(S, "hullWindows").Any(q => I(q, "id") == wid && B(q, "copy", false)))
-                Hint("No room mirrors this one across the middle: the copy needs a room the same size on the other side.");
-            CutControls(w, kv => Cmd(C("setHullWindow", [("id", wid), .. kv])), "hullWindow", true);
-            ImGui.Text("Shape"u8);
-            var shape = Str(w, "shape", "Rect");
-            foreach (var (k, t) in new[] { ("Rect", "Square"), ("Round", "Round"), ("Oval", "Oval"), ("Arch", "Arched"), ("Hex", "Hexagon") })
-            {
-                Row();
-                if (OnButton($"{t}##sdhws{k}", shape == k))
-                    Cmd(C("setHullWindow", ("id", wid), ("shape", k)));
-            }
-            if (ImGui.Button("Delete##sdhwdel"u8))
-            {
-                Cmd(C("delHullWindow", ("id", wid)));
-                Select(null, 0);
-            }
-            return;
-        }
         if (_selKind == "wrapwin")
         {
             WrapInspector();
@@ -1554,8 +1492,24 @@ public sealed partial class Ui
             Hint(Str(k, "desc"));
             var bay = Has(p, "bay"); // a hangar bay's size is its own width, height and depth (HangarControls), not the Size slider
             var plate = B(p, "armour"); // an armour plate has its own width, height and stand-off, and sits on struts, not in a recess
-            if (!bay && !plate)
+            var glazed = Str(p, "socket") == "window";
+            if (!bay && !plate && !glazed)
                 Slider("Size", Math.Round(D(p, "size") * 100), 25, 400, 5, "%", v => Cmd(C("setPiece", ("id", pid), ("size", v / 100))), "pcs");
+            if (glazed)
+            {
+                // A Hull window's own width, height and shape (Karl, 2026-11-29: the room-wall hull window's, now the piece's).
+                Slider("Width", Math.Round(D(p, "glassW", 1.8) * 100), 30, 800, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("glassW", v / 100))), "pcgw");
+                Slider("Height", Math.Round(D(p, "glassH", 1.1) * 100), 30, 400, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("glassH", v / 100))), "pcgh");
+                ImGui.Text("Shape"u8);
+                var shape = Str(p, "shape", "Rect");
+                foreach (var (sk, st) in new[] { ("Rect", "Square"), ("Round", "Round"), ("Oval", "Oval"), ("Arch", "Arched"), ("Hex", "Hexagon") })
+                {
+                    Row();
+                    if (OnButton($"{st}##sdpws{sk}", shape == sk))
+                        Cmd(C("setPiece", ("id", pid), ("shape", sk)));
+                }
+                ImGui.NewLine();
+            }
             HangarControls(p, pid);
             if (sock)
                 Slider("Cladding", Math.Round(D(p, "clad") * 100), 0, 200, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("clad", v / 100))), "pcc");
@@ -1568,9 +1522,9 @@ public sealed partial class Ui
                 if (B(p, "recessClad", false))
                     Checkbox("Cladding from the hull##sdpch" + pid, B(p, "cladHull", true), v => Cmd(C("setPiece", ("id", pid), ("cladHull", v))));
             }
-            if (Str(p, "socket") == "window")
+            if (glazed)
                 Checkbox("Line the inner reveal (wall panel)##sdprv" + pid, B(p, "revealClad", false), v => Cmd(C("setPiece", ("id", pid), ("revealClad", v))));
-            CutControls(p, kv => Cmd(C("setPiece", [("id", pid), .. kv])), "piece", Str(p, "socket") == "window");
+            CutControls(p, kv => Cmd(C("setPiece", [("id", pid), .. kv])), "piece", glazed);
             if (Str(p, "kind") == ShipDesigner.DesignSeats.Kind)
             {
                 // A seat's role (DesignSeats, Karl 2026-11-26): the Helm flies the ship.
@@ -1769,7 +1723,7 @@ public sealed partial class Ui
         var rid = I(r, "id");
         var rd = I(r, "deck");
         var stacked = Stacked;
-        if (_sdMode == "connectors" || Plan) // (the Plan tab: these first, then the room's own settings)
+        if (Plan) // (the Plan tab: these first, then the room's own settings)
         {
             H2(RoomName(r), $"deck {rd + 1}");
             H3("Ladder or lift from this room");
@@ -1784,8 +1738,8 @@ public sealed partial class Ui
                 }
             EndRow();
             Hint("Then click where in the room it goes; off the room puts it in the middle.");
-            H3("Doors and windows");
-            foreach (var kd in new[] { "Door", "Window" })
+            H3("Doors");
+            foreach (var kd in new[] { "Door" }) // (a window between rooms is the Interior window piece now, placed in the Plan view: Karl 2026-11-29)
             {
                 if (OnButton($"Add a {kd.ToLowerInvariant()}##sdad{kd}", _doorFrom == rid && _doorKind == kd))
                 {
@@ -1797,9 +1751,7 @@ public sealed partial class Ui
                 Row();
             }
             ImGui.NewLine();
-            Hint("Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms; as many windows as fit.");
-            if (!Plan)
-                return;
+            Hint("Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms. Windows between rooms: the Interior window piece, in the Plan view.");
             ImGui.Separator();
         }
         H2(RoomName(r), $"deck {rd + 1}, {Fmt(D(r, "area"))} m2");
@@ -1874,25 +1826,6 @@ public sealed partial class Ui
             if (ImGui.Button("Cancel##sdmc"u8))
                 _mergeAcross = null;
         }
-        H3("Hull window");
-        var sides = stacked ? new[] { ("x0", "Port"), ("x1", "Starboard"), ("z0", "Down"), ("z1", "Up") } : new[] { ("x0", "Port"), ("x1", "Starboard"), ("z0", "Fore"), ("z1", "Aft") };
-        foreach (var (side, t) in sides)
-        {
-            if (ImGui.Button($"{t}##sdhw{side}"))
-            {
-                var a = Cmd(C("addHullWindow", ("room", rid), ("side", side)));
-                if (Str(a, "error").Length > 0)
-                    Toast(Str(a, "error"));
-                else
-                {
-                    Select("hullwin", I(a, "id"));
-                    Toast("Window on the skin. Size it on the right: it follows the hull when you let go.", true);
-                }
-            }
-            Row();
-        }
-        ImGui.NewLine();
-        Hint("Glass on the skin outside this room's wall, following the ship's shape. The wall must be within 1 m of the hull.");
         H3("Extend the room");
         var extSides = new List<(string, string)> { ("x0", "Port"), ("x1", "Starboard") };
         extSides.AddRange(stacked ? [("z0", "Down"), ("z1", "Up")] : [("z0", "Fore"), ("z1", "Aft"), ("up", "Ceiling")]);
@@ -2071,7 +2004,21 @@ public sealed partial class Ui
         H2("Checks", issues.Count > 0 ? $"{errs} to fix, {issues.Count - errs} to look at" : "all clear");
         if (issues.Count == 0)
             ImGuiSafe.TextColoredWrapped(SdGood, "Every room fits, every socket opens into a room, and every room can be reached.");
+        // Automatic fixes (ShipDesigner/DesignFixes.cs): a button on each problem that has a safe one, and Fix all; each is one undo step.
+        var fixable = issues.Count(i => Str(i, "fix").Length > 0 && !B(i, "fixOne")); // (a fix that adds a room or a connector: its own button only)
+        if (fixable > 0 && ImGui.Button($"Fix all ({fixable})##sdfixall"))
+        {
+            var was = issues.Count;
+            var a = Cmd(C("fixAll"));
+            if (Str(a, "error").Length == 0)
+            {
+                var left = Arr(S, "issues").Count();
+                Toast($"{(was - left > 0 ? $"{was - left} fixed" : "Fixed")}, {(left > 0 ? $"{left} left for you" : "all clear")}. Undo takes it back.", true);
+            }
+            return; // (the list is the new scene's next frame)
+        }
         var n = 0;
+        var seen = new Dictionary<string, int>();
         foreach (var i in issues)
         {
             var col = Str(i, "level") == "error" ? SdBad : SdWarn;
@@ -2118,6 +2065,22 @@ public sealed partial class Ui
                 }
             }
             ImGui.PopStyleColor();
+            if (Str(i, "fix") is { Length: > 0 } label)
+            {
+                var key = Str(i, "what") + "|" + Str(i, "text");
+                var k = seen.GetValueOrDefault(key);
+                seen[key] = k + 1;
+                ImGui.Indent();
+                var hit = ImGui.SmallButton($"{label.Replace("#", "")}##sdfix{n}"); // (a room's name may hold ImGui's ## id mark)
+                if (ImGui.IsItemHovered())
+                    ImGuiSafe.SetTooltip("Fix this automatically (undo takes it back).");
+                ImGui.Unindent();
+                if (hit)
+                {
+                    Cmd(C("fix", ("text", Str(i, "text")), ("what", Str(i, "what")), ("n", k)));
+                    return; // (the list is the new scene's next frame)
+                }
+            }
         }
         ImGui.Separator();
         H2("Ship");

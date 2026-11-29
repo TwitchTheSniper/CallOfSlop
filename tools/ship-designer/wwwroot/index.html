@@ -41,6 +41,17 @@ header.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
 .modes select.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .modes button { font: 600 15px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 4px 14px; }
 .grow { flex: 1; }
+/* "New from..." (Karl, 2026-11-29): a picture of each start (DesignThumb.cs) with its name and role, in a grid under the button. */
+.startpick { position: relative; }
+.startmenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: min(calc(100vw - 32px), 760px); max-height: 72vh; overflow: auto;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; padding: 10px; background: var(--panel);
+  border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.28); }
+.startmenu[hidden] { display: none; }
+.startmenu button { display: grid; gap: 2px; align-content: start; text-align: left; padding: 6px; border: 1px solid var(--line); background: var(--chip); color: var(--ink); cursor: pointer; }
+.startmenu button:hover, .startmenu button:focus-visible { border-color: var(--accent); }
+.startmenu .pic { width: 100%; aspect-ratio: 200 / 120; background: var(--yard); display: block; }
+.startmenu b { font: 600 15px/1.2 var(--display); letter-spacing: .03em; text-transform: uppercase; }
+.startmenu small { font: 12px/1.3 var(--body); color: var(--ink2); }
 .tools { display: flex; gap: 6px; flex-wrap: wrap; }
 .main { min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr) 300px; }
 aside { background: var(--panel); overflow-y: auto; min-width: 0; padding: 14px 14px 24px; display: grid; gap: 16px; align-content: start; }
@@ -79,6 +90,8 @@ button.reset { padding: 1px 6px; font-size: 12px; }
 .issues li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; background: var(--warn); }
 .issues li.error::before { background: var(--bad); }
 .issues li.good { cursor: default; } .issues li.good::before { background: var(--ok); }
+.issues li.fixall { grid-template-columns: 1fr; cursor: default; } .issues li.fixall::before { display: none; }
+.issues button.fix { margin-left: 8px; padding: 1px 8px; font-size: 11.5px; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .stat { background: var(--chip); border-radius: 4px; padding: 6px 8px; }
 .stat b { display: block; font: 600 20px/1.1 var(--display); font-variant-numeric: tabular-nums; }
@@ -123,12 +136,11 @@ dialog textarea { width: 100%; height: 50vh; font: 12px var(--mono); background:
       <button id="m-pieces">Pieces</button>
       <button id="m-interior">Interior</button>
       <select id="m-rooms" aria-label="Room view"><option value="">Room view</option></select>
-      <button id="m-connectors">Connectors</button>
       <button id="m-plan" title="Look straight down on a deck, with what is above it cut away">Plan</button>
     </nav>
     <div class="grow"></div>
     <div class="tools">
-      <select id="start" aria-label="Start from" title="Start a new design from"></select>
+      <div class="startpick"><button id="start" aria-haspopup="true" aria-expanded="false" title="Start a new design from a blank hull or a template">New from...</button><div id="startmenu" class="startmenu" role="menu" hidden></div></div>
       <button id="undo" disabled title="Ctrl+Z (Ctrl+C, Ctrl+X, Ctrl+V copy, cut and paste what is picked)">Undo</button>
       <button id="redo" disabled title="Ctrl+Y or Ctrl+Shift+Z">Redo</button>
       <button id="file">Design file</button>
@@ -257,7 +269,7 @@ function enterRoomView(id, connected = roomView?.connected ?? false) {
 function exitRoomView() { if (!roomView) return; roomView = null; tabs(); viewCmd(); frame(); }
 // The tab row: the mode buttons, and Room view's drop-down (its first entry the tab's name, then every room by name and deck).
 function tabs() {
-  for (const k of ["hull", "pieces", "interior", "connectors", "plan"]) $("m-" + k).classList.toggle("on", !roomView && k === mode);
+  for (const k of ["hull", "pieces", "interior", "plan"]) $("m-" + k).classList.toggle("on", !roomView && k === mode);
   // Plan's own toggles are on the left: the 3D view's don't apply there.
   for (const b of $("hud").querySelectorAll("button")) b.hidden = mode === "plan" && b.id !== "v-frame";
   $("v-frame").textContent = mode === "plan" ? "Fit the deck" : "Frame ship";
@@ -326,38 +338,53 @@ controls.enableDamping = true;
 controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE; // Karl, 2026-11-24: the middle button turns the view (the wheel zooms)
 // Plan view (Karl, 2026-11-28: the Plan tab looks straight down on a deck): an orthographic camera over the deck, the bow at the top of
 // the screen (a stacked design's dorsal side), with its own pan and zoom (right, middle or a left drag on nothing pans; the wheel zooms
-// on the pointer). No orbit. The game's editor has the same (UiShipDesignerInput.cs, PlanCamera).
+// on the pointer). Cutaway (Karl, 2026-11-29) tilts it down at the deck and turns it about it (a middle drag), the walls facing it cut to
+// a stub (planNearBoxes). The game's editor has the same (UiShipDesignerPlan.cs, PlanCamera).
 const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.5, 1000);
 const planCtl = {
-  enabled: true, target: new THREE.Vector3(), half: 20, pan: null,
+  enabled: true, target: new THREE.Vector3(), half: 20, pan: null, turn: null,
+  tilt: false, yaw: 35, pitch: 50, // Cutaway's turn about the deck's up from the bow's way, and its tilt over the floor (degrees)
   up() { return S?.stacked ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0); },
+  // The way up the screen along the deck (the bow, turned by the yaw), the screen's right, and the tilt in radians (Top: straight down).
+  fore() { return (S?.stacked ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, -1)).applyAxisAngle(this.up(), (this.tilt ? this.yaw : 0) * Math.PI / 180); },
+  right() { return new THREE.Vector3().crossVectors(this.fore(), this.up()).normalize(); },
+  pitchR() { return (this.tilt ? this.pitch : 90) * Math.PI / 180; },
   update() {
-    const r = yard.getBoundingClientRect(), a = r.width / Math.max(1, r.height), h = this.half;
+    const r = yard.getBoundingClientRect(), a = r.width / Math.max(1, r.height), h = this.half, p = this.pitchR(), f = this.fore(), u = this.up();
     orthoCam.left = -h * a; orthoCam.right = h * a; orthoCam.top = h; orthoCam.bottom = -h;
-    orthoCam.up.copy(S?.stacked ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, -1));
-    orthoCam.position.copy(this.target).addScaledVector(this.up(), 400);
+    orthoCam.up.copy(u.clone().multiplyScalar(Math.cos(p)).addScaledVector(f, Math.sin(p)));
+    orthoCam.position.copy(this.target).addScaledVector(u, 400 * Math.sin(p)).addScaledVector(f, -400 * Math.cos(p));
     orthoCam.lookAt(this.target); orthoCam.updateProjectionMatrix();
   },
-  // A screen move in pixels as a move in the deck's plane.
+  // A screen move in pixels as a move in the deck's plane (so the cutaway keeps turning about the deck).
   shift(dx, dy) {
     const r = yard.getBoundingClientRect(), m = 2 * this.half / Math.max(1, r.height);
-    const right = new THREE.Vector3().setFromMatrixColumn(orthoCam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(orthoCam.matrixWorld, 1);
-    this.target.addScaledVector(right, -dx * m).addScaledVector(up, dy * m);
+    this.target.addScaledVector(this.right(), -dx * m).addScaledVector(this.fore(), dy * m / Math.max(0.2, Math.sin(this.pitchR())));
+  },
+  // A drag (pixels) turns the cutaway about the deck and tilts it (20 to 85 degrees); the cut walls follow when the sides facing it change.
+  orbit(dx, dy) {
+    const was = planFacing();
+    this.yaw = ((this.yaw - dx * 0.4) % 360 + 360) % 360; this.pitch = Math.min(85, Math.max(20, this.pitch + dy * 0.3));
+    this.update(); if (planFacing() !== was) planNearBoxes();
   },
 };
+// Top (straight down) or the cutaway (tilted, walls facing the camera cut to a stub).
+function setPlanTilt(on) { if (planCtl.tilt === on) return; planCtl.tilt = on; planNearBoxes(); framePlan(); leftPanel(); }
 function setPlanCamera(on) {
   camera = on ? orthoCam : perspCam; controls = on ? planCtl : orbit;
   orbit.enabled = !on; gizmo.camera = camera; gizmo.detach(); planCtl.update();
 }
 renderer.domElement.addEventListener("pointerdown", ev => {
   if (controls !== planCtl || !planCtl.enabled) return;
-  if (ev.button === 1 || ev.button === 2) { planCtl.pan = { x: ev.clientX, y: ev.clientY }; ev.preventDefault(); }
+  if (ev.button === 1 && planCtl.tilt) { planCtl.turn = { x: ev.clientX, y: ev.clientY }; ev.preventDefault(); } // (as the 3D view orbits on it)
+  else if (ev.button === 1 || ev.button === 2) { planCtl.pan = { x: ev.clientX, y: ev.clientY }; ev.preventDefault(); }
 });
 addEventListener("pointermove", ev => {
+  const t = planCtl.turn; if (t && controls === planCtl) { planCtl.orbit(ev.clientX - t.x, ev.clientY - t.y); t.x = ev.clientX; t.y = ev.clientY; return; }
   const p = planCtl.pan; if (!p || controls !== planCtl) return;
   planCtl.shift(ev.clientX - p.x, ev.clientY - p.y); p.x = ev.clientX; p.y = ev.clientY;
 });
-addEventListener("pointerup", () => { planCtl.pan = null; });
+addEventListener("pointerup", () => { planCtl.pan = null; planCtl.turn = null; });
 renderer.domElement.addEventListener("contextmenu", ev => { if (controls === planCtl) ev.preventDefault(); });
 renderer.domElement.addEventListener("wheel", ev => {
   if (controls !== planCtl) return;
@@ -365,8 +392,7 @@ renderer.domElement.addEventListener("wheel", ev => {
   // Zoom on the pointer: the deck point under it stays under it.
   const r = renderer.domElement.getBoundingClientRect(), nx = (ev.clientX - r.left) / r.width * 2 - 1, ny = -((ev.clientY - r.top) / r.height * 2 - 1);
   const f = Math.exp(Math.sign(ev.deltaY) * 0.12), h0 = planCtl.half, h1 = Math.min(150, Math.max(2, h0 * f)), a = r.width / Math.max(1, r.height);
-  const right = new THREE.Vector3().setFromMatrixColumn(orthoCam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(orthoCam.matrixWorld, 1);
-  planCtl.target.addScaledVector(right, nx * a * (h0 - h1)).addScaledVector(up, ny * (h0 - h1));
+  planCtl.target.addScaledVector(planCtl.right(), nx * a * (h0 - h1)).addScaledVector(planCtl.fore(), ny * (h0 - h1) / Math.max(0.2, Math.sin(planCtl.pitchR())));
   planCtl.half = h1; planCtl.update();
 }, { passive: false });
 // Plan view's floor point under the pointer: on the shown deck's floor plane (world), or null.
@@ -400,6 +426,7 @@ function planRoomAt(p) {
 // The palette's piece dragged over the plan: put on the floor of the room under the pointer, then moved with it; let go off every room
 // and it is taken back (paletteDrop).
 function planPaletteMove(ev) {
+  if (paletteDrag.kind === "Hull window" || paletteDrag.kind === "Interior window") { planWindowMove(ev); return; }
   const at = planFloorPoint(ev); if (at) planSnapPoint(at);
   const room = at && planRoomAt(at);
   if (!room) { paletteDrag.off = true; $("tip").textContent = paletteDrag.id ? "Release here to leave it off." : `Drag the ${paletteDrag.kind} onto a room's floor.`; return; }
@@ -410,6 +437,19 @@ function planPaletteMove(ev) {
     if (a.error) { paletteDrag = null; return; }
     paletteDrag.id = a.id; dragFirst = false; select("piece", a.id, false);
   } else dragCmd({ op: "moveInside", preview: true, light: true, id: paletteDrag.id, room: room.id, x: at.x, y: at.y, z: at.z });
+}
+// A window from the palette dragged over the plan (Karl, 2026-11-29): a Hull window on the outside wall of the room under the pointer
+// nearest it, its glass on the hull straight out (placeWindow); an Interior window in the wall two rooms share nearest it (placeInteriorWindow).
+function planWindowMove(ev) {
+  const at = planFloorPoint(ev), hull = paletteDrag.kind === "Hull window", room = at && planRoomAt(at);
+  if (!at || hull && !room) { paletteDrag.off = true; $("tip").textContent = paletteDrag.id ? "Release here to leave it off." : hull ? "Over a room, by the outside wall the window goes on." : `Drag the ${paletteDrag.kind} onto the plan.`; return; }
+  paletteDrag.off = false; paletteDrag.door = !hull;
+  $("tip").textContent = hull ? `By ${room.label || room.kind}'s outside wall. Release to put it there.` : "By a wall two rooms share. Release to put it there.";
+  const op = { op: hull ? "placeWindow" : "placeInteriorWindow", preview: true, light: true, id: paletteDrag.id || 0, deck: S.plan.deck, x: at.x, y: at.y, z: at.z, ...(hull ? { room: room.id } : {}) };
+  if (paletteDrag.id) { dragCmd(op); return; }
+  const a = cmd(op);
+  if (a.error) { $("tip").textContent = a.error + "."; return; }
+  paletteDrag.id = a.id; dragFirst = false; select(hull ? "piece" : "door", a.id, false);
 }
 // R turns the picked seat or interior piece a quarter (Shift+R: 15 degrees) about the floor's normal.
 function planTurn(step) {
@@ -597,7 +637,6 @@ function rebuild() {
   if (inside() || view.xray || plan) drawRisers();
   if (inside() || view.xray || plan) drawPassages(planRooms);
   if (!plan) drawReserves();
-  if (view.hull || inside() || (plan && planHull)) drawHullWindows();
   if (!hideHull) drawWrapWindows(ghost);
   if (view.links && mode !== "hull" && !plan) drawLinks();
   if (inside() || plan) drawDeckPlane();
@@ -701,8 +740,85 @@ function planCut() {
   else { cutPlane.normal.set(0, -1, 0); cutPlane.constant = p.floor + p.cut; } // keeps y <= floor + cut
   return true;
 }
+// Plan's cutaway (Karl, 2026-11-29): over the stub, what lies within a reach of a cut side of its box goes. The box and sides are each
+// thing's own (planNearBoxes); nearInfo is (deck floor, stub, reach, stacked), off when its y is 0. The game's shader is the same
+// (ShipDesignerRenderer.cs, uNearBox).
+const PLAN_STUB = 0.45, PLAN_REACH = 0.4; // (a corridor's portal frames stand 0.3 m in from its walls)
+const nearInfo = { value: new THREE.Vector4() };
+function nearMaterial(m) {
+  if (m.userData.nearU) return;
+  const u = m.userData.nearU = { uNearBox: { value: new THREE.Vector4() }, uNearMask: { value: new THREE.Vector4() }, uNearOn: { value: 0 } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u, { uNearInfo: nearInfo });
+    sh.vertexShader = "varying vec3 vNearW;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvNearW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    sh.fragmentShader = "varying vec3 vNearW;\nuniform vec4 uNearBox, uNearMask, uNearInfo;\nuniform float uNearOn;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+      if (uNearOn > 0.5 && uNearInfo.y > 0.0) {
+        bool st = uNearInfo.w > 0.5;
+        if ((st ? uNearInfo.x - vNearW.z : vNearW.y - uNearInfo.x) > uNearInfo.y) {
+          float a = vNearW.x, l = st ? vNearW.y : vNearW.z, t = uNearInfo.z;
+          if ((uNearMask.x > 0.5 && a < uNearBox.x + t) || (uNearMask.y > 0.5 && a > uNearBox.y - t) || (uNearMask.z > 0.5 && l < uNearBox.z + t) || (uNearMask.w > 0.5 && l > uNearBox.w - t)) discard;
+        }
+      }`);
+  };
+  m.customProgramCacheKey = () => "near";
+}
+// Which sides face the camera, as bits (x0, x1, along0, along1): a side seen this squarely or more is cut (both at a corner).
+function planFacing() {
+  if (!planCtl.tilt) return 0;
+  const b = planCtl.fore().negate(), hx = b.x, hl = S?.stacked ? b.y : b.z;
+  return (-hx > 0.3 ? 1 : 0) | (hx > 0.3 ? 2 : 0) | (-hl > 0.3 ? 4 : 0) | (hl > 0.3 ? 8 : 0);
+}
+// After a rebuild in Plan's cutaway: what each drawn thing loses over the stub. A room's walls facing the camera are cut, and so are its far
+// walls that another of the deck's rooms stands behind, so only the deck's back walls stand (a doll's house); the hull, joins, hull windows
+// and outside pieces are cut on the sides of the deck (its rooms' boxes together) facing the camera; placed doors and windows between rooms
+// are cut over the stub whatever their side. Interior pieces, ladders, the grid and the person stay whole (UiShipDesignerPlan.PlanNearBoxes).
+function planNearBoxes() {
+  const on = !!(S?.plan && planCtl.tilt);
+  nearInfo.value.set(on ? S.plan.floor : 0, on ? PLAN_STUB : 0, PLAN_REACH, S?.stacked ? 1 : 0);
+  const boxes = new Map(), deck = [1e9, -1e9, 1e9, -1e9], al = S?.stacked ? 2 : 4;
+  if (on) for (const r of S.rooms) {
+    if (!S.plan.rooms.includes(r.id)) continue;
+    const v = [r.box[0], r.box[1], r.box[al], r.box[al + 1]]; boxes.set(r.id, v);
+    deck[0] = Math.min(deck[0], v[0]); deck[1] = Math.max(deck[1], v[1]); deck[2] = Math.min(deck[2], v[2]); deck[3] = Math.max(deck[3], v[3]);
+  }
+  const f = planFacing(), near = [f & 1, f & 2, f & 4, f & 8].map(b => b ? 1 : 0);
+  const masks = new Map();
+  for (const [id, b] of boxes) {
+    const m = near.slice();
+    for (const [oid, o] of boxes) {
+      if (oid === id) continue;
+      const overX = Math.min(b[1], o[1]) - Math.max(b[0], o[0]) > 0.3, overL = Math.min(b[3], o[3]) - Math.max(b[2], o[2]) > 0.3;
+      if (overL && near[1] && o[1] <= b[0] + 0.3 && o[1] >= b[0] - 1) m[0] = 1; // (camera beyond x1: x0 is the far side, a room past it)
+      if (overL && near[0] && o[0] >= b[1] - 0.3 && o[0] <= b[1] + 1) m[1] = 1;
+      if (overX && near[3] && o[3] <= b[2] + 0.3 && o[3] >= b[2] - 1) m[2] = 1;
+      if (overX && near[2] && o[2] >= b[3] - 0.3 && o[2] <= b[3] + 1) m[3] = 1;
+    }
+    masks.set(id, m);
+  }
+  const outside = new Set((S?.pieces ?? []).filter(p => p.socket !== "seat").map(p => p.id)), hasDeck = deck[0] <= deck[1];
+  world.traverse(o => {
+    if (!o.material) return;
+    const u = o.userData, t = u.type;
+    const pair = !on ? null : t === "room" && boxes.has(u.id) ? [boxes.get(u.id), masks.get(u.id)]
+      : hasDeck && (["hull", "join", "wrapwin", "hullwin"].includes(t) || (t === "piece" && outside.has(u.id))) ? [deck, near]
+      : t === "door" ? [[1e9, 0, 0, 0], [1, 0, 0, 0]] : null; // (x0 cut from far past every point: all over the stub goes)
+    u.near = pair;
+    for (const m of [].concat(o.material)) {
+      if (!m.userData.nearU) continue;
+      m.userData.nearU.uNearOn.value = pair ? 1 : 0;
+      if (pair) { m.userData.nearU.uNearBox.value.set(...pair[0]); m.userData.nearU.uNearMask.value.set(...pair[1]); }
+    }
+  });
+}
+// Whether the cutaway leaves this world point of a thing out (the shader's test, 1 cm kinder), so picking skips it.
+function nearCut(o, p) {
+  const n = o.userData.near, i = nearInfo.value; if (!n || i.y <= 0) return false;
+  const st = i.w > 0.5; if ((st ? i.x - p.z : p.y - i.x) <= i.y + 0.01) return false;
+  const [b, m] = n, a = p.x, l = st ? p.y : p.z, t = i.z - 0.01;
+  return (m[0] && a < b[0] + t) || (m[1] && a > b[1] - t) || (m[2] && l < b[2] + t) || (m[3] && l > b[3] - t);
+}
 function applyCut(all = false) {
-  if (S?.plan && planCut()) { applyCut.was = true; world.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) { m.clippingPlanes = [cutPlane]; m.side = THREE.DoubleSide; m.needsUpdate = true; } }); return; }
+  if (S?.plan && planCut()) { applyCut.was = true; world.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) { m.clippingPlanes = [cutPlane]; m.side = THREE.DoubleSide; nearMaterial(m); m.needsUpdate = true; } }); planNearBoxes(); return; }
   const r = roomView && S?.rooms.find(r => r.id === roomView.room);
   if (!r) return;
   const b = r.box, st = S.stacked, cut = roomCut < 100;
@@ -745,7 +861,8 @@ function drawRooms(only = null) {
       const im = meshFrom(r.intMesh, { transparent: dim, opacity: dim ? 0.12 : 1, metalness: 0.25, roughness: 0.55 });
       im.userData = { type: "room", id: r.id }; world.add(im);
       if (r.intGlow && r.intGlow.p.length) {
-        world.add(new THREE.Mesh(geoOf(r.intGlow), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: dim, opacity: dim ? 0.12 : 1 })));
+        const gm = new THREE.Mesh(geoOf(r.intGlow), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: dim, opacity: dim ? 0.12 : 1 }));
+        gm.userData = { type: "room", id: r.id }; world.add(gm); // (not picked: its room for Plan's cutaway)
       }
     }
     if (r.mesh) {
@@ -782,7 +899,7 @@ function drawRooms(only = null) {
     world.add(edges);
   }
   // Placed doors (Karl, 2026-11-24): a frame you can pick and drag along the wall the two rooms share.
-  if (mode === "connectors" || S.plan) for (const p of S.placedDoors || []) {
+  if (S.plan) for (const p of S.placedDoors || []) {
     const along = new THREE.Vector3(...p.s1).sub(new THREE.Vector3(...p.s0)), across = Math.abs(along.x) > 1e-3 || along.length() < 1e-3 ? "z" : "x";
     const picked = sel.kind === "door" && sel.id === p.id, g = new THREE.Group(); g.position.set(...p.at);
     if (S.stacked) g.rotation.x = -Math.PI / 2;
@@ -821,7 +938,7 @@ function drawRooms(only = null) {
 // Ladders and lifts between decks (Karl, 2026-11-24): a ladder is two rails and rungs up a well, a lift a glass shaft with
 // corner posts and its car at the lowest stop; amber frames mark where it passes each deck. Pickable in the interior.
 let placingRiser = null, doorFrom = 0, doorKind = "Door";
-const inside = () => mode === "interior" || mode === "connectors";
+const inside = () => mode === "interior";
 // Weapons' reserved volumes behind their mounts (Karl, 2026-11-26; Source/ShipDesigner/DesignWeaponMounts.cs): hologram boxes, red where a
 // room or the skin clips them. Shown in X-ray, inside, and for the picked mount.
 function drawReserves() {
@@ -947,61 +1064,6 @@ function drawWrapWindows(ghost) {
     g.userData = { type: "wrapwin", id: w.id }; g.renderOrder = 5; world.add(g); pickables.push(g);
   }
 }
-function drawHullWindows() {
-  for (const w of S.hullWindows || []) {
-    const { nu, nv, pts } = w; if (nu < 2 || nv < 2) continue;
-    const picked = sel.kind === "hullwin" && sel.id === w.id;
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-    // A shaped window (Karl, 2026-11-24) is a fan of rings from its middle: row nv - 1 is its rim, and it wraps round.
-    const shaped = w.shape && w.shape !== "Rect";
-    const idx = []; for (let j = 0; j < nv - 1; j++) for (let i = 0; i < (shaped ? nu : nu - 1); i++) { const a = j * nu + i, b = j * nu + (i + 1) % nu, c = a + nu, d = b + nu; idx.push(a, b, d, a, d, c); }
-    g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: w.ok ? 0x9fd3ff : 0xff8a70, metalness: 0.3, roughness: 0.1, transparent: true, opacity: 0.55, side: THREE.DoubleSide, emissive: picked ? 0x1d4f86 : 0x0b2236, depthWrite: false }));
-    m.userData = { type: "hullwin", id: w.id }; m.renderOrder = 5; world.add(m); pickables.push(m);
-    const ring = []; const P = k => new THREE.Vector3(pts[3 * k], pts[3 * k + 1], pts[3 * k + 2]);
-    if (shaped) { for (let i = 0; i <= nu; i++) ring.push(P((nv - 1) * nu + i % nu)); }
-    else { for (let i = 0; i < nu; i++) ring.push(P(i)); for (let j = 1; j < nv; j++) ring.push(P(j * nu + nu - 1));
-      for (let i = nu - 2; i >= 0; i--) ring.push(P((nv - 1) * nu + i)); for (let j = nv - 2; j >= 0; j--) ring.push(P(j * nu)); }
-    // Double glazing (Karl, 2026-11-25): the glass above is the outer pane, on the skin; an inner pane sits w.depth in along the window's
-    // ray (never on the outer's plane), and a reveal lines the tunnel between their rims. Single glazed: the one pane at that depth instead.
-    if (w.n && w.depth > 0) {
-      const dn = new THREE.Vector3(...w.n).multiplyScalar(-Math.max(0.05, w.depth));
-      const ip = new Float32Array(pts.length); for (let k = 0; k < pts.length; k += 3) { ip[k] = pts[k] + dn.x; ip[k + 1] = pts[k + 1] + dn.y; ip[k + 2] = pts[k + 2] + dn.z; }
-      const ig = new THREE.BufferGeometry(); ig.setAttribute("position", new THREE.Float32BufferAttribute(ip, 3)); ig.setIndex(idx); ig.computeVertexNormals();
-      const im = new THREE.Mesh(ig, m.material); im.userData = m.userData; im.renderOrder = 5; world.add(im); pickables.push(im);
-      if (w.double === false) m.visible = false;
-      const rp = [], ri = [], R = ring.length;
-      for (const v of ring) rp.push(v.x, v.y, v.z, v.x + dn.x, v.y + dn.y, v.z + dn.z);
-      for (let k = 0; k < R - 1; k++) { const a = 2 * k, b = 2 * (k + 1); ri.push(a, b, b + 1, a, b + 1, a + 1); }
-      const rg = new THREE.BufferGeometry(); rg.setAttribute("position", new THREE.Float32BufferAttribute(rp, 3)); rg.setIndex(ri); rg.computeVertexNormals();
-      const rv = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ color: 0x4b5058, roughness: 0.7, metalness: 0.3, side: THREE.DoubleSide }));
-      rv.userData = m.userData; world.add(rv); pickables.push(rv);
-    }
-    if (w.frameOut !== false || picked) { // (the rim's line is its outside frame's edge; picked, it shows the selection)
-      const frame = new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring), new THREE.LineBasicMaterial({ color: picked ? 0x6fb0ff : 0x2f3237 }));
-      frame.renderOrder = 6; world.add(frame); }
-    // Boarding round the glass (Karl, 2026-11-24): a band 10 cm wide laid on the skin by the same rays as the glass (fpts), from
-    // the glass's edge out to its own, standing a little proud, so it follows the contour and covers the cut edge.
-    if (!(w.fnu >= 2 && w.fnv >= 2)) continue;
-    const sides = (q, a, b) => { const Q = k => new THREE.Vector3(q[3 * k], q[3 * k + 1], q[3 * k + 2]), s4 = [[], [], [], []];
-      for (let i = 0; i < a; i++) s4[0].push(Q(i)); for (let j = 0; j < b; j++) s4[1].push(Q(j * a + a - 1));
-      for (let i = a - 1; i >= 0; i--) s4[2].push(Q((b - 1) * a + i)); for (let j = b - 1; j >= 0; j--) s4[3].push(Q(j * a)); return s4; };
-    const resample = (line, K) => { const L = [0]; for (let i = 1; i < line.length; i++) L.push(L[i - 1] + line[i].distanceTo(line[i - 1])); const T = L[L.length - 1] || 1, out = [];
-      for (let k = 0; k < K; k++) { const t = T * k / (K - 1); let i = 1; while (i < line.length - 1 && L[i] < t) i++; const f = (t - L[i - 1]) / ((L[i] - L[i - 1]) || 1); out.push(line[i - 1].clone().lerp(line[i], Math.min(1, Math.max(0, f)))); } return out; };
-    const si = sides(pts, nu, nv), so = sides(w.fpts, w.fnu, w.fnv), inner = [], outer = [];
-    if (shaped) { const Q = (q, a, b, i) => new THREE.Vector3(q[3 * ((b - 1) * a + i)], q[3 * ((b - 1) * a + i) + 1], q[3 * ((b - 1) * a + i) + 2]);
-      for (let i = 0; i < nu; i++) { inner.push(Q(pts, nu, nv, i)); outer.push(Q(w.fpts, w.fnu, w.fnv, i % w.fnu)); } }
-    else for (let e = 0; e < 4; e++) { const K = Math.max(si[e].length, so[e].length) * 2; const a = resample(si[e], K), b = resample(so[e], K); a.pop(); b.pop(); inner.push(...a); outer.push(...b); }
-    const N = inner.length;
-    const bp = [], bi = [];
-    for (let k = 0; k < N; k++) { const o = outer[k], ii = inner[k];
-      bp.push(...ii.toArray(), ...o.toArray()); }
-    for (let k = 0; k < N; k++) { const a = 2 * k, b = 2 * ((k + 1) % N); bi.push(a, b, b + 1, a, b + 1, a + 1); }
-    const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute(bp, 3)); bg.setIndex(bi); bg.computeVertexNormals();
-    const board = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ color: picked ? 0x4a6f9a : 0x3a3e44, roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide }));
-    board.userData = { type: "hullwin", id: w.id }; world.add(board); pickables.push(board);
-  }
-}
 
 // A socket's connector to a room farther than its reach: a lined shaft like the Limpet's, with rungs when it climbs and a
 // hatch frame at the room's end (Karl, 2026-11-24). Drawn with the parts, whether or not the links are shown.
@@ -1123,7 +1185,7 @@ function cast(ev, list = pickables) {
   ray.setFromCamera(ndc, camera);
   const hits = ray.intersectObjects(list, false);
   // Plan view: what is above the cut is not drawn, so it is not picked either.
-  return S?.plan && planCut() ? hits.filter(h => cutPlane.distanceToPoint(h.point) >= -0.01) : hits;
+  return S?.plan && planCut() ? hits.filter(h => cutPlane.distanceToPoint(h.point) >= -0.01 && !nearCut(h.object, h.point)) : hits;
 }
 function hullHit(ev) { return cast(ev, pickables.filter(o => o.userData.type === "hull")).find(h => !h.object.material.transparent || true); }
 
@@ -1149,7 +1211,7 @@ renderer.domElement.addEventListener("pointerdown", ev => {
     if (h) { select("hull", h.object.userData.hull); return; }
     return;
   }
-  // Plan view: placing a ladder or a door goes on as in Connectors (below), a door is dragged along its wall, a piece over a riser over a
+  // Plan view: placing a ladder or a door goes on below, a door is dragged along its wall, a piece over a riser over a
   // room is picked (what is cut away is not), a room is moved or sized as in Interior, Shift on nothing draws a room; a left drag on
   // nothing pans.
   const planFirst = mode === "plan" ? hits.find(h => ["piece", "riser", "passage", "room", "door"].includes(h.object.userData.type)) : null;
@@ -1162,6 +1224,7 @@ renderer.domElement.addEventListener("pointerdown", ev => {
       const p = S.pieces.find(p => p.id === pick.object.userData.id), at = planFloorPoint(ev);
       select("piece", p.id);
       if (p.socket === "seat" && at) { drag = { what: "planPiece", id: p.id, grab: at.clone().sub(new THREE.Vector3(...p.at)), x0: ev.clientX, y0: ev.clientY, moved: false }; controls.enabled = false; dragFirst = true; }
+      else if (p.socket === "window" && at) { drag = { what: "planPiece", id: p.id, grab: new THREE.Vector3(), window: true, x0: ev.clientX, y0: ev.clientY, moved: false }; controls.enabled = false; dragFirst = true; } // (a Hull window: to the outside wall nearest the pointer)
       return;
     }
     if (pick) { select(pick.object.userData.type, pick.object.userData.id); return; }
@@ -1208,7 +1271,7 @@ renderer.domElement.addEventListener("pointerdown", ev => {
     select("riser", a.id); toast(`${kind} from deck ${(rm ? rm.deck : deck) + 1} to deck ${to + 1}${rm ? `, from ${rm.label || rm.kind}` : ""}. Pick its decks on the right to run it farther.`, true);
     return;
   }
-  if (mode === "connectors" || mode === "plan") { // (Plan's door clicks come here)
+  if (mode === "plan") { // (Plan's door clicks come here)
     // Doors and ladders win over the rooms round them (a room's walls are in front of its doors from most angles).
     const by = t => hits.find(h => h.object.userData.type === t), h = by("door") ?? by("riser") ?? by("room");
     if (doorFrom) {
@@ -1256,8 +1319,6 @@ renderer.domElement.addEventListener("pointerdown", ev => {
     return;
   }
   if (inside() || mode === "pieces") {
-    const hw = hits.find(h => ["hullwin", "room", "piece"].includes(h.object.userData.type));
-    if (hw?.object.userData.type === "hullwin" && !placingRiser && !mergeFrom) { select("hullwin", hw.object.userData.id); return; }
   }
   if (mode === "interior" && handlesOn()) {
     const g = handleAt(ev), rm = g && S.rooms.find(r => r.id === sel.id);
@@ -1352,8 +1413,8 @@ window.addEventListener("pointermove", ev => {
     const at = planFloorPoint(ev); if (!at) return;
     at.sub(drag.grab); planSnapPoint(at);
     const room = planRoomAt(at);
-    if (room) dragCmd({ op: "moveInside", preview: true, light: true, id: drag.id, room: room.id, x: at.x, y: at.y, z: at.z });
-    $("tip").textContent = room ? `In ${room.label || room.kind}. R turns it 90 degrees (Shift+R 15).` : "Not over a room on this deck.";
+    if (room) dragCmd({ op: drag.window ? "placeWindow" : "moveInside", preview: true, light: true, id: drag.id, room: room.id, x: at.x, y: at.y, z: at.z });
+    $("tip").textContent = !room ? "Not over a room on this deck." : drag.window ? `By ${room.label || room.kind}'s outside wall.` : `In ${room.label || room.kind}. R turns it 90 degrees (Shift+R 15).`;
   } else if (drag.what === "draw") {
     const at = deckPoint(ev); if (!at) return;
     drag.end = at; drawPreview(drag.start, at);
@@ -1529,8 +1590,8 @@ function hover(ev) {
   if (mode === "hull" && conn && conn.step !== "set") renderer.domElement.style.cursor = "crosshair";
   else if (mode === "hull" && hits.some(h => h.object.userData.type === "station")) renderer.domElement.style.cursor = "ew-resize";
   else if (mode === "pieces" && hits[0]?.object.userData.type === "piece") renderer.domElement.style.cursor = "grab";
-  else if (mode === "connectors" && hits.some(h => h.object.userData.type === "door")) { renderer.domElement.style.cursor = "grab"; $("tip").textContent = "Click to pick the door; drag it along the wall."; }
-  else if (mode === "connectors" && hits.some(h => ["riser", "room"].includes(h.object.userData.type))) renderer.domElement.style.cursor = "pointer";
+  else if (mode === "plan" && !doorFrom && !placingRiser && hits.some(h => h.object.userData.type === "door")) { renderer.domElement.style.cursor = "grab"; $("tip").textContent = "Click to pick the door; drag it along the wall."; }
+  else if (mode === "plan" && hits.some(h => ["riser", "room", "piece"].includes(h.object.userData.type))) renderer.domElement.style.cursor = "pointer";
   else if (mode === "interior" && hits.some(h => h.object.userData.type === "room")) {
     const hit = hits.find(h => h.object.userData.type === "room"), r = S.rooms.find(x => x.id === hit.object.userData.id);
     // The same tests as a press: its top first (drag it up or down for its height), then its edges, else it moves.
@@ -1568,12 +1629,12 @@ function paletteMove(ev) {
 }
 function paletteDrop() {
   const p = paletteDrag; paletteDrag = null;
-  if (p.id && p.off) { pending = null; cmd({ op: "delPiece", id: p.id }, true); select(null, 0); }
+  if (p.id && p.off) { pending = null; cmd({ op: p.door ? "delDoor" : "delPiece", id: p.id }, true); select(null, 0); }
   else {
     flush();
     if (p.id) take(api.Scene()); // now cut its opening
     if (p.id) {
-      select("piece", p.id);
+      select(p.door ? "door" : "piece", p.id);
     }
   }
   $("tip").textContent = tips[mode];
@@ -1586,8 +1647,7 @@ function selectStation(hull, i) { sel.kind = "hull"; sel.id = hull; sel.station 
 const tips = {
   hull: "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the left.",
   pieces: "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
-  connectors: "Ladders and lifts between decks: pick a room and add one going down or up, or pick Ladder or Lift on the left and click a deck.",
-  plan: "Looking down on a deck, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms. Click a room or a piece to pick it.",
+  plan: "A deck seen from above, or at an angle in Cutaway, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms, a middle drag turns the Cutaway. Click a room or a piece to pick it.",
   interior: "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
 };
 let shapePick = "New Horizon beam";
@@ -1652,6 +1712,13 @@ function swatchPick(label, value, options, onPick) {
   box.append(btn);
   return box;
 }
+// A Hull window's own width, height and shape (Karl, 2026-11-29: the room-wall hull window's, now the piece's).
+function windowControls(p) {
+  const sl = (label, key, v, min, max) => { let f = true; return slider(label, Math.round(v * 100), min, max, 5, " cm", x => { cmd({ op: "setPiece", id: p.id, [key]: x / 100, preview: true, light: true }, !f); f = false; }, x => cmd({ op: "setPiece", id: p.id, [key]: x / 100 })); };
+  return [sl("Width", "glassW", p.glassW ?? 1.8, 30, 800), sl("Height", "glassH", p.glassH ?? 1.1, 30, 400),
+    el("div", { class: "row" }, el("span", {}, "Shape"), ...[["Rect", "Square"], ["Round", "Round"], ["Oval", "Oval"], ["Arch", "Arched"], ["Hex", "Hexagon"]].map(([k, t]) =>
+      el("button", { class: (p.shape || "Rect") === k ? "on" : "", onclick: () => cmd({ op: "setPiece", id: p.id, shape: k }) }, t)))];
+}
 // A cutout's sliders (Karl, 2026-11-25): how far the hull cladding keeps clear (reset: auto, worked out from the plates' depth), the
 // hole's size, and a window's glazing (the inner pane's depth, double glazed or not).
 function cutControls(o, send, kind, glass) {
@@ -1660,18 +1727,12 @@ function cutControls(o, send, kind, glass) {
   const auto = Math.round((o.gapAuto ?? 0.15) * 100);
   const out = [
     slider(o.gap < 0 ? "Cladding clearance (auto)" : "Cladding clearance", o.gap < 0 ? auto : Math.round(o.gap * 100), 0, 100, 1, " cm", () => {}, v => send({ gap: v / 100 }), auto, () => send({ gap: D.gap })),
-    ...(o.socket === "ramp" || kind === "hullWindow" && o.frameOut === false ? [] : [ // (a ramp's hole is its own width and length: rampControls; a frameless window's is its glass)
+    ...(o.socket === "ramp" ? [] : [ // (a ramp's hole is its own width and length: rampControls)
       slider("Hole size", Math.round((o.hole ?? 1) * 100), 50, 250, 5, "%", () => {}, v => send({ hole: v / 100 }), Math.round(D.hole * 100), () => send({ hole: D.hole }))])];
   if (glass) out.push(
     slider("Depth", Math.round((o.depth ?? 0.2) * 100), 5, 100, 1, " cm", () => {}, v => send({ depth: v / 100 }), Math.round(D.depth * 100), () => send({ depth: D.depth })),
     el("div", { class: "row" }, el("label", {}, el("input", { type: "checkbox", ...(o.double !== false ? { checked: "" } : {}), onchange: e => send({ double: e.target.checked }) }), "Double glazed"),
       el("button", { class: "reset", title: "Glazing back to its default", onclick: () => send({ depth: D.depth, double: D.double }) }, "\u21ba")));
-  // Its frames (Karl, 2026-11-27): without one, the cladding on that side runs up to the glass.
-  if (glass && kind === "hullWindow") out.push(
-    el("div", { class: "row" }, el("label", { title: "The boarding round the glass on the hull. Off: the hull plates run up to the glass" },
-      el("input", { type: "checkbox", ...(o.frameOut !== false ? { checked: "" } : {}), onchange: e => send({ frameOut: e.target.checked }) }), "Outside frame")),
-    el("div", { class: "row" }, el("label", { title: "The lining and trim round the room wall's opening. Off: the wall panels run up to it" },
-      el("input", { type: "checkbox", ...(o.frameIn !== false ? { checked: "" } : {}), onchange: e => send({ frameIn: e.target.checked }) }), "Inside frame")));
   return out;
 }
 // An ammo socket's gun (Karl, 2026-11-26; Source/ShipDesigner/DesignDocking.cs).
@@ -2005,7 +2066,7 @@ function leftPanel() {
       slider("Size to place", Math.round(pieceSize * 100), 25, 400, 5, "%", v => { pieceSize = v / 100; }), slider("Recess to place", Math.round(pieceRecess * 100), 0, 200, 5, " cm", v => { pieceRecess = v / 100; })));
     for (const g of groups) {
       const pal = el("div", { class: "pal" });
-      for (const k of CAT.pieces.filter(p => p.group === g && !(CAT.legacy || []).includes(p.name))) {
+      for (const k of CAT.pieces.filter(p => p.group === g && p.socket !== "interior" && !(CAT.legacy || []).includes(p.name))) { // (an Interior window: the Plan tab's)
         const b = el("button", { class: k.socket ? "sock" : "", title: k.desc }, el("b", {}, k.name), el("i", {}, k.socket ? `needs ${k.needs}` : (k.where === "skin" ? "on the skin" : "on a hull's end")));
         b.addEventListener("pointerdown", ev => paletteStart(ev, k.name));
         pal.append(b);
@@ -2021,28 +2082,32 @@ function leftPanel() {
     L.append(el("div", { class: "sec" }, el("h2", {}, "Decks"), dsel,
         S.decks.length ? el("div", { class: "row" }, el("button", { onclick: () => setPlanDeck(nextDeck(-1)) }, S.stacked ? "Deck aft" : "Deck below"), el("button", { onclick: () => setPlanDeck(nextDeck(1)) }, S.stacked ? "Deck fore" : "Deck above")) : el("p", { class: "hint" }, "No decks yet: add one in Interior."),
         el("p", { class: "hint" }, "Page Up and Page Down change deck. Everything over the deck's ceilings is cut away, the hull too.")),
+      el("div", { class: "sec" }, el("h2", {}, "View"),
+        el("div", { class: "row" }, el("button", { class: planCtl.tilt ? "" : "on", onclick: () => setPlanTilt(false) }, "Top"), el("button", { class: planCtl.tilt ? "on" : "", onclick: () => setPlanTilt(true) }, "Cutaway")),
+        el("p", { class: "hint" }, planCtl.tilt ? "Looking in at an angle: the walls facing you, and those between rooms, are cut down to a low stub, so only the deck's back walls stand. Middle drag turns and tilts the view." : "Straight down on the deck. Cutaway looks in at an angle with the near walls cut low.")),
       el("div", { class: "sec" }, el("h2", {}, "Show"), tick("pgrid", "Metre grid", planGrid, v => planGrid = v), tick("plabels", "Room names and sizes", planLabels, v => planLabels = v),
         tick("phull", "Hull", planHull, v => planHull = v), tick("pperson", "Person for scale", view.person, v => view.person = v),
         el("div", { class: "row" }, el("button", { onclick: framePlan }, "Fit the deck"))),
       el("div", { class: "sec" }, el("h2", {}, "Rooms on this deck", el("span", { class: "n" }, `${mine.length}`)),
         ...mine.map(r => el("button", { class: sel.kind === "room" && sel.id === r.id ? "on" : "", onclick: () => select("room", r.id) }, `${r.label || r.kind}${r.deck !== deck ? ` (from deck ${r.deck + 1})` : ""}`))));
-    // Rooms, ladders and lifts, as Interior and Connectors have them (Karl, 2026-11-28: "any features needed to make internal changes").
+    // Rooms, ladders and lifts (Karl, 2026-11-28: "any features needed to make internal changes"; 2026-11-29: the Connectors tab went into Plan).
     const kinds = el("div", { class: "kinds" });
     for (const k of CAT.rooms) kinds.append(el("button", { class: k.name === roomKind ? "on" : "", title: k.desc, onclick: () => { roomKind = k.name; leftPanel(); } }, el("span", { class: "sw", style: `background:${k.colour}` }), k.name));
     L.append(el("div", { class: "sec" }, el("h2", {}, "Rooms"),
         el("p", { class: "hint" }, "Shift+drag on the deck draws a room of the kind picked here. Drag a room to move it, or by an edge or a corner to size it. Pick a room for its walls, interior, doors and ladders on the right."), kinds),
       el("div", { class: "sec" }, el("h2", {}, "Ladders and lifts"),
-        el("div", { class: "row" }, ...["Ladder", "Lift"].map(k => el("button", { class: placingRiser?.kind === k && !placingRiser.room ? "on" : "", onclick: () => { placingRiser = placingRiser?.kind === k && !placingRiser.room ? null : { kind: k, dir: 1, room: 0 }; leftPanel(); $("tip").textContent = placingRiser ? `Click this deck where the ${k.toLowerCase()} goes: it runs to the deck above.` : tips[mode]; } }, k)))));
+        el("div", { class: "row" }, ...["Ladder", "Lift"].map(k => el("button", { class: placingRiser?.kind === k && !placingRiser.room ? "on" : "", onclick: () => { placingRiser = placingRiser?.kind === k && !placingRiser.room ? null : { kind: k, dir: 1, room: 0 }; leftPanel(); $("tip").textContent = placingRiser ? `Click this deck where the ${k.toLowerCase()} goes: it runs to the deck above.` : tips[mode]; } }, k))),
+        el("p", { class: "hint" }, "Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side). A picked room adds a ladder or lift up or down from it, and its doors and windows, on the right.")));
     // The interior pieces (Karl, 2026-11-28): dragged onto a room's floor; a wall piece backs onto the wall nearest where it is let go.
     L.append(el("div", { class: "sec" }, el("h2", {}, "Interior pieces"),
       el("p", { class: "hint" }, "Drag one onto a room's floor. Drag a placed one to move it, R turns it (Shift+R by 15 degrees), Delete takes it out, Ctrl+D copies it."),
       el("label", { class: "row" }, el("input", { type: "checkbox", id: "psnap", ...(planSnap ? { checked: "" } : {}), onchange: e => planSnap = e.target.checked }), "Snap to 25 cm"),
       slider("Size to place", Math.round(pieceSize * 100), 25, 400, 5, "%", v => { pieceSize = v / 100; })));
-    const inner = CAT.pieces.filter(p => p.socket === "seat" && !(CAT.legacy || []).includes(p.name));
+    const inner = CAT.pieces.filter(p => ["seat", "window", "interior"].includes(p.socket) && !(CAT.legacy || []).includes(p.name)); // (and the windows: Karl 2026-11-29)
     for (const g of [...new Set(inner.map(p => p.group))]) {
       const pal = el("div", { class: "pal" });
       for (const k of inner.filter(p => p.group === g)) {
-        const b = el("button", { title: k.desc }, el("b", {}, k.name), el("i", {}, "on a room's floor"));
+        const b = el("button", { title: k.desc }, el("b", {}, k.name), el("i", {}, k.socket === "window" ? "on a room's outside wall" : k.socket === "interior" ? "in a wall two rooms share" : "on a room's floor"));
         b.addEventListener("pointerdown", ev => paletteStart(ev, k.name));
         pal.append(b);
       }
@@ -2070,13 +2135,6 @@ function leftPanel() {
       dsel.append(el("button", { class: i === deck ? "on" : "", onclick: () => { deck = i; rebuild(); panels(); } }, `Deck ${i + 1}${d.hull ? ` (${bodyName(d.hull)})` : ""}`)); });
     dsel.append(el("button", { title: deckBody ? "A deck in this body: its rooms clip to its skin" : "A deck over the whole ship", onclick: () => { const a = cmd({ op: "addDeck", ...(deckBody && deckBody !== S.hulls[0].id ? { hull: deckBody } : {}) }); if (a.error) { toast(a.error); return; } deck = S.decks.length - 1; rebuild(); panels(); } }, deckBody && deckBody !== S.hulls[0].id ? `+ Deck in ${bodyName(deckBody)}` : "+ Deck"));
     const d = S.decks[deck];
-    if (mode === "connectors") {
-      L.append(el("div", { class: "sec" }, el("h2", {}, "Decks"), dsel),
-      el("div", { class: "sec" }, el("h2", {}, "Ladders and lifts"),
-        el("div", { class: "row" }, ...["Ladder", "Lift"].map(k => el("button", { class: placingRiser?.kind === k && !placingRiser.room ? "on" : "", onclick: () => { placingRiser = placingRiser?.kind === k && !placingRiser.room ? null : { kind: k, dir: 1, room: 0 }; leftPanel(); $("tip").textContent = placingRiser ? `Click this deck where the ${k.toLowerCase()} goes: it runs to the deck above.` : ""; } }, k))),
-        el("p", { class: "hint" }, "Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side).")));
-      return;
-    }
     // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
     const fb = deckBody && deckBody !== S.hulls[0].id ? S.hulls.find(h => h.id === deckBody) : null;
     if (fb) {
@@ -2319,24 +2377,6 @@ function wrapInspector(I) {
 function inspector() {
   const I = $("inspect"); I.replaceChildren();
   if (!S) return;
-  if (sel.kind === "hullwin") {
-    const w = (S.hullWindows || []).find(w => w.id === sel.id); if (!w) return;
-    const r = S.rooms.find(r => r.id === w.room);
-    // Sized on letting go: the glass is laid on the skin again then (Karl, 2026-11-24).
-    const sl = (label, key, v, min, max, step, unit, scale) => slider(label, Math.round(v * scale), min, max, step, unit, () => {}, x => cmd({ op: "setHullWindow", id: w.id, [key]: x / scale }));
-    I.append(el("h2", {}, "Hull window", el("span", { class: "n" }, w.ok ? `${fmt(w.skinGap)} m out` : "too far from the skin")),
-      el("p", { class: "hint" }, `On ${r ? r.label || r.kind : "a room"}'s ${{ x0: "port", x1: "starboard", z0: S.stacked ? "lower" : "fore", z1: S.stacked ? "upper" : "aft" }[w.side]} wall. It follows the hull's contour; sizes apply when you let go.`),
-      sl("Along the wall", "t", w.t, 0, 100, 1, "%", 100), sl("Width", "w", Math.min(w.w, w.len), 30, Math.max(30, Math.round(w.len * 100)), 5, " cm", 100),
-      sl("Height", "h", w.h, 30, 400, 5, " cm", 100), sl("Sill", "sill", w.sill, 0, 300, 5, " cm", 100),
-      // Mirrored across the ship's middle (Karl, 2026-11-27): the copy goes on the room that mirrors this one.
-      el("div", { class: "row" }, el("label", {}, el("input", { type: "checkbox", ...(w.mirror ? { checked: "" } : {}), onchange: e => cmd({ op: "setHullWindow", id: w.id, mirror: e.target.checked }) }), "Mirror to the other side")),
-      ...(w.mirror && !(S.hullWindows || []).some(q => q.id === w.id && q.copy) ? [el("p", { class: "hint" }, "No room mirrors this one across the middle: the copy needs a room the same size on the other side.")] : []),
-      ...cutControls(w, o => cmd({ op: "setHullWindow", id: w.id, ...o }), "hullWindow", true),
-      el("div", { class: "row" }, el("span", {}, "Shape"), ...[["Rect", "Square"], ["Round", "Round"], ["Oval", "Oval"], ["Arch", "Arched"], ["Hex", "Hexagon"]].map(([k, t]) =>
-        el("button", { class: (w.shape || "Rect") === k ? "on" : "", onclick: () => cmd({ op: "setHullWindow", id: w.id, shape: k }) }, t))),
-      el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delHullWindow", id: w.id }); select(null, 0); } }, "Delete")));
-    return;
-  }
   if (sel.kind === "wrapwin") { wrapInspector(I); return; }
   if (sel.kind === "door") {
     const p = (S.placedDoors || []).find(p => p.id === sel.id); if (!p) return;
@@ -2446,7 +2486,8 @@ function inspector() {
     const k = CAT.pieces.find(k => k.name === p.kind);
     let firstSize = true, firstRec = true;
     I.append(el("h2", {}, p.kind, el("span", { class: "n" }, p.ok ? "fits" : "see checks")), el("p", { class: "hint" }, k.desc),
-      ...(p.bay || p.armour ? [] : [slider("Size", Math.round(p.size * 100), 25, 400, 5, "%", v => { cmd({ op: "setPiece", id: p.id, size: v / 100, preview: true, light: true }, !firstSize); firstSize = false; }, v => cmd({ op: "setPiece", id: p.id, size: v / 100 }))]),
+      ...(p.socket !== "window" ? [] : windowControls(p)),
+      ...(p.bay || p.armour || p.socket === "window" ? [] : [slider("Size", Math.round(p.size * 100), 25, 400, 5, "%", v => { cmd({ op: "setPiece", id: p.id, size: v / 100, preview: true, light: true }, !firstSize); firstSize = false; }, v => cmd({ op: "setPiece", id: p.id, size: v / 100 }))]),
       ...(k.socket ? [(() => { let f = true; return slider("Cladding", Math.round((p.clad ?? 0) * 100), 0, 200, 5, " cm", v => { cmd({ op: "setPiece", id: p.id, clad: v / 100, preview: true, light: true }, !f); f = false; }, v => cmd({ op: "setPiece", id: p.id, clad: v / 100 })); })()] : []),
       ...(p.armour ? [] : [slider("Recess", Math.round((p.recess ?? 0) * 100), 0, 200, 5, " cm", v => { cmd({ op: "setPiece", id: p.id, recess: v / 100, preview: true, light: true }, !firstRec); firstRec = false; }, v => cmd({ op: "setPiece", id: p.id, recess: v / 100 }))]),
       ...cutControls(p, o => cmd({ op: "setPiece", id: p.id, ...o }), "piece", p.socket === "window"),
@@ -2478,18 +2519,17 @@ function inspector() {
       el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delPiece", id: p.id }); select(null, 0); } }, "Take off")));
   } else if (sel.kind === "room") {
     const r = S.rooms.find(r => r.id === sel.id); if (!r) return;
-    if (mode === "connectors" || mode === "plan") {
+    if (mode === "plan") {
       I.append(el("h2", {}, r.label || r.kind, el("span", { class: "n" }, `deck ${r.deck + 1}`)),
       el("h3", {}, "Ladder or lift from this room"),
       el("div", { class: "row" }, ...[["Ladder", -1, "Ladder down"], ["Ladder", 1, "Ladder up"], ["Lift", -1, "Lift down"], ["Lift", 1, "Lift up"]].map(([k, dir, t]) =>
         el("button", { class: placingRiser?.room === r.id && placingRiser.kind === k && placingRiser.dir === dir ? "on" : "", ...(otherDeck(r.deck, dir) < 0 ? { disabled: "" } : {}),
           onclick: () => { placingRiser = { kind: k, dir, room: r.id }; deck = r.deck; rebuild(); inspector(); $("tip").textContent = `Click where in ${r.label || r.kind} the ${k.toLowerCase()} goes (it reaches the room ${dir < 0 ? "below" : "above"}).`; } }, t))),
         el("p", { class: "hint" }, "Then click where in the room it goes; off the room puts it in the middle."),
-        el("h3", {}, "Doors and windows"),
-        el("div", { class: "row" }, ...["Door", "Window"].map(kd => el("button", { class: doorFrom === r.id && doorKind === kd ? "on" : "", onclick: () => { const on = doorFrom === r.id && doorKind === kd; doorFrom = on ? 0 : r.id; doorKind = kd; inspector(); $("tip").textContent = doorFrom ? `Click the room the ${kd.toLowerCase()} from ${r.label || r.kind} looks into.` : tips[mode]; } }, `Add a ${kd.toLowerCase()}`))),
-        el("p", { class: "hint" }, "Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms; as many windows as fit."));
-      if (mode === "connectors") return;
-      // (the Plan tab: these first, then the room's own settings)
+        el("h3", {}, "Doors"),
+        el("div", { class: "row" }, ...["Door"].map(kd => el("button", { class: doorFrom === r.id && doorKind === kd ? "on" : "", onclick: () => { const on = doorFrom === r.id && doorKind === kd; doorFrom = on ? 0 : r.id; doorKind = kd; inspector(); $("tip").textContent = doorFrom ? `Click the room the ${kd.toLowerCase()} from ${r.label || r.kind} looks into.` : tips[mode]; } }, `Add a ${kd.toLowerCase()}`))),
+        el("p", { class: "hint" }, "Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms. Windows between rooms: the Interior window piece, in the Plan view."));
+      // (these first, then the room's own settings)
     }
     const ks = el("select", { "aria-label": "Room kind" }); for (const k of CAT.rooms) ks.append(el("option", k.name === r.kind ? { selected: "" } : {}, k.name));
     ks.addEventListener("change", () => cmd({ op: "setRoom", id: r.id, kind: ks.value }));
@@ -2509,10 +2549,6 @@ function inspector() {
       ...(mergeAcross && mergeAcross.a === r.id ? (() => { const o = S.rooms.find(q => q.id === mergeAcross.b); if (!o) return []; const go = owner => { const a = cmd({ op: "mergeRoom", a: mergeAcross.a, b: mergeAcross.b, owner }); mergeAcross = null; if (a.error) toast(a.error); else { const kept = S.rooms.find(q => q.id === (owner === "a" ? r.id : o.id)); if (kept) { deck = kept.deck; select("room", kept.id); } toast("Merged through both decks. Undo splits them again.", true); } };
         return [el("p", { class: "hint" }, `One room through deck ${r.deck + 1} and deck ${o.deck + 1}. Which deck owns it (its plan, and where it is listed)?`),
           el("div", { class: "row" }, el("button", { onclick: () => go("a") }, `Deck ${r.deck + 1} (${r.label || r.kind})`), el("button", { onclick: () => go("b") }, `Deck ${o.deck + 1} (${o.label || o.kind})`), el("button", { onclick: () => { mergeAcross = null; inspector(); } }, "Cancel"))]; })() : []),
-      el("h3", {}, "Hull window"),
-      el("div", { class: "row" }, ...(S.stacked ? [["x0", "Port"], ["x1", "Starboard"], ["z0", "Down"], ["z1", "Up"]] : [["x0", "Port"], ["x1", "Starboard"], ["z0", "Fore"], ["z1", "Aft"]]).map(([side, t]) =>
-        el("button", { onclick: () => { const a = cmd({ op: "addHullWindow", room: r.id, side }); if (a.error) toast(a.error); else { select("hullwin", a.id); toast("Window on the skin. Size it on the right: it follows the hull when you let go.", true); } } }, t))),
-      el("p", { class: "hint" }, "Glass on the skin outside this room's wall, following the ship's shape. The wall must be within 1 m of the hull."),
       el("h3", {}, "Extend the room"),
       el("div", { class: "row" }, ...[["x0", "Port"], ["x1", "Starboard"], ...(S.stacked ? [["z0", "Down"], ["z1", "Up"]] : [["z0", "Fore"], ["z1", "Aft"], ["up", "Ceiling"]])].map(([side, t]) =>
         el("button", { onclick: () => { const a = cmd({ op: "addExt", id: r.id, side, shape: side === "up" ? extUp : extShape, depth: side === "up" ? 1 : 1.5, width: 2 }); if (a.error) toast(a.error); else { rebuild(); inspector(); toast("The room grows that way. Shape and size it below.", true); } } }, t))),
@@ -2571,23 +2607,55 @@ function checks() {
   const errs = S.issues.filter(i => i.level === "error").length;
   $("icount").textContent = S.issues.length ? `${errs} to fix, ${S.issues.length - errs} to look at` : "all clear";
   if (!S.issues.length) ul.append(el("li", { class: "good" }, "Every room fits, every socket opens into a room, and every room can be reached."));
-  for (const i of S.issues) ul.append(el("li", { class: i.level, onclick: () => {
+  // Automatic fixes (DesignFixes.cs): a Fix button on each problem that has a safe one, Fix all over the list; each is one undo step.
+  const fixable = S.issues.filter(i => i.fix && !i.fixOne).length; // (a fix that adds a room or a connector: its own button only)
+  if (fixable) ul.append(el("li", { class: "fixall" }, el("button", { onclick: () => {
+    const was = S.issues.length, a = cmd({ op: "fixAll" });
+    const gone = was - S.issues.length;
+    if (!a.error) toast(`${gone > 0 ? `${gone} fixed` : "Fixed"}, ${S.issues.length ? `${S.issues.length} left for you` : "all clear"}. Undo takes it back.`, true);
+  } }, `Fix all (${fixable})`)));
+  const seen = new Map();
+  for (const i of S.issues) {
+    const key = i.what + "|" + i.text, n = seen.get(key) ?? 0; if (i.fix) seen.set(key, n + 1);
+    ul.append(el("li", { class: i.level, onclick: () => {
     const [k, id] = i.what.split(":");
     if (k === "room") { const r = S.rooms.find(r => r.id === +id); if (r && mode === "plan") { setPlanDeck(r.deck); select("room", +id); } else if (r) { deck = r.deck; if (mode !== "interior") setMode("interior"); select("room", +id); } } // (the Plan tab stays, on the room's deck)
-    else if (k === "piece") { if (mode !== "pieces" && !(mode === "plan" && S.pieces.find(p => p.id === +id)?.socket === "seat")) setMode("pieces"); select("piece", +id); }
+    else if (k === "piece") { if (mode !== "pieces" && !(mode === "plan" && ["seat", "window"].includes(S.pieces.find(p => p.id === +id)?.socket))) setMode("pieces"); select("piece", +id); }
     else if (k === "passage") { if (mode !== "interior") setMode("interior"); select("passage", +id); }
-  } }, i.text));
+  } }, el("span", {}, i.text, i.fix ? el("button", { class: "fix", title: "Fix this automatically (undo takes it back)", onclick: e => { e.stopPropagation(); cmd({ op: "fix", text: i.text, what: i.what, n }); } }, i.fix) : "")));
+  }
   const st = S.stats;
   $("stats").replaceChildren(...[["length", `${fmt(st.length)} m`], ["beam", `${fmt(st.beam)} m`], ["height", `${fmt(st.height)} m`], ["floor", `${fmt(st.floor)} m2`],
     ["cargo hold", `${fmt(st.hold)} m3`], ["bunks", `${st.bunks}`], ["rooms", `${st.rooms}${st.podRooms ? ` (${st.podRooms} in pods)` : ""}`], ...(st.podRooms ? [["pod floor", `${fmt(st.podFloor)} m2`]] : []), ...(st.passages ? [["passages", `${st.passages}`]] : []), ["pieces", `${st.pieces}`]].map(([k, v]) => el("div", { class: "stat" }, el("b", {}, v), el("span", {}, k))));
 }
 
 // ---------- the bar
-for (const k of ["hull", "pieces", "interior", "connectors", "plan"]) $("m-" + k).addEventListener("click", () => setMode(k));
+for (const k of ["hull", "pieces", "interior", "plan"]) $("m-" + k).addEventListener("click", () => setMode(k));
 $("m-rooms").addEventListener("change", e => { const id = +e.target.value; if (id) enterRoomView(id); else exitRoomView(); });
 $("undo").addEventListener("click", () => { take(api.Undo()); panels(); });
 $("redo").addEventListener("click", () => { take(api.Redo()); panels(); });
-$("start").addEventListener("change", e => { if (!e.target.value) return; cmd({ op: "start", name: e.target.value }); e.target.value = ""; select(null, 0); frame(); });
+// "New from...": each start's tile, its picture drawn by the C# (DesignThumb.cs: RGBA rows) a few at a time the first time it opens.
+let startPics = false;
+function startMenu(open) {
+  const m = $("startmenu");
+  m.hidden = !open;
+  $("start").setAttribute("aria-expanded", open ? "true" : "false");
+  if (!open || startPics) return;
+  startPics = true;
+  const [w, h] = CAT.thumb || [200, 120];
+  const todo = [...m.querySelectorAll("canvas")];
+  const next = () => {
+    const c = todo.shift();
+    if (!c) return;
+    let b64 = "";
+    try { b64 = api.StartPicture(c.dataset.name); } catch (e) { console.error("start picture " + c.dataset.name, e); }
+    if (b64) { const bin = atob(b64), px = new Uint8ClampedArray(bin.length); for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i); c.getContext("2d").putImageData(new ImageData(px, w, h), 0, 0); }
+    setTimeout(next, 0);
+  };
+  next();
+}
+$("start").addEventListener("click", e => { e.stopPropagation(); startMenu($("startmenu").hidden); });
+document.addEventListener("pointerdown", e => { if (!$("startmenu").hidden && !e.target.closest(".startpick")) startMenu(false); });
 $("file").addEventListener("click", () => { $("dtext").value = api.Save(); $("dmsg").textContent = ""; $("dlg").showModal(); });
 $("dclose").addEventListener("click", () => $("dlg").close());
 $("dcopy").addEventListener("click", () => {
@@ -2603,6 +2671,7 @@ const toggle = (id, key) => $(id).addEventListener("click", () => { view[key] = 
 toggle("v-xray", "xray"); toggle("v-rooms", "rooms"); toggle("v-links", "links"); toggle("v-person", "person"); toggle("v-hull", "hull"); toggle("v-parts", "parts"); toggle("v-lights", "lights");
 window.addEventListener("keydown", e => {
   if (e.target.closest?.("input, textarea, select")) return;
+  if (e.key === "Escape" && !$("startmenu").hidden) { startMenu(false); return; }
   const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (ctrl && k === "z" && !e.shiftKey) { e.preventDefault(); $("undo").click(); }
   else if (ctrl && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); $("redo").click(); }
@@ -2624,7 +2693,6 @@ window.addEventListener("keydown", e => {
     else if (sel.kind === "riser") { cmd({ op: "delRiser", id: sel.id }); select(null, 0); }
     else if (sel.kind === "passage") { cmd({ op: "delPassage", id: sel.id }); select(null, 0); }
     else if (sel.kind === "door") { cmd({ op: "delDoor", id: sel.id }); select(null, 0); }
-    else if (sel.kind === "hullwin") { cmd({ op: "delHullWindow", id: sel.id }); select(null, 0); }
     else if (sel.kind === "wrapwin") { cmd({ op: "delWrapWindow", id: sel.id }); select(null, 0); }
     else if (sel.kind === "hull") { const a = cmd({ op: "delHull", hull: sel.id }); if (!a.error) select(null, 0); }
   } else if (mode === "plan" && (e.key === "PageUp" || e.key === "PageDown")) { e.preventDefault(); setPlanDeck(nextDeck(e.key === "PageUp" ? 1 : -1)); }
@@ -2638,7 +2706,9 @@ function loop() { requestAnimationFrame(loop); flush(true); mountTick(); control
 try {
   await bootCs();
   CAT = JSON.parse(api.Catalogue());
-  const st = $("start"); st.append(el("option", { value: "" }, "New from...")); for (const s of CAT.starts) st.append(el("option", { value: s }, s));
+  const [tw, th] = CAT.thumb || [200, 120];
+  CAT.starts.forEach((s, i) => $("startmenu").append(el("button", { role: "menuitem", onclick: () => { startMenu(false); cmd({ op: "start", name: s }); select(null, 0); frame(); } },
+    el("canvas", { class: "pic", width: tw, height: th, "data-name": s }), el("b", {}, s), el("small", {}, (CAT.startRoles || [])[i] || ""))));
   let saved = null; try { saved = localStorage.getItem("shipdesigner.design"); } catch (e) {}
   if (saved) { const a = cmd({ op: "load", json: saved }); if (a.error) { try { localStorage.setItem("shipdesigner.design.unread." + Date.now(), saved); } catch (e) {} toast("Your saved design could not be read by this version; a copy is kept in browser storage."); take(api.Scene()); } } else take(api.Scene());
   $("boot").remove();

@@ -201,7 +201,7 @@ public static partial class DesignParts
             Console.WriteLine($"[design] REFUSED the {p.Fit} on {p.Kind} {e.Id}: its game part \"{part}\" isn't loaded; drawn, inert");
             return;
         }
-        var (mount, weapon) = PieceWeapons.Split(p, a.W);
+        var (mount, weapon) = PieceWeapons.Split(p, a.W, a.Trunk);
         if (weapon is not { Tris: > 0 })
             return;
         Reshape(e, mount);

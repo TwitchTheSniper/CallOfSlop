@@ -348,8 +348,6 @@ public sealed partial class Ui
             DrawRisers();
         if (Inside || _vXray || plan)
             DrawPassages(planRooms);
-        if (_vHull || Inside || (plan && _planHull))
-            DrawHullWindows();
         if (_vLinks && _sdMode is not ("hull" or "slice") && !plan)
             DrawLinks();
         if (Inside || plan)
@@ -362,6 +360,7 @@ public sealed partial class Ui
         {
             DrawPlanGrid();
             ShipDesignerRenderer.Cut = PlanCutPlane();
+            PlanNearBoxes();
             DropUnused();
             _gizmoHull = 0;
             return;
@@ -529,7 +528,7 @@ public sealed partial class Ui
                 Add(GeoOf(im), new Mat(Alpha: dim ? 0.12f : 1, Transparent: dim, Metal: 0.25f), pick, false, default, true);
                 var ig = Get(r, "intGlow");
                 if (Found(ig) && Get(ig, "p").GetArrayLength() > 0)
-                    Add(GeoOf(ig), new Mat(Alpha: dim ? 0.12f : 1, Transparent: dim, Unlit: true), null, false, default, true);
+                    Add(GeoOf(ig), new Mat(Alpha: dim ? 0.12f : 1, Transparent: dim, Unlit: true), pick, false, default, true); // (its pick for Plan's cutaway only)
             }
             if (Has(r, "mesh"))
             {
@@ -571,7 +570,7 @@ public sealed partial class Ui
             Add(edges, new Mat(ec, Alpha: dim ? 0.2f : 0.85f, Transparent: true, Unlit: true));
         }
         // Placed doors: a frame you can pick and drag along the wall the two rooms share.
-        if (_sdMode == "connectors" || Plan)
+        if (Plan)
             foreach (var p in Arr(S, "placedDoors"))
                 DrawDoor(p);
         bool NearShown(Vector3 q) => rooms.Any(r => only!.Contains(I(r, "id")) && Nums(Get(r, "box")) is { Length: 6 } o
@@ -725,146 +724,6 @@ public sealed partial class Ui
         // The ladder in each Shaft room's well, as the game's part is (not picked: the shaft room is).
         foreach (var lm in Arr(S, "shaftLadders"))
             Add(GeoOf(lm), new Mat(0xffffff, Metal: 0.5f, Order: 5), null, false, default, true);
-    }
-
-    // Windows in the hull: glass laid on the skin from a grid of points, so it follows the contour, with a frame round its edge.
-    private void DrawHullWindows()
-    {
-        foreach (var w in Arr(S, "hullWindows"))
-        {
-            int nu = I(w, "nu"), nv = I(w, "nv");
-            if (nu < 2 || nv < 2)
-                continue;
-            var pts = Nums(Get(w, "pts"));
-            var id = I(w, "id");
-            var picked = _selKind == "hullwin" && _selId == id;
-            Vector3 P(double[] q, int k) => new((float)q[3 * k], (float)q[3 * k + 1], (float)q[3 * k + 2]);
-            // A shaped window is a fan of rings from its middle: row nv - 1 is its rim, and it wraps round.
-            var shaped = Str(w, "shape") is { Length: > 0 } sh && sh != "Rect";
-            var g = new GB();
-            for (var j = 0; j < nv - 1; j++)
-                for (var i = 0; i < (shaped ? nu : nu - 1); i++)
-                {
-                    int a = j * nu + i, b = j * nu + (i + 1) % nu, c = a + nu, d = b + nu;
-                    if (3 * Math.Max(c, d) + 2 >= pts.Length)
-                        continue;
-                    g.Tri(P(pts, a), P(pts, b), P(pts, d));
-                    g.Tri(P(pts, a), P(pts, d), P(pts, c));
-                }
-            var glassMat = new Mat(B(w, "ok") ? 0x9fd3ffu : 0xff8a70u, Alpha: 0.55f, Transparent: true, DepthWrite: false, Metal: 0.3f, Emissive: picked ? 0x1d4f86u : 0x0b2236u, Order: 5);
-            var wn = Nums(Get(w, "n"));
-            var glazed = wn.Length == 3 && D(w, "depth") > 0;
-            if (!glazed || B(w, "double", true))
-                Add(g, glassMat, new DesignPick("hullwin", id), true);
-            var ring = new List<Vector3>();
-            if (shaped)
-                for (var i = 0; i <= nu; i++)
-                    ring.Add(P(pts, (nv - 1) * nu + i % nu));
-            else
-            {
-                for (var i = 0; i < nu; i++)
-                    ring.Add(P(pts, i));
-                for (var j = 1; j < nv; j++)
-                    ring.Add(P(pts, j * nu + nu - 1));
-                for (var i = nu - 2; i >= 0; i--)
-                    ring.Add(P(pts, (nv - 1) * nu + i));
-                for (var j = nv - 2; j >= 0; j--)
-                    ring.Add(P(pts, j * nu));
-            }
-            if (glazed)
-            {
-                // Double glazing: the glass above is the outer pane, on the skin; an inner pane sits depth in along the window's ray,
-                // and a reveal lines the tunnel between their rims. Single glazed: the one pane at that depth instead.
-                var dn = new Vector3((float)wn[0], (float)wn[1], (float)wn[2]) * -(float)Math.Max(0.05, D(w, "depth"));
-                var ig = new GB { M = Matrix4x4.CreateTranslation(dn) };
-                for (var j = 0; j < nv - 1; j++)
-                    for (var i = 0; i < (shaped ? nu : nu - 1); i++)
-                    {
-                        int a = j * nu + i, b = j * nu + (i + 1) % nu, c = a + nu, d = b + nu;
-                        if (3 * Math.Max(c, d) + 2 >= pts.Length)
-                            continue;
-                        ig.Tri(P(pts, a), P(pts, b), P(pts, d));
-                        ig.Tri(P(pts, a), P(pts, d), P(pts, c));
-                    }
-                Add(ig, glassMat, new DesignPick("hullwin", id), true);
-                var rv = new GB();
-                for (var k = 0; k + 1 < ring.Count; k++)
-                    rv.Quad(ring[k], ring[k + 1], ring[k + 1] + dn, ring[k] + dn);
-                Add(rv, new Mat(0x4b5058, Metal: 0.3f), new DesignPick("hullwin", id), true);
-            }
-            if (B(w, "frameOut", true) || picked) // (the rim's line is its outside frame's edge; picked, it shows the selection)
-            {
-                var fl = new GB { Lines = true };
-                for (var k = 0; k + 1 < ring.Count; k++)
-                    fl.Seg(ring[k], ring[k + 1]);
-                Add(fl, new Mat(picked ? 0x6fb0ffu : 0x2f3237u, Unlit: true, Order: 6));
-            }
-            // Boarding round the glass: a band 10 cm wide laid on the skin by the same rays as the glass (fpts).
-            int fnu = I(w, "fnu"), fnv = I(w, "fnv");
-            if (fnu < 2 || fnv < 2)
-                continue;
-            var fp = Nums(Get(w, "fpts"));
-            List<Vector3>[] Sides(double[] q, int a, int b)
-            {
-                var s4 = new[] { new List<Vector3>(), new List<Vector3>(), new List<Vector3>(), new List<Vector3>() };
-                for (var i = 0; i < a; i++) s4[0].Add(P(q, i));
-                for (var j = 0; j < b; j++) s4[1].Add(P(q, j * a + a - 1));
-                for (var i = a - 1; i >= 0; i--) s4[2].Add(P(q, (b - 1) * a + i));
-                for (var j = b - 1; j >= 0; j--) s4[3].Add(P(q, j * a));
-                return s4;
-            }
-            static List<Vector3> Resample(List<Vector3> line, int K)
-            {
-                var L = new List<float> { 0 };
-                for (var i = 1; i < line.Count; i++)
-                    L.Add(L[i - 1] + Vector3.Distance(line[i], line[i - 1]));
-                var T = L[^1] > 0 ? L[^1] : 1;
-                var o = new List<Vector3>();
-                for (var k = 0; k < K; k++)
-                {
-                    var t = T * k / (K - 1);
-                    var i = 1;
-                    while (i < line.Count - 1 && L[i] < t)
-                        i++;
-                    var den = L[i] - L[i - 1];
-                    var f = (t - L[i - 1]) / (den != 0 ? den : 1);
-                    o.Add(Vector3.Lerp(line[i - 1], line[i], Math.Clamp(f, 0, 1)));
-                }
-                return o;
-            }
-            var inner = new List<Vector3>();
-            var outer = new List<Vector3>();
-            if (shaped)
-                for (var i = 0; i < nu; i++)
-                {
-                    inner.Add(P(pts, (nv - 1) * nu + i));
-                    outer.Add(P(fp, (fnv - 1) * fnu + i % fnu));
-                }
-            else
-            {
-                var si = Sides(pts, nu, nv);
-                var so = Sides(fp, fnu, fnv);
-                for (var e = 0; e < 4; e++)
-                {
-                    var K = Math.Max(si[e].Count, so[e].Count) * 2;
-                    var a = Resample(si[e], K);
-                    var b = Resample(so[e], K);
-                    a.RemoveAt(a.Count - 1);
-                    b.RemoveAt(b.Count - 1);
-                    inner.AddRange(a);
-                    outer.AddRange(b);
-                }
-            }
-            var bd = new GB();
-            var N = inner.Count;
-            for (var k = 0; k < N; k++)
-            {
-                var k1 = (k + 1) % N;
-                bd.Tri(inner[k], inner[k1], outer[k1]);
-                bd.Tri(inner[k], outer[k1], outer[k]);
-            }
-            Add(bd, new Mat(picked ? 0x4a6f9au : 0x3a3e44u, Metal: 0.4f), new DesignPick("hullwin", id), true);
-        }
     }
 
     private static Matrix4x4 FromTo(Vector3 from, Vector3 to)
@@ -1075,7 +934,7 @@ public sealed partial class Ui
                 var a = new Vector3(p[i], p[i + 1], p[i + 2]) + o.Pos;
                 var b = new Vector3(p[i + 3], p[i + 4], p[i + 5]) + o.Pos;
                 var c = new Vector3(p[i + 6], p[i + 7], p[i + 8]) + o.Pos;
-                if (RayTri(ro, rd, a, b, c, out var t) && t < tMin && !CutAway(ro + rd * t))
+                if (RayTri(ro, rd, a, b, c, out var t) && t < tMin && !CutAway(o, ro + rd * t))
                 {
                     tMin = t;
                     n = Vector3.Cross(b - a, c - a);
@@ -1089,7 +948,8 @@ public sealed partial class Ui
     }
 
     /// <summary>A point the cutaway plane (Plan view's, Room view's slider) leaves out: it is not drawn, so it is not picked.</summary>
-    private static bool CutAway(Vector3 p) => ShipDesignerRenderer.Cut is { } c && c.X * p.X + c.Y * p.Y + c.Z * p.Z + c.W < -0.01f;
+    private static bool CutAway(DesignObj o, Vector3 p) => (ShipDesignerRenderer.Cut is { } c && c.X * p.X + c.Y * p.Y + c.Z * p.Z + c.W < -0.01f)
+        || ShipDesignerRenderer.NearCut(o, p);
 
     private static bool RayBox(Vector3 ro, Vector3 rd, Vector3 lo, Vector3 hi)
     {

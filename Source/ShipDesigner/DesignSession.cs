@@ -39,6 +39,9 @@ public sealed class DesignSession
     }
 
     /// <summary>A room's drag handles as JSON (DesignHandles.cs); the page draws and grabs them, the game reads them from <see cref="Design"/>.</summary>
+    /// <summary>A start's picture for the "New from..." drop-down (DesignThumb.cs): RGBA rows, top first, as base64; "" for no such start.</summary>
+    public static string StartPicture(string name) => DesignThumb.ForStart(name) is { } px ? Convert.ToBase64String(px) : "";
+
     public string Handles(int room) => DesignHandles.Json(_ed.Design, room);
 
     /// <summary>The scene with every mesh whole (the page lacked a key it was sent as a key alone).</summary>
@@ -105,7 +108,7 @@ public sealed class DesignSession
         _ctx.Light = (bool?)o["light"] ?? false;
         // A new piece, room, door, window, riser, passage, or merged room's id, so the page can select it.
         var op = (string?)o["op"];
-        var id = err.Length == 0 && op is "connect" or "addHullWindow" or "addWrapWindow" or "addDoor" or "addPassage" or "addRiser"
+        var id = err.Length == 0 && op is "connect" or "placeWindow" or "placeInteriorWindow" or "addWrapWindow" or "addDoor" or "addPassage" or "addRiser"
             or "addPiece" or "placeInside" or "addRoom" or "pastePiece" or "pasteRoom" or "splitRoom" or "mount" or "mergeRoom" or "addCut" or "fillHull" ? _ed.LastId : 0;
         try { return Answer(err, id); }
         finally { _ctx.Holes = true; _ctx.Light = false; }
@@ -159,7 +162,6 @@ public sealed class DesignSession
             },
             ["room"] = new JsonObject { ["wallThick"] = r.WallThick, ["ribSpacing"] = r.RibSpacing, ["wallStyle"] = r.WallStyle, ["wallColour"] = r.WallColour, ["seed"] = r.Seed, ["floor"] = r.Floor },
             ["piece"] = new JsonObject { ["gap"] = -1, ["hole"] = 1.0, ["depth"] = 0.2, ["double"] = true, ["fit"] = "" },
-            ["hullWindow"] = new JsonObject { ["gap"] = -1, ["hole"] = 1.0, ["depth"] = 0.2, ["double"] = true },
             // A corridor's own defaults (Room.KindDefaults), over the room's.
             ["corridor"] = new JsonObject { ["wallStyle"] = "Corridor", ["floor"] = "Grating" },
             // Each hangar piece's sizes (DesignHangar.Init), by kind.
@@ -188,6 +190,8 @@ public sealed class DesignSession
         sb.AppendJoin(',', DesignTemplates.Sections.Select(s => $"{{\"name\":{DesignScene.Q(s.Name)},\"p\":[{string.Join(',', s.P.Select(q => $"[{ShipDesign.S(q.H)},{ShipDesign.S(q.Y)}]"))}]}}"));
         sb.Append("],\"bodies\":[").AppendJoin(',', DesignTemplates.Bodies.Select(DesignScene.Q));
         sb.Append("],\"starts\":[").AppendJoin(',', DesignTemplates.Starts.Select(DesignScene.Q));
+        sb.Append("],\"startRoles\":[").AppendJoin(',', DesignTemplates.Starts.Select(n => DesignScene.Q(DesignTemplates.StartRole(n))));
+        sb.Append("],\"thumb\":[").Append(DesignThumb.W).Append(',').Append(DesignThumb.H);
         return sb.Append("]}").ToString();
     }
 }

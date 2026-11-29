@@ -39,13 +39,18 @@ takes about 25 minutes on the cloud box.
 machines' cells meet on the 2 m grid (a Mast Block's stripe against a Roller Tile's or a Laser Bed Block's edge detail). They come
 from the parts' own details sitting on their cell faces, not from the layout, so they are fixed in those parts' generators.
 
-**Zero Day Works II: compact extruder cells** (`ZeroDayWorks2.CompactCells.cs`, Sean 2026-11-28: most of the frigate's parts are small
-extrusions). Five one-die Extruders (a Core and one Die Block) stand north of the main station's bay at layout x -9 to 7, z -48, flowing
-south, each fed steel by one chute from its side's first steel silo and run from the main station's ordering console. Each Run-out Table
-ends on one Roller Tile whose run ends straight on a 9 x 2 Pad Tile pick pad past the bay's north end (x -10 to 8, z -40 to -44), so the
-station's small-extrusion orders go to the cells first and are shared over them. Each cell costs three of a body's links (its run,
-chute and Run); Works II stood at 237, so it is at 252 now. The cap was 254 then, which left no room for more machines; it is
-1,000 now (`Construct.MaxRoutes`, 2026-11-28).
+**Zero Day Works II: the small-parts cell** (`ZeroDayWorks2.CompactCells.cs`; Sean 2026-11-28 the compact extruder cells, made a cell
+of their own 2026-11-29: "its own small part assembler and a bake oven, so small little decorative parts don't have to go through the
+bigger chains"). North of the main station's bay, flowing south, layout x -10 to 8: three one-die Extruders (a Core and one Die Block)
+at x -5, -1, 3, z -76, steel by one chute each from the first steel silo on their side, their runs straight onto a 5 x 3 Pad Tile pick
+pad (z -72 to -66); a Building Station with a 5 x 4 bay (z -64 to -56), its Core on the west side and a small Dock Expansion each side
+(two rovers); three Roller Tiles at z -55 into its own Bake Oven, a 3 x 4 bed (z -54 to -46, the works' smallest oven); and three
+Roller Tiles at z -45 onto the main station's north pick pad (9 x 2 Pad Tiles, z -44 to -40). The station orders through its own Line
+Console, which runs the three Extruders only; the main station's console runs the oven with every other oven. The oven is the smallest
+size class and bed, so a kit that fits it, whose pieces the cell's steel Extruders make, ranks it first among ovens alike
+(`ConstructBakeOven.Rank`); anything else is refused there and goes to the other ovens. For the frigate it takes the walls' fifth
+pieces (made nowhere before), deck and docking hatches, bulkhead doors and fittings. The pick pad has three rows: with two, the next
+kit's pieces ordered ahead filled it and the kit's own first piece waited at its run's end for good.
 
 ## The shed's shell parts
 
