@@ -192,7 +192,14 @@ is in `DesignParts.cs` (the bill of materials):
   wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship). Its nozzles are RCS by name
   (`ThrustRcs`): it turns on them alone, at their spool's pace, and each translation goes on the drives the way it has a strong
   one and on the RCS the way it hasn't (`ConstructFlight.Mix`). Spin is lost only to the air (none in vacuum), and the speed the
-  keys ask for rises as the air thins, to 2,000 m/s (2026-11-29).
+  keys ask for rises as the air thins, to 2,000 m/s (2026-11-29). **Flip and burn** (Karl, 2026-11-29: retros near the ground
+  and for docking, flip and burn at speed): dampened and braking above 60 m/s, 400 m or more over the ground or out in space, where
+  turning its stern into the way it goes and stopping on the main drive is quicker than the retros, it turns (the nose on the way
+  back), the stop comes on the main drive as it comes round, and under 6 m/s the nose goes back to the look (`ConstructFlight.FlipCheck`).
+  Under the sky's edge letting go or S brakes; **out in space** letting go coasts on its orbit (the dampeners no longer stop it over
+  the planet and hold it up there) and the keys burn as with the dampeners off, while S at speed flips and burns. Its autopilot,
+  orders and crews fly their own way. `--design-check NAME --flip` sets it 1.5 km up at 150 m/s and logs the flip (the proving
+  ground's air does much of the stop there, so it also prints the vacuum figures).
 - `--design-check [NAME]` prints the flight line and flies a sortie from the helm on the proving ground (lift, hover, ahead,
   stop, turn, hold, land), judging each leg and the world step's time (`--no-fly` skips it).
 
