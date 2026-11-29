@@ -171,6 +171,7 @@ public sealed partial class Ui
             CmdGrid(dl, s, fade);
             CmdBodies(dl, session, s, fade, now);
             CmdLinks(dl, session, s, fade, now); // (the logistics layer, when on: UiCommandLinks.cs)
+            CmdHaulers(dl, session, s, fade); // (with it, the station haulers out on a leg as records: UiCommandHaulers.cs)
             CmdFactions(dl, session, s, fade, now); // (the factions layer, when on: UiCommandFactions.cs)
             CmdFleet(dl, session, fade, now); // (groups to their flagships, when CREWS is on: UiCommandCrew.cs)
             CmdCrafts(dl, session, s, fade, now);
@@ -736,6 +737,13 @@ public sealed partial class Ui
     }
     private static readonly string[] CmdPresets = ["SHIP", "WORLD", "MOONS", "SYSTEM"];
 
+    private float _cmdRowRight, _cmdRowBelow;
+
+    /// <summary>The top of a card on the right whose left edge is <paramref name="left"/>: at the top, or below the
+    /// top row of buttons when it would cover LOGISTICS or FACTIONS (a narrow window, or a big text size).</summary>
+    private float CmdCardTop(float left) =>
+        left < _cmdRowRight + 12 * _scale ? _cmdRowBelow : _cvOrg.Y + 22 * _scale;
+
     private void CmdChrome(ImDrawListPtr dl, Game g, SpaceSession s, float fade, double now, string keyName)
     {
         _cmdOverPanel = false;
@@ -788,6 +796,9 @@ public sealed partial class Ui
         }
         CmdLinksButton(dl, new float2(bx + 4 * (bw + 6 * _scale) + 18 * _scale, by), new float2(bw * 1.1f, bh), fade); // (the logistics layer)
         CmdFactionsButton(dl, g, new float2(bx + 4 * (bw + 6 * _scale) + 24 * _scale + bw * 1.1f, by), new float2(bw * 1.05f, bh), fade); // (the factions layer: planets held, groups known)
+        // Where the top row ends: a card on the right that would reach under it starts below it (CmdCardTop).
+        _cmdRowRight = bx + 4 * (bw + 6 * _scale) + 24 * _scale + bw * 2.15f;
+        _cmdRowBelow = by + bh + 32 * _scale; // (under the layers' "NO ... HERE" notes too)
         CmdMissilesButton(dl, new float2(bx - 18 * _scale - bw * 1.15f, by), new float2(bw * 1.15f, bh), fade); // (the missiles layer, left of the presets: the ship card is on the right)
         CmdCrewsButton(dl, new float2(bx - 24 * _scale - bw * 2.15f, by), new float2(bw, bh), fade); // (the crews layer, left of MISSILES: UiCommandCrew.cs)
         if (_cmdScale.Stale((long)(_cmdSpan * 100)))

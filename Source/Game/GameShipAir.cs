@@ -162,20 +162,31 @@ public sealed partial class Game
             if (air == null && c.AirIdx.Length == 0)
                 continue; // (a ship with no Life Support Unit fitted at all: its crew come for it, suited; one whose unit is wrecked chokes)
             var works = air != null; // (AirBody: its unit works; the rooms keep their air with the stock gone)
+            var lockers = CrewLockers(c, s);
+            var battle = s.Goal == CrewGoal.Engage && CrewPeople.KindPeople(s.Faction) is { SuitForBattle: true } && Eva.Vacuum(c.WorldCom); // (a drilled crew suits up at battle stations)
+            var inUse = 0;
+            for (var i = 0; i < s.MemberCount; i++)
+                if (Crew.State[s.Members[i]] != CrewState.Dead && (Crew.Suited[s.Members[i]] || Crew.SuitAt[s.Members[i]] > 0))
+                    inUse++;
+            var suits = lockers * CrewPeople.T.SuitsPerLocker;
             for (var i = 0; i < s.MemberCount; i++)
             {
                 var m = s.Members[i];
                 if (Crew.State[m] == CrewState.Dead)
                     continue;
                 Vector3 at;
-                var suited = false;
-                if (Crew.Player[m] > 0 && Players.TryGetValue((byte)(Crew.Player[m] - 1), out var bp))
-                    (at, suited) = (bp.Eye, (bp.Eva & Eva.Suit) != 0);
+                Player? bp = null;
+                if (Crew.Player[m] > 0 && Players.TryGetValue((byte)(Crew.Player[m] - 1), out var body0))
+                    (at, bp) = (body0.Eye, body0);
                 else if (Crew.Station[m] is var st and >= 0 && st < s.StCount && s.StPart[st] is var sp and >= 0 && sp < c.PartCount)
                     at = ConstructEdits.SeatFeet(c, sp) + Vector3.Transform(Vector3.UnitY * 1.5f, c.Rot);
                 else
                     continue; // (nowhere known: a walk's record)
-                if (suited || works && ShipRooms.Breathable(c, at) || !Eva.Vacuum(at)) // (as a person's rule: Eva.Step)
+                var breathable = works && ShipRooms.Breathable(c, at) || !Eva.Vacuum(at); // (as a person's rule: Eva.Step)
+                if (CrewSuitStep(c, s, m, bp, at, breathable, battle, lockers > 0 && inUse < suits, air))
+                    inUse++;
+                var suited = Crew.Suited[m] && Crew.SuitAir[m] > 0 || bp != null && (bp.Eva & Eva.Suit) != 0 && !Crew.Suited[m];
+                if (suited || breathable)
                 {
                     _crewBreath[m] = 0;
                     continue;
@@ -183,9 +194,9 @@ public sealed partial class Game
                 _crewBreath[m] += 1;
                 if (_crewBreath[m] > Eva.BreathSeconds)
                 {
-                    if (Crew.Player[m] > 0 && Players.TryGetValue((byte)(Crew.Player[m] - 1), out var body))
+                    if (bp != null)
                     {
-                        if (DamagePlayer(body, body, Eva.ChokeDamage, false, SuicideKillId, SandboxNow, DamageKind.Melee))
+                        if (DamagePlayer(bp, bp, Eva.ChokeDamage, false, SuicideKillId, SandboxNow, DamageKind.Melee))
                             Constructs.Events.Add($"construct {c.Id}: a crew member suffocated");
                     }
                     else
@@ -193,6 +204,79 @@ public sealed partial class Game
                 }
             }
         }
+        if (_crewSuitRoster)
+        {
+            _crewSuitRoster = false;
+            BroadcastRoster(); // (who wears a suit: a body's Eva bits)
+        }
+    }
+
+    private bool _crewSuitRoster;
+
+    /// <summary>
+    /// Server, once a second, member <paramref name="m"/> and their suit (<see cref="CrewWorld.SuitLook"/>, the rules), and the game's side of it:
+    /// a body's suit bit (on the roster), the suit's fill billed to the ship as a person's is. True: they set off for a suit (one fewer free).
+    /// </summary>
+    private bool CrewSuitStep(Construct c, CrewShip s, int m, Player? bp, Vector3 at, bool breathable, bool battle, bool free, Construct? air)
+    {
+        var bodySuit = bp != null && (bp.Eva & Eva.Suit) != 0;
+        var near = CrewLockerWalk(c, s, at);
+        switch (Crew.SuitLook(s, m, breathable, battle, free && !bodySuit, near))
+        {
+            case SuitChange.Going:
+                Constructs.Events.Add($"construct {c.Id}: crew member {Crew.Uid[m]} goes for a suit ({(breathable ? "battle stations" : "no air")}, {(Crew.SuitAt[m] - Crew.Tick) / World.TickRate} s)");
+                return true;
+            case SuitChange.On:
+                if (air != null && Eva.Vacuum(c.WorldCom) && !SandboxInfiniteParts)
+                    air.AirOwed += Eva.SuitSeconds * ShipAir.SuitFillCost; // (filled from the ship's air, as a person's at a locker)
+                if (bp != null)
+                {
+                    bp.Eva |= Eva.Suit;
+                    bp.SuitAir = Eva.SuitSeconds;
+                    _crewSuitRoster = true;
+                }
+                Constructs.Events.Add($"construct {c.Id}: crew member {Crew.Uid[m]} is in a suit");
+                break;
+            case SuitChange.Off:
+                if (bp != null && (bp.Eva & Eva.Mmu) == 0)
+                {
+                    bp.Eva &= unchecked((byte)~Eva.Suit);
+                    _crewSuitRoster = true;
+                }
+                Constructs.Events.Add($"construct {c.Id}: crew member {Crew.Uid[m]} puts their suit back");
+                break;
+        }
+        return false;
+    }
+
+    /// <summary>Metres from <paramref name="at"/> (world) to the nearest suit locker aboard (10 when none is kept).</summary>
+    private static float CrewLockerWalk(Construct c, CrewShip s, Vector3 at)
+    {
+        var here = c.ToLocal(at);
+        var near = float.MaxValue;
+        for (var k = 0; k < s.LockerCount; k++)
+            if (s.Lockers[k] < c.PartCount)
+                near = MathF.Min(near, Vector3.Distance(here, ConstructRender.PartCentre(c, s.Lockers[k])));
+        return near == float.MaxValue ? 10 : near;
+    }
+
+    /// <summary>The suit lockers aboard (unbroken), counted again after a rebuild; up to <see cref="CrewShip.Lockers"/>' length kept for the walk.</summary>
+    private int CrewLockers(Construct c, CrewShip s)
+    {
+        if (s.LockerStamp == c.RebuildStamp && s.LockerParts == c.PartCount && Crew.Tick < s.LockerNext)
+            return s.LockersAll;
+        s.LockerNext = Crew.Tick + (10 + s.Slot % 10) * World.TickRate; // (a locker shot out doesn't rebuild the body: looked again every 10-19 s, ships spread over the seconds)
+        s.LockerStamp = c.RebuildStamp;
+        s.LockerParts = c.PartCount;
+        s.LockerCount = s.LockersAll = 0;
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.DefOf(i).Eva == EvaPart.Locker && !c.Parts[i].Broken)
+            {
+                s.LockersAll++;
+                if (s.LockerCount < s.Lockers.Length)
+                    s.Lockers[s.LockerCount++] = (short)i;
+            }
+        return s.LockersAll;
     }
 }
 

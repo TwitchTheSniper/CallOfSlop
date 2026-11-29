@@ -1515,6 +1515,9 @@ public static class ConstructWeapons
             world.DamageBy = c.Owner; // (a construct's gun: its owner's doing, for the story)
             world.DamageBody = c.Id; // (and its body's: a crew's power, Crew/CrewRelations.cs)
             var hit = Round(world, c, g, query, muzzle, dir, damage, out var end);
+            world.RoundsOut++;
+            if ((hit & CFireHit.Part) != 0)
+                world.RoundsOnParts++;
             world.DamageBy = 255;
             world.DamageBody = 0;
             world.AddFire(new CFireEvent { Kind = CFireKind.Shot, Body = c.Id, Part = g.Part, Muzzle = (byte)mz, At = end, Hit = hit });

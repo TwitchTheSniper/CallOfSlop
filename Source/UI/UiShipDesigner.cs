@@ -56,9 +56,8 @@ public sealed partial class Ui
     {
         ["hull"] = "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the left.",
         ["pieces"] = "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
-        ["connectors"] = "Ladders and lifts between decks: pick a room and add one going down or up, or pick Ladder or Lift on the left and click a deck.",
         ["slice"] = "The skin cut into pieces the works can make. Drag a cut to move it; click a piece to see its size.",
-        ["plan"] = "Looking down on a deck, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms. Click a room or a piece to pick it.",
+        ["plan"] = "A deck seen from above, or at an angle in Cutaway, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms, a middle drag turns the Cutaway. Click a room or a piece to pick it.",
         ["interior"] = "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
     };
 
@@ -405,7 +404,7 @@ public sealed partial class Ui
     private bool Stacked => B(S, "stacked");
     private bool ManualDoors => B(S, "manualDoors");
 
-    private bool Inside => _sdMode is "interior" or "connectors";
+    private bool Inside => _sdMode is "interior";
 
     private static string RoomName(JsonElement r) => Str(r, "label") is { Length: > 0 } l ? l : Str(r, "kind");
 
@@ -545,6 +544,51 @@ public sealed partial class Ui
 
     private static ImColor8 Sd8(float4 c) => new((byte)(c.X * 255), (byte)(c.Y * 255), (byte)(c.Z * 255), (byte)(c.W * 255));
 
+    /// <summary>The "New from..." grid was open last frame (Esc then only shuts it), and Esc asked it to shut.</summary>
+    private bool _sdStartOpen, _sdStartClose;
+
+    /// <summary>A "New from..." tile: the start's picture (StartThumbs.cs; a dark card until it is made), its name and its role under it. True when clicked.</summary>
+    private bool StartTile(string name, string role, float w)
+    {
+        var picH = w * DesignThumb.H / DesignThumb.W;
+        var font = 12 * _scale;
+        var h = picH + font * 1.25f + font * 3.5f + 8 * _scale;
+        var at = ImGui.GetCursorScreenPos();
+        var hit = ImGui.InvisibleButton($"##sdstart{name}", new float2(w, h));
+        var hot = ImGui.IsItemHovered();
+        var dl = ImGui.GetWindowDrawList();
+        var p1 = new float2(at.X + w, at.Y + h);
+        var r = 4 * _scale;
+        dl.AddRectFilled(at, p1, Sd8(hot ? new float4(SdOff.X + 0.05f, SdOff.Y + 0.06f, SdOff.Z + 0.07f, 1) : SdOff), r);
+        if (hot)
+            dl.AddRect(at, p1, Sd8(SdOn with { W = 1 }), r, default, 1.5f * _scale);
+        var pad = 4 * _scale;
+        var q0 = new float2(at.X + pad, at.Y + pad);
+        var q1 = new float2(at.X + w - pad, at.Y + pad + picH - 2 * pad);
+        dl.AddRectFilled(q0, q1, new ImColor8(17, 24, 29, 255), 2 * _scale);
+        if (StartThumbs.TryGet(name, out var tex))
+            dl.AddImage(new ImTextureRef { _TexID = new ImTextureID((nint)tex) }, q0, q1, new float2(0, 0), new float2(1, 1), new ImColor8(255, 255, 255, 255));
+        dl.PushClipRect(at, p1, true);
+        var y = q1.Y + 3 * _scale;
+        dl.AddText(new float2(at.X + pad, y), Sd8(new float4(0.9f, 0.93f, 0.95f, 1)), name.ToUpperInvariant());
+        y += font * 1.3f;
+        ImGui.PushFont(default, font);
+        // The role in up to three lines, broken at the last space that fits.
+        var rest = role;
+        for (var line = 0; line < 3 && rest.Length > 0; line++)
+        {
+            var take = rest;
+            while (ImGui.CalcTextSize(take).X > w - 2 * pad && take.LastIndexOf(' ') > 0)
+                take = take[..take.LastIndexOf(' ')];
+            dl.AddText(new float2(at.X + pad, y), Sd8(SdDimText), take);
+            rest = rest[take.Length..].TrimStart();
+            y += font * 1.15f;
+        }
+        ImGui.PopFont();
+        dl.PopClipRect();
+        return hit;
+    }
+
     private static ImColor8 Hex8(uint hex, byte a = 255) => new((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex, a);
 
     /// <summary>A button lit when <paramref name="on"/>, as the page's "on" class.</summary>
@@ -579,7 +623,7 @@ public sealed partial class Ui
         else
             ImGuiSafe.TextColored(SdDimText, "loading");
         ImGui.SameLine(0, 24 * _scale);
-        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("interior", "Interior"), ("connectors", "Connectors"), ("plan", "Plan"), ("slice", "Slice") })
+        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("interior", "Interior"), ("plan", "Plan"), ("slice", "Slice") })
         {
             if (OnButton($"{t}##sdm{k}", _roomView == null && _sdMode == k))
                 SetMode(k);
@@ -610,15 +654,35 @@ public sealed partial class Ui
         var right = ImGui.GetWindowPos().X + width - (ShipDesignerDock != null ? 560 : 470) * _scale; // (docked: APPLY TO SHIP and CANCEL for BACK)
         ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 20 * _scale, right - ImGui.GetWindowPos().X));
         ImGui.SetNextItemWidth(130 * _scale);
-        if (ImGui.BeginCombo("##sdstart"u8, "New from..."u8))
+        // "New from..." (Karl, 2026-11-29): a grid of the starts, each its picture (StartThumbs, made one a frame while this is open), name and role.
+        var tileW = 172 * _scale;
+        var cols = Math.Max(1, Math.Min(4, (int)((ImGui.GetMainViewport().WorkSize.X - 40 * _scale) / (tileW + 8 * _scale))));
+        var popW = cols * (tileW + ImGui.GetStyle().ItemSpacing.X) + 2 * ImGui.GetStyle().WindowPadding.X + ImGui.GetStyle().ScrollbarSize;
+        ImGui.SetNextWindowSizeConstraints(new float2(popW, 0), new float2(popW, ImGui.GetMainViewport().WorkSize.Y * 0.75f));
+        var startOpen = ImGui.BeginCombo("##sdstart"u8, "New from..."u8, ImGuiComboFlags.HeightLargest);
+        _sdStartOpen = startOpen;
+        if (startOpen && _sdStartClose)
+            ImGui.CloseCurrentPopup();
+        _sdStartClose = false;
+        if (startOpen)
         {
+            StartThumbs.Want();
+            var roles = Arr(CAT, "startRoles").Select(r => r.GetString() ?? "").ToList();
+            var n = 0;
             foreach (var s in Arr(CAT, "starts"))
-                if (ImGui.Selectable(s.GetString()!))
+            {
+                var name = s.GetString()!;
+                if (n % cols != 0)
+                    ImGui.SameLine();
+                if (StartTile(name, n < roles.Count ? roles[n] : "", tileW))
                 {
-                    Cmd(new JsonObject { ["op"] = "start", ["name"] = s.GetString() });
+                    Cmd(new JsonObject { ["op"] = "start", ["name"] = name });
                     Select(null, 0);
                     _sdFramePending = true;
+                    ImGui.CloseCurrentPopup();
                 }
+                n++;
+            }
             ImGui.EndCombo();
         }
         ImGui.SameLine();

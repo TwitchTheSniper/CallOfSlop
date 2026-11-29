@@ -782,7 +782,7 @@ public sealed partial class Game
 
     /// <summary>Host: a hauler at its station (moored there, or on its circle when the station is in another world): it sells what it carries that the station buys, fills its tanks, then loads the leg's goods, paying from its power.</summary>
     /// <summary>Litres of fuel a unit of a station's hydrogen makes (fuel is no longer free: economy step 11; a tuning number).</summary>
-    private const float FuelPerHydrogen = 40; // (10 until the long check, 2026-11-22: the haulers burned four times what Cinder makes)
+    private const float FuelPerHydrogen = 80; // (10 until the long check, 2026-11-22: the haulers burned four times what Cinder makes; 40 until the ten-year fluid check, 2026-11-29: their fuel was 85% of the system's hydrogen and the Farmers went broke fuelling their Glacier run)
 
     /// <summary>The share of a full tank a hauler needs to set out on a leg (a leg between planets takes most of a tank).</summary>
     private const float HaulFuelLeast = 0.6f;
@@ -887,6 +887,8 @@ public sealed partial class Game
         Span<float> want = stackalloc float[goods.Length];
         var np = 0;
         var listed = rec.AtTo ? h.Back : h.Goods;
+        var other = rec.AtTo ? h.Goods : h.Back; // (what the route carries the other way is never taken back for a need: the Militia sold Slopolis its steel and bought it home again each round, 2026-11-29)
+        var farOwn = pw != null && StationPower(fm) == CrewPowers.Find(h.Power);
         for (var k = 0; k < goods.Length; k++)
         {
             if (goods[k].Sell <= 0 || m.Stock[k] <= 0)
@@ -897,7 +899,7 @@ public sealed partial class Game
                     fk = j;
             var need = fk >= 0 && fk < fm.Stock.Length && fg[fk].Buy > 0 ? 1f - fm.Stock[fk] / (float)fg[fk].Target : -1f; // (above 0: short of its want)
             var mine = Array.IndexOf(listed, goods[k].Material) >= 0;
-            if (mine ? fk >= 0 && fk < fm.Stock.Length && fm.Stock[fk] >= fg[fk].Most : !h.Needs || need <= 0 || m.Stock[k] <= Keeps(goods[k]))
+            if (mine ? fk >= 0 && fk < fm.Stock.Length && fm.Stock[fk] >= fg[fk].Most : !h.Needs || need <= 0 || m.Stock[k] <= Keeps(goods[k]) || Array.IndexOf(other, goods[k].Material) >= 0)
                 continue; // (a good taken for the far end's needs only from what this station has past what it keeps: the Militia's steel run bought Slopolis' steel back to Glacier, 2026-11-22)
             pick[np] = k;
             want[np++] = need + (mine ? 0.01f : 0); // (a tie goes to the route's own)
@@ -913,6 +915,8 @@ public sealed partial class Game
             var k = pick[i];
             var spare = Array.IndexOf(listed, goods[k].Material) >= 0 ? m.Stock[k] : Math.Max(0, m.Stock[k] - Keeps(goods[k]));
             var afford = own ? Math.Max(0, m.Stock[k] - (h.Builder ? Keeps(goods[k]) / 2 : Keeps(goods[k]))) : pw is { Fallen: false } ? Math.Min(spare, m.Afford(k, Math.Max(0, pw.Stock - cost))) : 0; // (priced across the stock the load moves; at its own station, what it has past what it keeps, as a consignment takes)
+            if (!own && farOwn && fk_(k) is var ok and >= 0)
+                afford = Math.Min(afford, Math.Max(0, fg[ok].Target - fm.Stock[ok])); // (bought for its own power's station: up to that station's want, not its most; the Farmers bought water to the Granary's most and went broke, 2026-11-29)
             if (h.Builder && fk_(k) is var bk and >= 0)
                 afford = Math.Min(afford, Math.Max(0, fg[bk].Most - fm.Stock[bk])); // (a builder takes what its site's bill still lacks, and dips into half its station's reserve for it: GameStationLife.cs)
             if (afford < HaulLeastLot && !(h.Builder && afford > 0 && fk_(k) is var lk and >= 0 && afford >= fg[lk].Most - fm.Stock[lk]))
@@ -930,7 +934,7 @@ public sealed partial class Game
         }
         if (h.Parts)
         {
-            var (pv, pc) = HaulParts(rec, w, c, who, h, def, m, pw, cost, where, own);
+            var (pv, pc) = HaulParts(rec, w, who, h, def, m, pw, cost, where, own);
             value += pv;
             cost += pc;
         }
@@ -951,85 +955,96 @@ public sealed partial class Game
 
     /// <summary>
     /// Host: a parts hauler at its station (route "parts": a store's supply, Karl 2026-11-21: "make sure NPC frigates can dock and supply the
-    /// stations"): it sells the station every part its stores hold that the station buys, up to the station's room for it, then loads into its
-    /// Storage Volumes the parts this station sells that the far one is short of (under its want), most needed first, up to the shortfall and
-    /// what its power can afford. The value it earned (already in its power's books) and what the load cost (for the caller to book).
+    /// stations"). Its pieces ride as a note on its record (<c>HaulerRecord.Parts</c>, up to the route's <c>"partsRoom"</c>), not in its holds, so
+    /// a record, its ship and the fluid pass carry them alike, whatever the ship is (2026-11-29: the stand-in Zero Day has no Storage Volume). It
+    /// sells the station every piece aboard that the station buys, up to its room for it, then takes on the parts this station sells that the far
+    /// one is short of (under its want), most needed first, up to the shortfall, its room and what its power can afford. The value it earned
+    /// (already in its power's books) and what the load cost (for the caller to book).
     /// </summary>
-    /// <summary>Host: up to <paramref name="most"/> pieces of a kind off a piece hold (a heavy container's), each off the top of its stack; how many.</summary>
-    private static int HaulRackTake(ConstructWorld w, Construct b, int part, ushort def, int most)
+    private (double Value, double Cost) HaulParts(HaulerRecord rec, ConstructWorld w, string who, StationHaulerDef h, int def, StationMarket m, PowerControllers.Power? pw, double spent, string where, bool own)
     {
-        if (w.StoreOf(b, part) is not { } st)
-            return 0;
-        ConstructRackPack.Ensure(ConstructPads.RackDef(b, part), st);
-        var n = 0;
-        while (n < most && ConstructRackPack.LastOf(st, def, out var slab, out var lane) && w.RackTakeAt(b, part, slab, lane) != null)
-            n++;
-        return n;
-    }
-
-    private (double Value, double Cost) HaulParts(HaulerRecord rec, ConstructWorld w, Construct c, string who, StationHaulerDef h, int def, StationMarket m, PowerControllers.Power? pw, double spent, string where, bool own)
-    {
-        var sd = StationMarkets.All[def];
-        var parts = sd.Parts;
-        var ng = sd.Goods.Length;
-        double value = 0, cost = 0;
-        var sold = 0;
-        var (mostTook, mostPart) = (0, ConstructParts.None);
-        // its holds: its own Storage Volumes and those of the cargo it carries (the Packet's standard containers)
-        var holds = new List<Construct> { c };
-        foreach (var b in w.Bodies)
-            if (b.CarriedBy == c.Id && !b.Wreck)
-                holds.Add(b);
-        // their stores and volumes, found once a stop (not once per part kind or unit)
-        var stores = new List<(Construct B, int P)>();
-        var vols = new List<(Construct B, int P)>();
-        var cargo = new List<(Construct B, int P)>(); // (heavy containers' piece holds: what a volume can't take, Karl 2026-11-22)
-        foreach (var b in holds)
-            for (var i = 0; i < b.PartCount; i++)
-            {
-                if (w.StoreOf(b, i) is not null)
-                    stores.Add((b, i));
-                if (b.DefOf(i).IsVolumeStore)
-                    vols.Add((b, i));
-                if (b.DefOf(i).IsCargoHold)
-                    cargo.Add((b, i));
-            }
-        for (var j = 0; j < parts.Length; j++)
-        {
-            if (parts[j].Buy <= 0 || ng + j >= m.Stock.Length)
-                continue;
-            var room = Math.Max(0, parts[j].Most - m.Stock[ng + j]);
-            if (room <= 0)
-                continue;
-            var what = new CHolding(true, parts[j].Part, 0);
-            var took = 0;
-            foreach (var (b, i) in stores)
-                if (took < room)
-                    took += b.DefOf(i).IsPieceRack ? HaulRackTake(w, b, i, parts[j].Part, room - took) : w.TakeHolding(b, i, what, room - took);
-            if (took == 0)
-                continue;
-            if (took > mostTook)
-                (mostTook, mostPart) = (took, parts[j].Part);
-            m.Stock[ng + j] += took;
-            value += took * (double)parts[j].Buy;
-            sold += took;
-        }
+        var (value, sold, mostPart) = PartsDeliver(def, m, rec.Parts, own, pw);
         if (sold > 0)
         {
-            if (own)
-                value = 0; // (its own store: nobody is paid)
-            else if (pw is { Fallen: false })
-            {
-                pw.Stock += value;
-                pw.Earned += value;
-            }
             StationsVersion++;
             if (ReferenceEquals(w, Constructs))
                 StoreDelivered(m.Body, mostPart); // (a store's Spotlight room shows it: GameStoreShop.cs)
             Log($"[haul] {who} ({h.Power}) delivered {sold} parts to {where} for {value:0} (value)");
         }
-        // What the far station is short of, most needed first.
+        var aboard = 0;
+        foreach (var p in rec.Parts)
+            aboard += p.N;
         var far = rec.AtTo ? h.From : h.To;
+        var (loaded, cost, wanted) = PartsLoad(def, m, far, h.PartsRoom - aboard, own, pw, spent, rec.Parts);
+        if (loaded > 0)
+        {
+            StationsVersion++;
+            Log($"[haul] {who} ({h.Power}) loaded {loaded} parts at {where} for {StationMarkets.All[far].Name}");
+        }
+        else if (wanted > 0)
+            RecSay(rec, $"loads no parts at {where}: {(aboard >= h.PartsRoom ? "it is full of parts the far end won't take" : "its power can't afford them")}");
+        return (value, cost);
+    }
+
+    /// <summary>
+    /// Host: the pieces of <paramref name="aboard"/> that station <paramref name="def"/> buys go into its stock, up to its room for each (the rest
+    /// stay aboard); paid to <paramref name="pw"/> at the station's buying price unless it is the power's own. Value, pieces, the kind most of.
+    /// </summary>
+    private (double Value, int Sold, ushort Most) PartsDeliver(int def, StationMarket m, List<(ushort Part, int N)> aboard, bool own, PowerControllers.Power? pw)
+    {
+        var sd = StationMarkets.All[def];
+        var ng = sd.Goods.Length;
+        double value = 0;
+        var (sold, most, mostPart) = (0, 0, ConstructParts.None);
+        for (var i = aboard.Count - 1; i >= 0; i--)
+        {
+            var (part, n) = aboard[i];
+            var j = Array.FindIndex(sd.Parts, x => x.Part == part);
+            if (j < 0 || sd.Parts[j].Buy <= 0 || ng + j >= m.Stock.Length)
+                continue;
+            var take = Math.Min(n, Math.Max(0, sd.Parts[j].Most - m.Stock[ng + j]));
+            if (take <= 0)
+                continue;
+            m.Stock[ng + j] += take;
+            value += take * (double)sd.Parts[j].Buy;
+            sold += take;
+            if (take > most)
+                (most, mostPart) = (take, part);
+            if (take == n)
+                aboard.RemoveAt(i);
+            else
+                aboard[i] = (part, n - take);
+        }
+        if (sold > 0)
+        {
+            if (own)
+            {
+                StationGain(m, value * StationLife.HubShare); // (its own store: nobody is paid; its ledger counts a hub's share, as goods brought home)
+                value = 0;
+            }
+            else
+            {
+                StationMargin(m, value); // (its power's margin on what it buys, as on goods: StationTakeCargo)
+                if (pw is { Fallen: false })
+                {
+                    pw.Stock += value;
+                    pw.Earned += value;
+                }
+            }
+        }
+        return (value, sold, mostPart);
+    }
+
+    /// <summary>
+    /// Host: what station <paramref name="def"/> sells that <paramref name="far"/> is short of (under its want), most needed first, up to the
+    /// shortfall, <paramref name="room"/> pieces and what <paramref name="pw"/> can afford past <paramref name="spent"/> (nothing at its own
+    /// station), out of the stock into <paramref name="into"/>. Pieces loaded, their cost, and how many kinds the far end wanted.
+    /// </summary>
+    private (int Loaded, double Cost, int Wanted) PartsLoad(int def, StationMarket m, int far, int room, bool own, PowerControllers.Power? pw, double spent, List<(ushort Part, int N)> into)
+    {
+        var sd = StationMarkets.All[def];
+        var parts = sd.Parts;
+        var ng = sd.Goods.Length;
         var fd = StationMarkets.All[far];
         var fm = MarketOfDef(far);
         var fng = fd.Goods.Length;
@@ -1041,7 +1056,10 @@ public sealed partial class Game
         {
             if (parts[j].Sell <= 0 || ng + j >= m.Stock.Length || m.Stock[ng + j] <= 0)
                 continue;
-            var fj = Array.FindIndex(fd.Parts, x => x.Part == parts[j].Part);
+            var fj = -1;
+            for (var x = 0; x < fd.Parts.Length && fj < 0; x++)
+                if (fd.Parts[x].Part == parts[j].Part)
+                    fj = x;
             if (fj < 0 || fd.Parts[fj].Buy <= 0 || fng + fj >= fm.Stock.Length)
                 continue;
             var gap = fd.Parts[fj].Target - fm.Stock[fng + fj];
@@ -1058,57 +1076,29 @@ public sealed partial class Game
                 (pick[k], pick[k - 1]) = (pick[k - 1], pick[k]);
                 (short_[k], short_[k - 1]) = (short_[k - 1], short_[k]);
             }
-        int loaded = 0, vi = 0, ci = 0;
-        string? refusal = null;
-        for (var i = 0; i < np; i++)
+        var loaded = 0;
+        double cost = 0;
+        for (var i = 0; i < np && room > 0; i++)
         {
             var j = pick[i];
-            if (ConstructParts.Def(parts[j].Part) is not { } pd)
+            var n = Math.Min(Math.Min(short_[i], m.Stock[ng + j]), room);
+            if (!own)
+                n = pw is { Fallen: false } && parts[j].Sell > 0 ? (int)Math.Min(n, Math.Max(0, Math.Floor((pw.Stock - spent - cost) / parts[j].Sell))) : 0;
+            if (n <= 0)
                 continue;
-            var n = Math.Min(short_[i], m.Stock[ng + j]);
-            for (var u = 0; u < n; u++)
-            {
-                if (!own && (pw is not { Fallen: false } || pw.Stock - spent - cost < parts[j].Sell))
-                    break;
-                var put = false;
-                var heavy = pd.PhysicsOnly || pd.Role == PartRole.Storage; // (no Storage Volume takes it: a heavy container's hold does)
-                for (var t = 0; t < cargo.Count && !put && heavy; t++)
-                {
-                    var (b, p) = cargo[(ci + t) % cargo.Count];
-                    if (w.RackPut(b, p, pd, ordered: true))
-                    {
-                        put = true;
-                        ci = (ci + t) % cargo.Count;
-                    }
-                }
-                if (heavy && !put && refusal == null)
-                    refusal = cargo.Count == 0 ? $"the {pd.Name} is {(pd.PhysicsOnly ? $"physics-only ({pd.PhysicsWhy})" : "a store")} and it has no heavy container" : ConstructRackPack.Fit(cargo[0].B.DefOf(cargo[0].P), pd, out _, out _, out _) ? "its heavy containers are full" : $"the {pd.Name} is too big for its heavy containers";
-                for (var t = 0; t < vols.Count && !put && !heavy; t++)
-                {
-                    var (b, p) = vols[(vi + t) % vols.Count]; // (from the volume that took the last one)
-                    if (w.PutPart(b, p, pd) is { } why)
-                        refusal ??= why;
-                    else
-                    {
-                        put = true;
-                        vi = (vi + t) % vols.Count;
-                    }
-                }
-                if (!put)
-                    break;
-                m.Stock[ng + j]--;
-                if (!own)
-                    cost += parts[j].Sell;
-                loaded++;
-            }
+            m.Stock[ng + j] -= n;
+            if (!own)
+                cost += n * (double)parts[j].Sell;
+            loaded += n;
+            room -= n;
+            var at = into.FindIndex(x => x.Part == parts[j].Part);
+            if (at >= 0)
+                into[at] = (parts[j].Part, into[at].N + n);
+            else
+                into.Add((parts[j].Part, n));
         }
-        if (loaded > 0)
-        {
-            StationsVersion++;
-            Log($"[haul] {who} ({h.Power}) loaded {loaded} parts at {where} for {StationMarkets.All[far].Name}");
-        }
-        else if (np > 0)
-            RecSay(rec, $"loads no parts at {where}: {refusal ?? "its power can't afford them, or it has no Storage Volume"}");
-        return (value, cost);
+        if (cost > 0)
+            StationMargin(m, cost); // (the selling station's margin, as on goods)
+        return (loaded, cost, np);
     }
 }

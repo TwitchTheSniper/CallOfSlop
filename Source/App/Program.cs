@@ -278,6 +278,8 @@ public static unsafe partial class Program
                 ConstructBores.Holes = false;
             return BattleCheck.Cli(args); // a capital ship under railgun fire headless: what each volley did and cost (Source/DevTools/BattleCheck.cs)
         }
+        if (args.Any(a => a.Equals("--tunnel-check", StringComparison.OrdinalIgnoreCase)))
+            return TunnelCheck.Cli(args); // a fast body fired at small ones headless: stopped or passed through, list and grid (Source/DevTools/TunnelCheck.cs)
         if (args.Any(a => a.Equals("--skin-check", StringComparison.OrdinalIgnoreCase)))
             return SkinCheck.Cli(args); // does each ship's drawn skin collide where it is drawn: rays, a standing player, a dropped plate (Source/DevTools/SkinCheck.cs)
         if (args.Any(a => a.Equals("--ship-keys-check", StringComparison.OrdinalIgnoreCase)))
@@ -330,6 +332,8 @@ public static unsafe partial class Program
             return PackCheck.Cli(args); // welded groups on a pad, packed as one kind and back out as the group (PackedGroups.cs)
         if (args.Any(a => a.Equals("--bake-kit", StringComparison.OrdinalIgnoreCase)))
             return BakeKitCheck.Cli(args); // each bake kit built from its blueprint and baked into its part, then laid at other turns (BakeKits.cs)
+        if (args.Any(a => a.Equals("--start-pictures", StringComparison.OrdinalIgnoreCase)))
+            return StartPictures.Cli(args); // the Ship Designer's starts as their drop-down pictures on one sheet, with their check counts (DesignThumb.cs)
         if (args.Any(a => a.Equals("--design-check", StringComparison.OrdinalIgnoreCase)))
             return DesignCheck.Cli(args); // a ship design as a body, headless: its elements, the held spawn's build, a drop on the ground, its tick cost, wire and save (DesignParts.cs)
         if (args.Any(a => a.Equals("--bake-check", StringComparison.OrdinalIgnoreCase)))
@@ -992,7 +996,10 @@ public static unsafe partial class Program
             if (Ui.WorkbenchOpen)
                 PartThumbs.Pump(Gfx); // workbench part pictures: a few per frame, cached (Source/Render/PartThumbnails.cs)
             if (Ui.ShipDesignerOpen)
+            {
                 DesignThumbs.Pump(Gfx); // the Ship Designer palette's piece pictures: a few per frame once its Pieces panel wants them (Source/Render/DesignThumbs.cs)
+                StartThumbs.Pump(Gfx); // the Ship Designer's "New from..." pictures: one a frame while its drop-down is open (Source/Render/StartThumbs.cs)
+            }
             CrewPortraits.Pump(Gfx, now); // crew faces for the Crew panel, a few a frame while it asks (Source/Render/CrewPortraits.cs)
             SandboxTiles.Pump(Gfx); // the Sandbox inventory's tile atlas: made over a few frames once the window wants it, then kept (Source/Render/SandboxTiles.cs)
             if (_session != null && InLobbyRoom)

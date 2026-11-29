@@ -915,6 +915,7 @@ public sealed partial class Game
         SendPowerNewsTo(to); // (the NPC powers' news: GameCrewFactions.cs)
         SendContractsTo(to); // (the powers' contracts: GameCrewPolitics.cs)
         SendStationsTo(to); // (the stations' markets and moorings: GameStationMarket.cs)
+        SendHaulTrafficTo(to); // (the haulers out on a leg: GameHaulTraffic.cs)
         if (Constructs.Designs.Count > 0)
         {
             PanelDesigns.Write(w, Constructs); // (the shared panel designs, before any order that names one)

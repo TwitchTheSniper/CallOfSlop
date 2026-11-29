@@ -71,13 +71,9 @@ public static partial class DesignCheck
                 else
                     Console.WriteLine($"[design] --ops: {line.Trim()} (id {ed.LastId})");
             json = ed.Design.ToJson();
-            // --ops-out FILE: the design after the commands, written as a design file (to build a design from commands headless).
-            var oo = Array.FindIndex(args, a => a.Equals("--ops-out", StringComparison.OrdinalIgnoreCase));
-            if (oo >= 0 && oo + 1 < args.Length)
-            {
-                File.WriteAllText(args[oo + 1], json);
-                Console.WriteLine($"[design] --ops-out: wrote {args[oo + 1]}");
-            }
+            // (--ops-save FILE: the variant written out, to open in the designer or spawn with --window-shot --design FILE)
+            if (Array.FindIndex(args, x => x.Equals("--ops-save", StringComparison.OrdinalIgnoreCase)) is var os and >= 0 && os + 1 < args.Length)
+                File.WriteAllText(args[os + 1], json);
         }
         var t0 = Stopwatch.GetTimestamp();
         if (DesignParts.Canon(json) is not { } text || DesignParts.Register(text) is not { } hash)
@@ -212,6 +208,12 @@ public static partial class DesignCheck
             Doors(run); // DesignCheck.Doors.cs
         if (run.Has("--systems"))
             Systems(run); // DesignCheck.Systems.cs
+        if (run.Has("--stores"))
+        {
+            Stores(run); // DesignCheck.Stores.cs
+            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
+            return run.Fails;
+        }
         if (run.Has("--air"))
         {
             Air(run); // DesignCheck.Air.cs

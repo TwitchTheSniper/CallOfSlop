@@ -11,7 +11,7 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Game
 {
-    private const byte MarketsSaveVersion = 4; // 2: the stations' life first (GameStationLife.cs), its length before it; 3: each station's owner (a player faction) and growth; 4: the economy clock and the hauler records last (GameHaulRecords.cs)
+    private const byte MarketsSaveVersion = 5; // 5: each record's parts aboard (a parts route's note); 2: the stations' life first (GameStationLife.cs), its length before it; 3: each station's owner (a player faction) and growth; 4: the economy clock and the hauler records last (GameHaulRecords.cs)
 
     /// <summary>Host: moorings read from a world, set once their ships and stations are in (<see cref="StationMoorsAdopt"/>).</summary>
     private readonly List<(ushort Ship, ushort Station, ushort Part, Vector3 At, Quaternion Rot)> _moorsLoaded = new();
@@ -169,7 +169,7 @@ public sealed partial class Game
             ConsignRead(s, v); // (GameConsignments.cs)
             CampRead(s); // (GameCamps.cs)
             if (v >= 4)
-                RecordsRead(s); // (GameHaulRecords.cs: the economy clock too)
+                RecordsRead(s, v); // (GameHaulRecords.cs: the economy clock too)
             _needsAt = 0; // (the needs' clock starts again on the loaded one)
             for (var i = 0; i < _consigns.Count; i++)
                 _consigns[i] = _consigns[i] with { Since = EconTick, Waits = EconTick }; // (stamped on the loaded clock, read after them)

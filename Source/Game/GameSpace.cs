@@ -95,6 +95,7 @@ public sealed partial class Game
         StationHaulShips(Space, (int)(ServerTick % World.TickRate)); // (each hauler ship's leg and trade, once a second, spread over the second's ticks)
         AllocProfile.Mark("space: haul records");
         RecordsTick(); // (the haulers that are records: their due legs and trades, GameHaulRecords.cs)
+        HaulTrafficTick(); // (and those on a leg, for the command view, every 2 s: GameHaulTraffic.cs)
         AllocProfile.Mark("space: haul builds");
         HaulBuildsTick(); // (the haulers and escorts being built, a slice a tick: GameStationHaulBuilds.cs)
         AllocProfile.Mark("space: haul templates");

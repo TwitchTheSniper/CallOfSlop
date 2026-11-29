@@ -96,6 +96,7 @@ public static partial class ConstructPhysics
     private static bool[] _jact = new bool[64]; // its joints move (awake, with joints)
     private static bool[] _jrows = new bool[64]; // its contacts take the joints' passes too (_jact, or a local island's frame whose joints would: ConstructFramesLocal.cs)
     private static Vector3[] _pushV = new Vector3[64], _pushW = new Vector3[64]; // the split impulse's motion this tick: moves the body out of an overlap, and leaves no speed behind
+    private static float[] _struck = new float[64]; // this tick: the speed of the fastest body a contact pushed this one with (StruckKeep), 0: none past the limit
 
     // Joints this tick, by slot (_jBase[body index] + joint, the bodies' joints laid end to end: a capital body has up to 255 and most have none):
     // their world axis and pivot, inverse inertia, motor and limits.
@@ -179,6 +180,8 @@ public static partial class ConstructPhysics
                 if (Perf.On)
                     PerfBodies.Phys(bodies[i], r0);
             }
+        if (Pass != 3)
+            WakeAhead(world, n, dt);
         LayOutJoints(bodies, n);
         _contactCount = 0;
         _anyHeld = false;
@@ -342,6 +345,7 @@ public static partial class ConstructPhysics
         perf = Perf.Measure(PerfArea.CPhysSolve);
         AllocProfile.Mark("p: solve");
         Solve(dt);
+        StruckKeep(n);
         Lap(3, ref t0);
         perf.Dispose();
         perf = Perf.Measure(PerfArea.CPhysIntegrate);
@@ -512,13 +516,14 @@ public static partial class ConstructPhysics
             var a = _sim[k];
             if (a.Dirty)
                 a.Rebuild(); // (its sphere as it is now)
-            var near = world.Near(a.WorldCom, a.Radius, _simNear);
+            var travel = ConstructWorld.StepTravel(a); // (a fast body reaches what it will meet this step: GridMargin alone held to 72 m/s)
+            var near = world.Near(a.WorldCom, a.Radius + travel, _simNear);
             for (var j = 0; j < near.Count; j++)
             {
                 var b = near[j];
                 if (b.SimMark == stamp)
                     continue; // (another pass's body joins as a fixed obstacle: a far ship still lands on an anchored pad and meets a near one)
-                var reach = a.Radius + b.Radius + ConstructWorld.GridMargin;
+                var reach = a.Radius + b.Radius + ConstructWorld.GridMargin + travel + ConstructWorld.StepTravel(b);
                 if (Vector3.DistanceSquared(a.WorldCom, b.WorldCom) > reach * reach)
                     continue;
                 b.SimMark = stamp;
@@ -550,10 +555,74 @@ public static partial class ConstructPhysics
         return _sim;
     }
 
+    /// <summary>
+    /// After the solve: each body a contact pushed against a body moving past <see cref="MaxSpeed"/> may keep, this tick, up to that body's
+    /// speed (<see cref="Integrate"/>, by <see cref="Construct.SpeedKept"/>, so it slows from there as a piece off a fast ship does). The air's
+    /// limit had cut a box the New Horizon struck at 600 m/s to 60 m/s in the same tick, and the ship ran on through it (2026-11-29,
+    /// --tunnel-check). One pass over this tick's contacts.
+    /// </summary>
+    private static void StruckKeep(int n)
+    {
+        Array.Clear(_struck, 0, n);
+        for (var k = 0; k < _contactCount; k++)
+        {
+            ref var ct = ref _contacts[k];
+            if (ct.B < 0 || ct.Jn <= 0 || ct.Bilateral || ct.Soft || ct.Beam > 0 || ct.A >= n || ct.B >= n)
+                continue; // (the world, a row that didn't push, or a coupling, a spring or a beam: not a blow)
+            var va = _bodies[ct.A].Vel.LengthSquared();
+            var vb = _bodies[ct.B].Vel.LengthSquared();
+            if (va <= MaxSpeed * MaxSpeed && vb <= MaxSpeed * MaxSpeed)
+                continue;
+            var fast = MathF.Sqrt(MathF.Max(va, vb));
+            _struck[ct.A] = MathF.Max(_struck[ct.A], fast);
+            _struck[ct.B] = MathF.Max(_struck[ct.B], fast);
+        }
+    }
+
+    /// <summary>Metres a second a body must close on a sleeping one for <see cref="WakeAhead"/> to wake it before the step.</summary>
+    private const float WakeAheadSpeed = 8f;
+
+    /// <summary>
+    /// Before the step: a free sleeping body that a body closing on it fast may meet this step is woken now, so the solve moves it.
+    /// Asleep it is a fixed thing in this step's solve and wakes only after the first touch, which did little at walking pace, but
+    /// the New Horizon at 300 m/s stopped dead (300 to 7 m/s) on a 1 m box asleep on the ground, as on a wall (2026-11-29,
+    /// --tunnel-check). Only bodies at <see cref="WakeAheadSpeed"/> or more look, one broadphase query each.
+    /// </summary>
+    private static void WakeAhead(ConstructWorld world, int n, float dt)
+    {
+        var bodies = _bodies;
+        var grid = world.UseGrid;
+        for (var i = 0; i < n; i++)
+            bodies[i].SimIndex = i; // (as the step sets them next: the grid's answers are matched to this tick's list by it)
+        for (var i = 0; i < n; i++)
+        {
+            var a = bodies[i];
+            if (a.Asleep || a.Vel.LengthSquared() < WakeAheadSpeed * WakeAheadSpeed || a.FramePending || (Pass != 0 || a.LocalStep) && !InPass(a))
+                continue;
+            var others = grid ? world.Near(a.WorldCom, a.Radius + ConstructWorld.StepTravel(a), _simNear) : null; // (in any order: it only wakes)
+            var m = others?.Count ?? n;
+            for (var oj = 0; oj < m; oj++)
+            {
+                var b = others != null ? others[oj] : bodies[oj];
+                if (others != null && !((uint)b.SimIndex < (uint)n && ReferenceEquals(bodies[b.SimIndex], b)))
+                    continue; // (not in this tick's list: another pass's, or out of reach of everything moving)
+                if (!b.Asleep || b.Anchored || ReferenceEquals(a, b) || b.CarriedBy != 0 || b.LocalStep || b.FramePending || a.CarriedBy == b.Id
+                    || a.HeldBy == b.Id || b.HeldBy == a.Id || a.HeldNear == b.Id || b.HeldNear == a.Id || a.Frame == b.Id || b.Frame == a.Id)
+                    continue; // (what it carries or holds, what carries it, and what rides it in its frame (moved with it: ConstructFrames.Carry) are never met so)
+                var close = (a.Vel - b.Vel).Length();
+                if (close < WakeAheadSpeed)
+                    continue; // (sleeping in the same moving frame, at its speed: nothing closes)
+                var reach = a.Radius + b.Radius + close * dt;
+                if (Vector3.DistanceSquared(a.WorldCom, b.WorldCom) <= reach * reach && BoxesMeet(a, b, close * dt + Skin) && !BoxesMeet(a, b, Skin))
+                    b.Wake(); // (only coming at it: boxes that meet already (a buggy driven over a parked ship's deck) are left to the contacts, or the ship never sleeps)
+            }
+        }
+    }
+
     /// <summary>The bodies of this tick's list that may touch <paramref name="a"/> (the broadphase), in list order.</summary>
     private static List<Construct> NearInSim(ConstructWorld world, Construct a, int n)
     {
-        var near = world.Near(a.WorldCom, a.Radius, _simNear);
+        var near = world.Near(a.WorldCom, a.Radius + ConstructWorld.StepTravel(a), _simNear); // (its own travel this step, and the grid has each other's: met at any closing speed)
         var m = 0;
         for (var k = 0; k < near.Count; k++)
         {
@@ -589,6 +658,7 @@ public static partial class ConstructPhysics
         Array.Resize(ref _jrows, size);
         Array.Resize(ref _pushV, size);
         Array.Resize(ref _pushW, size);
+        Array.Resize(ref _struck, size);
         Array.Resize(ref _jBase, size + 1);
     }
 
@@ -2038,6 +2108,8 @@ public static partial class ConstructPhysics
         c.AngVel *= SpinKept(air);
         var top = c.ShapeFlying ? MaxFlightSpeed : TopAt(air, c.AeroFlying); // (a design going fast through air: its shape's drag slows it, no cap, so an entry from orbit comes in fast and heats: ConstructAero.ShapeStep)
         var v2 = c.Vel.LengthSquared();
+        if (_struck[index] > top && _struck[index] > c.SpeedKept)
+            c.SpeedKept = MathF.Min(_struck[index], MathF.Sqrt(v2)); // (struck by something faster than the limit: it keeps what it was given, slowing as below)
         if (c.SpeedKept > top)
         {
             // Come into the world moving faster than the limit (a piece off a fast ship, the ship's speed): it keeps that speed,

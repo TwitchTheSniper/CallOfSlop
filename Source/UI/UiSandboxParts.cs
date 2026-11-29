@@ -540,9 +540,15 @@ public sealed partial class Ui
         SandboxTiles.Want(); // (the atlas is made over the next frames if it isn't yet)
         _sbSearchInput ??= new ImInputString(33);
         var vp = ImGui.GetMainViewport();
-        var w = MathF.Min(1500 * _scale, vp.WorkSize.X - 48 * _scale);
+        var speed = SbSpeedShown(game); // creative on the host: the Speed panel on the right (UiSandboxSpeed.cs)
+        var side = speed ? SbSpeedWidth + 8 * _scale : 0f;
+        var w = MathF.Min(1500 * _scale, vp.WorkSize.X - 48 * _scale - side);
         var h = MathF.Min(vp.WorkSize.Y * 0.86f, vp.WorkSize.Y - 32 * _scale);
-        ImGui.SetNextWindowPos(new float2(vp.WorkPos.X + vp.WorkSize.X * 0.5f, vp.WorkPos.Y + vp.WorkSize.Y * 0.5f), ImGuiCond.Always, new float2(0.5f, 0.5f));
+        var left = vp.WorkPos.X + (vp.WorkSize.X - w - side) * 0.5f;
+        var top = vp.WorkPos.Y + (vp.WorkSize.Y - h) * 0.5f;
+        if (speed)
+            SbDrawSpeed(game, new float2(left + w + 8 * _scale, top), h);
+        ImGui.SetNextWindowPos(new float2(left, top), ImGuiCond.Always);
         ImGui.SetNextWindowSize(new float2(w, h), ImGuiCond.Always);
         ImGui.SetNextWindowBgAlpha(0.94f);
         var open = true;
@@ -561,7 +567,7 @@ public sealed partial class Ui
                 if (_sbNet == null)
                 {
                     SbTabItem("Spawn"u8, SbTab.Spawn);
-                    SbTabItem("Builds"u8, SbTab.Builds);
+                    // (the Builds tab is hidden, Sean 2026-11-29: builds will be reached another way later; SbDrawBuilds and SbTab.Builds stay)
                     SbTabItem("Engine"u8, SbTab.Engine);
                     SbTabItem("Designs"u8, SbTab.Designs);
                 }

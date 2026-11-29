@@ -153,7 +153,7 @@ public static partial class DesignParts
 
     /// <summary>
     /// A boarding hatch's ladder as its piece draws it (PieceKinds "Boarding hatch": rails x 0.25-0.3, z 0.38-0.43, from its foot on the skin
-    /// 2.2 m into the ship, in its frame scaled by its size and across by its hole): the rails' boxes in the ship, its foot's and its top's height.
+    /// its well's depth into the ship (at most 2.2 m: DesignScene.HatchWellDepth), in its frame scaled by its size and across by its hole): the rails' boxes in the ship, its foot's and its top's height.
     /// </summary>
     private static (List<ElementBox> Boxes, float Foot, float Top) HatchRails(ShipDesign d, Piece p, DesignScene.Place w)
     {
@@ -165,14 +165,15 @@ public static partial class DesignParts
             w.O[1] - w.Y[1] * p.Recess + s * (across * x * w.X[1] + y * w.Y[1] + across * z * w.Z[1]),
             w.O[2] - w.Y[2] * p.Recess + s * (across * x * w.X[2] + y * w.Y[2] + across * z * w.Z[2]),
         ];
+        var depth = DesignScene.HatchWellDepth(d, p, w); // (in to the floor over it: PieceKinds.BoardingHatch)
         var boxes = new List<ElementBox>();
         foreach (var (x0, x1) in new[] { (-0.3, -0.25), (0.25, 0.3) })
         {
-            var (a, b) = (P(x0, -2.2, 0.38), P(x1, 0, 0.43));
+            var (a, b) = (P(x0, -depth, 0.38), P(x1, 0, 0.43));
             boxes.Add(ShipBox(([Math.Min(a[0], b[0]), Math.Min(a[1], b[1]), Math.Min(a[2], b[2])], [Math.Max(a[0], b[0]), Math.Max(a[1], b[1]), Math.Max(a[2], b[2])])));
         }
         var foot = (float)P(0, 0, 0)[1];
-        var top = (float)P(0, -2.2, 0)[1];
+        var top = (float)P(0, -depth, 0)[1];
         return (boxes, MathF.Min(foot, top), MathF.Max(foot, top));
     }
 

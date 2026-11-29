@@ -39,6 +39,9 @@ public sealed class DesignSession
     }
 
     /// <summary>A room's drag handles as JSON (DesignHandles.cs); the page draws and grabs them, the game reads them from <see cref="Design"/>.</summary>
+    /// <summary>A start's picture for the "New from..." drop-down (DesignThumb.cs): RGBA rows, top first, as base64; "" for no such start.</summary>
+    public static string StartPicture(string name) => DesignThumb.ForStart(name) is { } px ? Convert.ToBase64String(px) : "";
+
     public string Handles(int room) => DesignHandles.Json(_ed.Design, room);
 
     /// <summary>The scene with every mesh whole (the page lacked a key it was sent as a key alone).</summary>
@@ -188,6 +191,8 @@ public sealed class DesignSession
         sb.AppendJoin(',', DesignTemplates.Sections.Select(s => $"{{\"name\":{DesignScene.Q(s.Name)},\"p\":[{string.Join(',', s.P.Select(q => $"[{ShipDesign.S(q.H)},{ShipDesign.S(q.Y)}]"))}]}}"));
         sb.Append("],\"bodies\":[").AppendJoin(',', DesignTemplates.Bodies.Select(DesignScene.Q));
         sb.Append("],\"starts\":[").AppendJoin(',', DesignTemplates.Starts.Select(DesignScene.Q));
+        sb.Append("],\"startRoles\":[").AppendJoin(',', DesignTemplates.Starts.Select(n => DesignScene.Q(DesignTemplates.StartRole(n))));
+        sb.Append("],\"thumb\":[").Append(DesignThumb.W).Append(',').Append(DesignThumb.H);
         return sb.Append("]}").ToString();
     }
 }

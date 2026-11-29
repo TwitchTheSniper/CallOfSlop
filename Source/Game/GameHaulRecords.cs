@@ -54,6 +54,7 @@ public sealed partial class Game
         public int Escorts; // escorts with it
         public long EscortNext; // when a lost escort may be replaced
         public readonly List<HoldStore> Hold = new(4);
+        public readonly List<(ushort Part, int N)> Parts = new(0); // a parts route's pieces aboard, as a note (GameStationHaulers.HaulParts): by part, never in its holds
         public ushort Live; // its ship's construct while it is in the world (State Live or Building)
         public long UnseenSince; // its ship: nobody near it since (0: someone is)
         public string Last = "";
@@ -80,8 +81,15 @@ public sealed partial class Game
     /// <summary>A leg round one planet: the docking's minutes on top of the phasing, and the least and most it takes.</summary>
     private const double LedgerDockMinutes = 3, LedgerLeast = 5, LedgerMost = 60;
 
-    /// <summary>The share of a full tank a leg round one planet burns (one between planets burns <c>HaulFarFuel</c>).</summary>
+    /// <summary>The share of a full tank a leg round one planet of an hour or more burns (one between planets burns <c>HaulFarFuel</c>).</summary>
     private const float LedgerNearFuel = 0.1f;
+
+    /// <summary>
+    /// The share of a full tank a leg of <paramref name="minutes"/> burns: between planets <c>HaulFarFuel</c>; round one planet
+    /// <see cref="LedgerNearFuel"/> for an hour's leg, less for a shorter one (a tenth of that at least). A 5-minute hop between two stations
+    /// over one planet burned a tenth of a tank, and the haulers burned 85% of the system's hydrogen (2026-11-29).
+    /// </summary>
+    private static float LegFuelShare(bool far, double minutes) => far ? HaulFarFuel : LedgerNearFuel * (float)Math.Clamp(minutes / 60.0, 0.1, 1);
 
     /// <summary>How far behind its station (on the station's orbit) a record comes up as a ship (m): out of everyone's sight from there.</summary>
     private const float LedgerBehindSeen = 20000;
@@ -130,7 +138,7 @@ public sealed partial class Game
         RecordsWrite(before);
         var a = before.Span.ToArray();
         var bytes = MarketsBytes(true) ?? [];
-        var (recs, held, clock) = (_recs.Count, _recs.Sum(r => HoldBulk(r.Hold)), EconTick);
+        var (recs, held, clock) = (_recs.Count, _recs.Sum(r => HoldBulk(r.Hold) + r.Parts.Sum(p => p.N)), EconTick);
         RecordsClear();
         var wrap = new SaveWriter(bytes.Length + 8);
         wrap.I32(bytes.Length).Bytes(bytes);
@@ -138,7 +146,7 @@ public sealed partial class Game
         var after = new SaveWriter(1024);
         RecordsWrite(after);
         var same = a.AsSpan().SequenceEqual(after.Span);
-        return $"--save-check: {recs} records ({held} units aboard, clock {clock}) wrote {a.Length} bytes; read back {_recs.Count} records ({_recs.Sum(r => HoldBulk(r.Hold))} units, clock {EconTick}): {(same ? "the same" : "DIFFERENT")}";
+        return $"--save-check: {recs} records ({held} units aboard, clock {clock}) wrote {a.Length} bytes; read back {_recs.Count} records ({_recs.Sum(r => HoldBulk(r.Hold) + r.Parts.Sum(p => p.N))} units, clock {EconTick}): {(same ? "the same" : "DIFFERENT")}";
     }
 
     /// <summary>The economy sim: hauler ships out now, and records.</summary>
@@ -458,7 +466,7 @@ public sealed partial class Game
             return;
         }
         var far = Space is { } s && StationPlanet(s, d) is var fp and >= 0 && fp != StationPlanet(s, StationMarkets.All[to]);
-        rec.Fuel = MathF.Max(0, rec.Fuel - cap * (far ? HaulFarFuel : LedgerNearFuel));
+        rec.Fuel = MathF.Max(0, rec.Fuel - cap * LegFuelShare(far, minutes));
         rec.AtTo = !rec.AtTo;
         rec.State = RecState.Transit;
         rec.Depart = EconTick;
@@ -530,7 +538,7 @@ public sealed partial class Game
                 // (the leg's fuel: what flying it so far didn't burn of its share)
                 var far = Space is { } s && run.FarUntil != 0;
                 var burned = MathF.Max(0, run.LegFuel - c.Fuel);
-                rec.Fuel = MathF.Max(0, rec.Fuel - MathF.Max(0, c.FuelCapacity() * (far ? HaulFarFuel : LedgerNearFuel) - burned));
+                rec.Fuel = MathF.Max(0, rec.Fuel - MathF.Max(0, c.FuelCapacity() * LegFuelShare(far, (rec.Arrive - rec.Depart) / (60.0 * World.TickRate)) - burned));
             }
         }
         var escorts = 0;
@@ -648,6 +656,13 @@ public sealed partial class Game
         var routes = StationMarkets.Haulers;
         if (_routeRecs.Length != routes.Length)
             Array.Resize(ref _routeRecs, routes.Length);
+        if (_haulNext.Length != routes.Length)
+        {
+            var was = _haulNext.Length;
+            Array.Resize(ref _haulNext, routes.Length); // (a route made in play goes on the end, as StationHaulTick does: the fluid pass spawns too)
+            for (var i = was; i < routes.Length; i++)
+                _haulNext[i] = EconTick + 10 * World.TickRate;
+        }
         for (var ri = 0; ri < routes.Length; ri++)
         {
             if (EconTick < _haulNext[ri])
@@ -731,11 +746,14 @@ public sealed partial class Game
                 for (var k = 0; k < kinds; k++)
                     w.Str(ConstructParts.Get(s.Kind![k])?.Name ?? "").I32(s.KindN![k]);
             }
+            w.I32(r.Parts.Count); // (version 5: a parts route's pieces aboard, by name)
+            foreach (var (part, n) in r.Parts)
+                w.Str(ConstructParts.Get(part)?.Name ?? "").I32(n);
         }
     }
 
     /// <summary>Host, loading: the economy clock and the records, by their stations' and power's names (a route the data no longer has: dropped with a log line). Every record loads as a record.</summary>
-    private void RecordsRead(SaveReader s)
+    private void RecordsRead(SaveReader s, byte v)
     {
         RecordsClear();
         if (!s.Has(16))
@@ -791,6 +809,17 @@ public sealed partial class Game
                 if (hs.Part >= 0)
                     hold.Add(hs);
             }
+            var parts = new List<(ushort, int)>();
+            var np = v >= 5 ? s.Count(8) : 0;
+            for (var k = 0; k < np; k++)
+            {
+                var name = s.Str();
+                var cnt = s.I32();
+                if (cnt > 0 && ConstructParts.Find(name) is { } d)
+                    parts.Add(((ushort)d.Id, cnt));
+                else if (cnt > 0)
+                    Log($"[haul] a saved record's {cnt} {name} aboard are dropped: no such part here");
+            }
             var route = RouteOf(from, to, power);
             if (route < 0 || _recById.ContainsKey(id))
             {
@@ -804,6 +833,7 @@ public sealed partial class Game
                 Arrive = due, Fuel = float.IsFinite(fuel) ? Math.Max(0, fuel) : 0, Escorts = Math.Clamp(escorts, 0, StationMarkets.Haulers[route].Escorts), EscortNext = escortNext,
             };
             rec.Hold.AddRange(hold);
+            rec.Parts.AddRange(parts);
             _recNext = Math.Max(_recNext, id + 1);
             RecAdd(rec);
             RecDue(rec, Math.Max(due, EconTick));
@@ -833,6 +863,7 @@ public sealed partial class Game
         _recNext = 1;
         _needsAt = 0;
         EconTick = 0;
+        (HaulTraffic.Count, _trafficAt) = (0, long.MinValue / 2); // (the command view's legs: taken again at the next market tick)
         _farPeopleAt = -1;
     }
 
@@ -906,6 +937,7 @@ public sealed partial class Game
             {
                 StationHaulTick(Space); // (the routes' records made up)
                 RecordsTick(); // (every due record's leg and trade)
+                HaulTrafficTick();
                 TemplatesTick(double.MaxValue);
             }
         }

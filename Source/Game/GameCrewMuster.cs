@@ -406,7 +406,7 @@ public sealed partial class Game
     }
 
     /// <summary>A member's stat (for the work they do: an engineer's job time).</summary>
-    public int CrewStatOf(int m, CrewStat stat) => m < 0 || m >= Crew.High ? 50 : CrewPeople.Stat(stat, Crew.Seed[m], Crew.Fac[m], Crew.Skill[m], Crew.Xp[m]);
+    public int CrewStatOf(int m, CrewStat stat) => Crew.StatOf(m, stat);
 
     // ---- Window tool test states (Program.WindowShotPlay.cs "crewmuster") ------------------------------------------------------------------
 

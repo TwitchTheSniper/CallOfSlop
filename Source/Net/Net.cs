@@ -113,7 +113,7 @@ public enum Msg : byte
     RemovedFragments, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it
     RemovedStoryPaths, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it
     RemovedTalkInvite, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it
-    RemovedStandIn, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it
+    HaulTraffic, // server -> all and each joiner, Sandbox: the station haulers out on a leg as records (from, to, power, how far through), when the set changes, at most every 2 s (reliable ordered; GameHaulTraffic.cs, protocol 505: the enum is full, so this takes the slot of RemovedStandIn, removed with the story at 409)
     HandsUp, // server -> all and each joiner, Sandbox: crew bodies with their hands up, surrendered or prisoners (u8 n, n x (u8 player, u8 1 up / 0 down)) when they change (reliable ordered; GameCrewHandsUp.cs, protocol 362: the enum is full, so this takes the slot of RemovedQuarry, the first Ministry duty removed at 348)
     RemovedTalkTopics, // removed with the story (2026-11-21, protocol 409): its slot kept, nothing sends or reads it
     FleetGroups, // server -> one client, Sandbox, once a second when it changes: the players' fleet groups that player may command (reliable ordered; GameCrewFleetPlayers.cs, protocol 368: the enum is full, so this takes the slot of RemovedObjective, the "what next" goal line removed at 348)

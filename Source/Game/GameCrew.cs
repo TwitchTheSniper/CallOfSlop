@@ -97,8 +97,14 @@ public sealed partial class Game : ICrewHost
             Team = CrewTeam(c, ship),
             CrewSlot = m,
         };
+        CrewFighter(bot.Bot, crew.StatOf(m, CrewStat.Boarding)); // (how they fight hand to hand: docs/sandbox/crew.md, Boarding)
         Players[id] = bot;
         Spawn(bot, ServerTick, SandboxNow);
+        if (crew.Suited[m])
+        {
+            bot.Eva |= Eva.Suit; // (a member already in a suit keeps it on: GameShipAir.cs)
+            bot.SuitAir = Eva.SuitSeconds;
+        }
         CrewArmsOnSpawn(bot); // (a sidearm at the station; the long gun is in the lockers: GameCrewDefend.cs)
         if (stand is { } at)
             CrewStandAt(bot, c, at); // (an engineer or a loader stands at its place)
@@ -111,6 +117,20 @@ public sealed partial class Game : ICrewHost
         bot.Health = Math.Max(1, (int)(World.MaxHealth * crew.Health[m] / CrewWorld.MemberHealth));
         _sbRosterDirty = true; // (one roster for a tick's bodies: SandboxSpawnTick sends it)
         return id;
+    }
+
+    /// <summary>
+    /// A crew body's close fighting by its Boarding stat (docs/sandbox/crew.md): its bot brain's aim error and reaction time are a Normal bot's
+    /// times <see cref="CrewPeople.TimeFactor"/> (50: as now; 99 about 0.6, a hand like a Hard bot; 5 about 1.4), its turn the other way.
+    /// </summary>
+    public static void CrewFighter(BotBrain? b, int boarding)
+    {
+        if (b == null)
+            return;
+        var f = CrewPeople.TimeFactor(boarding);
+        b.MoodAim = f;
+        b.MoodReact = f;
+        b.MoodTurn = 2 - f;
     }
 
     /// <summary>

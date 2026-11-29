@@ -722,7 +722,7 @@ public sealed partial class ConstructBeacons
             return BeaconState.Wrecked;
         if (st.Held)
             return BeaconState.HeldOff;
-        if (!ConstructRecycler.Powered(w, c, part))
+        if (!ConstructRecycler.Powered(w, c, part) && !DesignParts.IsDesign(c.DefOf(part))) // (a design carries no plant yet: its Smart Terminals run unpowered, DesignParts.Storage.cs)
             return BeaconState.NoPower;
         return stores == 0 ? BeaconState.NoStores : BeaconState.On;
     }

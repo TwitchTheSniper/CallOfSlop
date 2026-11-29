@@ -52,7 +52,7 @@
     { "power": "Traders", "ship": "Zero Day Frigate", "count": 3, "from": "Slopolis Exchange", "to": "Hexkey Orbital", "goods": [], "back": [], "wait": 30, "parts": true,
       "escort": { "ship": "Zero Day Frigate", "count": 1, "gap": 150 } },
     // The Farmers' food runs (economy step 6): produce out to the Highport and Glacier Watch, water home (no escorts: the Farmers don't fight).
-    { "power": "Farmers", "ship": "Zero Day Frigate", "count": 1, "from": "Caledon Granary", "to": "Caledon Highport", "goods": ["produce"], "back": ["water"], "wait": 30 },
+    { "power": "Farmers", "ship": "Zero Day Frigate", "count": 1, "from": "Caledon Granary", "to": "Caledon Highport", "goods": ["produce"], "back": ["water", "hydrogen"], "wait": 30 },
     { "power": "Farmers", "ship": "Zero Day Frigate", "count": 1, "from": "Caledon Granary", "to": "Glacier Watch", "goods": ["produce"], "back": ["water"], "wait": 30 },
     // The Militia's fuel run (economy step 9): Glacier Watch buys its hydrogen at the Traders' Cinder Fuel Depot in its own hauler.
     { "power": "Militia", "ship": "Zero Day Frigate", "count": 1, "from": "Glacier Watch", "to": "Cinder Fuel Depot", "goods": [], "back": ["hydrogen"], "wait": 30 },
@@ -71,14 +71,15 @@
   // rest back to its power). A power builds over a planet it holds with no station of its where a kind's "expect" (value an hour) and the
   // hauling it saves, over "payback" hours, beat its bill (its blueprint's materials times "billScale") and labour ("labourShare" of the bill):
   // "builders" ships of "builderShip" a route bring the bill from its stations, and the site goes up step by step. "maxNew": stations made in play at most.
+  // "rebuildAfter": hours a power waits before it lays a kind again over a planet where one of that kind closed, twice that after each closing more.
   // Growth (Karl, 2026-11-22: "more berths when docking is refused, more storage when it keeps maxing out"): a station full (a good it buys at
   // its most) or turning ships away for "growAfter" hours of the last stretch pays a "storageBill" or "berthBill" from its power's stations and
   // grows: each good's most up "storageStep" of its first (up to "maxStorage" times), or a standoff berth (up to "maxBerths"): a hauler turned
   // away at its berths trades from beside it. "hubShare": the share of the value of the goods its own power's haulers bring it that its
   // ledger counts (a hub moves them for nothing). A station for sale may be bought by a player faction too (neutral or allied space).
   "stationRules": {
-    "payback": 72, "window": 6, "saleAfter": 6, "closeAfter": 6, "salvageFor": 6, "saleListed": true,
-    "builders": 2, "builderShip": "Zero Day Frigate", "haulSave": 0.1, "labourShare": 0.05, "salePrice": 0.5, "salvageShare": 0.25, "saleBelow": 0.5, "holdAfter": 24,
+    "payback": 72, "window": 24, "saleAfter": 24, "closeAfter": 48, "salvageFor": 48, "saleListed": true,
+    "builders": 2, "builderShip": "Zero Day Frigate", "haulSave": 0.1, "labourShare": 0.05, "salePrice": 0.5, "salvageShare": 0.25, "saleBelow": 0.5, "holdAfter": 72, "rebuildAfter": 720,
     "billScale": 0.25, "maxNew": 8, "upkeep": { "hydrogen": 40 }, "labour": 10,
     "hubShare": 0.05, "growAfter": 4, "storageStep": 0.25, "maxStorage": 4, "storageBill": { "steel": 300 },
     "maxBerths": 4, "berthBill": { "steel": 200, "metal": 100 }
@@ -510,8 +511,8 @@
       "blueprint": "Caledon Highport",
       "orbit": 25,
       "goods": [
-        { "good": "produce", "buy": 0.3, "sell": 0.45, "stock": 4000, "most": 30000, "makes": 400, "from": { "water": 2, "dirt": 0.25 } },
-        { "good": "water", "buy": 0.16, "sell": 0.24, "stock": 6000, "most": 40000, "want": 16000 },
+        { "good": "produce", "buy": 0.3, "sell": 0.45, "stock": 4000, "most": 30000, "makes": 400, "from": { "water": 1, "dirt": 0.25 }, "want": 8000 },
+        { "good": "water", "buy": 0.16, "sell": 0.24, "stock": 6000, "most": 40000, "want": 6000 },
         { "good": "dirt", "buy": 0.02, "sell": 0.03, "stock": 2000, "most": 20000, "want": 4000 },
         { "good": "hydrogen", "buy": 0.35, "sell": 0.5, "stock": 2000, "most": 10000, "uses": 40, "want": 4000 }
       ]
