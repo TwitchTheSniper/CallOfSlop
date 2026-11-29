@@ -164,7 +164,7 @@ public static unsafe class Lighting
         // count for each of 16 x 9 x 24, then ClusterSlots light numbers for each (LightGrid.BinSrc fills them).
         layout(std430, binding = 5) readonly buffer LitLights { vec4 uLights[]; };
         layout(std430, binding = 7) readonly buffer LitClusters { uint uClusterN[3456]; uint uClusterI[]; };
-        const int ClusterSlots = 64;
+        const int ClusterSlots = 128;
         const int PlainMost = 64;
         #define uDynPos(i) uLights[(i) * 4]
         #define uDynCol(i) uLights[(i) * 4 + 1]

@@ -47,7 +47,7 @@ checks each takes the prelude and has no `GL46` branch left, and checks the expe
 - **Clustered lights** (`LightGrid.SendLights`, 2026-11-29): the frame's dynamic lights (up to 1,024; muzzle flashes,
   blasts, construct lamps) go into a storage buffer at binding 5, four vec4s a light, through a `StreamRing`. A compute
   pass (`LightGrid.BinSrc`) sorts them into 16 x 9 x 24 clusters of the world pass's view (depth slices by the log of
-  the linear view depth, 0.5 to 200 m, the last running on), up to 64 lights a cluster in the order they were added
+  the linear view depth, 0.5 to 200 m, the last running on), up to 128 lights a cluster in the order they were added
   (their rank), into a buffer at binding 7, then `glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT)`. A pixel finds its
   cluster with the camera the clusters were made for (`LitList` in `Lighting.Glsl`) and loops over that list alone; a
   pixel outside that view (a pass with its own camera), an orthographic view or no compute pass loop over the first 64.

@@ -105,6 +105,10 @@ public static class ConstructLamps
     /// <summary>Lamps lit this frame and lamps in reach (the F9 window and the smoke log).</summary>
     public static int LastLit, LastNear;
 
+    /// <summary>Lamps in reach past the <c>Most</c> a frame can gather (the farthest of them left out), since start; logged when it grows.</summary>
+    public static long Dropped;
+    private static long _droppedLogged;
+
     public static void AddLights(ConstructWorld world, Vector3 eye, float alpha, bool blendTicks)
     {
         var free = LightGrid.DynamicFree;
@@ -171,6 +175,11 @@ public static class ConstructLamps
             }
         }
         LastNear = n;
+        if (Dropped > _droppedLogged && _frame % 600 == 0)
+        {
+            Console.WriteLine($"[lamps] more than {Most} lamps in reach: {Dropped - _droppedLogged} left out (the farthest) since the last line");
+            _droppedLogged = Dropped;
+        }
         var cand = Math.Min(n, keep);
         // The nearest keep of them (in order of distance: the rays below go to the nearest first).
         for (var k = 0; k < n; k++)
@@ -393,9 +402,22 @@ public static class ConstructLamps
             else
                 dist = MathF.Max(dist - (light.LightRange - _range), 0f);
         }
-        if (dist > reach || n >= Most)
+        if (dist > reach)
             return;
         var at = n;
+        if (n >= Most)
+        {
+            // (full, rare: a lamp nearer than the farthest kept takes its place, so the nearest are never the ones left out)
+            Dropped++;
+            var far = 0;
+            for (var k = 1; k < Most; k++)
+                if (BestD[k] > BestD[far])
+                    far = k;
+            if (BestD[far] <= dist)
+                return;
+            at = far;
+            n--;
+        }
         (BestD[at], BestPos[at], BestCol[at], BestReach[at]) = (dist, world, colour, reach);
         BestRange[at] = light?.LightRange ?? 0f;
         BestStrength[at] = light?.LightStrength ?? 1f;

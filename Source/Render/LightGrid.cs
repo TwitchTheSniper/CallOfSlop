@@ -51,8 +51,12 @@ public static unsafe class LightGrid
     /// <summary>The clusters: tiles across, tiles down and depth slices (by the log of the depth, from <see cref="ClusterNear"/> to <see cref="ClusterFar"/>; the last slice runs on).</summary>
     public const int ClusterX = 16, ClusterY = 9, ClusterZ = 24, Clusters = ClusterX * ClusterY * ClusterZ;
 
-    /// <summary>The most lights one cluster lists (the lights are in rank order, so the least wanted are the ones left out).</summary>
-    public const int ClusterSlots = 64;
+    /// <summary>
+    /// The most lights one cluster lists (the lights are in rank order, so the least wanted are the ones left out): as many as
+    /// <see cref="ConstructLamps.LampsLit"/>, so only a frame with more lights than that (flashes and blasts in a fight) can fill one,
+    /// which <see cref="SendLights"/> logs (merge review: a far slice tens of metres across can hold a whole hall's lamps).
+    /// </summary>
+    public const int ClusterSlots = 128;
 
     /// <summary>The depths (m) the slices are spread over.</summary>
     public const float ClusterNear = 0.5f, ClusterFar = 200f;
@@ -141,6 +145,7 @@ public static unsafe class LightGrid
     private static GlBuffer _clusters;
     private static GlCompute? _binner;
     private static bool _lightsBroken;
+    private static int _clusterFullLogs;
     private static int _lightAlign = 1; // (a bound range starts on a multiple of this many lights: GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT / 64)
     private static int _locView = -1, _locEye = -1, _locQ = -1;
     private static Matrix4x4 _camView;
@@ -404,6 +409,11 @@ public static unsafe class LightGrid
             v[3] = DynLine[i];
             v += 4;
         }
+        if (n > ClusterSlots && _clusterFullLogs < 3)
+        {
+            _clusterFullLogs++;
+            Console.WriteLine($"[lighting] {n} dynamic lights this frame, more than a cluster lists ({ClusterSlots}): where more than that reach one cluster, the last added are left out there");
+        }
         Native.glBindBufferRange(GL_SHADER_STORAGE_BUFFER, LightsBinding, ring.Buffer, (nint)((long)start * 64), (nint)((long)n * 64));
         Native.glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ClustersBinding, _clusters);
         if (_binner == null || !_camPerspective || ClustersForcedOff)
@@ -478,7 +488,7 @@ public static unsafe class LightGrid
         uniform mat4 uCView; // the world's view (its turn alone: world less the eye to view space)
         uniform vec4 uCEye;  // xyz: the eye; w: the lights
         uniform vec4 uCQ;    // x, y: the tangents of the half view across and up; z: the near slice's depth; w: slices / log(far / near)
-        const uint Slots = 64u;
+        const uint Slots = 128u;
         const uint Group = 144u;
         shared vec4 sL[144];
         void main()
