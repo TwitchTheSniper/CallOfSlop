@@ -181,7 +181,7 @@ public static partial class ConstructPhysics
                     PerfBodies.Phys(bodies[i], r0);
             }
         if (Pass != 3)
-            WakeAhead(world, n, World.TickDt * (Pass == 2 ? ConstructFar.Every : 1));
+            WakeAhead(world, n, dt);
         LayOutJoints(bodies, n);
         _contactCount = 0;
         _anyHeld = false;
