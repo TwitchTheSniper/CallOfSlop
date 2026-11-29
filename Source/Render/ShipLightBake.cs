@@ -357,6 +357,7 @@ public static class ShipLightBake
                 switched++;
         if (moved == 0 && switched == 0)
             return r;
+        ship.Sums.Untouch(); // (the bricks this bake adds to are packed again, no others)
         Vector3 mlo = new(float.MaxValue), mhi = new(float.MinValue), blo = mlo, bhi = mhi;
         var oldDoors = ship.Doors;
         var (oldTris, oldCount) = (ship.DoorTris, ship.DoorTriCount);
@@ -479,6 +480,8 @@ public static class ShipLightBake
     {
         var g = ship.Grid;
         var acc = ship.Sums;
+        var packAt = sw.Elapsed.TotalMilliseconds;
+        var scanned = 0;
         // The bricks it may have changed packed again, and their low neighbours (whose last cells are those bricks' first).
         Span<uint> light = stackalloc uint[Stored * Stored * Stored];
         Span<sbyte> dir = stackalloc sbyte[Stored * Stored * Stored * 4];
@@ -488,6 +491,10 @@ public static class ShipLightBake
             for (var by = Math.Max(0, by0 - 1); by <= Math.Min(g.BY - 1, by1); by++)
                 for (var bx = Math.Max(0, bx0 - 1); bx <= Math.Min(g.BX - 1, bx1); bx++)
                 {
+                    if (!acc.Touched(bx, by, bz) && !acc.Touched(bx + 1, by, bz) && !acc.Touched(bx, by + 1, bz) && !acc.Touched(bx + 1, by + 1, bz)
+                        && !acc.Touched(bx, by, bz + 1) && !acc.Touched(bx + 1, by, bz + 1) && !acc.Touched(bx, by + 1, bz + 1) && !acc.Touched(bx + 1, by + 1, bz + 1))
+                        continue; // (its sums are as they were packed)
+                    scanned++;
                     var any = false;
                     for (var z = 0; z < Stored; z++)
                         for (var y = 0; y < Stored; y++)
@@ -538,8 +545,9 @@ public static class ShipLightBake
         foreach (var f in freed)
             ship.Free.Push(f);
         g.Kept = g.Used - ship.Free.Count;
+        acc.Untouch();
         var sz3 = (rhi - rlo) * g.Cell;
-        Console.WriteLine($"[shiplight] \"{ship.Name}\": {moved} door part(s) moved, {switched} lamps switched: {lit} lamps lit again ({maybe} in a door's reach) over {sz3.X:0.#}x{sz3.Y:0.#}x{sz3.Z:0.#} m at most, {r.Slots.Count:N0} bricks written ({g.Kept:N0} kept, room for {g.Slots - g.Kept:N0}), {rays:N0} rays, {sw.Elapsed.TotalMilliseconds:0} ms on the {how}");
+        Console.WriteLine($"[shiplight] \"{ship.Name}\": {moved} door part(s) moved, {switched} lamps switched: {lit} lamps lit again ({maybe} in a door's reach) over {sz3.X:0.#}x{sz3.Y:0.#}x{sz3.Z:0.#} m at most, {r.Slots.Count:N0} bricks written ({g.Kept:N0} kept, room for {g.Slots - g.Kept:N0}), {rays:N0} rays, {sw.Elapsed.TotalMilliseconds:0} ms on the {how}, {sw.Elapsed.TotalMilliseconds - packAt:0} ms packing {scanned:N0} bricks");
         return r;
     }
 
@@ -766,12 +774,20 @@ public static class ShipLightBake
         private readonly int _bx = (nx + Brick - 1) / Brick, _by = (ny + Brick - 1) / Brick, _bz = (nz + Brick - 1) / Brick;
         private readonly float[]?[] _b = new float[]?[(long)((nx + Brick - 1) / Brick) * ((ny + Brick - 1) / Brick) * ((nz + Brick - 1) / Brick)];
         private const int Per = Brick * Brick * Brick;
+        private readonly byte[] _touched = new byte[(long)((nx + Brick - 1) / Brick) * ((ny + Brick - 1) / Brick) * ((nz + Brick - 1) / Brick)];
+
+        /// <summary>Whether brick (<paramref name="bx"/>, <paramref name="by"/>, <paramref name="bz"/>)'s sums were added to since <see cref="Untouch"/> (past the grid: no).</summary>
+        public bool Touched(int bx, int by, int bz) =>
+            (uint)bx < (uint)_bx && (uint)by < (uint)_by && (uint)bz < (uint)_bz && _touched[(bz * _by + by) * _bx + bx] != 0;
+
+        public void Untouch() => Array.Clear(_touched);
 
         public void Add(int x, int y, int z, Vector3 col, Vector3 dir)
         {
             (x, y, z) = (x - ox, y - oy, z - oz);
             var bi = ((z / Brick) * _by + y / Brick) * _bx + x / Brick;
             var a = _b[bi] ?? Make(bi);
+            _touched[bi] = 1;
             var o = (((z % Brick) * Brick + y % Brick) * Brick + x % Brick) * 6;
             var lum = col.X + col.Y + col.Z;
             a[o] += col.X;
@@ -792,6 +808,7 @@ public static class ShipLightBake
                     return;
                 a = Make(bi);
             }
+            _touched[bi] = 1;
             for (var i = 0; i < a.Length; i++)
                 a[i] += sums[i];
         }

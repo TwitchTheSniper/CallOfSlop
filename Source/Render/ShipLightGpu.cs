@@ -114,7 +114,7 @@ public static unsafe class ShipLightGpu
             ArrayPool<uint>.Shared.Return(b.Map);
         if (j.Missing > 0 || j.Overflow > 0)
             Console.WriteLine($"[shiplight] \"{j.Name}\": the GPU's tracer found {j.Missing:N0} cells with no brick and {j.Overflow:N0} rays past its stack");
-        how = $"{j.Lamps.Count} lamp passes in {j.Batches.Count} batch(es), {j.GpuMs:0.0} ms of GPU over {j.Frames} frames, {prep:0} ms to lay out";
+        how = $"{j.Lamps.Count} lamp passes in {j.Batches.Count} batch(es), {j.GpuMs:0.0} ms of GPU over {j.Frames} frames, {prep:0} ms to lay out, {sw.Elapsed.TotalMilliseconds:0} ms in all";
         return j.Rays;
     }
 
