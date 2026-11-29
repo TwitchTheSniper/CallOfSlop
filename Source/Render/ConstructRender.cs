@@ -1475,7 +1475,7 @@ public static partial class ConstructRender
         var colour = game.SpawnGhostOk ? new Vector3(0.35f, 1f, 0.5f) : new Vector3(1f, 0.35f, 0.3f);
         var radius = game.SpawnPick == SbSpawnKind.Zombies ? MathF.Min(12f, MathF.Max(1f, MathF.Sqrt(game.SpawnZombies) * 0.45f)) : 0.8f + 0.3f * MathF.Min(game.SpawnBots, 8);
         var pulse = 0.55f + 0.25f * MathF.Sin((float)now * 6f);
-        var spot = game.AimToDrawn(game.SpawnGhost); // (worked out in the input, at the tick: GameSandboxRide.cs)
+        var spot = game.SpawnGhost; // (a ground point)
         const int n = 24;
         for (var k = 0; k < n; k++)
         {

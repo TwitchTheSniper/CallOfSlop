@@ -335,7 +335,7 @@ public static partial class Program
         if (!NudgeRender.On || NudgeRender.Arcs)
             return;
         for (var k = 0; k < 3; k++)
-            Hud.WorldLabel(NudgeRender.At + NudgeRender.Axis[k] * NudgeRender.Size * 1.28f, k == 0 ? "X" : k == 1 ? "Y" : "Z", Vector3.One, 0.95f, 13f * Ui.Scale, 12f);
+            Hud.WorldLabel((_session?.AimToDrawn(NudgeRender.At) ?? NudgeRender.At) + NudgeRender.Axis[k] * NudgeRender.Size * 1.28f, k == 0 ? "X" : k == 1 ? "Y" : "Z", Vector3.One, 0.95f, 13f * Ui.Scale, 12f);
     }
 
     // ---- The self-test's handles -------------------------------------------------------------------------------------

@@ -45,7 +45,7 @@ public sealed partial class Game
         w.U8((byte)(p.Attach ? 1 : 0));
         if (p.Attach)
             return w.U16(p.Body).U16(p.Part).U8(p.Socket).U16(p.ClipPart).U8(p.ClipSocket).U8(p.Spin);
-        WriteRiderPose(w, p.Pos, null, out var q); // (a free paste on a deck: in the deck's frame, protocol 500)
+        WriteRiderPose(w, p.Pos, null, out var q, frame: !p.OnGround); // (a free paste on a deck or held up: in the rider's frame, protocol 500)
         var rot = System.Numerics.Quaternion.Normalize(System.Numerics.Quaternion.Conjugate(q) * p.Rot);
         return w.F32(rot.X).F32(rot.Y).F32(rot.Z).F32(rot.W);
     }

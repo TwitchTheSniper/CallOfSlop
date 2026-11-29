@@ -35,7 +35,7 @@ public static unsafe partial class Program
         try
         {
             CrashLog.Phase = "sandbox input";
-            _game?.AimFrameNote(_game.Local); // (the host's input sees every body at the tick's pose, the eye moved into it once: GameSandboxRide.cs, AimShift)
+            _session?.AimFrameNote(_session.Local); // (the host's input sees every body at the tick's pose, the eye moved into it once: GameSandboxRide.cs, AimShift)
             NudgePutAway(); // (first: SandboxInput returns early for many tools)
             var on = SandboxInput(now);
             CrashLog.Phase = "input";

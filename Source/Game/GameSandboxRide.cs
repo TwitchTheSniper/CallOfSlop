@@ -379,13 +379,17 @@ public sealed partial class Game
     /// the point there; id 0: a world point). The sender's bodies are where it draws them (a client) or at the tick (the host), the
     /// server's at its tick: on a ship in orbit a world point was a tick's travel or a round trip off (trial 7, as PR 838's HandDrop).
     /// </summary>
-    internal PacketWriter WriteRiderPoint(PacketWriter w, Vector3 at) => WriteRiderPose(w, at, null, out _);
+    internal PacketWriter WriteRiderPoint(PacketWriter w, Vector3 at, bool frame = true) => WriteRiderPose(w, at, null, out _, frame);
 
-    /// <summary><see cref="WriteRiderPoint"/>, a direction too (in the same frame). The frame's turn goes in <paramref name="q"/>.</summary>
-    internal PacketWriter WriteRiderPose(PacketWriter w, Vector3 at, Vector3? normal, out Quaternion q)
+    /// <summary>
+    /// <see cref="WriteRiderPoint"/>, a direction too (in the same frame). The frame's turn goes in <paramref name="q"/>. A point on
+    /// the ground (<paramref name="frame"/> false) goes as a world point: in the frame of a rover driving past it, it moved by the
+    /// rover's speed times the client's delay.
+    /// </summary>
+    internal PacketWriter WriteRiderPose(PacketWriter w, Vector3 at, Vector3? normal, out Quaternion q, bool frame = true)
     {
         q = Quaternion.Identity;
-        if (Local is { } me && me.Sim.RideUp != Vector3.Zero && Constructs.Get(me.Sim.RideBody) is { } c && me.Sim.RideSeg <= c.JointCount)
+        if (frame && Local is { } me && me.Sim.RideUp != Vector3.Zero && Constructs.Get(me.Sim.RideBody) is { } c && me.Sim.RideSeg <= c.JointCount)
         {
             c.WorldFrame(me.Sim.RideSeg, out q, out var t);
             var inv = Quaternion.Conjugate(q);
@@ -411,16 +415,27 @@ public sealed partial class Game
         at = r.Vec();
         n = normal ? r.Vec() : Vector3.UnitY;
         q = Quaternion.Identity;
-        if (!float.IsFinite(at.X + at.Y + at.Z + n.X + n.Y + n.Z))
-            return "bad place";
-        if (body == 0)
-            return null;
-        if (Constructs.Get(body) is not { } c || seg > c.JointCount)
-            return "that isn't there any more";
-        c.WorldFrame(seg, out q, out var t);
-        at = t + Vector3.Transform(at, q);
-        n = Vector3.Transform(n, q);
-        return null;
+        if (body != 0)
+        {
+            if (Constructs.Get(body) is not { } c || seg > c.JointCount)
+                return "that isn't there any more";
+            c.WorldFrame(seg, out q, out var t);
+            at = t + Vector3.Transform(at, q);
+            n = Vector3.Transform(n, q);
+        }
+        return float.IsFinite(at.X + at.Y + at.Z + n.X + n.Y + n.Z) ? null : "bad place"; // (after the frame: a huge local point overflows there)
+    }
+
+    /// <summary>
+    /// A rider's eye on their construct as it stands now, from their place in its frame: on a joined client the predicted
+    /// <see cref="Player.Eye"/> and the sampled body can be a tick's travel apart at orbital speed. Not riding: the eye.
+    /// </summary>
+    internal Vector3 RiderEyeNow(Player me)
+    {
+        ref var s = ref me.Sim;
+        if (s.RideUp == Vector3.Zero || Constructs.Get(s.RideBody) is not { } c || s.RideSeg > c.JointCount)
+            return me.Eye;
+        return me.Eye + ConstructRide.ToWorld(c, s.RideSeg, s.RideLocal) - me.Position;
     }
 
     /// <summary>Server: after the constructs' step every rider is where their construct now is, whether or not an input came in this tick.</summary>

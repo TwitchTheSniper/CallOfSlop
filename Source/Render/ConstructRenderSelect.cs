@@ -21,6 +21,7 @@ public static partial class ConstructRender
     public static Vector3 SelGhostPos;
     public static Quaternion SelGhostRot = Quaternion.Identity;
     public static bool SelGhostValid;
+    public static bool SelGhostOnGround; // (a world point: not drawn with the ridden ship, SandboxModule.DrawObjectives)
 
     // The fuse tool (Program.SandboxFuse.cs): the unit under the crosshair, outlined, while the construct is as it was at that rebuild.
     public static Construct? FuseShow;

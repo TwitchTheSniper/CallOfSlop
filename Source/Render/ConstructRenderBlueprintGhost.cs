@@ -10,6 +10,7 @@ namespace CallOfSlop;
 public static partial class ConstructRender
 {
     public static bool BpGhostOn, BpGhostValid;
+    public static bool BpGhostOnGround; // (a world point: not drawn with the ridden ship, SandboxModule.DrawObjectives)
     public static Matrix4x4 BpGhostBody = Matrix4x4.Identity;
     public static Vector3 BpGhostMin, BpGhostMax;
     public static Matrix4x4[] BpGhostBoxes = [];

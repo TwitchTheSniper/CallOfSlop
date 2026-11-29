@@ -227,11 +227,15 @@ public sealed class SandboxModule : GameModeModule
         game.RideDrawnPose(); // (the ghosts sit on the construct as it is drawn: GameSandboxRide.cs)
         // The overlays the input worked out as world points were at the tick's pose of the body the player rides (the input sees
         // the tick: GameSandboxRide.cs, AimShift); they are drawn with that body where it is drawn, and put back after.
-        var (selPos, selRot, bpBody, placeAt, nudgeAt) = (ConstructRender.SelGhostPos, ConstructRender.SelGhostRot, ConstructRender.BpGhostBody, ConstructRender.PlaceAt, NudgeRender.At);
-        ConstructRender.SelGhostPos = game.AimToDrawn(selPos);
-        ConstructRender.SelGhostRot = game.AimToDrawn(selRot);
-        ConstructRender.BpGhostBody = game.AimToDrawn(in bpBody);
-        ConstructRender.PlaceAt = placeAt is { } pa ? game.AimToDrawn(pa) : null;
+        // (Those on the ground, the free-place spot and ghosts resting on it, stay where they are.)
+        var (selPos, selRot, bpBody, nudgeAt) = (ConstructRender.SelGhostPos, ConstructRender.SelGhostRot, ConstructRender.BpGhostBody, NudgeRender.At);
+        if (!ConstructRender.SelGhostOnGround)
+        {
+            ConstructRender.SelGhostPos = game.AimToDrawn(selPos);
+            ConstructRender.SelGhostRot = game.AimToDrawn(selRot);
+        }
+        if (!ConstructRender.BpGhostOnGround)
+            ConstructRender.BpGhostBody = game.AimToDrawn(in bpBody);
         NudgeRender.At = game.AimToDrawn(nudgeAt);
         try
         {
@@ -247,7 +251,7 @@ public sealed class SandboxModule : GameModeModule
         finally
         {
             game.RideTickPose(); // (the tick's poses back even if a draw throws)
-            (ConstructRender.SelGhostPos, ConstructRender.SelGhostRot, ConstructRender.BpGhostBody, ConstructRender.PlaceAt, NudgeRender.At) = (selPos, selRot, bpBody, placeAt, nudgeAt);
+            (ConstructRender.SelGhostPos, ConstructRender.SelGhostRot, ConstructRender.BpGhostBody, NudgeRender.At) = (selPos, selRot, bpBody, nudgeAt);
         }
     }
 

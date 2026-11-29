@@ -77,6 +77,7 @@ public static partial class Program
         ConstructRender.SelGhostPos = _select.GhostPos;
         ConstructRender.SelGhostRot = _select.GhostRot;
         ConstructRender.SelGhostValid = _select.GhostOk;
+        ConstructRender.SelGhostOnGround = _select.GhostOnGround;
     }
 
     /// <summary>The mouse with the marquee down: the view holds still. True: this frame's mouse went to it.</summary>

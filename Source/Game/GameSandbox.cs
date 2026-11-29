@@ -1719,7 +1719,7 @@ public sealed partial class Game
                 w.U16(body).U16(part).U8((byte)socket).U8(variant);
                 break;
             case CActKind.PlaceNew:
-                WriteRiderPose(w, at, normal ?? Vector3.UnitY, out _).F32(yaw).U8(variant).U8(flags); // (the point and normal in the rider's frame, protocol 500; variant: the part's Rot24 turn)
+                WriteRiderPose(w, at, normal ?? Vector3.UnitY, out _, frame: false).F32(yaw).U8(variant).U8(flags); // (the point and normal as the rider's frame writes them, protocol 500, a world point: free placement is on the ground; variant: the part's Rot24 turn)
                 break;
             case CActKind.Join:
             case CActKind.Remove:
