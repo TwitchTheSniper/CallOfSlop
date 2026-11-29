@@ -35,6 +35,7 @@ public struct CStab
     public float Gap; // m: under it, for its landing assist
     public int GapTick;
     public float Spool; // s: the slowest thruster it works
+    public bool HasRcs; // it has RCS jets by name (a design's nozzles): their spool paces its turns
     public float TurnSpool; // s: the slowest RCS jet it turns on (Spool when it has none): the attitude loop's pace on Ship keys, so slow drives don't slow its turns
     public float UpForce, FrontForce; // N: all it can push up, and on, now
     public Vector3 Auth; // a joint gimbal on the pitch, yaw or roll output: N m for a unit of output at full thrust, by its loops' axes (pitch, roll, yaw); 0: not known
@@ -107,6 +108,7 @@ public static partial class ConstructFlight
     private const float LeanErr = 3f; // m/s: a drift's lean is worked out no faster for more than this (braking from speed isn't a drift)
     private const int MixSteps = 3; // rounds of putting back what the limits took off
     private const int ShipMixSteps = 5, ShipMixWeighted = 4; // on Ship keys: more rounds, full weight until the last two (else an honest push stopped at two thirds: 2026-11-29)
+    private const float ShipRateLag = 0.5f; // on Ship keys the rate loop's gain times its turning jets' spool at most (0.5: about 0.7 of critical damping)
     private const float DemandOver = 2f; // on Ship keys a row asks at most this many times all it has that way (over, so what can reach its limit does: at 1.25 the Zero Day's retros made 48% against 71%)
     private const float WeakWay = 0.4f; // a translation row whose strongest jet that way is under this share of its scale is "weak" that way (retros, dorsal RCS)
 
@@ -300,7 +302,8 @@ public static partial class ConstructFlight
             }
         }
         s.Turning = turning * 0.5f; // (each way: about half of them push it)
-        if (s.TurnSpool <= 0)
+        s.HasRcs = s.TurnSpool > 0;
+        if (!s.HasRcs)
             s.TurnSpool = s.Spool;
         f.AliveA = aliveA;
         f.AliveB = aliveB;
@@ -1022,7 +1025,10 @@ public static partial class ConstructFlight
         var maxTurn = Rad(Setting(p, d, CfgKey.MaxTurn, lim.Y * preset.X));
         var maxClimb = MathF.Max(Setting(p, d, CfgKey.MaxClimb, lim.Z * preset.Z), c.NavClimb); // (an order out of the sky climbs faster: Game/GameNav.cs)
         var maxDescent = Setting(p, d, CfgKey.MaxDescent, maxClimb);
-        var maxSpeed = Setting(p, d, CfgKey.MaxSpeed, lim.W * preset.Z);
+        // On Ship keys the speed the keys ask for is the air's (40 m/s low down, as the free-body limit rises as the air thins: ConstructPhysics.TopAt),
+        // up to 2,000 m/s in vacuum: out of the air a ship has no top speed but its drive's (Karl, 2026-11-29). A Max speed setting is a cruise limit.
+        var thin = pattern == FlightPattern.Ship && GravityFrames.Curved ? MathF.Max(ConstructPhysics.AirAt(com), lim.W * preset.Z / ConstructPhysics.MaxFlightSpeed) : 1f;
+        var maxSpeed = Setting(p, d, CfgKey.MaxSpeed, lim.W * preset.Z / thin);
         var rates = new Vector3(Rad(Setting(p, d, CfgKey.PitchRate, maxTurn * 180f / MathF.PI)), Rad(Setting(p, d, CfgKey.RollRate, maxTurn * 180f / MathF.PI)), Rad(Setting(p, d, CfgKey.YawRate, maxTurn * 180f / MathF.PI)));
         var response = new Vector3(Gain(p, d, CfgKey.PitchResponse), Gain(p, d, CfgKey.RollResponse), Gain(p, d, CfgKey.YawResponse)) * preset.Y;
         var damping = new Vector3(Gain(p, d, CfgKey.PitchDamping), Gain(p, d, CfgKey.RollDamping), Gain(p, d, CfgKey.YawDamping));
@@ -1315,7 +1321,7 @@ public static partial class ConstructFlight
         var rateErr = want - a.Rate;
         var torque = default(Vector3); // (N m, for the mix)
         var units = default(Vector3); // (-1..1, for the outputs)
-        var kRate = 3f * loop * preset.Y;
+        var kRate = (pattern == FlightPattern.Ship && s.HasRcs ? MathF.Min(3f * loop, ShipRateLag / turnSpool) : 3f * loop) * preset.Y; // (a ship's rate loop over its jets' spool lag, damped: with no air to stop its turns any more it rang)
         var speedNow = c.Vel.Length();
         var surface = pattern == FlightPattern.Plane ? MathF.Min(1, PlaneSpeed / MathF.Max(speedNow, PlaneSpeed * 0.5f)) : 1f;
         surface *= surface;

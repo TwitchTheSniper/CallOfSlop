@@ -58,8 +58,11 @@ public static partial class DesignParts
     // design carries no tanks yet, so its thrusters are unfed (EngineFuel.None) in Creative and Survival alike.
     public const float MainDriveN = 3.0e6f; // a 4 m bell
     public const float SmallDriveN = 0.8e6f; // a 2 m bell
-    public const float RcsNozzleN = 5e6f; // each of an RCS quad's four nozzles (the Heavy RCS: its scale squared more)
-    public const float MainDriveBell = 3.4f, SmallDriveBell = 1.8f; // m from the skin to a bell's mouth (PieceKinds' drawings)
+    public const float LiftDriveN = 3.0e6f; // a lift drive's short 3 m bell on the belly: New Horizon's four lift its 333 t at the game's 18 m/s2 twice over
+    // Each of an RCS quad's four nozzles (the Heavy RCS: its scale squared more): 5% of a main drive (Karl, 2026-11-29: ships to feel their mass; at 5 MN
+    // each, more than a main drive, a ship hovered, braked and turned on its RCS and never had to turn its drive to stop).
+    public const float RcsNozzleN = 0.15e6f;
+    public const float MainDriveBell = 3.4f, SmallDriveBell = 1.8f, LiftDriveBell = 1.4f; // m from the skin to a bell's mouth (PieceKinds' drawings)
     public const float NozzleShare = 0.04f; // of an RCS quad's mass, each nozzle's part
     public const float SeatKg = 80f, FlightKg = 50f; // a seat with its console; the flight computer
 

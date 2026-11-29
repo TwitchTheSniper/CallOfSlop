@@ -102,6 +102,7 @@ public static partial class DesignParts
     {
         k.Piece("Main drive", Drive);
         k.Piece("Small drive", Drive);
+        k.Piece("Lift drive", Drive);
         k.Piece("RCS quad", Rcs);
         k.Piece("Heavy RCS", Rcs);
         k.Piece(DesignSeats.Kind, Seat);
@@ -279,12 +280,17 @@ public static partial class DesignParts
     private static void Drive(in PieceAt a)
     {
         var (p, e, s) = (a.P, a.E, a.S);
-        var main = p.Kind == "Main drive";
+        var (bell, force, mouth) = p.Kind switch
+        {
+            "Main drive" => (MainDriveBell, MainDriveN, 2.0f),
+            "Lift drive" => (LiftDriveBell, LiftDriveN, 1.5f),
+            _ => (SmallDriveBell, SmallDriveN, 1.0f),
+        };
         e.Fn = "thrust";
         e.Exhaust = Vector3.Normalize(a.Y);
-        e.ThrustAt = a.O + a.Y * ((main ? MainDriveBell : SmallDriveBell) * s);
-        e.Force = (main ? MainDriveN : SmallDriveN) * s * s;
-        e.Mouth = (main ? 2.0f : 1.0f) * s; // (the bell's mouth in PieceKinds' drawing)
+        e.ThrustAt = a.O + a.Y * (bell * s);
+        e.Force = force * s * s;
+        e.Mouth = mouth * s; // (the bell's mouth in PieceKinds' drawing)
     }
 
     /// <summary>An RCS quad gets an element for each of its four nozzles, welded to it.</summary>

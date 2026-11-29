@@ -188,6 +188,10 @@ public static class DesignTemplates
         At("RCS quad", 44.5, 1, 6.0, mirror: true);
         Keel("Landing leg", 18.2, 0.08, mirror: true);
         Keel("Landing leg", 35.4, 0.08, mirror: true);
+        // Its lift drives (Karl, 2026-11-29): two mirrored pairs on the belly, under the airlock and the armoury and under Engineering, either side of
+        // its centre of mass, so their throttles alone hold it level (on the keel line alone it had no roll but the RCS's, and rolled over).
+        Keel("Lift drive", 10, 0.12, mirror: true);
+        Keel("Lift drive", 38, 0.12, mirror: true);
         At("Cargo hatch", 21, -1, 1.5);
         Keel("Docking collar", 29);
         Keel("Boarding hatch", 14);
