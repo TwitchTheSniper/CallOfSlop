@@ -293,7 +293,7 @@ public static partial class DesignParts
     }
 
     /// <summary>What a piece kind's work (<see cref="KindTable.Piece"/>) is handed: the piece, its copy's element and index, its copy's place, the list.</summary>
-    private readonly record struct PieceAt(Piece P, Element E, int At, DesignScene.Place W, List<Element> Els)
+    private readonly record struct PieceAt(Piece P, Element E, int At, DesignScene.Place W, List<Element> Els, double Trunk = double.NaN)
     {
         public float S => (float)P.Size;
         public Vector3 O => V(W.O) - V(W.Y) * (float)P.Recess; // (its foot on the skin, past its recess)
