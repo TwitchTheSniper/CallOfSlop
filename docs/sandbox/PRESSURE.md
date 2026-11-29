@@ -44,14 +44,16 @@ rebuild wakes it. A step costs 3-6 us on the Zero Day copies and allocates nothi
   With the stock gone the rooms keep what they hold.
 - **Doors.** F on a door across more than 0.05 atm doesn't open it: with the life support it cycles (the thinner side is filled to match,
   or a door out pumps its compartment down into the stock, then the door opens), else it says why. A door out of a compartment group over
-  60 m3 isn't cycled (it would pump the room down: go through an airlock). F again within 4 s forces any door open.
+  60 m3 isn't cycled (it would pump the room down: go through an airlock). F again within 4 s forces any door open. Crew never force a
+  door (`ConstructDoors.Use(..., mayForce: false)`): they start its cycle or wait. Climbing a ladder opens its lids by the same rule.
 - **Bulkheads.** A compartment losing air straight out of the ship faster than 0.005 atm/s (a hole, a shattered window, a door forced
   open; not its meshes' own leak, not air moving between rooms) shuts every door of it that is open and wasn't forced in the last 15 s,
   and everyone aboard is told (`RoomAir.Alarm`). They need nothing of the life support.
 - **Breath.** Aboard a design you breathe the compartment at your eye: at 0.3 atm or more with the unit working (`ShipRooms.Breathable`,
   `Game.OnShipAir`); outside every compartment, or in a vented one, you breathe what is outside the ship. The vitals panel has a ROOM row
   with its pressure. Crew members (a body, or at their station's seat) hold their breath and choke as a player does unless their body wears
-  a suit (`Game.ShipRoomsTick`). Ships with no rooms keep the whole-ship rule.
+  a suit (`Game.ShipRoomsTick`); on a ship with no Life Support Unit fitted at all they don't (they came for it suited). Ships with no
+  rooms keep the whole-ship rule.
 - **The wire.** `CBodyKind.Air` (protocol 503): u16 body, u8 count, u16 each compartment's pressure (1/40000 atm), when one moved past
   0.002 atm and every 2 s. Clients don't step the air.
 
@@ -62,6 +64,9 @@ rays' verdict and a trial of them (glass taken out, each room with a window out 
 rooms hold), a door out opened against the pressure (cycled, refused, then forced), the biggest room's shell holed (its bulkheads shut,
 the rest hold), patched and refilled through a door, the step's cost and the wire. `--ops` with `placeInside` lines adds a "Life support
 unit" and "Oxygen tanks" to a design that has none.
+
+A design body saved before protocol 503 lacks the new door leaves: those ways count as open and its rooms beside them vent (old saves
+needn't load, Karl 2026-11-22: spawn the design again).
 
 Not yet: oxygen apart from pressure (a room's air never goes stale while its unit works), heat, the designer page showing compartments,
 a power draw for the unit, and far ships turned into records (they step every 5 s).
