@@ -199,7 +199,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
         [
             .. new[] { 1, -1 }.SelectMany(s => new[]
             {
-                // (7 m further south since the press lanes, 2026-11-29, and its run into its own press: ZeroDayWorks2.PressLanes.cs)
+                // (9 m further south since the press lanes, 2026-11-29, and its run into its own press: ZeroDayWorks2.PressLanes.cs)
                 $$"""{"t": "lab", "id": "extruder", "w": 2, "l": 2, "x": {{s * 62}}, "z": {{LaneExtZ}}, "rot": 2, "mirror": false}""",
                 $$"""{"t": "part", "name": "Materials Bin", "x": {{s * 62}}, "z": {{LaneBinZ}}, "rot": 0}""",
                 $$"""{"t": "part", "name": "Line Console", "x": {{(s > 0 ? 66 : -58)}}, "z": {{LaneBinZ}}, "rot": 0}""",

@@ -11,7 +11,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// press waited for queued behind the blanks it held up. Most of the frigate's pressed parts are one press of one blank
 /// (/mnt/project-files/works2/press-stages.md), so each Extruder now has a lane of its own, and no blank passes through another press's bed:
 /// <list type="bullet">
-/// <item><b>Two lane presses</b> south of the pad's row: each blank Extruder (moved 7 m south, its bin and console with it) rolls into
+/// <item><b>Two lane presses</b> south of the pad's row: each blank Extruder (moved 9 m south, its bin and console with it) rolls into
 /// its own press, the Plate press (3 columns) from the outer one and the Housing press (4 columns, 3.6 m daylight for a Drive Core M)
 /// from the inner one, and each press's out run meets a Turntable Tile on one row to the 12 m pad by the main station. Each has a die
 /// arm (a Line Arm and a Die Wall), so either makes any one-press part, its Buttons and Switches too (laminate blanks: both Extruders
@@ -29,14 +29,14 @@ public sealed partial class ZeroDayWorks2
 {
     // Layout |x| of the lanes; the lane presses' middle (layout z), the kit presses' (layout z), the rows (layout z).
     private const float LaneOuter = 61, LaneInner = 53;
-    private const float LaneExtZ = 46, LaneBinZ = 51; // (the blank Extruders and their bins and consoles: 7 m south of where they stood)
-    private const float LanePressZ = 37, LaneRowZ = 31; // (beds on layout z 35 to 39; in-tiles 41 and 43; out-tiles 33; the row 31, into the pad at |x| 23)
+    private const float LaneExtZ = 48, LaneBinZ = 53; // (the blank Extruders and their bins and consoles: 9 m south of where they stood)
+    private const float LanePressZ = 39, LaneRowZ = 31; // (beds on layout z 37 to 41; in-tiles 43 and 45; out-tiles 33 and 35; the row 31, into the pad at |x| 23)
     private const float KitPressZ = 24, KitRowZ = ElecRowZ; // (beds on layout z 22 to 26; the electronics row, 18)
 
     /// <summary>The kit presses' lanes, layout |x| by side: the Board press's and the Servo press's (west the Board press inner, east outer, so its arm stands clear of the other's lid).</summary>
-    private static float BoardLane(int s) => s < 0 ? 40 : 50;
+    private static float BoardLane(int s) => s < 0 ? 32 : 56;
 
-    private static float ServoLane(int s) => s < 0 ? 50 : 40;
+    private static float ServoLane(int s) => s < 0 ? 48 : 40;
 
     /// <summary>Was this layout item one of the old press row's (its presses, turntables, tiles and Die Racks)? The lanes replace them.</summary>
     private static bool LaneRetired(JsonElement e)
@@ -79,7 +79,8 @@ public sealed partial class ZeroDayWorks2
         {
             l.Add(Tile(x, LanePressZ + 6, 2)); // (the run from the Extruder's Run-out Table into the bed: two tiles, the Core clear of the table's end)
             l.Add(Tile(x, LanePressZ + 4, 2));
-            l.Add(Tile(x, LanePressZ - 4, 2)); // (the bed's out run, into the row's turntable)
+            l.Add(Tile(x, LanePressZ - 4, 2)); // (the bed's out run, into the row's turntable: two tiles, so it holds a 5.65 m Leg Pod Housing XL whole)
+            l.Add(Tile(x, LanePressZ - 6, 2));
         }
         l.Add(Tile(LaneOuter, LaneRowZ, inward, swivel: true));
         for (var x = LaneOuter - 2; x > LaneInner; x -= 2)
@@ -136,8 +137,8 @@ public sealed partial class ZeroDayWorks2
                 // The die arms (layout |x|, z): west the gap arm serves the Plate press and the inner one the Housing press; east the Core
                 // of each stands at its outer column, so the gap arm serves the Housing press and an outer one the Plate press.
                 var arms = s < 0
-                    ? new[] { (58f, 45f), (47.5f, 44f), (BoardLane(s) - 5, 26f) }
-                    : new[] { (58f, 45f), (66f, 44.5f), (BoardLane(s) + 5, 25.5f) };
+                    ? new[] { (58f, 47f), (47.5f, 46f), (BoardLane(s) - 5.5f, 25.5f) }
+                    : new[] { (58f, 47f), (66f, 46.5f), (BoardLane(s) + 5, 25.5f) };
                 foreach (var (ax, az) in arms)
                 {
                     var at = P(s, ax, -az);

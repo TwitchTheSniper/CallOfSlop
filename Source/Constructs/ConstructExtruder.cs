@@ -72,7 +72,7 @@ public static partial class ConstructExtruder
     }
 
     /// <summary>
-    /// Do chutes from bins holding two materials feed this Extruder? Then it takes only a run's need even with one material queued: Works II's
+    /// Do chutes from bins holding two materials (or one still empty) feed this Extruder? Then it takes only a run's need even with one material queued: Works II's
     /// electronics Extruder (copper, laminate and bronze bins) filled its 600-unit chamber with bronze for one 15 x 15 x 5 cm order, the
     /// bronze bin filled again behind it, so nothing could be handed back and its laminate orders waited the whole run (2026-11-29).
     /// Allocates nothing.
@@ -84,8 +84,10 @@ public static partial class ConstructExtruder
         {
             ref var r = ref c.Routes[k];
             if (r.Type != RouteType.Chute || r.To != part || r.Source >= c.PartCount || r.Source == part || c.DefOf(r.Source) is not { IsBin: true, Role: PartRole.Storage }
-                || world.StoreOf(c, r.Source) is not { Amount: > 0 } src)
+                || world.StoreOf(c, r.Source) is not { } src)
                 continue;
+            if (src.Amount <= 0)
+                return true; // (an empty bin may fill with another material: Works II's lane Extruders, chuted from a steel bin and a laminate bin still empty, filled to OrderFill with steel and could hand none of it back to their 600-unit bin when a laminate Button came, 2026-11-29)
             if (first != 0 && src.Material != first)
                 return true; // (bins of two materials: two bins of one, a line's steel, still fill it to OrderFill)
             first = src.Material;
@@ -132,7 +134,8 @@ public static partial class ConstructExtruder
     /// order's material next (<see cref="ChuteRoom"/>): one Extruder fed copper and laminate by two chutes makes both in turn (Zero Day Works
     /// II's electronics Extruders, 2026-11-28). Its chutes bring only a run's need while another material waits (<see cref="RunNeed"/>), so
     /// what is left is a few units of the steps' rounding: purged, with a log line, when no bin has room (<see cref="PurgeUnits"/>), and only
-    /// on an Extruder chuted from bins. False: it still holds the old material.
+    /// on an Extruder chuted from bins. A bin with no room passes it on up the chute that fills it (a silo: Works II's lane bins hold 600
+    /// units, topped up from the steel silos, under an Extruder holding 1,300 after a run, 2026-11-29). False: it still holds the old material.
     /// </summary>
     private static bool HandBack(ConstructWorld world, Construct c, int part, CStore st)
     {
@@ -144,16 +147,95 @@ public static partial class ConstructExtruder
                 || world.StoreOf(c, r.Source) is not { } src)
                 continue;
             chuted = true;
-            if (src.Amount <= 0 || src.Material != st.Material)
+            if (src.Amount <= 0 ? !FedWith(world, c, r.Source, st.Material) : src.Material != st.Material)
                 continue;
             var put = world.Deposit(c, r.Source, st.Amount, st.Material);
             if (put > 0)
                 world.Withdraw(c, part, put);
+            for (var f = 0; f < c.RouteCount && st.Amount > 0; f++) // (a full bin: on up the chute that fills it, to the store it comes from)
+            {
+                ref var up = ref c.Routes[f];
+                if (up.Type != RouteType.Chute || up.To != r.Source || up.Source >= c.PartCount || up.Source == r.Source || up.Source == part
+                    || world.StoreOf(c, up.Source) is not { Amount: > 0 } feed || feed.Material != st.Material)
+                    continue;
+                var back = world.Deposit(c, up.Source, st.Amount, st.Material);
+                if (back > 0)
+                    world.Withdraw(c, part, back);
+            }
         }
         if (st.Amount > 0 && (!chuted || st.Amount > PurgeUnits))
             return false;
         if (st.Amount > 0)
             Purge(world, c, part, st);
+        st.JobAmount = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// Is empty bin <paramref name="bin"/> one of <paramref name="material"/>: a chute into it comes from a store holding it? An empty bin
+    /// an Extruder drew dry is its own material's bin when its feed says so (Zero Day Works II's lane Extruders, 2026-11-29, drew their
+    /// steel bins dry and could never hand their steel back for a laminate order). Allocates nothing.
+    /// </summary>
+    private static bool FedWith(ConstructWorld world, Construct c, int bin, byte material)
+    {
+        for (var k = 0; k < c.RouteCount; k++)
+        {
+            ref var r = ref c.Routes[k];
+            if (r.Type == RouteType.Chute && r.To == bin && r.Source < c.PartCount && r.Source != bin
+                && world.StoreOf(c, r.Source) is { Amount: > 0 } src && src.Material == material)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// An Extruder whose head order wants another material than it holds, and whose chuted bins of what it holds have no room for it back
+    /// (<see cref="HandBack"/>), works first a later queued piece order in the material it holds: true when one moved to the head. Zero Day
+    /// Works II's lane Extruders (2026-11-29) held 2,000 steel under a laminate Button blank with their steel bin full, and stood for good.
+    /// </summary>
+    private static bool HeldFirst(ConstructWorld world, Construct c, int part, CStore st)
+    {
+        if (c.Parts[part].Orders is not { Bill: false, Count: > 1 } q)
+            return false;
+        var most = MaxLengthCm(c, part);
+        for (var k = 1; k < q.Count; k++)
+        {
+            if (!q.Items[k].IsPiece || q.Items[k].Key.Material != st.Material || q.Items[k].Key.L > most)
+                continue;
+            var o = q.Items[k];
+            Array.Copy(q.Items, 0, q.Items, 1, k);
+            q.Items[0] = o;
+            world.OrdersChanged(c);
+            Console.WriteLine($"[extruder] body {c.Id} part {part}: takes a {RecyclingTable.Current.NameOf(st.Material)} order first: its head order's material can't go back to a full bin");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Server ticks an Extruder waits, holding a material no queued order takes and no chuted bin has room for, before it dumps it (<see cref="Dumped"/>).</summary>
+    private const uint DumpWait = 30 * World.TickRate;
+
+    /// <summary>
+    /// An Extruder on orders and chuted from bins that holds a material no queued order takes, when no bin it is chuted from (nor the store
+    /// that fills that bin) has room for it back, dumps it after <see cref="DumpWait"/>, with a log line: else it stood for good (Zero Day
+    /// Works II's lane Extruders, 2026-11-29: 800 to 2,000 steel left over a run of blanks when the chains moved orders elsewhere, under a
+    /// laminate Button order, their 600-unit steel bins and the silos behind them full). True when it went.
+    /// </summary>
+    private static bool Dumped(ConstructWorld world, Construct c, int part, CStore st)
+    {
+        var now = Math.Max(1u, MoverPhysics.Clock);
+        if (st.ShortAt == 0 || now - st.ShortAt > DumpWait * 2) // (a stale mark from a wait long ago starts the wait again)
+        {
+            st.ShortAt = now;
+            return false;
+        }
+        if (now - st.ShortAt < DumpWait)
+            return false;
+        st.ShortAt = 0;
+        if (!ChutedWith(world, c, part, c.Parts[part].Orders!.Head.Key.Material))
+            return false; // (its head's material never comes: keep what it holds, the order's refusal says why)
+        Console.WriteLine($"[extruder] body {c.Id} part {part}: dumped {st.Amount} {RecyclingTable.Current.NameOf(st.Material)} that no order takes and no chuted bin has room for, to change material");
+        world.Withdraw(c, part, st.Amount);
         st.JobAmount = 0;
         return true;
     }
@@ -556,7 +638,7 @@ public static partial class ConstructExtruder
             if (st.Amount <= 0)
                 return ExtrudeStall.NoMaterial;
             if (order && st.Material != head.Key.Material)
-                return HandBack(world, c, part, st) ? ExtrudeStall.NoMaterial : ExtrudeStall.OrderMaterial;
+                return HandBack(world, c, part, st) || HeldFirst(world, c, part, st) || Dumped(world, c, part, st) ? ExtrudeStall.NoMaterial : ExtrudeStall.OrderMaterial;
             if (order && head.Key.L > MaxLengthCm(c, part))
                 return ExtrudeStall.OrderTooLong; // (longer than it makes now: its Run-out Tables gone since it was queued)
             if (ExtrusionTable.Current.Find(st.Material) == null)
