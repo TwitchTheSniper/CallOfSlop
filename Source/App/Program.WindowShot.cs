@@ -55,6 +55,7 @@ public static unsafe partial class Program
     private static long _wsWaitSince, _wsLiftSince, _wsSetDownSince; // (Stopwatch stamps: the wait's start, a polling verb's first look, the blueprint's order)
     private static long _wsJoinSeen; // (lifter stand others: when a joined player was first seen)
     private static double _wsStart;
+    private static int _wsPlayWait; // (frames waited for play: the first frames after the start load and compile for half a minute and more under xvfb's software GL)
     private static int _wsAwait; // frames a "station await" has waited
     private static readonly Queue<string> _wsQueue = new();
     private static readonly List<string> _wsSaved = [];
@@ -197,6 +198,7 @@ public static unsafe partial class Program
                     return;
                 }
                 _wsStart = now;
+                _wsPlayWait = 0;
                 _wsStep = 1;
                 return;
             case 1: // wait for play
@@ -254,7 +256,7 @@ public static unsafe partial class Program
                     _wsStep = 2;
                     _wsWait = 0;
                 }
-                else if (now - _wsStart > (_wsNet.StartsWith("join:", StringComparison.OrdinalIgnoreCase) ? 180 : 40)) // (a joined client waits out the host's own start-up: two windows loading at once take a minute and more on the Windows PC)
+                else if (++_wsPlayWait > 120 && now - _wsStart > (_wsNet.StartsWith("join:", StringComparison.OrdinalIgnoreCase) ? 180 : 40)) // (a joined client waits out the host's own start-up: two windows loading at once take a minute and more on the Windows PC; and 120 frames at least, since one slow first frame on the cloud box's software GL took the whole 40 s)
                     WsFail($"the world didn't reach play (phase {g.Phase}, alive {g.Local?.Alive}, menu {Ui.MenuOpen}{(g.Disconnected ? $", {g.Status}" : "")})");
                 return;
             case 2: // the blueprint down, then the camera
