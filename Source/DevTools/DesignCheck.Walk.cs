@@ -216,7 +216,8 @@ public static partial class DesignCheck
                             // (inside the room as built: a room out to the hull reaches past its box to the skin, Outer; found 2026-11-29 on Karl's
                             // cockpit-window Zero Day, where the way round a lift's well on the skin's side was refused as outside the box)
                             var wp = oc + side * sg * clear;
-                            if (wp.X - shift.X > ob[0] + 0.35 && wp.X - shift.X < ob[1] - 0.35 && wp.Y - shift.Z > ob[4] + 0.35 && wp.Y - shift.Z < ob[5] - 0.35)
+                            var (ex0, ex1) = room.ToHull ? DesignScene.Edges(d, room, wp.Y - shift.Z, 0.05) : (bx[0], bx[1]); // (the floor's own edges at the feet)
+                            if (wp.X - shift.X > ex0 + 0.35 && wp.X - shift.X < ex1 - 0.35 && wp.Y - shift.Z > ob[4] + 0.35 && wp.Y - shift.Z < ob[5] - 0.35)
                             {
                                 legs.Add(new Vector3(wp.X - dir2.X * clear, floor + shift.Y, wp.Y - dir2.Y * clear));
                                 legs.Add(new Vector3(wp.X + dir2.X * clear, floor + shift.Y, wp.Y + dir2.Y * clear));

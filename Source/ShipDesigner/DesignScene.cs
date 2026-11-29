@@ -990,7 +990,7 @@ public static partial class DesignScene
                         var sAt = lo + (hi - lo) * t;
                         if (placed is null || Untouched(d, placed)) // (where the designer put it: off a riser's well, which a person can't step past to the doorway)
                             sAt = OffRisers(d, a.Deck, alongZ, wall, lo, hi, sAt, dw / 2);
-                        else if (!Clears(d, a.Deck, alongZ, wall, sAt, dw / 2))
+                        if (!Clears(d, a.Deck, alongZ, wall, sAt, dw / 2)) // (slid there by the player, or no clear place on its wall)
                             c.Issues.Add(new("warn", $"The door between {Name(a)} and {Name(b)} opens beside a {(d.Risers.FirstOrDefault(k => OnDeck(d, k, a.Deck))?.Kind ?? "riser").ToLowerInvariant()}'s well: slide it along its wall", $"room:{a.Id}"));
                         door = At(sAt, 0);
                         if (placed is not null) // (its own width and height: the clearance is 10 cm either side of the leaf)
@@ -1468,7 +1468,7 @@ public static partial class DesignScene
                 foot = di;
         foreach (var r in d.Rooms)
         {
-            if (r.Deck == foot || !OnDeck(d, k, r.Deck) || k.X - hx < r.X0 - 0.01 || k.X + hx > r.X1 + 0.01 || k.Z - hz < r.Z0 - 0.01 || k.Z + hz > r.Z1 + 0.01)
+            if (r.Deck == foot || r.Kind == "Shaft" || !OnDeck(d, k, r.Deck) || k.X - hx < r.X0 - 0.01 || k.X + hx > r.X1 + 0.01 || k.Z - hz < r.Z0 - 0.01 || k.Z + hz > r.Z1 + 0.01)
                 continue;
             var (x0, x1) = r.ToHull ? Edges(d, r, k.Z, 1.0) : (r.X0, r.X1);
             double t = r.WallThick, left = k.X - gx - x0 - t, right = x1 - t - (k.X + gx), fore = k.Z - gz - r.Z0 - t, aft = r.Z1 - t - (k.Z + gz);
