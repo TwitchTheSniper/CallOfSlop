@@ -31,6 +31,9 @@ public static class RideCheck
         HeldOnly = args.Any(a => a.Equals("--held", StringComparison.OrdinalIgnoreCase));
         LooseOnly = args.Any(a => a.Equals("--loose", StringComparison.OrdinalIgnoreCase));
         LooseMany = int.Parse(Arg("--loose-many", "0"));
+        ConstructFrames.LocalSolve = !args.Any(a => a.Equals("--world-solve", StringComparison.OrdinalIgnoreCase)); // (posed ships' riders stepped in the world, as before the local solve)
+        Offset = float.Parse(Arg("--offset", "0"), System.Globalization.CultureInfo.InvariantCulture); // (metres out along x: the floats' grain there, 30000 for Caledon's orbits)
+        Trace = args.Any(a => a.Equals("--trace", StringComparison.OrdinalIgnoreCase));
         if (LooseOnly)
         {
             LooseSpeeds = Arg("--speeds", args.Any(a => a.Equals("--speed", StringComparison.OrdinalIgnoreCase)) ? Arg("--speed", "10") : "0,60,120,200")
@@ -61,7 +64,7 @@ public static class RideCheck
         for (var j = 0; j < c.JointCount; j++)
             frees += c.Joints[j].Freeform ? 1 : 0;
         Console.WriteLine($"{name}: {c.PartCount} parts, {c.JointCount} joints ({frees} freeform), bounds {c.LocalMin} .. {c.LocalMax}");
-        Pose(w, c, c.Pos + new Vector3(0, 30f, 0), c.Rot, Vector3.Zero, Vector3.Zero);
+        Pose(w, c, c.Pos + new Vector3(Offset, 30f, 0), c.Rot, Vector3.Zero, Vector3.Zero);
         var found = Spots(c, maxSpots);
         found.AddRange(Spots(c, 4, joints: true));
         Console.WriteLine($"  {found.Count} standing spots");
@@ -433,6 +436,8 @@ public static class RideCheck
     private static bool HeldOnly, LooseOnly;
     private static float[] LooseSpeeds = [0, 60, 120, 200];
     private static int LooseMany;
+    private static float Offset;
+    private static bool Trace;
 
     /// <summary>What carries the loose bodies of a posed ship (one out of the bubble) once it is posed: the game's own pass for them (GameSpace.cs).</summary>
     private static void CarryPosed(ConstructWorld w) => ConstructFrames.After(w, posed: true);
@@ -510,6 +515,10 @@ public static class RideCheck
         var v = speed;
         var prevDrawn = Vector3.Zero;
         var lost = "";
+        var localMost = 0;
+        var awakeSum = 0L;
+        (ConstructFrames.MarkMs, ConstructFrames.StepMs) = (0, 0);
+        Array.Clear(ConstructPhysics.PartMs);
         for (var t = 0; t < 660; t++)
         {
             var ph = t < 180 ? 0 : t < 420 ? 1 : t < 540 ? 2 : 3;
@@ -540,6 +549,16 @@ public static class RideCheck
                 msMax = Math.Max(msMax, ms);
             }
             asleep[ph] += rest.Asleep ? 1 : 0;
+            localMost = Math.Max(localMost, ConstructFrames.LastLocalRiders);
+            foreach (var b in extra)
+                awakeSum += b.Asleep ? 0 : 1;
+            if (Trace && t % 15 == 0 && extra.Count > 0)
+            {
+                var top = extra.OrderByDescending(b => b.FrameVel.LengthSquared()).First();
+                Console.WriteLine(FormattableString.Invariant($"    t{t} extras awake {extra.Count(b => !b.Asleep)}, framed {extra.Count(b => b.Frame == c.Id)}, fastest {top.FrameVel.Length():0.000} m/s spin {top.FrameSpin.Length():0.000} at {L(top).X:0.00},{L(top).Y:0.00},{L(top).Z:0.00} sleepTicks {top.SleepTicks}"));
+            }
+            if (Trace && t % 15 == 0)
+                Console.WriteLine(FormattableString.Invariant($"    t{t} rest asleep {rest.Asleep} sleepTicks {rest.SleepTicks} fv {rest.FrameVel.Length():0.0000} spin {rest.FrameSpin.Length():0.0000} felt {rest.FrameFelt:0.00} free {rest.FrameFree.Length():0.00} turn {rest.FrameTurnPull.Length():0.00} local {ConstructFrames.LastLocalRiders} at {L(rest).X:0.000},{L(rest).Y:0.000},{L(rest).Z:0.000} retook {ConstructFrames.RetookPose}/{ConstructFrames.RetookVel}/{ConstructFrames.RetookCarry}"));
             if (w.Get(rest.Id) != rest || w.Get(thrown.Id) != thrown)
             {
                 lost = " (a block went)";
@@ -571,6 +590,8 @@ public static class RideCheck
             line.Append(FormattableString.Invariant($" {extra.Count} more: {extra.Count(b => b.Asleep)} asleep at the end, {extra.Count(b => b.Frame == c.Id)} in its frame;"));
         foreach (var b in extra)
             w.Remove(b);
+        if (posed)
+            line.Append(FormattableString.Invariant($" local solve: {localMost} riders most, mark {ConstructFrames.MarkMs / 660:0.000} ms, step {ConstructFrames.StepMs / 660:0.000} ms a tick; {awakeSum / 660.0:0.0} of the more awake a tick; physics parts {string.Join("/", ConstructPhysics.PartMs.Select(x => (x / 660).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)))};"));
         line.Append(FormattableString.Invariant($" rest block in frame {inA} (in the ship's {(rest.Frame == c.Id ? "frame" : "WORLD")}); step {msSum / 654:0.00} ms mean, {msMax:0.00} most{lost}"));
         Console.WriteLine(line.ToString());
         w.Remove(rest);

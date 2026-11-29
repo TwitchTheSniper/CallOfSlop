@@ -25,7 +25,7 @@ namespace CallOfSlop;
 /// here allocates.
 /// </para>
 /// </summary>
-public static class ConstructFrames
+public static partial class ConstructFrames
 {
     /// <summary>A body joins a frame inside its bounds padded this much (m), or this far over its top (the spawn box: a block on the ground beside a truck stays the world's).</summary>
     public const float JoinPad = ConstructRide.SpawnPad, JoinTop = ConstructRide.SpawnAbove;
@@ -126,6 +126,8 @@ public static class ConstructFrames
         c.FrameNew = false;
         c.FrameLoaded = false; // (a saved frame pose is for that frame only: a later fresh join never places by it)
         c.FrameDt = 0;
+        c.LocalSlot = 0;
+        c.FrameTurnPull = Vector3.Zero;
         if (c.FrameFarSlept)
         {
             c.FrameFarSlept = false;
@@ -357,6 +359,11 @@ public static class ConstructFrames
         }
         if (c.Dirty)
             c.Rebuild();
+        var island = c.LocalSlot > 0;
+        var (preStepPos, preStepRot) = (c.FramePos, c.FrameRot);
+        if (island)
+            TakeLocal(c, ref preStepPos, ref preStepRot); // (stepped in its frame's island: its truth is the step's, with what moved it since: ConstructFramesLocal.cs)
+        var spin0 = c.FrameW; // (the frame's spin at the last carry: its turn's change since, for the next local step)
         if ((f.SpaceAway != 0 || far && !c.FrameFarSlept) && !c.Asleep)
         {
             c.Asleep = true; // (its ship parked far out or in another system: carried there, never stepped at those floats' grain; or nobody came near it: FarFromPeople)
@@ -374,7 +381,7 @@ public static class ConstructFrames
         var frameDv = posed ? f.Vel - c.FrameVc0 : Vector3.Zero; // (a posed frame's change of velocity since the last carry)
         FreeFall(c, f, seed: posed && !c.FramePosedLast); // (the first carry as posed, out of the bubble from in it: the fall taken fresh, not smoothed from the deck's)
         c.FramePosedLast = posed;
-        var (lastPos, lastRot) = (c.FramePos, c.FrameRot);
+        var (lastPos, lastRot) = island ? (preStepPos, preStepRot) : (c.FramePos, c.FrameRot); // (a rider the island stepped has its new frame pose already)
         var stepped = dt > 0 && !c.Asleep;
         var com = c.WorldCom;
         if (stepped)
@@ -424,7 +431,13 @@ public static class ConstructFrames
             }
             c.FrameVel = c.FrameSpin = Vector3.Zero;
         }
-        else if (stepped)
+        else if (!stepped)
+        {
+            c.FrameFelt = 0; // (awake, stepped in its frame's island, ConstructFramesLocal.cs: its frame truth is the step's already)
+            if (island && posed && SpaceTimeSpeed <= 1)
+                c.FrameSpin -= Vector3.Transform(f.AngVel - spin0, fiq); // (its own spin keeps on as the frame's turn changes under it, as the world's would)
+        }
+        else
         {
             c.FrameFelt = 0; // (awake: what it feels is its motion; the measure starts again when it next sleeps)
             var v = c.Vel + frameDv; // (a posed frame's change carried; what of it is felt comes in the next step, FreeFall)
@@ -437,6 +450,7 @@ public static class ConstructFrames
         c.PrevRot = Quaternion.Normalize(f.PrevRot * lastRot);
         var grounded = c.FrameGround;
         c.FrameGround = false;
+        c.FrameTurnPull = posed && !c.Asleep && SpaceTimeSpeed <= 1 ? TurnPull(f, at, spin0) : Vector3.Zero; // (a posed frame's turn, felt in the next local step)
         Note(c, f, at);
         Pull(c, f, at, grounded);
         var local = Vector3.Transform(at - f.Pos, fiq);
