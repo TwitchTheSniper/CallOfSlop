@@ -330,7 +330,7 @@ public sealed unsafe partial class Renderer
     private void MakeDesignDepth()
     {
         const string vs = """
-            #version 410 core
+            #version 460 core
             layout(location = 0) in vec3 aPos;
             uniform mat4 uViewProj;
             uniform mat4 uBody;
@@ -342,7 +342,7 @@ public sealed unsafe partial class Renderer
             }
             """;
         const string fs = """
-            #version 410 core
+            #version 460 core
             void main() { }
             """;
         try
@@ -382,7 +382,7 @@ public sealed unsafe partial class Renderer
         try
         {
             const string vsSrc = """
-                #version 410 core
+                #version 460 core
                 layout(location = 0) in vec3 aPos;
                 layout(location = 1) in vec3 aNormal;
                 layout(location = 2) in vec4 aCol;

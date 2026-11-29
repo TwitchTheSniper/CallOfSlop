@@ -7,7 +7,7 @@ using static Brutal.OpenGlApi.OpenGl;
 namespace CallOfSlop;
 
 /// <summary>
-/// GL errors and object names. On the 4.6 path in dev builds the driver reports errors (and warnings) itself through
+/// GL errors and object names. In dev builds the driver reports errors (and warnings) itself through
 /// KHR_debug, synchronously, so a "[gl] error" log line names the call that went wrong instead of a later glGetError
 /// finding a flag someone set frames ago. <see cref="Error"/> is what the renderers' set-up and smoke lines print: the
 /// glGetError flag (still read, it's cheap and works on both paths) or, failing that, the first error the callback
@@ -29,10 +29,10 @@ public static unsafe class GlDebug
     private static readonly Dictionary<uint, int> PerId = new();
     private const int MaxPerId = 3, MaxLogged = 200, MaxTraces = 5;
 
-    /// <summary>Installs the KHR_debug callback (4.6 path, dev builds). Notifications are muted; everything else is logged.</summary>
+    /// <summary>Installs the KHR_debug callback (dev builds). Notifications are muted; everything else is logged.</summary>
     public static void Install()
     {
-        if (!RenderCaps.DebugOutput || On)
+        if (!RenderCaps.Ready || On)
             return;
         Native.glEnable((GlCapability)GL_DEBUG_OUTPUT);
         Native.glEnable((GlCapability)GL_DEBUG_OUTPUT_SYNCHRONOUS);
@@ -83,10 +83,10 @@ public static unsafe class GlDebug
         return e != 0 ? e : p;
     }
 
-    /// <summary>Names a GL object (no-op on the 4.1 path). <paramref name="kind"/>: GL_PROGRAM, GL_BUFFER, GL_VERTEX_ARRAY, GL_TEXTURE...</summary>
+    /// <summary>Names a GL object (no-op without a context). <paramref name="kind"/>: GL_PROGRAM, GL_BUFFER, GL_VERTEX_ARRAY, GL_TEXTURE...</summary>
     public static void Label(uint kind, uint id, string name)
     {
-        if (!RenderCaps.Labels || id == 0)
+        if (!RenderCaps.Ready || id == 0)
             return;
         // A name from glGen* is no object until it is first bound, and NVIDIA refuses to label it (GL_INVALID_VALUE): that
         // error sat in the pending flag until PostFx's one-off back buffer check read it and turned every post effect off for

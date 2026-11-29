@@ -20,7 +20,7 @@ public static class DecalAtlas
 
     /// <summary>
     /// The most layers a map's atlas may need: the global library (<see cref="Decals.MaxGlobal"/>, always loaded: impacts
-    /// can land anywhere) plus the pack decals that map places (<see cref="Decals.MaxPackDecalsPerMap"/>). OpenGL 4.1
+    /// can land anywhere) plus the pack decals that map places (<see cref="Decals.MaxPackDecalsPerMap"/>). OpenGL
     /// guarantees 2048 array texture layers; the renderer also asks the driver and logs if a map would go past it. Only
     /// the layers in use are allocated (64 KB each plus a third for mipmaps).
     /// </summary>

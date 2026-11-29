@@ -4,16 +4,15 @@ using static Brutal.OpenGlApi.OpenGl;
 namespace CallOfSlop;
 
 /// <summary>
-/// Per-frame instance data in one persistently mapped buffer (OpenGL 4.4 glBufferStorage, the 4.6 path's
-/// <see cref="RenderCaps.PersistentBuffers"/> experiment, docs/render/OPENGL46.md). The buffer is split into three
+/// Per-frame instance data in one persistently mapped buffer (OpenGL 4.4 glBufferStorage: the particles' births,
+/// and the box batch under the <see cref="RenderCaps.PersistentBuffers"/> experiment, docs/render/OPENGL46.md). The buffer is split into three
 /// frame segments; a frame writes into its own segment straight through the mapped pointer and draws with a base
 /// instance (glDraw*BaseInstance) pointing at what it wrote, so nothing is orphaned or copied by the driver. Before a
 /// segment is reused (three frames later) its fence is waited on, which in practice never blocks. Made with DSA
-/// (glCreateBuffers / glNamedBufferStorage) when the context has it.
+/// (glCreateBuffers / glNamedBufferStorage).
 ///
 /// The VAO that reads the ring points at offset 0; when the ring has to grow it is made again and
 /// <see cref="Generation"/> changes, so the owner points its VAO at the new <see cref="Buffer"/>.
-/// The 4.1 path never makes one.
 /// </summary>
 public sealed unsafe class StreamRing : IDisposable
 {
@@ -103,19 +102,9 @@ public sealed unsafe class StreamRing : IDisposable
         var size = (nint)((long)segCap * Segments * _stride);
         var flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
         GlBuffer b;
-        if (RenderCaps.Dsa)
-        {
-            Native.glCreateBuffers(1, &b);
-            Native.glNamedBufferStorage(b, size, null, flags);
-            _ptr = (byte*)Native.glMapNamedBufferRange(b, 0, size, flags);
-        }
-        else
-        {
-            b = GenBuffer();
-            Native.glBindBuffer(GL_ARRAY_BUFFER, b);
-            Native.glBufferStorage(GL_ARRAY_BUFFER, size, null, flags);
-            _ptr = (byte*)Native.glMapBufferRange(GL_ARRAY_BUFFER, 0, size, flags);
-        }
+        Native.glCreateBuffers(1, &b);
+        Native.glNamedBufferStorage(b, size, null, flags);
+        _ptr = (byte*)Native.glMapNamedBufferRange(b, 0, size, flags);
         _buffer = b;
         if (_ptr == null)
             throw new InvalidOperationException($"could not map the {_label} ring");
@@ -158,13 +147,7 @@ public sealed unsafe class StreamRing : IDisposable
         if (_buffer.Id != 0)
         {
             var b = _buffer;
-            if (RenderCaps.Dsa)
-                Native.glUnmapNamedBuffer(b);
-            else
-            {
-                Native.glBindBuffer(GL_ARRAY_BUFFER, b);
-                Native.glUnmapBuffer(GL_ARRAY_BUFFER);
-            }
+            Native.glUnmapNamedBuffer(b);
             Native.glDeleteBuffers(1, &b);
             _buffer = default;
         }

@@ -14,7 +14,7 @@ public readonly record struct TileBox(Matrix4x4 Model, Vector3 Color, ushort Sha
 /// part, every blueprint (built, as the server would build it) and every tool model, drawn from its boxes at a 3/4 view
 /// with the default light into square tiles of a texture atlas (pages of <see cref="PageSize"/> pixels, <see cref="Tile"/>
 /// pixels a tile). A tile is drawn at twice its size into a small offscreen framebuffer and blitted down into its page
-/// (smooth edges), the same on the GL 4.1 and 4.6 paths (plain framebuffer objects and blits, nothing newer).
+/// (smooth edges) (plain framebuffer objects and blits).
 /// <para>
 /// The atlas is made once and kept: <see cref="Want"/> (the open window calls it) starts it, and <see cref="Pump"/>, at
 /// the start of a frame before the scene, draws a few tiles each frame (a time budget, so opening the window never hitches

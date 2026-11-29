@@ -9,10 +9,9 @@ namespace CallOfSlop;
 /// Each rig (<see cref="CrowdRig"/>) is its boxes' cubes in one vertex buffer (each vertex knows its box), and its walk
 /// cycle a float texture; per instance 16 bytes (<see cref="CrowdInstance"/>: position, yaw, walk phase, brightness,
 /// the debug tint, held). The vertex shader reads the box's transform for the frame (texelFetch) and places it; the
-/// fragment shader is the box shader's own (sun, sky, baked lighting, fog). Both GL paths: the 4.1 path uploads each
-/// level's stripes by orphaning and <c>glBufferSubData</c>; on the 4.6 path with the <c>persistent</c> experiment they
-/// are copied into a persistently mapped ring (<see cref="StreamRing"/>) and drawn with a base instance. No compute, no
-/// indirect draws (Mac). Texture unit <see cref="CrowdAnimUnit"/> while it draws.
+/// fragment shader is the box shader's own (sun, sky, baked lighting, fog). Each level's stripes are
+/// uploaded by orphaning and <c>glBufferSubData</c>, or with the <c>persistent</c> experiment copied into a persistently
+/// mapped ring (<see cref="StreamRing"/>) and drawn with a base instance. Texture unit <see cref="CrowdAnimUnit"/> while it draws.
 /// </summary>
 public sealed unsafe partial class Renderer
 {
@@ -81,7 +80,7 @@ public sealed unsafe partial class Renderer
             var first = 0;
             if (ring != null)
             {
-                // The 4.6 path: every stripe copied into this frame's segment of the mapped ring, drawn from its base.
+                // The persistent experiment: every stripe copied into this frame's segment of the mapped ring, drawn from its base.
                 var dst = (byte*)ring.Reserve(n, out first);
                 foreach (var st in inst.Stripes)
                 {
@@ -138,7 +137,7 @@ public sealed unsafe partial class Renderer
 
     /// <summary>The crowd's vertex shader: a rig box placed for the instance's frame of the walk cycle.</summary>
     private const string CrowdVertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in float aBox;

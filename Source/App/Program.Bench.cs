@@ -73,7 +73,7 @@ public static partial class Program
             outArgs.AddRange(["--blueprint", bp]); // (a spots file about one build: tools/bench/factory.json)
         if ((string?)spec["start"] is { Length: > 0 } start)
             outArgs.AddRange(["--start", start]);
-        // Everything else the caller gave (--save-dir, --gl41 ...), past the bench's own flags.
+        // Everything else the caller gave (--save-dir, --gl-no= ...), past the bench's own flags.
         PerfBench.TraceFrame = args.Any(a => a.Equals("--trace-frame", StringComparison.OrdinalIgnoreCase));
         PerfBench.TraceTicksMs = double.TryParse(Val("--trace-ticks"), NumberStyles.Float, CultureInfo.InvariantCulture, out var tt) ? tt : 0;
         var own = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "--out", "--frames", "--settle", "--size", "--trace-ticks" }; // (each takes a value)

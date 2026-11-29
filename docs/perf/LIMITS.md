@@ -274,7 +274,7 @@ removed them all, then 0.04 ms. The client applied every band (49 ops), at worst
 Before the crater waited for the front, digging it under the hulls woke them all onto dug ground every tick: 6 to 9 ms
 ticks for half a second. A blast with nothing to walk costs a hundredth of a millisecond a tick. Frames: under llvmpipe
 the effect's particles cost nothing measurable beside the 100 ms frames; its births are 0 bytes (the pool's), checked on
-the 4.6 and 4.1 paths.
+the 4.6 and the old 4.1 paths.
 
 ## Free bodies on rails (`ConstructRails.cs`, 2026-11-22)
 

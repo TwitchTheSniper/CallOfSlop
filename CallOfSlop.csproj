@@ -16,7 +16,7 @@
   <ItemGroup>
     <!-- Windowing + input -->
     <PackageReference Include="Ahwoo.BRUTAL.Glfw" Version="2026.10.5" />
-    <!-- Rendering (OpenGL 4.1 core via GLAD) -->
+    <!-- Rendering (OpenGL 4.6 core via GLAD) -->
     <PackageReference Include="Ahwoo.BRUTAL.OpenGl" Version="2026.10.2" />
     <!-- Networking -->
     <PackageReference Include="Ahwoo.BRUTAL.RakNet" Version="2026.10.3" />

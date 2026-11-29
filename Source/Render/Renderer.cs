@@ -13,7 +13,7 @@ namespace CallOfSlop;
 public sealed unsafe partial class Renderer
 {
     private const string VertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNormal;
         uniform mat4 uMVP;
@@ -46,7 +46,7 @@ public sealed unsafe partial class Renderer
     // uMode: 0 = lit, 1 = lit + world-space texture (layer uLayer of uTex), 2 = unlit (HUD, tracers, muzzle flash)
     // uLayer from Surfaces.FirstShaded up in mode 0: a shared material's row, with the box's wear in the fraction (Surfaces.Code).
     // Sun, ambient and fog come from Lighting.Glsl (shared with the foliage renderer).
-    private static readonly string FragmentSrc = "#version 410 core\n" + Lighting.Glsl + Surfaces.Glsl + """
+    private static readonly string FragmentSrc = "#version 460 core\n" + Lighting.Glsl + Surfaces.Glsl + """
 
         in vec3 vWorld;
         in vec3 vRel;
@@ -436,7 +436,7 @@ public sealed unsafe partial class Renderer
 
     public void BeginFrame(int width, int height, Vector3 clear)
     {
-        StreamRing.Frame++; // persistent instance rings move to their next segment (4.6 path)
+        StreamRing.Frame++; // persistent instance rings move to their next segment
         Viewport(0, 0, width, height);
         ViewportHeight = Math.Max(1, height);
         Native.glClearColor(clear.X, clear.Y, clear.Z, 1f);
@@ -615,7 +615,7 @@ public sealed unsafe partial class Renderer
         var src = FragmentSrc.Replace("uniform vec4 uColor;", "in vec4 vColorI;\n#define uColor vColorI")
             .Replace("uniform float uMode;", "flat in float vModeI;\n#define uMode vModeI")
             .Replace("uniform float uLayer;", "flat in float vLayerI;\n#define uLayer vLayerI");
-        return cuts ? src.Replace("#version 410 core\n", "#version 410 core\n#define CUTS\n") : src;
+        return cuts ? src.Replace("#version 460 core\n", "#version 460 core\n#define CUTS\n") : src;
     }
 
     /// <summary>Instanced draws and the boxes in them since the last read (the smoke test's zombie line).</summary>
@@ -687,7 +687,7 @@ public sealed unsafe partial class Renderer
         PerfCounters.Draw(36, count); // the perf window's counters (Source/Perf/PerfCounters.cs)
         if (RenderCaps.PersistentBuffers && Ring() is { } ring)
         {
-            // 4.6 path: straight into this frame's segment of the persistent ring, drawn from its base instance
+            // The persistent experiment: straight into this frame's segment of the persistent ring, drawn from its base instance
             // (written first: a write can grow the ring, and the VAO must point at the buffer it ended up in).
             int first;
             fixed (float* p = data)
@@ -719,7 +719,7 @@ public sealed unsafe partial class Renderer
     private int _ringGen = -1;
     private bool _ringBroken;
 
-    /// <summary>The persistent instance ring (made on first use), or null if it can't be made (then the batch takes the 4.1 path's orphaned buffer).</summary>
+    /// <summary>The persistent instance ring (made on first use), or null if it can't be made (then the batch takes the orphaned buffer).</summary>
     private StreamRing? Ring()
     {
         if (_ringBroken)
@@ -779,7 +779,7 @@ public sealed unsafe partial class Renderer
         try
         {
             const string vsSrc = """
-                #version 410 core
+                #version 460 core
                 layout(location = 0) in vec3 aPos;
                 layout(location = 1) in vec3 aNormal;
                 layout(location = 2) in vec4 iM0;
@@ -938,7 +938,7 @@ public sealed unsafe partial class Renderer
         {
             if (Native.glProgramUniform4fv != null && Native.glProgramUniform1f != null && Native.glProgramUniform3f != null && Native.glProgramUniform2f != null)
             {
-                // Straight into this renderer's program, whichever program is bound (GL 4.1).
+                // Straight into this renderer's program, whichever program is bound.
                 Native.glProgramUniform4fv(_program, _locBlood, marks * 2, (float*)p);
                 Native.glProgramUniform1f(_program, _locBloodN, marks);
                 Native.glProgramUniform3f(_program, _locBloodCol, color.X, color.Y, color.Z);

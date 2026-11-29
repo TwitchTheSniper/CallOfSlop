@@ -534,7 +534,7 @@ public static partial class SelfTest
         Section("Audio mixer", CheckAudioMixer); // SelfTestAudioMixer.cs: defaults table, the baked SeabMix2 levels, identity with no audio_mix.json, old saves moving untouched levels to the new defaults, JSON round trip / unknown keys / clamping, slider isolation, mute, F8 migration, no allocations closed or metering
         Section("Text", CheckText); // SelfTestText.cs: player-visible text
         Section("Part text width", CheckPartTextWidth); // SelfTestPartTextWidth.cs: part descriptions wrap at a set width
-        Section("GL 4.6", CheckGl46); // SelfTestGl46.cs: shader preludes for the 4.6 and 4.1 paths, --gl41, the 4.1 tier keeps 4.6 features off
+        Section("GL 4.6", CheckGl46); // SelfTestGl46.cs: every shader source takes the 4.6 prelude, no 4.1 branch is left, the experiment flags
         Section("Weather", CheckWeather); // SelfTestWeather.cs: the "weather" section, the simulation, storms forming, hurricanes, landfall
         Section("Map horizons", CheckMapHorizons); // SelfTestSmokeFixes.cs: ground and fog past a boundary, older maps' fog unchanged
         Section("Model connectivity", CheckModelConnectivity); // SelfTestModelConnectivity.cs: no part box floats free of its part or of an assembled weapon (allow-list), irons and with:SOCKET drawing rules

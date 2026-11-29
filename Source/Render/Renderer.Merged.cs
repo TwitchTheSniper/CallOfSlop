@@ -10,9 +10,9 @@ namespace CallOfSlop;
 /// matrix in the group's frame (three vec4s, the translation in w) in one buffer and its look (tint and material code, a
 /// glowing box marked by a negative code) in another, both per-instance attributes over the box buffer's own cube and
 /// shapes, so a paint or damage change rewrites the looks alone. Slots are grouped by shape (the plain boxes first); a
-/// group's draw points the instance attributes at its first slot (GL 4.1 has no base instance). The fragment shader is the
-/// box shader's own (<see cref="FragmentSrc"/>), so a merged box looks as it would drawn alone. Plain GL 4.1: the 4.6 tier
-/// takes the same path.
+/// group's draw points the instance attributes at its first slot (written before the game required 4.6; a base
+/// instance would do it now). The fragment shader is the box shader's own (<see cref="FragmentSrc"/>), so a merged box
+/// looks as it would drawn alone.
 /// </summary>
 public sealed unsafe partial class Renderer
 {
@@ -100,7 +100,7 @@ public sealed unsafe partial class Renderer
         var vs = CreateShader(GlShaderType.Vertex).SetSource(RenderCaps.Glsl(vsSrc)).Compile();
         var fsSrc = InstancedFragment(false);
         if (define != null)
-            fsSrc = fsSrc.Replace("#version 410 core\n", "#version 410 core\n" + define + "\n");
+            fsSrc = fsSrc.Replace("#version 460 core\n", "#version 460 core\n" + define + "\n");
         var fs = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(fsSrc)).Compile();
         var program = CreateProgram();
         Native.glAttachShader(program, vs);
@@ -158,7 +158,7 @@ public sealed unsafe partial class Renderer
 
     /// <summary>The merged program's vertex shader (the sheet program's is made from it: Renderer.Sheets.cs).</summary>
     private const string MergedVsSrc = """
-                #version 410 core
+                #version 460 core
                 layout(location = 0) in vec3 aPos;
                 layout(location = 1) in vec3 aNormal;
                 layout(location = 2) in vec4 iR0;
@@ -390,13 +390,13 @@ public sealed unsafe partial class Renderer
         try
         {
             const string vs = """
-                #version 410 core
+                #version 460 core
                 layout(location = 0) in vec3 aPos;
                 uniform mat4 uMvp;
                 void main() { gl_Position = uMvp * vec4(aPos, 1.0); }
                 """;
             const string fs = """
-                #version 410 core
+                #version 460 core
                 out vec4 oColor;
                 void main() { oColor = vec4(1.0); }
                 """;
@@ -468,7 +468,7 @@ public sealed unsafe partial class Renderer
         }
         var mvp = Matrix4x4.CreateScale(Vector3.Max(max - min, new Vector3(0.01f))) * Matrix4x4.CreateTranslation((min + max) * 0.5f) * FromOrigin(frame) * _viewProjRel;
         Native.glUniformMatrix4fv(_occMvp, 1, false, &mvp.M11);
-        var target = RenderCaps.Gl46 ? GL_ANY_SAMPLES_PASSED_CONSERVATIVE : GL_ANY_SAMPLES_PASSED;
+        var target = GL_ANY_SAMPLES_PASSED_CONSERVATIVE;
         Native.glBeginQuery(target, m.Query);
         Native.glDrawArrays(GL_TRIANGLES, 0, 36);
         Native.glEndQuery(target);

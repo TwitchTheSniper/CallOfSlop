@@ -79,7 +79,7 @@ public static partial class Decals
 
     /// <summary>
     /// The most different pack decals one map may use. With the global library (<see cref="MaxGlobal"/>) that stays inside
-    /// the 2048 array texture layers OpenGL 4.1 guarantees (<see cref="DecalAtlas.MaxLayers"/>).
+    /// the 2048 array texture layers OpenGL guarantees (<see cref="DecalAtlas.MaxLayers"/>).
     /// </summary>
     public const int MaxPackDecalsPerMap = 1024;
 

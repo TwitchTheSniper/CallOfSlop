@@ -38,7 +38,7 @@ public static unsafe class LampBeams
     private const int Sides = 16;
 
     private const string Vs = """
-        #version 410 core
+        #version 460 core
         uniform mat4 uViewProj;    // from the render origin
         uniform vec4 uApex[32];    // apex (from the render origin), length (m)
         uniform vec4 uAxis[32];    // axis (unit), tan of the half angle
@@ -73,7 +73,7 @@ public static unsafe class LampBeams
         """;
 
     private const string Fs = """
-        #version 410 core
+        #version 460 core
         uniform vec3 uEye;         // the camera, from the render origin
         uniform vec4 uColour[32];  // colour times haze
         uniform vec2 uFogRange;

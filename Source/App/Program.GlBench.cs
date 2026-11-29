@@ -13,10 +13,10 @@ namespace CallOfSlop;
 /// (docs/render/OPENGL46.md "Measuring"). Opens the window, and for each map draws a few fixed views (the map-select
 /// overview and two spawns, like <c>--light-shots</c>) at one fixed clock, with a synthetic zombie horde of N bodies
 /// (posed by the real animation code, drawn through the real instanced batch) in front of the camera on Zombies maps.
-/// Each view is drawn with every experiment on (whatever its default), with each one off in turn and with all off (the 4.1 path's code), the
+/// Each view is drawn with every experiment on (whatever its default), with each one off in turn and with all off, the
 /// configurations taking turns frame by frame, and logs per configuration the median
 /// CPU time to submit the frame, the median frame time with glFinish (CPU + GPU, no overlap) and the median GPU time
-/// (timestamp queries). Run it once as is and once with <c>--gl41</c> for the 4.1 path. Uses the smoke test's
+/// (timestamp queries).  Uses the smoke test's
 /// throwaway save copy; no debug context (it would skew the numbers); vsync off.
 /// </summary>
 public static unsafe partial class Program
@@ -61,10 +61,10 @@ public static unsafe partial class Program
         Console.WriteLine($"[glbench] {RenderCaps.Describe()}");
         ReadBenchVideo(args);
         BuildBenchConstructs(args);
-        Console.WriteLine($"[glbench] compute self-check: {GlCompute.SelfCheck()}"); // the compute hook works (4.6 path) or is off (4.1)
+        Console.WriteLine($"[glbench] compute self-check: {GlCompute.SelfCheck()}"); // the compute hook works
         Console.WriteLine($"[glbench] {frames} frames a view and configuration, horde {horde} on Zombies maps; times are medians in ms");
         var configs = new List<string> { "all on" };
-        if (RenderCaps.Gl46 && !args.Any(a => a.Equals("--bench-one", StringComparison.OrdinalIgnoreCase))) // (--bench-one: "all on" alone)
+        if (!args.Any(a => a.Equals("--bench-one", StringComparison.OrdinalIgnoreCase))) // (--bench-one: "all on" alone)
             configs.AddRange(RenderCaps.Experiments.Select(e => "no " + e.Name).Append("all off"));
         if (_benchWorld != null && !args.Any(a => a.Equals("--bench-one", StringComparison.OrdinalIgnoreCase)))
         {

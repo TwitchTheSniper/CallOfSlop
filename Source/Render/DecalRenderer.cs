@@ -26,7 +26,7 @@ namespace CallOfSlop;
 public sealed unsafe class DecalRenderer
 {
     private const string StaticVertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec2 aUv;
@@ -62,7 +62,7 @@ public sealed unsafe class DecalRenderer
         """;
 
     private const string ImpactVertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec2 aCorner;     // -1..1
         layout(location = 1) in vec4 iPosSize;    // per instance: position, size (0: empty slot)
         layout(location = 2) in vec4 iNormalRot;  // normal, turn (radians)
@@ -106,7 +106,7 @@ public sealed unsafe class DecalRenderer
 
     // Alpha decals: the decal's colour, lit like the boxes (same rim term), over the surface by its alpha.
     // Multiply decals: the surface times the decal's colour by its alpha, fading to no effect in the fog.
-    private static readonly string FragmentSrc = "#version 410 core\n" + Lighting.Glsl + """
+    private static readonly string FragmentSrc = "#version 460 core\n" + Lighting.Glsl + """
 
         in vec3 vWorld;
         in vec3 vNormal;

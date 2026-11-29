@@ -15,6 +15,12 @@ if [ -n "${CLAUDE_ENV_FILE:-}" ] && [ -z "${XDG_RUNTIME_DIR:-}" ]; then
         echo 'export XDG_RUNTIME_DIR=/tmp/xdg-runtime' >>"$CLAUDE_ENV_FILE"
 fi
 
+# The game needs OpenGL 4.6 (docs/render/OPENGL46.md); Mesa's software renderer under xvfb offers 4.5 unless told 4.6,
+# and runs the game's 4.6 code (compute, storage buffers, KHR_debug) once it is.
+if [ -n "${CLAUDE_ENV_FILE:-}" ] && ! grep -q MESA_GL_VERSION_OVERRIDE "$CLAUDE_ENV_FILE" 2>/dev/null; then
+    echo 'export MESA_GL_VERSION_OVERRIDE=4.6 MESA_GLSL_VERSION_OVERRIDE=460' >>"$CLAUDE_ENV_FILE"
+fi
+
 command -v dotnet >/dev/null 2>&1 && exit 0
 command -v apt-get >/dev/null 2>&1 || {
     echo "No dotnet and no apt-get in this container: install the .NET 10 SDK by hand before building."

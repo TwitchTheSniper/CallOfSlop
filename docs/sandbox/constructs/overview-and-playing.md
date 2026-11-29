@@ -578,8 +578,7 @@ Other under its own name.
 the server's own rules: joints at rest, wheels on their springs) and tool model is drawn once into 128 px tiles of
 2048 px atlas pages (256 tiles a page; slots are parts by id, then blueprints, then tools). Each tile is drawn at twice
 its size into a small offscreen framebuffer, orthographic and framed tight round its boxes, on a clear backdrop, and
-blitted down into its page (smooth edges), then the page's mipmaps are made: plain framebuffer objects and blits, the
-same on the GL 4.1 and 4.6 paths. The window asks for the atlas when it opens; the main loop's `SandboxTiles.Pump`, before
+blitted down into its page (smooth edges), then the page's mipmaps are made: plain framebuffer objects and blits. The window asks for the atlas when it opens; the main loop's `SandboxTiles.Pump`, before
 the scene, draws up to 12 tiles a frame within a 3 ms budget (the first frame's GL set-up aside), so opening the window
 never stalls a frame for long (on Mesa's software GL the 52 tiles took about 20 frames). The atlas is kept for the session
 and made again only when the loaded parts, blueprints or tools change; until a tile is ready (or if the framebuffer can't

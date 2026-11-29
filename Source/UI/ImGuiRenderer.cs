@@ -24,7 +24,7 @@ namespace CallOfSlop;
 public sealed unsafe class ImGuiRenderer : IDisposable
 {
     private const string VertexSrc = """
-        #version 410 core
+        #version 460 core
         layout (location = 0) in vec2 Position;
         layout (location = 1) in vec2 UV;
         layout (location = 2) in vec4 Color;
@@ -40,7 +40,7 @@ public sealed unsafe class ImGuiRenderer : IDisposable
         """;
 
     private const string FragmentSrc = """
-        #version 410 core
+        #version 460 core
         in vec2 Frag_UV;
         in vec4 Frag_Color;
         uniform sampler2D Texture;
