@@ -1,0 +1,14 @@
+{
+  "about": "Sixteen New Horizon designs standing still on the Proving Ground in creative (\"setup\" sets them down in rows ahead of the player): the frame cost of many still ships, the case sleeping bodies drawn on the GPU are for. docs/perf/BENCHMARK.md",
+  "map": "Proving Ground",
+  "survival": false,
+  "calm": true,
+  "setup": ["designrow 16 60 New Horizon", "wait 600"],
+  "size": "1600x900",
+  "settle": 300,
+  "frames": 600,
+  "spots": [
+    { "name": "fleet_near", "view": "body big | 90,30,200" },
+    { "name": "fleet_over", "view": "body big | 260,180,160" }
+  ]
+}

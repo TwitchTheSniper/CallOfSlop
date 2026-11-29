@@ -594,6 +594,7 @@ public sealed partial class ConstructPartDef
     public float MotorSpeed, MotorStrength; // joint: radians (metres for a piston) a second; N m (N for a piston)
     public bool JointLimited = true; // a turntable without min/max turns forever
     public JointChain JointChain; // joint: one of a two-stage pair worked as one (a ship design's boarding ramp: ConstructPhysics.Latched)
+    public Vector3[] JointRods = []; // piston: drawn rams, each from its point (part frame) out along the joint's axis by its travel (a ship design's flush lift platform)
     public float JointGive; // joint: how far it has given at twice its rating ("give": metres for a piston, else degrees; radians here)
     public float FlexTwist; // flex joint: how far it twists about its axis each way (radians; 0: it doesn't, and takes one joint less)
     public float FlexStiffness; // flex joint: N m a radian of bend or twist

@@ -94,7 +94,15 @@ Works) is spawned in front of the player on the Proving Ground in creative, and 
 most parts). Each spot's `world` also records the shadow passes' boxes (`sunBoxes`, `roomBoxes`, `lampBoxes`) and the caster
 cells they skipped (`casterCellsSkipped`).
 
-`tools/bench/*.json`: `map`, `survival`, `calm`, `start` (a story start), `size`, `settle`, `frames`, and `spots`, each a
+`tools/bench/fleet.json` (`--bench fleet`) sets down 16 New Horizon ship designs standing still in rows (its `"setup"`: the
+window tool's `designrow N SPACING NAME`, host and creative only) and views them close and from over the fleet: the frame cost
+of many still ships. First numbers (2026-11-28, Sean's PC): CPU render 1.46 / 2.38 ms with the GPU at 0.36 / 0.58 ms, the
+design meshes 1.3 ms of it drawn one by one; with every design body's solid meshes queued into one depth pass and one lit pass
+(`Renderer.QueueDesign`, `FlushDesigns`) and their hidden design elements skipped part by part (`ConstructRender.NoLook`),
+render 0.8 / 0.9-1.1 ms and median fps 619 / 425 to 843-1031 / 862-891.
+
+`tools/bench/*.json`: `map`, `survival`, `calm`, `start` (a story start), `size`, `settle`, `frames`, `setup` (window-tool
+actions run once before the spots), and `spots`, each a
 `name` and a `view` in the window tool's tour form `TARGET | DIST,UP,BEARING` (Program.WindowShotTour.cs: `geo LAT,LON`,
 `body N` or `X,Y,Z`; the eye DIST m out on a compass bearing
 and UP m above, looking at it), with an optional `settle` and `frames` of its own. Keep names stable, because compare
