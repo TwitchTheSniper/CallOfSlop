@@ -1545,18 +1545,21 @@ public static partial class DesignScene
         return k.ToString();
     }
 
-    /// <summary>Whether a hull window's laid glass comes within <see cref="WindowReach"/> of a body's bounds (its key's windows).</summary>
+    /// <summary>Whether a hull window's cut can reach a body: its laid glass within the cut's reach of the body's bounds (its key's windows).</summary>
     private static bool WindowNear(ShipDesign d, HullWindow hw, (double X0, double X1, double Y0, double Y1, double Z0, double Z1) box)
     {
         var (lp, _, _, _, _, _) = LayOnce(d, hw);
+        // Its cut runs past the glass by what its hole scale adds round an outside frame (WindowCut's ex: up to metres at Hole 2.5),
+        // and the cladding keeps its own margin on top: WindowReach is that margin, with room to spare.
+        var reach = WindowReach + (hw.FrameOut && WindowFrame(d, hw) is { } q ? Math.Max(0, (hw.Hole - 1) * Math.Min(q.Hx, q.Hz)) : 0);
         for (var k = 0; k + 2 < lp.Length; k += 3)
-            if (lp[k] > box.X0 - WindowReach && lp[k] < box.X1 + WindowReach && lp[k + 1] > box.Y0 - WindowReach && lp[k + 1] < box.Y1 + WindowReach
-                && lp[k + 2] > box.Z0 - WindowReach && lp[k + 2] < box.Z1 + WindowReach)
+            if (lp[k] > box.X0 - reach && lp[k] < box.X1 + reach && lp[k + 1] > box.Y0 - reach && lp[k + 1] < box.Y1 + reach
+                && lp[k + 2] > box.Z0 - reach && lp[k + 2] < box.Z1 + reach)
                 return true;
         return lp.Length == 0; // (laid nowhere: kept in every key, as before)
     }
 
-    private const double WindowReach = 1.0; // past the glass a window's cut reaches (its boarding, the cladding round it), with room to spare
+    private const double WindowReach = 1.0; // past a window's cut outline, what can still be cut (the boarding band, the cladding's margin and plate rise), with room to spare
 
     /// <summary>A piece's mesh in the ship's frame (what the scene sends for it); <paramref name="copies"/> false leaves out its mirrored and paired copies (DesignParts' colliders mirror one piece's hull themselves); <paramref name="shut"/> draws every door leaf shut (the game's doors start so).</summary>
     public static DesignMesh PieceMesh(ShipDesign d, Piece p, bool copies = true, bool shut = false)
