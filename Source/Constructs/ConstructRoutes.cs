@@ -2319,7 +2319,7 @@ public static partial class ConstructRoutes
         {
             var load = Math.Min(Math.Max(ConstructRefining.ChuteLoadOf(world, cf, from), ConstructRefining.ChuteLoadOf(world, ct, to)), src.Amount); // (a squares Core's grows with its rate)
             if (td.IsExtruder)
-                load = Math.Min(load, ConstructExtruder.ChuteRoom(ct, to, into, src.Material)); // (on orders: only its order's material, a little at a time)
+                load = Math.Min(load, ConstructExtruder.ChuteRoom(world, ct, to, into, src.Material)); // (on orders: only its order's material, a little at a time)
             if (load <= 0)
                 return false;
             var put = td.IsRefiner ? world.Feed(ct, to, load, src.Material) : world.Deposit(ct, to, load, src.Material);

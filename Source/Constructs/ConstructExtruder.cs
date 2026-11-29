@@ -54,7 +54,7 @@ public static partial class ConstructExtruder
     /// Airframe Former's order its whole bin) and nothing while no order waits; one on its own settings takes what its bin holds. The Zero Day works' idle line Extruders filled their 32,000-unit
     /// bins from the steel bin they share with both Assemblers, so the yard Assembler never had steel for its Keel (Sean, 2026-11-22).
     /// </summary>
-    public static int ChuteRoom(Construct c, int part, CStore st, byte material)
+    public static int ChuteRoom(ConstructWorld world, Construct c, int part, CStore st, byte material)
     {
         if (c.Parts[part].Orders is not { Bill: false } q)
             return int.MaxValue;
@@ -65,29 +65,30 @@ public static partial class ConstructExtruder
             return 0;
         if (q.Head.Key.Shape is ExShape.Wheel or ExShape.Fan or ExShape.Wing)
             return int.MaxValue; // (a former pays a whole growth step at once, which a big wheel's or fan's can pass any cap: its whole bin)
-        if (OtherMaterialQueued(q, want) || ChutedFromSeveral(c, part))
+        if (OtherMaterialQueued(q, want) || ChutedFromSeveral(world, c, part))
             return RunNeed(c, part, q, want) - st.Amount; // (another material comes next, or may: only what this one's run takes, so little is left to hand back)
         var steps = ExtrusionTable.Current.Find(material) is { } row ? Extrusion.AreaM2(q.Head.Key) * Extrusion.StepCm / 100f * row.UnitsPerM3 * 8 : 0;
         return (int)Math.Max(OrderFill, MathF.Min(ConstructStorage.MaxBulk, steps)) - st.Amount;
     }
 
     /// <summary>
-    /// Do chutes from more than one bin feed this Extruder? Then it takes only a run's need even with one material queued: Works II's
+    /// Do chutes from bins holding two materials feed this Extruder? Then it takes only a run's need even with one material queued: Works II's
     /// electronics Extruder (copper, laminate and bronze bins) filled its 600-unit chamber with bronze for one 15 x 15 x 5 cm order, the
     /// bronze bin filled again behind it, so nothing could be handed back and its laminate orders waited the whole run (2026-11-29).
     /// Allocates nothing.
     /// </summary>
-    private static bool ChutedFromSeveral(Construct c, int part)
+    private static bool ChutedFromSeveral(ConstructWorld world, Construct c, int part)
     {
-        var first = -1;
+        byte first = 0;
         for (var k = 0; k < c.RouteCount; k++)
         {
             ref var r = ref c.Routes[k];
-            if (r.Type != RouteType.Chute || r.To != part || r.Source >= c.PartCount || r.Source == part || c.DefOf(r.Source) is not { IsBin: true, Role: PartRole.Storage })
+            if (r.Type != RouteType.Chute || r.To != part || r.Source >= c.PartCount || r.Source == part || c.DefOf(r.Source) is not { IsBin: true, Role: PartRole.Storage }
+                || world.StoreOf(c, r.Source) is not { Amount: > 0 } src)
                 continue;
-            if (first >= 0 && r.Source != first)
-                return true;
-            first = r.Source;
+            if (first != 0 && src.Material != first)
+                return true; // (bins of two materials: two bins of one, a line's steel, still fill it to OrderFill)
+            first = src.Material;
         }
         return false;
     }
@@ -200,7 +201,7 @@ public static partial class ConstructExtruder
             return null;
         if (Feeds(world, c, part, o.Key.Material))
             return null;
-        var known = world.StoreOf(c, part) is { Amount: > 0 };
+        var known = world.StoreOf(c, part) is { Amount: > PurgeUnits }; // (a few units left over a run are purged when an order in another material comes: HandBack)
         for (var k = 0; k < c.RouteCount && !known; k++)
         {
             ref var r = ref c.Routes[k];
