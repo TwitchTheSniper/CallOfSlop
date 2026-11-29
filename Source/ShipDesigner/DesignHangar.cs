@@ -938,6 +938,10 @@ public static class DesignHangar
         Ring(m, hx, hz, 0.25, 0, 0.18, PieceKinds.Armour);
         Ring(m, hx + 0.25, hz + 0.25, 0.1, 0.18, 0.22, PieceKinds.Amber);
         Ring(m, hx, hz, 0.06, flush is null ? -1.0 : -LiftDeck - e - 0.02, 0.02, PieceKinds.Gun);
+        if (flush is not null)
+            // Under the floor, the well's wall reaches out past the floor's hole (LiftGap round the deck), so no slot is left between them
+            // down to the skin (2026-11-29, --gaps on Karl's Zero Day: the bare skin seen past the well's corner from Engineering).
+            Ring(m, hx + 0.06, hz + 0.06, LiftGap - 0.03, -LiftDeck - e + 0.05, 0.02, PieceKinds.Gun);
         // Lowered by its travel out of the belly, on four pistons (shut, the game's: up flush in its well, the rams up inside the ship; the
         // deck, its rim and the rams are one leaf, which its piston lowers by its travel).
         var y = shut ? -LiftDeck - t - e : 0;
