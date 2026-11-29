@@ -173,10 +173,16 @@ public sealed unsafe partial class Renderer
                 vec3 f = uHeatF.xyz;
                 vec3 s1 = normalize(cross(f, abs(f.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)));
                 vec3 s2 = cross(f, s1);
-                vec2 q = floor(vec2(dot(vBody, s1), dot(vBody, s2)) * 3.0);
-                float streak = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453);
-                float flick = 0.85 + 0.15 * sin(uHeatF.w * 9.0 + dot(vBody, f) * 2.0 + streak * 6.2832);
-                float g = k * k * (0.45 + 0.9 * streak) * flick;
+                // Smooth noise across the flow, stretched along it: streaks down the sides, a mottled glow on the face that meets it.
+                vec3 q = vec3(dot(vBody, s1) * 2.2, dot(vBody, s2) * 2.2, dot(vBody, f) * 0.25 - uHeatF.w * 0.6);
+                vec3 qi = floor(q), qf = fract(q);
+                qf = qf * qf * (3.0 - 2.0 * qf);
+                #define HH(o) fract(sin(dot(qi + o, vec3(12.9898, 78.233, 37.719))) * 43758.5453)
+                float streak = mix(mix(mix(HH(vec3(0, 0, 0)), HH(vec3(1, 0, 0)), qf.x), mix(HH(vec3(0, 1, 0)), HH(vec3(1, 1, 0)), qf.x), qf.y),
+                                   mix(mix(HH(vec3(0, 0, 1)), HH(vec3(1, 0, 1)), qf.x), mix(HH(vec3(0, 1, 1)), HH(vec3(1, 1, 1)), qf.x), qf.y), qf.z);
+                #undef HH
+                float flick = 0.9 + 0.1 * sin(uHeatF.w * 11.0 + streak * 6.2832);
+                float g = k * k * (0.35 + 1.1 * streak * streak) * flick;
                 col += mix(vec3(1.0, 0.16, 0.03), vec3(1.0, 0.62, 0.3), k) * (g * 2.5);
                 if (g > 0.25)
                     outA = uGlowAlpha;
