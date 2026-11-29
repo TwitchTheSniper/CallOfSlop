@@ -545,6 +545,9 @@ public sealed partial class Ui
 
     private static ImColor8 Sd8(float4 c) => new((byte)(c.X * 255), (byte)(c.Y * 255), (byte)(c.Z * 255), (byte)(c.W * 255));
 
+    /// <summary>The "New from..." grid was open last frame (Esc then only shuts it), and Esc asked it to shut.</summary>
+    private bool _sdStartOpen, _sdStartClose;
+
     /// <summary>A "New from..." tile: the start's picture (StartThumbs.cs; a dark card until it is made), its name and its role under it. True when clicked.</summary>
     private bool StartTile(string name, string role, float w)
     {
@@ -657,7 +660,12 @@ public sealed partial class Ui
         var cols = Math.Max(1, Math.Min(4, (int)((ImGui.GetMainViewport().WorkSize.X - 40 * _scale) / (tileW + 8 * _scale))));
         var popW = cols * (tileW + ImGui.GetStyle().ItemSpacing.X) + 2 * ImGui.GetStyle().WindowPadding.X + ImGui.GetStyle().ScrollbarSize;
         ImGui.SetNextWindowSizeConstraints(new float2(popW, 0), new float2(popW, ImGui.GetMainViewport().WorkSize.Y * 0.75f));
-        if (ImGui.BeginCombo("##sdstart"u8, "New from..."u8, ImGuiComboFlags.HeightLargest))
+        var startOpen = ImGui.BeginCombo("##sdstart"u8, "New from..."u8, ImGuiComboFlags.HeightLargest);
+        _sdStartOpen = startOpen;
+        if (startOpen && _sdStartClose)
+            ImGui.CloseCurrentPopup();
+        _sdStartClose = false;
+        if (startOpen)
         {
             StartThumbs.Want();
             var roles = Arr(CAT, "startRoles").Select(r => r.GetString() ?? "").ToList();

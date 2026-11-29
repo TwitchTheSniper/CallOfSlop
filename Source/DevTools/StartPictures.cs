@@ -29,7 +29,9 @@ public static class StartPictures
             Console.WriteLine($"{starts[k],-18} {d.Hulls.Count,2} bodies {d.Decks.Count} decks  {z1 - z0,5:0.0} x {x1 - x0,4:0.0} x {y1 - y0,4:0.0} m  {errors} errors {c.Issues.Count - errors} notes  {DesignTemplates.StartRole(starts[k])}");
             foreach (var q in c.Issues.Take(4))
                 Console.WriteLine($"    {q.Level}: {q.Text}");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var px = DesignThumb.ForStart(starts[k])!;
+            Console.WriteLine($"    picture in {sw.Elapsed.TotalMilliseconds:0.0} ms");
             int ox = k % Cols * cw + Pad / 2, oy = k / Cols * ch + Pad / 2;
             for (var y = 0; y < DesignThumb.H; y++)
                 for (var x = 0; x < DesignThumb.W; x++)

@@ -2610,7 +2610,8 @@ function startMenu(open) {
   const next = () => {
     const c = todo.shift();
     if (!c) return;
-    const b64 = api.StartPicture(c.dataset.name);
+    let b64 = "";
+    try { b64 = api.StartPicture(c.dataset.name); } catch (e) { console.error("start picture " + c.dataset.name, e); }
     if (b64) { const bin = atob(b64), px = new Uint8ClampedArray(bin.length); for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i); c.getContext("2d").putImageData(new ImageData(px, w, h), 0, 0); }
     setTimeout(next, 0);
   };
