@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
@@ -60,8 +61,8 @@ public static unsafe class ShipLightGpu
         public readonly ShipLightBake.Accum Sums = sums;
 
         // (made by the worker before it's queued)
-        public uint[] Nodes = [], Tris = [], Entries = [], Lists = [];
-        public int StillNodes, DoorNodes, StillTris, DoorTris;
+        public uint[] StillWords = [], DoorWords = [], Entries = [], Lists = []; // (Entries, Lists and the maps pooled: given back when it finishes)
+        public int DoorWordCount, EntryWords, ListWords, OldAt; // (OldAt: where the old doors' tree starts in DoorWords, in vec4s)
         public int CoarseWords;
         public readonly List<(int E0, int E1, int[] Bricks, uint[] Map)> Batches = [];
 
@@ -106,6 +107,11 @@ public static unsafe class ShipLightGpu
             if (!j.Finished)
                 j.Cancelled = true;
         }
+        // (finished: the main thread reads none of them again; a job given up keeps its arrays, which a frame may still be sending from)
+        ArrayPool<uint>.Shared.Return(j.Lists);
+        ArrayPool<uint>.Shared.Return(j.Entries);
+        foreach (var b in j.Batches)
+            ArrayPool<uint>.Shared.Return(b.Map);
         if (j.Missing > 0 || j.Overflow > 0)
             Console.WriteLine($"[shiplight] \"{j.Name}\": the GPU's tracer found {j.Missing:N0} cells with no brick and {j.Overflow:N0} rays past its stack");
         how = $"{j.Lamps.Count} lamp passes in {j.Batches.Count} batch(es), {j.GpuMs:0.0} ms of GPU over {j.Frames} frames, {prep:0} ms to lay out";
@@ -132,26 +138,21 @@ public static unsafe class ShipLightGpu
     /// <summary>The job's data as the shader reads it, and its batches (worker).</summary>
     private static void Prepare(Job j)
     {
-        // The trees: the still parts', the doors' now, the doors' as they were.
-        var trees = j.Old == null ? new[] { j.Still, j.Doors } : new[] { j.Still, j.Doors, j.Old };
-        int nodes = 0, tris = 0;
-        foreach (var t in trees)
-            (nodes, tris) = (nodes + t.Nodes, tris + t.Count);
-        j.Nodes = new uint[Math.Max(1, nodes) * 8];
-        j.Tris = new uint[Math.Max(1, tris) * 12];
-        (nodes, tris) = (0, 0);
-        foreach (var t in trees)
-        {
-            t.Write(j.Nodes, nodes * 8, j.Tris, tris * 12);
-            (nodes, tris) = (nodes + t.Nodes, tris + t.Count);
-        }
-        (j.StillNodes, j.StillTris, j.DoorNodes, j.DoorTris) = (0, 0, j.Still.Nodes, j.Still.Count);
+        // The trees: the still parts' (kept with the tree, and on the GPU from bake to bake), the doors' now and as they were (each job's).
+        j.StillWords = j.Still.GpuWords();
+        var now = j.Doors.GpuWords();
+        var old = j.Old?.GpuWords() ?? [];
+        j.DoorWords = new uint[Math.Max(4, now.Length + old.Length)];
+        now.CopyTo(j.DoorWords, 0);
+        old.CopyTo(j.DoorWords, now.Length);
+        (j.DoorWordCount, j.OldAt) = (now.Length + old.Length, now.Length / 4);
         // Each lamp's pass (36 words) and its voxels, one list after another.
         var total = 0L;
         foreach (var l in j.Lamps)
             total += l.List.Length;
-        j.Lists = new uint[Math.Max(1, total)];
-        j.Entries = new uint[Math.Max(1, j.Lamps.Count) * EntryWords];
+        (j.ListWords, j.EntryWords) = ((int)Math.Max(1, total), Math.Max(1, j.Lamps.Count) * EntryWords);
+        j.Lists = ArrayPool<uint>.Shared.Rent(j.ListWords);
+        j.Entries = ArrayPool<uint>.Shared.Rent(j.EntryWords);
         var at = 0;
         for (var e = 0; e < j.Lamps.Count; e++)
         {
@@ -172,8 +173,10 @@ public static unsafe class ShipLightGpu
         }
         // The batches: lamps in order while the bricks they touch fit.
         var nb = j.BX * j.BY * j.BZ;
-        var inBatch = new int[nb];
-        var seen = new int[nb];
+        var inBatch = ArrayPool<int>.Shared.Rent(nb);
+        var seen = ArrayPool<int>.Shared.Rent(nb);
+        Array.Clear(inBatch, 0, nb);
+        Array.Clear(seen, 0, nb);
         var batch = 1;
         var bricks = new List<int>();
         var mine = new List<int>();
@@ -211,12 +214,15 @@ public static unsafe class ShipLightGpu
                 }
         }
         Close(j.Lamps.Count);
+        ArrayPool<int>.Shared.Return(inBatch);
+        ArrayPool<int>.Shared.Return(seen);
 
         void Close(int e1)
         {
             if (e1 <= e0 && j.Batches.Count > 0)
                 return;
-            var map = new uint[nb];
+            var map = ArrayPool<uint>.Shared.Rent(nb);
+            Array.Clear(map, 0, nb);
             for (var k = 0; k < bricks.Count; k++)
                 map[bricks[k]] = (uint)k + 1;
             j.Batches.Add((e0, e1, [.. bricks], map));
@@ -241,12 +247,14 @@ public static unsafe class ShipLightGpu
     private sealed class Pass(Job job)
     {
         public readonly Job Job = job;
-        public GlBuffer Nodes, Tris, Entries, Lists, Coarse, Map, Sums, Count, Staging;
+        public GlBuffer Doors, Entries, Lists, Coarse, Map, Sums, Count, Staging;
+        public StillTree Still = null!;
+        public long MapSent = -1;
         public long StagingBytes;
-        public readonly List<(GlBuffer Buffer, uint[] Data, long Done)> Sends = [];
+        public readonly List<(GlBuffer Buffer, uint[] Data, long Bytes, long Done)> Sends = [];
         public int Batch = -1, Entry, Phase; // (phase 0 coarse, 1 fine)
         public uint At;
-        public bool MapSent, Copying, Waiting, Done;
+        public bool InBatch, Copying, Waiting, Done;
         public long ListsSent;
         public GlSync Fence;
         public bool Fenced;
@@ -285,7 +293,19 @@ public static unsafe class ShipLightGpu
                     j.Failed = true;
                     continue;
                 }
-                _run = Start(j);
+                _run = new Pass(j);
+                try
+                {
+                    Start(_run);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[shiplight] \"{j.Name}\": the GPU's tracer couldn't start: {ex.Message}");
+                    j.Failed = true;
+                    Free(_run);
+                    _run = null;
+                    continue;
+                }
                 break;
             }
             if (_run == null)
@@ -358,14 +378,14 @@ public static unsafe class ShipLightGpu
         return b;
     }
 
-    private static Pass Start(Job j)
+    private static void Start(Pass r)
     {
-        var r = new Pass(j);
+        var j = r.Job;
         const uint dyn = GL_DYNAMIC_STORAGE_BIT;
-        r.Nodes = Make(j.Nodes.Length * 4L, dyn, "shiplight nodes");
-        r.Tris = Make(j.Tris.Length * 4L, dyn, "shiplight tris");
-        r.Entries = Make(j.Entries.Length * 4L, dyn, "shiplight lamps");
-        r.Lists = Make(j.Lists.Length * 4L, dyn, "shiplight voxels");
+        r.Still = TreeOf(j.Still, j.StillWords);
+        r.Doors = Make(j.DoorWordCount * 4L, dyn, "shiplight doors");
+        r.Entries = Make(j.EntryWords * 4L, dyn, "shiplight lamps");
+        r.Lists = Make(j.ListWords * 4L, dyn, "shiplight voxels");
         r.Coarse = Make(Math.Max(1, j.CoarseWords) * 4L, 0, "shiplight coarse");
         r.Map = Make((long)j.BX * j.BY * j.BZ * 4, dyn, "shiplight bricks");
         var most = 1;
@@ -381,17 +401,49 @@ public static unsafe class ShipLightGpu
             throw new InvalidOperationException("could not map the read-back buffer");
         Native.glClearNamedBufferSubData(r.Coarse, GL_R32UI, 0, (nint)(Math.Max(1, j.CoarseWords) * 4L), GL_RED_INTEGER, GL_UNSIGNED_INT, null);
         Native.glClearNamedBufferSubData(r.Count, GL_R32UI, 0, 16, GL_RED_INTEGER, GL_UNSIGNED_INT, null);
-        r.Sends.Add((r.Nodes, j.Nodes, 0));
-        r.Sends.Add((r.Tris, j.Tris, 0));
-        r.Sends.Add((r.Entries, j.Entries, 0));
-        r.Sends.Add((r.Lists, j.Lists, 0)); // (the last: a lamp runs once its own voxels are sent)
+        r.Sends.Add((r.Still.Buffer, j.StillWords, j.StillWords.Length * 4L, r.Still.Sent)); // (none left when the tree is on the GPU from an earlier bake)
+        r.Sends.Add((r.Doors, j.DoorWords, j.DoorWordCount * 4L, 0));
+        r.Sends.Add((r.Entries, j.Entries, j.EntryWords * 4L, 0));
+        r.Sends.Add((r.Lists, j.Lists, j.ListWords * 4L, 0)); // (the last: a lamp runs once its own voxels are sent)
         for (var i = 0; i < r.Timers.Length; i++)
         {
             GlQuery q;
             Native.glGenQueries(1, &q);
             r.Timers[i] = q;
         }
-        return r;
+    }
+
+    /// <summary>A still tree on the GPU, kept from bake to bake (a door's bake sends only the doors'), and how much of it is sent.</summary>
+    private sealed class StillTree(ShipLightBake.Bvh tree, GlBuffer buffer)
+    {
+        public readonly ShipLightBake.Bvh Tree = tree;
+        public readonly GlBuffer Buffer = buffer;
+        public long Sent;
+    }
+
+    private static readonly List<StillTree> _trees = [];
+    private const int KeptTrees = 3;
+
+    /// <summary>The still tree's buffer, made (and the least lately used let go past <see cref="KeptTrees"/>) when it isn't kept.</summary>
+    private static StillTree TreeOf(ShipLightBake.Bvh tree, uint[] words)
+    {
+        for (var i = 0; i < _trees.Count; i++)
+            if (_trees[i].Tree == tree)
+            {
+                var t = _trees[i];
+                _trees.RemoveAt(i);
+                _trees.Add(t);
+                return t;
+            }
+        if (_trees.Count >= KeptTrees)
+        {
+            var b = _trees[0].Buffer;
+            Native.glDeleteBuffers(1, &b);
+            _trees.RemoveAt(0);
+        }
+        var made = new StillTree(tree, Make(words.Length * 4L, GL_DYNAMIC_STORAGE_BIT, "shiplight still"));
+        _trees.Add(made);
+        return made;
     }
 
     private static void Free(Pass r)
@@ -401,7 +453,7 @@ public static unsafe class ShipLightGpu
         if (r.Staging.Id != 0)
             Native.glUnmapNamedBuffer(r.Staging);
         r.Job.Staging = null;
-        foreach (var b in new[] { r.Nodes, r.Tris, r.Entries, r.Lists, r.Coarse, r.Map, r.Sums, r.Count, r.Staging })
+        foreach (var b in new[] { r.Doors, r.Entries, r.Lists, r.Coarse, r.Map, r.Sums, r.Count, r.Staging })
             if (b.Id != 0)
             {
                 var x = b;
@@ -420,15 +472,16 @@ public static unsafe class ShipLightGpu
     {
         for (var i = 0; i < r.Sends.Count && bytes > 0; i++)
         {
-            var (buf, data, done) = r.Sends[i];
-            var all = data.Length * 4L;
+            var (buf, data, all, done) = r.Sends[i];
             if (done >= all)
                 continue;
             var n = Math.Min(bytes, all - done);
             fixed (uint* p = data)
                 Native.glNamedBufferSubData(buf, (nint)done, (nint)n, (byte*)p + done);
-            r.Sends[i] = (buf, data, done + n);
+            r.Sends[i] = (buf, data, all, done + n);
             bytes -= n;
+            if (i == 0)
+                r.Still.Sent = done + n;
             if (data == r.Job.Lists)
                 r.ListsSent = done + n;
         }
@@ -478,19 +531,29 @@ public static unsafe class ShipLightGpu
         if (r.Done)
             return;
         var bytes = Send(r, UploadPerFrame);
-        if (r.Sends[0].Done < r.Sends[0].Data.Length * 4L || r.Sends[1].Done < r.Sends[1].Data.Length * 4L || r.Sends[2].Done < r.Sends[2].Data.Length * 4L)
+        if (r.Sends[0].Done < r.Sends[0].Bytes || r.Sends[1].Done < r.Sends[1].Bytes || r.Sends[2].Done < r.Sends[2].Bytes)
             return; // (the trees and the lamps first)
-        if (r.Batch < 0 || r.Entry >= j.Batches[r.Batch].E1 && !r.MapSent)
+        if (r.Batch < 0 || r.Entry >= j.Batches[r.Batch].E1 && !r.InBatch)
         {
             r.Batch++;
             r.Entry = j.Batches[r.Batch].E0;
-            (r.Phase, r.At) = (0, 0);
-            var map = j.Batches[r.Batch].Map;
-            fixed (uint* p = map)
-                Native.glNamedBufferSubData(r.Map, 0, (nint)(map.Length * 4L), p);
+            (r.Phase, r.At, r.MapSent) = (0, 0, 0);
             if (j.Batches[r.Batch].Bricks.Length > 0)
                 Native.glClearNamedBufferSubData(r.Sums, GL_R32F, 0, (nint)((long)j.Batches[r.Batch].Bricks.Length * SumsPerBrick * 4), GL_RED, GL_FLOAT, null);
-            r.MapSent = true;
+            r.InBatch = true;
+        }
+        if (r.MapSent < (long)j.BX * j.BY * j.BZ * 4)
+        {
+            // (the batch's brick map, within the frame's share: up to 16 MB on the biggest grid)
+            var all = (long)j.BX * j.BY * j.BZ * 4;
+            var n = Math.Min(Math.Max(bytes, 0), all - r.MapSent);
+            if (n > 0)
+                fixed (uint* p = j.Batches[r.Batch].Map)
+                    Native.glNamedBufferSubData(r.Map, (nint)r.MapSent, (nint)n, (byte*)p + r.MapSent);
+            r.MapSent += n;
+            bytes -= n;
+            if (r.MapSent < all)
+                return;
         }
         // The lamps: as many threads as the frame's GPU time allows, each lamp's coarse pass then its cells.
         var budget = Math.Max(4096.0, BudgetMs * 1e6 / _nsPerThread);
@@ -502,7 +565,7 @@ public static unsafe class ShipLightGpu
         {
             var g = j.Lamps[r.Entry];
             var off = (long)j.Entries[r.Entry * EntryWords + 19];
-            if ((off + g.List.Length) * 4 > r.ListsSent && r.Sends[3].Done < r.Sends[3].Data.Length * 4L)
+            if ((off + g.List.Length) * 4 > r.ListsSent && r.Sends[3].Done < r.Sends[3].Bytes)
                 break; // (its voxels aren't all sent yet: next frame)
             var n = (uint)(r.Phase == 0 ? g.List.Length : g.List.Length * 8);
             if (g.Empty || n == 0)
@@ -549,7 +612,7 @@ public static unsafe class ShipLightGpu
             if (bytesOut > 0)
                 Native.glCopyNamedBufferSubData(r.Sums.Id, r.Staging.Id, 0, 0, (nint)bytesOut);
             (r.Fence, r.Fenced) = (Native.glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0), true);
-            (r.Waiting, r.MapSent) = (true, false);
+            (r.Waiting, r.InBatch) = (true, false);
         }
         _ = bytes;
         Native.glUseProgram(default);
@@ -589,8 +652,8 @@ public static unsafe class ShipLightGpu
     private static void Bind(Pass r)
     {
         var j = r.Job;
-        GlCompute.BindStorage(8, r.Nodes);
-        GlCompute.BindStorage(9, r.Tris);
+        GlCompute.BindStorage(8, r.Still.Buffer);
+        GlCompute.BindStorage(9, r.Doors);
         GlCompute.BindStorage(10, r.Entries);
         GlCompute.BindStorage(11, r.Lists);
         GlCompute.BindStorage(12, r.Coarse);
@@ -600,26 +663,36 @@ public static unsafe class ShipLightGpu
         Native.glUniform3f(_uOrigin, j.Origin.X, j.Origin.Y, j.Origin.Z);
         Native.glUniform1f(_uCell, j.Cell);
         Native.glUniform3i(_uBricks, j.BX, j.BY, j.BZ);
-        Native.glUniform4i(_uStill, j.StillNodes, j.StillTris, j.Still.Count, 0);
-        Native.glUniform4i(_uNow, j.DoorNodes, j.DoorTris, j.Doors.Count, 0);
+        // (a tree's first node and first triangle, in vec4s of its buffer, and its triangles)
+        Native.glUniform4i(_uStill, 0, j.Still.Nodes * 2, j.Still.Count, 0);
+        Native.glUniform4i(_uNow, 0, j.Doors.Nodes * 2, j.Doors.Count, 0);
         if (j.Old != null)
-            Native.glUniform4i(_uOld, j.Still.Nodes + j.Doors.Nodes, j.Still.Count + j.Doors.Count, j.Old.Count, 0);
+            Native.glUniform4i(_uOld, j.OldAt, j.OldAt + j.Old.Nodes * 2, j.Old.Count, 0);
         else
-            Native.glUniform4i(_uOld, j.DoorNodes, j.DoorTris, j.Doors.Count, 0);
+            Native.glUniform4i(_uOld, 0, j.Doors.Nodes * 2, j.Doors.Count, 0);
     }
 
-    /// <summary>A check with no frames: pumps on this thread until <paramref name="t"/> is done (a hidden window's context current).</summary>
-    public static T PumpUntil<T>(Task<T> t)
+    /// <summary>
+    /// A check with no frames: pumps on this thread until <paramref name="t"/> is done (a hidden window's context current), as the
+    /// game's frames would: once every <paramref name="frameMs"/> (0: straight on) with <paramref name="budgetMs"/> of GPU each.
+    /// </summary>
+    public static T PumpUntil<T>(Task<T> t, float budgetMs, float frameMs)
     {
         var budget = BudgetMs;
-        BudgetMs = 50f;
+        BudgetMs = budgetMs;
         var frame = 1L << 40;
+        var sw = Stopwatch.StartNew();
         try
         {
             while (!t.IsCompleted)
             {
+                var next = sw.Elapsed.TotalMilliseconds + frameMs;
                 Pump(frame++);
-                Thread.Sleep(0);
+                Native.glFlush();
+                while (frameMs > 0 && sw.Elapsed.TotalMilliseconds < next && !t.IsCompleted)
+                    Thread.Sleep(1);
+                if (frameMs <= 0)
+                    Thread.Sleep(0);
             }
         }
         finally
@@ -634,8 +707,8 @@ public static unsafe class ShipLightGpu
         #version 460 core
         layout(local_size_x = 64) in;
         struct Entry { vec4 at; vec4 hl; vec4 face; vec4 col; ivec4 lo; ivec4 hi; ivec4 dim; vec4 dlo; vec4 dhi; };
-        layout(std430, binding = 8) readonly buffer BNodes { vec4 nodes[]; };
-        layout(std430, binding = 9) readonly buffer BTris { vec4 tris[]; };
+        layout(std430, binding = 8) readonly buffer BStill { vec4 still[]; }; // (a tree: its nodes, 2 vec4s each, then its triangles, 3 each)
+        layout(std430, binding = 9) readonly buffer BDoors { vec4 doors[]; }; // (the doors' now, then as they were)
         layout(std430, binding = 10) readonly buffer BEntries { Entry entries[]; };
         layout(std430, binding = 11) readonly buffer BVox { uint vox[]; };
         layout(std430, binding = 12) buffer BCoarse { uint coarse[]; };
@@ -650,15 +723,17 @@ public static unsafe class ShipLightGpu
         uniform ivec4 uStill, uNow, uOld; // (a tree's first node, first triangle and triangle count)
         const float Range = 6.0, StripFill = 0.05, StripPiece = 0.9;
 
-        vec3 At, Hl, Face, Col;
+        vec3 At = vec3(0.0), Hl = vec3(0.0), Face = vec3(0.0), Col = vec3(0.0);
         int Occ;
         uint Rays = 0u;
 
-        bool Hits(int t, vec3 o, vec3 d, float tmax)
+        vec4 T(bool d, int i) { return d ? doors[i] : still[i]; }
+
+        bool Hits(bool dt, int t, vec3 o, vec3 d, float tmax)
         {
-            vec3 v0 = tris[t * 3].xyz;
-            vec3 e1 = tris[t * 3 + 1].xyz - v0;
-            vec3 e2 = tris[t * 3 + 2].xyz - v0;
+            vec3 v0 = T(dt, t).xyz;
+            vec3 e1 = T(dt, t + 1).xyz - v0;
+            vec3 e2 = T(dt, t + 2).xyz - v0;
             vec3 pv = cross(d, e2);
             float det = dot(e1, pv);
             if (abs(det) < 1e-12)
@@ -676,7 +751,7 @@ public static unsafe class ShipLightGpu
             return s > 1e-4 && s < tmax;
         }
 
-        bool BlockedIn(ivec4 h, vec3 from, vec3 to)
+        bool BlockedIn(bool dt, ivec4 h, vec3 from, vec3 to)
         {
             if (h.z == 0)
                 return false;
@@ -692,7 +767,7 @@ public static unsafe class ShipLightGpu
             while (sp > 0)
             {
                 int node = stack[--sp];
-                vec4 lo = nodes[(h.x + node) * 2], hi = nodes[(h.x + node) * 2 + 1];
+                vec4 lo = T(dt, h.x + node * 2), hi = T(dt, h.x + node * 2 + 1);
                 vec3 t0 = (lo.xyz - from) * inv, t1 = (hi.xyz - from) * inv;
                 float tn = max(max(min(t0.x, t1.x), min(t0.y, t1.y)), max(min(t0.z, t1.z), 0.0));
                 float tf = min(min(max(t0.x, t1.x), max(t0.y, t1.y)), min(max(t0.z, t1.z), tmax));
@@ -711,13 +786,13 @@ public static unsafe class ShipLightGpu
                     continue;
                 }
                 for (int i = a; i < a + n; i++)
-                    if (Hits(h.y + i, from, d, tmax))
+                    if (Hits(dt, h.y + i * 3, from, d, tmax))
                         return true;
             }
             return false;
         }
 
-        bool Blocked(vec3 from, vec3 to) { return BlockedIn(uStill, from, to) || BlockedIn(Occ == 1 ? uOld : uNow, from, to); }
+        bool Blocked(vec3 from, vec3 to) { return BlockedIn(false, uStill, from, to) || BlockedIn(true, Occ == 1 ? uOld : uNow, from, to); }
 
         bool Reaches(vec3 p, float more)
         {

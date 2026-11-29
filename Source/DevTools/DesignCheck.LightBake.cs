@@ -36,8 +36,11 @@ public static partial class DesignCheck
                 return;
             }
         }
-        ShipLightBake.Ship? Whole(ShipLightBake.Snapshot sn) => gpu ? ShipLightGpu.PumpUntil(Task.Run(() => ShipLightBake.Full(sn))) : ShipLightBake.Full(sn);
-        ShipLightBake.Result Near(ShipLightBake.Ship sh, ShipLightBake.Snapshot sn) => gpu ? ShipLightGpu.PumpUntil(Task.Run(() => ShipLightBake.Local(sh, sn))) : ShipLightBake.Local(sh, sn);
+        // (--bake-budget MS and --frame-ms MS: each frame's GPU share and the frames' pace, as the game's: 2 and 16.7 by default; --frame-ms 0 runs straight on)
+        var budget = Arg(r, "--bake-budget", 2f);
+        var frameMs = Arg(r, "--frame-ms", 1000f / 60f);
+        ShipLightBake.Ship? Whole(ShipLightBake.Snapshot sn) => gpu ? ShipLightGpu.PumpUntil(Task.Run(() => ShipLightBake.Full(sn)), budget, frameMs) : ShipLightBake.Full(sn);
+        ShipLightBake.Result Near(ShipLightBake.Ship sh, ShipLightBake.Snapshot sn) => gpu ? ShipLightGpu.PumpUntil(Task.Run(() => ShipLightBake.Local(sh, sn)), budget, frameMs) : ShipLightBake.Local(sh, sn);
         if (Whole(snap) is not { } ship)
         {
             r.Fail("the light bake made no grid");
@@ -140,6 +143,12 @@ public static partial class DesignCheck
                         far++;
                 }
         return (cells, differ, worst, far);
+    }
+
+    private static float Arg(Run r, string name, float fallback)
+    {
+        var i = Array.FindIndex(r.Args, a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return i >= 0 && i + 1 < r.Args.Length && float.TryParse(r.Args[i + 1], System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : fallback;
     }
 
     private static float Lum(uint v)

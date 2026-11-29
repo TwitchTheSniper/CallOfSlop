@@ -165,7 +165,7 @@ public static class ShipLightBake
     public static Task<Result?> Start(Snapshot s, Ship? ship)
     {
         Interlocked.Increment(ref Running);
-        return Task.Run(() =>
+        return Task.Factory.StartNew(() =>
         {
             try
             {
@@ -181,7 +181,7 @@ public static class ShipLightBake
                 Interlocked.Decrement(ref Running);
                 Interlocked.Increment(ref Finished);
             }
-        });
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default); // (a thread of its own: a GPU bake waits on frames for a while, which would hold a pool thread)
     }
 
     /// <summary>Baked ship lighting on (the Video setting; off: design lamps light live, as before the bake, and no grid is kept).</summary>
@@ -292,7 +292,7 @@ public static class ShipLightBake
             for (var li = 0; li < ship.Lamps.Length; li++)
                 if (ship.Eff[li] != Vector3.Zero)
                     tasks.Add(new GpuLamp(ship.Lamps[li] with { Colour = ship.Lamps[li].Colour * ship.Eff[li] }, lo, cell, 0, 0, 0, nx - 1, ny - 1, nz - 1));
-            ship.Vox.FloodAll(tasks, default, default);
+            ship.Vox.FloodAll(tasks, new Vector3(float.MaxValue), new Vector3(float.MinValue)); // (no door)
             var prep = sw.Elapsed.TotalMilliseconds;
             rays = ShipLightGpu.Run(new ShipLightGpu.Job(s.Name, lo, cell, nx, ny, nz, ship.Still, ship.Doors, null, tasks, acc), out var gpuHow);
             if (rays >= 0)
@@ -1200,7 +1200,7 @@ public static class ShipLightBake
         /// </summary>
         public void FloodAll(List<GpuLamp> lamps, Vector3 doorLo, Vector3 doorHi)
         {
-            var door = doorLo.X <= doorHi.X && doorLo != doorHi;
+            var door = doorLo.X <= doorHi.X;
             Parallel.For(0, lamps.Count, () => new Scratch(), (t, _, sc) =>
             {
                 var g = lamps[t];
@@ -1381,6 +1381,17 @@ public static class ShipLightBake
         /// The tree as the GPU's tracer reads it (ShipLightGpu.cs): each node 8 words from <paramref name="nodeAt"/> (its box's low corner
         /// and its first triangle or right child, its high corner and its count, 0 inner), each triangle 12 from <paramref name="triAt"/> (three corners, each a vec4).
         /// </summary>
+        public uint[] GpuWords()
+        {
+            if (_words != null)
+                return _words;
+            var w = new uint[Math.Max(1, _nodes * 8 + _count * 12)];
+            Write(w, 0, w, _nodes * 8);
+            return _words = w;
+        }
+
+        private uint[]? _words; // (kept: the still tree's goes to the GPU's tracer for every bake of its body; a quarter of the tree's size again)
+
         public void Write(uint[] nodes, int nodeAt, uint[] tris, int triAt)
         {
             for (var n = 0; n < _nodes; n++)
