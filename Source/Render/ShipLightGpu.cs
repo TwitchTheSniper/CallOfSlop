@@ -33,7 +33,7 @@ public static unsafe class ShipLightGpu
     public static volatile bool Off;
 
     /// <summary>The GPU time a frame's lamps may take (ms; a check that pumps in a loop gives more).</summary>
-    public static float BudgetMs = 2f;
+    public static float BudgetMs = 6f; // (Karl's PC, 2026-11-29: at 2 ms a frame each slice waited on its slowest thread, about 3 ms on an RTX 4070 Ti, and a whole bake took 5-8 s; at 6 ms, 2 s)
 
     /// <summary>The most bricks of sums in one batch (12 KB each), and what a frame may send (bytes).</summary>
     public static int MaxSlots = 8192;

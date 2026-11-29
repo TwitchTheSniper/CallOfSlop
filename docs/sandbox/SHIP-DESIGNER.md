@@ -154,7 +154,7 @@ is in `DesignParts.cs` (the bill of materials):
   whole one, then turns two room switches off and checks again; a window shot waits for one with `wait bake`.
   The rays and cells are traced on the GPU (2026-11-29, step 4 of the OpenGL 4.6 plan; `Source/Render/ShipLightGpu.cs`): the
   worker still places the triangles, builds the trees and voxels, floods each lamp (now side by side on the pool) and packs the
-  sums; a compute shader runs `LightOne`'s two passes lamp by lamp within 2 ms of GPU a frame, the main thread sending its data
+  sums; a compute shader runs `LightOne`'s two passes lamp by lamp within 6 ms of GPU a frame (2 ms took 5-8 s for a whole bake on an RTX 4070 Ti: a slice waits on its slowest thread), the main thread sending its data
   4 MB a frame, and the sums come back in batches through a mapped buffer. With no context (a headless check) or `--cpu-light-bake`
   the CPU's tracer runs, and it stays the reference: `--light-bake --gpu` bakes in a hidden window and compares the GPU's whole
   bake with the CPU's cell by cell (Light Test, a Zero Day copy: the same rays, 0.2% of lit cells a rounding apart, 1 by more than

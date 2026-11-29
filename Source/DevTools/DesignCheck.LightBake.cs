@@ -36,8 +36,8 @@ public static partial class DesignCheck
                 return;
             }
         }
-        // (--bake-budget MS and --frame-ms MS: each frame's GPU share and the frames' pace, as the game's: 2 and 16.7 by default; --frame-ms 0 runs straight on)
-        var budget = Arg(r, "--bake-budget", 2f);
+        // (--bake-budget MS and --frame-ms MS: each frame's GPU share and the frames' pace, as the game's: the game's budget and 16.7 by default; --frame-ms 0 runs straight on)
+        var budget = Arg(r, "--bake-budget", ShipLightGpu.BudgetMs);
         var frameMs = Arg(r, "--frame-ms", 1000f / 60f);
         ShipLightBake.Ship? Whole(ShipLightBake.Snapshot sn) => gpu ? ShipLightGpu.PumpUntil(Task.Run(() => ShipLightBake.Full(sn)), budget, frameMs) : ShipLightBake.Full(sn);
         ShipLightBake.Result Near(ShipLightBake.Ship sh, ShipLightBake.Snapshot sn) => gpu ? ShipLightGpu.PumpUntil(Task.Run(() => ShipLightBake.Local(sh, sn)), budget, frameMs) : ShipLightBake.Local(sh, sn);
