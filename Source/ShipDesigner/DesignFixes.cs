@@ -30,9 +30,10 @@ public static class DesignFixes
         return o.ToJsonString();
     }
 
-    /// <summary>Did a fix hold: its own problem gone, no new error, no more problems than before.</summary>
+    /// <summary>Did a fix hold: its own problem gone, no new error, no more problems than before, and one error fewer when it fixed an
+    /// error (an unlinked socket whose error only changed its words, "isn't a Bridge" to "needs a Bridge", is not fixed).</summary>
     public static bool Holds(DesignScene.Issue fixedOne, DesignScene.Check before, DesignScene.Check after) =>
-        Errors(after) <= Errors(before) && after.Issues.Count <= before.Issues.Count
+        Errors(after) <= Errors(before) - (fixedOne.Level == "error" ? 1 : 0) && after.Issues.Count <= before.Issues.Count
         && !after.Issues.Any(i => i.Text == fixedOne.Text && i.What == fixedOne.What);
 
     private static int Errors(DesignScene.Check c) => c.Issues.Count(i => i.Level == "error");
