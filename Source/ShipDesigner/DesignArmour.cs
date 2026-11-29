@@ -109,7 +109,20 @@ public static class DesignArmour
         p.ArmBot = ReadEdge(o["armBot"], p.ArmH);
         p.ArmFollow = Math.Clamp(ShipDesign.F(o["armFollow"], 1), 0, 1);
         p.ArmButton = (int)Math.Clamp(ShipDesign.F(o["armButton"], 0), 0, ConsoleButtons);
+        Plain(p);
         return p;
+    }
+
+    /// <summary>
+    /// A plate takes no piece Size, Recess or recess lining (Karl, 2026-11-28: they did nothing to it): its own width, height and stand-off
+    /// size it, and it is drawn in the ship's frame, so they only ever drew a stray recess collar in the hull at its anchor.
+    /// </summary>
+    public static void Plain(Piece p)
+    {
+        p.Size = 1;
+        p.Recess = 0;
+        p.RecessClad = false;
+        p.CladHull = true;
     }
 
     /// <summary>The page's setPiece fields; an error text, or empty.</summary>
@@ -117,6 +130,7 @@ public static class DesignArmour
     {
         if (!Is(p))
             return "";
+        Plain(p);
         static double Snap(double v, double s) => Math.Round(v / s) * s;
         if (o["armW"] is not null) p.ArmW = Math.Clamp(Snap(ShipDesign.F(o["armW"], DefW), 0.05), MinW, MaxW);
         if (o["armH"] is not null) p.ArmH = Math.Clamp(Snap(ShipDesign.F(o["armH"], DefH), 0.05), MinH, MaxH);

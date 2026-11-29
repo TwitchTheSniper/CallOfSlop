@@ -225,7 +225,7 @@ public static unsafe partial class Program
             Console.WriteLine($"[mega-window] FAILED: {why}");
         else
             MegaSummary();
-        _quit = true;
+        QuitBecause("the MegaWindow tool run finished");
     }
 
     private static void MegaSummary()

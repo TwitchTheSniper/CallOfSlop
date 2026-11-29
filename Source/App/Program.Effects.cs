@@ -51,13 +51,17 @@ public static unsafe partial class Program
     {
         using (Perf.Pass(PerfArea.Particles, PerfGpuPass.Particles))
         {
-            FxGpu.Step((float)FrameDt, (float)(now % 4096.0));
+            using (Perf.Measure(PerfArea.FxStep))
+                FxGpu.Step((float)FrameDt, (float)(now % 4096.0));
             var l = Lighting.Current;
             var ambient = (l.AmbSky + l.AmbGround) * 0.5f + l.SunColor * MathF.Max(Vector3.Dot(l.SunDir, l.Up == default ? Vector3.UnitY : l.Up), 0f) * 0.55f;
-            LampBeams.Draw(Gfx); // spot lamps' cones of light in the air (Source/Render/LampBeams.cs)
-            FxGpu.Draw(Gfx, ambient);
+            using (Perf.Measure(PerfArea.FxBeams))
+                LampBeams.Draw(Gfx); // spot lamps' cones of light in the air (Source/Render/LampBeams.cs)
+            using (Perf.Measure(PerfArea.FxDraw))
+                FxGpu.Draw(Gfx, ambient);
             if (!CameraFeeds.InPass)
-                SnowRenderer.Draw(Gfx, _settings.Particles, now); // a cold storm's driven snow (nothing without one; Source/Render/SnowRenderer.cs)
+                using (Perf.Measure(PerfArea.FxSnow))
+                    SnowRenderer.Draw(Gfx, _settings.Particles, now); // a cold storm's driven snow (nothing without one; Source/Render/SnowRenderer.cs)
         }
         using (Perf.Pass(PerfArea.PostFx, PerfGpuPass.PostFx))
             PostFx.Apply(Gfx, w, h, now);

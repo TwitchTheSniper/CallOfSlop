@@ -121,6 +121,10 @@ public enum PerfArea : byte
     CDrawSounds, //     the physics gun's beams, horns, part ambience, engine and machine sounds
     Effects, //   tracers, blasts, smoke, objectives, sparks
     Particles, //   the particle pool's step and draw (Source/Render/Fx)
+    FxStep, //     FxGpu.Step: births in, the update dispatch (or the CPU pool's step)
+    FxBeams, //     spot lamps' cones of light in the air (LampBeams)
+    FxDraw, //     FxGpu.Draw: the one indirect draw of everything alive
+    FxSnow, //     a cold storm's driven snow
     PostFx, //   bloom, heat haze, ambient occlusion (Source/Render/Fx/PostFx.cs)
     ViewModel, //   your gun
     Hud, //   the 2D HUD (crosshair, ammo, prompts)
@@ -181,7 +185,7 @@ public static class Perf
         "Frame state, sounds", "Audio, voice", "Render (CPU)", "Buildings", "City", "Terrain", "Props", "Meshes", "Foliage",
         "Decals", "Sky", "Players", "Entities, zombies", "Constructs (draw)",
         "Sun shadows", "Pick, still or moving", "Caster lists made", "Still map redrawn", "Moving bodies", "Dark interiors", "Lamp shadows", "Bodies: cull, chunks, parts", "Flames, engine effects", "Designs, far detail", "Merged plans made", "Merged chunks: cull, queue", "Chunk meshes built", "Waiting chunks, part by part", "Walked parts (moving, lit)", "Machine work, panes, stored", "Idle machine meshes made", "Unmerged bodies, part by part", "Panels, volumes, frost", "Flush: merged draws, batch", "Links, tracks, legs, ropes, panels", "Sweep, couplings", "Tracks", "Walker legs", "Routed links drawn", "Ropes, shells, world links", "Display panels, flashes",
-        "Shells, crew stand-ins", "Beams, sounds, ambience", "Effects", "Particles", "Post effects", "View model", "HUD (2D)", "Ragdolls", "UI (ImGui)",
+        "Shells, crew stand-ins", "Beams, sounds, ambience", "Effects", "Particles", "Particle step", "Lamp beams", "Particle draw", "Snow", "Post effects", "View model", "HUD (2D)", "Ragdolls", "UI (ImGui)",
         "ImGui new frame", "HUD windows", "Menus", "Dev windows", "Perf window (F9)", "ImGui draw (GL)",
         "Swap (vsync/GPU wait)", "Loading", "Frame limiter (Max FPS wait)",
     ];
@@ -219,6 +223,7 @@ public static class Perf
         Under(PerfArea.ConstructDraw, PerfArea.CDrawSun, PerfArea.CDrawRooms, PerfArea.CDrawLamps, PerfArea.CDrawBodies, PerfArea.CDrawFlush, PerfArea.CDrawLinks, PerfArea.CDrawRigs, PerfArea.CDrawSounds);
         Under(PerfArea.ConstructLogic, PerfArea.CLinks, PerfArea.CPower, PerfArea.CRoutes, PerfArea.CWeapons, PerfArea.CLogicBlocks, PerfArea.CDoors);
         Under(PerfArea.Zombies, PerfArea.Horde);
+        Under(PerfArea.Particles, PerfArea.FxStep, PerfArea.FxBeams, PerfArea.FxDraw, PerfArea.FxSnow);
         Under(PerfArea.Render, PerfArea.Buildings, PerfArea.City, PerfArea.Terrain, PerfArea.Props, PerfArea.Meshes, PerfArea.Foliage, PerfArea.Decals, PerfArea.Sky,
             PerfArea.Bodies, PerfArea.Entities, PerfArea.ConstructDraw, PerfArea.Effects, PerfArea.Particles, PerfArea.PostFx, PerfArea.ViewModel, PerfArea.Hud, PerfArea.Ragdolls);
         Under(PerfArea.Ui, PerfArea.UiNewFrame, PerfArea.UiHud, PerfArea.UiMenus, PerfArea.UiDev, PerfArea.UiPerf, PerfArea.UiDraw);
