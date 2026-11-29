@@ -29,8 +29,13 @@ public static class DesignHulls
     private static readonly (double, double)[] Round = Oval(6);
     private static readonly (double, double)[] Round8 = Oval(8);
 
-    private static (double, double)[] Oval(int n) =>
-        [.. Enumerable.Range(0, n).Select(k => { var a = Math.PI * (k / (double)(n - 1) - 0.5); return (Math.Max(0.05, Math.Cos(a)), 0.5 + 0.5 * Math.Sin(a)); })];
+    /// <summary>An oval of n points, its widest point(s) at the full half width (Neon, trial 19: unscaled, an even n peaked at cos 18 deg or
+    /// 12.9 deg of it, so a body set flush beside another stood off it by up to 5%).</summary>
+    private static (double, double)[] Oval(int n)
+    {
+        var top = Math.Cos(Math.PI * (Math.Floor((n - 1) / 2.0) / (n - 1) - 0.5));
+        return [.. Enumerable.Range(0, n).Select(k => { var a = Math.PI * (k / (double)(n - 1) - 0.5); return (Math.Max(0.05, Math.Cos(a) / top), 0.5 + 0.5 * Math.Sin(a)); })];
+    }
 
     /// <summary>A station at z: a unit profile at a half width, from keel height y0 up through height h (local to its body).</summary>
     private static Station St(double z, (double, double)[] unit, double hw, double y0, double h) =>
@@ -69,15 +74,15 @@ public static class DesignHulls
         {
             Body(d, "Skiff hull", Commercial, St(0, Lift, 0.4, 0.2, 0.9), St(2.5, Lift, 1.6, -0.4, 2.6), St(6, Lift, 2.4, -0.6, 3.6), St(11, Lift, 2.4, -0.6, 3.6), St(14, Lift, 1.9, -0.4, 3.0));
             var n = Run(d, "Drive nacelles", Commercial, Round, 0.7, -0.1, 1.4, 8, 15.2, 0.55, 1.0);
-            (n.X, n.Mirror) = (2.9, true);
+            (n.X, n.Mirror) = (2.6, true);
             Decks(d, (0.25, 2.3));
         }),
         new("Prospector", "Salvager ore prospector, 17 m, one deck", d =>
         {
             Body(d, "Prospector hull", Salvager, St(0, Round, 1.2, 0.0, 2.2), St(0.8, Round, 2.1, -0.5, 3.4), St(4.5, Round, 2.3, -0.6, 3.6),
                 St(6, Chamfer, 1.4, -0.4, 3.2), St(11, Chamfer, 1.4, -0.4, 3.2), St(12, Chamfer, 2.6, -0.8, 4.0), St(16, Chamfer, 2.6, -0.8, 4.0), St(17, Chamfer, 2.2, -0.6, 3.6));
-            var p = Run(d, "Ore panniers", Salvager, Square, 0.7, -0.6, 1.4, 6.2, 10.8);
-            (p.X, p.Mirror) = (2.0, true);
+            var p = Run(d, "Ore panniers", Salvager, Square, 0.7, -0.3, 1.4, 6.2, 10.8);
+            (p.X, p.Mirror) = (1.85, true);
             Decks(d, (0.25, 2.4));
         }),
         new("Salvage tug", "Salvager tug, 20 m, flat push face, two decks", d =>
@@ -85,7 +90,7 @@ public static class DesignHulls
             Body(d, "Tug hull", Salvager, St(0, Chamfer, 3.2, -1.0, 5.0), St(0.6, Chamfer, 3.5, -1.2, 5.4), St(12, Chamfer, 3.5, -1.2, 5.4), St(15, Chamfer, 3.0, -1.0, 5.0), St(19, Chamfer, 2.4, -0.6, 4.2));
             Run(d, "Push frame", "#8a8478", Square, 4.4, -1.8, 6.8, -0.9, 0.3, 0.96, 0.15);
             var o = Run(d, "Thruster outriggers", Salvager, Round, 0.8, 0.8, 1.6, 3, 13, 0.6, 0.8);
-            (o.X, o.Mirror) = (4.3, true);
+            (o.X, o.Mirror) = (3.95, true);
             Decks(d, (-0.6, 2.2), (1.8, 2.2));
         }),
         new("Surface lander", "Commercial lander, 15 m, wide flat belly", d =>
@@ -93,6 +98,11 @@ public static class DesignHulls
             Body(d, "Lander hull", Commercial, St(0, Lift, 1.0, 0.0, 0.8), St(2, Lift, 3.2, -0.3, 2.4), St(5, Lift, 4.4, -0.5, 3.4), St(11, Lift, 4.6, -0.5, 3.4), St(15, Lift, 4.0, -0.4, 3.0));
             var k = Run(d, "Landing skids", "#8a8478", Square, 0.25, -1.3, 0.5, 2.5, 13.5, 0.8, 0.3);
             (k.X, k.Mirror) = (3.0, true);
+            foreach (var z in new[] { 4.0, 10.5 })
+            {
+                var st = Run(d, "Skid struts", "#8a8478", Square, 0.2, -1.1, 0.9, z, z + 1.0, 1, 0.25);
+                (st.X, st.Mirror) = (3.0, true);
+            }
             Body(d, "Flight deck hump", Commercial, St(2.5, Round, 0.5, 2.2, 0.5), St(3.8, Round, 1.1, 1.8, 1.4), St(7.5, Round, 1.1, 1.8, 1.4), St(8.5, Round, 0.7, 1.9, 0.9)).Cut = true;
             Decks(d, (0.1, 2.4));
         }),
@@ -100,36 +110,37 @@ public static class DesignHulls
         {
             Body(d, "Picket hull", Militia, St(0, Facet, 0.25, 2.2, 1.0), St(3, Facet, 1.5, 0.2, 4.4), St(8, Facet, 2.3, -0.8, 6.6), St(17, Facet, 2.3, -0.8, 6.6), St(17.4, Facet, 3.1, -1.3, 7.6), St(25, Facet, 3.1, -1.3, 7.6), St(28, Facet, 2.7, -1.0, 7.0));
             Run(d, "Keel fin", Militia, Diamond, 0.45, -2.9, 2.0, 18, 26.5, 0.5, 1.5);
-            Run(d, "Dorsal fin", Militia, Diamond, 0.4, 5.9, 1.8, 9, 16, 0.5, 1.5);
-            Decks(d, (0.2, 2.6), (3.2, 2.6));
+            Run(d, "Dorsal fin", Militia, Diamond, 0.4, 5.4, 2.3, 9, 16, 0.5, 1.5);
+            Decks(d, (0.0, 2.5), (2.8, 2.5));
         }),
         new("Interceptor", "Militia interceptor, 13 m, cockpit and twin drives", d =>
         {
-            Body(d, "Interceptor hull", Militia, St(0, Diamond, 0.2, 0.9, 0.4), St(3, Diamond, 1.4, 0.0, 2.4), St(8, Diamond, 2.0, -0.3, 2.9), St(12, Diamond, 1.6, -0.1, 2.6));
+            Body(d, "Interceptor hull", Militia, St(0, Facet, 0.2, 0.9, 0.4), St(3, Facet, 1.4, 0.0, 2.6), St(8, Facet, 2.0, -0.3, 3.3), St(12, Facet, 1.6, -0.1, 2.9));
             var p = Run(d, "Drive pods", Militia, Round8, 0.65, 0.0, 1.3, 5, 12.8, 0.5, 1.2);
             (p.X, p.Mirror) = (2.6, true);
             var w = Body(d, "Wings", Militia, St(5.5, Diamond, 1.6, 0.35, 0.3), St(10.5, Diamond, 1.6, 0.35, 0.3));
             (w.X, w.Mirror) = (1.6, true);
-            Decks(d, (0.25, 2.0));
+            Decks(d, (0.1, 2.2));
         }),
 
         // ---- medium
 
         new("Box hauler", "Commercial freighter, 45 m, cab on a cargo box", d =>
         {
-            Run(d, "Cargo box", Commercial, Square, 3.6, -1.0, 6.4, 10, 38.4, 0.94, 0.4);
+            var box = Run(d, "Cargo box", Commercial, Square, 3.6, -1.0, 6.4, 10, 38.4, 0.94, 0.4);
             Body(d, "Cab", Commercial, St(0, Chamfer, 1.0, 1.0, 2.0), St(2.5, Chamfer, 2.4, 0.0, 4.0), St(6, Chamfer, 2.8, -0.5, 4.8), St(11, Chamfer, 2.8, -0.5, 4.8)).Cut = true;
             Body(d, "Drive block", Commercial, St(38, Chamfer, 2.6, -0.2, 4.4), St(44, Chamfer, 2.6, -0.2, 4.4), St(45, Chamfer, 2.0, 0.2, 3.6)).Cut = true;
-            Decks(d, (0.0, 2.4), (2.6, 2.4));
+            Decks(d, (0.0, 2.4));
+            d.Decks.Add(new Deck { Floor = 2.6, Height = 2.4, Hull = box.Id }); // (the upper deck in the box alone: the cab and drive block are one deck high)
         }),
         new("Tanker", "Commercial tanker, 51 m, four tanks round a spine", d =>
         {
             Body(d, "Tanker spine", Commercial, St(0, Round, 0.6, 0.8, 1.4), St(2, Round, 2.2, -0.4, 3.6), St(7, Round, 2.4, -0.6, 4.0), St(9, Chamfer, 1.5, 0.0, 3.0),
                 St(44, Chamfer, 1.5, 0.0, 3.0), St(45, Chamfer, 2.8, -0.8, 4.6), St(50, Chamfer, 2.8, -0.8, 4.6), St(51, Chamfer, 2.2, -0.4, 3.8));
             var t = Run(d, "Side tanks", "#d9d9d6", Round8, 1.7, -0.2, 3.4, 10, 44, 0.6, 1.5);
-            (t.X, t.Mirror) = (3.3, true);
-            Run(d, "Dorsal tank", "#d9d9d6", Round8, 1.5, 3.2, 3.0, 10, 44, 0.6, 1.5);
-            Run(d, "Ventral tank", "#d9d9d6", Round8, 1.5, -3.6, 3.0, 10, 44, 0.6, 1.5);
+            (t.X, t.Mirror) = (2.95, true);
+            Run(d, "Dorsal tank", "#d9d9d6", Round8, 1.5, 2.75, 3.0, 10, 44, 0.6, 1.5);
+            Run(d, "Ventral tank", "#d9d9d6", Round8, 1.5, -2.75, 3.0, 10, 44, 0.6, 1.5);
             Decks(d, (0.3, 2.3));
         }),
         new("Bulk carrier", "Commercial ore carrier, 58 m, bridge aft", d =>
@@ -152,9 +163,9 @@ public static class DesignHulls
         new("Mining barge", "Salvager mining barge, 60 m, drill boom", d =>
         {
             Body(d, "Barge hull", Salvager, St(0, Stepped, 1.6, 0.0, 2.2), St(2.5, Stepped, 4.2, -1.0, 4.8), St(6, Stepped, 5.0, -1.2, 5.4), St(38, Stepped, 5.0, -1.2, 5.4), St(42, Stepped, 4.6, -1.0, 5.2), St(46, Stepped, 4.0, -0.8, 4.8));
-            Run(d, "Drill boom", Salvager, Round8, 0.7, 0.2, 1.4, -11, 3, 0.6, 0.6);
+            Run(d, "Drill boom", Salvager, Round8, 0.7, 0.2, 1.4, -11.5, 3, 0.6, 0.6);
             Body(d, "Cutter head", "#8a8478", St(-14, Round8, 0.6, 0.3, 1.2), St(-13, Round8, 1.8, -0.9, 3.6), St(-11.5, Round8, 1.8, -0.9, 3.6), St(-10.8, Round8, 1.0, 0.1, 2.0));
-            Run(d, "Ore hopper", Salvager, Square, 3.4, 3.6, 2.6, 26, 40, 0.9, 0.5).Cut = true;
+            Run(d, "Ore hopper", Salvager, Square, 2.9, 3.6, 2.6, 26, 40, 0.9, 0.5).Cut = true;
             Decks(d, (-0.2, 2.6));
         }),
         new("Frigate", "Militia frigate, 58 m, stepped armour belts, sponsons", d =>
@@ -163,37 +174,40 @@ public static class DesignHulls
                 St(24.3, Slab, 4.3, -1.2, 6.5), St(36, Slab, 4.3, -1.2, 6.5), St(36.3, Slab, 4.7, -1.4, 6.9), St(50, Slab, 4.7, -1.4, 6.9), St(54, Slab, 4.4, -1.2, 6.6), St(58, Slab, 3.8, -0.8, 6.0));
             var s = Run(d, "Sponsons", Militia, Facet, 1.4, 0.6, 2.8, 15, 32, 0.6, 2.0);
             (s.X, s.Mirror, s.Cut) = (5.4, true, true);
-            Run(d, "Citadel", Militia, Slab, 2.4, 4.9, 1.9, 14, 42, 0.75, 2.5).Cut = true;
-            Decks(d, (0.0, 2.6), (2.9, 2.4));
+            var cit = Run(d, "Citadel", Militia, Slab, 2.4, 4.8, 3.0, 14, 42, 0.75, 2.5);
+            cit.Cut = true;
+            Decks(d, (-0.3, 2.5), (2.5, 2.4));
+            d.Decks.Add(new Deck { Floor = 5.2, Height = 2.3, Hull = cit.Id });
         }),
         new("Survey cutter", "Commercial survey ship, 37 m, sensor ball forward", d =>
         {
             Body(d, "Cutter hull", Commercial, St(2, Round, 1.0, 0.4, 2.4), St(5, Round, 2.2, -0.6, 4.2), St(28, Round, 2.2, -0.6, 4.2), St(33, Round, 2.6, -0.9, 4.8), St(36, Round, 2.2, -0.6, 4.2));
             Body(d, "Sensor ball", "#e2e0da", St(-1, Round8, 0.8, 0.9, 1.2), St(0, Round8, 2.4, -0.9, 4.8), St(3, Round8, 2.4, -0.9, 4.8), St(4.2, Round8, 1.4, 0.1, 2.8)).Cut = true;
-            Run(d, "Antenna boom", Commercial, Round, 0.25, 3.9, 0.6, 8, 31, 0.6, 0.3);
+            Run(d, "Antenna boom", Commercial, Round, 0.25, 3.45, 0.6, 8, 31, 0.6, 0.3);
             Decks(d, (0.2, 2.5));
         }),
         new("Packet liner", "Commercial passenger liner, 64 m, three decks", d =>
         {
             Body(d, "Liner hull", Commercial, St(0, Round8, 0.8, 2.5, 1.5), St(4, Round8, 3.6, -1.0, 8.0), St(10, Round8, 5.2, -2.0, 10.0), St(46, Round8, 5.2, -2.0, 10.0), St(56, Round8, 4.6, -1.6, 9.2), St(64, Round8, 3.2, -0.6, 7.2));
             Run(d, "Promenade", "#e6e3da", Round, 3.2, 6.6, 2.4, 8, 48, 0.5, 3.0).Cut = true;
-            var lp = Run(d, "Drive pods", Commercial, Round8, 1.3, 1.0, 2.6, 46, 68, 0.6, 1.5);
-            (lp.X, lp.Mirror) = (5.6, true);
+            var lp = Run(d, "Drive pods", Commercial, Round8, 1.3, 1.0, 2.6, 44, 64, 0.6, 1.5);
+            (lp.X, lp.Mirror) = (5.2, true);
             Decks(d, (-0.8, 2.6), (2.1, 2.6), (5.0, 2.4));
         }),
         new("Gunboat", "Militia gunboat, 41 m, spinal gun through the bow", d =>
         {
             Body(d, "Gunboat hull", Militia, St(0, Slab, 1.2, 0.4, 1.6), St(3, Slab, 3.2, -0.6, 3.6), St(8, Slab, 4.0, -0.8, 4.2), St(26, Slab, 4.0, -0.8, 4.2), St(29, Slab, 3.8, -0.7, 4.0), St(32, Slab, 3.2, -0.5, 3.6));
-            Body(d, "Spinal barrel", "#6c7579", St(-7.5, Round8, 0.45, 1.6, 0.9), St(-7.1, Round8, 0.6, 1.4, 1.2), St(20, Round8, 0.6, 1.4, 1.2));
-            Run(d, "Muzzle", "#6c7579", Square, 0.9, 1.1, 1.8, -9, -7.4, 0.8, 0.2);
+            // (its barrel in a trough along the spine, over the deck's ceiling, so the deck runs clear under it)
+            Body(d, "Spinal barrel", "#6c7579", St(-8.0, Round8, 0.45, 2.75, 0.9), St(-7.6, Round8, 0.6, 2.6, 1.2), St(20, Round8, 0.6, 2.6, 1.2));
+            Run(d, "Muzzle", "#6c7579", Square, 0.9, 2.3, 1.8, -9, -7.4, 0.8, 0.2);
             Decks(d, (0.2, 2.4));
         }),
         new("Wreck tender", "Salvager tender, 46 m, open keel and cradle", d =>
         {
             Body(d, "Crew pod", Salvager, St(0, Round, 0.8, 1.0, 1.6), St(1.5, Round, 2.4, -0.4, 4.4), St(8, Chamfer, 2.6, -0.6, 4.8), St(10, Chamfer, 2.2, -0.4, 4.4));
-            Run(d, "Keel girder", Salvager, Chamfer, 0.9, 2.4, 1.8, 9, 37, 1, 0.3).Cut = true;
-            var c = Run(d, "Cradle rails", "#8a8478", Chamfer, 0.5, -0.6, 1.2, 12, 37, 0.8, 0.3);
-            (c.X, c.Mirror) = (3.0, true);
+            Run(d, "Keel girder", Salvager, Chamfer, 1.2, 0.0, 3.0, 9, 37, 1, 0.3).Cut = true; // (the deck walks through it, pod to drive block)
+            var c = Run(d, "Cradle rails", "#8a8478", Chamfer, 0.5, -0.6, 1.2, 8, 39, 0.8, 0.3);
+            (c.X, c.Mirror) = (2.5, true);
             Run(d, "Drive block", Salvager, Chamfer, 3.0, -0.8, 5.0, 36, 46, 0.85, 1.0).Cut = true;
             Decks(d, (0.25, 2.6));
         }),
@@ -234,16 +248,16 @@ public static class DesignHulls
         new("Colony hauler", "Commercial colony ship, 124 m, drums round a spine", d =>
         {
             Body(d, "Colony spine", Commercial, St(0, Round8, 1.0, 2.0, 2.0), St(4, Round8, 4.2, -1.2, 8.8), St(16, Round8, 4.2, -1.2, 8.8), St(19, Round8, 1.8, 1.2, 3.6), St(110, Round8, 1.8, 1.2, 3.6),
-                St(113, Round8, 3.4, -0.4, 6.8), St(122, Round8, 3.4, -0.4, 6.8), St(124, Round8, 2.8, 0.2, 5.6));
+                St(113, Round8, 3.4, -1.2, 8.6), St(122, Round8, 3.4, -1.2, 8.6), St(124, Round8, 2.8, -0.4, 7.0));
             for (var k = 0; k < 2; k++)
             {
                 double z0 = 28 + 36 * k, z1 = z0 + 30;
                 var s = Run(d, $"Side drums {k + 1}", "#bfc4c0", Round8, 2.4, 0.6, 4.8, z0, z1, 0.7, 1.5);
-                (s.X, s.Mirror) = (4.2, true);
-                Run(d, $"Dorsal drum {k + 1}", "#bfc4c0", Round8, 2.4, 4.8, 4.8, z0, z1, 0.7, 1.5);
-                Run(d, $"Ventral drum {k + 1}", "#bfc4c0", Round8, 2.4, -3.6, 4.8, z0, z1, 0.7, 1.5);
+                (s.X, s.Mirror, s.Cut) = (3.8, true, true);
+                Run(d, $"Dorsal drum {k + 1}", "#bfc4c0", Round8, 2.4, 4.4, 4.8, z0, z1, 0.7, 1.5).Cut = true;
+                Run(d, $"Ventral drum {k + 1}", "#bfc4c0", Round8, 2.4, -3.2, 4.8, z0, z1, 0.7, 1.5).Cut = true;
             }
-            Decks(d, (-0.8, 2.2), (1.7, 2.6), (4.6, 2.4));
+            Decks(d, (-0.9, 2.3), (1.7, 2.6), (4.6, 2.3));
         }),
     ];
 
