@@ -196,7 +196,7 @@ The factory blueprint that builds the Zero Day frigate (generator `zeroday_works
 
 ## [Storage and cargo](constructs/storage-and-cargo.md), 42 KB
 
-Storage volumes, physical storage, modular shelves, the Smart Terminal, the Inventory Beacon, in-wall bays.
+Storage volumes, physical storage, modular shelves, the Smart Terminal, the Inventory Beacon, in-wall bays, storage pieces in the Ship Designer.
 
 - Storage volumes
 - Physical storage (decision 18)
@@ -204,6 +204,7 @@ Storage volumes, physical storage, modular shelves, the Smart Terminal, the Inve
 - The Smart Terminal
 - The Inventory Beacon
 - In-wall bays (Karl, 2026-11-20)
+- Storage in the Ship Designer (Karl, 2026-11-29)
 
 ## [Modular cockpits](constructs/cockpits.md)
 

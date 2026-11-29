@@ -41,6 +41,17 @@ header.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
 .modes select.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .modes button { font: 600 15px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 4px 14px; }
 .grow { flex: 1; }
+/* "New from..." (Karl, 2026-11-29): a picture of each start (DesignThumb.cs) with its name and role, in a grid under the button. */
+.startpick { position: relative; }
+.startmenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: min(calc(100vw - 32px), 760px); max-height: 72vh; overflow: auto;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; padding: 10px; background: var(--panel);
+  border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.28); }
+.startmenu[hidden] { display: none; }
+.startmenu button { display: grid; gap: 2px; align-content: start; text-align: left; padding: 6px; border: 1px solid var(--line); background: var(--chip); color: var(--ink); cursor: pointer; }
+.startmenu button:hover, .startmenu button:focus-visible { border-color: var(--accent); }
+.startmenu .pic { width: 100%; aspect-ratio: 200 / 120; background: var(--yard); display: block; }
+.startmenu b { font: 600 15px/1.2 var(--display); letter-spacing: .03em; text-transform: uppercase; }
+.startmenu small { font: 12px/1.3 var(--body); color: var(--ink2); }
 .tools { display: flex; gap: 6px; flex-wrap: wrap; }
 .main { min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr) 300px; }
 aside { background: var(--panel); overflow-y: auto; min-width: 0; padding: 14px 14px 24px; display: grid; gap: 16px; align-content: start; }
@@ -123,12 +134,11 @@ dialog textarea { width: 100%; height: 50vh; font: 12px var(--mono); background:
       <button id="m-pieces">Pieces</button>
       <button id="m-interior">Interior</button>
       <select id="m-rooms" aria-label="Room view"><option value="">Room view</option></select>
-      <button id="m-connectors">Connectors</button>
       <button id="m-plan" title="Look straight down on a deck, with what is above it cut away">Plan</button>
     </nav>
     <div class="grow"></div>
     <div class="tools">
-      <select id="start" aria-label="Start from" title="Start a new design from"></select>
+      <div class="startpick"><button id="start" aria-haspopup="true" aria-expanded="false" title="Start a new design from a blank hull or a template">New from...</button><div id="startmenu" class="startmenu" role="menu" hidden></div></div>
       <button id="undo" disabled title="Ctrl+Z (Ctrl+C, Ctrl+X, Ctrl+V copy, cut and paste what is picked)">Undo</button>
       <button id="redo" disabled title="Ctrl+Y or Ctrl+Shift+Z">Redo</button>
       <button id="file">Design file</button>
@@ -257,7 +267,7 @@ function enterRoomView(id, connected = roomView?.connected ?? false) {
 function exitRoomView() { if (!roomView) return; roomView = null; tabs(); viewCmd(); frame(); }
 // The tab row: the mode buttons, and Room view's drop-down (its first entry the tab's name, then every room by name and deck).
 function tabs() {
-  for (const k of ["hull", "pieces", "interior", "connectors", "plan"]) $("m-" + k).classList.toggle("on", !roomView && k === mode);
+  for (const k of ["hull", "pieces", "interior", "plan"]) $("m-" + k).classList.toggle("on", !roomView && k === mode);
   // Plan's own toggles are on the left: the 3D view's don't apply there.
   for (const b of $("hud").querySelectorAll("button")) b.hidden = mode === "plan" && b.id !== "v-frame";
   $("v-frame").textContent = mode === "plan" ? "Fit the deck" : "Frame ship";
@@ -326,38 +336,53 @@ controls.enableDamping = true;
 controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE; // Karl, 2026-11-24: the middle button turns the view (the wheel zooms)
 // Plan view (Karl, 2026-11-28: the Plan tab looks straight down on a deck): an orthographic camera over the deck, the bow at the top of
 // the screen (a stacked design's dorsal side), with its own pan and zoom (right, middle or a left drag on nothing pans; the wheel zooms
-// on the pointer). No orbit. The game's editor has the same (UiShipDesignerInput.cs, PlanCamera).
+// on the pointer). Cutaway (Karl, 2026-11-29) tilts it down at the deck and turns it about it (a middle drag), the walls facing it cut to
+// a stub (planNearBoxes). The game's editor has the same (UiShipDesignerPlan.cs, PlanCamera).
 const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.5, 1000);
 const planCtl = {
-  enabled: true, target: new THREE.Vector3(), half: 20, pan: null,
+  enabled: true, target: new THREE.Vector3(), half: 20, pan: null, turn: null,
+  tilt: false, yaw: 35, pitch: 50, // Cutaway's turn about the deck's up from the bow's way, and its tilt over the floor (degrees)
   up() { return S?.stacked ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0); },
+  // The way up the screen along the deck (the bow, turned by the yaw), the screen's right, and the tilt in radians (Top: straight down).
+  fore() { return (S?.stacked ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, -1)).applyAxisAngle(this.up(), (this.tilt ? this.yaw : 0) * Math.PI / 180); },
+  right() { return new THREE.Vector3().crossVectors(this.fore(), this.up()).normalize(); },
+  pitchR() { return (this.tilt ? this.pitch : 90) * Math.PI / 180; },
   update() {
-    const r = yard.getBoundingClientRect(), a = r.width / Math.max(1, r.height), h = this.half;
+    const r = yard.getBoundingClientRect(), a = r.width / Math.max(1, r.height), h = this.half, p = this.pitchR(), f = this.fore(), u = this.up();
     orthoCam.left = -h * a; orthoCam.right = h * a; orthoCam.top = h; orthoCam.bottom = -h;
-    orthoCam.up.copy(S?.stacked ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, -1));
-    orthoCam.position.copy(this.target).addScaledVector(this.up(), 400);
+    orthoCam.up.copy(u.clone().multiplyScalar(Math.cos(p)).addScaledVector(f, Math.sin(p)));
+    orthoCam.position.copy(this.target).addScaledVector(u, 400 * Math.sin(p)).addScaledVector(f, -400 * Math.cos(p));
     orthoCam.lookAt(this.target); orthoCam.updateProjectionMatrix();
   },
-  // A screen move in pixels as a move in the deck's plane.
+  // A screen move in pixels as a move in the deck's plane (so the cutaway keeps turning about the deck).
   shift(dx, dy) {
     const r = yard.getBoundingClientRect(), m = 2 * this.half / Math.max(1, r.height);
-    const right = new THREE.Vector3().setFromMatrixColumn(orthoCam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(orthoCam.matrixWorld, 1);
-    this.target.addScaledVector(right, -dx * m).addScaledVector(up, dy * m);
+    this.target.addScaledVector(this.right(), -dx * m).addScaledVector(this.fore(), dy * m / Math.max(0.2, Math.sin(this.pitchR())));
+  },
+  // A drag (pixels) turns the cutaway about the deck and tilts it (20 to 85 degrees); the cut walls follow when the sides facing it change.
+  orbit(dx, dy) {
+    const was = planFacing();
+    this.yaw = ((this.yaw - dx * 0.4) % 360 + 360) % 360; this.pitch = Math.min(85, Math.max(20, this.pitch + dy * 0.3));
+    this.update(); if (planFacing() !== was) planNearBoxes();
   },
 };
+// Top (straight down) or the cutaway (tilted, walls facing the camera cut to a stub).
+function setPlanTilt(on) { if (planCtl.tilt === on) return; planCtl.tilt = on; planNearBoxes(); framePlan(); leftPanel(); }
 function setPlanCamera(on) {
   camera = on ? orthoCam : perspCam; controls = on ? planCtl : orbit;
   orbit.enabled = !on; gizmo.camera = camera; gizmo.detach(); planCtl.update();
 }
 renderer.domElement.addEventListener("pointerdown", ev => {
   if (controls !== planCtl || !planCtl.enabled) return;
-  if (ev.button === 1 || ev.button === 2) { planCtl.pan = { x: ev.clientX, y: ev.clientY }; ev.preventDefault(); }
+  if (ev.button === 1 && planCtl.tilt) { planCtl.turn = { x: ev.clientX, y: ev.clientY }; ev.preventDefault(); } // (as the 3D view orbits on it)
+  else if (ev.button === 1 || ev.button === 2) { planCtl.pan = { x: ev.clientX, y: ev.clientY }; ev.preventDefault(); }
 });
 addEventListener("pointermove", ev => {
+  const t = planCtl.turn; if (t && controls === planCtl) { planCtl.orbit(ev.clientX - t.x, ev.clientY - t.y); t.x = ev.clientX; t.y = ev.clientY; return; }
   const p = planCtl.pan; if (!p || controls !== planCtl) return;
   planCtl.shift(ev.clientX - p.x, ev.clientY - p.y); p.x = ev.clientX; p.y = ev.clientY;
 });
-addEventListener("pointerup", () => { planCtl.pan = null; });
+addEventListener("pointerup", () => { planCtl.pan = null; planCtl.turn = null; });
 renderer.domElement.addEventListener("contextmenu", ev => { if (controls === planCtl) ev.preventDefault(); });
 renderer.domElement.addEventListener("wheel", ev => {
   if (controls !== planCtl) return;
@@ -365,8 +390,7 @@ renderer.domElement.addEventListener("wheel", ev => {
   // Zoom on the pointer: the deck point under it stays under it.
   const r = renderer.domElement.getBoundingClientRect(), nx = (ev.clientX - r.left) / r.width * 2 - 1, ny = -((ev.clientY - r.top) / r.height * 2 - 1);
   const f = Math.exp(Math.sign(ev.deltaY) * 0.12), h0 = planCtl.half, h1 = Math.min(150, Math.max(2, h0 * f)), a = r.width / Math.max(1, r.height);
-  const right = new THREE.Vector3().setFromMatrixColumn(orthoCam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(orthoCam.matrixWorld, 1);
-  planCtl.target.addScaledVector(right, nx * a * (h0 - h1)).addScaledVector(up, ny * (h0 - h1));
+  planCtl.target.addScaledVector(planCtl.right(), nx * a * (h0 - h1)).addScaledVector(planCtl.fore(), ny * (h0 - h1) / Math.max(0.2, Math.sin(planCtl.pitchR())));
   planCtl.half = h1; planCtl.update();
 }, { passive: false });
 // Plan view's floor point under the pointer: on the shown deck's floor plane (world), or null.
@@ -701,8 +725,85 @@ function planCut() {
   else { cutPlane.normal.set(0, -1, 0); cutPlane.constant = p.floor + p.cut; } // keeps y <= floor + cut
   return true;
 }
+// Plan's cutaway (Karl, 2026-11-29): over the stub, what lies within a reach of a cut side of its box goes. The box and sides are each
+// thing's own (planNearBoxes); nearInfo is (deck floor, stub, reach, stacked), off when its y is 0. The game's shader is the same
+// (ShipDesignerRenderer.cs, uNearBox).
+const PLAN_STUB = 0.45, PLAN_REACH = 0.4; // (a corridor's portal frames stand 0.3 m in from its walls)
+const nearInfo = { value: new THREE.Vector4() };
+function nearMaterial(m) {
+  if (m.userData.nearU) return;
+  const u = m.userData.nearU = { uNearBox: { value: new THREE.Vector4() }, uNearMask: { value: new THREE.Vector4() }, uNearOn: { value: 0 } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u, { uNearInfo: nearInfo });
+    sh.vertexShader = "varying vec3 vNearW;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvNearW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    sh.fragmentShader = "varying vec3 vNearW;\nuniform vec4 uNearBox, uNearMask, uNearInfo;\nuniform float uNearOn;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+      if (uNearOn > 0.5 && uNearInfo.y > 0.0) {
+        bool st = uNearInfo.w > 0.5;
+        if ((st ? uNearInfo.x - vNearW.z : vNearW.y - uNearInfo.x) > uNearInfo.y) {
+          float a = vNearW.x, l = st ? vNearW.y : vNearW.z, t = uNearInfo.z;
+          if ((uNearMask.x > 0.5 && a < uNearBox.x + t) || (uNearMask.y > 0.5 && a > uNearBox.y - t) || (uNearMask.z > 0.5 && l < uNearBox.z + t) || (uNearMask.w > 0.5 && l > uNearBox.w - t)) discard;
+        }
+      }`);
+  };
+  m.customProgramCacheKey = () => "near";
+}
+// Which sides face the camera, as bits (x0, x1, along0, along1): a side seen this squarely or more is cut (both at a corner).
+function planFacing() {
+  if (!planCtl.tilt) return 0;
+  const b = planCtl.fore().negate(), hx = b.x, hl = S?.stacked ? b.y : b.z;
+  return (-hx > 0.3 ? 1 : 0) | (hx > 0.3 ? 2 : 0) | (-hl > 0.3 ? 4 : 0) | (hl > 0.3 ? 8 : 0);
+}
+// After a rebuild in Plan's cutaway: what each drawn thing loses over the stub. A room's walls facing the camera are cut, and so are its far
+// walls that another of the deck's rooms stands behind, so only the deck's back walls stand (a doll's house); the hull, joins, hull windows
+// and outside pieces are cut on the sides of the deck (its rooms' boxes together) facing the camera; placed doors and windows between rooms
+// are cut over the stub whatever their side. Interior pieces, ladders, the grid and the person stay whole (UiShipDesignerPlan.PlanNearBoxes).
+function planNearBoxes() {
+  const on = !!(S?.plan && planCtl.tilt);
+  nearInfo.value.set(on ? S.plan.floor : 0, on ? PLAN_STUB : 0, PLAN_REACH, S?.stacked ? 1 : 0);
+  const boxes = new Map(), deck = [1e9, -1e9, 1e9, -1e9], al = S?.stacked ? 2 : 4;
+  if (on) for (const r of S.rooms) {
+    if (!S.plan.rooms.includes(r.id)) continue;
+    const v = [r.box[0], r.box[1], r.box[al], r.box[al + 1]]; boxes.set(r.id, v);
+    deck[0] = Math.min(deck[0], v[0]); deck[1] = Math.max(deck[1], v[1]); deck[2] = Math.min(deck[2], v[2]); deck[3] = Math.max(deck[3], v[3]);
+  }
+  const f = planFacing(), near = [f & 1, f & 2, f & 4, f & 8].map(b => b ? 1 : 0);
+  const masks = new Map();
+  for (const [id, b] of boxes) {
+    const m = near.slice();
+    for (const [oid, o] of boxes) {
+      if (oid === id) continue;
+      const overX = Math.min(b[1], o[1]) - Math.max(b[0], o[0]) > 0.3, overL = Math.min(b[3], o[3]) - Math.max(b[2], o[2]) > 0.3;
+      if (overL && near[1] && o[1] <= b[0] + 0.3 && o[1] >= b[0] - 1) m[0] = 1; // (camera beyond x1: x0 is the far side, a room past it)
+      if (overL && near[0] && o[0] >= b[1] - 0.3 && o[0] <= b[1] + 1) m[1] = 1;
+      if (overX && near[3] && o[3] <= b[2] + 0.3 && o[3] >= b[2] - 1) m[2] = 1;
+      if (overX && near[2] && o[2] >= b[3] - 0.3 && o[2] <= b[3] + 1) m[3] = 1;
+    }
+    masks.set(id, m);
+  }
+  const outside = new Set((S?.pieces ?? []).filter(p => p.socket !== "seat").map(p => p.id)), hasDeck = deck[0] <= deck[1];
+  world.traverse(o => {
+    if (!o.material) return;
+    const u = o.userData, t = u.type;
+    const pair = !on ? null : t === "room" && boxes.has(u.id) ? [boxes.get(u.id), masks.get(u.id)]
+      : hasDeck && (["hull", "join", "wrapwin", "hullwin"].includes(t) || (t === "piece" && outside.has(u.id))) ? [deck, near]
+      : t === "door" ? [[1e9, 0, 0, 0], [1, 0, 0, 0]] : null; // (x0 cut from far past every point: all over the stub goes)
+    u.near = pair;
+    for (const m of [].concat(o.material)) {
+      if (!m.userData.nearU) continue;
+      m.userData.nearU.uNearOn.value = pair ? 1 : 0;
+      if (pair) { m.userData.nearU.uNearBox.value.set(...pair[0]); m.userData.nearU.uNearMask.value.set(...pair[1]); }
+    }
+  });
+}
+// Whether the cutaway leaves this world point of a thing out (the shader's test, 1 cm kinder), so picking skips it.
+function nearCut(o, p) {
+  const n = o.userData.near, i = nearInfo.value; if (!n || i.y <= 0) return false;
+  const st = i.w > 0.5; if ((st ? i.x - p.z : p.y - i.x) <= i.y + 0.01) return false;
+  const [b, m] = n, a = p.x, l = st ? p.y : p.z, t = i.z - 0.01;
+  return (m[0] && a < b[0] + t) || (m[1] && a > b[1] - t) || (m[2] && l < b[2] + t) || (m[3] && l > b[3] - t);
+}
 function applyCut(all = false) {
-  if (S?.plan && planCut()) { applyCut.was = true; world.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) { m.clippingPlanes = [cutPlane]; m.side = THREE.DoubleSide; m.needsUpdate = true; } }); return; }
+  if (S?.plan && planCut()) { applyCut.was = true; world.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) { m.clippingPlanes = [cutPlane]; m.side = THREE.DoubleSide; nearMaterial(m); m.needsUpdate = true; } }); planNearBoxes(); return; }
   const r = roomView && S?.rooms.find(r => r.id === roomView.room);
   if (!r) return;
   const b = r.box, st = S.stacked, cut = roomCut < 100;
@@ -745,7 +846,8 @@ function drawRooms(only = null) {
       const im = meshFrom(r.intMesh, { transparent: dim, opacity: dim ? 0.12 : 1, metalness: 0.25, roughness: 0.55 });
       im.userData = { type: "room", id: r.id }; world.add(im);
       if (r.intGlow && r.intGlow.p.length) {
-        world.add(new THREE.Mesh(geoOf(r.intGlow), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: dim, opacity: dim ? 0.12 : 1 })));
+        const gm = new THREE.Mesh(geoOf(r.intGlow), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: dim, opacity: dim ? 0.12 : 1 }));
+        gm.userData = { type: "room", id: r.id }; world.add(gm); // (not picked: its room for Plan's cutaway)
       }
     }
     if (r.mesh) {
@@ -782,7 +884,7 @@ function drawRooms(only = null) {
     world.add(edges);
   }
   // Placed doors (Karl, 2026-11-24): a frame you can pick and drag along the wall the two rooms share.
-  if (mode === "connectors" || S.plan) for (const p of S.placedDoors || []) {
+  if (S.plan) for (const p of S.placedDoors || []) {
     const along = new THREE.Vector3(...p.s1).sub(new THREE.Vector3(...p.s0)), across = Math.abs(along.x) > 1e-3 || along.length() < 1e-3 ? "z" : "x";
     const picked = sel.kind === "door" && sel.id === p.id, g = new THREE.Group(); g.position.set(...p.at);
     if (S.stacked) g.rotation.x = -Math.PI / 2;
@@ -821,7 +923,7 @@ function drawRooms(only = null) {
 // Ladders and lifts between decks (Karl, 2026-11-24): a ladder is two rails and rungs up a well, a lift a glass shaft with
 // corner posts and its car at the lowest stop; amber frames mark where it passes each deck. Pickable in the interior.
 let placingRiser = null, doorFrom = 0, doorKind = "Door";
-const inside = () => mode === "interior" || mode === "connectors";
+const inside = () => mode === "interior";
 // Weapons' reserved volumes behind their mounts (Karl, 2026-11-26; Source/ShipDesigner/DesignWeaponMounts.cs): hologram boxes, red where a
 // room or the skin clips them. Shown in X-ray, inside, and for the picked mount.
 function drawReserves() {
@@ -1123,7 +1225,7 @@ function cast(ev, list = pickables) {
   ray.setFromCamera(ndc, camera);
   const hits = ray.intersectObjects(list, false);
   // Plan view: what is above the cut is not drawn, so it is not picked either.
-  return S?.plan && planCut() ? hits.filter(h => cutPlane.distanceToPoint(h.point) >= -0.01) : hits;
+  return S?.plan && planCut() ? hits.filter(h => cutPlane.distanceToPoint(h.point) >= -0.01 && !nearCut(h.object, h.point)) : hits;
 }
 function hullHit(ev) { return cast(ev, pickables.filter(o => o.userData.type === "hull")).find(h => !h.object.material.transparent || true); }
 
@@ -1149,7 +1251,7 @@ renderer.domElement.addEventListener("pointerdown", ev => {
     if (h) { select("hull", h.object.userData.hull); return; }
     return;
   }
-  // Plan view: placing a ladder or a door goes on as in Connectors (below), a door is dragged along its wall, a piece over a riser over a
+  // Plan view: placing a ladder or a door goes on below, a door is dragged along its wall, a piece over a riser over a
   // room is picked (what is cut away is not), a room is moved or sized as in Interior, Shift on nothing draws a room; a left drag on
   // nothing pans.
   const planFirst = mode === "plan" ? hits.find(h => ["piece", "riser", "passage", "room", "door"].includes(h.object.userData.type)) : null;
@@ -1208,7 +1310,7 @@ renderer.domElement.addEventListener("pointerdown", ev => {
     select("riser", a.id); toast(`${kind} from deck ${(rm ? rm.deck : deck) + 1} to deck ${to + 1}${rm ? `, from ${rm.label || rm.kind}` : ""}. Pick its decks on the right to run it farther.`, true);
     return;
   }
-  if (mode === "connectors" || mode === "plan") { // (Plan's door clicks come here)
+  if (mode === "plan") { // (Plan's door clicks come here)
     // Doors and ladders win over the rooms round them (a room's walls are in front of its doors from most angles).
     const by = t => hits.find(h => h.object.userData.type === t), h = by("door") ?? by("riser") ?? by("room");
     if (doorFrom) {
@@ -1529,8 +1631,8 @@ function hover(ev) {
   if (mode === "hull" && conn && conn.step !== "set") renderer.domElement.style.cursor = "crosshair";
   else if (mode === "hull" && hits.some(h => h.object.userData.type === "station")) renderer.domElement.style.cursor = "ew-resize";
   else if (mode === "pieces" && hits[0]?.object.userData.type === "piece") renderer.domElement.style.cursor = "grab";
-  else if (mode === "connectors" && hits.some(h => h.object.userData.type === "door")) { renderer.domElement.style.cursor = "grab"; $("tip").textContent = "Click to pick the door; drag it along the wall."; }
-  else if (mode === "connectors" && hits.some(h => ["riser", "room"].includes(h.object.userData.type))) renderer.domElement.style.cursor = "pointer";
+  else if (mode === "plan" && !doorFrom && !placingRiser && hits.some(h => h.object.userData.type === "door")) { renderer.domElement.style.cursor = "grab"; $("tip").textContent = "Click to pick the door; drag it along the wall."; }
+  else if (mode === "plan" && hits.some(h => ["riser", "room", "piece"].includes(h.object.userData.type))) renderer.domElement.style.cursor = "pointer";
   else if (mode === "interior" && hits.some(h => h.object.userData.type === "room")) {
     const hit = hits.find(h => h.object.userData.type === "room"), r = S.rooms.find(x => x.id === hit.object.userData.id);
     // The same tests as a press: its top first (drag it up or down for its height), then its edges, else it moves.
@@ -1586,8 +1688,7 @@ function selectStation(hull, i) { sel.kind = "hull"; sel.id = hull; sel.station 
 const tips = {
   hull: "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the left.",
   pieces: "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
-  connectors: "Ladders and lifts between decks: pick a room and add one going down or up, or pick Ladder or Lift on the left and click a deck.",
-  plan: "Looking down on a deck, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms. Click a room or a piece to pick it.",
+  plan: "A deck seen from above, or at an angle in Cutaway, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms, a middle drag turns the Cutaway. Click a room or a piece to pick it.",
   interior: "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
 };
 let shapePick = "New Horizon beam";
@@ -2021,18 +2122,22 @@ function leftPanel() {
     L.append(el("div", { class: "sec" }, el("h2", {}, "Decks"), dsel,
         S.decks.length ? el("div", { class: "row" }, el("button", { onclick: () => setPlanDeck(nextDeck(-1)) }, S.stacked ? "Deck aft" : "Deck below"), el("button", { onclick: () => setPlanDeck(nextDeck(1)) }, S.stacked ? "Deck fore" : "Deck above")) : el("p", { class: "hint" }, "No decks yet: add one in Interior."),
         el("p", { class: "hint" }, "Page Up and Page Down change deck. Everything over the deck's ceilings is cut away, the hull too.")),
+      el("div", { class: "sec" }, el("h2", {}, "View"),
+        el("div", { class: "row" }, el("button", { class: planCtl.tilt ? "" : "on", onclick: () => setPlanTilt(false) }, "Top"), el("button", { class: planCtl.tilt ? "on" : "", onclick: () => setPlanTilt(true) }, "Cutaway")),
+        el("p", { class: "hint" }, planCtl.tilt ? "Looking in at an angle: the walls facing you, and those between rooms, are cut down to a low stub, so only the deck's back walls stand. Middle drag turns and tilts the view." : "Straight down on the deck. Cutaway looks in at an angle with the near walls cut low.")),
       el("div", { class: "sec" }, el("h2", {}, "Show"), tick("pgrid", "Metre grid", planGrid, v => planGrid = v), tick("plabels", "Room names and sizes", planLabels, v => planLabels = v),
         tick("phull", "Hull", planHull, v => planHull = v), tick("pperson", "Person for scale", view.person, v => view.person = v),
         el("div", { class: "row" }, el("button", { onclick: framePlan }, "Fit the deck"))),
       el("div", { class: "sec" }, el("h2", {}, "Rooms on this deck", el("span", { class: "n" }, `${mine.length}`)),
         ...mine.map(r => el("button", { class: sel.kind === "room" && sel.id === r.id ? "on" : "", onclick: () => select("room", r.id) }, `${r.label || r.kind}${r.deck !== deck ? ` (from deck ${r.deck + 1})` : ""}`))));
-    // Rooms, ladders and lifts, as Interior and Connectors have them (Karl, 2026-11-28: "any features needed to make internal changes").
+    // Rooms, ladders and lifts (Karl, 2026-11-28: "any features needed to make internal changes"; 2026-11-29: the Connectors tab went into Plan).
     const kinds = el("div", { class: "kinds" });
     for (const k of CAT.rooms) kinds.append(el("button", { class: k.name === roomKind ? "on" : "", title: k.desc, onclick: () => { roomKind = k.name; leftPanel(); } }, el("span", { class: "sw", style: `background:${k.colour}` }), k.name));
     L.append(el("div", { class: "sec" }, el("h2", {}, "Rooms"),
         el("p", { class: "hint" }, "Shift+drag on the deck draws a room of the kind picked here. Drag a room to move it, or by an edge or a corner to size it. Pick a room for its walls, interior, doors and ladders on the right."), kinds),
       el("div", { class: "sec" }, el("h2", {}, "Ladders and lifts"),
-        el("div", { class: "row" }, ...["Ladder", "Lift"].map(k => el("button", { class: placingRiser?.kind === k && !placingRiser.room ? "on" : "", onclick: () => { placingRiser = placingRiser?.kind === k && !placingRiser.room ? null : { kind: k, dir: 1, room: 0 }; leftPanel(); $("tip").textContent = placingRiser ? `Click this deck where the ${k.toLowerCase()} goes: it runs to the deck above.` : tips[mode]; } }, k)))));
+        el("div", { class: "row" }, ...["Ladder", "Lift"].map(k => el("button", { class: placingRiser?.kind === k && !placingRiser.room ? "on" : "", onclick: () => { placingRiser = placingRiser?.kind === k && !placingRiser.room ? null : { kind: k, dir: 1, room: 0 }; leftPanel(); $("tip").textContent = placingRiser ? `Click this deck where the ${k.toLowerCase()} goes: it runs to the deck above.` : tips[mode]; } }, k))),
+        el("p", { class: "hint" }, "Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side). A picked room adds a ladder or lift up or down from it, and its doors and windows, on the right.")));
     // The interior pieces (Karl, 2026-11-28): dragged onto a room's floor; a wall piece backs onto the wall nearest where it is let go.
     L.append(el("div", { class: "sec" }, el("h2", {}, "Interior pieces"),
       el("p", { class: "hint" }, "Drag one onto a room's floor. Drag a placed one to move it, R turns it (Shift+R by 15 degrees), Delete takes it out, Ctrl+D copies it."),
@@ -2070,13 +2175,6 @@ function leftPanel() {
       dsel.append(el("button", { class: i === deck ? "on" : "", onclick: () => { deck = i; rebuild(); panels(); } }, `Deck ${i + 1}${d.hull ? ` (${bodyName(d.hull)})` : ""}`)); });
     dsel.append(el("button", { title: deckBody ? "A deck in this body: its rooms clip to its skin" : "A deck over the whole ship", onclick: () => { const a = cmd({ op: "addDeck", ...(deckBody && deckBody !== S.hulls[0].id ? { hull: deckBody } : {}) }); if (a.error) { toast(a.error); return; } deck = S.decks.length - 1; rebuild(); panels(); } }, deckBody && deckBody !== S.hulls[0].id ? `+ Deck in ${bodyName(deckBody)}` : "+ Deck"));
     const d = S.decks[deck];
-    if (mode === "connectors") {
-      L.append(el("div", { class: "sec" }, el("h2", {}, "Decks"), dsel),
-      el("div", { class: "sec" }, el("h2", {}, "Ladders and lifts"),
-        el("div", { class: "row" }, ...["Ladder", "Lift"].map(k => el("button", { class: placingRiser?.kind === k && !placingRiser.room ? "on" : "", onclick: () => { placingRiser = placingRiser?.kind === k && !placingRiser.room ? null : { kind: k, dir: 1, room: 0 }; leftPanel(); $("tip").textContent = placingRiser ? `Click this deck where the ${k.toLowerCase()} goes: it runs to the deck above.` : ""; } }, k))),
-        el("p", { class: "hint" }, "Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side).")));
-      return;
-    }
     // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
     const fb = deckBody && deckBody !== S.hulls[0].id ? S.hulls.find(h => h.id === deckBody) : null;
     if (fb) {
@@ -2478,7 +2576,7 @@ function inspector() {
       el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delPiece", id: p.id }); select(null, 0); } }, "Take off")));
   } else if (sel.kind === "room") {
     const r = S.rooms.find(r => r.id === sel.id); if (!r) return;
-    if (mode === "connectors" || mode === "plan") {
+    if (mode === "plan") {
       I.append(el("h2", {}, r.label || r.kind, el("span", { class: "n" }, `deck ${r.deck + 1}`)),
       el("h3", {}, "Ladder or lift from this room"),
       el("div", { class: "row" }, ...[["Ladder", -1, "Ladder down"], ["Ladder", 1, "Ladder up"], ["Lift", -1, "Lift down"], ["Lift", 1, "Lift up"]].map(([k, dir, t]) =>
@@ -2488,8 +2586,7 @@ function inspector() {
         el("h3", {}, "Doors and windows"),
         el("div", { class: "row" }, ...["Door", "Window"].map(kd => el("button", { class: doorFrom === r.id && doorKind === kd ? "on" : "", onclick: () => { const on = doorFrom === r.id && doorKind === kd; doorFrom = on ? 0 : r.id; doorKind = kd; inspector(); $("tip").textContent = doorFrom ? `Click the room the ${kd.toLowerCase()} from ${r.label || r.kind} looks into.` : tips[mode]; } }, `Add a ${kd.toLowerCase()}`))),
         el("p", { class: "hint" }, "Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms; as many windows as fit."));
-      if (mode === "connectors") return;
-      // (the Plan tab: these first, then the room's own settings)
+      // (these first, then the room's own settings)
     }
     const ks = el("select", { "aria-label": "Room kind" }); for (const k of CAT.rooms) ks.append(el("option", k.name === r.kind ? { selected: "" } : {}, k.name));
     ks.addEventListener("change", () => cmd({ op: "setRoom", id: r.id, kind: ks.value }));
@@ -2583,11 +2680,32 @@ function checks() {
 }
 
 // ---------- the bar
-for (const k of ["hull", "pieces", "interior", "connectors", "plan"]) $("m-" + k).addEventListener("click", () => setMode(k));
+for (const k of ["hull", "pieces", "interior", "plan"]) $("m-" + k).addEventListener("click", () => setMode(k));
 $("m-rooms").addEventListener("change", e => { const id = +e.target.value; if (id) enterRoomView(id); else exitRoomView(); });
 $("undo").addEventListener("click", () => { take(api.Undo()); panels(); });
 $("redo").addEventListener("click", () => { take(api.Redo()); panels(); });
-$("start").addEventListener("change", e => { if (!e.target.value) return; cmd({ op: "start", name: e.target.value }); e.target.value = ""; select(null, 0); frame(); });
+// "New from...": each start's tile, its picture drawn by the C# (DesignThumb.cs: RGBA rows) a few at a time the first time it opens.
+let startPics = false;
+function startMenu(open) {
+  const m = $("startmenu");
+  m.hidden = !open;
+  $("start").setAttribute("aria-expanded", open ? "true" : "false");
+  if (!open || startPics) return;
+  startPics = true;
+  const [w, h] = CAT.thumb || [200, 120];
+  const todo = [...m.querySelectorAll("canvas")];
+  const next = () => {
+    const c = todo.shift();
+    if (!c) return;
+    let b64 = "";
+    try { b64 = api.StartPicture(c.dataset.name); } catch (e) { console.error("start picture " + c.dataset.name, e); }
+    if (b64) { const bin = atob(b64), px = new Uint8ClampedArray(bin.length); for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i); c.getContext("2d").putImageData(new ImageData(px, w, h), 0, 0); }
+    setTimeout(next, 0);
+  };
+  next();
+}
+$("start").addEventListener("click", e => { e.stopPropagation(); startMenu($("startmenu").hidden); });
+document.addEventListener("pointerdown", e => { if (!$("startmenu").hidden && !e.target.closest(".startpick")) startMenu(false); });
 $("file").addEventListener("click", () => { $("dtext").value = api.Save(); $("dmsg").textContent = ""; $("dlg").showModal(); });
 $("dclose").addEventListener("click", () => $("dlg").close());
 $("dcopy").addEventListener("click", () => {
@@ -2603,6 +2721,7 @@ const toggle = (id, key) => $(id).addEventListener("click", () => { view[key] = 
 toggle("v-xray", "xray"); toggle("v-rooms", "rooms"); toggle("v-links", "links"); toggle("v-person", "person"); toggle("v-hull", "hull"); toggle("v-parts", "parts"); toggle("v-lights", "lights");
 window.addEventListener("keydown", e => {
   if (e.target.closest?.("input, textarea, select")) return;
+  if (e.key === "Escape" && !$("startmenu").hidden) { startMenu(false); return; }
   const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (ctrl && k === "z" && !e.shiftKey) { e.preventDefault(); $("undo").click(); }
   else if (ctrl && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); $("redo").click(); }
@@ -2638,7 +2757,9 @@ function loop() { requestAnimationFrame(loop); flush(true); mountTick(); control
 try {
   await bootCs();
   CAT = JSON.parse(api.Catalogue());
-  const st = $("start"); st.append(el("option", { value: "" }, "New from...")); for (const s of CAT.starts) st.append(el("option", { value: s }, s));
+  const [tw, th] = CAT.thumb || [200, 120];
+  CAT.starts.forEach((s, i) => $("startmenu").append(el("button", { role: "menuitem", onclick: () => { startMenu(false); cmd({ op: "start", name: s }); select(null, 0); frame(); } },
+    el("canvas", { class: "pic", width: tw, height: th, "data-name": s }), el("b", {}, s), el("small", {}, (CAT.startRoles || [])[i] || ""))));
   let saved = null; try { saved = localStorage.getItem("shipdesigner.design"); } catch (e) {}
   if (saved) { const a = cmd({ op: "load", json: saved }); if (a.error) { try { localStorage.setItem("shipdesigner.design.unread." + Date.now(), saved); } catch (e) {} toast("Your saved design could not be read by this version; a copy is kept in browser storage."); take(api.Scene()); } } else take(api.Scene());
   $("boot").remove();

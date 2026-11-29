@@ -306,6 +306,7 @@ public sealed partial class Ui
         objs.AddRange(GizmoObjs());
         if (!Plan)
             objs.AddRange(HandleObjs());
+        ShipDesignerRenderer.Near = Plan ? PlanNear() : null;
         ShipYardFrame = new ShipDesignerFrame(min, max, objs, _sdView, _sdProj, Plan ? PlanEye : _camPos);
         SdWheelDraw();
     }
@@ -620,7 +621,7 @@ public sealed partial class Ui
             Toast($"{pr.Kind} from deck {from + 1} to deck {to + 1}{(Found(rm) ? ", from " + RoomName(rm) : "")}. Pick its decks on the right to run it farther.", true);
             return;
         }
-        if (_sdMode == "connectors" || Plan) // (the Plan tab sends its door clicks here: PlanPick)
+        if (Plan) // (the Plan tab sends its door clicks here: PlanPick)
         {
             // Doors and ladders win over the rooms round them (a room's walls are in front of its doors from most angles).
             var h = By("door") ?? By("riser") ?? By("room");
@@ -1020,7 +1021,7 @@ public sealed partial class Ui
             _sdCursor = ImGuiMouseCursor.ResizeEW;
         else if (_sdMode == "pieces" && hits.FirstOrDefault().O?.Pick?.Type == "piece")
             _sdCursor = ImGuiMouseCursor.Hand;
-        else if (_sdMode == "connectors" && hits.Any(h => h.O.Pick?.Type == "door"))
+        else if (Plan && _doorFrom == 0 && _placingRiser == null && hits.Any(h => h.O.Pick?.Type == "door")) // (not over a placing tool's own tip)
         {
             _sdCursor = ImGuiMouseCursor.Hand;
             _sdTip = "Click to pick the door; drag it along the wall.";
@@ -1182,7 +1183,9 @@ public sealed partial class Ui
     /// <summary>Esc: stops mounting, else drops the pick, else closes the designer.</summary>
     public void ShipDesignerEscape()
     {
-        if (_sdFileOpen)
+        if (_sdStartOpen)
+            _sdStartClose = true; // (the "New from..." grid is open: Esc shuts it, nothing more: UiShipDesigner.cs)
+        else if (_sdFileOpen)
             _sdFileOpen = false;
         else if (SdWheelOpen || SdCarrying)
             SdWheelReset();
