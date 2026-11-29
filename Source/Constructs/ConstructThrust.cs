@@ -433,7 +433,7 @@ public static partial class ConstructPhysics
         c.ThrustShow = all > 0 ? MathF.Min(1, shown / all) : 0;
         if (shown > 0)
         {
-            c.Vel -= c.Vel * MathF.Min(1, (FlightDrag + c.Vel.Length() * AirDragOf(c)) * (planet ? AirAt(com) : 1f) * dt);
+            c.Vel -= c.Vel * MathF.Min(1, (FlightDrag + (c.DragFaces != null ? 0f : c.Vel.Length() * AirDragOf(c))) * (planet ? AirAt(com) : 1f) * dt); // (a design's air drag is its shape's, every tick: ConstructAero.ShapeDrag)
             c.AngVel -= c.AngVel * MathF.Min(1, FlightTurnDrag * (planet ? AirAt(com) : 1f) * dt); // (the air's: none in vacuum)
         }
     }
