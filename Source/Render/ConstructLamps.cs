@@ -12,7 +12,23 @@ namespace CallOfSlop;
 public static class ConstructLamps
 {
     /// <summary>How far from the eye a lamp is lit, and how far its light reaches.</summary>
-    public const float Reach = 16f, Range = 4.5f, Strength = 1.4f; // (the strengths go through the shader's soft knee on an unlit map: Lighting.cs ApplyLightAt)
+    public const float Reach = 16f, Range = 4.5f, Strength = 1.4f;
+
+    /// <summary>
+    /// How far from the eye a ship design's room lamp is lit (m), with Baked ship lighting off. Karl, 2026-11-29: a corridor seen down a
+    /// chain of open doorways was grey from the far end and lit up as he walked nearer, as its lamps came into <see cref="Reach"/>. A room's
+    /// lamps are long strips (up to <see cref="DesignParts.BarRun"/>), few to a room, so they all count out to here, the hidden ones
+    /// <see cref="HiddenPenalty"/> farther: the rooms the eye sees take the dynamic lights first.
+    /// </summary>
+    public const float DesignReach = 48f;
+
+    /// <summary>
+    /// How much farther a ship design's hidden room lamp counts (m), in place of <see cref="HiddenPenalty"/>: a design's rooms are many and
+    /// stacked, so the 12 strips of the bridge on the deck above (4.5 m off, hidden) outranked the corridor's seen strips 10 to 20 m down
+    /// the doorways, and Engineering's 30 m off through the far door (Karl, 2026-11-29). A room strip lights its own room alone (its
+    /// shadow keeps it in), so a hidden one adds little: every room the eye sees comes first, the hidden take what is left.
+    /// </summary>
+    public const float DesignHiddenPenalty = DesignReach; // (the strengths go through the shader's soft knee on an unlit map: Lighting.cs ApplyLightAt)
 
     /// <summary>
     /// In the dark (a storm's dusk: <see cref="ColdStorm.Dusk"/>) lamps are lit from further off and throw their light further
@@ -36,8 +52,9 @@ public static class ConstructLamps
     /// <summary>How dark the scene is, 0 (day, or under a roof, where a lamp a metre from a wall would burn it white: the plain reach and range) to 1 (set each frame by the storm's glue, Program.Storm.cs).</summary>
     public static float Dark;
 
-    // (twice the lights as candidates: the nearest are then put in order by whether the eye sees them, Seen)
-    private const int Most = LightGrid.MaxDynamic * 2 + 1;
+    // (four times the lights as candidates: the nearest are then put in order by whether the eye sees them, Seen; a design's deck holds
+    // 100 lamps, and twice let the hidden ones a deck up crowd out a room seen 30 m down the doorways: Karl, 2026-11-29)
+    private const int Most = LightGrid.MaxDynamic * 4 + 1;
 
     /// <summary>
     /// How much farther a lamp counts when a wall, a floor or a deck stands between it and the eye (m). Karl, 2026-11-21: a Zero
@@ -47,7 +64,7 @@ public static class ConstructLamps
     /// </summary>
     public const float HiddenPenalty = 8f;
 
-    private static readonly float[] BestD = new float[Most], BestKey = new float[Most];
+    private static readonly float[] BestD = new float[Most], BestKey = new float[Most], BestReach = new float[Most], BestHide = new float[Most];
     private static readonly int[] Order = new int[Most];
     private static readonly Vector3[] BestPos = new Vector3[Most], BestCol = new Vector3[Most];
     // (who each kept lamp is, for its shadow: LampShadows.cs; sub -1: on a moving segment, unshadowed)
@@ -82,7 +99,7 @@ public static class ConstructLamps
         LampBeams.Clear();
         if (free <= 0)
             return;
-        var keep = Math.Min(free * 2 + 1, Most);
+        var keep = Math.Min(free * 4 + 1, Most);
         var n = 0;
         var dark = Math.Clamp(Dark, 0f, 1f);
         float reach = Reach + (DarkReach - Reach) * dark, range = Range + (DarkRange - Range) * dark, strength = Strength + (DarkStrength - Strength) * dark;
@@ -97,7 +114,7 @@ public static class ConstructLamps
             if (c.LampParts.Length == 0)
                 continue;
             var pos = blendTicks ? Vector3.Lerp(c.PrevPos, c.Pos, alpha) : c.Pos;
-            var far = reach + c.Radius + MathF.Max(c.LampReachMore, 0f);
+            var far = (c.HasDesign ? MathF.Max(reach, DesignReach) : reach) + c.Radius + MathF.Max(c.LampReachMore, 0f);
             if (Vector3.DistanceSquared(c.WorldCom, eye) > far * far)
                 continue; // (every part is within Radius of the centre of mass: a 200 m works is lit at its far end too)
             var rot = blendTicks ? Quaternion.Slerp(c.PrevRot, c.Rot, alpha) : c.Rot;
@@ -122,12 +139,13 @@ public static class ConstructLamps
                 if (tint == Vector3.Zero)
                     continue;
                 _offerBaked = baked && lines != null && DesignParts.IsDesign(d) && c.MoveSeg(p.Seg) == 0; // (as ShipLightBake.Take takes them)
+                var lineReach = lines != null && DesignParts.IsDesign(d) ? MathF.Max(reach, DesignReach) : reach; // (a design's room strips: DesignReach)
                 for (var l = 0; l < d.Lamps.Length; l++)
                 {
                     var (at, colour) = d.Lamps[l];
                     colour *= tint;
                     if (lines != null)
-                        Offer(c, i, sub++, at, colour, pos, rot, eye, keep, reach, ref n, null, lines[l].Half, lines[l].Face);
+                        Offer(c, i, sub++, at, colour, pos, rot, eye, keep, lineReach, ref n, null, lines[l].Half, lines[l].Face);
                     else
                         Offer(c, i, sub++, at, colour, pos, rot, eye, keep, reach, ref n);
                 }
@@ -144,8 +162,17 @@ public static class ConstructLamps
         var rays = 0;
         // The candidates in order of distance, a lamp the eye can't see counting HiddenPenalty farther (insertion sort: few, mostly in order).
         for (var k = 0; k < cand; k++)
+            BestHide[k] = SeenCached(world, eye, k, ref rays);
+        // A ship design's room is lit by all its lamps once the eye sees any of them (Karl, 2026-11-29: a corridor seen down open doorways
+        // stayed dark, its strips beside the doorway's line hidden by the jambs): a room's lamps are one part, so they share their least hidden.
+        for (var k = 0; k < cand; k++)
+            if (BestReach[k] >= DesignReach && BestHide[k] > 0f)
+                for (var j = 0; j < cand; j++)
+                    if (BestHide[j] < BestHide[k] && BestPart[j] == BestPart[k] && BestReach[j] >= DesignReach && ReferenceEquals(BestBody[j], BestBody[k]))
+                        BestHide[k] = BestHide[j];
+        for (var k = 0; k < cand; k++)
         {
-            BestKey[k] = BestD[k] + SeenCached(world, eye, k, ref rays) * HiddenPenalty;
+            BestKey[k] = BestD[k] + BestHide[k] * (BestReach[k] >= DesignReach ? DesignHiddenPenalty : HiddenPenalty);
             var at = k;
             while (at > 0 && BestKey[Order[at - 1]] > BestKey[k])
             {
@@ -158,7 +185,7 @@ public static class ConstructLamps
         for (var j = 0; j < lit; j++)
         {
             var k = Order[j];
-            var fade = Math.Clamp((reach - BestD[k]) / 3f, 0f, 1f);
+            var fade = Math.Clamp((BestReach[k] - BestD[k]) / 3f, 0f, 1f);
             if (cand > free)
                 fade *= Math.Clamp((BestKey[Order[free]] - BestKey[k]) / 1.5f, 0f, 1f); // (the next one left out: a lamp handing over dims rather than pops)
             if (fade > 0.01f)
@@ -276,6 +303,15 @@ public static class ConstructLamps
                 return false;
             return Clear(world, from, lit, 0f);
         }
+        if (BestFace[k] != Vector3.Zero)
+        {
+            // A strip (a design room's ceiling strip, a light bar): seen when the eye sees what it lights, a point 0.8 m into its room under
+            // its point nearest the eye, not its middle on the ceiling, which a doorway's head hides from a few metres down a corridor
+            // (Karl, 2026-11-29: a corridor seen through open doors stayed dark). Moved from the drawn pose to the tick pose as the eye is.
+            var hh = BestHalf[k].LengthSquared();
+            var near = BestPos[k] + (hh > 1e-6f ? BestHalf[k] * Math.Clamp(Vector3.Dot(eye - BestPos[k], BestHalf[k]) / hh, -1f, 1f) : Vector3.Zero) + BestFace[k] * 0.8f;
+            return Clear(world, from, c.Pos + Vector3.Transform(Vector3.Transform(near - BestBodyPos[k], inv), c.Rot), 0f);
+        }
         return Clear(world, from, bulb, 0.35f); // (0.35 m short: the lamp's own fitting)
     }
 
@@ -334,12 +370,12 @@ public static class ConstructLamps
             return;
         for (var k = Math.Min(n, keep - 1); k > at; k--)
         {
-            (BestD[k], BestPos[k], BestCol[k]) = (BestD[k - 1], BestPos[k - 1], BestCol[k - 1]);
+            (BestD[k], BestPos[k], BestCol[k], BestReach[k]) = (BestD[k - 1], BestPos[k - 1], BestCol[k - 1], BestReach[k - 1]);
             (BestRange[k], BestStrength[k], BestCos[k], BestDir[k], BestBodyDir[k], BestSeeT[k]) = (BestRange[k - 1], BestStrength[k - 1], BestCos[k - 1], BestDir[k - 1], BestBodyDir[k - 1], BestSeeT[k - 1]);
             (BestHalf[k], BestFace[k], BestBaked[k]) = (BestHalf[k - 1], BestFace[k - 1], BestBaked[k - 1]);
             (BestBody[k], BestPart[k], BestSub[k], BestLocal[k], BestBodyPos[k], BestRot[k]) = (BestBody[k - 1], BestPart[k - 1], BestSub[k - 1], BestLocal[k - 1], BestBodyPos[k - 1], BestRot[k - 1]);
         }
-        (BestD[at], BestPos[at], BestCol[at]) = (dist, world, colour);
+        (BestD[at], BestPos[at], BestCol[at], BestReach[at]) = (dist, world, colour, reach);
         BestRange[at] = light?.LightRange ?? 0f;
         BestStrength[at] = light?.LightStrength ?? 1f;
         BestCos[at] = -2f;
