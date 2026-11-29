@@ -460,4 +460,30 @@ public static partial class ConstructRender
         }
         return at;
     }
+
+    /// <summary>
+    /// Does part <paramref name="i"/> of a design body draw nothing of its own part by part: a design element (drawn in the body's design mesh)
+    /// whose boxes are all hidden, with no fire on it and nothing stored in it? Kept on its def, since a design's element defs never change.
+    /// </summary>
+    private static bool NoLook(Construct c, int i)
+    {
+        ref var p = ref c.Parts[i];
+        if (p.Burn > 0 || p.Store != 0)
+            return false;
+        var d = p.D;
+        if (d.NoLookCache == 0)
+        {
+            var none = DesignParts.IsDesign(d) && d.Role != PartRole.Joint && !d.HasDial && !d.HasRig && d.Logic == CLogic.None;
+            for (var b = 0; none && b < d.Boxes.Length; b++)
+                none = d.Boxes[b].Hidden;
+            d.NoLookCache = none ? (sbyte)1 : (sbyte)-1;
+        }
+        return d.NoLookCache > 0;
+    }
+}
+
+public sealed partial class ConstructPartDef
+{
+    /// <summary>ConstructRender.NoLook's answer for this def: 0 not yet asked, 1 draws nothing part by part, -1 draws.</summary>
+    internal sbyte NoLookCache;
 }

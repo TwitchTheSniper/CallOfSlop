@@ -321,8 +321,11 @@ public static partial class ConstructRender
             if (!merge || !DrawMergedBody(gfx, world, c, body, blendTicks ? alpha : 1f, cull, ref n)) // (too few static boxes, or merging off: part by part)
             {
                 using var unmerged = Perf.Measure(PerfArea.CBParts);
+                var design = c.HasDesign;
                 for (var i = 0; i < c.PartCount; i++)
                 {
+                    if (design && NoLook(c, i))
+                        continue; // (a design element: drawn in the body's design mesh, its own boxes hidden)
                     HostCut(gfx, c, i);
                     n += DrawPart(gfx, world, c, i, body, blendTicks ? alpha : 1f, 1f);
                     if (c.Parts[i].Store != 0)
