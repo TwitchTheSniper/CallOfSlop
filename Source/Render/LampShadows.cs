@@ -70,6 +70,7 @@ public static unsafe class LampShadows
 
     public static float TexelUv => 1f / Size;
 
+    /// <summary>The depth bias for a <see cref="Store"/>-long slot; the shader scales it by each slot's own reach (Store over StoreOf), so it is 2 cm on every slot, not 2 cm times the slot's reach over 16 m (a 96 m slot had 12 cm: thin things lost their shadows).</summary>
     public static float SignedBias => (RenderCaps.ReversedDepth ? -1f : 1f) * 0.02f / Store;
 
     private sealed class Slot

@@ -372,7 +372,7 @@ public static unsafe class Lighting
             else { face = v.z >= 0.0 ? 4 : 5; uv = v.xy; ma = a.z; }
             uv = uv / max(ma, 1e-4) * (0.925926 * 0.5) + 0.5; // (LampShadows.Guard)
             float d = min(length(v) * uLampRows[slot * 3].w, 1.0); // (1 / the slot's own reach: LampShadows.StoreOf)
-            float r = (uLampP.y > 0.5 ? 1.0 - d : d) - uLampQ.y;
+            float r = (uLampP.y > 0.5 ? 1.0 - d : d) - uLampQ.y * uLampRows[slot * 3].w / uLampQ.z; // (the bias is so many cm whatever the slot's reach: LampShadows.SignedBias)
             float layer = float(slot * 6 + face);
             float t = uLampP.x * 0.75;
             float lit = texture(uLampShadow, vec4(uv + vec2(-t, -t), layer, r)) + texture(uLampShadow, vec4(uv + vec2(t, -t), layer, r))
