@@ -52,8 +52,12 @@ public static class RollerRuns
             }
     }
 
-    /// <summary>Is link <paramref name="k"/> a run's own conveyor (two nodes, both on Roller Tiles)?</summary>
-    public static bool IsRun(Construct c, int k)
+    /// <summary>
+    /// Is link <paramref name="k"/> a run's own conveyor (two nodes, both on Roller Tiles)? <paramref name="anyWeld"/>: its two tiles
+    /// needn't be one run as the body's blocks are found now (a copy's walk order can split a weld's rectangles another way: Save as
+    /// blueprint leaves such a run out too, since the build lays the runs again from the tiles).
+    /// </summary>
+    public static bool IsRun(Construct c, int k, bool anyWeld = false)
     {
         ref readonly var r = ref c.Routes[k];
         if (r.Type != RouteType.Conveyor || r.Parent != CRoute.NoParent || r.Count != 2)
@@ -61,7 +65,7 @@ public static class RollerRuns
         int h0 = c.RouteNodes[r.Start].Host, h1 = c.RouteNodes[r.Start + 1].Host;
         if (h0 >= c.PartCount || h1 >= c.PartCount || !c.Parts[h0].D.IsRollerTile || !c.Parts[h1].D.IsRollerTile)
             return false;
-        if (h0 >= c.BlockAsmOf.Length || h1 >= c.BlockAsmOf.Length || c.BlockAsmOf[h0] != c.BlockAsmOf[h1])
+        if (!anyWeld && (h0 >= c.BlockAsmOf.Length || h1 >= c.BlockAsmOf.Length || c.BlockAsmOf[h0] != c.BlockAsmOf[h1]))
             return false; // (a player's link from one run's tile to another's)
         // A run starts at its tile's Run start or at what is butted on it, never at a tile's Piece out; it ends at Run end, never a Piece in.
         return !(r.From < c.PartCount && c.Parts[r.From].D.IsRollerTile && !IsRunPort(c.Parts[r.From].D, r.FromPort))

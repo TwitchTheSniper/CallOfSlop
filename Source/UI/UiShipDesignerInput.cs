@@ -1183,7 +1183,9 @@ public sealed partial class Ui
     /// <summary>Esc: stops mounting, else drops the pick, else closes the designer.</summary>
     public void ShipDesignerEscape()
     {
-        if (_sdFileOpen)
+        if (_sdStartOpen)
+            _sdStartClose = true; // (the "New from..." grid is open: Esc shuts it, nothing more: UiShipDesigner.cs)
+        else if (_sdFileOpen)
             _sdFileOpen = false;
         else if (SdWheelOpen || SdCarrying)
             SdWheelReset();

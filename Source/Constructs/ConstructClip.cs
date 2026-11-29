@@ -441,8 +441,13 @@ public sealed partial class ConstructClip
                 }
             sb.Append(']');
         }
+        // Roller Tile runs' conveyors and turntable crossings are left out: the server lays them again from the tiles on any build
+        // (RollerRuns.Sync), as for the shipped works, and they would not build back as links (a run's one span is its whole length,
+        // past MaxSegment; a one-tile run starts and ends on its tile). Sean, 2026-11-29: an Extruder cell pasted fine but refused
+        // Save as blueprint ("a segment reaches at most 8 m: add a node").
+        bool Skip(int k) => RollerRuns.IsRun(c, k, anyWeld: true) || RollerRuns.IsCrossing(c, k) || plan != null && plan.InsideOne(k);
         if (c.RouteCount > 0)
-            sb.Append(",\n  \"links\": ").Append(ConstructRoutes.LinksJson(c, origin, saved: true, plan == null ? null : Ref, plan == null ? null : plan.InsideOne));
+            sb.Append(",\n  \"links\": ").Append(ConstructRoutes.LinksJson(c, origin, saved: true, plan == null ? null : Ref, Skip));
         if (World.ConnectorsJson(c) is { Length: > 0 } connectors)
             sb.Append(",\n  \"connectors\": ").Append(connectors);
         if (World.NoCollidesJson(c) is { Length: > 0 } noCollide)

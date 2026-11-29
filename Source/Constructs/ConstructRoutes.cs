@@ -2163,6 +2163,7 @@ public static partial class ConstructRoutes
         {
             ref var r = ref c.Routes[k];
             var radius = Radius(r.Type) + 0.01f;
+            var hidden = DesignParts.HiddenChute(c, r); // (a design's terminal chutes run in its walls: DesignParts.Storage.cs)
             var a = WorldPoint(c, k, -1);
             for (var i = 0; i <= r.Count; i++)
             {
@@ -2180,7 +2181,7 @@ public static partial class ConstructRoutes
                     }
                 }
                 var b = WorldPoint(c, k, i);
-                var buried = SegmentBuried(c, k, i);
+                var buried = hidden || SegmentBuried(c, k, i);
                 if (buried && !buriedToo)
                 {
                     a = b;

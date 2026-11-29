@@ -334,6 +334,23 @@ Choices made (the developer may change them):
 - A material take is a top-up to 100, not 100 more. Fill still pays from what is carried, not the network.
 - Bots have no view. A dead player's view empties.
 
+## Storage in the Ship Designer (Karl, 2026-11-29)
+
+Karl: "add the universal storage system as pieces for the ship designer". The designer's Inside gallery has a **Storage** group, and each piece is the game's own storage part (`DesignFurnishings.Fur.Store`), so a spawned ship's stores work as any shelf, terminal or Storage Volume does (slots, look line, chutes, beacons, saves, the wire).
+
+| Piece | Game part | Stands |
+| --- | --- | --- |
+| Shelf bay 0.5, Shelf bay 1, Tall shelf bay 1 | Shelf Bay 0.5, Shelf Bay 1, Tall Shelf Bay 1 | against a wall |
+| Store rack 1, 2, 4 | Medium Shelf Bay 1, 2, 4 | against a wall |
+| Smart terminal | Smart Terminal | against a wall |
+| Storage bin | Storage Volume, walled (2 x 2 m, 1.2 m to its brim at Size 1; its hopper on the back wall) | on the floor |
+
+- **Like for like.** The designer draws each piece as its part's boxes (`DesignFurnishings.Bay`, `SmartTerminal`, `StorageBin`), the part's footprint centred on the piece's floor point. In game (`Source/Constructs/DesignParts.Storage.cs`) its element starts from the part file's def: its slots, ports and screen move into the element's frame, scaled by the piece's Size, and it collides as the part's own solid boxes (the bin also as its floor and walls), never as one hull over its open front. The part turns to the piece's facing by the nearest Rot24, so a piece turned off a right angle keeps its slots square to the ship.
+- **The bin.** Its box is the Storage Volume's settings (size and centre, set as the def's defaults), inside its walls, Walls off: its walls are the piece's own boxes, and `ConstructPartDef.DesignWalled` seals every face but the top as a walled box's are (`ConstructSeal`). 600 units of ore in it at Size 1 is half full (1,214 units).
+- **One terminal for the ship.** When the body is built, every Smart Terminal's Network port is chuted to every other store aboard (`DesignParts.StoreChutes`), straight with a node every 7 m (a link's segment reaches 8 m, and a blueprint or paste of the ship checks it again), drawn only while the linking tool is out (`RouteRender.Concealed`). So one screen lists the whole ship and pulls from it. A design carries no plant yet, so its terminals run unpowered (`ConstructBeacons.StateOf`), as its life support does. Links are capped per body (`Construct.MaxRoutes`): past it a store is left off the network with a log line.
+- **Trying it:** `--design-check NAME|FILE --stores [--ops FILE] [--ops-save FILE]` builds the design and prints each store (slots a Lamp fits, a bin's capacity and sealed faces), the chutes, and what each terminal counts after a second. `--ops-save` writes the design after the ops, for `--window-shot --design FILE`.
+- Protocol 506.
+
 ## In-wall bays (Karl, 2026-11-20)
 
 Storage and ship systems built into the gap between a ship's interior lining and its hull, made by the part kit (`Source/PartKit/Generators/WallBayParts.cs`, `.Systems.cs`, `.Airlock.cs`; `--gen-parts wall_bays`). They are in the Parts tab under Storage and Logistics, "In-wall bays", every piece has its own recipe at the end of the Assembling table (`Assembling.cs`, `Tail`, piece by piece), and each fill is a ready-made blueprint in the Blueprints tab's "In-wall bays" section. The moving pieces play in the Animation gallery (shelves "In-wall bays 0.5 m / 1 m / 1.5 m", "In-wall ship systems", "Hull airlock"; `tools/preview/anim/wall-bay-*.json`).
