@@ -345,5 +345,5 @@ public sealed class DesignObj
     public int Order;
     public DesignPick? Pick;
     public int Anim; // a moving run's kind (DesignAnim; 0: still), drawn moving by the shader
-    public bool AnimZup; // ...on a stacked design (its up is +Z)
+    public bool AnimZup; // ...on a stacked design (its up is -Z)
 }

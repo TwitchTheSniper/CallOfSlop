@@ -29,7 +29,7 @@ public static class DesignAnim
 
     /// <summary>
     /// GLSL for the three renderers (GLSL 4.60 and GLSL ES 3.00 alike): <c>DesignAnimMove</c> moves a vertex, <c>DesignAnimTint</c> its colour.
-    /// <c>kind</c> is the run's kind (0: still), <c>zup</c> 1 on a stacked (tower) design, whose up is +Z; <c>t</c> is <see cref="Time"/>.
+    /// <c>kind</c> is the run's kind (0: still), <c>zup</c> 1 on a stacked (tower) design, whose up is -Z (its decks' floors face -Z); <c>t</c> is <see cref="Time"/>.
     /// </summary>
     public const string Glsl = """
 
@@ -47,7 +47,7 @@ public static class DesignAnim
 
         vec3 DesignAnimTint(vec3 c, vec3 p, float kind, float zup, float t)
         {
-            float h = zup > 0.5 ? p.z : p.y;
+            float h = zup > 0.5 ? -p.z : p.y; // (up: a stacked design's is -Z)
             vec2 g = zup > 0.5 ? p.xy : p.xz;
             if (kind > 1.5 && kind < 2.5)
             {

@@ -47,9 +47,11 @@ public sealed partial class Ui
     }
 
     /// <summary>The ship's air left as words, made again only when the minutes change.</summary>
-    private string VpShipTime(int units, int aboard)
+    private string VpShipTime(int units, int aboard, float made = 0)
     {
-        var minutes = aboard > 0 ? (int)(units / (aboard * ShipAir.PerPersonMinute)) : units;
+        if (made >= aboard * ShipAir.PerPersonMinute)
+            return "GARDENS"; // (its gardens make all that is breathed: ShipAir.Line's "kept up by the gardens")
+        var minutes = aboard > 0 ? (int)(units / (aboard * ShipAir.PerPersonMinute - made)) : units;
         if (_vpShipKey != minutes)
         {
             _vpShipKey = minutes;
@@ -153,7 +155,7 @@ public sealed partial class Ui
             var sp = ship.AirMax > 0 ? Math.Clamp(ship.AirUnits * 100 / ship.AirMax, 0, 100) : 0;
             var col = ship.AirUnits <= 0 ? CmdRed : sp <= 25 ? CmdAmber : CmdCyan;
             VpRow(dl, p0, p1, ref y, "SHIP AIR", sp, col, ship.AirUnits <= 0 ? blink : 1f,
-                !ship.AirWorks ? "NO UNIT" : ship.AirUnits <= 0 ? "EMPTY" : VpShipTime(ship.AirUnits, Math.Max(1, (int)ship.AirAboard)));
+                !ship.AirWorks ? "NO UNIT" : ship.AirUnits <= 0 ? "EMPTY" : VpShipTime(ship.AirUnits, Math.Max(1, (int)ship.AirAboard), ship.AirMade));
         }
         if (room >= 0)
         {

@@ -87,7 +87,7 @@ public sealed class DesignMesh
         return 0;
     }
 
-    /// <summary>Its still triangles, and each moving kind's (the page's piece mesh and its "anim" meshes): its glow is left in the still one.</summary>
+    /// <summary>Its still triangles, and each moving kind's (the page's piece mesh and its "anim" meshes): its glow and glass are kept tagged in the still one (a moving run is never a door leaf or a plate).</summary>
     public (DesignMesh Still, List<(int Kind, DesignMesh Mesh)> Moving) SplitAnim()
     {
         var still = new DesignMesh();
@@ -99,11 +99,11 @@ public sealed class DesignMesh
             if (k == 0)
             {
                 o = still;
+                var g = still.Tris;
                 if (IsGlow(t))
-                {
-                    var g = still.Tris;
                     (still.Glows ??= []).Add((g, g + 1)); // (one run a triangle; the page splits them again)
-                }
+                if (InPane(t))
+                    (still.Panes ??= []).Add((g, g + 1)); // (its glass stays glass)
             }
             else
             {
