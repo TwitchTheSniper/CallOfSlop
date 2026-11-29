@@ -1245,6 +1245,8 @@ public static partial class DesignScene
         }
         // A door in the wall: on the face nearest the socket, at the floor.
         var w = op is { } o2 ? Math.Max(DoorHalfDefault, o2.Hx * size) : DoorHalfDefault;
+        if (kind.Socket == "cargo" && op is { } o3)
+            w = Math.Max(DoorHalfDefault, (o3.Hx * p.Hole + 0.03) * size); // (a cargo hatch's well is its opening wide, Hole and all: the cut ends inside the well's 6 cm side, 2026-11-29 --gaps)
         var wallLen = Math.Abs(q[ax] - lo[ax]) < 1e-6 || Math.Abs(q[ax] - hi[ax]) < 1e-6 ? hi[al] - lo[al] : hi[ax] - lo[ax];
         w = Math.Min(w, Math.Max(0.3, wallLen / 2 - 0.05));
         var along = Math.Abs(q[ax] - lo[ax]) < 1e-6 || Math.Abs(q[ax] - hi[ax]) < 1e-6 ? al : ax;
@@ -1252,8 +1254,10 @@ public static partial class DesignScene
         q[up] = fl;
         var top = DoorTopDefault;
         var sill = double.MaxValue;
+        var cargo = false;
         if (kind.Socket == "cargo" && !d.Stacked && d.Hull(p.Hull) is { } ah)
         {
+            cargo = true;
             // A cargo hatch's cut reaches its 3 m opening's top (Karl, 2026-11-27: a door's 2.1 m left its upper part walled, a dark panel
             // from inside and out), however its sloping skin tilts it.
             var w0 = Where(ah, p);
@@ -1270,12 +1274,18 @@ public static partial class DesignScene
                         top = Math.Max(top, h + 0.1);
                         sill = Math.Min(sill, h - 0.1);
                     }
+            // (one reached through a connector keeps a door's cut: the connector comes in at the floor; DesignPassage)
+            var n = along == al ? ax : al;
+            if (Math.Abs(w0.O[n] - q[n]) > kind.Reach * s + 0.05)
+                sill = double.MaxValue;
         }
         top = Math.Min(top, hi[up] - lo[up] - 0.05);
         // A hatch high in a sloping side is cut from its opening's bottom up (2026-11-29, --gaps on Karl's Zero Day: cut from the floor, the
         // bare skin showed under it from the hold). One at the floor keeps a door's cut.
-        if (sill > 0.3 && sill < top - 0.5)
-            return [.. DoorAt(q, w, top), sill];
+        // A cargo hatch's door carries a 7th number, its sill (0: none), which also marks it as a hatch's: in a room out to the hull it cuts
+        // its wall out on the skin (DesignClad.Keep), as other sockets' doors don't.
+        if (cargo)
+            return [.. DoorAt(q, w, top), sill > 0.3 && sill < top - 0.5 ? sill : 0];
         return DoorAt(q, w, top);
     }
 
@@ -1608,7 +1618,7 @@ public static partial class DesignScene
         else if (kind.Socket == "cargo")
         {
             var (cw, ckx, ckz) = CargoWellSlant(d, p, kind);
-            PieceKinds.CargoHatch(m, cw, ckx, ckz); // (its well runs in to its room's wall and no further, on a slant where the wall meets it so: DesignWindows.cs)
+            PieceKinds.CargoHatch(m, cw, ckx * p.Hole, ckz * p.Hole); // (per unit of the mesh's X and Z, which the frame scales across by Hole) // (its well runs in to its room's wall and no further, on a slant where the wall meets it so: DesignWindows.cs)
         }
         else if (PieceWeapons.MountOf(p.Kind) is { } mk)
         {

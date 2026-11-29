@@ -904,7 +904,8 @@ public static partial class DesignScene
 
     /// <summary>
     /// How far over its foot a door's opening starts, up to which its wall stays: 0 for a door (cut from 0.3 m under its foot), a cargo
-    /// hatch's high in a sloping side the bottom of its opening there (its 7th number; a window keeps its own form, <see cref="IsWindow"/>).
+    /// hatch's high in a sloping side the bottom of its opening there (its 7th number, which only a cargo hatch's door has, 0 when cut from the
+    /// floor; a window keeps its own form, <see cref="IsWindow"/>).
     /// </summary>
     public static double DoorSill(double[] q) => q.Length == 7 && !IsHole(q) ? q[6] : 0;
 
@@ -1046,7 +1047,7 @@ public static partial class DesignScene
                 // A room out to the hull: a door on its box's side (a cargo hatch's, SocketDoor) cuts its wall out on the skin, however far the
                 // sloping skin lies from the box (2026-11-29, --gaps on Karl's Zero Day: only cells within the door's half of the box's side were
                 // cut, so the skin behind the hatch's top stayed walled and its foot was bare).
-                var outSide = r.ToHull && !flat && (Math.Abs(q[ax] - lo[ax]) < 0.01 && p[ax] < lo[ax] - 0.01 || Math.Abs(q[ax] - hi[ax]) < 0.01 && p[ax] > hi[ax] + 0.01);
+                var outSide = r.ToHull && !flat && q.Length == 7 && (Math.Abs(q[ax] - lo[ax]) < 0.01 && p[ax] < lo[ax] - 0.01 || Math.Abs(q[ax] - hi[ax]) < 0.01 && p[ax] > hi[ax] + 0.01);
                 if ((outSide || Math.Abs(p[ax] - q[ax]) < half) && Math.Abs(p[al] - q[al]) < half && (flat || rise > CutFrom(q) && rise < DoorTop(q)))
                     return false;
             }
