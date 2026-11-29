@@ -59,9 +59,17 @@ public sealed unsafe class GlCompute : IDisposable
         Native.glDispatchCompute(groupsX, groupsY, groupsZ);
     }
 
-    /// <summary>After a dispatch: its storage writes are visible to vertex fetches, indirect commands and client reads.</summary>
-    public static void Barrier() =>
-        Native.glMemoryBarrier((GlBitfield)(GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL_COMMAND_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT));
+    /// <summary>The barrier bits for storage writes read as storage, vertex data, indirect commands or by a buffer copy (what the particles need).</summary>
+    public const uint StorageReads = GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL_COMMAND_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT;
+
+    /// <summary>
+    /// After a dispatch: its writes are visible to what reads them next. The default covers storage buffers only; a pass
+    /// that writes images or textures, or whose output is read as an index buffer, a uniform buffer or through a mapping,
+    /// names its own bits (GL_SHADER_IMAGE_ACCESS_BARRIER_BIT, GL_TEXTURE_FETCH_BARRIER_BIT, GL_ELEMENT_ARRAY_BARRIER_BIT,
+    /// GL_UNIFORM_BARRIER_BIT, GL_CLIENT_MAPPED_BUFFER_BARRIER_BIT). llvmpipe runs coherently and never shows a missing
+    /// bit, so a new pass is checked on a real GPU.
+    /// </summary>
+    public static void Barrier(uint bits = StorageReads) => Native.glMemoryBarrier((GlBitfield)bits);
 
     private const string CheckSrc = """
         #version 460 core
