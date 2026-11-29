@@ -499,6 +499,8 @@ public static unsafe partial class Program
             SunShadows.ForcedOff = true; // no ship shadows from the sun whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-dark-interiors", StringComparison.OrdinalIgnoreCase)))
             RoomShade.ForcedOff = true; // ship rooms keep the sky's light whatever the Video setting (a before picture)
+        if (args.Any(a => a.Equals("--cpu-light-bake", StringComparison.OrdinalIgnoreCase)))
+            ShipLightGpu.Off = true; // ship designs' light baked by the CPU's tracer, not the GPU's (ShipLightGpu.cs; a before picture or timing)
         if (args.Any(a => a.Equals("--no-lamp-shadows", StringComparison.OrdinalIgnoreCase)))
             LampShadows.ForcedOff = true; // lamps shine through walls whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-lamp-beams", StringComparison.OrdinalIgnoreCase)))
