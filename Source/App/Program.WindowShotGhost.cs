@@ -35,17 +35,20 @@ public static unsafe partial class Program
                 _wsWait = 3;
                 return true;
             }
-            case "designrow" when g.IsServer: // host, creative: "designrow N SPACING NAME": N copies of a ship design set down in rows ahead of this player, SPACING m apart (the fleet bench: tools/bench/fleet.json)
+            case "designrow": // host, creative: "designrow N SPACING NAME": N copies of a ship design set down in rows ahead of this player, SPACING m apart (the fleet bench: tools/bench/fleet.json)
             {
                 var w = arg.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
-                var listed = w.Length == 3 ? ShipDesignStore.List().FirstOrDefault(x => x.Name.Equals(w[2], StringComparison.OrdinalIgnoreCase)) : default;
-                if (listed.Json == null || DesignParts.Canon(listed.Json) is not { } text || DesignParts.Register(text) is not { } hash)
+                if (!g.IsServer || w.Length < 3 || !int.TryParse(w[0], System.Globalization.CultureInfo.InvariantCulture, out var n) || !float.TryParse(w[1], System.Globalization.CultureInfo.InvariantCulture, out var gap))
                 {
-                    WsFail($"designrow: no ship design \"{(w.Length == 3 ? w[2] : arg)}\" ({DesignParts.LastRefusal})");
+                    WsFail(g.IsServer ? $"designrow: \"{arg}\" is not N SPACING NAME" : "designrow: the host's only");
                     return true;
                 }
-                var n = int.Parse(w[0], System.Globalization.CultureInfo.InvariantCulture);
-                var gap = float.Parse(w[1], System.Globalization.CultureInfo.InvariantCulture);
+                var listed = ShipDesignStore.List().FirstOrDefault(x => x.Name.Equals(w[2], StringComparison.OrdinalIgnoreCase));
+                if (listed.Json == null || DesignParts.Canon(listed.Json) is not { } text || DesignParts.Register(text) is not { } hash)
+                {
+                    WsFail($"designrow: no ship design \"{w[2]}\" ({DesignParts.LastRefusal})");
+                    return true;
+                }
                 g.Constructs.KeepShipDesign(hash);
                 var bp = DesignParts.BlueprintOf(hash, DesignParts.Find(hash)!.Name);
                 var fwd = GravityFrames.FlatForward(me.Position, me.Yaw);

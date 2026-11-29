@@ -232,9 +232,6 @@ public sealed unsafe partial class Renderer
     private DesignDraw[] _designQueue = new DesignDraw[64];
     private int _designQueued;
 
-    /// <summary>Solid design meshes drawn by the last <see cref="FlushDesigns"/> (the F9 window, the fleet bench).</summary>
-    public int LastDesignsQueued { get; private set; }
-
     /// <summary>
     /// Queues a solid design mesh at <paramref name="frame"/>, lit by the grid and glow set now (<see cref="ShipGrid"/>, <see cref="ShipGlow"/>),
     /// for <see cref="FlushDesigns"/>: as <see cref="DrawDesign"/> with depthFirst, but every body's depth goes down in one pass and every body is
@@ -260,7 +257,6 @@ public sealed unsafe partial class Renderer
     public void FlushDesigns()
     {
         var n = _designQueued;
-        LastDesignsQueued = n;
         if (n == 0)
             return;
         _designQueued = 0;
