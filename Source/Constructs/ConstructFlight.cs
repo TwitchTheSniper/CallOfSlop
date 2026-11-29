@@ -109,6 +109,7 @@ public static partial class ConstructFlight
     private const int MixSteps = 3; // rounds of putting back what the limits took off
     private const int ShipMixSteps = 5, ShipMixWeighted = 4; // on Ship keys: more rounds, full weight until the last two (else an honest push stopped at two thirds: 2026-11-29)
     private const float ShipRateLag = 0.5f; // on Ship keys the rate loop's gain times its turning jets' spool at most (0.5: about 0.7 of critical damping)
+    private const float ShipStill = 1f; // m/s over the ground: under this a ship let go holds its place
     private const float DemandOver = 2f; // on Ship keys a row asks at most this many times all it has that way (over, so what can reach its limit does: at 1.25 the Zero Day's retros made 48% against 71%)
     private const float WeakWay = 0.4f; // a translation row whose strongest jet that way is under this share of its scale is "weak" that way (retros, dorsal RCS)
 
@@ -389,6 +390,7 @@ public static partial class ConstructFlight
         lean.Fill(1);
         Shares(f, a, scale, lean, f.P);
         f.Leans = false;
+        f.RcsNamed = false;
         if (pattern == FlightPattern.Ship)
         {
             var most = 0f;
@@ -406,6 +408,7 @@ public static partial class ConstructFlight
                     lean[k] = !rcs ? most / MathF.Max(f.Items[k].Force.Length(), most / 30) : f.Items[k].Rcs ? most / MathF.Max(f.Items[k].Force.Length(), most / 40) : 1f;
             Shares(f, a, scale, lean, f.Lean);
             f.Leans = true;
+            f.RcsNamed = rcs;
         }
     }
 
@@ -486,6 +489,8 @@ public static partial class ConstructFlight
         // way it is weak, so S on the retros and W on the main drive each get their whole push (with one share for everything, W fired the RCS at full and
         // the drive at half, and S got under half: Neon, 2026-11-29). The rows are weighted only in the last rounds, once what can be met has been, and
         // there the turns go by P, so what the RCS couldn't turn the drives and lift jets make up (all rounds on Lean, the Zero Day's side keys rolled it).
+        // A ship with RCS by name (a design's nozzles) turns on them alone: with them a twentieth of a drive, the drives turning it on the last rounds pushed
+        // it on at 3 m/s2 as it came round (New Horizon on D).
         Span<bool> byLean = stackalloc bool[R];
         var ship = f.Leans;
         if (ship)
@@ -515,7 +520,7 @@ public static partial class ConstructFlight
             {
                 if (weighted)
                     left[r] *= weights[r];
-                byLean[r] = ship && (r >= 3 ? !weighted : want[r] != 0 && (want[r] > 0 ? f.PeakPos[r] : f.PeakNeg[r]) < WeakWay); // (by the way the row is asked, not the round's leftover: a row flipping between them fought itself)
+                byLean[r] = ship && (r >= 3 ? f.RcsNamed || !weighted : want[r] != 0 && (want[r] > 0 ? f.PeakPos[r] : f.PeakNeg[r]) < WeakWay); // (by the way the row is asked, not the round's leftover: a row flipping between them fought itself)
             }
             for (var k = 0; k < n; k++)
             {
@@ -1199,6 +1204,8 @@ public static partial class ConstructFlight
         var vFront = Vector3.Dot(vel, a.FlatFront);
         var vSide = Vector3.Dot(vel, a.FlatRight);
         float wantFront, wantSide;
+        if (holdPos && mode == FlightMode.Hover && pattern == FlightPattern.Ship && vel.LengthSquared() > ShipStill * ShipStill)
+            s.HoldPos = pos; // (let go, a ship holds where it comes to rest, not where the keys were let go: on its retros it takes 60 m to stop from 37 m/s, and flew back)
         if (ask.Forward != 0 || ask.Side != 0 || !holdPos)
         {
             wantFront = ask.Forward * maxSpeed;

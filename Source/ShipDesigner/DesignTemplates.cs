@@ -192,6 +192,7 @@ public static class DesignTemplates
         // its centre of mass, so their throttles alone hold it level (on the keel line alone it had no roll but the RCS's, and rolled over).
         Keel("Lift drive", 10, 0.12, mirror: true);
         Keel("Lift drive", 38, 0.12, mirror: true);
+        At("Retro drive", 10.5, 1, 0.9, mirror: true); // (low on each flank beside the airlock and the armoury, its bell ahead: what it brakes on)
         At("Cargo hatch", 21, -1, 1.5);
         Keel("Docking collar", 29);
         Keel("Boarding hatch", 14);

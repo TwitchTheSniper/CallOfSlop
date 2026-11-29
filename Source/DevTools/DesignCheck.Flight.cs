@@ -422,7 +422,7 @@ public static partial class DesignCheck
         }
         var up = Leg("lift", Buttons.Sprint, 6);
         var hover = Leg("hover", 0, 3);
-        var ahead = Leg("ahead", Buttons.Forward, 5);
+        var ahead = Leg("ahead", Buttons.Forward, 4); // (4 s, not 5: a ship now stops on its retros, 60 m from 37 m/s, and 5 s ahead left it landing on the ground's edge)
         Leg("stop", 0, 4);
         var turn = Leg("turn", Buttons.Right, 5);
         Leg("hold", 0, 3);
@@ -433,7 +433,7 @@ public static partial class DesignCheck
         c.Parts[seat].SitterPlus1 = 0;
         c.Driver = 255;
         c.DriverSeat = -1;
-        return up < 10 ? $"Shift for 6 s lifted it {up:0.0} m (at least 10)" : hover < 0.5f * up ? $"let go, it sank to {hover:0.0} m" : ahead < 30 ? $"W for 5 s took it {ahead:0.0} m (at least 30)" : sank > 0.5f ? $"W for 5 s let it sink {sank:0.00} m (at most 0.5)"
+        return up < 10 ? $"Shift for 6 s lifted it {up:0.0} m (at least 10)" : hover < 0.5f * up ? $"let go, it sank to {hover:0.0} m" : ahead < 30 ? $"W for 4 s took it {ahead:0.0} m (at least 30)" : sank > 0.5f ? $"W for 4 s let it sink {sank:0.00} m (at most 0.5)"
             : turn < 30 ? $"D for 5 s turned it {turn:0} degrees (at least 30)" : rest > 1 ? $"Ctrl for 12 s left it {rest:0.0} m up" : rest < -1 ? $"it came down {-rest:0.0} m under where it rose from (off the proving ground's edge, or through it)" : worst > 8 ? $"a step took {worst:0.0} ms (at most 8)" : null;
     }
 }

@@ -1247,6 +1247,31 @@
       "id": 37
     },
     {
+      "kind": "Retro drive",
+      "surface": "skin",
+      "z": 10.5,
+      "t": 0.3621,
+      "u": 0,
+      "v": 0,
+      "side": 1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "hull": 0,
+      "id": 38
+    },
+    {
       "kind": "Cargo hatch",
       "surface": "skin",
       "z": 21,
@@ -1269,7 +1294,7 @@
       "feed": 0,
       "fit": "",
       "hull": 0,
-      "id": 38
+      "id": 39
     },
     {
       "kind": "Docking collar",
@@ -1294,7 +1319,7 @@
       "feed": 0,
       "fit": "",
       "hull": 0,
-      "id": 39
+      "id": 40
     },
     {
       "kind": "Boarding hatch",
@@ -1319,7 +1344,7 @@
       "feed": 0,
       "fit": "",
       "hull": 0,
-      "id": 40
+      "id": 41
     },
     {
       "kind": "Seat",
@@ -1345,7 +1370,7 @@
       "fit": "",
       "role": "Helm",
       "hull": 0,
-      "id": 41
+      "id": 42
     },
     {
       "kind": "Seat",
@@ -1371,7 +1396,7 @@
       "fit": "",
       "role": "Captain",
       "hull": 0,
-      "id": 42
+      "id": 43
     }
   ],
   "doors": [],

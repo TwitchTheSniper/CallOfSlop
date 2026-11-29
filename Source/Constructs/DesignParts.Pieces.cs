@@ -103,6 +103,7 @@ public static partial class DesignParts
         k.Piece("Main drive", Drive);
         k.Piece("Small drive", Drive);
         k.Piece("Lift drive", Drive);
+        k.Piece("Retro drive", Retro);
         k.Piece("RCS quad", Rcs);
         k.Piece("Heavy RCS", Rcs);
         k.Piece(DesignSeats.Kind, Seat);
@@ -291,6 +292,17 @@ public static partial class DesignParts
         e.ThrustAt = a.O + a.Y * (bell * s);
         e.Force = force * s * s;
         e.Mouth = mouth * s; // (the bell's mouth in PieceKinds' drawing)
+    }
+
+    /// <summary>A retro drive pushes astern from its pod's bell, which faces ahead along its frame's Z (PieceKinds' drawing).</summary>
+    private static void Retro(in PieceAt a)
+    {
+        var (e, s) = (a.E, a.S);
+        e.Fn = "thrust";
+        e.Exhaust = Vector3.Normalize(a.Z);
+        e.ThrustAt = a.O + a.Y * (0.45f * s) + a.Z * (RetroDriveBell * s);
+        e.Force = RetroDriveN * s * s;
+        e.Mouth = 0.96f * s;
     }
 
     /// <summary>An RCS quad gets an element for each of its four nozzles, welded to it.</summary>

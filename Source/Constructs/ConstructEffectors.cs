@@ -54,6 +54,7 @@ public sealed class FlightEffectors
     public readonly CEffector[] Items = new CEffector[Max];
     public int Count;
     public int Wanted; // what the scan would have listed with no cap (Caps.Hit past Max)
+    public bool RcsNamed; // on Ship keys, some of its jets are RCS by name (CEffector.Rcs): turns are theirs alone
     public bool Leans; // Lean holds a first share, P what makes up the rest
     public readonly float[] A = new float[Max * Rows], P = new float[Max * Rows], Lean = new float[Max * Rows]; // what a unit does to each row (scaled), and the share of each row each takes; on Ship keys, the share leaning on the jets with the longest levers (ConstructFlight.Solve)
     public readonly float[] PeakPos = new float[3], PeakNeg = new float[3]; // the strongest single push each way along Forward, Up, Right, on the row's scale (ConstructFlight.Solve)
