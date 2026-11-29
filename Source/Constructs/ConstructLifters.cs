@@ -257,6 +257,7 @@ public static partial class ConstructLifters
 {
     public const int Every = 6; // the step's rate: 10 Hz
     private const float Dt = Every / 60f; // (seconds a step)
+    private static int StepsOf(Construct c) => c.FarLogic > 1 ? c.FarLogic : 1; // (steps one step of a far body's arms stands for: StepLifts)
     public const int ScanEvery = 60; // ticks between looks for lifter parts while any station is open (a body is looked at only when its parts changed)
     public const int DecisionsAStep = 4; // idle lifters that ask in one step
     public const float CarryRise = 0.4f; // over the higher end of a move, before it turns
@@ -413,8 +414,16 @@ public static partial class ConstructLifters
             // (the start body twice: its lifters from the turn on first, those before it last)
             var i0 = bk == 0 ? Math.Min(startLift, lb.N) : 0;
             var i1 = bk == bodyN ? Math.Min(startLift, lb.N) : lb.N;
-            if (bk == bodyN && bi != startBody || world.Get(lb.Body) is not { } c)
+            if (bk == bodyN && bi != startBody || world.Get(lb.Body) is not { } c || c.BaseSleep)
+                continue; // (a grounded base asleep: its arms are all idle and nothing on it changes, ConstructBaseSleep.cs)
+            if (c.FarLogic > 1 && (world.LiftTick / Every + c.Id) % c.FarLogic != 0)
+            {
+                // A base nobody is near (ConstructFar.Mark): its arms step one step in FarLogic, a coarse step. Their moves run on the clock
+                // (AgeAt), so a move ends on the first step after its time and nothing is lost but that wait; still counted busy.
+                for (var i = i0; i < i1; i++)
+                    busy += lb.Lifts[i].State != LiftState.Idle ? 1 : 0;
                 continue;
+            }
             for (var i = i0; i < i1; i++)
             {
                 if (!turnSet && decisions >= DecisionsAStep)
@@ -426,7 +435,7 @@ public static partial class ConstructLifters
                 // as without power, and goes on when the rails are back.
                 var railless = ld.Bridge && (ld.RailWhy != 0 || l.State is LiftState.Carry or LiftState.Return && (l.State == LiftState.Carry && OffRails(ld, l, false) || OffRails(ld, l, true))); // (an empty hook going back starts where its last piece was put, tested then)
                 if (ld.Kit && l.State == LiftState.Idle && !ConstructRecycler.Powered(world, c, l.Part))
-                    l.Fold = MathF.Max(0, l.Fold - Dt / ArmKit.FoldSeconds); // (no power: an idle arm folds back into its mast)
+                    l.Fold = MathF.Max(0, l.Fold - Dt * StepsOf(c) / ArmKit.FoldSeconds); // (no power: an idle arm folds back into its mast)
                 if (railless || !ConstructRecycler.Powered(world, c, l.Part) || !CrewGate.Works(world, c, l.Part)) // (an NPC crew's crane with nobody at it: as without power)
                 {
                     Why(world, l, !railless ? LiftWhy.NoPower : ld.RailWhy == 1 ? LiftWhy.NoRail : ld.RailWhy == 2 ? LiftWhy.NoFarRail : LiftWhy.RailsShort); // (it stops where it is, and goes on when power returns; a client poses it there too)
@@ -1415,7 +1424,7 @@ public static partial class ConstructLifters
         if (ld.Spec is not { Valid: true })
         {
             // Not a whole arm (a piece taken off or broken, even mid-move): it stops where it is, its piece in its hand, and says what to fit.
-            l.Fold = MathF.Max(0, l.Fold - Dt / ArmKit.FoldSeconds);
+            l.Fold = MathF.Max(0, l.Fold - Dt * StepsOf(c) / ArmKit.FoldSeconds);
             Why(world, l, LiftWhy.ArmChain);
             if (l.State is LiftState.Carry or LiftState.Return && !l.PowerWait)
             {
@@ -1430,7 +1439,7 @@ public static partial class ConstructLifters
                 Why(world, l, LiftWhy.None);
             return false;
         }
-        l.Fold = MathF.Min(1, l.Fold + Dt / ArmKit.FoldSeconds);
+        l.Fold = MathF.Min(1, l.Fold + Dt * StepsOf(c) / ArmKit.FoldSeconds);
         Why(world, l, LiftWhy.Folding);
         return true;
     }

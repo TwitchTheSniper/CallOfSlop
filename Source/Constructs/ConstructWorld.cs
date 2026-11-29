@@ -2344,8 +2344,10 @@ public sealed partial class ConstructWorld
         StepConnectors(query); // ropes and springs (ConstructConnectors.cs): resolved, snapped when overloaded, what they hold woken
         StepWorldLinks(query, dt, Hands); // world links and hoses (WorldLinks.cs, ConstructHoses.cs): resolved, snapped when a free construct moves, their flow
         StepPart(0);
-        ConstructFar.Mark(this); // (far NPC bodies: their logic, power and physics on a coarser rate)
+        ConstructFar.Mark(this); // (far NPC bodies and grounded bases: their logic, power and physics on a coarser rate)
+        ConstructBaseSleep.Step(this); // (far grounded bases with nothing changing: their logic, power and Loader Arms asleep)
         part.Dispose();
+        AllocProfile.Mark("c: power");
         foreach (var c in Bodies)
         {
             part = Perf.Measure(PerfArea.CPower);
@@ -2384,12 +2386,14 @@ public sealed partial class ConstructWorld
         part.Dispose();
         part = Perf.Measure(PerfArea.CLogicBlocks);
         RadioGather(); // (the wireless senders this tick: ConstructRadio.cs)
+        AllocProfile.Mark("c: logic");
         foreach (var c in Bodies)
             if (ConstructFar.LogicDue(c))
                 ConstructLogic.Step(this, c, c.FarLogic > 1 ? dt * c.FarLogic : dt);
         part.Dispose();
         StepPart(3);
         part = Perf.Measure(PerfArea.CDoors);
+        AllocProfile.Mark("c: doors");
         ConstructBoost.Separate(this); // (decouplers that fired: bodies change only out here)
         ConstructOrdnance.Release(this, query); // (bomb racks that let go: the same)
         ConstructHoists.Step(this); // (reload hoists move a weapon from their magazines onto their launchers, a few times a second)
