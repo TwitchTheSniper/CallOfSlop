@@ -278,6 +278,8 @@ public static unsafe partial class Program
                 ConstructBores.Holes = false;
             return BattleCheck.Cli(args); // a capital ship under railgun fire headless: what each volley did and cost (Source/DevTools/BattleCheck.cs)
         }
+        if (args.Any(a => a.Equals("--tunnel-check", StringComparison.OrdinalIgnoreCase)))
+            return TunnelCheck.Cli(args); // a fast body fired at small ones headless: stopped or passed through, list and grid (Source/DevTools/TunnelCheck.cs)
         if (args.Any(a => a.Equals("--skin-check", StringComparison.OrdinalIgnoreCase)))
             return SkinCheck.Cli(args); // does each ship's drawn skin collide where it is drawn: rays, a standing player, a dropped plate (Source/DevTools/SkinCheck.cs)
         if (args.Any(a => a.Equals("--ship-keys-check", StringComparison.OrdinalIgnoreCase)))

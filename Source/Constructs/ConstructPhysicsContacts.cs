@@ -263,6 +263,22 @@ public static partial class ConstructPhysics
         return 0;
     }
 
+    /// <summary>
+    /// Group <paramref name="g"/>'s move this step (<paramref name="move"/>, world axes, at most <see cref="MaxSweep"/>) and the
+    /// metres its spin may carry a piece any way, with the skin (<paramref name="round"/>): what it can reach of the world is its box
+    /// swept along the one and grown by the other (<see cref="WorldCompound"/>, <see cref="ShapesAgainst"/>).
+    /// </summary>
+    private static void Sweep(in CFrame f, ConstructCollider col, int g, Vector3 v, Vector3 w, float dt, out Vector3 move, out float round)
+    {
+        move = v * dt;
+        var len = move.Length();
+        if (len > MaxSweep)
+            move *= MaxSweep / len;
+        else if (!float.IsFinite(len))
+            move = Vector3.Zero;
+        round = Skin + MathF.Min(MaxSweep, w.Length() * dt * col.Nodes[col.Groups[g].Root].Half.Length());
+    }
+
     /// <summary>The map and the ground against every piece of a moving construct.</summary>
     private static void WorldCompound(Construct c, short index, IWorldQuery query, float dt)
     {
@@ -280,30 +296,36 @@ public static partial class ConstructPhysics
             GroupMotion(c, index, seg, mid, out var v, out var w);
             var travel = MathF.Min(MaxSweep, (v.Length() + w.Length() * root.Half.Length()) * dt); // (MaxSweep: a body flung absurdly fast tunnels, it never gathers a planet's worth)
             var margin = Skin + travel;
-            var reach = CFrame.Abs(f, root.Half) + new Vector3(margin);
+            // What the group can reach this step: its box swept along its own move, with the spin's share all round. Not its travel
+            // every way: at 600 m/s that was a 10 m shell round the New Horizon skimming the yard, every piece against every ground
+            // triangle under it, 30-60 ms a step (2026-11-29, --tunnel-check).
+            Sweep(f, col, g, v, w, dt, out var move, out var round);
+            var ext = CFrame.Abs(f, root.Half) + new Vector3(round);
+            var lo = mid - ext + Vector3.Min(move, Vector3.Zero);
+            var hi = mid + ext + Vector3.Max(move, Vector3.Zero);
             var start = n;
-            query.Gather(mid - reach, mid + reach, ShapesFilter, _gather);
+            query.Gather(lo, hi, ShapesFilter, _gather);
             n = ShapesAgainst(c, col, g, f, mid, v, w, query, margin, dt, n);
             if (query.Terrain is { } terrain)
             {
-                var size = reach * 2;
+                var size = hi - lo;
                 var cell = terrain.Data.Cell;
                 if (size.X * size.Z <= BigFootprintCells * cell * cell)
                 {
-                    query.Gather(mid - reach, mid + reach, GroundFilter, _gather);
+                    query.Gather(lo, hi, GroundFilter, _gather);
                     n = ShapesAgainst(c, col, g, f, mid, v, w, query, margin, dt, n);
                 }
                 else
                     n = GroundLeafByLeaf(c, col, g, f, mid, v, w, query, margin, dt, n);
             }
-            else if (query is PhysicsWorld { Planet: { } planet } && planet.RoughAltitude(mid) <= reach.Length() + 2f)
-                n = PlanetGround(c, col, g, f, mid, v, w, query, planet, reach, margin, dt, n); // (a planetoid's ground: Source/Planets)
+            else if (query is PhysicsWorld { Planet: { } planet } && planet.RoughAltitude((lo + hi) * 0.5f) <= ((hi - lo) * 0.5f).Length() + 2f)
+                n = PlanetGround(c, col, g, f, mid, v, w, query, planet, lo, hi, margin, dt, n); // (a planetoid's ground: Source/Planets)
             if (query is PhysicsWorld { Planet.Flora: { } flora })
             {
                 // A planet's trees are solid only to constructs (Sean, 2026-11-22: people walk through them): PlanetFlora.cs.
                 _gather.Clear();
-                flora.GatherTrunks(mid - reach, mid + reach, _gather, FloraClear);
-                flora.GatherRocks(mid - reach, mid + reach, _gather); // (and its monoliths, solid to everything: the filters above leave them out with the trunks)
+                flora.GatherTrunks(lo, hi, _gather, FloraClear);
+                flora.GatherRocks(lo, hi, _gather); // (and its monoliths, solid to everything: the filters above leave them out with the trunks)
                 if (_gather.Count > 0)
                     n = ShapesAgainst(c, col, g, f, mid, v, w, query, margin, dt, n);
             }
@@ -536,15 +558,15 @@ public static partial class ConstructPhysics
     /// A planetoid's ground under group <paramref name="g"/> (docs/planets/PLANETS.md, "Collision"): its triangles round the
     /// whole group, or for a big group each leaf's own patch, as <see cref="GroundLeafByLeaf"/> does on a flat map.
     /// </summary>
-    private static int PlanetGround(Construct c, ConstructCollider col, int g, in CFrame f, Vector3 mid, Vector3 v, Vector3 w, IWorldQuery query, Planetoid planet, Vector3 reach, float margin, float dt, int n)
+    private static int PlanetGround(Construct c, ConstructCollider col, int g, in CFrame f, Vector3 mid, Vector3 v, Vector3 w, IWorldQuery query, Planetoid planet, Vector3 lo, Vector3 hi, float margin, float dt, int n)
     {
-        var size = reach * 2;
+        var size = hi - lo;
         var cell = (float)planet.Cell;
         // (the footprint on the ground: the two largest sides of the box round the group, whichever way "up" points)
         var foot = size.X * size.Y * size.Z / MathF.Max(MathF.Min(size.X, MathF.Min(size.Y, size.Z)), 1e-3f);
         if (foot <= BigFootprintCells * cell * cell)
         {
-            query.Gather(mid - reach, mid + reach, GroundFilter, _gather); // (PhysicsWorld.Gather: the planet's triangles)
+            query.Gather(lo, hi, GroundFilter, _gather); // (PhysicsWorld.Gather: the planet's triangles)
             return ShapesAgainst(c, col, g, f, mid, v, w, query, margin, dt, n);
         }
         PickGroundLeaves(col, g, f, margin, null, planet);
@@ -557,6 +579,10 @@ public static partial class ConstructPhysics
         var shapes = CollectionsMarshal.AsSpan(_gather);
         var leaves = _leafBuf.AsSpan();
         var noFrame = default(CFrame);
+        // (the pieces that can reach a shape: those in its box swept back along the group's move, in the group's frame, with the spin's share round it)
+        Sweep(f, col, g, v, w, dt, out var move, out var round);
+        var back = f.LocalDir(move);
+        Vector3 backLo = Vector3.Min(back, Vector3.Zero), backHi = Vector3.Max(back, Vector3.Zero);
         for (var si = 0; si < shapes.Length; si++)
         {
             ref readonly var s = ref shapes[si];
@@ -569,15 +595,17 @@ public static partial class ConstructPhysics
             else if (s.Type == ContactShape.TypeBox)
             {
                 var o = new CFrame { X = f.LocalDir(s.Box.AxisX), Y = f.LocalDir(s.Box.AxisY), Z = f.LocalDir(s.Box.AxisZ) };
-                found = col.Collect(g, f.Local(s.Box.Center), CFrame.Abs(o, s.Box.Half) + new Vector3(margin), leaves);
+                var bc = f.Local(s.Box.Center);
+                var bh = CFrame.Abs(o, s.Box.Half);
+                found = col.Collect(g, bc - (backLo + backHi) * 0.5f, bh + (backHi - backLo) * 0.5f + new Vector3(round), leaves);
             }
             else
             {
                 // (the triangle's bounds in the group's frame)
                 Vector3 a = f.Local(s.A), b = f.Local(s.B), e = f.Local(s.C);
-                var lo = Vector3.Min(a, Vector3.Min(b, e));
-                var hi = Vector3.Max(a, Vector3.Max(b, e));
-                found = col.Collect(g, (lo + hi) * 0.5f, (hi - lo) * 0.5f + new Vector3(margin), leaves);
+                var lo = Vector3.Min(a, Vector3.Min(b, e)) - backHi;
+                var hi = Vector3.Max(a, Vector3.Max(b, e)) - backLo;
+                found = col.Collect(g, (lo + hi) * 0.5f, (hi - lo) * 0.5f + new Vector3(round), leaves);
             }
             if (found == 0)
                 continue;
