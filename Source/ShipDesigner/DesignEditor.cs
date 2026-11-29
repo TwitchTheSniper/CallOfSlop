@@ -568,8 +568,11 @@ public sealed class DesignEditor
                 if (err.Length > 0)
                     return err;
                 if (make)
+                {
                     d.Pieces.Add(p);
-                (p.Mirror, p.Pair, p.Room, p.At) = (false, false, room.Id, null);
+                    (p.Mirror, p.Pair) = (false, false); // (a window moved keeps the mirror or pair the player gave it)
+                }
+                (p.Room, p.At) = (room.Id, null);
                 Attach(p, new JsonObject { ["hull"] = hull!.Id, ["copy"] = copy, ["surface"] = "skin", ["x"] = skin[0], ["y"] = skin[1], ["z"] = skin[2] });
                 o["id"] = p.Id;
                 return "";

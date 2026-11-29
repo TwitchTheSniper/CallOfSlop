@@ -184,6 +184,8 @@ public sealed class ShipDesign
                 d.Risers.Add(Riser.FromJson(ro, d.Take(ro)));
         d.Risers.RemoveAll(k => k.From < 0 || k.To < 0 || k.From >= d.Decks.Count || k.To >= d.Decks.Count || k.From == k.To);
         d.Rooms.RemoveAll(r => r.Deck < 0 || r.Deck >= d.Decks.Count);
+        if (o["windows"] is JsonArray old && old.Count > 0)
+            Console.WriteLine($"ship designer: {old.Count} room-wall hull window(s) dropped from the design (windows are Hull window pieces now: place them again in the Hull or Plan view)");
         foreach (var j in o["wrapWindows"]?.AsArray() ?? [])
             if (j is JsonObject wo && d.WrapWindows.Count < MaxWrapWindows && (int?)wo["hull"] is int hi && hi >= 0 && hi < d.Hulls.Count)
             {

@@ -95,7 +95,7 @@ public static class DesignWindowPieces
 
     /// <summary>How far out from a room's wall the skin may be for a Hull window put on it in the Plan view (its glass then finds that
     /// wall again going in: <see cref="DesignScene.WindowMaxGap"/> past its depth, and a little).</summary>
-    public const double PlanReach = 2.4;
+    public const double PlanReach = 2.1; // (under the window piece's 2.2 m reach, so a window placed here always finds its wall again)
 
     /// <summary>
     /// Where a Hull window put on room <paramref name="r"/>'s wall nearest the floor point <paramref name="at"/> lies on the skin (the Plan

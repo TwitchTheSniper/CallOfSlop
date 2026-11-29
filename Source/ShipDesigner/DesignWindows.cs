@@ -48,7 +48,7 @@ public static partial class DesignScene
                 for (int k = 0, m = sets.Count; k < m; k++)
                     sets.Add(Mirrored(sets[k], 0));
             foreach (var (cs, inward) in sets)
-                if (PieceWindow(d, cs, inward).Q is { } q)
+                if (PieceWindow(d, cs, inward, true).Q is { } q)
                     o.Add(q);
         }
         o.AddRange(WrapWays(d)); // (the wraparound windows': DesignWrapWindows.cs)
@@ -90,7 +90,7 @@ public static partial class DesignScene
     {
         var w = Where(h, p);
         var (cs, inward) = PieceGlass(h, p, kind);
-        if (PieceWindow(d, cs, inward).Q is not { } q)
+        if (PieceWindow(d, cs, inward, true).Q is not { } q)
             return (w.Y, null, null);
         int n = (int)q[6], up = d.Stacked ? 2 : 1, al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
         var o = new double[3];
@@ -140,7 +140,7 @@ public static partial class DesignScene
     public static void WindowSleeve(ShipDesign d, HullBody h, Piece p, PieceKind kind, DesignMesh m)
     {
         var (skin, inward) = PieceGlass(h, p, kind);
-        if (PieceWindow(d, skin, inward) is not { Q: { } q, Room: { ToHull: false } room })
+        if (PieceWindow(d, skin, inward, true) is not { Q: { } q, Room: { ToHull: false } room })
             return; // (a room lined out to the hull has its wall on the skin: no sleeve stands into it, Karl 2026-11-27)
         var inner = PieceGlass(h, p, kind, -(Math.Max(p.Depth / Math.Max(0.05, p.Size), 0.05) + 0.06)).C; // (where Glazing's well ends)
         int up = d.Stacked ? 2 : 1, n = (int)q[6], al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
@@ -283,7 +283,7 @@ public static partial class DesignScene
         // The sleeve: from the reveal's inner end on in to the room wall's opening (its four corners there, each rim point placed between
         // them as it is round the glass), lining the gap between the skin and the wall. None into a room lined out to the hull.
         var (skin, inward) = PieceGlass(h, p, kind);
-        var opens = PieceWindow(d, skin, inward);
+        var opens = PieceWindow(d, skin, inward, true);
         if (opens is { Q: not null, Room.ToHull: true } && p.Shape != "Rect")
         {
             // A shaped window into a room lined out to the hull: the lining's opening is the box round the glass (a doorway's form), so a
@@ -342,7 +342,7 @@ public static partial class DesignScene
     /// A Window piece's opening in the wall of the room it looks out of: the first room's side wall its glass's middle meets going in from
     /// the skin (within <see cref="WindowMaxGap"/> past the piece's own depth), the glass's corners laid flat on that wall. Null: none.
     /// </summary>
-    private static (double[]? Q, double T, Room? Room) PieceWindow(ShipDesign d, List<double[]> corners, double[] inward)
+    private static (double[]? Q, double T, Room? Room) PieceWindow(ShipDesign d, List<double[]> corners, double[] inward, bool outer = false)
     {
         int up = d.Stacked ? 2 : 1;
         var mid = new double[3];
@@ -356,7 +356,7 @@ public static partial class DesignScene
         {
             // (a room out to the hull has its walls on the skin, metres past its box: its outer box, 2026-11-29, a Hull window put on the
             // Mess's outside wall in the Plan view found no room within reach of its box and opened nothing)
-            var b = Outer(d, r);
+            var b = outer ? Outer(d, r) : d.Box(r);
             // The ray mid + t * inward into the box (slabs): where it enters, and through which face.
             double t0 = 0, t1 = best;
             var face = -1;
@@ -377,7 +377,7 @@ public static partial class DesignScene
                 t1 = Math.Min(t1, tb);
                 ok = t0 <= t1;
             }
-            if (ok && face < 0)
+            if (outer && ok && face < 0)
             {
                 // Its glass already within the room's outer box (a room out to the hull reaches the skin under it): the wall it faces.
                 face = Math.Abs(inward[0]) >= Math.Abs(inward[up == 1 ? 2 : 1]) ? 0 : up == 1 ? 2 : 1;
