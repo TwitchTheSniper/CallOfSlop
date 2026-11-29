@@ -1018,6 +1018,10 @@ public static partial class DesignScene
             {
                 if (IsHole(q) != flat)
                     continue;
+                // A hole is through the floor or the ceiling it was cut at, not both: a riser's hole in a room's floor once opened its ceiling
+                // too, and the bare skin showed above (2026-11-29, --design-check --gaps on New Horizon's upper corridor).
+                if (flat && Math.Abs(p[up] - q[up]) > Math.Min(1.0, (hi[up] - lo[up]) / 2))
+                    continue;
                 var half = DoorHalf(q);
                 var rise = d.Stacked ? q[up] - p[up] : p[up] - q[up];
                 if (IsWindow(q))
@@ -1955,11 +1959,11 @@ public static partial class DesignScene
             Flush(lane);
             lanes[lane] = (i, [(va, lo), (vb, hi)]);
         }
-        void Two(Func<double, ((double, double, double), (double, double, double), (double, double, double), (double, double, double))> at, (byte, byte, byte) c, bool flat = false, int lane = -1, int slice = 0, double va = 0, double vb = 0)
+        bool Two(Func<double, ((double, double, double), (double, double, double), (double, double, double), (double, double, double))> at, (byte, byte, byte) c, bool flat = false, int lane = -1, int slice = 0, double va = 0, double vb = 0)
         {
             var (pa, _, pc, _) = at(0.03); // just outside its outer face: the probe for a door or a group-mate's room
             if (!keep([(pa.Item1 + pc.Item1) / 2, (pa.Item2 + pc.Item2) / 2, (pa.Item3 + pc.Item3) / 2], flat))
-                return;
+                return false;
             var (a, b, cc, dd) = at(-g);
             m.Quad(a, b, cc, dd, c, false);
             var (a2, b2, c2, d2) = at(-(g + t));
@@ -1981,6 +1985,7 @@ public static partial class DesignScene
             // Its rims, so the shell reads solid edge-on.
             m.Quad(a, b, b2, a2, side, false);
             m.Quad(cc, dd, d2, c2, side, false);
+            return true;
         }
         for (var i = 0; i < nv; i++)
         {
@@ -2004,11 +2009,24 @@ public static partial class DesignScene
                 if (IsHole(q) && q[va_] - DoorHalf(q) < vb - 0.002 && q[va_] + DoorHalf(q) > va + 0.002)
                     cuts.AddRange([q[0] - DoorHalf(q), q[0] + DoorHalf(q)]);
             cuts.Sort();
+            // A floor's or a ceiling's strip: both its faces reach out to the wall line (3 mm in), closed along its long edges there. Its faces once
+            // stopped where each of the walls' faces did, the room-side one a wall's thickness in, so where a wall was cut away (a doorway
+            // to a box room) a 10 cm slot ran across the threshold into the void below (2026-11-29, --design-check --gaps on Karl's Zero Day).
+            const double fe = 0.003;
+            void Rim(double xa, double xb, double h, double sg)
+            {
+                m.Quad(P(xa, va, h - sg * g), P(xb, vb, h - sg * g), P(xb, vb, h - sg * (g + t)), P(xa, va, h - sg * (g + t)), side, false);
+            }
             void Flat(double fa, double ha, double fb, double hb, double h, double sg, int lane)
             {
                 if (cuts.Count == 0)
                 {
-                    Two(o => (P(fa - o, va, h + sg * o), P(ha + o, va, h + sg * o), P(hb + o, vb, h + sg * o), P(fb - o, vb, h + sg * o)), col, true, lane, i, va, vb);
+                    // (its rims only with the strip: a void or a hole that drops it drops them too)
+                    if (Two(o => (P(fa + g + fe, va, h + sg * o), P(ha - g - fe, va, h + sg * o), P(hb - g - fe, vb, h + sg * o), P(fb + g + fe, vb, h + sg * o)), col, true, lane, i, va, vb))
+                    {
+                        Rim(fa + g + fe, fb + g + fe, h, sg);
+                        Rim(ha - g - fe, hb - g - fe, h, sg);
+                    }
                     return;
                 }
                 for (var c = -1; c < cuts.Count; c++)
@@ -2018,14 +2036,28 @@ public static partial class DesignScene
                     double la = Math.Max(fa, lo), lb = Math.Max(fb, lo), ra = Math.Min(ha, hi), rb = Math.Min(hb, hi);
                     if (ra - la < 0.01 && rb - lb < 0.01)
                         continue;
-                    Two(o => (P(l0 ? la - o : la, va, h + sg * o), P(h0 ? ra + o : ra, va, h + sg * o), P(h0 ? rb + o : rb, vb, h + sg * o), P(l0 ? lb - o : lb, vb, h + sg * o)), col, true);
+                    double xa = l0 ? la + g + fe : la, xb = l0 ? lb + g + fe : lb, ya = h0 ? ra - g - fe : ra, yb = h0 ? rb - g - fe : rb;
+                    if (!Two(o => (P(xa, va, h + sg * o), P(ya, va, h + sg * o), P(yb, vb, h + sg * o), P(xb, vb, h + sg * o)), col, true))
+                        continue;
+                    if (l0)
+                        Rim(xa, xb, h, sg);
+                    if (h0)
+                        Rim(ya, yb, h, sg);
                 }
             }
-            var (f0, h0_) = Edges(d, r, va, 0);
-            var (f1, h1) = Edges(d, r, vb, 0);
+            // Each edge is the skin's at whichever of the strip's two faces sits nearer the middle, so on a sloped skin (a ceiling below
+            // a round hull's widest point) the room-side face doesn't reach past the wall and the skin.
+            (double, double) Inner(double v, double h1_, double h2_)
+            {
+                var (p, q) = Edges(d, r, v, h1_);
+                var (p2, q2) = Edges(d, r, v, h2_);
+                return (Math.Max(p, p2), Math.Min(q, q2));
+            }
+            var (f0, h0_) = Inner(va, 0, g + t);
+            var (f1, h1) = Inner(vb, 0, g + t);
             Flat(f0, h0_, f1, h1, 0, -1, 0);
-            var (c0, e0) = Edges(d, r, va, hgt);
-            var (c1, e1) = Edges(d, r, vb, hgt);
+            var (c0, e0) = Inner(va, hgt, hgt - g - t);
+            var (c1, e1) = Inner(vb, hgt, hgt - g - t);
             Flat(c0, e0, c1, e1, hgt, 1, 1);
         }
         foreach (var lane in lanes.Keys.ToList())

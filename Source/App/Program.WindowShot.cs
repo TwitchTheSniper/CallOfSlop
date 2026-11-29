@@ -6,7 +6,7 @@ using Brutal.OpenGlApi;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--window-shot OUT.png|bmp [--map NAME] [--creative] [--blueprint NAME | --design NAME|FILE] [--at X,Y,Z] [--look-at X,Y,Z | --yaw D --pitch D] [--calm] [--frames N] [--every N] [--do "a; b; ..."] [--size WxH]</c>:
+/// <c>--window-shot OUT.png|bmp [--map NAME] [--creative] [--blueprint NAME | --design NAME|FILE] [--start-wait S] [--at X,Y,Z] [--look-at X,Y,Z | --yaw D --pitch D] [--calm] [--frames N] [--every N] [--do "a; b; ..."] [--size WxH]</c>:
 /// pictures of the real game in its real window, for an agent's own checking (README.md "Testing without playing"). It starts an offline creative
 /// Sandbox world (default map Proving Ground: a big blueprint fits inside its arena) on a throwaway copy of the saves, optionally spawns a blueprint in front of the player through the
 /// parts menu's own call (CActKind.Blueprint), flies the player (noclip) to the camera, runs a short script of actions through the real input
@@ -50,6 +50,7 @@ public static unsafe partial class Program
     private static long _wsDragBytes, _wsDragAt;
     private static float? _wsYaw, _wsPitch;
     private static Construct? _wsPlate; // (the "plate" step's target)
+    private static float _wsStartWait = 40;
     private static int _wsFrames = 45, _wsEvery, _wsStep, _wsWait, _wsShots, _wsCount;
     private static int _wsWaitSeen, _wsWaitFrames; // (WsWaiting: the wait being timed and the frames it has run)
     private static long _wsWaitSince, _wsLiftSince, _wsSetDownSince; // (Stopwatch stamps: the wait's start, a polling verb's first look, the blueprint's order)
@@ -79,6 +80,7 @@ public static unsafe partial class Program
         _wsMap = Val("--map") ?? _wsMap;
         _wsBlueprint = Val("--blueprint") ?? "";
         _wsDesign = Val("--design") ?? "";
+        _wsStartWait = Val("--start-wait") is { } sw && float.TryParse(sw, System.Globalization.CultureInfo.InvariantCulture, out var swv) ? swv : 40; // (s to reach play: the cloud's software GL takes many times the PC's)
         if (_wsDesign.Length > 0)
             _wsBlueprint = _wsDesign; // (spawned and found as a blueprint is; its name is the design's once read)
         _wsAt = Val("--at") is { } at ? WsVec(at) : null;
@@ -256,7 +258,7 @@ public static unsafe partial class Program
                     _wsStep = 2;
                     _wsWait = 0;
                 }
-                else if (++_wsPlayWait > 120 && now - _wsStart > (_wsNet.StartsWith("join:", StringComparison.OrdinalIgnoreCase) ? 180 : 40)) // (a joined client waits out the host's own start-up: two windows loading at once take a minute and more on the Windows PC; and 120 frames at least, since one slow first frame on the cloud box's software GL took the whole 40 s)
+                else if (++_wsPlayWait > 120 && now - _wsStart > (_wsNet.StartsWith("join:", StringComparison.OrdinalIgnoreCase) ? 180 : _wsStartWait)) // (a joined client waits out the host's own start-up: two windows loading at once take a minute and more on the Windows PC; and 120 frames at least, since one slow first frame on the cloud box's software GL took the whole 40 s)
                     WsFail($"the world didn't reach play (phase {g.Phase}, alive {g.Local?.Alive}, menu {Ui.MenuOpen}{(g.Disconnected ? $", {g.Status}" : "")})");
                 return;
             case 2: // the blueprint down, then the camera

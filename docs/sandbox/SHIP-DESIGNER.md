@@ -203,3 +203,14 @@ merged into rectangles. Joins' and pieces' colliders are kept out of the rooms a
 the side they are on, so a hatch keeps its frame; a fitting wholly inside a room keeps its collider). A design's colliders
 are held to `MaxHulls` (the overflow is logged). `--design-check NAME --hollow` prints the counts, stands a person in each
 room, measures each opening's clearance, drops a chest on the spine at 8 to 153 m/s (tunnelling) and drops the ship rolled.
+
+**Holes and poke-through: `--design-check NAME|FILE --gaps`** (2026-11-29, DevTools/DesignCheck.Gaps.cs) checks the meshes the game
+draws (every element's look), headless, in 2-4 s a ship, with no drop or flight. From a grid of points inside each room (kept where a
+room's own shell meets four of six axis rays) it casts 64 rays for **leaks** (a ray that meets nothing went out to the sky) and 26
+chords for **lining** holes (the first thing met is the bare skin: a wall cut wider than what fills it) and **poke-through** (the first
+thing met inside the room's box is a join, armour or an outside piece). It also walks every open edge of each body's bare skin
+(`HullMeshes`, cladding left out) for **seams**: an edge more than `--gap-cm` (2) from every other mesh, with a line through the hole
+from something to the sky (a collar or frame that stands off but covers it is not a fault). Findings are grouped by place (0.6 m),
+named with the elements nearest, and each place is a failure. `--gap-trace "X,Y,Z,DX,DY,DZ;..."` prints what rays meet and
+`--gap-slice "Z X0 X1 Y0 Y1"` the triangles crossing a plane, to look into one. `--ops FILE` runs designer commands (one JSON a line)
+on the design first, to check a variant.

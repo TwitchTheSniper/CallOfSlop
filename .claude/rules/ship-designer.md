@@ -82,3 +82,8 @@ date, what went wrong, why, the rule. Older Ship Designer lessons are in `constr
   - Light bars and ceiling strips glow unlit in the designer page and in game alike; the game's lamps come from the same glow mesh
     (`DesignParts.CeilingLamps`, `DesignLightBars.Lamps`), so a change to the glow mesh moves the lamps too.
 - 2026-11-29: the ground showed through where a nacelle's arm met it (Karl's Zero Day copy): `HullJoin` slid each end-ring point along the arm onto the skin but took a line as a miss when its far end (up to 22 m on) was outside, which it always is past a slim pod, so the arm's end fell back to the nearest skin point and stopped short of the mouth's hole, which is cut straight along the arm. A cast onto a skin walks the line in steps to the first crossing (`HullJoin.SkinCross`), never judges by the far end alone; a hole and the wall round it are laid by the same rule.
+- 2026-11-29: the first `--design-check --gaps` runs found three faults nobody had seen: a 6 cm slit between a cargo hatch's two leaves
+  (the sky through it from the hold), a hole cut for a riser in a room's floor that also opened its ceiling (`Keep` tested a hole's plan,
+  not its height), and a 10 cm slot across each doorway from a box room into a room out to the hull (the hull shell's floor stopped a
+  wall's thickness short, so with the wall cut away nothing closed it). A change to a room's shell, a socket's cut or a piece's mesh runs
+  `--design-check FILE --gaps` on Karl's designs and New Horizon before and after, and a new finding is looked at, not explained away.

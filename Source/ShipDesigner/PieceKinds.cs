@@ -193,8 +193,14 @@ public static class PieceKinds
         m.Box(-1.8, 0, f, 1.8, 0.15, 1.8, Armour);
         m.Box(-1.8, 0, -f, -f, 0.15, f, Armour);
         m.Box(f, 0, -f, 1.8, 0.15, f, Armour);
-        m.Leaf(0, () => m.Box(-1.5, -lf - 0.07, -1.5, -0.03, -lf, 1.5, Gun));
-        m.Leaf(1, () => m.Box(0.03, -lf - 0.07, -1.5, 1.5, -lf, 1.5, Gun));
+        // The two leaves meet 8 mm apart, and a seal strip on the first runs under the seam (2026-11-29, --design-check --gaps: a 6 cm slit
+        // between them let the sky into the hold).
+        m.Leaf(0, () =>
+        {
+            m.Box(-1.5, -lf - 0.07, -1.5, -0.004, -lf, 1.5, Gun);
+            m.Box(-0.03, -lf - 0.082, -1.5, 0.03, -lf - 0.072, 1.5, Gun);
+        });
+        m.Leaf(1, () => m.Box(0.004, -lf - 0.07, -1.5, 1.5, -lf, 1.5, Gun));
         m.Box(-1.8, 0.15, 1.6, 1.8, 0.2, 1.8, Amber);
         m.Box(-1.8, 0.15, -1.8, 1.8, 0.2, -1.6, Amber);
         Well(m, 1.5, 1.5, well);
