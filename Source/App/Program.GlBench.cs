@@ -9,7 +9,7 @@ using static Brutal.OpenGlApi.OpenGl;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--gl-bench ["Map" ...] [--frames N] [--horde N] [--bench-size WxH] [--bench-shots]</c>: render timings for the OpenGL 4.6 experiments
+/// <c>--gl-bench ["Map" ...] [--frames N] [--horde N] [--bench-size WxH] [--bench-shots] [--bench-gl46]</c>: render timings for the OpenGL 4.6 experiments
 /// (docs/render/OPENGL46.md "Measuring"). Opens the window, and for each map draws a few fixed views (the map-select
 /// overview and two spawns, like <c>--light-shots</c>) at one fixed clock, with a synthetic zombie horde of N bodies
 /// (posed by the real animation code, drawn through the real instanced batch) in front of the camera on Zombies maps.
@@ -71,6 +71,15 @@ public static unsafe partial class Program
             configs.Add("no merge"); // constructs box by box, as before merged meshes (docs/render/MERGED-MESHES.md)
             configs.Add("no occlusion"); // merged chunks drawn even where hidden (ConstructRenderOcclusion.cs)
             configs.Add("no far detail"); // every merged box drawn however far (the far detail level)
+            configs.Add("no base instance"); // merged groups re-pointed one by one, the cube unindexed (step 2 of the OpenGL 4.6 plan)
+        }
+        if (args.Any(a => a.Equals("--bench-gl46", StringComparison.OrdinalIgnoreCase)))
+        {
+            // (the OpenGL 4.6 plan's gates alone: merged draws with base instances against without, the lights' clusters against none)
+            configs.Clear();
+            configs.Add("all on");
+            configs.Add("no base instance");
+            configs.Add("no light clusters");
         }
         if (_benchLag)
         {
@@ -87,6 +96,8 @@ public static unsafe partial class Program
         ConstructRender.OcclusionGap = double.MaxValue; // (the configurations take turns: an occlusion frame's neighbour can be a slow "no merge" one)
         var occOn = ConstructRender.OcclusionOn;
         var lodOn = ConstructRender.ChunkLodOn;
+        var baseOn = Renderer.MergedBaseInstance;
+        var clustersOff = LightGrid.ClustersForcedOff;
         var gpu = GlGpuStamps.Create(2);
         _passGpu = GlGpuStamps.Create(BenchPassNames.Length);
         _passOn = true;
@@ -181,6 +192,8 @@ public static unsafe partial class Program
                     ConstructRender.MergeOn = configs[c] != "no merge";
                     ConstructRender.OcclusionOn = occOn && configs[c] != "no occlusion";
                     ConstructRender.ChunkLodOn = lodOn && configs[c] != "no far detail";
+                    Renderer.MergedBaseInstance = baseOn && configs[c] != "no base instance";
+                    LightGrid.ClustersForcedOff = clustersOff || configs[c] == "no light clusters";
                     Glfw.PollEvents();
                     Native.glFinish();
                     _passMarks = 0;

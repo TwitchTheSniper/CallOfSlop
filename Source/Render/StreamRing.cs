@@ -38,6 +38,11 @@ public sealed unsafe class StreamRing : IDisposable
     private int _seg = -1, _cursor;
     private long _frame = -1;
 
+    // (a buffer the ring grew out of: kept mapped until the frames that drew from it are done, so a pointer handed out before the
+    // grow, and the draws already sent that read it, stay good; freed Segments frames later)
+    private GlBuffer _retired;
+    private long _retiredFrame;
+
     /// <summary>Bumped each time the buffer is (re)made; the owner re-points its VAO when it changes.</summary>
     public int Generation { get; private set; }
 
@@ -65,6 +70,8 @@ public sealed unsafe class StreamRing : IDisposable
     {
         if (_frame != Frame)
         {
+            if (_retired.Id != 0 && Frame - _retiredFrame > Segments)
+                FreeRetired();
             if (_seg >= 0 && _cursor > 0)
                 Fence(_seg);
             _seg = (_seg + 1) % Segments;
@@ -74,11 +81,13 @@ public sealed unsafe class StreamRing : IDisposable
         }
         if (_cursor + count > _segCap)
         {
-            // Rare: a frame wants more than the ring holds. Make a bigger one (old draws still read the old buffer,
-            // which GL keeps until they finish), and start this frame afresh in segment 0.
+            // Rare: a frame wants more than the ring holds. Make a bigger one and start this frame afresh in segment 0. The old
+            // buffer stays mapped for Segments frames (Retire): what was written into it this frame, through a pointer handed out
+            // before now, is still drawn from it, and the GPU may still be reading its earlier segments.
             var cap = _segCap;
             while (cap < _cursor + count)
                 cap *= 2;
+            Retire();
             Make(cap);
             _seg = 0;
             _cursor = 0;
@@ -96,6 +105,30 @@ public sealed unsafe class StreamRing : IDisposable
         var bytes = (long)count * floatsPerInstance * sizeof(float);
         System.Buffer.MemoryCopy(src, dst, bytes, bytes);
         return first;
+    }
+
+    private void Retire()
+    {
+        if (_retired.Id != 0)
+            FreeRetired(); // (two grows within three frames: the older buffer's draws were sent before the newer's)
+        for (var i = 0; i < Segments; i++)
+            if (_fenced[i])
+            {
+                Native.glDeleteSync(_fences[i]);
+                _fenced[i] = false;
+            }
+        _retired = _buffer;
+        _retiredFrame = Frame;
+        _buffer = default;
+        _ptr = null;
+    }
+
+    private void FreeRetired()
+    {
+        var b = _retired;
+        Native.glUnmapNamedBuffer(b);
+        Native.glDeleteBuffers(1, &b);
+        _retired = default;
     }
 
     private void Make(int segCap)
@@ -164,5 +197,10 @@ public sealed unsafe class StreamRing : IDisposable
         _ptr = null;
     }
 
-    public void Dispose() => Free();
+    public void Dispose()
+    {
+        Free();
+        if (_retired.Id != 0)
+            FreeRetired();
+    }
 }

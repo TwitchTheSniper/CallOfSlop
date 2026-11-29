@@ -222,10 +222,8 @@ public sealed unsafe partial class Renderer
         var conditional = occluded && m.Query.Id != 0 && m.QueryFrame == OcclusionFrame - 1 && Native.glBeginConditionalRender != null;
         if (conditional)
             Native.glBeginConditionalRender(m.Query.Id, GL_QUERY_NO_WAIT);
-        if (m.PointedAt != m.GroupFirst[g])
-            PointMerged(m, m.GroupFirst[g]);
         PerfCounters.Draw(36, m.GroupCount[g]);
-        Native.glDrawArraysInstanced(GL_TRIANGLES, 0, 36, m.GroupCount[g]);
+        MergedInstances(m, true, 0, 36, m.GroupCount[g], m.GroupFirst[g]);
         MergedDraws++;
         MergedSlots += m.GroupCount[g];
         if (conditional)

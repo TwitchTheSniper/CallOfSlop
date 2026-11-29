@@ -141,10 +141,9 @@ public static unsafe class Lighting
             vec4 uProbeA;    // mode 2: light rgb, flicker share
             vec4 uProbeB;    // mode 2: light direction (view space), ambient
             vec4 uProbeC;    // mode 2: sun, flicker phasor (x, y), flicker pace
-            vec4 uDynPos[32]; // dynamic lights: position, range (the size is LightGrid.MaxDynamic: its check below)
-            vec4 uDynCol[32]; // colour * intensity
-            vec4 uDynSpot[32]; // a spot's direction and the cosine of its half angle (w under -1: all round; ConstructLamps' cones; w over 1: a strip, xyz its face)
-            vec4 uDynLine[32]; // a strip's half length along it (xyz; zero: a point)
+            mat4 uClusterView; // the view the dynamic lights' clusters were made for (its turn: world less uClusterEye to view space)
+            vec4 uClusterEye;  // xyz: its eye; w: slices / log(far / near)
+            vec4 uClusterQ;    // x: 1 while the clusters are live; y, z: the tangents of the half view across and up; w: the near slice's depth
             vec4 uSurfQ;     // x: the materials setting (0 Low: the classic light, 1 Medium, 2 High; docs/render/MATERIALS.md); y: 1 while glow is marked for the bloom; z: edge bevels on; w: material contrast on
             mat4 uShadowVP;  // world less uShadowC to the sun shadow map's u, v and stored depth (SunShadows.cs)
             vec4 uShadowC;   // xyz: the map's centre; w: the normal offset (m)
@@ -159,6 +158,43 @@ public static unsafe class Lighting
             mat4 uRoomFarVP[8]; // world less uRoomC to each far dark-interiors map's u, v and stored depth (RoomShade.cs, the far ring)
             vec4 uRoomF;     // x: 1 while some far map is live; y: their normal offset (m); z: their signed depth bias; w: 1 while the near maps are live
         };
+        // The frame's dynamic lights (LightGrid.cs: up to LightGrid.MaxDynamic, four vec4s each: position and range; colour * intensity
+        // and the lamp shadow slot + 1; a spot's direction and the cosine of its half angle, w under -1 all round, over 1 a strip with xyz
+        // its face; a strip's half length along it, zero for a point), and the clusters of the view that list which reach where: a
+        // count for each of 16 x 9 x 24, then ClusterSlots light numbers for each (LightGrid.BinSrc fills them).
+        layout(std430, binding = 5) readonly buffer LitLights { vec4 uLights[]; };
+        layout(std430, binding = 7) readonly buffer LitClusters { uint uClusterN[3456]; uint uClusterI[]; };
+        const int ClusterSlots = 128;
+        const int PlainMost = 64;
+        #define uDynPos(i) uLights[(i) * 4]
+        #define uDynCol(i) uLights[(i) * 4 + 1]
+        #define uDynSpot(i) uLights[(i) * 4 + 2]
+        #define uDynLine(i) uLights[(i) * 4 + 3]
+
+        // The lights to loop over at world point p, of the frame's nd: returns how many, and in cl where the cluster's list of them
+        // starts (-1: the first of the frame's, in order, when the clusters are off or p is outside the view they were made for).
+        int LitList(vec3 p, int nd, out int cl)
+        {
+            cl = -1;
+            if (nd <= 0)
+                return 0;
+            if (uClusterQ.x > 0.5)
+            {
+                vec3 v = mat3(uClusterView) * (p - uClusterEye.xyz);
+                float d = -v.z;
+                vec2 ndc = v.xy / (max(d, 1e-4) * uClusterQ.yz);
+                if (d > 0.0 && abs(ndc.x) < 1.0 && abs(ndc.y) < 1.0)
+                {
+                    ivec2 t = min(ivec2((ndc * 0.5 + 0.5) * vec2(16.0, 9.0)), ivec2(15, 8));
+                    int z = d <= uClusterQ.w ? 0 : min(int(log(d / uClusterQ.w) * uClusterEye.w), 23);
+                    int c = t.x + t.y * 16 + z * 144;
+                    cl = c * ClusterSlots;
+                    return min(int(uClusterN[c]), ClusterSlots);
+                }
+            }
+            return min(nd, PlainMost);
+        }
+
         uniform sampler3D uLitA; // rgb: static light reaching the cell, a: the share that flickers
         uniform sampler3D uLitB; // xyz: the light's average direction (length: how one-sided), w: ambient left (sky seen)
         uniform sampler2D uSunShadow; // the sun shadow map's depth (SunShadows.cs; read only while uShadowQ.x is 1)
@@ -321,10 +357,10 @@ public static unsafe class Lighting
         // farther it is, is turned into the lamp body's frame and looked up on the cube face its biggest axis names, four soft taps.
         float LampShadow(int i, vec3 p, vec3 n)
         {
-            int slot = int(uDynCol[i].a + 0.5) - 1;
+            int slot = int(uDynCol(i).a + 0.5) - 1;
             if (slot < 0 || uLampQ.x < 0.5)
                 return 1.0;
-            vec3 w = p - uDynPos[i].xyz;
+            vec3 w = p - uDynPos(i).xyz;
             w += n * (0.01 + length(w) * uLampQ.w);
             vec3 v = vec3(dot(uLampRows[slot * 3].xyz, w), dot(uLampRows[slot * 3 + 1].xyz, w), dot(uLampRows[slot * 3 + 2].xyz, w));
             vec3 a = abs(v);
@@ -355,8 +391,9 @@ public static unsafe class Lighting
 
         vec3 DynLight(int i, vec3 p, vec3 n)
         {
-            vec3 c = uDynPos[i].xyz;
-            vec3 h = uDynLine[i].xyz;
+            vec4 lp = uDynPos(i);
+            vec3 c = lp.xyz;
+            vec3 h = uDynLine(i).xyz;
             float hh = dot(h, h);
             float run = 1.0;
             if (hh > 1e-6) // (a strip: lit from its nearest point, so a long one reaches as far all along it)
@@ -374,28 +411,29 @@ public static unsafe class Lighting
             }
             vec3 l = c - p;
             float d = length(l);
-            float q = clamp(d / uDynPos[i].w, 0.0, 1.0);
+            float q = clamp(d / lp.w, 0.0, 1.0);
             float f = (1.0 - q * q) * (1.0 - q * q);
             if (f <= 0.0)
                 return vec3(0.0);
             vec3 ld = l / max(d, 1e-3);
             float face = max(dot(n, ld) * 0.8 + 0.2, 0.0);
-            vec4 s = uDynSpot[i];
+            vec4 s = uDynSpot(i);
+            vec3 lc = uDynCol(i).rgb;
             if (s.w < -1.0)
-                return uDynCol[i].rgb * f * face * LampShadow(i, p, n);
+                return lc * f * face * LampShadow(i, p, n);
             if (s.w > 1.0) // (a strip: a flat diffuser lights its room side by the cosine off its face, twice over so it gives what a bulb gave all round; not the ceiling or wall it is on)
-                return uDynCol[i].rgb * (f * face * run) * (2.0 * mix(StripFill, 1.0, max(dot(-ld, s.xyz), 0.0))) * LampShadow(i, p, n);
+                return lc * (f * face * run) * (2.0 * mix(StripFill, 1.0, max(dot(-ld, s.xyz), 0.0))) * LampShadow(i, p, n);
             float cd = dot(-ld, s.xyz);
             float cone = smoothstep(s.w, mix(s.w, 1.0, 0.35), cd);
             float wide = smoothstep(s.w - 0.35, s.w, cd);
             if (wide <= 0.0)
                 return vec3(0.0);
-            return uDynCol[i].rgb * f * (face * cone + SpotFill * wide) * LampShadow(i, p, n);
+            return lc * f * (face * cone + SpotFill * wide) * LampShadow(i, p, n);
         }
 
         // A ship design's baked room light (ShipLightBake.cs, Karl 2026-11-28: no cap on a room's lamps), only in the design mesh's
         // program (SHIP_GRID: Renderer.Design.cs). Read a cell and a half off the surface, so a thin wall's far side never reads the
-        // room behind it. Its lamps are marked among the frame's dynamic lights (uDynSpot.w 3) and left out here.
+        // room behind it. Its lamps are marked among the frame's dynamic lights (uDynSpot's w 3) and left out here.
         #ifdef SHIP_GRID
         uniform sampler3D uShipA;  // the atlas of bricks that hold light (ShipLightBake.Grid): rgb the light reaching the cell (RGB9E5)
         uniform sampler3D uShipB;  // ...xyz its average direction (length: how one-sided)
@@ -430,7 +468,7 @@ public static unsafe class Lighting
             float face = mix(0.6, max(dot(nb, b.xyz / max(one, 1e-3)) * 0.8 + 0.2, 0.0), one); // (DynLight's face, by the light's direction)
             return a * face * uShipQ.y;
         }
-        #define SHIP_SKIP(i) if (uDynSpot[i].w > 2.5) continue;
+        #define SHIP_SKIP(i) if (uDynSpot(i).w > 2.5) continue;
         #else
         vec3 ShipLight(vec3 p, vec3 n) { return vec3(0.0); }
         #define SHIP_SKIP(i)
@@ -456,9 +494,11 @@ public static unsafe class Lighting
             if (uLitMode.x > 4.5) // (an unlit map's classic light plus the frame's dynamic lights: lamps on constructs, ConstructLamps.cs)
             {
                 vec3 dl = ShipLight(p, n);
-                int nd5 = int(uLitMode.w + 0.5);
-                for (int i = 0; i < nd5; i++) // at most LightGrid.MaxDynamic
+                int cl;
+                int nd5 = LitList(p, int(uLitMode.w + 0.5), cl);
+                for (int j = 0; j < nd5; j++) // (the lights that reach p's cluster: LitList)
                 {
+                    int i = cl < 0 ? j : int(uClusterI[cl + j]);
                     SHIP_SKIP(i)
                     dl += DynLight(i, p, n);
                 }
@@ -491,10 +531,12 @@ public static unsafe class Lighting
             float diff = max((dot(n, uSunDir) + wrap) / (1.0 + wrap), 0.0) * sunVis;
             float facing = (1.0 - min(length(b.xyz), 1.0)) * 0.6 + max((dot(n, b.xyz) + wrap) / (1.0 + wrap), 0.0);
             vec3 lit = a.rgb * facing * LitFlicker(uLitMode.y, c, a.a);
-            int nd = uLitMode.x < 1.5 ? int(uLitMode.w + 0.5) : 0;
+            int cl;
+            int nd = LitList(p, uLitMode.x < 1.5 ? int(uLitMode.w + 0.5) : 0, cl);
             lit += ShipLight(p, n);
-            for (int i = 0; i < nd; i++) // at most LightGrid.MaxDynamic
+            for (int j = 0; j < nd; j++) // (the lights that reach p's cluster: LitList)
             {
+                int i = cl < 0 ? j : int(uClusterI[cl + j]);
                 SHIP_SKIP(i)
                 lit += DynLight(i, p, n);
             }

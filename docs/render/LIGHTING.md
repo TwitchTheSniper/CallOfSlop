@@ -150,7 +150,7 @@ lighting" checks the key and the grid change). `LightBake.BakeMs` is `[NotBaked]
   round it, which hid its own face from the sky and the sun (Karl 2026-11-21: the Zero Day's sides went black outside, the dark
   interiors taking them for a shut room, and its ceiling's sloped plates threw hard wedges across the room's lamp light).
 - **Which lamps light** (`ConstructLamps.AddLights`, Karl 2026-11-21: a Zero Day room went dark at one end or the other by where
-  you stood). A frame takes up to `LightGrid.MaxDynamic` (32) dynamic lights. The lamps within reach of the eye are taken
+  you stood). A frame takes up to `LightGrid.MaxDynamic` (1,024 since the clustered lights: docs/render/OPENGL46.md) dynamic lights, and up to `ConstructLamps.LampsLit` (128) lamps, the first 32 shadowed and the rest only while the eye sees them. The lamps within reach of the eye are taken
   nearest first, twice that many as candidates, then put in order by distance with a lamp the eye can't see (a construct ray
   from the eye, at the bodies' tick pose) counting `HiddenPenalty` (8 m) farther: the room you stand in first, the deck below
   and the rooms beside last. Rays are kept per lamp for 12 frames, at most 8 a frame, nearest first (60 lamps' rays a frame cost
