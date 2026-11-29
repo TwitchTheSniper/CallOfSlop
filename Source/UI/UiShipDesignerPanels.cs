@@ -351,25 +351,6 @@ public sealed partial class Ui
                 return;
             }
             var d = _sdDeck < decks.Count ? decks[_sdDeck] : default;
-            if (_sdMode == "connectors")
-            {
-                H2("Decks");
-                DeckButtons();
-                H2("Ladders and lifts");
-                foreach (var k in new[] { "Ladder", "Lift" })
-                {
-                    var on = _placingRiser is { } pr && pr.Kind == k && pr.Room == 0;
-                    if (OnButton($"{k}##sdpr{k}", on))
-                    {
-                        _placingRiser = on ? null : (k, 1, 0);
-                        _sdTip = _placingRiser != null ? $"Click this deck where the {k.ToLowerInvariant()} goes: it runs to the deck above." : "";
-                    }
-                    Row();
-                }
-                ImGui.NewLine();
-                Hint("Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side).");
-                return;
-            }
             // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
             var fillHulls = Arr(S, "hulls").ToList();
             if (_deckBody != 0 && fillHulls.Count > 0 && _deckBody != I(fillHulls[0], "id") && ById(fillHulls, _deckBody) is var fb && Found(fb))
@@ -1769,7 +1750,7 @@ public sealed partial class Ui
         var rid = I(r, "id");
         var rd = I(r, "deck");
         var stacked = Stacked;
-        if (_sdMode == "connectors" || Plan) // (the Plan tab: these first, then the room's own settings)
+        if (Plan) // (the Plan tab: these first, then the room's own settings)
         {
             H2(RoomName(r), $"deck {rd + 1}");
             H3("Ladder or lift from this room");
@@ -1798,8 +1779,6 @@ public sealed partial class Ui
             }
             ImGui.NewLine();
             Hint("Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms; as many windows as fit.");
-            if (!Plan)
-                return;
             ImGui.Separator();
         }
         H2(RoomName(r), $"deck {rd + 1}, {Fmt(D(r, "area"))} m2");
