@@ -125,6 +125,7 @@ public static partial class DesignCheck
                 Console.WriteLine($"[air]   alarm: {R.Alarm ?? "(none)"}");
                 Steps(world, 20);
                 Pressures(R, "20 s after the hole");
+                CrewSuits(run, world, c, L.Rooms[big], air);
                 // Patched (a welder's work), then a door into it from a room still pressurised: the life support fills it to match, then it opens.
                 ref var sp = ref c.Parts[R.Anchor[big]];
                 sp.Health = MathF.Max(1, sp.D.Health);
@@ -188,6 +189,50 @@ public static partial class DesignCheck
         {
             ShipRooms.TestOutside = null;
         }
+    }
+
+    /// <summary>
+    /// A hand of a crew record standing in the holed room (docs/sandbox/crew.md "Suits"), a second at a time for a minute, with the ship's suit
+    /// lockers: they go for a suit, hold their breath on the way, and are in one before it runs out when a locker is near; with none aboard,
+    /// they choke. The game's side (a body's suit, its cost) is GameShipAir.cs; this is CrewWorld.SuitLook against the real rooms.
+    /// </summary>
+    private static void CrewSuits(Run run, ConstructWorld world, Construct c, AirRoomDef room, Construct? air)
+    {
+        var crew = new CrewWorld();
+        if (crew.Crew(c, ShipAiMode.Everyone) is not { MemberCount: > 0 } cs)
+        {
+            Console.WriteLine("[air] crew in the holed room: no crew stations aboard, not tried");
+            return;
+        }
+        var m = cs.Members[0];
+        var spot = c.Pos + Vector3.Transform(Floor(room) + Vector3.UnitY * 1.5f, c.Rot);
+        var here = c.ToLocal(spot);
+        int lockers = 0;
+        var near = float.MaxValue;
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.DefOf(i).Eva == EvaPart.Locker && !c.Parts[i].Broken)
+            {
+                lockers++;
+                near = MathF.Min(near, Vector3.Distance(here, ConstructRender.PartCentre(c, i)));
+            }
+        int held = 0, worst = 0, on = -1;
+        for (var sec = 1; sec <= 60; sec++)
+        {
+            Steps(world, 1); // (the room goes on venting)
+            crew.Tick += World.TickRate;
+            var breathable = ShipRooms.Breathable(c, spot); // (the check's ship is in space: the room's own pressure, its unit or none)
+            var ch = crew.SuitLook(cs, m, breathable, false, lockers > 0, lockers > 0 ? near : 10);
+            if (ch == SuitChange.Going)
+                Console.WriteLine($"[air]   {sec} s: the hand goes for a suit ({near:0.0} m to the nearest of {lockers} lockers, {(crew.SuitAt[m] - crew.Tick) / (float)World.TickRate:0} s)");
+            else if (ch == SuitChange.On)
+                (on, _) = (sec, 0);
+            held = crew.SuitedUp(m) || breathable ? 0 : held + 1;
+            worst = Math.Max(worst, held);
+        }
+        var choked = worst > Eva.BreathSeconds;
+        Console.WriteLine($"[air] crew in the holed room: {(lockers == 0 ? "no suit lockers aboard" : on > 0 ? $"in a suit {on} s after" : "never got a suit")}, breath held {worst} s at most{(choked ? $": CHOKED (past {Eva.BreathSeconds:0} s)" : "")}");
+        if (lockers > 0 && on < 0)
+            run.Fail("a hand in a vented room with suit lockers aboard never got into a suit");
     }
 
     private static Vector3 Floor(AirRoomDef cp)

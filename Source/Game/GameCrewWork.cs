@@ -201,7 +201,7 @@ public sealed partial class Game
         }
         if (Crew.Tick < s.LoadAt)
             return;
-        s.LoadAt = Crew.Tick + (long)(LoadEvery * World.TickRate);
+        s.LoadAt = Crew.Tick + (long)(LoadEvery * World.TickRate * CrewPeople.TimeFactor(CrewStatOf(ld, CrewStat.Ordnance))); // (a better hand with rounds is quicker: docs/sandbox/crew.md)
         // The emptiest box that feeds a gun, under a third full, and the fullest other source.
         int low = -1, high = -1;
         float lowShare = 1f / 3;
