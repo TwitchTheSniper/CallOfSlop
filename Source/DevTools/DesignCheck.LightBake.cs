@@ -20,10 +20,46 @@ public static partial class DesignCheck
             Console.WriteLine("[design] light bake: no steady lamp to bake");
             return;
         }
-        if (ShipLightBake.Full(snap) is not { } ship)
+        // --gpu: the GPU's tracer (ShipLightGpu.cs) in a hidden window, pumped here, and its whole bake compared with the CPU's.
+        var gpu = r.Has("--gpu");
+        if (gpu)
+        {
+            if (!Program.OpenToolContext())
+            {
+                r.Fail("--gpu: no OpenGL 4.6 context");
+                return;
+            }
+            ShipLightGpu.Pump(0);
+            if (!ShipLightGpu.Usable)
+            {
+                r.Fail("--gpu: the GPU's tracer is off (see the [shiplight] or [gl] line above)");
+                return;
+            }
+        }
+        // (--bake-budget MS and --frame-ms MS: each frame's GPU share and the frames' pace, as the game's: the game's budget and 16.7 by default; --frame-ms 0 runs straight on)
+        var budget = Arg(r, "--bake-budget", ShipLightGpu.BudgetMs);
+        var frameMs = Arg(r, "--frame-ms", 1000f / 60f);
+        ShipLightBake.Ship? Whole(ShipLightBake.Snapshot sn) => gpu ? ShipLightGpu.PumpUntil(Task.Run(() => ShipLightBake.Full(sn)), budget, frameMs) : ShipLightBake.Full(sn);
+        ShipLightBake.Result Near(ShipLightBake.Ship sh, ShipLightBake.Snapshot sn) => gpu ? ShipLightGpu.PumpUntil(Task.Run(() => ShipLightBake.Local(sh, sn)), budget, frameMs) : ShipLightBake.Local(sh, sn);
+        if (Whole(snap) is not { } ship)
         {
             r.Fail("the light bake made no grid");
             return;
+        }
+        if (gpu)
+        {
+            ShipLightGpu.Off = true;
+            var cpu = ShipLightBake.Full(snap);
+            ShipLightGpu.Off = false;
+            if (cpu == null)
+                r.Fail("the CPU's light bake made no grid");
+            else
+            {
+                var (cells, differ, worst, far) = Compare(ship.Grid, cpu.Grid);
+                Console.WriteLine($"[design] light bake: the GPU's whole bake against the CPU's: {differ:N0} of {cells:N0} lit cells differ, {far:N0} by more than 2% of their light, the most by {worst:0.###}");
+                if (far * 100 > cells)
+                    r.Fail("the GPU's light bake differs from the CPU's");
+            }
         }
         c.EnsureDoors();
         var moved = new List<(int K, bool Open)>();
@@ -37,7 +73,7 @@ public static partial class DesignCheck
             moved.Add((k, open));
             ShipLightBake.Take(c, snap, false);
             var sw = Stopwatch.StartNew();
-            var res = ShipLightBake.Local(ship, snap);
+            var res = Near(ship, snap);
             Console.WriteLine($"[design] light bake: door {k} {(open ? "shut" : "opened")}: {(res.NeedFull ? "needs a whole bake" : $"{res.Slots.Count} bricks to send, index {(res.Index ? "changed" : "kept")}")}, {sw.Elapsed.TotalMilliseconds:0} ms");
             if (res.NeedFull)
                 r.Fail("a door's light bake asked for a whole bake");
@@ -57,7 +93,7 @@ public static partial class DesignCheck
             flipped.Add(sw);
             ShipLightBake.Take(c, snap, false);
             var t = Stopwatch.StartNew();
-            var res = ShipLightBake.Local(ship, snap);
+            var res = Near(ship, snap);
             Console.WriteLine($"[design] light bake: switch {c.DefOf(sw).Name} off: {(res.NeedFull ? "needs a whole bake" : $"{res.Slots.Count} bricks to send, index {(res.Index ? "changed" : "kept")}")}, {t.Elapsed.TotalMilliseconds:0} ms");
             if (res.NeedFull)
                 r.Fail("a switch's light bake asked for a whole bake");
@@ -65,28 +101,13 @@ public static partial class DesignCheck
         if (moved.Count + flipped.Count > 0)
         {
             ShipLightBake.Take(c, snap, true);
-            if (ShipLightBake.Full(snap) is not { } whole)
+            if (Whole(snap) is not { } whole)
                 r.Fail("the light bake after the doors made no grid");
             else if (whole.Grid.Origin != ship.Grid.Origin || whole.Grid.NX != ship.Grid.NX || whole.Grid.NY != ship.Grid.NY || whole.Grid.NZ != ship.Grid.NZ)
                 Console.WriteLine("[design] light bake: the doors moved the grid's bounds (a door past the mesh): not compared");
             else
             {
-                var (a, b) = (ship.Grid, whole.Grid);
-                long cells = 0, differ = 0;
-                var worst = 0f;
-                for (var z = 0; z < a.NZ; z++)
-                    for (var y = 0; y < a.NY; y++)
-                        for (var x = 0; x < a.NX; x++)
-                        {
-                            uint la = ShipLightBake.CellLight(a, x, y, z), lb = ShipLightBake.CellLight(b, x, y, z);
-                            if ((la | lb) == 0)
-                                continue;
-                            cells++;
-                            if (la == lb)
-                                continue;
-                            differ++;
-                            worst = MathF.Max(worst, MathF.Abs(Lum(la) - Lum(lb)));
-                        }
+                var (cells, differ, worst, _) = Compare(ship.Grid, whole.Grid);
                 Console.WriteLine($"[design] light bake: after {moved.Count} door(s) and {flipped.Count} switch(es), the local bakes' grid against a whole bake: {differ:N0} of {cells:N0} lit cells differ, the most by {worst:0.###}");
                 if (differ * 1000 > cells)
                     r.Fail("the local bakes' grid differs from a whole bake's");
@@ -96,6 +117,38 @@ public static partial class DesignCheck
             foreach (var sw in flipped)
                 (c.Parts[sw].Out, c.Parts[sw].State) = (1f, (byte)(c.Parts[sw].State | 1));
         }
+    }
+
+    /// <summary>Two grids of the same bounds cell by cell: the cells lit in either, those that differ, the most a cell's light differs, and those that differ by more than 2% of their light.</summary>
+    private static (long Cells, long Differ, float Worst, long Far) Compare(ShipLightBake.Grid a, ShipLightBake.Grid b)
+    {
+        long cells = 0, differ = 0, far = 0;
+        var worst = 0f;
+        if (a.NX != b.NX || a.NY != b.NY || a.NZ != b.NZ)
+            return (1, 1, float.MaxValue, 1);
+        for (var z = 0; z < a.NZ; z++)
+            for (var y = 0; y < a.NY; y++)
+                for (var x = 0; x < a.NX; x++)
+                {
+                    uint la = ShipLightBake.CellLight(a, x, y, z), lb = ShipLightBake.CellLight(b, x, y, z);
+                    if ((la | lb) == 0)
+                        continue;
+                    cells++;
+                    if (la == lb)
+                        continue;
+                    differ++;
+                    float ua = Lum(la), ub = Lum(lb), d = MathF.Abs(ua - ub);
+                    worst = MathF.Max(worst, d);
+                    if (d > 0.02f * MathF.Max(ua, ub))
+                        far++;
+                }
+        return (cells, differ, worst, far);
+    }
+
+    private static float Arg(Run r, string name, float fallback)
+    {
+        var i = Array.FindIndex(r.Args, a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return i >= 0 && i + 1 < r.Args.Length && float.TryParse(r.Args[i + 1], System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : fallback;
     }
 
     private static float Lum(uint v)
