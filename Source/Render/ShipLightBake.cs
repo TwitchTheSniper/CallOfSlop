@@ -674,10 +674,12 @@ public static class ShipLightBake
         public bool Neg, Only, Old, ReachedDoor;
         public Vector3 DoorLo, DoorHi;
         public uint[] List = [];
+        public readonly Vector3 Origin;
+        public readonly float Cell;
 
         public GpuLamp(Lamp l, Vector3 origin, float cell, int cx0, int cy0, int cz0, int cx1, int cy1, int cz1)
         {
-            L = l;
+            (L, Origin, Cell) = (l, origin, cell);
             (CX0, CY0, CZ0, CX1, CY1, CZ1) = (cx0, cy0, cz0, cx1, cy1, cz1);
             var a = Vector3.Abs(l.Half) + new Vector3(Range);
             int x0 = Math.Max(cx0, (int)((l.At.X - a.X - origin.X) / cell)), x1 = Math.Min(cx1, (int)((l.At.X + a.X - origin.X) / cell));
@@ -808,6 +810,8 @@ public static class ShipLightBake
                     return;
                 a = Make(bi);
             }
+            else if (!sums.ContainsAnyExcept(0f))
+                return; // (nothing to add: it packs as it did)
             _touched[bi] = 1;
             for (var i = 0; i < a.Length; i++)
                 a[i] += sums[i];
@@ -1298,13 +1302,22 @@ public static class ShipLightBake
             int bx1 = Math.Min(rx1, vx0 + g.NX - 1), by1 = Math.Min(ry1, vy0 + g.NY - 1), bz1 = Math.Min(rz1, vz0 + g.NZ - 1);
             var list = sc.List;
             list.Clear();
+            // (a lamp lit only where a ray can cross the door's box: a voxel whose coarse point can't, with a cell more than the tracer
+            // allows, is left out: neither its coarse pass nor its eight cells would light, and the GPU's threads stay on work that does)
+            var m = new Vector3(g.Cell * 8.5f);
+            var (olo, ohi) = (g.DoorLo - m, g.DoorHi + m);
             for (var z = bz0; z <= bz1; z++)
                 for (var y = by0; y <= by1; y++)
                 {
                     var row = ((z - rz0) * rh + y - ry0) * rw - rx0;
                     for (var x = bx0; x <= bx1; x++)
                         if (mark[row + x] == stamp)
-                            list.Add((uint)(x - vx0) | (uint)(y - vy0) << 10 | (uint)(z - vz0) << 20);
+                        {
+                            uint i = (uint)(x - vx0), j = (uint)(y - vy0), k = (uint)(z - vz0);
+                            if (g.Only && !Through(g.L, g.Origin + new Vector3(g.X0 + i * 2 + 0.5f, g.Y0 + j * 2 + 0.5f, g.Z0 + k * 2 + 0.5f) * g.Cell, olo, ohi))
+                                continue;
+                            list.Add(i | j << 10 | k << 20);
+                        }
                 }
             g.List = [.. list];
 

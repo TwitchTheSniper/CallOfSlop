@@ -268,6 +268,14 @@ public static unsafe class ShipLightGpu
     private static double _nsPerThread = 20;
 
     /// <summary>
+    /// The fewest threads (a coarse one counting 8) a frame sends. A dispatch takes at least as long as its slowest thread, so a small
+    /// one costs far more a thread than a full one: with a low floor, a run of costly threads (a door's) talked the estimate up, the
+    /// frames' share went down to the floor, and the small dispatches kept the estimate there (Karl's PC: a whole bake after three doors
+    /// at 2 ms a frame took 2,479 frames and 7.9 s of GPU, against 0.3 s unpaced).
+    /// </summary>
+    private const double MinThreads = 65536;
+
+    /// <summary>
     /// Once a frame on the main thread (the context current): runs the job in hand a frame's worth, or takes the next. Leaves no
     /// program or buffer bound that the frame relies on (its storage bindings are 8-15, which nothing else uses).
     /// </summary>
@@ -556,7 +564,7 @@ public static unsafe class ShipLightGpu
                 return;
         }
         // The lamps: as many threads as the frame's GPU time allows, each lamp's coarse pass then its cells.
-        var budget = Math.Max(4096.0, BudgetMs * 1e6 / _nsPerThread);
+        var budget = Math.Max(MinThreads, BudgetMs * 1e6 / _nsPerThread);
         var timed = false;
         var used = 0.0;
         var batchEnd = j.Batches[r.Batch].E1;
