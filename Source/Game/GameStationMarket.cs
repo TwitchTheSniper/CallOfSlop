@@ -120,7 +120,8 @@ public sealed class StationHaulerDef
     public byte[] Goods = [], Back = []; // materials loaded at From, and at To for the run home
     public float Wait = 30; // seconds moored at each end
     public bool Needs; // also loads any good its far station is short of that this one sells, most needed first (phase 3)
-    public bool Parts; // also carries parts in its Storage Volumes: sells the station what it buys, loads what the far one is short of (a store's stock)
+    public bool Parts; // also carries parts, as a note on its record (not in its holds): sells the station what it buys, loads what the far one is short of (a store's stock)
+    public int PartsRoom = 120; // with "parts": the most pieces a hauler carries at once ("partsRoom")
     public string Escort = ""; // the blueprint of its escorts (phase 3: convoys): "" none
     public int Escorts; // how many fly with each hauler
     public float EscortGap = 150; // m they hold clear of it (and three times that off a station while it docks)
@@ -376,6 +377,7 @@ public static class StationMarkets
                         Wait = Math.Clamp(h.TryGetProperty("wait", out var wt) ? wt.GetSingle() : 30f, 5f, 600f),
                         Needs = h.TryGetProperty("needs", out var nd) && nd.GetBoolean(),
                         Parts = h.TryGetProperty("parts", out var hp) && hp.GetBoolean(),
+                        PartsRoom = Math.Clamp(h.TryGetProperty("partsRoom", out var pr) ? pr.GetInt32() : 120, 1, 10000),
                     };
                     d.ListedCount = d.Count;
                     if (h.TryGetProperty("escort", out var es))
