@@ -27,7 +27,7 @@ public sealed partial class Ui
         ("Connectors", "Connec-\ntors", "doors, ladders and lifts"),
         ("Door", "Door", "click a room, then the room it opens into"),
         ("Ladder", "Ladder", "click a deck: it runs to the deck above"),
-        ("Window", "Window", "carried: click the hull to place it"),
+        (ShipDesigner.DesignWindowPieces.Kind, "Hull\nwindow", "carried: click the hull to place it"),
         (DesignSeats.Kind, "Seat", "carried: click the hull by a room"),
         ("Cargo hatch", "Cargo\nhatch", "carried: click the hull by a hold"),
         ("Boarding ramp", "Boarding\nramp", "carried: click the hull's belly"),

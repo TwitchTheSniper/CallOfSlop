@@ -265,6 +265,11 @@ public static class DesignHangar
         }
         if (IsDeck(p.Kind))
             return (p.W / 2 / p.Size, p.L / 2 / p.Size, false);
+        if (DesignWindowPieces.Is(p))
+        {
+            var (hx, hz) = DesignWindowPieces.Half(p); // (a window's own width and height: the box round its shape)
+            return (hx, hz, false);
+        }
         return null;
     }
 
