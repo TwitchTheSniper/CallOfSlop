@@ -101,6 +101,12 @@ design meshes 1.3 ms of it drawn one by one; with every design body's solid mesh
 (`Renderer.QueueDesign`, `FlushDesigns`) and their hidden design elements skipped part by part (`ConstructRender.NoLook`),
 render 0.8 / 0.9-1.1 ms and median fps 619 / 425 to 843-1031 / 862-891.
 
+`tools/bench/litship.json` (`--bench litship [--design FILE]`) boards a ship design (`"design"`, the Zero Day; its spots are
+`"do"` actions in place of a `"view"`: the window tool's `local X,Y,Z LX,LY,LZ` in the design's frame), opens its doors and
+looks down its rooms: the dynamic lights' cost (the clusters, docs/render/OPENGL46.md). Each spot also records `lampsLit`,
+`lampsNear` and `lightsSent`. Run it with Baked ship lighting on and off (`baked_ship_light=False` in the `--save-dir`'s
+settings) and with `--no-light-clusters` for the before.
+
 `tools/bench/*.json`: `map`, `survival`, `calm`, `start` (a story start), `size`, `settle`, `frames`, `setup` (window-tool
 actions run once before the spots), and `spots`, each a
 `name` and a `view` in the window tool's tour form `TARGET | DIST,UP,BEARING` (Program.WindowShotTour.cs: `geo LAT,LON`,

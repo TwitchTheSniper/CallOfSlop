@@ -146,6 +146,7 @@ public static unsafe class LightGrid
     private static GlCompute? _binner;
     private static bool _lightsBroken;
     private static int _clusterFullLogs;
+    private static bool _forcedOffSaid;
     private static int _lightAlign = 1; // (a bound range starts on a multiple of this many lights: GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT / 64)
     private static int _locView = -1, _locEye = -1, _locQ = -1;
     private static Matrix4x4 _camView;
@@ -416,6 +417,11 @@ public static unsafe class LightGrid
         }
         Native.glBindBufferRange(GL_SHADER_STORAGE_BUFFER, LightsBinding, ring.Buffer, (nint)((long)start * 64), (nint)((long)n * 64));
         Native.glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ClustersBinding, _clusters);
+        if (ClustersForcedOff && !_forcedOffSaid)
+        {
+            _forcedOffSaid = true;
+            Console.WriteLine($"[lighting] clusters off (--no-light-clusters): every pixel loops over the first {PlainMost} dynamic lights");
+        }
         if (_binner == null || !_camPerspective || ClustersForcedOff)
             return true; // (every pixel loops over the first PlainMost)
         int bound;
@@ -463,7 +469,7 @@ public static unsafe class LightGrid
                     _locQ = Native.glGetUniformLocation(prog, a);
             }
             Console.WriteLine($"[lighting] dynamic lights in a storage buffer (binding {LightsBinding}, up to {MaxDynamic}); clusters {ClusterX} x {ClusterY} x {ClusterZ} "
-                + (_binner != null ? "on" : $"OFF (their pass did not build: every pixel loops over the first {PlainMost})") + $"; offset alignment {align} B, GL error 0x{GlDebug.Error():x}");
+                + (_binner != null ? "built" : $"OFF (their pass did not build: every pixel loops over the first {PlainMost})") + $"; offset alignment {align} B, GL error 0x{GlDebug.Error():x}");
             return true;
         }
         catch (Exception ex)

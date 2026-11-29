@@ -125,7 +125,7 @@ public static partial class DesignScene
                 continue;
             }
             var reach = hull ? 1.5 : 0.6;
-            double u0 = FloorTop(r) + 0.04, u1 = uq + DoorTop(q);
+            double u0 = Math.Max(FloorTop(r) + 0.04, uq + DoorSill(q)), u1 = uq + DoorTop(q); // (a cargo hatch high in a side: from its sill)
             double dA0 = Math.Abs(q[ax] - lo[ax]), dA1 = Math.Abs(q[ax] - hi[ax]), dL0 = Math.Abs(q[al] - lo[al]), dL1 = Math.Abs(q[al] - hi[al]);
             if (Math.Min(dA0, dA1) <= Math.Min(dL0, dL1))
                 open.Add((dA0 < dA1 ? q[ax] - 0.6 : q[ax] - reach, dA0 < dA1 ? q[ax] + reach : q[ax] + 0.6, q[al] - half, q[al] + half, u0, u1, false));
