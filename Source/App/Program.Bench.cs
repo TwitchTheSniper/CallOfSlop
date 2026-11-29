@@ -55,9 +55,12 @@ public static partial class Program
         foreach (var s in spec["spots"]!.AsArray())
         {
             var name = ((string?)s!["name"] ?? $"spot{names.Count + 1}").Replace(' ', '_').Replace(';', '_');
-            var view = (string?)s["view"] ?? throw new InvalidDataException($"{path}: spot {name} has no \"view\"");
+            var view = (string?)s["view"];
+            var act = (string?)s["do"]; // (window-tool actions in place of a view: a spot aboard a design, "local X,Y,Z LX,LY,LZ": tools/bench/litship.json)
+            if (view == null && act == null)
+                throw new InvalidDataException($"{path}: spot {name} has no \"view\" or \"do\"");
             names.Add(name);
-            script.Add($"view {view}");
+            script.Add(view != null ? $"view {view}" : act!);
             script.Add($"wait {(int?)s["settle"] ?? settle}");
             script.Add($"perf {(int?)s["frames"] ?? frames} {name}");
             if (shots)
@@ -71,6 +74,8 @@ public static partial class Program
             outArgs.Add("--calm");
         if ((string?)spec["blueprint"] is { Length: > 0 } bp)
             outArgs.AddRange(["--blueprint", bp]); // (a spots file about one build: tools/bench/factory.json)
+        if ((string?)spec["design"] is { Length: > 0 } design && !args.Any(a => a.Equals("--design", StringComparison.OrdinalIgnoreCase)))
+            outArgs.AddRange(["--design", design]); // (a ship design spawned and boarded; --design FILE on the command line names another)
         if ((string?)spec["start"] is { Length: > 0 } start)
             outArgs.AddRange(["--start", start]);
         // Everything else the caller gave (--save-dir, --gl-no= ...), past the bench's own flags.
@@ -134,6 +139,9 @@ public static partial class Program
             s.Extra["players"] = g.Players.Count;
             s.Extra["parts"] = g.Constructs.Bodies.Sum(b => b.PartCount);
             // The construct renderer's last frame: boxes, merged chunks drawn, parts drawn one by one, bodies culled or far.
+            s.Extra["lampsLit"] = ConstructLamps.LastLit; // (the dynamic lights: lamps lit of those in reach, and every light sent to the clusters)
+            s.Extra["lampsNear"] = ConstructLamps.LastNear;
+            s.Extra["lightsSent"] = LightGrid.LastSent;
             s.Extra["cBoxes"] = ConstructRender.LastBoxes;
             s.Extra["cChunks"] = ConstructRender.LastMergedChunks;
             s.Extra["cWalked"] = ConstructRender.LastBatchWalked;

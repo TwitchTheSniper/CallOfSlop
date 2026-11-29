@@ -1,0 +1,16 @@
+{
+  "about": "A ship design's rooms lit by their own lamps, on the Proving Ground in creative: the dynamic lights' cost (the clusters, LightGrid.cs) aboard, looking down a chain of open doorways. The design is \"design\" or --design FILE (its spots' \"local\" points are in that design's frame: these fit the Zero Day). Run once with Baked ship lighting on and once off (settings baked_ship_light=False in the --save-dir), and with --no-light-clusters for the before. docs/perf/BENCHMARK.md",
+  "map": "Proving Ground",
+  "survival": false,
+  "calm": true,
+  "design": "Zero Day",
+  "setup": ["local 0.3,1.2,11.5 0.3,1.2,13", "wait 10", "use", "wait 60", "local 0,1.2,14 0,1.2,16", "wait 10", "use", "wait 60", "local 0,1.2,31 0,1.2,34", "wait 10", "use", "wait 60"],
+  "size": "1600x900",
+  "settle": 300,
+  "frames": 600,
+  "spots": [
+    { "name": "aboard_aft", "do": "local 0.3,1.2,5 0,1.2,30" },
+    { "name": "aboard_fore", "do": "local 0,1.2,31 0,1.2,5" },
+    { "name": "aboard_room", "do": "local 0.3,1.2,12.5 3,1.2,12.5" }
+  ]
+}
