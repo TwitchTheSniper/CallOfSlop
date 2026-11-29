@@ -11,8 +11,12 @@ namespace CallOfSlop;
 /// </summary>
 public static class ConstructLamps
 {
-    /// <summary>How far from the eye a lamp is lit, and how far its light reaches.</summary>
-    public const float Reach = 16f, Range = 4.5f, Strength = 1.4f;
+    /// <summary>
+    /// How far from the eye a lamp is lit, and how far its light reaches. The strengths (this and <see cref="DarkStrength"/>, which a
+    /// ship design's baked room light takes too, FrameStrength) were a quarter lower on 2026-11-29 (Karl): white wall paint a metre or
+    /// two from a ceiling strip came out 95-100% white, live or baked.
+    /// </summary>
+    public const float Reach = 16f, Range = 4.5f, Strength = 1.05f;
 
     /// <summary>
     /// How far from the eye a ship design's room lamp is lit (m), with Baked ship lighting off. Karl, 2026-11-29: a corridor seen down a
@@ -35,7 +39,7 @@ public static class ConstructLamps
     /// and harder: pools of light on the ground. The same lights as by day (<see cref="LampsLit"/>), so a
     /// pixel costs what it did; only their numbers change.
     /// </summary>
-    public const float DarkReach = 60f, DarkRange = 15f, DarkStrength = 2.6f;
+    public const float DarkReach = 60f, DarkRange = 15f, DarkStrength = 1.95f;
 
     /// <summary>The longest a part's "light" may reach (m; <see cref="ConstructPartDef.LightRange"/>): a high-bay pendant's throw, and what a lamp shadow slot then holds.</summary>
     public const float MaxRange = 32f;

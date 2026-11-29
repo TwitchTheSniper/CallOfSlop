@@ -160,6 +160,9 @@ lighting" checks the key and the grid change). `LightBake.BakeMs` is `[NotBaked]
 - **Light strips light the room** (`ConstructLamps.StripLamps`, Karl 2026-11-21: a bright ceiling bar lit nothing round it). A part's
   pale, flat, downward glowing boxes (thin in y, at least 0.12 m2 and 0.6 m long) are a row of lamps, one every 1.8 m, 20 cm under
   the strip, lit unless the body's power is off.
+- **Lamp strength** (`ConstructLamps.Strength` 1.05 by day, `DarkStrength` 1.95 at dusk; the baked ship light takes the frame's,
+  `FrameStrength`): a quarter lower on 2026-11-29 (Karl), as white wall paint a metre or two from a ceiling strip came out 95-100%
+  white, live or baked. The first-person gun takes the same lamps at the eye (`ConstructLamps.EyeLight`, `ProbeLamps`).
 - **Spot lamps** (Sean, 2026-11-23: the Zero Day works' High-Bay Pendants hang 21 m over the floor and every lamp was a 4.5 m ball of
   light, so the shed was black under them). A lamp part's `"light"` block (docs/sandbox/constructs/look.md "How lamps light") gives its
   range (up to `ConstructLamps.MaxRange`, 32 m), strength and, for a spot, its cone. The block's `uDynSpot[32]` (after `uDynCol`) holds
