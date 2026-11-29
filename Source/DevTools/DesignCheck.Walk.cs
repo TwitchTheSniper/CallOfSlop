@@ -135,6 +135,7 @@ public static partial class DesignCheck
             var name = $"{DesignScene.Name(room)} (deck {room.Deck + 1})";
             var floor = (float)(bx[2] + DesignScene.FloorTop(room));
             var mine = DesignScene.DoorsOf(d, room, check.Doors);
+            var ob = DesignScene.Outer(d, room); // (computed once a room: .claude/rules/ship-designer.md)
             // Its middle, or (a hatch's hole there, a ladder's rails) the nearest place in it clear of every hole in its floor and of every box a
             // person meets (a riser's rails stand in a shaft room: a start behind them walks into them, not round them).
             double mx = (bx[0] + bx[1]) / 2, mz = (bx[4] + bx[5]) / 2;
@@ -212,8 +213,10 @@ public static partial class DesignCheck
                             continue;
                         foreach (var sg in off > 0 ? new[] { -1f, 1f } : new[] { 1f, -1f })
                         {
+                            // (inside the room as built: a room out to the hull reaches past its box to the skin, Outer; found 2026-11-29 on Karl's
+                            // cockpit-window Zero Day, where the way round a lift's well on the skin's side was refused as outside the box)
                             var wp = oc + side * sg * clear;
-                            if (wp.X - shift.X > bx[0] + 0.35 && wp.X - shift.X < bx[1] - 0.35 && wp.Y - shift.Z > bx[4] + 0.35 && wp.Y - shift.Z < bx[5] - 0.35)
+                            if (wp.X - shift.X > ob[0] + 0.35 && wp.X - shift.X < ob[1] - 0.35 && wp.Y - shift.Z > ob[4] + 0.35 && wp.Y - shift.Z < ob[5] - 0.35)
                             {
                                 legs.Add(new Vector3(wp.X - dir2.X * clear, floor + shift.Y, wp.Y - dir2.Y * clear));
                                 legs.Add(new Vector3(wp.X + dir2.X * clear, floor + shift.Y, wp.Y + dir2.Y * clear));
