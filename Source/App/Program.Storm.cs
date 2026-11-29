@@ -25,7 +25,10 @@ public static unsafe partial class Program
             return;
         }
         if (map.Storm == null && ColdStorm.Settings == null || _wsCalm)
-            return; // (no storm here, or a check picture asked for clear air: --calm)
+        {
+            NightFrame(now, eye); // (no storm here, or a check picture asked for clear air: --calm; the night still darkens a planetoid's far side)
+            return;
+        }
         var dt = _stormSeen < 0 ? 0 : now - _stormSeen;
         _stormSeen = now;
         ColdStorm.Frame(map, dt, eye, map.Light, _game.SandboxOn ? _game.Constructs : null);
@@ -38,6 +41,46 @@ public static unsafe partial class Program
         var (c, start, end) = ColdStorm.Fog(map.Sky, map.FogStart, map.FogEnd);
         Gfx.SetFog(c, start, end);
         _game.Audio.StormWind(ColdStorm.Level, ColdStorm.Outside, ColdStorm.Gust);
+    }
+
+    private static double _nightSeen = -1, _nightNextRay;
+    private static float _nightOpen = 1f, _nightOpenTarget = 1f;
+
+    /// <summary>
+    /// Night on a planetoid with no storm: the sun under the horizon where the camera stands (it sets from 6 degrees up to 9 under),
+    /// out under the open sky (the storm's shelter rays, ten times a second, eased), turns the lamps to their dark light
+    /// (<see cref="ConstructLamps.Dark"/>: further reach and throw), which before came only from Glacier's cold storm, so a night
+    /// landing anywhere else had 16 m lamps. A floodlight keeps its own colour and range either way.
+    /// </summary>
+    private static void NightFrame(double now, Vector3 eye)
+    {
+        if (World.Map.Planetoid == null || GravityFrames.Point is not { } planet || SpaceSky.Away)
+        {
+            ConstructLamps.Dark = 0f;
+            _nightSeen = -1;
+            return;
+        }
+        var up = GravityFrames.UpOf(planet, eye);
+        var sunUp = Vector3.Dot(Lighting.Current.SunDir, up);
+        var k = Math.Clamp((0.1f - sunUp) / 0.25f, 0f, 1f);
+        var night = k * k * (3f - 2f * k);
+        var dt = _nightSeen < 0 ? 1.0 : now - _nightSeen;
+        _nightSeen = now;
+        if (night <= 0f)
+        {
+            ConstructLamps.Dark = 0f;
+            return;
+        }
+        if (now >= _nightNextRay || dt >= 1.0)
+        {
+            _nightNextRay = now + 0.1;
+            var side = MathF.Abs(up.Y) < 0.9f ? Vector3.Normalize(Vector3.Cross(up, Vector3.UnitY)) : Vector3.UnitX;
+            _nightOpenTarget = ColdStorm.Openness(eye, up, side, _game.SandboxOn ? _game.Constructs : null);
+            if (dt >= 1.0)
+                _nightOpen = _nightOpenTarget;
+        }
+        _nightOpen += (_nightOpenTarget - _nightOpen) * (1f - MathF.Exp(-(float)dt * 3f));
+        ConstructLamps.Dark = night * _nightOpen;
     }
 
     /// <summary>Once a frame: no world drawn for a moment (the menus, a load) means the wind stops and the storm starts afresh.</summary>

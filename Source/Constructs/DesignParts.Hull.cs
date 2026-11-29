@@ -34,22 +34,23 @@ public static partial class DesignParts
                 var (skin, fore, aft, sc, fc, ac) = DesignScene.HullMeshes(d, h, copy);
                 yield return els.Count;
                 var axis = new Vector3((float)h.CopyX(copy), (float)(h.Y + 0.5 * (h.Bounds().Y0 + h.Bounds().Y1) - h.Y), float.NaN);
-                void Slice(DesignMesh m, Vector3 t)
+                void Slice(DesignMesh m, Vector3 t, int clad = 0)
                 {
+                    var tags = clad > 0 ? CladTags(m, axis, hi * 131 + copy * 31 + clad) : null;
                     for (var tr = 0; tr < m.Tris; tr++)
                     {
                         var z = (m.P[tr * 9 + 2] + m.P[tr * 9 + 5] + m.P[tr * 9 + 8]) / 3;
                         var b = Array.BinarySearch(zs, z);
                         b = b >= 0 ? b : ~b - 1;
-                        els[first + Math.Clamp(b, 0, rings.Count - 2)].Mesh!.AddTri(m, tr, t, axis);
+                        els[first + Math.Clamp(b, 0, rings.Count - 2)].Mesh!.AddTri(m, tr, t, axis, clad: tags?[tr] ?? 0);
                     }
                 }
                 Slice(skin, tint);
                 Slice(fore, tint);
                 Slice(aft, tint);
-                Slice(sc, cladTint);
-                Slice(fc, cladTint);
-                Slice(ac, cladTint);
+                Slice(sc, cladTint, 1);
+                Slice(fc, cladTint, 2);
+                Slice(ac, cladTint, 3);
                 foreach (var _ in Plates(h, copy, els, first, zs, skin, fore, aft)) // (the colliders: thin plates where the skin is, its openings left open)
                     yield return els.Count;
                 for (var k = first; k < els.Count; k++)
@@ -59,6 +60,46 @@ public static partial class DesignParts
                 yield return els.Count;
             }
         }
+    }
+
+    /// <summary>
+    /// Each cladding triangle's plate tag (<see cref="CladTag"/>): its plate (DesignMesh.Plates: a plate's top, skirts, scuffs and box) faces the
+    /// side its area-weighted normal (turned out from the hull's <paramref name="axis"/>) faces most, and is stripped at a step of its own,
+    /// a hash of its number and <paramref name="seed"/>, so a side under heat loses its plates one by one, scattered (ReentryHeat.cs).
+    /// A plate cut across two bands is the same plate in both. Triangles laid before any plate (none should be) take their own side.
+    /// </summary>
+    private static byte[] CladTags(DesignMesh m, Vector3 axis, int seed)
+    {
+        var tags = new byte[m.Tris];
+        var starts = m.Plates;
+        var count = starts?.Count ?? 0;
+        var sum = new Vector3[count + 1]; // (the last: triangles before the first plate)
+        var of = new int[m.Tris];
+        for (var tr = 0; tr < m.Tris; tr++)
+        {
+            var i = tr * 9;
+            var a = new Vector3((float)m.P[i], (float)m.P[i + 1], (float)m.P[i + 2]);
+            var b = new Vector3((float)m.P[i + 3], (float)m.P[i + 4], (float)m.P[i + 5]);
+            var c = new Vector3((float)m.P[i + 6], (float)m.P[i + 7], (float)m.P[i + 8]);
+            var n = Vector3.Cross(b - a, c - a); // (its length is twice its area)
+            var mid = (a + b + c) / 3;
+            if (Vector3.Dot(n, mid - new Vector3(axis.X, axis.Y, mid.Z)) < 0)
+                n = -n;
+            var k = m.PlateOf(tr);
+            of[tr] = k < 0 ? count : k;
+            sum[of[tr]] += n;
+        }
+        for (var tr = 0; tr < m.Tris; tr++)
+        {
+            var k = of[tr];
+            var h = unchecked((uint)k * 2654435761u ^ (uint)seed * 40503u); // (fixed, not HashCode: every peer strips the same plates)
+            h ^= h >> 15;
+            h *= 2246822519u;
+            h ^= h >> 13;
+            var step = (int)(h % CladSteps);
+            tags[tr] = CladTag(FaceOf(sum[k]), step);
+        }
+        return tags;
     }
 
     /// <summary>Joins: one element a side (a mirrored one's twin is its own), welded to the bands it meets.</summary>

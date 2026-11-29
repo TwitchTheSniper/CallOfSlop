@@ -9,7 +9,8 @@ namespace CallOfSlop;
 /// lights (<see cref="ConstructLamps"/>, a part's "light" cone) is drawn as a faint cone of lit dust: one instanced draw with no buffer,
 /// each cone's apex, axis, spread and colour in a uniform array, its 16 sides made in the vertex shader. Added to the picture in the
 /// blended pass (depth read, never written; the back buffer's alpha, the bloom's mark, left as it is), brightest by the lamp, fading out
-/// down its length and at its silhouette, so where it meets a floor far below its lamp it has all but faded. Video > Light beams; --no-lamp-beams.
+/// down its length and at its silhouette, so where it meets a floor far below its lamp it has all but faded. In thick fog (a short fog
+/// range: a storm, a night landing) a beam scatters more and is hidden by the fog past it, never faded out by it. Video > Light beams; --no-lamp-beams.
 /// <para>Cost: one draw of at most <see cref="Max"/> x 96 vertices; the fill is a few ALU ops a covered pixel, no texture read.</para>
 /// </summary>
 public static unsafe class LampBeams
@@ -89,8 +90,12 @@ public static unsafe class LampBeams
             float thick = pow(clamp(abs(dot(normalize(vN), view)), 0.0, 1.0), 0.75);
             float along = (1.0 - vT) * (1.0 - vT) * smoothstep(0.0, 0.06, vT);
             float dist = length(uEye - vRel);
-            float fog = uFogRange.y > uFogRange.x ? 1.0 - clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0) : 1.0;
-            FragColor = vec4(uColour[vBeam].rgb * (thick * along * fog), 0.0);
+            // In fog a beam shows more, not less (its light meets more droplets), and the fog between it and the eye dims it:
+            // the fog's thickness (3 over its start-to-end depth, the end left at e^-3) scatters, its depth beyond the start hides.
+            float dens = uFogRange.y > uFogRange.x ? 3.0 / (uFogRange.y - uFogRange.x) : 0.0;
+            float scatter = clamp(dens / 0.005, 1.0, 8.0);
+            float seen = exp(-max(dist - uFogRange.x, 0.0) * dens);
+            FragColor = vec4(uColour[vBeam].rgb * (thick * along * scatter * seen), 0.0);
         }
         """;
 

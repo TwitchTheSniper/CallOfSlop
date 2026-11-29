@@ -43,7 +43,44 @@ public sealed unsafe partial class Renderer
         public bool Ready; // (all of it sent: drawn)
     }
 
-    private int _dShipM = -1, _dShipQ = -1, _dShipN = -1, _dShipR = -1, _dGlow = -1;
+    private int _dShipM = -1, _dShipQ = -1, _dShipN = -1, _dShipR = -1, _dGlow = -1, _dHeatP = -1, _dHeatN = -1, _dHeatF = -1, _dWear = -1, _ddWear = -1;
+    private Vector3 _shipHeatP, _shipHeatN, _shipFlow;
+    private CladWear _shipWear;
+
+    /// <summary>A body's worn cladding as the design shaders take it (<see cref="Construct.CladWear"/>, its six sides).</summary>
+    [System.Runtime.CompilerServices.InlineArray(6)]
+    private struct CladWear
+    {
+        private float _first;
+    }
+
+    /// <summary>
+    /// The design draws that follow show this reentry heat (ReentryHeat.cs: K on the +X, -X, +Y, -Y, +Z, -Z faces; null: none) along
+    /// <paramref name="flow"/> (the body's frame), and this much of each side's cladding stripped (null: none).
+    /// </summary>
+    public void ShipHeat(float[]? faces, Vector3 flow, float[]? wear = null)
+    {
+        (_shipHeatP, _shipHeatN) = faces is { Length: 6 } f ? (new Vector3(f[0], f[2], f[4]), new Vector3(f[1], f[3], f[5])) : (Vector3.Zero, Vector3.Zero);
+        _shipFlow = flow.LengthSquared() > 0.5f ? flow : Vector3.UnitZ;
+        for (var k = 0; k < 6; k++)
+            _shipWear[k] = wear is { Length: 6 } w ? w[k] : 0f;
+    }
+
+    /// <summary>
+    /// GLSL shared by both design programs (so a plate is hidden in the depth pass exactly as in the lit one): is a vertex with this alpha
+    /// (of 255) a cladding plate that heat has stripped? Its alpha is 100 + its side x 15 + its step (ConstructRenderDesign.CladAlpha).
+    /// </summary>
+    private const string StrippedGlsl = """
+        uniform float uWear[6]; // how much of each side's cladding is gone (+X, -X, +Y, -Y, +Z, -Z: Construct.CladWear)
+        bool Stripped(float ga)
+        {
+            if (ga < 99.5 || ga > 189.5)
+                return false;
+            int c = int(ga - 99.5);
+            int face = c / 15;
+            return uWear[face] * 16.0 > float(c - face * 15 + 1);
+        }
+        """;
     private Vector3[]? _shipGlow;
     private static readonly Vector3[] GlowOnes = [.. Enumerable.Repeat(Vector3.One, DesignParts.MaxLightGroups + 1)];
 
@@ -227,6 +264,8 @@ public sealed unsafe partial class Renderer
         public ShipGridGpu? Grid;
         public float Strength;
         public Vector3[]? Glow;
+        public Vector3 HeatP, HeatN, Flow;
+        public CladWear Wear;
     }
 
     private DesignDraw[] _designQueue = new DesignDraw[64];
@@ -251,6 +290,7 @@ public sealed unsafe partial class Renderer
         d.ShipM = _shipM;
         d.Strength = _shipStrength;
         d.Glow = _shipGlow;
+        (d.HeatP, d.HeatN, d.Flow, d.Wear) = (_shipHeatP, _shipHeatN, _shipFlow, _shipWear);
     }
 
     /// <summary>Draws every design mesh queued since the last flush: all their depth, then all of them lit where nearest (<see cref="DrawDesign"/>'s depth-first, over all the bodies at once).</summary>
@@ -272,6 +312,9 @@ public sealed unsafe partial class Renderer
                 d.Mesh.Vao.Bind();
                 fixed (Matrix4x4* f = &d.Frame)
                     Native.glUniformMatrix4fv(_ddBody, 1, false, &f->M11);
+                if (_ddWear >= 0)
+                    fixed (CladWear* cw = &d.Wear)
+                        Native.glUniform1fv(_ddWear, 6, (float*)cw);
                 Native.glDrawArrays(GL_TRIANGLES, 0, d.Mesh.Count);
             }
             Native.glColorMask(true, true, true, true);
@@ -281,6 +324,7 @@ public sealed unsafe partial class Renderer
         var gridOn = -1; // (the grid uniforms as last set: -1 none yet, 0 off, 1 on)
         Vector3[]? glow = null;
         var glowSet = false;
+        Vector3 heatP = default, heatN = default, flow = default;
         for (var i = 0; i < n; i++)
         {
             ref var d = ref _designQueue[i];
@@ -312,6 +356,16 @@ public sealed unsafe partial class Renderer
                 fixed (Vector3* g = d.Glow ?? GlowOnes)
                     Native.glUniform3fv(_dGlow, DesignParts.MaxLightGroups + 1, (float*)g);
             }
+            if (_dHeatP >= 0 && (i == 0 || d.HeatP != heatP || d.HeatN != heatN || d.Flow != flow))
+            {
+                (heatP, heatN, flow) = (d.HeatP, d.HeatN, d.Flow);
+                Native.glUniform3f(_dHeatP, heatP.X, heatP.Y, heatP.Z);
+                Native.glUniform3f(_dHeatN, heatN.X, heatN.Y, heatN.Z);
+                Native.glUniform4f(_dHeatF, flow.X, flow.Y, flow.Z, (float)(ConstructRender.Now % 1000.0));
+            }
+            if (_dWear >= 0)
+                fixed (CladWear* cw = &d.Wear)
+                    Native.glUniform1fv(_dWear, 6, (float*)cw);
             Native.glDrawArrays(GL_TRIANGLES, 0, d.Mesh.Count);
             PerfCounters.Draw(d.Mesh.Count);
             d.Mesh = null!;
@@ -332,13 +386,15 @@ public sealed unsafe partial class Renderer
         const string vs = """
             #version 460 core
             layout(location = 0) in vec3 aPos;
+            layout(location = 2) in vec4 aCol;
             uniform mat4 uViewProj;
             uniform mat4 uBody;
             invariant gl_Position;
+            """ + StrippedGlsl + """
             void main()
             {
                 vec4 w = uBody * vec4(aPos, 1.0);
-                gl_Position = uViewProj * w;
+                gl_Position = Stripped(aCol.a * 255.0) ? vec4(2.0, 2.0, 2.0, 1.0) : uViewProj * w; // (a stripped plate: off the screen, as in the lit pass)
             }
             """;
         const string fs = """
@@ -367,6 +423,8 @@ public sealed unsafe partial class Renderer
                 _ddViewProj = Native.glGetUniformLocation(program, p);
             fixed (byte* p = "uBody\0"u8)
                 _ddBody = Native.glGetUniformLocation(program, p);
+            fixed (byte* p = "uWear\0"u8)
+                _ddWear = Native.glGetUniformLocation(program, p);
             _designDepth = program;
         }
         catch (Exception ex)
@@ -392,6 +450,10 @@ public sealed unsafe partial class Renderer
                 uniform vec3 uCam;
                 uniform float uGlowAlpha;
                 uniform vec3 uGlow[63]; // (each room light switch's glow group: its tint times its level; 0 always one: DesignParts.Switches.cs)
+                uniform vec3 uHeatP;    // the reentry heat of the body's +X, +Y, +Z faces (K: ReentryHeat.cs)
+                uniform vec3 uHeatN;    // ...and of its -X, -Y, -Z faces
+                out float vHeatK;
+                """ + StrippedGlsl + """
                 out vec3 vWorld;
                 out vec3 vRel;
                 out vec3 vNormal;
@@ -421,16 +483,20 @@ public sealed unsafe partial class Renderer
                     vBodyN = aNormal;
                     vUpL = vec3(uBody[0].y, uBody[1].y, uBody[2].y);
                     float ga = aCol.a * 255.0;
+                    bool skin = ga > 190.5 && ga < 191.5 || ga > 99.5 && ga < 189.5; // (the hull's skin (ConstructRenderDesign.SkinAlpha) and cladding (CladAlpha), drawn opaque)
+                    vec3 np = max(aNormal, vec3(0.0)), nn = max(-aNormal, vec3(0.0));
+                    vHeatK = skin ? dot(np * np, uHeatP) + dot(nn * nn, uHeatN) : 0.0; // (a face's share of each side by its normal)
+                    vec4 base = skin ? vec4(aCol.rgb, 1.0) : aCol;
                     bool glow = ga > 191.5 && ga < 254.5; // (a lamp's face, DesignParts.GlowAlpha less its switch's group: unlit and bright, marked for the bloom as the merged boxes' glow is)
                     vec3 gl = glow ? uGlow[int(254.5 - ga)] : vec3(1.0);
                     bool lit = glow && max(gl.r, max(gl.g, gl.b)) > 0.02; // (its room's switch off: a pale diffuser, lit as any surface)
                     vModeI = lit ? 2.0 : 0.0;
-                    vColorI = lit ? vec4(aCol.rgb * gl, uGlowAlpha) : glow ? vec4(aCol.rgb * 0.45, 1.0) : aCol; // (glass has its alpha: DesignParts.GlassAlpha, drawn blended in ConstructRender.DrawGlass; the rest is 1)
+                    vColorI = lit ? vec4(aCol.rgb * gl, uGlowAlpha) : glow ? vec4(aCol.rgb * 0.45, 1.0) : base; // (glass has its alpha: DesignParts.GlassAlpha, drawn blended in ConstructRender.DrawGlass; the rest is 1)
                     vLayerI = 0.0;
-                    gl_Position = uViewProj * w;
+                    gl_Position = Stripped(ga) ? vec4(2.0, 2.0, 2.0, 1.0) : uViewProj * w; // (a plate heat has stripped: off the screen, as in the depth pass)
                 }
                 """;
-            _designProgram = MakeMerged(vsSrc, out _dLoc, "#define SHIP_GRID");
+            _designProgram = MakeMerged(vsSrc, out _dLoc, "#define SHIP_GRID\n#define HEAT_GLOW");
             int Loc(ReadOnlySpan<byte> name)
             {
                 fixed (byte* p = name)
@@ -438,6 +504,7 @@ public sealed unsafe partial class Renderer
             }
             (_dShipM, _dShipQ, _dShipN, _dShipR) = (Loc("uShipM\0"u8), Loc("uShipQ\0"u8), Loc("uShipN\0"u8), Loc("uShipR\0"u8));
             _dGlow = Loc("uGlow\0"u8);
+            (_dHeatP, _dHeatN, _dHeatF, _dWear) = (Loc("uHeatP\0"u8), Loc("uHeatN\0"u8), Loc("uHeatF\0"u8), Loc("uWear\0"u8));
             Native.glUniform1i(Loc("uShipI\0"u8), ShipUnitI);
             Native.glUniform1i(Loc("uShipA\0"u8), ShipUnitA);
             Native.glUniform1i(Loc("uShipB\0"u8), ShipUnitB);
@@ -532,6 +599,9 @@ public sealed unsafe partial class Renderer
             var vp = _viewProjRel;
             Native.glUniformMatrix4fv(_ddViewProj, 1, false, &vp.M11);
             Native.glUniformMatrix4fv(_ddBody, 1, false, &f.M11);
+            if (_ddWear >= 0)
+                fixed (CladWear* cw = &_shipWear)
+                    Native.glUniform1fv(_ddWear, 6, (float*)cw);
             Native.glColorMask(false, false, false, false);
             Native.glDrawArrays(GL_TRIANGLES, 0, m.Count);
             Native.glColorMask(true, true, true, true);
@@ -551,6 +621,9 @@ public sealed unsafe partial class Renderer
         if (_dGlow >= 0)
             fixed (Vector3* g = _shipGlow ?? GlowOnes)
                 Native.glUniform3fv(_dGlow, DesignParts.MaxLightGroups + 1, (float*)g);
+        if (_dWear >= 0)
+            fixed (CladWear* cw = &_shipWear)
+                Native.glUniform1fv(_dWear, 6, (float*)cw);
         Native.glDrawArrays(GL_TRIANGLES, 0, m.Count);
         PerfCounters.Draw(m.Count);
         _program.Use();

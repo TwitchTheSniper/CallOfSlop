@@ -10,6 +10,13 @@ public sealed record BladeStyleRow(string Id, string Label, float Push, float Po
     public float Area => (Stations[0].X + Stations[1].X + Stations[2].X + Stations[3].X) / 4;
 }
 
+/// <summary>
+/// A planetoid's air: <paramref name="Surface"/> its thickness at the ground (1: sea level's, 0: none), thinning by e every
+/// <paramref name="ScaleHeight"/> m up; its fog (VolumeFog.cs): <paramref name="FogDensity"/> per metre at the ground (0: none),
+/// thinning by e every <paramref name="FogHeight"/> m, scattering light by <paramref name="FogTint"/>.
+/// </summary>
+public readonly record struct WorldAir(float Surface, float ScaleHeight, float FogDensity = 0f, float FogHeight = 300f, Vector3 FogTint = default);
+
 /// <summary>The air's numbers (Constructs/Air.json), loaded once; the defaults when the file is missing or refused.</summary>
 public sealed class AirTable
 {
@@ -31,7 +38,13 @@ public sealed class AirTable
     [
         new("straight", "Straight", 1, 1, 1, [new(1, 0), new(1, 0), new(1, 0), new(1, 0)]),
     ];
+    /// <summary>Each planetoid's own air (Air.json "worlds", by map name): how thick at its ground (1: sea level's) and how fast it thins. A world not listed has sea-level air thinning by e every <see cref="PlanetScale"/> m.</summary>
+    public Dictionary<string, WorldAir> Worlds = new(StringComparer.OrdinalIgnoreCase);
+    public float PlanetScale = 1200; // a planetoid's air thins by e every this many metres over its ground, unless "worlds" says otherwise
     public string Problem = "";
+
+    /// <summary>The air round a planetoid map (<see cref="Worlds"/>, else sea-level air at <see cref="PlanetScale"/>).</summary>
+    public WorldAir WorldOf(string map) => Worlds.TryGetValue(map, out var w) ? w : new WorldAir(1, PlanetScale);
 
     public static string FilePath => Path.Combine(AppFolders.Data, "Constructs", "Air.json");
 
@@ -40,7 +53,11 @@ public sealed class AirTable
     public static AirTable Current => _current ??= Load(FilePath);
 
     /// <summary>Sets the table in use (a test; null: load the file again).</summary>
-    public static void Use(AirTable? t) => _current = t;
+    public static void Use(AirTable? t)
+    {
+        _current = t;
+        ConstructAir.ForgetPlanet();
+    }
 
     public static AirTable Load(string path)
     {
@@ -61,7 +78,7 @@ public sealed class AirTable
         var root = doc.RootElement;
         if (ConstructParts.Opt(root, "format")?.GetString() != Format)
             throw new ConstructPartException($"\"format\" must be \"{Format}\"");
-        ConstructParts.Known(root, ["format", "about", "scaleHeight", "seaLevel", "lift", "gasLitresPerM3", "softFromM3", "softPower", "softMost", "leakSpeed", "holePerDamage", "holeMost", "holeCell", "igniteDamage", "coolShare", "ventShare", "ventHotShare", "pumpShare", "burnShare", "drag", "dragArm", "spinDrag", "turbulence", "windAloftAt", "nearMetres", "groundEffect", "groundEffectSpans", "softWingM2", "bodyDrag", "flightTop", "rotorProfile", "rotorFigure", "rotorHit", "rotorShake", "bladeStyles"], "Air.json");
+        ConstructParts.Known(root, ["format", "about", "scaleHeight", "seaLevel", "lift", "gasLitresPerM3", "softFromM3", "softPower", "softMost", "leakSpeed", "holePerDamage", "holeMost", "holeCell", "igniteDamage", "coolShare", "ventShare", "ventHotShare", "pumpShare", "burnShare", "drag", "dragArm", "spinDrag", "turbulence", "windAloftAt", "nearMetres", "groundEffect", "groundEffectSpans", "softWingM2", "bodyDrag", "flightTop", "rotorProfile", "rotorFigure", "rotorHit", "rotorShake", "bladeStyles", "planetScale", "worlds"], "Air.json");
         var t = new AirTable();
         static float Num(JsonElement e, string key, float now, float lo, float hi)
         {
@@ -74,6 +91,32 @@ public sealed class AirTable
         }
         t.ScaleHeight = Num(root, "scaleHeight", t.ScaleHeight, 10, 100_000);
         t.SeaLevel = Num(root, "seaLevel", t.SeaLevel, -100_000, 100_000);
+        t.PlanetScale = Num(root, "planetScale", t.PlanetScale, 10, 100_000);
+        if (ConstructParts.Opt(root, "worlds") is { } worlds)
+            foreach (var w in worlds.EnumerateObject())
+            {
+                ConstructParts.Known(w.Value, ["air", "scaleHeight", "fog", "about"], $"Air.json, worlds, {w.Name}");
+                var air = Num(w.Value, "air", 1, 0, 100);
+                float fogD = 0f, fogH = 300f;
+                var tint = Vector3.One;
+                if (ConstructParts.Opt(w.Value, "fog") is { } fog)
+                {
+                    ConstructParts.Known(fog, ["density", "height", "tint"], $"Air.json, worlds, {w.Name}, fog");
+                    fogD = Num(fog, "density", 0, 0, 1);
+                    fogH = Num(fog, "height", fogH, 1, 100_000);
+                    if (ConstructParts.Opt(fog, "tint") is { } tc)
+                    {
+                        if (tc.GetArrayLength() != 3)
+                            throw new ConstructPartException($"worlds, {w.Name}, fog: \"tint\" is [r, g, b]");
+                        tint = new Vector3(tc[0].GetSingle(), tc[1].GetSingle(), tc[2].GetSingle());
+                        if (!(tint.X is >= 0 and <= 2 && tint.Y is >= 0 and <= 2 && tint.Z is >= 0 and <= 2))
+                            throw new ConstructPartException($"worlds, {w.Name}, fog: \"tint\" is 0 to 2 a channel");
+                    }
+                    if (air <= 0 && fogD > 0)
+                        throw new ConstructPartException($"worlds, {w.Name}: fog needs air");
+                }
+                t.Worlds[w.Name] = new WorldAir(air, Num(w.Value, "scaleHeight", t.PlanetScale, 10, 100_000), fogD, fogH, tint);
+            }
         if (ConstructParts.Opt(root, "lift") is { } lift)
         {
             ConstructParts.Known(lift, ["hydrogen", "helium", "hotAir", "vacuum"], "Air.json, lift");
@@ -141,8 +184,29 @@ public static class ConstructAir
     public static Vector3 WindLow, WindHigh;
     private static bool _weatherWind;
 
-    /// <summary>Is there air on this world at all? Yes on a planetoid, thinning away above it (<see cref="Density"/>); no on a map with its own curved gravity and no planetoid, which is open space. A gravity generator's volume on a flat world changes nothing.</summary>
-    public static bool HasAir => World.Map.Planetoid != null || GravityFrames.Base == null;
+    /// <summary>Is there air on this world at all? Yes on a planetoid with air (Air.json "worlds": Crumb has none), thinning away above it (<see cref="Density"/>); no on a map with its own curved gravity and no planetoid, which is open space. A gravity generator's volume on a flat world changes nothing.</summary>
+    public static bool HasAir => World.Map.Planetoid != null ? Planet.Surface > 0 : GravityFrames.Base == null;
+
+    private static Map? _planetMap;
+    private static WorldAir _planet;
+
+    /// <summary>The air of the planetoid map in play (<see cref="AirTable.WorldOf"/>), looked up again when the map changes.</summary>
+    public static WorldAir Planet
+    {
+        get
+        {
+            var m = World.Map;
+            if (!ReferenceEquals(m, _planetMap))
+            {
+                _planet = AirTable.Current.WorldOf(m.Name);
+                _planetMap = m;
+            }
+            return _planet;
+        }
+    }
+
+    /// <summary>Forget the cached planet air (a test that swaps the air table).</summary>
+    public static void ForgetPlanet() => _planetMap = null;
 
     /// <summary>How thick the air is at a point: 1 at sea level, thinner with height, 0 off world.</summary>
     public static float Density(Vector3 p)
@@ -156,11 +220,22 @@ public static class ConstructAir
     }
 
     /// <summary>
-    /// How much of the arcade air drag a flyer feels (the old <see cref="ConstructPhysics.AirAt"/>): a planetoid's sky keeps its
-    /// thinning damping, so the climb out of the bubble flies as it did, though nothing floats there.
+    /// How much of the arcade air drag a flyer feels (the old <see cref="ConstructPhysics.AirAt"/>): 1 at a planetoid's ground, thinning
+    /// by e every scale height of its own air (<see cref="Planet"/>) over <see cref="Planetoid.Ground"/>. Not by how thick its air is at the
+    /// ground: this is the game's damping of players, loose bodies and flyers near a world (a merge review, 2026-11-29: scaled by it, a
+    /// jump in thin air kept an eighth of its steering, and on airless Crumb blast debris went undamped past its 85 m/s escape speed).
+    /// What heats and what is drawn reads <see cref="AirShare"/>.
     /// </summary>
-    public static float DragShare(Vector3 p) =>
-        GravityFrames.Point is { } planet && World.Map.Planetoid is { } pl ? MathF.Exp(-MathF.Max(0, Vector3.Distance(p, planet.Center) - (float)pl.Radius) / ConstructPhysics.AirScale) : 1f;
+    public static float DragShare(Vector3 p)
+    {
+        if (GravityFrames.Point is not { } planet || World.Map.Planetoid is not { } pl)
+            return 1f;
+        return MathF.Exp(-MathF.Max(0, Vector3.Distance(p, planet.Center) - pl.Ground) / Planet.ScaleHeight);
+    }
+
+    /// <summary>How thick a planetoid's air really is at a point, of sea level's (<see cref="DragShare"/> times its air at the ground; 0 on an airless world): reentry heat's.</summary>
+    public static float AirShare(Vector3 p) =>
+        World.Map.Planetoid == null ? DragShare(p) : Planet.Surface <= 0 ? 0f : Planet.Surface * DragShare(p);
 
     /// <summary>Reads the weather's wind (server, four times a second). Weather only runs on a map with a "weather" section.</summary>
     public static void ReadWeather()

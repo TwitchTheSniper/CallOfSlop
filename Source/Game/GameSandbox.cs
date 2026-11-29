@@ -594,6 +594,8 @@ public sealed partial class Game
                 Constructs.PatchBase[c.Id] = w.Span[2..].ToArray();
         }
         Net.SendTo(to, w.Span, PacketReliability.ReliableOrdered);
+        if (ReentryHeat.WriteOne(w, c))
+            Net.SendTo(to, w.Span, PacketReliability.ReliableOrdered); // (its worn cladding, after its structure)
         if (c.ConveyedCount > 0)
         {
             ConstructConveyor.Write(w, c); // (after its structure: the riders name its links)
@@ -801,6 +803,14 @@ public sealed partial class Game
             foreach (var c in Constructs.Bodies)
                 if (c.ThrusterCount > 0 && ConstructThrust.WriteShown(w, c))
                     Net.Broadcast(w.Span, PacketReliability.Unreliable); // (each jet's flame: a lost one is made good by the next that changes)
+        if (ServerTick % ReentryHeat.SendEvery == 5)
+            for (var from = 0; from < Constructs.Bodies.Count;)
+            {
+                from = ReentryHeat.Write(w, Constructs, from);
+                if (from < 0)
+                    break;
+                Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (worn cladding: ConstructHeat.cs)
+            }
         if (ServerTick % ConstructFluid.SendEvery == 0)
         {
             int body = 0, tank = 0;

@@ -856,7 +856,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      point and normal, SpawnPlace's point and a free paste's pose (BuildAidOp.Select). The host's input sees the tick's poses.
     // 501: designs build differently (Lift drive and Retro drive pieces, RCS nozzles at 0.15 MN, nozzles RCS by name in the flight mix):
     //      an older peer would fly the same design another way.
-    public const ushort ProtocolVersion = 501;
+    // 502: reentry heat wears a design's cladding (ConstructHeat.cs): CBodyKind.Clad, u8 n and each u16 body and six bytes (its sides'
+    //      wear), sent as it changes and after a joiner's Full.
+    public const ushort ProtocolVersion = 502;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

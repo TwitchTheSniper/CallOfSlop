@@ -1043,6 +1043,8 @@ public sealed partial class Ui
             ImGui.TextColored(Dim, "On: every lamp of a designed ship lights its rooms, shadowed by walls and doors, worked out once (a door redoes only its own part). Off: lamps light live, the nearest ones only."u8);
             ImGui.Checkbox("Light beams"u8, ref s.LampBeams);
             ImGui.TextColored(Dim, "Spot lamps (high-bay pendants, floodlights) show a faint cone of light in the air under them."u8);
+            ImGui.Checkbox("Volumetric fog"u8, ref s.VolumeFog);
+            ImGui.TextColored(Dim, "A planet's low fog, lit by the sun and by lamps and floodlights, with shafts of shade under ships. Off: only the distance haze."u8);
 
             ImGui.Spacing();
             ImGui.Text("Big ships"u8);
