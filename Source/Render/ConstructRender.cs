@@ -362,6 +362,7 @@ public static partial class ConstructRender
         AllocProfile.Mark("cr: flush");
         var loopT1 = System.Diagnostics.Stopwatch.GetTimestamp();
         perf = Perf.Measure(PerfArea.CDrawFlush);
+        gfx.FlushDesigns(); // (every design body's solid meshes: one depth pass, one lit pass)
         FlushMerged(gfx);
         gfx.EndBatch();
         QueryMerged(gfx); // (each queued chunk's box against what was just drawn: next frame draws it only if any of it showed, ConstructRenderOcclusion.cs)

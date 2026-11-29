@@ -203,6 +203,11 @@ public sealed unsafe partial class Renderer
         Matrix4x4.Invert(body, out var inv);
         _shipM = inv * Matrix4x4.CreateTranslation(-g.Origin) * Matrix4x4.CreateScale(1f / g.Cell); // (world to cells)
         _shipStrength = strength;
+        BindShipGrid(g);
+    }
+
+    private static void BindShipGrid(ShipGridGpu g)
+    {
         Native.glActiveTexture(GL_TEXTURE0 + ShipUnitA);
         Native.glBindTexture(GL_TEXTURE_3D, g.TexA);
         Native.glActiveTexture(GL_TEXTURE0 + ShipUnitB);
@@ -210,6 +215,116 @@ public sealed unsafe partial class Renderer
         Native.glActiveTexture(GL_TEXTURE0 + ShipUnitI);
         Native.glBindTexture(GL_TEXTURE_3D, g.TexI);
         Native.glActiveTexture(GL_TEXTURE0);
+    }
+
+    // ---- Queued solid design draws (one depth pass and one lit pass for every design body in view) --------------------------------
+
+    /// <summary>A solid design mesh queued this frame: its mesh, its frame from the render origin, and the room light and glow it is lit by.</summary>
+    private struct DesignDraw
+    {
+        public DesignGpu Mesh;
+        public Matrix4x4 Frame, ShipM;
+        public ShipGridGpu? Grid;
+        public float Strength;
+        public Vector3[]? Glow;
+    }
+
+    private DesignDraw[] _designQueue = new DesignDraw[64];
+    private int _designQueued;
+
+    /// <summary>Solid design meshes drawn by the last <see cref="FlushDesigns"/> (the F9 window, the fleet bench).</summary>
+    public int LastDesignsQueued { get; private set; }
+
+    /// <summary>
+    /// Queues a solid design mesh at <paramref name="frame"/>, lit by the grid and glow set now (<see cref="ShipGrid"/>, <see cref="ShipGlow"/>),
+    /// for <see cref="FlushDesigns"/>: as <see cref="DrawDesign"/> with depthFirst, but every body's depth goes down in one pass and every body is
+    /// lit in a second, so the programs and their shared uniforms are set twice a frame, not four times a mesh (the fleet bench, 2026-11-28:
+    /// 16 still New Horizons cost 1.3 ms of CPU a frame drawn one by one, about 80 us a ship, with the GPU 0.4 ms).
+    /// </summary>
+    public void QueueDesign(DesignGpu m, in Matrix4x4 frame)
+    {
+        if (m.Count == 0 || m.Vao.Id == 0 || !_designReady)
+            return;
+        if (_designQueued == _designQueue.Length)
+            Array.Resize(ref _designQueue, _designQueue.Length * 2); // (grows once to the most bodies seen, then never again)
+        ref var d = ref _designQueue[_designQueued++];
+        d.Mesh = m;
+        d.Frame = FromOrigin(frame);
+        d.Grid = _shipGrid;
+        d.ShipM = _shipM;
+        d.Strength = _shipStrength;
+        d.Glow = _shipGlow;
+    }
+
+    /// <summary>Draws every design mesh queued since the last flush: all their depth, then all of them lit where nearest (<see cref="DrawDesign"/>'s depth-first, over all the bodies at once).</summary>
+    public void FlushDesigns()
+    {
+        var n = _designQueued;
+        LastDesignsQueued = n;
+        if (n == 0)
+            return;
+        _designQueued = 0;
+        if (_designDepth.Id != 0)
+        {
+            _designDepth.Use();
+            var vp = _viewProjRel;
+            Native.glUniformMatrix4fv(_ddViewProj, 1, false, &vp.M11);
+            Native.glColorMask(false, false, false, false);
+            for (var i = 0; i < n; i++)
+            {
+                ref var d = ref _designQueue[i];
+                d.Mesh.Vao.Bind();
+                fixed (Matrix4x4* f = &d.Frame)
+                    Native.glUniformMatrix4fv(_ddBody, 1, false, &f->M11);
+                Native.glDrawArrays(GL_TRIANGLES, 0, d.Mesh.Count);
+            }
+            Native.glColorMask(true, true, true, true);
+        }
+        MergedUniforms(_designProgram, in _dLoc);
+        ShipGridGpu? bound = null;
+        var gridOn = -1; // (the grid uniforms as last set: -1 none yet, 0 off, 1 on)
+        Vector3[]? glow = null;
+        var glowSet = false;
+        for (var i = 0; i < n; i++)
+        {
+            ref var d = ref _designQueue[i];
+            d.Mesh.Vao.Bind();
+            fixed (Matrix4x4* f = &d.Frame)
+                Native.glUniformMatrix4fv(_dLoc.Body, 1, false, &f->M11);
+            if (d.Grid is { TexA: > 0 } sg)
+            {
+                if (!ReferenceEquals(bound, sg))
+                {
+                    BindShipGrid(sg); // (the grids sent during the walk bound their own textures: each is bound again here)
+                    bound = sg;
+                }
+                fixed (Matrix4x4* sm = &d.ShipM)
+                    Native.glUniformMatrix4fv(_dShipM, 1, false, &sm->M11);
+                Native.glUniform4f(_dShipQ, 1f, d.Strength, sg.Offset, 0f);
+                Native.glUniform4f(_dShipN, sg.Cells.X, sg.Cells.Y, sg.Cells.Z, sg.AtlasX);
+                Native.glUniform4f(_dShipR, sg.Atlas.X, sg.Atlas.Y, sg.Atlas.Z, sg.AtlasY);
+                gridOn = 1;
+            }
+            else if (gridOn != 0)
+            {
+                Native.glUniform4f(_dShipQ, 0f, 0f, 0f, 0f);
+                gridOn = 0;
+            }
+            if (_dGlow >= 0 && (!glowSet || !ReferenceEquals(glow, d.Glow) || d.Glow != null))
+            {
+                (glow, glowSet) = (d.Glow, true); // (a body's glow array changes in place as its switches fade: set again for each body that has one)
+                fixed (Vector3* g = d.Glow ?? GlowOnes)
+                    Native.glUniform3fv(_dGlow, DesignParts.MaxLightGroups + 1, (float*)g);
+            }
+            Native.glDrawArrays(GL_TRIANGLES, 0, d.Mesh.Count);
+            PerfCounters.Draw(d.Mesh.Count);
+            d.Mesh = null!;
+            d.Grid = null;
+            d.Glow = null;
+        }
+        _shipGrid = null; // (the textures bound here are not the renderer's idea of the bound grid)
+        _program.Use();
+        _vao.Bind();
     }
 
     /// <summary>
