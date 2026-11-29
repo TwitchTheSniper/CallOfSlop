@@ -670,6 +670,7 @@ public sealed partial class Game
         Array.Clear(_routeHadHauler);
         Array.Clear(_routeArrived); // (a route's haulers are seen again in the new world: GameSupplyLines.cs)
         _hauls.Clear(); // (the haulers here went with the world left behind; this world's saved ones are taken up again: HaulAdopt)
+        _haulBuilds.Clear(); // (and the ships being built for them)
         _escorts.Clear(); // (and their escorts: an id kept from the old world would name another body here)
         _haulAdopt = true;
         _haulNext = [];

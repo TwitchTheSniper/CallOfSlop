@@ -778,7 +778,10 @@ public sealed partial class Game
             }
             StationMarketTick(); // (needs once a minute, consignments, camps, hardship: GameStationMarket.cs)
             if (Space != null)
+            {
                 StationHaulTick(Space); // (every hauler's leg and trade, on the ledger)
+                HaulBuildsTick(double.MaxValue); // (the ships it put in hand, built at once: nothing steps here)
+            }
         }
     }
 }
