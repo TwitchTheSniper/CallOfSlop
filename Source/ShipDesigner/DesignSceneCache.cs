@@ -84,8 +84,8 @@ public static partial class DesignScene
         foreach (var r in d.Rooms)
         {
             var o = r.ToJson();
-            foreach (var n in new[] { "interior", "ribSpacing", "panelColour", "trimColour", "lights", "floor", "wallStyle", "wallColour", "seed" })
-                o.Remove(n);
+            foreach (var n in new[] { "interior", "ribSpacing", "panelColour", "trimColour", "lights", "floor", "wallStyle", "wallColour", "seed", "label" })
+                o.Remove(n); // (a label is only text: typing one rebuilt every room, window and riser. Wear stays: a seat stands off a worn wall)
             k.Append(r.Id).Append(':').Append(o.ToJsonString()).Append('|');
         }
         return k.ToString();
