@@ -393,9 +393,10 @@ true. Three steps, server only, nothing on the wire or in a save:
   owns it, a player's base too; its physics is untouched (an anchored body steps none). Its Loader Arms step one step in 4 as well
   (`ConstructLifters.StepLifts`): their moves run on the clock (`AgeAt`), so a move ends on the first step after its time.
 - **Sleep when nothing changes.** Such a body is looked at once a second, staggered by id. When nothing changed over two looks
-  (`Signature`: every part's signal, state, count, memory, reading and health, a gauge or display wired to nothing left out; every
-  store's contents) and nothing works (no machine with an order or a batch under way, no station costing or building, no arm moving,
-  nothing on a conveyor) or runs by itself (no Timer, radio receiver or sentry gun, no wire from another body), it sleeps: no logic,
+  (`Signature`: every part's signal, state, count, memory, reading, health and settings (a Fluid Tank's fill), a gauge or display
+  wired to nothing left out; every store's contents) and nothing works (no machine with an order or a batch under way, no station costing or building, no arm moving,
+  nothing on a conveyor, no finished build in a station's bay) or runs by itself (no Timer, radio receiver or sentry gun, no wire from
+  another body, no world link or hose at either end: they move charge and fuel every tick, so a settled rate would count it twice), it sleeps: no logic,
   power or arms (`ConstructFar.LogicDue`). Its charge and fuel may move while it sleeps (lamps and steady draws), at the rate measured
   over the looks before: settled at each look and on waking, and it stays awake when they would fill, empty or run out within two looks.
 - **Waking.** The look after anything changed (a delivery into a store, a part hurt, a rate that changed), an edit (`Dirty`), a wire

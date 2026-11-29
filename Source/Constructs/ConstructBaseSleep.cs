@@ -11,7 +11,7 @@ namespace CallOfSlop;
 /// one with work is never quiet and never sleeps.
 ///
 /// It wakes on the look after anything changed (a delivery into a store, a part hurt, a charge or fuel rate that changed), on an edit, on a wire from
-/// another body, and on the tick a person comes within the far LOD's range (the body is no longer far). Its charge and fuel may move while it sleeps, at the
+/// another body, and on the tick a person comes within the far LOD's range; a body at either end of a world link or hose never sleeps (the body is no longer far). Its charge and fuel may move while it sleeps, at the
 /// steady rates measured over the looks before (lamps and draws that never change): they are settled at each look and on waking, and it stays
 /// awake when they would fill, empty or run out within two looks. Bounded per body (one walk of its parts a second), nothing allocated.
 /// </summary>
@@ -34,9 +34,23 @@ public static class ConstructBaseSleep
     {
         var tick = ConstructFar.Tick;
         var n = 0;
+        // A world link or a hose moves charge, fuel or items between bodies every tick whether its ends sleep or not, so neither end sleeps
+        // (a rate measured awake would be settled again on top of the flow: review of PR 835).
+        for (var k = 0; k < world.WorldLinkCount; k++)
+        {
+            ref var l = ref world.WorldLinks[k];
+            Linked(world, l.BodyFrom, tick);
+            Linked(world, l.BodyTo, tick);
+        }
+        for (var k = 0; k < world.HoseCount; k++)
+        {
+            ref var h = ref world.Hoses[k];
+            Linked(world, h.BodyOut, tick);
+            Linked(world, h.BodyIn, tick);
+        }
         foreach (var c in world.Bodies)
         {
-            if (!Eligible(c))
+            if (!Eligible(c) || c.BaseLinked == tick)
             {
                 if (c.BaseSleep)
                     Settle(c, tick); // (a person near, an edit, a wire in: awake this tick, its charge and fuel brought up to it)
@@ -71,6 +85,12 @@ public static class ConstructBaseSleep
         Count = n;
     }
 
+    private static void Linked(ConstructWorld world, ushort body, uint tick)
+    {
+        if (body != 0 && world.Get(body) is { } c)
+            c.BaseLinked = tick;
+    }
+
     /// <summary>Two rates a look apart alike (charge or fuel a tick)?</summary>
     private static bool Close(float a, float b) => MathF.Abs(a - b) <= 0.01f * MathF.Max(MathF.Abs(a), MathF.Abs(b)) + 1e-4f;
 
@@ -101,7 +121,7 @@ public static class ConstructBaseSleep
     private static bool Eligible(Construct c) => On && c.Anchored && c.FarLogic > 1 && !c.Dirty && c.XWireIn == 0 && c.ConveyedCount == 0 && !c.DozeWatches;
 
     /// <summary>
-    /// A hash of everything its logic reads or makes (0: it works, and never sleeps): each part's signal, state, count, memory, reading and health
+    /// A hash of everything its logic reads or makes (0: it works, and never sleeps): each part's signal, state, count, memory, reading, health and settings
     /// (a gauge or display wired to nothing left out: it only shows the charge that <see cref="Settle"/> moves); each store's contents and work. A
     /// machine with an order, a station costing or building, or a Loader Arm under way counts as working. Its charge and fuel are not in it: they
     /// may move, at a steady rate (<see cref="Step"/>).
@@ -118,14 +138,18 @@ public static class ConstructBaseSleep
         for (var i = 0; i < c.PartCount; i++)
         {
             ref var p = ref c.Parts[i];
-            if (p.Orders is { Count: > 0 } || p.Station is { State: StationState.Costing or StationState.Building })
-                return 0;
+            if (p.Orders is { Count: > 0 } || p.Station is { State: StationState.Costing or StationState.Building or StationState.Done })
+                return 0; // (a done build in the bay is charged and fuelled from the base: ConstructStation)
             if (p.D.Logic.IsReadout() && !wiredOut[i])
             {
                 Mix((uint)BitConverter.SingleToInt32Bits(p.Health));
                 continue; // (it shows what it reads; nothing reads it)
             }
             Mix((uint)BitConverter.SingleToInt32Bits(p.Out) ^ (uint)p.State << 24 ^ p.Count);
+            for (var s = 0; s < ConstructConfig.NearSlots; s++)
+                Mix((uint)BitConverter.SingleToInt32Bits(p.Cfg[s])); // (its settings)
+            if (p.D.Role == PartRole.FluidTank)
+                Mix((uint)BitConverter.SingleToInt32Bits(ConstructFluid.Litres(p, p.D))); // (its fill, a setting that may be past the near slots)
             Mix((uint)BitConverter.SingleToInt32Bits(p.Mem) ^ (uint)BitConverter.SingleToInt32Bits(p.Reading) ^ (uint)BitConverter.SingleToInt32Bits(p.Health) * 31);
             if (p.Store == 0 || world.StoreOf(c, i) is not { } st)
                 continue;

@@ -322,6 +322,7 @@ public sealed partial class Construct
     public bool BaseSleep;
     public byte BaseQuiet; // server: looks in a row it was unchanged (ConstructBaseSleep)
     public ulong BaseSig; // server: what it was at its last look (ConstructBaseSleep.Signature)
+    public uint BaseLinked; // server: the far LOD's tick a world link or hose last had it at an end (it never sleeps then)
     public uint BaseLookTick; // server: the far LOD's tick of its last look (0: none yet)
     public float BaseCharge0, BaseFuel0, BaseChargeRate, BaseFuelRate; // server: its charge and fuel then, and their rates a tick between its last two looks
     public bool Fresh; // server: made since the physics last stepped; one nobody gave a motion takes its frame's (ConstructRideSpawn.cs)
