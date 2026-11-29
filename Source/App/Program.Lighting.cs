@@ -23,6 +23,7 @@ public static unsafe partial class Program
     /// </summary>
     private static void AddFrameLights(double now, Vector3 eye, Vector3 fwd)
     {
+        ConstructLamps.EyeLight = ConstructLamps.EyeDir = Vector3.Zero; // (the gun's lamps at the eye: none unless the lamps are added below)
         if (!LightGrid.DynamicEnabled)
             return;
         if (World.Map.LightBake == null)
