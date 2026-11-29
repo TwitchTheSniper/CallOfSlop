@@ -148,7 +148,14 @@ public static class ShipGravity
         var a = hull.Length();
         var from = DeckFeltFrom * G;
         var deck = downW * G; // (1 g in felt terms; the mover's own deck gravity is stronger, Rider scales it)
-        return a <= from ? deck : deck + hull * ((a - from) / a);
+        if (a <= from)
+            return deck;
+        // The burn only ever adds weight (1 g plus the hull's past DeckFeltFrom), whichever way it points: added as a vector, a hard
+        // brake towards the ceiling (about 1.25 g) cancelled the deck's 1 g and floated a jumping rider mid-brake. The direction is
+        // kept for the felt-g readout; Rider takes the length alone under deck gravity.
+        var sum = deck + hull * ((a - from) / a);
+        var dir = sum.LengthSquared() > 1e-4f ? Vector3.Normalize(sum) : downW;
+        return dir * (G + a - from);
     }
 
     /// <summary>
