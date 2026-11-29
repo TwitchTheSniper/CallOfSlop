@@ -524,7 +524,7 @@ public static class ConstructLogisticsPlan
             var self = mk == e.Dest && MakesInPlace(c, mk, what); // (an Assembler builds its own order's input into its hopper: no way out and back needed)
             if (mk == e.Dest && !self && ConstructCrafting.RouteTo(c, mk, mk) < 0 || what.IsPiece != c.DefOf(mk).IsExtruder && !c.DefOf(mk).IsPress && !(WorkOrders.IsWholeFormer(c.DefOf(mk)) && FormerPresets.PartOf(what) != null) && !(what.IsPanel && !what.IsPressed && c.DefOf(mk).IsPanelFormer))
                 continue; // (a piece is an Extruder's or a Former's; a part an Assembler's, a Press's or, a preset wing or rotor, a Fan or Airframe Former's; a formed or cut panel a Panel Former's or a Laser Cutter's: Refusal says which)
-            var why = WorkOrders.Refusal(world, c, mk, what);
+            var why = WorkOrders.Refusal(world, c, mk, what) ?? ConstructExtruder.NoFeed(world, c, mk, what); // (an Extruder nothing brings the order's material to: never asked, 2026-11-29)
             if (why != null)
             {
                 // (the reason of a machine of the order's own kind, else the first: never a former's "not a panel" for a press's part)
@@ -548,7 +548,11 @@ public static class ConstructLogisticsPlan
                 score += 1000 * 256;
             }
             if (c.DefOf(mk) is { IsExtruder: true, IsPanelFormer: false })
+            {
                 alike++;
+                if (what.IsPiece && what.Key.Material != 0 && !ConstructExtruder.Feeds(world, c, mk, what.Key.Material))
+                    score += 500 * 256; // (one whose bins are still empty: after every Extruder that can get the material now, 2026-11-29)
+            }
             if (c.DefOf(mk).IsBakeOven)
                 score += ConstructBakeOven.Rank(c, mk) - (c.Parts[mk].Orders?.Count ?? 0) * 256; // (of ovens alike, the smallest bed that takes it: the works' walls on lines A and B, its decks on line C; a bigger size only past SpillAt, 2026-11-28)
             if (score < bestScore)

@@ -1277,7 +1277,7 @@ public static class ConstructCrafting
         for (var i = 0; i < net.MachineN && n < ms.Length; i++)
         {
             var m = net.Machines[i];
-            if (m != first && (own[..on].IndexOf(m) < 0 || net.MachineWay[i] != way || SplitClass(c.DefOf(m)) != cls || LooseRefusal(world, c, m) != null || WorkOrders.Refusal(world, c, m, what) != null))
+            if (m != first && (own[..on].IndexOf(m) < 0 || net.MachineWay[i] != way || SplitClass(c.DefOf(m)) != cls || LooseRefusal(world, c, m) != null || WorkOrders.Refusal(world, c, m, what) != null || ConstructExtruder.NoFeed(world, c, m, what) != null))
                 continue;
             var swap = cls == 4 && spec != null && !ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, m), spec.Die);
             if (swap && m != first && DieClaimed(world, c, net, m, spec!.Die, ms[..n]))
@@ -1539,7 +1539,7 @@ public static class ConstructCrafting
                         if (LeastOven(world, c, net, pass == 0, o.What with { Count = (ushort)ask, Made = 0 }) is var lo and >= 0)
                             m = lo; // (of the ovens alike, the shortest queue: the yard's 31 frigate walls shared by lines A and B)
                     }
-                    else if (split != LineSplit.First && SplitClass(c.DefOf(m)) != 0 && (LooseRefusal(world, c, m) ?? WorkOrders.Refusal(world, c, m, o.What with { Count = (ushort)ask, Made = 0 })) == null)
+                    else if (split != LineSplit.First && SplitClass(c.DefOf(m)) != 0 && (LooseRefusal(world, c, m) ?? WorkOrders.Refusal(world, c, m, o.What with { Count = (ushort)ask, Made = 0 }) ?? ConstructExtruder.NoFeed(world, c, m, o.What)) == null)
                     {
                         // (a station with a line each side of its bay: the order is shared over the alike machines of this pass, Sean 2026-11-27)
                         var got = SplitAsk(world, c, net, t, ref o, i < net.MachineN, m, ask, split, out var maker);
@@ -1551,7 +1551,7 @@ public static class ConstructCrafting
                             continue;
                         }
                     }
-                    var why = LooseRefusal(world, c, m) ?? WorkOrders.Queue(world, c, m, o.What with { Count = (ushort)ask, Made = 0 }, blanks: false); // (its inputs are chained just below: Asked; never asked of a machine that drops it loose)
+                    var why = LooseRefusal(world, c, m) ?? ConstructExtruder.NoFeed(world, c, m, o.What) ?? WorkOrders.Queue(world, c, m, o.What with { Count = (ushort)ask, Made = 0 }, blanks: false); // (its inputs are chained just below: Asked; never asked of a machine that drops it loose)
                     if (why == null)
                     {
                         ConstructLogisticsPlan.Ranked(world, c, m, AskRank(c, t, o.What)); // (a High terminal's line goes ahead of Normal ones: phase 5)
