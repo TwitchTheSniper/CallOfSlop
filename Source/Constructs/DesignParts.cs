@@ -837,6 +837,7 @@ public static partial class DesignParts
         // apart in the middle of a room 2 m across, so a person, 0.8 m across, could neither pass between nor round them and the room's
         // doorways either side were cut off from each other; its climb reads its bounds and ends, never its boxes: ConstructRideLadder)
         def.SkinOnly = def.HasSkin || noBox || e.Kind == "ladder";
+        def.MassOnly = noBox; // (other bodies, and wheels and feet standing on it, pass it too: a lift's ram, a 1 cm box in the middle of its well, stopped a buggy riding the platform at the room's floor, 2026-11-29)
         def.HullSkin = def.HasSkin ? Enumerable.Repeat(true, e.Hulls.Length).ToArray() : null;
         (def.SkinMin, def.SkinMax) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
         foreach (var hl in e.Hulls)

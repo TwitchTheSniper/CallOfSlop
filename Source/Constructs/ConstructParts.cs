@@ -542,6 +542,7 @@ public sealed partial class ConstructPartDef
     internal ConvexHull[]? Hulls; // its convex colliders, made on first use (ConstructHulls)
     internal bool[]? HullCovers; // per solid box: a hull stands for it
     internal bool[]? HullSkin; // per hull: made from a "hull" shape (a plate of skin a player stands on as well: ConstructRideMove.Gather)
+    public bool MassOnly; // its box is a mass box nothing meets: no other body, wheel or foot touches it (a design element with no collider, such as a lift's ram: DesignParts.cs)
     public bool SkinOnly; // players meet only its skin (HullSkin), never its solid boxes: a ship design's element, whose box is its bounds (DesignParts.cs)
     public bool HasSkin; // a "hull" shaped detail box collides (ConstructHulls): SkinMin..SkinMax reaches past the solid boxes' bounds
     public Vector3 SkinMin, SkinMax; // the "hull" shapes' bounds in the part's frame (Construct.ReachBounds)
