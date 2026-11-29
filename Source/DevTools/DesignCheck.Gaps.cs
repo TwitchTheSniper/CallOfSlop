@@ -5,7 +5,7 @@ using CallOfSlop.ShipDesigner;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--design-check NAME|FILE --gaps [--gap-cm N] [--gap-list N] [--gap-trace "X,Y,Z,DX,DY,DZ;..."] [--gap-slice "Z X0 X1 Y0 Y1"]</c>: holes and poke-throughs in a design's meshes as the game draws them
+/// <c>--design-check NAME|FILE --gaps [--gap-cm N] [--gap-list N] [--gap-trace "X,Y,Z,DX,DY,DZ;..."] [--gap-slice "Z X0 X1 Y0 Y1"] [--gap-doors]</c>: holes and poke-throughs in a design's meshes as the game draws them
 /// (each element's look, DesignParts), headless, without the drop or the flight. Three checks, on the triangles alone:
 /// <list type="number">
 /// <item><b>Leaks.</b> From points inside every room, 64 rays each: a ray that meets nothing at all (no wall, no skin, no glass) left the ship
@@ -312,7 +312,7 @@ public static partial class DesignCheck
             var nums = one.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             var (o, dv) = (new Vector3(nums[0], nums[1], nums[2]), Vector3.Normalize(new Vector3(nums[3], nums[4], nums[5])));
             var firstHit = all.Ray(o, dv, reach, out var ft);
-            Console.WriteLine($"[gaps] trace from {F(o)} along {F(dv)}: first hit {(firstHit < 0 ? "none" : $"{els[all.Owner[firstHit]].Name} ({els[all.Owner[firstHit]].Id}) at {ft:0.00} m")}");
+            Console.WriteLine($"[gaps] trace from {F(o)} along {F(dv)}: first hit {(firstHit < 0 ? "none" : $"{els[all.Owner[firstHit]].Name} ({els[all.Owner[firstHit]].Id}) at {ft:0.00} m, its triangle {F(all.A(firstHit))} {F(all.B(firstHit))} {F(all.C(firstHit))}")}");
             var lastE = -2;
             for (var tt = 0f; tt < 8; tt += 0.05f)
             {
@@ -323,6 +323,14 @@ public static partial class DesignCheck
                     Console.WriteLine($"[gaps]   {tt:0.00} m {F(q)}: {(en < 0 ? "nothing within 10 cm" : $"{els[en].Name} ({els[en].Id}) {dd * 100:0.0} cm")}");
                 lastE = en;
             }
+        }
+        // --gap-doors: each room's doorways as its shell takes them ([x, y, z, half, top, type, ...]: DesignClad.DoorAt).
+        if (run.Has("--gap-doors"))
+        {
+            var scene = DesignScene.Run(d);
+            foreach (var r in d.Rooms)
+                foreach (var q in DesignScene.DoorsOf(d, r, scene.Doors))
+                    Console.WriteLine($"[gaps] door of {DesignScene.Name(r)} (room{r.Id}): [{string.Join(", ", q.Select(v => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)))}]");
         }
         // ---- Room points: a grid in each room's outer box, kept where a room's own shell is round it.
         var dirs = Sphere(64);

@@ -1251,6 +1251,7 @@ public static partial class DesignScene
         q[along] = Math.Clamp(q[along], lo[along] + w, hi[along] - w);
         q[up] = fl;
         var top = DoorTopDefault;
+        var sill = double.MaxValue;
         if (kind.Socket == "cargo" && !d.Stacked && d.Hull(p.Hull) is { } ah)
         {
             // A cargo hatch's cut reaches its 3 m opening's top (Karl, 2026-11-27: a door's 2.1 m left its upper part walled, a dark panel
@@ -1260,9 +1261,17 @@ public static partial class DesignScene
             foreach (var de in new[] { p.Recess, dd }) // (a hatch's opening on the skin and at its well's inner end)
                 foreach (var sx in new[] { -1.0, 1 })
                     foreach (var sz in new[] { -1.0, 1 })
-                        top = Math.Max(top, w0.O[up] - w0.Y[up] * de + w0.X[up] * sx * ex + w0.Z[up] * sz * dz - fl + 0.1);
+                    {
+                        var h = w0.O[up] - w0.Y[up] * de + w0.X[up] * sx * ex + w0.Z[up] * sz * dz - fl;
+                        top = Math.Max(top, h + 0.1);
+                        sill = Math.Min(sill, h - 0.1);
+                    }
         }
         top = Math.Min(top, hi[up] - lo[up] - 0.05);
+        // A hatch high in a sloping side is cut from its opening's bottom up (2026-11-29, --gaps on Karl's Zero Day: cut from the floor, the
+        // bare skin showed under it from the hold). One at the floor keeps a door's cut.
+        if (sill > 0.3 && sill < top - 0.5)
+            return [.. DoorAt(q, w, top), sill];
         return DoorAt(q, w, top);
     }
 
