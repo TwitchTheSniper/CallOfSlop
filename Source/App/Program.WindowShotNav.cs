@@ -16,7 +16,7 @@ namespace CallOfSlop;
 /// </summary>
 public static unsafe partial class Program
 {
-    private static bool WsNavKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "command" or "cmdpick" or "order" or "nav" or "hoist" or "reentry" or "speed" or "travel" or "cmdview" or "rclick" or "rclickup" or "spacewalk" or "missile" or "missiles" or "letgo" or "orbit" or "boardwalk" or "cmdboard" or "mouse" or "ram" or "gapto" or "moorclear" or "stationsell" or "stationbuy" or "stationsellpart" or "stationpurchase" or "stationforsale" or "market";
+    private static bool WsNavKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "command" or "cmdpick" or "order" or "nav" or "hoist" or "reentry" or "speed" or "travel" or "cmdview" or "rclick" or "rclickup" or "spacewalk" or "missile" or "missiles" or "letgo" or "orbit" or "boardwalk" or "cmdboard" or "mouse" or "ram" or "gapto" or "moorclear" or "stationsell" or "stationbuy" or "stationsellpart" or "stationpurchase" or "stationforsale" or "market" or "haulers";
 
     /// <summary>"order dock N": the picked craft docks with the Nth craft on the map (as cmdpick counts them).</summary>
     private static string? WsDockOrder(Game g, int n)
@@ -61,6 +61,12 @@ public static unsafe partial class Program
                 if (words.Length > 0 && double.TryParse(words[0], inv, out var span))
                     Ui.CommandLook(span);
                 _wsWait = 20;
+                return true;
+            case "haulers": // "haulers [on|off]": the command view's logistics layer, and the station haulers on a leg this peer knows of (UiCommandHaulers.cs)
+                if (words.Length > 0)
+                    Ui.CommandLinksOn = words[0] != "off";
+                WsSay($"[nav] logistics layer {(Ui.CommandLinksOn ? "on" : "off")}: {g.HaulTrafficText()} (server {g.IsServer}, {g.EconomySimShips()}, space {g.Space != null})");
+                _wsWait = 3;
                 return true;
             case "missiles": // "missiles [on|off]": the command view's missiles layer, and what it drew last frame
             {

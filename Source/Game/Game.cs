@@ -2498,6 +2498,9 @@ public sealed partial class Game : IDisposable
             case (byte)Msg.Contracts when !IsServer:
                 ReadContracts(ref r); // the powers' contracts for credits (GameCrewPolitics.cs)
                 break;
+            case (byte)Msg.HaulTraffic when !IsServer:
+                ReadHaulTraffic(ref r); // the station haulers out on a leg (GameHaulTraffic.cs)
+                break;
             case (byte)Msg.FactionMap when !IsServer:
                 ReadFactionMap(ref r); // planets' holders and the groups this player knows of (GameCrewTerritory.cs)
                 break;

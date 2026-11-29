@@ -863,6 +863,7 @@ public sealed partial class Game
         _recNext = 1;
         _needsAt = 0;
         EconTick = 0;
+        (HaulTraffic.Count, _trafficAt) = (0, long.MinValue / 2); // (the command view's legs: taken again at the next market tick)
         _farPeopleAt = -1;
     }
 
@@ -936,6 +937,7 @@ public sealed partial class Game
             {
                 StationHaulTick(Space); // (the routes' records made up)
                 RecordsTick(); // (every due record's leg and trade)
+                HaulTrafficTick();
                 TemplatesTick(double.MaxValue);
             }
         }
