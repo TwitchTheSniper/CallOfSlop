@@ -11,8 +11,9 @@ namespace CallOfSlop;
 /// The grid is built lazily: the first query after a step (or after a body went) rebuilds it, in two passes over the
 /// bodies with no allocation (counting sort into <see cref="Buckets"/> buckets; the entry array grows only when the world
 /// does). A body made, or one that gained parts, since the last build is kept in a short list every query walks too, so
-/// it is never missed. Each body goes in every cell its sphere (plus <see cref="GridMargin"/>, a tick's travel at the
-/// speed cap) overlaps, so a query finds every body whose sphere meets its own box. Buckets are hashed, so a query also
+/// it is never missed. Each body goes in every cell its sphere (plus its own travel in its next step, <see cref="StepTravel"/>,
+/// and <see cref="GridMargin"/>) overlaps, so a query finds every body whose sphere meets its own box, and the physics' pairs,
+/// which ask with their own travel, find a body coming at them at any speed. Buckets are hashed, so a query also
 /// meets bodies from far cells: callers keep their own sphere test, as they always had.
 /// </para>
 /// </summary>
@@ -22,7 +23,7 @@ public sealed partial class ConstructWorld
     public const int LinearBelow = 48;
     public const float CellSize = 8f;
     public const int Buckets = 4096; // (a power of two)
-    public const float GridMargin = 1.2f; // metres: a tick at the speed cap (ConstructPhysics.MaxSpeed), and a little more
+    public const float GridMargin = 1.2f; // metres: a tick at the speed cap (ConstructPhysics.MaxSpeed), and a little more; on top of each body's own travel (StepTravel)
     private const int MaxCellSpan = 24; // a body (or a query) wider than this many cells goes in the always-walked list (or walks the list)
 
     private readonly int[] _bStart = new int[Buckets + 1];
@@ -51,6 +52,19 @@ public sealed partial class ConstructWorld
     {
         _moveCount++;
         _gridStale = true;
+    }
+
+    /// <summary>
+    /// Metres <paramref name="c"/> may go in its next physics step: its speed over its step's time (a far body's is
+    /// <see cref="ConstructFar.Every"/> ticks). The grid widens each body's cells by it and the physics' pair queries ask with it,
+    /// so two bodies closing faster than <see cref="GridMargin"/> a tick still meet: the grid's margin alone held to 72 m/s, and a
+    /// ship in from orbit (shape drag, no cap past 40 m/s in air) came in at hundreds (2026-11-29: a 1 m box at 1,200 m/s passed
+    /// through a 1 m box in a world of 48 bodies or more, and at 300-600 m/s sank a metre into it before the contact was found).
+    /// </summary>
+    internal static float StepTravel(Construct c)
+    {
+        var v = c.Vel.Length() * (World.TickDt * Math.Max(1, (int)c.FarRate));
+        return float.IsFinite(v) ? MathF.Min(v, ConstructPhysics.MaxSweep) : 0f; // (as the contacts' own reach: a body flung absurdly fast never asks for a planet's worth)
     }
 
     private void GridAdded(Construct c)
@@ -105,7 +119,7 @@ public sealed partial class ConstructWorld
                     continue;
                 }
                 var com = c.WorldCom;
-                var r = c.Radius + GridMargin;
+                var r = c.Radius + GridMargin + StepTravel(c);
                 int x0 = Cell(com.X - r), x1 = Cell(com.X + r), z0 = Cell(com.Z - r), z1 = Cell(com.Z + r);
                 if (x1 - x0 >= MaxCellSpan || z1 - z0 >= MaxCellSpan || !float.IsFinite(com.X + com.Z))
                 {
