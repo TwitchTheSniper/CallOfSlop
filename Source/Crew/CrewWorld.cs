@@ -144,6 +144,7 @@ public sealed class CrewShip
     public readonly short[] Lockers = new short[8]; // suit lockers aboard (GameShipAir.cs CrewLockers): the first LockerCount parts, LockersAll in all
     public int LockerCount, LockersAll, LockerStamp = -1, LockerParts = -1;
     public long LockerNext;
+    public long SortAt; // the tick of its next hands' sort (CrewWorld.Sort)
     public bool FromSetting; // made by its Flight Stabilizer's AI crew setting: it stands down when the setting goes off
     public bool BodiesShort; // the last try for a body found none (logged once)
     public bool AirOff; // an aircraft's autopilot was let go for want of a pilot (GameSandboxAircraft.cs)
@@ -236,7 +237,7 @@ public sealed class CrewShip
         Helm = -1;
         Stamp = PartsSeen = -1;
         LockerStamp = LockerParts = -1;
-        LockerNext = 0;
+        LockerNext = SortAt = 0;
         GraceUntil = 0;
         HelmLost = false;
         AirOff = false;
@@ -466,8 +467,14 @@ public sealed class CrewWorld
         }
         if (SuitAt[m] > 0 || breathable && !battle || !free)
             return SuitChange.None;
+        var st = State[m] == CrewState.Station ? Station[m] : (short)-1;
+        var post = st >= 0 && st < s.StCount && s.StKind[st] is CrewStationKind.Helm or CrewStationKind.Gun or CrewStationKind.Spot;
+        if (breathable && post)
+            return SuitChange.None; // (at battle stations the helm and the guns stay manned: only a vented post sends them for a suit)
         var secs = t.DonSeconds * CrewPeople.TraitTimes(Seed[m], Fac[m], underFire: false) + 2 * lockerMetres * 1.4f / WalkSpeed;
         SuitAt[m] = Tick + Math.Max(1, (long)(secs * World.TickRate));
+        if (st >= 0 && st == s.Helm)
+            s.GraceUntil = Math.Max(s.GraceUntil, SuitAt[m]); // (the helm keeps its last input while its pilot is at the locker)
         return SuitChange.Going;
     }
 
@@ -1625,13 +1632,16 @@ public sealed class CrewWorld
     /// </summary>
     private void Sort(Construct c, CrewShip s, ICrewHost? host)
     {
-        if (s.Goal == CrewGoal.Engage || s.Boarded || s.Prize || s.Act != BoardAct.Hold || (Tick + s.Slot) % SortTicks != 0)
+        if (Tick < s.SortAt)
+            return;
+        s.SortAt = Tick + SortTicks; // (a stamp: a ship isn't thought every tick once there are many: ShipSlice)
+        if (s.Goal == CrewGoal.Engage || s.Boarded || s.Prize || s.Act != BoardAct.Hold)
             return;
         for (var st = 0; st < s.StCount; st++)
         {
             var kind = s.StKind[st];
             var m0 = s.StMember[st];
-            if (CrewPeople.StatFor(kind) < 0 || m0 < 0 || State[m0] != CrewState.Station || Suiting(m0) || s.StPart[st] >= c.PartCount)
+            if (CrewPeople.StatFor(kind) < 0 || m0 < 0 || State[m0] != CrewState.Station || Suiting(m0) || s.StPart[st] >= c.PartCount || SuitAt[m0] > 0)
                 continue;
             var mine = -Fit(m0, kind);
             var to = ConstructRender.PartCentre(c, s.StPart[st]);
@@ -1641,7 +1651,7 @@ public sealed class CrewWorld
                 var m = s.Members[i];
                 var cur = Station[m];
                 var free = State[m] == CrewState.Free || State[m] == CrewState.Station && cur >= 0 && s.StKind[cur] == CrewStationKind.Rest;
-                if (m == m0 || !free || Job[m] is CrewJob.Admiral or CrewJob.Interrogator || !Reaches(s, m, st))
+                if (m == m0 || !free || SuitAt[m] > 0 || Job[m] is CrewJob.Admiral or CrewJob.Interrogator || !Reaches(s, m, st))
                     continue;
                 var d = cur >= 0 ? Vector3.Distance(ConstructRender.PartCentre(c, s.StPart[cur]), to) : 6f;
                 if (d - Fit(m, kind) < mine - SortMargin)

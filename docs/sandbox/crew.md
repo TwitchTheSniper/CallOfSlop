@@ -82,7 +82,8 @@ out of the air and fills again in it; its fill is billed to the ship's air as a 
 back. A crew body wears it (`Player.Eva`, on the roster); a body made for a suited member is suited.
 
 Drilled crews suit up **before** a fight in vacuum: a faction kind with `suitForBattle` (Militia, Mercenaries) goes to battle stations in
-suits when its captain engages.
+suits when its captain engages; the pilot and gunners stay at their posts then (only a vented post sends them). A pilot gone for a suit
+leaves the helm holding its last input until they're back (`GraceUntil`).
 
 Measured with `--design-check FILE --air` (a hand standing in the holed room, the rooms stepped): with two lockers added to New Horizon, the
 hand 6 m from one is in a suit 20 s after, having held their breath 19 s; New Horizon as shipped has no locker, and the hand chokes.

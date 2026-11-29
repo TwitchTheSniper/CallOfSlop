@@ -265,7 +265,7 @@ public sealed partial class Game
     {
         if (s.LockerStamp == c.RebuildStamp && s.LockerParts == c.PartCount && Crew.Tick < s.LockerNext)
             return s.LockersAll;
-        s.LockerNext = Crew.Tick + 10 * World.TickRate; // (a locker shot out doesn't rebuild the body: looked again every 10 s)
+        s.LockerNext = Crew.Tick + (10 + s.Slot % 10) * World.TickRate; // (a locker shot out doesn't rebuild the body: looked again every 10-19 s, ships spread over the seconds)
         s.LockerStamp = c.RebuildStamp;
         s.LockerParts = c.PartCount;
         s.LockerCount = s.LockersAll = 0;
