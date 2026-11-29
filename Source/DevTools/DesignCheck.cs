@@ -71,6 +71,13 @@ public static partial class DesignCheck
                 else
                     Console.WriteLine($"[design] --ops: {line.Trim()} (id {ed.LastId})");
             json = ed.Design.ToJson();
+            // --ops-out FILE: the design after the commands, written as a design file (to build a design from commands headless).
+            var oo = Array.FindIndex(args, a => a.Equals("--ops-out", StringComparison.OrdinalIgnoreCase));
+            if (oo >= 0 && oo + 1 < args.Length)
+            {
+                File.WriteAllText(args[oo + 1], json);
+                Console.WriteLine($"[design] --ops-out: wrote {args[oo + 1]}");
+            }
         }
         var t0 = Stopwatch.GetTimestamp();
         if (DesignParts.Canon(json) is not { } text || DesignParts.Register(text) is not { } hash)

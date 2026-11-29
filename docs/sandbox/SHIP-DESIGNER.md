@@ -239,4 +239,5 @@ thing met inside the room's box is a join, armour or an outside piece). It also 
 from something to the sky (a collar or frame that stands off but covers it is not a fault). Findings are grouped by place (0.6 m),
 named with the elements nearest, and each place is a failure. `--gap-trace "X,Y,Z,DX,DY,DZ;..."` prints what rays meet and
 `--gap-slice "Z X0 X1 Y0 Y1"` the triangles crossing a plane, and `--gap-doors` each room's doorways as its shell takes them, to look into one. `--ops FILE` runs designer commands (one JSON a line)
-on the design first, to check a variant.
+on the design first, to check a variant; `--ops-out OUT.json` writes the design after them (a design built from commands, headless: `addPiece` and
+`placeInside` take world points, so no skin `t` is worked out by hand).
