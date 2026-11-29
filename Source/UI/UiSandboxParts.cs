@@ -567,7 +567,7 @@ public sealed partial class Ui
                 if (_sbNet == null)
                 {
                     SbTabItem("Spawn"u8, SbTab.Spawn);
-                    SbTabItem("Builds"u8, SbTab.Builds);
+                    // (the Builds tab is hidden, Sean 2026-11-29: builds will be reached another way later; SbDrawBuilds and SbTab.Builds stay)
                     SbTabItem("Engine"u8, SbTab.Engine);
                     SbTabItem("Designs"u8, SbTab.Designs);
                 }
