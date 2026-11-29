@@ -74,6 +74,14 @@ beside Interior (which keeps its 3D view), in the page and in the game's editor 
   nothing, or a right or middle drag, pans; the wheel zooms on the pointer; Page Up and Page Down change deck. The cut is the renderer's
   clipping plane, and picking skips what it leaves out. A metre grid (every fifth line brighter) and each room's name and size are drawn
   over it; a room that fails the checks has its label edged red, one not reached from a way aboard amber.
+- **Cutaway (Karl, 2026-11-29).** View: Top or Cutaway. Cutaway tilts the same orthographic camera down at the deck (50 degrees to start,
+  20 to 85) and a middle drag turns and tilts it about the deck (pans and zooms move in the deck's plane). Over a 45 cm stub, what lies
+  within 40 cm in from a cut side of its plan box goes (a shader test on the world point: the game's `ShipDesignerRenderer` `uNearBox`,
+  the page's `nearMaterial`; picking skips it too). Each thing's box and sides (`PlanNearBoxes`, the page's `planNearBoxes`): a room's
+  own sides facing the camera, plus its far sides with another of the deck's rooms within 1 m behind them, so only the deck's back walls
+  stand, a doll's house; the hull, joins, hull and wraparound windows and outside pieces on the deck's box (its rooms together) facing the
+  camera; placed doors and windows between rooms over the stub wherever they are. Interior pieces, ladders, passages, the grid and the
+  person stay whole. `--sd-do "cutaway [YAW PITCH|off]"` sets it.
 - **Interior pieces.** Seats, the interior pieces (`DesignFurnishings`) and room light bars are dragged from the Inside gallery onto a
   room's floor, dragged to move (25 cm snap, a box to turn it off), turned with R (Shift+R by 15 degrees), and deleted and copied as
   anywhere. A piece placed this way keeps its own floor point, `Piece.At` (the file's `"at"`, written only when set), which
@@ -81,10 +89,10 @@ beside Interior (which keeps its 3D view), in the page and in the game's editor 
   spot beside its room so the rest of the model has one. Ops: `placeInside` (kind, room or the room under the point by
   `DesignScene.RoomAt`, size, turn, a world point) and `moveInside` (id, point). A piece dropped on the skin (no `At`) works as before.
 - **Rooms, doors and ladders.** Shift+drag on the deck draws a room of the kind picked on the left; a room is dragged to move it, or by
-  an edge or a corner to size it (Interior's `RoomGrab`, `RoomDraw`). A picked room shows Connectors' ladder, lift, door and window
-  buttons, then its own settings with its walls and interior (Room view's). Placed doors are drawn and dragged along their wall; Ladder and
+  an edge or a corner to size it (Interior's `RoomGrab`, `RoomDraw`). A picked room shows its ladder, lift, door and window buttons
+  (the Connectors tab's, folded into Plan on 2026-11-29: Plan is the one place for them), then its own settings with its walls and interior (Room view's). Placed doors are drawn and dragged along their wall; Ladder and
   Lift on the left place one on the deck. A check's room or interior piece clicked in the checks list keeps the Plan tab.
-- **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME` and `deck N` change tab and deck.
+- **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME`, `deck N` and `cutaway [YAW PITCH|off]` change tab, deck and view.
 
 ## The Ship Designer Console (Sean, 2026-11-28)
 
