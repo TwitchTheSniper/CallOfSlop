@@ -172,6 +172,25 @@ public static class ConstructRackPack
                 return 0;
             }
         }
+        // A Pad Tile pad's column of its kind with room beside it: one more stack on its side (PadGrow).
+        if (TilePad(rd))
+            for (var s = 0; s < st.SlabN; s++)
+            {
+                ref var sl = ref st.Slabs![s];
+                if (sl.Def != d.Id || sl.Lanes >= lanes || !PadGrow(rd, st, s, d))
+                    continue;
+                slab = s;
+                lane = sl.Lanes;
+                if (!dryRun)
+                {
+                    var pw = (int)MathF.Ceiling((Hi(rd, d).X - Lo(rd, d).X) * 1000 - 0.01f);
+                    st.SlabLanes![s * MaxLanes + lane] = 1;
+                    sl.WidMm = (ushort)(sl.WidMm + (int)(GapX * 1000) + pw);
+                    sl.Lanes++;
+                    st.SlabSum++;
+                }
+                return 0;
+            }
         // A new column in the first gap long enough (the columns are kept in order along the rack).
         if (st.SlabN >= MaxSlabs)
             return 4;
@@ -260,9 +279,10 @@ public static class ConstructRackPack
         Hold(rd, out var lo, out var hi);
         int holdW = (int)((hi.X - lo.X) * 1000 + 0.5f), holdL = (int)((hi.Z - lo.Z) * 1000 + 0.5f);
         var pw = (int)MathF.Ceiling((Hi(rd, d).X - Lo(rd, d).X) * 1000 - 0.01f);
-        // (a new column's stacks across cover at most half the pad, one stack of a piece wider than that: the rest of the width is left
-        // for any kind, so a second deck of the same kind that may never come doesn't keep a whole row of the pad from a hull piece)
-        lanesFit = Math.Clamp((holdW / 2 + (int)(GapX * 1000)) / Math.Max(1, pw + (int)(GapX * 1000)), 1, lanesFit);
+        // (a new column is one stack wide, and grows a stack at a time on its side as its kind's later pieces come, PadGrow: Sean,
+        // 2026-11-29, a 0.58 m hull panel's column booked 16 stacks, half the 20 m pad, for one piece, so two panels and a deck read
+        // "full" and the next panel waited in its oven's tunnel with most of the pad bare. Before that it booked the whole width.)
+        lanesFit = 1;
         var n = st.SlabN;
         var feet = _feet ??= new Foot[MaxSlabs + 1];
         for (var s = 0; s < n; s++)
@@ -405,6 +425,31 @@ public static class ConstructRackPack
             }
         }
         return found;
+    }
+
+    /// <summary>
+    /// May column <paramref name="s"/> of a Pad Tile pad take one more stack of <paramref name="d"/> on its +x side: inside the hold, and
+    /// clear of every other column along its length (<see cref="GapX"/>/<see cref="GapZ"/> apart)? Allocates nothing.
+    /// </summary>
+    private static bool PadGrow(ConstructPartDef rd, CStore st, int s, ConstructPartDef d)
+    {
+        Hold(rd, out var lo, out var hi);
+        int holdW = (int)((hi.X - lo.X) * 1000 + 0.5f), gx = (int)(GapX * 1000), gz = (int)(GapZ * 1000);
+        var pw = (int)MathF.Ceiling((Hi(rd, d).X - Lo(rd, d).X) * 1000 - 0.01f);
+        ref var sl = ref st.Slabs![s];
+        int x0 = sl.X0Mm + sl.WidMm + gx, x1 = x0 + pw, z0 = sl.Z0Mm, z1 = z0 + sl.LenMm;
+        if (sl.WidMm == 0 || x1 > holdW || x1 > ushort.MaxValue)
+            return false; // (a centred column, a lone piece wider than the pad, or no room to its side)
+        for (var k = 0; k < st.SlabN; k++)
+        {
+            if (k == s)
+                continue;
+            ref var o = ref st.Slabs[k];
+            int ox0 = o.X0Mm, ox1 = o.X0Mm + Math.Max(1, (int)o.WidMm), oz0 = o.Z0Mm, oz1 = o.Z0Mm + o.LenMm;
+            if (oz0 < z1 + gz && z0 < oz1 + gz && ox0 < x1 + gx && x0 < ox1 + gx)
+                return false;
+        }
+        return true;
     }
 
     /// <summary>A pad's columns in order again (near end, then across) after they were laid out afresh, their stacks with them.</summary>
