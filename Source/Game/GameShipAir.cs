@@ -93,7 +93,14 @@ public sealed partial class Game
                     ShipAir.Fill(Constructs, c, (int)ShipAir.RefillPerSecond);
                 continue;
             }
-            c.AirOwed += c.AirCount * ShipAir.PerPersonMinute / 60f;
+            c.AirOwed += (c.AirCount * ShipAir.PerPersonMinute - c.AirMade) / 60f; // (less what its gardens make: AirPart.Garden)
+            if (c.AirOwed <= -1)
+            {
+                var made = (int)-c.AirOwed;
+                var put = ShipAir.Fill(Constructs, c, made);
+                c.AirOwed = put < made ? 0 : c.AirOwed + made; // (the stock full: what the plants make beyond it is lost, not banked)
+                continue;
+            }
             if (c.AirOwed < 1)
                 continue;
             var take = (int)c.AirOwed;
@@ -128,7 +135,9 @@ public sealed partial class Game
         if (c.Parts[part].Broken)
             return $"the {d.Name} is wrecked";
         ShipAir.Survey(c, now: true);
-        var own = $"{d.Name}: {Math.Min(c.Parts[part].Rounds, d.AirHolds) * 100 / Math.Max(1, (int)d.AirHolds)}% ({c.Parts[part].Rounds * ShipAir.Kg:0.#} of {d.AirHolds * ShipAir.Kg:0} kg)";
+        var own = d.Air == AirPart.Garden
+            ? $"{d.Name}: its plants make {d.AirMakes / ShipAir.PerPersonMinute:0.0#} of a person's air{(c.AirWorks ? "" : ", but there is no working Life Support Unit to carry it")}"
+            : $"{d.Name}: {Math.Min(c.Parts[part].Rounds, d.AirHolds) * 100 / Math.Max(1, (int)d.AirHolds)}% ({c.Parts[part].Rounds * ShipAir.Kg:0.#} of {d.AirHolds * ShipAir.Kg:0} kg)";
         SandboxHands.Notices.Add((p.Id, $"{own}. {ShipAir.Line(c)}"));
         return null;
     }
@@ -159,7 +168,7 @@ public sealed partial class Game
             if (Crew.Ships[k] is not { } s || Constructs.Get(s.Body) is not { RoomAir: not null } c)
                 continue;
             var air = ShipAir.AirBody(Constructs, c);
-            if (air == null && c.AirIdx.Length == 0)
+            if (air == null && !ShipAir.UnitFitted(c))
                 continue; // (a ship with no Life Support Unit fitted at all: its crew come for it, suited; one whose unit is wrecked chokes)
             var works = air != null; // (AirBody: its unit works; the rooms keep their air with the stock gone)
             var lockers = CrewLockers(c, s);

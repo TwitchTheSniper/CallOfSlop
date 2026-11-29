@@ -1,4 +1,5 @@
 using System.Numerics;
+using CallOfSlop.ShipDesigner;
 using Brutal.OpenGlApi;
 using static Brutal.OpenGlApi.OpenGl;
 
@@ -43,7 +44,7 @@ public sealed unsafe partial class Renderer
         public bool Ready; // (all of it sent: drawn)
     }
 
-    private int _dShipM = -1, _dShipQ = -1, _dShipN = -1, _dShipR = -1, _dGlow = -1, _dHeatP = -1, _dHeatN = -1, _dHeatF = -1, _dWear = -1, _ddWear = -1;
+    private int _dShipM = -1, _dShipQ = -1, _dShipN = -1, _dShipR = -1, _dGlow = -1, _dHeatP = -1, _dHeatN = -1, _dHeatF = -1, _dWear = -1, _ddWear = -1, _dAnimT = -1, _ddAnimT = -1;
     private Vector3 _shipHeatP, _shipHeatN, _shipFlow;
     private CladWear _shipWear;
 
@@ -80,6 +81,23 @@ public sealed unsafe partial class Renderer
             int face = c / 15;
             return uWear[face] * 16.0 > float(c - face * 15 + 1);
         }
+        """;
+    /// <summary>
+    /// GLSL shared by both design programs: a moving vertex (DesignParts.AnimAlpha: hydroponics' leaves, water, bubbles and drips) moved
+    /// and tinted by the designer's own <see cref="DesignAnim.Glsl"/>, alike in both passes (the depth pass tests equal).
+    /// </summary>
+    private const string AnimGlsl = """
+        uniform float uAnimT; // DesignAnim.Time
+        """ + DesignAnim.Glsl + """
+        float AnimKind(float ga)
+        {
+            if (ga < 21.5 || ga > 35.5)
+                return 0.0;
+            return float((int(ga + 0.5) - 20) / 2);
+        }
+        float AnimZup(float ga) { return float((int(ga + 0.5) - 20) % 2); }
+        vec3 AnimPos(vec3 p, float ga) { float k = AnimKind(ga); return k > 0.5 ? DesignAnimMove(p, k, AnimZup(ga), uAnimT) : p; }
+        vec3 AnimCol(vec3 c, vec3 p, float ga) { return DesignAnimTint(c, p, AnimKind(ga), AnimZup(ga), uAnimT); }
         """;
     private Vector3[]? _shipGlow;
     private static readonly Vector3[] GlowOnes = [.. Enumerable.Repeat(Vector3.One, DesignParts.MaxLightGroups + 1)];
@@ -305,6 +323,7 @@ public sealed unsafe partial class Renderer
             _designDepth.Use();
             var vp = _viewProjRel;
             Native.glUniformMatrix4fv(_ddViewProj, 1, false, &vp.M11);
+            Native.glUniform1f(_ddAnimT, DesignAnim.Time(ConstructRender.Now));
             Native.glColorMask(false, false, false, false);
             for (var i = 0; i < n; i++)
             {
@@ -320,6 +339,7 @@ public sealed unsafe partial class Renderer
             Native.glColorMask(true, true, true, true);
         }
         MergedUniforms(_designProgram, in _dLoc);
+        Native.glUniform1f(_dAnimT, DesignAnim.Time(ConstructRender.Now));
         ShipGridGpu? bound = null;
         var gridOn = -1; // (the grid uniforms as last set: -1 none yet, 0 off, 1 on)
         Vector3[]? glow = null;
@@ -390,10 +410,10 @@ public sealed unsafe partial class Renderer
             uniform mat4 uViewProj;
             uniform mat4 uBody;
             invariant gl_Position;
-            """ + StrippedGlsl + """
+            """ + StrippedGlsl + AnimGlsl + """
             void main()
             {
-                vec4 w = uBody * vec4(aPos, 1.0);
+                vec4 w = uBody * vec4(AnimPos(aPos, aCol.a * 255.0), 1.0);
                 gl_Position = Stripped(aCol.a * 255.0) ? vec4(2.0, 2.0, 2.0, 1.0) : uViewProj * w; // (a stripped plate: off the screen, as in the lit pass)
             }
             """;
@@ -425,6 +445,8 @@ public sealed unsafe partial class Renderer
                 _ddBody = Native.glGetUniformLocation(program, p);
             fixed (byte* p = "uWear\0"u8)
                 _ddWear = Native.glGetUniformLocation(program, p);
+            fixed (byte* p = "uAnimT\0"u8)
+                _ddAnimT = Native.glGetUniformLocation(program, p);
             _designDepth = program;
         }
         catch (Exception ex)
@@ -453,7 +475,7 @@ public sealed unsafe partial class Renderer
                 uniform vec3 uHeatP;    // the reentry heat of the body's +X, +Y, +Z faces (K: ReentryHeat.cs)
                 uniform vec3 uHeatN;    // ...and of its -X, -Y, -Z faces
                 out float vHeatK;
-                """ + StrippedGlsl + """
+                """ + StrippedGlsl + AnimGlsl + """
                 out vec3 vWorld;
                 out vec3 vRel;
                 out vec3 vNormal;
@@ -469,7 +491,8 @@ public sealed unsafe partial class Renderer
                 invariant gl_Position; // (the depth pass below works it out the same, to the bit: DrawDesign)
                 void main()
                 {
-                    vec4 w = uBody * vec4(aPos, 1.0);
+                    float ga = aCol.a * 255.0;
+                    vec4 w = uBody * vec4(AnimPos(aPos, ga), 1.0); // (a moving run: DesignAnim, as the depth pass moves it)
                     vRel = w.xyz;
                     vWorld = w.xyz + uOrigin;
                     vec3 n = mat3(uBody) * aNormal;
@@ -482,11 +505,10 @@ public sealed unsafe partial class Renderer
                     vBody = aPos;
                     vBodyN = aNormal;
                     vUpL = vec3(uBody[0].y, uBody[1].y, uBody[2].y);
-                    float ga = aCol.a * 255.0;
                     bool skin = ga > 190.5 && ga < 191.5 || ga > 99.5 && ga < 189.5; // (the hull's skin (ConstructRenderDesign.SkinAlpha) and cladding (CladAlpha), drawn opaque)
                     vec3 np = max(aNormal, vec3(0.0)), nn = max(-aNormal, vec3(0.0));
                     vHeatK = skin ? dot(np * np, uHeatP) + dot(nn * nn, uHeatN) : 0.0; // (a face's share of each side by its normal)
-                    vec4 base = skin ? vec4(aCol.rgb, 1.0) : aCol;
+                    vec4 base = skin ? vec4(aCol.rgb, 1.0) : AnimKind(ga) > 0.5 ? vec4(AnimCol(aCol.rgb, aPos, ga), 1.0) : aCol;
                     bool glow = ga > 191.5 && ga < 254.5; // (a lamp's face, DesignParts.GlowAlpha less its switch's group: unlit and bright, marked for the bloom as the merged boxes' glow is)
                     vec3 gl = glow ? uGlow[int(254.5 - ga)] : vec3(1.0);
                     bool lit = glow && max(gl.r, max(gl.g, gl.b)) > 0.02; // (its room's switch off: a pale diffuser, lit as any surface)
@@ -504,6 +526,7 @@ public sealed unsafe partial class Renderer
             }
             (_dShipM, _dShipQ, _dShipN, _dShipR) = (Loc("uShipM\0"u8), Loc("uShipQ\0"u8), Loc("uShipN\0"u8), Loc("uShipR\0"u8));
             _dGlow = Loc("uGlow\0"u8);
+            _dAnimT = Loc("uAnimT\0"u8);
             (_dHeatP, _dHeatN, _dHeatF, _dWear) = (Loc("uHeatP\0"u8), Loc("uHeatN\0"u8), Loc("uHeatF\0"u8), Loc("uWear\0"u8));
             Native.glUniform1i(Loc("uShipI\0"u8), ShipUnitI);
             Native.glUniform1i(Loc("uShipA\0"u8), ShipUnitA);
@@ -599,6 +622,7 @@ public sealed unsafe partial class Renderer
             var vp = _viewProjRel;
             Native.glUniformMatrix4fv(_ddViewProj, 1, false, &vp.M11);
             Native.glUniformMatrix4fv(_ddBody, 1, false, &f.M11);
+            Native.glUniform1f(_ddAnimT, DesignAnim.Time(ConstructRender.Now));
             if (_ddWear >= 0)
                 fixed (CladWear* cw = &_shipWear)
                     Native.glUniform1fv(_ddWear, 6, (float*)cw);
@@ -608,6 +632,7 @@ public sealed unsafe partial class Renderer
         }
         MergedUniforms(_designProgram, in _dLoc);
         Native.glUniformMatrix4fv(_dLoc.Body, 1, false, &f.M11);
+        Native.glUniform1f(_dAnimT, DesignAnim.Time(ConstructRender.Now));
         if (_shipGrid is { } sg)
         {
             var sm = _shipM;

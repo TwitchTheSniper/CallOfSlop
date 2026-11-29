@@ -933,6 +933,7 @@ public sealed partial class ConstructPartDef
     public EvaPart Eva; // spacewalk gear ("eva"): a suit locker, an MMU dock or the MMU itself (GameSandboxEva.cs)
     public AirPart Air; // ship air ("air"): a Life Support Unit or an Oxygen Tank (ShipAir.cs)
     public ushort AirHolds; // ...the air it holds full, in units of ShipAir.Kg (kept in CPart.Rounds)
+    public float AirMakes; // ...a garden's (AirPart.Garden): the oxygen its plants make a minute, in units of ShipAir.Kg
     public float LaunchSpeed, LaunchReach; // a launch rail's speed off it over the deck (0: its accel runs to the end of the rail), and how far past its ends an arrestor catches
     public float LaunchWidth, LaunchHeight, LaunchAccel, LaunchMaxMass = float.MaxValue; // a catapult or arrestor ("launch"): its zone over its top, m/s2, the heaviest body it takes
     public float JumpRange, JumpCharge, JumpEnergy; // a jump drive ("jump"): its reach (light-years), seconds to charge, kJ a tonne of ship a light-year
