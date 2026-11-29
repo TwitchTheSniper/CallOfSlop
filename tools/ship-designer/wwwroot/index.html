@@ -1620,7 +1620,7 @@ function hover(ev) {
   if (mode === "hull" && conn && conn.step !== "set") renderer.domElement.style.cursor = "crosshair";
   else if (mode === "hull" && hits.some(h => h.object.userData.type === "station")) renderer.domElement.style.cursor = "ew-resize";
   else if (mode === "pieces" && hits[0]?.object.userData.type === "piece") renderer.domElement.style.cursor = "grab";
-  else if (mode === "plan" && hits.some(h => h.object.userData.type === "door")) { renderer.domElement.style.cursor = "grab"; $("tip").textContent = "Click to pick the door; drag it along the wall."; }
+  else if (mode === "plan" && !doorFrom && !placingRiser && hits.some(h => h.object.userData.type === "door")) { renderer.domElement.style.cursor = "grab"; $("tip").textContent = "Click to pick the door; drag it along the wall."; }
   else if (mode === "plan" && hits.some(h => ["riser", "room", "piece"].includes(h.object.userData.type))) renderer.domElement.style.cursor = "pointer";
   else if (mode === "interior" && hits.some(h => h.object.userData.type === "room")) {
     const hit = hits.find(h => h.object.userData.type === "room"), r = S.rooms.find(x => x.id === hit.object.userData.id);

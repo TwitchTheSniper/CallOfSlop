@@ -1021,7 +1021,7 @@ public sealed partial class Ui
             _sdCursor = ImGuiMouseCursor.ResizeEW;
         else if (_sdMode == "pieces" && hits.FirstOrDefault().O?.Pick?.Type == "piece")
             _sdCursor = ImGuiMouseCursor.Hand;
-        else if (Plan && hits.Any(h => h.O.Pick?.Type == "door"))
+        else if (Plan && _doorFrom == 0 && _placingRiser == null && hits.Any(h => h.O.Pick?.Type == "door")) // (not over a placing tool's own tip)
         {
             _sdCursor = ImGuiMouseCursor.Hand;
             _sdTip = "Click to pick the door; drag it along the wall.";
