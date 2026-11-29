@@ -502,7 +502,7 @@ public static unsafe partial class Program
         if (args.Any(a => a.Equals("--cpu-light-bake", StringComparison.OrdinalIgnoreCase)))
             ShipLightGpu.Off = true; // ship designs' light baked by the CPU's tracer, not the GPU's (ShipLightGpu.cs; a before picture or timing)
         if (args.SkipWhile(a => !a.Equals("--light-bake-budget", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } lbb && float.TryParse(lbb, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lbbMs) && lbbMs > 0)
-            ShipLightGpu.BudgetMs = lbbMs; // the GPU time a frame's ship light bake may take (ms, default 2: a software renderer's slow frames need more)
+            ShipLightGpu.BudgetMs = lbbMs; // the GPU time a frame's ship light bake may take (ms, default 6: a software renderer's slow frames need more)
         if (args.Any(a => a.Equals("--no-lamp-shadows", StringComparison.OrdinalIgnoreCase)))
             LampShadows.ForcedOff = true; // lamps shine through walls whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-lamp-beams", StringComparison.OrdinalIgnoreCase)))
