@@ -336,7 +336,8 @@ public static partial class DesignFurnishings
         m.Box(-X, 0.004, -Z, -X + 0.03, 2.0, Z, "#e6e9e8"); // its white sides and back, to throw the light back
         m.Box(X - 0.03, 0.004, -Z, X, 2.0, Z, "#e6e9e8");
         m.Box(-X + 0.026, 0.004, -Z, X - 0.026, 2.0, -Z + 0.02, "#dfe3e2");
-        m.Box(-X + 0.026, 1.97, -Z + 0.016, X - 0.026, 2.0, Z, "#e6e9e8");
+        m.Box(-X + 0.026, 1.97, -Z + 0.016, X - 0.026, 2.0, -Z + 0.06, Galv); // (its top rails, open over the top shelf's lamps)
+        m.Box(-X + 0.026, 1.97, Z - 0.05, X - 0.026, 2.0, Z - 0.01, Galv);
         for (var s = 0; s < 4; s++)
         {
             var y = 0.12 + s * 0.46;
@@ -345,7 +346,7 @@ public static partial class DesignFurnishings
             var top = y + 0.42;
             foreach (var z in new[] { -0.15, 0.1 })
             {
-                m.Box(-X + 0.05, top, z - 0.02, X - 0.05, top + 0.02, z + 0.02, Housing);
+                m.Box(-X + 0.026, top, z - 0.02, X - 0.026, top + 0.02, z + 0.02, Housing); // (from side to side)
                 Lit(m, -X + 0.07, top - 0.006, z - 0.012, X - 0.07, top + 0.004, z + 0.012, Pink);
             }
             // Two seedling trays, their cells in rows, a seedling's two first leaves in each.

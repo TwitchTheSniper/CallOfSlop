@@ -211,6 +211,15 @@ is in `DesignParts.cs` (the bill of materials):
   its description. They share the seat's socket and placing (`DesignSeats.PlaceOf`): a free-standing one stands on its room's
   floor at the point nearest the drop, a wall one backs onto the nearest wall, facing in. In the game each is solid structure
   for now (no function yet), but the Life support unit, Oxygen tanks and Suit locker, which are the game's parts (2026-11-29).
+- **Hydroponics and moving runs** (Karl, 2026-11-29: "animated hydroponics setups", a long-haul ship's oxygen garden as the mood):
+  the Inside gallery's Hydroponics group (`DesignFurnishings.Hydroponics.cs`) holds an NFT rack, an aeroponic tower, a tomato bench,
+  an algae bioreactor, a propagation rack and the nutrient station, and a Hydroponics room kind. What moves in them is a moving run
+  (`DesignMesh.Animated`, `Anims`): leaves sway, water ripples, bubbles climb the algae tubes (four phases, so neighbours differ) and
+  drops run down feed lines. A run is still geometry, moved by a vertex shader from one GLSL, `DesignAnim.Glsl`, in all three
+  renderers: the page (its `anim` meshes, a three.js material patched by `animMaterial`, the GLSL from `Api.AnimGlsl`), the in-game
+  designer (`ShipDesignerRenderer`'s `uAnim`) and the game's design shader (a vertex's alpha `DesignParts.AnimAlpha` + kind x 2 + 1
+  on a stacked design, moved alike in the depth pass, which tests equal). It works on the vertex's place in the design's frame, so the
+  same piece moves the same everywhere; shadows and the light bake see it still. In game the plants make oxygen (EVA.md "Gardens").
 - **Pressurised rooms** (2026-11-29): each room, room group and passage holds its own air in game; every doorway gets a sliding
   door there, gangway and ladder sockets get one too, and windows shatter. [PRESSURE.md](PRESSURE.md); check a design with
   `--design-check NAME --air`. The checks warn when one is taller than its room or won't fit its floor. The Pieces palette is a

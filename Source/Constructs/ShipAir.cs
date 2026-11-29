@@ -189,7 +189,7 @@ public static class ShipAir
         var share = c.AirMax > 0 ? c.AirUnits * 100 / c.AirMax : 0;
         var aboard = Math.Max(1, (int)c.AirAboard);
         var gardens = c.AirMade > 0 ? $", the gardens make {c.AirMade / PerPersonMinute:0.0#} people's air" : "";
-        if (c.AirMade >= aboard * PerPersonMinute && c.AirAboard > 0)
+        if (c.AirMade >= aboard * PerPersonMinute)
             return $"Ship air {share}% ({c.AirUnits * Kg:0.#} kg), kept up by the gardens for {aboard} aboard{gardens}";
         return $"Ship air {share}% ({c.AirUnits * Kg:0.#} kg), {Lasts(c.AirUnits, aboard, c.AirMade)} for {aboard} aboard{gardens}";
     }
