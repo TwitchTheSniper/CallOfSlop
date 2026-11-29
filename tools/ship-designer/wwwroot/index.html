@@ -1763,8 +1763,8 @@ function leftPanel() {
       return;
     }
     // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
-    if (deckBody && deckBody !== S.hulls[0].id) {
-      const fb = S.hulls.find(h => h.id === deckBody);
+    const fb = deckBody && deckBody !== S.hulls[0].id ? S.hulls.find(h => h.id === deckBody) : null;
+    if (fb) {
       L.append(el("div", { class: "sec" }, el("h2", {}, `Fill ${fb.name}`),
         el("button", { onclick: () => { const a = cmd({ op: "fillHull", hull: fb.id, deck, kind: roomKind, mirror: fillMirror }); if (a.error) { toast(a.error); return; }
           const r = S.rooms.find(r => r.id === a.id); if (r) deck = r.deck; toast(`${fb.name} filled with a ${roomKind}${fillMirror ? ", and its partner too" : ""}. Undo takes it back.`, true); rebuild(); panels(); } }, `Fill with a ${roomKind}`),
