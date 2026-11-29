@@ -297,9 +297,10 @@ public sealed partial class Game : IDisposable
 
         if (StressOn)
             StressNoteFrame(frameDt); // (ZombiesCrowdStress.cs)
-        _accumulator += frameDt;
+        var timeScale = TimeScale; // creative Sandbox's game speed: more whole ticks, never a bigger one (GameTimeScale.cs)
+        _accumulator += frameDt * timeScale;
         var steps = 0;
-        while (_accumulator >= World.TickDt && steps++ < 8)
+        while (_accumulator >= World.TickDt && steps++ < 8 * timeScale)
         {
             _accumulator -= World.TickDt;
             if (IsServer)
@@ -319,6 +320,8 @@ public sealed partial class Game : IDisposable
         }
         if (_accumulator > World.TickDt)
             _accumulator = 0;
+        if (IsServer)
+            TimeScaleCount(now, Math.Min(steps, 8 * timeScale));
         _alpha = (float)(_accumulator / World.TickDt);
 
         AllocProfile.Mark("frame after ticks");
