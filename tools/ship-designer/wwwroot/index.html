@@ -417,6 +417,7 @@ function rebuild() {
     drawRooms(new Set(S.roomView));
     drawPassages(new Set(S.roomView));
     if (view.person) drawPerson();
+    drawHandles();
     applyCut(true);
     dropUnused();
     gizmo.detach();
@@ -479,6 +480,7 @@ function rebuild() {
   if (view.links && mode !== "hull") drawLinks();
   if (inside()) drawDeckPlane();
   if (view.person) drawPerson();
+  drawHandles();
   dropUnused();
   placeGizmo();
 }
@@ -555,7 +557,7 @@ function applyCut(all = false) {
   if (!all && cut === applyCut.was) return;
   applyCut.was = cut;
   world.traverse(o => {
-    if (!o.material) return;
+    if (!o.material || o.userData.group) return; // (a room's handles stay whole above the cut)
     for (const m of [].concat(o.material)) {
       if (m.userData.side0 === undefined) m.userData.side0 = m.side;
       m.clippingPlanes = cut ? [cutPlane] : null;
@@ -1076,6 +1078,15 @@ renderer.domElement.addEventListener("pointerdown", ev => {
     const hw = hits.find(h => ["hullwin", "room", "piece"].includes(h.object.userData.type));
     if (hw?.object.userData.type === "hullwin" && !placingRiser && !mergeFrom) { select("hullwin", hw.object.userData.id); return; }
   }
+  if (mode === "interior" && handlesOn()) {
+    const g = handleAt(ev), rm = g && S.rooms.find(r => r.id === sel.id);
+    if (g && rm) {
+      const h = g.userData.handle;
+      drag = { what: "handle", id: rm.id, kind: h.kind, at: new THREE.Vector3(...h.at), dir: new THREE.Vector3(...h.dir), from: { x0: rm.x0, x1: rm.x1, z0: rm.z0, z1: rm.z1, height: rm.height }, x0: ev.clientX, y0: ev.clientY, moved: false };
+      drag.t0 = alongHandle(ev, drag.at, drag.dir) ?? 0;
+      controls.enabled = false; dragFirst = true; return;
+    }
+  }
   if (mode === "interior") {
     const rz = hits.find(h => ["riser", "passage"].includes(h.object.userData.type));
     if (rz && rz === hits.find(h => ["riser", "passage", "room"].includes(h.object.userData.type))) { select(rz.object.userData.type, rz.object.userData.id); return; }
@@ -1136,6 +1147,13 @@ window.addEventListener("pointermove", ev => {
     const dx = B[0] - A[0], dz = B[1] - A[1], L2 = dx * dx + dz * dz;
     const t = L2 < 1e-6 ? 0.5 : Math.min(1, Math.max(0, ((P[0] - A[0]) * dx + (P[1] - A[1]) * dz) / L2));
     dragCmd({ op: "setDoor", light: true, id: drag.id, t: Math.round(t * 100) / 100 });
+  } else if (drag.what === "handle") {
+    const t = alongHandle(ev, drag.at, drag.dir); if (t === null) return;
+    const f = drag.from, d = Math.round((t - drag.t0) * 4) / 4;
+    if (d === drag.last) return; drag.last = d;
+    dragCmd({ op: "dragRoom", light: true, id: drag.id, handle: drag.kind, d, ...f });
+    const sz = drag.kind === "top" ? `${fmt(Math.max(2.2, f.height + d))} m high` : drag.kind[0] === "m" ? `moved ${fmt(d)} m` : drag.kind[0] === "x" ? `${fmt(Math.max(1, f.x1 - f.x0 + d))} m across` : `${fmt(Math.max(1, f.z1 - f.z0 + d))} m long`;
+    $("tip").textContent = sz;
   } else if (drag.what === "roomTop") {
     // The point on the up line through the grabbed spot nearest the pointer's ray.
     const ray = rayAt(ev), up = S.stacked ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
@@ -1163,7 +1181,7 @@ window.addEventListener("pointerup", ev => {
       const x0 = Math.min(d.start.x, d.end.x), x1 = Math.max(d.start.x, d.end.x), z0 = Math.min(d.start.z, d.end.z), z1 = Math.max(d.start.z, d.end.z);
       if (x1 - x0 >= 0.9 && z1 - z0 >= 0.9) { const a = cmd({ op: "addRoom", deck, kind: roomKind, x0, x1, z0, z1 }); if (!a.error) select("room", a.id); }
     }
-  } else { flush(); if (d.what === "piece" || d.what === "room") take(api.Scene()); }
+  } else { flush(); if (d.what === "piece" || d.what === "room" || d.what === "handle") take(api.Scene()); }
   $("tip").textContent = tips[mode];
 });
 
@@ -1241,6 +1259,61 @@ function edgesNear(r, at, hit) {
   const e = { x0: at.x - X0 < mx, x1: X1 - at.x < mx, z0: at.z - Z0 < mz, z1: Z1 - at.z < mz };
   e.any = e.x0 || e.x1 || e.z0 || e.z1; return e;
 }
+// A picked room's handles (Karl, 2026-11-28; DesignHandles.cs, which the game's editor shares): a block on each wall and on its top
+// sizes it along that axis, the far side staying put; two arrows on its top move it across or along the ship. Drawn over everything.
+let handleObjs = [], handleHover = null;
+const handleCol = [0xff3653, 0x2c8fff, 0x8adb00]; // across, along, up: the hull arrows' colours
+const handlesOn = () => S && mode === "interior" && sel.kind === "room" && !mounting && !mergeFrom && !linking && !placingRiser;
+function drawHandles() {
+  handleObjs = []; handleHover = null;
+  if (!handlesOn()) return;
+  for (const h of JSON.parse(api.Handles(sel.id))) {
+    const mat = new THREE.MeshBasicMaterial({ color: handleCol[h.axis], depthTest: false, depthWrite: false, transparent: true, opacity: 0.95 });
+    const g = new THREE.Group(), move = h.kind[0] === "m";
+    if (move) {
+      // An arrow: a shaft and a cone, pointing along the axis, with a cone back the other way so it reads as both ways.
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.6, 8), mat); g.add(shaft);
+      for (const s of [1, -1]) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.36, 12), mat); c.position.y = s * 0.95; if (s < 0) c.rotation.z = Math.PI; g.add(c); }
+    } else {
+      const k = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), mat); g.add(k);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), mat); stem.position.y = -0.25; g.add(stem);
+      g.children[0].position.y = 0.05;
+    }
+    const dir = new THREE.Vector3(...h.dir);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    g.position.set(...h.at);
+    g.userData = { handle: h, mat, base: handleCol[h.axis] };
+    g.renderOrder = 10; g.traverse(o => { o.renderOrder = 10; o.userData.group = g; });
+    world.add(g); handleObjs.push(g);
+  }
+  sizeHandles();
+}
+// Kept the same size on screen: scaled by the camera's distance each frame, and a wall's block stood just off its wall.
+const hAt = new THREE.Vector3(), hDir = new THREE.Vector3();
+function sizeHandles() {
+  for (const g of handleObjs) {
+    const h = g.userData.handle, s = Math.max(0.6, camera.position.distanceTo(hAt.set(...h.at)) * 0.045), move = h.kind[0] === "m";
+    g.scale.setScalar(s);
+    g.position.copy(hAt).addScaledVector(hDir.set(...h.dir), move ? 0 : 0.45 * s);
+    if (move) g.position.addScaledVector(hDir.set(0, S.stacked ? 0 : 1, S.stacked ? -1 : 0), 0.2 * s);
+  }
+}
+function handleAt(ev) {
+  if (!handleObjs.length) return null;
+  const hit = cast(ev, handleObjs.flatMap(g => g.children))[0];
+  return hit ? hit.object.userData.group : null;
+}
+function lightHandle(g) {
+  if (handleHover === g) return;
+  if (handleHover) handleHover.userData.mat.color.setHex(handleHover.userData.base);
+  handleHover = g; if (g) g.userData.mat.color.setHex(0xffff40);
+}
+const handleTips = { x0: "Drag to move this wall: the room grows or shrinks across the ship.", x1: "Drag to move this wall: the room grows or shrinks across the ship.", z0: "Drag to move this wall: the room grows or shrinks along the ship.", z1: "Drag to move this wall: the room grows or shrinks along the ship.", top: "Drag up or down to set the room's height.", mx: "Drag to move the room across the ship.", mz: "Drag to move the room along the ship." };
+// How far along a handle's line (through where it was grabbed) the point nearest the pointer's ray is.
+function alongHandle(ev, at, dir) {
+  const r = rayAt(ev), w0 = at.clone().sub(r.origin), b = dir.dot(r.direction), dd = dir.dot(w0), e = r.direction.dot(w0), den = 1 - b * b;
+  return den < 1e-4 ? null : (b * e - dd) / den;
+}
 let preview = null;
 function drawPreview(a, b) {
   clearPreview();
@@ -1257,6 +1330,8 @@ function clearPreview() { if (preview) { scene.remove(preview); preview = null; 
 function hover(ev) {
   if (!S || ev.target !== renderer.domElement) return;
   renderer.domElement.style.cursor = "";
+  const hg = mode === "interior" && handlesOn() ? handleAt(ev) : null; lightHandle(hg);
+  if (hg) { renderer.domElement.style.cursor = "grab"; $("tip").textContent = handleTips[hg.userData.handle.kind]; return; }
   const hits = cast(ev);
   if (mode === "hull" && conn && conn.step !== "set") renderer.domElement.style.cursor = "crosshair";
   else if (mode === "hull" && hits.some(h => h.object.userData.type === "station")) renderer.domElement.style.cursor = "ew-resize";
@@ -1318,7 +1393,7 @@ const tips = {
   hull: "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the left.",
   pieces: "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
   connectors: "Ladders and lifts between decks: pick a room and add one going down or up, or pick Ladder or Lift on the left and click a deck.",
-  interior: "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it.",
+  interior: "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
 };
 let shapePick = "New Horizon beam";
 function shapeIcon(p) {
@@ -2304,7 +2379,7 @@ window.addEventListener("keydown", e => {
 });
 
 window.shipDesigner = { cmd, enterRoomView, exitRoomView, roomView: () => roomView, world, selectStation, select, setMode, camera, controls, timing }; // (for a page test)
-function loop() { requestAnimationFrame(loop); flush(true); mountTick(); controls.update(); renderer.render(scene, camera); }
+function loop() { requestAnimationFrame(loop); flush(true); mountTick(); controls.update(); sizeHandles(); renderer.render(scene, camera); }
 
 try {
   await bootCs();

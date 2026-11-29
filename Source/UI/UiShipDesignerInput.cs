@@ -29,6 +29,9 @@ public sealed partial class Ui
         public (bool Any, bool X0, bool X1, bool Z0, bool Z1) Edges;
         public Vector3 At;
         public Vector3 S0, S1;
+        public string Kind = ""; // a room handle's (UiShipDesignerHandles.cs)
+        public Vector3 Dir;
+        public double T0, Last;
     }
 
     private SdDrag? _drag;
@@ -181,6 +184,7 @@ public sealed partial class Ui
         var inYard = mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y && !_sdFileOpen;
         var free = inYard && !ImGui.IsAnyItemHovered() && !ImGui.IsAnyItemActive();
         GizmoFrame(mouse, free);
+        HandlesHover(mouse, free && _gizmoHover < 0 && _gizmoAxis < 0);
         var wheel = SdWheelFrame(io, mouse); // (the quick wheel holds the mouse while open)
         if (free && _gizmoAxis < 0 && !wheel)
         {
@@ -188,6 +192,8 @@ public sealed partial class Ui
             {
                 if (_gizmoHover >= 0)
                     GizmoGrab(mouse);
+                else if (_rhHover >= 0)
+                    HandleGrab(mouse);
                 else
                 {
                     PointerDown(mouse, io.KeyShift);
@@ -213,6 +219,11 @@ public sealed partial class Ui
                 Hover(mouse);
                 if (_gizmoHover >= 0)
                     _sdCursor = ImGuiMouseCursor.ResizeAll;
+                else if (_rhHover >= 0)
+                {
+                    _sdCursor = ImGuiMouseCursor.Hand;
+                    _sdTip = HandleTip(_rh[_rhHover].Kind);
+                }
             }
             if (_sdCursor != ImGuiMouseCursor.Arrow && !_sdOrbiting && !_sdPanning)
                 ImGui.SetMouseCursor(_sdCursor);
@@ -277,6 +288,7 @@ public sealed partial class Ui
         objs.AddRange(_sdObjs);
         objs.AddRange(_sdPreview);
         objs.AddRange(GizmoObjs());
+        objs.AddRange(HandleObjs());
         ShipYardFrame = new ShipDesignerFrame(min, max, objs, _sdView, _sdProj, _camPos);
         SdWheelDraw();
     }
@@ -877,6 +889,9 @@ public sealed partial class Ui
                 DragCmd(new JsonObject { ["op"] = "setDoor", ["light"] = true, ["id"] = d.Id, ["t"] = Math.Round(t * 100) / 100 });
                 break;
             }
+            case "handle":
+                HandleDragMove(d, m);
+                break;
             case "roomTop":
             {
                 // The point on the up line through the grabbed spot nearest the pointer's ray.
@@ -932,7 +947,7 @@ public sealed partial class Ui
         else
         {
             Flush();
-            if (d.What is "piece" or "room")
+            if (d.What is "piece" or "room" or "handle")
                 Take(_sd!.Scene());
         }
         _sdTip = SdTips[_sdMode];

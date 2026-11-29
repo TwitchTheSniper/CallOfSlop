@@ -34,6 +34,10 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
   that share 0.9 m of wall get a door (with the Interior panel's door placement on Manual, only the doors the player places); each socket must be within its reach of a room of the kind it needs (a cargo hatch a
   Hold, a boarding hatch a room on the lowest deck over it); every room must be reachable from a way aboard.
 - `DesignEditor`: every edit as a JSON command with undo (a drag's commands after its first merge into one step).
+- `DesignHandles` (Karl, 2026-11-28): a picked room's handles in the Interior tab, a block on each wall and its top (size it along
+  that axis, the far side kept) and two arrows on its top (move it across or along). Where they sit (`ForRoom`, the page's
+  `Api.Handles`) and what a drag does (`Drag`, the `dragRoom` op, from the room as it was grabbed) are shared; the page draws them
+  in `index.html`, the game in `UI/UiShipDesignerHandles.cs`. A run-on end has no handle. Another view of the rooms takes the same.
 - `DesignTemplates`: the New Horizon start (the Zero Day frigate's hull: its ten stations, two decks and a room plan in its rooms' widths), section shapes and
   bodies to add. Shapes are starts only: no ship kit, every point is the player's.
 

@@ -246,6 +246,7 @@ public static unsafe class ShipDesignerRenderer
         Native.glUniform3f(_lEmit, o.Emissive.X, o.Emissive.Y, o.Emissive.Z);
         Native.glUniform3f(_lMode, o.Unlit || g.Lines ? 1 : 0, o.Metal, o.VertexColours ? 1 : 0);
         Native.glUniform3f(_lSurf, o.Rough, o.Coat, o.Env);
+        Native.glUniform1f(_lCut, Cut.HasValue && !o.NoCut ? 1 : 0);
         g.Vao.Bind();
         Native.glDrawArrays(g.Lines ? GL_LINES : GL_TRIANGLES, 0, g.Count);
         PerfCounters.Draw(g.Count);
@@ -293,6 +294,7 @@ public sealed class DesignObj
     public float Alpha = 1, Metal = 0.15f, Rough = 0.7f, Coat, Env;
     public Vector3 Emissive;
     public bool VertexColours, Unlit, Transparent, DepthWrite = true, DepthTest = true, Visible = true;
+    public bool NoCut; // drawn whole through Room view's cutaway (a room's handles)
     public int Order;
     public DesignPick? Pick;
 }
