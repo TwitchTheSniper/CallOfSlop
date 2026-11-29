@@ -5,7 +5,7 @@ using CallOfSlop.ShipDesigner;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--design-check NAME|FILE --gaps [--gap-cm N] [--gap-list N]</c>: holes and poke-throughs in a design's meshes as the game draws them
+/// <c>--design-check NAME|FILE --gaps [--gap-cm N] [--gap-list N] [--gap-trace "X,Y,Z,DX,DY,DZ;..."] [--gap-slice "Z X0 X1 Y0 Y1"]</c>: holes and poke-throughs in a design's meshes as the game draws them
 /// (each element's look, DesignParts), headless, without the drop or the flight. Three checks, on the triangles alone:
 /// <list type="number">
 /// <item><b>Leaks.</b> From points inside every room, 64 rays each: a ray that meets nothing at all (no wall, no skin, no glass) left the ship
@@ -286,48 +286,26 @@ public static partial class DesignCheck
         Console.WriteLine($"[gaps] {all.Tris} triangles from {els.Count} elements, BVH in {Ms(t0):0} ms; a seam's gap over {gap * 100:0.#} cm counts");
 
         var hits = new List<GapHit>();
-        if (Environment.GetEnvironmentVariable("GAPS_ROOM") is { } gr && int.TryParse(gr, out var gri))
+        var sliceAt = run.Args.ToList().IndexOf("--gap-slice");
+        if (sliceAt >= 0 && sliceAt + 1 < run.Args.Length)
         {
-            var chk = DesignScene.Run(d);
-            var sm = DesignScene.RoomShell(d, d.Rooms[gri], chk.Doors, neutral: true);
-            if (Environment.GetEnvironmentVariable("GAPS_CLIP") == "1")
-                DesignScene.ClipToHulls(d, sm, DesignScene.ShellInset, d.Rooms[gri], DesignScene.ShellOver(d.Rooms[gri]));
-            var ts = new TriSet();
-            for (var tr = 0; tr < sm.Tris; tr++)
-                ts.Add(new((float)sm.P[tr * 9], (float)sm.P[tr * 9 + 1], (float)sm.P[tr * 9 + 2]), new((float)sm.P[tr * 9 + 3], (float)sm.P[tr * 9 + 4], (float)sm.P[tr * 9 + 5]), new((float)sm.P[tr * 9 + 6], (float)sm.P[tr * 9 + 7], (float)sm.P[tr * 9 + 8]), 0, false);
-            ts.Build();
-            foreach (var e in els.Where(e => e.Id == $"room{gri}" || e.Id.StartsWith($"room{gri}.", StringComparison.Ordinal)))
-                Console.WriteLine($"[gaps] element {e.Id} {e.Name}: {e.Look.Vertices / 3} tris, origin {F(e.Origin)}, rot {e.Rot}");
-            foreach (var z in new[] { 10.5f, 11f, 11.55f, 12f })
+            // --gap-slice "Z X0 X1 Y0 Y1": the triangles crossing the plane z = Z inside that window, as segments (a seam looked into)
+            var a = run.Args[sliceAt + 1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            for (var t = 0; t < all.Tris; t++)
             {
-                var gt = all.Ray(new Vector3(1.8f, 0.6f, z), -Vector3.UnitY, 5, out var ght, t => !els[all.Owner[t]].Id.StartsWith($"room{gri}", StringComparison.Ordinal));
-                Console.WriteLine($"[gaps] room {gri} game look alone, down at z {z}: {(gt >= 0 ? ght.ToString("0.00") : "none")}");
-                Console.WriteLine($"[gaps] room {gri} shell alone, down at z {z}: {(ts.Ray(new Vector3(1.8f, 0.6f, z), -Vector3.UnitY, 5, out var ht0) >= 0 ? ht0.ToString("0.00") : "none")}; its tris {sm.Tris}");
+                var pts = new List<Vector3>();
+                var vs = new[] { all.A(t), all.B(t), all.C(t) };
+                for (var k = 0; k < 3; k++)
+                {
+                    var (u, w) = (vs[k], vs[(k + 1) % 3]);
+                    if ((u.Z - a[0]) * (w.Z - a[0]) < 0)
+                        pts.Add(Vector3.Lerp(u, w, (a[0] - u.Z) / (w.Z - u.Z)));
+                }
+                if (pts.Count == 2 && pts.Any(q => q.X >= a[1] && q.X <= a[2] && q.Y >= a[3] && q.Y <= a[4]))
+                    Console.WriteLine($"[gaps] slice {els[all.Owner[t]].Id}: ({pts[0].X:0.0000}, {pts[0].Y:0.0000}) - ({pts[1].X:0.0000}, {pts[1].Y:0.0000})");
             }
         }
-        if (Environment.GetEnvironmentVariable("GAPS_VERIFY") == "1")
-        {
-            var rnd = new Random(1);
-            int bad = 0;
-            for (var k = 0; k < 300; k++)
-            {
-                var o = lo + (hi - lo) * new Vector3(rnd.NextSingle(), rnd.NextSingle(), rnd.NextSingle());
-                var dv = k % 3 == 0 ? new[] { Vector3.UnitX, -Vector3.UnitY, Vector3.UnitZ }[k % 9 / 3] : Vector3.Normalize(new Vector3(rnd.NextSingle() - 0.5f, rnd.NextSingle() - 0.5f, rnd.NextSingle() - 0.5f));
-                if (k % 2 == 0) o = new Vector3(MathF.Round(o.X * 4) / 4, MathF.Round(o.Y * 4) / 4, MathF.Round(o.Z * 4) / 4);
-                all.Ray(o, dv, reach, out var bt);
-                var brute = reach;
-                for (var t = 0; t < all.Tris; t++)
-                    if (HitTri(o, dv, all.A(t), all.B(t), all.C(t), out var tt) && tt > 1e-4f && tt < brute)
-                        brute = tt;
-                if (MathF.Abs(brute - bt) > 1e-3f)
-                    bad++;
-            }
-            Console.WriteLine($"[gaps] verify: {bad} of 300 rays differ from brute force");
-        }
-        if (Environment.GetEnvironmentVariable("GAPS_DOORS") == "1")
-            foreach (var q in DesignScene.Run(d).Doors)
-                Console.WriteLine("[gaps] door " + string.Join(", ", q.Select(v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))));
-        // --gap-trace "X,Y,Z DX,DY,DZ": what lies along one ray, every 5 cm, within 10 cm of it (a finding looked into).
+        // --gap-trace "X,Y,Z,DX,DY,DZ;...": what each ray meets first, and what lies along it, every 5 cm, within 10 cm of it (a finding looked into).
         var traceAt = run.Args.ToList().IndexOf("--gap-trace");
         foreach (var one in traceAt >= 0 && traceAt + 1 < run.Args.Length ? run.Args[traceAt + 1].Split(';', StringSplitOptions.RemoveEmptyEntries) : [])
         {
@@ -353,7 +331,7 @@ public static partial class DesignCheck
             for (var y = -1; y <= 1; y++)
                 for (var z = -1; z <= 1; z++)
                     if (x != 0 || y != 0 || z != 0)
-                        chords.Add(Vector3.Normalize(new Vector3(x, y, z)));
+                        chords.Add(Vector3.Normalize(Vector3.Normalize(new Vector3(x, y, z)) + new Vector3(0.031f, 0.017f, 0.023f))); // (tilted off the axes: a ray along a grid line slips through the seam where a wall meets a floor)
         var axes = new[] { Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ };
         int points = 0, tried = 0, rays = 0;
         for (var ri = 0; ri < d.Rooms.Count; ri++)
@@ -377,7 +355,7 @@ public static partial class DesignCheck
                 for (var py = inLo.Y; py <= inHi.Y + 1e-4f; py += Math.Max(step, 1e-3f))
                     for (var pz = inLo.Z; pz <= inHi.Z + 1e-4f; pz += Math.Max(step, 1e-3f))
                     {
-                        var p = new Vector3(px, py, pz);
+                        var p = new Vector3(px, py, pz) + Jitter(px, py, pz); // (off the grid by up to 3 cm, for the same reason)
                         tried++;
                         if (all.Near(p, 0.12f, out _) >= 0)
                             continue; // (in or against something: a piece, a wall)
@@ -559,6 +537,14 @@ public static partial class DesignCheck
             found.Add((dist, all.Owner[t]));
         }
         return found.Count == 0 ? "; nothing within " + r.ToString("0.0") + " m" : "; near " + string.Join(", ", found.Select(f => $"{els[f.E].Name} ({els[f.E].Id}) {f.D * 100:0} cm"));
+    }
+
+    private static Vector3 Jitter(float x, float y, float z)
+    {
+        var h = unchecked((uint)(int)MathF.Round(x * 100) * 73856093u ^ (uint)(int)MathF.Round(y * 100) * 19349663u ^ (uint)(int)MathF.Round(z * 100) * 83492791u); // (the same each run)
+        h ^= h >> 13;
+        h *= 0x5bd1e995u;
+        return new Vector3((h & 255) / 255f - 0.5f, (h >> 8 & 255) / 255f - 0.5f, (h >> 16 & 255) / 255f - 0.5f) * 0.06f;
     }
 
     private static Vector3 ExitOf(Vector3 p, Vector3 dir, Vector3 min, Vector3 max)

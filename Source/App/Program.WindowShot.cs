@@ -6,7 +6,7 @@ using Brutal.OpenGlApi;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--window-shot OUT.png|bmp [--map NAME] [--creative] [--blueprint NAME | --design NAME|FILE] [--at X,Y,Z] [--look-at X,Y,Z | --yaw D --pitch D] [--calm] [--frames N] [--every N] [--do "a; b; ..."] [--size WxH]</c>:
+/// <c>--window-shot OUT.png|bmp [--map NAME] [--creative] [--blueprint NAME | --design NAME|FILE] [--start-wait S] [--at X,Y,Z] [--look-at X,Y,Z | --yaw D --pitch D] [--calm] [--frames N] [--every N] [--do "a; b; ..."] [--size WxH]</c>:
 /// pictures of the real game in its real window, for an agent's own checking (README.md "Testing without playing"). It starts an offline creative
 /// Sandbox world (default map Proving Ground: a big blueprint fits inside its arena) on a throwaway copy of the saves, optionally spawns a blueprint in front of the player through the
 /// parts menu's own call (CActKind.Blueprint), flies the player (noclip) to the camera, runs a short script of actions through the real input

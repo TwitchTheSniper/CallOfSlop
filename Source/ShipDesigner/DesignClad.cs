@@ -2008,11 +2008,21 @@ public static partial class DesignScene
                 if (IsHole(q) && q[va_] - DoorHalf(q) < vb - 0.002 && q[va_] + DoorHalf(q) > va + 0.002)
                     cuts.AddRange([q[0] - DoorHalf(q), q[0] + DoorHalf(q)]);
             cuts.Sort();
+            // A floor's or a ceiling's strip: both its faces reach out to the wall line (3 mm in), closed along its long edges there. Its faces once
+            // stopped where each of the walls' faces did, the room-side one a wall's thickness in, so where a wall was cut away (a doorway
+            // to a box room) a 10 cm slot ran across the threshold into the void below (2026-11-29, --design-check --gaps on Karl's Zero Day).
+            const double fe = 0.003;
+            void Rim(double xa, double xb, double h, double sg)
+            {
+                m.Quad(P(xa, va, h - sg * g), P(xb, vb, h - sg * g), P(xb, vb, h - sg * (g + t)), P(xa, va, h - sg * (g + t)), side, false);
+            }
             void Flat(double fa, double ha, double fb, double hb, double h, double sg, int lane)
             {
                 if (cuts.Count == 0)
                 {
-                    Two(o => (P(fa - o, va, h + sg * o), P(ha + o, va, h + sg * o), P(hb + o, vb, h + sg * o), P(fb - o, vb, h + sg * o)), col, true, lane, i, va, vb);
+                    Two(o => (P(fa + g + fe, va, h + sg * o), P(ha - g - fe, va, h + sg * o), P(hb - g - fe, vb, h + sg * o), P(fb + g + fe, vb, h + sg * o)), col, true, lane, i, va, vb);
+                    Rim(fa + g + fe, fb + g + fe, h, sg);
+                    Rim(ha - g - fe, hb - g - fe, h, sg);
                     return;
                 }
                 for (var c = -1; c < cuts.Count; c++)
@@ -2022,7 +2032,12 @@ public static partial class DesignScene
                     double la = Math.Max(fa, lo), lb = Math.Max(fb, lo), ra = Math.Min(ha, hi), rb = Math.Min(hb, hi);
                     if (ra - la < 0.01 && rb - lb < 0.01)
                         continue;
-                    Two(o => (P(l0 ? la - o : la, va, h + sg * o), P(h0 ? ra + o : ra, va, h + sg * o), P(h0 ? rb + o : rb, vb, h + sg * o), P(l0 ? lb - o : lb, vb, h + sg * o)), col, true);
+                    double xa = l0 ? la + g + fe : la, xb = l0 ? lb + g + fe : lb, ya = h0 ? ra - g - fe : ra, yb = h0 ? rb - g - fe : rb;
+                    Two(o => (P(xa, va, h + sg * o), P(ya, va, h + sg * o), P(yb, vb, h + sg * o), P(xb, vb, h + sg * o)), col, true);
+                    if (l0)
+                        Rim(xa, xb, h, sg);
+                    if (h0)
+                        Rim(ya, yb, h, sg);
                 }
             }
             var (f0, h0_) = Edges(d, r, va, 0);
