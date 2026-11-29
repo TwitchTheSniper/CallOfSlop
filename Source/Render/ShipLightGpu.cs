@@ -40,10 +40,7 @@ public static unsafe class ShipLightGpu
 
     private const int UploadPerFrame = 4 << 20;
     private const int SumsPerBrick = ShipLightBake.Brick * ShipLightBake.Brick * ShipLightBake.Brick * 6;
-    private const int EntryWords = 40;
-
-    /// <summary>The most coarse words a group of lamps run together holds (64 MB).</summary>
-    private const long CoarseCap = 16 << 20;
+    private const int EntryWords = 36;
     private const int StackMax = 60; // (the shader's stack is 64)
 
     /// <summary>Can the trees go to the GPU (each shallow enough for the shader's stack)?</summary>
@@ -68,10 +65,6 @@ public static unsafe class ShipLightGpu
         public int DoorWordCount, EntryWords, ListWords, OldAt; // (OldAt: where the old doors' tree starts in DoorWords, in vec4s)
         public int CoarseWords;
         public readonly List<(int E0, int E1, int[] Bricks, uint[] Map)> Batches = [];
-        // (each batch's lamps in groups whose coarse lattices fit side by side: a group's coarse threads go in one dispatch, then its cells,
-        // so a door's few lamps fill the GPU together instead of one after another; G0 is the batch's first group)
-        public readonly List<(int E0, int E1, uint Coarse, uint Fine)> Groups = [];
-        public readonly List<int> G0 = [];
 
         // (the handshake: the main thread says a batch is in the mapped buffer, the worker that it has taken it; or the job is off)
         public readonly SemaphoreSlim Ready = new(0), Consumed = new(0);
@@ -175,6 +168,7 @@ public static unsafe class ShipLightGpu
             (w[24], w[25], w[26], w[27]) = ((uint)g.NX, (uint)g.NY, (uint)g.NZ, (g.Neg ? 1u : 0u) | (g.Only ? 2u : 0u) | (g.Old && j.Old != null ? 4u : 0u));
             F(w, 28, g.DoorLo);
             F(w, 32, g.DoorHi);
+            j.CoarseWords = Math.Max(j.CoarseWords, g.NX * g.NY * g.NZ);
             at += g.List.Length;
         }
         // The batches: lamps in order while the bricks they touch fit.
@@ -222,31 +216,6 @@ public static unsafe class ShipLightGpu
         Close(j.Lamps.Count);
         ArrayPool<int>.Shared.Return(inBatch);
         ArrayPool<int>.Shared.Return(seen);
-        // The groups: each lamp's coarse lattice after the one before it while they fit, and where its threads start in the group's two dispatches.
-        foreach (var (b0, b1, _, _) in j.Batches)
-        {
-            j.G0.Add(j.Groups.Count);
-            var g0 = b0;
-            long cw = 0;
-            uint nc = 0, nf = 0;
-            for (var e = b0; e < b1; e++)
-            {
-                var g = j.Lamps[e];
-                long words = g.Empty ? 0 : (long)g.NX * g.NY * g.NZ;
-                if (e > g0 && cw + words > CoarseCap)
-                {
-                    j.Groups.Add((g0, e, nc, nf));
-                    (g0, cw, nc, nf) = (e, 0, 0, 0);
-                }
-                var n = g.Empty ? 0u : (uint)g.List.Length;
-                var w = j.Entries.AsSpan(e * EntryWords, EntryWords);
-                (w[36], w[37], w[38], w[39]) = ((uint)cw, nc, nf, 0u);
-                (cw, nc, nf) = (cw + words, nc + n, nf + n * 8);
-                j.CoarseWords = (int)Math.Max(j.CoarseWords, cw);
-            }
-            j.Groups.Add((g0, b1, nc, nf));
-        }
-        j.G0.Add(j.Groups.Count);
 
         void Close(int e1)
         {
@@ -271,7 +240,7 @@ public static unsafe class ShipLightGpu
     private static long _pumpFrame = -1;
     private static bool _tried;
     private static GlCompute? _kernel;
-    private static int _uE0, _uE1, _uFine, _uStart, _uN, _uOrigin, _uCell, _uBricks, _uStill, _uNow, _uOld;
+    private static int _uEntry, _uFine, _uStart, _uN, _uOrigin, _uCell, _uBricks, _uStill, _uNow, _uOld;
     private static Pass? _run;
 
     /// <summary>Where the job running now is: its buffers, what is sent, the batch, the lamp and how far through its threads.</summary>
@@ -283,7 +252,7 @@ public static unsafe class ShipLightGpu
         public long MapSent = -1;
         public long StagingBytes;
         public readonly List<(GlBuffer Buffer, uint[] Data, long Bytes, long Done)> Sends = [];
-        public int Batch = -1, Group, Phase; // (phase 0 coarse, 1 fine)
+        public int Batch = -1, Entry, Phase; // (phase 0 coarse, 1 fine)
         public uint At;
         public bool InBatch, Copying, Waiting, Done;
         public long ListsSent;
@@ -295,16 +264,16 @@ public static unsafe class ShipLightGpu
         public long StartTicks = Stopwatch.GetTimestamp();
     }
 
-    /// <summary>
-    /// The threads (a coarse one counting 8) a frame sends, steered by the timers: up a quarter while a frame's share took no more than
-    /// the budget, down to what the budget would have allowed when it took more, never under <see cref="MinThreads"/>. Not a cost a
-    /// thread: a dispatch takes at least as long as its slowest thread, so a small one costs far more a thread than a big one, and an
-    /// estimate a thread talked down by small dispatches kept them small (Karl's PC: a whole bake after three doors at 2 ms a frame took
-    /// 2,479 frames and 7.9 s of GPU, against 0.3 s unpaced).
-    /// </summary>
-    private static double _frameThreads = 1 << 18;
+    /// <summary>The GPU time one thread took, measured (ns; a guess until the first timer comes back).</summary>
+    private static double _nsPerThread = 20;
 
-    private const double MinThreads = 16384, MaxThreads = 1 << 26;
+    /// <summary>
+    /// The fewest threads (a coarse one counting 8) a frame sends. A dispatch takes at least as long as its slowest thread, so a small
+    /// one costs far more a thread than a full one: with a low floor, a run of costly threads (a door's) talked the estimate up, the
+    /// frames' share went down to the floor, and the small dispatches kept the estimate there (Karl's PC: a whole bake after three doors
+    /// at 2 ms a frame took 2,479 frames and 7.9 s of GPU, against 0.3 s unpaced).
+    /// </summary>
+    private const double MinThreads = 65536;
 
     /// <summary>
     /// Once a frame on the main thread (the context current): runs the job in hand a frame's worth, or takes the next. Leaves no
@@ -388,8 +357,7 @@ public static unsafe class ShipLightGpu
         if (_kernel == null)
             return false;
         var p = _kernel.Program;
-        _uE0 = Loc(p, "uE0"u8);
-        _uE1 = Loc(p, "uE1"u8);
+        _uEntry = Loc(p, "uEntry"u8);
         _uFine = Loc(p, "uFine"u8);
         _uStart = Loc(p, "uStart"u8);
         _uN = Loc(p, "uN"u8);
@@ -573,10 +541,10 @@ public static unsafe class ShipLightGpu
         var bytes = Send(r, UploadPerFrame);
         if (r.Sends[0].Done < r.Sends[0].Bytes || r.Sends[1].Done < r.Sends[1].Bytes || r.Sends[2].Done < r.Sends[2].Bytes)
             return; // (the trees and the lamps first)
-        if (r.Batch < 0 || r.Group >= j.G0[r.Batch + 1] && !r.InBatch)
+        if (r.Batch < 0 || r.Entry >= j.Batches[r.Batch].E1 && !r.InBatch)
         {
             r.Batch++;
-            r.Group = j.G0[r.Batch];
+            r.Entry = j.Batches[r.Batch].E0;
             (r.Phase, r.At, r.MapSent) = (0, 0, 0);
             if (j.Batches[r.Batch].Bricks.Length > 0)
                 Native.glClearNamedBufferSubData(r.Sums, GL_R32F, 0, (nint)((long)j.Batches[r.Batch].Bricks.Length * SumsPerBrick * 4), GL_RED, GL_FLOAT, null);
@@ -595,23 +563,22 @@ public static unsafe class ShipLightGpu
             if (r.MapSent < all)
                 return;
         }
-        // The lamps: as many threads as the frame's GPU time allows, each group's coarse pass then its cells.
-        var budget = _frameThreads;
+        // The lamps: as many threads as the frame's GPU time allows, each lamp's coarse pass then its cells.
+        var budget = Math.Max(MinThreads, BudgetMs * 1e6 / _nsPerThread);
         var timed = false;
         var used = 0.0;
-        var groupEnd = j.G0[r.Batch + 1];
+        var batchEnd = j.Batches[r.Batch].E1;
         _kernel!.Program.Use();
-        while (r.Group < groupEnd && used < budget)
+        while (r.Entry < batchEnd && used < budget)
         {
-            var gr = j.Groups[r.Group];
-            var last = gr.E1 - 1;
-            var off = (long)j.Entries[last * EntryWords + 19];
-            if ((off + j.Lamps[last].List.Length) * 4 > r.ListsSent && r.Sends[3].Done < r.Sends[3].Bytes)
+            var g = j.Lamps[r.Entry];
+            var off = (long)j.Entries[r.Entry * EntryWords + 19];
+            if ((off + g.List.Length) * 4 > r.ListsSent && r.Sends[3].Done < r.Sends[3].Bytes)
                 break; // (its voxels aren't all sent yet: next frame)
-            var n = r.Phase == 0 ? gr.Coarse : gr.Fine;
-            if (n == 0)
+            var n = (uint)(r.Phase == 0 ? g.List.Length : g.List.Length * 8);
+            if (g.Empty || n == 0)
             {
-                (r.Group, r.Phase, r.At) = (r.Group + 1, 0, 0);
+                (r.Entry, r.Phase, r.At) = (r.Entry + 1, 0, 0);
                 continue;
             }
             if (!timed)
@@ -620,9 +587,8 @@ public static unsafe class ShipLightGpu
                 BeginTimer(r);
                 Bind(r);
             }
-            var take = (uint)Math.Min(n - r.At, Math.Max(64.0, (budget - used) / (r.Phase == 0 ? 8.0 : 1.0)));
-            Native.glUniform1i(_uE0, gr.E0);
-            Native.glUniform1i(_uE1, gr.E1);
+            var take = (uint)Math.Min(n - r.At, Math.Max(64.0, budget - used));
+            Native.glUniform1i(_uEntry, r.Entry);
             Native.glUniform1i(_uFine, r.Phase);
             Native.glUniform1ui(_uStart, r.At);
             Native.glUniform1ui(_uN, r.At + take);
@@ -637,7 +603,7 @@ public static unsafe class ShipLightGpu
                 if (r.Phase == 0)
                     (r.Phase, r.At) = (1, 0);
                 else
-                    (r.Group, r.Phase, r.At) = (r.Group + 1, 0, 0);
+                    (r.Entry, r.Phase, r.At) = (r.Entry + 1, 0, 0);
             }
         }
         if (timed)
@@ -646,7 +612,7 @@ public static unsafe class ShipLightGpu
             _timedThreads[r.TimerAt] = used;
             r.TimerAt = (r.TimerAt + 1) % r.Timers.Length;
         }
-        if (r.Group >= groupEnd)
+        if (r.Entry >= batchEnd)
         {
             // The batch's sums into the mapped buffer, fenced; the worker adds them to its own.
             Native.glMemoryBarrier((GlBitfield)(GL_BUFFER_UPDATE_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT | GL_CLIENT_MAPPED_BUFFER_BARRIER_BIT));
@@ -686,9 +652,8 @@ public static unsafe class ShipLightGpu
             Native.glGetQueryObjectui64v(r.Timers[i].Id, GL_QUERY_RESULT, &ns);
             r.TimerOn[i] = false;
             r.Job.GpuMs += ns / 1e6;
-            var ms = ns / 1e6;
-            if (_timedThreads[i] > 0 && _timedThreads[i] >= _frameThreads * 0.5) // (a frame that ran short of work says little)
-                _frameThreads = Math.Clamp(ms <= BudgetMs ? _frameThreads * 1.25 : Math.Min(_frameThreads, _timedThreads[i] * BudgetMs / ms), MinThreads, MaxThreads);
+            if (_timedThreads[i] > 0)
+                _nsPerThread = Math.Clamp(_nsPerThread * 0.5 + ns / _timedThreads[i] * 0.5, 0.01, 1e5);
         }
     }
 
@@ -749,17 +714,16 @@ public static unsafe class ShipLightGpu
     private const string Src = """
         #version 460 core
         layout(local_size_x = 64) in;
-        struct Entry { vec4 at; vec4 hl; vec4 face; vec4 col; ivec4 lo; ivec4 hi; ivec4 dim; vec4 dlo; vec4 dhi; uvec4 grp; }; // (grp: its coarse words' start, its first coarse and fine thread in the group)
+        struct Entry { vec4 at; vec4 hl; vec4 face; vec4 col; ivec4 lo; ivec4 hi; ivec4 dim; vec4 dlo; vec4 dhi; };
         layout(std430, binding = 8) readonly buffer BStill { vec4 still[]; }; // (a tree: its nodes, 2 vec4s each, then its triangles, 3 each)
         layout(std430, binding = 9) readonly buffer BDoors { vec4 doors[]; }; // (the doors' now, then as they were)
         layout(std430, binding = 10) readonly buffer BEntries { Entry entries[]; };
         layout(std430, binding = 11) readonly buffer BVox { uint vox[]; };
         layout(std430, binding = 12) buffer BCoarse { uint coarse[]; };
         layout(std430, binding = 13) readonly buffer BMap { uint slots[]; };
-        layout(std430, binding = 14) buffer BSums { uint sums[]; }; // (floats, added to by compare-and-swap: lamps of a group may light one cell)
+        layout(std430, binding = 14) buffer BSums { float sums[]; };
         layout(std430, binding = 15) buffer BCount { uint rays; uint missing; uint overflow; uint spare; };
-        uniform int uE0, uE1, uFine; // (the group's lamps)
-        int E;
+        uniform int uEntry, uFine;
         uniform uint uStart, uN;
         uniform vec3 uOrigin;
         uniform float uCell;
@@ -836,7 +800,7 @@ public static unsafe class ShipLightGpu
             return false;
         }
 
-        bool Blocked(vec3 from, vec3 to) { return BlockedIn(false, uStill, from, to) || BlockedIn(true, Occ == 1 ? uOld : uNow, from, to); }
+        bool Blocked(vec3 from, vec3 to) { return BlockedIn(true, Occ == 1 ? uOld : uNow, from, to) || BlockedIn(false, uStill, from, to); } // (the doors' small tree first: a door's bake's rays mostly cross a door)
 
         bool Reaches(vec3 p, float more)
         {
@@ -950,24 +914,10 @@ public static unsafe class ShipLightGpu
             return true;
         }
 
-        uint CB = 0u; // (the lamp's coarse words' start)
-
         uint CoarseAt(int i, int j, int k, ivec4 dim)
         {
-            uint w = coarse[CB + uint((k * dim.y + j) * dim.x + i)];
-            return (w >> 8) == uint(E + 1) ? (w & 255u) : 0u;
-        }
-
-        void AddSum(int o, float v)
-        {
-            uint cur = sums[o];
-            while (true)
-            {
-                uint was = atomicCompSwap(sums[o], cur, floatBitsToUint(uintBitsToFloat(cur) + v));
-                if (was == cur)
-                    break;
-                cur = was;
-            }
+            uint w = coarse[(k * dim.y + j) * dim.x + i];
+            return (w >> 8) == uint(uEntry + 1) ? (w & 255u) : 0u;
         }
 
         void main()
@@ -975,22 +925,7 @@ public static unsafe class ShipLightGpu
             uint idx = uStart + gl_GlobalInvocationID.x + gl_GlobalInvocationID.y * gl_NumWorkGroups.x * 64u;
             if (idx >= uN)
                 return;
-            // (the group's lamp whose threads hold idx: the last whose first thread is at or before it)
-            int a = uE0, b = uE1 - 1;
-            while (a < b)
-            {
-                int m = (a + b + 1) >> 1;
-                if ((uFine == 0 ? entries[m].grp.y : entries[m].grp.z) <= idx)
-                    a = m;
-                else
-                    b = m - 1;
-            }
-            E = a;
-            Entry e = entries[E];
-            idx -= uFine == 0 ? e.grp.y : e.grp.z;
-            if (idx >= uint(e.hi.w) * (uFine == 0 ? 1u : 8u))
-                return;
-            CB = e.grp.x;
+            Entry e = entries[uEntry];
             At = e.at.xyz; Hl = e.hl.xyz; Face = e.face.xyz; Col = e.col.xyz;
             int flags = e.dim.w;
             Occ = (flags >> 2) & 1;
@@ -1009,7 +944,7 @@ public static unsafe class ShipLightGpu
                 if (only && !Through(p, fineLo - vec3(cell * 3.5), fineHi + vec3(cell * 3.5)))
                     return;
                 uint v = Reaches(p, 0.6) ? uint(roundEven(Visible(p) * 254.0)) : 255u;
-                coarse[CB + uint((k * dim.y + j) * dim.x + i)] = (uint(E + 1) << 8) | v;
+                coarse[(k * dim.y + j) * dim.x + i] = (uint(uEntry + 1) << 8) | v;
             }
             else
             {
@@ -1051,12 +986,12 @@ public static unsafe class ShipLightGpu
                         int o = int(slot - 1u) * 3072 + ((((z & 7) * 8 + (y & 7)) * 8 + (x & 7)) * 6);
                         vec3 c = col * (vis * sign);
                         float lum = c.x + c.y + c.z;
-                        AddSum(o, c.x);
-                        AddSum(o + 1, c.y);
-                        AddSum(o + 2, c.z);
-                        AddSum(o + 3, dir.x * lum);
-                        AddSum(o + 4, dir.y * lum);
-                        AddSum(o + 5, dir.z * lum);
+                        sums[o] += c.x;
+                        sums[o + 1] += c.y;
+                        sums[o + 2] += c.z;
+                        sums[o + 3] += dir.x * lum;
+                        sums[o + 4] += dir.y * lum;
+                        sums[o + 5] += dir.z * lum;
                     }
                 }
             }

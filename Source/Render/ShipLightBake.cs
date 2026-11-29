@@ -886,7 +886,7 @@ public static class ShipLightBake
     /// <summary>What stands in a ray's way: the still parts' tree and the doors' as they are now.</summary>
     internal readonly struct Occluders(Bvh still, Bvh doors)
     {
-        public bool Blocked(Vector3 from, Vector3 to) => still.Blocked(from, to) || doors.Blocked(from, to);
+        public bool Blocked(Vector3 from, Vector3 to) => doors.Blocked(from, to) || still.Blocked(from, to); // (the doors' small tree first: a door's bake's rays mostly cross a door)
     }
 
     /// <summary>
