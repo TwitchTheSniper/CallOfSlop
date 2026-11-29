@@ -38,6 +38,9 @@ public sealed class DesignSession
         set => (_ctx.Deltas, _ctx.Sent) = (value, []);
     }
 
+    /// <summary>A room's drag handles as JSON (DesignHandles.cs); the page draws and grabs them, the game reads them from <see cref="Design"/>.</summary>
+    public string Handles(int room) => DesignHandles.Json(_ed.Design, room);
+
     /// <summary>The scene with every mesh whole (the page lacked a key it was sent as a key alone).</summary>
     public string Full()
     {
@@ -93,6 +96,8 @@ public sealed class DesignSession
         {
             // Room view in or out (no edit, no undo step): {op:"view", roomView:{room, connected}} or roomView null.
             _ctx.RoomView = o["roomView"] is JsonObject rv ? ((int?)rv["room"] ?? 0, (bool?)rv["connected"] ?? false) : null;
+            // Plan view (Karl, 2026-11-28): {op:"view", plan: deck} looks down on that deck; Room view and Plan view are one or the other.
+            _ctx.Plan = _ctx.RoomView is null && o["plan"] is JsonValue pv && pv.TryGetValue<int>(out var pd) ? pd : null;
             return Answer("");
         }
         var err = _ed.Apply(o.ToJsonString());
@@ -101,7 +106,7 @@ public sealed class DesignSession
         // A new piece, room, door, window, riser, passage, or merged room's id, so the page can select it.
         var op = (string?)o["op"];
         var id = err.Length == 0 && op is "connect" or "addHullWindow" or "addWrapWindow" or "addDoor" or "addPassage" or "addRiser"
-            or "addPiece" or "addRoom" or "pastePiece" or "pasteRoom" or "splitRoom" or "mount" or "mergeRoom" or "addCut" or "fillHull" ? _ed.LastId : 0;
+            or "addPiece" or "placeInside" or "addRoom" or "pastePiece" or "pasteRoom" or "splitRoom" or "mount" or "mergeRoom" or "addCut" or "fillHull" ? _ed.LastId : 0;
         try { return Answer(err, id); }
         finally { _ctx.Holes = true; _ctx.Light = false; }
     }

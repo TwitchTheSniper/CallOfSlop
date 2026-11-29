@@ -94,6 +94,12 @@ public static partial class DesignScene
         var h = d.Hull(p.Hull);
         if (h is null)
             yield break;
+        if (p.At is { } fa)
+        {
+            // Placed on its room's floor in the Plan tab: that point alone (no skin spot, no twin).
+            yield return (fa, d.Stacked ? [0, 0, -1] : [0, 1, 0]);
+            yield break;
+        }
         var w = Where(h, p);
         var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
         var pair = p.Pair && h.Copies == 2;
@@ -1102,7 +1108,7 @@ public static partial class DesignScene
             }
             foreach (var (at, n) in Spots(d, p))
             {
-                if (d.Hulls.Any(o => o != h && (o.Cut || h.Cut) && o.Depth(at[0], at[1], at[2]) > 0.05))
+                if (p.At is null && d.Hulls.Any(o => o != h && (o.Cut || h.Cut) && o.Depth(at[0], at[1], at[2]) > 0.05)) // (a piece on a room's floor is inside, not on the skin)
                 {
                     ok = false;
                     c.Issues.Add(new("warn", $"{p.Kind} sits where the skin is cut away (inside {OtherName(d, h, at)})", $"piece:{p.Id}"));
@@ -1494,6 +1500,19 @@ public static partial class DesignScene
     // Each hull copy's mesh as last written, under the key of all it was made from: an edit that leaves a body, the bodies that cut it and
     // its openings alone (a room, a deck, another body far off) sends the same text without lofting and cutting it again.
 
+    /// <summary>The hangar and airlock voids as text, for the keys of the room shells and interiors built round them.</summary>
+    private static string VoidsKey(List<Void>? voids)
+    {
+        if (voids is null || voids.Count == 0)
+            return "";
+        var k = new StringBuilder("|v");
+        foreach (var v in voids)
+            foreach (var a in (double[][])[v.O, v.X, v.Y, v.Z, v.Lo, v.Hi])
+                foreach (var x in a)
+                    k.Append(',').Append(x.ToString("R"));
+        return k.ToString();
+    }
+
     private static string MeshKey(ShipDesign d, HullBody h)
     {
         var k = new StringBuilder(MeshJson(h)).Append(Holes ? 'H' : 'h');
@@ -1505,8 +1524,10 @@ public static partial class DesignScene
                 k.Append('|').Append(MeshJson(o));
         if (Holes)
             foreach (var p in d.Pieces)
-                if (p.Hull == h.Id && (PieceKinds.Find(p.Kind)?.Opening is not null || p.Kind == DesignLightBars.Hull)) // (a hull bar cuts the cladding: DesignLightBars.Cuts)
+                if (p.Hull == h.Id && PieceKinds.Find(p.Kind) is { } fk && (fk.Opening is not null || PieceDocking.FootprintOf(p, fk) is not null || p.Kind == DesignLightBars.Hull))
                 {
+                    // (an opening cuts the skin; a drive's footprint only the cladding (HullMeshes' CladOnly cuts); a hull bar cuts the
+                    // cladding: DesignLightBars.Cuts. All three move the mesh, so all three are in its key.)
                     k.Append('#').Append(p.ToJson().ToJsonString());
                     if (PieceKinds.Find(p.Kind) is { Socket: "window" } wk) // (its cut runs out of its room's wall: a room moved moves it)
                         k.Append('>').Append(string.Join(',', PieceRay(d, h, p, wk).Out.Select(v => v.ToString("R"))));
@@ -1515,11 +1536,30 @@ public static partial class DesignScene
         foreach (var j in d.Joins)
             if (j.A.Hull == h.Id || j.B.Hull == h.Id)
                 k.Append('&').Append(j.GeomKey(d));
+        // Only the windows laid near this body: a cut acts only where it is near a facet (Cutout.Near), so a window on another body
+        // leaves this one's mesh alone, and dragging one window no longer lofts every body again.
         foreach (var hw in Glazed(d))
-            k.Append('~').Append(WindowCut(d, hw).Key);
+            if (WindowNear(d, hw, box))
+                k.Append('~').Append(WindowCut(d, hw).Key);
         k.Append(WrapCutKey(d, h));
         return k.ToString();
     }
+
+    /// <summary>Whether a hull window's cut can reach a body: its laid glass within the cut's reach of the body's bounds (its key's windows).</summary>
+    private static bool WindowNear(ShipDesign d, HullWindow hw, (double X0, double X1, double Y0, double Y1, double Z0, double Z1) box)
+    {
+        var (lp, _, _, _, _, _) = LayOnce(d, hw);
+        // Its cut runs past the glass by what its hole scale adds round an outside frame (WindowCut's ex: up to metres at Hole 2.5),
+        // and the cladding keeps its own margin on top: WindowReach is that margin, with room to spare.
+        var reach = WindowReach + (hw.FrameOut && WindowFrame(d, hw) is { } q ? Math.Max(0, (hw.Hole - 1) * Math.Min(q.Hx, q.Hz)) : 0);
+        for (var k = 0; k + 2 < lp.Length; k += 3)
+            if (lp[k] > box.X0 - reach && lp[k] < box.X1 + reach && lp[k + 1] > box.Y0 - reach && lp[k + 1] < box.Y1 + reach
+                && lp[k + 2] > box.Z0 - reach && lp[k + 2] < box.Z1 + reach)
+                return true;
+        return lp.Length == 0; // (laid nowhere: kept in every key, as before)
+    }
+
+    private const double WindowReach = 1.0; // past a window's cut outline, what can still be cut (the boarding band, the cladding's margin and plate rise), with room to spare
 
     /// <summary>A piece's mesh in the ship's frame (what the scene sends for it); <paramref name="copies"/> false leaves out its mirrored and paired copies (DesignParts' colliders mirror one piece's hull themselves); <paramref name="shut"/> draws every door leaf shut (the game's doors start so).</summary>
     public static DesignMesh PieceMesh(ShipDesign d, Piece p, bool copies = true, bool shut = false)
@@ -1605,6 +1645,55 @@ public static partial class DesignScene
         finally { ctx.Frames = null; ShipDesign.Exact = was; }
     }
 
+    /// <summary>
+    /// Plan view's deck (Karl, 2026-11-28: the Plan tab looks straight down on a deck with what is above it cut away): the rooms drawn whole
+    /// (those on the deck and those running through its floor), the deck's floor along the up axis and the cut's height over it, a little
+    /// under the lowest ceiling of the deck's own rooms so their ceilings and strips go but their walls stay. Null when Plan view is off.
+    /// </summary>
+    public static (int Deck, double Floor, double Cut, HashSet<int> Rooms)? PlanOf(ShipDesign d)
+    {
+        if (Ctx.Plan is not { } pd || pd < 0 || pd >= d.Decks.Count)
+            return null;
+        var fl = d.Decks[pd].Floor;
+        var rooms = new HashSet<int>();
+        var low = double.MaxValue;
+        foreach (var r in d.Rooms)
+        {
+            var b = d.Box(r);
+            var through = d.Stacked ? b[4] < fl - 0.1 && b[5] >= fl - 0.01 : b[2] <= fl + 0.01 && b[3] > fl + 0.1;
+            if (r.Deck != pd && !through)
+                continue;
+            rooms.Add(r.Id);
+            if (r.Deck == pd)
+                low = Math.Min(low, d.Stacked ? b[5] - b[4] : b[3] - b[2]);
+        }
+        var h = low < double.MaxValue ? low : d.Decks[pd].Height;
+        return (pd, fl, Math.Max(1.2, h - 0.3), rooms);
+    }
+
+    /// <summary>The room a floor point is in (the Plan tab's drop): its plan box holds the point and the point is between its floor (less
+    /// 30 cm) and its top; the smallest such room, else null.</summary>
+    public static Room? RoomAt(ShipDesign d, double[] at)
+    {
+        int al = d.Stacked ? 1 : 2, up = d.Stacked ? 2 : 1;
+        Room? best = null;
+        var area = double.MaxValue;
+        foreach (var r in d.Rooms)
+        {
+            var b = d.Box(r);
+            // (box: [x0, x1, a0, a1, b0, b1] by axis x, y, z; the floor is the low end of up, or the high end on a stacked design)
+            double l0 = b[2 * al], l1 = b[2 * al + 1], u0 = b[2 * up], u1 = b[2 * up + 1];
+            var floor = d.Stacked ? u1 : u0;
+            var inUp = d.Stacked ? at[up] <= floor + 0.3 && at[up] >= u0 : at[up] >= floor - 0.3 && at[up] <= u1;
+            if (at[0] < b[0] || at[0] > b[1] || at[al] < l0 || at[al] > l1 || !inUp)
+                continue;
+            var a = (b[1] - b[0]) * (l1 - l0);
+            if (a < area)
+                (best, area) = (r, a);
+        }
+        return best;
+    }
+
     private static string Json(ShipDesign d, string shapes, string plans)
     {
         var c = Checks(d);
@@ -1617,11 +1706,17 @@ public static partial class DesignScene
             if (rv.Connected && c.Joined.TryGetValue(rv.Room, out var nb))
                 shown.UnionWith(nb);
         }
+        var roomOnly = shown is not null; // Room view: nothing of the ship but its rooms
+        var plan = roomOnly ? null : PlanOf(d);
+        if (plan is { } pl)
+            shown = pl.Rooms;
         var pieceVoids = shown is not null ? PieceVoids(d) : null;
-        var bare = shown is not null || Light; // no hull meshes
+        var voidKey = VoidsKey(pieceVoids);
+        var bare = roomOnly || Light; // no hull meshes
         var empty = "{\"p\":[],\"c\":[]}";
         var sb = new StringBuilder(1 << 16);
-        sb.Append("{\"name\":").Append(Q(d.Name)).Append(",\"roomView\":").Append(shown is null ? "null" : "[" + string.Join(',', shown) + "]").Append(",\"stacked\":").Append(d.Stacked ? "true" : "false").Append(",\"manualDoors\":").Append(d.ManualDoors ? "true" : "false").Append(",\"hulls\":[");
+        sb.Append("{\"name\":").Append(Q(d.Name)).Append(",\"roomView\":").Append(!roomOnly ? "null" : "[" + string.Join(',', shown!) + "]")
+          .Append(",\"plan\":").Append(plan is { } pj ? "{\"deck\":" + pj.Deck + ",\"floor\":" + ShipDesign.S(pj.Floor) + ",\"cut\":" + ShipDesign.S(pj.Cut) + ",\"rooms\":[" + string.Join(',', pj.Rooms) + "]}" : "null").Append(",\"stacked\":").Append(d.Stacked ? "true" : "false").Append(",\"manualDoors\":").Append(d.ManualDoors ? "true" : "false").Append(",\"hulls\":[");
         for (var i = 0; i < d.Hulls.Count; i++)
         {
             var h = d.Hulls[i];
@@ -1695,7 +1790,7 @@ public static partial class DesignScene
               .Append(",\"paint\":{\"skin\":").Append(Q(j.Own.Skin)).Append(",\"accent\":").Append(Q(j.Own.Accent)).Append(",\"amount\":").Append(ShipDesign.S(j.Own.AccentAmount)).Append(",\"pattern\":").Append(Q(j.Own.Pattern)).Append(",\"wear\":").Append(ShipDesign.S(j.Own.Wear)).Append(",\"seed\":").Append(j.Own.PaintSeed).Append(",\"material\":").Append(Q(j.Own.Material)).Append('}')
               .Append(",\"material\":").Append(Q(j.PaintOf(d).Material)).Append(",\"cladMaterial\":").Append(Q(j.MatchColour ? d.Hull(j.A.Hull)?.CladMaterial ?? "Hull" : "Hull"))
               .Append(",\"mesh\":");
-            if (shown is not null)
+            if (roomOnly)
                 sb.Append(empty);
             else
             sb.Append(Part("j" + j.Id, j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + Paint(d.Hull(j.A.Hull)) + (j.MatchClad || j.MatchButtress ? "@" + (d.Hull(j.A.Hull) is { } jha ? CladKeyOf(d.CladSource(jha)) : "") : "") + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes,
@@ -1710,7 +1805,7 @@ public static partial class DesignScene
             var kind = PieceKinds.Find(p.Kind)!;
             var w = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? Where(h, p);
             // Its mesh follows its body's shape and (a ramp) the rooms' plans.
-            var mesh = shown is not null ? empty : Part("p" + p.Id, p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p), () =>
+            var mesh = roomOnly ? empty : Part("p" + p.Id, p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p), () =>
             {
                 var text = new StringBuilder();
                 var pm = PieceMesh(d, p);
@@ -1762,7 +1857,7 @@ public static partial class DesignScene
               .Append(",\"toHull\":").Append(r.ToHull ? "true" : "false").Append(",\"runOn\":").Append(r.RunOn ? "true" : "false").Append(",\"runAft\":").Append(r.RunAft ? "true" : "false").Append(",\"area\":").Append(ShipDesign.S(Area(d, r))).Append(",\"body\":").Append(HomeBody(d, r)?.Id ?? 0);
             // A room's meshes follow the skin, its own plan and others' (edges, shared walls) and the doors.
             var rk = r.Id + ":" + shapes + "|" + plans + "|" + doorKey; // its own plan is in plans
-            var ik = rk + "|" + r.ToJson().ToJsonString(); // its interior's look too
+            var ik = rk + "|" + r.ToJson().ToJsonString() + voidKey; // its interior's look too, and the hangars' voids its shell and interior leave open
             if (r.Exts.Count > 0)
             {
                 // Its extensions' holograms, pulled inside the skin (the page drew its raw rings, which stuck out as wings).
@@ -1779,7 +1874,7 @@ public static partial class DesignScene
                     return all;
                 }));
             }
-            var full = shown?.Contains(r.Id) ?? false; // Room view: its shell and interior; the normal scene has neither
+            var full = shown?.Contains(r.Id) ?? false; // Room view and Plan view: its shell and interior; the normal scene has neither
             if (shown is not null && !full) { }
             else if (r.ToHull)
             {
@@ -1800,7 +1895,7 @@ public static partial class DesignScene
             }
             sb.Append(",\"interior\":").Append(Q(r.Interior)).Append(",\"ribSpacing\":").Append(ShipDesign.S(r.RibSpacing))
               .Append(",\"panelColour\":").Append(Q(r.PanelColour)).Append(",\"trimColour\":").Append(Q(r.TrimColour)).Append(",\"lights\":").Append(r.Lights ? "true" : "false").Append(",\"floor\":").Append(Q(r.Floor))
-              .Append(",\"wallStyle\":").Append(Q(r.WallStyle)).Append(",\"wallColour\":").Append(Q(r.WallColour)).Append(",\"seed\":").Append(r.Seed);
+              .Append(",\"wallStyle\":").Append(Q(r.WallStyle)).Append(",\"wallColour\":").Append(Q(r.WallColour)).Append(",\"seed\":").Append(r.Seed).Append(",\"wear\":").Append(Q(r.Wear));
             if (full && r.Interior != "Off")
             {
                 sb.Append(Part("ri" + r.Id, ik, () =>
@@ -1832,7 +1927,7 @@ public static partial class DesignScene
               .Append("],\"s1\":[").Append(string.Join(',', s1.Select(ShipDesign.S))).Append("]}");
         }
         sb.Append("],\"hullWindows\":[");
-        var glazed = shown is null ? Glazed(d).ToList() : [];
+        var glazed = !roomOnly ? Glazed(d).ToList() : [];
         for (var i = 0; i < glazed.Count; i++)
         {
             var w = glazed[i]; // (a mirrored copy has the negated id: sent with its window's, so picking it picks that window)
@@ -1857,7 +1952,7 @@ public static partial class DesignScene
             sb.Append(i > 0 ? "," : "").Append(wpart, 0, wpart.Length - 1).Append(",\"gapAuto\":").Append(ShipDesign.S(wAuto)).Append('}');
         }
         sb.Append("],\"wrapWindows\":[");
-        for (var i = 0; i < (shown is null ? d.WrapWindows.Count : 0); i++)
+        for (var i = 0; i < (!roomOnly ? d.WrapWindows.Count : 0); i++)
         {
             var ww = d.WrapWindows[i];
             sb.Append(i > 0 ? "," : "").Append(Part("ww" + ww.Id, ww.Key + "|" + (d.Hull(ww.Hull) is { } wh ? MeshJson(wh) + wh.Skin : "") + "|" + plans, () => WrapJson(d, ww)));
@@ -1877,7 +1972,7 @@ public static partial class DesignScene
             // Its rails and rungs, or its shaft and its car at the lowest stop, as the game's parts have them (DesignRisers.cs).
             if (DesignRisers.Of(d, k) is { } lay)
             {
-                var rkey = k.ToJson().ToJsonString() + "|" + plans + "|" + (c.RiserOk.GetValueOrDefault(k.Id) ? 1 : 0);
+                var rkey = k.ToJson().ToJsonString() + "|" + shapes + "|" + plans + "|" + (c.RiserOk.GetValueOrDefault(k.Id) ? 1 : 0); // (shapes: the decks' floors and heights it climbs)
                 sb.Append(",\"mesh\":").Append(MeshPart("k" + k.Id, rkey, () => DesignRisers.Mesh(lay, DesignRisers.Fixed(d, lay))));
                 if (lay.Lift)
                     sb.Append(",\"car\":").Append(MeshPart("kc" + k.Id, rkey, () => DesignRisers.Mesh(lay, DesignRisers.Car(lay))));

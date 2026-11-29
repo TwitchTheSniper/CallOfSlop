@@ -143,15 +143,19 @@ public sealed partial class Ui
     /// and descriptions, then picture cards (DesignThumbs.cs) under their category headings, outside pieces first. A piece is inside when it
     /// stands on a room's floor (the seat's socket: DesignSeats, DesignFurnishings).
     /// </summary>
-    private void PieceGallery()
+    private void PieceGallery(bool insideOnly = false)
     {
         var pieces = Arr(CAT, "pieces").ToList();
         bool Inside(JsonElement k) => Str(k, "socket") == "seat";
+        if (insideOnly)
+            pieces = [.. pieces.Where(Inside)]; // (the Plan tab: only what stands on a floor)
         var groups = pieces.Select(p => Str(p, "group")).Distinct().ToList();
         int Order(string g) => Array.IndexOf(OutsideGroups, g) is var i and >= 0 ? i : Array.IndexOf(ShipDesigner.DesignFurnishings.Groups, g) is var j and >= 0 ? 100 + j : 200;
         groups = [.. groups.OrderBy(Order)];
         EndRow();
-        foreach (var f in new[] { "All", "Outside", "Inside" })
+        if (insideOnly && _palCat is "Outside")
+            _palCat = "All";
+        foreach (var f in insideOnly ? ["All"] : new[] { "All", "Outside", "Inside" })
             if (WrapButton($"{f}##sdpalf{f}", _palCat == f))
                 _palCat = f;
         EndRow();
@@ -184,7 +188,7 @@ public sealed partial class Ui
                     head = true;
                     ImGui.Separator();
                     H2(inside ? "Inside a room" : "Outside the hull");
-                    Hint(inside ? "Drop it on the hull by a room (or link it to one): it stands on that room's floor, a wall piece against the nearest wall." :
+                    Hint(insideOnly ? "Drag it onto a room's floor in the plan." : inside ? "Drop it on the hull by a room (or link it to one): it stands on that room's floor, a wall piece against the nearest wall." :
                         "Drag onto the hull. Sockets (amber edge) cut their opening through the skin and open into a room inside.");
                 }
                 H2(GroupTitle(g), $"{inG.Count}");
@@ -205,6 +209,28 @@ public sealed partial class Ui
         }
         if (shown == 0)
             Hint("No piece matches.");
+    }
+
+
+    /// <summary>The room kinds to draw (Interior, Plan), each with its colour.</summary>
+    private void RoomKindButtons()
+    {
+        EndRow();
+        foreach (var k in Arr(CAT, "rooms"))
+        {
+            var name = Str(k, "name");
+            var c = DesignMeshHex(Str(k, "colour"));
+            ImGui.PushStyleColor(ImGuiCol.Text, name == _roomKind ? new float4(1, 1, 1, 1) : new float4(c.X * 0.5f + 0.5f, c.Y * 0.5f + 0.5f, c.Z * 0.5f + 0.5f, 1));
+            if (WrapButton($"{name}##sdrk{name}", name == _roomKind))
+                _roomKind = name;
+            ImGui.PopStyleColor();
+            var mn = ImGui.GetItemRectMin();
+            var mx = new float2(mn.X + 4 * _scale, ImGui.GetItemRectMax().Y);
+            ImDrawListExtensions.AddRectFilled(ImGui.GetWindowDrawList(), in mn, in mx, new ImColor8((byte)(c.X * 255), (byte)(c.Y * 255), (byte)(c.Z * 255), 255), 0, default);
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.WrappedTooltip(Str(k, "desc"), 300 * _scale);
+        }
+        EndRow();
     }
 
     private void LeftPanel()
@@ -258,6 +284,8 @@ public sealed partial class Ui
             DesignThumbs.Want(); // (the piece pictures: made over the next frames, then kept)
             PieceGallery();
         }
+        else if (Plan)
+            PlanLeftPanel();
         else
         {
             var decks = Arr(S, "decks").ToList();
@@ -443,22 +471,7 @@ public sealed partial class Ui
             }
             H2("Rooms");
             Checkbox("Draw rooms by dragging##sddraw", _drawing, v => _drawing = v);
-            EndRow();
-            foreach (var k in Arr(CAT, "rooms"))
-            {
-                var name = Str(k, "name");
-                var c = DesignMeshHex(Str(k, "colour"));
-                ImGui.PushStyleColor(ImGuiCol.Text, name == _roomKind ? new float4(1, 1, 1, 1) : new float4(c.X * 0.5f + 0.5f, c.Y * 0.5f + 0.5f, c.Z * 0.5f + 0.5f, 1));
-                if (WrapButton($"{name}##sdrk{name}", name == _roomKind))
-                    _roomKind = name;
-                ImGui.PopStyleColor();
-                var mn = ImGui.GetItemRectMin();
-                var mx = new float2(mn.X + 4 * _scale, ImGui.GetItemRectMax().Y);
-                ImDrawListExtensions.AddRectFilled(ImGui.GetWindowDrawList(), in mn, in mx, new ImColor8((byte)(c.X * 255), (byte)(c.Y * 255), (byte)(c.Z * 255), 255), 0, default);
-                if (ImGui.IsItemHovered())
-                    ImGuiSafe.WrappedTooltip(Str(k, "desc"), 300 * _scale);
-            }
-            EndRow();
+            RoomKindButtons();
             Hint("Rooms snap to 25 cm. Rooms that share 0.9 m of wall get a door. A Shaft joins the decks it overlaps. A cargo hatch needs a Hold behind it.");
             H2("Between bodies", $"{Arr(S, "passages").Count()}");
             foreach (var k in new[] { "Lift", "Walkway" })
@@ -1742,7 +1755,7 @@ public sealed partial class Ui
             return;
         }
         H2("Selection");
-        Hint(_sdMode == "pieces" ? "Click a piece to pick it." : _sdMode == "interior" ? "Click a room to pick it." : "Click a hull body to pick it.");
+        Hint(_sdMode == "pieces" ? "Click a piece to pick it." : _sdMode == "interior" ? "Click a room to pick it." : _sdMode == "plan" ? "Click a room or a piece to pick it." : "Click a hull body to pick it.");
     }
 
     private void RoomInspector(JsonElement r, List<JsonElement> rooms)
@@ -1750,7 +1763,7 @@ public sealed partial class Ui
         var rid = I(r, "id");
         var rd = I(r, "deck");
         var stacked = Stacked;
-        if (_sdMode == "connectors")
+        if (_sdMode == "connectors" || Plan) // (the Plan tab: these first, then the room's own settings)
         {
             H2(RoomName(r), $"deck {rd + 1}");
             H3("Ladder or lift from this room");
@@ -1779,7 +1792,9 @@ public sealed partial class Ui
             }
             ImGui.NewLine();
             Hint("Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms; as many windows as fit.");
-            return;
+            if (!Plan)
+                return;
+            ImGui.Separator();
         }
         H2(RoomName(r), $"deck {rd + 1}, {Fmt(D(r, "area"))} m2");
         Checkbox("Out to the hull (its open sides follow the skin)##sdth", B(r, "toHull"), v => Cmd(C("setRoom", ("id", rid), ("toHull", v))));
@@ -1949,8 +1964,8 @@ public sealed partial class Ui
             }
         }
         Hint("Grows the room out of a wall (a box, an angled bay, half a hexagon or a round apse) or raises its ceiling (vaulted, gabled or chamfered). Red: it pokes through the skin.");
-        if (_roomView == null)
-            Hint("Walls and interior cladding are set in Room view (the drop-down by the Interior tab).");
+        if (_roomView == null && !Plan)
+            Hint("Walls and interior cladding are set in Room view (the drop-down by the Interior tab), or in the Plan tab.");
         else
         {
             H3("Walls");
@@ -1997,6 +2012,14 @@ public sealed partial class Ui
                 if (OnButton($"{k}##sdis{k}", style == k))
                     SetI(new JsonObject { ["interior"] = k });
             }
+            ImGui.Text("Wear"u8);
+            var wear = Str(r, "wear", "None");
+            foreach (var k in new[] { "None", "Worn", "Wrecked" })
+            {
+                Row();
+                if (OnButton($"{k}##sdiw{k}", wear == k))
+                    SetI(new JsonObject { ["wear"] = k });
+            }
             Slider("Rib spacing", D(r, "ribSpacing", 2), 1, 4, 0.25, " m", v => SetI(new JsonObject { ["ribSpacing"] = v }), "rib", Dflt("room", "ribSpacing"));
             if (ResetAll("rrib", "Rib spacing back to its default"))
                 SetW(DfltOf("room", "ribSpacing"));
@@ -2011,7 +2034,7 @@ public sealed partial class Ui
             var lights = B(r, "lights", true);
             if (OnButton(lights ? "Lights on##sdli" : "Lights off##sdli", lights))
                 SetI(new JsonObject { ["lights"] = !lights });
-            Hint("Cladding on the room's inside: framed panels, ribs at the spacing, a kick plate, light strips on the ceiling and floor. Industrial adds vents and hazard trim. Doors stay clear.");
+            Hint("Cladding on the room's inside: framed panels, ribs at the spacing, a kick plate, light strips on the ceiling and floor. Industrial adds vents and hazard trim. Doors stay clear. Worn and Wrecked leave panels missing, broken or hanging, the cables and pipes behind them showing.");
         }
         H3("Mount a socket from this room");
         EndRow();
@@ -2061,7 +2084,12 @@ public sealed partial class Ui
                     if (what[0] == "room")
                     {
                         var r = ById(Arr(S, "rooms"), id);
-                        if (Found(r))
+                        if (Found(r) && Plan)
+                        {
+                            SetPlanDeck(I(r, "deck")); // (the Plan tab stays, on the room's deck)
+                            Select("room", id);
+                        }
+                        else if (Found(r))
                         {
                             _sdDeck = I(r, "deck");
                             if (_sdMode != "interior")
@@ -2077,7 +2105,7 @@ public sealed partial class Ui
                     }
                     else if (what[0] == "piece")
                     {
-                        if (_sdMode != "pieces")
+                        if (_sdMode != "pieces" && !(Plan && Str(ById(Arr(S, "pieces"), id), "socket") == "seat"))
                             SetMode("pieces");
                         Select("piece", id);
                     }

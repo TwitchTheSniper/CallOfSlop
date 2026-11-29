@@ -23,6 +23,10 @@ public static class DesignSeats
 
     public static bool IsSeat(string kind) => kind == Kind;
 
+    /// <summary>A piece placed by a room's floor (a seat, an interior piece, a room light bar): the Plan tab places and moves it by a floor
+    /// point (<see cref="Piece.At"/>).</summary>
+    public static bool Placeable(string kind) => IsSeat(kind) || DesignFurnishings.Of(kind) is not null || kind == DesignLightBars.Room;
+
     public static readonly PieceKind[] Kinds =
     [
         new(Kind, "Crew", "skin", "seat", "any room", "A crew seat with its console. Drop it on the skin by a room (or link it to one): it stands on that room's floor. Set its role: the Helm flies the ship.", Draw),
@@ -84,7 +88,7 @@ public static class DesignSeats
             return null;
         if (p.Room != 0)
             return d.RoomById(p.Room);
-        var at = DesignScene.Where(h, p).O;
+        var at = p.At ?? DesignScene.Where(h, p).O;
         return d.Rooms.MinBy(r => Dist(Clamp(at, DesignScene.Outer(d, r)), at));
     }
 
@@ -97,12 +101,12 @@ public static class DesignSeats
         var fur = DesignFurnishings.Of(p.Kind);
         if (!IsSeat(p.Kind) && fur is null || d.Hull(p.Hull) is not { } h || RoomOf(d, p) is not { } r)
             return null;
-        var at = DesignScene.Where(h, p).O;
+        var at = p.At ?? DesignScene.Where(h, p).O; // (placed in the Plan tab: its own floor point)
         var b = d.Box(r);
         // An interior piece (DesignFurnishings) keeps its own half sizes in from the walls; a wall one backs onto the nearest wall.
         var s = Math.Max(0.25, p.Size);
         // (and stands on its shell's floor, clear of its walls: DesignScene.FloorTop, ShellDepth)
-        var wall = fur is null ? 0 : DesignScene.ShellDepth(r);
+        var wall = fur is null ? 0 : DesignScene.ShellDepth(r) + (r.Wear is "Worn" or "Wrecked" ? DesignScene.WearDepth : 0); // (a worn room's panels stand further off its walls)
         double inX = fur is null ? Inset : fur.Hx * s + 0.02 + wall, inZ = fur is null ? Inset : fur.Hz * s + 0.02 + wall;
         double In(double v, double lo, double hi, double inset) => hi - lo <= 2 * inset ? (lo + hi) / 2 : Math.Clamp(v, lo + inset, hi - inset);
         // Plan axes a (across) and l (along), the floor's up axis; stacked decks have up as -z (a floor is the deck's aft face).

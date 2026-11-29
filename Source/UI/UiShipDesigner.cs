@@ -58,7 +58,8 @@ public sealed partial class Ui
         ["pieces"] = "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
         ["connectors"] = "Ladders and lifts between decks: pick a room and add one going down or up, or pick Ladder or Lift on the left and click a deck.",
         ["slice"] = "The skin cut into pieces the works can make. Drag a cut to move it; click a piece to see its size.",
-        ["interior"] = "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it.",
+        ["plan"] = "Looking down on a deck, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms. Click a room or a piece to pick it.",
+        ["interior"] = "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
     };
 
     /// <summary>
@@ -222,6 +223,13 @@ public sealed partial class Ui
             _sdOldDocs.Add(doc);
             return ViewCmd();
         }
+        if (Plan && !Has(scene, "plan") && _sdDeck >= Arr(scene, "decks").Count() && Arr(scene, "decks").Any())
+        {
+            // Its deck went (undone): the first deck.
+            _sdDeck = 0;
+            _sdOldDocs.Add(doc);
+            return ViewCmd();
+        }
         // The panel being drawn may still read the old scene this frame (a button's command answers mid-draw), so the old
         // document is freed when the next frame's draw starts.
         if (_sdDoc != null)
@@ -252,7 +260,7 @@ public sealed partial class Ui
     private JsonElement ViewCmd(bool fit = false)
     {
         var rv = _roomView is { } v ? new JsonObject { ["room"] = v.Room, ["connected"] = v.Connected } : null;
-        var a = Take(_sd!.Apply(new JsonObject { ["op"] = "view", ["roomView"] = rv }.ToJsonString()));
+        var a = Take(_sd!.Apply(new JsonObject { ["op"] = "view", ["roomView"] = rv, ["plan"] = Plan ? JsonValue.Create(_sdDeck) : null }.ToJsonString()));
         if (fit)
             FrameRoom();
         return a;
@@ -438,7 +446,14 @@ public sealed partial class Ui
             ViewCmd();
             _sdFramePending = true;
         }
+        var wasPlan = _sdMode == "plan";
         _sdMode = m;
+        if (m == "plan" || wasPlan)
+        {
+            ViewCmd(); // (the model sends the deck's rooms whole, or stops)
+            if (m == "plan")
+                FramePlan();
+        }
         if (m != "hull" && _selKind == "hull")
             Select(null, 0, false);
         if (m != "slice")
@@ -564,7 +579,7 @@ public sealed partial class Ui
         else
             ImGuiSafe.TextColored(SdDimText, "loading");
         ImGui.SameLine(0, 24 * _scale);
-        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("interior", "Interior"), ("connectors", "Connectors"), ("slice", "Slice") })
+        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("interior", "Interior"), ("connectors", "Connectors"), ("plan", "Plan"), ("slice", "Slice") })
         {
             if (OnButton($"{t}##sdm{k}", _roomView == null && _sdMode == k))
                 SetMode(k);

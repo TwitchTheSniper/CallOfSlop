@@ -1349,6 +1349,34 @@ public sealed partial class Construct
     public bool CruiseHit;
     public uint CruiseQuiet;
 
+    /// <summary>Server: this cruise spell is a doze (ConstructCruise.Near: an NPC crew's ship with nothing aboard that runs by itself): its logic, power and guns stop until it ends.</summary>
+    public bool CruiseDoze;
+
+    /// <summary>Server: does anything aboard watch for people or run on its own, so it never dozes near people (ConstructCruise.Watches)? At its rebuild stamp and part count.</summary>
+    public bool DozeWatches
+    {
+        get
+        {
+            if (_dozeStamp != RebuildStamp || _dozeParts != PartCount)
+                (_dozeWatches, _dozeStamp, _dozeParts) = (ConstructCruise.Watches(this, out _dozeProx), RebuildStamp, PartCount);
+            return _dozeWatches;
+        }
+    }
+
+    /// <summary>Server: how far out its Proximity blocks see people (m; ConstructCruise.Watches): a doze near people keeps them past it.</summary>
+    public float DozeProx
+    {
+        get
+        {
+            _ = DozeWatches; // (worked out with it)
+            return _dozeProx;
+        }
+    }
+
+    private float _dozeProx;
+    private bool _dozeWatches;
+    private int _dozeStamp = -1, _dozeParts = -1;
+
     /// <summary>A rail body's lowest distance from the planet's centre until its next check (ConstructRails.cs).</summary>
     public float RailLow;
 

@@ -321,8 +321,11 @@ public static partial class ConstructRender
             if (!merge || !DrawMergedBody(gfx, world, c, body, blendTicks ? alpha : 1f, cull, ref n)) // (too few static boxes, or merging off: part by part)
             {
                 using var unmerged = Perf.Measure(PerfArea.CBParts);
+                var design = c.HasDesign;
                 for (var i = 0; i < c.PartCount; i++)
                 {
+                    if (design && NoLook(c, i))
+                        continue; // (a design element: drawn in the body's design mesh, its own boxes hidden)
                     HostCut(gfx, c, i);
                     n += DrawPart(gfx, world, c, i, body, blendTicks ? alpha : 1f, 1f);
                     if (c.Parts[i].Store != 0)
@@ -362,6 +365,7 @@ public static partial class ConstructRender
         AllocProfile.Mark("cr: flush");
         var loopT1 = System.Diagnostics.Stopwatch.GetTimestamp();
         perf = Perf.Measure(PerfArea.CDrawFlush);
+        gfx.FlushDesigns(); // (every design body's solid meshes: one depth pass, one lit pass)
         FlushMerged(gfx);
         gfx.EndBatch();
         QueryMerged(gfx); // (each queued chunk's box against what was just drawn: next frame draws it only if any of it showed, ConstructRenderOcclusion.cs)
@@ -708,6 +712,22 @@ public static partial class ConstructRender
             var size = new Vector3(0.12f) + Vector3.Abs(jt.Axis) * (ext - 0.12f);
             gfx.Draw(Matrix4x4.CreateScale(size) * Matrix4x4.CreateTranslation(mid) * seg * body, new Vector3(0.78f, 0.8f, 0.84f) * shade, 1f, mode: 0);
             drawn++;
+        }
+        // A design's drawn rams (a flush lift platform's: DesignParts.Systems.cs): each from its point out along the axis by the travel,
+        // a sleeve over its upper half and the rod below.
+        if (d.JointRods.Length > 0 && d.Role == PartRole.Joint && c.JointOf(i) is var ramJ and >= 0 && c.Joints[ramJ].Angle > 0.01f)
+        {
+            ref var jt = ref c.Joints[ramJ];
+            var ext = float.Lerp(jt.PrevAngle, jt.Angle, alpha);
+            var along = Vector3.Abs(jt.Axis);
+            var on = seg * body;
+            foreach (var rod in d.JointRods)
+            {
+                var top = p.Pos + Rot24.Apply(p.Rot, rod);
+                gfx.Draw(Matrix4x4.CreateScale(new Vector3(0.28f) + along * (ext * 0.5f - 0.28f)) * Matrix4x4.CreateTranslation(top + jt.Axis * (ext * 0.25f)) * on, new Vector3(0.78f, 0.8f, 0.84f) * shade, 1f, mode: 0);
+                gfx.Draw(Matrix4x4.CreateScale(new Vector3(0.18f) + along * (ext - 0.18f)) * Matrix4x4.CreateTranslation(top + jt.Axis * (ext * 0.5f)) * on, new Vector3(0.85f, 0.62f, 0.22f) * shade, 1f, mode: 0);
+                drawn += 2;
+            }
         }
         if (d.Role == PartRole.Joint && d.JointType == JointType.Flex && c.JointOf(i) is var fj and >= 0)
             drawn += DrawFlexRings(gfx, c, i, fj, alpha, seg * body, shade);

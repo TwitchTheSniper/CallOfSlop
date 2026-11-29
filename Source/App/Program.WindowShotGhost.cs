@@ -11,8 +11,9 @@ namespace CallOfSlop;
 public static unsafe partial class Program
 {
     private static int _wsGhostTries;
+    private static int _wsRowDone; // (designrow: ships already asked for, while the spawn queue makes them a few at a time)
 
-    private static bool WsGhostKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "ghost" or "shipdesign" or "ghostveh" or "waitghost" or "look" or "swheel" or "esc" or "ghostinfo";
+    private static bool WsGhostKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "ghost" or "shipdesign" or "ghostveh" or "waitghost" or "look" or "swheel" or "esc" or "ghostinfo" or "designrow";
 
     private static bool WsGhostVerb(Game g, Player me, string verb, string arg)
     {
@@ -32,6 +33,41 @@ public static unsafe partial class Program
                 }
                 Ui.SandboxPartsSpawn(g, index);
                 _wsWait = 3;
+                return true;
+            }
+            case "designrow": // host, creative: "designrow N SPACING NAME": N copies of a ship design set down in rows ahead of this player, SPACING m apart (the fleet bench: tools/bench/fleet.json)
+            {
+                var w = arg.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+                if (!g.IsServer || w.Length < 3 || !int.TryParse(w[0], System.Globalization.CultureInfo.InvariantCulture, out var n) || !float.TryParse(w[1], System.Globalization.CultureInfo.InvariantCulture, out var gap))
+                {
+                    WsFail(g.IsServer ? $"designrow: \"{arg}\" is not N SPACING NAME" : "designrow: the host's only");
+                    return true;
+                }
+                var listed = ShipDesignStore.List().FirstOrDefault(x => x.Name.Equals(w[2], StringComparison.OrdinalIgnoreCase));
+                if (listed.Json == null || DesignParts.Canon(listed.Json) is not { } text || DesignParts.Register(text) is not { } hash)
+                {
+                    WsFail($"designrow: no ship design \"{w[2]}\" ({DesignParts.LastRefusal})");
+                    return true;
+                }
+                g.Constructs.KeepShipDesign(hash);
+                var bp = DesignParts.BlueprintOf(hash, DesignParts.Find(hash)!.Name);
+                var fwd = GravityFrames.FlatForward(me.Position, me.Yaw);
+                var right = Vector3.Cross(fwd, GravityFrames.UpAt(me.Position));
+                var cols = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(n)));
+                for (; _wsRowDone < n; _wsRowDone++)
+                {
+                    var i = _wsRowDone;
+                    var at = me.Position + fwd * (gap * (1 + i / cols)) + right * ((i % cols - (cols - 1) * 0.5f) * gap);
+                    if (g.VehicleSpawn.RequestBlueprint(bp, ConstructWorld.Ground(World.Query, at), me.Yaw) is not null)
+                    {
+                        _wsQueue.EnqueueFront("designrow " + arg); // (the spawn queue is full: the rest once it has made some)
+                        _wsWait = 30;
+                        return true;
+                    }
+                }
+                _wsRowDone = 0;
+                WsSay($"designrow: {n} of {listed.Name} asked for, {gap} m apart");
+                _wsWait = 30;
                 return true;
             }
             case "shipdesign":

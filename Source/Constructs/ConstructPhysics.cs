@@ -1473,9 +1473,9 @@ public static partial class ConstructPhysics
                         LooseFromCarrier(a, _dyn[i], b, _dyn[j], _contactCount, _chainCount, LastJointContacts); // (out of reach: clear of it)
                     continue;
                 }
-                if (_dyn[i] && b.Asleep && !b.Anchored && b.Frame != a.Id && b.WheelCount + b.SpringCount > 0 && (a.Vel.LengthSquared() >= StillSpeed2 || a.AngVel.LengthSquared() >= StillSpeed2))
+                if (_dyn[i] && b.Asleep && !b.Anchored && b.Frame != a.Id && b.WheelCount + b.SpringCount > 0 && (a.Vel.LengthSquared() >= StillSpeed2 || a.AngVel.LengthSquared() >= StillSpeed2) && BoxesMeet(a, b, DeckReach))
                     b.Wake(); // (a deck under way: wheels hold a body clear of the parts, so no contact would wake it; others wake when they touch)
-                else if (_jact[i] && b.Asleep && !b.Anchored && b.CarriedBy == 0 && JointMoves(a))
+                else if (_jact[i] && b.Asleep && !b.Anchored && b.CarriedBy == 0 && JointMoves(a) && SegMovesBy(a, b))
                     b.Wake(); // (a lift or a ramp under it: the same)
                 Exclusion((short)i, (short)j);
                 var loose = a.LooseFrom == b.Id || b.LooseFrom == a.Id;
@@ -1485,6 +1485,55 @@ public static partial class ConstructPhysics
                     LooseFromCarrier(a, _dyn[i], b, _dyn[j], contactsWere, chainsWere, jointsWere);
             }
         }
+    }
+
+    /// <summary>Metres a sleeper's box may be off a moving body's for the body to wake it with no contact (its wheels on that deck, a lift or ramp under it).</summary>
+    private const float DeckReach = 1f;
+
+    /// <summary>
+    /// Do the two bodies' boxes (their bounds turned into the world) come within <paramref name="margin"/> of each other? Their spheres
+    /// alone woke parked ships 60 m apart for good (2026-11-29, thread D's fleet bench: 16 New Horizons, 34 m spheres, each one's
+    /// landing feet waking its sleeping neighbour while it settled, which woke the next: none ever slept, 0.6-1 ms a tick of ground contacts).
+    /// </summary>
+    private static bool BoxesMeet(Construct a, Construct b, float margin) => BoxIn(a, b, margin) && BoxIn(b, a, margin);
+
+    /// <summary>
+    /// Is one of <paramref name="a"/>'s moving segments (a lift, a ramp, a drawbridge, a crane's arm) at <paramref name="b"/>'s hull: its centre,
+    /// with its spread (as <see cref="JointMovesNear"/>) and <see cref="DeckReach"/>, inside <paramref name="b"/>'s box? A segment swung out of
+    /// its body's rest bounds still counts; a turret creeping on a ship 60 m off does not.
+    /// </summary>
+    private static bool SegMovesBy(Construct a, Construct b)
+    {
+        var inv = Quaternion.Conjugate(b.Rot);
+        for (var j = 0; j < a.JointCount; j++)
+        {
+            ref var jt = ref a.Joints[j];
+            if (jt.Freeform || MathF.Abs(jt.Vel) < 0.05f)
+                continue;
+            var seg = j + 1;
+            var spread = MathF.Sqrt(MathF.Max(a.SegSpin[seg], 0) / MathF.Max(a.SegMass[seg], 1f)) * 2f + 2f + DeckReach;
+            var p = Vector3.Transform(a.ToWorld(a.SegNow[seg]) - b.Pos, inv);
+            if (p.X >= b.LocalMin.X - spread && p.X <= b.LocalMax.X + spread && p.Y >= b.LocalMin.Y - spread && p.Y <= b.LocalMax.Y + spread
+                && p.Z >= b.LocalMin.Z - spread && p.Z <= b.LocalMax.Z + spread)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Does <paramref name="b"/>'s box, turned into <paramref name="a"/>'s frame, come within <paramref name="margin"/> of <paramref name="a"/>'s (its rest bounds; joints out of their rest place may reach past them by a little)? One half of the two boxes' separating-axis test.</summary>
+    private static bool BoxIn(Construct a, Construct b, float margin)
+    {
+        var inv = Quaternion.Conjugate(a.Rot);
+        var rel = inv * b.Rot;
+        var bc = Vector3.Transform(b.Pos + Vector3.Transform((b.LocalMin + b.LocalMax) * 0.5f, b.Rot) - a.Pos, inv);
+        var bh = (b.LocalMax - b.LocalMin) * 0.5f;
+        var m = Matrix4x4.CreateFromQuaternion(rel);
+        var ext = new Vector3(
+            MathF.Abs(m.M11) * bh.X + MathF.Abs(m.M21) * bh.Y + MathF.Abs(m.M31) * bh.Z,
+            MathF.Abs(m.M12) * bh.X + MathF.Abs(m.M22) * bh.Y + MathF.Abs(m.M32) * bh.Z,
+            MathF.Abs(m.M13) * bh.X + MathF.Abs(m.M23) * bh.Y + MathF.Abs(m.M33) * bh.Z) + new Vector3(margin);
+        return bc.X - ext.X <= a.LocalMax.X && a.LocalMin.X <= bc.X + ext.X && bc.Y - ext.Y <= a.LocalMax.Y && a.LocalMin.Y <= bc.Y + ext.Y
+               && bc.Z - ext.Z <= a.LocalMax.Z && a.LocalMin.Z <= bc.Z + ext.Z;
     }
 
     /// <summary>Overlap past this (m) between a craft just let go and the ship that held it: still in its cradle (a resting contact sits about <see cref="Slop"/> deep).</summary>

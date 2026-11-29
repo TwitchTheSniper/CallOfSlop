@@ -34,6 +34,10 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
   that share 0.9 m of wall get a door (with the Interior panel's door placement on Manual, only the doors the player places); each socket must be within its reach of a room of the kind it needs (a cargo hatch a
   Hold, a boarding hatch a room on the lowest deck over it); every room must be reachable from a way aboard.
 - `DesignEditor`: every edit as a JSON command with undo (a drag's commands after its first merge into one step).
+- `DesignHandles` (Karl, 2026-11-28): a picked room's handles in the Interior tab, a block on each wall and its top (size it along
+  that axis, the far side kept) and two arrows on its top (move it across or along). Where they sit (`ForRoom`, the page's
+  `Api.Handles`) and what a drag does (`Drag`, the `dragRoom` op, from the room as it was grabbed) are shared; the page draws them
+  in `index.html`, the game in `UI/UiShipDesignerHandles.cs`. A run-on end has no handle. Another view of the rooms takes the same.
 - `DesignTemplates`: the New Horizon start (the Zero Day frigate's hull: its ten stations, two decks and a room plan in its rooms' widths), section shapes and
   bodies to add. Shapes are starts only: no ship kit, every point is the player's.
 
@@ -56,6 +60,31 @@ The page's session answers with deltas (`DesignSession.Deltas`, Phase 3 b, 2026-
 (`"pb"` float32 positions, `"cb"` colour bytes), and a mesh the last answer carried as `{"k"}` alone; the page fills it from what
 it kept (`index.html` `inflate`) and asks `Full()` when it lacks one. An unchanged Zero Day scene is 22 KB, not 3 MB. The game's
 own editor and the dev checks read the plain form.
+
+## The Plan tab (Karl, 2026-11-28)
+
+A deck seen straight down, with everything over its ceilings cut away (the hull too), for laying out the inside. It is its own tab
+beside Interior (which keeps its 3D view), in the page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCtl`).
+
+- **The model.** The session's `view` op takes `plan: deck` (`BuildContext.Plan`, cleared by Room view and the other way round). The
+  scene then carries `"plan": {deck, floor, cut, rooms}` (`DesignScene.PlanOf`): the rooms on that deck or running through its floor get
+  their shells and interiors (as Room view's one room does), the hull and pieces stay, and `cut` is the height over the floor where
+  everything is cut, 30 cm under the lowest ceiling of the deck's own rooms (at least 1.2 m).
+- **The view.** An orthographic camera over the deck, the bow at the top of the screen (a stacked design's dorsal side): a left drag on
+  nothing, or a right or middle drag, pans; the wheel zooms on the pointer; Page Up and Page Down change deck. The cut is the renderer's
+  clipping plane, and picking skips what it leaves out. A metre grid (every fifth line brighter) and each room's name and size are drawn
+  over it; a room that fails the checks has its label edged red, one not reached from a way aboard amber.
+- **Interior pieces.** Seats, the interior pieces (`DesignFurnishings`) and room light bars are dragged from the Inside gallery onto a
+  room's floor, dragged to move (25 cm snap, a box to turn it off), turned with R (Shift+R by 15 degrees), and deleted and copied as
+  anywhere. A piece placed this way keeps its own floor point, `Piece.At` (the file's `"at"`, written only when set), which
+  `DesignSeats.PlaceOf`, `RoomOf`, `DesignLightBars.RoomLine` and `DesignScene.Spots` read in place of the skin point; it still gets a skin
+  spot beside its room so the rest of the model has one. Ops: `placeInside` (kind, room or the room under the point by
+  `DesignScene.RoomAt`, size, turn, a world point) and `moveInside` (id, point). A piece dropped on the skin (no `At`) works as before.
+- **Rooms, doors and ladders.** Shift+drag on the deck draws a room of the kind picked on the left; a room is dragged to move it, or by
+  an edge or a corner to size it (Interior's `RoomGrab`, `RoomDraw`). A picked room shows Connectors' ladder, lift, door and window
+  buttons, then its own settings with its walls and interior (Room view's). Placed doors are drawn and dragged along their wall; Ladder and
+  Lift on the left place one on the deck. A check's room or interior piece clicked in the checks list keeps the Plan tab.
+- **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME` and `deck N` change tab and deck.
 
 ## The Ship Designer Console (Sean, 2026-11-28)
 
@@ -131,6 +160,12 @@ is in `DesignParts.cs` (the bill of materials):
   a quarter-second fade, its strips' glow follows it in the shader (each switch a glow group in the glow vertices' alpha, at most 62
   rooms; a stacked design's lights have no switches yet), and the baked light takes the room's lamps out or puts them back as a
   door's bake does (about 1 s on the cloud).
+- **Wear** (`DesignInterior.cs` `WornPanel`, Karl 2026-11-29): a room's interior cladding can be None, Worn or Wrecked (the Interior
+  panel). A worn room's wall panels stand `WearDepth` (7.5 cm) off the wall on studs, and that cavity carries the same runs the whole
+  wall long (a cable tray low, a pipe at waist height, a high bundle and an air duct), so every hole shows the same runs. Each panel
+  is seeded from the room's id, its seed and the wall: whole (grimed), gone (in Wrecked sometimes leant against the wall at its
+  foot), broken off part way up, or hanging off one fixing; never next to a door. It is drawn only: colliders come from the shell.
+  Room floors carry no raised boxes (Karl: random blocks), Industrial or not.
 - **Interior pieces** (`DesignFurnishings.cs`, 2026-11-27): reactors, batteries, life support, tanks, containers, bunks,
   lockers, consoles, galley, heads, med bay, workshop, armoury and the jump drive, each drawn fresh after the game part named in
   its description. They share the seat's socket and placing (`DesignSeats.PlaceOf`): a free-standing one stands on its room's

@@ -252,11 +252,14 @@ public sealed partial class Ui
             _gizmoHull = 0;
             return;
         }
-        var ghost = _vXray || Inside || _pickRoomFor != 0 || (_sdMode == "slice" && _sliceDecks);
+        // Plan view: the ship drawn solid, its deck's rooms whole (the model sent their shells and interiors), all cut at the scene's "plan".
+        var plan = Has(S, "plan");
+        var planRooms = plan ? Arr(Get(S, "plan"), "rooms").Select(x => x.GetInt32()).ToHashSet() : null;
+        var ghost = !plan && (_vXray || Inside || _pickRoomFor != 0 || (_sdMode == "slice" && _sliceDecks));
         var fresh = Arr(S, "hulls").All(h => Has(h, "copies"));
         if (fresh)
             _hullGeo.Clear();
-        var hideHull = !_vHull && _sdMode != "hull";
+        var hideHull = plan ? !_planHull : !_vHull && _sdMode != "hull";
         var ghostMat = new Mat(Alpha: Inside ? 0.12f : 0.28f, Transparent: true, DepthWrite: false);
         foreach (var h in Arr(S, "hulls"))
         {
@@ -323,7 +326,7 @@ public sealed partial class Ui
         }
         foreach (var p in Arr(S, "pieces"))
         {
-            if (!_vParts && _sdMode != "pieces")
+            if (!_vParts && _sdMode != "pieces" && !plan)
                 continue;
             var mat = Inside ? new Mat(Alpha: 0.35f, Transparent: true, DepthWrite: false) : new Mat(0xffffff);
             if (_selKind == "piece" && _selId == I(p, "id"))
@@ -335,24 +338,34 @@ public sealed partial class Ui
             if (Found(pg) && Get(pg, "p").GetArrayLength() > 0)
                 Add(GeoOf(pg), new Mat(Alpha: Inside ? 0.35f : 1, Transparent: Inside, DepthWrite: !Inside, Unlit: true), new DesignPick("piece", I(p, "id")), true, default, true);
         }
-        if (_vRooms && (Inside || _vXray || _pickRoomFor != 0))
+        if (plan)
+            DrawRooms(planRooms);
+        else if (_vRooms && (Inside || _vXray || _pickRoomFor != 0))
             DrawRooms();
-        if (_vParts)
+        if (_vParts && !plan)
             DrawConnectors();
-        if (Inside || _vXray)
+        if (Inside || _vXray || plan)
             DrawRisers();
-        if (Inside || _vXray)
-            DrawPassages();
-        if (_vHull || Inside)
+        if (Inside || _vXray || plan)
+            DrawPassages(planRooms);
+        if (_vHull || Inside || (plan && _planHull))
             DrawHullWindows();
-        if (_vLinks && _sdMode is not ("hull" or "slice"))
+        if (_vLinks && _sdMode is not ("hull" or "slice") && !plan)
             DrawLinks();
-        if (Inside)
+        if (Inside || plan)
             DrawDeckPlane();
         if (_sdMode == "slice")
             DrawSlices();
         if (_vPerson)
             DrawPerson();
+        if (plan)
+        {
+            DrawPlanGrid();
+            ShipDesignerRenderer.Cut = PlanCutPlane();
+            DropUnused();
+            _gizmoHull = 0;
+            return;
+        }
         DrawGrid();
         DropUnused();
         PlaceGizmo();
@@ -506,7 +519,7 @@ public sealed partial class Ui
             if (Has(r, "wallMesh"))
             {
                 // In Room view see-through, so its interior shows from outside.
-                var see = only != null && !_roomOpaque;
+                var see = only != null && !_roomOpaque && !Has(S, "plan");
                 Add(GeoOf(Get(r, "wallMesh")), new Mat(Alpha: dim ? 0.15f : see ? 0.3f : 1, Transparent: dim || see, DepthWrite: !see, Emissive: picked ? 0x1a3050u : 0), pick, pickRoom, default, true);
             }
             var im = Get(r, "intMesh");
@@ -523,8 +536,8 @@ public sealed partial class Ui
                 // A room out to the hull follows the skin: drawn from its own shape.
                 var group = I(r, "group");
                 var selGroup = _selKind == "room" && (_selId == id || (group != 0 && I(ById(rooms, _selId), "group") == group));
-                var solid = only != null && _roomOpaque && !dim;
-                Add(GeoOf(Get(r, "mesh")), new Mat(Alpha: solid ? 1 : dim ? 0.08f : 0.38f, Transparent: !solid, DepthWrite: solid, Emissive: selGroup ? 0x2a4f80u : (!ok ? 0x6a1a0au : 0)), pick, pickRoom, default, true);
+                var solid = only != null && _roomOpaque && !dim && !Has(S, "plan");
+                Add(GeoOf(Get(r, "mesh")), new Mat(Alpha: solid ? 1 : dim ? 0.08f : Has(S, "plan") ? 0.07f : 0.38f, Transparent: !solid, DepthWrite: solid, Emissive: selGroup ? 0x2a4f80u : (!ok ? 0x6a1a0au : 0)), pick, pickRoom, default, true);
                 continue;
             }
             float bx0 = (float)b[0], bx1 = (float)b[1], by0 = (float)b[2], by1 = (float)b[3], bz0 = (float)b[4], bz1 = (float)b[5];
@@ -558,7 +571,7 @@ public sealed partial class Ui
             Add(edges, new Mat(ec, Alpha: dim ? 0.2f : 0.85f, Transparent: true, Unlit: true));
         }
         // Placed doors: a frame you can pick and drag along the wall the two rooms share.
-        if (_sdMode == "connectors")
+        if (_sdMode == "connectors" || Plan)
             foreach (var p in Arr(S, "placedDoors"))
                 DrawDoor(p);
         bool NearShown(Vector3 q) => rooms.Any(r => only!.Contains(I(r, "id")) && Nums(Get(r, "box")) is { Length: 6 } o
@@ -1062,7 +1075,7 @@ public sealed partial class Ui
                 var a = new Vector3(p[i], p[i + 1], p[i + 2]) + o.Pos;
                 var b = new Vector3(p[i + 3], p[i + 4], p[i + 5]) + o.Pos;
                 var c = new Vector3(p[i + 6], p[i + 7], p[i + 8]) + o.Pos;
-                if (RayTri(ro, rd, a, b, c, out var t) && t < tMin)
+                if (RayTri(ro, rd, a, b, c, out var t) && t < tMin && !CutAway(ro + rd * t))
                 {
                     tMin = t;
                     n = Vector3.Cross(b - a, c - a);
@@ -1074,6 +1087,9 @@ public sealed partial class Ui
         hits.Sort((x, y) => x.T.CompareTo(y.T));
         return hits;
     }
+
+    /// <summary>A point the cutaway plane (Plan view's, Room view's slider) leaves out: it is not drawn, so it is not picked.</summary>
+    private static bool CutAway(Vector3 p) => ShipDesignerRenderer.Cut is { } c && c.X * p.X + c.Y * p.Y + c.Z * p.Z + c.W < -0.01f;
 
     private static bool RayBox(Vector3 ro, Vector3 rd, Vector3 lo, Vector3 hi)
     {

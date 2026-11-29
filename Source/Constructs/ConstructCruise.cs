@@ -30,6 +30,20 @@ public static class ConstructCruise
     /// <summary>Metres from the nearest person past which a ship may cruise (with <see cref="ConstructFar.Hysteresis"/> to come off): the far LOD's.</summary>
     public static float Range = 1500;
 
+    /// <summary>
+    /// Metres (and its radius) from the nearest person past which an NPC crew's ship that does nothing may doze, though people are near
+    /// (Sean, 2026-11-28: "a ship in a fight waiting between shots"; docs/perf/LIMITS.md "Ships that do nothing doze"). Under it a person may
+    /// board it, stand on it or work on it. With <see cref="NearHysteresis"/> to come off. 0: NPC ships cruise only past <see cref="Range"/>, as before.
+    /// </summary>
+    public static float NearRange = 200;
+
+    /// <summary>Metres either side of <see cref="NearRange"/> a person must pass to start or end a near doze.</summary>
+    public const float NearHysteresis = 20;
+
+    /// <summary>m/s and rad/s: a steady ship slower than this and turning slower than <see cref="ParkSpin"/> is held still for its spell (a
+    /// hover, or parked on the ground): its ground isn't looked at, and its speed is taken away so it doesn't creep for 30 s.</summary>
+    public const float ParkSpeed = 0.15f, ParkSpin = 0.02f;
+
     /// <summary>Ticks of one cruise spell before the physics has it back for two far steps (its crew's steering, its speed measured): Sean,
     /// 2026-11-24, "for very unengaged ships we can be checking only 30 seconds kind of time". A ship bound for a point nearer than that ends
     /// its spell <see cref="GoalLead"/> before it would get there (<see cref="SpellFor"/>), so its crew slows it in time.</summary>
@@ -140,17 +154,23 @@ public static class ConstructCruise
                 continue;
             c.CruiseRecheck = 0;
             var spell = Candidate(world, c, tick, every) && Steady(c, tick) ? SpellFor(c, planet) : 0;
-            if (spell >= MinTicks && Clear(world, query, c, planet, ground, spell * dt))
+            var park = c.Vel.LengthSquared() < ParkSpeed * ParkSpeed && c.AngVel.LengthSquared() < ParkSpin * ParkSpin;
+            if (spell >= MinTicks && (park || Clear(world, query, c, planet, ground, spell * dt)))
             {
                 ConstructRails.IndexOnce(world, hashTick);
                 if (!ConstructRails.Meets(world, c, dt))
                 {
                     var span = Math.Max(1u, tick - c.CruiseT0);
                     c.CruiseFuelRate = MathF.Max(0, (c.CruiseF0 - c.FuelLeft) / span);
-                    c.CruiseChargeRate = MathF.Max(0, (c.CruiseC0 - c.Charge) / span);
+                    c.CruiseDoze = Near(c); // (its logic, power and guns stop: ConstructFar.LogicDue, ConstructWeapons.Step)
+                    c.CruiseChargeRate = (c.CruiseC0 - c.Charge) / span;
+                    if (!c.CruiseDoze)
+                        c.CruiseChargeRate = MathF.Max(0, c.CruiseChargeRate); // (its power runs on and charges it itself; a doze's settles a gain too)
                     (c.CruiseFuelAt, c.CruiseChargeAt, c.CruiseFrom) = (c.FuelLeft, c.Charge, tick + 1);
                     c.Cruise = true; // (its step covered this tick: the rail moves it from the next)
-                    if (far)
+                    if (park)
+                        c.Vel = Vector3.Zero; // (held where it is: a hover, or parked on the ground)
+                    else if (far)
                         c.Vel = (c.Vel + c.CruiseV0) * 0.5f; // (the steady speed: a coarse step's jitter halved)
                     c.AngVel = Vector3.Zero;
                     c.CruiseUntil = tick + 1 + (uint)spell;
@@ -196,14 +216,16 @@ public static class ConstructCruise
         if (fuel > 0)
             c.UseFuel(fuel);
         var charge = c.CruiseChargeRate * ticks - (c.CruiseChargeAt - c.Charge);
-        if (charge > 0)
-            c.UseCharge(charge);
+        if (charge > 0 || c.CruiseDoze)
+            c.UseCharge(charge); // (a doze's power didn't run: a charging ship's gain is put in, negative)
+        if (c.CruiseDoze)
+            ConstructWeapons.Slept(c, ticks);
     }
 
-    /// <summary>Could this far NPC ship cruise at all: free, awake, alone, unengaged, nobody near?</summary>
+    /// <summary>Could this far NPC ship cruise at all: free, awake (or parked asleep, near people), alone, unengaged, nobody near?</summary>
     private static bool Candidate(ConstructWorld world, Construct c, uint tick, int every)
     {
-        if (c.Asleep || c.Anchored || c.Dirty || c.CarriedBy != 0 || c.GrabbedBy != 255 || c.NudgeBy != 255 || c.SpaceShip != 0 || c.FramePending || c.Framed
+        if (c.Asleep && (c.Vel.LengthSquared() > ParkSpeed * ParkSpeed || !Near(c)) || c.Anchored || c.Dirty || c.CarriedBy != 0 || c.GrabbedBy != 255 || c.NudgeBy != 255 || c.SpaceShip != 0 || c.FramePending || c.Framed
             || c.Frame != 0 || c.HeldBy != 0 || c.HeldNear != 0 || c.LooseFrom != 0 || c.RecoilCount > 0 || c.Driver != 255 || c.Wreck)
             return false; // (a player in its seat is a person near it; an owned ship flies an order unseated)
         if (!Still(world, c))
@@ -224,11 +246,49 @@ public static class ConstructCruise
             || c.FramePending || c.Frame != 0 || c.SpaceShip != 0 || c.Anchored || c.RecoilCount > 0)
             return false;
         var at = c.WorldCom;
-        var reach = (c.Cruise ? Range - ConstructFar.Hysteresis : Range + ConstructFar.Hysteresis) + c.Radius;
+        if (Near(c) && c.RotorLive)
+        {
+            var seen = Range + c.Radius;
+            for (var k = 0; k < world.PeopleCount; k++)
+                if (Vector3.DistanceSquared(world.People[k], at) < seen * seen)
+                    return false; // (its rotors would stand still in a doze where people may see them: a far one's are drawn nobody's)
+        }
+        var reach = (Near(c) ? MathF.Max(c.DozeProx, c.Cruise ? NearRange - NearHysteresis : NearRange + NearHysteresis) : c.Cruise ? Range - ConstructFar.Hysteresis : Range + ConstructFar.Hysteresis) + c.Radius;
         for (var k = 0; k < world.PeopleCount; k++)
             if (Vector3.DistanceSquared(world.People[k], at) < reach * reach)
                 return false;
         return true;
+    }
+
+    /// <summary>
+    /// May this body doze though people are near (<see cref="NearRange"/>)? An NPC crew's ship (no player's), whose crew holds
+    /// (<see cref="Construct.NpcBusy"/> off, checked by <see cref="Still"/>), with nothing aboard that watches for people or runs by
+    /// itself while its logic sleeps: no sentry gun (a Proximity block wired to a gun), no Timer or radio receiver block, no
+    /// wire from another body. Its logic, power and guns stop while it dozes (ConstructWorld.Step, ConstructWeapons.Step), so anything that
+    /// would have changed by itself is left out.
+    /// </summary>
+    private static bool Near(Construct c) => NearRange > 0 && c.NpcFaction != 0 && c.Owner == 255 && c.XWireIn == 0 && !c.DozeWatches;
+
+    /// <summary>
+    /// Does anything aboard run on its own while its logic sleeps (<see cref="Near"/>): a sentry gun, a Timer or a radio receiver? And how far
+    /// out its Proximity blocks see people (<paramref name="prox"/>, m): a doze near people ends before a person comes into that range, so a
+    /// sensor's output is never left stale. Worked out again after each rebuild, from its parts.
+    /// </summary>
+    internal static bool Watches(Construct c, out float prox)
+    {
+        prox = 0;
+        for (var k = 0; k < c.GunCount; k++)
+            if (c.Guns[k].Sensor != CGun.NoSensor)
+                return true;
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            ref var p = ref c.Parts[i];
+            if (p.D.Logic is CLogic.Timer or CLogic.RadioRx)
+                return true;
+            if (p.D.Logic == CLogic.Proximity)
+                prox = MathF.Max(prox, ConstructConfig.Get(p, p.D, CfgKey.Radius, p.D.Settings.Length > 0 ? p.D.Settings[Math.Min(p.Setting, (byte)(p.D.Settings.Length - 1))] : 0));
+        }
+        return false;
     }
 
     /// <summary>Has its speed changed little since it was last looked at, and is it turning slowly?</summary>
