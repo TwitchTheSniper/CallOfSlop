@@ -39,6 +39,9 @@ public static unsafe class ShipDesignerRenderer
         uniform vec3 uSurf;     // x: roughness; y: clearcoat; z: environment strength (0: painted, no reflections)
         uniform vec4 uPlane;    // Room view's cutaway: n.p + d < 0 is cut, when uCut is 1 (three.js clipping planes)
         uniform float uCut;
+        uniform vec4 uNearBox;  // Plan's cutaway (UiShipDesignerPlan.PlanNearBoxes): the thing's plan box (x0, x1, along0, along1),
+        uniform vec4 uNearMask; // which of its sides are cut over the stub,
+        uniform vec4 uNearInfo; // and (deck floor, stub height, how far in from a side, stacked); off when uNearInfo.y is 0
         out vec4 oColor;
         // The page's small reflection room: a bright horizon band between a blue-grey sky and a dark ground (linear).
         vec3 envAt(vec3 r)
@@ -50,6 +53,17 @@ public static unsafe class ShipDesignerRenderer
         {
             if (uCut > 0.5 && dot(uPlane.xyz, vW) + uPlane.w < 0.0)
                 discard;
+            if (uNearInfo.y > 0.0)
+            {
+                bool st = uNearInfo.w > 0.5;
+                if ((st ? uNearInfo.x - vW.z : vW.y - uNearInfo.x) > uNearInfo.y)
+                {
+                    float a = vW.x, l = st ? vW.y : vW.z, t = uNearInfo.z;
+                    if ((uNearMask.x > 0.5 && a < uNearBox.x + t) || (uNearMask.y > 0.5 && a > uNearBox.y - t)
+                        || (uNearMask.z > 0.5 && l < uNearBox.z + t) || (uNearMask.w > 0.5 && l > uNearBox.w - t))
+                        discard;
+                }
+            }
             vec3 base = mix(vec3(1.0), vC.rgb, uMode.z) * uTint.rgb;
             vec3 c;
             if (uMode.x > 0.5)
@@ -86,10 +100,13 @@ public static unsafe class ShipDesignerRenderer
         """;
 
     private static GlProgram _prog;
-    private static int _lVP, _lOff, _lEye, _lTint, _lEmit, _lMode, _lSurf, _lPlane, _lCut;
+    private static int _lVP, _lOff, _lEye, _lTint, _lEmit, _lMode, _lSurf, _lPlane, _lCut, _lNearBox, _lNearMask, _lNearInfo;
 
     /// <summary>Room view's cutaway plane (n, d: n.p + d below 0 is cut), or null for none.</summary>
     public static Vector4? Cut;
+
+    /// <summary>Plan's cutaway: (deck floor, stub height, reach in from a side, stacked), or null; each thing's sides are its <see cref="DesignObj.NearBox"/>.</summary>
+    public static Vector4? Near;
     private static bool _ready, _broken;
     private static readonly List<DesignGeo> _free = [];
 
@@ -127,6 +144,9 @@ public static unsafe class ShipDesignerRenderer
             _lSurf = Loc("uSurf\0"u8);
             _lPlane = Loc("uPlane\0"u8);
             _lCut = Loc("uCut\0"u8);
+            _lNearBox = Loc("uNearBox\0"u8);
+            _lNearMask = Loc("uNearMask\0"u8);
+            _lNearInfo = Loc("uNearInfo\0"u8);
             _ready = true;
         }
         catch (Exception ex)
@@ -234,6 +254,19 @@ public static unsafe class ShipDesignerRenderer
         gfx.Rebind();
     }
 
+    /// <summary>Whether Plan's cutaway leaves a world point of this thing out (the shader's test, 1 cm kinder), so picking skips it.</summary>
+    public static bool NearCut(DesignObj o, Vector3 p)
+    {
+        if (Near is not { } ni || o.NearBox is not { } b || o.NoCut)
+            return false;
+        var st = ni.W > 0.5f;
+        if ((st ? ni.X - p.Z : p.Y - ni.X) <= ni.Y + 0.01f)
+            return false;
+        float a = p.X, l = st ? p.Y : p.Z, t = ni.Z - 0.01f;
+        var m = o.NearMask;
+        return (m.X > 0.5f && a < b.X + t) || (m.Y > 0.5f && a > b.Y - t) || (m.Z > 0.5f && l < b.Z + t) || (m.W > 0.5f && l > b.W - t);
+    }
+
     private static void One(Renderer gfx, DesignObj o)
     {
         var g = o.Geo;
@@ -247,6 +280,14 @@ public static unsafe class ShipDesignerRenderer
         Native.glUniform3f(_lMode, o.Unlit || g.Lines ? 1 : 0, o.Metal, o.VertexColours ? 1 : 0);
         Native.glUniform3f(_lSurf, o.Rough, o.Coat, o.Env);
         Native.glUniform1f(_lCut, Cut.HasValue && !o.NoCut ? 1 : 0);
+        if (Near is { } ni && o.NearBox is { } nb && !o.NoCut)
+        {
+            Native.glUniform4f(_lNearBox, nb.X, nb.Y, nb.Z, nb.W);
+            Native.glUniform4f(_lNearMask, o.NearMask.X, o.NearMask.Y, o.NearMask.Z, o.NearMask.W);
+            Native.glUniform4f(_lNearInfo, ni.X, ni.Y, ni.Z, ni.W);
+        }
+        else
+            Native.glUniform4f(_lNearInfo, 0, 0, 0, 0);
         g.Vao.Bind();
         Native.glDrawArrays(g.Lines ? GL_LINES : GL_TRIANGLES, 0, g.Count);
         PerfCounters.Draw(g.Count);
@@ -295,6 +336,8 @@ public sealed class DesignObj
     public Vector3 Emissive;
     public bool VertexColours, Unlit, Transparent, DepthWrite = true, DepthTest = true, Visible = true;
     public bool NoCut; // drawn whole through Room view's cutaway (a room's handles)
+    public Vector4? NearBox; // Plan's cutaway: its plan box (x0, x1, along0, along1), or null to stay whole
+    public Vector4 NearMask; // and which of the box's sides are cut over the stub
     public int Order;
     public DesignPick? Pick;
 }

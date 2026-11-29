@@ -362,6 +362,7 @@ public sealed partial class Ui
         {
             DrawPlanGrid();
             ShipDesignerRenderer.Cut = PlanCutPlane();
+            PlanNearBoxes();
             DropUnused();
             _gizmoHull = 0;
             return;
@@ -529,7 +530,7 @@ public sealed partial class Ui
                 Add(GeoOf(im), new Mat(Alpha: dim ? 0.12f : 1, Transparent: dim, Metal: 0.25f), pick, false, default, true);
                 var ig = Get(r, "intGlow");
                 if (Found(ig) && Get(ig, "p").GetArrayLength() > 0)
-                    Add(GeoOf(ig), new Mat(Alpha: dim ? 0.12f : 1, Transparent: dim, Unlit: true), null, false, default, true);
+                    Add(GeoOf(ig), new Mat(Alpha: dim ? 0.12f : 1, Transparent: dim, Unlit: true), pick, false, default, true); // (its pick for Plan's cutaway only)
             }
             if (Has(r, "mesh"))
             {
@@ -571,7 +572,7 @@ public sealed partial class Ui
             Add(edges, new Mat(ec, Alpha: dim ? 0.2f : 0.85f, Transparent: true, Unlit: true));
         }
         // Placed doors: a frame you can pick and drag along the wall the two rooms share.
-        if (_sdMode == "connectors" || Plan)
+        if (Plan)
             foreach (var p in Arr(S, "placedDoors"))
                 DrawDoor(p);
         bool NearShown(Vector3 q) => rooms.Any(r => only!.Contains(I(r, "id")) && Nums(Get(r, "box")) is { Length: 6 } o
@@ -1075,7 +1076,7 @@ public sealed partial class Ui
                 var a = new Vector3(p[i], p[i + 1], p[i + 2]) + o.Pos;
                 var b = new Vector3(p[i + 3], p[i + 4], p[i + 5]) + o.Pos;
                 var c = new Vector3(p[i + 6], p[i + 7], p[i + 8]) + o.Pos;
-                if (RayTri(ro, rd, a, b, c, out var t) && t < tMin && !CutAway(ro + rd * t))
+                if (RayTri(ro, rd, a, b, c, out var t) && t < tMin && !CutAway(o, ro + rd * t))
                 {
                     tMin = t;
                     n = Vector3.Cross(b - a, c - a);
@@ -1089,7 +1090,8 @@ public sealed partial class Ui
     }
 
     /// <summary>A point the cutaway plane (Plan view's, Room view's slider) leaves out: it is not drawn, so it is not picked.</summary>
-    private static bool CutAway(Vector3 p) => ShipDesignerRenderer.Cut is { } c && c.X * p.X + c.Y * p.Y + c.Z * p.Z + c.W < -0.01f;
+    private static bool CutAway(DesignObj o, Vector3 p) => (ShipDesignerRenderer.Cut is { } c && c.X * p.X + c.Y * p.Y + c.Z * p.Z + c.W < -0.01f)
+        || ShipDesignerRenderer.NearCut(o, p);
 
     private static bool RayBox(Vector3 ro, Vector3 rd, Vector3 lo, Vector3 hi)
     {

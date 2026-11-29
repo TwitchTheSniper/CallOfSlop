@@ -27,12 +27,107 @@ public sealed partial class Ui
     /// <summary>The deck's up (a stacked design's floors face the bow: up is -z) and the screen's up (the bow; stacked, the dorsal side).</summary>
     private Vector3 PlanUp => Stacked ? -Vector3.UnitZ : Vector3.UnitY;
     private Vector3 PlanScreenUp => Stacked ? Vector3.UnitY : -Vector3.UnitZ;
-    private Vector3 PlanEye => _planTarget + PlanUp * 400;
+
+    // Cutaway (Karl, 2026-11-29: "cuts away the wall parts of rooms closest to you so that you can see in"): the same orthographic camera
+    // tilted down at the deck and turned about it (middle drag), the walls facing it cut to a stub (PlanNear). Top looks straight down.
+    private bool _planTilt, _planTurn;
+    private float _planYaw = 35, _planPitch = 50; // degrees: the turn about the deck's up from the bow's way, and the tilt over the floor
+
+    /// <summary>The cutaway's stub: walls facing the camera are drawn up to this far over the deck's floor.</summary>
+    private const float PlanStub = 0.45f;
+
+    private float PlanPitch => _planTilt ? _planPitch : 90;
+    private float PlanYaw => _planTilt ? _planYaw : 0;
+
+    /// <summary>The way the screen's up points along the deck (the bow, turned by the yaw) and its sine of tilt.</summary>
+    private Vector3 PlanFore => Vector3.Transform(PlanScreenUp, Quaternion.CreateFromAxisAngle(PlanUp, PlanYaw * MathF.PI / 180));
+
+    private Vector3 PlanEye
+    {
+        get
+        {
+            var p = PlanPitch * MathF.PI / 180;
+            return _planTarget + (PlanUp * MathF.Sin(p) - PlanFore * MathF.Cos(p)) * 400;
+        }
+    }
 
     private void PlanCamera(float aspect)
     {
-        _sdView = Matrix4x4.CreateLookAt(PlanEye, _planTarget, PlanScreenUp);
+        var p = PlanPitch * MathF.PI / 180;
+        _sdView = Matrix4x4.CreateLookAt(PlanEye, _planTarget, PlanUp * MathF.Cos(p) + PlanFore * MathF.Sin(p));
         _sdProj = Matrix4x4.CreateOrthographic(2 * _planHalf * aspect, 2 * _planHalf, 0.5f, 1000f);
+    }
+
+    /// <summary>The cutaway's cut for the renderer, or null in Top: (floor, stub height, how far in from a box's side the cut reaches,
+    /// stacked). Which sides of each thing's box are cut is the thing's own (PlanNearBoxes).</summary>
+    private Vector4? PlanNear() => _planTilt && Has(S, "plan") ? new Vector4((float)D(Get(S, "plan"), "floor"), PlanStub, 0.12f, Stacked ? 1 : 0) : null;
+
+    /// <summary>
+    /// After a rebuild in Plan's cutaway: what each drawn thing loses over the stub. A room's walls facing the camera are cut, and so are
+    /// its far walls that another of the deck's rooms stands behind, so only the deck's back walls stand (a doll's house, The Sims'
+    /// cutaway); the hull, joins, hull windows and outside pieces are cut on the sides of the deck (its rooms' boxes together) facing the
+    /// camera; placed doors and windows between rooms are cut over the stub whatever their side. Interior pieces, ladders, the grid and the
+    /// person stay whole. The page's planNearBoxes is the same.
+    /// </summary>
+    private void PlanNearBoxes()
+    {
+        foreach (var o in _sdObjs)
+            o.NearBox = null;
+        if (!_planTilt || !Has(S, "plan"))
+            return;
+        var shown = Arr(Get(S, "plan"), "rooms").Select(x => x.GetInt32()).ToHashSet();
+        var al = Stacked ? 2 : 4;
+        var boxes = new Dictionary<int, Vector4>();
+        Vector4 deck = new(float.MaxValue, float.MinValue, float.MaxValue, float.MinValue);
+        foreach (var r in Arr(S, "rooms"))
+        {
+            var b = Nums(Get(r, "box"));
+            if (b.Length < 6 || !shown.Contains(I(r, "id")))
+                continue;
+            var v = new Vector4((float)b[0], (float)b[1], (float)b[al], (float)b[al + 1]);
+            boxes[I(r, "id")] = v;
+            deck = new Vector4(MathF.Min(deck.X, v.X), MathF.Max(deck.Y, v.Y), MathF.Min(deck.Z, v.Z), MathF.Max(deck.W, v.W));
+        }
+        if (deck.X > deck.Y)
+            return;
+        // The sides facing the camera: x0, x1, along0, along1 (a side seen this squarely or more is cut: both at a corner, one looking along a wall).
+        var back = -PlanFore;
+        float hx = back.X, hl = Stacked ? back.Y : back.Z;
+        const float face = 0.3f;
+        var near = new Vector4(-hx > face ? 1 : 0, hx > face ? 1 : 0, -hl > face ? 1 : 0, hl > face ? 1 : 0);
+        // A room's far side with another room behind it (within 1 m, sharing 30 cm of it) is cut too.
+        Vector4 RoomMask(int id, Vector4 b)
+        {
+            var m = near;
+            foreach (var (oid, o) in boxes)
+            {
+                if (oid == id)
+                    continue;
+                var overX = MathF.Min(b.Y, o.Y) - MathF.Max(b.X, o.X) > 0.3f;
+                var overL = MathF.Min(b.W, o.W) - MathF.Max(b.Z, o.Z) > 0.3f;
+                if (overL && near.Y > 0 && o.Y <= b.X + 0.3f && o.Y >= b.X - 1)
+                    m.X = 1; // (camera beyond x1: x0 is the far side; a room past it)
+                if (overL && near.X > 0 && o.X >= b.Y - 0.3f && o.X <= b.Y + 1)
+                    m.Y = 1;
+                if (overX && near.W > 0 && o.W <= b.Z + 0.3f && o.W >= b.Z - 1)
+                    m.Z = 1;
+                if (overX && near.Z > 0 && o.Z >= b.W - 0.3f && o.Z <= b.W + 1)
+                    m.W = 1;
+            }
+            return m;
+        }
+        var masks = boxes.ToDictionary(kv => kv.Key, kv => RoomMask(kv.Key, kv.Value));
+        var outside = Arr(S, "pieces").Where(p => Str(p, "socket") != "seat").Select(p => I(p, "id")).ToHashSet();
+        var all = new Vector4(float.MaxValue, 0, 0, 0); // (with x0 cut: every point is in from it, so all over the stub goes)
+        foreach (var o in _sdObjs)
+            (o.NearBox, o.NearMask) = o.Pick switch
+            {
+                { Type: "room" } pk when boxes.TryGetValue(pk.Id, out var rb) => ((Vector4?)rb, masks[pk.Id]),
+                { Type: "hull" or "join" or "wrapwin" or "hullwin" } => (deck, near),
+                { Type: "piece" } pk when outside.Contains(pk.Id) => (deck, near),
+                { Type: "door" } => (all, new Vector4(1, 0, 0, 0)),
+                _ => ((Vector4?)null, default),
+            };
     }
 
     /// <summary>The cut as the renderer's plane (n.p + d below 0 is cut): what is over the deck's floor plus the scene's cut height goes.</summary>
@@ -104,14 +199,16 @@ public sealed partial class Ui
         _planHalf = Math.Clamp(MathF.Max(along / 2, sz.X / 2 / aspect) * 1.12f, 3, 150);
     }
 
-    /// <summary>A screen move in pixels as a move of the view over the deck.</summary>
+    /// <summary>A screen move in pixels as a move of the view over the deck (in the deck's plane, so the cutaway turns about the deck).</summary>
     private void PlanShift(float2 d)
     {
         var per = 2 * _planHalf / MathF.Max(1, _yardMax.Y - _yardMin.Y);
-        var right = new Vector3(_sdView.M11, _sdView.M21, _sdView.M31);
-        var up = new Vector3(_sdView.M12, _sdView.M22, _sdView.M32);
-        _planTarget += (-d.X * right + d.Y * up) * per;
+        _planTarget += (-d.X * PlanRight + d.Y * PlanAlongScreenUp) * per;
     }
+
+    /// <summary>The screen's right, and the deck's way that runs up the screen, as long as a screen unit of it (1 / sin of the tilt).</summary>
+    private Vector3 PlanRight => Vector3.Normalize(Vector3.Cross(PlanFore, PlanUp));
+    private Vector3 PlanAlongScreenUp => PlanFore / MathF.Max(0.2f, MathF.Sin(PlanPitch * MathF.PI / 180));
 
     /// <summary>The mouse in the Plan tab: a click picks what is under it, a left drag on nothing or any right or middle drag pans, the wheel zooms on the pointer.</summary>
     private void PlanMouse(ImGuiIOPtr io, float2 mouse, bool free)
@@ -120,7 +217,9 @@ public sealed partial class Ui
         {
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !PlanPick(mouse, io.KeyShift))
                 _planPan = true;
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Middle) || ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Middle) && _planTilt)
+                _planTurn = true; // (the cutaway turns on the middle button, as the 3D view orbits on it)
+            else if (ImGui.IsMouseClicked(ImGuiMouseButton.Middle) || ImGui.IsMouseClicked(ImGuiMouseButton.Right))
                 _planPan = true;
             if (io.MouseWheel != 0)
             {
@@ -130,9 +229,7 @@ public sealed partial class Ui
                 var ny = -((mouse.Y - _yardMin.Y) / h * 2 - 1);
                 var h0 = _planHalf;
                 var h1 = Math.Clamp(h0 * MathF.Exp(-io.MouseWheel * 0.12f), 2, 150);
-                var right = new Vector3(_sdView.M11, _sdView.M21, _sdView.M31);
-                var up = new Vector3(_sdView.M12, _sdView.M22, _sdView.M32);
-                _planTarget += right * (nx * w / h * (h0 - h1)) + up * (ny * (h0 - h1));
+                _planTarget += PlanRight * (nx * w / h * (h0 - h1)) + PlanAlongScreenUp * (ny * (h0 - h1));
                 _planHalf = h1;
             }
         }
@@ -161,6 +258,13 @@ public sealed partial class Ui
                 _sdTip = SdTips[_sdMode];
             }
         }
+        if (_planTurn)
+        {
+            if (ImGui.IsMouseDown(ImGuiMouseButton.Middle))
+                PlanOrbit(io.MouseDelta);
+            else
+                _planTurn = false;
+        }
         if (_planPan)
         {
             if (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseDown(ImGuiMouseButton.Middle) || ImGui.IsMouseDown(ImGuiMouseButton.Right))
@@ -170,8 +274,37 @@ public sealed partial class Ui
         }
     }
 
+    /// <summary>The cutaway turned by a drag (pixels): across turns it about the deck, up and down tilts it (20 to 85 degrees); the cut
+    /// walls follow when the sides facing the camera change.</summary>
+    private void PlanOrbit(float2 d)
+    {
+        var was = PlanFacing();
+        _planYaw = ((_planYaw - d.X * 0.4f) % 360 + 360) % 360;
+        _planPitch = Math.Clamp(_planPitch + d.Y * 0.3f, 20, 85);
+        if (PlanFacing() != was)
+            PlanNearBoxes();
+    }
+
+    /// <summary>Which sides face the camera, as bits (PlanNearBoxes' test), to know when they change.</summary>
+    private int PlanFacing()
+    {
+        var back = -PlanFore;
+        float hx = back.X, hl = Stacked ? back.Y : back.Z;
+        return (-hx > 0.3f ? 1 : 0) | (hx > 0.3f ? 2 : 0) | (-hl > 0.3f ? 4 : 0) | (hl > 0.3f ? 8 : 0);
+    }
+
+    /// <summary>Top (straight down) or the cutaway (tilted, walls facing the camera cut to a stub).</summary>
+    private void SetPlanTilt(bool on)
+    {
+        if (_planTilt == on)
+            return;
+        _planTilt = on;
+        PlanNearBoxes();
+        FramePlan();
+    }
+
     /// <summary>
-    /// A click in the plan: placing a ladder or a door goes on as in Connectors, a door is dragged along its wall, a piece over a riser over a
+    /// A click in the plan: placing a ladder or a door goes on in PointerDown, a door is dragged along its wall, a piece over a riser over a
     /// room is picked (what is cut away is not), a room is moved or sized as in Interior, and Shift on nothing draws a room. False when it hit
     /// nothing and the press pans.
     /// </summary>
@@ -399,6 +532,15 @@ public sealed partial class Ui
         }
         Hint("Page Up and Page Down change deck. Everything over the deck's ceilings is cut away, the hull too.");
         ImGui.Separator();
+        H2("View");
+        if (OnButton("Top##sdptop", !_planTilt))
+            SetPlanTilt(false);
+        Row();
+        if (OnButton("Cutaway##sdpcut", _planTilt))
+            SetPlanTilt(true);
+        ImGui.NewLine();
+        Hint(_planTilt ? "Looking in at an angle: the walls facing you, and those between rooms, are cut down to a low stub, so only the deck's back walls stand. Middle drag turns and tilts the view." : "Straight down on the deck. Cutaway looks in at an angle with the near walls cut low.");
+        ImGui.Separator();
         H2("Show");
         Checkbox("Metre grid##sdpgrid", _planGrid, v => { _planGrid = v; Rebuild(); });
         Checkbox("Room names and sizes##sdplab", _planLabels, v => _planLabels = v);
@@ -413,7 +555,7 @@ public sealed partial class Ui
         foreach (var r in mine)
             if (OnButton($"{RoomName(r)}{(I(r, "deck") != _sdDeck ? $" (from deck {I(r, "deck") + 1})" : "")}##sdpr{I(r, "id")}", _selKind == "room" && _selId == I(r, "id")))
                 Select("room", I(r, "id"));
-        // Rooms, ladders and lifts, as Interior and Connectors have them (Karl, 2026-11-28: "any features needed to make internal changes").
+        // Rooms, ladders and lifts (Karl, 2026-11-28: "any features needed to make internal changes"; 2026-11-29: the Connectors tab went into Plan).
         ImGui.Separator();
         H2("Rooms");
         Hint("Shift+drag on the deck draws a room of the kind picked here. Drag a room to move it, or by an edge or a corner to size it. Pick a room for its walls, interior, doors and ladders on the right.");
@@ -430,6 +572,7 @@ public sealed partial class Ui
             Row();
         }
         ImGui.NewLine();
+        Hint("Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side). A picked room adds a ladder or lift up or down from it, and its doors and windows, on the right.");
         // The interior pieces (Karl, 2026-11-28): dragged onto a room's floor; a wall piece backs onto the wall nearest where it is let go.
         ImGui.Separator();
         H2("Interior pieces");

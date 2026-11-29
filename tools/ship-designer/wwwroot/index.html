@@ -123,7 +123,6 @@ dialog textarea { width: 100%; height: 50vh; font: 12px var(--mono); background:
       <button id="m-pieces">Pieces</button>
       <button id="m-interior">Interior</button>
       <select id="m-rooms" aria-label="Room view"><option value="">Room view</option></select>
-      <button id="m-connectors">Connectors</button>
       <button id="m-plan" title="Look straight down on a deck, with what is above it cut away">Plan</button>
     </nav>
     <div class="grow"></div>
@@ -257,7 +256,7 @@ function enterRoomView(id, connected = roomView?.connected ?? false) {
 function exitRoomView() { if (!roomView) return; roomView = null; tabs(); viewCmd(); frame(); }
 // The tab row: the mode buttons, and Room view's drop-down (its first entry the tab's name, then every room by name and deck).
 function tabs() {
-  for (const k of ["hull", "pieces", "interior", "connectors", "plan"]) $("m-" + k).classList.toggle("on", !roomView && k === mode);
+  for (const k of ["hull", "pieces", "interior", "plan"]) $("m-" + k).classList.toggle("on", !roomView && k === mode);
   // Plan's own toggles are on the left: the 3D view's don't apply there.
   for (const b of $("hud").querySelectorAll("button")) b.hidden = mode === "plan" && b.id !== "v-frame";
   $("v-frame").textContent = mode === "plan" ? "Fit the deck" : "Frame ship";
@@ -782,7 +781,7 @@ function drawRooms(only = null) {
     world.add(edges);
   }
   // Placed doors (Karl, 2026-11-24): a frame you can pick and drag along the wall the two rooms share.
-  if (mode === "connectors" || S.plan) for (const p of S.placedDoors || []) {
+  if (S.plan) for (const p of S.placedDoors || []) {
     const along = new THREE.Vector3(...p.s1).sub(new THREE.Vector3(...p.s0)), across = Math.abs(along.x) > 1e-3 || along.length() < 1e-3 ? "z" : "x";
     const picked = sel.kind === "door" && sel.id === p.id, g = new THREE.Group(); g.position.set(...p.at);
     if (S.stacked) g.rotation.x = -Math.PI / 2;
@@ -821,7 +820,7 @@ function drawRooms(only = null) {
 // Ladders and lifts between decks (Karl, 2026-11-24): a ladder is two rails and rungs up a well, a lift a glass shaft with
 // corner posts and its car at the lowest stop; amber frames mark where it passes each deck. Pickable in the interior.
 let placingRiser = null, doorFrom = 0, doorKind = "Door";
-const inside = () => mode === "interior" || mode === "connectors";
+const inside = () => mode === "interior";
 // Weapons' reserved volumes behind their mounts (Karl, 2026-11-26; Source/ShipDesigner/DesignWeaponMounts.cs): hologram boxes, red where a
 // room or the skin clips them. Shown in X-ray, inside, and for the picked mount.
 function drawReserves() {
@@ -1149,7 +1148,7 @@ renderer.domElement.addEventListener("pointerdown", ev => {
     if (h) { select("hull", h.object.userData.hull); return; }
     return;
   }
-  // Plan view: placing a ladder or a door goes on as in Connectors (below), a door is dragged along its wall, a piece over a riser over a
+  // Plan view: placing a ladder or a door goes on below, a door is dragged along its wall, a piece over a riser over a
   // room is picked (what is cut away is not), a room is moved or sized as in Interior, Shift on nothing draws a room; a left drag on
   // nothing pans.
   const planFirst = mode === "plan" ? hits.find(h => ["piece", "riser", "passage", "room", "door"].includes(h.object.userData.type)) : null;
@@ -1208,7 +1207,7 @@ renderer.domElement.addEventListener("pointerdown", ev => {
     select("riser", a.id); toast(`${kind} from deck ${(rm ? rm.deck : deck) + 1} to deck ${to + 1}${rm ? `, from ${rm.label || rm.kind}` : ""}. Pick its decks on the right to run it farther.`, true);
     return;
   }
-  if (mode === "connectors" || mode === "plan") { // (Plan's door clicks come here)
+  if (mode === "plan") { // (Plan's door clicks come here)
     // Doors and ladders win over the rooms round them (a room's walls are in front of its doors from most angles).
     const by = t => hits.find(h => h.object.userData.type === t), h = by("door") ?? by("riser") ?? by("room");
     if (doorFrom) {
@@ -1529,8 +1528,8 @@ function hover(ev) {
   if (mode === "hull" && conn && conn.step !== "set") renderer.domElement.style.cursor = "crosshair";
   else if (mode === "hull" && hits.some(h => h.object.userData.type === "station")) renderer.domElement.style.cursor = "ew-resize";
   else if (mode === "pieces" && hits[0]?.object.userData.type === "piece") renderer.domElement.style.cursor = "grab";
-  else if (mode === "connectors" && hits.some(h => h.object.userData.type === "door")) { renderer.domElement.style.cursor = "grab"; $("tip").textContent = "Click to pick the door; drag it along the wall."; }
-  else if (mode === "connectors" && hits.some(h => ["riser", "room"].includes(h.object.userData.type))) renderer.domElement.style.cursor = "pointer";
+  else if (mode === "plan" && hits.some(h => h.object.userData.type === "door")) { renderer.domElement.style.cursor = "grab"; $("tip").textContent = "Click to pick the door; drag it along the wall."; }
+  else if (mode === "plan" && hits.some(h => ["riser", "room", "piece"].includes(h.object.userData.type))) renderer.domElement.style.cursor = "pointer";
   else if (mode === "interior" && hits.some(h => h.object.userData.type === "room")) {
     const hit = hits.find(h => h.object.userData.type === "room"), r = S.rooms.find(x => x.id === hit.object.userData.id);
     // The same tests as a press: its top first (drag it up or down for its height), then its edges, else it moves.
@@ -1586,7 +1585,6 @@ function selectStation(hull, i) { sel.kind = "hull"; sel.id = hull; sel.station 
 const tips = {
   hull: "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the left.",
   pieces: "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
-  connectors: "Ladders and lifts between decks: pick a room and add one going down or up, or pick Ladder or Lift on the left and click a deck.",
   plan: "Looking down on a deck, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms. Click a room or a piece to pick it.",
   interior: "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
 };
@@ -2025,13 +2023,14 @@ function leftPanel() {
         el("div", { class: "row" }, el("button", { onclick: framePlan }, "Fit the deck"))),
       el("div", { class: "sec" }, el("h2", {}, "Rooms on this deck", el("span", { class: "n" }, `${mine.length}`)),
         ...mine.map(r => el("button", { class: sel.kind === "room" && sel.id === r.id ? "on" : "", onclick: () => select("room", r.id) }, `${r.label || r.kind}${r.deck !== deck ? ` (from deck ${r.deck + 1})` : ""}`))));
-    // Rooms, ladders and lifts, as Interior and Connectors have them (Karl, 2026-11-28: "any features needed to make internal changes").
+    // Rooms, ladders and lifts (Karl, 2026-11-28: "any features needed to make internal changes"; 2026-11-29: the Connectors tab went into Plan).
     const kinds = el("div", { class: "kinds" });
     for (const k of CAT.rooms) kinds.append(el("button", { class: k.name === roomKind ? "on" : "", title: k.desc, onclick: () => { roomKind = k.name; leftPanel(); } }, el("span", { class: "sw", style: `background:${k.colour}` }), k.name));
     L.append(el("div", { class: "sec" }, el("h2", {}, "Rooms"),
         el("p", { class: "hint" }, "Shift+drag on the deck draws a room of the kind picked here. Drag a room to move it, or by an edge or a corner to size it. Pick a room for its walls, interior, doors and ladders on the right."), kinds),
       el("div", { class: "sec" }, el("h2", {}, "Ladders and lifts"),
-        el("div", { class: "row" }, ...["Ladder", "Lift"].map(k => el("button", { class: placingRiser?.kind === k && !placingRiser.room ? "on" : "", onclick: () => { placingRiser = placingRiser?.kind === k && !placingRiser.room ? null : { kind: k, dir: 1, room: 0 }; leftPanel(); $("tip").textContent = placingRiser ? `Click this deck where the ${k.toLowerCase()} goes: it runs to the deck above.` : tips[mode]; } }, k)))));
+        el("div", { class: "row" }, ...["Ladder", "Lift"].map(k => el("button", { class: placingRiser?.kind === k && !placingRiser.room ? "on" : "", onclick: () => { placingRiser = placingRiser?.kind === k && !placingRiser.room ? null : { kind: k, dir: 1, room: 0 }; leftPanel(); $("tip").textContent = placingRiser ? `Click this deck where the ${k.toLowerCase()} goes: it runs to the deck above.` : tips[mode]; } }, k))),
+        el("p", { class: "hint" }, "Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side). A picked room adds a ladder or lift up or down from it, and its doors and windows, on the right.")));
     // The interior pieces (Karl, 2026-11-28): dragged onto a room's floor; a wall piece backs onto the wall nearest where it is let go.
     L.append(el("div", { class: "sec" }, el("h2", {}, "Interior pieces"),
       el("p", { class: "hint" }, "Drag one onto a room's floor. Drag a placed one to move it, R turns it (Shift+R by 15 degrees), Delete takes it out, Ctrl+D copies it."),
@@ -2069,13 +2068,6 @@ function leftPanel() {
       dsel.append(el("button", { class: i === deck ? "on" : "", onclick: () => { deck = i; rebuild(); panels(); } }, `Deck ${i + 1}${d.hull ? ` (${bodyName(d.hull)})` : ""}`)); });
     dsel.append(el("button", { title: deckBody ? "A deck in this body: its rooms clip to its skin" : "A deck over the whole ship", onclick: () => { const a = cmd({ op: "addDeck", ...(deckBody && deckBody !== S.hulls[0].id ? { hull: deckBody } : {}) }); if (a.error) { toast(a.error); return; } deck = S.decks.length - 1; rebuild(); panels(); } }, deckBody && deckBody !== S.hulls[0].id ? `+ Deck in ${bodyName(deckBody)}` : "+ Deck"));
     const d = S.decks[deck];
-    if (mode === "connectors") {
-      L.append(el("div", { class: "sec" }, el("h2", {}, "Decks"), dsel),
-      el("div", { class: "sec" }, el("h2", {}, "Ladders and lifts"),
-        el("div", { class: "row" }, ...["Ladder", "Lift"].map(k => el("button", { class: placingRiser?.kind === k && !placingRiser.room ? "on" : "", onclick: () => { placingRiser = placingRiser?.kind === k && !placingRiser.room ? null : { kind: k, dir: 1, room: 0 }; leftPanel(); $("tip").textContent = placingRiser ? `Click this deck where the ${k.toLowerCase()} goes: it runs to the deck above.` : ""; } }, k))),
-        el("p", { class: "hint" }, "Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side).")));
-      return;
-    }
     // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
     const fb = deckBody && deckBody !== S.hulls[0].id ? S.hulls.find(h => h.id === deckBody) : null;
     if (fb) {
@@ -2477,7 +2469,7 @@ function inspector() {
       el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delPiece", id: p.id }); select(null, 0); } }, "Take off")));
   } else if (sel.kind === "room") {
     const r = S.rooms.find(r => r.id === sel.id); if (!r) return;
-    if (mode === "connectors" || mode === "plan") {
+    if (mode === "plan") {
       I.append(el("h2", {}, r.label || r.kind, el("span", { class: "n" }, `deck ${r.deck + 1}`)),
       el("h3", {}, "Ladder or lift from this room"),
       el("div", { class: "row" }, ...[["Ladder", -1, "Ladder down"], ["Ladder", 1, "Ladder up"], ["Lift", -1, "Lift down"], ["Lift", 1, "Lift up"]].map(([k, dir, t]) =>
@@ -2487,8 +2479,7 @@ function inspector() {
         el("h3", {}, "Doors and windows"),
         el("div", { class: "row" }, ...["Door", "Window"].map(kd => el("button", { class: doorFrom === r.id && doorKind === kd ? "on" : "", onclick: () => { const on = doorFrom === r.id && doorKind === kd; doorFrom = on ? 0 : r.id; doorKind = kd; inspector(); $("tip").textContent = doorFrom ? `Click the room the ${kd.toLowerCase()} from ${r.label || r.kind} looks into.` : tips[mode]; } }, `Add a ${kd.toLowerCase()}`))),
         el("p", { class: "hint" }, "Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms; as many windows as fit."));
-      if (mode === "connectors") return;
-      // (the Plan tab: these first, then the room's own settings)
+      // (these first, then the room's own settings)
     }
     const ks = el("select", { "aria-label": "Room kind" }); for (const k of CAT.rooms) ks.append(el("option", k.name === r.kind ? { selected: "" } : {}, k.name));
     ks.addEventListener("change", () => cmd({ op: "setRoom", id: r.id, kind: ks.value }));
@@ -2582,7 +2573,7 @@ function checks() {
 }
 
 // ---------- the bar
-for (const k of ["hull", "pieces", "interior", "connectors", "plan"]) $("m-" + k).addEventListener("click", () => setMode(k));
+for (const k of ["hull", "pieces", "interior", "plan"]) $("m-" + k).addEventListener("click", () => setMode(k));
 $("m-rooms").addEventListener("change", e => { const id = +e.target.value; if (id) enterRoomView(id); else exitRoomView(); });
 $("undo").addEventListener("click", () => { take(api.Undo()); panels(); });
 $("redo").addEventListener("click", () => { take(api.Redo()); panels(); });

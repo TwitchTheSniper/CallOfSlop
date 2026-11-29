@@ -56,7 +56,6 @@ public sealed partial class Ui
     {
         ["hull"] = "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the left.",
         ["pieces"] = "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
-        ["connectors"] = "Ladders and lifts between decks: pick a room and add one going down or up, or pick Ladder or Lift on the left and click a deck.",
         ["slice"] = "The skin cut into pieces the works can make. Drag a cut to move it; click a piece to see its size.",
         ["plan"] = "Looking down on a deck, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms. Click a room or a piece to pick it.",
         ["interior"] = "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
@@ -405,7 +404,7 @@ public sealed partial class Ui
     private bool Stacked => B(S, "stacked");
     private bool ManualDoors => B(S, "manualDoors");
 
-    private bool Inside => _sdMode is "interior" or "connectors";
+    private bool Inside => _sdMode is "interior";
 
     private static string RoomName(JsonElement r) => Str(r, "label") is { Length: > 0 } l ? l : Str(r, "kind");
 
@@ -579,7 +578,7 @@ public sealed partial class Ui
         else
             ImGuiSafe.TextColored(SdDimText, "loading");
         ImGui.SameLine(0, 24 * _scale);
-        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("interior", "Interior"), ("connectors", "Connectors"), ("plan", "Plan"), ("slice", "Slice") })
+        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("interior", "Interior"), ("plan", "Plan"), ("slice", "Slice") })
         {
             if (OnButton($"{t}##sdm{k}", _roomView == null && _sdMode == k))
                 SetMode(k);
