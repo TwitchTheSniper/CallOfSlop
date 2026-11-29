@@ -502,6 +502,7 @@ public sealed class DesignEditor
                 DesignHangar.Init(d, p);
                 DesignSeats.Init(d, p);
                 DesignLightBars.Init(p);
+                if (DesignArmour.Is(p)) DesignArmour.Plain(p);
                 PieceWeapons.Init(p); // a weapon socket's weapon (Karl, 2026-11-27)
                 o["id"] = p.Id;
                 return "";
