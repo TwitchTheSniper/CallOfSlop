@@ -633,7 +633,8 @@
         -0.38,
         0.53
       ],
-      "hidden": true
+      "hidden": true,
+      "middle": true
     },
     {
       "min": [
