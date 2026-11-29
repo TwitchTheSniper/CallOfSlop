@@ -41,6 +41,17 @@ header.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
 .modes select.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .modes button { font: 600 15px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 4px 14px; }
 .grow { flex: 1; }
+/* "New from..." (Karl, 2026-11-29): a picture of each start (DesignThumb.cs) with its name and role, in a grid under the button. */
+.startpick { position: relative; }
+.startmenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: min(calc(100vw - 32px), 760px); max-height: 72vh; overflow: auto;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; padding: 10px; background: var(--panel);
+  border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.28); }
+.startmenu[hidden] { display: none; }
+.startmenu button { display: grid; gap: 2px; align-content: start; text-align: left; padding: 6px; border: 1px solid var(--line); background: var(--chip); color: var(--ink); cursor: pointer; }
+.startmenu button:hover, .startmenu button:focus-visible { border-color: var(--accent); }
+.startmenu .pic { width: 100%; aspect-ratio: 200 / 120; background: var(--yard); display: block; }
+.startmenu b { font: 600 15px/1.2 var(--display); letter-spacing: .03em; text-transform: uppercase; }
+.startmenu small { font: 12px/1.3 var(--body); color: var(--ink2); }
 .tools { display: flex; gap: 6px; flex-wrap: wrap; }
 .main { min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr) 300px; }
 aside { background: var(--panel); overflow-y: auto; min-width: 0; padding: 14px 14px 24px; display: grid; gap: 16px; align-content: start; }
@@ -128,7 +139,7 @@ dialog textarea { width: 100%; height: 50vh; font: 12px var(--mono); background:
     </nav>
     <div class="grow"></div>
     <div class="tools">
-      <select id="start" aria-label="Start from" title="Start a new design from"></select>
+      <div class="startpick"><button id="start" aria-haspopup="true" aria-expanded="false" title="Start a new design from a blank hull or a template">New from...</button><div id="startmenu" class="startmenu" role="menu" hidden></div></div>
       <button id="undo" disabled title="Ctrl+Z (Ctrl+C, Ctrl+X, Ctrl+V copy, cut and paste what is picked)">Undo</button>
       <button id="redo" disabled title="Ctrl+Y or Ctrl+Shift+Z">Redo</button>
       <button id="file">Design file</button>
@@ -2586,7 +2597,27 @@ for (const k of ["hull", "pieces", "interior", "connectors", "plan"]) $("m-" + k
 $("m-rooms").addEventListener("change", e => { const id = +e.target.value; if (id) enterRoomView(id); else exitRoomView(); });
 $("undo").addEventListener("click", () => { take(api.Undo()); panels(); });
 $("redo").addEventListener("click", () => { take(api.Redo()); panels(); });
-$("start").addEventListener("change", e => { if (!e.target.value) return; cmd({ op: "start", name: e.target.value }); e.target.value = ""; select(null, 0); frame(); });
+// "New from...": each start's tile, its picture drawn by the C# (DesignThumb.cs: RGBA rows) a few at a time the first time it opens.
+let startPics = false;
+function startMenu(open) {
+  const m = $("startmenu");
+  m.hidden = !open;
+  $("start").setAttribute("aria-expanded", open ? "true" : "false");
+  if (!open || startPics) return;
+  startPics = true;
+  const [w, h] = CAT.thumb || [200, 120];
+  const todo = [...m.querySelectorAll("canvas")];
+  const next = () => {
+    const c = todo.shift();
+    if (!c) return;
+    const b64 = api.StartPicture(c.dataset.name);
+    if (b64) { const bin = atob(b64), px = new Uint8ClampedArray(bin.length); for (let i = 0; i < bin.length; i++) px[i] = bin.charCodeAt(i); c.getContext("2d").putImageData(new ImageData(px, w, h), 0, 0); }
+    setTimeout(next, 0);
+  };
+  next();
+}
+$("start").addEventListener("click", e => { e.stopPropagation(); startMenu($("startmenu").hidden); });
+document.addEventListener("pointerdown", e => { if (!$("startmenu").hidden && !e.target.closest(".startpick")) startMenu(false); });
 $("file").addEventListener("click", () => { $("dtext").value = api.Save(); $("dmsg").textContent = ""; $("dlg").showModal(); });
 $("dclose").addEventListener("click", () => $("dlg").close());
 $("dcopy").addEventListener("click", () => {
@@ -2602,6 +2633,7 @@ const toggle = (id, key) => $(id).addEventListener("click", () => { view[key] = 
 toggle("v-xray", "xray"); toggle("v-rooms", "rooms"); toggle("v-links", "links"); toggle("v-person", "person"); toggle("v-hull", "hull"); toggle("v-parts", "parts"); toggle("v-lights", "lights");
 window.addEventListener("keydown", e => {
   if (e.target.closest?.("input, textarea, select")) return;
+  if (e.key === "Escape" && !$("startmenu").hidden) { startMenu(false); return; }
   const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (ctrl && k === "z" && !e.shiftKey) { e.preventDefault(); $("undo").click(); }
   else if (ctrl && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); $("redo").click(); }
@@ -2637,7 +2669,9 @@ function loop() { requestAnimationFrame(loop); flush(true); mountTick(); control
 try {
   await bootCs();
   CAT = JSON.parse(api.Catalogue());
-  const st = $("start"); st.append(el("option", { value: "" }, "New from...")); for (const s of CAT.starts) st.append(el("option", { value: s }, s));
+  const [tw, th] = CAT.thumb || [200, 120];
+  CAT.starts.forEach((s, i) => $("startmenu").append(el("button", { role: "menuitem", onclick: () => { startMenu(false); cmd({ op: "start", name: s }); select(null, 0); frame(); } },
+    el("canvas", { class: "pic", width: tw, height: th, "data-name": s }), el("b", {}, s), el("small", {}, (CAT.startRoles || [])[i] || ""))));
   let saved = null; try { saved = localStorage.getItem("shipdesigner.design"); } catch (e) {}
   if (saved) { const a = cmd({ op: "load", json: saved }); if (a.error) { try { localStorage.setItem("shipdesigner.design.unread." + Date.now(), saved); } catch (e) {} toast("Your saved design could not be read by this version; a copy is kept in browser storage."); take(api.Scene()); } } else take(api.Scene());
   $("boot").remove();

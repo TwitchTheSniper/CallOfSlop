@@ -40,6 +40,14 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
   in `index.html`, the game in `UI/UiShipDesignerHandles.cs`. A run-on end has no handle. Another view of the rooms takes the same.
 - `DesignTemplates`: the New Horizon start (the Zero Day frigate's hull: its ten stations, two decks and a room plan in its rooms' widths), section shapes and
   bodies to add. Shapes are starts only: no ship kit, every point is the player's.
+- `DesignHulls` (Karl, 2026-11-29): 20 blank hulls in "New from...", after the New Horizon and the plain blank hull: bodies and decks,
+  no rooms, doors or pieces. Each is a role and a silhouette of its own, 13 to 124 m: commercial (courier, lander, box hauler, tanker,
+  bulk carrier, survey cutter, liner, container spine, colony hauler), Militia (picket, interceptor, frigate, gunboat, destroyer,
+  carrier) and Salvager (prospector, tug, breaker, mining barge, wreck tender). A new one goes in `All` with a role line; look at it
+  with `--start-pictures OUT.png` (every start's picture on one sheet, with its bodies, decks and check counts in callofslop.log).
+- `DesignThumb`: the drop-down's pictures, drawn in software from a start's hull meshes (and outside pieces), so the page and the game
+  show the same one. The page draws each into a canvas from `Api.StartPicture` (RGBA as base64) the first time the menu opens; the
+  game makes one texture a frame while its combo is open (`Render/StartThumbs.cs`).
 
 ## The page (`tools/ship-designer`)
 
