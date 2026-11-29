@@ -40,27 +40,27 @@
   ],
   "stats": ["Helm", "Gunnery", "Engineering", "Ordnance", "Medical", "Boarding"],
   "kinds": {
-    "Militia": { "lean": { "Gunnery": 10, "Ordnance": 8, "Boarding": 6 }, "minStanding": 20, "loyalty": 1.2, "quitMood": 0.2, "share": 0, "signing": 1.0, "about": "Disciplined and drilled. They won't sign with a captain the Militia don't think well of." },
+    "Militia": { "lean": { "Gunnery": 10, "Ordnance": 8, "Boarding": 6 }, "minStanding": 20, "loyalty": 1.2, "quitMood": 0.2, "share": 0, "signing": 1.0, "suitForBattle": true, "about": "Disciplined and drilled. They won't sign with a captain the Militia don't think well of." },
     "Traders": { "lean": { "Helm": 8, "Engineering": 6 }, "minStanding": 0, "loyalty": 1.0, "quitMood": 0.3, "share": 1, "signing": 1.0, "about": "Hands off the commercial lines: they sign on written terms and expect their share on time." },
     "Salvagers": { "lean": { "Engineering": 10, "Medical": 4 }, "minStanding": 0, "loyalty": 1.1, "quitMood": 0.25, "share": 1, "signing": 0.8, "about": "Practical people who keep old hulls running. Used to living on shares." },
-    "Mercenaries": { "lean": { "Boarding": 12, "Gunnery": 8 }, "minStanding": 0, "loyalty": 0.6, "quitMood": 0.4, "share": 2, "signing": 1.5, "about": "The best fighters for hire and the first to leave when the take dries up." },
+    "Mercenaries": { "lean": { "Boarding": 12, "Gunnery": 8 }, "minStanding": 0, "loyalty": 0.6, "quitMood": 0.4, "share": 2, "signing": 1.5, "suitForBattle": true, "about": "The best fighters for hire and the first to leave when the take dries up." },
     "Raiders": { "lean": { "Boarding": 8, "Helm": 4, "Medical": -8 }, "minStanding": 0, "loyalty": 0.5, "quitMood": 0.35, "share": -1, "signing": 0.6, "about": "Cheap to sign and quick with a knife. Little loyalty to anyone." },
     "Farmers": { "lean": { "Medical": 6, "Engineering": 4 }, "minStanding": 0, "loyalty": 1.3, "quitMood": 0.2, "share": 0, "signing": 0.7, "about": "Steady, patient workers off the agri stations. Slow to sign, slow to leave." }
   },
   "traits": [
-    { "name": "Steady under fire", "stats": { "Gunnery": 6 }, "fightMood": 0.5, "about": "A fight hurts their morale half as much." },
-    { "name": "Ex-Militia", "kinds": ["Militia", "Mercenaries", "Traders", "Salvagers"], "stats": { "Gunnery": 5, "Boarding": 5 }, "loyalty": 1.2, "about": "Served in the Militia: drilled, and loyal to a fair captain." },
-    { "name": "Drinker", "moodDay": -0.02, "stats": { "Helm": -4 }, "about": "Morale slips a little every day." },
+    { "name": "Steady under fire", "stats": { "Gunnery": 6 }, "fightMood": 0.5, "underFire": 0.4, "about": "A fight hurts their morale half as much, and being shot at hardly shakes their aim." },
+    { "name": "Ex-Militia", "kinds": ["Militia", "Mercenaries", "Traders", "Salvagers"], "stats": { "Gunnery": 5, "Boarding": 5 }, "loyalty": 1.2, "suitUp": 0.7, "about": "Served in the Militia: drilled (into a suit in no time), and loyal to a fair captain." },
+    { "name": "Drinker", "moodDay": -0.02, "stats": { "Helm": -4 }, "suitUp": 1.3, "about": "Morale slips a little every day, and they fumble a suit." },
     { "name": "Light eater", "food": 0.6, "about": "Eats little." },
     { "name": "Big appetite", "food": 1.5, "about": "Eats half as much again." },
     { "name": "Tinkerer", "stats": { "Engineering": 10 }, "about": "Can't leave a machine alone. Mends faster." },
-    { "name": "Spacer born", "stats": { "Helm": 8 }, "moodDay": 0.01, "about": "Born off-world: at home aboard a ship." },
+    { "name": "Spacer born", "stats": { "Helm": 8 }, "moodDay": 0.01, "suitUp": 0.6, "about": "Born off-world: at home aboard a ship, and quick into a suit." },
     { "name": "Medic's training", "stats": { "Medical": 15 }, "about": "Did a year as a ship's medic." },
     { "name": "Union card", "kinds": ["Traders", "Farmers"], "share": 1, "loyalty": 1.2, "about": "Asks a larger share, and keeps to the contract." },
     { "name": "Restless", "loyalty": 0.5, "about": "Never stays on one ship long." },
     { "name": "Old injury", "stats": { "Boarding": -10 }, "moodDay": 0, "about": "A bad knee from an old boarding action." },
     { "name": "Careful", "stats": { "Ordnance": 8 }, "about": "Handles rounds and charges by the book." },
-    { "name": "Hot-headed", "kinds": ["Raiders", "Mercenaries"], "stats": { "Boarding": 8 }, "fightMood": 1.5, "about": "First into a fight, and shaken worst after." }
+    { "name": "Hot-headed", "kinds": ["Raiders", "Mercenaries"], "stats": { "Boarding": 8 }, "fightMood": 1.5, "underFire": 1.4, "about": "First into a fight, and shaken worst after: wild when shot at." }
   ],
   "ranks": [
     { "name": "Green", "xp": 0, "bonus": 0, "share": 1, "signing": 1.0 },
@@ -77,6 +77,7 @@
     "xpDay": 10, "xpFight": 25, "xpTake": 15,
     "moodFed": 0.03, "moodHungry": -0.12, "moodThirsty": -0.18, "moodNoBerth": -0.06, "moodDry": -0.04, "dryDays": 3, "moodPaid": 0.08, "moodFight": -0.05, "moodWin": 0.06, "moodShipmateLost": -0.1,
     "loyaltyDay": 0.01,
+    "suits": { "perLocker": 4, "donSeconds": 8, "offAfter": 60 },
     "hall": { "min": 3, "max": 6 }
   }
 }
