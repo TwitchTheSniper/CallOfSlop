@@ -44,6 +44,8 @@ public struct CGun
     public SightKind Sight; // a sight bolted to it (ConstructOrdnance.cs)
     public float SightReach, SightCos, FuseRange; // how far it sees, the cosine of its cone, its fuse setting (m)
     public int FuseTicks; // its next shell's age when it bursts (0: only on what it meets)
+    public Vector3 LookAt; // its seated NPC gunner's look: the point the last ray met, in the body's frame (ConstructWeapons.StepGuns: fresh every LookEvery ticks while it doesn't fire)
+    public byte LookAge; // ticks since that ray (0: none yet)
     public ushort Track; // the body its gunner has in view (0: none; rebuilt with the guns, kept on each PC for itself)
 }
 
@@ -932,8 +934,8 @@ public static class ConstructWeapons
             var c = bodies[bi];
             if (c.Dirty)
                 c.Rebuild();
-            if (c.GunCount > 0)
-                StepGuns(world, c, query);
+            if (c.GunCount > 0 && !c.Cruise)
+                StepGuns(world, c, query); // (a ship dozing on its cruise rail: its guns wait, their cooling and reloads taken when it wakes, Slept)
             if (bi < bodies.Count && bodies[bi] == c && c.Burning > 0)
                 StepBurn(world, c, dt);
         }
@@ -943,9 +945,34 @@ public static class ConstructWeapons
         world.StepRounds(query, dt, server: true); // (rounds past their reach: ConstructRounds.cs)
     }
 
+    /// <summary>
+    /// A ship dozed <paramref name="ticks"/> ticks (ConstructCruise.Settle): its guns' cooling and reloads go on by that time, so it wakes as
+    /// if they had run. A reload due meanwhile is left one tick from its end, and loads on the first tick its guns step again.
+    /// </summary>
+    internal static void Slept(Construct c, uint ticks)
+    {
+        if (ticks == 0)
+            return;
+        var n = (int)Math.Min(ticks, int.MaxValue);
+        for (var k = 0; k < c.GunCount; k++)
+        {
+            ref var g = ref c.Guns[k];
+            if (g.Part >= c.PartCount)
+                continue;
+            ref var p = ref c.Parts[g.Part];
+            if (p.Cool > 0)
+                p.Cool = (ushort)Math.Max(0, p.Cool - n);
+            if (p.Reload > 1)
+                p.Reload = (ushort)Math.Max(1, p.Reload - n);
+        }
+    }
+
     private static void StepGuns(ConstructWorld world, Construct c, IWorldQuery query)
     {
         var lastDirector = -1; // (one look along a director's gunner's view a tick, however many guns it points)
+        int lastSeat = -1;
+        float seatReach = 0;
+        var seatPoint = Vector3.Zero; // (and one along a seated gunner's: LaidWay's point, for the guns after the first on that seat)
         var directed = Vector3.Zero;
         for (var j = 0; j < c.JointCount; j++)
             c.Joints[j].Aimed = false;
@@ -974,8 +1001,30 @@ public static class ConstructWeapons
             var trigger = wiredIn > 0 && signal >= 0.5f; // (its Turret Module's guns output is a wire like any other)
             if (seated && g.AimJoints > 0)
             {
-                // At what the gunner looks at (the guns converge on it: no parallax from the gun sitting off the eye).
-                Aim(c, k, LaidWay(world, c, k, query), force: true);
+                // At what the gunner looks at (the guns converge on it: no parallax from the gun sitting off the eye). One look along a seat's
+                // view a tick, however many guns it lays (a turret's barrels in turn): the point is the same, each gun's way from its own muzzle.
+                if (g.Sight == SightKind.Lead)
+                    Aim(c, k, LaidWay(world, c, k, query), force: true);
+                else
+                {
+                    if (g.Seat != lastSeat || g.MaxRange != seatReach)
+                    {
+                        (lastSeat, seatReach) = (g.Seat, g.MaxRange);
+                        if (!trigger && c.NpcFaction != 0 && g.LookAge is > 0 and < LookEvery)
+                        {
+                            g.LookAge++; // (a crew's gun not firing: it lays on the point the last look found, carried with the ship)
+                            seatPoint = c.Pos + Vector3.Transform(g.LookAt, c.Rot);
+                        }
+                        else
+                        {
+                            seatPoint = GunnerPoint(world, c, g.Seat, query, g.MaxRange);
+                            g.LookAt = Vector3.Transform(seatPoint - c.Pos, Quaternion.Conjugate(c.Rot));
+                            g.LookAge = 1;
+                        }
+                    }
+                    MuzzleWorld(c, k, out var muzzle, out _);
+                    Aim(c, k, AimWay(c, k, muzzle, seatPoint), force: true);
+                }
             }
             else if (g.Director >= 0 && g.AimJoints > 0 && g.Director < c.PartCount && c.Parts[g.Director].Count is var manned and > 0 && manned <= c.PartCount)
             {
@@ -1311,6 +1360,14 @@ public static class ConstructWeapons
         }
         return true;
     }
+
+    /// <summary>
+    /// Ticks between an NPC crew's seated gunner's looks while its gun doesn't fire (StepGuns): between them it lays on the point the last
+    /// look found, carried with the ship. A look (the gun sight's own-hull rays for its eye, then the ground, the bodies and the targets) was
+    /// most of an idle crewed frigate's server time (2026-11-29: 0.33 of 0.42 ms a tick for 6 Zero Days holding); a trigger pulled takes a
+    /// fresh one that tick. A player's gunner looks every tick.
+    /// </summary>
+    public const byte LookEvery = 4;
 
     /// <summary>What the gunner in <paramref name="seat"/> looks at: the map or another construct along their look, else as far as the gun reaches.</summary>
     public static Vector3 GunnerPoint(ConstructWorld world, Construct c, int seat, IWorldQuery query, float reach)
