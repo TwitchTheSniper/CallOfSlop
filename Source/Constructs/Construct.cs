@@ -401,6 +401,14 @@ public sealed partial class Construct
     // Server and client: loose bodies in this construct's frame at the last carry (most constructs: 0).
     internal int FrameRiders;
     internal bool FramePosedLast; // (its frame was a ship out of the bubble at the last carry: the tick it comes into the bubble it is still carried by the posed pass, ConstructFrames.After)
+    // Server: the local solve of a ship out of the bubble's riders (ConstructFramesLocal.cs). LocalStep: this tick it is stepped in its
+    // frame's island, in the frame's own coordinates, not by the world's passes; LocalIsland: as a frame, its island's index this tick
+    // (-1: none); LocalSlot: its place in the island list the last local step (+1; 0: none), read by the carry; LocalSettles: ship
+    // gravity's settling, judged in the world before the step; FrameTurnPull: its frame's turn felt at it (Euler and centrifugal,
+    // world axes, m/s2), measured at the carry for the next local step.
+    internal bool LocalStep, LocalSettles;
+    internal int LocalIsland = -1, LocalSlot;
+    internal Vector3 FrameTurnPull;
     // Client: the newest pose heard was in a frame (Frame), so the pose history holds frame poses.
     internal ushort NetFrame;
     internal Vector3 NetFrameVel, NetFrameSpin;

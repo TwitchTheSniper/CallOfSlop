@@ -2408,7 +2408,9 @@ public sealed partial class ConstructWorld
         var p0 = System.Diagnostics.Stopwatch.GetTimestamp();
         ConstructSlowTick.Begin();
         AllocProfile.Mark("c: physics");
+        ConstructFrames.LocalMark(this); // (the riders of ships out of the bubble whose islands are solved in their ships' coordinates: ConstructFramesLocal.cs)
         ConstructFar.Physics(this, query, dt); // (every body, or the near ones then the far ones whose turn it is: ConstructFar.cs)
+        ConstructFrames.LocalStep(this, query, dt); // (then those islands, each in its ship's coordinates)
         var r0 = System.Diagnostics.Stopwatch.GetTimestamp();
         AllocProfile.Mark("c: rails");
         using (Perf.Measure(PerfArea.CPhysRails))

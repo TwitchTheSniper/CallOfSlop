@@ -94,6 +94,7 @@ public static partial class ConstructPhysics
     private static Matrix4x4[] _invI = new Matrix4x4[64];
     private static bool[] _dyn = new bool[64]; // the body itself moves (free and awake)
     private static bool[] _jact = new bool[64]; // its joints move (awake, with joints)
+    private static bool[] _jrows = new bool[64]; // its contacts take the joints' passes too (_jact, or a local island's frame whose joints would: ConstructFramesLocal.cs)
     private static Vector3[] _pushV = new Vector3[64], _pushW = new Vector3[64]; // the split impulse's motion this tick: moves the body out of an overlap, and leaves no speed behind
 
     // Joints this tick, by slot (_jBase[body index] + joint, the bodies' joints laid end to end: a capital body has up to 255 and most have none):
@@ -141,12 +142,15 @@ public static partial class ConstructPhysics
     public static float GravityAccel => World.Gravity * World.GravityScale;
 
     /// <summary>The far bodies' LOD (ConstructFar.cs): 0 every body (as always); 1 the near pass (every body but the far ones); 2 the far pass (the far
-    /// bodies whose turn it is this tick, stepped by their rate's time, and what sleeps against them).</summary>
+    /// bodies whose turn it is this tick, stepped by their rate's time, and what sleeps against them); 3 the local islands (the riders of ships out
+    /// of the bubble, each island in its ship's coordinates: ConstructFramesLocal.cs). A rider of a local island (<see cref="Construct.LocalStep"/>)
+    /// is in no other pass: a fixed obstacle there.</summary>
     public static int Pass;
     public static uint PassTick;
 
-    private static bool InPass(Construct c) => Pass switch
+    private static bool InPass(Construct c) => c.LocalStep ? Pass == 3 : Pass switch
     {
+        3 => false, // (the frame and what it carries: fixed obstacles in its island)
         1 => c.FarRate <= 1,
         2 => c.FarRate > 1 && PassTick % c.FarRate == 0, // (one phase for every far body: they meet each other, ropes and all, in the same step)
         _ => true,
@@ -157,9 +161,11 @@ public static partial class ConstructPhysics
     {
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var perf = Perf.Measure(PerfArea.CPhysList); // (the F9 window's rows under "Construct physics"; off, a bool test)
-        var bodies = SimList(world);
+        var bodies = Pass == 3 ? _localList : SimList(world);
+        if (Pass == 3)
+            LastSimulated = bodies.Count;
         _bodies = bodies;
-        if (query is PhysicsWorld { Planet: { Flora: not null } floraPlanet })
+        if (Pass != 3 && query is PhysicsWorld { Planet: { Flora: not null } floraPlanet })
             world.FloraClear.Update(world, floraPlanet); // (no trunks inside an anchored base: PlanetClearings.cs)
         FloraClear = world.FloraClear;
         Lap(0, ref t0);
@@ -184,7 +190,7 @@ public static partial class ConstructPhysics
         var g = new Vector3(0, -GravityAccel, 0);
         _world = world; // (the held body's sweep skips what it is coupled to)
         _warm = WarmOf(world);
-        _warmTick = Pass == 2 ? world.WarmTick : ++world.WarmTick; // (one advance a real tick: the far pass steps in the near pass's tick, ConstructFar.cs)
+        _warmTick = Pass >= 2 ? world.WarmTick : ++world.WarmTick; // (one advance a real tick: the far pass steps in the near pass's tick, ConstructFar.cs)
         perf.Dispose();
         perf = Perf.Measure(PerfArea.CPhysBodies);
         for (var i = 0; i < n; i++)
@@ -195,10 +201,11 @@ public static partial class ConstructPhysics
                 c.Rebuild();
             _ = c.Collider; // (made here, not when something first touches it mid-step)
             c.SimIndex = i;
-            if (c.Cruise || Pass != 0 && !InPass(c))
+            if (c.Cruise || (Pass != 0 || c.LocalStep) && !InPass(c))
             {
                 // (a cruising ship, moved by its rail after the step (ConstructCruise.cs), or another pass's body that one of this pass's touches: met as a fixed obstacle where it is, never moved, timed or posed here: ConstructFar.cs)
                 (_dyn[i], _jact[i], _invI[i]) = (false, false, default);
+                _jrows[i] = Pass == 3 && !c.Asleep && c.MovingJoints > 0 && c.CarriedBy == 0; // (an island's frame: its cargo's contacts with it are solved as the world's step would, with its joints' passes)
                 continue;
             }
             if (c.NudgeBy == 255) // (a nudged body's are set with its pose: ConstructNudge.cs)
@@ -214,6 +221,7 @@ public static partial class ConstructPhysics
                 WakeCheck(c);
             _dyn[i] = !c.Anchored && !c.Asleep && c.CarriedBy == 0 && c.SpaceShip == 0 && c.NudgeBy == 255 && !c.FramePending; // (out of the bubble: posed by its space ship, GameSpaceLaunch.cs; cargo in a frozen volume rides kinematically: ConstructCargo.cs)
             _jact[i] = !c.Asleep && c.MovingJoints > 0 && c.CarriedBy == 0; // (freeform welds are rigid: their parts are hull points)
+            _jrows[i] = _jact[i];
             _invI[i] = _dyn[i] ? c.InvInertiaWorld() : default;
             var weight = g;
             if (_dyn[i])
@@ -292,7 +300,7 @@ public static partial class ConstructPhysics
                 JointPrep(c, i, dt);
             if (_dyn[i] && _jact[i] && c.GrabbedBy == 255) // (a held body is the beam's: it carries the arm's weight)
                 ArmWeight(c, i, weight, dt); // (ConstructFreeChain.cs)
-            if (_dyn[i] || _jact[i])
+            if ((_dyn[i] || _jact[i]) && Pass != 3) // (an island meets nothing of the world's: ConstructFramesLocal.cs)
             {
                 using var worldPerf = Perf.Measure(PerfArea.CPhysWorld);
                 WorldCompound(c, (short)i, query, dt);
@@ -310,15 +318,21 @@ public static partial class ConstructPhysics
         _world = world;
         FrameLead(n);
         ApplyDeckPushes(n, dt);
-        CouplingExclusions(world, n);
+        if (Pass != 3)
+            CouplingExclusions(world, n);
+        else
+            (_exCount, _exOn) = (0, false); // (nothing in an island is tied to anything: ConstructFramesLocal.LocalRider)
         AllocProfile.Mark("p: body contacts");
         BodyContacts(world, n, dt);
         AllocProfile.Mark("p: rows");
-        CouplingRows(world, n, dt);
-        ConnectorRows(world, n); // (ropes and springs: ConstructConnectors.cs)
-        if (world.BeamCount > 0)
-            BeamRows(world, n, dt); // (a physics gun on a piece of a mechanism: ConstructFreeChain.cs)
-        PinRows(n);
+        if (Pass != 3)
+        {
+            CouplingRows(world, n, dt);
+            ConnectorRows(world, n); // (ropes and springs: ConstructConnectors.cs)
+            if (world.BeamCount > 0)
+                BeamRows(world, n, dt); // (a physics gun on a piece of a mechanism: ConstructFreeChain.cs)
+            PinRows(n);
+        }
         Lap(2, ref t0);
         perf.Dispose();
         perf = Perf.Measure(PerfArea.CPhysSolve);
@@ -330,7 +344,8 @@ public static partial class ConstructPhysics
         AllocProfile.Mark("p: integrate");
         if (_anyHeld)
             HeldBoost(bodies, n, dt); // (the physics gun's speed build-up in flight: ConstructGrab.FlightBoost)
-        ConnectorLoads(world, dt);
+        if (Pass != 3)
+            ConnectorLoads(world, dt);
         WarmStore();
         SleepTogether();
         FrameGround();
@@ -372,6 +387,29 @@ public static partial class ConstructPhysics
         }
         Lap(4, ref t0);
         perf.Dispose();
+    }
+
+    private static List<Construct> _localList = new();
+    private static int[] _localIsle0 = [], _localIsle1 = [];
+
+    /// <summary>
+    /// The local islands' step (ConstructFramesLocal.cs): <paramref name="list"/> holds each island's frame, what it carries and its riders,
+    /// already in the frame's coordinates; each member meets only its island's (<paramref name="isle0"/> to <paramref name="isle1"/> in the list),
+    /// nothing of the world's, and only the riders move.
+    /// </summary>
+    internal static void StepLocal(ConstructWorld world, IWorldQuery query, float dt, List<Construct> list, int[] isle0, int[] isle1)
+    {
+        var was = Pass;
+        (_localList, _localIsle0, _localIsle1) = (list, isle0, isle1);
+        try
+        {
+            Pass = 3;
+            Step(world, query, dt);
+        }
+        finally
+        {
+            Pass = was;
+        }
     }
 
     /// <summary>Dev (BattleCheck --nuke): this tick's body-to-body contacts, overlap at least <paramref name="deep"/> m, by pair names.</summary>
@@ -440,7 +478,7 @@ public static partial class ConstructPhysics
         LastWorldBodies = bodies.Count;
         if (!world.UseGrid)
         {
-            _sim.AddRange(bodies); // (a far pass too: the other pass's bodies are fixed obstacles in it)
+            _sim.AddRange(bodies); // (a far pass too: the other pass's bodies are fixed obstacles in it; so are a local island's riders)
             LastSimulated = _sim.Count;
             return _sim;
         }
@@ -449,8 +487,8 @@ public static partial class ConstructPhysics
         for (var i = 0; i < bodies.Count; i++)
         {
             var c = bodies[i];
-            if (Pass != 0 && !InPass(c))
-                continue; // (the far bodies' LOD: ConstructFar.cs)
+            if ((Pass != 0 || c.LocalStep) && !InPass(c))
+                continue; // (the far bodies' LOD: ConstructFar.cs; a local island's riders: ConstructFramesLocal.cs)
             if (c.Asleep && c.MovingJoints > 0)
                 WakeCheck(c); // (asks a motor to move? then it wakes and steps; else it costs this test alone)
             var moving = !c.Cruise && (!c.Asleep && !c.OnRail && c.CarriedBy == 0 && (!c.Anchored || c.MovingJoints > 0 || c.RotorLive) || EngineLive(c) || BeltMoving(c)); // (a cruising ship is moved by its rail: ConstructCruise.cs; cs03: an anchored base with its engine running stays in the list, and so does what sits on its wheels)
@@ -542,6 +580,7 @@ public static partial class ConstructPhysics
         Array.Resize(ref _invI, size);
         Array.Resize(ref _dyn, size);
         Array.Resize(ref _jact, size);
+        Array.Resize(ref _jrows, size);
         Array.Resize(ref _pushV, size);
         Array.Resize(ref _pushW, size);
         Array.Resize(ref _jBase, size + 1);
@@ -1433,18 +1472,18 @@ public static partial class ConstructPhysics
     private static void BodyContacts(ConstructWorld world, int n, float dt)
     {
         var bodies = _bodies;
-        var grid = world.UseGrid;
+        var grid = world.UseGrid && Pass != 3; // (an island's list is its own: the world's broadphase has its members' world poses, not these)
         for (var i = 0; i < n; i++)
         {
-            if (!_dyn[i] && TreadMoving(bodies[i]) || BeltMoving(bodies[i]))
+            if (Pass != 3 && (!_dyn[i] && TreadMoving(bodies[i]) || BeltMoving(bodies[i])))
                 WakeOnTread(world, bodies[i], i, n); // (cs03: what sits on an anchored base's turning wheel wakes and is driven)
             if (!_dyn[i] && !_jact[i])
                 continue;
             var a = bodies[i];
             // The others it may touch: in a big world the broadphase's (in list order: what is near is in this tick's list).
             var others = grid ? NearInSim(world, a, n) : null;
-            var m = others?.Count ?? n;
-            for (var oj = 0; oj < m; oj++)
+            var m = others?.Count ?? (Pass == 3 ? _localIsle1[i] : n);
+            for (var oj = others == null && Pass == 3 ? _localIsle0[i] : 0; oj < m; oj++) // (an island's members meet only each other: islands overlap in their own coordinates)
             {
                 var j = others != null ? others[oj].SimIndex : oj;
                 if (i == j || j < i && (_dyn[j] || _jact[j]))
@@ -1779,7 +1818,7 @@ public static partial class ConstructPhysics
         for (var i = 0; i < _contactCount; i++)
         {
             ref var ct = ref _contacts[backwards ? _contactCount - 1 - i : i];
-            if (ct.MassN <= 0 || jointedOnly && ct.NA + ct.NB == 0 && !_jact[ct.A] && (ct.B < 0 || !_jact[ct.B]))
+            if (ct.MassN <= 0 || jointedOnly && ct.NA + ct.NB == 0 && !_jrows[ct.A] && (ct.B < 0 || !_jrows[ct.B]))
                 continue;
             var rel = Rel(ct);
             var vn = Vector3.Dot(rel, ct.Normal);
@@ -2031,7 +2070,7 @@ public static partial class ConstructPhysics
     /// </summary>
     private static void IntegrateFramed(Construct c, Construct f, int index, float dt)
     {
-        var air = GravityFrames.Point != null ? AirAt(c.WorldCom) : 1f;
+        var air = Pass == 3 ? 1f : GravityFrames.Point != null ? AirAt(c.WorldCom) : 1f; // (inside a ship's island: the ship's own air)
         var rel = c.Vel - c.FrameV;
         var spinRel = c.AngVel - c.FrameW;
         var solveV = c.FrameV;
@@ -2040,7 +2079,7 @@ public static partial class ConstructPhysics
         if (!c.AeroFlying)
             rel *= air >= 1 ? 0.999f : 1 - 0.001f * air;
         spinRel *= 0.985f;
-        if (ShipGravity.Mode != ShipGravityMode.Deck && ShipGravity.Settles(c, f))
+        if (Pass == 3 ? c.LocalSettles : ShipGravity.Mode != ShipGravityMode.Deck && ShipGravity.Settles(c, f))
         {
             rel *= 0.96f; // (0 g aboard with nobody near: it settles and sleeps, ShipGravity.cs)
             spinRel *= 0.94f;
