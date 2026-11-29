@@ -371,13 +371,15 @@ public static partial class DesignCheck
     }
 
     /// <summary>
-    /// Flip and burn (<c>--flip</c>): set 1.5 km up going 150 m/s along its nose, hands off with the dampeners on. It should turn its stern into the
+    /// Flip and burn (<c>--flip</c>): set 1.5 km up going 150 m/s along its nose, S held with the dampeners on. It should turn its stern into the
     /// way it goes and stop on its main drive (ConstructFlight.FlipCheck), then come back round; each second its speed, the nose's angle off the way
     /// back, whether it is flipping and its throttles. Fails if it is still over 10 m/s after 30 s or never flipped.
     /// </summary>
     private static string? Flip(ConstructWorld world, Construct c)
     {
         var seat = c.DriveSeat;
+        if (c.StabCount == 0)
+            return "no flight computer";
         Hold(world, c, Buttons.Sprint, 2); // (off the ground and flying first: landed, its stabilizer rests)
         Hold(world, c, 0, 2);
         c.Pos = c.PrevPos = c.Pos + new Vector3(0, 1500, 0);
@@ -392,8 +394,9 @@ public static partial class DesignCheck
         var stopped = -1f;
         for (var t = 0; t <= 30 * World.TickRate; t++)
         {
-            c.Parts[seat].Keys = CPart.Occupied;
-            ConstructEdits.DriveInput(c, 0, World.TickDt);
+            var keys = stopped < 0 ? Buttons.Back : 0; // (S to brake, let go once under 10 m/s: held, S goes on to fly it backwards)
+            c.Parts[seat].Keys = (ushort)((ushort)keys | CPart.Occupied);
+            ConstructEdits.DriveInput(c, keys, World.TickDt);
             world.Step(World.Query, World.TickDt);
             var st = c.StabCount > 0 ? c.Stabs[0] : default;
             flipped |= st.Flipping;

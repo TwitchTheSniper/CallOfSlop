@@ -40,6 +40,8 @@ public struct CStab
     public float UpForce, FrontForce; // N: all it can push up, and on, now
     public float BackForce; // N: all it can push back (its retros, its RCS), now
     public bool Flipping; // Ship keys: turning its stern into the way it goes and braking on its main drive (flip and burn)
+    public ushort FlipRef; // out in space: the ship or station it stops against (0: none near)
+    public byte FlipLook; // ticks to its next look for one
     public Vector3 Auth; // a joint gimbal on the pitch, yaw or roll output: N m for a unit of output at full thrust, by its loops' axes (pitch, roll, yaw); 0: not known
     public Vector3 Most; // the most of a unit such a joint is asked to go
     public bool Repulsors; // most of its lift is repulsors: height is the gap under them
@@ -686,6 +688,7 @@ public static partial class ConstructFlight
             s.Integral = default;
             s.AltIntegral = 0;
             s.ApWas = false;
+            s.Flipping = false;
             return 0;
         }
         c.StabLive |= armed;
@@ -750,24 +753,68 @@ public static partial class ConstructFlight
     /// <summary>It flips when turning and stopping on the main drive takes under this share of the stop on its retros.</summary>
     public const float FlipGain = 0.8f;
 
-    /// <summary>Ship keys: whether it brakes by flip and burn this tick (<see cref="CStab.Flipping"/>), kept from tick to tick.</summary>
-    private static void FlipCheck(Construct c, ref CStab s, in CPart p, ConstructPartDef d, FlightPattern pattern, in Asked ask, bool autopilot, float height, float pitchRate)
+    /// <summary>m: out in space it flips to stop against the nearest ship or station this near (its speed over the planet is its orbit).</summary>
+    public const float FlipNear = 10000f;
+    private const int FlipLookTicks = 30; // (how often, held S out in space, it looks again for what it stops against)
+
+    /// <summary>
+    /// Ship keys: whether it brakes by flip and burn this tick (<see cref="CStab.Flipping"/>), kept from tick to tick, and the speed it stops
+    /// against: the ground's under the sky's edge, out in space the nearest ship's or station's within <see cref="FlipNear"/> (none near: no flip,
+    /// and S burns its retros). Only S flips it: let go, or a mouse-aimed ship letting go of W in a fight, never turns its nose away.
+    /// </summary>
+    private static Vector3 FlipCheck(ConstructWorld world, Construct c, ref CStab s, in CPart p, ConstructPartDef d, FlightPattern pattern, in Asked ask, bool autopilot, float height, float pitchRate)
     {
-        var v = c.Vel.Length();
         var brakes = pattern == FlightPattern.Ship && !autopilot && !c.CrewAims && c.NavThrottle < 0 && !Coasts(c, p, d, autopilot) && c.Mass > 0
-                     && ask.Forward <= 0 && ask.Side == 0 && ask.Lift == 0 && (c.SpaceShip != 0 ? ask.Forward < 0 : height > FlipHeight) && s.FrontForce > 0;
-        if (!brakes || v < FlipDone)
+                     && ask.Forward < 0 && ask.Side == 0 && ask.Lift == 0 && (c.SpaceShip != 0 || height > FlipHeight) && s.FrontForce > 0;
+        if (!brakes)
         {
-            s.Flipping = false;
-            return;
+            (s.Flipping, s.FlipRef) = (false, 0);
+            return Vector3.Zero;
         }
+        var against = Vector3.Zero;
+        if (c.SpaceShip != 0)
+        {
+            if (s.FlipLook == 0) // (twice a second at most, whether or not one was near: the scan is over every body)
+            {
+                s.FlipRef = NearestShip(world, c);
+                s.FlipLook = FlipLookTicks;
+            }
+            s.FlipLook--;
+            if (world.Get(s.FlipRef) is not { } near)
+            {
+                s.Flipping = false;
+                return Vector3.Zero;
+            }
+            against = near.Vel;
+        }
+        var v = (c.Vel - against).Length();
+        if (v < FlipDone)
+            s.Flipping = false;
         if (s.Flipping || v < FlipSpeed)
-            return;
+            return against;
         // Its turn of half a circle: as fast as its rate limit, or a stop-start on half its turning authority, whichever is slower.
         var alpha = 0.5f * s.Turning.X / MathF.Max(s.Inertia.X, 1f);
         var turn = MathF.Max(MathF.PI / MathF.Max(pitchRate, 0.05f), 2 * MathF.Sqrt(MathF.PI / MathF.Max(alpha, 1e-3f)));
         var onRetros = v * c.Mass / MathF.Max(s.BackForce, 1f);
         s.Flipping = turn + v * c.Mass / s.FrontForce < FlipGain * onRetros;
+        return against;
+    }
+
+    /// <summary>The nearest other ship out in space or station within <see cref="FlipNear"/> (not one riding with it), or 0.</summary>
+    private static ushort NearestShip(ConstructWorld world, Construct c)
+    {
+        var at = c.WorldCom;
+        var best = FlipNear * FlipNear;
+        ushort id = 0;
+        foreach (var o in world.Bodies)
+        {
+            if (o == c || o.PartCount < 8 || o.Frame == c.Id || o.CarriedBy == c.Id || (o.SpaceShip == 0 && !o.IsStation))
+                continue;
+            var dd = Vector3.DistanceSquared(o.WorldCom, at);
+            if (dd < best)
+                (best, id) = (dd, o.Id);
+        }
+        return id;
     }
 
     /// <summary>
@@ -1260,9 +1307,10 @@ public static partial class ConstructFlight
 
         // Flip and burn (Karl, 2026-11-29: bow retros near the ground and for docking, flip and burn at high speed in space). Dampened and braking fast,
         // high over the ground or out in space, where its retros would take far longer than turning its stern into the way it goes and stopping on the
-        // main drive, it turns (the nose on the way back, as a mouse look would) and the stop it asks for comes on the drive once it is round. Under
-        // the sky's edge letting go (or S) brakes; out in space letting go coasts on its orbit and S brakes. Slow again, the nose goes back to the look.
-        FlipCheck(c, ref s, p, d, pattern, ask, autopilot, height, rates.X);
+        // main drive, it turns (the nose on the way back, as a mouse look would) and the stop it asks for comes on the drive once it is round. Only S
+        // flips it (letting go never turns the nose away); out in space it stops against the nearest ship or station, not the planet (its orbit).
+        // Slow again, the nose goes back to the look.
+        var flipAgainst = FlipCheck(world, c, ref s, p, d, pattern, ask, autopilot, height, rates.X);
 
         // What each loop is asked for.
         float tiltPitch = trimPitch, tiltRoll = trimRoll;
@@ -1314,7 +1362,7 @@ public static partial class ConstructFlight
                 float pitchTo = 0, yawTo = 0;
                 if (mouse || s.Flipping)
                 {
-                    var to = s.Flipping ? -Vector3.Normalize(c.Vel) : look; // (flip and burn: the nose on the way back, its stern into the way it goes)
+                    var to = s.Flipping ? -Vector3.Normalize(c.Vel - flipAgainst) : look; // (flip and burn: the nose on the way back, its stern into the way it goes; on keys alone it stays as it came round)
                     var cos = Math.Clamp(Vector3.Dot(a.Front, to), -1, 1);
                     var axis = Vector3.Cross(a.Front, to);
                     var sin = axis.Length();
@@ -1492,7 +1540,7 @@ public static partial class ConstructFlight
             if (letGo && holdPos)
                 wantVel += a.FlatFront * wantFront + a.FlatRight * wantSide;
             if (s.Flipping)
-                wantVel = Vector3.Zero; // (stopping: S asks for a stop, not to go back along a nose that now points back)
+                wantVel = flipAgainst; // (stopping, against the ground or what is near out in space: S asks for a stop, not to go back along a nose that now points back)
             var push = c.Mass * 3 * ground * (wantVel - c.Vel) + (c.SpaceShip == 0 ? up * MathF.Max(0, weight - c.LiftNow) : Vector3.Zero);
             demand[FlightEffectors.Forward] = Vector3.Dot(push, a.Front);
             demand[FlightEffectors.Up] = Vector3.Dot(push, a.Up);
