@@ -25,7 +25,7 @@ Working notes for docs/sandbox/design/bot-brain.md, kept current after every ste
 - Aircraft pilots are seated crew: `PilotHeld` gates `AircraftPilot` (grace, then the autopilot is let go once).
 - Saves: the CREW tagged block, last in a body's bytes (`CrewWorld.SaveBytes`/`Load`, `Construct.CrewLoad` until picked up).
 - Protocol 329: `Msg.CrewSeats` (u16 body, u8 n, n x u16 seat part).
-- Data: `Crew/Names.json` (`CrewNames`).
+- Data: `Crew/People.json` (`CrewPeople`, `CrewNames`).
 - `--crew-check` replaces `--ship-ai-check` (Source/Crew/CrewCheck.cs): fights, then kills the pilot (40 s), the gunners (70 s)
   and the rest (90 s); `--crew-scale N` times the crew alone at N members.
 
@@ -194,7 +194,7 @@ friendly crew nearby; own gunners firing at a hostile.
 - Crew bodies' side (`CrewTeam`): a hired crew and an owned ship's Fights strangers crew are friendly bots; a prize's roster hired turns
   its bodies friendly (`CrewTeamsFollow`).
 - `CrewHire` checks every refusal (crew not yours, full, credits) before it makes an empty Own roster or turns a prize.
-- `CrewFactions.All` and `CrewNames.All` load at a world's start (`CrewFactionsClear`), not in a tick.
+- `CrewFactions.All` and `CrewPeople.T` load at a world's start (`CrewFactionsClear`), not in a tick.
 - The scuttle charge's look line is cached; the charge follows its part by tag (`CrewShip.ScTag`, `CrewWorld.ScuttleFollow`, on each
   rebuild scan and each scuttle step): gone with a split's other piece, the point is lost and no charge goes off.
 - Window verbs: `crewprisoner OP` on a joined client sends the Crew window's order for the first prisoner in its rosters; `crewhit [PLAYER]`.

@@ -132,6 +132,7 @@ public sealed partial class Game
         var walk = st >= 0 ? Vector3.Distance(ConstructRender.PartCentre(c, s.StPart[st]), ConstructRender.PartCentre(c, job)) * 1.4f / CrewWorld.WalkSpeed : 0;
         s.EngTag = c.Parts[job].Tag;
         var walks = s.EngWalks = Crew.Errand(c, s, eng, CrewWorld.PartFoot(c, job), this); // (a body walks there: CrewNav)
+        secs *= CrewPeople.TimeFactor(CrewStatOf(eng, CrewStat.Engineering)); // (a better engineer is quicker: docs/sandbox/crew.md)
         s.EngDone = tick + (long)((walk + secs) * World.TickRate);
         Console.WriteLine($"[crew] construct {c.Id}: its engineer {(walks ? "walks" : "goes")} to the {BreakdownWhere(c, job)} ({walk + secs:0} s)");
     }

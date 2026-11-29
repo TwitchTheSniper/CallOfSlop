@@ -314,6 +314,14 @@ public sealed class CrewWorld
     public ushort[] Name = [];
     public int[] Ship = []; // its ship's slot in Ships
     public byte[] Fac = []; // the NPC faction kind it came from (a prisoner's or a hired hand's: standing goes to them)
+    // Who they are and how they serve (docs/sandbox/crew.md, CrewPeople.cs): the seed their stats and traits come from, experience, and
+    // a hired hand's morale and loyalty (0-255), crew days unfed and days without a share of the take (GameCrewMuster.cs).
+    public ushort[] Seed = [];
+    public ushort[] Xp = [];
+    public byte[] Mood = [];
+    public byte[] Loyal = [];
+    public byte[] Unfed = [];
+    public byte[] Dry = [];
     /// <summary>Player ids that are crew bodies (a seat they sit in is still the crew's).</summary>
     public readonly bool[] IsBody = new bool[256];
     private int[] _free = [];
@@ -375,6 +383,12 @@ public sealed class CrewWorld
         Array.Resize(ref Name, n);
         Array.Resize(ref Ship, n);
         Array.Resize(ref Fac, n);
+        Array.Resize(ref Seed, n);
+        Array.Resize(ref Xp, n);
+        Array.Resize(ref Mood, n);
+        Array.Resize(ref Loyal, n);
+        Array.Resize(ref Unfed, n);
+        Array.Resize(ref Dry, n);
         Array.Resize(ref _free, n);
         for (var i = was; i < n; i++)
             Ship[i] = -1;
@@ -508,7 +522,12 @@ public sealed class CrewWorld
         Skill[m] = skill;
         Player[m] = 0;
         Ready[m] = 0;
-        Name[m] = name != 0xFFFF ? name : (ushort)(Uid[m] * 7919 % 65521);
+        Name[m] = name != 0xFFFF ? name : CrewPeople.NameFor(CrewPeople.PoolOf(CrewPowers.KindOf(s.Faction)?.Name), Uid[m] * 7919u); // (its kind's names list)
+        Seed[m] = (ushort)CrewPeople.Mix(Uid[m] * 40503u + 7);
+        Xp[m] = (ushort)(skill * 4); // (an NPC's skill as its experience; a hire or a load sets its own)
+        Mood[m] = 200;
+        Loyal[m] = 40;
+        Unfed[m] = Dry[m] = 0;
         Station[m] = -1;
         Tag[m] = 0;
         State[m] = CrewState.Free;
@@ -1613,7 +1632,7 @@ public sealed class CrewWorld
 
     // ---- Saves (the CREW block of a body: WorldSaveBodies.cs) ------------------------------------------------------------------------
 
-    public const byte SaveVersion = 3; // (2: its faction kind, by name, morale and losses; 3: its group's slot and its captain, after the members)
+    public const byte SaveVersion = 4; // (2: its faction kind, by name, morale and losses; 3: its group's slot and its captain, after the members; 4: each member's home power, seed, experience, morale, loyalty and days unfed and dry, at the end)
 
     /// <summary>A body's crew as bytes for its save (null: none). Bodied members are written as records; walks as free.</summary>
     public byte[]? SaveBytes(ushort body)
@@ -1638,6 +1657,12 @@ public sealed class CrewWorld
         }
         var grp = Fleet.Of(s.Group);
         wr.U16((ushort)(grp != null ? s.Group + 1 : 0)).U16(grp?.Number ?? 0).U32(Fleet.Stamp).U32(s.CaptainUid); // (3: its group by slot, number and this world's fleet stamp; its header is the Fleet section: CrewFleet.SaveBytes)
+        for (var i = 0; i < s.MemberCount; i++)
+        {
+            var m = s.Members[i];
+            if (State[m] != CrewState.Dead)
+                wr.Str(CrewPowers.Of(Fac[m])?.Name ?? "").U16(Seed[m]).U16(Xp[m]).U8(Mood[m]).U8(Loyal[m]).U8(Unfed[m]).U8(Dry[m]); // (4: in the members' order)
+        }
         return wr.Span.ToArray();
     }
 
@@ -1648,7 +1673,7 @@ public sealed class CrewWorld
         {
             var r = new SaveReader(bytes);
             var v = r.U8();
-            if (v is not (1 or 2 or SaveVersion))
+            if (v is not (1 or 2 or 3 or SaveVersion))
             {
                 Console.WriteLine($"[crew] construct {c.Id}'s crew is of version {v} (this build reads {SaveVersion}): left off");
                 return;
@@ -1676,6 +1701,8 @@ public sealed class CrewWorld
                 s.Morale = morale;
             s.Lost = lost;
             Scan(c, s);
+            Span<int> made = stackalloc int[MaxCrewPerBody];
+            var madeN = 0;
             for (var i = 0; i < n && i < MaxCrewPerBody; i++)
             {
                 var uid = r.U32();
@@ -1688,6 +1715,7 @@ public sealed class CrewWorld
                 var at = Add(s, job, (jb & 0x80) != 0 ? -1 : TagIndex(s, tag), uid, health, skill, name);
                 if (at >= 0 && (jb & 0x80) != 0)
                     State[at] = CrewState.Surrendered; // (a prisoner, or hands up)
+                made[madeN++] = at;
             }
             if (v >= 3)
             {
@@ -1698,6 +1726,14 @@ public sealed class CrewWorld
                 if (slot >= 0)
                     Fleet.Rejoin(this, c, s, slot, number, stamp);
             }
+            if (v >= 4)
+                for (var i = 0; i < madeN; i++)
+                {
+                    var power = CrewPowers.Find(r.Str());
+                    var (seed, xp, mood, loyal, unfed, dry) = (r.U16(), r.U16(), r.U8(), r.U8(), r.U8(), r.U8());
+                    if (made[i] is var m and >= 0)
+                        (Fac[m], Seed[m], Xp[m], Mood[m], Loyal[m], Unfed[m], Dry[m]) = (power != 0 ? power : Fac[m], seed, xp, mood, loyal, unfed, dry);
+                }
             Events.Add($"construct {c.Id}: its crew of {s.MemberCount} came back from the save");
         }
         catch (WorldFileException ex)

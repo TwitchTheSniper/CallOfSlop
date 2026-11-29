@@ -319,11 +319,14 @@ public static class BodyModel
     /// </summary>
     public static BodyVariant VariantFor(string name, byte id)
     {
+        var own = name.AsSpan();
+        if (own is ['[', ..] && !own.StartsWith("[BOT]", StringComparison.Ordinal) && own.IndexOf("] ", StringComparison.Ordinal) is var cut and > 0)
+            own = own[(cut + 2)..]; // (a crew body, "[Power] First Last": the look is the person's, whoever they serve, as their face in the Crew panel: CrewPortraits.cs)
         var h = 2166136261u;
-        if (string.IsNullOrEmpty(name))
+        if (own.IsEmpty)
             h = (h ^ id) * 16777619u;
         else
-            foreach (var c in name)
+            foreach (var c in own)
                 h = (h ^ c) * 16777619u;
         // murmur3 finaliser: every bit of the name moves every field
         h ^= h >> 16;

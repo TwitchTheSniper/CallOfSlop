@@ -73,6 +73,7 @@ public static unsafe partial class Program
             Ui.CloseShellGantry();
             Ui.CloseLinked();
             Ui.CloseRoomLights();
+            Ui.CloseCrewMuster();
             SpectateEnd();
             _linkWheel.ResetMode();
             _lkMarkN = 0;
@@ -134,6 +135,7 @@ public static unsafe partial class Program
             DrawShellGantryInMatch(now);
             DrawLinkedInMatch(now);
             DrawRoomLightsInMatch();
+            DrawCrewMusterInMatch(); // (the crew console's panel: Program.SandboxCrewMuster.cs)
             DrawToolWheelEditorInMatch();
             DrawSandboxTrackInMatch();
             DrawSandboxPaintInMatch();

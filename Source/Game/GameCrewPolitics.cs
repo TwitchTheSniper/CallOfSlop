@@ -370,7 +370,7 @@ public sealed partial class Game : IContractHost
         return have;
     }
 
-    void IContractHost.Pay(byte player, byte power, int value) => TabGive(player, power, value); // (on the taker's tab with the power that offered it)
+    void IContractHost.Pay(byte player, byte power, int value) => TabTake(player, power, value); // (on the taker's tab with the power that offered it)
 
     void IContractHost.Tell(byte player, string line)
     {

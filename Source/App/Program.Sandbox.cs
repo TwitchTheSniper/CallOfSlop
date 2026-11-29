@@ -33,6 +33,7 @@ public static unsafe partial class Program
     private static long _sbPieceKey = -1; // what a machine holds under the crosshair, and its look line
     private static long _sbConsoleKey = -1; // a Station Console under the crosshair, and its look line
     private static string _sbConsoleText = "";
+    private static string? _sbCrewConsoleText, _sbCrewConsoleFar; // a crew console's look lines (made once)
     private static string _sbPieceText = "";
     private static string _sbJoinText = "";
 
@@ -460,7 +461,13 @@ public static unsafe partial class Program
             }
             g.SandboxLookText = _sbConsoleText;
         }
-        if (consoleOf >= 0 && Pressed(GameAction.Interact) && !magFill && !join && hit.Distance <= ConstructBuild.UseReach && !leverTook && !terminalTook && !_scrTook && !(h.Tool == ConstructTool.PhysicsGun && h.GrabBody != 0) && !MenusOpen)
+        // A design's crew console: the Crew panel (UiCrewMuster.cs: the roster, and the station's hall when moored).
+        var crewConsole = aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && !join && DesignParts.IsCrewConsole(hit.Body.DefOf(hit.Part));
+        if (crewConsole)
+            g.SandboxLookText = hit.Distance <= ConstructBuild.UseReach ? _sbCrewConsoleText ??= SandboxKeys.Line("Crew console", "the ship's roster and articles", null, SandboxKeys.Do(SandboxKeys.Use, "open the crew panel")) : _sbCrewConsoleFar ??= SandboxKeys.Line("Crew console", "the ship's roster and articles", null, null);
+        if (crewConsole && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !MenusOpen)
+            OpenCrewMuster(g, hit.Body.Id, hit.Part);
+        else if (consoleOf >= 0 && Pressed(GameAction.Interact) && !magFill && !join && hit.Distance <= ConstructBuild.UseReach && !leverTook && !terminalTook && !_scrTook && !(h.Tool == ConstructTool.PhysicsGun && h.GrabBody != 0) && !MenusOpen)
         {
             Ui.OpenCrafting(hit.Body.Id, consoleOf); // (the station's own panel, worked from the desk: the server takes a console that watches it as reach)
             SetMouseCaptured(false);

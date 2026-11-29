@@ -195,7 +195,7 @@ public sealed partial class Game
         _officers.Remove(uid);
         _questioning.Remove(uid);
         PowerDeed(RelEvent.ReleaseOfficer, o.Power, p.Id, c.WorldCom);
-        TabGive(p.Id, o.Power, amount); // (on your tab with them: spendable once they trade with you, wiped if they go to war with you: GameTabs.cs)
+        TabTake(p.Id, o.Power, amount); // (on your tab with them: spendable once they trade with you, wiped if they go to war with you: GameTabs.cs)
         SandboxHands.Notices.Add((p.Id, $"The {CrewPowers.Of(o.Power)?.Name} owe you {amount} more for {(o.Admiral ? "Admiral" : "Captain")} {CrewNames.Of(Crew.Name[m])}."));
         Console.WriteLine($"[fleet] player {p.Id} ransomed {(o.Admiral ? "admiral" : "captain")} {uid} to {CrewPowers.Of(o.Power)?.Name} for {amount}");
         return null;

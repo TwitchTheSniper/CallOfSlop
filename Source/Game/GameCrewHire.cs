@@ -15,51 +15,29 @@ public enum CrewOrder : byte
     Interrogate, // faction-controllers.md phase 2: question a prisoner officer (an admiral or a captain) for intelligence (GameCrewFleet.cs)
     Ransom, // ... send a prisoner officer back to its power, for a tab with it
     Interrogator, // ... one of your hands becomes your Interrogator (or back to a spare)
+    Hall, // docs/sandbox/crew.md: the hall of the station the ship (body) is moored at, to this player (Msg.CrewHall: GameCrewMuster.cs)
+    Sign, // ... sign on that hall's person in slot uid
 }
 
 /// <summary>
 /// Your own crew (docs/sandbox/design/bot-brain.md section 9, phase 6; the user's answers 4 and 6), server side with the client's roster.
-/// There are no credits (Karl, 2026-11-20): hires and wages are paid off your tab with the hand's own power (GameTabs.cs), and taking a ship
+/// There are no credits (Karl, 2026-11-20): a hire's signing is paid off your tab with the hand's own power (GameTabs.cs), and taking a ship
 /// puts a bounty on your tab with a power hostile to it. Hired NPC crew are paid off that tab: a prisoner on a ship you took (its faction's <c>hire.cost</c>), or a hand from a friendly crew
 /// (their kind's standing with you 20 or more) within <see cref="HireReach"/> m, who joins the ship you are aboard or your nearest own ship.
 /// A hired hand works under the Player Crew rules: they take the guns, the engine room and the magazine of your ship, never its helm, and
 /// never stand in your way (you, your logic, remote and autopilot drive it as ever); they fight who hits the ship or whose faction is at
-/// war with yours. Every <see cref="WageMinutes"/> minutes each hand is paid their kind's wage; unpaid, they leave.
+/// war with yours. After that they are kept by upkeep and shares of the take, not wages (GameCrewMuster.cs).
 /// </summary>
 public sealed partial class Game
 {
     public const int CaptureBounty = 100, PrisonerBounty = 25;
     public const float HireReach = 15, OwnShipReach = 60;
-    public const int WageMinutes = 10;
 
-    private long _wageAt;
-
-    /// <summary>Server, each tick: tabs to their owners (GameTabs.cs); wages every <see cref="WageMinutes"/> minutes, from your tab with each hand's own power.</summary>
+    /// <summary>Server, each tick: tabs to their owners (GameTabs.cs); crews' upkeep, morale and shares (GameCrewMuster.cs: no wages).</summary>
     private void CrewHireTick()
     {
         TabTick();
-        if (ServerTick < _wageAt)
-            return;
-        _wageAt = ServerTick + WageMinutes * 60L * World.TickRate;
-        if (SandboxInfiniteParts)
-            return;
-        for (var i = 0; i < Crew.ShipHigh; i++)
-        {
-            if (Crew.Ships[i] is not { Own: true } s || Constructs.Get(s.Body) is not { } c || !Players.ContainsKey(c.Owner))
-                continue;
-            for (var k = s.MemberCount - 1; k >= 0; k--)
-            {
-                var m = s.Members[k];
-                if (Crew.State[m] == CrewState.Dead || CrewPowers.KindOf(Crew.Fac[m]) is not { Wage: > 0 } def)
-                    continue;
-                if (TabOrGoods(c.Owner, Crew.Fac[m], def.Wage, c, out _) is { } why) // (a hand keeps its own power: Crew.Fac, set at the hire; short, the ship's hold pays)
-                {
-                    SandboxHands.Notices.Add((c.Owner, $"{CrewNames.Of(Crew.Name[m])} left your crew unpaid ({why})"));
-                    Console.WriteLine($"[crew] construct {c.Id}: hand {Crew.Uid[m]} left unpaid");
-                    Crew.Release(m, this);
-                }
-            }
-        }
+        CrewMusterTick();
     }
 
     /// <summary>
@@ -87,7 +65,7 @@ public sealed partial class Game
             return;
         }
         var pay = CaptureBounty + PrisonerBounty * prisoners;
-        TabGive(by, payer, pay);
+        TabTake(by, payer, pay); // (a take: the crew's shares first, GameCrewMuster.cs)
         SandboxHands.Notices.Add((by, $"Bounty: the {TabPowerName(payer)} owe you {pay} more for the ship"));
     }
 
@@ -134,29 +112,21 @@ public sealed partial class Game
             return "your ship's crew is full";
         if (!SandboxInfiniteParts && cost > 0 && TabOf(me.Id, power) < cost && GoodsValue(ship) < cost)
             return $"that costs {cost}: the {TabPowerName(power)} owe you {TabOf(me.Id, power)}, and your ship's bins don't hold that much in goods";
-        to ??= Crew.Crew(ship, ShipAiMode.Strangers, faction: CrewPowers.ForKindName("Player Crew"), empty: true);
-        if (to is { Prize: true, Own: false })
-        {
-            // A prize's first hand: its roster becomes your crew (the rest stay prisoners aboard it).
-            to.Prize = false;
-            CrewWorld.SetFaction(ship, to, CrewPowers.ForKindName("Player Crew"));
-            to.Act = BoardAct.Hold;
-            CrewTeamsFollow(to);
-        }
-        if (to == null || !to.Own)
+        to = CrewOwnRoster(ship, to);
+        if (to == null)
             return "that ship can't take a crew";
         if (TabOrGoods(me.Id, power, cost, ship, out var paid) is { } why)
             return why;
-        var (uidKeep, name, skill, health, fac) = (Crew.Uid[m], Crew.Name[m], Crew.Skill[m], Crew.Health[m], Crew.Fac[m]);
+        var (uidKeep, name, skill, health, fac, seed, xp, prisoner) = (Crew.Uid[m], Crew.Name[m], Crew.Skill[m], Crew.Health[m], Crew.Fac[m], Crew.Seed[m], Crew.Xp[m], Crew.State[m] == CrewState.Surrendered);
         Crew.Release(m, this);
         var hand = Crew.Add(to, CrewJob.Spare, -1, uidKeep, health, skill, name);
         if (hand >= 0)
-            Crew.Fac[hand] = fac; // (their wage and their kind's standing)
+            (Crew.Fac[hand], Crew.Seed[hand], Crew.Xp[hand], Crew.Mood[hand], Crew.Loyal[hand]) = (fac, seed, xp, (byte)(prisoner ? 120 : 180), 10); // (who they are, and their kind's standing; a prisoner starts unhappy)
         if (def != null)
             PowerDeed(RelEvent.Hire, power, me.Id, ship.WorldCom);
         CrewLog();
         Console.WriteLine($"[crew] player {me.Id} hired {CrewNames.Of(name)} ({def?.Name ?? "no kind"}) for {def?.HireCost ?? 0} off their tab onto construct {ship.Id}");
-        SandboxHands.Notices.Add((me.Id, $"{CrewNames.Of(name)} joined your crew ({(paid.Length > 0 ? paid : "free")}; wage {def?.Wage ?? 0} every {WageMinutes} minutes)"));
+        SandboxHands.Notices.Add((me.Id, $"{CrewNames.Of(name)} joined your crew ({(paid.Length > 0 ? paid : "free")}; a {CrewPeople.ShareOf(seed, fac, xp)}% share of the take)"));
         to.SeatsDirty = true;
         return null;
     }
@@ -234,6 +204,10 @@ public sealed partial class Game
                 return CrewInterrogate(p, body, uid);
             case CrewOrder.Ransom:
                 return CrewRansom(p, body, uid);
+            case CrewOrder.Hall:
+                return CrewHallSend(p, body);
+            case CrewOrder.Sign:
+                return CrewSign(p, body, (int)Math.Min(uid, 255));
         }
         if (Constructs.Get(body) is not { } c || Crew.ShipOf(body) is not { Own: true } s)
             return "no crew of yours aboard that";
@@ -265,9 +239,23 @@ public sealed partial class Game
     public sealed class CrewRosterView
     {
         public ushort Body;
-        public byte Owner;
+        public byte Owner, Berths;
+        public int Version; // bumped on each read (the Crew panel's cards follow it)
         public bool Own, Prize, HoldFire;
-        public readonly List<(uint Uid, string Name, CrewJob Job, CrewState State, byte Hp, byte Fac, bool Officer)> Members = new(CrewWorld.MaxCrewPerBody);
+        public readonly List<RosterHand> Members = new(CrewWorld.MaxCrewPerBody);
+    }
+
+    /// <summary>One member on a roster as a client knows them; who they are (stats, traits, rank) comes from NameNo, Seed, Fac, Skill and Xp (CrewPeople).</summary>
+    public readonly record struct RosterHand(uint Uid, string Name, CrewJob Job, CrewState State, byte Hp, byte Fac, bool Officer)
+    {
+        public ushort NameNo { get; init; }
+        public ushort Seed { get; init; }
+        public byte Skill { get; init; }
+        public ushort Xp { get; init; }
+        public byte Mood { get; init; }
+        public byte Loyal { get; init; }
+        public byte Unfed { get; init; }
+        public byte Dry { get; init; }
     }
 
     /// <summary>Client (and the host): the rosters of own crews and prizes (<see cref="Msg.CrewRoster"/>).</summary>
@@ -305,13 +293,14 @@ public sealed partial class Game
         for (var k = 0; k < s.MemberCount; k++)
             if (Crew.State[s.Members[k]] != CrewState.Dead)
                 n++;
-        _w.Begin(Msg.CrewRoster).U16(s.Body).U8(c.Owner).U8((byte)((s.Own ? 1 : 0) | (s.Prize ? 2 : 0) | (s.HoldFire ? 4 : 0))).U8((byte)n);
+        _w.Begin(Msg.CrewRoster).U16(s.Body).U8(c.Owner).U8((byte)((s.Own ? 1 : 0) | (s.Prize ? 2 : 0) | (s.HoldFire ? 4 : 0))).U8((byte)Math.Min(255, s.Own ? CrewBerths(c, s) : 0)).U8((byte)n);
         for (var k = 0; k < s.MemberCount; k++)
         {
             var m = s.Members[k];
             if (Crew.State[m] == CrewState.Dead)
                 continue;
-            _w.U32(Crew.Uid[m]).U16(Crew.Name[m]).U8((byte)((byte)Crew.Job[m] | (_officers.ContainsKey(Crew.Uid[m]) ? 0x80 : 0))).U8((byte)Crew.State[m]).U8((byte)Math.Clamp(Crew.Health[m] / CrewWorld.MemberHealth * 255, 0, 255)).U8(Crew.Fac[m]);
+            _w.U32(Crew.Uid[m]).U16(Crew.Name[m]).U8((byte)((byte)Crew.Job[m] | (_officers.ContainsKey(Crew.Uid[m]) ? 0x80 : 0))).U8((byte)Crew.State[m]).U8((byte)Math.Clamp(Crew.Health[m] / CrewWorld.MemberHealth * 255, 0, 255)).U8(Crew.Fac[m])
+                .U16(Crew.Seed[m]).U8(Crew.Skill[m]).U16(Crew.Xp[m]).U8(Crew.Mood[m]).U8(Crew.Loyal[m]).U8(Crew.Unfed[m]).U8(Crew.Dry[m]); // (504: who they are and how they serve)
         }
     }
 
@@ -326,14 +315,15 @@ public sealed partial class Game
             }
     }
 
-    /// <summary>Client: Msg.CrewRoster (u16 body, u8 owner, u8 flags: 1 own, 2 prize, 4 hold fire; u8 n, n x (u32 uid, u16 name, u8 job, u8 state, u8 health, u8 kind); n 0 and flags 0: gone).</summary>
+    /// <summary>Client: Msg.CrewRoster (u16 body, u8 owner, u8 flags: 1 own, 2 prize, 4 hold fire; u8 berths, u8 n, n x (u32 uid, u16 name, u8 job, u8 state, u8 health, u8 kind, u16 seed, u8 skill, u16 xp, u8 morale, u8 loyalty, u8 unfed, u8 dry); n 0 and flags 0: gone).</summary>
     private void ReadCrewRoster(ref PacketReader r)
     {
         var body = r.U16();
         var owner = r.U8();
         var flags = r.U8();
+        var berths = r.U8();
         int n = r.U8();
-        if (n > CrewWorld.MaxCrewPerBody || !r.Has(n * 10))
+        if (n > CrewWorld.MaxCrewPerBody || !r.Has(n * 19))
         {
             Console.WriteLine($"[crew] a roster of {n} for construct {body} didn't read: dropped");
             return;
@@ -345,14 +335,16 @@ public sealed partial class Game
         }
         if (!CrewRosters.TryGetValue(body, out var v))
             CrewRosters[body] = v = new CrewRosterView { Body = body };
-        (v.Owner, v.Own, v.Prize, v.HoldFire) = (owner, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);
+        (v.Owner, v.Own, v.Prize, v.HoldFire, v.Berths) = (owner, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, berths);
         v.Members.Clear();
+        v.Version++;
         for (var k = 0; k < n; k++)
         {
             var uid = r.U32();
-            var name = CrewNames.Of(r.U16());
+            var no = r.U16();
             var jb = r.U8();
-            v.Members.Add((uid, name, (CrewJob)Math.Min(jb & 0x7F, (int)LastJob), (CrewState)Math.Min((int)r.U8(), (int)CrewState.Scuttling), r.U8(), r.U8(), (jb & 0x80) != 0)); // (job byte bit 7: an officer prisoner, protocol 346)
+            var hand = new RosterHand(uid, CrewNames.Of(no), (CrewJob)Math.Min(jb & 0x7F, (int)LastJob), (CrewState)Math.Min((int)r.U8(), (int)CrewState.Scuttling), r.U8(), r.U8(), (jb & 0x80) != 0); // (job byte bit 7: an officer prisoner, protocol 346)
+            v.Members.Add(hand with { NameNo = no, Seed = r.U16(), Skill = r.U8(), Xp = r.U16(), Mood = r.U8(), Loyal = r.U8(), Unfed = r.U8(), Dry = r.U8() });
         }
     }
 
@@ -361,7 +353,7 @@ public sealed partial class Game
     {
         if (!CrewRosters.Remove(body))
             return; // (never sent: not an own crew or a prize)
-        _w.Begin(Msg.CrewRoster).U16(body).U8(255).U8(0).U8(0);
+        _w.Begin(Msg.CrewRoster).U16(body).U8(255).U8(0).U8(0).U8(0);
         if (!Net.IsOffline)
             Net.Broadcast(_w.Span, PacketReliability.ReliableOrdered);
     }

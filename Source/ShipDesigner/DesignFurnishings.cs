@@ -51,6 +51,7 @@ public static class DesignFurnishings
         new("Locker", "Crew", 0.3, 0.25, 1.9, true, "A crew locker (after the Locker).", Locker),
         new("Suit locker", "Crew", 0.5, 0.35, 2.1, true, "A space suit locker with a glass front (after the Space Suit Locker).", SuitLocker),
         new("MMU dock", "Crew", 0.6, 0.4, 1.8, true, "A wall dock for a manoeuvring pack (after the MMU Dock).", MmuDock),
+        new(CrewConsole, "Crew", 0.55, 0.22, 1.8, true, "The crew console: the ship's roster and its articles. Use it to see your hands, and, docked at a station, to sign on people looking for a berth (docs/sandbox/crew.md). Each hand wants a bunk, food and water from the hold, and a share of the take.", CrewConsoleDraw),
         // ---- Command
         new(DesignArmour.Console, "Command", 0.6, 0.15, 1.6, true, "A utilities console in the wall: eight numbered buttons (1 to 4 on the top row, 5 to 8 below). Each armour plate set to a button is worked by it: a press has their rams push them out, another lets them go.", UtilitiesConsole),
         new("Chart table", "Command", 0.8, 0.5, 1.0, false, "A lit chart table for plotting (after the Chart Table).", ChartTable),
@@ -185,6 +186,27 @@ public static class DesignFurnishings
     /// <summary>The utilities console (Karl, 2026-11-27: "a utilities console, similar to the in-wall bits"): a slim wall cabinet, its
     /// face with two rows of four heavy guarded buttons, each its own leaf (<see cref="DesignArmour.ButtonLeaf"/> + its number - 1) that the
     /// game makes a button of its own (DesignParts.Armour.cs).</summary>
+    /// <summary>The crew console's kind (DesignParts.Crew.cs opens the Crew panel from it).</summary>
+    public const string CrewConsole = "Crew console";
+
+    private static void CrewConsoleDraw(DesignMesh m)
+    {
+        Body(m, 0.55, 0.12, 1.8, G);
+        Front(m, -0.5, 0.95, 0.5, 1.72, 0.12, Bk); // its screen's bezel
+        Front(m, -0.46, 0.99, 0.46, 1.68, 0.13, Gl); // the roster on the screen
+        for (var row = 0; row < 6; row++)
+        {
+            var y = 1.6 - row * 0.1;
+            m.Box(-0.42, y - 0.02, 0.138, -0.3, y + 0.02, 0.143, White); // a face's tile
+            m.Box(-0.26, y - 0.012, 0.138, row % 2 == 0 ? 0.3 : 0.18, y + 0.012, 0.143, P); // a name's line
+        }
+        m.Box(-0.53, 0.86, -0.1, 0.53, 0.9, 0.22, A); // the writing ledge
+        m.Box(0.3, 0.896, 0.06, 0.44, 0.93, 0.16, Bk); // the card reader on it
+        m.Box(0.33, 0.926, 0.1, 0.41, 0.936, 0.12, Green);
+        Front(m, -0.5, 0.15, 0.5, 0.8, 0.12, A); // the articles' drawer front
+        m.Box(-0.1, 0.62, 0.122, 0.1, 0.66, 0.15, Steel); // its pull
+    }
+
     private static void UtilitiesConsole(DesignMesh m)
     {
         Body(m, 0.6, 0.15, 1.6, G);

@@ -173,7 +173,7 @@ the construct data, loaded at start-up like any other, a bad file refused with a
   `Raiders` (the Raider style's), `Militia` (a planet's holder), `Salvagers`, plus `Player Crew` (section 9) and
   `Test Hostile` (what "Fights everyone" means today).
 - `Crew/Jobs.json`: each job's methods (the steps of section 3), its station kinds, the stations a goal needs manned.
-- `Crew/Names.json`: crew names per faction (ASCII).
+- `Crew/People.json`: crew names per faction, stats, traits, ranks and upkeep (docs/sandbox/crew.md).
 
 A faction file holds:
 

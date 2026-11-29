@@ -152,6 +152,26 @@ public static partial class Program
                 if (g.IsServer)
                     Console.WriteLine($"[windowshot] crewgroup: {g.CrewGroupAll(arg)}");
                 return true;
+            case "crewmuster": // "crewmuster hall [POWER] | sign N | day | take N | open": host, test states for crew hiring (GameCrewMuster.cs); "open": the crew panel on the ship ridden, without its console (docs/sandbox/crew.md)
+                {
+                    var cw = arg.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                    if (cw.Length > 0 && cw[0] == "open")
+                    {
+                        _crewMusterTest = true;
+                        var body = g.Constructs.Get(me.Sim.RideBody) ?? g.Constructs.Bodies.FirstOrDefault(b => b.Owner == me.Id && b.PartCount > 4);
+                        if (body != null)
+                        {
+                            Ui.OpenCrewMuster(body.Id);
+                            SetMouseCaptured(false);
+                        }
+                        if (cw.Length > 1)
+                            Ui.CrewMusterTab = cw[1] == "hall" ? 1 : 0;
+                        Console.WriteLine($"[windowshot] crewmuster open: {(body != null ? $"construct {body.Id}" : "no ship")}");
+                    }
+                    else if (g.IsServer && cw.Length > 0)
+                        Console.WriteLine($"[windowshot] crewmuster: {g.CrewMusterTest(me, cw[0], cw.Length > 1 ? cw[1] : "")}");
+                    return true;
+                }
             case "crewown": // "crewown": host, a test state: the last crewed body becomes this player's own crew
                 if (g.IsServer)
                     Console.WriteLine($"[windowshot] crewown: {g.CrewMakeOwn(me)}");

@@ -151,6 +151,27 @@ public static class PlayerRender
         }
     }
 
+    /// <summary>A crew member's face picture (CrewPortraits.cs): the torso, head and headwear standing still, no legs, nothing in the hands.</summary>
+    public static void DrawBust(Renderer g, Player p, double time)
+    {
+        var viewer = LegAnimator.Viewer;
+        LegAnimator.Viewer = new Vector3(1e7f);
+        try
+        {
+            var body = Matrix4x4.CreateRotationY(-p.RenderYaw) * Matrix4x4.CreateTranslation(p.RenderPosition);
+            var up = LegAnimator.Animate(p, time).Upper * body;
+            var hat = HatRender.HatFor(p);
+            BodyBloodRender.Reset();
+            BodyModel.DrawImmediate(g, p, 0, up, hat != null, detail: true);
+            if (hat != null)
+                HatRender.Draw(g, hat, HatRender.OnHead(hat, BodyModel.Stances[0].HeadSize, p, time) * BodyModel.TalkHead(0, p.Id) * up);
+        }
+        finally
+        {
+            LegAnimator.Viewer = viewer;
+        }
+    }
+
     /// <summary>The legs posed by <see cref="LegAnimator.Animate"/>: pelvis, then per leg thigh, knee pad, shin, boot, sole (the rig's order).</summary>
     public static void DrawLegs(Renderer g, LegPose legs, in Matrix4x4 body, in LegColors c)
     {
