@@ -117,10 +117,21 @@ public static class DesignTemplates
         return [.. p.Select(q => (q.Item1 * f, mid + (q.Item2 - mid) * f))];
     }
 
-    public static readonly string[] Starts = ["New Horizon", "Blank hull"];
+    /// <summary>The "New from..." list: the New Horizon, the plain blank hull, then the blank hulls (DesignHulls.cs, Karl 2026-11-29).</summary>
+    public static readonly string[] Starts = ["New Horizon", "Blank hull", .. DesignHulls.All.Select(h => h.Name)];
+
+    /// <summary>A start's line under its picture in the drop-down.</summary>
+    public static string StartRole(string name) => name switch
+    {
+        "New Horizon" => "Militia frigate, 50 m, rooms and fittings",
+        "Blank hull" => "One plain body, 19 m, one deck",
+        _ => Array.Find(DesignHulls.All, h => h.Name == name)?.Role ?? "",
+    };
 
     public static ShipDesign Start(string name)
     {
+        if (DesignHulls.Start(name) is { } blank)
+            return blank;
         var d = new ShipDesign();
         if (name != "New Horizon")
         {

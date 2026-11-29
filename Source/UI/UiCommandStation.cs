@@ -146,7 +146,8 @@ public sealed partial class Ui
         var w = 540 * _scale; // (room for a part row's SELL beside its BUY)
         var line = 19 * _scale;
         var rows = 6 + (t.Tab.Length > 0 ? 1 : 0) + (t.Makes.Length > 0 ? 1 : 0) + (t.Uses.Length > 0 ? 1 : 0) + t.Lines.Count + (k.Orbit.Length > 0 ? 1 : 0) + (t.GoodCount > 0 ? t.GoodCount + 2 : 0) + (t.Ship != 0 ? t.ForSale ? 5 : 3 : 1);
-        var p0 = new float2(_cvOrg.X + _cvSize.X - pad - w, _cvOrg.Y + pad);
+        var p0 = new float2(_cvOrg.X + _cvSize.X - pad - w, 0);
+        p0.Y = CmdCardTop(p0.X);
         var p1 = p0 + new float2(w, 64 * _scale + rows * line + 60 * _scale);
         CmdPlate(dl, p0, p1, fade, CmdStation);
         CmdPanelArea(p0, p1);

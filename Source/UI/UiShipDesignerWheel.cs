@@ -11,7 +11,7 @@ namespace CallOfSlop;
 /// default) in the yard and a radial <see cref="RadialMenu"/> opens round the pointer (the Sandbox wheels' look); flick
 /// towards a slice and let go to pick it, let go in the middle (or Esc) to cancel. The middle button only orbits, as before
 /// the wheel (left or middle drag turns the view, right drag pans, the wheel zooms).
-/// Slices: the four modes (Hull, Pieces, Interior, Connectors), then Door and Ladder (the connector tools) and the most used
+/// Slices: the four modes (Hull, Pieces, Interior, Plan), then Door and Ladder (Plan's tools) and the most used
 /// pieces (Window, Seat, Cargo hatch, Boarding ramp, Floodlight M). A piece is carried on the pointer: click the
 /// hull to place it, click off the ship or Esc to drop it.
 /// </summary>
@@ -24,7 +24,7 @@ public sealed partial class Ui
         ("Hull", "Hull", "hull bodies and stations"),
         ("Pieces", "Pieces", "drag pieces onto the hull"),
         ("Interior", "Interior", "rooms and decks"),
-        ("Connectors", "Connec-\ntors", "doors, ladders and lifts"),
+        ("Plan", "Plan", "a deck from above: doors, ladders, lifts"),
         ("Door", "Door", "click a room, then the room it opens into"),
         ("Ladder", "Ladder", "click a deck: it runs to the deck above"),
         (ShipDesigner.DesignWindowPieces.Kind, "Hull\nwindow", "carried: click the hull to place it"),
@@ -34,7 +34,7 @@ public sealed partial class Ui
         ("Floodlight M", "Flood-\nlight", "carried: click the hull to place it"),
     ];
 
-    private static readonly string[] SdWheelModes = ["hull", "pieces", "interior", "connectors"];
+    private static readonly string[] SdWheelModes = ["hull", "pieces", "interior", "plan"];
 
     private RadialMenu? _sdWheelMenu;
     private RadialIcon? _sdWheelIcons;
@@ -155,8 +155,8 @@ public sealed partial class Ui
         var label = SdWheelSlots[i].Label;
         if (label == "Door")
         {
-            if (_sdMode != "connectors" || _roomView != null)
-                SetMode("connectors");
+            if (!Plan)
+                SetMode("plan");
             _placingRiser = null;
             _doorKind = "Door";
             if (_selKind == "room" && _selId != 0)
@@ -166,15 +166,15 @@ public sealed partial class Ui
             }
             else
             {
-                _doorFrom = -1; // (the first click picks the room it starts from: UiShipDesignerInput's connectors pointer)
+                _doorFrom = -1; // (the first click picks the room it starts from: UiShipDesignerInput's Plan pointer)
                 _sdTip = "Click the room the door starts from, then the room it opens into.";
             }
             return;
         }
         if (label == "Ladder")
         {
-            if (_sdMode != "connectors" || _roomView != null)
-                SetMode("connectors");
+            if (!Plan)
+                SetMode("plan");
             _doorFrom = 0;
             _placingRiser = ("Ladder", 1, 0);
             _sdTip = "Click this deck where the ladder goes: it runs to the deck above.";

@@ -550,7 +550,7 @@ button), a lift, a turret on a turntable, a parts rack (the yellow shelf) and so
   too steep, too far). The mouse wheel turns it 15 degrees a notch (Shift + wheel: 1 degree), R faces it away from you
   again, Fire puts it down, Aim or Esc drops it (so does opening a menu, changing tool, a seat or dying; a ghost not
   placed in 5 minutes goes). Convoys and aircraft spawned flying are set down as before. The recent row keeps your
-  last picks. A physics-only part or a build from the Builds tab leaves the window up, search and scroll kept, so you
+  last picks. A physics-only part leaves the window up, search and scroll kept, so you
   can spawn things back to back; a green note says what came (red: the server's refusal). Taking a
   part into your hands or a tool out closes it, back to building, unless "Keep open after picking" is ticked; Tab again
   or Esc closes it. A map can turn it off with `"partsMenu": false` in its `"sandbox"` section.

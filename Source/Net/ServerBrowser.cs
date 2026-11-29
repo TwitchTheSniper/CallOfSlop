@@ -865,7 +865,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      each member's seed, skill, experience, morale, loyalty and days unfed and dry; the crew console design piece.
     // 505: far haulers finished (docs/sandbox/constructs/station.md "Hauler records"): Msg.HaulTraffic (in RemovedStandIn's slot), the
     //      haulers on a leg as records for the command view.
-    public const ushort ProtocolVersion = 505;
+    // 506: storage pieces in the Ship Designer (DesignParts.Storage.cs): a design's Shelf Bays, Smart Terminal and storage bin are storage
+    //      parts with stores, and its terminals are chuted to its stores, which an older peer builds as plain structure.
+    public const ushort ProtocolVersion = 506;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

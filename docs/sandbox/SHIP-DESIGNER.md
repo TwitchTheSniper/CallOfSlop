@@ -46,6 +46,14 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
   in `index.html`, the game in `UI/UiShipDesignerHandles.cs`. A run-on end has no handle. Another view of the rooms takes the same.
 - `DesignTemplates`: the New Horizon start (the Zero Day frigate's hull: its ten stations, two decks and a room plan in its rooms' widths), section shapes and
   bodies to add. Shapes are starts only: no ship kit, every point is the player's.
+- `DesignHulls` (Karl, 2026-11-29): 20 blank hulls in "New from...", after the New Horizon and the plain blank hull: bodies and decks,
+  no rooms, doors or pieces. Each is a role and a silhouette of its own, 13 to 124 m: commercial (courier, lander, box hauler, tanker,
+  bulk carrier, survey cutter, liner, container spine, colony hauler), Militia (picket, interceptor, frigate, gunboat, destroyer,
+  carrier) and Salvager (prospector, tug, breaker, mining barge, wreck tender). A new one goes in `All` with a role line; look at it
+  with `--start-pictures OUT.png` (every start's picture on one sheet, with its bodies, decks and check counts in callofslop.log).
+- `DesignThumb`: the drop-down's pictures, drawn in software from a start's hull meshes (and outside pieces), so the page and the game
+  show the same one. The page draws each into a canvas from `Api.StartPicture` (RGBA as base64) the first time the menu opens; the
+  game makes one texture a frame while its combo is open (`Render/StartThumbs.cs`).
 
 ## The page (`tools/ship-designer`)
 
@@ -80,6 +88,14 @@ beside Interior (which keeps its 3D view), in the page and in the game's editor 
   nothing, or a right or middle drag, pans; the wheel zooms on the pointer; Page Up and Page Down change deck. The cut is the renderer's
   clipping plane, and picking skips what it leaves out. A metre grid (every fifth line brighter) and each room's name and size are drawn
   over it; a room that fails the checks has its label edged red, one not reached from a way aboard amber.
+- **Cutaway (Karl, 2026-11-29).** View: Top or Cutaway. Cutaway tilts the same orthographic camera down at the deck (50 degrees to start,
+  20 to 85) and a middle drag turns and tilts it about the deck (pans and zooms move in the deck's plane). Over a 45 cm stub, what lies
+  within 40 cm in from a cut side of its plan box goes (a shader test on the world point: the game's `ShipDesignerRenderer` `uNearBox`,
+  the page's `nearMaterial`; picking skips it too). Each thing's box and sides (`PlanNearBoxes`, the page's `planNearBoxes`): a room's
+  own sides facing the camera, plus its far sides with another of the deck's rooms within 1 m behind them, so only the deck's back walls
+  stand, a doll's house; the hull, joins, hull and wraparound windows and outside pieces on the deck's box (its rooms together) facing the
+  camera; placed doors and windows between rooms over the stub wherever they are. Interior pieces, ladders, passages, the grid and the
+  person stay whole. `--sd-do "cutaway [YAW PITCH|off]"` sets it.
 - **Interior pieces.** Seats, the interior pieces (`DesignFurnishings`) and room light bars are dragged from the Inside gallery onto a
   room's floor, dragged to move (25 cm snap, a box to turn it off), turned with R (Shift+R by 15 degrees), and deleted and copied as
   anywhere. A piece placed this way keeps its own floor point, `Piece.At` (the file's `"at"`, written only when set), which
@@ -87,10 +103,10 @@ beside Interior (which keeps its 3D view), in the page and in the game's editor 
   spot beside its room so the rest of the model has one. Ops: `placeInside` (kind, room or the room under the point by
   `DesignScene.RoomAt`, size, turn, a world point) and `moveInside` (id, point). A piece dropped on the skin (no `At`) works as before.
 - **Rooms, doors and ladders.** Shift+drag on the deck draws a room of the kind picked on the left; a room is dragged to move it, or by
-  an edge or a corner to size it (Interior's `RoomGrab`, `RoomDraw`). A picked room shows Connectors' ladder, lift, door and window
-  buttons, then its own settings with its walls and interior (Room view's). Placed doors are drawn and dragged along their wall; Ladder and
+  an edge or a corner to size it (Interior's `RoomGrab`, `RoomDraw`). A picked room shows its ladder, lift, door and window buttons
+  (the Connectors tab's, folded into Plan on 2026-11-29: Plan is the one place for them), then its own settings with its walls and interior (Room view's). Placed doors are drawn and dragged along their wall; Ladder and
   Lift on the left place one on the deck. A check's room or interior piece clicked in the checks list keeps the Plan tab.
-- **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME` and `deck N` change tab and deck.
+- **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME`, `deck N` and `cutaway [YAW PITCH|off]` change tab, deck and view.
 
 ## The Ship Designer Console (Sean, 2026-11-28)
 
