@@ -587,8 +587,16 @@ public sealed unsafe partial class PlanetRenderer
         // The masked quarters were laid from the far end down (AddQuarter): put them straight after the plain ones, nearest
         // first as they were taken, so one buffer holds both draws.
         _plainCount = _instances;
-        for (var k = 0; k < _maskCount; k++)
-            Array.Copy(_inst, (MaxInstances - 1 - k) * FloatsPerInstance, _inst, (_plainCount + k) * FloatsPerInstance, FloatsPerInstance);
+        if (_maskCount > 0)
+        {
+            // (reversed where they lie, then moved in one copy: the two ranges can overlap near the cap, and Array.Copy moves a
+            // whole overlapping range safely, where one instance at a time would overwrite masked ones not yet moved)
+            var top = MaxInstances - _maskCount;
+            for (int a = top, b = MaxInstances - 1; a < b; a++, b--)
+                for (var k = 0; k < FloatsPerInstance; k++)
+                    (_inst[a * FloatsPerInstance + k], _inst[b * FloatsPerInstance + k]) = (_inst[b * FloatsPerInstance + k], _inst[a * FloatsPerInstance + k]);
+            Array.Copy(_inst, top * FloatsPerInstance, _inst, _plainCount * FloatsPerInstance, _maskCount * FloatsPerInstance);
+        }
         _instances = _plainCount + _maskCount;
         if (_requests.Count > 0 && _wake.CurrentCount == 0) // (one wake is enough: the worker drains the whole queue)
             _wake.Release();
