@@ -32,6 +32,9 @@ public sealed class Planetoid
     /// <summary>Height of the ground before any feature (metres).</summary>
     public double Base;
 
+    /// <summary>The one height every height over this world is measured from (m from its centre): <see cref="Radius"/> plus <see cref="Base"/>. The air, the sky and the HUD's heights all use it.</summary>
+    public float Ground => (float)(Radius + Base);
+
     /// <summary>Gravity at the surface (m/s2).</summary>
     public float Strength;
 

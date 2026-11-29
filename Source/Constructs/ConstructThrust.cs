@@ -198,7 +198,6 @@ public static partial class ConstructPhysics
     public const float FlightTurnDrag = 0.5f; // its turning, a second
     public const float DragMass = 20_000f; // above this the air drag thins: it goes with the area, the mass with the volume
     public const float HoverClimbRamp = 20f, HoverClimbMax = 120f; // on a planet: past the first second, Shift or Ctrl moves the height held this much faster each second, up to this (m/s)
-    public const float AirScale = 1200f; // on a planet the air thins by e every this many metres above its radius (so a flyer gets fast high up)
 
     /// <summary>
     /// The height the hover hold measures (m): world Y, or on a planet (point gravity) the distance from its centre, so a
@@ -233,8 +232,8 @@ public static partial class ConstructPhysics
         return c.UpNow = angle <= most ? target : Vector3.Normalize(World.Slerp(c.UpNow, target, most / angle));
     }
 
-    /// <summary>A hold height as the HUD shows it: on a planetoid, above its radius.</summary>
-    public static float HoldShown(float height) => GravityFrames.Point != null && World.Map.Planetoid is { } pl ? height - (float)pl.Radius : height;
+    /// <summary>A hold height as the HUD shows it: on a planetoid, above its ground (<see cref="Planetoid.Ground"/>).</summary>
+    public static float HoldShown(float height) => GravityFrames.Point != null && World.Map.Planetoid is { } pl ? height - pl.Ground : height;
 
     /// <summary>How thick the air is (1 at the ground; on a planetoid it thins with height above the radius).</summary>
     public static float AirAt(Vector3 p) => ConstructAir.DragShare(p);
