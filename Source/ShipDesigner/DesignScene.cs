@@ -1351,6 +1351,32 @@ public static partial class DesignScene
         return null;
     }
 
+    /// <summary>
+    /// How far a boarding hatch's well runs in from the skin, in the piece's units (Karl's Gleaner, 2026-11-29: the kit's 2.2 m well stood
+    /// 1.5 m up out of an airlock whose floor is 0.75 m over the belly, a tall box in the room). The well, its ladder's rails and the drop's
+    /// stowed sections stop a few mm under the floor of the room over the hatch (the lowest one whose plan covers it); <see cref="PieceKinds.HatchWell"/>
+    /// with no room over it or a room further up (then it stops short of that floor, as the kit always drew it).
+    /// </summary>
+    public static double HatchWellDepth(ShipDesign d, Piece p, Place w)
+    {
+        if (w.Y[1] > -0.9 || d.Stacked)
+            return PieceKinds.HatchWell; // (not on a belly facing down: no room over it to stop at)
+        var foot = w.O[1] - w.Y[1] * p.Recess;
+        double? top = null;
+        foreach (var r in d.Rooms)
+        {
+            if (w.O[0] < r.X0 - 0.3 || w.O[0] > r.X1 + 0.3 || w.O[2] < r.Z0 - 0.3 || w.O[2] > r.Z1 + 0.3 || d.DeckOf(r).Floor < foot - 0.5)
+                continue;
+            var f = d.DeckOf(r).Floor + ShellDepth(r);
+            top = top is { } t ? Math.Min(t, f) : f;
+        }
+        if (top is not { } y)
+            return PieceKinds.HatchWell;
+        return Math.Clamp((y - foot - HatchWellUnder) / (-w.Y[1] * p.Size), PieceKinds.HatchWellMin, PieceKinds.HatchWell);
+    }
+
+    private const double HatchWellUnder = 0.004; // (the well's top under the floor it opens into: no face shared with it)
+
     /// <summary>Whether a room is in a hull body: the middle of its floor, or of the room, inside that body's skin.</summary>
     private static bool InBody(ShipDesign d, HullBody h, Room r)
     {
@@ -1752,6 +1778,8 @@ public static partial class DesignScene
                 m.Frame(ro[0] + oo[0] * p.Size, ro[1] + oo[1] * p.Size, ro[2] + oo[2] * p.Size, L(ax), L(ay), L(az), p.Size);
             });
         }
+        else if (kind.Socket == "shaft")
+            PieceKinds.BoardingHatch(m, HatchWellDepth(d, p, w)); // (its well in to the floor over it and no further)
         else if (!DesignHangar.Draw(d, p, w, m, shut) && !DesignFittings.Draw(p, w, m) && !DesignLightBars.Draw(d, p, m) && !DesignArmour.Draw(d, p, m))
             kind.Draw(m);
         if (p.RecessClad && p.Recess > 0)
@@ -1952,7 +1980,7 @@ public static partial class DesignScene
             var kind = PieceKinds.Find(p.Kind)!;
             var w = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? Where(h, p);
             // Its mesh follows its body's shape and (a ramp) the rooms' plans.
-            var mesh = roomOnly ? empty : Part("p" + p.Id, p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p), () =>
+            var mesh = roomOnly ? empty : Part("p" + p.Id, p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p), () =>
             {
                 var text = new StringBuilder();
                 var pm = PieceMesh(d, p);

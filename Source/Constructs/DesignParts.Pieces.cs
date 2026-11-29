@@ -136,10 +136,11 @@ public static partial class DesignParts
     public const float LegSeconds = 3.5f; // a leg's way up or down (a leg pod's: LegPodParts)
     // Its foot's spring (the XL leg pod's, whose keel stands about as high: LegPodParts), the travel by the piece's size.
     private const float FootTravel = 0.1375f, FootHz = 2.283f, FootDamping = 0.6f;
-    // The boarding hatch's ladder as the piece draws it: 2.2 m of well (PieceKinds "Boarding hatch"); its drop's rails just outside the well's
+    // The boarding hatch's ladder as the piece draws it: up to 2.2 m of well, to the floor over it (PieceKinds.BoardingHatch); its drop's rails just outside the well's
     // ladder's (x 0.25-0.3) and its rungs a half step off theirs, so nothing lies on a face of the fixed ladder; its foot this high over the ground;
     // each section's run (s).
-    private const float HatchWell = 2.2f, DropFootClear = 0.35f, DropSeconds = 1.5f;
+    private const float DropFootClear = 0.35f, DropSeconds = 1.5f;
+    private const int MaxDropSections = 6; // (past the piece's 1 to 3 when its well is too shallow for them to reach the ground)
 
     /// <summary>
     /// A Landing leg's leg (its leaf 0: strut and pad) as landing gear (ConstructDoors "Landing gear"): a held door that slides along the
@@ -223,9 +224,13 @@ public static partial class DesignParts
         var s = a.S;
         var n = DesignRamp.LadderSegmentsOf(p);
         var gap = a.O.Y - ground - DropFootClear; // (from its foot on the skin, where the drawn ladder's rails end)
-        var well = HatchWell * s;
+        var well = (float)DesignScene.HatchWellDepth(d, p, a.W) * s; // (in to the floor over it: a shallow one stows more, shorter sections)
+        while (n < MaxDropSections && gap / n > well - (n > 1 ? DropOverlap * s : 0))
+            n++;
         var over = n > 1 ? DropOverlap * s : 0;
         var step = MathF.Min(gap / n, well - over); // (each section's run out of the one above)
+        if (step * n < gap - 0.05f)
+            Console.WriteLine($"[design] \"{d.Name}\": the {p.Kind} {a.E.Id}'s ladder stows in a {well:0.00} m well and comes down {step * n:0.0} of {gap:0.0} m: its foot is {gap - step * n + DropFootClear:0.0} m over the ground");
         if (step * n < 0.3f)
             return;
         var len = (step + over) / s; // (each section's length, the hatch's frame: stowed, from len into the ship to the skin)
