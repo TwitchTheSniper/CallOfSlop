@@ -1314,15 +1314,16 @@ public static partial class DesignScene
     private const double TrunkShort = 0.004; // (a trunk's end short of the room it would enter: no face shared with its wall)
 
     /// <summary>Whether a point is in a room: its box, or for a room out to the hull on a deck along the length its floor to its ceiling,
-    /// its run and between its <see cref="Edges"/> there (its outer box takes in the skin's widest, wider than the skin low down).</summary>
+    /// its run and between its <see cref="Edges"/> there (its outer box takes in the skin's widest, wider than the skin low down); never one out to the hull on a stacked design.</summary>
     private static bool InRoom(ShipDesign d, Room r, double[] b, double x, double y, double z)
     {
         if (x < b[0] || x > b[1] || y < b[2] || y > b[3] || z < b[4] || z > b[5])
             return false;
-        if (!r.ToHull || d.Stacked)
+        if (!r.ToHull)
             return true;
-        var floor = d.DeckOf(r).Floor;
-        var (l, rr) = Edges(d, r, z, y - floor);
+        if (d.Stacked)
+            return false; // (a stacked room out to the hull: its outer box is wrong across its up axis (Outer), so no stop is taken from it and the trunk runs its full depth, as before)
+        var (l, rr) = Edges(d, r, z, y - d.Decks[r.Deck].Floor); // (Edges measures up from its deck's own floor, not DeckOf's, which a room merged down lowers)
         return x > l && x < rr;
     }
  // (the well's top under the floor it opens into: no face shared with it)
