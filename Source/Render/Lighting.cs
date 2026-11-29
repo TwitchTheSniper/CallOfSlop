@@ -395,26 +395,34 @@ public static unsafe class Lighting
             vec3 c = lp.xyz;
             vec3 h = uDynLine(i).xyz;
             float hh = dot(h, h);
+            // The nearest point first (a strip's: lit from its nearest point, so a long one reaches as far all along it), and out of
+            // reach nothing more is worked out: most lights in a cluster's list miss most of its pixels (no sqrt, no atan for those).
+            vec3 rel = p - c;
+            float u = 0.0;
+            if (hh > 1e-6)
+            {
+                u = dot(rel, h) / hh;
+                c += h * clamp(u, -1.0, 1.0);
+            }
+            vec3 l = c - p;
+            float d2 = dot(l, l);
+            if (d2 >= lp.w * lp.w)
+                return vec3(0.0);
+            float d = sqrt(d2);
+            float q = d / lp.w;
+            float f = (1.0 - q * q) * (1.0 - q * q);
             float run = 1.0;
-            if (hh > 1e-6) // (a strip: lit from its nearest point, so a long one reaches as far all along it)
+            if (hh > 1e-6)
             {
                 // A whole bar is one light (Karl 2026-11-28: light from the whole bar, not points along it). Lit from its nearest point
                 // alone, a long one would light a spot a few metres off as a 1.8 m piece of it did; a line gives by the angle it fills
                 // as seen from p, so it gains that angle over a piece's (StripPiece: the old ConstructLamps.StripSpacing), never under 1.
                 float hl = sqrt(hh);
-                vec3 ax = h / hl;
-                float t = dot(p - c, ax);
-                float dp = max(length(p - c - ax * t), 0.1);
+                float t = u * hl;
+                float dp = max(length(rel - h * u), 0.1);
                 const float StripPiece = 0.9;
                 run = max((atan((hl - t) / dp) + atan((hl + t) / dp)) / (2.0 * atan(StripPiece / dp)), 1.0);
-                c += ax * clamp(t, -hl, hl);
             }
-            vec3 l = c - p;
-            float d = length(l);
-            float q = clamp(d / lp.w, 0.0, 1.0);
-            float f = (1.0 - q * q) * (1.0 - q * q);
-            if (f <= 0.0)
-                return vec3(0.0);
             vec3 ld = l / max(d, 1e-3);
             float face = max(dot(n, ld) * 0.8 + 0.2, 0.0);
             vec4 s = uDynSpot(i);
@@ -612,6 +620,7 @@ public static unsafe class Lighting
         LightGrid.Register(program); // the baked light's block and textures (LightGrid.cs)
         SurfaceGpu.Register(program); // the shared material table (Surfaces.cs)
         SurfaceDetail.Register(program); // the materials' detail textures (SurfaceDetail.cs)
+        Locs(program.Id, fresh: true);
         Send(program.Id, Current);
         // A neutral sky until the first SetFog, so menus drawn before any map (gun previews) aren't tinted.
         Native.glUniform3f(Loc(program.Id, "uFog\0"u8), DefaultSky.X, DefaultSky.Y, DefaultSky.Z);
@@ -636,6 +645,7 @@ public static unsafe class Lighting
         {
             if (!Native.glIsProgram(new GlProgram(Programs[i])))
             {
+                LocCache.Remove(Programs[i]);
                 Programs.RemoveAt(i); // deleted by its renderer
                 continue;
             }
@@ -648,25 +658,49 @@ public static unsafe class Lighting
 
     private static void Send(uint program, in LightSetup l)
     {
-        Native.glUniform3f(Loc(program, "uSunDir\0"u8), l.SunDir.X, l.SunDir.Y, l.SunDir.Z);
-        Native.glUniform3f(Loc(program, "uSunColor\0"u8), l.SunColor.X, l.SunColor.Y, l.SunColor.Z);
-        Native.glUniform3f(Loc(program, "uAmbSky\0"u8), l.AmbSky.X, l.AmbSky.Y, l.AmbSky.Z);
-        Native.glUniform3f(Loc(program, "uAmbGround\0"u8), l.AmbGround.X, l.AmbGround.Y, l.AmbGround.Z);
+        var loc = Locs(program);
+        Native.glUniform3f(loc[0], l.SunDir.X, l.SunDir.Y, l.SunDir.Z);
+        Native.glUniform3f(loc[1], l.SunColor.X, l.SunColor.Y, l.SunColor.Z);
+        Native.glUniform3f(loc[2], l.AmbSky.X, l.AmbSky.Y, l.AmbSky.Z);
+        Native.glUniform3f(loc[3], l.AmbGround.X, l.AmbGround.Y, l.AmbGround.Z);
         var up = l.Up == default ? Vector3.UnitY : l.Up;
-        Native.glUniform3f(Loc(program, "uUp\0"u8), up.X, up.Y, up.Z);
-        Native.glUniform1f(Loc(program, "uSkyTint\0"u8), SkyTint);
-        Native.glUniform1f(Loc(program, "uFogMax\0"u8), l.FogMax);
-        Native.glUniform1f(Loc(program, "uSkyFog\0"u8), l.SkyFog ? 1f : 0f);
-        Native.glUniform3f(Loc(program, "uSkyZenith\0"u8), l.Zenith.X, l.Zenith.Y, l.Zenith.Z);
-        Native.glUniform3f(Loc(program, "uSkyHorizon\0"u8), l.Horizon.X, l.Horizon.Y, l.Horizon.Z);
-        Native.glUniform3f(Loc(program, "uSkyGround\0"u8), l.Ground.X, l.Ground.Y, l.Ground.Z);
-        Native.glUniform3f(Loc(program, "uSkyHazeDir\0"u8), l.HazeDir.X, l.HazeDir.Y, l.HazeDir.Z);
-        Native.glUniform4f(Loc(program, "uSkyHaze\0"u8), l.Haze.X, l.Haze.Y, l.Haze.Z, l.Haze.W);
-        Native.glUniform4f(Loc(program, "uOuterFog\0"u8), l.OuterFog.X, l.OuterFog.Y, l.OuterFog.Z, l.OuterFog.W);
+        Native.glUniform3f(loc[4], up.X, up.Y, up.Z);
+        Native.glUniform1f(loc[5], SkyTint);
+        Native.glUniform1f(loc[6], l.FogMax);
+        Native.glUniform1f(loc[7], l.SkyFog ? 1f : 0f);
+        Native.glUniform3f(loc[8], l.Zenith.X, l.Zenith.Y, l.Zenith.Z);
+        Native.glUniform3f(loc[9], l.Horizon.X, l.Horizon.Y, l.Horizon.Z);
+        Native.glUniform3f(loc[10], l.Ground.X, l.Ground.Y, l.Ground.Z);
+        Native.glUniform3f(loc[11], l.HazeDir.X, l.HazeDir.Y, l.HazeDir.Z);
+        Native.glUniform4f(loc[12], l.Haze.X, l.Haze.Y, l.Haze.Z, l.Haze.W);
+        Native.glUniform4f(loc[13], l.OuterFog.X, l.OuterFog.Y, l.OuterFog.Z, l.OuterFog.W);
         var starts = stackalloc float[Map.OuterFogDirections];
         for (var i = 0; i < Map.OuterFogDirections; i++)
             starts[i] = l.OuterStarts is { Length: Map.OuterFogDirections } r ? r[i] : l.OuterFog.Z;
-        Native.glUniform4fv(Loc(program, "uOuterR\0"u8), Map.OuterFogDirections / 4, starts); // packed 4 per vec4 (fewer uniform slots)
+        Native.glUniform4fv(loc[14], Map.OuterFogDirections / 4, starts); // packed 4 per vec4 (fewer uniform slots)
+    }
+
+    // Each program's light uniform locations, in Send's order (the light changes every frame in a star system: the sun and
+    // "up" move, and asking GL for 15 names in every scene program each time was CPU for nothing). Upload makes them again,
+    // so a program id GL hands out again after a delete never reads an old program's.
+    private static readonly Dictionary<uint, int[]> LocCache = new();
+    private static readonly string[] SendNames = ["uSunDir", "uSunColor", "uAmbSky", "uAmbGround", "uUp", "uSkyTint", "uFogMax", "uSkyFog", "uSkyZenith", "uSkyHorizon", "uSkyGround", "uSkyHazeDir", "uSkyHaze", "uOuterFog", "uOuterR"];
+
+    private static int[] Locs(uint program, bool fresh = false)
+    {
+        if (!fresh && LocCache.TryGetValue(program, out var locs))
+            return locs;
+        locs = new int[SendNames.Length];
+        Span<byte> z = stackalloc byte[32];
+        for (var i = 0; i < SendNames.Length; i++)
+        {
+            var n = System.Text.Encoding.ASCII.GetBytes(SendNames[i], z);
+            z[n] = 0;
+            fixed (byte* pz = z)
+                locs[i] = Native.glGetUniformLocation(new GlProgram(program), pz);
+        }
+        LocCache[program] = locs;
+        return locs;
     }
 
     private static int Loc(uint program, ReadOnlySpan<byte> nameZ)
