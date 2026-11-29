@@ -365,6 +365,7 @@ public static partial class DesignParts
         def.ThrustAt = e.ThrustAt;
         def.ThrustForce = e.Force;
         def.ThrustSpool = e.Kind == "nozzle" ? 0.15f : 0.5f;
+        def.ThrustRcs = e.Kind == "nozzle";
         // Its flame from its mouth, not its force (a part file's sqrt(F) rule made a 5 MN nozzle's jet 4.5 m wide and 29 m long
         // from a 12 cm nozzle): a drive's a long plume, a nozzle's a short puff.
         var r = 0.9f * e.Mouth;
