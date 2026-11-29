@@ -1580,6 +1580,12 @@ public sealed partial class Ui
                 MatCombo("seatrole" + pid, Str(p, "role", ShipDesigner.DesignSeats.DefRole), ShipDesigner.DesignSeats.Roles, v => Cmd(C("setPiece", ("id", pid), ("role", v))));
                 Hint(Str(p, "role") == "Helm" ? "The helm flies the ship: its drives and RCS answer this seat, with nothing to wire." : "It stands on its room's floor, facing the bow (turn it with Turn left and right).");
             }
+            if (p.TryGetProperty("mountBare", out var bare) && bare.ValueKind == JsonValueKind.True)
+            {
+                // A bare weapon socket (Karl, 2026-11-29: the PDC's gun went so players' own guns can go in later).
+                H3("Weapon");
+                Hint("An empty socket: no weapon fits it yet. Your own guns will go in here.");
+            }
             if (Str(p, "fit").Length > 0 && Arr(CAT, "weapons").FirstOrDefault(w => Str(w, "name") == Str(p, "fit")) is var wk && Found(wk))
             {
                 // A weapon socket's or mount's weapon (Karl, 2026-11-27: the PDC and the railgun go in sockets of their own).

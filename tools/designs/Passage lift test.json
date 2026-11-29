@@ -1219,7 +1219,7 @@
    "doorW": 1.5,
    "door": "sliding",
    "feed": 0,
-   "fit": "PDC turret",
+   "fit": "",
    "hull": 0,
    "id": 29
   },
@@ -1249,7 +1249,7 @@
    "doorW": 1.5,
    "door": "sliding",
    "feed": 0,
-   "fit": "PDC turret",
+   "fit": "",
    "hull": 0,
    "id": 30
   },
