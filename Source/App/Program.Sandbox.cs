@@ -376,7 +376,7 @@ public static unsafe partial class Program
         var storeNear = aimed && hit.Distance <= ConstructBuild.UseReach;
         var slotted = storage != null && storeNear && ConstructParts.Get(h.Held) is { } carried && StorageSlots(g, hit, storage, carried, eye, dir);
         if (storage != null)
-            g.SandboxLookText = StorageLook(g, me, hit, storage, storeNear, ConstructParts.Get(h.Held));
+            g.SandboxLookText = DesignStoreNamed(hit, StorageLook(g, me, hit, storage, storeNear, ConstructParts.Get(h.Held)));
         var inMachine = aimed && ConstructPress.MachineOf(hit.Body, hit.Part) >= 0;
         if (inMachine && storeNear)
         {
@@ -1130,6 +1130,17 @@ public static unsafe partial class Program
     internal const string HeldLook = " - Run wire is off";
 
     private static string _sbStoreText = "";
+    private static string _sbStoreRaw = "", _sbStoreShown = "";
+
+    /// <summary>A store's look line with a ship design's part named as the player sees it ("Smart terminal", never its key: DesignParts.ShownName), made once a line.</summary>
+    private static string DesignStoreNamed(in ConstructHit hit, string text)
+    {
+        if (ReferenceEquals(text, _sbStoreRaw))
+            return _sbStoreShown;
+        var d = hit.Body.DefOf(ConstructPads.Owner(hit.Body, hit.Part));
+        _sbStoreRaw = text;
+        return _sbStoreShown = DesignParts.ShownName(d) is { } shown ? text.Replace(d.Name, shown) : text;
+    }
 
     /// <summary>
     /// The storage look-at tooltip (the only storage UI): the container's name, what it holds and its room; a stored part's
