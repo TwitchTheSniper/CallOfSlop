@@ -215,6 +215,7 @@ public sealed partial class Game
         if (by != 255 && ConstructPlace.LimitRefusal(Constructs, by) is null)
         {
             c.Owner = by;
+            (c.HaulRec, c.HaulEscort) = (0, false); // (a taken hauler or escort is the taker's ship: its record is lost with it, GameStationHaulers.cs)
             Constructs.StructureDirty.Add(c.Id);
             CrewCaptureCraft(c, by, 0);
         }

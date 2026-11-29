@@ -9,18 +9,21 @@ namespace CallOfSlop;
 /// territory's goods, consignments, camps and hardship, all the real code. Every hour of play it writes each station's stock, line by line,
 /// to <c>economy-sim.txt</c> next to the DLL, and at the end the lines that ran dry or filled up. <c>--warp W</c> asks for space time W times
 /// faster (as a player at the command view's time speed: legs between planets take months of space time; the rule slows it while ships thrust). A multi-minute run: ask the user first.
-/// <c>--no-ledger</c>: haulers fly every leg, nobody near or not (to compare). <c>--fast [--real M] [--every H] [--step S]</c>: after M minutes of play in full (default 5: the stations built, the haulers out), the economy alone
-/// S seconds of play a step (default 10) (<see cref="Game.EconomyFastSecond"/>: every hauler on the ledger, no world step), so years of play run in minutes (up to
-/// two years: the server tick is a uint, 2.2 years at 60 Hz); a look every H hours (default 1, or 30 days past 500 hours).
+/// <c>--fast [--real M] [--every H] [--step S]</c>: after M minutes of play in full (default 5: the stations built, the haulers out), the economy alone
+/// S seconds of play a step (default 10) (<see cref="Game.EconomyFastSecond"/>: every hauler a record, no world step), so years of play run in minutes
+/// (up to 200 years on the 64-bit economy clock); a look every H hours (default 1, or 30 days past 500 hours). <c>--fluid</c>: the same skip by the
+/// fluid pass (<see cref="Game.EconomySkip"/>), up to 1000 years. <c>--person-at STATION[:MINUTES]</c>: a person stands by that station (records
+/// there come in as ships). <c>--save-check</c>: the records written and read back.
 /// </summary>
 public static class EconomySimCheck
 {
     public static int Cli(string[] args)
     {
         string? Val(string flag) => args.SkipWhile(a => !a.Equals(flag, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault();
-        var fast = args.Contains("--fast", StringComparer.OrdinalIgnoreCase);
+        var fluid = args.Contains("--fluid", StringComparer.OrdinalIgnoreCase); // (after the warm-up, the fluid pass: GameHaulFluid.cs)
+        var fast = fluid || args.Contains("--fast", StringComparer.OrdinalIgnoreCase);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        var hours = double.TryParse(Val("--hours"), inv, out var h) ? Math.Clamp(h, 0.1, fast ? 24 * 365 * 2 : 48) : 4;
+        var hours = double.TryParse(Val("--hours"), inv, out var h) ? Math.Clamp(h, 0.1, fluid ? 24 * 365 * 1000 : fast ? 24 * 365 * 200 : 48) : 4;
         var real = double.TryParse(Val("--real"), inv, out var rm) ? Math.Max(0, rm) : 5; // (fast: minutes of play stepped in full first, so the stations are built and the haulers out)
         var every = double.TryParse(Val("--every"), inv, out var ev) ? Math.Max(0.1, ev) : hours > 500 ? 24 * 30 : 1; // (hours between looks)
         Space.StarSystems.Reload();
@@ -34,7 +37,6 @@ public static class EconomySimCheck
         g.SetSandboxSurvival(true); // (before the mode: setting it starts the world, and its opening places the start's stations)
         g.SetStoryStart(Val("--start") ?? "Interactions");
         g.Mode = GameMode.Sandbox;
-        g.LedgerOff = args.Contains("--no-ledger", StringComparer.OrdinalIgnoreCase); // (haulers fly every leg, as before the ledger: to compare)
         double now = 0;
         void Step()
         {
@@ -45,6 +47,8 @@ public static class EconomySimCheck
             Step();
         World.Enter(g.Place);
         var warp = int.TryParse(Val("--warp"), out var wv) ? Math.Clamp(wv, 1, Space.SpaceClock.MaxSpeed) : 1;
+        if (Val("--person-at") is { } person) // (STATION[:MINUTES]: a person by a station, to see records come in as ships and go back: GameHaulRecords.cs)
+            Console.WriteLine($"[economy-sim] {g.EconomySimPerson(person)}");
         if (Val("--lay") is { } lay) // (POWER:PLANET:KIND: a site laid at once, as a power would lay it: GameStationLife.cs)
             Console.WriteLine($"[economy-sim] {g.EconomySimLay(lay)}");
         var outPath = Path.Combine(AppContext.BaseDirectory, "economy-sim.txt");
@@ -70,9 +74,19 @@ public static class EconomySimCheck
                 Step();
                 t++;
             }
+            else if (fluid)
+            {
+                var chunk = Math.Min(nextLook - t, total - t);
+                if (!g.EconomySkip(chunk / (double)perHour, out var why))
+                {
+                    Console.WriteLine($"[economy-sim] the fluid pass refused: {why}");
+                    return 1;
+                }
+                t += chunk;
+            }
             else
             {
-                g.EconomyFastSecond(stepS); // (the economy alone, a step at a time: GameHaulLedger.cs)
+                g.EconomyFastSecond(stepS); // (the economy alone, a step at a time: GameHaulRecords.cs)
                 t += stepS * World.TickRate;
             }
             if (t < nextLook && t < total)
@@ -88,7 +102,7 @@ public static class EconomySimCheck
                 for (var d = was; d < all.Length; d++)
                     (low[d], high[d]) = (new int[all[d].Goods.Length + all[d].Parts.Length], new int[all[d].Goods.Length + all[d].Parts.Length]);
             }
-            sb.Append($"== hour {hour:0.0}{(hour >= 48 ? $" (day {hour / 24:0.0})" : "")} ({wall.Elapsed.TotalMinutes:0.0} min wall; space day {g.EconomySimSpaceDays():0.0}; ledger legs {g.LedgerLegs})\n");
+            sb.Append($"== hour {hour:0.0}{(hour >= 48 ? $" (day {hour / 24:0.0})" : "")} ({wall.Elapsed.TotalMinutes:0.0} min wall; space day {g.EconomySimSpaceDays():0.0}; record legs {g.RecordLegs}, fluid legs {g.FluidLegs})\n");
             for (var d = 0; d < all.Length; d++)
             {
                 var m = g.EconomySimMarket(d);
@@ -117,7 +131,7 @@ public static class EconomySimCheck
                     sb.Append($" | {parts} parts in stock, {none} of {all[d].Parts.Length} lines empty");
                 sb.Append('\n');
             }
-            sb.Append(g.EconomySimPowers()).Append('\n');
+            sb.Append(g.EconomySimPowers()).Append("; ").Append(g.EconomySimShips()).Append('\n');
             File.WriteAllText(outPath, sb.ToString());
             Console.WriteLine($"[economy-sim] hour {hour:0.0} of {hours:0.0} after {wall.Elapsed.TotalMinutes:0.0} min");
         }
@@ -143,6 +157,8 @@ public static class EconomySimCheck
                     sb.Append($"  FULL  {all[d].Name}: {name} at {high[d][k]} look(s)\n");
             }
         File.WriteAllText(outPath, sb.ToString());
+        if (args.Contains("--save-check", StringComparer.OrdinalIgnoreCase))
+            Console.WriteLine($"[economy-sim] {g.EconomySimSaveCheck()}");
         Console.WriteLine($"[economy-sim] done: {hours:0.0} h of play in {wall.Elapsed.TotalMinutes:0.0} min; {outPath}");
         return 0;
     }
@@ -178,7 +194,7 @@ public sealed partial class Game
         sb.Append("; hardship:");
         foreach (var (planet, hd) in _hardship)
             sb.Append($" {planet} {hd:0.00}");
-        sb.Append($"; bands {_bands}; consignments {_consigns.Count}; hauls {_hauls.Count}");
+        sb.Append($"; bands {_bands}; consignments {_consigns.Count}; haulers {_recs.Count} ({_hauls.Count} as ships)");
         return sb.ToString();
     }
 }

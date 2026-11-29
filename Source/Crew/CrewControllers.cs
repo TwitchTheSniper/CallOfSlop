@@ -304,10 +304,13 @@ public sealed partial class PowerControllers
     /// <summary>A power's might (relations' tribute and merging): its ships and a thousandth of its stock.</summary>
     public float Might(byte a) => a > 0 && a <= N && !Powers[a].Fallen ? Powers[a].ShipCount() + (float)(Powers[a].Stock / 1000) : 0;
 
-    /// <summary>Bodies the controllers have out or on their way (the world's cap).</summary>
+    /// <summary>Bodies of the world's far ships that aren't the controllers' (the station haulers' and escorts': Game/GameHaulRecords.cs), counted in the cap.</summary>
+    public int OtherBodies;
+
+    /// <summary>Bodies the controllers have out or on their way, and the other far ships' (the world's cap, shared).</summary>
     public int Bodies()
     {
-        var n = 0;
+        var n = OtherBodies;
         for (var a = 1; a <= Count; a++)
             foreach (var s in Powers[a].Ships)
                 if (s.State is PowerShipState.Out or PowerShipState.Spawning)

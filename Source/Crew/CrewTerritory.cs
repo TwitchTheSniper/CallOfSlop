@@ -200,6 +200,14 @@ public sealed partial class PowerControllers
         }
     }
 
+    /// <summary>The fluid pass (Game/GameHaulFluid.cs): every held site's goods for <paramref name="minutes"/>, as its holder's thinks would send them, with nothing else thought.</summary>
+    public void SitesSend(IPowerHost host, double minutes)
+    {
+        for (var k = 0; k < SiteCount; k++)
+            if (SiteHolder[k] is var a and > 0 && a <= Count && !Powers[a].Fallen)
+                SiteSend(host, k, a, minutes);
+    }
+
     /// <summary>Units the held sites' goods have put into stations (a check's read).</summary>
     public long GoodsSent;
 

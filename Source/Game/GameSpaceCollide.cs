@@ -30,8 +30,6 @@ public sealed partial class Game
             for (var y = x + 1; y < list.Count; y++)
             {
                 var b = list[y];
-                if (a.LedgerCoast || b.LedgerCoast)
-                    continue; // (a ledger ship is posed at its route's pace, 140 km/s on a leg between planets, with nobody near: it meets nothing, or a station it left 1 km behind cost 100 ms a tick)
                 var reach = a.Radius + b.Radius + (a.Vel - b.Vel).Length() * dt + 1f;
                 if (Vector3.DistanceSquared(a.WorldCom, b.WorldCom) > reach * reach)
                     continue;

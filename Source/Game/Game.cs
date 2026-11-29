@@ -1241,6 +1241,7 @@ public sealed partial class Game : IDisposable
     private void ServerTickStep(double now)
     {
         ServerTick++;
+        EconTick++; // (the economy's own clock, 64-bit: GameHaulRecords.cs)
         MoverPhysics.Clock = ServerTick; // movers (moving platforms) are posed from the server tick
         Throwables.Bodies = SandboxOn ? Constructs : null; // what thrown and launched things meet besides the map
         BuildRules.BarrelsOpen = SandboxOn; // (the Sandbox's workbench has no barrel limits)

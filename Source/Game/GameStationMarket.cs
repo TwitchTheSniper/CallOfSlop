@@ -514,12 +514,18 @@ public sealed partial class Game
     /// </summary>
     private void StationNeedsTick()
     {
-        if (ServerTick < _needsAt)
+        if (EconTick < _needsAt)
             return;
         var first = _needsAt == 0;
-        _needsAt = ServerTick + NeedsEvery;
+        _needsAt = EconTick + NeedsEvery;
         if (first)
             return; // (the first minute starts the clock)
+        StationNeedsMinute();
+    }
+
+    /// <summary>Host: one minute of every station's needs and making, and the minute's life, hardship and consignments (the fluid pass steps it alone: GameHaulFluid.cs).</summary>
+    private void StationNeedsMinute()
+    {
         for (var d = 0; d < StationMarkets.All.Length; d++)
         {
             var def = StationMarkets.All[d];
@@ -669,13 +675,13 @@ public sealed partial class Game
         }
         Array.Clear(_routeHadHauler);
         Array.Clear(_routeArrived); // (a route's haulers are seen again in the new world: GameSupplyLines.cs)
-        _hauls.Clear(); // (the haulers here went with the world left behind; this world's saved ones are taken up again: HaulAdopt)
+        RecordsWorldLeft(); // (the hauler ships here went with the world left behind: each goes back to its record, GameHaulRecords.cs)
         _haulBuilds.Clear(); // (and the ships being built for them)
-        _escorts.Clear(); // (and their escorts: an id kept from the old world would name another body here)
-        _haulAdopt = true;
+        if (!travel)
+            RecordsClear(); // (a new game: no haulers, the economy's clock at nought; a load reads its own)
         _haulNext = [];
         _stationsBuilt = false;
-        _stationsBuildAt = ServerTick + 5 * World.TickRate;
+        _stationsBuildAt = EconTick + 5 * World.TickRate;
         StationsVersion++;
     }
 
@@ -848,17 +854,17 @@ public sealed partial class Game
     /// gets the units by good. Returns what it pays (value on a tab); the power holding it counts its margin on that as earned. A hauler of the
     /// station's own power (<paramref name="own"/>) only brings its power's goods home: it is paid nothing (goods are the only wealth, 2026-11-22).
     /// </summary>
-    private double StationTakeCargo(StationMarket m, Construct ship, Span<int> sold, bool own = false)
+    private double StationTakeCargo(StationMarket m, ConstructWorld w, Construct ship, Span<int> sold, bool own = false)
     {
         var goods = StationMarkets.All[m.Def].Goods;
         for (var i = 0; i < ship.PartCount; i++)
         {
-            if (!ship.DefOf(i).IsBin || Constructs.StoreOf(ship, i) is not { Amount: > 0 } store)
+            if (!ship.DefOf(i).IsBin || w.StoreOf(ship, i) is not { Amount: > 0 } store)
                 continue;
             for (var k = 0; k < goods.Length; k++)
                 if (goods[k].Material == store.Material && goods[k].Buy > 0)
                 {
-                    sold[k] += Constructs.Withdraw(ship, i, Math.Min(store.Amount, Math.Max(0, goods[k].Most - m.Stock[k] - sold[k])));
+                    sold[k] += w.Withdraw(ship, i, Math.Min(store.Amount, Math.Max(0, goods[k].Most - m.Stock[k] - sold[k])));
                     break;
                 }
         }
@@ -878,7 +884,7 @@ public sealed partial class Game
     /// Host: up to <paramref name="most"/> units of good <paramref name="k"/> from the station's stock into <paramref name="ship"/>'s bins (those that
     /// take it, an empty one or one holding it already). Returns the units loaded; they cost its asking price each.
     /// </summary>
-    private int StationLoadCargo(StationMarket m, Construct ship, int k, int most, out double cost, bool own = false)
+    private int StationLoadCargo(StationMarket m, ConstructWorld w, Construct ship, int k, int most, out double cost, bool own = false)
     {
         var good = StationMarkets.All[m.Def].Goods[k];
         var left = Math.Min(most, m.Stock[k]);
@@ -886,9 +892,9 @@ public sealed partial class Game
         for (var pass = 0; pass < 2 && left > 0; pass++) // (bins already holding it first, then empty ones)
             for (var i = 0; i < ship.PartCount && left > 0; i++)
             {
-                if (!ship.DefOf(i).IsBin || Constructs.StoreOf(ship, i) is not { } store || (pass == 0) != (store.Amount > 0))
+                if (!ship.DefOf(i).IsBin || w.StoreOf(ship, i) is not { } store || (pass == 0) != (store.Amount > 0))
                     continue;
-                var n = Constructs.Deposit(ship, i, left, good.Material);
+                var n = w.Deposit(ship, i, left, good.Material);
                 left -= n;
                 put += n;
             }
@@ -974,7 +980,7 @@ public sealed partial class Game
             return why;
         var name = StationName(st);
         Span<int> sold = stackalloc int[StationMarkets.All[m.Def].Goods.Length];
-        var value = StationTakeCargo(m, ship, sold);
+        var value = StationTakeCargo(m, Constructs, ship, sold);
         var total = 0;
         foreach (var s in sold)
             total += s;
@@ -1019,7 +1025,7 @@ public sealed partial class Game
         var afford = SandboxInfiniteParts || member ? int.MaxValue : m.Afford(k, TabOf(p.Id, power) * rate); // (priced across the stock the load moves; a friend pays less: StandingRate)
         if (afford <= 0)
             return $"a unit takes {price:0.00} off your tab with the {TabPowerName(power)}, who owe you {TabOf(p.Id, power)}: trade them goods first";
-        var units = StationLoadCargo(m, ship, k, afford, out var paid);
+        var units = StationLoadCargo(m, Constructs, ship, k, afford, out var paid);
         var good = RecyclingTable.Current.NameOf(goods[k].Material);
         if (units == 0)
             return $"no bin aboard has room for {good}";

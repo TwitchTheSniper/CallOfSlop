@@ -19,7 +19,7 @@ public sealed partial class Game
         public bool AtTo;
         public ushort Near;
         public int K; // an escort's place beside its hauler
-        public int PutAt = -1; // a hauler with neither of its route's stations here: the planet it is put at (HaulPut)
+        public HaulerRecord? Rec; // a hauler's record (GameHaulRecords.cs)
         public List<ConstructBuild.GroundJob>? Carried; // the craft it carries, built on worlds of their own only to find their parts (WarmStep)
         public List<ConstructPartDef>? Warm; // its parts' kinds, and its carried craft's, whose convex colliders aren't made yet
         public int WarmAt = -1; // the next of them to make (-1: not gathered yet)
@@ -133,16 +133,6 @@ public sealed partial class Game
         var z = -fwd;
         var x = Vector3.Cross(up, z);
         return Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new Matrix4x4(x.X, x.Y, x.Z, 0, up.X, up.Y, up.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1)));
-    }
-
-    /// <summary>Haulers of route <paramref name="ri"/> being built.</summary>
-    private int HaulBuildsOf(int ri)
-    {
-        var n = 0;
-        foreach (var b in _haulBuilds)
-            if (!b.Escort && b.Route == ri)
-                n++;
-        return n;
     }
 
     /// <summary>Escorts being built for hauler <paramref name="ship"/>.</summary>
