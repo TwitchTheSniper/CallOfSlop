@@ -19,7 +19,8 @@ public static class DesignArmour
     public const string DefClad = "Plates";
     public const double DefCladSize = 1.5;
     /// <summary>How it is held off (Karl, 2026-11-27: "a thick structural or a set of three or four in a line"): one thick arm at its
-    /// middle, or a row of three or four posts along its middle.</summary>
+    /// middle, or a row of three or four posts along its middle. The arm is two pieces (Karl, 2026-11-29): a lower arm hinged on the hull
+    /// and leaning in to an elbow under the plate, and an upper arm from the elbow up to the plate (<see cref="TwoPiece"/>).</summary>
     public static readonly string[] StrutKinds = ["Arm", "Row of 3", "Row of 4"];
     public const string DefStruts = "Row of 3";
     /// <summary>The utilities console that works plates by its buttons (Karl, 2026-11-27: physical in-game buttons, each plate set to one):
@@ -508,6 +509,11 @@ public static class DesignArmour
         foreach (var (u, v, hw) in StrutSpots(g, p))
         {
             var (s, n, along, x, len) = StrutFrame(g, u, v, off);
+            if (p.ArmStruts == "Arm" && TwoPiece(g, hw, len) is { } arm)
+            {
+                LowerArm(m, s, n, along, x, hw, arm);
+                continue;
+            }
             m.Frame(s[0], s[1], s[2], x, n, along);
             var (baseTop, barrelTop, _) = RamHeights(hw, len);
             m.Box(-hw * 1.9, -0.05, -hw * 1.9, hw * 1.9, baseTop, hw * 1.9, PieceKinds.Armour); // (its base, sunk 5 cm into the skin)
@@ -535,6 +541,16 @@ public static class DesignArmour
             var (s, n, along, x, len) = StrutFrame(g, u, v, off);
             m.Frame(s[0], s[1], s[2], x, n, along);
             var (baseTop, barrelTop, head0) = RamHeights(hw, len);
+            if (p.ArmStruts == "Arm" && TwoPiece(g, hw, len) is { } arm)
+            {
+                // The upper arm: a chrome rod from under the elbow's collar (so pushed out by RamTravel it is still held in it), then a
+                // heavy square beam up to the head.
+                var beam0 = arm.ElbowY + ElbowHalf + 0.05;
+                m.Frustum(arm.ElbowY - RamTravel - 0.05, hw * 0.26, beam0 + 0.01, hw * 0.26, 12, PieceKinds.Pale, cap0: true, cap1: false);
+                m.Box(-hw * 0.34, beam0, -hw * 0.34, hw * 0.34, Math.Max(beam0 + 0.02, head0 + 0.01), hw * 0.34, PieceKinds.Gun);
+                m.Box(-hw * 1.4, head0, -hw * 1.4, hw * 1.4, Math.Max(head0 + 0.02, HeadTop(g, s, n, along, x, u, v, hw * 1.4, off, len)), hw * 1.4, PieceKinds.Armour);
+                continue;
+            }
             m.Frustum(Math.Max(baseTop + 0.02, barrelTop - RamTravel - 0.05), hw * 0.45, head0 + 0.01, hw * 0.45, 12, PieceKinds.Pale, cap0: false); // (the chrome rod)
             m.Box(-hw * 1.4, head0, -hw * 1.4, hw * 1.4, Math.Max(head0 + 0.02, HeadTop(g, s, n, along, x, u, v, hw * 1.4, off, len)), hw * 1.4, PieceKinds.Armour); // (its head, under the panels)
         }
@@ -635,6 +651,96 @@ public static class DesignArmour
         return (s, n, along, Cross(n, along), l);
     }
 
+    // ---- the two-piece arm (Karl, 2026-11-29: "an arm with two pieces")
+
+    /// <summary>A two-piece arm's layout in its strut frame (x across, y out of the skin, z along the plate): its foot's pin, out along the
+    /// plate by <see cref="BaseZ"/> (below 0), and its elbow under the plate's middle, where the upper arm runs through a collar.</summary>
+    private readonly record struct ArmLayout(double BaseZ, double BaseTop, double PinY, double ElbowY);
+
+    /// <summary>How far the elbow's collar reaches either side of the elbow (m).</summary>
+    private const double ElbowHalf = 0.07;
+
+    /// <summary>
+    /// Where a two-piece arm's foot and elbow go at a ram's spot, or null when the stand-off is too short for one (it is then a plain ram).
+    /// The lower arm leans in from a hinge on the hull out along the plate to the elbow; the upper arm stands from the elbow to the plate,
+    /// and slides through the elbow's collar by the rams' stroke (its tail below the collar, so it is still held when pushed out).
+    /// </summary>
+    private static ArmLayout? TwoPiece(Grid g, double hw, double len)
+    {
+        var (baseTop, _, head0) = RamHeights(hw, len);
+        var pinY = baseTop + hw * 0.2;
+        double lo = Math.Max(RamTravel + 0.1, pinY + 0.1), hi = head0 - 0.06 - ElbowHalf;
+        if (hi < lo)
+            return null;
+        var elbow = Math.Clamp(pinY + (head0 - pinY) * 0.55, lo, hi);
+        var reach = Math.Min(hw * 1.8, 0.4 * g.Len);
+        if (reach < hw)
+            return null;
+        return new ArmLayout(-reach, baseTop, pinY, elbow);
+    }
+
+    /// <summary>A point in a strut frame (origin s; x across, n out, along) at (cx, cy, cz).</summary>
+    private static double[] InFrame(double[] s, double[] n, double[] along, double[] x, double cx, double cy, double cz) =>
+        [s[0] + x[0] * cx + n[0] * cy + along[0] * cz, s[1] + x[1] * cx + n[1] * cy + along[1] * cz, s[2] + x[2] * cx + n[2] * cy + along[2] * cz];
+
+    /// <summary>The lower arm's frame: its origin at the foot's pin, its y up the arm to the elbow, its x across; and the arm's length.</summary>
+    private static (double[] O, double[] X, double[] Y, double[] Z, double L) LowerFrame(double[] s, double[] n, double[] along, double[] x, ArmLayout a)
+    {
+        var o = InFrame(s, n, along, x, 0, a.PinY, a.BaseZ);
+        var e = InFrame(s, n, along, x, 0, a.ElbowY, 0);
+        var d = Sub(e, o);
+        var l = Math.Sqrt(Dot(d, d));
+        var y = Norm(d);
+        return (o, x, y, Cross(x, y), l);
+    }
+
+    /// <summary>
+    /// The parts of a two-piece arm that stay on the hull: its foot (a pad on the skin with clevis lugs and a pin), the lower arm leaning
+    /// from that pin to the elbow, and the elbow (its pin and the collar the upper arm runs through). The upper arm goes with the plate (Arms).
+    /// </summary>
+    private static void LowerArm(DesignMesh m, double[] s, double[] n, double[] along, double[] x, double hw, ArmLayout a)
+    {
+        // The foot, sunk 5 cm into the skin, and its lugs either side of the arm.
+        m.Frame(s[0], s[1], s[2], x, n, along);
+        m.Box(-hw * 0.95, -0.05, a.BaseZ - hw * 0.75, hw * 0.95, a.BaseTop, a.BaseZ + hw * 0.75, PieceKinds.Armour);
+        m.Box(-hw * 0.75, a.BaseTop - 0.004, a.BaseZ - hw * 0.32, -hw * 0.47, a.PinY + hw * 0.3, a.BaseZ + hw * 0.32, PieceKinds.Gun);
+        m.Box(hw * 0.47, a.BaseTop - 0.004, a.BaseZ - hw * 0.32, hw * 0.75, a.PinY + hw * 0.3, a.BaseZ + hw * 0.32, PieceKinds.Gun);
+        // The elbow's collar round the upper arm, with a warning band.
+        m.Box(-hw * 0.48, a.ElbowY - ElbowHalf, -hw * 0.48, hw * 0.48, a.ElbowY + ElbowHalf, hw * 0.48, PieceKinds.Armour);
+        m.Box(-hw * 0.5, a.ElbowY + ElbowHalf - 0.035, -hw * 0.5, hw * 0.5, a.ElbowY + ElbowHalf - 0.01, hw * 0.5, PieceKinds.Amber);
+        // The pins across the foot and the elbow (a frame whose z is across: along, out, -across keeps it right-handed).
+        double[] nx = [-x[0], -x[1], -x[2]];
+        m.Frame(s[0], s[1], s[2], along, n, nx);
+        m.Barrel(a.BaseZ, a.PinY, -hw * 0.82, hw * 0.82, hw * 0.17, 12, PieceKinds.Pale);
+        m.Barrel(0, a.ElbowY, -hw * 0.62, hw * 0.62, hw * 0.2, 12, PieceKinds.Pale);
+        // The lower arm: a heavy beam from the foot's pin to the elbow, between the lugs, tapering a little.
+        var (o, ax, ay, az, l) = LowerFrame(s, n, along, x, a);
+        m.Frame(o[0], o[1], o[2], ax, ay, az);
+        m.Box(-hw * 0.42, -hw * 0.22, -hw * 0.3, hw * 0.42, l - hw * 0.3, hw * 0.3, PieceKinds.Gun);
+        m.Box(-hw * 0.3, l - hw * 0.32, -hw * 0.24, hw * 0.3, l + hw * 0.12, hw * 0.24, PieceKinds.Gun); // (its end, which meets the elbow's pin)
+        m.World();
+    }
+
+    /// <summary>A two-piece arm's solids on the hull: its foot, its lower arm and its elbow's collar, one convex hull each.</summary>
+    private static IEnumerable<List<double[]>> ArmSolids(double[] s, double[] n, double[] along, double[] x, double hw, ArmLayout a)
+    {
+        List<double[]> BoxPts(Func<double, double, double, double[]> at, double x0, double y0, double z0, double x1, double y1, double z1)
+        {
+            var o = new List<double[]>();
+            foreach (var cx in new[] { x0, x1 })
+                foreach (var cy in new[] { y0, y1 })
+                    foreach (var cz in new[] { z0, z1 })
+                        o.Add(at(cx, cy, cz));
+            return o;
+        }
+        double[] Strut(double cx, double cy, double cz) => InFrame(s, n, along, x, cx, cy, cz);
+        yield return BoxPts(Strut, -hw * 0.95, 0.05, a.BaseZ - hw * 0.75, hw * 0.95, a.PinY + hw * 0.3, a.BaseZ + hw * 0.75);
+        yield return BoxPts(Strut, -hw * 0.48, a.ElbowY - ElbowHalf, -hw * 0.48, hw * 0.48, a.ElbowY + ElbowHalf, hw * 0.48);
+        var (o, ax, ay, az, l) = LowerFrame(s, n, along, x, a);
+        double[] Lower(double cx, double cy, double cz) => [o[0] + ax[0] * cx + ay[0] * cy + az[0] * cz, o[1] + ax[1] * cx + ay[1] * cy + az[1] * cz, o[2] + ax[2] * cx + ay[2] * cy + az[2] * cz];
+        yield return BoxPts(Lower, -hw * 0.42, 0, -hw * 0.3, hw * 0.42, l, hw * 0.3);
+    }
+
     // ---- solid in the game
 
     /// <summary>The plate's own solid as point sets in the ship's frame, each one convex hull: a cell of the plate (its back and face points,
@@ -677,6 +783,11 @@ public static class DesignArmour
         foreach (var (u, v, hw) in StrutSpots(g, p))
         {
             var (s, n, along, x, len) = StrutFrame(g, u, v, p.ArmOff);
+            if (p.ArmStruts == "Arm" && TwoPiece(g, hw, len) is { } arm)
+            {
+                o.AddRange(ArmSolids(s, n, along, x, hw, arm));
+                continue;
+            }
             var (_, barrelTop, _) = RamHeights(hw, len);
             var pts = new List<double[]>();
             foreach (var sx in new[] { -hw, hw })
