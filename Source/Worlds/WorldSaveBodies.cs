@@ -163,7 +163,7 @@ public sealed partial class ConstructWorld
         {
             if (c.PartCount == 0 || keep != null && !keep(c))
                 continue; // (a body emptied this tick: it goes on the next)
-            if (c.HaulRec != 0 || c.HaulEscort || c.CarriedBy != 0 && Get(c.CarriedBy) is { HaulRec: not 0 } or { HaulEscort: true })
+            if (c.HaulRec != 0 || c.HaulEscort || c.CarriedBy != 0 && Get(c.CarriedBy) is { HaulRec: not 0 } or { HaulEscort: true } && Get(c.CarriedBy)!.Owner == c.Owner)
                 continue; // (a station hauler's ship, its escorts and what they carry: the hauler is its record, saved with the markets, Game/GameHaulRecords.cs)
             ref var b = ref s.Bodies[s.BodyCount++];
             b.Id = c.Id;

@@ -278,7 +278,7 @@ public sealed partial class Game
                 HaulRetire(i); // (its route stopped: it goes off it at a station, GameStationLife.cs)
         RecordsSpawn(s);
         for (var i = _escorts.Count - 1; i >= 0; i--)
-            if (Constructs.Get(_escorts[i].Ship) is not { Wreck: false, PartCount: > 0 })
+            if (Constructs.Get(_escorts[i].Ship) is not { Wreck: false, PartCount: > 0, HaulEscort: true })
             {
                 Log($"[haul] escort {_escorts[i].Ship} is gone");
                 foreach (var run in _hauls)

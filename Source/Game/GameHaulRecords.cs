@@ -157,8 +157,10 @@ public sealed partial class Game
     private void FarRemove(Construct c, string why)
     {
         for (var i = Constructs.Bodies.Count - 1; i >= 0; i--)
-            if (Constructs.Bodies[i] is { } b && b.CarriedBy == c.Id)
-                FarRemove(b, why);
+            if (Constructs.Bodies[i] is { } b && b.CarriedBy == c.Id && b.Owner == c.Owner)
+                FarRemove(b, why); // (its own craft: another's gripping it is let go)
+            else if (Constructs.Bodies[i] is { } other && other.CarriedBy == c.Id)
+                other.CarriedBy = 0;
         if (Crew.ShipOf(c.Id) is { } s)
             Crew.Disband(s, Constructs, this, why);
         if (NavOf(c.Id) is { } o)
@@ -597,7 +599,7 @@ public sealed partial class Game
     private bool HasRiders(HaulRun run, Construct c)
     {
         foreach (var b in Constructs.Bodies)
-            if (b.Frame != 0 && (b.Frame == c.Id || EscortOf(run, b.Frame)))
+            if (b.Frame != 0 && (b.Frame == c.Id || EscortOf(run, b.Frame)) || b.CarriedBy != 0 && b.Owner != c.Owner && (b.CarriedBy == c.Id || EscortOf(run, b.CarriedBy)))
                 return true;
         return false;
     }
@@ -769,6 +771,8 @@ public sealed partial class Game
                     var cnt = s.U8();
                     var rot = s.U8();
                     hs.Slot![j] = name.Length > 0 && ConstructParts.Find(name) is { } d ? (ushort)d.Id : ConstructParts.None;
+                    if (name.Length > 0 && hs.Slot[j] == ConstructParts.None)
+                        Log($"[haul] a saved record's slot of {cnt} {name} is dropped: no such part here");
                     (hs.SlotN![j], hs.SlotRot![j]) = (hs.Slot[j] == ConstructParts.None ? (byte)0 : cnt, rot);
                 }
                 var kinds = s.Count(8);
@@ -779,6 +783,8 @@ public sealed partial class Game
                     var cnt = s.I32();
                     if (cnt > 0 && ConstructParts.Find(name) is { } d)
                         kl.Add(((ushort)d.Id, cnt));
+                    else if (cnt > 0)
+                        Log($"[haul] a saved record's {cnt} {name} are dropped: no such part here");
                 }
                 if (kl.Count > 0)
                     (hs.Kind, hs.KindN) = (kl.Select(x => x.Item1).ToArray(), kl.Select(x => x.Item2).ToArray());
@@ -825,6 +831,7 @@ public sealed partial class Game
         _recDue.Clear();
         Array.Clear(_routeRecs);
         _recNext = 1;
+        _needsAt = 0;
         EconTick = 0;
         _farPeopleAt = -1;
     }

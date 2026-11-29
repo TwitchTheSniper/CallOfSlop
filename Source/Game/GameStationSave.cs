@@ -166,10 +166,13 @@ public sealed partial class Game
         }
         if (stock)
         {
-            ConsignRead(s); // (GameConsignments.cs)
+            ConsignRead(s, v); // (GameConsignments.cs)
             CampRead(s); // (GameCamps.cs)
             if (v >= 4)
-                RecordsRead(s); // (GameHaulRecords.cs)
+                RecordsRead(s); // (GameHaulRecords.cs: the economy clock too)
+            _needsAt = 0; // (the needs' clock starts again on the loaded one)
+            for (var i = 0; i < _consigns.Count; i++)
+                _consigns[i] = _consigns[i] with { Since = EconTick, Waits = EconTick }; // (stamped on the loaded clock, read after them)
         }
         if (stock)
             Log($"[station] markets loaded: {kept} stock lines kept, {dropped} dropped, {StockTotal()} units in stock; {_moorsLoaded.Count} moorings to take up");

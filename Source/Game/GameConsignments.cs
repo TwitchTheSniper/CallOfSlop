@@ -303,7 +303,7 @@ public sealed partial class Game
     }
 
     /// <summary>Host, loading: the saved consignments, by name; one whose power, good or stations are gone is dropped with a log line.</summary>
-    private void ConsignRead(SaveReader s)
+    private void ConsignRead(SaveReader s, int v)
     {
         _consigns.Clear();
         if (!s.Has(4))
@@ -314,7 +314,9 @@ public sealed partial class Game
             string owner = s.Str(), mat = s.Str();
             var units = s.I32();
             string from = s.Str(), to = s.Str(), at = s.Str();
-            var ship = s.U32();
+            var ship = v >= 4 ? s.U32() : s.U16(); // (before version 4 a ship id: the ships are records now, so one aboard waits where it left)
+            if (v < 4)
+                ship = 0;
             var next = s.Str();
             var route = s.I32();
             var cn = new Consignment { Owner = CrewPowers.Find(owner), Material = RecyclingTable.Current.IdOf(mat), Units = units, From = StationMarkets.Find(from),
