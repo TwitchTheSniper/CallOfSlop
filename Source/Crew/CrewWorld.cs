@@ -143,6 +143,7 @@ public sealed class CrewShip
     public bool AirOff; // an aircraft's autopilot was let go for want of a pilot (GameSandboxAircraft.cs)
     public bool HelmLost; // the helm emptied and nobody has taken it (an aircraft's pilot let go of the autopilot once)
     public bool RosterDirty = true; // an own crew's or a prize's roster changed (GameCrewHire.cs sends it)
+    public int Berths = -1; // its berths as last counted (GameCrewMuster.CrewBerths: on a sign and each crew day; -1: not yet)
     public bool SeatsDirty = true; // the stand-ins clients draw changed (GameCrew.cs sends them)
     public float Near = float.MaxValue; // m to the nearest person, last look
     public byte Contact = 255; // the player its look picked (255: none)
@@ -224,6 +225,7 @@ public sealed class CrewShip
         AirOff = false;
         FromSetting = false;
         SeatsDirty = RosterDirty = true;
+        Berths = -1;
         Near = float.MaxValue;
         Contact = 255;
         ContactBody = 0;

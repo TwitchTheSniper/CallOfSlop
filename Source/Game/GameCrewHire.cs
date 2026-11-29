@@ -293,7 +293,7 @@ public sealed partial class Game
         for (var k = 0; k < s.MemberCount; k++)
             if (Crew.State[s.Members[k]] != CrewState.Dead)
                 n++;
-        _w.Begin(Msg.CrewRoster).U16(s.Body).U8(c.Owner).U8((byte)((s.Own ? 1 : 0) | (s.Prize ? 2 : 0) | (s.HoldFire ? 4 : 0))).U8((byte)Math.Min(255, s.Own ? CrewBerths(c, s) : 0)).U8((byte)n);
+        _w.Begin(Msg.CrewRoster).U16(s.Body).U8(c.Owner).U8((byte)((s.Own ? 1 : 0) | (s.Prize ? 2 : 0) | (s.HoldFire ? 4 : 0))).U8((byte)Math.Clamp(!s.Own ? 0 : s.Berths >= 0 ? s.Berths : CrewBerths(c, s), 0, 255)).U8((byte)n);
         for (var k = 0; k < s.MemberCount; k++)
         {
             var m = s.Members[k];

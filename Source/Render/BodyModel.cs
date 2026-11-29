@@ -317,10 +317,21 @@ public static class BodyModel
     /// every match. Bots pick headwear by personality (Anchors and Tacticians wear helmets, Marksmen caps, Rushers
     /// bandanas or buzz cuts...); people get a mix (a uniform's cap replaces it).
     /// </summary>
+    /// <summary>Whether a name's bracketed tag is a crew body's: an NPC power's name, or "CREW" (GameCrew.cs names them so), never a person's clan tag.</summary>
+    private static bool CrewTag(ReadOnlySpan<char> tag)
+    {
+        if (tag.SequenceEqual("CREW"))
+            return true;
+        foreach (var pw in CrewPowers.All)
+            if (pw != null && tag.SequenceEqual(pw.Name))
+                return true;
+        return false;
+    }
+
     public static BodyVariant VariantFor(string name, byte id)
     {
         var own = name.AsSpan();
-        if (own is ['[', ..] && !own.StartsWith("[BOT]", StringComparison.Ordinal) && own.IndexOf("] ", StringComparison.Ordinal) is var cut and > 0)
+        if (own is ['[', ..] && own.IndexOf("] ", StringComparison.Ordinal) is var cut and > 0 && CrewTag(own[1..cut]))
             own = own[(cut + 2)..]; // (a crew body, "[Power] First Last": the look is the person's, whoever they serve, as their face in the Crew panel: CrewPortraits.cs)
         var h = 2166136261u;
         if (own.IsEmpty)

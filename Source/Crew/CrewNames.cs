@@ -4,5 +4,7 @@ namespace CallOfSlop;
 public static class CrewNames
 {
     /// <summary>A member's name by its number.</summary>
-    public static string Of(ushort number) => CrewPeople.NameOf(number);
+    public static string Of(ushort number) => _made[number] ??= CrewPeople.NameOf(number); // (made once a number: rosters read every few seconds)
+
+    private static readonly string?[] _made = new string?[65536];
 }

@@ -172,8 +172,16 @@ public sealed partial class Game
 
     // ---- Berths and hands ----------------------------------------------------------------------------------------------------------------
 
-    /// <summary>A ship's berths: its design bunks' and its crew stations to rest at (O(parts): on a sign and once a crew day).</summary>
+    /// <summary>A ship's berths: its design bunks' and its crew stations to rest at (O(parts): on a sign and once a crew day), kept on the roster for its sends.</summary>
     private static int CrewBerths(Construct c, CrewShip? s)
+    {
+        var n = CountBerths(c, s);
+        if (s != null)
+            s.Berths = n;
+        return n;
+    }
+
+    private static int CountBerths(Construct c, CrewShip? s)
     {
         var n = 0;
         for (var i = 0; i < c.PartCount; i++)
@@ -298,7 +306,7 @@ public sealed partial class Game
         var hungry = 0;
         var thirsty = 0;
         var bunked = 0;
-        for (var k = 0; k < s.MemberCount; k++)
+        for (var k = s.MemberCount - 1; k >= 0; k--) // (backwards: a hand who dies of thirst leaves the roster, moving the later ones down)
         {
             var m = s.Members[k];
             if (!IsHand(m))
@@ -319,7 +327,11 @@ public sealed partial class Game
                 hungry += fed ? 0 : 1;
                 thirsty += watered ? 0 : 1;
                 if (!watered && Crew.Unfed[m] >= 3)
+                {
                     Crew.Hurt(m, CrewWorld.MemberHealth * 0.25f, this); // (three days without water: they weaken)
+                    if (Crew.Ship[m] < 0 || Crew.State[m] == CrewState.Dead)
+                        continue; // (they died of it)
+                }
             }
             if (++bunked > berths)
                 mood += t.MoodNoBerth;

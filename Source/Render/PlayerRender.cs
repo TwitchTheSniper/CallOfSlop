@@ -156,6 +156,7 @@ public static class PlayerRender
     {
         var viewer = LegAnimator.Viewer;
         LegAnimator.Viewer = new Vector3(1e7f);
+        LegAnimator.Borrow(p.Id); // (the sitter's id may be a real player's in the match: their gait is left as it was)
         try
         {
             var body = Matrix4x4.CreateRotationY(-p.RenderYaw) * Matrix4x4.CreateTranslation(p.RenderPosition);
@@ -168,6 +169,7 @@ public static class PlayerRender
         }
         finally
         {
+            LegAnimator.GiveBack(p.Id);
             LegAnimator.Viewer = viewer;
         }
     }
