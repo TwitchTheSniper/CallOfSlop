@@ -95,7 +95,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
                 Group = "Factories",
             };
             using var doc = JsonDocument.Parse(layoutText);
-            var items = doc.RootElement.GetProperty("blankFactory").GetProperty("items").EnumerateArray().Select(Revised).Select(Restocked).Select(MovedOut).Select(NarrowOut).Select(PadGrown).Where(e => !Retired(e)).Concat(AssemblerBridges().Select(a => JsonDocument.Parse(a).RootElement.Clone())).Concat(Additions.Concat(ElectronicsAdditions()).Select(a => JsonDocument.Parse(a).RootElement.Clone())).ToList();
+            var items = doc.RootElement.GetProperty("blankFactory").GetProperty("items").EnumerateArray().Select(Revised).Select(Restocked).Select(MovedOut).Select(NarrowOut).Select(PadGrown).Select(LaneMoved).Where(e => !Retired(e) && !LaneRetired(e)).Concat(Additions.Concat(ElectronicsAdditions()).Concat(PressLaneAdditions()).Select(a => JsonDocument.Parse(a).RootElement.Clone())).ToList(); // (the press lanes: ZeroDayWorks2.PressLanes.cs)
             items.AddRange(DeepPads(items));
             items.AddRange(NarrowStrip(items));
             items.AddRange(CompactCellAdditions().Select(a => JsonDocument.Parse(a).RootElement.Clone())); // (the compact extruder cells: ZeroDayWorks2.CompactCells.cs)
@@ -110,15 +110,10 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
 
         /// <summary>
         /// Changes Sean chose to the lab's export, laid over it here so a new export keeps them, by kind, name and place in the layout
-        /// (its own x, z): what to set. 2026-11-26: the Housing press (the east row's inner press) a 4-row bed, for 3.6 m of daylight
-        /// (a Fuel Pump M and a Drive Core M are 1.9 m across), grown by a row on its far side from its Core; its Die Rack 2 m further
-        /// out of the lid's way.
+        /// (its own x, z): what to set. 2026-11-26 to 2026-11-29 the east row's Housing press had a 4-row bed and its Die Rack stood 2 m
+        /// further out; both went with the press row (the press lanes, ZeroDayWorks2.PressLanes.cs), whose Housing press is 4 columns wide.
         /// </summary>
-        private static readonly (string Kind, float X, float Z, (string Key, float Value)[] Set)[] Revisions =
-        [
-            ("press", 39, 30, [("w", 4), ("z", 29)]),
-            ("Die Rack", 39, 24, [("z", 22)]),
-        ];
+        private static readonly (string Kind, float X, float Z, (string Key, float Value)[] Set)[] Revisions = [];
 
         /// <summary>
         /// Big square stations whose two lines (cutter, former, Extruder and what stands behind them) move out from the bay, in the
@@ -196,7 +191,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
         /// a second blank Extruder on each small-parts press line, as a blank takes 15-17 s an Extruder and a small stroke 7 s, so one
         /// Extruder kept a press pair half idle. Each stands 9 m out from the first (its Core 2 m clear of the first's), its run of two
         /// Roller Tiles down to the row of the line's turntables, and a conveyor from the run's end along that row into the side of the
-        /// turntable the first's run comes into (<see cref="JoinSecondRun"/>; a Turntable Tile passes only onto runs and links, so three more
+        /// turntable the first's run comes into (the old JoinSecondRun; a Turntable Tile passes only onto runs and links, so three more
         /// turntables in a row would have led nowhere); its own Materials Bin and Line Console behind it, where the first's stand behind the
         /// first (they move back with it, FindShifts).
         /// </summary>
@@ -204,11 +199,10 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
         [
             .. new[] { 1, -1 }.SelectMany(s => new[]
             {
-                $$"""{"t": "lab", "id": "extruder", "w": 2, "l": 2, "x": {{s * 62}}, "z": 39, "rot": 2, "mirror": false}""",
-                $$"""{"t": "part", "name": "Roller Tile", "x": {{s * 61}}, "z": 36, "rot": 2}""",
-                $$"""{"t": "part", "name": "Roller Tile", "x": {{s * 61}}, "z": 34, "rot": 2}""",
-                $$"""{"t": "part", "name": "Materials Bin", "x": {{s * 62}}, "z": 44, "rot": 0}""",
-                $$"""{"t": "part", "name": "Line Console", "x": {{(s > 0 ? 66 : -58)}}, "z": 44, "rot": 0}""",
+                // (9 m further south since the press lanes, 2026-11-29, and its run into its own press: ZeroDayWorks2.PressLanes.cs)
+                $$"""{"t": "lab", "id": "extruder", "w": 2, "l": 2, "x": {{s * 62}}, "z": {{LaneExtZ}}, "rot": 2, "mirror": false}""",
+                $$"""{"t": "part", "name": "Materials Bin", "x": {{s * 62}}, "z": {{LaneBinZ}}, "rot": 0}""",
+                $$"""{"t": "part", "name": "Line Console", "x": {{(s > 0 ? 66 : -58)}}, "z": {{LaneBinZ}}, "rot": 0}""",
             }),
             .. new[] { 1, -1 }.SelectMany(s => new[] { 21, 23 }.SelectMany(x => new[] { 25, 27, 33, 35 }.Select(z => $$"""{"t": "part", "name": "Pad Tile", "x": {{s * x}}, "z": {{z}}, "rot": 0}"""))),
         ];
@@ -609,7 +603,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
                 PartItem(it, items);
             foreach (var it in items.Where(i => Str(i, "t") == "lab"))
                 LabItem(it);
-            BridgePresses(); // (where the press lines' Assemblers stood: ZeroDayWorks2.NoAssembler.cs)
+            PressLaneParts(); // (the kit presses' racks and the die arms: ZeroDayWorks2.PressLanes.cs)
             foreach (var it in parts.Where(i => cores.Contains(Str(i, "name"))))
                 PartItem(it, items);
             foreach (var it in items.Where(i => Str(i, "t") == "rover"))
@@ -777,19 +771,25 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
                     // from the Core's row, lies beside the line, parallel to it, so a piece rolls straight through, Sean 2026-11-26 ("presses need
                     // to rotate 90 degrees"); its bays (own -z) face out, away from the bed; stood by its middle socket, as the old works stands
                     // its presses)
-                    var ownZ = new Vector2(-flow.Y, flow.X);
-                    var up0 = lastRow == 0 ? l - 1 : 0;
+                    // ("coreDown": the Core down the flow from the bed's last row instead, its own +x up the flow into the bed: a kit press
+                    // of the press lanes, whose rack stands beside its Core, 2026-11-29)
+                    var down = Flag(it, "coreDown");
+                    var into = down ? -flow : flow;
+                    var ownZ = new Vector2(-into.Y, into.X);
+                    var up0 = down ? lastRow : lastRow == 0 ? l - 1 : 0;
                     var mid = Cell(w / 2, up0);
                     var col = Vector2.Dot(mid - Cell(0, up0), ownZ) > 0 ? 0 : w - 1;
-                    core = Cell(col, up0) - flow * 2;
+                    core = Cell(col, up0) - into * 2;
                     by = cells[col, up0];
-                    var c = Piece("Press", core, XFacing(flow), paint, "-y.4.4", new Vector2(1, 1), chainFirst: true);
+                    var c = Piece("Press", core, XFacing(into), paint, "-y.4.4", new Vector2(1, 1), chainFirst: true);
                     if (c != null)
                     {
                         OrdersOnly(c);
                         // Each press starts with a die for the frigate's pressed fittings (a blueprint can't shelve dies on a Die Rack, so the
-                        // rest wait for a player's): housings, the leg pods' brackets, hinges and turret rings, the canopy plates (2026-11-26).
-                        if (_pressDie < PressDies.Length)
+                        // rest wait for a player's): the item's "die", else the next of the old row's (2026-11-26).
+                        if (Str(it, "die") is { Length: > 0 } die)
+                            Onto(c, "dieslot", die, "mount");
+                        else if (_pressDie < PressDies.Length)
                             Onto(c, "dieslot", PressDies[_pressDie++], "mount");
                         _labs.Add((id, new Vector2(x, -z), c, flow));
                     }
