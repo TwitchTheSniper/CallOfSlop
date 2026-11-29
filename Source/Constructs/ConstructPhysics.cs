@@ -2034,7 +2034,7 @@ public static partial class ConstructPhysics
         if (!c.AeroFlying)
             c.Vel *= air >= 1 ? 0.999f : 1 - 0.001f * air;
         c.AngVel *= SpinKept(air);
-        var top = TopAt(air, c.AeroFlying);
+        var top = c.DragFaces != null && c.AeroFlying ? MaxFlightSpeed : TopAt(air, c.AeroFlying); // (a design flying: its shape's drag slows it, no cap, so an entry from orbit comes in fast and heats: ConstructAero.ShapeDrag)
         var v2 = c.Vel.LengthSquared();
         if (c.SpeedKept > top)
         {

@@ -27,6 +27,11 @@ public sealed partial class Construct
     public float FarArea, FarCl0, FarSlope, FarStall, FarCd0, FarInduced; // the summed path: the surfaces that lift, as one
     public Vector3 FarN = Vector3.UnitY, FarF = -Vector3.UnitZ;
     public float BodyDragArea; // Cd A of the rest of it, m2
+    /// <summary>
+    /// A ship design's drag by its shape (<see cref="ConstructAero.ShapeDrag"/>): Cd A (m2) of the body moving towards each of its six
+    /// sides, body frame (+X, -X, +Y, -Y, +Z, -Z). Null: not a design (its drag goes by its mass, <see cref="BodyDragArea"/>).
+    /// </summary>
+    public float[]? DragFaces;
     public ushort[] Controls = []; // the control surfaces, indices into Surfaces (their angles ride the pose)
     public int ControlCount;
     public int PoseAirAt; // the pose's turn through the rotors and control surfaces
@@ -121,6 +126,96 @@ public static class ConstructAero
         c.SurfaceScale = c.SurfaceArea <= t.SoftWingM2 ? 1f : MathF.Min(t.SoftMost, MathF.Pow(c.SurfaceArea / t.SoftWingM2, t.SoftPower));
         c.SurfaceSpan = c.SurfaceCount > 0 ? MathF.Max(1, MathF.Max(hi.X - lo.X, hi.Z - lo.Z)) : 0;
         c.BodyDragArea = t.BodyDrag * MathF.Pow(MathF.Max(1, c.Mass), 2f / 3f);
+        if (c.HasDesign)
+            ShapeDrag(c);
+        else
+            c.DragFaces = null;
+    }
+
+    /// <summary>Cells a side of the shape raster (<see cref="ShapeDrag"/>).</summary>
+    private const int DragCells = 48;
+
+    /// <summary>The least and most drag coefficient a side takes: a side that runs back to a point, and a flat wall.</summary>
+    public const float CdPointed = 0.2f, CdFlat = 1.05f;
+
+    /// <summary>A part box stands in for the shape it bounds (a hull band's box round its ring): its share of a cell's area.</summary>
+    private const float BoxFill = 0.85f;
+
+    /// <summary>
+    /// A design's drag by its shape (landing and orbit step 3, Karl 2026-11-29: "aerodynamic drag that's efficient"), made with the caches:
+    /// its parts' boxes (rest frame) rastered onto a grid across each axis, keeping each cell's nearest box face from either end. Each of
+    /// the six sides gets the area it shows the air and a drag coefficient by how blunt it is: how near the end its cells are first met
+    /// (all at once: a flat wall, <see cref="CdFlat"/>; further back the further from the middle: a nose, down to <see cref="CdPointed"/>).
+    /// So a long ship slips through the air nose first and is braked hard belly first, as a capsule is. Nothing allocates after its first.
+    /// </summary>
+    public static void ShapeDrag(Construct c)
+    {
+        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+        var any = false;
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            if (c.Parts[i].Broken)
+                continue;
+            c.RestBounds(i, out var mn, out var mx);
+            (lo, hi, any) = (Vector3.Min(lo, mn), Vector3.Max(hi, mx), true);
+        }
+        if (!any)
+        {
+            c.DragFaces = null;
+            return;
+        }
+        var faces = c.DragFaces ??= new float[6];
+        Span<float> front = stackalloc float[DragCells * DragCells], back = stackalloc float[DragCells * DragCells];
+        for (var a = 0; a < 3; a++)
+        {
+            int u = a == 0 ? 1 : 0, v = a == 2 ? 1 : 2;
+            float u0 = lo[u], v0 = lo[v], cell = MathF.Max(MathF.Max(hi[u] - lo[u], hi[v] - lo[v]) / DragCells, 0.05f);
+            front.Fill(float.MaxValue);
+            back.Fill(float.MinValue);
+            for (var i = 0; i < c.PartCount; i++)
+            {
+                if (c.Parts[i].Broken)
+                    continue;
+                c.RestBounds(i, out var mn, out var mx);
+                int i0 = Math.Clamp((int)((mn[u] - u0) / cell), 0, DragCells - 1), i1 = Math.Clamp((int)MathF.Ceiling((mx[u] - u0) / cell) - 1, i0, DragCells - 1);
+                int j0 = Math.Clamp((int)((mn[v] - v0) / cell), 0, DragCells - 1), j1 = Math.Clamp((int)MathF.Ceiling((mx[v] - v0) / cell) - 1, j0, DragCells - 1);
+                for (var j = j0; j <= j1; j++)
+                    for (var k = i0; k <= i1; k++)
+                    {
+                        ref var f = ref front[j * DragCells + k];
+                        ref var b = ref back[j * DragCells + k];
+                        f = MathF.Min(f, mn[a]);
+                        b = MathF.Max(b, mx[a]);
+                    }
+            }
+            var n = 0f;
+            for (var q = 0; q < front.Length; q++)
+                if (front[q] != float.MaxValue)
+                    n++;
+            // How far back a side's cells may be met and it still counts as blunt: a quarter of its width (its cross-section's root), so
+            // a cylinder side on is blunt (Cd about 0.7), a nose tapering over two widths is pointed, whatever the ship's length.
+            var fall = 0.25f * MathF.Sqrt(n) * cell + 0.3f;
+            float bluntP = 0, bluntN = 0;
+            for (var q = 0; q < front.Length; q++)
+            {
+                if (front[q] == float.MaxValue)
+                    continue;
+                bluntP += MathF.Exp(-(hi[a] - back[q]) / fall); // (moving towards +a: met first at its +a end)
+                bluntN += MathF.Exp(-(front[q] - lo[a]) / fall);
+            }
+            var area = n * cell * cell * BoxFill;
+            faces[a * 2] = area * (n > 0 ? CdPointed + (CdFlat - CdPointed) * bluntP / n : 0f);
+            faces[a * 2 + 1] = area * (n > 0 ? CdPointed + (CdFlat - CdPointed) * bluntN / n : 0f);
+        }
+    }
+
+    /// <summary>Cd A (m2) of <paramref name="c"/> moving through the air along <paramref name="way"/> (unit, world): by its shape's sides (<see cref="ShapeDrag"/>), or its mass's.</summary>
+    public static float DragArea(Construct c, Vector3 way)
+    {
+        if (c.DragFaces is not { } f)
+            return c.BodyDragArea;
+        var b = Vector3.Transform(way, Quaternion.Conjugate(c.Rot)); // (the body's frame)
+        return b.X * b.X * (b.X > 0 ? f[0] : f[1]) + b.Y * b.Y * (b.Y > 0 ? f[2] : f[3]) + b.Z * b.Z * (b.Z > 0 ? f[4] : f[5]);
     }
 
     /// <summary>Lift and drag coefficients at an angle of attack (radians): straight to the stall, then over to a flat plate; any angle, flying backwards too.</summary>
@@ -254,11 +349,12 @@ public static class ConstructAero
         }
         else if (c.FarArea > 0 && speed2 > 1)
             Far(c, rel, MathF.Sqrt(speed2), up, air, cushion, dt);
-        if (speed2 > 1 && c.BodyDragArea > 0)
+        if (speed2 > 1 && (c.BodyDragArea > 0 || c.DragFaces != null))
         {
-            // The rest of it: what isn't wing still has to go through the air.
+            // The rest of it: what isn't wing still has to go through the air (a design: by its shape, the way it meets the air).
             var v = MathF.Sqrt(speed2);
-            var dv = MathF.Min(v * 0.5f, air * c.BodyDragArea * speed2 * c.InvMass * dt);
+            var thick = c.DragFaces != null ? 0.5f * SeaAir * ConstructAir.AirShare(com) : air; // (a design's shape drag: the world's real air, none on an airless one)
+            var dv = MathF.Min(v * 0.5f, thick * DragArea(c, rel / v) * speed2 * c.InvMass * dt);
             c.Vel -= rel / v * dv;
             c.AeroDrag += dv * c.Mass / dt;
         }
