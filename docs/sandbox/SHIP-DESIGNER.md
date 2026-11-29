@@ -212,5 +212,5 @@ thing met inside the room's box is a join, armour or an outside piece). It also 
 (`HullMeshes`, cladding left out) for **seams**: an edge more than `--gap-cm` (2) from every other mesh, with a line through the hole
 from something to the sky (a collar or frame that stands off but covers it is not a fault). Findings are grouped by place (0.6 m),
 named with the elements nearest, and each place is a failure. `--gap-trace "X,Y,Z,DX,DY,DZ;..."` prints what rays meet and
-`--gap-slice "Z X0 X1 Y0 Y1"` the triangles crossing a plane, to look into one. `--ops FILE` runs designer commands (one JSON a line)
+`--gap-slice "Z X0 X1 Y0 Y1"` the triangles crossing a plane, and `--gap-doors` each room's doorways as its shell takes them, to look into one. `--ops FILE` runs designer commands (one JSON a line)
 on the design first, to check a variant.
