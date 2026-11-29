@@ -1277,7 +1277,7 @@ public static class ConstructCrafting
         for (var i = 0; i < net.MachineN && n < ms.Length; i++)
         {
             var m = net.Machines[i];
-            if (m != first && (own[..on].IndexOf(m) < 0 || net.MachineWay[i] != way || SplitClass(c.DefOf(m)) != cls || LooseRefusal(world, c, m) != null || WorkOrders.Refusal(world, c, m, what) != null || ConstructExtruder.NoFeed(world, c, m, what) != null))
+            if (m != first && (own[..on].IndexOf(m) < 0 || net.MachineWay[i] != way || !way && !ConstructLogisticsPlan.Leads(c, m, t) || SplitClass(c.DefOf(m)) != cls || LooseRefusal(world, c, m) != null || WorkOrders.Refusal(world, c, m, what) != null || ConstructExtruder.NoFeed(world, c, m, what) != null))
                 continue;
             var swap = cls == 4 && spec != null && !ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, m), spec.Die);
             if (swap && m != first && DieClaimed(world, c, net, m, spec!.Die, ms[..n]))
@@ -1530,6 +1530,8 @@ public static class ConstructCrafting
                     var m = net.Machines[i % net.MachineN]; // (its way cached with the net: MachineWay)
                     if ((i < net.MachineN) != net.MachineWay[i % net.MachineN])
                         continue;
+                    if (i >= net.MachineN && !ConstructLogisticsPlan.Leads(c, m, t))
+                        continue; // (nothing it makes could ever reach this tray: Works II's kit presses put theirs in racks that only chute into other presses, 2026-11-29; chains ask by the same rule)
                     if (c.DefOf(m).IsBakeOven)
                     {
                         var pass = i < net.MachineN ? 0 : 1;

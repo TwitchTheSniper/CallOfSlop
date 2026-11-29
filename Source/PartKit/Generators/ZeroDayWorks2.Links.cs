@@ -16,7 +16,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// beside them, the two spare bins chained as reserves (metal, steel).</item>
 /// <item>The lines: each Extruder's Materials Bin chuted from a steel stock silo and into the Extruder's back; each Line Console wired to
 /// its Extruder's Run (and its line's Panel Former, or its presses) and one console a Building Station into its Orders;
-/// the Die Racks chuted into their presses; each kit line's Extruder chuted from the copper, concrete, rubber and cloth bins too.</item>
+/// the press lanes' links (ZeroDayWorks2.PressLanes.cs); each kit line's Extruder chuted from the copper, concrete, rubber and cloth bins too.</item>
 /// </list>
 /// A link the rules refuse is named in the log (a "[zeroday_works2]" line) and left out.
 /// </summary>
@@ -354,102 +354,7 @@ public sealed partial class ZeroDayWorks2
                 Cable(console, core, "Run", 6f); // (its Panel Former's and presses' Runs come from a station's console: Orders)
                 _consoles.Add((at, console));
             }
-            var pressConsole = NearestLab("extruder", P(s, 53, -39), 3) is { } first ? ownConsole.GetValueOrDefault(first) : null;
-            LinesElectronics(s, pressConsole, ref high);
-            // A press swaps its die from a Die Rack chuted into it (PressDieSwap): each rack into the press beside it.
-            foreach (var x in new[] { 39f, 47f })
-            {
-                var rack = Find("Die Rack", P(s, x, -24), 2.5f); // (2.5 m: the Housing press's rack stands 2 m further out, ZeroDayWorks2.Revisions)
-                var press = _labs.Where(l => l.Id == "press").OrderBy(l => Vector2.Distance(l.At, P(s, x, -30))).FirstOrDefault().Core;
-                Chute(rack, null, press, null, 4f);
-            }
-            DieCell(s);
-            JoinSecondRun(s);
-        }
-
-        /// <summary>
-        /// The second blank Extruder's run (<see cref="Additions"/>) into its line: a conveyor from its last tile's Piece out, along the row
-        /// of the line's turntables at the run's height, into the side of the turntable the first Extruder's run ends in (its In port that
-        /// faces the new run), over the idle turntable beside it. That turntable passes a piece on into the press beds as the first run's.
-        /// </summary>
-        private void JoinSecondRun(float s)
-        {
-            var end = Find("Roller Tile", new Vector2(s * 61, -34), 0.5f);
-            var entry = Find("Roller Tile", new Vector2(s * 53, -32), 0.5f);
-            if (end == null || entry == null || !entry.Def.IsTurntable)
-            {
-                Note($"second run on side {s}: no run end or entry turntable");
-                _linkMissed++;
-                return;
-            }
-            try
-            {
-                var (a, fa) = PortOf(end, "Piece out");
-                var toward = new Vector3(s, 0, 0); // (from the entry turntable out toward the new run)
-                var port = entry.Def.NamedPorts.Where(np => np.Name.StartsWith("In ", StringComparison.Ordinal))
-                    .OrderByDescending(np => Vector3.Dot(PortOf(entry, np.Name).Face, toward)).First().Name;
-                var (b, fb) = PortOf(entry, port);
-                Vector3 a1 = a + fa, b1 = b + fb;
-                Link("conveyor", end, entry, "Piece out", port, Line, false, null, Cut(a, a1, b1));
-                _links++;
-                Note($"second run on side {s}: a conveyor from its end at ({a.X:0.#}, {a.Z:0.#}) into the turntable's {port} at ({b.X:0.#}, {b.Z:0.#})");
-            }
-            catch (VehicleKitException ex)
-            {
-                Note($"second run on side {s}: the conveyor not laid: {ex.Message}");
-                _linkMissed++;
-            }
-        }
-
-        /// <summary>
-        /// A press pair's die cell (Sean, 2026-11-26: "a die rack and a loader arm that swaps out dies on the presses, because otherwise we'll
-        /// need a press for every type in an area"): a Line Arm on the floor 3 m out from the middle of the pair's Cores (on the Cores' side,
-        /// away from the beds, past the lids' swing), and a Die Wall (every die family on a shelf) 3.5 m past it. The arm reaches both die
-        /// slots and the wall; it swaps a press's die for its head order's (PressDieArm.cs). Added beside Sean's pieces; none of his move.
-        /// </summary>
-        private void DieCell(float s)
-        {
-            var presses = _labs.Where(l => l.Id == "press" && MathF.Sign(l.At.X) == s).ToList();
-            if (presses.Count != 2)
-            {
-                Note($"die cell: {presses.Count} presses on side {s}, not two: no die cell");
-                return;
-            }
-            Vector2 SiteOf(VPart p)
-            {
-                var at = _free.TryGetValue(p, out var w) ? FromRest(w.Pos) : FromRest(Live.Parts[p.Index].Pos);
-                return new Vector2(at.X, at.Z);
-            }
-            Vector2 DieOf(VPart core)
-            {
-                var sock = core.Def.Sockets[core.Def.PressDieSocket].At;
-                var at = _free.TryGetValue(core, out var w) ? FromRest(w.Pos + Vector3.Transform(sock, w.Rot)) : FromRest(Live.Parts[core.Index].Pos + Rot24.Apply(Live.Parts[core.Index].Rot, sock));
-                return new Vector2(at.X, at.Z);
-            }
-            var dies = (DieOf(presses[0].Core) + DieOf(presses[1].Core)) * 0.5f;
-            var beds = (presses[0].At + presses[1].At) * 0.5f;
-            var along = Vector2.Normalize(DieOf(presses[1].Core) - DieOf(presses[0].Core));
-            var outward = new Vector2(-along.Y, along.X);
-            if (Vector2.Dot(outward, dies - beds) < 0)
-                outward = -outward;
-            // (the Core's box reaches 1 m past its die slot on this side, and the arm's Core 1.06 m round its shoulder: 2.5 m out leaves 0.45 m)
-            var arm = dies + outward * 2.5f;
-            arm = new Vector2(MathF.Round(arm.X * 2) / 2, MathF.Round(arm.Y * 2) / 2);
-            // The wall 2 m past the arm, unless Sean's two Die Racks stand on that side within reach: then in the gap between them, on their line.
-            var racks = new[] { 39f, 47f }.Select(x => Find("Die Rack", P(s, x, -24), 2.5f)).Where(r => r != null).Select(r => SiteOf(r!)).ToList();
-            var wall = dies + outward * 4.6f;
-            if (racks.Count == 2 && racks.All(r => Vector2.Dot(r - dies, outward) is > 2f and < 6f))
-            {
-                var gap = (racks[0] + racks[1]) * 0.5f + along * (Vector2.Dot(along, new Vector2(0.75f, 0.375f)) * 0); // (the racks' origins are their corners: their middles are 0.75 m in)
-                wall = new Vector2(gap.X + 0.6f * MathF.Sign(along.X), racks[0].Y + 0.375f);
-            }
-            var wallFace = MathF.Abs(outward.X) > MathF.Abs(outward.Y) ? new Vector2(1, 0) : new Vector2(0, 1); // (the shelves open toward the arm: the wall's long side across the outward line)
-            var d = Def("Die Wall");
-            var mid = (d.BoundsMin + d.BoundsMax) * 0.5f;
-            var w = Piece("Die Wall", wall, Facing(wallFace), Steel, "-y.0.0", new Vector2(mid.X, mid.Z));
-            var core = KitArm("Line Arm", arm, -outward);
-            Note($"die cell on side {s}: dies at {DieOf(presses[0].Core)} {DieOf(presses[1].Core)}, racks {string.Join(" ", racks)}");
-            Note($"die cell on side {s}: a Line Arm at ({arm.X:0.0}, {arm.Y:0.0}){(core == null ? " NOT placed" : "")}, a Die Wall at ({wall.X:0.0}, {wall.Y:0.0}){(w == null ? " NOT placed" : "")}");
+            PressLaneLinks(s, ref high); // (the press lanes: ZeroDayWorks2.PressLanes.cs)
         }
 
         /// <summary>A kit arm preset (ArmKitParts) stood on the floor at <paramref name="at"/>, its rest facing <paramref name="face"/>: its Arm Core, or null with a note.</summary>
@@ -597,8 +502,7 @@ public sealed partial class ZeroDayWorks2
                 // Extruder is run from here too, as its pieces feed those presses)
                 foreach (var m in _labs.Where(l => l.Id is "bake-oven" or "press"))
                     Cable(best.Console, m.Core, "Run", 9f);
-                foreach (var bp in _bridgePresses) // (the press lines' third presses: ZeroDayWorks2.NoAssembler.cs)
-                    Cable(best.Console, bp, "Run", 9f);
+                PressLaneRuns(best.Console); // (the electronics Extruders, which feed the kit presses: ZeroDayWorks2.PressLanes.cs)
                 foreach (var c in _consoles.Where(c => c.Console != best.Console && !used.Contains(c.Console) && _labs.Any(l => l.Id == "press" && Vector2.Distance(l.At, c.At) < 20)))
                     Cable(best.Console, NearestLab("extruder", c.At, 12), "Run", 8f);
                 // (the compact extruder cells beside the main station's north end: the station nearest the site's middle, ZeroDayWorks2.CompactCells.cs)

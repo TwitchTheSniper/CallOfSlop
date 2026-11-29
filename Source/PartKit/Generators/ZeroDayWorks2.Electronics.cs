@@ -88,55 +88,5 @@ public sealed partial class ZeroDayWorks2
             Chute(B(16), null, bronze, "Chute in", h += 0.5f); // (its metal, from the Smelter's bin: the reserve bin beside it is drained by the steel Foundry)
             Chute(B(51), null, cloth, "Chute in", h += 0.5f); // (the cloth Sawmill's planks)
         }
-
-        /// <summary>
-        /// The small press line's electronics Extruders: each bin from its back-row bin, into its Extruder; each Run from the press line's
-        /// console; and the conveyor from their joined run's end into the line's entry turntable (<see cref="JoinSecondRun"/>'s, from the north).
-        /// </summary>
-        private void LinesElectronics(float s, VPart? console, ref float high)
-        {
-            const float ex = ElecX;
-            var core = NearestLab("extruder", P(s, ex, -ElecZ), 12);
-            if (core == null)
-            {
-                Note($"electronics: no Extruder at ({s * ex:0}, {-ElecZ:0})");
-                _linkMissed++;
-                return;
-            }
-            // (straight from the back row's bins: a bin of its own beside it would stand in the second blank Extruder's way, FindShifts)
-            foreach (var from in new[] { LamBin, 26f, BronzeBin }) // (bronze since phase 5: the Bearings' round blanks, for the press in each line's old Assembler place)
-            {
-                Chute(Find("Materials Bin", P(s, from, 114)), null, core, "Chute in", high);
-                high += 0.5f;
-            }
-            if (console != null)
-                Cable(console, core, "Run", 6.5f);
-            Note($"electronics: the Extruder at ({s * ex:0}, {-ElecZ:0}), fed laminate, copper and bronze from the back row's bins");
-            var end = Find("Roller Tile", P(s, ex - 8, -ElecRowZ), 0.5f);
-            var entry = Find("Roller Tile", P(s, 53, -32), 0.5f);
-            if (end == null || entry == null || !entry.Def.IsTurntable)
-            {
-                Note($"electronics run on side {s}: no run end or entry turntable");
-                _linkMissed++;
-                return;
-            }
-            try
-            {
-                var (a, fa) = PortOf(end, "Piece out");
-                var toward = new Vector3(0, 0, 1); // (from the entry turntable out toward the row on z 18: the layout's north)
-                var port = entry.Def.NamedPorts.Where(np => np.Name.StartsWith("In ", StringComparison.Ordinal))
-                    .OrderByDescending(np => Vector3.Dot(PortOf(entry, np.Name).Face, toward)).First().Name;
-                var (b, fb) = PortOf(entry, port);
-                Vector3 a1 = a + fa, b1 = b + fb;
-                Link("conveyor", end, entry, "Piece out", port, Line, false, null, Cut(a, a1, V(b1.X, a1.Y, a1.Z), b1));
-                _links++;
-                Note($"electronics run on side {s}: a conveyor from its end at ({a.X:0.#}, {a.Z:0.#}) into the turntable's {port} at ({b.X:0.#}, {b.Z:0.#})");
-            }
-            catch (VehicleKitException e)
-            {
-                Note($"electronics run on side {s}: the conveyor not laid: {e.Message}");
-                _linkMissed++;
-            }
-        }
     }
 }
