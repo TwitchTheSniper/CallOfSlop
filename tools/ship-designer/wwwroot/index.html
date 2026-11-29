@@ -1742,9 +1742,10 @@ function hangarControls(p) {
   return [];
 }
 // A weapon mount's weapon (Karl, 2026-11-26): the dropdown lists the weapons of its size class or smaller. A weapon socket (the PDC's,
-// the railgun's on the hull or spinal, 2026-11-27) holds its own weapon: no dropdown.
+// the railgun's on the hull or spinal, 2026-11-27) holds its own weapon: no dropdown. A bare socket (the PDC's, 2026-11-29) takes none yet.
 function mountControls(p) {
   if (!p.mountClass) return [];
+  if (p.mountBare) return [el("h3", {}, "Weapon"), el("p", { class: "hint" }, "An empty socket: no weapon fits it yet. Your own guns will go in here.")];
   const send = o => { const a = cmd({ op: "setPiece", id: p.id, ...o }); if (a?.error) toast(a.error); }, D = CAT.defaults.piece, cls = "SML";
   if (p.mountOnly) {
     const w = (CAT.weapons || []).find(w => w.name === p.mountOnly), bad = p.reserve?.some(r => r[12]);
