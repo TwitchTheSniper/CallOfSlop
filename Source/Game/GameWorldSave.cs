@@ -512,6 +512,7 @@ public sealed partial class Game
             _opLoaded = null;
             OpeningLoad(opening); // (the survival opening's colony, now its construct is in: GameSandboxOpening.cs)
         }
+        Constructs.WarmAfterLoad(); // (rebuilds and colliders in this tick, not the first playing one's physics)
         var loaded = clock.Elapsed.TotalMilliseconds;
         foreach (var p in Players.Values)
             if (WorldKnown(p))

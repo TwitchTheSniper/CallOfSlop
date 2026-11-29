@@ -1225,6 +1225,20 @@ public sealed partial class ConstructWorld
         LinksDirty = WorldLinksDirty = true;
     }
 
+    /// <summary>
+    /// A loaded world's bodies rebuilt and their colliders made now, in the load's tick, not in the first playing tick's
+    /// physics (F9 2026-11-29: a 24.5 ms tick just after a world came in, 12.7 ms of it these).
+    /// </summary>
+    public void WarmAfterLoad()
+    {
+        foreach (var c in Bodies)
+        {
+            if (c.Dirty)
+                c.Rebuild();
+            _ = c.Collider;
+        }
+    }
+
     /// <summary>The links between constructs from a save.</summary>
     public static void WriteLinks(SaveWriter w, WorldSnapshot s)
     {
