@@ -684,11 +684,12 @@ public static class ConstructCargo
     /// <summary>
     /// A blueprint's carried craft, built: each one its blueprint at its place on construct <paramref name="c"/>, held by the dock
     /// (a docking clamp a blueprint step sets to start holding) whose box its centre of mass is in. Null, or why not (the caller
-    /// removes the lot). A blueprint never carries itself.
+    /// removes the lot). A blueprint never carries itself. <paramref name="rebuilt"/>: <paramref name="c"/> was rebuilt last, and isn't again unless dirty.
     /// </summary>
-    public static string? BuildCarry(ConstructWorld world, Construct c, IReadOnlyList<CarrySpec> carry, List<Construct> made)
+    public static string? BuildCarry(ConstructWorld world, Construct c, IReadOnlyList<CarrySpec> carry, List<Construct> made, bool rebuilt = false)
     {
-        c.Rebuild();
+        if (!rebuilt || c.Dirty)
+            c.Rebuild(); // (rebuilt: the caller's rebuild came last, so another finds nothing new: 1.4 ms on a Zero Day)
         for (var i = 0; i < c.PartCount; i++)
             if (IsVolume(c.Parts[i].D))
                 c.Parts[i].Out = c.Parts[i].OutNext = (c.Parts[i].State & 1) != 0 ? 1 : 0; // (its state now, before the first logic step)
