@@ -928,6 +928,7 @@ public sealed class DesignEditor
                     if (o["wallStyle"] is not null) q.WallStyle = Room.WallStyles.FirstOrDefault(k => string.Equals(k, Str(o, "wallStyle"), StringComparison.OrdinalIgnoreCase)) ?? q.WallStyle;
                     if (o["wallColour"] is not null) q.WallColour = Str(o, "wallColour") is { Length: > 0 } wc ? Room.Colour(wc, q.WallColour) : "";
                     if (o["seed"] is not null) q.Seed = Math.Clamp((int)Math.Round(D(o, "seed")), 0, Room.SeedMax);
+                    if (o["wear"] is not null) q.Wear = Room.WearKinds.FirstOrDefault(k => string.Equals(k, Str(o, "wear"), StringComparison.OrdinalIgnoreCase)) ?? q.Wear;
                     if (o["floor"] is not null) q.Floor = Room.FloorKinds.FirstOrDefault(k => string.Equals(k, Str(o, "floor"), StringComparison.OrdinalIgnoreCase)) ?? q.Floor;
                 }
                 // Its own height, snapped to 25 cm; its deck's height (or 0) clears it.

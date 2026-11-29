@@ -1997,6 +1997,14 @@ public sealed partial class Ui
                 if (OnButton($"{k}##sdis{k}", style == k))
                     SetI(new JsonObject { ["interior"] = k });
             }
+            ImGui.Text("Wear"u8);
+            var wear = Str(r, "wear", "None");
+            foreach (var k in new[] { "None", "Worn", "Wrecked" })
+            {
+                Row();
+                if (OnButton($"{k}##sdiw{k}", wear == k))
+                    SetI(new JsonObject { ["wear"] = k });
+            }
             Slider("Rib spacing", D(r, "ribSpacing", 2), 1, 4, 0.25, " m", v => SetI(new JsonObject { ["ribSpacing"] = v }), "rib", Dflt("room", "ribSpacing"));
             if (ResetAll("rrib", "Rib spacing back to its default"))
                 SetW(DfltOf("room", "ribSpacing"));
@@ -2011,7 +2019,7 @@ public sealed partial class Ui
             var lights = B(r, "lights", true);
             if (OnButton(lights ? "Lights on##sdli" : "Lights off##sdli", lights))
                 SetI(new JsonObject { ["lights"] = !lights });
-            Hint("Cladding on the room's inside: framed panels, ribs at the spacing, a kick plate, light strips on the ceiling and floor. Industrial adds vents and hazard trim. Doors stay clear.");
+            Hint("Cladding on the room's inside: framed panels, ribs at the spacing, a kick plate, light strips on the ceiling and floor. Industrial adds vents and hazard trim. Doors stay clear. Worn and Wrecked leave panels missing, broken or hanging, the cables and pipes behind them showing.");
         }
         H3("Mount a socket from this room");
         EndRow();

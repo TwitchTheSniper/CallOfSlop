@@ -135,6 +135,12 @@ is in `DesignParts.cs` (the bill of materials):
   a quarter-second fade, its strips' glow follows it in the shader (each switch a glow group in the glow vertices' alpha, at most 62
   rooms; a stacked design's lights have no switches yet), and the baked light takes the room's lamps out or puts them back as a
   door's bake does (about 1 s on the cloud).
+- **Wear** (`DesignInterior.cs` `WornPanel`, Karl 2026-11-29): a room's interior cladding can be None, Worn or Wrecked (the Interior
+  panel). A worn room's wall panels stand `WearDepth` (7.5 cm) off the wall on studs, and that cavity carries the same runs the whole
+  wall long (a cable tray low, a pipe at waist height, a high bundle and an air duct), so every hole shows the same runs. Each panel
+  is seeded from the room's id, its seed and the wall: whole (grimed), gone (in Wrecked sometimes leant against the wall at its
+  foot), broken off part way up, or hanging off one fixing; never next to a door. It is drawn only: colliders come from the shell.
+  Room floors carry no raised boxes (Karl: random blocks), Industrial or not.
 - **Interior pieces** (`DesignFurnishings.cs`, 2026-11-27): reactors, batteries, life support, tanks, containers, bunks,
   lockers, consoles, galley, heads, med bay, workshop, armoury and the jump drive, each drawn fresh after the game part named in
   its description. They share the seat's socket and placing (`DesignSeats.PlaceOf`): a free-standing one stands on its room's
