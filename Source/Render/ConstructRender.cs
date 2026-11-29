@@ -713,6 +713,22 @@ public static partial class ConstructRender
             gfx.Draw(Matrix4x4.CreateScale(size) * Matrix4x4.CreateTranslation(mid) * seg * body, new Vector3(0.78f, 0.8f, 0.84f) * shade, 1f, mode: 0);
             drawn++;
         }
+        // A design's drawn rams (a flush lift platform's: DesignParts.Systems.cs): each from its point out along the axis by the travel,
+        // a sleeve over its upper half and the rod below.
+        if (d.JointRods.Length > 0 && d.Role == PartRole.Joint && c.JointOf(i) is var ramJ and >= 0 && c.Joints[ramJ].Angle > 0.01f)
+        {
+            ref var jt = ref c.Joints[ramJ];
+            var ext = float.Lerp(jt.PrevAngle, jt.Angle, alpha);
+            var along = Vector3.Abs(jt.Axis);
+            var on = seg * body;
+            foreach (var rod in d.JointRods)
+            {
+                var top = p.Pos + Rot24.Apply(p.Rot, rod);
+                gfx.Draw(Matrix4x4.CreateScale(new Vector3(0.28f) + along * (ext * 0.5f - 0.28f)) * Matrix4x4.CreateTranslation(top + jt.Axis * (ext * 0.25f)) * on, new Vector3(0.78f, 0.8f, 0.84f) * shade, 1f, mode: 0);
+                gfx.Draw(Matrix4x4.CreateScale(new Vector3(0.18f) + along * (ext - 0.18f)) * Matrix4x4.CreateTranslation(top + jt.Axis * (ext * 0.5f)) * on, new Vector3(0.85f, 0.62f, 0.22f) * shade, 1f, mode: 0);
+                drawn += 2;
+            }
+        }
         if (d.Role == PartRole.Joint && d.JointType == JointType.Flex && c.JointOf(i) is var fj and >= 0)
             drawn += DrawFlexRings(gfx, c, i, fj, alpha, seg * body, shade);
         if (p.Burn > 0)

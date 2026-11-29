@@ -270,6 +270,7 @@ public static partial class DesignParts
         public float Speed, Strength; // radians or metres a second; N m or N
         public bool Limited = true;
         public JointChain Chain; // a two-stage pair's (a boarding ramp's hinge Leads, its extension Follows: ConstructPhysics.Latched)
+        public Vector3[] Rods = []; // a piston's drawn rams, where each starts (as Pivot): ConstructRender draws them out along its axis by its travel
     }
 
     /// <summary>What a piece kind's work (<see cref="KindTable.Piece"/>) is handed: the piece, its copy's element and index, its copy's place, the list.</summary>
@@ -466,6 +467,8 @@ public static partial class DesignParts
             {
                 e.Joint.Pivot = Vector3.Transform(e.Joint.Pivot - e.Origin, back);
                 e.Joint.Axis = Rot24.ApplyDir(inv, e.Joint.Axis);
+                for (var r = 0; r < e.Joint.Rods.Length; r++)
+                    e.Joint.Rods[r] = Vector3.Transform(e.Joint.Rods[r] - e.Origin, back);
             }
             if (!float.IsNaN(e.LadderTop))
                 (e.LadderTop, e.LadderFoot) = (e.LadderTop - e.Origin.Y, float.IsNaN(e.LadderFoot) ? float.NaN : e.LadderFoot - e.Origin.Y);
@@ -829,7 +832,7 @@ public static partial class DesignParts
         {
             def.Role = j.Type == JointType.Passive ? PartRole.Hinge : PartRole.Joint;
             (def.JointType, def.JointPivot, def.JointAxis, def.JointMin, def.JointMax) = (j.Type, j.Pivot, j.Axis, j.Min, j.Max);
-            (def.MotorSpeed, def.MotorStrength, def.JointLimited, def.JointChain) = (j.Speed, j.Strength, j.Limited, j.Chain);
+            (def.MotorSpeed, def.MotorStrength, def.JointLimited, def.JointChain, def.JointRods) = (j.Speed, j.Strength, j.Limited, j.Chain, j.Rods);
         }
         if (e.Fn.Length > 0 && Kinds.Value.Fns.TryGetValue(e.Fn, out var fn))
             fn.Finish?.Invoke(e, def);
