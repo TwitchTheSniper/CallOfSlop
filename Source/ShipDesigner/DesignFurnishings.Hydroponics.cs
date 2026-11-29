@@ -145,7 +145,7 @@ public static partial class DesignFurnishings
                 // Its LED bar under the tier above (the top frame's for the top tier), in a dark housing.
                 var top = y + 0.62;
                 m.Box(-X + 0.07, top, z - 0.035, X - 0.07, top + 0.04, z + 0.035, Housing);
-                Lit(m, -X + 0.1, top - 0.008, z - 0.022, X - 0.1, top + 0.004, z + 0.022, Lamp);
+                Lit(m, -X + 0.1, top - 0.012, z - 0.022, X - 0.1, top + 0.004, z + 0.022, Lamp);
             }
             // Its shelf: the bearer the channels lie on.
             m.Box(-X + 0.04, y - 0.026, -Z + 0.05, X - 0.04, y + 0.004, Z - 0.05, Galv);
@@ -178,18 +178,18 @@ public static partial class DesignFurnishings
                 if (Math.Abs(Math.Sin(a)) > 0.97 && Math.Cos(a) > -0.5 && Math.Sin(a) > 0)
                     continue; // (the sight tube's side, at +Z, is left clear)
                 double cx = Math.Cos(a), cz = Math.Sin(a), px = cx * 0.16, pz = cz * 0.16;
-                m.Box(px - 0.03, y - 0.03, pz - 0.03, px + 0.03, y + 0.03, pz + 0.03, Cup); // its port's cup, out of the wall
+                m.Box(px - 0.022, y - 0.022, pz - 0.022, px + 0.022, y + 0.022, pz + 0.022, "#c4c9c3"); // its port's collar, out of the wall
                 var seed = row * 41 + k * 7;
                 var herb = (row + k) % 3 != 0;
                 m.Animated(DesignAnim.Sway, () =>
                 {
-                    var n = herb ? 6 : 5;
+                    var n = herb ? 9 : 6;
                     for (var i = 0; i < n; i++)
                     {
                         var yaw = a + (Rand(seed + i) - 0.5) * 1.9;
                         var tilt = herb ? 0.3 + 0.7 * Rand(seed + 20 + i) : -0.1 + 0.5 * Rand(seed + 20 + i);
-                        var len = herb ? 0.08 + 0.06 * Rand(seed + 40 + i) : 0.1 + 0.04 * Rand(seed + 40 + i);
-                        LeafAt(m, px + cx * 0.02, y + 0.01, pz + cz * 0.02, yaw, tilt, len, len * (herb ? 0.6 : 0.85), herb ? Basil : Leaf1, 0.8 + 0.35 * Rand(seed + 60 + i));
+                        var len = herb ? 0.11 + 0.07 * Rand(seed + 40 + i) : 0.12 + 0.05 * Rand(seed + 40 + i);
+                        LeafAt(m, px + cx * 0.02, y + 0.01, pz + cz * 0.02, yaw, tilt, len, len * (herb ? 0.6 : 0.85), herb ? (i % 3 == 0 ? Leaf2 : Basil) : Leaf1, 0.9 + 0.35 * Rand(seed + 60 + i));
                     }
                     if (!herb)
                         for (var f = 0; f < 2; f++) // (strawberries hanging off the port)
@@ -227,7 +227,7 @@ public static partial class DesignFurnishings
         m.Box(-X, 0.796, Z - 0.03, X, 0.88, Z, Tray);
         m.Box(-X, 0.796, -Z + 0.026, -X + 0.03, 0.88, Z - 0.026, Tray);
         m.Box(X - 0.03, 0.796, -Z + 0.026, X, 0.88, Z - 0.026, Tray);
-        m.Animated(DesignAnim.Flow, () => m.Box(-X + 0.034, 0.79, -Z + 0.034, X - 0.034, 0.83, Z - 0.034, Water));
+        m.Animated(DesignAnim.Flow, () => m.Box(-X + 0.034, 0.79, -Z + 0.034, X - 0.034, 0.83, Z - 0.034, "#2c5c6a")); // (feed in a black tray reads dark)
         // The flood and drain fittings under it, the feed line down to the floor.
         PipeY(m, 0.3, 0.76, -X + 0.25, -0.2, 0.02, Line);
         PipeY(m, 0.3, 0.76, -X + 0.25, 0.2, 0.025, Line);
@@ -263,15 +263,20 @@ public static partial class DesignFurnishings
                 }
                 // Its leaves, two-sided along the stem, each a compound leaf of three leaflets.
                 var i = 0;
-                for (var y = 1.0; y < 2.15; y += 0.17, i++)
+                for (var y = 1.0; y < 2.2; y += 0.12, i++)
                 {
-                    var yaw = (i % 2 == 0 ? 0.5 * Math.PI : -0.5 * Math.PI) + (Rand(seed + i) - 0.5) * 1.2;
-                    var len = 0.16 + 0.08 * Rand(seed + 20 + i) - 0.03 * (y - 1.0);
+                    var yaw = i * 2.4 + (Rand(seed + i) - 0.5) * 0.8; // (round the stem, as a tomato's leaves spiral)
+                    var len = 0.24 + 0.1 * Rand(seed + 20 + i) - 0.05 * (y - 1.0);
                     var cy = Math.Cos(yaw);
                     var sy = Math.Sin(yaw);
-                    LeafAt(m, x0, y, z, yaw, 0.15, len, len * 0.45, Leaf1, 0.85 + 0.25 * Rand(seed + 40 + i));
-                    LeafAt(m, x0 + cy * len * 0.5, y + 0.02, z + sy * len * 0.5, yaw + 0.8, 0.2, len * 0.55, len * 0.32, Leaf3, 0.9);
-                    LeafAt(m, x0 + cy * len * 0.5, y + 0.02, z + sy * len * 0.5, yaw - 0.8, 0.2, len * 0.55, len * 0.32, Leaf3, 0.95);
+                    var tone = 0.85 + 0.3 * Rand(seed + 40 + i);
+                    LeafAt(m, x0, y, z, yaw, 0.25, len, len * 0.4, Leaf1, tone); // its leaf: the end leaflet and two pairs along the rachis
+                    foreach (var (at, sz) in new[] { (0.35, 0.5), (0.65, 0.6) })
+                    {
+                        double ax = x0 + cy * len * at, az = z + sy * len * at, ay = y + 0.04 * at;
+                        LeafAt(m, ax, ay, az, yaw + 1.0, 0.1, len * sz, len * sz * 0.5, Leaf3, tone);
+                        LeafAt(m, ax, ay, az, yaw - 1.0, 0.1, len * sz, len * sz * 0.5, Leaf1, tone * 0.95);
+                    }
                 }
                 // Its trusses: ripe low down, turning and green higher up.
                 for (var t = 0; t < 3; t++)
@@ -283,7 +288,7 @@ public static partial class DesignFurnishings
                     {
                         var fx = x0 + side * (0.05 + 0.03 * f);
                         var fy = ty - 0.02 * f - 0.03 * Rand(seed + 100 + t * 7 + f);
-                        Fruit(m, fx, fy, z + (f % 2 == 0 ? 0.025 : -0.02), 0.028 + 0.008 * Rand(seed + 120 + f), t == 1 && f > 2 ? Unripe : colour);
+                        Fruit(m, fx, fy, z + (f % 2 == 0 ? 0.025 : -0.02), 0.021 + 0.007 * Rand(seed + 120 + f), t == 1 && f > 2 ? Unripe : colour);
                     }
                     m.Box(x0, ty + 0.025, z - 0.004, x0 + side * 0.18, ty + 0.035, z + 0.004, Stem); // (its truss stem)
                 }
@@ -347,7 +352,7 @@ public static partial class DesignFurnishings
             foreach (var z in new[] { -0.15, 0.1 })
             {
                 m.Box(-X + 0.026, top, z - 0.02, X - 0.026, top + 0.02, z + 0.02, Housing); // (from side to side)
-                Lit(m, -X + 0.07, top - 0.006, z - 0.012, X - 0.07, top + 0.004, z + 0.012, Pink);
+                Lit(m, -X + 0.07, top - 0.012, z - 0.012, X - 0.07, top + 0.004, z + 0.012, Pink);
             }
             // Two seedling trays, their cells in rows, a seedling's two first leaves in each.
             foreach (var tx in new[] { -0.28, 0.28 })
