@@ -61,7 +61,7 @@ public static partial class Program
             Scroll = (float)_selectScroll,
             NowMs = Environment.TickCount64,
             Screen = ScreenSize,
-            ViewProj = Gfx.ViewProj,
+            ViewProj = g.TickViewProj(me, Gfx.ViewProj), // (the bodies at the tick, the camera drawn: GameSandboxRide.cs)
             Colour = _paintWheel.Colour,
             PaintMode = _paintWheel.Mode == PaintMode.Reset ? PaintMode.Reset : PaintMode.Part,
         };

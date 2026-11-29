@@ -295,7 +295,7 @@ public static partial class Program
 
     /// <summary>The server's reach as this PC sees it, every frame (walking away turns the ghost red). With the Build Gantry's camera the server decides: the station's place is its own.</summary>
     private static string? WeldReachNow(Game g, Construct mover, in WeldTarget src, Construct target, in WeldTarget w) =>
-        !GantryOn && g.Local is { } me ? ConstructEdits.WeldReach(me.RenderEye, mover, src, target, w, reach: g.SandboxHands.BuildReachOf(me.Id)) : null;
+        !GantryOn && g.Local is { } me ? ConstructEdits.WeldReach(g.TickEye(me), mover, src, target, w, reach: g.SandboxHands.BuildReachOf(me.Id)) : null;
 
     /// <summary>The look line of a ghost: green, the action; red before step 3, the action still (the spin comes next); red in step 3, what to do about it.</summary>
     private static string WeldLine(string name, string state, string? why, bool spinning, bool noFit, string action) =>

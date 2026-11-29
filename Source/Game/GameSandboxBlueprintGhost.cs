@@ -402,7 +402,7 @@ public sealed partial class Game
         if (GhostState != BlueprintGhostState.Carrying)
             return;
         var w = SbW;
-        w.Begin(Msg.CAct).U8((byte)CActKind.SpawnPlace).U16(GhostToken).Vec(at).F32(yaw);
+        WriteRiderPoint(w.Begin(Msg.CAct).U8((byte)CActKind.SpawnPlace).U16(GhostToken), at).F32(yaw); // (in the rider's frame: protocol 500)
         SpawnActSend(w);
     }
 
