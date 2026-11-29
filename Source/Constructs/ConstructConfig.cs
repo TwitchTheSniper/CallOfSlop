@@ -214,7 +214,7 @@ public enum CfgKey : byte
     FillWait, // ...on: the build waits in the bay until it is filled; off: it finishes short and says so
     LiftMode, // Loader Arm: what it works at (Auto, Station only, Carry only, Off: ConstructLifters.cs)
     CarryHeight, // Loader Arm: how high it lifts a piece over the higher end of a move before it turns (m)
-    FormerStrips, // Panel Former: a chained panel wider than every Extruder on the network makes is formed of equal strips (on) or waits for a wider one (off; StockTargets.cs)
+    AirGas, // a ship design's compartment wall (AirShell): its compartment's air, kg (-1: never set, full as built; not on the panel; ShipRooms.cs). Was FormerStrips (gone with the Panel Former's bin), kept in its slot: the enum is full
     AiCrew, // Flight Stabilizer: an AI crew flies and fights the craft from its seats (ShipAiMode; ConstructShipAi.cs)
     SubJobs, // Building Station: Auto, it takes other stations' sub-blueprint uses as sub-jobs; Off, it keeps to its player's builds (ConstructStationTree.cs)
     ShellWear0, ShellWear1, ShellWear2, ShellWear3, // Robot Shell: its works' wear, two bytes a setting (not on the panel; ShellWear.cs)
@@ -653,6 +653,18 @@ public static class ConstructConfig
         Finish(d, list, d.Name);
     }
 
+    /// <summary>
+    /// A design's compartment walls (DesignParts.Air.cs, ShipRooms.cs): hidden settings for its compartment's air (kg; -1 never set: full as
+    /// built) and the holes in it (m2), so they ride saves, blueprints and the CBody with the part.
+    /// </summary>
+    public static void ForAirShell(ConstructPartDef d)
+    {
+        var list = d.Config.Where(x => x.Id is not (CfgKey.AirGas or CfgKey.Hole)).ToList();
+        list.Add(new CConfigDef { Key = KeyName(CfgKey.AirGas), Id = CfgKey.AirGas, Type = CfgType.Number, Min = -1, Max = 1_000_000, Step = 0, Default = -1, Hidden = true, Label = "Air", Group = "Air", Tooltip = "Not on the panel." });
+        list.Add(new CConfigDef { Key = KeyName(CfgKey.Hole), Id = CfgKey.Hole, Type = CfgType.Number, Min = 0, Max = 100, Step = 0, Default = 0, Hidden = true, Label = "Holes", Group = "Air", Tooltip = "Not on the panel." });
+        Finish(d, list, d.Name);
+    }
+
     /// <summary>A wheel made at run time (a Wheel Former's): the same tyre settings as a part file's, with no file behind them.</summary>
     public static void ForWheel(ConstructPartDef d)
     {
@@ -891,11 +903,11 @@ public static class ConstructConfig
                 CfgKey.StoreKeep or CfgKey.StorePriority or CfgKey.StoreTakes => StockTargets.IsStore(d),
                 CfgKey.LiftMode or CfgKey.CarryHeight => d.Lifter != null, // (a Loader Arm: ConstructLifters.cs)
                 CfgKey.FeedPriority => d.IsCraftTerminal,
-                CfgKey.FormerStrips => false, // (gone with the Panel Former's bin: a panel is one blank; the key stays so later keys keep their numbers)
+                CfgKey.AirGas => d.AirShell, // (a design's compartment wall: its compartment's air, ShipRooms.cs)
                 CfgKey.Period or CfgKey.Duty => d.Logic == CLogic.Timer,
                 CfgKey.StartOn => d.Logic is CLogic.Timer or CLogic.Switch or CLogic.Toggle or CLogic.Cargo || d.IsSpawner,
                 CfgKey.SizeX or CfgKey.SizeY or CfgKey.SizeZ or CfgKey.AtX or CfgKey.AtY or CfgKey.AtZ => ConstructCargo.HasBox(d),
-                CfgKey.Hole => d.IsEnvelope,
+                CfgKey.Hole => d.IsEnvelope || d.AirShell, // (a design's compartment wall: the holes hits made in it, ShipRooms.cs)
                 CfgKey.Walls => d.IsVolumeStore,
                 CfgKey.Reverse => d.Surface is { Control: > 0 } || d.Rotor != null || d.ThrustGimbal > 0,
                 CfgKey.Trim => d.Surface is { Control: > 0 },

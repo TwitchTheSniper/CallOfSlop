@@ -801,6 +801,10 @@ public sealed partial class Game
             foreach (var c in Constructs.Bodies)
                 if (c.ThrusterCount > 0 && ConstructThrust.WriteShown(w, c))
                     Net.Broadcast(w.Span, PacketReliability.Unreliable); // (each jet's flame: a lost one is made good by the next that changes)
+        if (ServerTick % ShipRooms.SendTicks == 5)
+            foreach (var c in Constructs.Bodies)
+                if (c.RoomAir != null && ShipRooms.Write(w, c))
+                    Net.Broadcast(w.Span, PacketReliability.Unreliable); // (a lost one is made good within the refresh)
         if (ServerTick % ConstructFluid.SendEvery == 0)
         {
             int body = 0, tank = 0;

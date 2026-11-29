@@ -854,7 +854,10 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      sampled eye dropped the piece aft on a ship in orbit.
     // 500: the free placements go in the rider's frame as the hand drop does (Game.WriteRiderPose: body, segment, point): PlaceNew's
     //      point and normal, SpawnPlace's point and a free paste's pose (BuildAidOp.Select). The host's input sees the tick's poses.
-    public const ushort ProtocolVersion = 500;
+    // 503 (501 and 502 taken by branches in flight): pressurised rooms (ShipRooms.cs): CBodyKind.Air (u16 body, u8 n, u16 each compartment's
+    //      pressure in 1/40000 atm); design bodies get sliding leaves in every doorway the designer added and a door in each gangway and
+    //      ladder socket, so a design builds different elements on an older peer; CfgKey.AirGas takes the retired FormerStrips slot.
+    public const ushort ProtocolVersion = 503;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

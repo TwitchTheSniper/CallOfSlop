@@ -547,6 +547,7 @@ public sealed partial class ConstructPartDef
     public Vector3 SkinMin, SkinMax; // the "hull" shapes' bounds in the part's frame (Construct.ReachBounds)
     public bool ColliderBoxes; // "collider": "boxes": its hidden solid boxes collide whatever its shapes (ConstructHulls)
     public bool HasGlass; // a box of it is a see-through glass pane ("glass": true): it shatters into small debris when it breaks
+    public bool AirShell; // a ship design's compartment walls and floor (a room's shell, a passage's: DesignParts.Air.cs): holed by hits, its compartment's air kept in its settings (ShipRooms.cs)
     public CSocket[] Sockets = [];
     public byte Class; // its size class ("sizeClass"; ConstructParts.Small and up): what its sockets are unless one says otherwise
     public bool CentreOptOut; // "centreSockets": false: no centre sockets are added to it (WithCentreSockets)
@@ -929,7 +930,7 @@ public sealed partial class ConstructPartDef
     public byte Wear; // worn from the backpack ("wear"): PilotGear's bit
     public EvaPart Eva; // spacewalk gear ("eva"): a suit locker, an MMU dock or the MMU itself (GameSandboxEva.cs)
     public AirPart Air; // ship air ("air"): a Life Support Unit or an Oxygen Tank (ShipAir.cs)
-    public ushort AirHolds; // ...the oxygen it holds full, in person-minutes (kept in CPart.Rounds)
+    public ushort AirHolds; // ...the air it holds full, in units of ShipAir.Kg (kept in CPart.Rounds)
     public float LaunchSpeed, LaunchReach; // a launch rail's speed off it over the deck (0: its accel runs to the end of the rail), and how far past its ends an arrestor catches
     public float LaunchWidth, LaunchHeight, LaunchAccel, LaunchMaxMass = float.MaxValue; // a catapult or arrestor ("launch"): its zone over its top, m/s2, the heaviest body it takes
     public float JumpRange, JumpCharge, JumpEnergy; // a jump drive ("jump"): its reach (light-years), seconds to charge, kJ a tonne of ship a light-year

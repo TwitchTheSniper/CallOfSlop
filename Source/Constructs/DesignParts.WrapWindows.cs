@@ -22,13 +22,13 @@ public static partial class DesignParts
             var m = DesignScene.WrapMesh(d, w);
             if (m.Tris == 0)
                 continue;
-            var e = new Element { Id = $"ww{w.Id}", Kind = "piece", Name = "Wraparound window", Mesh = new LookBuilder() };
+            var e = new Element { Id = $"ww{w.Id}", Kind = "piece", Name = "Wraparound window", Mesh = new LookBuilder(), Glass = true };
             // (each face lit from outside the body's axis: the sill and header are seen from out and in)
             var middle = new Vector3((float)l.Ax, (float)l.Ay, float.NaN);
             for (var t = 0; t < m.Tris; t++)
                 e.Mesh.AddTri(m, t, Vector3.One, middle);
             e.Area = e.Mesh.Area;
-            e.Kg = e.Area * PieceKgPerM2;
+            e.Kg = e.Area * GlassKgPerM2; // (laminated glass and its frame: weaker than the hull round it, Karl 2026-11-29; machinery's 150 kg/m2 before)
             HullOf(e, m.P); // (its bounds; the hulls below stand for it)
             var hulls = new List<ConvexHull>();
             static Vector3 V(double[] p) => new((float)p[0], (float)p[1], (float)p[2]);

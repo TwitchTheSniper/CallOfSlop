@@ -76,6 +76,32 @@ public static partial class DesignParts
                 if (Shell(r) is var s and >= 0)
                     Weld(els, s, els.Count - 1);
         }
+        // The doorways the designer added itself (no door placed: Karl, 2026-11-29, pressurised rooms: "every automatic doorway gets a
+        // sliding door"), so every room can hold its own air: a leaf of the placed door's kind in each, sliding into the longer run of wall.
+        foreach (var w in check.Ways)
+        {
+            if (w.Kind != "door" || w.Door != 0 || w.Q is not { } q || d.RoomById(w.A) is not { } a || d.RoomById(w.B) is not { } b)
+                continue;
+            if (DesignScene.RoomDoorLeaf(d, q, a, b, out var across) is not { } leaf)
+            {
+                Console.WriteLine($"[design] \"{d.Name}\": the doorway between {DesignScene.Name(a)} and {DesignScene.Name(b)} is too small for a door leaf: it stays open");
+                continue;
+            }
+            var along = across == 0 ? Vector3.UnitZ : Vector3.UnitX;
+            var e = Leaf(AutoDoorId(a.Id, b.Id), $"Door ({DesignScene.Name(a)} to {DesignScene.Name(b)})", leaf, 0, leaf.Tris, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ);
+            // Into the wall on the side with more of it: the shared wall's ends (on plan), from the two rooms.
+            var ax = across == 0 ? 2 : 0;
+            double w0 = across == 0 ? Math.Max(a.Z0, b.Z0) : Math.Max(a.X0, b.X0), w1 = across == 0 ? Math.Min(a.Z1, b.Z1) : Math.Min(a.X1, b.X1);
+            double room0 = q[ax] - w0, room1 = w1 - q[ax];
+            var width = MathF.Abs(Vector3.Dot(e.BoxMax - e.BoxMin, along));
+            Slide(e, room1 >= room0 ? along : -along, DoorSeconds);
+            if (Math.Max(room0, room1) - width / 2 < width)
+                Console.WriteLine($"[design] \"{d.Name}\": the door between {DesignScene.Name(a)} and {DesignScene.Name(b)} slides {width:0.0} m into a wall {Math.Max(room0, room1) - width / 2:0.0} m long (its leaf shows past the wall's end)");
+            els.Add(e);
+            foreach (var r in new[] { a, b })
+                if (Shell(r) is var s and >= 0)
+                    Weld(els, s, els.Count - 1);
+        }
         // A docking collar's or a boarding hatch's way in through a room's floor: its own hole (not a riser's well or another socket's beside
         // it), which the walk would fall down, gets a cover. A boarding hatch's lid is down at the skin, a deck's height under the room's floor,
         // so its well stood open in the room (a shaft room 2 m across is all well: nobody crossed it); the cover is a lid lying flat across the
@@ -141,6 +167,11 @@ public static partial class DesignParts
     /// <summary>The leaves a piece's copy draws (<paramref name="m"/>, its mesh in the ship's frame), each made a door element welded to it.</summary>
     private static void PieceDoors(in PieceAt a, DesignMesh m)
     {
+        if (PieceKinds.Find(a.P.Kind) is { Socket: "gangway" or "ladder" } side)
+        {
+            SideDoor(a, side); // (pressurised rooms: a side door's opening gets a door; the designer draws it with none)
+            return;
+        }
         if (m.Leaves is not { Count: > 0 } leaves || PieceKinds.Find(a.P.Kind) is not { } kind)
             return;
         var (p, els) = (a.P, a.Els);
@@ -192,6 +223,27 @@ public static partial class DesignParts
                 Console.WriteLine($"[design] {p.Kind} draws {leaves.Count} door leaves but makes no doors of them yet (drawn as part of it)");
                 break;
         }
+    }
+
+    /// <summary>
+    /// A side door's leaf (a gangway's, a boarding ladder's: Karl, 2026-11-29, pressurised rooms): the designer draws their openings with no
+    /// door, so the room behind stood open to space. A plate across the opening a little inside the skin, sliding aside along the piece's
+    /// Z (along the ship) by its width. Made once a copy, by <see cref="PieceDoors"/>.
+    /// </summary>
+    private static void SideDoor(in PieceAt a, PieceKind kind)
+    {
+        if (kind.Opening is not { } o)
+            return;
+        var s = (double)a.P.Size;
+        var m = new DesignMesh();
+        m.Frame(a.W.O[0], a.W.O[1], a.W.O[2], a.W.X, a.W.Y, a.W.Z);
+        m.Box(-(o.Hx - 0.02) * s, -0.16, -(o.Hz - 0.02) * s, (o.Hx - 0.02) * s, -0.12, (o.Hz - 0.02) * s, PieceKinds.Armour);
+        if (m.Tris == 0)
+            return;
+        var e = Leaf($"{a.E.Id}.d0", $"{a.P.Kind} door", m, 0, m.Tris, a.X, a.Y, a.Z);
+        Slide(e, a.Z, HatchSeconds);
+        a.Els.Add(e);
+        Weld(a.Els, a.At, a.Els.Count - 1);
     }
 
     /// <summary>

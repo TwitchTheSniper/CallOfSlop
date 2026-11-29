@@ -43,12 +43,13 @@ public static partial class DesignParts
             for (var k = 0; k < sets.Count; k++)
             {
                 var m = sets[k].M;
-                var e = new Element { Id = sets.Count > 1 ? $"p{pi}.{k}" : $"p{pi}", Kind = "piece", Name = p.Kind, Mesh = new LookBuilder() };
+                var glass = PieceKinds.Find(p.Kind)?.Socket == "window"; // (a window socket: its glass shatters, pressurised rooms)
+                var e = new Element { Id = sets.Count > 1 ? $"p{pi}.{k}" : $"p{pi}", Kind = "piece", Name = p.Kind, Mesh = new LookBuilder(), Glass = glass };
                 for (var tr = 0; tr < m.Tris; tr++)
                     if (!InLeaf(m, tr))
                         e.Mesh.AddTri(m, tr, Vector3.One, new Vector3(float.NaN), m.IsGlow(tr));
                 e.Area = e.Mesh.Area;
-                e.Kg = e.Area * PieceKgPerM2;
+                e.Kg = e.Area * (glass ? GlassKgPerM2 : PieceKgPerM2);
                 HullOf(e, Unleaved(m));
                 if (armour is not null)
                     ArmourHulls(e, armour, flips[k]); // (its sockets' hulls: one over them all would fill the space under the plate)
@@ -75,6 +76,15 @@ public static partial class DesignParts
             yield return els.Count;
         }
         Flight(els);
+    }
+
+    /// <summary>A ship air part (ShipAir.cs) from its part file: what it holds and does, nothing else (no power: a design carries no plant yet).</summary>
+    private static ConstructPartDef AirStart(string part)
+    {
+        var d = ConstructParts.Need(part).ShallowCopy();
+        d.Panels = [];
+        d.PowerDraw = 0;
+        return d;
     }
 
     /// <summary>A stand-off armour plate's rams' sockets (DesignArmour.Solids): one convex hull each, in this copy's place (the plate is its own element: ArmourLeaf).</summary>
@@ -105,6 +115,12 @@ public static partial class DesignParts
         k.Piece("RCS quad", Rcs);
         k.Piece("Heavy RCS", Rcs);
         k.Piece(DesignSeats.Kind, Seat);
+        k.Piece("Life support unit", (in PieceAt a) => a.E.Fn = "air"); // (pressurised rooms: the designer's unit is the game's Life Support Unit, and its tanks Oxygen Tanks)
+        k.Piece("Oxygen tanks", (in PieceAt a) => a.E.Fn = "airtank");
+        k.Fn("air", _ => AirStart("Life Support Unit"));
+        k.Fn("airtank", _ => AirStart("Oxygen Tank"));
+        k.Piece("Suit locker", (in PieceAt a) => a.E.Fn = "suits"); // (a locker of space suits: F puts one on, filled from the ship's air)
+        k.Fn("suits", _ => AirStart("Space Suit Locker"));
         k.Fn("thrust", ThrustStart, ThrustFinish);
         k.Fn("seat", _ => SeatTemplate.ShallowCopy(), SeatFinish);
         k.Fn("flight", FlightStart);

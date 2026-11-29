@@ -413,8 +413,13 @@ public static class DesignHangar
                 {
                     entries.Add(lr.Id);
                     var kind = PieceKinds.Find(p.Kind)!;
+                    double[]? sockQ = null;
                     if (DesignScene.SocketDoor(d, p, kind, lr, mid) is { } way)
+                    {
                         c.Doors.Add(way);
+                        sockQ = way;
+                    }
+                    c.Ways.Add(new("socket", lr.Id, 0, sockQ, mid, DesignScene.SocketArea(p, kind), Piece: p.Id)); // (its bay door to outside: DesignParts.Air.cs)
                     var lb = DesignScene.Outer(d, lr);
                     double[] q = [Math.Clamp(mid[0], lb[0], lb[1]), Math.Clamp(mid[1], lb[2], lb[3]), Math.Clamp(mid[2], lb[4], lb[5])];
                     c.Links.Add((mid, q, true, 0, false, w.Y, "hangar"));

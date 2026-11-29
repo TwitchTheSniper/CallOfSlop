@@ -301,6 +301,8 @@ public static class ConstructDoors
         if (c.Parts[door].D.Door!.Gear != 0)
             return "landing gear: B in a seat of the craft lowers and raises it"; // (worked as one: a single foot raised would drop that corner)
         var open = !TargetOpen(c, door);
+        if (open && c.RoomAir != null && ShipRooms.Refuse(world, c, door) is { } held)
+            return held; // (against the pressure: cycling, or why not: ShipRooms.cs)
         Command(world, c, k, open);
         for (var l = 0; l < c.LinkCount; l++)
         {
@@ -435,6 +437,7 @@ public static class ConstructDoors
         if (MovingTo(c, dr.Part) == open)
             return;
         var f = OpenFraction(c, k, byTicks: true);
+        ShipRooms.Wake(c); // (air goes through it now)
         Start(c, k, open, f);
         p.Count = (ushort)Math.Max(1, (int)MathF.Round((open ? 1 - f : f) * p.D.Door!.Ticks));
         world.DoorEvents.Add((c.Id, dr.Part, (byte)(open ? 1 : 0))); // (one turned back is turned back on the clients too)

@@ -1058,6 +1058,8 @@ public sealed partial class ConstructWorld
             ConstructBreakUp.Hit(this, c, part, taken, DamageAt); // (a big body: where it was hurt weakens its structure there, ConstructBreakUp.cs)
         ConstructEngine.HealthChanging(c, part, p.Health - taken); // (a modular engine's cylinder starting to misfire)
         p.Health -= taken;
+        if (c.RoomAir != null)
+            ShipRooms.Hit(c, part, taken); // (a room's shell holed: ShipRooms.cs)
         if (!raw || p.Health <= 0)
             c.Wake(); // (a fire's damage moves nothing until the part goes: a wreck burning for minutes still sleeps, and costs no physics)
         if (p.Health > 0)
@@ -2283,7 +2285,7 @@ public sealed partial class ConstructWorld
     /// <summary>Creative (infinite parts): Recyclers work instantly and need no power. The game sets it from the map's rules.</summary>
     public bool CreativeRecycling;
     internal int _sealTicks;
-    private int _liftTicks;
+    private int _liftTicks, _roomTicks;
     internal int SealTick;
     private int _spillFxAt;
 
@@ -2489,6 +2491,8 @@ public sealed partial class ConstructWorld
         ConstructSeal.Step(this, query, ref _sealTicks, server: true);
         AllocProfile.Mark("machines: ConstructLift");
         ConstructLift.Step(this, query, ref _liftTicks); // (the gas in lift cells, burners, what wakes a craft asleep)
+        AllocProfile.Mark("machines: ShipRooms");
+        ShipRooms.Step(this, ref _roomTicks); // (a design's compartments: venting, life support, cycling doors)
         part.Dispose();
         part = Perf.Measure(PerfArea.PCargo);
         AllocProfile.Mark("after: LoadStep");

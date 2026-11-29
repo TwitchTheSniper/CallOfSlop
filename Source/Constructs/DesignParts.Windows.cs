@@ -19,11 +19,11 @@ public static partial class DesignParts
             var m = DesignScene.HullWindowMesh(d, w);
             if (m.Tris == 0)
                 continue;
-            var e = new Element { Id = $"w{w.Id}", Kind = "piece", Name = "Hull window", Mesh = new LookBuilder() };
+            var e = new Element { Id = $"w{w.Id}", Kind = "piece", Name = "Hull window", Mesh = new LookBuilder(), Glass = true };
             for (var t = 0; t < m.Tris; t++)
                 e.Mesh.AddTri(m, t, Vector3.One, new Vector3(float.NaN));
             e.Area = e.Mesh.Area;
-            e.Kg = e.Area * PieceKgPerM2;
+            e.Kg = e.Area * GlassKgPerM2; // (laminated glass and its frame: weaker than the hull round it, Karl 2026-11-29; machinery's 150 kg/m2 before)
             HullOf(e, m.P);
             var at = els.Count;
             els.Add(e);
