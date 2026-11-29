@@ -60,7 +60,7 @@ public sealed class AirLayout
             {
                 if (p.X < mn.X || p.Y < mn.Y || p.Z < mn.Z || p.X > mx.X || p.Y > mx.Y || p.Z > mx.Z)
                     continue;
-                if (ri >= 0 && D.Rooms[ri] is { ToHull: true } r && !D.Stacked && !InHullRoom(r, p))
+                if (ri >= 0 && !InHullRoom(ri, p))
                     continue;
                 best = k;
                 if (!Rooms[k].NoShell)
@@ -69,12 +69,51 @@ public sealed class AirLayout
         return best;
     }
 
-    /// <summary>A room out to the hull: <paramref name="p"/> within its walls at that height and place along it (DesignScene.Edges), not only its outer box.</summary>
-    private bool InHullRoom(Room r, Vector3 p)
+    /// <summary>A room out to the hull: <paramref name="p"/> within its walls at that height and place along it, not only its outer box
+    /// (DesignScene.Edges, sampled once when the layout is made: <see cref="Sample"/>; asked every tick for everyone aboard, so it allocates nothing).</summary>
+    private bool InHullRoom(int ri, Vector3 p)
     {
-        var dk = D.DeckOf(r);
-        var (l, rr) = DesignScene.Edges(D, r, p.Z, Math.Max(0.05, p.Y - dk.Floor));
-        return p.X >= l - 0.1 && p.X <= rr + 0.1;
+        if (ri >= HullEdges.Length || HullEdges[ri] is not { } t)
+            return true;
+        var i = Math.Clamp((int)((p.Z - t.Z0) / (t.Z1 - t.Z0) * EdgeAlong), 0, EdgeAlong - 1);
+        var j = Math.Clamp((int)((p.Y - t.Floor) / t.Height * EdgeUp), 0, EdgeUp - 1);
+        return p.X >= t.Lo[i * EdgeUp + j] - 0.15f && p.X <= t.Hi[i * EdgeUp + j] + 0.15f;
+    }
+
+    public const int EdgeAlong = 48, EdgeUp = 8;
+    public sealed record EdgeTable(float Z0, float Z1, float Floor, float Height, float[] Lo, float[] Hi);
+    /// <summary>Each room out to the hull's walls, sampled (null: a box room, or a stacked design's).</summary>
+    public EdgeTable?[] HullEdges = [];
+
+    /// <summary>Samples the walls of every room out to the hull (when the layout is made).</summary>
+    public void Sample()
+    {
+        HullEdges = new EdgeTable?[D.Rooms.Count];
+        if (D.Stacked)
+            return;
+        for (var ri = 0; ri < D.Rooms.Count; ri++)
+        {
+            var r = D.Rooms[ri];
+            if (!r.ToHull)
+                continue;
+            var dk = D.DeckOf(r);
+            var (lo, hi) = (new float[EdgeAlong * EdgeUp], new float[EdgeAlong * EdgeUp]);
+            for (var i = 0; i < EdgeAlong; i++)
+                for (var j = 0; j < EdgeUp; j++)
+                {
+                    // (the widest of the cell's corners and middle: a cell is in if any of it is)
+                    double l = double.MaxValue, rr = double.MinValue;
+                    foreach (var (fi, fj) in (ReadOnlySpan<(double, double)>)[(0, 0), (1, 0), (0, 1), (1, 1), (0.5, 0.5)])
+                    {
+                        var z = r.Z0 + (r.Z1 - r.Z0) * (i + fi) / EdgeAlong;
+                        var y = Math.Max(0.05, dk.Height * (j + fj) / EdgeUp);
+                        var (el, er) = DesignScene.Edges(D, r, z, y);
+                        (l, rr) = (Math.Min(l, el), Math.Max(rr, er));
+                    }
+                    (lo[i * EdgeUp + j], hi[i * EdgeUp + j]) = ((float)l, (float)rr);
+                }
+            HullEdges[ri] = new EdgeTable((float)r.Z0, (float)r.Z1, (float)dk.Floor, (float)dk.Height, lo, hi);
+        }
     }
 }
 
@@ -269,6 +308,7 @@ public static partial class DesignParts
                 L.Notes.Add($"{L.Rooms[k].Name} has no door out: it can't work as an airlock");
         }
         L.Leak = new float[L.Rooms.Length];
+        L.Sample();
         return L;
     }
 

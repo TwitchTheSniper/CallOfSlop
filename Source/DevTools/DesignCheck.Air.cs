@@ -153,6 +153,19 @@ public static partial class DesignCheck
             Console.WriteLine($"[air] a step of its rooms: {stepMs * 1000:0.0} us, {bytes} bytes allocated over 2000 steps");
             if (bytes > 0)
                 run.Fail("the rooms' step allocates");
+            // Who breathes where: asked every tick for everyone aboard, so it allocates nothing (rooms out to the hull included).
+            var spots = L.Rooms.Select(cp => c.Pos + Vector3.Transform(Floor(cp) + Vector3.UnitY, c.Rot)).ToArray();
+            foreach (var s in spots)
+                ShipRooms.Breathable(c, s);
+            var a0 = GC.GetAllocatedBytesForCurrentThread();
+            var inside = 0;
+            for (var k = 0; k < 1000; k++)
+                foreach (var s in spots)
+                    inside += ShipRooms.CompAt(c, s) >= 0 ? 1 : 0;
+            var breathBytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+            Console.WriteLine($"[air] where people breathe: {inside / 1000} of {spots.Length} rooms' floors are in their compartment, {breathBytes} bytes over {1000 * spots.Length} asks");
+            if (breathBytes > 0)
+                run.Fail("finding a person's compartment allocates");
             // The wire: what a client reads is what the server has.
             R.NetDirty = true;
             var pw = new PacketWriter(512);

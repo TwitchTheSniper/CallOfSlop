@@ -159,6 +159,8 @@ public sealed partial class Game
             if (Crew.Ships[k] is not { } s || Constructs.Get(s.Body) is not { RoomAir: not null } c)
                 continue;
             var air = ShipAir.AirBody(Constructs, c);
+            if (air == null && c.AirIdx.Length == 0)
+                continue; // (a ship with no Life Support Unit fitted at all: its crew come for it, suited; one whose unit is wrecked chokes)
             var works = air != null; // (AirBody: its unit works; the rooms keep their air with the stock gone)
             for (var i = 0; i < s.MemberCount; i++)
             {

@@ -1078,7 +1078,7 @@ public sealed class CrewNav
                         return WPhase[w] = 3; // (locked: no way through)
                     continue;
                 }
-                ConstructDoors.Use(world, c, part);
+                ConstructDoors.Use(world, c, part, mayForce: false); // (against the pressure it cycles, or waits: crew never force a door: ShipRooms.cs)
                 WDoor[w] = (short)part;
             }
         }

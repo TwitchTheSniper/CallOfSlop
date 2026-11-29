@@ -287,9 +287,9 @@ public static class ConstructDoors
 
     /// <summary>
     /// F on part <paramref name="part"/>: null when it isn't an event door's (the caller goes on), "" when it was worked,
-    /// else why not. A door part linked straight to another (a double door's leaves) works the other too.
+    /// else why not. <paramref name="mayForce"/> false: a crew member's, which never forces a door against the pressure (ShipRooms.Refuse). A door part linked straight to another (a double door's leaves) works the other too.
     /// </summary>
-    public static string? Use(ConstructWorld world, Construct c, int part)
+    public static string? Use(ConstructWorld world, Construct c, int part, bool mayForce = true)
     {
         if (c.DoorOf(part) is not (var k and >= 0))
             return null;
@@ -301,7 +301,7 @@ public static class ConstructDoors
         if (c.Parts[door].D.Door!.Gear != 0)
             return "landing gear: B in a seat of the craft lowers and raises it"; // (worked as one: a single foot raised would drop that corner)
         var open = !TargetOpen(c, door);
-        if (open && c.RoomAir != null && ShipRooms.Refuse(world, c, door) is { } held)
+        if (open && c.RoomAir != null && ShipRooms.Refuse(world, c, door, mayForce) is { } held)
             return held; // (against the pressure: cycling, or why not: ShipRooms.cs)
         Command(world, c, k, open);
         for (var l = 0; l < c.LinkCount; l++)

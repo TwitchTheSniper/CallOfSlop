@@ -432,7 +432,7 @@ public static class ShipRooms
     /// it cycles (the life support pumps one side to match, then opens it) or says why it can't; F again within <see cref="ForceMs"/>
     /// forces it (and the bulkheads leave it a while).
     /// </summary>
-    public static string? Refuse(ConstructWorld world, Construct c, int door)
+    public static string? Refuse(ConstructWorld world, Construct c, int door, bool mayForce = true)
     {
         if (c.RoomAir is not { } R)
             return null;
@@ -450,7 +450,7 @@ public static class ShipRooms
             var dp = MathF.Abs(ra - rb) / Rho0;
             if (dp < DoorAtm)
                 continue;
-            if (R.ForceWay == i && ms - R.ForceAt < ForceMs)
+            if (mayForce && R.ForceWay == i && ms - R.ForceAt < ForceMs)
             {
                 R.ForceWay = -1;
                 R.ForcedAt[i] = ms;
@@ -459,8 +459,9 @@ public static class ShipRooms
                 world.Events.Add($"construct {c.Id}: {w.Name} of {L.Rooms[w.A].Name} forced open across {dp:0.00} atm");
                 return null;
             }
-            (R.ForceWay, R.ForceAt) = (i, ms);
-            const string force = "; F again to force it";
+            if (mayForce)
+                (R.ForceWay, R.ForceAt) = (i, ms);
+            var force = mayForce ? "; F again to force it" : "";
             var here = $"{L.Rooms[w.A].Name} {ra / Rho0:0.00} atm, {(w.B < 0 ? "outside" : L.Rooms[w.B].Name)} {rb / Rho0:0.00}";
             if (R.Cycle == i)
                 return $"cycling ({here})" + force;
@@ -498,7 +499,7 @@ public static class ShipRooms
             return;
         var L = R.L;
         var w = L.Ways[R.Cycle];
-        if (!works || R.CycleComp >= L.Rooms.Length || Environment.TickCount64 > R.CycleUntil || R.CycleDoor >= c.PartCount)
+        if (!works || R.CycleComp >= L.Rooms.Length || Environment.TickCount64 > R.CycleUntil)
         {
             EndCycle(R);
             return;
@@ -518,10 +519,12 @@ public static class ShipRooms
             ShipAir.Fill(world, air!, (int)(-m / KgPerUnit)); // (pumped back into the stock)
         if (MathF.Abs(R.Gas[k] / V - R.CycleTo) / Rho0 < DoorAtm * 0.5f)
         {
-            var door = R.CycleDoor;
+            // Matched: the way's leaves open (by the way, whose parts Build maps again after a rebuild: never a part index kept from before).
+            var way = R.Cycle;
             EndCycle(R);
-            if (c.DoorOf(door) is var dk and >= 0 && !ConstructDoors.Locked(c, c.Doors[dk].Part))
-                ConstructDoors.Command(world, c, dk, true);
+            foreach (var part in (ReadOnlySpan<short>)[R.WayPart[way], R.WayPart2[way]])
+                if (part >= 0 && part < c.PartCount && c.DoorOf(part) is var dk and >= 0 && !ConstructDoors.Locked(c, c.Doors[dk].Part))
+                    ConstructDoors.Command(world, c, dk, true);
         }
     }
 
@@ -536,7 +539,7 @@ public static class ShipRooms
             var w = L.Ways[i];
             if (w.Kind != AirWayKind.Door || w.A != k && w.B != k || R.Open[i] <= 0 || ms - R.ForcedAt[i] < ForcedMs || i == R.Cycle)
                 continue;
-            foreach (var part in new[] { R.WayPart[i], R.WayPart2[i] })
+            foreach (var part in (ReadOnlySpan<short>)[R.WayPart[i], R.WayPart2[i]])
                 if (part >= 0 && !Gone(c, part) && c.DoorOf(part) is var dk and >= 0 && ConstructDoors.TargetOpen(c, c.Doors[dk].Part) && !ConstructDoors.Locked(c, c.Doors[dk].Part))
                 {
                     ConstructDoors.Command(world, c, dk, false);
