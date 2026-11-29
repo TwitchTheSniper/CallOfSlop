@@ -141,8 +141,8 @@ public static partial class ConstructBakeOven
     /// Orders of one queue rank (<see cref="WorkOrder.Rank"/>) keep that rank's place; within it the one whose part an unfitted step of
     /// the lowest <see cref="StationJob.StepRank"/> takes goes first, ties and parts no step takes keeping their order. The head stays:
     /// its kit may be under way, and so may the kits after it (started ahead at line stations and matched to the queue by place:
-    /// <see cref="KitAfter"/>, <c>NextKitFor</c>), so the orders that cover the kits really under way (<paramref name="under"/>, at least
-    /// the head's) keep their places too (merge review: a reorder across a started kit started it again and left the moved order's kit
+    /// <see cref="KitAfter"/>, <c>NextKitFor</c>), so the orders that cover the kits really under way (<paramref name="under"/>) and one more
+    /// keep their places too (merge review: a reorder across a started kit started it again and left the moved order's kit
     /// unbuilt). Within a rank a step's place in the blueprint breaks the tie, so a piece comes before the pieces that hang on it (Sean,
     /// 2026-11-29: Works II's kit station baked seven hull and keel kits before the Lower Deck Aft every one of them hangs on, the first
     /// five pinned at once by a fixed count of kits whether started or not, and the deck, baked at last, waited in its oven's tunnel
@@ -161,7 +161,7 @@ public static partial class ConstructBakeOven
             return;
         var n = Math.Min(q.Count, MaxNeedSort);
         var from = 0; // (the first order no kit under way can be matched to)
-        for (var kits = 0; from < n && kits < Math.Max(1, under); from++)
+        for (var kits = 0; from < n && kits < under + 1; from++) // (one past those under way: a kit between its bay and the bed for a tick stays matched, merge review)
             kits += Math.Max(1, q.Items[from].Left);
         if (n - from < 2)
             return;

@@ -162,13 +162,16 @@ public static partial class ConstructStation
     /// Does step <paramref name="s"/> lie within the footprint of its fitted parent, and that parent wholly under the covering step's bottom
     /// <paramref name="lo"/>? Zero Day Works II's frigate (Sean, 2026-11-29): a Leg Pod Strut XL from a starved press, inside its fitted Leg
     /// Pod Housing 2 m under the Lower Deck Aft (and the pod's canopy plate under it), held that deck, and every wall and hull piece hangs on
-    /// it. A chair on a lower deck is not such a step: its parent, the deck, reaches up past the next deck's bottom.
+    /// it. A step on a deck (a chair under the next deck) never is: a deck parent doesn't count, thin plate or baked kit.
     /// </summary>
     private static bool InFittedParent(StationJob j, ConstructBuild.Blueprint bp, int s, float lo)
     {
         var p = bp.Steps[s].On;
         if (p < 0 || p >= j.PartOf.Length || j.PartOf[p] < 0 || j.StepHi[p] > lo)
             return false;
+        if (j.StepKind[p] is var pk and >= 0 && pk < j.KindDef.Length && ConstructParts.Get(j.KindDef[pk]) is { } pd
+            && pd.Name.Contains("Deck", StringComparison.OrdinalIgnoreCase) && pd.Role is PartRole.Frame or PartRole.Panel)
+            return false; // (a deck or its plate: what stands on it is what the rule is for, a chair under the next deck; merge review)
         Vector4 e = j.StepFoot[s], pe = j.StepFoot[p];
         const float Tol = 0.05f;
         return e.X >= pe.X - Tol && e.Y >= pe.Y - Tol && e.Z <= pe.Z + Tol && e.W <= pe.W + Tol;
