@@ -102,7 +102,7 @@ public static class PieceWeapons
             k.Sponson ? "A gun sponson: an armoured tub bulged out of the side, a turntable on top. Fits an M weapon or smaller." :
             k.Ring ? $"A turret ring {2 * k.Half:0.#} m across, its trunk {-k.Base:0.#} m in. Fits {"SML"[k.Class - 1]} weapons or smaller." :
             $"An armoured hull plate {2 * k.Half:0.#} m square that a gun, launcher or turret ring goes through. Fits {"SML"[k.Class - 1]} weapons or smaller.",
-            m => DrawMount(m, k))),
+            m => DrawMount(m, k, k.Base))),
         new("Shell magazine", "Weapons", "skin", null, "", "A shell magazine inside the hull (the game's large one, 4 m): it feeds the mount it links to (or the nearest).", m =>
         {
             m.Box(-1.0, -2.6, -1.0, 1.0, -0.6, 1.0, Gun);
@@ -123,7 +123,7 @@ public static class PieceWeapons
     /// <summary>The cladding clearance round a mount (it cuts no hole: its plate or ring covers the skin).</summary>
     public static (double Hx, double Hz, bool Round)? Footprint(string name) => MountOf(name) is { } k ? (k.Half + 0.1, k.Half + 0.1, k.Ring) : null;
 
-    private static void DrawMount(DesignMesh m, Mount k)
+    private static void DrawMount(DesignMesh m, Mount k, double trunk)
     {
         var a = k.Half;
         if (k.Spinal)
@@ -144,14 +144,15 @@ public static class PieceWeapons
         }
         if (k.Bare)
         {
-            DrawBare(m, k);
+            DrawBare(m, k, trunk);
             return;
         }
         if (k.Ring)
         {
             m.Frustum(0, a, k.Top, a, 20, Armour);
             m.Frustum(k.Top, a * 0.92, k.Top + 0.04, a * 0.92, 20, Amber, cap0: false);
-            m.Frustum(k.Base, a * 0.62, 0, a * 0.62, 16, Gun, cap0: true, cap1: false); // the trunk through the skin
+            if (trunk < -0.005)
+                m.Frustum(trunk, a * 0.62, 0, a * 0.62, 16, Gun, cap0: true, cap1: false); // the trunk through the skin (short of a room in the way)
             return;
         }
         m.Box(-a, k.Base, -a, a, 0.04, a, Armour);                                           // the plate, through the skin
@@ -169,10 +170,11 @@ public static class PieceWeapons
     /// a gun's slew ring sits on, with its bolt circle, a dark centre bore, two feed and power couplings and a small status lamp on the lip,
     /// so it reads as a socket waiting for a gun. Each layer stands 3 to 5 mm over the one under it (no coplanar faces).
     /// </summary>
-    private static void DrawBare(DesignMesh m, Mount k)
+    private static void DrawBare(DesignMesh m, Mount k, double trunk)
     {
         var a = k.Half;
-        m.Frustum(k.Base, a * 0.62, 0, a * 0.62, 16, Gun, cap0: true, cap1: false);   // the trunk through the skin
+        if (trunk < -0.005)
+            m.Frustum(trunk, a * 0.62, 0, a * 0.62, 16, Gun, cap0: true, cap1: false); // the trunk through the skin (short of a room in the way)
         m.Frustum(0, a, 0.14, a * 0.94, 24, Armour);                                     // the collar, bevelled
         m.Frustum(0.14, a * 0.94, 0.145, a * 0.94, 24, Amber, cap0: false);               // its lip
         m.Frustum(0.145, a * 0.8, 0.149, a * 0.8, 24, Black, cap0: false);                // the well
@@ -189,10 +191,11 @@ public static class PieceWeapons
     }
 
     /// <summary>Draws a mount and its weapon. <paramref name="frame"/> sets the mesh's frame to a local origin and axes in the mount's
-    /// frame (the weapon on the sponson stands on its turntable, X up).</summary>
-    public static void Draw(DesignMesh m, Piece p, Mount k, Action<double[], double[], double[], double[]> frame)
+    /// frame (the weapon on the sponson stands on its turntable, X up). <paramref name="trunk"/>: how far down its trunk goes (k.Base, or less
+    /// where a room is in the way: DesignScene.TrunkDepth).</summary>
+    public static void Draw(DesignMesh m, Piece p, Mount k, double trunk, Action<double[], double[], double[], double[]> frame)
     {
-        DrawMount(m, k);
+        DrawMount(m, k, trunk);
         if (WeaponOf(p.Fit) is not { } w)
             return;
         if (k.Sponson)
@@ -219,14 +222,14 @@ public static class PieceWeapons
     /// splits the designer's own drawing (DesignParts.Systems.cs) and makes nothing of its own. A mirrored place draws with its winding turned
     /// back, as a mirrored mesh has it.
     /// </summary>
-    public static (DesignMesh Mount, DesignMesh? Weapon) Split(Piece p, DesignScene.Place w)
+    public static (DesignMesh Mount, DesignMesh? Weapon) Split(Piece p, DesignScene.Place w, double trunk = double.NaN)
     {
         var k = MountOf(p.Kind)!;
         var across = PieceKinds.Find(p.Kind)?.Footprint is not null ? p.Hole : 1;
         double[] ro = [w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess];
         var mount = new DesignMesh();
         mount.Frame(ro[0], ro[1], ro[2], w.X, w.Y, w.Z, p.Size, across);
-        DrawMount(mount, k);
+        DrawMount(mount, k, double.IsNaN(trunk) ? k.Base : trunk); // (its trunk as PieceMesh drew it: DesignScene.TrunkDepth)
         DesignMesh? weapon = null;
         if (WeaponOf(p.Fit) is { } wp)
         {

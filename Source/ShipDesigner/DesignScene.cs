@@ -1389,7 +1389,63 @@ public static partial class DesignScene
         return Math.Clamp((y - foot - HatchWellUnder) / (-w.Y[1] * p.Size), PieceKinds.HatchWellMin, PieceKinds.HatchWell);
     }
 
-    private const double HatchWellUnder = 0.004; // (the well's top under the floor it opens into: no face shared with it)
+    private const double HatchWellUnder = 0.004;
+
+    /// <summary>
+    /// How deep a weapon mount's trunk runs in from the skin, in the piece's units (Karl's cockpit-window Zero Day, 2026-11-29: the PDC
+    /// sockets' 0.6 m trunks stood 42 to 54 cm into Engineering, a room out to the hull, and a Turret ring M's into the Mess). It stops a
+    /// few mm short of the first room it would enter straight in from the skin (a room out to the hull from its <see cref="Edges"/>, 7 cm in
+    /// from the skin, behind its side panels), the shallowest of its mirrored and paired copies' (one mesh moved); its full depth with no room
+    /// in the way.
+    /// </summary>
+    public static double TrunkDepth(ShipDesign d, Piece p, Place w, double full)
+    {
+        if (d.Hull(p.Hull) is not { } h || d.Rooms.Count == 0)
+            return full;
+        double[] o = [w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess];
+        var reach = full * p.Size;
+        var flips = new List<Func<double, double>> { x => x };
+        var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+        if (p.Mirror)
+            flips.Add(x => 2 * cx - x);
+        if (p.Pair && h.Copies == 2)
+        {
+            flips.Add(x => -x);
+            if (p.Mirror)
+                flips.Add(x => -(2 * cx - x));
+        }
+        var boxes = new double[d.Rooms.Count][];
+        for (var i = 0; i < d.Rooms.Count; i++)
+            boxes[i] = Outer(d, d.Rooms[i]);
+        for (var t = 0.0; t < reach; t += 0.01)
+        {
+            double y = o[1] - w.Y[1] * t, z = o[2] - w.Y[2] * t;
+            foreach (var flip in flips)
+            {
+                var x = flip(o[0] - w.Y[0] * t);
+                for (var i = 0; i < d.Rooms.Count; i++)
+                    if (InRoom(d, d.Rooms[i], boxes[i], x, y, z))
+                        return Math.Max(0, t - TrunkShort) / p.Size;
+            }
+        }
+        return full;
+    }
+
+    private const double TrunkShort = 0.004; // (a trunk's end short of the room it would enter: no face shared with its wall)
+
+    /// <summary>Whether a point is in a room: its box, or for a room out to the hull on a deck along the length its floor to its ceiling,
+    /// its run and between its <see cref="Edges"/> there (its outer box takes in the skin's widest, wider than the skin low down).</summary>
+    private static bool InRoom(ShipDesign d, Room r, double[] b, double x, double y, double z)
+    {
+        if (x < b[0] || x > b[1] || y < b[2] || y > b[3] || z < b[4] || z > b[5])
+            return false;
+        if (!r.ToHull || d.Stacked)
+            return true;
+        var floor = d.DeckOf(r).Floor;
+        var (l, rr) = Edges(d, r, z, y - floor);
+        return x > l && x < rr;
+    }
+ // (the well's top under the floor it opens into: no face shared with it)
 
     /// <summary>Whether a room is in a hull body: the middle of its floor, or of the room, inside that body's skin.</summary>
     private static bool InBody(ShipDesign d, HullBody h, Room r)
@@ -1785,7 +1841,7 @@ public static partial class DesignScene
         {
             // A weapon mount and the weapon fitted to it, the weapon standing on the mount (Karl, 2026-11-26).
             double[] ro = [w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess];
-            PieceWeapons.Draw(m, p, mk, (lo, ax, ay, az) =>
+            PieceWeapons.Draw(m, p, mk, -TrunkDepth(d, p, w, -mk.Base), (lo, ax, ay, az) =>
             {
                 double[] L(double[] v) => [w.X[0] * v[0] + w.Y[0] * v[1] + w.Z[0] * v[2], w.X[1] * v[0] + w.Y[1] * v[1] + w.Z[1] * v[2], w.X[2] * v[0] + w.Y[2] * v[1] + w.Z[2] * v[2]];
                 var oo = L(lo);
