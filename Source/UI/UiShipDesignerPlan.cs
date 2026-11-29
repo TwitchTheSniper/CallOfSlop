@@ -258,9 +258,11 @@ public sealed partial class Ui
                     // The piece follows the pointer over the floor, kept where it was grabbed; off every room it stays where it was.
                     var p = PlanSnap(at - pd.Grab);
                     var room = PlanRoomAt(p);
+                    // (a Hull window goes on the outside wall nearest the pointer in the room under it, its glass on the hull: placeWindow)
+                    var win = Str(ById(Arr(S, "pieces"), pd.Id), "socket") == "window";
                     if (Found(room))
-                        DragCmd(new JsonObject { ["op"] = "moveInside", ["preview"] = true, ["light"] = true, ["id"] = pd.Id, ["room"] = I(room, "id"), ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z });
-                    _sdTip = Found(room) ? $"In {RoomName(room)}. R turns it 90 degrees (Shift+R 15)." : "Not over a room on this deck.";
+                        DragCmd(new JsonObject { ["op"] = win ? "placeWindow" : "moveInside", ["preview"] = true, ["light"] = true, ["id"] = pd.Id, ["room"] = I(room, "id"), ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z });
+                    _sdTip = !Found(room) ? "Not over a room on this deck." : win ? $"By {RoomName(room)}'s outside wall." : $"In {RoomName(room)}. R turns it 90 degrees (Shift+R 15).";
                 }
             }
             else
@@ -354,6 +356,11 @@ public sealed partial class Ui
                     _planDrag = (p.Id, at - new Vector3((float)o[0], (float)o[1], (float)o[2]), m, false);
                     _dragFirst = true;
                 }
+                else if (Found(pc) && Str(pc, "socket") == "window" && PlanFloorPoint(m) is not null)
+                {
+                    _planDrag = (p.Id, Vector3.Zero, m, false); // (a Hull window follows the pointer to the outside wall nearest it)
+                    _dragFirst = true;
+                }
                 return true;
             }
         if (_selKind != null)
@@ -414,6 +421,11 @@ public sealed partial class Ui
     private void PlanPaletteMove(float2 m)
     {
         var pd = _paletteDrag!;
+        if (pd.Kind is ShipDesigner.DesignWindowPieces.Kind or ShipDesigner.DesignWindowPieces.Interior)
+        {
+            PlanWindowMove(m, pd);
+            return;
+        }
         var at = PlanFloorPoint(m) is { } fp ? PlanSnap(fp) : (Vector3?)null;
         var room = at is { } a0 ? PlanRoomAt(a0) : default;
         if (at is not { } p || !Found(room))
@@ -439,6 +451,53 @@ public sealed partial class Ui
         }
         else
             DragCmd(new JsonObject { ["op"] = "moveInside", ["preview"] = true, ["light"] = true, ["id"] = pd.Id, ["room"] = I(room, "id"), ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z });
+    }
+
+    /// <summary>
+    /// A window from the palette dragged over the plan (Karl, 2026-11-29): a Hull window goes on the outside wall of the room under the
+    /// pointer nearest it, its glass on the hull straight out (placeWindow); an Interior window in the wall two rooms share nearest the
+    /// pointer (placeInteriorWindow). Each follows the pointer; where it can't go the tip says why, and let go there it is taken back.
+    /// </summary>
+    private void PlanWindowMove(float2 m, PaletteDrag pd)
+    {
+        if (PlanFloorPoint(m) is not { } p || !Has(S, "plan"))
+        {
+            pd.Off = true;
+            _sdTip = pd.Id != 0 ? "Release here to leave it off." : $"Drag the {pd.Kind} onto the plan.";
+            return;
+        }
+        var hull = pd.Kind == ShipDesigner.DesignWindowPieces.Kind;
+        var room = PlanRoomAt(p);
+        if (hull && !Found(room))
+        {
+            pd.Off = true;
+            _sdTip = "Over a room, by the outside wall the window goes on.";
+            return;
+        }
+        var op = new JsonObject
+        {
+            ["op"] = hull ? "placeWindow" : "placeInteriorWindow", ["preview"] = true, ["light"] = true, ["id"] = pd.Id,
+            ["deck"] = I(Get(S, "plan"), "deck"), ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z,
+        };
+        if (hull)
+            op["room"] = I(room, "id");
+        pd.Off = false;
+        pd.Door = !hull;
+        _sdTip = hull ? $"By {RoomName(room)}'s outside wall. Release to put it there." : "By a wall two rooms share. Release to put it there.";
+        if (pd.Id != 0)
+        {
+            DragCmd(op); // (a spot it can't go leaves it where it last went)
+            return;
+        }
+        var a = Cmd(op);
+        if (Str(a, "error").Length > 0)
+        {
+            _sdTip = Str(a, "error") + ".";
+            return; // (tried again as the pointer moves)
+        }
+        pd.Id = I(a, "id");
+        _dragFirst = false;
+        Select(hull ? "piece" : "door", pd.Id, false);
     }
 
     /// <summary>R turns the picked seat or interior piece a quarter (Shift+R: 15 degrees) about the floor's normal.</summary>

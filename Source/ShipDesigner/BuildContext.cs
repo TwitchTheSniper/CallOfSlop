@@ -48,10 +48,8 @@ public sealed class BuildContext
     internal readonly Dictionary<(int, int), (string Key, string Json)> Meshes = [];
     internal readonly Dictionary<string, (string Key, string Json)> Parts = [];
     internal (string Key, DesignScene.Check C)? Check;
-    internal readonly Dictionary<(int, double, double), (string Key, (double[] Pts, int Nu, int Nv, double Gap, bool Ok, double Len) L)> Laid = [];
     internal readonly Dictionary<int, (string Key, DesignScene.WrapLay L)> WrapLaid = [];
     internal long Made;
-    internal string? Frames;
 
     [ThreadStatic] private static BuildContext? _current;
 

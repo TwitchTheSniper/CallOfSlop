@@ -29,6 +29,12 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
   starts"). The frame fits itself to the skin: a sill straight in under the glass's foot, a header back along the body from its
   top (a roof over upright glass), cheeks at the ends; the skin between is cut away and the rooms' walls behind open (`WrapWays`).
   In the game it is one element (`DesignParts.WrapWindows.cs`) with thin hulls, so the cockpit stays open.
+- Windows are pieces (Karl 2026-11-29, `DesignWindowPieces.cs`), in the palette's Windows group: a **Hull window** (a skin socket with its
+  own width, height and shape, `glassW`, `glassH`, `shape`; its Size stays 1) and an **Interior window** (only a palette entry: it makes a
+  `RoomDoor` of kind Window between two rooms). Both are placed in the Plan view (`placeWindow`: on the outside wall nearest the pointer
+  of the room under it, its glass straight out on the skin, refused when another room stands between; `placeInteriorWindow`: in the
+  wall two rooms share nearest the pointer); a Hull window goes on in the Hull view too. The room-wall hull window (`HullWindow`) is gone,
+  with its ops and its game element; saved ones are dropped on load, and old "Window" pieces load as Hull windows at their old size.
 - `RoomKinds`: what a room is for. A Hold is a cargo hold; a Shaft joins the decks it overlaps.
 - `DesignScene`: the checks and the page's scene. Rooms must sit 6 cm inside the skin (MustFit's margin) and apart; rooms
   that share 0.9 m of wall get a door (with the Interior panel's door placement on Manual, only the doors the player places); each socket must be within its reach of a room of the kind it needs (a cargo hatch a
