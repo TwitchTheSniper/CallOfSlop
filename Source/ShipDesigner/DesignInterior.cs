@@ -5,13 +5,14 @@ public static partial class DesignScene
     /// <summary>The most triangles one room's interior cladding may add (solid and glow together); past it the rest is left bare.</summary>
     private const double HullSideOff = 0.08; // how much further off its skin's line a side out to the hull is clad (Side; 1.2 cm left the shell showing through the panels in jags on the sloped upper and lower walls, Karl 2026-11-27)
 
-    private const double WearDepth = 0.075; // how far a worn room's panels stand off its wall (the cavity the runs lie in), m
+    internal const double WearDepth = 0.075; // how far a worn room's panels stand off its wall (the cavity the runs lie in), m
     private const string WearBoard = "#5b6166", WearStud = "#8c9298"; // the cavity's insulation board and its galvanised studs
     private const string WearFoam = "#8b8668", WearDuct = "#a9aeb2"; // sprayed foam insulation, an air duct's galvanised sheet
     private static readonly string[] WearCables = ["#26282a", "#4a4e52", "#a3352a", "#c29a2e", "#33598a", "#7d8389", "#2f6a3c"];
     private static readonly string[] WearPipes = ["#6f7d5e", "#a0693e", "#9aa1a8", "#5a6e85"];
 
-    public const int MaxInteriorTris = 20000; // (9000 ran out on a long room out to the hull, its later posts and trim left bare: Karl, 2026-11-27)
+    public const int MaxInteriorTris = 20000;
+    private const int MaxWornTris = 32000, WearReserve = 6000; // (9000 ran out on a long room out to the hull, its later posts and trim left bare: Karl, 2026-11-27)
 
     /// <summary>
     /// A room's interior cladding (the user's corridor references, 2026-11-24): framed wall panels with seams, ribs ringing the room every
@@ -58,7 +59,11 @@ public static partial class DesignScene
         var glowCol = ind ? "#ffd890" : "#f4fbff";
         var offCol = "#6a7078";
         var mates = d.Rooms.Where(o => o != r && r.Group != 0 && o.Group == r.Group).Select(d.Box).ToList();
-        var budget = MaxInteriorTris;
+        // (a worn room's open cavities cost about 300 triangles each: its budget is larger, and the runs stop short of the last
+        // WearReserve so the ribs and trim drawn after the walls are never left bare)
+        var budget = r.Wear is "Worn" or "Wrecked" ? MaxWornTris : MaxInteriorTris;
+        // Its pieces (furnishings, seats), where they stand: no fallen panel is laid by them.
+        var piecesAt = r.Wear == "Wrecked" ? d.Pieces.Where(p => d.Hull(p.Hull) is not null && DesignSeats.RoomOf(d, p) == r).Select(p => Where(d.Hull(p.Hull)!, p).O).ToList() : [];
         // Its extensions, where its shell walls them (RoomShell: a room with a shell, not out to the hull).
         var exts = sd > 0 && !hull ? r.Exts : [];
         var vaulted = exts.Any(e => e.Side == "up");
@@ -317,6 +322,9 @@ public static partial class DesignScene
             else Flat(m, a0, a1, l0, l1, u0, u1, offCol);
         }
 
+        var wear = r.Wear == "Wrecked" ? 2 : r.Wear == "Worn" ? 1 : 0;
+        var dp = wear > 0 ? WearDepth : 0.0; // (a worn room's panels stand off the wall, the cavity behind them holding its runs)
+        var wallNo = 0;
         const double P = 0.003; // proud of the inside faces
         var FL = FloorTop(r) + 0.009; // the floor layer sits on the page's 8 cm floor marker (or the shell's floor), 9 mm proud of its top
         var spacing = Math.Clamp(r.RibSpacing, Room.RibSpacingMin, Room.RibSpacingMax);
@@ -327,7 +335,7 @@ public static partial class DesignScene
             for (var k = 1; k < n; k++)
                 ribs.Add(L0 + s * k);
         }
-        double ribW = ind ? 0.16 : 0.1, ribD = ind ? 0.14 : 0.06, ch = ind ? 0.3 : 0.22;
+        double ribW = ind ? 0.16 : 0.1, ribD = (ind ? 0.14 : 0.06) + (ind ? 0 : dp), ch = ind ? 0.3 : 0.22; // (a worn Clean room's ribs stand proud of its panels, as a whole one's do)
         double skirt = ind ? 0.18 : 0.12;
         // Out to the hull, what lies against a side keeps a centimetre more off it (the skin curves between the shell's samples).
         var hk = hull ? 0.01 : 0;
@@ -425,9 +433,6 @@ public static partial class DesignScene
             return o;
         }
 
-        var wear = r.Wear == "Wrecked" ? 2 : r.Wear == "Worn" ? 1 : 0;
-        var dp = wear > 0 ? WearDepth : 0.0; // (a worn room's panels stand off the wall, the cavity behind them holding its runs)
-        var wallNo = 0;
         // ---- walls: framed panels between the ribs, a kick plate, Industrial vents. surf: the wall's face (s, u, off) where it is not a
         // plane of the box (a side out to the hull); clip: how far across it reaches between two heights (an end out to the hull).
         void Wall(bool across, double at, double inward, double s0, double s1, List<(double S0, double S1, double H0, double H1)> extra,
@@ -544,6 +549,8 @@ public static partial class DesignScene
                 var foam = rr.NextDouble() < 0.45;
                 if (!WBox(m, sa, sb, P, P + 0.004, u0, u1, WearBoard))
                     return;
+                if (budget < WearReserve)
+                    return; // (the board only: the ribs and trim come first)
                 if (foam)
                 {
                     var fu = u0 + (u1 - u0) * (0.25 + 0.5 * rr.NextDouble());
@@ -649,7 +656,9 @@ public static partial class DesignScene
                     Cavity(sa, sb, u0, u1, rr);
                     Frames(wear > 1 ? 0.35 : 0.6);
                     // Wrecked: now and then the panel lies where it fell, leant against the wall at its foot.
-                    if (wear > 1 && rr.NextDouble() < 0.35 && !holes.Any(o => sb > o.S0 - 0.3 && sa < o.S1 + 0.3 && o.H0 < 1.2))
+                    var foot0 = Pt((sa + sb) / 2, 0.3, 0.3);
+                    if (wear > 1 && rr.NextDouble() < 0.35 && !holes.Any(o => sb > o.S0 - 0.3 && sa < o.S1 + 0.3 && o.H0 < 1.2)
+                        && !piecesAt.Any(q => Math.Abs(q[0] - foot0[0]) + Math.Abs(q[1] - foot0[1]) + Math.Abs(q[2] - foot0[2]) < 1.6))
                     {
                         double ph = Math.Min(u1 - u0, 1.05), foot = 0.22 + 0.12 * rr.NextDouble(), fb = FL + 0.012;
                         var top = fb + Math.Sqrt(Math.Max(0.01, ph * ph - foot * foot));
