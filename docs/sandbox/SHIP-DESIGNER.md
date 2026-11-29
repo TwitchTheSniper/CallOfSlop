@@ -177,7 +177,10 @@ is in `DesignParts.cs` (the bill of materials):
   lockers, consoles, galley, heads, med bay, workshop, armoury and the jump drive, each drawn fresh after the game part named in
   its description. They share the seat's socket and placing (`DesignSeats.PlaceOf`): a free-standing one stands on its room's
   floor at the point nearest the drop, a wall one backs onto the nearest wall, facing in. In the game each is solid structure
-  for now (no function yet). The checks warn when one is taller than its room or won't fit its floor. The Pieces palette is a
+  for now (no function yet), but the Life support unit, Oxygen tanks and Suit locker, which are the game's parts (2026-11-29).
+- **Pressurised rooms** (2026-11-29): each room, room group and passage holds its own air in game; every doorway gets a sliding
+  door there, gangway and ladder sockets get one too, and windows shatter. [PRESSURE.md](PRESSURE.md); check a design with
+  `--design-check NAME --air`. The checks warn when one is taller than its room or won't fit its floor. The Pieces palette is a
   gallery: Outside / Inside and per-category filters, a search, picture cards under category headings.
 - **Thrusters:** a drive pushes along its face's normal (`ThrustExhaust`, any direction, not only an axis), 3 MN for a Main
   drive and 0.8 MN for a Small one at size 1, by size squared. An RCS quad is four nozzle elements (two across, two along), 5 MN
