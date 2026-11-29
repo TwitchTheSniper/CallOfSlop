@@ -97,7 +97,7 @@ public sealed partial class Ui
         var b = Vector4.Transform(new Vector4(nx, ny, 1, 1), inv);
         var p0 = new Vector3(a.X, a.Y, a.Z) / a.W;
         var p1 = new Vector3(b.X, b.Y, b.Z) / b.W;
-        return (_camPos, Vector3.Normalize(p1 - p0));
+        return (Plan ? p0 : _camPos, Vector3.Normalize(p1 - p0)); // (Plan's camera is orthographic: each pixel's ray starts at its own point)
     }
 
     private float2? ToScreen(Vector3 p)
@@ -124,6 +124,8 @@ public sealed partial class Ui
         var aspect = MathF.Max(1, max.X - min.X) / MathF.Max(1, max.Y - min.Y);
         _sdView = Matrix4x4.CreateLookAt(_camPos, _camTarget, Vector3.UnitY);
         _sdProj = Matrix4x4.CreatePerspectiveFieldOfView(Fov, aspect, 0.1f, 2000f);
+        if (Plan)
+            PlanCamera(aspect);
         if (_sdFramePending && _sdLoaded)
         {
             _sdFramePending = false;
@@ -134,7 +136,13 @@ public sealed partial class Ui
 
         // The view toggles over the yard's corner.
         ImGui.SetCursorScreenPos(min + new float2(10 * _scale, 10 * _scale));
-        if (ImGui.Button("Frame ship##sdv"u8))
+        if (Plan)
+        {
+            // (Plan's own toggles are on the left: the 3D view's don't apply)
+            if (ImGui.Button("Fit the deck##sdv"u8))
+                FramePlan();
+        }
+        else if (ImGui.Button("Frame ship##sdv"u8))
             FrameShip();
         ImGui.SameLine();
         void Toggle(string label, ref bool v)
@@ -146,15 +154,19 @@ public sealed partial class Ui
             }
             ImGui.SameLine();
         }
-        Toggle("X-ray hull##sdv", ref _vXray);
-        Toggle("Rooms##sdv", ref _vRooms);
-        Toggle("Socket links##sdv", ref _vLinks);
-        Toggle("Person##sdv", ref _vPerson);
-        Toggle("Hull shown##sdv", ref _vHull);
-        Toggle("Parts shown##sdv", ref _vParts);
+        if (!Plan)
+        {
+            Toggle("X-ray hull##sdv", ref _vXray);
+            Toggle("Rooms##sdv", ref _vRooms);
+            Toggle("Socket links##sdv", ref _vLinks);
+            Toggle("Person##sdv", ref _vPerson);
+            Toggle("Hull shown##sdv", ref _vHull);
+            Toggle("Parts shown##sdv", ref _vParts);
+        }
         ImGui.NewLine();
 
         var dl = ImGui.GetWindowDrawList();
+        PlanLabels(dl);
         if (_sdTip.Length > 0)
         {
             var tp = new float2(min.X + 12 * _scale, max.Y - 30 * _scale);
@@ -182,7 +194,9 @@ public sealed partial class Ui
         var free = inYard && !ImGui.IsAnyItemHovered() && !ImGui.IsAnyItemActive();
         GizmoFrame(mouse, free);
         var wheel = SdWheelFrame(io, mouse); // (the quick wheel holds the mouse while open)
-        if (free && _gizmoAxis < 0 && !wheel)
+        if (Plan)
+            PlanMouse(io, mouse, free && !wheel);
+        else if (free && _gizmoAxis < 0 && !wheel)
         {
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && _paletteDrag == null)
             {
@@ -273,11 +287,13 @@ public sealed partial class Ui
             Keys(io);
 
         _sdView = Matrix4x4.CreateLookAt(_camPos, _camTarget, Vector3.UnitY);
+        if (Plan)
+            PlanCamera(MathF.Max(1, max.X - min.X) / MathF.Max(1, max.Y - min.Y));
         var objs = new List<DesignObj>(_sdObjs.Count + _sdPreview.Count + 8);
         objs.AddRange(_sdObjs);
         objs.AddRange(_sdPreview);
         objs.AddRange(GizmoObjs());
-        ShipYardFrame = new ShipDesignerFrame(min, max, objs, _sdView, _sdProj, _camPos);
+        ShipYardFrame = new ShipDesignerFrame(min, max, objs, _sdView, _sdProj, Plan ? PlanEye : _camPos);
         SdWheelDraw();
     }
 
@@ -1211,6 +1227,8 @@ public sealed partial class Ui
             _clip = (_selKind, _selId, false);
             Paste();
         }
+        else if (Plan && (P(ImGuiKey.PageUp) || P(ImGuiKey.PageDown)))
+            SetPlanDeck(NextDeck(P(ImGuiKey.PageUp) ? 1 : -1));
         else if (P(ImGuiKey.Delete) || P(ImGuiKey.Backspace))
         {
             var op = _selKind switch

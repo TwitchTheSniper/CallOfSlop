@@ -93,6 +93,8 @@ public sealed class DesignSession
         {
             // Room view in or out (no edit, no undo step): {op:"view", roomView:{room, connected}} or roomView null.
             _ctx.RoomView = o["roomView"] is JsonObject rv ? ((int?)rv["room"] ?? 0, (bool?)rv["connected"] ?? false) : null;
+            // Plan view (Karl, 2026-11-28): {op:"view", plan: deck} looks down on that deck; Room view and Plan view are one or the other.
+            _ctx.Plan = _ctx.RoomView is null && o["plan"] is JsonValue pv && pv.TryGetValue<int>(out var pd) ? pd : null;
             return Answer("");
         }
         var err = _ed.Apply(o.ToJsonString());

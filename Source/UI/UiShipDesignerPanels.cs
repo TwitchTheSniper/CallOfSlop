@@ -258,6 +258,8 @@ public sealed partial class Ui
             DesignThumbs.Want(); // (the piece pictures: made over the next frames, then kept)
             PieceGallery();
         }
+        else if (Plan)
+            PlanLeftPanel();
         else
         {
             var decks = Arr(S, "decks").ToList();
@@ -1716,7 +1718,7 @@ public sealed partial class Ui
             return;
         }
         H2("Selection");
-        Hint(_sdMode == "pieces" ? "Click a piece to pick it." : _sdMode == "interior" ? "Click a room to pick it." : "Click a hull body to pick it.");
+        Hint(_sdMode == "pieces" ? "Click a piece to pick it." : _sdMode == "interior" ? "Click a room to pick it." : _sdMode == "plan" ? "Click a room or a piece to pick it." : "Click a hull body to pick it.");
     }
 
     private void RoomInspector(JsonElement r, List<JsonElement> rooms)

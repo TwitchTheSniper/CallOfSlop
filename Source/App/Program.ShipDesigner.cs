@@ -31,7 +31,7 @@ public static unsafe partial class Program
                 _sdSteps.Enqueue(step);
     }
 
-    // --sd-do "wait N; mv X Y; dn; up; rdn; rup; mdn; mup; m4dn; m4up; wheel N; key NAME; ctrl NAME; cam X Y Z X Y Z; shot NAME; quit": the headless mouse and keys, a step a frame.
+    // --sd-do "wait N; mode NAME; deck N; mv X Y; dn; up; rdn; rup; mdn; mup; m4dn; m4up; wheel N; key NAME; ctrl NAME; cam X Y Z X Y Z; shot NAME; quit": the headless mouse and keys, a step a frame.
     private static readonly Queue<string> _sdSteps = new();
 
     /// <summary>A scripted Ship Designer run (--sd-shot or --sd-do): a tool run, no crash box (CrashLog.ShowDialog).</summary>
@@ -84,6 +84,8 @@ public static unsafe partial class Program
                 SaveScreenshot("sd_" + w[1]);
                 break;
             case "cmd": Ui.ShipDesignerTestCmd(step[4..]); break; // a designer command's JSON (no ';' in it)
+            case "mode": Ui.ShipDesignerMode(w[1]); break; // a tab: hull, pieces, interior, connectors, plan, slice
+            case "deck": Ui.ShipDesignerTestDeck((int)F(1)); break; // the deck shown (Interior, Plan), from 0
             case "room": Ui.ShipDesignerTestRoom(w.Length > 1 ? (int)F(1) : 0); break; // Room view on that room id (0: out)
             case "cam": Ui.ShipDesignerTestCam(new(F(1), F(2), F(3)), new(F(4), F(5), F(6))); break; // the view from X Y Z at X Y Z
             case "quit": QuitBecause("the Ship Designer tool run's quit step"); break;
