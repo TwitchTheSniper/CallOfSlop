@@ -49,6 +49,9 @@ public static partial class Program
         if ((bool?)spec["survival"] ?? true)
             script.Add("skip");
         script.Add("wait 120");
+        if (spec["setup"] is JsonArray setup)
+            foreach (var a in setup)
+                script.Add((string)a!); // (window-tool actions before the spots: tools/bench/fleet.json sets down its ships)
         foreach (var s in spec["spots"]!.AsArray())
         {
             var name = ((string?)s!["name"] ?? $"spot{names.Count + 1}").Replace(' ', '_').Replace(';', '_');

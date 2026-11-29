@@ -28,5 +28,8 @@ public static partial class Api
     public static string Save() => _s.Save();
 
     [JSExport]
+    public static string Handles(int room) => _s.Handles(room);
+
+    [JSExport]
     public static string Catalogue() => DesignSession.Catalogue();
 }

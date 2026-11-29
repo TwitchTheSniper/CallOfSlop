@@ -59,7 +59,7 @@ public sealed partial class Ui
         ["connectors"] = "Ladders and lifts between decks: pick a room and add one going down or up, or pick Ladder or Lift on the left and click a deck.",
         ["slice"] = "The skin cut into pieces the works can make. Drag a cut to move it; click a piece to see its size.",
         ["plan"] = "Looking down on a deck, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms. Click a room or a piece to pick it.",
-        ["interior"] = "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it.",
+        ["interior"] = "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
     };
 
     /// <summary>

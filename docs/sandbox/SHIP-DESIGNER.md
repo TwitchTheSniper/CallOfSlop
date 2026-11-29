@@ -34,6 +34,10 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
   that share 0.9 m of wall get a door (with the Interior panel's door placement on Manual, only the doors the player places); each socket must be within its reach of a room of the kind it needs (a cargo hatch a
   Hold, a boarding hatch a room on the lowest deck over it); every room must be reachable from a way aboard.
 - `DesignEditor`: every edit as a JSON command with undo (a drag's commands after its first merge into one step).
+- `DesignHandles` (Karl, 2026-11-28): a picked room's handles in the Interior tab, a block on each wall and its top (size it along
+  that axis, the far side kept) and two arrows on its top (move it across or along). Where they sit (`ForRoom`, the page's
+  `Api.Handles`) and what a drag does (`Drag`, the `dragRoom` op, from the room as it was grabbed) are shared; the page draws them
+  in `index.html`, the game in `UI/UiShipDesignerHandles.cs`. A run-on end has no handle. Another view of the rooms takes the same.
 - `DesignTemplates`: the New Horizon start (the Zero Day frigate's hull: its ten stations, two decks and a room plan in its rooms' widths), section shapes and
   bodies to add. Shapes are starts only: no ship kit, every point is the player's.
 
@@ -117,6 +121,12 @@ the three threads' contract: `/mnt/project-files/ship-slicer/CONTRACT.md` (proje
 A spawned design flies from its own helm on its own drives and RCS; nothing is turned into the shipped parts. All the mapping
 is in `DesignParts.cs` (the bill of materials):
 
+- **Fill a body with a room** (Karl, 2026-11-28; `DesignEditor.FillHull`, op `fillHull`): with a side pod or a nacelle picked as
+  the Interior tab's Body, "Fill with a ..." lays one room of the kind picked to draw on that body's deck (its first, or a new one):
+  out to the skin (ToHull), running on into the nose and stern, its ends brought in until no sample pokes out. The tickbox "Same in
+  its mirrored partner" does the same in the mirrored pair's other copy, or in a body of its own at -x (same y and z; its deck of
+  the same rank, or a new one level with ours). Refused on the main hull, where a room is already, or when the deck is taller than
+  the body (the Pod pair preset is 2 m inside: too low for a 2.2 m deck).
 - **Seats** (`DesignSeats.cs`): a Seat socket dropped on the skin by a room (or linked to one) stands on that room's floor,
   facing the bow (turned by Turn). Its role is Helm, Captain, Gunner, Engineer, Navigation, Sensors, Comms or Passenger; in the
   game it is a seat part on its own element, the Helm the drive seat, the others the cockpit stations' kinds where one
@@ -150,6 +160,12 @@ is in `DesignParts.cs` (the bill of materials):
   a quarter-second fade, its strips' glow follows it in the shader (each switch a glow group in the glow vertices' alpha, at most 62
   rooms; a stacked design's lights have no switches yet), and the baked light takes the room's lamps out or puts them back as a
   door's bake does (about 1 s on the cloud).
+- **Wear** (`DesignInterior.cs` `WornPanel`, Karl 2026-11-29): a room's interior cladding can be None, Worn or Wrecked (the Interior
+  panel). A worn room's wall panels stand `WearDepth` (7.5 cm) off the wall on studs, and that cavity carries the same runs the whole
+  wall long (a cable tray low, a pipe at waist height, a high bundle and an air duct), so every hole shows the same runs. Each panel
+  is seeded from the room's id, its seed and the wall: whole (grimed), gone (in Wrecked sometimes leant against the wall at its
+  foot), broken off part way up, or hanging off one fixing; never next to a door. It is drawn only: colliders come from the shell.
+  Room floors carry no raised boxes (Karl: random blocks), Industrial or not.
 - **Interior pieces** (`DesignFurnishings.cs`, 2026-11-27): reactors, batteries, life support, tanks, containers, bunks,
   lockers, consoles, galley, heads, med bay, workshop, armoury and the jump drive, each drawn fresh after the game part named in
   its description. They share the seat's socket and placing (`DesignSeats.PlaceOf`): a free-standing one stands on its room's

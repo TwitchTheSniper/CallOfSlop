@@ -370,6 +370,29 @@ public sealed partial class Ui
                 Hint("Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side).");
                 return;
             }
+            // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
+            var fillHulls = Arr(S, "hulls").ToList();
+            if (_deckBody != 0 && fillHulls.Count > 0 && _deckBody != I(fillHulls[0], "id") && ById(fillHulls, _deckBody) is var fb && Found(fb))
+            {
+                var fbName = Str(fb, "name");
+                H2($"Fill {fbName}");
+                if (ImGui.Button($"Fill with a {_roomKind}##sdfillhull"))
+                {
+                    var a = Cmd(new JsonObject { ["op"] = "fillHull", ["hull"] = _deckBody, ["deck"] = _sdDeck, ["kind"] = _roomKind, ["mirror"] = _fillMirror });
+                    if (Str(a, "error") is { Length: > 0 } e)
+                        Toast(e);
+                    else
+                    {
+                        var made = ById(Arr(S, "rooms"), I(a, "id"));
+                        if (Found(made))
+                            _sdDeck = I(made, "deck");
+                        Toast($"{fbName} filled with a {_roomKind}{(_fillMirror ? ", and its partner too" : "")}. Undo takes it back.", true);
+                        Rebuild();
+                    }
+                }
+                Checkbox("Same in its mirrored partner##sdfillmir", _fillMirror, v => _fillMirror = v);
+                Hint("One room on this body's deck (a new deck if it has none), out to the skin and on into its nose and stern. The partner is the mirrored pair's other side, or a body placed opposite. The room kind is the one picked to draw.");
+            }
             H2("Rooms");
             if (ImGui.Button("Fill unset rooms##sdfill"u8))
             {
@@ -475,6 +498,7 @@ public sealed partial class Ui
 
     private SdLink? _linking;
     private int _deckBody;
+    private bool _fillMirror = true; // the Fill body with a room tickbox (Karl, 2026-11-28)
 
     /// <summary>
     /// A cutout's sliders: how far the hull cladding keeps clear (reset: auto, from the plates' depth), the hole's size, and a window's
@@ -1529,13 +1553,15 @@ public sealed partial class Ui
             H2(Str(p, "kind"), B(p, "ok", true) ? "fits" : "see checks");
             Hint(Str(k, "desc"));
             var bay = Has(p, "bay"); // a hangar bay's size is its own width, height and depth (HangarControls), not the Size slider
-            if (!bay)
+            var plate = B(p, "armour"); // an armour plate has its own width, height and stand-off, and sits on struts, not in a recess
+            if (!bay && !plate)
                 Slider("Size", Math.Round(D(p, "size") * 100), 25, 400, 5, "%", v => Cmd(C("setPiece", ("id", pid), ("size", v / 100))), "pcs");
             HangarControls(p, pid);
             if (sock)
                 Slider("Cladding", Math.Round(D(p, "clad") * 100), 0, 200, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("clad", v / 100))), "pcc");
-            Slider("Recess", Math.Round(D(p, "recess") * 100), 0, 200, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("recess", v / 100))), "pcr");
-            if (D(p, "recess") > 0)
+            if (!plate)
+                Slider("Recess", Math.Round(D(p, "recess") * 100), 0, 200, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("recess", v / 100))), "pcr");
+            if (!plate && D(p, "recess") > 0)
             {
                 // Its recess's walls clad (DesignRecess, Karl 2026-11-27), in its hull's cladding colour unless unticked.
                 Checkbox("Clad the recess walls##sdprc" + pid, B(p, "recessClad", false), v => Cmd(C("setPiece", ("id", pid), ("recessClad", v))));
@@ -1986,6 +2012,14 @@ public sealed partial class Ui
                 if (OnButton($"{k}##sdis{k}", style == k))
                     SetI(new JsonObject { ["interior"] = k });
             }
+            ImGui.Text("Wear"u8);
+            var wear = Str(r, "wear", "None");
+            foreach (var k in new[] { "None", "Worn", "Wrecked" })
+            {
+                Row();
+                if (OnButton($"{k}##sdiw{k}", wear == k))
+                    SetI(new JsonObject { ["wear"] = k });
+            }
             Slider("Rib spacing", D(r, "ribSpacing", 2), 1, 4, 0.25, " m", v => SetI(new JsonObject { ["ribSpacing"] = v }), "rib", Dflt("room", "ribSpacing"));
             if (ResetAll("rrib", "Rib spacing back to its default"))
                 SetW(DfltOf("room", "ribSpacing"));
@@ -2000,7 +2034,7 @@ public sealed partial class Ui
             var lights = B(r, "lights", true);
             if (OnButton(lights ? "Lights on##sdli" : "Lights off##sdli", lights))
                 SetI(new JsonObject { ["lights"] = !lights });
-            Hint("Cladding on the room's inside: framed panels, ribs at the spacing, a kick plate, light strips on the ceiling and floor. Industrial adds vents and hazard trim. Doors stay clear.");
+            Hint("Cladding on the room's inside: framed panels, ribs at the spacing, a kick plate, light strips on the ceiling and floor. Industrial adds vents and hazard trim. Doors stay clear. Worn and Wrecked leave panels missing, broken or hanging, the cables and pipes behind them showing.");
         }
         H3("Mount a socket from this room");
         EndRow();

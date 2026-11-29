@@ -284,6 +284,10 @@ public sealed class Room
     // Its interior cladding (the user's corridor references, 2026-11-24): a style, the ribs' spacing, two colours and its lights.
     public static readonly string[] InteriorStyles = ["Off", "Clean", "Industrial"];
     public string Interior = "Off";
+    /// <summary>How run down its cladding is (Karl, 2026-11-28): Worn and Wrecked leave panels missing, broken or hanging off, the cables
+    /// and pipes in the cavity behind them showing (<see cref="DesignScene.RoomInterior"/>).</summary>
+    public static readonly string[] WearKinds = ["None", "Worn", "Wrecked"];
+    public string Wear = "None";
     public double RibSpacing = 2;
     public const double RibSpacingMin = 1, RibSpacingMax = 4;
     public string PanelColour = "#d9dee3";
@@ -317,7 +321,7 @@ public sealed class Room
         ["kind"] = Kind, ["label"] = Label, ["toHull"] = ToHull, ["runOn"] = RunOn, ["runAft"] = RunAft, ["height"] = ShipDesign.R(Height), ["below"] = ShipDesign.R(Below), ["group"] = Group,
         ["exts"] = new JsonArray([.. Exts.Select(e => (JsonNode)new JsonObject { ["side"] = e.Side, ["shape"] = e.Shape, ["depth"] = ShipDesign.R(e.Depth), ["width"] = ShipDesign.R(e.Width), ["t"] = ShipDesign.R(e.T) })]),
         ["wallThick"] = ShipDesign.R(WallThick),
-        ["interior"] = Interior, ["ribSpacing"] = ShipDesign.R(RibSpacing), ["panelColour"] = PanelColour, ["trimColour"] = TrimColour, ["lights"] = Lights, ["floor"] = Floor, ["wallStyle"] = WallStyle, ["wallColour"] = WallColour, ["seed"] = Seed,
+        ["interior"] = Interior, ["ribSpacing"] = ShipDesign.R(RibSpacing), ["panelColour"] = PanelColour, ["trimColour"] = TrimColour, ["lights"] = Lights, ["floor"] = Floor, ["wallStyle"] = WallStyle, ["wallColour"] = WallColour, ["seed"] = Seed, ["wear"] = Wear,
     };
 
     public static Room FromJson(JsonObject o, int id)
@@ -349,6 +353,7 @@ public sealed class Room
         r.WallStyle = WallStyles.FirstOrDefault(k => string.Equals(k, (string?)o["wallStyle"], StringComparison.OrdinalIgnoreCase)) ?? "Plain";
         r.WallColour = (string?)o["wallColour"] is { Length: > 0 } wc ? Colour(wc, "") : "";
         r.Seed = Math.Clamp((int?)o["seed"] ?? 0, 0, SeedMax);
+        r.Wear = WearKinds.FirstOrDefault(k => string.Equals(k, (string?)o["wear"], StringComparison.OrdinalIgnoreCase)) ?? "None";
         // A saved design that set its styles keeps them; only an older one with neither key takes the kind's.
         if (o["wallStyle"] is null && o["floor"] is null)
             r.KindDefaults();

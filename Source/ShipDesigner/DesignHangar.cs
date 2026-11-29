@@ -967,13 +967,31 @@ public static class DesignHangar
                 }
         });
         if (flush is not null)
+        {
+            // Its rams (Karl, 2026-11-28): stowed, they are in the well; shown open, from its corners at the room's floor down to the
+            // deck. The game draws them from the piston as it runs (ConstructRender, DesignParts.Systems.cs), so not when shut.
+            if (!shut)
+                for (var r = 0; r < 4; r++)
+                {
+                    var (rx, rz) = RamAt(p, r);
+                    m.Box(rx - 0.14, -LiftDeck - e, rz - 0.14, rx + 0.14, t * 0.5, rz + 0.14, PieceKinds.Pale);
+                    m.Box(rx - 0.09, t * 0.5, rz - 0.09, rx + 0.09, t, rz + 0.09, PieceKinds.Amber);
+                }
             return;
+        }
         foreach (var sx in new[] { -1, 1 })
             foreach (var sz in new[] { -1, 1 })
             {
                 double px = sx * (hx - 0.5), pz = sz * (hz - 0.5);
                 m.Box(px - 0.18, -1.0, pz - 0.18, px + 0.18, shut ? -LiftDeck - 0.05 : t * 0.5, pz + 0.18, PieceKinds.Pale);
             }
+    }
+
+    /// <summary>A lift platform's ram <paramref name="k"/> (0..3): across (X) and along (Z) from its middle, half a metre in from its deck's corner.</summary>
+    public static (double X, double Z) RamAt(Piece p, int k)
+    {
+        double hx = p.W / 2 * p.Hole, hz = p.L / 2 * p.Hole;
+        return (((k & 1) == 0 ? -1 : 1) * Math.Max(hx * 0.5, hx - 0.5), ((k & 2) == 0 ? -1 : 1) * Math.Max(hz * 0.5, hz - 0.5));
     }
 
     /// <summary>The most a flush lift platform's stowed deck rises over its skin to its room's floor (m).</summary>
