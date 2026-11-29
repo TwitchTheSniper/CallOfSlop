@@ -31,6 +31,14 @@ public static class ShipGravity
 
     public const float G = 9.81f;
 
+    /// <summary>
+    /// Felt pulls are in real m/s2 (1 g is <see cref="G"/>); the bubble's physics and the mover work in the game's own, where 1 g is
+    /// <see cref="World.Gravity"/> (18 m/s2). A bubble acceleration times this is felt; a felt one divided by it moves a rider.
+    /// (2026-11-29: unscaled, a person on the ground or in a parked car read 1.8 g, and under the felt rules a ship's 1 g burn
+    /// weighed a rider half the mover's 1 g.)
+    /// </summary>
+    public const float FeltPerMover = G / World.Gravity;
+
     /// <summary>Felt this much (g) or more, moving gets slower, down to <see cref="PinnedSpeed"/> of a walk at <see cref="PinG"/>.</summary>
     public const float SlowG = 1.5f;
 
@@ -102,7 +110,7 @@ public static class ShipGravity
         Vector3 raw;
         if (Mode == ShipGravityMode.Deck)
             raw = c.SpaceShip != 0 ? (ConstructFrames.SpaceTimeSpeed > 1 ? Vector3.Zero : -c.SpaceAccel) // (deck gravity: only the hull's change of motion, the deck stands in for the world's pull)
-                : c.CarriedBy != 0 ? c.Felt : -c.Accel;
+                : c.CarriedBy != 0 ? c.Felt : -c.Accel * FeltPerMover;
         else if (c.SpaceShip != 0)
             raw = ConstructFrames.SpaceTimeSpeed > 1 ? Vector3.Zero : -c.SpaceAccel; // (a ship on its flight is in free fall: only its drive is felt; at a raised time speed nothing)
         else if (c.CarriedBy != 0)
@@ -111,7 +119,7 @@ public static class ShipGravity
         {
             var pull = WorldPull(c.WorldCom);
             c.FeltSpace = pull.LengthSquared() < 0.25f; // (a bubble with no pull counts as space)
-            raw = pull - c.Accel; // (resting: the world's pull; falling freely: nothing)
+            raw = (pull - c.Accel) * FeltPerMover; // (resting: the world's pull; falling freely: nothing)
         }
         c.Felt += (raw - c.Felt) * MathF.Min(1f, World.TickDt / FilterSeconds);
     }
@@ -130,7 +138,7 @@ public static class ShipGravity
         if (ConstructGravity.Generators > 0 && ConstructGravity.GenAt(chest, 0) >= 0)
             return; // (a Gravity Generator's box: its own down, as before)
         var r = chest - body.WorldCom;
-        var felt = body.Felt - Vector3.Cross(body.AngVel, Vector3.Cross(body.AngVel, r)); // (a turning hull throws them outwards)
+        var felt = body.Felt - Vector3.Cross(body.AngVel, Vector3.Cross(body.AngVel, r)) * FeltPerMover; // (a turning hull throws them outwards)
         c.WorldFrame(s.RideSeg, out var q, out _);
         if (deck)
         {
@@ -185,9 +193,7 @@ public static class ShipGravity
             }
             return -Vector3.Normalize(s.RideUpW) * G; // (the deck's 1 g)
         }
-        // On the ground, the world's pull in felt terms: the mover's 1 g is World.Gravity (18 m/s2), not G, so a flat map at the
-        // host's 100% read 1.8 g, amber, past SlowG (2026-11-29). Scaled, it reads 1.0 g there and follows the setting and the map.
-        return s.Grounded ? WorldPull(s.Position) * (G / World.Gravity) : Vector3.Zero;
+        return s.Grounded ? WorldPull(s.Position) * FeltPerMover : Vector3.Zero; // (felt terms: 1.0 g on a flat map at the host's 100%)
     }
 
     /// <summary>A rider's step with the rule on: the pull along their down, the rest as a push, and how much they can still move.</summary>
@@ -202,6 +208,11 @@ public static class ShipGravity
             // pinned), never slides or lifts them (a turning or braking vehicle keeps its riders on their spots, as before).
             along = World.Gravity * World.GravityScale * l.Length() / G; // (the mover's deck gravity is 1 g: scaled by the g felt)
             push = Vector3.Zero;
+        }
+        else
+        {
+            along /= FeltPerMover; // (the mover's units: a felt 1 g is the mover's 1 g)
+            push /= FeltPerMover;
         }
         var g = l.Length() / G;
         if (g >= PinG)
