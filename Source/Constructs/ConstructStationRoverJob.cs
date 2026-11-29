@@ -27,9 +27,16 @@ public static partial class ConstructStation
     // ---- The build order (at the costing's end) ----------------------------------------------------------------------------
 
     /// <summary>
-    /// Each step's rank (the lab's rule, Sean 2026-11-24): every Keel piece 0; what lies wholly under the lowest deck's top 1; then 2 + its
-    /// deck's level x 2, + 1 for a fitting (not frame or panel), a piece's deck being the highest deck top at or under its foot. A step
-    /// goes no earlier than its parent's rank, unless it may go on before its parent (an early fit: ConstructStationEarlyFit.cs). Also the build's footprint in the bay (the rovers' keep-out ring).
+    /// A deck's floor lies at most this far over its bottom: a baked Zero Day deck kit carries its walls' and fittings' frame up 3.2 m, and
+    /// its top as the floor put every fitting on the lower deck under it (rank 1), ahead of the walls and hull pieces on that deck, so the
+    /// ovens baked Deck Hatches, lockers and doors stuck on press parts while the walls queued behind them (Sean, 2026-11-29: hull first).
+    /// </summary>
+    private const float DeckFloorMax = 0.5f;
+
+    /// <summary>
+    /// Each step's rank (the lab's rule, Sean 2026-11-24): every Keel piece 0; what lies wholly under the lowest deck's floor 1; then 2 + its
+    /// deck's level x 2, + 1 for a fitting (not frame or panel), a piece's deck being the highest deck floor at or under its foot (a
+    /// deck's floor: <see cref="DeckFloorMax"/>). A step goes no earlier than its parent's rank, unless it may go on before its parent (an early fit: ConstructStationEarlyFit.cs). Also the build's footprint in the bay (the rovers' keep-out ring).
     /// </summary>
     private static void BuildOrder(Construct c, int t, StationJob j)
     {
@@ -70,7 +77,7 @@ public static partial class ConstructStation
             klo = Vector2.Min(klo, new Vector2(m.X - e.X, m.Z - e.Z));
             khi = Vector2.Max(khi, new Vector2(m.X + e.X, m.Z + e.Z));
             if (d.Name.Contains("Deck", StringComparison.OrdinalIgnoreCase) && d.Role is PartRole.Frame or PartRole.Panel && e.X * e.Z >= 1f)
-                floors.Add(his[k]);
+                floors.Add(MathF.Min(his[k], los[k] + DeckFloorMax)); // (its floor: a baked deck kit stands its walls on it, 3.2 m on the Zero Day)
         }
         (j.KeepLo, j.KeepHi) = klo.X <= khi.X ? (klo, khi) : (Vector2.Zero, Vector2.Zero);
         (j.StepLo, j.StepHi) = (los, his);
@@ -139,6 +146,8 @@ public static partial class ConstructStation
                 continue;
             if (bp.Steps[s].On == k || HangsOn(bp, s, k))
                 continue; // (it hangs on this step: it can't go first, so it never holds this one back, or the two would wait for each other)
+            if (InFittedParent(j, bp, s, lo))
+                continue; // (it goes inside a fitted piece that lies wholly under this one: whatever way an arm reaches it there, this step doesn't close)
             if (j.StepKind[s] is var sk and >= 0 && sk < j.KindDef.Length && ConstructParts.Get(j.KindDef[sk]) is { } sd
                 && (BakedParts.IsBaked(sd) || sd.IsNamedRuntime && (sd.Name.StartsWith(HullLoft.CutPlatePrefix, StringComparison.Ordinal) || sd.Name.StartsWith(BakeKits.PlatePrefix, StringComparison.Ordinal))))
                 continue; // (a baked sub-assembly, or a deck's lone plate, is set in whole from above, no arm reaching in under: a ship slicer's deck piece under a skin band held the band on the oven's roll-out pad, so the deck it waited for could never roll out onto it, 2026-11-28)
@@ -147,6 +156,22 @@ public static partial class ConstructStation
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Does step <paramref name="s"/> lie within the footprint of its fitted parent, and that parent wholly under the covering step's bottom
+    /// <paramref name="lo"/>? Zero Day Works II's frigate (Sean, 2026-11-29): a Leg Pod Strut XL from a starved press, inside its fitted Leg
+    /// Pod Housing 2 m under the Lower Deck Aft (and the pod's canopy plate under it), held that deck, and every wall and hull piece hangs on
+    /// it. A chair on a lower deck is not such a step: its parent, the deck, reaches up past the next deck's bottom.
+    /// </summary>
+    private static bool InFittedParent(StationJob j, ConstructBuild.Blueprint bp, int s, float lo)
+    {
+        var p = bp.Steps[s].On;
+        if (p < 0 || p >= j.PartOf.Length || j.PartOf[p] < 0 || j.StepHi[p] > lo)
+            return false;
+        Vector4 e = j.StepFoot[s], pe = j.StepFoot[p];
+        const float Tol = 0.05f;
+        return e.X >= pe.X - Tol && e.Y >= pe.Y - Tol && e.Z <= pe.Z + Tol && e.W <= pe.W + Tol;
     }
 
     private static bool HangsOn(ConstructBuild.Blueprint bp, int s, int k)

@@ -141,10 +141,14 @@ public static partial class ConstructBakeOven
     /// Orders of one queue rank (<see cref="WorkOrder.Rank"/>) keep that rank's place; within it the one whose part an unfitted step of
     /// the lowest <see cref="StationJob.StepRank"/> takes goes first, ties and parts no step takes keeping their order. The head stays:
     /// its kit may be under way, and so may the kits after it (started ahead at line stations and matched to the queue by place:
-    /// <see cref="KitAfter"/>, <c>NextKitFor</c>), so the orders that cover the first <see cref="Pinned"/> kits keep their places too
-    /// (merge review: a reorder across a started kit started it again and left the moved order's kit unbuilt). Allocates nothing.
+    /// <see cref="KitAfter"/>, <c>NextKitFor</c>), so the orders that cover the kits really under way (<paramref name="under"/>, at least
+    /// the head's) keep their places too (merge review: a reorder across a started kit started it again and left the moved order's kit
+    /// unbuilt). Within a rank a step's place in the blueprint breaks the tie, so a piece comes before the pieces that hang on it (Sean,
+    /// 2026-11-29: Works II's kit station baked seven hull and keel kits before the Lower Deck Aft every one of them hangs on, the first
+    /// five pinned at once by a fixed count of kits whether started or not, and the deck, baked at last, waited in its oven's tunnel
+    /// behind a pad full of those hull pieces). Allocates nothing.
     /// </summary>
-    private static void ByNeed(ConstructWorld world, Construct c, int part)
+    private static void ByNeed(ConstructWorld world, Construct c, int part, int under)
     {
         if (c.Parts[part].Orders is not { Bill: false, Count: > 2 } q)
             return;
@@ -157,7 +161,7 @@ public static partial class ConstructBakeOven
             return;
         var n = Math.Min(q.Count, MaxNeedSort);
         var from = 0; // (the first order no kit under way can be matched to)
-        for (var kits = 0; from < n && kits < Pinned; from++)
+        for (var kits = 0; from < n && kits < Math.Max(1, under); from++)
             kits += Math.Max(1, q.Items[from].Left);
         if (n - from < 2)
             return;
@@ -187,15 +191,41 @@ public static partial class ConstructBakeOven
             world.OrdersChanged(c);
     }
 
-    /// <summary>The kits from the head on that may be under way and keep their orders' places: the bed's, one rolling to it and those started ahead.</summary>
-    private const int Pinned = ConstructStation.AheadKits + 2;
+    /// <summary>
+    /// The kits of oven <paramref name="part"/>'s queue under way (their orders keep their places): on its bed, carried or rolling to it, and
+    /// building or done at a station whose run ends on its bed, or at a crane-fed station on a kit of one of its first orders. Allocates nothing.
+    /// </summary>
+    private static int UnderWay(ConstructWorld world, Construct c, int part, ushort onWay, bool bedKit)
+    {
+        var under = RollsTo(world, c, part, onWay) + (onWay != 0 ? 1 : 0) + (bedKit ? 1 : 0);
+        var q = c.Parts[part].Orders;
+        for (var s = 0; s < c.PartCount; s++)
+        {
+            if (!c.DefOf(s).IsBuildStation || c.Parts[s].Broken || c.Parts[s].Station is not { } sj || !KitUnderWay(world, c, s, sj, onWay))
+                continue;
+            var rolls = ConstructRollOut.RunOut(c, s) is var run and >= 0 ? ConstructRollOut.OvenOf(c, run) : -1;
+            if (rolls == part)
+                under++;
+            else if (rolls < 0 && q != null)
+                for (var k = 0; k < Math.Min(q.Count, ConstructStation.AheadKits + 2); k++)
+                    if (BakeKits.OvenDef(q.Items[k]) is { } kd && (BakeKits.IsKitOf(sj.Name, kd) || BakeKits.PrintOfOrder(kd) is { } kp && kp.Name.Equals(sj.Name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        under++;
+                        break;
+                    }
+        }
+        return under;
+    }
 
     /// <summary>The orders after an oven's head that <see cref="ByNeed"/> sorts (a queue holds a few dozen at most).</summary>
     private const int MaxNeedSort = 64;
 
     private static int QueueRank(in WorkOrder o) => o.Rank == 0 ? 3 : o.Rank;
 
-    /// <summary>The lowest build rank of an unfitted step whose part is <paramref name="def"/> at these stations, or int.MaxValue. Allocates nothing.</summary>
+    /// <summary>
+    /// The lowest build rank of an unfitted step whose part is <paramref name="def"/> at these stations, then that step's place in its
+    /// blueprint (a parent's step comes before the steps on it), as one number; or int.MaxValue. Allocates nothing.
+    /// </summary>
     private static int NeedRank(Construct c, ReadOnlySpan<int> stations, ushort def)
     {
         var best = int.MaxValue;
@@ -203,11 +233,15 @@ public static partial class ConstructBakeOven
         {
             var j = c.Parts[s].Station!;
             for (var k = 0; k < j.PartOf.Length; k++)
-                if (j.PartOf[k] == -1 && j.StepRank[k] < best && j.StepKind[k] >= 0 && j.StepKind[k] < j.KindDef.Length && j.KindDef[j.StepKind[k]] == def)
-                    best = j.StepRank[k];
+                if (j.PartOf[k] == -1 && j.StepKind[k] >= 0 && j.StepKind[k] < j.KindDef.Length && j.KindDef[j.StepKind[k]] == def
+                    && Math.Min(j.StepRank[k], MaxNeedRank) * StepSpan + Math.Min(k, StepSpan - 1) is var key && key < best)
+                    best = key;
         }
         return best;
     }
+
+    private const int StepSpan = 1 << 20; // (a blueprint's steps, far past any)
+    private const int MaxNeedRank = 2000; // (ranks are a few dozen at most; int.MaxValue / StepSpan bounds it)
 
     /// <summary>The orders more a smaller oven holds before a bigger one that also fits takes the next.</summary>
     public const int SpillAt = 4;
@@ -459,7 +493,7 @@ public static partial class ConstructBakeOven
         }
         if (world.OvenLooks % KitEvery != part % KitEvery)
             return;
-        ByNeed(world, c, part);
+        ByNeed(world, c, part, UnderWay(world, c, part, onWay, bedKit));
         if (!WorkOrders.HeadOf(c.Parts[part], out var head) || BakeKits.OvenDef(head) is not { } d
             || BakeKits.PrintOfOrder(d) is not { } bp) // (the whole kit or a sub-kit's: its footprint picks the station; the split kit is chosen at the start, PrintFor)
             return;
