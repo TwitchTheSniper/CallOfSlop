@@ -76,7 +76,10 @@ public static partial class DesignScene
             var n = Axis(f.N);
             if (n == up)
                 continue;
-            double hx = f.Hx + WindowMargin, hz = f.Hz + WindowMargin;
+            // (a room out to the hull has its wall on the skin, right at the glass's reveal: cut 5 cm wider, the bare skin showed in a ring
+            // round the window; its wall now stops 5 mm over the reveal; 2026-11-29, --gaps on Karl's Zero Day bridge)
+            var margin = d.RoomById(w.Room) is { ToHull: true } ? -0.005 : WindowMargin;
+            double hx = f.Hx + margin, hz = f.Hz + margin;
             var foot = new double[3];
             for (var k = 0; k < 3; k++)
                 foot[k] = f.O[k] - f.V[k] * hz;
@@ -446,17 +449,33 @@ public static partial class DesignScene
     /// to the wall of the side room behind it, lining the gap, but never past it; a hand's depth in a room lined out to the hull (its wall is
     /// the skin); 1.4 where no side wall is behind it (a hatch through a deck: the hole in the floor).
     /// </summary>
-    public static double CargoWell(ShipDesign d, Piece p, PieceKind kind)
+    public static double CargoWell(ShipDesign d, Piece p, PieceKind kind) => CargoWellSlant(d, p, kind).Well;
+
+    /// <summary>
+    /// A cargo hatch's well (<see cref="CargoWell"/>, in its frame's units) and how its depth changes across the frame (per unit of the
+    /// frame's X and Z) so its inner end lies on the wall of the box room behind it: the well is tilted with the skin, so one depth for all
+    /// its sides left its upper side short of the wall and its lower one through it (2026-11-29, --gaps on New Horizon: the void behind the
+    /// hold's wall seen past the well's top). Flat (0, 0) out to the hull, or where its depth is clamped.
+    /// </summary>
+    public static (double Well, double Kx, double Kz) CargoWellSlant(ShipDesign d, Piece p, PieceKind kind)
     {
         const double flush = 0.15, alone = 1.4;
         if (d.Hull(p.Hull) is not { } h || kind.Opening is not { } op)
-            return alone;
+            return (alone, 0, 0);
         var (cs, inward) = PieceGlass(h, p, kind, 0, op.Hx, op.Hz);
         var (q, t, r) = PieceWindow(d, cs, inward);
         if (q is null || r is null)
-            return alone;
+            return (alone, 0, 0);
         var size = Math.Max(0.2, p.Size);
-        return r.ToHull ? flush : Math.Clamp(t / size, flush, Math.Max(flush, kind.Reach / size));
+        if (r.ToHull)
+            return (flush, 0, 0);
+        var well = Math.Clamp(t / size, flush, Math.Max(flush, kind.Reach / size));
+        var w = Where(h, p);
+        var f = (int)q[6];
+        if (Math.Abs(well - t / size) > 1e-6 || Math.Abs(w.Y[f]) < 0.2)
+            return (well, 0, 0);
+        // (a point x, z across the frame and its depth y in lies on the wall where its world f is the wall's: depth = well + (X[f] x + Z[f] z) / Y[f])
+        return (well, w.X[f] / w.Y[f], w.Z[f] / w.Y[f]);
     }
 
     /// <summary>

@@ -902,6 +902,16 @@ public static partial class DesignScene
 
     public static double DoorTop(double[] q) => q.Length > 4 ? q[4] : DoorTopDefault;
 
+    /// <summary>
+    /// How far over its foot a door's opening starts, up to which its wall stays: 0 for a door (cut from 0.3 m under its foot), a cargo
+    /// hatch's high in a sloping side the bottom of its opening there (its 7th number, which only a cargo hatch's door has, 0 when cut from the
+    /// floor; a window keeps its own form, <see cref="IsWindow"/>).
+    /// </summary>
+    public static double DoorSill(double[] q) => q.Length == 7 && !IsHole(q) ? q[6] : 0;
+
+    /// <summary>Where a door's cut starts, up from its foot: a sill's height, or 0.3 m under its foot (through the floor's edge).</summary>
+    static double CutFrom(double[] q) => DoorSill(q) > 0 ? DoorSill(q) : -0.3;
+
     public static bool IsHole(double[] q) => q.Length > 5 && q[5] > 0.5 && q[5] < 1.5; // (2: a window's opening, DesignWindows.cs)
 
     /// <summary>
@@ -1027,12 +1037,18 @@ public static partial class DesignScene
                 if (IsWindow(q))
                 {
                     // A window's opening: from its sill to its head, along its wall, any wall cell up to its reach along the wall's normal.
+                    // (only on its own wall: an end wall's cells out to the hull lie within its reach of a window near that end, and were cut too,
+                    // so the void behind the end wall showed through; 2026-11-29, --gaps on Karl's Zero Day bridge)
                     int wn = (int)q[6], wa = wn == ax ? al : ax;
-                    if (Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < half && rise > 0 && rise < DoorTop(q))
+                    if (Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < half && rise > 0 && rise < DoorTop(q) && p[wa] > lo[wa] && p[wa] < hi[wa])
                         return false;
                     continue;
                 }
-                if (Math.Abs(p[ax] - q[ax]) < half && Math.Abs(p[al] - q[al]) < half && (flat || rise > -0.3 && rise < DoorTop(q)))
+                // A room out to the hull: a door on its box's side (a cargo hatch's, SocketDoor) cuts its wall out on the skin, however far the
+                // sloping skin lies from the box (2026-11-29, --gaps on Karl's Zero Day: only cells within the door's half of the box's side were
+                // cut, so the skin behind the hatch's top stayed walled and its foot was bare).
+                var outSide = r.ToHull && !flat && q.Length == 7 && (Math.Abs(q[ax] - lo[ax]) < 0.01 && p[ax] < lo[ax] - 0.01 || Math.Abs(q[ax] - hi[ax]) < 0.01 && p[ax] > hi[ax] + 0.01);
+                if ((outSide || Math.Abs(p[ax] - q[ax]) < half) && Math.Abs(p[al] - q[al]) < half && (flat || rise > CutFrom(q) && rise < DoorTop(q)))
                     return false;
             }
             return true;
@@ -1051,8 +1067,8 @@ public static partial class DesignScene
                 {
                     if (IsHole(q)) { }
                     else if (IsWindow(q)) { e.Add(q[up]); e.Add(d.Stacked ? q[up] - DoorTop(q) : q[up] + DoorTop(q)); }
-                    else if (d.Stacked) { e.Add(q[up] - DoorTop(q)); e.Add(q[up] + 0.3); }
-                    else { e.Add(q[up] - 0.3); e.Add(q[up] + DoorTop(q)); }
+                    else if (d.Stacked) { e.Add(q[up] - DoorTop(q)); e.Add(q[up] - CutFrom(q)); }
+                    else { e.Add(q[up] + CutFrom(q)); e.Add(q[up] + DoorTop(q)); }
                 }
                 else if (!IsWindow(q) || (int)q[6] != k) { e.Add(q[k] - DoorHalf(q)); e.Add(q[k] + DoorHalf(q)); }
             foreach (var x in exts)
@@ -1475,7 +1491,7 @@ public static partial class DesignScene
             else if (!IsHole(q) && Math.Abs(plane - q[n]) < 0.55 && Math.Abs(q[up] - fl) < DoorLevel)
             {
                 var hc = sg * (q[up] - fl);
-                o.Add((q[w] - DoorHalf(q), q[w] + DoorHalf(q), hc - 0.3, hc + DoorTop(q)));
+                o.Add((q[w] - DoorHalf(q), q[w] + DoorHalf(q), hc + CutFrom(q), hc + DoorTop(q)));
             }
         return o;
     }
@@ -1895,7 +1911,7 @@ public static partial class DesignScene
                         us.Add(e);
             }
             else if (Math.Abs(fu) < 0.05 && !IsHole(q))
-                foreach (var e in new[] { fu + DoorTop(q) })
+                foreach (var e in new[] { fu + DoorSill(q), fu + DoorTop(q) })
                     if (e > 0.002 && e < hgt - 0.002)
                         us.Add(e);
         }

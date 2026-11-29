@@ -183,10 +183,13 @@ public static class PieceKinds
     /// room, Karl 2026-11-27), its two leaves in the well's mouth, as deep as the well lets them (0 and 1: doors in the game, hinged at
     /// their outer edges).
     /// </summary>
-    public static void CargoHatch(DesignMesh m, double well)
+    public static void CargoHatch(DesignMesh m, double well, double kx = 0, double kz = 0)
     {
         well = Math.Max(well, 0.15);
-        var lf = Math.Min(0.48, well - 0.12);
+        // (its depth at x, z across: on a slant to meet a wall the skin's slope tilts it against, DesignScene.CargoWellSlant)
+        double Deep(double x, double z) => Math.Max(0.15, well + kx * x + kz * z);
+        var shallow = Math.Min(Math.Min(Deep(-1.5, -1.5), Deep(1.5, -1.5)), Math.Min(Deep(1.5, 1.5), Deep(-1.5, 1.5)));
+        var lf = Math.Min(0.48, shallow - 0.12);
         // Its frame round the 3 m opening (Karl, 2026-11-27: this was one plate over the whole hatch, a dark panel shut across it in the game).
         const double f = 1.504; // (4 mm back from the well's faces: no coplanar faces)
         m.Box(-1.8, 0, -1.8, 1.8, 0.15, -f, Armour);
@@ -203,7 +206,34 @@ public static class PieceKinds
         m.Leaf(1, () => m.Box(0.004, -lf - 0.07, -1.5, 1.5, -lf, 1.5, Gun));
         m.Box(-1.8, 0.15, 1.6, 1.8, 0.2, 1.8, Amber);
         m.Box(-1.8, 0.15, -1.8, 1.8, 0.2, -1.6, Amber);
-        Well(m, 1.5, 1.5, well);
+        if (kx == 0 && kz == 0)
+            Well(m, 1.5, 1.5, well);
+        else
+        {
+            const double hx = 1.5, hz = 1.5;
+            SlantBox(m, -hx - 0.06, hx + 0.06, -hz - 0.06, -hz, Deep, Gun);
+            SlantBox(m, -hx - 0.06, hx + 0.06, hz, hz + 0.06, Deep, Gun);
+            SlantBox(m, -hx - 0.06, -hx, -hz, hz, Deep, Gun);
+            SlantBox(m, hx, hx + 0.06, -hz, hz, Deep, Gun);
+        }
+    }
+
+    /// <summary>A box from y = 0.02 down to y = -deep(x, z) at each of its four corners (a well's side cut on a slant), shaded as Box is.</summary>
+    private static void SlantBox(DesignMesh m, double x0, double x1, double z0, double z1, Func<double, double, double> deep, string colour)
+    {
+        var c = DesignMesh.Hex(colour);
+        var v = new (double, double, double)[8];
+        for (var i = 0; i < 8; i++)
+        {
+            double x = (i & 1) == 0 ? x0 : x1, z = (i & 4) == 0 ? z0 : z1;
+            v[i] = (x, (i & 2) == 0 ? -deep(x, z) : 0.02, z);
+        }
+        m.Quad(v[0], v[2], v[3], v[1], DesignMesh.Tone(c, 0.8)); // -z
+        m.Quad(v[4], v[5], v[7], v[6], DesignMesh.Tone(c, 0.95)); // +z
+        m.Quad(v[0], v[4], v[6], v[2], DesignMesh.Tone(c, 0.85)); // -x
+        m.Quad(v[1], v[3], v[7], v[5], DesignMesh.Tone(c, 0.9)); // +x
+        m.Quad(v[0], v[1], v[5], v[4], DesignMesh.Tone(c, 0.7)); // -y
+        m.Quad(v[2], v[6], v[7], v[3], c); // +y
     }
 
     private static void Well(DesignMesh m, double hx, double hz, double depth)
