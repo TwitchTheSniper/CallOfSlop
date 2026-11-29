@@ -940,6 +940,15 @@ public sealed class DesignEditor
                 if (o["deck"] is not null && I(o, "deck") >= 0 && I(o, "deck") < d.Decks.Count) r.Deck = I(o, "deck");
                 return "";
             }
+            case "dragRoom":
+            {
+                // A room's handle dragged (DesignHandles.cs): the room as it was when grabbed, the handle and how far along it.
+                Rm();
+                var f = DesignHandles.Drag(Str(o, "handle"), D(o, "d"), D(o, "x0"), D(o, "x1"), D(o, "z0"), D(o, "z1"), D(o, "height"));
+                f["op"] = "setRoom";
+                f["id"] = I(o, "id");
+                return Run(f);
+            }
             case "mergeRoom":
             {
                 // Two rooms made one (Karl, 2026-11-24): when together they make a rectangle, one box; otherwise one group

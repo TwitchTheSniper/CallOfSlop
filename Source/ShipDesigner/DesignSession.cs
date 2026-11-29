@@ -38,6 +38,9 @@ public sealed class DesignSession
         set => (_ctx.Deltas, _ctx.Sent) = (value, []);
     }
 
+    /// <summary>A room's drag handles as JSON (DesignHandles.cs); the page draws and grabs them, the game reads them from <see cref="Design"/>.</summary>
+    public string Handles(int room) => DesignHandles.Json(_ed.Design, room);
+
     /// <summary>The scene with every mesh whole (the page lacked a key it was sent as a key alone).</summary>
     public string Full()
     {
