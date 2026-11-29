@@ -40,6 +40,9 @@ public static class CrewFleetCheck
         _fleetFar = float.TryParse(Arg("--fleet-far"), out var ff) ? ff : 0;
         if (args.Contains("--no-cruise", StringComparer.OrdinalIgnoreCase))
             ConstructCruise.On = false; // (far NPC ships step on the far LOD as before: to compare, ConstructCruise.cs)
+        if (args.Contains("--no-doze", StringComparer.OrdinalIgnoreCase))
+            ConstructCruise.NearRange = 0; // (NPC ships near the person never doze: to compare, ConstructCruise.cs)
+        _fleetHold = args.Contains("--fleet-hold", StringComparer.OrdinalIgnoreCase);
         if (which.Equals("scale", StringComparison.OrdinalIgnoreCase))
             ok &= Scale(int.TryParse(Arg("--fleet-scale"), out var n) ? n : 1000, int.TryParse(Arg("--fleet-awake"), out var k) ? k : 64,
                 int.TryParse(Arg("--group-size"), out var gs) ? Math.Clamp(gs, 1, CrewGroup.MaxShips) : CrewGroup.MaxShips, Arg("--crew-scale-ship") ?? "Small Helicopter",
@@ -47,6 +50,9 @@ public static class CrewFleetCheck
         Console.WriteLine($"fleet: {(ok ? "OK" : "FAILED")}");
         return ok ? 0 : 1;
     }
+
+    /// <summary><c>--fleet-hold</c>: the scale check's awake groups get no GoTo (their ships hold where they are: a doze near the person, ConstructCruise.NearRange).</summary>
+    private static bool _fleetHold;
 
     /// <summary><c>--fleet-far M</c>: the scale check's awake ships M metres from the person, sent on 3 km legs (far ships cruising: ConstructCruise.cs).</summary>
     private static float _fleetFar;
@@ -470,11 +476,11 @@ public static class CrewFleetCheck
         }
         var buildS = (System.Diagnostics.Stopwatch.GetTimestamp() - build0) / (double)System.Diagnostics.Stopwatch.Frequency;
         for (var i = 0; i < bodies.Count; i += groupSize)
-            Group(crew, w, GroupTask.Patrol, bodies.Skip(i).Take(groupSize), "scale");
+            Group(crew, w, _fleetHold ? GroupTask.Defend : GroupTask.Patrol, bodies.Skip(i).Take(groupSize), "scale"); // (holding: a guard where they are)
         crew.Events.Clear();
         Console.WriteLine($"fleet scale: {n} {bp.Name} ({bodies[0].PartCount} parts each) built in {buildS:0} s, {crew.Fleet.Live} groups of up to {groupSize}, {awake} near the person; driver cap {CrewWorld.DriverCap}");
         // Each awake group goes somewhere: the admirals' orders drive their ships.
-        for (var g = 0; g < CrewFleet.MaxGroups; g++)
+        for (var g = 0; g < CrewFleet.MaxGroups && !_fleetHold; g++)
             if (crew.Fleet.Of(g) is { } grp && w.Get(grp.Flagship) is { } f && (f.WorldCom - new Vector3(_fleetFar, 0, 0)).Length() < 4000)
                 crew.Fleet.Command(g, OrderKind.GoTo, f.WorldCom + new Vector3(0, 80, _fleetFar > 0 ? -3000 : -800));
         var people = new[] { Vector3.Zero };

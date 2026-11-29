@@ -328,8 +328,12 @@ turned with it, so a level flight stays level and a hover stays put; its spin is
 - **Ends sooner** when it is hit (and none for 15 s after: `CruiseHit`, `HitQuiet`), its crew sees a contact, its orders or
   autopilot settings change (`SteerKey`: a Land, a new waypoint or order), it is changed, held, coupled or carried, a person
   comes within 1,400 m, its fuel would run out, anything could meet it, or the physics' list takes it (an active body near).
-- **What still runs.** Logic, power, the autopilot and the crew run as a far body's do; the fuel and charge its physics would
-  have burned are measured before a spell (by rate) and taken each second of it (`Settle`), less what its logic burned meanwhile.
+- **What stops.** Since 2026-11-29 a spell of an NPC crew's ship with nothing aboard that runs by itself (`ConstructCruise.Near`,
+  far or near people) is a doze (`Construct.CruiseDoze`): no logic, power or guns (`ConstructFar.LogicDue`, `ConstructWeapons.Step`);
+  its crew and admirals go on. Its fuel and charge are measured before a spell (by rate, a charging ship's gain too) and settled
+  each second of it (`Settle`), and its guns' cooling and reloads go on by the ticks it dozed (`ConstructWeapons.Slept`: a reload
+  due meanwhile loads on its first awake tick). Any other cruising ship's logic and power run on as a far body's do, and the fuel
+  and charge its physics would have burned are taken, less what they burned meanwhile.
 - **Ticks line up.** A far NPC body goes on right after the tick its far step covers ends and comes off on the tick before
   its next far step (`ConstructFar.Tick`), so no tick of its motion is stepped twice or skipped; a ship the physics steps
   every tick goes on and off on any tick. Nothing changes on the wire or in a save.
@@ -344,6 +348,40 @@ turned with it, so a level flight stays level and a hover stays put; its spin is
   ship stops flying whether it cruises or not; beyond that range far groups are records (`FarGroup`) and haulers go on the
   ledger. Not tried in a window game; collisions with a cruising ship are judged as with a fixed obstacle until the
   physics takes it back.
+
+## Ships that do nothing doze, near people too (`ConstructCruise.NearRange`, 2026-11-29)
+
+Sean (2026-11-28): a ship that isn't acting or being acted on drops its CPU work, even in a fight's lulls, so long as its
+motion is ballistic or predictable. The cruise rail above takes NPC crews' ships as well when people are near: past
+`NearRange` (200 m, and its radius; 180 m to come off) from every person, and past the reach of its own Proximity blocks
+(`Construct.DozeProx`), with its crew holding (`NpcBusy` off: the captain's look sets it on a contact, which ends the spell on
+that tick), not hit for 15 s, and nothing aboard that runs by itself (no sentry gun, Timer or Radio Receiver, no wire from
+another body: `ConstructCruise.Watches`). A player's ship still cruises only past 1.5 km. Its motion is the rail's (steady
+flight round the planet) or, slower than 0.15 m/s and turning under 0.02 rad/s, held still (`ParkSpeed`: a hover, or parked on
+the ground, its ground not looked at; a parked ship asleep in the physics dozes too, so its logic, power and guns stop). It wakes
+on a hit, a contact, a new order, an edit, a hand on it, a person within range, its rotors turning within 1.5 km of a person (they would stand still), anything that could meet it (`ConstructRails.Meets`)
+or the physics' list taking it, and after 30 s at most; then it is looked at again 8 ticks later. Nothing on the wire or in a
+save changes (the record-on-the-wire idea is not done: a parked doze sends no poses already, a gliding one sends what any mover does).
+
+Two costs found while measuring it, fixed beside it:
+
+- **Crew gunners' looks.** Every seated gunner looked along its view every tick (the gun sight's own-hull rays for its eye,
+  then the ground, the bodies and the targets): 0.33 of the 0.42 ms gun step for 6 Zero Days holding. Now a seat looks once a
+  tick however many guns it lays, and an NPC crew's gun that isn't firing lays on the point its last look found, carried with
+  the ship, for `ConstructWeapons.LookEvery` (4) ticks, while its crew holds (`NpcBusy` off); a trigger pulled looks that tick,
+  and a crew in a fight or on point defence looks every tick. Gun step 0.42 to 0.18 ms
+  (`--crew-check --crew-fleet scale --crew-scale-ship "Zero Day Frigate" --fleet-scale 6 --fleet-awake 6 --fleet-spread 1200
+  --seconds 30 --fleet-hold --no-doze`). A player's gunner looks every tick as before.
+- **Parked ships woke their neighbours.** A sleeper with wheels or springs was woken by any moving body whose sphere reached
+  it, and so was any sleeper by a body whose joint moved, though their hulls were metres apart: 16 New Horizons 60 m apart in
+  thread D's fleet bench (34 m spheres) woke each other as each settled, 10-11 of them never asleep. Now a deck under way wakes a wheeled
+  sleeper only when the two bodies' boxes come within 1 m (`ConstructPhysics.BoxesMeet`), and a moving joint only when its
+  segment's centre and spread reach the sleeper's box (`SegMovesBy`: a lowered ramp or a drawbridge swung out of its body's bounds counts). The bench under xvfb: their own physics 3.35 to 1.70 ms a
+  tick, 4 awake, and those 4 are set down badly by the bench (one on its back, one still sinking 15 s in).
+
+Measured with the scale check's `--fleet-hold` (groups guard where they are, no GoTo) and `--no-doze` to compare: few crewed
+ships qualify there (they fly low patrols, which the ground could meet), so the doze itself is within the cloud box's noise
+(one parked Zero Day of six, about 0.07 ms a tick: its logic, power and guns). Not tried in a window game with crews.
 
 ## The inventory
 
