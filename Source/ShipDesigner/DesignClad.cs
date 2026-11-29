@@ -416,7 +416,7 @@ public static partial class DesignScene
     /// </summary>
     internal static void LayPlates(DesignMesh m, int nu, int nv, double arc, double len, Random rng, bool heavy, double depth, (byte, byte, byte) col,
         Func<double, double, (double X, double Y, double Z)> P, Func<double, double, (double X, double Y, double Z)> Nrm, Func<double, double, double, (double, double, double)> W, bool[,] taken,
-        Func<double, double, int, (byte, byte, byte)>? paint = null, int maxAcross = 0, bool hex = false, double damage = 0, int dseed = 0, bool[]? brk = null, Func<double, double>? toU = null, double[]? knots = null, bool smooth = false)
+        Func<double, double, int, (byte, byte, byte)>? paint = null, int maxAcross = 0, bool hex = false, double damage = 0, int dseed = 0, bool[]? brk = null, Func<double, double>? toU = null, double[]? knots = null, bool smooth = false, bool boxes = true)
     {
         if (hex)
         {
@@ -436,7 +436,7 @@ public static partial class DesignScene
                 int big = heavy ? 4 : 3, wu = 1 + rng.Next(big), wv = 1 + rng.Next(big);
                 var hgt = floor + rise * rng.NextDouble();
                 var tone = 0.88 + 0.18 * rng.NextDouble();
-                var greeble = heavy && rng.NextDouble() < 0.35;
+                var greeble = heavy && rng.NextDouble() < 0.35 && boxes; // (no boxes on a room's floor: Karl, 2026-11-29, they read as random blocks to trip on)
                 var gr = (rng.NextDouble(), rng.NextDouble(), rng.NextDouble());
                 if (smooth) // (a busy area smoothed: plates as big as they grow, one low height and tone, no greebles)
                 {
