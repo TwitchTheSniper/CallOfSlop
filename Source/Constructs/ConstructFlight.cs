@@ -35,6 +35,7 @@ public struct CStab
     public float Gap; // m: under it, for its landing assist
     public int GapTick;
     public float Spool; // s: the slowest thruster it works
+    public float TurnSpool; // s: the slowest RCS jet it turns on (Spool when it has none): the attitude loop's pace on Ship keys, so slow drives don't slow its turns
     public float UpForce, FrontForce; // N: all it can push up, and on, now
     public Vector3 Auth; // a joint gimbal on the pitch, yaw or roll output: N m for a unit of output at full thrust, by its loops' axes (pitch, roll, yaw); 0: not known
     public Vector3 Most; // the most of a unit such a joint is asked to go
@@ -105,6 +106,9 @@ public static partial class ConstructFlight
     private const float GimbalMost = 0.35f; // rad: past this a gimbal's joint isn't asked to go
     private const float LeanErr = 3f; // m/s: a drift's lean is worked out no faster for more than this (braking from speed isn't a drift)
     private const int MixSteps = 3; // rounds of putting back what the limits took off
+    private const int ShipMixSteps = 5, ShipMixWeighted = 4; // on Ship keys: more rounds, full weight until the last two (else an honest push stopped at two thirds: 2026-11-29)
+    private const float DemandOver = 2f; // on Ship keys a row asks at most this many times all it has that way (over, so what can reach its limit does: at 1.25 the Zero Day's retros made 48% against 71%)
+    private const float WeakWay = 0.4f; // a translation row whose strongest jet that way is under this share of its scale is "weak" that way (retros, dorsal RCS)
 
     /// <summary>With the caches: the stabilizers on it, what is wired into each, and (the first's) what it can command.</summary>
     public static void Build(Construct c)
@@ -248,6 +252,7 @@ public static partial class ConstructFlight
         var inv = Quaternion.Conjugate(frame);
         s.Fitted = true;
         s.Spool = 0;
+        s.TurnSpool = 0;
         s.Auth = default;
         s.Most = Vector3.One;
         s.Repulsors = false;
@@ -285,6 +290,8 @@ public static partial class ConstructFlight
             {
                 upForce += MathF.Max(0, force.Y);
                 s.Spool = MathF.Max(s.Spool, c.Parts[e.Part].D.Rotor is { } rotor ? rotor.Heli ? 0 : rotor.Spool : c.Parts[e.Part].D.ThrustSpool); // (a helicopter's blades take a while to wind up; then its pitch answers at once)
+                if (e.Rcs)
+                    s.TurnSpool = MathF.Max(s.TurnSpool, c.Parts[e.Part].D.ThrustSpool);
             }
             if (e.Kind == EffectorKind.Repulsor && live)
             {
@@ -293,6 +300,8 @@ public static partial class ConstructFlight
             }
         }
         s.Turning = turning * 0.5f; // (each way: about half of them push it)
+        if (s.TurnSpool <= 0)
+            s.TurnSpool = s.Spool;
         f.AliveA = aliveA;
         f.AliveB = aliveB;
         s.Repulsors = repulsorForce > 0.5f * upForce && upForce > 0;
@@ -357,6 +366,18 @@ public static partial class ConstructFlight
         for (var k = 0; k < n; k++)
             for (var r = 0; r < R; r++)
                 a[k * R + r] = scale[r] > 0 ? a[k * R + r] / scale[r] : 0;
+        for (var r = 0; r < 3; r++)
+        {
+            // The strongest single push each way along each translation row, on its scale (one of the two is 1): which way it is weak.
+            float pos = 0, neg = 0;
+            for (var k = 0; k < n; k++)
+            {
+                pos = MathF.Max(pos, a[k * R + r]);
+                neg = MathF.Max(neg, -a[k * R + r]);
+            }
+            f.PeakPos[r] = pos;
+            f.PeakNeg[r] = neg;
+        }
         // Each effector's share of the least that does what is asked: the least sum of squared throttles, which leans on the strongest
         // jets for everything. On Ship keys the first share is the least sum of squared forces instead, so a turn goes to the jets with
         // the longest levers (the RCS) and a main drive fires to go its way, not to turn; what they can't do (out of reach, limits) is
@@ -368,12 +389,18 @@ public static partial class ConstructFlight
         if (pattern == FlightPattern.Ship)
         {
             var most = 0f;
+            var rcs = false;
             for (var k = 0; k < n; k++)
                 if (f.Items[k].Kind == EffectorKind.Thruster)
+                {
                     most = MathF.Max(most, f.Items[k].Force.Length());
+                    rcs |= f.Items[k].Rcs;
+                }
+            // With RCS jets (a design's nozzles) the lean is on them by name, the drives at 1: a small RCS is still the one to turn on,
+            // and a drive the one to go on. Without, by force as before (the weaker a jet, the more it leans).
             for (var k = 0; k < n; k++)
                 if (f.Items[k].Kind == EffectorKind.Thruster && most > 0)
-                    lean[k] = most / MathF.Max(f.Items[k].Force.Length(), most / 30);
+                    lean[k] = !rcs ? most / MathF.Max(f.Items[k].Force.Length(), most / 30) : f.Items[k].Rcs ? most / MathF.Max(f.Items[k].Force.Length(), most / 40) : 1f;
             Shares(f, a, scale, lean, f.Lean);
             f.Leans = true;
         }
@@ -451,21 +478,47 @@ public static partial class ConstructFlight
             f.High[k] = e.Hi * has * (e.Kind == EffectorKind.Rotor ? f.RotorShare : e.Kind is EffectorKind.Thruster or EffectorKind.Repulsor ? f.ThrustShare : 1f);
             u[k] = 0;
         }
-        for (var step = 0; step <= MixSteps; step++)
+        // Each row's share is a column of P or of Lean, and either column alone does its row and nothing else (A P = A Lean = I), so they can be picked
+        // row by row. On Ship keys: turns always lean on the RCS; a push goes by P (the drives) the way the ship has a strong jet, and by Lean (the RCS) the
+        // way it is weak, so S on the retros and W on the main drive each get their whole push (with one share for everything, W fired the RCS at full and
+        // the drive at half, and S got under half: Neon, 2026-11-29). The rows are weighted only in the last rounds, once what can be met has been, and
+        // there the turns go by P, so what the RCS couldn't turn the drives and lift jets make up (all rounds on Lean, the Zero Day's side keys rolled it).
+        Span<bool> byLean = stackalloc bool[R];
+        var ship = f.Leans;
+        if (ship)
+            for (var r = 0; r < R; r++)
+            {
+                // No row asks for more than all its effectors could give it that way: a key's push of many times that (the speed hold's 96 m/s2 from a
+                // standstill) swamped the full-weight rounds, and the jets that push a little up or on as they push sideways went with it.
+                float most = 0, least = 0;
+                for (var k = 0; k < n; k++)
+                {
+                    var ak = f.A[k * R + r];
+                    most += MathF.Max(ak * f.Low[k], ak * f.High[k]);
+                    least += MathF.Min(ak * f.Low[k], ak * f.High[k]);
+                }
+                want[r] = Math.Clamp(want[r], least * DemandOver, most * DemandOver);
+            }
+        var steps = ship ? ShipMixSteps : MixSteps;
+        for (var step = 0; step <= steps; step++)
         {
             want.CopyTo(left);
             for (var k = 0; k < n; k++)
                 if (u[k] != 0)
                     for (var r = 0; r < R; r++)
                         left[r] -= f.A[k * R + r] * u[k];
+            var weighted = ship ? step >= ShipMixWeighted : step > 0;
             for (var r = 0; r < R; r++)
-                left[r] *= step == 0 ? 1 : weights[r];
-            var p = step == 0 && f.Leans ? f.Lean : f.P; // (on Ship keys the first share leans on the RCS; the rounds after make up what they couldn't)
+            {
+                if (weighted)
+                    left[r] *= weights[r];
+                byLean[r] = ship && (r >= 3 ? !weighted : want[r] != 0 && (want[r] > 0 ? f.PeakPos[r] : f.PeakNeg[r]) < WeakWay); // (by the way the row is asked, not the round's leftover: a row flipping between them fought itself)
+            }
             for (var k = 0; k < n; k++)
             {
                 var add = 0f;
                 for (var r = 0; r < R; r++)
-                    add += p[k * R + r] * left[r];
+                    add += (byLean[r] ? f.Lean : f.P)[k * R + r] * left[r];
                 u[k] = Math.Clamp(u[k] + add, f.Low[k], f.High[k]);
             }
         }
@@ -991,10 +1044,12 @@ public static partial class ConstructFlight
             maxBank = MathF.Min(maxBank, room);
         }
         var spool = s.Spool > 0 ? MathF.Max(0.05f, s.Spool) : 0.4f;
+        var turnSpool = pattern == FlightPattern.Ship && s.TurnSpool > 0 ? MathF.Max(0.05f, s.TurnSpool) : spool; // (a ship turns on its RCS: their pace, not its drives')
         var knows = (f.Can & (1 << FlightEffectors.Pitch | 1 << FlightEffectors.Roll)) != 0;
-        var loop = knows && pattern != FlightPattern.Plane ? MathF.Min(4f, 1.2f / spool) * MathF.Min(strength, 1.5f) // (it knows what its thrusters do: as quick as they follow, and no quicker for the slider)
+        var loop = knows && pattern != FlightPattern.Plane ? MathF.Min(4f, 1.2f / turnSpool) * MathF.Min(strength, 1.5f) // (it knows what its thrusters do: as quick as they follow, and no quicker for the slider)
             : (pattern == FlightPattern.Plane ? LoopPlane : pattern == FlightPattern.Rocket ? LoopRocket : LoopRotor) * strength;
-        var ground = MathF.Min(0.8f, 0.4f * loop); // (the speed loop stays well inside the attitude loop, or a big slow craft swings about what it asks)
+        var driveLoop = knows && pattern == FlightPattern.Ship ? MathF.Min(4f, 1.2f / spool) * MathF.Min(strength, 1.5f) : loop;
+        var ground = MathF.Min(0.8f, 0.4f * driveLoop); // (the speed loop stays well inside the attitude loop, or a big slow craft swings about what it asks)
 
         // The autopilot: what it holds, and the point it flies to.
         var pos = com;
