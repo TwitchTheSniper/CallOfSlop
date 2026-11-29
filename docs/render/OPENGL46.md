@@ -83,7 +83,9 @@ fails, logged), `BindStorage` binds an SSBO, `Dispatch` runs it and `Barrier` ma
 vertex fetch, indirect command or read-back. `--gl-bench` runs `GlCompute.SelfCheck` first (a kernel that doubles 256
 floats, read back: `[glbench] compute self-check: ok`). The particles use it. Where else it can go, now with no
 fallback to keep: GPU culling that writes its own indirect commands (`glMultiDrawElementsIndirectCount`), skinning,
-the ship light bake (`ShipLightBake.cs`, today traced on worker threads). Clustered light lists use it (above).
+Clustered light lists use it (above), and so does the ship light bake's tracer (`ShipLightGpu.cs`: storage bindings
+8-15, pumped once a frame from `Renderer.BeginFrame`; its sums are floats in a storage buffer, read back through a
+persistently mapped buffer and packed into the RGB9E5 atlas by the worker, since RGB9E5 is not an image format).
 
 ## Measuring: `--gl-bench`
 

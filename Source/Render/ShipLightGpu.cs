@@ -112,7 +112,7 @@ public static unsafe class ShipLightGpu
         return j.Rays;
     }
 
-    /// <summary>Waits for <paramref name="s"/>; false when the job failed or no frame has pumped for 10 s (nothing will run it: the window shut).</summary>
+    /// <summary>Waits for <paramref name="s"/>; false when the job failed or no frame has pumped for 60 s (nothing will run it: the window shut).</summary>
     private static bool Wait(SemaphoreSlim s, Job j)
     {
         while (true)
@@ -121,9 +121,9 @@ public static unsafe class ShipLightGpu
                 return false;
             if (s.Wait(250))
                 return !j.Failed;
-            if (Environment.TickCount64 - Volatile.Read(ref _lastPump) > 10_000)
+            if (Environment.TickCount64 - Volatile.Read(ref _lastPump) > 60_000)
             {
-                Console.WriteLine($"[shiplight] \"{j.Name}\": no frame ran the GPU's tracer for 10 s");
+                Console.WriteLine($"[shiplight] \"{j.Name}\": no frame ran the GPU's tracer for 60 s: the CPU's");
                 return false;
             }
         }

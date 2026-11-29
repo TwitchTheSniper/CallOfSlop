@@ -1189,8 +1189,8 @@ public static class ShipLightBake
         {
             public int[] Mark = [];
             public int Stamp;
-            public int[] Queue = new int[4096];
-            public readonly List<int> Marked = [];
+            public int[] Queue = ArrayPool<int>.Shared.Rent(4096);
+            public readonly List<uint> List = [];
         }
 
         /// <summary>
@@ -1198,11 +1198,8 @@ public static class ShipLightBake
         /// get to: the voxels of its coarse box it reaches into its list (z, then y, then x), and whether it reached the box
         /// <paramref name="doorLo"/>..<paramref name="doorHi"/> (as <see cref="ReachedAny"/>; none when that box is empty). The voxels aren't changed.
         /// </summary>
-        public static long DbgMarked, DbgRegion;
         public void FloodAll(List<GpuLamp> lamps, Vector3 doorLo, Vector3 doorHi)
         {
-            DbgMarked = DbgRegion = 0; var dsw = Stopwatch.StartNew();
-            try {
             var door = doorLo.X <= doorHi.X && doorLo != doorHi;
             Parallel.For(0, lamps.Count, () => new Scratch(), (t, _, sc) =>
             {
@@ -1210,8 +1207,12 @@ public static class ShipLightBake
                 if (!g.Empty || door)
                     FloodInto(g, sc, door, doorLo, doorHi);
                 return sc;
-            }, _ => { });
-            } finally { Console.WriteLine($"[shiplight] DBG {lamps.Count} floods {dsw.Elapsed.TotalMilliseconds:0} ms marked {DbgMarked:N0} region {DbgRegion:N0}"); }
+            }, sc =>
+            {
+                if (sc.Mark.Length > 0)
+                    ArrayPool<int>.Shared.Return(sc.Mark);
+                ArrayPool<int>.Shared.Return(sc.Queue);
+            });
         }
 
         private void FloodInto(GpuLamp g, Scratch sc, bool door, Vector3 doorLo, Vector3 doorHi)
@@ -1227,12 +1228,14 @@ public static class ShipLightBake
             var size = rw * rh * rd;
             if (sc.Mark.Length < size)
             {
-                sc.Mark = new int[Math.Max(size, sc.Mark.Length * 2)];
+                if (sc.Mark.Length > 0)
+                    ArrayPool<int>.Shared.Return(sc.Mark);
+                sc.Mark = ArrayPool<int>.Shared.Rent(size); // (pooled, as LightOne's: a lamp's is 1-3 MB)
+                Array.Clear(sc.Mark);
                 sc.Stamp = 0;
             }
             var stamp = ++sc.Stamp;
             var mark = sc.Mark;
-            sc.Marked.Clear();
             int head = 0, tail = 0;
             var len = lamp.Half.Length() * 2f;
             var steps = Math.Max(1, (int)MathF.Ceiling(len / (_v * 0.5f)));
@@ -1253,33 +1256,40 @@ public static class ShipLightBake
                 Visit(x, y, z + 1, false);
                 Visit(x, y, z - 1, false);
             }
-            // What it reached: the voxels of the lamp's coarse box, and the door's box (grown by a voxel, as ReachedAny).
-            int dx0 = 0, dy0 = 0, dz0 = 0, dx1 = -1, dy1 = -1, dz1 = -1;
+            // What it reached: the voxels of the lamp's coarse box (in z, y, x order), and the door's box (grown by a voxel, as ReachedAny).
+            var reached = false;
             if (door)
             {
                 var da = (doorLo - _origin) / _v;
                 var db = (doorHi - _origin) / _v;
-                (dx0, dy0, dz0) = (Math.Max(0, (int)MathF.Floor(da.X) - 1), Math.Max(0, (int)MathF.Floor(da.Y) - 1), Math.Max(0, (int)MathF.Floor(da.Z) - 1));
-                (dx1, dy1, dz1) = (Math.Min(_nx - 1, (int)db.X + 1), Math.Min(_ny - 1, (int)db.Y + 1), Math.Min(_nz - 1, (int)db.Z + 1));
+                int dx0 = Math.Max(rx0, (int)MathF.Floor(da.X) - 1), dy0 = Math.Max(ry0, (int)MathF.Floor(da.Y) - 1), dz0 = Math.Max(rz0, (int)MathF.Floor(da.Z) - 1);
+                int dx1 = Math.Min(rx1, (int)db.X + 1), dy1 = Math.Min(ry1, (int)db.Y + 1), dz1 = Math.Min(rz1, (int)db.Z + 1);
+                for (var z = dz0; z <= dz1 && !reached; z++)
+                    for (var y = dy0; y <= dy1 && !reached; y++)
+                        for (var x = dx0; x <= dx1; x++)
+                            if (mark[((z - rz0) * rh + y - ry0) * rw + x - rx0] == stamp)
+                            {
+                                reached = true;
+                                break;
+                            }
             }
-            var list = new List<uint>(sc.Marked.Count);
+            g.ReachedDoor = reached;
+            if (g.Empty)
+                return;
             int vx0 = g.X0 >> 1, vy0 = g.Y0 >> 1, vz0 = g.Z0 >> 1;
-            var reached = false;
-            foreach (var m in sc.Marked)
-            {
-                int x = m % _nx, y = m / _nx % _ny, z = m / (_nx * _ny);
-                if (door && !reached && x >= dx0 && x <= dx1 && y >= dy0 && y <= dy1 && z >= dz0 && z <= dz1)
-                    reached = true;
-                if (g.Empty)
-                    continue;
-                int i = x - vx0, j = y - vy0, k = z - vz0;
-                if ((uint)i < (uint)g.NX && (uint)j < (uint)g.NY && (uint)k < (uint)g.NZ)
-                    list.Add((uint)i | (uint)j << 10 | (uint)k << 20);
-            }
-            list.Sort();
-            (g.List, g.ReachedDoor) = ([.. list], reached);
-            Interlocked.Add(ref DbgMarked, sc.Marked.Count);
-            Interlocked.Add(ref DbgRegion, size);
+            int bx0 = Math.Max(rx0, vx0), by0 = Math.Max(ry0, vy0), bz0 = Math.Max(rz0, vz0);
+            int bx1 = Math.Min(rx1, vx0 + g.NX - 1), by1 = Math.Min(ry1, vy0 + g.NY - 1), bz1 = Math.Min(rz1, vz0 + g.NZ - 1);
+            var list = sc.List;
+            list.Clear();
+            for (var z = bz0; z <= bz1; z++)
+                for (var y = by0; y <= by1; y++)
+                {
+                    var row = ((z - rz0) * rh + y - ry0) * rw - rx0;
+                    for (var x = bx0; x <= bx1; x++)
+                        if (mark[row + x] == stamp)
+                            list.Add((uint)(x - vx0) | (uint)(y - vy0) << 10 | (uint)(z - vz0) << 20);
+                }
+            g.List = [.. list];
 
             void Visit(int x, int y, int z, bool seed)
             {
@@ -1295,11 +1305,15 @@ public static class ShipLightBake
                     return;
                 mark[li] = stamp;
                 var i = (z * _ny + y) * _nx + x;
-                sc.Marked.Add(i);
                 if (_solid[i] && !seed)
                     return; // (a surface: lit on the side it was come to from, not gone through)
                 if (tail == sc.Queue.Length)
-                    Array.Resize(ref sc.Queue, sc.Queue.Length * 2);
+                {
+                    var q = ArrayPool<int>.Shared.Rent(tail * 2);
+                    Array.Copy(sc.Queue, q, tail);
+                    ArrayPool<int>.Shared.Return(sc.Queue);
+                    sc.Queue = q;
+                }
                 sc.Queue[tail++] = i;
             }
         }
