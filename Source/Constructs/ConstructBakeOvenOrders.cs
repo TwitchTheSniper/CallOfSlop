@@ -134,6 +134,81 @@ public static partial class ConstructBakeOven
         return score;
     }
 
+    /// <summary>
+    /// Server, each kit look: the oven's queue after its head in the order its stations fit them (Sean, 2026-11-29, "fix both"). Orders
+    /// came in the order the main station asked them, so Works II's ovens baked a run of walls before the four Lift Jets its first rank
+    /// needed, and the decks (rank 2) waited behind them while the pads filled with walls (`Covers`: no deck over an unfitted lower step).
+    /// Orders of one queue rank (<see cref="WorkOrder.Rank"/>) keep that rank's place; within it the one whose part an unfitted step of
+    /// the lowest <see cref="StationJob.StepRank"/> takes goes first, ties and parts no step takes keeping their order. The head stays:
+    /// its kit may be under way, and so may the kits after it (started ahead at line stations and matched to the queue by place:
+    /// <see cref="KitAfter"/>, <c>NextKitFor</c>), so the orders that cover the first <see cref="Pinned"/> kits keep their places too
+    /// (merge review: a reorder across a started kit started it again and left the moved order's kit unbuilt). Allocates nothing.
+    /// </summary>
+    private static void ByNeed(ConstructWorld world, Construct c, int part)
+    {
+        if (c.Parts[part].Orders is not { Bill: false, Count: > 2 } q)
+            return;
+        Span<int> st = stackalloc int[16];
+        var sn = 0;
+        for (var s = 0; s < c.PartCount && sn < st.Length; s++)
+            if (c.DefOf(s).IsBuildStation && c.Parts[s].Station is { } j && j.StepRank.Length == j.PartOf.Length && j.StepKind.Length == j.PartOf.Length && j.PartOf.Length > 0)
+                st[sn++] = s;
+        if (sn == 0)
+            return;
+        var n = Math.Min(q.Count, MaxNeedSort);
+        var from = 0; // (the first order no kit under way can be matched to)
+        for (var kits = 0; from < n && kits < Pinned; from++)
+            kits += Math.Max(1, q.Items[from].Left);
+        if (n - from < 2)
+            return;
+        Span<int> need = stackalloc int[MaxNeedSort];
+        for (var k = from; k < n; k++)
+            need[k] = NeedRank(c, st[..sn], q.Items[k].Part);
+        var moved = false;
+        for (var k = from + 1; k < n; k++)
+        {
+            // (a stable insertion: one back past every order of its queue rank that is needed later)
+            var o = q.Items[k];
+            var r = need[k];
+            var at = k;
+            while (at > from && QueueRank(q.Items[at - 1]) == QueueRank(o) && need[at - 1] > r)
+            {
+                q.Items[at] = q.Items[at - 1];
+                need[at] = need[at - 1];
+                at--;
+            }
+            if (at == k)
+                continue;
+            q.Items[at] = o;
+            need[at] = r;
+            moved = true;
+        }
+        if (moved)
+            world.OrdersChanged(c);
+    }
+
+    /// <summary>The kits from the head on that may be under way and keep their orders' places: the bed's, one rolling to it and those started ahead.</summary>
+    private const int Pinned = ConstructStation.AheadKits + 2;
+
+    /// <summary>The orders after an oven's head that <see cref="ByNeed"/> sorts (a queue holds a few dozen at most).</summary>
+    private const int MaxNeedSort = 64;
+
+    private static int QueueRank(in WorkOrder o) => o.Rank == 0 ? 3 : o.Rank;
+
+    /// <summary>The lowest build rank of an unfitted step whose part is <paramref name="def"/> at these stations, or int.MaxValue. Allocates nothing.</summary>
+    private static int NeedRank(Construct c, ReadOnlySpan<int> stations, ushort def)
+    {
+        var best = int.MaxValue;
+        foreach (var s in stations)
+        {
+            var j = c.Parts[s].Station!;
+            for (var k = 0; k < j.PartOf.Length; k++)
+                if (j.PartOf[k] == -1 && j.StepRank[k] < best && j.StepKind[k] >= 0 && j.StepKind[k] < j.KindDef.Length && j.KindDef[j.StepKind[k]] == def)
+                    best = j.StepRank[k];
+        }
+        return best;
+    }
+
     /// <summary>The orders more a smaller oven holds before a bigger one that also fits takes the next.</summary>
     public const int SpillAt = 4;
 
@@ -384,6 +459,7 @@ public static partial class ConstructBakeOven
         }
         if (world.OvenLooks % KitEvery != part % KitEvery)
             return;
+        ByNeed(world, c, part);
         if (!WorkOrders.HeadOf(c.Parts[part], out var head) || BakeKits.OvenDef(head) is not { } d
             || BakeKits.PrintOfOrder(d) is not { } bp) // (the whole kit or a sub-kit's: its footprint picks the station; the split kit is chosen at the start, PrintFor)
             return;

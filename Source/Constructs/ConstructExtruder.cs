@@ -54,7 +54,7 @@ public static partial class ConstructExtruder
     /// Airframe Former's order its whole bin) and nothing while no order waits; one on its own settings takes what its bin holds. The Zero Day works' idle line Extruders filled their 32,000-unit
     /// bins from the steel bin they share with both Assemblers, so the yard Assembler never had steel for its Keel (Sean, 2026-11-22).
     /// </summary>
-    public static int ChuteRoom(Construct c, int part, CStore st, byte material)
+    public static int ChuteRoom(ConstructWorld world, Construct c, int part, CStore st, byte material)
     {
         if (c.Parts[part].Orders is not { Bill: false } q)
             return int.MaxValue;
@@ -65,10 +65,32 @@ public static partial class ConstructExtruder
             return 0;
         if (q.Head.Key.Shape is ExShape.Wheel or ExShape.Fan or ExShape.Wing)
             return int.MaxValue; // (a former pays a whole growth step at once, which a big wheel's or fan's can pass any cap: its whole bin)
-        if (OtherMaterialQueued(q, want))
-            return RunNeed(c, part, q, want) - st.Amount; // (another material comes next: only what this one's run takes, so little is left to hand back)
+        if (OtherMaterialQueued(q, want) || ChutedFromSeveral(world, c, part))
+            return RunNeed(c, part, q, want) - st.Amount; // (another material comes next, or may: only what this one's run takes, so little is left to hand back)
         var steps = ExtrusionTable.Current.Find(material) is { } row ? Extrusion.AreaM2(q.Head.Key) * Extrusion.StepCm / 100f * row.UnitsPerM3 * 8 : 0;
         return (int)Math.Max(OrderFill, MathF.Min(ConstructStorage.MaxBulk, steps)) - st.Amount;
+    }
+
+    /// <summary>
+    /// Do chutes from bins holding two materials feed this Extruder? Then it takes only a run's need even with one material queued: Works II's
+    /// electronics Extruder (copper, laminate and bronze bins) filled its 600-unit chamber with bronze for one 15 x 15 x 5 cm order, the
+    /// bronze bin filled again behind it, so nothing could be handed back and its laminate orders waited the whole run (2026-11-29).
+    /// Allocates nothing.
+    /// </summary>
+    private static bool ChutedFromSeveral(ConstructWorld world, Construct c, int part)
+    {
+        byte first = 0;
+        for (var k = 0; k < c.RouteCount; k++)
+        {
+            ref var r = ref c.Routes[k];
+            if (r.Type != RouteType.Chute || r.To != part || r.Source >= c.PartCount || r.Source == part || c.DefOf(r.Source) is not { IsBin: true, Role: PartRole.Storage }
+                || world.StoreOf(c, r.Source) is not { Amount: > 0 } src)
+                continue;
+            if (first != 0 && src.Material != first)
+                return true; // (bins of two materials: two bins of one, a line's steel, still fill it to OrderFill)
+            first = src.Material;
+        }
+        return false;
     }
 
     /// <summary>Does a piece order in another material than <paramref name="want"/> wait in the queue?</summary>
@@ -161,6 +183,32 @@ public static partial class ConstructExtruder
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// A chain's or a station's ask (<c>ConstructLogisticsPlan.FindMaker</c>, <c>ConstructCrafting.SplitAsk</c>): why plain Extruder
+    /// <paramref name="part"/> can't be given piece order <paramref name="o"/>, or null. It can when <see cref="Feeds"/> says so, or when
+    /// nothing it holds or is chuted from has a material yet (a works whose bins have not filled: not known, so not refused). One whose own
+    /// stock or chuted bins hold only other materials never gets it: its head order would wait for good, as <see cref="RunNeed"/> brings
+    /// only the head's material (Works II's electronics Extruders, chuted from copper and laminate, were given steel press blanks and stood
+    /// for the whole run, 2026-11-29). Only a section, round or pipe of a plain Extruder is asked, as <c>BakeKits</c>' line check does.
+    /// Allocates nothing but the refusal's text.
+    /// </summary>
+    public static string? NoFeed(ConstructWorld world, Construct c, int part, in WorkOrder o)
+    {
+        var d = c.DefOf(part);
+        if (!d.IsExtruder || d.IsPanelFormer || !o.IsPiece || o.Key.Shape is not (ExShape.Section or ExShape.Round or ExShape.Pipe) || o.Key.Material == 0)
+            return null;
+        if (Feeds(world, c, part, o.Key.Material))
+            return null;
+        var known = world.StoreOf(c, part) is { Amount: > PurgeUnits }; // (a few units left over a run are purged when an order in another material comes: HandBack)
+        for (var k = 0; k < c.RouteCount && !known; k++)
+        {
+            ref var r = ref c.Routes[k];
+            known = r.Type == RouteType.Chute && r.To == part && r.Source < c.PartCount && r.Source != part && c.DefOf(r.Source) is { IsBin: true, Role: PartRole.Storage }
+                && world.StoreOf(c, r.Source) is { Amount: > 0 };
+        }
+        return known ? $"the {d.Name} gets no {RecyclingTable.Current.NameOf(o.Key.Material)}: chute a bin of it in" : null;
     }
 
     /// <summary>Does a chute into this Extruder on orders come from a store that holds <paramref name="material"/> (<see cref="HandBack"/>)?</summary>
