@@ -372,6 +372,35 @@ public sealed class HullJoin
         return null;
     }
 
+    /// <summary>
+    /// Where a line first crosses a body's skin, f along it from 0 (a point outside goes on in, one inside backs out), within reach: the
+    /// first f just inside, or null when the line misses. Walked in short steps before the halving (Karl, 2026-11-29: gaps where a nacelle's
+    /// arm met it). Testing only the line's far end took a line that went in and out again through a slim pod as a miss, so the arm's end
+    /// fell back to the nearest skin point and stopped short of the hole its mouth cut, and the ground showed through.
+    /// </summary>
+    private static double? SkinCross(Func<double, bool> inside, double reach)
+    {
+        var inn = inside(0);
+        var sign = inn ? -1.0 : 1.0;
+        var step = Math.Min(CrossStep, reach);
+        for (double prev = 0, f = step; prev < reach; prev = f, f = Math.Min(reach, f + step))
+        {
+            if (inside(sign * f) == inn)
+                continue;
+            // lo is outside, hi inside.
+            double lo = inn ? -f : prev, hi = inn ? -prev : f;
+            for (var it = 0; it < 16; it++)
+            {
+                var mid = (lo + hi) / 2;
+                if (inside(mid)) hi = mid; else lo = mid;
+            }
+            return hi;
+        }
+        return null;
+    }
+
+    private const double CrossStep = 0.1; // m: thinner than any body a connection meets
+
     /// <summary>A ring point's height with the thickness bias: the up side grows by 1 + bias, the down side shrinks by 1 - bias.</summary>
     private double Biased(double v) => v * (v > 0 ? 1 + Bias : 1 - Bias);
 
@@ -646,20 +675,13 @@ public sealed class HullJoin
                     double[] At(double f) => [v.Item1 + t[0] * dir * f, v.Item2 + t[1] * dir * f, v.Item3 + t[2] * dir * f];
                     // f from 0 (this point) to reach (deeper in): the first f inside the skin.
                     // Inside already: back out to where it leaves the skin; else on in to where it meets it.
-                    var inside = In(h, At(0));
-                    if (inside ? In(h, At(-reach)) : !In(h, At(reach)))
+                    if (SkinCross(f => In(h, At(f)), reach) is not { } hit)
                     {
                         // The line along the strut misses this body (a wide flare past a curved side): the nearest skin point instead.
                         r[j] = Nearest(h, i == 0 ? A.Face : B.Face, v.Item1, v.Item2, v.Item3);
                         continue;
                     }
-                    double lo = inside ? -reach : 0, hi = inside ? 0 : reach;
-                    for (var it = 0; it < 20; it++)
-                    {
-                        var mid = (lo + hi) / 2;
-                        if (In(h, At(mid))) hi = mid; else lo = mid;
-                    }
-                    var e = At(hi + 0.01);
+                    var e = At(hit + 0.01);
                     r[j] = (e[0], e[1], e[2]);
                 }
                 if (feet is not null)
@@ -1038,19 +1060,12 @@ public sealed class HullJoin
         {
             double[] At(double f) => [c[0] + rs[0] * u + upv[0] * v + t[0] * dir * f, c[1] + rs[1] * u + upv[1] * v + t[1] * dir * f,
                 c[2] + rs[2] * u + upv[2] * v + t[2] * dir * f];
-            var inn = inside(At(0));
-            if (inn ? inside(At(-reach)) : !inside(At(reach)))
+            if (SkinCross(f => inside(At(f)), reach) is not { } hit)
             {
                 var p0 = At(0);
                 return OnTop(h, face, p0[0], p0[1], p0[2], 0);
             }
-            double lo = inn ? -reach : 0, hi = inn ? 0 : reach;
-            for (var it = 0; it < 24; it++)
-            {
-                var mid = (lo + hi) / 2;
-                if (inside(At(mid))) hi = mid; else lo = mid;
-            }
-            var e = At(hi);
+            var e = At(hit);
             return OnTop(h, face, e[0], e[1], e[2], 0);
         }
         // The levels across the plate, inner to outer: (grow, lift off the skin).
