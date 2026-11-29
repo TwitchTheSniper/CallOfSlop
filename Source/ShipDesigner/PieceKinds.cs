@@ -123,23 +123,7 @@ public static class PieceKinds
             m.Frustum(-1.4, 1.05, 0, 1.05, 16, Gun, cap0: false, cap1: false);
         }),
         new("Cargo hatch", "Sockets", "skin", "cargo", "a cargo hold", "A 3 m cargo door. Opens into a cargo hold.", m => CargoHatch(m, 1.4)),
-        new("Boarding hatch", "Sockets", "skin", "shaft", "a room on the lowest deck", "A belly hatch over the boarding shaft's ladder (the boarding shaft kit).", m =>
-        {
-            m.Box(-0.65, 0, -0.65, 0.65, 0.1, -0.5, Armour); m.Box(-0.65, 0, 0.5, 0.65, 0.1, 0.65, Armour); m.Box(-0.65, 0, -0.5, -0.5, 0.1, 0.5, Armour); m.Box(0.5, 0, -0.5, 0.65, 0.1, 0.5, Armour);
-            // Its lid in the frame's opening, flush (leaf 0: a thin door in the game, slid aside, so a ladder's climb finds it: DesignParts.Doors.cs MakeLid).
-            m.Leaf(0, () =>
-            {
-                m.Box(-0.47, 0.03, -0.47, 0.47, 0.08, 0.47, Gun);
-                m.Box(-0.3, 0.083, -0.04, 0.3, 0.1, 0.04, Amber);
-            });
-            m.Box(-0.65, 0.1, 0.5, 0.65, 0.16, 0.65, Amber);
-            Well(m, 0.5, 0.5, 2.2);
-            // The boarding shaft's ladder: two rails and rungs up the shaft (its own frame's -Y is into the ship).
-            m.Box(-0.3, -2.2, 0.38, -0.25, 0, 0.43, Amber);
-            m.Box(0.25, -2.2, 0.38, 0.3, 0, 0.43, Amber);
-            for (var y = -2.0; y < 0; y += 0.3)
-                m.Box(-0.25, y, 0.39, 0.25, y + 0.04, 0.42, Gun);
-        }),
+        new("Boarding hatch", "Sockets", "skin", "shaft", "a room on the lowest deck", "A belly hatch over the boarding shaft's ladder (the boarding shaft kit).", m => BoardingHatch(m, HatchWell)),
         // Ways aboard from the ground or a pier (Karl, 2026-11-24). Each opens into any room.
         new(DesignRamp.Kind, "Sockets", "skin", "ramp", "any room", "A 5 m long hatch with a ramp stowed in the room's floor: F lowers it out of the hatch and runs its extension out to the ground (set its length).", m =>
         {
@@ -260,6 +244,31 @@ public static class PieceKinds
         m.Box(-hx - 0.06, -depth, hz, hx + 0.06, 0.02, hz + 0.06, Gun);
         m.Box(-hx - 0.06, -depth, -hz, -hx, 0.02, hz, Gun);
         m.Box(hx, -depth, -hz, hx + 0.06, 0.02, hz, Gun);
+    }
+
+    /// <summary>The boarding hatch kit's well: at most this deep into the ship, and at least this (DesignScene.HatchWellDepth stops it under the floor over it).</summary>
+    public const double HatchWell = 2.2, HatchWellMin = 0.3;
+
+    /// <summary>
+    /// A boarding hatch (the boarding shaft kit): its frame, its lid flush in it (leaf 0), its well <paramref name="depth"/> into the ship
+    /// (its frame's -Y; DesignScene.HatchWellDepth, so it ends under the floor of the room over it) and its ladder's two rails and rungs up it.
+    /// </summary>
+    public static void BoardingHatch(DesignMesh m, double depth)
+    {
+        m.Box(-0.65, 0, -0.65, 0.65, 0.1, -0.5, Armour); m.Box(-0.65, 0, 0.5, 0.65, 0.1, 0.65, Armour); m.Box(-0.65, 0, -0.5, -0.5, 0.1, 0.5, Armour); m.Box(0.5, 0, -0.5, 0.65, 0.1, 0.5, Armour);
+        // Its lid in the frame's opening, flush (leaf 0: a thin door in the game, slid aside, so a ladder's climb finds it: DesignParts.Doors.cs MakeLid).
+        m.Leaf(0, () =>
+        {
+            m.Box(-0.47, 0.03, -0.47, 0.47, 0.08, 0.47, Gun);
+            m.Box(-0.3, 0.083, -0.04, 0.3, 0.1, 0.04, Amber);
+        });
+        m.Box(-0.65, 0.1, 0.5, 0.65, 0.16, 0.65, Amber);
+        Well(m, 0.5, 0.5, depth);
+        // The boarding shaft's ladder: two rails and rungs up the shaft (its own frame's -Y is into the ship).
+        m.Box(-0.3, -depth, 0.38, -0.25, 0, 0.43, Amber);
+        m.Box(0.25, -depth, 0.38, 0.3, 0, 0.43, Amber);
+        for (var y = -0.2 - 0.3 * Math.Floor((depth - 0.22) / 0.3); y < 0; y += 0.3) // (from 0.2 m above its foot, the kit's 2.2 m well's rungs)
+            m.Box(-0.25, y, 0.39, 0.25, y + 0.04, 0.42, Gun);
     }
 
     /// <summary>A window socket's armoured frame round its 1.1 x 1.8 m opening.</summary>
