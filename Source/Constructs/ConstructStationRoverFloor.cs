@@ -150,7 +150,13 @@ public sealed class RoverFloor
     /// </summary>
     public int Route(int cls, Vector2 a, Vector2 b, Span<Vector2> way)
     {
-        if (cls is < 1 or > 3 || W == 0 || way.Length == 0)
+        if (way.Length == 0)
+            return 0;
+        // At most MaxWay waypoints, whatever room the caller gives: a route is cached in MaxWay slots, and a longer span (Drive's from a
+        // rover not parked, MaxWay + 1) let a route with more corners overflow the cache's copy (Sean's crash, 2026-11-29).
+        if (way.Length > MaxWay)
+            way = way[..MaxWay];
+        if (cls is < 1 or > 3 || W == 0)
         {
             way[0] = b;
             return 1;
