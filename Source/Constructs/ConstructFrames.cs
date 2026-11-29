@@ -360,8 +360,9 @@ public static partial class ConstructFrames
         if (c.Dirty)
             c.Rebuild();
         var island = c.LocalSlot > 0;
+        var (preStepPos, preStepRot) = (c.FramePos, c.FrameRot);
         if (island)
-            TakeLocal(c); // (stepped in its frame's island: its truth is the step's, with what moved it since: ConstructFramesLocal.cs)
+            TakeLocal(c, ref preStepPos, ref preStepRot); // (stepped in its frame's island: its truth is the step's, with what moved it since: ConstructFramesLocal.cs)
         var spin0 = c.FrameW; // (the frame's spin at the last carry: its turn's change since, for the next local step)
         if ((f.SpaceAway != 0 || far && !c.FrameFarSlept) && !c.Asleep)
         {
@@ -380,7 +381,7 @@ public static partial class ConstructFrames
         var frameDv = posed ? f.Vel - c.FrameVc0 : Vector3.Zero; // (a posed frame's change of velocity since the last carry)
         FreeFall(c, f, seed: posed && !c.FramePosedLast); // (the first carry as posed, out of the bubble from in it: the fall taken fresh, not smoothed from the deck's)
         c.FramePosedLast = posed;
-        var (lastPos, lastRot) = (c.FramePos, c.FrameRot);
+        var (lastPos, lastRot) = island ? (preStepPos, preStepRot) : (c.FramePos, c.FrameRot); // (a rider the island stepped has its new frame pose already)
         var stepped = dt > 0 && !c.Asleep;
         var com = c.WorldCom;
         if (stepped)

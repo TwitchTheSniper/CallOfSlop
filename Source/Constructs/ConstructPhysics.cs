@@ -400,6 +400,7 @@ public static partial class ConstructPhysics
     internal static void StepLocal(ConstructWorld world, IWorldQuery query, float dt, List<Construct> list, int[] isle0, int[] isle1)
     {
         var was = Pass;
+        var simulated = LastSimulated;
         (_localList, _localIsle0, _localIsle1) = (list, isle0, isle1);
         try
         {
@@ -409,6 +410,7 @@ public static partial class ConstructPhysics
         finally
         {
             Pass = was;
+            LastSimulated = simulated; // (the world's count stays what the slow-tick log and F9 read; the islands' riders: ConstructFrames.LastLocalRiders)
         }
     }
 

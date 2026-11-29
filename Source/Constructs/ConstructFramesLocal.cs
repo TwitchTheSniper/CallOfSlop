@@ -47,6 +47,8 @@ public static partial class ConstructFrames
     private static Quaternion[] _sRot = new Quaternion[64], _sPrevRot = new Quaternion[64];
     private static Vector3[] _wPos = new Vector3[64], _wVel = new Vector3[64], _wSpin = new Vector3[64];
     private static Quaternion[] _wRot = new Quaternion[64];
+    private static Vector3[] _pPos = new Vector3[64]; // (each rider's frame pose before the step: the carry's last pose, for the host's blend)
+    private static Quaternion[] _pRot = new Quaternion[64];
     // Each island's frame as it was in the step (world).
     private static Vector3[] _fPos = new Vector3[16];
     private static Quaternion[] _fRot = new Quaternion[16];
@@ -167,7 +169,7 @@ public static partial class ConstructFrames
                 var b = near[j];
                 if (b == f || b.PartCount == 0 || b.Frame == f.Id || b.CarriedBy == f.Id)
                     continue;
-                var reach = f.Radius + b.Radius + 1f;
+                var reach = f.Radius + b.Radius + ConstructRide.BoundsAbove + 1f; // (a rider stays in the frame a few metres past the hull's box: ConstructRide.InFrame)
                 if (Vector3.DistanceSquared(b.WorldCom, f.WorldCom) <= reach * reach)
                     _good[k] = false;
             }
@@ -314,6 +316,7 @@ public static partial class ConstructFrames
                 continue;
             }
             var iq = Quaternion.Conjugate(_fRot[k]);
+            (_pPos[i], _pRot[i]) = (b.FramePos, b.FrameRot);
             b.Pos = b.PrevPos = b.FramePos;
             b.Rot = b.PrevRot = b.FrameRot;
             b.PosRest = Vector3.Zero;
@@ -367,12 +370,13 @@ public static partial class ConstructFrames
     /// a push between the step and the carry) is taken into it, against the frame's pose in the step. Then the carry places it as one
     /// that wasn't stepped.
     /// </summary>
-    private static void TakeLocal(Construct c)
+    private static void TakeLocal(Construct c, ref Vector3 lastPos, ref Quaternion lastRot)
     {
         var i = c.LocalSlot - 1;
         c.LocalSlot = 0;
         if ((uint)i >= (uint)_local.Count || !ReferenceEquals(_local[i], c))
             return;
+        (lastPos, lastRot) = (_pPos[i], _pRot[i]); // (where it was in the frame before the step: the host blends from there)
         var k = _isleOf[i];
         var iq = Quaternion.Conjugate(_fRot[k]);
         if (c.Pos != _wPos[i] || c.Rot != _wRot[i])
@@ -431,6 +435,8 @@ public static partial class ConstructFrames
         Array.Resize(ref _wVel, m);
         Array.Resize(ref _wSpin, m);
         Array.Resize(ref _wRot, m);
+        Array.Resize(ref _pPos, m);
+        Array.Resize(ref _pRot, m);
     }
 
     private static void Grow(ref Construct[] frames, ref bool[] good, ref bool[] awake, ref int[] at, ref int[] fill, ref Vector3[] fPos, ref Quaternion[] fRot)
