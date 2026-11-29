@@ -383,6 +383,39 @@ Measured with the scale check's `--fleet-hold` (groups guard where they are, no 
 ships qualify there (they fly low patrols, which the ground could meet), so the doze itself is within the cloud box's noise
 (one parked Zero Day of six, about 0.07 ms a tick: its logic, power and guns). Not tried in a window game with crews.
 
+## Grounded bases nobody is near (`ConstructBaseSleep.cs`, 2026-11-29)
+
+Sean (2026-11-28): a grounded construct nobody is near is data with nothing drawn, so its work can drop to the least that keeps it
+true. Three steps, server only, nothing on the wire or in a save:
+
+- **Far rate for every base.** `ConstructFar.Mark` gave the coarse rate (logic and power once every 4 ticks, by 4 ticks' time) to NPC
+  bodies alone. A grounded body (`Anchored`) far from every person (1,500 m, the far LOD's range and hysteresis) takes it now whoever
+  owns it, a player's base too; its physics is untouched (an anchored body steps none). Its Loader Arms step one step in 4 as well
+  (`ConstructLifters.StepLifts`): their moves run on the clock (`AgeAt`), so a move ends on the first step after its time.
+- **Sleep when nothing changes.** Such a body is looked at once a second, staggered by id. When nothing changed over two looks
+  (`Signature`: every part's signal, state, count, memory, reading and health, a gauge or display wired to nothing left out; every
+  store's contents) and nothing works (no machine with an order or a batch under way, no station costing or building, no arm moving,
+  nothing on a conveyor) or runs by itself (no Timer, radio receiver or sentry gun, no wire from another body), it sleeps: no logic,
+  power or arms (`ConstructFar.LogicDue`). Its charge and fuel may move while it sleeps (lamps and steady draws), at the rate measured
+  over the looks before: settled at each look and on waking, and it stays awake when they would fill, empty or run out within two looks.
+- **Waking.** The look after anything changed (a delivery into a store, a part hurt, a rate that changed), an edit (`Dirty`), a wire
+  from another body, and the turn a person comes within range. Its machines' own steps are not slept, so a works with work keeps
+  producing on its own steps (and never sleeps).
+
+Measured (`--station-check "Zero Day Works" --idle --seconds 30 --person near|far [--survival] [--no-base-sleep]`, cloud box, the
+6,492-part works with nothing ordered; the check also delivers into a bin and brings a person, and says how soon each woke it):
+
+| | tick | logic | power | Loader Arms |
+| --- | --- | --- | --- | --- |
+| Person at the works | 0.51 to 0.62 ms | 0.19 to 0.22 | 0.05 to 0.06 | 0.15 to 0.22 |
+| Far, creative (its Smelters work, so it stays awake) | 0.23 ms | 0.06 | 0.01 | 0.08 |
+| Far, survival, asleep | 0.10 to 0.11 ms | 0.005 | 0.005 | 0.01 to 0.03 |
+
+The idle works' battery drain (42 kJ a second) settled while asleep matched the awake one's within 3 kJ in 30 s. A delivery woke it 59
+ticks later, a person 2 ticks later. Building a Zero Day Frigate for 240 s with the person far went as with the person near (the same
+pieces landed, taken and fitted, give or take one). What's left: the machines' own steps on a far works (Extruders, Recyclers: 0.05 ms
+together) run as before; under 10% of a tick's budget.
+
 ## The inventory
 
 Grouped by class; the rows changed in this audit come first in each group. "What it protects" is the code's own comment

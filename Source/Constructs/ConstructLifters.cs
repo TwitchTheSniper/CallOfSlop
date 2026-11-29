@@ -413,8 +413,16 @@ public static partial class ConstructLifters
             // (the start body twice: its lifters from the turn on first, those before it last)
             var i0 = bk == 0 ? Math.Min(startLift, lb.N) : 0;
             var i1 = bk == bodyN ? Math.Min(startLift, lb.N) : lb.N;
-            if (bk == bodyN && bi != startBody || world.Get(lb.Body) is not { } c)
+            if (bk == bodyN && bi != startBody || world.Get(lb.Body) is not { } c || c.BaseSleep)
+                continue; // (a grounded base asleep: its arms are all idle and nothing on it changes, ConstructBaseSleep.cs)
+            if (c.FarLogic > 1 && (world.LiftTick / Every + c.Id) % c.FarLogic != 0)
+            {
+                // A base nobody is near (ConstructFar.Mark): its arms step one step in FarLogic, a coarse step. Their moves run on the clock
+                // (AgeAt), so a move ends on the first step after its time and nothing is lost but that wait; still counted busy.
+                for (var i = i0; i < i1; i++)
+                    busy += lb.Lifts[i].State != LiftState.Idle ? 1 : 0;
                 continue;
+            }
             for (var i = i0; i < i1; i++)
             {
                 if (!turnSet && decisions >= DecisionsAStep)

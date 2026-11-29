@@ -12,6 +12,68 @@ namespace CallOfSlop.FactoryKit;
 /// </summary>
 public static class StationCheck
 {
+    /// <summary>
+    /// <c>--station-check SITE --idle [--seconds S] [--person near|far] [--no-base-sleep]</c>: the site run alone for S seconds with nothing ordered, and what a tick of
+    /// its world's step cost by part (links and power, weapons, logic, doors, physics, machines, the rest): a base nobody uses (docs/perf/LIMITS.md).
+    /// </summary>
+    private static int Idle(ConstructWorld w, SelfTest.DriveWorld q, Construct c, VehicleDriveCheck.CheckPlace place, int seconds)
+    {
+        var ticks = seconds * World.TickRate;
+        using (place.In())
+            for (var k = 0; k < ticks; k++)
+            {
+                if (k == World.TickRate * 2)
+                {
+                    Array.Clear(w.StepMs); // (the first two seconds settle the site and compile: not counted)
+                    (AllocProfile.On, AllocProfile.SlowTickMs) = (true, 0);
+                    AllocProfile.Reset();
+                }
+                MoverPhysics.Clock++;
+                w.Step(q, World.TickDt);
+            }
+        var n = ticks - World.TickRate * 2;
+        string[] names = ["", "links+power", "weapons", "logic", "doors", "physics", "machines", "rest"];
+        Console.WriteLine($"  idle {seconds} s, far logic {c.FarLogic}, base asleep {c.BaseSleep}, anchored {c.Anchored}: a tick {w.StepMs.Sum() / n:0.000} ms ("
+            + string.Join(", ", Enumerable.Range(1, 7).Select(k => $"{names[k]} {w.StepMs[k] / n:0.000}")) + ")");
+        AllocProfile.Stop();
+        if (c.BaseSleep && Enumerable.Range(0, c.PartCount).FirstOrDefault(i => c.DefOf(i).IsBin && w.StoreOf(c, i) != null, -1) is var bin and >= 0)
+        {
+            // (--idle on a base that slept: a delivery into a bin, then a person coming, each must wake it)
+            var charge = c.Charge;
+            var put = 0;
+            for (var m = 1; m < 256 && put == 0; m++)
+                put = ConstructStorage.BinTakes(c.DefOf(bin), (byte)m) ? w.Deposit(c, bin, 10, (byte)m) : 0;
+            var woke = -1;
+            using (place.In())
+                for (var k = 0; k < 2 * ConstructBaseSleep.LookEvery && woke < 0; k++)
+                {
+                    MoverPhysics.Clock++;
+                    w.Step(q, World.TickDt);
+                    woke = c.BaseSleep ? -1 : k + 1;
+                }
+            Console.WriteLine($"  a delivery of {put} into the {c.DefOf(bin).Name}: {(woke < 0 ? "STILL ASLEEP" : $"awake {woke} ticks later")}, charge {charge:0} kJ then {c.Charge:0}");
+            using (place.In())
+                for (var k = 0; k < 4 * ConstructBaseSleep.LookEvery && !c.BaseSleep; k++)
+                {
+                    MoverPhysics.Clock++;
+                    w.Step(q, World.TickDt);
+                }
+            w.People[0] = c.WorldCom;
+            woke = -1;
+            using (place.In())
+                for (var k = 0; k < 2 * ConstructFar.Every && woke < 0; k++)
+                {
+                    MoverPhysics.Clock++;
+                    w.Step(q, World.TickDt);
+                    woke = c.BaseSleep || c.FarLogic > 1 ? -1 : k + 1;
+                }
+            Console.WriteLine($"  asleep again, then a person at it: {(woke < 0 ? "STILL ASLEEP" : $"awake {woke} ticks later")}");
+        }
+        Console.WriteLine($"  its costliest sections, ms a tick: {AllocProfile.TopTime(12, n)}");
+        AllocProfile.On = false;
+        return 0;
+    }
+
     public static int Cli(string site, string[] args)
     {
         string? Arg(string name) => args.SkipWhile(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault();
@@ -27,7 +89,7 @@ public static class StationCheck
         }
         var place = VehicleDriveCheck.Place(1);
         BakeKits.Warm(); // (as a match's start does: every kit made here, not in the first ticks; the log says its cost)
-        var w = new ConstructWorld { CreativeRecycling = true };
+        var w = new ConstructWorld { CreativeRecycling = !args.Contains("--survival") }; // (--survival: a survival world, whose machines work only on what they are given)
         var q = new SelfTest.DriveWorld();
         var job = new ConstructBuild.GroundJob(w, bp, null);
         while (!job.Step(2))
@@ -236,8 +298,14 @@ public static class StationCheck
                 RollerRuns.Sync(w, c); // (the stations' roll-outs, as the first conveyor step lays them: an oven's order asks the station that rolls to it)
         if (Arg("--oven-order") is { } ovenOrder2)
             return OvenOrder(w, q, c, place, ovenOrder2, Arg("--oven-at"), seconds, args.Contains("--trace"), keep, Fill);
+        if (Arg("--person") is { } person) // (--person near|far: one person at the site or 5 km off, so the far rate counts (ConstructFar.cs); none given: everything near, as before)
+        {
+            w.People[0] = person == "far" ? new Vector3(5000, 0, 0) : c.WorldCom;
+            w.PeopleCount = 1;
+        }
+        ConstructBaseSleep.On = !args.Contains("--no-base-sleep"); // (to compare: a far base on the far rate alone)
         if (string.IsNullOrEmpty(build))
-            return 0;
+            return args.Contains("--idle") ? Idle(w, q, c, place, seconds) : 0; // (--idle: the site left alone that long, and what its step cost)
         if (ConstructStation.Find(build) is not { } target)
         {
             Console.WriteLine($"--station-check: no blueprint named \"{build}\"");
