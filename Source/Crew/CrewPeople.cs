@@ -49,7 +49,7 @@ public static class CrewPeople
         public float DayMinutes = 20;
         public string FoodMat = "produce", WaterMat = "water";
         public int SuitsPerLocker = 4;
-        public float DonSeconds = 15, SuitOffSeconds = 60;
+        public float DonSeconds = 8, SuitOffSeconds = 60;
         public int FoodUnits = 4, WaterUnits = 3, BerthsPerBunk = 2, ShareCap = 50, XpDay = 10, XpFight = 25, XpTake = 15, DryDays = 3, HallMin = 3, HallMax = 6;
         public float MoodFed = 0.03f, MoodHungry = -0.12f, MoodThirsty = -0.18f, MoodNoBerth = -0.06f, MoodDry = -0.04f, MoodPaid = 0.08f, MoodFight = -0.05f, MoodWin = 0.06f, MoodShipmateLost = -0.1f, LoyaltyDay = 0.01f;
     }
@@ -360,7 +360,7 @@ public static class CrewPeople
                 if (u.TryGetProperty("suits", out var su))
                 {
                     t.SuitsPerLocker = (int)Num(su, "perLocker", 4, 1, 16);
-                    t.DonSeconds = Num(su, "donSeconds", 15, 1, 120);
+                    t.DonSeconds = Num(su, "donSeconds", 8, 1, 120);
                     t.SuitOffSeconds = Num(su, "offAfter", 60, 5, 600);
                 }
                 if (u.TryGetProperty("hall", out var ha))

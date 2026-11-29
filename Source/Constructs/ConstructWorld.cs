@@ -155,6 +155,7 @@ public sealed partial class ConstructWorld
     /// <summary>A game sends the events itself, then clears them (<see cref="Game"/>'s SandboxFireFlush), so what is added between ticks (a hand gun's round flying on) isn't lost to the next step.</summary>
     public bool FlushedFires;
     public int ShotsFired; // shots in all (the self-test)
+    public int RoundsOut, RoundsOnParts; // rounds of the ray guns, and those that met a part (the crew check's hit rate: docs/sandbox/crew.md)
     public ushort LastShotBody; // the last round's gun's construct and where it ended (the self-test)
     public Vector3 LastShotEnd;
 

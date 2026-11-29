@@ -4,7 +4,7 @@ using CallOfSlop.VehicleKit;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--crew-check [SHIP] [--target NAME] [--range M] [--seconds S] [--still] [--crew-scale N]</c> (was <c>--ship-ai-check</c>; docs/sandbox/design/bot-brain.md):
+/// <c>--crew-check [SHIP] [--target NAME] [--range M] [--seconds S] [--still] [--crew-stat N] [--crew-scale N]</c> (was <c>--ship-ai-check</c>; docs/sandbox/design/bot-brain.md):
 /// a crewed ship (default "Zero Day Frigate") flown by its seated crew (CrewWorld, Karl's ShipAi drivers behind the rule-1 gate) against a target ship
 /// <c>--range</c> m north (1200; flown by script unless <c>--still</c>), on the flight check's flat floor, in a world of its own with no game (so no
 /// bodies: every member is a record at its seat). 120 s by default, in acts: it fights; at 40 s its pilot is killed (the helm keeps its last input for
@@ -226,6 +226,7 @@ public static class CrewCheck
         var retaken = pilotKilledAt < 0 || helmRetakenAt >= 0;
         var silenced = gunnersKilledAt < 0 || gunShotsLate == gunShotsAtKill;
         var stopped = allKilledAt < 0 || driftAfterStop < 15;
+        Console.WriteLine($"crew: rounds that met a part {w.RoundsOnParts} of {w.RoundsOut} ({w.RoundsOnParts * 100f / Math.Max(1, w.RoundsOut):0.0}%){(_stat >= 0 ? $", every stat {_stat}" : "")}");
         Console.WriteLine($"crew: closest {closest:0} m, {w.ShotsFired - shots0} shots, target health {Health(target):0} of {hp0:0} ({hpAtPilotKill:0} when the pilot was shot): {(fought ? "fought" : "DIDN'T FIGHT")}; " +
                           $"helm {(helmRetakenAt >= 0 ? $"taken again {(helmRetakenAt - pilotKilledAt) / (float)World.TickRate:0.0} s after the pilot died" : "NEVER TAKEN AGAIN")}; " +
                           $"gunners' shots {gunShotsAtKill} when shot, {gunShotsLate} a second on, {cs.Ai?.GunnerShots ?? 0} at the end (spares took the seats): {(silenced ? "silenced" : "STILL FIRING")}; " +

@@ -77,7 +77,7 @@
     "xpDay": 10, "xpFight": 25, "xpTake": 15,
     "moodFed": 0.03, "moodHungry": -0.12, "moodThirsty": -0.18, "moodNoBerth": -0.06, "moodDry": -0.04, "dryDays": 3, "moodPaid": 0.08, "moodFight": -0.05, "moodWin": 0.06, "moodShipmateLost": -0.1,
     "loyaltyDay": 0.01,
-    "suits": { "perLocker": 4, "donSeconds": 15, "offAfter": 60 },
+    "suits": { "perLocker": 4, "donSeconds": 8, "offAfter": 60 },
     "hall": { "min": 3, "max": 6 }
   }
 }

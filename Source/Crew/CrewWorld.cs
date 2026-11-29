@@ -52,6 +52,9 @@ public enum CrewGoal : byte
     Flee,
 }
 
+/// <summary>What a crew member's suit look did (CrewWorld.SuitLook).</summary>
+public enum SuitChange : byte { None, Going, On, Off }
+
 /// <summary>What a station is for.</summary>
 public enum CrewStationKind : byte
 {
@@ -423,6 +426,53 @@ public sealed class CrewWorld
     }
 
     public bool Has(ushort body) => _shipOf.ContainsKey(body);
+
+    /// <summary>
+    /// Once a second, member <paramref name="m"/>'s suit (Karl, 2026-11-29: crew suit up when their room vents; docs/sandbox/crew.md "Suits").
+    /// Where they are can't be breathed (or a drilled crew goes into a fight in vacuum: <paramref name="battle"/>) and a suit is
+    /// <paramref name="free"/> in one of the ship's lockers: they go for it, away from their station for the walk there and back
+    /// (<paramref name="lockerMetres"/> each way) and <c>suits.donSeconds</c> (times their traits' <c>suitUp</c>), holding their breath meanwhile.
+    /// Worn, its air lasts <see cref="Eva.SuitSeconds"/> out of the air and fills again in it; after <c>suits.offAfter</c> s calm it goes back
+    /// in the locker. The game does the rest (a body's suit, the fill's cost: GameShipAir.cs). Allocates nothing.
+    /// </summary>
+    public SuitChange SuitLook(CrewShip s, int m, bool breathable, bool battle, bool free, float lockerMetres)
+    {
+        var t = CrewPeople.T;
+        if (SuitAt[m] > 0 && Tick >= SuitAt[m])
+        {
+            SuitAt[m] = 0;
+            Suited[m] = true;
+            SuitAir[m] = Eva.SuitSeconds;
+            SuitCalm[m] = 0;
+            return SuitChange.On;
+        }
+        if (Suited[m])
+        {
+            SuitAir[m] = breathable ? MathF.Min(Eva.SuitSeconds, SuitAir[m] + Eva.SuitRefill) : MathF.Max(0, SuitAir[m] - 1);
+            if (!breathable || battle)
+            {
+                SuitCalm[m] = 0;
+                return SuitChange.None;
+            }
+            if (SuitCalm[m] == 0)
+                SuitCalm[m] = Tick;
+            else if (Tick - SuitCalm[m] >= (long)(t.SuitOffSeconds * World.TickRate))
+            {
+                Suited[m] = false;
+                SuitCalm[m] = 0;
+                return SuitChange.Off;
+            }
+            return SuitChange.None;
+        }
+        if (SuitAt[m] > 0 || breathable && !battle || !free)
+            return SuitChange.None;
+        var secs = t.DonSeconds * CrewPeople.TraitTimes(Seed[m], Fac[m], underFire: false) + 2 * lockerMetres * 1.4f / WalkSpeed;
+        SuitAt[m] = Tick + Math.Max(1, (long)(secs * World.TickRate));
+        return SuitChange.Going;
+    }
+
+    /// <summary>Wears a suit with air in it (<see cref="SuitLook"/>).</summary>
+    public bool SuitedUp(int m) => Suited[m] && SuitAir[m] > 0;
 
     /// <summary>Off at a suit locker getting a suit on (the station is unmanned meanwhile).</summary>
     public bool Suiting(int m) => SuitAt[m] > Tick;

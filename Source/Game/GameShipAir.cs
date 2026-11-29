@@ -214,73 +214,50 @@ public sealed partial class Game
     private bool _crewSuitRoster;
 
     /// <summary>
-    /// Server, once a second, member <paramref name="m"/> of <paramref name="s"/> and their suit (Karl, 2026-11-29: crew suit up when their room
-    /// vents; docs/sandbox/crew.md "Suits"). Where they are can't be breathed (or a drilled crew goes into a fight in vacuum: <paramref name="battle"/>)
-    /// and a suit is free in one of the ship's suit lockers: they go for it, away from their station for the walk there and back and
-    /// <c>suits.donSeconds</c> (their traits' <c>suitUp</c> times it), holding their breath meanwhile. Worn, its air lasts
-    /// <see cref="Eva.SuitSeconds"/> out of the air and fills again in it (billed to the ship as a person's is); after <c>suits.offAfter</c> s calm it
-    /// goes back in the locker. True: they set off for a suit (one fewer free). Allocates nothing.
+    /// Server, once a second, member <paramref name="m"/> and their suit (<see cref="CrewWorld.SuitLook"/>, the rules), and the game's side of it:
+    /// a body's suit bit (on the roster), the suit's fill billed to the ship as a person's is. True: they set off for a suit (one fewer free).
     /// </summary>
     private bool CrewSuitStep(Construct c, CrewShip s, int m, Player? bp, Vector3 at, bool breathable, bool battle, bool free, Construct? air)
     {
-        var t = CrewPeople.T;
-        if (Crew.SuitAt[m] > 0 && Crew.Tick >= Crew.SuitAt[m])
+        var bodySuit = bp != null && (bp.Eva & Eva.Suit) != 0;
+        var near = CrewLockerWalk(c, s, at);
+        switch (Crew.SuitLook(s, m, breathable, battle, free && !bodySuit, near))
         {
-            Crew.SuitAt[m] = 0;
-            Crew.Suited[m] = true;
-            Crew.SuitAir[m] = Eva.SuitSeconds;
-            Crew.SuitCalm[m] = 0;
-            if (air != null && Eva.Vacuum(c.WorldCom) && !SandboxInfiniteParts)
-                air.AirOwed += Eva.SuitSeconds * ShipAir.SuitFillCost; // (filled from the ship's air, as a person's at a locker)
-            if (bp != null)
-            {
-                bp.Eva |= Eva.Suit;
-                bp.SuitAir = Eva.SuitSeconds;
-                _crewSuitRoster = true;
-            }
-            Constructs.Events.Add($"construct {c.Id}: crew member {Crew.Uid[m]} is in a suit");
-            return false;
-        }
-        if (Crew.Suited[m])
-        {
-            if (!breathable)
-                Crew.SuitAir[m] = MathF.Max(0, Crew.SuitAir[m] - 1);
-            else
-                Crew.SuitAir[m] = MathF.Min(Eva.SuitSeconds, Crew.SuitAir[m] + Eva.SuitRefill);
-            if (!breathable || battle)
-            {
-                Crew.SuitCalm[m] = 0;
-                return false;
-            }
-            if (Crew.SuitCalm[m] == 0)
-                Crew.SuitCalm[m] = Crew.Tick;
-            else if (Crew.Tick - Crew.SuitCalm[m] >= (long)(t.SuitOffSeconds * World.TickRate))
-            {
-                Crew.Suited[m] = false;
-                Crew.SuitCalm[m] = 0;
+            case SuitChange.Going:
+                Constructs.Events.Add($"construct {c.Id}: crew member {Crew.Uid[m]} goes for a suit ({(breathable ? "battle stations" : "no air")}, {(Crew.SuitAt[m] - Crew.Tick) / World.TickRate} s)");
+                return true;
+            case SuitChange.On:
+                if (air != null && Eva.Vacuum(c.WorldCom) && !SandboxInfiniteParts)
+                    air.AirOwed += Eva.SuitSeconds * ShipAir.SuitFillCost; // (filled from the ship's air, as a person's at a locker)
+                if (bp != null)
+                {
+                    bp.Eva |= Eva.Suit;
+                    bp.SuitAir = Eva.SuitSeconds;
+                    _crewSuitRoster = true;
+                }
+                Constructs.Events.Add($"construct {c.Id}: crew member {Crew.Uid[m]} is in a suit");
+                break;
+            case SuitChange.Off:
                 if (bp != null && (bp.Eva & Eva.Mmu) == 0)
                 {
                     bp.Eva &= unchecked((byte)~Eva.Suit);
                     _crewSuitRoster = true;
                 }
                 Constructs.Events.Add($"construct {c.Id}: crew member {Crew.Uid[m]} puts their suit back");
-            }
-            return false;
+                break;
         }
-        if (Crew.SuitAt[m] > 0 || breathable && !battle || !free || bp != null && (bp.Eva & Eva.Suit) != 0)
-            return false;
-        // The nearest suit locker: there and back at a walk, and the suit on.
+        return false;
+    }
+
+    /// <summary>Metres from <paramref name="at"/> (world) to the nearest suit locker aboard (10 when none is kept).</summary>
+    private static float CrewLockerWalk(Construct c, CrewShip s, Vector3 at)
+    {
         var here = c.ToLocal(at);
         var near = float.MaxValue;
         for (var k = 0; k < s.LockerCount; k++)
             if (s.Lockers[k] < c.PartCount)
                 near = MathF.Min(near, Vector3.Distance(here, ConstructRender.PartCentre(c, s.Lockers[k])));
-        if (near == float.MaxValue)
-            near = 10;
-        var secs = t.DonSeconds * CrewPeople.TraitTimes(Crew.Seed[m], Crew.Fac[m], underFire: false) + 2 * near * 1.4f / CrewWorld.WalkSpeed;
-        Crew.SuitAt[m] = Crew.Tick + Math.Max(1, (long)(secs * World.TickRate));
-        Constructs.Events.Add($"construct {c.Id}: crew member {Crew.Uid[m]} goes for a suit ({(breathable ? "battle stations" : "no air")}, {secs:0} s)");
-        return true;
+        return near == float.MaxValue ? 10 : near;
     }
 
     /// <summary>The suit lockers aboard (unbroken), counted again after a rebuild; up to <see cref="CrewShip.Lockers"/>' length kept for the walk.</summary>
