@@ -2013,6 +2013,13 @@ public static partial class ConstructPhysics
         c.PosRest = new Vector3((float)(x - c.Pos.X), (float)(y - c.Pos.Y), (float)(z - c.Pos.Z));
     }
 
+    /// <summary>
+    /// What a free body keeps of its spin each tick for the air's share <paramref name="air"/>: 0.985 in full air (it loses 60% a second), nothing
+    /// lost in vacuum, so a ship or a wreck high over a planetoid keeps turning until something stops it (Karl, 2026-11-29: ships to feel their
+    /// mass; it had cost every body 60% of its spin a second in space too). Off a planetoid the air is 1 everywhere, as before.
+    /// </summary>
+    public static float SpinKept(float air) => 1 - 0.015f * Math.Clamp(air, 0, 1);
+
     /// <summary>A free body's speed limit for the air's share <paramref name="air"/> (<see cref="AirAt"/>): the server's step, and a joined holder's prediction of a held piece (GameSandboxPhysGunSim.cs).</summary>
     public static float TopAt(float air, bool aeroFlying = false) =>
         air >= 1 ? aeroFlying ? AirTable.Current.FlightTop : MaxSpeed : MathF.Min(MaxFlightSpeed, MaxSpeed / MathF.Max(air, 1e-3f));
@@ -2026,7 +2033,7 @@ public static partial class ConstructPhysics
         var air = GravityFrames.Point != null ? AirAt(c.WorldCom) : 1f;
         if (!c.AeroFlying)
             c.Vel *= air >= 1 ? 0.999f : 1 - 0.001f * air;
-        c.AngVel *= 0.985f;
+        c.AngVel *= SpinKept(air);
         var top = TopAt(air, c.AeroFlying);
         var v2 = c.Vel.LengthSquared();
         if (c.SpeedKept > top)
@@ -2578,7 +2585,7 @@ public static partial class ConstructPhysics
                 continue;
             var air = GravityFrames.Point != null ? AirAt(f.WorldCom) : 1f;
             var loss = f.AeroFlying ? 0 : air >= 1 ? 0.001f : 0.001f * air;
-            var spin = f.AngVel * (1 - 0.985f);
+            var spin = f.AngVel * (1 - SpinKept(air));
             c.Vel += f.Vel * loss + Vector3.Cross(spin, c.WorldCom - f.WorldCom);
             c.AngVel += spin;
         }

@@ -434,7 +434,7 @@ public static partial class ConstructPhysics
         if (shown > 0)
         {
             c.Vel -= c.Vel * MathF.Min(1, (FlightDrag + c.Vel.Length() * AirDragOf(c)) * (planet ? AirAt(com) : 1f) * dt);
-            c.AngVel -= c.AngVel * MathF.Min(1, FlightTurnDrag * dt);
+            c.AngVel -= c.AngVel * MathF.Min(1, FlightTurnDrag * (planet ? AirAt(com) : 1f) * dt); // (the air's: none in vacuum)
         }
     }
 
