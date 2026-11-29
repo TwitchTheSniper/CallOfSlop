@@ -934,7 +934,7 @@ public static class ConstructWeapons
             var c = bodies[bi];
             if (c.Dirty)
                 c.Rebuild();
-            if (c.GunCount > 0 && !c.Cruise)
+            if (c.GunCount > 0 && !(c.Cruise && c.CruiseDoze))
                 StepGuns(world, c, query); // (a ship dozing on its cruise rail: its guns wait, their cooling and reloads taken when it wakes, Slept)
             if (bi < bodies.Count && bodies[bi] == c && c.Burning > 0)
                 StepBurn(world, c, dt);
@@ -1010,9 +1010,9 @@ public static class ConstructWeapons
                     if (g.Seat != lastSeat || g.MaxRange != seatReach)
                     {
                         (lastSeat, seatReach) = (g.Seat, g.MaxRange);
-                        if (!trigger && c.NpcFaction != 0 && g.LookAge is > 0 and < LookEvery)
+                        if (!trigger && c.NpcFaction != 0 && !c.NpcBusy && g.LookAge is > 0 and < LookEvery)
                         {
-                            g.LookAge++; // (a crew's gun not firing: it lays on the point the last look found, carried with the ship)
+                            g.LookAge++; // (a holding crew's gun not firing: it lays on the point the last look found, carried with the ship)
                             seatPoint = c.Pos + Vector3.Transform(g.LookAt, c.Rot);
                         }
                         else
@@ -1365,7 +1365,8 @@ public static class ConstructWeapons
     /// Ticks between an NPC crew's seated gunner's looks while its gun doesn't fire (StepGuns): between them it lays on the point the last
     /// look found, carried with the ship. A look (the gun sight's own-hull rays for its eye, then the ground, the bodies and the targets) was
     /// most of an idle crewed frigate's server time (2026-11-29: 0.33 of 0.42 ms a tick for 6 Zero Days holding); a trigger pulled takes a
-    /// fresh one that tick. A player's gunner looks every tick.
+    /// fresh one that tick, and a crew with something on its hands (<see cref="Construct.NpcBusy"/>: a fight, point defence) looks every
+    /// tick, as a player's gunner does.
     /// </summary>
     public const byte LookEvery = 4;
 

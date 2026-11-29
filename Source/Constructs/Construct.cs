@@ -1349,6 +1349,9 @@ public sealed partial class Construct
     public bool CruiseHit;
     public uint CruiseQuiet;
 
+    /// <summary>Server: this cruise spell is a doze (ConstructCruise.Near: an NPC crew's ship with nothing aboard that runs by itself): its logic, power and guns stop until it ends.</summary>
+    public bool CruiseDoze;
+
     /// <summary>Server: does anything aboard watch for people or run on its own, so it never dozes near people (ConstructCruise.Watches)? At its rebuild stamp and part count.</summary>
     public bool DozeWatches
     {

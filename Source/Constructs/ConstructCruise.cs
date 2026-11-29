@@ -162,7 +162,10 @@ public static class ConstructCruise
                 {
                     var span = Math.Max(1u, tick - c.CruiseT0);
                     c.CruiseFuelRate = MathF.Max(0, (c.CruiseF0 - c.FuelLeft) / span);
-                    c.CruiseChargeRate = MathF.Max(0, (c.CruiseC0 - c.Charge) / span);
+                    c.CruiseDoze = Near(c); // (its logic, power and guns stop: ConstructFar.LogicDue, ConstructWeapons.Step)
+                    c.CruiseChargeRate = (c.CruiseC0 - c.Charge) / span;
+                    if (!c.CruiseDoze)
+                        c.CruiseChargeRate = MathF.Max(0, c.CruiseChargeRate); // (its power runs on and charges it itself; a doze's settles a gain too)
                     (c.CruiseFuelAt, c.CruiseChargeAt, c.CruiseFrom) = (c.FuelLeft, c.Charge, tick + 1);
                     c.Cruise = true; // (its step covered this tick: the rail moves it from the next)
                     if (park)
@@ -213,9 +216,10 @@ public static class ConstructCruise
         if (fuel > 0)
             c.UseFuel(fuel);
         var charge = c.CruiseChargeRate * ticks - (c.CruiseChargeAt - c.Charge);
-        if (charge > 0)
-            c.UseCharge(charge);
-        ConstructWeapons.Slept(c, ticks);
+        if (charge > 0 || c.CruiseDoze)
+            c.UseCharge(charge); // (a doze's power didn't run: a charging ship's gain is put in, negative)
+        if (c.CruiseDoze)
+            ConstructWeapons.Slept(c, ticks);
     }
 
     /// <summary>Could this far NPC ship cruise at all: free, awake (or parked asleep, near people), alone, unengaged, nobody near?</summary>
@@ -242,6 +246,13 @@ public static class ConstructCruise
             || c.FramePending || c.Frame != 0 || c.SpaceShip != 0 || c.Anchored || c.RecoilCount > 0)
             return false;
         var at = c.WorldCom;
+        if (Near(c) && c.RotorLive)
+        {
+            var seen = Range + c.Radius;
+            for (var k = 0; k < world.PeopleCount; k++)
+                if (Vector3.DistanceSquared(world.People[k], at) < seen * seen)
+                    return false; // (its rotors would stand still in a doze where people may see them: a far one's are drawn nobody's)
+        }
         var reach = (Near(c) ? MathF.Max(c.DozeProx, c.Cruise ? NearRange - NearHysteresis : NearRange + NearHysteresis) : c.Cruise ? Range - ConstructFar.Hysteresis : Range + ConstructFar.Hysteresis) + c.Radius;
         for (var k = 0; k < world.PeopleCount; k++)
             if (Vector3.DistanceSquared(world.People[k], at) < reach * reach)
