@@ -2065,7 +2065,21 @@ public sealed partial class Ui
         H2("Checks", issues.Count > 0 ? $"{errs} to fix, {issues.Count - errs} to look at" : "all clear");
         if (issues.Count == 0)
             ImGuiSafe.TextColoredWrapped(SdGood, "Every room fits, every socket opens into a room, and every room can be reached.");
+        // Automatic fixes (ShipDesigner/DesignFixes.cs): a button on each problem that has a safe one, and Fix all; each is one undo step.
+        var fixable = issues.Count(i => Str(i, "fix").Length > 0);
+        if (fixable > 0 && ImGui.Button($"Fix all ({fixable})##sdfixall"))
+        {
+            var was = issues.Count;
+            var a = Cmd(C("fixAll"));
+            if (Str(a, "error").Length == 0)
+            {
+                var left = Arr(S, "issues").Count();
+                Toast($"{(was - left > 0 ? $"{was - left} fixed" : "Fixed")}, {(left > 0 ? $"{left} left for you" : "all clear")}. Undo takes it back.", true);
+            }
+            return; // (the list is the new scene's next frame)
+        }
         var n = 0;
+        var seen = new Dictionary<string, int>();
         foreach (var i in issues)
         {
             var col = Str(i, "level") == "error" ? SdBad : SdWarn;
@@ -2112,6 +2126,22 @@ public sealed partial class Ui
                 }
             }
             ImGui.PopStyleColor();
+            if (Str(i, "fix") is { Length: > 0 } label)
+            {
+                var key = Str(i, "what") + "|" + Str(i, "text");
+                var k = seen.GetValueOrDefault(key);
+                seen[key] = k + 1;
+                ImGui.Indent();
+                var hit = ImGui.SmallButton($"{label}##sdfix{n}");
+                if (ImGui.IsItemHovered())
+                    ImGuiSafe.SetTooltip("Fix this automatically (undo takes it back).");
+                ImGui.Unindent();
+                if (hit)
+                {
+                    Cmd(C("fix", ("text", Str(i, "text")), ("what", Str(i, "what")), ("n", k)));
+                    return; // (the list is the new scene's next frame)
+                }
+            }
         }
         ImGui.Separator();
         H2("Ship");

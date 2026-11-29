@@ -20,7 +20,9 @@ public static partial class DesignScene
     /// <summary><see cref="BuildContext.RoomView"/>: the room the page's Interior tab shows, or null.</summary>
     public static (int Room, bool Connected)? RoomView => Ctx.RoomView;
 
-    public sealed record Issue(string Level, string Text, string What);
+    /// <summary>A problem the Checks list shows. <paramref name="Fix"/> is an editor command that repairs it safely and <paramref name="FixLabel"/>
+    /// its button's words (DesignFixes.cs); both empty when it needs the player's eye.</summary>
+    public sealed record Issue(string Level, string Text, string What, string Fix = "", string FixLabel = "");
 
     public sealed class Check
     {
@@ -729,43 +731,70 @@ public static partial class DesignScene
                 continue;
             r.Want ??= [r.X0, r.X1, r.Z0, r.Z1];
             (r.X0, r.X1, r.Z0, r.Z1) = (r.Want[0], r.Want[1], r.Want[2], r.Want[3]);
-            var outs = new List<(double X, double Z)>();
-            var bad = Outside(d, r, outs);
-            // Each sample outside votes for the side nearest it; the side with most votes comes in a quarter metre.
-            for (var k = 0; k < 160 && bad > 0; k++)
-            {
-                var votes = new double[4];
-                foreach (var (x, z) in outs)
-                {
-                    double[] dist = [x - r.X0, r.X1 - x, z - r.Z0, r.Z1 - z];
-                    var m = 0;
-                    for (var q = 1; q < 4; q++)
-                        if (dist[q] < dist[m])
-                            m = q;
-                    votes[m]++;
-                }
-                var side = -1;
-                for (var q = 0; q < 4; q++)
-                {
-                    var room = q < 2 ? r.X1 - r.X0 : r.Z1 - r.Z0;
-                    if (votes[q] > 0 && room >= 1.25 && (side < 0 || votes[q] > votes[side]))
-                        side = q;
-                }
-                if (side < 0)
-                    break;
-                switch (side)
-                {
-                    case 0: r.X0 += 0.25; break;
-                    case 1: r.X1 -= 0.25; break;
-                    case 2: r.Z0 += 0.25; break;
-                    default: r.Z1 -= 0.25; break;
-                }
-                outs.Clear();
-                bad = Outside(d, r, outs);
-            }
-            if (bad > 0)
+            if (!FitRoom(d, r))
                 (r.X0, r.X1, r.Z0, r.Z1) = (r.Want[0], r.Want[1], r.Want[2], r.Want[3]); // it can't fit at this height: keep its plan, the check says so
         }
+    }
+
+    /// <summary>
+    /// A room shrunk a quarter metre at a time from whichever side frees most of its samples outside the skin, until it is inside
+    /// (FitDeck, and the Checks list's fix for a room that pokes through: DesignFixes.cs). False when it can't be (it is left part-shrunk).
+    /// </summary>
+    public static bool FitRoom(ShipDesign d, Room r)
+    {
+        // Twice from the same plan: every side voting, then a room out to the hull's open sides left out (a side out to the hull
+        // follows the skin whatever its X, Edges, so moving it can free nothing: found 2026-11-29 on Karl's Zero Day copies, whose
+        // Armoury and Airlock room shrank across their width while an end still poked out). The one whose walls moved least is kept.
+        var plan = (r.X0, r.X1, r.Z0, r.Z1);
+        var all = Shrink(d, r, false) ? (r.X0, r.X1, r.Z0, r.Z1) : ((double, double, double, double)?)null;
+        (r.X0, r.X1, r.Z0, r.Z1) = plan;
+        var (el, er) = Expands(d, r);
+        var ends = (el || er) && Shrink(d, r, true) ? (r.X0, r.X1, r.Z0, r.Z1) : ((double, double, double, double)?)null;
+        double Moved((double X0, double X1, double Z0, double Z1)? b) => b is { } q ? Math.Abs(q.X0 - plan.X0) + Math.Abs(q.X1 - plan.X1) + Math.Abs(q.Z0 - plan.Z0) + Math.Abs(q.Z1 - plan.Z1) : double.MaxValue;
+        if (all is null && ends is null)
+            return false;
+        (r.X0, r.X1, r.Z0, r.Z1) = Moved(all) <= Moved(ends) ? all!.Value : ends!.Value; // (the one whose walls moved least)
+        return true;
+    }
+
+    private static bool Shrink(ShipDesign d, Room r, bool skipOpen)
+    {
+        var outs = new List<(double X, double Z)>();
+        var bad = Outside(d, r, outs);
+        var (openL, openR) = skipOpen ? Expands(d, r) : (false, false);
+        // Each sample outside votes for the side nearest it; the side with most votes comes in a quarter metre.
+        for (var k = 0; k < 160 && bad > 0; k++)
+        {
+            var votes = new double[4];
+            foreach (var (x, z) in outs)
+            {
+                double[] dist = [openL ? double.MaxValue : x - r.X0, openR ? double.MaxValue : r.X1 - x, z - r.Z0, r.Z1 - z];
+                var m = 0;
+                for (var q = 1; q < 4; q++)
+                    if (dist[q] < dist[m])
+                        m = q;
+                votes[m]++;
+            }
+            var side = -1;
+            for (var q = 0; q < 4; q++)
+            {
+                var room = q < 2 ? r.X1 - r.X0 : r.Z1 - r.Z0;
+                if (votes[q] > 0 && room >= 1.25 && (side < 0 || votes[q] > votes[side]))
+                    side = q;
+            }
+            if (side < 0)
+                break;
+            switch (side)
+            {
+                case 0: r.X0 += 0.25; break;
+                case 1: r.X1 -= 0.25; break;
+                case 2: r.Z0 += 0.25; break;
+                default: r.Z1 -= 0.25; break;
+            }
+            outs.Clear();
+            bad = Outside(d, r, outs);
+        }
+        return bad == 0;
     }
 
     /// <summary>A hull window laid on the skin: a grid of points (nu along the wall, nv up) found by going out from the room's
@@ -920,6 +949,20 @@ public static partial class DesignScene
         return (ra, rb);
     }
 
+    /// <summary>
+    /// A socket's fix when it reaches no room (DesignFixes.cs): linked to the nearest room when a connector reaches it (what the message
+    /// asks), back to the nearest room when its own room is gone, or an airlock room behind a socket any room serves (autoRoom, the
+    /// inspector's "Add a room behind it"). None when it is linked already and still too far: that is the player's to move.
+    /// </summary>
+    private static (string Fix, string Label) SocketFix(Piece p, PieceKind kind, Room? best, double bestD)
+    {
+        if (best is not null)
+            return p.Room == 0 && bestD <= MaxConnector ? (DesignFixes.Op("setPiece", ("id", p.Id), ("room", best.Id)), $"Link it to {Name(best)}") : ("", "");
+        if (p.Room != 0)
+            return (DesignFixes.Op("setPiece", ("id", p.Id), ("room", 0)), "Use the nearest room");
+        return kind.Needs == "any room" && !kind.Service ? (DesignFixes.Op("autoRoom", ("id", p.Id)), "Add a room behind it") : ("", "");
+    }
+
     /// <summary>A socket's opening through the skin, m2 (its kind's <see cref="PieceKind.Opening"/> at its size; 1.5 m2 when it has none).</summary>
     public static double SocketArea(Piece p, PieceKind kind)
     {
@@ -953,7 +996,9 @@ public static partial class DesignScene
                         if (!d.Hulls.Any(h => h.Depth(w[0], w[1], w[2]) >= 0.06) && !spines.Any(q => q.J.Inside(q.S, w[0], w[1], w[2], 0.06)))
                         {
                             ok = false;
-                            c.Issues.Add(new("error", $"{Name(r)} on deck {r.Deck + 1} pokes through the skin near x {w[0]:0.0}, y {w[1]:0.0}, z {w[2]:0.0}", $"room:{r.Id}"));
+                            // The fix: its sides brought in to the skin as a deck move fits its rooms (fitRoom, FitRoom), when a smaller room fits.
+                            c.Issues.Add(new("error", $"{Name(r)} on deck {r.Deck + 1} pokes through the skin near x {w[0]:0.0}, y {w[1]:0.0}, z {w[2]:0.0}", $"room:{r.Id}",
+                                r.Group == 0 ? DesignFixes.Op("fitRoom", ("id", r.Id)) : "", r.Group == 0 ? "Bring its walls in to the skin" : ""));
                         }
                     }
             }
@@ -1015,7 +1060,13 @@ public static partial class DesignScene
                         if (placed is null || Untouched(d, placed)) // (where the designer put it: off a riser's well, which a person can't step past to the doorway)
                             sAt = OffRisers(d, a.Deck, alongZ, wall, lo, hi, sAt, dw / 2);
                         if (!Clears(d, a.Deck, alongZ, wall, sAt, dw / 2)) // (slid there by the player, or no clear place on its wall)
-                            c.Issues.Add(new("warn", $"The door between {Name(a)} and {Name(b)} opens beside a {(d.Risers.FirstOrDefault(k => OnDeck(d, k, a.Deck))?.Kind ?? "riser").ToLowerInvariant()}'s well: slide it along its wall", $"room:{a.Id}"));
+                        {
+                            // The fix for a door the player slid there: the nearest clear place along its wall, as the designer's own doors take.
+                            var clear = placed is null ? sAt : OffRisers(d, a.Deck, alongZ, wall, lo, hi, sAt, dw / 2);
+                            var fix = placed is not null && Clears(d, a.Deck, alongZ, wall, clear, dw / 2) ? DesignFixes.Op("setDoor", ("id", placed.Id), ("t", hi > lo ? Math.Round((clear - lo) / (hi - lo), 4) : 0.5)) : "";
+                            c.Issues.Add(new("warn", $"The door between {Name(a)} and {Name(b)} opens beside a {(d.Risers.FirstOrDefault(k => OnDeck(d, k, a.Deck))?.Kind ?? "riser").ToLowerInvariant()}'s well: slide it along its wall", $"room:{a.Id}",
+                                fix, fix.Length > 0 ? "Slide it clear" : ""));
+                        }
                         door = At(sAt, 0);
                         if (placed is not null) // (its own width and height: the clearance is 10 cm either side of the leaf)
                             door = DoorAt(door, placed.W / 2 + 0.1, placed.H);
@@ -1051,7 +1102,8 @@ public static partial class DesignScene
             {
                 var (ra, rb) = (d.RoomById(k.A), d.RoomById(k.B));
                 if (ra is not null && rb is not null)
-                    c.Issues.Add(new("warn", $"The {k.Kind.ToLowerInvariant()} between {Name(ra)} and {Name(rb)} has no wall to sit in: they need {k.W:0.0} m of shared wall on one deck", $"room:{ra.Id}"));
+                    c.Issues.Add(new("warn", $"The {k.Kind.ToLowerInvariant()} between {Name(ra)} and {Name(rb)} has no wall to sit in: they need {k.W:0.0} m of shared wall on one deck", $"room:{ra.Id}",
+                        DesignFixes.Op("delDoor", ("id", k.Id)), $"Remove the {k.Kind.ToLowerInvariant()}")); // (it opens nowhere; the rooms are the player's to move)
             }
 
         foreach (var r in d.Rooms)
@@ -1219,14 +1271,16 @@ public static partial class DesignScene
                 else if (kind.Service)
                 {
                     // A drive still works without one; it only has no way in from inside to feed and mend it.
+                    var (fix, label) = SocketFix(p, kind, best, bestD);
                     c.Issues.Add(new("warn", best is null ? $"{p.Kind} has no room behind it for its service socket" :
-                        $"{p.Kind}'s service socket is {bestD:0.0} m from {Name(best)} (at most {kind.Reach:0.0} m, or link it to the room): it has no way in from inside", $"piece:{p.Id}"));
+                        $"{p.Kind}'s service socket is {bestD:0.0} m from {Name(best)} (at most {kind.Reach:0.0} m, or link it to the room): it has no way in from inside", $"piece:{p.Id}", fix, label));
                 }
                 else
                 {
                     ok = false;
+                    var (fix, label) = SocketFix(p, kind, best, bestD);
                     c.Issues.Add(new("error", best is null ? (p.Room != 0 ? $"{p.Kind}'s room is gone or isn't {kind.Needs}: pick another" : $"{p.Kind} needs {kind.Needs} behind it") :
-                        $"{p.Kind} is {bestD:0.0} m from {Name(best)} (at most {kind.Reach:0.0} m, or {MaxConnector:0} m through a connector when you link it to the room): move it or the room closer", $"piece:{p.Id}"));
+                        $"{p.Kind} is {bestD:0.0} m from {Name(best)} (at most {kind.Reach:0.0} m, or {MaxConnector:0} m through a connector when you link it to the room): move it or the room closer", $"piece:{p.Id}", fix, label));
                 }
                 c.Links.Add((at, bestPt, linked, shaft, kind.Service, n, kind.Socket ?? ""));
             }
@@ -2204,7 +2258,8 @@ public static partial class DesignScene
         }
         sb.Append("],\"issues\":[");
         for (var i = 0; i < c.Issues.Count; i++)
-            sb.Append(i > 0 ? "," : "").Append("{\"level\":").Append(Q(c.Issues[i].Level)).Append(",\"text\":").Append(Q(c.Issues[i].Text)).Append(",\"what\":").Append(Q(c.Issues[i].What)).Append('}');
+            sb.Append(i > 0 ? "," : "").Append("{\"level\":").Append(Q(c.Issues[i].Level)).Append(",\"text\":").Append(Q(c.Issues[i].Text)).Append(",\"what\":").Append(Q(c.Issues[i].What))
+                .Append(c.Issues[i].Fix.Length > 0 ? ",\"fix\":" + Q(c.Issues[i].FixLabel) : "").Append('}');
         sb.Append("],\"stats\":");
         Stats(d, sb);
         sb.Append(",\"slices\":");

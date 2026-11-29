@@ -171,11 +171,19 @@ public static class DesignSeats
         var seats = d.Pieces.Where(p => IsSeat(p.Kind)).ToList();
         foreach (var p in seats)
             if (RoomOf(d, p) is null)
-                c.Issues.Add(new("error", "The seat has no room to stand in: drop it by a room, or link it to one", $"piece:{p.Id}"));
+                c.Issues.Add(p.Room != 0 && d.Rooms.Count > 0 // (linked to a room that is gone: back to the nearest)
+                    ? new("error", "The seat's room is gone: drop it by a room, or link it to one", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("room", 0)), "Use the nearest room")
+                    : new("error", "The seat has no room to stand in: drop it by a room, or link it to one", $"piece:{p.Id}"));
         var drives = d.Pieces.Any(p => PieceKinds.Find(p.Kind)?.Group == "Drives");
         var helms = seats.Count(p => p.Role == "Helm");
         if (drives && helms == 0)
-            c.Issues.Add(new("warn", seats.Count == 0 ? "No seat: add a seat and set it to Helm, or nobody can fly the ship" : "No seat is set to Helm: nobody can fly the ship", ""));
+        {
+            // The fix: a seat in the bridge (the first one), else the first seat with a room, made the helm.
+            var pick = seats.FirstOrDefault(p => RoomOf(d, p)?.Kind == "Bridge") ?? seats.FirstOrDefault(p => RoomOf(d, p) is not null);
+            c.Issues.Add(pick is null ? new("warn", seats.Count == 0 ? "No seat: add a seat and set it to Helm, or nobody can fly the ship" : "No seat is set to Helm: nobody can fly the ship", "")
+                : new("warn", "No seat is set to Helm: nobody can fly the ship", $"piece:{pick.Id}", DesignFixes.Op("setPiece", ("id", pick.Id), ("role", "Helm")),
+                    RoomOf(d, pick)?.Kind == "Bridge" ? "Make the bridge seat the helm" : "Make a seat the helm"));
+        }
         else if (helms > 1)
             c.Issues.Add(new("warn", $"{helms} seats are set to Helm: the first flies the ship, the others are spare helms", ""));
     }

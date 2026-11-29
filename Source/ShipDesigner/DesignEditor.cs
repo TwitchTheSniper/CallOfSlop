@@ -612,6 +612,26 @@ public sealed class DesignEditor
             }
             case "autoRoom":
                 return AutoRoom(P());
+            case "fix":
+            {
+                // One problem's automatic fix (DesignFixes.cs): {op:"fix", text, what, n}, the issue as the scene listed it.
+                var c = DesignScene.Run(d);
+                return DesignFixes.Find(c, Str(o, "text"), Str(o, "what"), I(o, "n")) is { } i ? TryFix(i, c) : "that problem is gone or has no fix";
+            }
+            case "fixAll":
+                return FixAll();
+            case "fitRoom":
+            {
+                // A room that pokes through the skin, its sides brought in as a deck move fits it (DesignScene.FitRoom); its plan (Want) kept.
+                var r = Rm();
+                if (r.Group != 0)
+                    return "a room in parts is fitted a part at a time: drag its sides in";
+                var was = (r.X0, r.X1, r.Z0, r.Z1);
+                if (!DesignScene.FitRoom(d, r))
+                    return "no smaller room fits the skin here: move it or draw it again";
+                var moved = Math.Abs(r.X0 - was.X0) + Math.Abs(r.X1 - was.X1) + Math.Abs(r.Z0 - was.Z0) + Math.Abs(r.Z1 - was.Z1);
+                return moved > DesignFixes.MaxRoomMove + 1e-6 ? $"it only fits with its walls {moved:0.0#} m in, which changes the layout: drag its sides in yourself" : "";
+            }
             case "pastePiece":
             {
                 // A copy of a piece, moved along its hull (Ctrl+V).
@@ -1238,6 +1258,47 @@ public sealed class DesignEditor
             default:
                 return "unknown command " + op;
         }
+    }
+
+    /// <summary>
+    /// Runs one issue's fix command and keeps it only if it holds (<see cref="DesignFixes.Holds"/>); else the design goes back as it was
+    /// and the answer says why.
+    /// </summary>
+    private string TryFix(DesignScene.Issue i, DesignScene.Check before)
+    {
+        var fix = JsonNode.Parse(i.Fix)!.AsObject();
+        if ((string?)fix["op"] is "fix" or "fixAll")
+            return "a fix can't run another fix";
+        var snap = Design.ToJson(false);
+        string why;
+        try { why = Run(fix); if (why.Length == 0) DesignHangar.Fit(Design); }
+        catch (Exception e) { why = e.Message; }
+        if (why.Length == 0 && !DesignFixes.Holds(i, before, DesignScene.Run(Design)))
+            why = "the fix didn't clear it without making something else wrong, so it was taken back";
+        if (why.Length > 0)
+            Design = ShipDesign.FromJson(snap);
+        return why;
+    }
+
+    /// <summary>
+    /// Every problem that has a fix, one at a time, the checks run again after each (a fix can clear or change others; ids are made afresh
+    /// when a fix is taken back). A fix that doesn't hold is skipped. One editor command, so one undo step; refused when nothing was fixed.
+    /// </summary>
+    private string FixAll()
+    {
+        var skip = new HashSet<(string, string)>();
+        var done = 0;
+        for (var k = 0; k < DesignFixes.MaxAll; k++)
+        {
+            var c = DesignScene.Run(Design);
+            if (c.Issues.FirstOrDefault(q => q.Fix.Length > 0 && !skip.Contains((q.Text, q.What))) is not { } i)
+                break;
+            if (TryFix(i, c).Length == 0)
+                done++;
+            else
+                skip.Add((i.Text, i.What));
+        }
+        return done > 0 ? "" : "nothing here can be fixed automatically";
     }
 
     /// <summary>
