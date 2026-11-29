@@ -1361,11 +1361,25 @@ public static partial class DesignScene
     {
         if (w.Y[1] > -0.9 || d.Stacked)
             return PieceKinds.HatchWell; // (not on a belly facing down: no room over it to stop at)
+        // Its mirrored and paired copies are the same mesh moved (PieceMesh's MirrorFrom, the game's copies): the shallowest of their wells.
+        var depth = HatchWellAt(d, p, w, w.O[0]);
+        if (d.Hull(p.Hull) is { } h)
+        {
+            if (p.Mirror)
+                depth = Math.Min(depth, HatchWellAt(d, p, w, 2 * h.CopyX(Math.Min(p.Copy, h.Copies - 1)) - w.O[0]));
+            if (p.Pair && h.Copies == 2)
+                depth = Math.Min(depth, HatchWellAt(d, p, w, -w.O[0]));
+        }
+        return depth;
+    }
+
+    private static double HatchWellAt(ShipDesign d, Piece p, Place w, double x)
+    {
         var foot = w.O[1] - w.Y[1] * p.Recess;
         double? top = null;
         foreach (var r in d.Rooms)
         {
-            if (w.O[0] < r.X0 - 0.3 || w.O[0] > r.X1 + 0.3 || w.O[2] < r.Z0 - 0.3 || w.O[2] > r.Z1 + 0.3 || d.DeckOf(r).Floor < foot - 0.5)
+            if (x < r.X0 - 0.3 || x > r.X1 + 0.3 || w.O[2] < r.Z0 - 0.3 || w.O[2] > r.Z1 + 0.3 || d.DeckOf(r).Floor < foot - 0.5)
                 continue;
             var f = d.DeckOf(r).Floor + ShellDepth(r);
             top = top is { } t ? Math.Min(t, f) : f;

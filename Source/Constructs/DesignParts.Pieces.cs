@@ -225,8 +225,11 @@ public static partial class DesignParts
         var n = DesignRamp.LadderSegmentsOf(p);
         var gap = a.O.Y - ground - DropFootClear; // (from its foot on the skin, where the drawn ladder's rails end)
         var well = (float)DesignScene.HatchWellDepth(d, p, a.W) * s; // (in to the floor over it: a shallow one stows more, shorter sections)
+        var chosen = n;
         while (n < MaxDropSections && gap / n > well - (n > 1 ? DropOverlap * s : 0))
             n++;
+        if (n != chosen)
+            Console.WriteLine($"[design] \"{d.Name}\": the {p.Kind} {a.E.Id}'s well is {well:0.00} m deep: its ladder comes down in {n} sections, not the {chosen} set, to reach the ground");
         var over = n > 1 ? DropOverlap * s : 0;
         var step = MathF.Min(gap / n, well - over); // (each section's run out of the one above)
         if (step * n < gap - 0.05f)
