@@ -2683,6 +2683,8 @@ public static partial class ConstructPhysics
             ref var jt = ref c.Joints[j];
             if (jt.Freeform)
                 continue;
+            if (!jt.Motorised)
+                return false; // (a free hinge swings with the ship's turns and burns, and is pushed by what hits it: always stepped)
             var lim = jt.Motorised && jt.Speed > 0 ? Math.Clamp(jt.Speed * 0.5f, 0.005f, 0.05f) : 0.05f;
             if (!(MathF.Abs(jt.Vel) < lim && (!jt.Motorised || jt.Frozen || MathF.Abs(MotorWant(c, jt)) <= lim && jt.Over <= 1)))
                 return false;
