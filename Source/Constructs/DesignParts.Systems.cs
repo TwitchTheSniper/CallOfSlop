@@ -497,6 +497,18 @@ public static partial class DesignParts
             var up = inner < float.MaxValue ? MathF.Max((float)DesignHangar.LiftDeck, -inner) : (float)DesignHangar.LiftDeck;
             at = a.O - a.Y * up; // (in the well, over the deck's middle)
             j = new JointSpec { Type = JointType.Piston, Axis = NearestDir(a.Y), Min = 0, Max = (float)p.Travel + up - (float)DesignHangar.LiftDeck, Speed = LiftSpeed, Strength = LiftStrength, Pivot = at };
+            if (up > DesignHangar.LiftDeck + 0.01f)
+            {
+                // Flush (stowed at its room's floor), it draws no rams up into the room; so the game draws four, from its corners at the
+                // floor down to the deck as it lowers (Karl, 2026-11-28: lowered, it hung under the ship on nothing). DesignHangar.RamAt.
+                var rods = new Vector3[4];
+                for (var r = 0; r < 4; r++)
+                {
+                    var (rx, rz) = DesignHangar.RamAt(p, r);
+                    rods[r] = at + a.X * (float)rx + a.Z * (float)rz;
+                }
+                j.Rods = rods;
+            }
         }
         else
         {
