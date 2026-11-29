@@ -156,7 +156,7 @@ public static partial class ConstructExtruder
             {
                 ref var up = ref c.Routes[f];
                 if (up.Type != RouteType.Chute || up.To != r.Source || up.Source >= c.PartCount || up.Source == r.Source || up.Source == part
-                    || world.StoreOf(c, up.Source) is not { Amount: > 0 } feed || feed.Material != st.Material)
+                    || c.DefOf(up.Source).Role != PartRole.Storage || world.StoreOf(c, up.Source) is not { Amount: > 0 } feed || feed.Material != st.Material)
                     continue;
                 var back = world.Deposit(c, up.Source, st.Amount, st.Material);
                 if (back > 0)
@@ -639,6 +639,7 @@ public static partial class ConstructExtruder
                 return ExtrudeStall.NoMaterial;
             if (order && st.Material != head.Key.Material)
                 return HandBack(world, c, part, st) || HeldFirst(world, c, part, st) || Dumped(world, c, part, st) ? ExtrudeStall.NoMaterial : ExtrudeStall.OrderMaterial;
+            st.ShortAt = 0; // (no wait for a material it can't hand back: Dumped's clock starts again at the next one)
             if (order && head.Key.L > MaxLengthCm(c, part))
                 return ExtrudeStall.OrderTooLong; // (longer than it makes now: its Run-out Tables gone since it was queued)
             if (ExtrusionTable.Current.Find(st.Material) == null)

@@ -16,7 +16,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// row's laminate and copper bins: it makes either in turn, handing what it holds back to its bin when the next order wants the other
 /// (<see cref="ConstructExtruder.HandBack"/>). Its Run-out Table ends on a tile into a Turntable Tile at the head of a row along z 18, and a conveyor
 /// from that row's end goes into the line's entry turntable from the north, as the second blank Extruder's comes in from the east
-/// (<see cref="Script.JoinSecondRun"/>). Its Run comes from the press line's console.</item>
+/// (the old JoinSecondRun, gone with the press lanes). Its Run comes from the press line's console.</item>
 /// </list>
 /// </summary>
 public sealed partial class ZeroDayWorks2

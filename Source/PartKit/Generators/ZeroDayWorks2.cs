@@ -191,7 +191,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
         /// a second blank Extruder on each small-parts press line, as a blank takes 15-17 s an Extruder and a small stroke 7 s, so one
         /// Extruder kept a press pair half idle. Each stands 9 m out from the first (its Core 2 m clear of the first's), its run of two
         /// Roller Tiles down to the row of the line's turntables, and a conveyor from the run's end along that row into the side of the
-        /// turntable the first's run comes into (<see cref="JoinSecondRun"/>; a Turntable Tile passes only onto runs and links, so three more
+        /// turntable the first's run comes into (the old JoinSecondRun; a Turntable Tile passes only onto runs and links, so three more
         /// turntables in a row would have led nowhere); its own Materials Bin and Line Console behind it, where the first's stand behind the
         /// first (they move back with it, FindShifts).
         /// </summary>
