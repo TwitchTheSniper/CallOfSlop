@@ -113,22 +113,18 @@ public sealed partial class Game
     private Construct? HaulJoin(HaulBuild b, Vector3 pos, Quaternion rot, out string why)
     {
         var job = b.Job;
-        if (job.JoinRefusal(0, null) is { } no)
+        if (job.Body == null)
         {
-            if (no != ConstructWorld.AdoptUnusual && job.Body != null)
-            {
-                why = no.Length > 0 ? no : "too many constructs";
-                return null;
-            }
-            if (job.Body == null)
-            {
-                why = no;
-                return null;
-            }
-            Log($"[haul] {job.Bp.Name}: {no}: built again at once");
-            return ConstructBuild.Build(Constructs, job.Bp, pos, rot, out why); // (what its steps' world can't hand over: correct, at a tick's cost)
+            why = job.Why; // (its steps refused)
+            return null;
         }
-        return job.JoinAt(pos, rot, 0, out why);
+        var c = job.JoinAt(pos, rot, 0, out why);
+        if (c == null && why.Length == 0)
+            why = "the world is full";
+        if (c != null || why != ConstructWorld.AdoptUnusual)
+            return c;
+        Log($"[haul] {job.Bp.Name}: {why}: built again at once");
+        return ConstructBuild.Build(Constructs, job.Bp, pos, rot, out why); // (what its steps' world can't hand over, more than one body say: correct, at a tick's cost)
     }
 
     /// <summary>A ship's turn on its orbit: level with the planet under it, its nose along <paramref name="fwd"/>.</summary>

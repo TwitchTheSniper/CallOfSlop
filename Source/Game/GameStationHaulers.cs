@@ -436,7 +436,8 @@ public sealed partial class Game
         foreach (var r in _hauls)
             if (r.Ship == b.Near)
                 run = r;
-        if (power == 0 || run == null || Constructs.Get(b.Near) is not { Wreck: false, PartCount: > 0 } hauler || GravityFrames.Point is not { } planet)
+        if (power == 0 || run == null || Constructs.Get(b.Near) is not { Wreck: false, PartCount: > 0, HaulEscort: false } hauler || hauler.HaulRoute != b.Route
+            || GravityFrames.Point is not { } planet) // (its own hauler still: a landing reloads the world, and another body may have the id)
         {
             Log($"[haul] an escort {h.Escort} for {h.Power} didn't set out: {(power == 0 ? "no such power" : $"its hauler {b.Near} went while it was built")}");
             return null;
