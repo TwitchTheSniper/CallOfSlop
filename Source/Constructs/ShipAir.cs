@@ -12,17 +12,19 @@ public enum AirPart : byte
 /// A ship's air (Karl, 2026-11-18; docs/sandbox/EVA.md "Ship air"). A body with a working Life Support Unit and oxygen left in
 /// its unit and Oxygen Tanks is pressurised: whoever is aboard breathes it, suit or not, and a suit refills from it. Everyone
 /// aboard who breathes uses <see cref="PerPersonMinute"/> a minute, crew and prisoners as well as players, so the more aboard the
-/// sooner it is gone; once it is, the ship is vacuum again (suits on their own air, the rest hold their breath). The oxygen is
-/// kept in each air part's <see cref="CPart.Rounds"/>, in person-minutes, so it is saved and synced as a magazine is. A craft
+/// sooner it is gone; once it is, the ship is vacuum again (suits on their own air, the rest hold their breath). The stock is
+/// kept in each air part's <see cref="CPart.Rounds"/>, in units of <see cref="Kg"/> of air (Karl, 2026-11-29: tracked in kg, so
+/// refilling a vented room spends it: ShipRooms.cs), so it is saved and synced as a magazine is. A craft
 /// carried or gripped by another (a docked Shuttle, a Limpet on a hull) breathes its carrier's air when it has none of its own.
 /// The unit refills the tanks from outside air (a planet's) at <see cref="RefillPerSecond"/>. Creative keeps it full.
 /// </summary>
 public static class ShipAir
 {
-    public const float PerPersonMinute = 1f; // oxygen a person aboard breathes a minute (the unit of everything here: a person-minute)
-    public const ushort UnitHolds = 240, TankHolds = 720; // a Life Support Unit's own reserve (4 person-hours), an Oxygen Tank's (12)
-    public const float SuitFillCost = 1f / 60f; // person-minutes for each second of suit air a suit takes from the ship (a full suit: 30)
-    public const float RefillPerSecond = 12f; // what a working unit draws in from breathable air outside (an Oxygen Tank full in a minute)
+    public const float Kg = 0.1f; // the stock's unit: 0.1 kg of air (ShipRooms.KgPerUnit)
+    public const float PerPersonMinute = 0.5f; // units a person aboard costs a minute (0.05 kg: breath made good, and what the scrubbers lose)
+    public const ushort UnitHolds = 400, TankHolds = 750; // a Life Support Unit's own reserve (40 kg), an Oxygen Tank's (75 kg)
+    public const float SuitFillCost = PerPersonMinute / 60f; // units for each second of suit air a suit takes from the ship (a full suit: 15, 1.5 kg)
+    public const float RefillPerSecond = 12f; // units a working unit draws in a second from breathable air outside (1.2 kg/s)
     public const int SurveyMs = 250; // how stale a body's sums may be for the HUD and the breath rule
 
     /// <summary>With the caches: which parts hold the body's air.</summary>
@@ -169,19 +171,21 @@ public static class ShipAir
         if (!c.AirWorks)
             return "Ship air: no working Life Support Unit (vacuum aboard)";
         if (c.AirUnits <= 0)
-            return "SHIP AIR GONE: vacuum aboard (refill in a planet's air, or wear a suit)";
+            return c.RoomAir != null
+                ? "SHIP AIR STOCK EMPTY: the rooms keep the air they hold, nothing refills them (refill in a planet's air)"
+                : "SHIP AIR GONE: vacuum aboard (refill in a planet's air, or wear a suit)";
         var share = c.AirMax > 0 ? c.AirUnits * 100 / c.AirMax : 0;
         var aboard = Math.Max(1, (int)c.AirAboard);
-        return $"Ship air {share}%, {Lasts(c.AirUnits, aboard)} for {aboard} aboard";
+        return $"Ship air {share}% ({c.AirUnits * Kg:0.#} kg), {Lasts(c.AirUnits, aboard)} for {aboard} aboard";
     }
 }
 
 public sealed partial class Construct
 {
     public ushort[] AirIdx = []; // the parts that hold its air (ShipAir.Build, with the caches)
-    public int AirUnits, AirMax; // its oxygen now and full (person-minutes), as last summed
+    public int AirUnits, AirMax; // its air stock now and full (units of ShipAir.Kg), as last summed
     public bool AirWorks; // a Life Support Unit works
     public long AirSurveyMs; // when they were summed (Environment.TickCount64; 0: never)
     public byte AirAboard; // who breathed it at the last count (the server's; a client counts the people it sees)
-    public float AirOwed; // server: oxygen breathed but not yet taken from the parts (under one person-minute)
+    public float AirOwed; // server: air breathed but not yet taken from the parts (under one unit)
 }

@@ -15,25 +15,25 @@ Three parts (part kit generator `Source/PartKit/Generators/EvaParts.cs`, files i
 
 A ship's air is limited and runs out sooner the more people are aboard. Code: `Source/Constructs/ShipAir.cs` (the rules and numbers), `Source/Game/GameShipAir.cs` (the server's count and drain, the F reading), parts in `EvaParts.cs`.
 
-- **Life Support Unit** (`"air": {"kind": "unit", "holds": 240}`): a wall cabinet that keeps the air. Aboard a body whose unit works (not wrecked) and that has oxygen left, the body is pressurised: anyone aboard (seated, standing or floating in it) breathes with no suit, and a suit refills from it. It holds 4 person-hours of its own. Without a working unit the ship is vacuum, whatever its tanks hold.
-- **Oxygen Tank** (`"kind": "tank", "holds": 720`): two bottles on a wall frame, 12 person-hours more. The unit takes from the tanks first and its own reserve last.
-- **Use.** Everyone aboard who breathes uses `ShipAir.PerPersonMinute` (1 person-minute a minute): players (not robot shells, not noclip) and the body's crew records that aren't dead, prisoners included (surrendered members still aboard). Counted once a second by the server (`Construct.AirAboard`); a suit filling aboard costs 1 person-minute per minute of suit air (a full suit: 30). The oxygen is kept in each air part's `CPart.Rounds` in person-minutes, so it is saved with the world and synced like a magazine.
+**Ship Designer ships have rooms that hold air (2026-11-29): docs/sandbox/PRESSURE.md.** Aboard one, what you breathe is the room you are in; the rules below are the stock behind it.
+
+- **The stock is in kg (Karl, 2026-11-29).** `CPart.Rounds` counts units of `ShipAir.Kg` (0.1 kg of air), so refilling a vented room spends it (a 30 m3 room is 36 kg).
+- **Life Support Unit** (`"air": {"kind": "unit", "holds": 400}`): a wall cabinet that keeps the air. Aboard a body whose unit works (not wrecked) and that has stock left, the body is pressurised: anyone aboard (seated, standing or floating in it) breathes with no suit, and a suit refills from it. It holds 40 kg of its own (about 13 person-hours). Without a working unit the ship is vacuum, whatever its tanks hold. The Ship Designer's "Life support unit" and "Oxygen tanks" pieces are these parts now (they were furnishings).
+- **Oxygen Tank** (`"kind": "tank", "holds": 750`): two bottles on a wall frame, 75 kg more. The unit takes from the tanks first and its own reserve last.
+- **Use.** Everyone aboard who breathes uses `ShipAir.PerPersonMinute` (0.5 units, 0.05 kg, a minute: breath made good and what the scrubbers lose): players (not robot shells, not noclip) and the body's crew records that aren't dead, prisoners included (surrendered members still aboard). Counted once a second by the server (`Construct.AirAboard`); a suit filling aboard costs `ShipAir.SuitFillCost` a second of suit air (a full suit: 1.5 kg). Saved with the world and synced like a magazine.
 - **Running out.** Below 10% everyone breathing it is told; at nothing the ship is vacuum again: suits run on their own 30 minutes, the rest have their 20 s of breath. Crew bodies don't choke (NPCs don't breathe yet), they only use it.
-- **Refill.** A working unit in breathable outside air (a planet's) draws it in at `ShipAir.RefillPerSecond` (12 person-minutes a second: a tank in a minute) and nothing aboard is used. Creative keeps every body's air full.
+- **Refill.** A working unit in breathable outside air (a planet's) draws it in at `ShipAir.RefillPerSecond` (1.2 kg a second: a tank in a minute) and nothing aboard is used. Creative keeps every body's air full.
 - **Docked craft.** A body with no life support of its own that is carried or gripped by one that has (the Shuttle in its cradle, the Limpet on a hull) breathes its carrier's (`ShipAir.AirBody`).
 - **Spawned full, built empty.** Air parts in a blueprint the game spawns come full; a Building Station's build (`ConstructWorld.PlayerBuild`) and a part placed by hand come empty in Survival.
 - **The time is real time.** The command view's faster time doesn't drain it (space time isn't world ticks).
 - **HUD.** The vitals panel, bottom left in Sandbox in place of the health bar (`UI/UiVitalsPanel.cs`, Karl 2026-11-18; the robot shell panel's look): health, the suit's air (or NO SUIT), breath while it is held, the ship's air with its time left aboard a ship with a unit, and the MMU's fuel while worn. A joined client counts the people it sees aboard, so its time can read longer than the host's when crew have no bodies near. F on a unit or a tank gives its own share and the ship's line.
 
-| Ship | Fitted | Air (person-hours) | Lasts |
+| Ship | Fitted | Air | Lasts |
 | --- | --- | --- | --- |
-| Zero Day | unit and two tanks, engineering's port wall | 28 | 28 h alone; about 2 h 50 min with the crewed one's 10 |
-| Magpie | unit and a tank, engine deck port wall | 16 | 16 h alone |
-| Rust Bucket | unit and a tank, the hold's port wall between the shelves | 16 | 16 h alone |
-| Dray | unit and a tank, the mess's port wall | 16 | 16 h alone |
+| Zero Day | unit and two tanks, engineering's port wall | 190 kg | 63 h alone; about 6 h with the crewed one's 10 |
 | Shuttle, Limpet | none: they breathe the Zero Day's while docked or gripped | - | - |
 
-Not yet: holes (a breach, a cut) don't vent the air; no power draw (the Dray has no power yet); NPC crews don't suffocate.
+On the Zero Day (a part-built ship, no rooms) holes still don't vent the air; on a design they do (PRESSURE.md). No power draw yet. NPC crew on a design suffocate in a room that can't be breathed unless their body wears a suit (PRESSURE.md).
 
 ## The parts
 

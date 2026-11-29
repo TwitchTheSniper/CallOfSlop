@@ -1490,6 +1490,7 @@ public sealed partial class Construct
         ConstructWeapons.BuildGuns(this);
         CountSpecials();
         ShipAir.Build(this); // (the parts that hold its air: ShipAir.cs)
+        ShipRooms.Build(this); // (a design's compartments: ShipRooms.cs)
         BuildFreeChain(); // (frozen pieces and chains: after what anchors it)
         Root = PickRoot();
         FinishRebuild();

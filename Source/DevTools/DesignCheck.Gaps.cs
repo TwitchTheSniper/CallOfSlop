@@ -25,7 +25,7 @@ namespace CallOfSlop;
 public static partial class DesignCheck
 {
     /// <summary>A triangle soup with an owner per triangle and a BVH over it (flat arrays).</summary>
-    private sealed class TriSet
+    internal sealed class TriSet
     {
         public readonly List<Vector3> V = []; // 3 a triangle
         public readonly List<int> Owner = [];
@@ -567,7 +567,7 @@ public static partial class DesignCheck
     private static float InsideBy(Vector3 p, Vector3 min, Vector3 max) =>
         MathF.Min(MathF.Min(MathF.Min(p.X - min.X, max.X - p.X), MathF.Min(p.Y - min.Y, max.Y - p.Y)), MathF.Min(p.Z - min.Z, max.Z - p.Z));
 
-    private static Vector3[] Sphere(int n)
+    internal static Vector3[] Sphere(int n)
     {
         var o = new Vector3[n];
         var g = MathF.PI * (3 - MathF.Sqrt(5));

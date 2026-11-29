@@ -811,6 +811,10 @@ public sealed partial class Game
                     break;
                 Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (worn cladding: ConstructHeat.cs)
             }
+        if (ServerTick % ShipRooms.SendTicks == 5)
+            foreach (var c in Constructs.Bodies)
+                if (c.RoomAir != null && ShipRooms.Write(w, c))
+                    Net.Broadcast(w.Span, PacketReliability.Unreliable); // (a lost one is made good within the refresh)
         if (ServerTick % ConstructFluid.SendEvery == 0)
         {
             int body = 0, tank = 0;

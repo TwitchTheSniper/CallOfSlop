@@ -52,6 +52,7 @@ public static partial class DesignParts
     public const float DeckKgPerM2 = 60f; // a room's floor with its beams
     public const float PieceKgPerM2 = 150f; // a piece's drawn surface (drives, guns, legs, masts: machinery, denser than skin)
     public const float HpPerKg = 0.5f; // the part's health from its mass
+    public const float GlassKgPerM2 = 30f; // a window's drawn surface (its glass, reveal and frame: laminated glass, weaker than the skin; pressurised rooms, Karl 2026-11-29)
 
     // ---- Flight (step 3, Karl 2026-11-26): what the design's drives, RCS and seats do, all here --------------------------------------
     // Thrust at Size 1, growing with the square of a piece's size (its bell's mouth). The drives and the RCS run on nothing for now: a
@@ -266,6 +267,10 @@ public static partial class DesignParts
         internal List<KeepOut>? PassKeeps;
         /// <summary>It has no collider (its colliders were all left out past <see cref="MaxHulls"/>): PartOf gives it a 1 cm mass box, never its bounds.</summary>
         public bool NoCollider;
+        /// <summary>Its part is glass (a hull or wraparound window, a window socket): it shatters when it breaks (ConstructWorld.DamagePart), and rounds go through it as through a pane.</summary>
+        public bool Glass;
+        /// <summary>Its part is a compartment's walls and floor (a room's shell, a passage's): set by the air stage (DesignParts.Air.cs). It is holed by hits and wrecked, never shot away whole.</summary>
+        public bool AirShell;
     }
 
     /// <summary>One of an element's solid boxes (<see cref="Element.Boxes"/>): its corners (the ship's frame while made, the part's after) and its mass (0 for all: shared by volume).</summary>
@@ -355,6 +360,7 @@ public static partial class DesignParts
         public List<Element> Elements = [];
         public Dictionary<string, int> ById = new(StringComparer.Ordinal);
         public string Summary = "";
+        public AirLayout? Air; // its compartments (DesignParts.Air.cs; null: no rooms)
     }
 
     private static readonly Dictionary<string, Made> Makes = new(StringComparer.Ordinal); // by hash
@@ -381,6 +387,8 @@ public static partial class DesignParts
         public readonly Dictionary<(int Hull, int Copy), (int First, int Count, double[] Z)> BandOf = new();
         /// <summary>The designer's checks of the design (its doorways, placed doors: DesignScene.Run), made once by the first stage that needs them.</summary>
         public DesignScene.Check? Check;
+        /// <summary>The compartments (<see cref="AddAir"/>).</summary>
+        public AirLayout? Air;
 
         /// <summary>The band of a body's copy at <paramref name="z"/> (its first copy's when it has no such copy), or -1.</summary>
         public int BandAt(int hull, int copy, double z)
@@ -398,7 +406,7 @@ public static partial class DesignParts
     /// colliders, so the held spawn makes a new design over several ticks (each a few milliseconds) instead of one long one. The stages run in
     /// this order, each its kind file's; the elements' order (which their welds and a joint's segment number go by) is theirs.
     /// </summary>
-    public static IEnumerable<int> ElementSteps(ShipDesign d, List<Element> els)
+    public static IEnumerable<int> ElementSteps(ShipDesign d, List<Element> els, Action<AirLayout>? air = null)
     {
         var st = new Steps(d, els);
         foreach (var n in AddBands(st)) // DesignParts.Hull.cs
@@ -423,6 +431,10 @@ public static partial class DesignParts
             yield return n;
         foreach (var n in AddSwitches(st)) // DesignParts.Switches.cs (each lit room's light switch and door buttons)
             yield return n;
+        foreach (var n in AddAir(st)) // DesignParts.Air.cs (the compartments, from the rooms and the ways between them)
+            yield return n;
+        if (st.Air != null)
+            air?.Invoke(st.Air);
         foreach (var n in ClipHulls(st)) // DesignParts.Hull.cs (joins and pieces kept out of the rooms; MaxHulls)
             yield return n;
         foreach (var n in IntoFrames(els))
@@ -624,7 +636,8 @@ public static partial class DesignParts
             Console.WriteLine($"[design] REFUSED design {hash} (\"{e.Name}\"): {run.Why}");
             yield break;
         }
-        using (var steps = ElementSteps(d, els).GetEnumerator())
+        AirLayout? air = null;
+        using (var steps = ElementSteps(d, els, a => air = a).GetEnumerator())
         {
             var step = System.Diagnostics.Stopwatch.GetTimestamp();
             while (true)
@@ -648,7 +661,7 @@ public static partial class DesignParts
                 step = System.Diagnostics.Stopwatch.GetTimestamp();
             }
         }
-        var made = new Made { E = e, Elements = els };
+        var made = new Made { E = e, Elements = els, Air = air };
         for (var k = 0; k < els.Count; k++)
             made.ById[els[k].Id] = k;
         LastBuildMs = clock.Elapsed.TotalMilliseconds;
@@ -658,13 +671,16 @@ public static partial class DesignParts
         made.Summary = $"{els.Count} parts ({els.Count(x => x.Kind == "band")} bands, {els.Count(x => x.Kind == "join")} joins, {els.Count(x => x.Kind == "piece")} pieces, {els.Count(x => x.Kind == "floor")} floors), {tris} triangles, {els.Sum(x => x.Hulls.Length)} hulls, {kg / 1000:0.0} t";
         LastSummary = made.Summary;
         Console.WriteLine($"[design] made \"{e.Name}\" ({hash}) in {LastBuildMs:0} ms (its longest step {run.LongestMs:0.0} ms): {made.Summary}");
+        var mine = false;
         lock (Interned)
         {
             if (Makes.TryGetValue(hash, out var raced))
                 made = raced;
             else
-                Makes[hash] = made;
+                (Makes[hash], mine) = (made, true);
         }
+        if (mine && made.Air is { } layout)
+            DesignAirLeaks.Start(layout, els, e.Name); // (off the game's thread: a compartment whose meshes leak to the sky can't hold air)
         run.Made = made;
     }
 
@@ -801,7 +817,8 @@ public static partial class DesignParts
             def.BoxMass = null;
             (def.BoundsMin, def.BoundsMax) = (centre - half, centre + half);
         }
-        def.HasGlass = false;
+        def.HasGlass = e.Glass; // (a window shatters when it breaks; nothing else of a design is glass)
+        def.AirShell = e.AirShell;
         foreach (var hl in e.Hulls)
         {
             hl.Bounds(out var mn, out var mx);
@@ -855,6 +872,11 @@ public static partial class DesignParts
         def.ExHash = BakedParts.HashOf(name) is var hx ? uint.Parse(hx[8..], NumberStyles.HexNumber, CultureInfo.InvariantCulture) : 0;
         def.PhysicsOnly = true;
         def.PhysicsWhy = "a ship's";
+        if (e.AirShell)
+        {
+            def.OnBreak = PartBreak.Disable; // (wrecked where it is, holed wide open: a room's walls and floor are one part, never shot away whole)
+            ConstructConfig.ForAirShell(def); // (its holes and its compartment's air, hidden: they ride saves and the CBody)
+        }
         return def;
     }
 
@@ -906,7 +928,7 @@ public static partial class DesignParts
     /// Whether F on a design part works the part itself rather than sitting the player at the ship's helm (<see cref="BoardSeat"/>,
     /// ConstructEdits.Use): a door, a ladder, a hitch, a dock or a lamp is used where it is.
     /// </summary>
-    public static bool KeepsUse(ConstructPartDef d) => d.Door != null || d.LadderTop > 0 || d.Role == PartRole.Hitch || d.DockSide > 0 || d.Lamps.Length > 0 || d.LightRange > 0 || IsLift(d);
+    public static bool KeepsUse(ConstructPartDef d) => d.Door != null || d.Air != AirPart.None || d.Eva != EvaPart.None || d.LadderTop > 0 || d.Role == PartRole.Hitch || d.DockSide > 0 || d.Lamps.Length > 0 || d.LightRange > 0 || IsLift(d);
 
     /// <summary>
     /// A design's body built in <paramref name="c"/> (ConstructBuild.BuildSteps, for a blueprint of <see cref="BlueprintOf"/>): its elements'
@@ -945,6 +967,8 @@ public static partial class DesignParts
                 run.Why = "the world is full";
                 yield break;
             }
+            if (def.Air != AirPart.None)
+                c.Parts[partOf[k]].Rounds = def.AirHolds; // (a design comes with its air, as a spawned blueprint does: ShipAir.cs)
             if (e.Joint != null)
             {
                 if (world.AddJoint(c, partOf[k]) != joints + 1)

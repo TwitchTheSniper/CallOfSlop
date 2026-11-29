@@ -36,6 +36,16 @@ public sealed partial class Ui
         return s;
     }
 
+    private static readonly string[] VpAtm = MakeVpAtm(); // a room's pressure as words, by hundredths of an atmosphere
+
+    private static string[] MakeVpAtm()
+    {
+        var s = new string[151];
+        for (var k = 0; k < s.Length; k++)
+            s[k] = k == 0 ? "VACUUM" : $"{k / 100f:0.00} ATM";
+        return s;
+    }
+
     /// <summary>The ship's air left as words, made again only when the minutes change.</summary>
     private string VpShipTime(int units, int aboard)
     {
@@ -60,14 +70,16 @@ public sealed partial class Ui
         var suited = (me.Eva & Eva.Suit) != 0;
         var mmu = (me.Eva & Eva.Mmu) != 0;
         var ship = game.ShipAirForHud(me);
-        var shipAir = ShipAir.Pressurised(ship);
+        var shipAir = game.OnShipAir(me); // (aboard a design, the room they are in: ShipRooms.cs)
+        var roomBody = game.Constructs.Get(ShipAir.Aboard(me, game.SandboxHands.Hand(me.Id)));
+        var room = roomBody != null ? ShipRooms.CompAt(roomBody, me.Eye) : -1;
         var vacuum = !shipAir && Eva.Vacuum(me.Position);
         var holding = Eva.Breathes(me) && me.Breath < Eva.BreathSeconds - 0.05f;
 
         var hp = Math.Clamp(me.Health * 100 / World.MaxHealth, 0, 100);
         var suitPct = Math.Clamp((int)(me.SuitAir * 100 / Eva.SuitSeconds), 0, 100);
         var boots = !game.SandboxSeatedHere && _hudSettings != null;
-        var rows = 2 + (holding ? 1 : 0) + (ship != null ? 1 : 0) + (mmu ? 2 : 0) + (boots ? 1 : 0);
+        var rows = 2 + (holding ? 1 : 0) + (ship != null ? 1 : 0) + (room >= 0 ? 1 : 0) + (mmu ? 2 : 0) + (boots ? 1 : 0);
         ref var hand = ref game.SandboxHands.Hand(me.Id);
         var g = me.FeltPull.Length() / ShipGravity.G;
         var crushing = ShipGravity.Mode != ShipGravityMode.Deck && g > ShipGravity.Limit(game.Constructs, hand.SeatBody, hand.SeatPart, suited); // (hurt each second: GameShipGravity.cs)
@@ -142,6 +154,13 @@ public sealed partial class Ui
             var col = ship.AirUnits <= 0 ? CmdRed : sp <= 25 ? CmdAmber : CmdCyan;
             VpRow(dl, p0, p1, ref y, "SHIP AIR", sp, col, ship.AirUnits <= 0 ? blink : 1f,
                 !ship.AirWorks ? "NO UNIT" : ship.AirUnits <= 0 ? "EMPTY" : VpShipTime(ship.AirUnits, Math.Max(1, (int)ship.AirAboard)));
+        }
+        if (room >= 0)
+        {
+            var atm = roomBody!.RoomAir!.Pressure(room);
+            var hundredths = Math.Clamp((int)MathF.Round(atm * 100), 0, VpAtm.Length - 1);
+            var col = atm < ShipRooms.BreathAtm ? CmdRed : atm < 0.9f ? CmdAmber : CmdCyan;
+            VpRow(dl, p0, p1, ref y, "ROOM", Math.Min(100, hundredths), col, atm < ShipRooms.BreathAtm ? blink : 1f, VpAtm[hundredths]);
         }
         if (mmu)
         {

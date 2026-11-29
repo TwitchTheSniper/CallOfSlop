@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace CallOfSlop;
 
 /// <summary>
@@ -31,8 +33,17 @@ public sealed partial class Game
         return ship;
     }
 
-    /// <summary>Is <paramref name="p"/> breathing a ship's air this tick?</summary>
-    public bool OnShipAir(Player p) => ShipAir.Pressurised(ShipAirOf(p));
+    /// <summary>
+    /// Is <paramref name="p"/> breathing a ship's air this tick: its air works, and aboard a design they are in one of its compartments
+    /// with the pressure to breathe (ShipRooms.cs; a vented room is the air outside it).
+    /// </summary>
+    public bool OnShipAir(Player p)
+    {
+        if (ShipAirOf(p) is not { } air)
+            return false;
+        var aboard = Constructs.Get(ShipAir.Aboard(p, SandboxHands.Hand(p.Id)));
+        return aboard?.RoomAir != null ? ShipRooms.Breathable(aboard, p.Eye) : ShipAir.Pressurised(air); // (a design's rooms keep the air they hold while its unit works, stock or none)
+    }
 
     /// <summary>Server, each tick: once a second, who breathes what, and the oxygen it costs.</summary>
     private void ShipAirTick()
@@ -54,6 +65,7 @@ public sealed partial class Game
                 if (Crew.State[s.Members[i]] != CrewState.Dead)
                     b.AirCount++; // (its crew, and its prisoners: surrendered members held aboard)
         }
+        ShipRoomsTick();
         var creative = SandboxInfiniteParts;
         for (var k = 0; k < bodies.Count; k++)
         {
@@ -93,7 +105,7 @@ public sealed partial class Game
                 Constructs.Events.Add($"construct {c.Id}: its air ran out ({c.AirCount} aboard)");
                 foreach (var p in Players.Values)
                     if (p.Bot == null && ShipAirOf(p) == c)
-                        SandboxHands.Notices.Add((p.Id, "The ship's air has run out: suit up or get to air"));
+                        SandboxHands.Notices.Add((p.Id, c.RoomAir != null ? "The ship's air stock is empty: vented rooms won't be refilled" : "The ship's air has run out: suit up or get to air"));
             }
             else if (had * 10 > c.AirMax && c.AirUnits * 10 <= c.AirMax)
                 foreach (var p in Players.Values)
@@ -116,9 +128,71 @@ public sealed partial class Game
         if (c.Parts[part].Broken)
             return $"the {d.Name} is wrecked";
         ShipAir.Survey(c, now: true);
-        var own = $"{d.Name}: {Math.Min(c.Parts[part].Rounds, d.AirHolds) * 100 / Math.Max(1, (int)d.AirHolds)}% ({c.Parts[part].Rounds / 60} of {d.AirHolds / 60} person-hours)";
+        var own = $"{d.Name}: {Math.Min(c.Parts[part].Rounds, d.AirHolds) * 100 / Math.Max(1, (int)d.AirHolds)}% ({c.Parts[part].Rounds * ShipAir.Kg:0.#} of {d.AirHolds * ShipAir.Kg:0} kg)";
         SandboxHands.Notices.Add((p.Id, $"{own}. {ShipAir.Line(c)}"));
         return null;
+    }
+}
+
+public sealed partial class Game
+{
+    private float[] _crewBreath = new float[64]; // server: seconds of breath each crew member has held (ShipRoomsTick)
+
+    /// <summary>
+    /// Server, once a second: the rooms' alarms to everyone aboard, and crew in a room that can't be breathed hold their breath and
+    /// then choke, unless their body wears a suit (Karl, 2026-11-29). A member with no body near is at its station's seat.
+    /// </summary>
+    private void ShipRoomsTick()
+    {
+        foreach (var c in Constructs.Bodies)
+            if (c.RoomAir is { Alarm: { } alarm } R)
+            {
+                R.Alarm = null;
+                foreach (var p in Players.Values)
+                    if (p.Bot == null && ShipAir.Aboard(p, SandboxHands.Hand(p.Id)) == c.Id)
+                        SandboxHands.Notices.Add((p.Id, alarm));
+            }
+        if (_crewBreath.Length < Crew.High)
+            Array.Resize(ref _crewBreath, Math.Max(Crew.High, _crewBreath.Length * 2));
+        for (var k = 0; k < Crew.ShipHigh; k++)
+        {
+            if (Crew.Ships[k] is not { } s || Constructs.Get(s.Body) is not { RoomAir: not null } c)
+                continue;
+            var air = ShipAir.AirBody(Constructs, c);
+            if (air == null && c.AirIdx.Length == 0)
+                continue; // (a ship with no Life Support Unit fitted at all: its crew come for it, suited; one whose unit is wrecked chokes)
+            var works = air != null; // (AirBody: its unit works; the rooms keep their air with the stock gone)
+            for (var i = 0; i < s.MemberCount; i++)
+            {
+                var m = s.Members[i];
+                if (Crew.State[m] == CrewState.Dead)
+                    continue;
+                Vector3 at;
+                var suited = false;
+                if (Crew.Player[m] > 0 && Players.TryGetValue((byte)(Crew.Player[m] - 1), out var bp))
+                    (at, suited) = (bp.Eye, (bp.Eva & Eva.Suit) != 0);
+                else if (Crew.Station[m] is var st and >= 0 && st < s.StCount && s.StPart[st] is var sp and >= 0 && sp < c.PartCount)
+                    at = ConstructEdits.SeatFeet(c, sp) + Vector3.Transform(Vector3.UnitY * 1.5f, c.Rot);
+                else
+                    continue; // (nowhere known: a walk's record)
+                if (suited || works && ShipRooms.Breathable(c, at) || !Eva.Vacuum(at)) // (as a person's rule: Eva.Step)
+                {
+                    _crewBreath[m] = 0;
+                    continue;
+                }
+                _crewBreath[m] += 1;
+                if (_crewBreath[m] > Eva.BreathSeconds)
+                {
+                    if (Crew.Player[m] > 0 && Players.TryGetValue((byte)(Crew.Player[m] - 1), out var body))
+                    {
+                        if (DamagePlayer(body, body, Eva.ChokeDamage, false, SuicideKillId, SandboxNow, DamageKind.Melee))
+                            Constructs.Events.Add($"construct {c.Id}: a crew member suffocated");
+                    }
+                    else
+                        Crew.Hurt(m, Eva.ChokeDamage, this);
+                }
+            }
+        }
     }
 }
 

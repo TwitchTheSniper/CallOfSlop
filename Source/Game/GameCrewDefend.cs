@@ -308,7 +308,7 @@ public sealed partial class Game
             return;
         var reach = dist - 0.3f;
         if (SandboxRay(bp.Eye, d / dist, ref reach) is { } hit && hit.Body == c && hit.Distance < GuardDoorReach && c.DoorOf(hit.Part) >= 0
-            && !ConstructDoors.TargetOpen(c, hit.Part) && ConstructDoors.Use(Constructs, c, hit.Part) == "")
+            && !ConstructDoors.TargetOpen(c, hit.Part) && ConstructDoors.Use(Constructs, c, hit.Part, mayForce: false) == "")
             Console.WriteLine($"[crew] construct {c.Id}: {bp.Name} opens the {c.DefOf(hit.Part).Name} on the boarder");
     }
 

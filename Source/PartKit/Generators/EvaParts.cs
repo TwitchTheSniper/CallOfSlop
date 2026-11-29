@@ -157,7 +157,7 @@ public sealed class EvaParts : IPartGenerator
     private static Part LifeSupport()
     {
         var p = new Part(LifeSupportName, Small, Section,
-            "Keeps a ship's air: aboard while it works and oxygen is left, anyone breathes without a suit, and suits refill. Everyone aboard uses it up, crew and prisoners too. Holds 4 person-hours; Oxygen Tanks add more. Refills its tanks in a planet's air. F reads it.",
+            "Keeps a ship's air: aboard while it works and oxygen is left, anyone breathes without a suit, and suits refill. Everyone aboard uses it up, crew and prisoners too. Holds 40 kg of air (about 13 person-hours, or a small room refilled once); Oxygen Tanks add more. Refills vented rooms that are sealed again. Refills its tanks in a planet's air. F reads it.",
             role: "frame", tool: "wrench", material: "steel", color: Grey, group: Group);
         p.Add(Box([-0.4, 0, 0.12], [0.4, 1.8, 0.3], Steel, shape: F("painted steel"))); // (the cabinet's back)
         p.Add(Box([-0.4, 0, -0.15], [0.4, 0.25, 0.12], Frame, shape: F("dirty steel"))); // (the plinth)
@@ -186,11 +186,11 @@ public sealed class EvaParts : IPartGenerator
         return p.Stats(90, 300, 4, 3.0);
     }
 
-    /// <summary>The Oxygen Tank: two tall bottles strapped to a wall frame, a manifold over them. 12 person-hours of oxygen for the ship's Life Support Unit.</summary>
+    /// <summary>The Oxygen Tank: two tall bottles strapped to a wall frame, a manifold over them. 75 kg of air for the ship's Life Support Unit.</summary>
     private static Part OxygenTank()
     {
         var p = new Part(OxygenTankName, Small, Section,
-            "Two oxygen bottles on a wall frame: 12 person-hours more air for the ship's Life Support Unit. Its unit refills it in a planet's air. F reads it.",
+            "Two air bottles on a wall frame: 75 kg more air (25 person-hours) for the ship's Life Support Unit. Its unit refills it in a planet's air. F reads it.",
             role: "frame", tool: "wrench", material: "steel", color: "#5f8f5a", group: Group);
         p.Add(Box([-0.4, 0, 0.24], [0.4, 1.8, 0.3], Steel, shape: F("painted steel"))); // (the frame's back plate)
         p.Add(Box([-0.4, 0, -0.15], [0.4, 0.08, 0.24], Frame, shape: F("dirty steel"))); // (the foot)

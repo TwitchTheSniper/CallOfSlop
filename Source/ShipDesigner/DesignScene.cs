@@ -38,7 +38,20 @@ public static partial class DesignScene
         public Dictionary<int, List<int>> Joined = [];
         /// <summary>Each passage through an arm as laid (null where it can't be).</summary>
         public readonly List<(Passage K, PassageLay? L)> Passages = [];
+        /// <summary>
+        /// Every way air (and a person) can go between two rooms, or from a room out of the ship, as <see cref="Run"/> finds it (the game's
+        /// pressurised rooms read it: DesignParts.Air.cs). <see cref="Way.B"/> 0 is outside.
+        /// </summary>
+        public readonly List<Way> Ways = [];
     }
+
+    /// <summary>
+    /// A way between rooms <see cref="A"/> and <see cref="B"/> (room ids; B 0: out of the ship): a doorway (<see cref="Door"/> the placed
+    /// door's id, 0 for one the designer adds), a window between rooms (Door its id), a shaft's hole, a riser's well (<see cref="Riser"/>), a
+    /// passage's end (<see cref="Passage"/>) or a socket's way aboard (<see cref="Piece"/>). <see cref="Q"/> is its entry in
+    /// <see cref="Check.Doors"/> (the very array, or null), <see cref="At"/> where it is, <see cref="Area"/> its opening, m2.
+    /// </summary>
+    public sealed record Way(string Kind, int A, int B, double[]? Q, double[] At, double Area, int Door = 0, int Riser = 0, int Passage = 0, int Piece = 0);
 
     // ---- where a piece sits
 
@@ -907,6 +920,15 @@ public static partial class DesignScene
         return (ra, rb);
     }
 
+    /// <summary>A socket's opening through the skin, m2 (its kind's <see cref="PieceKind.Opening"/> at its size; 1.5 m2 when it has none).</summary>
+    public static double SocketArea(Piece p, PieceKind kind)
+    {
+        if ((p.Kind == DesignRamp.Kind ? DesignRamp.OpeningOf(p) : kind.Opening) is not { } o)
+            return 1.5;
+        var s = p.Size * p.Size;
+        return (o.Round ? Math.PI * o.Hx * o.Hx : 4 * o.Hx * o.Hz) * s;
+    }
+
     public static Check Run(ShipDesign d)
     {
         var c = new Check();
@@ -979,6 +1001,8 @@ public static partial class DesignScene
                         if (k.Kind == "Door" && Untouched(d, k))
                             mid = OffRisers(d, a.Deck, alongZ, wall, lo, hi, mid, half);
                         c.Placed.Add((k.Id, At(mid, 0), At(lo, 0), At(hi, 0)));
+                        if (k.Kind == "Window")
+                            c.Ways.Add(new("window", a.Id, b.Id, null, At(mid, k.Sill + k.H / 2), k.W * k.H, Door: k.Id));
                     }
                     var placed = d.Doors.Find(k => k.Kind == "Door" && k.Joins(a, b));
                     var t = placed?.T ?? 0.5;
@@ -1003,7 +1027,10 @@ public static partial class DesignScene
                         joins[a.Id].Add(b.Id);
                         joins[b.Id].Add(a.Id);
                         if (!segments)
+                        {
                             c.Doors.Add(door!);
+                            c.Ways.Add(new("door", a.Id, b.Id, door, door!, dw * (placed?.H ?? DoorTopDefault), Door: placed?.Id ?? 0));
+                        }
                     }
                 }
                 else if (d.Neighbours(a.Deck, b.Deck) && (a.Kind == "Shaft" || b.Kind == "Shaft") &&
@@ -1013,7 +1040,9 @@ public static partial class DesignScene
                     joins[b.Id].Add(a.Id);
                     var s = a.Kind == "Shaft" ? a : b;
                     var hi = d.Decks[a.Deck].Floor > d.Decks[b.Deck].Floor != d.Stacked ? d.Decks[a.Deck] : d.Decks[b.Deck];
-                    c.Doors.Add(DoorAt(d.World(hi, (s.X0 + s.X1) / 2, (s.Z0 + s.Z1) / 2, 0), hole: true)); // (through the upper floor and the ceiling under it)
+                    var hole = DoorAt(d.World(hi, (s.X0 + s.X1) / 2, (s.Z0 + s.Z1) / 2, 0), hole: true);
+                    c.Doors.Add(hole); // (through the upper floor and the ceiling under it)
+                    c.Ways.Add(new("shaft", a.Id, b.Id, hole, hole, Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0) is var ox2 && Math.Min(a.Z1, b.Z1) - Math.Max(a.Z0, b.Z0) is var oz2 ? Math.Min(ox2 * oz2, 4.0) : 1.0));
                 }
             }
 
@@ -1062,6 +1091,7 @@ public static partial class DesignScene
                 {
                     joins[last.Id].Add(r.Id);
                     joins[r.Id].Add(last.Id);
+                    c.Ways.Add(new("riser", last.Id, r.Id, null, d.World(dk, k.X, k.Z, 0), 4 * k.Half.Hx * k.Half.Hz, Riser: k.Id));
                 }
                 last = r;
             }
@@ -1088,6 +1118,7 @@ public static partial class DesignScene
             joins[k.B].Add(k.A);
             c.Doors.Add(lay.DoorA);
             c.Doors.Add(lay.DoorB);
+            c.Ways.Add(new("passage", k.A, k.B, lay.DoorA, lay.DoorA, 2 * DoorHalf(lay.DoorA) * DoorTop(lay.DoorA), Passage: k.Id));
             if (lay.Clear < Passage.MinClear)
                 c.Issues.Add(new("warn", $"The arm is too thin for the {k.Kind.ToLowerInvariant()} from {Name(ra!)}: {Math.Max(0, lay.Clear):0.00} m clear inside, a person needs {Passage.MinClear:0.0} m. Make the arm wider and taller", $"passage:{k.Id}"));
         }
@@ -1169,14 +1200,19 @@ public static partial class DesignScene
                 var linked = best is not null && (bestD <= kind.Reach || shaft > 0);
                 if (linked)
                 {
+                    if (kind.Socket == "window")
+                        c.Ways.Add(new("glass", best!.Id, 0, null, at, SocketArea(p, kind), Piece: p.Id)); // (its glass: shut while it holds)
                     if (kind.Socket is not null && kind.Socket is not ("window" or "seat"))
                     {
                         entries.Add(best!.Id); // a window looks out and a seat sits inside: neither is a way aboard
+                        double[]? sockQ = null;
                         if (SocketDoor(d, p, kind, best, at) is { } way)
                         {
                             c.Doors.Add(way);
                             c.SocketWays[way] = p;
+                            sockQ = way;
                         } // (its way into the room, cut in the room's shell as a door between rooms is)
+                        c.Ways.Add(new("socket", best.Id, 0, sockQ, at, SocketArea(p, kind), Piece: p.Id));
                         DesignHangar.LiftHoles(d, p, best!, c.Doors); // (a lift platform's well through the room's floor)
                     }
                 }

@@ -1,14 +1,14 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Life Support Unit",
-  "description": "Keeps a ship's air: aboard while it works and oxygen is left, anyone breathes without a suit, and suits refill. Everyone aboard uses it up, crew and prisoners too. Holds 4 person-hours; Oxygen Tanks add more. Refills its tanks in a planet's air. F reads it.",
+  "description": "Keeps a ship's air: aboard while it works and oxygen is left, anyone breathes without a suit, and suits refill. Everyone aboard uses it up, crew and prisoners too. Holds 40 kg of air (about 13 person-hours, or a small room refilled once); Oxygen Tanks add more. Refills vented rooms that are sealed again. Refills its tanks in a planet's air. F reads it.",
   "group": "Flight",
   "section": "Pilot gear",
   "role": "frame",
   "tool": "wrench",
   "air": {
     "kind": "unit",
-    "holds": 240
+    "holds": 400
   },
   "mass": 90.0,
   "health": 300,

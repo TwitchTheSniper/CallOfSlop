@@ -294,6 +294,11 @@ public static partial class ConstructRide
         for (var k = NextLid(c, ladder); k >= 0; k = NextLid(c, ladder, k + 1))
             if (!ConstructDoors.TargetOpen(c, c.Doors[k].Part) && !ConstructDoors.Locked(c, c.Doors[k].Part)) // (a locked lid stays shut: F on the ladder is no key)
             {
+                if (c.RoomAir != null && ShipRooms.Refuse(world, c, c.Doors[k].Part, mayForce: false) is { })
+                {
+                    any = true; // (against the pressure: it cycles and opens itself, or stays shut; F on its door forces it: ShipRooms.cs)
+                    continue;
+                }
                 ConstructDoors.Command(world, c, k, true);
                 any = true;
             }
@@ -303,6 +308,11 @@ public static partial class ConstructRide
             var other = ln.A == ladder ? ln.B : ln.B == ladder ? ln.A : -1;
             if (other >= 0 && c.DoorOf(other) is var k and >= 0 && c.Doors[k].Part == other && !ConstructDoors.TargetOpen(c, other) && !ConstructDoors.Locked(c, other))
             {
+                if (c.RoomAir != null && ShipRooms.Refuse(world, c, other, mayForce: false) is { })
+                {
+                    any = true;
+                    continue;
+                }
                 ConstructDoors.Command(world, c, k, true);
                 any = true;
             }

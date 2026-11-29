@@ -42,6 +42,7 @@ public enum CBodyKind : byte
     Baked, // protocol 422: one baked part's design: u32 bytes, its text (BakedParts.Write), before any body that names it
     ShipDesign, // protocol 471: one ship design (Ship Designer JSON): u32 bytes, its text (DesignParts.Write), before any body that names its elements
     Clad, // protocol 502: design bodies' cladding worn by reentry heat: u8 n, each u16 body and a byte a side (ReentryHeat.Write)
+    Air, // protocol 503: one design body's compartments' pressures: u16 body, u8 n, u16 each in 1/40000 atm (ShipRooms.Write)
 }
 
 /// <summary>
@@ -916,6 +917,9 @@ public static partial class ConstructNet
                 }
                 break;
             }
+            case CBodyKind.Air:
+                ShipRooms.Read(ref r, world);
+                break;
             case CBodyKind.Fluid:
             {
                 int n = r.U8();
