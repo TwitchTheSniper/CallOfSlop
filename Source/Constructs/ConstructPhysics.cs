@@ -271,6 +271,8 @@ public static partial class ConstructPhysics
                     c.LiftNow += MathF.Max(0, c.AeroLift);
                     ConstructRotor.Step(c, _invI[i], true, dt); // (after Powertrain: it takes this tick's rpm)
                 }
+                if (c.DragFaces != null)
+                    ConstructAero.ShapeStep(c, dt); // (a design's drag by its shape, wings or none)
                 if (c.ThrusterCount > 0)
                     using (Perf.Measure(PerfArea.CPhysFlight))
                         Thrusters(c, query, _invI[i], dt);
@@ -2034,7 +2036,7 @@ public static partial class ConstructPhysics
         if (!c.AeroFlying)
             c.Vel *= air >= 1 ? 0.999f : 1 - 0.001f * air;
         c.AngVel *= SpinKept(air);
-        var top = c.DragFaces != null && c.AeroFlying ? MaxFlightSpeed : TopAt(air, c.AeroFlying); // (a design flying: its shape's drag slows it, no cap, so an entry from orbit comes in fast and heats: ConstructAero.ShapeDrag)
+        var top = c.ShapeFlying ? MaxFlightSpeed : TopAt(air, c.AeroFlying); // (a design going fast through air: its shape's drag slows it, no cap, so an entry from orbit comes in fast and heats: ConstructAero.ShapeStep)
         var v2 = c.Vel.LengthSquared();
         if (c.SpeedKept > top)
         {

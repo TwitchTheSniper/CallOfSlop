@@ -32,6 +32,7 @@ public sealed partial class Construct
     /// sides, body frame (+X, -X, +Y, -Y, +Z, -Z). Null: not a design (its drag goes by its mass, <see cref="BodyDragArea"/>).
     /// </summary>
     public float[]? DragFaces;
+    public bool ShapeFlying; // a design going fast enough through air that its shape's drag, not the arcade speed limit, holds it back (ConstructAero.ShapeStep)
     public ushort[] Controls = []; // the control surfaces, indices into Surfaces (their angles ride the pose)
     public int ControlCount;
     public int PoseAirAt; // the pose's turn through the rotors and control surfaces
@@ -129,7 +130,7 @@ public static class ConstructAero
         if (c.HasDesign)
             ShapeDrag(c);
         else
-            c.DragFaces = null;
+            (c.DragFaces, c.ShapeFlying) = (null, false);
     }
 
     /// <summary>Cells a side of the shape raster (<see cref="ShapeDrag"/>).</summary>
@@ -151,17 +152,21 @@ public static class ConstructAero
     public static void ShapeDrag(Construct c)
     {
         Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
-        var any = false;
+        var boxes = System.Buffers.ArrayPool<Vector3>.Shared.Rent(Math.Max(2, c.PartCount * 2)); // (each part's rest bounds, read once)
+        var nb = 0;
         for (var i = 0; i < c.PartCount; i++)
         {
             if (c.Parts[i].Broken)
                 continue;
             c.RestBounds(i, out var mn, out var mx);
-            (lo, hi, any) = (Vector3.Min(lo, mn), Vector3.Max(hi, mx), true);
+            (boxes[nb * 2], boxes[nb * 2 + 1]) = (mn, mx);
+            nb++;
+            (lo, hi) = (Vector3.Min(lo, mn), Vector3.Max(hi, mx));
         }
-        if (!any)
+        if (nb == 0)
         {
-            c.DragFaces = null;
+            System.Buffers.ArrayPool<Vector3>.Shared.Return(boxes);
+            (c.DragFaces, c.ShapeFlying) = (null, false);
             return;
         }
         var faces = c.DragFaces ??= new float[6];
@@ -172,11 +177,9 @@ public static class ConstructAero
             float u0 = lo[u], v0 = lo[v], cell = MathF.Max(MathF.Max(hi[u] - lo[u], hi[v] - lo[v]) / DragCells, 0.05f);
             front.Fill(float.MaxValue);
             back.Fill(float.MinValue);
-            for (var i = 0; i < c.PartCount; i++)
+            for (var bi = 0; bi < nb; bi++)
             {
-                if (c.Parts[i].Broken)
-                    continue;
-                c.RestBounds(i, out var mn, out var mx);
+                var (mn, mx) = (boxes[bi * 2], boxes[bi * 2 + 1]);
                 int i0 = Math.Clamp((int)((mn[u] - u0) / cell), 0, DragCells - 1), i1 = Math.Clamp((int)MathF.Ceiling((mx[u] - u0) / cell) - 1, i0, DragCells - 1);
                 int j0 = Math.Clamp((int)((mn[v] - v0) / cell), 0, DragCells - 1), j1 = Math.Clamp((int)MathF.Ceiling((mx[v] - v0) / cell) - 1, j0, DragCells - 1);
                 for (var j = j0; j <= j1; j++)
@@ -207,6 +210,36 @@ public static class ConstructAero
             faces[a * 2] = area * (n > 0 ? CdPointed + (CdFlat - CdPointed) * bluntP / n : 0f);
             faces[a * 2 + 1] = area * (n > 0 ? CdPointed + (CdFlat - CdPointed) * bluntN / n : 0f);
         }
+        System.Buffers.ArrayPool<Vector3>.Shared.Return(boxes);
+    }
+
+    /// <summary>Over this speed through the air (m/s) a design is <see cref="Construct.ShapeFlying"/>: its shape's drag holds it, not the arcade limit (60 m/s at the ground).</summary>
+    public const float ShapeFlyFrom = 40f;
+
+    /// <summary>
+    /// One tick of a free, awake design's drag by its shape (<see cref="ShapeDrag"/>), wings or none: in the world's real air (none on an
+    /// airless world), by the way it meets the air. Every tick it moves, not only while its drives burn.
+    /// </summary>
+    public static void ShapeStep(Construct c, float dt)
+    {
+        if (c.DragFaces == null || c.Mass <= 0)
+        {
+            c.ShapeFlying = false;
+            return;
+        }
+        if (c.SurfaceCount == 0 && c.RotorCount == 0)
+            c.AeroDrag = 0; // (Step, which clears it, didn't run)
+        var com = c.WorldCom;
+        var rel = c.Vel - ConstructAir.Wind(com);
+        var speed2 = rel.LengthSquared();
+        var thick = 0.5f * SeaAir * ConstructAir.AirShare(com);
+        c.ShapeFlying = thick > 0 && speed2 > ShapeFlyFrom * ShapeFlyFrom;
+        if (speed2 <= 1 || thick <= 0)
+            return;
+        var v = MathF.Sqrt(speed2);
+        var dv = MathF.Min(v * 0.5f, thick * DragArea(c, rel / v) * speed2 * c.InvMass * dt);
+        c.Vel -= rel / v * dv;
+        c.AeroDrag += dv * c.Mass / dt;
     }
 
     /// <summary>Cd A (m2) of <paramref name="c"/> moving through the air along <paramref name="way"/> (unit, world): by its shape's sides (<see cref="ShapeDrag"/>), or its mass's.</summary>
@@ -349,12 +382,11 @@ public static class ConstructAero
         }
         else if (c.FarArea > 0 && speed2 > 1)
             Far(c, rel, MathF.Sqrt(speed2), up, air, cushion, dt);
-        if (speed2 > 1 && (c.BodyDragArea > 0 || c.DragFaces != null))
+        if (speed2 > 1 && c.BodyDragArea > 0 && c.DragFaces == null) // (a design's body drag is its shape's: ShapeStep)
         {
-            // The rest of it: what isn't wing still has to go through the air (a design: by its shape, the way it meets the air).
+            // The rest of it: what isn't wing still has to go through the air.
             var v = MathF.Sqrt(speed2);
-            var thick = c.DragFaces != null ? 0.5f * SeaAir * ConstructAir.AirShare(com) : air; // (a design's shape drag: the world's real air, none on an airless one)
-            var dv = MathF.Min(v * 0.5f, thick * DragArea(c, rel / v) * speed2 * c.InvMass * dt);
+            var dv = MathF.Min(v * 0.5f, air * c.BodyDragArea * speed2 * c.InvMass * dt);
             c.Vel -= rel / v * dv;
             c.AeroDrag += dv * c.Mass / dt;
         }
