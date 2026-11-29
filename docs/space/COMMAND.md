@@ -81,6 +81,13 @@ The user (TwitchTheSniper), 2026-11-16: linked logistics (docs/sandbox/design/li
 over the map, which the **LOGISTICS** button (top middle, right of the zoom presets) turns on and off. It stays as it was
 when the view is closed and opened again. Code: `Source/UI/UiCommandLinks.cs`.
 
+- **Station haulers on a leg** (2026-11-29, `Source/UI/UiCommandHaulers.cs`, `Game/GameHaulTraffic.cs`): a station hauler out
+  of everyone's sight is a record with no body, so the host sends its legs (`Msg.HaulTraffic`: the two stations, the power,
+  ticks left and the leg's length; up to 96, those with an end in this world first) when the set changes, every 2 s at most,
+  and to each joiner. Each is a small diamond in its power's colour on a faint line to where it is bound (a station body in
+  this world, else its planet), at the share of the leg it has flown, moving on by the peer's own tick between sends; two
+  ends round one far planet put it on a small circle there. The one under the mouse reads "TRD HAULER  TO CALEDON
+  HIGHPORT  12 MIN". A hauler that came in as a ship is drawn as a craft. Window verb: `haulers [on|off]` prints the legs.
 - **Only what is linked now is drawn.** A factory (a body) is a node when one of its link ends (Transmitter, Receiver,
   Relay) is answered by a partner. Unpaired ends, ends whose pair doesn't answer (unpowered, out of reach), wrecks and the
   bodies of players outside your faction are not drawn. "NO LINKED NETWORKS HERE" under the button says the layer is on

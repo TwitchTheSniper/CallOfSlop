@@ -44,6 +44,7 @@ public static class StationLife
     public static float Labour; // and its labour an hour
     public static float SaleBelow = 0.5f; // a station is losing when its ledger is under this share of its upkeep over the window, below nothing (a hair under breaks no station)
     public static int HoldAfter = 24; // h a power keeps a station it bought or built before it may sell it
+    public static float RebuildAfter = 720; // h a power waits before it lays a kind again over a planet where one of that kind closed (twice that after each closing more)
     public static bool SaleListed = true;
     public static float HubShare = 0.05f; // the share of the value of the goods its own power's haulers bring a station that its ledger counts (a hub moves them for nothing)
     public static int GrowAfter = 4; // h of the window a station is full (a good at its most) or turns ships away before it grows
@@ -97,6 +98,7 @@ public static class StationLife
             BerthBill = upkeepOf(r.TryGetProperty("berthBill", out var bbl) ? bbl : null, "stationRules berthBill");
             SaleBelow = F("saleBelow", 0.5f, 0, 10);
             HoldAfter = (int)F("holdAfter", 24, 0, 1000);
+            RebuildAfter = F("rebuildAfter", 720, 0, 100000);
             SaleListed = !r.TryGetProperty("saleListed", out var sl0) || sl0.GetBoolean();
         }
         // A listed station's upkeep: its own, else the rules'.

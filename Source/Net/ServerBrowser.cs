@@ -863,7 +863,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      ladder socket, so a design builds different elements on an older peer; CfgKey.AirGas takes the retired FormerStrips slot.
     // 504: crew hiring (docs/sandbox/crew.md): Msg.CrewHall (in RemovedBreakout's slot), CrewOrder.Hall and Sign, a roster's berths and
     //      each member's seed, skill, experience, morale, loyalty and days unfed and dry; the crew console design piece.
-    public const ushort ProtocolVersion = 504;
+    // 505: far haulers finished (docs/sandbox/constructs/station.md "Hauler records"): Msg.HaulTraffic (in RemovedStandIn's slot), the
+    //      haulers on a leg as records for the command view.
+    public const ushort ProtocolVersion = 505;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

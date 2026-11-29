@@ -171,6 +171,7 @@ public sealed partial class Ui
             CmdGrid(dl, s, fade);
             CmdBodies(dl, session, s, fade, now);
             CmdLinks(dl, session, s, fade, now); // (the logistics layer, when on: UiCommandLinks.cs)
+            CmdHaulers(dl, session, s, fade); // (with it, the station haulers out on a leg as records: UiCommandHaulers.cs)
             CmdFactions(dl, session, s, fade, now); // (the factions layer, when on: UiCommandFactions.cs)
             CmdFleet(dl, session, fade, now); // (groups to their flagships, when CREWS is on: UiCommandCrew.cs)
             CmdCrafts(dl, session, s, fade, now);

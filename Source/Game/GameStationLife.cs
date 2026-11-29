@@ -41,6 +41,7 @@ public sealed partial class Game
     private int _lifeMinutes;
     private bool _hostOfStations; // this game is a host that counts in StationMarkets.HostGames (Dispose takes it off)
     private readonly HashSet<string> _investWeighed = new();
+    private readonly Dictionary<string, (long At, int Fails)> _siteFailed = new(); // power:planet:kind closed there: when it last closed and how often (not saved: after a load a power may try once more)
     private readonly Dictionary<string, ((byte Material, float Units)[] Goods, double Value)> _kindBills = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Host: a station earned <paramref name="value"/> for its power (its ledger's gain).</summary>
@@ -487,6 +488,12 @@ public sealed partial class Game
                 h.Count = 0;
         def.State = MarketState.Closing;
         StationsVersion++;
+        if (def.Kind >= 0 && def.Kind < StationLife.Kinds.Length)
+        {
+            var key = $"{CrewPowers.Find(def.Power)}:{def.Planet}:{StationLife.Kinds[def.Kind].Name}".ToLowerInvariant();
+            var fails = _siteFailed.TryGetValue(key, out var was) ? was.Fails + 1 : 1;
+            _siteFailed[key] = (EconTick, fails); // (its power doesn't lay that kind there again for a while: Rime Outpost was laid and closed 46 times in a year, 2026-11-29)
+        }
         Log($"[station] {def.Name} ({def.Power}) closes: nobody bought it; {moved} units of its stock go to its power's other stations, and it is open for salvage");
     }
 
@@ -602,6 +609,9 @@ public sealed partial class Game
                 if (kind < 0)
                     continue;
                 var kd = StationLife.Kinds[kind];
+                if (_siteFailed.TryGetValue($"{p}:{planet}:{kd.Name}".ToLowerInvariant(), out var failed)
+                    && EconTick - failed.At < StationLife.RebuildAfter * 3600.0 * World.TickRate * (1L << Math.Min(failed.Fails - 1, 10)))
+                    continue; // (a kind that closed there: not laid again for "rebuildAfter" hours, twice that after each closing more)
                 var (_, billValue) = KindBill(kd);
                 var gain = (kd.Expect + save) * StationLife.Payback - billValue * (1 + StationLife.LabourShare);
                 if (gain <= 0 && _investWeighed.Add($"{p}:{planet}:{kd.Name}")) // (once a game for a planet and a kind: why a power doesn't build there)
@@ -841,6 +851,7 @@ public sealed partial class Game
             Array.Resize(ref _marketByDef, StationMarkets.Listed);
         _siteBuilds.Clear();
         _investWeighed.Clear();
+        _siteFailed.Clear();
         _lifeMinutes = 0;
     }
 

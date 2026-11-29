@@ -132,6 +132,7 @@ public static class EconomySimCheck
                 sb.Append('\n');
             }
             sb.Append(g.EconomySimPowers()).Append("; ").Append(g.EconomySimShips()).Append('\n');
+            sb.Append("  command view: ").Append(g.HaulTrafficText()).Append('\n'); // (the haulers on a leg a peer is told of: GameHaulTraffic.cs)
             File.WriteAllText(outPath, sb.ToString());
             Console.WriteLine($"[economy-sim] hour {hour:0.0} of {hours:0.0} after {wall.Elapsed.TotalMinutes:0.0} min");
         }

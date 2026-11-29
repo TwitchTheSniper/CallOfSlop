@@ -40,7 +40,7 @@
       { "name": "Slopolis Watch", "kind": "outpost", "at": [30, 90], "holder": "Traders", "goods": { "stone": 400, "sand": 1200 } }
     ],
     "Cinder": [
-      { "name": "Ash Refinery", "kind": "refinery", "at": [15, 20], "holder": "Traders", "goods": { "hydrogen": 4000, "helium": 300, "oxidiser": 300 } },
+      { "name": "Ash Refinery", "kind": "refinery", "at": [15, 20], "holder": "Traders", "goods": { "hydrogen": 8000, "helium": 300, "oxidiser": 300 } },
       { "name": "Ember Mine", "kind": "mine", "at": [-25, -60], "holder": "Traders", "goods": { "iron ore": 400 } },
       { "name": "Slag Mine", "kind": "mine", "at": [45, 120], "holder": "Traders", "goods": { "copper ore": 1500 } },
       { "name": "Cinder Watch", "kind": "outpost", "at": [-5, 170], "holder": "Militia" }
