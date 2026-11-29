@@ -41,8 +41,12 @@ public static class ConstructLamps
     /// </summary>
     public const float DarkReach = 60f, DarkRange = 15f, DarkStrength = 1.95f;
 
-    /// <summary>The longest a part's "light" may reach (m; <see cref="ConstructPartDef.LightRange"/>): a high-bay pendant's throw, and what a lamp shadow slot then holds.</summary>
-    public const float MaxRange = 32f;
+    /// <summary>
+    /// The longest a part's "light" may reach (m; <see cref="ConstructPartDef.LightRange"/>): a Floodlight L's throw (160 m in the designer,
+    /// more on a bigger one: a landing light that reaches the ground from a hover), and what a lamp shadow slot then holds. 32 m before
+    /// 2026-11-29, which cut every ship floodlight's beam short of the ground.
+    /// </summary>
+    public const float MaxRange = 200f;
 
     /// <summary>
     /// How much of a spot's half angle its shadow and fill reach past its cone, as a cosine (Lighting.Glsl's <c>DynLight</c>: the fill's
@@ -53,7 +57,7 @@ public static class ConstructLamps
     /// <summary>A plain lamp's light in the dark: the orange of an old sodium lamp, against the dusk's blue.</summary>
     public static readonly Vector3 DarkColour = new(1f, 0.74f, 0.36f);
 
-    /// <summary>How dark the scene is, 0 (day, or under a roof, where a lamp a metre from a wall would burn it white: the plain reach and range) to 1 (set each frame by the storm's glue, Program.Storm.cs).</summary>
+    /// <summary>How dark the scene is, 0 (day, or under a roof, where a lamp a metre from a wall would burn it white: the plain reach and range) to 1 (set each frame by Program.Storm.cs: a storm's dusk, or night on a planetoid's dark side, out under the open sky).</summary>
     public static float Dark;
 
     /// <summary>
@@ -160,7 +164,7 @@ public static class ConstructLamps
                 if (d.Logic == CLogic.Lamp)
                 {
                     if ((d.Mains ? MainsLit(c, i) : p.Out >= 0.5f) && LampColour(c, i, d) is var lc && lc != Vector3.Zero)
-                        Offer(c, i, 0, d.LightAt ?? (d.BoundsMin + d.BoundsMax) * 0.5f, Vector3.Lerp(lc, DarkColour, dark), pos, rot, eye, reach, ref n, d);
+                        Offer(c, i, 0, d.LightAt ?? (d.BoundsMin + d.BoundsMax) * 0.5f, d.LightCone > 0f ? lc : Vector3.Lerp(lc, DarkColour, dark), pos, rot, eye, reach, ref n, d); // (a floodlight keeps its own white: only plain lamps turn sodium)
                     continue;
                 }
                 var sub = 0;

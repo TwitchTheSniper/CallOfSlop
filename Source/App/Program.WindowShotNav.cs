@@ -16,7 +16,7 @@ namespace CallOfSlop;
 /// </summary>
 public static unsafe partial class Program
 {
-    private static bool WsNavKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "command" or "cmdpick" or "order" or "nav" or "hoist" or "speed" or "travel" or "cmdview" or "rclick" or "rclickup" or "spacewalk" or "missile" or "missiles" or "letgo" or "orbit" or "boardwalk" or "cmdboard" or "mouse" or "ram" or "gapto" or "moorclear" or "stationsell" or "stationbuy" or "stationsellpart" or "stationpurchase" or "stationforsale" or "market";
+    private static bool WsNavKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "command" or "cmdpick" or "order" or "nav" or "hoist" or "reentry" or "speed" or "travel" or "cmdview" or "rclick" or "rclickup" or "spacewalk" or "missile" or "missiles" or "letgo" or "orbit" or "boardwalk" or "cmdboard" or "mouse" or "ram" or "gapto" or "moorclear" or "stationsell" or "stationbuy" or "stationsellpart" or "stationpurchase" or "stationforsale" or "market";
 
     /// <summary>"order dock N": the picked craft docks with the Nth craft on the map (as cmdpick counts them).</summary>
     private static string? WsDockOrder(Game g, int n)
@@ -338,6 +338,36 @@ public static unsafe partial class Program
                 me.Sim.Position = planet.Center + up * ((float)pl.Radius + km * 1000f) + across * side;
                 me.Sim.Velocity = Vector3.Zero;
                 WsSay(string.Create(inv, $"[nav] you are out at {km:0.0} km, {side:0} m beside construct {c.Id}'s line"));
+                _wsWait = 10;
+                return true;
+            }
+            case "reentry": // "reentry SPEED [UP] [WEAR]": the glow test, every design body's heat worked out as if it fell belly first at SPEED m/s (0: its own speed again); UP: the host's bodies lifted that far and held still; WEAR: their cladding that worn on every side (0 to 1)
+            {
+                var parts = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 1 || !float.TryParse(parts[0], inv, out var sp))
+                {
+                    WsFail("reentry SPEED [UP] [WEAR]");
+                    return true;
+                }
+                ReentryHeat.TestSpeed = sp;
+                if (parts.Length > 1 && float.TryParse(parts[1], inv, out var lift) && g.IsServer)
+                    foreach (var c in g.Constructs.Bodies)
+                        if (c.HasDesign)
+                        {
+                            c.Pos += ConstructPhysics.HoldUp(c.WorldCom) * lift;
+                            c.PrevPos = c.Pos;
+                            c.Vel = c.AngVel = Vector3.Zero;
+                            c.Pinned = true;
+                        }
+                if (parts.Length > 2 && float.TryParse(parts[2], inv, out var worn) && g.IsServer)
+                    foreach (var c in g.Constructs.Bodies)
+                        if (c.HasDesign)
+                        {
+                            c.CladWear ??= new float[6];
+                            Array.Fill(c.CladWear, Math.Clamp(worn, 0f, 1f));
+                            c.CladStale = true;
+                        }
+                WsSay(string.Create(inv, $"[nav] reentry heat as at {sp:0} m/s"));
                 _wsWait = 10;
                 return true;
             }

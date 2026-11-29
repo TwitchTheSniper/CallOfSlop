@@ -115,6 +115,7 @@ public sealed class Settings
     public bool MaterialContrast = true; // Materials Medium and High: paint a satin 0.6 roughness, dark framing and rubber rough (Surfaces.cs)
     public VideoLevel SunShadows = VideoLevel.Medium; // ships and vehicles shade the sun: Low off, Medium a 2048 map, High 4096 (SunShadows.cs)
     public float KeyLight = 1f; // the sun's (key light's) strength, 0.7-1.6x (SunShadows.KeyLight)
+    public bool VolumeFog = true; // a planet's fog lit by the sun and the lamps, in the open air (Fx/VolumeFog.cs)
     public bool LampBeams = true; // spot lamps (a high-bay pendant, a floodlight) show their cone of light in the air (LampBeams.cs)
     public VideoLevel LampShadows = VideoLevel.Medium; // walls keep lamps' light in: Low off, Medium every lit lamp at 256, High at 384 (LampShadows.cs)
     public bool DarkInteriors = true; // rooms shut inside ships and vehicles lose the sky's light: dark but for their lamps (RoomShade.cs)
@@ -589,6 +590,7 @@ public sealed class Settings
                     case "key_light" when float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var keyL): s.KeyLight = Math.Clamp(keyL, 0.7f, 1.6f); break;
                     case "contact_shadows" when bool.TryParse(v, out var contactOn): s.ContactShadows = contactOn; break;
                     case "lamp_beams" when bool.TryParse(v, out var lbOn): s.LampBeams = lbOn; break;
+                    case "volume_fog" when bool.TryParse(v, out var vfOn): s.VolumeFog = vfOn; break;
                     case "lamp_shadows" when Enum.TryParse<VideoLevel>(v, out var lsq) && Enum.IsDefined(lsq): s.LampShadows = lsq; break;
                     case "baked_ship_light" when bool.TryParse(v, out var bakedOn): s.BakedShipLight = bakedOn; break;
                     case "dark_interiors" when bool.TryParse(v, out var darkIn): s.DarkInteriors = darkIn; break;
@@ -752,6 +754,7 @@ public sealed class Settings
                     $"baked_ship_light={BakedShipLight}",
                     $"lamp_shadows={LampShadows}",
                     $"lamp_beams={LampBeams}",
+                    $"volume_fog={VolumeFog}",
                     $"sun_shadows={SunShadows}",
                     $"key_light={KeyLight.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
                     $"material_contrast={MaterialContrast}",

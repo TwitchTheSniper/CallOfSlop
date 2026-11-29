@@ -143,7 +143,7 @@ public static class ColdStorm
     }
 
     /// <summary>How open the sky is over <paramref name="eye"/>, 0 to 1: rays straight up and leaning four ways.</summary>
-    private static float Openness(Vector3 eye, Vector3 up, Vector3 wind, ConstructWorld? constructs)
+    internal static float Openness(Vector3 eye, Vector3 up, Vector3 wind, ConstructWorld? constructs)
     {
         var side = Vector3.Normalize(Vector3.Cross(up, wind));
         var from = eye + up * 0.15f;

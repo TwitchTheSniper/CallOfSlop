@@ -59,9 +59,8 @@ public sealed partial class Game
             c.SpaceAccel = a.ToVector3(); // (what its drive gives it this tick: what loose bodies aboard feel, ConstructFrames.cs)
             if (ConstructFlight.FliesShip(c))
             {
-                // Its jets turn it, as in the bubble (the stabilizer damps the turn it asks for).
+                // Its jets turn it, as in the bubble; the stabilizer stops the turn it asks for (no air out here to do it: Karl, 2026-11-29).
                 c.AngVel += Vector3.TransformNormal(torque, c.InvInertiaWorld()) * dt;
-                c.AngVel -= c.AngVel * MathF.Min(1, ConstructPhysics.FlightTurnDrag * dt);
             }
         }
     }

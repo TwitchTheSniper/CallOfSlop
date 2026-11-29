@@ -96,6 +96,46 @@ public static partial class ConstructRender
         }
     }
 
+    /// <summary>How often a downward drive looks for the ground under it (a second), and the most it reaches (m).</summary>
+    private const float DustLooks = 10f, DustReachMost = 60f;
+
+    /// <summary>
+    /// Dust a drive kicks up off the ground under it (landing and orbit atmosphere step 5): a few times a second a burning bell that
+    /// points down casts one ray along its exhaust; ground within its reach (by its size and burn) throws a ring of dust out along the
+    /// ground, more and faster the nearer and harder it burns, tinted by the world's dirt. Client side, from what every peer draws;
+    /// nothing on the wire or the server.
+    /// </summary>
+    private static void DriveDust(Vector3 at, Vector3 dir, float radius, float length, float level, float dt, Vector3 eye)
+    {
+        if (level < 0.05f)
+            return;
+        if (Vector3.DistanceSquared(at, eye) > 500f * 500f || Fx.Share(DustLooks * dt) == 0)
+            return;
+        var up = GravityFrames.UpAt(at);
+        if (up.LengthSquared() < 0.5f || Vector3.Dot(dir, -up) < 0.25f)
+            return; // (a drive pointing down, under gravity: not a ship's main drive in a climb, nor anything in space)
+        var reach = MathF.Min(8f + radius * 24f + length * level * 3f, DustReachMost);
+        var hit = World.RaycastWorld(at, dir, reach);
+        if (!(hit < reach))
+            return;
+        var near = 1f - hit / reach;
+        var ground = at + dir * hit;
+        var tint = World.Map.Planetoid is { } pl ? Vector3.Lerp(pl.Surface.Dirt, pl.Surface.Sand, 0.4f) : new Vector3(0.62f, 0.58f, 0.52f);
+        var colour = Fx.Tint(Vector3.Min(tint * 1.25f, Vector3.One), 0.9f);
+        var along = dir - up * Vector3.Dot(dir, up); // (a slanted jet pushes its dust the way it leans)
+        var side = Vector3.Normalize(MathF.Abs(up.Y) < 0.9f ? Vector3.Cross(up, Vector3.UnitY) : Vector3.Cross(up, Vector3.UnitX));
+        var side2 = Vector3.Cross(up, side);
+        var size = 0.5f + radius * 1.6f;
+        for (var k = Fx.Share((80f + 400f * radius) * level * near * near / DustLooks); k > 0; k--) // (a tenth of a second's dust each look)
+        {
+            var a = Random.Shared.NextSingle() * MathF.Tau;
+            var flat = side * MathF.Cos(a) + side2 * MathF.Sin(a);
+            var speed = (4f + 16f * level) * (0.4f + 0.6f * near) * (0.6f + 0.8f * Random.Shared.NextSingle());
+            var vel = flat * speed + along * (speed * 0.8f) + up * (speed * 0.12f * Random.Shared.NextSingle());
+            Fx.Emit(FxKind.Dust, ground + up * 0.3f + flat * (radius * 1.5f), vel, size * (0.6f + 0.8f * Random.Shared.NextSingle()), 1.6f + 2.2f * Random.Shared.NextSingle(), colour);
+        }
+    }
+
     /// <summary>One construct's flames, stack smoke and wheel dust this frame: particles from what every peer has, so host and clients see the same. Nothing when it has none.</summary>
     private static void EmitFlames(Construct c, in Matrix4x4 worldBody, Vector3 pos, Quaternion rot, Vector3 eye, float alpha)
     {
@@ -134,6 +174,7 @@ public static partial class ConstructRender
                 var tip = at + dir * (f.Length * 0.5f);
                 if (Vector3.DistanceSquared(tip, eye) < 200f * 200f)
                     PostFx.AddHaze(tip + dir * (f.Length * 0.4f * level), MathF.Min(f.Radius * 3f + f.Length * 0.7f * level, 30f), 0.3f + 0.55f * level);
+                DriveDust(at, dir, f.Radius, f.Length, level, dt, eye);
             }
             if (d.SmokeSize > 0 && c.SmokeLevel > 0 && c.SmokeFed.Length > i && c.SmokeFed[i])
             {

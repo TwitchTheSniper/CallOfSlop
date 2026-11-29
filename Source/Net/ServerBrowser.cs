@@ -854,7 +854,11 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      sampled eye dropped the piece aft on a ship in orbit.
     // 500: the free placements go in the rider's frame as the hand drop does (Game.WriteRiderPose: body, segment, point): PlaceNew's
     //      point and normal, SpawnPlace's point and a free paste's pose (BuildAidOp.Select). The host's input sees the tick's poses.
-    // 503 (501 and 502 taken by branches in flight): pressurised rooms (ShipRooms.cs): CBodyKind.Air (u16 body, u8 n, u16 each compartment's
+    // 501: designs build differently (Lift drive and Retro drive pieces, RCS nozzles at 0.15 MN, nozzles RCS by name in the flight mix):
+    //      an older peer would fly the same design another way.
+    // 502: reentry heat wears a design's cladding (ConstructHeat.cs): CBodyKind.Clad, u8 n and each u16 body and six bytes (its sides'
+    //      wear), sent as it changes and after a joiner's Full.
+    // 503: pressurised rooms (ShipRooms.cs): CBodyKind.Air (u16 body, u8 n, u16 each compartment's
     //      pressure in 1/40000 atm); design bodies get sliding leaves in every doorway the designer added and a door in each gangway and
     //      ladder socket, so a design builds different elements on an older peer; CfgKey.AirGas takes the retired FormerStrips slot.
     public const ushort ProtocolVersion = 503;

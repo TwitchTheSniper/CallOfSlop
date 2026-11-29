@@ -93,6 +93,37 @@ public sealed class DesignMesh
         return false;
     }
 
+    /// <summary>
+    /// Where each cladding plate's triangles begin (a plate's top, skirts, scuffs and box run up to the next start): the game strips the
+    /// plates one by one under reentry heat (ReentryHeat.cs, DesignParts.Hull.cs), so one plate's pieces go together. Null: none marked.
+    /// </summary>
+    public List<int>? Plates;
+
+    /// <summary>The triangles from here on are a new cladding plate's (<see cref="Plates"/>).</summary>
+    public void PlateStart()
+    {
+        if (Plates is { Count: > 0 } ps && ps[^1] == Tris)
+            return;
+        (Plates ??= []).Add(Tris);
+    }
+
+    /// <summary>The plate (its index in <see cref="Plates"/>) triangle <paramref name="t"/> belongs to; -1: none.</summary>
+    public int PlateOf(int t)
+    {
+        if (Plates is not { Count: > 0 } ps || t < ps[0])
+            return -1;
+        var i = ps.BinarySearch(t);
+        return i >= 0 ? i : ~i - 1;
+    }
+
+    /// <summary>Drops the triangles from <paramref name="tris"/> on, with the plate starts among them.</summary>
+    public void TrimTo(int tris)
+    {
+        P.RemoveRange(tris * 9, P.Count - tris * 9);
+        C.RemoveRange(tris * 9, C.Count - tris * 9);
+        Plates?.RemoveAll(s => s >= tris);
+    }
+
     // The frame: origin and the three axes.
     private double _ox, _oy, _oz;
     private double[] _x = [1, 0, 0], _y = [0, 1, 0], _z = [0, 0, 1];
@@ -211,6 +242,15 @@ public sealed class DesignMesh
             foreach (var l in ls.ToArray())
                 if (l.From >= fromTri && l.To <= end)
                     ls.Add((l.From - fromTri + end, l.To - fromTri + end, l.Leaf)); // (mirrored leaves keep their tag)
+        if (Plates is { } pl)
+        {
+            var first = PlateOf(fromTri);
+            if (first >= 0 && pl[first] < fromTri)
+                pl.Add(end); // (the copy starts mid-plate: a plate of its own)
+            foreach (var s in pl.ToArray())
+                if (s >= fromTri && s < end)
+                    pl.Add(s - fromTri + end); // (mirrored plates keep their starts)
+        }
         for (var t = fromTri; t < end; t++)
             for (var v = 2; v >= 0; v--)
             {

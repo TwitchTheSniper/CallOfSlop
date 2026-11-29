@@ -85,6 +85,9 @@ public static partial class ConstructRender
         BakeLight(gfx, c, set);
         gfx.ShipGrid(set.Grid, body, ConstructLamps.FrameStrength);
         gfx.ShipGlow(DesignLightSwitches.Glows(c));
+        if (!c.HeatServer)
+            ReentryHeat.Step(c, c.Vel, c.Rot, Now); // (a joined client's: its skin's heat from its speed through the air, for the glow; the host's is the server tick's)
+        gfx.ShipHeat(c.HeatFaces, c.HeatFlow, c.CladWear);
         var n = 0;
         if (set.Gpu is { } gpu)
         {
@@ -421,6 +424,12 @@ public static partial class ConstructRender
             }
     }
 
+    /// <summary>The alpha (of 255) a hull band's opaque vertex is sent with: the design shader draws it opaque and lets it glow with reentry heat (Renderer.Design.cs, ReentryHeat.cs). Only on the GPU: a look's own colours never hold it.</summary>
+    public const uint SkinAlpha = 191;
+
+    /// <summary>A cladding plate's vertex is sent with alpha CladAlpha + its side (in the body's frame) x 15 + its step (DesignParts.CladTag): drawn as skin, hidden once its side's wear passes its step (Renderer.Design.cs Stripped).</summary>
+    public const uint CladAlpha = 100;
+
     /// <summary>Which of a look's vertices a mesh takes: all (a moving part's glass is drawn with it, solid), the solid ones, or the glass.</summary>
     private enum Glass : byte { All, Solid, Only }
 
@@ -444,9 +453,15 @@ public static partial class ConstructRender
     private static int AddLook(Construct c, int i, DesignParts.Look l, float[] pos, float[] nor, uint[] col, int at, int n, Glass which = Glass.All)
     {
         ref var p = ref c.Parts[i];
+        var skin = which != Glass.Only && DesignParts.IsBand(p.D); // (the hull's skin and cladding: the reentry glow's, SkinAlpha)
         c.RestPose(p.Seg, out var sq, out var st);
         var q = sq * Rot24.Quat(p.Rot);
         var t = st + Vector3.Transform(p.Pos, sq);
+        var clad = skin ? l.Clad : null;
+        Span<byte> side = stackalloc byte[6]; // (each side of the part's frame as a side of the body's)
+        if (clad != null)
+            for (var k = 0; k < 6; k++)
+                side[k] = (byte)DesignParts.FaceOf(Vector3.Transform(DesignParts.FaceNormal(k), q));
         for (var v = 0; v < l.Vertices && at < n; v++)
         {
             if (which != Glass.All && l.GlassVertices > 0 && DesignParts.IsGlass(l.Colour[v]) != (which == Glass.Only))
@@ -456,6 +471,11 @@ public static partial class ConstructRender
             (pos[at * 3], pos[at * 3 + 1], pos[at * 3 + 2]) = (w.X, w.Y, w.Z);
             (nor[at * 3], nor[at * 3 + 1], nor[at * 3 + 2]) = (m.X, m.Y, m.Z);
             col[at] = which == Glass.All ? l.Colour[v] | 0xff000000u : l.Colour[v]; // (glass drawn with the solid parts is solid)
+            if (skin && col[at] >> 24 == 0xff)
+            {
+                var tag = clad != null ? clad[v] : 0;
+                col[at] = (col[at] & 0xffffffu) | (tag == 0 ? SkinAlpha : CladAlpha + side[(tag - 1) % 6] * 15u + (uint)((tag - 1) / 6)) << 24;
+            }
             at++;
         }
         return at;

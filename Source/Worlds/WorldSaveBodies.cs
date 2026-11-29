@@ -181,6 +181,10 @@ public sealed partial class ConstructWorld
             b.Fuel = c.Fuel;
             b.Charge = c.Charge;
             b.Cap = c.Cap;
+            b.Clad = 0;
+            if (c.CladWear is { } cw)
+                for (var k = 0; k < 6; k++)
+                    b.Clad |= (ulong)ReentryHeat.Byte(cw[k]) << (8 * k);
             b.StationTitle = c.StationTitle;
             b.Pos = c.Pos;
             b.Rot = c.Rot;
@@ -319,6 +323,9 @@ public sealed partial class ConstructWorld
     /// <summary>The setting key a body's Capacitor Banks' charge (kJ, ConstructPower.cs) is saved under, on its first part; an older save has none: empty.</summary>
     public const string CapKey = "body:cap";
 
+    /// <summary>The setting keys a body's worn cladding (ConstructHeat.cs) is saved under, on its first part: its first three sides' bytes and its last three's, each as a 24-bit whole number; an older save has none: unworn.</summary>
+    public const string CladKey = "body:clad", CladKey2 = "body:clad2";
+
     /// <summary>A station's own name (Construct.StationTitle) is saved as this key plus the name, on its first part; an older save's hauler route as HaulKey plus its number (read and dropped: haulers are records, Game/GameHaulRecords.cs).</summary>
     public const string StationKey = "body:station:", HaulKey = "body:haul:";
 
@@ -397,6 +404,11 @@ public sealed partial class ConstructWorld
         {
             countAt.U16(0).U16(names.Key(CapKey)).F32(b.Cap); // (the body's, as a setting of its first part an older reader skips)
             settings++;
+        }
+        if (b.Clad != 0 && parts.Length > 0)
+        {
+            countAt.U16(0).U16(names.Key(CladKey)).F32(b.Clad & 0xffffff).U16(0).U16(names.Key(CladKey2)).F32(b.Clad >> 24 & 0xffffff); // (24 bits each: exact in a float)
+            settings += 2;
         }
         if (!string.IsNullOrEmpty(b.StationTitle) && parts.Length > 0)
         {
@@ -782,6 +794,7 @@ public sealed partial class ConstructWorld
         }
         var settings = r.Count(8);
         var capSaved = 0f;
+        ulong cladSaved = 0;
         ushort frameSaved = 0;
         Span<float> framePose = stackalloc float[7];
         var framePoseHave = 0;
@@ -818,6 +831,12 @@ public sealed partial class ConstructWorld
             if (names.Keys[key] == CapKey)
             {
                 capSaved = float.IsFinite(v) ? v : 0;
+                continue;
+            }
+            if (names.Keys[key] is CladKey or CladKey2)
+            {
+                if (float.IsFinite(v) && v >= 0 && v < 1 << 24)
+                    cladSaved |= (ulong)(uint)v << (names.Keys[key] == CladKey ? 0 : 24);
                 continue;
             }
             if (names.Keys[key].StartsWith(StationKey, StringComparison.Ordinal))
@@ -1157,6 +1176,13 @@ public sealed partial class ConstructWorld
         c.Charge = float.IsFinite(charge) ? Math.Clamp(charge, 0, c.ChargeCapacity) : 0;
         c.StationTitle = titleSaved;
         c.Cap = Math.Clamp(capSaved, 0, c.CapCapacity); // (the banks the rebuild found on its circuit)
+        if (cladSaved != 0)
+        {
+            c.CladWear = new float[6];
+            for (var k = 0; k < 6; k++)
+                c.CladWear[k] = (byte)(cladSaved >> (8 * k)) / 255f;
+            c.CladStale = true;
+        }
         c.Gear = Math.Max(0, gear);
         ConstructNet.SetPower(c, ConstructNet.PowerFlags(c), (byte)c.Gear);
         c.HoverOn = (flags & 32) != 0;

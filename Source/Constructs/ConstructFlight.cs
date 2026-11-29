@@ -35,7 +35,13 @@ public struct CStab
     public float Gap; // m: under it, for its landing assist
     public int GapTick;
     public float Spool; // s: the slowest thruster it works
+    public bool HasRcs; // it has RCS jets by name (a design's nozzles): their spool paces its turns
+    public float TurnSpool; // s: the slowest RCS jet it turns on (Spool when it has none): the attitude loop's pace on Ship keys, so slow drives don't slow its turns
     public float UpForce, FrontForce; // N: all it can push up, and on, now
+    public float BackForce; // N: all it can push back (its retros, its RCS), now
+    public bool Flipping; // Ship keys: turning its stern into the way it goes and braking on its main drive (flip and burn)
+    public ushort FlipRef; // out in space: the ship or station it stops against (0: none near)
+    public byte FlipLook; // ticks to its next look for one
     public Vector3 Auth; // a joint gimbal on the pitch, yaw or roll output: N m for a unit of output at full thrust, by its loops' axes (pitch, roll, yaw); 0: not known
     public Vector3 Most; // the most of a unit such a joint is asked to go
     public bool Repulsors; // most of its lift is repulsors: height is the gap under them
@@ -47,6 +53,7 @@ public struct CStab
     public float AltIntegral;
     public float HoldAlt, HoldHead;
     public Vector3 HoldPos; // the point it holds or flies to; only the way along the ground to it counts
+    public bool Settling; // Ship keys: let go and still coasting to a stop, so HoldPos follows it until it is still (a push or a hit is flown back from)
     public Vector3 North; // what its headings are measured from: on a round world carried along with it, so a held heading is a great circle and there is no pole
     public bool AltHeld, HeadHeld, PosHeld, ApWas;
     public float AltCfg, HeadCfg; // the settings when last read: a change takes over from the pilot's nudges
@@ -105,6 +112,11 @@ public static partial class ConstructFlight
     private const float GimbalMost = 0.35f; // rad: past this a gimbal's joint isn't asked to go
     private const float LeanErr = 3f; // m/s: a drift's lean is worked out no faster for more than this (braking from speed isn't a drift)
     private const int MixSteps = 3; // rounds of putting back what the limits took off
+    private const int ShipMixSteps = 5, ShipMixWeighted = 4; // on Ship keys: more rounds, full weight until the last two (else an honest push stopped at two thirds: 2026-11-29)
+    private const float ShipRateLag = 0.5f; // on Ship keys the rate loop's gain times its turning jets' spool at most (0.5: about 0.7 of critical damping)
+    private const float ShipStill = 1f; // m/s over the ground: under this a ship let go holds its place
+    private const float DemandOver = 2f; // on Ship keys a row asks at most this many times all it has that way (over, so what can reach its limit does: at 1.25 the Zero Day's retros made 48% against 71%)
+    private const float WeakWay = 0.4f; // a translation row whose strongest jet that way is under this share of its scale is "weak" that way (retros, dorsal RCS)
 
     /// <summary>With the caches: the stabilizers on it, what is wired into each, and (the first's) what it can command.</summary>
     public static void Build(Construct c)
@@ -248,6 +260,7 @@ public static partial class ConstructFlight
         var inv = Quaternion.Conjugate(frame);
         s.Fitted = true;
         s.Spool = 0;
+        s.TurnSpool = 0;
         s.Auth = default;
         s.Most = Vector3.One;
         s.Repulsors = false;
@@ -285,6 +298,8 @@ public static partial class ConstructFlight
             {
                 upForce += MathF.Max(0, force.Y);
                 s.Spool = MathF.Max(s.Spool, c.Parts[e.Part].D.Rotor is { } rotor ? rotor.Heli ? 0 : rotor.Spool : c.Parts[e.Part].D.ThrustSpool); // (a helicopter's blades take a while to wind up; then its pitch answers at once)
+                if (e.Rcs)
+                    s.TurnSpool = MathF.Max(s.TurnSpool, c.Parts[e.Part].D.ThrustSpool);
             }
             if (e.Kind == EffectorKind.Repulsor && live)
             {
@@ -293,6 +308,9 @@ public static partial class ConstructFlight
             }
         }
         s.Turning = turning * 0.5f; // (each way: about half of them push it)
+        s.HasRcs = s.TurnSpool > 0;
+        if (!s.HasRcs)
+            s.TurnSpool = s.Spool;
         f.AliveA = aliveA;
         f.AliveB = aliveB;
         s.Repulsors = repulsorForce > 0.5f * upForce && upForce > 0;
@@ -305,10 +323,12 @@ public static partial class ConstructFlight
         Solve(f, pattern, c.CellCount > 0);
         s.UpForce = 0;
         s.FrontForce = 0;
+        s.BackForce = 0;
         for (var k = 0; k < n; k++)
         {
             s.UpForce += MathF.Max(0, a[k * FlightEffectors.Rows + FlightEffectors.Up]) * f.Scale[FlightEffectors.Up];
             s.FrontForce += MathF.Max(0, a[k * FlightEffectors.Rows + FlightEffectors.Forward]) * f.Scale[FlightEffectors.Forward];
+            s.BackForce += MathF.Max(0, -a[k * FlightEffectors.Rows + FlightEffectors.Forward]) * f.Scale[FlightEffectors.Forward];
         }
         Vector3 unit;
         unit.X = Inertia(c, Vector3.Transform(Vector3.UnitX, frame));
@@ -357,6 +377,18 @@ public static partial class ConstructFlight
         for (var k = 0; k < n; k++)
             for (var r = 0; r < R; r++)
                 a[k * R + r] = scale[r] > 0 ? a[k * R + r] / scale[r] : 0;
+        for (var r = 0; r < 3; r++)
+        {
+            // The strongest single push each way along each translation row, on its scale (one of the two is 1): which way it is weak.
+            float pos = 0, neg = 0;
+            for (var k = 0; k < n; k++)
+            {
+                pos = MathF.Max(pos, a[k * R + r]);
+                neg = MathF.Max(neg, -a[k * R + r]);
+            }
+            f.PeakPos[r] = pos;
+            f.PeakNeg[r] = neg;
+        }
         // Each effector's share of the least that does what is asked: the least sum of squared throttles, which leans on the strongest
         // jets for everything. On Ship keys the first share is the least sum of squared forces instead, so a turn goes to the jets with
         // the longest levers (the RCS) and a main drive fires to go its way, not to turn; what they can't do (out of reach, limits) is
@@ -365,17 +397,25 @@ public static partial class ConstructFlight
         lean.Fill(1);
         Shares(f, a, scale, lean, f.P);
         f.Leans = false;
+        f.RcsNamed = false;
         if (pattern == FlightPattern.Ship)
         {
             var most = 0f;
+            var rcs = false;
             for (var k = 0; k < n; k++)
                 if (f.Items[k].Kind == EffectorKind.Thruster)
+                {
                     most = MathF.Max(most, f.Items[k].Force.Length());
+                    rcs |= f.Items[k].Rcs;
+                }
+            // With RCS jets (a design's nozzles) the lean is on them by name, the drives at 1: a small RCS is still the one to turn on,
+            // and a drive the one to go on. Without, by force as before (the weaker a jet, the more it leans).
             for (var k = 0; k < n; k++)
                 if (f.Items[k].Kind == EffectorKind.Thruster && most > 0)
-                    lean[k] = most / MathF.Max(f.Items[k].Force.Length(), most / 30);
+                    lean[k] = !rcs ? most / MathF.Max(f.Items[k].Force.Length(), most / 30) : f.Items[k].Rcs ? most / MathF.Max(f.Items[k].Force.Length(), most / 40) : 1f;
             Shares(f, a, scale, lean, f.Lean);
             f.Leans = true;
+            f.RcsNamed = rcs;
         }
     }
 
@@ -451,21 +491,49 @@ public static partial class ConstructFlight
             f.High[k] = e.Hi * has * (e.Kind == EffectorKind.Rotor ? f.RotorShare : e.Kind is EffectorKind.Thruster or EffectorKind.Repulsor ? f.ThrustShare : 1f);
             u[k] = 0;
         }
-        for (var step = 0; step <= MixSteps; step++)
+        // Each row's share is a column of P or of Lean, and either column alone does its row and nothing else (A P = A Lean = I), so they can be picked
+        // row by row. On Ship keys: turns always lean on the RCS; a push goes by P (the drives) the way the ship has a strong jet, and by Lean (the RCS) the
+        // way it is weak, so S on the retros and W on the main drive each get their whole push (with one share for everything, W fired the RCS at full and
+        // the drive at half, and S got under half: Neon, 2026-11-29). The rows are weighted only in the last rounds, once what can be met has been, and
+        // there the turns go by P, so what the RCS couldn't turn the drives and lift jets make up (all rounds on Lean, the Zero Day's side keys rolled it).
+        // A ship with RCS by name (a design's nozzles) turns on them alone: with them a twentieth of a drive, the drives turning it on the last rounds pushed
+        // it on at 3 m/s2 as it came round (New Horizon on D).
+        Span<bool> byLean = stackalloc bool[R];
+        var ship = f.Leans;
+        if (ship)
+            for (var r = 0; r < R; r++)
+            {
+                // No row asks for more than all its effectors could give it that way: a key's push of many times that (the speed hold's 96 m/s2 from a
+                // standstill) swamped the full-weight rounds, and the jets that push a little up or on as they push sideways went with it.
+                float most = 0, least = 0;
+                for (var k = 0; k < n; k++)
+                {
+                    var ak = f.A[k * R + r];
+                    most += MathF.Max(ak * f.Low[k], ak * f.High[k]);
+                    least += MathF.Min(ak * f.Low[k], ak * f.High[k]);
+                }
+                want[r] = Math.Clamp(want[r], least * DemandOver, most * DemandOver);
+            }
+        var steps = ship ? ShipMixSteps : MixSteps;
+        for (var step = 0; step <= steps; step++)
         {
             want.CopyTo(left);
             for (var k = 0; k < n; k++)
                 if (u[k] != 0)
                     for (var r = 0; r < R; r++)
                         left[r] -= f.A[k * R + r] * u[k];
+            var weighted = ship ? step >= ShipMixWeighted : step > 0;
             for (var r = 0; r < R; r++)
-                left[r] *= step == 0 ? 1 : weights[r];
-            var p = step == 0 && f.Leans ? f.Lean : f.P; // (on Ship keys the first share leans on the RCS; the rounds after make up what they couldn't)
+            {
+                if (weighted)
+                    left[r] *= weights[r];
+                byLean[r] = ship && (r >= 3 ? f.RcsNamed || !weighted : want[r] != 0 && (want[r] > 0 ? f.PeakPos[r] : f.PeakNeg[r]) < WeakWay); // (by the way the row is asked, not the round's leftover: a row flipping between them fought itself)
+            }
             for (var k = 0; k < n; k++)
             {
                 var add = 0f;
                 for (var r = 0; r < R; r++)
-                    add += p[k * R + r] * left[r];
+                    add += (byLean[r] ? f.Lean : f.P)[k * R + r] * left[r];
                 u[k] = Math.Clamp(u[k] + add, f.Low[k], f.High[k]);
             }
         }
@@ -620,6 +688,7 @@ public static partial class ConstructFlight
             s.Integral = default;
             s.AltIntegral = 0;
             s.ApWas = false;
+            s.Flipping = false;
             return 0;
         }
         c.StabLive |= armed;
@@ -675,6 +744,77 @@ public static partial class ConstructFlight
             return false;
         ref var p = ref c.Parts[c.Stabs[0].Part];
         return KeysOf(c, p, p.D) == FlightPattern.Ship;
+    }
+
+    /// <summary>Flip and burn: above this speed (m/s) it may flip to brake, and below <see cref="FlipDone"/> it stops flipping.</summary>
+    public const float FlipSpeed = 60f, FlipDone = 6f;
+    /// <summary>m over the ground: under it a ship never flips (no room to turn).</summary>
+    public const float FlipHeight = 400f;
+    /// <summary>It flips when turning and stopping on the main drive takes under this share of the stop on its retros.</summary>
+    public const float FlipGain = 0.8f;
+
+    /// <summary>m: out in space it flips to stop against the nearest ship or station this near (its speed over the planet is its orbit).</summary>
+    public const float FlipNear = 10000f;
+    private const int FlipLookTicks = 30; // (how often, held S out in space, it looks again for what it stops against)
+
+    /// <summary>
+    /// Ship keys: whether it brakes by flip and burn this tick (<see cref="CStab.Flipping"/>), kept from tick to tick, and the speed it stops
+    /// against: the ground's under the sky's edge, out in space the nearest ship's or station's within <see cref="FlipNear"/> (none near: no flip,
+    /// and S burns its retros). Only S flips it: let go, or a mouse-aimed ship letting go of W in a fight, never turns its nose away.
+    /// </summary>
+    private static Vector3 FlipCheck(ConstructWorld world, Construct c, ref CStab s, in CPart p, ConstructPartDef d, FlightPattern pattern, in Asked ask, bool autopilot, float height, float pitchRate)
+    {
+        var brakes = pattern == FlightPattern.Ship && !autopilot && !c.CrewAims && c.NavThrottle < 0 && !Coasts(c, p, d, autopilot) && c.Mass > 0
+                     && ask.Forward < 0 && ask.Side == 0 && ask.Lift == 0 && (c.SpaceShip != 0 || height > FlipHeight) && s.FrontForce > 0;
+        if (!brakes)
+        {
+            (s.Flipping, s.FlipRef) = (false, 0);
+            return Vector3.Zero;
+        }
+        var against = Vector3.Zero;
+        if (c.SpaceShip != 0)
+        {
+            if (s.FlipLook == 0) // (twice a second at most, whether or not one was near: the scan is over every body)
+            {
+                s.FlipRef = NearestShip(world, c);
+                s.FlipLook = FlipLookTicks;
+            }
+            s.FlipLook--;
+            if (world.Get(s.FlipRef) is not { } near)
+            {
+                s.Flipping = false;
+                return Vector3.Zero;
+            }
+            against = near.Vel;
+        }
+        var v = (c.Vel - against).Length();
+        if (v < FlipDone)
+            s.Flipping = false;
+        if (s.Flipping || v < FlipSpeed)
+            return against;
+        // Its turn of half a circle: as fast as its rate limit, or a stop-start on half its turning authority, whichever is slower.
+        var alpha = 0.5f * s.Turning.X / MathF.Max(s.Inertia.X, 1f);
+        var turn = MathF.Max(MathF.PI / MathF.Max(pitchRate, 0.05f), 2 * MathF.Sqrt(MathF.PI / MathF.Max(alpha, 1e-3f)));
+        var onRetros = v * c.Mass / MathF.Max(s.BackForce, 1f);
+        s.Flipping = turn + v * c.Mass / s.FrontForce < FlipGain * onRetros;
+        return against;
+    }
+
+    /// <summary>The nearest other ship out in space or station within <see cref="FlipNear"/> (not one riding with it), or 0.</summary>
+    private static ushort NearestShip(ConstructWorld world, Construct c)
+    {
+        var at = c.WorldCom;
+        var best = FlipNear * FlipNear;
+        ushort id = 0;
+        foreach (var o in world.Bodies)
+        {
+            if (o == c || o.PartCount < 8 || o.Frame == c.Id || o.CarriedBy == c.Id || (o.SpaceShip == 0 && !o.IsStation))
+                continue;
+            var dd = Vector3.DistanceSquared(o.WorldCom, at);
+            if (dd < best)
+                (best, id) = (dd, o.Id);
+        }
+        return id;
     }
 
     /// <summary>
@@ -969,7 +1109,10 @@ public static partial class ConstructFlight
         var maxTurn = Rad(Setting(p, d, CfgKey.MaxTurn, lim.Y * preset.X));
         var maxClimb = MathF.Max(Setting(p, d, CfgKey.MaxClimb, lim.Z * preset.Z), c.NavClimb); // (an order out of the sky climbs faster: Game/GameNav.cs)
         var maxDescent = Setting(p, d, CfgKey.MaxDescent, maxClimb);
-        var maxSpeed = Setting(p, d, CfgKey.MaxSpeed, lim.W * preset.Z);
+        // On Ship keys the speed the keys ask for is the air's (40 m/s low down, as the free-body limit rises as the air thins: ConstructPhysics.TopAt),
+        // up to 2,000 m/s in vacuum: out of the air a ship has no top speed but its drive's (Karl, 2026-11-29). A Max speed setting is a cruise limit.
+        var thin = pattern == FlightPattern.Ship && GravityFrames.Curved ? MathF.Max(ConstructPhysics.AirAt(com), lim.W * preset.Z / ConstructPhysics.MaxFlightSpeed) : 1f;
+        var maxSpeed = Setting(p, d, CfgKey.MaxSpeed, lim.W * preset.Z / thin);
         var rates = new Vector3(Rad(Setting(p, d, CfgKey.PitchRate, maxTurn * 180f / MathF.PI)), Rad(Setting(p, d, CfgKey.RollRate, maxTurn * 180f / MathF.PI)), Rad(Setting(p, d, CfgKey.YawRate, maxTurn * 180f / MathF.PI)));
         var response = new Vector3(Gain(p, d, CfgKey.PitchResponse), Gain(p, d, CfgKey.RollResponse), Gain(p, d, CfgKey.YawResponse)) * preset.Y;
         var damping = new Vector3(Gain(p, d, CfgKey.PitchDamping), Gain(p, d, CfgKey.RollDamping), Gain(p, d, CfgKey.YawDamping));
@@ -991,10 +1134,12 @@ public static partial class ConstructFlight
             maxBank = MathF.Min(maxBank, room);
         }
         var spool = s.Spool > 0 ? MathF.Max(0.05f, s.Spool) : 0.4f;
+        var turnSpool = pattern == FlightPattern.Ship && s.TurnSpool > 0 ? MathF.Max(0.05f, s.TurnSpool) : spool; // (a ship turns on its RCS: their pace, not its drives')
         var knows = (f.Can & (1 << FlightEffectors.Pitch | 1 << FlightEffectors.Roll)) != 0;
-        var loop = knows && pattern != FlightPattern.Plane ? MathF.Min(4f, 1.2f / spool) * MathF.Min(strength, 1.5f) // (it knows what its thrusters do: as quick as they follow, and no quicker for the slider)
+        var loop = knows && pattern != FlightPattern.Plane ? MathF.Min(4f, 1.2f / turnSpool) * MathF.Min(strength, 1.5f) // (it knows what its thrusters do: as quick as they follow, and no quicker for the slider)
             : (pattern == FlightPattern.Plane ? LoopPlane : pattern == FlightPattern.Rocket ? LoopRocket : LoopRotor) * strength;
-        var ground = MathF.Min(0.8f, 0.4f * loop); // (the speed loop stays well inside the attitude loop, or a big slow craft swings about what it asks)
+        var driveLoop = knows && pattern == FlightPattern.Ship ? MathF.Min(4f, 1.2f / spool) * MathF.Min(strength, 1.5f) : loop;
+        var ground = MathF.Min(0.8f, 0.4f * driveLoop); // (the speed loop stays well inside the attitude loop, or a big slow craft swings about what it asks)
 
         // The autopilot: what it holds, and the point it flies to.
         var pos = com;
@@ -1138,12 +1283,19 @@ public static partial class ConstructFlight
         var vFront = Vector3.Dot(vel, a.FlatFront);
         var vSide = Vector3.Dot(vel, a.FlatRight);
         float wantFront, wantSide;
+        if (s.Settling && vel.LengthSquared() <= ShipStill * ShipStill)
+            s.Settling = false;
+        if (s.Settling && holdPos && mode == FlightMode.Hover && pattern == FlightPattern.Ship)
+            s.HoldPos = pos; // (let go, a ship holds where it comes to rest, not where the keys were let go: on its retros it takes 60 m to stop from 37 m/s, and flew back)
         if (ask.Forward != 0 || ask.Side != 0 || !holdPos)
         {
             wantFront = ask.Forward * maxSpeed;
             wantSide = ask.Side * maxSpeed;
             if (holdPos && mode == FlightMode.Hover)
+            {
                 s.HoldPos = pos;
+                s.Settling = true;
+            }
         }
         else
         {
@@ -1152,6 +1304,13 @@ public static partial class ConstructFlight
             wantFront = Vector3.Dot(wish, a.FlatFront);
             wantSide = Vector3.Dot(wish, a.FlatRight);
         }
+
+        // Flip and burn (Karl, 2026-11-29: bow retros near the ground and for docking, flip and burn at high speed in space). Dampened and braking fast,
+        // high over the ground or out in space, where its retros would take far longer than turning its stern into the way it goes and stopping on the
+        // main drive, it turns (the nose on the way back, as a mouse look would) and the stop it asks for comes on the drive once it is round. Only S
+        // flips it (letting go never turns the nose away); out in space it stops against the nearest ship or station, not the planet (its orbit).
+        // Slow again, the nose goes back to the look.
+        var flipAgainst = FlipCheck(world, c, ref s, p, d, pattern, ask, autopilot, height, rates.X);
 
         // What each loop is asked for.
         float tiltPitch = trimPitch, tiltRoll = trimRoll;
@@ -1201,10 +1360,11 @@ public static partial class ConstructFlight
             {
                 // No level held: the nose goes where the seat looks, by the shortest turn, whichever way it points now (straight down too).
                 float pitchTo = 0, yawTo = 0;
-                if (mouse)
+                if (mouse || s.Flipping)
                 {
-                    var cos = Math.Clamp(Vector3.Dot(a.Front, look), -1, 1);
-                    var axis = Vector3.Cross(a.Front, look);
+                    var to = s.Flipping ? -Vector3.Normalize(c.Vel - flipAgainst) : look; // (flip and burn: the nose on the way back, its stern into the way it goes; on keys alone it stays as it came round)
+                    var cos = Math.Clamp(Vector3.Dot(a.Front, to), -1, 1);
+                    var axis = Vector3.Cross(a.Front, to);
                     var sin = axis.Length();
                     var turn = sin > 1e-5f ? axis * (MathF.Atan2(sin, cos) / sin) : cos < 0 ? a.Up * MathF.PI : Vector3.Zero; // (right behind: over the top)
                     pitchTo = Vector3.Dot(turn, a.Right);
@@ -1260,7 +1420,7 @@ public static partial class ConstructFlight
         var rateErr = want - a.Rate;
         var torque = default(Vector3); // (N m, for the mix)
         var units = default(Vector3); // (-1..1, for the outputs)
-        var kRate = 3f * loop * preset.Y;
+        var kRate = (pattern == FlightPattern.Ship && s.HasRcs ? MathF.Min(3f * loop, ShipRateLag / turnSpool) : 3f * loop) * preset.Y; // (a ship's rate loop over its jets' spool lag, damped: with no air to stop its turns any more it rang)
         var speedNow = c.Vel.Length();
         var surface = pattern == FlightPattern.Plane ? MathF.Min(1, PlaneSpeed / MathF.Max(speedNow, PlaneSpeed * 0.5f)) : 1f;
         surface *= surface;
@@ -1344,7 +1504,11 @@ public static partial class ConstructFlight
             // Its autopilot flies it the same way: to the height it holds, and over the ground to its point (an order from the
             // command view climbs a ship out of the sky like this: Game/GameNav.cs). Hands on the keys come first.
             var letGo = ask.Forward == 0 && ask.Side == 0 && ask.Lift == 0;
-            if (Coasts(c, p, d, autopilot))
+            // Out in space (a ship of the star system's flight, GameSpaceLaunch.cs) its speed over the planet is its orbit: the dampeners don't fight
+            // it (they stopped it dead over the ground and held it up there on its drives). Hands off it coasts and the keys burn, as with them off; S
+            // at speed flips and burns. Its autopilot, an order and a crew still fly it their own way.
+            var spaceFree = c.SpaceShip != 0 && !s.Flipping && !autopilot && !c.CrewAims && c.NavThrottle < 0;
+            if (Coasts(c, p, d, autopilot) || spaceFree)
             {
                 // Dampeners off (the pilot's seat key, CfgKey.Dampeners): no drift is cancelled. The keys burn along its axes as hard as they would from a
                 // standstill, and let go it coasts on whatever it has, so a pilot can match another ship's speed by hand. It still turns as asked and stops a
@@ -1375,7 +1539,9 @@ public static partial class ConstructFlight
             var wantVel = front * (ask.Forward * maxSpeed) + right * (ask.Side * maxSpeed) + a.Up * (ask.Lift * (ask.Lift > 0 ? maxClimb : maxDescent)) + (holdsHeight ? up * climbWant : Vector3.Zero);
             if (letGo && holdPos)
                 wantVel += a.FlatFront * wantFront + a.FlatRight * wantSide;
-            var push = c.Mass * 3 * ground * (wantVel - c.Vel) + up * MathF.Max(0, weight - c.LiftNow);
+            if (s.Flipping)
+                wantVel = flipAgainst; // (stopping, against the ground or what is near out in space: S asks for a stop, not to go back along a nose that now points back)
+            var push = c.Mass * 3 * ground * (wantVel - c.Vel) + (c.SpaceShip == 0 ? up * MathF.Max(0, weight - c.LiftNow) : Vector3.Zero);
             demand[FlightEffectors.Forward] = Vector3.Dot(push, a.Front);
             demand[FlightEffectors.Up] = Vector3.Dot(push, a.Up);
             demand[FlightEffectors.Right] = Vector3.Dot(push, a.Right);

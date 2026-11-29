@@ -646,6 +646,7 @@ public sealed partial class ConstructPartDef
     public EngineFuel PlantFuel; // generator: Fuel, or None (a reactor)
     public float PlantShaft; // generator: a Generator Head's efficiency, shaft to circuit (0: a plant that makes its own power); an engine on its Drive in turns it (ConstructGenset.cs)
     public float ThrustForce, ThrustBurn, ThrustPower, ThrustSpool; // thruster: N, litres a second and kW at full thrust, seconds from nothing to full
+    public bool ThrustRcs; // a reaction-control jet (a design's RCS nozzle, an RCS Thruster part): the flight computer turns on these first (ConstructFlight.Solve)
     public EngineFuel ThrustFuel; // thruster: Fuel or Electric
     public ThrustKind ThrustKind; // thruster: what makes its push (ConstructBoost.cs)
     public float AbForce, AbBurn, AbBand; // thruster: N and l/s its afterburner adds at full, and the share of throttle where it can light (0: none)

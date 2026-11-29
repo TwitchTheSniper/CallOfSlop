@@ -878,6 +878,7 @@ public sealed partial class ConstructWorld
         // Moving as that bit of the old body moved.
         wreck.Vel = c.PointVel(wreck.WorldCom);
         wreck.AngVel = c.AngVel;
+        ReentryHeat.Inherit(c, wreck); // (hot and worn as it was)
         if (live)
             ConstructBoost.ShareFuel(c, wreck, comp, k); // (a stage comes away working, with what its tanks hold)
         else
@@ -2334,6 +2335,9 @@ public sealed partial class ConstructWorld
     public readonly Vector3[] People = new Vector3[64];
     public int PeopleCount;
 
+    /// <summary>Seconds of world steps so far (reentry heat's clock: ConstructHeat.cs).</summary>
+    public double HeatClock;
+
     public void Step(IWorldQuery query, float dt)
     {
         _stepAt = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -2424,6 +2428,9 @@ public sealed partial class ConstructWorld
         ConstructSlowTick.End(this, p0, r0, p1);
         AllocProfile.Mark("c: overload damage");
         OverloadDamage();
+        AllocProfile.Mark("c: reentry heat");
+        HeatClock += dt;
+        ReentryHeat.ServerStep(this, HeatClock, dt, BreakTicks); // (design bodies' heat, worn cladding and burnt hulls: ConstructHeat.cs)
         AllocProfile.Mark("c: after physics");
         StepPart(5);
         perf.Dispose();

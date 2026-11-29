@@ -35,6 +35,8 @@ public static partial class DesignCheck
                         r.Fail("on the cones: " + stuck);
             if (r.Has("--legs") && Legs(world, c) is { } legs)
                 r.Fail("its landing legs: " + legs);
+            if (r.Has("--flip") && Flip(world, c) is { } flip)
+                r.Fail("flip and burn: " + flip);
         }
         if (r.Has("--board") && Board(r) is { } board)
             r.Fail("boarding from the ground: " + board);
@@ -369,6 +371,64 @@ public static partial class DesignCheck
     }
 
     /// <summary>
+    /// Flip and burn (<c>--flip</c>): set 1.5 km up going 150 m/s along its nose, S held with the dampeners on. It should turn its stern into the
+    /// way it goes and stop on its main drive (ConstructFlight.FlipCheck), then come back round; each second its speed, the nose's angle off the way
+    /// back, whether it is flipping and its throttles. Fails if it is still over 10 m/s after 30 s or never flipped.
+    /// </summary>
+    private static string? Flip(ConstructWorld world, Construct c)
+    {
+        var seat = c.DriveSeat;
+        if (c.StabCount == 0)
+            return "no flight computer";
+        Hold(world, c, Buttons.Sprint, 2); // (off the ground and flying first: landed, its stabilizer rests)
+        Hold(world, c, 0, 2);
+        c.Pos = c.PrevPos = c.Pos + new Vector3(0, 1500, 0);
+        var nose = Vector3.Transform(-Vector3.UnitZ, c.Rot);
+        c.Vel = Vector3.Normalize(nose with { Y = 0 }) * 150;
+        c.AngVel = Vector3.Zero;
+        if (c.StabCount > 0)
+            c.Stabs[0].AltHeld = false; // (it holds the height it is set at, not the one it left)
+        c.KeepSpeed();
+        c.Wake();
+        var flipped = false;
+        var stopped = -1f;
+        for (var t = 0; t <= 30 * World.TickRate; t++)
+        {
+            var keys = stopped < 0 ? Buttons.Back : 0; // (S to brake, let go once under 10 m/s: held, S goes on to fly it backwards)
+            c.Parts[seat].Keys = (ushort)((ushort)keys | CPart.Occupied);
+            ConstructEdits.DriveInput(c, keys, World.TickDt);
+            world.Step(World.Query, World.TickDt);
+            var st = c.StabCount > 0 ? c.Stabs[0] : default;
+            flipped |= st.Flipping;
+            var v = c.Vel.Length();
+            if (stopped < 0 && v < 10)
+                stopped = t / (float)World.TickRate;
+            if (t % World.TickRate == 0 && (t <= 12 * World.TickRate || t % (6 * World.TickRate) == 0))
+            {
+                var front = Vector3.Transform(-Vector3.UnitZ, c.Rot);
+                var off = v > 0.5f ? MathF.Acos(Math.Clamp(Vector3.Dot(front, -c.Vel / v), -1, 1)) * 180 / MathF.PI : float.NaN;
+                float main = 0, retro = 0;
+                for (var k = 0; k < c.ThrusterCount; k++)
+                {
+                    var dk = c.DefOf(c.Thrusters[k].Part);
+                    if (dk.ThrustRcs)
+                        continue;
+                    var dir = -Vector3.Dot(Rot24.Apply(c.Parts[c.Thrusters[k].Part].Rot, ConstructParts.DirVector(dk.ThrustDir)), -Vector3.UnitZ); // (its push along the nose: against its exhaust)
+                    if (dir > 0.7f) main = MathF.Max(main, c.Thrusters[k].Level);
+                    else if (dir < -0.7f) retro = MathF.Max(retro, c.Thrusters[k].Level);
+                }
+                Console.WriteLine($"[design] flip {t / (float)World.TickRate,4:0} s: speed {v:0.0} m/s, nose {off:0} deg off the way back, flipping {st.Flipping}, main drive {main:0.00}, retro {retro:0.00}, height {c.WorldCom.Y:0} m");
+            }
+        }
+        var s0 = c.Stabs[0];
+        var alpha = 0.5f * s0.Turning.X / MathF.Max(s0.Inertia.X, 1f);
+        Console.WriteLine($"[design] flip: {c.Mass / 1000:0} t; in vacuum from 150 m/s its retros ({s0.BackForce / 1e6f:0.0} MN, {s0.BackForce / c.Mass:0.0} m/s2) stop it in {150 * c.Mass / MathF.Max(s0.BackForce, 1):0} s, "
+            + $"a half turn takes {2 * MathF.Sqrt(MathF.PI / MathF.Max(alpha, 1e-3f)):0.0} s on half its turning authority and its main drive ({s0.FrontForce / 1e6f:0.0} MN, {s0.FrontForce / c.Mass:0.0} m/s2) {150 * c.Mass / s0.FrontForce:0.0} s (in this map's air the drag does most of it)");
+        Console.WriteLine($"[design] flip: {(flipped ? "flipped" : "never flipped")}, under 10 m/s {(stopped >= 0 ? $"after {stopped:0.0} s" : "never")}");
+        return !flipped ? "it never flipped" : stopped < 0 ? "still over 10 m/s after 30 s" : null;
+    }
+
+    /// <summary>
     /// A sortie from the helm on the proving ground, as a player flies it (keys held on the seat, as a seated player's are): up on Shift, a
     /// hover, ahead on W, a turn on D, down on Ctrl to the ground. Each leg's height, way, heading and speed, and what a world step cost.
     /// Straight ahead it holds its height: it may sink at most 0.5 m below where W was pressed (it sank 7 m before 2026-11-26).
@@ -422,7 +482,7 @@ public static partial class DesignCheck
         }
         var up = Leg("lift", Buttons.Sprint, 6);
         var hover = Leg("hover", 0, 3);
-        var ahead = Leg("ahead", Buttons.Forward, 5);
+        var ahead = Leg("ahead", Buttons.Forward, 4); // (4 s, not 5: a ship now stops on its retros, 60 m from 37 m/s, and 5 s ahead left it landing on the ground's edge)
         Leg("stop", 0, 4);
         var turn = Leg("turn", Buttons.Right, 5);
         Leg("hold", 0, 3);
@@ -433,7 +493,7 @@ public static partial class DesignCheck
         c.Parts[seat].SitterPlus1 = 0;
         c.Driver = 255;
         c.DriverSeat = -1;
-        return up < 10 ? $"Shift for 6 s lifted it {up:0.0} m (at least 10)" : hover < 0.5f * up ? $"let go, it sank to {hover:0.0} m" : ahead < 30 ? $"W for 5 s took it {ahead:0.0} m (at least 30)" : sank > 0.5f ? $"W for 5 s let it sink {sank:0.00} m (at most 0.5)"
+        return up < 10 ? $"Shift for 6 s lifted it {up:0.0} m (at least 10)" : hover < 0.5f * up ? $"let go, it sank to {hover:0.0} m" : ahead < 30 ? $"W for 4 s took it {ahead:0.0} m (at least 30)" : sank > 0.5f ? $"W for 4 s let it sink {sank:0.00} m (at most 0.5)"
             : turn < 30 ? $"D for 5 s turned it {turn:0} degrees (at least 30)" : rest > 1 ? $"Ctrl for 12 s left it {rest:0.0} m up" : rest < -1 ? $"it came down {-rest:0.0} m under where it rose from (off the proving ground's edge, or through it)" : worst > 8 ? $"a step took {worst:0.0} ms (at most 8)" : null;
     }
 }

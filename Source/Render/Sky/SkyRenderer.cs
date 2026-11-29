@@ -474,18 +474,23 @@ public static unsafe class SkyRenderer
     }
 
     /// <summary>
-    /// How much air is over <paramref name="cam"/> above a planetoid, for the sky's colour: 1 up to halfway to where space
-    /// starts (Game.SpaceEdge: the map's half size, or 500 m over the radius), falling to 0 (black, stars by day) by four
-    /// times that height. Glacier: space starts 2.6 km up, the sky darkens from 1.3 km and is black from 10.4 km.
+    /// How much air is over <paramref name="cam"/> above a planetoid, for the sky's colour: the planet's own air
+    /// (<see cref="ConstructAir.Planet"/>: none on Crumb, so its sky is black with stars by day), full up to 30% of the
+    /// way to where space starts (Game.SpaceEdge: the map's half size, or 500 m over the radius) and falling to black at that
+    /// edge, so a ship leaving the bubble is already in the dark (it was still 73% blue there before, black only at 4x the height).
+    /// Heights are over <see cref="Planetoid.Ground"/>, as the flight's air.
     /// </summary>
     public static float AirAt(Map map, Planetoid pl, Vector3 cam)
     {
-        var ground = (float)(pl.Radius + pl.Base);
+        var thick = MathF.Min(1f, ConstructAir.Planet.Surface * 2f);
+        if (thick <= 0f)
+            return 0f;
+        var ground = pl.Ground;
         var edge = MathF.Max(MathF.Max(map.HalfX, map.HalfZ), (float)pl.Radius + 500f) - ground;
         if (edge <= 0f)
-            return 1f;
-        var t = Math.Clamp(((cam - pl.Center).Length() - ground - 0.5f * edge) / (3.5f * edge), 0f, 1f);
-        return (1f - t) * (1f - t);
+            return thick;
+        var t = Math.Clamp(((cam - pl.Center).Length() - ground - 0.3f * edge) / (0.7f * edge), 0f, 1f);
+        return thick * (1f - t * t * (3f - 2f * t));
     }
 
     /// <summary>
