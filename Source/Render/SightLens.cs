@@ -27,7 +27,7 @@ namespace CallOfSlop;
 public static unsafe class SightLens
 {
     private const string VertexSrc = """
-        #version 410 core
+        #version 460 core
         uniform mat4 uMVP;
         uniform vec2 uQuad; // half size of the quad on the lens plane (metres)
         out vec2 vP;
@@ -43,7 +43,7 @@ public static unsafe class SightLens
     // crosshair, 8 stadia crosshair, 9 mil-dot, 10 rangefinder (a dot between brackets, a range ladder). Reticle sizes are in pixels (uScale = px per design unit), measured from
     // uRet, the screen point the optic's axis points at (a reticle at infinity), so they're crisp at any resolution.
     private const string FragmentSrc = """
-        #version 410 core
+        #version 460 core
         in vec2 vP;
         uniform sampler2D uWorld;
         uniform float uWorldA;   // how much the view behind the lens replaces the gun

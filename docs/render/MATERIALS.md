@@ -16,8 +16,8 @@ texture layers (`enum Material`), drawn the classic way, so a map box's `Materia
   worked out at load. Don't send or hash a row's number or a look's. A part a player textured (`CPart.Finish`, a row in memory) goes
   to saves, blueprints and the wire by the material's **name**, so a row's name is 1 to 32 plain ASCII characters and is
   never renamed lightly (a name this build doesn't have reads as the part's own materials).
-- **One table on the GPU.** 256 rows of four vec4s (`SurfaceGpu`): a storage buffer at binding 6 on the 4.6 path, a float texture on
-  unit 16 on the 4.1 path. `Surfaces.Glsl`'s `SurfRow` reads either. Changing a material is one row.
+- **One table on the GPU.** 256 rows of four vec4s (`SurfaceGpu`): a storage buffer at binding 6, which
+  `Surfaces.Glsl`'s `SurfRow` reads. Changing a material is one row.
 - **Which part gets what** (`SurfaceRules`): a part a player textured (the texture paint tool, docs/sandbox/CONSTRUCTS.md: `CPart.Finish`,
   carried by name), else the box's or part's own `"finish"`, an extrusion's bulk material (`"bulk"`), else the first
   of the file's `"rules"` that fits, on role, material, folder, name, glass, tyre, hue and brightness. No part file needs editing, and
@@ -111,8 +111,7 @@ hull plates, wall plates and door panels covered in a grid of lines as if they w
   are box-filtered (`SurfLine`); the edge wear spreads its band over the pixel at its share of the cover; High's tilted normal
   takes its slope over at least a pixel; the rust noise's fine octave fades the same way.
 - **Textures**: the old texture layers (map boxes, terrain, prop texture rows) had mipmaps already; their anisotropic filtering is
-  now asked for through `RenderCaps.Anisotropy`, which reads the driver's limit and asks only where it is core (4.6) or the
-  extension is there (4.1: `GL_ARB/EXT_texture_filter_anisotropic`), so the 4.1 path can't raise an invalid-enum error. The decal
+  now asked for through `RenderCaps.Anisotropy`, which reads the driver's limit (core in 4.6). The decal
   and mesh texture arrays go through it too.
 
 Measured with `--gl-bench "Construct Yard" --bench-wall --bench-move 8 --bench-dist 3 --bench-view "0,1.7,0,0,1.0,-10"`: a floor
@@ -142,12 +141,10 @@ One pool, one kind table (`Materials/Particles.json`), one way in: `Fx.Emit` and
 `Fx.EngineSmoke`, `Fx.Flame`). Effects are worked out on each peer from what it has; nothing goes on the wire and nothing touches
 the simulation. A frame's births go into a fixed array of 8,192 (more are dropped and counted); nothing allocates.
 
-- **4.6 path** (`RenderCaps.GpuParticles`, experiment `gpufx`): births go through a persistent `StreamRing` to a compute pass that writes
+- **On the GPU** (`FxGpu`): births go through a persistent `StreamRing` to a compute pass that writes
   them into the pool (a storage buffer, 16,384 / 65,536 / 131,072 by setting), a second pass steps every slot and lists the living
   (`atomicAdd` on the indirect command's instance count), and one `glDrawArraysIndirect` draws the list, pulling each particle in the
   vertex shader. The CPU touches a particle once, at its birth. With nothing alive and nothing new no pass runs at all.
-- **4.1 path, or `--gl-no=gpufx`:** the same births, kinds and shaders. `Fx.StepCpu` moves 512 / 1,024 / 2,048 of them and they go to one
-  instanced draw; only where a particle comes from differs (`FX_PULL`). It emits 30% of the density.
 - Particles are premultiplied light plus cover, in one draw with dual-source blending (core since 3.3): `glow` 1 only adds, 0 hides
   what is behind it. Unsorted: smoke over smoke can show its order. Not soft against the world: a puff meets a wall with a hard line.
 

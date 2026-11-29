@@ -351,6 +351,7 @@ public sealed partial class Game
             }
         ws.Players.Clear();
         Constructs.Clear();
+        _haulBuilds.Clear(); // (ships being built for haulers of the world left: GameStationHaulBuilds.cs)
         Constructs.PowerRequired = World.Map.Sandbox?.PowerRequired ?? false;
         Constructs.Resources = World.Map.Resources;
         int kept = 0, lost = 0;

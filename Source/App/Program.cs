@@ -490,7 +490,7 @@ public static unsafe partial class Program
             Game.PowersForce = args[pi + 1].Equals("on", StringComparison.OrdinalIgnoreCase); // (faction controllers: on in survival only, else as asked: GameCrewPowers.cs)
         _freeTravel = args.Any(a => a.Equals("--free-travel", StringComparison.OrdinalIgnoreCase)); // (dev, free travel step 2: GameTravel.cs)
         _frameCapOff = _windowShot || _shotTool || perfShot || megaWindow || _glBench; // these measure frame rates: never capped (Program.FrameCap.cs)
-        RenderCaps.ReadArgs(args); // --gl41, --gl-no=... (RenderCaps.cs)
+        RenderCaps.ReadArgs(args); // --gl-on=..., --gl-no=... (RenderCaps.cs)
         if (args.Any(a => a.Equals("--no-merge", StringComparison.OrdinalIgnoreCase)))
             ConstructRender.MergeOn = false; // constructs drawn box by box, as before merged meshes (docs/render/MERGED-MESHES.md)
         if (args.Any(a => a.Equals("--no-contrast", StringComparison.OrdinalIgnoreCase)))
@@ -689,32 +689,18 @@ public static unsafe partial class Program
         if (!Glfw.Init())
             throw new Exception("Failed to initialize GLFW");
 
-        // OpenGL 4.6 core where the driver has it, else 4.1 core (what the ImGui OpenGL backend needs, and the highest
-        // macOS offers); --gl41 forces the fallback (RenderCaps.cs, docs/render/OPENGL46.md).
-        var want46 = RenderCaps.Want46(out var why41);
-        var made46 = false;
-        if (want46)
+        // OpenGL 4.6 core, nothing older (RenderCaps.cs, docs/render/OPENGL46.md).
+        ContextHints(4, 6, debug: !BuildInfo.IsRelease && !_glBench); // dev builds: a debug context for KHR_debug output
+        try
         {
-            ContextHints(4, 6, debug: !BuildInfo.IsRelease && !_glBench); // dev builds: a debug context for KHR_debug output
-            try
-            {
-                _window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = "Call of Slop", Size = new int2(_settings.Width, _settings.Height) });
-                made46 = !_window.IsNull();
-            }
-            catch (InvalidOperationException ex)
-            {
-                Console.WriteLine($"[gl] no OpenGL 4.6 core context ({ex.Message}); falling back to 4.1");
-            }
-            if (!made46)
-                why41 = "the driver could not make a 4.6 core context";
-        }
-        if (!made46)
-        {
-            ContextHints(4, 1, debug: false);
             _window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = "Call of Slop", Size = new int2(_settings.Width, _settings.Height) });
-            if (_window.IsNull())
-                throw new Exception("Failed to create an OpenGL 4.1 core window");
         }
+        catch (InvalidOperationException ex)
+        {
+            throw new NotSupportedException($"Call of Slop needs OpenGL 4.6, and this graphics driver could not make a 4.6 core context ({ex.Message}). Update the graphics driver.", ex);
+        }
+        if (_window.IsNull())
+            throw new NotSupportedException("Call of Slop needs OpenGL 4.6, and this graphics driver could not make a 4.6 core context. Update the graphics driver.");
         SetWindowIcon();
         _window.MakeContextCurrent();
         _vsync = _settings.VSync;
@@ -723,9 +709,9 @@ public static unsafe partial class Program
 
         if (!Glad.Initialize(GlLoader))
             throw new Exception("Failed to load OpenGL functions (GLAD)");
-        RenderCaps.Detect(made46, why41);
+        RenderCaps.Detect();
         if (!BuildInfo.IsRelease && !_glBench)
-            GlDebug.Install(); // 4.6 path only: the driver reports GL errors as they happen
+            GlDebug.Install(); // the driver reports GL errors as they happen
 
         Gfx.Init();
         InitPerf(); // the perf window's GPU timer and music counter (Program.Perf.cs)
@@ -1934,9 +1920,7 @@ public static unsafe partial class Program
         ThirdPersonAim(); // Sandbox third person: shots and tools aim from the crosshair (Program.ThirdPerson.cs)
         ZombiesInput(now, _mouseCaptured && Pressed(GameAction.Interact)); // Zombies: the interact key's hold, workbenches (Program.Zombies.cs)
         SandboxMenuInput(); // Sandbox: the inventory key opens and closes the debug parts menu (Program.Sandbox.cs)
-        _game.RideDrawnPose(); // (the host's aim meets the construct it rides as it is drawn: GameSandboxRide.cs)
         var sandbox = SandboxInputGuarded(now); // Sandbox: tools, parts, seats and doors take these keys (Program.Sandbox.cs)
-        _game.RideTickPose();
         var buttons = Buttons.None;
         if (_mouseCaptured && !SpectateOn) // (the spectate camera out: the body does nothing, Program.Spectate.cs)
         {

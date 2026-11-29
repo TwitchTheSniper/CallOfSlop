@@ -88,7 +88,7 @@ public static unsafe class Lighting
 
     /// <summary>
     /// GLSL shared by the scene shaders: uniforms plus ApplyLight (hemisphere ambient + wrapped sun diffuse),
-    /// SkyGradient and ApplyFog. Paste it after the "#version 410 core" line (RenderCaps.Glsl swaps that line for the context's prelude).
+    /// SkyGradient and ApplyFog. Paste it after the "#version 460 core" line (RenderCaps.Glsl swaps that line for the context's prelude).
     /// </summary>
     public const string Glsl = """
         uniform vec3 uSunDir;     // towards the sun
@@ -426,7 +426,8 @@ public static unsafe class Lighting
             vec3 a = texture(uShipA, uvw).rgb;
             vec4 b = texture(uShipB, uvw);
             float one = min(length(b.xyz), 1.0);
-            float face = mix(0.6, max(dot(n, b.xyz / max(one, 1e-3)) * 0.8 + 0.2, 0.0), one); // (DynLight's face, by the light's direction)
+            vec3 nb = normalize(mat3(uShipM) * n); // (the baked direction is in the body's frame, as the grid is: a ship turned off its rest heading shaded its faces by the wrong side, 2026-11-29)
+            float face = mix(0.6, max(dot(nb, b.xyz / max(one, 1e-3)) * 0.8 + 0.2, 0.0), one); // (DynLight's face, by the light's direction)
             return a * face * uShipQ.y;
         }
         #define SHIP_SKIP(i) if (uDynSpot[i].w > 2.5) continue;

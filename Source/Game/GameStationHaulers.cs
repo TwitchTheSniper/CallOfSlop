@@ -167,32 +167,49 @@ public sealed partial class Game
     }
 
     /// <summary>
-    /// Server: a hauler for route <paramref name="ri"/> beside station <paramref name="st"/>, a kilometre and a half (and more for each
-    /// one out already) behind it on its orbit, going round with it, nobody's and crewed by the route's power. Null: none was built.
+    /// Server: a hauler for route <paramref name="ri"/> is put in hand beside station <paramref name="st"/>: its blueprint's steps run a
+    /// slice a tick (<see cref="HaulBuildsTick"/>), and it joins the world a kilometre and a half (and more for each one out already) behind
+    /// the station on its orbit, going round with it, nobody's and crewed by the route's power (<see cref="HaulerJoin"/>). False: none will be.
+    /// <paramref name="putAt"/>: the planet a hauler whose route has neither station here is put at once it is in space (HaulPut; -1: none).
     /// </summary>
-    private HaulRun? HaulerOut(int ri, Construct st, bool atTo)
+    private bool HaulerOut(int ri, Construct st, bool atTo, int putAt = -1)
     {
         var h = StationMarkets.Haulers[ri];
         var power = CrewPowers.Find(h.Power);
-        if (power == 0 || ConstructBuild.FindBlueprint(h.Ship) is not { } bp || GravityFrames.Point is not { } planet)
+        if (power == 0 || ConstructBuild.FindBlueprint(h.Ship) is not { } bp || GravityFrames.Point == null)
         {
             Log($"[haul] route {ri} ({h.Power}): {(power == 0 ? "no such power" : "no blueprint " + h.Ship)}");
+            return false;
+        }
+        _haulBuilds.Add(new HaulBuild { Job = new ConstructBuild.GroundJob(Constructs, bp), Route = ri, AtTo = atTo, Near = st.Id, PutAt = putAt });
+        return true;
+    }
+
+    /// <summary>Server: a hauler whose steps are done (<see cref="HaulerOut"/>) joins the world beside its station. Null: it didn't (logged).</summary>
+    private HaulRun? HaulerJoin(HaulBuild b)
+    {
+        var ri = b.Route;
+        var atTo = b.AtTo;
+        var h = StationMarkets.Haulers[ri];
+        var power = CrewPowers.Find(h.Power);
+        if (power == 0 || Constructs.Get(b.Near) is not { Wreck: false, IsStation: true } st || GravityFrames.Point is not { } planet)
+        {
+            Log($"[haul] a {h.Ship} for {h.Power} didn't set out: {(power == 0 ? "no such power" : "its station went while it was built")}");
             return null;
         }
         if (st.Dirty)
             st.Rebuild();
         var up = Vector3.Normalize(st.WorldCom - planet.Center);
         var fwd = st.Vel.LengthSquared() > 1 ? Vector3.Normalize(st.Vel - up * Vector3.Dot(st.Vel, up)) : Vector3.Normalize(Vector3.Cross(up, Vector3.UnitX));
-        var z = -fwd;
-        var x = Vector3.Cross(up, z);
-        var rot = Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new Matrix4x4(x.X, x.Y, x.Z, 0, up.X, up.Y, up.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1)));
-        var c = ConstructBuild.Build(Constructs, bp, st.WorldCom - fwd * (1500f + 900f * _hauls.Count), rot, out var why);
+        var rot = OrbitRot(up, fwd);
+        var c = HaulJoin(b, st.WorldCom - fwd * (1500f + 900f * _hauls.Count), rot, out var why);
         if (c == null)
         {
             Log($"[haul] a {h.Ship} for {h.Power} didn't build in orbit: {why}");
             return null;
         }
-        c.Rebuild();
+        if (c.Dirty)
+            c.Rebuild(); // (its build ends rebuilt)
         c.Owner = 255; // (nobody's: the power's)
         c.Vel = st.Vel;
         c.PrevPos = c.Pos;
@@ -203,12 +220,14 @@ public sealed partial class Game
         c.HaulRoute = (sbyte)ri;
         c.HaulAtTo = atTo;
         var r = new HaulRun { Ship = c.Id, Route = ri, AtTo = atTo, RetryAt = ServerTick + 5 * World.TickRate };
+        if (b.PutAt >= 0)
+            (r.PutAt, r.PutSince) = (b.PutAt, ServerTick); // (neither end here: it runs out of sight, from its first station: HaulPut)
         _hauls.Add(r);
         RouteSeen(r.Route); // (its supply line runs: GameSupplyLines.cs)
         Log($"[haul] construct {c.Id}, a {h.Ship} crewed by {h.Power} ({(crew != null ? Crew.Alive(crew) : 0)} aboard), sets out from {StationName(st)} on the run between {StationMarkets.All[h.From].Name} and {StationMarkets.All[h.To].Name}");
         EscortsAdopt(r); // (a lost hauler's escorts first)
         for (var k = EscortsOf(r); k < h.Escorts; k++)
-            if (EscortOut(r, c, k) == null)
+            if (!EscortOut(r, k))
                 break;
         return r;
     }
@@ -266,8 +285,11 @@ public sealed partial class Game
         return null;
     }
 
-    /// <summary>Host, once a second while space is up: the stations this world builds, each route's haulers, and each hauler's leg and trade.</summary>
-    private void StationHaulTick(SpaceSession s)
+    /// <summary>
+    /// Host, once a second while space is up: the stations this world builds, each route's haulers, and each hauler's leg and trade
+    /// (<paramref name="spread"/>: those are left to <see cref="StationHaulShips"/>, a slot of them each tick).
+    /// </summary>
+    private void StationHaulTick(SpaceSession s, bool spread = false)
     {
         StationsBuildTick();
         var routes = StationMarkets.Haulers;
@@ -300,7 +322,7 @@ public sealed partial class Game
         {
             if (ServerTick < _haulNext[ri])
                 continue;
-            var live = 0;
+            var live = HaulBuildsOf(ri); // (those being built count: one sets out once its steps are done)
             foreach (var run in _hauls)
                 if (run.Route == ri)
                     live++;
@@ -311,9 +333,8 @@ public sealed partial class Game
             var to = StationBodyOf(routes[ri].To);
             if (Constructs.Get(from != 0 ? from : to) is { SpaceAway: 0, SpaceShip: not 0 } st) // (a station here, in this world's space)
                 HaulerOut(ri, st, from == 0);
-            else if (from == 0 && to == 0 && StationPlanet(s, StationMarkets.All[routes[ri].From]) is var fp and >= 0 && AnyStationHere() is { } any
-                && HaulerOut(ri, any, false) is { } far)
-                (far.PutAt, far.PutSince) = (fp, ServerTick); // (neither end here: it runs out of sight, from its first station: HaulPut)
+            else if (from == 0 && to == 0 && StationPlanet(s, StationMarkets.All[routes[ri].From]) is var fp and >= 0 && AnyStationHere() is { } any)
+                HaulerOut(ri, any, false, fp); // (neither end here: it runs out of sight, from its first station: HaulPut)
         }
         for (var i = _escorts.Count - 1; i >= 0; i--)
             if (Constructs.Get(_escorts[i].Ship) is not { Wreck: false, PartCount: > 0 })
@@ -324,21 +345,33 @@ public sealed partial class Game
                         run.EscortNext = Math.Max(run.EscortNext, ServerTick + 60 * World.TickRate);
                 _escorts.RemoveAt(i);
             }
+        if (!spread)
+            StationHaulShips(s, -1);
+    }
+
+    /// <summary>
+    /// Host: each hauler's and escort's second (its leg, its trade and its escort's replacement), those whose id falls in
+    /// <paramref name="slot"/> of the second's ticks (-1: all). Play steps one slot a tick, so ships that arrive or trade in
+    /// the same second don't add up in one tick (2026-11-29: three haulers come to their planets on one tick, 43 ms).
+    /// </summary>
+    private void StationHaulShips(SpaceSession s, int slot)
+    {
+        var routes = StationMarkets.Haulers;
         foreach (var run in _hauls)
-            if (Constructs.Get(run.Ship) is { } c)
+            if ((slot < 0 || run.Ship % World.TickRate == slot) && Constructs.Get(run.Ship) is { Wreck: false, PartCount: > 0 } c)
             {
                 HaulStep(s, run, c);
                 // A lost escort is replaced at the hauler's next station in this world, a minute on at least.
-                if (run.Stage == HaulStage.Moored && ServerTick >= run.EscortNext && EscortsOf(run) < routes[run.Route].Escorts)
+                if (run.Stage == HaulStage.Moored && ServerTick >= run.EscortNext && EscortsOf(run) + EscortBuildsOf(run.Ship) < routes[run.Route].Escorts)
                 {
                     run.EscortNext = ServerTick + 60 * World.TickRate;
                     EscortsAdopt(run);
-                    if (EscortsOf(run) < routes[run.Route].Escorts)
-                        EscortOut(run, c, EscortsOf(run));
+                    if (EscortsOf(run) + EscortBuildsOf(run.Ship) < routes[run.Route].Escorts)
+                        EscortOut(run, EscortsOf(run) + EscortBuildsOf(run.Ship));
                 }
             }
         foreach (var e in _escorts)
-            if (Constructs.Get(e.Ship) is { } c)
+            if ((slot < 0 || e.Ship % World.TickRate == slot) && Constructs.Get(e.Ship) is { Wreck: false, PartCount: > 0 } c)
                 EscortStep(s, e, c);
     }
 
@@ -374,35 +407,58 @@ public sealed partial class Game
     }
 
     /// <summary>
-    /// Server: an escort for <paramref name="run"/>'s hauler <paramref name="hauler"/>, built off its side (and further for each one it has),
-    /// going round with it, nobody's and crewed by the route's power. Null: none was built (logged).
+    /// Server: escort <paramref name="k"/> for <paramref name="run"/>'s hauler is put in hand: its steps run a slice a tick (<see cref="HaulBuildsTick"/>),
+    /// and it joins the world off the hauler's side then (<see cref="EscortJoin"/>). False: none will be (logged).
     /// </summary>
-    private Construct? EscortOut(HaulRun run, Construct hauler, int k)
+    private bool EscortOut(HaulRun run, int k)
     {
         var h = StationMarkets.Haulers[run.Route];
         var power = CrewPowers.Find(h.Power);
-        if (power == 0 || h.Escort.Length == 0 || ConstructBuild.FindBlueprint(h.Escort) is not { } bp || GravityFrames.Point is not { } planet)
+        if (power == 0 || h.Escort.Length == 0 || ConstructBuild.FindBlueprint(h.Escort) is not { } bp || GravityFrames.Point == null)
         {
             if (h.Escort.Length > 0)
                 Log($"[haul] route {run.Route} ({h.Power}): {(power == 0 ? "no such power" : "no blueprint " + h.Escort)} for its escort");
+            return false;
+        }
+        _haulBuilds.Insert(EscortBuildsOf(run.Ship), new HaulBuild { Job = new ConstructBuild.GroundJob(Constructs, bp), Route = run.Route, Escort = true, Near = run.Ship, K = k });
+        return true;
+    }
+
+    /// <summary>
+    /// Server: an escort whose steps are done (<see cref="EscortOut"/>) joins the world off its hauler's side (and further for each one it
+    /// has), going round with it, nobody's and crewed by the route's power. Null: it didn't (logged).
+    /// </summary>
+    private Construct? EscortJoin(HaulBuild b)
+    {
+        var h = StationMarkets.Haulers[b.Route];
+        var power = CrewPowers.Find(h.Power);
+        HaulRun? run = null;
+        foreach (var r in _hauls)
+            if (r.Ship == b.Near)
+                run = r;
+        if (power == 0 || run == null || Constructs.Get(b.Near) is not { Wreck: false, PartCount: > 0, HaulEscort: false } hauler || hauler.HaulRoute != b.Route
+            || GravityFrames.Point is not { } planet) // (its own hauler still: a landing reloads the world, and another body may have the id)
+        {
+            Log($"[haul] an escort {h.Escort} for {h.Power} didn't set out: {(power == 0 ? "no such power" : $"its hauler {b.Near} went while it was built")}");
             return null;
         }
+        var k = b.K;
         if (hauler.Dirty)
             hauler.Rebuild();
         var up = Vector3.Normalize(hauler.WorldCom - planet.Center);
         var fwd = hauler.Vel.LengthSquared() > 1 ? Vector3.Normalize(hauler.Vel - up * Vector3.Dot(hauler.Vel, up)) : Vector3.Normalize(Vector3.Cross(up, Vector3.UnitX));
-        var z = -fwd;
-        var x = Vector3.Cross(up, z);
-        var rot = Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new Matrix4x4(x.X, x.Y, x.Z, 0, up.X, up.Y, up.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1)));
+        var x = Vector3.Cross(up, -fwd);
+        var rot = OrbitRot(up, fwd);
         // Off its side across the orbit (and up, clear of a station it is moored at), so it doesn't build inside either.
         var at = hauler.WorldCom + x * ((k % 2 == 0 ? 1 : -1) * (hauler.Radius + 200f + h.EscortGap + 250f * (k / 2))) + up * 300f;
-        var c = ConstructBuild.Build(Constructs, bp, at, rot, out var why);
+        var c = HaulJoin(b, at, rot, out var why);
         if (c == null)
         {
             Log($"[haul] an escort {h.Escort} for {h.Power} didn't build in orbit: {why}");
             return null;
         }
-        c.Rebuild();
+        if (c.Dirty)
+            c.Rebuild(); // (its build ends rebuilt)
         c.Owner = 255; // (nobody's: the power's)
         c.Vel = hauler.Vel;
         c.PrevPos = c.Pos;

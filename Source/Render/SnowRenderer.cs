@@ -14,7 +14,7 @@ namespace CallOfSlop;
 public static unsafe class SnowRenderer
 {
     private const string SnowVs = """
-        #version 410 core
+        #version 460 core
         uniform mat4 uViewProj;  // from the render origin
         uniform vec3 uEye;       // the camera, from the render origin
         uniform vec3 uOffset;    // the drift less the camera, wrapped (ColdStorm.Drift), plus half the box
@@ -58,7 +58,7 @@ public static unsafe class SnowRenderer
         """;
 
     private const string SnowFs = """
-        #version 410 core
+        #version 460 core
         uniform vec3 uCol;
         in float vA;
         in vec2 vUv;
@@ -73,7 +73,7 @@ public static unsafe class SnowRenderer
         """;
 
     private const string VeilVs = """
-        #version 410 core
+        #version 460 core
         void main()
         {
             vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
@@ -86,7 +86,7 @@ public static unsafe class SnowRenderer
         """;
 
     private const string VeilFs = """
-        #version 410 core
+        #version 460 core
         uniform vec4 uCol;
         out vec4 oColor;
         void main() { oColor = uCol; }

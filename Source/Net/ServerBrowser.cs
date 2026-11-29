@@ -850,7 +850,11 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      sliced blueprint's deck pieces are baked parts whose designs it carries ("bakedDesigns"; an oven takes them as sub-kits).
     // 498: room light switches on design bodies (DesignParts.Switches.cs: a switch, buttons and their relays per lit room), so a design
     //      with lit rooms builds different elements on an older peer; no message changed.
-    public const ushort ProtocolVersion = 498;
+    // 499: a hand drop's spot goes in the rider's frame (CActKind.HandDrop: body, segment, point): a world point sent from the drawn or
+    //      sampled eye dropped the piece aft on a ship in orbit.
+    // 500: the free placements go in the rider's frame as the hand drop does (Game.WriteRiderPose: body, segment, point): PlaceNew's
+    //      point and normal, SpawnPlace's point and a free paste's pose (BuildAidOp.Select). The host's input sees the tick's poses.
+    public const ushort ProtocolVersion = 500;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

@@ -27,7 +27,7 @@ namespace CallOfSlop;
 public sealed unsafe partial class MeshRenderer : IMeshDrawer
 {
     private const string VertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec2 aUv;
@@ -59,7 +59,7 @@ public sealed unsafe partial class MeshRenderer : IMeshDrawer
         }
         """;
 
-    private static readonly string FragmentSrc = "#version 410 core\n" + Lighting.Glsl + """
+    private static readonly string FragmentSrc = "#version 460 core\n" + Lighting.Glsl + """
 
         in vec3 vWorld;
         in vec3 vNormal;

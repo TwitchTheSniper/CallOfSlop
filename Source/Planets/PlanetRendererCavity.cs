@@ -21,7 +21,7 @@ public sealed unsafe partial class PlanetRenderer
     private const int CavityUnit = 4; // (0: the box texture array, 5-7 and 9: other renderers, 8: the dug masks, 10-11: the pages, 12-14: the light grid)
 
     private const string CavityVertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec3 aPos; // a unit cube's corner
         uniform mat4 uViewProj;
         uniform vec3 uCenter;
@@ -36,7 +36,7 @@ public sealed unsafe partial class PlanetRenderer
         """;
 
     private const string CavityFragmentSrc = """
-        #version 410 core
+        #version 460 core
         in vec3 vWorld;
         uniform mat4 uViewProj;
         uniform vec3 uCam;

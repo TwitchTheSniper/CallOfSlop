@@ -493,7 +493,7 @@ public static unsafe partial class Program
             if (aimed && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsGunBench && hit.SlotPlus1 == 0)
             {
                 // The Gun Workbench: F opens the weapon builder (GameSandboxBench.cs, UiWorkbenchRun.cs); a lit slot is still F to take.
-                Ui.OpenSandboxBench(g, ConstructEdits.BenchCentre(hit.Body, hit.Part));
+                Ui.OpenSandboxBench(g, ConstructEdits.BenchCentre(hit.Body, hit.Part), hit.Body); // (kept in the bench's body frame: on a ship in orbit a world point is left behind)
                 SetMouseCaptured(false);
             }
             else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).ShipDockRange > 0 && !hit.Body.Loose)
@@ -705,7 +705,7 @@ public static unsafe partial class Program
         {
             ConstructRender.GhostDef = held;
             if (aimed)
-                SandboxHeldOnConstruct(g, in h, hit, held, eye, dir, now, ScreenSize, Gfx.ViewProj);
+                SandboxHeldOnConstruct(g, in h, hit, held, eye, dir, now, ScreenSize, g.TickViewProj(me, Gfx.ViewProj)); // (the bodies at the tick, the camera drawn)
             else if (!aimed && wall <= BuildReach(g) + 0.5f && World.Query.Raycast(eye, dir, BuildReach(g) + 0.5f, QueryFilter.All, out var surf)) // (a big shell frame reaches the ground further: ConstructEdits.BuildReachOf)
             {
                 if (_settings.SnapBuild)
@@ -1193,7 +1193,7 @@ public static unsafe partial class Program
         if (cd.IsAssembler && hit.SlotPlus1 == 0)
             return _sbStoreText = ConstructAssembling.Look(cd, st, ConstructAssembling.RecipeOf(AssemblingTable.Current, hit.Body.Parts[hit.Part], cd), ConstructAssembling.FitOf(hit.Body, hit.Part), near, inv, held, hit.Body.Parts[hit.Part].Orders is { Bill: false });
         if (cd.IsPress && hit.SlotPlus1 == 0)
-            return _sbStoreText = ConstructPress.Look(hit.Body, hit.Part, st, near, held, Gfx.CameraPosition);
+            return _sbStoreText = ConstructPress.Look(hit.Body, hit.Part, st, near, held, _game?.Local is { } pm ? _game.TickEye(pm) : Gfx.CameraPosition); // (the nearest bay to the eye: bodies at the tick)
         if (cd.IsExtruder)
             return _sbStoreText = ConstructExtruder.Look(hit.Body, hit.Part, st, near, inv);
         if (cd.IsScoop)

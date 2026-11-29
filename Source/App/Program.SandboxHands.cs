@@ -44,7 +44,17 @@ public static partial class Program
             if (h.Held == ConstructParts.None && g.Constructs.HoseHeldBy(me.Id) < 0)
                 SandboxHandsSay(g, "nothing in your hands");
             else
-                g.SandboxSend(CActKind.HandDrop, at: eye + dir * MathF.Min(aimed ? hit.Distance : wall, ConstructBuild.UseReach));
+            {
+                // The spot goes in the frame of the construct the player stands in: the eye here is where it is drawn (the host's
+                // drawn window) or sampled (a client), the server's is the tick's, a tick's travel or a round trip apart on a ship
+                // in orbit, so a world point sent from here dropped the piece aft of the player (GameSandbox.cs, HandDrop).
+                var at = eye + dir * MathF.Min(aimed ? hit.Distance : wall, ConstructBuild.UseReach);
+                ref var s = ref me.Sim;
+                if (s.RideUp != Vector3.Zero && g.Constructs.Get(s.RideBody) is { } ride && s.RideSeg <= ride.JointCount)
+                    g.SandboxSend(CActKind.HandDrop, body: ride.Id, part: (ushort)s.RideSeg, at: ConstructRide.ToLocal(ride, s.RideSeg, at));
+                else
+                    g.SandboxSend(CActKind.HandDrop, at: at);
+            }
         }
         if (!Pressed(GameAction.Fire) || _swallowClick)
             return;

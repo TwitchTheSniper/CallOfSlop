@@ -5,11 +5,9 @@ using static Brutal.OpenGlApi.OpenGl;
 namespace CallOfSlop;
 
 /// <summary>
-/// The particle pool's GL side (docs/render/MATERIALS.md, "Effects"). On the 4.6 path: a storage buffer of
+/// The particle pool's GL side (docs/render/MATERIALS.md, "Effects"): a storage buffer of
 /// <see cref="FxParticle"/>s, a persistent ring the frame's births are copied through, one compute pass that writes them in, one that
 /// steps every slot and lists the living, and one indirect draw of the list: the CPU never sees a particle after its birth.
-/// On the 4.1 path: <see cref="Fx.StepCpu"/>'s array, streamed to one instanced draw. Both draw through the same vertex and fragment
-/// code: the only difference is where a particle comes from (FX_PULL).
 /// </summary>
 public static unsafe class FxGpu
 {
@@ -27,7 +25,7 @@ public static unsafe class FxGpu
         """;
 
     private const string EmitSrc = """
-        #version 410 core
+        #version 460 core
         layout(local_size_x = 64) in;
         struct P { vec4 a; vec4 b; vec3 c; uint tint; vec4 d; }; // (d.xyz: the carry, d.w: 1 + its carrier, Fx.FxParticle)
         layout(std430, binding = 1) buffer Pool { P pool[]; };
@@ -41,7 +39,7 @@ public static unsafe class FxGpu
         }
         """;
 
-    private static readonly string UpdateSrc = "#version 410 core\n" + Block + """
+    private static readonly string UpdateSrc = "#version 460 core\n" + Block + """
 
         layout(local_size_x = 256) in;
         struct P { vec4 a; vec4 b; vec3 c; uint tint; vec4 d; }; // (d.xyz: the carry, d.w: 1 + its carrier, Fx.FxParticle)
@@ -93,18 +91,11 @@ public static unsafe class FxGpu
         }
         """;
 
-    private static readonly string VertexSrc = "#version 410 core\n#define FX_PULL 0\n" + Block + """
+    private static readonly string VertexSrc = "#version 460 core\n" + Block + """
 
-        #if GL46 && FX_PULL
         struct P { vec4 a; vec4 b; vec3 c; uint tint; vec4 d; }; // (d.xyz: the carry, d.w: 1 + its carrier, Fx.FxParticle)
         layout(std430, binding = 1) readonly buffer Pool { P pool[]; };
         layout(std430, binding = 2) readonly buffer Alive { uint alive[]; };
-        #else
-        layout(location = 0) in vec4 iA;
-        layout(location = 1) in vec4 iB;
-        layout(location = 2) in vec3 iC;
-        layout(location = 3) in vec4 iTint;
-        #endif
         uniform mat4 uViewProj;
         uniform vec3 uOrigin;
         uniform vec3 uCam;
@@ -120,18 +111,11 @@ public static unsafe class FxGpu
 
         void main()
         {
-            #if GL46 && FX_PULL
             P pa = pool[alive[gl_InstanceID]];
             vec4 a = pa.a;
             vec4 b = pa.b;
             vec3 c = pa.c;
             vec4 tint = unpackUnorm4x8(pa.tint);
-            #else
-            vec4 a = iA;
-            vec4 b = iB;
-            vec3 c = iC;
-            vec4 tint = iTint;
-            #endif
             int k = int(c.z + 0.5) * 5;
             float t = clamp(a.w / b.w, 0.0, 1.0);
             vec4 k0 = uKind[k], k1 = uKind[k + 1], k2 = uKind[k + 2], k3 = uKind[k + 3], k4 = uKind[k + 4];
@@ -174,7 +158,7 @@ public static unsafe class FxGpu
         """;
 
     private const string FragmentSrc = """
-        #version 410 core
+        #version 460 core
         in vec2 vUv;
         in vec4 vCol;
         flat in float vGlow;
@@ -194,11 +178,11 @@ public static unsafe class FxGpu
         }
         """;
 
-    private static bool _ready, _broken, _gpu;
+    private static bool _ready, _broken;
     private static GlProgram _draw;
     private static GlCompute? _emit, _update;
     private static GlVertexArray _vao;
-    private static GlBuffer _kinds, _pool, _alive, _cmd, _cpuVbo;
+    private static GlBuffer _kinds, _pool, _alive, _cmd;
     private static StreamRing? _births;
     private static int _cap, _cursor;
     private static float _busy; // seconds until the longest life still running is over
@@ -214,9 +198,7 @@ public static unsafe class FxGpu
             return _ready;
         try
         {
-            _gpu = RenderCaps.GpuParticles;
-            var vsrc = _gpu ? VertexSrc.Replace("#define FX_PULL 0", "#define FX_PULL 1") : VertexSrc;
-            var vs = CreateShader(GlShaderType.Vertex).SetSource(RenderCaps.Glsl(vsrc)).Compile();
+            var vs = CreateShader(GlShaderType.Vertex).SetSource(RenderCaps.Glsl(VertexSrc)).Compile();
             var fs = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(FragmentSrc)).Compile();
             _draw = CreateProgram();
             Native.glAttachShader(_draw, vs);
@@ -249,13 +231,9 @@ public static unsafe class FxGpu
             _vao = GenVertexArray();
             _vao.Bind();
             GlDebug.Label(GL_VERTEX_ARRAY, _vao.Id, "Fx.draw");
-            if (_gpu)
-                MakePool();
-            else
-                MakeStream();
-            Console.WriteLine($"[fx] particles: {(_gpu ? "GPU pool, compute and indirect draw" : "fallback CPU pool")} ({Fx.Capacity(Fx.Level, _gpu)} at this setting)");
+            MakePool();
+            Console.WriteLine($"[fx] particles: GPU pool, compute and indirect draw ({Fx.Capacity(Fx.Level)} at this setting)");
             _ready = true;
-            Fx.Gpu = _gpu;
             return true;
         }
         catch (Exception ex)
@@ -307,7 +285,7 @@ public static unsafe class FxGpu
         var cmd = stackalloc uint[4] { 4, 0, 0, 0 };
         Native.glBufferData(GL_SHADER_STORAGE_BUFFER, 16, cmd, GL_DYNAMIC_COPY);
         Native.glBindBuffer(GL_SHADER_STORAGE_BUFFER, default);
-        Size(Fx.Capacity(Fx.Level, true));
+        Size(Fx.Capacity(Fx.Level));
     }
 
     /// <summary>Makes the pool for a setting (at most when the setting changes: a few MB, cleared).</summary>
@@ -325,37 +303,14 @@ public static unsafe class FxGpu
         Native.glBindBuffer(GL_SHADER_STORAGE_BUFFER, default);
     }
 
-    private static void MakeStream()
-    {
-        _cpuVbo = GenBuffer();
-        GlDebug.Label(GL_BUFFER, _cpuVbo.Id, "Fx.stream");
-        Native.glBindBuffer(GL_ARRAY_BUFFER, _cpuVbo);
-        Native.glBufferData(GL_ARRAY_BUFFER, Fx.CpuDraw.Length * sizeof(FxParticle), null, GL_STREAM_DRAW);
-        var s = sizeof(FxParticle);
-        Native.glVertexAttribPointer(0, 4, GL_FLOAT, false, s, (void*)0);
-        Native.glVertexAttribPointer(1, 4, GL_FLOAT, false, s, (void*)16);
-        Native.glVertexAttribPointer(2, 3, GL_FLOAT, false, s, (void*)32);
-        Native.glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, true, s, (void*)44);
-        for (uint a = 0; a < 4; a++)
-        {
-            EnableVertexAttribArray(a);
-            Native.glVertexAttribDivisor(a, 1);
-        }
-    }
-
     /// <summary>The frame's step: the births in, everything on. Before the draw; <paramref name="dt"/> is this frame's seconds.</summary>
     public static void Step(float dt, float time)
     {
         if (!Init())
             return;
         dt = Math.Clamp(dt, 0f, 0.1f);
-        if (!_gpu)
-        {
-            Fx.StepCpu(dt);
-            return;
-        }
         Fx.CarriersStep(dt); // (each frame, busy or not: a carrier's last pose stays this frame's)
-        var cap = Fx.Capacity(Fx.Level, true);
+        var cap = Fx.Capacity(Fx.Level);
         if (cap != _cap)
             Size(cap);
         var births = Fx.BirthCount;
@@ -406,7 +361,7 @@ public static unsafe class FxGpu
     {
         if (!_ready)
             return;
-        if (_gpu ? _idle : Fx.CpuAlive == 0)
+        if (_idle)
         {
             gfx.AfterFx(); // (the step's last pass left its own program bound)
             return;
@@ -429,23 +384,12 @@ public static unsafe class FxGpu
         Native.glEnable(GlCapability.Blend);
         Native.glBlendFuncSeparate(GL_ONE, GlSrc1Alpha, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
         Native.glDepthMask(false);
-        if (_gpu)
-        {
-            Native.glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PoolBinding, _pool);
-            Native.glBindBufferBase(GL_SHADER_STORAGE_BUFFER, AliveBinding, _alive);
-            Native.glBindBuffer(GL_DRAW_INDIRECT_BUFFER, _cmd);
-            Native.glDrawArraysIndirect(GL_TRIANGLE_STRIP, null);
-            Native.glBindBuffer(GL_DRAW_INDIRECT_BUFFER, default);
-        }
-        else
-        {
-            Native.glBindBuffer(GL_ARRAY_BUFFER, _cpuVbo);
-            Native.glBufferData(GL_ARRAY_BUFFER, Fx.CpuDraw.Length * sizeof(FxParticle), null, GL_STREAM_DRAW);
-            fixed (FxParticle* p = Fx.CpuDraw)
-                Native.glBufferSubData(GL_ARRAY_BUFFER, 0, Fx.CpuAlive * sizeof(FxParticle), p);
-            Native.glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, Fx.CpuAlive);
-        }
-        PerfCounters.Draw(4, _gpu ? 1 : Fx.CpuAlive);
+        Native.glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PoolBinding, _pool);
+        Native.glBindBufferBase(GL_SHADER_STORAGE_BUFFER, AliveBinding, _alive);
+        Native.glBindBuffer(GL_DRAW_INDIRECT_BUFFER, _cmd);
+        Native.glDrawArraysIndirect(GL_TRIANGLE_STRIP, null);
+        Native.glBindBuffer(GL_DRAW_INDIRECT_BUFFER, default);
+        PerfCounters.Draw(4, 1);
         Native.glDepthMask(true);
         Native.glDisable(GlCapability.Blend);
         gfx.AfterFx();

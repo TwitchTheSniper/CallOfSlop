@@ -9,7 +9,7 @@ match on a map with weather for the weather map.
 
 The design assumes Vulkan 1.3 compute queues, a cubed-sphere shallow-water core (Tier 0), a DCGrid mesoscale RANS
 solver with six-phase microphysics (Tier 1), electrification (Tier 2) and Nubis-style volumetric clouds. The game runs
-on OpenGL 4.1 / 4.6 (no compute on macOS), so this slice is a CPU stand-in for Tiers 0 and 1, sized so it costs
+on OpenGL 4.6 (compute is there since 2026-11-29, but this slice predates it), so this slice is a CPU stand-in for Tiers 0 and 1, sized so it costs
 nothing on the frame:
 
 | Design | This slice |

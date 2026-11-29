@@ -13,7 +13,7 @@ namespace CallOfSlop;
 public sealed unsafe class SparkRenderer
 {
     private const string VertexSrc = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec4 iCenterWidth; // centre, width
@@ -43,7 +43,7 @@ public sealed unsafe class SparkRenderer
 
     // Additive glow: brightest where the face looks at the camera, so a box reads as a soft streak, not a crate.
     private const string FragmentSrc = """
-        #version 410 core
+        #version 460 core
         in vec3 vColor;
         in vec3 vNormal;
         in vec3 vView;

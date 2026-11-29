@@ -475,7 +475,7 @@ public static partial class Program
         if (now < _pgRefusedUntil && g.Local is { Alive: true } me)
         {
             var start = ToolRender.TipOf(ToolRender.ViewSlot, now) ?? me.RenderEye + g.LookDir(g.LookYaw, g.LookPitch) * 0.5f;
-            Beam(start, _pgRefusedAt, BeamRefused, 0.014f);
+            Beam(start, g.AimToDrawn(_pgRefusedAt), BeamRefused, 0.014f); // (worked out in the input, at the tick: GameSandboxRide.cs)
         }
     }
 

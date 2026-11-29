@@ -14,7 +14,7 @@ namespace CallOfSlop;
 /// </summary>
 public static unsafe class SurfaceDetail
 {
-    /// <summary>The texture unit (0-18 are taken: VideoFeeds.Unit, SurfaceGpu.Unit, PostFx's two).</summary>
+    /// <summary>The texture unit (0-15 are VideoFeeds.Unit's, 17 and 18 PostFx's; 16 is free).</summary>
     public const int Unit = 19;
 
     /// <summary>Texels a side of a layer.</summary>

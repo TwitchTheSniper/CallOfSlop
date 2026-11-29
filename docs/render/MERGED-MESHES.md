@@ -48,7 +48,7 @@ in the shared instanced batch. Outlines, ghosts, selection and the frozen outlin
 A chunk is a `Renderer.MergedMesh`: a box is a **slot**, with its model matrix in the chunk's frame (three vec4s, the
 translation in w: 48 bytes) in one buffer and its **look** (tint and material code; a glowing box has a negative code: 16
 bytes) in another. Both are per-instance attributes over the box buffer's own cube and part shapes. Slots are sorted by
-shape, plain boxes first, and each shape group is one `glDrawArraysInstanced` (GL 4.1 has no base instance, so a group's
+shape, plain boxes first, and each shape group is one `glDrawArraysInstanced` (written when GL 4.1 had no base instance, so a group's
 draw points the attributes at its first slot). A chunk is therefore one draw for its plain boxes plus one for each kind of
 contoured shape in it. The vertex shader rebuilds the instance matrix and the fragment shader is the box shader's own, so a
 merged box is lit, textured, worn, fogged and glow-marked exactly as it would be drawn alone; edges can differ by a pixel

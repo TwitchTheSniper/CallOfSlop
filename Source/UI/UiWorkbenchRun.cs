@@ -14,6 +14,13 @@ public sealed class ZBenchSession
 
     /// <summary>The bench's middle when it was opened (the window closes when the player walks away).</summary>
     public System.Numerics.Vector3 At;
+
+    /// <summary>
+    /// A Sandbox bench on a construct: its body (0: none) and the middle in that body's frame, so the walk-away test follows a moving ship
+    /// (a world point kept from the opening frame was a tick's travel behind at once in orbit, and the bench shut as it opened).
+    /// </summary>
+    public ushort Body;
+    public System.Numerics.Vector3 AtLocal;
 }
 
 /// <summary>
@@ -43,9 +50,9 @@ public sealed partial class Ui
     }
 
     /// <summary>Opens the Sandbox's Gun Workbench (the same window): the gun slot first, the parts of the hands, backpack and bench (or every part on a creative map).</summary>
-    public void OpenSandboxBench(Game game, System.Numerics.Vector3 at)
+    public void OpenSandboxBench(Game game, System.Numerics.Vector3 at, Construct? body = null)
     {
-        BenchRun = new ZBenchSession { Game = game, Slot = 0, Sandbox = true, At = at };
+        BenchRun = new ZBenchSession { Game = game, Slot = 0, Sandbox = true, At = at, Body = body?.Id ?? 0, AtLocal = body?.ToLocal(at) ?? default }; // (at and body in the same pose: inside the host's drawn window both are drawn)
         _disUndo = null;
         _disArmedSlot = -1;
         _runStockKey = int.MinValue;

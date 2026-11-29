@@ -371,7 +371,7 @@ public static unsafe class LampShadows
     // the axis, times Guard; Lighting.Glsl's LampShadow reads them the same way. Depth: the distance from the lamp over Store
     // (one minus that with reversed depth, so the game's own depth test and clear value keep the nearest).
     private const string Vs = """
-        #version 410 core
+        #version 460 core
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 iCentre;
         layout(location = 2) in vec3 iHalf;
@@ -404,7 +404,7 @@ public static unsafe class LampShadows
         """;
 
     private const string Fs = """
-        #version 410 core
+        #version 460 core
         in vec3 vRel;
         uniform float uInv;
         uniform float uRev;

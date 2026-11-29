@@ -397,12 +397,12 @@ public sealed partial class Game
     }
 
     /// <summary>Client: place the ghost at a surface point, turned by a yaw (the host checks it all again).</summary>
-    public void SpawnPlaceSend(Vector3 at, float yaw)
+    public void SpawnPlaceSend(Vector3 at, float yaw, bool onBody = false)
     {
         if (GhostState != BlueprintGhostState.Carrying)
             return;
         var w = SbW;
-        w.Begin(Msg.CAct).U8((byte)CActKind.SpawnPlace).U16(GhostToken).Vec(at).F32(yaw);
+        WriteRiderPoint(w.Begin(Msg.CAct).U8((byte)CActKind.SpawnPlace).U16(GhostToken), at, onBody).F32(yaw); // (on a construct, in the rider's frame: protocol 500)
         SpawnActSend(w);
     }
 

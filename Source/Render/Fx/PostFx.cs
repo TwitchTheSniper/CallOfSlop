@@ -12,12 +12,12 @@ namespace CallOfSlop;
 /// blend, the prop and panel shaders), so a white wall in the sun never blooms. It is added back to the back buffer, with no HDR target.
 /// <b>Heat haze</b> is a few small quads over flames (<see cref="AddHaze"/>) that read the copy a little off to the side.
 /// <b>Ambient occlusion</b> (High only; <see cref="ApplyAo"/>, before the effects) reads a resolved depth buffer at half size, 8 samples.
-/// Low costs nothing: no pass runs and nothing is made. The 4.1 and 4.6 paths share all of this.
+/// Low costs nothing: no pass runs and nothing is made.
 /// </summary>
 public static unsafe partial class PostFx
 {
     public const int MaxHaze = 32;
-    private const int Unit0 = 17, Unit1 = 18; // (0-16 are taken: VideoFeeds.Unit, SurfaceGpu.Unit)
+    private const int Unit0 = 17, Unit1 = 18; // (0-15 are taken: VideoFeeds.Unit; 16 is free)
 
     /// <summary>Settings > Video > Post effects, and each effect's own switch.</summary>
     public static VideoLevel Level = VideoLevel.Low;
@@ -54,7 +54,7 @@ public static unsafe partial class PostFx
     }
 
     private const string QuadVs = """
-        #version 410 core
+        #version 460 core
         out vec2 vUv;
         void main()
         {
@@ -66,7 +66,7 @@ public static unsafe partial class PostFx
 
     // The glowing part of a texture, down to half size: its colour where the alpha marks it (or, with no alpha in the back buffer, its brightest).
     private const string ExtractFs = """
-        #version 410 core
+        #version 460 core
         in vec2 vUv;
         uniform sampler2D uTex;
         uniform vec2 uTexel;
@@ -88,7 +88,7 @@ public static unsafe partial class PostFx
         """;
 
     private const string BlurFs = """
-        #version 410 core
+        #version 460 core
         in vec2 vUv;
         uniform sampler2D uTex;
         uniform vec2 uStep;
@@ -104,7 +104,7 @@ public static unsafe partial class PostFx
         """;
 
     private const string CopyFs = """
-        #version 410 core
+        #version 460 core
         in vec2 vUv;
         uniform sampler2D uTex;
         uniform sampler2D uTex2;
@@ -118,7 +118,7 @@ public static unsafe partial class PostFx
         """;
 
     private const string HazeVs = """
-        #version 410 core
+        #version 460 core
         uniform mat4 uViewProj;
         uniform vec3 uRight;
         uniform vec3 uUp;
@@ -137,7 +137,7 @@ public static unsafe partial class PostFx
         """;
 
     private const string HazeFs = """
-        #version 410 core
+        #version 460 core
         in vec2 vQuad;
         flat in float vStrength;
         uniform sampler2D uTex;
@@ -162,7 +162,7 @@ public static unsafe partial class PostFx
     // nearer in depth, so a box's edge against the sky or a far wall gets its own face's normal and no halo. The blur after it is a
     // 3x3 that skips samples from another surface (by depth), so shade stays in its corner.
     private const string AoFs = """
-        #version 410 core
+        #version 460 core
         in vec2 vUv;
         uniform sampler2D uDepth;
         uniform vec4 uProj;    // M33, M43, 1 / M11, 1 / M22
@@ -224,7 +224,7 @@ public static unsafe partial class PostFx
         """;
 
     private const string AoBlurFs = """
-        #version 410 core
+        #version 460 core
         in vec2 vUv;
         uniform sampler2D uTex;
         uniform sampler2D uDepth;
@@ -259,7 +259,7 @@ public static unsafe partial class PostFx
     // Classic ambient occlusion (Video > Ambient occlusion style, Karl 2026-11-21: he liked its grain): the AO before phase 4, 8 samples
     // with screen-derivative normals and a plain 4-tap blur, about half the work of the clean one. Flat ground takes a fine grain from it.
     private const string AoClassicFs = """
-        #version 410 core
+        #version 460 core
         in vec2 vUv;
         uniform sampler2D uDepth;
         uniform vec4 uProj;    // M33, M43, 1 / M11, 1 / M22
@@ -314,7 +314,7 @@ public static unsafe partial class PostFx
         """;
 
     private const string AoClassicBlurFs = """
-        #version 410 core
+        #version 460 core
         in vec2 vUv;
         uniform sampler2D uTex;
         uniform vec2 uTexel;
@@ -346,7 +346,7 @@ public static unsafe partial class PostFx
     private static GlFramebuffer _depthFbo;
 
     private const string PresentFs = """
-        #version 410 core
+        #version 460 core
         in vec2 vUv;
         uniform sampler2D uTex;
         out vec4 FragColor;

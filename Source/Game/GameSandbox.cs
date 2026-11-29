@@ -1018,13 +1018,12 @@ public sealed partial class Game
     /// </summary>
     private string? SandboxActGuarded(Player me, ref PacketReader r)
     {
-        // The host's input runs inside RideDrawnPose (the ridden ship at its drawn pose, between ticks), but the server's
-        // checks measure from the player's tick eye: at orbital speed the two are up to a tick's travel apart (7 m at
-        // 470 m/s), so F on a door beside the player said "too far away" (Karl, 2026-11-24). Every host action is judged
-        // at the tick's poses, as a client's is, and the drawn poses come back after.
+        // The host's input sees the bodies at the tick's pose (GameSandboxRide.cs, AimShift), so its actions are judged
+        // there as a client's are. (The input once ran with the ridden ship at its drawn pose, and F on a door beside the
+        // player said "too far away" in orbit, Karl 2026-11-24: PR 642 swapped the tick's poses back here.)
         var drawn = _rideDrawn != null;
         if (drawn)
-            RideTickPose();
+            RideTickPose(); // (only if an action ever comes from inside the render's window)
         try
         {
             var why = SandboxAct(me, ref r, SandboxNow);
@@ -1170,12 +1169,12 @@ public sealed partial class Game
             }
             case CActKind.PlaceNew:
             {
-                var at = r.Vec();
-                var normal = r.Vec();
+                if (ReadRiderPose(ref r, true, out var at, out var normal, out _) is { } bad) // (in the rider's frame: protocol 500)
+                    return bad;
                 var yaw = r.F32();
                 var turn = r.U8();
                 var flags = r.U8();
-                if (!float.IsFinite(at.X + at.Y + at.Z + normal.X + normal.Y + normal.Z + yaw))
+                if (!float.IsFinite(yaw))
                     return "bad place";
                 // (ConstructPlace.Pose finds the surface again under the point the client chose)
                 return hands.BeginPlaceNew(Constructs, p.Id, eye, at, normal, yaw, turn, flags, now);
@@ -1483,7 +1482,8 @@ public sealed partial class Game
             case CActKind.SpawnPlace:
             {
                 var token = r.U16();
-                var at = r.Vec();
+                if (ReadRiderPose(ref r, false, out var at, out _, out _) is { } bad) // (in the rider's frame: protocol 500)
+                    return bad;
                 return SandboxSpawnPlaceAct(p, token, at, r.F32());
             }
             case CActKind.SpawnCancel:
@@ -1498,7 +1498,17 @@ public sealed partial class Game
                 return hands.HandTake(Constructs, p.Id, eye, r.U16());
             case CActKind.HandDrop:
             {
+                var frameBody = r.U16();
+                var frameSeg = r.U8();
                 var at = r.Vec();
+                if (!float.IsFinite(at.X + at.Y + at.Z))
+                    return "bad drop";
+                if (frameBody != 0)
+                {
+                    if (Constructs.Get(frameBody) is not { } fb || frameSeg > fb.JointCount)
+                        return "that isn't there any more";
+                    at = ConstructRide.ToWorld(fb, frameSeg, at); // (the rider's frame at the tick's pose, where the server's eye is)
+                }
                 if (hands.Hand(p.Id).Tool == ConstructTool.Hands && Constructs.HoseLetGo(p.Id))
                     return null; // (the hose's receiver first: it reels back)
                 return hands.DropAt(Constructs, p.Id, eye, at, p.Yaw, SandboxCarry(p, eye));
@@ -1709,7 +1719,7 @@ public sealed partial class Game
                 w.U16(body).U16(part).U8((byte)socket).U8(variant);
                 break;
             case CActKind.PlaceNew:
-                w.Vec(at).Vec(normal ?? Vector3.UnitY).F32(yaw).U8(variant).U8(flags); // (variant: the part's Rot24 turn)
+                WriteRiderPose(w, at, normal ?? Vector3.UnitY, out _, frame: false).F32(yaw).U8(variant).U8(flags); // (the point and normal as the rider's frame writes them, protocol 500, a world point: free placement is on the ground; variant: the part's Rot24 turn)
                 break;
             case CActKind.Join:
             case CActKind.Remove:
@@ -1770,7 +1780,7 @@ public sealed partial class Game
                 w.U16(body);
                 break;
             case CActKind.HandDrop:
-                w.Vec(at);
+                w.U16(body).U8((byte)part).Vec(at); // (body 0: a world point; else a point in that body's segment's frame, the rider's: protocol 499)
                 break;
             case CActKind.KeyPress:
                 w.U16(body).U16(part).U8(flags);

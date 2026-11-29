@@ -1379,7 +1379,7 @@ public static class ConstructBuild
         if (bp.Carry.Count > 0 && !linked)
         {
             var made = new List<Construct>(bp.Carry.Count);
-            if (ConstructCargo.BuildCarry(world, c, bp.Carry, made) is { } bad)
+            if (ConstructCargo.BuildCarry(world, c, bp.Carry, made, rebuilt: bp.Cargo.Count == 0) is { } bad)
             {
                 run.Why = bad;
                 foreach (var m in made)

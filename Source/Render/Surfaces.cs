@@ -92,13 +92,8 @@ public static class Surfaces
     public const string Glsl = """
 
         // ---- Shared materials (docs/render/MATERIALS.md): one table on the GPU, one row a material ----
-        #if GL46
         layout(std430, binding = 6) readonly buffer SurfaceTable { vec4 uSurfRows[]; };
         vec4 SurfRow(int row, int k) { return uSurfRows[row * 4 + k]; }
-        #else
-        uniform sampler2D uSurfTex;
-        vec4 SurfRow(int row, int k) { return texelFetch(uSurfTex, ivec2(k, row), 0); }
-        #endif
 
         // The detail textures (SurfaceDetail.cs): R colour, G height, B cavity, A wear mask; layer 0 is the weathering's grime.
         uniform sampler2DArray uSurfDetail;
@@ -696,32 +691,21 @@ public static class BoxLooks
 }
 
 /// <summary>
-/// The material table on the GPU: 256 rows of four vec4s, in a storage buffer at binding 6 on the 4.6 path, in a small float
-/// texture on unit 16 on the 4.1 path (<see cref="Surfaces.Glsl"/>'s SurfRow reads either). Uploaded once; a change to a
-/// material rewrites this one table.
+/// The material table on the GPU: 256 rows of four vec4s, in a storage buffer at binding 6 (<see cref="Surfaces.Glsl"/>'s
+/// SurfRow). Uploaded once; a change to a material rewrites this one table.
 /// </summary>
 public static unsafe class SurfaceGpu
 {
     public const uint Binding = 6;
-    public const int Unit = 16; // (0-15 are taken: VideoFeeds.Unit lists them; a shader may name any unit below the combined limit, 48 at least on GL 4.1)
 
     private static bool _ready;
-    private static uint _ssbo, _tex;
+    private static uint _ssbo;
 
     /// <summary>Bytes the table takes on the GPU.</summary>
     public const int Bytes = Surfaces.MaxRows * 64;
 
-    /// <summary>Called for every scene program, once it is linked: the table exists, and the 4.1 sampler reads its unit.</summary>
-    public static void Register(GlProgram program)
-    {
-        Upload();
-        fixed (byte* n = "uSurfTex\0"u8)
-        {
-            var loc = Native.glGetUniformLocation(program, n);
-            if (loc >= 0)
-                Native.glUniform1i(loc, Unit);
-        }
-    }
+    /// <summary>Called for every scene program, once it is linked: the table exists (the storage block's binding is in the GLSL).</summary>
+    public static void Register(GlProgram program) => Upload();
 
     /// <summary>Makes the table, or rewrites it.</summary>
     public static void Upload()
@@ -732,27 +716,14 @@ public static unsafe class SurfaceGpu
         var table = Surfaces.File.GpuTable(Surfaces.MaxRows);
         fixed (float* p = table)
         {
-            if (RenderCaps.Gl46)
-            {
-                GlBuffer b;
-                Native.glGenBuffers(1, &b);
-                _ssbo = b.Id;
-                Native.glBindBuffer(GL_SHADER_STORAGE_BUFFER, b);
-                Native.glBufferData(GL_SHADER_STORAGE_BUFFER, Bytes, p, GL_STATIC_DRAW);
-                Native.glBindBufferBase(GL_SHADER_STORAGE_BUFFER, Binding, b);
-                Native.glBindBuffer(GL_SHADER_STORAGE_BUFFER, default);
-                GlDebug.Label(GL_BUFFER, _ssbo, "SurfaceGpu.table");
-                return;
-            }
-            GlTexture t = default;
-            Native.glGenTextures(1, &t);
-            _tex = t.Id;
-            Native.glActiveTexture(GL_TEXTURE0 + Unit);
-            Native.glBindTexture(GL_TEXTURE_2D, _tex);
-            Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, (int)GL_NEAREST);
-            Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (int)GL_NEAREST);
-            Native.glTexImage2D(GL_TEXTURE_2D, 0, (int)GL_RGBA32F, 4, Surfaces.MaxRows, 0, GL_RGBA, GL_FLOAT, p);
-            Native.glActiveTexture(GL_TEXTURE0);
+            GlBuffer b;
+            Native.glGenBuffers(1, &b);
+            _ssbo = b.Id;
+            Native.glBindBuffer(GL_SHADER_STORAGE_BUFFER, b);
+            Native.glBufferData(GL_SHADER_STORAGE_BUFFER, Bytes, p, GL_STATIC_DRAW);
+            Native.glBindBufferBase(GL_SHADER_STORAGE_BUFFER, Binding, b);
+            Native.glBindBuffer(GL_SHADER_STORAGE_BUFFER, default);
+            GlDebug.Label(GL_BUFFER, _ssbo, "SurfaceGpu.table");
         }
     }
 }

@@ -9,7 +9,7 @@ namespace CallOfSlop;
 /// are one group of shape <see cref="SheetShape"/>, a cube scaled to a rectangle of tiles and turned with them. The main view
 /// draws them with the sheet program, the merged program with the box fragment shader's colour taken from the baked tile
 /// texture (one texture array, <see cref="ConstructRender.SheetLayersPerKind"/> layers a kind); every other pass draws them as
-/// plain boxes. Plain GL 4.1.
+/// plain boxes.
 /// </summary>
 public sealed unsafe partial class Renderer
 {

@@ -51,7 +51,7 @@ public static partial class Program
             return;
         if (g.Constructs.Get(_tyBody) is not { } c || _tyPart >= c.PartCount || LinkStamp(c, _tyPart, CRoute.NoParent, 0) != _tyStamp || c.Parts[_tyPart].Broken
             || g.Local is not { Alive: true } me || !_mouseCaptured || MenusOpen
-            || Vector3.Distance(me.RenderEye, ConstructEdits.ReachPoint(c, _tyPart, me.RenderEye)) > ConstructConfig.Reach)
+            || Vector3.Distance(g.TickEye(me), ConstructEdits.ReachPoint(c, _tyPart, g.TickEye(me))) > ConstructConfig.Reach)
         {
             TypingClose();
             return;

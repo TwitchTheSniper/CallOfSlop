@@ -75,7 +75,7 @@ public static unsafe partial class PostFx
     }
 
     private const string ContactFs = """
-        #version 410 core
+        #version 460 core
         in vec2 vUv;
         uniform sampler2D uDepth;
         uniform sampler2D uTex2;   // the footprint: r cover (blurred), g the lowest box bottom over the cell (body frame)
