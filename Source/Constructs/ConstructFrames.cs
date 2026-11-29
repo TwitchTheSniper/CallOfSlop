@@ -106,6 +106,7 @@ public static class ConstructFrames
         c.FrameUp = ConstructRide.UpFor(f, GravityFrames.UpAt(com)); // (the up a rider takes there: one direction for the whole construct)
         c.FrameDt = 0;
         c.FrameFelt = 0;
+        c.FramePosedLast = f.SpaceShip != 0;
         Note(c, f, com);
         c.FrameVel = Vector3.Transform(c.Vel - c.FrameV, iq);
         c.FrameSpin = Vector3.Transform(c.AngVel - f.AngVel, iq);
@@ -123,6 +124,7 @@ public static class ConstructFrames
             (c.LooseFrom, c.LooseClear) = (0, 0); // (out of the frame of the ship that let it go: clear of it)
         c.Frame = 0;
         c.FrameNew = false;
+        c.FrameLoaded = false; // (a saved frame pose is for that frame only: a later fresh join never places by it)
         c.FrameDt = 0;
         if (c.FrameFarSlept)
         {
@@ -251,11 +253,17 @@ public static class ConstructFrames
                 var f = w.Get(c.Frame);
                 if (f == null || f.PartCount == 0 || f.Anchored || f.CarriedBy != 0 || f.Frame != 0 || f.NudgeBy != 255 || !CanRide(c) || f.Asleep && f.SpaceShip == 0)
                 {
-                    Leave(c); // (the frame went, froze, was caught or stopped and sleeps: a still frame is the world's; or the body was caught, frozen or pinned)
+                    // (the frame went, froze, was caught or stopped and sleeps: a still frame is the world's; or the body was caught,
+                    // frozen or pinned. Only a frame that fell asleep leaves its sleepers asleep: one gone or taken leaves them in
+                    // the open, where they must fall or be hit, so they wake)
+                    var stillFrame = f != null && f.PartCount > 0 && !f.Anchored && f.CarriedBy == 0 && f.Frame == 0 && f.NudgeBy == 255 && CanRide(c);
+                    Leave(c);
+                    if (!stillFrame && c.Asleep)
+                        c.Wake();
                     continue;
                 }
-                if ((f.SpaceShip != 0) != posed)
-                    continue; // (the other pass's)
+                if ((f.SpaceShip != 0) != posed && !(posed && c.FramePosedLast))
+                    continue; // (the other pass's; but a frame that came into the bubble this tick was still posed in the step that just ran, after the first pass: carried here once more, as posed)
                 Carry(c, f, posed, FarFromPeople(w, c, f));
                 continue;
             }
@@ -364,7 +372,8 @@ public static class ConstructFrames
         var dt = c.FrameDt;
         c.FrameDt = 0;
         var frameDv = posed ? f.Vel - c.FrameVc0 : Vector3.Zero; // (a posed frame's change of velocity since the last carry)
-        FreeFall(c, f, seed: false);
+        FreeFall(c, f, seed: posed && !c.FramePosedLast); // (the first carry as posed, out of the bubble from in it: the fall taken fresh, not smoothed from the deck's)
+        c.FramePosedLast = posed;
         var (lastPos, lastRot) = (c.FramePos, c.FrameRot);
         var stepped = dt > 0 && !c.Asleep;
         var com = c.WorldCom;
