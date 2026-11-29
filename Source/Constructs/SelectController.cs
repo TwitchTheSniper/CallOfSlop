@@ -107,6 +107,9 @@ public sealed class SelectController
     public Vector3 GhostPos { get; private set; }
     public Quaternion GhostRot { get; private set; } = Quaternion.Identity;
     public bool GhostOk => _placeOk;
+
+    /// <summary>The free ghost rests on the ground (a world point, not in the rider's frame).</summary>
+    public bool GhostOnGround => !_place.Attach && _place.OnGround;
     public bool GhostOn { get; private set; }
 
     public void Reset()
@@ -564,7 +567,7 @@ public sealed class SelectController
                 _turn = Rot24.Compose(GhostTurn.Delta(TurnKey.Left, _frame, inp.CamRight, inp.CamUp), _turn);
             if (inp.Turn is { } key)
                 _turn = Rot24.Compose(GhostTurn.Delta(key, _frame, inp.CamRight, inp.CamUp), _turn);
-            FreePose(clip, eye, dir, surface || aimed, surface ? point : hit.Point, surface ? normal : hit.Normal);
+            FreePose(clip, eye, dir, surface || aimed, surface ? point : hit.Point, surface ? normal : hit.Normal, surface);
             _placeOk = true;
             _placeWhy = "";
         }
@@ -593,14 +596,15 @@ public sealed class SelectController
         g.SandboxPaste(in _place); // (the ghost stays: place another, or RMB to stop)
     }
 
-    private void FreePose(ConstructClip clip, Vector3 eye, Vector3 dir, bool onSurface, Vector3 at, Vector3 normal)
+    private void FreePose(ConstructClip clip, Vector3 eye, Vector3 dir, bool onSurface, Vector3 at, Vector3 normal, bool ground)
     {
         if (Mode == Placing.Stamp && GravityFrames.Curved)
             _frame = Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(GravityFrames.Basis(onSurface ? at : eye))); // (a planet: upright where it goes)
         var rot = Quaternion.Normalize(_frame * Rot24.Quat(_turn));
         var half = (clip.Max - clip.Min) * 0.5f;
         Vector3 pos;
-        if (onSurface && Vector3.Distance(eye, at) <= ConstructEdits.AidReach - 1f)
+        var rests = onSurface && Vector3.Distance(eye, at) <= ConstructEdits.AidReach - 1f;
+        if (rests)
         {
             // Resting on the surface aimed at: its extent along the normal, a hair clear.
             var inv = Vector3.Transform(normal, Quaternion.Conjugate(rot));
@@ -608,7 +612,7 @@ public sealed class SelectController
         }
         else
             pos = eye + dir * _holdDist;
-        _place = new ClipPlace { Pos = pos, Rot = rot };
+        _place = new ClipPlace { Pos = pos, Rot = rot, OnGround = rests && ground }; // (on the ground: a world point; held up or on a construct: the rider's frame)
         GhostRot = rot;
         GhostPos = ConstructClip.BodyPos(clip.Origin, pos, rot);
     }

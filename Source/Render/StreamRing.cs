@@ -25,6 +25,9 @@ public sealed unsafe class StreamRing : IDisposable
     /// <summary>Times a fence wait actually had to wait (should stay 0: the GPU is under three frames behind).</summary>
     public static long Waits;
 
+    /// <summary>Fence waits the driver failed (then the ring finishes the GPU's work instead; logged three times).</summary>
+    public static int WaitFailures;
+
     private readonly int _stride;
     private readonly string _label;
     private int _segCap;
@@ -164,6 +167,13 @@ public sealed unsafe class StreamRing : IDisposable
             do
                 r = (uint)Native.glClientWaitSync(_fences[seg], GL_SYNC_FLUSH_COMMANDS_BIT, 1_000_000); // 1 ms at a time
             while (r == GL_TIMEOUT_EXPIRED);
+            if (r == GL_WAIT_FAILED)
+            {
+                // (the fence is unusable: the GPU may still read this segment, so finish everything before writing it)
+                if (++WaitFailures <= 3)
+                    Console.WriteLine($"[gl] {_label}: a fence wait failed (0x{GlDebug.Error():x}); finishing the GPU's work before reusing segment {seg}");
+                Native.glFinish();
+            }
         }
         Native.glDeleteSync(_fences[seg]);
         _fenced[seg] = false;
