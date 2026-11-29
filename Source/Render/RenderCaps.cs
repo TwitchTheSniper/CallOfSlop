@@ -120,7 +120,9 @@ public static unsafe class RenderCaps
              && Native.glDeleteSync != null, "buffer storage");
         Need(Native.glMultiDrawElementsIndirect != null, "multi-draw indirect");
         Need(Native.glDispatchCompute != null && Native.glBindBufferBase != null, "compute");
-        Need(Native.glCreateBuffers != null && Native.glNamedBufferSubData != null, "direct state access");
+        Need(Native.glCreateBuffers != null && Native.glNamedBufferSubData != null && Native.glNamedBufferStorage != null
+             && Native.glMapNamedBufferRange != null && Native.glUnmapNamedBuffer != null, "direct state access");
+        Need(Native.glMemoryBarrier != null && Native.glDrawArraysInstancedBaseInstance != null, "memory barriers and base instance");
         Need(Native.glClipControl != null, "clip control");
         if (missing.Count == 0)
         {
