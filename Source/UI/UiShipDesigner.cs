@@ -57,7 +57,7 @@ public sealed partial class Ui
         ["hull"] = "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the left.",
         ["pieces"] = "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
         ["slice"] = "The skin cut into pieces the works can make. Drag a cut to move it; click a piece to see its size.",
-        ["plan"] = "Looking down on a deck, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms. Click a room or a piece to pick it.",
+        ["plan"] = "A deck seen from above, or at an angle in Cutaway, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms, a middle drag turns the Cutaway. Click a room or a piece to pick it.",
         ["interior"] = "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
     };
 

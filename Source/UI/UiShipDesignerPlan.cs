@@ -36,6 +36,9 @@ public sealed partial class Ui
     /// <summary>The cutaway's stub: walls facing the camera are drawn up to this far over the deck's floor.</summary>
     private const float PlanStub = 0.45f;
 
+    /// <summary>How far in from a cut side the cut reaches: a wall's lining, ribs and frames (a corridor's portal frames stand 0.3 m in).</summary>
+    private const float PlanReach = 0.4f;
+
     private float PlanPitch => _planTilt ? _planPitch : 90;
     private float PlanYaw => _planTilt ? _planYaw : 0;
 
@@ -60,7 +63,7 @@ public sealed partial class Ui
 
     /// <summary>The cutaway's cut for the renderer, or null in Top: (floor, stub height, how far in from a box's side the cut reaches,
     /// stacked). Which sides of each thing's box are cut is the thing's own (PlanNearBoxes).</summary>
-    private Vector4? PlanNear() => _planTilt && Has(S, "plan") ? new Vector4((float)D(Get(S, "plan"), "floor"), PlanStub, 0.12f, Stacked ? 1 : 0) : null;
+    private Vector4? PlanNear() => _planTilt && Has(S, "plan") ? new Vector4((float)D(Get(S, "plan"), "floor"), PlanStub, PlanReach, Stacked ? 1 : 0) : null;
 
     /// <summary>
     /// After a rebuild in Plan's cutaway: what each drawn thing loses over the stub. A room's walls facing the camera are cut, and so are
@@ -139,6 +142,17 @@ public sealed partial class Ui
         var fl = D(p, "floor");
         var cut = D(p, "cut");
         return Stacked ? new Vector4(0, 0, 1, (float)-(fl - cut)) : new Vector4(0, -1, 0, (float)(fl + cut));
+    }
+
+    /// <summary>--sd-do's cutaway: Plan's cutaway view on (turned and tilted to the degrees given) or Top.</summary>
+    public void ShipDesignerTestCutaway(bool on, float? yaw, float? pitch)
+    {
+        if (yaw is { } y)
+            _planYaw = y;
+        if (pitch is { } p)
+            _planPitch = Math.Clamp(p, 20, 85);
+        _planTilt = !on;
+        SetPlanTilt(on);
     }
 
     /// <summary>--sd-do's deck: the deck shown in Interior or Plan.</summary>
@@ -299,6 +313,7 @@ public sealed partial class Ui
         if (_planTilt == on)
             return;
         _planTilt = on;
+        _sdTip = SdTips[_sdMode];
         PlanNearBoxes();
         FramePlan();
     }
