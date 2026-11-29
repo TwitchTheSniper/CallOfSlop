@@ -40,16 +40,19 @@ public sealed partial class Game
         }
     }
 
-    private static PacketWriter WritePlace(PacketWriter w, in ClipPlace p)
+    private PacketWriter WritePlace(PacketWriter w, in ClipPlace p)
     {
         w.U8((byte)(p.Attach ? 1 : 0));
         if (p.Attach)
             return w.U16(p.Body).U16(p.Part).U8(p.Socket).U16(p.ClipPart).U8(p.ClipSocket).U8(p.Spin);
-        return w.Vec(p.Pos).F32(p.Rot.X).F32(p.Rot.Y).F32(p.Rot.Z).F32(p.Rot.W);
+        WriteRiderPose(w, p.Pos, null, out var q, frame: !p.OnGround); // (a free paste on a deck or held up: in the rider's frame, protocol 500)
+        var rot = System.Numerics.Quaternion.Normalize(System.Numerics.Quaternion.Conjugate(q) * p.Rot);
+        return w.F32(rot.X).F32(rot.Y).F32(rot.Z).F32(rot.W);
     }
 
-    private static ClipPlace ReadPlace(ref PacketReader r)
+    private ClipPlace ReadPlace(ref PacketReader r, out string? why)
     {
+        why = null;
         var p = new ClipPlace { Attach = r.U8() != 0 };
         if (p.Attach)
         {
@@ -62,8 +65,8 @@ public sealed partial class Game
         }
         else
         {
-            p.Pos = r.Vec();
-            p.Rot = new System.Numerics.Quaternion(r.F32(), r.F32(), r.F32(), r.F32());
+            why = ReadRiderPose(ref r, false, out p.Pos, out _, out var q);
+            p.Rot = q * new System.Numerics.Quaternion(r.F32(), r.F32(), r.F32(), r.F32());
         }
         return p;
     }
@@ -108,11 +111,16 @@ public sealed partial class Game
                 var act = (SelAct)r.U8();
                 var mode = (PaintMode)r.U8();
                 var colour = ConstructPaint.SetBit | (uint)(r.U8() << 16 | r.U8() << 8 | r.U8());
-                var place = ReadPlace(ref r);
+                var place = ReadPlace(ref r, out var why);
+                if (why != null)
+                    return why;
                 return hands.SelectDo(Constructs, p.Id, eye, act, mode, colour, place);
             }
             case SelOp.Paste:
-                return hands.Paste(Constructs, p.Id, eye, ReadPlace(ref r));
+            {
+                var place = ReadPlace(ref r, out var why);
+                return why ?? hands.Paste(Constructs, p.Id, eye, place);
+            }
             case SelOp.ClipBegin:
                 return hands.ClipBegin(p.Id, (int)Math.Min(r.U32(), int.MaxValue));
             case SelOp.ClipChunk:

@@ -140,9 +140,9 @@ public sealed partial class Game
     private int _rideDrawnCount;
 
     /// <summary>
-    /// The host's input and overlays see the construct it rides as it is drawn this frame: a host draws between ticks, and at
-    /// 200 m/s the tick's pose is up to 3 m from the drawn one, so an aim ray from the drawn eye would miss the parts it is on.
-    /// The bodies that move with it go to their drawn pose too: the carrier it is docked in and everything that carrier
+    /// The render's overlays (the ghosts, sockets and wires: SandboxModule.DrawObjectives) see the construct the host rides as it
+    /// is drawn this frame: a host draws between ticks, and at 200 m/s the tick's pose is up to 3 m from the drawn one. The input
+    /// doesn't use it any more: it sees the tick's poses with the eye moved into them (<see cref="AimShift"/>, trial 7). The bodies that move with it go to their drawn pose too: the carrier it is docked in and everything that carrier
     /// carries (a Limpet in the Zero Day's bay). Left at the tick's pose, the carrier's keel stood up to a tick's travel
     /// through the docked craft's floor and the look jumped between the couch, the floor and the keel under them.
     /// (A client's bodies are at their drawn pose already.) <see cref="RideTickPose"/> puts the tick's poses back.
@@ -256,36 +256,179 @@ public sealed partial class Game
     }
 
     /// <summary>
-    /// The host's aim from the drawn eye into the tick's frame. The host draws between its last two ticks (<c>_alpha</c>), but
-    /// constructs are hit, and reach measured, where the last tick put them: on a ship at orbital speed that is metres apart,
-    /// so a part beside a seated or standing rider read as too far away, or the ray missed it. A rider's eye moves with the
-    /// construct it is in (in the construct's frame, so the ship's speed drops out); anyone else's to their own tick position.
-    /// A client draws its constructs where it hits them already, so nothing changes there. Inside <see cref="RideDrawnPose"/>
-    /// the ridden body stands at its drawn pose, so the eye stays where it is drawn.
+    /// The host's aim from the drawn frame into the tick's (trial 7, 2026-11-29: one pose for input). The host draws between its
+    /// last two ticks (<c>_alpha</c>), but its input and actions see every body at the tick's pose, where the server hits and
+    /// measures: on a ship at orbital speed the two are metres apart. The eye and the look move once, at the boundary: a rider's
+    /// with the construct (or segment) they stand or sit in, from where it is drawn to where the tick has it, so the ship's speed
+    /// drops out; anyone else's to their own tick position. Ships alongside are at the tick too, so aim at them meets them where
+    /// the server does. False (no move) on a client, whose bodies are where it draws them.
+    /// The move: <c>tick = to + turn * (drawn - from)</c>.
     /// </summary>
-    internal void AimToTick(Player me, ref Vector3 eye, ref Vector3 dir)
+    internal bool AimShift(Player me, out Vector3 from, out Quaternion turn, out Vector3 to)
     {
-        if (!IsServer || !SandboxOn || !me.Alive)
-            return;
+        (from, turn, to) = (Vector3.Zero, Quaternion.Identity, Vector3.Zero);
+        if (!IsServer || !SandboxOn || !me.Alive || _rideDrawn != null)
+            return false; // (inside RideDrawnPose, the render's window, the ridden bodies are under the drawn eye already: moving it too put it (a - a^2) of a tick's travel off, PR 290)
         ref var h = ref SandboxHands.Hand(me.Id);
-        var body = h.Seated ? h.SeatBody : me.Sim.RideBody;
+        var seated = h.Seated;
+        var body = seated ? h.SeatBody : me.Sim.RideBody;
         if (body != 0 && Constructs.Get(body) is { } c)
         {
-            if (RideDrawnHas(c))
-                return; // (RideDrawnPose has posed it with the ridden body, a seat's craft docked in a carrier too: RideDrawnPose has put this body where it is drawn, under the drawn eye already: moving the eye too put it (a - a^2) of a tick's travel off, a metre at orbital speed, so the look flickered on and off seats and ladders as the frame's blend changed)
+            var seg = seated || me.Sim.RideUp == Vector3.Zero || me.Sim.RideSeg > c.JointCount ? 0 : me.Sim.RideSeg;
             var pos = Vector3.Lerp(c.PrevPos, c.Pos, _alpha);
-            var rot = Quaternion.Slerp(c.PrevRot, c.Rot, _alpha);
-            var turn = Quaternion.Normalize(c.Rot * Quaternion.Conjugate(rot));
-            eye = c.Pos + Vector3.Transform(eye - pos, turn); // (small numbers: the eye from the drawn body, then from the body at the tick)
-            dir = Vector3.Normalize(Vector3.Transform(dir, turn));
-            return;
+            var rot = Quaternion.Normalize(Quaternion.Slerp(c.PrevRot, c.Rot, _alpha));
+            Quaternion dq = rot, tq = c.Rot;
+            Vector3 dt = pos, tt = c.Pos;
+            if (seg > 0)
+            {
+                ConstructRender.SegPoseBlended(c, seg, _alpha, out var sq, out var st); // (a rider on a moving joint: its frame as drawn)
+                dq = rot * sq;
+                dt = pos + Vector3.Transform(st, rot);
+                c.WorldFrame(seg, out tq, out tt);
+            }
+            (from, turn, to) = (dt, Quaternion.Normalize(tq * Quaternion.Conjugate(dq)), tt);
+            return true;
         }
-        eye += me.Position - me.RenderPosition; // (on foot: the drawn body is between the ticks too)
+        (from, to) = (me.RenderPosition, me.Position); // (on foot: the drawn body is between the ticks too)
+        return true;
+    }
+
+    /// <summary>The host's aim from the drawn frame to the tick's (<see cref="AimShift"/>). Unchanged on a client.</summary>
+    internal void AimToTick(Player me, ref Vector3 eye, ref Vector3 dir)
+    {
+        if (!AimShift(me, out var from, out var turn, out var to))
+            return;
+        eye = to + Vector3.Transform(eye - from, turn); // (small numbers: the eye from the drawn frame, then from the frame at the tick)
+        dir = Vector3.Normalize(Vector3.Transform(dir, turn));
+    }
+
+    /// <summary>The local player's drawn eye in the tick's frame, where input measures reach (<see cref="AimToTick"/>).</summary>
+    internal Vector3 TickEye(Player me)
+    {
+        var eye = me.RenderEye;
+        var dir = Vector3.UnitZ;
+        AimToTick(me, ref eye, ref dir);
+        return eye;
     }
 
     /// <summary>
-    /// A rider's eye on their construct as it stands now: inside <see cref="RideDrawnPose"/> the deck is at its drawn pose,
-    /// while <see cref="Player.Eye"/> is where the last tick put them, up to a tick's travel away at orbital speed. Not riding: the eye.
+    /// A view-projection that takes a point in the tick's frame to the screen: the drawn camera's, after the inverse of
+    /// <see cref="AimShift"/>. For input that projects bodies to the screen (the ghost's sockets, the selection marquee): they
+    /// are at the tick's pose there, the camera at the drawn one.
+    /// </summary>
+    internal Matrix4x4 TickViewProj(Player me, in Matrix4x4 viewProj)
+    {
+        if (!AimShift(me, out var from, out var turn, out var to))
+            return viewProj;
+        var back = Matrix4x4.CreateTranslation(-to) * Matrix4x4.CreateFromQuaternion(Quaternion.Conjugate(turn)) * Matrix4x4.CreateTranslation(from);
+        return back * viewProj;
+    }
+
+    private ushort _aimBody;
+    private Vector3 _aimTickPos;
+    private Quaternion _aimTickRot = Quaternion.Identity;
+
+    /// <summary>
+    /// Input's start, each frame: the body the local player's input frame rides with, at its tick pose. Overlays input works out as
+    /// world points (the paste ghost, the blueprint ghost, the nudge triad) are in that pose; <see cref="AimToDrawn(Vector3)"/>
+    /// draws them where the body is drawn, after this frame's ticks moved it.
+    /// </summary>
+    internal void AimFrameNote(Player? me)
+    {
+        _aimBody = 0;
+        if (!IsServer || !SandboxOn || me is not { Alive: true })
+            return;
+        ref var h = ref SandboxHands.Hand(me.Id);
+        var body = h.Seated ? h.SeatBody : me.Sim.RideBody;
+        if (body == 0 || Constructs.Get(body) is not { } c)
+            return;
+        (_aimBody, _aimTickPos, _aimTickRot) = (c.Id, c.Pos, c.Rot);
+    }
+
+    /// <summary>A world point input worked out (at the tick's pose of <see cref="AimFrameNote"/>'s body) where it is drawn now.</summary>
+    internal Vector3 AimToDrawn(Vector3 p)
+    {
+        if (_aimBody == 0 || Constructs.Get(_aimBody) is not { } c)
+            return p;
+        DrawnPose(c, out var pos, out var rot);
+        return pos + Vector3.Transform(Vector3.Transform(p - _aimTickPos, Quaternion.Conjugate(_aimTickRot)), rot);
+    }
+
+    /// <summary>A world turn input worked out, as it is drawn now (<see cref="AimToDrawn(Vector3)"/>).</summary>
+    internal Quaternion AimToDrawn(Quaternion q)
+    {
+        if (_aimBody == 0 || Constructs.Get(_aimBody) is not { } c)
+            return q;
+        DrawnPose(c, out _, out var rot);
+        return Quaternion.Normalize(rot * Quaternion.Conjugate(_aimTickRot) * q);
+    }
+
+    /// <summary>A world body matrix input worked out, as it is drawn now (<see cref="AimToDrawn(Vector3)"/>).</summary>
+    internal Matrix4x4 AimToDrawn(in Matrix4x4 m)
+    {
+        if (_aimBody == 0 || Constructs.Get(_aimBody) is not { } c)
+            return m;
+        DrawnPose(c, out var pos, out var rot);
+        return m * Matrix4x4.CreateTranslation(-_aimTickPos) * Matrix4x4.CreateFromQuaternion(rot * Quaternion.Conjugate(_aimTickRot)) * Matrix4x4.CreateTranslation(pos);
+    }
+
+    // ---- Points on the wire in the rider's frame ------------------------------------------------------------------------
+
+    /// <summary>
+    /// Client (or host): a world point for an action, in the frame of the construct the local player stands in (its id, segment and
+    /// the point there; id 0: a world point). The sender's bodies are where it draws them (a client) or at the tick (the host), the
+    /// server's at its tick: on a ship in orbit a world point was a tick's travel or a round trip off (trial 7, as PR 838's HandDrop).
+    /// </summary>
+    internal PacketWriter WriteRiderPoint(PacketWriter w, Vector3 at, bool frame = true) => WriteRiderPose(w, at, null, out _, frame);
+
+    /// <summary>
+    /// <see cref="WriteRiderPoint"/>, a direction too (in the same frame). The frame's turn goes in <paramref name="q"/>. A point on
+    /// the ground (<paramref name="frame"/> false) goes as a world point: in the frame of a rover driving past it, it moved by the
+    /// rover's speed times the client's delay.
+    /// </summary>
+    internal PacketWriter WriteRiderPose(PacketWriter w, Vector3 at, Vector3? normal, out Quaternion q, bool frame = true)
+    {
+        q = Quaternion.Identity;
+        if (frame && Local is { } me && me.Sim.RideUp != Vector3.Zero && Constructs.Get(me.Sim.RideBody) is { } c && me.Sim.RideSeg <= c.JointCount)
+        {
+            c.WorldFrame(me.Sim.RideSeg, out q, out var t);
+            var inv = Quaternion.Conjugate(q);
+            w.U16(c.Id).U8((byte)me.Sim.RideSeg).Vec(Vector3.Transform(at - t, inv));
+            if (normal is { } n)
+                w.Vec(Vector3.Transform(n, inv));
+            return w;
+        }
+        w.U16(0).U8(0).Vec(at);
+        if (normal is { } wn)
+            w.Vec(wn);
+        return w;
+    }
+
+    /// <summary>
+    /// Server: a point <see cref="WriteRiderPose"/> wrote, back in the world at the tick's pose, and the frame's turn (identity for
+    /// a world point) for anything else sent in that frame. Null, or why it was refused.
+    /// </summary>
+    internal string? ReadRiderPose(ref PacketReader r, bool normal, out Vector3 at, out Vector3 n, out Quaternion q)
+    {
+        var body = r.U16();
+        var seg = r.U8();
+        at = r.Vec();
+        n = normal ? r.Vec() : Vector3.UnitY;
+        q = Quaternion.Identity;
+        if (body != 0)
+        {
+            if (Constructs.Get(body) is not { } c || seg > c.JointCount)
+                return "that isn't there any more";
+            c.WorldFrame(seg, out q, out var t);
+            at = t + Vector3.Transform(at, q);
+            n = Vector3.Transform(n, q);
+        }
+        return float.IsFinite(at.X + at.Y + at.Z + n.X + n.Y + n.Z) ? null : "bad place"; // (after the frame: a huge local point overflows there)
+    }
+
+    /// <summary>
+    /// A rider's eye on their construct as it stands now, from their place in its frame: on a joined client the predicted
+    /// <see cref="Player.Eye"/> and the sampled body can be a tick's travel apart at orbital speed. Not riding: the eye.
     /// </summary>
     internal Vector3 RiderEyeNow(Player me)
     {

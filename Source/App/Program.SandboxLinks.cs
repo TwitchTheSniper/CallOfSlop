@@ -185,7 +185,7 @@ public static partial class Program
             var ok = _lkMarkOk[k];
             var text = i == _lkMarkNear && _lkMarkWhy[k] is { } why ? why : _lkMarkText[k];
             if (text is { Length: > 0 })
-                Hud.WorldLabel(_lkMarkAt[i], text, _lkMarkCol[i], ok || i == _lkMarkNear ? 0.95f : 0.5f, 13f * Ui.Scale, 12f, _lkMarkPx[i] * Ui.Scale);
+                Hud.WorldLabel((_session?.AimToDrawn(_lkMarkAt[i]) ?? _lkMarkAt[i]), text, _lkMarkCol[i], ok || i == _lkMarkNear ? 0.95f : 0.5f, 13f * Ui.Scale, 12f, _lkMarkPx[i] * Ui.Scale);
         }
     }
 

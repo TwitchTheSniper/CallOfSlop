@@ -14,6 +14,7 @@ public struct ClipPlace
     public byte Socket; // ...the free socket on it
     public ushort ClipPart; // ...and the clip's part (in the clip's order) and socket that mate it
     public byte ClipSocket, Spin;
+    public bool OnGround; // free, on this PC only: resting on the ground, sent as a world point (not in the rider's frame: Game.WriteRiderPose)
 }
 
 /// <summary>

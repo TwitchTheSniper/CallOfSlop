@@ -61,7 +61,7 @@ public static partial class Program
             Scroll = (float)_selectScroll,
             NowMs = Environment.TickCount64,
             Screen = ScreenSize,
-            ViewProj = Gfx.ViewProj,
+            ViewProj = g.TickViewProj(me, Gfx.ViewProj), // (the bodies at the tick, the camera drawn: GameSandboxRide.cs)
             Colour = _paintWheel.Colour,
             PaintMode = _paintWheel.Mode == PaintMode.Reset ? PaintMode.Reset : PaintMode.Part,
         };
@@ -77,6 +77,7 @@ public static partial class Program
         ConstructRender.SelGhostPos = _select.GhostPos;
         ConstructRender.SelGhostRot = _select.GhostRot;
         ConstructRender.SelGhostValid = _select.GhostOk;
+        ConstructRender.SelGhostOnGround = _select.GhostOnGround;
     }
 
     /// <summary>The mouse with the marquee down: the view holds still. True: this frame's mouse went to it.</summary>

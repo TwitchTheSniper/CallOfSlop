@@ -13,6 +13,7 @@ namespace CallOfSlop;
 public static unsafe partial class Program
 {
     private static float _bgYaw;
+    private static bool _bgOnBody; // (the ghost rests on a construct: its spot goes in the rider's frame)
     internal static Vector3 BgAt; // (the window tool's ghostinfo: where the ghost was last posed, and its turn)
     internal static Quaternion BgRot;
     private static double _bgScroll;
@@ -124,10 +125,11 @@ public static unsafe partial class Program
         var wall = World.RaycastWorld(eye, dir, reach);
         var found = wall < reach;
         var at = eye + dir * MathF.Min(wall, reach);
+        var onBody = false;
         if (g.Constructs.Raycast(eye, dir, MathF.Min(wall, reach), out var hit))
         {
             at = hit.Point;
-            found = true;
+            found = onBody = true;
         }
         var fwd = GravityFrames.FlatForward(me.Position, me.Yaw);
         var up = GravityFrames.UpAt(me.Position);
@@ -138,10 +140,14 @@ public static unsafe partial class Program
             at = ConstructWorld.Ground(World.Query, me.Position + fwd * MathF.Max(near, Game.GhostCarry(radius)));
         else if (flat < near)
             at = ConstructWorld.Ground(World.Query, me.Position + fwd * near);
+        if (!found || flat < near)
+            onBody = false; // (on the ground: a world point, not moved with the ship the player rides)
+        _bgOnBody = onBody;
         Game.BlueprintGhostPose(at, _bgYaw, g.GhostMin, g.GhostMax, g.GhostLow, out _, out var rot, out var bodyPos);
         (BgAt, BgRot) = (at, rot);
         var why = g.BlueprintGhostRefusal(me.Id, me.Eye, at, rot, bodyPos, g.GhostMin, g.GhostMax);
         ConstructRender.BpGhostOn = true;
+        ConstructRender.BpGhostOnGround = !onBody;
         ConstructRender.BpGhostValid = why == null;
         ConstructRender.BpGhostBody = Matrix4x4.CreateFromQuaternion(rot) * Matrix4x4.CreateTranslation(bodyPos);
         ConstructRender.BpGhostMin = g.GhostMin;
@@ -176,7 +182,7 @@ public static unsafe partial class Program
                 BuildSounds.Play(BuildSound.Refuse, default);
             }
             else
-                g.SpawnPlaceSend(at, _bgYaw);
+                g.SpawnPlaceSend(at, _bgYaw, _bgOnBody);
             _bgEat = true;
         }
         return true;
