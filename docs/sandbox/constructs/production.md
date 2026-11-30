@@ -3048,3 +3048,15 @@ https://claude.ai/artifact/9fjvvbmsUtjMeRQZrdEqc2). Step 1 is headless and chang
   Buttons, Bakelite Switches and OR Gates, bronze for Bearings and cloth for the Space Suit Locker (no Extruder fed them), the ordnance's
   Bell and Shell dies (no press can swap to them), and the Railgun (32.9 m: no oven, and its 28.5 m and 32.9 m pieces are past the
   Extruders' 16 m).
+
+### Step 2: the planner in shadow
+
+`PlannerShadow` (Source/Constructs/Planning) runs beside today's ordering and changes nothing: from the steps the main station has
+fitted it deals every still-wanted node, in need rank order, to the least-loaded capable machine (at most `MaxWaiting` = 2 waiting
+beyond the one worked), and compares each machine's real head order with the planner's first job. A machine working a later rank than
+the planner would give it is a priority inversion. `--station-check SITE --build NAME --planner-shadow` prints a look every 60 s.
+
+Zero Day Works II and the frigate (2026-11-30, `--dies`, 1800 s): 112/364 fitted at the end, and 3 to 20 machines inverted at every
+look, all run long. Ovens baked Torpedo Bays, decks and walls (rank 2-4) while the planner wanted Lift Jets and keels (rank 0-1);
+Extruders ran rank 2-4 pieces while rank 0-1 pieces waited; presses pressed a Server Rack or Buttons (rank 5) while leg pod parts
+(rank 1) waited. That is the need-rank cause of the stalls, and step 3 (the planner releases the orders) is aimed at it.
