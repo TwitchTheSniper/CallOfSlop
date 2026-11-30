@@ -1,0 +1,153 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Shell Spider Battery",
+  "description": "A Spider's power: four cells in its body, silent. A shell with it is a tenth slower: heavy for its size. A Shell Gantry fits it to a robot shell from its parts table.",
+  "group": "Logic",
+  "section": "Shells",
+  "role": "frame",
+  "tool": "wrench",
+  "mass": 0.8,
+  "health": 60,
+  "armour": 2,
+  "material": "steel",
+  "color": "#8b949c",
+  "attachSeconds": 2,
+  "boxes": [
+    {
+      "min": [
+        -0.053,
+        0.0,
+        -0.048
+      ],
+      "max": [
+        0.047,
+        0.015,
+        0.048
+      ],
+      "color": "#30353b",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.0455,
+        0.014,
+        -0.0445
+      ],
+      "max": [
+        0.0395,
+        0.036,
+        -0.0225
+      ],
+      "color": "#2f6f9a",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+x"
+    },
+    {
+      "min": [
+        -0.0455,
+        0.014,
+        -0.0215
+      ],
+      "max": [
+        0.0395,
+        0.036,
+        0.0005
+      ],
+      "color": "#2f6f9a",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+x"
+    },
+    {
+      "min": [
+        -0.0455,
+        0.014,
+        0.0015
+      ],
+      "max": [
+        0.0395,
+        0.036,
+        0.0235
+      ],
+      "color": "#2f6f9a",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+x"
+    },
+    {
+      "min": [
+        -0.0455,
+        0.014,
+        0.0245
+      ],
+      "max": [
+        0.0395,
+        0.036,
+        0.0465
+      ],
+      "color": "#2f6f9a",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+x"
+    },
+    {
+      "min": [
+        0.042,
+        0.002,
+        -0.027
+      ],
+      "max": [
+        0.054,
+        0.014,
+        -0.015
+      ],
+      "color": "#3cff6a",
+      "detail": true,
+      "glow": true
+    },
+    {
+      "min": [
+        0.042,
+        0.002,
+        -0.007
+      ],
+      "max": [
+        0.054,
+        0.014,
+        0.005
+      ],
+      "color": "#3cff6a",
+      "detail": true,
+      "glow": true
+    },
+    {
+      "min": [
+        -0.053,
+        0.0,
+        -0.048
+      ],
+      "max": [
+        0.054,
+        0.036,
+        0.048
+      ],
+      "hidden": true
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}

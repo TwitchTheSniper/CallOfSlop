@@ -399,12 +399,14 @@ public static class ConstructShellPod
     }
 
     /// <summary>Does a shell of <paramref name="frame"/> go in a pod of this kind (its class or larger: an assumption, the user's rule)?</summary>
-    public static bool Fits(ShellPodDef pd, byte frame) => ClassOf(frame) <= pd.Class;
+    /// Also as deep as the shell is folded (the Spider's own pod is a Tiny pod at 0.6 scale, 0.33 m deep: a Half Shell folded is 0.475 m).
+    public static bool Fits(ShellPodDef pd, byte frame) => ClassOf(frame) <= pd.Class && ShellFrames.Of(frame).FoldedHeight <= pd.Depth + 0.001f;
 
     /// <summary>Why a shell of <paramref name="frame"/> doesn't go in the pod, or null.</summary>
     public static string? FitRefusal(ConstructPartDef d, byte frame) =>
         d.ShellPod is not { } pd ? "that isn't a shell pod"
         : Fits(pd, frame) ? null
+        : ClassOf(frame) <= pd.Class ? $"a {ShellFrames.Of(frame).Part} folds to {ShellFrames.Of(frame).FoldedHeight:0.##} m: this pod is {pd.Depth:0.##} m deep"
         : $"a {ShellFrames.Of(frame).Part} ({World.PlayerHeight * ShellFrames.ScaleOf(frame):0.#} m) needs a {ClassNames[Math.Min(ClassOf(frame), ClassNames.Length - 1)]} pod or larger";
 
     // ---- Where things are -------------------------------------------------------------------------------------------

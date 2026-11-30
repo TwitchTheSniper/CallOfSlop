@@ -1,0 +1,197 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Shell Punch Ram",
+  "description": "The Spider's Punch version: a dented air bottle, a little compressor and a pneumatic ram with a hardened chisel under its nose. Loud. A Shell Gantry fits it to a robot shell from its parts table.",
+  "group": "Logic",
+  "section": "Shells",
+  "role": "frame",
+  "tool": "wrench",
+  "mass": 1.4,
+  "health": 60,
+  "armour": 2,
+  "material": "steel",
+  "color": "#8b949c",
+  "attachSeconds": 2,
+  "boxes": [
+    {
+      "min": [
+        -0.04,
+        0.106,
+        0.085
+      ],
+      "max": [
+        -0.008,
+        0.138,
+        0.135
+      ],
+      "color": "#b8a238",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12
+    },
+    {
+      "min": [
+        -0.04,
+        0.106,
+        0.079
+      ],
+      "max": [
+        -0.008,
+        0.138,
+        0.091
+      ],
+      "color": "#b8a238",
+      "detail": true,
+      "shape": "sphere",
+      "segments": 10
+    },
+    {
+      "min": [
+        -0.03,
+        0.136,
+        0.114
+      ],
+      "max": [
+        -0.018,
+        0.148,
+        0.126
+      ],
+      "color": "#d5d9de",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+y"
+    },
+    {
+      "min": [
+        0.014,
+        0.104,
+        0.035
+      ],
+      "max": [
+        0.038,
+        0.129,
+        0.07
+      ],
+      "color": "#30353b",
+      "detail": true
+    },
+    {
+      "min": [
+        0.012,
+        0.126,
+        0.038
+      ],
+      "max": [
+        0.04,
+        0.138,
+        0.05
+      ],
+      "color": "#80868c",
+      "detail": true
+    },
+    {
+      "min": [
+        0.012,
+        0.126,
+        0.055
+      ],
+      "max": [
+        0.04,
+        0.138,
+        0.067
+      ],
+      "color": "#80868c",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.039,
+        0.054,
+        -0.135
+      ],
+      "max": [
+        -0.009,
+        0.066,
+        -0.095
+      ],
+      "color": "#30353b",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.04,
+        0.018,
+        -0.131
+      ],
+      "max": [
+        -0.008,
+        0.056,
+        -0.099
+      ],
+      "color": "#d9731a",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.03,
+        0.006,
+        -0.121
+      ],
+      "max": [
+        -0.018,
+        0.022,
+        -0.109
+      ],
+      "color": "#d5d9de",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.031,
+        0.0,
+        -0.122
+      ],
+      "max": [
+        -0.017,
+        0.012,
+        -0.108
+      ],
+      "color": "#30353b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.04,
+        0.0,
+        -0.135
+      ],
+      "max": [
+        0.04,
+        0.148,
+        0.135
+      ],
+      "hidden": true
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}

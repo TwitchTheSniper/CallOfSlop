@@ -95,14 +95,14 @@ public sealed partial class Ui
             _gnBtn = new string[ShellFrames.SlotCount][];
         for (var s = 0; s < ShellFrames.SlotCount; s++)
         {
-            var label = ShellFrames.SlotLabel(s);
+            var label = ShellFrames.SlotLabel(frame, s);
             _gnRow[s] = $"{char.ToUpperInvariant(label[0])}{label[1..]}: {_gnFitted[s]}{(_gnFixed[s] ? "  (fixed)" : "")}";
             if (_gnBtn[s] == null || _gnBtn[s].Length != all.Length)
                 _gnBtn[s] = new string[all.Length];
             for (var i = 0; i < all.Length; i++)
             {
                 var m = all[i];
-                _gnBtn[s][i] = shell == null || _gnFixed[s] || m.Part.Length == 0 || m.Slot != ShellFrames.SlotKind(s) || m.Index == _gnCurrent[s] || m.Kind is ShellModuleKind.Hopper or ShellModuleKind.Drill
+                _gnBtn[s][i] = shell == null || _gnFixed[s] || m.Part.Length == 0 || m.Slot != ShellFrames.SlotKind(frame, s) || !ShellFrames.FitsRig(m, ShellFrames.RigOf(frame)) || m.Index == _gnCurrent[s] || m.Kind is ShellModuleKind.Hopper or ShellModuleKind.Drill
                     ? null! : $"Fit {m.Name} ({_gnOnTable[i]} on table)"; // (a button label is no printf text: kept as made)
             }
         }

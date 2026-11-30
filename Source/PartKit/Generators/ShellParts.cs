@@ -1,3 +1,4 @@
+using System.Numerics;
 using static CallOfSlop.PartKit.PartKitMath;
 
 namespace CallOfSlop.PartKit.Generators;
@@ -706,6 +707,151 @@ public sealed class ShellParts : IPartGenerator
         yield return ("Modules", Module("Shell Runner Leg", "A sprung, digitigrade robot shell leg on clawed toes: a pair of them make the shell a tenth faster.", 7, RunnerLeg));
         foreach (var a in ToolArms())
             yield return a;
+        foreach (var a in SpiderModules())
+            yield return a;
+    }
+
+    // ---- The Spider (docs/sandbox/design/four-concepts/spider.md; Karl, 2026-11-30) ------------------------------------------------
+    // Every piece is SpiderLook's (Source/Constructs/SpiderLook.cs), which SpiderRender also draws from these parts: the Spider Shell's
+    // first boxes are its chassis, in SpiderLook.Chassis's order; a module part is its pieces less SpiderLook.Origin; the leg bank's middle
+    // leg is the leg the rig draws six times.
+
+    /// <summary>A SpiderLook piece as a look box, moved by <paramref name="off"/> (x mirrored for a left one).</summary>
+    private static PyDict? SpiderBox(SpiderLook.Piece q, Vector3 off, bool mirror = false)
+    {
+        var (lo, hi) = (q.Lo, q.Hi);
+        if (mirror)
+            (lo.X, hi.X) = (-hi.X, -lo.X);
+        lo += off;
+        hi += off;
+        PyDict? shape = q.Shape switch
+        {
+            'x' => Kw(("shape", "cylinder"), ("segments", 12), ("front", "+x")),
+            'y' => Kw(("shape", "cylinder"), ("segments", 12), ("front", "+y")),
+            'z' => Kw(("shape", "cylinder"), ("segments", 12)),
+            't' => Kw(("shape", "cylinder"), ("segments", 10), ("taper", Py.L(0.15, 0.15))),
+            's' => Kw(("shape", "sphere"), ("segments", 10)),
+            'h' => Kw(("shape", "hull"), ("points", q.Points!.Select(v => (object?)Py.L(Py.Round(v.X + off.X, 4), Py.Round(v.Y + off.Y, 4), Py.Round(v.Z + off.Z, 4))).ToList())),
+            _ => null,
+        };
+        var b = Box([lo.X, lo.Y, lo.Z], [hi.X, hi.Y, hi.Z], q.Colour, detail: true, shape: shape);
+        if (b != null && q.Glow)
+            b["glow"] = true;
+        return b;
+    }
+
+    /// <summary>A SpiderLook piece turned by <paramref name="m"/> (a standing leg's bone): a hull of its corners (a cylinder's, of its two end rings).</summary>
+    private static PyDict? SpiderPosed(SpiderLook.Piece q, Matrix4x4 m)
+    {
+        var pts = new List<Vector3>();
+        var (lo, hi) = (q.Lo, q.Hi);
+        var c = (lo + hi) * 0.5f;
+        var h = (hi - lo) * 0.5f;
+        if (q.Shape is 'x' or 'y' or 'z' or 't')
+        {
+            var axis = q.Shape switch { 'x' => 0, 'y' => 1, _ => 2 };
+            for (var end = -1; end <= 1; end += 2)
+                for (var k = 0; k < 8; k++)
+                {
+                    var a = k * MathF.PI / 4;
+                    var taper = q.Shape == 't' && end < 0 ? 0.15f : 1f;
+                    var v = new float[3];
+                    v[axis] = end * h[axis];
+                    var (u, w) = axis switch { 0 => (1, 2), 1 => (0, 2), _ => (0, 1) };
+                    v[u] = MathF.Cos(a) * h[u] * taper;
+                    v[w] = MathF.Sin(a) * h[w] * taper;
+                    pts.Add(c + new Vector3(v[0], v[1], v[2]));
+                }
+        }
+        else
+            for (var k = 0; k < 8; k++)
+                pts.Add(c + new Vector3((k & 1) != 0 ? h.X : -h.X, (k & 2) != 0 ? h.Y : -h.Y, (k & 4) != 0 ? h.Z : -h.Z));
+        for (var k = 0; k < pts.Count; k++)
+            pts[k] = Vector3.Transform(pts[k], m);
+        Vector3 mn = new(float.MaxValue), mx = new(float.MinValue);
+        foreach (var v in pts)
+            (mn, mx) = (Vector3.Min(mn, v), Vector3.Max(mx, v));
+        var b = Box([mn.X, mn.Y, mn.Z], [mx.X, mx.Y, mx.Z], q.Colour, detail: true,
+            shape: Kw(("shape", "hull"), ("points", pts.Select(v => (object?)Py.L(Py.Round(v.X, 4), Py.Round(v.Y, 4), Py.Round(v.Z, 4))).ToList())));
+        if (b != null && q.Glow)
+            b["glow"] = true;
+        return b;
+    }
+
+    /// <summary>
+    /// The Spider Shell: a cat-sized saboteur drone on six legs (0.25 m tall, its legs 0.6 m across), standing as built with its Cutter
+    /// Laser, Spider Battery and two Stinger Limbs. Frame "Spider" in Constructs/Shells.json (scale 0.2, rig "spider"). Its first boxes are
+    /// SpiderLook.Chassis (the rig draws them as the body), then its solid, its modules and its legs.
+    /// </summary>
+    private static Part SpiderShell()
+    {
+        var p = new Part("Spider Shell", Small, Section, $"A cat-sized saboteur drone on six magnet-footed legs (25 cm tall): it darts about at 1.5 m/s, goes where people can't and dies to one boot. A Cutter Laser or a Punch Ram on its back, a Battery or an RC Engine for its power (a Shell Gantry swaps both). Wake in it from a Shell Control Chair on its channel, within {Py.G(Range / 1000.0)} km. It docks in a Spider Shell Pod.", tool: "wrench", group: "Logic", color: SpiderLook.Paint);
+        var up = new Vector3(0, SpiderLook.BodyHeight, 0);
+        foreach (var q in SpiderLook.Chassis())
+            p.Add(SpiderBox(q, up) ?? throw new InvalidOperationException("Spider Shell: a chassis piece was refused (the rig counts on every one)"));
+        p.Add(Box([-0.12, 0, -0.17], [0.12, 0.13, 0.17], hidden: true)); // (its solid: what is shot, stamped on and stood on its socket)
+        foreach (var q in SpiderLook.Laser())
+            p.Add(SpiderBox(q, up));
+        foreach (var q in SpiderLook.Battery())
+            p.Add(SpiderBox(q, up));
+        foreach (var q in SpiderLook.Stinger())
+        {
+            p.Add(SpiderBox(q, up));
+            p.Add(SpiderBox(q, up, mirror: true));
+        }
+        Span<Matrix4x4> bones = stackalloc Matrix4x4[4];
+        var leg = SpiderLook.Leg();
+        for (var k = 0; k < 6; k++)
+        {
+            SpiderLook.Bones(SpiderLook.Hip(k) + up, SpiderLook.RestFoot(k) + new Vector3(0, SpiderLook.AnkleUp, 0), bones);
+            foreach (var q in leg)
+            {
+                var bone = SpiderLook.BoneOf((q.Lo.X + q.Hi.X) * 0.5f);
+                var back = new Vector3(SpiderLook.BoneStart(bone), 0, 0);
+                p.Add(SpiderPosed(q with { Lo = q.Lo - back, Hi = q.Hi - back }, bones[bone]));
+            }
+        }
+        p.Sock("bottom", [0, 0, 0], "-y");
+        p.Stats(3, 20, 1, 1);
+        p.Set(("shell", new PyDict { ["body"] = true }), ("config", Py.L(Channel())), ("centreSockets", false));
+        return p;
+    }
+
+    /// <summary>A Spider module as a part: its SpiderLook pieces less its origin (its foot on the part's origin), a solid round them.</summary>
+    private static Part SpiderModule(string name, string desc, double mass, List<SpiderLook.Piece> pieces)
+    {
+        var o = SpiderLook.Origin(pieces);
+        var p = Module(name, desc, mass, t =>
+        {
+            Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+            foreach (var q in pieces)
+            {
+                t.Add(SpiderBox(q, -o));
+                (lo, hi) = (Vector3.Min(lo, q.Lo - o), Vector3.Max(hi, q.Hi - o));
+            }
+            t.Add(Box([lo.X, 0, lo.Z], [hi.X, Math.Max(hi.Y, 0.012), hi.Z], hidden: true));
+        });
+        return p;
+    }
+
+    /// <summary>The Spider Leg Bank: three of its legs laid side by side on a mount rail. The rig draws the middle one (SpiderLook.LegBand) as each of the six.</summary>
+    private static void SpiderLegBank(Part p)
+    {
+        foreach (var z in new[] { -SpiderLook.LegPitch, 0f, SpiderLook.LegPitch })
+            foreach (var q in SpiderLook.Leg())
+                p.Add(SpiderBox(q, new Vector3(0, SpiderLook.LegY, z)));
+        p.Add(Box([-0.045, 0, -0.13], [-0.014, 0.036, 0.13], SpiderLook.Paint, detail: true)); // the mount rail (out of the rig's band: SpiderLook.BoneOf)
+        p.Add(Box([-0.045, 0, -0.12], [0.4, 0.05, 0.12], hidden: true));
+    }
+
+    private static IEnumerable<(string, Part)> SpiderModules()
+    {
+        yield return ("Modules", Module("Shell Spider Leg Bank", "A Spider's six legs, three a side: twin-rail thighs, lift cylinders, knee servos with lamps and magnet feet ringed in spines.", 1.5, SpiderLegBank));
+        yield return ("Modules", SpiderModule("Shell Stinger Limb", "A Spider's front limb, folded like a mantis under its head: a hardened spike with copper electrodes in its tip.", 0.3, SpiderLook.Stinger()));
+        yield return ("Modules", SpiderModule("Shell Cutter Laser", "The Spider's Laser version: a capacitor in its rear bay and a cutter on a telescoping boom under its belly, which slides out ahead of its nose to cut.", 1.2, SpiderLook.Laser()));
+        yield return ("Modules", SpiderModule("Shell Punch Ram", "The Spider's Punch version: a dented air bottle, a little compressor and a pneumatic ram with a hardened chisel under its nose. Loud.", 1.4, SpiderLook.Punch()));
+        yield return ("Modules", SpiderModule("Shell Spider Battery", "A Spider's power: four cells in its body, silent. A shell with it is a tenth slower: heavy for its size.", 0.8, SpiderLook.Battery()));
+        yield return ("Modules", SpiderModule("Shell Spider RC Engine", "A Spider's power: a single-cylinder engine at RC model size, with its flywheel, carburettor, fuel tank and tuned pipe. It runs for hours, and screams and smokes.", 0.9, SpiderLook.Engine()));
     }
 
     // ---- Shell storage pods (the user, 2026-11-18; docs/sandbox/design/shell-pod.md): one shell a pod, in three size classes by the
@@ -728,7 +874,8 @@ public sealed class ShellParts : IPartGenerator
         var top = flush ? ConstructShellPod.FlushLid : dp; // the lid's top: flush, its solid's top 3 cm over the surface, where its flaps are drawn (ShellPodRender.cs)
         var bot = top - dp;
         var name = flush ? $"{z.Name} Flush Shell Pod" : $"{z.Name} Shell Pod";
-        var size = z.Class switch { "micro" => "0.3 m: a Service Shell", "tiny" => "1 m", "small" => "2 m", _ => "5 m" };
+        var spider = z.Name == "Spider"; // (a Tiny pod at SpiderScale: a Spider's, 0.33 m deep; a Half Shell doesn't fold into it, ConstructShellPod.Fits)
+        var size = spider ? "a Spider" : z.Class switch { "micro" => "0.3 m: a Service Shell", "tiny" => "1 m", "small" => "2 m", _ => "5 m" };
         var desc = $"Parks a robot shell (up to {size} tall) when nobody wears it: walk the shell into the frame that rises out of it and press F: you wake in your chair and the pod folds the shell away. Wake in it again from a Shell Control Chair. A docked shell charges from the grid and can't be damaged or taken"
             + (z.Bin > 0 && !flush ? "; a Mining Shell's hopper empties into the pod, and its Chute out takes the ore on." : z.Bin > 0 ? "; a Mining Shell keeps its hopper's load in it (the bolted-on pod empties it)." : ".")
             + (flush ? " Flush: the pod sinks into the floor, wall or ceiling it is welded to, its lid in a hazard coaming 3 cm over the surface; what it goes in must be as deep as the pod (stacked floors, a foundation, a hull)." : " Weld it onto a floor, a wall or a ceiling.");
@@ -780,13 +927,16 @@ public sealed class ShellParts : IPartGenerator
             p.Add(MachineLook.D([-w * 0.6, top * 0.18, -w - 0.01], [w * 0.6, top * 0.18 + 0.12, -w + 0.004], Joint)); // a vent plate
         }
         p.Sock("bottom", [0, 0, 0], "-y");
-        p.Stats(z.Class switch { "micro" => 4, "tiny" => 45, "small" => 180, _ => 420 }, z.Class switch { "micro" => 60, "tiny" => 300, "small" => 700, _ => 1200 }, 6, seconds: z.Class == "medium" ? 8.0 : z.Class == "micro" ? 2.0 : 4.0);
+        if (spider)
+            p.Stats(10, 120, 6, seconds: 3.0);
+        else
+            p.Stats(z.Class switch { "micro" => 4, "tiny" => 45, "small" => 180, _ => 420 }, z.Class switch { "micro" => 60, "tiny" => 300, "small" => 700, _ => 1200 }, 6, seconds: z.Class == "medium" ? 8.0 : z.Class == "micro" ? 2.0 : 4.0);
         if (k != 1)
             ScaleBoxes(p, k); // (a Micro pod: a Tiny pod's drawing at its scale; ShellPodRender draws its moving parts at "scale" too)
         var pod = new PyDict { ["class"] = z.Class, ["half"] = Py.Round(w * k, 4), ["top"] = Py.Round(top * k, 4), ["depth"] = Py.Round(dp * k, 4), ["flush"] = flush };
         if (k != 1)
             pod["scale"] = k;
-        p.Set(("power", z.Class switch { "micro" => 5, "tiny" => 30, "small" => 80, _ => 150 }), ("onBreak", "disable"), ("shellPod", pod));
+        p.Set(("power", spider ? 10 : z.Class switch { "micro" => 5, "tiny" => 30, "small" => 80, _ => 150 }), ("onBreak", "disable"), ("shellPod", pod));
         if (bin > 0)
         {
             var lo = Py.L(-w + 0.12, Py.Round(bot + 0.09, 3), -w + 0.12);
@@ -808,7 +958,14 @@ public sealed class ShellParts : IPartGenerator
         var micro = ("Micro", "micro", PodSizes[0].W, PodSizes[0].D, 0);
         yield return ("Pods", Pod(micro, flush: false, k: MicroScale));
         yield return ("Pods", Pod(micro, flush: true, k: MicroScale));
+        // The Spider's pods (Karl, 2026-11-30): a Tiny pod at SpiderScale, 0.42 m across, for a cabinet column or a duct.
+        var spider = ("Spider", "tiny", PodSizes[0].W, PodSizes[0].D, 0);
+        yield return ("Pods", Pod(spider, flush: false, k: SpiderScale));
+        yield return ("Pods", Pod(spider, flush: true, k: SpiderScale));
     }
+
+    /// <summary>A Spider Shell Pod is a Tiny one at this scale (its half width 0.21 m, 0.33 m deep).</summary>
+    private const double SpiderScale = 0.6;
 
     /// <summary>A Micro shell pod is a Tiny one at this scale (its half width 0.105 m: a Service Shell of 0.18 m stands in it).</summary>
     private const double MicroScale = 0.3;
@@ -834,6 +991,6 @@ public sealed class ShellParts : IPartGenerator
 
     public void Make(PartOutput o)
     {
-        WriteParts(o, Out, [("", Shell()), ("", MiningShell()), ("", HalfShell()), ("", ConstructionShell()), ("", ServiceShell()), ("", Chair()), .. Spares(), ("Gantry", Gantry()), ("Gantry", Table()), .. Modules(), .. Pods()]);
+        WriteParts(o, Out, [("", Shell()), ("", MiningShell()), ("", HalfShell()), ("", ConstructionShell()), ("", ServiceShell()), ("", SpiderShell()), ("", Chair()), .. Spares(), ("Gantry", Gantry()), ("Gantry", Table()), .. Modules(), .. Pods()]);
     }
 }

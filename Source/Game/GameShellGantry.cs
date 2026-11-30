@@ -74,7 +74,7 @@ public sealed partial class Game
         ShellFrames.ReadKit(sp, sp.D, kit);
         var old = ShellFrames.ModuleAt(frame, kit, slot);
         if (old == m)
-            return $"the {ShellFrames.SlotLabel(slot)} is a {m.Name} already";
+            return $"the {ShellFrames.SlotLabel(frame, slot)} is a {m.Name} already";
         if (ConstructParts.Find(m.Part) is not { } nd)
         {
             Log($"[gantry] REFUSED: module {m.Name}'s part \"{m.Part}\" isn't loaded");

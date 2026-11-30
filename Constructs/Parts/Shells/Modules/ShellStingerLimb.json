@@ -1,0 +1,137 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Shell Stinger Limb",
+  "description": "A Spider's front limb, folded like a mantis under its head: a hardened spike with copper electrodes in its tip. A Shell Gantry fits it to a robot shell from its parts table.",
+  "group": "Logic",
+  "section": "Shells",
+  "role": "frame",
+  "tool": "wrench",
+  "mass": 0.5,
+  "health": 60,
+  "armour": 2,
+  "material": "steel",
+  "color": "#8b949c",
+  "attachSeconds": 2,
+  "boxes": [
+    {
+      "min": [
+        -0.01,
+        0.036,
+        0.058
+      ],
+      "max": [
+        0.01,
+        0.056,
+        0.078
+      ],
+      "color": "#d9731a",
+      "detail": true,
+      "shape": "sphere",
+      "segments": 10
+    },
+    {
+      "min": [
+        -0.006,
+        0.051,
+        -0.022
+      ],
+      "max": [
+        0.006,
+        0.063,
+        0.065
+      ],
+      "color": "#80868c",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.01,
+        0.047,
+        -0.037
+      ],
+      "max": [
+        0.01,
+        0.067,
+        -0.017
+      ],
+      "color": "#d9731a",
+      "detail": true,
+      "shape": "sphere",
+      "segments": 10
+    },
+    {
+      "min": [
+        -0.006,
+        0.004,
+        -0.033
+      ],
+      "max": [
+        0.006,
+        0.052,
+        -0.021
+      ],
+      "color": "#d9731a",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.006,
+        0.0,
+        -0.072
+      ],
+      "max": [
+        0.006,
+        0.012,
+        -0.024
+      ],
+      "color": "#30353b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 10,
+      "taper": [
+        0.15,
+        0.15
+      ]
+    },
+    {
+      "min": [
+        -0.006,
+        0.0,
+        -0.078
+      ],
+      "max": [
+        0.006,
+        0.012,
+        -0.066
+      ],
+      "color": "#c27a45",
+      "detail": true,
+      "shape": "sphere",
+      "segments": 10
+    },
+    {
+      "min": [
+        -0.01,
+        0.0,
+        -0.078
+      ],
+      "max": [
+        0.01,
+        0.067,
+        0.078
+      ],
+      "hidden": true
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}

@@ -43,12 +43,12 @@ public static class ShellFittedLooks
         var frame = ShellFrames.FrameOf(d);
         var all = ShellFrames.Modules;
         CPartBox[]? look = null;
-        if (module < all.Length && all[module] is { Part.Length: > 0 } m && m.Slot == ShellFrames.SlotKind(slot) && !ReferenceEquals(m, ShellFrames.Of(frame).Modules[slot]))
+        if (module < all.Length && all[module] is { Part.Length: > 0 } m && m.Slot == ShellFrames.SlotKind(frame, slot) && !ReferenceEquals(m, ShellFrames.Of(frame).Modules[slot]))
         {
             if (ConstructParts.Find(m.Part) is { } md)
                 look = Place(md, m, slot, ShellFrames.Of(frame).Scale);
             else
-                Console.WriteLine($"[shells] the {m.Name} module's part \"{m.Part}\" isn't loaded: a standing {d.Name} shows its own {ShellFrames.SlotLabel(slot)}");
+                Console.WriteLine($"[shells] the {m.Name} module's part \"{m.Part}\" isn't loaded: a standing {d.Name} shows its own {ShellFrames.SlotLabel(frame, slot)}");
         }
         _looks[key] = look;
         return look;

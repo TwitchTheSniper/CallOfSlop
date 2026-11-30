@@ -1,0 +1,254 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Shell Spider RC Engine",
+  "description": "A Spider's power: a single-cylinder engine at RC model size, with its flywheel, carburettor, fuel tank and tuned pipe. It runs for hours, and screams and smokes. A Shell Gantry fits it to a robot shell from its parts table.",
+  "group": "Logic",
+  "section": "Shells",
+  "role": "frame",
+  "tool": "wrench",
+  "mass": 0.9,
+  "health": 60,
+  "armour": 2,
+  "material": "steel",
+  "color": "#8b949c",
+  "attachSeconds": 2,
+  "boxes": [
+    {
+      "min": [
+        -0.017,
+        0.0,
+        -0.086
+      ],
+      "max": [
+        -0.005,
+        0.012,
+        0.039
+      ],
+      "color": "#80868c",
+      "detail": true
+    },
+    {
+      "min": [
+        0.017,
+        0.0,
+        -0.086
+      ],
+      "max": [
+        0.029,
+        0.012,
+        0.039
+      ],
+      "color": "#80868c",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.011,
+        0.01,
+        -0.037
+      ],
+      "max": [
+        0.023,
+        0.044,
+        -0.001
+      ],
+      "color": "#9aa1a8",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12
+    },
+    {
+      "min": [
+        -0.006,
+        0.04,
+        -0.033
+      ],
+      "max": [
+        0.018,
+        0.072,
+        -0.009
+      ],
+      "color": "#9aa1a8",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.011,
+        0.045,
+        -0.038
+      ],
+      "max": [
+        0.023,
+        0.057,
+        -0.004
+      ],
+      "color": "#30353b",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.011,
+        0.058,
+        -0.038
+      ],
+      "max": [
+        0.023,
+        0.07,
+        -0.004
+      ],
+      "color": "#30353b",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.01,
+        0.0665,
+        -0.037
+      ],
+      "max": [
+        0.022,
+        0.0785,
+        -0.005
+      ],
+      "color": "#b5371f",
+      "detail": true
+    },
+    {
+      "min": [
+        0.0,
+        0.076,
+        -0.027
+      ],
+      "max": [
+        0.012,
+        0.088,
+        -0.015
+      ],
+      "color": "#c27a45",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.014,
+        0.007,
+        -0.0035
+      ],
+      "max": [
+        0.026,
+        0.047,
+        0.0085
+      ],
+      "color": "#30353b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12
+    },
+    {
+      "min": [
+        0.022,
+        0.037,
+        -0.027
+      ],
+      "max": [
+        0.036,
+        0.049,
+        -0.015
+      ],
+      "color": "#9aa1a8",
+      "detail": true
+    },
+    {
+      "min": [
+        0.034,
+        0.035,
+        -0.029
+      ],
+      "max": [
+        0.05,
+        0.051,
+        -0.013
+      ],
+      "color": "#c9a227",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+x"
+    },
+    {
+      "min": [
+        0.03,
+        0.01,
+        -0.073
+      ],
+      "max": [
+        0.052,
+        0.032,
+        -0.045
+      ],
+      "color": "#d9d4b4",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.053,
+        0.018,
+        -0.013
+      ],
+      "max": [
+        -0.035,
+        0.036,
+        0.049
+      ],
+      "color": "#9aa1a8",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12
+    },
+    {
+      "min": [
+        -0.05,
+        0.021,
+        0.047
+      ],
+      "max": [
+        -0.038,
+        0.033,
+        0.087
+      ],
+      "color": "#30353b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12
+    },
+    {
+      "min": [
+        -0.053,
+        0.0,
+        -0.086
+      ],
+      "max": [
+        0.052,
+        0.088,
+        0.087
+      ],
+      "hidden": true
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}
