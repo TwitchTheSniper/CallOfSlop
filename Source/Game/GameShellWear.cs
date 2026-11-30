@@ -62,6 +62,8 @@ public sealed partial class Game
             var arms = tool is ConstructTool.None or ConstructTool.Hands ? 0.3f : 1f;
             var core = ShellFrames.Worn(p).Modules[ShellFrames.PowerSlot] is { RunMinutes: > 0 } pm && ShellFrames.RigOf(p.ShellFrame) == ShellRig.Spider
                 ? t.PowerHours * 60f / pm.RunMinutes : 1f; // (a Spider's power runs flat in its module's minutes: 40 on its Battery, 4 h on its RC Engine)
+            if (SpiderCutting(p.Id))
+                core *= CutterDraw; // (its cutter at work: GameSpiderCutter.cs)
             for (var k = 0; k < ShellWear.Works; k++)
             {
                 var w = (ShellWork)k;
@@ -548,6 +550,7 @@ public sealed partial class Game
         view = default;
         if (!SandboxOn)
             return false;
+        SpiderCutFrame(now); // (the Spiders' cuts heard: GameSpiderCutter.cs)
         var t = ShellWear.Current;
         foreach (var p in Players.Values)
         {

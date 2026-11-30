@@ -156,6 +156,8 @@ public static unsafe partial class Program
             ConstructRender.VolumeHotBody = null;
         if (Pressed(GameAction.Interact) && g.HarpoonTearOut())
             return true; // (a head stuck in you: F tears it out, before anything else F does)
+        if (Pressed(GameAction.Interact) && !h.Seated && g.SpiderCrawlPress())
+            return true; // (a Spider at a cut hole's mouth: F crawls through, GameSpiderCutter.cs)
         if (!h.Seated)
             LifterRender.CabBody = 0; // (phase 8: no cab's reach view)
         if (h.Seated)

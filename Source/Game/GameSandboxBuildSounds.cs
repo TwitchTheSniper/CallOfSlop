@@ -128,6 +128,7 @@ public sealed partial class Game
                 _bsHeld[id] = h.Held;
             }
         }
+        SpiderCutLoops(ref loops, listener); // (a Spider's laser cutting: GameSpiderCutter.cs)
         for (var v = 0; v < loops; v++)
             BuildSounds.LoopAt(v, _bsLoopWeld[v], _bsLoopAt[v]);
         for (var v = loops; v < BuildSounds.LoopVoices; v++)
