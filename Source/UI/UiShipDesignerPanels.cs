@@ -2002,11 +2002,30 @@ public sealed partial class Ui
         }
     }
 
+    private bool _checksOpen = true;
+    private float _checksWant = 200;
+    private static readonly float4 SdChecksBg = new(0.075f, 0.095f, 0.11f, 1);
+
+    /// <summary>The next of a group of like problems a click on the group picks (the group's text: how far round it has got).</summary>
+    private readonly Dictionary<string, int> _checkTurn = [];
+
     private void Checks()
     {
         var issues = Arr(S, "issues").ToList();
         var errs = issues.Count(i => Str(i, "level") == "error");
-        H2("Checks", issues.Count > 0 ? $"{errs} to fix, {issues.Count - errs} to look at" : "all clear");
+        // The header folds the list (its count stays in view).
+        var head = issues.Count > 0 ? $"{errs} to fix, {issues.Count - errs} to look at" : "all clear";
+        ImGui.PushStyleColor(ImGuiCol.Header, new float4(0, 0, 0, 0));
+        ImGui.PushStyleColor(ImGuiCol.Text, new float4(0.93f, 0.95f, 0.96f, 1f));
+        if (ImGui.Selectable($"{(_checksOpen ? "v" : ">")} Checks##sdchk", false, ImGuiSelectableFlags.None, new float2(70 * _scale, 0)))
+            _checksOpen = !_checksOpen;
+        ImGui.PopStyleColor(2);
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip(_checksOpen ? "Fold the checks to one line" : "Show the checks");
+        ImGui.SameLine();
+        ImGuiSafe.TextColored(errs > 0 ? SdBad : issues.Count > 0 ? SdWarn : SdGood, head);
+        if (!_checksOpen)
+            return;
         if (issues.Count == 0)
             ImGuiSafe.TextColoredWrapped(SdGood, "Every room fits, every socket opens into a room, and every room can be reached.");
         // Automatic fixes (ShipDesigner/DesignFixes.cs): a button on each problem that has a safe one, and Fix all; each is one undo step.
@@ -2022,71 +2041,94 @@ public sealed partial class Ui
             }
             return; // (the list is the new scene's next frame)
         }
-        var n = 0;
-        var seen = new Dictionary<string, int>();
+        // Like problems (the same words, on different things: three drives with the same service socket) are one line with a count;
+        // a click picks the next of them in turn (Karl, 2026-11-30: they filled the list).
+        var groups = new List<(string Text, List<JsonElement> Of)>();
         foreach (var i in issues)
         {
+            var t = Str(i, "text");
+            var g = groups.FindIndex(x => x.Text == t);
+            if (g < 0)
+                groups.Add((t, [i]));
+            else
+                groups[g].Of.Add(i);
+        }
+        var n = 0;
+        foreach (var (text, of) in groups)
+        {
+            var i = of[0];
             var col = Str(i, "level") == "error" ? SdBad : SdWarn;
             ImGui.PushStyleColor(ImGuiCol.Text, col);
             ImGui.Bullet();
             ImGui.SameLine();
-            ImGuiSafe.TextWrapped(Str(i, "text"));
+            ImGuiSafe.TextWrapped(of.Count > 1 ? $"{text} (x{of.Count})" : text);
             n++;
             if (ImGui.IsItemHovered())
-                ImGuiSafe.SetTooltip("Click to pick it.");
+                ImGuiSafe.SetTooltip(of.Count > 1 ? "Click to pick one; click again for the next." : "Click to pick it.");
             if (ImGui.IsItemClicked())
             {
-                var what = Str(i, "what").Split(':');
-                if (what.Length == 2 && int.TryParse(what[1], out var id))
-                {
-                    if (what[0] == "room")
-                    {
-                        var r = ById(Arr(S, "rooms"), id);
-                        if (Found(r) && Plan)
-                        {
-                            SetPlanDeck(I(r, "deck")); // (the Plan tab stays, on the room's deck)
-                            Select("room", id);
-                        }
-                        else if (Found(r))
-                        {
-                            _sdDeck = I(r, "deck");
-                            if (_sdMode != "interior")
-                                SetMode("interior");
-                            Select("room", id);
-                        }
-                    }
-                    else if (what[0] == "passage")
-                    {
-                        if (_sdMode != "interior")
-                            SetMode("interior");
-                        Select("passage", id);
-                    }
-                    else if (what[0] == "piece")
-                    {
-                        if (_sdMode != "pieces" && !(Plan && Str(ById(Arr(S, "pieces"), id), "socket") == "seat"))
-                            SetMode("pieces");
-                        Select("piece", id);
-                    }
-                }
+                var k = _checkTurn.GetValueOrDefault(text) % of.Count;
+                _checkTurn[text] = k + 1;
+                PickCheck(of[k]);
             }
             ImGui.PopStyleColor();
             if (Str(i, "fix") is { Length: > 0 } label)
             {
-                var key = Str(i, "what") + "|" + Str(i, "text");
-                var k = seen.GetValueOrDefault(key);
-                seen[key] = k + 1;
                 ImGui.Indent();
-                var hit = ImGui.SmallButton($"{label.Replace("#", "")}##sdfix{n}"); // (a room's name may hold ImGui's ## id mark)
+                var hit = ImGui.SmallButton($"{label.Replace("#", "")}{(of.Count > 1 ? " (first)" : "")}##sdfix{n}"); // (a room's name may hold ImGui's ## id mark)
                 if (ImGui.IsItemHovered())
-                    ImGuiSafe.SetTooltip("Fix this automatically (undo takes it back).");
+                    ImGuiSafe.SetTooltip(of.Count > 1 ? "Fix the first of these automatically (Fix all does them all; undo takes it back)." : "Fix this automatically (undo takes it back).");
                 ImGui.Unindent();
                 if (hit)
                 {
-                    Cmd(C("fix", ("text", Str(i, "text")), ("what", Str(i, "what")), ("n", k)));
+                    Cmd(C("fix", ("text", Str(i, "text")), ("what", Str(i, "what")), ("n", 0)));
                     return; // (the list is the new scene's next frame)
                 }
             }
         }
+    }
+
+    /// <summary>A check clicked: its room, passage or piece picked, in the tab that shows it.</summary>
+    private void PickCheck(JsonElement i)
+    {
+        var what = Str(i, "what").Split(':');
+        if (what.Length != 2 || !int.TryParse(what[1], out var id))
+            return;
+        if (what[0] == "room")
+        {
+            var r = ById(Arr(S, "rooms"), id);
+            if (Found(r) && Plan)
+            {
+                SetPlanDeck(I(r, "deck")); // (the Plan tab stays, on the room's deck)
+                Select("room", id);
+            }
+            else if (Found(r))
+            {
+                _sdDeck = I(r, "deck");
+                if (_sdMode != "interior")
+                    SetMode("interior");
+                Select("room", id);
+            }
+        }
+        else if (what[0] == "passage")
+        {
+            if (_sdMode != "interior")
+                SetMode("interior");
+            Select("passage", id);
+        }
+        else if (what[0] == "piece")
+        {
+            if (_sdMode != "pieces" && !(Plan && Str(ById(Arr(S, "pieces"), id), "socket") == "seat"))
+                SetMode("pieces");
+            Select("piece", id);
+        }
+    }
+
+    /// <summary>The ship's numbers, under the inspector.</summary>
+    private void ShipStats()
+    {
+        if (_sdMode == "slice")
+            return;
         ImGui.Separator();
         H2("Ship");
         var st = Get(S, "stats");
