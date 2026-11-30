@@ -1072,6 +1072,8 @@ public sealed class CrewNav
                 var off = MathF.Abs(rel.X * along.Y - rel.Y * along.X);
                 if (ahead < -0.3f || ahead > MathF.Min(1.8f, legLen + 0.6f) || off > 0.9f)
                     continue; // (not on its way)
+                if (!PathCrosses(w, c, part, feet))
+                    continue; // (beside the way, not across it: a wall bay's drawer or a cabinet's front by the aisle stays shut)
                 if (ConstructDoors.Locked(c, part))
                 {
                     if (WStuck[w] > World.TickRate)
@@ -1091,6 +1093,47 @@ public sealed class CrewNav
         if (d < 1.2f)
             cmd.SpeedPct = 50; // (round a corner, or onto its spot, without running past it)
         return 1;
+    }
+
+    /// <summary>
+    /// Whether the walker's way on (its feet, then its next turning points, about 3 m of it) passes through the shut leaf of door
+    /// <paramref name="part"/>: crosses the leaf's plane (its thinner level axis, in the body's rest frame) within the leaf's width and a
+    /// shoulder either side. A doorway's leaf stands across the way; a wall bay's drawer, rack or flap and a hull cabinet's front stand in
+    /// the wall beside the aisle, which the way runs along and never crosses (2026-11-30: crews pulled every rack and drawer open as they
+    /// walked past, since a door was opened when merely near the line ahead).
+    /// </summary>
+    private bool PathCrosses(int w, Construct c, int part, Vector3 feet)
+    {
+        c.PartBounds(part, out var mn, out var mx);
+        c.SegPose(c.Parts[part].Seg, out var sq, out var st);
+        var m = Matrix4x4.CreateFromQuaternion(sq);
+        var half = (mx - mn) * 0.5f;
+        var centre = st + Vector3.Transform((mn + mx) * 0.5f, sq);
+        var hx = MathF.Abs(m.M11) * half.X + MathF.Abs(m.M21) * half.Y + MathF.Abs(m.M31) * half.Z;
+        var hz = MathF.Abs(m.M13) * half.X + MathF.Abs(m.M23) * half.Y + MathF.Abs(m.M33) * half.Z;
+        var acrossX = hx < hz; // (the leaf's plane is x = centre.X: the way must cross x)
+        var plane = acrossX ? centre.X : centre.Z;
+        var width = (acrossX ? hz : hx) + 0.3f; // (the leaf's half width and a shoulder)
+        var side = (acrossX ? centre.Z : centre.X);
+        var from = feet;
+        var s0 = (acrossX ? from.X : from.Z) - plane;
+        var walked = 0f;
+        for (var i = WAt[w]; i < WCount[w] && i < WAt[w] + 3 && walked < 3.2f; i++)
+        {
+            var to = WPts[w * MaxPts + i];
+            var s1 = (acrossX ? to.X : to.Z) - plane;
+            if (MathF.Abs(s1) < 0.05f && MathF.Abs(s0) >= 0.05f)
+                return MathF.Abs((acrossX ? to.Z : to.X) - side) <= width; // (a turning point in the doorway itself)
+            if (s0 * s1 < 0f)
+            {
+                var t = s0 / (s0 - s1);
+                var o = acrossX ? from.Z + (to.Z - from.Z) * t : from.X + (to.X - from.X) * t;
+                return MathF.Abs(o - side) <= width;
+            }
+            walked += Vector2.Distance(new Vector2(from.X, from.Z), new Vector2(to.X, to.Z));
+            from = to;
+        }
+        return false;
     }
 
     private byte There(int w)
