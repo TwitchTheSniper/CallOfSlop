@@ -50,6 +50,8 @@ public sealed class AirLayout
     /// <summary>Each way: false for a pane its room can't see (its wall whole behind it: no way at all), from the leak rays; null until done.</summary>
     public bool[]? GlassSeen;
     public readonly List<string> Notes = [];
+    /// <summary>The design's service network (ShipNetwork.cs), routed when the layout is made: the same on every peer.</summary>
+    public ShipNetwork? Network;
 
     /// <summary>The compartment holding ship-frame point <paramref name="p"/> (the shell's inside), or -1.</summary>
     public int CompAt(Vector3 p)
@@ -70,51 +72,14 @@ public sealed class AirLayout
     }
 
     /// <summary>A room out to the hull: <paramref name="p"/> within its walls at that height and place along it, not only its outer box
-    /// (DesignScene.Edges, sampled once when the layout is made: <see cref="Sample"/>; asked every tick for everyone aboard, so it allocates nothing).</summary>
-    private bool InHullRoom(int ri, Vector3 p)
-    {
-        if (ri >= HullEdges.Length || HullEdges[ri] is not { } t)
-            return true;
-        var i = Math.Clamp((int)((p.Z - t.Z0) / (t.Z1 - t.Z0) * EdgeAlong), 0, EdgeAlong - 1);
-        var j = Math.Clamp((int)((p.Y - t.Floor) / t.Height * EdgeUp), 0, EdgeUp - 1);
-        return p.X >= t.Lo[i * EdgeUp + j] - 0.15f && p.X <= t.Hi[i * EdgeUp + j] + 0.15f;
-    }
+    /// (the shared query, ShipDesigner/DesignAirBounds.cs; asked every tick for everyone aboard, so it allocates nothing).</summary>
+    private bool InHullRoom(int ri, Vector3 p) => DesignAirBounds.InHullRoom(HullEdges, ri, p);
 
-    public const int EdgeAlong = 48, EdgeUp = 8;
-    public sealed record EdgeTable(float Z0, float Z1, float Floor, float Height, float[] Lo, float[] Hi);
     /// <summary>Each room out to the hull's walls, sampled (null: a box room, or a stacked design's).</summary>
-    public EdgeTable?[] HullEdges = [];
+    public DesignAirBounds.EdgeTable?[] HullEdges = [];
 
     /// <summary>Samples the walls of every room out to the hull (when the layout is made).</summary>
-    public void Sample()
-    {
-        HullEdges = new EdgeTable?[D.Rooms.Count];
-        if (D.Stacked)
-            return;
-        for (var ri = 0; ri < D.Rooms.Count; ri++)
-        {
-            var r = D.Rooms[ri];
-            if (!r.ToHull)
-                continue;
-            var dk = D.DeckOf(r);
-            var (lo, hi) = (new float[EdgeAlong * EdgeUp], new float[EdgeAlong * EdgeUp]);
-            for (var i = 0; i < EdgeAlong; i++)
-                for (var j = 0; j < EdgeUp; j++)
-                {
-                    // (the widest of the cell's corners and middle: a cell is in if any of it is)
-                    double l = double.MaxValue, rr = double.MinValue;
-                    foreach (var (fi, fj) in (ReadOnlySpan<(double, double)>)[(0, 0), (1, 0), (0, 1), (1, 1), (0.5, 0.5)])
-                    {
-                        var z = r.Z0 + (r.Z1 - r.Z0) * (i + fi) / EdgeAlong;
-                        var y = Math.Max(0.05, dk.Height * (j + fj) / EdgeUp);
-                        var (el, er) = DesignScene.Edges(D, r, z, y);
-                        (l, rr) = (Math.Min(l, el), Math.Max(rr, er));
-                    }
-                    (lo[i * EdgeUp + j], hi[i * EdgeUp + j]) = ((float)l, (float)rr);
-                }
-            HullEdges[ri] = new EdgeTable((float)r.Z0, (float)r.Z1, (float)dk.Floor, (float)dk.Height, lo, hi);
-        }
-    }
+    public void Sample() => HullEdges = DesignAirBounds.Sample(D);
 }
 
 public static partial class DesignParts
@@ -141,32 +106,19 @@ public static partial class DesignParts
     {
         var L = new AirLayout { D = d };
         var n = d.Rooms.Count;
-        // Rooms to compartments: the segments of one room are one (no wall between them).
-        var root = new int[n];
-        for (var i = 0; i < n; i++)
-            root[i] = i;
-        int Find(int i) => root[i] == i ? i : root[i] = Find(root[i]);
-        for (var a = 0; a < n; a++)
-            for (var b = a + 1; b < n; b++)
-                if (d.Rooms[a].Group != 0 && d.Rooms[a].Group == d.Rooms[b].Group)
-                    root[Find(a)] = Find(b);
+        // Rooms to compartments: the segments of one room are one (no wall between them): the shared query (DesignAirBounds).
         var rooms = new List<AirRoomDef>();
-        L.RoomComp = new int[n];
-        var compOf = new Dictionary<int, int>();
+        L.RoomComp = DesignAirBounds.Compartments(d, out _);
         for (var i = 0; i < n; i++)
         {
             var r = d.Rooms[i];
-            var f = Find(i);
-            if (!compOf.TryGetValue(f, out var k))
-            {
-                compOf[f] = k = rooms.Count;
+            var k = L.RoomComp[i];
+            if (k == rooms.Count)
                 rooms.Add(new AirRoomDef { Name = DesignScene.Name(r) + (d.Decks.Count > 1 ? $" (deck {r.Deck + 1})" : "") });
-            }
-            L.RoomComp[i] = k;
             var cp = rooms[k];
             cp.Rooms.Add(i);
-            var ob = DesignScene.Outer(d, r);
-            cp.Boxes.Add((new Vector3((float)ob[0], (float)ob[2], (float)ob[4]), new Vector3((float)ob[1], (float)ob[3], (float)ob[5]), i));
+            var (omn, omx) = DesignAirBounds.OuterBox(d, r);
+            cp.Boxes.Add((omn, omx, i));
             cp.Volume += RoomVolume(d, r);
             cp.NoShell |= r.WallThick < 0.005;
             cp.Airlock |= r.Kind == "Airlock room";
@@ -316,6 +268,9 @@ public static partial class DesignParts
         }
         L.Leak = new float[L.Rooms.Length];
         L.Sample();
+        // The service network (ShipDesigner/DesignNetwork.Route.cs): routed from the design as the designer routes it, so every peer's ship
+        // carries the same graph with nothing on the wire (its node and edge indices are what later phases send).
+        L.Network = DesignNetwork.Route(d, check);
         return L;
     }
 
