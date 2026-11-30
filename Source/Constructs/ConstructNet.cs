@@ -44,6 +44,7 @@ public enum CBodyKind : byte
     Clad, // protocol 502: design bodies' cladding worn by reentry heat: u8 n, each u16 body and a byte a side (ReentryHeat.Write)
     Air, // protocol 503: one design body's compartments' pressures: u16 body, u8 n, u16 each in 1/40000 atm (ShipRooms.Write)
     Network, // protocol 519: one design body's service cables' cut bits: u16 body, u8 n, a byte an edge (ShipNetworkState.Write)
+    SpiderCuts, // protocol 525: one body's Spider cuts: u16 body, u8 n, each record (ShellCutter.Write)
 }
 
 /// <summary>
@@ -923,6 +924,9 @@ public static partial class ConstructNet
                 break;
             case CBodyKind.Network:
                 ShipNetworkState.Read(ref r, world);
+                break;
+            case CBodyKind.SpiderCuts:
+                ShellCutter.Read(ref r, world);
                 break;
             case CBodyKind.Fluid:
             {

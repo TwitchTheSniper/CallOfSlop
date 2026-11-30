@@ -16,6 +16,13 @@ Worked out once per design hash on every peer from the design itself, so nothing
 - **Its shell** is the room's floor element (`room{n}`, `pass{n}`: walls, floor and ceiling are one part, `AirShell`): a hit holes the
   compartment (`CfgKey.Hole`, m2: `HolePerDamage` a point of damage, at most 4 m2), and a wrecked shell is a 4 m2 breach. The shell part
   also keeps the compartment's gas for the save (`CfgKey.AirGas`, kg; -1: never stepped, it comes full).
+- **Spider cuts** (phase A3, Karl 2026-11-30; `GameSpiderCutter.cs`, `ShellCutter.cs`): a Spider's cut leaks through its kerf while it is
+  cut (0.2 cm2 once pierced, then 3 mm wide along the kerf, 36 cm2 at most) and through its 0.3 m square hole (0.09 m2) once the plug is
+  out: to outside, or into the next compartment when it goes through a wall between two (a pair way). The record on the body (sent as
+  `CBodyKind.SpiderCuts`, saved in the body's SPCT block) names the compartments behind and in front of it, and the step and the groups
+  read it as a way, so the bulkheads and the life support see it. The plug blows out towards the lower pressure; a Spider crawls through
+  once less than 0.3 atm pushes across the hole. A big room vents slowly through 0.09 m2 (Engineering, 243 m3: half in 16 s); a cabin of
+  30 m3 in about 2 s.
 - **Ways** come from the designer's own checks (`DesignScene.Check.Ways`): doorways (every doorway the designer adds now gets a sliding
   leaf, `adoor{a}.{b}`; a placed door is `door{id}`), shafts and risers' wells (always open), passages' ends, and the sockets out of the
   ship: a socket's leaves (each its share of the opening; a boarding hatch's lid in series with its floor cover), a gangway or ladder

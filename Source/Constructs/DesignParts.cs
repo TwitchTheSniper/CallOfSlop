@@ -212,7 +212,7 @@ public static partial class DesignParts
     /// <see cref="BoxMin"/>..<see cref="BoxMax"/>, and <see cref="Rot"/>).
     /// </para>
     /// </summary>
-    public sealed class Element
+    public sealed partial class Element
     {
         public string Id = "", Kind = "", Name = "";
         public Vector3 Origin;
@@ -729,7 +729,14 @@ public static partial class DesignParts
         }
         ConstructPartDef? def = null;
         Element? variant = null;
-        if (!made.ById.TryGetValue(id, out var k) && (variant = CabinetVariant(made, hash, id)) != null)
+        var k = -1;
+        if (id.IndexOf(CutMark) > 0)
+        {
+            // (an element with holes cut in it: DesignParts.Cuts.cs)
+            if ((variant = CutVariant(made, hash, id)) != null)
+                def = PartOf(made, variant, name);
+        }
+        else if (!made.ById.TryGetValue(id, out k) && (variant = CabinetVariant(made, hash, id)) != null)
             def = PartOf(made, variant, name); // (a cabinet tier with another fill: DesignParts.Cabinets.cs)
         else if (variant == null && !made.ById.ContainsKey(id))
             LastRefusal = OldRoom(id)

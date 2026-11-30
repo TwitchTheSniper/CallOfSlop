@@ -721,5 +721,6 @@ public sealed partial class Game
         if (!me.InShell)
             return;
         HopperHud(me, lines, dim); // (an ore hopper's load: GameShellHopper.cs)
+        SpiderCutHud(me, lines, orange, dim); // (a Spider's cutter: GameSpiderCutter.cs)
     }
 }

@@ -905,7 +905,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 523: CActKind.PlanBlueprint ends with u16 how many to build (the station's repeat + 1); a Weapon Designer Console sends its design's
     //      blueprint through it (UiWeaponDesigner.cs), and the Weapon Designer Console part moves the part ids after it.
     // 524: the Planner Console's Keep big lines setting (a new config slot in CfgKey.Threshold, last in its part file).
-    public const ushort ProtocolVersion = 524;
+    // 525: the Spider's cutter (GameSpiderCutter.cs, ShellCutter.cs): CActKind.SpiderCut (u8 op), CBodyKind.SpiderCuts (a body's cut records),
+    //      and a crawl through a cut hole rides a ladder climb's state (ConstructRideLadder.LadderCrawl; its part ConstructRide.CrawlPart).
+    public const ushort ProtocolVersion = 525;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

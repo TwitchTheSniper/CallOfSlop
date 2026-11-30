@@ -150,6 +150,7 @@ public sealed partial class ConstructWorld
     private const uint LinkTag = 0x4B4E4C4C; // "LLNK": its linked logistics parts (LinkedLogistics.SaveBytes), after SUBJ
     private const uint CrewTag = 0x57455243; // "CREW": its crew (Source/Crew/CrewWorld.cs SaveBytes)
     private const uint NetCutTag = 0x4354454E; // "NETC": a design's cut service cables (ShipNetworkState.SaveBytes), after CREW
+    private const uint SpiderCutTag = 0x54435053; // "SPCT": Spider cuts in a body, cut or waiting (ShellCutter.SaveBytes), after NETC
 
     /// <summary>A body's crew for its save (the game's crews: Game.Crew.SaveBytes); null: no crews in this world.</summary>
     public Func<ushort, byte[]?>? CrewBytes;
@@ -227,6 +228,7 @@ public sealed partial class ConstructWorld
             b.LinkParts = c.LinkParts != 0 || c.SubLine != 0 ? LinkedLogistics.SaveBytes(c) : null;
             b.Crew = CrewBytes?.Invoke(c.Id) ?? c.CrewLoad; // (a crew not yet picked up from the last load keeps its bytes)
             b.NetCut = ShipNetworkState.SaveBytes(c); // (a design's cut cables: null when none is cut)
+            b.SpiderCuts = ShellCutter.SaveBytes(c); // (Spider cuts, cut or waiting: null when none)
             b.Parts = s.PartCount;
             b.PartCount = c.PartCount;
             b.Links = s.LinkCount;
@@ -521,7 +523,7 @@ public sealed partial class ConstructWorld
         foreach (ref readonly var cr in (b.Conveyed ?? []).AsSpan())
             logi |= cr.Dest != 0 || cr.Flags != 0;
         logi |= b.Chains != null || b.Targets != null;
-        var lift = b.Lifts != null || b.LiftOrders != null || b.Uses != null || b.SubJobs != null || b.LinkParts != null || b.Crew != null || b.NetCut != null; // (a hand holding a piece: the LIFT block follows the LOGI block, so the blocks before it are written; USES and SUBJ after them)
+        var lift = b.Lifts != null || b.LiftOrders != null || b.Uses != null || b.SubJobs != null || b.LinkParts != null || b.Crew != null || b.NetCut != null || b.SpiderCuts != null; // (a hand holding a piece: the LIFT block follows the LOGI block, so the blocks before it are written; USES and SUBJ after them)
         if (conveyors || b.Orders != null || b.Craft != null || b.Station != null || logi || lift)
             ConstructConveyor.WriteSave(w, routes, b.Conveyed ?? [], names); // (an empty one before the work orders: they follow it)
         // Work orders (WorkOrders.cs), after the conveyors: a body without any writes nothing.
@@ -607,6 +609,10 @@ public sealed partial class ConstructWorld
         // skips it; an older save has none (every cable whole).
         if (b.NetCut != null)
             w.U32(NetCutTag).I32(b.NetCut.Length).Bytes(b.NetCut);
+        // Spider cuts (ShellCutter.cs): "SPCT", its length, a version byte and the records as the wire has them (a hole cut is in its parts'
+        // keys already; the record keeps its air and a cut waiting half done). An older build skips it; an older save has none.
+        if (b.SpiderCuts != null)
+            w.U32(SpiderCutTag).I32(b.SpiderCuts.Length).Bytes(b.SpiderCuts);
     }
 
     public static void WriteStore(SaveWriter w, CStore s, WorldNames names)
@@ -1008,6 +1014,7 @@ public sealed partial class ConstructWorld
         byte[]? usesBytes = null, subJobBytes = null, linkBytes = null; // (USES and SUBJ: sub-blueprints; LLNK: linked logistics)
         byte[]? crewBytes = null; // (CREW: its crew, picked up by the game's crews: CrewWorld.Load)
         byte[]? netCutBytes = null; // (NETC: a design's cut service cables, ShipNetworkState.cs)
+        byte[]? spiderCutBytes = null; // (SPCT: Spider cuts, ShellCutter.cs)
         while (stations != null && r.Has(8) && r.Pos + 8 <= bodyEnd) // (tagged blocks: LOGI, then LIFT; an unknown one is skipped)
         {
             var tag = r.U32();
@@ -1051,6 +1058,8 @@ public sealed partial class ConstructWorld
                 crewBytes = r.Bytes(len);
             else if (tag == NetCutTag && len <= CallOfSlop.ShipDesigner.ShipNetwork.MaxEdges)
                 netCutBytes = r.Bytes(len);
+            else if (tag == SpiderCutTag && len <= 4096)
+                spiderCutBytes = r.Bytes(len);
             else if (tag == AsideTag && len >= 4)
             {
                 var m = r.I32();
@@ -1228,6 +1237,8 @@ public sealed partial class ConstructWorld
         c.CrewLoad = crewBytes;
         if (netCutBytes != null)
             ShipNetworkState.Load(c, netCutBytes);
+        if (spiderCutBytes != null)
+            ShellCutter.Load(c, spiderCutBytes);
         return c;
     }
 
