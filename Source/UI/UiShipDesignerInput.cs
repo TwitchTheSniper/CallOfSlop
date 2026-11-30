@@ -58,7 +58,7 @@ public sealed partial class Ui
     private bool _drawing; // a room kind armed to draw (the Interior tab's left panel)
     private (string Kind, int Id, bool Cut)? _clip;
     private int _pickRoomFor;
-    private bool _pMirror = true, _pPair = true, _allStations;
+    private bool _pMirror, _pPair, _allStations; // the place-with mirror tickboxes start off: the player ticks them (Karl, 2026-11-30)
 
     private sealed class PaletteDrag
     {
