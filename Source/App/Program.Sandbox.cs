@@ -34,6 +34,7 @@ public static unsafe partial class Program
     private static long _sbConsoleKey = -1; // a Station Console under the crosshair, and its look line
     private static string _sbConsoleText = "";
     private static string? _sbCrewConsoleText, _sbCrewConsoleFar; // a crew console's look lines (made once)
+    private static string? _sbPlannerText, _sbPlannerFar; // a Planner Console's look lines (made once)
     private static string _sbPieceText = "";
     private static string _sbJoinText = "";
 
@@ -465,8 +466,14 @@ public static unsafe partial class Program
         var crewConsole = aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && !join && DesignParts.IsCrewConsole(hit.Body.DefOf(hit.Part));
         if (crewConsole)
             g.SandboxLookText = hit.Distance <= ConstructBuild.UseReach ? _sbCrewConsoleText ??= SandboxKeys.Line("Crew console", "the ship's roster and articles", null, SandboxKeys.Do(SandboxKeys.Use, "open the crew panel")) : _sbCrewConsoleFar ??= SandboxKeys.Line("Crew console", "the ship's roster and articles", null, null);
+        // A Planner Console: the planner's panel (UiPlanner.cs, Program.SandboxPlanner.cs). Its screen's tab keys are touch buttons (Hands).
+        var plannerConsole = aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && !join && PlannerNet.IsPlanner(hit.Body.DefOf(hit.Part)) && !_scrTook;
+        if (plannerConsole)
+            g.SandboxLookText = hit.Distance <= ConstructBuild.UseReach ? _sbPlannerText ??= SandboxKeys.Line("Planner Console", "the works' planner", null, SandboxKeys.Do(SandboxKeys.Use, "open the planner")) : _sbPlannerFar ??= SandboxKeys.Line("Planner Console", "the works' planner", null, null);
         if (crewConsole && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !MenusOpen)
             OpenCrewMuster(g, hit.Body.Id, hit.Part);
+        else if (plannerConsole && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !leverTook && !terminalTook && !(h.Tool == ConstructTool.PhysicsGun && h.GrabBody != 0) && !MenusOpen)
+            OpenPlanner(g, hit.Body.Id, hit.Part);
         else if (consoleOf >= 0 && Pressed(GameAction.Interact) && !magFill && !join && hit.Distance <= ConstructBuild.UseReach && !leverTook && !terminalTook && !_scrTook && !(h.Tool == ConstructTool.PhysicsGun && h.GrabBody != 0) && !MenusOpen)
         {
             Ui.OpenCrafting(hit.Body.Id, consoleOf); // (the station's own panel, worked from the desk: the server takes a console that watches it as reach)

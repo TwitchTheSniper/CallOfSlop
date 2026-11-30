@@ -1,0 +1,518 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Planner Console",
+  "description": "Plans a works' builds: link its watch output to Line Consoles, Building Stations, Station Consoles and Bake Ovens. The use key opens the planner. Outputs Gaps.",
+  "group": "Logic",
+  "section": "Controls",
+  "role": "logic",
+  "tool": "welder",
+  "mass": 90.0,
+  "health": 200,
+  "armour": 2,
+  "material": "steel",
+  "color": "#f2992e",
+  "attachSeconds": 3.0,
+  "logic": {
+    "kind": "plannerconsole"
+  },
+  "config": [
+    {
+      "key": "limit",
+      "label": "Run ahead",
+      "group": "Planner",
+      "unit": "places",
+      "min": 0,
+      "max": 16,
+      "step": 1,
+      "default": 0,
+      "tooltip": "0: lean, only what has a booked place is made. 1 to 16: makes ahead into that many rack places, working up the tree from parts already started."
+    },
+    {
+      "key": "seconds",
+      "label": "Die grouping",
+      "group": "Planner",
+      "unit": "s",
+      "min": 0,
+      "max": 120,
+      "step": 1,
+      "default": 20,
+      "tooltip": "How long a job may wait for another on the same die or material, so presses swap dies less. Never past a job needed sooner."
+    },
+    {
+      "key": "linePage",
+      "label": "Tab",
+      "group": "Planner",
+      "options": [
+        "Lines",
+        "Build tree",
+        "Gaps",
+        "Jobs",
+        "Network"
+      ],
+      "default": 0,
+      "hidden": true,
+      "tooltip": "The tab on its screen."
+    },
+    {
+      "key": "ink",
+      "type": "colour",
+      "label": "Colour",
+      "group": "Display",
+      "default": "#000000",
+      "tooltip": "The colour of what it shows. Black: its own colours."
+    }
+  ],
+  "panels": [
+    {
+      "source": "planner",
+      "at": [
+        0,
+        1.49,
+        -0.147
+      ],
+      "size": [
+        1.68,
+        0.94
+      ],
+      "face": "+z",
+      "up": "+y",
+      "rows": 16,
+      "range": 14,
+      "touch": [
+        {
+          "action": "planner.lines",
+          "at": [
+            0.01,
+            0.01,
+            0.14,
+            0.08
+          ],
+          "label": "Lines"
+        },
+        {
+          "action": "planner.tree",
+          "at": [
+            0.15,
+            0.01,
+            0.28,
+            0.08
+          ],
+          "label": "Tree"
+        },
+        {
+          "action": "planner.gaps",
+          "at": [
+            0.29,
+            0.01,
+            0.42,
+            0.08
+          ],
+          "label": "Gaps"
+        },
+        {
+          "action": "planner.jobs",
+          "at": [
+            0.43,
+            0.01,
+            0.56,
+            0.08
+          ],
+          "label": "Jobs"
+        },
+        {
+          "action": "planner.net",
+          "at": [
+            0.57,
+            0.01,
+            0.7,
+            0.08
+          ],
+          "label": "Network"
+        },
+        {
+          "action": "view.up",
+          "at": [
+            0.74,
+            0.01,
+            0.86,
+            0.08
+          ],
+          "label": "Up"
+        },
+        {
+          "action": "view.down",
+          "at": [
+            0.87,
+            0.01,
+            0.99,
+            0.08
+          ],
+          "label": "Down"
+        }
+      ]
+    }
+  ],
+  "boxes": [
+    {
+      "min": [
+        -0.9,
+        0.0,
+        -0.3
+      ],
+      "max": [
+        0.9,
+        1.0,
+        0.3
+      ]
+    },
+    {
+      "min": [
+        -0.86,
+        0.99,
+        -0.29
+      ],
+      "max": [
+        0.86,
+        1.98,
+        -0.15
+      ]
+    },
+    {
+      "min": [
+        -0.912,
+        0.0,
+        -0.312
+      ],
+      "max": [
+        0.912,
+        0.1,
+        -0.3
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.912,
+        0.0,
+        0.3
+      ],
+      "max": [
+        0.912,
+        0.1,
+        0.312
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.912,
+        0.0,
+        -0.3
+      ],
+      "max": [
+        -0.9,
+        0.1,
+        0.3
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.9,
+        0.0,
+        -0.3
+      ],
+      "max": [
+        0.912,
+        0.1,
+        0.3
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.7,
+        0.098,
+        0.3
+      ],
+      "max": [
+        0.7,
+        0.82,
+        0.314
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.698,
+        0.1,
+        0.312
+      ],
+      "max": [
+        0.698,
+        0.13,
+        0.42
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false,
+      "finish": "tread plate"
+    },
+    {
+      "min": [
+        -0.92,
+        0.985,
+        -0.06
+      ],
+      "max": [
+        0.92,
+        1.03,
+        0.36
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.92,
+        0.94,
+        0.346
+      ],
+      "max": [
+        0.92,
+        0.985,
+        0.36
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.5,
+        1.03,
+        0.12
+      ],
+      "max": [
+        -0.39,
+        1.05,
+        0.23
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.33,
+        1.03,
+        0.12
+      ],
+      "max": [
+        -0.22,
+        1.05,
+        0.23
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.16,
+        1.03,
+        0.12
+      ],
+      "max": [
+        -0.05,
+        1.05,
+        0.23
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.01,
+        1.03,
+        0.12
+      ],
+      "max": [
+        0.12,
+        1.05,
+        0.23
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.18,
+        1.03,
+        0.12
+      ],
+      "max": [
+        0.29,
+        1.05,
+        0.23
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.35,
+        1.03,
+        0.12
+      ],
+      "max": [
+        0.46,
+        1.05,
+        0.23
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.918,
+        1.0,
+        -0.308
+      ],
+      "max": [
+        -0.86,
+        2.032,
+        -0.05
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.86,
+        1.0,
+        -0.308
+      ],
+      "max": [
+        0.918,
+        2.032,
+        -0.05
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.92,
+        1.98,
+        -0.31
+      ],
+      "max": [
+        0.92,
+        2.03,
+        0.0
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.86,
+        1.0,
+        -0.312
+      ],
+      "max": [
+        0.86,
+        1.98,
+        -0.29
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.5,
+        0.1,
+        -0.325
+      ],
+      "max": [
+        0.7,
+        0.98,
+        -0.3
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.912,
+        0.2,
+        -0.18
+      ],
+      "max": [
+        -0.9,
+        0.8,
+        0.18
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.9,
+        0.2,
+        -0.18
+      ],
+      "max": [
+        0.912,
+        0.8,
+        0.18
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "back",
+      "at": [
+        0.0,
+        0.75,
+        -0.3
+      ],
+      "dir": "-z"
+    }
+  ]
+}

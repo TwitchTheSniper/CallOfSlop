@@ -113,7 +113,10 @@ public sealed class BakeOvenParts : IPartGenerator
                     ("tooltip", "Bake: the welded group in the tunnel becomes one part. Un-bake: a baked part in the tunnel is set back out as its subparts.")),
                 Kw(("key", "height"), ("label", "Tunnel height"), ("group", "Oven"), ("unit", "m"), ("min", 1.5), ("max", xl ? XlHeight : 12), ("step", 0.5), ("default", 3),
                     ("tooltip", "The tunnel's clear height over the rollers: the tallest kit it bakes.")),
-                Kw(("key", "ink"), ("type", "colour"), ("label", "Screen colour"), ("group", "Display"), ("default", "#000000"), ("tooltip", "The colour of what its screen shows. Black: its own colours.")))),
+                Kw(("key", "ink"), ("type", "colour"), ("label", "Screen colour"), ("group", "Display"), ("default", "#000000"), ("tooltip", "The colour of what its screen shows. Black: its own colours.")),
+                // (the Planner Console's oven Role, PlannerSettings.cs: the CfgKey enum is full, so it is the "operator" key with its own label; last, so saved slots keep their places)
+                Kw(("key", "operator"), ("label", "Role"), ("group", "Planner"), ("options", Py.L("Both", "Skins", "Kits")), ("default", 0),
+                    ("tooltip", "What a Planner Console sends this oven: hull skins and deck pieces, bake kits, or both (in need order).")))),
             ("collider", "boxes"));
         // The big screen on the aisle face, facing the in feed, its lamp and button shelf.
         var keepClear = p.Sockets.Select(k => (new[] { Py.D(((List<object?>)k["at"]!)[0]), Py.D(((List<object?>)k["at"]!)[1]), Py.D(((List<object?>)k["at"]!)[2]) }, (string)k["dir"]!)).ToList();

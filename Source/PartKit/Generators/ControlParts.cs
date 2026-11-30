@@ -495,7 +495,10 @@ public sealed class ControlParts : IPartGenerator
                 D(("key", "orderMaterial"), ("label", "Material"), ("group", "Bill line"), ("options", Py.L("Metal", "Steel", "Bronze", "Laminate", "Copper", "Wood", "Planks", "Stone", "Concrete", "Glass", "Rubber")), ("default", 0),
                     ("tooltip", "What it is made of. A machine takes an order only in the material it is fed: another material is another line.")),
                 D(("key", "orderCount"), ("label", "Count"), ("group", "Bill line"), ("min", 1), ("max", 999), ("step", 1), ("default", 1), ("tooltip", "How many of it.")),
-                Ink)),
+                Ink,
+                // (the line's Role for a Planner Console, PlannerSettings.cs: the CfgKey enum is full, so it is the "mode" key with its own label; last, so saved slots keep their places)
+                D(("key", "mode"), ("label", "Role"), ("group", "Planner"), ("options", Py.L("Auto", "Final assembly", "Module line", "Kit line", "Hull line", "Small parts cell")), ("default", 0),
+                    ("tooltip", "What a Planner Console sends this line. Auto: the planner suggests one from what the line ends in.")))),
             ("panels", Py.L(D(("source", "line"), ("at", Py.L(0, 1.31, -0.097)), ("size", Py.L(0.82, 0.56)), ("face", "+z"), ("up", "+y"), ("rows", 10), ("range", 12), ("touch", touch)))));
         return ("", p);
     }
@@ -536,6 +539,60 @@ public sealed class ControlParts : IPartGenerator
         return ("", p);
     }
 
+    /// <summary>
+    /// The Planner Console (Sean, 2026-11-30; the subassembly flow design's sheet 1b): the planner a player can see and steer. A wide desk in
+    /// the Line Console family with a big screen. Its watch output, linked to a Line Console, a Building Station, a Station Console or a Bake
+    /// Oven, adds that part to its network (a Line Console brings the machines on its Run wires: PlannerNet.cs); the screen's tabs show the
+    /// network's lines, the build tree, the gaps, the jobs and the members (PlannerScreen.cs), and the use key opens the planner's panel,
+    /// where a design is sliced and sent. Its first output, Gaps, is how many gaps the works check found.
+    /// </summary>
+    private static (string, Part) PlannerConsole()
+    {
+        var p = new Part("Planner Console", Small, "Controls", "Plans a works' builds: link its watch output to Line Consoles, Building Stations, Station Consoles and Bake Ovens. The use key opens the planner. Outputs Gaps.",
+            role: "logic", tool: "welder", color: "#f2992e", group: "Logic");
+        p.Add(Box([-0.9, 0, -0.3], [0.9, 1.0, 0.3])); // the desk
+        p.Add(Box([-0.86, 0.99, -0.29], [0.86, 1.98, -0.15])); // the big screen's housing, standing on the desk's back
+        // (the Line Console's desk made wide, look.md "Machine look": a dark plinth and knee recess, a steel work top with a row of keys,
+        // a dark hood and cheeks round the big screen)
+        PyDict? L(double[] mn, double[] mx, string c, string? f) => MachineLook.D(mn, mx, c, f);
+        MachineLook.Skirt(p, -0.9, 0.9, -0.3, 0.3, 0, 0.1, 0.012);
+        p.Add(L([-0.7, 0.1, 0.3], [0.7, 0.82, 0.314], MachineLook.Base, null)); // the knee recess
+        p.Add(L([-0.7, 0.1, 0.312], [0.7, 0.13, 0.42], MachineLook.Base, "tread plate")); // a foot rest
+        p.Add(L([-0.92, 0.985, -0.06], [0.92, 1.03, 0.36], MachineLook.Steel, "steel")); // the work top, overhanging the front
+        p.Add(L([-0.92, 0.94, 0.346], [0.92, 0.985, 0.36], MachineLook.Base, null)); // its front lip
+        for (var i = 0; i < 6; i++)
+            p.Add(L([-0.5 + i * 0.17, 1.03, 0.12], [-0.39 + i * 0.17, 1.05, 0.23], MachineLook.Accent, null)); // the tab keys
+        p.Add(L([-0.92, 1.0, -0.31], [-0.86, 2.03, -0.05], MachineLook.Base, null)); // the screen's cheeks and hood
+        p.Add(L([0.86, 1.0, -0.31], [0.92, 2.03, -0.05], MachineLook.Base, null));
+        p.Add(L([-0.92, 1.98, -0.31], [0.92, 2.03, 0.0], MachineLook.Base, null));
+        p.Add(L([-0.86, 1.0, -0.312], [0.86, 1.98, -0.29], MachineLook.Base, null)); // its back
+        p.Add(L([0.5, 0.1, -0.325], [0.7, 0.98, -0.3], MachineLook.Base, null)); // a cable trunk down the back, clear of the socket
+        p.Add(L([-0.912, 0.2, -0.18], [-0.9, 0.8, 0.18], MachineLook.Base, null)); // side vents
+        p.Add(L([0.9, 0.2, -0.18], [0.912, 0.8, 0.18], MachineLook.Base, null));
+        p.Sock("bottom", [0, 0, 0], "-y");
+        p.Sock("back", [0, 0.75, -0.3], "-z");
+        p.Stats(90, 200, 2, 3.0);
+        var touch = Py.L(
+            D(("action", "planner.lines"), ("at", Py.L(0.01, 0.01, 0.14, 0.08)), ("label", "Lines")),
+            D(("action", "planner.tree"), ("at", Py.L(0.15, 0.01, 0.28, 0.08)), ("label", "Tree")),
+            D(("action", "planner.gaps"), ("at", Py.L(0.29, 0.01, 0.42, 0.08)), ("label", "Gaps")),
+            D(("action", "planner.jobs"), ("at", Py.L(0.43, 0.01, 0.56, 0.08)), ("label", "Jobs")),
+            D(("action", "planner.net"), ("at", Py.L(0.57, 0.01, 0.70, 0.08)), ("label", "Network")),
+            D(("action", "view.up"), ("at", Py.L(0.74, 0.01, 0.86, 0.08)), ("label", "Up")), // (Up and Down scroll this player's own view of a long list)
+            D(("action", "view.down"), ("at", Py.L(0.87, 0.01, 0.99, 0.08)), ("label", "Down")));
+        // (the settings reuse keys of other kinds, since the CfgKey enum is full: PlannerSettings.cs reads them)
+        p.Set(("logic", D(("kind", "plannerconsole"))),
+            ("config", Py.L(
+                D(("key", "limit"), ("label", "Run ahead"), ("group", "Planner"), ("unit", "places"), ("min", 0), ("max", 16), ("step", 1), ("default", 0),
+                    ("tooltip", "0: lean, only what has a booked place is made. 1 to 16: makes ahead into that many rack places, working up the tree from parts already started.")),
+                D(("key", "seconds"), ("label", "Die grouping"), ("group", "Planner"), ("unit", "s"), ("min", 0), ("max", 120), ("step", 1), ("default", 20),
+                    ("tooltip", "How long a job may wait for another on the same die or material, so presses swap dies less. Never past a job needed sooner.")),
+                D(("key", "linePage"), ("label", "Tab"), ("group", "Planner"), ("options", Py.L("Lines", "Build tree", "Gaps", "Jobs", "Network")), ("default", 0), ("hidden", true), ("tooltip", "The tab on its screen.")),
+                Ink)),
+            ("panels", Py.L(D(("source", "planner"), ("at", Py.L(0, 1.49, -0.147)), ("size", Py.L(1.68, 0.94)), ("face", "+z"), ("up", "+y"), ("rows", 16), ("range", 14), ("touch", touch)))));
+        return ("", p);
+    }
+
     private static List<(string, Part)> Controls()
     {
         var code = Py.L(
@@ -561,6 +618,7 @@ public sealed class ControlParts : IPartGenerator
             KeyItem(),
             LineConsole(),
             StationConsole(),
+            PlannerConsole(),
         ];
     }
 

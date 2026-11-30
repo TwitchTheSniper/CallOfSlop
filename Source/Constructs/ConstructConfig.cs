@@ -896,7 +896,8 @@ public static class ConstructConfig
             {
                 CfgKey.Setting => true,
                 CfgKey.Recipe => d.IsAssembler || d.IsLathe || d.IsRefiner || d.IsPanelFormer || d.IsPress, // (a Panel Former: its preset; a press: its Pattern, PressTable.PatternChoices)
-                CfgKey.LinePick or CfgKey.OrderKind or CfgKey.OrderMaterial or CfgKey.LinePage or CfgKey.LineStopAfter => ProductionLines.IsConsole(d),
+                CfgKey.LinePick or CfgKey.OrderKind or CfgKey.OrderMaterial or CfgKey.LineStopAfter => ProductionLines.IsConsole(d),
+                CfgKey.LinePage => ProductionLines.IsConsole(d) || d.Logic == CLogic.PlannerConsole, // (a Planner Console: its screen's tab)
                 CfgKey.TextSize => ConstructPanels.HasText(d),
                 CfgKey.OrderCount => ProductionLines.IsConsole(d) || WorkOrders.TakesOrders(d),
                 CfgKey.DressStyle or CfgKey.DressSalt or CfgKey.DressExtras or (>= CfgKey.FillFuel and <= CfgKey.FillWait) or CfgKey.SubJobs or CfgKey.LineSplit => d.IsBuildStation,
@@ -922,8 +923,8 @@ public static class ConstructConfig
                 CfgKey.Grain => d.ThrustKind == ThrustKind.Solid,
                 CfgKey.Stabilised => d.Logic == CLogic.TurretModule,
                 CfgKey.FuseRange => d.Sight == SightKind.Lead,
-                CfgKey.Mode => d.Logic == CLogic.Delay || d.IsBakeOven, // (a Bake Oven: Bake or Un-bake)
-                CfgKey.Seconds => d.Logic is CLogic.Delay or CLogic.Filter,
+                CfgKey.Mode => d.Logic == CLogic.Delay || d.IsBakeOven || ProductionLines.IsConsole(d), // (a Bake Oven: Bake or Un-bake; a Line Console: its planner Role, PlannerSettings.cs)
+                CfgKey.Seconds => d.Logic is CLogic.Delay or CLogic.Filter or CLogic.PlannerConsole, // (a Planner Console: its Die grouping)
                 CfgKey.Grip => d.Role == PartRole.Panel || d.Walk != WalkKind.None,
                 CfgKey.Height when d.IsBakeOven => true, // (a Bake Oven: its tunnel's clear height over the rollers)
                 CfgKey.Profile or CfgKey.Width or CfgKey.Height or CfgKey.Wall or CfgKey.CutLength => d.IsExtruder && !d.IsPanelFormer || ProductionLines.IsConsole(d), // (a console's: its next bill line)
@@ -956,7 +957,7 @@ public static class ConstructConfig
                 CfgKey.Fill => d.Role == PartRole.FluidTank || d.IsVolumeStore || d.IsBin && d.Role == PartRole.Storage,
                 CfgKey.Material => d.IsVolumeStore || d.IsBin && d.Role == PartRole.Storage, // (a bin's: ConstructStoreVolume.IsFillBin)
                 CfgKey.Hysteresis => d.Logic == CLogic.Compare,
-                CfgKey.Operator => d.Logic is CLogic.Compare or CLogic.MathBlock,
+                CfgKey.Operator => d.Logic is CLogic.Compare or CLogic.MathBlock || d.IsBakeOven, // (a Bake Oven: its planner Role, PlannerSettings.cs)
                 CfgKey.Threshold => d.Logic is CLogic.Compare or CLogic.Speed,
                 CfgKey.Factor => d.Logic == CLogic.Scale,
                 CfgKey.Offset => d.Logic is CLogic.Scale or CLogic.MathBlock,
@@ -981,7 +982,8 @@ public static class ConstructConfig
                 CfgKey.Channel => d.Logic is CLogic.RadioTx or CLogic.RadioRx || d.RemoteReceiver || d.RemoteRange > 0 || d.IsCamera || d.CameraScreen || d.ShellBody || d.ShellRange > 0,
                 CfgKey.Ink => d.Logic is CLogic.Display or CLogic.Instrument or CLogic.Numpad or CLogic.CodeLock || d.Panels.Length > 0,
                 CfgKey.Ramp => d.Logic == CLogic.Display,
-                CfgKey.Limit or CfgKey.Wrap => d.Logic == CLogic.Counter,
+                CfgKey.Limit => d.Logic is CLogic.Counter or CLogic.PlannerConsole, // (a Planner Console: its Run ahead)
+                CfgKey.Wrap => d.Logic == CLogic.Counter,
                 CfgKey.OrbitX or CfgKey.OrbitY or CfgKey.OrbitZ or CfgKey.OrbitDist or CfgKey.ZoomMin or CfgKey.ZoomMax or CfgKey.FollowYaw => d.Role == PartRole.Seat,
                 CfgKey.Colour or CfgKey.Brightness => d.Logic is CLogic.Lamp or CLogic.Toggle, // (a toggle: a design room's light switch, DesignParts.Switches.cs)
                 CfgKey.Blink => d.Logic == CLogic.Lamp,

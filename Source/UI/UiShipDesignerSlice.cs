@@ -7,7 +7,9 @@ using Brutal.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// The Ship Designer's Slice tab (design: the "Ship slicer" Artifact, Sheets 1-3; contract: the project's ship-slicer/CONTRACT.md):
+/// The Planner Console's slicer (design: the "Ship slicer" Artifact, Sheets 1-3; contract: the project's ship-slicer/CONTRACT.md; Sean,
+/// 2026-11-30: slicing moved out of the Ship Designer, which keeps the shape only, into the Planner Console, where the designer opens with
+/// this tab alone: <see cref="ShipDesignerPlanner"/>, and the slice is kept per works, <see cref="SliceStore"/>):
 /// the skin cut into Hull Section pieces. Bands run one way (horizontal strakes or vertical rings) at a band size the player sets; hand
 /// cuts are added, dragged and taken off on the hull. Everything here reads the model's <c>scene.slices</c> and sends its slice
 /// commands (setSlice, addCut, moveCut, delCut, resetCuts) through the session; the pieces are drawn coloured on the hull from their
@@ -182,7 +184,7 @@ public sealed partial class Ui
             ImGui.SameLine();
             ImGuiSafe.TextColored(SdBad, $"{tooBig} too big");
         }
-        var canSend = count > 0 && tooBig == 0 && ShipDesignerInMatch;
+        var canSend = count > 0 && tooBig == 0 && ShipDesignerPlanner != null; // (Sean, 2026-11-30: pieces are sent from a Planner Console's slicer only)
         ImGui.PushStyleColor(ImGuiCol.Button, canSend ? SdOn : SdOff);
         if (!canSend)
             ImGui.BeginDisabled();
@@ -191,9 +193,9 @@ public sealed partial class Ui
             ImGui.EndDisabled();
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGuiSafe.SetTooltip(!ShipDesignerInMatch ? "Open the designer at a Ship Designer Console in a world to send the pieces to the works"
+            ImGuiSafe.SetTooltip(ShipDesignerPlanner == null ? "Slice and send at a Planner Console: it sends the pieces to its works"
                 : tooBig > 0 ? "A red piece is too big for every machine: cut it, or pick a bigger largest piece"
-                : count == 0 ? "Nothing to send" : "The nearest Building Station builds the ship from these pieces, keel first, bow to stern");
+                : count == 0 ? "Nothing to send" : "The works' final assembly station builds the ship from these pieces, keel first, bow to stern");
         if (send && canSend)
             SliceSend();
     }
@@ -227,6 +229,7 @@ public sealed partial class Ui
     /// <summary>"Send pieces to works": the design (with its slices) for Program to hand to the works.</summary>
     private void SliceSend()
     {
+        KeepPlannerSlice(); // (what was sent is the works' slice: SliceStore)
         var json = _sd!.Save();
         ShipDesignerSendPieces = json;
         ShipDesignerPiecesSent?.Invoke(json);
