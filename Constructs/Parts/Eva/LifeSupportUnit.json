@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Life Support Unit",
-  "description": "Keeps a ship's air: aboard while it works and oxygen is left, anyone breathes without a suit, and suits refill. Everyone aboard uses it up, crew and prisoners too. Holds 40 kg of air (about 13 person-hours, or a small room refilled once); Oxygen Tanks add more. Refills vented rooms that are sealed again. Refills its tanks in a planet's air. F reads it.",
+  "description": "Keeps a ship's air: aboard while it works and oxygen is left, anyone breathes without a suit, and suits refill. Everyone aboard uses it up, crew and prisoners too. Holds 40 kg of air (about 13 person-hours, or a small room refilled once); Oxygen Tanks add more. Refills vented rooms that are sealed again. Refills its tanks in a planet's air. F reads it. A Service Shell goes in through the yellow hatch on its foot to clean or replace its filters: looked after, it uses less air and refills faster for a while.",
   "group": "Flight",
   "section": "Pilot gear",
   "role": "frame",
@@ -73,6 +73,51 @@
       "color": "#2c3034",
       "detail": true,
       "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.07,
+        0.06,
+        -0.1615
+      ],
+      "max": [
+        0.07,
+        0.18,
+        -0.1455
+      ],
+      "color": "#d8a628",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        0.035,
+        0.11,
+        -0.1675
+      ],
+      "max": [
+        0.055,
+        0.13,
+        -0.1515
+      ],
+      "color": "#2a2c2f",
+      "detail": true,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.06,
+        0.1585,
+        -0.1665
+      ],
+      "max": [
+        0.02,
+        0.1745,
+        -0.1505
+      ],
+      "color": "#2a2c2f",
+      "detail": true,
+      "finish": "steel"
     },
     {
       "min": [

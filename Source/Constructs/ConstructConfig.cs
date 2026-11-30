@@ -585,6 +585,7 @@ public static class ConstructConfig
         if (d.Door != null)
             ConstructDoors.AddSettings(d, list);
         ShellWear.AddSettings(d, list); // (a Robot Shell's wear, hidden; a shell pod's docked shell's too)
+        ServiceTable.AddSettings(d, list); // (a machine with a service hatch: its Tune, hidden)
         ConstructShellPod.AddSettings(d, list); // (what a shell pod holds, hidden)
         ModuleSockets.AddSettings(d, list); // (a Module Socket's kind, style and room; a Module Plug's primary tag)
         ToolRacks.AddSettings(d, list); // (a Tool Rack's tools out, hidden)
@@ -927,6 +928,7 @@ public static class ConstructConfig
                 CfgKey.Height when d.IsBakeOven => true, // (a Bake Oven: its tunnel's clear height over the rollers)
                 CfgKey.Profile or CfgKey.Width or CfgKey.Height or CfgKey.Wall or CfgKey.CutLength => d.IsExtruder && !d.IsPanelFormer || ProductionLines.IsConsole(d), // (a console's: its next bill line)
                 CfgKey.MaskA or CfgKey.MaskB or CfgKey.MaskC or CfgKey.MaskD => d.IsExtruder && !d.IsPanelFormer,
+                CfgKey.ShellWear0 or CfgKey.ShellWear1 when ServiceTable.Serviced(d) => true, // (a machine with a service hatch keeps its slots' Tune in these: ServiceTable.cs)
                 (>= CfgKey.ShellWear0 and <= CfgKey.ShellWear3) or CfgKey.ShellDamage or (>= CfgKey.ShellKit0 and <= CfgKey.ShellKit2) => d.ShellBody || d.ShellPod != null, // (a pod keeps its docked shell's: ConstructShellPod.cs)
                 >= CfgKey.PodShell and <= CfgKey.PodTag => d.ShellPod != null,
                 >= CfgKey.ModKind and <= CfgKey.ModKeyed => d.ModPart == ModPart.Socket,

@@ -130,6 +130,8 @@ public static class ShipGravity
         s.RideFeltOn = false;
         if (s.RideUp == Vector3.Zero || s.RideBody != c.Id)
             return;
+        if (ServiceTable.LevelBody(c) != null)
+            return; // (a machine's service level: its deck's own 1 g, whatever the world's rule, GameService.cs)
         var body = c.CarriedBy != 0 && ConstructRide.Bodies?.Get(c.CarriedBy) is { } carrier ? carrier : c; // (in a docked craft: the carrier's motion)
         var deck = Mode == ShipGravityMode.Deck;
         if (!deck && !Active(body))

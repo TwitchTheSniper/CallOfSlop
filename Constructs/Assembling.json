@@ -2101,6 +2101,9 @@
     {"output": "Heavy Power Terminal", "materials": {"steel": 36, "copper": 60}, "parts": {"Circuit Board": 8}, "seconds": 7.4, "techTier": 3},
     {"output": "Station Console", "materials": {"steel": 8, "copper": 13}, "parts": {"Circuit Board": 1}, "seconds": 3.2, "techTier": 3},
     {"output": "Bake Oven XL", "materials": {"steel": 1800, "copper": 240, "rubber": 120}, "parts": {"Circuit Board": 4, "Wiring Loom": 4}, "seconds": 300, "techTier": 3},
-    {"output": "Ship Designer Console", "materials": {"steel": 8, "copper": 13}, "parts": {"Circuit Board": 1}, "seconds": 3.2, "techTier": 3}
+    {"output": "Ship Designer Console", "materials": {"steel": 8, "copper": 13}, "parts": {"Circuit Board": 1}, "seconds": 3.2, "techTier": 3},
+    {"output": "Service Shell", "materials": {"steel": 3, "copper": 2, "rubber": 1}, "parts": {"Circuit Board": 1}, "seconds": 10, "techTier": 2},
+    {"output": "Micro Shell Pod", "materials": {"steel": 2, "copper": 1}, "parts": {"Circuit Board": 1}, "seconds": 6},
+    {"output": "Micro Flush Shell Pod", "materials": {"steel": 2, "copper": 1}, "parts": {"Circuit Board": 1}, "seconds": 6}
   ]
 }

@@ -1,0 +1,43 @@
+{
+  // Machine service hatches (docs/sandbox/design/service-hatches.md; Sean, 2026-11-29; Source/Constructs/ServiceTable.cs, the game's
+  // side Source/Game/GameService.cs). A machine with a hatch takes a Service Shell (a frame whose "jobs" have "service") in through it:
+  // the level stands away from the world while anyone is inside, and the tasks there raise the machine's Tune (0 to 100 a slot, kept in
+  // the machine's hidden settings). Tune only ever adds: at 0 the machine is exactly as it always was, and every boost fades back to
+  // that as grime builds with use. Nothing may read Tune to make a machine worse.
+  "format": "call-of-slop-service/1",
+  // A level: its part (the part kit's service_kit; its numbers and these go together), where a shell comes in (its feet, facing a yaw in
+  // degrees, 0 towards -z), and boxes in the part's frame: "exit" (in it, the shell goes back out of the hatch), "updraft" (a draught:
+  // "value" is the speed it lifts a shell at, m/s, whatever the deck's pull), "wash" (back to the entry, with a little wear) and "hot"
+  // (shell plating wear, "value" a second). "slots" are where the component's parts stand (their feet), in slot order.
+  "levels": [
+    {
+      "name": "Scrubber Stack", "part": "Scrubber Stack",
+      "entry": [1.3, 0.14, 0], "facing": -90,
+      "exit": [ { "min": [1.6, 0.1, -0.3], "max": [1.8, 0.6, 0.3] } ],
+      "updraft": [
+        { "min": [-1.53, 0.13, -0.3], "max": [-0.92, 1.45, 0.3], "value": 1.5 },
+        { "min": [1.0, 1.14, -0.3], "max": [1.2, 2.15, 0.3], "value": 1.5 }
+      ],
+      "wash": [ { "min": [-0.75, -0.1, -0.3], "max": [1.05, 0.11, 0.3] } ],
+      "hot": [ { "min": [1.2, 1.14, -0.08], "max": [1.34, 1.81, 0.08], "value": 4 } ],
+      "slotPart": "Filter Cassette",
+      "slots": [ [-0.22, 1.9, 0.15], [0.13, 1.9, 0.15], [0.48, 1.9, 0.15] ]
+    }
+  ],
+  // A machine: its part, its hatch (a point in the part's frame, a shell's eye within "reach" m of it may go in), its level, how fast it
+  // clogs ("grime": person-hours of breathing from 100 to 0 Tune), its tasks on a slot ("clean" and "replace": seconds, the Tune they
+  // leave, and what a replace uses from the shell's pack) and its boosts (a stat and what it is times at 100 Tune; between, in line).
+  "machines": [
+    {
+      "part": "Life Support Unit", "hatch": [0, 0.12, -0.16], "reach": 0.45, "level": "Scrubber Stack",
+      "grime": 40,
+      "clean": { "seconds": 4, "to": 80 },
+      "replace": { "seconds": 2, "to": 100, "uses": "Filter Cassette" },
+      "boosts": [
+        { "stat": "air.perPerson", "atFull": 0.8 },
+        { "stat": "air.tankRefill", "atFull": 1.25 },
+        { "stat": "air.suitCost", "atFull": 0.67 }
+      ]
+    }
+  ]
+}
