@@ -116,6 +116,8 @@ public sealed partial class Game
     {
         if (_zBlockGrid.Count == 0 || s.MantleTicks > 0 || IsDowned(p))
             return;
+        if (s.RideBody != 0)
+            return; // (riding a construct's frame: its own placing holds them, and the zombies are held off them instead, ZBlockZombie)
         var feet = s.Position;
         var h = World.HeightOf(s.Stance);
         Span<int> near = stackalloc int[ZBlockQueryMax];
