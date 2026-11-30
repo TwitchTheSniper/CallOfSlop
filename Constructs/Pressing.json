@@ -766,6 +766,16 @@
      "blanks": [
       "solid"
      ]
+    },
+    {
+     "id": "turretfloor",
+     "like": "Turret Floor S",
+     "label": "turret floor",
+     "preset": "solid 80x30x80 steel",
+     "auto": false,
+     "blanks": [
+      "solid"
+     ]
     }
    ]
   },
@@ -1067,6 +1077,16 @@
      "auto": false,
      "blanks": [
       "solid"
+     ]
+    },
+    {
+     "id": "turrettrunk",
+     "like": "Turret Trunk S",
+     "label": "turret trunk",
+     "preset": "hollow 30x30x50 steel",
+     "auto": false,
+     "blanks": [
+      "hollow"
      ]
     },
     {
@@ -10243,6 +10263,18 @@
    "blank": "solid 100x100x95 steel"
   },
   {
+   "part": "Turret Floor S",
+   "die": "bracket",
+   "pattern": "turretfloor",
+   "blank": "solid 80x30x80 steel"
+  },
+  {
+   "part": "Turret Trunk S",
+   "die": "housing",
+   "pattern": "turrettrunk",
+   "blank": "hollow 30x30x50 steel"
+  },
+  {
    "part": "Reaction Chamber XS",
    "die": "housing",
    "pattern": "reactionchamber",
@@ -11153,6 +11185,30 @@
    "die": "actuator",
    "pattern": "turretring",
    "blank": "solid 240x240x200 steel"
+  },
+  {
+   "part": "Turret Floor M",
+   "die": "bracket",
+   "pattern": "turretfloor",
+   "blank": "solid 130x40x130 steel"
+  },
+  {
+   "part": "Turret Floor L",
+   "die": "bracket",
+   "pattern": "turretfloor",
+   "blank": "solid 195x50x195 steel"
+  },
+  {
+   "part": "Turret Trunk M",
+   "die": "housing",
+   "pattern": "turrettrunk",
+   "blank": "hollow 40x45x80 steel"
+  },
+  {
+   "part": "Turret Trunk L",
+   "die": "housing",
+   "pattern": "turrettrunk",
+   "blank": "hollow 60x60x120 steel"
   },
   {
    "part": "Bearing",

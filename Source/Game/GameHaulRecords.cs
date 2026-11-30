@@ -33,6 +33,7 @@ public sealed partial class Game
     private sealed class HoldStore
     {
         public int Part;
+        public string Name = ""; // its part's name (markets version 6): a hold finds its store again by it when the blueprint's steps have moved (a Zero Day's turrets gaining trunks)
         public byte Material;
         public int Amount;
         public ushort[]? Slot;
@@ -264,7 +265,7 @@ public sealed partial class Game
                     slots++;
             if (st.Amount <= 0 && st.KindN == 0 && slots == 0)
                 continue;
-            var h = new HoldStore { Part = i, Material = st.Amount > 0 ? st.Material : (byte)0, Amount = Math.Max(0, st.Amount) };
+            var h = new HoldStore { Part = i, Name = c.DefOf(i).Name, Material = st.Amount > 0 ? st.Material : (byte)0, Amount = Math.Max(0, st.Amount) };
             if (slots > 0)
             {
                 (h.Slot, h.SlotN, h.SlotRot) = (new ushort[st.SlotCount], new byte[st.SlotCount], new byte[st.SlotCount]);
@@ -287,17 +288,30 @@ public sealed partial class Game
     /// </summary>
     private void HoldWrite(ConstructWorld w, Construct c, List<HoldStore> from)
     {
+        // Each hold's store: its part, or (its blueprint's steps moved since it was saved) the nearest unused part of its name. A hold
+        // saved before names (version 5) is trusted only while every one of them still lands on a store: else the ship keeps its
+        // blueprint's own stores, with a log line, rather than pour ammo into the wrong one.
+        Span<int> at = from.Count <= 64 ? stackalloc int[from.Count] : new int[from.Count];
+        for (var k = 0; k < from.Count; k++)
+            at[k] = HoldPart(c, from[k], at[..k]);
+        for (var k = 0; k < from.Count; k++)
+            if (from[k].Name.Length == 0 && (at[k] < 0 || w.StoreOf(c, at[k]) == null))
+            {
+                Log($"[haul] {c.Id}: its record's holds (saved before they named their parts) don't fit its blueprint now: it keeps its own stores");
+                return;
+            }
         for (var i = 0; i < c.PartCount; i++)
             if (w.StoreOf(c, i) is { } st && (st.Amount > 0 || st.KindN > 0 || HasSlots(st)))
             {
                 ClearStore(st);
                 w.ChangedForTool(st);
             }
-        foreach (var h in from)
+        for (var hk = 0; hk < from.Count; hk++)
         {
-            if (w.StoreOf(c, h.Part) is not { } st)
+            var h = from[hk];
+            if (at[hk] < 0 || w.StoreOf(c, at[hk]) is not { } st)
             {
-                Log($"[haul] {c.Id}: its record's hold at part {h.Part} has no store there: what it held is lost");
+                Log($"[haul] {c.Id}: its record's hold at part {h.Part}{(h.Name.Length > 0 ? $" ({h.Name})" : "")} has no store there: what it held is lost");
                 continue;
             }
             if (h.Amount > 0 && h.Material != 0)
@@ -328,6 +342,18 @@ public sealed partial class Game
                 st.AddKind(st.KindDef![k], -st.KindCount![k]);
             (st.Material, st.Amount) = (0, 0);
         }
+    }
+
+    /// <summary>The part a hold goes back into: its own part when that has its name (or it names none), else the unused part of that name nearest it; -1: none.</summary>
+    private static int HoldPart(Construct c, HoldStore h, ReadOnlySpan<int> used)
+    {
+        if (h.Name.Length == 0 || (uint)h.Part < (uint)c.PartCount && c.DefOf(h.Part).Name == h.Name && used.IndexOf(h.Part) < 0)
+            return (uint)h.Part < (uint)c.PartCount || h.Name.Length > 0 ? h.Part : -1;
+        int best = -1, far = int.MaxValue;
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.DefOf(i).Name == h.Name && used.IndexOf(i) < 0 && Math.Abs(i - h.Part) < far)
+                (best, far) = (i, Math.Abs(i - h.Part));
+        return best;
     }
 
     /// <summary>Units of bulk in a manifest.</summary>
@@ -736,7 +762,7 @@ public sealed partial class Game
                 .I64(since).I64(r.Depart).I64(due).F32(fuel).I32(escorts).I64(r.EscortNext).I32(hold.Count);
             foreach (var s in hold)
             {
-                w.I32(s.Part).Str(s.Amount > 0 ? RecyclingTable.Current.NameOf(s.Material) : "").I32(s.Amount);
+                w.I32(s.Part).Str(s.Name).Str(s.Amount > 0 ? RecyclingTable.Current.NameOf(s.Material) : "").I32(s.Amount);
                 var slots = s.Slot?.Length ?? 0;
                 w.U8((byte)slots);
                 for (var k = 0; k < slots; k++)
@@ -776,6 +802,8 @@ public sealed partial class Game
             for (var k = 0; k < holds; k++)
             {
                 var hs = new HoldStore { Part = s.I32() };
+                if (v >= 6)
+                    hs.Name = s.Str(); // (version 6: its part's name)
                 var mat = s.Str();
                 var amount = s.I32();
                 if (amount > 0 && RecyclingTable.Current.IdOf(mat) is var m and not 0)

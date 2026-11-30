@@ -1834,26 +1834,26 @@
       "by": "base"
     },
     {
-      "part": "Motor Hinge",
+      "part": "Turret Floor S",
       "on": 272,
       "socket": "top",
       "by": "base"
     },
     {
-      "part": "Zero Day PDC",
+      "part": "Turret Trunk S",
       "on": 273,
-      "socket": "leaf",
-      "by": "bottom"
+      "socket": "under",
+      "by": "top"
     },
     {
-      "part": "Turret Ring S",
-      "on": 269,
-      "socket": "top",
-      "by": "base"
+      "part": "Turret Trunk S",
+      "on": 274,
+      "socket": "bottom",
+      "by": "top"
     },
     {
       "part": "Motor Hinge",
-      "on": 275,
+      "on": 273,
       "socket": "top",
       "by": "base"
     },
@@ -1865,19 +1865,73 @@
     },
     {
       "part": "Turret Ring S",
-      "on": 270,
+      "on": 269,
       "socket": "top",
       "by": "base"
     },
     {
-      "part": "Motor Hinge",
+      "part": "Turret Floor S",
       "on": 278,
       "socket": "top",
       "by": "base"
     },
     {
-      "part": "Zero Day PDC",
+      "part": "Turret Trunk S",
       "on": 279,
+      "socket": "under",
+      "by": "top"
+    },
+    {
+      "part": "Turret Trunk S",
+      "on": 280,
+      "socket": "bottom",
+      "by": "top"
+    },
+    {
+      "part": "Motor Hinge",
+      "on": 279,
+      "socket": "top",
+      "by": "base"
+    },
+    {
+      "part": "Zero Day PDC",
+      "on": 282,
+      "socket": "leaf",
+      "by": "bottom"
+    },
+    {
+      "part": "Turret Ring S",
+      "on": 270,
+      "socket": "top",
+      "by": "base"
+    },
+    {
+      "part": "Turret Floor S",
+      "on": 284,
+      "socket": "top",
+      "by": "base"
+    },
+    {
+      "part": "Turret Trunk S",
+      "on": 285,
+      "socket": "under",
+      "by": "top"
+    },
+    {
+      "part": "Turret Trunk S",
+      "on": 286,
+      "socket": "bottom",
+      "by": "top"
+    },
+    {
+      "part": "Motor Hinge",
+      "on": 285,
+      "socket": "top",
+      "by": "base"
+    },
+    {
+      "part": "Zero Day PDC",
+      "on": 288,
       "socket": "leaf",
       "by": "bottom"
     },
@@ -1888,14 +1942,32 @@
       "by": "base"
     },
     {
+      "part": "Turret Floor S",
+      "on": 290,
+      "socket": "top",
+      "by": "base"
+    },
+    {
+      "part": "Turret Trunk S",
+      "on": 291,
+      "socket": "under",
+      "by": "top"
+    },
+    {
+      "part": "Turret Trunk S",
+      "on": 292,
+      "socket": "bottom",
+      "by": "top"
+    },
+    {
       "part": "Motor Hinge",
-      "on": 281,
+      "on": 291,
       "socket": "top",
       "by": "base"
     },
     {
       "part": "Zero Day PDC",
-      "on": 282,
+      "on": 294,
       "socket": "leaf",
       "by": "bottom"
     },
@@ -1977,13 +2049,13 @@
     },
     {
       "part": "Turret Module",
-      "on": 288,
+      "on": 300,
       "socket": "module",
       "by": "-x"
     },
     {
       "part": "Input Reader",
-      "on": 290,
+      "on": 302,
       "socket": "+x",
       "by": "-x",
       "config": {
@@ -2004,13 +2076,13 @@
     },
     {
       "part": "Turret Module",
-      "on": 292,
+      "on": 304,
       "socket": "module",
       "by": "-x"
     },
     {
       "part": "Input Reader",
-      "on": 294,
+      "on": 306,
       "socket": "+x",
       "by": "-x",
       "config": {
@@ -2055,19 +2127,37 @@
     },
     {
       "part": "Turret Ring S",
-      "on": 301,
+      "on": 313,
       "socket": "top",
       "by": "base"
     },
     {
+      "part": "Turret Floor S",
+      "on": 314,
+      "socket": "top",
+      "by": "base"
+    },
+    {
+      "part": "Turret Trunk S",
+      "on": 315,
+      "socket": "under",
+      "by": "top"
+    },
+    {
+      "part": "Turret Trunk S",
+      "on": 316,
+      "socket": "bottom",
+      "by": "top"
+    },
+    {
       "part": "Motor Hinge",
-      "on": 302,
+      "on": 315,
       "socket": "top",
       "by": "base"
     },
     {
       "part": "Zero Day Autocannon",
-      "on": 303,
+      "on": 318,
       "socket": "leaf",
       "by": "bottom"
     },
@@ -2101,7 +2191,7 @@
     },
     {
       "part": "Turret Module",
-      "on": 306,
+      "on": 321,
       "socket": "module",
       "by": "-x"
     },
@@ -2113,19 +2203,37 @@
     },
     {
       "part": "Turret Ring S",
-      "on": 309,
+      "on": 324,
       "socket": "top",
       "by": "base"
     },
     {
+      "part": "Turret Floor S",
+      "on": 325,
+      "socket": "top",
+      "by": "base"
+    },
+    {
+      "part": "Turret Trunk S",
+      "on": 326,
+      "socket": "under",
+      "by": "top"
+    },
+    {
+      "part": "Turret Trunk S",
+      "on": 327,
+      "socket": "bottom",
+      "by": "top"
+    },
+    {
       "part": "Motor Hinge",
-      "on": 310,
+      "on": 326,
       "socket": "top",
       "by": "base"
     },
     {
       "part": "Zero Day Autocannon",
-      "on": 311,
+      "on": 329,
       "socket": "leaf",
       "by": "bottom"
     },
@@ -2159,7 +2267,7 @@
     },
     {
       "part": "Turret Module",
-      "on": 314,
+      "on": 332,
       "socket": "module",
       "by": "-x"
     },
@@ -2233,7 +2341,7 @@
     },
     {
       "part": "Ammo Box",
-      "on": 324,
+      "on": 342,
       "socket": "ammo",
       "by": "bottom"
     },
@@ -2281,37 +2389,37 @@
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 332,
+      "on": 350,
       "socket": "lug0",
       "by": "lug"
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 332,
+      "on": 350,
       "socket": "lug1",
       "by": "lug"
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 332,
+      "on": 350,
       "socket": "lug2",
       "by": "lug"
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 332,
+      "on": 350,
       "socket": "lug3",
       "by": "lug"
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 332,
+      "on": 350,
       "socket": "lug4",
       "by": "lug"
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 332,
+      "on": 350,
       "socket": "lug5",
       "by": "lug"
     },
@@ -2323,37 +2431,37 @@
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 339,
+      "on": 357,
       "socket": "lug0",
       "by": "lug"
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 339,
+      "on": 357,
       "socket": "lug1",
       "by": "lug"
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 339,
+      "on": 357,
       "socket": "lug2",
       "by": "lug"
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 339,
+      "on": 357,
       "socket": "lug3",
       "by": "lug"
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 339,
+      "on": 357,
       "socket": "lug4",
       "by": "lug"
     },
     {
       "part": "Ordnance:M50:Radar Seeker+Impact Fuse+Warhead HE*2+Reaction Jets+Solid Motor",
-      "on": 339,
+      "on": 357,
       "socket": "lug5",
       "by": "lug"
     }
@@ -2460,72 +2568,72 @@
       266
     ],
     [
-      289,
-      290
+      301,
+      302
     ],
     [
-      290,
-      274
-    ],
-    [
-      290,
+      302,
       277
     ],
     [
-      289,
-      291
-    ],
-    [
-      293,
-      294
-    ],
-    [
-      294,
-      280
-    ],
-    [
-      294,
+      302,
       283
     ],
     [
-      293,
+      301,
+      303
+    ],
+    [
+      305,
+      306
+    ],
+    [
+      306,
+      289
+    ],
+    [
+      306,
       295
     ],
     [
-      291,
-      296
+      305,
+      307
     ],
     [
-      291,
-      297
-    ],
-    [
-      295,
-      298
-    ],
-    [
-      298,
-      299
-    ],
-    [
-      298,
-      300
-    ],
-    [
-      307,
+      303,
       308
     ],
     [
-      308,
-      304
+      303,
+      309
     ],
     [
-      315,
-      316
+      307,
+      310
     ],
     [
-      316,
+      310,
+      311
+    ],
+    [
+      310,
       312
+    ],
+    [
+      322,
+      323
+    ],
+    [
+      323,
+      319
+    ],
+    [
+      333,
+      334
+    ],
+    [
+      334,
+      330
     ],
     [
       209,
@@ -2533,57 +2641,57 @@
     ],
     [
       212,
-      324
+      342
     ],
     [
       232,
-      326
+      344
     ],
     [
       232,
-      327
+      345
     ],
     [
       232,
-      328
+      346
     ],
     [
       232,
-      329
+      347
     ],
     [
-      330,
-      331
+      348,
+      349
     ],
     [
       154,
-      332
+      350
     ],
     [
-      296,
-      332
+      308,
+      350
     ],
     [
-      299,
-      332
+      311,
+      350
     ],
     [
       155,
-      339
+      357
     ],
     [
-      297,
-      339
+      309,
+      357
     ],
     [
-      300,
-      339
+      312,
+      357
     ]
   ],
   "links": [
     {
       "type": "feed",
-      "from": 284,
+      "from": 296,
       "to": 272,
       "fromPort": "Ammo out",
       "toPort": "Ammo in",
@@ -2608,37 +2716,37 @@
     },
     {
       "type": "feed",
-      "from": 285,
-      "to": 275,
-      "fromPort": "Ammo out",
-      "toPort": "Ammo in",
-      "nodes": [
-        [
-          9.67,
-          3.93,
-          15.38
-        ],
-        [
-          13.14,
-          3.93,
-          15.38
-        ],
-        [
-          13.44,
-          3.475,
-          15.38
-        ]
-      ],
-      "laid": true
-    },
-    {
-      "type": "feed",
-      "from": 286,
+      "from": 297,
       "to": 278,
       "fromPort": "Ammo out",
       "toPort": "Ammo in",
       "nodes": [
         [
+          9.67,
+          3.93,
+          15.38
+        ],
+        [
+          13.14,
+          3.93,
+          15.38
+        ],
+        [
+          13.44,
+          3.475,
+          15.38
+        ]
+      ],
+      "laid": true
+    },
+    {
+      "type": "feed",
+      "from": 298,
+      "to": 284,
+      "fromPort": "Ammo out",
+      "toPort": "Ammo in",
+      "nodes": [
+        [
           3.08,
           3.93,
           37.38
@@ -2658,8 +2766,8 @@
     },
     {
       "type": "feed",
-      "from": 287,
-      "to": 281,
+      "from": 299,
+      "to": 290,
       "fromPort": "Ammo out",
       "toPort": "Ammo in",
       "nodes": [
@@ -2683,8 +2791,8 @@
     },
     {
       "type": "feed",
-      "from": 305,
-      "to": 302,
+      "from": 320,
+      "to": 314,
       "fromPort": "Ammo out",
       "toPort": "Ammo in",
       "nodes": [
@@ -2713,8 +2821,8 @@
     },
     {
       "type": "feed",
-      "from": 313,
-      "to": 310,
+      "from": 331,
+      "to": 325,
       "fromPort": "Ammo out",
       "toPort": "Ammo in",
       "nodes": [

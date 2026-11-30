@@ -88,6 +88,9 @@ public sealed partial class PressParts
         ("housing", "exchanger", "Coolant Exchanger L", "coolant exchanger", "hollow 230x220x115 steel", ["hollow"]),
         ("housing", "capacitor", "Capacitor Bank S", "capacitor bank", "solid 80x110x70 steel", ["solid"]),
         ("actuator", "turretring", "Turret Ring S", "turret ring", "solid 100x100x95 steel", ["solid"]),
+        // (weapon assemblies phase 3: a turret's turning floor, and its trunk's flat box section a segment deep)
+        ("bracket", "turretfloor", "Turret Floor S", "turret floor", "solid 80x30x80 steel", ["solid"]),
+        ("housing", "turrettrunk", "Turret Trunk S", "turret trunk", "hollow 30x30x50 steel", ["hollow"]),
         // Engine trains (Sean, 2026-11-24, "Ship engines with interior parts"): the minimum viable engine's three pieces, each a pressed housing
         // at any length and diameter (EngineTrainPattern: what it serves scales with the blank, so these are not presets-only).
         ("housing", "reactionchamber", "Reaction Chamber XS", "reaction chamber", "hollow 70x70x110 steel", ["hollow"]),
@@ -269,6 +272,10 @@ public sealed partial class PressParts
         ("Capacitor Bank L", "housing", "capacitor", "solid 200x230x150 steel"),
         ("Turret Ring M", "actuator", "turretring", "solid 160x160x140 steel"),
         ("Turret Ring L", "actuator", "turretring", "solid 240x240x200 steel"),
+        ("Turret Floor M", "bracket", "turretfloor", "solid 130x40x130 steel"),
+        ("Turret Floor L", "bracket", "turretfloor", "solid 195x50x195 steel"),
+        ("Turret Trunk M", "housing", "turrettrunk", "hollow 40x45x80 steel"),
+        ("Turret Trunk L", "housing", "turrettrunk", "hollow 60x60x120 steel"),
     ];
 
     /// <summary>A die's new kinds as patterns, to append to its list (a kit, numbers and a like body as the die's own patterns take).</summary>
