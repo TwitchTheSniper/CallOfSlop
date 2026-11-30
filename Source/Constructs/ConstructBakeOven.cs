@@ -341,7 +341,7 @@ public static partial class ConstructBakeOven
     /// </summary>
     private static void ReleaseSkin(ConstructWorld world, Construct b)
     {
-        if (b.PartCount == 1 && b.Frozen && b.Anchored && b.HeldBy == 0 && BakeKits.IsSkin(b.DefOf(0)))
+        if (b.Frozen && b.Anchored && b.HeldBy == 0 && BakeKits.IsSkinKit(b))
             ConstructEdits.Unfreeze(world, b);
     }
 

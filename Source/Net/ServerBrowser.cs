@@ -893,7 +893,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 517: the lap (fuel and power on designs, DesignParts.Power.cs): a design's fuel tanks, reactors and battery banks are working parts and
     //      its drives burn fuel, so its elements differ from 516's; FactionOp.StationRefuel (u16 ship) and StationBuyShip (u16 ship, u8 offer: a station's shipyard, GameShipyard.cs) at the end of FactionOp.
     // 518: FactionOp.StationBuy carries a u32 amount after its good (the station card's amount picker; 0: as much as fits).
-    public const ushort ProtocolVersion = 518;
+    // 519: CActKind.PlanBlueprint (u16 body, u16 part, u8 own, str name, [u32 bytes, JSON]): a Planner Console builds any blueprint; a sliced
+    //      design's skin pieces are dressed baked parts (their designs in "bakedDesigns", an oven takes them as sub-kits).
+    public const ushort ProtocolVersion = 519;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

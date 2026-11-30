@@ -211,7 +211,8 @@ buttons), nothing written to `shipdesign.json`, and Send sends the pieces from t
 shuts or sends. A slice still in an older design file is ignored by the slicer. Production.md "The Planner Console" has the rest.
 
 A design's skin cut into production pieces: plain Hull Sections (`HullLoft.Section.cs`) the works make (sheet, Panel Former, dress,
-Bake Oven) and a Building Station fits back where they sat. Design page with drawings: https://claude.ai/artifact/PhSEGdPJN19KGxzULiiQoG;
+Bake Oven) and a Building Station fits back where they sat (since 2026-11-30 each skin is sent dressed, a baked part a line's station
+builds and an oven bakes: production.md "Skin bakes"). Design page with drawings: https://claude.ai/artifact/PhSEGdPJN19KGxzULiiQoG;
 the three threads' contract: `/mnt/project-files/ship-slicer/CONTRACT.md` (project files). The model is `DesignSlice.cs`:
 
 - Settings in the design file's `"slice"` (written only when not the default, and left out of a spawned ship's hash by `DesignParts.Canon`

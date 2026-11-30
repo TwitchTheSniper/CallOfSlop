@@ -122,6 +122,7 @@ public enum CActKind : byte
     SpawnDesign, // u32 bytes, a ship design's JSON: Creative's Designs tab spawns it, inside SpawnPrepare (protocol 471; GameSandboxDesigns.cs)
     DockDesign, // u16 station body, u16 station part, u16 ship body, u32 bytes, the edited design's JSON: rebuild the docked ship as it (protocol 472; GameSandboxDock.cs)
     SlicePieces, // u16 body, u16 part (a Planner Console, 2026-11-30), u32 bytes, a sliced design's blueprint: kept and started at the nearest Building Station (protocol 496; GameSandboxSlice.cs)
+    PlanBlueprint, // u16 body, u16 part (a Planner Console), u8 own, str name, [u32 bytes, the own blueprint's JSON]: built at the console's final assembly station (protocol 519; GameSandboxPlanBlueprint.cs)
 }
 
 /// <summary>
@@ -1516,6 +1517,8 @@ public sealed partial class Game
                 return SandboxDockAct(p, ref r); // (a ship rebuilt at a Ship Docking Station: GameSandboxDock.cs)
             case CActKind.SlicePieces:
                 return SandboxSlicePiecesAct(p, ref r); // (a sliced design sent to the works: GameSandboxSlice.cs)
+            case CActKind.PlanBlueprint:
+                return SandboxPlanBlueprintAct(p, ref r); // (a blueprint sent to the works from a Planner Console: GameSandboxPlanBlueprint.cs)
             case CActKind.SpawnPlace:
             {
                 var token = r.U16();

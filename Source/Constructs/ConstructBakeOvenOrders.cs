@@ -59,7 +59,7 @@ public static partial class ConstructBakeOven
         if ((BakeKits.ByRule(made) || o.IsSub || o.IsSkin) && !BedFits(c, asm, BakeKits.BakeSize(made), upright: o.IsSkin))
             return !say ? No : $"the {made.Name} kit ({BedLacks(c, asm, BakeKits.BakeSize(made))}) fits no way in this oven's tunnel";
         // A one-piece bake (Sean, 2026-11-28: "Yes, skip the station"): an Extruder whose pieces reach the bed makes its piece, no station.
-        if (o.IsSub && BakeKits.SubOf(made) is { } sk && SizeClass(c, part) > sk.Oven)
+        if (o.IsSub && BakeKits.SubOf(made) is { AnyOven: false } sk && SizeClass(c, part) > sk.Oven)
             return !say ? No : $"a sub-assembly bakes on the smallest oven that holds it ({MakerRoutes.OvenName(sk.Oven)}), never a bigger one (the split kit that wants it waits on that)";
         if (!o.IsSub && BakeKits.OnePiece(made) && DirectExtruder(world, c, part, BakeKits.KitOf(made)![0].Key) >= 0)
             return null;
@@ -794,7 +794,7 @@ public static partial class ConstructBakeOven
         string? standing = null;
         // A lone hull skin (a skin bake's kit) may have tipped on its curved face on the way (a bow band on the run, 2026-11-28): it lands
         // squared to the tunnel at the nearest quarter turn, never at the tilt it rolled in at, which reads taller and wider than it is.
-        var start = kit.PartCount == 1 && BakeKits.IsSkin(kit.DefOf(0)) ? Squared(kit.Rot, tunnelRot) : kit.Rot;
+        var start = BakeKits.IsSkinKit(kit) ? Squared(kit.Rot, tunnelRot) : kit.Rot; // (a dressed skin's kit too)
         for (var turn = 0; turn < 6; turn++)
         {
             if (turn == 2)
