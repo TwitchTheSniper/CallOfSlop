@@ -243,6 +243,12 @@ public static partial class DesignCheck
             Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
             return run.Fails;
         }
+        if (run.Has("--berths"))
+        {
+            Berths(run); // DesignCheck.Berths.cs
+            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
+            return run.Fails;
+        }
         if (run.Has("--air"))
         {
             Air(run); // DesignCheck.Air.cs

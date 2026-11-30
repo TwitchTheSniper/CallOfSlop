@@ -12,9 +12,23 @@ public enum ShellModuleKind : byte
     Drill, // an arm that is a drill, always out: the ground drill's scoop taps ore into the hopper (GameShellHopper.cs)
     Leg, // a leg (its "speed" is the shell's pace; the Shell Gantry's lower arms fit them)
     Tool, // an arm that is a tool (its "tool"): held forward along the look like the drill arm, drawn from its part's model (ShellModuleNodes.cs)
+    // The Spider shell's (frame "rig": "spider"; docs/sandbox/design/four-concepts/spider.md). Only a spider frame takes them.
+    LegBank, // three legs a side on a spider: its leg slot (both banks; SpiderRender draws six legs from it)
+    Stinger, // a spider's front limb, folded like a mantis under its head (it stings in a later phase)
+    Laser, // a spider's back: the cutter laser on its boom (the Laser version)
+    Punch, // a spider's back: the pneumatic punch ram and its air bottle (the Punch version)
+    Battery, // a spider's power ("core", its right-leg slot): four cells in the body, silent
+    Engine, // a spider's power: an RC-size single-cylinder Engine Kit engine, loud and smoky
 }
 
-/// <summary>One module from Constructs/Shells.json: a name, the slot kind it fits ("head", "back", "arm", "leg") and its kind's numbers.</summary>
+/// <summary>How a frame is drawn and folded: a person's two-legged rig, or the Spider's six legs (SpiderRender.cs).</summary>
+public enum ShellRig : byte
+{
+    Biped,
+    Spider,
+}
+
+/// <summary>One module from Constructs/Shells.json: a name, the slot kind it fits ("head", "back", "arm", "leg"; "core": a spider's power) and its kind's numbers.</summary>
 public sealed class ShellModule
 {
     public string Name = "", Slot = "";
@@ -28,6 +42,7 @@ public sealed class ShellModule
     public ConstructTool? Tool; // "tool": while the shell is worn this is its only tool (the Drill Arm's ground drill; the user, 2026-11-17)
     public bool View; // "view": in first person its wearer sees the module's own model (the one on the shell: ShellKitNodes) in place of its tool's (the user, 2026-11-19)
     public float Hip, Knee, Hock, Ankle; // a leg's "joints": heights on its part's model (the part's metres; Hock 0: none), where the rig's bones take its boxes (ShellModuleNodes.cs)
+    public float RunMinutes; // a spider's power ("runMinutes"): survival minutes from a full charge to flat (its power cell's wear; GameShellWear.cs)
     public float HockUp, HockBack; // a leg's "hock": where its hock stands above and behind the ankle (a person's metres): the rig walks it digitigrade (LegAnimator)
 }
 
@@ -42,6 +57,9 @@ public sealed class ShellFold
 {
     public float Hip = 90, Knee = -160, Bend = -35, LeftShoulder = 50, RightShoulder = 50, LeftElbow = 60, RightElbow = 60;
     public float Head = 0.2f, Drop = 0.72f, Shift = 0.15f, Height = 0.95f;
+
+    /// <summary>A spider's fold (its "rig" is "spider"; SpiderRender.cs): how far its feet pull in towards the puck (0 to 1; its knees rise as they do) and how far its stingers come up off the floor to lie in front of it (0 to 1).</summary>
+    public float Tuck = 0.85f, StingerFlat = 1f;
 }
 
 /// <summary>One shell frame: a body (its part), its size and pace, and the module in each slot (<see cref="ShellFrames.Slots"/> order).</summary>
@@ -69,6 +87,10 @@ public sealed class ShellFrame
     public ShellModule?[] Modules = new ShellModule?[ShellFrames.SlotCount];
     public bool[] Fixed = new bool[ShellFrames.SlotCount]; // a slot the Shell Gantry may not change (the Mining Shell's hopper and drill arm)
     public ShellFold Fold = new(); // "fold": how it folds into a shell pod (docs/sandbox/design/shell-pod.md; ShellPodRender.cs)
+    public ShellRig Rig; // "rig": "biped" (a person's two legs, the default) or "spider" (six legs: SpiderRender.cs; its right-leg slot is its power, "core")
+
+    /// <summary>How tall it is folded in a pod, metres (its fold's height times its size): a pod must be at least this deep (ConstructShellPod.Fits).</summary>
+    public float FoldedHeight => Fold.Height * Scale;
 
     /// <summary>The tool a module forces while the shell is worn (a drill arm's first: the Mining Shell keeps its drill whatever its other arm is; else the first slot's that names one), or null: any tool.</summary>
     public ConstructTool? ForcedTool => ToolModule?.Tool;
@@ -141,6 +163,28 @@ public static class ShellFrames
 
     /// <summary>A slot's name for a player ("left arm").</summary>
     public static string SlotLabel(int i) => i switch { 0 => "head", 1 => "back", 2 => "left arm", 3 => "right arm", 4 => "left leg", _ => "right leg" };
+
+    // A spider frame (its "rig" is "spider") has no 7th slot (the decision of 2026-11-30: SlotCount has about 190 readers): its two leg banks are
+    // one module, in the left-leg slot, and its right-leg slot holds its power, Battery or RC Engine, a module of slot kind "core". So the
+    // power rides the kit's byte (saves, pods, blueprints, Msg.Shell) and the Shell Gantry swaps it as it swaps any slot.
+
+    /// <summary>The spider's power slot (its right-leg slot).</summary>
+    public const int PowerSlot = 5;
+
+    /// <summary>The kind of module slot <paramref name="i"/> of frame <paramref name="frame"/> takes: a spider's power slot takes "core".</summary>
+    public static string SlotKind(byte frame, int i) => i == PowerSlot && Of(frame).Rig == ShellRig.Spider ? "core" : SlotKind(i);
+
+    /// <summary>A slot's name for a player, for frame <paramref name="frame"/> (a spider's "legs" and "power").</summary>
+    public static string SlotLabel(byte frame, int i) => Of(frame).Rig != ShellRig.Spider ? SlotLabel(i) : i switch { 4 => "legs", PowerSlot => "power", _ => SlotLabel(i) };
+
+    /// <summary>Does a module of <paramref name="kind"/> belong to the Spider alone?</summary>
+    public static bool SpiderOnly(ShellModuleKind kind) => kind is >= ShellModuleKind.LegBank and <= ShellModuleKind.Engine;
+
+    /// <summary>Does module <paramref name="m"/> go on a frame of that rig? A spider takes its own modules, a head and a tool arm (a Grip or Welder Arm for a stinger); a biped never takes a spider's.</summary>
+    public static bool FitsRig(ShellModule m, ShellRig rig) => rig == ShellRig.Spider ? SpiderOnly(m.Kind) || m.Kind is ShellModuleKind.Head or ShellModuleKind.Tool : !SpiderOnly(m.Kind);
+
+    /// <summary>A frame's rig (no allocation: read every frame by the renderers).</summary>
+    public static ShellRig RigOf(byte frame) => Of(frame).Rig;
 
     private static ShellModule[] _modules = [];
 
@@ -288,8 +332,10 @@ public static class ShellFrames
                 Kind = Enum.TryParse<ShellModuleKind>(m.GetProperty("kind").GetString(), true, out var k) ? k : throw new FormatException($"module \"{m.GetProperty("name").GetString()}\": unknown kind \"{m.GetProperty("kind").GetString()}\""),
                 Index = order.Count < 254 ? (byte)order.Count : throw new FormatException("\"modules\": at most 254"),
             };
-            if (mod.Slot is not ("head" or "back" or "arm" or "leg"))
-                throw new FormatException($"module \"{mod.Name}\": \"slot\" is \"head\", \"back\", \"arm\" or \"leg\"");
+            if (mod.Slot is not ("head" or "back" or "arm" or "leg" or "core"))
+                throw new FormatException($"module \"{mod.Name}\": \"slot\" is \"head\", \"back\", \"arm\", \"leg\" or \"core\" (a spider's power)");
+            if ((mod.Kind is ShellModuleKind.Battery or ShellModuleKind.Engine) != (mod.Slot == "core"))
+                throw new FormatException($"module \"{mod.Name}\": a battery or engine goes in the \"core\" slot, and only they do");
             if (m.TryGetProperty("speed", out _))
                 mod.Speed = Num(m, "speed", 0.5f, 1.5f);
             if (m.TryGetProperty("damage", out _))
@@ -319,6 +365,8 @@ public static class ShellFrames
                 if (mod.View && (mod.Tool == null || mod.Kind is not (ShellModuleKind.Drill or ShellModuleKind.Tool)))
                     throw new FormatException($"module \"{mod.Name}\": \"view\" needs a \"tool\" and a kind with a model of its own (drill, tool)");
             }
+            if (mod.Slot == "core")
+                mod.RunMinutes = Num(m, "runMinutes", 1f, 10000f);
             if (mod.Kind == ShellModuleKind.Tool && (mod.Tool == null || mod.Slot != "arm" || mod.Part.Length == 0))
                 throw new FormatException($"module \"{mod.Name}\": a tool module is an arm with a \"tool\" and a \"part\" (its model)");
             if (mod.Kind == ShellModuleKind.Leg && mod.Part.Length > 0)
@@ -370,15 +418,20 @@ public static class ShellFrames
                 fr.Sit = sit.GetBoolean();
             if (f.TryGetProperty("jobs", out var jobs))
                 fr.Jobs = [.. jobs.EnumerateArray().Select(e => e.GetString() ?? "")];
+            if (f.TryGetProperty("rig", out var rg))
+                fr.Rig = rg.GetString() switch { "biped" => ShellRig.Biped, "spider" => ShellRig.Spider, var r => throw new FormatException($"frame \"{fr.Name}\": \"rig\" is \"biped\" or \"spider\", not \"{r}\"") };
+            var spider = fr.Rig == ShellRig.Spider;
             var sl = f.GetProperty("slots");
             for (var i = 0; i < SlotCount; i++)
             {
-                if (!sl.TryGetProperty(Slots[i], out var mn))
+                if (!sl.TryGetProperty(Slots[i], out var mn) && !(spider && i == PowerSlot && sl.TryGetProperty("power", out mn)))
                     continue;
                 var name = mn.GetString() ?? "";
                 if (!modules.TryGetValue(name, out var mod))
                     throw new FormatException($"frame \"{fr.Name}\": no module named \"{name}\"");
-                var kind = SlotKind(i);
+                var kind = spider && i == PowerSlot ? "core" : SlotKind(i);
+                if (!FitsRig(mod, fr.Rig))
+                    throw new FormatException($"frame \"{fr.Name}\": \"{name}\" is {(spider ? "not a spider's module" : "a spider's module (a frame with \"rig\": \"spider\")")}");
                 if (mod.Slot != kind)
                     throw new FormatException($"frame \"{fr.Name}\": \"{name}\" goes in a {mod.Slot} slot, not {Slots[i]}");
                 fr.Modules[i] = mod;
@@ -412,10 +465,14 @@ public static class ShellFrames
                         case "drop" when length: fd.Drop = v; break;
                         case "shift" when length: fd.Shift = v; break;
                         case "height" when v is > 0.2f and <= 2: fd.Height = v; break;
-                        default: throw new FormatException($"frame \"{fr.Name}\": fold.{pr.Name}: unknown, or out of range (angles -180 to 180 degrees, lengths -0.5 to 1.5, height to 2)");
+                        case "tuck" when spider && v is >= 0 and <= 1: fd.Tuck = v; break;
+                        case "stingerFlat" when spider && v is >= 0 and <= 1: fd.StingerFlat = v; break;
+                        default: throw new FormatException($"frame \"{fr.Name}\": fold.{pr.Name}: unknown, or out of range (angles -180 to 180 degrees, lengths -0.5 to 1.5, height to 2; tuck and stingerFlat are a spider's)");
                     }
                 }
             }
+            if (spider && (fr.Modules[4]?.Kind != ShellModuleKind.LegBank || fr.Modules[1]?.Kind is not (ShellModuleKind.Laser or ShellModuleKind.Punch) || !fr.Fixed[4]))
+                throw new FormatException($"frame \"{fr.Name}\": a spider has a fixed leg bank in its left-leg slot (both sides), a laser or a punch on its back and its power in its right-leg slot (\"power\")");
             if (fr.Find(ShellModuleKind.Drill) != null && fr.Find(ShellModuleKind.Hopper) == null)
                 throw new FormatException($"frame \"{fr.Name}\": a drill arm needs a hopper on the back to put its ore in");
             for (var i = 0; i < SlotCount; i++)
@@ -474,7 +531,7 @@ public static class ShellFrames
         if (k == 0 || f.Fixed[slot])
             return f.Modules[slot];
         var all = Modules;
-        return k - 1 < all.Length && all[k - 1].Slot == SlotKind(slot) ? all[k - 1] : f.Modules[slot];
+        return k - 1 < all.Length && all[k - 1].Slot == SlotKind(frame, slot) ? all[k - 1] : f.Modules[slot];
     }
 
     /// <summary>
@@ -485,6 +542,7 @@ public static class ShellFrames
     {
         var f = Of(frame);
         (into.Name, into.Part, into.Scale, into.Jobs, into.Lift, into.Sit) = (f.Name, f.Part, f.Scale, f.Jobs, f.Lift, f.Sit);
+        (into.Rig, into.Fold) = (f.Rig, f.Fold);
         float speed = f.Speed, damage = f.Damage;
         for (var i = 0; i < SlotCount; i++)
         {
@@ -510,9 +568,11 @@ public static class ShellFrames
         if ((uint)slot >= SlotCount)
             return "no such slot";
         if (f.Fixed[slot])
-            return $"the {f.Part}'s {SlotLabel(slot)} is fixed: the gantry can't change it";
-        if (m.Slot != SlotKind(slot))
-            return $"a {m.Name} goes in a {m.Slot} slot, not the {SlotLabel(slot)}";
+            return $"the {f.Part}'s {SlotLabel(frame, slot)} is fixed: the gantry can't change it";
+        if (!FitsRig(m, f.Rig))
+            return f.Rig == ShellRig.Spider ? $"a {m.Name} doesn't fit the {f.Part}" : $"a {m.Name} fits only a Spider";
+        if (m.Slot != SlotKind(frame, slot))
+            return $"a {m.Name} goes in a {(m.Slot == "core" ? "power" : m.Slot)} slot, not the {SlotLabel(frame, slot)}";
         if (m.Part.Length == 0)
             return $"a {m.Name} is never taken off a shell";
         if (m.Kind is ShellModuleKind.Hopper or ShellModuleKind.Drill)

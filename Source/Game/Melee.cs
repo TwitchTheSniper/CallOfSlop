@@ -29,6 +29,11 @@ public sealed partial class Game
     public const double MeleeRecovery = 0.45; // can't shoot for this long after a swing
     public const float MeleeConeCos = 0.77f; // ~40 degrees either side of where you look
     public const byte MeleeKillId = 239; // kill-feed id (weapons are below, throwables 240+)
+    public const float SpiderStingReach = 0.75f; // a Spider's stinger jab (its melee): from its eye, 0.32 m up, to the edge of a body (its limbs reach 0.35 m past its nose)
+    public const float SpiderStingDamage = 8f; // a stung person (spider.md); a robot shell takes it where it lands (ShellHit)
+
+    /// <summary>Is <paramref name="p"/> wearing a Spider (its melee is its stingers' jab)?</summary>
+    public static bool StingsAsSpider(Player p) => p.InShell && ShellFrames.RigOf(p.ShellFrame) == ShellRig.Spider;
 
     /// <summary>When the local swing started (drives the viewmodel animation).</summary>
     public double MeleeStarted = -10;
@@ -44,8 +49,10 @@ public sealed partial class Game
     /// <summary>Melee key pressed.</summary>
     public void TryMelee(double now)
     {
-        if (Local is not { Alive: true } me || Phase != MatchPhase.Playing || now < _nextMelee || me.Sim.MantleTicks > 0)
+        if (Local is not { Alive: true } me || Phase != MatchPhase.Playing || now < _nextMelee || me.Sim.MantleTicks > 0 || SpiderFlat(me))
             return;
+        if (StingsAsSpider(me))
+            SpiderRender.OnSting(me.Id, now); // (its stingers rear and jab: SpiderRender.cs)
         _nextMelee = now + (me.MeleeBuild?.Swing ?? MeleeCooldown);
         MeleeStarted = now;
         Active.ReloadUntil = 0; // a swing cancels a reload
@@ -73,12 +80,15 @@ public sealed partial class Game
             ServerBuiltMelee(attacker, built, yaw, pitch, viewTick, now); // Zombies melee slot (GameZombies.cs); standard melee below is unchanged
             return;
         }
+        var spider = StingsAsSpider(attacker);
+        if (spider && SpiderFlat(attacker))
+            return; // (a flat Spider has nothing to jab with)
         attacker.NextMelee = now + MeleeCooldown * 0.85; // a little slack for packet timing
         attacker.LastCombatTime = now;
 
         var origin = attacker.Eye;
         var dir = GravityFrames.Forward(attacker.Position, yaw, pitch);
-        var reach = MeleeRange + Attachments.MeleeReachBonus(attacker.WeaponDef); // a bayonet reaches further (Attachments/Muzzle/14-Bayonet.json)
+        var reach = spider ? SpiderStingReach : MeleeRange + Attachments.MeleeReachBonus(attacker.WeaponDef); // a bayonet reaches further (Attachments/Muzzle/14-Bayonet.json)
         var rewindTo = Math.Max(viewTick, (double)ServerTick - World.MaxRewindTicks);
         Player? victim = null;
         HistoryEntry victimAt = default;
@@ -120,8 +130,8 @@ public sealed partial class Game
         else if (victim != null)
         {
             var backstab = Perks.IsFromBehind(dir, victimAt.Yaw);
-            var dmg = (backstab ? MeleeBackstabDamage : MeleeDamage)
-                      * Perks.AttackMult(attacker.Perks, best, dir, victimAt.Yaw, victim.Health, melee: true);
+            var dmg = spider ? SpiderStingDamage // (a Spider's stinger: a jab and a shock, not a rifle butt)
+                : (backstab ? MeleeBackstabDamage : MeleeDamage) * Perks.AttackMult(attacker.Perks, best, dir, victimAt.Yaw, victim.Health, melee: true);
             flags |= 1;
             if (backstab)
                 flags |= 8;
@@ -154,6 +164,8 @@ public sealed partial class Game
     private void PlayMeleeFx(Player attacker, byte flags, double now)
     {
         ThirdPersonArms.OnMelee(attacker.Id, now);
+        if (StingsAsSpider(attacker))
+            SpiderRender.OnSting(attacker.Id, now);
         Audio.Effect3D(Sfx.MeleeSwing, attacker.RenderEye, 0.6f);
         if ((flags & 1) != 0)
             Audio.Effect3D(Sfx.MeleeHit, attacker.RenderEye, 0.8f);

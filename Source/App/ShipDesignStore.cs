@@ -78,6 +78,27 @@ public static class ShipDesignStore
     /// Every design the Creative parts menu lists: the shipped ones, the players' own and the one open in the designer (shipdesign.json), each
     /// read once a call (the menu asks again when it opens). A file that isn't a design is left out, logged.
     /// </summary>
+    /// <summary>A shipped design's text by its name (Constructs/Designs), or null: what a start or a shipyard builds (GameSpaceStart.cs, GameShipyard.cs).</summary>
+    public static string? Shipped(string name)
+    {
+        try
+        {
+            var f = Path.Combine(ShippedFolder, FileOf(name));
+            if (File.Exists(f) && Named(File.ReadAllText(f)) is { } d && d.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                return d.Json;
+            if (!Directory.Exists(ShippedFolder))
+                return null;
+            foreach (var g in Directory.GetFiles(ShippedFolder, "*.json"))
+                if (Named(File.ReadAllText(g)) is { } e && e.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    return e.Json;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"[ship designer] the shipped design {name} not read: {ex.Message}");
+        }
+        return null;
+    }
+
     public static List<Listed> List()
     {
         var list = new List<Listed>();

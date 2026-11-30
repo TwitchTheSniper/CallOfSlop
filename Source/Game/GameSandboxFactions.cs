@@ -30,11 +30,14 @@ public enum FactionOp : byte
     // Protocol 361 (stations: GameStationMarket.cs).
     StationSell, // u16 ship: sell the ore and goods in the bins of the moored ship you are aboard to its station
     // Protocol 366.
-    StationBuy, // u16 ship, u8 good: buy as much of one of its station's goods as the moored ship's bins and your tab with its power take (a good past its goods: one of its parts, into your inventory)
+    StationBuy, // u16 ship, u8 good, u32 units (0: no cap): buy up to that much of one of its station's goods, as the moored ship's bins and your tab with its power take (a good past its goods: one of its parts, into your inventory)
     // Protocol 389 (barter and tabs: GameTabs.cs).
     StationSellPart, // u16 ship, u8 good: trade every one of a station's part (by its index past the goods) you carry to it, for your tab
     // Protocol 442 (stations come and go, part 2: GameStationLife.cs).
     StationPurchase, // u16 ship: your faction buys the station for sale the moored ship you are aboard is at
+    // Protocol 516 (the lap: GameStationRefuel.cs).
+    StationRefuel, // u16 ship: fill the moored ship's fuel tanks from its station's hydrogen, off your tab
+    StationBuyShip, // u16 ship, u8 offer: buy one of its station's shipyard offers (a design, for tab plus goods from the moored ship's bins: GameShipyard.cs)
 }
 
 /// <summary>
@@ -335,11 +338,15 @@ public sealed partial class Game
             case FactionOp.StationSell:
                 return StationSellAct(p, r.U16()); // (GameStationMarket.cs)
             case FactionOp.StationBuy:
-                return StationBuyAct(p, r.U16(), r.U8());
+                return StationBuyAct(p, r.U16(), r.U8(), (int)Math.Min(r.U32(), int.MaxValue));
             case FactionOp.StationSellPart:
                 return StationSellPartAct(p, r.U16(), r.U8());
             case FactionOp.StationPurchase:
                 return StationPurchaseAct(p, r.U16());
+            case FactionOp.StationRefuel:
+                return StationRefuelAct(p, r.U16()); // (GameStationRefuel.cs)
+            case FactionOp.StationBuyShip:
+                return StationBuyShipAct(p, r.U16(), r.U8()); // (GameShipyard.cs)
         }
         return "unknown faction action";
     }
@@ -829,7 +836,7 @@ public sealed partial class Game
     // ---- The client's (or the host's own) requests ---------------------------------------------------------------
 
     /// <summary>Client (or the host itself): a faction action. The server decides; a refusal comes back as a notice.</summary>
-    public void SandboxFaction(FactionOp op, int a = 0, int b = 0, string text = "")
+    public void SandboxFaction(FactionOp op, int a = 0, int b = 0, string text = "", int c = 0)
     {
         var w = SbW;
         w.Begin(Msg.CAct).U8((byte)CActKind.Faction).U8((byte)op);
@@ -870,10 +877,14 @@ public sealed partial class Game
                 break;
             case FactionOp.StationSell:
             case FactionOp.StationPurchase:
+            case FactionOp.StationRefuel:
                 w.U16((ushort)a);
                 break;
             case FactionOp.StationBuy:
+                w.U16((ushort)a).U8((byte)b).U32((uint)Math.Max(c, 0)); // (c: the card's amount, 0 for as much as fits)
+                break;
             case FactionOp.StationSellPart:
+            case FactionOp.StationBuyShip:
                 w.U16((ushort)a).U8((byte)b);
                 break;
         }
