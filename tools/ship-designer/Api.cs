@@ -31,6 +31,9 @@ public static partial class Api
     public static string Handles(int room) => _s.Handles(room);
 
     [JSExport]
+    public static string Menu(string request) => _s.Menu(request);
+
+    [JSExport]
     public static string StartPicture(string name) => DesignSession.StartPicture(name);
 
     [JSExport]

@@ -119,6 +119,19 @@ beside Interior (which keeps its 3D view), in the page and in the game's editor 
   Lift on the left place one on the deck. A check's room or interior piece clicked in the checks list keeps the Plan tab.
 - **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME`, `deck N` and `cutaway [YAW PITCH|off]` change tab, deck and view.
 
+## The right-click menu (Karl, 2026-11-30)
+
+A right click with no drag (under 5 px of travel) picks what is under the pointer and opens the actions that fit it; a right drag
+still pans, in the 3D tabs and in Plan. What it is on follows the tab, as a left click picks: Hull picks connections, wraparound
+windows and bodies; Pieces picks pieces, else the body; Interior and Plan pick doors, ladders and lifts, pieces and passages over the
+rooms round them, then rooms, else empty deck. The list comes from one place, `DesignMenu.Json` (`DesignSession.Menu`, the page's
+`api.Menu`), so the game (`UI/UiShipDesignerMenu.cs`, an ImGui popup) and the page (`ctxOpen` in `index.html`) offer the same:
+copy, cut, paste, duplicate; a piece's turns, mirror, pair, centre and room link; a room's Room view, out to the hull, a door, hull or
+interior window at the point clicked, ladders and lifts up or down; a body's settings, mirrored pair and wraparound window; delete;
+and the Checks' own Fix commands for that thing (Fix all on empty space, which also has Paste, Undo, Redo, Add a room here and Frame).
+An entry is an editor command (`op`, one undo step, with `after`/`select` for what is picked next) or an editor-side `act` (the
+clipboard, undo, Room view, picking a room, placing a door or a riser), which each editor drops when it can't do it now.
+
 ## The Ship Designer Console (Sean, 2026-11-28)
 
 A placeable desk (Launch and landing, `Constructs/Parts/ShipDock/ShipDesignerConsole.json`, made by `ShipDockParts.cs`, `"shipDesigner": true`).
