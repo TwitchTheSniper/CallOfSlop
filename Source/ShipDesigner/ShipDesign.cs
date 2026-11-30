@@ -576,6 +576,45 @@ public sealed class RoomExt
     public string Side = "z0", Shape = "Box";
     public double Depth = 1.5, Width = 2, T = 0.5;
 
+    /// <summary>The floor it adds to its room (Karl, 2026-11-30: an extension adds area), m2: a wall one's outline at its width on the
+    /// room's wall; nought for an up one, which only raises the ceiling.</summary>
+    public double FloorArea(Room r)
+    {
+        if (Side == "up")
+            return 0;
+        var len = Side is "x0" or "x1" ? r.Z1 - r.Z0 : r.X1 - r.X0;
+        var ol = Outline(Math.Min(Width, Math.Max(0, len)));
+        var a = 0.0;
+        for (var i = 0; i < ol.Count; i++)
+        {
+            var (p, q) = (ol[i], ol[(i + 1) % ol.Count]); // (the last edge is its base, along the room's wall)
+            a += p.A * q.B - q.A * p.B;
+        }
+        return Math.Abs(a) / 2;
+    }
+
+    /// <summary>Whether a plan point (a across the wall from the extension's middle, o out of the wall) is on its floor.</summary>
+    public bool OnFloor(double width, double a, double o)
+    {
+        var ol = Outline(width);
+        if (Side == "up" || o <= 0 || ol.Count < 3)
+            return false;
+        // Convex: on the inside of every edge, the base's (o > 0) included.
+        double ca = 0, co = 0;
+        foreach (var (pa, pb) in ol)
+            (ca, co) = (ca + pa / ol.Count, co + pb / ol.Count);
+        for (var i = 0; i + 1 < ol.Count; i++)
+        {
+            var (p, q) = (ol[i], ol[i + 1]);
+            double ea = q.A - p.A, eo = q.B - p.B;
+            var sc = ea * (co - p.B) - eo * (ca - p.A);
+            var sp = ea * (o - p.B) - eo * (a - p.A);
+            if (sc * sp < -1e-9)
+                return false;
+        }
+        return true;
+    }
+
     /// <summary>Its outline: (across, out) for a wall, from one end of its base round to the other; the base is the room's wall
     /// (or, up, its ceiling) and is not listed. Convex, so a fan from its middle fills it.</summary>
     public List<(double A, double B)> Outline(double w)

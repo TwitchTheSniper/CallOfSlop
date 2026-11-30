@@ -1349,7 +1349,7 @@ renderer.domElement.addEventListener("pointerdown", ev => {
     const g = handleAt(ev), rm = g && S.rooms.find(r => r.id === sel.id);
     if (g && rm) {
       const h = g.userData.handle;
-      drag = { what: "handle", id: rm.id, kind: h.kind, at: new THREE.Vector3(...h.at), dir: new THREE.Vector3(...h.dir), from: { x0: rm.x0, x1: rm.x1, z0: rm.z0, z1: rm.z1, height: rm.height }, x0: ev.clientX, y0: ev.clientY, moved: false };
+      drag = { what: "handle", id: rm.id, kind: h.kind, at: new THREE.Vector3(...h.at), dir: new THREE.Vector3(...h.dir), from: { x0: rm.x0, x1: rm.x1, z0: rm.z0, z1: rm.z1, height: rm.height, ...(h.ext ? { ed: h.ext[0], ew: h.ext[1], et: h.ext[2] } : {}) }, x0: ev.clientX, y0: ev.clientY, moved: false };
       drag.t0 = alongHandle(ev, drag.at, drag.dir) ?? 0;
       controls.enabled = false; dragFirst = true; return;
     }
@@ -1423,7 +1423,7 @@ window.addEventListener("pointermove", ev => {
     const f = drag.from, d = Math.round((t - drag.t0) * 4) / 4;
     if (d === drag.last) return; drag.last = d;
     dragCmd({ op: "dragRoom", light: true, id: drag.id, handle: drag.kind, d, ...f });
-    const sz = drag.kind === "top" ? `${fmt(Math.max(2.2, f.height + d))} m high` : drag.kind[0] === "m" ? `moved ${fmt(d)} m` : drag.kind[0] === "x" ? `${fmt(Math.max(1, f.x1 - f.x0 + d))} m across` : `${fmt(Math.max(1, f.z1 - f.z0 + d))} m long`;
+    const sz = drag.kind.startsWith("ext:") ? (drag.kind.endsWith(":out") ? `${fmt(Math.max(0.25, f.ed + d))} m out` : `${fmt(Math.max(0.5, f.ew + d))} m wide`) : drag.kind === "top" ? `${fmt(Math.max(2.2, f.height + d))} m high` : drag.kind[0] === "m" ? `moved ${fmt(d)} m` : drag.kind[0] === "x" ? `${fmt(Math.max(1, f.x1 - f.x0 + d))} m across` : `${fmt(Math.max(1, f.z1 - f.z0 + d))} m long`;
     $("tip").textContent = sz;
   } else if (drag.what === "roomTop") {
     // The point on the up line through the grabbed spot nearest the pointer's ray.
@@ -1588,6 +1588,8 @@ function lightHandle(g) {
   handleHover = g; if (g) g.userData.mat.color.setHex(0xffff40);
 }
 const handleTips = { x0: "Drag to move this wall: the room grows or shrinks across the ship.", x1: "Drag to move this wall: the room grows or shrinks across the ship.", z0: "Drag to move this wall: the room grows or shrinks along the ship.", z1: "Drag to move this wall: the room grows or shrinks along the ship.", top: "Drag up or down to set the room's height.", mx: "Drag to move the room across the ship.", mz: "Drag to move the room along the ship." };
+// An extension's handles (Karl, 2026-11-30): its far face sizes it out, each end of its base along the wall.
+const handleTip = k => k.startsWith("ext:") ? (k.endsWith(":out") ? "Drag to size this extension: further out, or in." : "Drag to move this end of the extension along the wall: it grows or shrinks that way.") : handleTips[k];
 // How far along a handle's line (through where it was grabbed) the point nearest the pointer's ray is.
 function alongHandle(ev, at, dir) {
   const r = rayAt(ev), w0 = at.clone().sub(r.origin), b = dir.dot(r.direction), dd = dir.dot(w0), e = r.direction.dot(w0), den = 1 - b * b;
@@ -1610,7 +1612,7 @@ function hover(ev) {
   if (!S || ev.target !== renderer.domElement) return;
   renderer.domElement.style.cursor = "";
   const hg = mode === "interior" && handlesOn() ? handleAt(ev) : null; lightHandle(hg);
-  if (hg) { renderer.domElement.style.cursor = "grab"; $("tip").textContent = handleTips[hg.userData.handle.kind]; return; }
+  if (hg) { renderer.domElement.style.cursor = "grab"; $("tip").textContent = handleTip(hg.userData.handle.kind); return; }
   const hits = cast(ev);
   if (mode === "hull" && conn && conn.step !== "set") renderer.domElement.style.cursor = "crosshair";
   else if (mode === "hull" && hits.some(h => h.object.userData.type === "station")) renderer.domElement.style.cursor = "ew-resize";

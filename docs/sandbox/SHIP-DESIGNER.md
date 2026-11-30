@@ -55,6 +55,14 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
   that axis, the far side kept) and two arrows on its top (move it across or along). Where they sit (`ForRoom`, the page's
   `Api.Handles`) and what a drag does (`Drag`, the `dragRoom` op, from the room as it was grabbed) are shared; the page draws them
   in `index.html`, the game in `UI/UiShipDesignerHandles.cs`. A run-on end has no handle. Another view of the rooms takes the same.
+  Each extension (Karl, 2026-11-30: reshape a room into an L or a T, kept as its own part to change later) has a block on its far
+  face (its depth, an up one's rise) and one at each end of a wall one's base (that end slides along the wall, the other stays):
+  kinds `ext:I:out|a|b`, carrying the extension as grabbed; `dragRoom` turns them into `setExt` (`DragExt`). A wall extension's
+  floor counts in its room's area (`RoomExt.FloorArea`, so in bunks and hold volume) and `RoomAt` finds its room on it.
+- A box room under a narrowing hull (Karl, 2026-11-30): over a floor inside the skin, its shell's wall and ceiling cells outside the
+  skin are kept and bent onto it by the clip (`RoomShell`'s `UnderSkin`), so its ceiling follows the hull's sloped upper sides down
+  to its walls instead of stopping short with the bare skin above. So a box room (and a wall extension) fails the skin check at its
+  floor only; one out to the hull is checked at floor and ceiling as before.
 - `DesignTemplates`: the New Horizon start (the Zero Day frigate's hull: its ten stations, two decks and a room plan in its rooms' widths), section shapes and
   bodies to add. Shapes are starts only: no ship kit, every point is the player's.
 - `DesignHulls` (Karl, 2026-11-29): 20 blank hulls in "New from...", after the New Horizon and the plain blank hull: bodies and decks,
