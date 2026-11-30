@@ -22,7 +22,7 @@ public sealed partial class Ui
     private static readonly (string Label, string Short, string Hint)[] SdWheelSlots =
     [
         ("Hull", "Hull", "hull bodies and stations"),
-        ("Pieces", "Pieces", "drag pieces onto the hull"),
+        ("Exterior", "Exterior", "drag pieces onto the hull"),
         ("Interior", "Interior", "a deck in Cutaway: rooms, doors, ladders"),
         ("Whole", "Whole\nship", "Interior, the whole ship in 3D"),
         ("Door", "Door", "click a room, then the room it opens into"),

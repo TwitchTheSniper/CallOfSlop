@@ -154,7 +154,7 @@ dialog textarea { width: 100%; height: 50vh; font: 12px var(--mono); background:
     <div class="brand">Ship Designer<small id="shipname">loading</small></div>
     <nav class="modes" aria-label="Mode">
       <button id="m-hull" class="on">Hull</button>
-      <button id="m-pieces">Pieces</button>
+      <button id="m-pieces" title="What goes on the outside: sockets, drives, weapons, lights">Exterior</button>
       <button id="m-interior" title="Decks, rooms, doors, ladders and what is in the rooms">Interior</button>
     </nav>
     <div class="grow"></div>
@@ -182,7 +182,7 @@ dialog textarea { width: 100%; height: 50vh; font: 12px var(--mono); background:
         <button id="v-links" class="on">Socket links</button>
         <button id="v-person" class="on">Person</button>
         <button id="v-hull" class="on" title="Show or hide the hull (and its connections) outside the Hull tab">Hull shown</button>
-        <button id="v-parts" class="on" title="Show or hide the pieces on the hull outside the Pieces tab">Parts shown</button>
+        <button id="v-parts" class="on" title="Show or hide the pieces on the hull outside the Exterior tab">Parts shown</button>
         <button id="v-lights" title="Turn the floodlights on: each lights the scene along its beam">Lights</button>
       </div>
       <div class="tip" id="tip"></div>
@@ -490,8 +490,9 @@ function planWindowMove(ev) {
   paletteDrag.id = a.id; dragFirst = false; select(hull ? "piece" : "door", a.id, false);
 }
 // R turns the picked seat or interior piece a quarter (Shift+R: 15 degrees) about the floor's normal.
+// R (Shift+R by 15 degrees): the picked piece turned, a floor piece in the plan views, any piece in Exterior (usability step 5).
 function planTurn(step) {
-  const p = sel.kind === "piece" && S.pieces.find(p => p.id === sel.id); if (!p || p.socket !== "seat") return;
+  const p = sel.kind === "piece" && S.pieces.find(p => p.id === sel.id); if (!p || (mode === "plan" && p.socket !== "seat")) return;
   cmd({ op: "setPiece", id: p.id, turn: ((p.turn ?? 0) + step + 360) % 360 });
 }
 // The camera onto the deck's rooms (else the whole ship), from straight above.
@@ -1178,6 +1179,7 @@ function drawConnectors() {
 
 function drawLinks() {
   for (const l of S.links) {
+    if (mode === "pieces" && ["seat", "interior"].includes(l.sock)) continue; // (a floor piece's line to its room is no use outside: usability step 5)
     const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...l.a), new THREE.Vector3(...l.b)]);
     const line = new THREE.Line(g, new THREE.LineDashedMaterial({ color: l.ok ? 0x5cd07a : 0xff5a44, dashSize: 0.3, gapSize: 0.2, depthTest: false, transparent: true }));
     line.computeLineDistances(); line.renderOrder = 6; world.add(line);
@@ -2092,17 +2094,18 @@ function leftPanel() {
     if (wb) L.append(wrapList(wb));
   } else if (mode === "pieces") {
     const groups = [...new Set(CAT.pieces.map(p => p.group))].sort((a, b) => (b === "Sockets") - (a === "Sockets"));
-    L.append(el("div", { class: "sec" }, el("h2", {}, "Pieces"), el("p", { class: "hint" }, "Drag onto the hull. Sockets (amber edge) cut their opening through the skin and open into a room inside."),
+    L.append(el("div", { class: "sec" }, el("h2", {}, "Exterior pieces"), el("p", { class: "hint" }, "Drag onto the hull. Sockets (amber edge) cut their opening through the skin and open into a room inside. Furniture and windows between rooms are in the Interior tab, under Fit out."),
       el("label", { class: "row" }, el("input", { type: "checkbox", id: "pmirror", checked: "" }), "Mirror on its own body"),
       el("label", { class: "row" }, el("input", { type: "checkbox", id: "ppair", checked: "" }), "On a mirrored pair of bodies, put it on both"),
       slider("Size to place", Math.round(pieceSize * 100), 25, 400, 5, "%", v => { pieceSize = v / 100; }), slider("Recess to place", Math.round(pieceRecess * 100), 0, 200, 5, " cm", v => { pieceRecess = v / 100; })));
     for (const g of groups) {
       const pal = el("div", { class: "pal" });
-      for (const k of CAT.pieces.filter(p => p.group === g && p.socket !== "interior" && !(CAT.legacy || []).includes(p.name))) { // (an Interior window: the Plan tab's)
+      for (const k of CAT.pieces.filter(p => p.group === g && !["seat", "interior"].includes(p.socket) && !(CAT.legacy || []).includes(p.name))) { // (Exterior: only what goes outside; furniture is Interior's Fit out: usability step 5)
         const b = el("button", { class: k.socket ? "sock" : "", title: k.desc }, el("b", {}, k.name), el("i", {}, k.socket ? `needs ${k.needs}` : (k.where === "skin" ? "on the skin" : "on a hull's end")));
         b.addEventListener("pointerdown", ev => paletteStart(ev, k.name));
         pal.append(b);
       }
+      if (!pal.childElementCount) continue;
       L.append(el("div", { class: "sec" }, el("h2", {}, g === "Sockets" ? "Windows, docks and hatches" : g === "Docking" ? "Docking clamps and locks" : g === "Boarding" ? "Boarding" : g), pal));
     }
   } else interiorLeft(L);
@@ -2740,7 +2743,7 @@ window.addEventListener("keydown", e => {
     else if (sel.kind === "wrapwin") { cmd({ op: "delWrapWindow", id: sel.id }); select(null, 0); }
     else if (sel.kind === "hull") { const a = cmd({ op: "delHull", hull: sel.id }); if (!a.error) select(null, 0); }
   } else if (mode === "plan" && (e.key === "PageUp" || e.key === "PageDown")) { e.preventDefault(); setPlanDeck(nextDeck(e.key === "PageUp" ? 1 : -1)); }
-  else if (mode === "plan" && !ctrl && k === "r") { e.preventDefault(); planTurn(e.shiftKey ? 15 : 90); }
+  else if ((mode === "plan" || mode === "pieces") && !ctrl && k === "r") { e.preventDefault(); planTurn(e.shiftKey ? 15 : 90); }
   else if (e.key === "Escape") { if (linking) { linking = null; leftPanel(); rebuild(); } else if (drawing) { drawing = false; leftPanel(); $("tip").textContent = modeTip(); } else if (roomView) exitRoomView(); else select(null, 0); }
 });
 

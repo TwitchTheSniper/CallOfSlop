@@ -104,7 +104,7 @@ from). Internally the modes stay `plan` and `interior` (`--ship-designer plan`, 
 Draw a room (a kind picked is armed and the next drag on the deck draws it; Shift+drag draws the last kind; Esc disarms), ladders and
 lifts, links between bodies (only with more than one body) and Fit out (the interior pieces, in the plan views). One room inspector serves
 every view (ladder, lift and door first, then the room, its extensions, walls and interior folded). With nothing picked the inspector
-holds the ship-wide switches: door placement, Fill unset rooms and deck orientation. "Mount a socket from this room" went (the Pieces
+holds the ship-wide switches: door placement, Fill unset rooms and deck orientation. "Mount a socket from this room" went (the Exterior
 gallery places sockets); the model's `mount` op stays.
 
 The plan views: a deck seen straight down, with everything over its ceilings cut away (the hull too), for laying out the inside, in the
@@ -143,7 +143,7 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
 
 A right click with no drag (under 5 px of travel) picks what is under the pointer and opens the actions that fit it; a right drag
 still pans, in the 3D views and the plan views. What it is on follows the tab, as a left click picks: Hull picks connections, wraparound
-windows and bodies; Pieces picks pieces, else the body; Interior picks doors, ladders and lifts, pieces and passages over the
+windows and bodies; Exterior picks pieces, else the body; Interior picks doors, ladders and lifts, pieces and passages over the
 rooms round them, then rooms, else empty deck. The list comes from one place, `DesignMenu.Json` (`DesignSession.Menu`, the page's
 `api.Menu`), so the game (`UI/UiShipDesignerMenu.cs`, an ImGui popup) and the page (`ctxOpen` in `index.html`) offer the same:
 copy, cut, paste, duplicate; a piece's turns, mirror, pair, centre and room link; a room's Solo, out to the hull, a door, hull or
@@ -255,8 +255,10 @@ is in `DesignParts.cs` (the bill of materials):
   same piece moves the same everywhere; shadows and the light bake see it still. In game the plants make oxygen (EVA.md "Gardens").
 - **Pressurised rooms** (2026-11-29): each room, room group and passage holds its own air in game; every doorway gets a sliding
   door there, gangway and ladder sockets get one too, and windows shatter. [PRESSURE.md](PRESSURE.md); check a design with
-  `--design-check NAME --air`. The checks warn when one is taller than its room or won't fit its floor. The Pieces palette is a
-  gallery: Outside / Inside and per-category filters, a search, picture cards under category headings.
+  `--design-check NAME --air`. The checks warn when one is taller than its room or won't fit its floor. The Exterior tab's palette
+  (the mode `pieces`; usability step 5, 2026-11-30) is a gallery of what goes outside only: per-category filters, a search, picture cards
+  under category headings. Furniture and windows between rooms are the Interior tab's Fit out; a floor piece's link to its room isn't
+  drawn in Exterior, and R (Shift+R by 15 degrees) turns a picked piece there as in the plan views.
 - **Thrusters:** a drive pushes along its face's normal (`ThrustExhaust`, any direction, not only an axis), 3 MN for a Main
   drive and 0.8 MN for a Small one at size 1, by size squared. A **Lift drive** (skin, the belly: a short 3 m bell, 3 MN) is what a
   ship hovers and lands on, and a **Retro drive** (skin: a pod whose 1 m bell faces ahead, 1.5 MN) what it brakes on; both have a

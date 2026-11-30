@@ -502,10 +502,11 @@ public sealed partial class Ui
     }
 
     /// <summary>R turns the picked seat or interior piece a quarter (Shift+R: 15 degrees) about the floor's normal.</summary>
-    private void PlanTurn(double step)
+    /// <summary>R (Shift+R by 15 degrees): the picked piece turned, a floor piece in the plan views, any piece in Exterior (usability step 5).</summary>
+    private void PieceTurn(double step)
     {
         var p = _selKind == "piece" ? ById(Arr(S, "pieces"), _selId) : default;
-        if (!Found(p) || Str(p, "socket") != "seat")
+        if (!Found(p) || (Plan && Str(p, "socket") != "seat"))
             return;
         Cmd(new JsonObject { ["op"] = "setPiece", ["id"] = _selId, ["turn"] = ((D(p, "turn") + step) % 360 + 360) % 360 });
     }

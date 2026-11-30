@@ -652,8 +652,9 @@ public sealed partial class Ui
         else
             ImGuiSafe.TextColored(SdDimText, "loading");
         ImGui.SameLine(0, 24 * _scale);
-        // Three tabs and Slice (usability step 4, 2026-11-30): Interior holds what Interior, Plan and Room view did, as views over the yard.
-        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("inside", "Interior"), ("slice", "Slice") })
+        // Three tabs and Slice (usability steps 4 and 5, 2026-11-30): Interior holds what Interior, Plan and Room view did, as views over the
+        // yard; Exterior (the mode "pieces") holds only what goes on the outside, the furniture being Interior's Fit out.
+        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Exterior"), ("inside", "Interior"), ("slice", "Slice") })
         {
             if (OnButton($"{t}##sdm{k}", k == "inside" ? InsideTab : _sdMode == k))
             {
