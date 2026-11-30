@@ -365,6 +365,7 @@ public sealed partial class Ui
         if (plan)
         {
             DrawPlanGrid();
+            DrawPlanService(); // (the Service layer: UiShipDesignerService.cs)
             ShipDesignerRenderer.Cut = PlanCutPlane();
             PlanNearBoxes();
             DropUnused();

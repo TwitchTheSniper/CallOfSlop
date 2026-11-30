@@ -111,6 +111,9 @@ public sealed class DesignSession
             _ctx.RoomView = o["roomView"] is JsonObject rv ? ((int?)rv["room"] ?? 0, (bool?)rv["connected"] ?? false) : null;
             // Plan view (Karl, 2026-11-28): {op:"view", plan: deck} looks down on that deck; Room view and Plan view are one or the other.
             _ctx.Plan = _ctx.RoomView is null && o["plan"] is JsonValue pv && pv.TryGetValue<int>(out var pd) ? pd : null;
+            // The Service layer (Plan view's service network, DesignNetwork.Service.cs): {op:"view", ..., service: true} shows it, false hides it.
+            if (o["service"] is JsonValue sv && sv.TryGetValue<bool>(out var svOn))
+                _ctx.Service = svOn;
             return Answer("");
         }
         var err = _ed.Apply(o.ToJsonString());

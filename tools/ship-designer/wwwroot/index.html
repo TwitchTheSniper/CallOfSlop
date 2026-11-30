@@ -87,6 +87,7 @@ button.reset { padding: 1px 6px; font-size: 12px; }
 .row.xyz input[type=number] { width: calc((100% - 12px) / 3); min-width: 0; }
 .row.pair input[type=number] { width: calc((100% - 6px) / 2); min-width: 0; }
 .hint { font-size: 12.5px; color: var(--ink2); }
+.hint.svcerr { color: var(--bad); } .hint.svcwarn { color: var(--warn); }
 /* Help folded into a "?" at the right of its heading (foldTips); a note (what something is now) always shows. */
 h3 { font: 600 13px/1.2 var(--display); letter-spacing: .05em; text-transform: uppercase; color: var(--accent); margin: 6px 0 0; padding-top: 10px;
   border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
@@ -337,7 +338,7 @@ function take(answerText) {
 const timing = { cs: 0, js: 0, size: 0 }; // the last command's time in C# and in the page, and its answer's length (for a page test)
 // Room view in or out: a scene with only the rooms it needs (no edit, no undo step).
 function viewCmd(fit = false) {
-  const t0 = performance.now(), text = api.Apply(JSON.stringify({ op: "view", roomView, plan: mode === "plan" && !roomView ? deck : null })), t1 = performance.now();
+  const t0 = performance.now(), text = api.Apply(JSON.stringify({ op: "view", roomView, plan: mode === "plan" && !roomView ? deck : null, service: planService })), t1 = performance.now();
   const a = take(text);
   if (fit) frameRoom();
   timing.cs = t1 - t0; timing.js = performance.now() - t1; timing.size = text.length;
@@ -390,6 +391,7 @@ function frameRoom() {
 }
 function cmd(op, merge = false) {
   op.merge = merge;
+  if (op.op === "load" || op.op === "start" || op.op === "template") { svcTool = ""; svcRiserFrom = null; } // (another design: no Service tool stays armed)
   const t0 = performance.now(), text = api.Apply(JSON.stringify(op)), t1 = performance.now();
   const a = take(text);
   timing.cs = t1 - t0; timing.js = performance.now() - t1; timing.size = text.length; if (timing.keep) timing.text = text;
@@ -571,6 +573,7 @@ function framePlan() {
   planCtl.update();
 }
 let planGrid = true, planLabels = true, planHull = true, planSnap = true;
+let planService = false, svcTool = "", svcRiserFrom = null; // Plan view's Service layer (the shell service network): shown, the armed tool, a riser being moved
 scene.add(new THREE.HemisphereLight(0xdfe9f2, 0x2a3036, 1.25));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(30, 50, -20); scene.add(sun);
 const fill = new THREE.DirectionalLight(0x9fc0e0, 0.5); fill.position.set(-30, -10, 40); scene.add(fill);
@@ -768,7 +771,7 @@ function rebuild() {
   if (view.links && mode !== "hull" && !plan) drawLinks();
   if (inside() || plan) drawDeckPlane();
   if (view.person) drawPerson();
-  if (plan) { drawPlanGrid(); applyCut(true); } else drawHandles();
+  if (plan) { drawPlanGrid(); drawService(); applyCut(true); } else drawHandles();
   dropUnused();
   if (plan) gizmo.detach(); else placeGizmo();
 }
@@ -786,6 +789,80 @@ function drawPlanGrid() {
     const g = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xcfe3f2, transparent: true, opacity: o, depthTest: false }));
     g.renderOrder = 8; g.userData = { type: "grid" }; world.add(g);
   }
+}
+// Plan view's Service layer (the shell service network, DesignNetwork*.cs): the deck's runs in service gold at the plan's cut (a crawlway or
+// a rail strong, a duct plain, a gallery dashed, a spur faint, a single-path feed red), flap valves as a bar across the run, nooks, hatches
+// and ports as squares, risers as rings. The game's Service layer is the same (UiShipDesignerService.cs); both read only S.service.
+const SVC_GOLD = matchMedia("(prefers-color-scheme: light)").matches ? 0xc99700 : 0xf2c94c, SVC_INK = 0x1b2229, SVC_RED = 0xff5a44;
+function drawService() {
+  if (!planService || !S.plan || !S.service) return;
+  const fl = S.plan.floor, cut = S.plan.cut;
+  const P = w => S.stacked ? new THREE.Vector3(w[0], w[1], fl - cut + 0.02) : new THREE.Vector3(w[0], fl + cut - 0.02, w[2]);
+  const right = new THREE.Vector3(1, 0, 0), along = S.stacked ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1), up = S.stacked ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+  const strong = [], plain = [], faint = [], red = [], ink = [];
+  const add = (seg, a, b) => seg.push(a.clone(), b.clone());
+  const ring = (seg, c, r) => { for (let i = 0; i < 12; i++) { const a0 = i * Math.PI * 2 / 12, a1 = (i + 1) * Math.PI * 2 / 12;
+    add(seg, c.clone().addScaledVector(right, r * Math.cos(a0)).addScaledVector(along, r * Math.sin(a0)), c.clone().addScaledVector(right, r * Math.cos(a1)).addScaledVector(along, r * Math.sin(a1))); }
+    add(seg, c.clone().addScaledVector(right, -r), c.clone().addScaledVector(right, r)); };
+  const square = (seg, c, h) => { const k = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => c.clone().addScaledVector(right, x * h).addScaledVector(along, z * h));
+    for (let i = 0; i < 4; i++) add(seg, k[i], k[(i + 1) % 4]); };
+  for (const e of S.service.edges) {
+    const a = P(e.a), b = P(e.b), seg = e.warn ? red : e.cls === "spur" ? faint : (e.crawl || e.rail) ? strong : plain;
+    if (e.cls === "riser") { ring(seg, a, 0.25); continue; }
+    const len = a.distanceTo(b); if (len < 1e-3) continue;
+    if (e.cls === "gallery" && !e.crawl) { for (let s = 0; s < len; s += 1.2) add(seg, a.clone().lerp(b, s / len), a.clone().lerp(b, Math.min(len, s + 0.7) / len)); } // (dashed 7-5)
+    else if (seg === strong) { const n = b.clone().sub(a).cross(up).normalize().multiplyScalar(0.05); add(seg, a, b); add(seg, a.clone().add(n), b.clone().add(n)); add(seg, a.clone().sub(n), b.clone().sub(n)); } // (the wide run)
+    else add(seg, a, b);
+  }
+  for (const n of S.service.nodes) {
+    const at = P(n.at);
+    if (n.kind === "flap") { add(ink, at.clone().addScaledVector(right, -0.3), at.clone().addScaledVector(right, 0.3)); add(ink, at.clone().addScaledVector(right, -0.3).addScaledVector(along, 0.03), at.clone().addScaledVector(right, 0.3).addScaledVector(along, 0.03)); }
+    else if (n.kind === "nook") { square(strong, at, 0.35); square(ink, at, 0.4); }
+    else if (n.kind === "hatch") { square(strong, at, 0.15); square(ink, at, 0.19); }
+    else if (n.kind === "port") square(plain, at, 0.12);
+  }
+  for (const [pts, col, o, ord] of [[faint, SVC_GOLD, 0.45, 9], [plain, SVC_GOLD, 0.9, 9], [strong, SVC_GOLD, 1, 9], [red, SVC_RED, 1, 9], [ink, SVC_INK, 1, 10]]) {
+    if (!pts.length) continue;
+    const g = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: o, depthTest: false }));
+    g.renderOrder = ord; g.userData = { type: "grid" }; world.add(g);
+  }
+}
+// A click on the deck with a Service tool armed: the tool's command there (true when the click was the tool's).
+function serviceClick(ev) {
+  const at = deckFloorPoint(ev); if (!at || !S.plan) return false;
+  const along = S.stacked ? at.y : at.z, d = S.plan.deck;
+  if (svcTool === "riser" && svcRiserFrom === null) {
+    let best = 1.5;
+    for (const e of S.service?.edges ?? []) if (e.cls === "riser") { const dd = Math.hypot(e.a[0] - at.x, (S.stacked ? e.a[1] : e.a[2]) - along); if (dd < best) { best = dd; svcRiserFrom = S.stacked ? e.a[1] : e.a[2]; } }
+    $("tip").textContent = svcRiserFrom === null ? "No riser there: click on a riser's ring to move it." : "Click where the riser goes (it runs through every deck).";
+    return true;
+  }
+  const op = svcTool === "riser" ? { op: "netRiser", deck: d, x: at.x, y: at.y, z: at.z, fromZ: svcRiserFrom }
+    : { op: svcTool === "nook" ? "netNook" : svcTool === "crawlway" ? "netCrawlway" : "netRail", deck: d, x: at.x, y: at.y, z: at.z };
+  svcTool = ""; svcRiserFrom = null;
+  const a = cmd(op); if (a.error) toast(a.error);
+  $("tip").textContent = modeTip(); leftPanel();
+  return true;
+}
+// The Service layer's panel: the four stats, the tools and what the network's checks found (the game's ServicePanel).
+function servicePanel(L) {
+  if (!planService || !S.service) return;
+  const st = S.service.stats, f0 = v => Math.round(v);
+  const tips = { nook: "Click on a run to put a nook there (on the player's own nook: takes it out).", riser: "Click on a riser's ring, then where it goes.",
+    crawlway: "Click on a side gallery: a crawlway (0.9 x 0.8 m) where there is room, or a duct again.", rail: "Click on a run: a rail on every run of its kind, or none." };
+  const tool = (t, label) => el("button", { class: svcTool === t ? "on" : "", onclick: () => { svcTool = svcTool === t ? "" : t; svcRiserFrom = null; leftPanel(); $("tip").textContent = svcTool ? tips[t] : modeTip(); } }, label);
+  const issues = S.service.issues;
+  L.append(el("div", { class: "sec" }, el("h2", {}, "Service network"),
+    el("p", { class: "hint note" }, `${f0(st.lengthM)} m, hatches ${st.hatchesReached}/${st.hatchesTotal}`),
+    el("p", { class: "hint note" }, `Longest trip ${f0(st.longestTripS)} s, round ${f0(st.roundTimeS)} s`),
+    el("p", { class: "hint note" }, `${st.nodes} nodes, ${st.edges} edges (128 at most)`),
+    el("div", { class: "row" }, tool("nook", "Add nook"), tool("riser", "Move riser")),
+    el("div", { class: "row" }, tool("crawlway", "Toggle crawlway"), tool("rail", "Toggle rail")),
+    el("div", { class: "grid2" }, el("span", {}, "Autonomous shells carried"), num(st.shells, v => cmd({ op: "netShells", n: Math.round(v) }), 1, "svcshells")),
+    issues.length ? "" : el("p", { class: "hint" }, "Every hatch is reached from a nook."),
+    ...issues.slice(0, 8).map(i => el("p", { class: i.level === "error" ? "hint note svcerr" : "hint note svcwarn" }, i.text)),
+    issues.length > 8 ? el("p", { class: "hint note" }, `... and ${issues.length - 8} more`) : "",
+    el("p", { class: "hint" }, "Gold: the network shells walk (crawlways and rails strong, ducts plain, galleries dashed, spurs faint, a single-path feed red). Bars are flap valves, squares nooks, hatches and ports, rings risers.")));
 }
 // Plan view's room labels: each shown room's name and size at its middle, kept on the screen each frame.
 const planTags = [];
@@ -1342,6 +1419,7 @@ renderer.domElement.addEventListener("pointerdown", ev => {
   // Plan view: placing a ladder or a door goes on below, a door is dragged along its wall, a piece over a riser over a
   // room is picked (what is cut away is not), a room is moved or sized as in Interior, Shift on nothing draws a room; a left drag on
   // nothing pans.
+  if (mode === "plan" && svcTool && serviceClick(ev)) return; // (a Service tool armed: the click is its)
   const planFirst = mode === "plan" ? hits.find(h => ["piece", "riser", "passage", "room", "door"].includes(h.object.userData.type)) : null;
   if (mode === "plan" && !placingRiser && !doorFrom && !linking && !mergeFrom && planFirst?.object.userData.type !== "door") {
     if (planFirst?.object.userData.type === "room" && !ev.shiftKey) { roomGrab(ev, planFirst); return; }
@@ -2146,6 +2224,7 @@ function nextDeck(dir) {
 }
 function setMode(m) {
   const wasPlan = mode === "plan";
+  svcTool = ""; svcRiserFrom = null; // (a Service tool belongs to the Plan view: it never carries to another mode or back)
   if (roomView) { roomView = null; mode = m; viewCmd(); frame(); }
   mode = m;
   if (m === "plan" || wasPlan) { setPlanCamera(m === "plan"); viewCmd(); if (m === "plan") framePlan(); }
@@ -2265,7 +2344,9 @@ function interiorLeft(L) {
       el("p", { class: "hint" }, "Its rooms move with it. One out to the hull follows the skin; the rest shrink to fit inside it, and grow back to the size you drew when the deck moves back."),
       el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delDeck", deck }); setPlanDeck(Math.max(0, deck - 1)); } }, "Remove deck and its rooms"))) : "",
     mode === "plan" ? fold("Show", tick("pgrid", "Metre grid", planGrid, v => planGrid = v), tick("plabels", "Room names and sizes", planLabels, v => planLabels = v),
-      tick("phull", "Hull", planHull, v => planHull = v), tick("pperson", "Person for scale", view.person, v => view.person = v)) : ""));
+      tick("phull", "Hull", planHull, v => planHull = v), tick("pperson", "Person for scale", view.person, v => view.person = v),
+      tick("pservice", "Service network", planService, v => { planService = v; svcTool = ""; svcRiserFrom = null; viewCmd(); })) : ""));
+  if (mode === "plan") servicePanel(L);
   // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
   const fb = inBody ? S.hulls.find(h => h.id === deckBody) : null;
   if (fb) {
@@ -3024,7 +3105,7 @@ window.addEventListener("keydown", e => {
   else if (!ctrl && !e.shiftKey && ["1", "2", "3"].includes(e.key)) { if (e.key === "1") setMode("hull"); else if (e.key === "2") setMode("pieces"); else if (!insideTab()) setInsideView(insideLast); } // (1 to 3: the tabs)
   else if (!ctrl && k === "f") { e.preventDefault(); if (mode === "plan") framePlan(); else if (roomView) frameRoom(); else frame(); } // (F frames the deck, the room in Solo, or the ship)
   else if ((mode === "plan" || mode === "pieces") && !ctrl && k === "r") { e.preventDefault(); planTurn(e.shiftKey ? 15 : 90); }
-  else if (e.key === "Escape") { if (linking) { linking = null; leftPanel(); rebuild(); } else if (drawing) { drawing = false; leftPanel(); $("tip").textContent = modeTip(); } else if (roomView) exitRoomView(); else select(null, 0); }
+  else if (e.key === "Escape") { if (svcTool) { svcTool = ""; svcRiserFrom = null; leftPanel(); $("tip").textContent = modeTip(); } else if (linking) { linking = null; leftPanel(); rebuild(); } else if (drawing) { drawing = false; leftPanel(); $("tip").textContent = modeTip(); } else if (roomView) exitRoomView(); else select(null, 0); }
 });
 
 // ---------- the right-click menu (Karl, 2026-11-30): a right click with no drag picks what is under the pointer and opens what fits

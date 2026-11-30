@@ -1239,6 +1239,8 @@ public sealed class DesignEditor
             case "resetCuts":
                 d.Slice.Cuts.Clear();
                 return "";
+            case "netNook" or "netRiser" or "netCrawlway" or "netRail" or "netShells": // the Service layer (DesignNetwork.Service.cs)
+                return DesignNetwork.Edit(d, o);
             default:
                 return "unknown command " + op;
         }

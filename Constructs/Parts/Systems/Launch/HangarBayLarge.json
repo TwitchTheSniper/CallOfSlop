@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Hangar Bay Large",
-  "description": "Holds craft up to 300 t that park in its box, charges and refuels them. Signal off or the pilot's key: out along its front at 15 m/s.",
+  "description": "Holds craft up to 1000 t that park in its box, charges and refuels them. Signal off or the pilot's key: out along its front at 15 m/s.",
   "group": "Large",
   "section": "Launch and landing",
   "role": "logic",
@@ -19,7 +19,7 @@
   "dock": {
     "side": 96,
     "settle": 3.0,
-    "maxMass": 300000,
+    "maxMass": 1000000,
     "charge": 500,
     "refuel": 10,
     "eject": 15
