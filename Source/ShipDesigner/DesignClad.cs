@@ -1446,11 +1446,12 @@ public static partial class DesignScene
                 return false;
             foreach (var q in doors)
             {
-                if (IsHole(q) != flat)
+                // (a room's glass, DesignRoomGlass.cs, opens the ceiling as well where the ceiling bends down under it onto the skin)
+                if (IsHole(q) != flat && !(flat && DesignScene.IsGlassWay(q)))
                     continue;
                 // A hole is through the floor or the ceiling it was cut at, not both: a riser's hole in a room's floor once opened its ceiling
                 // too, and the bare skin showed above (2026-11-29, --design-check --gaps on New Horizon's upper corridor).
-                if (flat && Math.Abs(p[up] - q[up]) > Math.Min(1.0, (hi[up] - lo[up]) / 2))
+                if (flat && IsHole(q) && Math.Abs(p[up] - q[up]) > Math.Min(1.0, (hi[up] - lo[up]) / 2))
                     continue;
                 var half = DoorHalf(q);
                 var rise = d.Stacked ? q[up] - p[up] : p[up] - q[up];
@@ -1462,6 +1463,15 @@ public static partial class DesignScene
                     int wn = (int)q[6], wa = wn == ax ? al : ax;
                     if (Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < half && rise > 0 && rise < DoorTop(q) && p[wa] > lo[wa] && p[wa] < hi[wa])
                         return false;
+                    // A room's glass: its ceiling where the skin over it is under the glass's head (bent down onto the skin by the clip after,
+                    // so it would line the glass from inside: the nose of a raked cockpit).
+                    if (flat && IsGlassWay(q) && rise > 0 && Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < half)
+                    {
+                        var head = (double[])p.Clone();
+                        head[up] = q[up] + (d.Stacked ? -1 : 1) * (DoorTop(q) - 0.02);
+                        if (!d.Hulls.Any(h => h.Depth(head[0], head[1], head[2]) > 0))
+                            return false;
+                    }
                     continue;
                 }
                 // A room out to the hull: a door on its box's side (a cargo hatch's, SocketDoor) cuts its wall out on the skin, however far the

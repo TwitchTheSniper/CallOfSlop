@@ -309,6 +309,8 @@ public sealed class Room
     public const int SeedMax = 999;
     public string Floor = "Plates";
     public static string Colour(string? v, string or) => v is { Length: 7 } && v[0] == '#' && v.Skip(1).All(Uri.IsHexDigit) ? v.ToLowerInvariant() : or;
+    /// <summary>Its glass walls and canopy (DesignRoomGlass.cs, Karl 2026-11-30: cockpit glass that fits the room).</summary>
+    public RoomGlass Glass = new();
     public bool ToHull; // its sides go out to the skin (lined 6 cm in) where no room is beyond them, so it follows the hull's shape
 
     public double Area => (X1 - X0) * (Z1 - Z0);
@@ -320,6 +322,7 @@ public sealed class Room
         ["exts"] = new JsonArray([.. Exts.Select(e => (JsonNode)new JsonObject { ["side"] = e.Side, ["shape"] = e.Shape, ["depth"] = ShipDesign.R(e.Depth), ["width"] = ShipDesign.R(e.Width), ["t"] = ShipDesign.R(e.T) })]),
         ["wallThick"] = ShipDesign.R(WallThick),
         ["interior"] = Interior, ["ribSpacing"] = ShipDesign.R(RibSpacing), ["panelColour"] = PanelColour, ["trimColour"] = TrimColour, ["lights"] = Lights, ["floor"] = Floor, ["wallStyle"] = WallStyle, ["wallColour"] = WallColour, ["seed"] = Seed, ["wear"] = Wear,
+        ["glass"] = Glass.Any ? Glass.ToJson() : null,
     };
 
     public static Room FromJson(JsonObject o, int id)
@@ -352,6 +355,8 @@ public sealed class Room
         r.WallColour = (string?)o["wallColour"] is { Length: > 0 } wc ? Colour(wc, "") : "";
         r.Seed = Math.Clamp((int?)o["seed"] ?? 0, 0, SeedMax);
         r.Wear = WearKinds.FirstOrDefault(k => string.Equals(k, (string?)o["wear"], StringComparison.OrdinalIgnoreCase)) ?? "None";
+        if (o["glass"] is JsonObject go)
+            r.Glass.Set(go);
         // A saved design that set its styles keeps them; only an older one with neither key takes the kind's.
         if (o["wallStyle"] is null && o["floor"] is null)
             r.KindDefaults();

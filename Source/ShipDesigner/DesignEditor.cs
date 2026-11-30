@@ -1009,6 +1009,9 @@ public sealed class DesignEditor
                     if (o["wear"] is not null) q.Wear = Room.WearKinds.FirstOrDefault(k => string.Equals(k, Str(o, "wear"), StringComparison.OrdinalIgnoreCase)) ?? q.Wear;
                     if (o["floor"] is not null) q.Floor = Room.FloorKinds.FirstOrDefault(k => string.Equals(k, Str(o, "floor"), StringComparison.OrdinalIgnoreCase)) ?? q.Floor;
                 }
+                // Its glass walls and canopy (DesignRoomGlass.cs): this room's own, not its group's (each part has its own walls).
+                if (o["glass"] is JsonObject go)
+                    r.Glass.Set(go);
                 // Its own height, snapped to 25 cm; its deck's height (or 0) clears it.
                 if (o["height"] is not null)
                 {

@@ -66,6 +66,7 @@ public static partial class DesignScene
                     o.Add(q);
         }
         o.AddRange(WrapWays(d)); // (the wraparound windows': DesignWrapWindows.cs)
+        o.AddRange(GlassWays(d)); // (the rooms' glass walls and canopies: DesignRoomGlass.cs)
         return o;
 
         static (List<double[]>, double[]) Mirrored((List<double[]> C, double[] In) a, double cx) =>
