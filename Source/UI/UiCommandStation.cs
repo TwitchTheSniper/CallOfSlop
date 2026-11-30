@@ -146,12 +146,13 @@ public sealed partial class Ui
             CmdFuelLabel(ref k, m, s, rate);
             var yard = StationMarkets.All[m.Def].Shipyard;
             var tab = g.TabOf(me.Id, power);
+            var yardFree = g.TabUnlimited || g.SandboxInfiniteParts || g.StationMember(m, me); // (members get their own station's ships free, as the server gives them)
             for (var y = 0; y < yard.Length && y < k.Yard.Length; y++)
             {
                 var o = yard[y];
-                var can = k.Trades && (g.TabUnlimited || g.SandboxInfiniteParts || tab * rate >= o.Tab);
+                var can = k.Trades && (yardFree || tab * rate >= o.Tab);
                 foreach (var (mat, need) in o.Goods)
-                    can &= g.TabUnlimited || g.SandboxInfiniteParts || g.ShipBinUnits(s, mat) >= need;
+                    can &= yardFree || g.ShipBinUnits(s, mat) >= need;
                 k.YardCan[y] = can;
                 k.Yard[y] = o.Design.ToUpperInvariant() + ": " + Game.ShipyardPrice(o);
                 k.YardCount = y + 1;

@@ -1,0 +1,184 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Shell Cutter Laser",
+  "description": "The Spider's Laser version: a capacitor in its rear bay and a cutter on a telescoping boom under its belly, which slides out ahead of its nose to cut. A Shell Gantry fits it to a robot shell from its parts table.",
+  "group": "Logic",
+  "section": "Shells",
+  "role": "frame",
+  "tool": "wrench",
+  "mass": 1.2,
+  "health": 60,
+  "armour": 2,
+  "material": "steel",
+  "color": "#8b949c",
+  "attachSeconds": 2,
+  "collider": "boxes",
+  "boxes": [
+    {
+      "min": [
+        -0.016,
+        0.099,
+        0.082
+      ],
+      "max": [
+        0.016,
+        0.131,
+        0.132
+      ],
+      "color": "#d9731a",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12
+    },
+    {
+      "min": [
+        -0.0175,
+        0.0975,
+        0.101
+      ],
+      "max": [
+        0.0175,
+        0.1325,
+        0.113
+      ],
+      "color": "#e0b21c",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12
+    },
+    {
+      "min": [
+        -0.006,
+        0.109,
+        0.074
+      ],
+      "max": [
+        0.006,
+        0.121,
+        0.086
+      ],
+      "color": "#d5d9de",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12
+    },
+    {
+      "min": [
+        -0.025,
+        0.0415,
+        0.002
+      ],
+      "max": [
+        0.025,
+        0.0535,
+        0.102
+      ],
+      "color": "#30353b",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.008,
+        0.031,
+        -0.116
+      ],
+      "max": [
+        0.008,
+        0.044,
+        0.132
+      ],
+      "color": "#d5d9de",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.011,
+        0.019,
+        -0.118
+      ],
+      "max": [
+        0.011,
+        0.033,
+        0.032
+      ],
+      "color": "#d9731a",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.013,
+        0.023,
+        -0.131
+      ],
+      "max": [
+        0.013,
+        0.037,
+        -0.105
+      ],
+      "color": "#30353b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.01,
+        0.007,
+        0.022
+      ],
+      "max": [
+        0.01,
+        0.027,
+        0.042
+      ],
+      "color": "#30353b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.006,
+        0.0,
+        0.026
+      ],
+      "max": [
+        0.006,
+        0.012,
+        0.038
+      ],
+      "color": "#ff3b2f",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+y",
+      "glow": true
+    },
+    {
+      "min": [
+        -0.025,
+        0.0,
+        -0.131
+      ],
+      "max": [
+        0.025,
+        0.1325,
+        0.132
+      ],
+      "hidden": true
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}
