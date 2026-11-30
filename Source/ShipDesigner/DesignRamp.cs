@@ -33,8 +33,9 @@ public static class DesignRamp
     public const int MinSegments = 1, MaxSegments = 5, DefSegments = 1;
     // Each further section: this much lower (thicker stack), narrower each side and shorter at its inner end than the one it nests in.
     private const double SegStepY = 0.06, SegStepX = 0.06, SegStepZ = 0.05;
-    /// <summary>The ramp's set angle's range (degrees; 0 is the automatic angle, <see cref="Angle"/>) and the slope a person walks up.</summary>
-    public const double MinAngle = 15, MaxAngle = 60, WalkDeg = 42;
+    /// <summary>The ramp's set angle's range (degrees; 0 is the automatic angle, <see cref="Angle"/>) and the slope a person walks up. Up to
+    /// straight down (Karl, 2026-11-30: 60 before), so a ramp in a stern hatch high off the ground reaches it; past WalkDeg nobody walks up it.</summary>
+    public const double MinAngle = 15, MaxAngle = 90, WalkDeg = 42;
     /// <summary>Seconds the ramp takes to swing down, and its extension to run out (each).</summary>
     public const double Seconds = 1.75;
 
