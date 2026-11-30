@@ -20,12 +20,12 @@ namespace CallOfSlop.PartKit.Generators;
 /// <item>A run of three Roller Tiles at z -55 from the bay into the cell's Bake Oven, a 3 x 4 bed (6 x 8 m, z -54 to -46): the smallest
 /// oven on the works, and the smallest oven size class (MakerRoutes.Ovens), so a kit that fits it ranks it first among the ovens
 /// alike (ConstructBakeOven.Rank: queue, then bed cells) and the small lines' 10 x 3 ovens keep their bigger kits. A kit whose pieces the
-/// cell's steel Extruders can't make, or that doesn't fit its bay or oven, is refused there (ConstructBakeOven.OrderRefusal) and goes to
+/// cell's Extruders can't make, or that doesn't fit its bay or oven, is refused there (ConstructBakeOven.OrderRefusal) and goes to
 /// the other ovens as before.</item>
 /// <item>A run of three Roller Tiles at z -45 from the oven's bed onto the main station's north pick pad (9 x 2 Pad Tiles, x -10 to 8,
 /// z -44 to -40, where the old cells' runs ended): the baked part rolls onto it (ConstructRollOut.OntoPad) and the main station's
 /// rovers fit it.</item>
-/// <item>Steel by one chute a cell straight from the front refinery's first steel silo on its side. The main station's console runs
+/// <item>Steel by one chute a cell straight from the front refinery's first steel silo on its side; concrete and rubber by a chute each from the back row's bins on its side (Sean, 2026-11-30: couches, consoles, lockers, crates and RCS kits carry their pieces, and the cell refused them on steel alone). The main station's console runs
 /// the oven, as it runs every oven (its baked parts are the main station's orders).</item>
 /// </list>
 /// The five cells of 2026-11-28 ran onto the main station's pad direct and stood idle for the frigate: the main station fits baked and
@@ -95,10 +95,17 @@ public sealed partial class ZeroDayWorks2
 
         private readonly List<VPart> _cells = new(); // (the cells' Extruder Cores, west to east)
 
+        /// <summary>The back row's bins each cell Extruder is chuted from besides its steel (layout |x|): concrete, rubber (couches, consoles, lockers, crates and RCS kits carry their pieces).</summary>
+        private static readonly float[] CellBins = [41, 46];
+
+        /// <summary>The first of those chutes' height (each next 0.25 m up): over the kit lines' chutes from the same bins (21 m up, ZeroDayWorks2.NoAssembler.cs).</summary>
+        private const float CellBinHigh = 26f;
+
         /// <summary>The cells' steel (before <see cref="Orders"/>, which wires them to the cell's console).</summary>
         private void CompactCells()
         {
             var high = 14.75f;
+            var binHigh = CellBinHigh;
             foreach (var x in CellX)
             {
                 if (NearestLab("extruder", new Vector2(x, -CellZ), 1) is not { } core)
@@ -110,10 +117,15 @@ public sealed partial class ZeroDayWorks2
                 _cells.Add(core);
                 Chute(StockSilos(x < 0 ? -1 : 1)[1], "Chute out", core, "Chute in", high); // (over the silo's 11.5 m rim)
                 high += 0.25f;
+                foreach (var bx in CellBins) // (rubber and concrete from the back row's bins on its side: Sean, 2026-11-30)
+                {
+                    Chute(Find("Materials Bin", P(x < 0 ? -1 : 1, bx, 114)), null, core, "Chute in", binHigh);
+                    binHigh += 0.25f;
+                }
                 if (Find("Roller Tile", new Vector2(x, -CellTileZ), 0.5f) is { } tile && !Butts(tile, "Pad Tile"))
                     Note($"small-parts cell: the Roller Tile at ({x}, {-CellTileZ:0}) is welded to no Pad Tile: its run won't end on the pad");
             }
-            Note($"small-parts cell: {_cells.Count} Extruders at layout z {CellZ:0}, x {string.Join(", ", CellX)}, on steel, each run onto the cell's pick pad at x {CellPadX0 - 1} to {CellPadX1 + 1}, z {CellPadZ[0] - 1} to {CellPadZ[^1] + 1}");
+            Note($"small-parts cell: {_cells.Count} Extruders at layout z {CellZ:0}, x {string.Join(", ", CellX)}, on steel, concrete and rubber, each run onto the cell's pick pad at x {CellPadX0 - 1} to {CellPadX1 + 1}, z {CellPadZ[0] - 1} to {CellPadZ[^1] + 1}");
         }
 
         /// <summary>Is <paramref name="p"/> welded to a part named <paramref name="name"/>?</summary>

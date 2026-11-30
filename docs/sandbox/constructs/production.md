@@ -3144,3 +3144,20 @@ after 15-20 minutes (104 of 364). With the rule: 129, 145, 128.
 
 A Planner Console's watch link joins any machine the planner plans (`PlannerNet.Joins`), not only Line Consoles, stations and ovens:
 a Laser Cutter takes work orders only and is on no console's Run wire. Works II's console links its six cutters straight (63 members).
+
+### Step 5: small kits on the small lines, alike lines shared (2026-11-30)
+
+Sean, from a live planned run of the frigate: the big deck plates all went to one side while the other stood idle, and seats, chairs and
+consoles were built on bigger lines than they need while a line for small pieces existed. Planned, `WorksPlanner.OvenScore` adds, for
+each size tier an oven is over the smallest (`ConstructBakeOven.SizeTier`: two a `MakerRoutes.Ovens` size class, the lower one a bed
+shorter than 60% of its class's length, as the small-parts cell's 3 x 4 oven is under the 20 x 6 m line ovens), the Planner Console's
+**Keep big lines** seconds (`PlannerSettings.KeepBigSeconds`, `CfgKey.Threshold`, 0 to 600, default 240; the default with no console).
+Only ovens that take a kit are scored, so it goes to the smallest that does unless that line is that much busier; among alike ovens the
+one whose line finishes it soonest, so they share the work. 0 is step 3's rule.
+
+Works II and the frigate, planned, 3,000 s: 240 s 169, 165, 107 of 364; 0 s 158, 128, 107 (runs vary widely: a run where one small
+line stalls early ends near 107 either way). The
+small-parts cell's Extruders are fed steel only, so it is refused nearly every small kit (couches, consoles, lockers, crates and RCS kits
+each have a rubber or concrete piece: "nothing on the line ... makes"), and one small line's station waited the whole run on a concrete
+piece in two of the runs, so the small kits all went to the other small line. Sean chose (2026-11-30) to give the cell rubber and concrete feeds (a layout
+thread); measure again after that.

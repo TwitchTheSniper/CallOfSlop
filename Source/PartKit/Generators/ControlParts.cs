@@ -588,7 +588,10 @@ public sealed class ControlParts : IPartGenerator
                 D(("key", "seconds"), ("label", "Die grouping"), ("group", "Planner"), ("unit", "s"), ("min", 0), ("max", 120), ("step", 1), ("default", 20),
                     ("tooltip", "How long a job may wait for another on the same die or material, so presses swap dies less. Never past a job needed sooner.")),
                 D(("key", "linePage"), ("label", "Tab"), ("group", "Planner"), ("options", Py.L("Lines", "Build tree", "Gaps", "Jobs", "Network")), ("default", 0), ("hidden", true), ("tooltip", "The tab on its screen.")),
-                Ink)),
+                Ink,
+                // (last, so saved slots keep their places; Sean 2026-11-30: small pieces on the small lines, big lines kept for big parts)
+                D(("key", "threshold"), ("label", "Keep big lines"), ("group", "Planner"), ("unit", "s"), ("min", 0), ("max", 600), ("step", 30), ("default", 240),
+                    ("tooltip", "A kit a smaller oven also takes goes to a bigger line only when the smaller one is this much busier. 0: any line, soonest finish first.")))),
             ("panels", Py.L(D(("source", "planner"), ("at", Py.L(0, 1.49, -0.147)), ("size", Py.L(1.68, 0.94)), ("face", "+z"), ("up", "+y"), ("rows", 16), ("range", 14), ("touch", touch)))));
         return ("", p);
     }

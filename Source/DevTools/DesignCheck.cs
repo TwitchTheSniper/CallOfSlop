@@ -112,7 +112,7 @@ public static partial class DesignCheck
         // The part table loaded first, as the game has it from its start (a check run that skips the blueprint check finds it unloaded, and
         // its 5-6 s first load fell in the flight computer's step: not the design's cost).
         _ = ConstructParts.All.Count;
-        var world = new ConstructWorld();
+        var world = new ConstructWorld { CreativeRecycling = run.Has("--creative") }; // (--creative: as Creative spawns it, its module sockets' turrets fitted)
         var bp = DesignParts.BlueprintOf(hash, what);
         var t2 = Stopwatch.GetTimestamp();
         var job = new ConstructBuild.GroundJob(world, bp);
@@ -130,6 +130,11 @@ public static partial class DesignCheck
             Fail("its elements couldn't be made");
             return run.Fails;
         }
+        foreach (var ms in scratch.ModSockets)
+            Console.WriteLine($"[design] module socket: the {scratch.DefOf(ms.Plate).Name[^Math.Min(24, scratch.DefOf(ms.Plate).Name.Length)..]} ({ms.W} m{(ms.Round ? " round" : "")}, {ModuleSocketTable.KindNames[(int)ms.Kind]}, {ModuleSocketTable.StyleNames[(int)ms.Style]} {ms.Depth:0.00} m): " +
+                (ms.InTheWay >= 0 ? $"blocked by the {scratch.DefOf(ms.InTheWay).Name}, " : "clear, ") + (ms.Module >= 0 ? $"holds module {ms.Module} ({scratch.Modules[ms.Module].Parts} parts, {ModuleSocketTable.TagNames[(int)scratch.Modules[ms.Module].Primary]})" : "empty"));
+        if (scratch.ModSockets.Length > 0)
+            Console.WriteLine($"[design] {scratch.ModSockets.Length} module socket(s), {scratch.Modules.Length} module(s), {scratch.GunCount} gun(s) on the body");
         Console.WriteLine($"[design] elements (made in {DesignParts.LastBuildMs:0} ms, its longest step {DesignParts.LastStepMs:0.0} ms): {DesignParts.LastSummary}");
         {
             // The designer's stats view weighs and pushes as these parts do (DesignStats.cs): its numbers beside the parts' sums, so a drift shows.
@@ -303,7 +308,7 @@ public static partial class DesignCheck
         {
             var d = c.DefOf(i);
             h.S(d.Name).U((uint)d.Role).F(d.Mass).F(d.Health).V(d.BoundsMin).V(d.BoundsMax).F(d.ThrustForce).V(d.ThrustAt).V(d.SeatAt).U(d.Helm ? 1u : 0u)
-                .V(c.Parts[i].Pos).U(c.Parts[i].Rot).U(c.Parts[i].Seg).U((uint)d.Hulls.Length).U((uint)d.Boxes.Length);
+                .V(c.Parts[i].Pos).U(c.Parts[i].Rot).U(c.Parts[i].Seg).U((uint)(d.Hulls?.Length ?? 0)).U((uint)d.Boxes.Length); // (a fitted turret's catalogue parts have no hulls)
         }
         for (var k = 0; k < c.LinkCount; k++)
             h.U(c.Links[k].A).U(c.Links[k].B);

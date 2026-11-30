@@ -952,6 +952,7 @@ public static class ModuleSockets
         var of = c.ModuleOf;
         var hits = Construct.PartScratch; // (the parts near the room only: the part tree, as the build's overlap test asks)
         var near = c.PartsInBox(lo, hi, hits);
+        var designPlate = DesignParts.IsDesign(c.DefOf(s.Plate)); // (a Ship Designer module socket: DesignParts.Turrets.cs)
         for (var h = 0; h < near; h++)
         {
             var j = hits[h];
@@ -961,6 +962,18 @@ public static class ModuleSockets
             if (mn.X >= hi.X || mx.X <= lo.X || mn.Y >= hi.Y || mx.Y <= lo.Y || mn.Z >= hi.Z || mx.Z <= lo.Z)
                 continue;
             var d = c.DefOf(j);
+            if (d.IsNamedRuntime && d.MassOnly && DesignParts.IsDesign(d))
+                continue; // (a design's hidden 1 cm mass box, a lamp's or a relay's: nothing meets it)
+            if (d.IsNamedRuntime && d.Hulls is { Length: > 0 } && d.HullCovers is { Length: > 0 } && DesignParts.IsDesign(d))
+            {
+                // A design element that collides as its hulls: its one box is only its bounds (a hull band's fills the ship), so its hulls'
+                // bounds are tested. The design's own skin is passed for its own module socket, whose collar stands where it would be cut.
+                if (designPlate && d.DesignBand)
+                    continue;
+                if (HullInRoom(c, j, d, lo, hi))
+                    return j;
+                continue;
+            }
             for (var k = 0; k < d.SolidBoxes; k++)
             {
                 c.BoxOf(j, k, out var oc, out var oh);
@@ -970,6 +983,22 @@ public static class ModuleSockets
             }
         }
         return -1;
+    }
+
+    /// <summary>Whether any of design part <paramref name="j"/>'s hulls has its bounds in the room <paramref name="lo"/>..<paramref name="hi"/> (the rest frame).</summary>
+    private static bool HullInRoom(Construct c, int j, ConstructPartDef d, Vector3 lo, Vector3 hi)
+    {
+        ref var p = ref c.Parts[j];
+        foreach (var hl in d.Hulls)
+        {
+            hl.Bounds(out var mn, out var mx);
+            var oc = p.Pos + Rot24.Apply(p.Rot, (mn + mx) * 0.5f);
+            var oh = Rot24.ApplyHalf(p.Rot, (mx - mn) * 0.5f);
+            RestAabb(c, p.Seg, ref oc, ref oh);
+            if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>A plate's thickness: its module socket's face over the bottom of its boxes (its back).</summary>

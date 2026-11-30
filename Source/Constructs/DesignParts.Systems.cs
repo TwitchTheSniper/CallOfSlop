@@ -172,6 +172,7 @@ public static partial class DesignParts
         k.Fn("toggle", _ => Bare("Toggle"));
         k.Fn("relay", _ => Bare("OR Gate"));
         k.Fn("bay", e => Bare(BayPart(e)), BayFinish);
+        k.Fn(ModSockFn, e => Bare(e.SocketPart), ModSockFinish); // (DesignParts.Turrets.cs)
     }
 
     /// <summary>A game part's copy as an element's start: its role, logic, settings and numbers, nothing it draws or draws power for.</summary>
@@ -189,6 +190,11 @@ public static partial class DesignParts
     private static void Mount(in PieceAt a)
     {
         var (p, e, els) = (a.P, a.E, a.Els);
+        if (PieceWeapons.MountOf(p.Kind) is { Module: > 0 } mk)
+        {
+            ModuleSocket(a, mk); // (DesignParts.Turrets.cs)
+            return;
+        }
         if (p.Fit.Length == 0)
             return; // (an empty mount: structure)
         if (PieceWeapons.GamePart(p.Fit) is not { } part)

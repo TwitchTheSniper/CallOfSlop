@@ -266,6 +266,10 @@ public static partial class DesignParts
         /// <summary>A storage piece (DesignParts.Storage.cs): where its game part's origin stands (the ship's frame while made, the part's after; NaN: not one) and the piece's size its part is scaled by.</summary>
         public Vector3 StoreAt = new(float.NaN);
         public float StoreScale = 1f;
+        /// <summary>A module socket's (DesignParts.Systems.cs, <see cref="PieceWeapons.Mount.Module"/>): the game's socket part it is, the turret
+        /// design it takes (a name, and a player design's JSON: Piece.Module, ModuleDesign) and the depth its Opening is set to. Its part's origin is <see cref="StoreAt"/>.</summary>
+        public string SocketPart = "", Turret = "", TurretJson = "";
+        public float SocketDepth;
     }
 
     /// <summary>One of an element's solid boxes (<see cref="Element.Boxes"/>): its corners (the ship's frame while made, the part's after) and its mass (0 for all: shared by volume).</summary>
@@ -823,6 +827,7 @@ public static partial class DesignParts
             (def.BoundsMin, def.BoundsMax) = (centre - half, centre + half);
         }
         def.HasGlass = e.Glass; // (a window shatters when it breaks; nothing else of a design is glass)
+        def.DesignBand = e.Kind == "band"; // (a hull body's skin: ModuleSockets.InRoom passes it for a design's own module socket)
         def.AirShell = e.AirShell;
         foreach (var hl in e.Hulls)
         {
@@ -934,7 +939,7 @@ public static partial class DesignParts
     /// Whether F on a design part works the part itself rather than sitting the player at the ship's helm (<see cref="BoardSeat"/>,
     /// ConstructEdits.Use): a door, a ladder, a hitch, a dock or a lamp is used where it is.
     /// </summary>
-    public static bool KeepsUse(ConstructPartDef d) => d.Door != null || d.Air != AirPart.None || d.Eva != EvaPart.None || d.LadderTop > 0 || d.Role == PartRole.Hitch || d.DockSide > 0 || d.Lamps.Length > 0 || d.LightRange > 0 || IsLift(d) || d.Role == PartRole.Storage || CabinetTierOf(d, out _, out _, out _);
+    public static bool KeepsUse(ConstructPartDef d) => d.Door != null || d.Air != AirPart.None || d.Eva != EvaPart.None || d.LadderTop > 0 || d.Role == PartRole.Hitch || d.DockSide > 0 || d.Lamps.Length > 0 || d.LightRange > 0 || IsLift(d) || d.Role == PartRole.Storage || d.ModPart == ModPart.Socket || CabinetTierOf(d, out _, out _, out _);
 
     /// <summary>
     /// A design's body built in <paramref name="c"/> (ConstructBuild.BuildSteps, for a blueprint of <see cref="BlueprintOf"/>): its elements'
@@ -1014,6 +1019,9 @@ public static partial class DesignParts
         // (a Smart Terminal's Network chuted to every store aboard, after the wires so they take only the links left: DesignParts.Storage.cs)
         if (StoreChutes(world, c, made, partOf) > 0 || wires)
             c.Rebuild();
+        // (each module socket's turret built and fitted, one a step: DesignParts.Systems.cs)
+        foreach (var n in FitTurrets(world, c, made, partOf))
+            yield return n;
     }
 
     // ---- The look ----------------------------------------------------------------------------------------------------------

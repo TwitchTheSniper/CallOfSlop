@@ -2068,6 +2068,7 @@ function hangarControls(p) {
 // the railgun's on the hull or spinal, 2026-11-27) holds its own weapon: no dropdown. A bare socket (the PDC's, 2026-11-29) takes none yet.
 function mountControls(p) {
   if (!p.mountClass) return [];
+  if (p.moduleSize) return [el("h3", {}, "Turret"), el("p", { class: "hint note" }, `A Round Module Socket ${p.moduleSize} m: ${p.module ? `it takes the ${p.module}` : "empty"}. Its turret (a Weapon Designer design) is picked in the game's Ship Designer.`)];
   if (p.mountBare) return [el("h3", {}, "Weapon"), el("p", { class: "hint note" }, "An empty socket: no weapon fits it yet. Your own guns will go in here.")];
   const send = o => { const a = cmd({ op: "setPiece", id: p.id, ...o }); if (a?.error) toast(a.error); }, D = CAT.defaults.piece, cls = "SML";
   if (p.mountOnly) {
