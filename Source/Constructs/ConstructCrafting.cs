@@ -1079,6 +1079,26 @@ public static class ConstructCrafting
         return "needs " + RecyclingTable.Current.NameOf(what.Key.Material);
     }
 
+    /// <summary>
+    /// Does a lifter carry from store <paramref name="store"/> (its pad's owner) straight to station <paramref name="t"/> or onto one of its
+    /// own pick pads? A station's stock claim on a store with no conveyor on is good only then. Allocates nothing.
+    /// </summary>
+    private static bool LiftedTo(Construct c, int store, int t)
+    {
+        var from = ConstructPads.Owner(c, store);
+        var map = ConstructLogistics.Map(c);
+        for (var e = 0; e < map.LiftN; e++)
+        {
+            ref readonly var le = ref map.Lifts[e];
+            if (ConstructPads.Owner(c, le.From) != from)
+                continue;
+            var to = ConstructPads.Owner(c, le.To);
+            if (to == t || ConstructStation.IsOwnPad(c, t, to))
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>Server: a chute's move into a terminal: one part its orders have claimed in the chute's source, into the tray. True when one moved.</summary>
     public static bool ChuteInto(ConstructWorld world, Construct cf, int from, Construct ct, int to)
     {
@@ -1428,7 +1448,11 @@ public static class ConstructCrafting
                 if (pads && ConstructStation.IsOwnPad(c, t, ConstructPads.Owner(c, net.Stores[i])))
                     continue; // (its own pick pads' pieces counted for an order as they landed, PadArrived, and count as held, PickPadHolds: a second order claiming one counted it twice and the station ordered it again, Works II 2026-11-30)
                 var take = Math.Min(need, Available(world, st, def));
-                if (take <= 0 || !res.Add(st, def, take, owner, o.Id))
+                if (take <= 0)
+                    continue;
+                if (pads && net.Via[i] == -1 && !LiftedTo(c, net.Stores[i], t))
+                    continue; // (no conveyor, lifter or rover from it to the station: a claim there waited for good, "collect it there", and its kit held its oven; Works II's west kit station and the main station's press pad, 2026-11-30)
+                if (!res.Add(st, def, take, owner, o.Id))
                     continue;
                 changed = true;
                 need -= take;

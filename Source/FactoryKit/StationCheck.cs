@@ -439,7 +439,7 @@ public static class StationCheck
                             Console.WriteLine($"  {k / World.TickRate,4} s: rider {ConstructParts.Def(c.Conveyed[ri].Def)?.Name} on link {c.Conveyed[ri].Route} at {c.Conveyed[ri].At:0.00} of {ConstructConveyor.Length(c, c.Conveyed[ri].Route):0.0} m into press {rto}, tag {c.Conveyed[ri].Tag}, via {c.Conveyed[ri].ViaPlus1 - 1}");
                     for (var pi = 0; pi < c.PartCount; pi++)
                         if (c.DefOf(pi) is { IsPress: true, IsLathe: false } && w.StoreOf(c, pi) is { } pst)
-                            Console.WriteLine($"  {k / World.TickRate,4} s: press {pi}: {ConstructPress.Look(c, pi, pst, false, null, default)}; queue {c.Parts[pi].Orders?.Count ?? 0}");
+                            Console.WriteLine($"  {k / World.TickRate,4} s: press {pi}: {ConstructPress.Dump(w, c, pi)}");
                 }
                 if (args.Contains("--ex-trace") && k % World.TickRate == 0) // (--ex-trace: each second, the Extruders on orders for small pieces: look, store and head)
                     for (var xi = 0; xi < c.PartCount; xi++)
