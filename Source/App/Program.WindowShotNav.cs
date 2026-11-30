@@ -274,8 +274,9 @@ public static unsafe partial class Program
                 g.SandboxFaction(FactionOp.StationSell, Ui.CommandPicked);
                 return true;
             case "stationbuy":
-                // "stationbuy K": the Kth good of the station the picked craft is moored at bought into it, as the card's BUY sends it.
-                g.SandboxFaction(FactionOp.StationBuy, Ui.CommandPicked, words.Length > 0 && int.TryParse(words[0], out var sbk) ? sbk : 0);
+                // "stationbuy K [N]": the Kth good of the station the picked craft is moored at bought into it, as the card's BUY sends it (N units at most; none: as much as fits).
+                g.SandboxFaction(FactionOp.StationBuy, Ui.CommandPicked, words.Length > 0 && int.TryParse(words[0], out var sbk) ? sbk : 0,
+                    c: words.Length > 1 && int.TryParse(words[1], out var sbn) ? sbn : 0);
                 return true;
             case "stationpurchase":
                 // "stationpurchase": your faction buys the station for sale the picked craft is moored at, as the card's BUY THIS STATION sends it.
@@ -294,7 +295,9 @@ public static unsafe partial class Program
                 foreach (var m in g.StationMarketsHere.Values)
                 {
                     var def = StationMarkets.All[m.Def];
-                    WsSay($"[market] {def.Name} (construct {m.Body}, {def.Power}, {def.State}{(def.Owner.Length > 0 ? ", held by " + def.Owner : "")}, storage {def.Storage}, berths {def.Berths}): " + string.Join(", ", def.Goods.Select((gd, i) => $"{RecyclingTable.Current.NameOf(gd.Material)} {m.Stock[i]}"))
+                    // (its berths are the station body's working docking ports, as the card counts them; def.Berths and def.Storage are only what it has grown: GameStationLife.cs)
+                    var ports = g.Constructs.Get(m.Body) is { } stc ? Game.StationBerths(g.Constructs, stc, out var portsFree) : (portsFree = 0);
+                    WsSay($"[market] {def.Name} (construct {m.Body}, {def.Power}, {def.State}{(def.Owner.Length > 0 ? ", held by " + def.Owner : "")}, berths {ports} ({portsFree} free), grown: {def.Berths} standoff berths, storage {def.Storage}): " + string.Join(", ", def.Goods.Select((gd, i) => $"{RecyclingTable.Current.NameOf(gd.Material)} {m.Stock[i]}"))
                         + "; parts: " + string.Join(", ", def.Parts.Select((pt, j) => $"{ConstructParts.Def(pt.Part)?.Name} {(def.Goods.Length + j < m.Stock.Length ? m.Stock[def.Goods.Length + j] : -1)} (pays {pt.Buy:0.0}, asks {pt.Sell:0.0})"))
                         + $"; moored: {string.Join(", ", m.Moored.Select(x => $"{x.Ship}@{x.Part}"))}");
                 }

@@ -1009,9 +1009,11 @@ public sealed partial class Game
 
     /// <summary>
     /// Server: <paramref name="p"/> buys good <paramref name="k"/> of moored ship <paramref name="shipId"/>'s station: as much as its stock, the ship's
-    /// bins and their tab with its power allow (Karl, 2026-11-18: the market shows "whatever goods are there to trade"). Null: bought; else why not.
+    /// bins and their tab with its power allow (Karl, 2026-11-18: the market shows "whatever goods are there to trade"), and no more than
+    /// <paramref name="want"/> units when it is above 0 (the card's amount picker: one press took 2,428 steel into a Gleaner's bins, 2026-11-30).
+    /// Null: bought; else why not.
     /// </summary>
-    private string? StationBuyAct(Player p, ushort shipId, int k)
+    private string? StationBuyAct(Player p, ushort shipId, int k, int want = 0)
     {
         if (StationTradeCheck(p, shipId, out var ship, out var st, out var m) is { } why)
             return why;
@@ -1030,7 +1032,7 @@ public sealed partial class Game
         var afford = SandboxInfiniteParts || member ? int.MaxValue : m.Afford(k, TabOf(p.Id, power) * rate); // (priced across the stock the load moves; a friend pays less: StandingRate)
         if (afford <= 0)
             return $"a unit takes {price:0.00} off your tab with the {TabPowerName(power)}, who owe you {TabOf(p.Id, power)}: trade them goods first";
-        var units = StationLoadCargo(m, Constructs, ship, k, afford, out var paid);
+        var units = StationLoadCargo(m, Constructs, ship, k, want > 0 ? Math.Min(afford, want) : afford, out var paid);
         var good = RecyclingTable.Current.NameOf(goods[k].Material);
         if (units == 0)
             return $"no bin aboard has room for {good}";
