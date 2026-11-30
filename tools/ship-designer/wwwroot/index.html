@@ -108,6 +108,11 @@ button.qtip.on { background: color-mix(in srgb, var(--warn) 22%, transparent); b
 .hud .views[hidden] { display: none; }
 .hud button { background: rgba(20, 28, 34, .82); color: var(--yard-ink); border-color: #34444f; font-size: 12.5px; padding: 4px 9px; }
 .hud button.on { background: var(--accent); color: var(--accent-ink); }
+/* The ship's numbers under the toggles (DesignStats.cs: the game's editor shows the same lines). */
+.hud .flight { flex-basis: 100%; display: grid; grid-template-columns: auto auto; column-gap: 12px; row-gap: 2px; justify-content: start; width: max-content; max-width: 100%;
+  background: rgba(14, 19, 23, .78); border-radius: 4px; padding: 8px; font-size: 12.5px; color: #e8eef2; }
+.hud .flight:empty, .hud .flight[hidden] { display: none; }
+.hud .flight .k { color: #8c9ca6; } .hud .flight .ok { color: #5cd07a; } .hud .flight .bad { color: #ff8a6a; }
 .tip { position: absolute; left: 10px; bottom: 10px; right: 10px; color: var(--yard-ink); font: 12px var(--mono); opacity: .8; pointer-events: none; }
 .toast { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: #26323a; color: #f2f5f7; border-left: 3px solid var(--bad);
   padding: 7px 12px; font-size: 13px; border-radius: 3px; max-width: min(90%, 520px); pointer-events: none; }
@@ -235,7 +240,9 @@ dialog textarea { width: 100%; height: 50vh; font: 12px var(--mono); background:
         <button id="v-person" class="on">Person</button>
         <button id="v-hull" class="on" title="Show or hide the hull (and its connections) outside the Hull tab">Hull shown</button>
         <button id="v-parts" class="on" title="Show or hide the pieces on the hull outside the Exterior tab">Parts shown</button>
+        <button id="v-stats" class="on" title="Show or hide the ship's numbers (mass, take-off, thrust, crew, air, cargo) in this corner">Stats</button>
         <button id="v-lights" title="Turn the floodlights on: each lights the scene along its beam">Lights</button>
+        <div class="flight" id="flight"></div>
       </div>
       <div class="tip" id="tip"></div>
     </div>
@@ -282,7 +289,7 @@ let S = null;          // the scene from C#
 let CAT = null;        // the catalogue
 const sel = { kind: null, id: 0, station: -1 };
 let mode = "hull";
-const view = { xray: false, rooms: true, links: true, person: true, hull: true, parts: true, lights: false };
+const view = { xray: false, rooms: true, links: true, person: true, hull: true, parts: true, lights: false, stats: true };
 let deck = 0;
 // Room view (Interior tab): only one room (and, ticked, the rooms a door or a riser joins to it) with its walls and interior; the model
 // builds nothing else while it is on. { room, connected } or null.
@@ -588,6 +595,9 @@ const MATS = {
   "Carbon": { metalness: 0.2, roughness: 0.42, color: 0x3a3d42, clearcoat: 0.8, clearcoatRoughness: 0.2 },
 };
 const MAT_NAMES = Object.keys(MATS);
+// The cladding styles (HullBody.CladKinds in the library).
+const CLAD_KINDS = ["Off", "Plates", "Heavy", "Hex", "Patchwork", "Rugged", "Armour", "Ribbed", "Clinker", "Corrugated"];
+const matSel = (v, names, label, send) => { const s = el("select", { "aria-label": label }); for (const n of names) s.append(el("option", n === v ? { selected: "" } : {}, n)); s.addEventListener("change", () => send(s.value)); return s; };
 // Damage wears the cladding's material (built from the scene each draw, so a damage-only change shows): rougher, less metal, less clearcoat.
 function wornOpts(o, dmg) {
   if (!(dmg > 0)) return o;
@@ -1556,8 +1566,9 @@ function axisZ(ev, h) {
   if (Math.abs(den) < 1e-4) return null;
   return p.z + (dd - b * e) / den;
 }
-let fillMirror = true; // the Fill body with a room tickbox (Karl, 2026-11-28): the mirrored partner too
+let fillMirror = false; // the Fill body with a room tickbox (Karl, 2026-11-28): the mirrored partner too
 let linking = null, deckBody = 0; // the Link rooms tool ({kind, from}); the body whose decks the Interior tab shows (0: all)
+let pieceMirror = false, piecePair = false; // the Pieces tab's place-with tickboxes: off until the player ticks them (Karl, 2026-11-30)
 let pieceSize = 1, pieceRecess = 0, extShape = "Box", extUp = "Vault", mergeFrom = 0, mergeAcross = null;
 function rayAt(ev) {
   const r = renderer.domElement.getBoundingClientRect();
@@ -1704,7 +1715,7 @@ function paletteMove(ev) {
   if ((where === "aft" || where === "fore") && u.surface === "skin") { $("tip").textContent = `A ${paletteDrag.kind} goes on a hull's end face.`; return; }
   const at = { hull: u.hull, copy: u.copy, surface: u.surface, x: hit.point.x, y: hit.point.y, z: hit.point.z };
   if (!paletteDrag.id) {
-    const a = cmd({ op: "addPiece", preview: true, light: true, kind: paletteDrag.kind, mirror: $("pmirror")?.checked ?? false, pair: $("ppair")?.checked ?? true, size: pieceSize, recess: pieceRecess, ...at });
+    const a = cmd({ op: "addPiece", preview: true, light: true, kind: paletteDrag.kind, mirror: pieceMirror, pair: piecePair, size: pieceSize, recess: pieceRecess, ...at });
     if (a.error) { paletteDrag = null; return; }
     paletteDrag.id = a.id; dragFirst = false; select("piece", a.id, false);
   } else dragCmd({ op: "movePiece", preview: true, light: true, id: paletteDrag.id, ...at });
@@ -1933,7 +1944,7 @@ function rampControls(p) {
     slider("Hatch length", Math.round((p.rampL ?? 5.1) * 100), 200, 800, 5, " cm", () => {}, v => cmd({ op: "setPiece", id: p.id, rampL: v / 100 }), dflt("ramp", "rampL", 100)),
     slider("Extension", Math.round(p.extend * 100), 0, Math.round((p.extendMax ?? 2.5) * 100), 5, " cm", () => {}, v => cmd({ op: "setPiece", id: p.id, extend: v / 100 }), dflt("ramp", "extend", 100)),
     slider("Segments", p.rampSegs ?? 1, 1, 5, 1, "", () => {}, v => cmd({ op: "setPiece", id: p.id, rampSegs: v }), dflt("ramp", "rampSegs")),
-    slider("Ramp angle", Math.round(p.rampAngleNow ?? 37), 15, 60, 1, " deg", () => {}, v => cmd({ op: "setPiece", id: p.id, rampAngle: v }), dflt("ramp", "rampAngle")),
+    slider("Ramp angle", Math.round(p.rampAngleNow ?? 37), 15, 90, 1, " deg", () => {}, v => cmd({ op: "setPiece", id: p.id, rampAngle: v }), dflt("ramp", "rampAngle")),
     ...(p.rampAngle > 0 && (p.rampAngleNow ?? 0) <= 42 ? [] : [el("p", { class: "hint note" }, (p.rampAngle > 0 ? "" : "Angle: automatic (Default).") + ((p.rampAngleNow ?? 0) > 42 ? " Steeper than 42 deg: too steep to walk up." : ""))]),
     el("p", { class: "hint" }, "F lowers the ramp out of the hatch, then runs its sections out in turn, sharing the extension (shown lowered here); F again brings them in and the ramp up into the floor.")];
 }
@@ -1977,7 +1988,7 @@ function armourControls(p) {
     slider("Console button", p.armButton ?? 0, 0, 8, 1, "", () => {}, v => send({ armButton: v }), 0),
     el("p", { class: "hint note" }, (p.armButton ?? 0) > 0 ? `Worked by button ${p.armButton} on any Utilities console aboard (Inside > Command), and by F on the plate.` : "No console button: F on the plate works it. Set a button to work it from a Utilities console."),
     el("div", { class: "row" }, el("span", { class: "lbl" }, "Held by"), ...["Arm", "Row of 3", "Row of 4"].map(k => el("button", { class: p.armStruts === k ? "on" : "", onclick: () => send({ armStruts: k }) }, k))),
-    el("div", { class: "row" }, el("span", { class: "lbl" }, "Outer cladding"), ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: p.armClad === k ? "on" : "", onclick: () => send({ armClad: k }) }, k)))];
+    el("div", { class: "row" }, el("span", { class: "lbl" }, "Outer cladding"), matSel(p.armClad, CLAD_KINDS, "Outer cladding", v => send({ armClad: v })))];
   if (p.armClad !== "Off") out.push(slider("Panel size", p.armCladSize, 0.4, 6, 0.05, " m", () => {}, v => send({ armCladSize: v }), D.armCladSize));
   // The plate screen (Karl, 2026-11-27): how it shapes round the hull, and its outline seen flat, sculpted by its edges (the game's Ui.ArmourOutline).
   out.push(el("h3", {}, "Plate shape"),
@@ -2193,8 +2204,8 @@ function leftPanelBody() {
   } else if (mode === "pieces") {
     const groups = [...new Set(CAT.pieces.map(p => p.group))].sort((a, b) => (b === "Sockets") - (a === "Sockets"));
     L.append(el("div", { class: "sec" }, el("h2", {}, "Exterior pieces"), el("p", { class: "hint" }, "Drag onto the hull. Sockets (amber edge) cut their opening through the skin and open into a room inside. Furniture and windows between rooms are in the Interior tab, under Fit out."),
-      el("label", { class: "row" }, el("input", { type: "checkbox", id: "pmirror", checked: "" }), "Mirror on its own body"),
-      el("label", { class: "row" }, el("input", { type: "checkbox", id: "ppair", checked: "" }), "On a mirrored pair of bodies, put it on both"),
+      el("label", { class: "row" }, el("input", { type: "checkbox", id: "pmirror", ...(pieceMirror ? { checked: "" } : {}), onchange: e => { pieceMirror = e.target.checked; } }), "Mirror on its own body"),
+      el("label", { class: "row" }, el("input", { type: "checkbox", id: "ppair", ...(piecePair ? { checked: "" } : {}), onchange: e => { piecePair = e.target.checked; } }), "On a mirrored pair of bodies, put it on both"),
       slider("Size to place", Math.round(pieceSize * 100), 25, 400, 5, "%", v => { pieceSize = v / 100; }), slider("Recess to place", Math.round(pieceRecess * 100), 0, 200, 5, " cm", v => { pieceRecess = v / 100; })));
     for (const g of groups) {
       const pal = el("div", { class: "pal" });
@@ -2371,7 +2382,6 @@ function stationPanel(h) {
   // Cladding (the user's Star Destroyer flank, 2026-11-24): plates of varied size laid on the skin, raised a few cm, off every opening.
   const clad = h.clad || { kind: "Off", seed: 1, size: 1.5, depth: 1 };
   const hs = o => cmd({ op: "setHull", hull: h.id, ...o });
-  const matSel = (v, names, label, send) => { const s = el("select", { "aria-label": label }); for (const n of names) s.append(el("option", n === v ? { selected: "" } : {}, n)); s.addEventListener("change", () => send(s.value)); return s; };
   box.append(fold("Material",
     el("div", { class: "row" }, matSel(h.material || "Painted", MAT_NAMES, "Material", v => hs({ material: v })), resetAll("Material back to its default", () => hs(dfltOf("hull", ["material"])))),
     el("p", { class: "hint" }, "Painted is the flat look; metals reflect the room and tint the paint. Connections take hull A's material.")));
@@ -2389,7 +2399,7 @@ function stationPanel(h) {
       el("label", {}, el("input", { type: "checkbox", ...(h.cladAft !== false ? { checked: "" } : {}), onchange: e => hs({ cladAft: e.target.checked }) }), "Clad back"),
       el("label", { title: "Tapering ends, short bands and end caps in big flush plates at one height" }, el("input", { type: "checkbox", ...(h.cladSmooth ? { checked: "" } : {}), onchange: e => hs({ cladSmooth: e.target.checked }) }), "Smooth busy areas"))]),
     ...(src ? [el("p", { class: "hint note" }, `Follows ${src.name}'s cladding (kind, seed, panel size, depth, material and damage). Set Match body to None for this body's own.`)] : [
-    el("div", { class: "row" }, ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: clad.kind === k ? "on" : "", onclick: () => cmd({ op: "setHull", hull: h.id, clad: k }) }, k))),
+    el("div", { class: "row" }, el("span", { class: "lbl" }, "Style"), matSel(clad.kind, CLAD_KINDS, "Cladding style", v => cmd({ op: "setHull", hull: h.id, clad: v }))),
     ...(clad.kind === "Off" ? [] : [el("div", { class: "row" }, el("span", { class: "lbl" }, "Material"), matSel(clad.material || "Hull", ["Hull", ...MAT_NAMES], "Cladding material", v => hs({ cladMaterial: v })),
       resetAll("Cladding material back to the hull's", () => hs(dfltOf("hull", ["cladMaterial"]))))]),
     ...(clad.kind === "Off" ? [] : [
@@ -2399,7 +2409,7 @@ function stationPanel(h) {
       el("div", { class: "row" }, resetAll("Panel size and depth back to their defaults", () => hs(dfltOf("hull", ["cladSize", "cladDepth"])))),
       el("div", { class: "row" }, el("span", { class: "lbl" }, "Seed"), num(clad.seed, v => cmd({ op: "setHull", hull: h.id, cladSeed: Math.round(v) }), 1),
         el("button", { onclick: () => cmd({ op: "setHull", hull: h.id, cladSeed: Math.floor(Math.random() * 99999) }) }, "New pattern"))])]),
-    el("p", { class: "hint" }, "Plates rise 1-8 cm (Heavy: up to 20 cm, with greebles; Hex: a honeycomb of tiles the panel size across); the depth slider scales that. Windows and sockets stay bare.")));
+    el("p", { class: "hint" }, "Plates: flush courses. Heavy: raised belts and fittings. Hex: tiles. Patchwork and Rugged: plates merged at random at random heights. Armour: chamfered slabs. Ribbed: frames over infill bays. Clinker: lapped strakes with ring frames. Corrugated: fluted panels. The depth slider scales the rise; windows and sockets stay bare.")));
   // Damage (apart from paint's wear): plates missing, tilted and dented, scorched patches, and past 60% dents in the drawn skin.
   box.append(fold("Damage",
     slider("Damage", Math.round((h.damage ?? 0) * 100), 0, 100, 1, "%", () => {}, v => hs({ damage: v / 100 }), dflt("hull", "damage", 100)),
@@ -2505,6 +2515,7 @@ function wrapInspector(I) {
     sl("Height", "height", w.height, 20, 300, 5, " cm", 100),
     el("h3", {}, "Panes"), sl("Panes", "panels", w.panels, 1, 12, 1, ""), sl("Beading", "bead", w.bead, 2, 30, 1, " cm", 100), sl("Frame", "frame", w.frame, 2, 30, 1, " cm", 100),
     el("label", { class: "row" }, el("input", { type: "checkbox", ...(w.flat !== false ? { checked: "" } : {}), onchange: e => set({ flat: e.target.checked }) }), "Flat panes"),
+    ...(w.flat !== false && w.flatLaid === false ? [el("p", { class: "hint" }, "Each pane wraps over 60 deg, too wide to lie flat, so the glass is one smooth curve. Add panes to make them flat.")] : []),
     el("h3", {}, "Curve"), sl("Bow forward", "bow", w.bow, 0, 200, 5, " cm", 100), sl("Curve starts", "bowStart", w.bowStart, 2, 100, 1, "%", 100),
     el("p", { class: "hint" }, "Bow stands the middle forward of the ends. Curve starts is how far out from the middle the glass begins to curve; beyond it, it runs straight to the ends."),
     el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delWrapWindow", id: w.id }); select(null, 0); } }, "Delete")));
@@ -2595,7 +2606,7 @@ function inspectorBody() {
       el("h3", {}, "Cladding"),
       matchBox("matchClad", !!j.matchClad),
       ...(j.matchClad ? [matchHint] : [
-      el("div", { class: "row" }, ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: clad.kind === k ? "on" : "", onclick: () => jc({ clad: k }) }, k))),
+      el("div", { class: "row" }, el("span", { class: "lbl" }, "Style"), matSel(clad.kind, CLAD_KINDS, "Strut cladding style", v => jc({ clad: v }))),
       ...(clad.kind === "Off" ? [] : [
         slider("Panel size", Math.round(clad.size * 100), 40, 600, 5, " cm", () => {}, v => jc({ cladSize: v / 100 }), dflt("join", "cladSize", 100)),
         slider("Depth", Math.round(clad.depth * 100), 25, 250, 5, "%", () => {}, v => jc({ cladDepth: v / 100 }), dflt("join", "cladDepth", 100)),
@@ -2606,7 +2617,7 @@ function inspectorBody() {
       el("h3", {}, "Buttress cladding"),
       matchBox("matchButtress", !!j.matchButtress),
       ...(j.matchButtress ? [matchHint.cloneNode(true)] : [
-      el("div", { class: "row" }, ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: bcl.kind === k ? "on" : "", onclick: () => jc({ buttressClad: k }) }, k))),
+      el("div", { class: "row" }, el("span", { class: "lbl" }, "Style"), matSel(bcl.kind, CLAD_KINDS, "Buttress cladding style", v => jc({ buttressClad: v }))),
       ...(bcl.kind === "Off" ? [] : [
         slider("Panel size", Math.round(bcl.size * 100), 40, 600, 5, " cm", () => {}, v => jc({ buttressSize: v / 100 }), dflt("join", "buttressSize", 100)),
         slider("Depth", Math.round(bcl.depth * 100), 25, 250, 5, "%", () => {}, v => jc({ buttressDepth: v / 100 }), dflt("join", "buttressDepth", 100)),
@@ -2914,6 +2925,7 @@ function checks() {
     pickWhat(of[t].what, of[t].jump);
   } }, el("span", {}, i.text, of.length > 1 ? el("span", { class: "cnt" }, `(x${of.length})`) : "", i.fix ? el("button", { class: "fix", title: of.length > 1 ? "Fix the first of these automatically (Fix all does them all; undo takes it back)" : "Fix this automatically (undo takes it back)", onclick: e => { e.stopPropagation(); cmd({ op: "fix", text: i.text, what: i.what, n: 0 }); } }, of.length > 1 ? `${i.fix} (first)` : i.fix) : "")));
   }
+  flight();
   const st = S.stats;
   $("stats").replaceChildren(...[["length", `${fmt(st.length)} m`], ["beam", `${fmt(st.beam)} m`], ["height", `${fmt(st.height)} m`], ["floor", `${fmt(st.floor)} m2`],
     ["cargo hold", `${fmt(st.hold)} m3`], ["bunks", `${st.bunks}`], ["rooms", `${st.rooms}${st.podRooms ? ` (${st.podRooms} in pods)` : ""}`], ...(st.podRooms ? [["pod floor", `${fmt(st.podFloor)} m2`]] : []), ...(st.passages ? [["passages", `${st.passages}`]] : []), ["pieces", `${st.pieces}`]].map(([k, v]) => el("div", { class: "stat" }, el("b", {}, v), el("span", {}, k))));
@@ -2959,6 +2971,14 @@ $("dload").addEventListener("click", () => {
 });
 $("v-frame").addEventListener("click", () => mode === "plan" ? framePlan() : frame());
 const toggle = (id, key) => $(id).addEventListener("click", () => { view[key] = !view[key]; $(id).classList.toggle("on", view[key]); rebuild(); });
+$("v-stats").addEventListener("click", () => { view.stats = !view.stats; $("v-stats").classList.toggle("on", view.stats); flight(); });
+// The ship's numbers in the 3D view's corner (Karl, 2026-11-30): the scene's "flight" lines, each line's meaning its hover.
+function flight() {
+  const f = $("flight"), show = view.stats !== false && mode !== "plan" && mode !== "slice" && S?.flight;
+  f.hidden = !show;
+  if (!show) return;
+  f.replaceChildren(...S.flight.lines.flatMap(l => [el("span", { class: "k", title: l.tip }, l.k), el("span", { class: l.level || "", title: l.tip }, l.v)]));
+}
 toggle("v-xray", "xray"); toggle("v-rooms", "rooms"); toggle("v-links", "links"); toggle("v-person", "person"); toggle("v-hull", "hull"); toggle("v-parts", "parts"); toggle("v-lights", "lights");
 window.addEventListener("keydown", e => {
   if (e.target.closest?.("input, textarea, select")) return;

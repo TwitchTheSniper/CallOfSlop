@@ -223,10 +223,7 @@ public static partial class DesignParts
             var ty = by.ToArray();
             Vector3 A(int k, int s) => new((float)(cx + s * sh[k]), (float)(h.Y + sy[k]), za);
             Vector3 B(int k, int s) => new((float)(cx + s * th[k]), (float)(h.Y + ty[k]), zb);
-            var area = 0f;
-            for (var k = 0; k + 1 < n; k++)
-                area += 2 * Quad(A(k, 1), A(k + 1, 1), B(k + 1, 1), B(k, 1));
-            area += Quad(A(0, -1), A(0, 1), B(0, 1), B(0, -1)) + Quad(A(n - 1, -1), A(n - 1, 1), B(n - 1, 1), B(n - 1, -1));
+            var area = DesignStats.BandArea(h, i, ah, ay, bh, by); // (the designer's stats weigh the skin the same: DesignStats.cs)
             e.Area = area;
             e.Kg = area * SkinKgPerM2;
             Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);

@@ -172,7 +172,11 @@ public sealed class ShipDesign
                 // A piece names its hull by its place in the list (ids are made fresh on reading).
                 var hi = (int?)po["hull"] ?? 0;
                 if (hi < 0 || hi >= d.Hulls.Count || PieceKinds.Find(pc.Kind) is null)
+                {
+                    Console.WriteLine($"ship designer: a \"{pc.Kind}\" piece dropped from the design: " +
+                        (PieceKinds.Find(pc.Kind) is null ? "no such piece kind" : $"its body {hi} is not one of the design's {d.Hulls.Count}"));
                     continue;
+                }
                 pc.Hull = d.Hulls[hi].Id;
                 d.Pieces.Add(pc);
             }

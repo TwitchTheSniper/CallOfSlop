@@ -401,6 +401,36 @@ public sealed class HullJoin
 
     private const double CrossStep = 0.1; // m: thinner than any body a connection meets
 
+    /// <summary>
+    /// How far in from an end's middle the wall it meets can lie (m): half the way through the body along the line, from where the line
+    /// enters it to where it leaves it. Round a convex body the near wall is always nearer than that and the far wall farther, so a mouth
+    /// or a foot held to it opens only the wall the arm meets (Karl, 2026-11-30: a slim nacelle's far side was cut through as well).
+    /// No limit when the line doesn't come out within the reach (a big hull: the mouth's own reach already stops short of its far side).
+    /// </summary>
+    private static double HalfChord(HullBody h, double[] c, double[] t, int inw)
+    {
+        const double step = 0.05, max = 8;
+        bool Inside(double f) => h.Depth(c[0] + t[0] * inw * f, c[1] + t[1] * inw * f, c[2] + t[2] * inw * f) > 0;
+        double enter = -1;
+        for (var f = -0.5; f <= max; f += step)
+        {
+            var inside = Inside(f);
+            if (enter < 0 && inside)
+                enter = f;
+            else if (enter >= 0 && !inside)
+            {
+                double lo = f - step, hi = f;
+                for (var it = 0; it < 12; it++)
+                {
+                    var mid = (lo + hi) / 2;
+                    if (Inside(mid)) lo = mid; else hi = mid;
+                }
+                return Math.Max(0.05, (enter + lo) / 2);
+            }
+        }
+        return double.MaxValue;
+    }
+
     /// <summary>A ring point's height with the thickness bias: the up side grows by 1 + bias, the down side shrinks by 1 - bias.</summary>
     private double Biased(double v) => v * (v > 0 ? 1 + Bias : 1 - Bias);
 
@@ -449,7 +479,10 @@ public sealed class HullJoin
     }
 
     /// <summary>A connection's mouth on a body: where its end ring sits (middle, along, across, up) and the section's size.</summary>
-    public readonly record struct Mouth(int Hull, double[] C, double[] T, double[] S, double[] U, double W, double H, bool Square)
+    /// <remarks>In (+1 or -1: which way along T is into the body) and Deep (how far in the near wall can be: half the body's chord along
+    /// the arm) keep the opening to the wall the arm meets (Karl, 2026-11-30: a nacelle thinner than the hole's reach was cut on its far
+    /// side too). In 0 leaves the depth open.</remarks>
+    public readonly record struct Mouth(int Hull, double[] C, double[] T, double[] S, double[] U, double W, double H, bool Square, int In = 0, double Deep = double.MaxValue)
     {
         /// <summary>Whether a world point is in the opening (the body's skin is left out there, so the connection opens into it).</summary>
         public bool Holds(double x, double y, double z)
@@ -457,7 +490,7 @@ public sealed class HullJoin
             double qx = x - C[0], qy = y - C[1], qz = z - C[2];
             var reach = Math.Max(W, H) + 0.5;
             var a = qx * T[0] + qy * T[1] + qz * T[2];
-            if (Math.Abs(a) > reach)
+            if (Math.Abs(a) > reach || a * In > Deep)
                 return false;
             if (W < 0.01 || H < 0.01)
                 return false;
@@ -497,12 +530,13 @@ public sealed class HullJoin
     /// Where a connection's end ring (the flared buttress's base, or the strut's own) meets a skin, as an outline round the line in its end
     /// frame (middle, along, across, up), grown by <see cref="FootMargin"/>.
     /// </summary>
-    public sealed record Foot(int Hull, double[] C, double[] T, double[] S, double[] U, double[] Pu, double[] Pv, double Reach)
+    public sealed record Foot(int Hull, double[] C, double[] T, double[] S, double[] U, double[] Pu, double[] Pv, double Reach, int In = 0, double Deep = double.MaxValue)
     {
         public bool Holds(double x, double y, double z)
         {
             double qx = x - C[0], qy = y - C[1], qz = z - C[2];
-            if (Math.Abs(qx * T[0] + qy * T[1] + qz * T[2]) > Reach)
+            var a = qx * T[0] + qy * T[1] + qz * T[2];
+            if (Math.Abs(a) > Reach || a * In > Deep) // (not through to the body's far wall: Mouth's In and Deep)
                 return false;
             double u = qx * S[0] + qy * S[1] + qz * S[2], v = qx * U[0] + qy * U[1] + qz * U[2];
             var inside = false;
@@ -650,11 +684,13 @@ public sealed class HullJoin
                 var mh = rh * f;
                 var off = Bias * rh / 2;
                 double[] mc = [c[0] + upv[0] * off, c[1] + upv[1] * off, c[2] + upv[2] * off];
-                ends.Add(new Mouth(hid, mc, t, rs, upv, rw * f, mh, SquareHole));
+                var inw = i == 0 ? -1 : 1; // into A against the line, into B along it
+                var deep = mouths is null && feet is null ? double.MaxValue : HalfChord(i == 0 ? ha : hb, c, t, inw);
+                ends.Add(new Mouth(hid, mc, t, rs, upv, rw * f, mh, SquareHole, inw, deep));
                 if (mouths is not null)
-                mouths.Add(new Mouth(hid, mc, t, rs, upv, rw * f, mh, SquareHole));
+                mouths.Add(new Mouth(hid, mc, t, rs, upv, rw * f, mh, SquareHole, inw, deep));
                 if (mouths is not null && Mirror && Math.Abs(a.P[0]) > 0.3)
-                    mouths.Add(new Mouth(hid, [-mc[0], mc[1], mc[2]], [-t[0], t[1], t[2]], [-rs[0], rs[1], rs[2]], [-upv[0], upv[1], upv[2]], rw * f, mh, SquareHole));
+                    mouths.Add(new Mouth(hid, [-mc[0], mc[1], mc[2]], [-t[0], t[1], t[2]], [-rs[0], rs[1], rs[2]], [-upv[0], upv[1], upv[2]], rw * f, mh, SquareHole, inw, deep));
             }
             var r = new (double, double, double)[ring.Count];
             for (var j = 0; j < ring.Count; j++)
@@ -718,9 +754,11 @@ public sealed class HullJoin
                         }
                     var hid = i == 0 ? A.Hull : B.Hull;
                     var reachF = far + 0.5;
-                    feet.Add(new Foot(hid, c, t, rs, upv, pu, pv, reachF));
+                    var inw = i == 0 ? -1 : 1;
+                    var deep = HalfChord(i == 0 ? ha : hb, c, t, inw);
+                    feet.Add(new Foot(hid, c, t, rs, upv, pu, pv, reachF, inw, deep));
                     if (Mirror && Math.Abs(a.P[0]) > 0.3)
-                        feet.Add(new Foot(hid, [-c[0], c[1], c[2]], [-t[0], t[1], t[2]], [-rs[0], rs[1], rs[2]], [-upv[0], upv[1], upv[2]], pu, pv, reachF));
+                        feet.Add(new Foot(hid, [-c[0], c[1], c[2]], [-t[0], t[1], t[2]], [-rs[0], rs[1], rs[2]], [-upv[0], upv[1], upv[2]], pu, pv, reachF, inw, deep));
                 }
             }
             if ((i == 0 || i == last) && Collar && spine is null && mouths is null)
@@ -862,8 +900,8 @@ public sealed class HullJoin
         var size = Math.Clamp(cs.Size, HullBody.CladSizeMin, HullBody.CladSizeMax);
         int nu = Math.Clamp((int)Math.Round(arc / size), 1, 64), nv = Math.Clamp((int)Math.Round(len / size), 1, 64);
         var start = m.Tris;
-        DesignScene.LayPlates(m, nu, nv, arc, len, new Random(unchecked(cs.Seed * 1000003 + Id * 7919)), cs.Kind == "Heavy", cs.Depth, col, P, Nrm, W, new bool[nu, nv],
-            (u, v, cell) => ha.Paint(len * v, u, arc, Id * 8191 + cell), 0, cs.Kind == "Hex", cs.Damage, cs.DamageSeed);
+        DesignScene.LayPlates(m, nu, nv, arc, len, new Random(unchecked(cs.Seed * 1000003 + Id * 7919)), cs.Kind is "Heavy" or "Rugged", cs.Depth, col, P, Nrm, W, new bool[nu, nv],
+            (u, v, cell) => ha.Paint(len * v, u, arc, Id * 8191 + cell), 0, cs.Kind == "Hex", cs.Damage, cs.DamageSeed, style: cs.Kind);
         if (m.Tris - start > DesignScene.MaxCladTris)
             Console.WriteLine($"ship designer: cladding on connection {Id} has {m.Tris - start} triangles, past the bodies' cap of {DesignScene.MaxCladTris}");
     }
@@ -927,7 +965,7 @@ public sealed class HullJoin
             return;
         var size = Math.Clamp(cs.Size, HullBody.CladSizeMin, HullBody.CladSizeMax);
         var rows = Math.Clamp((int)Math.Round(reach / size), 1, 24);
-        var heavy = cs.Kind == "Heavy";
+        var heavy = cs.Kind is "Heavy" or "Rugged";
         var rng = new Random(unchecked(cs.Seed * 1000003 + Id * 7919 + end * 31337));
         var start = m.Tris;
         for (var r = 0; r < rows; r++)
@@ -975,7 +1013,7 @@ public sealed class HullJoin
                     }
             }
             DesignScene.LayPlates(m, cells, 1, rowArc, Math.Max(0.05, reach / rows), rng, heavy, cs.Depth, col, P, N, W, taken,
-                (u, v, cell) => ha.Paint(v0 * reach, u, rowArc, Id * 12289 + end * 5000 + r * 97 + cell), 0, cs.Kind == "Hex", cs.Damage, cs.DamageSeed);
+                (u, v, cell) => ha.Paint(v0 * reach, u, rowArc, Id * 12289 + end * 5000 + r * 97 + cell), 0, cs.Kind == "Hex", cs.Damage, cs.DamageSeed, style: cs.Kind);
         }
         if (m.Tris - start > DesignScene.MaxCladTris)
             Console.WriteLine($"ship designer: buttress cladding on connection {Id} has {m.Tris - start} triangles, past the bodies' cap of {DesignScene.MaxCladTris}");

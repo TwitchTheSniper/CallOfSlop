@@ -175,6 +175,7 @@ public sealed partial class Ui
     /// <summary>The view's state back to a fresh designer's (a docked ship opens, or the menu's design after one).</summary>
     private void ResetSdView()
     {
+        StatsWorlds();
         _sdPalOpen = _sdKeysOpen = false;
         _selKind = null;
         _selId = 0;
@@ -292,6 +293,7 @@ public sealed partial class Ui
             _sdOldDocs.Add(_sdDoc);
         _sdDoc = doc;
         S = scene;
+        StatsTake(scene);
         _canUndo = B(a, "undo");
         _canRedo = B(a, "redo");
         var err = Str(a, "error");

@@ -124,6 +124,13 @@ public static partial class DesignCheck
             return run.Fails;
         }
         Console.WriteLine($"[design] elements (made in {DesignParts.LastBuildMs:0} ms, its longest step {DesignParts.LastStepMs:0.0} ms): {DesignParts.LastSummary}");
+        {
+            // The designer's stats view weighs and pushes as these parts do (DesignStats.cs): its numbers beside the parts' sums, so a drift shows.
+            var fig = DesignScene.Flight(ShipDesign.FromJson(text));
+            var kg = els.Sum(e => (double)e.Kg);
+            var up = els.Where(e => e.Fn == "thrust").Sum(e => e.Force * Math.Max(0.0, -(e.Exhaust.Y / Math.Max(1e-6, e.Exhaust.Length()))));
+            Console.WriteLine($"[design] stats view: {fig.Kg / 1000:0.0} t (the parts {kg / 1000:0.0} t, {(kg > 0 ? 100 * (fig.Kg - kg) / kg : 0):+0.0;-0.0}%), lift {fig.Up / 1e6:0.00} MN (the parts' up {up / 1e6:0.00} MN), ahead {fig.Ahead / 1e6:0.00} MN; {DesignStats.Takeoff(fig).Text}");
+        }
         foreach (var g in els.GroupBy(e => e.Kind))
             Console.WriteLine($"[design]   {g.Key}: {g.Count()}, {g.Sum(e => e.Kg) / 1000:0.0} t, hulls {g.Sum(e => e.Hulls.Length)} (most corners {g.SelectMany(e => e.Hulls).Select(h => h.V.Length).DefaultIfEmpty(0).Max()}), triangles {g.Sum(e => e.Look.Vertices) / 3}");
         // What collides with no hull of its own (DesignParts.PartOf): its own boxes (door leaves, legs), or its bounds as one box (light

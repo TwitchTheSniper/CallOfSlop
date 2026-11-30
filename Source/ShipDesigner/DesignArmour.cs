@@ -463,7 +463,7 @@ public static class DesignArmour
         (double X, double Y, double Z) P(double u, double v) { var q = g.Lerp(g.LocalU(u, v), v, top); return (q[0], q[1], q[2]); }
         (double X, double Y, double Z) Nrm(double u, double v) { var q = g.LerpN(g.LocalU(u, v), v); return (q[0], q[1], q[2]); }
         (double, double, double) W(double u, double v, double o) { var lu = g.LocalU(u, v); var q = g.Lerp(lu, v, top); var n = g.LerpN(lu, v); return (q[0] + n[0] * o, q[1] + n[1] * o, q[2] + n[2] * o); }
-        DesignScene.LayPlates(m, nu, nv, span, g.Len, new Random(unchecked(p.Id * 7919 + 4111)), p.ArmClad == "Heavy", 1, skin, P, Nrm, W, taken, hex: p.ArmClad == "Hex");
+        DesignScene.LayPlates(m, nu, nv, span, g.Len, new Random(unchecked(p.Id * 7919 + 4111)), p.ArmClad is "Heavy" or "Rugged", 1, skin, P, Nrm, W, taken, hex: p.ArmClad == "Hex", style: p.ArmClad);
     }
 
     /// <summary>Where its struts stand: shares (u round, v along) of the grid and each one's half width. An arm: one at its middle; a row:
