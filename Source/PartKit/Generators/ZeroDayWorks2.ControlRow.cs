@@ -97,7 +97,7 @@ public sealed partial class ZeroDayWorks2
             Span<int> members = stackalloc int[PlannerNet.MaxMembers];
             var n = PlannerNet.Members(Live, planner.Index, members);
             var height = 14f;
-            foreach (var (at, p) in _stations.Select(s => (s.At, P: s.Core)).Concat(_labs.Where(l => l.Id == "bake-oven").Select(l => (l.At, P: l.Core))))
+            foreach (var (at, p) in _stations.Select(s => (s.At, P: s.Core)).Concat(_labs.Where(l => l.Id is "bake-oven" or "laser-cutter").Select(l => (l.At, P: l.Core)))) // (Laser Cutters take orders only, on no console's Run wire: Sean, 2026-11-30, "Laser cutters should be included in the planner")
             {
                 if (members[..n].Contains(p.Index) || !PlannerNet.Joins(Live.DefOf(p.Index)))
                     continue;
