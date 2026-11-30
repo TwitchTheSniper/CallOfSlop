@@ -161,6 +161,7 @@ public static partial class DesignScene
         // The openings the sockets on this copy cut through the skin (each a frame and its half sizes).
         var holes = new List<(Place W, double Hx, double Hz, bool Round, List<(double U, double V)>? Poly)>(); // (Poly: a shaped window's outline, in X and Z)
         var holeCut = new List<(double Gap, double Band, bool CladOnly)>();
+        var holeBand = new Dictionary<int, (double Lo, double Hi)?>(); // (a merged window's slice along its cut, when it curves past the plain cut's reach)
         foreach (var p in Holes ? d.Pieces : [])
         {
             if (p.Hull != h.Id || PieceKinds.Find(p.Kind) is not { } pk || PieceDocking.FootprintOf(p, pk) is not { } op)
@@ -198,6 +199,18 @@ public static partial class DesignScene
             if (pk.Socket == "window")
             {
                 // Through the skin along the way its glass is laid (straight out of its room's wall: DesignWindows.PieceRay), in its shape.
+                // Merged with the windows it touches (DesignWindowGroups.cs): the group's first window cuts the whole panel, the rest nothing.
+                if (GroupCut(d, p, out var gc))
+                {
+                    if (gc is { } gcut)
+                    {
+                        holeBand[holes.Count] = gcut.Band;
+                        AddCut(gcut.W, gcut.Hx, gcut.Hz, false, cut, gcut.Poly);
+                        if (p.Mirror)
+                            holeBand[holes.Count - 1] = gcut.Band;
+                    }
+                    continue;
+                }
                 var (cw, chx, chz, cpoly) = PieceCut(d, h, p, pk, w, hs);
                 AddCut(cw, chx, chz, false, cut, cpoly);
             }
@@ -212,7 +225,7 @@ public static partial class DesignScene
         for (var i = 0; i < holes.Count; i++)
         {
             var (w, hx, hz, round, poly) = holes[i];
-            cutouts.Add(new Cutout(w.O, w.X, w.Y, w.Z, poly ?? (round ? Ellipse(hx, hx) : Rect(hx, hz))) { GapSet = holeCut[i].Gap, Band = holeCut[i].Band, CladOnly = holeCut[i].CladOnly });
+            cutouts.Add(new Cutout(w.O, w.X, w.Y, w.Z, poly ?? (round ? Ellipse(hx, hx) : Rect(hx, hz)), band: holeBand.GetValueOrDefault(i)) { GapSet = holeCut[i].Gap, Band = holeCut[i].Band, CladOnly = holeCut[i].CladOnly });
         }
         var mouthCuts = new List<Cutout>();
         foreach (var m in mouths)
@@ -2286,7 +2299,7 @@ public static partial class DesignScene
 
     /// <summary>A piece's mesh key: everything its drawing is made from (its own settings, its body's shape, the rooms' plans where it reaches in).</summary>
     private static string PieceKgKey(ShipDesign d, Piece p, PieceKind kind, string shapes, string plans) =>
-        p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" || PieceWeapons.MountOf(p.Kind) is not null ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p);
+        p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" || PieceWeapons.MountOf(p.Kind) is not null ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p) + WindowGroupKey(d, p);
 
     /// <summary>A connection's key for its mass: its settings, its matched cladding's source and the bodies' shapes (not its paint, which its mass doesn't follow).</summary>
     private static string JoinKgKey(ShipDesign d, HullJoin j, string shapes) => j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + (j.MatchClad || j.MatchButtress ? "@" + (d.Hull(j.A.Hull) is { } jha ? CladKeyOf(d.CladSource(jha)) : "") : "") + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes;

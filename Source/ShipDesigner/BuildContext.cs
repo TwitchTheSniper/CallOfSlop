@@ -49,6 +49,8 @@ public sealed class BuildContext
     internal readonly Dictionary<string, (string Key, string Json)> Parts = [];
     internal (string Key, DesignScene.Check C)? Check;
     internal readonly Dictionary<int, (string Key, DesignScene.WrapLay L)> WrapLaid = [];
+    internal (string Key, List<List<DesignScene.WinMember>> G)? WinGroups; // (DesignWindowGroups: the merged windows, under all they read)
+    internal readonly Dictionary<string, DesignScene.WindowLay> WinLaid = []; // (each merged panel laid, by its members; cleared with WinGroups, capped at 64)
     internal readonly Dictionary<string, (string Key, double Kg)> Kg = []; // (each piece's and connection's mass for the stats, under its mesh's key: DesignScene.Flight)
     internal long Made;
 

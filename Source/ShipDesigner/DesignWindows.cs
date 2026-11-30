@@ -34,9 +34,23 @@ public static partial class DesignScene
     public static List<double[]> WindowWays(ShipDesign d)
     {
         var o = new List<double[]>();
+        // Merged windows (DesignWindowGroups.cs): one opening a group, the box round its panel, and its twin on a pair's other body.
+        var groups = WindowGroups(d);
+        foreach (var g in groups)
+        {
+            var l = GroupLay(d, g, null);
+            if (l.Opens.Q is not { } gq)
+                continue;
+            o.Add(gq);
+            if (g[0].P.Pair && d.Hull(g[0].P.Hull) is { Copies: 2 })
+                if (PieceWindow(d, [.. l.Corners.Select(c => new[] { -c[0], c[1], c[2] })], [l.W.Y[0], -l.W.Y[1], -l.W.Y[2]], true).Q is { } pq)
+                    o.Add(pq);
+        }
         foreach (var p in d.Pieces)
         {
             if (PieceKinds.Find(p.Kind) is not { Socket: "window" } kind || d.Hull(p.Hull) is not { } h)
+                continue;
+            if (groups.Any(g => g.Any(m => m.P == p)))
                 continue;
             var sets = new List<(List<double[]> C, double[] In)> { PieceGlass(h, p, kind) };
             if (p.Mirror)
@@ -174,85 +188,177 @@ public static partial class DesignScene
     /// </summary>
     public static bool PieceWindowLaid(ShipDesign d, HullBody h, Piece p, PieceKind kind, DesignMesh m)
     {
+        // Touching another window, it is drawn as its share of the one merged window they make (DesignWindowGroups.cs, Karl 2026-11-30).
+        if (WindowGroupOf(d, p) is { } g)
+            return LayWindow(d, GroupLay(d, g, p), m);
         var w = Where(h, p);
         var across = kind.Footprint is not null ? p.Hole : 1;
-        double sx = p.Size * across, sz = p.Size * across;
-        var ray = PieceRay(d, h, p, kind).Out; // (straight out of the room's wall, so the glass sits square in the wall's opening)
-        // The skin's place along the piece's way out (+Y) through a point of its flat place (lu, lv in its frame's units): metres from
-        // the flat place, the crossing nearest it; NaN where the skin isn't within reach.
-        double Skin(double lu, double lv)
+        var (gx, gz) = DesignWindowPieces.Half(p);
+        var (skin, inward) = PieceGlass(h, p, kind);
+        var lay = new WindowLay
         {
-            const double reach = 0.8, step = 0.02;
-            var o = new double[3];
-            for (var k = 0; k < 3; k++)
-                o[k] = w.O[k] + w.X[k] * lu * sx + w.Z[k] * lv * sz;
-            bool In(double t) => h.Depth(o[0] + ray[0] * t, o[1] + ray[1] * t, o[2] + ray[2] * t) > 0;
-            var best = double.NaN;
-            var was = In(-reach);
-            for (var t = -reach; t < reach; t += step)
+            Hull = h, W = w, S = p.Size * across, Ray = PieceRay(d, h, p, kind).Out, // (straight out of the room's wall, so the glass sits square in the wall's opening)
+            Recess = p.Recess, Depth = Math.Max(0.05, p.Depth), Proud = 0.12 * p.Size, Double = p.Double, Boxy = p.Shape == "Rect", RevealClad = p.RevealClad,
+            Rim = DesignWindowPieces.Outline(p), Outer = DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size),
+            U0 = -gx, U1 = gx, V0 = -gz, V1 = gz, Ext = Math.Max(gx * p.Size * across, gz * p.Size * across),
+            Opens = PieceWindow(d, skin, inward, true),
+            Inner = PieceGlass(h, p, kind, -(Math.Max(p.Depth / Math.Max(0.05, p.Size), 0.05) + 0.06)).C,
+        };
+        return LayWindow(d, lay, m);
+    }
+
+    /// <summary>
+    /// What <see cref="LayWindow"/> lays: a window's flat place (<see cref="W"/>, its outline in X and Z at <see cref="S"/> metres a unit), the
+    /// way it is laid out onto the skin, its glass's rim and its frame's (paired point for point), the box round the rim, the opening in the
+    /// wall of the room behind it and the corners of its well's inner end; and (a window merged with others) which parts of it are its own.
+    /// </summary>
+    internal sealed class WindowLay
+    {
+        public (double U, double V)[] Mids = []; // (a merged one: its members' middles, for each one's share)
+        public WindowLaid Laid = new(); // (shared by every share of one merged panel: the skin under it, found once)
+        public WindowLay Copy() => (WindowLay)MemberwiseClone();
+        public HullBody? Hull;
+        public Place W;
+        public double S = 1, Recess, Depth, Proud, Ext, Reach = 0.8;
+        public double[] Ray = [];
+        public double[]? Along, Up; // (the cut's frame when laid straight out of a room's wall: PieceRay)
+        public bool Double, Boxy, RevealClad;
+        public List<(double U, double V)> Rim = [], Outer = [];
+        public double U0, U1, V0, V1;
+        public (double[]? Q, double T, Room? Room) Opens;
+        public List<double[]> Inner = [], Corners = []; // (its well's inner end and (a merged one) its glass's box at the skin: -x -z, +x -z, +x +z, -x +z)
+        public Func<double, double, bool>? Mine; // (null: all of it)
+        public bool Owns(double u, double v) => Mine is null || Mine(u, v);
+    }
+
+    /// <summary>A window's skin grid (<see cref="LayWindow"/>): its rings' and its frame's distances out to the skin, once found.</summary>
+    internal sealed class WindowLaid
+    {
+        public double[]? Grid, OutT;
+        public int Rings;
+        public bool Any;
+    }
+
+    /// <summary>
+    /// The skin's place along a window's way out through a point of its flat place (lu, lv in its frame's units): metres from the flat
+    /// place, the crossing nearest it within its reach; NaN where the skin isn't within reach.
+    /// </summary>
+    private static double LaySkin(HullBody h, WindowLay l, double lu, double lv)
+    {
+        const double step = 0.02;
+        var (w, ray, reach) = (l.W, l.Ray, l.Reach);
+        var o = new double[3];
+        for (var k = 0; k < 3; k++)
+            o[k] = w.O[k] + w.X[k] * lu * l.S + w.Z[k] * lv * l.S;
+        bool In(double t) => h.Depth(o[0] + ray[0] * t, o[1] + ray[1] * t, o[2] + ray[2] * t) > 0;
+        if (reach > 0.8)
+        {
+            // (a merged window's longer reach: out from the flat place both ways at once, so the nearest crossing ends the search)
+            bool pos = In(0), neg = pos;
+            for (var s = 0.0; s < reach; s += step)
             {
-                var next = In(t + step);
-                if (was && !next && (double.IsNaN(best) || Math.Abs(t) < Math.Abs(best)))
+                bool np = In(s + step), nn = In(-s - step);
+                double lo = double.NaN, hi = 0;
+                if (pos && !np) (lo, hi) = (s, s + step);
+                else if (nn && !neg) (lo, hi) = (-s - step, -s);
+                if (!double.IsNaN(lo))
                 {
-                    double lo = t, hi = t + step;
                     for (var it = 0; it < 10; it++)
                     {
                         var mid = (lo + hi) / 2;
                         if (In(mid)) lo = mid; else hi = mid;
                     }
-                    best = hi;
+                    return hi;
                 }
-                was = next;
+                (pos, neg) = (np, nn);
             }
-            return best;
+            return double.NaN;
         }
-        // Its outline (DesignWindowPieces: its own width, height and shape) and the frame's round it, in the frame's units.
-        var (gx, gz) = DesignWindowPieces.Half(p);
-        var rim = DesignWindowPieces.Outline(p);
-        var outer = DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size);
+        var best = double.NaN;
+        var was = In(-reach);
+        for (var t = -reach; t < reach; t += step)
+        {
+            var next = In(t + step);
+            if (was && !next && (double.IsNaN(best) || Math.Abs(t) < Math.Abs(best)))
+            {
+                double lo = t, hi = t + step;
+                for (var it = 0; it < 10; it++)
+                {
+                    var mid = (lo + hi) / 2;
+                    if (In(mid)) lo = mid; else hi = mid;
+                }
+                best = hi;
+            }
+            was = next;
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// A window laid on its skin (<see cref="PieceWindowLaid"/>; a merged one, <see cref="GroupLay"/>): its panes, reveal, frame and the
+    /// lining on in to its room's wall, into <paramref name="m"/> in the ship's frame. False (nothing drawn) when no point of it lies on the skin.
+    /// </summary>
+    private static bool LayWindow(ShipDesign d, WindowLay l, DesignMesh m)
+    {
+        var h = l.Hull ?? throw new InvalidOperationException("a window lay needs its body");
+        var w = l.W;
+        var ray = l.Ray;
+        double S = l.S;
+        var rim = l.Rim;
+        var outer = l.Outer;
+        double Skin(double lu, double lv) => LaySkin(h, l, lu, lv);
         // The glass as rings from its middle out to its rim (ring 0 the middle), each point laid on the skin.
-        var rings = Math.Clamp((int)Math.Ceiling(Math.Max(gx * sx, gz * sz) / 0.1) + 1, 2, 30);
-        var grid = new double[rings * rim.Count];
+        var rings = Math.Clamp((int)Math.Ceiling(l.Ext / 0.1) + 1, 2, 30);
         double Lu(int j, int k) => rim[k].U * j / (rings - 1);
         double Lv(int j, int k) => rim[k].V * j / (rings - 1);
-        var any = false;
-        for (var j = 0; j < rings; j++)
-            for (var k = 0; k < rim.Count; k++)
-            {
-                var t = j == 0 && k > 0 ? grid[0] : Skin(Lu(j, k), Lv(j, k));
-                any |= !double.IsNaN(t);
-                grid[j * rim.Count + k] = t;
-            }
-        if (!any)
-            return false;
         // A point the skin missed (a corner over an edge) takes the middle's place.
         double Fill(double t, double near) => double.IsNaN(t) ? near : t;
-        var centre = double.IsNaN(grid[0]) ? 0 : grid[0];
-        for (var k = 0; k < grid.Length; k++)
-            grid[k] = Fill(grid[k], centre);
+        var laid = l.Laid;
+        if (laid.Grid is null)
+        {
+            var g0 = new double[rings * rim.Count];
+            var any = false;
+            for (var j = 0; j < rings; j++)
+                for (var k = 0; k < rim.Count; k++)
+                {
+                    var t = j == 0 && k > 0 ? g0[0] : Skin(Lu(j, k), Lv(j, k));
+                    any |= !double.IsNaN(t);
+                    g0[j * rim.Count + k] = t;
+                }
+            var c0 = double.IsNaN(g0[0]) ? 0 : g0[0];
+            for (var k = 0; k < g0.Length; k++)
+                g0[k] = Fill(g0[k], c0);
+            (laid.Grid, laid.Any, laid.Rings) = (g0, any, rings);
+        }
+        if (!laid.Any)
+            return false;
+        var grid = laid.Grid;
         (double, double, double) At(double lu, double lv, double t)
         {
             var v = new double[3];
             for (var k = 0; k < 3; k++)
-                v[k] = w.O[k] + w.X[k] * lu * sx + w.Z[k] * lv * sz + ray[k] * t - w.Y[k] * p.Recess;
+                v[k] = w.O[k] + w.X[k] * lu * S + w.Z[k] * lv * S + ray[k] * t - w.Y[k] * l.Recess;
             return (v[0], v[1], v[2]);
         }
         (double, double, double) G(int j, int k, double back) => At(Lu(j, k), Lv(j, k), grid[j * rim.Count + k] - back);
+        bool Seg(int k, int k1) => l.Owns((rim[k].U + rim[k1].U) / 2, (rim[k].V + rim[k1].V) / 2);
         var glass = DesignMesh.Hex(PieceKinds.Glow);
         var gun = DesignMesh.Hex(PieceKinds.Gun);
         var armour = DesignMesh.Hex(PieceKinds.Armour);
-        var depth = Math.Max(0.05, p.Depth);
+        var depth = l.Depth;
         void Pane(double back) => m.Pane(() =>
         {
             for (var k = 0; k < rim.Count; k++)
             {
                 var k1 = (k + 1) % rim.Count;
-                m.Tri(G(0, 0, back), G(1, k, back), G(1, k1, back), glass, false);
+                if (l.Owns((rim[k].U + rim[k1].U) / (3 * (rings - 1)), (rim[k].V + rim[k1].V) / (3 * (rings - 1))))
+                    m.Tri(G(0, 0, back), G(1, k, back), G(1, k1, back), glass, false);
                 for (var j = 1; j < rings - 1; j++)
-                    m.Quad(G(j, k, back), G(j + 1, k, back), G(j + 1, k1, back), G(j, k1, back), glass, false);
+                    if (l.Owns((rim[k].U + rim[k1].U) * (j + 0.5) / (2 * (rings - 1)), (rim[k].V + rim[k1].V) * (j + 0.5) / (2 * (rings - 1))))
+                        m.Quad(G(j, k, back), G(j + 1, k, back), G(j + 1, k1, back), G(j, k1, back), glass, false);
             }
         });
-        if (p.Double)
+        if (l.Double)
             Pane(0.02);
         Pane(depth);
         var rimT = new double[rim.Count];
@@ -263,44 +369,52 @@ public static partial class DesignScene
         for (var k = 0; k < rim.Count; k++)
         {
             var k1 = (k + 1) % rim.Count;
-            m.Quad(At(rim[k].U, rim[k].V, rimT[k] + 0.02), At(rim[k1].U, rim[k1].V, rimT[k1] + 0.02),
-                At(rim[k1].U, rim[k1].V, rimT[k1] - well), At(rim[k].U, rim[k].V, rimT[k] - well), gun, false);
+            if (Seg(k, k1))
+                m.Quad(At(rim[k].U, rim[k].V, rimT[k] + 0.02), At(rim[k1].U, rim[k1].V, rimT[k1] + 0.02),
+                    At(rim[k1].U, rim[k1].V, rimT[k1] - well), At(rim[k].U, rim[k].V, rimT[k] - well), gun, false);
         }
         // The frame: a band laid on the skin from the glass's rim out to the frame's, standing 12 cm proud of it along the way out
         // (as PieceKinds.WindowFrame's armour), its outer edge closed down to the skin.
-        var outT = new double[outer.Count];
-        for (var k = 0; k < outer.Count; k++)
-            outT[k] = Fill(Skin(outer[k].U, outer[k].V), rimT[k]);
-        const double proud = 0.12;
+        if (laid.OutT is null)
+        {
+            var o0 = new double[outer.Count];
+            for (var k = 0; k < outer.Count; k++)
+                o0[k] = Fill(Skin(outer[k].U, outer[k].V), rimT[k]);
+            laid.OutT = o0;
+        }
+        var outT = laid.OutT;
         for (var k = 0; k < rim.Count; k++)
         {
             var k1 = (k + 1) % rim.Count;
-            double li = proud * p.Size, a0 = rimT[k], a1 = rimT[k1], b0 = outT[k], b1 = outT[k1];
+            if (!Seg(k, k1))
+                continue;
+            double li = l.Proud, a0 = rimT[k], a1 = rimT[k1], b0 = outT[k], b1 = outT[k1];
             m.Quad(At(rim[k].U, rim[k].V, a0 + li), At(rim[k1].U, rim[k1].V, a1 + li), At(outer[k1].U, outer[k1].V, b1 + li), At(outer[k].U, outer[k].V, b0 + li), armour, false);
             m.Quad(At(outer[k].U, outer[k].V, b0 + li), At(outer[k1].U, outer[k1].V, b1 + li), At(outer[k1].U, outer[k1].V, b1 - 0.02), At(outer[k].U, outer[k].V, b0 - 0.02), armour, false);
             m.Quad(At(rim[k1].U, rim[k1].V, a1 + li), At(rim[k].U, rim[k].V, a0 + li), At(rim[k].U, rim[k].V, a0 + 0.02), At(rim[k1].U, rim[k1].V, a1 + 0.02), armour, false);
         }
         // The sleeve: from the reveal's inner end on in to the room wall's opening (its four corners there, each rim point placed between
         // them as it is round the glass), lining the gap between the skin and the wall. None into a room lined out to the hull.
-        var (skin, inward) = PieceGlass(h, p, kind);
-        var opens = PieceWindow(d, skin, inward, true);
-        if (opens is { Q: not null, Room.ToHull: true } && p.Shape != "Rect")
+        var opens = l.Opens;
+        if (opens is { Q: not null, Room.ToHull: true } && !l.Boxy)
         {
             // A shaped window into a room lined out to the hull: the lining's opening is the box round the glass (a doorway's form), so a
             // plate closes the reveal's inner end out to that box, or the bare skin showed in its corners (2026-11-29, --gaps).
-            var col = DesignMesh.Hex(p.RevealClad ? DesignRecess.RevealColour(opens.Room!) : PieceKinds.Gun);
-            double bx = gx + 0.06 / sx, bz = gz + 0.06 / sz;
+            var col = DesignMesh.Hex(l.RevealClad ? DesignRecess.RevealColour(opens.Room!) : PieceKinds.Gun);
+            double bu0 = l.U0 - 0.06 / S, bu1 = l.U1 + 0.06 / S, bv0 = l.V0 - 0.06 / S, bv1 = l.V1 + 0.06 / S;
             for (var k = 0; k < rim.Count; k++)
             {
                 var k1 = (k + 1) % rim.Count;
-                (double, double) Box((double U, double V) r) { var f = 1 / Math.Max(Math.Abs(r.U) / bx, Math.Abs(r.V) / bz); return (r.U * f, r.V * f); }
+                if (!Seg(k, k1))
+                    continue;
+                (double, double) Box((double U, double V) r) { var f = 1 / Math.Max(r.U > 0 ? r.U / bu1 : r.U / bu0, r.V > 0 ? r.V / bv1 : r.V / bv0); return (r.U * f, r.V * f); }
                 var (o0, o1) = (Box(rim[k]), Box(rim[k1]));
                 m.Quad(At(rim[k].U, rim[k].V, rimT[k] - well), At(o0.Item1, o0.Item2, rimT[k] - well), At(o1.Item1, o1.Item2, rimT[k1] - well), At(rim[k1].U, rim[k1].V, rimT[k1] - well), col, false);
             }
         }
         if (opens is { Q: { } q, Room.ToHull: false } pw)
         {
-            var corners = PieceGlass(h, p, kind, -(Math.Max(p.Depth / Math.Max(0.05, p.Size), 0.05) + 0.06)).C;
+            var corners = l.Inner;
             int up = d.Stacked ? 2 : 1, n = (int)q[6], al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
             double sm = 0, um = 0;
             foreach (var c in corners)
@@ -317,17 +431,18 @@ public static partial class DesignScene
             }
             (double, double, double) OnWall(double u, double v)
             {
-                double a = (u / gx + 1) / 2, b = (v / gz + 1) / 2; // (corners: -x -z, +x -z, +x +z, -x +z)
+                double a = (u - l.U0) / (l.U1 - l.U0), b = (v - l.V0) / (l.V1 - l.V0); // (corners: -x -z, +x -z, +x +z, -x +z)
                 var o = new double[3];
                 for (var k = 0; k < 3; k++)
                     o[k] = (1 - b) * ((1 - a) * wall[0][k] + a * wall[1][k]) + b * ((1 - a) * wall[3][k] + a * wall[2][k]);
                 return (o[0], o[1], o[2]);
             }
-            var col = DesignMesh.Hex(p.RevealClad ? DesignRecess.RevealColour(pw.Room) : PieceKinds.Gun);
+            var col = DesignMesh.Hex(l.RevealClad ? DesignRecess.RevealColour(pw.Room) : PieceKinds.Gun);
             for (var k = 0; k < rim.Count; k++)
             {
                 var k1 = (k + 1) % rim.Count;
-                m.Quad(At(rim[k].U, rim[k].V, rimT[k] - well), At(rim[k1].U, rim[k1].V, rimT[k1] - well), OnWall(rim[k1].U, rim[k1].V), OnWall(rim[k].U, rim[k].V), col, false);
+                if (Seg(k, k1))
+                    m.Quad(At(rim[k].U, rim[k].V, rimT[k] - well), At(rim[k1].U, rim[k1].V, rimT[k1] - well), OnWall(rim[k1].U, rim[k1].V), OnWall(rim[k].U, rim[k].V), col, false);
             }
         }
         return true;
