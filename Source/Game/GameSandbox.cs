@@ -123,7 +123,7 @@ public enum CActKind : byte
     DockDesign, // u16 station body, u16 station part, u16 ship body, u32 bytes, the edited design's JSON: rebuild the docked ship as it (protocol 472; GameSandboxDock.cs)
     SlicePieces, // u16 body, u16 part (a Planner Console, 2026-11-30), u32 bytes, a sliced design's blueprint: kept and started at the nearest Building Station (protocol 496; GameSandboxSlice.cs)
     PlanBlueprint, // u16 body, u16 part (a Planner Console), u8 own, str name, [u32 bytes, the own blueprint's JSON]: built at the console's final assembly station (protocol 520; GameSandboxPlanBlueprint.cs)
-    SpiderCut, // u8 op: 0 the trigger let go, 1 held (cut where the Spider stands), 2 crawl through the open hole in reach (protocol 524; GameSpiderCutter.cs)
+    SpiderCut, // u8 op: 0 the trigger let go, 1 held (cut where the Spider stands), 2 crawl through the open hole in reach (protocol 525; GameSpiderCutter.cs)
 }
 
 /// <summary>

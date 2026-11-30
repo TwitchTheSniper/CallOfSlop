@@ -24,13 +24,23 @@ public static class WorksPlanner
     {
         if (Forced)
             return true;
+        return ConsoleFor(world, c, part) >= 0;
+    }
+
+    /// <summary>The Planner Console whose network part <paramref name="part"/> is in (-1: none), kept a while per part (PlannerNet.ConsoleOf walks the body).</summary>
+    private static int ConsoleFor(ConstructWorld world, Construct c, int part)
+    {
         var key = (long)c.Id << 32 | (uint)part;
         if (world.PlannerOn.TryGetValue(key, out var got) && world.SealTick < got.Until)
-            return got.On;
-        var on = PlannerNet.ConsoleOf(c, part) >= 0;
-        world.PlannerOn[key] = (world.SealTick + OnEvery, on);
-        return on;
+            return got.Console;
+        var console = PlannerNet.ConsoleOf(c, part);
+        world.PlannerOn[key] = (world.SealTick + OnEvery, console);
+        return console;
     }
+
+    /// <summary>The Keep big lines seconds for oven <paramref name="oven"/>: its Planner Console's setting, else the default.</summary>
+    private static float KeepBig(ConstructWorld world, Construct c, int oven) =>
+        ConsoleFor(world, c, oven) is var k and >= 0 && k < c.PartCount ? PlannerSettings.Of(c, k).KeepBigSeconds : PlannerSettings.DefaultKeepBig;
 
     /// <summary>
     /// Seconds until a kit asked of oven <paramref name="oven"/> now would be laid: the work its kit stations' line machines have queued,
@@ -211,17 +221,23 @@ public static class WorksPlanner
     /// <summary>A queue order's identity for a before-and-after compare (its part, name, count and made).</summary>
     public static int OrderSign(in WorkOrder o) => HashCode.Combine(o.Part, o.Name == null ? 0 : string.GetHashCode(o.Name), o.Count, o.Made, o.Key);
 
-    /// <summary>An oven's score for a kit order (lower first): its <see cref="OvenSeconds"/>, in quarter seconds, the bed's cells breaking a tie.</summary>
+
+    /// <summary>
+    /// An oven's score for a kit order (lower first): its <see cref="OvenSeconds"/> plus the console's Keep big lines seconds (<see cref="PlannerSettings.KeepBigSeconds"/>) for each size tier it is
+    /// over the smallest (<see cref="ConstructBakeOven.SizeTier"/>), in quarter seconds, the bed's cells breaking a tie. Only ovens that take
+    /// the kit are scored, so the smallest that holds it wins unless it is that much busier (Sean, 2026-11-30: small pieces on the small lines, big lines kept for big parts; within one size the line that finishes soonest, so alike lines share the work). Allocates nothing.
+    /// </summary>
     public static int OvenScore(ConstructWorld world, Construct c, int oven)
     {
         var bed = MachineBlocks.TryOf(c, oven, out var a) && a.W > 0 ? Math.Min(255, a.W * a.L) : 255;
-        return (int)Math.Min(int.MaxValue / 2, OvenSeconds(world, c, oven) * 4f) * 256 + bed;
+        var tier = Math.Min(16, ConstructBakeOven.SizeTier(c, oven));
+        return (int)Math.Min(int.MaxValue / 512, (OvenSeconds(world, c, oven) + tier * KeepBig(world, c, oven)) * 4f) * 256 + bed;
     }
 }
 
 public sealed partial class ConstructWorld
 {
-    internal readonly Dictionary<long, (int Until, bool On)> PlannerOn = new(16); // WorksPlanner.On
+    internal readonly Dictionary<long, (int Until, int Console)> PlannerOn = new(16); // WorksPlanner.On: each part's Planner Console (-1: none)
     internal readonly Dictionary<long, (int Until, int[] Stations)> PlannerKitStations = new(8);
     internal readonly Dictionary<ConstructPartDef, (float Extruded, float Other)> PlannerKitWork = new(64); // a kit's work by its def (a sub-kit's or baked part's def is made at run time: never by id)
 }

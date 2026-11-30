@@ -155,7 +155,7 @@ public static partial class Program
                 if (g.IsServer)
                     Console.WriteLine($"[windowshot] crewgroup: {g.CrewGroupAll(arg)}");
                 return true;
-            case "crewmuster": // "crewmuster hall [POWER] | sign N | day | take N | open [hall|bench]": host, test states for crew hiring (GameCrewMuster.cs); "open": the crew panel on the ship ridden, without its console (docs/sandbox/crew.md)
+            case "crewmuster": // "crewmuster hall [POWER] | sign N | station N | day | take N | open [hall|bench]": host, test states for crew hiring (GameCrewMuster.cs); "open": the crew panel on the ship ridden, without its console (docs/sandbox/crew.md)
                 {
                     var cw = arg.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
                     if (cw.Length > 0 && cw[0] == "open")

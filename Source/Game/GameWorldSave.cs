@@ -909,6 +909,7 @@ public sealed partial class Game
                 c.FrozenBy = p.Id;
         }
         FactionPlayerBack(p, rec.Offline); // (their faction again: GameSandboxFactions.cs)
+        OpeningClaim(p); // (a ship start's ship saved still nobody's: theirs; GameSpaceStart.cs)
         DeathArrive(p, rec); // (their checkpoint, and whether they are dead for good: GameSandboxDeath.cs)
         UpgradesArrive(p, rec); // (their tool upgrades: GameSandboxUpgrades.cs)
         FirstsArrive(p, rec); // (their firsts: GameMilestones.cs)
