@@ -185,6 +185,8 @@ public static partial class ConstructRide
         var m = SweptMover.Instance;
         // From just past the edge and below its face, back towards it: the face the edge drops away to.
         var r = World.BodyRadius;
+        if (GroundPastEdge(s, c, up, dir, r))
+            return false; // (the ground the world's is under the next step, a landed ship's ramp end: it steps off onto it, as a person does)
         var from = s.RideLocal + dir * (r + 0.06f) - up * MathF.Max(0.08f, World.BodyStep);
         if (m.FrameCast(from, s.Stance, up, -dir, r + 0.35f, out var n, out var point, out var hit) && Vector3.Dot(n, up) < 0.9f && Vector3.Dot(n, dir) > 0.3f
             && ClingFace(hit, n) && ClingHolds(s, c, hit, n))
@@ -200,5 +202,23 @@ public static partial class ConstructRide
         s.RideVel = Vector3.Zero;
         s.Grounded = true;
         return true;
+    }
+
+    /// <summary>
+    /// Is there the world's ground (terrain, a map's static floor) a step below the edge a clinging rider walks off, while it stands the
+    /// world's way up? Gather holds the constructs' shapes alone, so without this a Spider walking down a landed ship's ramp rolled onto
+    /// the ramp's end face, or stopped at its edge, instead of stepping onto the ground beside it.
+    /// </summary>
+    private static bool GroundPastEdge(in MoveState s, Construct c, Vector3 up, Vector3 dir, float r)
+    {
+        c.WorldFrame(s.RideSeg, out var q, out var t);
+        var upW = Vector3.Normalize(Vector3.Transform(up, q));
+        var at = t + Vector3.Transform(s.RideLocal + dir * (r + 0.06f), q);
+        var worldUp = GravityFrames.UpAt(at);
+        if (Vector3.Dot(upW, worldUp) < 0.7f)
+            return false; // (on a wall or a ceiling: the edge is the construct's business)
+        const float Above = 0.3f;
+        var reach = Above + World.StepHeight + 0.2f;
+        return World.Query.Raycast(at + worldUp * Above, -worldUp, reach, QueryFilter.All) < reach;
     }
 }

@@ -36,6 +36,8 @@ public static partial class RideCheck
         Trace = args.Any(a => a.Equals("--trace", StringComparison.OrdinalIgnoreCase));
         if (args.Any(a => a.Equals("--cling", StringComparison.OrdinalIgnoreCase)) && args.Any(a => a.Equals("--net", StringComparison.OrdinalIgnoreCase)))
             return ClingNet(yard, names.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)[0], float.Parse(Arg("--speed", "4"), System.Globalization.CultureInfo.InvariantCulture), turn, int.Parse(Arg("--lag", "0")));
+        if (args.Any(a => a.Equals("--cling-step", StringComparison.OrdinalIgnoreCase)))
+            return ClingStep(Arg("--plate", "Ramp Deck Medium 8x5"));
         if (args.Any(a => a.Equals("--cling", StringComparison.OrdinalIgnoreCase)))
         {
             var cbad = 0;
@@ -822,6 +824,65 @@ public static partial class RideCheck
                 faults++;
         }
         return faults;
+    }
+
+    /// <summary>
+    /// <c>--cling-step [--plate PART]</c>: a Spider walks off each end of a loose plate lying on the ground (a landed ship's ramp end, not
+    /// anchored) onto the terrain. It should step off and walk on the ground, not roll onto the plate's end face or stop at its edge.
+    /// </summary>
+    private static int ClingStep(string plate)
+    {
+        var frame = (byte)Array.FindIndex(ShellFrames.All, f => f.Clings);
+        var bp = ConstructBuild.ParseBlueprint($"{{\"format\": \"call-of-slop-construct-blueprint/1\", \"name\": \"Cling step\", \"steps\": [{{\"part\": \"{plate}\"}}]}}", "cling-step");
+        var faults = 0;
+        for (var dir = 0; dir < 4; dir++)
+        {
+            var w = new ConstructWorld();
+            var c = ConstructBuild.BuildOnGround(w, bp, ConstructWorld.Ground(World.Query, 0, 0), 0, out var why);
+            if (c == null)
+            {
+                Console.WriteLine($"{plate}: doesn't build ({why})");
+                return 1;
+            }
+            c.Anchored = false;
+            c.Rebuild();
+            Pose(w, c, c.Pos, c.Rot, Vector3.Zero, Vector3.Zero);
+            var mid = (c.LocalMin + c.LocalMax) * 0.5f; // (the top of the plate's middle)
+            var s = new MoveState { Frame = frame, Position = c.ToWorld(new Vector3(mid.X, c.LocalMax.Y, mid.Z)) + new Vector3(0, 0.03f, 0) };
+            if (dir == 0)
+                Console.WriteLine($"{plate}: {c.LocalMax - c.LocalMin} m, top {s.Position.Y - ConstructWorld.Ground(World.Query, s.Position.X, s.Position.Z).Y:0.00} m over the terrain");
+            var yaw = dir * MathF.PI * 0.5f;
+            int onTicks = 0, offTicks = 0, rolls = 0;
+            var lastUp = Vector3.Zero;
+            for (var t = 0; t < 60 * 8; t++)
+            {
+                Pose(w, c, c.Pos, c.Rot, Vector3.Zero, Vector3.Zero);
+                var b = t < 60 ? Buttons.None : Buttons.Forward;
+                var ryaw = s.RideBody != 0 ? yaw : 0f;
+                var cmd = new InputCmd { Buttons = b, Yaw = yaw, SpeedPct = 100, RideBody = s.RideBody, RideYaw = ryaw };
+                World.Simulate(ref s, cmd);
+                using (World.Body(s))
+                    w.BlockPlayer(ref s, World.HeightOf(s.Stance), server: true, who: 1);
+                if (s.RideBody != 0)
+                {
+                    onTicks++;
+                    if (lastUp != Vector3.Zero && Vector3.Dot(Vector3.Normalize(s.RideUp), lastUp) < 0.9f)
+                        rolls++;
+                    lastUp = Vector3.Normalize(s.RideUp);
+                }
+                else
+                    offTicks++;
+                if (Trace && t % 20 == 0)
+                    Console.WriteLine($"     t{t}: pos {s.Position} body {s.RideBody} up {s.RideUp} grounded {s.Grounded}");
+            }
+            var ground = World.Query.Raycast(s.Position + new Vector3(0, 1f, 0), -Vector3.UnitY, 5f, QueryFilter.All) - 1f;
+            var ok = s.RideBody == 0 && s.Grounded && MathF.Abs(ground) < 0.15f && rolls == 0;
+            Console.WriteLine($"  walk {dir * 90} deg: ends {(s.RideBody == 0 ? "on the ground" : "on the plate")} at {s.Position.X:0.0},{s.Position.Y:0.00},{s.Position.Z:0.0} (feet {ground:0.00} m over the terrain, grounded {s.Grounded}), up rolls {rolls}, ticks on {onTicks} off {offTicks}: {(ok ? "ok" : "FAULT")}");
+            if (!ok)
+                faults++;
+        }
+        Console.WriteLine($"ride check --cling-step: {faults} fault(s)");
+        return faults > 0 ? 1 : 0;
     }
 
     /// <summary>A construct moved as the physics would: its pose, velocity and turn, its acceleration noted.</summary>
