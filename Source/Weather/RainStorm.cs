@@ -431,7 +431,7 @@ public static class RainStorm
         Outside += (_openTarget - Outside) * (1f - MathF.Exp(-(float)dt * 3f));
 
         // How far you see: the humid haze, the rain (a 50 mm/h downpour about 350 m) and the mist.
-        var hazeVis = 6000f / (1f + 2.5f * s.Haze * Humidity * Humidity);
+        var hazeVis = 6000f / (1f + 2.5f * s.Haze * Humidity * Humidity) * (1f + MathF.Max(height, 0f) / 600f); // (the haze lies in the low air: from a height you see the ground through it)
         var rainVis = 9000f / (1f + MathF.Pow(RainMm, 1.1f) * 0.45f);
         var mistVis = 2000f / (1f + 18f * Mist);
         Visibility = MathF.Min(MathF.Min(hazeVis, rainVis), MathF.Min(mistVis, map.FarPlane * 0.9f));

@@ -29,6 +29,8 @@ public static unsafe partial class Program
             RainFrame(now, eye); // (tropical rain instead: Program.Rain.cs)
             return;
         }
+        if (RainStorm.Settings != null)
+            RainIdle(); // (left a rainy world, or --calm: the rain, its sky and its sound stop here)
         if (map.Storm == null && ColdStorm.Settings == null || _wsCalm)
         {
             NightFrame(now, eye); // (no storm here, or a check picture asked for clear air: --calm; the night still darkens a planetoid's far side)
