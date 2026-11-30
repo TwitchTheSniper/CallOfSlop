@@ -2091,7 +2091,8 @@ function setMode(m) {
 // A panel whose slider is being moved isn't drawn again under the pointer (the drag would end); it is when it lets go of the focus.
 // A slider being dragged, or a profile point (its panel redrawn under the pointer would end the drag): the panel waits.
 let profDragging = false;
-function holding(id) { if (profDragging && id === "inspect") return true; // (the profile editor is in the inspector: usability step 3) const a = document.activeElement; return a?.type === "range" && $(id).contains(a); }
+// (the profile editor is in the inspector: usability step 3)
+function holding(id) { if (profDragging && id === "inspect") return true; const a = document.activeElement; return a?.type === "range" && $(id).contains(a); }
 function panels() { if (!holding("left")) leftPanel(); if (!holding("inspect")) inspector(); checks(); }
 
 function leftPanel() {
