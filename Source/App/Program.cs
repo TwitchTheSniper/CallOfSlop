@@ -2384,6 +2384,7 @@ public static unsafe partial class Program
         pass = Perf.Pass(PerfArea.ConstructDraw, PerfGpuPass.Constructs); // (the next two draw nothing in Sandbox)
         DrawSandbox(now); // Sandbox: the constructs (Program.Sandbox.cs); nothing in other modes
         DrawBoreScars(now); // the holes bores left in constructs (Program.SandboxBores.cs); nothing until a bore
+        DrawSpiderCuts(now); // Spiders' cuts: kerfs, booms, cut holes' frames, plugs (Program.SandboxSpiderCut.cs); nothing until a cut
         DrawGlassCracks(now); // the cracks rounds left in design windows (Program.SandboxCracks.cs); nothing until one
         DrawAmmoFx(now); // special ammo flashes, in any mode (Program.Zombies.cs)
         DrawPveEnemies(now, eye, fwd); // co-op enemy soldiers, with level of detail (Program.Pve.cs); nothing outside Co-op
@@ -2461,6 +2462,7 @@ public static unsafe partial class Program
             Gfx.Draw(Matrix4x4.CreateScale(0.1f * (1 + age * 4)) * Matrix4x4.CreateTranslation(t.To), new Vector3(1f, 0.9f, 0.6f), alpha, mode: 2);
         }
         DrawBoreGlow(now); // (the bores' hot rims, cooling: Program.SandboxBores.cs)
+        DrawSpiderCutGlow(now); // (a Spider's laser: its hot kerf and beam, Program.SandboxSpiderCut.cs)
         Gfx.EndBatch();
         Renderer.BlendDefault();
 
