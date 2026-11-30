@@ -15,7 +15,7 @@ public static class DesignWindowPieces
     /// way of placing a window between two rooms (a <see cref="RoomDoor"/> of kind Window, the plan views' placeInteriorWindow).</summary>
     public static readonly PieceKind[] Kinds =
     [
-        new(Kind, "Windows", "skin", "window", "any room", "Armoured glass in a frame, cut through the skin: opens onto the room behind it. Set its width, height and shape. In the Interior tab's Cutaway or Top view, drag it onto a room's outside wall.", m =>
+        new(Kind, "Windows", "skin", "window", "any room", "Armoured glass in a frame, cut through the skin: opens onto the room behind it. Set its width, height and shape. Windows whose frames touch merge into one pane in one frame. In the Interior tab's Cutaway or Top view, drag it onto a room's outside wall.", m =>
         {
             PieceKinds.WindowFrame(m);
             PieceKinds.Glazing(m, 0.55, 0.9, 0.2, true);
