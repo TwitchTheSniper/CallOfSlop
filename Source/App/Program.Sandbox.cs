@@ -38,10 +38,17 @@ public static unsafe partial class Program
     private static string _sbPieceText = "";
     private static string _sbJoinText = "";
 
-    /// <summary>Sandbox with a tool out (or in a seat): the trigger and aim belong to the tools, not the gun. A Spider's cutter with its hands empty takes the trigger (GameSpiderCutter.cs).</summary>
+    /// <summary>Sandbox with a tool out (or in a seat): the trigger and aim belong to the tools, not the gun.</summary>
     private static bool SandboxHoldsTrigger =>
-        _game is { SandboxOn: true } g && g.Local is { Alive: true } me && (g.SpawnPlacing || g.GhostState == BlueprintGhostState.Carrying || _bgEat || !g.SpiderCutReady && g.SandboxHands.Hand(me.Id).Tool != ConstructTool.None || g.SandboxHands.Hand(me.Id).Seated
+        _game is { SandboxOn: true } g && g.Local is { Alive: true } me && (g.SpawnPlacing || g.GhostState == BlueprintGhostState.Carrying || _bgEat || g.SandboxHands.Hand(me.Id).Tool != ConstructTool.None || g.SandboxHands.Hand(me.Id).Seated
             || g.SandboxHands.Hand(me.Id).Held != ConstructParts.None); // (a part carried in both hands: the click sets it into storage, never fires the gun)
+
+    /// <summary>
+    /// A Spider's cutter with its hands empty (GameSpiderCutter.cs): Fire alone goes to the game's trigger, which hands it to the cutter. Aim
+    /// and reload still belong to the shell's hands (<see cref="SandboxHoldsTrigger"/>): a worn shell never aims or reloads the gun.
+    /// </summary>
+    private static bool SpiderCutFire =>
+        _game is { SandboxOn: true, SpawnPlacing: false } g && g.GhostState != BlueprintGhostState.Carrying && !_bgEat && g.SpiderCutReady;
 
     private static bool _sbMenuKeyEaten;
 

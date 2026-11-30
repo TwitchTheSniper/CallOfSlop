@@ -88,6 +88,17 @@ public static partial class DesignParts
         return null;
     }
 
+    /// <summary>The element a design part is made of (a cut one's cut self), or null: for the checks.</summary>
+    internal static Element? ElementOfDef(ConstructPartDef d) => ElementOf(d);
+
+    /// <summary>Why <paramref name="d"/> won't take hole <paramref name="h"/> (<see cref="CutRefusal"/>, or its key past <see cref="ConstructParts.MaxRuntimeName"/>), or null; nothing is made.</summary>
+    public static string? CutKeyRefusal(ConstructPartDef d, HullHoles.Hole h)
+    {
+        if (CutRefusal(d) is { } why)
+            return why;
+        return d.Name.Length + 1 + h.TunnelText.Length > ConstructParts.MaxRuntimeName ? "it has as many holes as its name can hold" : null;
+    }
+
     /// <summary>
     /// <paramref name="d"/> with one more hole <paramref name="h"/> (its own frame), made the first time its key is asked for. Null: it can't
     /// be cut, has all its holes, the hole misses it, or the key would be too long (<see cref="LastRefusal"/> says which).
@@ -151,7 +162,7 @@ public static partial class DesignParts
         var hulls = b.Hulls;
         var boxes = b.Boxes;
         var any = false;
-        var inset = b.Kind == "band" ? 0f : b.AirShell ? 0.003f : 0.006f; // (each kind's rim a hair further back: never two in one plane)
+        var inset = b.Kind == "band" ? BandInset(b.Id) : b.AirShell ? 0.009f : 0.012f; // (each kind's rim a hair further back: never two in one plane)
         foreach (var h in holes)
         {
             var t = new Cutter(h);
@@ -183,6 +194,21 @@ public static partial class DesignParts
     }
 
     private const int ConvexHullsMaxPerElement = 512;
+
+    /// <summary>
+    /// A band's rim inset: 0 or 4 mm by the parity of the numbers in its id (<c>h{hull}.{copy}.b{band}</c>), so the two bands either side of a
+    /// seam, or of the centre line between a hull's copies, never line one hole's tunnel in one plane.
+    /// </summary>
+    private static float BandInset(string id)
+    {
+        int sum = 0, run = 0;
+        foreach (var ch in id)
+            if (char.IsAsciiDigit(ch))
+                run = run * 10 + (ch - '0');
+            else
+                (sum, run) = (sum + run, 0);
+        return (sum + run) % 2 * 0.004f;
+    }
 
     /// <summary>A hole's tunnel in an element's frame, and the six convex pieces of space round it (each a list of half-spaces: n . p &gt;= c).</summary>
     private readonly struct Cutter

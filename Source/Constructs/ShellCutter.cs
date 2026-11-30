@@ -53,7 +53,7 @@ public static class ShellCutter
     public const float AnchorSeconds = 2f, PierceSeconds = 4f; // (the pierce at plain skin's rate; slower through harder)
     public const float PlainRate = 24f; // mm/s through plain skin: the ring in 50 s (Karl: "a 0.3 m hole in about 50 s")
     public const float BlowMm = 25f, BlowSeconds = 0.6f; // the punch: a stitch a blow (48 round the square)
-    public const int MaxCuts = 16; // a body's records at most
+    public const int MaxCuts = 32; // a body's records at most (an open hole's record is never dropped: it holds the hole's air)
     public const float CrawlReach = 0.75f; // F from this near an open hole's mouth crawls through it
     public const float CrawlSpeed = 0.35f; // m/s through the hole
     public const float CrawlFlow = 0.3f; // atm across the hole that blows a Spider back out (it waits)
@@ -226,27 +226,76 @@ public static class ShellCutter
     }
 
     /// <summary>
-    /// Server: the ring closed on record <paramref name="k"/> of <paramref name="c"/>: the hole through every layer it goes through, cut by
-    /// <see cref="ConstructBores.Step"/> within a fifth of a second (a pane among them shatters instead), and the service runs through it cut
-    /// (ShipNetworkState.Hit). Returns the layers it goes through (0: none left, the hole was there already).
+    /// Server: why the tunnel can't be cut into layer part <paramref name="part"/> (its refusals and its key's length, before any work is done),
+    /// or null. The cut checks every layer with this when it starts, so a fourth hole in one element isn't refused only after its ring.
     /// </summary>
-    public static int CutThrough(ConstructWorld world, Construct c, in SpiderCut k)
+    public static string? KeyRefusal(Construct c, int part, in SpiderCut k)
     {
+        var d = c.DefOf(part);
+        var hole = HoleIn(c, part, k.At, k.N, k.Up, Before + k.Depth + 0.03f);
+        if (DesignParts.IsDesign(d))
+            return DesignParts.CutKeyRefusal(d, hole);
+        var b = HullHoles.BaseOf(d);
+        if (HullHoles.Refusal(b) is { } why)
+            return why;
+        var had = HullHoles.HolesOf(d);
+        var sleeves = HullHoles.SleevesOf(d);
+        if (had.Length + sleeves.Length >= HullHoles.MaxHoles)
+            return "cut to pieces already";
+        return HullHoles.KeyOf(b, [.. had, hole], sleeves).Length > ConstructParts.MaxRuntimeName ? "it has as many holes as its name can hold" : null;
+    }
+
+    /// <summary>
+    /// Server: the ring closed on record <paramref name="k"/> of <paramref name="c"/>: the hole through every layer it goes through now, all of
+    /// them or none. Every layer's cut part is made first; any refused, nothing is cut and the reason comes back. Then each part is swapped
+    /// for its cut self at once (a pane among them shatters), the record's depth and compartments follow what was cut, and the service runs
+    /// through it are cut (ShipNetworkState.Hit). Returns null when it went through, else why not.
+    /// </summary>
+    public static string? CutThrough(ConstructWorld world, Construct c, ref SpiderCut k, out int cut)
+    {
+        cut = 0;
         Span<Layer> layers = stackalloc Layer[8];
-        var n = Layers(c, k.At, k.N, k.Up, layers, out var depth, out _);
+        var n = Layers(c, k.At, k.N, k.Up, layers, out var depth, out var why);
+        if (n == 0)
+            return why ?? "nothing to cut there";
         var length = Before + depth + 0.03f;
+        Span<ushort> made = stackalloc ushort[8];
+        for (var i = 0; i < n; i++)
+        {
+            if (layers[i].Glass)
+                continue;
+            var part = layers[i].Part;
+            var d = c.DefOf(part);
+            var design = DesignParts.IsDesign(d);
+            var hole = HoleIn(c, part, k.At, k.N, k.Up, length);
+            if ((design ? DesignParts.WithCut(d, hole) : HullHoles.WithHole(d, hole)) is not { } holed)
+                return $"the {DesignParts.ShownName(d) ?? d.Name} won't take the hole: {(design ? DesignParts.LastRefusal : HullHoles.LastRefusal) ?? "refused"}";
+            made[i] = holed.Id;
+        }
         for (var i = 0; i < n; i++)
         {
             var part = layers[i].Part;
             if (layers[i].Glass)
                 world.DamagePart(c, part, 1e6f, out _, raw: true); // (a pane shatters: its air way opens, ShipRooms)
-            else if (world.HolesWaiting.Count < ConstructBores.MaxWaiting)
-                world.HolesWaiting.Add((c.Id, part, c.Parts[part].Pos, HoleIn(c, part, k.At, k.N, k.Up, length)));
+            else
+                c.Parts[part].Def = made[i];
         }
+        c.Dirty = true;
+        world.StructureDirty.Add(c.Id);
+        k.Depth = depth;
+        (k.CompIn, k.CompOut) = Comps(c, k.At, k.N, depth);
         // (the cables, tube and rail behind the skin: at the hole's middle down its depth, and just past its far face)
         ShipNetworkState.Hit(c, c.ToWorld(k.At - k.N * (depth * 0.5f)), ShipNetworkState.HitDamage);
         ShipNetworkState.Hit(c, c.ToWorld(k.At - k.N * (depth + 0.1f)), ShipNetworkState.HitDamage);
-        return n;
+        cut = n;
+        return null;
+    }
+
+    /// <summary>Is an open record's hole clear all the way through (nothing of its body down the tunnel's middle)?</summary>
+    public static bool Through(ConstructWorld world, Construct c, in SpiderCut k)
+    {
+        var n = Vector3.Normalize(Vector3.Transform(k.N, c.Rot));
+        return !world.Raycast(c.ToWorld(k.At + k.N * 0.1f), -n, k.Depth + 0.2f, out _, only: c);
     }
 
     /// <summary>The air's pressure (atm) behind and in front of a cut: its compartments', or outside's.</summary>
@@ -285,20 +334,12 @@ public static class ShellCutter
         return best;
     }
 
-    /// <summary>A new record on <paramref name="c"/> (the oldest open hole makes way when it is full), or -1.</summary>
+    /// <summary>A new record on <paramref name="c"/>, or -1 when it has <see cref="MaxCuts"/> already (the cut is refused).</summary>
     public static int Add(Construct c, in SpiderCut k)
     {
         c.SpiderCuts ??= new SpiderCut[MaxCuts];
-        if (c.SpiderCutCount == MaxCuts)
-        {
-            var drop = -1;
-            for (var i = 0; i < MaxCuts && drop < 0; i++)
-                if (c.SpiderCuts[i].Has(SpiderCut.Open))
-                    drop = i;
-            if (drop < 0)
-                return -1;
-            Remove(c, drop); // (the hole stays cut: its record only kept its air, which goes to its parts' own holes at most)
-        }
+        if (c.SpiderCutCount >= MaxCuts)
+            return -1;
         c.SpiderCuts[c.SpiderCutCount] = k;
         c.SpiderCutsDirty = true;
         return c.SpiderCutCount++;

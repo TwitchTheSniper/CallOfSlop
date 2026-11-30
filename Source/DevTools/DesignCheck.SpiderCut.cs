@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using CallOfSlop.ShipDesigner;
 
 namespace CallOfSlop;
 
@@ -60,13 +61,15 @@ public static partial class DesignCheck
                 run.Fail("the kerf leaked nothing");
             // The ring closed: the hole through every layer.
             ref var k = ref c.SpiderCuts![idx];
-            k.Flags |= SpiderCut.Open;
-            k.Kerf = ShellCutter.HoleArea;
             var netBefore = c.NetState?.Cuts ?? 0;
             var cutMs = DesignParts.CutMs;
             var made = DesignParts.CutsMade;
             var t0 = Stopwatch.GetTimestamp();
-            var cut = ShellCutter.CutThrough(world, c, k);
+            if (ShellCutter.CutThrough(world, c, ref k, out var cut) is { } refused)
+                run.Fail($"the hole was refused at the end: {refused}");
+            var throughMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            k.Flags |= SpiderCut.Open;
+            k.Kerf = ShellCutter.HoleArea;
             ShipRooms.Wake(c);
             var p0 = R.Pressure(room);
             var half = -1f;
@@ -76,7 +79,7 @@ public static partial class DesignCheck
                 if (R.Pressure(room) <= p0 * 0.5f)
                     half = (s + 1) * World.TickDt;
             }
-            Console.WriteLine($"[cut] through: {cut} layer(s) queued, {DesignParts.CutsMade - made} cut variant(s) made in {DesignParts.CutMs - cutMs:0.0} ms ({Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms with the steps); "
+            Console.WriteLine($"[cut] through: {cut} layer(s) cut at once in {throughMs:0.0} ms ({DesignParts.CutsMade - made} cut variant(s), {DesignParts.CutMs - cutMs:0.0} ms of it; the first pays the JIT); "
                 + $"{R.L.Rooms[room].Name} {p0:0.00} atm -> half in {(half < 0 ? "more than 20" : half.ToString("0.0"))} s; cables cut {netBefore} -> {c.NetState?.Cuts ?? 0} runs");
             if (half < 0)
                 run.Fail("the hole didn't vent its room to half in 20 s");
@@ -110,6 +113,62 @@ public static partial class DesignCheck
                 run.Fail("the hole is still solid down its middle");
             if (!beside)
                 run.Fail("the skin beside the hole lets a ray through");
+            // More holes in the same wall, half a metre apart, each planned as the game plans it: a layer that can't take one more (an
+            // element's MaxCuts, its key past MaxRuntimeName) must be refused before any work, never after the ring; each planned one goes through.
+            var shell = layers[0].Part;
+            var more = 0;
+            for (var j = 1; j <= 5; j++)
+            {
+                var spot = at + up * (0.45f * j * (j % 2 == 0 ? -1 : 1) * ((j + 1) / 2) / j);
+                var m = ShellCutter.Layers(c, spot, n, up, layers, out var dj, out var wj);
+                if (m == 0)
+                {
+                    Console.WriteLine($"[cut]   cut {j + 1} at {spot:0.00}: {wj ?? "nothing there"}");
+                    continue;
+                }
+                var plan = new SpiderCut { At = spot, N = n, Up = up, Depth = dj, Rate = rate, Ring = ShellCutter.PathMm, Pierce = 1 };
+                string? no = null;
+                for (var i = 0; i < m && no == null; i++)
+                    if (!layers[i].Glass)
+                        no = ShellCutter.KeyRefusal(c, layers[i].Part, plan);
+                var holesNow = DesignParts.CutsOf(c.DefOf(shell)).Length;
+                if (no != null)
+                {
+                    Console.WriteLine($"[cut]   cut {j + 1} in the same wall ({holesNow} holes in it): refused at the start: {no}");
+                    if (holesNow < DesignParts.MaxCuts && !no.Contains("name"))
+                        run.Fail($"cut {j + 1} refused with the wall at {holesNow} holes: {no}");
+                    continue;
+                }
+                if (ShellCutter.CutThrough(world, c, ref plan, out _) is { } late)
+                {
+                    run.Fail($"cut {j + 1} passed its start but was refused at the end: {late}");
+                    continue;
+                }
+                plan.Flags = SpiderCut.Open;
+                plan.Kerf = ShellCutter.HoleArea;
+                if (ShellCutter.Add(c, plan) < 0)
+                    run.Fail("no room for a record");
+                more++;
+                Console.WriteLine($"[cut]   cut {j + 1} in the same wall: through ({DesignParts.CutsOf(c.DefOf(shell)).Length} holes in it now, its key {c.DefOf(shell).Name.Length} of {ConstructParts.MaxRuntimeName} characters), clear {ShellCutter.Through(world, c, plan)}");
+            }
+            if (c.Dirty)
+                c.Rebuild();
+            // The meshes with the holes in (--cut-gaps): the gaps check on the cut elements against the whole ones.
+            if (run.Has("--cut-gaps"))
+            {
+                var cutEls = run.Els.ToList();
+                var swapped = 0;
+                for (var i = 0; i < c.PartCount; i++)
+                    if (DesignParts.IsCut(c.DefOf(i)) && DesignParts.ElementOfDef(c.DefOf(i)) is { } ce && cutEls.FindIndex(e => e.Id == ce.Id) is var ei and >= 0)
+                        (cutEls[ei], swapped) = (ce, swapped + 1);
+                var whole = new Run(run.Args);
+                var holed = new Run(run.Args);
+                Console.WriteLine("[cut] --cut-gaps: the whole design");
+                Gaps(whole, ShipDesign.FromJson(run.Text), run.Els);
+                Console.WriteLine($"[cut] --cut-gaps: with the {swapped} cut element(s)");
+                Gaps(holed, ShipDesign.FromJson(run.Text), cutEls);
+                Console.WriteLine($"[cut] --cut-gaps: findings whole {whole.Fails}, cut {holed.Fails}");
+            }
             // The records through a save.
             var bytes = ShellCutter.SaveBytes(c);
             var saved = c.SpiderCuts[idx];

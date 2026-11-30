@@ -118,6 +118,10 @@ public sealed partial class Game
             var count = ShellCutter.Layers(c, at, n, sq, layers, out var depth, out var why);
             if (count == 0)
                 return why ?? "nothing to cut there";
+            var plan = new SpiderCut { At = at, N = n, Up = sq, Depth = depth };
+            for (var i = 0; i < count; i++)
+                if (!layers[i].Glass && ShellCutter.KeyRefusal(c, layers[i].Part, plan) is { } no)
+                    return $"can't cut the {DesignParts.ShownName(c.DefOf(layers[i].Part)) ?? c.DefOf(layers[i].Part).Name}: {no}"; // (before any work: a fourth hole in one band, a plate cut to pieces)
             var slow = 0f;
             for (var i = 0; i < count; i++)
                 slow += 1f / layers[i].Rate;
@@ -128,7 +132,7 @@ public sealed partial class Game
                 At = at, N = n, Up = sq, Depth = depth, Rate = 1f / slow, CompIn = ci, CompOut = co,
             };
             if ((k = ShellCutter.Add(c, rec)) < 0)
-                return "too many cuts in this hull at once";
+                return $"this hull has all the cuts it can take ({ShellCutter.MaxCuts}): finish one that waits, or cut another hull";
             Constructs.Events.Add($"player {p.Id} began a {(punch ? "punch" : "laser")} cut in construct {c.Id}: {count} layer(s), {depth * 100:0} cm deep, {rec.Rate:0.0} mm/s");
         }
         ref var run = ref _scRun[p.Id];
@@ -267,13 +271,20 @@ public sealed partial class Game
     private void SpiderCutOpen(Player p, Construct c, int idx)
     {
         ref var k = ref c.SpiderCuts![idx];
+        _scRun[p.Id].Body = 0;
+        c.SpiderCutsDirty = true;
+        if (ShellCutter.CutThrough(Constructs, c, ref k, out var layers) is { } refused)
+        {
+            // (the ship changed under it while it waited, or a layer won't take the hole: nothing is cut and it stays shut, its kerf as it was)
+            k.Flags = (byte)(k.Flags & ~(SpiderCut.Active | SpiderCut.Anchoring | SpiderCut.Paused));
+            Console.WriteLine($"[spider] REFUSED the hole player {p.Id} cut in construct {c.Id} at {k.At:0.00}: {refused}");
+            SandboxHands.Notices.Add((p.Id, $"The cut won't go through: {refused}. Nothing was cut out."));
+            return;
+        }
         var (pin, pout) = ShellCutter.Pressures(c, k);
         k.Flags = (byte)(k.Flags & ~(SpiderCut.Active | SpiderCut.Anchoring | SpiderCut.Paused) | SpiderCut.Open | (pin > pout + 0.02f ? SpiderCut.Outward : 0));
         (k.Ring, k.Pierce, k.Kerf) = (ShellCutter.PathMm, 1, ShellCutter.HoleArea);
-        c.SpiderCutsDirty = true;
-        var layers = ShellCutter.CutThrough(Constructs, c, k);
         ShipRooms.Wake(c);
-        _scRun[p.Id].Body = 0;
         Constructs.Events.Add($"player {p.Id} cut a hole in construct {c.Id} through {layers} layer(s)");
         var rush = MathF.Abs(pin - pout);
         SandboxHands.Notices.Add((p.Id, rush > 0.1f
@@ -301,8 +312,10 @@ public sealed partial class Game
             return "no hole in reach";
         if (s.RideClimb > 0)
             return null;
-        if (CrawlHole(c, s.RideLocal, out var k, out var inside) < 0)
+        if (CrawlHole(c, s.RideLocal, out var k, out var inside) is var hi && hi < 0)
             return "no hole in reach: get to its mouth";
+        if (!ShellCutter.Through(Constructs, c, c.SpiderCuts![hi]))
+            return "the hole isn't clear through: something is in the way";
         var (pin, pout) = ShellCutter.Pressures(c, k);
         if (MathF.Abs(pin - pout) > ShellCutter.CrawlFlow)
             return $"the air is still rushing through ({MathF.Abs(pin - pout):0.0} atm): wait for it to ease";
