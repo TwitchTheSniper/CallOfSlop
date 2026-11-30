@@ -149,8 +149,16 @@ public sealed class NetworkSpec
         s.Shells = Math.Clamp((int?)o["shells"] ?? 0, 0, MaxShells);
         foreach (var n in o["overrides"]?.AsArray() ?? [])
         {
-            if (n is not JsonObject j || s.Overrides.Count >= MaxOverrides || !NetOverride.Ops.Contains((string?)j["op"]))
+            if (n is not JsonObject j || !NetOverride.Ops.Contains((string?)j["op"]))
+            {
+                Console.WriteLine($"[network] an override isn't one the network knows (op {(n as JsonObject)?["op"]?.ToJsonString() ?? "none"}): left out");
                 continue;
+            }
+            if (s.Overrides.Count >= MaxOverrides)
+            {
+                Console.WriteLine($"[network] more than {MaxOverrides} overrides: the rest are left out");
+                break;
+            }
             var v = new NetOverride
             {
                 Op = (string)j["op"]!,

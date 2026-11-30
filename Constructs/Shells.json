@@ -39,7 +39,17 @@
     { "name": "Welder Arm", "slot": "arm", "kind": "tool", "part": "Shell Welder Arm", "tool": "Welder", "view": true },
     { "name": "Cutter Arm", "slot": "arm", "kind": "tool", "part": "Shell Cutter Arm", "tool": "Remover", "view": true },
     { "name": "Grip Arm", "slot": "arm", "kind": "tool", "part": "Shell Grip Arm", "tool": "PhysicsGun", "view": true },
-    { "name": "Sprayer Arm", "slot": "arm", "kind": "tool", "part": "Shell Sprayer Arm", "tool": "Paint", "view": true }
+    { "name": "Sprayer Arm", "slot": "arm", "kind": "tool", "part": "Shell Sprayer Arm", "tool": "Paint", "view": true },
+    // The Spider's modules (docs/sandbox/design/four-concepts/spider.md; Karl, 2026-11-30). Only a frame with "rig": "spider" takes them.
+    // legBank: three legs a side, both banks one module in the spider's left-leg slot. stinger: a front limb folded like a mantis. laser and
+    // punch: the two versions, on its back. battery and engine: its power, slot "core", which is a spider's right-leg slot (no 7th slot);
+    // "runMinutes" is how long its charge lasts in survival (its power cell's wear: flat, the drone stops; a powered pod charges it).
+    { "name": "Spider Leg Bank", "slot": "leg", "kind": "legBank", "part": "Shell Spider Leg Bank" },
+    { "name": "Stinger Limb", "slot": "arm", "kind": "stinger", "part": "Shell Stinger Limb" },
+    { "name": "Cutter Laser", "slot": "back", "kind": "laser", "part": "Shell Cutter Laser" },
+    { "name": "Punch Ram", "slot": "back", "kind": "punch", "part": "Shell Punch Ram" },
+    { "name": "Spider Battery", "slot": "core", "kind": "battery", "part": "Shell Spider Battery", "runMinutes": 40 },
+    { "name": "Spider RC Engine", "slot": "core", "kind": "engine", "part": "Shell Spider RC Engine", "runMinutes": 240 }
   ],
   "frames": [
     { "name": "Standard", "part": "Robot Shell", "scale": 1, "speed": 1, "damage": 1,
@@ -71,6 +81,15 @@
     // Half Shell's does. "lift" 0.1: it carries a spare part, not a crate.
     { "name": "Service", "part": "Service Shell", "scale": 0.1, "speed": 0.6, "damage": 2, "lift": 0.1, "jump": 0.44, "climb": 0.3, "sit": false, "jobs": ["service"],
       "slots": { "head": "Optics Head", "back": "Power Pack", "leftArm": "Hand", "rightArm": "Hand", "leftLeg": "Standard Leg", "rightLeg": "Standard Leg" },
-      "fold": { "hip": 90, "knee": -160, "bend": -35, "leftShoulder": 50, "rightShoulder": 50, "leftElbow": 60, "rightElbow": 60, "head": 0.2, "drop": 0.72, "shift": 0.15, "height": 0.95 } }
+      "fold": { "hip": 90, "knee": -160, "bend": -35, "leftShoulder": 50, "rightShoulder": 50, "leftElbow": 60, "rightElbow": 60, "head": 0.2, "drop": 0.72, "shift": 0.15, "height": 0.95 } },
+    // The Spider (docs/sandbox/design/four-concepts/spider.md; Karl, 2026-11-30): a cat-sized saboteur drone on six legs, 0.25 m tall with
+    // a 0.6 m leg span. "rig": "spider" draws it on six legs (SpiderRender.cs): its leg bank is fixed in the left-leg slot and its power
+    // (Battery or RC Engine) is its right-leg slot, named "power" here. "speed" 0.25 is a 1.5 m/s dart on a floor (Karl, 2026-11-30 18:42).
+    // Folded into its own Spider Shell Pod it lies on its belly, its feet drawn in ("tuck", 0 to 1) so its knees rise over it, and its
+    // stingers up off the floor in front ("stingerFlat", 0 to 1); "height" 0.85 is 0.17 m at its size (its knees).
+    { "name": "Spider", "part": "Spider Shell", "rig": "spider", "scale": 0.2, "speed": 0.25, "damage": 2, "lift": 0.1, "jump": 0.3, "climb": 0.15, "sit": false, "jobs": ["saboteur"],
+      "slots": { "head": "Optics Head", "back": "Cutter Laser", "leftArm": "Stinger Limb", "rightArm": "Stinger Limb", "leftLeg": "Spider Leg Bank", "power": "Spider Battery" },
+      "fixed": ["leftLeg"],
+      "fold": { "tuck": 0.85, "stingerFlat": 1, "height": 0.85 } }
   ]
 }

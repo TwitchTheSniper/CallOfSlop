@@ -432,6 +432,7 @@ public sealed class OpeningScript
     public string Warden = "", Wreck = "", Skip = "skip the opening";
     public float CrashFrom = 70, CrashTo = 140;
     public string Ship = ""; // a ship start: the blueprint everyone wakes aboard, in orbit (GameSpaceStart.cs)
+    public bool ShipDesign; // "design" named it: a shipped Ship Designer design (Constructs/Designs), not a blueprint; people wake by its seats unless "wake" says
     public float Orbit = 3000; // its height over the ground (m; at least past the sky's edge)
     public bool Hold; // held still there by its own flight computer instead of going round (a deep-space start: GameSpaceStart.cs)
     public string Site = ""; // a site start: a blueprint built whole on the ground, everyone waking in front of it (GameSiteStart.cs)
@@ -478,6 +479,14 @@ public sealed class OpeningScript
             t.Ship = Text(root, "ship", "");
             if (t.Ship.Length > 0 && ConstructBuild.FindBlueprint(t.Ship) == null)
                 throw new FormatException($"no blueprint named \"{t.Ship}\" (the ship)");
+            if (Text(root, "design", "") is { Length: > 0 } design) // (Karl, 2026-11-30, the lap: a start aboard a Ship Designer ship)
+            {
+                if (t.Ship.Length > 0)
+                    throw new FormatException("\"ship\" or \"design\", not both");
+                if (ShipDesignStore.Shipped(design) == null)
+                    throw new FormatException($"no shipped design named \"{design}\" in Constructs/Designs (the ship)");
+                (t.Ship, t.ShipDesign) = (design, true);
+            }
             t.Site = Text(root, "site", "");
             if (t.Site.Length > 0 && ConstructBuild.FindBlueprint(t.Site) == null)
                 throw new FormatException($"no blueprint named \"{t.Site}\" (the site)");

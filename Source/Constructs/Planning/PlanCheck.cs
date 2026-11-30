@@ -106,6 +106,45 @@ public static class PlanCheck
             Console.WriteLine($"  {WorksCheck.Label(kind),-16} {WorksCheck.Time(secs),10} of work on {m} machine(s): {(m > 0 ? WorksCheck.Time(secs / m) : "none")}");
         }
         Console.WriteLine($"  estimate {WorksCheck.Time(chk.EstimateSeconds)}, bottleneck {WorksCheck.Label(chk.Bottleneck)}");
+        // The ship's kits by the ovens that take them (which kits only the small lines can bake), with their total bake work.
+        var byOvens = new Dictionary<string, (int Kinds, int Count, float Secs)>();
+        var seenKit = new HashSet<string>();
+        for (var i = 0; i < tree.Nodes.Length; i++)
+            if (tree.Nodes[i].Maker == MakerKind.BakeOven && seenKit.Add(tree.Nodes[i].Name))
+            {
+                var key = string.Join(",", chk.MakersOf[i].OrderBy(x => x));
+                var total = 0;
+                var secs = 0f;
+                for (var k = 0; k < tree.Nodes.Length; k++)
+                    if (tree.Nodes[k].Maker == MakerKind.BakeOven && tree.Nodes[k].Name == tree.Nodes[i].Name)
+                    {
+                        total += tree.Total(k);
+                        secs += tree.Nodes[k].Seconds * tree.Total(k);
+                    }
+                var g = byOvens.GetValueOrDefault(key);
+                byOvens[key] = (g.Kinds + 1, g.Count + total, g.Secs + secs);
+            }
+        foreach (var (key, g) in byOvens.OrderByDescending(e => e.Value.Secs))
+            Console.WriteLine($"  kits taken by ovens [{key}]: {g.Kinds} kinds, {g.Count} kits, {WorksCheck.Time(g.Secs)}");
+        // Each machine: the kinds of node it takes and their work (seconds, the whole ship), and how many of those only it takes.
+        foreach (var m in works.Machines)
+        {
+            int kinds = 0, only = 0;
+            var secs = 0f;
+            var seen = new HashSet<string>();
+            for (var i = 0; i < tree.Nodes.Length; i++)
+                if (chk.MakersOf[i].Contains(m.Part))
+                {
+                    secs += tree.Nodes[i].Seconds * tree.Total(i);
+                    if (seen.Add(ConstructCrafting.NameOf(tree.Nodes[i].Order)))
+                    {
+                        kinds++;
+                        if (chk.MakersOf[i].Length == 1)
+                            only++;
+                    }
+                }
+            Console.WriteLine($"  machine {m.Name} {m.Part} at {m.Pos.X:0},{m.Pos.Z:0}: takes {kinds} kinds ({only} only it), {WorksCheck.Time(secs)} of the ship's work if it took all");
+        }
         Console.WriteLine($"Gaps: {chk.Gaps.Count}");
         foreach (var g in chk.Gaps.OrderBy(g => tree.Nodes[g.Node].NeedRank))
         {

@@ -71,6 +71,8 @@ public sealed partial class Game
         for (var k = 0; k < bodies.Count; k++)
         {
             var c = bodies[k];
+            if (creative && c.HasDesign && c.Fuel < c.FuelCapacity())
+                c.Fuel = c.FuelCapacity(); // (Creative keeps a design's tanks full, as its air: DesignParts.Power.cs)
             if (c.AirIdx.Length == 0)
                 continue;
             ShipAir.Survey(c, now: true);

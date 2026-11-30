@@ -25,6 +25,7 @@ public sealed partial class Ui
     private string[] _gnRow = new string[ShellFrames.SlotCount]; // each slot's line, made when the state changes (not each frame)
     private string[][] _gnBtn = []; // [slot][module]: its button's label; null: no button
     private long _gnKey = -1;
+    private byte _gnFrame; // the frame of the shell in the bay (a Spider's slots have their own names: ShellFrames.SlotLabel)
 
     /// <summary>The window tool: the next frame presses the button of module <c>Module</c> (by name) for slot <c>Slot</c>.</summary>
     public (int Slot, string Module)? ShellGantryAuto;
@@ -53,6 +54,7 @@ public sealed partial class Ui
         if (shell != null)
         {
             frame = ShellFrames.FrameOf(shell.Parts[0].D);
+            _gnFrame = frame;
             ShellFrames.ReadKit(shell.Parts[0], shell.Parts[0].D, kit);
             _gnShell = $"In the bay: {shell.Parts[0].D.Name} ({ShellFrames.Of(frame).Name} frame)";
         }
@@ -89,20 +91,20 @@ public sealed partial class Ui
             ref var j = ref world.GantryJobs[q];
             if (j.Body != c.Id || j.Part != part || j.New - 1 is not (var n and >= 0) || n >= all.Length)
                 continue;
-            _gnBusy += $"{(_gnBusy.Length == 0 ? "Clamped. " : "; ")}{(j.Start > now ? "next" : "now")}: the {ConstructGantry.ArmNames[j.Arm]} arm fits a {all[n].Name} to the {ShellFrames.SlotLabel(j.Slot)}";
+            _gnBusy += $"{(_gnBusy.Length == 0 ? "Clamped. " : "; ")}{(j.Start > now ? "next" : "now")}: the {ConstructGantry.ArmNames[j.Arm]} arm fits a {all[n].Name} to the {ShellFrames.SlotLabel(frame, j.Slot)}";
         }
         if (_gnBtn.Length != ShellFrames.SlotCount)
             _gnBtn = new string[ShellFrames.SlotCount][];
         for (var s = 0; s < ShellFrames.SlotCount; s++)
         {
-            var label = ShellFrames.SlotLabel(s);
+            var label = ShellFrames.SlotLabel(frame, s);
             _gnRow[s] = $"{char.ToUpperInvariant(label[0])}{label[1..]}: {_gnFitted[s]}{(_gnFixed[s] ? "  (fixed)" : "")}";
             if (_gnBtn[s] == null || _gnBtn[s].Length != all.Length)
                 _gnBtn[s] = new string[all.Length];
             for (var i = 0; i < all.Length; i++)
             {
                 var m = all[i];
-                _gnBtn[s][i] = shell == null || _gnFixed[s] || m.Part.Length == 0 || m.Slot != ShellFrames.SlotKind(s) || m.Index == _gnCurrent[s] || m.Kind is ShellModuleKind.Hopper or ShellModuleKind.Drill
+                _gnBtn[s][i] = shell == null || _gnFixed[s] || m.Part.Length == 0 || m.Slot != ShellFrames.SlotKind(frame, s) || !ShellFrames.FitsRig(m, ShellFrames.RigOf(frame)) || m.Index == _gnCurrent[s] || m.Kind is ShellModuleKind.Hopper or ShellModuleKind.Drill
                     ? null! : $"Fit {m.Name} ({_gnOnTable[i]} on table)"; // (a button label is no printf text: kept as made)
             }
         }
@@ -173,7 +175,7 @@ public sealed partial class Ui
             ShellGantryAuto = null; // (the window tool: the same request the button makes, by slot and module name)
             var i = Array.FindIndex(all, m => m.Name.Equals(auto.Module, StringComparison.OrdinalIgnoreCase));
             (pickSlot, pickModule) = i >= 0 && auto.Slot >= 0 && auto.Slot < ShellFrames.SlotCount ? (auto.Slot, i) : (-1, -1);
-            ShellGantrySaid = pickModule >= 0 ? $"asked: {all[i].Name} into the {ShellFrames.SlotLabel(auto.Slot)}" : $"no module named {auto.Module}";
+            ShellGantrySaid = pickModule >= 0 ? $"asked: {all[i].Name} into the {ShellFrames.SlotLabel(_gnFrame, auto.Slot)}" : $"no module named {auto.Module}";
         }
         if (pickSlot >= 0 && pickModule >= 0)
         {

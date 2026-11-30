@@ -23,7 +23,7 @@ public sealed class MissileModuleParts : IPartGenerator
     public string Name => "missile_module";
 
     private const string Out = "Constructs/Parts/MissileBatteries", BpOut = "Constructs/Blueprints", Section = ShipWorksParts.Section, Group = ShipWorksParts.Group;
-    private const string Armour = "#5d6669", Dark = "#34373a", Trim = "#7b8186", Hazard = "#d8a020", DoorC = "#68716f", Lamp = "#ff4a30";
+    private const string Armour = WeaponLook.Armour, Dark = WeaponLook.Frame, DoorC = WeaponLook.Armour; // (Neon's palette: weapon looks step 7)
 
     /// <summary>The missile the shipped batteries carry: a 25 cm radar-guided ship killer, about 2.15 m and 67 kg (OrdnanceParts' sections).</summary>
     public const string Missile = "Ordnance:M25:Radar Seeker+Impact Fuse+Warhead HE+Reaction Jets+Solid Motor";
@@ -96,13 +96,28 @@ public sealed class MissileModuleParts : IPartGenerator
             Solid(p, -0.15, -Neck + 0.02, sx * 0.15, 0.15, 0.003, sx * 0.17, Dark, "dirty steel");
         }
         Solid(p, -0.17, -Neck, -0.17, 0.17, -Neck + 0.02, 0.17, Dark, "dirty steel");
-        // Looks: a hazard band over the doors, a dark band round the roof's edge, a launch lamp, stiffeners down the sides.
-        Look(p, -BoxX + Wall + 0.01, TopRail + 0.1, -BoxZ - 0.006, BoxX - Wall - 0.01, TopRail + 0.13, -BoxZ + 0.003, Hazard, "hazard paint");
-        Look(p, -BoxX - 0.004, BoxH - 0.04, -BoxZ - 0.004, BoxX + 0.004, BoxH - 0.012, BoxZ + 0.004, Dark, "dirty steel");
-        Look(p, BoxX - 0.12, BoxH - 0.002, -BoxZ + 0.06, BoxX - 0.06, BoxH + 0.02, -BoxZ + 0.12, Lamp, glow: true);
+        // Looks (weapon looks step 7, Neon's sheet 8b): a striped band over the doors, a dark band round the roof's edge, stiffeners down
+        // the sides, bevelled corner bumpers, lifting eyes on the roof, a framed launch pip, an ordnance bar and a bolted umbilical hatch
+        // on the +x flank, and an exhaust vent over a striped kerb on the back.
+        WeaponLook.HazardStripes(p, [-BoxX + Wall + 0.01, TopRail + 0.1, -BoxZ - 0.006], [BoxX - Wall - 0.01, TopRail + 0.13, -BoxZ + 0.003], 0, 0.08);
+        WeaponLook.Add(p, [-BoxX - 0.004, BoxH - 0.04, -BoxZ - 0.004], [BoxX + 0.004, BoxH - 0.012, BoxZ + 0.004], WeaponLook.Frame, "dirty steel");
         foreach (var z in new[] { -0.7, 0.0, 0.7 })
             foreach (var sx in new[] { -1, 1 })
-                Look(p, sx * BoxX - 0.003 * sx, Wall + 0.05, z - 0.03, sx * (BoxX + 0.025), Roof - 0.05, z + 0.03, Trim, "dirty steel");
+                WeaponLook.Add(p, [sx * BoxX - 0.003 * sx, Wall + 0.05, z - 0.03], [sx * (BoxX + 0.025), Roof - 0.05, z + 0.03], WeaponLook.Frame, "dirty steel");
+        foreach (var sx in new[] { -1, 1 })
+            foreach (var sz in new[] { -1, 1 })
+            {
+                WeaponLook.Add(p, [sx * (BoxX - 0.03), 0.02, sz * (BoxZ - 0.03)], [sx * (BoxX + 0.012), BoxH - 0.05, sz * (BoxZ + 0.012)], WeaponLook.Frame, "dirty steel",
+                    shape: Kw(("shape", "bevel"), ("radius", 0.01))); // (a corner bumper)
+                WeaponLook.Cyl(p, 0, [0, BoxH + 0.035, sz * (BoxZ - 0.25)], 0.04, sx * (BoxX - 0.16), sx * (BoxX - 0.136), WeaponLook.Machined, "steel", inner: 0.5, segments: 12); // (a lifting eye)
+            }
+        WeaponLook.StatusPip(p, [BoxX - 0.09, BoxH, -BoxZ + 0.09], 1, 1, WeaponLook.PipLaser, 0.03); // (the launch pip)
+        WeaponLook.AmmoBandBox(p, [BoxX, 0.62, -0.64], [BoxX, 0.7, -0.06], 0, 1); // (the ordnance bar)
+        WeaponLook.Add(p, [BoxX - 0.004, 0.2, 0.08], [BoxX + 0.016, 0.52, 0.62], WeaponLook.ArmourTrim, "worn paint", paintable: true); // (the umbilical hatch...)
+        foreach (var by in new[] { 0.23, 0.49 })
+            WeaponLook.BoltRow(p, [BoxX + 0.016, by, 0.11], [BoxX + 0.016, by, 0.59], 0, 1, pitch: 0.16, boltRadius: 0.014, height: 0.016); // (...and its bolts)
+        WeaponLook.LouverBank(p, [0, 0.56, BoxZ], 2, 1, 0.6, 0.56, depth: 0.06, slats: 5); // (the exhaust vent)
+        WeaponLook.HazardStripes(p, [-0.3, 0.2, BoxZ - 0.004], [0.3, 0.216, BoxZ + 0.014], 0, 0.06); // (its blast kerb)
         p.Sock("base", [0, 0, 0], "-y");
         p.Sock("rack0", [0, Roof, 0], "-y");
         p.Sock("rack1", [0, Shelf, 0], "-y");
@@ -110,7 +125,7 @@ public sealed class MissileModuleParts : IPartGenerator
             p.Sock($"door{k}", [BoxCols[k % 3], k < 3 ? UpperHinge : LowerHinge, -BoxZ], "-z");
         p.Sock("hoist", [0, -Neck, 0], "-y");
         p.Sock("top", [0, BoxH, 0], "+y");
-        p.Set(("worksPiece", Kw(("kind", "mount"))));
+        p.Set(("worksPiece", Kw(("kind", "mount"))), ("collider", "boxes")); // (its round eyes and bolts are looks: the boxes collide)
         return p.Stats(900, 6000, 30, 8.0);
     }
 
@@ -124,11 +139,16 @@ public sealed class MissileModuleParts : IPartGenerator
             role: "door", tool: "welder", material: "steel", color: DoorC, group: Group);
         double w = DoorW / 2;
         Hidden(p, -0.02, -0.02, -0.003, 0.02, 0, 0); // (its hang socket's face)
-        Solid(p, -w, -DoorH, -DoorT - 0.003, w, 0, -0.003, DoorC);
-        Look(p, -w + 0.02, -DoorH + 0.03, -DoorT - 0.012, w - 0.02, -DoorH + 0.06, -DoorT, Hazard, "hazard paint"); // (its lip)
-        Look(p, -w + 0.03, -0.035, -DoorT - 0.02, w - 0.03, -0.005, -DoorT + 0.004, Dark, "dirty steel"); // (the hinge's knuckle)
+        Solid(p, -w, -DoorH, -DoorT - 0.003, w, 0, -0.003, WeaponLook.Armour, "painted plating");
+        // (weapon looks step 7: a raised centre pad, three hinge knuckles on a pin along the top edge, a striped lip)
+        WeaponLook.Add(p, [-w + 0.05, -DoorH + 0.08, -DoorT - 0.019], [w - 0.05, -0.07, -DoorT - 0.001], WeaponLook.ArmourTrim, "worn paint", paintable: true,
+            shape: Kw(("shape", "bevel"), ("radius", 0.01)));
+        WeaponLook.Cyl(p, 0, [0, -0.024, -DoorT - 0.006], 0.012, -w + 0.025, w - 0.025, WeaponLook.Machined, "steel", segments: 8); // (the pin)
+        foreach (var x in new[] { -w + 0.045, 0.0, w - 0.045 })
+            WeaponLook.Cyl(p, 0, [0, -0.024, -DoorT - 0.006], 0.02, x - 0.025, x + 0.025, WeaponLook.Frame, "dirty steel", segments: 10); // (a knuckle)
+        WeaponLook.HazardStripes(p, [-w + 0.02, -DoorH + 0.012, -DoorT - 0.015], [w - 0.02, -DoorH + 0.04, -DoorT + 0.001], 0, 0.05); // (its lip)
         p.Sock("hang", [0, 0, 0], "+z");
-        p.Set(("door", Kw(("kind", "swing"), ("axis", "+x"), ("angle", 90), ("seconds", 0.3), ("hang", "hang"), ("launch", true))));
+        p.Set(("door", Kw(("kind", "swing"), ("axis", "+x"), ("angle", 90), ("seconds", 0.3), ("hang", "hang"), ("launch", true))), ("collider", "boxes")); // (its pin and knuckles are looks: a shut hatch stays flush to walk on)
         return p.Stats(40, 1200, 25, 2.0);
     }
 
@@ -165,11 +185,14 @@ public sealed class MissileModuleParts : IPartGenerator
             Solid(p, -FrameX + FrameT, HatchTop - FrameT, sx * (FrameZ - FrameT), FrameX - FrameT, HatchTop, sx * FrameZ, Dark, "dirty steel"); // (the end bars)
             Solid(p, sx * FrameX, HatchTop - FrameT, -0.02, sx * inner, HatchTop - 0.003, 0.02, Dark, "dirty steel"); // (the struts out to the walls)
         }
-        // Looks: hazard marks on the flange's corners, a lamp.
+        // Looks (weapon looks step 7): striped marks on the flange's corners, a framed launch pip.
         foreach (var sx in new[] { -1, 1 })
             foreach (var sz in new[] { -1, 1 })
-                Look(p, sx * (flange - 0.2), Wall - 0.002, sz * (flange - 0.2), sx * (flange - 0.04), Wall + 0.01, sz * (flange - 0.04), Hazard, "hazard paint");
-        Look(p, inner - 0.12, Wall - 0.002, -0.06, inner - 0.04, Wall + 0.02, 0.06, Lamp, glow: true);
+            {
+                var (xa, xb, za, zb) = (sx * (flange - 0.2), sx * (flange - 0.04), sz * (flange - 0.2), sz * (flange - 0.04));
+                WeaponLook.HazardStripes(p, [Math.Min(xa, xb), Wall - 0.004, Math.Min(za, zb)], [Math.Max(xa, xb), Wall + 0.012, Math.Max(za, zb)], 0, 0.04);
+            }
+        WeaponLook.StatusPip(p, [inner - 0.08, Wall, 0], 1, 1, WeaponLook.PipLaser, 0.03);
         p.Sock("base", [0, 0, 0], "-y");
         p.Sock("rack0", [SpineT, Math.Round(CellY, 3), 0], "+x");
         p.Sock("rack1", [-SpineT, Math.Round(CellY, 3), 0], "-x");
@@ -178,7 +201,7 @@ public sealed class MissileModuleParts : IPartGenerator
             foreach (var sz in new[] { -1, 1 })
                 p.Sock($"hatch{k++}", [sx * (FrameX - FrameT / 2), HatchTop, sz * Pitch / 2], "+y");
         p.Sock("hoist", [0, -WellD + Wall, 0], "+y");
-        p.Set(("worksPiece", Kw(("kind", "mount"))));
+        p.Set(("worksPiece", Kw(("kind", "mount"))), ("collider", "boxes"));
         return p.Stats(1600, 8000, 30, 10.0);
     }
 

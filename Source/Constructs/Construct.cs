@@ -2176,6 +2176,15 @@ public sealed partial class Construct
         return cap;
     }
 
+    /// <summary>Is a working fuel tank aboard (a ship design's plumbing reaches every one: <see cref="ConstructPartDef.ShipPlumbed"/>)?</summary>
+    private bool AnyTankWorking()
+    {
+        foreach (var i in Specials)
+            if (Parts[i].D.Role == PartRole.FuelTank && Parts[i].Working)
+                return true;
+        return false;
+    }
+
     /// <summary>A new tank was fitted: it comes full.</summary>
     public void AddFuel(float litres) => Fuel += litres;
 
@@ -2276,6 +2285,8 @@ public sealed partial class Construct
 
     private bool FuelReaches(int engine, int modular = -1)
     {
+        if (modular < 0 && Parts[engine].D.ShipPlumbed)
+            return AnyTankWorking(); // (a ship design's drives and plants: its tanks are plumbed to them, no pipes to lay: DesignParts.Power.cs)
         if (modular < 0 && ConstructRoutes.PipeFeeds(this, engine))
             return true;
         using var scratch = Scratch.Begin();
