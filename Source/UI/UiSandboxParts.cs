@@ -933,22 +933,22 @@ public sealed partial class Ui
                 if (sec.Group != lastGroup && (_sbSectionSel < 0 || searching))
                 {
                     // A category's header (with its first section's own under it).
-                    ImGui.PushFont(default, searching ? 22 : 30);
+                    ImGui.PushFont(FontHead, searching ? 26 : 34);
                     ImGuiSafe.TextColored(new float4(0.93f, 0.94f, 0.96f, 1f), grp.Name);
                     ImGui.PopFont();
                 }
                 else if (sec.Group != lastGroup)
                 {
                     // One section picked: its category small above it.
-                    ImGui.PushFont(default, 15);
-                    ImGuiSafe.TextColored(new float4(0.95f, 0.6f, 0.2f, 1f), grp.Name);
+                    ImGui.PushFont(FontHead, 18);
+                    ImGuiSafe.TextColored(ThAmber, grp.Name);
                     ImGui.PopFont();
                 }
                 lastGroup = sec.Group;
                 if (!searching && grp.Sections.Length > 1)
                 {
-                    ImGui.PushFont(default, 19);
-                    ImGuiSafe.TextColored(new float4(0.95f, 0.72f, 0.42f, 1f), sec.Name);
+                    ImGui.PushFont(FontHead, 22);
+                    ImGuiSafe.TextColored(ThAmber, sec.Name);
                     ImGui.PopFont();
                 }
                 // The block's tiles, row by row (rows out of view: only their space).

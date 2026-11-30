@@ -85,7 +85,7 @@ public sealed partial class Ui
 
     private bool BigButton(string label, float width = MenuButtonWidth)
     {
-        ImGui.PushFont(default, 20);
+        ImGui.PushFont(FontHead, 24); // (the theme's title face: UiTheme.cs)
         var clicked = ImGui.Button(label, new float2(width * _scale, 52 * _scale));
         ImGui.PopFont();
         return clicked;
@@ -102,7 +102,7 @@ public sealed partial class Ui
 
     private void Title(string subtitle)
     {
-        ImGui.PushFont(default, 44);
+        ImGui.PushFont(FontHead, 52);
         ImGui.TextColored(Orange, "CALL OF SLOP"u8);
         ImGui.PopFont();
         ImGuiSafe.TextColored(Dim, subtitle);
