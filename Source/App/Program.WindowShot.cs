@@ -230,7 +230,7 @@ public static unsafe partial class Program
                         return;
                     }
                     if (_wsBlueprint.Length == 0 && _wsSpawnAt is { } sp0)
-                        me.Teleport(new Vector3(sp0.X, World.Map.GroundHeight(sp0.X, sp0.Z), sp0.Z)); // (no blueprint: the player stands there, for the actions)
+                        me.Teleport(WsGroundAt(sp0)); // (no blueprint: the player stands there, for the actions)
                     if (_wsDesign.Length > 0)
                     {
                         if (!WsSpawnDesign(g, me))
@@ -249,7 +249,7 @@ public static unsafe partial class Program
                             return;
                         }
                         if (_wsSpawnAt is { } sp)
-                            me.Teleport(new Vector3(sp.X, World.Map.GroundHeight(sp.X, sp.Z), sp.Z)); // (the blueprint goes down in front of here)
+                            me.Teleport(WsGroundAt(sp)); // (the blueprint goes down in front of here)
                         if (_wsSpawnYaw is { } sy)
                             me.Yaw = g.LookYaw = sy * MathF.PI / 180f; // (--spawn-yaw D: the player faces that way, so the spawn's place and heading are known; the look too, which the next input frame copies)
                         _wsBody = (ushort)(g.Constructs.Bodies.Count > 0 ? g.Constructs.Bodies.Max(b => b.Id) : 0);
@@ -438,6 +438,10 @@ public static unsafe partial class Program
         WsSay($"--design: {f.Name} ({f.Hash}, {f.Text.Length} bytes) asked for at {ground:0.0}");
         return true;
     }
+
+    /// <summary>The ground at --spawn-at: under its (x, z) on a flat map; on a planetoid, under the point along its up (a point off the pole is anywhere round the ball).</summary>
+    private static Vector3 WsGroundAt(Vector3 sp) =>
+        World.Map.Planetoid != null ? ConstructWorld.Ground(World.Query, sp) + GravityFrames.UpAt(sp) * 0.05f : new Vector3(sp.X, World.Map.GroundHeight(sp.X, sp.Z), sp.Z);
 
     /// <summary>The player's eye to a place (noclip holds them there).</summary>
     private static void WsEyeTo(Game g, Player p, Vector3 eye)

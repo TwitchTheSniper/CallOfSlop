@@ -480,7 +480,7 @@ public static class SocketWeld
             {
                 mover.BoxOf(i, b, out var bc, out var bh);
                 var obb = new Obb(pt + Vector3.Transform(bc, pq), Vector3.Max(bh - new Vector3(0.012f), new Vector3(0.004f)), pq);
-                if (q != null && q.OverlapBox(obb, QueryFilter.All))
+                if (q != null && q.OverlapBox(obb, QueryFilter.Placing(q)))
                     return "it would be inside the ground or a wall";
                 for (var k = 0; k < feet.Length; k++)
                     if (Geometry.ObbOverlap(obb, new Obb(feet[k] + new Vector3(0, World.PlayerHeight * 0.5f, 0), new Vector3(World.PlayerRadius, World.PlayerHeight * 0.5f, World.PlayerRadius), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ)))

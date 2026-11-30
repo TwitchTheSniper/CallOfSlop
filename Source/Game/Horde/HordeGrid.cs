@@ -24,9 +24,24 @@ public sealed class HordeGrid
     /// <summary>Agents in the grid this tick.</summary>
     public int Count => _count;
 
-    /// <summary>Sets the area covered (the map's half size; outside it positions clamp to the edge cells).</summary>
+    // A round world (a planetoid: GravityFrames.Curved): the floor plan isn't a plane, so the cells are a hash of the 3D
+    // position (CurvedBuckets buckets), a query reads the 3 x 3 x 3 cells round it, and distances are measured across the
+    // local up. Flat maps are exactly as before.
+    private bool _curved;
+    private const int CurvedBuckets = 4096;
+
+    /// <summary>Sets the area covered (the map's half size; outside it positions clamp to the edge cells). A round world hashes 3D cells instead.</summary>
     public void Setup(float halfX, float halfZ)
     {
+        _curved = GravityFrames.Curved;
+        if (_curved)
+        {
+            _cols = CurvedBuckets;
+            _rows = 1;
+            if (_start.Length < CurvedBuckets + 1)
+                _start = new int[CurvedBuckets + 1];
+            return;
+        }
         _minX = -halfX - Cell;
         _minZ = -halfZ - Cell;
         _cols = Math.Clamp((int)MathF.Ceiling((halfX * 2 + Cell * 2) / Cell), 1, 1024);
@@ -34,6 +49,12 @@ public sealed class HordeGrid
         if (_start.Length < _cols * _rows + 1)
             _start = new int[_cols * _rows + 1];
     }
+
+    private static int Bucket(int x, int y, int z) => (int)(((uint)x * 73856093u ^ (uint)y * 19349663u ^ (uint)z * 83492791u) & (CurvedBuckets - 1));
+
+    private static int Coord(float v) => (int)MathF.Floor(v / Cell);
+
+    private int CellAt(Vector3 p) => _curved ? Bucket(Coord(p.X), Coord(p.Y), Coord(p.Z)) : CellAt(p.X, p.Z);
 
     private int CellAt(float x, float z)
     {
@@ -73,7 +94,7 @@ public sealed class HordeGrid
                 _cellOf[i] = -1;
                 continue;
             }
-            var c = CellAt(positions[i].X, positions[i].Z);
+            var c = CellAt(positions[i]);
             _cellOf[i] = c;
             _start[c + 1]++;
             _count++;
@@ -102,6 +123,8 @@ public sealed class HordeGrid
     /// </summary>
     public int Query(Vector3 p, float r, Span<int> into)
     {
+        if (_curved)
+            return QueryCurved(p, r, into);
         var c0 = Math.Clamp((int)((p.X - r - _minX) / Cell), 0, _cols - 1);
         var c1 = Math.Clamp((int)((p.X + r - _minX) / Cell), 0, _cols - 1);
         var r0 = Math.Clamp((int)((p.Z - r - _minZ) / Cell), 0, _rows - 1);
@@ -133,6 +156,8 @@ public sealed class HordeGrid
     /// </summary>
     public Vector3 Push(int self, Vector3 p, float r, float strength)
     {
+        if (_curved)
+            return PushCurved(self, p, r, strength);
         var c0 = Math.Clamp((int)((p.X - r - _minX) / Cell), 0, _cols - 1);
         var c1 = Math.Clamp((int)((p.X + r - _minX) / Cell), 0, _cols - 1);
         var r0 = Math.Clamp((int)((p.Z - r - _minZ) / Cell), 0, _rows - 1);
@@ -156,6 +181,88 @@ public sealed class HordeGrid
                     push += d / l * (r - l) * strength;
                 }
             }
+        return push;
+    }
+
+    /// <summary>The buckets of the 3D cells within <paramref name="r"/> of <paramref name="p"/>, each once (a round world).</summary>
+    private int Buckets(Vector3 p, float r, Span<int> into)
+    {
+        int x0 = Coord(p.X - r), x1 = Coord(p.X + r), y0 = Coord(p.Y - r), y1 = Coord(p.Y + r), z0 = Coord(p.Z - r), z1 = Coord(p.Z + r);
+        var n = 0;
+        for (var x = x0; x <= x1; x++)
+            for (var y = y0; y <= y1; y++)
+                for (var z = z0; z <= z1; z++)
+                {
+                    var b = Bucket(x, y, z);
+                    var seen = false;
+                    for (var k = 0; k < n && !seen; k++)
+                        seen = into[k] == b;
+                    if (!seen && n < into.Length)
+                        into[n++] = b;
+                }
+        return n;
+    }
+
+    private int QueryCurved(Vector3 p, float r, Span<int> into)
+    {
+        if (r > Cell * 2)
+        {
+            // A wide question (who heard a shot, a lure): every agent by straight distance, rather than thousands of cells.
+            var m = 0;
+            for (var k = 0; k < _count; k++)
+                if (Vector3.DistanceSquared(_pos[k], p) <= r * r)
+                {
+                    if (m == into.Length)
+                        return m;
+                    into[m++] = _items[k];
+                }
+            return m;
+        }
+        Span<int> buckets = stackalloc int[64];
+        var nb = Buckets(p, r, buckets);
+        var up = GravityFrames.UpAt(p);
+        var n = 0;
+        var r2 = r * r;
+        for (var b = 0; b < nb; b++)
+        {
+            var cell = buckets[b];
+            for (var k = _start[cell]; k < _start[cell + 1]; k++)
+            {
+                var d = _pos[k] - p;
+                var h = Vector3.Dot(d, up);
+                if (d.LengthSquared() - h * h > r2 || MathF.Abs(h) > 2.5f)
+                    continue;
+                if (n == into.Length)
+                    return n;
+                into[n++] = _items[k];
+            }
+        }
+        return n;
+    }
+
+    private Vector3 PushCurved(int self, Vector3 p, float r, float strength)
+    {
+        Span<int> buckets = stackalloc int[64];
+        var nb = Buckets(p, r, buckets);
+        var up = GravityFrames.UpAt(p);
+        var push = Vector3.Zero;
+        var r2 = r * r;
+        for (var b = 0; b < nb; b++)
+        {
+            var cell = buckets[b];
+            for (var k = _start[cell]; k < _start[cell + 1]; k++)
+            {
+                if (_items[k] == self)
+                    continue;
+                var d = p - _pos[k];
+                d -= up * Vector3.Dot(d, up);
+                var l2 = d.LengthSquared();
+                if (l2 > r2 || l2 < 1e-6f)
+                    continue;
+                var l = MathF.Sqrt(l2);
+                push += d / l * (r - l) * strength;
+            }
+        }
         return push;
     }
 

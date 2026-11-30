@@ -21,6 +21,7 @@ public sealed partial class Zombie
         SbBody = SbTag = 0; // (GameSandboxSpawns.cs)
         SbPart = 0;
         SbOwner = 255;
+        SbWild = false; // (GameSandboxWilds.cs)
         Sim = default;
         Yaw = 0;
         Health = MaxHealth = 0;

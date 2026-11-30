@@ -581,6 +581,8 @@ WORLDS = [
         "poleFlat": (90, 160),
         "sites": [("home", 25, 100, 80, -120, 140), ("data", -30, 40, 110, -50, 160)],
         "biomes": TANGLE_BIOMES,
+        # Karl (2026-11-30): "populated with zombies". A dozen round each person, risen from the jungle floor 35-80 m off.
+        "wilds": {"zombies": 12, "near": 35, "far": 80, "gone": 170, "every": 3, "runners": 0.25},
     },
 ]
 
@@ -698,7 +700,7 @@ def build(w):
         head["storm"] = w["storm"]
     return {
         **head, "planetoid": planetoid, **({"city": {"lat": 90, "lon": 0, "height": h, **w["city"]}} if "city" in w else {}),
-        "sandbox": {"resources": {"mix": w["ore"]}},  # each world's own ground (WORLDS.md "Ore")
+        "sandbox": {"resources": {"mix": w["ore"]}, **({"wilds": w["wilds"]} if "wilds" in w else {})},  # each world's own ground (WORLDS.md "Ore"); its wild zombies (GameSandboxWilds.cs)
         "teamSpawns": [[[x, y(x, z, 0.24), z] for x, z in ((-6, s * 40), (6, s * 40), (-12, s * 36), (12, s * 36))] for s in (-1, 1)],
         "hills": [{"x": s * 30, "y": y(30, 30), "z": s * 30, "radius": 6} for s in (1, -1)],
         "flags": [[0, y(0, 45, 0.5), -45], [0, y(0, 45, 0.5), 45]],

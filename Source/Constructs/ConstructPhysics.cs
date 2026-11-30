@@ -167,7 +167,10 @@ public static partial class ConstructPhysics
             LastSimulated = bodies.Count;
         _bodies = bodies;
         if (Pass != 3 && query is PhysicsWorld { Planet: { Flora: not null } floraPlanet })
+        {
             world.FloraClear.Update(world, floraPlanet); // (no trunks inside an anchored base: PlanetClearings.cs)
+            floraPlanet.Flora!.Clear = world.FloraClear; // (and none for people, shots and zombies either)
+        }
         FloraClear = world.FloraClear;
         Lap(0, ref t0);
         var n = bodies.Count;
