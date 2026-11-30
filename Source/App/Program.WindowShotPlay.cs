@@ -152,7 +152,7 @@ public static partial class Program
                 if (g.IsServer)
                     Console.WriteLine($"[windowshot] crewgroup: {g.CrewGroupAll(arg)}");
                 return true;
-            case "crewmuster": // "crewmuster hall [POWER] | sign N | day | take N | open": host, test states for crew hiring (GameCrewMuster.cs); "open": the crew panel on the ship ridden, without its console (docs/sandbox/crew.md)
+            case "crewmuster": // "crewmuster hall [POWER] | sign N | day | take N | open [hall|bench]": host, test states for crew hiring (GameCrewMuster.cs); "open": the crew panel on the ship ridden, without its console (docs/sandbox/crew.md)
                 {
                     var cw = arg.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
                     if (cw.Length > 0 && cw[0] == "open")
@@ -161,17 +161,47 @@ public static partial class Program
                         var body = g.Constructs.Get(me.Sim.RideBody) ?? g.Constructs.Bodies.FirstOrDefault(b => b.Owner == me.Id && b.PartCount > 4);
                         if (body != null)
                         {
-                            Ui.OpenCrewMuster(body.Id);
+                            var bench = cw.Length > 1 && cw[1].StartsWith("bench", StringComparison.Ordinal); // ("open bench": the crew hiring bench's panel, on its Debug tab)
+                            Ui.OpenCrewMuster(body.Id, bench);
+                            if (bench)
+                                g.SandboxSendCrewBench(body.Id, 0, CrewBenchOp.Hall, 0);
                             SetMouseCaptured(false);
                         }
                         if (cw.Length > 1)
-                            Ui.CrewMusterTab = cw[1] == "hall" ? 1 : 0;
+                            Ui.CrewMusterTab = cw[1] == "hall" ? 1 : cw[1].StartsWith("bench", StringComparison.Ordinal) ? 2 : 0;
                         Console.WriteLine($"[windowshot] crewmuster open: {(body != null ? $"construct {body.Id}" : "no ship")}");
                     }
                     else if (g.IsServer && cw.Length > 0)
                         Console.WriteLine($"[windowshot] crewmuster: {g.CrewMusterTest(me, cw[0], cw.Length > 1 ? cw[1] : "")}");
                     return true;
                 }
+            case "crewbench": // "crewbench OP [VALUE] [#K]": the crew hiring bench's order OP (a CrewBenchOp, any case) with VALUE for the K-th hand on the roster, on the ship ridden (or this player's nearest), through the real act; "crewbench show": that ship's roster as this peer has it (GameCrewBench.cs)
+            {
+                var bw = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var ship = g.Constructs.Get(me.Sim.RideBody) ?? g.Constructs.Bodies.Where(b => b.Owner == me.Id && b.PartCount > 4).OrderBy(b => Vector3.Distance(b.WorldCom, me.Position)).FirstOrDefault();
+                if (ship == null)
+                {
+                    Console.WriteLine("[windowshot] crewbench: no ship");
+                    return true;
+                }
+                g.CrewRosters.TryGetValue(ship.Id, out var rv);
+                if (bw.Length == 0 || bw[0] == "show")
+                {
+                    Console.WriteLine($"[windowshot] crewbench show: construct {ship.Id}, {rv?.Members.Count ?? 0} on the roster{(rv == null ? "" : ": " + string.Join("; ", rv.Members.Select(m => $"{m.Name} uid {m.Uid} {m.Job} {m.State} hp {m.Hp} skill {m.Skill} xp {m.Xp} mood {m.Mood} loyal {m.Loyal} seed {m.Seed} fac {m.Fac}")))}");
+                    return true;
+                }
+                if (!Enum.TryParse<CrewBenchOp>(bw[0], true, out var bop))
+                {
+                    Console.WriteLine($"[windowshot] crewbench: no order {bw[0]} ({string.Join(", ", Enum.GetNames<CrewBenchOp>())})");
+                    return true;
+                }
+                var val = bw.Length > 1 && int.TryParse(bw[1], out var bv) ? bv : 0;
+                var hk = bw.FirstOrDefault(x => x.StartsWith('#')) is { } hs && int.TryParse(hs[1..], out var hn) ? hn : -1;
+                var huid = hk >= 0 && rv != null && hk < rv.Members.Count ? rv.Members[hk].Uid : bop == CrewBenchOp.HireSlot ? (uint)val : 0u;
+                g.SandboxSendCrewBench(ship.Id, huid, bop, val);
+                Console.WriteLine($"[windowshot] crewbench: sent {bop} {val} uid {huid} on construct {ship.Id}");
+                return true;
+            }
             case "crewown": // "crewown": host, a test state: the last crewed body becomes this player's own crew
                 if (g.IsServer)
                     Console.WriteLine($"[windowshot] crewown: {g.CrewMakeOwn(me)}");

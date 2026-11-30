@@ -921,8 +921,8 @@ public static partial class DesignScene
             return DesignRamp.OpeningOf(p);
         if (DesignWindowPieces.Is(p))
         {
-            var (hx, hz) = DesignWindowPieces.Half(p);
-            return (hx, hz, false);
+            var (hx, hz) = DesignWindowPieces.Extent(p);
+            return (hx, hz, p.Shape == "Round");
         }
         return kind.Opening;
     }
