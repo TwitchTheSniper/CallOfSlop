@@ -25,6 +25,7 @@ public enum WorksKind : byte
     Hoist, // a launcher's reload hoist (kg of one weapon)
     Injector, // a torch drive's fuel injector (N): the train's fuel goes in through it (a pipe into its Fuel in), and it holds the buffer a cut line runs on
     Train, // an engine train's function piece (Sean 2026-11-24): serves no amount, adds what its TrainFunction says to the bell it is welded behind
+    Trunk, // a turret's floor or trunk segment (Sean 2026-11-29): serves no amount; it turns with the head on its ring's leaf, carries the works bolted to it and joins them to the ring's assembly
 }
 
 /// <summary>What an engine train's function piece adds (docs/sandbox/design/engine-trains.md, "Engine pieces"). Append only.</summary>
@@ -171,7 +172,7 @@ public sealed class ShipWorks
                 var rows = new List<(WorksKind, float)>();
                 foreach (var k in type.Value.EnumerateObject())
                 {
-                    if (!Enum.TryParse<WorksKind>(k.Name, true, out var kind) || kind is WorksKind.None or WorksKind.Mount || int.TryParse(k.Name, out _))
+                    if (!Enum.TryParse<WorksKind>(k.Name, true, out var kind) || kind is WorksKind.None or WorksKind.Mount or WorksKind.Trunk || int.TryParse(k.Name, out _))
                         throw new FormatException($"\"drives.{type.Name}\": \"{k.Name}\" is no kind of works");
                     var from = k.Value.GetSingle();
                     if (!float.IsFinite(from) || from < 0 || from > 1e10f)
@@ -249,10 +250,10 @@ public sealed partial class Construct
 /// </summary>
 public static class ConstructWorks
 {
-    public const int KindCount = 13; // (WorksKind's values)
+    public const int KindCount = 14; // (WorksKind's values)
     private const int MountSteps = 4; // joints a head may stand on between it and its mount (a gun's hinge and ring)
 
-    public static readonly string[] KindNames = ["", "mount", "core", "pump", "exchanger", "turbopump", "manifold", "conditioner", "loader", "lasergen", "hoist", "injector", "train"];
+    public static readonly string[] KindNames = ["", "mount", "core", "pump", "exchanger", "turbopump", "manifold", "conditioner", "loader", "lasergen", "hoist", "injector", "train", "trunk"];
 
     /// <summary>The piece a player knows a kind by, in a look line ("no Drive Core behind it").</summary>
     public static string KindPiece(WorksKind k) => k switch
@@ -269,6 +270,7 @@ public static class ConstructWorks
         WorksKind.Hoist => "Reload Hoist",
         WorksKind.Injector => "Fuel Injector",
         WorksKind.Train => "engine piece",
+        WorksKind.Trunk => "Turret Trunk",
         _ => "works",
     };
 
@@ -323,8 +325,8 @@ public static class ConstructWorks
                 foreach (var n in needs.EnumerateArray())
                 {
                     var k = KindOf(ConstructParts.Str(n, file, "works.needs"), file, "works.needs");
-                    if (k is WorksKind.Mount or WorksKind.Train)
-                        throw new ConstructPartException($"{file}: \"works.needs\" names kinds of works, not a mount or an engine train's function piece (a head finds those by touch)");
+                    if (k is WorksKind.Mount or WorksKind.Train or WorksKind.Trunk)
+                        throw new ConstructPartException($"{file}: \"works.needs\" names kinds of works, not a mount, an engine train's function piece or a turret's trunk (a head finds those by touch)");
                     d.WorksNeeds |= (ushort)(1 << (int)k);
                 }
             }
@@ -382,6 +384,13 @@ public static class ConstructWorks
                     throw new ConstructPartException($"{file}: only a Gimbal Ring's \"worksPiece\" has a \"gimbal\"");
                 if (ConstructParts.Opt(wp, "serves") != null || ConstructParts.Opt(wp, "service") != null)
                     throw new ConstructPartException($"{file}: an engine train's function piece serves no amount (no \"worksPiece.serves\" or \"service\")");
+            }
+            else if (d.WorksKind == WorksKind.Trunk)
+            {
+                if (ConstructParts.Opt(wp, "serves") != null || ConstructParts.Opt(wp, "service") != null || ConstructParts.Opt(wp, "function") != null)
+                    throw new ConstructPartException($"{file}: a turret's trunk serves nothing: no \"worksPiece.serves\", \"service\" or \"function\"");
+                if (ConstructParts.Opt(wp, "bore") != null)
+                    throw new ConstructPartException($"{file}: a turret's trunk has no \"worksPiece.bore\"");
             }
             else
             {
@@ -514,8 +523,8 @@ public static class ConstructWorks
         {
             ref var p = ref c.Parts[c.WorksPieces[k]];
             var d = p.D;
-            if (d.WorksKind == WorksKind.Mount || d.ModPart == ModPart.Socket)
-                continue; // (a mount, or an engine socket's plate standing as one, serves nothing)
+            if (d.WorksKind is WorksKind.Mount or WorksKind.Trunk || d.ModPart == ModPart.Socket)
+                continue; // (a mount, a turret's trunk, or an engine socket's plate standing as one, serves nothing)
             var cell = c.WorksPieceAsm[k] * KindCount + (int)d.WorksKind;
             c.WorksAll[cell] = (byte)Math.Min(255, c.WorksAll[cell] + 1);
             if (!p.Working)
@@ -983,8 +992,8 @@ public static class ConstructWorks
                         return MountUnder(c, head, plate); // (a module's thruster on its plug: an engine socket's plate is its mount, module-sockets.md 2.2)
                     if (d.ModPart == ModPart.Plug && c.Parts[head].D.Role == PartRole.Thruster && InjectorFedHead(c.Parts[head].D))
                         return o; // (a bell on any other plug, a whole engine module: the plug is its mount and its train is welded to the bell, Sean 2026-11-24)
-                    if ((d.HasJoint || d.Role == PartRole.Gun && c.Parts[head].D.Role == PartRole.Gun) && n < queue.Length && queue[..n].IndexOf((ushort)o) < 0)
-                        queue[n++] = (ushort)o; // (a joint, or a gun beside a gun: twin guns side by side on one cradle share its ring, weapon assemblies)
+                    if ((d.HasJoint || d.WorksKind == WorksKind.Trunk || d.Role == PartRole.Gun && c.Parts[head].D.Role == PartRole.Gun) && n < queue.Length && queue[..n].IndexOf((ushort)o) < 0)
+                        queue[n++] = (ushort)o; // (a joint, a turret's floor or trunk on its ring's leaf, or a gun beside a gun: twin guns side by side on one cradle share its ring, weapon assemblies)
                 }
             depthEnd = n;
         }
@@ -1206,6 +1215,8 @@ public static class ConstructWorks
             return ConstructHoists.Look(c, part, wrecked, action);
         if (asm < 0 && d.WorksKind == WorksKind.Mount && !d.HasJoint && GunOn(c, part) is var gun and >= 0)
             return SandboxKeys.Line(d.Name, SandboxKeys.Join($"mount for the {c.DefOf(gun).Name}", wrecked), null, action); // (a Spinal Cradle: its gun is aimed by the ship)
+        if (asm < 0 && d.WorksKind == WorksKind.Trunk)
+            return SandboxKeys.Line(d.Name, wrecked, "on no turret: hang it under a Turret Floor on a Turret Ring's top", action);
         if (asm < 0)
             return SandboxKeys.Line(d.Name, SandboxKeys.Join(d.WorksKind == WorksKind.Mount ? "" : $"serves {PieceServes(d)}", wrecked), d.WorksKind == WorksKind.Mount ? "no head through it" : "bolt it to a Hull Mount, or to works on one", action);
         var heads = 0;
@@ -1221,6 +1232,8 @@ public static class ConstructWorks
             return SandboxKeys.Line(d.Name, SandboxKeys.Join(heads == 0 ? "" : $"mount, {of}", wrecked), heads == 0 ? "no head through it" : null, action);
         if (d.WorksKind == WorksKind.Train)
             return SandboxKeys.Line(d.Name, SandboxKeys.Join(TrainAdds(d), of, wrecked), null, action);
+        if (d.WorksKind == WorksKind.Trunk)
+            return SandboxKeys.Line(d.Name, SandboxKeys.Join("turns with the turret", of, wrecked), null, action);
         var cell = asm * KindCount + (int)d.WorksKind;
         var need = c.WorksNeed[cell];
         var load = need <= 0 ? "nothing needs it" : $"{MathF.Min(1, c.WorksServed[cell] / need) * 100:0}% of what they need";
