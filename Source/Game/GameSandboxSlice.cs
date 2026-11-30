@@ -6,7 +6,7 @@ namespace CallOfSlop;
 
 /// <summary>
 /// "Send pieces to works" (the ship slicer, Sean 2026-11-28; contract: the project's ship-slicer/CONTRACT.md): the Ship Designer, open over a
-/// match at a Ship Designer Console or a Ship Docking Station, slices the design into plain hull skins and sends the sliced blueprint
+/// match as a Planner Console's slicer (since 2026-11-30: Program.SandboxPlanner.cs), slices the design into plain hull skins and sends the sliced blueprint
 /// (<c>{design} (sliced)</c>: plain <c>Hull Section</c> steps, every one after the first welded freeform on it) up as
 /// <see cref="CActKind.SlicePieces"/>. The server checks it again (the player at that console or dock, the text a blueprint of plain skins
 /// only), keeps it among the host's blueprints (PlayerBlueprints, so a station's job and a save find it by name) and starts the nearest
@@ -57,21 +57,13 @@ public sealed partial class Game
             return "you are dead";
         if (Constructs.Get(bodyId) is not { } at || part >= at.PartCount)
             return "the console is gone";
-        var ad = at.DefOf(part);
-        if (ad.IsShipDesignerConsole)
-        {
-            ref var cp = ref at.Parts[part];
-            at.WorldFrame(cp.Seg, out var q, out var t);
-            if (Vector3.Distance(p.Position, t + Vector3.Transform(cp.Pos, q)) > SliceConsoleReach)
-                return "you walked away from the Ship Designer Console";
-        }
-        else if (ad.ShipDockRange > 0)
-        {
-            if (Vector3.Distance(p.Position, DockPad(at, part)) > at.Radius + DockReach)
-                return "you walked away from the docking station";
-        }
-        else
-            return "pieces are sent from a Ship Designer Console or a Ship Docking Station";
+        // (Sean, 2026-11-30: slicing moved from the Ship Designer to the Planner Console; the pieces go to that console's works)
+        if (!PlannerNet.IsPlanner(at.DefOf(part)))
+            return "pieces are sent from a Planner Console";
+        ref var cp = ref at.Parts[part];
+        at.WorldFrame(cp.Seg, out var cq, out var ct);
+        if (Vector3.Distance(p.Position, ct + Vector3.Transform(cp.Pos, cq)) > SliceConsoleReach)
+            return "you walked away from the Planner Console";
         // (one send each few seconds a player: each one writes a file into the host's blueprints)
         var nowMs = Environment.TickCount64;
         if (_sliceSentAt.TryGetValue(p.Id, out var last) && nowMs - last < SliceEveryMs)
@@ -84,7 +76,7 @@ public sealed partial class Game
         Console.WriteLine($"[slice] player {p.Id} sent \"{name}\" ({steps} pieces, {text.Length} bytes)");
         KeepSlicedDesigns(text);
         var why = "no Building Station you may use is free";
-        foreach (var (c, t) in StationsNear(p.Position))
+        foreach (var (c, t) in PlannerStations(at, part, p.Position))
         {
             if (ConstructGrab.Defended(c, p.Id, SandboxAliveAt, SandboxNameOf) is { } no || !ConstructRecycler.Powered(Constructs, c, t))
                 continue;
@@ -109,6 +101,29 @@ public sealed partial class Game
         foreach (var t in bd.EnumerateArray())
             if (BakedParts.Register(t.GetString() ?? "") is { } hash)
                 Constructs.KeepBaked(hash);
+    }
+
+    /// <summary>
+    /// The Building Stations a Planner Console's pieces may go to: its network's, the biggest bay first (its final assembly: the design's
+    /// sheet 1c), then the rest of the world's, nearest <paramref name="from"/> first.
+    /// </summary>
+    private List<(Construct C, int Part)> PlannerStations(Construct at, int console, Vector3 from)
+    {
+        Span<int> m = stackalloc int[PlannerNet.MaxMembers];
+        var n = PlannerNet.Members(at, console, m);
+        var mine = new List<(Construct, int, float)>();
+        for (var k = 0; k < n; k++)
+            if (at.DefOf(m[k]).IsBuildStation && !at.Parts[m[k]].Broken)
+            {
+                var size = ConstructStation.BaySize(at, m[k]);
+                mine.Add((at, m[k], size.X * size.Y * size.Z));
+            }
+        mine.Sort((a, b) => b.Item3.CompareTo(a.Item3));
+        var list = mine.ConvertAll(x => (x.Item1, x.Item2));
+        foreach (var s in StationsNear(from))
+            if (!list.Contains(s))
+                list.Add(s);
+        return list;
     }
 
     /// <summary>The Building Stations of the world, nearest <paramref name="from"/> first.</summary>

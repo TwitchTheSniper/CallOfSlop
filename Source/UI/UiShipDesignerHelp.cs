@@ -45,7 +45,6 @@ public sealed partial class Ui
             new("Interior: Cutaway", "view: the deck at an angle", () => SetInsideView("cutaway")),
             new("Interior: Top", "view: the deck straight down", () => SetInsideView("top")),
             new("Interior: Whole", "view: the whole ship in 3D", () => SetInsideView("whole")),
-            new("Slice", "tab: cut the ship to build it", () => SetMode("slice")),
             new("Frame the ship", "F", () => { if (Plan) FramePlan(); else if (_roomView != null) FrameRoom(); else FrameShip(); }),
             new("Undo", "Ctrl+Z", () => { if (_canUndo) Take(_sd!.Undo()); }),
             new("Redo", "Ctrl+Y", () => { if (_canRedo) Take(_sd!.Redo()); }),

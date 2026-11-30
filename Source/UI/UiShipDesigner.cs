@@ -78,8 +78,57 @@ public sealed partial class Ui
     /// </summary>
     public (ushort Body, ushort Part)? ShipDesignerConsole;
 
-    /// <summary>The designer is open over the match: on a docked ship or at a Ship Designer Console.</summary>
-    public bool ShipDesignerInMatch => ShipDesignerOpen && (ShipDesignerDock != null || ShipDesignerConsole != null);
+    /// <summary>
+    /// The Planner Console the designer is open at as the planner's slicer (Sean, 2026-11-30: slicing moved from the Ship Designer to the
+    /// Planner Console; UiPlanner.cs): its body and part, the world and works its slice is kept for (SliceStore) and the design's name.
+    /// Only the Slice tab shows, the design's shape can't be changed, nothing goes to shipdesign.json, and Send sends the pieces to the
+    /// console's works. Null: not slicing. Without it the designer keeps the shape only: no Slice tab and no Send.
+    /// </summary>
+    public (ushort Body, ushort Part, string World, string Works, string Design)? ShipDesignerPlanner;
+
+    /// <summary>The designer is open as a Planner Console's slicer.</summary>
+    public bool ShipDesignerSlicing => ShipDesignerOpen && ShipDesignerPlanner != null;
+
+    /// <summary>The designer is open over the match: on a docked ship, at a Ship Designer Console or as a Planner Console's slicer.</summary>
+    public bool ShipDesignerInMatch => ShipDesignerOpen && (ShipDesignerDock != null || ShipDesignerConsole != null || ShipDesignerPlanner != null);
+
+    /// <summary>
+    /// Opens the designer over the match as Planner Console <paramref name="part"/>'s slicer on <paramref name="designJson"/>, sliced as
+    /// the works keeps it (<see cref="SliceStore"/>: none, the defaults). False when the design can't be read.
+    /// </summary>
+    public bool OpenShipDesignerSlicing(string designJson, ushort body, ushort part, string world, string works)
+    {
+        if (ShipDesignerOpen)
+            return false;
+        var name = DesignNameOf(designJson);
+        var json = SliceStore.WithSlice(designJson, SliceStore.Load(world, works, name));
+        ResetSdView();
+        _sd = new DesignSession();
+        ShipDesignerPlanner = (body, part, world, works, name);
+        ShipDesignerSendPieces = null;
+        _sdCatDoc ??= JsonDocument.Parse(DesignSession.Catalogue());
+        CAT = _sdCatDoc.RootElement;
+        var a = Cmd(new JsonObject { ["op"] = "load", ["json"] = json });
+        if (Str(a, "error").Length > 0)
+        {
+            Console.WriteLine($"[planner] the design to slice isn't read: {Str(a, "error")}");
+            ShipDesignerPlanner = null;
+            _sd = null;
+            return false;
+        }
+        ShipDesignerOpen = true;
+        SetMode("slice");
+        _sdFramePending = true;
+        return true;
+    }
+
+    /// <summary>The slicer's slice kept for its works (the slicer shuts, or sends).</summary>
+    private void KeepPlannerSlice()
+    {
+        if (ShipDesignerPlanner is not { } pl || _sd == null)
+            return;
+        SliceStore.Keep(pl.World, pl.Works, pl.Design, SliceStore.SliceOf(_sd.Save()));
+    }
 
     /// <summary>Opens the designer over the match at a Ship Designer Console, on the player's own design (the main menu's).</summary>
     public bool OpenShipDesignerAtConsole(ushort body, ushort part)
@@ -199,6 +248,12 @@ public sealed partial class Ui
         ShipYardFrame = null;
         _sdHeld.Clear();
         ShipDesignerConsole = null; // (the console's design is the menu's: kept as it is)
+        if (ShipDesignerPlanner != null)
+        {
+            KeepPlannerSlice(); // (the slice is the works', SliceStore; the design is left as it is)
+            ShipDesignerPlanner = null;
+            _sd = null;
+        }
         if (ShipDesignerDock != null)
         {
             ShipDesignerDock = null;
@@ -244,7 +299,7 @@ public sealed partial class Ui
             Toast(err);
         _sdLoaded = true;
         Rebuild();
-        if (ShipDesignerDock == null && Arr(S, "hulls").All(h => h.TryGetProperty("copies", out var c) && c.ValueKind == JsonValueKind.Array))
+        if (ShipDesignerDock == null && ShipDesignerPlanner == null && Arr(S, "hulls").All(h => h.TryGetProperty("copies", out var c) && c.ValueKind == JsonValueKind.Array))
             ShipDesignStore.Save(_sd!.Save()); // (a docked ship's design is the world's: not kept here)
         return a;
     }
@@ -664,7 +719,8 @@ public sealed partial class Ui
         ImGui.SameLine(0, 24 * _scale);
         // Three tabs and Slice (usability steps 4 and 5, 2026-11-30): Interior holds what Interior, Plan and Room view did, as views over the
         // yard; Exterior (the mode "pieces") holds only what goes on the outside, the furniture being Interior's Fit out.
-        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Exterior"), ("inside", "Interior"), ("slice", "Slice") })
+        // (Sean, 2026-11-30: slicing moved to the Planner Console: the designer keeps the shape, a Planner Console's slicer shows Slice only)
+        foreach (var (k, t) in ShipDesignerPlanner != null ? SliceTabs : ShapeTabs)
         {
             var hit = OnButton($"{t}##sdm{k}", k == "inside" ? InsideTab : _sdMode == k);
             TabBadge(k switch { "hull" => 0, "pieces" => 1, "inside" => 2, _ => -1 }); // (its count of problems: usability step 7)
@@ -679,6 +735,11 @@ public sealed partial class Ui
         }
         // The right-hand group measured (Karl, 2026-11-30: a guessed width ran BACK off the edge at 1600 px): New from..., Undo, Redo,
         // Design file, Keep in my designs, then BACK, or APPLY TO SHIP and CANCEL when docked.
+        if (ShipDesignerPlanner != null)
+        {
+            SlicerBar(width);
+            return;
+        }
         var st = ImGui.GetStyle();
         float Btn(string t) => ImGui.CalcTextSize(t).X + 2 * st.FramePadding.X + st.ItemSpacing.X;
         var groupW = 130 * _scale + st.ItemSpacing.X + Btn("Undo") + Btn("Redo") + Btn("Design file") + Btn("Keep in my designs")
@@ -761,6 +822,29 @@ public sealed partial class Ui
         if (ImGui.Button("BACK [Esc]##sdback"u8))
             CloseShipDesigner();
     }
+
+    /// <summary>The bar's right-hand group as a Planner Console's slicer: Undo and Redo (of cuts and slice settings), and BACK, which keeps the slice for the works.</summary>
+    private void SlicerBar(float width)
+    {
+        var st = ImGui.GetStyle();
+        float Btn(string t) => ImGui.CalcTextSize(t).X + 2 * st.FramePadding.X + st.ItemSpacing.X;
+        var groupW = Btn("Undo") + Btn("Redo") + Btn("BACK [Esc]") + st.WindowPadding.X;
+        var right = ImGui.GetWindowPos().X + width - groupW;
+        ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 20 * _scale, right - ImGui.GetWindowPos().X));
+        if (OnButton("Undo##sdundo", false, !_canUndo))
+            Take(_sd!.Undo());
+        ImGui.SameLine();
+        if (OnButton("Redo##sdredo", false, !_canRedo))
+            Take(_sd!.Redo());
+        ImGui.SameLine();
+        if (ImGui.Button("BACK [Esc]##sdback"u8))
+            CloseShipDesigner();
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Keeps this slice for this works and goes back to the planner");
+    }
+
+    private static readonly (string, string)[] ShapeTabs = [("hull", "Hull"), ("pieces", "Exterior"), ("inside", "Interior")];
+    private static readonly (string, string)[] SliceTabs = [("slice", "Slice")];
 
     private static string DesignNameOf(string json)
     {

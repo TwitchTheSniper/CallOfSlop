@@ -1156,6 +1156,8 @@ public sealed partial class Ui
     {
         var ctrl = io.KeyCtrl || io.KeySuper;
         bool P(ImGuiKey k) => ImGui.IsKeyPressed(k, false);
+        if (ShipDesignerPlanner != null && !(ctrl && (P(ImGuiKey.Z) || P(ImGuiKey.Y))) && !P(ImGuiKey.F1) && !(_selKind == "cut" && (P(ImGuiKey.Delete) || P(ImGuiKey.Backspace))))
+            return; // (a Planner Console's slicer: only the slice's own keys; the shape stays as designed)
         if (ctrl && P(ImGuiKey.K))
             SdPaletteOpen(); // (usability step 8: UiShipDesignerHelp.cs)
         else if (P(ImGuiKey.F1) || (!ctrl && io.KeyShift && P(ImGuiKey.Slash)))
@@ -1181,9 +1183,9 @@ public sealed partial class Ui
         }
         else if (InsideTab && _roomView == null && (P(ImGuiKey.PageUp) || P(ImGuiKey.PageDown) || P(ImGuiKey.RightBracket) || P(ImGuiKey.LeftBracket)))
             SetPlanDeck(NextDeck(P(ImGuiKey.PageUp) || P(ImGuiKey.RightBracket) ? 1 : -1)); // (] and [ too: usability step 6)
-        else if (!ctrl && !io.KeyShift && (P(ImGuiKey._1) || P(ImGuiKey._2) || P(ImGuiKey._3) || P(ImGuiKey._4)))
+        else if (!ctrl && !io.KeyShift && (P(ImGuiKey._1) || P(ImGuiKey._2) || P(ImGuiKey._3)))
         {
-            // 1 to 4: the tabs (usability step 6); 3 opens Interior in its last view.
+            // 1 to 3: the tabs (usability step 6); 3 opens Interior in its last view. (4 was Slice, now the Planner Console's: Sean, 2026-11-30)
             if (P(ImGuiKey._1))
                 SetMode("hull");
             else if (P(ImGuiKey._2))
@@ -1193,8 +1195,6 @@ public sealed partial class Ui
                 if (!InsideTab)
                     SetInsideView(_insideLast);
             }
-            else
-                SetMode("slice");
         }
         else if (!ctrl && P(ImGuiKey.F))
         {
