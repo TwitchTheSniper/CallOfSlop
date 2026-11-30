@@ -563,8 +563,10 @@ public sealed partial class Game
         if (Local is not { InShell: true, Alive: true } me)
         {
             _swNextGlitch = _swNextBrown = _swNextCrackle = 0;
+            _spiderTorn = false;
             return false;
         }
+        SpiderGripFrame(me);
         var cpu = t.Fault(me.ShellWear[(int)ShellWork.Cpu]);
         var optics = t.Fault(me.ShellWear[(int)ShellWork.Optics]);
         var power = t.Fault(me.ShellWear[(int)ShellWork.Power]);

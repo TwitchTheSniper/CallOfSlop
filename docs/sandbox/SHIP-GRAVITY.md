@@ -38,6 +38,19 @@ Code: `Source/Constructs/ShipGravity.cs` (the rule), `Source/Game/GameShipGravit
   push, no jump, walking at `BootsSpeed`). Floating with them on, a deck within `BootsReach` (2.5 m) under the feet draws
   them down at `BootsPull` (9 m/s2) until they touch it (`ConstructRideMove`). The vitals panel's MAG BOOTS row (bottom
   left) shows ON or OFF and the key.
+- **The Spider shell's magnet feet** (Karl, 2026-11-30; `Constructs/ConstructRideCling.cs`, the frame's `"surface": "any"` in
+  Shells.json). A clinging frame walks any face of a construct: floors, walls, ceilings, a curved skin facet by facet. Walking
+  into a face makes it the floor (concave); walking off an edge rolls it round onto the face below (convex), or stops it at the
+  edge if nothing there would hold. Its pull is always a vector (`ShipGravity.ClingRider`): the deck's 1 g along the construct's
+  own down, plus the hull's acceleration and turn, so a ceiling costs grip. Its feet hold while the pull away from the face is
+  under the grip of what is under them (steel and design skin 4 g, stone 1.5 g, glass, rubber or wood 0.4 g; 15% less per lost
+  leg, its pace 10% less); past it for 3 ticks it is torn off (a clank, a HUD line), floats or falls with the pull, turns its feet
+  to it, and within 2.5 m of a face under its feet is drawn back (Jump held: it lets itself drift). Pace: 1.5 m/s on a floor,
+  1.2 m/s on walls and ceilings (`"wallPace"`), slower as the pull along the face nears its grip; step 0.15 m (`"step"`). Its
+  view rolls with the face (eased); Settings "Spider shell: keep the horizon level" keeps the ship's up instead. The owner's
+  snapshot carries `MoveState.Cling` (torn, the tear count, legs lost; protocol 519). Try it with `--ride-check [NAME] --cling`
+  (walks and burns, headless) and `--ride-check Shuttle --cling --net [--lag MS]` (a host and a joined client, the client's
+  corrections); the window tool's `spider chair|bring|drive|burn|state` after `shellpod setup` and `shellpod drop big`.
 - **Moving.** Past `SlowG` (1.5 g) moving slows, down to a fifth at `PinG` (3 g), where a standing rider can't move or jump.
   Under `FloatG` (0.15 g) a rider in the air drifts: the move keys, Jump up and Crouch down, at 2 m/s. On a floor they still
   walk (no gravity pulls them off it); a jump pushes off.
