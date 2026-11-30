@@ -14,8 +14,8 @@ public sealed partial class Ui
     {
         if (PauseOpen)
             return; // (not beside the Esc menu)
-        if (game.TabLine.Length > 0)
-            ImGuiSafe.TextColored(Dim, game.TabLine); // (what the powers owe you: GameTabs.cs)
+        if (game.TabLine.Length > 0 && game.SandboxGunOut(local))
+            ImGuiSafe.TextColored(Dim, game.TabLine); // (what the powers owe you: GameTabs.cs; with a gun out only, as the ammo)
         if (game.HarpoonHudLine(local) is { Length: > 0 } line)
             ImGuiSafe.TextColored(Orange, line); // (a line out or a head stuck in you: GameSandboxHarpoon.cs)
         if (!game.SeatPanelShown && game.ArtilleryHudLine(local) is { Length: > 0 } arc) // (seated: the panel's STATUS shows it, UiSeatPanel.cs)

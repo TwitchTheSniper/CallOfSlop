@@ -363,7 +363,6 @@ public static unsafe partial class Program
 
     // ---- The build bar ---------------------------------------------------------------------------------------------
 
-    private static readonly string[] _barKeys = new string[(int)BuildAid.COUNT];
     private static long _barKey = long.MinValue;
     private static string _barText = "";
 
@@ -400,7 +399,11 @@ public static unsafe partial class Program
         _swallowClick = true; // (the click that chose it mustn't also place)
     }
 
-    /// <summary>The build bar: a small icon per aid (lit: on here; filled: in use; grey: its station is off or not near), the keys and what is running. From the Sandbox ImGui pass.</summary>
+    /// <summary>
+    /// The build bar: the line saying which aid is running and its keys, and the gantry's cursor. From the Sandbox ImGui pass.
+    /// The aids' icons (lit: on here; filled: in use; grey: no station) are in the Inventory's header row, by the game speed
+    /// (Sean, 2026-11-30: off the HUD: UiSandboxAids.cs).
+    /// </summary>
     private static void DrawBuildBar()
     {
         if (_game is not { SandboxOn: true, Local: { Alive: true } me } g || MenusOpen)
@@ -409,54 +412,14 @@ public static unsafe partial class Program
         if (h.Seated)
             return;
         var v = g.SandboxAids(me.Id);
-        var free = BuildAids.Free(g.SandboxInfiniteParts);
-        var any = false;
-        for (var a = 1; a < (int)BuildAid.COUNT; a++)
-            any |= v.State[a] != BeaconState.None;
-        if (h.Tool is ConstructTool.None or ConstructTool.Hands && !GantryOn && (!any || free))
-            return;
         BuildBarLine(g, v);
-        _barKeys[(int)BuildAid.Mirror] = SandboxKeys.BuildMirror;
-        _barKeys[(int)BuildAid.Line] = SandboxKeys.BuildLine;
-        _barKeys[(int)BuildAid.Replace] = SandboxKeys.BuildReplace;
-        _barKeys[(int)BuildAid.Gantry] = SandboxKeys.BuildGantry;
-        _barKeys[(int)BuildAid.Select] = SandboxKeys.SelTool;
-        _barKeys[(int)BuildAid.Blueprint] = SandboxKeys.SelSave;
         var size = ImGui.GetIO().DisplaySize;
         var s = Ui.Scale;
-        float cell = 30 * s, gap = 6 * s;
-        var count = (int)BuildAid.COUNT - 1;
-        var x0 = size.X * 0.5f - (count * cell + (count - 1) * gap) * 0.5f;
-        var y0 = size.Y - 118 * s;
         var dl = ImGui.GetForegroundDrawList();
-        for (var a = 1; a <= count; a++)
-        {
-            var aid = (BuildAid)a;
-            var live = g.SandboxAidLive(aid);
-            var used = aid switch
-            {
-                BuildAid.Mirror => v.Mirror != 0,
-                BuildAid.Line => _buildMode == BuildMode.Line,
-                BuildAid.Replace => _buildMode == BuildMode.Replace,
-                BuildAid.Gantry => GantryOn,
-                BuildAid.Select => g.SandboxHands.Hand(g.LocalId).Tool == ConstructTool.Selector,
-                BuildAid.Blueprint => _select.Mode == SelectController.Placing.Stamp,
-                _ => false,
-            };
-            var p0 = new float2(x0 + (a - 1) * (cell + gap), y0);
-            var p1 = new float2(p0.X + cell, p0.Y + cell);
-            var fill = used ? new float4(0.2f, 0.62f, 0.34f, 0.92f) : live ? new float4(0.1f, 0.14f, 0.16f, 0.75f) : new float4(0.08f, 0.08f, 0.09f, 0.45f);
-            var edge = live ? new float4(0.45f, 0.95f, 0.6f, 0.9f) : v.State[a] == BeaconState.None ? new float4(0.5f, 0.5f, 0.52f, 0.4f) : new float4(0.95f, 0.45f, 0.35f, 0.85f);
-            dl.AddRectFilled(p0, p1, ImGui.GetColorU32(fill), 4 * s);
-            dl.AddRect(p0, p1, ImGui.GetColorU32(edge), 4 * s, ImDrawFlags.None, 1.5f * s);
-            dl.AddText(new float2(p0.X + 10 * s, p0.Y + 6 * s), ImGui.GetColorU32(live ? new float4(1, 1, 1, 0.95f) : new float4(0.7f, 0.7f, 0.72f, 0.6f)), BuildAids.Letter(aid));
-            if (_barKeys[a] is { Length: > 0 and <= 3 } k)
-                dl.AddText(new float2(p0.X + 2 * s, p1.Y + 1 * s), ImGui.GetColorU32(new float4(0.8f, 0.82f, 0.85f, 0.7f)), k);
-        }
         if (_barText.Length > 0)
         {
             var tw = ImGui.CalcTextSize(_barText).X;
-            dl.AddText(new float2(size.X * 0.5f - tw * 0.5f, y0 - 22 * s), ImGui.GetColorU32(new float4(1, 1, 1, 0.92f)), _barText);
+            dl.AddText(new float2(size.X * 0.5f - tw * 0.5f, size.Y - 140 * s), ImGui.GetColorU32(new float4(1, 1, 1, 0.92f)), _barText);
         }
         if (GantryOn)
         {
@@ -466,4 +429,16 @@ public static unsafe partial class Program
             dl.AddLine(new float2(at.X, at.Y - 9 * s), new float2(at.X, at.Y + 9 * s), col, 1.5f * s);
         }
     }
+
+    /// <summary>Is this aid in use by the local player now (the Inventory's aid icons, UiSandboxAids.cs)?</summary>
+    internal static bool BuildAidUsed(Game g, BuildAid aid) => aid switch
+    {
+        BuildAid.Mirror => g.SandboxAids(g.LocalId).Mirror != 0,
+        BuildAid.Line => _buildMode == BuildMode.Line,
+        BuildAid.Replace => _buildMode == BuildMode.Replace,
+        BuildAid.Gantry => GantryOn,
+        BuildAid.Select => g.SandboxHands.Hand(g.LocalId).Tool == ConstructTool.Selector,
+        BuildAid.Blueprint => _select.Mode == SelectController.Placing.Stamp,
+        _ => false,
+    };
 }

@@ -59,39 +59,29 @@ public static partial class Program
         g.NoclipBoardAsk(c.Id, at);
     }
 
-    private static readonly float4 NoclipColour = new(1f, 0.82f, 0.3f, 0.95f);
+    private static readonly float4 NoclipColour = new(1f, 0.82f, 0.3f, 0.95f); // (the SPECTATE note's: Program.Spectate.cs)
 
-    /// <summary>The note under the crosshair's top while flying (from the Sandbox ImGui pass).</summary>
+    /// <summary>The note by the Vitals figure's feet: the Board inside key (made again only when the key changes: no string a frame).</summary>
     private static string _boardHint = "";
     private static int _boardHintKey = int.MaxValue; // (no key has this code: the first call makes the note)
 
-    /// <summary>The note under NOCLIP: the Board inside key (made again only when the key changes: no string a frame).</summary>
     private static string NoclipBoardHint()
     {
         var key = _settings.Bind(GameAction.NoclipBoard);
         if (key != _boardHintKey)
-            (_boardHintKey, _boardHint) = (key, $"{Keybinds.Name(key)}: board the ship you aim at, inside");
+            (_boardHintKey, _boardHint) = (key, key == Keybinds.Unbound ? "" : $"[{Keybinds.Name(key)}] BOARD");
         return _boardHint;
     }
 
+    /// <summary>
+    /// What the Vitals panel's noclip icon shows (UiVitalsPanel.cs, by the figure's feet; Sean, 2026-11-30: it was a NOCLIP plate
+    /// across the top of the screen): FAST while Sprint is held, and the Board inside key. From the Sandbox ImGui pass.
+    /// </summary>
     private static void DrawNoclipHud()
     {
-        if (_game is not { SandboxOn: true, Local: { Alive: true, Sim.Noclip: true } } || _wsNoHands || Ui.CommandOpen || SpectateOn || MenusOpen) // (a menu or panel open: it would sit on it) // (the window tool's --no-hands: a scene picture shows no flying note)
-            return;
-        var size = ImGui.GetIO().DisplaySize;
-        var fast = _down[(int)GameAction.Sprint];
-        var text = fast ? "NOCLIP - FAST"u8 : "NOCLIP"u8;
-        var s = Ui.Scale;
-        var draw = ImGui.GetBackgroundDrawList(); // (under any window, over the glass plate drawn first)
-        var w = ImGui.CalcTextSize(text).X;
-        var hinted = _settings.Bind(GameAction.NoclipBoard) != Keybinds.Unbound;
-        var hint = hinted ? NoclipBoardHint() : "";
-        if (hinted)
-            w = MathF.Max(w, ImGui.CalcTextSize(hint).X);
-        w = MathF.Max(w + 20 * s, Ui.HudStripWidth * s); // (as wide as the hint plate under it: the two read as one strip)
-        Ui.GlassPlate(new float2(size.X * 0.5f - w * 0.5f, 58 * s), new float2(size.X * 0.5f + w * 0.5f, 104 * s), s);
-        draw.AddText(new float2(size.X * 0.5f - ImGui.CalcTextSize(text).X * 0.5f, 64 * s), ImGui.GetColorU32(NoclipColour), text);
-        if (hinted)
-            draw.AddText(new float2(size.X * 0.5f - ImGui.CalcTextSize(hint).X * 0.5f, 82 * s), ImGui.GetColorU32(Ui.ThDim), hint);
+        var on = _game is { SandboxOn: true, Local: { Alive: true, Sim.Noclip: true } } && !_wsNoHands; // (the window tool's --no-hands: a scene picture shows no flying note)
+        Ui.NoclipOn = on;
+        Ui.NoclipFast = on && _down[(int)GameAction.Sprint];
+        Ui.NoclipHint = on ? NoclipBoardHint() : "";
     }
 }

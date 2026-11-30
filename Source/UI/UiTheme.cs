@@ -157,7 +157,7 @@ public sealed partial class Ui
         style.TabBarBorderSize = px;
     }
 
-    /// <summary>The top centre strip's least width before the UI scale (the NOCLIP plate and the hint plate under it).</summary>
+    /// <summary>The top centre hint plate's least width before the UI scale (what you look at, Sandbox's mode HUD lines).</summary>
     internal const float HudStripWidth = 420f;
 
     private static ImColor8 Col8(float4 c) => new((byte)(c.X * 255f + 0.5f), (byte)(c.Y * 255f + 0.5f), (byte)(c.Z * 255f + 0.5f), (byte)(c.W * 255f + 0.5f));
