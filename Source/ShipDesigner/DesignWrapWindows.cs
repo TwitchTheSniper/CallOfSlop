@@ -363,6 +363,10 @@ public static partial class DesignScene
         return (a, b);
     }
 
+    /// <summary>The size of the quads a skin facet a wraparound window reaches is cut in before its strips take their bites (m): each quad
+    /// then meets one or two strips, not all of them.</summary>
+    private const double WrapFacetStep = 0.25;
+
     /// <summary>The cuts the wraparound windows on body <paramref name="h"/> make in its skin: the skin between each window's sill and header,
     /// a few degrees of it at a time, each cut along its own way out from the axis.</summary>
     private static IEnumerable<Cutout> WrapCuts(ShipDesign d, HullBody h)
