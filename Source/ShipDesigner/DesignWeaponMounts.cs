@@ -18,8 +18,9 @@ public static class PieceWeapons
     /// <summary>A mount: its size class (1 S, 2 M, 3 L), its half size on the skin, where a weapon sits on it and how deep its own trunk
     /// goes in (the reserved volume starts behind that). Only: a weapon socket's one weapon, fitted when it is placed; Where: the surface
     /// it goes on (PieceKind.Where); Spinal: its weapon fires out of the end face along the frame's Y, not along the skin; Bare: an empty
-    /// weapon socket that no shipped weapon fits yet (the players' own guns go in later).</summary>
-    public sealed record Mount(string Name, int Class, double Half, double Top, double Base, bool Ring, bool Sponson, string? Only = null, string Where = "skin", bool Spinal = false, bool Bare = false);
+    /// weapon socket that no shipped weapon fits yet (the players' own guns go in later); Module: a module socket's round plug across (m: 2 or 3),
+    /// which takes a turret module from the Weapon Designer (<see cref="Piece.Module"/>) in place of a weapon (0: not a module socket).</summary>
+    public sealed record Mount(string Name, int Class, double Half, double Top, double Base, bool Ring, bool Sponson, string? Only = null, string Where = "skin", bool Spinal = false, bool Bare = false, double Module = 0);
 
     /// <summary>The game's sizes: hull mounts 1.5, 2.5 and 4 m square, 30 cm thick; turret rings 1, 1.6 and 2.4 m across with trunks
     /// 0.6, 1 and 1.5 m deep. The gun sponson is the game's tub (0.62 out, 0.8 long) at the ship's scale, three times over.</summary>
@@ -31,7 +32,22 @@ public static class PieceWeapons
         new("PDC socket", 1, 0.6, 0.2, -0.6, true, false, Bare: true),
         new("Railgun socket", 3, 1.1, 0.07, -0.3, false, false, "Railgun"),
         new("Spinal railgun socket", 3, 1.25, 0.1, -0.3, false, false, "Spinal railgun", "fore", Spinal: true),
+        // Module sockets (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"): the game's Round Module Socket 2 m and 3 m
+        // in Opening style, their plate's face on the skin, a collar ModuleLip past the plug's rim; the turret's trunk and works hang in
+        // through the plate (its reserve: ModuleDepth). Appended, so older mounts keep their places.
+        new("Module socket S", 1, 1.0 + ModuleLip, 0.05, -ModulePlate, true, false, Bare: true, Module: 2),
+        new("Module socket M", 2, 1.5 + ModuleLip, 0.05, -ModulePlate, true, false, Bare: true, Module: 3),
     ];
+
+    /// <summary>A module socket's collar past its plug's rim, and its plate's thickness behind the skin (the game's Round Module Socket: 0.12 m).</summary>
+    public const double ModuleLip = 0.15, ModulePlate = 0.12;
+
+    /// <summary>How deep a module socket's turret reaches in behind the skin, for its reserve: the shipped turret's of its size (Module Turret S
+    /// 1.25 m, M 1.75 m: WeaponDesign.Shipped); the game works the real depth out from the design it is given.</summary>
+    public static double ModuleDepth(Mount k) => k.Module >= 3 ? 1.75 : 1.25;
+
+    /// <summary>Whether a piece is a module socket.</summary>
+    public static bool IsModuleSocket(string kind) => MountOf(kind) is { Module: > 0 };
 
     /// <summary>A weapon that fits a mount: its class, its reserved volume behind the mount (half across, depth in, from and to along
     /// the hull: + towards the bow) and how it draws (on the mount's top, in a frame with Y up out of the mount, Z towards the bow).</summary>
@@ -95,6 +111,7 @@ public static class PieceWeapons
     public static PieceKind[] Kinds =>
     [
         .. Mounts.Select(k => new PieceKind(k.Name, "Weapons", k.Where, null, "",
+            k.Module > 0 ? $"A round module socket {k.Module:0} m across (the game's Round Module Socket {k.Module:0} m, in Opening style): it takes a turret module designed at a Weapon Designer Console, picked per socket, its trunk and works hanging in through the plate (keep rooms out of its hologram)." :
             k.Spinal ? "A spinal railgun socket for the bow's end face: the muzzle in the bow, the gun's rails, capacitors and breech running 18 m aft through the interior (keep rooms out of its hologram)." :
             k.Bare ? $"A bare {k.Name}: an empty turret socket {2 * k.Half:0.#} m across, its bearing, bolt circle and feed couplings open for a gun to come. Nothing fits it yet." :
             k.Only == "Railgun" ? "A railgun socket on the hull: an armoured plate the railgun lies on, its rails 14 m along the skin towards the bow." :
@@ -140,6 +157,11 @@ public static class PieceWeapons
             m.Box(-0.9, 0, -a, 0.9, 1.8, a, Armour);
             m.Box(-0.75, 1.8, -a + 0.15, 0.75, 1.9, a - 0.15, Gun);
             m.Box(-0.92, 0.2, -a - 0.02, 0.92, 0.3, a + 0.02, Amber);
+            return;
+        }
+        if (k.Module > 0)
+        {
+            DrawModule(m, k);
             return;
         }
         if (k.Bare)
@@ -188,6 +210,41 @@ public static class PieceWeapons
         m.Box(-a * 0.4, 0.17, -0.05, -a * 0.27, 0.205, 0.05, Pale);                       // the feed coupling
         m.Box(a * 0.27, 0.17, -0.05, a * 0.4, 0.205, 0.05, Pale);                         // the power coupling
         m.Box(-0.03, 0.145, -a * 0.9, 0.03, 0.16, -a * 0.84, Glow);                       // the status lamp on the lip, aft
+    }
+
+    /// <summary>
+    /// A module socket (Sean, 2026-11-30): a low armoured collar round the plug's rim with an amber lip, and inside it the plate's ring and its
+    /// dark opening, flush with the skin, so a fitted turret's plug (15 mm over the plate's face) stands on it. Each layer 3 to 5 mm over the
+    /// one under it (no coplanar faces).
+    /// </summary>
+    private static void DrawModule(DesignMesh m, Mount k)
+    {
+        double r = k.Module / 2, a = k.Half;
+        Ring(m, r + 0.01, a, 0, 0.05, Armour);                                            // the collar
+        Ring(m, a - 0.06, a - 0.02, 0.05, 0.054, Amber);                                   // its lip
+        Ring(m, r * 0.8, r + 0.01, 0, 0.004, Gun);                                         // the plate's ring, on the skin
+        m.Frustum(0, r * 0.8, 0.002, r * 0.8, 32, Black, cap0: false);                     // the opening the turret's trunk goes in through
+        for (var i = 0; i < 12; i++)
+        {
+            double t = (i + 0.5) * Math.PI / 6, x = Math.Cos(t) * r * 0.9, z = Math.Sin(t) * r * 0.9;
+            m.Box(x - 0.025, 0.004, z - 0.025, x + 0.025, 0.012, z + 0.025, Pale);        // the plate's bolt circle
+        }
+        m.Box(-0.03, 0.05, -a + 0.025, 0.03, 0.058, -a + 0.075, Glow);                     // the status lamp on the lip, aft
+    }
+
+    /// <summary>A flat ring round the frame's Y from radius r0 out to r1, y0 to y1: its top, its outer and inner walls.</summary>
+    private static void Ring(DesignMesh m, double r0, double r1, double y0, double y1, string colour)
+    {
+        const int n = 32;
+        for (var i = 0; i < n; i++)
+        {
+            double t0 = 2 * Math.PI * i / n, t1 = 2 * Math.PI * (i + 1) / n;
+            double c0 = Math.Cos(t0), s0 = Math.Sin(t0), c1 = Math.Cos(t1), s1 = Math.Sin(t1);
+            var col = DesignMesh.Hex(colour);
+            m.Quad((r0 * c0, y1, r0 * s0), (r0 * c1, y1, r0 * s1), (r1 * c1, y1, r1 * s1), (r1 * c0, y1, r1 * s0), col);
+            m.Quad((r1 * c0, y1, r1 * s0), (r1 * c1, y1, r1 * s1), (r1 * c1, y0, r1 * s1), (r1 * c0, y0, r1 * s0), DesignMesh.Tone(col, 0.85));
+            m.Quad((r0 * c0, y0, r0 * s0), (r0 * c1, y0, r0 * s1), (r0 * c1, y1, r0 * s1), (r0 * c0, y1, r0 * s0), DesignMesh.Tone(col, 0.75));
+        }
     }
 
     /// <summary>Draws a mount and its weapon. <paramref name="frame"/> sets the mesh's frame to a local origin and axes in the mount's
@@ -330,6 +387,14 @@ public static class PieceWeapons
     /// <summary>A weapon's reserved volume in its mount's frame: centre and half sizes (X across, Y out, Z towards the bow).</summary>
     public static (double[] C, double[] H)? Reserve(Piece p)
     {
+        if (MountOf(p.Kind) is { Module: > 0 } mk)
+        {
+            if (p.Module.Length == 0)
+                return null;
+            // A module socket's turret: its trunk and works down the plate's opening, its plug's width across, from the plate's back in.
+            double mt = mk.Base - 0.02, mb = mk.Base - ModuleDepth(mk), mr = mk.Module / 2 * 0.8;
+            return ([0, (mt + mb) / 2, 0], [mr, (mt - mb) / 2, mr]);
+        }
         if (MountOf(p.Kind) is not { } k || WeaponOf(p.Fit) is not { } w)
             return null;
         double top = k.Base - 0.02, bot = k.Base - w.Depth;
@@ -406,6 +471,16 @@ public static class PieceWeapons
     {
         foreach (var p in d.Pieces)
         {
+            if (MountOf(p.Kind) is { Module: > 0 } && p.Module.Length > 0)
+            {
+                foreach (var b in Boxes(d, p))
+                    if (Clipped(d, p, b) is { } what)
+                    {
+                        c.Issues.Add(new("warn", $"The {p.Module}'s trunk and works (the hologram behind its {p.Kind}) are clipped by {what}: move the socket or the room", $"piece:{p.Id}"));
+                        break;
+                    }
+                continue;
+            }
             if (MountOf(p.Kind) is not { } k || p.Fit.Length == 0)
                 continue;
             if (!Fits(p.Kind, p.Fit))

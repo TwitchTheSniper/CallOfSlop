@@ -615,6 +615,17 @@ public sealed class DesignEditor
                         return "that weapon doesn't fit this mount";
                     p.Fit = fit.Length == 0 && PieceWeapons.MountOf(p.Kind)?.Only is { } only ? only : fit; // (a weapon socket keeps its weapon)
                 }
+                if ((string?)o["module"] is { } module)
+                {
+                    if (module.Length > 0 && !PieceWeapons.IsModuleSocket(p.Kind))
+                        return "only a module socket takes a turret design";
+                    if (module.Length > Piece.MaxModuleName)
+                        return "that turret design's name is too long";
+                    var md = (string?)o["moduleDesign"] ?? "";
+                    if (md.Length > Piece.MaxModuleDesign)
+                        return "that turret design is too big";
+                    (p.Module, p.ModuleDesign) = (module, module.Length > 0 ? md : ""); // (a shipped turret: no design text; a player's: its JSON)
+                }
                 if (o["feed"] is not null)
                 {
                     var fid = I(o, "feed");

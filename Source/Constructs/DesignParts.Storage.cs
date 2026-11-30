@@ -197,4 +197,8 @@ public sealed partial class ConstructPartDef
 {
     /// <summary>A design's storage bin (DesignParts.Storage.cs): a Storage Volume whose walls and floor are its own solid boxes, so they seal every face but the top (ConstructSeal), as a walled one's do.</summary>
     public bool DesignWalled;
+
+    /// <summary>A design's hull band (its skin's plates: DesignParts.PartOf). A module socket the design itself made passes it in its room
+    /// (ModuleSockets.InRoom): the designer's collar stands where the skin would be cut.</summary>
+    public bool DesignBand;
 }

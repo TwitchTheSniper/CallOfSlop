@@ -1040,6 +1040,44 @@ public sealed partial class Ui
     private static (string, JsonNode?)[] DfltOf2(JsonElement k, params string[] keys) =>
         keys.Select(x => (x, k.TryGetProperty(x, out var e) ? JsonNode.Parse(e.GetRawText()) : null)).ToArray();
 
+    // The turret designs a module socket offers (Sean, 2026-11-30): the player's kept Weapon Designer designs, read again at most every few
+    // seconds (never a folder read a frame).
+    private static List<WeaponDesign> _keptTurrets = [];
+    private static long _keptTurretsAt = long.MinValue;
+    private const long KeptTurretsMs = 3000;
+    private const string NoTurret = "(empty)";
+
+    /// <summary>A module socket's turret: none, a shipped turret of its size, or one of the player's own designs of its size (sent with its JSON, so the host makes it).</summary>
+    private void ModuleSocketControls(JsonElement p, int pid, int size)
+    {
+        H3("Turret");
+        if (Environment.TickCount64 - _keptTurretsAt > KeptTurretsMs)
+        {
+            _keptTurrets = WeaponDesignStore.List();
+            _keptTurretsAt = Environment.TickCount64;
+        }
+        var names = new List<string> { NoTurret };
+        foreach (var s in WeaponDesign.Shipped)
+            if (s.Design.D == size)
+                names.Add(s.Design.Name);
+        foreach (var k in _keptTurrets)
+            if (k.D == size && !names.Contains(k.Name))
+                names.Add(k.Name);
+        var current = Str(p, "module");
+        if (current.Length > 0 && !names.Contains(current))
+            names.Add(current); // (a design this PC doesn't keep: it still travels with the ship)
+        MatCombo("modsock" + pid, current.Length == 0 ? NoTurret : current, names, v =>
+        {
+            if (v == NoTurret)
+                Cmd(C("setPiece", ("id", pid), ("module", "")));
+            else if (_keptTurrets.Find(k => k.Name == v && k.D == size) is { } kept && !WeaponDesign.Shipped.Any(s => s.Design.Name == v))
+                Cmd(C("setPiece", ("id", pid), ("module", v), ("moduleDesign", kept.ToJson())));
+            else
+                Cmd(C("setPiece", ("id", pid), ("module", v), ("moduleDesign", "")));
+        });
+        Note($"A Round Module Socket {size} m in Opening style: the turret named here is fitted when the ship is spawned in Creative (in Survival the socket stays empty for a works to supply). Design turrets of {(size == 3 ? "size M" : "size S")} at a Weapon Designer Console. Its trunk and works hang in through the plate: keep rooms out of the hologram.");
+    }
+
     private void MatCombo(string id, string value, IEnumerable<string> names, Action<string> set, float width = 170)
     {
         ImGui.SetNextItemWidth(width * _scale);
@@ -1371,7 +1409,9 @@ public sealed partial class Ui
                 MatCombo("seatrole" + pid, Str(p, "role", ShipDesigner.DesignSeats.DefRole), ShipDesigner.DesignSeats.Roles, v => Cmd(C("setPiece", ("id", pid), ("role", v))));
                 Hint(Str(p, "role") == "Helm" ? "The helm flies the ship: its drives and RCS answer this seat, with nothing to wire." : "It stands on its room's floor, facing the bow (turn it with Turn left and right).");
             }
-            if (p.TryGetProperty("mountBare", out var bare) && bare.ValueKind == JsonValueKind.True)
+            if (D(p, "moduleSize") > 0)
+                ModuleSocketControls(p, pid, (int)D(p, "moduleSize"));
+            else if (p.TryGetProperty("mountBare", out var bare) && bare.ValueKind == JsonValueKind.True)
             {
                 // A bare weapon socket (Karl, 2026-11-29: the PDC's gun went so players' own guns can go in later).
                 H3("Weapon");
