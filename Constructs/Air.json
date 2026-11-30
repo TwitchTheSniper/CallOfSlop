@@ -10,6 +10,7 @@
     "Cinder": { "air": 1.2, "scaleHeight": 1100, "fog": { "density": 0.003, "height": 600, "tint": [1.1, 0.8, 0.65] }, "about": "a thick, hot haze close to the star" },
     "Mille": { "air": 0.7, "scaleHeight": 1200, "fog": { "density": 0.0012, "height": 200, "tint": [1.05, 0.95, 0.85] }, "about": "thin air held by a small world: a little dust haze" },
     "Slopolis": { "air": 0.5, "scaleHeight": 1200, "about": "a moon's thin air" },
+    "Tangle": { "fog": { "density": 0.0018, "height": 140, "tint": [0.92, 1.0, 0.94] }, "about": "a hot, wet jungle moon: humid haze, and ground mist in the valleys that its rain (the map's rain section) thickens at dawn and after a downpour" },
     "Crumb": { "air": 0, "about": "a 2.4 km rock: no air at all, so no lift, no drag and a black sky" }
   },
   "lift": { "hydrogen": 1.12, "helium": 1.04, "hotAir": 0.31, "vacuum": 1.225 },

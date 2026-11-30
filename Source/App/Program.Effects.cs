@@ -63,6 +63,9 @@ public static unsafe partial class Program
             if (!CameraFeeds.InPass)
                 using (Perf.Measure(PerfArea.FxSnow))
                     SnowRenderer.Draw(Gfx, _settings.Particles, now); // a cold storm's driven snow (nothing without one; Source/Render/SnowRenderer.cs)
+            if (!CameraFeeds.InPass)
+                using (Perf.Measure(PerfArea.FxSnow))
+                    RainRenderer.Draw(Gfx, _settings.Particles, now); // tropical rain and lightning (nothing without one; Source/Render/RainRenderer.cs)
         }
         using (Perf.Pass(PerfArea.PostFx, PerfGpuPass.PostFx))
             PostFx.Apply(Gfx, w, h, now);

@@ -25,6 +25,13 @@ public sealed partial class Map
     public StormSettings? Storm;
 
     /// <summary>
+    /// The map's tropical rain at ground level (the "rain" section): showers and thunderstorms from the day's heat, wet
+    /// spells, ground mist and a humid haze, the same for every player from the space clock, or null for none. Visual and
+    /// sound only, like the sky: not part of <see cref="ContentHash"/> (Source/Weather/RainStorm.cs).
+    /// </summary>
+    public RainSettings? Rain;
+
+    /// <summary>
     /// The light every scene shader uses on this map: its sky's (or the classic light), plus <see cref="OuterFog"/>.
     /// </summary>
     public LightSetup Light => (Skybox is { } s ? s.Light() : Lighting.Default) with { OuterFog = OuterFog, OuterStarts = OuterFogStarts };

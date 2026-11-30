@@ -366,6 +366,10 @@ public static unsafe class SkyRenderer
     /// camera still set). Does nothing for maps without a sky. <paramref name="timed"/>: count it in the [sky] GPU stats
     /// (off for thumbnails).
     /// </summary>
+    /// <summary>The weather's cloud over the camera this frame, 0 (the sky's own) to 1 (closed in), and a lightning flash's light in the clouds (RainStorm; Program.Rain.cs).</summary>
+    public static float WeatherCover;
+    public static Vector3 WeatherFlash;
+
     public static void Draw(Renderer g, Map map, SkyQuality quality, double time, bool timed = true)
     {
         if (map.Skybox is not { } s || g.Recorder != null || !EnsureReady())
@@ -417,9 +421,12 @@ public static unsafe class SkyRenderer
         // Clouds: one noise tile is 4 "cells" of CloudScale metres; uv per unit of (x/y, z/y) on the layer.
         var uvScale = s.CloudAltitude / (4f * s.CloudScale);
         var clouds = map.Planetoid is { } cp ? CloudsAt(s, (float)((g.CameraPosition - cp.Center).Length() - (cp.Radius + cp.Base))) : 1f; // (a planetoid: gone once you climb through them)
-        Native.glUniform4f(Locs[l + UCloud], CoverageThreshold(s.CloudCoverage), s.CloudCoverage > 0 ? s.CloudDensity * clouds : 0f, uvScale, Math.Clamp(s.CloudCoverage * 1.2f, 0f, 0.3f) * clouds);
-        Native.glUniform3f(Locs[l + UCloudCol], s.CloudColor.X, s.CloudColor.Y, s.CloudColor.Z);
-        Native.glUniform3f(Locs[l + UCloudShade], s.CloudShade.X, s.CloudShade.Y, s.CloudShade.Z);
+        var cover = s.CloudCoverage + (1f - s.CloudCoverage) * WeatherCover; // (a storm overhead closes the sky in: RainStorm)
+        var shade = s.CloudShade * (1f - 0.55f * WeatherCover) + WeatherFlash;
+        var cloudCol = s.CloudColor * (1f - 0.35f * WeatherCover) + WeatherFlash;
+        Native.glUniform4f(Locs[l + UCloud], CoverageThreshold(cover), cover > 0 ? MathF.Min(s.CloudDensity * (1f + WeatherCover), 1.5f) * clouds : 0f, uvScale, Math.Clamp(cover * 1.2f, 0f, 0.3f) * clouds);
+        Native.glUniform3f(Locs[l + UCloudCol], cloudCol.X, cloudCol.Y, cloudCol.Z);
+        Native.glUniform3f(Locs[l + UCloudShade], shade.X, shade.Y, shade.Z);
         var weather = Weather.Sky(out var wxPrev, out var wxCur, out var wxBlend, out var wxInvSize, out var wxDrift) && variant == 0 && map.Weather != null;
         var w = weather ? DriftOffsets(s, wxDrift) : WindOffsets(s, time);
         Native.glUniform4f(Locs[l + UWind], w.X, w.Y, w.Z, w.W);

@@ -241,6 +241,8 @@ public static partial class MapFile
             sb.Append("  \"weather\": ").Append(weather.ToJson()).Append(",\n");
         if (m.Storm is { } storm)
             sb.Append("  \"storm\": ").Append(storm.ToJson()).Append(",\n");
+        if (m.Rain is { } rain)
+            sb.Append("  \"rain\": ").Append(rain.ToJson()).Append(",\n");
         if (m.Boundary != null)
             sb.Append("  \"boundary\": ").Append(BoundaryToJson(m.Boundary.Spec)).Append(",\n");
         if (m.Gravity is { } gravity)
@@ -378,6 +380,8 @@ public static partial class MapFile
                 map.Weather = WeatherSettings.Parse(weatherEl, source); // a regional weather simulation (Source/Weather)
             if (Prop(root, "storm") is { } stormEl)
                 map.Storm = StormSettings.Parse(stormEl, source); // a cold storm at ground level (Source/Weather/ColdStorm.cs)
+            if (Prop(root, "rain") is { } rainEl)
+                map.Rain = RainSettings.Parse(rainEl, source); // tropical rain at ground level (Source/Weather/RainStorm.cs)
             if (boundaryEl is { } boundary)
             {
                 var spec = ReadBoundary(boundary, source);
