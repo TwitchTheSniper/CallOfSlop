@@ -904,7 +904,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      ride's felt pull, and a clinging rider's RideFelt is always sent (the deck's 1 g along the construct's down, as a vector).
     // 523: CActKind.PlanBlueprint ends with u16 how many to build (the station's repeat + 1); a Weapon Designer Console sends its design's
     //      blueprint through it (UiWeaponDesigner.cs), and the Weapon Designer Console part moves the part ids after it.
-    public const ushort ProtocolVersion = 523;
+    // 524: the Planner Console's Keep big lines setting (a new config slot in CfgKey.Threshold, last in its part file).
+    public const ushort ProtocolVersion = 524;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

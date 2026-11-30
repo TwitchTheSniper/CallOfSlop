@@ -958,7 +958,7 @@ public static class ConstructConfig
                 CfgKey.Material => d.IsVolumeStore || d.IsBin && d.Role == PartRole.Storage, // (a bin's: ConstructStoreVolume.IsFillBin)
                 CfgKey.Hysteresis => d.Logic == CLogic.Compare,
                 CfgKey.Operator => d.Logic is CLogic.Compare or CLogic.MathBlock || d.IsBakeOven, // (a Bake Oven: its planner Role, PlannerSettings.cs)
-                CfgKey.Threshold => d.Logic is CLogic.Compare or CLogic.Speed,
+                CfgKey.Threshold => d.Logic is CLogic.Compare or CLogic.Speed or CLogic.PlannerConsole, // (a Planner Console: its Keep big lines, PlannerSettings)
                 CfgKey.Factor => d.Logic == CLogic.Scale,
                 CfgKey.Offset => d.Logic is CLogic.Scale or CLogic.MathBlock,
                 CfgKey.Low or CfgKey.High => d.Logic is CLogic.Scale or CLogic.AnalogLever or CLogic.Display or CLogic.Instrument or CLogic.Filter or CLogic.RandomPulse,

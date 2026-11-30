@@ -60,6 +60,17 @@
       "group": "Display",
       "default": "#000000",
       "tooltip": "The colour of what it shows. Black: its own colours."
+    },
+    {
+      "key": "threshold",
+      "label": "Keep big lines",
+      "group": "Planner",
+      "unit": "s",
+      "min": 0,
+      "max": 600,
+      "step": 30,
+      "default": 240,
+      "tooltip": "A kit a smaller oven also takes goes to a bigger line only when the smaller one is this much busier. 0: any line, soonest finish first."
     }
   ],
   "panels": [
