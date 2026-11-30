@@ -351,6 +351,20 @@ public sealed partial class Ui
             Cmd(JsonNode.Parse(json)!.AsObject());
     }
 
+    /// <summary>--sd-do's design: a design file (or a shipped design's name under Constructs/Designs) loaded as Load does.</summary>
+    public void ShipDesignerTestLoad(string pathOrName)
+    {
+        if (_sd == null)
+            return;
+        var path = File.Exists(pathOrName) ? pathOrName : Path.Combine(AppContext.BaseDirectory, "Constructs", "Designs", pathOrName + ".json");
+        if (!File.Exists(path))
+        {
+            Console.WriteLine($"Ship Designer tool run: no design at {pathOrName}");
+            return;
+        }
+        Cmd(new JsonObject { ["op"] = "load", ["json"] = File.ReadAllText(path) });
+    }
+
     /// <summary>--sd-do's cam: the view from a point at a point (a dev's check of one spot).</summary>
     public void ShipDesignerTestCam(Vector3 from, Vector3 at) => (_camPos, _camTarget) = (from, at);
 
