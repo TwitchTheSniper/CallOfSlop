@@ -750,7 +750,7 @@ public sealed class HordeController<T> where T : class, IHordeAgent
         // The ring shrinks as it closes in, so the last metres are straight at the target.
         var r = tu.SurroundRadius * Math.Clamp((d - tu.SurroundMin) / MathF.Max(0.1f, tu.SurroundRange - tu.SurroundMin) * 2f, 0f, 1f);
         var ang = m.SurroundAngle;
-        return target + new Vector3(MathF.Sin(ang) * r, 0, MathF.Cos(ang) * r);
+        return target + HordeFrame.Across(MathF.Sin(ang) * r, MathF.Cos(ang) * r);
     }
 
     /// <summary>
@@ -765,8 +765,7 @@ public sealed class HordeController<T> where T : class, IHordeAgent
         if (SurroundArc >= MathF.Tau - 1e-3f)
             return false;
         var p = a.Position;
-        var to = target - p;
-        to.Y = 0;
+        var to = HordeFrame.Level(target - p);
         var d = to.Length();
         if (d < QueueFrom || d > Tuning.SurroundRange)
             return false;
@@ -778,9 +777,8 @@ public sealed class HordeController<T> where T : class, IHordeAgent
             var j = _scratch[k];
             if (j == self || (uint)j >= (uint)_pos.Length)
                 continue;
-            var v = _pos[j] - p;
-            v.Y = 0;
-            var along = v.X * dir.X + v.Z * dir.Z;
+            var v = HordeFrame.Level(_pos[j] - p);
+            var along = GravityFrames.Curved ? Vector3.Dot(v, dir) : v.X * dir.X + v.Z * dir.Z;
             if (along > 0.25f && along * along > 0.58f * v.LengthSquared())
                 return true; // (cos 40 degrees squared: 0.58)
         }
@@ -799,7 +797,7 @@ public sealed class HordeController<T> where T : class, IHordeAgent
     private Vector3 SurroundFromSide(HordeMember m, Vector3 target, Vector3 to, float d)
     {
         var tu = Tuning;
-        var from = MathF.Atan2(-to.X, -to.Z); // (where it is, round the target)
+        var from = RoundAngle(-to); // (where it is, round the target)
         if (!m.HomeSet || d > tu.SurroundRange)
         {
             m.HomeAngle = from;
@@ -816,7 +814,7 @@ public sealed class HordeController<T> where T : class, IHordeAgent
         // On a ring round the target at its angle (shrinking as it closes in), or, pushed round past its side, back to it.
         var r = outside ? MathF.Max(1.2f, MathF.Min(d, tu.SurroundRadius))
             : tu.SurroundRadius * Math.Clamp((d - tu.SurroundMin) / MathF.Max(0.1f, tu.SurroundRange - tu.SurroundMin) * 2f, 0f, 1f);
-        return target + new Vector3(MathF.Sin(ang) * r, 0, MathF.Cos(ang) * r);
+        return target + HordeFrame.Across(MathF.Sin(ang) * r, MathF.Cos(ang) * r);
     }
 
     /// <summary>
@@ -893,7 +891,7 @@ public sealed class HordeController<T> where T : class, IHordeAgent
         if (m.ThinkNow)
         {
             var to = goal - pos;
-            m.Straight = _now >= m.NoStraightUntil && Flat(to) < 14f && MathF.Abs(to.Y) < 1.2f && WalkClear(pos, goal);
+            m.Straight = _now >= m.NoStraightUntil && Flat(to) < 14f && MathF.Abs(HordeFrame.Vert(to)) < 1.2f && WalkClear(pos, goal);
         }
         if (m.Straight || goalNode < 0 || nav.Nodes.Length == 0)
             return goal;
@@ -1080,8 +1078,8 @@ public sealed class HordeController<T> where T : class, IHordeAgent
         var push = Grid.Push(a.Member.Index, a.Position, tu.SeparationRadius, a.Member.Climbing ? tu.SeparationStrength * tu.StairSeparation : tu.SeparationStrength);
         if (push.LengthSquared() < 1e-6f)
             return yaw;
-        var w = World.FlatForward(yaw) + push;
-        return MathF.Atan2(w.X, -w.Z);
+        var w = HordeFrame.Forward(yaw) + push;
+        return HordeFrame.Yaw(w);
     }
 
     /// <summary>Is the member scattering from a blast now? (<paramref name="yaw"/>: the way away from it.)</summary>
@@ -1091,11 +1089,10 @@ public sealed class HordeController<T> where T : class, IHordeAgent
         yaw = 0;
         if (m.FleeUntil <= _now)
             return false;
-        var away = a.Position - m.FleeFrom;
-        away.Y = 0;
+        var away = HordeFrame.Level(a.Position - m.FleeFrom);
         if (away.LengthSquared() < 1e-4f)
-            away = new Vector3(MathF.Sin(m.SurroundAngle), 0, MathF.Cos(m.SurroundAngle));
-        yaw = MathF.Atan2(away.X, -away.Z);
+            away = HordeFrame.Across(MathF.Sin(m.SurroundAngle), MathF.Cos(m.SurroundAngle));
+        yaw = HordeFrame.Yaw(away);
         return true;
     }
 
@@ -1140,5 +1137,14 @@ public sealed class HordeController<T> where T : class, IHordeAgent
         return (int)((h >> 16) & 63);
     }
 
-    private static float Flat(Vector3 v) => MathF.Sqrt(v.X * v.X + v.Z * v.Z);
+    /// <summary>The angle round a target of an offset from it, as the rings' (sin, cos) offsets measure it (the local frame on a planet).</summary>
+    private static float RoundAngle(Vector3 v)
+    {
+        if (!GravityFrames.Curved)
+            return MathF.Atan2(v.X, v.Z);
+        var l = GravityFrames.ToLocal(HordeFrame.At, v);
+        return MathF.Atan2(l.X, l.Z);
+    }
+
+    private static float Flat(Vector3 v) => HordeFrame.Flat(v); // (along the ground: the local one on a planet)
 }

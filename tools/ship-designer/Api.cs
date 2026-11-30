@@ -34,6 +34,9 @@ public static partial class Api
     public static bool OnExt(int room, double x, double along) => _s.OnExt(room, x, along);
 
     [JSExport]
+    public static string Menu(string request) => _s.Menu(request);
+
+    [JSExport]
     public static string StartPicture(string name) => DesignSession.StartPicture(name);
 
     [JSExport]

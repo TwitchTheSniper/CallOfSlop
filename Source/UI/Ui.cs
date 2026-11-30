@@ -33,10 +33,11 @@ public sealed partial class Ui : IDisposable
     private string _lastNotice = "";
     private double _noticeTime;
 
-    private static readonly float4 Orange = new(0.95f, 0.55f, 0.18f, 1f);
-    private static readonly float4 Dim = new(0.65f, 0.65f, 0.7f, 1f);
-    private static readonly float4 Red = new(1f, 0.35f, 0.35f, 1f);
-    private static readonly float4 Green = new(0.4f, 1f, 0.5f, 1f);
+    // The theme's names (UiTheme.cs). Properties, not fields: static fields in two partial files start in no set order.
+    private static float4 Orange => ThAmber;
+    private static float4 Dim => ThDim;
+    private static float4 Red => ThBad;
+    private static float4 Green => ThGood;
 
     private const ImGuiWindowFlags Overlay =
         ImGuiWindowFlags.NoDecoration
@@ -57,6 +58,8 @@ public sealed partial class Ui : IDisposable
         SafeErrors(io);
 
         ImGui.StyleColorsDark();
+        ApplyTheme(ImGui.GetStyle()); // the game's look over ImGui's dark style (UiTheme.cs)
+        LoadFonts(io);
         _baseStyle = *ImGui.GetStyle().Ptr;
         _scale = 0; // forces the first ApplyScale
 
@@ -82,6 +85,8 @@ public sealed partial class Ui : IDisposable
         io.BackendFlags |= ImGuiBackendFlags.RendererHasTextures;
         SafeErrors(io);
         ImGui.StyleColorsDark();
+        ApplyTheme(ImGui.GetStyle());
+        LoadFonts(io);
         _baseStyle = *ImGui.GetStyle().Ptr;
         _scale = 0;
     }
@@ -128,6 +133,8 @@ public sealed partial class Ui : IDisposable
         ImString.SharedStorage.Reset();
         ImGui.DestroyContext(_headlessContext);
         _headlessContext = default;
+        FontHead = default; // (they pointed into the atlas just freed)
+        FontMono = default;
     }
 
     /// <summary>Automatic scale from the window height (1080p = 1.2x, 1440p = 1.6x) times the player's text size (UiTextSize.cs).</summary>
@@ -145,6 +152,7 @@ public sealed partial class Ui : IDisposable
         var style = ImGui.GetStyle();
         *style.Ptr = _baseStyle;
         style.ScaleAllSizes(scale);
+        ClampBorders(style, scale); // (hairlines stay 1-2 px: UiTheme.cs)
         style.FontScaleMain = scale; // (ImGui 1.92 bakes glyphs at the size drawn: sharp text at any scale)
         if (_scale > 0)
         {
@@ -300,8 +308,9 @@ public sealed partial class Ui : IDisposable
         // ---- Bottom-right: weapon + ammo ---------------------------------------------------
         var w = game.Active;
         ImGui.SetNextWindowPos(new float2(_seatPanelLeft > 0 ? _seatPanelLeft - 12 * _scale : pos.X + size.X - pad, pos.Y + size.Y - pad - 40 * _scale), ImGuiCond.Always, new float2(1, 1)); // (seated: beside the seat controls panel, UiSeatPanel.cs)
-        if (ImGui.Begin("##ammo"u8, Overlay))
+        if (ImGui.Begin("##ammo"u8, Overlay) && (arena || !PauseOpen)) // (Sandbox: nothing beside the Esc menu)
         {
+            var heldTop = ImGui.GetCursorPosY();
             if (!arena)
                 DrawSandboxHeld(game, local, now); // what's held and its ammo, on one small line (UiSandboxHud.cs)
             else
@@ -358,6 +367,8 @@ public sealed partial class Ui : IDisposable
             if (arena && game.LocalEquipment != ThrowableKind.None)
                 ImGuiSafe.TextColored(game.EquipmentLeft > 0 ? new float4(0.4f, 0.95f, 1f, 1) : Dim,
                     $"[{K(GameAction.Equipment)}] {Throwables.Get(game.LocalEquipment).Name} x{game.EquipmentLeft}");
+            if (!arena)
+                GlassBehindWindow(heldTop); // (on glass, as the Vitals panel: white text on sky was unreadable)
         }
         ImGui.End();
 

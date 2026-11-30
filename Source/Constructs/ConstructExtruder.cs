@@ -979,7 +979,7 @@ public static partial class ConstructExtruder
             var centre = hub + Vector3.Transform(box.Center, turn);
             var half = Vector3.Max(box.Half - new Vector3(0.01f), new Vector3(0.004f));
             var obb = new Obb(centre, half, turn);
-            if (query.OverlapBox(obb, QueryFilter.All))
+            if (query.OverlapBox(obb, QueryFilter.Placing(query)))
             {
                 LastBlock = "the map (ground or a wall)";
                 return Path.Blocked;
@@ -1031,7 +1031,7 @@ public static partial class ConstructExtruder
             var centre = world0 + Vector3.Transform(box.Center with { Z = z + depth * 0.5f }, turn);
             var half = Vector3.Max(box.Half with { Z = depth * 0.5f } - new Vector3(0.01f), new Vector3(0.004f));
             var obb = new Obb(centre, half, turn);
-            if (query.OverlapBox(obb, QueryFilter.All))
+            if (query.OverlapBox(obb, QueryFilter.Placing(query)))
             {
                 LastBlock = "the map (ground or a wall)";
                 return Path.Blocked;

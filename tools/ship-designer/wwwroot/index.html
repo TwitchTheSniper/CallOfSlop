@@ -92,6 +92,13 @@ button.reset { padding: 1px 6px; font-size: 12px; }
 .issues li.good { cursor: default; } .issues li.good::before { background: var(--ok); }
 .issues li.fixall { grid-template-columns: 1fr; cursor: default; } .issues li.fixall::before { display: none; }
 .issues button.fix { margin-left: 8px; padding: 1px 8px; font-size: 11.5px; }
+/* The right-click menu (DesignMenu.cs: the same list as the game's) */
+.ctxmenu { position: fixed; z-index: 50; min-width: 190px; max-width: 300px; background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.35); padding: 4px; display: grid; font-size: 13px; }
+.ctxmenu .t { font: 600 13px/1.2 var(--display); letter-spacing: .03em; text-transform: uppercase; color: var(--warn); padding: 5px 8px 4px; }
+.ctxmenu hr { border: 0; border-top: 1px solid var(--line); margin: 3px 2px; }
+.ctxmenu button { background: none; border: 0; border-radius: 4px; text-align: left; padding: 5px 8px; }
+.ctxmenu button:hover, .ctxmenu button:focus-visible { background: var(--accent); color: var(--accent-ink); outline: none; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .stat { background: var(--chip); border-radius: 4px; padding: 6px 8px; }
 .stat b { display: block; font: 600 20px/1.1 var(--display); font-variant-numeric: tabular-nums; }
@@ -2705,7 +2712,12 @@ window.addEventListener("keydown", e => {
   else if (ctrl && (k === "c" || k === "x")) {
     if (!sel.kind) return;
     e.preventDefault(); clip = { kind: sel.kind, id: sel.id };
-    if (k === "x") { if (sel.kind === "piece") cmd({ op: "delPiece", id: sel.id }); else if (sel.kind === "room") cmd({ op: "delRoom", id: sel.id }); else if (sel.kind === "hull") cmd({ op: "delHull", hull: sel.id }); clip.cut = true; select(null, 0); }
+    if (k === "x") {
+      const del = sel.kind === "piece" ? { op: "delPiece", id: sel.id } : sel.kind === "room" ? { op: "delRoom", id: sel.id } : sel.kind === "hull" ? { op: "delHull", hull: sel.id } : null;
+      const a = del ? cmd(del) : null;
+      if (!a || a.error) { if (a?.error) toast(a.error); return; } // (nothing taken out: a copy, so a paste never undoes another edit)
+      clip.cut = true; select(null, 0);
+    }
     else toast("Copied. Ctrl+V pastes a copy beside it.", true);
   } else if (ctrl && k === "v") {
     if (!clip) return; e.preventDefault();
@@ -2726,6 +2738,106 @@ window.addEventListener("keydown", e => {
   else if (mode === "plan" && !ctrl && k === "r") { e.preventDefault(); planTurn(e.shiftKey ? 15 : 90); }
   else if (e.key === "Escape") { if (linking) { linking = null; leftPanel(); rebuild(); } else if (mounting) stopMount(); else if (roomView) exitRoomView(); else select(null, 0); }
 });
+
+// ---------- the right-click menu (Karl, 2026-11-30): a right click with no drag picks what is under the pointer and opens what fits
+// it, from the shared DesignMenu.cs (the game's editor draws the same list: UiShipDesignerMenu.cs); a right drag still pans.
+let ctxDown = null, ctxEl = null;
+renderer.domElement.addEventListener("contextmenu", ev => ev.preventDefault());
+renderer.domElement.addEventListener("pointerdown", ev => { if (ev.button === 2) ctxDown = { x: ev.clientX, y: ev.clientY }; else ctxDown = null; ctxClose(); }, true);
+addEventListener("pointermove", ev => { if (ctxDown && Math.hypot(ev.clientX - ctxDown.x, ev.clientY - ctxDown.y) > 5) ctxDown = null; });
+addEventListener("pointerup", ev => { if (ev.button !== 2 || !ctxDown || !S) return; ctxDown = null; if (!drag && !gizmo.dragging) ctxOpen(ev); });
+addEventListener("keydown", ev => { if (ev.key === "Escape" && ctxEl) { ev.stopImmediatePropagation(); ctxClose(); } }, true);
+document.addEventListener("pointerdown", ev => { if (ctxEl && !ctxEl.contains(ev.target)) ctxClose(); }, true);
+function ctxClose() { ctxEl?.remove(); ctxEl = null; }
+// The deck's floor point under the pointer (on the deck shown), for "here" (a window in a room, a room on nothing).
+function deckFloorPoint(ev) {
+  if (S?.plan) return planFloorPoint(ev);
+  const dk = S?.decks[deck]; if (!dk) return null;
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const pt = new THREE.Vector3(), pl = S.stacked ? new THREE.Plane(new THREE.Vector3(0, 0, 1), -dk.floor) : new THREE.Plane(new THREE.Vector3(0, 1, 0), -dk.floor);
+  return ray.ray.intersectPlane(pl, pt) ? pt : null;
+}
+// What a right click is on, by the tab, as a left click picks (the game's MenuPick).
+function ctxPick(ev) {
+  if (mode === "slice") return { kind: "", id: 0, at: null };
+  const hits = cast(ev), by = (...t) => hits.find(h => t.includes(h.object.userData.type));
+  const of = h => h.object.userData.type === "hull" ? { kind: "hull", id: h.object.userData.hull, at: h.point } : { kind: h.object.userData.type, id: h.object.userData.id, at: h.point };
+  if (mode === "hull") {
+    const h = by("hull"), j = by("join"), w = by("wrapwin");
+    if (j && (!h || j.distance <= h.distance)) return of(j);
+    if (w && (!h || w.distance <= h.distance + 0.05)) return of(w);
+    return h ? of(h) : { kind: "", id: 0, at: null };
+  }
+  if (mode === "pieces") {
+    const p = by("piece"), top = hits[0];
+    if (p && (!top || top.object === p.object || top.distance + 0.01 >= p.distance)) return of(p);
+    const h = by("hull"); return h ? of(h) : { kind: "", id: 0, at: null };
+  }
+  // Interior and Plan: doors, ladders and pieces win over the rooms round them.
+  const s = by("door") ?? by("riser") ?? by("piece") ?? by("passage"); if (s) return of(s);
+  const r = by("room"); if (r) return { kind: "room", id: r.object.userData.id, at: mode === "plan" ? (deckFloorPoint(ev) ?? r.point) : r.point };
+  return { kind: "", id: 0, at: deckFloorPoint(ev) };
+}
+function ctxOpen(ev) {
+  const { kind, id, at } = ctxPick(ev);
+  if (kind && (sel.kind !== kind || sel.id !== id)) select(kind, id);
+  const q = { kind, id, deck }; if (at) Object.assign(q, { x: at.x, y: at.y, z: at.z });
+  const can = e => e.act === "paste" ? !!clip : e.act === "undo" ? !$("undo").disabled : e.act === "redo" ? !$("redo").disabled
+    : e.act === "pasteStyle" ? !!styleFrom && styleFrom !== id && S.hulls.some(b => b.id === styleFrom) : true;
+  const items = JSON.parse(api.Menu(JSON.stringify(q))).filter(can);
+  if (!items.some(e => e.label)) return;
+  ctxClose();
+  ctxEl = el("div", { class: "ctxmenu", role: "menu" });
+  let lastSep = true;
+  for (const e of items) {
+    if (e.title) { ctxEl.append(el("div", { class: "t" }, e.title)); lastSep = true; continue; }
+    if (e.sep) { if (!lastSep) ctxEl.append(el("hr")); lastSep = true; continue; }
+    lastSep = false;
+    ctxEl.append(el("button", { role: "menuitem", ...(e.tip ? { title: e.tip } : {}), onclick: () => { ctxClose(); ctxRun(e, kind, id); } }, e.label));
+  }
+  document.body.append(ctxEl);
+  const w = ctxEl.offsetWidth, h = ctxEl.offsetHeight;
+  ctxEl.style.left = Math.max(4, Math.min(ev.clientX, innerWidth - w - 4)) + "px";
+  ctxEl.style.top = Math.max(4, Math.min(ev.clientY, innerHeight - h - 4)) + "px";
+  ctxEl.querySelector("button")?.focus();
+}
+function ctxRun(e, kind, id) {
+  if (e.op) {
+    const a = cmd(e.op);
+    if (a.error) { toast(a.error); return; }
+    if (e.after === "deselect") select(null, 0); else if (e.select && a.id) select(e.select, a.id); else panels();
+    return;
+  }
+  const key = (k, extra = {}) => window.dispatchEvent(new KeyboardEvent("keydown", { key: k, ctrlKey: true, ...extra }));
+  const room = S.rooms.find(r => r.id === id);
+  switch (e.act) {
+    case "copy": clip = { kind, id }; toast("Copied. Ctrl+V or right-click > Paste puts a copy beside it.", true); break;
+    case "cut": select(kind, id, false); key("x"); break;
+    case "paste": key("v"); break;
+    case "duplicate": clip = { kind, id }; key("v"); break;
+    case "undo": $("undo").click(); break;
+    case "redo": $("redo").click(); break;
+    case "frame": mode === "plan" ? framePlan() : frame(); break;
+    case "roomView": enterRoomView(id); break;
+    case "pickRoom":
+      if (mode !== "pieces") setMode("pieces");
+      select("piece", id, false); pickRoomFor = id; rebuild(); inspector(); $("tip").textContent = "Click the room it opens into (the rooms show through the hull)."; break;
+    case "door":
+      if (mode !== "plan") setMode("plan");
+      if (room && room.deck !== deck) setPlanDeck(room.deck);
+      placingRiser = null; doorKind = "Door"; select("room", id); doorFrom = id; inspector();
+      $("tip").textContent = `Click the room the door from ${room ? room.label || room.kind : "this room"} opens into.`; break;
+    case "riser":
+      if (!room) break;
+      if (!(inside() || mode === "plan")) setMode("plan");
+      doorFrom = 0; placingRiser = { kind: e.kind, dir: e.dir, room: id }; deck = room.deck; select("room", id);
+      $("tip").textContent = `Click where in ${room.label || room.kind} the ${e.kind.toLowerCase()} goes (it reaches the room ${e.dir < 0 ? "below" : "above"}).`; break;
+    case "copyStyle": styleFrom = id; toast("Its settings are copied: right-click another body > Paste settings.", true); panels(); break;
+    case "pasteStyle": if (styleFrom) { const a = cmd({ op: "pasteHullStyle", hull: id, from: styleFrom }); if (a.error) toast(a.error); } break;
+  }
+}
 
 window.shipDesigner = { cmd, enterRoomView, exitRoomView, roomView: () => roomView, world, selectStation, select, setMode, camera, controls, timing }; // (for a page test)
 function loop() { requestAnimationFrame(loop); animTime.value = (performance.now() / 1000) % 3600; flush(true); mountTick(); controls.update(); sizeHandles(); renderer.render(scene, camera); planLabelsTick(); }

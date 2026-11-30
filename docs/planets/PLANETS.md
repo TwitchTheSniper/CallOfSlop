@@ -266,7 +266,7 @@ walk south for day and night.
   its ground or past its sky's edge.)
 - Dug tops slope (smooth tops), but a tall rim's outline is still the column grid's staircase seen from above (flat maps
   cut those corners; planetoids don't yet), and bots don't see digging.
-- Bots have no nav graph on a planetoid (they steer straight); props, foliage, weather and buildings are flat-map things.
+- Bots have no nav graph on a planetoid (they steer straight; zombies steer on fields round each player: docs/sandbox/WILDS.md); props, foliage, weather and buildings are flat-map things.
 - Other renderers (boxes, props, players) still take their ambient light from world +Y, so far from the pole things
   lit only by the sky look a little off.
 - The gravity frame's "north" has no direction at the two points the axis (-Z) passes through, on the equator.

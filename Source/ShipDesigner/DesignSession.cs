@@ -47,6 +47,13 @@ public sealed class DesignSession
     /// <summary>Whether a plan point (x, along) is on one of a room's wall extensions' floors (the Plan tab's drop: <see cref="DesignScene.OnExt"/>).</summary>
     public bool OnExt(int room, double x, double along) => _ed.Design.RoomById(room) is { } r && DesignScene.OnExt(r, x, along);
 
+    /// <summary>The right-click menu for what is under the pointer (DesignMenu.cs): <c>{kind, id, x, y, z, deck}</c> in, its entries out.</summary>
+    public string Menu(string request)
+    {
+        using var _ = _ctx.Use();
+        return DesignMenu.Json(_ed.Design, request);
+    }
+
     /// <summary>The scene with every mesh whole (the page lacked a key it was sent as a key alone).</summary>
     public string Full()
     {

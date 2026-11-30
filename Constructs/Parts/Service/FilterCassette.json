@@ -1,0 +1,267 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Filter Cassette",
+  "description": "A spare air filter for a Life Support Unit. Carry one into its service hatch in a Service Shell and press F on a clogged cassette to swap it: the unit runs as new.",
+  "group": "Flight",
+  "section": "Pilot gear",
+  "role": "frame",
+  "tool": "wrench",
+  "mass": 3.0,
+  "health": 40,
+  "armour": 1,
+  "material": "steel",
+  "color": "#c8ccc4",
+  "attachSeconds": 1.0,
+  "boxes": [
+    {
+      "min": [
+        -0.09,
+        0.0,
+        -0.05
+      ],
+      "max": [
+        0.09,
+        0.44,
+        0.05
+      ],
+      "color": "#c8ccc4",
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.09,
+        0.0,
+        -0.05
+      ],
+      "max": [
+        -0.075,
+        0.44,
+        0.05
+      ],
+      "color": "#c8ccc4",
+      "detail": true,
+      "finish": "painted steel"
+    },
+    {
+      "min": [
+        -0.075,
+        0.0,
+        -0.05
+      ],
+      "max": [
+        0.075,
+        0.015,
+        0.05
+      ],
+      "color": "#c8ccc4",
+      "detail": true,
+      "finish": "painted steel"
+    },
+    {
+      "min": [
+        0.075,
+        0.0,
+        -0.05
+      ],
+      "max": [
+        0.09,
+        0.44,
+        0.05
+      ],
+      "color": "#c8ccc4",
+      "detail": true,
+      "finish": "painted steel"
+    },
+    {
+      "min": [
+        -0.075,
+        0.425,
+        -0.05
+      ],
+      "max": [
+        0.075,
+        0.44,
+        0.05
+      ],
+      "color": "#c8ccc4",
+      "detail": true,
+      "finish": "painted steel"
+    },
+    {
+      "min": [
+        -0.072,
+        0.02,
+        -0.04
+      ],
+      "max": [
+        0.072,
+        0.04,
+        0.04
+      ],
+      "color": "#e6e2d6",
+      "detail": true,
+      "finish": "fabric"
+    },
+    {
+      "min": [
+        -0.072,
+        0.06,
+        -0.04
+      ],
+      "max": [
+        0.072,
+        0.08,
+        0.04
+      ],
+      "color": "#e6e2d6",
+      "detail": true,
+      "finish": "fabric"
+    },
+    {
+      "min": [
+        -0.072,
+        0.1,
+        -0.04
+      ],
+      "max": [
+        0.072,
+        0.12,
+        0.04
+      ],
+      "color": "#e6e2d6",
+      "detail": true,
+      "finish": "fabric"
+    },
+    {
+      "min": [
+        -0.072,
+        0.14,
+        -0.04
+      ],
+      "max": [
+        0.072,
+        0.16,
+        0.04
+      ],
+      "color": "#e6e2d6",
+      "detail": true,
+      "finish": "fabric"
+    },
+    {
+      "min": [
+        -0.072,
+        0.18,
+        -0.04
+      ],
+      "max": [
+        0.072,
+        0.2,
+        0.04
+      ],
+      "color": "#e6e2d6",
+      "detail": true,
+      "finish": "fabric"
+    },
+    {
+      "min": [
+        -0.072,
+        0.22,
+        -0.04
+      ],
+      "max": [
+        0.072,
+        0.24,
+        0.04
+      ],
+      "color": "#e6e2d6",
+      "detail": true,
+      "finish": "fabric"
+    },
+    {
+      "min": [
+        -0.072,
+        0.26,
+        -0.04
+      ],
+      "max": [
+        0.072,
+        0.28,
+        0.04
+      ],
+      "color": "#e6e2d6",
+      "detail": true,
+      "finish": "fabric"
+    },
+    {
+      "min": [
+        -0.072,
+        0.3,
+        -0.04
+      ],
+      "max": [
+        0.072,
+        0.32,
+        0.04
+      ],
+      "color": "#e6e2d6",
+      "detail": true,
+      "finish": "fabric"
+    },
+    {
+      "min": [
+        -0.072,
+        0.34,
+        -0.04
+      ],
+      "max": [
+        0.072,
+        0.36,
+        0.04
+      ],
+      "color": "#e6e2d6",
+      "detail": true,
+      "finish": "fabric"
+    },
+    {
+      "min": [
+        -0.072,
+        0.38,
+        -0.04
+      ],
+      "max": [
+        0.072,
+        0.4,
+        0.04
+      ],
+      "color": "#e6e2d6",
+      "detail": true,
+      "finish": "fabric"
+    },
+    {
+      "min": [
+        -0.03,
+        0.44,
+        -0.012
+      ],
+      "max": [
+        0.03,
+        0.46,
+        0.012
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "finish": "steel"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}

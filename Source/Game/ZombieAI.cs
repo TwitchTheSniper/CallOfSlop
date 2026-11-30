@@ -175,7 +175,7 @@ public sealed partial class Game
                     continue;
                 var free = true;
                 for (var j = 0; j < spawnedThisTick && j < _zSpawnedAt.Length; j++)
-                    if (Flat(_zSpawnedAt[j] - p) < 0.6f)
+                    if (HordeFrame.Flat(_zSpawnedAt[j] - p) < 0.6f)
                         free = false;
                 if (!free || (ring > 0 && (World.Blocked(p + new Vector3(0, 0.05f, 0)) || !NavGraph.Clear(at, p))))
                     continue;
@@ -346,6 +346,8 @@ public sealed partial class Game
         ZBlockGatherPlayers(); // the standing players' bodies, which walking zombies are held off (ZombieBlock.cs)
         TypesCount(); // alive by type (the spawn caps; ZombieTypes.cs)
         HordeBegin(zm, now); // the horde controller's tick: targets, groups, queues, stimuli (ZombieHorde.cs, Source/Game/Horde/)
+        if (GravityFrames.Curved && World.Map.Planetoid is { } planet)
+            ZFlowTick(planet); // a planetoid has no nav graph: a field round each hunted player (CurvedFlow.cs)
         ClimbTick(); // a siege up a climbable face: the pyramid's places (ZombiesClimb.cs)
         foreach (var z in Horde)
         {
@@ -375,6 +377,41 @@ public sealed partial class Game
         }
     }
 
+    /// <summary>The zombies' fields on a planetoid (CurvedFlow.cs): in use when the world is round and has no nav graph.</summary>
+    public readonly CurvedFlow ZFlow = new();
+
+    private bool ZFlowOn => GravityFrames.Curved && HordeAI.Nav.Nodes.Length == 0 && World.Map.Planetoid != null;
+
+    private readonly byte[] _zFlowIds = new byte[CurvedFlow.MaxFields];
+    private readonly Vector3[] _zFlowFeet = new Vector3[CurvedFlow.MaxFields];
+
+    /// <summary>Server: the fields round the players the zombies hunt (standing, within reach of a zombie), laid and solved within their budget.</summary>
+    private void ZFlowTick(Planetoid planet)
+    {
+        if (!ZFlowOn)
+            return;
+        using var perf = Perf.Measure(PerfArea.Horde);
+        var n = 0;
+        foreach (var p in Players.Values)
+        {
+            if (n >= CurvedFlow.MaxFields || !ZPrey(p))
+                continue;
+            var near = false;
+            foreach (var z in Horde)
+                if (z.State != ZState.Dead && Vector3.DistanceSquared(z.Position, p.Position) < 160f * 160f)
+                {
+                    near = true;
+                    break;
+                }
+            if (!near)
+                continue;
+            _zFlowIds[n] = p.Id;
+            _zFlowFeet[n] = p.Position;
+            n++;
+        }
+        ZFlow.Tick(planet, _zFlowIds, _zFlowFeet, n);
+    }
+
     private float SpeedOf(Zombie z) => z.Slug ? SlugSpeedOf(z) : (z.Speed switch
     {
         ZSpeed.Sprint => ZRules.SprintSpeed,
@@ -384,6 +421,7 @@ public sealed partial class Game
 
     private void ThinkZombie(ZombiesMap zm, Zombie z, double now)
     {
+        HordeFrame.At = z.Position; // (the ground plane its sums use: a planet's local one, HordeFrame.cs)
         if (now < z.StunnedUntil && z.State != ZState.Scaling && !z.Kind.StunImmune) // (a brute shrugs stuns off: ZombieTypes.cs)
         {
             MoveZombie(z, z.Yaw, false, false);
@@ -424,7 +462,7 @@ public sealed partial class Game
                 var front = m.QueueRank < 0 || m.QueueRank < Math.Max(1, ZRules.Horde.Tearers);
                 var spot = front ? w.Outside : m.QueueSpot;
                 var to = spot - z.Position;
-                if (front && Flat(w.Outside - z.Position) < 0.35f)
+                if (front && HordeFrame.Flat(w.Outside - z.Position) < 0.35f)
                 {
                     SetZState(z, ZState.Tearing, now);
                     z.NextTear = now + TearSecondsFor(z) * (0.7 + 0.3 * ZRand()); // (a brute tears fast: ZombieTypes.cs)
@@ -436,7 +474,7 @@ public sealed partial class Game
                     MoveZombie(z, HordeAI.Separate(z, fy), true, false);
                     return;
                 }
-                if (!front && Flat(to) < 0.3f)
+                if (!front && HordeFrame.Flat(to) < 0.3f)
                 {
                     MoveZombie(z, w.Yaw, false, false); // waiting its turn, facing the window
                     z.StuckAt = now;
@@ -446,7 +484,7 @@ public sealed partial class Game
                 var portalNode = z.Window < HordeAI.Portals.Length ? HordeAI.Portals[z.Window].Node : -1;
                 var p = HordeAI.Steer(z, spot, portalNode, out var jump);
                 var d = p - z.Position;
-                var yaw = MathF.Atan2(d.X, -d.Z);
+                var yaw = HordeFrame.Yaw(d);
                 if (now < z.UnstickUntil)
                     yaw = z.UnstickYaw;
                 ZStuckWatch(z, yaw, spot, now);
@@ -459,7 +497,7 @@ public sealed partial class Game
                 z.Yaw = w.Yaw;
                 // Keep to the window's outside spot (others crowd behind).
                 var to = w.Outside - z.Position;
-                MoveZombie(z, MathF.Atan2(to.X, -to.Z), Flat(to) > 0.3f, false);
+                MoveZombie(z, HordeFrame.Yaw(to), HordeFrame.Flat(to) > 0.3f, false);
                 if (TrySwipe(z, now, throughWindow: true))
                     return;
                 if (z.Window < ZBoards.Length && ZBoards[z.Window] == 0)
@@ -609,13 +647,13 @@ public sealed partial class Game
         {
             var door = zm.Doors[z.Door];
             var outSide = door.SideOut(z.Area);
-            if (Flat(outSide - z.Position) < 0.6f && MathF.Abs(outSide.Y - z.Position.Y) < 1.2f || !World.Map.IsDoorOpen(z.Door)) // (on its floor: the Cathedral has doors over each other)
+            if (HordeFrame.Flat(outSide - z.Position) < 0.6f && MathF.Abs(outSide.Y - z.Position.Y) < 1.2f || !World.Map.IsDoorOpen(z.Door)) // (on its floor: the Cathedral has doors over each other)
             {
                 z.Area = door.Other(z.Area);
                 z.Door = -1;
                 m.Node = -1;
             }
-            else if (Flat(door.SideIn(z.Area) - z.Position) > 1.5f && Flat(outSide - z.Position) > Flat(outSide - door.SideIn(z.Area)) + 0.3f)
+            else if (HordeFrame.Flat(door.SideIn(z.Area) - z.Position) > 1.5f && HordeFrame.Flat(outSide - z.Position) > HordeFrame.Flat(outSide - door.SideIn(z.Area)) + 0.3f)
             {
                 // Pushed off the doorway before it got through (the crowd, a side-step): back to the near side first, then
                 // through square on (the nav graph was built with the doors shut, so no route crosses them).
@@ -635,7 +673,7 @@ public sealed partial class Game
             if (d >= 0)
             {
                 var inSide = zm.Doors[d].SideIn(z.Area);
-                if (Flat(inSide - z.Position) < 0.7f && MathF.Abs(inSide.Y - z.Position.Y) < 1.2f)
+                if (HordeFrame.Flat(inSide - z.Position) < 0.7f && MathF.Abs(inSide.Y - z.Position.Y) < 1.2f)
                 {
                     z.Door = d;
                     goal = zm.Doors[d].SideOut(z.Area);
@@ -656,14 +694,15 @@ public sealed partial class Game
             // A crowd map: queued behind the front rank, it stands and presses, facing the target (it doesn't slide round
             // the front to the player's back: ZombiesCrowd.cs, docs/sandbox/MASS-HORDE.md "Waking and sleeping").
             var tq = target.Position - z.Position;
-            MoveZombie(z, MathF.Atan2(tq.X, -tq.Z), false, false);
+            MoveZombie(z, HordeFrame.Yaw(tq), false, false);
             z.StuckAt = now;
             z.StuckPos = z.Position;
             return;
         }
-        var p = ai.Steer(z, goal, goalNode, out var jump);
+        var jump = false;
+        var p = ZFlowOn ? ZFlow.Steer(z.Position, goal) : ai.Steer(z, goal, goalNode, out jump); // (a planetoid: CurvedFlow.cs)
         var to = p - z.Position;
-        var yaw = MathF.Atan2(to.X, -to.Z);
+        var yaw = HordeFrame.Yaw(to);
         if (now < z.UnstickUntil)
             yaw = z.UnstickYaw;
         ZStuckWatch(z, yaw, goal, now);
@@ -694,7 +733,7 @@ public sealed partial class Game
         if (now - z.StuckAt <= 1.0)
             return;
         var m = z.Hm;
-        if (Flat(z.Position - z.StuckPos) < 0.25f * SpeedOf(z) && Flat(goal - z.Position) > 1.2f)
+        if (HordeFrame.Flat(z.Position - z.StuckPos) < 0.25f * SpeedOf(z) && HordeFrame.Flat(goal - z.Position) > 1.2f)
         {
             if (z.StuckStage < 255)
                 z.StuckStage++;
@@ -740,12 +779,11 @@ public sealed partial class Game
     private void ZSideStep(Zombie z, float yaw, Vector3 goal, double now, bool other)
     {
         float l = World.WrapAngle(yaw + 1.4f), r = World.WrapAngle(yaw - 1.4f);
-        var knee = z.Position + new Vector3(0, 0.6f, 0);
-        Vector3 fl = World.FlatForward(l), fr = World.FlatForward(r);
+        var knee = HordeFrame.Above(z.Position, 0.6f);
+        Vector3 fl = HordeFrame.Forward(l), fr = HordeFrame.Forward(r); // (the local frame on a planet)
         var dl = World.Query.Raycast(knee, fl, 1.5f, QueryFilter.Navigation);
         var dr = World.Query.Raycast(knee, fr, 1.5f, QueryFilter.Navigation);
-        var to = goal - z.Position;
-        to.Y = 0;
+        var to = HordeFrame.Level(goal - z.Position);
         // A side with no floor a step away (a stair's open side, a gallery's edge) is no side at all.
         bool floorL = FloorNear(z.Position + fl * 0.8f), floorR = FloorNear(z.Position + fr * 0.8f);
         bool okL = dl >= 0.7f && floorL, okR = dr >= 0.7f && floorR;
@@ -765,7 +803,7 @@ public sealed partial class Game
 
     /// <summary>Is there floor under <paramref name="p"/> within a step down (a ray from just above its feet)?</summary>
     private static bool FloorNear(Vector3 p) =>
-        World.Query.Raycast(p + new Vector3(0, 0.5f, 0), -Vector3.UnitY, 0.5f + World.StepHeight + 0.1f, QueryFilter.Navigation) < 0.5f + World.StepHeight + 0.1f;
+        World.Query.Raycast(HordeFrame.Above(p, 0.5f), -GravityFrames.UpAt(p), 0.5f + World.StepHeight + 0.1f, QueryFilter.Navigation) < 0.5f + World.StepHeight + 0.1f;
 
     /// <summary>Stage 2: the spell counts (self-tests), and its spot goes in the stuck-spot report when geometry blocks the way.</summary>
     private void ZStuckSpellStarts(Zombie z, float yaw)
@@ -802,7 +840,7 @@ public sealed partial class Game
         if (node < 0)
             return false;
         var to = nav.Nodes[node];
-        if (Flat(to - pos) < 0.3f || Flat(to - pos) > 2.5f || MathF.Abs(to.Y - pos.Y) > 1.5f || World.Blocked(to + new Vector3(0, 0.05f, 0))
+        if (HordeFrame.Flat(to - pos) < 0.3f || HordeFrame.Flat(to - pos) > 2.5f || MathF.Abs(to.Y - pos.Y) > 1.5f || World.Blocked(to + new Vector3(0, 0.05f, 0))
             || !NavGraph.Clear(pos, to) || ZSeen(pos) || ZSeen(to)) // (in plain view of the zombie: never through a wall)
             return false;
         z.Sim.Position = to + new Vector3(0, 0.02f, 0);
@@ -870,9 +908,9 @@ public sealed partial class Game
         }
         var to = t.Position - z.Position;
         var reach = ZombieReachFor(z) + (throughWindow ? 0.35f : 0f); // (a bite or a crawler reaches less: ZombieLimbs.cs)
-        if (Flat(to) > reach + World.PlayerRadius || MathF.Abs(to.Y) > ZombieReachHeight(z, false))
+        if (HordeFrame.Flat(to) > reach + World.PlayerRadius || MathF.Abs(HordeFrame.Vert(to)) > ZombieReachHeight(z, false))
             return false;
-        z.Yaw = MathF.Atan2(to.X, -to.Z);
+        z.Yaw = HordeFrame.Yaw(to);
         z.SwingAt = now + ZombieWindupFor(z);
         z.NextSwing = now + ZombieSwingFor(z);
         if (throughWindow)
@@ -893,7 +931,7 @@ public sealed partial class Game
         {
             var to = t.Position - z.Position;
             var reach = ZombieReachFor(z) + (backToWindow ? 0.35f : 0f) + 0.45f; // a little slack: you can still back away during the windup
-            if (Flat(to) <= reach + World.PlayerRadius && MathF.Abs(to.Y) < ZombieReachHeight(z, true))
+            if (HordeFrame.Flat(to) <= reach + World.PlayerRadius && MathF.Abs(HordeFrame.Vert(to)) < ZombieReachHeight(z, true))
             {
                 var landed = ZombieHurt(t, ZombieDamageFor(z), now, z.Position); // (one arm, a bite or a crawler hurts less: ZombieLimbs.cs; its type's damage: ZombieTypes.cs)
                 Audio.Effect3D(Sfx.MeleeHit, t.Chest, 0.9f, MixBus.Zombies);
@@ -945,11 +983,13 @@ public sealed partial class Game
             if (z.State == ZState.Dead)
                 continue;
             var at = ZombieAt(z, rewindTo);
-            if (ZombieBox(z, at, z.Yaw).Grown(grow).Raycast(o, d, dist) is { } t && t < dist) // grow: a fat round's radius; a crawler's box is low (ZombieLimbs.cs)
+            Vector3 lo = o, ld = d;
+            GravityFrames.RayToLocal(at, ref lo, ref ld); // (a planet: the ray in the upright body's frame, which keeps distances)
+            if (ZombieBox(z, at, z.Yaw).Grown(grow).Raycast(lo, ld, dist) is { } t && t < dist) // grow: a fat round's radius; a crawler's box is low (ZombieLimbs.cs)
             {
                 dist = t;
                 hit = z;
-                var hitAt = ZombieUnscale(z, at, o + d * t); // (a big or small type: the hit in a plain body's frame; ZombieLimbs.cs)
+                var hitAt = ZombieUnscale(z, at, lo + ld * t); // (a big or small type: the hit in a plain body's frame; ZombieLimbs.cs)
                 head = World.IsHeadshot(at, ZombieStance(z), z.Yaw, hitAt);
                 _zLastLimb = head ? -1 : LimbAt(z, at, z.Yaw, hitAt);
             }
@@ -999,14 +1039,15 @@ public sealed partial class Game
             var head = _zShotHead.Contains(z);
             flags |= (byte)(head ? 3 : 1);
             var amount = (int)MathF.Round(dmg);
-            if (fx && def.BuildFlags.Contains("bayonet") && Flat(z.Position - shooter.Position) <= ZRules.BayonetRange)
+            HordeFrame.At = z.Position; // (the flat distances below in this zombie's own frame on a planet)
+            if (fx && def.BuildFlags.Contains("bayonet") && HordeFrame.Flat(z.Position - shooter.Position) <= ZRules.BayonetRange)
                 amount = (int)MathF.Round(dmg * ZRules.BayonetMult); // bayonet: point-blank hits hurt more
             var killed = DamageZombie(shooter, z, amount, head, melee: false, now);
             if (killed)
                 flags |= 4;
             SeverLimbs(z, shooter, now); // limbs out of health come off (a shotgun can take several: ZombieLimbs.cs)
             if (fx)
-                _zFxHits.Add(new ZFxHit(z, amount, killed, _zShotRay.TryGetValue(z, out var ray) ? ray : (shooter.Eye, World.FlatForward(shooter.Yaw), Flat(z.Position - shooter.Position))));
+                _zFxHits.Add(new ZFxHit(z, amount, killed, _zShotRay.TryGetValue(z, out var ray) ? ray : (shooter.Eye, World.FlatForward(shooter.Yaw), HordeFrame.Flat(z.Position - shooter.Position))));
         }
         _zShotDamage.Clear();
         _zShotHead.Clear();
@@ -1160,7 +1201,9 @@ public sealed partial class Game
             if (z.State == ZState.Dead)
                 continue;
             var feet = z.RenderPos + ZombieHitShift(z, ZAnimTick, z.RenderPos); // at a window: on the drawn body
-            if (ZombieBox(z, feet, z.RenderYaw).Grown(grow).Raycast(o, d, dist) is { } t && t < dist)
+            Vector3 lo = o, ld = d;
+            GravityFrames.RayToLocal(feet, ref lo, ref ld); // (a planet: in the upright body's frame)
+            if (ZombieBox(z, feet, z.RenderYaw).Grown(grow).Raycast(lo, ld, dist) is { } t && t < dist)
             {
                 dist = t;
                 hit = true;

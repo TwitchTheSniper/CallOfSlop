@@ -154,7 +154,7 @@ public static class ConstructPlace
         for (var b = 0; b < def.SolidBoxes; b++)
         {
             var obb = BoxAt(def, fp, b);
-            if (q != null && q.OverlapBox(obb, QueryFilter.All))
+            if (q != null && q.OverlapBox(obb, QueryFilter.Placing(q)))
                 return "it would be inside the ground or a wall";
             for (var k = 0; k < feet.Length; k++)
                 if (Geometry.ObbOverlap(obb, new Obb(feet[k] + new Vector3(0, World.PlayerHeight * 0.5f, 0), new Vector3(World.PlayerRadius, World.PlayerHeight * 0.5f, World.PlayerRadius), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ)))

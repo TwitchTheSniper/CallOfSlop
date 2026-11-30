@@ -133,6 +133,13 @@ public readonly struct QueryFilter
     /// <summary>What bullets hit: <see cref="All"/> without the Zombies window openings (you shoot zombies through a window).</summary>
     public static QueryFilter Shots => new(QueryLayers.World & ~QueryLayers.Clip);
 
+    /// <summary>
+    /// What a placed or grown part may not go into: <see cref="All"/>, less a planet's tree trunks (a base anchored over
+    /// trees clears them, PlanetClearings.cs; until then the construct contacts push a part off a trunk, as before trunks
+    /// became solid to people, 2026-11-30).
+    /// </summary>
+    public static QueryFilter Placing(IWorldQuery? q) => q is PhysicsWorld { Planet.Flora: not null } ? new(QueryLayers.World & ~QueryLayers.Trunks) : All;
+
     /// <summary>Static geometry and terrain, no movers.</summary>
     public static QueryFilter StaticOnly => new(QueryLayers.Static);
 

@@ -52,6 +52,7 @@
     <None Include="NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="docs\steam\richpresence_english.txt" LogicalName="richpresence_english.txt" /> <!-- the Rich Presence tokens the self-test checks against (SteamPresence.cs) -->
     <None Include="Branding\**\*" CopyToOutputDirectory="PreserveNewest" /> <!-- the BRUTAL logo (licence section 2.2) -->
+    <None Include="Fonts\**\*" CopyToOutputDirectory="PreserveNewest" /> <!-- the UI fonts, SIL Open Font License (Fonts/README.md, UiTheme.cs) -->
     <!-- Maps are data files: everything in Maps\ is copied next to the game and loaded at startup. -->
     <None Update="Maps\**\*" CopyToOutputDirectory="PreserveNewest" />
     <!-- Weapons and attachments are data files too: one JSON file each, loaded at startup (see Weapons\README.md). -->
