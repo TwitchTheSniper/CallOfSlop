@@ -875,7 +875,10 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      ids, Pressing.json gains their three patterns and presets, and a Reload Hoist gains its "Chute in" and "Chute out" ports.
     // 510: weapon looks (Neon's styling): two part files (Gun Trunnion S, M) move part ids, Pressing.json gains the gun trunnion
     //      pattern, and the Turret Ring, Floor and Trunk change their boxes.
-    public const ushort ProtocolVersion = 510;
+    // 511: the Planner Console (Constructs/Parts/Controls/PlannerConsole.json, a new part file: part ids after it shift; CLogic.PlannerConsole at
+    //      the end of CLogic): the works planner's desk, its network by watch links (PlannerNet.cs); the Line Console gains a Role and the
+    //      Bake Oven a Role setting (in the Mode and Operator keys: PlannerSettings.cs).
+    public const ushort ProtocolVersion = 511;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

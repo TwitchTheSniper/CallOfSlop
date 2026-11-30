@@ -494,6 +494,7 @@ public static class PanelSources
         ["craft"] = PanelDesignerScreen.Fill, // (a Panel Designer's own screen, else the Crafting Terminal's)
         ["station"] = ConstructStation.FillPanel,
         ["station.remote"] = ConstructStationConsole.Fill, // (a Station Console: the station its watch link names)
+        ["planner"] = PlannerScreen.Fill, // (a Planner Console's big screen: PlannerScreen.cs)
         ["lifter"] = ConstructLifters.FillPanel, // (a Loader Arm's small screen on its plinth: ConstructLifters.cs)
         ["logic.readout"] = LogicDisplays.Readout,
         ["logic.bar"] = LogicDisplays.BarH,

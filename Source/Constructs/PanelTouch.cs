@@ -52,6 +52,11 @@ public static class PanelTouch
         ["machine.recipe"] = (w, c, part, player, tick) => ConstructEdits.NextRecipe(c, part), // (a machine's Recipe button: the picker opens on this PC, Program.MachineRecipePicker; this step only where it can't)
         ["router.spill"] = (w, c, part, player, tick) => RouterScreen.NextSpill(c, part), // (a Router's screen: where a piece with no order goes)
         ["router.hold"] = (w, c, part, player, tick) => RouterScreen.ToggleHold(c, part),
+        ["planner.lines"] = (w, c, part, player, tick) => PlannerScreen.Tab(c, part, 0), // (a Planner Console's tab keys: PlannerScreen.cs)
+        ["planner.tree"] = (w, c, part, player, tick) => PlannerScreen.Tab(c, part, 1),
+        ["planner.gaps"] = (w, c, part, player, tick) => PlannerScreen.Tab(c, part, 2),
+        ["planner.jobs"] = (w, c, part, player, tick) => PlannerScreen.Tab(c, part, 3),
+        ["planner.net"] = (w, c, part, player, tick) => PlannerScreen.Tab(c, part, 4),
         ["view.up"] = (w, c, part, player, tick) => null, // (a list's Up and Down are this PC's own: Program.PointerFrame scrolls the panel and sends nothing)
         ["view.down"] = (w, c, part, player, tick) => null,
     };
