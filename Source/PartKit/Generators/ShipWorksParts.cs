@@ -175,6 +175,41 @@ public sealed class ShipWorksParts : IPartGenerator
         return p.Stats(RingMass[s], RingHealth[s], 30);
     }
 
+    // Spinal Cradle (weapon assemblies, phase 2: a short spinal mount): how deep its breech sits under its base, the gap between its
+    // rails (a Cannon's 0.5 m body), the rails' thickness, mass and health.
+    public const double CradleD = 1.85, CradleGap = 0.54, CradleRail = 0.08;
+
+    /// <summary>
+    /// A Spinal Cradle (weapon assemblies, phase 2): the fixed mount a spinal gun stands in, pointing out of a Round Module Plug's
+    /// face along the ship's axis. Its base stands on the plug's middle like a Turret Ring's; under it two side rails hang back
+    /// through the plug's hole to a breech block, and the gun goes on the block's "breech" socket by its back, its barrel up the
+    /// gap between the rails and out past the plug's face. A works mount with no joint: the ship aims it.
+    /// </summary>
+    private static Part Cradle()
+    {
+        var (d, g, t) = (CradleD, CradleGap / 2, CradleRail);
+        var w = 0.3; // (the rails' depth, along z)
+        var p = new Part("Spinal Cradle", Small, Section, Desc($"A spinal gun's cradle: it stands on a Round Module Plug's middle and hangs {d:0.##} m back through its hole. Put a Cannon on its breech by the Cannon's back: the barrel runs out past the plug's face, along the ship's axis, and the ship aims it. Feed the gun through the plug's Ammo A."),
+            role: "frame", tool: "welder", material: "steel", color: Steel, group: Group);
+        foreach (var x in new[] { -1, 1 })
+        {
+            Solid(p, x * g, -d, -w / 2, x * (g + t), -0.01, w / 2, Steel, "painted plating"); // (a side rail)
+            Look(p, x * (g + t), -d * 0.5 - 0.04, -w / 2 + 0.03, x * (g + t + 0.02), -d * 0.5 + 0.04, w / 2 - 0.03, Hazard, "hazard paint"); // (a band halfway down)
+            foreach (var y in new[] { -d + 0.3, -0.35 })
+                Look(p, x * (g + t), y - 0.05, -0.05, x * (g + t + 0.025), y + 0.05, 0.05, "#9a9c98", "steel"); // (its trunnion bolts)
+        }
+        Solid(p, -g - t, -d - 0.15, -w / 2 - 0.05, g + t, -d, w / 2 + 0.05, Dark, "dirty steel"); // (the breech block)
+        Look(p, -0.12, -d - 0.22, -0.12, 0.12, -d - 0.153, 0.12, Hazard, "worn paint"); // (the feed's mouth under it)
+        Solid(p, -g - t - 0.06, 0.003, -w / 2 - 0.04, -g + 0.02, 0.05, w / 2 + 0.04, Trim, "dirty steel"); // (the base's two feet on the plug's face, either side of the barrel)
+        Solid(p, g - 0.02, 0.003, -w / 2 - 0.04, g + t + 0.06, 0.05, w / 2 + 0.04, Trim, "dirty steel");
+        Hidden(p, -g - t - 0.06, 0, -w / 2 - 0.04, g + t + 0.06, 0.03, w / 2 + 0.04); // (the face that meets the plug, its base socket's: a middle box, which placing skips, so the gun's barrel passes up through it)
+        p.Boxes[^1]!["middle"] = true;
+        p.Sock("base", P(0, 0, 0), "-y");
+        p.Sock("breech", P(0, -d, 0), "+y");
+        p.Set(("worksPiece", Kw(("kind", "mount"))));
+        return p.Stats(220, 3000, 20);
+    }
+
     /// <summary>An Autoloader: a rammer on a frame, a shell tray and its hoist, bolted to a Turret Ring's trunk (its front face).</summary>
     private static Part Loader(int s)
     {
@@ -680,6 +715,7 @@ public sealed class ShipWorksParts : IPartGenerator
             parts.Add(Loader(s));
         parts.Add(Hoist(0));
         parts.Add(Hoist(1));
+        parts.Add(Cradle());
         for (var s = 0; s < 3; s++)
             parts.Add(Capacitor(s));
         for (var s = 0; s < 3; s++)
