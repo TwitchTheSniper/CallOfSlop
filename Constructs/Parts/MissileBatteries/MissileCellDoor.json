@@ -14,6 +14,7 @@
     "hang": "hang",
     "launch": true
   },
+  "collider": "boxes",
   "mass": 40.0,
   "health": 1200,
   "armour": 25,

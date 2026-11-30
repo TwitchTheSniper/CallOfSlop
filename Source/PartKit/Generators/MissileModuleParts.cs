@@ -125,7 +125,7 @@ public sealed class MissileModuleParts : IPartGenerator
             p.Sock($"door{k}", [BoxCols[k % 3], k < 3 ? UpperHinge : LowerHinge, -BoxZ], "-z");
         p.Sock("hoist", [0, -Neck, 0], "-y");
         p.Sock("top", [0, BoxH, 0], "+y");
-        p.Set(("worksPiece", Kw(("kind", "mount"))));
+        p.Set(("worksPiece", Kw(("kind", "mount"))), ("collider", "boxes")); // (its round eyes and bolts are looks: the boxes collide)
         return p.Stats(900, 6000, 30, 8.0);
     }
 
@@ -148,7 +148,7 @@ public sealed class MissileModuleParts : IPartGenerator
             WeaponLook.Cyl(p, 0, [0, -0.024, -DoorT - 0.006], 0.02, x - 0.025, x + 0.025, WeaponLook.Frame, "dirty steel", segments: 10); // (a knuckle)
         WeaponLook.HazardStripes(p, [-w + 0.02, -DoorH + 0.012, -DoorT - 0.015], [w - 0.02, -DoorH + 0.04, -DoorT + 0.001], 0, 0.05); // (its lip)
         p.Sock("hang", [0, 0, 0], "+z");
-        p.Set(("door", Kw(("kind", "swing"), ("axis", "+x"), ("angle", 90), ("seconds", 0.3), ("hang", "hang"), ("launch", true))));
+        p.Set(("door", Kw(("kind", "swing"), ("axis", "+x"), ("angle", 90), ("seconds", 0.3), ("hang", "hang"), ("launch", true))), ("collider", "boxes")); // (its pin and knuckles are looks: a shut hatch stays flush to walk on)
         return p.Stats(40, 1200, 25, 2.0);
     }
 
@@ -201,7 +201,7 @@ public sealed class MissileModuleParts : IPartGenerator
             foreach (var sz in new[] { -1, 1 })
                 p.Sock($"hatch{k++}", [sx * (FrameX - FrameT / 2), HatchTop, sz * Pitch / 2], "+y");
         p.Sock("hoist", [0, -WellD + Wall, 0], "+y");
-        p.Set(("worksPiece", Kw(("kind", "mount"))));
+        p.Set(("worksPiece", Kw(("kind", "mount"))), ("collider", "boxes"));
         return p.Stats(1600, 8000, 30, 10.0);
     }
 
