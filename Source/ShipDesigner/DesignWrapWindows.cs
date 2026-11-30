@@ -18,6 +18,12 @@ public sealed class WrapWindow
     public const double MinBead = 0.02, MaxBead = 0.3, MinFrame = 0.02, MaxFrame = 0.3;
     /// <summary>How far back along the body a header looks for the skin before it drops straight in onto it instead (m).</summary>
     public const double Reach = 4;
+    /// <summary>The widest a flat pane may wrap (degrees). Past it a chord across the body stands far out from the skin (Karl, 2026-11-30:
+    /// one flat pane over 150 degrees laid as a plank wider than the hull), so the glass is laid as one smooth curve instead.</summary>
+    public const double MaxFlatPane = 60;
+
+    /// <summary>Whether its panes are laid flat: asked for, and each narrow enough (<see cref="MaxFlatPane"/>).</summary>
+    public bool FlatLaid => Flat && Span / Math.Clamp(Panels, 1, MaxPanels) <= MaxFlatPane + 1e-9;
 
     public int Id, Hull;
     public double Z;              // hull-local z of the ring its foot stands on
@@ -208,7 +214,7 @@ public static partial class DesignScene
         }
         var B = new double[n][];
         var T = new double[n][];
-        if (w.Flat)
+        if (w.FlatLaid)
         {
             // Each pane a flat quad between its edges: the edges pushed out from the axis until every chord between them clears the skin.
             var e = l.Edge.Select(k => (double[])foot[k].Clone()).ToArray();
@@ -475,6 +481,7 @@ public static partial class DesignScene
         var j = w.ToJson(d);
         j["hull"] = w.Hull; // (the scene names bodies by id)
         j["ok"] = l.Ok;
+        j["flatLaid"] = w.FlatLaid;
         j["why"] = l.Why;
         var hb = d.Hull(w.Hull);
         j["front"] = hb is null ? 0 : ShipDesign.R(hb.Front);

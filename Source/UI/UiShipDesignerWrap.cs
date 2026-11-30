@@ -60,6 +60,8 @@ public sealed partial class Ui
         Sl("Beading", "bead", D(w, "bead"), 2, 30, 1, " cm", 100);
         Sl("Frame", "frame", D(w, "frame"), 2, 30, 1, " cm", 100);
         Checkbox("Flat panes##sdwwflat", B(w, "flat", true), v => Cmd(C("setWrapWindow", ("id", wid), ("flat", v))));
+        if (B(w, "flat", true) && !B(w, "flatLaid", true))
+            Hint("Each pane wraps over 60 deg, too wide to lie flat, so the glass is one smooth curve. Add panes to make them flat.");
         H3("Curve");
         Sl("Bow forward", "bow", D(w, "bow"), 0, 200, 5, " cm", 100);
         Sl("Curve starts", "bowStart", D(w, "bowStart"), 2, 100, 1, "%", 100);
