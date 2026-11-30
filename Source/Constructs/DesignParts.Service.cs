@@ -1,0 +1,48 @@
+using System.Numerics;
+using CallOfSlop.ShipDesigner;
+
+namespace CallOfSlop;
+
+/// <summary>
+/// Design parts, the service network's runs (phase B2, docs/sandbox/SERVICE-NETWORK.md): one element, <c>service</c>, whose look is the
+/// designer's own network mesh (DesignService.Mesh: crawlways, ducts, risers, flap valves, nooks, cables on their brackets), built from the
+/// network the air stage routed (<see cref="AirLayout.Network"/>), so the game and the designer page draw the same. It collides with
+/// nothing and nobody can stand in it (Karl: no person enters the network; the runs are under the floors, behind the walls and over the
+/// ceilings, a corridor's soffit 30 cm under its ceiling). What the cables feed and a cut's effects are the run time's: ShipNetworkState.cs.
+/// </summary>
+public static partial class DesignParts
+{
+    public const float ServiceKgPerM = 12f; // the runs' mass a metre (ducts, brackets, cables)
+
+    private static IEnumerable<int> AddService(Steps st)
+    {
+        var (d, els) = (st.D, st.Els);
+        if (d.Rooms.Count == 0)
+            yield break;
+        var net = st.Air?.Network ?? DesignNetwork.Route(d, st.Check ??= DesignScene.Run(d));
+        if (net.Edges.Count == 0)
+            yield break;
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var m = DesignService.Mesh(d, net);
+        var ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        if (m.Tris == 0)
+            yield break;
+        var e = new Element { Id = "service", Kind = "service", Name = "Service network", Mesh = new LookBuilder(), NoCollider = true };
+        for (var t = 0; t < m.Tris; t++)
+            e.Mesh.AddTri(m, t, Vector3.One, new Vector3(float.NaN), m.IsGlow(t), zup: d.Stacked);
+        e.Area = e.Mesh.Area;
+        e.Kg = MathF.Max(1f, (float)net.LengthM * ServiceKgPerM);
+        // (its mass at the network's middle: a 1 cm box, as a lamp element's is)
+        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+        foreach (var n in net.Nodes)
+            (lo, hi) = (Vector3.Min(lo, new Vector3((float)n.X, (float)n.Y, (float)n.Z)), Vector3.Max(hi, new Vector3((float)n.X, (float)n.Y, (float)n.Z)));
+        var mid = (lo + hi) * 0.5f;
+        (e.BoxMin, e.BoxMax) = (mid - new Vector3(0.005f), mid + new Vector3(0.005f));
+        els.Add(e);
+        var at = els.Count - 1;
+        if (st.BandAt(d.Hulls[0].Id, 0, mid.Z) is var b and >= 0)
+            Weld(els, b, at);
+        Console.WriteLine($"[design] \"{d.Name}\"'s service network: {net.Nodes.Count} nodes, {net.Edges.Count} runs, {net.LengthM:0} m, {m.Tris} triangles, made in {ms:0} ms ({DesignService.LastClipMs:0} ms pulling it inside the skin)");
+        yield return els.Count;
+    }
+}

@@ -2240,7 +2240,9 @@ public static partial class DesignScene
             }
             sb.Append('}');
         }
-        sb.Append("],\"shaftLadders\":[");
+        sb.Append(']');
+        NetworkMeshJson(d, c, shapes, plans, shown is not null, sb); // (the service network's runs, fittings and cables: DesignScene.Service.cs)
+        sb.Append(",\"shaftLadders\":[");
         {
             // The ladder in each Shaft room's well (on up from a boarding hatch under it), drawn as the game's part is.
             var shafts = DesignRisers.ShaftLadders(d);

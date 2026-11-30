@@ -146,7 +146,7 @@ public static partial class DesignCheck
         // with no hull was listed as "no collider" until 2026-11-29, the switches among them, though they collide as their boxes.
         var hulless = els.Where(e => e.Kind is not ("floor" or "nozzle" or "flight") && e.Hulls.Length == 0).ToList();
         bool Nothing(DesignParts.Element e) => e.Boxes is not { Count: > 0 } && (e.NoCollider || e.Kind == "band");
-        bool Hidden(DesignParts.Element e) => e.Fn is "relay" or "roomlights" || e.Kind is "lift" or "turret" or "armour" || e.Name is "Turret trunnion" || e.Id.EndsWith(".lamps", StringComparison.Ordinal);
+        bool Hidden(DesignParts.Element e) => e.Fn is "relay" or "roomlights" || e.Kind is "lift" or "turret" or "armour" or "service" || e.Name is "Turret trunnion" || e.Id.EndsWith(".lamps", StringComparison.Ordinal);
         Console.WriteLine($"[design] with no hull: {hulless.Count(e => e.Boxes is { Count: > 0 })} collide as their own boxes, {hulless.Count(e => e.Boxes is not { Count: > 0 } && !Nothing(e))} as their bounds' box, "
             + $"{hulless.Count(e => Nothing(e) && Hidden(e))} hidden ones meet nothing (relays, rams, lamps)");
         foreach (var e in hulless.Where(e => Nothing(e) && !Hidden(e)))
