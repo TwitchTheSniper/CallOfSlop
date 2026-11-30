@@ -1014,13 +1014,24 @@ public static partial class DesignScene
             }
             return false;
         }
+        // A box room's wall or ceiling where the skin closes in over its floor (a narrowing hull's sloped upper sides, Karl 2026-11-30): kept,
+        // and bent onto the skin by the clip after (ClipToHulls), so its ceiling follows the hull down to its walls. Only a cell over a floor
+        // inside the hull: a room whose box pokes out at its floor still stops at the skin there.
+        bool UnderSkin(double[] p)
+        {
+            if (r.ToHull)
+                return false;
+            var q = (double[])p.Clone();
+            q[up] = d.Stacked ? hi[up] - 0.3 : lo[up] + 0.3;
+            return d.Hulls.Any(h => h.Depth(q[0], q[1], q[2]) > 0.05);
+        }
         var voids = pieceVoids ?? PieceVoids(d); // (an open hangar or airlock is seen and passed through: no shell across it)
         bool Keep(double[] p, double[]? probe, bool hull, bool flat)
         {
             foreach (var v in voids)
                 if (v.Holds(p))
                     return false;
-            if (hull && !d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) > 0.01))
+            if (hull && !d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) > 0.01) && !UnderSkin(p))
                 return false;
             if (probe is not null && InMate(probe))
                 return false;
@@ -1111,9 +1122,11 @@ public static partial class DesignScene
             for (var bj = 0; bj < nj; bj++)
             {
                 var run = -1;
+                var runBent = false;
                 for (var bi = 0; bi <= ni; bi++)
                 {
                     var keep = false;
+                    var bent = false;
                     if (bi < ni)
                     {
                         for (var k = 0; k < 3; k++)
@@ -1123,10 +1136,12 @@ public static partial class DesignScene
                         Array.Copy(p, pr, 3);
                         pr[n] = (out_ < 0 ? s0[n] : s1[n]) + out_ * 0.03;
                         keep = Keep(p, n == up ? null : pr, true, n == up);
+                        // A cell kept outside the skin (UnderSkin) is bent onto it by the clip, which moves a box's corners only: it is a box of its
+                        // own, never one run with its neighbours, or a run's end corners pulled down onto the slope would tilt the whole run with
+                        // them (a ceiling dropped across the room, merge review 2026-11-30).
+                        bent = keep && !r.ToHull && !d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) > 0.01);
                     }
-                    if (keep && run < 0)
-                        run = bi;
-                    if (!keep && run >= 0)
+                    if (run >= 0 && (!keep || bent || runBent))
                     {
                         Array.Copy(s0, c0, 3);
                         Array.Copy(s1, c1, 3);
@@ -1138,6 +1153,8 @@ public static partial class DesignScene
                         boxes?.Add(((double[])c0.Clone(), (double[])c1.Clone()));
                         run = -1;
                     }
+                    if (keep && run < 0)
+                        (run, runBent) = (bi, bent);
                 }
             }
         }
