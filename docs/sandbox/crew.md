@@ -121,7 +121,7 @@ they serve.
   on the roster (protocol 504).
 - `Source/Constructs/DesignParts.Crew.cs`, `Source/ShipDesigner/DesignFurnishings.cs` (`Crew console`, `Crew hiring bench`), `Source/UI/UiCrewMuster.cs`, `UiCrewBench.cs`, `Source/Game/GameCrewBench.cs`,
   `Source/App/Program.SandboxCrewMuster.cs`.
-- Window tool: `crewmuster hall [POWER] | sign N | day | take [POWER] N | open [hall]` (host test states).
+- Window tool: `crewmuster hall [POWER] | sign N | station N (the real Sign on at the moored station) | day | take [POWER] N | open [hall]` (host test states).
 
 ## Not yet
 
