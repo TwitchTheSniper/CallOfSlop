@@ -72,7 +72,7 @@ public sealed partial class Ui
 
     private bool SdWheelOpen => _sdWheelMenu is { IsOpen: true };
 
-    /// <summary>Mouse 4 went down in the free yard: the wheel opens round the pointer.</summary>
+    /// <summary>Mouse 4 or Q went down in the free yard: the wheel opens round the pointer.</summary>
     private void SdWheelDown(float2 mouse) => SdWheelOpenAt(mouse);
 
     /// <summary>One frame of the open wheel; true while it holds the mouse (the yard ignores it then).</summary>
@@ -81,7 +81,7 @@ public sealed partial class Ui
         if (!SdWheelOpen)
             return false;
         var w = SdWheel;
-        if (ImGui.IsMouseDown(SdWheelButton))
+        if (ImGui.IsMouseDown(SdWheelButton) || ImGui.IsKeyDown(ImGuiKey.Q))
         {
             w.Move(new Vector2(io.MouseDelta.X, io.MouseDelta.Y), MathF.Max(io.DeltaTime, 1e-4f));
             return true;
