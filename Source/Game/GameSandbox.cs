@@ -195,6 +195,7 @@ public sealed partial class Game
         ResetSandboxSpawns(); // (no spawns queued, no spawned zombies: GameSandboxSpawns.cs)
         _vehicleSpawn?.Reset(); // (no faction vehicles on the way: GameSandboxVehicles.cs)
         SandboxDockReset(); // (nor ships being rebuilt at a dock: GameSandboxDock.cs)
+        _yardJobs.Clear(); // (nor ships a shipyard is building: GameShipyard.cs)
         Crew.Clear(this); // (no crews from the last world: GameCrew.cs)
         MineReset(); // (nor their miners: GameCrewMine.cs)
         CrewFactionsClear(); // (nor standings: GameCrewFactions.cs; a saved world's follow from its Crew section)
