@@ -99,7 +99,11 @@ public static partial class ConstructLifters
         // (a Pad Tile pad with no masts holds one piece of any height alone (ConstructRackPack.Fit): a tall one's middle stands over its
         // hold's 1 m top, a baked 3.25 m deck rolled onto the Works II main station's pad, Sean 2026-11-27; OnDeck still asks that it rests on it)
         var top = d.RackHoldMax.Y + (d.BlockSeed && d.BlockCell > 0 ? lo.Radius : 0f);
-        if (local.X < d.RackHoldMin.X || local.X > d.RackHoldMax.X || local.Z < d.RackHoldMin.Z || local.Z > d.RackHoldMax.Z
+        // (any piece set down partly over the hold goes in, Sean 2026-11-30: "dropped parts should join the pad's inventory". A baked
+        // Flight Couch at a small oven run's end stood with its middle just short of the pad's edge and held the oven for good: the middle
+        // may lie off the hold by up to half the piece's footprint, OverHoldSlack)
+        var slack = OverHoldSlack(lo);
+        if (local.X < d.RackHoldMin.X - slack || local.X > d.RackHoldMax.X + slack || local.Z < d.RackHoldMin.Z - slack || local.Z > d.RackHoldMax.Z + slack
             || local.Y < d.RackHoldMin.Y - 0.25f || local.Y > top)
             return "not over the hold";
         if (group)
@@ -173,6 +177,8 @@ public static partial class ConstructLifters
                     _loadedSaid = lo.Id; // (said once a body: the look runs every second)
                     Console.WriteLine($"[lifter] pad body {c.Id} part {part}: the loose {lo.DefOf(0).Name} on it {why}");
                 }
+                else if (why is not ("far or moving" or "someone has it") && lo != c && lo.PartCount > 0 && !(lo.PartCount > 1 && why == "not loose") && NearHold(c, part, pp, inv, lo))
+                    SayRefused(c, part, lo, why); // (a piece left by a pad that won't take it says why once: Sean's couches at a small oven run's end, 2026-11-30)
                 continue;
             }
             var group = lo.PartCount > 1;
@@ -385,6 +391,32 @@ public static partial class ConstructLifters
     /// <see cref="Construct.Loose"/> leaves seats out (the hands don't pick one up), so a baked Flight Couch rolled out of its Bake Oven
     /// stayed on the run at the pick pad and held the Works II small lines' ovens for good (2026-11-30).
     /// </summary>
+    private static readonly HashSet<long> _refusedSaid = new();
+
+    /// <summary>Is the body's middle within 2 m of the pad's hold, from its floor to 3 m over it?</summary>
+    private static bool NearHold(Construct c, int part, Vector3 pp, Quaternion inv, Construct lo)
+    {
+        var d = ConstructPads.RackDef(c, part);
+        var local = Vector3.Transform(lo.WorldCom - pp, inv);
+        return local.X > d.RackHoldMin.X - 2f && local.X < d.RackHoldMax.X + 2f && local.Z > d.RackHoldMin.Z - 2f && local.Z < d.RackHoldMax.Z + 2f
+            && local.Y > d.RackHoldMin.Y - 1f && local.Y < d.RackHoldMin.Y + 3f;
+    }
+
+    private static void SayRefused(Construct c, int part, Construct lo, string why)
+    {
+        if (_refusedSaid.Count > 4096)
+            _refusedSaid.Clear();
+        if (_refusedSaid.Add((long)lo.Id << 32 | (long)c.Id << 16 | (uint)part))
+            Console.WriteLine($"[lifter] pad body {c.Id} part {part}: won't take the {(lo.PartCount > 1 ? $"welded group of {lo.PartCount} parts" : lo.DefOf(0).Name)} beside it: {why}");
+    }
+
+    /// <summary>How far a piece's middle may lie off a pad's hold and still be on it: just under half its smallest footprint side, at most 1 m.</summary>
+    private static float OverHoldSlack(Construct lo)
+    {
+        var e = lo.LocalMax - lo.LocalMin;
+        return Math.Clamp(MathF.Min(MathF.Min(e.X, e.Y), e.Z) * 0.45f, 0f, 1f);
+    }
+
     private static bool LoneSeat(Construct lo) =>
         lo.PartCount == 1 && !lo.Parts[0].Broken && lo.Parts[0].D.Role == PartRole.Seat && !lo.Parts[0].D.Core && !lo.Anchored && lo.Driver == 255;
 

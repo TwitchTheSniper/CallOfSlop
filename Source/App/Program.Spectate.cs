@@ -147,8 +147,9 @@ public static partial class Program
         var draw = ImGui.GetForegroundDrawList();
         var far = _scOffset.Length() > SpectateRadius - 0.5f;
         var text = far ? "SPECTATE - AT THE EDGE"u8 : "SPECTATE"u8;
-        draw.AddText(new float2(size.X * 0.5f - (far ? 80 : 32) * s, 64 * s), ImGui.GetColorU32(NoclipColour), text);
+        var y = MathF.Max(64 * s, Ui.ModeHudBottom + 10 * s); // (under the hint plate at the top: Ui.ModeHudBottom)
+        draw.AddText(new float2(size.X * 0.5f - (far ? 80 : 32) * s, y), ImGui.GetColorU32(NoclipColour), text);
         var hint = SpectateHint();
-        draw.AddText(new float2(size.X * 0.5f - hint.Length * 3.5f * s, 82 * s), ImGui.GetColorU32(NoclipColour with { W = 0.7f }), hint);
+        draw.AddText(new float2(size.X * 0.5f - hint.Length * 3.5f * s, y + 18 * s), ImGui.GetColorU32(NoclipColour with { W = 0.7f }), hint);
     }
 }

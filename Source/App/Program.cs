@@ -2830,8 +2830,9 @@ public static unsafe partial class Program
                 DrawHealthExtras(local, left, m, bw, bh, k, now); // regen glow and Last Stand shield pips (Program.Health.cs)
             }
 
-            // Ammo bar (bottom-right) or reload progress; none seated in a Sandbox seat, where no hand gun fires (Game.ServerShot)
-            if (!_game.SandboxSeatedHere)
+            // Ammo bar (bottom-right) or reload progress; none seated in a Sandbox seat, where no hand gun fires (Game.ServerShot),
+            // nor in Sandbox with hands, a tool or a part in hand, which have no ammo (Game.SandboxGunOut)
+            if (!_game.SandboxSeatedHere && (!_game.SandboxOn || _game.SandboxGunOut(local)))
             {
                 var def = _game.Active.Def;
                 var right = safeLeft + safeWidth - m;

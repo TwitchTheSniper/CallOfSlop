@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Turret Floor M",
-  "description": "A turret's turning floor: it goes on a Turret Ring M's top and turns with it. Put the turret's Motor Hinge on its top, and hang Turret Trunk M segments under it, down the ring's bore: the trunk and the works on it turn with the guns. A generic ship fitting: it fits any ship.",
+  "description": "A turret's turning floor: it goes on a Turret Ring M's top and turns with it. Put the turret's Gun Trunnion on its top, and hang Turret Trunk M segments under it, down the ring's bore: the trunk and the works on it turn with the guns. A generic ship fitting: it fits any ship.",
   "group": "Ship",
   "section": "Ship fittings",
   "role": "frame",
@@ -41,8 +41,8 @@
         0.0,
         0.4
       ],
-      "color": "#5a6065",
-      "finish": "painted plating"
+      "color": "#2c3136",
+      "finish": "dirty steel"
     },
     {
       "min": [
@@ -55,12 +55,259 @@
         0.05,
         0.64
       ],
-      "color": "#7b8186",
+      "color": "#68736a",
       "detail": true,
       "shape": "cylinder",
       "segments": 24,
       "front": "+y",
-      "finish": "painted plating"
+      "finish": "tread plate"
+    },
+    {
+      "min": [
+        -0.644,
+        0.006,
+        -0.644
+      ],
+      "max": [
+        0.644,
+        0.038,
+        0.644
+      ],
+      "color": "#2c3136",
+      "detail": true,
+      "shape": "tube",
+      "segments": 24,
+      "front": "+y",
+      "inner": 0.9472,
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        0.5146,
+        0.046,
+        0.155
+      ],
+      "max": [
+        0.5506,
+        0.064,
+        0.191
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.3112,
+        0.046,
+        0.435
+      ],
+      "max": [
+        0.3472,
+        0.064,
+        0.471
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.018,
+        0.046,
+        0.542
+      ],
+      "max": [
+        0.018,
+        0.064,
+        0.578
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.3472,
+        0.046,
+        0.435
+      ],
+      "max": [
+        -0.3112,
+        0.064,
+        0.471
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.5506,
+        0.046,
+        0.155
+      ],
+      "max": [
+        -0.5146,
+        0.064,
+        0.191
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.5506,
+        0.046,
+        -0.191
+      ],
+      "max": [
+        -0.5146,
+        0.064,
+        -0.155
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.3472,
+        0.046,
+        -0.471
+      ],
+      "max": [
+        -0.3112,
+        0.064,
+        -0.435
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.018,
+        0.046,
+        -0.578
+      ],
+      "max": [
+        0.018,
+        0.064,
+        -0.542
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.3112,
+        0.046,
+        -0.471
+      ],
+      "max": [
+        0.3472,
+        0.064,
+        -0.435
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.5146,
+        0.046,
+        -0.191
+      ],
+      "max": [
+        0.5506,
+        0.064,
+        -0.155
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.025,
+        0.046,
+        -0.624
+      ],
+      "max": [
+        0.025,
+        0.07,
+        -0.4
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.531,
+        0.046,
+        -0.04
+      ],
+      "max": [
+        -0.461,
+        0.09,
+        0.04
+      ],
+      "color": "#2c3136",
+      "detail": true,
+      "finish": "dirty steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        0.461,
+        0.046,
+        -0.04
+      ],
+      "max": [
+        0.531,
+        0.09,
+        0.04
+      ],
+      "color": "#2c3136",
+      "detail": true,
+      "finish": "dirty steel",
+      "paintable": false
     }
   ],
   "sockets": [

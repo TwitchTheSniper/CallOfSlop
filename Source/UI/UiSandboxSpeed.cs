@@ -20,14 +20,11 @@ public sealed partial class Ui
     private static readonly string[] SpeedTip = ["1x while someone else is in the game."];
 
     /// <summary>The game speed as a row of joined buttons at the right end of the Inventory's header row (was its own window).</summary>
+    private float SbSpeedWidth() => SegmentedWidth(SpeedLabels) + ImGui.CalcTextSize("Speed"u8).X + ImGui.GetStyle().ItemSpacing.X;
+
+    /// <summary>The "Speed" label and its buttons from the cursor (placed at the row's end by SbDrawHeaderRight, UiSandboxAids.cs).</summary>
     private void SbDrawSpeed(Game game)
     {
-        var bw = SegmentedWidth(SpeedLabels);
-        var lw = ImGui.CalcTextSize("Speed").X + ImGui.GetStyle().ItemSpacing.X;
-        ImGui.SameLine();
-        var room = ImGui.GetContentRegionAvail().X - bw - lw;
-        if (room > 0)
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room); // (to the row's right end)
         var allowed = game.TimeScaleAllowed;
         string? reached = null;
         if (allowed && game.TimeScale > 1)

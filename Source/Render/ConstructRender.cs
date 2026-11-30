@@ -761,7 +761,7 @@ public static partial class ConstructRender
         }
         // A linear rail draws one carriage, on the section that has it, going with what hangs on it (ConstructLinear.cs).
         var railShown = !d.IsRail || c.RailShowsCarriage(i);
-        var leafMoves = d.IsRail || d.Role == PartRole.Joint && d.JointType == JointType.Swivel;
+        var leafMoves = d.IsRail || d.Role == PartRole.Joint && d.JointType is JointType.Swivel or JointType.Turntable or JointType.Motor; // (a turret ring's turning deck and a motor hinge's leaf plate go round with what they carry: weapon looks, 2026-11-30; leaf boxes are detail boxes, "Joint sides", so nothing but the drawing moves)
         var railSeg = leafMoves && railShown && c.JointOf(i) is var rj and >= 0 ? SegMatrix(c, rj + 1, alpha) : seg;
         var workPart = d.HasWork ? WorkPart(c, i, d) : -1; // (a block machine's cell shows its Core's work, a Run-out Table its Extruder's)
         var working = d.CraneRail ? d.HasWork && !p.Broken && ConstructLifters.RailLit(world, c, i, Now) // (a Crane Rail Block's lamp flashes while a bridge passes: drawing 24)
