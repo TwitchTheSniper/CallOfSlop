@@ -54,11 +54,11 @@ public static class SpiderLook
 
     /// <summary>
     /// A leg's four bones (hip servo, thigh, shin, foot) in the frame <paramref name="hip"/> and <paramref name="ankle"/> are in: the servo turns
-    /// to face the ankle, the thigh rises to a knee above the line from hip to ankle and the shin comes down to the ankle; the foot stays
-    /// level under the ankle. A bone's matrix takes its pieces from the laid leg (less <see cref="BoneStart"/> and <see cref="LegY"/>).
-    /// Returns how far the leg is stretched (1: straight).
+    /// to face the ankle, the thigh rises to a knee above the line from hip to ankle and the shin comes down to the ankle; the foot's pad
+    /// lies flat on a face of up <paramref name="sole"/> under the ankle (default: level, the frame's up). A bone's matrix takes its pieces
+    /// from the laid leg (less <see cref="BoneStart"/> and <see cref="LegY"/>). Returns how far the leg is stretched (1: straight).
     /// </summary>
-    public static float Bones(Vector3 hip, Vector3 ankle, Span<Matrix4x4> bones)
+    public static float Bones(Vector3 hip, Vector3 ankle, Span<Matrix4x4> bones, Vector3 sole = default)
     {
         var to = ankle - hip;
         var flat = new Vector2(to.X, to.Z);
@@ -80,7 +80,9 @@ public static class SpiderLook
         bones[0] = turn * Matrix4x4.CreateTranslation(hip);
         bones[1] = Matrix4x4.CreateRotationZ(thighPitch) * turn * Matrix4x4.CreateTranslation(hip);
         bones[2] = Matrix4x4.CreateRotationZ(shinPitch) * turn * Matrix4x4.CreateTranslation(kneeAt);
-        bones[3] = turn * Matrix4x4.CreateTranslation(ankleAt);
+        bones[3] = sole.LengthSquared() > 1e-6f && sole.Y < 0.9999f
+            ? turn * Matrix4x4.CreateFromQuaternion(ConstructRide.TurnBetween(Vector3.UnitY, Vector3.Normalize(sole))) * Matrix4x4.CreateTranslation(ankleAt)
+            : turn * Matrix4x4.CreateTranslation(ankleAt);
         return reach;
     }
 

@@ -969,6 +969,10 @@ public sealed class Player
     public Vector3 RenderRideBody; // the construct's drawn position (its body frame's origin) this frame: with RenderRideRel, the render origin for a rider's camera (Program.RenderOrigin)
     public Vector3 RenderRideRel; // the feet from RenderRideBody, worked out in small numbers (never as a difference of two world points, which jitters by float rounding)
     public Vector3 RenderRideFeet; // the feet in the rider's own axes, from the frame's origin: the legs' gait works here, still however fast the construct goes (a ship in orbit: 300 m/s)
+    public ushort RenderRideId; // the construct ridden as drawn this frame (with RenderRide), its segment, that segment's drawn turn, and the feet in its frame
+    public byte RenderRideSegment; // (small numbers): a Spider's feet plant on its real faces in that frame (SpiderRender), so they stay put on a ship however fast it goes
+    public Quaternion RenderRideSegRot = Quaternion.Identity;
+    public Vector3 RenderRideLocal;
     // On a ladder (ConstructRideLadder.cs; set each frame by GameSandbox, drawn by LadderAnim.cs): the ladder's frame as it is
     // drawn (its own frame to the world), its feet line (LadderGeom), and the feet in its frame. The body faces the ladder.
     public bool RenderLadder;
