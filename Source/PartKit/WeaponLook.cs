@@ -221,29 +221,24 @@ public static class WeaponLook
     }
 
     /// <summary>
-    /// A muzzle brake (Neon's sheet 3) on a barrel tip along z: a machined collar clamping the barrel, a gunmetal baffle block
-    /// 2.2 r wide and 1.8 r high from <paramref name="z0"/> to the muzzle at <paramref name="z1"/> (sign the muzzle's way), soot-dark
-    /// blast ports in pairs either side between steel ribs, and a dark bore ring on its face. <paramref name="r"/>: the barrel's outer radius.
+    /// A muzzle brake (Neon's sheet 3, round after the look review): a machined collar clamping the barrel, a soot-dark round body
+    /// 1.3 r from <paramref name="z0"/> to the muzzle at <paramref name="z1"/> (sign the muzzle's way), steel baffle rings round it
+    /// with the dark body showing between them as the blast slots, and a dark bore ring on its face. <paramref name="r"/>: the barrel's outer radius.
     /// </summary>
     public static void MuzzleBrake(Part p, double x, double y, double r, double z0, double z1, int sign = -1, int ports = 2, string? side = null)
     {
         var len = Math.Abs(z1 - z0);
-        var (hw, hh) = (Math.Max(1.1 * r, r + MinThick), Math.Max(0.9 * r, r * 0.9));
         double Z(double t) => z0 + sign * len * t;
-        Cyl(p, 2, [x, y, 0], r * 1.15, Z(-0.04), Z(0.18), Machined, "steel", segments: 16, sign: sign, side: side); // (the collar, 4 % back over the barrel)
-        var core = Kw(("shape", "bevel"), ("radius", Math.Round(Math.Min(hw, hh) * 0.25, 3)));
-        Add(p, [x - hw * 0.8, y - hh, Math.Min(Z(0.16), Z(1))], [x + hw * 0.8, y + hh, Math.Max(Z(0.16), Z(1))], Gunmetal, "steel", shape: core); // (the core)
-        for (var k = 0; k < ports; k++)
+        double[] C = [x, y, 0];
+        Cyl(p, 2, C, r * 1.15, Z(-0.04), Z(0.2), Machined, "steel", segments: 16, sign: sign, side: side); // (the collar, 4 % back over the barrel)
+        Cyl(p, 2, C, r * 1.3, Z(0.18), Z(1), Soot, "soot", inner: 0.5, segments: 16, sign: sign, side: side); // (the body, its bore open)
+        var rings = ports + 1;
+        for (var k = 0; k < rings; k++)
         {
-            var (a, b) = (0.26 + k * 0.7 / ports, 0.26 + (k + 0.6) * 0.7 / ports);
-            foreach (var sx in new[] { -1, 1 })
-            {
-                Add(p, [x + sx * hw * 0.8 - sx * 0.004, y - hh * 0.6, Math.Min(Z(a), Z(b))], [x + sx * hw * 0.8 + sx * 0.012, y + hh * 0.6, Math.Max(Z(a), Z(b))], Soot, "soot", side: side); // (a blast port's dark back)
-                var rib = b + 0.1 / ports;
-                Add(p, [x + sx * hw * 0.8 - sx * 0.004, y - hh * 0.95, Math.Min(Z(b), Z(Math.Min(rib, 0.98)))], [x + sx * hw + sx * 0.0, y + hh * 0.95, Math.Max(Z(b), Z(Math.Min(rib, 0.98)))], Machined, "steel", side: side); // (a baffle rib)
-            }
+            var t = 0.3 + k * 0.66 / Math.Max(1, rings - 1);
+            Cyl(p, 2, C, r * 1.4, Z(t - 0.04), Z(Math.Min(t + 0.04, 0.98)), Machined, "steel", segments: 16, sign: sign, side: side); // (a baffle ring: the dark gaps between are the slots)
         }
-        Cyl(p, 2, [x, y, 0], r * 0.62, z1 - sign * 0.012, z1 + sign * 0.004, Soot, "soot", inner: 0.6, segments: 16, sign: sign, side: side); // (the bore ring on its face)
+        Cyl(p, 2, C, r * 0.75, z1 - sign * 0.012, z1 + sign * 0.004, Soot, "soot", inner: 0.6, segments: 16, sign: sign, side: side); // (the bore ring on its face)
     }
 
     /// <summary>

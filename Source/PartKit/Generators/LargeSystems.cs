@@ -563,7 +563,7 @@ public sealed class LargeSystems : IPartGenerator
         {
             var x = -h + gap * (b + 1);
             p.Add(Box([x - t / 2, -t / 2, z1], [x + t / 2, t / 2, -h], hidden: true));
-            var bore = 0.3 * t;
+            var bore = 0.45 * t; // (1.5 times the first look's: a 1 m block's barrels read thick enough)
             var r = Math.Max(bore * 1.6, bore + 0.016);
             var brake = Math.Clamp(0.12 * (-h - z1), 0.15, 0.85);
             var front = -h - 0.004 - 0.02 * c.Cell;
@@ -571,8 +571,11 @@ public sealed class LargeSystems : IPartGenerator
             WeaponLook.BarrelProfile(p, [x, 0, -h], bore, -h - z1 - brake, coolingRibs: rpm >= 60, fumeExtractor: rpm < 60, segments: 16);
             WeaponLook.MuzzleBrake(p, x, 0, r, z1 + brake, z1, ports: rpm >= 60 ? 2 : 3);
         }
-        WeaponLook.AmmoBandBox(p, [h, -h * 0.5, -h * 0.4], [h, h * 0.3, h * 0.4], 0, 1); // (the feed's ordnance band on the right side)
-        WeaponLook.StatusPip(p, [-h, h * 0.4, h * 0.6], 0, -1, WeaponLook.PipReady, 0.032);
+        foreach (var sx in new[] { -1, 1 })
+            WeaponLook.Add(p, [sx * h - sx * 0.004, -h * 0.8, -h * 0.85], [sx * h + sx * (0.004 + 0.01 * c.Cell), h * 0.55, h * 0.85], WeaponLook.Armour, "painted plating", paintable: true,
+                shape: Kw(("shape", "bevel"), ("radius", Math.Round(0.02 * c.Cell, 3)))); // (a side cover plate, the block's dark edge left as its frame)
+        WeaponLook.AmmoBandBox(p, [h + 0.004 + 0.01 * c.Cell, -h * 0.5, -h * 0.4], [h + 0.004 + 0.01 * c.Cell, h * 0.3, h * 0.4], 0, 1); // (the feed's ordnance band on the right cover)
+        WeaponLook.StatusPip(p, [-h, h * 0.62, h * 0.6], 0, -1, WeaponLook.PipReady, 0.032); // (over the side cover, under the top)
         p.Sock("bottom", [0, -h, 0], "-y");
         p.Sock("top", [0, h * 0.7, 0], "+y");
         p.Sock("left", [-h, 0, 0], "-x");
