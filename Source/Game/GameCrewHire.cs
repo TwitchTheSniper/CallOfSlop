@@ -17,6 +17,7 @@ public enum CrewOrder : byte
     Interrogator, // ... one of your hands becomes your Interrogator (or back to a spare)
     Hall, // docs/sandbox/crew.md: the hall of the station the ship (body) is moored at, to this player (Msg.CrewHall: GameCrewMuster.cs)
     Sign, // ... sign on that hall's person in slot uid
+    Bench, // the crew hiring bench (debug, GameCrewBench.cs): followed by u8 CrewBenchOp and i32 value (protocol 513)
 }
 
 /// <summary>

@@ -49,11 +49,17 @@ public sealed partial class Game
         var day = MusterDay;
         var h0 = CrewPeople.Mix((uint)st.Id * 73856093u ^ (uint)day * 19349663u);
         var n = t.HallMin + (int)(h0 % (uint)(t.HallMax - t.HallMin + 1));
-        var pool = CrewPeople.PoolOf(kind.Name);
         var refuses = CrewStanding(power, player) < (CrewPeople.KindPeople(power)?.MinStanding ?? 0);
+        HallMake(h0, n, kind, power, refuses, _hallSigned, HallKey(st.Id, day, 0), into);
+    }
+
+    /// <summary>A hall's <paramref name="n"/> people of <paramref name="power"/> from hash <paramref name="h0"/>, less those whose key (<paramref name="keyBase"/> + slot) is in <paramref name="signed"/> (also the crew hiring bench's: GameCrewBench.cs).</summary>
+    private static void HallMake(uint h0, int n, NpcFactionDef kind, byte power, bool refuses, HashSet<ulong> signed, ulong keyBase, List<HallHand> into)
+    {
+        var pool = CrewPeople.PoolOf(kind.Name);
         for (var k = 0; k < n; k++)
         {
-            if (_hallSigned.Contains(HallKey(st.Id, day, k)))
+            if (signed.Contains(keyBase + (ulong)k))
                 continue;
             var h = CrewPeople.Mix(h0 + (uint)k * 83492791u);
             var roll = (int)((h >> 4) % 100);
@@ -79,9 +85,19 @@ public sealed partial class Game
         var station = why == null && m.Def >= 0 && m.Def < StationMarkets.All.Length ? StationMarkets.All[m.Def].Name : "";
         if (why == null && list.Count == 0)
             why = CrewPowers.KindOf(power) is { CanHire: true } ? "nobody here is looking for a berth today: come back tomorrow" : $"the {TabPowerName(power)} don't sign on with outsiders";
-        _w.Begin(Msg.CrewHall).U16(shipId).Str(why ?? "").Str(station).U8((byte)list.Count);
-        foreach (var x in list)
+        HallSend(p, shipId, why ?? "", station, list);
+        return null;
+    }
+
+    /// <summary>Server: a hall (or why there is none) to <paramref name="p"/>: Msg.CrewHall.</summary>
+    private void HallSend(Player p, ushort shipId, string why, string station, List<HallHand> list)
+    {
+        _w.Begin(Msg.CrewHall).U16(shipId).Str(why).Str(station).U8((byte)Math.Min(list.Count, 12));
+        for (var k = 0; k < list.Count && k < 12; k++)
+        {
+            var x = list[k];
             _w.U8(x.Slot).U16(x.Name).U16(x.Seed).U8(x.Power).U8(x.Skill).U16(x.Xp).U16((ushort)Math.Min(x.Signing, 65535)).U8(x.Share).U8((byte)(x.Refuses ? 1 : 0));
+        }
         if (p.Id == LocalId || p.Bot == null && Net.IsOffline)
         {
             var r = new PacketReader(_w.Span[1..]);
@@ -89,7 +105,6 @@ public sealed partial class Game
         }
         else if (GuidOf(p) is { } guid)
             Net.SendTo(guid, _w.Span, PacketReliability.ReliableOrdered);
-        return null;
     }
 
     /// <summary>Client: Msg.CrewHall (u16 ship, text why not ("": none), text station, u8 n, n x (u8 slot, u16 name, u16 seed, u8 power, u8 skill, u16 xp, u16 signing, u8 share, u8 1 refuses)).</summary>
@@ -212,9 +227,9 @@ public sealed partial class Game
     /// Server: value <paramref name="power"/> owes <paramref name="player"/> for a take (a sale, a bounty, a ransom, a contract), less the
     /// crew's shares: every hand of the player's own crews is paid theirs first, the whole crew at most the cap. Creative: no shares.
     /// </summary>
-    public void TabTake(byte player, byte power, long amount)
+    public void TabTake(byte player, byte power, long amount, bool shares = false)
     {
-        if (amount <= 0 || SandboxInfiniteParts)
+        if (amount <= 0 || SandboxInfiniteParts && !shares) // (shares: the crew hiring bench's take, which pays them in Creative too)
         {
             TabGive(player, power, amount);
             return;

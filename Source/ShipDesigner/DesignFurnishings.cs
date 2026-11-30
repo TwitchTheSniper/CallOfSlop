@@ -84,6 +84,7 @@ public static partial class DesignFurnishings
         new("Suit locker", "Crew", 0.5, 0.35, 2.1, true, "A space suit locker with a glass front (after the Space Suit Locker).", SuitLocker),
         new("MMU dock", "Crew", 0.6, 0.4, 1.8, true, "A wall dock for a manoeuvring pack (after the MMU Dock).", MmuDock),
         new(CrewConsole, "Crew", 0.55, 0.22, 1.8, true, "The crew console: the ship's roster and its articles. Use it to see your hands, and, docked at a station, to sign on people looking for a berth (docs/sandbox/crew.md). Each hand wants a bunk, food and water from the hold, and a share of the take.", CrewConsoleDraw),
+        new(CrewBench, "Crew", 0.6, 0.4, 1.4, true, "The crew hiring bench, for debugging crew (docs/sandbox/crew.md \"The crew hiring bench\"): the crew console's panel and a Debug tab. Hire anyone from any power, free and anywhere, fire, kill and heal hands, set their skill, experience, morale and loyalty, put them at any station, turn their bodies off and on, and run a crew day. Works for the host or in Creative.", CrewBenchDraw),
         // ---- Command
         new(DesignArmour.Console, "Command", 0.6, 0.15, 1.6, true, "A utilities console in the wall: eight numbered buttons (1 to 4 on the top row, 5 to 8 below). Each armour plate set to a button is worked by it: a press has their rams push them out, another lets them go.", UtilitiesConsole),
         new("Chart table", "Command", 0.8, 0.5, 1.0, false, "A lit chart table for plotting (after the Chart Table).", ChartTable),
@@ -222,6 +223,25 @@ public static partial class DesignFurnishings
     /// game makes a button of its own (DesignParts.Armour.cs).</summary>
     /// <summary>The crew console's kind (DesignParts.Crew.cs opens the Crew panel from it).</summary>
     public const string CrewConsole = "Crew console";
+
+    /// <summary>The crew hiring bench's kind (DesignParts.Crew.cs: the Crew panel with its Debug tab, UiCrewBench.cs).</summary>
+    public const string CrewBench = "Crew hiring bench";
+
+    private static void CrewBenchDraw(DesignMesh m)
+    {
+        Desk(m, Gl, 0);
+        for (var row = 0; row < 3; row++) // the roster's faces on its screen
+            for (var col = 0; col < 4; col++)
+            {
+                double x = -0.4 + col * 0.22, y = 1.2 - row * 0.1;
+                m.Box(x, y - 0.03, -0.288, x + 0.06, y + 0.03, -0.283, White);
+                m.Box(x + 0.08, y - 0.01, -0.288, x + 0.17, y + 0.01, -0.283, P);
+            }
+        for (var k = 0; k < 6; k++) // its debug stripes along the desk's front edge
+            m.Box(-0.6 + k * 0.2, 0.782, 0.396, -0.4 + k * 0.2, 0.834, 0.405, k % 2 == 0 ? Am : Bk);
+        m.Box(0.2, 0.836, 0.05, 0.5, 0.86, 0.3, Bk); // the card reader's pad
+        m.Box(0.3, 0.856, 0.12, 0.4, 0.866, 0.2, Am);
+    }
 
     private static void CrewConsoleDraw(DesignMesh m)
     {

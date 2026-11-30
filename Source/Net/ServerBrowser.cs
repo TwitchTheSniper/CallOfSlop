@@ -880,7 +880,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 512: the Planner Console (Constructs/Parts/Controls/PlannerConsole.json, a new part file: part ids after it shift; CLogic.PlannerConsole at
     //      the end of CLogic): the works planner's desk, its network by watch links (PlannerNet.cs); the Line Console gains a Role and the
     //      Bake Oven a Role setting (in the Mode and Operator keys: PlannerSettings.cs).
-    public const ushort ProtocolVersion = 512;
+    // 513: the crew hiring bench (docs/sandbox/crew.md): CrewOrder.Bench on CActKind.Crew, followed by a u8 CrewBenchOp and an i32 value.
+    public const ushort ProtocolVersion = 513;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

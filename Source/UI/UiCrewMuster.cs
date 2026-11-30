@@ -14,7 +14,9 @@ public sealed partial class Ui
 {
     public bool CrewMusterOpen { get; private set; }
     public ushort CrewMusterBody { get; private set; }
-    /// <summary>The window tool's pick of tab (0 Roster, 1 Sign on; -1: the player's).</summary>
+    /// <summary>Opened from a crew hiring bench (debug): the Sign on tab shows the bench's hall and hires free, and a Debug tab (UiCrewBench.cs).</summary>
+    public bool CrewMusterBench { get; private set; }
+    /// <summary>The window tool's pick of tab (0 Roster, 1 Sign on, 2 Debug; -1: the player's).</summary>
     public int CrewMusterTab = -1;
 
     private sealed class CrewCard
@@ -34,9 +36,9 @@ public sealed partial class Ui
     private string _cmHeader = "", _cmHallHead = "";
     private double _cmHeaderAt;
 
-    public void OpenCrewMuster(ushort body)
+    public void OpenCrewMuster(ushort body, bool bench = false)
     {
-        (CrewMusterBody, CrewMusterOpen) = (body, true);
+        (CrewMusterBody, CrewMusterOpen, CrewMusterBench) = (body, true, bench);
         _cmRosterVer = _cmHallVer = -1;
     }
 
@@ -52,7 +54,7 @@ public sealed partial class Ui
         ImGui.SetNextWindowPos(new float2(vp.WorkPos.X + vp.WorkSize.X * 0.5f, vp.WorkPos.Y + vp.WorkSize.Y * 0.5f), ImGuiCond.Appearing, new float2(0.5f, 0.5f));
         ImGui.SetNextWindowSize(new float2(MathF.Min(720 * _scale, vp.WorkSize.X * 0.95f), MathF.Min(620 * _scale, vp.WorkSize.Y * 0.9f)), ImGuiCond.Appearing);
         ImGui.SetNextWindowBgAlpha(0.96f);
-        if (ImGui.Begin("Crew###crewmuster"u8, ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse))
+        if (ImGui.Begin(CrewMusterBench ? "Crew hiring bench (debug)###crewmuster"u8 : "Crew###crewmuster"u8, ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse))
         {
             if (ImGui.BeginTabBar("##cmtabs"u8))
             {
@@ -64,6 +66,11 @@ public sealed partial class Ui
                 if (ImGui.BeginTabItem("Sign on"u8, CrewMusterTab == 1 ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
                 {
                     DrawCrewHall(game, c);
+                    ImGui.EndTabItem();
+                }
+                if (CrewMusterBench && ImGui.BeginTabItem("Debug"u8, CrewMusterTab == 2 ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
+                {
+                    DrawCrewBench(game, c);
                     ImGui.EndTabItem();
                 }
                 ImGui.EndTabBar();
@@ -131,10 +138,18 @@ public sealed partial class Ui
                 foreach (var x in game.Hall)
                     _cmHall.Add(CardOf(x));
             _cmHallHead = game.HallShip != c.Id ? "Asking the station..." : game.HallWhy.Length > 0 ? $"Nobody to sign on: {game.HallWhy}."
+                : CrewMusterBench ? $"At {game.HallStation}: {game.Hall.Count}. Their signing and share are shown as play would ask them; the bench asks nothing."
                 : $"Looking for a berth at {(game.HallStation.Length > 0 ? game.HallStation : "the station")} today: {game.Hall.Count}. A signing is paid off your tab with their power, or in goods from the hold.";
         }
         ImGuiSafe.TextWrapped(_cmHallHead);
-        if (ImGui.SmallButton("Ask again"u8))
+        if (CrewMusterBench)
+        {
+            if (ImGui.SmallButton("Reroll"u8))
+                game.SandboxSendCrewBench(c.Id, 0, CrewBenchOp.Reroll, 0);
+            ImGui.SameLine();
+            ImGuiSafe.TextColored(Dim, "The bench's hall: anyone, anywhere, signed free (pick the power on the Debug tab)."u8);
+        }
+        else if (ImGui.SmallButton("Ask again"u8))
             game.SandboxSendCrewOrder(c.Id, 0, CrewOrder.Hall);
         ImGui.Separator();
         if (ImGui.BeginChild("##cmhall"u8, new float2(0, 0)))
@@ -143,7 +158,12 @@ public sealed partial class Ui
             {
                 ImGui.PushID(card.Slot);
                 DrawCard(card);
-                if (card.Refuses)
+                if (CrewMusterBench)
+                {
+                    if (ImGui.SmallButton("Sign on (free)"u8))
+                        game.SandboxSendCrewBench(c.Id, card.Slot, CrewBenchOp.HireSlot, 0);
+                }
+                else if (card.Refuses)
                     ImGuiSafe.TextColored(Dim, "Won't sign with you: their people don't think well enough of you.");
                 else if (ImGui.SmallButton("Sign on"u8))
                     game.SandboxSendCrewOrder(c.Id, card.Slot, CrewOrder.Sign);
