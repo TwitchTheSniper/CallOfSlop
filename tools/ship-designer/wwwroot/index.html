@@ -125,6 +125,18 @@ svg.prof .pt { cursor: grab; }
 .gal button.on { background: var(--chip); color: var(--ink); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; width: min(720px, 94vw); }
 dialog::backdrop { background: rgba(0,0,0,.45); }
+/* The command palette and the key sheet (usability step 8). */
+#palette { top: 12vh; margin-top: 0; width: min(560px, 94vw); padding: 10px; }
+#palette input { width: 100%; padding: 6px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+#palette ul { list-style: none; margin: 8px 0 4px; padding: 0; max-height: 50vh; overflow: auto; }
+#palette li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+#palette li small { color: var(--ink2); text-align: right; }
+#palette li.on { background: var(--accent); color: var(--accent-ink); } #palette li.on small { color: inherit; opacity: .8; }
+#keysheet table { border-collapse: collapse; width: 100%; } #keysheet td { padding: 3px 8px; vertical-align: top; }
+#keysheet td:first-child { font: 500 12.5px var(--mono); color: var(--warn); white-space: nowrap; }
+.issues li.firstrun { grid-template-columns: 1fr; } .issues li.firstrun::before { display: none; }
+.firstrun .steps { display: grid; gap: 2px; margin-top: 4px; } .firstrun .steps button { text-align: left; padding: 2px 8px; font-size: 12.5px; }
+.firstrun .steps button.done { color: var(--ok); cursor: default; }
 dialog textarea { width: 100%; height: 50vh; font: 12px var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 8px; }
 .boot { position: absolute; inset: 0; display: grid; place-items: center; color: var(--yard-ink); font: 13px var(--mono); }
 @media (max-width: 900px) {
@@ -2665,6 +2677,7 @@ function pickWhat(what, jump) {
 }
 function jumpTo(jump) {
   const c = jump.indexOf(":"), how = jump.slice(0, c), arg = jump.slice(c + 1);
+  if (how === "tab") { if (arg === "inside") { if (!insideTab()) setInsideView(insideLast); } else setMode(arg); return; } // (a first-run step)
   if (how === "room") {
     if (!insideTab() || roomView) setInsideView("cutaway");
     drawing = true; roomKind = arg; leftPanel(); $("tip").textContent = `Drag on the deck to draw a ${arg}. Esc stops.`;
@@ -2676,6 +2689,77 @@ function jumpTo(jump) {
   const sec = document.querySelector(`aside.left .sec[data-group="${CSS.escape(group)}"]`);
   if (sec) { sec.scrollIntoView({ block: "start", behavior: "smooth" }); sec.animate([{ background: "rgba(255, 176, 46, .25)" }, { background: "transparent" }], 1400); }
 }
+// Finding things (usability step 8): the designer's colours from the model make the page's dark theme (DesignHelp.Theme, which the game draws
+// with too), Ctrl+K opens a command palette, ? or F1 the key sheet (DesignHelp.Keys), and the Checks list leads with the first-run steps
+// (DesignHelp.FirstRun) until the design has done them all. The game does the same (UiShipDesignerHelp.cs).
+function applyTheme() {
+  const t = CAT.theme; if (!t) return;
+  const vars = Object.entries(t).map(([k, v]) => `--${k}: ${v};`).join(" ") + " --yard-ink: #d6e0e6; color-scheme: dark;";
+  document.head.append(el("style", {}, `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${vars} } } :root[data-theme="dark"] { ${vars} }`));
+}
+let firstRunHidden = false;
+function firstRun(ul) {
+  const steps = S.firstRun || [], left = steps.filter(x => !x.done).length;
+  if (firstRunHidden || !left) return;
+  ul.append(el("li", { class: "firstrun" }, el("div", {}, el("b", {}, `Getting started: ${steps.length - left} of ${steps.length}`), " ",
+    el("button", { class: "fix", onclick: () => { firstRunHidden = true; checks(); } }, "Hide")),
+    el("div", { class: "steps" }, ...steps.map(x => el("button", { class: x.done ? "done" : "", title: x.done ? "Done" : x.jump ? "Go where it is done" : "The checks below say what is left",
+      onclick: () => { if (!x.done && x.jump) jumpTo(x.jump); } }, `${x.done ? "[x]" : "[ ]"} ${x.label}`)))));
+}
+function paletteCommands() {
+  const l = [
+    ["Hull", "tab: bodies and stations", () => setMode("hull")], ["Exterior", "tab: pieces on the outside", () => setMode("pieces")],
+    ["Interior: Cutaway", "view: the deck at an angle", () => setInsideView("cutaway")], ["Interior: Top", "view: the deck straight down", () => setInsideView("top")],
+    ["Interior: Whole", "view: the whole ship in 3D", () => setInsideView("whole")],
+    ["Frame the ship", "F", () => mode === "plan" ? framePlan() : roomView ? frameRoom() : frame()], ["Undo", "Ctrl+Z", () => $("undo").click()], ["Redo", "Ctrl+Y", () => $("redo").click()],
+    ["Fix all", "the checks' safe fixes", () => cmd({ op: "fixAll" })], ["Keys", "the key sheet (?)", () => openKeys()],
+  ];
+  for (const k of CAT.rooms) l.push([`Draw a room: ${k.name}`, "Interior", () => jumpTo("room:" + k.name)]);
+  for (const k of CAT.pieces) if (!(CAT.legacy || []).includes(k.name)) { // (the page has no carried piece: "Place" opens its gallery group to drag it from)
+    if (["seat", "interior"].includes(k.socket)) l.push([`Fit out: ${k.name}`, k.group, () => jumpTo("kind:" + k.name)]);
+    else if (S.hulls.length) l.push([`Place: ${k.name}`, k.group + ", drag it from the gallery", () => jumpTo("kind:" + k.name)]);
+  }
+  return l;
+}
+function openPalette() {
+  let d = $("palette");
+  if (!d) {
+    d = el("dialog", { id: "palette" }, el("input", { id: "palq", placeholder: "Find a command, a room kind or a piece", autocomplete: "off" }), el("ul", { id: "pall" }),
+      el("small", { class: "hint" }, "Up and Down pick, Enter runs, Esc shuts."));
+    document.body.append(d);
+    d.addEventListener("click", e => { if (e.target === d) d.close(); });
+  }
+  const all = paletteCommands(), q = $("palq"), ul = $("pall");
+  let shown = [], at = 0;
+  const draw = () => {
+    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    shown = all.filter(([l, h]) => words.every(w => l.toLowerCase().includes(w) || h.toLowerCase().includes(w)));
+    at = Math.min(at, Math.max(0, shown.length - 1));
+    ul.replaceChildren(...(shown.length ? shown.map(([l, h, run], i) => el("li", { class: i === at ? "on" : "", onclick: () => { d.close(); run(); } }, l, el("small", {}, h))) : [el("li", {}, "Nothing matches.")]));
+    ul.children[at]?.scrollIntoView({ block: "nearest" });
+  };
+  q.value = ""; q.oninput = () => { at = 0; draw(); };
+  q.onkeydown = e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); at = Math.min(at + 1, shown.length - 1); draw(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); at = Math.max(at - 1, 0); draw(); }
+    else if (e.key === "Enter") { e.preventDefault(); const c = shown[at]; d.close(); c?.[2](); }
+  };
+  draw();
+  if (!d.open) d.showModal();
+  q.focus();
+}
+function openKeys() {
+  let d = $("keysheet");
+  if (!d) {
+    d = el("dialog", { id: "keysheet" }, el("h2", {}, "Keys"),
+      el("table", {}, ...(CAT.keys || []).filter(k => k.where !== "game").map(k => el("tr", {}, el("td", {}, k.keys), el("td", {}, k.what)))),
+      el("p", { class: "hint" }, "Esc shuts this."));
+    document.body.append(d);
+    d.addEventListener("click", e => { if (e.target === d) d.close(); });
+  }
+  if (d.open) d.close(); else d.showModal();
+}
+
 // The checks in the view (usability step 7): pins over what the checks name in the tab that fixes it, worked out again after a rebuild or a
 // change of tab, and a count on each tab of the problems it holds.
 let builds = 0, pinsBuilt = -1, pinsTab = -2, pins = [], showPins = true;
@@ -2735,6 +2819,7 @@ function checks() {
   const ul = $("issues"); ul.replaceChildren();
   const errs = S.issues.filter(i => i.level === "error").length;
   $("icount").textContent = S.issues.length ? `${errs} to fix, ${S.issues.length - errs} to look at` : "all clear";
+  firstRun(ul);
   if (!S.issues.length) ul.append(el("li", { class: "good" }, "Every room fits, every socket opens into a room, and every room can be reached."));
   else ul.append(el("li", { class: "fixall" }, el("label", { class: "row" }, el("input", { type: "checkbox", ...(showPins ? { checked: "" } : {}), onchange: e => showPins = e.target.checked }), "Pins in the view")));
   // Automatic fixes (DesignFixes.cs): a Fix button on each problem that has a safe one, Fix all over the list; each is one undo step.
@@ -2802,7 +2887,13 @@ const toggle = (id, key) => $(id).addEventListener("click", () => { view[key] = 
 toggle("v-xray", "xray"); toggle("v-rooms", "rooms"); toggle("v-links", "links"); toggle("v-person", "person"); toggle("v-hull", "hull"); toggle("v-parts", "parts"); toggle("v-lights", "lights");
 window.addEventListener("keydown", e => {
   if (e.target.closest?.("input, textarea, select")) return;
+  if (document.querySelector("dialog[open]")) { // (nothing acts behind a dialog; Esc shuts it by itself, and ? or F1 the key sheet)
+    if ((e.key === "?" || e.key === "F1") && $("keysheet")?.open) { e.preventDefault(); $("keysheet").close(); }
+    return;
+  }
   if (e.key === "Escape" && !$("startmenu").hidden) { startMenu(false); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
+  if (e.key === "?" || e.key === "F1") { e.preventDefault(); openKeys(); return; }
   const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (ctrl && k === "z" && !e.shiftKey) { e.preventDefault(); $("undo").click(); }
   else if (ctrl && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); $("redo").click(); }
@@ -2944,6 +3035,7 @@ function loop() { requestAnimationFrame(loop); animTime.value = (performance.now
 try {
   await bootCs();
   CAT = JSON.parse(api.Catalogue());
+  applyTheme();
   const [tw, th] = CAT.thumb || [200, 120];
   CAT.starts.forEach((s, i) => $("startmenu").append(el("button", { role: "menuitem", onclick: () => { startMenu(false); cmd({ op: "start", name: s }); select(null, 0); frame(); } },
     el("canvas", { class: "pic", width: tw, height: th, "data-name": s }), el("b", {}, s), el("small", {}, (CAT.startRoles || [])[i] || ""))));

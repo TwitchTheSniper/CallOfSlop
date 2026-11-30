@@ -132,7 +132,7 @@ public sealed partial class Ui
                 hover = ImGui.IsItemHovered();
                 ImGui.PopID();
             }
-            var col = err ? Hex8(0xff6a50) : Hex8(0xffb02e);
+            var col = Sd8(err ? SdBad : SdAmber);
             ImDrawListExtensions.AddCircleFilled(dl, in s, r + 1.5f * _scale, new ImColor8(14, 19, 23, 220), 16);
             ImDrawListExtensions.AddCircleFilled(dl, in s, hover ? r + 1 * _scale : r, col, 16);
             var ts = ImGui.CalcTextSize("!"u8);
@@ -162,7 +162,7 @@ public sealed partial class Ui
         var rr = MathF.Max(ts.X, ts.Y) * 0.5f + 2 * _scale;
         var c = new float2(mx.X - 2 * _scale, mn.Y + 2 * _scale);
         var dl = ImGui.GetWindowDrawList();
-        ImDrawListExtensions.AddCircleFilled(dl, in c, rr, _tabErrs[tab] > 0 ? Hex8(0xff6a50) : Hex8(0xffb02e), 16);
+        ImDrawListExtensions.AddCircleFilled(dl, in c, rr, Sd8(_tabErrs[tab] > 0 ? SdBad : SdAmber), 16);
         var tp = new float2(c.X - ts.X * 0.5f, c.Y - ts.Y * 0.5f);
         ImDrawListExtensions.AddText(dl, in tp, new ImColor8(20, 24, 28, 255), s);
         if (ImGui.IsItemHovered())
@@ -176,6 +176,18 @@ public sealed partial class Ui
         if (c <= 0)
             return;
         var (how, arg) = (jump[..c], jump[(c + 1)..]);
+        if (how == "tab")
+        {
+            // (a first-run step: DesignHelp.FirstRun)
+            if (arg == "inside")
+            {
+                if (!InsideTab)
+                    SetInsideView(_insideLast);
+            }
+            else
+                SetMode(arg);
+            return;
+        }
         if (how == "room")
         {
             if (!InsideTab || _roomView != null)

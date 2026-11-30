@@ -201,7 +201,8 @@ public sealed class DesignSession
         sb.Append("],\"bodies\":[").AppendJoin(',', DesignTemplates.Bodies.Select(DesignScene.Q));
         sb.Append("],\"starts\":[").AppendJoin(',', DesignTemplates.Starts.Select(DesignScene.Q));
         sb.Append("],\"startRoles\":[").AppendJoin(',', DesignTemplates.Starts.Select(n => DesignScene.Q(DesignTemplates.StartRole(n))));
-        sb.Append("],\"thumb\":[").Append(DesignThumb.W).Append(',').Append(DesignThumb.H);
-        return sb.Append("]}").ToString();
+        sb.Append("],\"thumb\":[").Append(DesignThumb.W).Append(',').Append(DesignThumb.H).Append(']');
+        DesignHelp.Json(sb); // (the key sheet and the colours: usability step 8)
+        return sb.Append('}').ToString();
     }
 }
