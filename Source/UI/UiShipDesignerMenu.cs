@@ -98,7 +98,7 @@ public sealed partial class Ui
         "paste" => _clip != null,
         "undo" => _canUndo,
         "redo" => _canRedo,
-        "pasteStyle" => _styleFrom != 0 && _styleFrom != _sdMenuId,
+        "pasteStyle" => _styleFrom != 0 && _styleFrom != _sdMenuId && Found(ById(Arr(S, "hulls"), _styleFrom)),
         _ => true,
     };
 
@@ -255,8 +255,8 @@ public sealed partial class Ui
                 Toast("Its settings are copied: right-click another body > Paste settings.", true);
                 break;
             case "pasteStyle":
-                if (_styleFrom != 0)
-                    Cmd(C("pasteHullStyle", ("hull", id), ("from", _styleFrom)));
+                if (_styleFrom != 0 && Str(Cmd(C("pasteHullStyle", ("hull", id), ("from", _styleFrom))), "error") is { Length: > 0 } serr)
+                    Toast(serr);
                 break;
         }
     }

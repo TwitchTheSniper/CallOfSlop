@@ -2710,7 +2710,12 @@ window.addEventListener("keydown", e => {
   else if (ctrl && (k === "c" || k === "x")) {
     if (!sel.kind) return;
     e.preventDefault(); clip = { kind: sel.kind, id: sel.id };
-    if (k === "x") { if (sel.kind === "piece") cmd({ op: "delPiece", id: sel.id }); else if (sel.kind === "room") cmd({ op: "delRoom", id: sel.id }); else if (sel.kind === "hull") cmd({ op: "delHull", hull: sel.id }); clip.cut = true; select(null, 0); }
+    if (k === "x") {
+      const del = sel.kind === "piece" ? { op: "delPiece", id: sel.id } : sel.kind === "room" ? { op: "delRoom", id: sel.id } : sel.kind === "hull" ? { op: "delHull", hull: sel.id } : null;
+      const a = del ? cmd(del) : null;
+      if (!a || a.error) { if (a?.error) toast(a.error); return; } // (nothing taken out: a copy, so a paste never undoes another edit)
+      clip.cut = true; select(null, 0);
+    }
     else toast("Copied. Ctrl+V pastes a copy beside it.", true);
   } else if (ctrl && k === "v") {
     if (!clip) return; e.preventDefault();

@@ -1272,12 +1272,21 @@ public sealed partial class Ui
         _clip = (_selKind, _selId, false);
         if (cut)
         {
-            if (_selKind == "piece")
-                Cmd(new JsonObject { ["op"] = "delPiece", ["id"] = _selId });
-            else if (_selKind == "room")
-                Cmd(new JsonObject { ["op"] = "delRoom", ["id"] = _selId });
-            else if (_selKind == "hull")
-                Cmd(new JsonObject { ["op"] = "delHull", ["hull"] = _selId });
+            var del = _selKind switch
+            {
+                "piece" => new JsonObject { ["op"] = "delPiece", ["id"] = _selId },
+                "room" => new JsonObject { ["op"] = "delRoom", ["id"] = _selId },
+                "hull" => new JsonObject { ["op"] = "delHull", ["hull"] = _selId },
+                _ => null,
+            };
+            var err = del == null ? "" : Str(Cmd(del), "error");
+            if (del == null || err.Length > 0)
+            {
+                // Nothing was taken out (the last body, or a kind cut doesn't take): a copy, so a paste never undoes another edit.
+                if (err.Length > 0)
+                    Toast(err);
+                return;
+            }
             _clip = (_selKind, _selId, true);
             Select(null, 0);
         }

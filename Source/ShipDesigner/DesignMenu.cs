@@ -164,7 +164,8 @@ public static class DesignMenu
                 what = $"hull:{h.Id}";
                 Title(h.Name);
                 Act("Copy", "copy");
-                Act("Cut", "cut");
+                if (d.Hulls.Count > 1)
+                    Act("Cut", "cut"); // (a ship keeps one body: as Delete)
                 Act("Paste", "paste");
                 Act("Duplicate", "duplicate");
                 Sep();
