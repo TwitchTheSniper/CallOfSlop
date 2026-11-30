@@ -704,6 +704,7 @@ public sealed partial class Audio : IDisposable
         DisposeZombieSources();
         DisposeCrowdSources();
         DisposeStorm(); // Audio.Storm.cs
+        DisposeRain(); // Audio.Rain.cs
         DisposeEngineSources();
         DisposeBuildSources();
         DisposeMachineSources();

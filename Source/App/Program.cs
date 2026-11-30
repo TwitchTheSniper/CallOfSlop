@@ -118,6 +118,8 @@ public static unsafe partial class Program
             return Maps.Check(checkFile); // for map makers: does this file load, and does it pass the "Map contract" checks?
         if (args.SkipWhile(a => !a.Equals("--check-maps", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } checkDir)
             return Maps.CheckAll(checkDir); // the same for every map file in a folder (a pack)
+        if (args.Any(a => a.Equals("--rain-sim", StringComparison.OrdinalIgnoreCase)))
+            return RainCli.Run(args); // headless: a planetoid's tropical rain over hours of the space clock, at its spawn (Source/Weather/RainCli.cs)
         if (args.Any(a => a.Equals("--weather-sim", StringComparison.OrdinalIgnoreCase)))
             return WeatherCli.Run(args); // headless: run the weather simulation for some days and print its storms (Source/Weather)
         if (args.Any(a => a.Equals("--trip-check", StringComparison.OrdinalIgnoreCase)))
@@ -1345,6 +1347,7 @@ public static unsafe partial class Program
         using (Perf.Pass(PerfArea.Sky, PerfGpuPass.Sky))
             SkyRenderer.Draw(Gfx, map, _settings.SkyQuality, Glfw.Time); // last opaque pass: only where nothing was drawn (Source/Render/Sky)
         SnowRenderer.DrawVeil(Gfx); // a cold storm's whiteout over the sky (nothing without one; Source/Render/SnowRenderer.cs)
+        RainRenderer.DrawVeil(Gfx); // tropical rain: the storm's grey over the sky, a flash lighting it (nothing without one; Source/Render/RainRenderer.cs)
         BenchPass(7);
     }
 
