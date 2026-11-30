@@ -144,6 +144,12 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
   left place one on the deck. A check's room clicked in the checks list opens the Interior tab in its last view, on the room's deck.
 - **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME`, `deck N` and `cutaway [YAW PITCH|off]` change tab, deck and view.
 
+## Checks in the view (usability step 7, 2026-11-30)
+
+The Checks list stays in the inspector, and the yard shows it too. Each thing a check names (a room, a passage, a riser, a body or a piece) gets a pin over it, amber for "look at" and red for "to fix", but only in the tab that fixes it: rooms, risers, passages and inside pieces in Interior, outside pieces in Exterior, bodies and wraparound windows in Hull. A click on a pin picks the thing, as a click on its line does. The game finds a pin's spot from the bounds of what it drew for that thing (`UiShipDesignerPins.cs`, worked out again after each rebuild or change of tab, not each frame), and the page does the same from its meshes; a thing not drawn (another deck in Cutaway) gets no pin. "Pins in the view" under Checks turns them off. Each tab carries a badge with its count of problems, red when one is an error.
+
+A problem of the whole ship names no thing, so the model gives it a jump (`Issue.Jump`, sent as `jump`): "No bridge" arms the Bridge room kind in Interior's Cutaway, "No way aboard" opens Exterior's windows, docks and hatches, and "No seat" opens Fit out with a tip. `group:G` opens the gallery on a group, `kind:K` on a piece kind's group, in whichever tab holds it, and `room:K` arms a room kind.
+
 ## The right-click menu (Karl, 2026-11-30)
 
 A right click with no drag (under 5 px of travel) picks what is under the pointer and opens the actions that fit it; a right drag

@@ -1870,6 +1870,8 @@ public sealed partial class Ui
         ImGuiSafe.TextColored(errs > 0 ? SdBad : issues.Count > 0 ? SdWarn : SdGood, head);
         if (!_checksOpen)
             return;
+        if (issues.Count > 0)
+            Checkbox("Pins in the view##sdpins", _vPins, v => _vPins = v);
         if (issues.Count == 0)
             ImGuiSafe.TextColoredWrapped(SdGood, "Every room fits, every socket opens into a room, and every room can be reached.");
         // Automatic fixes (ShipDesigner/DesignFixes.cs): a button on each problem that has a safe one, and Fix all; each is one undo step.
@@ -1908,7 +1910,7 @@ public sealed partial class Ui
             ImGuiSafe.TextWrapped(of.Count > 1 ? $"{text} (x{of.Count})" : text);
             n++;
             if (ImGui.IsItemHovered())
-                ImGuiSafe.SetTooltip(of.Count > 1 ? "Click to pick one; click again for the next." : "Click to pick it.");
+                ImGuiSafe.SetTooltip(Str(i, "what").Length == 0 ? (Str(i, "jump").Length > 0 ? "Click to go where it is fixed." : "A problem of the whole ship.") : of.Count > 1 ? "Click to pick one; click again for the next." : "Click to pick it.");
             if (ImGui.IsItemClicked())
             {
                 var k = _checkTurn.GetValueOrDefault(text) % of.Count;
@@ -1932,13 +1934,31 @@ public sealed partial class Ui
         }
     }
 
-    /// <summary>A check clicked: its room, passage or piece picked, in the tab that shows it.</summary>
-    private void PickCheck(JsonElement i)
+    /// <summary>A check clicked: its room, passage, riser, body or piece picked, in the tab that shows it; a problem of the whole ship
+    /// goes where it is fixed by hand (UiShipDesignerPins.cs).</summary>
+    private void PickCheck(JsonElement i) => PickWhat(Str(i, "what"), Str(i, "jump"));
+
+    private void PickWhat(string whatText, string jump)
     {
-        var what = Str(i, "what").Split(':');
-        if (what.Length != 2 || !int.TryParse(what[1], out var id))
+        if (!SplitWhat(whatText, out var type, out var id))
+        {
+            if (jump.Length > 0)
+                JumpTo(jump);
             return;
-        if (what[0] == "room")
+        }
+        if (type == "riser")
+        {
+            if (!InsideTab || _roomView != null)
+                SetInsideView(_insideLast);
+            Select("riser", id);
+        }
+        else if (type == "hull")
+        {
+            if (_sdMode != "hull" || _roomView != null)
+                SetMode("hull");
+            Select("hull", id);
+        }
+        else if (type == "room")
         {
             var r = ById(Arr(S, "rooms"), id);
             if (Found(r))
@@ -1950,15 +1970,21 @@ public sealed partial class Ui
                 Select("room", id);
             }
         }
-        else if (what[0] == "passage")
+        else if (type == "passage")
         {
             if (_sdMode != "interior" || _roomView != null)
                 SetInsideView("whole"); // (a passage runs through an arm between bodies: the 3D view shows it)
             Select("passage", id);
         }
-        else if (what[0] == "piece")
+        else if (type == "piece")
         {
-            if (_sdMode != "pieces" && !(Plan && Str(ById(Arr(S, "pieces"), id), "socket") == "seat"))
+            // A seat or furniture is Interior's (where its pin and badge are), in a plan view; the rest is Exterior's.
+            if (PieceInside(Str(ById(Arr(S, "pieces"), id), "socket")))
+            {
+                if (!Plan || _roomView != null)
+                    SetInsideView(Plan ? (_planTilt ? "cutaway" : "top") : _insideLast is "cutaway" or "top" ? _insideLast : "cutaway");
+            }
+            else if (_sdMode != "pieces" || _roomView != null)
                 SetMode("pieces");
             Select("piece", id);
         }

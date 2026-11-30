@@ -147,6 +147,15 @@ dialog textarea { width: 100%; height: 50vh; font: 12px var(--mono); background:
 .plabel { position: absolute; pointer-events: none; transform: translate(-50%, -50%); font: 600 11px system-ui, sans-serif; color: #f2f5f7;
   background: rgba(20, 28, 34, .72); padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
 .plabel small { font-weight: 400; opacity: .8; margin-left: 4px; }
+/* The checks in the view (usability step 7): a pin over each thing a check names, a count on each tab. */
+.pin { position: absolute; transform: translate(-50%, -50%); width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 2px solid rgba(14, 19, 23, .85);
+  background: var(--warn); color: #14181c; font: 700 11px/12px system-ui, sans-serif; cursor: pointer; z-index: 3; }
+.pin.error { background: var(--bad); } .pin:hover { transform: translate(-50%, -50%) scale(1.2); }
+.yard.held .pin { pointer-events: none; }
+.modes button { position: relative; }
+.badge { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--warn); color: #14181c;
+  font: 700 10px/16px system-ui, sans-serif; letter-spacing: 0; }
+.badge.error { background: var(--bad); }
 </style>
 
 <div class="app">
@@ -624,7 +633,7 @@ function animMaterial(mat, kind) {
 let pickables = [];
 function rebuild() {
   if (!S) return;
-  clearWorld(); pickables = [];
+  clearWorld(); pickables = []; builds++; // (the pins are found again from what is drawn)
   $("shipname").textContent = S.name;
   if (S.roomView) {
     // Room view: nothing of the ship is drawn (the model sent no hull, connection or piece mesh), only the rooms it lists.
@@ -2106,7 +2115,7 @@ function leftPanel() {
         pal.append(b);
       }
       if (!pal.childElementCount) continue;
-      L.append(el("div", { class: "sec" }, el("h2", {}, g === "Sockets" ? "Windows, docks and hatches" : g === "Docking" ? "Docking clamps and locks" : g === "Boarding" ? "Boarding" : g), pal));
+      L.append(el("div", { class: "sec", "data-group": g }, el("h2", {}, g === "Sockets" ? "Windows, docks and hatches" : g === "Docking" ? "Docking clamps and locks" : g === "Boarding" ? "Boarding" : g), pal));
     }
   } else interiorLeft(L);
 }
@@ -2189,7 +2198,7 @@ function interiorLeft(L) {
       b.addEventListener("pointerdown", ev => paletteStart(ev, k.name));
       pal.append(b);
     }
-    L.append(el("div", { class: "sec" }, el("h2", {}, g), pal));
+    L.append(el("div", { class: "sec", "data-group": g }, el("h2", {}, g), pal));
   }
 }
 // The Interior tab's inspector with nothing picked: the ship's own switches (they headed the left panel, though used once a ship).
@@ -2639,12 +2648,95 @@ function inspector() {
 }
 
 const checkTurn = new Map(); // (a group of like checks: how far round its clicks have got)
+// A check clicked (or its pin): its room, passage, riser, body or piece picked, in the tab that shows it; a problem of the whole ship goes
+// where it is fixed by hand (the model's Issue.Jump). The game does the same (UiShipDesignerPanels.cs PickWhat).
+function pickWhat(what, jump) {
+  const [k, s] = (what || "").split(":"), id = +s;
+  if (!s) { if (jump) jumpTo(jump); return; }
+  if (k === "room") { const r = S.rooms.find(r => r.id === id); if (r) { if (!insideTab() || roomView) setInsideView(insideLast); setPlanDeck(r.deck); select("room", id); } } // (the Interior tab, in its last view, on the room's deck)
+  else if (k === "riser") { if (!insideTab() || roomView) setInsideView(insideLast); select("riser", id); }
+  else if (k === "hull") { if (mode !== "hull" || roomView) setMode("hull"); select("hull", id); }
+  else if (k === "piece") { // (a seat or furniture is Interior's, where its pin and badge are, in a plan view; the rest is Exterior's)
+    if (["seat", "interior"].includes(S.pieces.find(p => p.id === id)?.socket)) { if (mode !== "plan" || roomView) setInsideView(["cutaway", "top"].includes(insideLast) ? insideLast : "cutaway"); }
+    else if (mode !== "pieces" || roomView) setMode("pieces");
+    select("piece", id);
+  }
+  else if (k === "passage") { if (mode !== "interior" || roomView) setInsideView("whole"); select("passage", id); } // (an arm between bodies: the 3D view shows it)
+}
+function jumpTo(jump) {
+  const c = jump.indexOf(":"), how = jump.slice(0, c), arg = jump.slice(c + 1);
+  if (how === "room") {
+    if (!insideTab() || roomView) setInsideView("cutaway");
+    drawing = true; roomKind = arg; leftPanel(); $("tip").textContent = `Drag on the deck to draw a ${arg}. Esc stops.`;
+    return;
+  }
+  const kind = how === "kind" ? CAT.pieces.find(p => p.name === arg) : null, group = kind ? kind.group : arg;
+  if (kind && ["seat", "interior"].includes(kind.socket)) { if (mode !== "plan" || roomView) setInsideView("cutaway"); $("tip").textContent = `Drag a ${arg} from Fit out onto a room's floor.`; }
+  else { if (mode !== "pieces" || roomView) setMode("pieces"); $("tip").textContent = kind ? `Drag a ${arg} onto the hull.` : "Drag one of these onto the hull."; }
+  const sec = document.querySelector(`aside.left .sec[data-group="${CSS.escape(group)}"]`);
+  if (sec) { sec.scrollIntoView({ block: "start", behavior: "smooth" }); sec.animate([{ background: "rgba(255, 176, 46, .25)" }, { background: "transparent" }], 1400); }
+}
+// The checks in the view (usability step 7): pins over what the checks name in the tab that fixes it, worked out again after a rebuild or a
+// change of tab, and a count on each tab of the problems it holds.
+let builds = 0, pinsBuilt = -1, pinsTab = -2, pins = [], showPins = true;
+const pinEls = [];
+const sdTab = () => insideTab() ? 2 : mode === "hull" ? 0 : mode === "pieces" ? 1 : -1;
+function issueTab(k, id, jump) {
+  const inside = sock => ["seat", "interior"].includes(sock);
+  if (["room", "passage", "riser", "door"].includes(k)) return 2;
+  if (k === "piece") return inside(S.pieces.find(p => p.id === id)?.socket) ? 2 : 1;
+  if (["hull", "join", "wrapwin"].includes(k)) return 0;
+  if (jump?.startsWith("room:")) return 2;
+  if (jump?.startsWith("group:")) return 1;
+  if (jump?.startsWith("kind:")) return inside(CAT.pieces.find(p => p.name === jump.slice(5))?.socket) ? 2 : 1;
+  return -1;
+}
+function buildPins() {
+  const tab = sdTab();
+  pinsBuilt = builds; pinsTab = tab; pins = [];
+  const all = [0, 0, 0], errs = [0, 0, 0];
+  for (const i of S?.issues ?? []) {
+    const [k, s] = (i.what || "").split(":"), id = +s, t = issueTab(k, id, i.jump);
+    if (t < 0) continue;
+    all[t]++; if (i.level === "error") errs[t]++;
+    if (t !== tab || !s) continue;
+    const box = new THREE.Box3();
+    world.traverse(o => { const u = o.userData; if (o.visible && o.isMesh && u?.type === k && (k === "hull" ? u.hull === id && !u.copy : u.id === id)) box.expandByObject(o); });
+    if (box.isEmpty()) continue;
+    const same = pins.find(p => p.what === i.what);
+    if (same) { same.text += "\n" + i.text; same.err ||= i.level === "error"; }
+    else pins.push({ at: box.getCenter(new THREE.Vector3()), text: i.text, what: i.what, err: i.level === "error" });
+  }
+  ["hull", "pieces", "interior"].forEach((k, t) => {
+    const b = $("m-" + k); let g = b.querySelector(".badge");
+    if (!all[t]) { g?.remove(); return; }
+    if (!g) { g = el("span", { class: "badge" }); b.append(g); }
+    g.textContent = all[t] > 99 ? "99" : `${all[t]}`; g.classList.toggle("error", errs[t] > 0);
+    g.title = errs[t] ? `${errs[t]} to fix, ${all[t] - errs[t]} to look at in this tab` : `${all[t]} to look at in this tab`;
+  });
+}
+function pinsTick() {
+  if (!S) return;
+  if (pinsBuilt !== builds || pinsTab !== sdTab()) buildPins();
+  const shown = showPins ? pins : [];
+  while (pinEls.length < shown.length) { const b = el("button", { class: "pin" }, "!"); b.addEventListener("click", () => pickWhat(b.dataset.what, "")); yard.append(b); pinEls.push(b); }
+  yard.classList.toggle("held", !!(drag || paletteDrag));
+  const yr = yard.getBoundingClientRect(), cr = renderer.domElement.getBoundingClientRect();
+  pinEls.forEach((b, i) => {
+    const p = shown[i]; if (!p) { b.hidden = true; return; }
+    const v = p.at.clone().project(camera), x = (v.x + 1) / 2 * cr.width, y = (1 - v.y) / 2 * cr.height;
+    b.hidden = v.z > 1 || x < 8 || y < 8 || x > cr.width - 8 || y > cr.height - 8;
+    b.classList.toggle("error", p.err); b.dataset.what = p.what; b.title = p.text + "\nClick to pick it.";
+    b.style.left = `${cr.left - yr.left + x}px`; b.style.top = `${cr.top - yr.top + y}px`;
+  });
+}
 $("cfold").addEventListener("click", () => { const f = $("checks").classList.toggle("folded"); $("cfold").setAttribute("aria-expanded", f ? "false" : "true"); $("cfold").title = f ? "Show the checks" : "Fold the checks to one line"; });
 function checks() {
   const ul = $("issues"); ul.replaceChildren();
   const errs = S.issues.filter(i => i.level === "error").length;
   $("icount").textContent = S.issues.length ? `${errs} to fix, ${S.issues.length - errs} to look at` : "all clear";
   if (!S.issues.length) ul.append(el("li", { class: "good" }, "Every room fits, every socket opens into a room, and every room can be reached."));
+  else ul.append(el("li", { class: "fixall" }, el("label", { class: "row" }, el("input", { type: "checkbox", ...(showPins ? { checked: "" } : {}), onchange: e => showPins = e.target.checked }), "Pins in the view")));
   // Automatic fixes (DesignFixes.cs): a Fix button on each problem that has a safe one, Fix all over the list; each is one undo step.
   const fixable = S.issues.filter(i => i.fix && !i.fixOne).length; // (a fix that adds a room or a connector: its own button only)
   if (fixable) ul.append(el("li", { class: "fixall" }, el("button", { onclick: () => {
@@ -2657,12 +2749,9 @@ function checks() {
   for (const i of S.issues) { const g = groups.get(i.text); if (g) g.push(i); else groups.set(i.text, [i]); }
   for (const [text, of] of groups) {
     const i = of[0];
-    ul.append(el("li", { class: i.level, title: of.length > 1 ? "Click to pick one; click again for the next." : "Click to pick it.", onclick: () => {
+    ul.append(el("li", { class: i.level, title: !i.what ? (i.jump ? "Click to go where it is fixed." : "A problem of the whole ship.") : of.length > 1 ? "Click to pick one; click again for the next." : "Click to pick it.", onclick: () => {
     const t = (checkTurn.get(text) ?? 0) % of.length; checkTurn.set(text, t + 1);
-    const [k, id] = of[t].what.split(":");
-    if (k === "room") { const r = S.rooms.find(r => r.id === +id); if (r) { if (!insideTab() || roomView) setInsideView(insideLast); setPlanDeck(r.deck); select("room", +id); } } // (the Interior tab, in its last view, on the room's deck)
-    else if (k === "piece") { if (mode !== "pieces" && !(mode === "plan" && ["seat", "window"].includes(S.pieces.find(p => p.id === +id)?.socket))) setMode("pieces"); select("piece", +id); }
-    else if (k === "passage") { if (mode !== "interior" || roomView) setInsideView("whole"); select("passage", +id); } // (an arm between bodies: the 3D view shows it)
+    pickWhat(of[t].what, of[t].jump);
   } }, el("span", {}, i.text, of.length > 1 ? el("span", { class: "cnt" }, `(x${of.length})`) : "", i.fix ? el("button", { class: "fix", title: of.length > 1 ? "Fix the first of these automatically (Fix all does them all; undo takes it back)" : "Fix this automatically (undo takes it back)", onclick: e => { e.stopPropagation(); cmd({ op: "fix", text: i.text, what: i.what, n: 0 }); } }, of.length > 1 ? `${i.fix} (first)` : i.fix) : "")));
   }
   const st = S.stats;
@@ -2850,7 +2939,7 @@ function ctxRun(e, kind, id) {
 }
 
 window.shipDesigner = { cmd, enterRoomView, exitRoomView, roomView: () => roomView, world, selectStation, select, setMode, camera, controls, timing }; // (for a page test)
-function loop() { requestAnimationFrame(loop); animTime.value = (performance.now() / 1000) % 3600; flush(true); controls.update(); sizeHandles(); renderer.render(scene, camera); planLabelsTick(); }
+function loop() { requestAnimationFrame(loop); animTime.value = (performance.now() / 1000) % 3600; flush(true); controls.update(); sizeHandles(); renderer.render(scene, camera); planLabelsTick(); pinsTick(); }
 
 try {
   await bootCs();

@@ -656,14 +656,16 @@ public sealed partial class Ui
         // yard; Exterior (the mode "pieces") holds only what goes on the outside, the furniture being Interior's Fit out.
         foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Exterior"), ("inside", "Interior"), ("slice", "Slice") })
         {
-            if (OnButton($"{t}##sdm{k}", k == "inside" ? InsideTab : _sdMode == k))
+            var hit = OnButton($"{t}##sdm{k}", k == "inside" ? InsideTab : _sdMode == k);
+            TabBadge(k switch { "hull" => 0, "pieces" => 1, "inside" => 2, _ => -1 }); // (its count of problems: usability step 7)
+            if (hit)
             {
                 if (k != "inside")
                     SetMode(k);
                 else if (!InsideTab)
                     SetInsideView(_insideLast);
             }
-            ImGui.SameLine();
+            ImGui.SameLine(0, 10 * _scale);
         }
         // The right-hand group measured (Karl, 2026-11-30: a guessed width ran BACK off the edge at 1600 px): New from..., Undo, Redo,
         // Design file, Keep in my designs, then BACK, or APPLY TO SHIP and CANCEL when docked.
