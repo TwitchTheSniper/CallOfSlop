@@ -553,6 +553,7 @@ public sealed partial class Ui
             return;
         _tipSeq = 0;
         _tipAnchored = false;
+        SdWheelInnermost();
         _sdNow = now;
         foreach (var d in _sdOldDocs)
             d.Dispose();
@@ -1032,6 +1033,29 @@ public sealed partial class Ui
     private static ImDrawListPtr _tipDl;
     private static readonly System.Text.StringBuilder _tipText = new();
 
+    /// <summary>
+    /// The wheel goes to the innermost scrolling area under the pointer (Karl, 2026-11-30: a gallery in the inspector scrolled only
+    /// with the pointer on its scrollbar). ImGui locks the wheel to the window it last scrolled (WheelingWindow) until the pointer
+    /// moves 6 px or 0.7 s pass, so wheeling the panel until a gallery slid under a still pointer kept scrolling the panel (then
+    /// nothing, at its end); only moving onto the scrollbar broke the lock. When the hovered window is a scrollable one nested inside
+    /// the locked one, the lock is dropped, so the next notch scrolls what is under the pointer.
+    /// </summary>
+    private static unsafe void SdWheelInnermost()
+    {
+        var g = ImGui.GetCurrentContext();
+        var locked = (Brutal.ImGuiApi.Internal.ImGuiWindow*)g.WheelingWindow;
+        var hov = g.HoveredWindow;
+        if (locked == null || (Brutal.ImGuiApi.Internal.ImGuiWindow*)hov == null || (Brutal.ImGuiApi.Internal.ImGuiWindow*)hov == locked || hov.ScrollMax.Y <= 0)
+            return;
+        for (var w = hov.ParentWindow; (Brutal.ImGuiApi.Internal.ImGuiWindow*)w != null; w = w.ParentWindow)
+            if ((Brutal.ImGuiApi.Internal.ImGuiWindow*)w == locked)
+            {
+                g.WheelingWindow = default;
+                g.WheelingWindowReleaseTimer = 0;
+                return;
+            }
+    }
+
     private static void Hint(string text)
     {
         var held = _tipAnchored && InTipWin();
@@ -1097,6 +1121,9 @@ public sealed partial class Ui
                 _sdTipsOn = !_sdTipsOn;
             ImGui.PopID();
             ImGui.SetCursorScreenPos(back);
+            // (back is where the next item goes, past the content's edge when this is the panel's last section: ImGui takes that for
+            // a SetCursorPos stretching the window and logs an error at its End. Nothing is stretched, so the mark is cleared.)
+            ImGui.Internal.GetCurrentWindow().DC.IsSetPos = false;
         }
         var c = (_tipMin + _tipMax) * 0.5f;
         var rad = (_tipMax.X - _tipMin.X) * 0.5f;

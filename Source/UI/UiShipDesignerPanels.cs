@@ -370,7 +370,7 @@ public sealed partial class Ui
         Label("Name");
         TextBox("hullname" + hid, Str(h, "name"), v => Cmd(C("setHull", ("hull", hid), ("name", v))));
         double hx = D(h, "x"), hy = D(h, "y"), hz = D(h, "z");
-        Label("Position x y z");
+        ImGuiSafe.TextColored(SdLabel, "Position x y z"); // (on its own line: three number boxes with - and + don't fit after the label column)
         var w3 = (ImGui.GetContentRegionAvail().X - 2 * ImGui.GetStyle().ItemSpacing.X) / 3;
         Num("hx" + hid, hx, v => Cmd(C("moveHull", ("hull", hid), ("x", v), ("y", hy), ("z", hz))), 0.25, w3);
         Row();
@@ -1187,7 +1187,7 @@ public sealed partial class Ui
             var decks = Arr(S, "decks").Count();
             void DeckSel(string key, int v)
             {
-                ImGui.SetNextItemWidth(120 * _scale);
+                ImGui.SetNextItemWidth(-1);
                 if (ImGui.BeginCombo("##sdrs" + key, $"Deck {v + 1}"))
                 {
                     for (var i = 0; i < decks; i++)
@@ -1202,34 +1202,29 @@ public sealed partial class Ui
             }
             var kind = Str(k, "kind");
             H2(kind, B(k, "ok") ? "fits" : "see checks");
-            foreach (var t in new[] { "Ladder", "Lift" })
+            Label("Kind");
+            for (var t = 0; t < 2; t++)
             {
-                if (OnButton($"{t}##sdrk{t}", kind == t))
-                    Cmd(C("setRiser", ("id", kid), ("kind", t)));
-                Row();
+                var name = t == 0 ? "Ladder" : "Lift";
+                if (t > 0)
+                    Row();
+                if (OnButton($"{name}##sdrk{name}", kind == name))
+                    Cmd(C("setRiser", ("id", kid), ("kind", name)));
             }
-            ImGui.NewLine();
-            ImGui.Text("from"u8);
-            Row();
+            Label("From");
             DeckSel("from", I(k, "from"));
-            Row();
-            ImGui.Text("to"u8);
-            Row();
+            Label("To");
             DeckSel("to", I(k, "to"));
-            ImGui.Text("x"u8);
-            Row();
-            Num("rx" + kid, D(k, "x"), v => Cmd(C("setRiser", ("id", kid), ("x", v))), 0.25, 100 * _scale);
-            Row();
-            ImGui.Text(stacked ? "y" : "z");
-            Row();
-            Num("rz" + kid, D(k, "z"), v => Cmd(C("setRiser", ("id", kid), ("z", v))), 0.25, 100 * _scale);
+            Label("x (m)");
+            Num("rx" + kid, D(k, "x"), v => Cmd(C("setRiser", ("id", kid), ("x", v))), 0.25);
+            Label(stacked ? "y (m)" : "z (m)");
+            Num("rz" + kid, D(k, "z"), v => Cmd(C("setRiser", ("id", kid), ("z", v))), 0.25);
             if (kind == "Lift")
             {
-                foreach (var (key, label) in new[] { ("w", "car across m"), ("l", "car along m") })
+                foreach (var (key, label) in new[] { ("w", "Car across"), ("l", "Car along") })
                 {
-                    ImGui.Text(label);
-                    Row();
-                    ImGui.SetNextItemWidth(90 * _scale);
+                    Label(label);
+                    ImGui.SetNextItemWidth(-1);
                     var cur = I(k, key);
                     if (ImGui.BeginCombo("##sdcar" + key, $"{cur} m"))
                     {
@@ -1634,19 +1629,22 @@ public sealed partial class Ui
         }
         Label("Name");
         TextBox("roomlabel" + rid, Str(r, "label"), v => Cmd(C("setRoom", ("id", rid), ("label", v))), Str(r, "kind"));
-        var half = (ImGui.GetContentRegionAvail().X - 120 * _scale) / 2;
-        foreach (var (a, b, la, lb) in new[] { ("x0", "x1", "x from", "x to"), ("z0", "z1", "z from", "z to") })
+        // From and to on one row under their name (two boxes with their - and + don't fit after the label column).
+        var half = 0f;
+        foreach (var (a, b, la) in new[] { ("x0", "x1", "Across x (m), from and to"), ("z0", "z1", "Along z (m), from and to") })
         {
-            ImGui.Text(la);
-            Row();
+            ImGuiSafe.TextColored(SdLabel, la);
+            half = (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemSpacing.X) / 2;
             Num("r" + a + rid, D(r, a), v => Cmd(C("setRoom", ("id", rid), (a, v))), 0.25, half);
-            Row();
-            ImGui.Text(lb);
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip("From");
             Row();
             Num("r" + b + rid, D(r, b), v => Cmd(C("setRoom", ("id", rid), (b, v))), 0.25, half);
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip("To");
         }
-        Label("Height");
-        Num("rh" + rid, D(r, "height"), v => Cmd(C("setRoom", ("id", rid), ("height", v))), 0.25, half);
+        Label("Height (m)");
+        Num("rh" + rid, D(r, "height"), v => Cmd(C("setRoom", ("id", rid), ("height", v))), 0.25);
         Hint("Drag its top to make it taller (through the decks above). Split cuts it in two parts that stay one room, each sized on its own.");
         Note(Str(r, "kind") == "Hold" ? $"{Fmt(D(r, "area") * D(r, "height"))} m3 of cargo." : B(r, "reached") ? "Reached from a way aboard." : "Not reached from any way aboard yet.");
         if (OnButton("Merge with...##sdmerge", _mergeFrom == rid))
