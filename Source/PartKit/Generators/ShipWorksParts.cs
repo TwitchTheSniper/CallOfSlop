@@ -246,8 +246,8 @@ public sealed class ShipWorksParts : IPartGenerator
             WeaponLook.Add(p, P(sx * 0.62 * r - 0.035, plate - 0.004, -0.04), P(sx * 0.62 * r + 0.035, plate + 0.04, 0.04), WeaponLook.Frame, "dirty steel"); // (tie-down lugs)
         p.Sock("base", P(0, 0, 0), "-y");
         p.Sock("top", P(0, plate, 0), "+y");
-        p.Sock("house", P(0, plate, HouseSocketZ(s)), "+y"); // (a Gunhouse's, behind the trunnion's base plate)
         p.Sock("under", P(0, Py.Round(-neck, 4), 0), "-y");
+        p.Sock("house", P(0, plate, HouseSocketZ(s)), "+y"); // (a Gunhouse's, behind the trunnion's base plate: after "under", so the floor's older socket numbers in saves and blueprints keep their places)
         p.Set(("worksPiece", Kw(("kind", "trunk"))), ("collider", "boxes"));
         return p.Stats(FloorMass[s], FloorHealth[s], 20);
     }
@@ -352,7 +352,7 @@ public sealed class ShipWorksParts : IPartGenerator
         WeaponLook.Add(p, P(hs - 0.13, 0.036, 0.12), P(hs - 0.004, 0.1, 0.2), WeaponLook.Frame, "dirty steel"); // (the elevation motor's box at the back)
         WeaponLook.StatusPip(p, P(-(pedIn + pedOut) / 2, hp - 0.12, 0.16), 2, 1, WeaponLook.PipReady, 0.026);
         // (the moving side: the yoke under and round the guns, the pins through the pedestals, the elevation arc behind)
-        WeaponLook.Add(p, P(-armIn, seat - 0.034, -0.3), P(armIn, seat - 0.004, 0.3), CradleTone, "dirty steel", side: "leaf"); // (the tray, 4 mm under the guns)
+        WeaponLook.Add(p, P(-armIn, seat - 0.034, MantletZ0 - 0.004), P(armIn, seat - 0.004, 0.3), CradleTone, "dirty steel", side: "leaf"); // (the tray, 4 mm under the guns, its chin running forward 4 mm into the mantlet so the shield sits on it)
         foreach (var sx in new[] { -1, 1 })
         {
             WeaponLook.Add(p, P(sx * armIn, seat - 0.034, -0.12), P(sx * armOut, hp + 0.12, 0.12), CradleTone, "dirty steel", side: "leaf"); // (an arm)
@@ -393,10 +393,10 @@ public sealed class ShipWorksParts : IPartGenerator
     // The mantlet (weapon looks step 3, Neon's styling): an armoured shield across the guns' front, on the trunnion's leaf so it
     // elevates with them. Its back face sits 2 cm ahead of a gun's body (an Autocannon's 0.35 m), and it sweeps clear of the
     // pedestals (they stand within 0.16 m of the axis fore and aft). MantletZ: its back and front; MantletUp/Down: over and under the axis.
-    public const double MantletZ0 = -0.37, MantletZ1 = -0.5, MantletUp = 0.19, MantletDown = 0.17;
+    public const double MantletZ0 = -0.5, MantletZ1 = -0.64, MantletUp = 0.19, MantletDown = 0.17; // (its face 2 cm ahead of the gunhouse cheeks' front edge)
 
     /// <summary>The mantlet's half width for a trunnion carrying <paramref name="n"/> guns.</summary>
-    public static double MantletHalf(int n) => n * GunHalf + 0.14;
+    public static double MantletHalf(int n) => n * GunHalf; // (as wide as the guns, so the gunhouse's roof slot is no wider than the guns need)
 
     /// <summary>
     /// The mantlet's look boxes on a Gun Trunnion's leaf (they turn with it: ConstructRender's leafMoves): a slab with a sloped brow
@@ -412,12 +412,13 @@ public sealed class ShipWorksParts : IPartGenerator
         for (var k = 0; k < n; k++)
         {
             var gx = -(n - 1) * GunHalf + k * 2 * GunHalf;
-            WeaponLook.Cyl(p, 2, P(gx, hp, 0), 0.11, MantletZ0 + 0.015, MantletZ1 - 0.1, WeaponLook.Gunmetal, "dirty steel", inner: 0.8, segments: 16, sign: -1, side: "leaf"); // (the barrel's armoured sleeve)
+            WeaponLook.Cyl(p, 2, P(gx, hp, 0), 0.13, MantletZ0 + 0.015, MantletZ1 - 0.05, WeaponLook.Gunmetal, "dirty steel", inner: 0.66, segments: 16, sign: -1, side: "leaf"); // (the barrel's armoured sleeve)
         }
-        var sx = n == 1 ? 0.19 : 0.0; // (the slit: beside a single gun's sleeve, or between a pair's)
-        var sy = n == 1 ? hp + 0.02 : hp + 0.1;
+        if (n < 2)
+            return; // (a single gun's mantlet is all sleeve: its sight is the gunhouse's)
+        var (sx, sy) = (0.0, hp + 0.1); // (the optic slit, between the pair's sleeves)
         WeaponLook.Add(p, P(sx - 0.05, sy - 0.02, MantletZ1 - 0.004), P(sx + 0.05, sy + 0.02, MantletZ1 + 0.01), WeaponLook.Soot, "soot", side: "leaf"); // (the optic slit's dark backing)
-        var lens = Box(P(sx - 0.042, sy - 0.013, MantletZ1 - 0.012), P(sx + 0.042, sy + 0.013, MantletZ1 - 0.002), WeaponLook.Optic, detail: true, glass: true)!;
+        var lens = Box(P(sx - 0.042, sy - 0.013, MantletZ1 - 0.016), P(sx + 0.042, sy + 0.013, MantletZ1 - 0.002), WeaponLook.Optic, detail: true, glass: true)!;
         lens["finish"] = "glass";
         lens["paintable"] = false;
         lens["side"] = "leaf";
@@ -445,7 +446,7 @@ public sealed class ShipWorksParts : IPartGenerator
         var pedOut = n * GunHalf + 0.165;
         var wi = pedOut + HouseWallGap; // (the inside of a side wall)
         var wo = wi + HouseWall;
-        var slot = MantletHalf(n) + 0.03; // (the slot's half width: the mantlet's and 3 cm)
+        var slot = MantletHalf(n) + 0.03; // (the slot's half width: the mantlet's (the guns') and 3 cm, so the roof covers all but what lifts through it)
         var roof = hp + RoofOver[s];
         var back = HouseBack[s];
         var zs = HouseSocketZ(s);
@@ -474,7 +475,7 @@ public sealed class ShipWorksParts : IPartGenerator
         }
         Wall(-wo, 0.004, back - HouseWall, wo, roof, back);
         Wall(-slot + 0.003, roof - HouseWall, SlotBack, slot - 0.003, roof, back - HouseWall - 0.003);
-        Wall(-slot + 0.003, 0.004, HouseFront + 0.02, slot - 0.003, 0.22, HouseFront + 0.06); // (the low front plate under the mantlet's lowest sweep, 0.245 m at -10 deg)
+        Wall(-slot + 0.003, 0.004, HouseFront + 0.02, slot - 0.003, 0.19, HouseFront + 0.06); // (the low front plate under the mantlet's lowest sweep, 0.22 m at -10 deg)
         // (the look: seam ribs along the roof's edges, lift lugs at its corners, a roof hatch, a vent grating in the bustle's back, a status pip)
         foreach (var sx in new[] { -1, 1 })
         {
@@ -482,7 +483,7 @@ public sealed class ShipWorksParts : IPartGenerator
             foreach (var z in new[] { HouseFront + 0.16, back - 0.08 })
                 WeaponLook.Add(p, P(sx * (wo - 0.035), roof - 0.004, z - 0.02), P(sx * (wo - 0.005), roof + 0.04, z + 0.02), WeaponLook.Frame, "dirty steel"); // (a lift lug)
         }
-        var (hatchX, hatchZ, hatchR) = (0.45 * slot, (SlotBack + back) / 2 + 0.03, 0.12 + 0.04 * s); // (on the roof behind the slot, right of the middle)
+        var (hatchX, hatchZ, hatchR) = (0.5 * wi, (SlotBack + back) / 2 + 0.03, 0.12 + 0.04 * s); // (on the roof behind the slot, right of the middle, clear of the sight head on the left)
         Up(p, hatchX, hatchZ, hatchR, roof - 0.004, roof + 0.03, WeaponLook.Frame, "dirty steel", segments: 16); // (the roof hatch)
         WeaponLook.Add(p, P(hatchX - 0.06, roof + 0.026, hatchZ - 0.01), P(hatchX + 0.06, roof + 0.05, hatchZ + 0.01), WeaponLook.Machined, "steel"); // (its handle)
         WeaponLook.LouverBank(p, P(0, roof * 0.55, back), 2, 1, Math.Min(0.5, wo), roof * 0.4, depth: 0.05, slats: 5);
