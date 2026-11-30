@@ -49,12 +49,15 @@ public static partial class DesignParts
                     hulls.Add(hl);
             }
             var lay = DesignScene.GlassOnce(d, r);
+            // (a big bridge glazed all round has many panes: past 12, two hulls a pane across, so the glass doesn't take the design's
+            // MaxHulls from the rooms' shells, which lose theirs first)
+            var step = lay.Panes.Count > 12 ? 8 : 4;
             foreach (var p in lay.Panes)
             {
                 var s = p.Grid.Length - 1;
-                for (var i = 0; i < s; i += 4)
+                for (var i = 0; i < s; i += step)
                     for (var j = 0; j < s; j += 4)
-                        Thin(p.Grid, i, Math.Min(s, i + 4), j, Math.Min(s, j + 4));
+                        Thin(p.Grid, i, Math.Min(s, i + step), j, Math.Min(s, j + 4));
                 if (hullOf == 0)
                     hullOf = p.Hull;
             }

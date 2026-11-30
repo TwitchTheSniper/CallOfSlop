@@ -277,6 +277,7 @@ public static partial class DesignScene
                         if (inT is { } it2)
                         {
                             gs[i, j] = At(s, u, -sgn * it2);
+                            far = Math.Max(far, it2); // (the wall's opening reaches back to it too: its ceiling opens there)
                             hulls[i, j] = hl;
                             continue;
                         }
@@ -548,7 +549,7 @@ public static partial class DesignScene
         var k = new StringBuilder();
         foreach (var r in d.Rooms)
             if (r.Glass.Walls && GlassOnce(d, r).Panes.Any(p => p.Hull == h.Id) || r.Glass.Canopy && CanopyOnce(d, r).Hull == h.Id)
-                k.Append("^g").Append(r.Id).Append(':').Append(string.Join(',', d.Box(r).Select(v => v.ToString("R")))).Append(':').Append(r.Glass.Key);
+                k.Append("^g").Append(r.Id).Append(':').Append(string.Join(',', d.Box(r).Select(v => v.ToString("R")))).Append(':').Append(r.Glass.Key).Append(r.ToHull ? ":h" : ""); // (out to the hull: no sleeve, so a tighter cut)
         return k.ToString();
     }
 
