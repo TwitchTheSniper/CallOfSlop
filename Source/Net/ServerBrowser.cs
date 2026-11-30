@@ -886,7 +886,10 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 515: a design room's glass walls and canopy (DesignRoomGlass.cs, DesignRoomCanopy.cs, DesignParts.RoomGlass.cs) are an element of
     //      their own and the wraparound windows went (482), so a design holding either builds different elements on an older peer; no
     //      message changed.
-    public const ushort ProtocolVersion = 515;
+    // 516: the shell service network's pieces and cables (phase B2, ShipNetworkState.cs, DesignService.cs): CBodyKind.Network (u16 body,
+    //      u8 n, a cut-bits byte an edge of the design's network); a design body gains its "service" element (the network's runs and
+    //      cables) and the Service furnishings, so its elements differ from 515's.
+    public const ushort ProtocolVersion = 516;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

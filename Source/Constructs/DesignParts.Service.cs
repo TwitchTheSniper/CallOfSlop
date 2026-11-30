@@ -14,6 +14,12 @@ public static partial class DesignParts
 {
     public const float ServiceKgPerM = 12f; // the runs' mass a metre (ducts, brackets, cables)
 
+    /// <summary>A design part F does nothing else on (a floor, a wall, the skin, a plain piece): F there near a cut cable splices it
+    /// (Game/GameServiceNetwork.cs), never in place of a door, seat, switch, lift or store.</summary>
+    public static bool PlainForSplice(ConstructPartDef d) =>
+        IsDesign(d) && d.Role is PartRole.Frame or PartRole.Panel && d.Logic == CLogic.None && !KeepsUse(d)
+        && ElementOf(d) is { Fn.Length: 0, Kind: "floor" or "band" or "join" or "piece" or "service" };
+
     private static IEnumerable<int> AddService(Steps st)
     {
         var (d, els) = (st.D, st.Els);

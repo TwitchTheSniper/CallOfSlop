@@ -66,6 +66,7 @@ public sealed partial class Game
                     b.AirCount++; // (its crew, and its prisoners: surrendered members held aboard)
         }
         ShipRoomsTick();
+        NetCablesTick(); // (the service cables' alarms and splices: GameServiceNetwork.cs)
         var creative = SandboxInfiniteParts;
         for (var k = 0; k < bodies.Count; k++)
         {
