@@ -48,7 +48,7 @@ public static partial class DesignParts
                 var e = new Element { Id = sets.Count > 1 ? $"p{pi}.{k}" : $"p{pi}", Kind = "piece", Name = p.Kind, Mesh = new LookBuilder(), Glass = glass };
                 for (var tr = 0; tr < m.Tris; tr++)
                     if (!InLeaf(m, tr))
-                        e.Mesh.AddTri(m, tr, Vector3.One, new Vector3(float.NaN), m.IsGlow(tr));
+                        e.Mesh.AddTri(m, tr, Vector3.One, new Vector3(float.NaN), m.IsGlow(tr), anim: m.AnimOf(tr), zup: d.Stacked); // (its moving runs: DesignAnim)
                 e.Area = e.Mesh.Area;
                 e.Kg = e.Area * (glass ? GlassKgPerM2 : PieceKgPerM2);
                 HullOf(e, Unleaved(m));
@@ -120,6 +120,15 @@ public static partial class DesignParts
         k.Piece(DesignSeats.Kind, Seat);
         k.Piece("Life support unit", (in PieceAt a) => a.E.Fn = "air"); // (pressurised rooms: the designer's unit is the game's Life Support Unit, and its tanks Oxygen Tanks)
         k.Piece("Oxygen tanks", (in PieceAt a) => a.E.Fn = "airtank");
+        foreach (var f in DesignFurnishings.All)
+            if (DesignFurnishings.Oxygen(f.Name) > 0)
+                k.Piece(f.Name, (in PieceAt a) => (a.E.Fn, a.E.Oxygen) = ("garden", (float)(DesignFurnishings.Oxygen(a.P.Kind) * a.P.Size * a.P.Size))); // (its plants make oxygen: ShipAir.cs)
+        k.Fn("garden", e =>
+        {
+            var d = AirStart("Life Support Unit");
+            (d.Air, d.AirHolds, d.AirMakes) = (AirPart.Garden, 0, e.Oxygen * ShipAir.PerPersonMinute);
+            return d;
+        });
         k.Fn("air", _ => AirStart("Life Support Unit"));
         k.Fn("airtank", _ => AirStart("Oxygen Tank"));
         k.Piece("Suit locker", (in PieceAt a) => a.E.Fn = "suits"); // (a locker of space suits: F puts one on, filled from the ship's air)

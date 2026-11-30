@@ -139,7 +139,7 @@ public sealed partial class ModuleSocketParts
         // The keying notch: a dark block on the -x -z side (a keyed socket takes its module with the notches together).
         var k = c - (r - 0.27) * Math.Sqrt(0.5);
         p.Add(Mid(Box([k - 0.05, face - 0.01, k - 0.05], [k + 0.05, face + 0.006, k + 0.05], LugC, detail: true)));
-        p.Add(Box([c - 0.03, top - 0.012, c - 0.03], [c + 0.03, top, c + 0.03], hidden: true)); // (the socket's solid face; never drawn: small, as it stands in an Opening's hole)
+        p.Add(Mid(Box([c - 0.03, top - 0.012, c - 0.03], [c + 0.03, top, c + 0.03], hidden: true))); // (the socket's solid face; never drawn: small, as it stands in an Opening's hole; a middle box, so what passes back through the hole isn't placed into it: ConstructBuild.Blocked)
         p.Sock("module", [c, top, c], "+y", kind: "module");
     }
 
@@ -191,7 +191,7 @@ public sealed partial class ModuleSocketParts
         // The keying notch on the ledge, matching the plate's (-x -z).
         var k = c - (r - 0.03) * Math.Sqrt(0.5);
         p.Add(Box([k - 0.018, y1 - 0.02, k - 0.018], [k + 0.018, y1 + 0.004, k + 0.018], LugC, detail: true));
-        p.Add(Box([c - 0.03, Back, c - 0.03], [c + 0.03, Back + 0.012, c + 0.03], hidden: true)); // (the socket's solid face: small, as it stands in an Opening's hole)
+        p.Add(Mid(Box([c - 0.03, Back, c - 0.03], [c + 0.03, Back + 0.012, c + 0.03], hidden: true))); // (the socket's solid face: small, as it stands in an Opening's hole; a middle box, so a turret's trunk or an engine's train passes it: ConstructBuild.Blocked)
         p.Sock("module", [c, Back, c], "-y", kind: "module");
         for (var i = 0; i < d; i++)
             for (var j = 0; j < d; j++)

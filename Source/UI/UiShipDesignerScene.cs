@@ -337,6 +337,11 @@ public sealed partial class Ui
             var pg = Get(p, "glow"); // (a light bar's strip: unlit, so it reads as a lamp)
             if (Found(pg) && Get(pg, "p").GetArrayLength() > 0)
                 Add(GeoOf(pg), new Mat(Alpha: Inside ? 0.35f : 1, Transparent: Inside, DepthWrite: !Inside, Unlit: true), new DesignPick("piece", I(p, "id")), true, default, true);
+            foreach (var a in Arr(p, "anim")) // (its moving runs: leaves, water, bubbles, drips, moved by the shader as the page's: DesignAnim)
+            {
+                var o = Add(GeoOf(Get(a, "mesh")), mat, new DesignPick("piece", I(p, "id")), true, default, true);
+                (o.Anim, o.AnimZup) = (I(a, "kind"), Stacked);
+            }
         }
         if (plan)
             DrawRooms(planRooms);

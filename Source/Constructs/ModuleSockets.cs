@@ -364,6 +364,13 @@ public static class ModuleSockets
             return ModTag.Missile;
         if (d.Role == PartRole.Gun)
             return ModTag.Turret;
+        // a turret's own pieces (weapon assemblies, phase 1): the Turret Ring (a joint that is a works mount) and the works a gun
+        // needs under it count towards Turret, so a ring and its loaders never outweigh the gun into a Utility module that a turret
+        // socket refuses (a Hull Mount has no joint: it stays structure)
+        if (d.WorksKind == WorksKind.Mount && d.HasJoint || d.WorksKind is WorksKind.Loader or WorksKind.Lasergen)
+            return ModTag.Turret;
+        if (d.WorksKind == WorksKind.Hoist)
+            return ModTag.Missile;
         if (d.IsGatherer || d.Scoop != null)
             return ModTag.Harvest;
         if (d.Role == PartRole.Battery || d.CapacitorKJ > 0)

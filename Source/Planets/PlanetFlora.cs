@@ -29,7 +29,7 @@ public sealed class PlanetFlora
     {
         FoliageType.Grass or FoliageType.Heather or FoliageType.Scree => 0,
         FoliageType.Shrub or FoliageType.Bracken or FoliageType.Reed or FoliageType.Bush => 1,
-        FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Boulder => 2,
+        FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Palm or FoliageType.Boulder => 2,
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => MonolithLayer,
         _ => -1,
     };
@@ -41,6 +41,7 @@ public sealed class PlanetFlora
     public static float StemShare(FoliageType t) => t switch
     {
         FoliageType.ScotsPine => 0.86f,
+        FoliageType.Palm => 0.92f,
         FoliageType.Spruce or FoliageType.Pine => 0.55f,
         FoliageType.Birch => 0.7f,
         _ => 0.66f,

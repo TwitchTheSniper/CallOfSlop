@@ -35,7 +35,7 @@ public sealed partial class Ui
     {
         if (PauseOpen || MenuOpen || CommandOpen || !game.SandboxOn || game.Local is not { Alive: true, InShell: true } me)
             return;
-        var dl = ImGui.GetForegroundDrawList();
+        var dl = ImGui.GetBackgroundDrawList(); // (under every window: an open panel covers the HUD, not the other way round)
         var s = _scale;
         var now = Brutal.GlfwApi.Glfw.Time;
         var worn = ShellWear.Current.WornPct;

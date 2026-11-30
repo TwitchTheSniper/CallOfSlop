@@ -15,7 +15,7 @@ namespace CallOfSlop;
 public static class FoliageMeshes
 {
     public const int FloatsPerVertex = 8;
-    public const int TypeCount = 23;
+    public const int TypeCount = 24;
 
     /// <summary>A range of the shared index buffer.</summary>
     public readonly record struct Range(int FirstIndex, int IndexCount);
@@ -201,6 +201,19 @@ public static class FoliageMeshes
                 }
                 break;
 
+            case FoliageType.Palm:
+                // A crown for a palm 1 unit tall at the top of its long bare stem (the stem reaches 0.9): long fronds arching
+                // out and drooping, every other one held higher, round a small knot (near: 10 fronds, far: 5).
+                {
+                    var palmFronds = lod == 0 ? 10 : 5;
+                    var top = new Vector3(0, 0.9f, 0);
+                    for (var k = 0; k < palmFronds; k++)
+                        Frond(k * MathF.Tau / palmFronds + 0.3f * (k % 2), 0.34f + 0.04f * (k % 3), lod == 0 ? 0.075f : 0.1f, k % 2 == 0 ? -0.11f : -0.03f, top);
+                    if (lod == 0)
+                        Blob(top + new Vector3(0, 0.01f, 0), new Vector3(0.035f, 0.03f, 0.035f), 0, 113, 0.2f, 0.6f, 0.7f);
+                }
+                break;
+
             case FoliageType.Heather:
                 // A spray of short woody stems fanning out of one root, about 0.6 m across and 0.35 m high, widest at the
                 // flowering tips (near: 11 sprigs, far: 4). Sean (2026-11-23) read the old solid cushions as rocks.
@@ -372,12 +385,12 @@ public static class FoliageMeshes
     }
 
     /// <summary>A frond: a leaf-shaped strip arching out from the root at <paramref name="angle"/>.</summary>
-    private static void Frond(float angle, float length, float width, float rise)
+    private static void Frond(float angle, float length, float width, float rise, Vector3 origin = default)
     {
         var dir = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
         var side = new Vector3(-dir.Z, 0, dir.X);
         // Root, two points along the arch, tip; the leaf is widest in the middle.
-        Vector3 P(float t) => dir * (length * t) + new Vector3(0, rise * (1 - (1 - t) * (1 - t)) - 0.25f * rise * t * t, 0);
+        Vector3 P(float t) => origin + dir * (length * t) + new Vector3(0, rise * (1 - (1 - t) * (1 - t)) - 0.25f * rise * t * t, 0);
         var n = Vector3.UnitY + dir * 0.3f;
         var root = Vert(P(0), n, 0f, 0.6f);
         var l1 = Vert(P(0.35f) - side * width * 0.5f, n, 0.4f, 0.85f);

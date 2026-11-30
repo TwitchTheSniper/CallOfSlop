@@ -346,6 +346,7 @@ public sealed unsafe partial class FoliageRenderer
         FoliageType.Shrub => (0.12f, 0.5f),
         FoliageType.Bush => (0.035f, 0.35f),
         FoliageType.Tree or FoliageType.Birch => (0.012f, 0.3f),
+        FoliageType.Palm => (0.02f, 0.4f),
         FoliageType.Reed => (0.15f, 0.6f),
         FoliageType.Bracken => (0.08f, 0.5f),
         FoliageType.Heather => (0.03f, 0.45f),

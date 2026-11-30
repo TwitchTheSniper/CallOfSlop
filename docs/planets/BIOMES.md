@@ -59,7 +59,7 @@ ground colour blends and the plants mix. Where none holds the world's own surfac
 | --- | --- | --- | --- |
 | Ground cover | grass, heather, scree | 0.9 m | grass 22 / 38 / 60 m, heather and scree 45 / 70 / 110 m |
 | Brush | shrub (fern), bracken, reed, bush | 1.8 m | 45 to 150 m |
-| Trees and rocks | tree (oak-like), birch, pine, spruce, scotspine, boulder | 4.5 m | trees 280 / 400 / 600 m (far trees beyond), boulders 0.6 of that |
+| Trees and rocks | tree (oak-like), birch, pine, spruce, scotspine, palm, boulder | 4.5 m | trees 280 / 400 / 600 m (far trees beyond), boulders 0.6 of that |
 | Monoliths | pillar, arch, needle, tor | 40 m | 1500 / 2200 / 3000 m, and at Off as at Low |
 
 Each layer has a lattice of sample points on the six faces' grids, each jittered by its own hash. A point takes a plant from
@@ -87,6 +87,19 @@ small pine) holds 200 to 1100 m, its pines from 220 m. Between 200 and 450 m the
 giants gather in groves: oaks of 30 to 48 m on the glen floors (under 220 m), spruces of 36 to 56 m in the pinewood.
 Rocks: the heather is drawn as sprays of woody sprigs (the old solid cushions read as rocks), half as thick; boulders are
 fewer and mostly small; the moors and fells and the meadows hold monoliths.
+
+## Tangle's jungle
+
+Karl (2026-11-29): a jungle world, Tangle (`TANGLE_BIOMES` in make_worlds.py), 22 to 31 degrees from pole to equator,
+designed with Neon (second-opinion pack 19, Karl preferred its layout). The green is broken into readable tiers rather than
+one rainforest: coastal swamp (palms, reeds) in wet ground under 30 m, lowland jungle under 340 m (emergents and gold
+flowering crowns over a closed canopy, palms, fern floor), highland jungle 300 to 720 m (umbrella-crowned giants, red
+flowering crowns), karst towers from 120 to 1000 m dense enough to be a labyrinth (pillars and needles in 600 m patches),
+cloud forest over 650 m, open savanna where it is dry (sightlines, bases) and dry scrub with scree between. No biome takes
+a temperature range: bands left the poles bare. **Palm** (a `FoliageType` of its own, 2026-11-29) is a bare stem to 0.92
+of its height with ten arching fronds. Its plant cells cost more than Caledon's (about 22 to 39 ms a tree cell on the cloud
+box, on the workers). Beyond the trees' reach (2.5 km at High) a slope is only its ground colour, and the haze is thick, so
+far mountains read grey.
 
 ## Monoliths
 

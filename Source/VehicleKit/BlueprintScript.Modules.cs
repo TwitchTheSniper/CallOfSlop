@@ -13,13 +13,16 @@ public partial class BlueprintScript
     /// <summary>
     /// A Module Socket W x L on <paramref name="on"/>'s <paramref name="socket"/>, by its own back socket <paramref name="by"/>
     /// (b00.00: the first cell's corner; back.0.0: the first cell's middle), with its kind, style, well depth, room above and keying.
+    /// <paramref name="round"/> lays a Round Module Socket of diameter W (W = L), the turret and engine-train socket.
     /// </summary>
     public VPart Socket(VPart on, string socket, int w, int l, ModKind kind = ModKind.Generic, ModStyle style = ModStyle.Proud, float depth = 0, float above = 0,
-        bool keyed = false, string by = "b00.00", int? spin = null)
+        bool keyed = false, string by = "b00.00", int? spin = null, bool round = false)
     {
         if (!ModuleSocketTable.ValidSize(w, l) || w > l)
             throw new VehicleKitException($"a module socket is W x L in whole metres, W <= L: not {w} x {l}");
-        var p = Onto(on, socket, $"Module Socket {ModuleSocketTable.SizeText(w, l)}", by, spin);
+        if (round && w != l)
+            throw new VehicleKitException($"a round module socket is one diameter: not {w} x {l}");
+        var p = Onto(on, socket, round ? $"Round Module Socket {w} m" : $"Module Socket {ModuleSocketTable.SizeText(w, l)}", by, spin);
         var set = new List<(string, object)>();
         if (kind != ModKind.Generic)
             set.Add((ConstructConfig.KeyName(CfgKey.ModKind), (int)kind));
@@ -33,12 +36,14 @@ public partial class BlueprintScript
             set.Add((ConstructConfig.KeyName(CfgKey.ModKeyed), 1));
         if (set.Count > 0)
             Config(p, [.. set]);
-        if (style != ModStyle.Proud)
+        // Opening (ModStyle.Through) seats its plug on the plate's face like Proud (Seat 0) and only reaches back through the hull, so
+        // the kit's Onto places a module on it; Flush and Well seat the plug down in the well, which Onto can't place yet
+        if (style is ModStyle.Flush or ModStyle.Opening)
             (_dugSockets ??= []).Add(p);
         return p;
     }
 
-    private HashSet<VPart>? _dugSockets; // (sockets laid in a dug style: their module seats at the well's floor, which the kit's Onto can't place yet)
+    private HashSet<VPart>? _dugSockets; // (sockets laid Flush or Well: their module seats at the well's floor, which the kit's Onto can't place yet)
 
     /// <summary>
     /// The module design <paramref name="name"/> (a blueprint with a <c>"module"</c> block) built onto plate <paramref name="plate"/>:
@@ -53,7 +58,7 @@ public partial class BlueprintScript
         if (plate.Def.ModPart != ModPart.Socket || plate.Def.ModW != mb.W || plate.Def.ModL != mb.L || plate.Def.ModRound != mb.Round || plate.Def.ModCells != mb.Cells)
             throw new VehicleKitException($"the {name} is {ModuleSocketTable.SizeText(mb.W, mb.L, mb.Round)}{(mb.Cells ? " cell" : "")}: it goes on a Module Socket of that size, not a {plate.Def.Name}");
         if (_dugSockets?.Contains(plate) == true)
-            throw new VehicleKitException($"the {name}'s socket is dug (Flush, Well or Opening): a generator builds modules onto Proud sockets only, for now");
+            throw new VehicleKitException($"the {name}'s socket is dug (Flush or Well): a generator builds modules onto Proud and Opening sockets only, for now");
         if (bp.Uses.Count > 0 || bp.StepWeld.Any(x => x != null) || bp.StepAt.Any(x => x != null))
             throw new VehicleKitException($"the {name} has welds, placed steps or uses: a generator can't build it onto a socket yet");
         var made = new VPart[bp.Steps.Count];
