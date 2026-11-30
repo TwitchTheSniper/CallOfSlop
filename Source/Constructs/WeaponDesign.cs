@@ -23,7 +23,7 @@ public sealed class WeaponDesign
     public static readonly string[] Guns = ["Autocannon", "Cannon", "AA Gun", "Mounted MG"];
 
     /// <summary>The longest name a design may have (it names its blueprint, PlayerBlueprints.NameRefusal).</summary>
-    public const int MaxName = 40;
+    public const int MaxName = PlayerBlueprints.MaxName;
 
     public string Name = "My Turret";
     public char Size = 'S'; // 'S' or 'M'
@@ -59,14 +59,14 @@ public sealed class WeaponDesign
             return $"a Turret Ring {Size} takes 1 to {most} trunk segments: more reach under the ring's base, past its Ammo in's coupling";
         if (Ready && Size != 'M')
             return "a ready magazine goes on a Turret Trunk M (size M)";
-        if (Name.Trim().Length == 0)
-            return "give it a name";
-        if (Name.Length > MaxName)
-            return $"its name is longer than {MaxName} letters";
-        if (Name.Any(ch => ch < ' ' || ch > '~' || ch is '"' or '\\'))
-            return "its name takes plain letters, digits and spaces";
+        if (PlayerBlueprints.NameRefusal(Name) is { } bad) // (the host keeps its blueprint under this name)
+            return $"its name: {bad}";
         return null;
     }
+
+    /// <summary>Why a player's design may not be kept or sent under its name (null: it may): <see cref="Refusal"/>, or a shipped blueprint's name, which a station would build instead of the design (ConstructStation.Start looks there first).</summary>
+    public string? SendRefusal() =>
+        Refusal() ?? (ConstructBuild.FindBlueprint(Name) != null ? $"a shipped blueprint is named {Name}: give the design a name of its own" : null);
 
     /// <summary>What it is, for its blueprint's description (the shipped ones keep their own words: <see cref="Shipped"/>).</summary>
     public string About()

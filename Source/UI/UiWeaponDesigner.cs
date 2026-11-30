@@ -24,6 +24,13 @@ public sealed partial class Ui
     private int _wdCount = 1;
     private List<WeaponDesign>? _wdKept;
     private string _wdSaid = "";
+    private string? _wdSendWhy, _wdSendWhyFor; // (the name's send refusal, asked again only when the name changes)
+
+    private string? WdSendWhy()
+    {
+        _wdSendWhyFor = _wd.Name;
+        return _wdSendWhy = _wd.SendRefusal();
+    }
 
     /// <summary>How many of a design one send may ask for.</summary>
     public const int WeaponSendMost = 20;
@@ -212,7 +219,7 @@ public sealed partial class Ui
         ImGui.Separator();
         if (ImGui.Button("Keep in my designs"u8))
         {
-            if (_wd.Refusal() is { } why)
+            if (_wd.SendRefusal() is { } why)
                 _wdSaid = $"Not kept: {why}.";
             else
             {
@@ -224,17 +231,21 @@ public sealed partial class Ui
         ImGui.InputInt("How many##wdcount"u8, ref _wdCount, 1, 5);
         _wdCount = Math.Clamp(_wdCount, 1, WeaponSendMost);
         ImGui.SameLine();
-        if (!r.Ok)
+        var sendWhy = !r.Ok ? null : _wdSendWhyFor == _wd.Name ? _wdSendWhy : WdSendWhy();
+        var canSend = r.Ok && sendWhy == null;
+        if (!canSend)
             ImGui.BeginDisabled();
         if (PrimaryButton("Send to works"u8))
         {
             WeaponDesignerSendAsk = (_wd.Name, _wd.Text(r.Depth), _wdCount);
             _wdSaid = "";
         }
-        if (!r.Ok)
+        if (!canSend)
             ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip("Its blueprint goes to the nearest free, powered Building Station that takes it, which builds it as many times as asked; the blueprint is kept among yours on the host."u8);
+        if (sendWhy != null)
+            ImGuiSafe.TextColoredWrapped(ThWarn, $"Not sent: {sendWhy}.");
         if (_wdSaid.Length > 0)
             ImGuiSafe.TextColoredWrapped(ThDim, _wdSaid);
     }
