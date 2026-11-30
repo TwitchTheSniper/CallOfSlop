@@ -101,6 +101,9 @@ public static partial class DesignNetwork
     internal static double Dist(double[] a, double[] b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
     internal static double[] Lerp(double[] a, double[] b, double t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
+    /// <summary>A clamp that never throws: a range with its ends crossed (a room or a bay narrower than its margins) gives its middle.</summary>
+    internal static double SafeClamp(double v, double lo, double hi) => lo > hi ? (lo + hi) * 0.5 : Math.Clamp(v, lo, hi);
+
     /// <summary>Where on segment a..b (0 to 1) is nearest p.</summary>
     internal static double Closest(double[] a, double[] b, double[] p)
     {
@@ -275,14 +278,25 @@ public static partial class DesignNetwork
             if (d.Rooms[ri].Deck == decks[0])
                 (vmin, vmax) = (Math.Min(vmin, f.BoxOf(ri)[2]), Math.Max(vmax, f.BoxOf(ri)[3]));
         // The keel crawlway, where the double bottom is 1.1 m deep or more over 4 m; else an underfloor duct through the floors' holes.
-        Run? keel = null, under = null;
+        // Each span is a run of its own (a keel broken by a shallow stretch, a duct fore and aft of the keel).
+        var keels = new List<Run>();
+        var unders = new List<Run>();
         if (vmin < vmax)
         {
             double Clear(double z) => lo.Floor - f.Profile(z).Bottom;
             foreach (var (a, b) in Spans(vmin, vmax, 0.25, 4, z => Clear(z) >= 1.095 && f.Half(z, lo.Floor - 0.75) >= 0.45))
-                runs.Add(keel ??= new Run(NetEdgeClass.KeelCrawlway, 0, lo.Floor - 0.75, a, b, 0.9f, 0.8f, true, true, "keel"));
-            foreach (var (a, b) in Spans(vmin, vmax, 0.25, 2, z => (keel == null || z < keel.V0 - 0.5 || z > keel.V1 + 0.5) && Clear(z) >= 0.45 && f.Half(z, lo.Floor - 0.25) >= 0.2))
-                runs.Add(under ??= new Run(NetEdgeClass.DoubleBottom, 0, lo.Floor - 0.25, a, b, 0.35f, 0.35f, false, false, "underfloor"));
+                keels.Add(new Run(NetEdgeClass.KeelCrawlway, 0, lo.Floor - 0.75, a, b, 0.9f, 0.8f, true, true, "keel"));
+            bool ByKeel(double z)
+            {
+                foreach (var k in keels)
+                    if (z >= k.V0 - 0.5 && z <= k.V1 + 0.5)
+                        return true;
+                return false;
+            }
+            foreach (var (a, b) in Spans(vmin, vmax, 0.25, 2, z => !ByKeel(z) && Clear(z) >= 0.45 && f.Half(z, lo.Floor - 0.25) >= 0.2))
+                unders.Add(new Run(NetEdgeClass.DoubleBottom, 0, lo.Floor - 0.25, a, b, 0.35f, 0.35f, false, false, "underfloor"));
+            runs.AddRange(keels);
+            runs.AddRange(unders);
         }
         // Side galleries: outboard of the lowest deck's rooms where they stop 0.35 m or more short of the skin (on 0.28 m once started);
         // on a deck above, only a wide wedge (0.9 m) makes one, as the hull flares there (so a frigate keeps under 128 nodes).
@@ -344,9 +358,8 @@ public static partial class DesignNetwork
                 Close();
             }
         }
-        // Double bottom cross-runs: the keel (or the underfloor duct) to each lowest-deck gallery at the bulkhead frames, 6 m apart or more, 9 m at most.
-        var spine = keel ?? under;
-        if (spine != null)
+        // Double bottom cross-runs: each keel and underfloor duct span to each lowest-deck gallery at the bulkhead frames, 6 m apart or more, 9 m at most.
+        foreach (var spine in keels.Concat(unders)) // (every span: a duct fore or aft of the keel is reached from the galleries too)
             foreach (var (gr, gd) in galleries)
             {
                 if (gd != decks[0])
@@ -467,7 +480,7 @@ public static partial class DesignNetwork
                 at.Add(((r.X0 + r.X1) / 2, (r.Z0 + r.Z1) / 2, any0, any1));
             else if (r.Kind is "Engineering" or "Reactor" && !d.Stacked)
             {
-                var x = Math.Clamp(0, r.X0 + 0.3, r.X1 - 0.3);
+                var x = SafeClamp(0, r.X0 + 0.3, r.X1 - 0.3);
                 at.Add((x, r.Z0 + 0.3, any0, any1));
                 if (runs.Any(k => k.Cls == NetEdgeClass.DorsalDuct && k.V0 <= r.Z1 - 0.3 && k.V1 >= r.Z1 - 0.3))
                     at.Add((x, r.Z1 - 0.3, any0, any1));
@@ -495,7 +508,7 @@ public static partial class DesignNetwork
             var hoist = d.Network.Overrides.LastOrDefault(o => o.Op == "rail" && o.EdgeHint == "riser")?.On ?? (on[0].Rail && on[^1].Rail);
             for (var i = 0; i + 1 < on.Count; i++)
             {
-                double va = Math.Clamp(v, on[i].V0, on[i].V1), vb = Math.Clamp(v, on[i + 1].V0, on[i + 1].V1);
+                double va = SafeClamp(v, on[i].V0, on[i].V1), vb = SafeClamp(v, on[i + 1].V0, on[i + 1].V1);
                 on[i].Stops.Add(va);
                 on[i + 1].Stops.Add(vb);
                 links.Add((on[i], va, on[i + 1], vb, NetEdgeClass.Riser, hoist ? 0.8f : 0.4f, hoist ? 0.8f : 0.4f, hoist));
@@ -607,7 +620,7 @@ public static partial class DesignNetwork
         double[] want;
         if (keel != null)
         {
-            var v = home != null ? Math.Clamp((home.Z0 + home.Z1) / 2, keel.V0, keel.V1) : keel.V1 - 1;
+            var v = home != null ? SafeClamp((home.Z0 + home.Z1) / 2, keel.V0, keel.V1) : keel.V1 - 1;
             want = f.W(keel.X, v, keel.U);
         }
         else if (home != null)
@@ -696,7 +709,7 @@ public static partial class DesignNetwork
                     var t = k / 16.0;
                     var w = Lerp(pa, pb, t);
                     var (x, v, u) = f.Of(w);
-                    double cx = Math.Clamp(x, b[0] + 0.1, b[1] - 0.1), cv = Math.Clamp(v, b[2] + 0.1, b[3] - 0.1), cu = Math.Clamp(u, b[4] + 0.05, b[4] + 0.3);
+                    double cx = SafeClamp(x, b[0] + 0.1, b[1] - 0.1), cv = SafeClamp(v, b[2] + 0.1, b[3] - 0.1), cu = SafeClamp(u, b[4] + 0.05, b[4] + 0.3);
                     var dd = Math.Sqrt((x - cx) * (x - cx) + (v - cv) * (v - cv) + (u - cu) * (u - cu));
                     if (dd < best.D)
                         best = (e, t, dd, f.W(cx, cv, cu));

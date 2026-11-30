@@ -192,6 +192,8 @@ public sealed partial class Ui
         _hullCopies.Clear();
         _slicePiece = null;
         _sliceAdding = false;
+        _svcTool = ""; // (a Service tool armed on the last design: put down)
+        _svcRiserFrom = null;
         _sdMode = "hull";
     }
 
@@ -516,6 +518,8 @@ public sealed partial class Ui
         }
         var wasPlan = _sdMode == "plan";
         _sdMode = m;
+        _svcTool = ""; // (a Service tool belongs to the Plan view: it never carries to another mode, or back to Plan)
+        _svcRiserFrom = null;
         if (m == "plan" || wasPlan)
         {
             ViewCmd(); // (the model sends the deck's rooms whole, or stops)
