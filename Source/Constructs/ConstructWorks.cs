@@ -975,8 +975,8 @@ public static class ConstructWorks
                         return MountUnder(c, head, plate); // (a module's thruster on its plug: an engine socket's plate is its mount, module-sockets.md 2.2)
                     if (d.ModPart == ModPart.Plug && c.Parts[head].D.Role == PartRole.Thruster && InjectorFedHead(c.Parts[head].D))
                         return o; // (a bell on any other plug, a whole engine module: the plug is its mount and its train is welded to the bell, Sean 2026-11-24)
-                    if (d.HasJoint && n < queue.Length && queue[..n].IndexOf((ushort)o) < 0)
-                        queue[n++] = (ushort)o;
+                    if ((d.HasJoint || d.Role == PartRole.Gun && c.Parts[head].D.Role == PartRole.Gun) && n < queue.Length && queue[..n].IndexOf((ushort)o) < 0)
+                        queue[n++] = (ushort)o; // (a joint, or a gun beside a gun: twin guns side by side on one cradle share its ring, weapon assemblies)
                 }
             depthEnd = n;
         }

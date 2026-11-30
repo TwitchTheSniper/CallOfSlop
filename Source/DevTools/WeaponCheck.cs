@@ -1,0 +1,164 @@
+using System.Numerics;
+using CallOfSlop.VehicleKit;
+
+namespace CallOfSlop;
+
+/// <summary>
+/// <c>--weapon-check [NAME,...] [--seconds S]</c> (weapon assemblies, phase 1; design https://claude.ai/artifact/REAYNt3ZJtZa9WxEH5uPfq):
+/// each turret module (default every shipped "Module Turret ...") tried as a player has it, headless on the Proving Ground. A test
+/// stand is laid by the vehicle kit's own rules: a Round Module Socket of the module's size in Opening style (kind turret, deep
+/// enough for its trunk), an Ammo Container under it linked into the plate's Ammo A, and a NOT Gate (always on) wired into the
+/// plate's Data 1. The module is built loose beside it, then:
+/// fitted onto the socket (the guide's fit, by the socket's own rules); its tags, primary, room and bridging read; its guns fed
+/// from the stand's container through plate and plug; fired for S seconds through the plate's Data 1; cut off whole as the hand's
+/// lift does (one body, every gun with it, the stand left with none); fitted again. Not <c>--check-weapon</c>, which checks a
+/// weapon builder file. A dev tool: it allocates freely. The exit code is the failure count.
+/// </summary>
+public static class WeaponCheck
+{
+    public static int Cli(string[] args)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        string Arg(string name, string def) => args.SkipWhile(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() ?? def;
+        var names = Arg("--weapon-check", "");
+        var seconds = float.Parse(Arg("--seconds", "6"), inv);
+        var list = names.Length > 0 && !names.StartsWith("--")
+            ? names.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList()
+            : ConstructBuild.Blueprints.Where(b => b.Name.StartsWith("Module Turret ", StringComparison.Ordinal)).Select(b => b.Name).ToList();
+        if (Maps.Find("Proving Ground") is not { } yard)
+        {
+            Console.WriteLine("weapon-check: no Proving Ground map");
+            return 1;
+        }
+        yard.RestoreProps();
+        World.SetMap(yard);
+        var fails = 0;
+        if (list.Count == 0)
+        {
+            Console.WriteLine("weapon-check: no turret modules (blueprints named \"Module Turret ...\")");
+            return 1;
+        }
+        foreach (var name in list)
+            fails += One(name, seconds);
+        Console.WriteLine($"weapon-check: {fails} failure(s) over {list.Count} module(s)");
+        return fails;
+    }
+
+    private static int One(string name, float seconds)
+    {
+        var fails = 0;
+        void Say(bool ok, string what)
+        {
+            Console.WriteLine($"[weapon] {(ok ? "OK  " : "FAIL")} {name}: {what}");
+            if (!ok)
+                fails++;
+        }
+        if (ConstructBuild.FindBlueprint(name) is not { Module: { } mb } bp)
+        {
+            var refused = ConstructBuild.RefusedBlueprints.FirstOrDefault(r => r.Contains(name, StringComparison.OrdinalIgnoreCase) || r.Contains(name.Replace(" ", ""), StringComparison.OrdinalIgnoreCase));
+            Say(false, $"no such module blueprint (a blueprint with a \"module\" block){(refused != null ? $": refused, {refused}" : "")}");
+            return fails;
+        }
+        // The module's reach back behind its plug: how deep the stand's Opening must punch.
+        var world = new ConstructWorld { CreativeRecycling = true }; // (creative: the Opening's cut through the deck is made at once)
+        var loose = ConstructBuild.BuildOnGround(world, bp, ConstructWorld.Ground(World.Query, 12, 0), 0, out var whyLoose);
+        if (loose == null)
+        {
+            Say(false, $"it doesn't build: {whyLoose}");
+            return fails;
+        }
+        loose.Dirty = true;
+        loose.Rebuild();
+        var plug = ConstructEdits.RootPlug(loose);
+        Say(plug >= 0, $"built loose: {loose.PartCount} parts, {loose.GunCount} gun(s), root plug {plug}");
+        if (plug < 0)
+            return fails;
+        var mi = ModuleSockets.ModuleOfPart(loose, plug);
+        var m = loose.Modules[mi];
+        var depth = MathF.Ceiling((-m.Min.Y + 0.1f) / ModuleSocketTable.Current.DepthStep) * ModuleSocketTable.Current.DepthStep; // (the plug's rest frame: its face at y 0, the works below)
+        Say(m.Primary == ModTag.Turret, $"loose, it reads as a {ModuleSocketTable.TagNames[(int)m.Primary]} module ({ModuleSockets.TagsText(m.Tags)}), {m.Mass:0} kg, reaching {-m.Min.Y:0.00} m behind its plug");
+
+        // The stand: the round socket in Opening style, a store under it fed into Ammo A, an always-on NOT Gate into Data 1.
+        var s = new BlueprintScript("Weapon Check Stand");
+        var deck = s.Root("Plate Steel 2 m", new Vector3(0, 4, 0), Orient.Upright); // (the hull: the Opening cuts its hole through it)
+        var plate = s.Socket(deck, "front00", mb.W, mb.L, ModKind.Turret, ModStyle.Through, Math.Min(depth, ModuleSocketTable.Current.MostDepth(mb.W)), by: "bc", round: true);
+        var box = s.Onto(deck, "+x7", "Ammo Container", "-x"); // (beside the socket's room, under the deck's edge)
+        var gate = s.Onto(box, "+x", "NOT Gate", "-x");
+        s.Link("feed", box, plate, "Ammo out", "Ammo A");
+        s.Wire(gate, plate);
+        var stand = ConstructBuild.Build(world, ConstructBuild.ParseBlueprint(s.Text(), "weapon-check-stand.json"), ConstructWorld.Ground(World.Query, 0, 0) + new Vector3(0, 4, 0), Quaternion.Identity, out var whyStand);
+        if (stand == null)
+        {
+            Say(false, $"the test stand doesn't build: {whyStand}");
+            return fails;
+        }
+        stand.Pinned = true; // (held up off the ground, as a ship's hull is round its socket: the works hang under the deck)
+        stand.Dirty = true;
+        stand.Rebuild();
+        for (var t = 0; t < 2 * World.TickRate && stand.ModSockets.Length > 0 && ModuleCut.Wants(stand.ModSockets[0]); t++)
+            world.Step(World.Query, World.TickDt); // (the Opening's cut through the deck: ModuleCut)
+        var si = 0;
+        var store = -1;
+        for (var i = 0; i < stand.PartCount; i++)
+            if (stand.DefOf(i).Name == "Ammo Container")
+                store = i;
+        Say(stand.ModSockets.Length == 1 && store >= 0 && stand.ModSockets[si].InTheWay < 0, $"the stand: a Round Module Socket {mb.W} m, Opening, {stand.ModSockets[si].Depth:0.00} m deep (the module needs {depth:0.00}), its room {(stand.ModSockets[si].InTheWay < 0 ? "clear" : $"blocked by the {stand.DefOf(stand.ModSockets[si].InTheWay).Name}")}");
+
+        var edits = new ConstructEdits();
+        if (edits.FitBody(world, 255, stand, si, loose, plug) is { } why)
+        {
+            Say(false, $"won't fit: {why}");
+            return fails;
+        }
+        stand.Rebuild();
+        ref var sock = ref stand.ModSockets[si];
+        Say(sock.Module >= 0, $"fitted: the socket holds module {sock.Module}");
+        if (sock.Module < 0)
+            return fails;
+        var fitted = stand.Modules[sock.Module];
+        Say(!fitted.Bridged && !sock.WrongKind && sock.InTheWay < 0, $"fitted clean: bridged {fitted.Bridged}, wrong kind {sock.WrongKind}, in the way {sock.InTheWay}");
+        Say(stand.GunCount == loose.GunCount || loose.GunCount > 0 && stand.GunCount > 0, $"its {stand.GunCount} gun(s) are the ship's now");
+
+        // Fed through plate and plug, fired through the plate's Data 1.
+        var material = RecyclingTable.Current.IdOf(ConstructAmmo.Material);
+        world.Deposit(stand, store, 200, (byte)material);
+        var before = ConstructAmmo.RoundsIn(world, stand, store);
+        var fedAll = true;
+        for (var k = 0; k < stand.GunCount; k++)
+        {
+            var fed = ConstructAmmo.FedFrom(world, stand, k, out var from, out var part);
+            fedAll &= fed && from == stand && part == store;
+            Console.WriteLine($"[weapon]      gun {k}: fed {fed}, from {(from == null ? "nothing" : from == stand ? "the stand" : "another body")} part {part} ({(part >= 0 && from != null ? from.DefOf(part).Name : "-")}), feed route {stand.Guns[k].FeedRoute}, feed socket {stand.Guns[k].FeedSocket}");
+        }
+        Say(fedAll && before > 0, $"every gun draws on the stand's Ammo Container through the plate's Ammo A ({before} rounds in it)");
+        var shots = 0;
+        for (var t = 0; t < (int)(seconds * World.TickRate); t++)
+        {
+            world.Step(World.Query, World.TickDt);
+            for (var k = 0; k < world.FireCount; k++)
+                if (world.Fires[k].Kind is CFireKind.Shot or CFireKind.ShellOut && world.Fires[k].Body == stand.Id)
+                    shots++;
+        }
+        var after = ConstructAmmo.RoundsIn(world, stand, store);
+        Say(shots > 0 && after < before, $"the plate's Data 1 fires it: {shots} shot(s) in {seconds:0.#} s, the store {before} -> {after} rounds");
+        for (var k = 0; k < stand.GunCount; k++)
+            Console.WriteLine($"[weapon]      gun {k} {stand.DefOf(stand.Guns[k].Part).Name}: mag {stand.Guns[k].Mag}, reload {stand.Guns[k].ReloadTicks} ticks, {(string.IsNullOrEmpty(stand.Guns[k].Problem) ? "no problem" : stand.Guns[k].Problem)}");
+
+        // Lifted out whole, and fitted again.
+        var guns = stand.GunCount;
+        if (edits.CutModule(world, 255, stand, si, out var piece, out var count) is { } cut || piece == null)
+        {
+            Say(false, "won't come off");
+            return fails;
+        }
+        stand.Rebuild();
+        piece.Rebuild();
+        Say(piece.GunCount == guns && stand.GunCount == 0 && stand.ModSockets[si].Module < 0, $"cut off whole: {count} parts and {piece.GunCount} gun(s) in one body, the stand left with {stand.GunCount}");
+        var plug2 = ConstructEdits.RootPlug(piece);
+        piece.Pos += new Vector3(0, 0.5f, 0);
+        var again = plug2 < 0 ? "no root plug" : edits.FitBody(world, 255, stand, si, piece, plug2);
+        stand.Rebuild();
+        Say(again == null && stand.ModSockets[si].Module >= 0 && stand.GunCount == guns, $"fitted again: {again ?? "seated"}, {stand.GunCount} gun(s)");
+        return fails;
+    }
+}

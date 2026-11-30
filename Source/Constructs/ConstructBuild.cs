@@ -231,6 +231,8 @@ public static class ConstructBuild
             for (var i = 0; i < c.PartCount; i++)
                 for (var k = 0; k < c.DefOf(i).SolidBoxes; k++)
                 {
+                    if (c.DefOf(i).Boxes[k].Middle)
+                        continue; // (as Blocked: a module plate's or plug's face in its hole)
                     c.BoxOf(i, k, out var oc, out var oh);
                     if (MathF.Abs(bc.X - oc.X) < bh.X + oh.X && MathF.Abs(bc.Y - oc.Y) < bh.Y + oh.Y && MathF.Abs(bc.Z - oc.Z) < bh.Z + oh.Z)
                         return i;
@@ -262,6 +264,8 @@ public static class ConstructBuild
                 var d = c.DefOf(i);
                 for (var k = 0; k < (podLids ? PlaceSolids(d) : d.SolidBoxes); k++) // (podLids: a part swapped under a flush pod goes where the pod's body already is)
                 {
+                    if (d.Boxes[k].Middle)
+                        continue; // (a round module plate's or plug's solid face in its hole: a turret's trunk or an engine's train passes back through it)
                     c.BoxOf(i, k, out var oc, out var oh);
                     if (MathF.Abs(bc.X - oc.X) < bh.X + oh.X && MathF.Abs(bc.Y - oc.Y) < bh.Y + oh.Y && MathF.Abs(bc.Z - oc.Z) < bh.Z + oh.Z)
                         return true;
