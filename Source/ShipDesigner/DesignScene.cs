@@ -381,13 +381,16 @@ public static partial class DesignScene
                         return true;
                 return InHole(pt.Item1, pt.Item2, pt.Item3) || CutBody(pt.Item1, pt.Item2, pt.Item3) || feet.Any(f => f.Holds(pt.Item1, pt.Item2, pt.Item3));
             });
-        // The caps: the sockets and other bodies drop whole fan triangles as before; the connections' mouths are cut along their outlines,
-        // as on the skin (the user, 2026-11-25: connections on the fore and aft ends).
-        bool CapCut(double x, double y, double z) => InSocket(x, y, z) || CutBody(x, y, z);
+        // The caps: other bodies drop whole fan triangles; the sockets' openings and the connections' mouths are cut along their outlines,
+        // as on the skin (the user, 2026-11-25: connections on the fore and aft ends). Karl, 2026-11-30: a boarding ladder on the Courier
+        // skiff's stern dropped only the fan triangles whose middles fell in its opening, so one stood across the doorway as a dark wedge
+        // and others were cut away round the frame.
+        bool CapCut(double x, double y, double z) => CutBody(x, y, z);
+        var capCuts = cutouts.Take(holes.Count).Where(k => !k.CladOnly).Concat(mouthCuts).ToList();
         void CapTri(DesignMesh m, (double, double, double) a, (double, double, double) b, (double, double, double) c, (byte, byte, byte) col)
         {
             List<List<(double, double, double)>> polys = [[a, b, c]];
-            foreach (var k in mouthCuts)
+            foreach (var k in capCuts)
             {
                 var next = new List<List<(double, double, double)>>();
                 foreach (var poly in polys)
