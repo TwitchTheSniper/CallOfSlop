@@ -129,7 +129,7 @@ public static unsafe class DesignThumbs
             DesignSeats.Init(d, p);
             DesignLightBars.Init(p);
             var w = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? DesignScene.Where(h, p);
-            var m = DesignScene.PieceMesh(d, p, copies: false, shut: true);
+            var m = ShipDesigner.DesignSwitchPieces.Is(kind.Name) ? ShipDesigner.DesignSwitchPieces.Mesh(w, 1) : DesignScene.PieceMesh(d, p, copies: false, shut: true); // (a switch on the skin: the yard has no room)
             var nv = m.P.Count / 3;
             if (nv == 0)
                 return null;

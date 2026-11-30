@@ -881,7 +881,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      the end of CLogic): the works planner's desk, its network by watch links (PlannerNet.cs); the Line Console gains a Role and the
     //      Bake Oven a Role setting (in the Mode and Operator keys: PlannerSettings.cs).
     // 513: the crew hiring bench (docs/sandbox/crew.md): CrewOrder.Bench on CActKind.Crew, followed by a u8 CrewBenchOp and an i32 value.
-    public const ushort ProtocolVersion = 513;
+    // 514: the Ship Designer's Light switch piece (DesignSwitchPieces.cs): a design's room switches are laid on its walls as drawn and
+    //      placed switch pieces replace the automatic ones, so a design body's switch elements differ from 513's.
+    public const ushort ProtocolVersion = 514;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

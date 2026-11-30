@@ -1449,6 +1449,15 @@ public sealed partial class Ui
                     Hint("Along the hull it follows the skin's curve; turned it runs straight across. In the game it lights what is round it, always on.");
                 }
             }
+            if (B(p, "lightSwitch"))
+            {
+                // A room's light switch (DesignSwitchPieces, Karl 2026-11-30): its height on its room's wall; the page says the same.
+                H3("Light switch");
+                Slider("Height", D(p, "barUp"), 0, Math.Max(0.5, D(p, "barUpMax", 3)), 0.05, " m", v => Cmd(C("setPiece", ("id", pid), ("barUp", v))), "pcsu", ShipDesigner.DesignSwitchPieces.DefUp);
+                Hint(Str(p, "barRoom") is { Length: > 0 } sr
+                    ? $"In {sr}. It sits flush on the wall nearest where it was dropped, its middle this high over the floor, and works every light in the room. A second switch in the same room flips the same lights from the other end."
+                    : "It has no room: drop it on the skin by a room, or pick its room below.");
+            }
             if (B(p, "armour"))
             {
                 // A stand-off armour plate (DesignArmour, Karl 2026-11-27): its size, thickness, stand-off and its outer face's cladding.
