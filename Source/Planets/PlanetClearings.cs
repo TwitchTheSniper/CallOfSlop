@@ -9,11 +9,18 @@ namespace CallOfSlop;
 /// The drawing folds away the plants whose foot is in one (FoliageRendererPlanet.cs, building the cells round a change
 /// again), and the construct contacts skip the trunks in one (PlanetFlora.GatherTrunks). Remade at most twice a second;
 /// nothing is allocated once its lists have grown.
+/// Landed ships clear too (Sean, 2026-11-30: "ship interiors shouldn't display foliage"): a big body that isn't anchored
+/// (a ship, Ship Designer or built) standing still on the ground gets the same box while it stays still, so no crown
+/// shows through its corridors; it comes back when the ship lifts off. This is the one hook for "no foliage inside a
+/// construct": a new foliage renderer asks <see cref="Boxes"/> (or <see cref="AnyCovers"/>) for the plants it places.
 /// </summary>
 public sealed class PlanetClearings
 {
     /// <summary>The anchored bodies' boxes (world space; the rest frame's bounds at the body's pose).</summary>
     public readonly List<Obb> Boxes = new();
+
+    /// <summary>Each box's body (beside <see cref="Boxes"/>): a landed ship keeps its clearing until it moves off (<see cref="LeaveSpeed"/>).</summary>
+    private readonly List<ushort> _ids = new(), _nextIds = new();
 
     /// <summary>Changes each time <see cref="Boxes"/> does.</summary>
     public int Version;
@@ -28,6 +35,13 @@ public sealed class PlanetClearings
     /// <summary>The longest a clearing goes without being remade (seconds).</summary>
     private const double Every = 0.5;
 
+    /// <summary>
+    /// A loose body clears plants only this big (its longest side, metres: ships and big vehicles, not a crate or a buggy),
+    /// once it stands slower than <see cref="StillSpeed"/>, and until it goes faster than <see cref="LeaveSpeed"/> (m/s):
+    /// the gap keeps a settling or idling ship from folding and unfolding the cells round it.
+    /// </summary>
+    public const float ShipSize = 8f, StillSpeed = 0.3f, LeaveSpeed = 1.5f;
+
     /// <summary>Remakes the boxes from a construct world's anchored bodies near the planet's ground, at most every half second.</summary>
     public void Update(ConstructWorld world, Planetoid planet)
     {
@@ -37,22 +51,37 @@ public sealed class PlanetClearings
         _at = now;
         _made = true;
         _next.Clear();
+        _nextIds.Clear();
         foreach (var c in world.Bodies)
         {
-            if (!c.Anchored || c.PartCount == 0 || c.LocalMax.X < c.LocalMin.X)
+            if (c.PartCount == 0 || c.LocalMax.X < c.LocalMin.X)
+                continue;
+            var half = (c.LocalMax - c.LocalMin) * 0.5f;
+            if (!c.Anchored && !Landed(c, half))
                 continue;
             var mid = (c.LocalMin + c.LocalMax) * 0.5f;
-            var half = (c.LocalMax - c.LocalMin) * 0.5f;
             var centre = c.Pos + Vector3.Transform(mid, c.Rot);
             if (planet.RoughAltitude(centre) > half.Length() + 20)
                 continue; // (anchored up in the sky or in space: over no plants)
             _next.Add(new Obb(centre, half, Vector3.Transform(Vector3.UnitX, c.Rot), Vector3.Transform(Vector3.UnitY, c.Rot), Vector3.Transform(Vector3.UnitZ, c.Rot)));
+            _nextIds.Add(c.Id);
         }
+        _ids.Clear();
+        _ids.AddRange(_nextIds);
         if (Same(_next, Boxes))
             return;
         Boxes.Clear();
         Boxes.AddRange(_next);
         Version++;
+    }
+
+    /// <summary>Is a loose body a ship standing still (or one that already cleared and hasn't moved off)? Not one carried or riding another's frame.</summary>
+    private bool Landed(Construct c, Vector3 half)
+    {
+        if (c.CarriedBy != 0 || c.Frame != 0 || MathF.Max(half.X, MathF.Max(half.Y, half.Z)) * 2 < ShipSize)
+            return false;
+        var speed = c.Vel.LengthSquared();
+        return speed < StillSpeed * StillSpeed || speed < LeaveSpeed * LeaveSpeed && _ids.Contains(c.Id);
     }
 
     private static bool Same(List<Obb> a, List<Obb> b)
