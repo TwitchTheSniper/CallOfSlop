@@ -57,13 +57,13 @@ public sealed partial class Ui
         ["hull"] = "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the right.",
         ["pieces"] = "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
         ["slice"] = "The skin cut into pieces the works can make. Drag a cut to move it; click a piece to see its size.",
-        ["plan"] = "A deck seen from above, or at an angle in Cutaway, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms, a middle drag turns the Cutaway. Click a room or a piece to pick it.",
-        ["interior"] = "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
+        ["plan"] = "A deck with what is over it cut away. Pick a room kind and drag on the deck to draw one; drag a room to move it, or its edge to size it. Drag or right-drag on nothing to pan, the wheel zooms, a middle drag turns the Cutaway.",
+        ["interior"] = "The whole ship, its rooms as boxes. Pick a room kind and drag on the deck to draw one. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
     };
 
-    private const string RoomViewTip = "Only this room, with its walls and interior. Drag a handle to size it; click a room beside it to show that one. Esc or a tab goes back to the ship.";
+    private const string RoomViewTip = "Only this room, with its walls and interior. Drag a handle to size it; click a room beside it to show that one. Esc or Solo goes back.";
 
-    /// <summary>The yard's tip for the tab shown (Room view has its own: Karl, 2026-11-30).</summary>
+    /// <summary>The yard's tip for the tab and view shown (Solo has its own: Karl, 2026-11-30).</summary>
     private string ModeTip => _roomView != null ? RoomViewTip : SdTips.GetValueOrDefault(_sdMode, "");
 
     /// <summary>
@@ -130,8 +130,11 @@ public sealed partial class Ui
         _selId = 0;
         _selStation = -1;
         _roomView = null;
-        _mounting = null;
         _linking = null;
+        _drawing = false;
+        _doorFrom = 0;
+        _mergeFrom = 0;
+        _placingRiser = null;
         _sdPending = null;
         _sdFileOpen = false;
         _sdHeld.Clear();
@@ -179,8 +182,6 @@ public sealed partial class Ui
     public void ForceCloseShipDesigner()
     {
         _sdFileOpen = false;
-        if (_mounting != null)
-            StopMount();
         CloseShipDesigner();
     }
 
@@ -190,11 +191,6 @@ public sealed partial class Ui
         if (_sdFileOpen)
         {
             _sdFileOpen = false;
-            return;
-        }
-        if (_mounting != null)
-        {
-            StopMount();
             return;
         }
         SdWheelReset();
@@ -254,7 +250,7 @@ public sealed partial class Ui
 
     private static bool Len(JsonElement c, string surf) => c.TryGetProperty(surf, out var m) && m.TryGetProperty("p", out var p) && p.GetArrayLength() > 0;
 
-    // ---------- Room view (the Interior tab's drop-down): one room, or it and the rooms a door or riser joins to it
+    // ---------- Solo (Room view, the Interior tab's fourth view): one room, or it and the rooms a door or riser joins to it
 
     private (int Room, bool Connected)? _roomView;
     private bool _roomOpaque;
@@ -278,11 +274,11 @@ public sealed partial class Ui
             Toast("Pick a room first.");
             return;
         }
-        if (_mounting != null)
-            StopMount();
         _sdMode = "interior";
         _sdDeck = I(r, "deck");
         _roomView = (id, connected ?? _roomView?.Connected ?? false);
+        _drawing = false; // (Solo hides the room kinds: none stays armed unseen)
+        _doorFrom = 0;
         _selKind = "room";
         _selId = id;
         _selStation = -1;
@@ -311,12 +307,8 @@ public sealed partial class Ui
 
     private void ExitRoomView()
     {
-        if (_roomView == null)
-            return;
-        _roomView = null;
-        _sdTip = ModeTip;
-        ViewCmd();
-        _sdFramePending = true;
+        if (_roomView != null)
+            SetInsideView(_insideLast); // (back to the view Solo was opened from)
     }
 
     /// <summary>The camera on the room: its angle and distance kept, only the orbit target moves to the room's middle (Karl, 2026-11-25).</summary>
@@ -443,8 +435,6 @@ public sealed partial class Ui
 
     private void SetMode(string m)
     {
-        if (_mounting != null)
-            StopMount();
         if (_roomView != null)
         {
             _roomView = null;
@@ -459,6 +449,22 @@ public sealed partial class Ui
             ViewCmd(); // (the model sends the deck's rooms whole, or stops)
             if (m == "plan")
                 FramePlan();
+        }
+        if (m == "interior")
+        {
+            _insideLast = "whole";
+            _doorFrom = 0; // (a door is placed in the plan views only)
+        }
+        else if (m == "plan")
+            _insideLast = _planTilt ? "cutaway" : "top";
+        else
+        {
+            // Out of the Interior tab: its tools stop (a room kind armed would draw on the hull's tab otherwise).
+            _drawing = false;
+            _linking = null;
+            _doorFrom = 0;
+            _placingRiser = null;
+            _mergeFrom = 0;
         }
         if (m != "hull" && _selKind == "hull")
             Select(null, 0, false);
@@ -487,7 +493,6 @@ public sealed partial class Ui
             d.Dispose();
         _sdOldDocs.Clear();
         Flush(true); // (the page's animation frame: a drag's command, once a frame at most, throttled by its cost)
-        MountTick();
 
         var vp = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(vp.WorkPos, ImGuiCond.Always);
@@ -647,33 +652,17 @@ public sealed partial class Ui
         else
             ImGuiSafe.TextColored(SdDimText, "loading");
         ImGui.SameLine(0, 24 * _scale);
-        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("interior", "Interior"), ("plan", "Plan"), ("slice", "Slice") })
+        // Three tabs and Slice (usability step 4, 2026-11-30): Interior holds what Interior, Plan and Room view did, as views over the yard.
+        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("inside", "Interior"), ("slice", "Slice") })
         {
-            if (OnButton($"{t}##sdm{k}", _roomView == null && _sdMode == k))
-                SetMode(k);
-            ImGui.SameLine();
-            if (k == "interior")
+            if (OnButton($"{t}##sdm{k}", k == "inside" ? InsideTab : _sdMode == k))
             {
-                // Room view's drop-down: the tab's name, then every room by name and deck.
-                var rooms = Arr(S, "rooms").ToList();
-                var cur = _roomView is { } rv ? ById(rooms, rv.Room) : default;
-                ImGui.SetNextItemWidth(170 * _scale);
-                if (_roomView != null)
-                    ImGui.PushStyleColor(ImGuiCol.FrameBg, SdOn);
-                var open = ImGui.BeginCombo("##sdroomview"u8, Found(cur) ? $"{RoomName(cur)} (deck {I(cur, "deck") + 1})" : "Room view");
-                if (_roomView != null)
-                    ImGui.PopStyleColor();
-                if (open)
-                {
-                    if (ImGui.Selectable("Room view##sdrvnone"u8, _roomView == null))
-                        ExitRoomView();
-                    foreach (var r in rooms)
-                        if (ImGui.Selectable($"{RoomName(r)} (deck {I(r, "deck") + 1})##sdrv{I(r, "id")}", _roomView?.Room == I(r, "id")))
-                            EnterRoomView(I(r, "id"));
-                    ImGui.EndCombo();
-                }
-                ImGui.SameLine();
+                if (k != "inside")
+                    SetMode(k);
+                else if (!InsideTab)
+                    SetInsideView(_insideLast);
             }
+            ImGui.SameLine();
         }
         // The right-hand group measured (Karl, 2026-11-30: a guessed width ran BACK off the edge at 1600 px): New from..., Undo, Redo,
         // Design file, Keep in my designs, then BACK, or APPLY TO SHIP and CANCEL when docked.

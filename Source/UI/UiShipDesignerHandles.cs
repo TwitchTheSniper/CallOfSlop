@@ -22,7 +22,7 @@ public sealed partial class Ui
     // Across, along, up: the move arrows' colours (GizmoObjs).
     private static readonly uint[] HandleCols = [0xff3653, 0x2c8fff, 0x8adb00];
 
-    private bool HandlesOn => _sdMode == "interior" && _selKind == "room" && _mounting == null && _mergeFrom == 0 && _placingRiser == null
+    private bool HandlesOn => _sdMode == "interior" && _selKind == "room" && _mergeFrom == 0 && _placingRiser == null
                               && _linking == null && _sd != null;
 
     /// <summary>The handles of the picked room, laid again only when the scene or the pick changes.</summary>

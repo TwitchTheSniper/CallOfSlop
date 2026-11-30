@@ -47,14 +47,6 @@ public sealed partial class Ui
 
     private ConnState? _conn;
 
-    private sealed class MountState
-    {
-        public string Kind = "";
-        public int Room, Pid;
-        public JsonObject? Pending, Last;
-    }
-
-    private MountState? _mounting;
     private double _pieceSize = 1, _pieceRecess;
     private string _extShape = "Box", _extUp = "Vault";
     private int _mergeFrom;
@@ -63,7 +55,7 @@ public sealed partial class Ui
     private int _doorFrom;
     private string _doorKind = "Door";
     private string _roomKind = "Cabin";
-    private bool _drawing = true;
+    private bool _drawing; // a room kind armed to draw (the Interior tab's left panel)
     private (string Kind, int Id, bool Cut)? _clip;
     private int _pickRoomFor;
     private bool _pMirror = true, _pPair = true, _allStations;
@@ -140,6 +132,8 @@ public sealed partial class Ui
 
         // The view toggles over the yard's corner.
         ImGui.SetCursorScreenPos(min + new float2(10 * _scale, 10 * _scale));
+        if (InsideTab)
+            InsideViews();
         if (Plan)
         {
             // (Plan's own toggles are on the left: the 3D view's don't apply)
@@ -192,7 +186,7 @@ public sealed partial class Ui
         if (_sdToast.Length > 0 && _sdNow < _sdToastUntil)
         {
             var sz = ImGui.CalcTextSize(_sdToast);
-            var tp = new float2((min.X + max.X) / 2 - sz.X / 2, min.Y + 52 * _scale);
+            var tp = new float2((min.X + max.X) / 2 - sz.X / 2, min.Y + (InsideTab ? 86 : 52) * _scale); // (under the Interior tab's two rows)
             var t0 = tp - new float2(12 * _scale, 8 * _scale);
             var t1 = tp + sz + new float2(12 * _scale, 8 * _scale);
             ImDrawListExtensions.AddRectFilled(dl, in t0, in t1, new ImColor8(38, 50, 58, 240), 4 * _scale, default);
@@ -298,12 +292,6 @@ public sealed partial class Ui
                 PointerMove(mouse);
             else
                 PointerUp();
-        }
-        if (_mounting != null && _drag == null && inYard)
-        {
-            var op = MountAim(mouse);
-            if (op != null)
-                _mounting.Pending = op;
         }
         if (!io.WantTextInput)
             Keys(io);
@@ -579,30 +567,6 @@ public sealed partial class Ui
                 Select(null, 0);
             return;
         }
-        if (_sdMode == "interior" && _mounting != null)
-        {
-            var op = MountAim(m) ?? _mounting.Last;
-            if (op == null)
-            {
-                Toast("Click a wall, the floor or the ceiling of the room.");
-                return;
-            }
-            var c = (JsonObject)op.DeepClone();
-            c["preview"] = false;
-            c["light"] = false;
-            c["replace"] = _mounting.Pid;
-            var a = Cmd(c, _mounting.Pid != 0);
-            if (Str(a, "error").Length > 0)
-            {
-                Toast(Str(a, "error"));
-                return;
-            }
-            var kind = _mounting.Kind;
-            _mounting.Pid = 0;
-            StopMount(true);
-            Toast($"{kind} fitted: it cuts the hull there and opens into the room.", true);
-            return;
-        }
         if ((Inside || Plan) && _placingRiser is { } pr)
         {
             var rm = ById(Arr(S, "rooms"), pr.Room);
@@ -632,7 +596,77 @@ public sealed partial class Ui
             Toast($"{pr.Kind} from deck {from + 1} to deck {to + 1}{(Found(rm) ? ", from " + RoomName(rm) : "")}. Pick its decks on the right to run it farther.", true);
             return;
         }
-        if (Plan) // (the Plan tab sends its door clicks here: PlanPick)
+        if (InsideTab && _linking is { } lk)
+        {
+            var lh = By("room");
+            if (lh is not { } lr)
+            {
+                _linking = null;
+                _sdTip = ModeTip;
+                Rebuild();
+                Toast("Stopped linking.");
+                return;
+            }
+            var lid = lr.O.Pick!.Id;
+            if (lk.From == 0)
+            {
+                lk.From = lid;
+                Select("room", lid);
+                _sdTip = "Now click a room in the body at the arm's other end.";
+                return;
+            }
+            if (lid == lk.From)
+                return;
+            _linking = null;
+            _sdTip = ModeTip;
+            var la = Cmd(C("addPassage", ("a", lk.From), ("b", lid), ("kind", lk.Kind)));
+            if (Str(la, "error").Length > 0)
+            {
+                Toast(Str(la, "error"));
+                Rebuild();
+                return;
+            }
+            var pid = I(la, "id");
+            Select("passage", pid);
+            var made = ById(Arr(S, "passages"), pid);
+            Toast(Found(made) && !B(made, "ok", true) ? "Laid, but the arm is too thin: see the checks." : "Linked through the arm.", true);
+            return;
+        }
+        if (InsideTab && _mergeFrom != 0)
+        {
+            var h = By("room");
+            var from = _mergeFrom;
+            _mergeFrom = 0;
+            var rooms = Arr(S, "rooms").ToList();
+            var other = h is { } hh2 ? ById(rooms, hh2.O.Pick!.Id) : default;
+            var mine = ById(rooms, from);
+            if (Found(other) && Found(mine) && I(other, "deck") != I(mine, "deck"))
+            {
+                // Across decks: the player picks the deck that owns the tall room.
+                _mergeAcross = (from, I(other, "id"));
+                Select("room", from);
+                _sdTip = "Pick which deck owns the merged room, on the right.";
+                return;
+            }
+            if (h is { } hm && hm.O.Pick!.Id != from)
+            {
+                var a = Cmd(new JsonObject { ["op"] = "mergeRoom", ["a"] = from, ["b"] = hm.O.Pick.Id });
+                if (Str(a, "error").Length > 0)
+                    Toast(Str(a, "error"));
+                else
+                {
+                    Select("room", from);
+                    Toast("Merged. Undo splits them again.", true);
+                }
+            }
+            else
+            {
+                Rebuild();
+                Toast("Stopped merging.");
+            }
+            return;
+        }
+        if (Plan) // (the Cutaway and Top views send their door clicks here: PlanPick)
         {
             // Doors and ladders win over the rooms round them (a room's walls are in front of its doors from most angles).
             var h = By("door") ?? By("riser") ?? By("room");
@@ -692,76 +726,6 @@ public sealed partial class Ui
                 Select(hx.O.Pick!.Type, hx.O.Pick.Id);
             else
                 Select(null, 0);
-            return;
-        }
-        if (_sdMode == "interior" && _linking is { } lk)
-        {
-            var lh = By("room");
-            if (lh is not { } lr)
-            {
-                _linking = null;
-                _sdTip = ModeTip;
-                Rebuild();
-                Toast("Stopped linking.");
-                return;
-            }
-            var lid = lr.O.Pick!.Id;
-            if (lk.From == 0)
-            {
-                lk.From = lid;
-                Select("room", lid);
-                _sdTip = "Now click a room in the body at the arm's other end.";
-                return;
-            }
-            if (lid == lk.From)
-                return;
-            _linking = null;
-            _sdTip = ModeTip;
-            var la = Cmd(C("addPassage", ("a", lk.From), ("b", lid), ("kind", lk.Kind)));
-            if (Str(la, "error").Length > 0)
-            {
-                Toast(Str(la, "error"));
-                Rebuild();
-                return;
-            }
-            var pid = I(la, "id");
-            Select("passage", pid);
-            var made = ById(Arr(S, "passages"), pid);
-            Toast(Found(made) && !B(made, "ok", true) ? "Laid, but the arm is too thin: see the checks." : "Linked through the arm.", true);
-            return;
-        }
-        if (_sdMode == "interior" && _mergeFrom != 0)
-        {
-            var h = By("room");
-            var from = _mergeFrom;
-            _mergeFrom = 0;
-            var rooms = Arr(S, "rooms").ToList();
-            var other = h is { } hh2 ? ById(rooms, hh2.O.Pick!.Id) : default;
-            var mine = ById(rooms, from);
-            if (Found(other) && Found(mine) && I(other, "deck") != I(mine, "deck"))
-            {
-                // Across decks: the player picks the deck that owns the tall room.
-                _mergeAcross = (from, I(other, "id"));
-                Select("room", from);
-                _sdTip = "Pick which deck owns the merged room, on the right.";
-                return;
-            }
-            if (h is { } hm && hm.O.Pick!.Id != from)
-            {
-                var a = Cmd(new JsonObject { ["op"] = "mergeRoom", ["a"] = from, ["b"] = hm.O.Pick.Id });
-                if (Str(a, "error").Length > 0)
-                    Toast(Str(a, "error"));
-                else
-                {
-                    Select("room", from);
-                    Toast("Merged. Undo splits them again.", true);
-                }
-            }
-            else
-            {
-                Rebuild();
-                Toast("Stopped merging.");
-            }
             return;
         }
         if (_sdMode == "interior")
@@ -1028,7 +992,7 @@ public sealed partial class Ui
             _sdCursor = ImGuiMouseCursor.Hand;
             _sdTip = "Click to pick the door; drag it along the wall.";
         }
-        else if (_sdMode == "interior" && hits.FirstOrDefault(h => h.O.Pick?.Type == "room") is { O: not null } hit && _mounting == null)
+        else if (_sdMode == "interior" && hits.FirstOrDefault(h => h.O.Pick?.Type == "room") is { O: not null } hit)
         {
             var r = ById(Arr(S, "rooms"), hit.O.Pick!.Id);
             var bx = Nums(Get(r, "box"));
@@ -1041,61 +1005,6 @@ public sealed partial class Ui
                 : (e.X0 || e.X1) && (e.Z0 || e.Z1) ? ImGuiMouseCursor.ResizeNWSE : (e.X0 || e.X1) ? ImGuiMouseCursor.ResizeEW : ImGuiMouseCursor.ResizeNS;
             _sdTip = onTop ? "Drag up or down to set the room's height." : e.Any ? "Drag to size the room." : "Drag to move the room.";
         }
-    }
-
-    // ---------- mounting a socket from a room: hover the room's wall, floor or ceiling and a holo of the piece shows where the line out
-    // from that face leaves the hull; a click fits it there, opening into the room. Esc stops.
-
-    private void StartMount(string kind, int room)
-    {
-        StopMount();
-        _mounting = new MountState { Kind = kind, Room = room };
-        _sdTip = $"Move over a wall of the room (its floor or ceiling for a hatch). The {kind} shows where it would cut the hull; click to fit it.";
-    }
-
-    private void StopMount(bool keep = false)
-    {
-        if (_mounting == null)
-            return;
-        if (!keep && _mounting.Pid != 0)
-            Cmd(new JsonObject { ["op"] = "delPiece", ["id"] = _mounting.Pid }, true);
-        _mounting = null;
-        _sdTip = ModeTip;
-    }
-
-    private JsonObject? MountAim(float2 m)
-    {
-        var mt = _mounting!;
-        var hit = CastAt(m).FirstOrDefault(h => h.O.Pick?.Type == "room" && h.O.Pick.Id == mt.Room);
-        if (hit.O == null)
-            return null;
-        var up = Stacked ? -Vector3.UnitZ : Vector3.UnitY;
-        var n = hit.O.Pick!.Floor ? -up : hit.N;
-        return new JsonObject
-        {
-            ["op"] = "mount", ["kind"] = mt.Kind, ["room"] = mt.Room, ["x"] = hit.Point.X, ["y"] = hit.Point.Y, ["z"] = hit.Point.Z,
-            ["nx"] = n.X, ["ny"] = n.Y, ["nz"] = n.Z, ["mirror"] = false, ["pair"] = true, ["size"] = _pieceSize, ["recess"] = _pieceRecess,
-        };
-    }
-
-    private void MountTick()
-    {
-        if (_mounting?.Pending is not { } pend)
-            return;
-        var op = (JsonObject)pend.DeepClone();
-        op["replace"] = _mounting.Pid;
-        op["preview"] = true;
-        op["light"] = true;
-        _mounting.Pending = null;
-        var a = Cmd(op, _mounting.Pid != 0);
-        if (Str(a, "error").Length > 0)
-        {
-            _sdTip = Str(a, "error");
-            _mounting.Pid = 0;
-            return;
-        }
-        _mounting.Pid = I(a, "id");
-        _mounting.Last = pend;
     }
 
     // ---------- the palette: drag a piece from the left panel onto the hull
@@ -1182,7 +1091,7 @@ public sealed partial class Ui
 
     // ---------- keys (the page's keydown)
 
-    /// <summary>Esc: stops mounting, else drops the pick, else closes the designer.</summary>
+    /// <summary>Esc: stops a placing tool, else drops the pick, else closes the designer.</summary>
     public void ShipDesignerEscape()
     {
         if (_sdMenuShown)
@@ -1216,8 +1125,11 @@ public sealed partial class Ui
             _sdTip = ModeTip;
             Rebuild();
         }
-        else if (_mounting != null)
-            StopMount();
+        else if (_drawing)
+        {
+            _drawing = false;
+            _sdTip = ModeTip;
+        }
         else if (_roomView != null)
             ExitRoomView();
         else if (_selKind != null)

@@ -31,7 +31,7 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
   In the game it is one element (`DesignParts.WrapWindows.cs`) with thin hulls, so the cockpit stays open.
 - Windows are pieces (Karl 2026-11-29, `DesignWindowPieces.cs`), in the palette's Windows group: a **Hull window** (a skin socket with its
   own width, height and shape, `glassW`, `glassH`, `shape`; its Size stays 1) and an **Interior window** (only a palette entry: it makes a
-  `RoomDoor` of kind Window between two rooms). Both are placed in the Plan view (`placeWindow`: on the outside wall nearest the pointer
+  `RoomDoor` of kind Window between two rooms). Both are placed in the Interior tab's plan views (`placeWindow`: on the outside wall nearest the pointer
   of the room under it, its glass straight out on the skin, refused when another room stands between; `placeInteriorWindow`: in the
   wall two rooms share nearest the pointer); a Hull window goes on in the Hull view too. The room-wall hull window (`HullWindow`) is gone,
   with its ops and its game element; saved ones are dropped on load, and old "Window" pieces load as Hull windows at their old size.
@@ -94,10 +94,21 @@ The page's session answers with deltas (`DesignSession.Deltas`, Phase 3 b, 2026-
 it kept (`index.html` `inflate`) and asks `Full()` when it lacks one. An unchanged Zero Day scene is 22 KB, not 3 MB. The game's
 own editor and the dev checks read the plain form.
 
-## The Plan tab (Karl, 2026-11-28)
+## The Interior tab: Cutaway, Top, Whole and Solo (Karl, 2026-11-28; one tab since 2026-11-30)
 
-A deck seen straight down, with everything over its ceilings cut away (the hull too), for laying out the inside. It is its own tab
-beside Interior (which keeps its 3D view), in the page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCtl`).
+Interior, Plan and Room view were three places for one job; since usability step 4 (2026-11-30) they are one **Interior** tab with four
+views over the yard: **Cutaway** (the tab's first view) and **Top** are the deck plan below, **Whole** is the 3D view of the whole ship
+with rooms as boxes and their handles, **Solo** is Room view (the picked room alone; Solo again or Esc goes back to the view it came
+from). Internally the modes stay `plan` and `interior` (`--ship-designer plan`, `--sd-do "mode plan"`). One left panel serves every view
+(`InteriorLeftPanel`, the page's `interiorLeft`): decks (body, deck buttons, + Deck, the deck's floor and moves folded), the deck's rooms,
+Draw a room (a kind picked is armed and the next drag on the deck draws it; Shift+drag draws the last kind; Esc disarms), ladders and
+lifts, links between bodies (only with more than one body) and Fit out (the interior pieces, in the plan views). One room inspector serves
+every view (ladder, lift and door first, then the room, its extensions, walls and interior folded). With nothing picked the inspector
+holds the ship-wide switches: door placement, Fill unset rooms and deck orientation. "Mount a socket from this room" went (the Pieces
+gallery places sockets); the model's `mount` op stays.
+
+The plan views: a deck seen straight down, with everything over its ceilings cut away (the hull too), for laying out the inside, in the
+page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCtl`).
 
 - **The model.** The session's `view` op takes `plan: deck` (`BuildContext.Plan`, cleared by Room view and the other way round). The
   scene then carries `"plan": {deck, floor, cut, rooms}` (`DesignScene.PlanOf`): the rooms on that deck or running through its floor get
@@ -121,24 +132,25 @@ beside Interior (which keeps its 3D view), in the page and in the game's editor 
   `DesignSeats.PlaceOf`, `RoomOf`, `DesignLightBars.RoomLine` and `DesignScene.Spots` read in place of the skin point; it still gets a skin
   spot beside its room so the rest of the model has one. Ops: `placeInside` (kind, room or the room under the point by
   `DesignScene.RoomAt`, size, turn, a world point) and `moveInside` (id, point). A piece dropped on the skin (no `At`) works as before.
-- **Rooms, doors and ladders.** Shift+drag on the deck draws a room of the kind picked on the left; a room is dragged to move it, or by
+- **Rooms, doors and ladders.** A drag on the deck with a room kind armed (or Shift+drag) draws a room; a room is dragged to move it, or by
   an edge or a corner to size it (Interior's `RoomGrab`, `RoomDraw`). A picked room shows its ladder, lift, door and window buttons
-  (the Connectors tab's, folded into Plan on 2026-11-29: Plan is the one place for them), then its own settings with its walls and interior (Room view's). Placed doors are drawn and dragged along their wall; Ladder and
-  Lift on the left place one on the deck. A check's room or interior piece clicked in the checks list keeps the Plan tab.
+  (the Connectors tab's, folded into Plan on 2026-11-29), then its own settings with its walls and interior. Add a door from Whole or
+  Solo moves to Cutaway first (a door is placed on the plan). Placed doors are drawn and dragged along their wall; Ladder and Lift on the
+  left place one on the deck. A check's room clicked in the checks list opens the Interior tab in its last view, on the room's deck.
 - **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME`, `deck N` and `cutaway [YAW PITCH|off]` change tab, deck and view.
 
 ## The right-click menu (Karl, 2026-11-30)
 
 A right click with no drag (under 5 px of travel) picks what is under the pointer and opens the actions that fit it; a right drag
-still pans, in the 3D tabs and in Plan. What it is on follows the tab, as a left click picks: Hull picks connections, wraparound
-windows and bodies; Pieces picks pieces, else the body; Interior and Plan pick doors, ladders and lifts, pieces and passages over the
+still pans, in the 3D views and the plan views. What it is on follows the tab, as a left click picks: Hull picks connections, wraparound
+windows and bodies; Pieces picks pieces, else the body; Interior picks doors, ladders and lifts, pieces and passages over the
 rooms round them, then rooms, else empty deck. The list comes from one place, `DesignMenu.Json` (`DesignSession.Menu`, the page's
 `api.Menu`), so the game (`UI/UiShipDesignerMenu.cs`, an ImGui popup) and the page (`ctxOpen` in `index.html`) offer the same:
-copy, cut, paste, duplicate; a piece's turns, mirror, pair, centre and room link; a room's Room view, out to the hull, a door, hull or
+copy, cut, paste, duplicate; a piece's turns, mirror, pair, centre and room link; a room's Solo, out to the hull, a door, hull or
 interior window at the point clicked, ladders and lifts up or down; a body's settings, mirrored pair and wraparound window; delete;
 and the Checks' own Fix commands for that thing (Fix all on empty space, which also has Paste, Undo, Redo, Add a room here and Frame).
 An entry is an editor command (`op`, one undo step, with `after`/`select` for what is picked next) or an editor-side `act` (the
-clipboard, undo, Room view, picking a room, placing a door or a riser), which each editor drops when it can't do it now.
+clipboard, undo, Solo, picking a room, placing a door or a riser), which each editor drops when it can't do it now.
 
 ## The Ship Designer Console (Sean, 2026-11-28)
 

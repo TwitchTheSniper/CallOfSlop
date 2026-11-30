@@ -102,7 +102,7 @@ public static class DesignMenu
                 Title($"{DesignScene.Name(r)}, deck {r.Deck + 1}");
                 Clip();
                 Sep();
-                Act("Room view", "roomView");
+                Act("Solo this room", "roomView");
                 Op(r.ToHull ? "Out to the hull: off" : "Set out to the hull", C("setRoom", ("id", r.Id), ("toHull", !r.ToHull)));
                 Sep();
                 Act("Add a door from here", "door");
