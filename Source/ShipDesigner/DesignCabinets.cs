@@ -116,7 +116,7 @@ public static class DesignCabinets
         new("COM", "Comms Rack", Mid, "FlipDown", 0, Power | Data, "Radio, transponder and short-range sensors; its antenna lead runs up the chase."),
         new("STO", "Stowage Locker", Any, "SwingAside", 0, Data, "Shelves and bins: a store the Smart terminal lists.", Slots: 1),
         new("FOD", "Food Stores", Base, "SlideOut", 0, Data, "Ration packs: a food store.", Slots: 1),
-        new("MED", "First Aid", Mid, "SwingAside", 0, Data, "Med kits and stimpacks: F heals."),
+        new("MED", "First Aid", Mid, "SwingAside", 0, Data, "Med kits and stimpacks: a store for them.", Slots: 1),
         new("TLS", "Tools and Spares", Base | Mid, "SlideOut", 0, Data, "Spare cassettes, filters, seals and cable: a spares store.", Slots: 1),
         new("SBY", "Shell Bay", Base, "SwingAside", 0, Power | Data, "Two Micro Shell pods at the back, a Tiny one at the front and a spares bin: a nook of the service network, its riser up to the ledge."),
         new("TRM", "Trim Panel", Top, "FlipUp", 0, 0, "A close-out with a grab rail and a warm light strip: lifts off for the chase."),
