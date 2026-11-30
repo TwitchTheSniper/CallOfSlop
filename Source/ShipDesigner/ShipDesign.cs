@@ -422,6 +422,12 @@ public sealed class Piece
     public string BayFloor = "Fixed"; // a bay's floor: Fixed or Lift-out (DesignHangar.FloorBox)
     public int Link;
     public string Fit = ""; // a weapon mount's weapon (DesignWeaponMounts.cs; "": empty)
+    /// <summary>
+    /// A module socket's turret (Sean, 2026-11-30): the Weapon Designer design it takes, by name ("": empty), and, for a player's own design,
+    /// that design's JSON (the game's WeaponDesign.ToJson; "" for a shipped one), carried as opaque text so the design travels with the ship
+    /// to the host, which makes the turret from it. Both written only when set, so older designs' files and hashes are unchanged.
+    /// </summary>
+    public string Module = "", ModuleDesign = "";
     // A floodlight's (DesignFittings, Karl 2026-11-26): its aim off the skin's normal and about it (degrees), and its beam's colour.
     public double Pitch = DesignFittings.DefPitch, Yaw = DesignFittings.DefYaw;
     public string Beam = DesignFittings.DefBeam;
@@ -453,6 +459,12 @@ public sealed class Piece
         var o = Write();
         if (At is { Length: 3 } a)
             o["at"] = new JsonArray(ShipDesign.R(a[0]), ShipDesign.R(a[1]), ShipDesign.R(a[2]));
+        if (Module.Length > 0)
+        {
+            o["module"] = Module;
+            if (ModuleDesign.Length > 0)
+                o["moduleDesign"] = ModuleDesign;
+        }
         return o;
     }
 
@@ -464,6 +476,9 @@ public sealed class Piece
         ["feed"] = Feed, ["fit"] = Fit,
     })))))))));
 
+    /// <summary>The longest module socket's design name and design JSON a piece keeps (a turret design is a few hundred bytes).</summary>
+    public const int MaxModuleName = 64, MaxModuleDesign = 4096;
+
     /// <summary>Reads a piece (its hull is set by the caller).</summary>
     public static Piece FromJson(JsonObject o, int id)
     {
@@ -472,6 +487,12 @@ public sealed class Piece
             p.Fit = fit;
         if (o["at"] is JsonArray { Count: 3 } at && DesignSeats.Placeable(p.Kind))
             p.At = [ShipDesign.F(at[0], 0), ShipDesign.F(at[1], 0), ShipDesign.F(at[2], 0)];
+        if ((string?)o["module"] is { Length: > 0 and <= MaxModuleName } module && PieceWeapons.IsModuleSocket(p.Kind))
+        {
+            p.Module = module;
+            if ((string?)o["moduleDesign"] is { Length: > 0 and <= MaxModuleDesign } md)
+                p.ModuleDesign = md;
+        }
         PieceWeapons.Init(p);
         return p;
     }
