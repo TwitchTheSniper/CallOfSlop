@@ -782,7 +782,7 @@ public sealed partial class Game
 
     /// <summary>Host: a hauler at its station (moored there, or on its circle when the station is in another world): it sells what it carries that the station buys, fills its tanks, then loads the leg's goods, paying from its power.</summary>
     /// <summary>Litres of fuel a unit of a station's hydrogen makes (fuel is no longer free: economy step 11; a tuning number).</summary>
-    private const float FuelPerHydrogen = 80; // (10 until the long check, 2026-11-22: the haulers burned four times what Cinder makes; 40 until the ten-year fluid check, 2026-11-29: their fuel was 85% of the system's hydrogen and the Farmers went broke fuelling their Glacier run)
+    public const float FuelPerHydrogen = 80; // (10 until the long check, 2026-11-22: the haulers burned four times what Cinder makes; 40 until the ten-year fluid check, 2026-11-29: their fuel was 85% of the system's hydrogen and the Farmers went broke fuelling their Glacier run)
 
     /// <summary>The share of a full tank a hauler needs to set out on a leg (a leg between planets takes most of a tank).</summary>
     private const float HaulFuelLeast = 0.6f;

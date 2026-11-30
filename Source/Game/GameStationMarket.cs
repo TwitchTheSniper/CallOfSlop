@@ -17,6 +17,7 @@ public sealed class StationDef
     public int Built, Steps; // being built: the blueprint's steps fitted, of all of them
     public (byte Material, float Units)[] Upkeep = []; // what an hour of running takes from its own stock (the kind's, else the file's "stationRules")
     public float Labour; // and from its power's number an hour
+    public ShipyardOffer[] Shipyard = []; // ship designs it sells for tab plus goods (GameShipyard.cs; the lap, 2026-11-30)
     public string Owner = ""; // a player faction that bought it (its name; Power is then ""): it trades with its members only, for nothing (GameStationLife.cs)
     public int Storage, Berths; // its growth (Karl, 2026-11-22: "more storage when it keeps maxing out, more berths when docking is refused")
     public int[] BaseMost = []; // each good's most before its storage grew (StationLife.ApplyStorage)
@@ -325,6 +326,8 @@ public static class StationMarkets
                             Math.Clamp(g.TryGetProperty("uses", out var us) ? us.GetSingle() : 0, 0, 100_000), Math.Clamp(g.TryGetProperty("makes", out var mk) ? mk.GetSingle() : 0, 0, 100_000),
                             Math.Clamp(g.TryGetProperty("want", out var wa) ? wa.GetInt32() : 0, 0, most)));
                     }
+                if (s.TryGetProperty("shipyard", out var yard))
+                    d.Shipyard = Game.ShipyardRead(yard, d.Name);
                 if (goods.Count + parts.Count > MaxGoods)
                     throw new FormatException($"{d.Name}: at most {MaxGoods} goods and parts");
                 for (var k = 0; k < parts.Count; k++)

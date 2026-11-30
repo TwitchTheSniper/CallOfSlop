@@ -890,7 +890,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      Constructs/Shells.json, so frame and module bytes in Msg.Shell, MoveState.Frame and a shell's kit mean more; its parts and pods
     //      move part ids. A spider's power rides its right-leg kit byte (no 7th slot); Msg.ShellPod carries the shell's kit, a byte a slot,
     //      after the seconds already run.
-    public const ushort ProtocolVersion = 516;
+    // 517: the lap (fuel and power on designs, DesignParts.Power.cs): a design's fuel tanks, reactors and battery banks are working parts and
+    //      its drives burn fuel, so its elements differ from 516's; FactionOp.StationRefuel (u16 ship) and StationBuyShip (u16 ship, u8 offer: a station's shipyard, GameShipyard.cs) at the end of FactionOp.
+    public const ushort ProtocolVersion = 517;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

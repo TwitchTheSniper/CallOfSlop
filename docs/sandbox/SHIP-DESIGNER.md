@@ -318,8 +318,14 @@ is in `DesignParts.cs` (the bill of materials):
   across, two along), 0.15 MN each at size 1, 5% of a main drive (Heavy RCS 1.6 times its size): it turns the ship and nudges it,
   and no longer holds it up or stops it (it was 5 MN, more than a main drive). New Horizon has four lift drives (two mirrored pairs
   under the airlock and Engineering, either side of its centre of mass, so their throttles hold it level) and two retros low on its
-  bow flanks. A design with no lift drives can't hover under gravity now. **Unfed for now:** `EngineFuel.None`, no tank, no power drawn, in Creative and
-  Survival alike, until designs have tank pieces.
+  bow flanks. A design with no lift drives can't hover under gravity now. **Fuel and power** (Karl, 2026-11-30, the lap's step 2; `DesignParts.Power.cs`): a design with a Fuel tank piece burns fuel: each
+  Fuel tank S holds 2,000 L and an L 12,000 L (by size cubed), coming full; every drive, lift drive, retro and RCS nozzle burns
+  `BurnPerMn` (2 L/s) per MN of its force at full, fed from every working tank aboard with no pipes (`ConstructPartDef.ShipPlumbed`);
+  dry or with every tank shot away, nothing pushes. A design with no tank flies unfed as before (Creative test pieces). A Reactor S, M or L
+  (1.5, 5, 20 MW, burning 0.04 to 0.4 L/s at full load) and a Battery bank (60 MJ) make the ship electrical: its Life Support Unit then
+  draws 4 kW and stops with the charge (the vitals panel says NO POWER). Creative keeps a design's tanks full. Moored at a station that
+  sells hydrogen, the station card's REFUEL fills the tanks off your tab (`Game/GameStationRefuel.cs`, 80 L a unit). `--design-check`'s
+  sortie lines print the fuel, charge and plant output.
 - **Flight:** a design with thrust gets a hidden flight computer by its helm, a Flight Stabilizer on the Ship pattern with no
   wires, which takes the helm (Shift up, Ctrl down, W ahead, A/D turn, as any ship). Its nozzles are RCS by name
   (`ThrustRcs`): it turns on them alone, at their spool's pace, and each translation goes on the drives the way it has a strong

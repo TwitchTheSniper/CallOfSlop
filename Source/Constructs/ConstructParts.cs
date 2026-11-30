@@ -650,6 +650,7 @@ public sealed partial class ConstructPartDef
     public float ThrustForce, ThrustBurn, ThrustPower, ThrustSpool; // thruster: N, litres a second and kW at full thrust, seconds from nothing to full
     public bool ThrustRcs; // a reaction-control jet (a design's RCS nozzle, an RCS Thruster part): the flight computer turns on these first (ConstructFlight.Solve)
     public EngineFuel ThrustFuel; // thruster: Fuel or Electric
+    public bool ShipPlumbed; // a ship design's drive, nozzle or plant: any working fuel tank aboard feeds it, as a ship's plumbing does (DesignParts.Power.cs; Construct.FuelReaches)
     public ThrustKind ThrustKind; // thruster: what makes its push (ConstructBoost.cs)
     public float AbForce, AbBurn, AbBand; // thruster: N and l/s its afterburner adds at full, and the share of throttle where it can light (0: none)
     public float ThrustOx; // rocket: l/s of oxidiser at full thrust

@@ -18,10 +18,10 @@ public sealed partial class Game
     /// <summary>Server, a fresh world's ship start: the ship in orbit over <paramref name="from"/>. False: it couldn't be built (then the start is as a castaway's).</summary>
     private bool OpeningShip(OpeningScript script, Vector3 from)
     {
-        if (World.Map.Planetoid is not { } pl || GravityFrames.Point is not { } planet || ConstructBuild.FindBlueprint(script.Ship) is not { } bp
+        if (World.Map.Planetoid is not { } pl || GravityFrames.Point is not { } planet || (script.ShipDesign ? OpeningDesign(script.Ship) : ConstructBuild.FindBlueprint(script.Ship)) is not { } bp
             || !StarSystems.ForMap(World.Map.Name, out var e, out var body))
         {
-            Log($"[opening] no ship start on {World.Map.Name}: it needs a planetoid in a star system and the {script.Ship} blueprint");
+            Log($"[opening] no ship start on {World.Map.Name}: it needs a planetoid in a star system and the {script.Ship} {(script.ShipDesign ? "design" : "blueprint")}");
             return false;
         }
         var centre = planet.Center;
@@ -63,6 +63,21 @@ public sealed partial class Game
         foreach (var st in script.Stations)
             OpeningStation(st, centre, up, fwd, (float)pl.Radius, e.System.Bodies[body].Mu);
         return true;
+    }
+
+    /// <summary>
+    /// Server: a shipped Ship Designer design as a blueprint of its body (the opening's <c>"design"</c>; Karl, 2026-11-30, the lap), kept in the
+    /// world so every peer has it before the body (DesignParts.cs). Null (logged) when it doesn't read.
+    /// </summary>
+    private ConstructBuild.Blueprint? OpeningDesign(string name)
+    {
+        if (ShipDesignStore.Shipped(name) is not { } json || DesignParts.Canon(json) is not { } text || DesignParts.Register(text) is not { } hash)
+        {
+            Log($"[opening] the design {name} doesn't read: {DesignParts.LastRefusal}");
+            return null;
+        }
+        Constructs.KeepShipDesign(hash);
+        return DesignParts.BlueprintOf(hash, name);
     }
 
     /// <summary>
@@ -182,9 +197,34 @@ public sealed partial class Game
             c.Rebuild();
         var spots = OpScript.Wake;
         var at = c.ToWorld(spots.Length > 0 ? spots[p.Id % spots.Length] : c.Com);
+        if (spots.Length == 0 && OpeningSeatSpot(c, p.Id) is { } stand)
+            at = stand; // (a design start: standing by a seat, the helm first, each in turn)
         p.Teleport(at);
         ConstructRide.Join(ref p.Sim, c, 0, ConstructRide.UpFor(c, GravityFrames.UpAt(at)), Vector3.Zero);
         return true;
+    }
+
+    /// <summary>Server: where person <paramref name="id"/> wakes aboard <paramref name="c"/> with no "wake" spots: where they would stand up from one of its seats (the helm's first), or null.</summary>
+    private Vector3? OpeningSeatSpot(Construct c, byte id)
+    {
+        Span<int> seats = stackalloc int[16];
+        var n = 0;
+        for (var i = 0; i < c.PartCount && n < seats.Length; i++)
+            if (c.Parts[i].D.Role == PartRole.Seat && c.Parts[i].Working)
+            {
+                if (c.Parts[i].D.Helm && n > 0)
+                    (seats[n], seats[0]) = (seats[0], i);
+                else
+                    seats[n] = i;
+                n++;
+            }
+        for (var k = 0; k < n; k++)
+        {
+            var seat = seats[(id + k) % n];
+            if (ConstructRide.ExitDeck(Constructs, c, seat, World.PlayerHeight, Vector3.Zero, out var deck, out _, out var feet) && deck == c)
+                return feet;
+        }
+        return null;
     }
 
     /// <summary>
