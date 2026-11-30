@@ -54,6 +54,8 @@ public sealed class NetEdge
     public bool HasTube;        // the pneumatic tube (3 kg carriers)
     public bool Shielded;       // shielded where it passes a reactor
     public bool UserOverride;   // marked a crawlway or given a rail by the player
+    public bool Power, Data;    // it carries a power cable, a data cable (DesignNetwork.Cables.cs: on wall-edge brackets, never trays)
+    public bool Trunk;          // a doubled critical trunk's (the reactor's power to the bridge and guns, the bridge's data): two cables
 }
 
 /// <summary>
@@ -78,6 +80,9 @@ public sealed class ShipNetwork
     public double Ms;
     /// <summary>Past <see cref="MaxNodes"/> or <see cref="MaxEdges"/> as routed (the rest cut off).</summary>
     public bool Overflow;
+    /// <summary>The cables' sources (DesignNetwork.Cables.cs): the nodes power comes from (the reactor's or engine room's port) and data from
+    /// (the bridge's), by node id. Every port and hatch is a load of both; the run time (ShipNetworkState) finds what an uncut cable still reaches.</summary>
+    public readonly List<byte> PowerSources = [], DataSources = [];
 
     public int Errors => Issues.Count(i => i.Level == "error");
 }

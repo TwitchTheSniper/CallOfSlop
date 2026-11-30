@@ -353,6 +353,8 @@ public sealed partial class Ui
         if (Inside || _vXray || plan)
             DrawRisers();
         if (Inside || _vXray || plan)
+            DrawNetwork();
+        if (Inside || _vXray || plan)
             DrawPassages(planRooms);
         if (_vLinks && _sdMode is not ("hull" or "slice") && !plan)
             DrawLinks();
@@ -735,6 +737,18 @@ public sealed partial class Ui
         foreach (var lm in Arr(S, "shaftLadders"))
             Add(GeoOf(lm), new Mat(0xffffff, Metal: 0.5f, Order: 5), null, false, default, true);
         DrawCabinets(); // (the hull cabinets: UiShipDesignerCabinets.cs)
+    }
+
+    // The service network as the game builds it (DesignService.cs, phase B2): one mesh in the ship's frame, its lamps unlit. Not picked.
+    private void DrawNetwork()
+    {
+        var n = Get(S, "network");
+        if (!Found(n) || !Has(n, "mesh"))
+            return;
+        Add(GeoOf(Get(n, "mesh")), new Mat(0xffffff, Metal: 0.45f, Order: 5), null, false, default, true);
+        var g = Get(n, "glow");
+        if (Found(g) && Get(g, "p").GetArrayLength() > 0)
+            Add(GeoOf(g), new Mat(Unlit: true, Order: 5), null, false, default, true);
     }
 
     private static Matrix4x4 FromTo(Vector3 from, Vector3 to)

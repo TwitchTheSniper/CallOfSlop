@@ -765,6 +765,7 @@ function rebuild() {
   if (!plan && (view.parts || mode === "pieces")) drawBeams();
   if (view.parts && !plan) drawConnectors();
   if (inside() || view.xray || plan) drawRisers();
+  if (inside() || view.xray || plan) drawNetwork();
   if (inside() || view.xray || plan) drawPassages(planRooms);
   if (!plan) drawReserves();
   if (!hideHull) drawRoomGlass(ghost);
@@ -1261,6 +1262,16 @@ function cabinetSelPanel(I) {
     buttonRow("Move", el("button", { onclick: () => c({ z: k.z - k.w }) }, "1 column aft"), el("button", { onclick: () => c({ z: k.z + k.w }) }, "1 column fore"), el("button", { onclick: () => c({ side: -k.side }) }, "Other wall")),
     el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delCabinet", id: k.id }); select(null, 0); } }, "Delete")),
     el("p", { class: "hint" }, "In the game: hold a Cabinet fill (made at an Assembler) and press F on a tier to fit or swap it; F with empty hands takes a working fill out."));
+}
+// The service network as the game builds it (DesignService.cs, phase B2): crawlways, ducts, risers, flap valves, nooks and the power
+// (orange) and data (violet) cables on their brackets, one mesh in the ship's frame; its lamps unlit. Not picked.
+function drawNetwork() {
+  const n = S.network; if (!n || !n.mesh) return;
+  const o = meshFrom(n.mesh, { metalness: 0.45, roughness: 0.5 }); o.renderOrder = 5; world.add(o);
+  if (n.glow && n.glow.p && n.glow.p.length) {
+    const gm = new THREE.Mesh(geoOf(n.glow), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    gm.renderOrder = 5; world.add(gm);
+  }
 }
 // Passages through an arm between bodies (Karl, 2026-11-26): a glass tube along the arm's curved spine from a door in one room
 // to a door in the other, a track along its floor and, for a lift, its car halfway. Red when the arm is too thin. Pickable.

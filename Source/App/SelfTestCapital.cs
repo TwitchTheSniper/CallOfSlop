@@ -426,7 +426,13 @@ public static partial class SelfTest
             w.Step(q, World.TickDt);
             ticks[t] = Stopwatch.GetElapsedTime(s0).TotalMilliseconds;
         }
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // (the least of repeat rounds when the first saw bytes: a one-off runtime allocation in one window, 7264 B once on CI shard 2/4
+        // for PR 950, 0 B alone, after its neighbour and in the whole shard here)
+        var allocated = RecheckAllocBytes(GC.GetAllocatedBytesForCurrentThread() - before, () =>
+        {
+            for (var t = 0; t < ticks.Length; t++)
+                w.Step(q, World.TickDt);
+        });
         Array.Sort(ticks);
         var moved = Vector3.Distance(c.Pos, settled);
         var up = Vector3.Transform(Vector3.UnitY, c.Rot).Y;

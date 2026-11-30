@@ -893,9 +893,12 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 517: the lap (fuel and power on designs, DesignParts.Power.cs): a design's fuel tanks, reactors and battery banks are working parts and
     //      its drives burn fuel, so its elements differ from 516's; FactionOp.StationRefuel (u16 ship) and StationBuyShip (u16 ship, u8 offer: a station's shipyard, GameShipyard.cs) at the end of FactionOp.
     // 518: FactionOp.StationBuy carries a u32 amount after its good (the station card's amount picker; 0: as much as fits).
-    // 519: hull cabinets (B3, DesignCabinets.cs, DesignParts.Cabinets.cs): a design's columns and tiers are elements of their own, a tier
+    // 519: the shell service network's pieces and cables (phase B2, ShipNetworkState.cs, DesignService.cs): CBodyKind.Network (u16 body,
+    //      u8 n, a cut-bits byte an edge of the design's network); a design body gains its "service" element (the network's runs and
+    //      cables) and the Service furnishings, so its elements differ from 518's (516 to 518 are main's).
+    // 520: hull cabinets (B3, DesignCabinets.cs, DesignParts.Cabinets.cs): a design's columns and tiers are elements of their own, a tier
     //      swapped with F is a variant key ("cab{id}.{t}~FILL"), and the 17 Cabinet fill parts move the part ids after them; no message changed.
-    public const ushort ProtocolVersion = 519;
+    public const ushort ProtocolVersion = 520;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

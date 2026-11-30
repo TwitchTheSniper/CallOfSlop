@@ -1065,6 +1065,8 @@ public sealed partial class ConstructWorld
         p.Health -= taken;
         if (c.RoomAir != null)
             ShipRooms.Hit(c, part, taken); // (a room's shell holed: ShipRooms.cs)
+        if (c.NetState != null && DamageAt is { } hitAt)
+            ShipNetworkState.Hit(c, hitAt, taken); // (a run's cables cut where it was hit: ShipNetworkState.cs)
         if (!raw || p.Health <= 0)
             c.Wake(); // (a fire's damage moves nothing until the part goes: a wreck burning for minutes still sleeps, and costs no physics)
         if (p.Health > 0)
