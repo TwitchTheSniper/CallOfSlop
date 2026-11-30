@@ -111,7 +111,7 @@ public static unsafe class VolumeFog
         void main()
         {
             float nd = texture(uDepthTex, vUv).r;
-        #ifndef REVZ
+        #if !REVZ
             nd = nd * 2.0 - 1.0;
         #endif
             vec4 h = uInvVp * vec4(vUv * 2.0 - 1.0, nd, 1.0);
@@ -119,7 +119,7 @@ public static unsafe class VolumeFog
             vec3 ray = hitRel - uEyeRel;
             float sceneD = length(ray);
             vec3 rd = ray / max(sceneD, 1e-4);
-        #ifdef REVZ
+        #if REVZ
             bool sky = nd <= 0.0;
         #else
             bool sky = nd >= 1.0;

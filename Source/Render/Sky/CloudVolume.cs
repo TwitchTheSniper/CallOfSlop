@@ -45,7 +45,10 @@ public static unsafe class CloudVolume
     /// <summary>True when this frame's clouds are the volume (the sky's flat cumulus is then left out). Set by <see cref="Plan"/>.</summary>
     public static bool Active { get; private set; }
 
-    /// <summary>The clock the pattern drifts on (s): the space clock where there is one (Program.Clouds.cs).</summary>
+    /// <summary>True while the game's own frame is drawn (Program.Render sets it round DrawArena and the post passes): only that frame calls <see cref="Apply"/>, so only it may leave the sky's flat cumulus out (the lobby, the menus' background and the picture tools keep it).</summary>
+    public static bool MainFrame;
+
+    /// <summary>The clock the pattern drifts on (s): the space clock where there is one.</summary>
     public static double Clock;
 
     private const int UnitDepth = 17, UnitShape = 28, UnitDetail = 29, UnitCloud = 30;
@@ -105,13 +108,13 @@ public static unsafe class CloudVolume
         // The ray through this pixel and how far the world drawn there is (1e30: sky).
         vec3 PixelRay(vec2 uv, float nd, out float sceneD)
         {
-        #ifndef REVZ
+        #if !REVZ
             nd = nd * 2.0 - 1.0;
         #endif
             vec4 h = uInvVp * vec4(uv * 2.0 - 1.0, nd, 1.0);
             vec3 ray = h.xyz / h.w - uEyeRel;
             sceneD = length(ray);
-        #ifdef REVZ
+        #if REVZ
             if (nd <= 0.0) sceneD = 1e30;
         #else
             if (nd >= 1.0) sceneD = 1e30;
@@ -127,6 +130,7 @@ public static unsafe class CloudVolume
         uniform sampler3D uShapeTex;
         uniform sampler3D uDetailTex;
         uniform vec4 uScale;       // x: 1 / shape tile, y: 1 / detail tile, z: 1 / cover tile, w: droplet size (micrometres)
+        uniform float uPix;        // a half-size pixel's width per metre of distance (for the noise's mip level: a loop has no derivatives)
         uniform mat3 uSpin;        // planet-centred point to the drifting pattern's frame
         uniform vec3 uShift;       // a shift of the pattern (m; 0 for now)
         uniform vec3 uFlash;       // a lightning flash's light in the cloud
@@ -181,7 +185,7 @@ public static unsafe class CloudVolume
         }
 
         // Cloud density (0-1) at x (from the planet's centre), alt metres over the ground; storm from Storms.
-        float Density(vec3 x, float alt, vec2 storm, bool detail)
+        float Density(vec3 x, float alt, vec2 storm, bool detail, float t)
         {
             float top = mix(uLayer.y, uLayer2.x, storm.x * storm.y);
             top = max(top, uLayer.y + 1800.0 * storm.x);
@@ -189,7 +193,8 @@ public static unsafe class CloudVolume
             if (h <= 0.0 || h >= 1.0)
                 return 0.0;
             vec3 q = uSpin * x + uShift;
-            float low = texture(uShapeTex, q * uScale.z).g;
+            float foot = max(t * uPix, 1.0); // (metres a pixel covers there)
+            float low = textureLod(uShapeTex, q * uScale.z, max(log2(foot * uScale.z * 128.0), 0.0)).g;
             float cov = clamp(uLayer.z * 0.78 + (low - 0.5) * 2.6, 0.0, 1.0);
             cov = max(cov, min(storm.x * 1.25, 1.0));
             if (cov <= 0.01)
@@ -198,18 +203,18 @@ public static unsafe class CloudVolume
             float anvil = storm.y * storm.x * smoothstep(0.72, 0.9, h) * (1.0 - smoothstep(0.96, 1.0, h));
             // Flat bases, heaped rounded tops.
             float prof = smoothstep(0.0, 0.06, h) * (1.0 - smoothstep(0.35, 1.0, h));
-            vec4 s = texture(uShapeTex, q * uScale.x);
+            vec4 s = textureLod(uShapeTex, q * uScale.x, max(log2(foot * uScale.x * 128.0), 0.0));
             float fbm = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
             float n = s.r * 0.6 + fbm * 0.4;
             float th = mix(0.86, 0.16, cov);
             float v = n - (1.0 - prof) * 0.42 + anvil * 0.35;
             if (detail)
             {
-                vec3 dt = texture(uDetailTex, q * uScale.y).rgb;
+                vec3 dt = textureLod(uDetailTex, q * uScale.y, max(log2(foot * uScale.y * 32.0), 0.0)).rgb;
                 float df = dt.r * 0.625 + dt.g * 0.25 + dt.b * 0.125;
                 v -= (df - 0.5) * mix(0.16, 0.08, h) * (1.0 - storm.x * 0.5); // wisps eaten out of the edges, more under the base
             }
-            return clamp((v - th) / 0.07, 0.0, 1.0);
+            return clamp((v - th) / 0.09, 0.0, 1.0);
         }
 
         void main()
@@ -230,6 +235,9 @@ public static unsafe class CloudVolume
             vec3 sky = SkyGradient(normalize(uSkyLocal * rd));
             vec3 scat = vec3(0.0);
             float trans = 1.0, tSum = 0.0, wSum = 0.0;
+            // How far the cloud base's horizon is: the eye's horizon plus the base's own.
+            float R = uPlanet.w, le = length(e), rb = R + uLayer.x;
+            float limb = max(sqrt(max(le * le - R * R, 0.0)) + sqrt(max(rb * rb - R * R, 0.0)), 25000.0);
             float len = seg.y - seg.x;
             float prevT = seg.x;
             // More samples along a long ray (a grazing one through the layer towards the horizon), at most StepsMost.
@@ -245,7 +253,7 @@ public static unsafe class CloudVolume
                 vec3 up = x / r;
                 float alt = r - uPlanet.w;
                 vec2 storm = uCellN > 0 ? Storms(up) : vec2(0.0);
-                float d = Density(x, alt, storm, true);
+                float d = Density(x, alt, storm, true, t) * (1.0 - smoothstep(0.85 * limb, 1.15 * limb, t)); // (thins towards the limb: the layer hugs a small world, not a collar over its edge)
                 if (d <= 0.001)
                     continue;
                 float sigma = d * uLayer.w * (1.0 + storm.x);
@@ -260,18 +268,18 @@ public static unsafe class CloudVolume
                     {
                         lp += uSunDir * step;
                         float lr = length(lp);
-                        od += Density(lp, lr - uPlanet.w, storm, false) * step;
+                        od += Density(lp, lr - uPlanet.w, storm, false, t + 1000.0) * step;
                         step *= 2.2;
                     }
                     od *= uLayer.w * (1.0 + storm.x);
                 }
                 float top = max(mix(uLayer.y, uLayer2.x, storm.x * storm.y), uLayer.y + 1800.0 * storm.x);
                 float h = clamp((alt - uLayer.x) / (top - uLayer.x), 0.0, 1.0);
-                vec3 light = uSunColor * (SunScatter(od, phase) * day * 2.0) * uAlbedo;
+                vec3 light = uSunColor * (SunScatter(od, phase) * day * 2.6) * uAlbedo;
                 // The light from round about: the sky's own cloud shade under the base (SkySettings.CloudShade, as bright
                 // as the day's ambient), the zenith's colour and the cloud's white on the tops; darker under a storm.
                 float dayLum = clamp(dot(uAmbSky, vec3(0.2126, 0.7152, 0.0722)) * 2.2, 0.04, 1.3);
-                vec3 amb = mix(uShade * dayLum, (uSkyZenith * 0.45 + uAlbedo * 0.55) * dayLum, sqrt(h));
+                vec3 amb = mix(mix(uShade, uSkyZenith, 0.25) * dayLum, (uSkyZenith * 0.6 + uAlbedo * 0.3) * dayLum, sqrt(h)); // (shade blue-grey, the sun's side warm white)
                 amb *= 1.0 - uLayer2.w * storm.x * (1.0 - h);
                 light += amb + uFlash * (1.0 - 0.5 * h);
                 float through = exp(-sigma * dt);
@@ -314,9 +322,11 @@ public static unsafe class CloudVolume
                 discard;
             // A small tent over the half-size cloud: smooths the march's start pattern away.
             vec2 px = 1.0 / vec2(textureSize(uCloudTex, 0));
-            vec4 c = texture(uCloudTex, vUv) * 0.4
+            vec4 c = texture(uCloudTex, vUv) * 0.28
                    + (texture(uCloudTex, vUv + px * vec2(0.75, 0.75)) + texture(uCloudTex, vUv + px * vec2(-0.75, 0.75))
-                    + texture(uCloudTex, vUv + px * vec2(0.75, -0.75)) + texture(uCloudTex, vUv - px * 0.75)) * 0.15;
+                    + texture(uCloudTex, vUv + px * vec2(0.75, -0.75)) + texture(uCloudTex, vUv - px * 0.75)) * 0.12
+                   + (texture(uCloudTex, vUv + px * vec2(1.6, 0.0)) + texture(uCloudTex, vUv - px * vec2(1.6, 0.0))
+                    + texture(uCloudTex, vUv + px * vec2(0.0, 1.6)) + texture(uCloudTex, vUv - px * vec2(0.0, 1.6))) * 0.06;
             if (c.a > 0.998)
                 discard;
             FragColor = c;
@@ -325,7 +335,7 @@ public static unsafe class CloudVolume
 
     private static GlProgram _march, _lay;
     private static GlVertexArray _vao;
-    private static int _lAlbedo, _lShade, _lInvVp, _lEye, _lPlanet, _lLayer, _lLayer2, _lScale, _lSpin, _lShift, _lFlash, _lSkyLocal, _lCellN, _lCellA, _lCellB;
+    private static int _lAlbedo, _lShade, _lPix, _lInvVp, _lEye, _lPlanet, _lLayer, _lLayer2, _lScale, _lSpin, _lShift, _lFlash, _lSkyLocal, _lCellN, _lCellA, _lCellB;
     private static int _yInvVp, _yEye, _yPlanet, _yLayer, _yLayer2;
     private static uint _tex, _shape, _detail;
     private static GlFramebuffer _fbo;
@@ -342,16 +352,16 @@ public static unsafe class CloudVolume
     /// Whether this frame's clouds are the volume, decided before the sky is drawn (it leaves its flat cumulus out then):
     /// a procedural sky with clouds at High, the noise baked, not away in space.
     /// </summary>
-    public static void Plan(Map map, SkyQuality quality)
+    public static void Plan(Map map, SkyQuality quality, bool away)
     {
         Active = false;
         _sky = null;
-        if (ForcedOff || quality != SkyQuality.High || map.Planetoid == null || map.Skybox is not { Type: SkyType.Procedural } s || s.CloudDensity <= 0f || SpaceSky.Away)
+        if (!MainFrame || away || _broken || ForcedOff || quality != SkyQuality.High || map.Planetoid == null || map.Skybox is not { Type: SkyType.Procedural } s || s.CloudDensity <= 0f || SpaceSky.Away)
             return;
         var cover = s.CloudCoverage + (1f - s.CloudCoverage) * SkyRenderer.WeatherCover * 0.6f;
         if (cover <= 0.01f && !RainStorm.Active)
             return;
-        if (!NoiseReady())
+        if (!NoiseReady() || !Init())
             return;
         _sky = s;
         _cover = cover;
@@ -406,6 +416,7 @@ public static unsafe class CloudVolume
         Native.glUniform4f(_lLayer, _base, _top, _cover, _ext);
         Native.glUniform4f(_lLayer2, stormTop, MaxDistance, haze, 0.55f);
         var droplets = 14f + 14f * MathF.Min(RainStorm.Rain * 1.5f, 1f);
+        Native.glUniform1f(_lPix, 2f / (MathF.Max(gfx.Proj.M22, 1e-3f) * _h));
         Native.glUniform4f(_lScale, 1f / ShapeTile, 1f / DetailTile, 1f / CoverTile, droplets);
         var m3 = stackalloc float[9];
         Mat3(spin, m3);
@@ -604,6 +615,7 @@ public static unsafe class CloudVolume
             _lFlash = Loc(_march, "uFlash\0"u8);
             _lAlbedo = Loc(_march, "uAlbedo\0"u8);
             _lShade = Loc(_march, "uShade\0"u8);
+            _lPix = Loc(_march, "uPix\0"u8);
             _lSkyLocal = Loc(_march, "uSkyLocal\0"u8);
             _lCellN = Loc(_march, "uCellN\0"u8);
             _lCellA = Loc(_march, "uCellA\0"u8);

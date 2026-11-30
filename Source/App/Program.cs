@@ -1304,6 +1304,8 @@ public static unsafe partial class Program
         // Buildings (walls, floors, roofs, doors, glass) and the map's own boxes, instanced and culled by cell (BuildingRenderer.cs).
         // Props are drawn as models by the prop renderer, a shaped map's floor as a mesh.
         // (each pass timed for the perf window, CPU and GPU, while it's up: Source/Perf; BenchPass marks --gl-bench's split)
+        CloudVolume.Clock = _session is { Space: { } cloudSpace } && cloudSpace.IsFor(map) && spaceT.Ns > 0 ? spaceT.Seconds : Glfw.Time; // (the clouds drift on the space clock: everyone sees the same)
+        CloudVolume.Plan(map, CameraFeeds.InPass ? SkyQuality.Low : _settings.SkyQuality, away.awayBody != null); // volumetric cumulus this frame? The sky leaves its flat ones out then (Sky/CloudVolume.cs)
         if (away.awayBody != null)
         {
             // (only the sky: the ship itself and its riders are drawn with the constructs and players, the map isn't there)
@@ -1348,8 +1350,6 @@ public static unsafe partial class Program
         Perf.Gpu?.Mark(PerfGpuPass.Probe);
         if (!CameraFeeds.InPass)
             WeatherFrame(Glfw.Time, Gfx.CameraPosition); // maps with weather: its time, and the sky's clouds from it (Program.Weather.cs)
-        CloudVolume.Clock = _session is { Space: { } cloudSpace } && cloudSpace.IsFor(map) && spaceT.Ns > 0 ? spaceT.Seconds : Glfw.Time; // (the clouds drift on the space clock: everyone sees the same)
-        CloudVolume.Plan(map, CameraFeeds.InPass ? SkyQuality.Low : _settings.SkyQuality); // volumetric cumulus this frame? The sky leaves its flat ones out then (Sky/CloudVolume.cs)
         using (Perf.Pass(PerfArea.Sky, PerfGpuPass.Sky))
             SkyRenderer.Draw(Gfx, map, _settings.SkyQuality, Glfw.Time); // last opaque pass: only where nothing was drawn (Source/Render/Sky)
         SnowRenderer.DrawVeil(Gfx); // a cold storm's whiteout over the sky (nothing without one; Source/Render/SnowRenderer.cs)
@@ -2312,6 +2312,7 @@ public static unsafe partial class Program
         ConstructLifters.DrawTick = _game.MoverRenderTick; // (a Loader Arm's move is posed on the mover clock: ConstructLifters.AgeAt)
         AddFrameLights(now, eye, fwd); // muzzle flash and blasts light a lit map this frame (Program.Lighting.cs)
         ApplyVideoLevels();
+        CloudVolume.MainFrame = true; // (this frame applies the volumetric clouds after the opaque world)
         DrawArena();
         DrawRagdollsFallback();
 
@@ -2381,6 +2382,7 @@ public static unsafe partial class Program
         PostFx.ApplyAo(Gfx, fb.X, fb.Y, Gfx.Proj); // (the projection as the GPU took it: reversed depth reads back by it; High: over the opaque world, under the effects)
         PostFx.ApplyContact(Gfx, fb.X, fb.Y, Gfx.Proj); // (the shadows under bodies near the ground: PostFx.Contact.cs)
         CloudVolume.Apply(Gfx, fb.X, fb.Y); // (volumetric cumulus over the opaque world, under the near fog: Sky/CloudVolume.cs)
+        CloudVolume.MainFrame = false;
         VolumeFog.Apply(Gfx, fb.X, fb.Y, now); // (a planet's lit fog over the opaque world, under the blended effects: Fx/VolumeFog.cs)
         pass.Dispose();
 

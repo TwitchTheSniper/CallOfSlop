@@ -18,6 +18,9 @@ namespace CallOfSlop;
 /// </summary>
 public static class CloudNoise
 {
+    /// <summary>The bake runs in the background mid-game: half the cores at most, so the server tick and the frame keep theirs.</summary>
+    private static readonly ParallelOptions Bake = new() { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
+
     public const int ShapeN = 128, DetailN = 32, CurlN = 32;
     /// <summary>The standard deviation each shape and detail channel is rescaled to (around a mean of 0.5).</summary>
     public const float Spread = 0.18f;
@@ -27,7 +30,7 @@ public static class CloudNoise
     {
         const int n = ShapeN;
         var v = new float[n * n * n * 4];
-        Parallel.For(0, n, z =>
+        Parallel.For(0, n, Bake, z =>
         {
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
@@ -50,7 +53,7 @@ public static class CloudNoise
     {
         const int n = DetailN;
         var v = new float[n * n * n * 4];
-        Parallel.For(0, n, z =>
+        Parallel.For(0, n, Bake, z =>
         {
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
@@ -72,7 +75,7 @@ public static class CloudNoise
         const int n = CurlN, f = 4;
         var v = new float[n * n * n * 4];
         const float h = 0.25f / n; // finite-difference step, in tile units
-        Parallel.For(0, n, z =>
+        Parallel.For(0, n, Bake, z =>
         {
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
