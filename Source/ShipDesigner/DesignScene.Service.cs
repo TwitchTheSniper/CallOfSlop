@@ -22,6 +22,8 @@ public static partial class DesignScene
         foreach (var o in d.Doors)
             k.Append(o.A).Append(',').Append(o.B).Append(',').Append(ShipDesign.S(o.T)).Append(',').Append(o.Kind).Append(';');
         k.Append('#').Append(d.Network.ToJson().ToJsonString());
+        foreach (var cb in d.Cabinets)
+            k.Append('#').Append(cb.ToJson(d).ToJsonString()); // (hull cabinets: their chases, ledges and shell bays)
         var key = k.ToString();
         if (Ctx.Network is { } hit && hit.Key == key)
             return hit.N;
