@@ -221,6 +221,50 @@ public static class WeaponLook
     }
 
     /// <summary>
+    /// A muzzle brake (Neon's sheet 3) on a barrel tip along z: a machined collar clamping the barrel, a gunmetal baffle block
+    /// 2.2 r wide and 1.8 r high from <paramref name="z0"/> to the muzzle at <paramref name="z1"/> (sign the muzzle's way), soot-dark
+    /// blast ports in pairs either side between steel ribs, and a dark bore ring on its face. <paramref name="r"/>: the barrel's outer radius.
+    /// </summary>
+    public static void MuzzleBrake(Part p, double x, double y, double r, double z0, double z1, int sign = -1, int ports = 2, string? side = null)
+    {
+        var len = Math.Abs(z1 - z0);
+        var (hw, hh) = (Math.Max(1.1 * r, r + MinThick), Math.Max(0.9 * r, r * 0.9));
+        double Z(double t) => z0 + sign * len * t;
+        Cyl(p, 2, [x, y, 0], r * 1.15, Z(-0.04), Z(0.18), Machined, "steel", segments: 16, sign: sign, side: side); // (the collar, 4 % back over the barrel)
+        var core = Kw(("shape", "bevel"), ("radius", Math.Round(Math.Min(hw, hh) * 0.25, 3)));
+        Add(p, [x - hw * 0.8, y - hh, Math.Min(Z(0.16), Z(1))], [x + hw * 0.8, y + hh, Math.Max(Z(0.16), Z(1))], Gunmetal, "steel", shape: core); // (the core)
+        for (var k = 0; k < ports; k++)
+        {
+            var (a, b) = (0.26 + k * 0.7 / ports, 0.26 + (k + 0.6) * 0.7 / ports);
+            foreach (var sx in new[] { -1, 1 })
+            {
+                Add(p, [x + sx * hw * 0.8 - sx * 0.004, y - hh * 0.6, Math.Min(Z(a), Z(b))], [x + sx * hw * 0.8 + sx * 0.012, y + hh * 0.6, Math.Max(Z(a), Z(b))], Soot, "soot", side: side); // (a blast port's dark back)
+                var rib = b + 0.1 / ports;
+                Add(p, [x + sx * hw * 0.8 - sx * 0.004, y - hh * 0.95, Math.Min(Z(b), Z(Math.Min(rib, 0.98)))], [x + sx * hw + sx * 0.0, y + hh * 0.95, Math.Max(Z(b), Z(Math.Min(rib, 0.98)))], Machined, "steel", side: side); // (a baffle rib)
+            }
+        }
+        Cyl(p, 2, [x, y, 0], r * 0.62, z1 - sign * 0.012, z1 + sign * 0.004, Soot, "soot", inner: 0.6, segments: 16, sign: sign, side: side); // (the bore ring on its face)
+    }
+
+    /// <summary>
+    /// A recoil buffer (Neon's sheet 4): one or two recuperator tubes along z at height <paramref name="y"/>, each with brass glands at its
+    /// ends, on a dark bracket under them, and a thin copper balance line between a pair. <paramref name="xs"/>: the tubes' x.
+    /// </summary>
+    public static void RecoilBuffer(Part p, double[] xs, double y, double r, double z0, double z1, double bracketY, string? side = null)
+    {
+        var (lo, hi) = (Math.Min(z0, z1), Math.Max(z0, z1));
+        Add(p, [xs.Min() - r * 0.8, bracketY, lo + 0.03], [xs.Max() + r * 0.8, y, hi - 0.03], Frame, "dirty steel", side: side); // (the bracket, under the tubes' middles)
+        foreach (var x in xs)
+        {
+            Cyl(p, 2, [x, y, 0], r, lo + 0.012, hi - 0.012, Machined, "steel", segments: 12, side: side);
+            Cyl(p, 2, [x, y, 0], r * 1.25, lo, lo + Math.Max(MinThick, 0.03), Bronze, "brass", segments: 12, side: side);
+            Cyl(p, 2, [x, y, 0], r * 1.25, hi - Math.Max(MinThick, 0.03), hi, Bronze, "brass", segments: 12, side: side);
+        }
+        if (xs.Length > 1)
+            Add(p, [xs.Min(), y + r * 0.9, (lo + hi) / 2 - 0.008], [xs.Max(), y + r * 0.9 + MinThick, (lo + hi) / 2 + 0.008], Copper, "copper", side: side); // (the balance line)
+    }
+
+    /// <summary>
     /// A status pip: a small glow lamp (at most 3.5 cm) sunk in a dark square bezel on a face, its middle <paramref name="faceCenter"/>
     /// on the face plane, facing along <paramref name="normalAxis"/>.
     /// </summary>
