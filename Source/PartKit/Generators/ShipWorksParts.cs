@@ -151,9 +151,10 @@ public sealed class ShipWorksParts : IPartGenerator
         Hidden(p, -bore, 0, -bore, bore, 0.02, bore); // (the base socket's face across the bore: a middle box, which placing passes, as a plug's; the floor's neck stops 3 cm over it)
         p.Boxes[^1]!["middle"] = true;
         var open = bore + 0.01; // (the drawn race's inner edge, a centimetre clear of the bore)
-        Up(p, 0, 0, r, 0.003, 0.08, Dark, "dirty steel", inner: Math.Round(open / r, 3), segments: 24); // (the flange on the deck)
-        Up(p, 0, 0, r * 0.9, 0.075, h - 0.045, Trim, "dirty steel", inner: Math.Round(open / (r * 0.9), 3), segments: 24); // (the race)
-        Up(p, 0, 0, r * 0.84, h - 0.05, h - 0.003, RingPlate, "painted plating", inner: Math.Round(open / (r * 0.84), 3), segments: 24); // (the turning plate: the joint's leaf, its own colour and not paintable, as every joint's moving side; drawn still, ConstructRender's turntable leaf)
+        // (their bores 3 mm apart, so the inner walls of bands that overlap in height never share a plane)
+        Up(p, 0, 0, r, 0.003, 0.08, Dark, "dirty steel", inner: Math.Round(open / r, 4), segments: 24); // (the flange on the deck)
+        Up(p, 0, 0, r * 0.9, 0.075, h - 0.045, Trim, "dirty steel", inner: Math.Round((open + 0.003) / (r * 0.9), 4), segments: 24); // (the race)
+        Up(p, 0, 0, r * 0.84, h - 0.05, h - 0.003, RingPlate, "painted plating", inner: Math.Round((open + 0.006) / (r * 0.84), 4), segments: 24); // (the turning plate: the joint's leaf, its own colour and not paintable, as every joint's moving side; drawn still, ConstructRender's turntable leaf)
         p.Boxes[^1]!["side"] = "leaf";
         p.Boxes[^1]!["paintable"] = false;
         Up(p, 0, 0, r * 0.91, h * 0.45, h * 0.45 + 0.04, Hazard, "hazard paint", inner: Math.Round(r * 0.88 / (r * 0.91), 3), segments: 24); // (a hazard band round the race)

@@ -174,7 +174,7 @@
       "shape": "tube",
       "segments": 24,
       "front": "+y",
-      "inner": 0.733,
+      "inner": 0.74,
       "finish": "dirty steel",
       "side": "base"
     },
@@ -194,7 +194,7 @@
       "shape": "tube",
       "segments": 24,
       "front": "+y",
-      "inner": 0.786,
+      "inner": 0.8,
       "finish": "painted plating",
       "side": "leaf",
       "paintable": false

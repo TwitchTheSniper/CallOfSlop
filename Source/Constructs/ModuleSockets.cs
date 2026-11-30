@@ -867,7 +867,13 @@ public static class ModuleSockets
     public static bool SweptBounds(Construct c, int part, out Vector3 min, out Vector3 max)
     {
         RestBounds(c, part, out min, out max);
-        var seg = c.MoveSeg(c.Parts[part].Seg);
+        return Swept(c, c.Parts[part].Seg, ref min, ref max);
+    }
+
+    /// <summary>A box in the body's rest frame, carried by segment <paramref name="seg"/>, swept as <see cref="SweptBounds"/> sweeps a part's (false: unchanged).</summary>
+    public static bool Swept(Construct c, int seg, ref Vector3 min, ref Vector3 max)
+    {
+        seg = c.MoveSeg(seg);
         if (seg <= 0 || seg > c.JointCount)
             return false;
         ref var j = ref c.Joints[seg - 1];
@@ -1186,6 +1192,15 @@ public static class ModuleSockets
             Vector3 lo = s.RoomMin - new Vector3(0.006f), hi = s.RoomMax + new Vector3(0.006f);
             if (a.X < lo.X || a.Y < lo.Y || a.Z < lo.Z || b.X > hi.X || b.Y > hi.Y || b.Z > hi.Z)
                 return "keep it inside the socket's room: it would stick out of the module's room";
+            // On a turret's turning trunk (a turntable's load): the circle it sweeps behind the plate's face stays in the room too, as a fit holds it (FitRefusal).
+            Vector3 sa = a, sb = b;
+            if (!c.Rigid(c.Parts[target].Seg) && Swept(c, c.Parts[target].Seg, ref sa, ref sb) && PlateRest(c, s.Plate, out _, out var faceAt, out var plateDir))
+            {
+                int axis = plateDir >> 1;
+                var behind = (plateDir & 1) == 0 ? sa[axis] < faceAt[axis] : sb[axis] > faceAt[axis];
+                if (behind && (sa.X < lo.X || sa.Y < lo.Y || sa.Z < lo.Z || sb.X > hi.X || sb.Y > hi.Y || sb.Z > hi.Z))
+                    return "keep it inside the socket's room: it would leave the module's room as the turret turns";
+            }
             var t = ModuleSocketTable.Current;
             if (c.Modules[mi].Mass + def.Mass > t.MassRating(s))
                 return $"the module would weigh {(c.Modules[mi].Mass + def.Mass) / 1000f:0.#} t: the socket holds {t.MassRating(s) / 1000f:0.#} t";
