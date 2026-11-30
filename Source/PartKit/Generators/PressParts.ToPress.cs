@@ -97,7 +97,7 @@ public sealed partial class PressParts
         // (weapon assemblies phase 4: a missile battery's armoured box, its cell door and a vertical launcher's well, each a catalogue size)
         ("housing", "missilebox", "Missile Box Shell", "missile box shell", "hollow 50x105x140 steel", ["hollow"]),
         ("plate", "missiledoor", "Missile Cell Door", "missile cell door", "plate 30x10x35 steel", null),
-        ("housing", "missilewell", "Missile Cell Well", "missile cell well", "hollow 200x200x280 steel", ["hollow"]),
+        ("housing", "missilewell", "Missile Cell Well", "missile cell well", "hollow 280x400x280 steel", ["hollow"]),
         // Engine trains (Sean, 2026-11-24, "Ship engines with interior parts"): the minimum viable engine's three pieces, each a pressed housing
         // at any length and diameter (EngineTrainPattern: what it serves scales with the blank, so these are not presets-only).
         ("housing", "reactionchamber", "Reaction Chamber XS", "reaction chamber", "hollow 70x70x110 steel", ["hollow"]),
@@ -122,6 +122,14 @@ public sealed partial class PressParts
         // Servo Motors (Sean, 2026-11-26: "Motors should be made in the presses if possible, 2 items pressed together"): a steel housing blank
         // pressed round a Copper Coil in bay 2 (OwnKits); the two Bearings of its Assembler row are dropped, as the leg pods' were.
         ("actuator", "servo", "Servo Motor", "servo motor", "solid 20x20x35 steel", ["solid"]),
+    ];
+
+    /// <summary>
+    /// New kinds that go after a die's phase 2 patterns (<see cref="Phase2"/>), so the end of its list: a Press saves its Pattern setting as
+    /// 1 + the pattern's place, and <see cref="MorePatterns"/> comes before phase 2's in the Housing, Plate, Button and Cable lists.
+    /// </summary>
+    private static readonly (string Die, string Id, string Like, string Label, string Blank, string[]? Only)[] LatePatterns =
+    [
         // Weapon works (weapon assemblies phase 5, 2026-11-30: the works found no maker for a turret's Autoloader, a laser's generator, a
         // missile battery's Reload Hoist or the Spinal Cradle): loaders and generators are pressed housings, the hoist's frame and the cradle's
         // rails a bracket each; catalogue sizes only (a stretched copy would keep its like's guns served, charge or lift).
@@ -301,7 +309,13 @@ public sealed partial class PressParts
 
     /// <summary>A die's new kinds as patterns, to append to its list (a kit, numbers and a like body as the die's own patterns take).</summary>
     private static IEnumerable<object?> More(string die, PyDict? bay2 = null, List<object?>? scale = null, string? along = null) =>
-        MorePatterns.Where(m => m.Die == die).Select(m => PresetsOnlyIds.Contains(m.Id) ? PresetsOnly(MoreOne(m, bay2, scale, along)) : MoreOne(m, bay2, scale, along));
+        Patterns(MorePatterns, die, bay2, scale, along);
+
+    /// <summary>A die's <see cref="LatePatterns"/>, to append after everything else on its list.</summary>
+    private static IEnumerable<object?> Late(string die) => Patterns(LatePatterns, die, null, null, null);
+
+    private static IEnumerable<object?> Patterns((string Die, string Id, string Like, string Label, string Blank, string[]? Only)[] list, string die, PyDict? bay2, List<object?>? scale, string? along) =>
+        list.Where(m => m.Die == die).Select(m => PresetsOnlyIds.Contains(m.Id) ? PresetsOnly(MoreOne(m, bay2, scale, along)) : MoreOne(m, bay2, scale, along));
 
     /// <summary>The new kinds a stretched copy can't stand for: their presets' blanks only (a joint's pivot and torque come with its like).</summary>
     private static readonly HashSet<string> PresetsOnlyIds = ["guntrunnion", "gunhouse", "autoloader", "lasergen", "reloadhoist", "spinalcradle"];
@@ -340,11 +354,11 @@ public sealed partial class PressParts
 
     /// <summary>The presets this adds (Presets calls it, after the ones before it).</summary>
     private static IEnumerable<(string Part, string Die, string Pattern, string Blank)> MoreToPress() =>
-        MorePatterns.Select(m => (m.Like, m.Die, m.Id, m.Blank)).Concat(MorePresets);
+        MorePatterns.Concat(LatePatterns).Select(m => (m.Like, m.Die, m.Id, m.Blank)).Concat(MorePresets);
 
     /// <summary>The parts whose Assembler rows go with this (Assembling.PressedNow).</summary>
     internal static IEnumerable<string> MovedToPress() =>
-        MorePatterns.Select(m => m.Like).Concat(MoreDrivePatterns.Select(d => d.Like)).Concat(MorePresets.Select(p => p.Part)).Concat(Phase2Moves.Select(m => m.Part));
+        MorePatterns.Concat(LatePatterns).Select(m => m.Like).Concat(MoreDrivePatterns.Select(d => d.Like)).Concat(MorePresets.Select(p => p.Part)).Concat(Phase2Moves.Select(m => m.Part));
 }
 
 internal static class PatternListExtensions
