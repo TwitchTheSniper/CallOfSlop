@@ -2711,12 +2711,14 @@ function paletteCommands() {
     ["Hull", "tab: bodies and stations", () => setMode("hull")], ["Exterior", "tab: pieces on the outside", () => setMode("pieces")],
     ["Interior: Cutaway", "view: the deck at an angle", () => setInsideView("cutaway")], ["Interior: Top", "view: the deck straight down", () => setInsideView("top")],
     ["Interior: Whole", "view: the whole ship in 3D", () => setInsideView("whole")],
-    ["Frame the ship", "F", () => mode === "plan" ? framePlan() : frame()], ["Undo", "Ctrl+Z", () => $("undo").click()], ["Redo", "Ctrl+Y", () => $("redo").click()],
+    ["Frame the ship", "F", () => mode === "plan" ? framePlan() : roomView ? frameRoom() : frame()], ["Undo", "Ctrl+Z", () => $("undo").click()], ["Redo", "Ctrl+Y", () => $("redo").click()],
     ["Fix all", "the checks' safe fixes", () => cmd({ op: "fixAll" })], ["Keys", "the key sheet (?)", () => openKeys()],
   ];
   for (const k of CAT.rooms) l.push([`Draw a room: ${k.name}`, "Interior", () => jumpTo("room:" + k.name)]);
-  for (const k of CAT.pieces) if (!(CAT.legacy || []).includes(k.name))
-    l.push(["seat", "interior"].includes(k.socket) ? [`Fit out: ${k.name}`, k.group, () => jumpTo("kind:" + k.name)] : [`Place: ${k.name}`, k.group, () => jumpTo("kind:" + k.name)]);
+  for (const k of CAT.pieces) if (!(CAT.legacy || []).includes(k.name)) { // (the page has no carried piece: "Place" opens its gallery group to drag it from)
+    if (["seat", "interior"].includes(k.socket)) l.push([`Fit out: ${k.name}`, k.group, () => jumpTo("kind:" + k.name)]);
+    else if (S.hulls.length) l.push([`Place: ${k.name}`, k.group + ", drag it from the gallery", () => jumpTo("kind:" + k.name)]);
+  }
   return l;
 }
 function openPalette() {
@@ -2885,6 +2887,10 @@ const toggle = (id, key) => $(id).addEventListener("click", () => { view[key] = 
 toggle("v-xray", "xray"); toggle("v-rooms", "rooms"); toggle("v-links", "links"); toggle("v-person", "person"); toggle("v-hull", "hull"); toggle("v-parts", "parts"); toggle("v-lights", "lights");
 window.addEventListener("keydown", e => {
   if (e.target.closest?.("input, textarea, select")) return;
+  if (document.querySelector("dialog[open]")) { // (nothing acts behind a dialog; Esc shuts it by itself, and ? or F1 the key sheet)
+    if ((e.key === "?" || e.key === "F1") && $("keysheet")?.open) { e.preventDefault(); $("keysheet").close(); }
+    return;
+  }
   if (e.key === "Escape" && !$("startmenu").hidden) { startMenu(false); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
   if (e.key === "?" || e.key === "F1") { e.preventDefault(); openKeys(); return; }

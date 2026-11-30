@@ -299,7 +299,12 @@ public sealed partial class Ui
                 PointerUp();
         }
         if (!io.WantTextInput)
-            Keys(io);
+        {
+            if (SdHelpOpen)
+                SdHelpKeys(io); // (nothing acts behind the palette or the key sheet: UiShipDesignerHelp.cs)
+            else
+                Keys(io);
+        }
 
         _sdView = Matrix4x4.CreateLookAt(_camPos, _camTarget, Vector3.UnitY);
         if (Plan)

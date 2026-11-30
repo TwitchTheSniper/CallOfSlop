@@ -135,6 +135,8 @@ public sealed partial class Ui
             }
             ImGui.EndChild();
             ImGuiSafe.TextColored(SdDimText, "Up and Down pick, Enter runs, Esc shuts.");
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows))
+                _sdPalOpen = false; // (a click off it shuts it, as on the page)
             if (run != null)
             {
                 _sdPalOpen = false;
@@ -185,38 +187,54 @@ public sealed partial class Ui
             _sdKeysOpen = false;
     }
 
+    /// <summary>The keys while the palette (its box not focused) or the key sheet is open: only ? or F1, which shuts the sheet.</summary>
+    private void SdHelpKeys(ImGuiIOPtr io)
+    {
+        var ctrl = io.KeyCtrl || io.KeySuper;
+        if (_sdKeysOpen && (ImGui.IsKeyPressed(ImGuiKey.F1, false) || (!ctrl && io.KeyShift && ImGui.IsKeyPressed(ImGuiKey.Slash, false))))
+            _sdKeysOpen = false;
+    }
+
+    // The first-run list's words, made again only when the scene is (not each frame).
+    private string[] _frLabels = [];
+    private string[] _frJumps = [];
+    private bool[] _frDone = [];
+    private string _frHead = "";
+    private int _frLeft, _frBuilt = -1;
+
     /// <summary>The first-run steps at the head of the Checks dock, while any is left and they aren't hidden; a click goes where it is done.</summary>
     private void FirstRunList()
     {
         if (_firstRunHidden)
             return;
-        var left = 0;
-        var all = 0;
-        foreach (var s in Arr(S, "firstRun"))
+        if (_frBuilt != _sdBuilds)
         {
-            all++;
-            if (!B(s, "done"))
-                left++;
+            _frBuilt = _sdBuilds;
+            var steps = Arr(S, "firstRun").ToArray();
+            _frDone = [.. steps.Select(x => B(x, "done"))];
+            _frLabels = [.. steps.Select(x => (B(x, "done") ? "[x] " : "[ ] ") + Str(x, "label"))];
+            _frJumps = [.. steps.Select(x => Str(x, "jump"))];
+            _frLeft = _frDone.Count(d => !d);
+            _frHead = $"Getting started: {steps.Length - _frLeft} of {steps.Length}";
         }
-        if (left == 0)
+        if (_frLeft == 0)
             return;
-        ImGuiSafe.TextColored(SdAmber, $"Getting started: {all - left} of {all}");
+        ImGuiSafe.TextColored(SdAmber, _frHead);
         ImGui.SameLine();
         if (ImGui.SmallButton("Hide##sdfrhide"u8))
             _firstRunHidden = true;
-        var n = 0;
-        foreach (var s in Arr(S, "firstRun"))
+        for (var n = 0; n < _frLabels.Length; n++)
         {
-            var done = B(s, "done");
+            var done = _frDone[n];
             ImGui.PushStyleColor(ImGuiCol.Text, done ? SdGood : new float4(0.93f, 0.95f, 0.96f, 1f));
-            ImGui.PushID(n++);
-            var hit = ImGui.Selectable(done ? $"[x] {Str(s, "label")}" : $"[ ] {Str(s, "label")}");
+            ImGui.PushID(n);
+            var hit = ImGui.Selectable(_frLabels[n]);
             ImGui.PopID();
             ImGui.PopStyleColor();
             if (ImGui.IsItemHovered() && !done)
-                ImGuiSafe.SetTooltip(Str(s, "jump").Length > 0 ? "Click to go where it is done." : "The checks below say what is left.");
-            if (hit && !done && Str(s, "jump") is { Length: > 0 } j)
-                JumpTo(j);
+                ImGuiSafe.SetTooltip(_frJumps[n].Length > 0 ? "Click to go where it is done." : "The checks below say what is left.");
+            if (hit && !done && _frJumps[n].Length > 0)
+                JumpTo(_frJumps[n]);
         }
         ImGui.Separator();
     }
