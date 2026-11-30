@@ -70,7 +70,7 @@ public static class ShipAir
             var d = p.D;
             units += Math.Min(p.Rounds, d.AirHolds);
             max += d.AirHolds;
-            unit |= d.Air == AirPart.Unit;
+            unit |= d.Air == AirPart.Unit && !(c.Electrical && !c.PowerOn); // (a ship with a plant or batteries runs its unit on their charge: DesignParts.Power.cs)
             made += d.AirMakes;
         }
         (c.AirUnits, c.AirMax, c.AirWorks, c.AirMade) = (units, max, unit, made);

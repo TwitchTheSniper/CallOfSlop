@@ -35,6 +35,10 @@ along it (negative: ahead; 150 m to 5 km), crewed by that NPC faction kind (Crew
 so friends who join later wake aboard it too. A ship start works in Creative too (no kit; the parts menu has
 everything; stock guns kept): `SandboxStartKit` builds only the ship there. Code: `Source/Game/GameSpaceStart.cs`.
 
+`"design"` in place of `"ship"` (the lap, 2026-11-30) names a shipped Ship Designer design (`Constructs/Designs`, by file name)
+instead of a blueprint: it is built as a design body (docs/sandbox/SHIP-DESIGNER.md), its tanks full. With no `"wake"` spots
+everyone wakes on the deck by its seats, helm first (`GameSpaceStart.OpeningSeatSpot`). An opening names one or the other.
+
 ## A site start
 
 An opening whose `"site"` names a blueprint (Sean, 2026-11-25: the Zero Day works test start) builds it whole on the ground,
@@ -59,6 +63,10 @@ kit. The save keeps the wake spot (the Opening section's crash site). A site and
   opening's.
 
 ## The starts now
+
+- `Gleaner` (the lap, 2026-11-30: docs in project files gameplay-loop/LOOP.md): the Gleaner, a Salvager tug from the Ship
+  Designer, 5.8 km over Caledon with Caledon Highport 40 km up (its shipyard sells the next ship: station.md "Shipyard"). Its
+  drives burn fuel, its reactor and battery run its air, and refuelling is at a station. Not the default. Survival and Creative.
 
 - `RustBucket`, `Magpie` and `ZeroDay` were removed with the old generated ships (Karl, 2026-11-28: ships come from the Ship
   Designer now; the Zero Day frigate stays as what the Zero Day works build). `Ground` is the default start.
