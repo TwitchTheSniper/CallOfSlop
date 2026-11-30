@@ -765,6 +765,15 @@ public static partial class ConstructRide
             && m.FrameCast(s.RideLocal, s.Stance, up, -up, ShipGravity.BootsReach, out _, out _, out _))
             gravity = ShipGravity.BootsPull; // (magnet boots, floating over a deck: drawn down to it, then held there by Rider)
         s.RideVel += feltPush * World.TickDt;
+        if (ServiceTable.LevelBody(c) is { } level && ServiceTable.Draught(c, level, s.RideLocal) is var lift and > 0)
+        {
+            // A service level's draught (GameService.cs): it holds the rider rising at its speed against the deck's pull.
+            var rise = Vector3.Dot(s.RideVel, up);
+            if (rise < lift)
+                s.RideVel += up * MathF.Min(lift - rise, (gravity + 12f) * World.TickDt);
+            s.RideVel += up * gravity * World.TickDt; // (the pull FrameStep takes off again)
+            s.Grounded = false;
+        }
         m.FrameStep(ref s.RideLocal, ref s.RideVel, ref s.Grounded, ref s.Stance, up, wish * speed, control, gravity,
             buttons, World.JumpSpeed * ShellFrames.JumpOf(s.Frame) * (s.MovePerk == PerkId.Parkour ? Perks.ParkourJump : 1f));
         _groundBody = null;

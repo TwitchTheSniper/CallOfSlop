@@ -121,6 +121,9 @@ public sealed partial class PressParts
         ("Server Rack", "housing", "serverrack", "hollow", "steel", "Circuit Board", true, 5),
         ("Robot Shell", "housing", "robotshell", "hollow", "steel", "Circuit Board", true, 2),
         ("Manned Manoeuvring Unit", "housing", "mmu", "hollow", "steel", "Circuit Board", true, 6),
+        // Machine service hatches (Sean, 2026-11-29): the Filter Cassette a Service Shell carries into a Life Support Unit, a steel
+        // frame pressed round a pleat of cloth (the fibre: there is no fibre material) on the Plate die.
+        ("Filter Cassette", "plate", "filtercassette", "plate", "steel", "cloth", false, 1),
     ];
 
     private static DieSpec RangeOf(string die) =>
