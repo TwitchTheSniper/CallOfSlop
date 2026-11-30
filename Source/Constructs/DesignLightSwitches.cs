@@ -15,7 +15,7 @@ public static class DesignLightSwitches
 
     private sealed class Map
     {
-        public int Stamp = int.MinValue;
+        public int Stamp = int.MinValue, Parts = -1; // (the body's StructStamp and part count it was built at: a part gone before the rebuild renumbers the rest)
         public int[] SwitchOf = []; // (per part: the switch part that works its lamps, -1: none)
         public readonly int[] GroupPart = new int[DesignParts.MaxLightGroups + 1]; // (per glow group: its switch part, -1 none)
         public readonly float[] Level = new float[DesignParts.MaxLightGroups + 1]; // (per glow group: 0 dark, 1 lit; group 0 always 1)
@@ -36,14 +36,14 @@ public static class DesignLightSwitches
             m = new Map();
             Maps.AddOrUpdate(c, m);
         }
-        if (m.Stamp != c.StructStamp)
+        if (m.Stamp != c.StructStamp || m.Parts != c.PartCount)
             Build(c, m);
         return m;
     }
 
     private static void Build(Construct c, Map m)
     {
-        m.Stamp = c.StructStamp;
+        (m.Stamp, m.Parts) = (c.StructStamp, c.PartCount);
         if (m.SwitchOf.Length < c.PartCount)
             m.SwitchOf = new int[c.PartCount];
         Array.Fill(m.GroupPart, -1);
@@ -83,7 +83,7 @@ public static class DesignLightSwitches
         m.At = double.NaN;
     }
 
-    private static bool On(Construct c, int sw) => sw < 0 || sw >= c.PartCount || c.Parts[sw].Out >= 0.5f;
+    private static bool On(Construct c, int sw) => sw < 0 || sw >= c.PartCount || c.Parts[sw].Out >= 0.5f && !c.Parts[sw].NetCut; // (a room whose power cable is cut is dark whatever its switch: ShipNetworkState.cs)
 
     /// <summary>Eases body <paramref name="c"/>'s room levels to their switches (once a frame: <paramref name="now"/> in seconds; again in the same frame does nothing).</summary>
     public static void Step(Construct c, double now)
@@ -124,6 +124,8 @@ public static class DesignLightSwitches
     /// <summary>What lamp part <paramref name="part"/>'s colour is multiplied by now: its switch's tint, eased in and out (one: no switch works it).</summary>
     public static System.Numerics.Vector3 Light(Construct c, int part)
     {
+        if ((uint)part < (uint)c.PartCount && c.Parts[part].NetCut)
+            return System.Numerics.Vector3.Zero; // (its room's power cable cut: ShipNetworkState.cs)
         if (Of(c) is not { Switches: > 0 } m || (uint)part >= (uint)c.PartCount || m.SwitchOf[part] < 0)
             return System.Numerics.Vector3.One;
         var sw = m.SwitchOf[part];
@@ -135,6 +137,8 @@ public static class DesignLightSwitches
     /// <summary>What the baked light takes for lamp part <paramref name="part"/>: its switch's tint while on, zero while off (no fade).</summary>
     public static System.Numerics.Vector3 Baked(Construct c, int part)
     {
+        if ((uint)part < (uint)c.PartCount && c.Parts[part].NetCut)
+            return System.Numerics.Vector3.Zero;
         if (Of(c) is not { Switches: > 0 } m || (uint)part >= (uint)c.PartCount || m.SwitchOf[part] < 0)
             return System.Numerics.Vector3.One;
         var sw = m.SwitchOf[part];
@@ -147,9 +151,10 @@ public static class DesignLightSwitches
     /// <summary>A hash of every switch's on state, colour and brightness (the bake starts again when it changes).</summary>
     public static ulong Key(Construct c)
     {
+        var cut = (ulong)(c.NetState?.Stamp ?? 0); // (a lamp whose room's cable was cut or spliced: ShipNetworkState.cs)
         if (Of(c) is not { Switches: > 0 } m)
-            return 0;
-        var h = 14695981039346656037UL;
+            return cut;
+        var h = 14695981039346656037UL ^ cut * 1099511628211UL;
         for (var g = 1; g < m.GroupPart.Length; g++)
         {
             if (m.GroupPart[g] < 0)

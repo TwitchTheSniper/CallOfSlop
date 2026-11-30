@@ -70,4 +70,30 @@ public static partial class DesignScene
         sb.Append(",\"service\":");
         DesignNetwork.Json(d, NetworkOf(d, c, shapes, plans), dk, sb);
     }
+
+    /// <summary>
+    /// The scene's "network" block: the service network's mesh (DesignService.cs), "mesh" solid and "glow" lit, as the game draws it. Sent
+    /// with a room or plan view, or the Service layer, never with the plain hull (it is inside it); null otherwise. Kept under the network's
+    /// own key, so an edit that leaves the network alone sends only its key.
+    /// </summary>
+    private static void NetworkMeshJson(ShipDesign d, Check c, string shapes, string plans, bool inside, StringBuilder sb)
+    {
+        sb.Append(",\"network\":");
+        if (!inside && !Ctx.Service || d.Rooms.Count == 0)
+        {
+            sb.Append("null");
+            return;
+        }
+        var net = NetworkOf(d, c, shapes, plans);
+        var key = DesignService.Key(net) + "|" + shapes + "|" + plans;
+        sb.Append(Part("net", key, () =>
+        {
+            var (solid, lit) = DesignService.Mesh(d, net).SplitGlow();
+            var t = new StringBuilder("{\"mesh\":");
+            solid.Write(t, Made("net"));
+            t.Append(",\"glow\":");
+            lit.Write(t, Made("netg"));
+            return t.Append('}').ToString();
+        }));
+    }
 }

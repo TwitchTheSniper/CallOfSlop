@@ -430,6 +430,8 @@ public static partial class DesignParts
             yield return n;
         if (st.Air != null)
             air?.Invoke(st.Air);
+        foreach (var n in AddService(st)) // DesignParts.Service.cs (the service network's runs and cables, one element)
+            yield return n;
         foreach (var n in ClipHulls(st)) // DesignParts.Hull.cs (joins and pieces kept out of the rooms; MaxHulls)
             yield return n;
         foreach (var n in IntoFrames(els))

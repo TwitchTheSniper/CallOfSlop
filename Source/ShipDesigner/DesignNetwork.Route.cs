@@ -174,6 +174,7 @@ public static partial class DesignNetwork
             e.Shielded = e.Class == NetEdgeClass.Riser;
         Finish(g, net);
         Checks(d, f, net);
+        Cables(d, net); // (the power and data cables along it: DesignNetwork.Cables.cs)
         net.Ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         return net;
 
@@ -612,7 +613,21 @@ public static partial class DesignNetwork
             if (e >= 0 && dist <= Reach)
                 g.Edge(n, g.Split(e, t, Reuse), NetEdgeClass.PortBranch, 0.3f, 0.3f, false, true, true);
         }
-        if (user.Count > 0 || g.E.Count == 0)
+        // A Shell nook piece (DesignService.cs) placed in a room is a nook too, on a spur from its skirting flap to the nearest run.
+        var pieces = 0;
+        foreach (var p in d.Pieces)
+        {
+            if (p.Kind != DesignService.NookKind || DesignSeats.PlaceOf(d, p) is not { } w)
+                continue;
+            var at = new[] { w.O[0], w.O[1], w.O[2] };
+            var n = g.Node(at, NetNodeKind.Nook, "Shell nook");
+            (g.N[n].UserPlaced, g.N[n].PieceId) = (true, p.Id);
+            pieces++;
+            var (e, t, dist) = g.Nearest(at);
+            if (e >= 0 && dist <= RoomReach)
+                g.Edge(n, g.Split(e, t, Reuse), NetEdgeClass.PortBranch, 0.3f, 0.3f, false, true, true);
+        }
+        if (user.Count > 0 || pieces > 0 || g.E.Count == 0)
             return;
         Room? Kind(params string[] kinds) => kinds.Select(k => d.Rooms.FirstOrDefault(r => r.Kind == k)).FirstOrDefault(r => r != null);
         var keel = runs.FirstOrDefault(r => r.Cls == NetEdgeClass.KeelCrawlway);

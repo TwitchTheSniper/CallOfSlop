@@ -821,6 +821,10 @@ public sealed partial class Game
             foreach (var c in Constructs.Bodies)
                 if (c.RoomAir != null && ShipRooms.Write(w, c))
                     Net.Broadcast(w.Span, PacketReliability.Unreliable); // (a lost one is made good within the refresh)
+        if (ServerTick % ShipRooms.SendTicks == 9)
+            foreach (var c in Constructs.Bodies)
+                if (c.NetState != null && ShipNetworkState.Write(w, c))
+                    Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (a design's cut cables: on a change, and every few seconds while any is cut, for joiners)
         if (ServerTick % ConstructFluid.SendEvery == 0)
         {
             int body = 0, tank = 0;
@@ -1351,6 +1355,8 @@ public sealed partial class Game
                     return podded; // (in a robot shell, F in an empty shell pod's frame: folded away, back to the body; GameShellPod.cs)
                 if (ShellDockUse(p, eye, body, part, out var docked))
                     return docked; // (in a robot shell, F on a free Robot Shell Dock: clamped on, back to the body; GameRobotShell.cs)
+                if (Constructs.Get(body) is { NetState.Cuts: > 0 } nc && part < nc.PartCount && DesignParts.PlainForSplice(nc.DefOf(part)) && NetSpliceUse(p, eye, body) is { } spliced)
+                    return spliced; // (a cut service cable within reach of a design's floor or wall: spliced by hand through its hatch, GameServiceNetwork.cs)
                 var used = hands.Use(Constructs, p.Id, eye, body, part);
                 if (used == ConstructEdits.NothingToUse && Constructs.Get(body) is { Anchored: false, Loose: false } gc && OutsideOf(p, gc))
                     return SandboxGrabOn(p, gc, part) is { } nogrip ? used : null; // (a vehicle's side from outside it: grab on and climb aboard)
