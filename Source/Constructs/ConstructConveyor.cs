@@ -1413,8 +1413,16 @@ public static class ConstructConveyor
             var bay = port.Name.Length > 9 && int.TryParse(port.Name.AsSpan(9), out var nb) ? nb - 1 : 0; // ("Piece in", "Piece in 2"...)
             if (!ConstructPress.TakeFromConveyor(world, query, c, to, bay, d, r.Health / 255f, r.Paint, port.OnBed))
             {
-                ConstructPress.DoorFirst(world, c, to, d); // (a later order's blank at the door: that order goes first, never a jam behind it, 2026-11-27)
-                return false;
+                ConstructPress.DoorFirst(world, c, to, d, out var spare); // (a later order's blank at the door: that order goes first, never a jam behind it, 2026-11-27)
+                if (!spare || !d.IsExtrusion)
+                    return false;
+                // A spare blank no press's order takes (its order done or cancelled while it rode): set down off the run beside the door,
+                // so the blanks behind it go in (Works II's lane presses stood behind a Leg Pod Carriage plate for good, 2026-11-30).
+                WorldPose(c, route, r, d, out var at, out var rot);
+                if (ConstructEdits.DropLoose(world, d, at, rot) is null)
+                    return false;
+                Console.WriteLine($"[press] a spare {d.Name} at the {td.Name} {to}'s door, which no press's order takes, was set down off its run");
+                return true;
             }
             ConstructLogisticsPlan.Arrived(world, c, to, r.Tag, d); // (a chained press order's blank or kit: it counts for its link, Press phase 4)
             return true;

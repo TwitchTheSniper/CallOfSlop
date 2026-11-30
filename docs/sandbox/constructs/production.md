@@ -420,7 +420,9 @@ Self-test: "Extruder", "Extruder network" (`Source/App/SelfTestExtruder.cs`).
   at the section's mid height. It runs as one (`ConstructExtruderPress.cs`): each piece is a charge, **Fill charge** (the bin must hold material), **Load**, **Upset**,
   **Extruding** (the ram's travel follows the piece's length against its cut length), **Saw** (when the piece is due off; the cut lands as the saw finishes, a Cut signal is
   kept until then, and a press's chute takes the piece only once the saw is through: `DueOff`), **Ram back**. The step is the store's `Blocked` byte (`PressPhase`, on the wire and in saves), each step's seconds part data (`storage.extrude.press`:
-  5, 3, 1.5, 3 and 2 s, the Lab's), so a block Extruder spends 14.5 s a piece besides growing it. Run held, no power or no orders stop the steps where they stand. A Core on
+  5, 3, 1.5, 3 and 2 s, the Lab's), so a block Extruder spends 14.5 s a piece besides growing it. A run of one piece on orders comes off one charge
+  (Sean, 2026-11-30): when the order piece sawn off is the same as the head order's and the container still holds its material, the bar runs on through the
+  die and the saw cuts the next one off, with no ram back or fill (`RunsOn`; about 3-4 s a 5 cm Bearing blank). Run held, no power or no orders stop the steps where they stand. A Core on
   its own die is no press: it runs on as before (the presses' feed Extruders on the Zero Day works). The press is drawn only (no collision past the blocks), and it reaches
   about 6 m further back than the blocks did. Not tried: a joined client's view, a die taller than two blocks.
 - **Run-out Tables** (`"runOut": 8`): one roller bed, 2 m wide and 8 m long, on the Core's or any block's `outBed` socket (kind `runOut`: nothing else

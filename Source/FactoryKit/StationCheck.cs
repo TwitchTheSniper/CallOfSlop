@@ -441,6 +441,10 @@ public static class StationCheck
                         if (c.DefOf(pi) is { IsPress: true, IsLathe: false } && w.StoreOf(c, pi) is { } pst)
                             Console.WriteLine($"  {k / World.TickRate,4} s: press {pi}: {ConstructPress.Look(c, pi, pst, false, null, default)}; queue {c.Parts[pi].Orders?.Count ?? 0}");
                 }
+                if (args.Contains("--ex-trace") && k % World.TickRate == 0) // (--ex-trace: each second, the Extruders on orders for small pieces: look, store and head)
+                    for (var xi = 0; xi < c.PartCount; xi++)
+                        if (c.DefOf(xi) is { IsExtruder: true, IsPanelFormer: false } && w.StoreOf(c, xi) is { } xs7 && c.Parts[xi].Orders is { Count: > 0 } xq2 && xq2.Head.IsPiece && xq2.Head.Key.W <= 30)
+                            Console.WriteLine($"  {k / World.TickRate,4} s: ex {xi}: {ConstructExtruder.Look(c, xi, xs7, false, new SandboxInventory())}; store {xs7.Amount} mat {xs7.Material}; head {xq2.Head.Left} x {xq2.Head.Key.Shape} {xq2.Head.Key.W}x{xq2.Head.Key.H}x{xq2.Head.Key.L} mat {xq2.Head.Key.Material}; queue {xq2.Count}");
                 if (args.Contains("--chains") && k % (30 * World.TickRate) == 0)
                     for (var e = 0; e < w.ChainCount; e++)
                     {
@@ -509,7 +513,26 @@ public static class StationCheck
         }
         foreach (var b in w.Bodies)
             if (b != c)
+            {
                 Console.WriteLine($"  a body of {b.PartCount} part(s) ({(b.PartCount > 0 ? b.DefOf(0).Name : "")}) at {b.WorldCom.X:0.0}, {b.WorldCom.Y:0.0}, {b.WorldCom.Z:0.0}");
+                if (b.PartCount == 1)
+                {
+                    int bp9 = -1;
+                    var bd = float.MaxValue;
+                    for (var pi = 0; pi < c.PartCount; pi++)
+                        if (c.DefOf(pi).IsLayDownPad && ConstructPads.Owner(c, pi) == pi && Vector2.DistanceSquared(new(c.Parts[pi].Pos.X, c.Parts[pi].Pos.Z), new(b.WorldCom.X, b.WorldCom.Z)) is var dd && dd < bd)
+                            (bp9, bd) = (pi, dd);
+                    if (bp9 >= 0 && w.StoreOf(c, bp9) is { } pst9)
+                        Console.WriteLine($"    nearest pad {bp9} at {c.Parts[bp9].Pos.X:0},{c.Parts[bp9].Pos.Z:0} ({MathF.Sqrt(bd):0.0} m): rack check {ConstructConveyor.RackCheck(c, bp9, pst9, b.DefOf(0))} ({ConstructConveyor.RackRefusal(c, bp9, pst9, b.DefOf(0))}), stranger {ConstructStation.PadStranger(c, bp9, b.DefOf(0))}");
+                    if (bp9 >= 0 && w.StoreOf(c, bp9) is { } pst8)
+                    {
+                        Freeform.PartWorld(c, bp9, out var pp8, out var pr8);
+                        Console.WriteLine($"    take in: {ConstructLifters.TakeInWhy(w, c, bp9, pst8, pp8, Quaternion.Conjugate(pr8), 1e6f, b) ?? "yes"}; local {Vector3.Transform(b.WorldCom - pp8, Quaternion.Conjugate(pr8))}; hold {ConstructPads.RackDef(c, bp9).RackHoldMin} .. {ConstructPads.RackDef(c, bp9).RackHoldMax}");
+                        ref readonly var p0 = ref b.Parts[0];
+                        Console.WriteLine($"    as new: health {p0.Health}/{b.DefOf(0).Health} rounds {p0.Rounds} paint {p0.Paint} text {p0.Text != null}/{p0.Text2 != null} orders {p0.Orders != null} craft {p0.Craft != null} config default {ConstructConfig.AllDefault(p0, b.DefOf(0))}");
+                    }
+                }
+            }
         if (ConstructStation.Find(build) is { } held)
             foreach (var kind in held.Steps.Select(x => x.Part).Distinct())
                 if (ConstructParts.Find(kind) is { } kd)
@@ -542,13 +565,52 @@ public static class StationCheck
         if (args.Contains("--press-dump"))
             for (var i = 0; i < c.PartCount; i++)
                 if (c.DefOf(i) is { IsExtruder: true, IsPanelFormer: false } && w.StoreOf(c, i) is { } xst && c.Parts[i].Orders is { Count: > 0 } xq)
+                {
                     Console.WriteLine($"  extruder {i} at {c.Parts[i].Pos.X:0}, {c.Parts[i].Pos.Z:0}: {ConstructExtruder.Look(c, i, xst, false, new SandboxInventory())}; store {xst.Amount} mat {xst.Material} refused {(ExtrudeStall)xst.Refused}; queue {string.Join("; ", Enumerable.Range(0, Math.Min(xq.Count, 6)).Select(k => $"{xq.Items[k].Count} x {xq.Items[k].Key.Shape} {xq.Items[k].Key.W}x{xq.Items[k].Key.H}x{xq.Items[k].Key.L} mat {xq.Items[k].Key.Material} (made {xq.Items[k].Made}, chain {xq.Items[k].Chain})"))}");
+                    for (var e9 = c.FirstLink(i); e9 >= 0; e9 = c.NextLink(e9))
+                        if (((e9 & 1) == 0 ? c.Links[e9 >> 1].SA : c.Links[e9 >> 1].SB) == c.Parts[i].D.ExtDieSocket && c.OtherEnd(e9) is var on9 && on9 < c.PartCount)
+                            Console.WriteLine($"    on its die: {c.DefOf(on9).Name} {on9}");
+                    for (var r9 = 0; r9 < c.RouteCount; r9++)
+                        if (c.Routes[r9].Type == RouteType.Chute && c.Routes[r9].To == i && c.Routes[r9].Source < c.PartCount && w.StoreOf(c, c.Routes[r9].Source) is { } bs)
+                            Console.WriteLine($"    chuted from {c.DefOf(c.Routes[r9].Source).Name} {c.Routes[r9].Source} at {c.Parts[c.Routes[r9].Source].Pos.X:0},{c.Parts[c.Routes[r9].Source].Pos.Z:0}: {bs.Amount} mat {bs.Material}, room {ConstructExtruder.ChuteRoom(w, c, i, xst, bs.Material)}, load {ConstructRefining.ChuteLoadOf(w, c, c.Routes[r9].Source)}/{ConstructRefining.ChuteLoadOf(w, c, i)}, timer {c.Routes[r9].Timer:0.0} share {c.Routes[r9].Share:0.00}");
+                }
         if (args.Contains("--press-dump"))
             for (var i = 0; i < c.PartCount; i++)
                 if (c.Parts[i].Craft is { Count: > 0 } cq9)
                     for (var k = 0; k < cq9.Count; k++)
-                        if (!cq9.Items[k].What.IsPiece && !cq9.Items[k].Done)
-                            Console.WriteLine($"  craft at {c.DefOf(i).Name} {i}: {cq9.Items[k].Id} {cq9.Items[k].What.Name} part {cq9.Items[k].What.Part} ({ConstructParts.Get(cq9.Items[k].What.Part)?.Name}) x{cq9.Items[k].What.Count} got {cq9.Items[k].Got} asked {cq9.Items[k].Asked} state {cq9.Items[k].State} def {cq9.Items[k].Def} cancelled {cq9.Items[k].Cancelled} where {cq9.Items[k].Where}");
+                        if (args.Contains("--craft-all") ? c.DefOf(i).IsBuildStation : !cq9.Items[k].What.IsPiece && !cq9.Items[k].Done)
+                            Console.WriteLine($"  craft at {c.DefOf(i).Name} {i}: {cq9.Items[k].Id} {cq9.Items[k].What.Name} part {cq9.Items[k].What.Part} ({ConstructParts.Get(cq9.Items[k].What.Part)?.Name}) {(cq9.Items[k].What.IsPiece ? cq9.Items[k].What.Key.ToString() : "")} x{cq9.Items[k].What.Count} got {cq9.Items[k].Got} asked {cq9.Items[k].Asked} state {cq9.Items[k].State} def {cq9.Items[k].Def} cancelled {cq9.Items[k].Cancelled} where {cq9.Items[k].Where}");
+        if (args.Contains("--layout-dump")) // (--layout-dump: every station's pick pads and every Piece Rack, with positions)
+        {
+            Span<ushort> lpads = stackalloc ushort[ConstructStation.MaxOwnPads];
+            for (var i = 0; i < c.PartCount; i++)
+            {
+                if (c.DefOf(i).IsBuildStation)
+                {
+                    var pn = ConstructStation.OwnPads(c, i, lpads);
+                    var sb2 = new System.Text.StringBuilder($"  layout station {i} at {c.Parts[i].Pos.X:0.0},{c.Parts[i].Pos.Z:0.0}:");
+                    for (var p = 0; p < pn; p++)
+                    {
+                        float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+                        for (var qq = 0; qq < c.PartCount; qq++)
+                            if (c.DefOf(qq).IsLayDownPad && ConstructPads.Owner(c, qq) == lpads[p])
+                                (x0, x1, z0, z1) = (MathF.Min(x0, c.Parts[qq].Pos.X), MathF.Max(x1, c.Parts[qq].Pos.X), MathF.Min(z0, c.Parts[qq].Pos.Z), MathF.Max(z1, c.Parts[qq].Pos.Z));
+                        sb2.Append($" pad {lpads[p]} at {c.Parts[lpads[p]].Pos.X:0.0},{c.Parts[lpads[p]].Pos.Z:0.0} tiles x {x0:0.0}..{x1:0.0} z {z0:0.0}..{z1:0.0};");
+                    }
+                    Console.WriteLine(sb2.ToString());
+                    var lnet = ConstructCrafting.NetOf(w, c, i);
+                    var lsb = new System.Text.StringBuilder($"  layout station {i} net {lnet.MachineN} machines:");
+                    foreach (var cname in new[] { "Bearing", "Circuit Board", "Wiring Loom" })
+                        if (ConstructParts.Find(cname) is { } cpd)
+                            for (var mi = 0; mi < lnet.MachineN; mi++)
+                                if (c.DefOf(lnet.Machines[mi]).IsPress)
+                                    lsb.Append($" [{cname} at press {lnet.Machines[mi]}: {WorkOrders.Refusal(w, c, lnet.Machines[mi], ConstructStation.OrderFor(cpd, 1)) ?? "takes"}, leads {ConstructLogisticsPlan.Leads(c, lnet.Machines[mi], i)}]");
+                    Console.WriteLine(lsb.ToString());
+                }
+                if (c.DefOf(i).Name == "Piece Rack")
+                    Console.WriteLine($"  layout rack {i} at {c.Parts[i].Pos.X:0.0},{c.Parts[i].Pos.Y:0.0},{c.Parts[i].Pos.Z:0.0}");
+            }
+        }
         if (args.Contains("--press-dump")) // (--press-dump: each Press's die, head orders, bays, doors and kit at the end)
             for (var i = 0; i < c.PartCount; i++)
                 if (c.DefOf(i) is { IsPress: true, IsLathe: false })
@@ -567,7 +629,15 @@ public static class StationCheck
         // Each other station's job as it stands (a line's kit station: what it builds and waits for).
         for (var i = 0; i < c.PartCount; i++)
             if (i != t && c.DefOf(i).IsBuildStation && c.Parts[i].Station is { } oj)
+            {
                 Console.WriteLine($"  Building Station part {i}: {ConstructStation.StateText(oj)}, {oj.Fitted}/{oj.Steps} fitted: {oj.Note}");
+                if (args.Contains("--steps"))
+                    foreach (var line in ConstructStation.StepsLook(oj, 20))
+                        Console.WriteLine($"      {line}");
+                for (var k = 0; k < oj.KindN; k++)
+                    if (oj.KindWhy[k] is { } kw)
+                        Console.WriteLine($"      {oj.KindNeed[k] - oj.KindFit[k]} x {ConstructParts.Get(oj.KindDef[k])?.Name}: {kw}");
+            }
         if (args.Contains("--reach"))
             Reach(w, c, t, j);
         var whys = new Dictionary<string, List<string>>();

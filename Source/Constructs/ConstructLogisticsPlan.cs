@@ -709,6 +709,15 @@ public static class ConstructLogisticsPlan
             for (var k = 0; k < c.RouteCount; k++)
                 if (c.Routes[k].Type == RouteType.Conveyor && c.Routes[k].FedEnd && ConstructRollOut.OvenOf(c, k) == dest)
                     Mark(Node(c, c.Routes[k].To), queue, ref tail); // (a run the oven takes: a piece waiting at its end rolls onto the bed, ConstructRollOut.RiderOnto)
+        if (c.DefOf(dest).IsBuildStation)
+        {
+            // (its own pick pads: its rovers or crane fit from them, so a piece landing there has reached it; Zero Day Works II's kit
+            // stations' Bearings and Circuit Boards ride from the kit presses' racks onto their pads, Sean 2026-11-29)
+            Span<ushort> pads = stackalloc ushort[ConstructStation.MaxOwnPads];
+            var pn = ConstructStation.OwnPads(c, dest, pads);
+            for (var p = 0; p < pn; p++)
+                Mark(Node(c, pads[p]), queue, ref tail);
+        }
         var lifts = ConstructLogistics.Map(c); // (its lifter edges: made with the map)
         while (head < tail)
         {
