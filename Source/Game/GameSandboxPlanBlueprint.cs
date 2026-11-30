@@ -9,12 +9,14 @@ namespace CallOfSlop;
 /// biggest bay first, as a sliced design's pieces go: <see cref="PlannerStations"/>), where the planner plans it. Up as
 /// <see cref="CActKind.PlanBlueprint"/>: u16 body, u16 part (the console), u8 own (0 a shipped blueprint by name, 1 the player's own), its
 /// name, and for an own one u32 bytes of its JSON packed with its sub-blueprints' versions (SubBlueprints.Pack), which the host keeps among
-/// its blueprints (a name the host already holds with other text gets " (sent)", " (sent 2)" ...: KeptName). The reply is a notice to the player.
+/// its blueprints (a name the host already holds with other text gets " (sent)", " (sent 2)" ...: KeptName), then u16 how many to build (1 to
+/// <see cref="PlanMost"/>: the station's repeat). A Weapon Designer Console sends its design's blueprint the same way (UiWeaponDesigner.cs),
+/// with a count. The reply is a notice to the player.
 /// </summary>
 public sealed partial class Game
 {
     /// <summary>Client (or host): build blueprint <paramref name="name"/> from Planner Console <paramref name="part"/> of body <paramref name="body"/>; <paramref name="ownJson"/> is the player's own blueprint's text (null: a shipped one).</summary>
-    public void SandboxPlanBlueprintSend(ushort body, ushort part, string name, string? ownJson)
+    public void SandboxPlanBlueprintSend(ushort body, ushort part, string name, string? ownJson, int count = 1)
     {
         var bytes = ownJson == null ? [] : Encoding.UTF8.GetBytes(ownJson);
         if (bytes.Length > SliceMaxText)
@@ -26,6 +28,7 @@ public sealed partial class Game
         w.Begin(Msg.CAct).U8((byte)CActKind.PlanBlueprint).U16(body).U16(part).U8(ownJson == null ? (byte)0 : (byte)1).Str(name);
         if (ownJson != null)
             w.U32((uint)bytes.Length).Bytes(bytes);
+        w.U16((ushort)Math.Clamp(count, 1, PlanMost));
         SpawnActSend(w);
     }
 
@@ -44,6 +47,7 @@ public sealed partial class Game
                 return "that blueprint is too big";
             text = Encoding.UTF8.GetString(r.Take((int)n));
         }
+        var count = Math.Clamp((int)r.U16(), 1, PlanMost);
         if (!p.Alive)
             return "you are dead";
         if (PlannerAt(p, bodyId, part) is { } far)
@@ -66,8 +70,8 @@ public sealed partial class Game
         }
         else if (ConstructBuild.FindBlueprint(name) == null)
             return $"no shipped blueprint {name}";
-        Console.WriteLine($"[planner] player {p.Id} asked for \"{name}\" ({(own ? "their own" : "shipped")}) from the Planner Console {bodyId}/{part}");
-        return StartAtPlanner(p, Constructs.Get(bodyId)!, part, name);
+        Console.WriteLine($"[planner] player {p.Id} asked for {count} x \"{name}\" ({(own ? "their own" : "shipped")}) from the console {bodyId}/{part}");
+        return StartAtPlanner(p, Constructs.Get(bodyId)!, part, name, count);
     }
 
     /// <summary>
@@ -100,34 +104,38 @@ public sealed partial class Game
         return null;
     }
 
-    /// <summary>Server: null when player <paramref name="p"/> stands at a whole Planner Console (<paramref name="body"/>, <paramref name="part"/>), else why not.</summary>
+    /// <summary>The most builds of a blueprint one send may ask for.</summary>
+    public const int PlanMost = 20;
+
+    /// <summary>Server: null when player <paramref name="p"/> stands at a whole Planner Console or Weapon Designer Console (<paramref name="body"/>, <paramref name="part"/>), else why not.</summary>
     private string? PlannerAt(Player p, ushort body, ushort part)
     {
         if (Constructs.Get(body) is not { } at || part >= at.PartCount)
             return "the console is gone";
-        if (!PlannerNet.IsPlanner(at.DefOf(part)))
-            return "that is sent from a Planner Console";
+        var d = at.DefOf(part);
+        if (!PlannerNet.IsPlanner(d) && !d.IsWeaponDesignerConsole)
+            return "that is sent from a Planner Console or a Weapon Designer Console";
         if (at.Parts[part].Broken)
-            return "the Planner Console is wrecked";
+            return $"the {d.Name} is wrecked";
         ref var cp = ref at.Parts[part];
         at.WorldFrame(cp.Seg, out var cq, out var ct);
-        return Vector3.Distance(p.Position, ct + Vector3.Transform(cp.Pos, cq)) > SliceConsoleReach ? "you walked away from the Planner Console" : null;
+        return Vector3.Distance(p.Position, ct + Vector3.Transform(cp.Pos, cq)) > SliceConsoleReach ? $"you walked away from the {d.Name}" : null;
     }
 
     /// <summary>Server: blueprint <paramref name="name"/> started at the first Building Station of the console's works that takes it (<see cref="PlannerStations"/>); a notice either way.</summary>
-    private string? StartAtPlanner(Player p, Construct at, int console, string name)
+    private string? StartAtPlanner(Player p, Construct at, int console, string name, int count = 1)
     {
         var why = "no Building Station you may use is free";
         foreach (var (c, t) in PlannerStations(at, console, p.Position))
         {
             if (ConstructGrab.Defended(c, p.Id, SandboxAliveAt, SandboxNameOf) is not null || !ConstructRecycler.Powered(Constructs, c, t))
                 continue;
-            if (ConstructStation.Start(Constructs, c, t, name, 0) is { } refused)
+            if (ConstructStation.Start(Constructs, c, t, name, (ushort)(Math.Clamp(count, 1, PlanMost) - 1)) is { } refused) // (the repeat: builds still to start after this one)
             {
                 why = $"the nearest Building Station: {refused}";
                 continue;
             }
-            SandboxHands.Notices.Add((p.Id, $"{name} sent to the Building Station {Vector3.Distance(p.Position, c.SegToWorld(c.Parts[t].Seg, c.Parts[t].Pos)):0} m away"));
+            SandboxHands.Notices.Add((p.Id, $"{(count > 1 ? $"{count} x " : "")}{name} sent to the Building Station {Vector3.Distance(p.Position, c.SegToWorld(c.Parts[t].Seg, c.Parts[t].Pos)):0} m away"));
             return null;
         }
         SandboxHands.Notices.Add((p.Id, $"{name} kept among the blueprints ({why}): start it at a Building Station"));

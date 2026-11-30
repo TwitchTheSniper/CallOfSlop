@@ -902,7 +902,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      swapped with F is a variant key ("cab{id}.{t}~FILL"), and the 17 Cabinet fill parts move the part ids after them; no message changed.
     // 522: the Spider walks any surface (ConstructRideCling.cs): the owner's snapshot carries MoveState.Cling (its grip state) after the
     //      ride's felt pull, and a clinging rider's RideFelt is always sent (the deck's 1 g along the construct's down, as a vector).
-    public const ushort ProtocolVersion = 522;
+    // 523: CActKind.PlanBlueprint ends with u16 how many to build (the station's repeat + 1); a Weapon Designer Console sends its design's
+    //      blueprint through it (UiWeaponDesigner.cs), and the Weapon Designer Console part moves the part ids after it.
+    public const ushort ProtocolVersion = 523;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
