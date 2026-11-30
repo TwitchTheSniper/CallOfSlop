@@ -833,6 +833,8 @@ public sealed partial class Ui
     {
         foreach (var l in Arr(S, "links"))
         {
+            if (_sdMode == "pieces" && Str(l, "sock") is "seat" or "interior")
+                continue; // (a floor piece's line to its room is no use outside: usability step 5)
             var a = V3(Get(l, "a"));
             var b = V3(Get(l, "b"));
             var col = B(l, "ok") ? 0x5cd07au : 0xff5a44u;

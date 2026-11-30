@@ -148,18 +148,17 @@ public sealed partial class Ui
         var pieces = Arr(CAT, "pieces").ToList();
         bool Inside(JsonElement k) => Str(k, "socket") is "seat" or "interior";
         if (insideOnly)
-            pieces = [.. pieces.Where(k => Inside(k) || Str(k, "socket") == "window")]; // (the Plan tab: what stands on a floor, and the windows)
+            pieces = [.. pieces.Where(k => Inside(k) || Str(k, "socket") == "window")]; // (Interior's Fit out: what stands on a floor, and the windows)
         else
-            pieces = [.. pieces.Where(k => Str(k, "socket") != "interior")]; // (an Interior window goes between two rooms: the Plan tab's)
+            pieces = [.. pieces.Where(k => !Inside(k))]; // (Exterior: only what goes on the outside; furniture is Interior's Fit out: usability step 5)
         var groups = pieces.Select(p => Str(p, "group")).Distinct().ToList();
         int Order(string g) => Array.IndexOf(OutsideGroups, g) is var i and >= 0 ? i : Array.IndexOf(ShipDesigner.DesignFurnishings.Groups, g) is var j and >= 0 ? 100 + j : 200;
         groups = [.. groups.OrderBy(Order)];
         EndRow();
-        if (insideOnly && _palCat is "Outside")
+        if (_palCat is "Outside" or "Inside" || (_palCat != "All" && !groups.Contains(_palCat)))
             _palCat = "All";
-        foreach (var f in insideOnly ? ["All"] : new[] { "All", "Outside", "Inside" })
-            if (WrapButton($"{f}##sdpalf{f}", _palCat == f))
-                _palCat = f;
+        if (WrapButton("All##sdpalfAll", _palCat == "All"))
+            _palCat = "All";
         EndRow();
         foreach (var g in groups)
             if (WrapButton($"{g}##sdpalg{g}", _palCat == g))
@@ -173,12 +172,10 @@ public sealed partial class Ui
         // Outside pieces first, then inside ones; a group with both (Lights) shows under each.
         foreach (var inside in new[] { false, true })
         {
-            if (_palCat == "Outside" && inside || _palCat == "Inside" && !inside)
-                continue;
             var head = false;
             foreach (var g in groups)
             {
-                if (_palCat is not ("All" or "Outside" or "Inside") && _palCat != g)
+                if (_palCat != "All" && _palCat != g)
                     continue;
                 var inG = pieces.Where(p => Str(p, "group") == g && Inside(p) == inside).ToList();
                 if (find.Length > 0)
@@ -278,8 +275,8 @@ public sealed partial class Ui
         }
         else if (_sdMode == "pieces")
         {
-            H2("Pieces");
-            Hint("Drag a picture onto the hull.");
+            H2("Exterior pieces");
+            Hint("Drag a picture onto the hull. Furniture and windows between rooms are in the Interior tab, under Fit out.");
             Checkbox("Mirror on its own body##sdpm", _pMirror, v => _pMirror = v);
             Checkbox("On a mirrored pair of bodies, put it on both##sdpp", _pPair, v => _pPair = v);
             Slider("Size to place", Math.Round(_pieceSize * 100), 25, 400, 5, "%", v => _pieceSize = v / 100, "ps");
