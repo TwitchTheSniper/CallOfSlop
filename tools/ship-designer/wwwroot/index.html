@@ -2656,7 +2656,11 @@ function pickWhat(what, jump) {
   if (k === "room") { const r = S.rooms.find(r => r.id === id); if (r) { if (!insideTab() || roomView) setInsideView(insideLast); setPlanDeck(r.deck); select("room", id); } } // (the Interior tab, in its last view, on the room's deck)
   else if (k === "riser") { if (!insideTab() || roomView) setInsideView(insideLast); select("riser", id); }
   else if (k === "hull") { if (mode !== "hull" || roomView) setMode("hull"); select("hull", id); }
-  else if (k === "piece") { if (mode !== "pieces" && !(mode === "plan" && ["seat", "window"].includes(S.pieces.find(p => p.id === id)?.socket))) setMode("pieces"); select("piece", id); }
+  else if (k === "piece") { // (a seat or furniture is Interior's, where its pin and badge are, in a plan view; the rest is Exterior's)
+    if (["seat", "interior"].includes(S.pieces.find(p => p.id === id)?.socket)) { if (mode !== "plan" || roomView) setInsideView(["cutaway", "top"].includes(insideLast) ? insideLast : "cutaway"); }
+    else if (mode !== "pieces" || roomView) setMode("pieces");
+    select("piece", id);
+  }
   else if (k === "passage") { if (mode !== "interior" || roomView) setInsideView("whole"); select("passage", id); } // (an arm between bodies: the 3D view shows it)
 }
 function jumpTo(jump) {
@@ -2697,7 +2701,7 @@ function buildPins() {
     all[t]++; if (i.level === "error") errs[t]++;
     if (t !== tab || !s) continue;
     const box = new THREE.Box3();
-    world.traverse(o => { const u = o.userData; if (o.visible && o.isMesh && u?.type === k && (k === "hull" ? u.hull : u.id) === id) box.expandByObject(o); });
+    world.traverse(o => { const u = o.userData; if (o.visible && o.isMesh && u?.type === k && (k === "hull" ? u.hull === id && !u.copy : u.id === id)) box.expandByObject(o); });
     if (box.isEmpty()) continue;
     const same = pins.find(p => p.what === i.what);
     if (same) { same.text += "\n" + i.text; same.err ||= i.level === "error"; }

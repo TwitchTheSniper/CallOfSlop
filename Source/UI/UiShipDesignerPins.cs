@@ -94,7 +94,7 @@ public sealed partial class Ui
             var lo = new Vector3(float.MaxValue);
             var hi = new Vector3(float.MinValue);
             foreach (var o in _sdObjs)
-                if (o.Visible && o.Pick is { } p && p.Type == type && (type == "hull" ? p.Hull : p.Id) == id)
+                if (o.Visible && o.Pick is { } p && p.Type == type && (type == "hull" ? p.Hull == id && p.Copy == 0 : p.Id == id))
                 {
                     lo = Vector3.Min(lo, o.Geo.Min + o.Pos);
                     hi = Vector3.Max(hi, o.Geo.Max + o.Pos);

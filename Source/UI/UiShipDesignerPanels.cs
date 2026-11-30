@@ -1978,7 +1978,13 @@ public sealed partial class Ui
         }
         else if (type == "piece")
         {
-            if (_sdMode != "pieces" && !(Plan && Str(ById(Arr(S, "pieces"), id), "socket") == "seat"))
+            // A seat or furniture is Interior's (where its pin and badge are), in a plan view; the rest is Exterior's.
+            if (PieceInside(Str(ById(Arr(S, "pieces"), id), "socket")))
+            {
+                if (!Plan || _roomView != null)
+                    SetInsideView(Plan ? (_planTilt ? "cutaway" : "top") : _insideLast is "cutaway" or "top" ? _insideLast : "cutaway");
+            }
+            else if (_sdMode != "pieces" || _roomView != null)
                 SetMode("pieces");
             Select("piece", id);
         }

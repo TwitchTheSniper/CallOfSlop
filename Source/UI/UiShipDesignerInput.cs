@@ -165,7 +165,7 @@ public sealed partial class Ui
 
         var dl = ImGui.GetWindowDrawList();
         PlanLabels(dl);
-        PinsDraw(dl, _drag != null || _paletteDrag != null || _sdOrbiting || _sdPanning || SdWheelOpen || _gizmoAxis >= 0 || _sdFileOpen);
+        PinsDraw(dl, _drag != null || _paletteDrag != null || _sdOrbiting || _sdPanning || _planDrag != null || _planPan || _planTurn || SdWheelOpen || _gizmoAxis >= 0 || _sdFileOpen);
         if (_sdTip.Length > 0)
         {
             // Kept inside the yard (Karl, 2026-11-30: it ran on under the right panel): broken into lines that fit, from the foot up.
