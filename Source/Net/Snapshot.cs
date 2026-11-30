@@ -67,7 +67,7 @@ public struct SnapOwn
     public Vector3 RideUp, RideVel; // contraption space (protocol 130): their up and own velocity in the frame (ConstructRideMove.cs)
     public Vector3 Felt; // the pull they feel, world axes (protocol 449: the felt-g readout, UiVitalsPanel.cs)
     public bool RideFeltOn; // ship gravity (protocol 444): the pull they feel in the frame, the server's, for the replay (ShipGravity.cs)
-    public byte Cling; // a clinging frame's grip state (protocol 517: ConstructRideCling.cs)
+    public byte Cling; // a clinging frame's grip state (protocol 520: ConstructRideCling.cs)
     public Vector3 RideFelt;
     public bool Worn; // what they wear follows (PilotGear.cs)
     public byte Gear, Canopy, GearDelay;
@@ -352,7 +352,7 @@ public static class Snapshot
             w.U8((byte)(o.RideFeltOn ? 1 : 0)); // (protocol 444: ship gravity, ShipGravity.cs)
             if (o.RideFeltOn)
                 w.Vec(o.RideFelt);
-            w.U8(o.Cling); // (protocol 517: a clinging shell's grip, ConstructRideCling.cs)
+            w.U8(o.Cling); // (protocol 520: a clinging shell's grip, ConstructRideCling.cs)
             if (o.RideClimb > 0)
             {
                 w.Vec(o.RideClimbTo).U8(o.RideLadder);

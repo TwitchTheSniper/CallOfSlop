@@ -13,8 +13,12 @@ public static class PlannerNet
     /// <summary>The most members one network lists (a Works II has about 10 lines of 6 machines, 5 stations and 12 ovens).</summary>
     public const int MaxMembers = 256;
 
-    /// <summary>Does a watch link from a Planner Console to this part add it to the network?</summary>
-    public static bool Joins(ConstructPartDef d) => ProductionLines.IsConsole(d) || d.IsBuildStation || d.Logic == CLogic.StationConsole || d.IsBakeOven;
+    /// <summary>
+    /// Does a watch link from a Planner Console to this part add it to the network? Any machine the planner plans joins by its own link too
+    /// (<see cref="Plans"/>): a Laser Cutter is on no Line Console's Run wire, as it takes work orders only (Sean, 2026-11-30: "Laser
+    /// cutters should be included in the planner").
+    /// </summary>
+    public static bool Joins(ConstructPartDef d) => ProductionLines.IsConsole(d) || d.Logic == CLogic.StationConsole || Plans(d);
 
     /// <summary>Is this part a Planner Console?</summary>
     public static bool IsPlanner(ConstructPartDef d) => d.Logic == CLogic.PlannerConsole;

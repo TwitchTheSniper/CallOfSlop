@@ -36,7 +36,7 @@ public static partial class DesignFurnishings
     }
 
     /// <summary>The gallery's inside groups, in the order they are shown.</summary>
-    public static readonly string[] Groups = ["Crew", "Command", "Power", "Life support", "Tanks", "Cargo", "Storage", "Galley", "Hygiene", "Medical", "Workshop", "Armoury", "Drive room", GardenGroup];
+    public static readonly string[] Groups = ["Crew", "Command", "Power", "Life support", "Tanks", "Cargo", "Storage", "Galley", "Hygiene", "Medical", "Workshop", "Armoury", "Drive room", GardenGroup, DesignService.Group];
 
     public static readonly Fur[] All =
     [
@@ -113,6 +113,8 @@ public static partial class DesignFurnishings
         new("Jump drive", "Drive room", 1.8, 1.8, 3.2, false, "A jump drive (after the Jump Drive): field rings round a lit core on a heavy base.", JumpDrive),
         // ---- Hydroponics (Karl, 2026-11-29: DesignFurnishings.Hydroponics.cs)
         .. Gardens,
+        // ---- Service (the service network's pieces, phase B2: DesignService.cs)
+        .. DesignService.Furs,
     ];
 
     /// <summary>The interior kinds as piece kinds, appended to <see cref="PieceKinds.All"/> (the seat's socket: they stand in a room).</summary>
