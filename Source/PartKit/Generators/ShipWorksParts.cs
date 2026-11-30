@@ -555,8 +555,9 @@ public sealed class ShipWorksParts : IPartGenerator
         foreach (var x in new[] { -1, 1 })
             WeaponLook.BoltRow(p, P(x * (o + 0.03), 0.05, -w / 2), P(x * (o + 0.03), 0.05, w / 2), 1, 1, pitch: 0.15); // (the feet's bolts)
         // The blast collar round the barrel on the plug's face, its four brass key lugs.
-        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.235, 0.035, 0.16, WeaponLook.Gunmetal, "steel", inner: 0.76, segments: 20);
-        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.215, 0.156, 0.185, WeaponLook.Soot, "soot", inner: 0.84, segments: 20); // (its scorched lip)
+        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.235, 0.035, 0.07, WeaponLook.Gunmetal, "steel", inner: 0.76, segments: 20); // (its foot ring)
+        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.25, 0.066, 0.24, WeaponLook.Armour, "painted plating", inner: 0.86, taper: 0.78, segments: 20, paintable: true); // (the flared armour cone, its bore clear of the gun's brake)
+        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.2, 0.236, 0.256, WeaponLook.Soot, "soot", inner: 0.86, segments: 20); // (its scorched lip)
         foreach (var a in new[] { 45.0, 135.0, 225.0, 315.0 })
         {
             var (cx, cz) = (Math.Cos(a * Math.PI / 180) * 0.21, Math.Sin(a * Math.PI / 180) * 0.21);

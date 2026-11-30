@@ -145,7 +145,7 @@ public sealed class AirWeaponsParts : IPartGenerator
 
     /// <summary>
     /// The AA Gun's look (weapon looks step 6, Neon's styling; it is the hardpoint modules' gun): the same two solids, the receiver in
-    /// paintable armour and the barrel's square kept hidden, with a machined face plate, a round stepped barrel with cooling rings, a
+    /// paintable armour and the barrel's square kept hidden, with a machined face plate, a round stepped barrel, a
     /// muzzle brake, a recoil buffer under it, armour cheek plates and a ready pip on the face. Only the cheeks stand past the
     /// receiver (4 mm, at its sides); nothing on its top or back, where a sight and an ammo box go.
     /// </summary>
@@ -158,7 +158,7 @@ public sealed class AirWeaponsParts : IPartGenerator
         WeaponLook.Add(p, [-half * 0.78, -half * 0.78, f - 0.016], [half * 0.78, half * 0.78, f + 0.004], WeaponLook.Machined, "steel"); // (the face plate)
         WeaponLook.BoltRing(p, [0, 0, f - 0.016], 2, -1, half * 0.62, boltRadius: 0.014, height: 0.014, count: 8);
         const double brake = 0.16;
-        WeaponLook.BarrelProfile(p, [0, 0, f - 0.012], 0.04, length + f + 0.012 - brake, coolingRibs: true, segments: 12);
+        WeaponLook.BarrelProfile(p, [0, 0, f - 0.012], 0.04, length + f + 0.012 - brake, segments: 12); // (no cooling rings: five on a short barrel read as a spring)
         WeaponLook.MuzzleBrake(p, 0, 0, 0.064, -length + brake, -length, ports: 2);
         WeaponLook.RecoilBuffer(p, [0.0], -0.13, 0.026, f - 0.03, f - 0.36, -0.08); // (its bracket up into the barrel's sleeve)
         WeaponLook.StatusPip(p, [half * 0.6, half * 0.6, f - 0.016], 2, -1, WeaponLook.PipReady, 0.024);
