@@ -40,6 +40,22 @@ public struct PodJob
     public double Start; // ConstructConveyor.Clock when it began (a client: when it heard it, less the time already run)
     public Vector3 From; // a dock: where the shell stood when its wearer pressed the button (it slides from there into the frame)
     public float Yaw; // ...and which way it faced
+    public ulong Kit; // the shell's modules, a byte a slot (ShellFrames' kit): what folds in or out is drawn so on every peer, before or after the pod's settings say (a Spider's Punch Ram, its RC Engine)
+
+    /// <summary>A kit as one number (a byte a slot) and back.</summary>
+    public static ulong Pack(ReadOnlySpan<byte> kit)
+    {
+        var v = 0UL;
+        for (var s = 0; s < kit.Length && s < 8; s++)
+            v |= (ulong)kit[s] << (8 * s);
+        return v;
+    }
+
+    public static void Unpack(ulong v, Span<byte> kit)
+    {
+        for (var s = 0; s < kit.Length && s < 8; s++)
+            kit[s] = (byte)(v >> (8 * s));
+    }
 }
 
 /// <summary>

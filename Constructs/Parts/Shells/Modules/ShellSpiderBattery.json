@@ -12,6 +12,7 @@
   "material": "steel",
   "color": "#8b949c",
   "attachSeconds": 2,
+  "collider": "boxes",
   "boxes": [
     {
       "min": [

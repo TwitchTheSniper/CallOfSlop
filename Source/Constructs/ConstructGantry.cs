@@ -493,9 +493,9 @@ public static class ConstructGantry
                             found = (byte)s;
                             break;
                         }
-            if (found != 255)
+            if (found != 255 || ShellFrames.RigOf(ShellFrames.FrameOf(d)) == ShellRig.Spider)
             {
-                map[b] = found;
+                map[b] = found; // (a Spider's other boxes are its chassis and posed legs, never taken off)
                 continue;
             }
             // Otherwise by where it is (a module with no part: the hopper, the drill arm); a slot whose module has a part keeps only its own boxes.
@@ -646,7 +646,7 @@ public static class ConstructGantry
         var table = TableOf(world, c, part, out var tb);
         var j = JobAt(world, c.Id, part);
         var what = j >= 0 && ShellFrames.Modules is { } all && world.GantryJobs[j].New - 1 is var n and >= 0 && n < all.Length
-            ? $"fitting a {all[n].Name} to the {ShellFrames.SlotLabel(world.GantryJobs[j].Slot)}"
+            ? $"fitting a {all[n].Name} to the {ShellFrames.SlotLabel(shell != null ? ShellFrames.FrameOf(shell.Parts[0].D) : (byte)0, world.GantryJobs[j].Slot)}"
             : shell != null ? $"{shell.Parts[0].D.Name} in the bay" : "the bay is empty";
         var tl = table >= 0 && tb != null ? $"parts table: {world.StoreOf(tb, table)?.ItemCount ?? 0} parts" : "no Shell Parts Table behind it in its arms' reach";
         return $"Shell Gantry: {what}, {tl} - {SandboxKeys.Use}: its panel";

@@ -47,7 +47,7 @@ public sealed partial class Game
     {
         var world = Constructs;
         if ((uint)slot < ShellFrames.SlotCount && ConstructGantry.JobAt(world, c.Id, part, slot) >= 0)
-            return $"the {ShellFrames.SlotLabel(slot)} is being changed already: wait for its arm";
+            return $"the {ShellFrames.SlotLabel(ConstructGantry.ShellIn(world, c, part) is { } inBay ? ShellFrames.FrameOf(inBay.Parts[0].D) : (byte)0, slot)} is being changed already: wait for its arm";
         if (world.GantryJobCount >= ConstructGantry.MaxJobs)
             return "too many gantries at work: wait a moment";
         if ((uint)slot >= ShellFrames.SlotCount)
@@ -107,7 +107,7 @@ public sealed partial class Game
         };
         j.Start = ConstructGantry.NextStart(world, c.Id, part, j.Arm, now); // (behind this gantry's swaps already asked: one sequence)
         GantrySend(j, true, now - j.Start, null);
-        Log($"[gantry] {c.DefOf(part).Name} on body {c.Id}{(j.Start > now ? $" (queued, in {j.Start - now:0.0} s)" : "")}: {old?.Name ?? "nothing"} off the {sp.D.Name}'s {ShellFrames.SlotLabel(slot)}, {m.Name} on ({(onTable ? "from its table" : "creative")})");
+        Log($"[gantry] {c.DefOf(part).Name} on body {c.Id}{(j.Start > now ? $" (queued, in {j.Start - now:0.0} s)" : "")}: {old?.Name ?? "nothing"} off the {sp.D.Name}'s {ShellFrames.SlotLabel(frame, slot)}, {m.Name} on ({(onTable ? "from its table" : "creative")})");
         return null;
     }
 
@@ -237,7 +237,7 @@ public sealed partial class Game
         world.StructureDirty.Add(shell.Id); // (peers hear its settings: CBody)
         if (j.Old > 0 && j.Old - 1 < all.Length && ConstructParts.Find(all[j.Old - 1].Part) is { } od)
             GantryPutBack(c, j.Part, j.TableBody, j.Table, od, "the old module");
-        Log($"[gantry] body {c.Id}: the {sp.D.Name}'s {ShellFrames.SlotLabel(j.Slot)} is a {all[j.New - 1].Name} now");
+        Log($"[gantry] body {c.Id}: the {sp.D.Name}'s {ShellFrames.SlotLabel(ShellFrames.FrameOf(sp.D), j.Slot)} is a {all[j.New - 1].Name} now");
         return null;
     }
 

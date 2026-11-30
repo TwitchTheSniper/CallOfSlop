@@ -813,7 +813,7 @@ public sealed class ShellParts : IPartGenerator
         }
         p.Sock("bottom", [0, 0, 0], "-y");
         p.Stats(3, 20, 1, 1);
-        p.Set(("shell", new PyDict { ["body"] = true }), ("config", Py.L(Channel())), ("centreSockets", false));
+        p.Set(("shell", new PyDict { ["body"] = true }), ("config", Py.L(Channel())), ("centreSockets", false), ("collider", "boxes")); // (its hulls and cylinders are looks: it collides as its hidden solid)
         return p;
     }
 
@@ -831,6 +831,7 @@ public sealed class ShellParts : IPartGenerator
             }
             t.Add(Box([lo.X, 0, lo.Z], [hi.X, Math.Max(hi.Y, 0.012), hi.Z], hidden: true));
         });
+        p.Set(("collider", "boxes")); // (its cylinders are looks: it collides as its hidden solid)
         return p;
     }
 
@@ -846,7 +847,9 @@ public sealed class ShellParts : IPartGenerator
 
     private static IEnumerable<(string, Part)> SpiderModules()
     {
-        yield return ("Modules", Module("Shell Spider Leg Bank", "A Spider's six legs, three a side: twin-rail thighs, lift cylinders, knee servos with lamps and magnet feet ringed in spines.", 1.5, SpiderLegBank));
+        var bank = Module("Shell Spider Leg Bank", "A Spider's six legs, three a side: twin-rail thighs, lift cylinders, knee servos with lamps and magnet feet ringed in spines.", 1.5, SpiderLegBank);
+        bank.Set(("collider", "boxes"));
+        yield return ("Modules", bank);
         yield return ("Modules", SpiderModule("Shell Stinger Limb", "A Spider's front limb, folded like a mantis under its head: a hardened spike with copper electrodes in its tip.", 0.3, SpiderLook.Stinger()));
         yield return ("Modules", SpiderModule("Shell Cutter Laser", "The Spider's Laser version: a capacitor in its rear bay and a cutter on a telescoping boom under its belly, which slides out ahead of its nose to cut.", 1.2, SpiderLook.Laser()));
         yield return ("Modules", SpiderModule("Shell Punch Ram", "The Spider's Punch version: a dented air bottle, a little compressor and a pneumatic ram with a hardened chisel under its nose. Loud.", 1.4, SpiderLook.Punch()));

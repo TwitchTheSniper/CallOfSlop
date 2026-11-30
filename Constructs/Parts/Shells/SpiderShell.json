@@ -28,6 +28,7 @@
     }
   ],
   "centreSockets": false,
+  "collider": "boxes",
   "boxes": [
     {
       "min": [

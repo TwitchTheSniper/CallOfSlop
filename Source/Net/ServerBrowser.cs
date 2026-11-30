@@ -888,7 +888,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      message changed.
     // 516: the Spider shell (frame 5) and its modules (13 to 18: leg bank, stinger, cutter laser, punch ram, battery, RC engine) in
     //      Constructs/Shells.json, so frame and module bytes in Msg.Shell, MoveState.Frame and a shell's kit mean more; its parts and pods
-    //      move part ids. A spider's power rides its right-leg kit byte (no 7th slot); no message changed.
+    //      move part ids. A spider's power rides its right-leg kit byte (no 7th slot); Msg.ShellPod carries the shell's kit, a byte a slot,
+    //      after the seconds already run.
     public const ushort ProtocolVersion = 516;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>

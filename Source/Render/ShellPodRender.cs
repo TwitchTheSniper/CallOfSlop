@@ -184,7 +184,7 @@ public static class ShellPodRender
         {
             // A Spider folds its own way: down on its belly, feet drawn in, knees up (SpiderRender.DrawFolded), with the kit the pod keeps.
             Span<byte> kit = stackalloc byte[ShellFrames.SlotCount];
-            ShellFrames.ReadKit(c.Parts[part], c.DefOf(part), kit);
+            PodJob.Unpack(j.Kit, kit); // (the job's: the pod's own settings are written at the dock and cleared at the wake, and reach a peer after the job's message)
             SpiderRender.DrawFolded(gfx, place, fold, ShellFrames.FrameOf(sd), kit);
             return;
         }
