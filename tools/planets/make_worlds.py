@@ -192,6 +192,78 @@ CALEDON_BIOMES = {
     ],
 }
 
+# Tangle's jungle (Karl, 2026-11-29: "a jungle planet"), designed with Neon (second-opinion pack 19): the green broken into
+# readable tiers instead of one rainforest. Coastal swamp in the wet low ground, lowland and highland jungle (emergents and
+# flowering crowns over a closed canopy), karst towers dense enough to be a labyrinth, cloud forest over 650 m, open savanna
+# for sightlines and bases, and dry scrub between. No temperature limits: the whole moon is 22 to 31 degrees, and bands left
+# the poles bare.
+TANGLE_BIOMES = {
+    "seed": 7, "tempPole": 22, "tempEquator": 31, "lapse": 6.5, "tempNoise": 1.5, "tempScale": 2400,
+    "wetScale": 1800, "wetLow": -40, "wetLowEdge": 140, "wetLowAdd": 0.35,
+    "clumps": 0.82, "clumpScale": 80, "standScale": 180,
+    "list": [
+        {"name": "coastal swamp", "wet": [0.75, 3.0], "height": [-600, 30], "slope": 12, "grass": "#253b20", "dirt": "#3a2a1a",
+         "plants": [plant("palm", 0.016, (8, 14), "#2a541c", bark="#4e3c28", patch=0.5, patchScale=40, stand=0.6),
+                    plant("reed", 0.18, (1.2, 1.8), "#4d5b24", patch=0.6, patchScale=14, slope=8),
+                    plant("bracken", 0.12, (0.8, 1.4), "#2a4d20", patch=0.4, patchScale=25),
+                    plant("bush", 0.05, (1.0, 1.6), "#1f3a19", patch=0.4),
+                    plant("grass", 0.4, (0.7, 1.2), "#30421e", jitter=0.2)]},
+        {"name": "lowland jungle", "wet": [0.42, 3.0], "height": [-600, 340], "slope": 42, "grass": "#1a3512", "dirt": "#33401f", "rock": "#3a4632",
+         "plants": [plant("tree", 0.0018, (38, 54), "#224716", bark="#3c3022", patch=0.6, patchScale=120, stand=0.5),
+                    plant("tree", 0.015, (18, 26), "#16330c", bark="#3a2e20", patch=0.3, patchScale=70, stand=0.7, jitter=0.12),
+                    plant("tree", 0.0005, (30, 44), "#b8842a", bark="#4a3a2a", patch=0.7, patchScale=300, jitter=0.15),  # (flowering emergents: gold crowns in the green)
+                    plant("palm", 0.01, (8, 13), "#2b561c", bark="#4e4230", patch=0.4, patchScale=45, stand=0.5),
+                    plant("birch", 0.003, (12, 18), "#2f5018", bark="#948464", stand=0.4),
+                    plant("shrub", 0.15, (0.8, 1.5), "#284b1a", patch=0.4, patchScale=12),
+                    plant("bush", 0.06, (1.0, 1.8), "#1b3512", patch=0.3),
+                    plant("bracken", 0.1, (1.0, 1.6), "#244516", patch=0.5),
+                    plant("grass", 0.2, (0.5, 0.9), "#293e19", patch=0.4)]},
+        {"name": "highland jungle", "wet": [0.22, 3.0], "height": [300, 720], "slope": 45, "grass": "#233d1c", "dirt": "#33401f", "rock": "#3a4632",
+         "plants": [plant("scotspine", 0.0015, (30, 48), "#22451f", bark="#6b5946", patch=0.5, patchScale=150, stand=0.5),
+                    plant("tree", 0.014, (16, 24), "#1c3814", bark="#3d3024", patch=0.3, patchScale=60, stand=0.6, jitter=0.12),
+                    plant("tree", 0.0004, (24, 36), "#a8443a", bark="#4a3a2a", patch=0.7, patchScale=300, jitter=0.15),  # (red-flowering crowns)
+                    plant("birch", 0.005, (10, 16), "#2c4a16", bark="#9a8c6c", stand=0.5),
+                    plant("shrub", 0.14, (0.8, 1.4), "#2e5224", patch=0.3),
+                    plant("bracken", 0.12, (0.9, 1.5), "#28471c", patch=0.4, patchScale=15),
+                    plant("grass", 0.25, (0.5, 0.8), "#354d24", patch=0.5),
+                    plant("boulder", 0.001, (0.3, 1.5), "#4c5240", slope=45, skew=2.0)]},
+        {"name": "karst towers", "wet": [-1.0, 3.0], "height": [120, 1000], "slope": 90, "grass": "#2c4524", "dirt": "#4e3b26", "rock": "#5b5d52",
+         "plants": [monolith("pillar", 0.00015, (0.9, 2.5), "#6b6c5c", patch=0.9, patchScale=600, slope=42),
+                    monolith("needle", 0.00012, (0.9, 2.5), "#646658", patch=0.9, patchScale=600, slope=42),
+                    monolith("arch", 0.00003, (0.9, 2.0), "#6a6a5e", patch=0.85, patchScale=600, slope=32),
+                    plant("tree", 0.01, (10, 18), "#1f3c16", bark="#3d3024", slope=35, stand=0.5),
+                    plant("palm", 0.005, (6, 11), "#2a501a", bark="#4e4230", slope=30),
+                    plant("bush", 0.04, (0.9, 1.6), "#1f3a19", slope=40, patch=0.4),
+                    plant("bracken", 0.08, (0.8, 1.4), "#294a20", slope=40, patch=0.4),
+                    plant("boulder", 0.003, (0.4, 2.2), "#5a5c50", slope=50, skew=2.5)]},
+        {"name": "cloud forest", "wet": [-1.0, 3.0], "height": [650, 20000], "slope": 48, "grass": "#2e4428", "dirt": "#33401f", "rock": "#3a4632",
+         "plants": [plant("tree", 0.018, (6, 12), "#2c4424", bark="#3a3a2e", patch=0.3, patchScale=40, stand=0.6),
+                    plant("spruce", 0.004, (8, 14), "#1a351e", bark="#3e3226", stand=0.5),
+                    plant("shrub", 0.18, (0.8, 1.4), "#325026", patch=0.3),
+                    plant("heather", 0.15, (0.5, 0.9), "#442b3c", patch=0.4),
+                    plant("bush", 0.04, (0.8, 1.3), "#243c1e"),
+                    plant("grass", 0.3, (0.5, 0.9), "#3b4f2c"),
+                    plant("boulder", 0.002, (0.3, 1.8), "#4b4d45", slope=48, skew=2.5)]},
+        {"name": "savanna", "wet": [-1.0, 0.25], "height": [-600, 800], "slope": 22, "grass": "#5f6c2d", "dirt": "#6a4b2b",
+         "plants": [plant("grass", 0.9, (0.8, 1.5), "#728033", jitter=0.25, patch=0.3),
+                    plant("grass", 0.25, (0.6, 1.1), "#9a8a30", jitter=0.2, patch=0.6, patchScale=15),
+                    plant("scotspine", 0.001, (16, 28), "#2a4f20", bark="#715c44", patch=0.5, patchScale=120, stand=0.5),
+                    plant("palm", 0.0015, (7, 12), "#3c6224", bark="#5e4f3a", patch=0.4, patchScale=80),
+                    plant("tree", 0.0012, (10, 16), "#2f501e", bark="#3a2e20", patch=0.4, patchScale=100),
+                    plant("bush", 0.015, (0.9, 1.7), "#2e4a1c", patch=0.5, patchScale=35),
+                    plant("boulder", 0.001, (0.4, 1.6), "#5b5950", skew=2.2)]},
+        {"name": "dry scrubland", "wet": [0.22, 0.42], "height": [40, 380], "slope": 35, "grass": "#4a5327", "dirt": "#5a3a24",
+         "plants": [plant("shrub", 0.08, (0.8, 1.4), "#3a4a22", patch=0.5, patchScale=20),
+                    plant("heather", 0.06, (0.5, 0.8), "#424b2b", patch=0.4),
+                    plant("bush", 0.03, (0.8, 1.4), "#293c18", patch=0.4),
+                    plant("scotspine", 0.0006, (14, 24), "#224018", bark="#5a4632", patch=0.5, patchScale=80),
+                    plant("grass", 0.35, (0.5, 1.0), "#555d28", patch=0.4),
+                    plant("scree", 0.15, (0.4, 1.0), "#5a5c54", patch=0.5, patchScale=12),
+                    plant("boulder", 0.0025, (0.3, 1.4), "#50524a", slope=45, skew=2.4)]},
+    ],
+}
+
+
 # The Dev Planetoid gets the same set to try them on near the middle of the map's area (its pole).
 # The barren worlds grow no plants: only loose rocks and scree, so their ground isn't bare, and monoliths in rock country.
 def barren(seed, rock, stone, boulders=0.002, scree=0.12, monoliths=1.0):
@@ -473,6 +545,43 @@ WORLDS = [
         "sites": [],
         "biomes": barren(13, "#4a443d", "#5c5348", boulders=0.004, scree=0.2),
     },
+    {
+        # Karl (2026-11-29): "a jungle planet ... This will then be populated with zombies." Caledon's big moon: hot, wet and
+        # overgrown from pole to pole, ridged volcanic peaks with cloud forest on their tops, karst towers on the slopes,
+        # steep gorges, crater lakes and murky seas with palm swamp round them.
+        "name": "Tangle", "order": 8, "radius": 4000, "strength": 10,
+        "ore": {"gold vein": 1.5, "copper vein": 1.5, "sand bed": 1, "iron vein": 0.6, "stone seam": 0.8, "helium pocket": 0, "levite seam": 0.5},
+        "description": "Tangle, Caledon's big moon in Frostreach (Systems/Frostreach.json): a 16 km jungle, hot and wet from pole to pole. Giant trees stand over a closed canopy, karst towers break the slopes, cloud forest caps the volcanic peaks, and gorges, crater lakes and palm swamps cut the low ground. Gold and copper under the roots.",
+        "surface": {"grass": "#2f4a22", "dirt": "#4a4a2a", "rock": "#3e4a36", "sand": "#7a6a44", "dirtSlope": 34, "rockSlope": 52, "sandBelow": -60,
+                    "sea": "#2e5a4c", "seaDeep": "#16342c", "seaShore": "#5a4a30"},  # (murky green water, mud shores)
+        "skybox": {"preset": "overcast", "zenith": "#7f9a94", "horizon": "#d2dac4", "ground": "#3a4a2c",
+                   "sun": {"color": "#fff0c8", "intensity": 1.0}, "clouds": {"coverage": 0.65, "density": 0.7, "altitude": 900, "speed": 8},
+                   "haze": {"color": "#c4ceb4", "strength": 0.9}, "ambient": 0.95},
+        "features": [
+            noise(70, 1500, 6, 91),
+            noise(55, 700, 5, 92, ridged=True),  # broken hill country everywhere
+            mountain(40, 60, 900, 620, 93, ridges=0.9, erosion=0.9),  # the Crown, the tallest
+            mountain(-20, 150, 750, 520, 94, ridges=0.9, erosion=0.9),
+            mountain(10, 260, 800, 560, 95, ridges=0.85, erosion=0.9),
+            mountain(-55, 320, 650, 440, 96, ridges=0.9, erosion=0.85),
+            mountain(60, 200, 600, 400, 97, ridges=0.85, erosion=0.9),
+            crater(40, 60, 120, 90, 25),  # the Crown's caldera
+            crater(-30, 40, 220, 70, 30),
+            crater(15, 120, 160, 55, 20),
+            terrace(22, 0.7, lat=-5, lon=200, radius=1100, edge=600),  # the Stair: karst benches
+            rift(25, 100, 70, 3200, 220, 170, floor=0.2, wander=300, seed=31),  # the Throat, a gorge
+            rift(-10, 220, 160, 2600, 180, 140, floor=0.2, wander=260, seed=32),
+            rift(55, 300, 30, 2200, 160, 120, floor=0.25, wander=220, seed=33),
+            rift(-40, 90, 120, 2000, 150, 110, floor=0.25, wander=200, seed=34),
+            noise(9, 60, 3, 35, ridged=True, lat=-5, lon=200, radius=1100, edge=500),  # the Stair's broken limestone
+            rift(0, -60, 110, 3500, 240, 150, floor=0.15, wander=400, seed=35),  # the Abyss (Neon)
+            noise(4, 30, 3, 36),
+        ],
+        "landing": 18,
+        "poleFlat": (90, 160),
+        "sites": [("home", 25, 100, 80, -120, 140), ("data", -30, 40, 110, -50, 160)],
+        "biomes": TANGLE_BIOMES,
+    },
 ]
 
 
@@ -486,6 +595,7 @@ SEAS = {
     "Glacier": dict(seed=33, sizes=[(2600, 50, 600), (1800, 45, 450), (1200, 40, 350)], water=True, keep=GLACIER_KEEP),
     "Cinder": dict(seed=34, sizes=[(2200, 70, 550), (1500, 60, 420), (1100, 50, 320)], water=False, rough=3),
     "Redrock": dict(seed=35, sizes=[(800, 40, 260)], water=False, rough=1.5),
+    "Tangle": dict(seed=36, sizes=[(1100, 45, 380), (800, 40, 300), (600, 35, 240)], water=True),
 }
 
 
