@@ -347,6 +347,8 @@ public static unsafe partial class Program
             return StartPictures.Cli(args); // the Ship Designer's starts as their drop-down pictures on one sheet, with their check counts (DesignThumb.cs)
         if (args.Any(a => a.Equals("--weapon-check", StringComparison.OrdinalIgnoreCase)))
             return WeaponCheck.Cli(args); // (turret modules fitted, fed, fired, lifted out and refitted on a test stand: not --check-weapon)
+        if (args.Any(a => a.Equals("--wrap-time", StringComparison.OrdinalIgnoreCase)))
+            return WrapTime.Cli(args); // TEMPORARY probe, not for merge
         if (args.Any(a => a.Equals("--design-check", StringComparison.OrdinalIgnoreCase)))
             return DesignCheck.Cli(args); // a ship design as a body, headless: its elements, the held spawn's build, a drop on the ground, its tick cost, wire and save (DesignParts.cs)
         if (args.Any(a => a.Equals("--bake-check", StringComparison.OrdinalIgnoreCase)))
