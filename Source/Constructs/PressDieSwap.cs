@@ -190,6 +190,18 @@ public static partial class ConstructPress
         return false;
     }
 
+    /// <summary>Is the head order's blank riding a conveyor into the press (anywhere on it, not only at the door)?</summary>
+    internal static bool HeadBlankComing(Construct c, int part)
+    {
+        if (c.Parts[part].Orders is not { Bill: false, Count: > 0 } q || Pressed.SpecOf(q.Head) is not { } spec)
+            return false;
+        for (var i = 0; i < c.ConveyedCount; i++)
+            if (c.Conveyed[i].Route is var k && k < c.RouteCount && c.Routes[k].Type == RouteType.Conveyor && (MachineBlocks.Owner(c, c.Routes[k].To) is var o && o >= 0 ? o : c.Routes[k].To) == part
+                && ConstructParts.Def(c.Conveyed[i].Def) is { IsExtrusion: true } rd && (rd.ExKey with { Growing = false }) == spec.Blank)
+                return true;
+        return false;
+    }
+
     /// <summary>Server ticks between two looks of <see cref="DoorFirst"/> at one press.</summary>
     private const uint DoorEvery = World.TickRate;
 
@@ -362,5 +374,41 @@ public static partial class ConstructPress
             return;
         }
         Console.WriteLine($"[press] a {die.Name} on its way to a press was lost: neither its rack nor its press is there");
+    }
+}
+
+public static partial class ConstructPress
+{
+    /// <summary>A check's look at a press (--station-check --press-dump): its die, head order, bays, the lead pieces at its doors and its kit.</summary>
+    internal static string Dump(ConstructWorld world, Construct c, int part)
+    {
+        var d = c.DefOf(part);
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"die {SizedDieOf(PressTable.Current, c, part)?.Family ?? "none"}");
+        if (c.Parts[part].Orders is { Bill: false, Count: > 0 } q)
+            for (var k = 0; k < Math.Min(q.Count, 4); k++)
+                sb.Append(Pressed.SpecOf(q.Items[k]) is { } s
+                    ? $"; order {k} {q.Items[k].Name ?? ConstructParts.Def(q.Items[k].Part)?.Name} [part {q.Items[k].Part} chain {q.Items[k].Chain}] (die {s.Die.Family}, blank {s.Blank.Shape} {s.Blank.W}x{s.Blank.H}x{s.Blank.L} mat {s.Blank.Material}, kit {s.Pattern.Bay2?.Part?.Name ?? (s.Pattern.Bay2 != null ? "material" : "none")})"
+                    : $"; order {k} {q.Items[k].Name} (no spec)");
+        for (var b = 0; b < d.PressBays.Length; b++)
+            sb.Append($"; bay {b} {(PieceIn(c, part, b) is var i and >= 0 ? c.Parts[i].D.Name : "-")}");
+        if (world.StoreOf(c, part) is { } st)
+            {
+            sb.Append($"; look \"{Look(c, part, st, false, null, default)}\"");
+            sb.Append($"; store in {st.InAmount} mat {st.InMaterial} blocked {st.Blocked}; head kit held {(c.Parts[part].Orders is { Bill: false, Count: > 0 } q2 && Pressed.SpecOf(q2.Head) is { } hs ? KitHeld(st, hs.Pattern.Bay2) : -1)}");
+            for (var m = 0; m < st.MixN; m++)
+                sb.Append($" mix {st.MixMat![m]}:{st.MixAmount![m]}");
+        }
+        var prev = -1;
+        for (var i = 0; i < c.ConveyedCount; i++)
+        {
+            int k = c.Conveyed[i].Route;
+            if (k == prev)
+                continue;
+            prev = k;
+            if (k < c.RouteCount && c.Routes[k].To == part)
+                sb.Append($"; door link {k}: {ConstructParts.Def(c.Conveyed[i].Def)?.Name} at {c.Conveyed[i].At:0.0}/{ConstructConveyor.Length(c, k):0.0}");
+        }
+        return sb.ToString();
     }
 }

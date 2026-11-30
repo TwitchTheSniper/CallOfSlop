@@ -432,6 +432,21 @@ public static class StationCheck
                             if (k > 0)
                                 Console.WriteLine($"  {k / World.TickRate,4} s: lifter {i} at {c.Parts[i].Pos.X:0}, {c.Parts[i].Pos.Z:0}: {look}");
                         }
+                if (args.Contains("--press-riders") && k % (10 * World.TickRate) == 0) // (--press-riders: every 10 s, each piece riding a conveyor into a Press, and each Press's look)
+                {
+                    for (var ri = 0; ri < c.ConveyedCount; ri++)
+                        if (c.Conveyed[ri].Route < c.RouteCount && c.Routes[c.Conveyed[ri].Route].To is var rto && rto < c.PartCount && c.DefOf(rto).IsPress)
+                            Console.WriteLine($"  {k / World.TickRate,4} s: rider {ConstructParts.Def(c.Conveyed[ri].Def)?.Name} on link {c.Conveyed[ri].Route} at {c.Conveyed[ri].At:0.00} of {ConstructConveyor.Length(c, c.Conveyed[ri].Route):0.0} m into press {rto}, tag {c.Conveyed[ri].Tag}, via {c.Conveyed[ri].ViaPlus1 - 1}");
+                    for (var pi = 0; pi < c.PartCount; pi++)
+                        if (c.DefOf(pi) is { IsPress: true, IsLathe: false } && w.StoreOf(c, pi) is { } pst)
+                            Console.WriteLine($"  {k / World.TickRate,4} s: press {pi}: {ConstructPress.Look(c, pi, pst, false, null, default)}; queue {c.Parts[pi].Orders?.Count ?? 0}");
+                }
+                if (args.Contains("--chains") && k % (30 * World.TickRate) == 0)
+                    for (var e = 0; e < w.ChainCount; e++)
+                    {
+                        ref readonly var ce = ref w.Chains[e];
+                        Console.WriteLine($"  {k / World.TickRate,4} s: chain {ce.Id}: {ce.Asked} x {ConstructParts.Def(ce.Kind)?.Name} for {(ce.Dest < c.PartCount ? c.DefOf(ce.Dest).Name + " " + ce.Dest : "-")}, maker {(ce.Maker < c.PartCount ? c.DefOf(ce.Maker).Name + " " + ce.Maker : "none")}, made {ce.Made}, depth {ce.Depth}: {ce.Reason}");
+                    }
                 if (k % World.TickRate == 0)
                     foreach (var (bin, mat, n) in keep)
                         if (c.DefOf(bin).IsAssembler)
@@ -512,6 +527,35 @@ public static class StationCheck
             return Math.Max(1, preview.Unmade);
         }
         Console.WriteLine($"  after {seconds} s: {ConstructStation.StateText(j)}, {j.Fitted}/{j.Steps} fitted: {j.Note}");
+        if (args.Contains("--press-dump"))
+            for (var e = 0; e < w.ChainCount; e++)
+            {
+                ref readonly var ce = ref w.Chains[e];
+                Console.WriteLine($"  chain {ce.Id}: {ce.Asked} x {ConstructParts.Def(ce.Kind)?.Name} for {(ce.Dest < c.PartCount ? c.DefOf(ce.Dest).Name + " " + ce.Dest : "-")}, maker {(ce.Maker < c.PartCount ? c.DefOf(ce.Maker).Name + " " + ce.Maker : "none")}, made {ce.Made}, depth {ce.Depth}: {ce.Reason}");
+            }
+        if (args.Contains("--press-dump"))
+            for (var i = 0; i < c.PartCount; i++)
+                if (c.DefOf(i) is { IsPress: true, IsLathe: false })
+                    for (var xi = 0; xi < c.PartCount; xi++)
+                        if ((c.DefOf(xi) is { IsExtruder: true, IsPanelFormer: false } || xi != i && c.DefOf(xi) is { IsPress: true, IsLathe: false }) && Vector2.Distance(new(c.Parts[xi].Pos.X, c.Parts[xi].Pos.Z), new(c.Parts[i].Pos.X, c.Parts[i].Pos.Z)) < 60)
+                            Console.WriteLine($"  way {xi} at {c.Parts[xi].Pos.X:0},{c.Parts[xi].Pos.Z:0} -> press {i} at {c.Parts[i].Pos.X:0},{c.Parts[i].Pos.Z:0}: route {ConstructCrafting.RouteTo(c, xi, i)}, leads {ConstructLogisticsPlan.Leads(c, xi, i)}, laminate fed {ConstructExtruder.Feeds(w, c, xi, 19)}, steel fed {ConstructExtruder.Feeds(w, c, xi, 16)}");
+        if (args.Contains("--press-dump"))
+            for (var i = 0; i < c.PartCount; i++)
+                if (c.DefOf(i) is { IsExtruder: true, IsPanelFormer: false } && w.StoreOf(c, i) is { } xst && c.Parts[i].Orders is { Count: > 0 } xq)
+                    Console.WriteLine($"  extruder {i} at {c.Parts[i].Pos.X:0}, {c.Parts[i].Pos.Z:0}: {ConstructExtruder.Look(c, i, xst, false, new SandboxInventory())}; store {xst.Amount} mat {xst.Material} refused {(ExtrudeStall)xst.Refused}; queue {string.Join("; ", Enumerable.Range(0, Math.Min(xq.Count, 6)).Select(k => $"{xq.Items[k].Count} x {xq.Items[k].Key.Shape} {xq.Items[k].Key.W}x{xq.Items[k].Key.H}x{xq.Items[k].Key.L} mat {xq.Items[k].Key.Material} (made {xq.Items[k].Made}, chain {xq.Items[k].Chain})"))}");
+        if (args.Contains("--press-dump"))
+            for (var i = 0; i < c.PartCount; i++)
+                if (c.Parts[i].Craft is { Count: > 0 } cq9)
+                    for (var k = 0; k < cq9.Count; k++)
+                        if (!cq9.Items[k].What.IsPiece && !cq9.Items[k].Done)
+                            Console.WriteLine($"  craft at {c.DefOf(i).Name} {i}: {cq9.Items[k].Id} {cq9.Items[k].What.Name} part {cq9.Items[k].What.Part} ({ConstructParts.Get(cq9.Items[k].What.Part)?.Name}) x{cq9.Items[k].What.Count} got {cq9.Items[k].Got} asked {cq9.Items[k].Asked} state {cq9.Items[k].State} def {cq9.Items[k].Def} cancelled {cq9.Items[k].Cancelled} where {cq9.Items[k].Where}");
+        if (args.Contains("--press-dump")) // (--press-dump: each Press's die, head orders, bays, doors and kit at the end)
+            for (var i = 0; i < c.PartCount; i++)
+                if (c.DefOf(i) is { IsPress: true, IsLathe: false })
+                    Console.WriteLine($"  press {i} at {c.Parts[i].Pos.X:0}, {c.Parts[i].Pos.Z:0}: {ConstructPress.Dump(w, c, i)}");
+        if (args.Contains("--steps")) // (--steps: the unfitted steps in build order, each one's rank, parent and gate)
+            foreach (var line in ConstructStation.StepsLook(j, 400))
+                Console.WriteLine($"    {line}");
         // Each station's roll-out (its runs are laid on the first conveyor step): the oven whose bed its kits roll into.
         for (var i = 0; i < c.PartCount; i++)
             if (c.DefOf(i).IsBuildStation)
@@ -759,9 +803,9 @@ public static class StationCheck
             if (Enumerable.Range(0, c.PartCount).Where(i => c.DefOf(i) is { IsPress: true, IsLathe: false } && ConstructLogisticsPlan.Leads(c, e, i)).ToList() is { Count: > 0 } reach)
                 Console.WriteLine($"  Extruder {e} at {c.Parts[e].Pos.X:0}, {c.Parts[e].Pos.Z:0} leads to the Press(es) " + string.Join(", ", reach.Select(i => $"{i} at {c.Parts[i].Pos.X:0}, {c.Parts[i].Pos.Z:0}")));
         for (var i = 0; i < c.PartCount; i++)
-            if (c.Parts[i].Craft is { Count: > 0 } cq)
-                for (var k = 0; k < cq.Count; k++)
-                    Console.WriteLine($"  {c.DefOf(i).Name} {i}'s ask: {ConstructCrafting.StateText(c, cq.Items[k])}");
+            if (c.Parts[i].Craft is { Count: > 0 } cq9)
+                for (var k = 0; k < cq9.Count; k++)
+                    Console.WriteLine($"  {c.DefOf(i).Name} {i}'s ask: {ConstructCrafting.StateText(c, cq9.Items[k])}");
         for (var i = 0; i < c.ConveyedCount; i++)
             Console.WriteLine($"  riding: {ConstructParts.Def(c.Conveyed[i].Def).Name} on link {c.Conveyed[i].Route} at {c.Conveyed[i].At:0.0} of {ConstructConveyor.Length(c, c.Conveyed[i].Route):0.0} m, to {c.DefOf(c.Routes[c.Conveyed[i].Route].To).Name} {c.Routes[c.Conveyed[i].Route].To} at {c.Parts[c.Routes[c.Conveyed[i].Route].To].Pos.X:0},{c.Parts[c.Routes[c.Conveyed[i].Route].To].Pos.Z:0} from {c.DefOf(c.Routes[c.Conveyed[i].Route].From).Name} {c.Routes[c.Conveyed[i].Route].From} at {c.Parts[c.Routes[c.Conveyed[i].Route].From].Pos.X:0},{c.Parts[c.Routes[c.Conveyed[i].Route].From].Pos.Z:0}, dest {c.Conveyed[i].Dest} (part {ConstructLogistics.PartOfStore(c, c.Conveyed[i].Dest)} {(ConstructLogistics.PartOfStore(c, c.Conveyed[i].Dest) is var dpp and >= 0 ? c.DefOf(dpp).Name : "")}), way {(ConstructLogistics.Map(c) is var lm && lm.RouterSlot(c.Routes[c.Conveyed[i].Route].To) is var lrs and >= 0 ? ConstructLogistics.TurntableWay(c, lm, lrs, c.Conveyed[i].Route, c.Conveyed[i]) : -9)}, flags {c.Conveyed[i].Flags}; outs from there: " + string.Join("; ", Enumerable.Range(0, c.RouteCount).Where(k => c.Routes[k].Type == RouteType.Conveyor && c.Routes[k].From == c.Routes[c.Conveyed[i].Route].To).Select(k => $"link {k} {ConstructConveyor.Length(c, k):0.0} m to {c.DefOf(c.Routes[k].To).Name} {c.Routes[k].To} at {c.Parts[c.Routes[k].To].Pos.X:0},{c.Parts[c.Routes[k].To].Pos.Z:0} riders {c.Routes[k].Count}"))
                 + (ConstructPads.Owner(c, c.Routes[c.Conveyed[i].Route].To) is var rto && w.StoreOf(c, rto) is { } rst && ConstructParts.Def(c.Conveyed[i].Def) is { } rdef
