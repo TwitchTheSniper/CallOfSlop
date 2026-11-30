@@ -1976,7 +1976,9 @@ public static partial class DesignScene
         var empty = "{\"p\":[],\"c\":[]}";
         var sb = new StringBuilder(1 << 16);
         sb.Append("{\"name\":").Append(Q(d.Name)).Append(",\"roomView\":").Append(!roomOnly ? "null" : "[" + string.Join(',', shown!) + "]")
-          .Append(",\"plan\":").Append(plan is { } pj ? "{\"deck\":" + pj.Deck + ",\"floor\":" + ShipDesign.S(pj.Floor) + ",\"cut\":" + ShipDesign.S(pj.Cut) + ",\"rooms\":[" + string.Join(',', pj.Rooms) + "]}" : "null").Append(",\"stacked\":").Append(d.Stacked ? "true" : "false").Append(",\"manualDoors\":").Append(d.ManualDoors ? "true" : "false").Append(",\"hulls\":[");
+          .Append(",\"plan\":").Append(plan is { } pj ? "{\"deck\":" + pj.Deck + ",\"floor\":" + ShipDesign.S(pj.Floor) + ",\"cut\":" + ShipDesign.S(pj.Cut) + ",\"rooms\":[" + string.Join(',', pj.Rooms) + "]}" : "null");
+        ServiceJson(d, c, shapes, plans, plan?.Deck, sb); // (the Service layer: DesignScene.Service.cs)
+        sb.Append(",\"stacked\":").Append(d.Stacked ? "true" : "false").Append(",\"manualDoors\":").Append(d.ManualDoors ? "true" : "false").Append(",\"hulls\":[");
         for (var i = 0; i < d.Hulls.Count; i++)
         {
             var h = d.Hulls[i];
