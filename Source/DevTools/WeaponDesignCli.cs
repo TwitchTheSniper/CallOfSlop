@@ -1,0 +1,86 @@
+namespace CallOfSlop;
+
+/// <summary>
+/// <c>--weapon-design [FILE.json|all]</c>: weapon designs (the Weapon Designer, WeaponDesign.cs) checked headless. With no file: each
+/// shipped turret's design written out and compared with its blueprint in Constructs/Blueprints (the part kit writes them through the
+/// same code), saved and read back, then every size, gun and works choice built and read (<see cref="WeaponDesignCheck"/>). With a file:
+/// that design's numbers and checks, and its blueprint printed. A dev tool: it allocates freely. The exit code is the failure count.
+/// </summary>
+public static class WeaponDesignCli
+{
+    public static int Cli(string[] args)
+    {
+        var arg = args.SkipWhile(a => !a.Equals("--weapon-design", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault();
+        var fails = 0;
+        void Say(bool ok, string what)
+        {
+            Console.WriteLine($"[design] {(ok ? "OK  " : "FAIL")} {what}");
+            if (!ok)
+                fails++;
+        }
+        void Show(WeaponDesign d, WeaponDesignCheck.Result r)
+        {
+            if (r.Refused != null)
+            {
+                Console.WriteLine($"[design]      {d.Name}: refused, {r.Refused}");
+                return;
+            }
+            Console.WriteLine($"[design]      {d.Name}: {r.Parts} parts, {r.Mass:0} kg, socket {r.Depth:0.00} m deep (most {r.MostDepth:0.##})");
+            foreach (var g in r.Guns)
+                Console.WriteLine($"[design]        {g.Name}: {g.Damage:0} a shot, {g.Rpm:0} rpm, {g.Mag} a load, reload {g.Reload:0.0} s{(g.Ready ? ", ready magazine" : "")}{(g.Problem.Length > 0 ? $" ({g.Problem})" : "")}");
+            foreach (var (ok, text) in r.Checks)
+                Console.WriteLine($"[design]        {(ok ? "ok" : "!!")} {text}");
+            foreach (var w in r.Warnings)
+                Console.WriteLine($"[design]        ~~ {w}");
+        }
+        if (arg != null && !arg.StartsWith("--") && !arg.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            var d = WeaponDesign.FromJson(File.ReadAllText(arg), out var why);
+            if (d == null)
+            {
+                Say(false, $"{arg}: {why}");
+                return fails;
+            }
+            var r = WeaponDesignCheck.Run(d);
+            Show(d, r);
+            Say(r.Ok, $"{d.Name}: {(r.Ok ? "builds and passes its checks" : r.Refused ?? "a check failed")}");
+            if (r.Refused == null)
+                Console.WriteLine(d.Text(r.Depth));
+            return fails;
+        }
+        foreach (var s in WeaponDesign.Shipped)
+        {
+            var path = Path.Combine(AppFolders.Data, "Constructs", "Blueprints", s.File);
+            var text = s.Design.Text(s.Depth, s.About, "Written by the part kit (turret_module).");
+            Say(File.Exists(path) && File.ReadAllText(path).ReplaceLineEndings("\n") == text, $"{s.Design.Name}: its design writes {s.File} as shipped");
+            var back = WeaponDesign.FromJson(s.Design.ToJson(), out var why);
+            Say(back != null && why == null && back.ToJson() == s.Design.ToJson(), $"{s.Design.Name}: saved and read back the same{(why != null ? $" ({why})" : "")}");
+            var r = WeaponDesignCheck.Run(s.Design);
+            Show(s.Design, r);
+            Say(r.Ok && Math.Abs(r.Depth - s.Depth) < 0.01, $"{s.Design.Name}: builds, passes its checks, wants a {r.Depth:0.00} m socket (shipped text says {s.Depth:0.00})");
+        }
+        // Every choice (sampled: each gun at each size with the full works, then each works choice with the Autocannon).
+        var tried = new List<WeaponDesign>();
+        foreach (var size in new[] { 'S', 'M' })
+        {
+            foreach (var gun in WeaponDesign.Guns)
+                tried.Add(new WeaponDesign { Name = $"Try {size} {gun}", Size = size, Gun = gun, Ready = size == 'M' });
+            for (var seg = 1; seg <= WeaponDesign.MostSegments(size); seg++)
+                foreach (var loader in new[] { true, false })
+                    foreach (var house in new[] { true, false })
+                        tried.Add(new WeaponDesign { Name = $"Try {size} {seg}{(loader ? " loader" : "")}{(house ? " house" : "")}", Size = size, Segments = seg, Loader = loader, Gunhouse = house });
+        }
+        var built = 0;
+        foreach (var d in tried)
+        {
+            var r = WeaponDesignCheck.Run(d);
+            Show(d, r);
+            if (r.Ok)
+                built++;
+        }
+        Console.WriteLine($"[design] {built} of {tried.Count} choices build and pass their checks (a refused one says why: the designer shows it)");
+        Say(built > 0, "some choices build");
+        Console.WriteLine($"weapon-design: {fails} failure(s)");
+        return fails;
+    }
+}

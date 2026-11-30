@@ -2131,6 +2131,7 @@
     {"output": "Cabinet First Aid", "materials": {"steel": 4, "rubber": 2, "glass": 1}, "seconds": 15.0},
     {"output": "Cabinet Tools and Spares", "materials": {"steel": 14}, "seconds": 12.0},
     {"output": "Cabinet Shell Bay", "materials": {"steel": 20, "copper": 6}, "parts": {"Circuit Board": 1, "Wiring Loom": 1}, "seconds": 40.0, "techTier": 2},
-    {"output": "Cabinet Trim Panel", "materials": {"steel": 3}, "seconds": 6.0}
+    {"output": "Cabinet Trim Panel", "materials": {"steel": 3}, "seconds": 6.0},
+    {"output": "Weapon Designer Console", "materials": {"steel": 8, "copper": 13}, "parts": {"Circuit Board": 1}, "seconds": 3.2, "techTier": 3}
   ]
 }

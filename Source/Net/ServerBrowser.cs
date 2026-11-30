@@ -900,7 +900,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      design's skin pieces are dressed baked parts (their designs in "bakedDesigns", an oven takes them as sub-kits).
     // 521: hull cabinets (B3, DesignCabinets.cs, DesignParts.Cabinets.cs): a design's columns and tiers are elements of their own, a tier
     //      swapped with F is a variant key ("cab{id}.{t}~FILL"), and the 17 Cabinet fill parts move the part ids after them; no message changed.
-    public const ushort ProtocolVersion = 521;
+    // 522: CActKind.PlanBlueprint ends with u16 how many to build (the station's repeat + 1); a Weapon Designer Console sends its design's
+    //      blueprint through it (UiWeaponDesigner.cs), and the Weapon Designer Console part moves the part ids after it.
+    public const ushort ProtocolVersion = 522;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

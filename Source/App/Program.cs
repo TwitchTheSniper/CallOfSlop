@@ -345,6 +345,8 @@ public static unsafe partial class Program
             return BakeKitCheck.Cli(args); // each bake kit built from its blueprint and baked into its part, then laid at other turns (BakeKits.cs)
         if (args.Any(a => a.Equals("--start-pictures", StringComparison.OrdinalIgnoreCase)))
             return StartPictures.Cli(args); // the Ship Designer's starts as their drop-down pictures on one sheet, with their check counts (DesignThumb.cs)
+        if (args.Any(a => a.Equals("--weapon-design", StringComparison.OrdinalIgnoreCase)))
+            return WeaponDesignCli.Cli(args); // weapon designs (the Weapon Designer) checked headless: the shipped turrets' blueprints, a save's round trip, numbers and checks (WeaponDesign.cs)
         if (args.Any(a => a.Equals("--weapon-check", StringComparison.OrdinalIgnoreCase)))
             return WeaponCheck.Cli(args); // (turret modules fitted, fed, fired, lifted out and refitted on a test stand: not --check-weapon)
         if (args.Any(a => a.Equals("--design-check", StringComparison.OrdinalIgnoreCase)))
@@ -1368,7 +1370,7 @@ public static unsafe partial class Program
     // Input
     // =====================================================================
 
-    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.PlannerOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
+    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.PlannerOpen || Ui.WeaponDesignerOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
 
     /// <summary>The menus that dim the scene behind them (Ui.SceneDim): a Zombies workbench too; the lobby room; the Audio mixer, weapon tweak, perf and prop editor windows.</summary>
     private static bool DimmingMenusOpen => Ui.MenuOpen || Ui.PauseOpen || Ui.BenchRun != null || Ui.InventoryOpen || InLobbyRoom || Ui.AudioMixerOpen || Ui.WeaponTweaksOpen || Ui.PerfWindowOpen || Ui.PropEditorOpen;
@@ -1450,6 +1452,11 @@ public static unsafe partial class Program
             Ui.CloseDesigner(); // Esc closes the Panel Designer's panel (back to the desk)
             if (!MenusOpen)
                 SetMouseCaptured(true);
+            return;
+        }
+        if (key == GlfwKey.Escape && Ui.WeaponDesignerOpen)
+        {
+            CloseWeaponDesigner(); // Esc closes the Weapon Designer (Program.SandboxWeaponDesigner.cs)
             return;
         }
         if (key == GlfwKey.Escape && Ui.PlannerOpen)
