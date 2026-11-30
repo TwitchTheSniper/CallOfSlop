@@ -34,6 +34,7 @@ public static partial class RideCheck
         ConstructFrames.LocalSolve = !args.Any(a => a.Equals("--world-solve", StringComparison.OrdinalIgnoreCase)); // (posed ships' riders stepped in the world, as before the local solve)
         Offset = float.Parse(Arg("--offset", "0"), System.Globalization.CultureInfo.InvariantCulture); // (metres out along x: the floats' grain there, 30000 for Caledon's orbits)
         Trace = args.Any(a => a.Equals("--trace", StringComparison.OrdinalIgnoreCase));
+        Feet = args.Any(a => a.Equals("--feet", StringComparison.OrdinalIgnoreCase)); // (--cling: the drawn feet against the faces under them)
         if (args.Any(a => a.Equals("--cling", StringComparison.OrdinalIgnoreCase)) && args.Any(a => a.Equals("--net", StringComparison.OrdinalIgnoreCase)))
             return ClingNet(yard, names.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)[0], float.Parse(Arg("--speed", "4"), System.Globalization.CultureInfo.InvariantCulture), turn, int.Parse(Arg("--lag", "0")));
         if (args.Any(a => a.Equals("--cling-step", StringComparison.OrdinalIgnoreCase)))
@@ -63,7 +64,7 @@ public static partial class RideCheck
 
     private static int One(string name, float speed, float turn, int maxSpots)
     {
-        var bp = ConstructBuild.FindBlueprint(name);
+        var bp = ConstructBuild.FindBlueprint(name) ?? DesignBlueprint(name);
         var w = new ConstructWorld();
         var c = bp == null ? null : ConstructBuild.BuildOnGround(w, bp, ConstructWorld.Ground(World.Query, 0, 0), 0, out _);
         if (c == null)
@@ -449,7 +450,7 @@ public static partial class RideCheck
     private static float[] LooseSpeeds = [0, 60, 120, 200];
     private static int LooseMany;
     private static float Offset;
-    private static bool Trace;
+    private static bool Trace, Feet;
 
     /// <summary>What carries the loose bodies of a posed ship (one out of the bubble) once it is posed: the game's own pass for them (GameSpace.cs).</summary>
     private static void CarryPosed(ConstructWorld w) => ConstructFrames.After(w, posed: true);
@@ -732,7 +733,7 @@ public static partial class RideCheck
             Console.WriteLine("--cling: no frame with \"surface\": \"any\" in Shells.json");
             return 1;
         }
-        var bp = ConstructBuild.FindBlueprint(name);
+        var bp = ConstructBuild.FindBlueprint(name) ?? DesignBlueprint(name);
         var w = new ConstructWorld();
         var c = bp == null ? null : ConstructBuild.BuildOnGround(w, bp, ConstructWorld.Ground(World.Query, 0, 0), 0, out _);
         if (c == null)
@@ -764,6 +765,7 @@ public static partial class RideCheck
             var faces = new HashSet<string>();
             var burn = Vector3.Zero;
             var traced = 0;
+            var feet = new FeetTally();
             for (var t = 0; t < 60 * 17; t++)
             {
                 if (t is 780 or 900)
@@ -787,6 +789,8 @@ public static partial class RideCheck
                     Console.WriteLine($"     t{t}: pos {s.Position} body {s.RideBody} local {s.RideLocal} up {s.RideUp} vel {s.Velocity} ship {c.Pos} felt {s.RideFelt} on {s.RideFeltOn} yaw carry {carry}");
                 if (t < 60)
                     continue; // (set down and joined)
+                if (Feet && t < 720)
+                    FeetTick(w, c, s, yaw, t, ref feet);
                 if (s.RideBody == 0)
                 {
                     frameless++;
@@ -820,11 +824,83 @@ public static partial class RideCheck
             }
             var pull = s.RideFeltOn ? s.RideFelt.Length() / ShipGravity.G : 0f;
             Console.WriteLine($"  from {c.DefOf(part).Name}#{part}: faces {string.Join("/", faces)}, up changes {ups} (walls {walls}, ceilings {ceilings}), torn {torn} ticks (2 g {(tornAt2 ? "TORN" : "held")}, 5 g {(tornAt5 ? "torn" : "held")}), frameless {frameless} ({lapses} inside its bounds), ends {(s.RideBody == 0 ? "OFF" : "on")}, felt {pull:0.0} g");
+            if (Feet)
+                Console.WriteLine($"     feet: {feet.Samples} foot-ticks, {100f * feet.Held / Math.Max(1, feet.Samples):0}% planted, {100f * (feet.Samples - feet.Held - feet.Hung) / Math.Max(1, feet.Samples):0}% stepping, {100f * feet.Hung / Math.Max(1, feet.Samples):0}% hanging; planted feet off their face: mean {1000f * feet.Gap / Math.Max(1, feet.Held):0.0} mm, worst {1000f * feet.Worst:0.0} mm, {feet.Floating} over 15 mm; pads off their face's up: worst {feet.Tilt:0} deg");
             if (lapses > 0 || tornAt2)
                 faults++;
         }
         return faults;
     }
+
+    /// <summary>A Ship Designer design by name (a saved one, or a designer template such as "New Horizon") as a blueprint, or null.</summary>
+    private static ConstructBuild.Blueprint? DesignBlueprint(string name)
+    {
+        var json = ShipDesignStore.List().FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Json;
+        if (json == null && ShipDesigner.DesignTemplates.Starts.FirstOrDefault(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } start)
+            json = ShipDesigner.DesignTemplates.Start(start).ToJson();
+        return json != null && DesignParts.Canon(json) is { } text && DesignParts.Register(text) is { } hash ? DesignParts.BlueprintOf(hash, name) : null;
+    }
+
+    /// <summary>The <c>--feet</c> tally of a walk: how its drawn feet stood on the faces under them.</summary>
+    private struct FeetTally
+    {
+        public int Samples, Held, Hung, Floating;
+        public float Gap, Worst, Tilt;
+    }
+
+    /// <summary>
+    /// <c>--cling --feet</c>, each tick: the Spider's drawn gait (SpiderRender.FeetNow) stepped from its state as the frame render would
+    /// set it, and each planted foot measured against the face under it (a ray back along its pad's up from 5 cm out).
+    /// </summary>
+    private static void FeetTick(ConstructWorld w, Construct c, in MoveState s, float yaw, int t, ref FeetTally tally)
+    {
+        _feetWho ??= new Player { Id = 250 };
+        var p = _feetWho;
+        SpiderRender.Bodies = w;
+        p.RenderRide = s.RideBody != 0 && s.RideUp != Vector3.Zero;
+        p.RenderGrounded = s.Grounded;
+        p.RenderVelocity = s.Velocity;
+        p.RenderPosition = s.Position;
+        if (p.RenderRide)
+        {
+            c.WorldFrame(s.RideSeg, out var q, out var at);
+            p.RenderRideId = s.RideBody;
+            p.RenderRideSegment = s.RideSeg;
+            p.RenderRideSegRot = q;
+            p.RenderRideLocal = s.RideLocal;
+            p.RenderRideRot = ConstructRide.RiderRot(q, Vector3.Normalize(s.RideUp));
+            p.RenderRideYaw = yaw;
+            p.RenderPosition = at + Vector3.Transform(s.RideLocal, q);
+        }
+        Span<Vector3> feet = stackalloc Vector3[6], ups = stackalloc Vector3[6];
+        Span<byte> state = stackalloc byte[6];
+        SpiderRender.FeetNow(p, t * World.TickDt, ShellFrames.Of(s.Frame).Scale / SpiderLook.Scale, feet, ups, state);
+        if (Trace && t % 20 == 0)
+            Console.WriteLine($"     feet t{t}: states {state[0]}{state[1]}{state[2]}{state[3]}{state[4]}{state[5]} up {s.RideUp.X:0.00},{s.RideUp.Y:0.00},{s.RideUp.Z:0.00} local {s.RideLocal.X:0.00},{s.RideLocal.Y:0.00},{s.RideLocal.Z:0.00} grounded {s.Grounded}");
+        for (var leg = 0; leg < 6; leg++)
+        {
+            tally.Samples++;
+            if (state[leg] != 0)
+            {
+                if (state[leg] == 2)
+                    tally.Hung++;
+                continue;
+            }
+            tally.Held++;
+            var gap = 0.05f;
+            if (w.Raycast(feet[leg] + ups[leg] * 0.05f, -ups[leg], 0.1f, out var hit, only: c))
+            {
+                gap = MathF.Abs(hit.Distance - 0.05f);
+                tally.Tilt = MathF.Max(tally.Tilt, MathF.Acos(Math.Clamp(Vector3.Dot(hit.Normal, ups[leg]), -1f, 1f)) * 180f / MathF.PI);
+            }
+            tally.Gap += gap;
+            tally.Worst = MathF.Max(tally.Worst, gap);
+            if (gap > 0.015f)
+                tally.Floating++;
+        }
+    }
+
+    private static Player? _feetWho;
 
     /// <summary>
     /// <c>--cling-step [--plate PART]</c>: a Spider walks off each end of a loose plate lying on the ground (a landed ship's ramp end, not

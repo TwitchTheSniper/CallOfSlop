@@ -2658,6 +2658,7 @@ public sealed partial class Game
                 ConstructGravity.Refresh(Constructs); // (gravity parts from the heard outputs and the blended poses: ConstructGravity.cs)
         }
         var localSeat = 0u;
+        SpiderRender.Bodies = null; // (set again by a rider's SandboxFrameRender below: no old world kept alive)
         foreach (var p in Players.Values)
         {
             p.RenderSeat = SeatKind.None;
