@@ -140,6 +140,9 @@ public sealed class SandboxMap
     /// <summary>How near (metres) a player keeps a wreck from being cleared away.</summary>
     public float DebrisNear = DefaultDebrisNear;
 
+    /// <summary>The map's wild zombies (Karl, 2026-11-30: Tangle's jungle), or null: none come by themselves.</summary>
+    public SandboxWilds? Wilds;
+
     public const float DefaultDebrisSeconds = 180f;
     public const float DefaultDebrisNear = 12f;
 
@@ -246,8 +249,28 @@ public sealed class SandboxMap
                 case "debrisnear":
                     s.DebrisNear = Number(p.Value, source, "sandbox.debrisNear", 0, 200);
                     break;
+                case "wilds":
+                    if (p.Value.ValueKind != JsonValueKind.Object)
+                        throw new MapFileException($"{source}: sandbox.wilds must be an object");
+                    var w = new SandboxWilds();
+                    foreach (var q in p.Value.EnumerateObject())
+                        switch (q.Name.ToLowerInvariant())
+                        {
+                            case "zombies": w.Zombies = (int)Number(q.Value, source, "sandbox.wilds.zombies", 0, SandboxWilds.MaxZombies); break;
+                            case "near": w.Near = Number(q.Value, source, "sandbox.wilds.near", 10, 200); break;
+                            case "far": w.Far = Number(q.Value, source, "sandbox.wilds.far", 15, 300); break;
+                            case "gone": w.Gone = Number(q.Value, source, "sandbox.wilds.gone", 40, 600); break;
+                            case "every": w.Every = Number(q.Value, source, "sandbox.wilds.every", 0.2f, 120); break;
+                            case "runners": w.Runners = Number(q.Value, source, "sandbox.wilds.runners", 0, 1); break;
+                            default:
+                                throw new MapFileException($"{source}: sandbox.wilds: unknown key \"{q.Name}\" (zombies, near, far, gone, every, runners)");
+                        }
+                    if (w.Far < w.Near + 5 || w.Gone < w.Far + 20)
+                        throw new MapFileException($"{source}: sandbox.wilds: far must be at least near + 5 and gone at least far + 20");
+                    s.Wilds = w;
+                    break;
                 default:
-                    throw new MapFileException($"{source}: sandbox: unknown key \"{p.Name}\" (rack, rackParts, constructs, loose, partsMenu, infiniteParts, removerInSurvival, debrisSeconds, debrisNear, power, couplings, wires)");
+                    throw new MapFileException($"{source}: sandbox: unknown key \"{p.Name}\" (rack, rackParts, constructs, loose, partsMenu, infiniteParts, removerInSurvival, debrisSeconds, debrisNear, wilds, power, couplings, wires)");
             }
         if (s.RackParts.Count == 0)
             s.RackParts.AddRange(ConstructParts.All.Where(d => !d.Generated).Select(d => d.Name)); // (the generated weapon builder parts are in the parts menu, not on the rack)
@@ -294,4 +317,21 @@ public sealed partial class Map
 
     /// <summary>The field if it has been made (nothing to reset otherwise).</summary>
     public ResourceField? ResourcesIfMade => _resources;
+}
+
+/// <summary>
+/// A map's wild zombies (the "wilds" object of its "sandbox" section; GameSandboxWilds.cs): round each person, up to
+/// <see cref="Zombies"/> of them, risen out of the ground between <see cref="Near"/> and <see cref="Far"/> m away, one each
+/// <see cref="Every"/> seconds per person while there are fewer, and gone again once more than <see cref="Gone"/> m from
+/// everyone. Survival and Creative alike, under the host's zombie cap.
+/// </summary>
+public sealed class SandboxWilds
+{
+    public const int MaxZombies = 64;
+
+    public int Zombies = 12;
+    public float Near = 35, Far = 80, Gone = 160, Every = 3;
+
+    /// <summary>The share that run rather than walk.</summary>
+    public float Runners = 0.25f;
 }

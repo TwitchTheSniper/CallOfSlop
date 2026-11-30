@@ -404,8 +404,11 @@ public sealed class PlanetFlora
                 var box = TrunkObb(list[i]);
                 if (Geometry.RayObb(box, o, d, best) is { } t && t < best)
                 {
+                    var n = Geometry.ObbEntryNormal(box, o, d, t);
+                    if (Vector3.Dot(n, box.AxisY) > 0.7f)
+                        continue; // (its top, under the crown: a ray down for the ground, a spawn or a ghost, never lands on a trunk)
                     best = t;
-                    normal = Geometry.ObbEntryNormal(box, o, d, t);
+                    normal = n;
                 }
             }
             if (best <= t1)

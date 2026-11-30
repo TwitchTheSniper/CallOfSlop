@@ -346,6 +346,8 @@ public sealed partial class Game
         ZBlockGatherPlayers(); // the standing players' bodies, which walking zombies are held off (ZombieBlock.cs)
         TypesCount(); // alive by type (the spawn caps; ZombieTypes.cs)
         HordeBegin(zm, now); // the horde controller's tick: targets, groups, queues, stimuli (ZombieHorde.cs, Source/Game/Horde/)
+        if (GravityFrames.Curved && World.Map.Planetoid is { } planet)
+            ZFlowTick(planet); // a planetoid has no nav graph: a field round each hunted player (CurvedFlow.cs)
         ClimbTick(); // a siege up a climbable face: the pyramid's places (ZombiesClimb.cs)
         foreach (var z in Horde)
         {
@@ -373,6 +375,41 @@ public sealed partial class Game
             ZAiTicks++;
             ZAiZombieTicks += alive;
         }
+    }
+
+    /// <summary>The zombies' fields on a planetoid (CurvedFlow.cs): in use when the world is round and has no nav graph.</summary>
+    public readonly CurvedFlow ZFlow = new();
+
+    private bool ZFlowOn => GravityFrames.Curved && HordeAI.Nav.Nodes.Length == 0 && World.Map.Planetoid != null;
+
+    private readonly byte[] _zFlowIds = new byte[CurvedFlow.MaxFields];
+    private readonly Vector3[] _zFlowFeet = new Vector3[CurvedFlow.MaxFields];
+
+    /// <summary>Server: the fields round the players the zombies hunt (standing, within reach of a zombie), laid and solved within their budget.</summary>
+    private void ZFlowTick(Planetoid planet)
+    {
+        if (!ZFlowOn)
+            return;
+        using var perf = Perf.Measure(PerfArea.Horde);
+        var n = 0;
+        foreach (var p in Players.Values)
+        {
+            if (n >= CurvedFlow.MaxFields || !ZPrey(p))
+                continue;
+            var near = false;
+            foreach (var z in Horde)
+                if (z.State != ZState.Dead && Vector3.DistanceSquared(z.Position, p.Position) < 160f * 160f)
+                {
+                    near = true;
+                    break;
+                }
+            if (!near)
+                continue;
+            _zFlowIds[n] = p.Id;
+            _zFlowFeet[n] = p.Position;
+            n++;
+        }
+        ZFlow.Tick(planet, _zFlowIds, _zFlowFeet, n);
     }
 
     private float SpeedOf(Zombie z) => z.Slug ? SlugSpeedOf(z) : (z.Speed switch
@@ -662,7 +699,8 @@ public sealed partial class Game
             z.StuckPos = z.Position;
             return;
         }
-        var p = ai.Steer(z, goal, goalNode, out var jump);
+        var jump = false;
+        var p = ZFlowOn ? ZFlow.Steer(z.Position, goal) : ai.Steer(z, goal, goalNode, out jump); // (a planetoid: CurvedFlow.cs)
         var to = p - z.Position;
         var yaw = HordeFrame.Yaw(to);
         if (now < z.UnstickUntil)
