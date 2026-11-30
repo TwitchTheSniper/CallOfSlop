@@ -1,0 +1,923 @@
+{
+  "format": "CallOfSlop ship design",
+  "version": 1,
+  "name": "Courier skiff",
+  "decks orientation": "along",
+  "door placement": "automatic",
+  "hulls": [
+    {
+      "name": "Skiff hull",
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "mirror": false,
+      "cut": false,
+      "skin": "#cfccc2",
+      "stations": [
+        {
+          "z": 0,
+          "p": [
+            [
+              0.34,
+              0.2
+            ],
+            [
+              0.4,
+              0.38
+            ],
+            [
+              0.34,
+              0.695
+            ],
+            [
+              0.2,
+              0.965
+            ],
+            [
+              0.06,
+              1.1
+            ]
+          ]
+        },
+        {
+          "z": 2.5,
+          "p": [
+            [
+              1.36,
+              -0.4
+            ],
+            [
+              1.6,
+              0.12
+            ],
+            [
+              1.36,
+              1.03
+            ],
+            [
+              0.8,
+              1.81
+            ],
+            [
+              0.24,
+              2.2
+            ]
+          ]
+        },
+        {
+          "z": 6,
+          "p": [
+            [
+              2.04,
+              -0.6
+            ],
+            [
+              2.4,
+              0.12
+            ],
+            [
+              2.04,
+              1.38
+            ],
+            [
+              1.2,
+              2.46
+            ],
+            [
+              0.36,
+              3
+            ]
+          ]
+        },
+        {
+          "z": 11,
+          "p": [
+            [
+              2.04,
+              -0.6
+            ],
+            [
+              2.4,
+              0.12
+            ],
+            [
+              2.04,
+              1.38
+            ],
+            [
+              1.2,
+              2.46
+            ],
+            [
+              0.36,
+              3
+            ]
+          ]
+        },
+        {
+          "z": 14,
+          "p": [
+            [
+              1.309,
+              -0.284
+            ],
+            [
+              1.539,
+              0.37
+            ],
+            [
+              1.309,
+              1.513
+            ],
+            [
+              0.77,
+              2.493
+            ],
+            [
+              0.23,
+              2.984
+            ]
+          ]
+        }
+      ],
+      "clad": {
+        "kind": "Plates",
+        "seed": 1,
+        "size": 0.4,
+        "depth": 1.45
+      },
+      "paint": {
+        "accent": "#d8742a",
+        "amount": 0,
+        "pattern": "Blocks",
+        "stripe": 1.5,
+        "wear": 0,
+        "seed": 1
+      },
+      "id": 1
+    },
+    {
+      "name": "Drive nacelles",
+      "x": 3.75,
+      "y": 0,
+      "z": 0,
+      "mirror": true,
+      "cut": false,
+      "skin": "#cfccc2",
+      "stations": [
+        {
+          "z": 8,
+          "p": [
+            [
+              0.05,
+              0.215
+            ],
+            [
+              0.238,
+              0.289
+            ],
+            [
+              0.385,
+              0.481
+            ],
+            [
+              0.385,
+              0.719
+            ],
+            [
+              0.238,
+              0.911
+            ],
+            [
+              0.05,
+              0.985
+            ]
+          ]
+        },
+        {
+          "z": 9,
+          "p": [
+            [
+              0.05,
+              -0.1
+            ],
+            [
+              0.433,
+              0.034
+            ],
+            [
+              0.7,
+              0.384
+            ],
+            [
+              0.7,
+              0.816
+            ],
+            [
+              0.433,
+              1.166
+            ],
+            [
+              0.05,
+              1.3
+            ]
+          ]
+        },
+        {
+          "z": 14.2,
+          "p": [
+            [
+              0.05,
+              -0.1
+            ],
+            [
+              0.433,
+              0.034
+            ],
+            [
+              0.7,
+              0.384
+            ],
+            [
+              0.7,
+              0.816
+            ],
+            [
+              0.433,
+              1.166
+            ],
+            [
+              0.05,
+              1.3
+            ]
+          ]
+        },
+        {
+          "z": 15.2,
+          "p": [
+            [
+              0.05,
+              0.215
+            ],
+            [
+              0.238,
+              0.289
+            ],
+            [
+              0.385,
+              0.481
+            ],
+            [
+              0.385,
+              0.719
+            ],
+            [
+              0.238,
+              0.911
+            ],
+            [
+              0.05,
+              0.985
+            ]
+          ]
+        }
+      ],
+      "paint": {
+        "accent": "#d8742a",
+        "amount": 0,
+        "pattern": "Blocks",
+        "stripe": 1.5,
+        "wear": 0,
+        "seed": 1
+      },
+      "id": 2,
+      "cladFrom": 0
+    }
+  ],
+  "decks": [
+    {
+      "floor": 0.25,
+      "height": 2.3
+    }
+  ],
+  "rooms": [
+    {
+      "deck": 0,
+      "x0": -0.75,
+      "x1": 1,
+      "z0": 3,
+      "z1": 11.25,
+      "kind": "Cabin",
+      "label": "",
+      "toHull": true,
+      "runOn": true,
+      "runAft": true,
+      "height": 0,
+      "below": 0,
+      "group": 0,
+      "exts": [],
+      "wallThick": 0.1,
+      "interior": "Off",
+      "ribSpacing": 2,
+      "panelColour": "#d9dee3",
+      "trimColour": "#e0a526",
+      "lights": true,
+      "floor": "Plates",
+      "wallStyle": "Plain",
+      "wallColour": "",
+      "seed": 0,
+      "wear": "None",
+      "glass": null,
+      "id": 7
+    }
+  ],
+  "pieces": [
+    {
+      "kind": "Turret ring S",
+      "surface": "skin",
+      "z": 6.4,
+      "t": 0.9924,
+      "u": 0,
+      "v": 0,
+      "side": -1,
+      "copy": 0,
+      "mirror": false,
+      "pair": false,
+      "size": 0.95,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": 0,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "hull": 0,
+      "id": 6
+    },
+    {
+      "kind": "Seat",
+      "surface": "skin",
+      "z": 6,
+      "t": 0,
+      "u": 0,
+      "v": 0,
+      "side": 1,
+      "copy": 0,
+      "mirror": false,
+      "pair": false,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 7,
+      "gap": -1,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "role": "Helm",
+      "at": [
+        0,
+        0.25,
+        6
+      ],
+      "hull": 0,
+      "id": 8
+    },
+    {
+      "kind": "Hull window",
+      "surface": "skin",
+      "z": 2.6,
+      "t": 0.6754,
+      "u": 0,
+      "v": 0,
+      "side": -1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": 0,
+      "hole": 1,
+      "depth": 0.05,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "glassW": 2.1,
+      "glassH": 0.85,
+      "shape": "Round",
+      "hull": 0,
+      "id": 13
+    },
+    {
+      "kind": "Hull window",
+      "surface": "skin",
+      "z": 4.6,
+      "t": 0.6754,
+      "u": 0,
+      "v": 0,
+      "side": -1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": 0,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "glassW": 2.1,
+      "glassH": 0.85,
+      "shape": "Round",
+      "hull": 0,
+      "id": 14
+    },
+    {
+      "kind": "Hull window",
+      "surface": "skin",
+      "z": 6.6,
+      "t": 0.6754,
+      "u": 0,
+      "v": 0,
+      "side": -1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": 0.05,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "glassW": 2.1,
+      "glassH": 0.85,
+      "shape": "Round",
+      "hull": 0,
+      "id": 15
+    },
+    {
+      "kind": "Hull window",
+      "surface": "skin",
+      "z": 8.6,
+      "t": 0.6754,
+      "u": 0,
+      "v": 0,
+      "side": -1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": 0.04,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "glassW": 2.1,
+      "glassH": 0.85,
+      "shape": "Round",
+      "hull": 0,
+      "id": 16
+    },
+    {
+      "kind": "Hull window",
+      "surface": "skin",
+      "z": 10.6,
+      "t": 0.6754,
+      "u": 0,
+      "v": 0,
+      "side": -1,
+      "copy": 0,
+      "mirror": true,
+      "pair": true,
+      "size": 1,
+      "recess": 0,
+      "clad": 0,
+      "turn": 0,
+      "room": 0,
+      "gap": 0,
+      "hole": 1,
+      "depth": 0.2,
+      "double": true,
+      "feed": 0,
+      "fit": "",
+      "glassW": 2.1,
+      "glassH": 0.85,
+      "shape": "Round",
+      "hull": 0,
+      "id": 17
+    }
+  ],
+  "doors": [],
+  "risers": [],
+  "joins": [
+    {
+      "a": {
+        "hull": 0,
+        "copy": 0,
+        "z": 10.824,
+        "t": 0.5022,
+        "side": -1
+      },
+      "b": {
+        "hull": 1,
+        "copy": 1,
+        "z": 12.092,
+        "t": 0.5788,
+        "side": 1
+      },
+      "section": "Box hauler",
+      "w": 2.2,
+      "h": 1.1,
+      "wb": 1.5,
+      "hb": 0.5,
+      "twist": 0,
+      "rotA": 0,
+      "rotB": 0,
+      "sweepUp": 0,
+      "sweepFore": 0,
+      "bias": 0,
+      "segments": 1,
+      "mirror": true,
+      "flare": 1,
+      "buttress": 0,
+      "follow": false,
+      "squareHole": false,
+      "openA": 0.9,
+      "openB": 0.9,
+      "leaveA": 0,
+      "leaveB": 0,
+      "leaveForeA": 0,
+      "leaveForeB": 0,
+      "tanA": 0.9,
+      "tanB": 0.9,
+      "collar": true,
+      "collarHeight": 0.02,
+      "collarMargin": 0.09,
+      "collarBevel": 0,
+      "clad": {
+        "kind": "Plates",
+        "seed": 1,
+        "size": 0.95,
+        "depth": 1
+      },
+      "buttressClad": null,
+      "matchClad": true,
+      "matchButtress": true,
+      "matchColour": null,
+      "paint": null,
+      "id": 19
+    }
+  ],
+  "passages": [],
+  "cabinets": [
+    {
+      "id": 20,
+      "room": 0,
+      "side": 1,
+      "z": 3.354,
+      "base": {
+        "key": "AVX"
+      },
+      "mid": {
+        "key": "COM"
+      }
+    },
+    {
+      "id": 21,
+      "room": 0,
+      "side": 1,
+      "z": 3.854,
+      "base": {
+        "key": "STO"
+      },
+      "mid": {
+        "key": "COM"
+      }
+    },
+    {
+      "id": 22,
+      "room": 0,
+      "side": 1,
+      "z": 4.354,
+      "base": {
+        "key": "SBY"
+      },
+      "mid": {
+        "key": "PDB"
+      }
+    },
+    {
+      "id": 23,
+      "room": 0,
+      "side": 1,
+      "z": 4.854,
+      "base": {
+        "key": "BAT"
+      }
+    },
+    {
+      "id": 24,
+      "room": 0,
+      "side": 1,
+      "z": 5.354,
+      "base": {
+        "key": "BAT"
+      }
+    },
+    {
+      "id": 25,
+      "room": 0,
+      "side": 1,
+      "z": 5.854,
+      "base": {
+        "key": "BAT"
+      }
+    },
+    {
+      "id": 26,
+      "room": 0,
+      "side": 1,
+      "z": 6.354,
+      "base": {
+        "key": "BAT"
+      },
+      "mid": {
+        "key": "MED"
+      }
+    },
+    {
+      "id": 27,
+      "room": 0,
+      "side": 1,
+      "z": 6.854,
+      "base": {
+        "key": "H2O"
+      }
+    },
+    {
+      "id": 28,
+      "room": 0,
+      "side": 1,
+      "z": 7.354,
+      "base": {
+        "key": "H2O"
+      }
+    },
+    {
+      "id": 29,
+      "room": 0,
+      "side": 1,
+      "z": 7.854,
+      "base": {
+        "key": "H2O"
+      }
+    },
+    {
+      "id": 30,
+      "room": 0,
+      "side": 1,
+      "z": 8.354,
+      "base": {
+        "key": "FUL"
+      }
+    },
+    {
+      "id": 31,
+      "room": 0,
+      "side": 1,
+      "z": 8.854,
+      "base": {
+        "key": "FUL"
+      }
+    },
+    {
+      "id": 32,
+      "room": 0,
+      "side": 1,
+      "z": 9.354,
+      "base": {
+        "key": "FUL"
+      }
+    },
+    {
+      "id": 33,
+      "room": 0,
+      "side": 1,
+      "z": 9.854,
+      "base": {
+        "key": "FUL"
+      }
+    },
+    {
+      "id": 34,
+      "room": 0,
+      "side": 1,
+      "z": 10.354,
+      "base": {
+        "key": "COL"
+      }
+    },
+    {
+      "id": 35,
+      "room": 0,
+      "side": 1,
+      "z": 10.854,
+      "base": {
+        "key": "STO"
+      },
+      "mid": {
+        "key": "PDB"
+      }
+    },
+    {
+      "id": 36,
+      "room": 0,
+      "side": -1,
+      "z": 3.354,
+      "base": {
+        "key": "O2"
+      },
+      "mid": {
+        "key": "SCR"
+      }
+    },
+    {
+      "id": 37,
+      "room": 0,
+      "side": -1,
+      "z": 3.854,
+      "base": {
+        "key": "O2"
+      },
+      "mid": {
+        "key": "SCR"
+      }
+    },
+    {
+      "id": 38,
+      "room": 0,
+      "side": -1,
+      "z": 4.354,
+      "base": {
+        "key": "O2"
+      },
+      "mid": {
+        "key": "SCR"
+      }
+    },
+    {
+      "id": 39,
+      "room": 0,
+      "side": -1,
+      "z": 4.854,
+      "base": {
+        "key": "FOD"
+      },
+      "mid": {
+        "key": "FAN"
+      }
+    },
+    {
+      "id": 40,
+      "room": 0,
+      "side": -1,
+      "z": 5.354,
+      "base": {
+        "key": "STO"
+      },
+      "mid": {
+        "key": "H2F"
+      }
+    },
+    {
+      "id": 41,
+      "room": 0,
+      "side": -1,
+      "z": 5.854,
+      "base": {
+        "key": "STO"
+      },
+      "mid": {
+        "key": "STO"
+      }
+    },
+    {
+      "id": 42,
+      "room": 0,
+      "side": -1,
+      "z": 6.354,
+      "base": {
+        "key": "TLS"
+      },
+      "mid": {
+        "key": "STO"
+      }
+    },
+    {
+      "id": 43,
+      "room": 0,
+      "side": -1,
+      "z": 6.854,
+      "base": {
+        "key": "STO"
+      },
+      "mid": {
+        "key": "STO"
+      }
+    },
+    {
+      "id": 44,
+      "room": 0,
+      "side": -1,
+      "z": 8.354,
+      "base": {
+        "key": "STO"
+      },
+      "mid": {
+        "key": "STO"
+      }
+    },
+    {
+      "id": 45,
+      "room": 0,
+      "side": -1,
+      "z": 8.854,
+      "base": {
+        "key": "TLS"
+      },
+      "mid": {
+        "key": "STO"
+      }
+    },
+    {
+      "id": 46,
+      "room": 0,
+      "side": -1,
+      "z": 9.354,
+      "base": {
+        "key": "STO"
+      },
+      "mid": {
+        "key": "STO"
+      }
+    },
+    {
+      "id": 47,
+      "room": 0,
+      "side": -1,
+      "z": 9.854,
+      "base": {
+        "key": "STO"
+      },
+      "mid": {
+        "key": "STO"
+      }
+    },
+    {
+      "id": 48,
+      "room": 0,
+      "side": -1,
+      "z": 10.354,
+      "base": {
+        "key": "TLS"
+      },
+      "mid": {
+        "key": "STO"
+      }
+    },
+    {
+      "id": 49,
+      "room": 0,
+      "side": -1,
+      "z": 10.854,
+      "base": {
+        "key": "FOD"
+      },
+      "mid": {
+        "key": "PDB"
+      }
+    }
+  ]
+}
