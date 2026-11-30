@@ -88,6 +88,24 @@ public static partial class ConstructExtruder
     public static bool OffTheSaw(Construct c, int part, CStore? st) =>
         st == null || c.Parts[part].D.ExtPress == null || !IsPress(c, part) || PhaseOf(st) == PressPhase.Saw && SawDone(c.Parts[part].D, st);
 
+    /// <summary>The key of the order piece each press last sawed off, by its store's handle (server; not saved: a loaded world charges again).</summary>
+    private static readonly Dictionary<ushort, ExtrusionKey> RunKeys = new();
+
+    /// <summary>
+    /// A run of one piece: the order piece just sawed off is the same as the head order's (one order's next, or the next order of the same
+    /// piece) and the container still holds its material, so the bar runs on through the die and the saw cuts the next one off, as a real
+    /// billet press cuts a long extrudate into lengths. Works II's electronics Extruders took a whole charge cycle (15 s) for each
+    /// 5 cm Bearing blank, and the side kit stations' doors, hatches and lockers (and the hull walls behind them in their ovens) waited
+    /// on Bearings (Sean, 2026-11-30). Allocates nothing.
+    /// </summary>
+    private static bool RunsOn(Construct c, int part, CStore st)
+    {
+        if (!RunKeys.Remove(st.Handle, out var was) || !WorkOrders.HeadOf(c.Parts[part], out var head) || !head.IsPiece
+            || !FormerPresets.KeyFor(head, out var key) || !WorkOrders.ForHead(key, was) || key.L != was.L)
+            return false;
+        return st.Amount > 0 && st.Material == key.Material;
+    }
+
     /// <summary>
     /// The steps before a piece grows: the ram back, the charge filled, loaded and upset. True while one runs (the machine is busy and
     /// nothing grows); false once the press is charged and the piece may grow. <paramref name="product"/>: the piece on the die, or -1.
@@ -105,7 +123,14 @@ public static partial class ConstructExtruder
         if (ph == PressPhase.Extrude && product < 0 && st.PressTicks == 0)
             return false; // (charged: its piece starts now)
         if (ph is PressPhase.Saw or PressPhase.Extrude)
+        {
+            if (RunsOn(c, part, st))
+            {
+                SetPhase(world, st, PressPhase.Extrude); // (the next piece of the run grows on from the charge in the container: no ram back, no fill)
+                return false;
+            }
             SetPhase(world, st, ph = PressPhase.Back); // (the piece went: off the saw, by a press's chute, or taken)
+        }
         if (!ConstructRecycler.Powered(world, c, part))
         {
             ConstructGatherer.SetBusy(world, st, false);

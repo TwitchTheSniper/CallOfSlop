@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Long Piece Rack",
-  "description": "Takes whole pieces off a conveyor: up to 2 x 2 m and 12 m long, as many as fill it. F takes the one you look at.",
+  "description": "Takes whole pieces off a conveyor: up to 2 x 2 m and 12 m long, as many as fill it. A conveyor from its Piece out takes ordered pieces on. F takes the one you look at.",
   "group": "Production",
   "section": "Extrusion",
   "role": "storage",
@@ -45,6 +45,21 @@
         -0.125
       ],
       "face": "-z",
+      "opening": [
+        2.0,
+        2.0
+      ]
+    },
+    {
+      "name": "Piece out",
+      "type": "conveyor",
+      "dir": "out",
+      "at": [
+        1.375,
+        -0.075,
+        12.875
+      ],
+      "face": "+z",
       "opening": [
         2.0,
         2.0

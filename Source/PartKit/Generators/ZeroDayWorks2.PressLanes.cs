@@ -38,6 +38,9 @@ public sealed partial class ZeroDayWorks2
 
     private static float ServoLane(int s) => s < 0 ? 48 : 40;
 
+    // The kit station's south pick pad's corner tile nearest the kit presses (layout |x|, z), and how high the racks' runs to it go over the press row (m).
+    private const float KitPadX = 73, KitPadZ = 25, KitRunHigh = 8f;
+
     /// <summary>Was this layout item one of the old press row's (its presses, turntables, tiles and Die Racks)? The lanes replace them.</summary>
     private static bool LaneRetired(JsonElement e)
     {
@@ -209,12 +212,73 @@ public sealed partial class ZeroDayWorks2
                     _linkMissed++;
                 }
             }
+            KitStationRuns(side, board.Rack, servo.Rack);
             foreach (var (r, to) in new[] { (board.Rack, plate.Core), (board.Rack, housing.Core), (board.Rack, servo.Core), (servo.Rack, plate.Core), (servo.Rack, housing.Core) })
             {
                 Chute(r, null, to, null, low);
                 low += 0.5f;
             }
             Note($"press lanes on side {s}: the kit presses' racks chuted into the lane presses, the bulk kits into both, the electronics Extruder fed laminate, copper, bronze and steel");
+        }
+
+        /// <summary>
+        /// The kit presses' racks to the side's kit station (Sean, 2026-11-29: "Kit-press racks run to side stations"): a conveyor from each
+        /// rack, up over the press row and along it, down onto the near corner tile of the kit station's south pick pad (layout |x| 73, z -25),
+        /// so the Bearings, Circuit Boards and Servo Motors the doors', hatches' and lockers' kits take reach the station that builds them
+        /// (BakeKits' ComponentReaches: a maker on the station's network that leads to it).
+        /// </summary>
+        private void KitStationRuns(int s, VPart? boardRack, VPart? servoRack)
+        {
+            var tile = Find("Roller Tile", P(s, KitPadX, -KitPadZ), 0.6f) ?? Find("Pad Tile", P(s, KitPadX, -KitPadZ), 0.6f); // (a big station's lay-by tiles are laid as Pad Tiles)
+            if (tile == null || !tile.Def.IsLayDownPad)
+            {
+                Note($"press lanes: no pick pad tile at ({s * KitPadX}, {-KitPadZ}) for the kit presses' runs");
+                _linkMissed++;
+                return;
+            }
+            // (the tile's side ports, the one facing the kit presses first: the pad is turned, so its own x isn't the site's; a port a run already
+            // takes refuses, and the next is tried)
+            var toward = new Vector3(-s, 0, 0);
+            var ports = tile.Def.NamedPorts.Where(np => np.Type == RouteType.Conveyor && np.Name.StartsWith("Piece in", StringComparison.Ordinal))
+                .OrderByDescending(np => Vector3.Dot(PortOf(tile, np.Name).Face, toward)).Select(np => np.Name).ToList();
+            var h = KitRunHigh;
+            foreach (var r in new[] { boardRack, servoRack })
+            {
+                if (r == null)
+                {
+                    _linkMissed++;
+                    continue;
+                }
+                string? why = null;
+                var laid = false;
+                foreach (var port in ports)
+                {
+                    try
+                    {
+                        var (a, fa) = PortOf(r, "Piece out");
+                        var a1 = a + fa * 1.0f; // (a metre on from the rack's end)
+                        var (b, fb) = PortOf(tile, port);
+                        var b1 = b + fb * 1.0f; // (a metre out from the tile's side, level with its port)
+                        Link("conveyor", r, tile, "Piece out", port, Line, true, null,
+                            Cut(a, a1, V(a1.X, h, a1.Z), V(a1.X, h, b1.Z), V(b1.X, h, b1.Z), b1));
+                        _links++;
+                        h += 0.75f;
+                        ports.Remove(port);
+                        laid = true;
+                        break;
+                    }
+                    catch (VehicleKitException ex)
+                    {
+                        why = ex.Message;
+                    }
+                }
+                if (!laid)
+                {
+                    Note($"press lanes: the run from the {r.Name} to the kit station's pad not laid: {why}");
+                    _linkMissed++;
+                }
+            }
+            Note($"press lanes on side {s}: the kit presses' racks run to the kit station's pick pad");
         }
 
         /// <summary>The electronics Extruders' Runs, from the main station's console (they feed the kit presses, which it runs).</summary>
