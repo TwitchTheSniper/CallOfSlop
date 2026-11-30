@@ -1310,6 +1310,8 @@ public static class ConstructCrafting
             (ms[n], load[n], share[n]) = (m, SplitLoad(c, m) + (swap ? DieSwapLoad : 0), 0);
             n++;
         }
+        if (spec != null && n > 1)
+            n = FedPresses(world, c, net, spec.Blank, ms, load, n);
         var w = SplitWeight(o.What);
         var turn = o.Id % Math.Max(1, n); // (where a tie starts: each order one on)
         int Least(Span<int> load, Span<int> share)
@@ -1344,6 +1346,40 @@ public static class ConstructCrafting
             asked += share[at];
         }
         return asked;
+    }
+
+    /// <summary>
+    /// A press split (<see cref="SplitAsk"/>): of presses <paramref name="ms"/>, only those an Extruder on the network that makes
+    /// <paramref name="blank"/> feeds by conveyor (its run into the bed), when any is (Sean, 2026-11-30: Zero Day Works II's wide press cell
+    /// alone makes the Missile Cell Well's 2.8 x 4 m blank; shared to a lane Housing press, whose 2 m high die can't, the order waited for
+    /// good). Presses fed from stock alone, or none fed, are all kept, as before. Returns how many are left; allocates nothing.
+    /// </summary>
+    private static int FedPresses(ConstructWorld world, Construct c, CraftNet net, in ExtrusionKey blank, Span<int> ms, Span<int> load, int n)
+    {
+        var ask = new WorkOrder { Key = blank with { Growing = false }, Part = ConstructParts.None, Count = 1 };
+        Span<bool> fed = stackalloc bool[8];
+        var any = 0;
+        for (var j = 0; j < n; j++)
+        {
+            fed[j] = false;
+            for (var i = 0; i < net.MachineN && !fed[j]; i++)
+            {
+                var e = net.Machines[i];
+                fed[j] = c.DefOf(e) is { IsExtruder: true, IsPanelFormer: false } && !c.Parts[e].Broken && RouteTo(c, e, ms[j]) >= 0 && WorkOrders.Refusal(world, c, e, ask) == null;
+            }
+            if (fed[j])
+                any++;
+        }
+        if (any == 0 || any == n)
+            return n;
+        var k = 0;
+        for (var j = 0; j < n; j++)
+            if (fed[j])
+            {
+                (ms[k], load[k]) = (ms[j], load[j]);
+                k++;
+            }
+        return k;
     }
 
     /// <summary>

@@ -237,6 +237,7 @@ public sealed partial class ZeroDayWorks2
                 Lines(s);
             }
             CompactCells();
+            MissileWorksLinks(); // (the missile cell and the wide press cell: ZeroDayWorks2.MissileWorks.cs)
             Orders();
             Note($"links: {_links} laid, {_linkMissed} not; Run-out Tables: {_tables}, {_tablesMet} meeting their run");
         }
@@ -336,7 +337,7 @@ public sealed partial class ZeroDayWorks2
                             .OrderBy(e => Vector2.Distance(e.At, l.At)).Select(e => e.P).FirstOrDefault() is { } con)
                         ownConsole[l.Core] = con;
                 }
-            foreach (var (id, at, core, flow) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At)).OrderByDescending(l => l.At.Y))
+            foreach (var (id, at, core, flow) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At) && !IsMissileWorks(l.At)).OrderByDescending(l => l.At.Y))
             {
                 var bin = Nearest("Materials Bin", at, 20); // (16 m, and 20 since the bins stand BinBack behind the moved Extruder)
                 var console = ownConsole.GetValueOrDefault(core);
@@ -456,7 +457,7 @@ public sealed partial class ZeroDayWorks2
                 if (!cutterOf.TryGetValue(c.Console, out var cutter))
                     continue;
                 var at = cutter.At; // (the cutter's middle, not its Core: a narrow cutter's Core stands at its far end, 2026-11-27)
-                var station = _stations.OrderBy(s => Vector2.Distance(s.At, at)).FirstOrDefault().Core;
+                var station = _stations.Where(s => !IsCellStation(s.At) && !IsMissileStation(s.At)).OrderBy(s => Vector2.Distance(s.At, at)).FirstOrDefault().Core; // (the cells' stations order through their own consoles)
                 if (station == null)
                     continue;
                 if (!lines.TryGetValue(station, out var l))
@@ -488,7 +489,9 @@ public sealed partial class ZeroDayWorks2
             }
             if (_stations.FirstOrDefault(s => IsCellStation(s.At)).Core is { } cell)
                 CellOrders(cell); // (the small-parts cell's station and its own console: ZeroDayWorks2.CompactCells.cs)
-            foreach (var (at, station) in _stations.Where(s => !lines.ContainsKey(s.Core) && !IsCellStation(s.At)))
+            if (_stations.FirstOrDefault(s => IsMissileStation(s.At)).Core is { } missile)
+                MissileOrders(missile); // (the missile cell's station and its own console: ZeroDayWorks2.MissileWorks.cs)
+            foreach (var (at, station) in _stations.Where(s => !lines.ContainsKey(s.Core) && !IsCellStation(s.At) && !IsMissileStation(s.At)))
             {
                 var best = _consoles.Where(c => !used.Contains(c.Console)).OrderBy(c => _labs.Any(l => l.Id == "press" && Vector2.Distance(l.At, c.At) < 20) ? 0 : 1)
                     .ThenBy(c => Vector2.Distance(c.At, at)).FirstOrDefault();
@@ -505,6 +508,7 @@ public sealed partial class ZeroDayWorks2
                 foreach (var m in _labs.Where(l => l.Id is "bake-oven" or "press"))
                     Cable(best.Console, m.Core, "Run", 9f);
                 PressLaneRuns(best.Console); // (the electronics Extruders, which feed the kit presses: ZeroDayWorks2.PressLanes.cs)
+                WideRuns(best.Console); // (the wide press cell's Extruder: ZeroDayWorks2.MissileWorks.cs)
                 foreach (var c in _consoles.Where(c => c.Console != best.Console && !used.Contains(c.Console) && _labs.Any(l => l.Id == "press" && Vector2.Distance(l.At, c.At) < 20)))
                     Cable(best.Console, NearestLab("extruder", c.At, 12), "Run", 8f);
             }
