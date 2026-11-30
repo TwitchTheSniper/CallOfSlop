@@ -21,6 +21,8 @@ public sealed partial class Ui
         public int Version;
         public double Read;
         public string Held, Trade;
+        public string FuelLabel; // aboard a moored ship: what REFUEL would put in its tanks and cost (GameStationRefuel.cs)
+        public bool CanFuel;
         public bool Trades;
         public string[] Goods;
         public bool[] Buys; // good by good: can the local player buy it into the moored ship (stock left, the station sells it, they trade)
@@ -37,7 +39,7 @@ public sealed partial class Ui
 
     private static readonly string MarketHead = $"{"GOOD",-12}{"STOCK",9}   {"BUYS",6}   {"SELLS",6}   VALUE A UNIT";
 
-    private CmdStationText _cmdStation = new() { Held = "", Trade = "", Goods = new string[StationMarkets.MaxListed], Buys = new bool[StationMarkets.MaxListed], Sells = new bool[StationMarkets.MaxListed], Tab = "", Makes = "", Uses = "", ShipLine = "", SellLabel = "", Lines = new(Game.MaxSupplyLines) };
+    private CmdStationText _cmdStation = new() { Held = "", Trade = "", Goods = new string[StationMarkets.MaxListed], Buys = new bool[StationMarkets.MaxListed], Sells = new bool[StationMarkets.MaxListed], Tab = "", Makes = "", Uses = "", ShipLine = "", SellLabel = "", FuelLabel = "", Lines = new(Game.MaxSupplyLines) };
 
     private void CmdStationRead(Game g, Construct c, double now)
     {
@@ -48,6 +50,7 @@ public sealed partial class Ui
         k.GoodCount = 0;
         k.Ship = 0;
         k.CanSell = false;
+        k.CanFuel = false;
         k.ForSale = false;
         var inv = CultureInfo.InvariantCulture;
         if (!g.StationMarketsHere.TryGetValue(c.Id, out var m) || m.Def >= StationMarkets.All.Length)
@@ -130,8 +133,25 @@ public sealed partial class Ui
             k.SellLabel = !k.Trades ? "THEY WON'T BUY FROM YOU"
                 : units == 0 ? "NOTHING ABOARD IS WANTED HERE"
                 : string.Create(inv, $"TRADE CARGO: {units:N0} UNITS FOR {Math.Floor(value):N0} ON YOUR TAB");
+            CmdFuelLabel(ref k, m, s, rate);
             break;
         }
+    }
+
+    /// <summary>The REFUEL button's words for <paramref name="s"/> moored at <paramref name="m"/>'s station (GameStationRefuel.cs prices it alike).</summary>
+    private static void CmdFuelLabel(ref CmdStationText k, Game.StationMarket m, Construct s, double rate)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        var cap = s.FuelCapacity();
+        var goods = StationMarkets.All[m.Def].Goods;
+        var h = Array.FindIndex(goods, x => x.Material == RecyclingTable.Current.IdOf("hydrogen") && x.Sell > 0);
+        var want = (int)MathF.Ceiling((cap - s.Fuel) / Game.FuelPerHydrogen);
+        k.CanFuel = k.Trades && cap > 0 && want > 0 && h >= 0 && h < m.Stock.Length && m.Stock[h] > 0;
+        k.FuelLabel = cap <= 0 ? "NO FUEL TANKS ABOARD"
+            : want <= 0 ? string.Create(inv, $"TANKS FULL: {s.Fuel:N0} L")
+            : h < 0 ? "THEY SELL NO FUEL"
+            : !k.CanFuel ? "NO FUEL FOR YOU HERE"
+            : string.Create(inv, $"REFUEL {cap - s.Fuel:N0} L FOR {Math.Ceiling(m.SellCost(h, Math.Min(want, m.Stock[h])) / rate):N0} ON YOUR TAB");
     }
 
     private void CmdStationCard(ImDrawListPtr dl, Game g, SpaceSession s, Construct c, in CmdCraft cr, float fade, double now)
@@ -145,7 +165,7 @@ public sealed partial class Ui
         var pad = 22 * _scale;
         var w = 540 * _scale; // (room for a part row's SELL beside its BUY)
         var line = 19 * _scale;
-        var rows = 6 + (t.Tab.Length > 0 ? 1 : 0) + (t.Makes.Length > 0 ? 1 : 0) + (t.Uses.Length > 0 ? 1 : 0) + t.Lines.Count + (k.Orbit.Length > 0 ? 1 : 0) + (t.GoodCount > 0 ? t.GoodCount + 2 : 0) + (t.Ship != 0 ? t.ForSale ? 5 : 3 : 1);
+        var rows = 6 + (t.Tab.Length > 0 ? 1 : 0) + (t.Makes.Length > 0 ? 1 : 0) + (t.Uses.Length > 0 ? 1 : 0) + t.Lines.Count + (k.Orbit.Length > 0 ? 1 : 0) + (t.GoodCount > 0 ? t.GoodCount + 2 : 0) + (t.Ship != 0 ? t.ForSale ? 6 : 4 : 1);
         var p0 = new float2(_cvOrg.X + _cvSize.X - pad - w, 0);
         p0.Y = CmdCardTop(p0.X);
         var p1 = p0 + new float2(w, 64 * _scale + rows * line + 60 * _scale);
@@ -217,6 +237,9 @@ public sealed partial class Ui
             y += 4 * _scale;
             if (CmdButton(dl, new float2(x + col, y), new float2(x + col + 290 * _scale, y + 24 * _scale), t.SellLabel, t.CanSell ? CmdGreen : CmdDim, fade) && t.CanSell)
                 g.SandboxFaction(FactionOp.StationSell, t.Ship);
+            y += 30 * _scale;
+            if (CmdButton(dl, new float2(x + col, y), new float2(x + col + 290 * _scale, y + 24 * _scale), t.FuelLabel, t.CanFuel ? CmdGreen : CmdDim, fade) && t.CanFuel)
+                g.SandboxFaction(FactionOp.StationRefuel, t.Ship);
             y += 30 * _scale;
             if (t.ForSale)
             {

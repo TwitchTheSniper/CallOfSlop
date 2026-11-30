@@ -129,7 +129,12 @@ public static partial class DesignParts
             (d.Air, d.AirHolds, d.AirMakes) = (AirPart.Garden, 0, e.Oxygen * ShipAir.PerPersonMinute);
             return d;
         });
-        k.Fn("air", _ => AirStart("Life Support Unit"));
+        k.Fn("air", _ =>
+        {
+            var d = AirStart("Life Support Unit");
+            d.PowerDraw = UnitWatts; // (on a ship with a reactor or batteries it runs on their charge, and stops with them: DesignParts.Power.cs)
+            return d;
+        });
         k.Fn("airtank", _ => AirStart("Oxygen Tank"));
         k.Piece("Suit locker", (in PieceAt a) => a.E.Fn = "suits"); // (a locker of space suits: F puts one on, filled from the ship's air)
         k.Fn("suits", _ => AirStart("Space Suit Locker"));
@@ -387,6 +392,9 @@ public static partial class DesignParts
     {
         if (!els.Any(x => x.Fn == "thrust"))
             return;
+        if (els.Any(x => x.Fn == "fuel")) // (fuel tanks aboard: its drives burn from them; DesignParts.Power.cs)
+            foreach (var x in els)
+                x.Burns |= x.Fn == "thrust";
         var seat = els.FindIndex(x => x.Fn == "seat" && x.Role == "Helm");
         if (seat < 0)
             seat = els.FindIndex(x => x.Fn == "seat");
@@ -400,7 +408,10 @@ public static partial class DesignParts
     private static ConstructPartDef ThrustStart(Element e)
     {
         var d = ThrustTemplate.ShallowCopy();
-        d.ThrustFuel = EngineFuel.None; // (unfed: a design carries no tanks yet; ConstructPhysics.ThrusterLive)
+        // A design with fuel tanks burns from them, all plumbed (DesignParts.Power.cs); one with none flies unfed (ConstructPhysics.ThrusterLive).
+        d.ThrustFuel = e.Burns ? EngineFuel.Fuel : EngineFuel.None;
+        d.ThrustBurn = e.Burns ? MathF.Max(0.01f, e.Force / 1e6f * BurnPerMn) : 0;
+        d.ShipPlumbed = e.Burns;
         d.ThrustPower = 0;
         return d;
     }

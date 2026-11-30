@@ -886,7 +886,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 515: a design room's glass walls and canopy (DesignRoomGlass.cs, DesignRoomCanopy.cs, DesignParts.RoomGlass.cs) are an element of
     //      their own and the wraparound windows went (482), so a design holding either builds different elements on an older peer; no
     //      message changed.
-    public const ushort ProtocolVersion = 515;
+    // 516: the lap (fuel and power on designs, DesignParts.Power.cs): a design's fuel tanks, reactors and battery banks are working parts and
+    //      its drives burn fuel, so its elements differ from 515's; FactionOp.StationRefuel (u16 ship) at the end of FactionOp.
+    public const ushort ProtocolVersion = 516;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
