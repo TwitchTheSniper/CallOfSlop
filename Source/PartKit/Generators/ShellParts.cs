@@ -57,7 +57,21 @@ public sealed class ShellParts : IPartGenerator
     private static Part ServiceShell()
     {
         var p = new Part("Service Shell", Small, Section, $"A tiny robot body a tenth of a person's size (18 cm): it goes in through machines' yellow service hatches to clean and replace their works, and a machine looked after runs better for a while. It hops about twice its height, lifts very little and is too small for seats. Wake in it from a Shell Control Chair on its channel, within {Py.G(Range / 1000.0)} km.", tool: "wrench", group: "Logic", color: Steel);
-        Robot(p, 0.1, drill: false);
+        // Drawn at a person's size and scaled after: Box drops a plain box thinner than a centimetre, and at a tenth most of the robot is.
+        var full = new Part("Service Shell", Small, Section, "", group: "Logic", color: Steel);
+        Robot(full, 1, drill: false);
+        foreach (var box in full.Boxes)
+        {
+            if (box["min"] is not List<object?> lo || box["max"] is not List<object?> hi)
+                continue;
+            var mn = lo.Select(x => Convert.ToDouble(x) * 0.1).ToArray();
+            var mx = hi.Select(x => Convert.ToDouble(x) * 0.1).ToArray();
+            for (var a = 0; a < 3; a++)
+                if (mx[a] - mn[a] < 0.016) // (a part's box is at least a centimetre each way, after the z-fight pass trims its faces: grown about its middle to 16 mm)
+                    (mn[a], mx[a]) = ((mn[a] + mx[a]) / 2 - 0.008, (mn[a] + mx[a]) / 2 + 0.008);
+            (box["min"], box["max"]) = (Vec(mn), Vec(mx));
+            p.Add(box);
+        }
         p.Sock("bottom", [0, 0, 0], "-y");
         p.Stats(2, 30, 1, 1);
         p.Set(("shell", new PyDict { ["body"] = true }), ("config", Py.L(Channel())), ("centreSockets", false));

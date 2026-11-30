@@ -121,6 +121,7 @@ public static class PartKit
         new Generators.CommonerFittingParts(), // (ship fittings in the commoners' worn camper look, kept from the Commoner Style Sheet)
         new Generators.FittingLookParts(), // (the style sheet's liked looks made real: Service and Pressure Lockers, Ship Battery Module)
         new Generators.EvaParts(), // (spacewalk gear: the suit locker, the MMU and its dock)
+        new Generators.ServiceKitParts(), // (machine service hatches: the service levels and the Filter Cassette, docs/sandbox/design/service-hatches.md)
         new Generators.ShipBatteryParts(), // (ship batteries XS to Bank: a ship's circuit store)
         new Generators.LegPodParts(), // (landing leg pods S to L: a housing, two canopy leaves and a gantry with its leg)
         new Generators.WallBayParts(), // (in-wall bays: a bay in the lining, an insert, its pull-outs; ship systems; the hull airlock)

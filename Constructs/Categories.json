@@ -25,6 +25,7 @@
   "rules": [
     { "group": "Ship", "notSection": "Ship fittings", "unlisted": true },
     { "group": "Station", "unlisted": true },
+    { "group": "Service", "unlisted": true },
     { "group": "Style", "unlisted": true },
     { "group": "Ship", "name": ["Magpie", "Zero Day", "Roamer", "Shuttle", "Limpet"], "unlisted": true },
     { "section": "Module sockets", "to": ["Ship Modules", "Sockets and plugs"] },

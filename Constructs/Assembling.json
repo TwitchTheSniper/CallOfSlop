@@ -1380,6 +1380,8 @@
     {"output": "Long Iron Spike", "materials": {"steel": 1}, "seconds": 2.1},
     {"output": "Scrap Ladder", "materials": {"steel": 1, "bronze": 1}, "seconds": 2.2, "techTier": 2},
     {"output": "Skull Trophy", "materials": {"steel": 1}, "seconds": 2.1},
+    {"output": "Filter Cassette", "materials": {"steel": 1, "bronze": 1}, "seconds": 2.1, "techTier": 2},
+    {"output": "Scrubber Stack", "materials": {"steel": 80, "concrete": 16}, "seconds": 14.0, "techTier": 3},
     {"output": "Grow Rack 2 m", "materials": {"steel": 14, "concrete": 3}, "seconds": 4.1},
     {"output": "Heavy RCS Thruster", "materials": {"steel": 74, "rubber": 15}, "seconds": 13.1},
     {"output": "RCS Thruster", "materials": {"steel": 18, "rubber": 4}, "seconds": 4.7},
