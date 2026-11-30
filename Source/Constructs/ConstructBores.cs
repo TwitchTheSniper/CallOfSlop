@@ -237,8 +237,13 @@ public static class ConstructBores
             if (world.Get(id) is not { } body || part >= body.PartCount || body.Parts[part].Pos != key || body.Parts[part].Broken)
                 continue; // (it broke off or was renumbered meanwhile: no hole)
             var d = body.DefOf(part);
-            if (HullHoles.WithHole(d, hole) is not { } holedDef)
+            var design = DesignParts.IsDesign(d); // (a Spider's cut in a ship design's skin: DesignParts.Cuts.cs; bores never queue one)
+            if ((design ? DesignParts.WithCut(d, hole) : HullHoles.WithHole(d, hole)) is not { } holedDef)
+            {
+                if (design)
+                    Console.WriteLine($"[holes] REFUSED a cut in {DesignParts.ShownName(d) ?? d.Name}: {DesignParts.LastRefusal}");
                 continue; // (it has all its holes, or the cut would leave nothing: the scorch mark stays)
+            }
             body.Parts[part].Def = holedDef.Id;
             body.Dirty = true;
             world.StructureDirty.Add(body.Id);

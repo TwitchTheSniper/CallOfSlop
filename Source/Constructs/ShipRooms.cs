@@ -130,8 +130,7 @@ public static class ShipRooms
         return null;
     }
 
-    private static string? ElementOf(ConstructPartDef d) =>
-        DesignParts.IsDesign(d) && d.Name.Length > DesignParts.Prefix.Length + 18 ? d.Name[(DesignParts.Prefix.Length + 18)..] : null;
+    private static string? ElementOf(ConstructPartDef d) => DesignParts.ElementIdOf(d); // (an element with holes cut in it is still its element: DesignParts.Cuts.cs)
 
     /// <summary>Each compartment's holes again from its shell parts' settings and wrecks.</summary>
     private static void Holes(Construct c, RoomAir R)
