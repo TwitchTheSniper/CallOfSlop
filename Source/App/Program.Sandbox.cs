@@ -33,7 +33,7 @@ public static unsafe partial class Program
     private static long _sbPieceKey = -1; // what a machine holds under the crosshair, and its look line
     private static long _sbConsoleKey = -1; // a Station Console under the crosshair, and its look line
     private static string _sbConsoleText = "";
-    private static string? _sbCrewConsoleText, _sbCrewConsoleFar; // a crew console's look lines (made once)
+    private static string? _sbCrewConsoleText, _sbCrewConsoleFar, _sbCrewBenchText, _sbCrewBenchFar; // a crew console's and a crew hiring bench's look lines (made once)
     private static string? _sbPlannerText, _sbPlannerFar; // a Planner Console's look lines (made once)
     private static string _sbPieceText = "";
     private static string _sbJoinText = "";
@@ -464,14 +464,17 @@ public static unsafe partial class Program
         }
         // A design's crew console: the Crew panel (UiCrewMuster.cs: the roster, and the station's hall when moored).
         var crewConsole = aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && !join && DesignParts.IsCrewConsole(hit.Body.DefOf(hit.Part));
+        var crewBench = !crewConsole && aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && !join && DesignParts.IsCrewBench(hit.Body.DefOf(hit.Part));
         if (crewConsole)
             g.SandboxLookText = hit.Distance <= ConstructBuild.UseReach ? _sbCrewConsoleText ??= SandboxKeys.Line("Crew console", "the ship's roster and articles", null, SandboxKeys.Do(SandboxKeys.Use, "open the crew panel")) : _sbCrewConsoleFar ??= SandboxKeys.Line("Crew console", "the ship's roster and articles", null, null);
+        else if (crewBench) // (the same panel with its Debug tab: UiCrewBench.cs)
+            g.SandboxLookText = hit.Distance <= ConstructBuild.UseReach ? _sbCrewBenchText ??= SandboxKeys.Line("Crew hiring bench", "debug: hire, fire and set up crew", null, SandboxKeys.Do(SandboxKeys.Use, "open the crew panel")) : _sbCrewBenchFar ??= SandboxKeys.Line("Crew hiring bench", "debug: hire, fire and set up crew", null, null);
         // A Planner Console: the planner's panel (UiPlanner.cs, Program.SandboxPlanner.cs). Its screen's tab keys are touch buttons (Hands).
         var plannerConsole = aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && !join && PlannerNet.IsPlanner(hit.Body.DefOf(hit.Part)) && !_scrTook;
         if (plannerConsole)
             g.SandboxLookText = hit.Distance <= ConstructBuild.UseReach ? _sbPlannerText ??= SandboxKeys.Line("Planner Console", "the works' planner", null, SandboxKeys.Do(SandboxKeys.Use, "open the planner")) : _sbPlannerFar ??= SandboxKeys.Line("Planner Console", "the works' planner", null, null);
-        if (crewConsole && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !MenusOpen)
-            OpenCrewMuster(g, hit.Body.Id, hit.Part);
+        if ((crewConsole || crewBench) && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !MenusOpen)
+            OpenCrewMuster(g, hit.Body.Id, hit.Part, crewBench);
         else if (plannerConsole && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !leverTook && !terminalTook && !(h.Tool == ConstructTool.PhysicsGun && h.GrabBody != 0) && !MenusOpen)
             OpenPlanner(g, hit.Body.Id, hit.Part);
         else if (consoleOf >= 0 && Pressed(GameAction.Interact) && !magFill && !join && hit.Distance <= ConstructBuild.UseReach && !leverTook && !terminalTook && !_scrTook && !(h.Tool == ConstructTool.PhysicsGun && h.GrabBody != 0) && !MenusOpen)

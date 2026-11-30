@@ -150,6 +150,7 @@ public sealed class CrewShip
     public bool AirOff; // an aircraft's autopilot was let go for want of a pilot (GameSandboxAircraft.cs)
     public bool HelmLost; // the helm emptied and nobody has taken it (an aircraft's pilot let go of the autopilot once)
     public bool RosterDirty = true; // an own crew's or a prize's roster changed (GameCrewHire.cs sends it)
+    public bool NoBodies; // the crew hiring bench (debug, GameCrewBench.cs): its members stay records, never bot bodies
     public int Berths = -1; // its berths as last counted (GameCrewMuster.CrewBerths: on a sign and each crew day; -1: not yet)
     public bool SeatsDirty = true; // the stand-ins clients draw changed (GameCrew.cs sends them)
     public float Near = float.MaxValue; // m to the nearest person, last look
@@ -244,6 +245,7 @@ public sealed class CrewShip
         FromSetting = false;
         SeatsDirty = RosterDirty = true;
         Berths = -1;
+        NoBodies = false;
         Near = float.MaxValue;
         Contact = 255;
         ContactBody = 0;
@@ -1242,7 +1244,7 @@ public sealed class CrewWorld
         Fill(c, s, host);
         if (Tick >= s.CaptainAt)
             Captain(c, s, host);
-        if (s.Tier == CrewTier.Bodied && host != null)
+        if (s.Tier == CrewTier.Bodied && host != null && !s.NoBodies)
             Embody(c, s, host);
     }
 
@@ -1707,6 +1709,60 @@ public sealed class CrewWorld
         }
     }
 
+    /// <summary>The crew hiring bench (debug, Game/GameCrewBench.cs): every body of <paramref name="s"/> goes back to a record.</summary>
+    public void UnbodyShip(CrewShip s, ICrewHost? host) => Unbody(s, host);
+
+    /// <summary>
+    /// The crew hiring bench (debug): member <paramref name="m"/> goes straight to a station of <paramref name="kind"/> on <paramref name="s"/>, a free one
+    /// if there is one, else the first, whose member stands down; its body (if any) goes, and comes back at the seat on the next look.
+    /// Null: done; else why not.
+    /// </summary>
+    public string? Assign(Construct c, CrewShip s, int m, CrewStationKind kind, ICrewHost? host)
+    {
+        if (m < 0 || m >= High || Ship[m] != s.Slot || State[m] is CrewState.Dead or CrewState.Surrendered)
+            return "no such hand";
+        var at = -1;
+        for (var st = 0; st < s.StCount; st++)
+        {
+            if (s.StKind[st] != kind || s.StPart[st] >= c.PartCount || Sitter(c, s.StPart[st]) is var who && who != 0 && !IsBody[who - 1])
+                continue; // (a person sits there)
+            if (s.StMember[st] == m)
+                return null; // (there already)
+            if (at < 0 || s.StMember[at] >= 0 && s.StMember[st] < 0)
+                at = st;
+        }
+        if (at < 0)
+            return $"no {StationName(kind)} aboard that a person isn't using";
+        if (s.StMember[at] is var was and >= 0)
+        {
+            Nav.End(Nav.WalkerOf(was));
+            Unseat(s, was);
+            DropBody(was, host);
+            State[was] = CrewState.Free;
+        }
+        Nav.End(Nav.WalkerOf(m));
+        Unseat(s, m);
+        DropBody(m, host);
+        Seat(s, m, at);
+        if (kind != CrewStationKind.Rest && Job[m] is not (CrewJob.Admiral or CrewJob.Interrogator))
+            Job[m] = JobFor(kind);
+        s.SortAt = Tick + 60 * World.TickRate; // (the hands' sort leaves them a minute before it moves anyone for a better fit)
+        Events.Add($"construct {c.Id}: crew member {Uid[m]} put at the {StationName(kind)} (bench)");
+        return null;
+    }
+
+    /// <summary>The crew hiring bench (debug): member <paramref name="m"/> leaves its station and stands free (the next fill may send it to another).</summary>
+    public void StandDown(int m, ICrewHost? host)
+    {
+        if (m < 0 || m >= High || Ship[m] < 0 || Ships[Ship[m]] is not { } s || State[m] is CrewState.Dead)
+            return;
+        Nav.End(Nav.WalkerOf(m));
+        Unseat(s, m);
+        DropBody(m, host);
+        State[m] = CrewState.Free;
+        s.SortAt = Tick + 60 * World.TickRate;
+    }
+
     /// <summary>Every body goes back to a record (a tool, or the cap lowered); the next looks give bodies again up to <see cref="MaxBodied"/>.</summary>
     public void UnbodyAll(ICrewHost? host)
     {
@@ -1924,6 +1980,7 @@ public sealed class CrewWorld
     /// <summary>Everything goes (a new world).</summary>
     public void Clear(ICrewHost? host)
     {
+        StatOverride = -1; // (the crew hiring bench's, set in a world: never carried into the next)
         for (var i = 0; i < ShipHigh; i++)
             if (Ships[i] is { } s)
                 Disband(s, null, host, "went with the world");
