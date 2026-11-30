@@ -1122,9 +1122,11 @@ public static partial class DesignScene
             for (var bj = 0; bj < nj; bj++)
             {
                 var run = -1;
+                var runBent = false;
                 for (var bi = 0; bi <= ni; bi++)
                 {
                     var keep = false;
+                    var bent = false;
                     if (bi < ni)
                     {
                         for (var k = 0; k < 3; k++)
@@ -1134,10 +1136,12 @@ public static partial class DesignScene
                         Array.Copy(p, pr, 3);
                         pr[n] = (out_ < 0 ? s0[n] : s1[n]) + out_ * 0.03;
                         keep = Keep(p, n == up ? null : pr, true, n == up);
+                        // A cell kept outside the skin (UnderSkin) is bent onto it by the clip, which moves a box's corners only: it is a box of its
+                        // own, never one run with its neighbours, or a run's end corners pulled down onto the slope would tilt the whole run with
+                        // them (a ceiling dropped across the room, merge review 2026-11-30).
+                        bent = keep && !r.ToHull && !d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) > 0.01);
                     }
-                    if (keep && run < 0)
-                        run = bi;
-                    if (!keep && run >= 0)
+                    if (run >= 0 && (!keep || bent || runBent))
                     {
                         Array.Copy(s0, c0, 3);
                         Array.Copy(s1, c1, 3);
@@ -1149,6 +1153,8 @@ public static partial class DesignScene
                         boxes?.Add(((double[])c0.Clone(), (double[])c1.Clone()));
                         run = -1;
                     }
+                    if (keep && run < 0)
+                        (run, runBent) = (bi, bent);
                 }
             }
         }

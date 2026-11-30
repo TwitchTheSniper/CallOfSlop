@@ -411,14 +411,14 @@ function planSnapPoint(p) {
   p.x = q(p.x); if (S.stacked) p.y = q(p.y); else p.z = q(p.z);
   return p;
 }
-// The deck's room a floor point is in (its plan box), the smallest when they overlap.
+// The deck's room a floor point is in (its plan box or a wall extension's floor), the smallest when they overlap.
 function planRoomAt(p) {
   const shown = new Set(S.plan?.rooms ?? []), l = S.stacked ? p.y : p.z;
   let best = null, area = Infinity;
   for (const r of S.rooms) {
     if (!shown.has(r.id)) continue;
     const b = r.box, l0 = S.stacked ? b[2] : b[4], l1 = S.stacked ? b[3] : b[5];
-    if (p.x < b[0] || p.x > b[1] || l < l0 || l > l1) continue;
+    if ((p.x < b[0] || p.x > b[1] || l < l0 || l > l1) && !api.OnExt(r.id, p.x, l)) continue; // (or on an extension's floor)
     const a = (b[1] - b[0]) * (l1 - l0); if (a < area) { best = r; area = a; }
   }
   return best;
