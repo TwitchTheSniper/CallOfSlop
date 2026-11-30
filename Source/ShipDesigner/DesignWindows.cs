@@ -212,8 +212,11 @@ public static partial class DesignScene
     /// way it is laid out onto the skin, its glass's rim and its frame's (paired point for point), the box round the rim, the opening in the
     /// wall of the room behind it and the corners of its well's inner end; and (a window merged with others) which parts of it are its own.
     /// </summary>
-    private sealed class WindowLay
+    internal sealed class WindowLay
     {
+        public (double U, double V)[] Mids = []; // (a merged one: its members' middles, for each one's share)
+        public WindowLaid Laid = new(); // (shared by every share of one merged panel: the skin under it, found once)
+        public WindowLay Copy() => (WindowLay)MemberwiseClone();
         public HullBody? Hull;
         public Place W;
         public double S = 1, Recess, Depth, Proud, Ext, Reach = 0.8;
@@ -226,6 +229,14 @@ public static partial class DesignScene
         public List<double[]> Inner = [], Corners = []; // (its well's inner end and (a merged one) its glass's box at the skin: -x -z, +x -z, +x +z, -x +z)
         public Func<double, double, bool>? Mine; // (null: all of it)
         public bool Owns(double u, double v) => Mine is null || Mine(u, v);
+    }
+
+    /// <summary>A window's skin grid (<see cref="LayWindow"/>): its rings' and its frame's distances out to the skin, once found.</summary>
+    internal sealed class WindowLaid
+    {
+        public double[]? Grid, OutT;
+        public int Rings;
+        public bool Any;
     }
 
     /// <summary>
@@ -298,24 +309,30 @@ public static partial class DesignScene
         double Skin(double lu, double lv) => LaySkin(h, l, lu, lv);
         // The glass as rings from its middle out to its rim (ring 0 the middle), each point laid on the skin.
         var rings = Math.Clamp((int)Math.Ceiling(l.Ext / 0.1) + 1, 2, 30);
-        var grid = new double[rings * rim.Count];
         double Lu(int j, int k) => rim[k].U * j / (rings - 1);
         double Lv(int j, int k) => rim[k].V * j / (rings - 1);
-        var any = false;
-        for (var j = 0; j < rings; j++)
-            for (var k = 0; k < rim.Count; k++)
-            {
-                var t = j == 0 && k > 0 ? grid[0] : Skin(Lu(j, k), Lv(j, k));
-                any |= !double.IsNaN(t);
-                grid[j * rim.Count + k] = t;
-            }
-        if (!any)
-            return false;
         // A point the skin missed (a corner over an edge) takes the middle's place.
         double Fill(double t, double near) => double.IsNaN(t) ? near : t;
-        var centre = double.IsNaN(grid[0]) ? 0 : grid[0];
-        for (var k = 0; k < grid.Length; k++)
-            grid[k] = Fill(grid[k], centre);
+        var laid = l.Laid;
+        if (laid.Grid is null)
+        {
+            var g0 = new double[rings * rim.Count];
+            var any = false;
+            for (var j = 0; j < rings; j++)
+                for (var k = 0; k < rim.Count; k++)
+                {
+                    var t = j == 0 && k > 0 ? g0[0] : Skin(Lu(j, k), Lv(j, k));
+                    any |= !double.IsNaN(t);
+                    g0[j * rim.Count + k] = t;
+                }
+            var c0 = double.IsNaN(g0[0]) ? 0 : g0[0];
+            for (var k = 0; k < g0.Length; k++)
+                g0[k] = Fill(g0[k], c0);
+            (laid.Grid, laid.Any, laid.Rings) = (g0, any, rings);
+        }
+        if (!laid.Any)
+            return false;
+        var grid = laid.Grid;
         (double, double, double) At(double lu, double lv, double t)
         {
             var v = new double[3];
@@ -358,9 +375,14 @@ public static partial class DesignScene
         }
         // The frame: a band laid on the skin from the glass's rim out to the frame's, standing 12 cm proud of it along the way out
         // (as PieceKinds.WindowFrame's armour), its outer edge closed down to the skin.
-        var outT = new double[outer.Count];
-        for (var k = 0; k < outer.Count; k++)
-            outT[k] = Fill(Skin(outer[k].U, outer[k].V), rimT[k]);
+        if (laid.OutT is null)
+        {
+            var o0 = new double[outer.Count];
+            for (var k = 0; k < outer.Count; k++)
+                o0[k] = Fill(Skin(outer[k].U, outer[k].V), rimT[k]);
+            laid.OutT = o0;
+        }
+        var outT = laid.OutT;
         for (var k = 0; k < rim.Count; k++)
         {
             var k1 = (k + 1) % rim.Count;

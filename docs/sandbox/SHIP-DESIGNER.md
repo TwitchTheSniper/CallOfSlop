@@ -36,11 +36,12 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
   wall two rooms share nearest the pointer); a Hull window goes on in the Hull view too. The room-wall hull window (`HullWindow`) is gone,
   with its ops and its game element; saved ones are dropped on load, and old "Window" pieces load as Hull windows at their old size.
 - Hull windows that touch merge (Karl 2026-11-30, `DesignWindowGroups.cs`): windows on one body and copy, mirrored and paired alike,
-  whose frames come within `WindowTouch` (10 cm) at under 75 degrees between their faces are one glazed panel: the convex outline round
+  opening into the same room, whose frames come within `WindowTouch` (10 cm) at under 75 degrees between their faces are one glazed panel: the convex outline round
   all their glass, laid on the skin in a frame of their mean facing, one frame round it, one skin cut (the first window's, by id; a
   slice along it when the panel curves past the plain cut's reach) and one opening in the room's wall behind. A mirrored window's twin
   is a window of its own, so one put by the centreline with Mirror on meets its twin. Each window stays a piece: it draws the part of
-  the panel nearest its middle (its mirror the twin's part), and the first window gives the panel its depth, glazing, recess and lining.
+  the panel nearest its middle (its mirror the twin's part), and the first window gives the panel its depth, glazing, recess and lining. Groups and each
+  panel's skin grid are kept for the build (`BuildContext.WinGroups`, `WinLaid`), so a panel is laid once, not once per window.
 - `RoomKinds`: what a room is for. A Hold is a cargo hold; a Shaft joins the decks it overlaps.
 - `DesignScene`: the checks and the page's scene. Rooms must sit 6 cm inside the skin (MustFit's margin) and apart; rooms
   that share 0.9 m of wall get a door (with the Interior panel's door placement on Manual, only the doors the player places); each socket must be within its reach of a room of the kind it needs (a cargo hatch a

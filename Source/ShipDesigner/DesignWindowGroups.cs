@@ -16,7 +16,7 @@ public static partial class DesignScene
     public const double WindowTouch = 0.1;
 
     /// <summary>A window in a group: its piece, whether it is that piece's mirrored twin, its flat place and its reach round its middle.</summary>
-    public sealed record WinMember(Piece P, bool Twin, Place W, double R);
+    public sealed record WinMember(Piece P, bool Twin, Place W, double R, int Room);
 
     private static double Dot3(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
@@ -29,16 +29,42 @@ public static partial class DesignScene
     /// <summary>Every group of two or more touching hull windows in the design, each listed by piece id (a piece before its twin).</summary>
     public static List<List<WinMember>> WindowGroups(ShipDesign d)
     {
+        // (kept for the build under the key of all it reads: the windows, the bodies' shapes and the rooms' plans)
+        var key = new System.Text.StringBuilder();
+        foreach (var p in d.Pieces)
+            if (DesignWindowPieces.Is(p))
+                key.Append(p.Id).Append(':').Append(p.Hull).Append(':').Append(p.ToJson().ToJsonString()).Append('|');
+        if (key.Length == 0)
+            return [];
+        key.Append(Shapes(d)).Append('#').Append(Plans(d));
+        var ks = key.ToString();
+        if (Ctx.WinGroups is { } hit && hit.Key == ks)
+            return hit.G;
+        var groups = FindWindowGroups(d);
+        Ctx.WinGroups = (ks, groups);
+        Ctx.WinLaid.Clear();
+        return groups;
+    }
+
+    private static List<List<WinMember>> FindWindowGroups(ShipDesign d)
+    {
         var v = new List<WinMember>();
         foreach (var p in d.Pieces)
         {
-            if (!DesignWindowPieces.Is(p) || p.Surface != "skin" || d.Hull(p.Hull) is not { } h)
+            if (!DesignWindowPieces.Is(p) || p.Surface != "skin" || d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is not { } kind)
                 continue;
             var w = Where(h, p);
             var r = DesignWindowPieces.Outline(p, DesignWindowPieces.FrameBand / p.Size).Max(q => Math.Sqrt(q.U * q.U + q.V * q.V)) * p.Size;
-            v.Add(new(p, false, w, r));
+            // The room it opens into: windows into different rooms never merge (each room's wall is cut only for its own glass).
+            var (cs, inward) = PieceGlass(h, p, kind);
+            var room = PieceWindow(d, cs, inward, true).Room?.Id ?? 0;
+            v.Add(new(p, false, w, r, room));
             if (p.Mirror)
-                v.Add(new(p, true, MirrorPlace(w, h.CopyX(Math.Min(p.Copy, h.Copies - 1))), r));
+            {
+                var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+                var twinRoom = PieceWindow(d, [.. cs.Select(c => new[] { 2 * cx - c[0], c[1], c[2] })], [-inward[0], inward[1], inward[2]], true).Room?.Id ?? 0;
+                v.Add(new(p, true, MirrorPlace(w, cx), r, twinRoom));
+            }
         }
         var groups = new List<List<WinMember>>();
         if (v.Count < 2)
@@ -73,7 +99,7 @@ public static partial class DesignScene
     private static bool Touch(ShipDesign d, WinMember a, WinMember b)
     {
         var (p, q) = (a.P, b.P);
-        if (p.Hull != q.Hull || p.Mirror != q.Mirror || d.Hull(p.Hull) is not { } h)
+        if (p.Hull != q.Hull || p.Mirror != q.Mirror || a.Room != b.Room || d.Hull(p.Hull) is not { } h)
             return false;
         if (Math.Min(p.Copy, h.Copies - 1) != Math.Min(q.Copy, h.Copies - 1) || (p.Pair && h.Copies == 2) != (q.Pair && h.Copies == 2))
             return false;
@@ -108,6 +134,39 @@ public static partial class DesignScene
     /// out of their room's wall, or along that facing when they differ.
     /// </summary>
     private static WindowLay GroupLay(ShipDesign d, List<WinMember> g, Piece? p)
+    {
+        // The panel is laid once a build (and kept while its windows, the shapes and the plans stand: WindowGroups clears it), each
+        // member's share a copy of it with its own filter, the skin grid shared (Laid).
+        var key = string.Join(',', g.Select(m => m.P.Id + (m.Twin ? "~" : "")));
+        var lay = Ctx.WinLaid.TryGetValue(key, out var hit) ? hit : null;
+        if (lay is null)
+        {
+            if (Ctx.WinLaid.Count >= 64)
+                Ctx.WinLaid.Clear();
+            Ctx.WinLaid[key] = lay = GroupLayBase(d, g);
+        }
+        var me = p is null ? -1 : g.FindIndex(m => m.P == p && !m.Twin);
+        if (me < 0)
+            return lay;
+        var mids = lay.Mids;
+        var share = lay.Copy();
+        share.Mine = (u, v) =>
+        {
+            // Its share: the part of the panel nearer its own middle than any other member's.
+            var best = 0;
+            var bd = double.MaxValue;
+            for (var i = 0; i < mids.Length; i++)
+            {
+                var dd = (u - mids[i].U) * (u - mids[i].U) + (v - mids[i].V) * (v - mids[i].V);
+                if (dd < bd - 1e-9)
+                    (best, bd) = (i, dd);
+            }
+            return best == me;
+        };
+        return share;
+    }
+
+    private static WindowLay GroupLayBase(ShipDesign d, List<WinMember> g)
     {
         var lead = g[0].P;
         var h = d.Hull(lead.Hull)!;
@@ -194,30 +253,13 @@ public static partial class DesignScene
             Corners = Box(0), Opens = PieceWindow(d, Box(0), [-y[0], -y[1], -y[2]], true),
             Inner = Box(-(Math.Max(lead.Depth / Math.Max(0.05, lead.Size), 0.05) + 0.06)),
         };
-        var me = p is null ? -1 : g.FindIndex(m => m.P == p && !m.Twin);
-        if (me >= 0)
+        lay.Mids = [.. g.Select(m =>
         {
-            // Its share: the part of the panel nearer its own middle than any other member's.
-            var mids = g.Select(m =>
-            {
-                var e = new double[3];
-                for (var k = 0; k < 3; k++)
-                    e[k] = m.W.O[k] - o[k];
-                return (U: Dot3(e, x), V: Dot3(e, z));
-            }).ToArray();
-            lay.Mine = (u, v) =>
-            {
-                var best = 0;
-                var bd = double.MaxValue;
-                for (var i = 0; i < mids.Length; i++)
-                {
-                    var dd = (u - mids[i].U) * (u - mids[i].U) + (v - mids[i].V) * (v - mids[i].V);
-                    if (dd < bd - 1e-9)
-                        (best, bd) = (i, dd);
-                }
-                return best == me;
-            };
-        }
+            var e = new double[3];
+            for (var k = 0; k < 3; k++)
+                e[k] = m.W.O[k] - o[k];
+            return (Dot3(e, x), Dot3(e, z));
+        })];
         return lay;
     }
 
