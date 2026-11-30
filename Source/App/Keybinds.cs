@@ -96,6 +96,9 @@ public enum GameAction
     SeatThrusters, // ...and its thrusters (ConstructShutdown.ToggleThrusters) on I
     MagBoots, // binds version 35: Sandbox, magnet boots on or off (held to the deck you stand on under felt gravity: ShipGravity.Rider) on 7
     SeatLights, // binds version 37: at a design's helm, its room lights list (each room's switch on or off: UiRoomLights.cs) on K, which is the connection point outside a seat
+    SpiderSting, // binds version 38: wearing a Spider shell, its stingers' jab (its melee: Game.TryMelee) on V, which is Melee's: a Spider reads this one instead
+    SpiderCrawl, // ...crawl through a cut hole at its mouth (Game.SpiderCrawlPress) on F, which is Interact's: F still uses things when there is no hole
+    SpiderLevel, // ...keep the horizon level or let the view roll with the wall it walks on (Settings.SpiderLevel) on H, which is Stow's (a Spider has no backpack)
     COUNT,
 }
 
@@ -211,6 +214,7 @@ public static class Keybinds
         Sandbox,
         NotSandbox,
         Seat, // only in a construct's seat, in Sandbox: while one is held, whatever else is on its key is off (Resolve)
+        Spider, // only wearing a Spider shell, in Sandbox: a split of a general action (Melee, Interact) that a Spider reads in its place
     }
 
     public static BindContext Context(GameAction a) =>
@@ -223,6 +227,7 @@ public static class Keybinds
             // (Sandbox has no scoreboard at all; its inventory is GameAction.SandboxInventory, the Zombies parts inventory stays on its own key)
             GameAction.SeatRollLeft or GameAction.SeatRollRight or GameAction.SeatHook or GameAction.SeatEject or GameAction.SeatRadar or GameAction.SeatDampeners or GameAction.SeatMouseSteer or GameAction.SeatGear or GameAction.SeatReactor or GameAction.SeatThrusters or GameAction.SeatLights => BindContext.Seat,
             GameAction.SpectateNext or GameAction.SpectatePrev or GameAction.Scoreboard or GameAction.Inventory or GameAction.DropItem => BindContext.NotSandbox,
+            GameAction.SpiderSting or GameAction.SpiderCrawl or GameAction.SpiderLevel => BindContext.Spider,
             _ => BindContext.Any,
         };
 
@@ -240,6 +245,8 @@ public static class Keybinds
             return false; // (the selector's actions and the stations' switches share keys: the switches are off while the selector is out: Program.SandboxAids.cs)
         var x = Context(a);
         var y = Context(b);
+        if (x == BindContext.Spider || y == BindContext.Spider)
+            return x == y || LiveInSpider(x == BindContext.Spider ? b : a); // (a Spider's keys clash only with what a Spider itself reads: Melee and Interact are what they split from)
         if (x == BindContext.Seat || y == BindContext.Seat)
             return x == y || LiveInSeat(x == BindContext.Seat ? b : a); // (the roll keys take a key over in a seat, so they clash only with what a seat itself reads)
         return x == BindContext.Any || y == BindContext.Any || x == y;
@@ -250,6 +257,11 @@ public static class Keybinds
         a is GameAction.MoveForward or GameAction.MoveBack or GameAction.MoveLeft or GameAction.MoveRight or GameAction.Jump or GameAction.Sprint or GameAction.CrouchHold or GameAction.CrouchToggle
             or GameAction.Fire or GameAction.Aim or GameAction.Reload or GameAction.Interact;
 
+    /// <summary>The actions a Spider's wearer uses beside its own keys: a Spider key can't share a key with these.</summary>
+    private static bool LiveInSpider(GameAction a) =>
+        a is GameAction.MoveForward or GameAction.MoveBack or GameAction.MoveLeft or GameAction.MoveRight or GameAction.Jump or GameAction.Sprint or GameAction.CrouchHold or GameAction.CrouchToggle
+            or GameAction.Fire or GameAction.Aim or GameAction.ThirdPerson or GameAction.ThirdPersonSide or GameAction.CommandView or GameAction.ChatAll or GameAction.ChatTeam or GameAction.PushToTalk;
+
     /// <summary>Is <paramref name="a"/> live in a match that is (<paramref name="sandbox"/>) or isn't Sandbox, with the player in a seat or not?</summary>
     public static bool ActiveIn(GameAction a, bool sandbox, bool seated = false) =>
         Context(a) switch
@@ -257,6 +269,7 @@ public static class Keybinds
             BindContext.Sandbox => sandbox,
             BindContext.NotSandbox => !sandbox,
             BindContext.Seat => sandbox && seated,
+            BindContext.Spider => sandbox, // (read only while a Spider is worn: Program.MeleeInput, Program.Sandbox's crawl, SpiderLevelInput)
             _ => true,
         };
 
@@ -437,6 +450,9 @@ public static class Keybinds
         Key(GlfwKey.I), // Thrusters shut down or start, in the pilot's seat (I is the Zombies inventory, outside Sandbox)
         Key(GlfwKey.Number7), // Magnet boots on or off (Sandbox): binds version 35 (every letter is taken)
         Key(GlfwKey.K), // Room lights, at a design's helm: binds version 37 (shares the connection point's K, which a seat doesn't read)
+        Key(GlfwKey.V), // A Spider's sting: binds version 38 (shares Melee's V: a Spider reads this one)
+        Key(GlfwKey.F), // A Spider's crawl through a cut hole (shares Interact's F)
+        Key(GlfwKey.H), // A Spider's level horizon on or off (shares Stow's H, which a Spider has no use for)
     ];
 
     /// <summary>
@@ -479,8 +495,9 @@ public static class Keybinds
     /// 33: Spectate camera (creative Sandbox) on Insert added (same rule).
     /// 34: Reactor P and Thrusters I in the pilot's seat added (same rule; P shares Replace's and the selector's key, which a seat doesn't read).
     /// 35: Magnet boots on 7 added (same rule). 36: the tool wheel moved off the middle mouse button to Mouse 4, the back side button (Karl, 2026-11-27; a rebound wheel stays where it is).
+    /// 37: Room lights at a design's helm on K added (same rule). 38: the Spider shell's keys (sting V, crawl F, level horizon H) added, split from Melee and Interact (<see cref="Carries"/>).
     /// </summary>
-    public const int DefaultsVersion = 37;
+    public const int DefaultsVersion = 38;
 
     /// <summary>Default keys that changed, per binds version: (version that changed it, action, old default, new default).</summary>
     private static readonly (int Version, int Index, int Old, int New)[] Changes =
@@ -554,6 +571,9 @@ public static class Keybinds
         (35, (int)GameAction.MagBoots, Unbound, Key(GlfwKey.Number7)),
         (36, (int)GameAction.ToolWheel, Mouse(GlfwMouseButton.Middle), Mouse(Mouse4)), // (Karl, 2026-11-27: the wheel off the middle button)
         (37, (int)GameAction.SeatLights, Unbound, Key(GlfwKey.K)),
+        (38, (int)GameAction.SpiderSting, Unbound, Key(GlfwKey.V)),
+        (38, (int)GameAction.SpiderCrawl, Unbound, Key(GlfwKey.F)),
+        (38, (int)GameAction.SpiderLevel, Unbound, Key(GlfwKey.H)),
     ];
 
     /// <summary>
@@ -565,6 +585,8 @@ public static class Keybinds
     [
         (13, GameAction.Inventory, GameAction.SandboxInventory, Key(GlfwKey.I)),
         (16, GameAction.DropItem, GameAction.SandboxDrop, Key(GlfwKey.T)),
+        (38, GameAction.Melee, GameAction.SpiderSting, Key(GlfwKey.V)),
+        (38, GameAction.Interact, GameAction.SpiderCrawl, Key(GlfwKey.F)),
     ];
 
     /// <summary>
@@ -741,6 +763,9 @@ public static class Keybinds
             GameAction.SeatReactor => "Reactor shut down or start (in the pilot's seat: every power plant aboard; the batteries carry the circuit while it is down)",
             GameAction.SeatThrusters => "Thrusters shut down or start (in the pilot's seat: every thruster aboard; shut down, it falls or coasts)",
             GameAction.SeatLights => "Room lights (at a ship design's helm: the list of its rooms, each one's lights on or off)",
+            GameAction.SpiderSting => "Spider shell: sting (its stingers' jab)",
+            GameAction.SpiderCrawl => "Spider shell: crawl through a cut hole (else it uses things)",
+            GameAction.SpiderLevel => "Spider shell: keep the horizon level, or roll with the wall",
             GameAction.MagBoots => "Magnet boots on or off (Sandbox: hold you to the deck you stand on in a hard burn or weightless; no jumping, slower walking)",
             _ => a.ToString(),
         };

@@ -44,7 +44,7 @@ public static partial class ConstructRide
         _ => d.HasGlass && d.Material != "steel" ? 2 : 0,
     };
 
-    private static float GripOf(int cls) => cls switch { 1 => GripStone, 2 => GripFriction, _ => GripSteel };
+    public static float GripOf(int cls) => cls switch { 1 => GripStone, 2 => GripFriction, _ => GripSteel };
 
     private static float PaceOf(int cls) => cls switch { 1 => 0.7f, 2 => 0.6f, _ => 1f };
 
