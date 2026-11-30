@@ -3,8 +3,9 @@ using System.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// Zombie bodies block players (Zombies mode; docs/archive/ZOMBIES-MODE.md, "Zombie bodies"). Every zombie that isn't dead
-/// is an upright cylinder at its feet (<see cref="ZBlockRadius"/>, the standing height; a crawler is a low one,
+/// Zombie bodies block players wherever there are zombies (Zombies mode, docs/archive/ZOMBIES-MODE.md "Zombie bodies"; Sandbox's
+/// wilds and hordes too, Karl 2026-11-30: they walked into people on Tangle). Every zombie that isn't dead is an upright
+/// cylinder at its feet, upright along the local up (a planetoid's, <see cref="GravityFrames.Frame"/>; +Y on a flat map) (<see cref="ZBlockRadius"/>, the standing height; a crawler is a low one,
 /// <see cref="ZBlockCrawlHeight"/>). After each tick of a player's movement (server, the client's prediction and its replay:
 /// the same function on both) the player's body is pushed out of every cylinder it overlaps and the part of its velocity
 /// going into one is taken away, so a dense horde is a wall, a single zombie is slid round and a gap wider than a body lets
@@ -50,14 +51,10 @@ public sealed partial class Game
     /// <summary>Players pushed out of zombies and pushes refused by a wall (self-test, logs).</summary>
     public long ZBlockPushes, ZBlockWallRefused;
 
-    private static bool ZBlockActive => !GravityFrames.Curved;
-
     /// <summary>Rebuilds the zombie bodies from the horde: the server's positions, or (client) the newest one heard.</summary>
     private void ZBlockBuild(bool client)
     {
         var n = Horde.Count;
-        if (Mode != GameMode.Zombies || !ZBlockActive)
-            n = 0;
         if (n == 0 && _zBlockCount == 0 && _zBlockGrid.Count == 0)
             return; // (other modes: nothing to clear)
         if (_zBlockPos.Length < n)
@@ -86,8 +83,6 @@ public sealed partial class Game
     private void ZBlockGatherPlayers()
     {
         _zBlockPlayers = 0;
-        if (!ZBlockActive)
-            return;
         foreach (var p in Players.Values)
         {
             if (_zBlockPlayers == _zBlockPlayerPos.Length)
@@ -119,7 +114,7 @@ public sealed partial class Game
 
     private void ZBlockOutOfBodies(Player p, ref MoveState s)
     {
-        if (_zBlockGrid.Count == 0 || Mode != GameMode.Zombies || s.MantleTicks > 0 || IsDowned(p))
+        if (_zBlockGrid.Count == 0 || s.MantleTicks > 0 || IsDowned(p))
             return;
         var feet = s.Position;
         var h = World.HeightOf(s.Stance);
@@ -127,49 +122,46 @@ public sealed partial class Game
         var n = _zBlockGrid.Query(feet, World.PlayerRadius + ZBlockMaxRadius, near);
         if (n == 0)
             return;
+        GravityFrames.Frame(feet, out var right, out var up, out var north); // (the local ground plane: +Y up on a flat map)
         var push = Vector3.Zero;
         var vel = s.Velocity;
         for (var k = 0; k < n; k++)
         {
             var i = near[k];
-            var zp = _zBlockPos[i];
-            var top = zp.Y + _zBlockHeight[i];
-            if (feet.Y >= top - 0.05f || feet.Y + h <= zp.Y + 0.05f)
+            var off = feet - _zBlockPos[i];
+            var v = Vector3.Dot(off, up); // (their feet's height over the zombie's)
+            if (v >= _zBlockHeight[i] - 0.05f || v + h <= 0.05f)
                 continue; // over its head, or under it
             var contact = World.PlayerRadius + _zBlockRadius[i];
-            var dx = feet.X - zp.X;
-            var dz = feet.Z - zp.Z;
-            var d2 = dx * dx + dz * dz;
+            var flat = off - up * v;
+            var d2 = flat.LengthSquared();
             if (d2 >= contact * contact)
                 continue;
-            float nx, nz, d;
+            Vector3 nrm;
+            float d;
             if (d2 < 1e-6f)
             {
                 // Right on top of it: away along the way it was going (back), or a fixed way.
-                var vl = MathF.Sqrt(vel.X * vel.X + vel.Z * vel.Z);
-                (nx, nz) = vl > 1e-3f ? (-vel.X / vl, -vel.Z / vl) : (1f, 0f);
+                var vf = vel - up * Vector3.Dot(vel, up);
+                var vl = vf.Length();
+                nrm = vl > 1e-3f ? -vf / vl : right;
                 d = 0;
             }
             else
             {
                 d = MathF.Sqrt(d2);
-                nx = dx / d;
-                nz = dz / d;
+                nrm = flat / d;
             }
-            push.X += nx * (contact - d);
-            push.Z += nz * (contact - d);
+            push += nrm * (contact - d);
             if (d >= ZBlockDeep)
             {
                 // Held: no velocity into it (what is left slides along it).
-                var into = vel.X * nx + vel.Z * nz;
+                var into = Vector3.Dot(vel, nrm);
                 if (into < 0)
-                {
-                    vel.X -= nx * into;
-                    vel.Z -= nz * into;
-                }
+                    vel -= nrm * into;
             }
         }
-        var len = MathF.Sqrt(push.X * push.X + push.Z * push.Z);
+        var len = push.Length();
         if (len < 1e-5f)
         {
             s.Velocity = vel;
@@ -178,7 +170,7 @@ public sealed partial class Game
         if (len > ZBlockMaxPush)
             push *= ZBlockMaxPush / len;
         s.Velocity = vel;
-        if (ZBlockTryPush(ref s.Position, push, h))
+        if (ZBlockTryPush(ref s.Position, push, h, right, up, north))
         {
             ZBlockPushes++;
             NotePushed(p); // (the outside log's "pushed", ZombiesOutside.cs)
@@ -187,24 +179,26 @@ public sealed partial class Game
 
     /// <summary>
     /// Moves <paramref name="feet"/> by the flat <paramref name="push"/> unless that puts the body in the world: then one
-    /// axis of it, or nothing (a zombie never pushes anyone into a wall). True if it moved.
+    /// axis of the local frame's ground plane (<paramref name="right"/>, <paramref name="north"/>), or nothing (a zombie never
+    /// pushes anyone into a wall). True if it moved.
     /// </summary>
-    private bool ZBlockTryPush(ref Vector3 feet, Vector3 push, float h)
+    private bool ZBlockTryPush(ref Vector3 feet, Vector3 push, float h, Vector3 right, Vector3 up, Vector3 north)
     {
-        if (!ZBlockBodyBlocked(feet + push, h))
+        if (!ZBlockBodyBlocked(feet + push, h, up))
         {
             feet += push;
             return true;
         }
-        var ax = new Vector3(push.X, 0, 0);
-        var az = new Vector3(0, 0, push.Z);
-        var (first, second) = MathF.Abs(push.X) >= MathF.Abs(push.Z) ? (ax, az) : (az, ax);
-        if (first.LengthSquared() > 1e-10f && !ZBlockBodyBlocked(feet + first, h))
+        float px = Vector3.Dot(push, right), pz = Vector3.Dot(push, north);
+        var ax = right * px;
+        var az = north * pz;
+        var (first, second) = MathF.Abs(px) >= MathF.Abs(pz) ? (ax, az) : (az, ax);
+        if (first.LengthSquared() > 1e-10f && !ZBlockBodyBlocked(feet + first, h, up))
         {
             feet += first;
             return true;
         }
-        if (second.LengthSquared() > 1e-10f && !ZBlockBodyBlocked(feet + second, h))
+        if (second.LengthSquared() > 1e-10f && !ZBlockBodyBlocked(feet + second, h, up))
         {
             feet += second;
             return true;
@@ -213,8 +207,17 @@ public sealed partial class Game
         return false;
     }
 
-    private static bool ZBlockBodyBlocked(Vector3 feet, float h) =>
-        MoverPhysics.BlockedAll(feet + new Vector3(0, 0.03f, 0), MathF.Max(0.1f, h - 0.06f), double.NaN);
+    /// <summary>The same, in the local frame at <paramref name="feet"/> (the crowd surface's and the players' separation pushes).</summary>
+    private bool ZBlockTryPush(ref Vector3 feet, Vector3 push, float h)
+    {
+        GravityFrames.Frame(feet, out var right, out var up, out var north);
+        return ZBlockTryPush(ref feet, push, h, right, up, north);
+    }
+
+    private static bool ZBlockBodyBlocked(Vector3 feet, float h) => ZBlockBodyBlocked(feet, h, Vector3.UnitY);
+
+    private static bool ZBlockBodyBlocked(Vector3 feet, float h, Vector3 up) =>
+        MoverPhysics.BlockedAll(feet + up * 0.03f, MathF.Max(0.1f, h - 0.06f), double.NaN);
 
     /// <summary>Server, after a walking zombie's tick of movement: held off every standing player's body.</summary>
     private void ZBlockZombie(Zombie z)
@@ -224,40 +227,32 @@ public sealed partial class Game
         var feet = z.Sim.Position;
         var h = (z.Crawler ? ZBlockCrawlHeight : World.PlayerHeight) * z.Kind.Height;
         var contact = World.PlayerRadius + ZBlockRadius * z.Kind.Width; // (its type's width: ZombieTypes.cs)
+        GravityFrames.Frame(feet, out var right, out var up, out var north); // (the local ground plane: +Y up on a flat map)
         var push = Vector3.Zero;
         var vel = z.Sim.Velocity;
         for (var k = 0; k < _zBlockPlayers; k++)
         {
-            var pp = _zBlockPlayerPos[k];
-            if (feet.Y >= pp.Y + _zBlockPlayerHeight[k] - 0.05f || feet.Y + h <= pp.Y + 0.05f)
+            var off = feet - _zBlockPlayerPos[k];
+            var v = Vector3.Dot(off, up);
+            if (v >= _zBlockPlayerHeight[k] - 0.05f || v + h <= 0.05f)
                 continue;
-            var dx = feet.X - pp.X;
-            var dz = feet.Z - pp.Z;
-            var d2 = dx * dx + dz * dz;
+            var flat = off - up * v;
+            var d2 = flat.LengthSquared();
             if (d2 >= contact * contact || d2 < 1e-6f)
                 continue; // (right on top: the player's own push sorts it out)
             var d = MathF.Sqrt(d2);
-            var nx = dx / d;
-            var nz = dz / d;
-            push.X += nx * (contact - d);
-            push.Z += nz * (contact - d);
-            var into = vel.X * nx + vel.Z * nz;
+            var nrm = flat / d;
+            push += nrm * (contact - d);
+            var into = Vector3.Dot(vel, nrm);
             if (into < 0)
-            {
-                vel.X -= nx * into;
-                vel.Z -= nz * into;
-            }
+                vel -= nrm * into;
         }
-        if (push.X == 0 && push.Z == 0)
+        if (push == Vector3.Zero)
             return;
-        var len = MathF.Sqrt(push.X * push.X + push.Z * push.Z);
+        var len = push.Length();
         if (len > ZBlockMaxPush)
             push *= ZBlockMaxPush / len;
         z.Sim.Velocity = vel;
-        ZBlockTryPush(ref z.Sim.Position, push, h);
+        ZBlockTryPush(ref z.Sim.Position, push, h, right, up, north);
     }
-}
-
-public sealed partial class Game
-{
 }

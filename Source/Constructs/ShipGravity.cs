@@ -195,7 +195,9 @@ public static class ShipGravity
             }
             return -Vector3.Normalize(s.RideUpW) * G; // (the deck's 1 g)
         }
-        return s.Grounded ? WorldPull(s.Position) * FeltPerMover : Vector3.Zero; // (felt terms: 1.0 g on a flat map at the host's 100%)
+        // Standing, or hovering in noclip (creative flight is no fall: the readout says the place's gravity, Karl 2026-11-30 on
+        // Tangle), the world's pull in felt terms (1.0 g on a flat map at the host's 100%); falling or jumping, nothing.
+        return s.Grounded || s.Noclip ? WorldPull(s.Position) * FeltPerMover : Vector3.Zero;
     }
 
     /// <summary>A rider's step with the rule on: the pull along their down, the rest as a push, and how much they can still move.</summary>
