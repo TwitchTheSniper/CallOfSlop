@@ -221,6 +221,45 @@ public static class WeaponLook
     }
 
     /// <summary>
+    /// A muzzle brake (Neon's sheet 3, round after the look review): a machined collar clamping the barrel, a soot-dark round body
+    /// 1.3 r from <paramref name="z0"/> to the muzzle at <paramref name="z1"/> (sign the muzzle's way), steel baffle rings round it
+    /// with the dark body showing between them as the blast slots, and a dark bore ring on its face. <paramref name="r"/>: the barrel's outer radius.
+    /// </summary>
+    public static void MuzzleBrake(Part p, double x, double y, double r, double z0, double z1, int sign = -1, int ports = 2, string? side = null)
+    {
+        var len = Math.Abs(z1 - z0);
+        double Z(double t) => z0 + sign * len * t;
+        double[] C = [x, y, 0];
+        Cyl(p, 2, C, r * 1.15, Z(-0.04), Z(0.2), Machined, "steel", segments: 16, sign: sign, side: side); // (the collar, 4 % back over the barrel)
+        Cyl(p, 2, C, r * 1.3, Z(0.18), Z(1), Soot, "soot", inner: 0.5, segments: 16, sign: sign, side: side); // (the body, its bore open)
+        var rings = ports + 1;
+        for (var k = 0; k < rings; k++)
+        {
+            var t = 0.3 + k * 0.66 / Math.Max(1, rings - 1);
+            Cyl(p, 2, C, r * 1.4, Z(t - 0.04), Z(Math.Min(t + 0.04, 0.98)), Machined, "steel", segments: 16, sign: sign, side: side); // (a baffle ring: the dark gaps between are the slots)
+        }
+        Cyl(p, 2, C, r * 0.75, z1 - sign * 0.012, z1 + sign * 0.004, Soot, "soot", inner: 0.6, segments: 16, sign: sign, side: side); // (the bore ring on its face)
+    }
+
+    /// <summary>
+    /// A recoil buffer (Neon's sheet 4): one or two recuperator tubes along z at height <paramref name="y"/>, each with brass glands at its
+    /// ends, on a dark bracket under them, and a thin copper balance line between a pair. <paramref name="xs"/>: the tubes' x.
+    /// </summary>
+    public static void RecoilBuffer(Part p, double[] xs, double y, double r, double z0, double z1, double bracketY, string? side = null)
+    {
+        var (lo, hi) = (Math.Min(z0, z1), Math.Max(z0, z1));
+        Add(p, [xs.Min() - r * 0.8, bracketY, lo + 0.03], [xs.Max() + r * 0.8, y, hi - 0.03], Frame, "dirty steel", side: side); // (the bracket, under the tubes' middles)
+        foreach (var x in xs)
+        {
+            Cyl(p, 2, [x, y, 0], r, lo + 0.012, hi - 0.012, Machined, "steel", segments: 12, side: side);
+            Cyl(p, 2, [x, y, 0], r * 1.25, lo, lo + Math.Max(MinThick, 0.03), Bronze, "brass", segments: 12, side: side);
+            Cyl(p, 2, [x, y, 0], r * 1.25, hi - Math.Max(MinThick, 0.03), hi, Bronze, "brass", segments: 12, side: side);
+        }
+        if (xs.Length > 1)
+            Add(p, [xs.Min(), y + r * 0.9, (lo + hi) / 2 - 0.008], [xs.Max(), y + r * 0.9 + MinThick, (lo + hi) / 2 + 0.008], Copper, "copper", side: side); // (the balance line)
+    }
+
+    /// <summary>
     /// A status pip: a small glow lamp (at most 3.5 cm) sunk in a dark square bezel on a face, its middle <paramref name="faceCenter"/>
     /// on the face plane, facing along <paramref name="normalAxis"/>.
     /// </summary>
