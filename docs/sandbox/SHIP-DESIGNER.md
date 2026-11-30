@@ -167,6 +167,19 @@ Interior in Plan (Top or Cutaway), Show > Service network: the shell service net
 
 Interior in Plan, the Hull cabinets section: Add column, then a click in a room puts a 0.5 m column against its nearer wall, sized to the hull (standard depths, trim, cut to the hull); a picked column sets each tier's fill and front, its finish and filler. In play each tier is a working part (battery, fuel, oxygen, scrubber, stores) and a held Cabinet fill is fitted or swapped with F. See `CABINETS.md`.
 
+## Spider cuts in the skin (phase A3, 2026-11-30)
+
+A Spider's cutter (`Game/GameSpiderCutter.cs`; design in `four-concepts/sections/04-spider-cutter-holes-crawl.md`) cuts real holes in a
+design's elements. A cut element is a variant part, its key the element's with the holes after a `|` (`Design (#hash) id|hole;hole`, each
+hole a `HullHoles.Hole` tunnel, at most 4 an element and within `MaxRuntimeName`), made the first time its key is asked for
+(`DesignParts.Cuts.cs`): its look clipped out of the tunnel with a dark rim round the opening (never in another face's plane), its hulls
+clipped, its boxes split round the tunnel. Glass (it shatters), joints, working parts and ladders are refused. The element's id stays its
+name to the air (`ShipRooms`), the service network and the cabinets, so a cut skin is still its room's shell. The cut goes through every
+plate within 8 cm behind the face and on into a room's lining within 40 cm, and stops there; New Horizon's rooms stand about a metre in
+from its skin, so a Spider cuts the skin, crawls into the space between, and cuts the room's wall. Check: `--design-check NAME
+--spider-cut [--net]` (a room's wall cut, the hole's meshes and rays, its venting, a save, the crawl; `--net` the whole thing played on a
+host and a joined client).
+
 ## Checks in the view (usability step 7, 2026-11-30)
 
 The Checks list stays in the inspector, and the yard shows it too. Each thing a check names (a room, a passage, a riser, a body or a piece) gets a pin over it, amber for "look at" and red for "to fix", but only in the tab that fixes it: rooms, risers, passages and inside pieces in Interior, outside pieces in Exterior, bodies in Hull. A click on a pin picks the thing, as a click on its line does. The game finds a pin's spot from the bounds of what it drew for that thing (`UiShipDesignerPins.cs`, worked out again after each rebuild or change of tab, not each frame), and the page does the same from its meshes; a thing not drawn (another deck in Cutaway) gets no pin. "Pins in the view" under Checks turns them off. Each tab carries a badge with its count of problems, red when one is an error.

@@ -28,7 +28,7 @@ public static partial class DesignCheck
             run.Fail("no spot on its skin with a room behind it that a cut goes through");
             return;
         }
-        Console.WriteLine($"[cut] a cut at {at:0.00} (normal {n:0.00}) into {R.L.Rooms[room].Name} ({R.L.Rooms[room].Volume:0.0} m3): {layersText}");
+        Console.WriteLine($"[cut] a cut in a room's wall from the space inside the hull, at {at:0.00} (normal {n:0.00}) into {R.L.Rooms[room].Name} ({R.L.Rooms[room].Volume:0.0} m3): {layersText}");
         Span<ShellCutter.Layer> layers = stackalloc ShellCutter.Layer[8];
         var count = ShellCutter.Layers(c, at, n, up, layers, out var depth, out _);
         var slow = 0f;
@@ -88,6 +88,16 @@ public static partial class DesignCheck
                 Console.WriteLine($"[cut]   layer {i}: part {layers[i].Part} {(DesignParts.IsDesign(d) ? DesignParts.CutShown(d) : d.Name)}, {layers[i].Near - ShellCutter.Before:0.000}..{layers[i].Far - ShellCutter.Before:0.000} m, {layers[i].Rate:0} mm/s: {(cutOk ? "cut" : "NOT CUT")}");
                 if (!cutOk)
                     run.Fail($"layer {i} (part {layers[i].Part}) wasn't cut");
+            }
+            // A cut's cost warm (the first above paid the JIT): the same layer cut again beside the hole, three times.
+            {
+                var d0 = c.DefOf(layers[0].Part);
+                var tw = Stopwatch.GetTimestamp();
+                var tries = 0;
+                for (var j = 1; j <= 3; j++)
+                    if (DesignParts.IsDesign(d0) && DesignParts.WithCut(d0, ShellCutter.HoleIn(c, layers[0].Part, at + up * (0.5f * j), n, up, ShellCutter.Before + depth + 0.03f)) != null)
+                        tries++;
+                Console.WriteLine($"[cut] a cut variant made warm: {(tries > 0 ? Stopwatch.GetElapsedTime(tw).TotalMilliseconds / tries : 0):0.0} ms ({tries} made; ConstructBores.Step cuts one a fifth of a second within its 2 ms budget, the first always)");
             }
             // A ray down the hole's middle goes through; one beside it, past its edge, is stopped by the skin.
             var nW = Vector3.Normalize(Vector3.Transform(n, c.Rot));
@@ -154,8 +164,12 @@ public static partial class DesignCheck
                 ReadOnlySpan<Vector3> ways = roof ? [Vector3.UnitY] : [Vector3.UnitY, Vector3.UnitX, -Vector3.UnitX, Vector3.UnitZ, -Vector3.UnitZ];
                 foreach (var dir in ways)
                 {
-                    var from = mid + dir * size;
-                    if (!w.Raycast(c.ToWorld(from), -Vector3.Transform(dir, c.Rot), size * 2, out var hit, only: c) || hit.Body != c)
+                    // (the roof: from over the whole body; a room's wall: from half a metre off its box, in the space between the rooms and the hull)
+                    var half = (bmax - bmin) * 0.5f;
+                    var from = roof ? mid + dir * size : mid + dir * (MathF.Abs(Vector3.Dot(half, dir)) + 0.5f);
+                    if (!roof && R.L.CompAt(from) >= 0)
+                        continue;
+                    if (!w.Raycast(c.ToWorld(from), -Vector3.Transform(dir, c.Rot), roof ? size * 2 : 0.6f, out var hit, only: c) || hit.Body != c)
                         continue;
                     var hn = Vector3.Normalize(Vector3.Transform(hit.Normal, Quaternion.Conjugate(c.Rot)));
                     if (Vector3.Dot(hn, dir) < 0.95f)
@@ -163,7 +177,14 @@ public static partial class DesignCheck
                     var p = c.ToLocal(hit.Point);
                     var u = MathF.Abs(hn.Y) < 0.9f ? Vector3.Normalize(Vector3.UnitY - hn * hn.Y) : Vector3.Normalize(Vector3.UnitX - hn * hn.X);
                     var m = ShellCutter.Layers(c, p, hn, u, layers, out var depth, out var why);
-                    if (m == 0 || ShellCutter.Comps(c, p, hn, depth) is not { In: var ci, Out: < 0 } || ci != k)
+                    var (ci2, co2) = ShellCutter.Comps(c, p, hn, depth);
+                    if (Environment.GetEnvironmentVariable("CUT_TRACE") != null)
+                    {
+                        var dw = -Vector3.Transform(dir, c.Rot);
+                        var next = w.Raycast(hit.Point + dw * 0.02f, dw, 3f, out var h2, only: c) ? $"then part {h2.Part} {DesignParts.ShownName(c.DefOf(h2.Part))}{(c.DefOf(h2.Part).AirShell ? " (shell)" : "")} at {h2.Distance + 0.02f:0.00} m" : "then nothing";
+                        Console.WriteLine($"[cut]   try {R.L.Rooms[k].Name} from {dir}: part {hit.Part} {DesignParts.ShownName(c.DefOf(hit.Part))}, {m} layer(s) {depth:0.00} m, comps {ci2}/{co2} ({why}); {next}; room box {bmin:0.0}..{bmax:0.0}, hit {c.ToLocal(hit.Point):0.00}");
+                    }
+                    if (m == 0 || !roof && (co2 >= 0 || ci2 != k) || roof && depth > 0.15f)
                         continue;
                     (at, n, up, room) = (p, hn, u, k);
                     var text = "";
@@ -238,6 +259,13 @@ public static partial class DesignCheck
         a.SandboxSend(CActKind.Use, body: chair.Id, part: 0);
         for (var wait = 0; wait < 20 && !(sp.InShell && a.Local is { InShell: true }); wait++)
             Pump(server, a, 0.25);
+        if (run.Has("--punch") && sp.InShell && a.Local is { InShell: true } pm && Array.FindIndex(ShellFrames.Modules, m => m.Kind == ShellModuleKind.Punch) is var pi and >= 0)
+        {
+            // (--punch: the Punch Ram on its back in place of the laser, as a Shell Gantry fits it; set on both sides, this check's shortcut)
+            (sp.ShellMods[1], pm.ShellMods[1]) = ((byte)(pi + 1), (byte)(pi + 1));
+            ShellFrames.Refit(sp);
+            ShellFrames.Refit(pm);
+        }
         if (!sp.InShell || Game.CutterOf(sp) is not { } mod || a.Local is not { } me)
         {
             run.Fail($"--net: the client didn't wake in a Spider with a cutter (in shell {sp.InShell}, notice \"{a.SandboxNotice}\")");
@@ -249,15 +277,15 @@ public static partial class DesignCheck
             run.Fail("--net: no roof over a room to cut");
             return;
         }
-        // The Spider set down on the roof 0.41 m short of the spot, facing it (along the square's up).
-        var feet = at - up * ShellCutter.Ahead;
+        // The Spider set down on the roof 0.41 m short of the spot, facing it (along the square's up); the punch over it.
+        var feet = at - up * (mod.Kind == ShellModuleKind.Punch ? 0 : ShellCutter.Ahead);
         sp.Teleport(ship.ToWorld(feet + n * 0.15f));
         var fW = Vector3.Transform(up, ship.Rot);
         a.LookYaw = MathF.Atan2(fW.X, -fW.Z);
         a.LookPitch = -0.3f;
         Pump(server, a, 2.5, () => sp.Sim.RideBody == ship.Id && sp.Sim.Grounded && me.Sim.RideBody == ship.Id);
         Pump(server, a, 0.5);
-        Console.WriteLine($"[cut] --net: client {a.LocalId} in the Spider ({mod.Name}) on body {sp.Sim.RideBody} (the ship {ship.Id}) at {sp.Sim.RideLocal:0.00}, the spot {at:0.00} over {ship.RoomAir.L.Rooms[room].Name}: {layersText}");
+        Console.WriteLine($"[cut] --net: client {a.LocalId} in the Spider ({mod.Name}) on body {sp.Sim.RideBody} (the ship {ship.Id}) at {sp.Sim.RideLocal:0.00}, the spot {at:0.00} on the roof over {ship.RoomAir.L.Rooms[room].Name}: {layersText}");
         if (sp.Sim.RideBody != ship.Id)
         {
             run.Fail("--net: the Spider isn't on the ship's roof");
@@ -265,6 +293,9 @@ public static partial class DesignCheck
         }
         Game.SpiderCutPace = 20f;
         var cs = a.Constructs.Get(ship.Id);
+        Console.WriteLine($"[cut] --net: the client's hands: {a.SandboxHands.Hand(me.Id).Tool}; the trigger is the cutter's: {a.SpiderCutReady}");
+        if (!a.SpiderCutReady)
+            run.Fail("--net: the client's trigger isn't the cutter's");
         try
         {
             var t0 = clock.Elapsed.TotalSeconds;
@@ -272,7 +303,7 @@ public static partial class DesignCheck
             var lastShown = -1;
             Pump(server, a, 30, () =>
             {
-                a.SpiderCutTrigger(true);
+                a.UpdateTrigger(now, true, false); // (Fire held, as Program hands it to the game)
                 if (ship.SpiderCutCount > 0 && ship.SpiderCuts![0] is var hk && (int)(hk.Progress * 4) != lastShown)
                 {
                     lastShown = (int)(hk.Progress * 4);
@@ -281,7 +312,7 @@ public static partial class DesignCheck
                 }
                 return ship.SpiderCutCount > 0 && ship.SpiderCuts![0].Has(SpiderCut.Open) && cs is { SpiderCutCount: > 0 } && cs.SpiderCuts![0].Has(SpiderCut.Open);
             });
-            a.SpiderCutTrigger(false);
+            a.UpdateTrigger(now, false, false);
             Pump(server, a, 1.0);
             if (ship.SpiderCutCount == 0 || !ship.SpiderCuts![0].Has(SpiderCut.Open))
             {

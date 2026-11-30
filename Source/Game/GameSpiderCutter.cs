@@ -347,7 +347,7 @@ public sealed partial class Game
     /// <summary>Client (and the host's own player): Fire with a cutter on a Spider's back and the hands empty is the cut. True: the trigger is the cutter's.</summary>
     internal bool SpiderCutTrigger(bool held)
     {
-        var mine = Local is { Alive: true } me && CutterOf(me) != null && SandboxOn && SandboxHands.Hand(me.Id).Tool == ConstructTool.None && !SandboxHands.Hand(me.Id).Seated;
+        var mine = SpiderCutReady;
         held &= mine;
         if (held != _scHeld)
         {
@@ -356,6 +356,10 @@ public sealed partial class Game
         }
         return mine;
     }
+
+    /// <summary>Client: this PC's player is a Spider with a cutter on its back and its hands empty (no tool but its bare hands, nothing held, not seated): Fire cuts.</summary>
+    internal bool SpiderCutReady =>
+        SandboxOn && Local is { Alive: true } me && CutterOf(me) != null && SandboxHands.Hand(me.Id) is { Seated: false, Tool: ConstructTool.None or ConstructTool.Hands } h && h.Held == ConstructParts.None;
 
     /// <summary>Client: while the trigger holds the cutter, the drone stands still (its speed at the least the server takes).</summary>
     internal bool SpiderCutHolds => _scHeld;
@@ -400,8 +404,8 @@ public sealed partial class Game
             {
                 -1 => "CUT HOLE  -  F crawls in through it",
                 -2 => "CUT HOLE  -  F crawls out through it",
-                0 => punch ? "PUNCH RAM  -  hands empty, hold Fire: it punches a 0.3 m hole under you (stand still)"
-                    : "CUTTER LASER  -  hands empty, hold Fire: it cuts a 0.3 m hole 0.4 m ahead (stand still)",
+                0 => punch ? "PUNCH RAM  -  hold Fire with your hands empty: it punches a 0.3 m hole under you (stand still)"
+                    : "CUTTER LASER  -  hold Fire with your hands empty: it cuts a 0.3 m hole 0.4 m ahead (stand still)",
                 _ when k.Has(SpiderCut.Anchoring) => $"ANCHORING  {k.Anchor * 100:0}%  -  hold still",
                 _ when k.Has(SpiderCut.Paused) => $"CUTTER HOT  {k.Heat * 100 / 255}%  -  cooling, keep holding Fire",
                 _ when !punch && k.Pierce < 1 => $"PIERCING  {k.Progress * 100:0}%  heat {k.Heat * 100 / 255}%",
