@@ -311,7 +311,11 @@ public sealed partial class Ui : IDisposable
         if (ImGui.Begin("##ammo"u8, Overlay))
         {
             if (!arena)
+            {
+                var top = ImGui.GetCursorPosY();
                 DrawSandboxHeld(game, local, now); // what's held and its ammo, on one small line (UiSandboxHud.cs)
+                GlassBehindWindow(top); // (on glass, as the Vitals panel: white text on sky was unreadable)
+            }
             else
             {
                 ImGui.PushFont(default, 28);

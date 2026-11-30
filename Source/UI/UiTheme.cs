@@ -157,6 +157,29 @@ public sealed partial class Ui
         style.TabBarBorderSize = px;
     }
 
+    private static ImColor8 Col8(float4 c) => new((byte)(c.X * 255f + 0.5f), (byte)(c.Y * 255f + 0.5f), (byte)(c.Z * 255f + 0.5f), (byte)(c.W * 255f + 0.5f));
+
+    /// <summary>
+    /// A HUD glass plate (the Vitals panel's look): dark glass, a faint cyan edge and a cyan line along the top. Drawn on the
+    /// background draw list, so it sits under every ImGui window (an open panel covers it) and under the text drawn over it.
+    /// </summary>
+    internal static void GlassPlate(float2 min, float2 max, float s)
+    {
+        var dl = ImGui.GetBackgroundDrawList();
+        dl.AddRectFilled(min, max, Col8(ThGlass), 2f * s);
+        dl.AddRect(min, max, Col8(ThCyanDim with { W = 0.55f }), 2f * s, ImDrawFlags.None, MathF.Max(1f, MathF.Round(s)));
+        dl.AddRectFilled(min, new float2(max.X, min.Y + MathF.Max(2f, MathF.Round(2f * s))), Col8(ThCyan with { W = 0.85f }), 2f * s, ImDrawFlags.RoundCornersTop);
+    }
+
+    /// <summary>A glass plate behind the current window's content when it drew any (call before ImGui.End).</summary>
+    private void GlassBehindWindow(float startY)
+    {
+        if (ImGui.GetCursorPosY() <= startY + 1f)
+            return; // (nothing drawn: no empty plate)
+        var p = ImGui.GetWindowPos();
+        GlassPlate(p, p + ImGui.GetWindowSize(), _scale);
+    }
+
     /// <summary>A button in the theme's amber (the screen's main action), with dark text.</summary>
     internal static bool PrimaryButton(ImString label, float2 size = default)
     {

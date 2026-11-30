@@ -95,7 +95,11 @@ public sealed partial class Ui
             return;
 
         ImGui.SetNextWindowPos(new float2(pos.X + size.X / 2, pos.Y + 108 * _scale), ImGuiCond.Always, new float2(0.5f, 0));
-        ImGui.SetNextWindowBgAlpha(0.35f);
+        var glass = !game.Module.ArenaExtras; // (Sandbox: the HUD's glass; the archived modes keep their faint box)
+        if (glass)
+            ImGui.SetNextWindowBgAlpha(0f);
+        else
+            ImGui.SetNextWindowBgAlpha(0.35f);
         if (ImGui.Begin("##modehud"u8, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.AlwaysAutoResize
                                        | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav))
         {
@@ -114,6 +118,8 @@ public sealed partial class Ui
                 ImGui.SameLine();
                 ImGui.Text(arrowText ?? "");
             }
+            if (glass)
+                GlassBehindWindow(0f);
         }
         ImGui.End();
     }
