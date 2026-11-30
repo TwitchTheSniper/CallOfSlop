@@ -570,9 +570,9 @@ public sealed class ShipWorksParts : IPartGenerator
         var g1 = g0 + Math.Max(0.1, d * 0.18);
         var gTop = bed + (h - 0.08) * 0.8;
         var gx = w / 2 - 0.065;
-        WeaponLook.Add(p, P(-gx, bed - 0.004, g0), P(gx, gTop, g1), WeaponLook.Frame, "dirty steel", shape: Kw(("shape", "bevel"), ("radius", 0.015)));
+        WeaponLook.Add(p, P(-gx, bed - 0.004, g0), P(gx, gTop, g1), WeaponLook.ArmourTrim, "worn paint", paintable: true, shape: Kw(("shape", "bevel"), ("radius", 0.015)));
         var hx = w / 2 - 0.1;
-        WeaponLook.Add(p, P(-hx, bed + 0.03, g0 - 0.012), P(hx, gTop - 0.03, g0 + 0.004), WeaponLook.ArmourTrim, "worn paint", paintable: true); // (its hatch)
+        WeaponLook.Add(p, P(-hx, bed + 0.03, g0 - 0.012), P(hx, gTop - 0.03, g0 + 0.004), WeaponLook.Armour, "painted plating", paintable: true); // (its hatch)
         WeaponLook.StatusPip(p, P(hx - 0.045, gTop - 0.075, g0 - 0.012), 2, -1, WeaponLook.PipReady, 0.026);
         // The rammers: one per gun served, each a gunmetal housing out of the gearbox, a brass collar, a machined rod and head, and a
         // brass shell on a dark tray with brass lips, the tray on a pedestal (the top row of four on a cross beam between mid posts).
@@ -618,8 +618,12 @@ public sealed class ShipWorksParts : IPartGenerator
         WeaponLook.Cyl(p, 2, P(rx, ry, 0), rc, g1 - 0.01, zFront - 0.05, WeaponLook.Copper, "copper", segments: 10);
         WeaponLook.Cyl(p, 2, P(rx, ry, 0), rc * 0.55, zFront - 0.052, zFront - 0.01, WeaponLook.Machined, "steel", segments: 8);
         WeaponLook.Add(p, P(rx - 0.03, ry - 0.03, zFront - 0.015), P(rx + 0.03, y1 - 0.068, zFront + 0.015), WeaponLook.Frame, "dirty steel"); // (the yoke)
-        // The near side's panel between the posts (the far side is the open service bay).
-        WeaponLook.Add(p, P(-w / 2 + 0.004, bed + 0.004, zBack), P(-w / 2 + 0.02, y1 - 0.075, zFront), WeaponLook.Armour, "painted plating", paintable: true);
+        // The near side's panel between the posts, set in from the side, bolted, with a handle (the far side is the open service bay).
+        WeaponLook.Add(p, P(-w / 2 + 0.02, bed + 0.004, zBack), P(-w / 2 + 0.036, y1 - 0.075, zFront), WeaponLook.Armour, "painted plating", paintable: true);
+        foreach (var by in new[] { bed + 0.035, y1 - 0.11 })
+            WeaponLook.BoltRow(p, P(-w / 2 + 0.02, by, zBack + 0.06), P(-w / 2 + 0.02, by, zFront - 0.06), 0, -1, pitch: 0.2, height: 0.016); // (its bolts, inside the part's side)
+        var hy = (bed + y1 - 0.075) / 2;
+        WeaponLook.Add(p, P(-w / 2 + 0.006, hy - 0.08, zFront - 0.1), P(-w / 2 + 0.024, hy + 0.08, zFront - 0.076), WeaponLook.Machined, "steel"); // (its handle)
         Hidden(p, -w / 2, bed, -d, w / 2, y1, -0.02);
         Hidden(p, -0.2, -0.2, -0.02, 0.2, 0.2, 0); // (the face that meets the trunk)
         p.Sock("front", P(0, 0, 0), "+z");
