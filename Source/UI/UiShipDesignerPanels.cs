@@ -376,7 +376,7 @@ public sealed partial class Ui
                 Checkbox("Same in its mirrored partner##sdfillmir", _fillMirror, v => _fillMirror = v);
                 Hint("One room on this body's deck (a new deck if it has none), out to the skin and on into its nose and stern. The partner is the mirrored pair's other side, or a body placed opposite. The room kind is the one picked to draw.");
             }
-            H2("Rooms");
+            H2("Room interiors");
             if (ImGui.Button("Fill unset rooms##sdfill"u8))
             {
                 var a = Cmd(C("fillUnset"));
@@ -396,7 +396,7 @@ public sealed partial class Ui
                 Cmd(C("doorPlacement", ("manual", true)));
                 Toast("Only the doors you place are cut: a shared wall with none stays a wall. Undo takes it back.", true);
             }
-            Hint(ManualDoors ? "Place each door yourself: pick a room, Add a door, then click the room beside it. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a doorway, in the middle of the wall unless you place the door.");
+            Hint(ManualDoors ? "Place each door yourself in the Plan tab: pick a room, Add a door, then click the room beside it. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a doorway, in the middle of the wall unless you place the door.");
             H2("Decks");
             Hint("Orientation");
             if (OnButton("Along the length##sdor0", !Stacked) && Stacked)
@@ -462,7 +462,7 @@ public sealed partial class Ui
                 if (OnButton($"Link rooms: {k.ToLowerInvariant()}##sdlink{k}", _linking?.Kind == k))
                 {
                     _linking = _linking?.Kind == k ? null : new SdLink(k);
-                    _sdTip = _linking != null ? "Link rooms: click a room, then a room in the body at the other end of an arm." : SdTips[_sdMode];
+                    _sdTip = _linking != null ? "Link rooms: click a room, then a room in the body at the other end of an arm." : ModeTip;
                     Rebuild();
                 }
                 Row();
@@ -718,22 +718,18 @@ public sealed partial class Ui
                     Cmd(one ? C("points", ("hull", hid), ("i", _selStation), ("n", n)) : C("points", ("hull", hid), ("n", n)));
             ImGui.EndCombo();
         }
-        if (ImGui.Button("Copy body##sdcopyb"u8))
+        EndRow(); // (wrapped: four buttons ran off a narrow panel, Remove body cut)
+        if (WrapButton("Copy body##sdcopyb"))
             Cmd(C("copyHull", ("hull", hid)));
-        Row();
-        if (ImGui.Button("Copy settings##sdcopys"u8))
+        if (WrapButton("Copy settings##sdcopys"))
             _styleFrom = hid;
         if (ImGui.IsItemHovered())
             ImGuiSafe.SetTooltip("Remember this body's profile, cladding and paint, to paste onto another");
-        Row();
-        ImGui.BeginDisabled(_styleFrom == 0 || _styleFrom == hid);
-        if (ImGui.Button("Paste settings##sdpastes"u8))
+        if (WrapButton("Paste settings##sdpastes", false, _styleFrom == 0 || _styleFrom == hid))
             Cmd(C("pasteHullStyle", ("hull", hid), ("from", _styleFrom)));
-        ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGuiSafe.SetTooltip(_styleFrom == 0 ? "Copy another body's settings first" : "Take the copied body's settings; this body keeps its place");
-        Row();
-        if (ImGui.Button("Remove body##sddelb"u8))
+        if (WrapButton("Remove body##sddelb"))
         {
             Cmd(C("delHull", ("hull", hid)));
             Select(null, 0);
@@ -776,9 +772,17 @@ public sealed partial class Ui
                 var p1 = p0 + new float2(cell, cell);
                 ImDrawListExtensions.AddRectFilled(dl, in p0, in p1, name == pick ? Sd8(SdOn) : hot ? new ImColor8(40, 52, 60, 255) : new ImColor8(26, 34, 40, 255), 4, default);
                 ShapeIcon(dl, Arr(s, "p").Select(q => (q[0].GetDouble(), q[1].GetDouble())).ToList(), p0, cell * 0.8f, name == pick ? Hex8(0xffb02e) : Hex8(0x9fb3c0));
-                var label = name.Length > 12 ? name[..12] : name;
-                var lp = new float2(p0.X + 4, p1.Y - ImGui.GetTextLineHeight() - 2);
-                ImDrawListExtensions.AddText(dl, in lp, new ImColor8(160, 176, 186, 255), label);
+                // The name on one line, or two broken at a space when it is too wide (it was cut at 12 letters, so two read "New Horizon").
+                var lh = ImGui.GetTextLineHeight();
+                var lp = new float2(p0.X + 4, p1.Y - lh - 2);
+                if (ImGui.CalcTextSize(name).X > cell - 8 && name.LastIndexOf(' ') is var sp and > 0)
+                {
+                    var lp0 = new float2(lp.X, lp.Y - lh);
+                    ImDrawListExtensions.AddText(dl, in lp0, new ImColor8(160, 176, 186, 255), name[..sp]);
+                    ImDrawListExtensions.AddText(dl, in lp, new ImColor8(160, 176, 186, 255), name[(sp + 1)..]);
+                }
+                else
+                    ImDrawListExtensions.AddText(dl, in lp, new ImColor8(160, 176, 186, 255), name);
             }
         }
         ImGui.EndChild();
@@ -1688,7 +1692,7 @@ public sealed partial class Ui
                         Cmd(C("autoRoom", ("id", pid)));
                 }
             }
-            if (ImGui.Button("Take off##sdpcdel"u8))
+            if (ImGui.Button("Delete##sdpcdel"u8))
             {
                 Cmd(C("delPiece", ("id", pid)));
                 Select(null, 0);
@@ -1725,7 +1729,7 @@ public sealed partial class Ui
         var stacked = Stacked;
         if (Plan) // (the Plan tab: these first, then the room's own settings)
         {
-            H2(RoomName(r), $"deck {rd + 1}");
+            H2(RoomName(r), $"deck {rd + 1}, {Fmt(D(r, "area"))} m2");
             H3("Ladder or lift from this room");
             EndRow();
             foreach (var (k, dir, t) in new[] { ("Ladder", -1, "Ladder down"), ("Ladder", 1, "Ladder up"), ("Lift", -1, "Lift down"), ("Lift", 1, "Lift up") })
@@ -1746,7 +1750,7 @@ public sealed partial class Ui
                     var on = _doorFrom == rid && _doorKind == kd;
                     _doorFrom = on ? 0 : rid;
                     _doorKind = kd;
-                    _sdTip = _doorFrom != 0 ? $"Click the room the {kd.ToLowerInvariant()} from {RoomName(r)} looks into." : SdTips[_sdMode];
+                    _sdTip = _doorFrom != 0 ? $"Click the room the {kd.ToLowerInvariant()} from {RoomName(r)} looks into." : ModeTip;
                 }
                 Row();
             }
@@ -1754,7 +1758,8 @@ public sealed partial class Ui
             Hint("Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms. Windows between rooms: the Interior window piece, in the Plan view.");
             ImGui.Separator();
         }
-        H2(RoomName(r), $"deck {rd + 1}, {Fmt(D(r, "area"))} m2");
+        if (!Plan) // (Plan named it over its ladders and doors)
+            H2(RoomName(r), $"deck {rd + 1}, {Fmt(D(r, "area"))} m2");
         Checkbox("Out to the hull (its open sides follow the skin)##sdth", B(r, "toHull"), v => Cmd(C("setRoom", ("id", rid), ("toHull", v))));
         if (B(r, "toHull") && !stacked)
         {
@@ -1795,7 +1800,7 @@ public sealed partial class Ui
             _mergeFrom = _mergeFrom == rid ? 0 : rid;
             _mergeAcross = null;
             Rebuild();
-            _sdTip = _mergeFrom != 0 ? "Click the room to merge into this one (on this deck, or the deck above or below)." : SdTips[_sdMode];
+            _sdTip = _mergeFrom != 0 ? "Click the room to merge into this one (on this deck, or the deck above or below)." : ModeTip;
         }
         if (_mergeAcross is { } ma && ma.A == rid && ById(rooms, ma.B) is var o && Found(o))
         {

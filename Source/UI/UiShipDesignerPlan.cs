@@ -271,7 +271,7 @@ public sealed partial class Ui
                 Flush();
                 if (pd.Moved)
                     Take(_sd!.Scene());
-                _sdTip = SdTips[_sdMode];
+                _sdTip = ModeTip;
             }
         }
         if (_planTurn)
@@ -315,7 +315,7 @@ public sealed partial class Ui
         if (_planTilt == on)
             return;
         _planTilt = on;
-        _sdTip = SdTips[_sdMode];
+        _sdTip = ModeTip;
         PlanNearBoxes();
         FramePlan();
     }
@@ -620,9 +620,7 @@ public sealed partial class Ui
         Checkbox("Room names and sizes##sdplab", _planLabels, v => _planLabels = v);
         Checkbox("Hull##sdphull", _planHull, v => { _planHull = v; Rebuild(); });
         Checkbox("Person for scale##sdppers", _vPerson, v => { _vPerson = v; Rebuild(); });
-        if (ImGui.Button("Fit the deck##sdpfit"u8))
-            FramePlan();
-        ImGui.Separator();
+        ImGui.Separator(); // (Fit the deck is over the yard's corner: one button, not two)
         var shown = Has(S, "plan") ? Arr(Get(S, "plan"), "rooms").Select(x => x.GetInt32()).ToHashSet() : [];
         var mine = Arr(S, "rooms").Where(r => shown.Contains(I(r, "id"))).ToList();
         H2("Rooms on this deck", $"{mine.Count}");
@@ -641,7 +639,7 @@ public sealed partial class Ui
             if (OnButton($"{k}##sdplr{k}", on))
             {
                 _placingRiser = on ? null : (k, 1, 0);
-                _sdTip = _placingRiser != null ? $"Click this deck where the {k.ToLowerInvariant()} goes: it runs to the deck above." : SdTips[_sdMode];
+                _sdTip = _placingRiser != null ? $"Click this deck where the {k.ToLowerInvariant()} goes: it runs to the deck above." : ModeTip;
             }
             Row();
         }
