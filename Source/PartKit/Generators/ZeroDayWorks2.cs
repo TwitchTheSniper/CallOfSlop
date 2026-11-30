@@ -99,6 +99,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
             items.AddRange(DeepPads(items));
             items.AddRange(NarrowStrip(items));
             items.AddRange(CompactCellAdditions().Select(a => JsonDocument.Parse(a).RootElement.Clone())); // (the compact extruder cells: ZeroDayWorks2.CompactCells.cs)
+            items.AddRange(MissileWorksAdditions().Select(a => JsonDocument.Parse(a).RootElement.Clone())); // (the missile cell and the wide press cell: ZeroDayWorks2.MissileWorks.cs)
             s.Lay(items);
             s.LayLinks();
             s.StationConsoles();
@@ -567,7 +568,8 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
                 {
                     float tx = Num(it, "x"), tz = -Num(it, "z");
                     var cell = Round(new Vector2(tx, tz));
-                    if (MathF.Abs(tz - pz) < half && (tx - px) * toward > 0 && (st.X - tx) * toward > 0 && MathF.Abs(tx - px) < PressRow && !_intoPress.ContainsKey(cell) && !_layBy.Contains(cell))
+                    if (MathF.Abs(tz - pz) < half && (tx - px) * toward > 0 && (st.X - tx) * toward > 0 && MathF.Abs(tx - px) < PressRow && !_intoPress.ContainsKey(cell) && !_layBy.Contains(cell)
+                        && !MissileWorksTiles.Contains(cell)) // (the missile and wide press cells' runs roll north onto the pads: ZeroDayWorks2.MissileWorks.cs)
                         _towardStation[cell] = new Vector2(toward, 0);
                 }
                 // (the Pad Tiles the row ends on, by the station: turned so the pad's own z runs along the row, as a pad takes a part only
@@ -583,7 +585,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
                 {
                     float tx = Num(it, "x"), tz = -Num(it, "z");
                     var cell = Round(new Vector2(tx, tz));
-                    if (MathF.Abs(tz - pz) < half && MathF.Abs(tx - px) < half + 2.5f && !_intoPress.ContainsKey(cell) && !_layBy.Contains(cell))
+                    if (MathF.Abs(tz - pz) < half && MathF.Abs(tx - px) < half + 2.5f && !_intoPress.ContainsKey(cell) && !_layBy.Contains(cell) && !MissileWorksTiles.Contains(cell))
                         _towardStation[cell] = new Vector2(toward, 0);
                 }
             }
@@ -594,7 +596,8 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
                 _roverAt.Add(Round(new Vector2(Num(it, "x"), -Num(it, "z"))));
 
             // Every Line Console in the control row by the west gensets (ZeroDayWorks2.ControlRow.cs), in the order of where the layout puts it.
-            foreach (var it in items.Where(i => Str(i, "name") == "Line Console").OrderBy(i => Num(i, "x")).ThenBy(i => Num(i, "z")))
+            // (the missile cell's console last, after every console the row had before it: ZeroDayWorks2.MissileWorks.cs)
+            foreach (var it in items.Where(i => Str(i, "name") == "Line Console").OrderBy(i => Num(i, "x") == MisConsoleX && Num(i, "z") == MisConsoleZ ? 1 : 0).ThenBy(i => Num(i, "x")).ThenBy(i => Num(i, "z")))
                 _rowSlot[Key(it)] = _rowSlot.Count;
 
             // Pieces on the floor first (block parts, then the bigger ones), the lab machines, then what welds on them.
@@ -871,6 +874,10 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
                     _missed++;
                     break;
                 }
+                // (a die bank more than one block high: blocks stacked on each, the wide press cell's, ZeroDayWorks2.MissileWorks.cs)
+                var up = cell;
+                for (var h = 1; h < Int(it, "dieHigh") && up != null; h++)
+                    up = StackDie(up, c2);
                 RunOut(cell, c2, flow);
             }
             return core;
