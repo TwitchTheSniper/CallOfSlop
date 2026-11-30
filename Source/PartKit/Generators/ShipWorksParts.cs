@@ -511,29 +511,62 @@ public sealed class ShipWorksParts : IPartGenerator
     /// face along the ship's axis. Its base stands on the plug's middle like a Turret Ring's; under it two side rails hang back
     /// through the plug's hole to a breech block, and the gun goes on the block's "breech" socket by its back, its barrel up the
     /// gap between the rails and out past the plug's face. A works mount with no joint: the ship aims it.
+    /// The look (weapon looks step 6, Neon's sheet 8): the rails are I-beams with flanges, tied by cross yokes round the barrel and
+    /// bolted clamp plates, striped for alignment halfway down; recoil pods braced on the rails' outsides at the breech; a brass feed
+    /// throat under the block; and a blast collar with brass key lugs round the barrel on the plug's face, so it reads as a bow gun.
     /// </summary>
     private static Part Cradle()
     {
         var (d, g, t) = (CradleD, CradleGap / 2, CradleRail);
         var w = 0.3; // (the rails' depth, along z)
+        var o = g + t; // (the rails' outer faces)
         var p = new Part("Spinal Cradle", Small, Section, Desc($"A spinal gun's cradle: it stands on a Round Module Plug's middle and hangs {d:0.##} m back through its hole. Put a Cannon on its breech by the Cannon's back: the barrel runs out past the plug's face, along the ship's axis, and the ship aims it. Feed the gun through the plug's Ammo A."),
             role: "frame", tool: "welder", material: "steel", color: Steel, group: Group);
         foreach (var x in new[] { -1, 1 })
         {
-            Solid(p, x * g, -d, -w / 2, x * (g + t), -0.01, w / 2, Steel, "painted plating"); // (a side rail)
-            Look(p, x * (g + t), -d * 0.5 - 0.04, -w / 2 + 0.03, x * (g + t + 0.02), -d * 0.5 + 0.04, w / 2 - 0.03, Hazard, "hazard paint"); // (a band halfway down)
-            foreach (var y in new[] { -d + 0.3, -0.35 })
-                Look(p, x * (g + t), y - 0.05, -0.05, x * (g + t + 0.025), y + 0.05, 0.05, "#9a9c98", "steel"); // (its trunnion bolts)
+            Solid(p, x * g, -d, -w / 2, x * o, -0.01, w / 2, WeaponLook.Frame, "dirty steel"); // (a side rail: the I-beam's web)
+            foreach (var sz in new[] { -1, 1 })
+                WeaponLook.Add(p, P(x * (g + 0.003), -d + 0.004, sz * (w / 2 - 0.004)), P(x * (o + 0.03), -0.016, sz * (w / 2 + 0.016)), WeaponLook.Frame, "dirty steel"); // (its flanges)
+            WeaponLook.HazardStripes(p, P(Math.Min(x * o, x * (o + 0.016)), -d * 0.5 - 0.14, -w / 2 + 0.03), P(Math.Max(x * o, x * (o + 0.016)), -d * 0.5 + 0.14, w / 2 - 0.03), 1, 0.07); // (alignment stripes halfway down)
+            foreach (var y in new[] { -d + 0.55, -0.35 })
+            {
+                WeaponLook.Add(p, P(x * (o - 0.004), y - 0.08, -w / 2 + 0.025), P(x * (o + 0.02), y + 0.08, w / 2 - 0.025), WeaponLook.Machined, "steel"); // (a clamp plate...)
+                foreach (var bz in new[] { -1, 1 })
+                    foreach (var by in new[] { -1, 1 })
+                        WeaponLook.Cyl(p, 0, P(0, y + by * 0.05, bz * (w / 2 - 0.06)), 0.016, x * (o + 0.02), x * (o + 0.036), WeaponLook.Machined, "steel", segments: 8, sign: x); // (...and its bolts)
+            }
+            // A recoil pod outside the rail at the breech, on a bracket, brass glands at its ends.
+            var px = x * (o + 0.075);
+            WeaponLook.Add(p, P(x * (o - 0.006), -d + 0.06, -0.05), P(x * (o + 0.06), -d + 0.32, 0.05), WeaponLook.Frame, "dirty steel");
+            WeaponLook.Cyl(p, 1, P(px, 0, 0), 0.045, -d - 0.12, -d + 0.42, WeaponLook.Machined, "steel", segments: 12);
+            WeaponLook.Cyl(p, 1, P(px, 0, 0), 0.056, -d - 0.13, -d - 0.09, WeaponLook.Bronze, "brass", segments: 12);
+            WeaponLook.Cyl(p, 1, P(px, 0, 0), 0.056, -d + 0.39, -d + 0.43, WeaponLook.Bronze, "brass", segments: 12);
         }
-        Solid(p, -g - t, -d - 0.15, -w / 2 - 0.05, g + t, -d, w / 2 + 0.05, Dark, "dirty steel"); // (the breech block)
-        Look(p, -0.12, -d - 0.22, -0.12, 0.12, -d - 0.153, 0.12, Hazard, "worn paint"); // (the feed's mouth under it)
-        Solid(p, -g - t - 0.06, 0.003, -w / 2 - 0.04, -g + 0.02, 0.05, w / 2 + 0.04, Trim, "dirty steel"); // (the base's two feet on the plug's face, either side of the barrel)
-        Solid(p, g - 0.02, 0.003, -w / 2 - 0.04, g + t + 0.06, 0.05, w / 2 + 0.04, Trim, "dirty steel");
-        Hidden(p, -g - t - 0.06, 0, -w / 2 - 0.04, g + t + 0.06, 0.03, w / 2 + 0.04); // (the face that meets the plug, its base socket's: a middle box, which placing skips, so the gun's barrel passes up through it)
+        // Cross yokes round the barrel, outside the rails and clear of the gun's buffer (under the barrel's sleeve) and its body.
+        foreach (var y in new[] { -0.45, -0.2 })
+            foreach (var sz in new[] { -1, 1 })
+                WeaponLook.Add(p, P(-o - 0.01, y - 0.03, sz * (w / 2 + 0.02)), P(o + 0.01, y + 0.03, sz * (w / 2 + 0.056)), WeaponLook.Frame, "dirty steel");
+        Solid(p, -o, -d - 0.15, -w / 2 - 0.05, o, -d, w / 2 + 0.05, WeaponLook.Gunmetal, "steel"); // (the breech block)
+        WeaponLook.Add(p, P(-o + 0.02, -d - 0.154, -w / 2 - 0.03), P(o - 0.02, -d - 0.138, w / 2 + 0.03), WeaponLook.Frame, "dirty steel", shape: Kw(("shape", "bevel"), ("radius", 0.012))); // (its bolted cap)
+        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.13, -d - 0.22, -d - 0.152, WeaponLook.Bronze, "brass", inner: 0.6, segments: 16); // (the feed throat under it)
+        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.136, -d - 0.2, -d - 0.17, WeaponLook.Ordnance, "worn paint", segments: 16); // (its ordnance band)
+        Solid(p, -o - 0.06, 0.003, -w / 2 - 0.04, -g + 0.02, 0.05, w / 2 + 0.04, WeaponLook.Frame, "dirty steel"); // (the base's two feet on the plug's face, either side of the barrel)
+        Solid(p, g - 0.02, 0.003, -w / 2 - 0.04, o + 0.06, 0.05, w / 2 + 0.04, WeaponLook.Frame, "dirty steel");
+        foreach (var x in new[] { -1, 1 })
+            WeaponLook.BoltRow(p, P(x * (o + 0.03), 0.05, -w / 2), P(x * (o + 0.03), 0.05, w / 2), 1, 1, pitch: 0.15); // (the feet's bolts)
+        // The blast collar round the barrel on the plug's face, its four brass key lugs.
+        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.235, 0.035, 0.16, WeaponLook.Gunmetal, "steel", inner: 0.76, segments: 20);
+        WeaponLook.Cyl(p, 1, P(0, 0, 0), 0.215, 0.156, 0.185, WeaponLook.Soot, "soot", inner: 0.84, segments: 20); // (its scorched lip)
+        foreach (var a in new[] { 45.0, 135.0, 225.0, 315.0 })
+        {
+            var (cx, cz) = (Math.Cos(a * Math.PI / 180) * 0.21, Math.Sin(a * Math.PI / 180) * 0.21);
+            WeaponLook.Add(p, P(cx - 0.022, 0.03, cz - 0.022), P(cx + 0.022, 0.1, cz + 0.022), WeaponLook.Bronze, "brass"); // (a key lug, inside the collar's wall)
+        }
+        Hidden(p, -o - 0.06, 0, -w / 2 - 0.04, o + 0.06, 0.03, w / 2 + 0.04); // (the face that meets the plug, its base socket's: a middle box, which placing skips, so the gun's barrel passes up through it)
         p.Boxes[^1]!["middle"] = true;
         p.Sock("base", P(0, 0, 0), "-y");
         p.Sock("breech", P(0, -d, 0), "+y");
-        p.Set(("worksPiece", Kw(("kind", "mount"))));
+        p.Set(("worksPiece", Kw(("kind", "mount"))), ("collider", "boxes"));
         return p.Stats(220, 3000, 20);
     }
 
