@@ -65,7 +65,7 @@ public static partial class ConstructStation
     }
 
     /// <summary>How many of a kind station <paramref name="t"/>'s own pick pads hold (any build's: the next kit's pieces too).</summary>
-    private static int OnOwnPads(ConstructWorld world, Construct c, int t, ushort def)
+    internal static int OnOwnPads(ConstructWorld world, Construct c, int t, ushort def)
     {
         Span<ushort> pads = stackalloc ushort[MaxOwnPads];
         var n = 0;

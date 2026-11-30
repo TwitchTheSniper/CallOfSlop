@@ -139,6 +139,74 @@ public static class WorksPlanner
         return true;
     }
 
+    /// <summary>Kits after an oven's first unstarted one that <see cref="ReadyFirst"/> may bring forward.</summary>
+    public const int ReadyWindow = 4;
+
+    /// <summary>
+    /// Server, planned, after an oven's queue is sorted by need (ConstructBakeOven.ByNeed): of the first <see cref="ReadyWindow"/> orders
+    /// not yet under way (from <paramref name="from"/>), the first whose kit's own made parts (catalogue parts and pressed keys: a Press's
+    /// or an Assembler's, never an Extruder's or a Former's piece, never dress) all lie on its kit stations' pick pads goes first; when the
+    /// first is ready, or none is, the order stands. Works II, 2026-11-30: the big ovens' kit stations stood 900-1,200 s of 1,800 on a
+    /// Deck Hatch or Docking Hatch kit whose Bearings and Turret Rings queued at busy presses, while hull kits made of extrusions only
+    /// waited behind it, and the ovens baked nothing after 15-20 minutes. The skipped kit's parts are still ordered ahead
+    /// (ConstructStationAhead.cs), so it is ready in its turn. Allocates nothing.
+    /// </summary>
+    public static void ReadyFirst(ConstructWorld world, Construct c, int oven, OrderList q, int from, int n)
+    {
+        if (n - from < 2 || KitReady(world, c, oven, q.Items[from]))
+            return;
+        var end = Math.Min(n, from + ReadyWindow);
+        for (var k = from + 1; k < end; k++)
+        {
+            if (!KitReady(world, c, oven, q.Items[k]))
+                continue;
+            var o = q.Items[k];
+            for (var at = k; at > from; at--)
+                q.Items[at] = q.Items[at - 1];
+            q.Items[from] = o;
+            return;
+        }
+    }
+
+    // Are a kit order's made parts all on the pick pads of the oven's kit stations? (counted by kind; a kit has a few dozen steps)
+    private static bool KitReady(ConstructWorld world, Construct c, int oven, in WorkOrder o)
+    {
+        if (BakeKits.OvenDef(o) is not { } kd || BakeKits.PrintOfOrder(kd) is not { } bp)
+            return false;
+        var stations = KitStations(world, c, oven);
+        var steps = bp.Steps;
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var name = steps[i].Part;
+            var pressed = Pressed.IsName(name);
+            var d = ConstructParts.Find(name);
+            if (!pressed && (d == null || d.Id >= ConstructParts.All.Count || ConstructStation.IsLaid(d)))
+                continue; // (a piece, a formed panel, dress: made on the line or laid at the station)
+            if (d == null)
+                return false; // (a pressed key no press has made yet)
+            var first = true; // (count a kind once, at its first step)
+            var need = 0;
+            for (var k = 0; k < steps.Count && first; k++)
+                if (string.Equals(steps[k].Part, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (k < i)
+                        first = false;
+                    need++;
+                }
+            if (!first)
+                continue;
+            var have = 0;
+            foreach (var s in stations)
+                have += ConstructStation.OnOwnPads(world, c, s, (ushort)d.Id);
+            if (have < need)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>A queue order's identity for a before-and-after compare (its part, name and count).</summary>
+    public static int OrderSign(in WorkOrder o) => HashCode.Combine(o.Part, o.Name == null ? 0 : string.GetHashCode(o.Name), o.Count, o.Key);
+
     /// <summary>An oven's score for a kit order (lower first): its <see cref="OvenSeconds"/>, in quarter seconds, the bed's cells breaking a tie.</summary>
     public static int OvenScore(ConstructWorld world, Construct c, int oven)
     {
