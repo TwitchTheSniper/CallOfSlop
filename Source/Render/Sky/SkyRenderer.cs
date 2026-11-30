@@ -245,7 +245,7 @@ public static unsafe class SkyRenderer
             // Clouds: a cumulus layer and thin cirrus above it, on flat layers seen in perspective. Along the true way (dt),
             // not the dipped one: high over a planetoid the dip lifts nearly every ray above the horizon, and the layer
             // smeared over the whole view (Karl, 2026-11-04: "going into orbit warps the clouds"); up there they fade out.
-            if (uCloud.y > 0.0 && dt.y > 0.0)
+            if ((uCloud.y > 0.0 || uCloud.w > 0.0) && dt.y > 0.0)
             {
                 vec3 d = dt;
                 float fade = smoothstep(0.0, 0.16, d.y);
@@ -424,7 +424,7 @@ public static unsafe class SkyRenderer
         var cover = s.CloudCoverage + (1f - s.CloudCoverage) * WeatherCover; // (a storm overhead closes the sky in: RainStorm)
         var shade = s.CloudShade * (1f - 0.55f * WeatherCover) + WeatherFlash;
         var cloudCol = s.CloudColor * (1f - 0.35f * WeatherCover) + WeatherFlash;
-        Native.glUniform4f(Locs[l + UCloud], CoverageThreshold(cover), cover > 0 ? MathF.Min(s.CloudDensity * (1f + WeatherCover), 1.5f) * clouds : 0f, uvScale, Math.Clamp(cover * 1.2f, 0f, 0.3f) * clouds);
+        Native.glUniform4f(Locs[l + UCloud], CoverageThreshold(cover), cover > 0 && !CloudVolume.Active ? MathF.Min(s.CloudDensity * (1f + WeatherCover), 1.5f) * clouds : 0f, uvScale, Math.Clamp(cover * 1.2f, 0f, 0.3f) * clouds);
         Native.glUniform3f(Locs[l + UCloudCol], cloudCol.X, cloudCol.Y, cloudCol.Z);
         Native.glUniform3f(Locs[l + UCloudShade], shade.X, shade.Y, shade.Z);
         var weather = Weather.Sky(out var wxPrev, out var wxCur, out var wxBlend, out var wxInvSize, out var wxDrift) && variant == 0 && map.Weather != null;

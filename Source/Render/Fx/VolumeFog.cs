@@ -37,6 +37,9 @@ public static unsafe class VolumeFog
     /// <summary>The weather's scale on the planet's fog this frame (density, height): ground mist and rain (<see cref="RainStorm.FogScale"/>), 1 and 1 otherwise.</summary>
     public static (float Density, float Height) Weather = (1f, 1f);
 
+    /// <summary>The weather's scale on the light the fog scatters (1 clear; under a storm's cloud the fog is as dark as the ground it lies on, not lit like open sky: RainStorm.Gloom).</summary>
+    public static float WeatherLight = 1f;
+
     /// <summary>True when the last frame drew fog (F9, checks).</summary>
     public static bool LastDrawn { get; private set; }
 
@@ -63,7 +66,7 @@ public static unsafe class VolumeFog
         uniform vec4 uPlanet;      // xyz: the planet's centre less the origin; w: its ground radius (Planetoid.Ground)
         uniform vec4 uFogA;        // x: density at the ground (1/m); y: scale height (m); z: the march's reach (m); w: time (s)
         uniform vec4 uFogB;        // rgb: the fog's tint (what it scatters); w: forward scattering g
-        uniform vec4 uFogC;        // x: lamp scatter gain; y: sun gain; z: ambient gain
+        uniform vec4 uFogC;        // x: lamp scatter gain; y: sun gain; z: ambient gain; w: the weather's scale on sun and sky light
         const int Steps = 28;
         const int LampMost = 24;
 
@@ -155,6 +158,7 @@ public static unsafe class VolumeFog
                 float day = smoothstep(-0.15, 0.1, dot(uSunDir, up));
                 vec3 light = uAmbSky * (uFogC.z * mix(0.06, 1.0, day));
                 light += uSunColor * (uFogC.y * sunPhase * day * SunShadow(p, vec3(0.0)));
+                light *= uFogC.w;
                 int cl;
                 int nl = min(LitList(p, nd5, cl), LampMost);
                 vec3 lamps = vec3(0.0);
@@ -234,7 +238,7 @@ public static unsafe class VolumeFog
         Native.glUniform4f(_lPlanet, centre.X, centre.Y, centre.Z, pl.Ground);
         Native.glUniform4f(_lA, air.FogDensity * Weather.Density, air.FogHeight * Weather.Height, MaxDistance, (float)(now % 100000.0));
         Native.glUniform4f(_lB, air.FogTint.X, air.FogTint.Y, air.FogTint.Z, 0.55f);
-        Native.glUniform4f(_lC, LampGain, SunGain, AmbientGain, 0f);
+        Native.glUniform4f(_lC, LampGain, SunGain, AmbientGain, WeatherLight);
         Native.glActiveTexture(GL_TEXTURE0 + UnitDepth);
         Native.glBindTexture(GL_TEXTURE_2D, depth);
         Native.glDrawArrays(GL_TRIANGLES, 0, 3);

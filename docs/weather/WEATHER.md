@@ -171,3 +171,18 @@ equator (`--at 16036,0,0`) has dry mornings and stormy afternoons. In a window r
 that strong over the camera and prints what the weather is doing; `rain off` gives it back to the clock.
 
 Not yet: puddles and wet ground, splashes, drips under the canopy, rain on a ship's windows, wind pushing things.
+
+## Volumetric clouds (2026-11-30)
+
+Over a planetoid with a procedural sky, at Sky quality High, the sky's flat cumulus layer is replaced by real cloud
+(`Source/Render/Sky/CloudVolume.cs`, noise from `CloudNoise.cs`, both cut down from the planet engine's CloudDraw and
+CloudNoise). A shell round the planetoid from the sky's `clouds.altitude` to about 2.6 km over it is ray-marched at half
+the window's size after the opaque world and laid over it under the volumetric fog. Cover is the sky's
+`clouds.coverage` broken up by a slow 72 km field; a planetoid with a "rain" section adds the storm cells: a shower is a
+heaped cumulus over its rain, a thunderstorm a tower to about 9.5 km with an anvil. Light: the sun through a four-step
+march towards it (HG-Draine phase with multiple-scattering octaves: silver linings and bright sides), the sky's
+`clouds.color` on the tops and `clouds.shade` under the base as bright as the day's ambient, a lightning flash, and the
+distance haze into the sky gradient. The pattern turns round the planetoid's axis at the wind (the rain's when there is
+one) on the space clock, so every player sees the same clouds; nothing is sent. The thin cirrus stays in the sky shader.
+`--no-volume-clouds` draws the old flat layer. Not yet: a temporal resolve (each frame's march is a little grainy at
+the cloud edges), flat maps, and clouds lit by a planet's moon at night.

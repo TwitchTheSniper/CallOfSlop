@@ -517,6 +517,8 @@ public static unsafe partial class Program
             LampShadows.ForcedOff = true; // lamps shine through walls whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-lamp-beams", StringComparison.OrdinalIgnoreCase)))
             LampBeams.ForcedOff = true; // no cones of light in the air under spot lamps whatever the Video setting (a before picture)
+        if (args.Any(a => a.Equals("--no-volume-clouds", StringComparison.OrdinalIgnoreCase)))
+            CloudVolume.ForcedOff = true; // the sky's old flat cloud layer whatever the Sky quality (a before picture)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
             VolumeFog.ForcedOff = true; // no volumetric fog over planetoids whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-contact", StringComparison.OrdinalIgnoreCase)))
@@ -1346,6 +1348,8 @@ public static unsafe partial class Program
         Perf.Gpu?.Mark(PerfGpuPass.Probe);
         if (!CameraFeeds.InPass)
             WeatherFrame(Glfw.Time, Gfx.CameraPosition); // maps with weather: its time, and the sky's clouds from it (Program.Weather.cs)
+        CloudVolume.Clock = _session is { Space: { } cloudSpace } && cloudSpace.IsFor(map) && spaceT.Ns > 0 ? spaceT.Seconds : Glfw.Time; // (the clouds drift on the space clock: everyone sees the same)
+        CloudVolume.Plan(map, CameraFeeds.InPass ? SkyQuality.Low : _settings.SkyQuality); // volumetric cumulus this frame? The sky leaves its flat ones out then (Sky/CloudVolume.cs)
         using (Perf.Pass(PerfArea.Sky, PerfGpuPass.Sky))
             SkyRenderer.Draw(Gfx, map, _settings.SkyQuality, Glfw.Time); // last opaque pass: only where nothing was drawn (Source/Render/Sky)
         SnowRenderer.DrawVeil(Gfx); // a cold storm's whiteout over the sky (nothing without one; Source/Render/SnowRenderer.cs)
@@ -2376,6 +2380,7 @@ public static unsafe partial class Program
         pass = Perf.Pass(PerfArea.PostFx, PerfGpuPass.Occlusion);
         PostFx.ApplyAo(Gfx, fb.X, fb.Y, Gfx.Proj); // (the projection as the GPU took it: reversed depth reads back by it; High: over the opaque world, under the effects)
         PostFx.ApplyContact(Gfx, fb.X, fb.Y, Gfx.Proj); // (the shadows under bodies near the ground: PostFx.Contact.cs)
+        CloudVolume.Apply(Gfx, fb.X, fb.Y); // (volumetric cumulus over the opaque world, under the near fog: Sky/CloudVolume.cs)
         VolumeFog.Apply(Gfx, fb.X, fb.Y, now); // (a planet's lit fog over the opaque world, under the blended effects: Fx/VolumeFog.cs)
         pass.Dispose();
 

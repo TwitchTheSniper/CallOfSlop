@@ -37,6 +37,7 @@ public static unsafe partial class Program
         var (c, start, end) = RainStorm.Fog(map.Sky, map.FogStart, map.FogEnd);
         Gfx.SetFog(c, start, end);
         VolumeFog.Weather = RainStorm.FogScale();
+        VolumeFog.WeatherLight = MathF.Round((1f - 0.72f * RainStorm.Gloom) * 64f) / 64f; // (the storm darkens the ground; its fog with it, or it stacks into a bright band at the horizon)
         SkyRenderer.WeatherCover = MathF.Round(RainStorm.Cover * 40f) / 40f;
         SkyRenderer.WeatherFlash = new Vector3(0.6f, 0.65f, 0.85f) * MathF.Min(RainStorm.FlashSky * 0.8f, 1.2f);
         var audio = _game.Audio;
@@ -51,6 +52,7 @@ public static unsafe partial class Program
         _rainSeen = -1;
         RainStorm.Reset();
         VolumeFog.Weather = (1f, 1f);
+        VolumeFog.WeatherLight = 1f;
         SkyRenderer.WeatherCover = 0f;
         SkyRenderer.WeatherFlash = Vector3.Zero;
         _session?.Audio.RainStop();
