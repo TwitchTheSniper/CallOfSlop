@@ -92,6 +92,10 @@ public sealed class ShipWorks
     public float ReheatBoost = 0.25f, ReheatSeconds = 20f, ReheatRecover = 40f; // a Reheat Ring: its push share more (at twice the burn), how long it boosts, how long it takes to recover from spent (Sean 2026-11-24 doc)
     public int TrainPieces = 16; // the most pieces an engine train holds (its walk and its looks stay bounded)
     public float InjectorBuffer = 10f; // s of full burn a Fuel Injector holds: a bell whose pipe is cut runs this long, then stops (Sean, 2026-11-24, a first figure)
+    // A turret's ready magazine (weapon assemblies, Sean 2026-11-29): an Ammo Container bolted to a fed Turret Ring's trunk or its works
+    // holds the guns' burst; the ring's own hoist refills it from the feed at this many rounds a second for each metre across the ring,
+    // its Autoloaders' share of the guns times ReadyLoader more (ConstructWeapons.Autoload).
+    public float ReadyHoist = 8f, ReadyLoader = 2.5f;
     public string Problem = "";
 
     /// <summary>Per drive type, the thrust (N) from which each kind is needed, in order: torch, then rocket and ion.</summary>
@@ -127,7 +131,7 @@ public sealed class ShipWorks
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var f) || f.GetString() != Format)
                 throw new FormatException($"\"format\" must be \"{Format}\"");
             foreach (var p in root.EnumerateObject())
-                if (p.Name is not ("format" or "jetMost" or "bareShare" or "jetBurn" or "mendMaterial" or "mendPerTonne" or "loaderReload" or "hoistSeconds" or "hoistMass" or "injectorBuffer" or "fuelBuffer" or "jacketSaving" or "trainPieces" or "lightSeconds" or "reheatBoost" or "reheatSeconds" or "reheatRecover" or "collarArmour" or "drives"))
+                if (p.Name is not ("format" or "jetMost" or "bareShare" or "jetBurn" or "mendMaterial" or "mendPerTonne" or "loaderReload" or "hoistSeconds" or "hoistMass" or "injectorBuffer" or "fuelBuffer" or "jacketSaving" or "trainPieces" or "lightSeconds" or "reheatBoost" or "reheatSeconds" or "reheatRecover" or "collarArmour" or "drives" or "readyHoist" or "readyLoader"))
                     throw new FormatException($"unknown key \"{p.Name}\"");
             t.JetMost = Num(root, "jetMost", 1, 1e9f);
             t.BareShare = Num(root, "bareShare", 0, 1);
@@ -137,6 +141,10 @@ public sealed class ShipWorks
                 throw new FormatException($"\"mendMaterial\": no material named \"{t.MendMaterial}\" in Recycling.json");
             t.MendPerTonne = Num(root, "mendPerTonne", 0, 1000);
             t.LoaderReload = Num(root, "loaderReload", 0.05f, 1);
+            if (root.TryGetProperty("readyHoist", out _))
+                t.ReadyHoist = Num(root, "readyHoist", 0.01f, 1000);
+            if (root.TryGetProperty("readyLoader", out _))
+                t.ReadyLoader = Num(root, "readyLoader", 1, 20);
             t.HoistSeconds = Num(root, "hoistSeconds", 0.5f, 120);
             t.HoistMass = Num(root, "hoistMass", 1, 100_000);
             if (root.TryGetProperty("injectorBuffer", out _))
@@ -1254,6 +1262,9 @@ public static class ConstructWorks
         var on = guns == 0 ? "" : guns == 1 ? "1 gun on it" : $"{guns} guns on it";
         var load = loaded <= 0 ? "" : loaded >= 0.999f ? "autoloaded" : $"autoloaded {loaded * 100:0}%";
         var feed = ConstructAmmo.RingFeed(c, ring);
+        var ready = feed >= 0 ? ConstructWeapons.ReadyUnits(c, ring, AsmOfPiece(c, ring)) * ConstructAmmo.RoundsPerUnit : 0;
+        if (ready > 0)
+            load = SandboxKeys.Join($"ready magazine {ready} rounds", load); // (weapon assemblies: the guns' burst, ConstructWeapons.Autoload)
         var problem = feed < 0 ? "no ammo feed into its Ammo in" : null;
         return SandboxKeys.Line(d.Name, SandboxKeys.Join(on, feed >= 0 ? "fed" : "", load, wrecked), problem, action);
     }
