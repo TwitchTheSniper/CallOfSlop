@@ -24,6 +24,7 @@ public static partial class BakeKits
         public Piece[] Pieces = [];
         public Vector3 Origin, Size;
         public int Oven;
+        public bool AnyOven; // (a sliced skin dressed: no split kit waits on it, so any oven whose line forms its skin may bake it)
         public ConstructPartDef? Of; // (the first part whose split holds it)
         internal ConstructBuild.Blueprint? Print;
         internal bool Printed;
@@ -91,7 +92,21 @@ public static partial class BakeKits
     public const string PlatePrefix = Extrusion.Prefix + "plate ";
 
     /// <summary>Is this design a ship slicer deck piece's: two or more plates, each a Laser Cutter's cut plate or a plain extruded plate (a middle piece of a deck has no hull end to cut)?</summary>
-    public static bool IsSlicedDesign(BakedParts.Design design)
+    public static bool IsSlicedDesign(BakedParts.Design design) => IsDeckDesign(design) || IsDressedSkinDesign(design);
+
+    /// <summary>Is this design a sliced skin piece dressed (GameSandboxSliceDecks.cs, Dressed): one plain hull skin and its dress subparts only?</summary>
+    public static bool IsDressedSkinDesign(BakedParts.Design design)
+    {
+        var skins = 0;
+        foreach (var sb in design.Subs)
+            if (HullLoft.IsPlainSectionName(sb.Name))
+                skins++;
+            else if (!HullLoft.IsDressName(sb.Name))
+                return false;
+        return skins == 1 && design.Subs.Length >= 2;
+    }
+
+    private static bool IsDeckDesign(BakedParts.Design design)
     {
         foreach (var sb in design.Subs)
             if (!(sb.Name.StartsWith(HullLoft.CutPlatePrefix, StringComparison.Ordinal) && HullLoft.IsCutName(sb.Name))
@@ -127,8 +142,8 @@ public static partial class BakeKits
         }
         var (lo, hi) = Bounds(pieces, 0, pieces.Length, null);
         var size = hi - lo;
-        var sub = new SubKit { Key = key, Hash = design.Hash, Text = design.Text, Pieces = pieces, Origin = origin, Size = size, Oven = MakerRoutes.HearthFor(size) };
-        Console.WriteLine(FormattableString.Invariant($"[bake kits] {key}: a sliced deck piece of {pieces.Length} strips, {size.X:0.#} x {size.Y:0.##} x {size.Z:0.#} m, for the {MakerRoutes.OvenName(sub.Oven)}"));
+        var sub = new SubKit { Key = key, Hash = design.Hash, Text = design.Text, Pieces = pieces, Origin = origin, Size = size, Oven = MakerRoutes.HearthFor(size), AnyOven = IsDressedSkinDesign(design) };
+        Console.WriteLine(FormattableString.Invariant($"[bake kits] {key}: a sliced {(IsDeckDesign(design) ? "deck" : "dressed skin")} piece of {pieces.Length} parts, {size.X:0.#} x {size.Y:0.##} x {size.Z:0.#} m, for the {MakerRoutes.OvenName(sub.Oven)}"));
         return sub;
     }
 
