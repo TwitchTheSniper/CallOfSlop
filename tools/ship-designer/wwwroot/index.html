@@ -119,10 +119,19 @@ button.reset { padding: 1px 6px; font-size: 12px; }
 svg.prof { width: 100%; height: auto; background: var(--yard); border-radius: 4px; touch-action: none; }
 svg.prof .pt { cursor: grab; }
 .row input[type=number] { width: 74px; }
-.gal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-height: 300px; overflow-y: auto; padding-right: 2px; }
-.gal button { display: grid; gap: 2px; justify-items: center; padding: 4px 2px; font-size: 11px; line-height: 1.2; color: var(--ink); }
-.gal button svg { width: 100%; max-width: 64px; height: auto; color: var(--accent); }
-.gal button.on { background: var(--chip); color: var(--ink); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+/* The section shapes as a drop-down (Karl, 2026-11-30: the gallery took half the panel); the game's Gallery is the same. */
+.shapepick { position: relative; }
+.shapepick > button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 3px 8px 3px 4px; }
+.shapepick > button::after { content: "v"; margin-left: auto; color: var(--ink2); font-size: 11px; }
+.shapepick svg { width: 36px; height: 36px; flex: none; color: var(--accent); }
+.shapemenu { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 60; max-height: 340px; overflow-y: auto; display: grid; gap: 2px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.28); }
+.shapemenu[hidden] { display: none; }
+.shapemenu button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 2px 6px 2px 2px; border-color: transparent; background: none; color: var(--ink); }
+.shapemenu button svg { color: var(--ink2); }
+.shapemenu button:hover, .shapemenu button:focus-visible { border-color: var(--accent); }
+.shapemenu button.on { background: var(--chip); border-color: var(--accent); }
+.shapemenu button.on svg { color: var(--accent); }
 dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; width: min(720px, 94vw); }
 dialog::backdrop { background: rgba(0,0,0,.45); }
 /* The command palette and the key sheet (usability step 8). */
@@ -1719,14 +1728,24 @@ function shapeIcon(p) {
 // on one already there, or a new body set out at a distance); the design lofts the connection between. Every change places it again.
 let conn = null;
 const cOpt = { section: "Round", w: 1.2, h: 1.6, wb: 1.2, hb: 1.6, twist: 0, rotA: 0, rotB: 0, sweepUp: 0, sweepFore: 0, bias: 0, segments: 6, mirror: false, flare: 1.6, buttress: 0.8, follow: false, squareHole: false, openA: 0.9, openB: 0.9, leaveA: 0, leaveB: 0, leaveForeA: 0, leaveForeB: 0, tanA: 0.9, tanB: 0.9, body: { section: "Barrel", w: 3, h: 3, len: 12, segments: 4, dist: 5, slide: 0 } };
-function gallery(pick, onPick, tall = 300) {
-  const gal = el("div", { class: "gal", role: "listbox", style: `max-height:${tall}px` });
-  for (const s of CAT.sections) {
-    const b = el("button", { class: s.name === pick ? "on" : "", title: s.name, onclick: () => { for (const x of gal.children) x.classList.toggle("on", x === b); onPick(s.name); } }, shapeIcon(s.p), el("span", {}, s.name));
-    gal.append(b);
-  }
-  return gal;
+// The section shapes as a drop-down: the picked one's picture and name on the button, each shape's in the list. set(name) shows another pick.
+function gallery(pick, onPick) {
+  const cur = el("span", {}), btn = el("button", { "aria-haspopup": "listbox", "aria-expanded": "false" }), menu = el("div", { class: "shapemenu", role: "listbox", "aria-label": "Section shapes", hidden: "" });
+  const wrap = el("div", { class: "shapepick" }, btn, menu);
+  const show = open => { menu.hidden = !open; btn.setAttribute("aria-expanded", String(open)); if (open) menu.querySelector(".on")?.scrollIntoView({ block: "nearest" }); };
+  wrap.set = n => {
+    const s = CAT.sections.find(x => x.name === n);
+    btn.replaceChildren(...(s ? [shapeIcon(s.p)] : []), cur); cur.textContent = n || "Pick a shape";
+    for (const x of menu.children) x.classList.toggle("on", x.dataset.sec === n);
+  };
+  for (const s of CAT.sections)
+    menu.append(el("button", { role: "option", "data-sec": s.name, onclick: () => { show(false); wrap.set(s.name); onPick(s.name); } }, shapeIcon(s.p), el("span", {}, s.name)));
+  btn.addEventListener("click", e => { e.stopPropagation(); show(menu.hidden); });
+  wrap.addEventListener("keydown", e => { if (e.key === "Escape" && !menu.hidden) { e.stopPropagation(); show(false); btn.focus(); } });
+  wrap.set(pick);
+  return wrap;
 }
+document.addEventListener("pointerdown", e => { for (const m of document.querySelectorAll(".shapemenu:not([hidden])")) if (!m.parentElement.contains(e.target)) { m.hidden = true; m.previousElementSibling.setAttribute("aria-expanded", "false"); } });
 // def (in the slider's own units, from CAT.defaults) adds a reset button; onReset, when given, sends it instead of onDone (its own undo step).
 function slider(label, v, min, max, step, unit, onInput, onDone, def, onReset) {
   const r = el("input", { type: "range", min, max, step, value: v, "aria-label": label }), out = el("span", {}, `${v}${unit}`);
@@ -1999,9 +2018,9 @@ function joinControls(o, apply, reset = apply) {
   const js = (label, key, scale, min, max, step, unit) => slider(label, Math.round(o[key] * scale * 1e6) / 1e6, min, max, step, unit, v => { o[key] = v / scale; apply(); }, undefined, dflt("join", key, scale), v => { o[key] = v / scale; reset(); });
   const all = keys => resetAll("Every slider here back to its default", () => { Object.assign(o, dfltOf("join", keys)); reset(); });
   // The connection's own sections (the user, 2026-11-24: wing-like arms), beside the hull gallery's.
-  const extra = el("div", { class: "row" }), gal = gallery(o.section, n => { o.section = n; for (const x of extra.children) x.classList.remove("on"); apply(); }, 150);
+  const extra = el("div", { class: "row" }), gal = gallery(o.section, n => { o.section = n; for (const x of extra.children) x.classList.remove("on"); apply(); });
   for (const [n, label] of [["TriangleUp", "Triangle up"], ["TriangleDown", "Triangle down"], ["Wedge", "Wedge"], ["Diamond", "Diamond"], ["Hexagon", "Hexagon"]])
-    extra.append(el("button", { class: o.section === n ? "on" : "", "data-sec": n, onclick: e => { o.section = n; for (const x of [...extra.children, ...gal.children]) x.classList.toggle("on", x === e.currentTarget); apply(); } }, label));
+    extra.append(el("button", { class: o.section === n ? "on" : "", "data-sec": n, onclick: e => { o.section = n; for (const x of extra.children) x.classList.toggle("on", x === e.currentTarget); gal.set(n); apply(); } }, label));
   return [el("h3", {}, "Connection shape"), gal, extra,
     js("Width A", "w", 1, 0.2, 8, 0.1, " m"),
     js("Height A", "h", 1, 0.2, 8, 0.1, " m"),
@@ -2046,7 +2065,7 @@ function connectSection() {
   const B = cOpt.body;
   const liveBody = () => { if (conn.newBody) placeJoin(); };
   sec.append(el("h3", {}, "Second object"), el("p", { class: "hint" }, "Click another body where the connection should meet it, or add a new body this far out:"),
-    gallery(B.section, n => { B.section = n; liveBody(); }, 150),
+    gallery(B.section, n => { B.section = n; liveBody(); }),
     slider("Width", B.w, 0.5, 20, 0.25, " m", v => { B.w = v; liveBody(); }),
     slider("Height", B.h, 0.5, 20, 0.25, " m", v => { B.h = v; liveBody(); }),
     slider("Length", B.len, 1, 80, 0.5, " m", v => { B.len = v; liveBody(); }),
@@ -2255,12 +2274,7 @@ function stationPanel(h) {
     el("label", {}, el("input", { type: "checkbox", ...(h.cut ? { checked: "" } : {}), onchange: e => cmd({ op: "setHull", hull: h.id, cut: e.target.checked }) }), "Cut where it meets"),
     el("label", {}, el("input", { type: "checkbox", ...(h.mirror ? { checked: "" } : {}), onchange: e => cmd({ op: "setHull", hull: h.id, mirror: e.target.checked }) }), "Mirrored pair")));
   const secSel = { get value() { return shapePick; } };
-  // The section shapes as a gallery: each drawn whole, three a row, scrolling.
-  const gal = el("div", { class: "gal", role: "listbox", "aria-label": "Section shapes" });
-  for (const s of CAT.sections) {
-    const b = el("button", { class: s.name === shapePick ? "on" : "", title: s.name, onclick: () => { shapePick = s.name; for (const x of gal.children) x.classList.toggle("on", x === b); } }, shapeIcon(s.p), el("span", {}, s.name));
-    gal.append(b);
-  }
+  const gal = gallery(shapePick, n => { shapePick = n; });
   box.append(el("h3", {}, "Shape"), el("div", { class: "row" },
     el("button", { onclick: () => cmd({ op: "addStationFront", hull: h.id, preset: secSel.value, len: 4 }) }, "+ Segment at bow"),
     el("button", { onclick: () => cmd({ op: "addStation", hull: h.id, i: h.stations.length - 1, preset: secSel.value, len: 4 }) }, "+ Segment at stern")),
