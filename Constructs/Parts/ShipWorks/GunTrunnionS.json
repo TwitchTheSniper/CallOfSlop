@@ -717,6 +717,106 @@
       "finish": "steel",
       "paintable": false,
       "side": "leaf"
+    },
+    {
+      "min": [
+        -0.3,
+        0.33,
+        -0.5
+      ],
+      "max": [
+        0.3,
+        0.64,
+        -0.37
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "finish": "painted plating",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.296,
+        0.64,
+        -0.48
+      ],
+      "max": [
+        0.296,
+        0.69,
+        -0.37
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "shape": "wedge",
+      "taper": [
+        1,
+        0.3
+      ],
+      "shift": [
+        0,
+        -0.35
+      ],
+      "front": "-z",
+      "finish": "painted plating",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.11,
+        0.39,
+        -0.6
+      ],
+      "max": [
+        0.11,
+        0.61,
+        -0.355
+      ],
+      "color": "#262b30",
+      "detail": true,
+      "shape": "tube",
+      "segments": 16,
+      "front": "-z",
+      "inner": 0.8,
+      "finish": "dirty steel",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        0.14,
+        0.5,
+        -0.505
+      ],
+      "max": [
+        0.24,
+        0.54,
+        -0.489
+      ],
+      "color": "#242322",
+      "detail": true,
+      "finish": "soot",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        0.148,
+        0.507,
+        -0.512
+      ],
+      "max": [
+        0.232,
+        0.533,
+        -0.502
+      ],
+      "color": "#2888c4",
+      "detail": true,
+      "glass": true,
+      "finish": "glass",
+      "paintable": false,
+      "side": "leaf"
     }
   ],
   "sockets": [

@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-blueprint/1",
   "name": "Module Turret S",
-  "description": "A 2 m round turret module: an Autocannon on a Gun Trunnion S on a Turret Floor and Turret Ring S, with an Autoloader S bolted to its trunk, which turns with the gun; the plug's Data 1 fires it. The trunk and its works hang back through the plug's hole: fit it to a Round Module Socket 2 m in Opening style at least 1.25 m deep, and run the ship's ammo feed into the plate's Ammo A. Written by the part kit (turret_module).",
+  "description": "A 2 m round turret module: an Autocannon on a Gun Trunnion S in a Gunhouse S, on a Turret Floor and Turret Ring S, with an Autoloader S bolted to its trunk, which turns with the gun; the plug's Data 1 fires it. The trunk and its works hang back through the plug's hole: fit it to a Round Module Socket 2 m in Opening style at least 1.25 m deep, and run the ship's ammo feed into the plate's Ammo A. Written by the part kit (turret_module).",
   "module": { "w": 2, "l": 2, "round": true, "primary": "turret", "tags": ["turret"] },
   "steps": [
     { "part": "Round Module Plug 2 m" },
@@ -11,7 +11,8 @@
     { "part": "Autocannon", "on": 3, "socket": "leaf", "by": "bottom" },
     { "part": "Turret Trunk S", "on": 2, "socket": "under", "by": "top" },
     { "part": "Turret Trunk S", "on": 5, "socket": "bottom", "by": "top" },
-    { "part": "Autoloader S", "on": 6, "socket": "+x", "by": "front" }
+    { "part": "Autoloader S", "on": 6, "socket": "+x", "by": "front" },
+    { "part": "Gunhouse S", "on": 2, "socket": "house", "by": "base" }
   ],
   "wires": [ [0, 4] ],
   "links": [

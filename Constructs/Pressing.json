@@ -1090,6 +1090,17 @@
      ]
     },
     {
+     "id": "gunhouse",
+     "like": "Gunhouse S",
+     "label": "gunhouse",
+     "preset": "hollow 80x90x140 steel",
+     "auto": false,
+     "blanks": [
+      "hollow"
+     ],
+     "presetsOnly": true
+    },
+    {
      "id": "missilebox",
      "like": "Missile Box Shell",
      "label": "missile box shell",
@@ -10328,6 +10339,12 @@
    "blank": "solid 65x60x40 steel"
   },
   {
+   "part": "Gunhouse S",
+   "die": "housing",
+   "pattern": "gunhouse",
+   "blank": "hollow 80x90x140 steel"
+  },
+  {
    "part": "Missile Box Shell",
    "die": "housing",
    "pattern": "missilebox",
@@ -11286,6 +11303,12 @@
    "die": "actuator",
    "pattern": "guntrunnion",
    "blank": "solid 100x60x40 steel"
+  },
+  {
+   "part": "Gunhouse M",
+   "die": "housing",
+   "pattern": "gunhouse",
+   "blank": "hollow 115x95x160 steel"
   },
   {
    "part": "Bearing",
