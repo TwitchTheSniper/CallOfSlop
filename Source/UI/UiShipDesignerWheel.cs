@@ -94,6 +94,8 @@ public sealed partial class Ui
 
     private void SdWheelOpenAt(float2 at)
     {
+        if (ShipDesignerPlanner != null)
+            return; // (a Planner Console's slicer has no shape tools)
         var w = SdWheel;
         _sdWheelAt = at;
         w.Current = _roomView != null ? -1 : _sdMode switch { "hull" => 0, "pieces" => 1, "plan" => _planTilt ? 2 : -1, "interior" => 3, _ => -1 };

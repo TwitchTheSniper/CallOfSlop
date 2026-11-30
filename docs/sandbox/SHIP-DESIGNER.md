@@ -107,7 +107,7 @@ every view (ladder, lift and door first, then the room, its extensions, walls an
 holds the ship-wide switches: door placement, Fill unset rooms and deck orientation. "Mount a socket from this room" went (the Exterior
 gallery places sockets); the model's `mount` op stays.
 
-Keys (usability step 6, 2026-11-30, game and page alike unless said): 1, 2 and 3 open Hull, Exterior and Interior (4 Slice, game);
+Keys (usability step 6, 2026-11-30, game and page alike unless said): 1, 2 and 3 open Hull, Exterior and Interior (Slice is the Planner Console's since 2026-11-30);
 Page Up / Page Down or ] / [ change deck in Interior; F frames the deck in the plan views, the room in Solo, else the ship; R turns a picked
 piece in Exterior and the plan views; the quick wheel (game) opens on Mouse 4 or Q held. A right click with no drag opens the menu, a right
 drag pans (below). Ctrl+K and ? are under "Finding things" below; the key sheet itself is the model's list (`DesignHelp.Keys`).
@@ -177,9 +177,17 @@ The use key at it opens the designer over the match on the player's own design, 
 (`shipdesign.json`, `ShipDesignStore`): no ship is edited and nothing goes to the server. Keep in my designs writes it to the
 ShipDesigns folder, and the Creative parts menu's Designs tab spawns it (the open design is listed there too). It closes on
 Esc, a local reset, death, or walking more than 6 m from the desk (`Program.SandboxDock.cs`). A ship already built is edited at
-a Ship Docking Station instead. It is the way in for slicing a design into production pieces (not built yet).
+a Ship Docking Station instead. Slicing is not here: a design is sliced at a Planner Console (below).
 
 ## Slicing (Sean, 2026-11-28)
+
+**Moved to the Planner Console (Sean, 2026-11-30).** The Ship Designer keeps the shape only: it has no Slice tab and no Send. The
+Planner Console's panel (`UiPlanner.cs`, its Slice tab) lists the player's designs; picking one opens the designer as that works'
+slicer (`Ui.OpenShipDesignerSlicing`, `ShipDesignerPlanner`): the Slice tab alone, the shape locked (no shape keys, wheel or bar
+buttons), nothing written to `shipdesign.json`, and Send sends the pieces from the console (`Program.SandboxPlanner.cs`). The slice
+(the same `"slice"` object below) is kept per works, not in the design: `SliceStore` (`Slices/<world>.json` in the save folder,
+`{ "works": { "<x,y,z of the console>": { "<design>": slice } } }`), loaded into the design when the slicer opens and kept when it
+shuts or sends. A slice still in an older design file is ignored by the slicer. Production.md "The Planner Console" has the rest.
 
 A design's skin cut into production pieces: plain Hull Sections (`HullLoft.Section.cs`) the works make (sheet, Panel Former, dress,
 Bake Oven) and a Building Station fits back where they sat. Design page with drawings: https://claude.ai/artifact/PhSEGdPJN19KGxzULiiQoG;

@@ -65,6 +65,18 @@
       "group": "Display",
       "default": "#000000",
       "tooltip": "The colour of what its screen shows. Black: its own colours."
+    },
+    {
+      "key": "operator",
+      "label": "Role",
+      "group": "Planner",
+      "options": [
+        "Both",
+        "Skins",
+        "Kits"
+      ],
+      "default": 0,
+      "tooltip": "What a Planner Console sends this oven: hull skins and deck pieces, bake kits, or both (in need order)."
     }
   ],
   "collider": "boxes",

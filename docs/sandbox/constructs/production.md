@@ -2007,6 +2007,31 @@ to a Building Station on the same body, as a Level Sensor's to a tank (the link 
   file moved the part ids (protocol 473). Its Assembler recipe is the Line Console's, at the end of the list (`Assembling.Tail`).
 - Not yet: a console on another body (a link stays on its body), and naming a station (it is a number).
 
+### The Planner Console (2026-11-30)
+
+Sean's subassembly flow redesign (design page https://claude.ai/artifact/9fjvvbmsUtjMeRQZrdEqc2, sheets 1b, 1c, 6, 7; contract
+`/mnt/project-files/subassembly-flow/CONTRACT.md`): the planner the player can see and steer. The **Planner Console** (`Constructs/
+Parts/Controls/PlannerConsole.json`, `ControlParts.PlannerConsole`, `CLogic.PlannerConsole`) is a wide Line Console desk with a big
+screen. Its outputs are **Gaps** (how many gaps the works check found: none until the core planner runs) and **watch**.
+- **Its network** (`PlannerNet.cs`): a watch link from the console to a Line Console, a Building Station, a Station Console or a Bake
+  Oven adds that part; a Line Console brings the machines on its Run wires, a Station Console the station it watches.
+  `PlannerNet.Members` lists them (no allocation), `ConsoleOf` finds a part's console, `Unlinked` the line machines, stations and ovens
+  on the body that no planner has. A machine no planner has works on its own settings as before.
+- **Settings** (`PlannerSettings.Of`, part settings): the console's Run ahead (0 lean, the default; 1 to 16 rack places ahead, working
+  up the tree from parts started) and Die grouping (0 to 120 s, default 20); a Line Console's Role (Auto, Final assembly, Module line,
+  Kit line, Hull line, Small parts cell; Auto shows the planner's suggestion from what the line holds); a Bake Oven's Role (Both, Skins,
+  Kits). The CfgKey enum is full, so they live in keys other kinds use (Role in `Mode` and `Operator`, Run ahead in `Limit`, Die
+  grouping in `Seconds`), each with its own label: read them only through `PlannerSettings`.
+- **The big screen** (panel source `planner`, `PlannerScreen.cs`): tabs Lines, Tree, Gaps, Jobs and Network on its keys (the hidden
+  Tab setting, `LinePage`), Up and Down scroll. **The use key** opens the planner's panel (`UiPlanner.cs`, Slate and Amber): the same
+  tabs, and Slice (see SHIP-DESIGNER.md "Slicing": slices are kept per works in `Slices/`).
+- The rows come from `PlannerConsoleRows` (line states, station jobs, oven states, each line machine's head order), read four times a
+  second at most and kept per console and rebuild; it is the one file that switches to the core planner's `PlannerView` once that is on
+  main.
+- `--planner-check SITE [--link lines|all]` builds a site headless with a Planner Console linked to every Line Console (and station and
+  oven) and prints the network, the rows and the screen: Zero Day Works II gives 22 linked, 51 members, and its six Laser Cutters not
+  linked (no Line Console's Run reaches them). The new part file moved part ids (protocol 511); its recipe is at the end of `Assembling.Tail`.
+
 ### Submodules (sub-blueprints, 2026-11-16)
 
 Design and the user's answers: `docs/sandbox/design/sub-blueprints.md`; status and what is left: `sub-blueprints-notes.md` beside it.
@@ -2653,11 +2678,11 @@ made that way. Code: `BakeKits.cs` (the kits and their match), `ConstructBakeOve
 
 ### Skin bakes: a sliced design at the works (2026-11-28)
 
-The Ship Designer's Slice tab cuts a design's skin into plain Hull Sections (`DesignSlice.Blueprint`: "NAME (sliced)", the first piece
+The Planner Console's slicer (the Ship Designer's Slice tab until 2026-11-30) cuts a design's skin into plain Hull Sections (`DesignSlice.Blueprint`: "NAME (sliced)", the first piece
 alone and every other welded freeform on it). "Send pieces to works" slices the design on the client (`Program.SandboxDock.cs`) and sends
-the blueprint to the host from the Ship Designer Console or Docking Station it was pressed at (`CActKind.SlicePieces`, protocol 496,
+the blueprint to the host from the Planner Console it was pressed at (`CActKind.SlicePieces`, protocol 496,
 `GameSandboxSlice.cs`). The host checks it (every step a plain skin's key, the name ending " (sliced)"), keeps it in the player
-blueprints and starts the nearest powered Building Station the player may use on it; the notice names the station or why none took it.
+blueprints and starts the console's network's biggest-bay Building Station on it (its final assembly), then any other the player may use, nearest first; the notice names the station or why none took it.
 
 At Zero Day Works II no Panel Former leads to the main station: every former's runs end at its own line's station, and the only way
 from a line to the main pads is its Bake Oven's roll-out. So a station whose own formers can't bring it a skin (`ConstructStation.PlaceKind`,

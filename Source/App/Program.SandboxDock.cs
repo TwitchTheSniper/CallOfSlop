@@ -76,7 +76,6 @@ public static unsafe partial class Program
             if (!away && Ui.ShipDesignerConsole != null && Ui.ShipDesignerOpen)
             {
                 Ui.DrawShipDesigner(now);
-                SendSlicedPieces(cg!, _consoleAt.Body, _consoleAt.Part);
                 if (Ui.ShipDesignerConsole != null && Ui.ShipDesignerOpen)
                     return;
             }
@@ -94,8 +93,6 @@ public static unsafe partial class Program
         if (!gone && Ui.ShipDesignerDocked)
         {
             Ui.DrawShipDesigner(now);
-            if (g != null)
-                SendSlicedPieces(g, _dockAt.Station, _dockAt.Part);
         }
         if (Ui.ShipDesignerApply is { } json && g != null)
         {
@@ -108,9 +105,9 @@ public static unsafe partial class Program
     }
 
     /// <summary>
-    /// The Slice tab's "Send pieces to works" (UiShipDesignerSlice.cs): the design it holds sliced into its blueprint here (DesignSlice), and
-    /// sent to the host from the console or dock it was pressed at, which saves it and starts the nearest Building Station on it
-    /// (GameSandboxSlice.cs). Taken once: the field goes back to null.
+    /// The slicer's "Send pieces to works" (UiShipDesignerSlice.cs; a Planner Console's since 2026-11-30, Program.SandboxPlanner.cs): the
+    /// design it holds sliced into its blueprint here (DesignSlice), and sent to the host from the Planner Console it was pressed at, which
+    /// saves it and starts the console's final assembly station on it (GameSandboxSlice.cs). Taken once: the field goes back to null.
     /// </summary>
     private static void SendSlicedPieces(Game g, ushort body, ushort part)
     {

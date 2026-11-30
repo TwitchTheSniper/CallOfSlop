@@ -53,6 +53,9 @@ public static class LogicBlocks
             case CLogic.StationConsole:
                 d.DataOut = ["Done", ConstructRoutes.WatchName];
                 break;
+            case CLogic.PlannerConsole:
+                d.DataOut = ["Gaps", ConstructRoutes.WatchName]; // (its watch links are its network: PlannerNet.cs)
+                break;
             case CLogic.BusIn:
                 d.DataIn = Numbered(BusWidth);
                 break;
