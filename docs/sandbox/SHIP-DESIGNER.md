@@ -211,6 +211,15 @@ is in `DesignParts.cs` (the bill of materials):
   its description. They share the seat's socket and placing (`DesignSeats.PlaceOf`): a free-standing one stands on its room's
   floor at the point nearest the drop, a wall one backs onto the nearest wall, facing in. In the game each is solid structure
   for now (no function yet), but the Life support unit, Oxygen tanks and Suit locker, which are the game's parts (2026-11-29).
+- **Hydroponics and moving runs** (Karl, 2026-11-29: "animated hydroponics setups", a long-haul ship's oxygen garden as the mood):
+  the Inside gallery's Hydroponics group (`DesignFurnishings.Hydroponics.cs`) holds an NFT rack, an aeroponic tower, a tomato bench,
+  an algae bioreactor, a propagation rack and the nutrient station, and a Hydroponics room kind. What moves in them is a moving run
+  (`DesignMesh.Animated`, `Anims`): leaves sway, water ripples, bubbles climb the algae tubes (four phases, so neighbours differ) and
+  drops run down feed lines. A run is still geometry, moved by a vertex shader from one GLSL, `DesignAnim.Glsl`, in all three
+  renderers: the page (its `anim` meshes, a three.js material patched by `animMaterial`, the GLSL from `Api.AnimGlsl`), the in-game
+  designer (`ShipDesignerRenderer`'s `uAnim`) and the game's design shader (a vertex's alpha `DesignParts.AnimAlpha` + kind x 2 + 1
+  on a stacked design, moved alike in the depth pass, which tests equal). It works on the vertex's place in the design's frame, so the
+  same piece moves the same everywhere; shadows and the light bake see it still. In game the plants make oxygen (EVA.md "Gardens").
 - **Pressurised rooms** (2026-11-29): each room, room group and passage holds its own air in game; every doorway gets a sliding
   door there, gangway and ladder sockets get one too, and windows shatter. [PRESSURE.md](PRESSURE.md); check a design with
   `--design-check NAME --air`. The checks warn when one is taller than its room or won't fit its floor. The Pieces palette is a
@@ -239,6 +248,17 @@ is in `DesignParts.cs` (the bill of materials):
   ground's air does much of the stop there, so it also prints the vacuum figures).
 - `--design-check [NAME]` prints the flight line and flies a sortie from the helm on the proving ground (lift, hover, ahead,
   stop, turn, hold, land), judging each leg and the world step's time (`--no-fly` skips it).
+- `--design-check FILE --lift-ride [--rider "Buggy,part:Crate Stack"] [--lift-trace]` lets each lift platform down (F), sets each
+  rider (a shipped blueprint, or `part:NAME` for one loose part) in the middle of its deck and rides it up, down and up again: it
+  passes when the rider ends where it stood on the deck, level, with the lift at its stop (a rider bigger than the deck is left out).
+  `--lift-trace` logs the ride four times a second, with what pushes on the rider and what each wheel stands on. Karl's rover
+  (2026-11-29) clipped near the top for three reasons, each fixed in the physics, not in the lift: a wheel standing on a ship read
+  every part's solid box, and a design element's is its whole bounds, so inside the hull's outline the wheels lost the deck and the
+  vehicle fell onto its frame (`DeckRay` now skips boxes a part's hulls stand for and meets the hulls); a lift's ram, an element
+  with no collider, still collided with other bodies as its 1 cm mass box in the middle of the well (`ConstructPartDef.MassOnly`:
+  no other body, wheel or foot meets it); and a parked vehicle crept sideways on a moving deck (the wheels' hold now holds still
+  against a deck moving straight). A crate on the lowered deck was also thrown off as the lift set off: a joint's push on a body
+  asleep that tick is no longer carried into the next tick's warm start.
 
 ## Walking inside a design (step 4)
 
