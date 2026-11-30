@@ -237,6 +237,7 @@ public sealed partial class Ui
         if (!_sdLoaded)
             return;
         ClearWorld();
+        _sdBuilds++; // (the pins are found again from what is drawn: UiShipDesignerPins.cs)
         ShipDesignerRenderer.Cut = null;
         if (Has(S, "roomView"))
         {
