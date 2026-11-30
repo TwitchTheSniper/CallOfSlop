@@ -48,7 +48,6 @@ public sealed class BuildContext
     internal readonly Dictionary<(int, int), (string Key, string Json)> Meshes = [];
     internal readonly Dictionary<string, (string Key, string Json)> Parts = [];
     internal (string Key, DesignScene.Check C)? Check;
-    internal readonly Dictionary<int, (string Key, DesignScene.WrapLay L)> WrapLaid = [];
     internal readonly Dictionary<int, (string Key, DesignScene.GlassLay L)> GlassLaid = [];
     internal readonly Dictionary<int, (string Key, DesignScene.CanopyLay L)> CanopyLaid = [];
     internal (string Key, List<List<DesignScene.WinMember>> G)? WinGroups; // (DesignWindowGroups: the merged windows, under all they read)

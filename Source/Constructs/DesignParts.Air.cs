@@ -259,12 +259,19 @@ public static partial class DesignParts
                 // "window": a window between rooms has no glass of its own yet (it is cut in the shells): shut for good.
             }
         }
-        // Hull windows and wraparound windows: glass out of whichever compartments they look out of.
+        // Hull windows and rooms' glass (DesignParts.RoomGlass.cs): glass out of whichever compartments they look out of.
         foreach (var e in els)
         {
             if (!e.Glass || used.Contains(e.Id) || !(e.Id.StartsWith("w", StringComparison.Ordinal)))
                 continue;
             var mid = (e.BoxMin + e.BoxMax) * 0.5f;
+            // A room's glass (DesignParts.RoomGlass.cs) looks out of its own room, whatever height its canopy stands at.
+            if (e.Id.StartsWith("wg", StringComparison.Ordinal) && int.TryParse(e.Id.AsSpan(2), out var grid)
+                && d.Rooms.FindIndex(r => r.Id == grid) is var gri and >= 0 && Array.FindIndex(L.Rooms, rm => rm.Rooms.Contains(gri)) is var gcp and >= 0)
+            {
+                Add(gcp, -1, AirWayKind.Glass, MathF.Max(0.1f, e.Area * 0.25f), mid, e.Id, e.Name.ToLowerInvariant());
+                continue;
+            }
             var comps = NearComps(L, e.BoxMin - new Vector3(0.9f), e.BoxMax + new Vector3(0.9f));
             // Only the rooms it looks out of at their height: half the pane's height within the room's (not the deck under or over it).
             var up = d.Stacked ? 2 : 1;

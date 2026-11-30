@@ -59,8 +59,6 @@ public sealed partial class Ui
             var hh = By("hull");
             if (By("join") is { } j && (hh == null || j.T <= hh.Value.T))
                 return Of(j);
-            if (By("wrapwin") is { } w && (hh == null || w.T <= hh.Value.T + 0.05f))
-                return Of(w);
             return hh is { } h ? Of(h) : ("", 0, null);
         }
         if (_sdMode == "pieces")

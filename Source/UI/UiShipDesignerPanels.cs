@@ -300,8 +300,6 @@ public sealed partial class Ui
             Hint("Bodies that meet are cut open where they touch (Cut, on each body), so a pod or a dorsal block opens into the main hull.");
             ImGui.Separator();
             ConnectSection();
-            var sel = _selKind == "hull" ? ById(hulls, _selId) : default;
-            WrapList(Found(sel) ? I(sel, "id") : _selKind == "wrapwin" ? I(ById(Arr(S, "wrapWindows"), _selId), "hull") : 0);
         }
         else if (_sdMode == "pieces")
         {
@@ -1092,11 +1090,6 @@ public sealed partial class Ui
         }
         var rooms = Arr(S, "rooms").ToList();
         var stacked = Stacked;
-        if (_selKind == "wrapwin")
-        {
-            WrapInspector();
-            return;
-        }
         if (_selKind == "door")
         {
             var p = ById(Arr(S, "placedDoors"), _selId);

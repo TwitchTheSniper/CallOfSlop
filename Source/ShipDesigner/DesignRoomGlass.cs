@@ -83,11 +83,32 @@ public sealed class RoomGlass
 /// <summary>A room's glass walls laid (<see cref="RoomGlass"/>): the panes, the walls it refused and why, its openings in the room's walls.</summary>
 public static partial class DesignScene
 {
+    private static double[] WrAdd(double[] a, double[] b, double s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+    private static double WrDot3(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    private static double[] WrCross3(double[] a, double[] b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    private static (double, double, double) WrTp(double[] v) => (v[0], v[1], v[2]);
+
+    /// <summary>The size of the quads a skin facet that a room's glass reaches is cut in before the glass's cuts take their bites (m).</summary>
+    private const double GlassFacetStep = 0.25;
+
+    /// <summary>A mesh's panes and the rest apart (the page's glass and frame).</summary>
+    public static (DesignMesh Solid, DesignMesh Glass) SplitPanes(DesignMesh m)
+    {
+        var (a, b) = (new DesignMesh(), new DesignMesh());
+        for (var t = 0; t < m.Tris; t++)
+        {
+            var o = m.InPane(t) ? b : a;
+            o.P.AddRange(m.P.GetRange(t * 9, 9));
+            o.C.AddRange(m.C.GetRange(t * 9, 9));
+        }
+        return (a, b);
+    }
+
     /// <summary>How far past a box room's wall its glass may lie on the skin (m): beyond it the sleeve would be a tunnel (Karl, 2026-11-30).</summary>
     public const double GlassReach = 1.0;
 
     /// <summary>Each pane's grid of points on the skin, each way (<see cref="GlassPane.Grid"/>).</summary>
-    public const int GlassSub = 4;
+    public const int GlassSub = 8;
 
     /// <summary>How far past a room out to the hull's box its glass looks for the skin (m).</summary>
     public const double GlassReachToHull = 8;
@@ -505,7 +526,7 @@ public static partial class DesignScene
                         (lo, hi) = (Math.Min(lo, WrDot3(q, nrm)), Math.Max(hi, WrDot3(q, nrm)));
                     }
                 _ = S;
-                yield return new Cutout(o, u, nrm, v, Ccw(poly), 0, (lo - 0.2, hi + 0.1)) { GapSet = 0.04 };
+                yield return new Cutout(o, u, nrm, v, Ccw(poly), 0, (lo - 0.2, hi + 0.1)) { GapSet = r.ToHull ? 0 : 0.04 }; // (a box room's sleeve meets the wider cut; a room out to the hull has none)
             }
         }
     }

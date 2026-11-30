@@ -255,7 +255,7 @@ public static partial class DesignParts
         internal List<KeepOut>? PassKeeps;
         /// <summary>It has no collider (its colliders were all left out past <see cref="MaxHulls"/>): PartOf gives it a 1 cm mass box, never its bounds.</summary>
         public bool NoCollider;
-        /// <summary>Its part is glass (a hull or wraparound window, a window socket): it shatters when it breaks (ConstructWorld.DamagePart), and rounds go through it as through a pane.</summary>
+        /// <summary>Its part is glass (a hull window, a room's glass, a window socket): it shatters when it breaks (ConstructWorld.DamagePart), and rounds go through it as through a pane.</summary>
         public bool Glass;
         /// <summary>Its part is a compartment's walls and floor (a room's shell, a passage's): set by the air stage (DesignParts.Air.cs). It is holed by hits and wrecked, never shot away whole.</summary>
         public bool AirShell;
@@ -407,7 +407,7 @@ public static partial class DesignParts
             yield return n;
         foreach (var n in AddPieces(st)) // DesignParts.Pieces.cs (and the flight computer)
             yield return n;
-        foreach (var n in AddWrapWindows(st)) // DesignParts.WrapWindows.cs (the wraparound windows)
+        foreach (var n in AddRoomGlass(st)) // DesignParts.RoomGlass.cs (the rooms' glass walls and canopies)
             yield return n;
         foreach (var n in AddRooms(st)) // DesignParts.Rooms.cs
             yield return n;

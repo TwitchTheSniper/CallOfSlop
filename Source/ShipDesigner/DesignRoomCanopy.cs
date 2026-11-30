@@ -20,6 +20,8 @@ public static partial class DesignScene
         public double[][] FootSkin = [], FootCeil = []; // the rim round the footprint (port side fore to aft, then starboard aft to fore)
         public List<double[]> Holes = [];    // its ceiling's holes (DesignClad.DoorAt with hole)
         public double[] Up = new double[3];
+        public int UpAxis = 1;               // the ship's up axis (2 on a tower) and which way is up along it
+        public double Dir = 1;
     }
 
     /// <summary><see cref="LayCanopy"/>, kept under the room's glass key.</summary>
@@ -52,6 +54,7 @@ public static partial class DesignScene
         double fl = d.Stacked ? b[5] : b[2], ce = d.Stacked ? b[4] : b[3], dir = d.Stacked ? -1 : 1;
         double x0 = b[0], x1 = b[1], l0 = d.Stacked ? b[2] : b[4], l1 = d.Stacked ? b[3] : b[5];
         l.Up[up] = dir;
+        (l.UpAxis, l.Dir) = (up, dir);
         double xc = (x0 + x1) / 2, hw = (x1 - x0) / 2 * 0.95, len = l1 - l0;
         const int nu = 13, nv = 17;
         (l.Nu, l.Nv) = (nu, nv);
@@ -206,7 +209,11 @@ public static partial class DesignScene
             var k1 = (k + 1) % fs.Length;
             if (WrDot3(WrAdd(fs[k], fc[k], -1), WrAdd(fs[k], fc[k], -1)) < 1e-4 && WrDot3(WrAdd(fs[k1], fc[k1], -1), WrAdd(fs[k1], fc[k1], -1)) < 1e-4)
                 continue;
-            m.Quad(WrTp(fc[k]), WrTp(fc[k1]), WrTp(fs[k1]), WrTp(fs[k]), well, false);
+            // (a little past both ends, so it meets the ceiling's edge and the skin's cut edge with no slit between; where the skin is lower
+            // than the ceiling, a room out to the hull's ceiling bent down onto it, the well starts at the skin)
+            double[] Lift(double[] p, double by) { var q = (double[])p.Clone(); q[l.UpAxis] += by; return q; }
+            double[] Low(double[] c, double[] sk) => l.Dir * (sk[l.UpAxis] - c[l.UpAxis]) < 0 ? sk : c;
+            m.Quad(WrTp(Lift(Low(fc[k], fs[k]), -l.Dir * 0.02)), WrTp(Lift(Low(fc[k1], fs[k1]), -l.Dir * 0.02)), WrTp(Lift(fs[k1], l.Dir * 0.03)), WrTp(Lift(fs[k], l.Dir * 0.03)), well, false);
         }
     }
 

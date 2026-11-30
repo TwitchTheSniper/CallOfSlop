@@ -65,7 +65,6 @@ public static partial class DesignScene
                 if (PieceWindow(d, cs, inward, true).Q is { } q)
                     o.Add(q);
         }
-        o.AddRange(WrapWays(d)); // (the wraparound windows': DesignWrapWindows.cs)
         o.AddRange(GlassWays(d)); // (the rooms' glass walls and canopies: DesignRoomGlass.cs)
         return o;
 
