@@ -427,9 +427,13 @@ public static partial class ConstructLifters
         p.Health >= d.Health * 0.999f && NewRounds(p, d) && p.Paint == 0 && p.Text == null && p.Text2 == null && p.Orders == null && p.Craft == null
         && ConstructConfig.AllDefault(p, d) && (d.Role != PartRole.FluidTank || ConstructFluid.Held(p, d) == null); // (Held reads a tank's own settings: only a tank has them)
 
-    /// <summary>No rounds, or an ammo box's full load: what a new one comes with (<c>ConstructWorld.AddPart</c>'s BoxRounds).</summary>
+    /// <summary>
+    /// No rounds, or an ammo box's full load: what a new one comes with (<c>ConstructWorld.AddPart</c>'s BoxRounds). An air bottle's
+    /// air (kept in Rounds) never keeps it out: Creative fills every body's tanks each second, a loose Oxygen Tank's too, so baked ones lay
+    /// on Works II's pick pads for good (Sean, 2026-11-30); the pad keeps the kind and the air goes, as a station's build comes empty (ShipAir.cs).
+    /// </summary>
     private static bool NewRounds(in CPart p, ConstructPartDef d) =>
-        p.Rounds == 0 || d.Role == PartRole.AmmoBox && p.Rounds == Math.Min(d.BoxRounds, ushort.MaxValue);
+        p.Rounds == 0 || d.Role == PartRole.AmmoBox && p.Rounds == Math.Min(d.BoxRounds, ushort.MaxValue) || d.AirHolds > 0 && d.Role != PartRole.AmmoBox;
 
     /// <summary>Does a welded group rest on the pad: <see cref="OnDeck"/> over every part's solid boxes (at most 4096 boxes looked at).</summary>
     private static bool OnDeckGroup(Construct lo, Vector3 padAt, Quaternion padInv, float floor)
