@@ -308,8 +308,9 @@ public sealed partial class Ui : IDisposable
         // ---- Bottom-right: weapon + ammo ---------------------------------------------------
         var w = game.Active;
         ImGui.SetNextWindowPos(new float2(_seatPanelLeft > 0 ? _seatPanelLeft - 12 * _scale : pos.X + size.X - pad, pos.Y + size.Y - pad - 40 * _scale), ImGuiCond.Always, new float2(1, 1)); // (seated: beside the seat controls panel, UiSeatPanel.cs)
-        if (ImGui.Begin("##ammo"u8, Overlay))
+        if (ImGui.Begin("##ammo"u8, Overlay) && (arena || !PauseOpen)) // (Sandbox: nothing beside the Esc menu)
         {
+            var heldTop = ImGui.GetCursorPosY();
             if (!arena)
                 DrawSandboxHeld(game, local, now); // what's held and its ammo, on one small line (UiSandboxHud.cs)
             else
@@ -366,6 +367,8 @@ public sealed partial class Ui : IDisposable
             if (arena && game.LocalEquipment != ThrowableKind.None)
                 ImGuiSafe.TextColored(game.EquipmentLeft > 0 ? new float4(0.4f, 0.95f, 1f, 1) : Dim,
                     $"[{K(GameAction.Equipment)}] {Throwables.Get(game.LocalEquipment).Name} x{game.EquipmentLeft}");
+            if (!arena)
+                GlassBehindWindow(heldTop); // (on glass, as the Vitals panel: white text on sky was unreadable)
         }
         ImGui.End();
 

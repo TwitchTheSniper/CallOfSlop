@@ -157,6 +157,70 @@ public sealed partial class Ui
         style.TabBarBorderSize = px;
     }
 
+    /// <summary>The top centre strip's least width before the UI scale (the NOCLIP plate and the hint plate under it).</summary>
+    internal const float HudStripWidth = 420f;
+
+    private static ImColor8 Col8(float4 c) => new((byte)(c.X * 255f + 0.5f), (byte)(c.Y * 255f + 0.5f), (byte)(c.Z * 255f + 0.5f), (byte)(c.W * 255f + 0.5f));
+
+    /// <summary>
+    /// A HUD glass plate (the Vitals panel's look): dark glass, a faint cyan edge and a cyan line along the top. Drawn on the
+    /// background draw list, so it sits under every ImGui window (an open panel covers it) and under the text drawn over it.
+    /// </summary>
+    internal static void GlassPlate(float2 min, float2 max, float s)
+    {
+        var dl = ImGui.GetBackgroundDrawList();
+        dl.AddRectFilled(min, max, Col8(ThGlass), 2f * s);
+        dl.AddRect(min, max, Col8(ThCyanDim with { W = 0.55f }), 2f * s, ImDrawFlags.None, MathF.Max(1f, MathF.Round(s)));
+        dl.AddRectFilled(min, new float2(max.X, min.Y + MathF.Max(2f, MathF.Round(2f * s))), Col8(ThCyan with { W = 0.85f }), 2f * s, ImDrawFlags.RoundCornersTop);
+    }
+
+    /// <summary>A glass plate behind the current window's content when it drew any (call before ImGui.End).</summary>
+    private void GlassBehindWindow(float startY)
+    {
+        if (ImGui.GetCursorPosY() <= startY + 1f)
+            return; // (nothing drawn: no empty plate)
+        var p = ImGui.GetWindowPos();
+        GlassPlate(p, p + ImGui.GetWindowSize(), _scale);
+    }
+
+    /// <summary>
+    /// A row of joined buttons, one of them on (amber, dark text): a choice of one from a few (the Inventory's size filter,
+    /// the game speed). Returns the index clicked this frame, or -1.
+    /// </summary>
+    internal int Segmented(string[] labels, int on)
+    {
+        var hit = -1;
+        for (var i = 0; i < labels.Length; i++)
+        {
+            if (i > 0)
+                ImGui.SameLine(0, 1 * _scale);
+            var sel = i == on;
+            if (sel)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Button, ThAmber);
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThAmberHot);
+                ImGui.PushStyleColor(ImGuiCol.ButtonActive, ThAmber);
+                ImGui.PushStyleColor(ImGuiCol.Text, ThAmberInk);
+            }
+            else
+                ImGui.PushStyleColor(ImGuiCol.Button, ThSurface);
+            if (ImGui.Button(labels[i]))
+                hit = i;
+            ImGui.PopStyleColor(sel ? 4 : 1);
+        }
+        return hit;
+    }
+
+    /// <summary>The width <see cref="Segmented"/> takes for these labels (each label's text to its "##").</summary>
+    internal float SegmentedWidth(string[] labels)
+    {
+        var w = 0f;
+        var pad = ImGui.GetStyle().FramePadding.X * 2;
+        foreach (var l in labels)
+            w += ImGui.CalcTextSize(l, true).X + pad;
+        return w + (labels.Length - 1) * _scale;
+    }
+
     /// <summary>A button in the theme's amber (the screen's main action), with dark text.</summary>
     internal static bool PrimaryButton(ImString label, float2 size = default)
     {
