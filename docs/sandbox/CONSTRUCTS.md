@@ -221,7 +221,8 @@ Doors and event doors, large systems (motherships, carriers), carrier work.
 
 ## [Spawning bots and zombies](constructs/spawning-npcs.md), 10 KB
 
-Spawning bots and zombies in Sandbox.
+Spawning bots and zombies in Sandbox. A map's own wild zombies (Tangle) and zombies on planetoids are in
+[WILDS.md](WILDS.md).
 
 - Spawning bots and zombies
 

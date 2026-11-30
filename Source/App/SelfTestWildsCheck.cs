@@ -70,21 +70,6 @@ public static partial class SelfTest
         var shapes = new List<ContactShape>();
         for (var ring = 8f; ring <= 40f && shapes.Count == 0; ring += 8f)
             pl.Flora?.GatherTrunks(feet - new Vector3(ring), feet + new Vector3(ring), shapes);
-        if (Environment.GetEnvironmentVariable("WILDS_DIAG") == "1" && pl.Flora is { } fl)
-        {
-            var rel = feet - pl.Center;
-            var len = rel.Length();
-            pl.Locate(rel.X / len, rel.Y / len, rel.Z / len, out var face, out var fi, out var fj);
-            int trees = 0, pts = 0;
-            for (var b = -6; b <= 6; b++)
-                for (var a = -6; a <= 6; a++)
-                {
-                    pts++;
-                    if (fl.At(2, face, (int)(fi / (4.5 / pl.Cell)) + a, (int)(fj / (4.5 / pl.Cell)) + b, out var pp, dug: true) && Foliage.IsTree(pp.Type))
-                        trees++;
-                }
-            Line($"  diag: {trees} trees of {pts} points round the host, {shapes.Count} trunks gathered");
-        }
         var trunk = shapes.OrderBy(t => Vector3.DistanceSquared(t.Box.Center, feet)).Select(t => (Obb?)t.Box).FirstOrDefault();
         if (trunk is { } tb)
         {

@@ -112,12 +112,16 @@ stand whatever is dug round them. Each question asks the few monolith points rou
 
 ## Solid trunks
 
-Sean (2026-11-22): **trees are solid near constructs, and only there**; people walk through them, and underbrush and rocks
-never collide. The construct contacts ask `PlanetFlora.GatherTrunks` for the trees round each body group
-(`ConstructPhysicsContacts`, after the planet's ground): each trunk is a box standing along "up", as tall as its stem.
-Only the tree layer's points round the box are asked, through a direct-mapped cache (16,384 points, cleared when the
-ground is dug), so a vehicle in a forest costs a few lookups a tick; a group more than about 90 m across meets no trees
-(a `[flora]` line says so once). A box over a cube face's edge sees only one face's trees. Plants on dug ground: the
+Trees are **solid to everything** (Karl, 2026-11-30, for Tangle's zombies; before, Sean's 2026-11-22 rule had them solid
+to constructs only): people and zombies (the movers' gather under `QueryLayers.Trunks`), shots and sight
+(`PlanetFlora.RayTrunks`, which skips a trunk's top, under its crown, so a ray down for the ground or a spawn never lands
+on one), bodies and points inside the world (`ObbInTrunk`, so nothing spawns in a trunk) and constructs (the construct
+contacts ask `PlanetFlora.GatherTrunks` themselves, with the clearings round anchored bases). Underbrush never collides.
+Each trunk is a box standing along "up", as tall as its stem and as thick as its middle. Only the tree layer's points
+round the box are asked, through a direct-mapped cache per thread (16,384 points, cleared when the ground is dug), so a
+vehicle or a walker in a forest costs a few lookups a tick; a group more than about 90 m across meets no trees (a
+`[flora]` line says so once). Navigation leaves trunks out: zombies steer round them on fields of their own
+(docs/sandbox/WILDS.md). A box over a cube face's edge sees only one face's trees. Plants on dug ground: the
 simulation asks the dug ground itself; the drawing's workers don't read it (it changes on the main thread), and a cell's
 plants on dug ground are folded away as it uploads.
 
