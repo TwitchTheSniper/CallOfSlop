@@ -49,6 +49,7 @@ public sealed class BuildContext
     internal readonly Dictionary<string, (string Key, string Json)> Parts = [];
     internal (string Key, DesignScene.Check C)? Check;
     internal readonly Dictionary<int, (string Key, DesignScene.WrapLay L)> WrapLaid = [];
+    internal readonly Dictionary<string, (string Key, double Kg)> Kg = []; // (each piece's and connection's mass for the stats, under its mesh's key: DesignScene.Flight)
     internal long Made;
 
     [ThreadStatic] private static BuildContext? _current;

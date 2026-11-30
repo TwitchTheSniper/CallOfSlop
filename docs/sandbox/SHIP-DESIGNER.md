@@ -150,6 +150,12 @@ The Checks list stays in the inspector, and the yard shows it too. Each thing a 
 
 A problem of the whole ship names no thing, so the model gives it a jump (`Issue.Jump`, sent as `jump`): "No bridge" arms the Bridge room kind in Interior's Cutaway, "No way aboard" opens Exterior's windows, docks and hatches, and "No seat" opens Fit out with a tip. `group:G` opens the gallery on a group, `kind:K` on a piece kind's group, in whichever tab holds it, and `room:K` arms a room kind.
 
+## Stats in the view (Karl, 2026-11-30)
+
+A card in the yard's top left, under the view toggles ("Stats" hides it; not in Plan or Slice), shows the ship's numbers: mass, take-off, lift, thrust ahead, braking and sideways (each with its acceleration), drives and RCS, fuel, crew, guns, air and cargo. Each line's meaning is its hover. The lines come from the model (`DesignStats.Lines`, sent as the scene's `flight`), so the game's editor (`UiShipDesignerStats.cs`) and the page show the same text.
+
+The numbers are the game's: the mass densities and the drives' and RCS's thrusts live in `DesignStats` and `DesignParts` reads them from there, and the skin is weighed band by band with the same `BandArea`. Pieces and connections are weighed from their meshes, kept under each mesh's key (`BuildContext.Kg`), so an edit weighs again only what it changed. The view leaves out the small parts the game adds on its own (room door leaves, ladders, lamps, hidden logic, passages); `--design-check NAME` prints the view's mass and lift beside the spawned parts' sums. Take-off is lift (everything that pushes up, drives and RCS, as the flight computer uses them) over weight on each landable world of Frostreach (its bodies with a map; the page has the list built in, the game reads the system file), and the Proving Ground's 18 m/s2; the host's gravity setting scales them all.
+
 ## Finding things (usability step 8, 2026-11-30)
 
 - **The command palette.** Ctrl+K opens it, in the game (`UiShipDesignerHelp.cs`) and on the page (`openPalette`). It holds the tabs, the Interior views, Frame, Undo, Redo, Fix all, the key sheet, Door and Ladder (game), every room kind ("Draw a room: X" arms it in Cutaway), and every piece. An outside piece is "Place: X": the game carries it on the pointer as the quick wheel does, and the page opens its gallery group. An inside piece is "Fit out: X", which opens Fit out. Typing narrows the list to the entries that hold every word. Up and Down pick, Enter or a click runs, Esc shuts it.

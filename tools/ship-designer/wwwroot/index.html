@@ -86,6 +86,11 @@ button.reset { padding: 1px 6px; font-size: 12px; }
 .hud .views[hidden] { display: none; }
 .hud button { background: rgba(20, 28, 34, .82); color: var(--yard-ink); border-color: #34444f; font-size: 12.5px; padding: 4px 9px; }
 .hud button.on { background: var(--accent); color: var(--accent-ink); }
+/* The ship's numbers under the toggles (DesignStats.cs: the game's editor shows the same lines). */
+.hud .flight { flex-basis: 100%; display: grid; grid-template-columns: auto auto; column-gap: 12px; row-gap: 2px; justify-content: start; width: max-content; max-width: 100%;
+  background: rgba(14, 19, 23, .78); border-radius: 4px; padding: 8px; font-size: 12.5px; color: #e8eef2; }
+.hud .flight:empty, .hud .flight[hidden] { display: none; }
+.hud .flight .k { color: #8c9ca6; } .hud .flight .ok { color: #5cd07a; } .hud .flight .bad { color: #ff8a6a; }
 .tip { position: absolute; left: 10px; bottom: 10px; right: 10px; color: var(--yard-ink); font: 12px var(--mono); opacity: .8; pointer-events: none; }
 .toast { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: #26323a; color: #f2f5f7; border-left: 3px solid var(--bad);
   padding: 7px 12px; font-size: 13px; border-radius: 3px; max-width: min(90%, 520px); pointer-events: none; }
@@ -213,7 +218,9 @@ dialog textarea { width: 100%; height: 50vh; font: 12px var(--mono); background:
         <button id="v-person" class="on">Person</button>
         <button id="v-hull" class="on" title="Show or hide the hull (and its connections) outside the Hull tab">Hull shown</button>
         <button id="v-parts" class="on" title="Show or hide the pieces on the hull outside the Exterior tab">Parts shown</button>
+        <button id="v-stats" class="on" title="Show or hide the ship's numbers (mass, take-off, thrust, crew, air, cargo) in this corner">Stats</button>
         <button id="v-lights" title="Turn the floodlights on: each lights the scene along its beam">Lights</button>
+        <div class="flight" id="flight"></div>
       </div>
       <div class="tip" id="tip"></div>
     </div>
@@ -260,7 +267,7 @@ let S = null;          // the scene from C#
 let CAT = null;        // the catalogue
 const sel = { kind: null, id: 0, station: -1 };
 let mode = "hull";
-const view = { xray: false, rooms: true, links: true, person: true, hull: true, parts: true, lights: false };
+const view = { xray: false, rooms: true, links: true, person: true, hull: true, parts: true, lights: false, stats: true };
 let deck = 0;
 // Room view (Interior tab): only one room (and, ticked, the rooms a door or a riser joins to it) with its walls and interior; the model
 // builds nothing else while it is on. { room, connected } or null.
@@ -2856,6 +2863,7 @@ function checks() {
     pickWhat(of[t].what, of[t].jump);
   } }, el("span", {}, i.text, of.length > 1 ? el("span", { class: "cnt" }, `(x${of.length})`) : "", i.fix ? el("button", { class: "fix", title: of.length > 1 ? "Fix the first of these automatically (Fix all does them all; undo takes it back)" : "Fix this automatically (undo takes it back)", onclick: e => { e.stopPropagation(); cmd({ op: "fix", text: i.text, what: i.what, n: 0 }); } }, of.length > 1 ? `${i.fix} (first)` : i.fix) : "")));
   }
+  flight();
   const st = S.stats;
   $("stats").replaceChildren(...[["length", `${fmt(st.length)} m`], ["beam", `${fmt(st.beam)} m`], ["height", `${fmt(st.height)} m`], ["floor", `${fmt(st.floor)} m2`],
     ["cargo hold", `${fmt(st.hold)} m3`], ["bunks", `${st.bunks}`], ["rooms", `${st.rooms}${st.podRooms ? ` (${st.podRooms} in pods)` : ""}`], ...(st.podRooms ? [["pod floor", `${fmt(st.podFloor)} m2`]] : []), ...(st.passages ? [["passages", `${st.passages}`]] : []), ["pieces", `${st.pieces}`]].map(([k, v]) => el("div", { class: "stat" }, el("b", {}, v), el("span", {}, k))));
@@ -2901,6 +2909,14 @@ $("dload").addEventListener("click", () => {
 });
 $("v-frame").addEventListener("click", () => mode === "plan" ? framePlan() : frame());
 const toggle = (id, key) => $(id).addEventListener("click", () => { view[key] = !view[key]; $(id).classList.toggle("on", view[key]); rebuild(); });
+$("v-stats").addEventListener("click", () => { view.stats = !view.stats; $("v-stats").classList.toggle("on", view.stats); flight(); });
+// The ship's numbers in the 3D view's corner (Karl, 2026-11-30): the scene's "flight" lines, each line's meaning its hover.
+function flight() {
+  const f = $("flight"), show = view.stats !== false && mode !== "plan" && mode !== "slice" && S?.flight;
+  f.hidden = !show;
+  if (!show) return;
+  f.replaceChildren(...S.flight.lines.flatMap(l => [el("span", { class: "k", title: l.tip }, l.k), el("span", { class: l.level || "", title: l.tip }, l.v)]));
+}
 toggle("v-xray", "xray"); toggle("v-rooms", "rooms"); toggle("v-links", "links"); toggle("v-person", "person"); toggle("v-hull", "hull"); toggle("v-parts", "parts"); toggle("v-lights", "lights");
 window.addEventListener("keydown", e => {
   if (e.target.closest?.("input, textarea, select")) return;
