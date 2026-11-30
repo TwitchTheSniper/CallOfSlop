@@ -74,7 +74,28 @@ public sealed partial class Ui
                 ImGuiSafe.TextColored(Green, _inviteCopied);
         }
         ImGui.Spacing();
-        ImGuiSafe.TextColored(Dim, $"Esc: menu   {K(GameAction.Loadout)}: loadout   {K(GameAction.SandboxInventory)}: inventory   {K(GameAction.SwapWeapon)}/wheel: switch   {K(GameAction.Aim)}: aim   {K(game.NoclipCreative ? GameAction.Noclip : GameAction.Melee)}: {(game.NoclipCreative ? "noclip" : "melee")}   {K(GameAction.CrouchHold)}: crouch (tap) / prone (hold)   {K(GameAction.ChatAll)}/{K(GameAction.ChatTeam)}: chat");
+        // The keys as a table of two pairs a row, the key in white and what it does dim (was one wrapped line of text).
+        if (ImGui.BeginTable("##sbkeys"u8, 4, ImGuiTableFlags.SizingFixedFit))
+        {
+            KeyCell(K(GameAction.SandboxInventory), "inventory");
+            KeyCell(K(GameAction.Loadout), "loadout");
+            KeyCell(K(GameAction.SwapWeapon), "switch");
+            KeyCell(K(GameAction.Aim), "aim");
+            KeyCell(K(game.NoclipCreative ? GameAction.Noclip : GameAction.Melee), game.NoclipCreative ? "noclip" : "melee");
+            KeyCell(K(GameAction.CrouchHold), "crouch / prone");
+            KeyCell(K(GameAction.ChatAll), "chat");
+            KeyCell(K(GameAction.ChatTeam), "team chat");
+            ImGui.EndTable();
+        }
         ImGui.PopTextWrapPos();
+    }
+
+    /// <summary>One key and what it does, in the Esc menu's key table.</summary>
+    private static void KeyCell(string key, string what)
+    {
+        ImGui.TableNextColumn();
+        ImGuiSafe.TextColored(ThText, key); // (white: amber is for what can be pressed or is on)
+        ImGui.TableNextColumn();
+        ImGuiSafe.TextColored(Dim, what);
     }
 }
