@@ -2674,7 +2674,11 @@ made that way. Code: `BakeKits.cs` (the kits and their match), `ConstructBakeOve
   x -45 from z -38.5 south, a desk every 1.5 m, screens east to the walk by the gensets (`ZeroDayWorks2.ControlRow.cs`); which machines
   and station each one runs is still worked out from where the layout puts it, so only the cables are longer. After a one-desk gap,
   a Station Console for each Building Station (Station 1 to 5, in the order the consoles number them), its watch link over the works
-  at 10 m and up.
+  at 10 m and up. Past one more gap, at (-45, -67.8), the works' **Planner Console** (Sean, 2026-11-30: "add the planner console
+  into the 0-day works"): its watch output goes along the back of the row at 2.6 m to every Line Console and Station Console, so its
+  network is the whole works (57 members: every line's machines, all six Building Stations and every Bake Oven) and the opt-in planner
+  plans it. A Building Station or Bake Oven no desk brings would get a straight link over the works (none does today). The Laser
+  Cutters take orders only, so no planner has them (`PlannerNet.Joins`).
 
 ### Skin bakes: a sliced design at the works (2026-11-28)
 
