@@ -101,6 +101,12 @@ public static class ShellCutter
     /// <see cref="LayerGap"/> behind it, and a room's lining within <see cref="LiningGap"/> behind a ship's skin, where it stops (into the
     /// room). A part that can't be cut ends the stack there; the first one can't: none, and <paramref name="why"/> says so.
     /// </summary>
+    /// <summary>How deep a band element's collider plate sits behind its skin (the Ship Designer's PlateM).</summary>
+    const float BandPlate = DesignParts.PlateM;
+
+    /// <summary>How far a tunnel runs past the last layer's back, so the hole is clear of every collider it cut.</summary>
+    public const float Past = 0.03f;
+
     public static int Layers(Construct c, Vector3 at, Vector3 n, Vector3 up, Span<Layer> into, out float depth, out string? why)
     {
         depth = 0;
@@ -131,6 +137,9 @@ public static class ShellCutter
             {
                 if (!DesignParts.CutSpan(d, HoleIn(c, i, at, n, up, len), out near, out far))
                     continue;
+                // A band's skin is a thin face, but its collider is a plate PlateM deep behind it: the cut goes through that too.
+                if (DesignParts.ElementOfDef(d) is { Kind: "band" })
+                    far = MathF.Min(MathF.Max(far, near + BandPlate), len);
             }
             else
             {
@@ -232,7 +241,7 @@ public static class ShellCutter
     public static string? KeyRefusal(Construct c, int part, in SpiderCut k)
     {
         var d = c.DefOf(part);
-        var hole = HoleIn(c, part, k.At, k.N, k.Up, Before + k.Depth + 0.03f);
+        var hole = HoleIn(c, part, k.At, k.N, k.Up, Before + k.Depth + Past);
         if (DesignParts.IsDesign(d))
             return DesignParts.CutKeyRefusal(d, hole);
         var b = HullHoles.BaseOf(d);
@@ -258,7 +267,7 @@ public static class ShellCutter
         var n = Layers(c, k.At, k.N, k.Up, layers, out var depth, out var why);
         if (n == 0)
             return why ?? "nothing to cut there";
-        var length = Before + depth + 0.03f;
+        var length = Before + depth + Past;
         Span<ushort> made = stackalloc ushort[8];
         for (var i = 0; i < n; i++)
         {

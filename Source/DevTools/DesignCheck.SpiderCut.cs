@@ -99,7 +99,7 @@ public static partial class DesignCheck
                 var tw = Stopwatch.GetTimestamp();
                 var tries = 0;
                 for (var j = 1; j <= 3; j++)
-                    if (DesignParts.IsDesign(d0) && DesignParts.WithCut(d0, ShellCutter.HoleIn(c, layers[0].Part, at + up * (0.5f * j), n, up, ShellCutter.Before + depth + 0.03f)) != null)
+                    if (DesignParts.IsDesign(d0) && DesignParts.WithCut(d0, ShellCutter.HoleIn(c, layers[0].Part, at + up * (0.5f * j), n, up, ShellCutter.Before + depth + ShellCutter.Past)) != null)
                         tries++;
                 Console.WriteLine($"[cut] a cut variant made warm: {(tries > 0 ? Stopwatch.GetElapsedTime(tw).TotalMilliseconds / tries : 0):0.0} ms ({tries} made; ConstructBores.Step cuts one a fifth of a second within its 2 ms budget, the first always)");
             }
