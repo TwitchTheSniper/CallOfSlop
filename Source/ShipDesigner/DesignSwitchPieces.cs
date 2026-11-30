@@ -34,19 +34,48 @@ public static class DesignSwitchPieces
             return false;
         if (PlaceOf(d, p) is not { } w0 || DesignSeats.RoomOf(d, p) is not { } r)
             return true; // (no room or no wall: nothing drawn; the checks say why)
-        var w = Snap(d, r, w0);
+        var w = Snap(w0, Faces(d, r));
         m.Frame(w.O[0], w.O[1], w.O[2], w.X, w.Y, w.Z, p.Size);
         Draw(m);
         return true;
     }
 
+    /// <summary>A switch's plate drawn at place <paramref name="w"/> (already on its wall) and size, in the ship's frame.</summary>
+    public static DesignMesh Mesh(DesignScene.Place w, double size)
+    {
+        var m = new DesignMesh();
+        m.Frame(w.O[0], w.O[1], w.O[2], w.X, w.Y, w.Z, size);
+        Draw(m);
+        return m;
+    }
+
+    /// <summary>What a switch's drawing depends on beyond its own fields and the bodies' shapes: its room as it stands (its cladding, wear, wall), which <see cref="Snap"/> lands it on.</summary>
+    public static string Key(ShipDesign d, Piece p) => Is(p.Kind) && DesignSeats.RoomOf(d, p) is { } r ? "|sw" + r.ToJson().ToJsonString() : "";
+
+    /// <summary>The faces a switch in room <paramref name="r"/> lands on: its shell and its interior cladding (doorways left uncut: a switch goes beside one, not in it), clipped to the hulls as the game and the page draw them (DesignParts.Rooms.cs; on a sloped skin that pulls the panels in).</summary>
+    public static List<DesignMesh> Faces(ShipDesign d, Room r)
+    {
+        var shell = DesignScene.RoomShell(d, r, []);
+        DesignScene.ClipToHulls(d, shell, DesignScene.ShellInset, r, DesignScene.ShellOver(r));
+        var o = new List<DesignMesh> { shell };
+        if (r.Interior != "Off")
+        {
+            var (solid, glow) = DesignScene.RoomInterior(d, r, []);
+            DesignScene.ClipToHulls(d, solid, DesignScene.InteriorInset, r);
+            DesignScene.ClipToHulls(d, glow, DesignScene.InteriorInset, r);
+            o.Add(solid);
+            o.Add(glow);
+        }
+        return o;
+    }
+
     /// <summary>
-    /// A switch's place put on the wall as it is drawn: a ray from 35 cm in front of it back along its normal, against room <paramref name="r"/>'s
-    /// own shell and interior cladding, clipped to the hulls as drawn (its doorways left uncut: a switch goes beside one, not in it), lands it on the first face it meets and
+    /// A switch's place put on the wall as it is drawn: a ray from 35 cm in front of it back along its normal, against its room's
+    /// <see cref="Faces"/>, lands it on the first face it meets and
     /// turns it to that face where it leans less than 30 degrees from the rough one. No face within 60 cm: the rough place
     /// (<see cref="DesignLightBars.RoomLine"/>'s, off the room's box or the skin's line), as before.
     /// </summary>
-    public static DesignScene.Place Snap(ShipDesign d, Room r, DesignScene.Place w)
+    public static DesignScene.Place Snap(DesignScene.Place w, List<DesignMesh> faces)
     {
         var n = w.Y;
         double[] o = [w.O[0] + n[0] * 0.35, w.O[1] + n[1] * 0.35, w.O[2] + n[2] * 0.35];
@@ -78,18 +107,8 @@ public static class DesignSwitchPieces
                 hitN = Norm(Cross(e1, e2));
             }
         }
-        // (clipped to the hulls as the game and the page draw them: DesignParts.Rooms.cs; on a sloped skin that pulls the panels in)
-        var shell = DesignScene.RoomShell(d, r, []);
-        DesignScene.ClipToHulls(d, shell, DesignScene.ShellInset, r, DesignScene.ShellOver(r));
-        Cast(shell);
-        if (r.Interior != "Off")
-        {
-            var (solid, glow) = DesignScene.RoomInterior(d, r, []);
-            DesignScene.ClipToHulls(d, solid, DesignScene.InteriorInset, r);
-            DesignScene.ClipToHulls(d, glow, DesignScene.InteriorInset, r);
-            Cast(solid);
-            Cast(glow);
-        }
+        foreach (var face in faces)
+            Cast(face);
         if (hitN is null)
             return w;
         var at = new[] { o[0] + dir[0] * best, o[1] + dir[1] * best, o[2] + dir[2] * best };

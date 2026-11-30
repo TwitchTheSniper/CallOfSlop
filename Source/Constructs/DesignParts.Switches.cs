@@ -28,13 +28,27 @@ public static partial class DesignParts
         foreach (var e in els)
             if (e.LightRoom >= 0)
                 lit.Add(e.LightRoom);
-        if (lit.Count == 0)
-            yield break;
-        if (d.Stacked)
+        var pieces = d.Pieces.Count(p => DesignSwitchPieces.Is(p.Kind));
+        if (lit.Count == 0 || d.Stacked)
         {
-            Console.WriteLine($"[design] \"{d.Name}\" is stacked: its rooms' lights have no switches yet (always on)");
+            if (d.Stacked && lit.Count > 0)
+                Console.WriteLine($"[design] \"{d.Name}\" is stacked: its rooms' lights have no switches yet (always on)");
+            if (pieces > 0)
+                Console.WriteLine($"[design] \"{d.Name}\": its {pieces} light switch piece(s) are left out ({(d.Stacked ? "a stacked design's rooms have no switches yet" : "no room is lit")})");
             yield break;
         }
+        // Each placed switch's copies (its mirrored twin, its pair on the other body), each in the room it lands in, not its original's
+        // (a twin across the ship is the other cabin's switch).
+        var faces = new Dictionary<Room, List<DesignMesh>>();
+        var placed = new Dictionary<Room, List<(DesignMesh M, DesignScene.Place W)>>();
+        foreach (var p in d.Pieces)
+            if (DesignSwitchPieces.Is(p.Kind) && d.Hull(p.Hull) is { } h)
+                foreach (var (sp, room) in SwitchCopies(d, h, p, faces))
+                {
+                    if (!placed.TryGetValue(room, out var list))
+                        placed[room] = list = [];
+                    list.Add(sp);
+                }
         var group = 0;
         var made = 0;
         DesignScene.Check? check = null;
@@ -50,10 +64,7 @@ public static partial class DesignParts
             var shell = els.FindIndex(e => e.Kind == "floor" && (e.Id == $"room{ri}" || e.Id == $"room{ri}.h0" || e.Id.StartsWith($"room{ri}.", StringComparison.Ordinal)));
             // Its switches: the Light switch pieces placed in it (Karl, 2026-11-30: DesignSwitchPieces), each copy of each; with none, one by
             // each doorway the game picks, laid by the same rule (on the wall as it stands, bent to the hull or not).
-            var spots = new List<(DesignMesh M, DesignScene.Place W)>();
-            foreach (var p in d.Pieces)
-                if (DesignSwitchPieces.Is(p.Kind) && d.Hull(p.Hull) is { } h && DesignSeats.RoomOf(d, p) == r)
-                    spots.AddRange(SwitchCopies(d, h, p));
+            var spots = placed.TryGetValue(r, out var mine) ? mine : [];
             if (spots.Count > 0)
                 Console.WriteLine($"[design] \"{d.Name}\": {DesignScene.Name(r)} on deck {r.Deck + 1} has {spots.Count} placed light switch(es)");
             else
@@ -63,10 +74,10 @@ public static partial class DesignParts
                 {
                     if (DesignScene.IsHole(q) || DesignScene.IsWindow(q))
                         continue; // (a shaft's or a hatch's hole, a window: no wall beside it to take a switch)
-                    if (SwitchBy(q, box, LeafAt(els, q)) is { } at && AutoSwitch(d, r, at) is { } spot)
+                    if (SwitchBy(q, box, LeafAt(els, q)) is { } at && AutoSwitch(d, r, at, faces) is { } spot)
                         spots.Add(spot);
                 }
-                if (spots.Count == 0 && AutoSwitch(d, r, new Vector3((float)box[0], (float)box[2], (float)(box[4] + box[5]) * 0.5f)) is { } first)
+                if (spots.Count == 0 && AutoSwitch(d, r, new Vector3((float)box[0], (float)box[2], (float)(box[4] + box[5]) * 0.5f), faces) is { } first)
                     spots.Add(first); // (no door of its own: its first wall's middle, at the x0 end)
                 if (spots.Count == 0)
                 {
@@ -185,34 +196,55 @@ public static partial class DesignParts
     }
 
     /// <summary>The switch the game puts by a door of a room with none placed: a piece dropped at <paramref name="at"/>, laid on the wall as a placed one is.</summary>
-    private static (DesignMesh M, DesignScene.Place W)? AutoSwitch(ShipDesign d, Room r, Vector3 at)
+    private static (DesignMesh M, DesignScene.Place W)? AutoSwitch(ShipDesign d, Room r, Vector3 at, Dictionary<Room, List<DesignMesh>> faces)
     {
         var p = DesignSwitchPieces.At(d, r, [at.X, at.Y, at.Z]);
-        if (d.Hull(p.Hull) is null || DesignSwitchPieces.PlaceOf(d, p) is not { } w)
+        if (d.Hull(p.Hull) is null || DesignSwitchPieces.PlaceOf(d, p) is not { } w0)
             return null;
-        var m = DesignScene.PieceMesh(d, p, copies: false, shut: true);
-        return m.Tris == 0 ? null : (m, w);
+        var w = DesignSwitchPieces.Snap(w0, FacesOf(d, r, faces));
+        return (DesignSwitchPieces.Mesh(w, 1), w);
     }
 
-    /// <summary>A placed switch piece's copies (its mirrored twin, its pair on the other body), each its mesh and place, as AddPieces makes them.</summary>
-    private static List<(DesignMesh M, DesignScene.Place W)> SwitchCopies(ShipDesign d, HullBody h, Piece p)
+    /// <summary>Room <paramref name="r"/>'s faces a switch lands on, made once a build (each one a room's shell and cladding, clipped).</summary>
+    private static List<DesignMesh> FacesOf(ShipDesign d, Room r, Dictionary<Room, List<DesignMesh>> faces)
     {
-        var o = new List<(DesignMesh, DesignScene.Place)>();
-        if (DesignSwitchPieces.PlaceOf(d, p) is not { } w0)
+        if (!faces.TryGetValue(r, out var f))
+            faces[r] = f = DesignSwitchPieces.Faces(d, r);
+        return f;
+    }
+
+    /// <summary>
+    /// A placed switch piece's copies (its mirrored twin, its pair on the other body), each its mesh, its place and the room it lands in:
+    /// the original's own room, a copy's the room nearest its place (snapped there to that room's wall).
+    /// </summary>
+    private static List<((DesignMesh M, DesignScene.Place W) Spot, Room Room)> SwitchCopies(ShipDesign d, HullBody h, Piece p, Dictionary<Room, List<DesignMesh>> faces)
+    {
+        var o = new List<((DesignMesh, DesignScene.Place), Room)>();
+        if (DesignSwitchPieces.PlaceOf(d, p) is not { } w0 || DesignSeats.RoomOf(d, p) is not { } r0)
             return o;
-        var one = DesignScene.PieceMesh(d, p, copies: false, shut: true);
-        if (one.Tris == 0)
-            return o;
-        o.Add((one, w0));
+        var places = new List<DesignScene.Place> { w0 };
         if (p.Mirror)
-        {
-            var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
-            o.Add((Mirror(one, cx), Mirror(w0, cx)));
-        }
+            places.Add(Mirror(w0, h.CopyX(Math.Min(p.Copy, h.Copies - 1))));
         if (p.Pair && h.Copies == 2)
-            for (int k = 0, n = o.Count; k < n; k++)
-                o.Add((Mirror(o[k].Item1, 0), Mirror(o[k].Item2, 0)));
+            for (int k = 0, n = places.Count; k < n; k++)
+                places.Add(Mirror(places[k], 0));
+        for (var k = 0; k < places.Count; k++)
+        {
+            var at = places[k].O;
+            var r = k == 0 ? r0 : d.Rooms.MinBy(q => Dist(at, DesignScene.Outer(d, q)))!;
+            // (a mirrored place's frame is left-handed: made right-handed again, X flipped, before it is snapped and drawn)
+            var w = k == 0 ? places[k] : places[k] with { X = [-places[k].X[0], -places[k].X[1], -places[k].X[2]] };
+            w = DesignSwitchPieces.Snap(w, FacesOf(d, r, faces));
+            o.Add(((DesignSwitchPieces.Mesh(w, p.Size), w), r));
+        }
         return o;
+    }
+
+    /// <summary>How far point <paramref name="at"/> is from box <paramref name="b"/> ([x0, x1, y0, y1, z0, z1]; 0 inside).</summary>
+    private static double Dist(double[] at, double[] b)
+    {
+        double dx = Math.Max(0, Math.Max(b[0] - at[0], at[0] - b[1])), dy = Math.Max(0, Math.Max(b[2] - at[1], at[1] - b[3])), dz = Math.Max(0, Math.Max(b[4] - at[2], at[2] - b[5]));
+        return Math.Sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     /// <summary>A switch or button plate on a wall: its piece's mesh (DesignSwitchPieces) at its place, with a small collider (F finds it).</summary>
