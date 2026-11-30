@@ -338,12 +338,12 @@ public static partial class DesignScene
             foreach (var s in new[] { -1, 1 })
                 for (var k = 0; k < n - 1; k++)
                 {
-                    var shade = DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, (k + 0.5) / Math.Max(1, n - 1), arcM, i * 64 + k, bare), band * (k % 2 == 0 ? 1.0 : 0.9));
+                    var shade = DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, (k + 0.5) / Math.Max(1, n - 1), h.PaintArc, i * 64 + k, bare), band * (k % 2 == 0 ? 1.0 : 0.9));
                     Facet(skin, (s * ah[k], ay[k], a.Z), (s * ah[k + 1], ay[k + 1], a.Z), (s * bh[k], by[k], b.Z), (s * bh[k + 1], by[k + 1], b.Z), shade, holed, step, s < 0);
                 }
             // The keel (across the bottom) and the spine (across the top).
-            Facet(skin, (-ah[0], ay[0], a.Z), (ah[0], ay[0], a.Z), (-bh[0], by[0], b.Z), (bh[0], by[0], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 0, arcM, i * 64 + 60, bare), band * 0.8), holed, step, false);
-            Facet(skin, (ah[n - 1], ay[n - 1], a.Z), (-ah[n - 1], ay[n - 1], a.Z), (bh[n - 1], by[n - 1], b.Z), (-bh[n - 1], by[n - 1], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 1, arcM, i * 64 + 61, bare), band * 1.05), holed, step, false);
+            Facet(skin, (-ah[0], ay[0], a.Z), (ah[0], ay[0], a.Z), (-bh[0], by[0], b.Z), (bh[0], by[0], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 0, h.PaintArc, i * 64 + 60, bare), band * 0.8), holed, step, false);
+            Facet(skin, (ah[n - 1], ay[n - 1], a.Z), (-ah[n - 1], ay[n - 1], a.Z), (bh[n - 1], by[n - 1], b.Z), (-bh[n - 1], by[n - 1], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 1, h.PaintArc, i * 64 + 61, bare), band * 1.05), holed, step, false);
         }
         near.Clear();
         near.AddRange(cutters.Select(o => o.B).Distinct());

@@ -263,7 +263,7 @@ public static partial class DesignScene
                 (double X, double Y, double Z) Nc(double t, double v) => Nrm(Gc(t), v);
                 (double, double, double) Wc(double t, double v, double off) => W(Gc(t), v, off);
                 LayGrid(m, hex ? nu : cols, nv, arc, len, rng, heavy, h.CladDepth, col, hex ? P : Pc, hex ? Nrm : Nc, hex ? W : Wc, blocked,
-                    (u, v, cell) => h.Paint(za + len * v, hex ? u : Gc(u), arc, i * 4096 + cell + 777), 0, hex, h.Damage, h.DamageSeed, hex ? null : brk, Gc, knot, smooth,
+                    (u, v, cell) => h.Paint(za + len * v, hex ? u : Gc(u), h.PaintArc, i * 4096 + cell + 777), 0, hex, h.Damage, h.DamageSeed, hex ? null : brk, Gc, knot, smooth,
                     vKnots, h.Wear);
                 continue;
             }
@@ -292,7 +292,7 @@ public static partial class DesignScene
                 (double X, double Y, double Z) Nr(double u, double v) => Nrm(G(u), r0 + (r1 - r0) * v);
                 (double, double, double) Wr(double u, double v, double off) => W(G(u), r0 + (r1 - r0) * v, off);
                 LayGrid(m, cells, 1, rowArc, len / tnv, rng, heavy, h.CladDepth, col, Pr, Nr, Wr, blocked,
-                    (u, v, cell) => h.Paint(za + len * (r0 + (r1 - r0) * v), G(u), arc, i * 4096 + rr * 97 + cell + 777), cap ? 1 : 0, hex, h.Damage, h.DamageSeed, null, G, knot, smooth,
+                    (u, v, cell) => h.Paint(za + len * (r0 + (r1 - r0) * v), G(u), h.PaintArc, i * 4096 + rr * 97 + cell + 777), cap ? 1 : 0, hex, h.Damage, h.DamageSeed, null, G, knot, smooth,
                     null, h.Wear);
             }
         }
@@ -398,7 +398,8 @@ public static partial class DesignScene
                 }
             }
         // One flush height for the grid (its trimmed cells too), a millimetre or two off its neighbours' so two grids that meet never share a plane.
-        var level = PlateLevel(rng, heavy);
+        // (a smoothed grid's plates all lie low, its trimmed cells too)
+        var level = smooth ? CladMin + (HullBody.CladRise(heavy ? "Heavy" : "Plates") - CladMin) * 0.2 + 0.002 * rng.Next(3) : PlateLevel(rng, heavy);
         var trng = new Random(rng.Next());
         LayPlates(m, nu, nv, arc, len, rng, heavy, depth, col, P, Nrm, W, taken, paint, maxAcross, hex, damage, dseed, brk, toU, knots, smooth, true, vKnots, grime, level);
         if (!any)
@@ -406,7 +407,7 @@ public static partial class DesignScene
         for (var a = 0; a < nu; a++)
             for (var b = 0; b < nv; b++)
                 if (trim[a, b])
-                    TrimCell(m, a, b, nu, nv, arc, len, trng, heavy, depth, col, W, mask.Fine, paint, damage, dseed, CourseLevel(level, heavy, a));
+                    TrimCell(m, a, b, nu, nv, arc, len, trng, heavy, depth, col, W, mask.Fine, paint, damage, dseed, CourseLevel(level, heavy && !smooth, a));
     }
 
     /// <summary>Whether no point of a cell, sampled as finely as <see cref="TrimCell"/> samples it, is in an opening's clearance.</summary>
@@ -599,7 +600,7 @@ public static partial class DesignScene
                 var gr = (rng.NextDouble(), rng.NextDouble(), rng.NextDouble());
                 if (smooth) // (a busy area smoothed: plates as big as they grow, one low height and tone, no greebles)
                 {
-                    (wu, wv, hgt, tone, greeble) = (4, 4, floor + rise * 0.2, 0.97, false);
+                    (wu, wv, hgt, tone, greeble) = (4, 4, level, 0.97, false);
                 }
                 if (maxAcross > 0)
                     wu = Math.Min(wu, maxAcross);

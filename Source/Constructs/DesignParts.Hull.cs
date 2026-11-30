@@ -37,9 +37,13 @@ public static partial class DesignParts
                 void Slice(DesignMesh m, Vector3 t, int clad = 0)
                 {
                     var tags = clad > 0 ? CladTags(m, axis, hi * 131 + copy * 31 + clad) : null;
+                    // A cladding plate goes whole to the band its middle is in (a run's plates cross rings: half a plate on a band that
+                    // breaks off would leave both halves open at the ring).
+                    var pz = clad > 0 ? PlateZ(m) : null;
                     for (var tr = 0; tr < m.Tris; tr++)
                     {
-                        var z = (m.P[tr * 9 + 2] + m.P[tr * 9 + 5] + m.P[tr * 9 + 8]) / 3;
+                        var pk = pz is null ? -1 : m.PlateOf(tr);
+                        var z = pk >= 0 ? pz![pk] : (m.P[tr * 9 + 2] + m.P[tr * 9 + 5] + m.P[tr * 9 + 8]) / 3;
                         var b = Array.BinarySearch(zs, z);
                         b = b >= 0 ? b : ~b - 1;
                         els[first + Math.Clamp(b, 0, rings.Count - 2)].Mesh!.AddTri(m, tr, t, axis, clad: tags?[tr] ?? 0);
@@ -119,6 +123,24 @@ public static partial class DesignParts
         for (var tr = 0; tr < m.Tris; tr++)
             tags[tr] = CladTag(FaceOf(sum[of[tr]]), steps[of[tr]]);
         return tags;
+    }
+
+    /// <summary>Each plate's middle along z (the mean of its triangles' middles).</summary>
+    private static double[]? PlateZ(DesignMesh m)
+    {
+        if (m.Plates is not { Count: > 0 } ps)
+            return null;
+        var sum = new double[ps.Count];
+        var n = new int[ps.Count];
+        for (var tr = 0; tr < m.Tris; tr++)
+            if (m.PlateOf(tr) is var k and >= 0)
+            {
+                sum[k] += (m.P[tr * 9 + 2] + m.P[tr * 9 + 5] + m.P[tr * 9 + 8]) / 3;
+                n[k]++;
+            }
+        for (var k = 0; k < sum.Length; k++)
+            sum[k] = n[k] > 0 ? sum[k] / n[k] : 0;
+        return sum;
     }
 
     /// <summary>Joins: one element a side (a mirrored one's twin is its own), welded to the bands it meets.</summary>
