@@ -1,0 +1,28 @@
+{
+  "format": "call-of-slop-construct-blueprint/1",
+  "name": "Module Missile Cells 3x3",
+  "description": "A 3x3 vertical-launch missile battery: four radar-guided missiles standing nose up in a deep well, flush under the hull behind a hatch each, fired as a salvo by the plug's Data 1 (each hatch opens for its missile; each runs straight out on its motor before it turns), with a Reload Hoist and two magazine racks of four (half full) on the well's floor that load the cells again. Fit it to a Module Socket 3x3 in Opening style at least 4.5 m deep. A Reload Hoist beside the socket with its Chute out into the plate's Chute A fills the magazine from the ship. Written by the part kit (missile_module).",
+  "module": { "w": 3, "l": 3, "primary": "missile", "tags": ["missile"] },
+  "steps": [
+    { "part": "Module Plug 3x3", "config": { "modPrimary": 5 } },
+    { "part": "Missile Cell Well", "on": 0, "socket": "s1.1", "by": "base" },
+    { "part": "Ord Rack (1x2 grid 280x2400)", "on": 1, "socket": "rack0", "by": "top", "spin": 2, "config": { "fireOrder": 1 } },
+    { "part": "Ord Rack (1x2 grid 280x2400)", "on": 1, "socket": "rack1", "by": "top", "spin": 2, "config": { "fireOrder": 1 } },
+    { "part": "Ordnance:M25:Radar Seeker+Impact Fuse+Warhead HE+Reaction Jets+Solid Motor", "on": 2, "socket": "lug0", "by": "lug", "spin": 2 },
+    { "part": "Ordnance:M25:Radar Seeker+Impact Fuse+Warhead HE+Reaction Jets+Solid Motor", "on": 2, "socket": "lug1", "by": "lug", "spin": 2 },
+    { "part": "Ordnance:M25:Radar Seeker+Impact Fuse+Warhead HE+Reaction Jets+Solid Motor", "on": 3, "socket": "lug0", "by": "lug", "spin": 2 },
+    { "part": "Ordnance:M25:Radar Seeker+Impact Fuse+Warhead HE+Reaction Jets+Solid Motor", "on": 3, "socket": "lug1", "by": "lug", "spin": 2 },
+    { "part": "Missile Cell Door", "on": 1, "socket": "hatch0", "by": "hang", "spin": 1 },
+    { "part": "Missile Cell Door", "on": 1, "socket": "hatch1", "by": "hang", "spin": 1 },
+    { "part": "Missile Cell Door", "on": 1, "socket": "hatch2", "by": "hang", "spin": 2 },
+    { "part": "Missile Cell Door", "on": 1, "socket": "hatch3", "by": "hang", "spin": 2 },
+    { "part": "Reload Hoist S", "on": 1, "socket": "hoist", "by": "back" },
+    { "part": "Ord Rack (1x4 grid 280x2400)", "on": 12, "socket": "+x", "by": "top" },
+    { "part": "Ord Rack (1x4 grid 280x2400)", "on": 12, "socket": "-x", "by": "top" },
+    { "part": "Ordnance:M25:Radar Seeker+Impact Fuse+Warhead HE+Reaction Jets+Solid Motor", "on": 13, "socket": "lug0", "by": "lug" },
+    { "part": "Ordnance:M25:Radar Seeker+Impact Fuse+Warhead HE+Reaction Jets+Solid Motor", "on": 13, "socket": "lug1", "by": "lug" },
+    { "part": "Ordnance:M25:Radar Seeker+Impact Fuse+Warhead HE+Reaction Jets+Solid Motor", "on": 14, "socket": "lug0", "by": "lug" },
+    { "part": "Ordnance:M25:Radar Seeker+Impact Fuse+Warhead HE+Reaction Jets+Solid Motor", "on": 14, "socket": "lug1", "by": "lug" }
+  ],
+  "wires": [ [0, 2], [0, 3] ]
+}

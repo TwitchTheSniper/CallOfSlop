@@ -1090,6 +1090,26 @@
      ]
     },
     {
+     "id": "missilebox",
+     "like": "Missile Box Shell",
+     "label": "missile box shell",
+     "preset": "hollow 50x105x140 steel",
+     "auto": false,
+     "blanks": [
+      "hollow"
+     ]
+    },
+    {
+     "id": "missilewell",
+     "like": "Missile Cell Well",
+     "label": "missile cell well",
+     "preset": "hollow 280x400x280 steel",
+     "auto": false,
+     "blanks": [
+      "hollow"
+     ]
+    },
+    {
      "id": "reactionchamber",
      "like": "Reaction Chamber XS",
      "label": "reaction chamber",
@@ -2054,6 +2074,13 @@
      "preset": "plate 30x10x180 steel",
      "auto": false,
      "body": "like"
+    },
+    {
+     "id": "missiledoor",
+     "like": "Missile Cell Door",
+     "label": "missile cell door",
+     "preset": "plate 30x10x35 steel",
+     "auto": false
     },
     {
      "id": "lens",
@@ -10273,6 +10300,24 @@
    "die": "housing",
    "pattern": "turrettrunk",
    "blank": "hollow 30x30x50 steel"
+  },
+  {
+   "part": "Missile Box Shell",
+   "die": "housing",
+   "pattern": "missilebox",
+   "blank": "hollow 50x105x140 steel"
+  },
+  {
+   "part": "Missile Cell Door",
+   "die": "plate",
+   "pattern": "missiledoor",
+   "blank": "plate 30x10x35 steel"
+  },
+  {
+   "part": "Missile Cell Well",
+   "die": "housing",
+   "pattern": "missilewell",
+   "blank": "hollow 280x400x280 steel"
   },
   {
    "part": "Reaction Chamber XS",

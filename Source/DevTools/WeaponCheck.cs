@@ -14,8 +14,11 @@ namespace CallOfSlop;
 /// lift does (one body, every gun with it, the stand left with none); fitted again. Not <c>--check-weapon</c>, which checks a
 /// weapon builder file. A dev tool: it allocates freely. The exit code is the failure count.
 /// </summary>
-public static class WeaponCheck
+public static partial class WeaponCheck
 {
+    private const string MissilePrefix = "Module Missile ";
+    private static bool _dump; // (--parts: every part of a loose module, where it is and which way it faces)
+
     public static int Cli(string[] args)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -24,7 +27,8 @@ public static class WeaponCheck
         var seconds = float.Parse(Arg("--seconds", "6"), inv);
         var list = names.Length > 0 && !names.StartsWith("--")
             ? names.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList()
-            : ConstructBuild.Blueprints.Where(b => b.Name.StartsWith("Module Turret ", StringComparison.Ordinal) || b.Name.StartsWith("Module Spinal ", StringComparison.Ordinal)).Select(b => b.Name).ToList();
+            : ConstructBuild.Blueprints.Where(b => b.Name.StartsWith("Module Turret ", StringComparison.Ordinal) || b.Name.StartsWith("Module Spinal ", StringComparison.Ordinal) || b.Name.StartsWith(MissilePrefix, StringComparison.Ordinal)).Select(b => b.Name).ToList();
+        _dump = args.Any(a => a.Equals("--parts", StringComparison.OrdinalIgnoreCase));
         if (Maps.Find("Proving Ground") is not { } yard)
         {
             Console.WriteLine("weapon-check: no Proving Ground map");
@@ -35,11 +39,11 @@ public static class WeaponCheck
         var fails = 0;
         if (list.Count == 0)
         {
-            Console.WriteLine("weapon-check: no turret modules (blueprints named \"Module Turret ...\" or \"Module Spinal ...\")");
+            Console.WriteLine("weapon-check: no weapon modules (blueprints named \"Module Turret ...\", \"Module Spinal ...\" or \"Module Missile ...\")");
             return 1;
         }
         foreach (var name in list)
-            fails += One(name, seconds);
+            fails += name.StartsWith(MissilePrefix, StringComparison.Ordinal) ? Missiles(name, Math.Max(seconds, 60)) : One(name, seconds);
         Console.WriteLine($"weapon-check: {fails} failure(s) over {list.Count} module(s)");
         return fails;
     }

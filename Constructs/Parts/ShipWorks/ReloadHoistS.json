@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Reload Hoist S",
-  "description": "A launcher's reload hoist: bolt it behind the Hull Mount a launcher rack is on, and bolt Ordnance Racks to it as its magazine. With power it moves one weapon at a time, up to 400 kg, from the magazine onto an empty station of the launcher: about 6 s for a 25 cm missile, longer for a heavier one. A generic ship fitting: it fits any ship.",
+  "description": "A launcher's reload hoist: bolt it behind the Hull Mount a launcher rack is on, or beside a Module Socket with its Chute out into the socket's Chute A to hand missiles up into the battery there, and bolt Ordnance Racks to it as its magazine (or chute a store of them into it). With power it moves one weapon at a time, up to 400 kg, from the magazine onto an empty station: about 6 s for a 25 cm missile, longer for a heavier one. A generic ship fitting: it fits any ship.",
   "group": "Ship",
   "section": "Ship fittings",
   "role": "frame",
@@ -12,6 +12,30 @@
     "kind": "hoist",
     "serves": 400.0
   },
+  "ports": [
+    {
+      "name": "Chute in",
+      "type": "chute",
+      "dir": "in",
+      "at": [
+        0.0,
+        0.5,
+        -0.36
+      ],
+      "face": "+y"
+    },
+    {
+      "name": "Chute out",
+      "type": "chute",
+      "dir": "out",
+      "at": [
+        0.0,
+        0.5,
+        -0.96
+      ],
+      "face": "+y"
+    }
+  ],
   "mass": 500.0,
   "health": 2000,
   "armour": 20,

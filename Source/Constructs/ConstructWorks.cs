@@ -1000,9 +1000,15 @@ public static class ConstructWorks
         return -1;
     }
 
-    /// <summary>The hoists of assembly <paramref name="asm"/> that load rack <paramref name="rack"/>: each hoist loads the launcher nearest it (two drums on one mount, a hoist behind each), and a rack bolted to the hoist is its magazine, never its launcher.</summary>
+    /// <summary>
+    /// The hoist of assembly <paramref name="asm"/> that loads rack <paramref name="rack"/>: the nearest one that doesn't hold it as its
+    /// magazine (a rack bolted to a hoist is its magazine, never its launcher). So two drums on one mount, a hoist behind each, are
+    /// loaded one each, and one hoist behind a launcher of two stacked racks loads both. Every hoist of the assembly gets an entry.
+    /// </summary>
     private static void Hoists(Construct c, int rack, short asm)
     {
+        var best = -1;
+        var bestD = float.MaxValue;
         for (var k = 0; k < c.WorksPieceCount; k++)
         {
             if (c.WorksPieceAsm[k] != asm || c.Parts[c.WorksPieces[k]].D.WorksKind != WorksKind.Hoist)
@@ -1011,23 +1017,21 @@ public static class ConstructWorks
             var magazine = false;
             for (var e = c.FirstLink(hoist); e >= 0 && !magazine; e = c.NextLink(e))
                 magazine = c.OtherEnd(e) == rack;
+            var had = ConstructHoists.Of(c, hoist);
+            if (had < 0)
+            {
+                if (c.Hoists.Length == c.HoistCount)
+                    Array.Resize(ref c.Hoists, Math.Max(2, c.HoistCount * 2));
+                c.Hoists[had = c.HoistCount++] = new CHoist { Part = hoist, Plate = CHoist.NoPlate };
+            }
             if (magazine)
                 continue;
-            var had = -1;
-            for (var h = 0; h < c.HoistCount && had < 0; h++)
-                if (c.Hoists[h].Part == hoist)
-                    had = h;
-            if (had >= 0)
-            {
-                var at = c.Parts[hoist].Pos;
-                if (Vector3.DistanceSquared(at, c.Parts[rack].Pos) < Vector3.DistanceSquared(at, c.Parts[c.Hoists[had].Launcher].Pos))
-                    c.Hoists[had].Launcher = (ushort)rack;
-                continue;
-            }
-            if (c.Hoists.Length == c.HoistCount)
-                Array.Resize(ref c.Hoists, Math.Max(2, c.HoistCount * 2));
-            c.Hoists[c.HoistCount++] = new CHoist { Part = hoist, Launcher = (ushort)rack };
+            var d = Vector3.DistanceSquared(c.Parts[hoist].Pos, c.Parts[rack].Pos);
+            if (d < bestD)
+                (best, bestD) = (had, d);
         }
+        if (best >= 0 && !c.Hoists[best].Add(rack))
+            Caps.Hit("launcher racks one Reload Hoist loads", CHoist.MaxTargets);
     }
 
     /// <summary>A thruster's engine: <paramref name="first"/> and every works piece bolted on behind it, through works pieces only (never a mount).</summary>
@@ -1212,7 +1216,7 @@ public static class ConstructWorks
         if (d.WorksKind == WorksKind.Loader)
             return LoaderLook(c, part, asm, wrecked, action);
         if (d.WorksKind == WorksKind.Hoist)
-            return ConstructHoists.Look(c, part, wrecked, action);
+            return ConstructHoists.Look(ConstructRide.Bodies, c, part, wrecked, action); // (the world this peer steps: a store's count)
         if (asm < 0 && d.WorksKind == WorksKind.Mount && !d.HasJoint && GunOn(c, part) is var gun and >= 0)
             return SandboxKeys.Line(d.Name, SandboxKeys.Join($"mount for the {c.DefOf(gun).Name}", wrecked), null, action); // (a Spinal Cradle: its gun is aimed by the ship)
         if (asm < 0 && d.WorksKind == WorksKind.Trunk)
@@ -1464,8 +1468,8 @@ public static class ConstructWorks
         for (var k = 0; k < c.HoistCount; k++)
         {
             var h = c.Hoists[k];
-            var line = $"works: {c.DefOf(h.Part).Name} (part {h.Part}) loads the {c.DefOf(h.Launcher).Name} (part {h.Launcher}), {ConstructHoists.InMagazine(c, h)} in its magazine";
-            notes.Add(ConstructHoists.Next(c, h, out var w, out _, out _, out _) ? line + $", {ConstructHoists.Seconds(c.DefOf(w)):0.0} s a load" : line + ", nothing to move now");
+            var line = $"works: {c.DefOf(h.Part).Name} (part {h.Part}) loads {h.TargetCount} rack(s){(h.TargetCount > 0 ? $", first the {c.DefOf(h.Launcher).Name} (part {h.Launcher})" : "")}{(h.Plate != CHoist.NoPlate ? $", handing off through the plate (part {h.Plate})" : "")}, {ConstructHoists.InMagazine(c, h)} in its magazine racks";
+            notes.Add(ConstructRide.Bodies is { } w && ConstructHoists.Next(w, c, h, out var mv) ? line + $", {ConstructHoists.Seconds(mv.Def):0.0} s a load" : line + ", nothing to move now");
         }
         var most = ShipWorks.Current.JetMost;
         var cos = MathF.Cos(30f * MathF.PI / 180f);

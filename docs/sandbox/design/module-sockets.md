@@ -173,6 +173,9 @@ The count grows with area: 1x1 has power, data 1-2 and pipe A; 2x2 adds data 3-4
 adds coolant B and chute B; past 3x3 the 3x3 set repeats every 6 m along the edges. Pass-throughs are derived at the
 rebuild from the plug-plate link, as ship works are: nothing per tick, nothing on the wire.
 
+Chute A also takes missiles (weapon assemblies phase 4, 2026-11-30): a Reload Hoist beside the socket with its `Chute out`
+linked into the plate's Chute A hands ordnance to the module's racks, its magazine racks first (ship-works.md 6).
+
 ### 2.6 Lifting lugs
 
 Every plug has a **lifting lug** at each corner (and every 6 m of edge on big plugs), a standard pick-up point. Fitters
