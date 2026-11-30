@@ -873,7 +873,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      Shells.json gains frame 4, Service, scale 0.1, with its "jump" and "climb" in the movers).
     // 509: missile batteries (weapon assemblies phase 4): three part files (Missile Box Shell, Missile Cell Door, Missile Cell Well) move part
     //      ids, Pressing.json gains their three patterns and presets, and a Reload Hoist gains its "Chute in" and "Chute out" ports.
-    public const ushort ProtocolVersion = 509;
+    // 510: weapon looks (Neon's styling): two part files (Gun Trunnion S, M) move part ids, Pressing.json gains the gun trunnion
+    //      pattern, and the Turret Ring, Floor and Trunk change their boxes.
+    public const ushort ProtocolVersion = 510;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

@@ -3865,6 +3865,26 @@
      }
     },
     {
+     "id": "guntrunnion",
+     "like": "Gun Trunnion S",
+     "label": "gun trunnion",
+     "preset": "solid 65x60x40 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "blanks": [
+      "solid"
+     ],
+     "bay2": {
+      "part": "Bearing",
+      "base": 1.0,
+      "rate": 2.0,
+      "by": "across",
+      "max": 16
+     },
+     "presetsOnly": true
+    },
+    {
      "id": "servo",
      "like": "Servo Motor",
      "label": "servo motor",
@@ -10302,6 +10322,12 @@
    "blank": "hollow 30x30x50 steel"
   },
   {
+   "part": "Gun Trunnion S",
+   "die": "actuator",
+   "pattern": "guntrunnion",
+   "blank": "solid 65x60x40 steel"
+  },
+  {
    "part": "Missile Box Shell",
    "die": "housing",
    "pattern": "missilebox",
@@ -11254,6 +11280,12 @@
    "die": "housing",
    "pattern": "turrettrunk",
    "blank": "hollow 60x60x120 steel"
+  },
+  {
+   "part": "Gun Trunnion M",
+   "die": "actuator",
+   "pattern": "guntrunnion",
+   "blank": "solid 100x60x40 steel"
   },
   {
    "part": "Bearing",

@@ -75,6 +75,8 @@ public static partial class SelfTest
     }
 
     /// <summary>A joint whose leaf isn't opposite its base (the lid hinge) is tested on the Chest it is made for.</summary>
+    private static bool JwTrunnion(ConstructPartDef d) => d.Name.StartsWith("Gun Trunnion", StringComparison.Ordinal);
+
     private static bool JwOnChest(ConstructPartDef d) => d.Sockets.All(s => s.Dir != (d.Sockets[d.LeafIndex].Dir ^ 1));
 
     /// <summary>A joint part's base socket: the one opposite its leaf.</summary>
@@ -89,7 +91,8 @@ public static partial class SelfTest
 
     /// <summary>The piece that goes on a joint's leaf: a door (by its hang socket) on a passive hinge, else a panel (by its back).</summary>
     private static (string Part, string By) JwPiece(ConstructPartDef joint) =>
-        JwOnChest(joint) ? ("Chest Lid", "hang") : joint.Sockets[joint.LeafIndex].Kind == SocketKind.Leaf ? ("Door", "hang") : ("Panel", "back");
+        JwTrunnion(joint) ? ("Autocannon", "bottom") // (its leaf sits between its pedestals, sized for the guns: a 1 m Panel can't go there)
+        : JwOnChest(joint) ? ("Chest Lid", "hang") : joint.Sockets[joint.LeafIndex].Kind == SocketKind.Leaf ? ("Door", "hang") : ("Panel", "back");
 
     /// <summary>Drives the joint (the lever's state, or a passive hinge's latch) and steps.</summary>
     private static void JwDrive(ConstructWorld w, IWorldQuery q, Construct c, int jp, int lever, byte state, int ticks)
@@ -211,6 +214,11 @@ public static partial class SelfTest
                 if (how != "socket weld" && JwOnChest(joint))
                 {
                     parts.Add($"{how}: none (a chest lid turned off the grid either way is inside the chest)");
+                    continue;
+                }
+                if (how != "socket weld" && JwTrunnion(joint))
+                {
+                    parts.Add($"{how}: none (a gun turned 30 deg on a trunnion's leaf is in its pedestals)");
                     continue;
                 }
                 SocketWeld.Pose(loose, 0, pieceSock, c, target, degrees, out _, out _, out gp, out gq);
