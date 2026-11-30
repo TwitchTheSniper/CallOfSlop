@@ -34,13 +34,13 @@ public sealed class SweptMover : IMover
     public PhysicsMode Mode => PhysicsMode.Swept;
 
     /// <summary>How far down walking players are kept on the ground (stairs, slopes).</summary>
-    public const float SnapDown = World.StepHeight;
+    public static float SnapDown => World.BodyStep; // (a frame's own step: World.Body)
 
     /// <summary>
     /// How far the step-up lifts the capsule. Its round bottom then rolls over about 0.1 m more, so the effective step is about
     /// 0.6 m: 0.55 m steps climb, 0.70 m steps block (the same as the classic mover for every step a map uses).
     /// </summary>
-    public const float StepUp = World.StepHeight - 0.05f;
+    public static float StepUp => World.BodyStep - 0.05f; // (a frame's own step: World.Body)
 
     /// <summary>The step-up's forward probe goes at least this far, so the capsule's round bottom gets onto the step.</summary>
     public const float MinStepForward = 0.2f;
@@ -415,7 +415,7 @@ public sealed class SweptMover : IMover
         var fwd = MathF.Max(len, MinStepForward);
         var stepVel = velocity;
         var ahead = Slide(raised, dir * fwd, stance, true, ref stepVel, out _);
-        if (!Cast(ahead, stance, -up, rise + World.StepHeight, out var down, out var n, out _, out var hit))
+        if (!Cast(ahead, stance, -up, rise + World.BodyStep, out var down, out var n, out _, out var hit))
             return slid;
         var landed = ahead - up * down;
         if (!WalkableHit(n, hit, landed, dir, true))

@@ -2282,6 +2282,7 @@ public static unsafe partial class Program
         var fov = tp ? BaseFov : local is { Alive: true } ? CurrentFov() : BaseFov * (_deathCam.Active ? _deathCam.FovMul : 1f);
         var camUp = GravityFrames.SmoothUp(ref _camUp, eye, (float)FrameDt); // straight up, or on a planet away from its centre (the horizon rolls with the ground; eased across a gravity zone's edge)
         camUp = _game.RideCamUp(camUp, (float)FrameDt); // standing in a construct: its up (contraption space, GameSandboxRide.cs)
+        camUp = SpiderCameraUp(local, camUp, fwd, (float)FrameDt); // a Spider on a wall or a ceiling: its view rolls with it, or keeps the horizon level (Program.SpiderCamera.cs)
         if (local is { Alive: true } && !tp)
         {
             // Recoil shake and view punch move only the rendered camera, never the aim.
@@ -2512,7 +2513,7 @@ public static unsafe partial class Program
 
         // ---- First-person gun -----------------------------------------------
         pass = Perf.Pass(PerfArea.ViewModel, PerfGpuPass.ViewModel);
-        if (local is { Alive: true } && !tp && !Ui.CommandOpen && !_game.OpeningActive && !_wsNoHands && !DrawLadderHands(now, eye, fwd, camUp) && !DrawSandboxTool(now, eye, fwd)) // (_wsNoHands: the window tool's --no-hands, for pictures) // (Sandbox: the wrench or welder instead, or nothing in a seat; nothing in hand in the opening or on a ride)
+        if (local is { Alive: true } && !tp && !Ui.CommandOpen && !_game.OpeningActive && !_wsNoHands && !SpiderRender.Draws(local) && !DrawLadderHands(now, eye, fwd, camUp) && !DrawSandboxTool(now, eye, fwd)) // (a Spider has no hands to show: its stingers and legs are drawn round the view, SpiderRender) // (_wsNoHands: the window tool's --no-hands, for pictures) // (Sandbox: the wrench or welder instead, or nothing in a seat; nothing in hand in the opening or on a ride)
         {
             GunModel.AdsCutaway = SightLens.Cutaway(_game.Active.Def, _game.AimT); // reflex dots hand over to the lens pass as you aim
             DrawViewModel(now, proj);

@@ -387,7 +387,7 @@ public sealed partial class Game
         {
             if (!p.Alive || !p.InShell)
                 continue;
-            var box = World.Hitbox(p.RenderPosition, p.RenderStance, p.RenderYaw);
+            var box = World.Hitbox(p.RenderPosition, p.RenderStance, p.RenderYaw, p.RenderHitUp);
             var grown = new Box(box.Center, box.Half + new Vector3(0.25f));
             if (to.X < grown.Min.X || to.Y < grown.Min.Y || to.Z < grown.Min.Z || to.X > grown.Max.X || to.Y > grown.Max.Y || to.Z > grown.Max.Z)
                 continue;

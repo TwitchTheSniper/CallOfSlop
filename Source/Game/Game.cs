@@ -444,7 +444,7 @@ public sealed partial class Game : IDisposable
                 p.RenderMantling = p.Sim.MantleTicks > 0;
             }
             // Ease the eye height so stance changes glide instead of snapping the camera.
-            p.RenderEyeHeight += (World.EyeOf(p.RenderStance, ShellFrames.ScaleOf(p)) - p.RenderEyeHeight) * (1f - MathF.Exp(-14f * dt)); // (a robot shell's frame: a Mining Shell's eye is higher)
+            p.RenderEyeHeight += (ShellFrames.EyeOf(p, p.RenderStance) - p.RenderEyeHeight) * (1f - MathF.Exp(-14f * dt)); // (a robot shell's frame: a Mining Shell's eye is higher)
         }
     }
 
@@ -678,7 +678,7 @@ public sealed partial class Game : IDisposable
                 if (other.Id == LocalId || !other.Alive)
                     continue;
                 using var ob = World.Body(ShellFrames.ScaleOf(other));
-                if (World.RayHitsBody(other.RenderPosition, other.RenderStance, other.RenderYaw, o, d, dist) is { } t)
+                if (World.RayHitsBody(other.RenderPosition, other.RenderStance, other.RenderYaw, o, d, dist, other.RenderHitUp) is { } t) // (along their up, as the server's resolve has it: a Spider on a wall or a ceiling)
                 {
                     dist = t;
                     predictedHit |= AreEnemies(me, other); // a teammate waits for the server's friendly marker (FriendlyHits.cs)
@@ -1798,7 +1798,7 @@ public sealed partial class Game : IDisposable
             RideTarget(shooter, ref at); // (on the shooter's own deck: in its frame, GameSandboxRide.cs)
             at.Position = CarryRewound(at.Position, rewindTo, ref at.Yaw); // on a moving platform: where the shooter saw it
             using (World.Body(ShellFrames.ScaleOf(p))) // (a robot shell's frame: its size)
-                targets.Add((p, World.Hitbox(at.Position, at.Stance, at.Yaw), at));
+                targets.Add((p, World.Hitbox(at.Position, at.Stance, at.Yaw, at.Up), at)); // (along their up: a Spider on a wall or a ceiling)
         }
 
         var damage = nested ? new List<(Player Victim, float Damage)>() : _resolveDamage;

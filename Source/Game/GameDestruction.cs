@@ -276,7 +276,7 @@ public sealed partial class Game
             {
                 if (!victim.Alive)
                     continue;
-                var hb = World.Hitbox(victim.Position, victim.Sim.Stance, victim.Yaw);
+                var hb = World.Hitbox(victim.Position, victim.Sim.Stance, victim.Yaw, victim.HitUp);
                 if (hb.Max.X <= x0 || hb.Min.X >= x1 || hb.Max.Z <= z0 || hb.Min.Z >= z1 || hb.Max.Y <= y0 || hb.Min.Y >= y1)
                     continue;
                 var amount = (int)MathF.Round(f.Damage);

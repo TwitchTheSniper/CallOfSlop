@@ -256,7 +256,7 @@ public sealed partial class Game
         {
             if (!AreaTarget(by, p, main.P, hits))
                 continue;
-            if (World.Hitbox(p.Position, p.Sim.Stance, p.Yaw).Raycast(o, d, end) is { } t && t > dist)
+            if (World.Hitbox(p.Position, p.Sim.Stance, p.Yaw, p.HitUp).Raycast(o, d, end) is { } t && t > dist)
                 _pFxNear.Add((p, t));
         }
         _pFxNear.Sort((a, b) => a.D != b.D ? a.D.CompareTo(b.D) : a.P.Id.CompareTo(b.P.Id));

@@ -323,7 +323,7 @@ public sealed partial class Game
                 if (!o.Alive || o.Id == r.Owner && r.Age < 20)
                     continue;
                 var feet = o.Id == LocalId ? o.Position : o.RenderPosition;
-                if (World.Hitbox(feet, o.Id == LocalId ? o.Sim.Stance : o.RenderStance, o.RenderYaw).Raycast(start, dir, best) is { } t && t < best)
+                if (World.Hitbox(feet, o.Id == LocalId ? o.Sim.Stance : o.RenderStance, o.RenderYaw, o.Id == LocalId ? o.HitUp : o.RenderHitUp).Raycast(start, dir, best) is { } t && t < best)
                 {
                     best = t;
                     victim = o;

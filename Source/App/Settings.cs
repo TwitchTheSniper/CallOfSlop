@@ -28,6 +28,7 @@ public sealed class Settings
     public float Sensitivity = 1f; // multiplier
     public float Fov = 75f;
     public bool InvertY;
+    public bool SpiderLevel; // Settings > "Spider: keep the horizon level": a Spider shell's view doesn't roll with the wall or ceiling it walks on (Program.SpiderCamera.cs)
     public bool HoldToPaint = true; // Sandbox snap build: a held press paints on further sockets after a short hold (off: one part per click)
     public bool SnapBuild = true; // Sandbox: snappy building (connection points, the magnet, quick build in creative, hold-to-paint, undo; Constructs/SnapBuild.cs)
     public ulong WorldKey; // who this PC is to a saved world (made once, sent to the host: GameWorldSave.cs)
@@ -457,6 +458,7 @@ public sealed class Settings
                     case "sensitivity" when float.TryParse(v, inv, out var f): s.Sensitivity = Math.Clamp(f, 0.1f, 5f); break;
                     case "fov" when float.TryParse(v, inv, out var f): s.Fov = Math.Clamp(f, 60f, 110f); break;
                     case "invert_y": s.InvertY = v == "1"; break;
+                    case "spider_level": s.SpiderLevel = v == "1"; break;
                     case "smart_rotation": s.SmartRotation = v != "0"; break;
                     case "sandbox_favorites":
                         s.SandboxFavorites.Clear();
@@ -641,6 +643,7 @@ public sealed class Settings
                     $"sensitivity={Sensitivity.ToString(inv)}",
                     $"fov={Fov.ToString(inv)}",
                     $"invert_y={(InvertY ? 1 : 0)}",
+                    $"spider_level={(SpiderLevel ? 1 : 0)}",
                     $"smart_rotation={(SmartRotation ? 1 : 0)}",
                     $"sandbox_favorites={string.Join('|', SandboxFavorites)}",
                     $"snap_build={(SnapBuild ? 1 : 0)}",

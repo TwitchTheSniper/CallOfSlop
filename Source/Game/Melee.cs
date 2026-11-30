@@ -100,7 +100,11 @@ public sealed partial class Game
             var at = HistoricState(p, rewindTo);
             var box = World.Hitbox(at.Position, at.Stance, at.Yaw);
             var (o, d) = (origin, dir);
-            GravityFrames.RayToLocal(at.Position, ref o, ref d); // a planet: in their upright frame (no change elsewhere)
+            var upright = at.Up != Vector3.Zero ? ConstructRide.TurnBetween(Vector3.Normalize(at.Up), Vector3.UnitY) : Quaternion.Identity;
+            if (at.Up != Vector3.Zero)
+                (o, d) = (at.Position + Vector3.Transform(o - at.Position, upright), Vector3.Transform(d, upright)); // contraption space: in the frame they stand in (a Spider on a wall)
+            else
+                GravityFrames.RayToLocal(at.Position, ref o, ref d); // a planet: in their upright frame (no change elsewhere)
             // Closest point of their body to our eyes: within reach and roughly where we're looking.
             var closest = Vector3.Clamp(o, box.Min, box.Max);
             var to = closest - o;
@@ -110,7 +114,7 @@ public sealed partial class Game
             var toCenter = box.Center - o;
             var aimed = box.Raycast(o, d, reach) != null
                         || (toCenter.LengthSquared() > 1e-4f && Vector3.Dot(Vector3.Normalize(toCenter), d) >= MeleeConeCos);
-            toCenter = GravityFrames.PointToWorld(at.Position, box.Center) - origin;
+            toCenter = (at.Up != Vector3.Zero ? at.Position + Vector3.Transform(box.Center - at.Position, Quaternion.Conjugate(upright)) : GravityFrames.PointToWorld(at.Position, box.Center)) - origin;
             if (!aimed)
                 continue;
             // No hitting through walls.
