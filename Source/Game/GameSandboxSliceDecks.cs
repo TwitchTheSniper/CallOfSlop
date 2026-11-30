@@ -70,7 +70,7 @@ public static class SliceDecks
             }
         }
         if (decks == 0)
-            return skinText;
+            return Dressed(bp, new JsonArray(), ref said);
         // (inserted from the back, so each "after" still names its skin step; "on": 0 stays the first skin piece)
         var all = steps.Select(s => s!.DeepClone()).ToList();
         foreach (var (after, st) in inserts.OrderByDescending(x => x.After).ThenByDescending(x => inserts.IndexOf(x)))
@@ -86,7 +86,106 @@ public static class SliceDecks
         }
         outBp["description"] = (string?)bp["description"] + $" Decks: {decks} in {pieces} pieces of {strips} strips.";
         said = $"{decks} deck(s) in {pieces} piece(s)" + (more > 0 ? $", {more} more than the deck piece length asks, so every piece fits an oven" : "");
+        return Dressed(outBp, designs, ref said);
+    }
+
+    /// <summary>The style a sliced skin is dressed in at its line's station (DressStyles.json holds one).</summary>
+    public const string DressStyle = "it";
+
+    /// <summary>
+    /// Every plain skin step made a dressed piece (Sean, 2026-11-30: "the build station never bakes, and it has to go through an oven to
+    /// bake"; the panels came to the main station plain): a baked part, <c>Baked (#hash)</c>, of the skin and its Hull Dress
+    /// (<see cref="HullLoft.DressBlueprint"/>, style <see cref="DressStyle"/>, the salt by the piece's place, every extra), carried in the
+    /// blueprint's "bakedDesigns". A line's station builds the kit (the skin of its Panel Former, the dress laid from steel), its oven bakes it
+    /// and rolls it out, and the main station fits the dressed piece. A skin whose dress can't be made, or that would pass a part's boxes
+    /// dressed, stays a plain skin (a skin bake, as before). The baked part's origin is its group's middle, so each step moves by its own
+    /// piece's shift, less the first's (every other step is welded on the first).
+    /// </summary>
+    private static string Dressed(JsonObject bp, JsonArray designs, ref string said)
+    {
+        var steps = bp["steps"]!.AsArray();
+        var shift = new Vector3[steps.Count];
+        int dressed = 0, plain = 0;
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var st = steps[i]!.AsObject();
+            if ((string?)st["part"] is not { } key || !HullLoft.IsPlainSectionName(key))
+                continue;
+            if (designs.Count >= ConstructBuild.MaxBakedDesigns)
+            {
+                plain++; // (a blueprint carries at most MaxBakedDesigns designs, decks' included: the rest stay plain skin bakes)
+                continue;
+            }
+            if (DressedPart(key, i % (HullLoft.SectionMaxSalt + 1), designs, out var origin) is not { } part)
+            {
+                plain++;
+                continue;
+            }
+            st["part"] = part;
+            shift[i] = origin;
+            dressed++;
+        }
+        if (dressed == 0)
+            return bp.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        for (var i = 1; i < steps.Count; i++)
+            if (steps[i]!["weld"] is JsonObject w && (int?)w["on"] == 0 && w["pos"] is JsonArray pos && w["rot"] is JsonArray rot)
+            {
+                var q = new Quaternion(F(rot[0]!), F(rot[1]!), F(rot[2]!), F(rot[3]!));
+                var at = new Vector3(F(pos[0]!), F(pos[1]!), F(pos[2]!)) + Vector3.Transform(shift[i], q) - shift[0];
+                w["pos"] = new JsonArray(R(at.X), R(at.Y), R(at.Z));
+            }
+        var outBp = new JsonObject();
+        foreach (var (key, val) in bp)
+        {
+            if (key == "bakedDesigns")
+                continue;
+            if (key == "steps")
+                outBp["bakedDesigns"] = designs.DeepClone(); // (ahead of the steps: ConstructBuild reads them first)
+            outBp[key] = val?.DeepClone();
+        }
+        outBp["description"] = (string?)bp["description"] + $" Dressed at the lines: {dressed} piece(s)" + (plain > 0 ? $", {plain} plain" : "") + ".";
+        said = (said.Length > 0 ? said + "; " : "") + $"{dressed} hull piece(s) dressed and baked at the lines" + (plain > 0 ? $", {plain} plain (their dress can't be made, is too big, or the blueprint holds its most designs)" : "");
         return outBp.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>A plain skin and its dress as one baked part's key (its design added to <paramref name="designs"/>), and the part's origin from the skin's; null when it can't be.</summary>
+    private static string? DressedPart(string skin, int salt, JsonArray designs, out Vector3 origin)
+    {
+        origin = default;
+        if (HullLoft.DressBlueprint(skin, DressStyle, salt, HullLoft.SectionExtras, out var why) is not { } bp)
+        {
+            Console.WriteLine($"[slice] {skin}: no dress ({why}): it goes plain");
+            return null;
+        }
+        var group = new (ConstructPartDef Def, Vector3 Pos, byte Rot, uint Paint, string Finish)[bp.Steps.Count];
+        var boxes = 0;
+        for (var s = 0; s < group.Length; s++)
+        {
+            if (ConstructParts.Find(bp.Steps[s].Part) is not { } d)
+            {
+                Console.WriteLine($"[slice] {skin}: its dress piece {bp.Steps[s].Part} can't be made: it goes plain");
+                return null;
+            }
+            boxes += d.Boxes.Length;
+            // (every dress piece stands at the skin's place and turn: BakeKits.Expand lays a listed kit's dress the same way)
+            var paint = s < bp.StepPaint.Count && ConstructPaint.IsSet(bp.StepPaint[s]) ? bp.StepPaint[s] : 0;
+            var finish = s < bp.StepFinish.Count && bp.StepFinish[s] != 0 ? ConstructFinish.Name(bp.StepFinish[s]) : "";
+            group[s] = (d, Vector3.Zero, 0, paint, finish);
+        }
+        if (boxes > ConstructParts.MaxBoxes || group.Length is < 2 or > BakedParts.MaxSubparts)
+        {
+            Console.WriteLine($"[slice] {skin}: dressed it is {boxes} boxes in {group.Length} pieces, past one baked part: it goes plain");
+            return null;
+        }
+        var text = BakedParts.DesignText(group, out origin);
+        if (BakedParts.Register(text) is not { } hash)
+        {
+            Console.WriteLine($"[slice] {skin}: its dressed design can't be kept ({BakedParts.LastRefusal}): it goes plain");
+            return null;
+        }
+        if (!designs.Any(x => (string?)x == text))
+            designs.Add(text);
+        return BakedParts.KeyOf(hash);
     }
 
     private static string? Refuse(out string why, string text)
@@ -174,4 +273,6 @@ public static class SliceDecks
     }
 
     private static double R(double v) => Math.Round(v, 4);
+
+    private static float F(JsonNode n) => float.Parse(n.ToJsonString(), CultureInfo.InvariantCulture); // (a number of any kind: an int's node can't be read as a float)
 }
