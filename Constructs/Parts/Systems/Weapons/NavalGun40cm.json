@@ -37,6 +37,7 @@
     ]
   },
   "centreSockets": false,
+  "collider": "boxes",
   "boxes": [
     {
       "min": [
@@ -365,22 +366,6 @@
       "shape": "bevel",
       "radius": 0.32,
       "finish": "painted plating"
-    },
-    {
-      "min": [
-        8.16,
-        -4.0,
-        -3.2
-      ],
-      "max": [
-        8.18,
-        2.4,
-        3.2
-      ],
-      "color": "#b84232",
-      "detail": true,
-      "finish": "worn paint",
-      "paintable": false
     },
     {
       "min": [

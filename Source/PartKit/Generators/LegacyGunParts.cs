@@ -70,6 +70,7 @@ public sealed class LegacyGunParts : IPartGenerator
         WeaponLook.MuzzleBrake(p, 0, 0, 0.056, -1.25 + brake, -1.25, ports: 2);
         WeaponLook.StatusPip(p, P(-0.12, 0.09, 0.35), 2, 1, WeaponLook.PipReady, 0.02); // (on the back face, beside the breech plate)
         GunSockets(p, 0.16, 0.15, 0.35);
+        p.Set(("collider", "boxes")); // (the round looks draw only: hits and collision stay the solid boxes)
         p.Set(("gun", GunBlock(70, 150, 1.0, 140, 20, 4.0, 1.8, 90, 120, 260, -1.25)));
         return p.Stats(140, 420, 12, 3.0);
     }
@@ -84,9 +85,8 @@ public sealed class LegacyGunParts : IPartGenerator
         WeaponLook.Add(p, P(-0.242, 0.221, -0.43), P(0.242, 0.29, 0.43), WeaponLook.Armour, "painted plating", paintable: true, shape: Kw(("shape", "bevel"), ("radius", 0.02))); // (the dust cover)
         foreach (var sx in new[] { -1, 1 })
         {
-            WeaponLook.Cyl(p, 0, P(0, 0, 0), 0.075, sx * 0.246, sx * 0.266, WeaponLook.Machined, "steel", segments: 16, sign: sx); // (a trunnion boss)
+            WeaponLook.Cyl(p, 0, P(0, 0, 0), 0.075, sx * 0.246, sx * 0.262, WeaponLook.Machined, "steel", segments: 16, sign: sx); // (a trunnion boss, inside the Spinal Cradle's rails at 0.27 m)
             WeaponLook.Add(p, P(sx * 0.246, -0.14, 0.1), P(sx * 0.262, 0.12, 0.4), WeaponLook.ArmourTrim, "painted plating", paintable: true); // (an inspection plate)
-            WeaponLook.BoltRow(p, P(sx * 0.262, -0.1, 0.14), P(sx * 0.262, -0.1, 0.36), 0, sx, pitch: 0.22, boltRadius: 0.012, height: 0.004 + WeaponLook.MinThick / 2);
         }
         WeaponLook.Add(p, P(-0.2, -0.18, -0.454), P(0.2, 0.18, -0.438), WeaponLook.Machined, "steel"); // (the front face plate)
         WeaponLook.RecoilBuffer(p, [-0.09, 0.09], -0.2, 0.035, -0.47, -0.85, -0.1); // (the recuperators under the barrel's sleeve)
@@ -95,6 +95,7 @@ public sealed class LegacyGunParts : IPartGenerator
         WeaponLook.MuzzleBrake(p, 0, 0, 0.112, -1.75 + brake, -1.75, ports: 3);
         WeaponLook.StatusPip(p, P(-0.25, 0.16, 0.3), 0, -1, WeaponLook.PipReady, 0.026); // (on the left side, over the inspection plate: the back is the spinal breech's socket)
         GunSockets(p, 0.25, 0.225, 0.45);
+        p.Set(("collider", "boxes"));
         p.Set(("gun", GunBlock(260, 15, 0.3, 260, 1, 3.5, 3.5, 340, 900, 170, -1.75)));
         return p.Stats(420, 700, 18, 3.0);
     }

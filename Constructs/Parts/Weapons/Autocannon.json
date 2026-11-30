@@ -4,6 +4,7 @@
   "description": "30 mm: slow, heavy, explosive shells.",
   "role": "gun",
   "tool": "wrench",
+  "collider": "boxes",
   "gun": {
     "damage": 70,
     "rpm": 150,

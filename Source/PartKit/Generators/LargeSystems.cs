@@ -574,7 +574,6 @@ public sealed class LargeSystems : IPartGenerator
         foreach (var sx in new[] { -1, 1 })
             WeaponLook.Add(p, [sx * h - sx * 0.004, -h * 0.8, -h * 0.85], [sx * h + sx * (0.004 + 0.01 * c.Cell), h * 0.55, h * 0.85], WeaponLook.Armour, "painted plating", paintable: true,
                 shape: Kw(("shape", "bevel"), ("radius", Math.Round(0.02 * c.Cell, 3)))); // (a side cover plate, the block's dark edge left as its frame)
-        WeaponLook.AmmoBandBox(p, [h + 0.004 + 0.01 * c.Cell, -h * 0.5, -h * 0.4], [h + 0.004 + 0.01 * c.Cell, h * 0.3, h * 0.4], 0, 1); // (the feed's ordnance band on the right cover)
         WeaponLook.StatusPip(p, [-h, h * 0.62, h * 0.6], 0, -1, WeaponLook.PipReady, 0.032); // (over the side cover, under the top)
         p.Sock("bottom", [0, -h, 0], "-y");
         p.Sock("top", [0, h * 0.7, 0], "+y");
@@ -583,7 +582,7 @@ public sealed class LargeSystems : IPartGenerator
         p.Sock("back", [0, 0, h], "+z");
         p.Stats(mass, c.Cell * c.Cell * c.HealthM2 * 4, c.Armour + 12);
         g = new PyDict(g) { ["muzzle"] = Py.L(0, 0, z1) };
-        p.Set(("gun", g), ("centreSockets", false));
+        p.Set(("gun", g), ("centreSockets", false), ("collider", "boxes")); // (the round looks draw only: hits and collision stay the solid boxes)
         return p;
     }
 

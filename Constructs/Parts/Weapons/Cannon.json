@@ -4,6 +4,7 @@
   "description": "One big explosive shell, a long reload.",
   "role": "gun",
   "tool": "wrench",
+  "collider": "boxes",
   "gun": {
     "damage": 260,
     "rpm": 15,
@@ -80,7 +81,7 @@
     },
     {
       "min": [
-        -0.266,
+        -0.262,
         -0.075,
         -0.075
       ],
@@ -114,50 +115,12 @@
     },
     {
       "min": [
-        -0.276,
-        -0.112,
-        0.128
-      ],
-      "max": [
-        -0.26,
-        -0.088,
-        0.152
-      ],
-      "color": "#949ca3",
-      "detail": true,
-      "shape": "cylinder",
-      "segments": 8,
-      "front": "-x",
-      "finish": "steel",
-      "paintable": false
-    },
-    {
-      "min": [
-        -0.276,
-        -0.112,
-        0.348
-      ],
-      "max": [
-        -0.26,
-        -0.088,
-        0.372
-      ],
-      "color": "#949ca3",
-      "detail": true,
-      "shape": "cylinder",
-      "segments": 8,
-      "front": "-x",
-      "finish": "steel",
-      "paintable": false
-    },
-    {
-      "min": [
         0.246,
         -0.075,
         -0.075
       ],
       "max": [
-        0.266,
+        0.262,
         0.075,
         0.075
       ],
@@ -183,44 +146,6 @@
       "color": "#505953",
       "detail": true,
       "finish": "painted plating"
-    },
-    {
-      "min": [
-        0.26,
-        -0.112,
-        0.128
-      ],
-      "max": [
-        0.276,
-        -0.088,
-        0.152
-      ],
-      "color": "#949ca3",
-      "detail": true,
-      "shape": "cylinder",
-      "segments": 8,
-      "front": "+x",
-      "finish": "steel",
-      "paintable": false
-    },
-    {
-      "min": [
-        0.26,
-        -0.112,
-        0.348
-      ],
-      "max": [
-        0.276,
-        -0.088,
-        0.372
-      ],
-      "color": "#949ca3",
-      "detail": true,
-      "shape": "cylinder",
-      "segments": 8,
-      "front": "+x",
-      "finish": "steel",
-      "paintable": false
     },
     {
       "min": [
