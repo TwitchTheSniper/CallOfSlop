@@ -573,6 +573,18 @@ public static class ShipRooms
         return k >= 0 && R.Pressure(k) >= BreathAtm;
     }
 
+    /// <summary>
+    /// <see cref="Breathable"/> for a crew record at its station's spot: a station part out in the hull, in no compartment, is worked from
+    /// the nearest one (Karl, 2026-11-30: the Gleaner's engine hands went for suits in a full ship, and choked).
+    /// </summary>
+    public static bool BreathableNear(Construct? c, Vector3 at)
+    {
+        if (c?.RoomAir is not { } R)
+            return true;
+        var k = R.L.CompNear(c.ToLocal(at));
+        return k >= 0 && R.Pressure(k) >= BreathAtm;
+    }
+
     // ---- The wire ----------------------------------------------------------------------------------------------------------------
 
     public const int SendTicks = 15, RefreshMs = 2000;
