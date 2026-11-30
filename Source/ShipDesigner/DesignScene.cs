@@ -717,7 +717,7 @@ public static partial class DesignScene
         spines ??= d.Joins.Select(j => (J: j, S: j.Spine(d))).ToList();
         var dk = d.DeckOf(r);
         var n = 0;
-        foreach (var up in r.ToHull ? [0.05, dk.Height - 0.02] : new[] { 0.05 }) // (a box room at its floor: over it the shell follows the skin, as Run's check)
+        foreach (var up in new[] { 0.05 }) // (every room at its floor: over it the shell follows the skin, as Run's check)
         {
             var nx = Math.Max(1, (int)Math.Ceiling(r.X1 - r.X0));
             var nz = Math.Max(1, (int)Math.Ceiling(r.Z1 - r.Z0));
@@ -906,9 +906,10 @@ public static partial class DesignScene
         {
             var ok = true;
             var dk = d.DeckOf(r);
-            // (a box room at its floor only: over it, its walls and ceiling follow the skin where the hull closes in, Karl 2026-11-30, so a
-            // narrowing hull's sloped upper sides shape its ceiling's edges rather than fail it: RoomShell's UnderSkin)
-            foreach (var up in r.ToHull ? [0.05, dk.Height - 0.02] : new[] { 0.05 })
+            // (every room at its floor only: over it, its walls and ceiling follow the skin where the hull closes in, Karl 2026-11-30, so a
+            // narrowing hull's sloped upper sides shape its ceiling's edges rather than fail it: RoomShell's UnderSkin. A room out to the hull
+            // too: on a small hull, as the Courier skiff's, the skin over its ends is lower than the deck's ceiling, and it failed there)
+            foreach (var up in new[] { 0.05 })
             {
                 var nx = Math.Max(1, (int)Math.Ceiling(r.X1 - r.X0));
                 var nz = Math.Max(1, (int)Math.Ceiling(r.Z1 - r.Z0));
