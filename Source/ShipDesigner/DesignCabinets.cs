@@ -543,8 +543,25 @@ public static class DesignCabinets
             {
                 if (d.Cabinets.Count >= MaxCabinets)
                     return $"a design has at most {MaxCabinets} cabinet columns";
-                var r = d.RoomById((int?)o["room"] ?? 0) ?? throw new InvalidOperationException("no such room");
-                var c = new Cabinet { Id = d.NewId(), Room = r.Id, Side = (int?)o["side"] is < 0 ? -1 : 1, Filler = (bool?)o["filler"] ?? false };
+                Room r;
+                int? side = (int?)o["side"];
+                if (o["room"] is null && o["x"] is not null)
+                {
+                    // A click on the deck (the designers' Add column tool): the room under it, against its nearer wall.
+                    if (d.Stacked)
+                        return "hull cabinets stand on decks along the ship, not on a stacked (tower) design's";
+                    double px = ShipDesign.F(o["x"], 0), pz = ShipDesign.F(o["z"], 0);
+                    var deck = (int?)o["deck"] ?? 0;
+                    var hit = d.Rooms.Where(k => k.Deck == deck && DesignScene.Outer(d, k) is var b && px >= b[0] && px <= b[1] && pz >= b[4] && pz <= b[5]).ToList();
+                    if (hit.Count == 0)
+                        return "click inside a room, near the wall the column goes against";
+                    r = hit[0];
+                    var ob = DesignScene.Outer(d, r);
+                    side ??= px > (ob[0] + ob[1]) / 2 ? 1 : -1;
+                }
+                else
+                    r = d.RoomById((int?)o["room"] ?? 0) ?? throw new InvalidOperationException("no such room");
+                var c = new Cabinet { Id = d.NewId(), Room = r.Id, Side = side is < 0 ? -1 : 1, Filler = (bool?)o["filler"] ?? false };
                 var z = ShipDesign.F(o["z"], (r.Z0 + r.Z1) / 2);
                 c.Z = Snap(d, c, z);
                 if ((string?)o["key"] is { Length: > 0 } key && FillOf(key) is { } f)

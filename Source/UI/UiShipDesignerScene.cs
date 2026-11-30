@@ -734,6 +734,7 @@ public sealed partial class Ui
         // The ladder in each Shaft room's well, as the game's part is (not picked: the shaft room is).
         foreach (var lm in Arr(S, "shaftLadders"))
             Add(GeoOf(lm), new Mat(0xffffff, Metal: 0.5f, Order: 5), null, false, default, true);
+        DrawCabinets(); // (the hull cabinets: UiShipDesignerCabinets.cs)
     }
 
     private static Matrix4x4 FromTo(Vector3 from, Vector3 to)

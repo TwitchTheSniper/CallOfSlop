@@ -1195,6 +1195,71 @@ function drawRisers() {
   }
   // The ladder in each Shaft room's well, as the game's part is (DesignRisers.cs; the shaft room itself is what is picked).
   for (const m of S.shaftLadders || []) { const o = meshFrom(m, { metalness: 0.5, roughness: 0.4 }); o.renderOrder = 5; world.add(o); }
+  drawCabinets();
+}
+// Hull cabinets (B3, DesignCabinets.cs; the game's UiShipDesignerCabinets.cs): each column's mesh, picked as "cabinet", a picked one lit.
+let cabTool = false, cabFiller = false;
+function drawCabinets() {
+  for (const k of S.cabinets || []) {
+    if (!k.mesh) continue;
+    const o = meshFrom(k.mesh, { metalness: 0.3, roughness: 0.6, ...(sel.kind === "cabinet" && sel.id === k.id ? { emissive: 0x1d4f86 } : {}) });
+    o.renderOrder = 5; o.userData = { type: "cabinet", id: k.id }; world.add(o); pickables.push(o);
+  }
+}
+// A click in the plan: with Add column armed, a column there (the tool stays armed); else a column hit before any room is picked.
+function cabinetClick(ev, hits) {
+  if (cabTool && S.plan && !S.stacked) {
+    const at = planFloorPoint(ev); if (!at) return false;
+    const a = cmd({ op: "addCabinet", deck: S.plan.deck, x: at.x, z: at.z, filler: cabFiller });
+    if (a.error) toast(a.error); else select("cabinet", a.id);
+    return true;
+  }
+  const h = hits.find(h => ["cabinet", "piece", "riser", "passage", "room", "door"].includes(h.object.userData.type));
+  if (h?.object.userData.type !== "cabinet") return false;
+  select("cabinet", h.object.userData.id);
+  return true;
+}
+// The Plan view's Hull cabinets section: Add column and what the cabinets add (the game's CabinetsPanel).
+function cabinetsPanel(L) {
+  const t = S.cabinetTotals;
+  L.append(fold("Hull cabinets", ...(S.stacked ? [el("p", { class: "hint" }, "Hull cabinets stand on decks along the ship: a stacked (tower) design has none.")] : [
+    el("div", { class: "row" }, el("button", { class: cabTool ? "on" : "", onclick: () => { cabTool = !cabTool; leftPanel(); $("tip").textContent = cabTool ? "Click in a room near the wall a column goes against (0.5 m, snapped to the grid or its neighbour). Click Add column again to stop." : modeTip(); } }, "Add column"),
+      el("label", { class: "row" }, el("input", { type: "checkbox", id: "cabfiller", ...(cabFiller ? { checked: "" } : {}), onchange: e => { cabFiller = e.target.checked; } }), "Filler (0.25 m)")),
+    t ? el("p", { class: "hint note" }, `${t.columns} columns: ${Math.round(t.kwh)} kWh, fuel ${Math.round(t.fuel)} L, water ${Math.round(t.water)} L, oxygen ${Math.round(t.o2)}, air ${Math.round(t.air)} m3/h, ${t.slots} store slots`) : "",
+    t ? el("p", { class: "hint note" }, t.lifeSupport ? "Life support: oxygen, scrubber and air handler aboard." : "Life support: needs oxygen bottles, a CO2 scrubber and an air handler.") : "",
+    el("p", { class: "hint" }, "Columns sit against the hull, sized to it: a base, a mid and (with headroom) a top tier, each a standard depth or trim. Behind them run the shells' chase and ledge (the Service layer).")])));
+}
+// A picked column: its tiers' fills and fronts, cut to the hull, filler, finish, delete (the game's CabinetSelPanel).
+function cabinetSelPanel(I) {
+  const k = (S.cabinets || []).find(k => k.id === sel.id); if (!k) return;
+  const c = op => { const a = cmd({ op: "setCabinet", id: k.id, ...op }); if (a.error) toast(a.error); };
+  const fills = S.cabinetFills || [];
+  const rows = k.tiers.map((t, ti) => {
+    const name = ["Base", "Mid", "Top"][ti];
+    if (!t.on) return el("p", { class: "hint note" }, `${name}: none (no headroom)`);
+    const s = el("select", { "aria-label": `${name} fill` });
+    s.append(el("option", { value: "", ...(t.key ? {} : { selected: "" }) }, "Empty"));
+    for (const f of fills) if ((f.tiers & (1 << ti)) && (!t.trim || f.key === "TRM")) s.append(el("option", { value: f.key, ...(f.key === t.key ? { selected: "" } : {}) }, f.name));
+    s.addEventListener("change", () => c({ tier: ti, key: s.value }));
+    const kids = [el("span", {}, `${name}: ${fmt(t.depth)} m${t.trim ? " (trim)" : ""}`), s];
+    if (t.fill && t.fill !== "TRM") {
+      const fr = el("select", { "aria-label": `${name} front` });
+      for (const f of ["SlideOut", "FlipDown", "FlipUp", "SwingAside"]) fr.append(el("option", { value: f, ...(f === t.front ? { selected: "" } : {}) }, f));
+      fr.addEventListener("change", () => c({ tier: ti, front: fr.value }));
+      kids.push(el("span", {}, ""), fr);
+    }
+    return el("div", { class: "grid2" }, ...kids);
+  });
+  I.append(el("h2", {}, "Cabinet column", el("span", { class: "n" }, k.ok ? `frame ${fmt(k.z)}` : "can't stand")),
+    k.ok ? "" : el("p", { class: "hint note svcerr" }, k.why),
+    el("p", { class: "hint note" }, `Aisle ${fmt(k.aisle)} m, chase ${fmt(k.chase)} m, ledge ${fmt(k.ledge)} m`),
+    ...rows,
+    el("label", { class: "row" }, el("input", { type: "checkbox", id: "cabcut", ...(k.cut ? { checked: "" } : {}), onchange: e => c({ cutToHull: e.target.checked }) }), "Cut to the hull"),
+    el("label", { class: "row" }, el("input", { type: "checkbox", id: "cabfl", ...(k.filler ? { checked: "" } : {}), onchange: e => c({ filler: e.target.checked }) }), "Filler (0.25 m)"),
+    buttonRow("Finish", ...["Traders", "Militia", "Salvagers"].map(f => el("button", { class: (k.finish || "Traders") === f ? "on" : "", onclick: () => c({ finish: f }) }, f))),
+    buttonRow("Move", el("button", { onclick: () => c({ z: k.z - k.w }) }, "1 column aft"), el("button", { onclick: () => c({ z: k.z + k.w }) }, "1 column fore"), el("button", { onclick: () => c({ side: -k.side }) }, "Other wall")),
+    el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delCabinet", id: k.id }); select(null, 0); } }, "Delete")),
+    el("p", { class: "hint" }, "In the game: hold a Cabinet fill (made at an Assembler) and press F on a tier to fit or swap it; F with empty hands takes a working fill out."));
 }
 // Passages through an arm between bodies (Karl, 2026-11-26): a glass tube along the arm's curved spine from a door in one room
 // to a door in the other, a track along its floor and, for a lift, its car halfway. Red when the arm is too thin. Pickable.
@@ -1419,6 +1484,7 @@ renderer.domElement.addEventListener("pointerdown", ev => {
   // room is picked (what is cut away is not), a room is moved or sized as in Interior, Shift on nothing draws a room; a left drag on
   // nothing pans.
   if (mode === "plan" && svcTool && serviceClick(ev)) return; // (a Service tool armed: the click is its)
+  if (mode === "plan" && cabinetClick(ev, hits)) return; // (Add column armed, or a column clicked)
   const planFirst = mode === "plan" ? hits.find(h => ["piece", "riser", "passage", "room", "door"].includes(h.object.userData.type)) : null;
   if (mode === "plan" && !placingRiser && !doorFrom && !linking && !mergeFrom && planFirst?.object.userData.type !== "door") {
     if (planFirst?.object.userData.type === "room" && !ev.shiftKey) { roomGrab(ev, planFirst); return; }
@@ -2345,6 +2411,7 @@ function interiorLeft(L) {
       tick("phull", "Hull", planHull, v => planHull = v), tick("pperson", "Person for scale", view.person, v => view.person = v),
       tick("pservice", "Service network", planService, v => { planService = v; svcTool = ""; svcRiserFrom = null; viewCmd(); })) : ""));
   if (mode === "plan") servicePanel(L);
+  if (mode === "plan") cabinetsPanel(L);
   // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
   const fb = inBody ? S.hulls.find(h => h.id === deckBody) : null;
   if (fb) {
@@ -2613,6 +2680,7 @@ function inspectorBody() {
       el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delPassage", id: k.id }); select(null, 0); } }, "Delete")));
     return;
   }
+  if (sel.kind === "cabinet") { cabinetSelPanel(I); return; }
   if (sel.kind === "riser") {
     const k = (S.risers || []).find(k => k.id === sel.id); if (!k) return;
     const deckSel = (v, key) => { const s = el("select", { "aria-label": key }); S.decks.forEach((d, i) => s.append(el("option", { value: i, ...(i === v ? { selected: "" } : {}) }, `Deck ${i + 1}`))); s.addEventListener("change", () => { const a = cmd({ op: "setRiser", id: k.id, [key]: +s.value }); if (a.error) toast(a.error); }); return s; };
@@ -3096,6 +3164,7 @@ window.addEventListener("keydown", e => {
     else if (sel.kind === "room") { cmd({ op: "delRoom", id: sel.id }); select(null, 0); }
     else if (sel.kind === "join") { cmd({ op: "delJoin", id: sel.id }); select(null, 0); }
     else if (sel.kind === "riser") { cmd({ op: "delRiser", id: sel.id }); select(null, 0); }
+    else if (sel.kind === "cabinet") { cmd({ op: "delCabinet", id: sel.id }); select(null, 0); }
     else if (sel.kind === "passage") { cmd({ op: "delPassage", id: sel.id }); select(null, 0); }
     else if (sel.kind === "door") { cmd({ op: "delDoor", id: sel.id }); select(null, 0); }
     else if (sel.kind === "hull") { const a = cmd({ op: "delHull", hull: sel.id }); if (!a.error) select(null, 0); }
@@ -3103,7 +3172,7 @@ window.addEventListener("keydown", e => {
   else if (!ctrl && !e.shiftKey && ["1", "2", "3"].includes(e.key)) { if (e.key === "1") setMode("hull"); else if (e.key === "2") setMode("pieces"); else if (!insideTab()) setInsideView(insideLast); } // (1 to 3: the tabs)
   else if (!ctrl && k === "f") { e.preventDefault(); if (mode === "plan") framePlan(); else if (roomView) frameRoom(); else frame(); } // (F frames the deck, the room in Solo, or the ship)
   else if ((mode === "plan" || mode === "pieces") && !ctrl && k === "r") { e.preventDefault(); planTurn(e.shiftKey ? 15 : 90); }
-  else if (e.key === "Escape") { if (svcTool) { svcTool = ""; svcRiserFrom = null; leftPanel(); $("tip").textContent = modeTip(); } else if (linking) { linking = null; leftPanel(); rebuild(); } else if (drawing) { drawing = false; leftPanel(); $("tip").textContent = modeTip(); } else if (roomView) exitRoomView(); else select(null, 0); }
+  else if (e.key === "Escape") { if (cabTool) { cabTool = false; leftPanel(); $("tip").textContent = modeTip(); } else if (svcTool) { svcTool = ""; svcRiserFrom = null; leftPanel(); $("tip").textContent = modeTip(); } else if (linking) { linking = null; leftPanel(); rebuild(); } else if (drawing) { drawing = false; leftPanel(); $("tip").textContent = modeTip(); } else if (roomView) exitRoomView(); else select(null, 0); }
 });
 
 // ---------- the right-click menu (Karl, 2026-11-30): a right click with no drag picks what is under the pointer and opens what fits

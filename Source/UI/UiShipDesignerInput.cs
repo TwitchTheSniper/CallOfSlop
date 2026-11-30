@@ -1224,6 +1224,7 @@ public sealed partial class Ui
                 "door" => new JsonObject { ["op"] = "delDoor", ["id"] = _selId },
                 "hull" => new JsonObject { ["op"] = "delHull", ["hull"] = _selId },
                 "cut" => new JsonObject { ["op"] = "delCut", ["id"] = _selId },
+                "cabinet" => new JsonObject { ["op"] = "delCabinet", ["id"] = _selId },
                 _ => null,
             };
             if (op != null && Str(Cmd(op), "error").Length == 0)
