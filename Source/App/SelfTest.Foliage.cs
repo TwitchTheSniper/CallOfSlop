@@ -183,7 +183,7 @@ public static partial class SelfTest
         // Bad sections give readable errors.
         foreach (var (bad, expect) in new[]
                  {
-                     ("{ \"regions\": [ { \"type\": \"palm\", \"density\": 1, \"rect\": [0, 0, 5, 5] } ] }", "unknown type"),
+                     ("{ \"regions\": [ { \"type\": \"cycad\", \"density\": 1, \"rect\": [0, 0, 5, 5] } ] }", "unknown type"),
                      ("{ \"regions\": [ { \"type\": \"outcrop\", \"density\": 1, \"rect\": [0, 0, 5, 5] } ] }", "unknown type"),
                      ("{ \"items\": [ { \"type\": \"trunk\", \"x\": 1, \"z\": 1 } ] }", "unknown type"),
                      ("{ \"regions\": [ { \"type\": \"grass\", \"rect\": [0, 0, 5, 5] } ] }", "density"),

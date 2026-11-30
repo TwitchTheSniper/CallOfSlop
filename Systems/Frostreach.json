@@ -41,11 +41,6 @@
       "rotation": { "locked": true }
     },
     {
-      "name": "Tangle", "parent": "Caledon", "radius": 16000, "gravity": 10, "map": "Tangle", "color": [0.22, 0.4, 0.2],
-      "orbit": { "km": 520, "e": 0.02, "i": 4, "lan": 60, "argp": 30, "m0": 250 },
-      "rotation": { "hours": 18, "tilt": 9 }
-    },
-    {
       "name": "Mille", "parent": "Frostreach", "radius": 4000, "gravity": 8, "map": "Mille", "color": [0.78, 0.6, 0.32],
       "orbit": { "au": 3.0, "e": 0.015, "i": 0.3, "lan": 20, "argp": 100, "m0": 330 },
       "rotation": { "hours": 14, "tilt": 5 }
@@ -54,6 +49,11 @@
       "name": "Crumb", "parent": "Mille", "radius": 2400, "gravity": 1.5, "map": "Crumb", "color": [0.48, 0.44, 0.39],
       "orbit": { "km": 120, "e": 0.02, "i": 3, "lan": 0, "argp": 0, "m0": 45 },
       "rotation": { "locked": true }
+    },
+    {
+      "name": "Tangle", "parent": "Caledon", "radius": 16000, "gravity": 10, "map": "Tangle", "color": [0.22, 0.4, 0.2],
+      "orbit": { "km": 520, "e": 0.02, "i": 4, "lan": 60, "argp": 30, "m0": 250 },
+      "rotation": { "hours": 18, "tilt": 9 }
     }
   ]
 }
