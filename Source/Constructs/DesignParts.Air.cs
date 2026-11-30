@@ -109,16 +109,19 @@ public sealed class AirLayout
     }
 
     /// <summary>
-    /// The compartment holding <paramref name="p"/> (the ship's frame), else the one whose boxes come nearest it (-1: none at all). A crew
-    /// station on a part out in the hull (the Gleaner's engines, 4 m aft of its reactor room) is worked from the room beside it.
+    /// The compartment holding <paramref name="p"/> (the ship's frame), else the one whose boxes come nearest it (-1: none within NearReach). A crew
+    /// station on a part out in the hull (the Gleaner's engines, 4 m aft of its reactor room) is worked from the room beside it, within
+    /// <see cref="NearReach"/>.
     /// </summary>
+    public const float NearReach = 6f;
+
     public int CompNear(Vector3 p)
     {
         var k0 = CompAt(p);
         if (k0 >= 0)
             return k0;
         var best = -1;
-        var near = float.MaxValue;
+        var near = NearReach * NearReach; // (further out, an open seat on the hull: the vacuum's)
         for (var k = 0; k < Rooms.Length; k++)
             foreach (var (mn, mx, _) in Rooms[k].Boxes)
             {
