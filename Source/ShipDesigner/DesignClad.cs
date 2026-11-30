@@ -505,8 +505,9 @@ public static partial class DesignScene
                 double l0 = openL ? Edge(v0, U(i), -st) : U(i), l1 = openL ? Edge(v1, U(i), -st) : U(i);
                 double r0 = openR ? Edge(v0, U(i1 + 1), st) : U(i1 + 1), r1 = openR ? Edge(v1, U(i1 + 1), st) : U(i1 + 1);
                 bool topEdge = j == 0, botEdge = j == ny - 1;
-                (byte, byte, byte) Cl(bool rowEdge) => openL || rowEdge || i == 0 ? edge : top;
-                (byte, byte, byte) Cr(bool rowEdge) => openR || rowEdge || i1 == nx - 1 ? edge : top;
+                // (only the cell's own seams shaded: shading every row's end along an opening read as a stipple)
+                (byte, byte, byte) Cl(bool rowEdge) => rowEdge || i == 0 ? edge : top;
+                (byte, byte, byte) Cr(bool rowEdge) => rowEdge || i1 == nx - 1 ? edge : top;
                 m.Quad(T(l0, v0), T(r0, v0), T(r1, v1), T(l1, v1), Cl(topEdge), Cr(topEdge), Cr(botEdge), Cl(botEdge), false);
                 // Skirts: the run's two ends, and its top and bottom where the row beyond is bare (or the cell ends).
                 m.Quad(S(l0, v0), S(l1, v1), T(l1, v1), T(l0, v0), side, false);
@@ -527,8 +528,21 @@ public static partial class DesignScene
     private static double PlateLevel(Random rng, bool heavy) =>
         CladMin + (HullBody.CladRise(heavy ? "Heavy" : "Plates") - CladMin) * (heavy ? 0.35 : 0.3) + 0.002 * rng.Next(3);
 
-    /// <summary>A course's height: Heavy's courses (two cells across) stand alternately 3 cm proud, as armour belts; other plates all flush.</summary>
-    private static double CourseLevel(double level, bool heavy, int a) => heavy && ((a / 2) & 1) == 1 ? level + 0.03 : level;
+    /// <summary>A course's height: Heavy's courses (two cells across) stand alternately 5 cm proud, as armour belts; other plates all flush.</summary>
+    private static double CourseLevel(double level, bool heavy, int a) => heavy && ((a / 2) & 1) == 1 ? level + 0.05 : level;
+
+    /// <summary>A fixed hash of two integers (the same on every peer).</summary>
+    private static uint DHashI(int seed, int k)
+    {
+        unchecked
+        {
+            var h = (uint)seed * 2654435761u ^ (uint)k * 40503u;
+            h ^= h >> 15;
+            h *= 2246822519u;
+            h ^= h >> 13;
+            return h;
+        }
+    }
 
     /// <summary>
     /// Lays plates on a grid of cells over a surface P(u, v) (u across, v along, both 0..1; its outward normal Nrm, and W the world point
@@ -555,7 +569,17 @@ public static partial class DesignScene
         var seam = CladSeam;
         double du = seam / arc, dv = seam / len;
         int across = heavy ? 2 : 1, run = heavy ? 2 : 3;
-        var phase = rng.Next(run);
+        // Each course's joints offset by its own amount (the look review: an exact half-plate on every course read as a brick wall),
+        // never on the joints of the course beside it.
+        var seed = rng.Next();
+        var offs = new int[nu / across + 1];
+        for (var c = 0; c < offs.Length; c++)
+        {
+            var o = (int)(DHashI(seed, c) % (uint)run);
+            if (c > 0 && o == offs[c - 1])
+                o = (o + 1 + (int)(DHashI(seed, c + 7919) % (uint)(run - 1))) % run;
+            offs[c] = o;
+        }
         grime = Math.Clamp(grime, 0, 1);
         var us = new List<double>(16);
         var vs = new List<double>(16);
@@ -567,11 +591,11 @@ public static partial class DesignScene
                 if (taken[a, b])
                     continue;
                 var course = a / across;
-                var off = (phase + (course & 1) * ((run + 1) / 2)) % run;
+                var off = offs[course];
                 int wu = across - a % across, wv = run - (b + off) % run;
                 var hgt = CourseLevel(level, heavy, a);
-                var tone = 0.95 + 0.07 * rng.NextDouble();
-                var greeble = heavy && rng.NextDouble() < 0.2 && boxes; // (no boxes on a room's floor: Karl, 2026-11-29, they read as random blocks to trip on)
+                var tone = 0.93 + 0.1 * rng.NextDouble();
+                var greeble = heavy && rng.NextDouble() < 0.35 && boxes; // (no boxes on a room's floor: Karl, 2026-11-29, they read as random blocks to trip on)
                 var gr = (rng.NextDouble(), rng.NextDouble(), rng.NextDouble());
                 if (smooth) // (a busy area smoothed: plates as big as they grow, one low height and tone, no greebles)
                 {
@@ -654,7 +678,7 @@ public static partial class DesignScene
                     if (x == 0 || x == us.Count - 1 || y == vs.Count - 1)
                         return edge;
                     var t = (vs[y] - pv0) / (pv1 - pv0);
-                    return DesignMesh.Tone(top, 1 - grime * 0.2 * t * t);
+                    return DesignMesh.Tone(top, 1 - grime * 0.35 * t);
                 }
                 (double, double, double) T(double u, double v) => W(u, v, H(u, v));
                 for (var x = 0; x + 1 < us.Count; x++)
