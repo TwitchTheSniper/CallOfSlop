@@ -966,11 +966,23 @@ public static class ConstructLogisticsPlan
                     continue;
                 var open = false;
                 for (var e = 0; e < world.ChainCount && !open; e++)
-                    open = world.Chains[e].Body == c.Id && world.Chains[e].Dest == m && world.Chains[e].Root == t && world.Chains[e].RootId == o.Id && world.Chains[e].Parent == 0;
+                    open = world.Chains[e].Body == c.Id && world.Chains[e].Dest == m && world.Chains[e].Root == t && world.Chains[e].RootId == o.Id && world.Chains[e].Parent == 0
+                        && MakerOn(c, world.Chains[e]); // (a link whose blank went to another press (its order with it, PressDieSwap.Adopt) or was set down as a spare stays open with nothing made for it: Works II's lane press stood 4000 s with a Bearing at its head and nothing asked, 2026-11-30)
                 if (!open && head.Left > 0)
                     Asked(world, c, net, t, o, m, head.Left);
             }
         }
+    }
+
+    /// <summary>Is link <paramref name="e"/>'s maker still on it: an order of its queue serving the link with pieces left to make? Allocates nothing.</summary>
+    private static bool MakerOn(Construct c, in ChainEntry e)
+    {
+        if (e.Maker >= c.PartCount || c.Parts[e.Maker].Orders is not { Bill: false } q)
+            return false;
+        for (var k = 0; k < q.Count; k++)
+            if (q.Items[k].Chain == e.Id && q.Items[k].Left > 0)
+                return true;
+        return false;
     }
 
     /// <summary>
