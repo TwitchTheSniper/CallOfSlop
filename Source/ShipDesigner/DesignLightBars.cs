@@ -150,7 +150,7 @@ public static class DesignLightBars
         if (s.Clad == "Off")
             return 0;
         var top = HullBody.CladRise(s.Clad) * s.CladDepth;
-        return p.BarClad == "Flush" ? Math.Max(0, top - Depth * p.Size + 0.004) : top + (s.Clad == "Heavy" ? 0.04 * s.CladDepth : 0) + 0.004;
+        return p.BarClad == "Flush" ? Math.Max(0, top - Depth * p.Size + 0.004) : top + (s.Clad is "Heavy" or "Rugged" ? 0.04 * s.CladDepth : 0) + 0.004; // (their boxes stand over the plates)
     }
 
     /// <summary>What a hull bar's mesh depends on beyond its own fields and the bodies' shapes: its body's cladding (for its lift).</summary>

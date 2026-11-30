@@ -282,7 +282,7 @@ public sealed class DesignEditor
                 if (o["clad"] is not null)
                 {
                     if (!HullBody.CladKinds.Contains(Str(o, "clad")))
-                        return "cladding is Off, Plates, Heavy or Hex";
+                        return $"cladding is one of {string.Join(", ", HullBody.CladKinds)}";
                     h.Clad = Str(o, "clad");
                 }
                 if (o.ContainsKey("cladFrom"))
@@ -498,7 +498,7 @@ public sealed class DesignEditor
                 var kind = PieceKinds.Find(Str(o, "kind")) ?? throw new InvalidOperationException("no such piece");
                 if (kind.Socket == "interior")
                     return "an Interior window goes in a wall between two rooms: place it in the Interior tab's Cutaway or Top view";
-                var p = new Piece { Id = d.NewId(), Kind = kind.Name, Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? true, Size = Math.Clamp(D(o, "size", 1), 0.25, 4), Recess = Math.Clamp(D(o, "recess", 0), 0, 2) };
+                var p = new Piece { Id = d.NewId(), Kind = kind.Name, Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? false, Size = Math.Clamp(D(o, "size", 1), 0.25, 4), Recess = Math.Clamp(D(o, "recess", 0), 0, 2) };
                 if (DesignWindowPieces.Is(p))
                     p.Size = 1; // (a window's own width and height size it: DesignWindowPieces)
                 d.Pieces.Add(p);
@@ -1192,7 +1192,7 @@ public sealed class DesignEditor
                 }
                 if (inside is null)
                     return "no hull that way";
-                var p = new Piece { Id = d.NewId(), Kind = kind.Name, Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? true, Size = Math.Clamp(D(o, "size", 1), 0.25, 4), Recess = Math.Clamp(D(o, "recess", 0), 0, 2), Room = room.Id };
+                var p = new Piece { Id = d.NewId(), Kind = kind.Name, Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? false, Size = Math.Clamp(D(o, "size", 1), 0.25, 4), Recess = Math.Clamp(D(o, "recess", 0), 0, 2), Room = room.Id };
                 var copy = inside.Copies == 2 && Math.Abs(ex - inside.CopyX(1)) < Math.Abs(ex - inside.CopyX(0)) ? 1 : 0;
                 d.Pieces.Add(p);
                 Attach(p, new JsonObject { ["hull"] = inside.Id, ["copy"] = copy, ["surface"] = "skin", ["x"] = ex, ["y"] = ey, ["z"] = ez });

@@ -297,7 +297,7 @@ public sealed partial class Ui
 
     private SdLink? _linking;
     private int _deckBody;
-    private bool _fillMirror = true; // the Fill body with a room tickbox (Karl, 2026-11-28)
+    private bool _fillMirror; // the Fill body with a room tickbox (Karl, 2026-11-28)
 
     /// <summary>
     /// A cutout's sliders: how far the hull cladding keeps clear (reset: auto, from the plates' depth), the hole's size, and a window's
@@ -366,7 +366,7 @@ public sealed partial class Ui
         if (ImGui.Button("+ Segment at stern##sdss"u8))
             Cmd(C("addStation", ("hull", hid), ("i", stations.Count - 1), ("preset", _shapePick), ("len", 4)));
         Hint("Pick a shape, then add a segment or use it on the picked station.");
-        Gallery("sdgal", _shapePick, n => _shapePick = n, 300);
+        Gallery("sdgal", _shapePick, n => _shapePick = n);
         if (i >= 0 && i < stations.Count)
         {
             var s = stations[i];
@@ -467,13 +467,9 @@ public sealed partial class Ui
                 Hint($"Follows {Str(src, "name")}'s cladding (kind, seed, panel size, depth, material and damage). Set Match body to None for this body's own.");
             else
             {
-                foreach (var k in ShipDesigner.HullBody.CladKinds)
-                {
-                    if (OnButton($"{k}##sdhc{k}", ck == k))
-                        Hs(("clad", k));
-                    Row();
-                }
-                ImGui.NewLine();
+                ImGui.Text("Style"u8);
+                Row();
+                MatCombo("sdhck" + hid, ck, ShipDesigner.HullBody.CladKinds, v => Hs(("clad", v)));
                 if (ck != "Off")
                 {
                     ImGui.Text("Material"u8);
@@ -492,7 +488,7 @@ public sealed partial class Ui
                     SeedRow("hcseed", I(clad, "seed", 1), v => Hs(("cladSeed", v)));
                 }
             }
-            Hint("Plates rise 1-8 cm (Heavy: up to 20 cm, with greebles; Hex: a honeycomb of tiles the panel size across); the depth slider scales that. Windows and sockets stay bare.");
+            Hint("Plates: flush courses. Heavy: raised belts and fittings. Hex: tiles. Patchwork and Rugged: plates merged at random at random heights. Armour: chamfered slabs. Ribbed: frames over infill bays. Clinker: lapped strakes with ring frames. Corrugated: fluted panels. The depth slider scales the rise; windows and sockets stay bare.");
         }
 
         if (Fold("Damage##sdfDamage"))
@@ -583,48 +579,44 @@ public sealed partial class Ui
             set(Random.Shared.Next(99999));
     }
 
-    /// <summary>The section shapes as a gallery: each drawn whole, three a row, scrolling.</summary>
-    private void Gallery(string id, string pick, Action<string> onPick, float tall)
+    /// <summary>
+    /// The section shapes as a drop-down (Karl, 2026-11-30: the gallery took half the panel): the picked shape's picture and name in the
+    /// box, and each shape's picture and name in the list. The web page's shapePicker is the same.
+    /// </summary>
+    private void Gallery(string id, string pick, Action<string> onPick)
     {
         var secs = Arr(CAT, "sections").ToList();
-        var cell = (ImGui.GetContentRegionAvail().X - 2 * ImGui.GetStyle().ItemSpacing.X) / 3;
-        ImGui.PushStyleColor(ImGuiCol.ChildBg, new float4(0.05f, 0.065f, 0.075f, 1));
-        if (ImGui.BeginChild("##" + id, new float2(0, MathF.Min(tall * _scale, (cell + 4) * MathF.Ceiling(secs.Count / 3f) + 8)), ImGuiChildFlags.Borders, ImGuiWindowFlags.None))
+        var lh = ImGui.GetTextLineHeight();
+        var box = MathF.Round(lh * 2.2f); // the picture's square in the box and in each row
+        var cur = secs.FirstOrDefault(s => Str(s, "name") == pick);
+        ImGui.SetNextItemWidth(-1);
+        ImGui.SetNextWindowSizeConstraints(new float2(0, 0), new float2(float.MaxValue, (box + ImGui.GetStyle().ItemSpacing.Y) * 8.5f));
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new float2(box + 8 * _scale, (box - lh) / 2 + 2 * _scale));
+        var open = ImGui.BeginCombo("##" + id, pick.Length > 0 ? pick : "Pick a shape", ImGuiComboFlags.HeightLargest);
+        ImGui.PopStyleVar();
+        var mn = ImGui.GetItemRectMin();
+        if (Found(cur))
+            ShapeIcon(ImGui.GetWindowDrawList(), Points(cur), new float2(mn.X + 4 * _scale, mn.Y + 2 * _scale), box * 0.8f, Hex8(0xffb02e));
+        if (!open)
+            return;
+        var dl = ImGui.GetWindowDrawList();
+        foreach (var s in secs)
         {
-            cell = (ImGui.GetContentRegionAvail().X - 2 * ImGui.GetStyle().ItemSpacing.X) / 3;
-            for (var k = 0; k < secs.Count; k++)
-            {
-                var s = secs[k];
-                var name = Str(s, "name");
-                if (k % 3 != 0)
-                    Row();
-                var p0 = ImGui.GetCursorScreenPos();
-                ImGui.InvisibleButton($"##{id}b{name}", new float2(cell, cell));
-                if (ImGui.IsItemClicked())
-                    onPick(name);
-                var hot = ImGui.IsItemHovered();
-                if (hot)
-                    ImGuiSafe.SetTooltip(name);
-                var dl = ImGui.GetWindowDrawList();
-                var p1 = p0 + new float2(cell, cell);
-                ImDrawListExtensions.AddRectFilled(dl, in p0, in p1, name == pick ? Sd8(SdOn) : hot ? new ImColor8(40, 52, 60, 255) : new ImColor8(26, 34, 40, 255), 4, default);
-                ShapeIcon(dl, Arr(s, "p").Select(q => (q[0].GetDouble(), q[1].GetDouble())).ToList(), p0, cell * 0.8f, name == pick ? Hex8(0xffb02e) : Hex8(0x9fb3c0));
-                // The name on one line, or two broken at a space when it is too wide (it was cut at 12 letters, so two read "New Horizon").
-                var lh = ImGui.GetTextLineHeight();
-                var lp = new float2(p0.X + 4, p1.Y - lh - 2);
-                if (ImGui.CalcTextSize(name).X > cell - 8 && name.LastIndexOf(' ') is var sp and > 0)
-                {
-                    var lp0 = new float2(lp.X, lp.Y - lh);
-                    ImDrawListExtensions.AddText(dl, in lp0, new ImColor8(160, 176, 186, 255), name[..sp]);
-                    ImDrawListExtensions.AddText(dl, in lp, new ImColor8(160, 176, 186, 255), name[(sp + 1)..]);
-                }
-                else
-                    ImDrawListExtensions.AddText(dl, in lp, new ImColor8(160, 176, 186, 255), name);
-            }
+            var name = Str(s, "name");
+            var on = name == pick;
+            if (ImGui.Selectable($"##{id}r{name}", on, ImGuiSelectableFlags.None, new float2(0, box)))
+                onPick(name);
+            if (on)
+                ImGui.SetItemDefaultFocus();
+            var p0 = ImGui.GetItemRectMin();
+            ShapeIcon(dl, Points(s), p0, box * 0.8f, on ? Hex8(0xffb02e) : Hex8(0x9fb3c0));
+            var tp = new float2(p0.X + box + 8 * _scale, p0.Y + (box - lh) / 2);
+            ImDrawListExtensions.AddText(dl, in tp, new ImColor8(200, 212, 220, 255), name);
         }
-        ImGui.EndChild();
-        ImGui.PopStyleColor();
+        ImGui.EndCombo();
     }
+
+    private static List<(double H, double Y)> Points(JsonElement s) => Arr(s, "p").Select(q => (q[0].GetDouble(), q[1].GetDouble())).ToList();
 
     /// <summary>A half profile drawn whole (both sides) in a square of <paramref name="size"/> at <paramref name="p0"/>.</summary>
     private static void ShapeIcon(ImDrawListPtr dl, List<(double H, double Y)> p, float2 p0, float size, ImColor8 col)
@@ -809,7 +801,7 @@ public sealed partial class Ui
         }
         H3("Second object");
         Hint("Click another body where the connection should meet it, or add a new body this far out:");
-        Gallery("sdbgal", _cBody.Section, n => { _cBody.Section = n; LiveBody(); }, 150);
+        Gallery("sdbgal", _cBody.Section, n => { _cBody.Section = n; LiveBody(); });
         Slider("Width", _cBody.W, 0.5, 20, 0.25, " m", v => { _cBody.W = v; LiveBody(); }, "bw");
         Slider("Height", _cBody.H, 0.5, 20, 0.25, " m", v => { _cBody.H = v; LiveBody(); }, "bh");
         Slider("Length", _cBody.Len, 1, 80, 0.5, " m", v => { _cBody.Len = v; LiveBody(); }, "bl");
@@ -870,7 +862,7 @@ public sealed partial class Ui
             }
         }
         H3("Connection shape");
-        Gallery("sdjg" + id, o.Section, n => { o.Section = n; apply(); }, 150);
+        Gallery("sdjg" + id, o.Section, n => { o.Section = n; apply(); });
         EndRow();
         EndRow();
         foreach (var (n, label) in new[] { ("TriangleUp", "Triangle up"), ("TriangleDown", "Triangle down"), ("Wedge", "Wedge"), ("Diamond", "Diamond"), ("Hexagon", "Hexagon") })
@@ -1053,13 +1045,9 @@ public sealed partial class Ui
         string dfltKind = "join")
     {
         var kind = Str(clad, "kind", "Off");
-        foreach (var k in ShipDesigner.HullBody.CladKinds)
-        {
-            if (OnButton($"{k}##sdcl{id}{k}", kind == k))
-                set(new JsonObject { [kindKey] = k });
-            Row();
-        }
-        ImGui.NewLine();
+        ImGui.Text("Style"u8);
+        Row();
+        MatCombo("sdclk" + id, kind, ShipDesigner.HullBody.CladKinds, v => set(new JsonObject { [kindKey] = v }));
         if (kind == "Off")
             return;
         Slider("Panel size", Math.Round(D(clad, "size", defSize) * 100), 40, 600, 5, " cm", v => set(new JsonObject { [sizeKey] = v / 100 }), id + "s", Dflt(dfltKind, sizeKey, 100));

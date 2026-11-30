@@ -29,12 +29,14 @@ public sealed class HullBody
     public bool Cut; // off by default (Karl, 2026-11-25): a body cuts others only when asked
     public string Skin = "#c9cdd2";
     public List<Station> Stations = [];
-    /// <summary>Plated cladding on the skin (Off, Plates, Heavy, Hex): panels between stations from a seeded grid, merged into plates of
-    /// varied size, each raised a little, Heavy higher and with small box greebles. Size is a grid cell (m), Depth scales the rise.</summary>
-    public static readonly string[] CladKinds = ["Off", "Plates", "Heavy", "Hex"];
+    /// <summary>Plated cladding on the skin, laid on a seeded grid between stations (DesignScene.LayPlates has each style): Plates
+    /// (flush courses) and Heavy (belts, boxes), Hex (tiles), Patchwork and Rugged (the first plates: merged at random at random heights),
+    /// Armour (chamfered slabs), Ribbed (frames over infill bays), Clinker (lapped strakes, ring frames) and Corrugated (fluted panels).
+    /// Size is a grid cell (m), Depth scales the rise.</summary>
+    public static readonly string[] CladKinds = ["Off", "Plates", "Heavy", "Hex", "Patchwork", "Rugged", "Armour", "Ribbed", "Clinker", "Corrugated"];
 
     /// <summary>How far a kind's plates rise at most (m, before the depth scale): what an opening's clearance and the plates' heights use.</summary>
-    public static double CladRise(string kind) => kind == "Heavy" ? 0.20 : 0.08;
+    public static double CladRise(string kind) => kind switch { "Heavy" or "Rugged" => 0.20, "Armour" => 0.10, _ => 0.08 };
 
     /// <summary>How the page draws a body (the mesh is the same for all): Painted is the old look, the rest metals and plastics.</summary>
     public static readonly string[] Materials = ["Painted", "Steel", "Brushed aluminium", "Titanium", "Copper", "Gloss plastic", "Matte plastic", "Carbon"];
