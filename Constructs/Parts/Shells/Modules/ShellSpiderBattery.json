@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Shell Spider Battery",
-  "description": "A Spider's power: four cells in its body, silent. A shell with it is a tenth slower: heavy for its size. A Shell Gantry fits it to a robot shell from its parts table.",
+  "description": "A Spider's power: four cells in its body, seen through its open frame. Silent. A Shell Gantry fits it to a robot shell from its parts table.",
   "group": "Logic",
   "section": "Shells",
   "role": "frame",

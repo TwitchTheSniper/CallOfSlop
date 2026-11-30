@@ -47,7 +47,7 @@
     { "name": "Stinger Limb", "slot": "arm", "kind": "stinger", "part": "Shell Stinger Limb" },
     { "name": "Cutter Laser", "slot": "back", "kind": "laser", "part": "Shell Cutter Laser" },
     { "name": "Punch Ram", "slot": "back", "kind": "punch", "part": "Shell Punch Ram" },
-    { "name": "Spider Battery", "slot": "core", "kind": "battery", "part": "Shell Spider Battery", "speed": 0.9 },
+    { "name": "Spider Battery", "slot": "core", "kind": "battery", "part": "Shell Spider Battery" },
     { "name": "Spider RC Engine", "slot": "core", "kind": "engine", "part": "Shell Spider RC Engine" }
   ],
   "frames": [

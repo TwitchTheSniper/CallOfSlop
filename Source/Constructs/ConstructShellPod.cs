@@ -657,7 +657,7 @@ public static class ConstructShellPod
         var frame = FrameIn(pp);
         var state = j >= 0 ? (world.PodJobs[j].Phase == Dock ? "folding a shell away" : "unfolding its shell")
             : frame >= 0 ? $"holds a {ShellFrames.Of((byte)frame).Part} (channel {ChannelIn(pp)}): wake in it from a Shell Control Chair"
-            : $"empty: takes a robot shell up to {ClassHeights[pd.Class]:0.#} m tall";
+            : $"empty: takes a robot shell up to {ClassHeights[pd.Class]:0.#} m tall{(pd.Depth < ClassHeights[pd.Class] * 0.4f ? $" that folds to {pd.Depth:0.##} m (a Spider)" : "")}";
         string? problem = pp.Broken ? "wrecked" : null;
         string? act = inShell && frame < 0 && j < 0 ? SandboxKeys.Do(SandboxKeys.Use, "dock (stand in its frame)") : null;
         return SandboxKeys.Line(d.Name, state, problem, act);

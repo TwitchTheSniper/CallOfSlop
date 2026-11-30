@@ -850,7 +850,7 @@ public sealed class ShellParts : IPartGenerator
         yield return ("Modules", SpiderModule("Shell Stinger Limb", "A Spider's front limb, folded like a mantis under its head: a hardened spike with copper electrodes in its tip.", 0.3, SpiderLook.Stinger()));
         yield return ("Modules", SpiderModule("Shell Cutter Laser", "The Spider's Laser version: a capacitor in its rear bay and a cutter on a telescoping boom under its belly, which slides out ahead of its nose to cut.", 1.2, SpiderLook.Laser()));
         yield return ("Modules", SpiderModule("Shell Punch Ram", "The Spider's Punch version: a dented air bottle, a little compressor and a pneumatic ram with a hardened chisel under its nose. Loud.", 1.4, SpiderLook.Punch()));
-        yield return ("Modules", SpiderModule("Shell Spider Battery", "A Spider's power: four cells in its body, silent. A shell with it is a tenth slower: heavy for its size.", 0.8, SpiderLook.Battery()));
+        yield return ("Modules", SpiderModule("Shell Spider Battery", "A Spider's power: four cells in its body, seen through its open frame. Silent.", 0.8, SpiderLook.Battery()));
         yield return ("Modules", SpiderModule("Shell Spider RC Engine", "A Spider's power: a single-cylinder engine at RC model size, with its flywheel, carburettor, fuel tank and tuned pipe. It runs for hours, and screams and smokes.", 0.9, SpiderLook.Engine()));
     }
 
