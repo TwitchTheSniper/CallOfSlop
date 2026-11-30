@@ -207,16 +207,25 @@ public sealed partial class Game
             StationMoor(f, i, ship, best, part);
             return $"construct {shipId} moored at {StationName(best)}, berth {part}";
         }
-        var docks = 0;
-        var sizes = "";
+        // Why not, berth by berth (2026-11-30: a Gleaner already moored at the Highport read as "every Granary berth too small"):
+        // the ship itself first (moored, carried, in another world), then each berth's mass, box and whether it is taken.
+        if (ship.MooredTo != 0)
+            return $"construct {shipId} is moored at construct {ship.MooredTo} already: cast it off first";
+        int docks = 0, heavy = 0, small = 0, taken = 0;
         for (var part = 0; part < best.PartCount; part++)
-            if (best.DefOf(part).IsDock)
+            if (best.DefOf(part).IsDock && !best.Parts[part].Broken)
             {
                 docks++;
-                ConstructCargo.Box(best, part, out _, out var half);
-                sizes += $" {half * 2} m {best.DefOf(part).DockMaxMass / 1000:0} t;";
+                if (ship.Mass > best.DefOf(part).DockMaxMass)
+                    heavy++;
+                else if (!BerthFits(best, part, ship, out _))
+                    small++;
+                else if (!NavDockFree(Constructs, best, part, ship))
+                    taken++;
             }
-        return $"no free berth of {StationName(best)}'s {docks} takes construct {shipId} ({ship.Mass / 1000:0} t, {ship.LocalMax - ship.LocalMin} m): berths{sizes}";
+        var other = docks - heavy - small - taken;
+        return $"no berth of {StationName(best)}'s {docks} takes construct {shipId} ({ship.Mass / 1000:0} t, {ship.LocalMax - ship.LocalMin} m): {heavy} hold less, {small} too small, {taken} taken"
+            + (other > 0 ? $", {other} fit but the ship can't moor now (carried, held, frozen, away, or no thrusters)" : "");
     }
 
     /// <summary>Window tool test state ("tabgive N"): the nearest station's power owes the local player <paramref name="n"/> more.</summary>

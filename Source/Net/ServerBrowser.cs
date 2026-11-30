@@ -892,7 +892,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      after the seconds already run.
     // 517: the lap (fuel and power on designs, DesignParts.Power.cs): a design's fuel tanks, reactors and battery banks are working parts and
     //      its drives burn fuel, so its elements differ from 516's; FactionOp.StationRefuel (u16 ship) and StationBuyShip (u16 ship, u8 offer: a station's shipyard, GameShipyard.cs) at the end of FactionOp.
-    public const ushort ProtocolVersion = 517;
+    // 518: FactionOp.StationBuy carries a u32 amount after its good (the station card's amount picker; 0: as much as fits).
+    public const ushort ProtocolVersion = 518;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

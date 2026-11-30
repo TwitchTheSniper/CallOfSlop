@@ -341,6 +341,7 @@ is in `DesignParts.cs` (the bill of materials):
   ground's air does much of the stop there, so it also prints the vacuum figures).
 - `--design-check [NAME]` prints the flight line and flies a sortie from the helm on the proving ground (lift, hover, ahead,
   stop, turn, hold, land), judging each leg and the world step's time (`--no-fly` skips it).
+- `--design-check NAME --berths` builds every station blueprint Crew/Stations.json names (its markets and station kinds) and lists each berth against the design: box, the most it holds, and whether it moors there by a Dock order's rules (`Game.BerthFits` and the port's mass); it fails when a station has no berth for it. 2026-11-30: the Gleaner (333 t, 15 x 13 x 40 m) moors at 12 of the Highport blueprint's 16 berths and 4 of Hexkey Orbital's 19; the Horizon Freighter (384 t, 54 m long) at 8 and 2.
 - `--design-check FILE --lift-ride [--rider "Buggy,part:Crate Stack"] [--lift-trace]` lets each lift platform down (F), sets each
   rider (a shipped blueprint, or `part:NAME` for one loose part) in the middle of its deck and rides it up, down and up again: it
   passes when the rider ends where it stood on the deck, level, with the lift at its stop (a rider bigger than the deck is left out).

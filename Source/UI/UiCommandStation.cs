@@ -40,6 +40,12 @@ public sealed partial class Ui
         public bool ForSale; // the station is for sale: aboard a ship moored here, BUY THIS STATION (your faction buys it: GameStationLife.cs)
     }
 
+    // The card's amount picker for a good's BUY (2026-11-30: one press took 2,428 steel into a Gleaner's two bins): at most this many
+    // units a press, 0 for as much as the bins and your tab take. A part's BUY is one at a time whatever is picked.
+    private static readonly int[] BuyAmounts = [10, 100, 1000, 0];
+    private static readonly string[] BuyAmountLabels = ["10", "100", "1,000", "ALL"];
+    private int _buyAmount = 1;
+
     private static readonly string MarketHead = $"{"GOOD",-12}{"STOCK",9}   {"BUYS",6}   {"SELLS",6}   VALUE A UNIT";
 
     private CmdStationText _cmdStation = new() { Held = "", Trade = "", Goods = new string[StationMarkets.MaxListed], Buys = new bool[StationMarkets.MaxListed], Sells = new bool[StationMarkets.MaxListed], Tab = "", Makes = "", Uses = "", ShipLine = "", SellLabel = "", FuelLabel = "", Yard = new string[Game.MaxYardOffers], YardCan = new bool[Game.MaxYardOffers], Lines = new(Game.MaxSupplyLines) };
@@ -182,7 +188,7 @@ public sealed partial class Ui
         var pad = 22 * _scale;
         var w = 540 * _scale; // (room for a part row's SELL beside its BUY)
         var line = 19 * _scale;
-        var rows = 6 + (t.Tab.Length > 0 ? 1 : 0) + (t.Makes.Length > 0 ? 1 : 0) + (t.Uses.Length > 0 ? 1 : 0) + t.Lines.Count + (k.Orbit.Length > 0 ? 1 : 0) + (t.GoodCount > 0 ? t.GoodCount + 2 : 0) + (t.Ship != 0 ? (t.ForSale ? 6 : 4) + t.YardCount : 1);
+        var rows = 6 + (t.Tab.Length > 0 ? 1 : 0) + (t.Makes.Length > 0 ? 1 : 0) + (t.Uses.Length > 0 ? 1 : 0) + t.Lines.Count + (k.Orbit.Length > 0 ? 1 : 0) + (t.GoodCount > 0 ? t.GoodCount + 2 + (t.Ship != 0 ? 1 : 0) : 0) + (t.Ship != 0 ? (t.ForSale ? 6 : 4) + t.YardCount : 1);
         var p0 = new float2(_cvOrg.X + _cvSize.X - pad - w, 0);
         p0.Y = CmdCardTop(p0.X);
         var p1 = p0 + new float2(w, 64 * _scale + rows * line + 60 * _scale);
@@ -230,14 +236,25 @@ public sealed partial class Ui
             CmdText(dl, new float2(x, y), 10.5f, CmdDim, fade, "MARKET", 0, false);
             CmdText(dl, new float2(x + col, y), 10.5f, CmdDim, fade, MarketHead, 0, false);
             y += line;
+            if (t.Ship != 0)
+            {
+                CmdText(dl, new float2(x, y), 10.5f, CmdDim, fade, "BUY UP TO", 0, false);
+                for (var a = 0; a < BuyAmounts.Length; a++)
+                {
+                    var bx = x + col + a * 62 * _scale;
+                    if (CmdButton(dl, new float2(bx, y - 2 * _scale), new float2(bx + 56 * _scale, y + 14 * _scale), BuyAmountLabels[a], a == _buyAmount ? CmdGreen : CmdDim, fade, a == _buyAmount, 10))
+                        _buyAmount = a;
+                }
+                y += line;
+            }
             for (var i = 0; i < t.GoodCount; i++)
             {
                 CmdText(dl, new float2(x + col, y - 1 * _scale), 11.5f, CmdCyan, fade, t.Goods[i], 0, false);
-                // Aboard a ship moored here: BUY fills its bins with as much of the good as they hold and your tab pays for (a part: one, into a Storage
+                // Aboard a ship moored here: BUY fills its bins with up to the picked amount of the good, as they hold and your tab pays for (a part: one, into a Storage
                 // Volume aboard); SELL, on a part's row, trades every one the ship's stores hold.
                 if (t.Ship != 0 && CmdButton(dl, new float2(p1.X - 66 * _scale, y - 2 * _scale), new float2(p1.X - 14 * _scale, y + 14 * _scale), "BUY",
                         t.Buys[i] ? CmdGreen : CmdDim, fade, false, 10) && t.Buys[i])
-                    g.SandboxFaction(FactionOp.StationBuy, t.Ship, i);
+                    g.SandboxFaction(FactionOp.StationBuy, t.Ship, i, c: BuyAmounts[Math.Clamp(_buyAmount, 0, BuyAmounts.Length - 1)]);
                 if (t.Ship != 0 && t.Sells[i] && CmdButton(dl, new float2(p1.X - 122 * _scale, y - 2 * _scale), new float2(p1.X - 70 * _scale, y + 14 * _scale), "SELL",
                         CmdAmber, fade, false, 10))
                     g.SandboxFaction(FactionOp.StationSellPart, t.Ship, i);
