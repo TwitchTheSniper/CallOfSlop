@@ -346,6 +346,7 @@ public static unsafe partial class Program
                     _ when d.LadderTop > 0 && near && !hit.Body.Loose => SandboxKeys.Line(d.Name, null, null, SandboxKeys.Do(use, ConstructRide.NextLid(hit.Body, hit.Part) >= 0 || ConstructRide.StowedFoot(hit.Body, hit.Part) ? "open the way" : "climb")), // (a vertical ladder: up from its foot, down from its top; a shut deck hatch over its shaft is opened first)
                     _ when d.ShipDockRange > 0 && near && !hit.Body.Loose => SandboxKeys.Line(d.Name, hp, null, SandboxKeys.Do(use, "edit the docked ship")), // (a Ship Docking Station: Program.SandboxDock.cs)
                     _ when d.IsShipDesignerConsole && near && !hit.Body.Loose => SandboxKeys.Line(d.Name, hp, null, SandboxKeys.Do(use, "open the Ship Designer")), // (a Ship Designer Console: Program.SandboxDock.cs)
+                    _ when d.IsWeaponDesignerConsole && near && !hit.Body.Loose => SandboxKeys.Line(d.Name, hp, null, SandboxKeys.Do(use, "open the Weapon Designer")), // (a Weapon Designer Console: Program.SandboxWeaponDesigner.cs)
                     _ when part.Burn > 0 => SandboxKeys.Line(d.Name, hp, "ON FIRE"),
                     _ when hit.Body.Loose && near && h.Tool != ConstructTool.Hands && ToolUpgrades.Current.ModuleOf(d.Id) is { } up => UpgradeLook(g, me, hit.Body, d, up.Stat, up.Level),
                     _ when hit.Body.Loose && d.PhysicsOnly => SandboxKeys.Line(d.Name, carriedIn, "physics gun only"),
@@ -519,6 +520,8 @@ public static unsafe partial class Program
                 OpenShipDock(g, hit.Body, hit.Part); // (a Ship Docking Station: the docked ship in the Ship Designer, Program.SandboxDock.cs)
             else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsShipDesignerConsole && !hit.Body.Loose)
                 OpenShipDesignerConsole(hit.Body, hit.Part); // (a Ship Designer Console: the player's own design in the Ship Designer, Program.SandboxDock.cs)
+            else if (aimed && !join && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsWeaponDesignerConsole && !hit.Body.Loose)
+                OpenWeaponDesigner(hit.Body, hit.Part); // (a Weapon Designer Console: Program.SandboxWeaponDesigner.cs)
             else if (aimed && hit.Distance <= ConstructBuild.UseReach + 1.4f && hit.Body.DefOf(hit.Part).IsOrdnanceBench && hit.SlotPlus1 == 0)
             {
                 Ui.OpenOrdnanceBench(g); // (the Ordnance Bench: UiOrdnanceBench.cs)
