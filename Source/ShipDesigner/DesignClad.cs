@@ -584,8 +584,8 @@ public static partial class DesignScene
     private static readonly (byte, byte, byte) MillScale = (0x3a, 0x42, 0x4b), HeatTint = (0x6e, 0x56, 0x3c);
 
     /// <summary>Other factions' colours a Ribbed hull's borrowed bays carry (Salvagers patch with what they cut: gunmetal, escort grey,
-    /// a liner's off-white and blue, container oxide).</summary>
-    private static readonly (byte, byte, byte)[] Donors = [(0x3a, 0x3f, 0x45), (0x4f, 0x57, 0x61), (0xd7, 0xda, 0xd6), (0x2c, 0x44, 0x59), (0x8f, 0x46, 0x34)];
+    /// a liner's blue, container oxide and marine teal).</summary>
+    private static readonly (byte, byte, byte)[] Donors = [(0x3a, 0x3f, 0x45), (0x4f, 0x57, 0x61), (0x2c, 0x44, 0x59), (0x8f, 0x46, 0x34), (0x2d, 0x61, 0x57)];
 
     private static (byte, byte, byte) Mix((byte, byte, byte) a, (byte, byte, byte) b, double f) =>
         ((byte)Math.Clamp(a.Item1 + (b.Item1 - a.Item1) * f, 0, 255), (byte)Math.Clamp(a.Item2 + (b.Item2 - a.Item2) * f, 0, 255), (byte)Math.Clamp(a.Item3 + (b.Item3 - a.Item3) * f, 0, 255));
@@ -600,11 +600,11 @@ public static partial class DesignScene
     /// height (<paramref name="level"/>; Heavy's courses alternate), each inset by a hairline seam with its edges shaded dark.</item>
     /// <item>Patchwork and Rugged: the first plates, kept (Karl, 2026-11-30): cells merged at random into plates of one to three cells
     /// each way (Rugged four) at random heights, 2 cm seams, flat tones, scuffs where worn; Rugged rises to 20 cm and carries boxes.</item>
-    /// <item>Armour: slabs one cell by two in staggered belts, 7 cm thick with 45 degree chamfers all round (the top catches the light, the
+    /// <item>Armour: slabs one cell by two, lined up in bays, 7 cm thick with 45 degree chamfers all round (the top catches the light, the
     /// lower bevel falls into shadow), some with a flush inspection hatch.</item>
-    /// <item>Ribbed: bays one cell by two, lined up, each ringed by its half of a 12 cm mill-scale frame standing 6 cm proud over infill
+    /// <item>Ribbed: bays one cell by two, lined up, each ringed by its half of a 16 cm mill-scale frame standing 6 cm proud over infill
     /// sheets 1.2 cm up; a few bays are borrowed other-faction sheets lapped on with a heat-tinted weld.</item>
-    /// <item>Clinker: lapped strakes one cell by three, each course's lower edge standing 2.4 cm over the one below, with 12 cm ring stiffeners round
+    /// <item>Clinker: lapped strakes one cell by three, each course's lower edge standing 3.2 cm over the one below, with 12 cm ring stiffeners round
     /// the hull at every station.</item>
     /// <item>Corrugated: panels one cell by two, lined up, fluted along their length (a trapezoid, its pitch a fifth of a cell), crests
     /// lighter and troughs darker.</item>
@@ -630,7 +630,7 @@ public static partial class DesignScene
         var rise = HullBody.CladRise(rough ? "Heavy" : "Plates") - floor;
         if (level < 0)
             level = StyleLevel(look, rng);
-        var seam = old ? 0.02 : CladSeam;
+        var seam = old ? 0.02 : look == CladLook.Ribbed ? 0.002 : CladSeam; // (Ribbed: two bays' half frames meet as one bar, the skin in a wider gap read as a dashed line down it)
         double du = seam / arc, dv = seam / len;
         var (across, run) = look switch
         {
@@ -638,7 +638,7 @@ public static partial class DesignScene
             CladLook.Armour or CladLook.Ribbed or CladLook.Corrugated => (1, 2),
             _ => (1, 3),
         };
-        var aligned = look is CladLook.Ribbed or CladLook.Corrugated; // (frames and panels in line across the courses)
+        var aligned = look is CladLook.Ribbed or CladLook.Corrugated or CladLook.Armour; // (frames, panels and armour bays in line across the courses)
         // Each course's joints offset by its own amount (the look review: an exact half-plate on every course read as a brick wall),
         // never on the joints of the course beside it.
         var seed = rng.Next();
@@ -682,7 +682,7 @@ public static partial class DesignScene
                 }
                 var greeble = rough && rng.NextDouble() < 0.35 && boxes; // (no boxes on a room's floor: Karl, 2026-11-29, they read as random blocks to trip on)
                 var gr = (rng.NextDouble(), rng.NextDouble(), rng.NextDouble());
-                var pick = rng.NextDouble(); // (Armour's hatch, Ribbed's borrowed bay)
+                var pick = look is CladLook.Armour or CladLook.Ribbed ? rng.NextDouble() : 1; // (Armour's hatch, Ribbed's borrowed bay; drawn only for them, so the other styles' plates keep their seeds' tones)
                 if (smooth) // (a busy area smoothed: plates as big as they grow, one low height and tone, no greebles)
                     (wu, wv, hgt, tone, greeble) = (4, 4, level, 0.97, false);
                 if (maxAcross > 0)
@@ -742,8 +742,8 @@ public static partial class DesignScene
                 {
                     case CladLook.Clinker:
                     {
-                        // Each strake's lower edge (towards the keel, u0) stands over the strake below: 12 mm over the mean there, 12 mm under it at the top.
-                        double hi = hgt + 0.012 * depth, lo = Math.Max(0.006, hgt - 0.012 * depth), bump = 0.035 * depth;
+                        // Each strake's lower edge (towards the keel, u0) stands over the strake below: 16 mm over the mean there, 16 mm under it at the top.
+                        double hi = hgt + 0.016 * depth, lo = Math.Max(0.006, hgt - 0.016 * depth), bump = 0.035 * depth;
                         const double fw = 0.06, fr = 0.015;
                         var lines = new List<double>(2);
                         for (var q = -1; frameLines is not null && q <= frameLines.Length; q++)
@@ -791,7 +791,7 @@ public static partial class DesignScene
                 vsk.Clear();
                 vsk.AddRange(vs);
                 // Stops on the top alone (its shading ring, chamfers, frames, hatches; Corrugated has none): heights that meet the skirts' edge where those do.
-                var ring = old || look == CladLook.Corrugated ? 0 : look switch { CladLook.Armour => Math.Min(0.045, Math.Min(pw, pl) / 4), CladLook.Ribbed => Math.Min(0.06, Math.Min(pw, pl) / 5), _ => 0.05 };
+                var ring = old || look == CladLook.Corrugated ? 0 : look switch { CladLook.Armour => Math.Min(0.045, Math.Min(pw, pl) / 4), CladLook.Ribbed => Math.Min(0.08, Math.Min(pw, pl) / 5), _ => 0.05 };
                 const double wall = 0.015;
                 double eu = Math.Min(ring / arc, (pu1 - pu0) / 4), ev = Math.Min(ring / len, (pv1 - pv0) / 4);
                 if (ring > 0)
@@ -801,7 +801,9 @@ public static partial class DesignScene
                     AddStop(vs, pv0 + ev, pv0, pv1);
                     AddStop(vs, pv1 - ev, pv0, pv1);
                 }
-                var frameCol = Mix(top, MillScale, 0.6);
+                var frameCol = Mix(top, MillScale, 0.85);
+                if (look == CladLook.Ribbed) // (the skirts are the frames' outer faces: in the hairline between two bays a pale skirt read as a dashed line down the frame)
+                    side = DesignMesh.Tone(frameCol, 0.7 * fx.Tone);
                 var donor = look == CladLook.Ribbed && !smooth && pick < 0.08;
                 var infill = donor ? Math.Max(0.006, 0.02 * depth) : Math.Max(0.006, 0.012 * depth);
                 if (look == CladLook.Ribbed)
@@ -884,9 +886,11 @@ public static partial class DesignScene
                             if (outer)
                                 return y == 0 ? fore : edge;
                             if (hatch && u >= hu0 - 1e-9 && u <= hu1 + 1e-9 && v >= hv0 - 1e-9 && v <= hv1 + 1e-9)
-                                return u <= hu0 + 1e-9 || u >= hu1 - 1e-9 || v <= hv0 + 1e-9 || v >= hv1 - 1e-9 ? edge : DesignMesh.Tone(top, 0.92 * g);
+                                return u <= hu0 + 1e-9 || u >= hu1 - 1e-9 || v <= hv0 + 1e-9 || v >= hv1 - 1e-9 ? edge : DesignMesh.Tone(top, 1.12 * g); // (a lighter lid, so a hatch reads on a dark hull)
                             return DesignMesh.Tone(top, g);
                         default:
+                            if (look == CladLook.Clinker && x == us.Count - 1) // (the strake's top, in the shadow of the lap over it)
+                                return DesignMesh.Tone(top, 0.5);
                             if (outer)
                                 return y == 0 ? fore : edge;
                             return DesignMesh.Tone(top, g * (1 - 0.15 * frame(u, v)));
