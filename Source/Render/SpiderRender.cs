@@ -23,10 +23,16 @@ public static class SpiderRender
     {
         public readonly Vector3[] Plant = new Vector3[6], From = new Vector3[6], Foot = new Vector3[6];
         public readonly float[] Swing = new float[6], Reach = new float[6];
-        public float Yaw;
-        public double Time;
+        public float Yaw, Smoke;
+        public double Time, Sting = -10;
         public bool Init;
     }
+
+    /// <summary>How long a stinger jab takes (its melee: Game.ServerMelee), seconds.</summary>
+    private const float StingSeconds = 0.6f;
+
+    /// <summary>A player's Spider jabbed with its stingers (Msg.MeleeFx, or their own melee key): drawn rearing and striking.</summary>
+    public static void OnSting(byte id, double now) => (_gaits[id] ??= new Gait()).Sting = now;
 
     private static readonly Gait?[] _gaits = new Gait?[256];
 
@@ -115,12 +121,33 @@ public static class SpiderRender
             return;
         var g = _gaits[p.Id] ??= new Gait();
         var k = ShellFrames.ScaleOf(p) / SpiderLook.Scale;
+        var dt = (float)Math.Clamp(time - g.Time, 0, 0.1);
         var bob = Step(g, p, time, k);
         Span<bool> air = stackalloc bool[6];
         for (var leg = 0; leg < 6; leg++)
             air[leg] = g.Swing[leg] >= 0;
         var feet = Matrix4x4.CreateScale(k) * PlayerRender.BodyFrame(p);
-        Draw(gfx, feet, SpiderLook.BodyHeight + bob, g.Foot, air, ShellFrames.Worn(p).Modules, Lost(p), legsOnly, 0f, g.Reach);
+        var jab = (float)((time - g.Sting) / StingSeconds);
+        var strike = jab is > 0 and < 1 ? MathF.Sin(jab * MathF.PI) : 0f;
+        var mods = ShellFrames.Worn(p).Modules;
+        var body = Draw(gfx, feet, SpiderLook.BodyHeight + bob, g.Foot, air, mods, Lost(p), legsOnly, 0f, g.Reach, strike);
+        if (!legsOnly && mods[ShellFrames.PowerSlot]?.Kind == ShellModuleKind.Engine && !Game.SpiderFlat(p))
+            Exhaust(g, body, p.RenderVelocity, dt);
+    }
+
+    /// <summary>A running RC engine's smoke, puffed out of its tuned pipe at the back: faster as it darts (the mock-up's 6,000 to 22,000 rpm).</summary>
+    private static void Exhaust(Gait g, in Matrix4x4 body, Vector3 vel, float dt)
+    {
+        if (!Fx.On)
+            return;
+        var rate = 6f + 10f * MathF.Min(1f, vel.Length() / 1.5f); // puffs a second
+        g.Smoke += dt * rate;
+        if (g.Smoke < 1f)
+            return;
+        g.Smoke = MathF.Min(g.Smoke - 1f, 1f);
+        var at = Vector3.Transform(new Vector3(-0.05f, 0.045f, 0.092f), body);
+        var aft = Vector3.TransformNormal(Vector3.UnitZ, body);
+        Fx.Emit(FxKind.Smoke, at, vel + aft * 0.4f + Vector3.TransformNormal(Vector3.UnitY, body) * 0.15f, 0.06f, 1.1f);
     }
 
     /// <summary>A Spider nobody wears, standing still in its part's frame (Game.DrawStandingShells' stand-in: its frame, kit and wear).</summary>
@@ -265,25 +292,28 @@ public static class SpiderRender
     }
 
     /// <summary>The whole Spider in <paramref name="feetFrame"/> (its feet frame in the world, its size in): body, modules and legs.</summary>
-    private static void Draw(Renderer gfx, in Matrix4x4 feetFrame, float bodyHeight, ReadOnlySpan<Vector3> feet, ReadOnlySpan<bool> air, ShellModule?[] mods, int lost, bool legsOnly, float stingerUp, Span<float> reach)
+    private static Matrix4x4 Draw(Renderer gfx, in Matrix4x4 feetFrame, float bodyHeight, ReadOnlySpan<Vector3> feet, ReadOnlySpan<bool> air, ShellModule?[] mods, int lost, bool legsOnly, float stingerUp, Span<float> reach, float strike = 0f)
     {
-        var body = Matrix4x4.CreateTranslation(0, bodyHeight, 0) * feetFrame;
+        // A jab (strike 0 to 1 and back): the body rears, nose up, and the stingers lunge forward and up from under the head.
+        var rear = Matrix4x4.CreateRotationX(strike * 0.22f);
+        var lift = new Vector3(0, bodyHeight + strike * 0.02f, 0);
+        var body = rear * Matrix4x4.CreateTranslation(lift) * feetFrame;
+        var arms = Matrix4x4.CreateTranslation(0, stingerUp * 0.04f + strike * 0.03f, -strike * 0.14f) * body; // (folded in a pod: up off the floor in front)
+        Module(gfx, mods[3], arms, false); // (its stingers: in first person too, under the view)
+        Module(gfx, mods[2], arms, true);
         if (!legsOnly)
         {
             foreach (ref readonly var b in _chassis.AsSpan())
                 Put(gfx, b, body);
             Module(gfx, mods[1], body, false); // its back: the Cutter Laser or the Punch Ram
             Module(gfx, mods[ShellFrames.PowerSlot], body, false); // its power: the Battery or the RC Engine
-            var arms = Matrix4x4.CreateTranslation(0, stingerUp * 0.04f, 0) * body; // (folded, up off the floor in front)
-            Module(gfx, mods[3], arms, false);
-            Module(gfx, mods[2], arms, true);
         }
         Span<Matrix4x4> bones = stackalloc Matrix4x4[4];
         for (var leg = 0; leg < 6; leg++)
         {
             if ((lost & 1 << leg) != 0)
                 continue;
-            var hip = SpiderLook.Hip(leg) + new Vector3(0, bodyHeight, 0);
+            var hip = Vector3.Transform(SpiderLook.Hip(leg), rear) + lift;
             var r = SpiderLook.Bones(hip, feet[leg] + new Vector3(0, SpiderLook.AnkleUp, 0), bones);
             if (!reach.IsEmpty)
                 reach[leg] = r;
@@ -297,6 +327,7 @@ public static class SpiderRender
                     Put(gfx, b, bones[b.Bone]);
             }
         }
+        return body;
     }
 
     private static void Module(Renderer gfx, ShellModule? m, in Matrix4x4 body, bool left)

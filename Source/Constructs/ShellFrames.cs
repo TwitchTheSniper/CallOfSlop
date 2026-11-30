@@ -42,6 +42,7 @@ public sealed class ShellModule
     public ConstructTool? Tool; // "tool": while the shell is worn this is its only tool (the Drill Arm's ground drill; the user, 2026-11-17)
     public bool View; // "view": in first person its wearer sees the module's own model (the one on the shell: ShellKitNodes) in place of its tool's (the user, 2026-11-19)
     public float Hip, Knee, Hock, Ankle; // a leg's "joints": heights on its part's model (the part's metres; Hock 0: none), where the rig's bones take its boxes (ShellModuleNodes.cs)
+    public float RunMinutes; // a spider's power ("runMinutes"): survival minutes from a full charge to flat (its power cell's wear; GameShellWear.cs)
     public float HockUp, HockBack; // a leg's "hock": where its hock stands above and behind the ankle (a person's metres): the rig walks it digitigrade (LegAnimator)
 }
 
@@ -364,6 +365,8 @@ public static class ShellFrames
                 if (mod.View && (mod.Tool == null || mod.Kind is not (ShellModuleKind.Drill or ShellModuleKind.Tool)))
                     throw new FormatException($"module \"{mod.Name}\": \"view\" needs a \"tool\" and a kind with a model of its own (drill, tool)");
             }
+            if (mod.Slot == "core")
+                mod.RunMinutes = Num(m, "runMinutes", 1f, 10000f);
             if (mod.Kind == ShellModuleKind.Tool && (mod.Tool == null || mod.Slot != "arm" || mod.Part.Length == 0))
                 throw new FormatException($"module \"{mod.Name}\": a tool module is an arm with a \"tool\" and a \"part\" (its model)");
             if (mod.Kind == ShellModuleKind.Leg && mod.Part.Length > 0)

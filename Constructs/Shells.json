@@ -42,13 +42,14 @@
     { "name": "Sprayer Arm", "slot": "arm", "kind": "tool", "part": "Shell Sprayer Arm", "tool": "Paint", "view": true },
     // The Spider's modules (docs/sandbox/design/four-concepts/spider.md; Karl, 2026-11-30). Only a frame with "rig": "spider" takes them.
     // legBank: three legs a side, both banks one module in the spider's left-leg slot. stinger: a front limb folded like a mantis. laser and
-    // punch: the two versions, on its back. battery and engine: its power, slot "core", which is a spider's right-leg slot (no 7th slot).
+    // punch: the two versions, on its back. battery and engine: its power, slot "core", which is a spider's right-leg slot (no 7th slot);
+    // "runMinutes" is how long its charge lasts in survival (its power cell's wear: flat, the drone stops; a powered pod charges it).
     { "name": "Spider Leg Bank", "slot": "leg", "kind": "legBank", "part": "Shell Spider Leg Bank" },
     { "name": "Stinger Limb", "slot": "arm", "kind": "stinger", "part": "Shell Stinger Limb" },
     { "name": "Cutter Laser", "slot": "back", "kind": "laser", "part": "Shell Cutter Laser" },
     { "name": "Punch Ram", "slot": "back", "kind": "punch", "part": "Shell Punch Ram" },
-    { "name": "Spider Battery", "slot": "core", "kind": "battery", "part": "Shell Spider Battery" },
-    { "name": "Spider RC Engine", "slot": "core", "kind": "engine", "part": "Shell Spider RC Engine" }
+    { "name": "Spider Battery", "slot": "core", "kind": "battery", "part": "Shell Spider Battery", "runMinutes": 40 },
+    { "name": "Spider RC Engine", "slot": "core", "kind": "engine", "part": "Shell Spider RC Engine", "runMinutes": 240 }
   ],
   "frames": [
     { "name": "Standard", "part": "Robot Shell", "scale": 1, "speed": 1, "damage": 1,
