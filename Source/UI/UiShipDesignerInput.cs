@@ -173,12 +173,21 @@ public sealed partial class Ui
         PlanLabels(dl);
         if (_sdTip.Length > 0)
         {
-            var tp = new float2(min.X + 12 * _scale, max.Y - 30 * _scale);
-            var sz = ImGui.CalcTextSize(_sdTip);
-            var tp1 = tp + sz + new float2(12 * _scale, 8 * _scale);
+            // Kept inside the yard (Karl, 2026-11-30: it ran on under the right panel): broken into lines that fit, from the foot up.
+            var lines = TipLines(_sdTip, max.X - min.X - 36 * _scale);
+            var lh = ImGui.GetTextLineHeight();
+            var w = 0f;
+            foreach (var l in lines)
+                w = MathF.Max(w, ImGui.CalcTextSize(l).X);
+            var tp = new float2(min.X + 12 * _scale, max.Y - 30 * _scale - (lines.Count - 1) * lh);
+            var tp1 = new float2(tp.X + w + 12 * _scale, tp.Y + lines.Count * lh + 8 * _scale);
             var tp0 = tp - new float2(6 * _scale, 4 * _scale);
             ImDrawListExtensions.AddRectFilled(dl, in tp0, in tp1, new ImColor8(14, 19, 23, 200), 4 * _scale, default);
-            ImDrawListExtensions.AddText(dl, in tp, new ImColor8(200, 210, 216, 255), _sdTip);
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var lp = new float2(tp.X, tp.Y + i * lh);
+                ImDrawListExtensions.AddText(dl, in lp, new ImColor8(200, 210, 216, 255), lines[i]);
+            }
         }
         if (_sdToast.Length > 0 && _sdNow < _sdToastUntil)
         {
@@ -552,7 +561,7 @@ public sealed partial class Ui
                 Toast("Joined to that room.", true);
             }
             Select("piece", id);
-            _sdTip = SdTips[_sdMode];
+            _sdTip = ModeTip;
             return;
         }
         if (_sdMode == "pieces")
@@ -690,7 +699,7 @@ public sealed partial class Ui
             if (lh is not { } lr)
             {
                 _linking = null;
-                _sdTip = SdTips[_sdMode];
+                _sdTip = ModeTip;
                 Rebuild();
                 Toast("Stopped linking.");
                 return;
@@ -706,7 +715,7 @@ public sealed partial class Ui
             if (lid == lk.From)
                 return;
             _linking = null;
-            _sdTip = SdTips[_sdMode];
+            _sdTip = ModeTip;
             var la = Cmd(C("addPassage", ("a", lk.From), ("b", lid), ("kind", lk.Kind)));
             if (Str(la, "error").Length > 0)
             {
@@ -972,7 +981,7 @@ public sealed partial class Ui
             if (d.What is "piece" or "room" or "handle")
                 Take(_sd!.Scene());
         }
-        _sdTip = SdTips[_sdMode];
+        _sdTip = ModeTip;
     }
 
     private void DrawPreview((double X, double Z) a, (double X, double Z) b)
@@ -1050,7 +1059,7 @@ public sealed partial class Ui
         if (!keep && _mounting.Pid != 0)
             Cmd(new JsonObject { ["op"] = "delPiece", ["id"] = _mounting.Pid }, true);
         _mounting = null;
-        _sdTip = SdTips.GetValueOrDefault(_sdMode, "");
+        _sdTip = ModeTip;
     }
 
     private JsonObject? MountAim(float2 m)
@@ -1167,7 +1176,7 @@ public sealed partial class Ui
                 Select(p.Door ? "door" : "piece", p.Id);
             }
         }
-        _sdTip = SdTips[_sdMode];
+        _sdTip = ModeTip;
     }
 
     // ---------- keys (the page's keydown)
@@ -1185,13 +1194,13 @@ public sealed partial class Ui
         {
             _doorFrom = 0;
             _placingRiser = null;
-            _sdTip = SdTips[_sdMode];
+            _sdTip = ModeTip;
             Rebuild();
         }
         else if (_sliceAdding)
         {
             _sliceAdding = false;
-            _sdTip = SdTips[_sdMode];
+            _sdTip = ModeTip;
         }
         else if (_slicePiece != null)
         {
@@ -1201,7 +1210,7 @@ public sealed partial class Ui
         else if (_linking != null)
         {
             _linking = null;
-            _sdTip = SdTips[_sdMode];
+            _sdTip = ModeTip;
             Rebuild();
         }
         else if (_mounting != null)
@@ -1277,6 +1286,30 @@ public sealed partial class Ui
             if (op != null && Str(Cmd(op), "error").Length == 0)
                 Select(null, 0);
         }
+    }
+
+    private readonly List<string> _tipLines = [];
+    private string? _tipLinesOf;
+    private float _tipLinesW;
+
+    /// <summary>The tip broken at spaces into lines no wider than <paramref name="width"/>; made again only when the tip or the width changes.</summary>
+    private List<string> TipLines(string tip, float width)
+    {
+        if (tip == _tipLinesOf && Math.Abs(width - _tipLinesW) < 1)
+            return _tipLines;
+        _tipLinesOf = tip;
+        _tipLinesW = width;
+        _tipLines.Clear();
+        var rest = tip;
+        while (rest.Length > 0)
+        {
+            var take = rest;
+            while (ImGui.CalcTextSize(take).X > width && take.LastIndexOf(' ') > 0)
+                take = take[..take.LastIndexOf(' ')];
+            _tipLines.Add(take);
+            rest = rest[take.Length..].TrimStart();
+        }
+        return _tipLines;
     }
 
     private void Paste()

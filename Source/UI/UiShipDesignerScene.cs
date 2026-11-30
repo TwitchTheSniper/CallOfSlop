@@ -391,11 +391,14 @@ public sealed partial class Ui
         Add(c, new Mat(0x3a4852, Unlit: true));
     }
 
-    // A person for scale (1.8 m), standing on the floor of the bridge (else the first room), else beside the ship.
+    // A person for scale (1.8 m), standing on the floor of the room Room view shows (Karl, 2026-11-30: it stood in the hidden bridge),
+    // else the bridge (else the first room), else beside the ship.
     private void DrawPerson()
     {
         var rooms = Arr(S, "rooms").ToList();
-        var r = rooms.FirstOrDefault(x => Str(x, "kind") == "Bridge");
+        var r = _roomView is { } rv ? ById(rooms, rv.Room) : default;
+        if (!Found(r))
+            r = rooms.FirstOrDefault(x => Str(x, "kind") == "Bridge");
         if (!Found(r) && rooms.Count > 0)
             r = rooms[0];
         var g = new GB();

@@ -61,6 +61,11 @@ public sealed partial class Ui
         ["interior"] = "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
     };
 
+    private const string RoomViewTip = "Only this room, with its walls and interior. Drag a handle to size it; click a room beside it to show that one. Esc or a tab goes back to the ship.";
+
+    /// <summary>The yard's tip for the tab shown (Room view has its own: Karl, 2026-11-30).</summary>
+    private string ModeTip => _roomView != null ? RoomViewTip : SdTips.GetValueOrDefault(_sdMode, "");
+
     /// <summary>
     /// The ship docked at a Ship Docking Station that the designer is open on (Program.SandboxDock.cs, GameSandboxDock.cs): its station,
     /// the station's part and the ship's body. Null: the main menu's designer, which keeps its design in shipdesign.json.
@@ -113,7 +118,7 @@ public sealed partial class Ui
             return false;
         }
         ShipDesignerOpen = true;
-        _sdTip = SdTips[_sdMode];
+        _sdTip = ModeTip;
         _sdFramePending = true;
         return true;
     }
@@ -157,7 +162,7 @@ public sealed partial class Ui
         }
         if (saved == null || Str(a, "error").Length > 0)
             Take(_sd.Scene());
-        _sdTip = SdTips[_sdMode];
+        _sdTip = ModeTip;
         _sdFramePending = true;
     }
 
@@ -281,6 +286,7 @@ public sealed partial class Ui
         _selKind = "room";
         _selId = id;
         _selStation = -1;
+        _sdTip = ModeTip;
         ViewCmd(true);
     }
 
@@ -308,6 +314,7 @@ public sealed partial class Ui
         if (_roomView == null)
             return;
         _roomView = null;
+        _sdTip = ModeTip;
         ViewCmd();
         _sdFramePending = true;
     }
@@ -651,7 +658,13 @@ public sealed partial class Ui
                 ImGui.SameLine();
             }
         }
-        var right = ImGui.GetWindowPos().X + width - (ShipDesignerDock != null ? 560 : 470) * _scale; // (docked: APPLY TO SHIP and CANCEL for BACK)
+        // The right-hand group measured (Karl, 2026-11-30: a guessed width ran BACK off the edge at 1600 px): New from..., Undo, Redo,
+        // Design file, Keep in my designs, then BACK, or APPLY TO SHIP and CANCEL when docked.
+        var st = ImGui.GetStyle();
+        float Btn(string t) => ImGui.CalcTextSize(t).X + 2 * st.FramePadding.X + st.ItemSpacing.X;
+        var groupW = 130 * _scale + st.ItemSpacing.X + Btn("Undo") + Btn("Redo") + Btn("Design file") + Btn("Keep in my designs")
+            + (ShipDesignerDock != null ? Btn("APPLY TO SHIP") + Btn("CANCEL [Esc]") : Btn("BACK [Esc]")) + st.WindowPadding.X;
+        var right = ImGui.GetWindowPos().X + width - groupW;
         ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 20 * _scale, right - ImGui.GetWindowPos().X));
         ImGui.SetNextItemWidth(130 * _scale);
         // "New from..." (Karl, 2026-11-29): a grid of the starts, each its picture (StartThumbs, made one a frame while this is open), name and role.
