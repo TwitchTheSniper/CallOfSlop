@@ -680,18 +680,45 @@ public sealed class ShipWorksParts : IPartGenerator
         var p = new Part($"Reload Hoist {(s == 0 ? "S" : "L")}", Small, Section, Desc($"A launcher's reload hoist: bolt it behind the Hull Mount a launcher rack is on, or beside a Module Socket with its Chute out into the socket's Chute A to hand missiles up into the battery there, and bolt Ordnance Racks to it as its magazine (or chute a store of them into it). With power it moves one weapon at a time, up to {HoistServes[s]:0} kg, from the magazine onto an empty station: about 6 s for a 25 cm missile, longer for a heavier one."),
             role: "frame", tool: "welder", material: "steel", color: Steel, group: Group);
         var (y0, y1) = (-h / 2, h / 2);
-        Solid(p, -w / 2, y0, -0.1, w / 2, y1, -0.002, Steel, "painted plating"); // (the flange on the mount)
-        Solid(p, -w / 2, y0, -d, w / 2, y0 + 0.06, -0.098, Bed, "dirty steel"); // (the frame's floor)
+        Solid(p, -w / 2, y0, -0.1, w / 2, y1, -0.002, WeaponLook.Frame, "dirty steel"); // (the flange on the mount)
+        Solid(p, -w / 2, y0, -d, w / 2, y0 + 0.06, -0.098, WeaponLook.Frame, "dirty steel"); // (the frame's floor)
+        // The look (weapon looks step 7, Neon's sheet 8b): a gantry of four posts with cross beams over the back and middle posts, the
+        // overhead rail (twin on L), the winch drum(s) in pillow blocks with brass bearing caps, a striped grapple on its cable, a ribbed
+        // cradle bed with ordnance stops, a framed transfer hatch on the flange and a conduit box with the ready pip.
         foreach (var x in new[] { -w / 2 + 0.04, w / 2 - 0.04 })
             foreach (var z in new[] { -d + 0.04, -d * 0.5 })
-                Look(p, x - 0.035, y0 + 0.058, z - 0.035, x + 0.035, y1 - 0.003, z + 0.035, Dark, "dirty steel"); // (its posts)
-        Look(p, -0.06, y1 - 0.07, -d + 0.004, 0.06, y1 - 0.003, -0.098, Trim, "steel"); // (the rail, out to the mount)
-        Look(p, -w / 2 + 0.004, y1 - 0.06, -d + 0.005, w / 2 - 0.004, y1 - 0.01, -d + 0.07, Dark, "dirty steel"); // (the cross beam over the back posts)
-        Cyl(p, 0, y1 - 0.2, h * 0.11, -d * 0.85, -d * 0.6, Copper, "copper", segments: 12); // (the winch's drum)
-        Look(p, -0.09, y1 - 0.5, -d * 0.4, 0.09, y1 - 0.33, -d * 0.28, Hazard, "hazard paint"); // (the hook block)
-        Look(p, -0.012, y1 - 0.33, -d * 0.35, 0.012, y1 - 0.075, -d * 0.33, Cable, "dirty steel"); // (its cable up to the rail)
-        Look(p, -w * 0.36, y0 + 0.058, -d * 0.9, w * 0.36, y0 + 0.11, -d * 0.6, Trim, "painted plating"); // (the cradle a weapon is set in)
-        Look(p, w / 2 - 0.09, y0 + h * 0.55, -0.16, w / 2 - 0.06, y0 + h * 0.7, -0.12, Gauge, "", glow: true); // (its ready lamp)
+                WeaponLook.Add(p, P(x - 0.035, y0 + 0.058, z - 0.035), P(x + 0.035, y1 - 0.003, z + 0.035), WeaponLook.Frame, "dirty steel"); // (a post)
+        foreach (var z in new[] { -d + 0.04, -d * 0.5 })
+            WeaponLook.Add(p, P(-w / 2 + 0.004, y1 - 0.06, z - 0.03), P(w / 2 - 0.004, y1 - 0.01, z + 0.03), WeaponLook.Frame, "dirty steel"); // (a cross beam)
+        double[] beams = s == 0 ? [0.0] : [-0.22, 0.22];
+        var r = h * 0.07; // (a winch drum's radius)
+        var yd = y1 - 0.07 - r - 0.03;
+        var (dz0, dz1) = (-d * 0.85, -d * 0.62);
+        foreach (var bx in beams)
+        {
+            WeaponLook.Add(p, P(bx - 0.06, y1 - 0.07, -d + 0.004), P(bx + 0.06, y1 - 0.003, -0.098), WeaponLook.Machined, "steel"); // (the overhead rail, out to the mount)
+            WeaponLook.Cyl(p, 2, P(bx, yd, 0), r, dz0 + 0.02, dz1 - 0.02, WeaponLook.Copper, "copper", segments: 14); // (the winch drum...)
+            foreach (var (za, zb) in new[] { (dz0 + 0.003, dz0 + 0.023), (dz1 - 0.023, dz1 - 0.003) })
+                WeaponLook.Cyl(p, 2, P(bx, yd, 0), r * 1.25, za, zb, WeaponLook.Machined, "steel", segments: 14); // (...its flanges)
+            foreach (var (za, zb, ca, cb) in new[] { (dz0 - 0.024, dz0, dz0 - 0.04, dz0 - 0.02), (dz1, dz1 + 0.024, dz1 + 0.02, dz1 + 0.04) })
+            {
+                WeaponLook.Add(p, P(bx - r * 0.6, yd - 0.03, za), P(bx + r * 0.6, y1 - 0.066, zb), WeaponLook.Frame, "dirty steel"); // (a pillow block up to the rail)
+                WeaponLook.Cyl(p, 2, P(bx, yd, 0), r * 0.35, ca, cb, WeaponLook.Bronze, "brass", segments: 10); // (its bearing cap)
+            }
+            WeaponLook.Add(p, P(bx - 0.012, y1 - 0.33, -d * 0.35), P(bx + 0.012, y1 - 0.068, -d * 0.33), WeaponLook.Frame, "dirty steel"); // (the cable up to the rail)
+        }
+        var gx = s == 0 ? 0.09 : 0.3;
+        WeaponLook.HazardStripes(p, P(-gx, y1 - 0.5, -d * 0.4), P(gx, y1 - 0.34, -d * 0.28), 1, 0.05); // (the grapple)
+        WeaponLook.Add(p, P(-gx - 0.01, y1 - 0.344, -d * 0.4 - 0.01), P(gx + 0.01, y1 - 0.31, -d * 0.28 + 0.01), WeaponLook.Frame, "dirty steel", shape: Kw(("shape", "bevel"), ("radius", 0.01))); // (its carriage)
+        WeaponLook.Add(p, P(-w * 0.36, y0 + 0.056, -d * 0.9), P(w * 0.36, y0 + 0.11, -d * 0.6), WeaponLook.Frame, "tread plate"); // (the cradle bed)
+        foreach (var sx in new[] { -1, 1 })
+            WeaponLook.Add(p, P(sx * w * 0.1, y0 + 0.106, -d * 0.88), P(sx * w * 0.2, y0 + 0.16, -d * 0.62), WeaponLook.Machined, "steel"); // (a cleat)
+        foreach (var z in new[] { -d * 0.9, -d * 0.6 })
+            WeaponLook.Add(p, P(-0.06, y0 + 0.106, z - 0.012), P(0.06, y0 + 0.19, z + 0.012), WeaponLook.Ordnance, "worn paint"); // (an ordnance stop)
+        var hy = y0 + 0.06 + h * 0.3;
+        WeaponLook.MountingFlange(p, P(0, hy, -0.1), 2, -1, w * 0.55, h * 0.45, depth: 0.03); // (the transfer hatch)
+        WeaponLook.Add(p, P(w / 2 - 0.12, y0 + h * 0.55, -0.16), P(w / 2 - 0.04, y0 + h * 0.72, -0.098), WeaponLook.Frame, "dirty steel"); // (the conduit box...)
+        WeaponLook.StatusPip(p, P(w / 2 - 0.08, y0 + h * 0.635, -0.16), 2, -1, WeaponLook.PipReady, 0.026); // (...and its ready pip)
         Hidden(p, -w / 2, y0 + 0.06, -d, w / 2, y1, -0.1);
         p.Sock("back", P(0, 0, 0), "+z");
         p.Sock("front", P(0, 0, -d), "-z");
@@ -699,7 +726,7 @@ public sealed class ShipWorksParts : IPartGenerator
         p.Sock("-x", P(-w / 2, 0, Math.Round(-d + 0.3, 2)), "-x");
         p.Sock("under", P(0, y0, Math.Round(-d * 0.65, 2)), "-y");
         p.Sock("top", P(0, y1, Math.Round(-d * 0.65, 2)), "+y");
-        p.Set(("power", HoistPower[s]), ("onBreak", "disable"), ("worksPiece", Kw(("kind", "hoist"), ("serves", HoistServes[s]))),
+        p.Set(("power", HoistPower[s]), ("onBreak", "disable"), ("worksPiece", Kw(("kind", "hoist"), ("serves", HoistServes[s]))), ("collider", "boxes"),
             ("ports", Py.L(Kw(("name", ConstructHoists.ChutePort), ("type", "chute"), ("dir", "in"), ("at", P(0, y1, Math.Round(-d * 0.3, 2))), ("face", "+y")),
                 Kw(("name", ConstructHoists.HandPort), ("type", "chute"), ("dir", "out"), ("at", P(0, y1, Math.Round(-d * 0.8, 2))), ("face", "+y"))))); // (a store of the ship chuted in is part of its magazine; its out into a Module Socket's Chute A hands up to the battery there)
         return p.Stats(HoistMass[s], HoistHealth[s], 20);

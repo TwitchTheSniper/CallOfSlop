@@ -48,8 +48,7 @@ public static class WeaponLook
     /// <summary>A look box, grown about its middle to <see cref="MinThick"/> on any thinner side, with its finish and paint named.</summary>
     public static PyDict? Detail(double[] mn, double[] mx, string color, string finish, bool paintable = false, PyDict? shape = null, string? side = null)
     {
-        mn = [Math.Min(mn[0], mx[0]), Math.Min(mn[1], mx[1]), Math.Min(mn[2], mx[2])];
-        mx = [Math.Max(mn[0], mx[0]), Math.Max(mn[1], mx[1]), Math.Max(mn[2], mx[2])];
+        (mn, mx) = ([Math.Min(mn[0], mx[0]), Math.Min(mn[1], mx[1]), Math.Min(mn[2], mx[2])], [Math.Max(mn[0], mx[0]), Math.Max(mn[1], mx[1]), Math.Max(mn[2], mx[2])]); // (both from the corners as given: sorting mn first made a reversed box a 16 mm sliver at its far corner)
         for (var k = 0; k < 3; k++)
             if (mx[k] - mn[k] < MinThick)
             {

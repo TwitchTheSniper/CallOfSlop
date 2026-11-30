@@ -74,6 +74,80 @@ public static class StationCheck
         return 0;
     }
 
+    // Each oven's second: 0 a cycle on (drop, heat, cool, lift), 1 open and empty with orders (its kit not here), 2 open with no orders,
+    // 3 a baked part on the bed waiting to go, 4 another stall.
+    private static void OvenBusy(ConstructWorld w, Construct c, Dictionary<int, int[]> into)
+    {
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            if (!c.DefOf(i).IsBakeOven || w.StoreOf(c, i) is not { } st)
+                continue;
+            if (!into.TryGetValue(i, out var n))
+                into[i] = n = new int[5];
+            var phase = (OvenPhase)st.Blocked;
+            var stall = (OvenStall)st.Refused;
+            var b = phase != OvenPhase.Open ? 0 : stall == OvenStall.Empty ? (c.Parts[i].Orders is { Count: > 0 } ? 1 : 2) : stall == OvenStall.Done ? 3 : 4;
+            n[b]++;
+        }
+    }
+
+    // Each station's second: idle, or what its note says it waits on (the maker in its brackets, or the note's first words).
+    private static void StationWaits(Construct c, Dictionary<int, Dictionary<string, int>> into)
+    {
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            if (!c.DefOf(i).IsBuildStation)
+                continue;
+            var j = c.Parts[i].Station;
+            string why;
+            if (j == null || j.State != StationState.Building)
+                why = j == null ? "no job" : $"{j.State}";
+            else
+            {
+                var note = j.Note ?? "";
+                var at = note.IndexOf("(queued at the ", StringComparison.Ordinal);
+                var fr = note.IndexOf(" from the ", StringComparison.Ordinal);
+                why = at >= 0 ? "queued at the " + new string(note[(at + 15)..].TakeWhile(ch => ch is not (':' or ')' or ',')).ToArray())
+                    : fr >= 0 ? "from the " + new string(note[(fr + 10)..].TakeWhile(ch => ch is not (':' or ')' or ',')).ToArray())
+                    : note.Length == 0 ? "fitting" : new string(note.TakeWhile(ch => !char.IsDigit(ch) && ch != ':').ToArray()).Trim();
+                why = (j.Name.Contains(" kit", StringComparison.Ordinal) ? "kit: " : "") + why;
+            }
+            if (!into.TryGetValue(i, out var d))
+                into[i] = d = new Dictionary<string, int>();
+            d[why] = d.GetValueOrDefault(why) + 1;
+        }
+    }
+
+    // Each Extruder's and Press's look line, its first words (digits dropped), by kind: what they spend their time on.
+    private static void MakerLooks(ConstructWorld w, Construct c, Dictionary<string, Dictionary<string, int>> into)
+    {
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            var d = c.DefOf(i);
+            if (!(d.IsExtruder && !d.IsPanelFormer || d.IsPress && !d.IsLathe) || w.StoreOf(c, i) is not { } st)
+                continue;
+            var kind = d.IsPress ? "Press" : "Extruder";
+            string look;
+            if (c.Parts[i].Orders is not { Count: > 0 })
+                look = "no orders";
+            else
+            {
+                var text = d.IsPress ? ConstructPress.Look(c, i, st, false, null, Vector3.Zero) : ConstructExtruder.Look(c, i, st, false, new SandboxInventory());
+                var words = text.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries).Where(x => !x.Any(char.IsDigit)).Take(5);
+                look = string.Join(' ', words);
+            }
+            if (!into.TryGetValue(kind, out var dd))
+                into[kind] = dd = new Dictionary<string, int>();
+            dd[look] = dd.GetValueOrDefault(look) + 1;
+            var per = $"{kind} {i} at {c.Parts[i].Pos.X:0},{c.Parts[i].Pos.Z:0}";
+            if (!into.TryGetValue(per, out var pd))
+                into[per] = pd = new Dictionary<string, int>();
+            var q = c.Parts[i].Orders?.Count ?? 0;
+            pd[q == 0 ? "idle" : "working"] = pd.GetValueOrDefault(q == 0 ? "idle" : "working") + 1;
+            pd["queued"] = pd.GetValueOrDefault("queued") + q;
+        }
+    }
+
     public static int Cli(string site, string[] args)
     {
         string? Arg(string name) => args.SkipWhile(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault();
@@ -407,6 +481,22 @@ public static class StationCheck
         var slowMs = double.TryParse(Arg("--slow-ticks"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sm) ? sm : 0;
         if (slowMs > 0)
             (AllocProfile.On, AllocProfile.SlowTickMs) = (true, slowMs); // (--slow-ticks MS: each tick over MS named by its slowest sections, at the end)
+        void PrintLeads()
+        {
+            for (var m = 0; m < c.PartCount; m++)
+                if (c.DefOf(m) is { } md && (md.IsExtruder || md.IsPress && !md.IsLathe))
+                {
+                    var to = new List<string>();
+                    for (var s2 = 0; s2 < c.PartCount; s2++)
+                        if (c.DefOf(s2).IsBuildStation && ConstructLogisticsPlan.Leads(c, m, s2))
+                            to.Add(s2.ToString());
+                    Console.WriteLine($"  leads: {md.Name} {m} at {c.Parts[m].Pos.X:0},{c.Parts[m].Pos.Z:0} -> stations {string.Join(",", to)}");
+                }
+        }
+        var ovenBusy = new Dictionary<int, int[]>();
+        var stationWaits = new Dictionary<int, Dictionary<string, int>>();
+        var makerLooks = new Dictionary<string, Dictionary<string, int>>();
+        WorksPlanner.Forced = args.Contains("--planner"); // (--planner: the Works Planner's rules on every machine, as a linked Planner Console gives them)
         PlannerShadow? shadow = null; // (--planner-shadow: the Works Planner beside today's ordering, every 60 s: Source/Constructs/Planning/PlannerShadow.cs)
         if (args.Contains("--planner-shadow") && c.Parts[t].Station is { Bp: { } sbp, StepRank.Length: > 0 } sj0)
         {
@@ -421,6 +511,24 @@ public static class StationCheck
                 AllocProfile.TickStart();
                 w.Step(q, World.TickDt);
                 AllocProfile.TickEnd((uint)k);
+                if (args.Contains("--leads") && k == 60 * World.TickRate)
+                    PrintLeads(); // (--leads: each Extruder's and Press's stations it has a way to, once the runs are laid)
+                if (args.Contains("--oven-busy") && k % World.TickRate == 0)
+                {
+                    OvenBusy(w, c, ovenBusy); // (--oven-busy: each oven's phase every second, as shares at the end)
+                    StationWaits(c, stationWaits);
+                    if (k % (5 * World.TickRate) == 0)
+                        MakerLooks(w, c, makerLooks);
+                    if (k + World.TickRate >= seconds * World.TickRate || k % (300 * World.TickRate) == 0 && k > 0)
+                        foreach (var (op, n) in ovenBusy)
+                            Console.WriteLine($"  {k / World.TickRate,5} s: oven {op} ({c.DefOf(op).Name}): baking {n[0]}, kit wanted {n[1]}, no orders {n[2]}, baked part waits to go {n[3]}, stalled {n[4]} s");
+                    if (k + World.TickRate >= seconds * World.TickRate)
+                        foreach (var (kind, why) in makerLooks)
+                            Console.WriteLine($"  {kind} (5 s looks): " + string.Join("; ", why.OrderByDescending(e => e.Value).Take(8).Select(e => $"{e.Value} {e.Key}")));
+                    if (k + World.TickRate >= seconds * World.TickRate)
+                        foreach (var (sp, why) in stationWaits)
+                            Console.WriteLine($"  station {sp}: " + string.Join("; ", why.OrderByDescending(e => e.Value).Take(6).Select(e => $"{e.Value} s {e.Key}")));
+                }
                 if (args.Contains("--planner-shadow") && k % (60 * World.TickRate) == 0 && k > 0 && c.Parts[t].Station is { Bp: { } sbp2, StepRank.Length: > 0 } sj1)
                 {
                     if (shadow == null)

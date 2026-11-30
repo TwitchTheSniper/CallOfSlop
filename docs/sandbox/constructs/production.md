@@ -2674,7 +2674,11 @@ made that way. Code: `BakeKits.cs` (the kits and their match), `ConstructBakeOve
   x -45 from z -38.5 south, a desk every 1.5 m, screens east to the walk by the gensets (`ZeroDayWorks2.ControlRow.cs`); which machines
   and station each one runs is still worked out from where the layout puts it, so only the cables are longer. After a one-desk gap,
   a Station Console for each Building Station (Station 1 to 5, in the order the consoles number them), its watch link over the works
-  at 10 m and up.
+  at 10 m and up. Past one more gap, at (-45, -67.8), the works' **Planner Console** (Sean, 2026-11-30: "add the planner console
+  into the 0-day works"): its watch output goes along the back of the row at 2.6 m to every Line Console and Station Console, so its
+  network is the whole works (57 members: every line's machines, all six Building Stations and every Bake Oven) and the opt-in planner
+  plans it. A Building Station or Bake Oven no desk brings would get a straight link over the works (none does today). The Laser
+  Cutters take orders only, so no planner has them (`PlannerNet.Joins`).
 
 ### Skin bakes: a sliced design at the works (2026-11-28)
 
@@ -3090,3 +3094,24 @@ re-sorting the machines' queues would mend little: the asking is out of order. A
 (`StationJob.RankOrder`) instead of the blueprint's was tried and dropped: it stalled at 83/364 from 1,260 s, waiting on the Lower Deck
 Aft queued at an oven (112/364 at 1,800 s without it). Step 3 (the planner releases each order only with its inputs and a machine
 booked) has to take the asking whole, not one rule of it.
+
+### Step 3: the planner's oven choice (opt-in)
+
+A works is planned when its ovens are members of a Planner Console's network (`PlannerNet`), or always under `--planner` in a headless
+check (`WorksPlanner.Forced`); any other works keeps today's rules. Measured first on Zero Day Works II and the frigate (`--station-check
+... --oven-busy`, 1,500 s): the ovens baked 5-12% of the time and waited for kits the rest; the two small-line kit stations waited about
+80% on their lines' Extruders, which were never idle (about 9 orders each), while the other lines' Extruders idled 40-65% and the compact
+cell's 98%. 118 of the frigate's kits fit any of the four big and small ovens (`--plan-check` "kits taken by ovens"), but a kit went to
+the smallest oven that fits (`ConstructBakeOven.Rank`) and, at a station's ask, only to an oven with a conveyor way to it.
+
+Planned, a kit goes to the oven whose kit line would finish it soonest (`WorksPlanner.OvenScore`): the work queued on its kit stations'
+line machines plus the pieces and parts of every kit queued at the oven, over the line's Extruders and Presses (the slower of the two),
+plus their bakes; the smaller bed breaks a tie, and a station's first pass weighs every oven, its bake going on by crane where no
+conveyor leads. The chain's oven pick (`ConstructLogisticsPlan`) uses the same score.
+
+Works II and the frigate, 3,600 s, three runs each: planned 170, 173, 173 of 364; today's rules 168, 73, 90 (two of three runs had a
+small-line oven stall for the hour). At 1,500 s: planned 86, 102, 102; today's 99, 66, 83. Runs vary (the spawn and the machines'
+budgets are timed), so a change here is judged on three runs a side.
+
+`--station-check` also gains `--oven-busy` (each oven's seconds baking, waiting for a kit, with no orders, holding a baked part; each
+Building Station's waits; each Extruder's and Press's idle and queued looks) and `--leads` (the stations each maker has a way to).
