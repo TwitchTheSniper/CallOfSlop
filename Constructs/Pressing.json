@@ -1136,7 +1136,7 @@
      "id": "missilewell",
      "like": "Missile Cell Well",
      "label": "missile cell well",
-     "preset": "hollow 280x400x280 steel",
+     "preset": "hollow 200x200x280 steel",
      "auto": false,
      "blanks": [
       "hollow"
@@ -10404,7 +10404,7 @@
    "part": "Missile Cell Well",
    "die": "housing",
    "pattern": "missilewell",
-   "blank": "hollow 280x400x280 steel"
+   "blank": "hollow 200x200x280 steel"
   },
   {
    "part": "Reaction Chamber XS",

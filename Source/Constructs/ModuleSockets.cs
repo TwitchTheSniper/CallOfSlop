@@ -1223,6 +1223,8 @@ public static class ModuleSockets
                 continue;
             if (mi < 0 && mj >= 0 && c.Modules[mj].Socket < 0 && !c.Modules[mj].OnStand)
                 continue; // (a loose module's body: building it, anything goes)
+            if (mi >= 0 && mj < 0 && c.Modules[mi].Socket < 0 && !c.Modules[mi].OnStand)
+                continue; // (the same the other way: a loose module being built, a part of it a station fitted ahead of its parent and not yet linked, so not flooded into it, is no hull)
             if (Touches(c, def, pos, rot, j))
                 return mi >= 0 ? "this would weld the module to the hull: keep it inside the socket's room" : "this would weld the hull to a fitted module: keep clear of it";
         }

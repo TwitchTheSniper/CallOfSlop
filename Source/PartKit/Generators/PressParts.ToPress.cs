@@ -97,7 +97,7 @@ public sealed partial class PressParts
         // (weapon assemblies phase 4: a missile battery's armoured box, its cell door and a vertical launcher's well, each a catalogue size)
         ("housing", "missilebox", "Missile Box Shell", "missile box shell", "hollow 50x105x140 steel", ["hollow"]),
         ("plate", "missiledoor", "Missile Cell Door", "missile cell door", "plate 30x10x35 steel", null),
-        ("housing", "missilewell", "Missile Cell Well", "missile cell well", "hollow 280x400x280 steel", ["hollow"]),
+        ("housing", "missilewell", "Missile Cell Well", "missile cell well", "hollow 200x200x280 steel", ["hollow"]),
         // Engine trains (Sean, 2026-11-24, "Ship engines with interior parts"): the minimum viable engine's three pieces, each a pressed housing
         // at any length and diameter (EngineTrainPattern: what it serves scales with the blank, so these are not presets-only).
         ("housing", "reactionchamber", "Reaction Chamber XS", "reaction chamber", "hollow 70x70x110 steel", ["hollow"]),
