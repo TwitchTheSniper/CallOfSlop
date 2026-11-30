@@ -253,6 +253,19 @@ is in `DesignParts.cs` (the bill of materials):
   facing the bow (turned by Turn). Its role is Helm, Captain, Gunner, Engineer, Navigation, Sensors, Comms or Passenger; in the
   game it is a seat part on its own element, the Helm the drive seat, the others the cockpit stations' kinds where one
   matches. The design checks warn when a ship with drives has no Helm. F on the hull sits you at the free helm.
+- **Module sockets** (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"; `DesignWeaponMounts.cs`,
+  `DesignParts.Turrets.cs`): Module socket S and M (Weapons) are the game's Round Module Socket 2 m and 3 m, set to take a turret in
+  Opening style, their plate's face on the skin, square to the ship's nearest way (logged past 15 degrees), drawn as a low collar
+  round the plug. The piece names its turret (`Piece.Module`): the game's editor lists "(empty)", the shipped Module Turret of its
+  size and the player's own Weapon Designer designs of its size (`WeaponDesignStore`); a player's design also carries its JSON
+  (`Piece.ModuleDesign`, written only when set), so it travels with the ship's text to the host, which makes the turret's blueprint
+  again from it (never a client's text). The designer reserves its trunk and works as a hologram (the shipped turret's depth for its
+  size) and warns when a room or the skin clips it; in the game the socket's Opening takes the depth `WeaponDesignCheck` asks for,
+  and a room shell in its way blocks the fit as on any socket (the design's own skin is passed: its collar stands for the cut). When
+  the body is built in Creative, each named turret is built and fitted by the socket's rules (`ConstructEdits.FitBody`), a step a
+  turret (`--design-check FILE --creative` shows the sockets and what each holds); in Survival the socket stays empty for a works to
+  supply (logged). Not yet: the ship's ammo feed and fire wiring into a fitted turret, the Planner Console ordering turrets, a
+  shipyard's price for them, and the skin cut under the plate. The web page shows the name only; the pick is the game's.
 - **Light bars** (`DesignLightBars.cs`, Karl 2026-11-27): a glowing strip in a dark channel, with its length, colour and
   brightness. A Light bar goes on the skin (along the hull it follows the skin's curve, turned it runs straight across). Its
   Cladding setting says how it meets the plates: Cut (the default: the plates are cut along its whole line, run by run, and it

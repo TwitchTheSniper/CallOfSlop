@@ -962,7 +962,9 @@ public static class ModuleSockets
             if (mn.X >= hi.X || mx.X <= lo.X || mn.Y >= hi.Y || mx.Y <= lo.Y || mn.Z >= hi.Z || mx.Z <= lo.Z)
                 continue;
             var d = c.DefOf(j);
-            if (d.IsNamedRuntime && d.Hulls.Length > 0 && d.HullCovers.Length > 0 && DesignParts.IsDesign(d))
+            if (d.IsNamedRuntime && d.MassOnly && DesignParts.IsDesign(d))
+                continue; // (a design's hidden 1 cm mass box, a lamp's or a relay's: nothing meets it)
+            if (d.IsNamedRuntime && d.Hulls is { Length: > 0 } && d.HullCovers is { Length: > 0 } && DesignParts.IsDesign(d))
             {
                 // A design element that collides as its hulls: its one box is only its bounds (a hull band's fills the ship), so its hulls'
                 // bounds are tested. The design's own skin is passed for its own module socket, whose collar stands where it would be cut.
