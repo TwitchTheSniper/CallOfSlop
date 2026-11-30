@@ -182,7 +182,7 @@ public static partial class Program
                 var p = rest.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
                 var slot = p.Length > 0 ? Array.FindIndex(ShellFrames.Slots, s => s.Equals(p[0], StringComparison.OrdinalIgnoreCase)) : -1;
                 var mod = p.Length > 1 ? Array.FindIndex(ShellFrames.Modules, m => m.Name.Equals(p[1], StringComparison.OrdinalIgnoreCase)) : -1;
-                if (slot < 0 || mod < 0 || !me.InShell || ShellFrames.Modules[mod].Slot != ShellFrames.SlotKind(slot))
+                if (slot < 0 || mod < 0 || !me.InShell || ShellFrames.Modules[mod].Slot != ShellFrames.SlotKind(me.ShellFrame, slot))
                 {
                     WsFail($"shellgantry kit SLOT MODULE: \"{rest}\" (worn: {me.InShell})");
                     return;

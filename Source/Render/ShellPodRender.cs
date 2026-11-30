@@ -180,6 +180,14 @@ public static class ShellPodRender
         }
         var q = Quaternion.Slerp(qs, qf, fold);
         var place = Matrix4x4.CreateFromQuaternion(q) * Matrix4x4.CreateTranslation(Vector3.Lerp(ps, pf, fold));
+        if (fr.Rig == ShellRig.Spider)
+        {
+            // A Spider folds its own way: down on its belly, feet drawn in, knees up (SpiderRender.DrawFolded), with the kit the pod keeps.
+            Span<byte> kit = stackalloc byte[ShellFrames.SlotCount];
+            PodJob.Unpack(j.Kit, kit); // (the job's: the pod's own settings are written at the dock and cleared at the wake, and reach a peer after the job's message)
+            SpiderRender.DrawFolded(gfx, place, fold, ShellFrames.FrameOf(sd), kit);
+            return;
+        }
         var fd = fr.Fold;
         for (var bx = 0; bx < sd.Boxes.Length; bx++)
         {
