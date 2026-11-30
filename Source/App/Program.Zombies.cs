@@ -433,6 +433,8 @@ public static unsafe partial class Program
         var lod = camDist > ZombieAnim.LodRange;
         var kind = z.Kind; // its type's size and colours (Source/Game/ZombieTypes.cs)
         ZombieAnim.Scale(ref pose, a.Pos, kind.Width, kind.Height); // (the cached pose is plain-sized; scaled fresh each frame)
+        if (GravityFrames.Curved)
+            ZombieAnim.Stand(ref pose, GravityFrames.StandAt(a.Pos)); // a planet: standing on its curve (the cached pose stays upright)
         BodyBloodRender.PlaceZombie(z, pose, a.Yaw); // blood marks by health, zombie palette (Source/Render/BodyBloodRender.cs)
         BodyBloodRender.Bind(Gfx);
         var boxes = z.Type == 0

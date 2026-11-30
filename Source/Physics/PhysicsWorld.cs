@@ -471,6 +471,18 @@ public sealed class PhysicsWorld : IWorldQuery
                 sub = 0;
             }
         }
+        if ((filter.Layers & QueryLayers.Trunks) != 0 && best > 0 && Planet?.Flora is { } trees)
+        {
+            var t = trees.RayTrunks(o, d, best, out var n); // (a planet's tree trunks: solid to shots and sight, Karl 2026-11-30)
+            if (t < best)
+            {
+                best = t;
+                kind = ShapeKind.Trunk;
+                index = 0;
+                sub = 0;
+                trunkNormal = n;
+            }
+        }
         if ((filter.Layers & QueryLayers.Movers) != 0 && HasMovers && best > 0)
         {
             var boxes = MoverPhysics.At(_map!, filter.MoverTick);
@@ -639,13 +651,16 @@ public sealed class PhysicsWorld : IWorldQuery
         }
         if ((filter.Layers & QueryLayers.Trunks) != 0 && Forest is { } forest && forest.BodyInTrunk(feet, height, World.BodyRadius))
             return true;
-        if ((filter.Layers & QueryLayers.Terrain) != 0 && Planet?.Flora is { } rocks)
+        if ((filter.Layers & (QueryLayers.Terrain | QueryLayers.Trunks)) != 0 && Planet?.Flora is { } rocks)
         {
-            // (a planet's monolith: the body as a box standing along the planet's up)
+            // (a planet's monolith or tree trunk: the body as a box standing along the planet's up)
             var up = Vector3.Normalize(feet - Planet.Center);
             var ex = Vector3.Normalize(Vector3.Cross(MathF.Abs(up.Y) < 0.95f ? Vector3.UnitY : Vector3.UnitX, up));
             var r = World.BodyRadius;
-            if (rocks.ObbInRock(new Obb(feet + up * (height * 0.5f), new Vector3(r, height * 0.5f, r), ex, up, Vector3.Cross(ex, up))))
+            var body = new Obb(feet + up * (height * 0.5f), new Vector3(r, height * 0.5f, r), ex, up, Vector3.Cross(ex, up));
+            if ((filter.Layers & QueryLayers.Terrain) != 0 && rocks.ObbInRock(body))
+                return true;
+            if ((filter.Layers & QueryLayers.Trunks) != 0 && rocks.ObbInTrunk(body))
                 return true;
         }
         if ((filter.Layers & QueryLayers.Movers) != 0 && HasMovers)
@@ -745,6 +760,8 @@ public sealed class PhysicsWorld : IWorldQuery
         }
         if ((filter.Layers & QueryLayers.Trunks) != 0 && Forest is { } forest && forest.PointInTrunk(point, radius))
             return true;
+        if ((filter.Layers & QueryLayers.Trunks) != 0 && Planet?.Flora is { } trees && trees.ObbInTrunk(new Obb(point, new Vector3(radius), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ)))
+            return true; // (a planet's tree trunk)
         if ((filter.Layers & QueryLayers.Terrain) != 0 && Planet?.Flora is { } rocks && rocks.ObbInRock(new Obb(point, new Vector3(radius), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ)))
             return true; // (a planet's monolith)
         if ((filter.Layers & QueryLayers.Terrain) != 0 && Terrain != null)
@@ -797,6 +814,8 @@ public sealed class PhysicsWorld : IWorldQuery
         }
         if ((filter.Layers & QueryLayers.Trunks) != 0 && Forest is { } forest && forest.ObbInTrunk(box, lo, hi))
             return true;
+        if ((filter.Layers & QueryLayers.Trunks) != 0 && Planet?.Flora is { } trees && trees.ObbInTrunk(box))
+            return true; // (a planet's tree trunk)
         if ((filter.Layers & QueryLayers.Terrain) != 0 && Planet?.Flora is { } rocks && rocks.ObbInRock(box))
             return true; // (a planet's monolith)
         if ((filter.Layers & QueryLayers.Terrain) != 0 && Terrain != null)
@@ -958,6 +977,8 @@ public sealed class PhysicsWorld : IWorldQuery
         }
         if ((layers & QueryLayers.Trunks) != 0)
             Forest?.GatherTrunks(min, max, into);
+        if ((layers & QueryLayers.Trunks) != 0 && Planet?.Flora is { } trees)
+            trees.GatherTrunks(min, max, into); // (a planet's tree trunks: solid to people and zombies, Karl 2026-11-30; the construct contacts ask them themselves)
         if ((layers & QueryLayers.Terrain) != 0 && Terrain != null && !filter.Ignores(ShapeKind.Terrain, 0))
             AddTerrain(min, max, into);
         if ((layers & QueryLayers.Terrain) != 0 && Planet != null && !filter.Ignores(ShapeKind.Terrain, 0))
