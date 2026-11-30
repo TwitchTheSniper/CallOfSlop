@@ -312,7 +312,7 @@ public sealed class Assembling : IPartGenerator
         ["Copper Coil"] = 2, ["Wiring Loom"] = 2, ["Servo Motor"] = 2, ["Circuit Board"] = 3,
     };
 
-    private static readonly string[] SkipFolders = ["Spawn", "Components", "Press/Dies", "Wings", "Lore", "ShipWorks", "Shells/Spares", "SpaceStations"]; // (dies come from a Die Lathe, or the start kit; the colony's lore items are its own)
+    private static readonly string[] SkipFolders = ["Spawn", "Components", "Press/Dies", "Wings", "Lore", "ShipWorks", "Shells/Spares", "SpaceStations", "Service"]; // (dies come from a Die Lathe, or the start kit; the colony's lore items are its own; Service: a level part is never built, its Filter Cassette is pressed)
     // (the old ammo modules: a box's setting does it now) (a data centre's terminal is found, never made: the removed story (docs/removals-notes.md))
     private static readonly string[] SkipNames = ["Material Bundle", "Construct Core", "Chest Lid", "Lid Hinge", "FMJ Rounds", "AP Rounds", "HE Rounds", "Incendiary Rounds", .. ArmKitParts.PressedPieces]; // (the arm kit's chain pieces: pressed on the Arm die)
     private const int MaxUnits = 2000;
@@ -752,6 +752,10 @@ public sealed class Assembling : IPartGenerator
         (null, null, Rec("Bake Oven XL", 300, 3, m: [("steel", 1800), ("copper", 240), ("rubber", 120)], p: [("Circuit Board", 4), ("Wiring Loom", 4)])),
         // (the Ship Designer Console, a desk that opens the Ship Designer, Sean 2026-11-28: the Station Console's recipe; ShipDockParts; after everything: AfterCloche)
         (null, null, Rec("Ship Designer Console", 3.2, 3, m: [("steel", 8), ("copper", 13)], p: [("Circuit Board", 1)])),
+        // (the Service Shell, a tenth-size robot for machines' service hatches, Sean 2026-11-29: docs/sandbox/design/service-hatches.md; after everything: AfterCloche)
+        (null, null, Rec("Service Shell", 10, 2, m: [("steel", 3), ("copper", 2), ("rubber", 1)], p: [("Circuit Board", 1)])),
+        (null, null, Rec("Micro Shell Pod", 6, 1, m: [("steel", 2), ("copper", 1)], p: [("Circuit Board", 1)])), // (a Service Shell's pod: ShellParts.Pods)
+        (null, null, Rec("Micro Flush Shell Pod", 6, 1, m: [("steel", 2), ("copper", 1)], p: [("Circuit Board", 1)])),
     ];
 
     /// <summary>
@@ -935,7 +939,7 @@ public sealed class Assembling : IPartGenerator
 
     /// <summary>Rows added after the Cloche's, in the order added, after them. Closed: a new row goes at the END of this list (its Tail entry too).</summary>
     private static readonly string[] AfterCloche = ["Crane Rail Small 1 m", "Small Crane Bridge", "Works Floor Slab 8 m", .. FactoryShellParts.MillShedNames, .. FactoryShellParts.MillDressingNames, .. CockpitParts.Names, .. FactoryShellParts.PlinthNames, "Press Bed Block", .. LifterParts.BigArmNames,
-        "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console"];
+        "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console", "Service Shell", "Micro Shell Pod", "Micro Flush Shell Pod"];
 
     /// <summary>An after row's place: AfterFolded's in their order, then the Cloche's (stable: in their Tail order), then AfterCloche's in theirs.</summary>
     private static int AfterKey(string output) => Array.IndexOf(AfterFolded, output) is var i and >= 0 ? i

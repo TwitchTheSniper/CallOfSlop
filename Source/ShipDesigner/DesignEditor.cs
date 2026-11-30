@@ -497,7 +497,7 @@ public sealed class DesignEditor
                     return $"at most {ShipDesign.MaxPieces} pieces";
                 var kind = PieceKinds.Find(Str(o, "kind")) ?? throw new InvalidOperationException("no such piece");
                 if (kind.Socket == "interior")
-                    return "an Interior window goes in a wall between two rooms: place it in the Plan view";
+                    return "an Interior window goes in a wall between two rooms: place it in the Interior tab's Cutaway or Top view";
                 var p = new Piece { Id = d.NewId(), Kind = kind.Name, Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? true, Size = Math.Clamp(D(o, "size", 1), 0.25, 4), Recess = Math.Clamp(D(o, "recess", 0), 0, 2) };
                 if (DesignWindowPieces.Is(p))
                     p.Size = 1; // (a window's own width and height size it: DesignWindowPieces)
@@ -1022,7 +1022,20 @@ public sealed class DesignEditor
             case "dragRoom":
             {
                 // A room's handle dragged (DesignHandles.cs): the room as it was when grabbed, the handle and how far along it.
-                Rm();
+                var rm = Rm();
+                if (DesignHandles.ExtOf(Str(o, "handle")) is { } eh)
+                {
+                    // An extension's handle: the extension as it was when grabbed (ed, ew, et), on its wall as the room is now.
+                    if (eh.I < 0 || eh.I >= rm.Exts.Count)
+                        return "no such extension";
+                    var side = rm.Exts[eh.I].Side;
+                    var len = side is "x0" or "x1" ? rm.Z1 - rm.Z0 : rm.X1 - rm.X0;
+                    var fe = DesignHandles.DragExt(eh.Part, D(o, "d"), D(o, "ed"), D(o, "ew"), D(o, "et"), len);
+                    fe["op"] = "setExt";
+                    fe["id"] = I(o, "id");
+                    fe["i"] = eh.I;
+                    return Run(fe);
+                }
                 var f = DesignHandles.Drag(Str(o, "handle"), D(o, "d"), D(o, "x0"), D(o, "x1"), D(o, "z0"), D(o, "z1"), D(o, "height"));
                 f["op"] = "setRoom";
                 f["id"] = I(o, "id");

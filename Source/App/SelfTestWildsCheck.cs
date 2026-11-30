@@ -1,0 +1,174 @@
+using System.Diagnostics;
+using System.Numerics;
+
+namespace CallOfSlop;
+
+/// <summary>
+/// <c>--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]</c>: headless, a map's wild zombies (GameSandboxWilds.cs)
+/// round a host standing still (immune) on a planetoid, at the pole and at a jungle spot (or the one named). Per spot:
+/// the trunks (a shot meets one, a body inside one is blocked, a walk into one stops at it), then S game seconds (40
+/// unless named) of the wilds: zombies raised and sent away, how many reached the host, how many stood stuck, the
+/// fields (laid, solved, blocked and reachable cells), the server tick (mean, 95th percentile, worst) and the fields'
+/// share of it, bytes allocated a tick. Writes <c>wildscheck.log</c> next to the self-test log; nothing else is touched.
+/// </summary>
+public static partial class SelfTest
+{
+    public static int WildsCheck(string[] args)
+    {
+        string? After(string flag) => args.SkipWhile(a => !a.Equals(flag, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault();
+        var seconds = double.TryParse(After("--seconds"), System.Globalization.CultureInfo.InvariantCulture, out var s) ? Math.Clamp(s, 5, 300) : 40;
+        var mapName = After("--map") ?? "Tangle";
+        var spots = new List<(float Lat, float Lon)> { (89.9f, 0), (30, 60) };
+        if (After("--at") is { } at && at.Split(',') is [var la, var lo]
+            && float.TryParse(la, System.Globalization.CultureInfo.InvariantCulture, out var lat) && float.TryParse(lo, System.Globalization.CultureInfo.InvariantCulture, out var lon))
+            spots = [(lat, lon)];
+        Brutal.GlfwApi.Glfw.Init(); // (the clock only)
+        SavePaths.UseFolder(SelfTestSaveFolder, "self-test");
+        BlueprintStore.ReadOnly = true;
+        NavBake.Enabled = false;
+        MapBake.Enabled = false;
+        MapBake.CacheWrites = false;
+        var failed = 0;
+        using (_log = new StreamWriter(AppFolders.LogPath("wildscheck.log"), false))
+        {
+            Line($"Call of Slop wilds check {DateTime.Now}: {seconds} s a spot on {mapName}");
+            if (Maps.Find(mapName) is not { } map || map.Planetoid == null || map.Sandbox?.Wilds == null)
+            {
+                Line($"no planetoid map {mapName} with wilds");
+                return 1;
+            }
+            map.RestoreProps();
+            World.SetMap(map);
+            foreach (var (la2, lo2) in spots)
+                failed += WildsSpot(map, la2, lo2, seconds);
+            Line(failed == 0 ? "DONE" : $"DONE, {failed} problem(s)");
+        }
+        return failed;
+    }
+
+    private static int WildsSpot(Map map, float lat, float lon, double seconds)
+    {
+        var problems = 0;
+        void Bad(string why)
+        {
+            Line($"  PROBLEM: {why}");
+            problems++;
+        }
+        var now = 0.0;
+        using var g = ModeGame(0, GameMode.Sandbox, map.Id);
+        var pl = map.Planetoid!;
+        float la = lat * MathF.PI / 180, lo = lon * MathF.PI / 180;
+        var dir = new Vector3(MathF.Cos(la) * MathF.Sin(lo), MathF.Sin(la), MathF.Cos(la) * MathF.Cos(lo));
+        var feet = ConstructWorld.Ground(World.Query, pl.Center + dir * (float)pl.Radius);
+        if (SpawnHost(g, ref now, feet + GravityFrames.UpAt(feet) * 0.05f) is not { } me)
+        {
+            Line($"{lat},{lon}: no local player");
+            return 1;
+        }
+        Line($"{lat},{lon}: host at {me.Position.X:F0},{me.Position.Y:F0},{me.Position.Z:F0}, {pl.Altitude(me.Position):F2} m over the ground");
+        // The trunks: the nearest one round the host.
+        var shapes = new List<ContactShape>();
+        for (var ring = 8f; ring <= 40f && shapes.Count == 0; ring += 8f)
+            pl.Flora?.GatherTrunks(feet - new Vector3(ring), feet + new Vector3(ring), shapes);
+        var trunk = shapes.OrderBy(t => Vector3.DistanceSquared(t.Box.Center, feet)).Select(t => (Obb?)t.Box).FirstOrDefault();
+        if (trunk is { } tb)
+        {
+            var up = tb.AxisY;
+            var foot = tb.Center - up * tb.Half.Y;
+            var r = MathF.Max(tb.Half.X, tb.Half.Z);
+            GravityFrames.Frame(foot, out var right, out _, out _);
+            var eye = foot + up * 1.5f + right * 6f;
+            var hitOk = World.Query.Raycast(eye, -right, 8f, QueryFilter.Shots, out var hit);
+            var blocked = World.Blocked(foot + up * 0.1f);
+            // A walk into it from 4 m: the body stops on its side.
+            var start = ConstructWorld.Ground(World.Query, foot + right * 4f);
+            var ms = new MoveState { Position = start + GravityFrames.UpAt(start) * 0.02f, Grounded = true };
+            var yaw = GravityFrames.YawOf(ms.Position, foot - ms.Position);
+            var cmd = new InputCmd { Buttons = Buttons.Forward, Yaw = yaw, SpeedPct = 100 };
+            var closest = float.MaxValue;
+            for (var t = 0; t < 120; t++)
+            {
+                World.Simulate(ref ms, cmd);
+                var v = ms.Position - foot;
+                v -= up * Vector3.Dot(v, up);
+                closest = MathF.Min(closest, v.Length());
+            }
+            Line($"  trunk {r * 2:F2} m thick, {tb.Half.Y * 2:F0} m tall, {Vector3.Distance(foot, feet):F0} m from the host: shot {(hitOk ? $"{hit.Kind} at {hit.Distance:F2} m" : "missed")}, body inside blocked {blocked}, a walk into it came within {closest:F2} m of its axis");
+            if (!hitOk || hit.Kind != ShapeKind.Trunk)
+                Bad("a shot at a trunk didn't meet it");
+            if (!blocked)
+                Bad("a body inside a trunk isn't blocked");
+            if (closest < r + World.PlayerRadius * 0.8f)
+                Bad("a walk went into a trunk");
+        }
+        else
+            Line("  no trunk within 40 m");
+        // The wilds.
+        Perf.SetOn(true);
+        var ticks = (int)(seconds * World.TickRate);
+        var tickMs = new double[ticks];
+        double flowMs = 0;
+        var reached = new HashSet<ushort>();
+        var lastPos = new Dictionary<ushort, (Vector3 P, double T)>();
+        var stuck = new HashSet<ushort>();
+        var minNear = float.MaxValue;
+        var alloc0 = 0L;
+        for (var k = 0; k < ticks; k++)
+        {
+            if (k == World.TickRate * 3)
+            {
+                alloc0 = GC.GetAllocatedBytesForCurrentThread();
+                AllocProfile.Reset();
+                AllocProfile.On = true;
+                g.ZFlow.WorstMs = g.ZFlow.WorstLay = g.ZFlow.WorstTile = g.ZFlow.WorstSolve = 0; // (warm: the first field's JIT and cold caches left out)
+            }
+            if (k == ticks / 2)
+            {
+                // Half-way the host steps 30 m on (as if walking), so a field is laid again round them, warm.
+                GravityFrames.Frame(me.Position, out var mr, out _, out _);
+                var to = ConstructWorld.Ground(World.Query, me.Position + mr * 30f);
+                me.Teleport(to + GravityFrames.UpAt(to) * 0.05f);
+            }
+            var t0 = Stopwatch.GetTimestamp();
+            g.Update(now += 1 / 60.0, 1 / 60f);
+            tickMs[k] = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            flowMs += g.ZFlow.LastMs;
+            g.ZFlow.LastMs = 0;
+            foreach (var z in g.Horde)
+            {
+                if (z.State == ZState.Dead)
+                    continue;
+                var d = Vector3.Distance(z.Position, me.Position);
+                minNear = MathF.Min(minNear, d);
+                if (d < 2.2f)
+                    reached.Add(z.Id);
+                if (!lastPos.TryGetValue(z.Id, out var lp))
+                    lastPos[z.Id] = (z.Position, now);
+                else if (now - lp.T >= 5)
+                {
+                    if (Vector3.Distance(lp.P, z.Position) < 1f && d > 6f && z.State == ZState.Chase)
+                        stuck.Add(z.Id);
+                    lastPos[z.Id] = (z.Position, now);
+                }
+            }
+        }
+        var alloc = (GC.GetAllocatedBytesForCurrentThread() - alloc0) / Math.Max(1, ticks - World.TickRate * 3);
+        AllocProfile.Stop();
+        AllocProfile.On = false;
+        Line($"  B a tick by mark: {AllocProfile.Top(8, ticks - World.TickRate * 3)}");
+        Perf.SetOn(false);
+        var sorted = tickMs.OrderBy(x => x).ToArray();
+        var alive = g.Horde.Count(z => z.State != ZState.Dead);
+        var (blockedCells, reachedCells, ready) = g.ZFlow.Stats(me.Id);
+        Line($"  wilds: {g.WildRaised} raised, {g.WildGone} sent away, {alive} alive at the end; {reached.Count} reached the host (nearest {minNear:F1} m), {stuck.Count} stood stuck 5 s or more");
+        Line($"  fields: {g.ZFlow.LaidCount} laid, {g.ZFlow.Solves} solves; the host's {(ready ? $"{blockedCells} of {CurvedFlow.N * CurvedFlow.N} cells blocked, {reachedCells} reachable" : "not in use")}; {flowMs / ticks:F3} ms a tick, worst {g.ZFlow.WorstMs:F2} ms (laying {g.ZFlow.WorstLay:F2}, a tile {g.ZFlow.WorstTile:F2}, a solve {g.ZFlow.WorstSolve:F2})");
+        Line($"  tick mean {tickMs.Average():F2} ms, p95 {sorted[(int)(ticks * 0.95)]:F2} ms, worst {sorted[^1]:F2} ms; {alloc} B a tick after the first 3 s");
+        if (g.WildRaised == 0)
+            Bad("no wild zombie rose");
+        if (g.WildRaised > 0 && reached.Count == 0)
+            Bad("no zombie reached the host");
+        if (alive > 0 && stuck.Count * 3 > Math.Max(alive, 3))
+            Bad("a third or more of the zombies stood stuck");
+        return problems;
+    }
+}

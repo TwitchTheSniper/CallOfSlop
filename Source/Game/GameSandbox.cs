@@ -206,6 +206,7 @@ public sealed partial class Game
         _airEscortAt = 0;
         OpeningReset(); // (no beats, no colony yet: GameSandboxOpening.cs)
         ShellResetAll(); // (nobody wears a robot shell: GameRobotShell.cs)
+        ServiceResetAll(); // (no service levels open: GameService.cs)
         if (SandboxOn)
             BakeKits.Warm(); // (once a process, either peer: the listed kits and every rule kit, here and not on the first bake's or Catalogue's tick)
         if (!IsServer)
@@ -524,6 +525,7 @@ public sealed partial class Game
         OpeningTick(now); // (the survival opening's beats: GameSandboxOpening.cs)
         BreakdownTick(); // (the rust bucket's breakdowns: GameSandboxBreakdowns.cs)
         ShellTick(); // (worn robot shells keep their link: GameRobotShell.cs)
+        ServiceTick(); // (shells in machines' service levels: GameService.cs)
         GantryTick(); // (Shell Gantries' swaps: GameShellGantry.cs)
         PodTick(); // (shell pods' folds, and their docked shells' charge: GameShellPod.cs)
         ShellWearTick(); // (...and wear a little: GameShellWear.cs)
@@ -1317,6 +1319,8 @@ public sealed partial class Game
             {
                 var body = r.U16();
                 var part = r.U16();
+                if (ServiceUse(p, eye, body, part, out var serviceWhy))
+                    return serviceWhy; // (a Service Shell at a machine's hatch, or a task in its level: GameService.cs)
                 if (SandboxEvaUse(p, body, part, out var evaHandled) is var evaWhy && evaHandled)
                     return evaWhy; // (a suit locker or an MMU dock: GameSandboxEva.cs)
                 if (ConstructAmmo.FillInHand(Constructs, ref hands.Hand(p.Id), eye, body, part, hands.InfiniteParts) is { } filled)

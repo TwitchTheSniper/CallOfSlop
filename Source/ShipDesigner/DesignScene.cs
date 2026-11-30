@@ -338,12 +338,12 @@ public static partial class DesignScene
             foreach (var s in new[] { -1, 1 })
                 for (var k = 0; k < n - 1; k++)
                 {
-                    var shade = DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, (k + 0.5) / Math.Max(1, n - 1), arcM, i * 64 + k, bare), band * (k % 2 == 0 ? 1.0 : 0.9));
+                    var shade = DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, (k + 0.5) / Math.Max(1, n - 1), h.PaintArc, i * 64 + k, bare), band * (k % 2 == 0 ? 1.0 : 0.9));
                     Facet(skin, (s * ah[k], ay[k], a.Z), (s * ah[k + 1], ay[k + 1], a.Z), (s * bh[k], by[k], b.Z), (s * bh[k + 1], by[k + 1], b.Z), shade, holed, step, s < 0);
                 }
             // The keel (across the bottom) and the spine (across the top).
-            Facet(skin, (-ah[0], ay[0], a.Z), (ah[0], ay[0], a.Z), (-bh[0], by[0], b.Z), (bh[0], by[0], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 0, arcM, i * 64 + 60, bare), band * 0.8), holed, step, false);
-            Facet(skin, (ah[n - 1], ay[n - 1], a.Z), (-ah[n - 1], ay[n - 1], a.Z), (bh[n - 1], by[n - 1], b.Z), (-bh[n - 1], by[n - 1], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 1, arcM, i * 64 + 61, bare), band * 1.05), holed, step, false);
+            Facet(skin, (-ah[0], ay[0], a.Z), (ah[0], ay[0], a.Z), (-bh[0], by[0], b.Z), (bh[0], by[0], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 0, h.PaintArc, i * 64 + 60, bare), band * 0.8), holed, step, false);
+            Facet(skin, (ah[n - 1], ay[n - 1], a.Z), (-ah[n - 1], ay[n - 1], a.Z), (bh[n - 1], by[n - 1], b.Z), (-bh[n - 1], by[n - 1], b.Z), DesignMesh.Tone(h.Paint((a.Z + b.Z) / 2, 1, h.PaintArc, i * 64 + 61, bare), band * 1.05), holed, step, false);
         }
         near.Clear();
         near.AddRange(cutters.Select(o => o.B).Distinct());
@@ -696,7 +696,7 @@ public static partial class DesignScene
         spines ??= d.Joins.Select(j => (J: j, S: j.Spine(d))).ToList();
         var dk = d.DeckOf(r);
         var n = 0;
-        foreach (var up in new[] { 0.05, dk.Height - 0.02 })
+        foreach (var up in r.ToHull ? [0.05, dk.Height - 0.02] : new[] { 0.05 }) // (a box room at its floor: over it the shell follows the skin, as Run's check)
         {
             var nx = Math.Max(1, (int)Math.Ceiling(r.X1 - r.X0));
             var nz = Math.Max(1, (int)Math.Ceiling(r.Z1 - r.Z0));
@@ -885,7 +885,9 @@ public static partial class DesignScene
         {
             var ok = true;
             var dk = d.DeckOf(r);
-            foreach (var up in new[] { 0.05, dk.Height - 0.02 })
+            // (a box room at its floor only: over it, its walls and ceiling follow the skin where the hull closes in, Karl 2026-11-30, so a
+            // narrowing hull's sloped upper sides shape its ceiling's edges rather than fail it: RoomShell's UnderSkin)
+            foreach (var up in r.ToHull ? [0.05, dk.Height - 0.02] : new[] { 0.05 })
             {
                 var nx = Math.Max(1, (int)Math.Ceiling(r.X1 - r.X0));
                 var nz = Math.Max(1, (int)Math.Ceiling(r.Z1 - r.Z0));
@@ -1014,7 +1016,8 @@ public static partial class DesignScene
             foreach (var e in r.Exts)
             {
                 var (ra, rb) = ExtRings(d, r, e);
-                if (ra.Concat(rb).Any(p => !d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) >= 0.06)))
+                // (a wall one at its floor ring only, as its room: over it the shell bends to the skin; an up one is all ceiling)
+                if ((e.Side == "up" ? ra.Concat(rb) : ra).Any(p => !d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) >= 0.06)))
                     c.Issues.Add(new("warn", $"{Name(r)}'s {e.Shape.ToLowerInvariant()} extension ({(e.Side == "up" ? "up" : "out")} {e.Depth:0.0} m) pokes through the skin: make it smaller", $"room:{r.Id}"));
             }
         WrapChecks(d, c); // (DesignWrapWindows.cs)
@@ -1593,11 +1596,11 @@ public static partial class DesignScene
         return b;
     }
 
-    /// <summary>A room's floor area (out to the skin where it expands).</summary>
+    /// <summary>A room's floor area (out to the skin where it expands), with the floor its wall extensions add.</summary>
     public static double Area(ShipDesign d, Room r)
     {
         if (!r.ToHull)
-            return r.Area;
+            return r.Area + r.Exts.Sum(e => e.FloorArea(r)); // (a room out to the hull has no extensions: its shell leaves them out)
         var (s0, s1) = Span(d, r);
         var n = Math.Max(2, (int)Math.Ceiling((s1 - s0) / 0.25));
         var a = 0.0;
@@ -1848,6 +1851,24 @@ public static partial class DesignScene
 
     /// <summary>The room a floor point is in (the Plan tab's drop): its plan box holds the point and the point is between its floor (less
     /// 30 cm) and its top; the smallest such room, else null.</summary>
+    /// <summary>Whether a plan point (x, along) is on the floor of one of a box room's wall extensions.</summary>
+    public static bool OnExt(Room r, double x, double v)
+    {
+        if (r.ToHull)
+            return false;
+        foreach (var e in r.Exts)
+        {
+            if (e.Side == "up")
+                continue;
+            var (s0, s1, wall, so) = ExtSpan(r, e);
+            var alongZ = e.Side is "x0" or "x1";
+            double a = (alongZ ? v : x) - (s0 + s1) / 2, o = ((alongZ ? x : v) - wall) * so;
+            if (e.OnFloor(s1 - s0, a, o))
+                return true;
+        }
+        return false;
+    }
+
     public static Room? RoomAt(ShipDesign d, double[] at)
     {
         int al = d.Stacked ? 1 : 2, up = d.Stacked ? 2 : 1;
@@ -1860,7 +1881,7 @@ public static partial class DesignScene
             double l0 = b[2 * al], l1 = b[2 * al + 1], u0 = b[2 * up], u1 = b[2 * up + 1];
             var floor = d.Stacked ? u1 : u0;
             var inUp = d.Stacked ? at[up] <= floor + 0.3 && at[up] >= u0 : at[up] >= floor - 0.3 && at[up] <= u1;
-            if (at[0] < b[0] || at[0] > b[1] || at[al] < l0 || at[al] > l1 || !inUp)
+            if (!inUp || (at[0] < b[0] || at[0] > b[1] || at[al] < l0 || at[al] > l1) && !OnExt(r, at[0], at[al]))
                 continue;
             var a = (b[1] - b[0]) * (l1 - l0);
             if (a < area)

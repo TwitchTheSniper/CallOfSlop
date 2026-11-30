@@ -519,6 +519,7 @@ public sealed unsafe partial class Renderer
         _viewProj = view * proj;
         View = view;
         Proj = proj;
+        _program.Use(); // (its uniforms: a renderer drawn since may have left its own program bound, whose locations differ)
         if (Matrix4x4.Invert(viewFromOrigin, out var inv))
         {
             CameraPosition = origin + new Vector3(inv.M41, inv.M42, inv.M43);
@@ -555,6 +556,7 @@ public sealed unsafe partial class Renderer
     {
         FogColor = color;
         FogRange = new Vector2(start, end);
+        _program.Use(); // (as in SetCameraAt: the box program's uniforms, whatever was drawn last)
         Native.glUniform3f(_locFog, color.X, color.Y, color.Z);
         Native.glUniform2f(_locFogRange, start, end);
     }

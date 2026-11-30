@@ -236,6 +236,14 @@ public sealed class DesignMesh
         Tri(a, c, d, col, mapped);
     }
 
+    /// <summary>A quad with a colour at each corner (the game and the page blend them across it): shading and wear at no extra triangles.</summary>
+    public void Quad((double, double, double) a, (double, double, double) b, (double, double, double) c, (double, double, double) d,
+        (byte, byte, byte) ca, (byte, byte, byte) cb, (byte, byte, byte) cc, (byte, byte, byte) cd, bool mapped = true)
+    {
+        Vertex(a, ca, mapped); Vertex(b, cb, mapped); Vertex(c, cc, mapped);
+        Vertex(a, ca, mapped); Vertex(c, cc, mapped); Vertex(d, cd, mapped);
+    }
+
     /// <summary>An axis-aligned box in the frame's space.</summary>
     public void Box(double x0, double y0, double z0, double x1, double y1, double z1, string colour)
     {

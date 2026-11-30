@@ -4,7 +4,7 @@ using Brutal.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// The inventory's Speed panel (creative Sandbox, on the host): a small window to the right of the Inventory that sets the
+/// The inventory's game speed (creative Sandbox, on the host): joined buttons at the right of the Inventory's header row that set the
 /// game speed, 1x, 2x, 4x or 8x (<see cref="Game.TimeScaleWanted"/>, GameTimeScale.cs), and shows the speed the game
 /// reaches. A debug aid for watching factories run.
 /// </summary>
@@ -17,38 +17,39 @@ public sealed partial class Ui
     /// <summary>Is the Speed panel drawn beside the Inventory in this game?</summary>
     private static bool SbSpeedShown(Game game) => game.IsServer && game.NoclipCreative;
 
-    /// <summary>The panel's width, which the Inventory leaves free on its right.</summary>
-    private float SbSpeedWidth => 150 * _scale;
+    private static readonly string[] SpeedTip = ["1x while someone else is in the game."];
 
-    /// <summary>Draws the panel with its top left at <paramref name="pos"/> and the Inventory's height.</summary>
-    private void SbDrawSpeed(Game game, float2 pos, float h)
+    /// <summary>The game speed as a row of joined buttons at the right end of the Inventory's header row (was its own window).</summary>
+    private void SbDrawSpeed(Game game)
     {
-        ImGui.SetNextWindowPos(pos, ImGuiCond.Always);
-        ImGui.SetNextWindowSize(new float2(SbSpeedWidth, MathF.Min(h, 230 * _scale)), ImGuiCond.Always);
-        ImGui.SetNextWindowBgAlpha(0.94f);
-        if (ImGui.Begin("Speed###sbspeed"u8, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize))
+        var bw = SegmentedWidth(SpeedLabels);
+        var lw = ImGui.CalcTextSize("Speed").X + ImGui.GetStyle().ItemSpacing.X;
+        ImGui.SameLine();
+        var room = ImGui.GetContentRegionAvail().X - bw - lw;
+        if (room > 0)
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room); // (to the row's right end)
+        var allowed = game.TimeScaleAllowed;
+        string? reached = null;
+        if (allowed && game.TimeScale > 1)
         {
-            ImGui.TextColored(Dim, "Game speed"u8);
-            var allowed = game.TimeScaleAllowed;
-            for (var k = 0; k < Game.TimeScales.Length; k++)
+            var key = (int)MathF.Round(game.TimeScaleReached * 10);
+            if (key != _speedReachedKey)
             {
-                if (ImGui.RadioButton(SpeedLabels[k], game.TimeScaleWanted == Game.TimeScales[k]))
-                    game.TimeScaleWanted = Game.TimeScales[k];
+                _speedReachedKey = key;
+                _speedReachedText = $"Reached {key / 10f:0.0}x";
             }
-            ImGui.Spacing();
-            if (!allowed)
-                ImGui.TextWrapped("1x while someone else is in the game."u8);
-            else if (game.TimeScale > 1)
-            {
-                var key = (int)MathF.Round(game.TimeScaleReached * 10);
-                if (key != _speedReachedKey)
-                {
-                    _speedReachedKey = key;
-                    _speedReachedText = $"Reached {key / 10f:0.0}x";
-                }
-                ImGuiSafe.TextColored(game.TimeScaleReached < game.TimeScale * 0.9f ? new float4(1f, 0.7f, 0.3f, 1f) : Dim, _speedReachedText);
-            }
+            reached = _speedReachedText;
         }
-        ImGui.End();
+        var slow = reached != null && game.TimeScaleReached < game.TimeScale * 0.9f;
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(slow ? ThWarn : Dim, "Speed"u8); // (amber-yellow while the game can't keep up)
+        if (ImGui.IsItemHovered() && (reached != null || !allowed))
+            ImGuiSafe.SetTooltip(reached ?? SpeedTip[0]);
+        ImGui.SameLine();
+        ImGui.BeginDisabled(!allowed);
+        var on = Array.IndexOf(Game.TimeScales, game.TimeScaleWanted);
+        if (Segmented(SpeedLabels, on) is var k and >= 0)
+            game.TimeScaleWanted = Game.TimeScales[k];
+        ImGui.EndDisabled();
     }
 }

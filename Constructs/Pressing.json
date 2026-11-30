@@ -2072,6 +2072,24 @@
       "max": 1
      },
      "presetsOnly": true
+    },
+    {
+     "id": "filtercassette",
+     "like": "Filter Cassette",
+     "label": "filter cassette",
+     "preset": "plate 10x10x25 steel",
+     "auto": false,
+     "blanks": [
+      "plate"
+     ],
+     "bay2": {
+      "material": "cloth",
+      "base": 1.0,
+      "rate": 0.0,
+      "by": "mass",
+      "max": 1
+     },
+     "presetsOnly": true
     }
    ]
   },
@@ -11587,6 +11605,12 @@
    "die": "housing",
    "pattern": "mmu",
    "blank": "hollow 70x105x35 steel"
+  },
+  {
+   "part": "Filter Cassette",
+   "die": "plate",
+   "pattern": "filtercassette",
+   "blank": "plate 10x10x25 steel"
   }
  ]
 }

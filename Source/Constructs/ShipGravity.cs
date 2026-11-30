@@ -130,6 +130,8 @@ public static class ShipGravity
         s.RideFeltOn = false;
         if (s.RideUp == Vector3.Zero || s.RideBody != c.Id)
             return;
+        if (ServiceTable.LevelBody(c) != null)
+            return; // (a machine's service level: its deck's own 1 g, whatever the world's rule, GameService.cs)
         var body = c.CarriedBy != 0 && ConstructRide.Bodies?.Get(c.CarriedBy) is { } carrier ? carrier : c; // (in a docked craft: the carrier's motion)
         var deck = Mode == ShipGravityMode.Deck;
         if (!deck && !Active(body))
@@ -193,7 +195,9 @@ public static class ShipGravity
             }
             return -Vector3.Normalize(s.RideUpW) * G; // (the deck's 1 g)
         }
-        return s.Grounded ? WorldPull(s.Position) * FeltPerMover : Vector3.Zero; // (felt terms: 1.0 g on a flat map at the host's 100%)
+        // Standing, or hovering in noclip (creative flight is no fall: the readout says the place's gravity, Karl 2026-11-30 on
+        // Tangle), the world's pull in felt terms (1.0 g on a flat map at the host's 100%); falling or jumping, nothing.
+        return s.Grounded || s.Noclip ? WorldPull(s.Position) * FeltPerMover : Vector3.Zero;
     }
 
     /// <summary>A rider's step with the rule on: the pull along their down, the rest as a push, and how much they can still move.</summary>

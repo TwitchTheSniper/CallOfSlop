@@ -82,17 +82,22 @@ public static partial class DesignParts
             // Its colliders: the shell's boxes (merged), those the clip bent as hulls, and the hull shell's strips.
             var solids = new List<ElementBox>();
             var hulls = new List<Vector3[]>();
+            var flat = 0;
             for (var bi = 0; bi < boxes.Count; bi++)
             {
                 if (bi > 0 && bi % BentSlice == 0)
                     yield return els.Count;
                 var (lo, hi) = boxes[bi];
                 var (bent, corners) = Bent(d, r, lo, hi, over, memo);
-                if (bent)
+                if (bent && ConvexHull.Of(corners) is null)
+                    flat++; // (a cell bent flat onto the skin, over a box room's floor: the hull's own colliders stand behind it, 12 mm off)
+                else if (bent)
                     hulls.Add(corners);
                 else
                     solids.Add(new ElementBox(new Vector3((float)lo[0], (float)lo[1], (float)lo[2]), new Vector3((float)hi[0], (float)hi[1], (float)hi[2])));
             }
+            if (flat > 0)
+                Console.WriteLine($"[design] {name} on deck {r.Deck + 1}: {flat} shell box(es) bent flat onto the skin collide as the hull behind them, not as their own");
             for (var si = 0; si < strips.Count; si++)
             {
                 if (si % BentSlice == 0)

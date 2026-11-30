@@ -48,7 +48,7 @@ public enum MixBus : byte
     MusicLobby,
     Media,
     Speech, // the story people's murmured talk (Sfx.Babble)
-    Weather, // the cold storm's wind (Audio.Storm.cs)
+    Weather, // the cold storm's wind (Audio.Storm.cs), the tropical rain and thunder (Audio.Rain.cs)
     COUNT,
 
     /// <summary>"Work it out from the sound" (<see cref="Audio.BusFor"/>): the default for the Effect calls.</summary>
@@ -157,7 +157,7 @@ public static class AudioMixDefaults
         L("music.lobby", "Music", "Lobby music", "Music in a session between matches (warmup, ready-up, results, map vote)."),
         L("media", "Music", "Video Screens and Music Players", "What they play, on top of each part's Volume and Settings > Audio > Screens volume."),
         L("speech", "People", "People talking (murmur)", "The murmured syllables the story's people make as they say a line (on top of Settings > Audio > Effects volume)."),
-        L("weather", "World", "Storm wind", "The cold storm's wind and blowing snow outdoors, duller under a roof (on top of Settings > Audio > Effects volume)."),
+        L("weather", "World", "Weather", "The cold storm's wind and blowing snow, the tropical rain and its thunder, duller under a roof (on top of Settings > Audio > Effects volume)."),
 
         // ---- Shape (MixParam order) ----
         P("dist.reference_m", "Gunshot reference distance", 5f, 1f, 20f, "%.1f m", "Other players' shots start fading from here (inverse distance)."),

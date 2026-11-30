@@ -28,6 +28,9 @@
     },
     "ambient": 0.95
   },
+  "rain": {
+    "seed": 11
+  },
   "planetoid": {
     "radius": 16000,
     "cell": 2,
@@ -1015,6 +1018,14 @@
         "helium pocket": 0,
         "levite seam": 0.5
       }
+    },
+    "wilds": {
+      "zombies": 12,
+      "near": 35,
+      "far": 80,
+      "gone": 170,
+      "every": 3,
+      "runners": 0.25
     }
   },
   "teamSpawns": [
