@@ -45,7 +45,7 @@ public sealed partial class Ui
             Slider(label, Math.Round(v * scale / step) * step, min, max, step, unit, x => Cmd(C("setWrapWindow", ("id", wid), (key, x / scale + off))), "ww" + key);
         H2("Wraparound window", B(w, "ok", true) ? $"{I(w, "panels")} pane{(I(w, "panels") == 1 ? "" : "s")}" : "off the skin");
         if (!B(w, "ok", true))
-            Hint(Str(w, "why"));
+            Note(Str(w, "why"));
         Hint("Glass round the body from a ring on its skin. The sill and header fit themselves back to the skin, and the skin behind the glass opens into the rooms there. Sizes apply when you let go.");
         double front = D(w, "front"), back = D(w, "back");
         Sl("Along the body", "z", D(w, "z") - front, 0, Math.Max(0.1, back - front), 0.05, " m", 1, front); // (from the bow; the window keeps its body's own z)
@@ -61,7 +61,7 @@ public sealed partial class Ui
         Sl("Frame", "frame", D(w, "frame"), 2, 30, 1, " cm", 100);
         Checkbox("Flat panes##sdwwflat", B(w, "flat", true), v => Cmd(C("setWrapWindow", ("id", wid), ("flat", v))));
         if (B(w, "flat", true) && !B(w, "flatLaid", true))
-            Hint("Each pane wraps over 60 deg, too wide to lie flat, so the glass is one smooth curve. Add panes to make them flat.");
+            Note("Each pane wraps over 60 deg, too wide to lie flat, so the glass is one smooth curve. Add panes to make them flat.");
         H3("Curve");
         Sl("Bow forward", "bow", D(w, "bow"), 0, 200, 5, " cm", 100);
         Sl("Curve starts", "bowStart", D(w, "bowStart"), 2, 100, 1, "%", 100);
