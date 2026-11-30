@@ -96,8 +96,8 @@ public sealed partial class ConstructEdits
 
     /// <summary>
     /// The tier's part becomes <paramref name="e"/> in place (its box and origin are its old one's: DesignParts.CabinetTier), as a press's
-    /// die changes: its index, welds and wires stay. A battery comes charged and a fuel cabinet full, as a fitted part does (AddPart); a
-    /// bottle rack full. What the old one held goes with it.
+    /// die changes: its index, welds and wires stay. A fill goes in empty (no charge, fuel or oxygen: a fill taken out and fitted
+    /// again must not make any); the ship's capacity rises and its reactor, pumps and compressor fill it. What the old one held goes with it.
     /// </summary>
     private static void Swap(ConstructWorld world, Construct c, int part, ConstructPartDef d, ConstructPartDef e)
     {
@@ -105,22 +105,18 @@ public sealed partial class ConstructEdits
         world.SwapStore(ref p, e);
         p.Def = e.Id;
         p.Health = e.Health * MathF.Min(1, p.Health / MathF.Max(1, d.Health));
-        p.Rounds = e.Air == AirPart.Tank ? e.AirHolds : (ushort)0;
+        p.Rounds = 0;
         p.Setting = e.DefaultSetting;
         p.State = 0;
         p.Count = 0;
         p.Out = p.OutNext = 0;
         ConstructConfig.Init(ref p, e);
-        if (e.Role == PartRole.Battery)
-            c.Charge += e.BatteryCapacity;
-        if (e.Role == PartRole.FuelTank)
-            c.AddFuel(e.FuelCapacity);
         c.TreeStale();
         c.FuseMassStale();
         c.Dirty = true;
         c.Wake();
         world.StructureDirty.Add(c.Id);
         c.Rebuild();
-        c.Fuel = MathF.Min(c.Fuel, c.FuelCapacity()); // (a fuel cabinet taken out takes its share)
+        c.Fuel = MathF.Min(c.Fuel, c.FuelCapacity()); // (a fuel cabinet taken out takes its share; Rebuild clamps the charge)
     }
 }

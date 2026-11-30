@@ -67,8 +67,9 @@ shell) and a tier element `cab{id}.{t}` for each working tier, welded to its col
   the player's feet). A fill that doesn't go in that tier is refused with the tiers it takes; a store must be empty first.
 - **F with empty hands** on a working fill takes it out into the hands; on a store it opens the store, as any shelf. On an open bay it
   says what to do.
-- The ship's numbers follow at once: a battery drawer fitted adds its 10 kWh (charged, as a fitted battery comes), a fuel cabinet its
-  150 L (full), oxygen bottles come full; taken out, the capacity goes and the fuel pool is clamped to what is left.
+- The ship's numbers follow at once: a battery drawer fitted adds its 10 kWh of capacity, a fuel cabinet its 150 L, an oxygen rack its
+  bottles, all empty (a fill taken out and fitted again never makes charge, fuel or oxygen); taken out, the capacity goes and the charge
+  and fuel are clamped to what is left. A design spawned whole still starts full, as any ship does.
 
 A swap changes the tier's part in place, as a press's die does (`ConstructEditsCabinets.Swap`): its key becomes the tier's variant
 `cab{id}.{t}~FILL` (`~-` an open bay), made on first ask from the design with the same box and origin, so welds, wires and part indices

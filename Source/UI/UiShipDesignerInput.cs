@@ -1114,6 +1114,11 @@ public sealed partial class Ui
             _sdFileOpen = false;
         else if (SdWheelOpen || SdCarrying)
             SdWheelReset();
+        else if (_cabTool)
+        {
+            _cabTool = false; // (Add column armed: Esc puts it down, as the page does)
+            _sdTip = ModeTip;
+        }
         else if (_svcTool.Length > 0)
         {
             _svcTool = ""; // (a Service tool armed: Esc puts it down)
