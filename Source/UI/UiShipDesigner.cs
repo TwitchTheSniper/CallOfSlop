@@ -525,18 +525,34 @@ public sealed partial class Ui
             }
             ImGui.EndChild();
             ImGui.SetCursorScreenPos(new float2(yardMax.X, top));
-            if (ImGui.BeginChild("##sdright"u8, new float2(sideW, size.Y - barH), ImGuiChildFlags.AlwaysUseWindowPadding, ImGuiWindowFlags.None))
+            // The right panel (Karl, 2026-11-30, usability step 2): the inspector and the ship's numbers scroll above; Checks are pinned
+            // at its foot, so an edit's effect on them shows while something is picked (they were pushed off the bottom). Folded, Checks
+            // are one line; open, as tall as their list up to 40% of the panel.
+            var rightH = size.Y - barH;
+            var checksH = _checksOpen ? Math.Clamp(_checksWant, 70 * _scale, rightH * 0.4f) : 40 * _scale;
+            if (ImGui.BeginChild("##sdright"u8, new float2(sideW, rightH - checksH), ImGuiChildFlags.AlwaysUseWindowPadding, ImGuiWindowFlags.None))
             {
                 ImGui.PushTextWrapPos(0);
                 if (_sdLoaded)
                 {
                     Inspector();
-                    ImGui.Separator();
-                    Checks();
+                    ShipStats();
                 }
                 ImGui.PopTextWrapPos();
             }
             ImGui.EndChild();
+            ImGui.SetCursorScreenPos(new float2(yardMax.X, top + rightH - checksH));
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, SdChecksBg);
+            if (ImGui.BeginChild("##sdchecks"u8, new float2(sideW, checksH), ImGuiChildFlags.AlwaysUseWindowPadding | ImGuiChildFlags.Borders, ImGuiWindowFlags.None))
+            {
+                ImGui.PushTextWrapPos(0);
+                if (_sdLoaded)
+                    Checks();
+                _checksWant = ImGui.GetCursorPosY() + ImGui.GetStyle().WindowPadding.Y;
+                ImGui.PopTextWrapPos();
+            }
+            ImGui.EndChild();
+            ImGui.PopStyleColor();
             ImGui.PopStyleColor();
             ImGui.PopStyleVar();
 
