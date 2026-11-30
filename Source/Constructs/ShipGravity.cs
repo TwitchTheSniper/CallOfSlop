@@ -130,15 +130,17 @@ public static class ShipGravity
         s.RideFeltOn = false;
         if (s.RideUp == Vector3.Zero || s.RideBody != c.Id)
             return;
-        if (ServiceTable.LevelBody(c) != null)
-            return; // (a machine's service level: its deck's own 1 g, whatever the world's rule, GameService.cs)
         var body = c.CarriedBy != 0 && ConstructRide.Bodies?.Get(c.CarriedBy) is { } carrier ? carrier : c; // (in a docked craft: the carrier's motion)
         var deck = Mode == ShipGravityMode.Deck;
         if (ShellFrames.Clings(s.Frame))
         {
+            // (before the service level's return: a clinging rider always needs its pull as a vector, or a wall there would hold it at
+            // floor pace and a ceiling would never tear it off)
             ClingRider(ref s, c, body, deck);
             return;
         }
+        if (ServiceTable.LevelBody(c) != null)
+            return; // (a machine's service level: its deck's own 1 g, whatever the world's rule, GameService.cs)
         if (!deck && !Active(body))
             return;
         var chest = s.Position + s.RideUpW * 1.2f;
@@ -167,7 +169,9 @@ public static class ShipGravity
         c.WorldFrame(s.RideSeg, out var q, out _);
         var chest = s.Position + s.RideUpW * 0.15f;
         Vector3 felt;
-        if (ServiceTable.LevelBody(c) != null || ConstructGravity.Generators > 0 && ConstructGravity.GenAt(chest, 0) >= 0 || deck || !Active(body))
+        if (ServiceTable.LevelBody(c) != null)
+            felt = -Vector3.Transform(ConstructRide.UpFor(c, GravityFrames.UpAt(s.Position)), c.Rot) * G; // (a service level: its deck's own 1 g alone, GameService.cs)
+        else if (ConstructGravity.Generators > 0 && ConstructGravity.GenAt(chest, 0) >= 0 || deck || !Active(body))
         {
             var home = Vector3.Transform(ConstructRide.UpFor(c, GravityFrames.UpAt(s.Position)), c.Rot); // (the construct's own up, world axes)
             var r = chest - body.WorldCom;

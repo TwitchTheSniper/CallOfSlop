@@ -452,6 +452,27 @@ public static partial class World
     }
 
     /// <summary>
+    /// The damage box of a body standing along <paramref name="up"/> (contraption space: a rider's world up; zero, the world's): the
+    /// world's axis-aligned box round the hit box turned about the feet onto that up. A Spider on a wall or a ceiling (ConstructRideCling.cs)
+    /// stands out of the plate this way, not into it. For an exact ray test use <see cref="RayHitsBody"/> with the same up.
+    /// </summary>
+    public static Box Hitbox(Vector3 feet, Stance stance, float yaw, Vector3 up)
+    {
+        var hb = Hitbox(feet, stance, yaw);
+        if (up == Vector3.Zero || up.Y > 0.9999f * up.Length())
+            return hb;
+        var turn = ConstructRide.TurnBetween(Vector3.UnitY, Vector3.Normalize(up));
+        var c = feet + Vector3.Transform(hb.Center - feet, turn);
+        var m = Matrix4x4.CreateFromQuaternion(turn);
+        // (a turned box's half extents: the absolute rotation matrix times the half)
+        var half = new Vector3(
+            MathF.Abs(m.M11) * hb.Half.X + MathF.Abs(m.M21) * hb.Half.Y + MathF.Abs(m.M31) * hb.Half.Z,
+            MathF.Abs(m.M12) * hb.Half.X + MathF.Abs(m.M22) * hb.Half.Y + MathF.Abs(m.M32) * hb.Half.Z,
+            MathF.Abs(m.M13) * hb.Half.X + MathF.Abs(m.M23) * hb.Half.Y + MathF.Abs(m.M33) * hb.Half.Z);
+        return new Box(c, half);
+    }
+
+    /// <summary>
     /// Where a ray first hits a player's hit box (<see cref="Hitbox(Vector3, Stance, float)"/>), or null. On a planet the box
     /// stands along the local up, so the ray is turned into the body's frame first; elsewhere this is exactly the box test.
     /// </summary>
@@ -1026,6 +1047,12 @@ public sealed class Player
 
     public Stance RenderStance; // stance being drawn (interpolated for remote players)
     public float RenderEyeHeight = World.EyeHeight; // smoothed so crouching doesn't snap the camera
+
+    /// <summary>The way the body stands for its hit box (World.Hitbox's up): contraption space, its world up (the server's; a Spider on a wall or a ceiling); zero, the world's.</summary>
+    public Vector3 HitUp => Sim.RideUp != Vector3.Zero ? Sim.RideUpW : Vector3.Zero;
+
+    /// <summary>As <see cref="HitUp"/>, as it is drawn (a client's remote players, whose RideUpW is not a world up: SandboxFrameRender).</summary>
+    public Vector3 RenderHitUp => RenderRide ? Vector3.Transform(Vector3.UnitY, RenderRideRot) : Vector3.Zero;
 
     public Vector3 Eye => Sim.RideUp != Vector3.Zero ? Position + Sim.RideUpW * ShellFrames.EyeOf(this, Sim.Stance) : GravityFrames.Above(Position, ShellFrames.EyeOf(this, Sim.Stance)); // (along "up": straight up except on a planet; a robot shell's frame: its size, and its own eye: the Spider's low head)
     public Vector3 RenderEye => RenderSeat != SeatKind.None ? RenderPosition + Vector3.Transform(new Vector3(0, RenderEyeHeight, 0), RenderSeatRot)

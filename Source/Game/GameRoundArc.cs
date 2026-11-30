@@ -62,7 +62,7 @@ public sealed partial class Game
             return false;
         }
         foreach (var other in Players.Values)
-            if (other != shooter && other.Alive && World.RayHitsBody(other.RenderPosition, other.RenderStance, other.RenderYaw, pos, dir, len) != null)
+            if (other != shooter && other.Alive && World.RayHitsBody(other.RenderPosition, other.RenderStance, other.RenderYaw, pos, dir, len, other.RenderHitUp) != null)
                 return true;
         return false;
     }
