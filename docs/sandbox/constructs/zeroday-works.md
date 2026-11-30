@@ -42,8 +42,8 @@ from the parts' own details sitting on their cell faces, not from the layout, so
 **Zero Day Works II: the small-parts cell** (`ZeroDayWorks2.CompactCells.cs`; Sean 2026-11-28 the compact extruder cells, made a cell
 of their own 2026-11-29: "its own small part assembler and a bake oven, so small little decorative parts don't have to go through the
 bigger chains"). North of the main station's bay, flowing south, layout x -10 to 8: three one-die Extruders (a Core and one Die Block)
-at x -5, -1, 3, z -76, steel by one chute each from the first steel silo on their side, their runs straight onto a 5 x 3 Pad Tile pick
-pad (z -72 to -66); a Building Station with a 5 x 4 bay (z -64 to -56), its Core on the west side and a small Dock Expansion each side
+at x -5, -1, 3, z -76, steel by one chute each from the first steel silo on their side, their runs straight onto a 5 x 4 Pad Tile pick
+pad (z -72 to -64, butting the bay); a Building Station with a 5 x 4 bay (z -64 to -56), its Core on the west side and a small Dock Expansion each side, mouth on the bay's edge
 (two rovers); three Roller Tiles at z -55 into its own Bake Oven, a 3 x 4 bed (z -54 to -46, the works' smallest oven); and three
 Roller Tiles at z -45 onto the main station's north pick pad (9 x 2 Pad Tiles, z -44 to -40). The station orders through its own Line
 Console, which runs the three Extruders only; the main station's console runs the oven with every other oven. The oven is the smallest
