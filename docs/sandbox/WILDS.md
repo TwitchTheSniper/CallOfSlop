@@ -37,7 +37,9 @@ hunted; spawned bots are not counted as people (enemy bots are on nobody's side,
   The ground and blocks are laid 768 cells a tick into a second field and swapped in when solved; the distances are
   solved again at most every 12 ticks as the person changes cell, and a new field is laid when they walk 24 m from its
   middle. No allocation after the first fields, nothing on the wire.
-- Not done: zombies don't push people or block their bodies in Sandbox (the body blocking is the Zombies mode's), the
+- Zombie bodies block people here as in Zombies mode (`Game/ZombieBlock.cs`, Karl 2026-11-30), as upright cylinders along
+  the planet's local up: a person is pushed out of a zombie and a walking zombie held off a standing person.
+- Not done: the
   stuck watch's later stages (re-path, nudge) need a nav graph, the special types' leaps and climbs still think in world
   +Y (the wilds raise walkers and runners only), and a dead zombie's ragdoll falls along the world's gravity there.
 
