@@ -46,7 +46,7 @@ public sealed partial class Game
             Milestone.Ship => ("FIRST FLIGHT", "Your own craft flies", "Something you built has carried you off the ground."),
             Milestone.Space => ("FIRST TIME OFF-PLANET", place.Length > 0 ? $"Above {place}" : "Into space", "You left the sky behind."),
             Milestone.Landing => ("FIRST LANDING", place.Length > 0 ? place : "Another world", "You set down on another world."),
-            _ => ("FIRST ROBOT SHELL", "Linked", "You woke in a robot shell. If it breaks, you wake in the chair."),
+            _ => (Ui.ShellFirstTitle, "Linked", "You woke in a robot shell. If it breaks, you wake in the chair."),
         };
         Celebrate(p.Id, title, name, line);
     }

@@ -9,7 +9,7 @@ namespace CallOfSlop;
 /// a player is set down on standing spots found on its parts, walks four ways and jumps, through the real movement step
 /// (<see cref="World.Simulate"/> and <see cref="ConstructWorld.BlockPlayer"/>). A dev tool: it allocates freely.
 /// </summary>
-public static class RideCheck
+public static partial class RideCheck
 {
     public static int Cli(string[] args)
     {
@@ -34,6 +34,8 @@ public static class RideCheck
         ConstructFrames.LocalSolve = !args.Any(a => a.Equals("--world-solve", StringComparison.OrdinalIgnoreCase)); // (posed ships' riders stepped in the world, as before the local solve)
         Offset = float.Parse(Arg("--offset", "0"), System.Globalization.CultureInfo.InvariantCulture); // (metres out along x: the floats' grain there, 30000 for Caledon's orbits)
         Trace = args.Any(a => a.Equals("--trace", StringComparison.OrdinalIgnoreCase));
+        if (args.Any(a => a.Equals("--cling", StringComparison.OrdinalIgnoreCase)) && args.Any(a => a.Equals("--net", StringComparison.OrdinalIgnoreCase)))
+            return ClingNet(yard, names.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)[0], float.Parse(Arg("--speed", "4"), System.Globalization.CultureInfo.InvariantCulture), turn, int.Parse(Arg("--lag", "0")));
         if (args.Any(a => a.Equals("--cling", StringComparison.OrdinalIgnoreCase)))
         {
             var cbad = 0;

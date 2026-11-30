@@ -30,7 +30,7 @@ public static partial class Program
         return best;
     }
 
-    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock";
+    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
 
     private static bool WsPlayVerb(Game g, Player me, string verb, string arg)
     {
@@ -132,6 +132,9 @@ public static partial class Program
                 return true;
             case "shellpod": // "shellpod setup|go N [other]|dock|state": shell storage pods (Program.WindowShotShellPod.cs)
                 WsShellPod(g, me, arg);
+                return true;
+            case "spider": // "spider chair|bring|drive SPEED TURN|burn G SECS|state": a Spider walking a moving ship (Program.WindowShotSpider.cs)
+                WsSpider(g, me, arg);
                 return true;
             case "shellleave": // "shellleave": the Esc menu's Leave the shell
                 g.ShellAskLeave();

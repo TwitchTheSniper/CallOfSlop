@@ -122,7 +122,14 @@ public static partial class ConstructRide
         var pm = pull / ShipGravity.FeltPerMover;
         push = pm;
         if (pull.LengthSquared() > 0.25f && Vector3.Dot(up, -Vector3.Normalize(pull)) < 0.98f)
-            s.RideUp = Vector3.Normalize(-pull); // (snapped here, eased on screen: RideCamUp, SpiderRender)
+        {
+            // (snapped here, eased on screen: RideCamUp, SpiderRender), turned about its middle: about its feet, a Spider torn off a
+            // ceiling would turn its body up into the ceiling it just left and stick there
+            var half = World.HeightOf(s.Stance) * 0.5f;
+            var turned = Vector3.Normalize(-pull);
+            s.RideLocal += up * half - turned * half;
+            s.RideUp = turned;
+        }
         return 0f;
     }
 

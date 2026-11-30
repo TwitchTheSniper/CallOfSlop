@@ -120,6 +120,8 @@ public sealed partial class Game
         var world = Constructs;
         if (GantryTestSpeed != 0 || GantryTestTurn != 0)
             GantryTestDrive(world);
+        if (SpiderTest.Body != 0)
+            SpiderTestStep(world); // (the window tool's "spider drive" and "spider burn": GameSpiderTest.cs)
         if (world.GantryJobCount == 0 && world.GantryLockCount == 0)
             return;
         var now = ConstructConveyor.Clock;
