@@ -72,8 +72,9 @@ public static class DesignService
         }
         m.Box(-0.2, 0.47, -0.35, 0.5, 0.74, 0.25, Bin); // spares bin
         m.Box(-0.18, 0.744, -0.33, 0.48, 0.75, 0.23, Gold);
-        m.Box(-0.11, 0.064, -0.396, 0.11, 0.28, -0.364, Gold); // the skirting flap into the network behind
-        m.Box(-0.09, 0.08, -0.4 + 0.004, 0.09, 0.26, -0.36, DarkSteel);
+        // the skirting flap into the network behind, on the back panel's inner face (z -0.36): its gold rim 3 mm off it, the flap 4 mm proud of the rim
+        m.Box(-0.11, 0.064, -0.357, 0.11, 0.28, -0.35, Gold);
+        m.Box(-0.09, 0.08, -0.355, 0.09, 0.26, -0.346, DarkSteel);
     }
 
     private static void DrawSkirting(DesignMesh m)
@@ -158,16 +159,34 @@ public static class DesignService
     /// </summary>
     public static DesignMesh Mesh(ShipDesign d, ShipNetwork net)
     {
-        var m = new DesignMesh();
+        DesignMesh? whole = null;
+        foreach (var m in Pieces(d, net, int.MaxValue))
+            whole = m;
+        return whole ?? new DesignMesh();
+    }
+
+    /// <summary>The game's spawn, a slice a tick (DesignParts.Service.cs): the same mesh as <see cref="Mesh"/>, as one mesh for each
+    /// <paramref name="edgesEach"/> runs (the nooks and the glowing parts with the last), each in the ship's frame and pulled inside the skin.
+    /// <see cref="LastClipMs"/> sums the pulls.</summary>
+    public static IEnumerable<DesignMesh> Pieces(ShipDesign d, ShipNetwork net, int edgesEach)
+    {
+        LastClipMs = 0;
         if (net.Edges.Count == 0)
-            return m;
+            yield break;
+        var m = new DesignMesh();
         var boxes = new List<double[]>(d.Rooms.Count); // (each room's outer box, ship frame: x0, x1, y0, y1, z0, z1)
         foreach (var r in d.Rooms)
             boxes.Add(DesignScene.Outer(d, r));
         var glow = new List<(EFrame F, double[] B, string C)>();
         var flapDrawn = new HashSet<int>();
-        foreach (var e in net.Edges)
+        for (var ei = 0; ei < net.Edges.Count; ei++)
         {
+            if (ei > 0 && ei % edgesEach == 0)
+            {
+                yield return Finish(d, m);
+                m = new DesignMesh();
+            }
+            var e = net.Edges[ei];
             var (na, nb) = (net.Nodes[e.A], net.Nodes[e.B]);
             var f = FrameOf(d, P(na), P(nb));
             if (f.L < 0.05)
@@ -235,10 +254,16 @@ public static class DesignService
                     m.Box(b[0], b[1], b[2], b[3], b[4], b[5], c);
                 }
             });
+        yield return Finish(d, m);
+    }
+
+    /// <summary>A piece of the network's mesh into the ship's frame and pulled inside the skin.</summary>
+    private static DesignMesh Finish(ShipDesign d, DesignMesh m)
+    {
         m.World();
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         DesignScene.ClipToHulls(d, m, DesignScene.InteriorInset, null, 0, 0, int.MaxValue, new Dictionary<(double, double, double), (double, double, double)>(m.P.Count / 6));
-        LastClipMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        LastClipMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         return m;
     }
 

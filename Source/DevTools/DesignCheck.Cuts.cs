@@ -38,7 +38,6 @@ public static partial class DesignCheck
             return n;
         }
         var dark0 = Dark();
-        var darkUncut = dark0;
         // The critical loads: the ports and hatches at the ends of the doubled trunks (DesignNetwork.Cables).
         var critical = new bool[net.Nodes.Count];
         foreach (var e in net.Edges)
@@ -88,13 +87,8 @@ public static partial class DesignCheck
             world.DamageAt = Mid(k);
             world.DamagePart(c, part, 40, out _, raw: true);
             world.DamageAt = null;
-            // (what the hit itself broke, with no cable cut: the lamps it took are the damage's, not the network's)
-            var cutNow = (byte[])c.NetState!.EdgeCut.Clone();
-            Array.Clear(c.NetState.EdgeCut);
-            ShipNetworkState.Recompute(c);
-            darkUncut = Dark();
-            cutNow.CopyTo(c.NetState.EdgeCut, 0);
-            ShipNetworkState.Recompute(c);
+            if (c.Dirty)
+                c.Rebuild(); // (a part the hit broke off: the parts' feeds wait for the rebuild, as a world step makes it)
         }
         if (trunk >= 0)
         {
@@ -160,8 +154,8 @@ public static partial class DesignCheck
         // Spliced: everything fed again.
         for (var k = 0; k < net.Edges.Count; k++)
             ShipNetworkState.Splice(c, k);
-        Console.WriteLine($"[cuts] spliced: {S.Cuts} cut, {S.LoadsOff} loads off, lamps dark {Dark()} (the hits' own damage, no cable cut: {darkUncut}; before the hits {dark0})");
-        if (S.Cuts != 0 || S.LoadsOff != 0 || Dark() != darkUncut)
+        Console.WriteLine($"[cuts] spliced: {S.Cuts} cut, {S.LoadsOff} loads off, lamps dark {Dark()} (before the hits {dark0}; {c.PartCount} parts)");
+        if (S.Cuts != 0 || S.LoadsOff != 0 || Dark() != dark0)
             run.Fail("the splices didn't feed everything again");
     }
 }

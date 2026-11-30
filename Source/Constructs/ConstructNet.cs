@@ -43,7 +43,7 @@ public enum CBodyKind : byte
     ShipDesign, // protocol 471: one ship design (Ship Designer JSON): u32 bytes, its text (DesignParts.Write), before any body that names its elements
     Clad, // protocol 502: design bodies' cladding worn by reentry heat: u8 n, each u16 body and a byte a side (ReentryHeat.Write)
     Air, // protocol 503: one design body's compartments' pressures: u16 body, u8 n, u16 each in 1/40000 atm (ShipRooms.Write)
-    Network, // protocol 516: one design body's service cables' cut bits: u16 body, u8 n, a byte an edge (ShipNetworkState.Write)
+    Network, // protocol 519: one design body's service cables' cut bits: u16 body, u8 n, a byte an edge (ShipNetworkState.Write)
 }
 
 /// <summary>

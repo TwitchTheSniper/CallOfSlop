@@ -13,6 +13,7 @@ namespace CallOfSlop;
 public static partial class DesignParts
 {
     public const float ServiceKgPerM = 12f; // the runs' mass a metre (ducts, brackets, cables)
+    private const int ServiceEdgesPerStep = 8; // the runs made in one step of a spawn
 
     /// <summary>A design part F does nothing else on (a floor, a wall, the skin, a plain piece): F there near a cut cable splices it
     /// (Game/GameServiceNetwork.cs), never in place of a door, seat, switch, lift or store.</summary>
@@ -28,14 +29,22 @@ public static partial class DesignParts
         var net = st.Air?.Network ?? DesignNetwork.Route(d, st.Check ??= DesignScene.Run(d));
         if (net.Edges.Count == 0)
             yield break;
-        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        var m = DesignService.Mesh(d, net);
-        var ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        if (m.Tris == 0)
-            yield break;
+        // (a slice of runs a step, so a spawn's tick stays in its budget: the whole mesh is 25-55 ms on a big ship)
         var e = new Element { Id = "service", Kind = "service", Name = "Service network", Mesh = new LookBuilder(), NoCollider = true };
-        for (var t = 0; t < m.Tris; t++)
-            e.Mesh.AddTri(m, t, Vector3.One, new Vector3(float.NaN), m.IsGlow(t), zup: d.Stacked);
+        double ms = 0;
+        var tris = 0;
+        var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        foreach (var m in DesignService.Pieces(d, net, ServiceEdgesPerStep))
+        {
+            for (var t = 0; t < m.Tris; t++)
+                e.Mesh.AddTri(m, t, Vector3.One, new Vector3(float.NaN), m.IsGlow(t), zup: d.Stacked);
+            tris += m.Tris;
+            ms += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            yield return els.Count;
+            t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        }
+        if (tris == 0)
+            yield break;
         e.Area = e.Mesh.Area;
         e.Kg = MathF.Max(1f, (float)net.LengthM * ServiceKgPerM);
         // (its mass at the network's middle: a 1 cm box, as a lamp element's is)
@@ -46,9 +55,11 @@ public static partial class DesignParts
         (e.BoxMin, e.BoxMax) = (mid - new Vector3(0.005f), mid + new Vector3(0.005f));
         els.Add(e);
         var at = els.Count - 1;
-        if (st.BandAt(d.Hulls[0].Id, 0, mid.Z) is var b and >= 0)
-            Weld(els, b, at);
-        Console.WriteLine($"[design] \"{d.Name}\"'s service network: {net.Nodes.Count} nodes, {net.Edges.Count} runs, {net.LengthM:0} m, {m.Tris} triangles, made in {ms:0} ms ({DesignService.LastClipMs:0} ms pulling it inside the skin)");
+        // (welded to the main hull's band at every node along it, so a band shot away never takes the whole network off as a wreck)
+        foreach (var n in net.Nodes)
+            if (st.BandAt(d.Hulls[0].Id, 0, d.Stacked ? n.Y : n.Z) is var b and >= 0)
+                Weld(els, b, at);
+        Console.WriteLine($"[design] \"{d.Name}\"'s service network: {net.Nodes.Count} nodes, {net.Edges.Count} runs, {net.LengthM:0} m, {tris} triangles, made in {ms:0} ms ({DesignService.LastClipMs:0} ms pulling it inside the skin)");
         yield return els.Count;
     }
 }

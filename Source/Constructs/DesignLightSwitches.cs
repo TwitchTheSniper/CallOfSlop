@@ -15,7 +15,7 @@ public static class DesignLightSwitches
 
     private sealed class Map
     {
-        public int Stamp = int.MinValue;
+        public int Stamp = int.MinValue, Parts = -1; // (the body's StructStamp and part count it was built at: a part gone before the rebuild renumbers the rest)
         public int[] SwitchOf = []; // (per part: the switch part that works its lamps, -1: none)
         public readonly int[] GroupPart = new int[DesignParts.MaxLightGroups + 1]; // (per glow group: its switch part, -1 none)
         public readonly float[] Level = new float[DesignParts.MaxLightGroups + 1]; // (per glow group: 0 dark, 1 lit; group 0 always 1)
@@ -36,14 +36,14 @@ public static class DesignLightSwitches
             m = new Map();
             Maps.AddOrUpdate(c, m);
         }
-        if (m.Stamp != c.StructStamp)
+        if (m.Stamp != c.StructStamp || m.Parts != c.PartCount)
             Build(c, m);
         return m;
     }
 
     private static void Build(Construct c, Map m)
     {
-        m.Stamp = c.StructStamp;
+        (m.Stamp, m.Parts) = (c.StructStamp, c.PartCount);
         if (m.SwitchOf.Length < c.PartCount)
             m.SwitchOf = new int[c.PartCount];
         Array.Fill(m.GroupPart, -1);

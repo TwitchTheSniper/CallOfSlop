@@ -185,7 +185,10 @@ public sealed class ShipNetworkState
             cuts += S.EdgeCut[k] != 0 ? 1 : 0;
         S.Cuts = cuts;
         var changed = false;
-        for (var i = 0; i < c.PartCount && i < S.PartLoad.Length; i++)
+        // (parts went since the last rebuild: their indices moved under PartLoad, so the parts' feeds wait for the rebuild, which calls
+        // Build and this again; the reach and the counts, by node, are good now. NetCut moves with its part as they are compacted.)
+        var partsKnown = !c.Dirty && S.PartLoad.Length == c.PartCount;
+        for (var i = 0; partsKnown && i < c.PartCount; i++)
         {
             var off = S.PartLoad[i] >= 0 && !S.Fed(S.PartLoad[i], S.PartData[i]);
             changed |= c.Parts[i].NetCut != off;
@@ -354,6 +357,8 @@ public sealed class ShipNetworkState
             if (S != null && S.N.Edges.Count == n && S.EdgeCut[k] != b)
                 (S.EdgeCut[k], changed) = (b, true);
         }
+        if (S != null && S.N.Edges.Count != n)
+            Console.WriteLine($"[net] dropped a bad service network for body {id}: {n} runs, this peer routed {S.N.Edges.Count}");
         if (changed)
             Recompute(c!);
     }
