@@ -224,6 +224,10 @@ public static partial class DesignParts
         /// <summary>What its part does in the game: "" structure, "thrust" (a drive, an RCS nozzle), "seat", "flight" (the flight computer); each a <see cref="KindTable.Fn"/>.</summary>
         public string Fn = "";
         public string Role = ""; // a seat's (DesignSeats.Roles)
+        public float Litres; // a fuel tank's (DesignParts.Power.cs)
+        public bool Burns; // a drive or nozzle of a design with a fuel tank: it burns fuel (a design with none flies unfed, as all did before 2026-11-30)
+        public float PlantKw, PlantBurn; // a reactor's: kW it makes, litres of fuel a second at full
+        public float BatteryKJ; // a battery bank's
         public float Oxygen; // a garden's: the oxygen its plants make, as a share of one person's breath (DesignFurnishings.Oxygen)
         /// <summary>The room whose light switch works its lamps and glow (an index into the design's rooms; -1: none, always on), and that switch's glow group (1..<see cref="MaxLightGroups"/>; 0: none). DesignParts.Switches.cs.</summary>
         public int LightRoom = -1, LightGroup;
@@ -321,6 +325,7 @@ public static partial class DesignParts
             RegisterLights(k);
             RegisterSwitches(k);
             RegisterStorage(k);
+            RegisterPower(k);
             RegisterCabinets(k); // DesignParts.Cabinets.cs
             return k;
         }

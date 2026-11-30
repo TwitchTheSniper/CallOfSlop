@@ -758,6 +758,16 @@ public sealed class Assembling : IPartGenerator
         (null, null, Rec("Micro Flush Shell Pod", 6, 1, m: [("steel", 2), ("copper", 1)], p: [("Circuit Board", 1)])),
         // (the Planner Console, the works planner's desk with a big screen, Sean 2026-11-30: the Station Console's recipe and a second board; ControlParts; after everything: AfterCloche)
         (null, null, Rec("Planner Console", 6, 3, m: [("steel", 16), ("copper", 20)], p: [("Circuit Board", 2)])),
+        // (the Spider shell, its modules and its pod, Karl 2026-11-30: docs/sandbox/design/four-concepts/spider.md; ShellParts; after everything: AfterCloche)
+        (null, null, Rec("Spider Shell", 18, 2, m: [("steel", 6), ("copper", 3), ("rubber", 1)], p: [("Circuit Board", 1)])),
+        (null, null, Rec("Shell Spider Leg Bank", 8, 2, m: [("steel", 2), ("copper", 1), ("rubber", 1)], p: [("Bearing", 3)])),
+        (null, null, Rec("Shell Stinger Limb", 6, 2, m: [("steel", 1), ("copper", 1)], p: [("Bearing", 1)])),
+        (null, null, Rec("Shell Cutter Laser", 20, 2, m: [("steel", 3), ("copper", 5), ("gold", 1), ("glass", 1)], p: [("Circuit Board", 1)])),
+        (null, null, Rec("Shell Punch Ram", 14, 2, m: [("steel", 5), ("rubber", 2)], p: [("Bearing", 1)])),
+        (null, null, Rec("Shell Spider Battery", 10, 2, m: [("steel", 1), ("copper", 4)])),
+        (null, null, Rec("Shell Spider RC Engine", 16, 2, m: [("steel", 3), ("copper", 1), ("rubber", 1)], p: [("Bearing", 1)])),
+        (null, null, Rec("Spider Shell Pod", 8, 1, m: [("steel", 5), ("copper", 1)], p: [("Circuit Board", 1)])),
+        (null, null, Rec("Spider Flush Shell Pod", 8, 1, m: [("steel", 4), ("copper", 1)], p: [("Circuit Board", 1)])),
         // (hull cabinet fills, B3: CabinetParts, in DesignCabinets.Fills' order; after everything: AfterCloche)
         .. CabinetParts.Rows.Select(r => ((string?)null, (string?)null, (PyDict?)Rec(r.Name, r.Seconds, r.Tier, m: r.M, p: r.P.Length > 0 ? r.P : null))),
     ];
@@ -943,7 +953,8 @@ public sealed class Assembling : IPartGenerator
 
     /// <summary>Rows added after the Cloche's, in the order added, after them. Closed: a new row goes at the END of this list (its Tail entry too).</summary>
     private static readonly string[] AfterCloche = ["Crane Rail Small 1 m", "Small Crane Bridge", "Works Floor Slab 8 m", .. FactoryShellParts.MillShedNames, .. FactoryShellParts.MillDressingNames, .. CockpitParts.Names, .. FactoryShellParts.PlinthNames, "Press Bed Block", .. LifterParts.BigArmNames,
-        "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console", "Service Shell", "Micro Shell Pod", "Micro Flush Shell Pod", "Planner Console", .. CabinetParts.Names];
+        "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console", "Service Shell", "Micro Shell Pod", "Micro Flush Shell Pod", "Planner Console",
+        "Spider Shell", "Shell Spider Leg Bank", "Shell Stinger Limb", "Shell Cutter Laser", "Shell Punch Ram", "Shell Spider Battery", "Shell Spider RC Engine", "Spider Shell Pod", "Spider Flush Shell Pod", .. CabinetParts.Names];
 
     /// <summary>An after row's place: AfterFolded's in their order, then the Cloche's (stable: in their Tail order), then AfterCloche's in theirs.</summary>
     private static int AfterKey(string output) => Array.IndexOf(AfterFolded, output) is var i and >= 0 ? i

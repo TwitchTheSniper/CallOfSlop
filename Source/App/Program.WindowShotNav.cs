@@ -16,7 +16,7 @@ namespace CallOfSlop;
 /// </summary>
 public static unsafe partial class Program
 {
-    private static bool WsNavKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "command" or "cmdpick" or "order" or "nav" or "hoist" or "reentry" or "speed" or "travel" or "cmdview" or "rclick" or "rclickup" or "spacewalk" or "missile" or "missiles" or "letgo" or "orbit" or "boardwalk" or "cmdboard" or "mouse" or "ram" or "gapto" or "moorclear" or "stationsell" or "stationbuy" or "stationsellpart" or "stationpurchase" or "stationforsale" or "market" or "haulers";
+    private static bool WsNavKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "command" or "cmdpick" or "order" or "nav" or "hoist" or "reentry" or "speed" or "travel" or "cmdview" or "rclick" or "rclickup" or "spacewalk" or "missile" or "missiles" or "letgo" or "orbit" or "boardwalk" or "cmdboard" or "mouse" or "ram" or "gapto" or "moorclear" or "stationsell" or "stationbuy" or "stationsellpart" or "stationpurchase" or "stationforsale" or "market" or "haulers" or "moorhere" or "stationrefuel" or "stationbuyship" or "tabgive";
 
     /// <summary>"order dock N": the picked craft docks with the Nth craft on the map (as cmdpick counts them).</summary>
     private static string? WsDockOrder(Game g, int n)
@@ -274,8 +274,9 @@ public static unsafe partial class Program
                 g.SandboxFaction(FactionOp.StationSell, Ui.CommandPicked);
                 return true;
             case "stationbuy":
-                // "stationbuy K": the Kth good of the station the picked craft is moored at bought into it, as the card's BUY sends it.
-                g.SandboxFaction(FactionOp.StationBuy, Ui.CommandPicked, words.Length > 0 && int.TryParse(words[0], out var sbk) ? sbk : 0);
+                // "stationbuy K [N]": the Kth good of the station the picked craft is moored at bought into it, as the card's BUY sends it (N units at most; none: as much as fits).
+                g.SandboxFaction(FactionOp.StationBuy, Ui.CommandPicked, words.Length > 0 && int.TryParse(words[0], out var sbk) ? sbk : 0,
+                    c: words.Length > 1 && int.TryParse(words[1], out var sbn) ? sbn : 0);
                 return true;
             case "stationpurchase":
                 // "stationpurchase": your faction buys the station for sale the picked craft is moored at, as the card's BUY THIS STATION sends it.
@@ -294,11 +295,29 @@ public static unsafe partial class Program
                 foreach (var m in g.StationMarketsHere.Values)
                 {
                     var def = StationMarkets.All[m.Def];
-                    WsSay($"[market] {def.Name} (construct {m.Body}, {def.Power}, {def.State}{(def.Owner.Length > 0 ? ", held by " + def.Owner : "")}, storage {def.Storage}, berths {def.Berths}): " + string.Join(", ", def.Goods.Select((gd, i) => $"{RecyclingTable.Current.NameOf(gd.Material)} {m.Stock[i]}"))
+                    // (its berths are the station body's working docking ports, as the card counts them; def.Berths and def.Storage are only what it has grown: GameStationLife.cs)
+                    var ports = g.Constructs.Get(m.Body) is { } stc ? Game.StationBerths(g.Constructs, stc, out var portsFree) : (portsFree = 0);
+                    WsSay($"[market] {def.Name} (construct {m.Body}, {def.Power}, {def.State}{(def.Owner.Length > 0 ? ", held by " + def.Owner : "")}, berths {ports} ({portsFree} free), grown: {def.Berths} standoff berths, storage {def.Storage}): " + string.Join(", ", def.Goods.Select((gd, i) => $"{RecyclingTable.Current.NameOf(gd.Material)} {m.Stock[i]}"))
                         + "; parts: " + string.Join(", ", def.Parts.Select((pt, j) => $"{ConstructParts.Def(pt.Part)?.Name} {(def.Goods.Length + j < m.Stock.Length ? m.Stock[def.Goods.Length + j] : -1)} (pays {pt.Buy:0.0}, asks {pt.Sell:0.0})"))
                         + $"; moored: {string.Join(", ", m.Moored.Select(x => $"{x.Ship}@{x.Part}"))}");
                 }
                 WsSay($"[market] tabs here: {g.TabLine}");
+                return true;
+            case "moorhere" when g.IsServer:
+                // (a test state: the picked craft moored at once at the first free berth of the nearest station that it fits, as flying it in would: Game.MoorHereTest)
+                WsSay($"[market] moorhere: {g.MoorHereTest(Ui.CommandPicked, words.Length > 0 && ushort.TryParse(words[0], out var mh) ? mh : (ushort)0)}");
+                return true;
+            case "stationrefuel":
+                // "stationrefuel": the picked craft's tanks filled at the station it is moored at, as the card's REFUEL sends it.
+                g.SandboxFaction(FactionOp.StationRefuel, Ui.CommandPicked);
+                return true;
+            case "stationbuyship":
+                // "stationbuyship K": the Kth shipyard offer of the station the picked craft is moored at, as the card's shipyard BUY sends it.
+                g.SandboxFaction(FactionOp.StationBuyShip, Ui.CommandPicked, words.Length > 0 && int.TryParse(words[0], out var sbs) ? sbs : 0);
+                return true;
+            case "tabgive" when g.IsServer:
+                // (a test state: "tabgive N": the nearest station's power owes this player N more, as N in sales would)
+                WsSay($"[market] tabgive: {g.TabGiveTest(words.Length > 0 && long.TryParse(words[0], out var tg) ? tg : 0)}");
                 return true;
             case "moorclear" when g.IsServer:
                 // (a test state: the picked craft may be moored again at once by the berth it was cast off from, as if it had flown out and back)

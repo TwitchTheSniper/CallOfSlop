@@ -159,7 +159,7 @@ public sealed partial class Ui
             var sp = ship.AirMax > 0 ? Math.Clamp(ship.AirUnits * 100 / ship.AirMax, 0, 100) : 0;
             var col = ship.AirUnits <= 0 ? CmdRed : sp <= 25 ? CmdAmber : CmdCyan;
             VpRow(dl, p0, p1, ref y, "SHIP AIR", sp, col, ship.AirUnits <= 0 ? blink : 1f,
-                !ship.AirWorks ? "NO UNIT" : ship.AirUnits <= 0 ? "EMPTY" : VpShipTime(ship.AirUnits, Math.Max(1, (int)ship.AirAboard), ship.AirMade));
+                !ship.AirWorks ? (ship.Electrical && !ship.PowerOn ? "NO POWER" : "NO UNIT") : ship.AirUnits <= 0 ? "EMPTY" : VpShipTime(ship.AirUnits, Math.Max(1, (int)ship.AirAboard), ship.AirMade));
         }
         if (room >= 0)
         {

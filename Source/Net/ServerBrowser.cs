@@ -886,9 +886,16 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 515: a design room's glass walls and canopy (DesignRoomGlass.cs, DesignRoomCanopy.cs, DesignParts.RoomGlass.cs) are an element of
     //      their own and the wraparound windows went (482), so a design holding either builds different elements on an older peer; no
     //      message changed.
-    // 516: hull cabinets (B3, DesignCabinets.cs, DesignParts.Cabinets.cs): a design's columns and tiers are elements of their own, a tier
+    // 516: the Spider shell (frame 5) and its modules (13 to 18: leg bank, stinger, cutter laser, punch ram, battery, RC engine) in
+    //      Constructs/Shells.json, so frame and module bytes in Msg.Shell, MoveState.Frame and a shell's kit mean more; its parts and pods
+    //      move part ids. A spider's power rides its right-leg kit byte (no 7th slot); Msg.ShellPod carries the shell's kit, a byte a slot,
+    //      after the seconds already run.
+    // 517: the lap (fuel and power on designs, DesignParts.Power.cs): a design's fuel tanks, reactors and battery banks are working parts and
+    //      its drives burn fuel, so its elements differ from 516's; FactionOp.StationRefuel (u16 ship) and StationBuyShip (u16 ship, u8 offer: a station's shipyard, GameShipyard.cs) at the end of FactionOp.
+    // 518: FactionOp.StationBuy carries a u32 amount after its good (the station card's amount picker; 0: as much as fits).
+    // 519: hull cabinets (B3, DesignCabinets.cs, DesignParts.Cabinets.cs): a design's columns and tiers are elements of their own, a tier
     //      swapped with F is a variant key ("cab{id}.{t}~FILL"), and the 17 Cabinet fill parts move the part ids after them; no message changed.
-    public const ushort ProtocolVersion = 516;
+    public const ushort ProtocolVersion = 519;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

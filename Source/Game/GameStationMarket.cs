@@ -17,6 +17,7 @@ public sealed class StationDef
     public int Built, Steps; // being built: the blueprint's steps fitted, of all of them
     public (byte Material, float Units)[] Upkeep = []; // what an hour of running takes from its own stock (the kind's, else the file's "stationRules")
     public float Labour; // and from its power's number an hour
+    public ShipyardOffer[] Shipyard = []; // ship designs it sells for tab plus goods (GameShipyard.cs; the lap, 2026-11-30)
     public string Owner = ""; // a player faction that bought it (its name; Power is then ""): it trades with its members only, for nothing (GameStationLife.cs)
     public int Storage, Berths; // its growth (Karl, 2026-11-22: "more storage when it keeps maxing out, more berths when docking is refused")
     public int[] BaseMost = []; // each good's most before its storage grew (StationLife.ApplyStorage)
@@ -325,6 +326,8 @@ public static class StationMarkets
                             Math.Clamp(g.TryGetProperty("uses", out var us) ? us.GetSingle() : 0, 0, 100_000), Math.Clamp(g.TryGetProperty("makes", out var mk) ? mk.GetSingle() : 0, 0, 100_000),
                             Math.Clamp(g.TryGetProperty("want", out var wa) ? wa.GetInt32() : 0, 0, most)));
                     }
+                if (s.TryGetProperty("shipyard", out var yard))
+                    d.Shipyard = Game.ShipyardRead(yard, d.Name);
                 if (goods.Count + parts.Count > MaxGoods)
                     throw new FormatException($"{d.Name}: at most {MaxGoods} goods and parts");
                 for (var k = 0; k < parts.Count; k++)
@@ -1006,9 +1009,11 @@ public sealed partial class Game
 
     /// <summary>
     /// Server: <paramref name="p"/> buys good <paramref name="k"/> of moored ship <paramref name="shipId"/>'s station: as much as its stock, the ship's
-    /// bins and their tab with its power allow (Karl, 2026-11-18: the market shows "whatever goods are there to trade"). Null: bought; else why not.
+    /// bins and their tab with its power allow (Karl, 2026-11-18: the market shows "whatever goods are there to trade"), and no more than
+    /// <paramref name="want"/> units when it is above 0 (the card's amount picker: one press took 2,428 steel into a Gleaner's bins, 2026-11-30).
+    /// Null: bought; else why not.
     /// </summary>
-    private string? StationBuyAct(Player p, ushort shipId, int k)
+    private string? StationBuyAct(Player p, ushort shipId, int k, int want = 0)
     {
         if (StationTradeCheck(p, shipId, out var ship, out var st, out var m) is { } why)
             return why;
@@ -1027,7 +1032,7 @@ public sealed partial class Game
         var afford = SandboxInfiniteParts || member ? int.MaxValue : m.Afford(k, TabOf(p.Id, power) * rate); // (priced across the stock the load moves; a friend pays less: StandingRate)
         if (afford <= 0)
             return $"a unit takes {price:0.00} off your tab with the {TabPowerName(power)}, who owe you {TabOf(p.Id, power)}: trade them goods first";
-        var units = StationLoadCargo(m, Constructs, ship, k, afford, out var paid);
+        var units = StationLoadCargo(m, Constructs, ship, k, want > 0 ? Math.Min(afford, want) : afford, out var paid);
         var good = RecyclingTable.Current.NameOf(goods[k].Material);
         if (units == 0)
             return $"no bin aboard has room for {good}";

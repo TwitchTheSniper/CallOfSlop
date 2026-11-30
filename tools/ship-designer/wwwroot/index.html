@@ -391,6 +391,7 @@ function frameRoom() {
 }
 function cmd(op, merge = false) {
   op.merge = merge;
+  if (op.op === "load" || op.op === "start" || op.op === "template") { svcTool = ""; svcRiserFrom = null; } // (another design: no Service tool stays armed)
   const t0 = performance.now(), text = api.Apply(JSON.stringify(op)), t1 = performance.now();
   const a = take(text);
   timing.cs = t1 - t0; timing.js = performance.now() - t1; timing.size = text.length; if (timing.keep) timing.text = text;
@@ -2289,6 +2290,7 @@ function nextDeck(dir) {
 }
 function setMode(m) {
   const wasPlan = mode === "plan";
+  svcTool = ""; svcRiserFrom = null; // (a Service tool belongs to the Plan view: it never carries to another mode or back)
   if (roomView) { roomView = null; mode = m; viewCmd(); frame(); }
   mode = m;
   if (m === "plan" || wasPlan) { setPlanCamera(m === "plan"); viewCmd(); if (m === "plan") framePlan(); }

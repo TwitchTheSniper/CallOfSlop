@@ -1,0 +1,435 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Spider Shell Pod",
+  "description": "Parks a robot shell (up to a Spider tall) when nobody wears it: walk the shell into the frame that rises out of it and press F: you wake in your chair and the pod folds the shell away. Wake in it again from a Shell Control Chair. A docked shell charges from the grid and can't be damaged or taken. Weld it onto a floor, a wall or a ceiling.",
+  "group": "Logic",
+  "section": "Shells",
+  "role": "panel",
+  "tool": "welder",
+  "mass": 10.0,
+  "health": 120,
+  "armour": 6,
+  "material": "steel",
+  "color": "#22262b",
+  "attachSeconds": 3.0,
+  "power": 10,
+  "onBreak": "disable",
+  "shellPod": {
+    "class": "tiny",
+    "half": 0.21,
+    "top": 0.33,
+    "depth": 0.33,
+    "flush": false,
+    "scale": 0.6
+  },
+  "boxes": [
+    {
+      "min": [
+        -0.21,
+        0.0,
+        -0.21
+      ],
+      "max": [
+        0.21,
+        0.33,
+        0.21
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.21,
+        -0.002,
+        -0.21
+      ],
+      "max": [
+        0.21,
+        0.036,
+        0.21
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.21,
+        0.0378,
+        -0.21
+      ],
+      "max": [
+        -0.174,
+        0.303,
+        0.21
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.1722,
+        0.0378,
+        -0.21
+      ],
+      "max": [
+        0.1722,
+        0.303,
+        -0.174
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.174,
+        0.0378,
+        -0.21
+      ],
+      "max": [
+        0.21,
+        0.303,
+        0.21
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.1722,
+        0.0378,
+        0.174
+      ],
+      "max": [
+        0.1722,
+        0.303,
+        0.21
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.1704,
+        0.0349,
+        -0.1704
+      ],
+      "max": [
+        0.1704,
+        0.0509,
+        0.1704
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false,
+      "finish": "tread plate"
+    },
+    {
+      "min": [
+        -0.1772,
+        0.0498,
+        -0.1684
+      ],
+      "max": [
+        -0.1612,
+        0.3012,
+        0.1684
+      ],
+      "color": "#56606a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.1656,
+        0.0498,
+        -0.1772
+      ],
+      "max": [
+        0.1656,
+        0.2992,
+        -0.1612
+      ],
+      "color": "#56606a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.1612,
+        0.0498,
+        -0.1684
+      ],
+      "max": [
+        0.1772,
+        0.3012,
+        0.1684
+      ],
+      "color": "#56606a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.1656,
+        0.0498,
+        0.1612
+      ],
+      "max": [
+        0.1656,
+        0.2992,
+        0.1772
+      ],
+      "color": "#56606a",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.2124,
+        0.3048,
+        -0.2124
+      ],
+      "max": [
+        -0.156,
+        0.3282,
+        0.2124
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.1542,
+        0.3048,
+        -0.2124
+      ],
+      "max": [
+        0.1542,
+        0.3282,
+        -0.156
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.1766,
+        0.3199,
+        -0.174
+      ],
+      "max": [
+        -0.1606,
+        0.3359,
+        0.174
+      ],
+      "color": "#155a64",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.1614,
+        0.3199,
+        -0.1766
+      ],
+      "max": [
+        0.1614,
+        0.3339,
+        -0.1606
+      ],
+      "color": "#155a64",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.156,
+        0.3048,
+        -0.2124
+      ],
+      "max": [
+        0.2124,
+        0.3282,
+        0.2124
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.1542,
+        0.3048,
+        0.156
+      ],
+      "max": [
+        0.1542,
+        0.3282,
+        0.2124
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        0.1606,
+        0.3199,
+        -0.174
+      ],
+      "max": [
+        0.1766,
+        0.3359,
+        0.174
+      ],
+      "color": "#155a64",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.1614,
+        0.3199,
+        0.1606
+      ],
+      "max": [
+        0.1614,
+        0.3339,
+        0.1766
+      ],
+      "color": "#155a64",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.246,
+        0.0,
+        -0.246
+      ],
+      "max": [
+        0.246,
+        0.021,
+        0.246
+      ],
+      "color": "#30363d",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.2388,
+        0.0205,
+        -0.2388
+      ],
+      "max": [
+        -0.2172,
+        0.0365,
+        -0.2172
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.2388,
+        0.0205,
+        0.2172
+      ],
+      "max": [
+        -0.2172,
+        0.0365,
+        0.2388
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.2172,
+        0.0205,
+        -0.2388
+      ],
+      "max": [
+        0.2388,
+        0.0365,
+        -0.2172
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.2172,
+        0.0205,
+        0.2172
+      ],
+      "max": [
+        0.2388,
+        0.0365,
+        0.2388
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.06,
+        0.1815,
+        -0.2204
+      ],
+      "max": [
+        0.06,
+        0.2055,
+        -0.2044
+      ],
+      "color": "#38d0e8",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.126,
+        0.0594,
+        -0.2198
+      ],
+      "max": [
+        0.126,
+        0.1314,
+        -0.2038
+      ],
+      "color": "#56606a",
+      "detail": true,
+      "paintable": false
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}

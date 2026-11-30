@@ -21,6 +21,9 @@ public sealed partial class Ui
 
     private const uint SvcGold = 0xf2c94c, SvcInk = 0x1b2229, SvcRed = 0xff5a44;
 
+    /// <summary>--sd-do's service: the layer on or off, as its checkbox.</summary>
+    public void ShipDesignerTestService(bool on) => SetPlanService(on);
+
     /// <summary>The layer turned on or off: the model sends the "service" block from now on, or stops.</summary>
     private void SetPlanService(bool on)
     {

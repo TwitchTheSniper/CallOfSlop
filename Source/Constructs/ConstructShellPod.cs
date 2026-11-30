@@ -40,6 +40,22 @@ public struct PodJob
     public double Start; // ConstructConveyor.Clock when it began (a client: when it heard it, less the time already run)
     public Vector3 From; // a dock: where the shell stood when its wearer pressed the button (it slides from there into the frame)
     public float Yaw; // ...and which way it faced
+    public ulong Kit; // the shell's modules, a byte a slot (ShellFrames' kit): what folds in or out is drawn so on every peer, before or after the pod's settings say (a Spider's Punch Ram, its RC Engine)
+
+    /// <summary>A kit as one number (a byte a slot) and back.</summary>
+    public static ulong Pack(ReadOnlySpan<byte> kit)
+    {
+        var v = 0UL;
+        for (var s = 0; s < kit.Length && s < 8; s++)
+            v |= (ulong)kit[s] << (8 * s);
+        return v;
+    }
+
+    public static void Unpack(ulong v, Span<byte> kit)
+    {
+        for (var s = 0; s < kit.Length && s < 8; s++)
+            kit[s] = (byte)(v >> (8 * s));
+    }
 }
 
 /// <summary>
@@ -399,12 +415,14 @@ public static class ConstructShellPod
     }
 
     /// <summary>Does a shell of <paramref name="frame"/> go in a pod of this kind (its class or larger: an assumption, the user's rule)?</summary>
-    public static bool Fits(ShellPodDef pd, byte frame) => ClassOf(frame) <= pd.Class;
+    /// Also as deep as the shell is folded (the Spider's own pod is a Tiny pod at 0.6 scale, 0.33 m deep: a Half Shell folded is 0.475 m).
+    public static bool Fits(ShellPodDef pd, byte frame) => ClassOf(frame) <= pd.Class && ShellFrames.Of(frame).FoldedHeight <= pd.Depth + 0.001f;
 
     /// <summary>Why a shell of <paramref name="frame"/> doesn't go in the pod, or null.</summary>
     public static string? FitRefusal(ConstructPartDef d, byte frame) =>
         d.ShellPod is not { } pd ? "that isn't a shell pod"
         : Fits(pd, frame) ? null
+        : ClassOf(frame) <= pd.Class ? $"a {ShellFrames.Of(frame).Part} folds to {ShellFrames.Of(frame).FoldedHeight:0.##} m: this pod is {pd.Depth:0.##} m deep"
         : $"a {ShellFrames.Of(frame).Part} ({World.PlayerHeight * ShellFrames.ScaleOf(frame):0.#} m) needs a {ClassNames[Math.Min(ClassOf(frame), ClassNames.Length - 1)]} pod or larger";
 
     // ---- Where things are -------------------------------------------------------------------------------------------
@@ -655,7 +673,7 @@ public static class ConstructShellPod
         var frame = FrameIn(pp);
         var state = j >= 0 ? (world.PodJobs[j].Phase == Dock ? "folding a shell away" : "unfolding its shell")
             : frame >= 0 ? $"holds a {ShellFrames.Of((byte)frame).Part} (channel {ChannelIn(pp)}): wake in it from a Shell Control Chair"
-            : $"empty: takes a robot shell up to {ClassHeights[pd.Class]:0.#} m tall";
+            : $"empty: takes a robot shell up to {ClassHeights[pd.Class]:0.#} m tall{(pd.Depth < ClassHeights[pd.Class] * 0.4f ? $" that folds to {pd.Depth:0.##} m (a Spider)" : "")}";
         string? problem = pp.Broken ? "wrecked" : null;
         string? act = inShell && frame < 0 && j < 0 ? SandboxKeys.Do(SandboxKeys.Use, "dock (stand in its frame)") : null;
         return SandboxKeys.Line(d.Name, state, problem, act);

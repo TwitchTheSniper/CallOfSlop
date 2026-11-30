@@ -1225,16 +1225,19 @@ public static class ConstructCrafting
         return rank;
     }
 
-    private static int LeastOven(ConstructWorld world, Construct c, CraftNet net, bool way, in WorkOrder what)
+    private static int LeastOven(ConstructWorld world, Construct c, int t, CraftNet net, bool way, in WorkOrder what)
     {
         var best = -1;
         var bestScore = int.MaxValue;
         for (var i = 0; i < net.MachineN; i++)
         {
             var m = net.Machines[i];
-            if (net.MachineWay[i] != way || !c.DefOf(m).IsBakeOven || WorkOrders.Refusal(world, c, m, what) != null)
-                continue;
-            var score = ConstructBakeOven.Rank(c, m); // (the smallest bed that holds it, then the shortest queue: Sean, 2026-11-28)
+            if (!c.DefOf(m).IsBakeOven || net.MachineWay[i] != way && !(way && WorksPlanner.On(world, c, m) && ConstructLogisticsPlan.Leads(c, m, t))
+                || WorkOrders.Refusal(world, c, m, what) != null)
+                continue; // (planned, the first pass weighs every oven: a kit oven with no conveyor to the station still sends its bake by crane (a lifter must reach: Leads), and the
+                          // small lines' ovens with a way took every kit both sizes bake while the big lines' Extruders idled, Works II 2026-11-30)
+            var score = WorksPlanner.On(world, c, m) ? WorksPlanner.OvenScore(world, c, m) // (planned: the oven whose kit line finishes it soonest)
+                : ConstructBakeOven.Rank(c, m); // (the smallest bed that holds it, then the shortest queue: Sean, 2026-11-28)
             if (score < bestScore)
                 (best, bestScore) = (m, score);
         }
@@ -1565,7 +1568,7 @@ public static class ConstructCrafting
                         if (ovenPass == pass)
                             continue;
                         ovenPass = pass;
-                        if (LeastOven(world, c, net, pass == 0, o.What with { Count = (ushort)ask, Made = 0 }) is var lo and >= 0)
+                        if (LeastOven(world, c, t, net, pass == 0, o.What with { Count = (ushort)ask, Made = 0 }) is var lo and >= 0)
                             m = lo; // (of the ovens alike, the shortest queue: the yard's 31 frigate walls shared by lines A and B)
                     }
                     else if (split != LineSplit.First && SplitClass(c.DefOf(m)) != 0 && (LooseRefusal(world, c, m) ?? WorkOrders.Refusal(world, c, m, o.What with { Count = (ushort)ask, Made = 0 }) ?? ConstructExtruder.NoFeed(world, c, m, o.What)) == null)

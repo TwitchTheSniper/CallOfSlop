@@ -1,0 +1,16 @@
+{
+  // The Gleaner start (Karl, 2026-11-30: milestone 1, "The lap", gameplay-loop/LOOP.md): you wake aboard a small Ship Designer ship, the
+  // Salvager tug Gleaner (Constructs/Designs/Gleaner.json), in orbit over Caledon with Caledon Highport 40 km up. The lap: fly it (its drives
+  // burn the fuel in its tanks: DesignParts.Power.cs), earn by mining, hauling or salvage, sell at the Highport for value on your tab, refuel
+  // there (the station card's REFUEL), and save up for the next ship at its shipyard. Survival and Creative.
+  "format": "call-of-slop-start/1",
+  "name": "The Gleaner: a salvage tug",
+  "order": 5,
+  "character": "Salvager",
+  "background": "a salvager with a second-hand tug and a hold to fill",
+  "about": "You wake aboard the Gleaner, a small salvage tug, in orbit over Caledon. Its tanks are full and its hold is empty. Caledon Highport, the Traders' station, hangs 40 km up: dock there to trade what you bring for value on your tab, to refuel, and one day to buy a bigger ship. Every burn costs fuel.",
+  "map": "Caledon",
+  "opening": "Gleaner.json",
+  "tutorial": "none",
+  "kit": [] // what you have is aboard
+}

@@ -476,7 +476,7 @@ public static partial class DesignCheck
             for (var k = 0; k < c.ThrusterCount; k++)
                 if (c.Thrusters[k].Level > 0.05f)
                     fired++;
-            var line = $"[design] sortie {name,-8} {seconds:0} s: height {c.WorldCom.Y - ground:0.0} m (moved {d.Y:+0.0;-0.0} up, {MathF.Sqrt(d.X * d.X + d.Z * d.Z):0.0} along), turned {turned:+0;-0} deg, speed {c.Vel.Length():0.0} m/s, worst tilt {tilt:0} deg, {fired} of {c.ThrusterCount} thrusters lit, asleep {c.Asleep}";
+            var line = $"[design] sortie {name,-8} {seconds:0} s: height {c.WorldCom.Y - ground:0.0} m (moved {d.Y:+0.0;-0.0} up, {MathF.Sqrt(d.X * d.X + d.Z * d.Z):0.0} along), turned {turned:+0;-0} deg, speed {c.Vel.Length():0.0} m/s, worst tilt {tilt:0} deg, {fired} of {c.ThrusterCount} thrusters lit, asleep {c.Asleep}, fuel {c.FuelLeft:0} of {c.FuelCapacity():0} L{(c.Electrical ? $", charge {c.Charge:0} of {c.ChargeCapacity:0} kJ, plants {c.PlantOut:0} kW" : "")}";
             Console.WriteLine(line);
             return name == "turn" ? turned : name == "ahead" ? MathF.Sqrt(d.X * d.X + d.Z * d.Z) : c.WorldCom.Y - ground;
         }
