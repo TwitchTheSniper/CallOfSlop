@@ -692,6 +692,21 @@ public static partial class ConstructBakeOven
         return MakerRoutes.OvenFor(new Vector3(bed.Across, bed.Clear, bed.Along));
     }
 
+    /// <summary>
+    /// The planner's size tier of an oven (lower: smaller; int.MaxValue: no bed): two a <see cref="SizeClass"/>, the lower one for a bed
+    /// shorter than 60% of its class's length, a small-parts cell's oven (Works II's 3 x 4 cell oven under the 20 x 6 m line ovens). Sean,
+    /// 2026-11-30: seats, chairs and consoles were baked on the big lines while the small-parts cell stood idle. Allocates nothing.
+    /// </summary>
+    internal static int SizeTier(Construct c, int m)
+    {
+        if (!MachineBlocks.TryOf(c, m, out var a) || a.W == 0)
+            return int.MaxValue;
+        var bed = new Bed(c, a);
+        var k = MakerRoutes.OvenFor(new Vector3(bed.Across, bed.Clear, bed.Along));
+        var along = k < MakerRoutes.Ovens.Length ? MakerRoutes.Ovens[k].Along : float.MaxValue;
+        return k * 2 + (MathF.Max(bed.Along, bed.Across) < along * 0.6f ? 0 : 1);
+    }
+
     private const int SplitEvery = 200; // oven looks (about 20 s of one oven)
 
     /// <summary>Is station <paramref name="s"/> building a kit, or done with one still in its bay (not the one <paramref name="onWay"/> to the bed)?</summary>

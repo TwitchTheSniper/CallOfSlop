@@ -75,7 +75,7 @@ public sealed partial class Ui
                 ImGui.SameLine();
                 ImGuiSafe.TextColored(ThDim, $"{v.Fitted} of {v.Steps} fitted");
             }
-            ImGuiSafe.TextColored(ThDim, $"{v.LineN} on the network, {v.MemberN} parts.  Run ahead: {(set.Lean ? "lean" : $"{set.RunAhead} places")}.  Die grouping: {set.DieGroupSeconds:0} s.");
+            ImGuiSafe.TextColored(ThDim, $"{v.LineN} on the network, {v.MemberN} parts.  Run ahead: {(set.Lean ? "lean" : $"{set.RunAhead} places")}.  Die grouping: {set.DieGroupSeconds:0} s.  Keep big lines: {(set.KeepBigSeconds <= 0 ? "off" : $"{set.KeepBigSeconds:0} s")}.");
             if (ImGui.IsItemHovered())
                 ImGuiSafe.SetTooltip("The console's own settings: set them with the configure tool on the desk");
             ImGui.Separator();

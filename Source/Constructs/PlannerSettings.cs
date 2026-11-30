@@ -11,8 +11,8 @@ public enum OvenRole : byte { Both, Skins, Kits }
 /// settings, so they save and reach clients with the part as every setting does:
 /// <list type="bullet">
 /// <item>a Planner Console's Run ahead (0: lean, make only what has a booked place; 1 to 16: ahead into that many rack places, working up the
-/// tree from parts in process or placed) and its Die grouping (0 to 120 s, default 20: how long a job may wait for another on the same die,
-/// never past one needed sooner);</item>
+/// tree from parts in process or placed), its Die grouping (0 to 120 s, default 20: how long a job may wait for another on the same die,
+/// never past one needed sooner) and its Keep big lines (<see cref="KeepBigSeconds"/>, in <see cref="CfgKey.Threshold"/>);</item>
 /// <item>a Line Console's Role (<see cref="LineRole"/>);</item>
 /// <item>a Bake Oven's Role (<see cref="OvenRole"/>).</item>
 /// </list>
@@ -24,9 +24,16 @@ public enum OvenRole : byte { Both, Skins, Kits }
 public readonly struct PlannerSettings
 {
     public const int MaxRunAhead = 16;
-    public const float MaxDieGroup = 120, DefaultDieGroup = 20;
+    public const float MaxDieGroup = 120, DefaultDieGroup = 20, MaxKeepBig = 600, DefaultKeepBig = 240;
 
-    public const CfgKey LineRoleKey = CfgKey.Mode, OvenRoleKey = CfgKey.Operator, RunAheadKey = CfgKey.Limit, DieGroupKey = CfgKey.Seconds;
+    public const CfgKey LineRoleKey = CfgKey.Mode, OvenRoleKey = CfgKey.Operator, RunAheadKey = CfgKey.Limit, DieGroupKey = CfgKey.Seconds, KeepBigKey = CfgKey.Threshold;
+
+    /// <summary>
+    /// Seconds a smaller oven's line may be busier than a bigger one's before a kit both take goes to the bigger (0 to 600, default 240:
+    /// Sean, 2026-11-30, small pieces on the small lines and the big lines kept for big parts; 0 is soonest finish on any line). A Planner
+    /// Console's; the default on anything else (and under --planner with no console).
+    /// </summary>
+    public float KeepBigSeconds { get; init; }
 
     /// <summary>0: lean (the default); 1 to 16: run ahead into that many rack places. A Planner Console's; 0 on anything else.</summary>
     public int RunAhead { get; init; }
@@ -46,7 +53,7 @@ public readonly struct PlannerSettings
     public static PlannerSettings Of(Construct c, int part)
     {
         if (part < 0 || part >= c.PartCount)
-            return new PlannerSettings { DieGroupSeconds = DefaultDieGroup };
+            return new PlannerSettings { DieGroupSeconds = DefaultDieGroup, KeepBigSeconds = DefaultKeepBig };
         ref readonly var p = ref c.Parts[part];
         var d = c.DefOf(part);
         var planner = d.Logic == CLogic.PlannerConsole;
@@ -54,6 +61,7 @@ public readonly struct PlannerSettings
         {
             RunAhead = planner ? Math.Clamp((int)MathF.Round(ConstructConfig.Get(p, d, RunAheadKey, 0)), 0, MaxRunAhead) : 0,
             DieGroupSeconds = planner ? Math.Clamp(ConstructConfig.Get(p, d, DieGroupKey, DefaultDieGroup), 0, MaxDieGroup) : DefaultDieGroup,
+            KeepBigSeconds = planner ? Math.Clamp(ConstructConfig.Get(p, d, KeepBigKey, DefaultKeepBig), 0, MaxKeepBig) : DefaultKeepBig,
             LineRole = ProductionLines.IsConsole(d) ? (LineRole)Math.Clamp((int)ConstructConfig.Get(p, d, LineRoleKey, 0), 0, (int)LineRole.SmallParts) : LineRole.Auto,
             OvenRole = d.IsBakeOven ? (OvenRole)Math.Clamp((int)ConstructConfig.Get(p, d, OvenRoleKey, 0), 0, (int)OvenRole.Kits) : OvenRole.Both,
         };
