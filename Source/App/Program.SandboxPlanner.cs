@@ -30,13 +30,13 @@ public static partial class Program
         c = g?.Constructs.Get(_plannerAt.Body);
         var me = g?.Local;
         return _session == null || g is not { SandboxOn: true } || me is not { Alive: true } || g.Phase != MatchPhase.Playing || c == null
-            || _plannerAt.Part < 0 || _plannerAt.Part >= c.PartCount || !PlannerNet.IsPlanner(c.DefOf(_plannerAt.Part))
+            || _plannerAt.Part < 0 || _plannerAt.Part >= c.PartCount || !PlannerNet.IsPlanner(c.DefOf(_plannerAt.Part)) || c.Parts[_plannerAt.Part].Broken
             || Vector3.Distance(ConstructRender.PartCentre(c, _plannerAt.Part), me.Position + new Vector3(0, 1, 0)) > PlannerReach;
     }
 
     /// <summary>The works a Planner Console's slices are kept for (SliceStore): the world's name and the desk's place.</summary>
     private static (string World, string Works) PlannerWorks(Game g, Construct c, int part) =>
-        (g.WorldShownName, SliceStore.WorksKey(ConstructRender.PartCentre(c, part)));
+        (g.WorldShownName, SliceStore.WorksKey(c.Parts[part].Pos));
 
     private static void DrawPlannerInMatch(double now)
     {

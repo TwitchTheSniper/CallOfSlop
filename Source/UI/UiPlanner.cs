@@ -25,7 +25,11 @@ public sealed partial class Ui
 
     private List<ShipDesignStore.Listed>? _plDesigns;
 
-    private static readonly string[] PlannerTabNames = ["Lines", "Build tree", "Gaps", "Jobs", "Network", "Slice"];
+    private static readonly string[] PlannerTabNames = ["Lines###plt0", "Build tree###plt1", "Gaps###plt2", "Jobs###plt3", "Network###plt4", "Slice###plt5"];
+
+    // (the Gaps tab's label with its count, made again only when the count changes: no string a frame)
+    private static int _plGapLabelN = -1;
+    private static string _plGapLabel = "Gaps###plt2";
 
     public void OpenPlanner(ushort body, int part)
     {
@@ -70,7 +74,12 @@ public sealed partial class Ui
             {
                 for (var t = 0; t < PlannerTabNames.Length; t++)
                 {
-                    var label = t == 2 && v.GapN > 0 ? $"Gaps ({v.GapN})###plt2" : $"{PlannerTabNames[t]}###plt{t}";
+                    if (t == 2 && v.GapN != _plGapLabelN)
+                    {
+                        _plGapLabelN = v.GapN;
+                        _plGapLabel = v.GapN > 0 ? $"Gaps ({v.GapN})###plt2" : PlannerTabNames[2];
+                    }
+                    var label = t == 2 ? _plGapLabel : PlannerTabNames[t];
                     if (!ImGui.BeginTabItem(label, PlannerTab == t ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
                         continue;
                     switch (t)

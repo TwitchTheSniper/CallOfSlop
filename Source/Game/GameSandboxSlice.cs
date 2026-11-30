@@ -60,6 +60,8 @@ public sealed partial class Game
         // (Sean, 2026-11-30: slicing moved from the Ship Designer to the Planner Console; the pieces go to that console's works)
         if (!PlannerNet.IsPlanner(at.DefOf(part)))
             return "pieces are sent from a Planner Console";
+        if (at.Parts[part].Broken)
+            return "the Planner Console is wrecked";
         ref var cp = ref at.Parts[part];
         at.WorldFrame(cp.Seg, out var cq, out var ct);
         if (Vector3.Distance(p.Position, ct + Vector3.Transform(cp.Pos, cq)) > SliceConsoleReach)

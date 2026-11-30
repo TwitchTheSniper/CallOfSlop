@@ -6,7 +6,7 @@ namespace CallOfSlop;
 /// How each works slices each design (Sean, 2026-11-30: slicing moves from the Ship Designer to the Planner Console, and a slice is kept
 /// per works, not in the design: one design can be sliced differently at each works). A design's slice settings and hand cuts (the
 /// design file's own <c>slice</c> object, SliceSettings.ToJson) kept in the save folder's <see cref="FolderName"/> folder, one file a
-/// world: <c>{ "works": { WORKS: { DESIGN: slice } } }</c>, a works named by its Planner Console's place in the world to the metre (a works
+/// world: <c>{ "works": { WORKS: { DESIGN: slice } } }</c>, a works named by its Planner Console's place on its body to the metre (a works
 /// doesn't move; a console moved is a new works). Written atomically with a .bak (SavePaths.WriteAtomic) when the planner's slicer closes;
 /// a save file in the Saves rules' sense (SavePaths.SaveFolders, tools/package.ps1, tools/MIGRATING.md, .gitignore).
 /// </summary>
@@ -19,7 +19,8 @@ public static class SliceStore
 
     public static string Folder => Path.Combine(SavePaths.Folder, FolderName);
 
-    /// <summary>A works' key: its Planner Console's place in the world, whole metres.</summary>
+    /// <summary>A works' key: its Planner Console's place on its body (the part's own position, not the world's: a works on a ship that
+    /// moves, or a ground works the world's origin shifts under, keeps its key), whole metres.</summary>
     public static string WorksKey(System.Numerics.Vector3 consoleAt) => $"{MathF.Round(consoleAt.X):0},{MathF.Round(consoleAt.Y):0},{MathF.Round(consoleAt.Z):0}";
 
     private static string FileOf(string world) => Path.Combine(Folder, ShipDesignStore.FileOf(world.Length > 0 ? world : "World"));
