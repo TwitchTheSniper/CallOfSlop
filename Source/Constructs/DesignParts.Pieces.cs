@@ -17,8 +17,8 @@ public static partial class DesignParts
         for (var pi = 0; pi < d.Pieces.Count; pi++)
         {
             var p = d.Pieces[pi];
-            if (d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is null)
-                continue;
+            if (d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is null || DesignSwitchPieces.Is(p.Kind))
+                continue; // (a light switch is its room's: DesignParts.Switches.cs)
             var one = DesignScene.PieceMesh(d, p, copies: false, shut: true); // (its doors shut, each leaf its own element: DesignParts.Doors.cs)
             if (one.Tris == 0)
                 continue;

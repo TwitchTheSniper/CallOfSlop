@@ -15,7 +15,6 @@ namespace CallOfSlop;
 /// </summary>
 public static partial class DesignParts
 {
-    private const float SwitchUp = 1.25f; // its middle over the floor (m)
     private const float SwitchBeside = 0.3f; // from the door's edge to the switch's middle (m)
     private const int MaxSwitchJoins = 3; // hidden joins a switch's buttons may go through (four buttons each), one input kept free
 
@@ -49,22 +48,33 @@ public static partial class DesignParts
             var r = d.Rooms[ri];
             check ??= st.Check ??= DesignScene.Run(d);
             var shell = els.FindIndex(e => e.Kind == "floor" && (e.Id == $"room{ri}" || e.Id == $"room{ri}.h0" || e.Id.StartsWith($"room{ri}.", StringComparison.Ordinal)));
-            var box = d.Box(r); // [x0, x1, floor, ceiling, z0, z1]
-            var spots = new List<(Vector3 At, Vector3 Into)>();
-            foreach (var q in DesignScene.DoorsOf(d, r, check.Doors))
+            // Its switches: the Light switch pieces placed in it (Karl, 2026-11-30: DesignSwitchPieces), each copy of each; with none, one by
+            // each doorway the game picks, laid by the same rule (on the wall as it stands, bent to the hull or not).
+            var spots = new List<(DesignMesh M, DesignScene.Place W)>();
+            foreach (var p in d.Pieces)
+                if (DesignSwitchPieces.Is(p.Kind) && d.Hull(p.Hull) is { } h && DesignSeats.RoomOf(d, p) == r)
+                    spots.AddRange(SwitchCopies(d, h, p));
+            if (spots.Count > 0)
+                Console.WriteLine($"[design] \"{d.Name}\": {DesignScene.Name(r)} on deck {r.Deck + 1} has {spots.Count} placed light switch(es)");
+            else
             {
-                if (DesignScene.IsHole(q) || DesignScene.IsWindow(q))
-                    continue; // (a shaft's or a hatch's hole, a window: no wall beside it to take a switch)
-                var leaf = LeafAt(els, q);
-                if (SwitchBy(q, box, leaf) is { } spot)
-                    spots.Add(spot);
+                var box = d.Box(r); // [x0, x1, floor, ceiling, z0, z1]
+                foreach (var q in DesignScene.DoorsOf(d, r, check.Doors))
+                {
+                    if (DesignScene.IsHole(q) || DesignScene.IsWindow(q))
+                        continue; // (a shaft's or a hatch's hole, a window: no wall beside it to take a switch)
+                    if (SwitchBy(q, box, LeafAt(els, q)) is { } at && AutoSwitch(d, r, at) is { } spot)
+                        spots.Add(spot);
+                }
+                if (spots.Count == 0 && AutoSwitch(d, r, new Vector3((float)box[0], (float)box[2], (float)(box[4] + box[5]) * 0.5f)) is { } first)
+                    spots.Add(first); // (no door of its own: its first wall's middle, at the x0 end)
+                if (spots.Count == 0)
+                {
+                    Console.WriteLine($"[design] \"{d.Name}\": {DesignScene.Name(r)} has no wall to take a light switch: its lights stay on");
+                    continue;
+                }
             }
-            if (spots.Count == 0)
-            {
-                // (no door of its own: its first wall's middle, at the x0 end)
-                spots.Add((new Vector3((float)box[0] + 0.012f, (float)box[2] + SwitchUp, (float)(box[4] + box[5]) * 0.5f), Vector3.UnitX));
-            }
-            var sw = Plate(els, $"room{ri}.switch", $"{DesignScene.Name(r)} light switch", "roomswitch", spots[0], true);
+            var sw = Plate(els, $"room{ri}.switch", $"{DesignScene.Name(r)} light switch", "roomswitch", spots[0]);
             els[sw].LightRoom = ri;
             els[sw].LightGroup = group;
             if (shell >= 0)
@@ -74,13 +84,13 @@ public static partial class DesignParts
             var buttons = spots.Count - 1;
             if (buttons > MaxSwitchJoins * 4)
             {
-                Console.WriteLine($"[design] \"{d.Name}\": {DesignScene.Name(r)} has {spots.Count} doorways: past {MaxSwitchJoins * 4} buttons, the rest get none");
+                Console.WriteLine($"[design] \"{d.Name}\": {DesignScene.Name(r)} has {spots.Count} switches: past {MaxSwitchJoins * 4} buttons, the rest get none");
                 buttons = MaxSwitchJoins * 4;
             }
             var joins = new List<int>();
             for (var k = 1; k <= buttons; k++)
             {
-                var b = Plate(els, $"room{ri}.button{k}", $"{DesignScene.Name(r)} light button", "roombutton", spots[k], false);
+                var b = Plate(els, $"room{ri}.button{k}", $"{DesignScene.Name(r)} light button", "roombutton", spots[k]);
                 els[b].LightRoom = ri;
                 if (shell >= 0)
                     Weld(els, shell, b);
@@ -89,7 +99,8 @@ public static partial class DesignParts
                 {
                     if ((k - 1) % 4 == 0)
                     {
-                        var at = Mid(els[sw]) - spots[0].Into * 0.05f + Vector3.UnitY * (0.08f * (joins.Count + 1)); // (in the wall behind it)
+                        var into0 = new Vector3((float)spots[0].W.Y[0], (float)spots[0].W.Y[1], (float)spots[0].W.Y[2]);
+                        var at = Mid(els[sw]) - into0 * 0.05f + Vector3.UnitY * (0.08f * (joins.Count + 1)); // (in the wall behind it)
                         els.Add(new Element { Id = $"room{ri}.join{joins.Count}", Kind = "logic", Name = "relay", Fn = "relay", Kg = LogicKg * 0.2f, BoxMin = at - new Vector3(0.03f), BoxMax = at + new Vector3(0.03f), NoCollider = true });
                         joins.Add(els.Count - 1);
                         Weld(els, sw, els.Count - 1);
@@ -110,6 +121,9 @@ public static partial class DesignParts
             made++;
             yield return els.Count;
         }
+        foreach (var p in d.Pieces)
+            if (DesignSwitchPieces.Is(p.Kind) && DesignSeats.RoomOf(d, p) is { } pr && !lit.Contains(d.Rooms.IndexOf(pr)))
+                Console.WriteLine($"[design] \"{d.Name}\": the light switch in {DesignScene.Name(pr)} is left out: the room has no lights");
         Console.WriteLine($"[design] \"{d.Name}\": {made} room light switches");
     }
 
@@ -139,9 +153,9 @@ public static partial class DesignParts
     /// Where a switch goes by doorway <paramref name="q"/> (Check.Doors: its foot's middle and its clearance either side) of the room of
     /// <paramref name="box"/>: on the wall the doorway is in, past its clearance by <see cref="SwitchBeside"/>, on the latch side of the
     /// leaf <paramref name="door"/> hung in it (away from where a slide door goes or a swing door hangs; an open doorway: either),
-    /// <see cref="SwitchUp"/> over the floor. Null: no wall either side within the room.
+    /// the point a switch piece is dropped at (<see cref="AutoSwitch"/> lays it on the wall there). Null: no wall either side within the room.
     /// </summary>
-    private static (Vector3 At, Vector3 Into)? SwitchBy(double[] q, double[] box, Element? door)
+    private static Vector3? SwitchBy(double[] q, double[] box, Element? door)
     {
         var foot = new Vector3((float)q[0], (float)q[1], (float)q[2]);
         // Its wall: the room's side its foot is nearest (x0 or x1: a wall along z; z0 or z1: along x).
@@ -149,7 +163,6 @@ public static partial class DesignParts
         var acrossX = dx <= dz; // (the wall stands at an x)
         var along = acrossX ? Vector3.UnitZ : Vector3.UnitX;
         var wall = acrossX ? (Math.Abs(foot.X - box[0]) <= Math.Abs(foot.X - box[1]) ? box[0] : box[1]) : (Math.Abs(foot.Z - box[4]) <= Math.Abs(foot.Z - box[5]) ? box[4] : box[5]);
-        var into = acrossX ? (wall == box[0] ? Vector3.UnitX : -Vector3.UnitX) : (wall == box[4] ? Vector3.UnitZ : -Vector3.UnitZ);
         var half = (float)DesignScene.DoorHalf(q);
         // The latch side: away from the slide's way, or from the swing's hinge.
         var prefer = 1f;
@@ -166,30 +179,57 @@ public static partial class DesignParts
             var u = Vector3.Dot(at, along);
             if (u < a0 + 0.1 || u > a1 - 0.1)
                 continue;
-            at = acrossX ? at with { X = (float)wall } : at with { Z = (float)wall };
-            at += into * (0.06f + 0.012f); // (in from the room's box past its shell's lining, a plate's half depth proud of it)
-            at.Y = (float)box[2] + SwitchUp;
-            return (at, into);
+            return acrossX ? at with { X = (float)wall } : at with { Z = (float)wall }; // (the point it is dropped at: AutoSwitch lays it on the wall there)
         }
         return null;
     }
 
-    /// <summary>A switch or button plate on a wall at <paramref name="spot"/> (its face towards the room), with a look and a small collider (F finds it).</summary>
-    private static int Plate(List<Element> els, string id, string name, string fn, (Vector3 At, Vector3 Into) spot, bool isSwitch)
+    /// <summary>The switch the game puts by a door of a room with none placed: a piece dropped at <paramref name="at"/>, laid on the wall as a placed one is.</summary>
+    private static (DesignMesh M, DesignScene.Place W)? AutoSwitch(ShipDesign d, Room r, Vector3 at)
     {
-        var (at, into) = spot;
-        var side = Vector3.Abs(Vector3.Cross(into, Vector3.UnitY));
-        var depth = Vector3.Abs(into);
-        var half = side * (isSwitch ? 0.045f : 0.035f) + Vector3.UnitY * (isSwitch ? 0.065f : 0.035f) + depth * 0.012f;
-        var m = new DesignMesh();
-        var (b0, b1) = (at - half, at + half);
-        m.Box(b0.X, b0.Y, b0.Z, b1.X, b1.Y, b1.Z, "#d9dcd6"); // (the plate)
-        var rocker = side * 0.016f + Vector3.UnitY * (isSwitch ? 0.026f : 0.016f) + depth * 0.008f;
-        var rc = at + into * 0.016f;
-        m.Box(rc.X - rocker.X, rc.Y - rocker.Y, rc.Z - rocker.Z, rc.X + rocker.X, rc.Y + rocker.Y, rc.Z + rocker.Z, isSwitch ? "#f2f2ee" : "#4fa3d9"); // (its rocker, or the button)
-        var e = new Element { Id = id, Kind = "logic", Name = name, Fn = fn, Kg = 0.2f, BoxMin = Vector3.Min(b0, rc - rocker), BoxMax = Vector3.Max(b1, rc + rocker), Mesh = new LookBuilder() };
+        var p = DesignSwitchPieces.At(d, r, [at.X, at.Y, at.Z]);
+        if (d.Hull(p.Hull) is null || DesignSwitchPieces.PlaceOf(d, p) is not { } w)
+            return null;
+        var m = DesignScene.PieceMesh(d, p, copies: false, shut: true);
+        return m.Tris == 0 ? null : (m, w);
+    }
+
+    /// <summary>A placed switch piece's copies (its mirrored twin, its pair on the other body), each its mesh and place, as AddPieces makes them.</summary>
+    private static List<(DesignMesh M, DesignScene.Place W)> SwitchCopies(ShipDesign d, HullBody h, Piece p)
+    {
+        var o = new List<(DesignMesh, DesignScene.Place)>();
+        if (DesignSwitchPieces.PlaceOf(d, p) is not { } w0)
+            return o;
+        var one = DesignScene.PieceMesh(d, p, copies: false, shut: true);
+        if (one.Tris == 0)
+            return o;
+        o.Add((one, w0));
+        if (p.Mirror)
+        {
+            var cx = h.CopyX(Math.Min(p.Copy, h.Copies - 1));
+            o.Add((Mirror(one, cx), Mirror(w0, cx)));
+        }
+        if (p.Pair && h.Copies == 2)
+            for (int k = 0, n = o.Count; k < n; k++)
+                o.Add((Mirror(o[k].Item1, 0), Mirror(o[k].Item2, 0)));
+        return o;
+    }
+
+    /// <summary>A switch or button plate on a wall: its piece's mesh (DesignSwitchPieces) at its place, with a small collider (F finds it).</summary>
+    private static int Plate(List<Element> els, string id, string name, string fn, (DesignMesh M, DesignScene.Place W) spot)
+    {
+        var e = new Element { Id = id, Kind = "logic", Name = name, Fn = fn, Kg = 0.2f, Mesh = new LookBuilder() };
+        var m = spot.M;
         for (var t = 0; t < m.Tris; t++)
             e.Mesh.AddTri(m, t, Vector3.One, new Vector3(float.NaN));
+        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+        var pos = e.Mesh.Pos;
+        for (var i = 0; i + 2 < pos.Count; i += 3)
+        {
+            var q = new Vector3(pos[i], pos[i + 1], pos[i + 2]);
+            (lo, hi) = (Vector3.Min(lo, q), Vector3.Max(hi, q));
+        }
+        (e.BoxMin, e.BoxMax) = (lo, hi);
         els.Add(e);
         return els.Count - 1;
     }

@@ -56,6 +56,7 @@ public static class DesignLightBars
     /// <summary>A new bar: its own colour (a floodlight's beam default is a warm white).</summary>
     public static void Init(Piece p)
     {
+        DesignSwitchPieces.Init(p); // (a light switch: its height)
         if (IsBar(p.Kind))
             p.Beam = DefColour;
     }
@@ -97,6 +98,7 @@ public static class DesignLightBars
     /// <summary>The page's setPiece fields (its colour is the floodlights' "beam": DesignFittings.Set); an error text, or empty.</summary>
     public static string Set(Piece p, JsonObject o)
     {
+        DesignSwitchPieces.Set(p, o); // (a light switch's height)
         if (!IsBar(p.Kind))
             return "";
         if (o["barLen"] is not null) p.BarLen = Math.Clamp(Math.Round(ShipDesign.F(o["barLen"], DefLen) / 0.05) * 0.05, MinLen, MaxLen);
@@ -199,12 +201,14 @@ public static class DesignLightBars
     {
         if (!IsBar(p.Kind) || d.Hull(p.Hull) is not { } h)
             return null;
-        return p.Kind == Hull ? HullLine(h, p) : RoomLine(d, h, p);
+        return p.Kind == Hull ? HullLine(h, p) : RoomLine(d, h, p, p.BarOn, p.Turn, p.BarLen, p.BarUp);
     }
 
     /// <summary>A room bar's place for the scene and the game (its middle, X along it, Y out of its surface); null for any other piece.</summary>
     public static DesignScene.Place? PlaceOf(ShipDesign d, Piece p)
     {
+        if (DesignSwitchPieces.Is(p.Kind))
+            return DesignSwitchPieces.PlaceOf(d, p); // (a light switch: on its room's wall as a short upright bar)
         if (p.Kind != Room || LineOf(d, p) is not { } l || l.P.Count < 2)
             return null;
         var k = l.P.Count / 2;
@@ -276,7 +280,11 @@ public static class DesignLightBars
         return [z[0] * c - x[0] * sn, z[1] * c - x[1] * sn, z[2] * c - x[2] * sn];
     }
 
-    private static Line? RoomLine(ShipDesign d, HullBody h, Piece p)
+    /// <summary>
+    /// A room bar's line from its piece's room and drop point, with its mount, turn, length and height given (a room bar passes its own;
+    /// a light switch, DesignSwitchPieces, a short upright run on the wall at its height, so it sits on the wall as a bar does, bent or not).
+    /// </summary>
+    internal static Line? RoomLine(ShipDesign d, HullBody h, Piece p, string barOn, double turn, double barLen, double barUp)
     {
         if (DesignSeats.RoomOf(d, p) is not { } r)
             return null;
@@ -293,7 +301,7 @@ public static class DesignLightBars
         var hull = r.ToHull;
         var at = p.At ?? DesignScene.Where(h, p).O; // (placed in the Plan tab: its own floor point)
         double fa = at[ax], fl = at[al];
-        var upright = Math.Abs(Math.IEEERemainder(p.Turn, 180)) > 45; // (turned: upright on a wall, across on a ceiling or floor)
+        var upright = Math.Abs(Math.IEEERemainder(turn, 180)) > 45; // (turned: upright on a wall, across on a ceiling or floor)
         double[] W(double a, double l, double u) { var v = new double[3]; v[ax] = a; v[al] = l; v[up] = floor + sg * u; return v; }
         double[] Dir(int axis, double sign) { var v = new double[3]; v[axis] = axis == up ? sign * sg : sign; return v; }
         // The room's side faces at a place along it and a height (out to the skin for a room out to the hull).
@@ -302,15 +310,15 @@ public static class DesignLightBars
         var line = new Line([], []);
         double Fit(double want, double a, double c, double len) => c - a <= len ? (a + c) / 2 : Math.Clamp(want, a + len / 2, c - len / 2);
 
-        if (p.BarOn is "Ceiling" or "Floor")
+        if (barOn is "Ceiling" or "Floor")
         {
-            var ceiling = p.BarOn == "Ceiling";
+            var ceiling = barOn == "Ceiling";
             var u = ceiling ? hgt - stand : DesignScene.FloorTop(r) + 0.004;
             double[] nn = Dir(up, ceiling ? -1 : 1);
             if (!upright)
             {
                 // Along the room, across at the drop point.
-                var len = Math.Min(p.BarLen, l1 - l0 - 2 * (sd + margin));
+                var len = Math.Min(barLen, l1 - l0 - 2 * (sd + margin));
                 var lc = Fit(fl, l0 + sd + margin, l1 - sd - margin, len);
                 var (sl, sr) = Sides(lc, u);
                 var ac = Math.Clamp(fa, sl + sd + margin, Math.Max(sl + sd + margin, sr - sd - margin));
@@ -320,7 +328,7 @@ public static class DesignLightBars
             {
                 var lc = Math.Clamp(fl, l0 + sd + margin, Math.Max(l0 + sd + margin, l1 - sd - margin));
                 var (sl, sr) = Sides(lc, u);
-                var len = Math.Min(p.BarLen, sr - sl - 2 * (sd + margin));
+                var len = Math.Min(barLen, sr - sl - 2 * (sd + margin));
                 var ac = Fit(fa, sl + sd + margin, sr - sd - margin, len);
                 line.P.Add(W(ac - len / 2, lc, u)); line.P.Add(W(ac + len / 2, lc, u));
             }
@@ -360,7 +368,7 @@ public static class DesignLightBars
         }
         if (!upright)
         {
-            var u = Math.Clamp(p.BarUp, lowU, highU);
+            var u = Math.Clamp(barUp, lowU, highU);
             double t0, t1;
             if (side)
             {
@@ -373,7 +381,7 @@ public static class DesignLightBars
             }
             if (t1 - t0 < 0.1)
                 return null;
-            var len = Math.Min(p.BarLen, t1 - t0);
+            var len = Math.Min(barLen, t1 - t0);
             var tc = Fit(side ? fl : fa, t0, t1, len);
             var n = side && hull ? Math.Clamp((int)Math.Ceiling(len / 0.5), 1, 64) : 1;
             for (var k = 0; k <= n; k++)
@@ -384,8 +392,8 @@ public static class DesignLightBars
         }
         else
         {
-            var len = Math.Min(p.BarLen, highU - lowU);
-            var uc = Fit(p.BarUp, lowU, highU, len);
+            var len = Math.Min(barLen, highU - lowU);
+            var uc = Fit(barUp, lowU, highU, len);
             double t;
             if (side)
                 t = Math.Clamp(fl, l0 + sd + margin, Math.Max(l0 + sd + margin, l1 - sd - margin));
