@@ -84,9 +84,8 @@ public sealed partial class Ui
             var letter = BuildAids.Letter(aid);
             var tw = ImGui.CalcTextSize(letter);
             dl.AddText(p0 + (new float2(cell, cell) - tw) * 0.5f, ImGui.GetColorU32(used ? ThAmberInk : live ? ThText : ThDisabled), letter);
-            if (hot)
+            if (hot && ImGui.BeginTooltip())
             {
-                ImGui.BeginTooltip();
                 ImGui.Text(_aidTip[a]);
                 if (used)
                     ImGui.TextColored(ThAmber, "In use"u8);

@@ -77,8 +77,12 @@ public sealed partial class Ui
     // ---- HUD -----------------------------------------------------------------------------------
 
     /// <summary>Everything mode-related on the HUD (called every frame while a match is on).</summary>
+    /// <summary>The bottom of the top centre hint plate this frame (0: none), so the SPECTATE note sits under it (Program.Spectate.cs).</summary>
+    internal float ModeHudBottom;
+
     private void DrawModeHud(Game game, double now, float2 pos, float2 size, Settings settings)
     {
+        ModeHudBottom = 0;
         if (game.IsWarmup)
             DrawReadyPanel(game, pos, size, settings);
         if (game.Phase != MatchPhase.Playing || game.Local is not { } me || PauseOpen || MenuOpen)
@@ -94,8 +98,8 @@ public sealed partial class Ui
         if (lines.Count == 0)
             return;
 
-        ImGui.SetNextWindowPos(new float2(pos.X + size.X / 2, pos.Y), ImGuiCond.Always, new float2(0.5f, 0));
         var glass = !game.Module.ArenaExtras; // (Sandbox: the HUD's glass; the archived modes keep their faint box)
+        ImGui.SetNextWindowPos(new float2(pos.X + size.X / 2, pos.Y + (glass ? 0 : 108 * _scale)), ImGuiCond.Always, new float2(0.5f, 0)); // (Sandbox: flush with the top; the archived modes: under their match bar)
         if (glass)
         {
             ImGui.SetNextWindowBgAlpha(0f);
@@ -123,6 +127,7 @@ public sealed partial class Ui
             }
             if (glass)
                 GlassBehindWindow(0f);
+            ModeHudBottom = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y;
         }
         ImGui.End();
     }
