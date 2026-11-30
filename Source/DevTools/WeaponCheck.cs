@@ -5,7 +5,7 @@ namespace CallOfSlop;
 
 /// <summary>
 /// <c>--weapon-check [NAME,...] [--seconds S]</c> (weapon assemblies, phase 1; design https://claude.ai/artifact/REAYNt3ZJtZa9WxEH5uPfq):
-/// each turret module (default every shipped "Module Turret ...") tried as a player has it, headless on the Proving Ground. A test
+/// each turret module (default every shipped "Module Turret ..." and "Module Spinal ...") tried as a player has it, headless on the Proving Ground. A test
 /// stand is laid by the vehicle kit's own rules: a Round Module Socket of the module's size in Opening style (kind turret, deep
 /// enough for its trunk), an Ammo Container under it linked into the plate's Ammo A, and a NOT Gate (always on) wired into the
 /// plate's Data 1. The module is built loose beside it, then:
@@ -24,7 +24,7 @@ public static class WeaponCheck
         var seconds = float.Parse(Arg("--seconds", "6"), inv);
         var list = names.Length > 0 && !names.StartsWith("--")
             ? names.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList()
-            : ConstructBuild.Blueprints.Where(b => b.Name.StartsWith("Module Turret ", StringComparison.Ordinal)).Select(b => b.Name).ToList();
+            : ConstructBuild.Blueprints.Where(b => b.Name.StartsWith("Module Turret ", StringComparison.Ordinal) || b.Name.StartsWith("Module Spinal ", StringComparison.Ordinal)).Select(b => b.Name).ToList();
         if (Maps.Find("Proving Ground") is not { } yard)
         {
             Console.WriteLine("weapon-check: no Proving Ground map");
@@ -35,7 +35,7 @@ public static class WeaponCheck
         var fails = 0;
         if (list.Count == 0)
         {
-            Console.WriteLine("weapon-check: no turret modules (blueprints named \"Module Turret ...\")");
+            Console.WriteLine("weapon-check: no turret modules (blueprints named \"Module Turret ...\" or \"Module Spinal ...\")");
             return 1;
         }
         foreach (var name in list)
@@ -142,7 +142,12 @@ public static class WeaponCheck
         var after = ConstructAmmo.RoundsIn(world, stand, store);
         Say(shots > 0 && after < before, $"the plate's Data 1 fires it: {shots} shot(s) in {seconds:0.#} s, the store {before} -> {after} rounds");
         for (var k = 0; k < stand.GunCount; k++)
-            Console.WriteLine($"[weapon]      gun {k} {stand.DefOf(stand.Guns[k].Part).Name}: mag {stand.Guns[k].Mag}, reload {stand.Guns[k].ReloadTicks} ticks, {(string.IsNullOrEmpty(stand.Guns[k].Problem) ? "no problem" : stand.Guns[k].Problem)}");
+        {
+            ConstructWeapons.MuzzleWorld(stand, k, out var muzzle, out var fwd);
+            var outward = Vector3.Dot(fwd, Vector3.Transform(Vector3.UnitY, stand.Rot)); // (the plate faces up: 1 is straight out of the socket)
+            var past = Vector3.Dot(muzzle - stand.Pos, Vector3.Transform(Vector3.UnitY, stand.Rot)); // (the muzzle's height over the stand's origin)
+            Console.WriteLine($"[weapon]      gun {k} {stand.DefOf(stand.Guns[k].Part).Name}: mag {stand.Guns[k].Mag}, reload {stand.Guns[k].ReloadTicks} ticks, aims {outward:0.00} out of the socket, muzzle {past:0.00} m over the stand, {(string.IsNullOrEmpty(stand.Guns[k].Problem) ? "no problem" : stand.Guns[k].Problem)}");
+        }
 
         // Lifted out whole, and fitted again.
         var guns = stand.GunCount;

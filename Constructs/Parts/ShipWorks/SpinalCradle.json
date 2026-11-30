@@ -1,0 +1,229 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Spinal Cradle",
+  "description": "A spinal gun's cradle: it stands on a Round Module Plug's middle and hangs 1.85 m back through its hole. Put a Cannon on its breech by the Cannon's back: the barrel runs out past the plug's face, along the ship's axis, and the ship aims it. Feed the gun through the plug's Ammo A. A generic ship fitting: it fits any ship.",
+  "group": "Ship",
+  "section": "Ship fittings",
+  "role": "frame",
+  "tool": "welder",
+  "worksPiece": {
+    "kind": "mount"
+  },
+  "mass": 220.0,
+  "health": 3000,
+  "armour": 20,
+  "material": "steel",
+  "color": "#5a6065",
+  "attachSeconds": 2.5,
+  "boxes": [
+    {
+      "min": [
+        -0.35,
+        -1.85,
+        -0.15
+      ],
+      "max": [
+        -0.27,
+        -0.01,
+        0.15
+      ],
+      "color": "#5a6065",
+      "finish": "painted plating"
+    },
+    {
+      "min": [
+        -0.37,
+        -0.965,
+        -0.12
+      ],
+      "max": [
+        -0.35,
+        -0.885,
+        0.12
+      ],
+      "color": "#d8a020",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.375,
+        -1.6,
+        -0.05
+      ],
+      "max": [
+        -0.35,
+        -1.5,
+        0.05
+      ],
+      "color": "#9a9c98",
+      "detail": true,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.375,
+        -0.4,
+        -0.05
+      ],
+      "max": [
+        -0.35,
+        -0.3,
+        0.05
+      ],
+      "color": "#9a9c98",
+      "detail": true,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.27,
+        -1.85,
+        -0.15
+      ],
+      "max": [
+        0.35,
+        -0.01,
+        0.15
+      ],
+      "color": "#5a6065",
+      "finish": "painted plating"
+    },
+    {
+      "min": [
+        0.35,
+        -0.965,
+        -0.12
+      ],
+      "max": [
+        0.37,
+        -0.885,
+        0.12
+      ],
+      "color": "#d8a020",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        0.35,
+        -1.6,
+        -0.05
+      ],
+      "max": [
+        0.375,
+        -1.5,
+        0.05
+      ],
+      "color": "#9a9c98",
+      "detail": true,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.35,
+        -0.4,
+        -0.05
+      ],
+      "max": [
+        0.375,
+        -0.3,
+        0.05
+      ],
+      "color": "#9a9c98",
+      "detail": true,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.35,
+        -2.0,
+        -0.2
+      ],
+      "max": [
+        0.35,
+        -1.85,
+        0.2
+      ],
+      "color": "#34373a",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.12,
+        -2.07,
+        -0.12
+      ],
+      "max": [
+        0.12,
+        -2.003,
+        0.12
+      ],
+      "color": "#d8a020",
+      "detail": true,
+      "finish": "worn paint"
+    },
+    {
+      "min": [
+        -0.41,
+        0.003,
+        -0.19
+      ],
+      "max": [
+        -0.25,
+        0.05,
+        0.19
+      ],
+      "color": "#7b8186",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        0.25,
+        0.003,
+        -0.19
+      ],
+      "max": [
+        0.41,
+        0.05,
+        0.19
+      ],
+      "color": "#7b8186",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.41,
+        0.0,
+        -0.19
+      ],
+      "max": [
+        0.41,
+        0.03,
+        0.19
+      ],
+      "hidden": true,
+      "middle": true
+    }
+  ],
+  "sockets": [
+    {
+      "name": "base",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "breech",
+      "at": [
+        0.0,
+        -1.85,
+        0.0
+      ],
+      "dir": "+y"
+    }
+  ]
+}

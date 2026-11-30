@@ -35,7 +35,8 @@ public struct CGun
     public short FeedSocket; // an ammo reel's socket bolted to it (-1: none)
     public short Ring; // the Turret Ring it stands on, down its joints (-1: none; ConstructWorks.IsRing)
     public bool RingFed; // its feed is its ring's: an ammo feed into the ring's Ammo in (ship-works.md 5.2)
-    public float Loaded; // 0..1: the share of it its ring's autoloaders serve (ConstructWorks.LoadersAt; 0 when its ring isn't fed)
+    public bool Ready; // its burst is a ready magazine's (ConstructWeapons.Autoload): full as built, so its first load is at once
+    public float Loaded; // 0..1: the share of it its ring's autoloaders serve (ConstructWorks.LoadersAt; 0 when its ring isn't fed; -1: a ready magazine and no loader, ConstructWeapons.Autoload)
     public short MagPart; // the magazine on its receiver (-1: none): rounds a player brought (ConstructAmmo.cs)
     public float Flak; // its rounds' flak fuse against missiles and bombs in the air (m; 0: only a direct hit; ConstructPartDef.GunFlak)
     public float RoundV; // what its rounds leave at (m/s; 0: they fly straight: flames, rockets)
@@ -254,34 +255,73 @@ public static class ConstructWeapons
     /// <summary>
     /// The autoloaders (ship-works.md 5.3): the guns fed through a Turret Ring share the working Autoloaders in its assembly (each
     /// serves so many guns). A gun of six rounds or fewer reloads in <see cref="ShipWorks.LoaderReload"/> of its time; a bigger one
-    /// (a belt) doesn't stop between loads. A share short of the guns loads each that much. At the rebuild, never per shot.
+    /// (a belt) doesn't stop between loads. A share short of the guns loads each that much. A ring with a ready magazine (an Ammo
+    /// Container bolted to it or its works: weapon assemblies, Sean 2026-11-29) goes by that instead: its rounds shared out are each
+    /// gun's burst, and the ring's hoist (<see cref="ShipWorks.ReadyHoist"/> a metre across it, the loaders' share times
+    /// <see cref="ShipWorks.ReadyLoader"/>) refills it: a hoist as fast as the guns fire never stops them. At the rebuild, never per shot.
     /// </summary>
     private static void Autoload(Construct c)
     {
         for (var k = 0; k < c.GunCount; k++)
         {
             ref var g = ref c.Guns[k];
-            if (!g.RingFed || g.Def == null || g.Loaded > 0)
+            if (!g.RingFed || g.Def == null || g.Loaded != 0)
                 continue;
             var served = ConstructWorks.LoadersAt(c, g.Ring);
-            if (served <= 0)
-                continue;
             var asm = ConstructWorks.AsmOfPiece(c, g.Ring);
             var guns = 0;
             for (var j = k; j < c.GunCount; j++)
-                if (c.Guns[j].RingFed && c.Guns[j].Def != null && (c.Guns[j].Ring == g.Ring || ConstructWorks.AsmOfPiece(c, c.Guns[j].Ring) == asm))
+                if (c.Guns[j].RingFed && c.Guns[j].Def != null && OnRing(c, j, g.Ring, asm))
                     guns++;
             var share = MathF.Min(1, served / guns);
+            var ready = ReadyUnits(c, g.Ring, asm) * ConstructAmmo.RoundsPerUnit;
+            if (served <= 0 && ready <= 0)
+                continue;
+            var rd = c.Parts[g.Ring].D;
+            var across = MathF.Max(rd.BoundsMax.X - rd.BoundsMin.X, rd.BoundsMax.Z - rd.BoundsMin.Z);
+            var hoist = ShipWorks.Current.ReadyHoist * across * (1 + share * (ShipWorks.Current.ReadyLoader - 1)) / guns; // (rounds/s for each gun)
             for (var j = k; j < c.GunCount; j++)
             {
                 ref var o = ref c.Guns[j];
-                if (!o.RingFed || o.Def == null || o.Ring != g.Ring && ConstructWorks.AsmOfPiece(c, o.Ring) != asm)
+                if (!o.RingFed || o.Def == null || !OnRing(c, j, g.Ring, asm))
                     continue;
-                o.Loaded = share;
+                o.Loaded = share > 0 ? share : -1; // (-1: done, with no loader: a ready magazine alone)
+                if (ready > 0)
+                {
+                    o.Ready = true;
+                    o.Mag = (ushort)Math.Clamp(ready / guns, 1, 60000);
+                    var fires = Math.Max(1, (int)o.PerShot) * World.TickRate / (float)Math.Max(1, (int)o.Interval); // (rounds/s it fires)
+                    o.ReloadTicks = hoist >= fires ? (ushort)1 : (ushort)Math.Clamp((int)MathF.Round(o.Mag / hoist * World.TickRate), 1, 60000);
+                    continue;
+                }
                 var by = o.Mag <= 6 ? 1 - share * (1 - ShipWorks.Current.LoaderReload) : 1 - share; // (a belt: no pause at full)
                 o.ReloadTicks = (ushort)Math.Max(1, (int)MathF.Round(o.ReloadTicks * by));
             }
         }
+    }
+
+    private static bool OnRing(Construct c, int gun, int ring, int asm) => c.Guns[gun].Ring == ring || asm >= 0 && ConstructWorks.AsmOfPiece(c, c.Guns[gun].Ring) == asm;
+
+    /// <summary>A fed ring's ready magazine (units of bulk ammo): the Ammo Containers bolted to the ring or to a works piece of its assembly.</summary>
+    public static int ReadyUnits(Construct c, int ring, int asm)
+    {
+        if (ring < 0)
+            return 0;
+        using var scratch = Scratch.Begin();
+        Span<bool> counted = scratch.Take<bool>(c.PartCount);
+        counted.Clear();
+        var units = 0;
+        for (var l = 0; l < c.LinkCount; l++)
+        {
+            int a = c.Links[l].A, b = c.Links[l].B;
+            for (var side = 0; side < 2; side++, (a, b) = (b, a))
+                if (!counted[a] && c.Parts[a].D.AmmoStore && c.Parts[a].Working && (b == ring || asm >= 0 && ConstructWorks.AsmOfPiece(c, b) == asm))
+                {
+                    counted[a] = true; // (once, however many of the ring's pieces it is bolted to)
+                    units += ConstructStorage.Capacity(c, a);
+                }
+        }
+        return units;
     }
 
     private static int GunNeighbour(Construct c, int part, int k)
@@ -1053,7 +1093,8 @@ public static class ConstructWeapons
             var per = Math.Max((ushort)1, g.PerShot);
             if (!g.NoAmmo && p.Rounds < per && p.Reload == 0 && BoxRounds(c, k, world) > 0)
             {
-                p.Reload = g.ReloadTicks;
+                p.Reload = g.Ready && !p.ReadyLoaded ? (ushort)1 : g.ReloadTicks; // (a ready magazine is full as built: its first load is at once, whatever the type)
+                p.ReadyLoaded |= g.Ready;
                 world.NoteAmmo(c, g.Part);
             }
             if ((g.Effects & GunEffect.Harpoon) != 0 && ConstructHarpoon.LineOut(world, c, ref g, trigger))
