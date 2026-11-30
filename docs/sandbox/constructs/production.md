@@ -3059,4 +3059,9 @@ the planner would give it is a priority inversion. `--station-check SITE --build
 Zero Day Works II and the frigate (2026-11-30, `--dies`, 1800 s): 112/364 fitted at the end, and 3 to 20 machines inverted at every
 look, all run long. Ovens baked Torpedo Bays, decks and walls (rank 2-4) while the planner wanted Lift Jets and keels (rank 0-1);
 Extruders ran rank 2-4 pieces while rank 0-1 pieces waited; presses pressed a Server Rack or Buttons (rank 5) while leg pod parts
-(rank 1) waited. That is the need-rank cause of the stalls, and step 3 (the planner releases the orders) is aimed at it.
+(rank 1) waited. Of the inversions (a node left out when what it goes into is asked or made already), about 60% were jobs nobody had
+asked for yet, 25% queued on another machine, 7% queued behind the machine's head, the rest made or asked at a station only. So
+re-sorting the machines' queues would mend little: the asking is out of order. Asking the station's batches in its rank order
+(`StationJob.RankOrder`) instead of the blueprint's was tried and dropped: it stalled at 83/364 from 1,260 s, waiting on the Lower Deck
+Aft queued at an oven (112/364 at 1,800 s without it). Step 3 (the planner releases each order only with its inputs and a machine
+booked) has to take the asking whole, not one rule of it.
