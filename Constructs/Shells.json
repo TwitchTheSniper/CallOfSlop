@@ -17,7 +17,7 @@
   // worn (the tool wheel, the number keys and the gun are refused; leaving the shell gives the body's tools back), and with "view":
   // true its wearer sees the module's own model in first person in place of that tool's (the drill arm reaching forward; the
   // rig's own boxes, ShellKitNodes.cs). tool: an arm that IS a tool (its "tool"; "view" too), held forward along the look like the drill
-  // arm and drawn from its part's model; a shell with tool arms uses only their tools (the tool wheel offers each). leg: a leg.
+  // arm and drawn from its part's model; a shell with tool arms uses only their tools (the tool wheel offers each), unless a Hand is on its other arm: then it keeps every tool, the arms' too (a drill arm still forces its drill). leg: a leg.
   // How a worn shell shows each module (ShellModuleNodes.cs): the module's part model on the rig. A leg says its part's "joints" (heights in
   // the part's metres, hip, knee and ankle; a sprung leg adds its hock between knee and ankle) and, with a hock, "hock": [up, back],
   // where its hock stands above and behind the ankle in a person's metres: the rig then walks it digitigrade (LegAnimator.Hock).

@@ -99,7 +99,8 @@ barrels and a dome, Plated Head a helm with a slit visor; Power Pack a case with
 **Tool arms** (`"kind": "tool"`, a `"tool"` and a `"part"`): the Welder Arm (attach tool), Cutter Arm (remover), Grip Arm
 (physics gun) and Sprayer Arm (paint). A gantry fits them in either arm slot. Defaults taken: a shell with any tool module
 (these, or the drill arm) holds only those modules' tools (the tool wheel and number keys refuse the rest, as for the Mining
-Shell's drill; with two tool arms either is picked); the arm is its tool's look in third person (no held tool beside it) and
+Shell's drill; with two tool arms either is picked), unless the other arm is a Hand: then every tool stays, the tool arm's own
+included (Karl, 2026-11-30; a drill arm still forces its drill, `ShellFrame.Allows`); the arm is its tool's look in third person (no held tool beside it) and
 in first person (its forearm, aimed at the crosshair, on the right whichever side it is fitted); the immediate-mode body
 (`PlayerRender.DrawImmediate`, off by default) draws the person as before.
 
