@@ -117,3 +117,57 @@ lamp a metre from a wall burnt it white at the long range).
 
 Cost: about ten rays a second and a few dozen uniforms a frame on the CPU, no allocations per frame; on the GPU one
 small instanced draw (10,000 thin quads at High) and one full-screen triangle where the sky shows.
+
+## Tropical rain (2026-11-30)
+
+Weather at ground level for a hot, wet planetoid (Tangle, Caledon's jungle moon): a map's `rain` section
+(Maps/README.md, "Rain"; `RainSettings`). Storm cells grow out of the day's heat, drift on the trade wind, rain
+themselves out and die; wet spells bring steadier rain; ground mist forms at dawn and after a downpour; the humid air
+hazes the distance; thunderstorms flash and their thunder comes the right time later. The physics is ported from the
+planet engine (github.com/mtdsvvzbff-stack/Game-Engine, `src/Planet.Weather`): its moist convection (`Convection.cs`:
+a parcel lifted through a sounding for CAPE, CIN and the cloud base, Kain-Fritsch trigger) and its lightning
+(`Lightning.cs`: Price and Rind's ground share, the stepped leader with branches, return strokes and continuing
+current, the flash's light on the ground). Its global circulation, storm grid and cloud renderer are built for an
+Earth-sized planet and a ray-marched cloud pass, so they stay there; a 16 km moon needs a few dozen cells, not a grid.
+
+**The same for everyone, with nothing sent.** Every cell, flash and gust is a function of the seed, the space clock
+(`SpaceSession.Now`, which the host owns and every client follows) and the place. Each of a planetoid's cell slots
+(one per 300 km2 of ground at `showers` 1; Tangle has 11) lives a cell's life over and over (`life` minutes, from the
+seed), born each time at a new point from a hash of the seed, the slot and that life's number, and carried round the
+planet's axis (Y: latitude 90 is +Y) by the trade wind. A late joiner sees the storm already overhead; a time warp
+just runs the weather faster. Nothing is on the wire, no protocol change, and the simulation never sees it.
+
+- `Source/Weather/RainStorm.cs`: the state at the camera (rain, cover, gloom, mist, visibility, wind, the flashes) and
+  the pure functions under it: `CellsAt`, `RainAt`, `SpellAt`, `AirAt`, `HeatAt`. A cell's strength is its potential
+  (from its hash) times its life's swell and fade times how ripe the air under it is: `AirAt` lifts a parcel from the
+  ground the sun heated (the sun's direction 2.5 hours ago from the bubble, so the afternoon is the stormy part; only
+  the local hour counts, and near the poles the heat settles to a steady middle, since the jungle is hot pole to pole)
+  through a tropical sounding, tabled over 33 steps of heat. At dawn the cool ground holds a lid of CIN (ripe 0.12:
+  the odd shower); by mid-afternoon CAPE is 4-5 kJ/kg (ripe 1). Strong cells in ripe air at their height are
+  thunderstorms, up to 6 flashes a minute, drawn per cell in 1.5 s slots from a hash. Mist is worked out from the rain
+  10, 25 and 50 minutes ago at the camera (no state, once a second) and the dawn.
+- `Source/Weather/LightningBolt.cs`: the port of the planet engine's flash light and ground channel, laid on the
+  planetoid's curve and drawn only below the cloud base.
+- `Source/Weather/Convection.cs`: the port of its moist convection.
+- `Source/Render/RainRenderer.cs`: the rain (the snow's trick: instanced streaks from a hash, no buffer, 4,000 / 8,000
+  / 14,000 at the Particles setting), the storm's grey over the sky, and the bolts (one instanced draw from a buffer
+  refilled only when a flash is built, added, depth-tested).
+- `Source/App/Program.Rain.cs`: the frame's glue: the fog (`RainStorm.Fog`), the light (`RainStorm.Light`: the sun
+  dimmed and spread, a flash's light on top), the volumetric fog's density and height (`VolumeFog.Weather`: mist
+  thickens and lowers it, so it lies in the valleys; Tangle's fog is in Constructs/Air.json), the sky's cloud cover
+  (`SkyRenderer.WeatherCover`), lamps in the gloom, and the sound.
+- `Source/Audio/Audio.Rain.cs`, `SynthRain.cs`: a 10 s rain loop (dull under a roof) and three thunder claps (near,
+  mid, far), made off the main thread, on the mixer's Weather row.
+
+Cost: the cells and the rain at the camera take about 15 microseconds a frame (`--rain-sim` prints it), the past rain
+for the mist three times that once a second; on the GPU one instanced draw of thin streaks, one of a bolt's segments
+while one shows, and a full-screen triangle over the sky. No allocations a frame.
+
+**Trying it.** `CallOfSlop --rain-sim [MAP] [--hours H] [--every MIN] [--from H] [--at X,Y,Z]` prints the weather at
+the spawn (or a point) over the space clock: the sun, the heat, the air (temperature, humidity, CAPE, cloud base), the
+cells and storms, the rain, the cover and the outflow, then how much of the time it rains, the rain a day and the
+flashes an hour. Tangle's spawn is at its north pole (steady weather, rain about 22% of the time, 23 mm a day); the
+equator (`--at 16036,0,0`) has dry mornings and stormy afternoons. In a window run the verb `rain 0.9` forces a storm
+that strong over the camera and prints what the weather is doing; `rain off` gives it back to the clock.
+
+Not yet: puddles and wet ground, splashes, drips under the canopy, rain on a ship's windows, wind pushing things.

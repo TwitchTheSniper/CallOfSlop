@@ -557,6 +557,7 @@ WORLDS = [
         "skybox": {"preset": "overcast", "zenith": "#7f9a94", "horizon": "#d2dac4", "ground": "#3a4a2c",
                    "sun": {"color": "#fff0c8", "intensity": 1.0}, "clouds": {"coverage": 0.65, "density": 0.7, "altitude": 900, "speed": 8},
                    "haze": {"color": "#c4ceb4", "strength": 0.9}, "ambient": 0.95},
+        "rain": {"seed": 11},  # tropical showers, thunderstorms and ground mist (Maps/README.md "Rain", docs/weather/WEATHER.md "Tropical rain")
         "features": [
             noise(70, 1500, 6, 91),
             noise(55, 700, 5, 92, ridged=True),  # broken hill country everywhere
@@ -698,6 +699,8 @@ def build(w):
         "halfX": half, "halfZ": half, "maxPlayers": 8, "skybox": w["skybox"]}
     if "storm" in w:
         head["storm"] = w["storm"]
+    if "rain" in w:
+        head["rain"] = w["rain"]
     return {
         **head, "planetoid": planetoid, **({"city": {"lat": 90, "lon": 0, "height": h, **w["city"]}} if "city" in w else {}),
         "sandbox": {"resources": {"mix": w["ore"]}, **({"wilds": w["wilds"]} if "wilds" in w else {})},  # each world's own ground (WORLDS.md "Ore"); its wild zombies (GameSandboxWilds.cs)

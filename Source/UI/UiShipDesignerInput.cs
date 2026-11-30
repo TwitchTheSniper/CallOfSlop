@@ -204,10 +204,11 @@ public sealed partial class Ui
 
         // The mouse in the yard (not over a button, the file dialog or a panel).
         var inYard = mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y && !_sdFileOpen;
-        var free = inYard && !ImGui.IsAnyItemHovered() && !ImGui.IsAnyItemActive();
+        var free = inYard && !ImGui.IsAnyItemHovered() && !ImGui.IsAnyItemActive() && !_sdMenuShown;
         GizmoFrame(mouse, free);
         HandlesHover(mouse, free && _gizmoHover < 0 && _gizmoAxis < 0);
         var wheel = SdWheelFrame(io, mouse); // (the quick wheel holds the mouse while open)
+        MenuMouse(mouse, free && !wheel && _drag == null && _paletteDrag == null && _gizmoAxis < 0); // (a right click with no drag: UiShipDesignerMenu.cs)
         if (Plan)
             PlanMouse(io, mouse, free && !wheel);
         else if (free && _gizmoAxis < 0 && !wheel)
@@ -1184,7 +1185,9 @@ public sealed partial class Ui
     /// <summary>Esc: stops mounting, else drops the pick, else closes the designer.</summary>
     public void ShipDesignerEscape()
     {
-        if (_sdStartOpen)
+        if (_sdMenuShown)
+            _sdMenuClose = true; // (the right-click menu shuts, nothing more)
+        else if (_sdStartOpen)
             _sdStartClose = true; // (the "New from..." grid is open: Esc shuts it, nothing more: UiShipDesigner.cs)
         else if (_sdFileOpen)
             _sdFileOpen = false;
@@ -1238,25 +1241,7 @@ public sealed partial class Ui
                 Take(_sd!.Redo());
         }
         else if (ctrl && _selKind != "cut" && (P(ImGuiKey.C) || P(ImGuiKey.X)))
-        {
-            if (_selKind == null)
-                return;
-            var cut = P(ImGuiKey.X);
-            _clip = (_selKind, _selId, false);
-            if (cut)
-            {
-                if (_selKind == "piece")
-                    Cmd(new JsonObject { ["op"] = "delPiece", ["id"] = _selId });
-                else if (_selKind == "room")
-                    Cmd(new JsonObject { ["op"] = "delRoom", ["id"] = _selId });
-                else if (_selKind == "hull")
-                    Cmd(new JsonObject { ["op"] = "delHull", ["hull"] = _selId });
-                _clip = (_selKind, _selId, true);
-                Select(null, 0);
-            }
-            else
-                Toast("Copied. Ctrl+V pastes a copy beside it.", true);
-        }
+            ClipSel(P(ImGuiKey.X));
         else if (ctrl && P(ImGuiKey.V))
             Paste();
         else if (ctrl && P(ImGuiKey.D) && _selKind is not (null or "cut"))
@@ -1286,6 +1271,36 @@ public sealed partial class Ui
             if (op != null && Str(Cmd(op), "error").Length == 0)
                 Select(null, 0);
         }
+    }
+
+    /// <summary>Ctrl+C or Ctrl+X (and the right-click menu's Copy and Cut) on the pick.</summary>
+    private void ClipSel(bool cut)
+    {
+        if (_selKind == null)
+            return;
+        _clip = (_selKind, _selId, false);
+        if (cut)
+        {
+            var del = _selKind switch
+            {
+                "piece" => new JsonObject { ["op"] = "delPiece", ["id"] = _selId },
+                "room" => new JsonObject { ["op"] = "delRoom", ["id"] = _selId },
+                "hull" => new JsonObject { ["op"] = "delHull", ["hull"] = _selId },
+                _ => null,
+            };
+            var err = del == null ? "" : Str(Cmd(del), "error");
+            if (del == null || err.Length > 0)
+            {
+                // Nothing was taken out (the last body, or a kind cut doesn't take): a copy, so a paste never undoes another edit.
+                if (err.Length > 0)
+                    Toast(err);
+                return;
+            }
+            _clip = (_selKind, _selId, true);
+            Select(null, 0);
+        }
+        else
+            Toast("Copied. Ctrl+V pastes a copy beside it.", true);
     }
 
     private readonly List<string> _tipLines = [];

@@ -407,7 +407,7 @@ public sealed partial class Ui
             if (b.Length < 6)
                 continue;
             double l0 = Stacked ? b[2] : b[4], l1 = Stacked ? b[3] : b[5];
-            if (p.X < b[0] || p.X > b[1] || l < l0 || l > l1)
+            if ((p.X < b[0] || p.X > b[1] || l < l0 || l > l1) && !(_sd?.OnExt(I(r, "id"), p.X, l) ?? false)) // (or on an extension's floor)
                 continue;
             var a = (b[1] - b[0]) * (l1 - l0);
             if (a < area)

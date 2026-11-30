@@ -34,6 +34,9 @@ public static unsafe class VolumeFog
     /// <summary>The setting (Video: Volumetric fog); <see cref="ForcedOff"/>: --no-volume-fog.</summary>
     public static bool On = true, ForcedOff;
 
+    /// <summary>The weather's scale on the planet's fog this frame (density, height): ground mist and rain (<see cref="RainStorm.FogScale"/>), 1 and 1 otherwise.</summary>
+    public static (float Density, float Height) Weather = (1f, 1f);
+
     /// <summary>True when the last frame drew fog (F9, checks).</summary>
     public static bool LastDrawn { get; private set; }
 
@@ -229,7 +232,7 @@ public static unsafe class VolumeFog
         Native.glUniform3f(_lOrigin, origin.X, origin.Y, origin.Z);
         Native.glUniform3f(_lEye, eyeRel.X, eyeRel.Y, eyeRel.Z);
         Native.glUniform4f(_lPlanet, centre.X, centre.Y, centre.Z, pl.Ground);
-        Native.glUniform4f(_lA, air.FogDensity, air.FogHeight, MaxDistance, (float)(now % 100000.0));
+        Native.glUniform4f(_lA, air.FogDensity * Weather.Density, air.FogHeight * Weather.Height, MaxDistance, (float)(now % 100000.0));
         Native.glUniform4f(_lB, air.FogTint.X, air.FogTint.Y, air.FogTint.Z, 0.55f);
         Native.glUniform4f(_lC, LampGain, SunGain, AmbientGain, 0f);
         Native.glActiveTexture(GL_TEXTURE0 + UnitDepth);

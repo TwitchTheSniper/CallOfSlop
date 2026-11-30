@@ -55,6 +55,14 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
   that axis, the far side kept) and two arrows on its top (move it across or along). Where they sit (`ForRoom`, the page's
   `Api.Handles`) and what a drag does (`Drag`, the `dragRoom` op, from the room as it was grabbed) are shared; the page draws them
   in `index.html`, the game in `UI/UiShipDesignerHandles.cs`. A run-on end has no handle. Another view of the rooms takes the same.
+  Each extension (Karl, 2026-11-30: reshape a room into an L or a T, kept as its own part to change later) has a block on its far
+  face (its depth, an up one's rise) and one at each end of a wall one's base (that end slides along the wall, the other stays):
+  kinds `ext:I:out|a|b`, carrying the extension as grabbed; `dragRoom` turns them into `setExt` (`DragExt`). A wall extension's
+  floor counts in its room's area (`RoomExt.FloorArea`, so in bunks and hold volume) and `RoomAt` finds its room on it.
+- A box room under a narrowing hull (Karl, 2026-11-30): over a floor inside the skin, its shell's wall and ceiling cells outside the
+  skin are kept and bent onto it by the clip (`RoomShell`'s `UnderSkin`), so its ceiling follows the hull's sloped upper sides down
+  to its walls instead of stopping short with the bare skin above. So a box room (and a wall extension) fails the skin check at its
+  floor only; one out to the hull is checked at floor and ceiling as before.
 - `DesignTemplates`: the New Horizon start (the Zero Day frigate's hull: its ten stations, two decks and a room plan in its rooms' widths), section shapes and
   bodies to add. Shapes are starts only: no ship kit, every point is the player's.
 - `DesignHulls` (Karl, 2026-11-29): 20 blank hulls in "New from...", after the New Horizon and the plain blank hull: bodies and decks,
@@ -118,6 +126,19 @@ beside Interior (which keeps its 3D view), in the page and in the game's editor 
   (the Connectors tab's, folded into Plan on 2026-11-29: Plan is the one place for them), then its own settings with its walls and interior (Room view's). Placed doors are drawn and dragged along their wall; Ladder and
   Lift on the left place one on the deck. A check's room or interior piece clicked in the checks list keeps the Plan tab.
 - **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME`, `deck N` and `cutaway [YAW PITCH|off]` change tab, deck and view.
+
+## The right-click menu (Karl, 2026-11-30)
+
+A right click with no drag (under 5 px of travel) picks what is under the pointer and opens the actions that fit it; a right drag
+still pans, in the 3D tabs and in Plan. What it is on follows the tab, as a left click picks: Hull picks connections, wraparound
+windows and bodies; Pieces picks pieces, else the body; Interior and Plan pick doors, ladders and lifts, pieces and passages over the
+rooms round them, then rooms, else empty deck. The list comes from one place, `DesignMenu.Json` (`DesignSession.Menu`, the page's
+`api.Menu`), so the game (`UI/UiShipDesignerMenu.cs`, an ImGui popup) and the page (`ctxOpen` in `index.html`) offer the same:
+copy, cut, paste, duplicate; a piece's turns, mirror, pair, centre and room link; a room's Room view, out to the hull, a door, hull or
+interior window at the point clicked, ladders and lifts up or down; a body's settings, mirrored pair and wraparound window; delete;
+and the Checks' own Fix commands for that thing (Fix all on empty space, which also has Paste, Undo, Redo, Add a room here and Frame).
+An entry is an editor command (`op`, one undo step, with `after`/`select` for what is picked next) or an editor-side `act` (the
+clipboard, undo, Room view, picking a room, placing a door or a riser), which each editor drops when it can't do it now.
 
 ## The Ship Designer Console (Sean, 2026-11-28)
 

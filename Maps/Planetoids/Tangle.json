@@ -28,6 +28,9 @@
     },
     "ambient": 0.95
   },
+  "rain": {
+    "seed": 11
+  },
   "planetoid": {
     "radius": 16000,
     "cell": 2,

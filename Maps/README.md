@@ -1344,6 +1344,35 @@ high above the ground. Looks and sound only, worked out on each PC: not part of 
 | `ceiling` | 700 | Metres above the ground where it is gone (it thins from half of that), so a ship climbing out leaves it. |
 | `dusk` | 0 | How dark it is under the storm, 0 to 1: a polar dusk, the sun all but gone and the light left blue, so lamps carry the colour. Out in it, lamps on builds are lit from 60 m (not 16), reach 10 m (not 4.5) and turn sodium orange; indoors they are as ever. Glacier has 0.85. |
 
+## Rain
+
+A `rain` section gives a hot, wet planetoid its weather at ground level (docs/weather/WEATHER.md, "Tropical rain"):
+showers and thunderstorms that grow out of the afternoon's heat and drift on the trade wind, wet spells of steadier
+rain, ground mist at dawn and after a downpour, a humid haze, lightning and thunder. It comes from the seed and the
+space clock, so every player sees the same storm at the same moment with nothing sent. Looks and sound only: not part
+of the map's fingerprint. Tangle has it.
+
+```
+"rain": { "seed": 11 },
+```
+
+`true` gives the defaults. Keys (all optional):
+
+| Key | Default | What it does |
+|---|---|---|
+| `seed` | 1 | Which storms: the same seed gives the same weather at the same space time. |
+| `showers` | 1 | How showery, 0 to 3: storm cells at once (1 is one per 300 km2 of ground). |
+| `peak` | 70 | Rain under the heart of the strongest storm, mm an hour (5 to 200). |
+| `thunder` | 0.6 | How readily strong showers become thunderstorms, 0 to 1. |
+| `life` | 55 | A storm cell's life, minutes (15 to 240). |
+| `wind` | 4 | The trade wind the storms drift on, m/s (0 to 25). |
+| `mist` | 1 | How much ground mist at dawn and after rain, 0 to 1. |
+| `haze` | 0.6 | How thick the humid haze is, 0 to 1. |
+| `spells` | 0.15 | How much of the time a wet spell of steady rain sets in, 0 to 1. |
+| `color` | [0.56, 0.6, 0.6] | The rain's grey in full daylight. |
+
+Check a section without starting the game: `CallOfSlop --rain-sim Tangle --hours 48` prints the weather at the spawn.
+
 ## Testing a map
 
 Every shipped map is checked by the game's self-test ("Map contract", `Source/App/SelfTestMapContract.cs`), and
