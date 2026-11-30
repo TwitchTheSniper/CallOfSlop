@@ -174,14 +174,12 @@ public sealed partial class Game
     /// <summary>The machine part's open pocket, or a new one (null: the world can't take its bodies).</summary>
     private ServicePocket? ServicePocketOf(Construct c, int part, ServiceMachine m)
     {
-        var index = 0;
         foreach (var k in _svPockets)
-        {
             if (k.Machine == c.Id && k.Part == part)
                 return k;
-            if (k.Machine == c.Id)
-                index = Math.Max(index, k.Index + 1);
-        }
+        var index = 0; // (the first place no open pocket has: two machines side by side, on two bodies, get two places)
+        while (_svPockets.Exists(k => k.Index == index))
+            index++;
         if (_svPockets.Count >= MaxPockets)
             return null;
         if (ConstructParts.Find(m.Level.Part) is not { } levelDef || ConstructParts.Find(m.Level.SlotPart) is not { } slotDef)
@@ -219,7 +217,7 @@ public sealed partial class Game
     /// <summary>A slot's part shows its Tune: clean pale at 100, grimy brown at 0.</summary>
     private void ServicePaint(ServicePocket k, int slot, Construct machine)
     {
-        if (k.Slots[slot] is not { } sb || k.Part >= machine.PartCount)
+        if (k.Slots[slot] is not { } sb || k.Part < 0 || k.Part >= machine.PartCount)
             return;
         var t = ServiceTable.TuneAt(machine.Parts[k.Part], machine.DefOf(k.Part), slot) / 100f;
         var clean = new Vector3(0.9f, 0.886f, 0.84f);
@@ -231,9 +229,13 @@ public sealed partial class Game
 
     // ---- Tasks ------------------------------------------------------------------------------------------------------------
 
+    /// <summary>The pocket's machine body when its part is still where it was (an index may move between the pockets' looks).</summary>
+    private Construct? ServiceMachineNow(ServicePocket k) =>
+        Constructs.Get(k.Machine) is { } c && k.Part >= 0 && k.Part < c.PartCount && c.Parts[k.Part].Pos == k.PartPos && c.DefOf(k.Part).Name == k.M.Part ? c : null;
+
     private string? ServiceTaskStart(Player p, Vector3 eye, ServicePocket k, int slot)
     {
-        if (Constructs.Get(k.Machine) is not { } c || k.Part >= c.PartCount)
+        if (ServiceMachineNow(k) is not { } c)
             return "the machine has gone";
         var sb = k.Slots[slot]!;
         if (Vector3.Distance(eye, ConstructRender.PartCentre(sb, 0)) > ConstructBuild.UseReach * 0.25f)
@@ -261,7 +263,7 @@ public sealed partial class Game
         var kind = t.Kind;
         var slot = t.Slot;
         t = default;
-        if (Constructs.Get(k.Machine) is not { } c || k.Part >= c.PartCount || slot >= k.Slots.Length || k.Slots[slot] is not { } sb)
+        if (ServiceMachineNow(k) is not { } c || slot >= k.Slots.Length || k.Slots[slot] is not { } sb)
             return;
         if (Vector3.Distance(p.Eye, ConstructRender.PartCentre(sb, 0)) > ConstructBuild.UseReach * 0.25f + 0.3f)
         {
@@ -330,6 +332,9 @@ public sealed partial class Game
     {
         if (!Constructs.Bodies.Contains(k.Level))
             return "the service level went";
+        foreach (var sb in k.Slots)
+            if (sb != null && !Constructs.Bodies.Contains(sb))
+                return "the service level went"; // (a slot's part taken out of it: the level closes, so no free spares come of it)
         if (Constructs.Get(k.Machine) is not { } c)
             return "the machine has gone";
         if (k.Part >= c.PartCount || c.DefOf(k.Part).Name != k.M.Part || c.Parts[k.Part].Pos != k.PartPos)
@@ -402,9 +407,9 @@ public sealed partial class Game
         _svIn[p.Id] = null;
         _svTask[p.Id] = default;
         k.Inside--;
-        var c = Constructs.Get(k.Machine);
+        var c = ServiceMachineNow(k);
         var outside = k.HatchW;
-        if (c != null && k.Part >= 0 && k.Part < c.PartCount && c.DefOf(k.Part).Name == k.M.Part)
+        if (c != null)
             ServiceHatch(c, k.Part, k.M, out _, out outside);
         p.Teleport(outside);
         if (c != null && !c.Anchored)
@@ -448,6 +453,7 @@ public sealed partial class Game
             var whole = (int)c.ServiceGrime;
             c.ServiceGrime -= whole;
             ServiceTable.Grime(ref c.Parts[i], d, m, whole);
+            Constructs.StructureDirty.Add(c.Id); // (a setting changed: peers hear it)
             foreach (var k in _svPockets)
                 if (k.Machine == c.Id && k.Part == i)
                     for (var s = 0; s < k.Slots.Length; s++)

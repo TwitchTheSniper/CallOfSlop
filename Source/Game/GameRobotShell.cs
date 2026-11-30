@@ -319,7 +319,7 @@ public sealed partial class Game
                 continue;
             }
             var range = chair.Parts[seat].D.ShellRange;
-            if (Vector3.DistanceSquared(p.Position, chair.WorldCom) > range * range)
+            if (Vector3.DistanceSquared(ServiceSaveSpot(p), chair.WorldCom) > range * range) // (in a service level: where its machine's hatch is, GameService.cs)
                 ShellReturn(p, lost: false, $"The link dropped: the shell went more than {range / 1000:0.#} km from the chair.");
             else if (seat != p.ShellSeat)
             {
