@@ -267,7 +267,7 @@ public static class DesignHangar
             return (p.W / 2 / p.Size, p.L / 2 / p.Size, false);
         if (DesignWindowPieces.Is(p))
         {
-            var (hx, hz) = DesignWindowPieces.Half(p); // (a window's own width and height: the box round its shape)
+            var (hx, hz) = DesignWindowPieces.Extent(p); // (the box round its glass as shaped)
             return (hx, hz, false);
         }
         return null;

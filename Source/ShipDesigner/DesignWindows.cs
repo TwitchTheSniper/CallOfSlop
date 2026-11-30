@@ -73,13 +73,12 @@ public static partial class DesignScene
     }
 
     /// <summary>
-    /// A Window piece's glass's four corners (its own half sides, <see cref="DesignWindowPieces.Half"/>, unless given: the box round a shaped
-    /// one), round the ring (-x -z, +x -z, +x +z, -x +z), <paramref name="y"/> along its frame's +Y (out of the skin) in its frame's units, and its way in (-Y).
+    /// A Window piece's glass's four corners (the box round its glass as shaped, <see cref="DesignWindowPieces.Extent"/>, unless given), round the ring (-x -z, +x -z, +x +z, -x +z), <paramref name="y"/> along its frame's +Y (out of the skin) in its frame's units, and its way in (-Y).
     /// </summary>
     private static (List<double[]> C, double[] In) PieceGlass(HullBody h, Piece p, PieceKind kind, double y = 0, double hx = -1, double hz = -1)
     {
         if (hx < 0)
-            (hx, hz) = DesignWindowPieces.Half(p);
+            (hx, hz) = DesignWindowPieces.Extent(p);
         var w = Where(h, p);
         var across = kind.Footprint is not null ? p.Hole : 1;
         var corners = new List<double[]>();
@@ -193,7 +192,7 @@ public static partial class DesignScene
             return LayWindow(d, GroupLay(d, g, p), m);
         var w = Where(h, p);
         var across = kind.Footprint is not null ? p.Hole : 1;
-        var (gx, gz) = DesignWindowPieces.Half(p);
+        var (gx, gz) = DesignWindowPieces.Extent(p); // (the box round its glass as shaped: a Round one's circle, not its width and height)
         var (skin, inward) = PieceGlass(h, p, kind);
         var lay = new WindowLay
         {
