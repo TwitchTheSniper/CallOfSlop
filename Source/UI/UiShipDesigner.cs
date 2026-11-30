@@ -318,7 +318,7 @@ public sealed partial class Ui
     private JsonElement ViewCmd(bool fit = false)
     {
         var rv = _roomView is { } v ? new JsonObject { ["room"] = v.Room, ["connected"] = v.Connected } : null;
-        var a = Take(_sd!.Apply(new JsonObject { ["op"] = "view", ["roomView"] = rv, ["plan"] = Plan ? JsonValue.Create(_sdDeck) : null }.ToJsonString()));
+        var a = Take(_sd!.Apply(new JsonObject { ["op"] = "view", ["roomView"] = rv, ["plan"] = Plan ? JsonValue.Create(_sdDeck) : null, ["service"] = _planService }.ToJsonString()));
         if (fit)
             FrameRoom();
         return a;
