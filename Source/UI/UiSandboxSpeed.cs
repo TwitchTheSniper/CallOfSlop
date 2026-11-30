@@ -25,8 +25,10 @@ public sealed partial class Ui
     {
         ImGui.SetNextWindowPos(pos, ImGuiCond.Always);
         ImGui.SetNextWindowSize(new float2(SbSpeedWidth, MathF.Min(h, 230 * _scale)), ImGuiCond.Always);
-        ImGui.SetNextWindowBgAlpha(0.94f);
-        if (ImGui.Begin("Speed###sbspeed"u8, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize))
+        ImGui.PushFont(FontHead, 20);
+        var shown = ImGui.Begin("Speed###sbspeed"u8, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize);
+        ImGui.PopFont();
+        if (shown)
         {
             ImGui.TextColored(Dim, "Game speed"u8);
             var allowed = game.TimeScaleAllowed;

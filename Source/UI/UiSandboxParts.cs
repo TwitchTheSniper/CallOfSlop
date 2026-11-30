@@ -550,10 +550,12 @@ public sealed partial class Ui
             SbDrawSpeed(game, new float2(left + w + 8 * _scale, top), h);
         ImGui.SetNextWindowPos(new float2(left, top), ImGuiCond.Always);
         ImGui.SetNextWindowSize(new float2(w, h), ImGuiCond.Always);
-        ImGui.SetNextWindowBgAlpha(0.94f);
         var open = true;
         SbItem? picked = null;
-        if (ImGui.Begin("Inventory###sbparts"u8, ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize))
+        ImGui.PushFont(FontHead, 20); // (the title in the theme's title face; the contents go back to the text face)
+        var shown = ImGui.Begin("Inventory###sbparts"u8, ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize);
+        ImGui.PopFont();
+        if (shown)
         {
             // The tabs.
             if (ImGui.BeginTabBar("##sbtabs"u8))
@@ -933,22 +935,22 @@ public sealed partial class Ui
                 if (sec.Group != lastGroup && (_sbSectionSel < 0 || searching))
                 {
                     // A category's header (with its first section's own under it).
-                    ImGui.PushFont(default, searching ? 22 : 30);
+                    ImGui.PushFont(FontHead, searching ? 26 : 34);
                     ImGuiSafe.TextColored(new float4(0.93f, 0.94f, 0.96f, 1f), grp.Name);
                     ImGui.PopFont();
                 }
                 else if (sec.Group != lastGroup)
                 {
                     // One section picked: its category small above it.
-                    ImGui.PushFont(default, 15);
-                    ImGuiSafe.TextColored(new float4(0.95f, 0.6f, 0.2f, 1f), grp.Name);
+                    ImGui.PushFont(FontHead, 18);
+                    ImGuiSafe.TextColored(ThAmber, grp.Name);
                     ImGui.PopFont();
                 }
                 lastGroup = sec.Group;
                 if (!searching && grp.Sections.Length > 1)
                 {
-                    ImGui.PushFont(default, 19);
-                    ImGuiSafe.TextColored(new float4(0.95f, 0.72f, 0.42f, 1f), sec.Name);
+                    ImGui.PushFont(FontHead, 22);
+                    ImGuiSafe.TextColored(ThDim, sec.Name); // (amber is for what is on: the section stays quiet)
                     ImGui.PopFont();
                 }
                 // The block's tiles, row by row (rows out of view: only their space).
