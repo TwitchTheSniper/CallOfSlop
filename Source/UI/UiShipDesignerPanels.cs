@@ -1043,7 +1043,8 @@ public sealed partial class Ui
     // The turret designs a module socket offers (Sean, 2026-11-30): the player's kept Weapon Designer designs, read again at most every few
     // seconds (never a folder read a frame).
     private static List<WeaponDesign> _keptTurrets = [];
-    private static long _keptTurretsAt = long.MinValue;
+    private static long _keptTurretsAt;
+    private static bool _keptTurretsRead; // (a first-read flag, not a MinValue stamp: TickCount64 - long.MinValue wraps negative, render.md 2026-11-24)
     private const long KeptTurretsMs = 3000;
     private const string NoTurret = "(empty)";
 
@@ -1051,8 +1052,9 @@ public sealed partial class Ui
     private void ModuleSocketControls(JsonElement p, int pid, int size)
     {
         H3("Turret");
-        if (Environment.TickCount64 - _keptTurretsAt > KeptTurretsMs)
+        if (!_keptTurretsRead || Environment.TickCount64 - _keptTurretsAt > KeptTurretsMs)
         {
+            _keptTurretsRead = true;
             _keptTurrets = WeaponDesignStore.List();
             _keptTurretsAt = Environment.TickCount64;
         }

@@ -19,11 +19,6 @@ public static partial class DesignParts
 {
     private const string ModSockFn = "modsock";
 
-    /// <summary>Turret designs' socket depths by their JSON (each found once by building the design loose: WeaponDesignCheck), capped.</summary>
-    private static readonly Dictionary<string, float> TurretDepths = new(StringComparer.Ordinal);
-
-    private const int MaxTurretDepths = 64;
-
     /// <summary>A module socket piece's element: the game's socket part, turned to the skin, its plate's solid ring, and the turret it takes.</summary>
     private static void ModuleSocket(in PieceAt a, PieceWeapons.Mount k)
     {
@@ -62,34 +57,20 @@ public static partial class DesignParts
         (e.StoreAt, e.StoreScale) = (at, 1f);
         e.SocketPart = part;
         (e.Turret, e.TurretJson) = (a.P.Module, a.P.ModuleDesign);
-        e.SocketDepth = SocketDepthOf(a.P.Module, a.P.ModuleDesign, (int)k.Module);
+        e.SocketDepth = SocketDepthOf(a.P.Module, (int)k.Module);
     }
 
-    /// <summary>The depth a module socket's Opening is set to: the turret design's (a shipped one's own, a player's from WeaponDesignCheck), else the shipped turret's of its size.</summary>
-    private static float SocketDepthOf(string name, string json, int d)
+    /// <summary>
+    /// The depth a module socket's Opening is set to: a shipped turret's own, else the shipped turret's of the socket's size. A player's
+    /// design is never built here: element making can run off the game thread (a station's blueprint parse), where a turret build would
+    /// share the game thread's static scratch, and a design's text is the client's. No v1 design reaches deeper than the shipped turret
+    /// of its size (WeaponDesign.MostSegments), and the fit on the host refuses one that would (FitTurrets).
+    /// </summary>
+    private static float SocketDepthOf(string name, int d)
     {
-        var fallback = (float)(WeaponDesign.Shipped.FirstOrDefault(s => s.Design.D == d)?.Depth ?? 1.25);
-        if (name.Length == 0)
-            return fallback;
-        if (json.Length == 0)
-            return WeaponDesign.Shipped.FirstOrDefault(s => s.Design.Name == name) is { } sh ? (float)sh.Depth : fallback;
-        lock (TurretDepths)
-            if (TurretDepths.TryGetValue(json, out var have))
-                return have;
-        var depth = fallback;
-        if (WeaponDesign.FromJson(json, out var why) is { } wd && why == null && wd.D == d)
-        {
-            var r = WeaponDesignCheck.Run(wd);
-            if (r.Refused == null && r.Depth > 0)
-                depth = (float)Math.Min(r.Depth, r.MostDepth);
-        }
-        lock (TurretDepths)
-        {
-            if (TurretDepths.Count >= MaxTurretDepths)
-                TurretDepths.Clear();
-            TurretDepths[json] = depth;
-        }
-        return depth;
+        if (name.Length > 0 && WeaponDesign.Shipped.FirstOrDefault(s => s.Design.Name == name && s.Design.D == d) is { } sh)
+            return (float)sh.Depth;
+        return (float)(WeaponDesign.Shipped.FirstOrDefault(s => s.Design.D == d)?.Depth ?? 1.25);
     }
 
     /// <summary>A module socket's part: its module socket, ports and settings moved into the element's frame (its turn is the part's).</summary>
@@ -166,8 +147,7 @@ public static partial class DesignParts
                 world.Remove(body);
                 continue;
             }
-            c.Rebuild();
-            var s = c.ModSockets[si];
+            var s = c.ModSockets[si]; // (current: the merge rebuilt the ship)
             Console.WriteLine($"[design] \"{made.E.Name}\": fitted the {e.Turret} on {e.Id} (a Round Module Socket {size} m, Opening {s.Depth:0.00} m deep): {bp.Steps.Count} parts, {guns} gun(s), module {s.Module}");
             yield return k;
         }
@@ -187,12 +167,17 @@ public static partial class DesignParts
                 why = $"its design doesn't read: {bad}";
                 return null;
             }
+            if (wd.Refusal() is { } refused)
+            {
+                why = $"its design is refused: {refused}";
+                return null;
+            }
             if (wd.D != size)
             {
                 why = $"it is a {wd.D} m turret, for a {size} m socket";
                 return null;
             }
-            var depth = SocketDepthOf(name, json, size);
+            var depth = SocketDepthOf("", size);
             try
             {
                 return ConstructBuild.ParseBlueprint(wd.Text(depth), $"{wd.Name}.json");
