@@ -610,8 +610,8 @@ public static class ConstructRollOut
             return;
         b.HeldBy = 0;
         // (a lone hull skin, a skin bake's kit, stays frozen as it landed on the hearth: let go, its curved face tipped it off the hearth
-        // and the oven waited on it for ever, 2026-11-28; the bake hands on a body of its own)
-        var skinOnBed = r.Leg == 3 && r.Oven >= 0 && b.PartCount == 1 && BakeKits.IsSkin(b.DefOf(0));
+        // and the oven waited on it for ever, 2026-11-28; the bake hands on a body of its own. A dressed skin's kit too, 2026-11-30)
+        var skinOnBed = r.Leg == 3 && r.Oven >= 0 && BakeKits.IsSkinKit(b);
         if (skinOnBed)
             (b.Anchored, b.Vel, b.AngVel) = (true, Vector3.Zero, Vector3.Zero); // (held still as a frozen body is: ConstructGrab.FreezeBody)
         else if (!r.WasFrozen || r.Leg == 3 && r.Oven >= 0)

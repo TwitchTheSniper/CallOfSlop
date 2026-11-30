@@ -154,20 +154,24 @@ public sealed partial class Ui
         }
         if (!Plan)
         {
+            // Stats first, beside Frame ship, so a narrow yard never pushes it under the right panel (Sean, 2026-11-30)
+            if (OnButton("Stats##sdv", _vStats))
+                _vStats = !_vStats; // (the ship's numbers in the corner: UiShipDesignerStats.cs)
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.WrappedTooltip("Show or hide the ship's numbers: mass, lift, thrust, crew, air, cargo.", 420 * _scale);
+            ImGui.SameLine();
             Toggle("X-ray hull##sdv", ref _vXray);
             Toggle("Rooms##sdv", ref _vRooms);
             Toggle("Socket links##sdv", ref _vLinks);
             Toggle("Person##sdv", ref _vPerson);
             Toggle("Hull shown##sdv", ref _vHull);
             Toggle("Parts shown##sdv", ref _vParts);
-            if (OnButton("Stats##sdv", _vStats))
-                _vStats = !_vStats; // (the ship's numbers in the corner: UiShipDesignerStats.cs)
-            ImGui.SameLine();
         }
         ImGui.NewLine();
 
         var dl = ImGui.GetWindowDrawList();
-        StatsCard(dl, ImGui.GetCursorScreenPos() + new float2(0, 4 * _scale), max);
+        // (NewLine puts the cursor back at the window's left edge, under the left panel: the card keeps to the yard's own left)
+        StatsCard(dl, new float2(min.X + 10 * _scale, ImGui.GetCursorScreenPos().Y + 4 * _scale), max);
         PlanLabels(dl);
         PinsDraw(dl, _drag != null || _paletteDrag != null || _sdOrbiting || _sdPanning || _planDrag != null || _planPan || _planTurn || SdWheelOpen || _gizmoAxis >= 0 || _sdFileOpen);
         if (_sdTip.Length > 0)
@@ -1114,6 +1118,12 @@ public sealed partial class Ui
             _sdFileOpen = false;
         else if (SdWheelOpen || SdCarrying)
             SdWheelReset();
+        else if (_svcTool.Length > 0)
+        {
+            _svcTool = ""; // (a Service tool armed: Esc puts it down)
+            _svcRiserFrom = null;
+            _sdTip = ModeTip;
+        }
         else if (_doorFrom != 0 || _placingRiser != null)
         {
             _doorFrom = 0;

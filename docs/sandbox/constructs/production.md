@@ -2025,6 +2025,12 @@ screen. Its outputs are **Gaps** (how many gaps the works check found: none unti
 - **The big screen** (panel source `planner`, `PlannerScreen.cs`): tabs Lines, Tree, Gaps, Jobs and Network on its keys (the hidden
   Tab setting, `LinePage`), Up and Down scroll. **The use key** opens the planner's panel (`UiPlanner.cs`, Slate and Amber): the same
   tabs, and Slice (see SHIP-DESIGNER.md "Slicing": slices are kept per works in `Slices/`).
+- **Blueprints tab** (Sean, 2026-11-30: "I would like it if the planner could build things made in blueprint form"): every blueprint the
+  player has ("my blueprints") and every shipped one (kits left out), with a find box and Build. Build sends `CActKind.PlanBlueprint`
+  (protocol 520, `GameSandboxPlanBlueprint.cs`): the console's part, own or shipped, the name and, for an own one, its JSON. The host checks
+  reach and the send rate, parses an own blueprint (`SubBlueprints.ParseFlat`), keeps it in the player's blueprints (" (sent)" when
+  another file has that name) and starts the network's stations biggest bay first (`PlannerStations`), as Send pieces to works does; the
+  notice names the station. The Zero Day Frigate is the planner's test article this way.
 - The rows come from `PlannerConsoleRows` (line states, station jobs, oven states, each line machine's head order), read four times a
   second at most and kept per console and rebuild; it is the one file that switches to the core planner's `PlannerView` once that is on
   main.
@@ -2701,7 +2707,16 @@ Rules learnt on the Zero Day's 70 pieces (all fitted in about 16 minutes of game
 - An oven takes a skin only standing as the station laid it (`BedFits(..., upright: true)`), lands it squared to the tunnel
   (`Landing`, `Squared`) and holds it still on the hearth (`ConstructRollOut.End`): let go, a curved skin tips off the hearth and the oven
   waits for good ("Off the hearth").
-- Dress is not added yet: the pieces are plain skins.
+- **Dressed skins (Sean, 2026-11-30: "the build station never bakes, it has to go through an oven").** Each plain skin in the sent
+  blueprint becomes a dressed baked part, `Baked (#hash)` (`SliceDecks.Dressed`): its design is the skin plus `HullLoft.DressBlueprint`'s
+  parts (style "it", salt by piece, `HullLoft.SectionExtras`), every part at the skin's own pose, carried in `"bakedDesigns"` as the decks
+  are. A piece whose dress fails or passes `MaxBoxes`/`MaxSubparts` stays a plain skin (`[slice] ... goes plain`). The oven takes it as a
+  sub-kit (`BakeKits.IsDressedSkinDesign`: one plain skin and dress names only): the line's station forms the skin and fits the dress,
+  the oven bakes it, the main station fits the baked piece. A dressed skin's sub-kit may go to any oven whose hearth takes it
+  (`SubKit.AnyOven`: no split kit waits on it, and the smallest oven's line may not form that skin), and its kit is held still on the
+  hearth as a lone skin is (`BakeKits.IsSkinKit`: let go, the curved kit tipped off a small oven's hearth, "Overhang", for good).
+  New Horizon on Works II: 70 of 70 skins dressed, 76 of 76 fitted by about 1920 s (the plain skins took about 1000 s: a dressed kit is
+  built at a station first), no REFUSED line.
 
 **Decks (2026-11-28).** Sean: decks are long wide strips across the ship, assembled into a deck as a sub-assembly off the main pads and
 set into the ship; split fore and aft when too big; and the piece size is the player's choice (smaller pieces take longer but fit the
@@ -3115,3 +3130,17 @@ budgets are timed), so a change here is judged on three runs a side.
 
 `--station-check` also gains `--oven-busy` (each oven's seconds baking, waiting for a kit, with no orders, holding a baked part; each
 Building Station's waits; each Extruder's and Press's idle and queued looks) and `--leads` (the stations each maker has a way to).
+
+### Step 4: a planned oven starts a kit whose made parts are in
+
+Planned (step 3's opt-in), an oven's queue is sorted by need as before (`ByNeed`), then `WorksPlanner.ReadyFirst` looks at the first
+`ReadyWindow` (4) orders not yet under way: if the first one's kit still lacks a made part (a catalogue part or a pressed key: a Press's
+or an Assembler's, never an Extruder's or a Former's piece, never dress) on its kit stations' pick pads, the first of the others whose
+made parts are all there goes ahead of it. The skipped kit's parts are still ordered ahead (`AheadKits`), so it is ready in its turn.
+
+Works II and the frigate, planned, 1,800 s: the big ovens' kit stations had stood 900-1,200 s on a Deck Hatch or Docking Hatch kit whose
+Bearings and Turret Rings queued at busy presses, while hull kits of extrusions only waited behind it, and the big ovens baked nothing
+after 15-20 minutes (104 of 364). With the rule: 129, 145, 128.
+
+A Planner Console's watch link joins any machine the planner plans (`PlannerNet.Joins`), not only Line Consoles, stations and ovens:
+a Laser Cutter takes work orders only and is on no console's Run wire. Works II's console links its six cutters straight (63 members).

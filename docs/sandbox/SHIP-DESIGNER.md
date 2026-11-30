@@ -159,6 +159,10 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
   left place one on the deck. A check's room clicked in the checks list opens the Interior tab in its last view, on the room's deck.
 - **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME`, `deck N` and `cutaway [YAW PITCH|off]` change tab, deck and view.
 
+## The Service layer (phase B1, 2026-11-30)
+
+Interior in Plan (Top or Cutaway), Show > Service network: the shell service network's runs, nooks, hatches, risers and flap valves at the cut, its stats, findings and four tools (add a nook, move a riser, toggle a crawlway or a rail). The network is routed from the design (only the player's overrides are saved); since B2 its runs, cables and the Service furnishings (Shell nook, Skirting flap, Tube port, Spares hutch, Service hatch) are drawn in the plan, room view and x-ray, and in game a hit cuts its cables and a player splices them at a hatch; see `SERVICE-NETWORK.md`.
+
 ## Checks in the view (usability step 7, 2026-11-30)
 
 The Checks list stays in the inspector, and the yard shows it too. Each thing a check names (a room, a passage, a riser, a body or a piece) gets a pin over it, amber for "look at" and red for "to fix", but only in the tab that fixes it: rooms, risers, passages and inside pieces in Interior, outside pieces in Exterior, bodies in Hull. A click on a pin picks the thing, as a click on its line does. The game finds a pin's spot from the bounds of what it drew for that thing (`UiShipDesignerPins.cs`, worked out again after each rebuild or change of tab, not each frame), and the page does the same from its meshes; a thing not drawn (another deck in Cutaway) gets no pin. "Pins in the view" under Checks turns them off. Each tab carries a badge with its count of problems, red when one is an error.
@@ -211,7 +215,8 @@ buttons), nothing written to `shipdesign.json`, and Send sends the pieces from t
 shuts or sends. A slice still in an older design file is ignored by the slicer. Production.md "The Planner Console" has the rest.
 
 A design's skin cut into production pieces: plain Hull Sections (`HullLoft.Section.cs`) the works make (sheet, Panel Former, dress,
-Bake Oven) and a Building Station fits back where they sat. Design page with drawings: https://claude.ai/artifact/PhSEGdPJN19KGxzULiiQoG;
+Bake Oven) and a Building Station fits back where they sat (since 2026-11-30 each skin is sent dressed, a baked part a line's station
+builds and an oven bakes: production.md "Skin bakes"). Design page with drawings: https://claude.ai/artifact/PhSEGdPJN19KGxzULiiQoG;
 the three threads' contract: `/mnt/project-files/ship-slicer/CONTRACT.md` (project files). The model is `DesignSlice.cs`:
 
 - Settings in the design file's `"slice"` (written only when not the default, and left out of a spawned ship's hash by `DesignParts.Canon`
