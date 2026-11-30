@@ -89,7 +89,8 @@ public sealed partial class Ui
         // The plate, bottom left where the health bar was.
         var w = 292 * s;
         var h = (64 + rows * 19.5f + 20 + VpGravityH) * s;
-        h = MathF.Max(h, 150 * s);
+        var noclip = NoclipOn && me.Sim.Noclip;
+        h = MathF.Max(h, (noclip ? 184 : 150) * s); // (noclip: room for its icon under the figure's feet)
         var p0 = new float2(pos.X + 20 * s, pos.Y + size.Y - 30 * s - h);
         var p1 = p0 + new float2(w, h);
         _vpTop = p0.Y;
@@ -134,6 +135,9 @@ public sealed partial class Ui
         var sweep = (float)(now * 0.45 % 1.0);
         var sy = top - 2 * s + sweep * 100 * s;
         CmdLine(dl, new float2(cx - 34 * s, sy), new float2(cx + 34 * s, sy), CmdCyan, 0.22f * MathF.Sin(sweep * MathF.PI) * a, 1.2f);
+
+        if (noclip)
+            VpNoclip(dl, cx, top + 102 * s);
 
         // The rows.
         var y = p0.Y + 48 * s;
@@ -324,6 +328,33 @@ public sealed partial class Ui
                 CmdGlow(dl, P(10 * sx, 13 * sy), P(13 * sx, 16 * sy), CmdWhite, 0.55f + 0.35f * blink, 1.6f);
         }
         CmdText(dl, P(18, -6), 10f, col, 0.9f * a, "MMU", 0, false);
+    }
+
+    /// <summary>Noclip is on for the local player (set each frame by Program.Noclip.cs, which also says FAST and the Board key).</summary>
+    internal bool NoclipOn, NoclipFast;
+
+    /// <summary>The Board inside key's note under the noclip icon ("[End] BOARD"), or "" when unbound.</summary>
+    internal string NoclipHint = "";
+
+    /// <summary>
+    /// The noclip icon under the figure's feet (Sean, 2026-11-30: it was a NOCLIP plate across the top of the screen): an amber
+    /// up-and-down chevron and NOCLIP (NOCLIP FAST while Sprint is held), the Board inside key under it, dim.
+    /// </summary>
+    private void VpNoclip(ImDrawListPtr dl, float cx, float y)
+    {
+        var s = _scale;
+        var text = NoclipFast ? "NOCLIP FAST" : "NOCLIP";
+        var tw = Hud.TextWidth(text, 10.5f * s);
+        var iw = 9 * s;
+        var x = cx - (iw + 5 * s + tw) * 0.5f;
+        var ix = x + iw * 0.5f;
+        CmdLine(dl, new float2(ix - 4 * s, y + 4 * s), new float2(ix, y), CmdAmber, 0.95f, 1.4f); // (up)
+        CmdLine(dl, new float2(ix, y), new float2(ix + 4 * s, y + 4 * s), CmdAmber, 0.95f, 1.4f);
+        CmdLine(dl, new float2(ix - 4 * s, y + 8 * s), new float2(ix, y + 12 * s), CmdAmber, 0.95f, 1.4f); // (down)
+        CmdLine(dl, new float2(ix, y + 12 * s), new float2(ix + 4 * s, y + 8 * s), CmdAmber, 0.95f, 1.4f);
+        CmdText(dl, new float2(x + iw + 5 * s, y - 1 * s), 10.5f, CmdAmber, 0.95f, text);
+        if (NoclipHint.Length > 0)
+            CmdText(dl, new float2(cx, y + 15 * s), 9.5f, CmdDim, 0.85f, NoclipHint, 1);
     }
 
     private string? _vpBootsKey;

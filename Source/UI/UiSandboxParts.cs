@@ -724,8 +724,7 @@ public sealed partial class Ui
             }
             ImGui.AlignTextToFramePadding();
             ImGuiSafe.TextColored(Dim, $"In your hands: {(held != null ? held.Name : "nothing")}   |   {_sbVisibleCount} of {items.Length} shown");
-            if (SbSpeedShown(game)) // creative on the host: the game speed at the row's right end (UiSandboxSpeed.cs)
-                SbDrawSpeed(game);
+            SbDrawHeaderRight(game, me); // the build aids' icons, then (creative on the host) the game speed, at the row's right end (UiSandboxAids.cs)
             SbDrawSpawnNote(game);
             var mini = ImGui.GetFrameHeight() * 1.25f;
             picked ??= SbDrawFavorites(game, me.Id, settings, mini);
