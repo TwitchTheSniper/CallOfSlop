@@ -41,7 +41,9 @@ Code: `Source/Constructs/ShipGravity.cs` (the rule), `Source/Game/GameShipGravit
 - **The Spider shell's magnet feet** (Karl, 2026-11-30; `Constructs/ConstructRideCling.cs`, the frame's `"surface": "any"` in
   Shells.json). A clinging frame walks any face of a construct: floors, walls, ceilings, a curved skin facet by facet. Walking
   into a face makes it the floor (concave); walking off an edge rolls it round onto the face below (convex), or stops it at the
-  edge if nothing there would hold. Its pull is always a vector (`ShipGravity.ClingRider`): the deck's 1 g along the construct's
+  edge if nothing there would hold; with the world's ground a step below the edge (a landed ship's ramp end) it steps off onto
+  it instead (`--ride-check --cling-step`). On a machine's service level it feels that level's own 1 g, as a vector. Its hit
+  box stands along its up (`World.Hitbox(..., up)`, `Player.HitUp`/`RenderHitUp`), on the host and in a client's prediction. Its pull is always a vector (`ShipGravity.ClingRider`): the deck's 1 g along the construct's
   own down, plus the hull's acceleration and turn, so a ceiling costs grip. Its feet hold while the pull away from the face is
   under the grip of what is under them (steel and design skin 4 g, stone 1.5 g, glass, rubber or wood 0.4 g; 15% less per lost
   leg, its pace 10% less); past it for 3 ticks it is torn off (a clank, a HUD line), floats or falls with the pull, turns its feet
