@@ -83,6 +83,14 @@ public static class BuildTreeMaker
         return tree;
     }
 
+    /// <summary>The tree of one part (its node the root, opened down to what makes it): a kit's work, for the planner's oven choice.</summary>
+    public static BuildTree ForPart(ConstructPartDef d)
+    {
+        var tree = new BuildTree { Name = d.Name, Steps = 0 };
+        Flatten(tree, Open(d, 1, 0, 0, tree.Notes));
+        return tree;
+    }
+
     // A part opened down to what makes it: count of it, at rank r.
     private static Tmp Open(ConstructPartDef d, int count, int r, int depth, List<string> notes)
     {

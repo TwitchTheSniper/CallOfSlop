@@ -574,7 +574,9 @@ public static class ConstructLogisticsPlan
             }
             if (c.DefOf(mk) is { IsPress: true, IsLathe: false } && Pressed.SpecOf(what) is { } ps && !ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, mk), ps.Die))
                 score += 100 * 256; // (a press that must swap its die: after one that holds it; Works II's Housing presses swapped to Board Dies to make each other's boards while the Board press beside them had them, 2026-11-30)
-            if (c.DefOf(mk).IsBakeOven)
+            if (c.DefOf(mk).IsBakeOven && WorksPlanner.On(world, c, mk))
+                score += WorksPlanner.OvenScore(world, c, mk) / 64; // (planned: the oven whose kit line finishes it soonest; 16 s of it weigh as one queued order of the rule below)
+            else if (c.DefOf(mk).IsBakeOven)
                 score += ConstructBakeOven.Rank(c, mk) - (c.Parts[mk].Orders?.Count ?? 0) * 256; // (of ovens alike, the smallest bed that takes it: the works' walls on lines A and B, its decks on line C; a bigger size only past SpillAt, 2026-11-28)
             if (score < bestScore)
                 (best, bestScore) = (mk, score);
