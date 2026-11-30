@@ -122,6 +122,13 @@ public sealed partial class PressParts
         // Servo Motors (Sean, 2026-11-26: "Motors should be made in the presses if possible, 2 items pressed together"): a steel housing blank
         // pressed round a Copper Coil in bay 2 (OwnKits); the two Bearings of its Assembler row are dropped, as the leg pods' were.
         ("actuator", "servo", "Servo Motor", "servo motor", "solid 20x20x35 steel", ["solid"]),
+        // Weapon works (weapon assemblies phase 5, 2026-11-30: the works found no maker for a turret's Autoloader, a laser's generator, a
+        // missile battery's Reload Hoist or the Spinal Cradle): loaders and generators are pressed housings, the hoist's frame and the cradle's
+        // rails a bracket each; catalogue sizes only (a stretched copy would keep its like's guns served, charge or lift).
+        ("housing", "autoloader", "Autoloader S", "autoloader", "solid 50x50x60 steel", ["solid"]),
+        ("housing", "lasergen", "Laser Generator S", "laser generator", "hollow 50x50x60 steel", ["hollow"]),
+        ("bracket", "reloadhoist", "Reload Hoist S", "reload hoist", "solid 80x100x120 steel", ["solid"]),
+        ("bracket", "spinalcradle", "Spinal Cradle", "spinal cradle", "solid 50x95x235 steel", ["solid"]),
     ];
 
     /// <summary>A new kind's own bay 2 kit, in place of its die's (Kit: part, base, rate, by, max).</summary>
@@ -285,6 +292,11 @@ public sealed partial class PressParts
         ("Turret Trunk L", "housing", "turrettrunk", "hollow 60x60x120 steel"),
         ("Gun Trunnion M", "actuator", "guntrunnion", "solid 100x60x40 steel"),
         ("Gunhouse M", "housing", "gunhouse", "hollow 115x95x160 steel"),
+        ("Autoloader M", "housing", "autoloader", "solid 80x80x90 steel"),
+        ("Autoloader L", "housing", "autoloader", "solid 110x120x130 steel"),
+        ("Laser Generator M", "housing", "lasergen", "hollow 80x80x90 steel"),
+        ("Laser Generator L", "housing", "lasergen", "hollow 110x120x130 steel"),
+        ("Reload Hoist L", "bracket", "reloadhoist", "solid 140x180x200 steel"),
     ];
 
     /// <summary>A die's new kinds as patterns, to append to its list (a kit, numbers and a like body as the die's own patterns take).</summary>
@@ -292,7 +304,7 @@ public sealed partial class PressParts
         MorePatterns.Where(m => m.Die == die).Select(m => PresetsOnlyIds.Contains(m.Id) ? PresetsOnly(MoreOne(m, bay2, scale, along)) : MoreOne(m, bay2, scale, along));
 
     /// <summary>The new kinds a stretched copy can't stand for: their presets' blanks only (a joint's pivot and torque come with its like).</summary>
-    private static readonly HashSet<string> PresetsOnlyIds = ["guntrunnion", "gunhouse"];
+    private static readonly HashSet<string> PresetsOnlyIds = ["guntrunnion", "gunhouse", "autoloader", "lasergen", "reloadhoist", "spinalcradle"];
 
     private static object? PresetsOnly(object? pattern)
     {
