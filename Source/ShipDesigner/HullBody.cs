@@ -157,6 +157,7 @@ public sealed class HullBody
             if (_ring is not null && !_ringDirty)
                 return _ring;
             _ringDirty = false;
+            _paintArc = -1;
             var rf = Math.Min(RoundFore, RoundLimit(false));
             var ra = Math.Min(RoundAft, RoundLimit(true));
             if (rf < 0.01 && ra < 0.01)
@@ -194,6 +195,30 @@ public sealed class HullBody
     // ---- paint (Karl, 2026-11-24: the Rocinante, mostly dark with bold orange areas)
 
     public static readonly string[] PaintPatterns = ["Blocks", "Stripes", "Bands"];
+
+    private double _paintArc = -1;
+
+    /// <summary>The longest half profile round (m) of the skin's rings: the paint's measure round the body everywhere along it, so a stripe
+    /// keeps its place on the profile where the body tapers (Neon, trial 20, Karl 2026-11-30: a stripe slid across the facets at the bow,
+    /// where each band's own length round was its measure).</summary>
+    public double PaintArc
+    {
+        get
+        {
+            var rings = Ring;
+            if (_paintArc >= 0)
+                return _paintArc;
+            var best = 0.0;
+            foreach (var r in rings)
+            {
+                var l = r.P.Count > 0 ? r.P[0].H + r.P[^1].H : 0;
+                for (var k = 1; k < r.P.Count; k++)
+                    l += Math.Sqrt(Math.Pow(r.P[k].H - r.P[k - 1].H, 2) + Math.Pow(r.P[k].Y - r.P[k - 1].Y, 2));
+                best = Math.Max(best, l);
+            }
+            return _paintArc = Math.Max(0.1, best);
+        }
+    }
     public string Accent = "#d8742a", Pattern = "Blocks";
     public double AccentAmount, Stripe = 1.5, Wear;
     public int PaintSeed = 1;
@@ -209,9 +234,8 @@ public sealed class HullBody
         }
     }
 
-    /// <summary>The paint at a plate or facet: z along the body (local m), u round the profile (0 keel to 1 spine, m round it in arcM),
-    /// cell a stable index for it. Deterministic from the seed.</summary>
-    /// <summary>The paint at a point.</summary>
+    /// <summary>The paint at a plate or facet: z along the body (local m), u round the profile (0 keel to 1 spine; arcM, its length round
+    /// there, is no longer read: patterns measure round by <see cref="PaintArc"/>), cell a stable index for it. Deterministic from the seed.</summary>
     /// <param name="plain">The skin colour only, worn as the rest (the bare skin under cladding: its seams show between the plates).</param>
     public (byte, byte, byte) Paint(double z, double u, double arcM, int cell, bool plain = false)
     {
@@ -223,7 +247,7 @@ public sealed class HullBody
         else if (Pattern == "Stripes") // along the ship, by the way round
         {
             var period = w / amt;
-            var at = u * arcM + Hash(PaintSeed, 7, 0) * period;
+            var at = u * PaintArc + Hash(PaintSeed, 7, 0) * period;
             accent = at - Math.Floor(at / period) * period < w;
         }
         else if (Pattern == "Bands") // across the ship, by z
@@ -235,12 +259,14 @@ public sealed class HullBody
         else // Blocks: areas of the hull, not single plates (Karl, 2026-11-28: a share of plates picked one by one read as a random
         {    // scatter of orange). Courses 2w long along the ship, w round it, each course's joints offset; a plate takes its centre's area.
             var row = (int)Math.Floor(z / (2 * w) + Hash(PaintSeed, 11, 0));
-            var col = (int)Math.Floor(u * arcM / w + Hash(PaintSeed, row, 12));
+            var col = (int)Math.Floor(u * PaintArc / w + Hash(PaintSeed, row, 12));
             accent = Hash(PaintSeed, row * 7919 + col, 1) < amt;
         }
         var c = DesignMesh.Hex(accent ? Accent : Skin);
         var wear = Math.Clamp(Wear, 0, 1);
-        return DesignMesh.Tone(c, 1 - wear * (0.12 + 0.3 * Hash(PaintSeed, cell, 2)));
+        // Wear is mostly the plates' own (grime towards their aft ends, DesignScene.LayPlates); here only a little plate-to-plate spread
+        // (Neon, trial 20, Karl 2026-11-30: 12-42% darker a plate at random read as a checkerboard of grey tiles).
+        return DesignMesh.Tone(c, 1 - wear * (0.04 + 0.1 * Hash(PaintSeed, cell, 2)));
     }
 
     public JsonObject ToJson()

@@ -11,7 +11,9 @@ public static partial class DesignScene
     /// <summary>The panel size the last <see cref="CladBody"/> used when it had to raise it to fit the cap; 0 when the body's own size fitted (<see cref="BuildContext.CladFitSize"/>).</summary>
     public static double CladFitSize => Ctx.CladFitSize;
 
-    private const double CladSeam = 0.02, CladSink = 0.03, CladMin = 0.01;
+    // A seam is CladSeam each side of it (Neon, trial 20, Karl 2026-11-30: 2 cm a side made 4 cm trenches between plates; real plating
+    // meets in a hairline, its shade drawn on the plates' edges instead).
+    private const double CladSeam = 0.0075, CladSink = 0.03, CladMin = 0.01;
 
     /// <summary>
     /// Plated cladding on one copy of a body's sides (the user's Star Destroyer flank, 2026-11-24): each band between two stations is
@@ -52,17 +54,48 @@ public static partial class DesignScene
         return size;
     }
 
+    /// <summary>One band between two rings, as the cladding reads it: its two half profiles (run out to the centreline), their
+    /// lengths round, the profile points' shares round (the same at both ends) and which of them are creases.</summary>
+    private sealed class CladBand
+    {
+        public int N;
+        public double[] Ah = [], Ay = [], Bh = [], By = [], Knot = [];
+        public bool[] Crease = [];
+        public double Za, Zb, ArcA, ArcB;
+        public bool Terminus, EndZone;
+    }
+
+    /// <summary>
+    /// Whether band b carries on band a's run (Neon, trial 20, Karl 2026-11-30: a seam ran right round the hull at every station, so a straight
+    /// hull read as stacked tubes): the same points, meeting on the ring between them, the points at the same shares round as the run's
+    /// first band (within 3%), the same creases, the arc within 25% of the run's narrowest and widest, and no point's line along the hull
+    /// turning past 6 degrees at the ring.
+    /// </summary>
+    private static bool CladJoins(CladBand a, CladBand? b, CladBand first, ref double lo, ref double hi)
+    {
+        if (b is null || b.Terminus || b.EndZone || b.N != a.N)
+            return false;
+        double l = Math.Min(lo, Math.Min(b.ArcA, b.ArcB)), h = Math.Max(hi, Math.Max(b.ArcA, b.ArcB));
+        if (h > 1.25 * l)
+            return false;
+        for (var k = 0; k < a.N; k++)
+        {
+            if (Math.Abs(a.Bh[k] - b.Ah[k]) > 1e-3 || Math.Abs(a.By[k] - b.Ay[k]) > 1e-3 || Math.Abs(b.Knot[k] - first.Knot[k]) > 0.03 || b.Crease[k] != first.Crease[k])
+                return false;
+            double ax = a.Bh[k] - a.Ah[k], ay = a.By[k] - a.Ay[k], az = a.Zb - a.Za, bx = b.Bh[k] - b.Ah[k], by = b.By[k] - b.Ay[k], bz = b.Zb - b.Za;
+            double la = Math.Sqrt(ax * ax + ay * ay + az * az), lb = Math.Sqrt(bx * bx + by * by + bz * bz);
+            if ((ax * bx + ay * by + az * bz) < Math.Cos(6 * Math.PI / 180) * la * lb)
+                return false;
+        }
+        (lo, hi) = (l, h);
+        return true;
+    }
+
     private static void CladBodyAt(DesignMesh m, HullBody h, double cx, CladMask blocked, double size)
     {
         var heavy = h.Clad == "Heavy";
         var hex = h.Clad == "Hex";
         var col = DesignMesh.Hex(h.Skin);
-        var ah = new double[HullBody.MaxLoft + 2];
-        var ay = new double[HullBody.MaxLoft + 2];
-        var bh = new double[HullBody.MaxLoft + 2];
-        var by = new double[HullBody.MaxLoft + 2];
-        var ca = new double[HullBody.MaxLoft + 2];
-        var cb = new double[HullBody.MaxLoft + 2];
         var rings = h.Ring;
         // The ends, where the body meets its front and back (Karl, 2026-11-27: rows of small plates there, busy): the first and last
         // bands and any run of short bands next to them (a rounded end's rings) are always laid smooth, as Smooth busy areas does.
@@ -71,8 +104,12 @@ public static partial class DesignScene
             firstLong++;
         while (lastLong > 0 && rings[lastLong + 1].Z - rings[lastLong].Z < 1.5 * size)
             lastLong--;
-        for (var i = 0; i < rings.Count - 1; i++)
+        var bands = new CladBand?[Math.Max(0, rings.Count - 1)];
+        for (var i = 0; i < bands.Length; i++)
         {
+            double[] ah = new double[HullBody.MaxLoft + 2], ay = new double[HullBody.MaxLoft + 2], bh = new double[HullBody.MaxLoft + 2], by = new double[HullBody.MaxLoft + 2];
+            var ca = new double[HullBody.MaxLoft + 2];
+            var cb = new double[HullBody.MaxLoft + 2];
             var n = h.Pair(i, ah, ay, bh, by);
             if (n < 2)
                 continue;
@@ -83,23 +120,12 @@ public static partial class DesignScene
             double za = rings[i].Z, zb = rings[i + 1].Z;
             Cum(ah, ay, n, ca);
             Cum(bh, by, n, cb);
-            double arcA = ca[n - 1], arcB = cb[n - 1], arc = (arcA + arcB) / 2, len = zb - za;
-            if (Math.Max(arcA, arcB) < 0.3 || len < 0.3)
+            double arcA = ca[n - 1], arcB = cb[n - 1];
+            if (Math.Max(arcA, arcB) < 0.3 || zb - za < 0.3)
                 continue;
-            int nu = Math.Clamp((int)Math.Round(arc / size), 1, 64), nv = Math.Clamp((int)Math.Round(len / size), 1, 64);
             // A terminus (the first or last band, or one whose arc changes past 1.4x: a tapering nose, a rounded end) is laid in rows
-            // along z (the user, 2026-11-24: one grid there tapered into slivers meeting at the tip), each row its own count round
-            // the arc, from its own arc, the seams staggered row to row; near the tip, where a row's arc is under two panels, it is
-            // one wide cap ring a side that wraps the end.
+            // along z (the user, 2026-11-24: one grid there tapered into slivers meeting at the tip).
             var ratio = Math.Max(arcA, arcB) / Math.Max(1e-6, Math.Min(arcA, arcB));
-            var terminus = i == 0 || i == rings.Count - 2 || ratio > 1.4;
-            // Smooth busy areas (Karl, 2026-11-27: a tapering end was a clutter of small plates at many heights): a terminus, or a band
-            // too short for a plate's length, is laid in plates twice the size, all at one low height, merged as far as they go, no greebles.
-            var endZone = i == 0 || i == rings.Count - 2 || i < firstLong || i > lastLong;
-            var smooth = endZone || h.CladSmooth && (terminus || len < 1.5 * size);
-            var tsize = smooth ? size * 2 : size;
-            var tnv = smooth ? Math.Clamp((int)Math.Round(len / tsize), 1, 64) : nv;
-            var yMid = (Math.Min(ay[0], by[0]) + Math.Max(ay[n - 1], by[n - 1])) / 2;
             // Round the profile by its points, not by length (Karl, 2026-11-27: plates clipped through each other along a chine): point k
             // sits at the same u at both ends, so a corner of the profile runs straight along the band, and the grid's columns break at
             // every sharp corner (a crease), so no plate is laid across one and the plates either side meet on its mitre.
@@ -107,99 +133,167 @@ public static partial class DesignScene
             for (var k = 0; k < n; k++)
                 knot[k] = 0.5 * (arcA > 1e-9 ? ca[k] / arcA : (double)k / (n - 1)) + 0.5 * (arcB > 1e-9 ? cb[k] / arcB : (double)k / (n - 1));
             knot[n - 1] = 1;
-            var creases = new List<double> { 0 };
+            var crease = new bool[n];
             for (var k = 1; k < n - 1; k++)
-                if (Math.Max(Turn(ah, ay, k), Turn(bh, by, k)) > CreaseAngle && knot[k] - creases[^1] > 1e-4)
-                    creases.Add(knot[k]);
-            creases.Add(1);
-            var spanCells = new int[creases.Count - 1];
-            var cols = 0;
-            for (var j = 0; j < spanCells.Length; j++)
-                cols += spanCells[j] = Math.Max(1, (int)Math.Round(arc * (creases[j + 1] - creases[j]) / size));
-            var brk = new bool[Math.Max(1, cols)];
-            for (int j = 0, c = 0; j < spanCells.Length; c += spanCells[j], j++)
-                if (c + spanCells[j] - 1 < brk.Length)
-                    brk[c + spanCells[j] - 1] = true;
-            // Grid share t (cols equal columns) to the profile's share u: each crease span its own whole number of columns.
-            double Gc(double t)
+                crease[k] = Math.Max(Turn(ah, ay, k), Turn(bh, by, k)) > CreaseAngle;
+            bands[i] = new CladBand
             {
-                var q = Math.Clamp(t, 0, 1) * cols;
-                var c = 0;
-                for (var j = 0; j < spanCells.Length; j++)
-                {
-                    if (q <= c + spanCells[j] || j == spanCells.Length - 1)
-                        return creases[j] + (creases[j + 1] - creases[j]) * Math.Clamp((q - c) / spanCells[j], 0, 1);
-                    c += spanCells[j];
-                }
-                return 1;
+                N = n, Ah = ah, Ay = ay, Bh = bh, By = by, Knot = knot, Crease = crease, Za = za, Zb = zb, ArcA = arcA, ArcB = arcB,
+                Terminus = i == 0 || i == rings.Count - 2 || ratio > 1.4,
+                EndZone = i == 0 || i == rings.Count - 2 || i < firstLong || i > lastLong,
+            };
+        }
+        for (var i = 0; i < bands.Length;)
+        {
+            if (bands[i] is not { } b0)
+            {
+                i++;
+                continue;
             }
-            foreach (var s in new[] { 1, -1 })
+            var j = i;
+            if (!hex && !b0.Terminus && !b0.EndZone)
             {
-                // The same seed a band on both sides, so the plating is symmetric but where an opening breaks it.
-                var rng = new Random(unchecked(h.CladSeed * 1000003 + i * 7919));
-                (double X, double Y, double Z) P(double u, double v)
-                {
-                    var (xa, ya) = AtKnot(ah, ay, knot, n, u);
-                    var (xb, yb) = AtKnot(bh, by, knot, n, u);
-                    return (s * (xa + (xb - xa) * v), ya + (yb - ya) * v, za + (zb - za) * v);
-                }
-                (double X, double Y, double Z) Nrm(double u, double v)
-                {
-                    const double e = 1e-3;
-                    var (u0, u1) = (Math.Max(0, u - e), Math.Min(1, u + e));
-                    var (v0, v1) = (Math.Max(0, v - e), Math.Min(1, v + e));
-                    var pu = Sub(P(u1, v), P(u0, v));
-                    var pv = Sub(P(u, v1), P(u, v0));
-                    var c = (pu.Y * pv.Z - pu.Z * pv.Y, pu.Z * pv.X - pu.X * pv.Z, pu.X * pv.Y - pu.Y * pv.X);
-                    var l = Math.Sqrt(c.Item1 * c.Item1 + c.Item2 * c.Item2 + c.Item3 * c.Item3);
-                    if (l < 1e-12)
-                        return (s, 0, 0);
-                    var p = P(u, v);
-                    var sg = c.Item1 * p.X + c.Item2 * (p.Y - yMid) >= 0 ? 1 : -1;
-                    return (sg * c.Item1 / l, sg * c.Item2 / l, sg * c.Item3 / l);
-                }
-                (double, double, double) W(double u, double v, double off)
-                {
-                    var p = P(u, v);
-                    var q = Nrm(u, v);
-                    return (cx + p.X + q.X * off, h.Y + p.Y + q.Y * off, h.Z + p.Z + q.Z * off);
-                }
-                if (!terminus)
-                {
-                    (double X, double Y, double Z) Pc(double t, double v) => P(Gc(t), v);
-                    (double X, double Y, double Z) Nc(double t, double v) => Nrm(Gc(t), v);
-                    (double, double, double) Wc(double t, double v, double off) => W(Gc(t), v, off);
-                    LayGrid(m, hex ? nu : cols, nv, arc, len, rng, heavy, h.CladDepth, col, hex ? P : Pc, hex ? Nrm : Nc, hex ? W : Wc, blocked,
-                        (u, v, cell) => h.Paint(za + (zb - za) * v, hex ? u : Gc(u), arc, i * 4096 + cell + 777), 0, hex, h.Damage, h.DamageSeed, hex ? null : brk, Gc, knot, smooth);
+                double lo = Math.Min(b0.ArcA, b0.ArcB), hi = Math.Max(b0.ArcA, b0.ArcB);
+                while (j + 1 < bands.Length && CladJoins(bands[j]!, bands[j + 1], b0, ref lo, ref hi))
+                    j++;
+            }
+            CladRun(m, h, cx, blocked, size, bands, i, j, heavy, hex, col);
+            i = j + 1;
+        }
+    }
+
+    /// <summary>Lays bands i to j (one run, or one band) on both sides of the body.</summary>
+    private static void CladRun(DesignMesh m, HullBody h, double cx, CladMask blocked, double size, CladBand?[] bands, int i, int j, bool heavy, bool hex, (byte, byte, byte) col)
+    {
+        var b0 = bands[i]!;
+        var n = b0.N;
+        double za = b0.Za, zb = bands[j]!.Zb, len = zb - za;
+        // One set of shares round for the whole run (the bands' own, averaged), so a point of a ring is the same point from either band.
+        var knot = new double[n];
+        double arc = 0, yLo = double.MaxValue, yHi = double.MinValue;
+        for (var k = i; k <= j; k++)
+        {
+            var b = bands[k]!;
+            for (var q = 0; q < n; q++)
+                knot[q] += b.Knot[q] / (j - i + 1);
+            arc += (b.ArcA + b.ArcB) / 2 * (b.Zb - b.Za) / len;
+            yLo = Math.Min(yLo, Math.Min(b.Ay[0], b.By[0]));
+            yHi = Math.Max(yHi, Math.Max(b.Ay[n - 1], b.By[n - 1]));
+        }
+        knot[0] = 0;
+        knot[n - 1] = 1;
+        // The rings inside the run, as shares along it: a plate's top bends there, as the skin does.
+        var vKnots = new double[j - i];
+        for (var k = i + 1; k <= j; k++)
+            vKnots[k - i - 1] = (bands[k]!.Za - za) / len;
+        int nu = Math.Clamp((int)Math.Round(arc / size), 1, 64), nv = Math.Clamp((int)Math.Round(len / size), 1, 64);
+        var terminus = i == j && b0.Terminus;
+        // Smooth busy areas (Karl, 2026-11-27: a tapering end was a clutter of small plates at many heights): a terminus, or a run too
+        // short for a plate's length, is laid in plates twice the size, all at one low height, merged as far as they go, no greebles.
+        var smooth = b0.EndZone || h.CladSmooth && (terminus || len < 1.5 * size);
+        var tsize = smooth ? size * 2 : size;
+        var tnv = smooth ? Math.Clamp((int)Math.Round(len / tsize), 1, 64) : nv;
+        var yMid = (yLo + yHi) / 2;
+        var creases = new List<double> { 0 };
+        for (var k = 1; k < n - 1; k++)
+            if (b0.Crease[k] && knot[k] - creases[^1] > 1e-4)
+                creases.Add(knot[k]);
+        creases.Add(1);
+        var spanCells = new int[creases.Count - 1];
+        var cols = 0;
+        for (var q = 0; q < spanCells.Length; q++)
+            cols += spanCells[q] = Math.Max(1, (int)Math.Round(arc * (creases[q + 1] - creases[q]) / size));
+        var brk = new bool[Math.Max(1, cols)];
+        for (int q = 0, c = 0; q < spanCells.Length; c += spanCells[q], q++)
+            if (c + spanCells[q] - 1 < brk.Length)
+                brk[c + spanCells[q] - 1] = true;
+        // Grid share t (cols equal columns) to the profile's share u: each crease span its own whole number of columns.
+        double Gc(double t)
+        {
+            var q = Math.Clamp(t, 0, 1) * cols;
+            var c = 0;
+            for (var k = 0; k < spanCells.Length; k++)
+            {
+                if (q <= c + spanCells[k] || k == spanCells.Length - 1)
+                    return creases[k] + (creases[k + 1] - creases[k]) * Math.Clamp((q - c) / spanCells[k], 0, 1);
+                c += spanCells[k];
+            }
+            return 1;
+        }
+        foreach (var s in new[] { 1, -1 })
+        {
+            // The same seed a band on both sides, so the plating is symmetric but where an opening breaks it.
+            var rng = new Random(unchecked(h.CladSeed * 1000003 + i * 7919));
+            (double X, double Y, double Z) P(double u, double v)
+            {
+                var z = za + len * v;
+                var k = i;
+                while (k < j && bands[k]!.Zb < z)
+                    k++;
+                var b = bands[k]!;
+                var f = Math.Clamp((z - b.Za) / Math.Max(1e-9, b.Zb - b.Za), 0, 1);
+                var (xa, ya) = AtKnot(b.Ah, b.Ay, knot, n, u);
+                var (xb, yb) = AtKnot(b.Bh, b.By, knot, n, u);
+                return (s * (xa + (xb - xa) * f), ya + (yb - ya) * f, z);
+            }
+            (double X, double Y, double Z) Nrm(double u, double v)
+            {
+                const double e = 1e-3;
+                var (u0, u1) = (Math.Max(0, u - e), Math.Min(1, u + e));
+                var (v0, v1) = (Math.Max(0, v - e), Math.Min(1, v + e));
+                var pu = Sub(P(u1, v), P(u0, v));
+                var pv = Sub(P(u, v1), P(u, v0));
+                var c = (pu.Y * pv.Z - pu.Z * pv.Y, pu.Z * pv.X - pu.X * pv.Z, pu.X * pv.Y - pu.Y * pv.X);
+                var l = Math.Sqrt(c.Item1 * c.Item1 + c.Item2 * c.Item2 + c.Item3 * c.Item3);
+                if (l < 1e-12)
+                    return (s, 0, 0);
+                var p = P(u, v);
+                var sg = c.Item1 * p.X + c.Item2 * (p.Y - yMid) >= 0 ? 1 : -1;
+                return (sg * c.Item1 / l, sg * c.Item2 / l, sg * c.Item3 / l);
+            }
+            (double, double, double) W(double u, double v, double off)
+            {
+                var p = P(u, v);
+                var q = Nrm(u, v);
+                return (cx + p.X + q.X * off, h.Y + p.Y + q.Y * off, h.Z + p.Z + q.Z * off);
+            }
+            if (!terminus)
+            {
+                (double X, double Y, double Z) Pc(double t, double v) => P(Gc(t), v);
+                (double X, double Y, double Z) Nc(double t, double v) => Nrm(Gc(t), v);
+                (double, double, double) Wc(double t, double v, double off) => W(Gc(t), v, off);
+                LayGrid(m, hex ? nu : cols, nv, arc, len, rng, heavy, h.CladDepth, col, hex ? P : Pc, hex ? Nrm : Nc, hex ? W : Wc, blocked,
+                    (u, v, cell) => h.Paint(za + len * v, hex ? u : Gc(u), arc, i * 4096 + cell + 777), 0, hex, h.Damage, h.DamageSeed, hex ? null : brk, Gc, knot, smooth,
+                    vKnots, h.Wear);
+                continue;
+            }
+            for (var r = 0; r < tnv; r++)
+            {
+                double r0 = (double)r / tnv, r1 = (double)(r + 1) / tnv;
+                var rowArc = b0.ArcA + (b0.ArcB - b0.ArcA) * (r0 + r1) / 2;
+                if (rowArc < 0.05)
                     continue;
-                }
-                for (var r = 0; r < tnv; r++)
+                var cap = rowArc < 2 * tsize;
+                var ru = cap ? 1 : Math.Clamp((int)Math.Round(rowArc / tsize), 1, 64);
+                // Masonry: every other row starts with a half cell, so its seams fall mid-plate of the row before.
+                var stag = !cap && ru > 1 && (r & 1) == 1;
+                var cells = stag ? ru + 1 : ru;
+                double G(double t)
                 {
-                    double r0 = (double)r / tnv, r1 = (double)(r + 1) / tnv;
-                    var rowArc = arcA + (arcB - arcA) * (r0 + r1) / 2;
-                    if (rowArc < 0.05)
-                        continue;
-                    var cap = rowArc < 2 * tsize;
-                    var ru = cap ? 1 : Math.Clamp((int)Math.Round(rowArc / tsize), 1, 64);
-                    // Masonry: every other row starts with a half cell, so its seams fall mid-plate of the row before.
-                    var stag = !cap && ru > 1 && (r & 1) == 1;
-                    var cells = stag ? ru + 1 : ru;
-                    double G(double t)
-                    {
-                        if (!stag)
-                            return t;
-                        var q = Math.Clamp(t, 0, 1) * cells;
-                        var k = Math.Min((int)q, cells - 1);
-                        double B(int j) => j <= 0 ? 0 : j >= cells ? 1 : (j - 0.5) / ru;
-                        return B(k) + (B(k + 1) - B(k)) * (q - k);
-                    }
-                    var rr = r;
-                    (double X, double Y, double Z) Pr(double u, double v) => P(G(u), r0 + (r1 - r0) * v);
-                    (double X, double Y, double Z) Nr(double u, double v) => Nrm(G(u), r0 + (r1 - r0) * v);
-                    (double, double, double) Wr(double u, double v, double off) => W(G(u), r0 + (r1 - r0) * v, off);
-                    LayGrid(m, cells, 1, rowArc, len / tnv, rng, heavy, h.CladDepth, col, Pr, Nr, Wr, blocked,
-                        (u, v, cell) => h.Paint(za + (zb - za) * (r0 + (r1 - r0) * v), G(u), arc, i * 4096 + rr * 97 + cell + 777), cap ? 1 : 0, hex, h.Damage, h.DamageSeed, null, G, knot, smooth);
+                    if (!stag)
+                        return t;
+                    var q = Math.Clamp(t, 0, 1) * cells;
+                    var k = Math.Min((int)q, cells - 1);
+                    double B(int c) => c <= 0 ? 0 : c >= cells ? 1 : (c - 0.5) / ru;
+                    return B(k) + (B(k + 1) - B(k)) * (q - k);
                 }
+                var rr = r;
+                (double X, double Y, double Z) Pr(double u, double v) => P(G(u), r0 + (r1 - r0) * v);
+                (double X, double Y, double Z) Nr(double u, double v) => Nrm(G(u), r0 + (r1 - r0) * v);
+                (double, double, double) Wr(double u, double v, double off) => W(G(u), r0 + (r1 - r0) * v, off);
+                LayGrid(m, cells, 1, rowArc, len / tnv, rng, heavy, h.CladDepth, col, Pr, Nr, Wr, blocked,
+                    (u, v, cell) => h.Paint(za + len * (r0 + (r1 - r0) * v), G(u), arc, i * 4096 + rr * 97 + cell + 777), cap ? 1 : 0, hex, h.Damage, h.DamageSeed, null, G, knot, smooth,
+                    null, h.Wear);
             }
         }
     }
@@ -281,7 +375,8 @@ public static partial class DesignScene
     /// <summary>One grid of cells over P, its cells an opening may reach left bare, then laid with <see cref="LayPlates"/>.</summary>
     private static void LayGrid(DesignMesh m, int nu, int nv, double arc, double len, Random rng, bool heavy, double depth, (byte, byte, byte) col,
         Func<double, double, (double X, double Y, double Z)> P, Func<double, double, (double X, double Y, double Z)> Nrm, Func<double, double, double, (double, double, double)> W,
-        CladMask mask, Func<double, double, int, (byte, byte, byte)> paint, int maxAcross = 0, bool hex = false, double damage = 0, int dseed = 0, bool[]? brk = null, Func<double, double>? toU = null, double[]? knots = null, bool smooth = false)
+        CladMask mask, Func<double, double, int, (byte, byte, byte)> paint, int maxAcross = 0, bool hex = false, double damage = 0, int dseed = 0, bool[]? brk = null, Func<double, double>? toU = null, double[]? knots = null, bool smooth = false,
+        double[]? vKnots = null, double grime = 0)
     {
         var taken = new bool[nu, nv];
         var trim = new bool[nu, nv];
@@ -302,15 +397,16 @@ public static partial class DesignScene
                     any |= !hex;
                 }
             }
-        // The trimmed cells' plate heights are drawn from their own seed, so the rest of the grid lays as before.
+        // One flush height for the grid (its trimmed cells too), a millimetre or two off its neighbours' so two grids that meet never share a plane.
+        var level = PlateLevel(rng, heavy);
         var trng = new Random(rng.Next());
-        LayPlates(m, nu, nv, arc, len, rng, heavy, depth, col, P, Nrm, W, taken, paint, maxAcross, hex, damage, dseed, brk, toU, knots, smooth);
+        LayPlates(m, nu, nv, arc, len, rng, heavy, depth, col, P, Nrm, W, taken, paint, maxAcross, hex, damage, dseed, brk, toU, knots, smooth, true, vKnots, grime, level);
         if (!any)
             return;
         for (var a = 0; a < nu; a++)
             for (var b = 0; b < nv; b++)
                 if (trim[a, b])
-                    TrimCell(m, a, b, nu, nv, arc, len, trng, heavy, depth, col, W, mask.Fine, paint, damage, dseed);
+                    TrimCell(m, a, b, nu, nv, arc, len, trng, heavy, depth, col, W, mask.Fine, paint, damage, dseed, CourseLevel(level, heavy, a));
     }
 
     /// <summary>Whether no point of a cell, sampled as finely as <see cref="TrimCell"/> samples it, is in an opening's clearance.</summary>
@@ -333,11 +429,12 @@ public static partial class DesignScene
     /// <summary>
     /// One cell an opening reaches, as a plate trimmed round it (Karl, 2026-11-25: whole plates dropped left a big bare square round a
     /// porthole): the cell split into a fine grid (about 5 cm, at most 20 a side), a sub-cell left bare when any corner or its middle is in the
-    /// opening's clearance, the rest laid as rows of strips at one height (runs merged across, equal runs merged along), seamed at the cell's
-    /// edge, a skirt on every edge that borders bare.
+    /// opening's clearance, the rest laid row by row as runs at the grid's height (<paramref name="level"/>). A run's end next to the
+    /// opening is found on each of the row's two lines, so its edge follows the opening's outline in slants, not in 5 cm steps (Neon, trial
+    /// 20, Karl 2026-11-30: round ports had a pixel halo). Seamed at the cell's edge, its edges shaded, a skirt on every edge that borders bare.
     /// </summary>
     private static void TrimCell(DesignMesh m, int a, int b, int nu, int nv, double arc, double len, Random rng, bool heavy, double depth, (byte, byte, byte) col,
-        Func<double, double, double, (double, double, double)> W, Func<(double, double, double), bool> fine, Func<double, double, int, (byte, byte, byte)>? paint, double damage, int dseed)
+        Func<double, double, double, (double, double, double)> W, Func<(double, double, double), bool> fine, Func<double, double, int, (byte, byte, byte)>? paint, double damage, int dseed, double level)
     {
         double cw = arc / nu, cl = len / nv;
         int nx = Math.Clamp((int)Math.Ceiling(cw / 0.05), 2, 20), ny = Math.Clamp((int)Math.Ceiling(cl / 0.05), 2, 20);
@@ -360,9 +457,8 @@ public static partial class DesignScene
                 free[i, j] = !(pts[i, j] || pts[i + 1, j] || pts[i, j + 1] || pts[i + 1, j + 1] || fine(W((U(i) + U(i + 1)) / 2, (V(j) + V(j + 1)) / 2, 0)));
                 anyFree |= free[i, j];
             }
-        var rise = HullBody.CladRise(heavy ? "Heavy" : "Plates") - CladMin;
-        var hgt = Math.Max((CladMin + rise * rng.NextDouble()) * depth, 0.006);
-        var tone = 0.88 + 0.18 * rng.NextDouble();
+        var hgt = Math.Max(level * depth, 0.006);
+        var tone = 0.95 + 0.07 * rng.NextDouble();
         if (!anyFree)
             return;
         var pc = paint?.Invoke((ua + ub) / 2, (va + vb) / 2, b * 64 + a) ?? col;
@@ -371,72 +467,111 @@ public static partial class DesignScene
             return;
         var top = DesignMesh.Tone(pc, tone * fx.Tone);
         var side = DesignMesh.Tone(pc, tone * 0.72 * fx.Tone);
+        var edge = DesignMesh.Tone(top, 0.78);
         m.PlateStart();
         (double, double, double) T(double u, double v) => W(u, v, hgt);
         (double, double, double) S(double u, double v) => W(u, v, -CladSink);
-        // Tops: runs across each row, a run carried along while the next row has the same.
-        var done = new bool[nx, ny];
+        // Where the opening's clearance is met on the line at v, walking from u (a free corner) a sub-cell at a time by step, up to three
+        // (so a row's two lines find the same outline its neighbours' do); u itself when it isn't met that near.
+        double Edge(double v, double u, double step)
+        {
+            for (var k = 1; k <= 3; k++)
+            {
+                var q = Math.Clamp(u + k * step, ua, ub);
+                if (!fine(W(q, v, 0)))
+                    continue;
+                double o = q - step, i = q;
+                for (var it = 0; it < 12; it++)
+                {
+                    var mid = (o + i) / 2;
+                    if (fine(W(mid, v, 0))) i = mid; else o = mid;
+                }
+                return o;
+            }
+            return u;
+        }
         for (var j = 0; j < ny; j++)
             for (var i = 0; i < nx; i++)
             {
-                if (!free[i, j] || done[i, j])
+                if (!free[i, j] || i > 0 && free[i - 1, j])
                     continue;
                 var i1 = i;
-                while (i1 + 1 < nx && free[i1 + 1, j] && !done[i1 + 1, j])
+                while (i1 + 1 < nx && free[i1 + 1, j])
                     i1++;
-                var j1 = j;
-                while (j1 + 1 < ny && Enumerable.Range(i, i1 - i + 1).All(k => free[k, j1 + 1] && !done[k, j1 + 1]) && (i == 0 || !free[i - 1, j1 + 1]) && (i1 == nx - 1 || !free[i1 + 1, j1 + 1]))
-                    j1++;
-                for (var x = i; x <= i1; x++)
-                    for (var y = j; y <= j1; y++)
-                        done[x, y] = true;
-                m.Quad(T(U(i), V(j)), T(U(i1 + 1), V(j)), T(U(i1 + 1), V(j1 + 1)), T(U(i), V(j1 + 1)), top, false);
-            }
-        // Skirts on every sub-cell edge between plate and bare (or the cell's edge), the same winding as LayPlates.
-        for (var i = 0; i < nx; i++)
-            for (var j = 0; j < ny; j++)
-            {
-                if (!free[i, j])
-                    continue;
-                if (j == 0 || !free[i, j - 1])
-                    m.Quad(S(U(i), V(j)), S(U(i + 1), V(j)), T(U(i + 1), V(j)), T(U(i), V(j)), side, false);
-                if (j == ny - 1 || !free[i, j + 1])
-                    m.Quad(S(U(i), V(j + 1)), S(U(i + 1), V(j + 1)), T(U(i + 1), V(j + 1)), T(U(i), V(j + 1)), side, false);
-                if (i == 0 || !free[i - 1, j])
-                    m.Quad(S(U(i), V(j)), S(U(i), V(j + 1)), T(U(i), V(j + 1)), T(U(i), V(j)), side, false);
-                if (i == nx - 1 || !free[i + 1, j])
-                    m.Quad(S(U(i + 1), V(j)), S(U(i + 1), V(j + 1)), T(U(i + 1), V(j + 1)), T(U(i + 1), V(j)), side, false);
+                double v0 = V(j), v1 = V(j + 1);
+                // The run's ends on the row's two lines: the cell's edge, or where the opening's clearance is met.
+                bool openL = i > 0, openR = i1 < nx - 1;
+                var st = (ub - ua) / nx;
+                double l0 = openL ? Edge(v0, U(i), -st) : U(i), l1 = openL ? Edge(v1, U(i), -st) : U(i);
+                double r0 = openR ? Edge(v0, U(i1 + 1), st) : U(i1 + 1), r1 = openR ? Edge(v1, U(i1 + 1), st) : U(i1 + 1);
+                bool topEdge = j == 0, botEdge = j == ny - 1;
+                (byte, byte, byte) Cl(bool rowEdge) => openL || rowEdge || i == 0 ? edge : top;
+                (byte, byte, byte) Cr(bool rowEdge) => openR || rowEdge || i1 == nx - 1 ? edge : top;
+                m.Quad(T(l0, v0), T(r0, v0), T(r1, v1), T(l1, v1), Cl(topEdge), Cr(topEdge), Cr(botEdge), Cl(botEdge), false);
+                // Skirts: the run's two ends, and its top and bottom where the row beyond is bare (or the cell ends).
+                m.Quad(S(l0, v0), S(l1, v1), T(l1, v1), T(l0, v0), side, false);
+                m.Quad(S(r0, v0), S(r1, v1), T(r1, v1), T(r0, v0), side, false);
+                for (var k = i; k <= i1; k++)
+                {
+                    double ka = k == i ? l0 : U(k), kb = k == i1 ? r0 : U(k + 1), kc = k == i ? l1 : U(k), kd = k == i1 ? r1 : U(k + 1);
+                    if (j == 0 || !free[k, j - 1])
+                        m.Quad(S(ka, v0), S(kb, v0), T(kb, v0), T(ka, v0), side, false);
+                    if (j == ny - 1 || !free[k, j + 1])
+                        m.Quad(S(kc, v1), S(kd, v1), T(kd, v1), T(kc, v1), side, false);
+                }
             }
     }
 
+    /// <summary>A grid's flush plate height (m, before the depth scale): a third of the way up the kind's rise, and 0, 2 or 4 mm more by
+    /// the seed, so two grids that meet (bands, a run and a join) never lay plates on one plane.</summary>
+    private static double PlateLevel(Random rng, bool heavy) =>
+        CladMin + (HullBody.CladRise(heavy ? "Heavy" : "Plates") - CladMin) * (heavy ? 0.35 : 0.3) + 0.002 * rng.Next(3);
+
+    /// <summary>A course's height: Heavy's courses (two cells across) stand alternately 3 cm proud, as armour belts; other plates all flush.</summary>
+    private static double CourseLevel(double level, bool heavy, int a) => heavy && ((a / 2) & 1) == 1 ? level + 0.03 : level;
+
     /// <summary>
     /// Lays plates on a grid of cells over a surface P(u, v) (u across, v along, both 0..1; its outward normal Nrm, and W the world point
-    /// off it by a distance): free cells merged at random into plates of one to four cells each way, each inset by a seam, raised by a varied
-    /// step along the normal, its skirt sunk into the skin. Shared by bodies and connections; cells set in <paramref name="taken"/> stay bare.
+    /// off it by a distance). Courses (Neon, trial 20, Karl 2026-11-30: plates merged at random at random heights read as cobblestones):
+    /// plates one cell across (Heavy two) and three cells along (Heavy two), each course's butt joints half a plate from the next's, all
+    /// flush at one height (<paramref name="level"/>; Heavy's courses alternate), each inset by a hairline seam with its edges shaded dark,
+    /// its skirt sunk into the skin. <paramref name="grime"/> (the paint's Wear) darkens each plate towards its aft end (+v). Shared by
+    /// bodies, joins, armour and room floors; cells set in <paramref name="taken"/> stay bare.
     /// </summary>
     internal static void LayPlates(DesignMesh m, int nu, int nv, double arc, double len, Random rng, bool heavy, double depth, (byte, byte, byte) col,
         Func<double, double, (double X, double Y, double Z)> P, Func<double, double, (double X, double Y, double Z)> Nrm, Func<double, double, double, (double, double, double)> W, bool[,] taken,
-        Func<double, double, int, (byte, byte, byte)>? paint = null, int maxAcross = 0, bool hex = false, double damage = 0, int dseed = 0, bool[]? brk = null, Func<double, double>? toU = null, double[]? knots = null, bool smooth = false, bool boxes = true)
+        Func<double, double, int, (byte, byte, byte)>? paint = null, int maxAcross = 0, bool hex = false, double damage = 0, int dseed = 0, bool[]? brk = null, Func<double, double>? toU = null, double[]? knots = null, bool smooth = false, bool boxes = true,
+        double[]? vKnots = null, double grime = 0, double level = -1)
     {
         if (hex)
         {
-            LayHex(m, nu, nv, arc, len, rng, depth, col, Nrm, W, taken, paint, damage, dseed);
+            LayHex(m, nu, nv, arc, len, rng, depth, col, Nrm, W, taken, paint, damage, dseed, level);
             return;
         }
         var floor = CladMin;
         var rise = HullBody.CladRise(heavy ? "Heavy" : "Plates") - floor;
+        if (level < 0)
+            level = PlateLevel(rng, heavy);
         var seam = CladSeam;
         double du = seam / arc, dv = seam / len;
-        var last = -1.0;
+        int across = heavy ? 2 : 1, run = heavy ? 2 : 3;
+        var phase = rng.Next(run);
+        grime = Math.Clamp(grime, 0, 1);
+        var us = new List<double>(16);
+        var vs = new List<double>(16);
+        var usk = new List<double>(16);
+        var vsk = new List<double>(16);
         for (var b = 0; b < nv; b++)
             for (var a = 0; a < nu; a++)
             {
                 if (taken[a, b])
                     continue;
-                int big = heavy ? 4 : 3, wu = 1 + rng.Next(big), wv = 1 + rng.Next(big);
-                var hgt = floor + rise * rng.NextDouble();
-                var tone = 0.88 + 0.18 * rng.NextDouble();
-                var greeble = heavy && rng.NextDouble() < 0.35 && boxes; // (no boxes on a room's floor: Karl, 2026-11-29, they read as random blocks to trip on)
+                var course = a / across;
+                var off = (phase + (course & 1) * ((run + 1) / 2)) % run;
+                int wu = across - a % across, wv = run - (b + off) % run;
+                var hgt = CourseLevel(level, heavy, a);
+                var tone = 0.95 + 0.07 * rng.NextDouble();
+                var greeble = heavy && rng.NextDouble() < 0.2 && boxes; // (no boxes on a room's floor: Karl, 2026-11-29, they read as random blocks to trip on)
                 var gr = (rng.NextDouble(), rng.NextDouble(), rng.NextDouble());
                 if (smooth) // (a busy area smoothed: plates as big as they grow, one low height and tone, no greebles)
                 {
@@ -454,11 +589,6 @@ public static partial class DesignScene
                 for (var x = a; x < a + cu; x++)
                     for (var y = b; y < b + cv; y++)
                         taken[x, y] = true;
-                // Staggered: never within 5 mm of the plate before (a 5 mm step, and at least 1 cm up).
-                hgt = Math.Round(hgt / 0.005) * 0.005;
-                if (Math.Abs(hgt - last) < 0.005)
-                    hgt += hgt + 0.005 <= floor + rise ? 0.005 : -0.005;
-                last = hgt;
                 hgt *= depth;
                 hgt = Math.Max(hgt, 0.004 + 0.002);
                 double pu0 = (double)a / nu + du, pu1 = (double)(a + cu) / nu - du, pv0 = (double)b / nv + dv, pv1 = (double)(b + cv) / nv - dv;
@@ -484,59 +614,70 @@ public static partial class DesignScene
                         e -= fx.Dent * Math.Sin(Math.PI * Math.Clamp(su, 0, 1)) * Math.Sin(Math.PI * Math.Clamp((v - pv0) / (pv1 - pv0), 0, 1));
                     return Math.Max(e, 0.006);
                 }
-                // Where the top bends with the skin across: at even steps, and at every profile point inside the plate (Karl, 2026-11-27: a
-                // plate laid flat over a point of the profile let the skin poke through its middle, worst on a tapering bow).
-                var us = Stops(pu0, pu1, cu * (fx.Dent > 0 ? 2 : 1), toU, knots);
-                // The top follows the skin's curve: one quad a cell (a dented plate four).
+                // Where the top bends with the skin: across, at even steps and at every profile point inside the plate (Karl, 2026-11-27: a
+                // plate laid flat over a point of the profile let the skin poke through its middle, worst on a tapering bow); along, at
+                // every ring inside it (a plate laid across a station). Then a ring 5 cm in from the edge: the edge's vertices are shaded
+                // dark, so the seams read in any light at no extra plates (the colours blend across the ring).
                 var sub = fx.Dent > 0 ? 2 : 1;
-                int tu = us.Length - 1, tv = cv * sub;
-                double U(int k) => us[k];
-                double V(int k) => pv0 + (pv1 - pv0) * k / tv;
-                (double, double, double) T(double u, double v) => W(u, v, H(u, v));
-                for (var x = 0; x < tu; x++)
-                    for (var y = 0; y < tv; y++)
-                        m.Quad(T(U(x), V(y)), T(U(x + 1), V(y)), T(U(x + 1), V(y + 1)), T(U(x), V(y + 1)), top, false);
-                // The skirt, sunk into the hull.
-                for (var x = 0; x < tu; x++)
-                {
-                    m.Quad(W(U(x), pv0, -CladSink), W(U(x + 1), pv0, -CladSink), T(U(x + 1), pv0), T(U(x), pv0), side, false);
-                    m.Quad(W(U(x), pv1, -CladSink), W(U(x + 1), pv1, -CladSink), T(U(x + 1), pv1), T(U(x), pv1), side, false);
-                }
-                for (var y = 0; y < tv; y++)
-                {
-                    m.Quad(W(pu0, V(y), -CladSink), W(pu0, V(y + 1), -CladSink), T(pu0, V(y + 1)), T(pu0, V(y)), side, false);
-                    m.Quad(W(pu1, V(y), -CladSink), W(pu1, V(y + 1), -CladSink), T(pu1, V(y + 1)), T(pu1, V(y)), side, false);
-                }
-                // Abrasion (vertex colour only): a worn plate's edges scuffed and a few scratches across its top, both lightened toward bare
-                // metal and lifted 3 mm off it; how worn each plate is varies with the damage seed, so worn plates sit by less worn ones.
+                us.Clear();
+                us.AddRange(Stops(pu0, pu1, cu * sub, toU, knots));
+                vs.Clear();
+                var tv = cv * sub;
+                for (var k = 0; k <= tv; k++)
+                    vs.Add(pv0 + (pv1 - pv0) * k / tv);
+                if (vKnots is not null)
+                    foreach (var vk in vKnots)
+                        AddStop(vs, vk, pv0, pv1);
+                // (the skirts follow the skin's stops alone: the shading ring lies on the top, a hair off the chord between them)
+                us.Sort();
+                vs.Sort();
+                usk.Clear();
+                usk.AddRange(us);
+                vsk.Clear();
+                vsk.AddRange(vs);
+                double eu = Math.Min(0.05 / arc, (pu1 - pu0) / 4), ev = Math.Min(0.05 / len, (pv1 - pv0) / 4);
+                AddStop(us, pu0 + eu, pu0, pu1);
+                AddStop(us, pu1 - eu, pu0, pu1);
+                AddStop(vs, pv0 + ev, pv0, pv1);
+                AddStop(vs, pv1 - ev, pv0, pv1);
+                us.Sort();
+                vs.Sort();
+                // Abrasion (vertex colour only): a worn plate's fore edge (the one the flow and the work meet) lightened toward bare metal;
+                // how worn each plate is varies with the damage seed, so worn plates sit by less worn ones.
                 var wear = damage <= 0 ? 0 : Math.Clamp(damage * (0.3 + 1.4 * DHash(dseed, W((pu0 + pu1) / 2, (pv0 + pv1) / 2, 0), 31)), 0, 1);
-                if (wear > 0.12)
+                var edge = DesignMesh.Tone(top, 0.74 - 0.08 * grime);
+                var fore = wear > 0.12 ? Bare(top, wear) : edge;
+                (byte, byte, byte) C(int x, int y)
                 {
-                    var bare = Bare(top, wear);
-                    (double, double, double) L(double u, double v) => W(u, v, H(u, v) + 0.003);
-                    double eu = Math.Min(0.03 / arc, (pu1 - pu0) / 6), ev = Math.Min(0.03 / len, (pv1 - pv0) / 6);
-                    m.Quad(L(pu0, pv0), L(pu1, pv0), L(pu1, pv0 + ev), L(pu0, pv0 + ev), bare, false);
-                    m.Quad(L(pu0, pv1 - ev), L(pu1, pv1 - ev), L(pu1, pv1), L(pu0, pv1), bare, false);
-                    m.Quad(L(pu0, pv0 + ev), L(pu0 + eu, pv0 + ev), L(pu0 + eu, pv1 - ev), L(pu0, pv1 - ev), bare, false);
-                    m.Quad(L(pu1 - eu, pv0 + ev), L(pu1, pv0 + ev), L(pu1, pv1 - ev), L(pu1 - eu, pv1 - ev), bare, false);
-                    var w0 = W((pu0 + pu1) / 2, (pv0 + pv1) / 2, 0);
-                    var scratches = (int)(wear * 3.5);
-                    for (var k = 0; k < scratches; k++)
-                    {
-                        // A thin streak (1 cm wide) slanting along the plate, inside its edges.
-                        double ua = pu0 + eu + (pu1 - pu0 - 2 * eu) * DHash(dseed, w0, 40 + k), ub = pu0 + eu + (pu1 - pu0 - 2 * eu) * DHash(dseed, w0, 50 + k);
-                        double va = pv0 + ev + (pv1 - pv0 - 2 * ev) * 0.1, vb = pv1 - ev - (pv1 - pv0 - 2 * ev) * 0.1;
-                        var hw = 0.005 / arc;
-                        m.Quad(L(ua - hw, va), L(ua + hw, va), L(ub + hw, vb), L(ub - hw, vb), Bare(top, wear * 0.8), false);
-                    }
+                    if (y == 0)
+                        return fore;
+                    if (x == 0 || x == us.Count - 1 || y == vs.Count - 1)
+                        return edge;
+                    var t = (vs[y] - pv0) / (pv1 - pv0);
+                    return DesignMesh.Tone(top, 1 - grime * 0.2 * t * t);
+                }
+                (double, double, double) T(double u, double v) => W(u, v, H(u, v));
+                for (var x = 0; x + 1 < us.Count; x++)
+                    for (var y = 0; y + 1 < vs.Count; y++)
+                        m.Quad(T(us[x], vs[y]), T(us[x + 1], vs[y]), T(us[x + 1], vs[y + 1]), T(us[x], vs[y + 1]), C(x, y), C(x + 1, y), C(x + 1, y + 1), C(x, y + 1), false);
+                // The skirt, sunk into the hull.
+                for (var x = 0; x + 1 < usk.Count; x++)
+                {
+                    m.Quad(W(usk[x], pv0, -CladSink), W(usk[x + 1], pv0, -CladSink), T(usk[x + 1], pv0), T(usk[x], pv0), side, false);
+                    m.Quad(W(usk[x], pv1, -CladSink), W(usk[x + 1], pv1, -CladSink), T(usk[x + 1], pv1), T(usk[x], pv1), side, false);
+                }
+                for (var y = 0; y + 1 < vsk.Count; y++)
+                {
+                    m.Quad(W(pu0, vsk[y], -CladSink), W(pu0, vsk[y + 1], -CladSink), T(pu0, vsk[y + 1]), T(pu0, vsk[y]), side, false);
+                    m.Quad(W(pu1, vsk[y], -CladSink), W(pu1, vsk[y + 1], -CladSink), T(pu1, vsk[y + 1]), T(pu1, vsk[y]), side, false);
                 }
                 if (greeble)
                 {
                     double pw = (pu1 - pu0) * arc, pl = (pv1 - pv0) * len;
                     if (pw < 0.4 || pl < 0.4)
                         continue;
-                    // A small box on the plate, its own axes the skin's there (across, out, along).
-                    double gu = pu0 + (pu1 - pu0) * (0.25 + 0.5 * gr.Item1), gv = pv0 + (pv1 - pv0) * (0.25 + 0.5 * gr.Item2);
+                    // A small box on the plate's centre line, in its fore third: a fitting on the plate, not dropped anywhere on it.
+                    double gu = (pu0 + pu1) / 2, gv = pv0 + (pv1 - pv0) * (0.2 + 0.15 * gr.Item2);
                     var o = W(gu, gv, H(gu, gv));
                     var nn = Nrm(gu, gv);
                     var t = Sub(P(Math.Min(1, gu + 1e-3), gv), P(Math.Max(0, gu - 1e-3), gv));
@@ -552,6 +693,17 @@ public static partial class DesignScene
                     m.World();
                 }
             }
+    }
+
+    /// <summary>Adds a stop between a and b unless one is already within a hair of it.</summary>
+    private static void AddStop(List<double> list, double t, double a, double b)
+    {
+        if (t <= a || t >= b)
+            return;
+        foreach (var q in list)
+            if (Math.Abs(q - t) < (b - a) * 1e-3)
+                return;
+        list.Add(t);
     }
 
     /// <summary>
@@ -710,7 +862,7 @@ public static partial class DesignScene
     /// </summary>
     private static void LayHex(DesignMesh m, int nu, int nv, double arc, double len, Random rng, double depth, (byte, byte, byte) col,
         Func<double, double, (double X, double Y, double Z)> Nrm, Func<double, double, double, (double, double, double)> W, bool[,] taken,
-        Func<double, double, int, (byte, byte, byte)>? paint, double damage, int dseed)
+        Func<double, double, int, (byte, byte, byte)>? paint, double damage, int dseed, double level = -1)
     {
         var rise = 0.08 - CladMin;
         var cs = arc / nu;
@@ -725,7 +877,6 @@ public static partial class DesignScene
         if (x1 <= x0 || y1 <= y0)
             return;
         var full = 1.5 * Math.Sqrt(3) * ri * ri;
-        var last = -1.0;
         var poly = new List<(double X, double Y)>(12);
         var tmp = new List<(double X, double Y)>(12);
         var topV = new (double, double, double)[16];
@@ -757,14 +908,12 @@ public static partial class DesignScene
                 var blocked = taken[Cu(gx), Cv(gy)];
                 foreach (var p in poly)
                     blocked |= taken[Cu(p.X), Cv(p.Y)];
-                var hgt = CladMin + rise * rng.NextDouble();
-                var tone = 0.88 + 0.18 * rng.NextDouble();
+                // Flush tiles, a few per cent apart in tone (Neon, trial 20, Karl 2026-11-30: tiles at random heights and +-9% tone read as
+                // scales, not a tiled shield).
+                var hgt = level >= 0 ? level : CladMin + rise * 0.3;
+                var tone = 0.95 + 0.06 * rng.NextDouble();
                 if (blocked)
                     continue;
-                hgt = Math.Round(hgt / 0.005) * 0.005;
-                if (Math.Abs(hgt - last) < 0.005)
-                    hgt += hgt + 0.005 <= CladMin + rise ? 0.005 : -0.005;
-                last = hgt;
                 hgt = Math.Max(hgt * depth, 0.006);
                 double uc = gx / arc, vc = gy / len;
                 var fx = Fx(damage, dseed, W(uc, vc, 0));
