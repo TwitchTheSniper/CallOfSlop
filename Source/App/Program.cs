@@ -2672,7 +2672,9 @@ public static unsafe partial class Program
     private static void DrawPlayer(Player p)
     {
         ThirdPersonArms.ShotFlash = _game?.FlashBarrels(p.Id, Glfw.Time) ?? 0; // their gun flashes at the barrels that just fired (Program.Muzzle.cs); no game in the legs smoke
-        if (ScenePresentation.Enabled)
+        if (SpiderRender.Draws(p))
+            SpiderRender.DrawPlayer(Gfx, p, Glfw.Time, legsOnly: false); // (a Spider shell on its six legs: SpiderRender.cs)
+        else if (ScenePresentation.Enabled)
             ScenePresentation.DrawPlayer(Gfx, p, Glfw.Time);
         else
             PlayerRender.DrawImmediate(Gfx, p, Glfw.Time);

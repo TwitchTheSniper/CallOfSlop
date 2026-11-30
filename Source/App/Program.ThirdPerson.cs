@@ -10,6 +10,9 @@ namespace CallOfSlop;
 public static unsafe partial class Program
 {
     private static ulong _tpSeatKey;
+
+    /// <summary>The third-person camera's size for a Spider shell: a person's distances times this (3 m behind is 1.2 m), so the drone fills the view.</summary>
+    private const float SpiderCamera = 0.4f;
     private static float _tpHeading;
 
     /// <summary>Before the mouse look: the keys, and which context the view is in. True when the mouse orbits the seat camera instead of turning the player.</summary>
@@ -222,7 +225,8 @@ public static unsafe partial class Program
         {
             from = local.RenderEye;
             f = _game.LookDir(_game.LookYaw, _game.LookPitch);
-            ThirdPerson.Size = MathF.Max(1f, ShellFrames.ScaleOf(local)); // (a big shell frame: framed as a person is)
+            ThirdPerson.Size = local.InShell && ShellFrames.RigOf(local.ShellFrame) == ShellRig.Spider ? SpiderCamera
+                : MathF.Max(1f, ShellFrames.ScaleOf(local)); // (a big shell frame: framed as a person is; a Spider close behind and over it)
             ThirdPerson.FootDist = ThirdPerson.Clamp(ThirdPerson.FootDist, ThirdPerson.FootMin, ThirdPerson.FootMax);
             ideal = ThirdPerson.FootIdeal(from, f, GravityFrames.UpAt(from), ThirdPerson.FootDist, ThirdPerson.Side);
         }

@@ -58,10 +58,12 @@ public sealed partial class Game
             var walk = p.Sim.Grounded ? Math.Clamp(MathF.Sqrt(v.X * v.X + v.Z * v.Z) / World.WalkSpeed, 0f, 1.5f) : 0f;
             var tool = SandboxHands.Hand(p.Id).Tool;
             var arms = tool is ConstructTool.None or ConstructTool.Hands ? 0.3f : 1f;
+            var core = ShellFrames.Worn(p).Modules[ShellFrames.PowerSlot] is { RunMinutes: > 0 } pm && ShellFrames.RigOf(p.ShellFrame) == ShellRig.Spider
+                ? t.PowerHours * 60f / pm.RunMinutes : 1f; // (a Spider's power runs flat in its module's minutes: 40 on its Battery, 4 h on its RC Engine)
             for (var k = 0; k < ShellWear.Works; k++)
             {
                 var w = (ShellWork)k;
-                var share = w is ShellWork.LegL or ShellWork.LegR ? walk : w is ShellWork.ArmL or ShellWork.ArmR ? arms : 1f;
+                var share = w is ShellWork.LegL or ShellWork.LegR ? walk : w is ShellWork.ArmL or ShellWork.ArmR ? arms : w == ShellWork.Power ? core : 1f;
                 if (share > 0)
                     run.Acc[k] += share * secs * 255f / (t.HoursOf(w) * 3600f);
             }
@@ -88,7 +90,11 @@ public sealed partial class Game
             if (ShellWear.Pct(now) / 5 != ShellWear.Pct(run.Sent[k]) / 5 || now >= ShellWear.Failed)
                 send = true;
             var w = (ShellWork)k;
-            if (now >= ShellWear.Failed)
+            if (now >= ShellWear.Failed && w == ShellWork.Power && ShellFrames.RigOf(p.ShellFrame) == ShellRig.Spider)
+                ShellWearSay(p, ref run, w, ShellFrames.Worn(p).Modules[ShellFrames.PowerSlot]?.Kind == ShellModuleKind.Engine
+                    ? "Your Spider's engine has run dry: it crawls on its last reserve. Dock it in a powered Spider Shell Pod (F in its frame) to fill it up."
+                    : "Your Spider's battery is flat: it crawls on its last reserve. Dock it in a powered Spider Shell Pod (F in its frame) to charge it.", true);
+            else if (now >= ShellWear.Failed)
                 ShellWearSay(p, ref run, w, $"Your shell's {ShellWear.NameOf(w)} has failed ({t.Symptom(w, now)}): leave the shell and fit a new {ShellWear.SpareName(w)} with the attach tool, or have a crew engineer see to it.", true);
             else if (t.Worn(now) && !t.Worn(was))
                 ShellWearSay(p, ref run, w, $"Your shell's {ShellWear.NameOf(w)} is worn ({t.Symptom(w, now)}). A service with the attach tool sees to it, on the standing shell.", false);
@@ -120,7 +126,15 @@ public sealed partial class Game
     }
 
     /// <summary>Both sides: how fast a player in a shell moves, as a share (1: not in a shell, or nothing wrong; GameShellWear.cs).</summary>
-    public static float ShellMoveMult(Player? p) => p is { InShell: true } ? ShellWear.Current.MoveShare(p.ShellWear) * ShellFrames.Worn(p).Speed : 1f; // (and its frame's pace: Constructs/Shells.json)
+    public static float ShellMoveMult(Player? p) => p is not { InShell: true } ? 1f
+        : SpiderFlat(p) ? SpiderFlatPace * ShellFrames.Worn(p).Speed // (a Spider whose power is flat crawls on its last reserve, to its pod)
+        : ShellWear.Current.MoveShare(p.ShellWear) * ShellFrames.Worn(p).Speed; // (and its frame's pace: Constructs/Shells.json)
+
+    /// <summary>A flat Spider's pace, a share of its own: it crawls on its last reserve, enough to limp home to a pod that charges it.</summary>
+    public const float SpiderFlatPace = 0.2f;
+
+    /// <summary>Is <paramref name="p"/> a worn Spider whose power cell (its Battery's charge, its RC Engine's fuel) has run out?</summary>
+    public static bool SpiderFlat(Player p) => p.InShell && p.ShellWear[(int)ShellWork.Power] >= ShellWear.Failed && ShellFrames.RigOf(p.ShellFrame) == ShellRig.Spider;
 
     private const Buttons ShellCrawlStrip = Buttons.Jump | Buttons.Sprint | Buttons.Crouch;
 
