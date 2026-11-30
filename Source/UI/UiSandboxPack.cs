@@ -31,7 +31,7 @@ public sealed partial class Ui
         var pack = game.SandboxHands.Pack(me.Id);
         if (pack.Items > 0)
             SandboxTiles.Want(); // (the parts' pictures, made over a few frames)
-        var dl = ImGui.GetForegroundDrawList();
+        var dl = ImGui.GetBackgroundDrawList(); // (under every window: an open panel covers the HUD, not the other way round)
         var small = 34 * _scale;
         var gap = 6 * _scale;
         var total = 0f;

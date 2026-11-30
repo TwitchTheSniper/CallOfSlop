@@ -65,7 +65,7 @@ public sealed partial class Ui
         _vpTop = float.MaxValue;
         if (PauseOpen || MenuOpen || CommandOpen || !game.SandboxOn || game.Local is not { Alive: true, InShell: false } me)
             return;
-        var dl = ImGui.GetForegroundDrawList();
+        var dl = ImGui.GetBackgroundDrawList(); // (under every window: an open panel covers the HUD, not the other way round)
         var s = _scale;
         var now = Brutal.GlfwApi.Glfw.Time;
         var blink = 0.72f + 0.28f * MathF.Sin((float)(now * 7.0));
