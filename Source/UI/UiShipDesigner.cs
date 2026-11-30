@@ -54,7 +54,7 @@ public sealed partial class Ui
 
     private static readonly Dictionary<string, string> SdTips = new()
     {
-        ["hull"] = "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the left.",
+        ["hull"] = "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the right.",
         ["pieces"] = "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
         ["slice"] = "The skin cut into pieces the works can make. Drag a cut to move it; click a piece to see its size.",
         ["plan"] = "A deck seen from above, or at an angle in Cutaway, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms, a middle drag turns the Cutaway. Click a room or a piece to pick it.",

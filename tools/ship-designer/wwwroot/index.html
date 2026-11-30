@@ -62,6 +62,8 @@ aside.right { border-left: 1px solid var(--line); display: flex; flex-direction:
 aside.right .rscroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 14px 18px; display: grid; gap: 16px; align-content: start; }
 aside.right .checks { flex: 0 0 auto; max-height: 40%; overflow-y: auto; padding: 10px 14px 14px; border-top: 1px solid var(--line); background: var(--chip); }
 aside.right .checks.folded .issues { display: none; }
+details.fold { display: grid; gap: 8px; }
+details.fold > summary { cursor: pointer; font: 600 13px/1.2 var(--display); letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
 button.fold { all: unset; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; }
 button.fold::before { content: "v "; font: 500 11px var(--mono); }
 .checks.folded button.fold::before { content: "> "; }
@@ -1693,7 +1695,7 @@ function selectStation(hull, i) { sel.kind = "hull"; sel.id = hull; sel.station 
 const roomViewTip = "Only this room, with its walls and interior. Drag a handle to size it; click a room beside it to show that one. Esc or a tab goes back to the ship.";
 const modeTip = () => roomView ? roomViewTip : (tips[mode] ?? "");
 const tips = {
-  hull: "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the left.",
+  hull: "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the right.",
   pieces: "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
   plan: "A deck seen from above, or at an angle in Cutaway, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms, a middle drag turns the Cutaway. Click a room or a piece to pick it.",
   interior: "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
@@ -2089,7 +2091,8 @@ function setMode(m) {
 // A panel whose slider is being moved isn't drawn again under the pointer (the drag would end); it is when it lets go of the focus.
 // A slider being dragged, or a profile point (its panel redrawn under the pointer would end the drag): the panel waits.
 let profDragging = false;
-function holding(id) { if (profDragging && id === "left") return true; const a = document.activeElement; return a?.type === "range" && $(id).contains(a); }
+// (the profile editor is in the inspector: usability step 3)
+function holding(id) { if (profDragging && id === "inspect") return true; const a = document.activeElement; return a?.type === "range" && $(id).contains(a); }
 function panels() { if (!holding("left")) leftPanel(); if (!holding("inspect")) inspector(); checks(); }
 
 function leftPanel() {
@@ -2105,7 +2108,6 @@ function leftPanel() {
     const h = S.hulls.find(h => sel.kind === "hull" && h.id === sel.id);
     const wb = h ? h.id : sel.kind === "wrapwin" ? (S.wrapWindows || []).find(w => w.id === sel.id)?.hull : 0;
     if (wb) L.append(wrapList(wb));
-    if (h) L.append(stationPanel(h));
   } else if (mode === "pieces") {
     const groups = [...new Set(CAT.pieces.map(p => p.group))].sort((a, b) => (b === "Sockets") - (a === "Sockets"));
     L.append(el("div", { class: "sec" }, el("h2", {}, "Pieces"), el("p", { class: "hint" }, "Drag onto the hull. Sockets (amber edge) cut their opening through the skin and open into a room inside."),
@@ -2229,6 +2231,13 @@ function num(v, set, step = 0.05, id = "") {
   return i;
 }
 
+// A folding section of the hull inspector (its look), closed to start and kept open or shut across redraws (usability step 3, 2026-11-30).
+const foldOpen = new Set();
+function fold(name, ...kids) {
+  const d = el("details", { class: "fold", ...(foldOpen.has(name) ? { open: "" } : {}) }, el("summary", {}, name), ...kids);
+  d.addEventListener("toggle", () => { if (d.open) foldOpen.add(name); else foldOpen.delete(name); });
+  return d;
+}
 function stationPanel(h) {
   const box = el("div", { class: "sec" });
   const i = sel.station;
@@ -2240,65 +2249,6 @@ function stationPanel(h) {
   box.append(el("div", { class: "row" },
     el("label", {}, el("input", { type: "checkbox", ...(h.cut ? { checked: "" } : {}), onchange: e => cmd({ op: "setHull", hull: h.id, cut: e.target.checked }) }), "Cut where it meets"),
     el("label", {}, el("input", { type: "checkbox", ...(h.mirror ? { checked: "" } : {}), onchange: e => cmd({ op: "setHull", hull: h.id, mirror: e.target.checked }) }), "Mirrored pair")));
-  // Cladding (the user's Star Destroyer flank, 2026-11-24): plates of varied size laid on the skin, raised a few cm, off every opening.
-  const clad = h.clad || { kind: "Off", seed: 1, size: 1.5, depth: 1 };
-  const hs = o => cmd({ op: "setHull", hull: h.id, ...o });
-  const matSel = (v, names, label, send) => { const s = el("select", { "aria-label": label }); for (const n of names) s.append(el("option", n === v ? { selected: "" } : {}, n)); s.addEventListener("change", () => send(s.value)); return s; };
-  box.append(el("h3", {}, "Material"),
-    el("div", { class: "row" }, matSel(h.material || "Painted", MAT_NAMES, "Material", v => hs({ material: v })), resetAll("Material back to its default", () => hs(dfltOf("hull", ["material"])))),
-    el("p", { class: "hint" }, "Painted is the flat look; metals reflect the room and tint the paint. Connections take hull A's material."));
-  // Match body (the user, 2026-11-25): follow another body's cladding live; this body's own settings stay as they were for when it's set back to None.
-  const others = S.hulls.filter(o => o.id !== h.id);
-  const reaches = (from, to) => { for (let b = S.hulls.find(x => x.id === from), n = 0; b && n <= S.hulls.length; b = S.hulls.find(x => x.id === b.cladFrom), n++) if (b.id === to) return true; return false; };
-  const matchSel = (() => { const s = el("select", { "aria-label": "Match body", id: "cladmatch" }); s.append(el("option", { value: "0", ...(h.cladFrom ? {} : { selected: "" }) }, "None"));
-    for (const o of others) s.append(el("option", { value: String(o.id), ...(h.cladFrom === o.id ? { selected: "" } : {}), ...(reaches(o.id, h.id) ? { disabled: "" } : {}) }, o.name));
-    s.addEventListener("change", () => hs({ cladFrom: +s.value || null })); return s; })();
-  const src = h.cladFrom && S.hulls.find(o => o.id === h.cladFrom);
-  box.append(el("h3", {}, "Cladding"),
-    el("div", { class: "row" }, el("span", {}, "Match body"), matchSel),
-    ...(clad.kind === "Off" ? [] : [el("div", { class: "row" },
-      el("label", {}, el("input", { type: "checkbox", ...(h.cladFore !== false ? { checked: "" } : {}), onchange: e => hs({ cladFore: e.target.checked }) }), "Clad front"),
-      el("label", {}, el("input", { type: "checkbox", ...(h.cladAft !== false ? { checked: "" } : {}), onchange: e => hs({ cladAft: e.target.checked }) }), "Clad back"),
-      el("label", { title: "Tapering ends, short bands and end caps in big flush plates at one height" }, el("input", { type: "checkbox", ...(h.cladSmooth ? { checked: "" } : {}), onchange: e => hs({ cladSmooth: e.target.checked }) }), "Smooth busy areas"))]),
-    ...(src ? [el("p", { class: "hint" }, `Follows ${src.name}'s cladding (kind, seed, panel size, depth, material and damage). Set Match body to None for this body's own.`)] : [
-    el("div", { class: "row" }, ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: clad.kind === k ? "on" : "", onclick: () => cmd({ op: "setHull", hull: h.id, clad: k }) }, k))),
-    ...(clad.kind === "Off" ? [] : [el("div", { class: "row" }, el("span", {}, "Material"), matSel(clad.material || "Hull", ["Hull", ...MAT_NAMES], "Cladding material", v => hs({ cladMaterial: v })),
-      resetAll("Cladding material back to the hull's", () => hs(dfltOf("hull", ["cladMaterial"]))))]),
-    ...(clad.kind === "Off" ? [] : [
-      slider("Panel size", Math.round(clad.size * 100), 40, 600, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, cladSize: v / 100 }), dflt("hull", "cladSize", 100)),
-      ...((fit => fit ? [el("p", { class: "hint", id: "cladfit" }, `${clad.kind === "Hex" ? "Hex" : "Panel"} size raised to ${Math.round(fit * 100)} cm to fit`)] : [])((h.copies ?? hullCopies.get(h.id))?.[0]?.cladFit)),
-      slider("Depth", Math.round(clad.depth * 100), 25, 250, 5, "%", () => {}, v => cmd({ op: "setHull", hull: h.id, cladDepth: v / 100 }), dflt("hull", "cladDepth", 100)),
-      el("div", { class: "row" }, resetAll("Panel size and depth back to their defaults", () => hs(dfltOf("hull", ["cladSize", "cladDepth"])))),
-      el("div", { class: "row" }, el("span", {}, "Seed"), num(clad.seed, v => cmd({ op: "setHull", hull: h.id, cladSeed: Math.round(v) }), 1),
-        el("button", { onclick: () => cmd({ op: "setHull", hull: h.id, cladSeed: Math.floor(Math.random() * 99999) }) }, "New pattern"))])]),
-    el("p", { class: "hint" }, "Plates rise 1-8 cm (Heavy: up to 20 cm, with greebles; Hex: a honeycomb of tiles the panel size across); the depth slider scales that. Windows and sockets stay bare."));
-  // Damage (apart from paint's wear): plates missing, tilted and dented, scorched patches, and past 60% dents in the drawn skin.
-  box.append(el("h3", {}, "Damage"),
-    slider("Damage", Math.round((h.damage ?? 0) * 100), 0, 100, 1, "%", () => {}, v => hs({ damage: v / 100 }), dflt("hull", "damage", 100)),
-    el("div", { class: "row" }, el("span", {}, "Seed"), num(h.damageSeed ?? 1, v => hs({ damageSeed: Math.round(v) }), 1),
-      el("button", { onclick: () => hs({ damageSeed: Math.floor(Math.random() * 99999) }) }, "New pattern"),
-      resetAll("Damage and its seed back to their defaults", () => hs(dfltOf("hull", ["damage", "damageSeed"])))),
-    el("p", { class: "hint" }, "Plates and tiles go missing, lift or dent; scorch and grime darken patches; past 60% the skin itself dents (drawn only: placement is unchanged). Connections take hull A's."));
-  // Rounded ends: the skin curves into the cap over this radius.
-  const rMaxF = Math.max(0, Math.floor((h.roundMaxFore ?? 0) * 20) * 5), rMaxA = Math.max(0, Math.floor((h.roundMaxAft ?? 0) * 20) * 5);
-  box.append(el("h3", {}, "Rounded ends"),
-    slider("Fore radius", Math.round(Math.min(h.roundFore ?? 0, h.roundMaxFore ?? 0) * 100), 0, rMaxF, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, roundFore: v / 100 }), dflt("hull", "roundFore", 100)),
-    slider("Aft radius", Math.round(Math.min(h.roundAft ?? 0, h.roundMaxAft ?? 0) * 100), 0, rMaxA, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, roundAft: v / 100 }), dflt("hull", "roundAft", 100)),
-    el("div", { class: "row" }, resetAll("Both radii back to their defaults", () => hs(dfltOf("hull", ["roundFore", "roundAft"])))),
-    el("p", { class: "hint" }, "0: a hard edge. At most half the end's smallest half-size, and short of the next station."));
-  // Paint (the user's Rocinante: mostly dark with bold accent areas), over the facets and the cladding plates.
-  const pa = h.paint || { accent: "#d8742a", amount: 0, pattern: "Blocks", stripe: 1.5, wear: 0, seed: 1 };
-  const colour = (v, label, key) => { const c = el("input", { type: "color", value: v, "aria-label": label }); c.addEventListener("change", () => cmd({ op: "setHull", hull: h.id, [key]: c.value })); return c; };
-  box.append(el("h3", {}, "Paint"),
-    el("div", { class: "row" }, el("span", {}, "Base"), colour(h.skin, "Base colour", "skin"), el("span", {}, "Accent"), colour(pa.accent, "Accent colour", "accent")),
-    slider("Accent amount", Math.round(pa.amount * 100), 0, 100, 1, "%", () => {}, v => cmd({ op: "setHull", hull: h.id, accentAmount: v / 100 }), dflt("hull", "accentAmount", 100)),
-    el("div", { class: "row" }, el("span", {}, "Pattern"), ...["Blocks", "Stripes", "Bands"].map(k => el("button", { class: pa.pattern === k ? "on" : "", onclick: () => cmd({ op: "setHull", hull: h.id, pattern: k }) }, k))),
-    ...([slider(pa.pattern === "Blocks" ? "Block size" : "Stripe width", Math.round(pa.stripe * 100), 20, 1000, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, stripe: v / 100 }), dflt("hull", "stripe", 100))]),
-    slider("Wear", Math.round(pa.wear * 100), 0, 100, 1, "%", () => {}, v => cmd({ op: "setHull", hull: h.id, wear: v / 100 }), dflt("hull", "wear", 100)),
-    el("div", { class: "row" }, resetAll("Accent amount, stripe width and wear back to their defaults", () => hs(dfltOf("hull", ["accentAmount", "stripe", "wear"])))),
-    el("div", { class: "row" }, el("span", {}, "Seed"), num(pa.seed, v => cmd({ op: "setHull", hull: h.id, paintSeed: Math.round(v) }), 1),
-      el("button", { onclick: () => cmd({ op: "setHull", hull: h.id, paintSeed: Math.floor(Math.random() * 99999) }) }, "New pattern")),
-    el("p", { class: "hint" }, "Blocks: that share of the hull in accent areas of the block size. Stripes run along the ship, bands across it. Wear darkens and varies the tones. Connections take hull A's paint."));
   const secSel = { get value() { return shapePick; } };
   // The section shapes as a gallery: each drawn whole, three a row, scrolling.
   const gal = el("div", { class: "gal", role: "listbox", "aria-label": "Section shapes" });
@@ -2306,7 +2256,7 @@ function stationPanel(h) {
     const b = el("button", { class: s.name === shapePick ? "on" : "", title: s.name, onclick: () => { shapePick = s.name; for (const x of gal.children) x.classList.toggle("on", x === b); } }, shapeIcon(s.p), el("span", {}, s.name));
     gal.append(b);
   }
-  box.append(el("div", { class: "row" },
+  box.append(el("h3", {}, "Shape"), el("div", { class: "row" },
     el("button", { onclick: () => cmd({ op: "addStationFront", hull: h.id, preset: secSel.value, len: 4 }) }, "+ Segment at bow"),
     el("button", { onclick: () => cmd({ op: "addStation", hull: h.id, i: h.stations.length - 1, preset: secSel.value, len: 4 }) }, "+ Segment at stern")),
     el("p", { class: "hint" }, "Pick a shape, then add a segment or use it on the picked station."), gal);
@@ -2339,6 +2289,65 @@ function stationPanel(h) {
   for (let n = 3; n <= 16; n++) pts.append(el("option", n === cur ? { selected: "" } : {}, `${n} points (${(n - 1) * 2 + 2} facets round)`));
   pts.addEventListener("change", () => cmd(one ? { op: "points", hull: h.id, i: sel.station, n: pts.selectedIndex + 3 } : { op: "points", hull: h.id, n: pts.selectedIndex + 3 }));
   box.append(el("div", { class: "row" }, el("span", { class: "hint" }, one ? "This station:" : "Every station:"), pts));
+  // Cladding (the user's Star Destroyer flank, 2026-11-24): plates of varied size laid on the skin, raised a few cm, off every opening.
+  const clad = h.clad || { kind: "Off", seed: 1, size: 1.5, depth: 1 };
+  const hs = o => cmd({ op: "setHull", hull: h.id, ...o });
+  const matSel = (v, names, label, send) => { const s = el("select", { "aria-label": label }); for (const n of names) s.append(el("option", n === v ? { selected: "" } : {}, n)); s.addEventListener("change", () => send(s.value)); return s; };
+  box.append(fold("Material",
+    el("div", { class: "row" }, matSel(h.material || "Painted", MAT_NAMES, "Material", v => hs({ material: v })), resetAll("Material back to its default", () => hs(dfltOf("hull", ["material"])))),
+    el("p", { class: "hint" }, "Painted is the flat look; metals reflect the room and tint the paint. Connections take hull A's material.")));
+  // Match body (the user, 2026-11-25): follow another body's cladding live; this body's own settings stay as they were for when it's set back to None.
+  const others = S.hulls.filter(o => o.id !== h.id);
+  const reaches = (from, to) => { for (let b = S.hulls.find(x => x.id === from), n = 0; b && n <= S.hulls.length; b = S.hulls.find(x => x.id === b.cladFrom), n++) if (b.id === to) return true; return false; };
+  const matchSel = (() => { const s = el("select", { "aria-label": "Match body", id: "cladmatch" }); s.append(el("option", { value: "0", ...(h.cladFrom ? {} : { selected: "" }) }, "None"));
+    for (const o of others) s.append(el("option", { value: String(o.id), ...(h.cladFrom === o.id ? { selected: "" } : {}), ...(reaches(o.id, h.id) ? { disabled: "" } : {}) }, o.name));
+    s.addEventListener("change", () => hs({ cladFrom: +s.value || null })); return s; })();
+  const src = h.cladFrom && S.hulls.find(o => o.id === h.cladFrom);
+  box.append(fold("Cladding",
+    el("div", { class: "row" }, el("span", {}, "Match body"), matchSel),
+    ...(clad.kind === "Off" ? [] : [el("div", { class: "row" },
+      el("label", {}, el("input", { type: "checkbox", ...(h.cladFore !== false ? { checked: "" } : {}), onchange: e => hs({ cladFore: e.target.checked }) }), "Clad front"),
+      el("label", {}, el("input", { type: "checkbox", ...(h.cladAft !== false ? { checked: "" } : {}), onchange: e => hs({ cladAft: e.target.checked }) }), "Clad back"),
+      el("label", { title: "Tapering ends, short bands and end caps in big flush plates at one height" }, el("input", { type: "checkbox", ...(h.cladSmooth ? { checked: "" } : {}), onchange: e => hs({ cladSmooth: e.target.checked }) }), "Smooth busy areas"))]),
+    ...(src ? [el("p", { class: "hint" }, `Follows ${src.name}'s cladding (kind, seed, panel size, depth, material and damage). Set Match body to None for this body's own.`)] : [
+    el("div", { class: "row" }, ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: clad.kind === k ? "on" : "", onclick: () => cmd({ op: "setHull", hull: h.id, clad: k }) }, k))),
+    ...(clad.kind === "Off" ? [] : [el("div", { class: "row" }, el("span", {}, "Material"), matSel(clad.material || "Hull", ["Hull", ...MAT_NAMES], "Cladding material", v => hs({ cladMaterial: v })),
+      resetAll("Cladding material back to the hull's", () => hs(dfltOf("hull", ["cladMaterial"]))))]),
+    ...(clad.kind === "Off" ? [] : [
+      slider("Panel size", Math.round(clad.size * 100), 40, 600, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, cladSize: v / 100 }), dflt("hull", "cladSize", 100)),
+      ...((fit => fit ? [el("p", { class: "hint", id: "cladfit" }, `${clad.kind === "Hex" ? "Hex" : "Panel"} size raised to ${Math.round(fit * 100)} cm to fit`)] : [])((h.copies ?? hullCopies.get(h.id))?.[0]?.cladFit)),
+      slider("Depth", Math.round(clad.depth * 100), 25, 250, 5, "%", () => {}, v => cmd({ op: "setHull", hull: h.id, cladDepth: v / 100 }), dflt("hull", "cladDepth", 100)),
+      el("div", { class: "row" }, resetAll("Panel size and depth back to their defaults", () => hs(dfltOf("hull", ["cladSize", "cladDepth"])))),
+      el("div", { class: "row" }, el("span", {}, "Seed"), num(clad.seed, v => cmd({ op: "setHull", hull: h.id, cladSeed: Math.round(v) }), 1),
+        el("button", { onclick: () => cmd({ op: "setHull", hull: h.id, cladSeed: Math.floor(Math.random() * 99999) }) }, "New pattern"))])]),
+    el("p", { class: "hint" }, "Plates rise 1-8 cm (Heavy: up to 20 cm, with greebles; Hex: a honeycomb of tiles the panel size across); the depth slider scales that. Windows and sockets stay bare.")));
+  // Damage (apart from paint's wear): plates missing, tilted and dented, scorched patches, and past 60% dents in the drawn skin.
+  box.append(fold("Damage",
+    slider("Damage", Math.round((h.damage ?? 0) * 100), 0, 100, 1, "%", () => {}, v => hs({ damage: v / 100 }), dflt("hull", "damage", 100)),
+    el("div", { class: "row" }, el("span", {}, "Seed"), num(h.damageSeed ?? 1, v => hs({ damageSeed: Math.round(v) }), 1),
+      el("button", { onclick: () => hs({ damageSeed: Math.floor(Math.random() * 99999) }) }, "New pattern"),
+      resetAll("Damage and its seed back to their defaults", () => hs(dfltOf("hull", ["damage", "damageSeed"])))),
+    el("p", { class: "hint" }, "Plates and tiles go missing, lift or dent; scorch and grime darken patches; past 60% the skin itself dents (drawn only: placement is unchanged). Connections take hull A's.")));
+  // Rounded ends: the skin curves into the cap over this radius.
+  const rMaxF = Math.max(0, Math.floor((h.roundMaxFore ?? 0) * 20) * 5), rMaxA = Math.max(0, Math.floor((h.roundMaxAft ?? 0) * 20) * 5);
+  box.append(fold("Rounded ends",
+    slider("Fore radius", Math.round(Math.min(h.roundFore ?? 0, h.roundMaxFore ?? 0) * 100), 0, rMaxF, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, roundFore: v / 100 }), dflt("hull", "roundFore", 100)),
+    slider("Aft radius", Math.round(Math.min(h.roundAft ?? 0, h.roundMaxAft ?? 0) * 100), 0, rMaxA, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, roundAft: v / 100 }), dflt("hull", "roundAft", 100)),
+    el("div", { class: "row" }, resetAll("Both radii back to their defaults", () => hs(dfltOf("hull", ["roundFore", "roundAft"])))),
+    el("p", { class: "hint" }, "0: a hard edge. At most half the end's smallest half-size, and short of the next station.")));
+  // Paint (the user's Rocinante: mostly dark with bold accent areas), over the facets and the cladding plates.
+  const pa = h.paint || { accent: "#d8742a", amount: 0, pattern: "Blocks", stripe: 1.5, wear: 0, seed: 1 };
+  const colour = (v, label, key) => { const c = el("input", { type: "color", value: v, "aria-label": label }); c.addEventListener("change", () => cmd({ op: "setHull", hull: h.id, [key]: c.value })); return c; };
+  box.append(fold("Paint",
+    el("div", { class: "row" }, el("span", {}, "Base"), colour(h.skin, "Base colour", "skin"), el("span", {}, "Accent"), colour(pa.accent, "Accent colour", "accent")),
+    slider("Accent amount", Math.round(pa.amount * 100), 0, 100, 1, "%", () => {}, v => cmd({ op: "setHull", hull: h.id, accentAmount: v / 100 }), dflt("hull", "accentAmount", 100)),
+    el("div", { class: "row" }, el("span", {}, "Pattern"), ...["Blocks", "Stripes", "Bands"].map(k => el("button", { class: pa.pattern === k ? "on" : "", onclick: () => cmd({ op: "setHull", hull: h.id, pattern: k }) }, k))),
+    ...([slider(pa.pattern === "Blocks" ? "Block size" : "Stripe width", Math.round(pa.stripe * 100), 20, 1000, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, stripe: v / 100 }), dflt("hull", "stripe", 100))]),
+    slider("Wear", Math.round(pa.wear * 100), 0, 100, 1, "%", () => {}, v => cmd({ op: "setHull", hull: h.id, wear: v / 100 }), dflt("hull", "wear", 100)),
+    el("div", { class: "row" }, resetAll("Accent amount, stripe width and wear back to their defaults", () => hs(dfltOf("hull", ["accentAmount", "stripe", "wear"])))),
+    el("div", { class: "row" }, el("span", {}, "Seed"), num(pa.seed, v => cmd({ op: "setHull", hull: h.id, paintSeed: Math.round(v) }), 1),
+      el("button", { onclick: () => cmd({ op: "setHull", hull: h.id, paintSeed: Math.floor(Math.random() * 99999) }) }, "New pattern")),
+    el("p", { class: "hint" }, "Blocks: that share of the hull in accent areas of the block size. Stripes run along the ship, bands across it. Wear darkens and varies the tones. Connections take hull A's paint.")));
   box.append(el("div", { class: "row" },
     el("button", { onclick: () => cmd({ op: "copyHull", hull: h.id }) }, "Copy body"),
     el("button", { title: "Remember this body's profile, cladding and paint", onclick: () => { styleFrom = h.id; toast("Settings copied.", true); panels(); } }, "Copy settings"),
@@ -2386,7 +2395,7 @@ function profileEditor(h, i) {
         c.setAttribute("cx", X(nx)); c.setAttribute("cy", Y(ny));
         dragCmd({ op: "setPoint", hull: h.id, i, k, h: nx, y: ny, all: $("allst")?.checked ?? false });
       };
-      const up = () => { c.removeEventListener("pointermove", move); c.removeEventListener("pointerup", up); c.removeEventListener("pointercancel", up); profDragging = false; flush(); leftPanel(); };
+      const up = () => { c.removeEventListener("pointermove", move); c.removeEventListener("pointerup", up); c.removeEventListener("pointercancel", up); profDragging = false; flush(); inspector(); };
       c.addEventListener("pointermove", move); c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
     });
     const t = document.createElementNS(NS, "title"); t.textContent = `point ${k + 1}: ${fmt(x)} m out, ${fmt(y)} m up`; c.append(t);
@@ -2642,6 +2651,7 @@ function inspector() {
         el("button", { onclick: () => { cmd({ op: "delRoom", id: r.id }); select(null, 0); } }, "Remove room")));
   } else if (sel.kind === "hull") {
     const h = S.hulls.find(h => h.id === sel.id); if (!h) return;
+    if (mode === "hull") { I.append(stationPanel(h)); return; } // (the body's whole editor, shape first and its look folded: usability step 3)
     const len = h.stations[h.stations.length - 1].z - h.stations[0].z;
     I.append(el("h2", {}, h.name), el("p", { class: "hint" }, `${fmt(len)} m long, ${h.stations.length - 1} segments, ${[...new Set(h.stations.map(s => s.p.length))].join("/")} points a profile${h.mirror ? ", a mirrored pair" : ""}. Drag the arrows to move the body.`));
   } else {

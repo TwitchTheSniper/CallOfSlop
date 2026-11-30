@@ -269,11 +269,6 @@ public sealed partial class Ui
             ConnectSection();
             var sel = _selKind == "hull" ? ById(hulls, _selId) : default;
             WrapList(Found(sel) ? I(sel, "id") : _selKind == "wrapwin" ? I(ById(Arr(S, "wrapWindows"), _selId), "hull") : 0);
-            if (Found(sel))
-            {
-                ImGui.Separator();
-                StationPanel(sel);
-            }
         }
         else if (_sdMode == "pieces")
         {
@@ -543,128 +538,7 @@ public sealed partial class Ui
 
         void Hs(params (string, JsonNode?)[] kv) => Cmd(C("setHull", [("hull", hid), .. kv]));
 
-        H3("Material");
-        MatCombo("hm" + hid, Str(h, "material", "Painted"), MatNames, v => Hs(("material", v)));
-        Row();
-        if (ResetAll("hmat", "Material back to its default"))
-            Hs(DfltOf("hull", "material"));
-        Hint("Painted is the flat look; metals reflect the room and tint the paint. Connections take hull A's material.");
-
-        // Cladding: plates of varied size laid on the skin, raised a few cm, off every opening. Match body follows another body's live.
-        var clad = Get(h, "clad");
-        var ck = Str(clad, "kind", "Off");
-        H3("Cladding");
-        var hulls = Arr(S, "hulls").ToList();
-        var from = I(h, "cladFrom");
-        bool Reaches(int a, int b)
-        {
-            var x = ById(hulls, a);
-            for (var n = 0; Found(x) && n <= hulls.Count; n++, x = ById(hulls, I(x, "cladFrom")))
-                if (I(x, "id") == b)
-                    return true;
-            return false;
-        }
-        ImGui.Text("Match body"u8);
-        Row();
-        var src = from != 0 ? ById(hulls, from) : default;
-        ImGui.SetNextItemWidth(170 * _scale);
-        if (ImGui.BeginCombo("##sdcladmatch"u8, Found(src) ? Str(src, "name") : "None"))
-        {
-            if (ImGui.Selectable("None##sdcmnone"u8, from == 0))
-                Hs(("cladFrom", null));
-            foreach (var o in hulls.Where(o => I(o, "id") != hid))
-            {
-                var loop = Reaches(I(o, "id"), hid);
-                if (ImGui.Selectable($"{Str(o, "name")}##sdcm{I(o, "id")}", from == I(o, "id"), loop ? ImGuiSelectableFlags.Disabled : ImGuiSelectableFlags.None))
-                    Hs(("cladFrom", I(o, "id")));
-            }
-            ImGui.EndCombo();
-        }
-        if (ck != "Off")
-        {
-            // The end caps' plating, each its own tickbox (Karl, 2026-11-27); the body's own even when it matches another's.
-            Checkbox("Clad front##sdhcf", B(h, "cladFore", true), v => Hs(("cladFore", v)));
-            Row();
-            Checkbox("Clad back##sdhca", B(h, "cladAft", true), v => Hs(("cladAft", v)));
-            Row();
-            Checkbox("Smooth busy areas##sdhcs", B(h, "cladSmooth", false), v => Hs(("cladSmooth", v)));
-        }
-        if (Found(src))
-            Hint($"Follows {Str(src, "name")}'s cladding (kind, seed, panel size, depth, material and damage). Set Match body to None for this body's own.");
-        else
-        {
-            foreach (var k in ShipDesigner.HullBody.CladKinds)
-            {
-                if (OnButton($"{k}##sdhc{k}", ck == k))
-                    Hs(("clad", k));
-                Row();
-            }
-            ImGui.NewLine();
-            if (ck != "Off")
-            {
-                ImGui.Text("Material"u8);
-                Row();
-                MatCombo("hcm" + hid, Str(clad, "material", "Hull"), MatNames.Prepend("Hull"), v => Hs(("cladMaterial", v)));
-                Row();
-                if (ResetAll("hcmat", "Cladding material back to the hull's"))
-                    Hs(DfltOf("hull", "cladMaterial"));
-                Slider("Panel size", Math.Round(D(clad, "size", 1.5) * 100), 40, 600, 5, " cm", v => Hs(("cladSize", v / 100)), "hcs", Dflt("hull", "cladSize", 100));
-                var fit = _hullCopies.TryGetValue(hid, out var kc) && kc.Count > 0 ? kc[0].CladFit : 0;
-                if (fit > 0)
-                    Hint($"{(ck == "Hex" ? "Hex" : "Panel")} size raised to {Math.Round(fit * 100)} cm to fit");
-                Slider("Depth", Math.Round(D(clad, "depth", 1) * 100), 25, 250, 5, "%", v => Hs(("cladDepth", v / 100)), "hcd", Dflt("hull", "cladDepth", 100));
-                if (ResetAll("hcsd", "Panel size and depth back to their defaults"))
-                    Hs(DfltOf("hull", "cladSize", "cladDepth"));
-                SeedRow("hcseed", I(clad, "seed", 1), v => Hs(("cladSeed", v)));
-            }
-        }
-        Hint("Plates rise 1-8 cm (Heavy: up to 20 cm, with greebles; Hex: a honeycomb of tiles the panel size across); the depth slider scales that. Windows and sockets stay bare.");
-
-        // Damage (apart from paint's wear): plates missing, tilted and dented, scorched patches, and past 60% dents in the drawn skin.
-        H3("Damage");
-        Slider("Damage", Math.Round(D(h, "damage") * 100), 0, 100, 1, "%", v => Hs(("damage", v / 100)), "hdmg", Dflt("hull", "damage", 100));
-        SeedRow("hdseed", I(h, "damageSeed", 1), v => Hs(("damageSeed", v)));
-        if (ResetAll("hdmg", "Damage and its seed back to their defaults"))
-            Hs(DfltOf("hull", "damage", "damageSeed"));
-        Hint("Plates and tiles go missing, lift or dent; scorch and grime darken patches; past 60% the skin itself dents (drawn only: placement is unchanged). Connections take hull A's.");
-
-        // Rounded ends: the skin curves into the cap over this radius.
-        var rMaxF = Math.Max(0, Math.Floor(D(h, "roundMaxFore") * 20) * 5);
-        var rMaxA = Math.Max(0, Math.Floor(D(h, "roundMaxAft") * 20) * 5);
-        H3("Rounded ends");
-        Slider("Fore radius", Math.Round(Math.Min(D(h, "roundFore"), D(h, "roundMaxFore")) * 100), 0, rMaxF, 5, " cm", v => Hs(("roundFore", v / 100)), "rf", Dflt("hull", "roundFore", 100));
-        Slider("Aft radius", Math.Round(Math.Min(D(h, "roundAft"), D(h, "roundMaxAft")) * 100), 0, rMaxA, 5, " cm", v => Hs(("roundAft", v / 100)), "ra", Dflt("hull", "roundAft", 100));
-        if (ResetAll("hround", "Both radii back to their defaults"))
-            Hs(DfltOf("hull", "roundFore", "roundAft"));
-        Hint("0: a hard edge. At most half the end's smallest half-size, and short of the next station.");
-
-        // Paint: mostly dark with bold accent areas, over the facets and the cladding plates.
-        var pa = Get(h, "paint");
-        H3("Paint");
-        ImGui.Text("Base"u8);
-        Row();
-        Colour("base" + hid, Str(h, "skin"), v => Hs(("skin", v)));
-        Row();
-        ImGui.Text("Accent"u8);
-        Row();
-        Colour("accent" + hid, Str(pa, "accent", "#d8742a"), v => Hs(("accent", v)));
-        Slider("Accent amount", Math.Round(D(pa, "amount") * 100), 0, 100, 1, "%", v => Hs(("accentAmount", v / 100)), "pam", Dflt("hull", "accentAmount", 100));
-        ImGui.Text("Pattern"u8);
-        var pat = Str(pa, "pattern", "Blocks");
-        foreach (var k in new[] { "Blocks", "Stripes", "Bands" })
-        {
-            Row();
-            if (OnButton($"{k}##sdpat{k}", pat == k))
-                Hs(("pattern", k));
-        }
-        Slider(pat == "Blocks" ? "Block size" : "Stripe width", Math.Round(D(pa, "stripe", 1.5) * 100), 20, 1000, 5, " cm", v => Hs(("stripe", v / 100)), "pst", Dflt("hull", "stripe", 100));
-        Slider("Wear", Math.Round(D(pa, "wear") * 100), 0, 100, 1, "%", v => Hs(("wear", v / 100)), "pw", Dflt("hull", "wear", 100));
-        if (ResetAll("hpaint", "Accent amount, stripe width and wear back to their defaults"))
-            Hs(DfltOf("hull", "accentAmount", "stripe", "wear"));
-        SeedRow("pseed", I(pa, "seed", 1), v => Hs(("paintSeed", v)));
-        Hint("Blocks: that share of the hull in accent areas of the block size. Stripes run along the ship, bands across it. Wear darkens and varies the tones. Connections take hull A's paint.");
-
-        H3("Segments");
+        H3("Shape");
         if (ImGui.Button("+ Segment at bow##sdsb"u8))
             Cmd(C("addStationFront", ("hull", hid), ("preset", _shapePick), ("len", 4)));
         Row();
@@ -718,6 +592,138 @@ public sealed partial class Ui
                     Cmd(one ? C("points", ("hull", hid), ("i", _selStation), ("n", n)) : C("points", ("hull", hid), ("n", n)));
             ImGui.EndCombo();
         }
+
+        if (Fold("Material##sdfMaterial"))
+        {
+            MatCombo("hm" + hid, Str(h, "material", "Painted"), MatNames, v => Hs(("material", v)));
+            Row();
+            if (ResetAll("hmat", "Material back to its default"))
+                Hs(DfltOf("hull", "material"));
+            Hint("Painted is the flat look; metals reflect the room and tint the paint. Connections take hull A's material.");
+        }
+
+        if (Fold("Cladding##sdfCladding"))
+        {
+            // Cladding: plates of varied size laid on the skin, raised a few cm, off every opening. Match body follows another body's live.
+            var clad = Get(h, "clad");
+            var ck = Str(clad, "kind", "Off");
+            var hulls = Arr(S, "hulls").ToList();
+            var from = I(h, "cladFrom");
+            bool Reaches(int a, int b)
+            {
+                var x = ById(hulls, a);
+                for (var n = 0; Found(x) && n <= hulls.Count; n++, x = ById(hulls, I(x, "cladFrom")))
+                    if (I(x, "id") == b)
+                        return true;
+                return false;
+            }
+            ImGui.Text("Match body"u8);
+            Row();
+            var src = from != 0 ? ById(hulls, from) : default;
+            ImGui.SetNextItemWidth(170 * _scale);
+            if (ImGui.BeginCombo("##sdcladmatch"u8, Found(src) ? Str(src, "name") : "None"))
+            {
+                if (ImGui.Selectable("None##sdcmnone"u8, from == 0))
+                    Hs(("cladFrom", null));
+                foreach (var o in hulls.Where(o => I(o, "id") != hid))
+                {
+                    var loop = Reaches(I(o, "id"), hid);
+                    if (ImGui.Selectable($"{Str(o, "name")}##sdcm{I(o, "id")}", from == I(o, "id"), loop ? ImGuiSelectableFlags.Disabled : ImGuiSelectableFlags.None))
+                        Hs(("cladFrom", I(o, "id")));
+                }
+                ImGui.EndCombo();
+            }
+            if (ck != "Off")
+            {
+                // The end caps' plating, each its own tickbox (Karl, 2026-11-27); the body's own even when it matches another's.
+                Checkbox("Clad front##sdhcf", B(h, "cladFore", true), v => Hs(("cladFore", v)));
+                Row();
+                Checkbox("Clad back##sdhca", B(h, "cladAft", true), v => Hs(("cladAft", v)));
+                Row();
+                Checkbox("Smooth busy areas##sdhcs", B(h, "cladSmooth", false), v => Hs(("cladSmooth", v)));
+            }
+            if (Found(src))
+                Hint($"Follows {Str(src, "name")}'s cladding (kind, seed, panel size, depth, material and damage). Set Match body to None for this body's own.");
+            else
+            {
+                foreach (var k in ShipDesigner.HullBody.CladKinds)
+                {
+                    if (OnButton($"{k}##sdhc{k}", ck == k))
+                        Hs(("clad", k));
+                    Row();
+                }
+                ImGui.NewLine();
+                if (ck != "Off")
+                {
+                    ImGui.Text("Material"u8);
+                    Row();
+                    MatCombo("hcm" + hid, Str(clad, "material", "Hull"), MatNames.Prepend("Hull"), v => Hs(("cladMaterial", v)));
+                    Row();
+                    if (ResetAll("hcmat", "Cladding material back to the hull's"))
+                        Hs(DfltOf("hull", "cladMaterial"));
+                    Slider("Panel size", Math.Round(D(clad, "size", 1.5) * 100), 40, 600, 5, " cm", v => Hs(("cladSize", v / 100)), "hcs", Dflt("hull", "cladSize", 100));
+                    var fit = _hullCopies.TryGetValue(hid, out var kc) && kc.Count > 0 ? kc[0].CladFit : 0;
+                    if (fit > 0)
+                        Hint($"{(ck == "Hex" ? "Hex" : "Panel")} size raised to {Math.Round(fit * 100)} cm to fit");
+                    Slider("Depth", Math.Round(D(clad, "depth", 1) * 100), 25, 250, 5, "%", v => Hs(("cladDepth", v / 100)), "hcd", Dflt("hull", "cladDepth", 100));
+                    if (ResetAll("hcsd", "Panel size and depth back to their defaults"))
+                        Hs(DfltOf("hull", "cladSize", "cladDepth"));
+                    SeedRow("hcseed", I(clad, "seed", 1), v => Hs(("cladSeed", v)));
+                }
+            }
+            Hint("Plates rise 1-8 cm (Heavy: up to 20 cm, with greebles; Hex: a honeycomb of tiles the panel size across); the depth slider scales that. Windows and sockets stay bare.");
+        }
+
+        if (Fold("Damage##sdfDamage"))
+        {
+            // Damage (apart from paint's wear): plates missing, tilted and dented, scorched patches, and past 60% dents in the drawn skin.
+            Slider("Damage", Math.Round(D(h, "damage") * 100), 0, 100, 1, "%", v => Hs(("damage", v / 100)), "hdmg", Dflt("hull", "damage", 100));
+            SeedRow("hdseed", I(h, "damageSeed", 1), v => Hs(("damageSeed", v)));
+            if (ResetAll("hdmg", "Damage and its seed back to their defaults"))
+                Hs(DfltOf("hull", "damage", "damageSeed"));
+            Hint("Plates and tiles go missing, lift or dent; scorch and grime darken patches; past 60% the skin itself dents (drawn only: placement is unchanged). Connections take hull A's.");
+        }
+
+        if (Fold("Rounded ends##sdfRoundedends"))
+        {
+            // Rounded ends: the skin curves into the cap over this radius.
+            var rMaxF = Math.Max(0, Math.Floor(D(h, "roundMaxFore") * 20) * 5);
+            var rMaxA = Math.Max(0, Math.Floor(D(h, "roundMaxAft") * 20) * 5);
+            Slider("Fore radius", Math.Round(Math.Min(D(h, "roundFore"), D(h, "roundMaxFore")) * 100), 0, rMaxF, 5, " cm", v => Hs(("roundFore", v / 100)), "rf", Dflt("hull", "roundFore", 100));
+            Slider("Aft radius", Math.Round(Math.Min(D(h, "roundAft"), D(h, "roundMaxAft")) * 100), 0, rMaxA, 5, " cm", v => Hs(("roundAft", v / 100)), "ra", Dflt("hull", "roundAft", 100));
+            if (ResetAll("hround", "Both radii back to their defaults"))
+                Hs(DfltOf("hull", "roundFore", "roundAft"));
+            Hint("0: a hard edge. At most half the end's smallest half-size, and short of the next station.");
+        }
+
+        if (Fold("Paint##sdfPaint"))
+        {
+            // Paint: mostly dark with bold accent areas, over the facets and the cladding plates.
+            var pa = Get(h, "paint");
+            ImGui.Text("Base"u8);
+            Row();
+            Colour("base" + hid, Str(h, "skin"), v => Hs(("skin", v)));
+            Row();
+            ImGui.Text("Accent"u8);
+            Row();
+            Colour("accent" + hid, Str(pa, "accent", "#d8742a"), v => Hs(("accent", v)));
+            Slider("Accent amount", Math.Round(D(pa, "amount") * 100), 0, 100, 1, "%", v => Hs(("accentAmount", v / 100)), "pam", Dflt("hull", "accentAmount", 100));
+            ImGui.Text("Pattern"u8);
+            var pat = Str(pa, "pattern", "Blocks");
+            foreach (var k in new[] { "Blocks", "Stripes", "Bands" })
+            {
+                Row();
+                if (OnButton($"{k}##sdpat{k}", pat == k))
+                    Hs(("pattern", k));
+            }
+            Slider(pat == "Blocks" ? "Block size" : "Stripe width", Math.Round(D(pa, "stripe", 1.5) * 100), 20, 1000, 5, " cm", v => Hs(("stripe", v / 100)), "pst", Dflt("hull", "stripe", 100));
+            Slider("Wear", Math.Round(D(pa, "wear") * 100), 0, 100, 1, "%", v => Hs(("wear", v / 100)), "pw", Dflt("hull", "wear", 100));
+            if (ResetAll("hpaint", "Accent amount, stripe width and wear back to their defaults"))
+                Hs(DfltOf("hull", "accentAmount", "stripe", "wear"));
+            SeedRow("pseed", I(pa, "seed", 1), v => Hs(("paintSeed", v)));
+            Hint("Blocks: that share of the hull in accent areas of the block size. Stripes run along the ship, bands across it. Wear darkens and varies the tones. Connections take hull A's paint.");
+        }
+
         EndRow(); // (wrapped: four buttons ran off a narrow panel, Remove body cut)
         if (WrapButton("Copy body##sdcopyb"))
             Cmd(C("copyHull", ("hull", hid)));
@@ -734,6 +740,16 @@ public sealed partial class Ui
             Cmd(C("delHull", ("hull", hid)));
             Select(null, 0);
         }
+    }
+
+    /// <summary>A folding section of the hull inspector (its look: material, cladding, paint...), closed to start: the shape comes first.</summary>
+    private static bool Fold(string label)
+    {
+        ImGui.Spacing();
+        ImGui.PushStyleColor(ImGuiCol.Text, SdAmber);
+        var open = ImGui.CollapsingHeader(label, ImGuiTreeNodeFlags.None);
+        ImGui.PopStyleColor();
+        return open;
     }
 
     private void SeedRow(string id, int seed, Action<int> set)
@@ -1714,6 +1730,13 @@ public sealed partial class Ui
                 return;
             var st = Arr(h, "stations").ToList();
             var len = D(st[^1], "z") - D(st[0], "z");
+            // In the Hull tab the body's whole editor is here (Karl, 2026-11-30, usability step 3: it was a long scroll on the left while
+            // this side stayed empty): its shape first, its look in folding sections under it.
+            if (_sdMode == "hull")
+            {
+                StationPanel(h);
+                return;
+            }
             H2(Str(h, "name"));
             Hint($"{Fmt(len)} m long, {st.Count - 1} segments, {string.Join("/", st.Select(s => Arr(s, "p").Count()).Distinct())} points a profile{(B(h, "mirror") ? ", a mirrored pair" : "")}. Drag the arrows to move the body.");
             return;
