@@ -1525,8 +1525,9 @@ function axisZ(ev, h) {
   if (Math.abs(den) < 1e-4) return null;
   return p.z + (dd - b * e) / den;
 }
-let fillMirror = true; // the Fill body with a room tickbox (Karl, 2026-11-28): the mirrored partner too
+let fillMirror = false; // the Fill body with a room tickbox (Karl, 2026-11-28): the mirrored partner too
 let linking = null, deckBody = 0; // the Link rooms tool ({kind, from}); the body whose decks the Interior tab shows (0: all)
+let pieceMirror = false, piecePair = false; // the Pieces tab's place-with tickboxes: off until the player ticks them (Karl, 2026-11-30)
 let pieceSize = 1, pieceRecess = 0, extShape = "Box", extUp = "Vault", mergeFrom = 0, mergeAcross = null;
 function rayAt(ev) {
   const r = renderer.domElement.getBoundingClientRect();
@@ -1673,7 +1674,7 @@ function paletteMove(ev) {
   if ((where === "aft" || where === "fore") && u.surface === "skin") { $("tip").textContent = `A ${paletteDrag.kind} goes on a hull's end face.`; return; }
   const at = { hull: u.hull, copy: u.copy, surface: u.surface, x: hit.point.x, y: hit.point.y, z: hit.point.z };
   if (!paletteDrag.id) {
-    const a = cmd({ op: "addPiece", preview: true, light: true, kind: paletteDrag.kind, mirror: $("pmirror")?.checked ?? false, pair: $("ppair")?.checked ?? true, size: pieceSize, recess: pieceRecess, ...at });
+    const a = cmd({ op: "addPiece", preview: true, light: true, kind: paletteDrag.kind, mirror: pieceMirror, pair: piecePair, size: pieceSize, recess: pieceRecess, ...at });
     if (a.error) { paletteDrag = null; return; }
     paletteDrag.id = a.id; dragFirst = false; select("piece", a.id, false);
   } else dragCmd({ op: "movePiece", preview: true, light: true, id: paletteDrag.id, ...at });
@@ -2116,8 +2117,8 @@ function leftPanel() {
   } else if (mode === "pieces") {
     const groups = [...new Set(CAT.pieces.map(p => p.group))].sort((a, b) => (b === "Sockets") - (a === "Sockets"));
     L.append(el("div", { class: "sec" }, el("h2", {}, "Exterior pieces"), el("p", { class: "hint" }, "Drag onto the hull. Sockets (amber edge) cut their opening through the skin and open into a room inside. Furniture and windows between rooms are in the Interior tab, under Fit out."),
-      el("label", { class: "row" }, el("input", { type: "checkbox", id: "pmirror", checked: "" }), "Mirror on its own body"),
-      el("label", { class: "row" }, el("input", { type: "checkbox", id: "ppair", checked: "" }), "On a mirrored pair of bodies, put it on both"),
+      el("label", { class: "row" }, el("input", { type: "checkbox", id: "pmirror", ...(pieceMirror ? { checked: "" } : {}), onchange: e => { pieceMirror = e.target.checked; } }), "Mirror on its own body"),
+      el("label", { class: "row" }, el("input", { type: "checkbox", id: "ppair", ...(piecePair ? { checked: "" } : {}), onchange: e => { piecePair = e.target.checked; } }), "On a mirrored pair of bodies, put it on both"),
       slider("Size to place", Math.round(pieceSize * 100), 25, 400, 5, "%", v => { pieceSize = v / 100; }), slider("Recess to place", Math.round(pieceRecess * 100), 0, 200, 5, " cm", v => { pieceRecess = v / 100; })));
     for (const g of groups) {
       const pal = el("div", { class: "pal" });

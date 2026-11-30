@@ -297,7 +297,7 @@ public sealed partial class Ui
 
     private SdLink? _linking;
     private int _deckBody;
-    private bool _fillMirror = true; // the Fill body with a room tickbox (Karl, 2026-11-28)
+    private bool _fillMirror; // the Fill body with a room tickbox (Karl, 2026-11-28)
 
     /// <summary>
     /// A cutout's sliders: how far the hull cladding keeps clear (reset: auto, from the plates' depth), the hole's size, and a window's
