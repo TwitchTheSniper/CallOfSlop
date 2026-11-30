@@ -900,8 +900,8 @@ public sealed class HullJoin
         var size = Math.Clamp(cs.Size, HullBody.CladSizeMin, HullBody.CladSizeMax);
         int nu = Math.Clamp((int)Math.Round(arc / size), 1, 64), nv = Math.Clamp((int)Math.Round(len / size), 1, 64);
         var start = m.Tris;
-        DesignScene.LayPlates(m, nu, nv, arc, len, new Random(unchecked(cs.Seed * 1000003 + Id * 7919)), cs.Kind == "Heavy", cs.Depth, col, P, Nrm, W, new bool[nu, nv],
-            (u, v, cell) => ha.Paint(len * v, u, arc, Id * 8191 + cell), 0, cs.Kind == "Hex", cs.Damage, cs.DamageSeed);
+        DesignScene.LayPlates(m, nu, nv, arc, len, new Random(unchecked(cs.Seed * 1000003 + Id * 7919)), cs.Kind is "Heavy" or "Rugged", cs.Depth, col, P, Nrm, W, new bool[nu, nv],
+            (u, v, cell) => ha.Paint(len * v, u, arc, Id * 8191 + cell), 0, cs.Kind == "Hex", cs.Damage, cs.DamageSeed, style: cs.Kind);
         if (m.Tris - start > DesignScene.MaxCladTris)
             Console.WriteLine($"ship designer: cladding on connection {Id} has {m.Tris - start} triangles, past the bodies' cap of {DesignScene.MaxCladTris}");
     }
@@ -965,7 +965,7 @@ public sealed class HullJoin
             return;
         var size = Math.Clamp(cs.Size, HullBody.CladSizeMin, HullBody.CladSizeMax);
         var rows = Math.Clamp((int)Math.Round(reach / size), 1, 24);
-        var heavy = cs.Kind == "Heavy";
+        var heavy = cs.Kind is "Heavy" or "Rugged";
         var rng = new Random(unchecked(cs.Seed * 1000003 + Id * 7919 + end * 31337));
         var start = m.Tris;
         for (var r = 0; r < rows; r++)
@@ -1013,7 +1013,7 @@ public sealed class HullJoin
                     }
             }
             DesignScene.LayPlates(m, cells, 1, rowArc, Math.Max(0.05, reach / rows), rng, heavy, cs.Depth, col, P, N, W, taken,
-                (u, v, cell) => ha.Paint(v0 * reach, u, rowArc, Id * 12289 + end * 5000 + r * 97 + cell), 0, cs.Kind == "Hex", cs.Damage, cs.DamageSeed);
+                (u, v, cell) => ha.Paint(v0 * reach, u, rowArc, Id * 12289 + end * 5000 + r * 97 + cell), 0, cs.Kind == "Hex", cs.Damage, cs.DamageSeed, style: cs.Kind);
         }
         if (m.Tris - start > DesignScene.MaxCladTris)
             Console.WriteLine($"ship designer: buttress cladding on connection {Id} has {m.Tris - start} triangles, past the bodies' cap of {DesignScene.MaxCladTris}");

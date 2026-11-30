@@ -467,13 +467,9 @@ public sealed partial class Ui
                 Hint($"Follows {Str(src, "name")}'s cladding (kind, seed, panel size, depth, material and damage). Set Match body to None for this body's own.");
             else
             {
-                foreach (var k in ShipDesigner.HullBody.CladKinds)
-                {
-                    if (OnButton($"{k}##sdhc{k}", ck == k))
-                        Hs(("clad", k));
-                    Row();
-                }
-                ImGui.NewLine();
+                ImGui.Text("Style"u8);
+                Row();
+                MatCombo("sdhck" + hid, ck, ShipDesigner.HullBody.CladKinds, v => Hs(("clad", v)));
                 if (ck != "Off")
                 {
                     ImGui.Text("Material"u8);
@@ -492,7 +488,7 @@ public sealed partial class Ui
                     SeedRow("hcseed", I(clad, "seed", 1), v => Hs(("cladSeed", v)));
                 }
             }
-            Hint("Plates rise 1-8 cm (Heavy: up to 20 cm, with greebles; Hex: a honeycomb of tiles the panel size across); the depth slider scales that. Windows and sockets stay bare.");
+            Hint("Plates: flush courses. Heavy: raised belts and fittings. Hex: tiles. Patchwork and Rugged: plates merged at random at random heights. Armour: chamfered slabs. Ribbed: frames over infill bays. Clinker: lapped strakes with ring frames. Corrugated: fluted panels. The depth slider scales the rise; windows and sockets stay bare.");
         }
 
         if (Fold("Damage##sdfDamage"))
@@ -1049,13 +1045,9 @@ public sealed partial class Ui
         string dfltKind = "join")
     {
         var kind = Str(clad, "kind", "Off");
-        foreach (var k in ShipDesigner.HullBody.CladKinds)
-        {
-            if (OnButton($"{k}##sdcl{id}{k}", kind == k))
-                set(new JsonObject { [kindKey] = k });
-            Row();
-        }
-        ImGui.NewLine();
+        ImGui.Text("Style"u8);
+        Row();
+        MatCombo("sdclk" + id, kind, ShipDesigner.HullBody.CladKinds, v => set(new JsonObject { [kindKey] = v }));
         if (kind == "Off")
             return;
         Slider("Panel size", Math.Round(D(clad, "size", defSize) * 100), 40, 600, 5, " cm", v => set(new JsonObject { [sizeKey] = v / 100 }), id + "s", Dflt(dfltKind, sizeKey, 100));
