@@ -776,6 +776,28 @@
      "blanks": [
       "solid"
      ]
+    },
+    {
+     "id": "reloadhoist",
+     "like": "Reload Hoist S",
+     "label": "reload hoist",
+     "preset": "solid 80x100x120 steel",
+     "auto": false,
+     "blanks": [
+      "solid"
+     ],
+     "presetsOnly": true
+    },
+    {
+     "id": "spinalcradle",
+     "like": "Spinal Cradle",
+     "label": "spinal cradle",
+     "preset": "solid 50x95x235 steel",
+     "auto": false,
+     "blanks": [
+      "solid"
+     ],
+     "presetsOnly": true
     }
    ]
   },
@@ -1557,6 +1579,28 @@
       "by": "mass",
       "max": 6
      },
+     "presetsOnly": true
+    },
+    {
+     "id": "autoloader",
+     "like": "Autoloader S",
+     "label": "autoloader",
+     "preset": "solid 50x50x60 steel",
+     "auto": false,
+     "blanks": [
+      "solid"
+     ],
+     "presetsOnly": true
+    },
+    {
+     "id": "lasergen",
+     "like": "Laser Generator S",
+     "label": "laser generator",
+     "preset": "hollow 50x50x60 steel",
+     "auto": false,
+     "blanks": [
+      "hollow"
+     ],
      "presetsOnly": true
     }
    ]
@@ -10471,6 +10515,30 @@
    "blank": "solid 20x20x35 steel"
   },
   {
+   "part": "Autoloader S",
+   "die": "housing",
+   "pattern": "autoloader",
+   "blank": "solid 50x50x60 steel"
+  },
+  {
+   "part": "Laser Generator S",
+   "die": "housing",
+   "pattern": "lasergen",
+   "blank": "hollow 50x50x60 steel"
+  },
+  {
+   "part": "Reload Hoist S",
+   "die": "bracket",
+   "pattern": "reloadhoist",
+   "blank": "solid 80x100x120 steel"
+  },
+  {
+   "part": "Spinal Cradle",
+   "die": "bracket",
+   "pattern": "spinalcradle",
+   "blank": "solid 50x95x235 steel"
+  },
+  {
    "part": "Brace 1:2 1x2 m",
    "die": "bracket",
    "pattern": "brace12",
@@ -11309,6 +11377,36 @@
    "die": "housing",
    "pattern": "gunhouse",
    "blank": "hollow 115x95x160 steel"
+  },
+  {
+   "part": "Autoloader M",
+   "die": "housing",
+   "pattern": "autoloader",
+   "blank": "solid 80x80x90 steel"
+  },
+  {
+   "part": "Autoloader L",
+   "die": "housing",
+   "pattern": "autoloader",
+   "blank": "solid 110x120x130 steel"
+  },
+  {
+   "part": "Laser Generator M",
+   "die": "housing",
+   "pattern": "lasergen",
+   "blank": "hollow 80x80x90 steel"
+  },
+  {
+   "part": "Laser Generator L",
+   "die": "housing",
+   "pattern": "lasergen",
+   "blank": "hollow 110x120x130 steel"
+  },
+  {
+   "part": "Reload Hoist L",
+   "die": "bracket",
+   "pattern": "reloadhoist",
+   "blank": "solid 140x180x200 steel"
   },
   {
    "part": "Bearing",
