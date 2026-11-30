@@ -76,6 +76,15 @@ public static partial class ConstructStation
         return n;
     }
 
+    /// <summary>What of a kind station <paramref name="t"/>'s pick pads hold past what the kit it builds still takes (the planner's ready check, WorksPlanner.KitReady).</summary>
+    internal static int PadSpare(ConstructWorld world, Construct c, int t, ushort def)
+    {
+        var n = OnOwnPads(world, c, t, def);
+        if (c.Parts[t].Station is { State: StationState.Building } j && KindOf(j, def) is var k and >= 0 && k < j.KindNeed.Length)
+            n -= Math.Max(0, j.KindNeed[k] - j.KindFit[k]);
+        return n;
+    }
+
     /// <summary>
     /// Server, a kit station's look: once every piece of the kit it builds is fitted, held or asked, the next kit's pieces are ordered (what
     /// it lacks once the pieces on its pads and the open orders are counted, less what the kit it builds still takes of the same kind).

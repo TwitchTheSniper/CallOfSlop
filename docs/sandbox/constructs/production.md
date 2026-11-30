@@ -3115,3 +3115,17 @@ budgets are timed), so a change here is judged on three runs a side.
 
 `--station-check` also gains `--oven-busy` (each oven's seconds baking, waiting for a kit, with no orders, holding a baked part; each
 Building Station's waits; each Extruder's and Press's idle and queued looks) and `--leads` (the stations each maker has a way to).
+
+### Step 4: a planned oven starts a kit whose made parts are in
+
+Planned (step 3's opt-in), an oven's queue is sorted by need as before (`ByNeed`), then `WorksPlanner.ReadyFirst` looks at the first
+`ReadyWindow` (4) orders not yet under way: if the first one's kit still lacks a made part (a catalogue part or a pressed key: a Press's
+or an Assembler's, never an Extruder's or a Former's piece, never dress) on its kit stations' pick pads, the first of the others whose
+made parts are all there goes ahead of it. The skipped kit's parts are still ordered ahead (`AheadKits`), so it is ready in its turn.
+
+Works II and the frigate, planned, 1,800 s: the big ovens' kit stations had stood 900-1,200 s on a Deck Hatch or Docking Hatch kit whose
+Bearings and Turret Rings queued at busy presses, while hull kits of extrusions only waited behind it, and the big ovens baked nothing
+after 15-20 minutes (104 of 364). With the rule: 129, 145, 128.
+
+A Planner Console's watch link joins any machine the planner plans (`PlannerNet.Joins`), not only Line Consoles, stations and ovens:
+a Laser Cutter takes work orders only and is on no console's Run wire. Works II's console links its six cutters straight (63 members).

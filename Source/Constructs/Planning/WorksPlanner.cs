@@ -158,7 +158,7 @@ public static class WorksPlanner
         var end = Math.Min(n, from + ReadyWindow);
         for (var k = from + 1; k < end; k++)
         {
-            if (!KitReady(world, c, oven, q.Items[k]))
+            if (Rank(q.Items[k]) != Rank(q.Items[from]) || !KitReady(world, c, oven, q.Items[k]))
                 continue;
             var o = q.Items[k];
             for (var at = k; at > from; at--)
@@ -167,6 +167,8 @@ public static class WorksPlanner
             return;
         }
     }
+
+    private static int Rank(in WorkOrder o) => o.Rank == 0 ? 3 : o.Rank; // (a queue's ranks keep their places: ConstructLogisticsPlan.Ranked)
 
     // Are a kit order's made parts all on the pick pads of the oven's kit stations? (counted by kind; a kit has a few dozen steps)
     private static bool KitReady(ConstructWorld world, Construct c, int oven, in WorkOrder o)
@@ -178,6 +180,8 @@ public static class WorksPlanner
         for (var i = 0; i < steps.Count; i++)
         {
             var name = steps[i].Part;
+            if (name.StartsWith(Extrusion.Prefix, StringComparison.OrdinalIgnoreCase))
+                continue; // (a piece: and Find would parse its key)
             var pressed = Pressed.IsName(name);
             var d = ConstructParts.Find(name);
             if (!pressed && (d == null || d.Id >= ConstructParts.All.Count || ConstructStation.IsLaid(d)))
@@ -197,15 +201,15 @@ public static class WorksPlanner
                 continue;
             var have = 0;
             foreach (var s in stations)
-                have += ConstructStation.OnOwnPads(world, c, s, (ushort)d.Id);
+                have += ConstructStation.PadSpare(world, c, s, (ushort)d.Id);
             if (have < need)
                 return false;
         }
         return true;
     }
 
-    /// <summary>A queue order's identity for a before-and-after compare (its part, name and count).</summary>
-    public static int OrderSign(in WorkOrder o) => HashCode.Combine(o.Part, o.Name == null ? 0 : string.GetHashCode(o.Name), o.Count, o.Key);
+    /// <summary>A queue order's identity for a before-and-after compare (its part, name, count and made).</summary>
+    public static int OrderSign(in WorkOrder o) => HashCode.Combine(o.Part, o.Name == null ? 0 : string.GetHashCode(o.Name), o.Count, o.Made, o.Key);
 
     /// <summary>An oven's score for a kit order (lower first): its <see cref="OvenSeconds"/>, in quarter seconds, the bed's cells breaking a tie.</summary>
     public static int OvenScore(ConstructWorld world, Construct c, int oven)
