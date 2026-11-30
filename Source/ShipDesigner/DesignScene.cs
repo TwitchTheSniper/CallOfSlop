@@ -214,7 +214,7 @@ public static partial class DesignScene
         }
         var mouthCuts = new List<Cutout>();
         foreach (var m in mouths)
-            mouthCuts.Add(new Cutout(m.C, m.S, m.T, m.U, m.Square ? Rect(m.W / 2, m.H / 2) : Ellipse(m.W / 2, m.H / 2)) { GapSet = 0.12 });
+            mouthCuts.Add(new Cutout(m.C, m.S, m.T, m.U, m.Square ? Rect(m.W / 2, m.H / 2) : Ellipse(m.W / 2, m.H / 2)) { GapSet = 0.12, In = m.In, Deep = m.Deep });
         cutouts.AddRange(mouthCuts);
         cutouts.AddRange(WrapCuts(d, h)); // (and the wraparound windows on it: DesignWrapWindows.cs)
         void Emit(DesignMesh m, (double, double, double) a, (double, double, double) b, (double, double, double) c, (double, double, double) e, (byte, byte, byte) col)
@@ -458,6 +458,13 @@ public static partial class DesignScene
         /// <summary>Cuts only the cladding (a drive's footprint), not the skin.</summary>
         public bool CladOnly;
 
+        /// <summary>A connection's mouth: which way along the normal is into the body (+1, -1; 0 for any other opening) and how far in
+        /// the wall it opens can lie (<see cref="HullJoin.Mouth"/>): nothing past that is cut, so a slim body's far wall stays whole.</summary>
+        public int In;
+        public double Deep = double.MaxValue;
+
+        private bool Past(double n) => n * In > Deep;
+
         /// <summary>The clearance for plates rising up to <paramref name="rise"/> metres: the frame, half the plate rise, and 3 cm.</summary>
         public void Resolve(double rise) => Margin = GapSet >= 0 ? GapSet : Band + 0.5 * rise + 0.03;
 
@@ -466,7 +473,7 @@ public static partial class DesignScene
         {
             var l = Local(p);
             var (lo, hi) = band ?? (-0.3, 0.3);
-            if (l.N < lo - 0.1 || l.N > hi + 0.1)
+            if (l.N < lo - 0.1 || l.N > hi + 0.1 || Past(l.N))
                 return false;
             if (Math.Sqrt(l.U * l.U + l.V * l.V) > _reach + Margin)
                 return false;
@@ -515,7 +522,7 @@ public static partial class DesignScene
             double u0 = Math.Min(la.U, lc.U), u1 = Math.Max(la.U, lc.U), v0 = Math.Min(la.V, lc.V), v1 = Math.Max(la.V, lc.V);
             double n0 = Math.Min(la.N, lc.N), n1 = Math.Max(la.N, lc.N);
             var (lo, hi) = band ?? (-0.3, 0.3);
-            if (n1 < lo - margin || n0 > hi + margin)
+            if (n1 < lo - margin || n0 > hi + margin || Past(la.N) && Past(lc.N))
                 return false;
             return u1 > _u0 - margin && u0 < _u1 + margin && v1 > _v0 - margin && v0 < _v1 + margin;
         }
@@ -527,7 +534,7 @@ public static partial class DesignScene
         {
             var l = Local(p);
             var (lo, hi) = band ?? (-0.3, 0.3);
-            if (l.N < lo - margin || l.N > hi + margin)
+            if (l.N < lo - margin || l.N > hi + margin || Past(l.N))
                 return false;
             // Convex: inside every edge (grown by the margin), whichever way round the outline runs.
             double area = 0;
@@ -561,6 +568,15 @@ public static partial class DesignScene
             }
             var fl = Math.Sqrt(fx * fx + fy * fy + fz * fz);
             var edgeOn = fl > 1e-9 && Math.Abs((fx * y[0] + fy * y[1] + fz * y[2]) / fl) < edgeMin;
+            if (In != 0 && Deep < double.MaxValue)
+            {
+                // Past the wall the mouth opens (the body's far side) stays whole; only the near part is cut.
+                var beyond = Clip(poly0, q => Local(q).N * In - Deep);
+                if (beyond.Count >= 3) outv.Add(beyond);
+                poly0 = Clip(poly0, q => Deep - Local(q).N * In);
+                if (poly0.Count < 3)
+                    return outv;
+            }
             if (band is { } bd)
             {
                 // Outside the band stays whole; only the slice inside it is cut.
