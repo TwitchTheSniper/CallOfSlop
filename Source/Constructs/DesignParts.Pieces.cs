@@ -315,12 +315,7 @@ public static partial class DesignParts
     private static void Drive(in PieceAt a)
     {
         var (p, e, s) = (a.P, a.E, a.S);
-        var (bell, force, mouth) = p.Kind switch
-        {
-            "Main drive" => (MainDriveBell, MainDriveN, 2.0f),
-            "Lift drive" => (LiftDriveBell, LiftDriveN, 1.5f),
-            _ => (SmallDriveBell, SmallDriveN, 1.0f),
-        };
+        var (bell, force, mouth) = DesignStats.DriveOf(p.Kind) ?? DesignStats.DriveOf("Small drive")!.Value; // (the designer's stats push the same: DesignStats.cs)
         e.Fn = "thrust";
         e.Exhaust = Vector3.Normalize(a.Y);
         e.ThrustAt = a.O + a.Y * (bell * s);
@@ -343,9 +338,10 @@ public static partial class DesignParts
     private static void Rcs(in PieceAt a)
     {
         var (p, e, s, els, o, x, y, z) = (a.P, a.E, a.S, a.Els, a.O, a.X, a.Y, a.Z);
-        var k = (float)(p.Kind == "Heavy RCS" ? DesignFittings.HeavyRcs : 1) * s;
+        var k = DesignStats.RcsScale(p.Kind, p.Size);
         // The four nozzles as the drawing has them (DesignFittings.Rcs): along its X at 0.55, along its Z at 0.6, 0.3 out.
-        Span<(Vector3 Dir, float Out)> nozzles = [(x, 0.55f), (-x, 0.55f), (z, 0.6f), (-z, 0.6f)];
+        var outs = DesignStats.RcsNozzleOut;
+        Span<(Vector3 Dir, float Out)> nozzles = [(x, outs[0]), (-x, outs[1]), (z, outs[2]), (-z, outs[3])];
         for (var n = 0; n < nozzles.Length; n++)
         {
             var dir = Vector3.Normalize(nozzles[n].Dir);

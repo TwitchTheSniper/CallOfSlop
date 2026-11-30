@@ -1988,14 +1988,16 @@ public static partial class DesignScene
               .Append(",\"paint\":{\"skin\":").Append(Q(j.Own.Skin)).Append(",\"accent\":").Append(Q(j.Own.Accent)).Append(",\"amount\":").Append(ShipDesign.S(j.Own.AccentAmount)).Append(",\"pattern\":").Append(Q(j.Own.Pattern)).Append(",\"wear\":").Append(ShipDesign.S(j.Own.Wear)).Append(",\"seed\":").Append(j.Own.PaintSeed).Append(",\"material\":").Append(Q(j.Own.Material)).Append('}')
               .Append(",\"material\":").Append(Q(j.PaintOf(d).Material)).Append(",\"cladMaterial\":").Append(Q(j.MatchColour ? d.Hull(j.A.Hull)?.CladMaterial ?? "Hull" : "Hull"))
               .Append(",\"mesh\":");
+            var jKg = JoinKgKey(d, j, shapes);
             if (roomOnly)
                 sb.Append(empty);
             else
             sb.Append(Part("j" + j.Id, j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + Paint(d.Hull(j.A.Hull)) + (j.MatchClad || j.MatchButtress ? "@" + (d.Hull(j.A.Hull) is { } jha ? CladKeyOf(d.CladSource(jha)) : "") : "") + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes,
-                () => { var t = new StringBuilder(); j.Mesh(d).Write(t, Made("j" + j.Id)); return t.ToString(); }));
+                () => { var t = new StringBuilder(); var jm = j.Mesh(d); KeepKg("j" + j.Id, jKg, DesignStats.SkinKg(jm)); jm.Write(t, Made("j" + j.Id)); return t.ToString(); }));
             sb.Append('}');
         }
         sb.Append("],\"pieces\":[");
+        var pieceKeys = new Dictionary<int, string>(d.Pieces.Count); // (each piece's mesh key, which its mass for the stats is kept under)
         for (var i = 0; i < d.Pieces.Count; i++)
         {
             var p = d.Pieces[i];
@@ -2003,10 +2005,13 @@ public static partial class DesignScene
             var kind = PieceKinds.Find(p.Kind)!;
             var w = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? Where(h, p);
             // Its mesh follows its body's shape and (a ramp, a mount's trunk: TrunkDepth) the rooms' plans.
-            var mesh = roomOnly ? empty : Part("p" + p.Id, p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" || PieceWeapons.MountOf(p.Kind) is not null ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p), () =>
+            var pKey = PieceKgKey(d, p, kind, shapes, plans);
+            pieceKeys[p.Id] = pKey;
+            var mesh = roomOnly ? empty : Part("p" + p.Id, pKey, () =>
             {
                 var text = new StringBuilder();
                 var pm = PieceMesh(d, p);
+                KeepKg("p" + p.Id, pKey, DesignStats.PieceKg(p, pm)); // (its mass for the stats, from the mesh just made)
                 List<(int Kind, DesignMesh Mesh)>? moving = null;
                 if (pm.Anims is not null)
                     (pm, moving) = pm.SplitAnim(); // (its moving runs, each kind a mesh of its own: "anim":[{"kind":K,"mesh":{...}}], DesignAnim)
@@ -2209,10 +2214,60 @@ public static partial class DesignScene
         DesignHelp.FirstRunJson(d, c, sb); // (the first-run steps the Checks dock ticks off: usability step 8)
         sb.Append(",\"stats\":");
         Stats(d, sb);
+        sb.Append(",\"flight\":");
+        DesignStats.Json(Flight(d, shapes, plans, pieceKeys), Hold(d), Bunks(d), sb); // (mass, thrust, lift-off: the stats view in the 3D view)
         sb.Append(",\"slices\":");
         DesignSlice.Json(d, sb); // (the Slice tab's pieces and cuts: DesignSlice.cs)
         return sb.Append('}').ToString();
     }
+
+    /// <summary>
+    /// The design's flight figures (DesignStats.cs), each piece and connection weighed from its mesh as the game weighs its parts: kept under
+    /// the mesh's key (<see cref="BuildContext.Kg"/>), so an edit weighs again only what it changed.
+    /// </summary>
+    public static DesignStats.Figures Flight(ShipDesign d)
+    {
+        var (shapes, plans) = (ShipDesign.Whole(() => Shapes(d)), ShipDesign.Whole(() => Plans(d)));
+        var was = ShipDesign.Exact;
+        ShipDesign.Exact = true; // (as Json's keys are made)
+        try { return Flight(d, shapes, plans, null); }
+        finally { ShipDesign.Exact = was; }
+    }
+
+    private static DesignStats.Figures Flight(ShipDesign d, string shapes, string plans, Dictionary<int, string>? pieceKeys) => DesignStats.Of(d,
+        p => KgOf("p" + p.Id, pieceKeys is not null && pieceKeys.TryGetValue(p.Id, out var k) ? k : PieceKgKey(d, p, PieceKinds.Find(p.Kind)!, shapes, plans), () => DesignStats.PieceKg(p, PieceMesh(d, p))),
+        j => KgOf("j" + j.Id, JoinKgKey(d, j, shapes), () => DesignStats.SkinKg(j.Mesh(d))));
+
+    /// <summary>A piece's mesh key: everything its drawing is made from (its own settings, its body's shape, the rooms' plans where it reaches in).</summary>
+    private static string PieceKgKey(ShipDesign d, Piece p, PieceKind kind, string shapes, string plans) =>
+        p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" || PieceWeapons.MountOf(p.Kind) is not null ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p);
+
+    /// <summary>A connection's shape key (not its cladding or paint, which its mass doesn't follow).</summary>
+    private static string JoinKgKey(ShipDesign d, HullJoin j, string shapes) => j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes;
+
+    private static void KeepKg(string slot, string key, double kg)
+    {
+        var kept = Ctx.Kg;
+        if (kept.Count >= MaxKgKept && !kept.ContainsKey(slot))
+            kept.Clear(); // (its cap: a slot a piece or connection, so only a design with thousands passes it)
+        kept[slot] = (key, kg);
+    }
+
+    private const int MaxKgKept = 4096;
+
+    private static double KgOf(string slot, string key, Func<double> make)
+    {
+        if (Ctx.Kg.TryGetValue(slot, out var hit) && hit.Key == key)
+            return hit.Kg;
+        var kg = make();
+        KeepKg(slot, key, kg);
+        return kg;
+    }
+
+    /// <summary>The hold rooms' volume (m3), and the bunks: one per 6 m2 of cabin floor.</summary>
+    public static double Hold(ShipDesign d) => d.Rooms.Where(r => r.Kind == "Hold").Sum(r => Area(d, r) * d.DeckOf(r).Height);
+
+    public static double Bunks(ShipDesign d) => d.Rooms.Where(r => r.Kind == "Cabin").Sum(r => Math.Floor(Area(d, r) / 6));
 
     private static void Stats(ShipDesign d, StringBuilder sb)
     {
@@ -2223,8 +2278,8 @@ public static partial class DesignScene
             (x0, x1, y0, y1, z0, z1) = (Math.Min(x0, b.X0), Math.Max(x1, b.X1), Math.Min(y0, b.Y0), Math.Max(y1, b.Y1), Math.Min(z0, b.Z0), Math.Max(z1, b.Z1));
         }
         var floor = d.Rooms.Sum(r => Area(d, r));
-        var hold = d.Rooms.Where(r => r.Kind == "Hold").Sum(r => Area(d, r) * d.DeckOf(r).Height);
-        var bunks = d.Rooms.Where(r => r.Kind == "Cabin").Sum(r => Math.Floor(Area(d, r) / 6));
+        var hold = Hold(d);
+        var bunks = Bunks(d);
         // Rooms in bodies other than the first (side pods, nacelles: Karl, 2026-11-26) count in all of the above; their share apart.
         var main = d.Hulls.Count > 0 ? d.Hulls[0] : null;
         var away = d.Rooms.Where(r => HomeBody(d, r) is { } hb && hb != main).ToList();
