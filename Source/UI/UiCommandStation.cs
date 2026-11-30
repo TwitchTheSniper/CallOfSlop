@@ -23,6 +23,9 @@ public sealed partial class Ui
         public string Held, Trade;
         public string FuelLabel; // aboard a moored ship: what REFUEL would put in its tanks and cost (GameStationRefuel.cs)
         public bool CanFuel;
+        public string[] Yard; // aboard a moored ship: the shipyard's offers, each its design and price (GameShipyard.cs)
+        public bool[] YardCan; // ...and whether you can pay for it now (the tab and the ship's bins)
+        public int YardCount;
         public bool Trades;
         public string[] Goods;
         public bool[] Buys; // good by good: can the local player buy it into the moored ship (stock left, the station sells it, they trade)
@@ -39,7 +42,7 @@ public sealed partial class Ui
 
     private static readonly string MarketHead = $"{"GOOD",-12}{"STOCK",9}   {"BUYS",6}   {"SELLS",6}   VALUE A UNIT";
 
-    private CmdStationText _cmdStation = new() { Held = "", Trade = "", Goods = new string[StationMarkets.MaxListed], Buys = new bool[StationMarkets.MaxListed], Sells = new bool[StationMarkets.MaxListed], Tab = "", Makes = "", Uses = "", ShipLine = "", SellLabel = "", FuelLabel = "", Lines = new(Game.MaxSupplyLines) };
+    private CmdStationText _cmdStation = new() { Held = "", Trade = "", Goods = new string[StationMarkets.MaxListed], Buys = new bool[StationMarkets.MaxListed], Sells = new bool[StationMarkets.MaxListed], Tab = "", Makes = "", Uses = "", ShipLine = "", SellLabel = "", FuelLabel = "", Yard = new string[Game.MaxYardOffers], YardCan = new bool[Game.MaxYardOffers], Lines = new(Game.MaxSupplyLines) };
 
     private void CmdStationRead(Game g, Construct c, double now)
     {
@@ -51,6 +54,7 @@ public sealed partial class Ui
         k.Ship = 0;
         k.CanSell = false;
         k.CanFuel = false;
+        k.YardCount = 0;
         k.ForSale = false;
         var inv = CultureInfo.InvariantCulture;
         if (!g.StationMarketsHere.TryGetValue(c.Id, out var m) || m.Def >= StationMarkets.All.Length)
@@ -134,6 +138,18 @@ public sealed partial class Ui
                 : units == 0 ? "NOTHING ABOARD IS WANTED HERE"
                 : string.Create(inv, $"TRADE CARGO: {units:N0} UNITS FOR {Math.Floor(value):N0} ON YOUR TAB");
             CmdFuelLabel(ref k, m, s, rate);
+            var yard = StationMarkets.All[m.Def].Shipyard;
+            var tab = g.TabOf(me.Id, power);
+            for (var y = 0; y < yard.Length && y < k.Yard.Length; y++)
+            {
+                var o = yard[y];
+                var can = k.Trades && (g.TabUnlimited || g.SandboxInfiniteParts || tab * rate >= o.Tab);
+                foreach (var (mat, need) in o.Goods)
+                    can &= g.TabUnlimited || g.SandboxInfiniteParts || g.ShipBinUnits(s, mat) >= need;
+                k.YardCan[y] = can;
+                k.Yard[y] = o.Design.ToUpperInvariant() + ": " + Game.ShipyardPrice(o);
+                k.YardCount = y + 1;
+            }
             break;
         }
     }
@@ -165,7 +181,7 @@ public sealed partial class Ui
         var pad = 22 * _scale;
         var w = 540 * _scale; // (room for a part row's SELL beside its BUY)
         var line = 19 * _scale;
-        var rows = 6 + (t.Tab.Length > 0 ? 1 : 0) + (t.Makes.Length > 0 ? 1 : 0) + (t.Uses.Length > 0 ? 1 : 0) + t.Lines.Count + (k.Orbit.Length > 0 ? 1 : 0) + (t.GoodCount > 0 ? t.GoodCount + 2 : 0) + (t.Ship != 0 ? t.ForSale ? 6 : 4 : 1);
+        var rows = 6 + (t.Tab.Length > 0 ? 1 : 0) + (t.Makes.Length > 0 ? 1 : 0) + (t.Uses.Length > 0 ? 1 : 0) + t.Lines.Count + (k.Orbit.Length > 0 ? 1 : 0) + (t.GoodCount > 0 ? t.GoodCount + 2 : 0) + (t.Ship != 0 ? (t.ForSale ? 6 : 4) + t.YardCount : 1);
         var p0 = new float2(_cvOrg.X + _cvSize.X - pad - w, 0);
         p0.Y = CmdCardTop(p0.X);
         var p1 = p0 + new float2(w, 64 * _scale + rows * line + 60 * _scale);
@@ -241,6 +257,15 @@ public sealed partial class Ui
             if (CmdButton(dl, new float2(x + col, y), new float2(x + col + 290 * _scale, y + 24 * _scale), t.FuelLabel, t.CanFuel ? CmdGreen : CmdDim, fade) && t.CanFuel)
                 g.SandboxFaction(FactionOp.StationRefuel, t.Ship);
             y += 30 * _scale;
+            // The shipyard (GameShipyard.cs): each design it sells, its price, and BUY while your tab and this ship's bins cover it.
+            for (var i = 0; i < t.YardCount; i++)
+            {
+                CmdText(dl, new float2(x, y), 10.5f, CmdDim, fade, i == 0 ? "SHIPYARD" : "", 0, false);
+                CmdText(dl, new float2(x + col, y - 1 * _scale), 11.5f, t.YardCan[i] ? CmdCyan : CmdDim, fade, t.Yard[i], 0, false);
+                if (CmdButton(dl, new float2(p1.X - 66 * _scale, y - 2 * _scale), new float2(p1.X - 14 * _scale, y + 14 * _scale), "BUY", t.YardCan[i] ? CmdGreen : CmdDim, fade, false, 10) && t.YardCan[i])
+                    g.SandboxFaction(FactionOp.StationBuyShip, t.Ship, i);
+                y += line;
+            }
             if (t.ForSale)
             {
                 if (CmdButton(dl, new float2(x + col, y), new float2(x + col + 290 * _scale, y + 24 * _scale), "BUY THIS STATION FOR YOUR FACTION", CmdAmber, fade))

@@ -37,6 +37,7 @@ public enum FactionOp : byte
     StationPurchase, // u16 ship: your faction buys the station for sale the moored ship you are aboard is at
     // Protocol 516 (the lap: GameStationRefuel.cs).
     StationRefuel, // u16 ship: fill the moored ship's fuel tanks from its station's hydrogen, off your tab
+    StationBuyShip, // u16 ship, u8 offer: buy one of its station's shipyard offers (a design, for tab plus goods from the moored ship's bins: GameShipyard.cs)
 }
 
 /// <summary>
@@ -344,6 +345,8 @@ public sealed partial class Game
                 return StationPurchaseAct(p, r.U16());
             case FactionOp.StationRefuel:
                 return StationRefuelAct(p, r.U16()); // (GameStationRefuel.cs)
+            case FactionOp.StationBuyShip:
+                return StationBuyShipAct(p, r.U16(), r.U8()); // (GameShipyard.cs)
         }
         return "unknown faction action";
     }
@@ -879,6 +882,7 @@ public sealed partial class Game
                 break;
             case FactionOp.StationBuy:
             case FactionOp.StationSellPart:
+            case FactionOp.StationBuyShip:
                 w.U16((ushort)a).U8((byte)b);
                 break;
         }

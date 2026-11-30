@@ -498,6 +498,9 @@ public sealed partial class Game
         if (_dockJobs.Count > 0)
             using (Perf.Measure(PerfArea.SwDock))
                 dockMs = SandboxDockTick(_vehicleSpawn is { Pending: > 0 } ? VehicleSpawner.SliceMs / 2 : VehicleSpawner.SliceMs);
+        if (_yardJobs.Count > 0)
+            using (Perf.Measure(PerfArea.SwDock))
+                dockMs += ShipyardTick(VehicleSpawner.SliceMs / 2); // (a station's shipyard: GameShipyard.cs)
         if (_vehicleSpawn != null)
         {
             using var vs = Perf.Measure(PerfArea.SwVehicles);

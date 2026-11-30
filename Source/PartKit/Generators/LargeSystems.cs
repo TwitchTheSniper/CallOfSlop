@@ -210,19 +210,20 @@ public sealed class LargeSystems : IPartGenerator
         return Rail(c, name, $"Catches up to {m / 1000} t landing on it, or {reach} m either end of it, at {a} m/s2. No hook needed.", "arrest", n, a, m, w, h, pw, reach: reach);
     }
 
+    // (2026-11-30, the lap: large berths take 1,000 t, so a Ship Designer ship of 300-400 t moors at a station)
     // box (w, h, l) as Python numbers, longest side, kg, settle m/s, kW, l/s, tractor reach past the box m
     private static (object[] Size, int Side, int Mass, double Settle, int Kw, int Fuel, int Pull) Docks(Cls c) => c.Key switch
     {
         "small" => ([3, 2.5, 3], 8, 6000, 1.5, 20, 1, 16),
         "medium" => ([8, 4, 8], 32, 30000, 2.0, 50, 2, 24),
-        "large" => ([24, 12, 24], 96, 300000, 3.0, 500, 10, 48),
+        "large" => ([24, 12, 24], 96, 1000000, 3.0, 500, 10, 48),
         _ => ([64, 32, 64], 128, 3000000, 4.0, 5000, 50, 96),
     };
 
     // box (w, h, l), kg, kW, l/s, m/s thrown out along its front
     private static (int[] Size, int Mass, int Kw, int Fuel, int Eject) Bays(Cls c) => c.Key switch
     {
-        "small" => ([10, 4, 10], 6000, 20, 1, 10), "medium" => ([16, 6, 20], 30000, 50, 2, 12), _ => ([40, 16, 48], 300000, 500, 10, 15),
+        "small" => ([10, 4, 10], 6000, 20, 1, 10), "medium" => ([16, 6, 20], 30000, 50, 2, 12), _ => ([40, 16, 48], 1000000, 500, 10, 15),
     };
 
     private static List<object?> BoxConfig(int side, object[] size, double y) => Py.L(
