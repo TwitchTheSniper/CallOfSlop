@@ -111,7 +111,7 @@ public static class DesignStats
         var thrust = false;
         foreach (var p in d.Pieces)
         {
-            if (d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is not { } kind)
+            if (d.Hull(p.Hull) is not { } h || PieceKinds.Find(p.Kind) is null)
                 continue;
             var copies = (p.Mirror ? 2 : 1) * (p.Pair && h.Copies == 2 ? 2 : 1);
             if (p.Kind == DesignSeats.Kind)
