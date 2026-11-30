@@ -372,6 +372,21 @@ public static partial class DesignScene
                 m.Quad(At(rim[k].U, rim[k].V, rimT[k] + 0.02), At(rim[k1].U, rim[k1].V, rimT[k1] + 0.02),
                     At(rim[k1].U, rim[k1].V, rimT[k1] - well), At(rim[k].U, rim[k].V, rimT[k] - well), gun, false);
         }
+        // No room behind it: a plate closes the reveal's inner end, so the glass is seen against it, not as a black well onto the hull's
+        // unlit insides (Karl's game shot, 2026-11-30: no glass to be seen, only a dark hole).
+        if (l.Opens.Q is null)
+        {
+            var plate = DesignMesh.Hex(DesignRecess.RevealColour(null));
+            for (var k = 0; k < rim.Count; k++)
+            {
+                var k1 = (k + 1) % rim.Count;
+                if (l.Owns((rim[k].U + rim[k1].U) / (3 * (rings - 1)), (rim[k].V + rim[k1].V) / (3 * (rings - 1))))
+                    m.Tri(G(0, 0, well), G(1, k, well), G(1, k1, well), plate, false);
+                for (var j = 1; j < rings - 1; j++)
+                    if (l.Owns((rim[k].U + rim[k1].U) * (j + 0.5) / (2 * (rings - 1)), (rim[k].V + rim[k1].V) * (j + 0.5) / (2 * (rings - 1))))
+                        m.Quad(G(j, k, well), G(j + 1, k, well), G(j + 1, k1, well), G(j, k1, well), plate, false);
+            }
+        }
         // The frame: a band laid on the skin from the glass's rim out to the frame's, standing 12 cm proud of it along the way out
         // (as PieceKinds.WindowFrame's armour), its outer edge closed down to the skin.
         if (laid.OutT is null)
