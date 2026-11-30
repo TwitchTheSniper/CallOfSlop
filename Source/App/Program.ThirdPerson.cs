@@ -188,11 +188,17 @@ public static unsafe partial class Program
     private static Vector3 SeatOrbitDir(Game g) =>
         g.SeatOrbitRot(out var r) ? Vector3.Transform(World.Forward(ThirdPerson.OrbitYaw, ThirdPerson.OrbitPitch), r) : g.LookDir(ThirdPerson.OrbitYaw, ThirdPerson.OrbitPitch);
 
+    /// <summary>The on-foot camera's size: a big shell frame framed as a person is; a Spider close behind and over it.</summary>
+    private static float FootSize(Player p) => p.InShell && ShellFrames.RigOf(p.ShellFrame) == ShellRig.Spider ? SpiderCamera : MathF.Max(1f, ShellFrames.ScaleOf(p));
+
+    /// <summary>The on-foot camera's up: a Spider on a wall or a ceiling sits the camera over its back (its eased up, Program.SpiderCamera.cs), anyone else by the world's up.</summary>
+    private static Vector3 FootUp(Vector3 at) => _spiderUp.LengthSquared() > 0.5f ? _spiderUp : GravityFrames.UpAt(at);
+
     /// <summary>The on-foot camera for this frame's look without a cast: last frame's pull applied to the wanted spot.</summary>
     private static Vector3 FootCameraNow(Vector3 eye, Vector3 fwd)
     {
-        ThirdPerson.Size = _game.Local is { } me ? MathF.Max(1f, ShellFrames.ScaleOf(me)) : 1f; // (a big shell frame: framed as a person is)
-        var ideal = ThirdPerson.FootIdeal(eye, fwd, GravityFrames.UpAt(eye), ThirdPerson.Clamp(ThirdPerson.FootDist, ThirdPerson.FootMin, ThirdPerson.FootMax), ThirdPerson.Side);
+        ThirdPerson.Size = _game.Local is { } me ? FootSize(me) : 1f; // (a big shell frame: framed as a person is)
+        var ideal = ThirdPerson.FootIdeal(eye, fwd, FootUp(eye), ThirdPerson.Clamp(ThirdPerson.FootDist, ThirdPerson.FootMin, ThirdPerson.FootMax), ThirdPerson.Side);
         return eye + (ideal - eye) * ThirdPerson.PullRatio;
     }
 
@@ -225,10 +231,9 @@ public static unsafe partial class Program
         {
             from = local.RenderEye;
             f = _game.LookDir(_game.LookYaw, _game.LookPitch);
-            ThirdPerson.Size = local.InShell && ShellFrames.RigOf(local.ShellFrame) == ShellRig.Spider ? SpiderCamera
-                : MathF.Max(1f, ShellFrames.ScaleOf(local)); // (a big shell frame: framed as a person is; a Spider close behind and over it)
+            ThirdPerson.Size = FootSize(local);
             ThirdPerson.FootDist = ThirdPerson.Clamp(ThirdPerson.FootDist, ThirdPerson.FootMin, ThirdPerson.FootMax);
-            ideal = ThirdPerson.FootIdeal(from, f, GravityFrames.UpAt(from), ThirdPerson.FootDist, ThirdPerson.Side);
+            ideal = ThirdPerson.FootIdeal(from, f, FootUp(from), ThirdPerson.FootDist, ThirdPerson.Side);
         }
         else
         {

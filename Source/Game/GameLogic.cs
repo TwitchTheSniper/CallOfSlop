@@ -704,7 +704,7 @@ public sealed partial class Game
         {
             if (!p.Alive)
                 continue;
-            var hb = World.Hitbox(p.Position, p.Sim.Stance, p.Yaw);
+            var hb = World.Hitbox(p.Position, p.Sim.Stance, p.Yaw, p.HitUp);
             if (hb.Min.X < box.Max.X && hb.Max.X > box.Min.X && hb.Min.Y < box.Max.Y && hb.Max.Y > box.Min.Y && hb.Min.Z < box.Max.Z && hb.Max.Z > box.Min.Z)
             {
                 RetryDoor(s, i, sig); // someone's in the doorway: it shuts the moment it's clear

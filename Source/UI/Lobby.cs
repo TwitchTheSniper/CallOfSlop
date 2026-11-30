@@ -841,6 +841,7 @@ public sealed partial class Ui
             ImGui.SetNextItemWidth(w);
             ImGui.SliderFloat("Mouse sensitivity"u8, ref s.Sensitivity, 0.1f, 4f, "%.2fx"u8);
             ImGui.Checkbox("Invert mouse Y"u8, ref s.InvertY);
+            ImGui.Checkbox("Spider shell: keep the horizon level"u8, ref s.SpiderLevel); // (else its view rolls with the wall or ceiling it walks on)
             ImGui.SetNextItemWidth(w);
             ImGui.SliderFloat("Field of view"u8, ref s.Fov, 60f, 110f, "%.0f deg"u8);
             ImGui.Checkbox("Show network stats"u8, ref s.ShowNetStats);

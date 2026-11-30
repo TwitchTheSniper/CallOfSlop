@@ -344,7 +344,7 @@ public sealed partial class Game
             {
                 if (!o.Alive || o == owner && r.Age < 20)
                     continue; // (your own rocket can't hit you as it leaves the tube; a bounced grenade can)
-                if (World.Hitbox(o.Position, o.Sim.Stance, o.Yaw).Raycast(start, dir, best) is { } t && t < best)
+                if (World.Hitbox(o.Position, o.Sim.Stance, o.Yaw, o.HitUp).Raycast(start, dir, best) is { } t && t < best)
                 {
                     best = t;
                     victim = o;

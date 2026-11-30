@@ -24,6 +24,7 @@ public static class SpiderRender
         public readonly Vector3[] Plant = new Vector3[6], From = new Vector3[6], Foot = new Vector3[6];
         public readonly float[] Swing = new float[6], Reach = new float[6];
         public float Yaw, Smoke;
+        public Quaternion Turn; // the body's turn as drawn: eased to the rider's at 9 rad/s when its up changes (a wall, an edge rolled over)
         public double Time, Sting = -10;
         public bool Init;
     }
@@ -126,7 +127,7 @@ public static class SpiderRender
         Span<bool> air = stackalloc bool[6];
         for (var leg = 0; leg < 6; leg++)
             air[leg] = g.Swing[leg] >= 0;
-        var feet = Matrix4x4.CreateScale(k) * PlayerRender.BodyFrame(p);
+        var feet = Matrix4x4.CreateScale(k) * Eased(g, PlayerRender.BodyFrame(p), dt);
         var jab = (float)((time - g.Sting) / StingSeconds);
         var strike = jab is > 0 and < 1 ? MathF.Sin(jab * MathF.PI) : 0f;
         var mods = ShellFrames.Worn(p).Modules;
@@ -134,6 +135,26 @@ public static class SpiderRender
         if (!legsOnly && mods[ShellFrames.PowerSlot]?.Kind == ShellModuleKind.Engine && !Game.SpiderFlat(p))
             Exhaust(g, body, p.RenderVelocity, dt);
     }
+
+    /// <summary>
+    /// The body frame with its turn eased: the simulation snaps the rider's up onto a wall or round an edge in one tick, so the drawn body
+    /// rolls over at <see cref="RollRate"/> instead (the mock-up's roll-over). A turn under a fifth of a radian (a yaw, a ship's own turn) is
+    /// taken at once.
+    /// </summary>
+    private static Matrix4x4 Eased(Gait g, Matrix4x4 frame, float dt)
+    {
+        var at = frame.Translation;
+        var q = Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(frame));
+        if (g.Turn == default)
+            g.Turn = q;
+        var dot = MathF.Abs(Quaternion.Dot(g.Turn, q));
+        var angle = 2f * MathF.Acos(MathF.Min(1f, dot));
+        g.Turn = angle < 0.2f || dt <= 0 ? q : Quaternion.Slerp(g.Turn, q, MathF.Min(1f, RollRate * dt / angle));
+        return Matrix4x4.CreateFromQuaternion(g.Turn) * Matrix4x4.CreateTranslation(at);
+    }
+
+    /// <summary>How fast the drawn body turns onto a new face, rad/s.</summary>
+    private const float RollRate = 9f;
 
     /// <summary>A running RC engine's smoke, puffed out of its tuned pipe at the back: faster as it darts (the mock-up's 6,000 to 22,000 rpm).</summary>
     private static void Exhaust(Gait g, in Matrix4x4 body, Vector3 vel, float dt)

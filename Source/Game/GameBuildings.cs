@@ -126,7 +126,7 @@ public sealed partial class Game
             {
                 if (!p.Alive)
                     continue;
-                var hb = World.Hitbox(p.Position, p.Sim.Stance, p.Yaw);
+                var hb = World.Hitbox(p.Position, p.Sim.Stance, p.Yaw, p.HitUp);
                 if (hb.Min.X < leaf.Max.X && hb.Max.X > leaf.Min.X && hb.Min.Y < leaf.Max.Y && hb.Max.Y > leaf.Min.Y && hb.Min.Z < leaf.Max.Z && hb.Max.Z > leaf.Min.Z)
                     return false; // someone's in the way
             }

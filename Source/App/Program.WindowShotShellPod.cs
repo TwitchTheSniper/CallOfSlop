@@ -91,6 +91,20 @@ public static partial class Program
                 WsSay($"shellpod go: player {who.Id} to pod {n + 1} (body {c.Id}) at {feet.X:0.0},{feet.Y:0.00},{feet.Z:0.0}");
                 return;
             }
+            case "drop" when g.IsServer: // "shellpod drop BODY|big [other]": a test state: the shell wearer (another's: other) set down 1.2 m over body BODY's middle, to fall into it (a Spider into a ship's room)
+            {
+                var p = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var who = p.Length > 1 && p[1] == "other" ? g.Players.Values.FirstOrDefault(o => o != me && o.InShell) ?? me : me;
+                var bid = p.Length > 0 && p[0] == "big" ? w.Bodies.OrderByDescending(b => b.PartCount).FirstOrDefault()?.Id ?? 0 : p.Length > 0 && ushort.TryParse(p[0], out var n) ? n : (ushort)0; // ("big": the body with most parts, a ship)
+                if (w.Get(bid) is not { } body || !who.InShell)
+                {
+                    WsSay($"shellpod drop BODY [other]: no body \"{rest}\", or that player isn't in a shell");
+                    return;
+                }
+                who.Teleport(body.Pos + GravityFrames.UpAt(body.Pos) * 1.2f);
+                WsSay($"shellpod drop: player {who.Id} over body {bid} at {who.Position.X:0.0},{who.Position.Y:0.00},{who.Position.Z:0.0}");
+                return;
+            }
             case "remove" when g.IsServer: // "shellpod remove N": a server shortcut: pod N's whole body removed (as a wreck cleared away or a body picked up), its shell let out
             {
                 var n = int.TryParse(rest, out var v) ? v - 1 : -1;

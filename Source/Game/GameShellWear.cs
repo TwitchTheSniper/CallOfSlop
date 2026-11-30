@@ -51,6 +51,8 @@ public sealed partial class Game
                 continue;
             }
             SandboxHands.ShellFitSlow[p.Id] = ShellFitShare(p.ShellWear);
+            if (ShellFrames.Clings(p.ShellFrame))
+                ConstructRide.SetLegsLost(ref p.Sim, p.ShellWear); // (a Spider's grip and pace: its legs lost, in its state for the replay)
             if (!on || !p.Alive)
                 continue;
             var secs = SwStep / (float)World.TickRate;
@@ -561,8 +563,10 @@ public sealed partial class Game
         if (Local is not { InShell: true, Alive: true } me)
         {
             _swNextGlitch = _swNextBrown = _swNextCrackle = 0;
+            _spiderTorn = false;
             return false;
         }
+        SpiderGripFrame(me);
         var cpu = t.Fault(me.ShellWear[(int)ShellWork.Cpu]);
         var optics = t.Fault(me.ShellWear[(int)ShellWork.Optics]);
         var power = t.Fault(me.ShellWear[(int)ShellWork.Power]);
