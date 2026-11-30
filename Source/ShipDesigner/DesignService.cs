@@ -46,7 +46,7 @@ public static class DesignService
         new(FlapKind, Group, 0.13, 0.03, 0.27, true, "A skirting flap: a 0.22 m gold-rimmed flap at the foot of a wall that lets Service Shells into the room from the network.", DrawSkirting),
         new(PortKind, Group, 0.15, 0.05, 1.4, true, "A tube port: the round pneumatic port (3 kg carriers) where the network's tube meets the room, its lid hinged.", DrawTubePort),
         new(HutchKind, Group, 0.2, 0.15, 1.2, true, "A spares hutch: a drop box a player leaves a spare part in for a shell to take from the duct side.", DrawHutch),
-        new(HatchKind, Group, 0.12, 0.03, 0.5, true, "A service hatch: a yellow-rimmed access panel onto the network. A cut cable within reach of it can be spliced by hand (F, 6 s, a cable from your pack or the nook's bin).", DrawServiceHatch),
+        new(HatchKind, Group, 0.12, 0.03, 0.5, true, "A service hatch: a yellow-rimmed access panel onto the network. A cut cable within reach of it can be spliced by hand (F, 6 s, a Wiring Loom from your pack, your hands or the ship's stores).", DrawServiceHatch),
     ];
 
     /// <summary>How long the last mesh's pull inside the skin took (ms; --design-check prints it).</summary>

@@ -243,6 +243,12 @@ public static partial class DesignCheck
             Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
             return run.Fails;
         }
+        if (run.Has("--cuts"))
+        {
+            Cuts(run); // DesignCheck.Cuts.cs (the service cables cut and spliced on the spawned body)
+            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
+            return run.Fails;
+        }
         if (run.Has("--air"))
         {
             Air(run); // DesignCheck.Air.cs
