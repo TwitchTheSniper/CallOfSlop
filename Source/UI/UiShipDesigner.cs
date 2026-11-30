@@ -175,6 +175,7 @@ public sealed partial class Ui
     /// <summary>The view's state back to a fresh designer's (a docked ship opens, or the menu's design after one).</summary>
     private void ResetSdView()
     {
+        StatsWorlds();
         _sdPalOpen = _sdKeysOpen = false;
         _selKind = null;
         _selId = 0;
@@ -292,6 +293,7 @@ public sealed partial class Ui
             _sdOldDocs.Add(_sdDoc);
         _sdDoc = doc;
         S = scene;
+        StatsTake(scene);
         _canUndo = B(a, "undo");
         _canRedo = B(a, "redo");
         var err = Str(a, "error");
@@ -551,6 +553,9 @@ public sealed partial class Ui
         ShipYardFrame = null;
         if (!ShipDesignerOpen || _sd == null)
             return;
+        _tipSeq = 0;
+        _tipAnchored = false;
+        SdWheelInnermost();
         _sdNow = now;
         foreach (var d in _sdOldDocs)
             d.Dispose();
@@ -589,6 +594,7 @@ public sealed partial class Ui
                 ImGui.PushTextWrapPos(0);
                 if (_sdLoaded)
                     LeftPanel();
+                TipFlush();
                 ImGui.PopTextWrapPos();
             }
             ImGui.EndChild();
@@ -606,6 +612,7 @@ public sealed partial class Ui
                     Inspector();
                     ShipStats();
                 }
+                TipFlush();
                 ImGui.PopTextWrapPos();
             }
             ImGui.EndChild();
@@ -616,6 +623,7 @@ public sealed partial class Ui
                 ImGui.PushTextWrapPos(0);
                 if (_sdLoaded)
                     Checks();
+                TipFlush();
                 _checksWant = ImGui.GetCursorPosY() + ImGui.GetStyle().WindowPadding.Y;
                 ImGui.PopTextWrapPos();
             }
@@ -630,6 +638,7 @@ public sealed partial class Ui
                 DesignFileDialog();
             SdPaletteDraw();
             SdKeysDraw();
+            TipFlush();
         }
         ImGui.End();
         ImGui.PopStyleColor(3);
@@ -920,8 +929,7 @@ public sealed partial class Ui
     {
         var key = label + "##sl" + id;
         var shown = _sdHeld.TryGetValue(key, out var held) ? held : (float)v;
-        ImGui.Text(label);
-        ImGui.SameLine();
+        Label(label);
         ImGui.SetNextItemWidth(def is null ? -1 : -30 * _scale);
         var fmt = (step >= 1 ? "%.0f" : step >= 0.1 ? "%.1f" : "%.2f") + unit.Replace("%", "%%");
         ImGui.SliderFloat("##" + key, ref shown, (float)min, (float)Math.Max(min, max), fmt, ImGuiSliderFlags.AlwaysClamp);
@@ -1016,7 +1024,122 @@ public sealed partial class Ui
             set(ImGuiSafe.Text(t));
     }
 
-    private static void Hint(string text) => ImGuiSafe.TextColoredWrapped(SdDimText, text);
+    // Tips (Karl, 2026-11-30: "there's a lot of settings here, find a way to make them tidier and easier to read"). Help text (Hint)
+    // folds into a "?" at the right of its section's heading: hover it to read the section's help, click it to show every tip inline
+    // again (the same "?" hides them). A Note says what something is now (sizes, links, what is left to do) and always shows. The web
+    // page does the same (index.html, foldTips).
+    private static bool _sdTipsOn;
+    private static bool _tipAnchored, _tipWinHovered;
+    private static int _tipSeq;
+    private static float2 _tipMin, _tipMax, _tipWin, _tipClip0, _tipClip1;
+    private static ImDrawListPtr _tipDl;
+    private static readonly System.Text.StringBuilder _tipText = new();
+
+    /// <summary>
+    /// The wheel goes to the innermost scrolling area under the pointer (Karl, 2026-11-30: a gallery in the inspector scrolled only
+    /// with the pointer on its scrollbar). ImGui locks the wheel to the window it last scrolled (WheelingWindow) until the pointer
+    /// moves 6 px or 0.7 s pass, so wheeling the panel until a gallery slid under a still pointer kept scrolling the panel (then
+    /// nothing, at its end); only moving onto the scrollbar broke the lock. When the hovered window is a scrollable one nested inside
+    /// the locked one, the lock is dropped, so the next notch scrolls what is under the pointer.
+    /// </summary>
+    private static unsafe void SdWheelInnermost()
+    {
+        var g = ImGui.GetCurrentContext();
+        var locked = (Brutal.ImGuiApi.Internal.ImGuiWindow*)g.WheelingWindow;
+        var hov = g.HoveredWindow;
+        if (locked == null || (Brutal.ImGuiApi.Internal.ImGuiWindow*)hov == null || (Brutal.ImGuiApi.Internal.ImGuiWindow*)hov == locked || hov.ScrollMax.Y <= 0)
+            return;
+        for (var w = hov.ParentWindow; (Brutal.ImGuiApi.Internal.ImGuiWindow*)w != null; w = w.ParentWindow)
+            if ((Brutal.ImGuiApi.Internal.ImGuiWindow*)w == locked)
+            {
+                g.WheelingWindow = default;
+                g.WheelingWindowReleaseTimer = 0;
+                return;
+            }
+    }
+
+    private static void Hint(string text)
+    {
+        var held = _tipAnchored && InTipWin();
+        if (_sdTipsOn || !held)
+            ImGuiSafe.TextColoredWrapped(SdDimText, text);
+        if (!held)
+            return;
+        if (_tipText.Length > 0)
+            _tipText.Append("\n\n");
+        _tipText.Append(text);
+    }
+
+    private static bool InTipWin()
+    {
+        var p = ImGui.GetWindowPos();
+        return p.X == _tipWin.X && p.Y == _tipWin.Y;
+    }
+
+    /// <summary>What something is now (a size, a link, what to click next): shown whether tips are folded or not.</summary>
+    private static void Note(string text) => ImGuiSafe.TextColoredWrapped(SdDimText, text);
+
+    /// <summary>The heading just drawn (the last item) takes the help that follows it, up to the next heading.</summary>
+    private static void TipAnchor()
+    {
+        // (The heading's rect is read first: the last section's "?" button, which TipFlush submits, would be the last item after.)
+        var r0 = ImGui.GetItemRectMin();
+        var r1 = ImGui.GetItemRectMax();
+        TipFlush();
+        var size = ImGui.GetFrameHeight() * 0.78f;
+        var right = ImGui.GetWindowPos().X + ImGui.GetWindowSize().X - ImGui.GetStyle().WindowPadding.X - ImGui.GetStyle().ScrollbarSize * 0.5f;
+        var cy = (r0.Y + r1.Y) * 0.5f;
+        _tipMin = new float2(right - size, cy - size * 0.5f);
+        _tipMax = new float2(right, cy + size * 0.5f);
+        _tipWin = ImGui.GetWindowPos();
+        _tipClip0 = _tipWin;
+        _tipClip1 = _tipWin + ImGui.GetWindowSize();
+        _tipWinHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.None);
+        _tipDl = ImGui.GetWindowDrawList();
+        _tipAnchored = true;
+        _tipText.Clear();
+    }
+
+    /// <summary>Draws the last heading's "?" when help folded into it (or, with tips shown, a lit one to fold them again).</summary>
+    private static void TipFlush()
+    {
+        if (!_tipAnchored)
+            return;
+        _tipAnchored = false;
+        if (_tipText.Length == 0 || (_sdTipsOn && !InTipWin()))
+            return; // (a lit "?" only where a click can be taken)
+        var visible = _tipMin.Y >= _tipClip0.Y && _tipMax.Y <= _tipClip1.Y;
+        if (!visible)
+            return;
+        var hot = _tipWinHovered && ImGui.IsMouseHoveringRect(_tipMin, _tipMax, false);
+        if (InTipWin())
+        {
+            // A button over the heading's end, so a click on the "?" doesn't also fold the heading (Fold allows the overlap).
+            var back = ImGui.GetCursorScreenPos();
+            ImGui.SetCursorScreenPos(_tipMin);
+            ImGui.PushID(_tipSeq++);
+            ImGui.InvisibleButton("##sdtipq"u8, _tipMax - _tipMin);
+            hot = ImGui.IsItemHovered();
+            if (ImGui.IsItemClicked())
+                _sdTipsOn = !_sdTipsOn;
+            ImGui.PopID();
+            ImGui.SetCursorScreenPos(back);
+            // (back is where the next item goes, past the content's edge when this is the panel's last section: ImGui takes that for
+            // a SetCursorPos stretching the window and logs an error at its End. Nothing is stretched, so the mark is cleared.)
+            ImGui.Internal.GetCurrentWindow().DC.IsSetPos = false;
+        }
+        var c = (_tipMin + _tipMax) * 0.5f;
+        var rad = (_tipMax.X - _tipMin.X) * 0.5f;
+        var on = _sdTipsOn;
+        var ring = hot || on ? Sd8(SdAmber) : Sd8(SdDimText);
+        ImDrawListExtensions.AddCircleFilled(_tipDl, in c, rad, on ? Hex8(0x4a3a1a) : hot ? Hex8(0x2a3640) : Hex8(0x1c252c), 16);
+        ImDrawListExtensions.AddCircle(_tipDl, in c, rad, ring, 16, 1f);
+        var q = ImGui.CalcTextSize("?"u8);
+        var at = c - q * 0.5f;
+        ImDrawListExtensions.AddText(_tipDl, in at, ring, "?");
+        if (hot)
+            ImGuiSafe.WrappedTooltip(on ? "Tips are shown in the panels. Click to fold them into these marks." : _tipText + "\n\n(Click to show every tip in the panels.)", 320);
+    }
 
     private static void H2(string text, string n = "")
     {
@@ -1027,11 +1150,34 @@ public sealed partial class Ui
             ImGui.SameLine();
             ImGuiSafe.TextColored(SdDimText, n);
         }
+        TipAnchor();
     }
 
+    /// <summary>A group's heading: a rule over it and a little air, so groups read apart.</summary>
     private static void H3(string text)
     {
         ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.Spacing();
         ImGuiSafe.TextColored(SdAmber, text);
+        TipAnchor();
     }
+
+    /// <summary>
+    /// A setting's name in the panel's label column, so the controls after it line up (Karl, 2026-11-30); a name too long for the
+    /// column stands on its own line and its control takes the line under it.
+    /// </summary>
+    private void Label(string text)
+    {
+        var w = LabelW;
+        var x0 = ImGui.GetCursorPosX();
+        ImGuiSafe.TextColored(SdLabel, text);
+        if (ImGui.CalcTextSize(text).X + ImGui.GetStyle().ItemSpacing.X <= w)
+            ImGui.SameLine(x0 + w);
+    }
+
+    /// <summary>The label column's width: a share of the panel, at most 120 px at scale 1.</summary>
+    private float LabelW => MathF.Min(120 * _scale, ImGui.GetContentRegionAvail().X * 0.4f);
+
+    private static readonly float4 SdLabel = new(0.76f, 0.8f, 0.83f, 1f);
 }

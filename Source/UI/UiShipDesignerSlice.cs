@@ -86,7 +86,7 @@ public sealed partial class Ui
         if (!Found(sl))
         {
             H2("Slice");
-            Hint("This version of the designer can't slice yet.");
+            Note("This version of the designer can't slice yet.");
             return;
         }
         H2("Slice");
@@ -107,7 +107,7 @@ public sealed partial class Ui
         // Panel length: 0 is auto (as long as the largest piece allows); set, the skin is cut both ways, a grid.
         var plen = D(sl, "length");
         Slider("Panel length", plen, 0, 32, 0.5, " m", v => Cmd(C("setSlice", ("length", v < 0.5 ? 0 : v))), "sllen", 0);
-        Hint(plen < 0.5 ? "Panel length 0: auto, each panel as long as the largest piece allows. Set it to cut a grid."
+        Note(plen < 0.5 ? "Panel length 0: auto, each panel as long as the largest piece allows. Set it to cut a grid."
             : dir == "h" ? $"A joint every {Fmt(plen)} m along the ship." : $"Each ring split round its girth at about {Fmt(plen)} m.");
         var joints = Str(sl, "joints", "stagger");
         ImGui.Text("Joints"u8);
@@ -170,7 +170,7 @@ public sealed partial class Ui
         }
         if (ImGui.IsItemHovered())
             ImGuiSafe.SetTooltip("Takes off every hand cut: only the bands are left");
-        Hint(cuts.Count == 0 ? "No hand cuts. Drag a cut on the hull to move it; pick one and press Delete to take it off."
+        Note(cuts.Count == 0 ? "No hand cuts. Drag a cut on the hull to move it; pick one and press Delete to take it off."
             : $"{cuts.Count} hand cut{(cuts.Count == 1 ? "" : "s")}. Drag one to move it; pick one and press Delete to take it off.");
 
         ImGui.Separator();
@@ -222,7 +222,7 @@ public sealed partial class Ui
             var bands = Math.Max(1, I(r, "bands"));
             var n = dp <= 0 ? 1 : Math.Max(1, (int)Math.Ceiling(len / dp - 1e-6));
             var each = Math.Min(len, Math.Ceiling((double)bands / n) * len / bands); // (whole bands a piece)
-            Hint($"deck {I(r, "deck") + 1}: {n} piece{(n == 1 ? "" : "s")} of {(n > 1 ? "up to " : "")}{Fmt(each)} m");
+            Note($"deck {I(r, "deck") + 1}: {n} piece{(n == 1 ? "" : "s")} of {(n > 1 ? "up to " : "")}{Fmt(each)} m");
         }
     }
 
@@ -297,7 +297,7 @@ public sealed partial class Ui
 
         H2("Pieces", $"{pieces.Count}");
         if (pieces.Count == 0)
-            Hint("No pieces: the design has no skin to cut.");
+            Note("No pieces: the design has no skin to cut.");
         var i = 0;
         foreach (var p in pieces)
         {
@@ -352,7 +352,7 @@ public sealed partial class Ui
             }
         }
         if (Arr(sl, "pieces").Any(p => Str(p, "fits").Length == 0) || decks.Any(d => Str(d, "fits").Length == 0))
-            Hint("Red: no machine on the list holds it.");
+            Note("Red: no machine on the list holds it.");
     }
 
     private static string SideName(JsonElement p) => Str(p, "side") == "s" ? "starboard" : "port";

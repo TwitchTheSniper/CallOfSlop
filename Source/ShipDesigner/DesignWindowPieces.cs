@@ -15,7 +15,7 @@ public static class DesignWindowPieces
     /// way of placing a window between two rooms (a <see cref="RoomDoor"/> of kind Window, the plan views' placeInteriorWindow).</summary>
     public static readonly PieceKind[] Kinds =
     [
-        new(Kind, "Windows", "skin", "window", "any room", "Armoured glass in a frame, cut through the skin: opens onto the room behind it. Set its width, height and shape. In the Interior tab's Cutaway or Top view, drag it onto a room's outside wall.", m =>
+        new(Kind, "Windows", "skin", "window", "any room", "Armoured glass in a frame, cut through the skin: opens onto the room behind it. Set its width, height and shape. Windows whose frames touch merge into one pane in one frame. In the Interior tab's Cutaway or Top view, drag it onto a room's outside wall.", m =>
         {
             PieceKinds.WindowFrame(m);
             PieceKinds.Glazing(m, 0.55, 0.9, 0.2, true);
@@ -39,6 +39,17 @@ public static class DesignWindowPieces
 
     /// <summary>The glass's half sides in its frame's units: across (X) and along (Z).</summary>
     public static (double Hx, double Hz) Half(Piece p) => (p.GlassH / 2 / p.Size, p.GlassW / 2 / p.Size);
+
+    /// <summary>
+    /// The half sides of the box round its glass as shaped, in its frame's units: <see cref="Half"/> for a Rect, Oval, Arch or Hex, but a
+    /// Round window is a circle as wide as its smaller side, so its box is that circle's (Karl, 2026-11-30: a 2.1 x 0.85 m Round window's
+    /// 0.85 m circle had a 2.2 m wide opening, sill and trim in the room's wall, and the openings of windows 2 m apart overlapped).
+    /// </summary>
+    public static (double Hx, double Hz) Extent(Piece p)
+    {
+        var (hx, hz) = Half(p);
+        return p.Shape == "Round" ? (Math.Min(hx, hz), Math.Min(hx, hz)) : (hx, hz);
+    }
 
     /// <summary>
     /// Its outline round the middle, in its frame's units (X, Z), counter-clockwise, <paramref name="grow"/> out all round: the shape's

@@ -20,7 +20,7 @@ Worked out once per design hash on every peer from the design itself, so nothing
   leaf, `adoor{a}.{b}`; a placed door is `door{id}`), shafts and risers' wells (always open), passages' ends, and the sockets out of the
   ship: a socket's leaves (each its share of the opening; a boarding hatch's lid in series with its floor cover), a gangway or ladder
   socket's own sliding door, a lift platform's or ramp deck's deck (shut while stowed on its joint), or open with a note when it has none.
-  Windows out (Hull window pieces and wraparound windows) are glass: shut while the pane holds, open once it shatters. A pane its
+  Windows out (Hull window pieces and rooms' glass walls and canopies) are glass: shut while the pane holds, open once it shatters. A pane its
   room can't see the sky through (a wall or the skin whole behind it) is no way at all.
 - **An airlock** is an Airlock room, or a room of 30 m3 or less with a door out and a door in and nothing always open into the ship.
 

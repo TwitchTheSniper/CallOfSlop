@@ -1132,6 +1132,12 @@ public sealed partial class Game
                 var body = r.U16();
                 var uid = r.U32();
                 var op = r.U8();
+                if (op == (byte)CrewOrder.Bench)
+                {
+                    var bop = r.U8();
+                    var value = (int)r.U32();
+                    return CrewBenchAct(p, body, uid, bop, value); // (the crew hiring bench: GameCrewBench.cs)
+                }
                 return op <= (byte)CrewOrder.Sign ? CrewOrderAct(p, body, uid, (CrewOrder)op) : $"no crew order {op}"; // (GameCrewHire.cs)
             }
             case CActKind.Mend:

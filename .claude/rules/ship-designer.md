@@ -25,7 +25,7 @@ date, what went wrong, why, the rule. Older Ship Designer lessons are in `constr
 - **Every mesh-path static is reset in `DesignSession`'s `finally`.** `DesignScene.Holes`, `Light`, `RoomView`, `DesignClad.CladFitSize`,
   `CladCapped` and the `[ThreadStatic]` `ShipDesign.Exact` are mode flags set for one build. Add no new ones; if one can't be avoided, it is
   reset where the others are.
-- **A cache key holds everything that changes the result.** `Laid`, `WrapLaid`, `Meshes`, `Parts` and the `Checks` key: a field that
+- **A cache key holds everything that changes the result.** `Laid`, `GlassLaid`, `CanopyLaid`, `Meshes`, `Parts` and the `Checks` key: a field that
   changes what is laid or checked goes into the key, and every static cache has a size cap.
 - **JSON is for saving, loading and the page's answer, not for keys or drag ticks.** No new parse-and-reserialise of the design to build a
   cache key or to snapshot each `merge: true` drag tick; use the non-indented `ToJson(false)` where a copy is needed.

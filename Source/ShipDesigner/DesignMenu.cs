@@ -14,7 +14,7 @@ namespace CallOfSlop.ShipDesigner;
 public static class DesignMenu
 {
     /// <summary>
-    /// The menu for <c>{kind, id, x, y, z, deck}</c>: kind is the pick ("piece", "room", "door", "riser", "passage", "join", "wrapwin",
+    /// The menu for <c>{kind, id, x, y, z, deck}</c>: kind is the pick ("piece", "room", "door", "riser", "passage", "join",
     /// "hull"; "" or null for empty space), id its id (a hull's for "hull"), x y z the world point clicked when there is one, deck the deck shown.
     /// </summary>
     public static string Json(ShipDesign d, string request)
@@ -153,12 +153,6 @@ public static class DesignMenu
                 Op("Delete", C("delJoin", ("id", j.Id)), "deselect");
                 break;
             }
-            case "wrapwin" when d.WrapWindows.Find(w => w.Id == id) is { } w:
-            {
-                Title("Wraparound window");
-                Op("Delete", C("delWrapWindow", ("id", w.Id)), "deselect");
-                break;
-            }
             case "hull" when d.Hull(id) is { } h:
             {
                 what = $"hull:{h.Id}";
@@ -172,7 +166,6 @@ public static class DesignMenu
                 Act("Copy its settings", "copyStyle");
                 Act("Paste settings", "pasteStyle");
                 Op(h.Mirror ? "Mirrored pair: off" : "Make a mirrored pair", C("setHull", ("hull", h.Id), ("mirror", !h.Mirror)));
-                Op("Add a wraparound window", C("addWrapWindow", ("hull", h.Id)), select: "wrapwin");
                 if (d.Hulls.Count > 1)
                 {
                     Sep();

@@ -125,8 +125,9 @@ public sealed partial class Ui
         foreach (var o in _sdObjs)
             (o.NearBox, o.NearMask) = o.Pick switch
             {
+                { Type: "room", Surface: "glass" } => (deck, near), // (a room's glass lies out on the skin, past its box: DesignRoomGlass.cs)
                 { Type: "room" } pk when boxes.TryGetValue(pk.Id, out var rb) => ((Vector4?)rb, masks[pk.Id]),
-                { Type: "hull" or "join" or "wrapwin" or "hullwin" } => (deck, near),
+                { Type: "hull" or "join" or "hullwin" } => (deck, near),
                 { Type: "piece" } pk when outside.Contains(pk.Id) => (deck, near),
                 { Type: "door" } => (all, new Vector4(1, 0, 0, 0)),
                 _ => ((Vector4?)null, default),
@@ -662,24 +663,17 @@ public sealed partial class Ui
             ImGuiSafe.SetTooltip(inBody ? "A deck in this body: its rooms clip to its skin" : "A deck over the whole ship");
         EndRow();
         if (decks.Count == 0)
-            Hint("No decks yet: + Deck lays one through the hull.");
+            Note("No decks yet: + Deck lays one through the hull.");
         var d = _sdDeck < decks.Count ? decks[_sdDeck] : default;
         if (Found(d) && Fold($"This deck (deck {_sdDeck + 1})###sdfdeck"))
         {
             var deck = _sdDeck;
-            ImGui.Text(Stacked ? "floor at z" : "floor m");
-            Row();
-            Num("deckfloor", D(d, "floor"), v => Cmd(C("setDeck", ("deck", deck), ("floor", v))), 0.05, 90 * _scale);
-            Row();
-            ImGui.Text("clear m"u8);
-            Row();
-            Num("deckheight", D(d, "height"), v => Cmd(C("setDeck", ("deck", deck), ("height", v))), 0.05, 90 * _scale);
-            ImGui.Text("Move deck"u8);
-            EndRow();
-            foreach (var (by, t) in new[] { (-1.0, Stacked ? "1 m aft" : "Down 1 m"), (-0.25, Stacked ? "25 cm aft" : "Down 25 cm"), (0.25, Stacked ? "25 cm fore" : "Up 25 cm"), (1.0, Stacked ? "1 m fore" : "Up 1 m") })
-                if (WrapButton($"{t}##sdmd{by}"))
-                    Cmd(C("setDeck", ("deck", deck), ("by", by)));
-            EndRow();
+            Label(Stacked ? "Floor at z (m)" : "Floor (m)");
+            Num("deckfloor", D(d, "floor"), v => Cmd(C("setDeck", ("deck", deck), ("floor", v))), 0.05);
+            Label("Clear height (m)");
+            Num("deckheight", D(d, "height"), v => Cmd(C("setDeck", ("deck", deck), ("height", v))), 0.05);
+            ButtonRow("Move deck", [.. new[] { (-1.0, Stacked ? "1 m aft" : "Down 1 m"), (-0.25, Stacked ? "25 cm aft" : "Down 25 cm"), (0.25, Stacked ? "25 cm fore" : "Up 25 cm"), (1.0, Stacked ? "1 m fore" : "Up 1 m") }
+                .Select(x => ($"{x.Item2}##sdmd{x.Item1}", (Action)(() => Cmd(C("setDeck", ("deck", deck), ("by", x.Item1))))))]);
             Hint("Its rooms move with it. One out to the hull follows the skin; the rest shrink to fit inside it, and grow back to the size you drew when the deck moves back.");
             if (ImGui.Button("Remove deck and its rooms##sddeldeck"u8))
             {
@@ -728,7 +722,10 @@ public sealed partial class Ui
         // A kind picked is armed: the next drag on the deck draws one (Karl, 2026-11-30: a draw switch left on by default took every
         // left drag); Shift+drag draws the last kind at any time.
         RoomKindButtons();
-        Hint(_drawing ? $"Drag on the deck to draw a {_roomKind}; Esc or the kind again stops." : "Pick a kind, then drag on the deck to draw it (Shift+drag draws the last kind). Rooms snap to 25 cm; a cargo hatch needs a Hold behind it.");
+        if (_drawing)
+            Note($"Drag on the deck to draw a {_roomKind}; Esc or the kind again stops.");
+        else
+            Hint("Pick a kind, then drag on the deck to draw it (Shift+drag draws the last kind). Rooms snap to 25 cm; a cargo hatch needs a Hold behind it.");
         H2("Ladders and lifts");
         foreach (var k in new[] { "Ladder", "Lift" })
         {

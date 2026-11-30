@@ -161,6 +161,7 @@ public static partial class DesignScene
         // The openings the sockets on this copy cut through the skin (each a frame and its half sizes).
         var holes = new List<(Place W, double Hx, double Hz, bool Round, List<(double U, double V)>? Poly)>(); // (Poly: a shaped window's outline, in X and Z)
         var holeCut = new List<(double Gap, double Band, bool CladOnly)>();
+        var holeBand = new Dictionary<int, (double Lo, double Hi)?>(); // (a merged window's slice along its cut, when it curves past the plain cut's reach)
         foreach (var p in Holes ? d.Pieces : [])
         {
             if (p.Hull != h.Id || PieceKinds.Find(p.Kind) is not { } pk || PieceDocking.FootprintOf(p, pk) is not { } op)
@@ -198,6 +199,18 @@ public static partial class DesignScene
             if (pk.Socket == "window")
             {
                 // Through the skin along the way its glass is laid (straight out of its room's wall: DesignWindows.PieceRay), in its shape.
+                // Merged with the windows it touches (DesignWindowGroups.cs): the group's first window cuts the whole panel, the rest nothing.
+                if (GroupCut(d, p, out var gc))
+                {
+                    if (gc is { } gcut)
+                    {
+                        holeBand[holes.Count] = gcut.Band;
+                        AddCut(gcut.W, gcut.Hx, gcut.Hz, false, cut, gcut.Poly);
+                        if (p.Mirror)
+                            holeBand[holes.Count - 1] = gcut.Band;
+                    }
+                    continue;
+                }
                 var (cw, chx, chz, cpoly) = PieceCut(d, h, p, pk, w, hs);
                 AddCut(cw, chx, chz, false, cut, cpoly);
             }
@@ -212,13 +225,16 @@ public static partial class DesignScene
         for (var i = 0; i < holes.Count; i++)
         {
             var (w, hx, hz, round, poly) = holes[i];
-            cutouts.Add(new Cutout(w.O, w.X, w.Y, w.Z, poly ?? (round ? Ellipse(hx, hx) : Rect(hx, hz))) { GapSet = holeCut[i].Gap, Band = holeCut[i].Band, CladOnly = holeCut[i].CladOnly });
+            cutouts.Add(new Cutout(w.O, w.X, w.Y, w.Z, poly ?? (round ? Ellipse(hx, hx) : Rect(hx, hz)), band: holeBand.GetValueOrDefault(i)) { GapSet = holeCut[i].Gap, Band = holeCut[i].Band, CladOnly = holeCut[i].CladOnly });
         }
         var mouthCuts = new List<Cutout>();
         foreach (var m in mouths)
-            mouthCuts.Add(new Cutout(m.C, m.S, m.T, m.U, m.Square ? Rect(m.W / 2, m.H / 2) : Ellipse(m.W / 2, m.H / 2)) { GapSet = 0.12 });
+            mouthCuts.Add(new Cutout(m.C, m.S, m.T, m.U, m.Square ? Rect(m.W / 2, m.H / 2) : Ellipse(m.W / 2, m.H / 2)) { GapSet = 0.12, In = m.In, Deep = m.Deep });
         cutouts.AddRange(mouthCuts);
-        cutouts.AddRange(WrapCuts(d, h)); // (and the wraparound windows on it: DesignWrapWindows.cs)
+        // The rooms' glass walls and canopies lying on it (DesignRoomGlass.cs, DesignRoomCanopy.cs): cuts close together, so the facets they
+        // reach are cut fine first (GlassFacetStep).
+        var glassCuts = GlassCuts(d, h).Concat(CanopyCuts(d, h)).ToList();
+        cutouts.AddRange(glassCuts);
         void Emit(DesignMesh m, (double, double, double) a, (double, double, double) b, (double, double, double) c, (double, double, double) e, (byte, byte, byte) col)
         {
             List<List<(double, double, double)>> polys = [[a, b, c, e]];
@@ -292,6 +308,18 @@ public static partial class DesignScene
                 (p0, p1, p2, p3) = (Dent(p0), Dent(p1), Dent(p2), Dent(p3));
             }
             var cutting = Near(p0, p1, p2, p3);
+            // A facet a room's glass reaches is cut in small quads first (Karl, 2026-11-30, the old wraparound window: "very very slow"): a
+            // row of cuts close together took one big facet past each in turn and split it into thousands of slivers (Cutout.Subtract).
+            if (glassCuts.Count > 0)
+            {
+                (double, double, double) Wp((double X, double Y, double Z) q) => (cx + q.X, h.Y + q.Y, h.Z + q.Z);
+                foreach (var k in glassCuts)
+                    if (k.Near(Wp(p0), Wp(p3)))
+                    {
+                        (cutting, step) = (true, Math.Min(step, GlassFacetStep));
+                        break;
+                    }
+            }
             var nz = !cutting ? 1 : Math.Clamp((int)Math.Ceiling((p2.Z - p0.Z) / step), 1, 80);
             Strip(m, cx, h, p0, p1, p2, p3, c, nz, cutting, CutBody, flip, step, cutouts.Count > 0 ? Emit : null);
         }
@@ -381,13 +409,16 @@ public static partial class DesignScene
                         return true;
                 return InHole(pt.Item1, pt.Item2, pt.Item3) || CutBody(pt.Item1, pt.Item2, pt.Item3) || feet.Any(f => f.Holds(pt.Item1, pt.Item2, pt.Item3));
             });
-        // The caps: the sockets and other bodies drop whole fan triangles as before; the connections' mouths are cut along their outlines,
-        // as on the skin (the user, 2026-11-25: connections on the fore and aft ends).
-        bool CapCut(double x, double y, double z) => InSocket(x, y, z) || CutBody(x, y, z);
+        // The caps: other bodies drop whole fan triangles; the sockets' openings and the connections' mouths are cut along their outlines,
+        // as on the skin (the user, 2026-11-25: connections on the fore and aft ends). Karl, 2026-11-30: a boarding ladder on the Courier
+        // skiff's stern dropped only the fan triangles whose middles fell in its opening, so one stood across the doorway as a dark wedge
+        // and others were cut away round the frame.
+        bool CapCut(double x, double y, double z) => CutBody(x, y, z);
+        var capCuts = cutouts.Take(holes.Count).Where(k => !k.CladOnly).Concat(mouthCuts).ToList();
         void CapTri(DesignMesh m, (double, double, double) a, (double, double, double) b, (double, double, double) c, (byte, byte, byte) col)
         {
             List<List<(double, double, double)>> polys = [[a, b, c]];
-            foreach (var k in mouthCuts)
+            foreach (var k in capCuts)
             {
                 var next = new List<List<(double, double, double)>>();
                 foreach (var poly in polys)
@@ -460,6 +491,13 @@ public static partial class DesignScene
         /// <summary>Cuts only the cladding (a drive's footprint), not the skin.</summary>
         public bool CladOnly;
 
+        /// <summary>A connection's mouth: which way along the normal is into the body (+1, -1; 0 for any other opening) and how far in
+        /// the wall it opens can lie (<see cref="HullJoin.Mouth"/>): nothing past that is cut, so a slim body's far wall stays whole.</summary>
+        public int In;
+        public double Deep = double.MaxValue;
+
+        private bool Past(double n) => n * In > Deep;
+
         /// <summary>The clearance for plates rising up to <paramref name="rise"/> metres: the frame, half the plate rise, and 3 cm.</summary>
         public void Resolve(double rise) => Margin = GapSet >= 0 ? GapSet : Band + 0.5 * rise + 0.03;
 
@@ -468,7 +506,7 @@ public static partial class DesignScene
         {
             var l = Local(p);
             var (lo, hi) = band ?? (-0.3, 0.3);
-            if (l.N < lo - 0.1 || l.N > hi + 0.1)
+            if (l.N < lo - 0.1 || l.N > hi + 0.1 || Past(l.N))
                 return false;
             if (Math.Sqrt(l.U * l.U + l.V * l.V) > _reach + Margin)
                 return false;
@@ -517,7 +555,7 @@ public static partial class DesignScene
             double u0 = Math.Min(la.U, lc.U), u1 = Math.Max(la.U, lc.U), v0 = Math.Min(la.V, lc.V), v1 = Math.Max(la.V, lc.V);
             double n0 = Math.Min(la.N, lc.N), n1 = Math.Max(la.N, lc.N);
             var (lo, hi) = band ?? (-0.3, 0.3);
-            if (n1 < lo - margin || n0 > hi + margin)
+            if (n1 < lo - margin || n0 > hi + margin || Past(la.N) && Past(lc.N))
                 return false;
             return u1 > _u0 - margin && u0 < _u1 + margin && v1 > _v0 - margin && v0 < _v1 + margin;
         }
@@ -529,7 +567,7 @@ public static partial class DesignScene
         {
             var l = Local(p);
             var (lo, hi) = band ?? (-0.3, 0.3);
-            if (l.N < lo - margin || l.N > hi + margin)
+            if (l.N < lo - margin || l.N > hi + margin || Past(l.N))
                 return false;
             // Convex: inside every edge (grown by the margin), whichever way round the outline runs.
             double area = 0;
@@ -563,6 +601,15 @@ public static partial class DesignScene
             }
             var fl = Math.Sqrt(fx * fx + fy * fy + fz * fz);
             var edgeOn = fl > 1e-9 && Math.Abs((fx * y[0] + fy * y[1] + fz * y[2]) / fl) < edgeMin;
+            if (In != 0 && Deep < double.MaxValue)
+            {
+                // Past the wall the mouth opens (the body's far side) stays whole; only the near part is cut.
+                var beyond = Clip(poly0, q => Local(q).N * In - Deep);
+                if (beyond.Count >= 3) outv.Add(beyond);
+                poly0 = Clip(poly0, q => Deep - Local(q).N * In);
+                if (poly0.Count < 3)
+                    return outv;
+            }
             if (band is { } bd)
             {
                 // Outside the band stays whole; only the slice inside it is cut.
@@ -575,6 +622,19 @@ public static partial class DesignScene
                     return outv;
             }
             else if (edgeOn || poly0.All(q => Math.Abs(Local(q).N) > 0.8))
+            {
+                outv.Add(poly0);
+                return outv;
+            }
+            // A polygon wholly beside the outline's box is left whole: cut by each edge's line it would be split for nothing, and the
+            // pieces split again by the next opening (a wraparound window's row of strips made thousands of slivers of one facet).
+            double pu0 = double.MaxValue, pu1 = double.MinValue, pv0 = double.MaxValue, pv1 = double.MinValue;
+            foreach (var q in poly0)
+            {
+                var l = Local(q);
+                (pu0, pu1, pv0, pv1) = (Math.Min(pu0, l.U), Math.Max(pu1, l.U), Math.Min(pv0, l.V), Math.Max(pv1, l.V));
+            }
+            if (pu1 < _u0 || pu0 > _u1 || pv1 < _v0 || pv0 > _v1)
             {
                 outv.Add(poly0);
                 return outv;
@@ -698,7 +758,7 @@ public static partial class DesignScene
         spines ??= d.Joins.Select(j => (J: j, S: j.Spine(d))).ToList();
         var dk = d.DeckOf(r);
         var n = 0;
-        foreach (var up in r.ToHull ? [0.05, dk.Height - 0.02] : new[] { 0.05 }) // (a box room at its floor: over it the shell follows the skin, as Run's check)
+        foreach (var up in new[] { 0.05 }) // (every room at its floor: over it the shell follows the skin, as Run's check)
         {
             var nx = Math.Max(1, (int)Math.Ceiling(r.X1 - r.X0));
             var nz = Math.Max(1, (int)Math.Ceiling(r.Z1 - r.Z0));
@@ -863,8 +923,8 @@ public static partial class DesignScene
             return DesignRamp.OpeningOf(p);
         if (DesignWindowPieces.Is(p))
         {
-            var (hx, hz) = DesignWindowPieces.Half(p);
-            return (hx, hz, false);
+            var (hx, hz) = DesignWindowPieces.Extent(p);
+            return (hx, hz, p.Shape == "Round");
         }
         return kind.Opening;
     }
@@ -887,9 +947,10 @@ public static partial class DesignScene
         {
             var ok = true;
             var dk = d.DeckOf(r);
-            // (a box room at its floor only: over it, its walls and ceiling follow the skin where the hull closes in, Karl 2026-11-30, so a
-            // narrowing hull's sloped upper sides shape its ceiling's edges rather than fail it: RoomShell's UnderSkin)
-            foreach (var up in r.ToHull ? [0.05, dk.Height - 0.02] : new[] { 0.05 })
+            // (every room at its floor only: over it, its walls and ceiling follow the skin where the hull closes in, Karl 2026-11-30, so a
+            // narrowing hull's sloped upper sides shape its ceiling's edges rather than fail it: RoomShell's UnderSkin. A room out to the hull
+            // too: on a small hull, as the Courier skiff's, the skin over its ends is lower than the deck's ceiling, and it failed there)
+            foreach (var up in new[] { 0.05 })
             {
                 var nx = Math.Max(1, (int)Math.Ceiling(r.X1 - r.X0));
                 var nz = Math.Max(1, (int)Math.Ceiling(r.Z1 - r.Z0));
@@ -1022,7 +1083,7 @@ public static partial class DesignScene
                 if ((e.Side == "up" ? ra.Concat(rb) : ra).Any(p => !d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) >= 0.06)))
                     c.Issues.Add(new("warn", $"{Name(r)}'s {e.Shape.ToLowerInvariant()} extension ({(e.Side == "up" ? "up" : "out")} {e.Depth:0.0} m) pokes through the skin: make it smaller", $"room:{r.Id}"));
             }
-        WrapChecks(d, c); // (DesignWrapWindows.cs)
+        GlassChecks(d, c); // (DesignRoomGlass.cs)
 
         // Ladders and lifts: each joins the rooms it stands in on every deck it stops at (Karl, 2026-11-24).
         foreach (var k in d.Risers)
@@ -1190,6 +1251,7 @@ public static partial class DesignScene
         PieceWeapons.Check(d, c); // weapons' reserved volumes (Karl, 2026-11-26)
         DesignSeats.Check(d, c); // a helm to fly it (Karl, 2026-11-26)
         DesignFurnishings.Check(d, c); // interior pieces that fit their rooms (Karl, 2026-11-27)
+        DesignSwitchPieces.Check(d, c); // light switches with a room and lights to work (Karl, 2026-11-30)
 
         // Every room reachable from a way aboard.
         var queue = new Queue<int>(entries.Distinct());
@@ -1732,7 +1794,7 @@ public static partial class DesignScene
         foreach (var j in d.Joins)
             if (j.A.Hull == h.Id || j.B.Hull == h.Id)
                 k.Append('&').Append(j.GeomKey(d));
-        k.Append(WrapCutKey(d, h));
+        k.Append(GlassCutKey(d, h));
         return k.ToString();
     }
 
@@ -1786,7 +1848,7 @@ public static partial class DesignScene
         }
         else if (kind.Socket == "shaft")
             PieceKinds.BoardingHatch(m, HatchWellDepth(d, p, w)); // (its well in to the floor over it and no further)
-        else if (!DesignHangar.Draw(d, p, w, m, shut) && !DesignFittings.Draw(p, w, m) && !DesignLightBars.Draw(d, p, m) && !DesignArmour.Draw(d, p, m))
+        else if (!DesignHangar.Draw(d, p, w, m, shut) && !DesignFittings.Draw(p, w, m) && !DesignLightBars.Draw(d, p, m) && !DesignSwitchPieces.Draw(d, p, m) && !DesignArmour.Draw(d, p, m))
             kind.Draw(m);
         if (p.RecessClad && p.Recess > 0)
         {
@@ -1988,14 +2050,16 @@ public static partial class DesignScene
               .Append(",\"paint\":{\"skin\":").Append(Q(j.Own.Skin)).Append(",\"accent\":").Append(Q(j.Own.Accent)).Append(",\"amount\":").Append(ShipDesign.S(j.Own.AccentAmount)).Append(",\"pattern\":").Append(Q(j.Own.Pattern)).Append(",\"wear\":").Append(ShipDesign.S(j.Own.Wear)).Append(",\"seed\":").Append(j.Own.PaintSeed).Append(",\"material\":").Append(Q(j.Own.Material)).Append('}')
               .Append(",\"material\":").Append(Q(j.PaintOf(d).Material)).Append(",\"cladMaterial\":").Append(Q(j.MatchColour ? d.Hull(j.A.Hull)?.CladMaterial ?? "Hull" : "Hull"))
               .Append(",\"mesh\":");
+            var jKg = JoinKgKey(d, j, shapes);
             if (roomOnly)
                 sb.Append(empty);
             else
             sb.Append(Part("j" + j.Id, j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + Paint(d.Hull(j.A.Hull)) + (j.MatchClad || j.MatchButtress ? "@" + (d.Hull(j.A.Hull) is { } jha ? CladKeyOf(d.CladSource(jha)) : "") : "") + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes,
-                () => { var t = new StringBuilder(); j.Mesh(d).Write(t, Made("j" + j.Id)); return t.ToString(); }));
+                () => { var t = new StringBuilder(); var jm = j.Mesh(d); KeepKg("j" + j.Id, jKg, DesignStats.SkinKg(jm)); jm.Write(t, Made("j" + j.Id)); return t.ToString(); }));
             sb.Append('}');
         }
         sb.Append("],\"pieces\":[");
+        var pieceKeys = new Dictionary<int, string>(d.Pieces.Count); // (each piece's mesh key, which its mass for the stats is kept under)
         for (var i = 0; i < d.Pieces.Count; i++)
         {
             var p = d.Pieces[i];
@@ -2003,10 +2067,13 @@ public static partial class DesignScene
             var kind = PieceKinds.Find(p.Kind)!;
             var w = DesignSeats.PlaceOf(d, p) ?? DesignLightBars.PlaceOf(d, p) ?? DesignHangar.PlaceOf(d, p) ?? Where(h, p);
             // Its mesh follows its body's shape and (a ramp, a mount's trunk: TrunkDepth) the rooms' plans.
-            var mesh = roomOnly ? empty : Part("p" + p.Id, p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" || PieceWeapons.MountOf(p.Kind) is not null ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p), () =>
+            var pKey = PieceKgKey(d, p, kind, shapes, plans);
+            pieceKeys[p.Id] = pKey;
+            var mesh = roomOnly ? empty : Part("p" + p.Id, pKey, () =>
             {
                 var text = new StringBuilder();
                 var pm = PieceMesh(d, p);
+                KeepKg("p" + p.Id, pKey, DesignStats.PieceKg(p, pm)); // (its mass for the stats, from the mesh just made)
                 List<(int Kind, DesignMesh Mesh)>? moving = null;
                 if (pm.Anims is not null)
                     (pm, moving) = pm.SplitAnim(); // (its moving runs, each kind a mesh of its own: "anim":[{"kind":K,"mesh":{...}}], DesignAnim)
@@ -2044,7 +2111,7 @@ public static partial class DesignScene
               .Append(",\"gapAuto\":").Append(ShipDesign.S(AutoGap(d, h, kind.Opening is null ? 0 : 0.15 * p.Size * p.Hole + p.Clad)))
               .Append(",\"onPair\":").Append(h.Copies == 2 ? "true" : "false").Append(",\"turn\":").Append(ShipDesign.S(p.Turn))
               .Append(",\"glassW\":").Append(ShipDesign.S(p.GlassW)).Append(",\"glassH\":").Append(ShipDesign.S(p.GlassH)).Append(",\"shape\":").Append(Q(p.Shape))
-              .Append(DesignHangar.SceneJson(d, p)).Append(DesignFittings.SceneJson(d, p, w)).Append(DesignSeats.SceneJson(p)).Append(DesignRamp.SceneJson(p, p.Kind == DesignRamp.Kind ? RampDepth(d, p, w) ?? 0 : 0)).Append(DesignLightBars.SceneJson(d, p)).Append(DesignArmour.SceneJson(p))
+              .Append(DesignHangar.SceneJson(d, p)).Append(DesignFittings.SceneJson(d, p, w)).Append(DesignSeats.SceneJson(p)).Append(DesignRamp.SceneJson(p, p.Kind == DesignRamp.Kind ? RampDepth(d, p, w) ?? 0 : 0)).Append(DesignLightBars.SceneJson(d, p)).Append(DesignSwitchPieces.SceneJson(d, p)).Append(DesignArmour.SceneJson(p))
               .Append(",\"room\":").Append(p.Room).Append(",\"socket\":").Append(kind.Socket is null ? "null" : Q(kind.Socket)).Append(",\"ok\":").Append(c.PieceOk.GetValueOrDefault(p.Id, true) ? "true" : "false")
               .Append(",\"at\":[").Append(ShipDesign.S(w.O[0])).Append(',').Append(ShipDesign.S(w.O[1])).Append(',').Append(ShipDesign.S(w.O[2])).Append("],\"mesh\":");
             sb.Append(mesh);
@@ -2101,6 +2168,7 @@ public static partial class DesignScene
                 sb.Append(MeshPart("rb" + r.Id, rk, () => RoomBoxMesh(d, r)));
             }
             sb.Append(",\"wallThick\":").Append(ShipDesign.S(r.WallThick));
+            sb.Append(",\"glassSet\":").Append(r.Glass.ToJson().ToJsonString()); // (its glass walls and canopy: DesignRoomGlass.cs)
             if (full && (r.WallThick > 0.005 || r.Floor is not ("Plates" or "Hex")))
             {
                 sb.Append(",\"wallMesh\":");
@@ -2139,12 +2207,15 @@ public static partial class DesignScene
               .Append(",\"at\":[").Append(string.Join(',', at.Select(ShipDesign.S))).Append("],\"s0\":[").Append(string.Join(',', s0.Select(ShipDesign.S)))
               .Append("],\"s1\":[").Append(string.Join(',', s1.Select(ShipDesign.S))).Append("]}");
         }
-        sb.Append("],\"wrapWindows\":[");
-        for (var i = 0; i < (!roomOnly ? d.WrapWindows.Count : 0); i++)
-        {
-            var ww = d.WrapWindows[i];
-            sb.Append(i > 0 ? "," : "").Append(Part("ww" + ww.Id, ww.Key + "|" + (d.Hull(ww.Hull) is { } wh ? MeshJson(wh) + wh.Skin : "") + "|" + plans, () => WrapJson(d, ww)));
-        }
+        // The rooms' glass walls and canopies (DesignRoomGlass.cs): picked as their room.
+        sb.Append("],\"glass\":[");
+        var gFirst = true;
+        foreach (var r in d.Rooms)
+            if (!roomOnly && r.Glass.Any)
+            {
+                sb.Append(gFirst ? "" : ",").Append(Part("gl" + r.Id, GlassKey(d, r) + "|" + Shapes(d) + "|" + string.Join(',', d.Hulls.Select(h => h.Skin)) + "|" + DesignRecess.RevealColour(r), () => GlassJson(d, r)));
+                gFirst = false;
+            }
         sb.Append("],\"risers\":[");
         for (var i = 0; i < d.Risers.Count; i++)
         {
@@ -2209,10 +2280,62 @@ public static partial class DesignScene
         DesignHelp.FirstRunJson(d, c, sb); // (the first-run steps the Checks dock ticks off: usability step 8)
         sb.Append(",\"stats\":");
         Stats(d, sb);
+        sb.Append(",\"flight\":");
+        DesignStats.Json(Flight(d, shapes, plans, pieceKeys), Hold(d), Bunks(d), sb); // (mass, thrust, lift-off: the stats view in the 3D view)
         sb.Append(",\"slices\":");
         DesignSlice.Json(d, sb); // (the Slice tab's pieces and cuts: DesignSlice.cs)
         return sb.Append('}').ToString();
     }
+
+    /// <summary>
+    /// The design's flight figures (DesignStats.cs), each piece and connection weighed from its mesh as the game weighs its parts: kept under
+    /// the mesh's key (<see cref="BuildContext.Kg"/>), so an edit weighs again only what it changed.
+    /// </summary>
+    public static DesignStats.Figures Flight(ShipDesign d)
+    {
+        var (shapes, plans) = (ShipDesign.Whole(() => Shapes(d)), ShipDesign.Whole(() => Plans(d)));
+        var was = ShipDesign.Exact;
+        ShipDesign.Exact = true; // (as Json's keys are made)
+        try { return Flight(d, shapes, plans, null); }
+        finally { ShipDesign.Exact = was; }
+    }
+
+    private static DesignStats.Figures Flight(ShipDesign d, string shapes, string plans, Dictionary<int, string>? pieceKeys) => DesignStats.Of(d,
+        p => KgOf("p" + p.Id, pieceKeys is not null && pieceKeys.TryGetValue(p.Id, out var k) ? k : PieceKgKey(d, p, PieceKinds.Find(p.Kind)!, shapes, plans), () => DesignStats.PieceKg(p, PieceMesh(d, p))),
+        j => KgOf("j" + j.Id, JoinKgKey(d, j, shapes), () => DesignStats.SkinKg(j.Mesh(d))));
+
+    /// <summary>A piece's mesh key: everything its drawing is made from (its own settings, its body's shape, the rooms' plans where it reaches in).</summary>
+    private static string PieceKgKey(ShipDesign d, Piece p, PieceKind kind, string shapes, string plans) =>
+        p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" || PieceWeapons.MountOf(p.Kind) is not null ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignSwitchPieces.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p) + WindowGroupKey(d, p);
+
+    /// <summary>A connection's key for its mass: its settings, its matched cladding's source and the bodies' shapes (not its paint, which its mass doesn't follow).</summary>
+    private static string JoinKgKey(ShipDesign d, HullJoin j, string shapes) => j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + (j.MatchClad || j.MatchButtress ? "@" + (d.Hull(j.A.Hull) is { } jha ? CladKeyOf(d.CladSource(jha)) : "") : "") + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes;
+
+    private static void KeepKg(string slot, string key, double kg)
+    {
+        var kept = Ctx.Kg;
+        if (kept.Count >= MaxKgKept && !kept.ContainsKey(slot))
+            kept.Clear(); // (its cap: a slot a piece or connection, so only a design with thousands passes it)
+        kept[slot] = (key, kg);
+    }
+
+    private const int MaxKgKept = 4096;
+
+    private static double KgOf(string slot, string key, Func<double> make)
+    {
+        // A drag (no hull meshes) and Room view (no piece meshes) weigh nothing again: a piece or connection already weighed keeps its last
+        // mass until the next whole build (a room dragged in Solo changed every window's and seat's key, and each was built just to weigh it).
+        if (Ctx.Kg.TryGetValue(slot, out var hit) && (hit.Key == key || Ctx.Light || Ctx.RoomView is not null))
+            return hit.Kg;
+        var kg = make();
+        KeepKg(slot, key, kg);
+        return kg;
+    }
+
+    /// <summary>The hold rooms' volume (m3), and the bunks: one per 6 m2 of cabin floor.</summary>
+    public static double Hold(ShipDesign d) => d.Rooms.Where(r => r.Kind == "Hold").Sum(r => Area(d, r) * d.DeckOf(r).Height);
+
+    public static double Bunks(ShipDesign d) => d.Rooms.Where(r => r.Kind == "Cabin").Sum(r => Math.Floor(Area(d, r) / 6));
 
     private static void Stats(ShipDesign d, StringBuilder sb)
     {
@@ -2223,8 +2346,8 @@ public static partial class DesignScene
             (x0, x1, y0, y1, z0, z1) = (Math.Min(x0, b.X0), Math.Max(x1, b.X1), Math.Min(y0, b.Y0), Math.Max(y1, b.Y1), Math.Min(z0, b.Z0), Math.Max(z1, b.Z1));
         }
         var floor = d.Rooms.Sum(r => Area(d, r));
-        var hold = d.Rooms.Where(r => r.Kind == "Hold").Sum(r => Area(d, r) * d.DeckOf(r).Height);
-        var bunks = d.Rooms.Where(r => r.Kind == "Cabin").Sum(r => Math.Floor(Area(d, r) / 6));
+        var hold = Hold(d);
+        var bunks = Bunks(d);
         // Rooms in bodies other than the first (side pods, nacelles: Karl, 2026-11-26) count in all of the above; their share apart.
         var main = d.Hulls.Count > 0 ? d.Hulls[0] : null;
         var away = d.Rooms.Where(r => HomeBody(d, r) is { } hb && hb != main).ToList();

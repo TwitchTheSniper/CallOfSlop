@@ -25,7 +25,7 @@ namespace CallOfSlop;
 public static partial class DesignParts
 {
     public const float DoorSeconds = 1.2f, HatchSeconds = 2f; // a door between rooms; a socket's door or hatch
-    public const float DoorKgPerM2 = 40f; // a leaf's drawn surface (both its faces: about 1 cm of steel)
+    public const float DoorKgPerM2 = DesignStats.DoorKgPerM2; // a leaf's drawn surface (both its faces: about 1 cm of steel)
     private const float LeafGap = 0.04f; // a slide's travel past its leaf's own width
     private const float LeafSample = 0.1f, LeafSlant = 0.04f; // a leaf's surface sampled this often; a slanting leaf's cells each this much of its slant deep
     private const int LeafCells = 16; // a slanting leaf's cells each way at most

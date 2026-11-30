@@ -16,6 +16,27 @@ ship earns.
   standing of 20). You need a free berth for each hand.
 - Prisoners are still signed from the Faction window or the roster; friendly NPC crews' hands as before (GameCrewHire.cs).
 
+## The crew hiring bench (debug)
+
+Karl, 2026-11-30: a piece for debugging crew. **Crew hiring bench** (Ship Designer, Pieces > Inside > Crew) is a desk with yellow and black
+stripes; use it (F) in game for the Crew panel with the Sign on tab turned to the bench's own hall and a **Debug** tab. Only the host, or
+anyone in Creative, can use it (the host refuses the rest). It works the same crew records as play, with every gate off
+(`GameCrewBench.cs`, `UiCrewBench.cs`):
+
+- **Sign on:** the bench's hall, 8 people of the power picked on the Debug tab, anywhere (no mooring), signed free, with no berth or standing
+  asked. Reroll makes a new hall.
+- **Debug, the ship:** the hall's power, Hire 1 / Hire 5 at random, Fill every station (a hand for each station with nobody at or going to it,
+  not the couches), Fire all, Crew day now (upkeep, morale, experience, healing; in Creative too), Take 1000 (a take on your tab with the hall's
+  power: the shares are paid first, in Creative too), Bodies off / on (this ship's crew stay records at their stations, or walk and sit as
+  bot bodies near a person again), and every stat of every member in the world set to one number (`CrewWorld.StatOverride`; the cards still
+  show their own).
+- **Debug, each hand:** Heal (full health, fed, a share just paid), Hurt (a quarter), Kill (counts as a shipmate lost), Fire, Reseed (their
+  stats' spread and traits roll again; name and face stay), Go to station (straight to a free station of that kind, else the first, whose
+  hand stands down; Stand down frees them), Home power, and sliders for skill, experience (the rank), morale and loyalty, sent when let go.
+  An own crew's pilot gives the helm back unless the ship is in one of your fleet groups, as in play.
+- On the wire: `CrewOrder.Bench` on `CActKind.Crew`, then a u8 `CrewBenchOp` and an i32 (protocol 513). Window tool:
+  `crewmuster open bench` and `crewbench OP [VALUE] [#K] | show`.
+
 ## Keeping them
 
 Every crew day (`upkeep.dayMinutes`, 20 minutes by default), each hand:
@@ -98,7 +119,7 @@ they serve.
 - `Source/Game/GameCrewMuster.cs`: the hall (`HallOf`, `CrewSign`, Msg.CrewHall), berths, `TabTake`, the crew day and leaving.
 - `CrewWorld`: per member `Seed`, `Xp`, `Mood`, `Loyal`, `Unfed` and `Dry`, saved (crew save version 4, with each member's home power) and
   on the roster (protocol 504).
-- `Source/Constructs/DesignParts.Crew.cs`, `Source/ShipDesigner/DesignFurnishings.cs` (`Crew console`), `Source/UI/UiCrewMuster.cs`,
+- `Source/Constructs/DesignParts.Crew.cs`, `Source/ShipDesigner/DesignFurnishings.cs` (`Crew console`, `Crew hiring bench`), `Source/UI/UiCrewMuster.cs`, `UiCrewBench.cs`, `Source/Game/GameCrewBench.cs`,
   `Source/App/Program.SandboxCrewMuster.cs`.
 - Window tool: `crewmuster hall [POWER] | sign N | day | take [POWER] N | open [hall]` (host test states).
 

@@ -47,26 +47,13 @@ public static partial class DesignParts
     public const int MaxWorld = 256; // designs one world keeps
     public const int MaxHulls = 2048; // colliders one design makes (1024 until 2026-11-27: a Zero Day with its rooms out to the hull and two engine pods made 1106 even with the hull shells' strips merged) (its bands', joins' and pieces' hulls, its rooms' boxes and thin hulls, one for an element with only its mass box: DesignParts.Hull.cs Colliders; past it the last are left out, logged)
 
-    // ---- Mass: plain figures, all here (Karl's plan: skin area times a plate density, plus decks and pieces) ----
-    public const float SkinKgPerM2 = 80f; // a hull plate, about 1 cm of steel with its frames
-    public const float DeckKgPerM2 = 60f; // a room's floor with its beams
-    public const float PieceKgPerM2 = 150f; // a piece's drawn surface (drives, guns, legs, masts: machinery, denser than skin)
+    // ---- Mass and flight: the plain figures are the Ship Designer's own (DesignStats.cs), so its stats view weighs a ship as this does ----
+    public const float SkinKgPerM2 = DesignStats.SkinKgPerM2, DeckKgPerM2 = DesignStats.DeckKgPerM2, PieceKgPerM2 = DesignStats.PieceKgPerM2, GlassKgPerM2 = DesignStats.GlassKgPerM2;
     public const float HpPerKg = 0.5f; // the part's health from its mass
-    public const float GlassKgPerM2 = 30f; // a window's drawn surface (its glass, reveal and frame: laminated glass, weaker than the skin; pressurised rooms, Karl 2026-11-29)
-
-    // ---- Flight (step 3, Karl 2026-11-26): what the design's drives, RCS and seats do, all here --------------------------------------
-    // Thrust at Size 1, growing with the square of a piece's size (its bell's mouth). The drives and the RCS run on nothing for now: a
-    // design carries no tanks yet, so its thrusters are unfed (EngineFuel.None) in Creative and Survival alike.
-    public const float MainDriveN = 3.0e6f; // a 4 m bell
-    public const float SmallDriveN = 0.8e6f; // a 2 m bell
-    public const float RetroDriveN = 1.5e6f; // a retro drive's 1 m bell: New Horizon's pair brake it at about 9 m/s2 (from 37 m/s in 4 s)
-    public const float LiftDriveN = 3.0e6f; // a lift drive's short 3 m bell on the belly: New Horizon's four lift its 333 t at the game's 18 m/s2 twice over
-    // Each of an RCS quad's four nozzles (the Heavy RCS: its scale squared more): 5% of a main drive (Karl, 2026-11-29: ships to feel their mass; at 5 MN
-    // each, more than a main drive, a ship hovered, braked and turned on its RCS and never had to turn its drive to stop).
-    public const float RcsNozzleN = 0.15e6f;
-    public const float MainDriveBell = 3.4f, SmallDriveBell = 1.8f, LiftDriveBell = 1.4f, RetroDriveBell = 1.9f; // m from the skin to a bell's mouth (PieceKinds' drawings)
+    public const float MainDriveN = DesignStats.MainDriveN, SmallDriveN = DesignStats.SmallDriveN, RetroDriveN = DesignStats.RetroDriveN, LiftDriveN = DesignStats.LiftDriveN, RcsNozzleN = DesignStats.RcsNozzleN;
+    public const float MainDriveBell = DesignStats.MainDriveBell, SmallDriveBell = DesignStats.SmallDriveBell, LiftDriveBell = DesignStats.LiftDriveBell, RetroDriveBell = DesignStats.RetroDriveBell;
     public const float NozzleShare = 0.04f; // of an RCS quad's mass, each nozzle's part
-    public const float SeatKg = 80f, FlightKg = 50f; // a seat with its console; the flight computer
+    public const float SeatKg = DesignStats.SeatKg, FlightKg = DesignStats.FlightKg;
 
     /// <summary>A design's look: one merged mesh in the part's frame, flat normals and a colour a vertex (drawn by Renderer.Design.cs).</summary>
     public sealed class Look
@@ -268,7 +255,7 @@ public static partial class DesignParts
         internal List<KeepOut>? PassKeeps;
         /// <summary>It has no collider (its colliders were all left out past <see cref="MaxHulls"/>): PartOf gives it a 1 cm mass box, never its bounds.</summary>
         public bool NoCollider;
-        /// <summary>Its part is glass (a hull or wraparound window, a window socket): it shatters when it breaks (ConstructWorld.DamagePart), and rounds go through it as through a pane.</summary>
+        /// <summary>Its part is glass (a hull window, a room's glass, a window socket): it shatters when it breaks (ConstructWorld.DamagePart), and rounds go through it as through a pane.</summary>
         public bool Glass;
         /// <summary>Its part is a compartment's walls and floor (a room's shell, a passage's): set by the air stage (DesignParts.Air.cs). It is holed by hits and wrecked, never shot away whole.</summary>
         public bool AirShell;
@@ -420,7 +407,7 @@ public static partial class DesignParts
             yield return n;
         foreach (var n in AddPieces(st)) // DesignParts.Pieces.cs (and the flight computer)
             yield return n;
-        foreach (var n in AddWrapWindows(st)) // DesignParts.WrapWindows.cs (the wraparound windows)
+        foreach (var n in AddRoomGlass(st)) // DesignParts.RoomGlass.cs (the rooms' glass walls and canopies)
             yield return n;
         foreach (var n in AddRooms(st)) // DesignParts.Rooms.cs
             yield return n;

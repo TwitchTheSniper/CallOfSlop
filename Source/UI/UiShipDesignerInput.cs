@@ -58,7 +58,7 @@ public sealed partial class Ui
     private bool _drawing; // a room kind armed to draw (the Interior tab's left panel)
     private (string Kind, int Id, bool Cut)? _clip;
     private int _pickRoomFor;
-    private bool _pMirror = true, _pPair = true, _allStations;
+    private bool _pMirror, _pPair, _allStations; // the place-with mirror tickboxes start off: the player ticks them (Karl, 2026-11-30)
 
     private sealed class PaletteDrag
     {
@@ -160,10 +160,14 @@ public sealed partial class Ui
             Toggle("Person##sdv", ref _vPerson);
             Toggle("Hull shown##sdv", ref _vHull);
             Toggle("Parts shown##sdv", ref _vParts);
+            if (OnButton("Stats##sdv", _vStats))
+                _vStats = !_vStats; // (the ship's numbers in the corner: UiShipDesignerStats.cs)
+            ImGui.SameLine();
         }
         ImGui.NewLine();
 
         var dl = ImGui.GetWindowDrawList();
+        StatsCard(dl, ImGui.GetCursorScreenPos() + new float2(0, 4 * _scale), max);
         PlanLabels(dl);
         PinsDraw(dl, _drag != null || _paletteDrag != null || _sdOrbiting || _sdPanning || _planDrag != null || _planPan || _planTurn || SdWheelOpen || _gizmoAxis >= 0 || _sdFileOpen);
         if (_sdTip.Length > 0)
@@ -536,12 +540,6 @@ public sealed partial class Ui
             if (jn is { } j && (hh == null || j.T <= hh.Value.T))
             {
                 Select("join", j.O.Pick!.Id);
-                return;
-            }
-            var ww = By("wrapwin");
-            if (ww is { } wv && (hh == null || wv.T <= hh.Value.T + 0.05f))
-            {
-                Select("wrapwin", wv.O.Pick!.Id);
                 return;
             }
             if (hh is { } hs)
@@ -1218,7 +1216,6 @@ public sealed partial class Ui
                 "riser" => new JsonObject { ["op"] = "delRiser", ["id"] = _selId },
                 "passage" => new JsonObject { ["op"] = "delPassage", ["id"] = _selId },
                 "door" => new JsonObject { ["op"] = "delDoor", ["id"] = _selId },
-                "wrapwin" => new JsonObject { ["op"] = "delWrapWindow", ["id"] = _selId },
                 "hull" => new JsonObject { ["op"] = "delHull", ["hull"] = _selId },
                 "cut" => new JsonObject { ["op"] = "delCut", ["id"] = _selId },
                 _ => null,

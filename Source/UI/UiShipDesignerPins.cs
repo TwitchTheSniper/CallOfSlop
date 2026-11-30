@@ -36,7 +36,7 @@ public sealed partial class Ui
                 return 2;
             case "piece":
                 return PieceInside(Str(ById(Arr(S, "pieces"), id), "socket")) ? 2 : 1;
-            case "hull" or "join" or "wrapwin":
+            case "hull" or "join":
                 return 0;
         }
         if (jump.StartsWith("room:", StringComparison.Ordinal))
