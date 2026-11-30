@@ -662,7 +662,7 @@ public sealed partial class Ui
             ImGuiSafe.SetTooltip(inBody ? "A deck in this body: its rooms clip to its skin" : "A deck over the whole ship");
         EndRow();
         if (decks.Count == 0)
-            Hint("No decks yet: + Deck lays one through the hull.");
+            Note("No decks yet: + Deck lays one through the hull.");
         var d = _sdDeck < decks.Count ? decks[_sdDeck] : default;
         if (Found(d) && Fold($"This deck (deck {_sdDeck + 1})###sdfdeck"))
         {
@@ -728,7 +728,10 @@ public sealed partial class Ui
         // A kind picked is armed: the next drag on the deck draws one (Karl, 2026-11-30: a draw switch left on by default took every
         // left drag); Shift+drag draws the last kind at any time.
         RoomKindButtons();
-        Hint(_drawing ? $"Drag on the deck to draw a {_roomKind}; Esc or the kind again stops." : "Pick a kind, then drag on the deck to draw it (Shift+drag draws the last kind). Rooms snap to 25 cm; a cargo hatch needs a Hold behind it.");
+        if (_drawing)
+            Note($"Drag on the deck to draw a {_roomKind}; Esc or the kind again stops.");
+        else
+            Hint("Pick a kind, then drag on the deck to draw it (Shift+drag draws the last kind). Rooms snap to 25 cm; a cargo hatch needs a Hold behind it.");
         H2("Ladders and lifts");
         foreach (var k in new[] { "Ladder", "Lift" })
         {

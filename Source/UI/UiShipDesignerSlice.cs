@@ -86,7 +86,7 @@ public sealed partial class Ui
         if (!Found(sl))
         {
             H2("Slice");
-            Hint("This version of the designer can't slice yet.");
+            Note("This version of the designer can't slice yet.");
             return;
         }
         H2("Slice");
@@ -222,7 +222,7 @@ public sealed partial class Ui
             var bands = Math.Max(1, I(r, "bands"));
             var n = dp <= 0 ? 1 : Math.Max(1, (int)Math.Ceiling(len / dp - 1e-6));
             var each = Math.Min(len, Math.Ceiling((double)bands / n) * len / bands); // (whole bands a piece)
-            Hint($"deck {I(r, "deck") + 1}: {n} piece{(n == 1 ? "" : "s")} of {(n > 1 ? "up to " : "")}{Fmt(each)} m");
+            Note($"deck {I(r, "deck") + 1}: {n} piece{(n == 1 ? "" : "s")} of {(n > 1 ? "up to " : "")}{Fmt(each)} m");
         }
     }
 
@@ -297,7 +297,7 @@ public sealed partial class Ui
 
         H2("Pieces", $"{pieces.Count}");
         if (pieces.Count == 0)
-            Hint("No pieces: the design has no skin to cut.");
+            Note("No pieces: the design has no skin to cut.");
         var i = 0;
         foreach (var p in pieces)
         {
@@ -352,7 +352,7 @@ public sealed partial class Ui
             }
         }
         if (Arr(sl, "pieces").Any(p => Str(p, "fits").Length == 0) || decks.Any(d => Str(d, "fits").Length == 0))
-            Hint("Red: no machine on the list holds it.");
+            Note("Red: no machine on the list holds it.");
     }
 
     private static string SideName(JsonElement p) => Str(p, "side") == "s" ? "starboard" : "port";

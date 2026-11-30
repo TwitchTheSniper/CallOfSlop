@@ -12,6 +12,7 @@
   --display: "Barlow Condensed", "Arial Narrow", sans-serif;
   --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --lblw: 108px;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0f1418; --panel: #172026; --ink: #dce5ea; --ink2: #93a3ad; --line: #2b3842; --chip: #1f2a31;
@@ -74,9 +75,30 @@ h2 .n { font: 500 11px var(--mono); color: var(--ink2); letter-spacing: .04em; t
 button.reset { padding: 1px 6px; font-size: 12px; }
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .row label { display: flex; gap: 6px; align-items: center; }
-.grid2 { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; }
-.grid2 > span { font: 12px var(--mono); color: var(--ink2); }
+/* Settings in two columns (Karl, 2026-11-30: tidier): a setting's name in a label column of one width, its control after it, so sliders,
+   boxes and button rows in a panel line up; the game's Label and ButtonRow do the same. */
+.grid2 { display: grid; grid-template-columns: var(--lblw) minmax(0, 1fr); gap: 6px 8px; align-items: center; }
+.grid2 > span, .sl > span:first-child { font-size: 12.5px; color: var(--ink2); overflow-wrap: anywhere; }
+.sl { display: grid; grid-template-columns: var(--lblw) minmax(0, 1fr) auto auto; gap: 6px 8px; align-items: center; }
+.sl input[type=range] { width: 100%; min-width: 0; }
+.sl > span:nth-child(3) { font: 12px var(--mono); color: var(--ink); min-width: 46px; text-align: right; }
+.brow > .row { gap: 4px; }
+.row > .lbl { flex: 0 0 var(--lblw); margin-right: 2px; font-size: 12.5px; color: var(--ink2); }
+.row.xyz input[type=number] { width: calc((100% - 12px) / 3); min-width: 0; }
 .hint { font-size: 12.5px; color: var(--ink2); }
+/* Help folded into a "?" at the right of its heading (foldTips); a note (what something is now) always shows. */
+h3 { font: 600 13px/1.2 var(--display); letter-spacing: .05em; text-transform: uppercase; color: var(--accent); margin: 6px 0 0; padding-top: 10px;
+  border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+details.fold > summary { display: flex; align-items: center; gap: 8px; }
+details.fold > summary::before { content: "> "; font: 500 11px var(--mono); }
+details.fold[open] > summary::before { content: "v "; }
+button.qtip { all: unset; margin-left: auto; flex: none; width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--ink2); color: var(--ink2);
+  font: 600 11px/17px var(--body); text-align: center; cursor: help; text-transform: none; letter-spacing: 0; }
+button.qtip:hover, button.qtip:focus-visible { border-color: var(--warn); color: var(--warn); }
+button.qtip.on { background: color-mix(in srgb, var(--warn) 22%, transparent); border-color: var(--warn); color: var(--warn); }
+.tipbox { position: fixed; z-index: 80; max-width: 300px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 5px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.3); padding: 8px 10px; font-size: 12.5px; line-height: 1.4; white-space: pre-line; pointer-events: none; }
+.tipbox[hidden] { display: none; }
 .mono { font-family: var(--mono); font-size: 12px; }
 .yard { position: relative; background: var(--yard); min-width: 0; min-height: 0; touch-action: none; }
 .yard canvas { display: block; width: 100%; height: 100%; }
@@ -1753,7 +1775,8 @@ function slider(label, v, min, max, step, unit, onInput, onDone, def, onReset) {
   r.addEventListener("input", () => { out.textContent = `${r.value}${unit}`; });
   r.addEventListener("change", () => { out.textContent = `${r.value}${unit}`; (onDone || onInput)(+r.value); });
   const reset = def === undefined ? [] : [el("button", { class: "reset", title: `Reset ${label.toLowerCase()} to ${def}${unit}`, "aria-label": `Reset ${label}`, onclick: e => { e.preventDefault(); r.value = def; out.textContent = `${def}${unit}`; (onReset || onDone || onInput)(def); } }, "\u21ba")];
-  return el("label", { class: "row" }, `${label} `, r, out, ...reset);
+  // The name in the label column, so every slider in a panel starts at the same place (Karl, 2026-11-30: tidier; the game's Label).
+  return el("label", { class: "sl" }, el("span", {}, label), r, out, ...reset);
 }
 // A default from the catalogue in slider units (x scale), and a "Reset all" button for a section.
 const dflt = (kind, key, scale = 1) => Math.round(CAT.defaults[kind][key] * scale * 1e6) / 1e6;
@@ -1788,7 +1811,7 @@ function swatchPick(label, value, options, onPick) {
 function windowControls(p) {
   const sl = (label, key, v, min, max) => { let f = true; return slider(label, Math.round(v * 100), min, max, 5, " cm", x => { cmd({ op: "setPiece", id: p.id, [key]: x / 100, preview: true, light: true }, !f); f = false; }, x => cmd({ op: "setPiece", id: p.id, [key]: x / 100 })); };
   return [sl("Width", "glassW", p.glassW ?? 1.8, 30, 800), sl("Height", "glassH", p.glassH ?? 1.1, 30, 400),
-    el("div", { class: "row" }, el("span", {}, "Shape"), ...[["Rect", "Square"], ["Round", "Round"], ["Oval", "Oval"], ["Arch", "Arched"], ["Hex", "Hexagon"]].map(([k, t]) =>
+    el("div", { class: "row" }, el("span", { class: "lbl" }, "Shape"), ...[["Rect", "Square"], ["Round", "Round"], ["Oval", "Oval"], ["Arch", "Arched"], ["Hex", "Hexagon"]].map(([k, t]) =>
       el("button", { class: (p.shape || "Rect") === k ? "on" : "", onclick: () => cmd({ op: "setPiece", id: p.id, shape: k }) }, t)))];
 }
 // A cutout's sliders (Karl, 2026-11-25): how far the hull cladding keeps clear (reset: auto, worked out from the plates' depth), the
@@ -1815,8 +1838,8 @@ function dockControls(p) {
     const sel = el("select", { "aria-label": "Gun it feeds", onchange: e => send({ feed: +e.target.value }) }, el("option", { value: "0" }, "Nearest weapon"),
       ...guns.map(q => el("option", { value: q.id, ...(p.feed === q.id ? { selected: "" } : {}) }, `${q.kind}${q.fit ? " (" + q.fit + ")" : ""} #${q.id}`)));
     const to = S.pieces.find(q => q.id === p.feeds);
-    return [el("h3", {}, "Feed"), el("div", { class: "row" }, el("span", {}, "Feeds"), sel),
-      el("p", { class: "hint" }, to ? `Feeds the ${to.kind} #${to.id} (the orange line).` : "Feeds nothing: there is no weapon on the ship.")];
+    return [el("h3", {}, "Feed"), el("div", { class: "row" }, el("span", { class: "lbl" }, "Feeds"), sel),
+      el("p", { class: "hint note" }, to ? `Feeds the ${to.kind} #${to.id} (the orange line).` : "Feeds nothing: there is no weapon on the ship.")];
   }
   return [];
 }
@@ -1836,12 +1859,12 @@ function hangarControls(p) {
       (() => { const cb = el("input", { type: "checkbox", "aria-label": "Match door" }); cb.checked = !!p.bayMatch; cb.addEventListener("change", () => send({ bayMatch: cb.checked })); return el("label", { class: "row" }, cb, p.bayFlat ? " Match door (width and length)" : " Match door (width and height)"); })(),
       ...(p.bayMatch ? [] : [m("Width", "bayW", 5, 96, 0.5)]), ...(p.bayFlat && !p.bayMatch ? [m("Length", "bayD", 5, 96, 0.5)] : []), ...((p.bayMatch && !p.bayFlat) || (p.bayOnFloor && p.room) ? [] : [m("Height", "bayH", 3, 48, 0.5)]),
       ...(p.room ? [(() => { const cb = el("input", { type: "checkbox", "aria-label": "Floor on its room's floor" }); cb.checked = !!p.bayOnFloor; cb.addEventListener("change", () => send({ bayOnFloor: cb.checked })); return el("label", { class: "row" }, cb, " Floor on its room's floor"); })(),
-        ...(p.bayOnFloor ? [el("p", { class: "hint" }, `Its height follows its room: ${fmt(p.bay[1])} m, from its door down to the room's floor (a side bay: centred on its door).`)] : [])] : []),
+        ...(p.bayOnFloor ? [el("p", { class: "hint note" }, `Its height follows its room: ${fmt(p.bay[1])} m, from its door down to the room's floor (a side bay: centred on its door).`)] : [])] : []),
       ...(p.bayFlat ? [] : [m("Depth", "bayD", 5, 96, 0.5)]),
       el("div", { class: "row" }, el("button", { class: "reset", title: "Width, height and depth back to the bay's own", onclick: () => send({ bayW: D.bayW, bayH: D.bayH, bayD: D.bayD }) }, "Reset all")),
       el("h3", {}, "Hangar door"),
       m("Door width", "bayDoorW", 5, p.bayMatch ? 48 : Math.min(48, p.bay[0]), 0.5), m(p.bayFlat ? "Door length" : "Door height", "bayDoorH", 3, p.bayMatch ? 32 : Math.min(32, p.bay[p.bayFlat ? 2 : 1]), 0.5),
-      el("div", { class: "row" }, el("span", {}, "Type"), ty, el("button", { class: "reset", title: "Door back to its defaults", onclick: () => send({ bayDoorW: D.bayDoorW, bayDoorH: D.bayDoorH, bayDoor: D.bayDoor }) }, "Reset all")),
+      el("div", { class: "row" }, el("span", { class: "lbl" }, "Type"), ty, el("button", { class: "reset", title: "Door back to its defaults", onclick: () => send({ bayDoorW: D.bayDoorW, bayDoorH: D.bayDoorH, bayDoor: D.bayDoor }) }, "Reset all")),
       ...(p.bayDoor === "Shutter" || p.bayDoor === "Side shutter" ? (() => {
         const two = p.shutterRollers === 2, side = p.bayDoor === "Side shutter";
         const rl = el("select", { "aria-label": side ? "Sets" : "Rollers" }); for (const [v, t] of [[1, "One"], [2, side ? "Two (one into each side)" : "Two (split in the middle)"]]) rl.append(el("option", v === (p.shutterRollers || 1) ? { value: v, selected: "" } : { value: v }, t));
@@ -1850,12 +1873,12 @@ function hangarControls(p) {
         const cur = two ? (p.shutterSide === "Fore" || p.shutterSide === "Aft" ? "Fore" : "Right") : p.shutterSide;
         const sd = el("select", { "aria-label": "Roller side" }); for (const [v, t] of opts) sd.append(el("option", v === cur ? { value: v, selected: "" } : { value: v }, t));
         sd.addEventListener("change", () => send({ shutterSide: sd.value }));
-        return [el("div", { class: "row" }, el("span", {}, side ? "Sets" : "Rollers"), rl), el("div", { class: "row" }, el("span", {}, two ? "Split" : side ? "Runs to" : "Roller at"), sd),
+        return [el("div", { class: "row" }, el("span", { class: "lbl" }, side ? "Sets" : "Rollers"), rl), el("div", { class: "row" }, el("span", { class: "lbl" }, two ? "Split" : side ? "Runs to" : "Roller at"), sd),
           slider(side ? "Panels" : "Slats", p.shutterSlats || 4, 1, 8, 1, two ? " each" : "", () => {}, v => send({ shutterSlats: v }), 4)];
       })() : []),
-      el("h3", {}, "Hangar floor"), el("div", { class: "row" }, el("span", {}, "Floor"), fl),
+      el("h3", {}, "Hangar floor"), el("div", { class: "row" }, el("span", { class: "lbl" }, "Floor"), fl),
       ...(p.bayFloor === "Lift-out" ? [el("p", { class: "hint" }, "The floor is a platform the craft stands on: F pushes it out through the mouth by the bay's depth (up from a roof bay, down from a belly bay, sideways from a side bay).")] : []),
-      el("p", { class: "hint" }, `The bay is ${p.bay[0]} m across, ${p.bayFlat ? `${p.bay[2]} m long and ${p.bay[1]} m tall` : `${p.bay[1]} m tall and ${p.bay[2]} m deep`}. ${DOOR_HINT[p.bayDoor] || ""} ${p.fittings} docking fitting${p.fittings === 1 ? "" : "s"} linked.`)];
+      el("p", { class: "hint note" }, `The bay is ${p.bay[0]} m across, ${p.bayFlat ? `${p.bay[2]} m long and ${p.bay[1]} m tall` : `${p.bay[1]} m tall and ${p.bay[2]} m deep`}. ${DOOR_HINT[p.bayDoor] || ""} ${p.fittings} docking fitting${p.fittings === 1 ? "" : "s"} linked.`)];
   }
   if (p.w !== undefined)
     return [el("h3", {}, p.kind),
@@ -1868,9 +1891,9 @@ function hangarControls(p) {
     for (const b of bays) ls.append(el("option", b.id === p.link ? { value: b.id, selected: "" } : { value: b.id }, `${b.kind} #${b.id}`));
     ls.addEventListener("change", () => send({ link: +ls.value }));
     const pc = (label, key) => slider(label, Math.round(p[key] * 100), -50, 50, 1, "%", () => {}, v => send({ [key]: v / 100 }), Math.round(D[key] * 100), () => send({ [key]: D[key] }));
-    return [el("h3", {}, "Hangar link"), el("div", { class: "row" }, el("span", {}, "Bay"), ls),
+    return [el("h3", {}, "Hangar link"), el("div", { class: "row" }, el("span", { class: "lbl" }, "Bay"), ls),
       pc("Along the bay", "along"), pc("Across the bay", "across"),
-      el("p", { class: "hint" }, p.link ? "Linked to the bay and its door (the dashed lines with Socket links on); it sits on the bay's floor." : "Not linked: it sits where it was dropped. Pick the bay it serves.")];
+      el("p", { class: "hint note" }, p.link ? "Linked to the bay and its door (the dashed lines with Socket links on); it sits on the bay's floor." : "Not linked: it sits where it was dropped. Pick the bay it serves.")];
   }
   return [];
 }
@@ -1878,19 +1901,19 @@ function hangarControls(p) {
 // the railgun's on the hull or spinal, 2026-11-27) holds its own weapon: no dropdown. A bare socket (the PDC's, 2026-11-29) takes none yet.
 function mountControls(p) {
   if (!p.mountClass) return [];
-  if (p.mountBare) return [el("h3", {}, "Weapon"), el("p", { class: "hint" }, "An empty socket: no weapon fits it yet. Your own guns will go in here.")];
+  if (p.mountBare) return [el("h3", {}, "Weapon"), el("p", { class: "hint note" }, "An empty socket: no weapon fits it yet. Your own guns will go in here.")];
   const send = o => { const a = cmd({ op: "setPiece", id: p.id, ...o }); if (a?.error) toast(a.error); }, D = CAT.defaults.piece, cls = "SML";
   if (p.mountOnly) {
     const w = (CAT.weapons || []).find(w => w.name === p.mountOnly), bad = p.reserve?.some(r => r[12]);
-    return [el("h3", {}, "Weapon"), el("p", { class: "hint" }, `${p.mountOnly}. ${w ? `${w.desc} It reserves its ${w.reserve} (the hologram box)${bad ? ": a room or the skin clips it" : ""}.` : ""}`)];
+    return [el("h3", {}, "Weapon"), el("p", { class: "hint note" }, `${p.mountOnly}. ${w ? `${w.desc} It reserves its ${w.reserve} (the hologram box)${bad ? ": a room or the skin clips it" : ""}.` : ""}`)];
   }
   const ws = (CAT.weapons || []).filter(w => w.class <= p.mountClass && !w.socket);
   const s = el("select", { "aria-label": "Weapon fitted", onchange: e => send({ fit: e.target.value }) }, el("option", { value: "" }, "Empty mount"),
     ...ws.map(w => el("option", { value: w.name, title: w.desc, ...(p.fit === w.name ? { selected: "" } : {}) }, `${w.name} (${cls[w.class - 1]})`)));
   const w = (CAT.weapons || []).find(w => w.name === p.fit), bad = p.reserve?.some(r => r[12]);
-  return [el("h3", {}, "Weapon"), el("div", { class: "row" }, el("span", {}, "Fitted"), s,
+  return [el("h3", {}, "Weapon"), el("div", { class: "row" }, el("span", { class: "lbl" }, "Fitted"), s,
       el("button", { class: "reset", title: "Back to an empty mount", onclick: () => send({ fit: D.fit }) }, "\u21ba")),
-    el("p", { class: "hint" }, w ? `${w.desc} It reserves its ${w.reserve} behind the mount (the hologram box)${bad ? ": a room or the skin clips it" : ""}.` : `A size ${cls[p.mountClass - 1]} mount: fit a weapon of that size or smaller.`)];
+    el("p", { class: "hint note" }, w ? `${w.desc} It reserves its ${w.reserve} behind the mount (the hologram box)${bad ? ": a room or the skin clips it" : ""}.` : `A size ${cls[p.mountClass - 1]} mount: fit a weapon of that size or smaller.`)];
 }
 // A seat's role (Karl, 2026-11-26; Source/ShipDesigner/DesignSeats.cs): the Helm flies the ship.
 function seatControls(p) {
@@ -1898,7 +1921,7 @@ function seatControls(p) {
   const send = o => { const a = cmd({ op: "setPiece", id: p.id, ...o }); if (a?.error) toast(a.error); }, D = CAT.defaults.seat;
   const s = el("select", { "aria-label": "Seat role", onchange: e => send({ role: e.target.value }) },
     ...(CAT.roles || []).map(r => el("option", { value: r, ...(p.role === r ? { selected: "" } : {}) }, r)));
-  return [el("h3", {}, "Crew"), el("div", { class: "row" }, el("span", {}, "Role"), s,
+  return [el("h3", {}, "Crew"), el("div", { class: "row" }, el("span", { class: "lbl" }, "Role"), s,
       el("button", { class: "reset", title: `Reset role to ${D.role}`, onclick: () => send({ role: D.role }) }, "\u21ba")),
     el("p", { class: "hint" }, p.role === "Helm" ? "The helm flies the ship: its drives and RCS answer this seat, with nothing to wire." : "It stands on its room's floor, facing the bow (turn it with Turn left and right).")];
 }
@@ -1911,7 +1934,8 @@ function rampControls(p) {
     slider("Extension", Math.round(p.extend * 100), 0, Math.round((p.extendMax ?? 2.5) * 100), 5, " cm", () => {}, v => cmd({ op: "setPiece", id: p.id, extend: v / 100 }), dflt("ramp", "extend", 100)),
     slider("Segments", p.rampSegs ?? 1, 1, 5, 1, "", () => {}, v => cmd({ op: "setPiece", id: p.id, rampSegs: v }), dflt("ramp", "rampSegs")),
     slider("Ramp angle", Math.round(p.rampAngleNow ?? 37), 15, 60, 1, " deg", () => {}, v => cmd({ op: "setPiece", id: p.id, rampAngle: v }), dflt("ramp", "rampAngle")),
-    el("p", { class: "hint" }, (p.rampAngle > 0 ? "" : "Angle: automatic (Default). ") + "F lowers the ramp out of the hatch, then runs its sections out in turn, sharing the extension (shown lowered here); F again brings them in and the ramp up into the floor." + ((p.rampAngleNow ?? 0) > 42 ? " Steeper than 42 deg: too steep to walk up." : ""))];
+    ...(p.rampAngle > 0 && (p.rampAngleNow ?? 0) <= 42 ? [] : [el("p", { class: "hint note" }, (p.rampAngle > 0 ? "" : "Angle: automatic (Default).") + ((p.rampAngleNow ?? 0) > 42 ? " Steeper than 42 deg: too steep to walk up." : ""))]),
+    el("p", { class: "hint" }, "F lowers the ramp out of the hatch, then runs its sections out in turn, sharing the extension (shown lowered here); F again brings them in and the ramp up into the floor.")];
 }
 // A light bar's length, colour and brightness, and a room bar's mount and height (Karl, 2026-11-27; Source/ShipDesigner/DesignLightBars.cs).
 function barControls(p) {
@@ -1921,7 +1945,7 @@ function barControls(p) {
   const out = [el("h3", {}, "Light bar"),
     slider("Length", p.barLen, 0.25, 24, 0.05, " m", () => {}, v => send({ barLen: v }), D.barLen),
     slider("Brightness", Math.round(p.bright * 100), 5, 100, 5, "%", () => {}, v => send({ bright: v / 100 }), Math.round(D.bright * 100)),
-    el("div", { class: "row" }, el("span", {}, "Colour"), c, el("button", { class: "reset", title: `Reset colour to ${D.beam}`, onclick: () => send({ beam: D.beam }) }, "\u21ba"))];
+    el("div", { class: "row" }, el("span", { class: "lbl" }, "Colour"), c, el("button", { class: "reset", title: `Reset colour to ${D.beam}`, onclick: () => send({ beam: D.beam }) }, "\u21ba"))];
   if (p.barOn === undefined) {
     // How a hull bar meets the cladding (Karl, 2026-11-27): DesignLightBars.Lift and Cuts; the in-game panel's BarCladHint says the same.
     const k = el("select", { "aria-label": "Light bar cladding", onchange: e => send({ barClad: e.target.value }) },
@@ -1929,15 +1953,15 @@ function barControls(p) {
     const said = { Flush: "Flush: the plates are cut close round it and it stands on a housing, its face level with the plates' tops.",
       Over: "Over: the plates run on under it and it sits on a housing over them." }[p.barClad]
       ?? "Cut: the plates are cut round its whole length and it lies on the skin in the channel (Gap sets how wide).";
-    return [...out, el("div", { class: "row" }, el("span", {}, "Cladding"), k),
+    return [...out, el("div", { class: "row" }, el("span", { class: "lbl" }, "Cladding"), k),
       el("p", { class: "hint" }, said + (p.barCladOn ? "" : " This body has no cladding yet, so it lies on the skin.")),
       el("p", { class: "hint" }, "Along the hull it follows the skin's curve; turned it runs straight across. In the game it lights what is round it, always on.")];
   }
   const s = el("select", { "aria-label": "Light bar mount", onchange: e => send({ barOn: e.target.value }) },
     ...["Wall", "Ceiling", "Floor"].map(r => el("option", { value: r, ...(p.barOn === r ? { selected: "" } : {}) }, r)));
-  out.push(el("div", { class: "row" }, el("span", {}, "On the"), s));
+  out.push(el("div", { class: "row" }, el("span", { class: "lbl" }, "On the"), s));
   if (p.barOn === "Wall") out.push(slider("Height", p.barUp, 0, Math.max(0.5, p.barUpMax ?? 3), 0.05, " m", () => {}, v => send({ barUp: v }), D.barUp));
-  out.push(el("p", { class: "hint" }, p.barRoom ? `In ${p.barRoom}. ${p.barOn === "Wall" ? "It goes on the wall nearest where it was dropped, its middle this high over the floor (turned 90 deg: upright)." : "It runs along the room through where it was dropped (turned 90 deg: across)."} It never runs past the room's corners.`
+  out.push(el("p", { class: "hint note" }, p.barRoom ? `In ${p.barRoom}. ${p.barOn === "Wall" ? "It goes on the wall nearest where it was dropped, its middle this high over the floor (turned 90 deg: upright)." : "It runs along the room through where it was dropped (turned 90 deg: across)."} It never runs past the room's corners.`
     : "It has no room: drop it on the skin by a room, or pick its room below."));
   return out;
 }
@@ -1951,9 +1975,9 @@ function armourControls(p) {
     slider("Thickness", Math.round(p.armT * 100), 5, 200, 1, " cm", () => {}, v => send({ armT: v / 100 }), Math.round(D.armT * 100)),
     slider("Stand-off", Math.round(p.armOff * 100), 30, 800, 5, " cm", () => {}, v => send({ armOff: v / 100 }), Math.round(D.armOff * 100)),
     slider("Console button", p.armButton ?? 0, 0, 8, 1, "", () => {}, v => send({ armButton: v }), 0),
-    el("p", { class: "hint" }, (p.armButton ?? 0) > 0 ? `Worked by button ${p.armButton} on any Utilities console aboard (Inside > Command), and by F on the plate.` : "No console button: F on the plate works it. Set a button to work it from a Utilities console."),
-    el("div", { class: "row" }, el("span", {}, "Held by"), ...["Arm", "Row of 3", "Row of 4"].map(k => el("button", { class: p.armStruts === k ? "on" : "", onclick: () => send({ armStruts: k }) }, k))),
-    el("div", { class: "row" }, el("span", {}, "Outer cladding"), ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: p.armClad === k ? "on" : "", onclick: () => send({ armClad: k }) }, k)))];
+    el("p", { class: "hint note" }, (p.armButton ?? 0) > 0 ? `Worked by button ${p.armButton} on any Utilities console aboard (Inside > Command), and by F on the plate.` : "No console button: F on the plate works it. Set a button to work it from a Utilities console."),
+    el("div", { class: "row" }, el("span", { class: "lbl" }, "Held by"), ...["Arm", "Row of 3", "Row of 4"].map(k => el("button", { class: p.armStruts === k ? "on" : "", onclick: () => send({ armStruts: k }) }, k))),
+    el("div", { class: "row" }, el("span", { class: "lbl" }, "Outer cladding"), ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: p.armClad === k ? "on" : "", onclick: () => send({ armClad: k }) }, k)))];
   if (p.armClad !== "Off") out.push(slider("Panel size", p.armCladSize, 0.4, 6, 0.05, " m", () => {}, v => send({ armCladSize: v }), D.armCladSize));
   // The plate screen (Karl, 2026-11-27): how it shapes round the hull, and its outline seen flat, sculpted by its edges (the game's Ui.ArmourOutline).
   out.push(el("h3", {}, "Plate shape"),
@@ -2003,12 +2027,12 @@ function fittingControls(p) {
     return [el("h3", {}, "Beam"),
       slider("Pitch", p.pitch, -90, 90, 1, " deg", () => {}, v => send({ pitch: v }), D.pitch),
       slider("Yaw", p.yaw, -180, 180, 1, " deg", () => {}, v => send({ yaw: v }), D.yaw),
-      el("div", { class: "row" }, el("span", {}, "Colour"), c, el("button", { class: "reset", title: `Reset beam colour to ${D.beam}`, onclick: () => send({ beam: D.beam }) }, "\u21ba"),
+      el("div", { class: "row" }, el("span", { class: "lbl" }, "Colour"), c, el("button", { class: "reset", title: `Reset beam colour to ${D.beam}`, onclick: () => send({ beam: D.beam }) }, "\u21ba"),
         resetAll("Aim and colour back to their defaults", () => send(dfltOf("fitting", ["pitch", "yaw", "beam"])))),
       el("p", { class: "hint" }, "Pitch tilts the beam off the skin towards the bow (negative: the stern); yaw swings it round. Tick Lights in the view bar to light the scene.")];
   }
   if (p.kind === "Tow eye" || p.kind === "Tow hitch")
-    return [el("p", { class: "hint" }, "A tow point belongs on the keel or the centreline, or a tow pulls the ship round: press Centre.")];
+    return [el("p", { class: "hint note" }, "A tow point belongs on the keel or the centreline, or a tow pulls the ship round: press Centre.")];
   return [];
 }
 const dfltOf = (kind, keys) => Object.fromEntries(keys.map(k => [k, CAT.defaults[kind][k]]));
@@ -2064,7 +2088,7 @@ function connectSection() {
   sec.append(...joinControls(cOpt, live));
   const B = cOpt.body;
   const liveBody = () => { if (conn.newBody) placeJoin(); };
-  sec.append(el("h3", {}, "Second object"), el("p", { class: "hint" }, "Click another body where the connection should meet it, or add a new body this far out:"),
+  sec.append(el("h3", {}, "Second object"), el("p", { class: "hint note" }, "Click another body where the connection should meet it, or add a new body this far out:"),
     gallery(B.section, n => { B.section = n; liveBody(); }),
     slider("Width", B.w, 0.5, 20, 0.25, " m", v => { B.w = v; liveBody(); }),
     slider("Height", B.h, 0.5, 20, 0.25, " m", v => { B.h = v; liveBody(); }),
@@ -2117,9 +2141,43 @@ function setMode(m) {
 let profDragging = false;
 // (the profile editor is in the inspector: usability step 3)
 function holding(id) { if (profDragging && id === "inspect") return true; const a = document.activeElement; return a?.type === "range" && $(id).contains(a); }
+// Tips (Karl, 2026-11-30: "there's a lot of settings here, find a way to make them tidier"): help text (p.hint) folds into a "?" at
+// the right of its section's heading (h2, h3 or a fold's summary); hovering it reads the section's help, a click shows every tip inline
+// again (the same "?", lit, folds them). A note (p.hint.note: a size, a link, what to click next) always shows. The game's Hint/Note.
+let tipsOn = false;
+try { tipsOn = localStorage.getItem("shipdesigner.tips") === "1"; } catch (e) {}
+const tipBox = el("div", { class: "tipbox", hidden: "", role: "tooltip" });
+document.body.append(tipBox);
+function showTip(b, on) {
+  if (!on) { tipBox.hidden = true; return; }
+  tipBox.textContent = b.dataset.tip; tipBox.hidden = false;
+  const r = b.getBoundingClientRect(), w = tipBox.offsetWidth, hgt = tipBox.offsetHeight;
+  tipBox.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.right - w))}px`;
+  tipBox.style.top = `${r.bottom + 6 + hgt > innerHeight - 8 ? Math.max(8, r.top - hgt - 6) : r.bottom + 6}px`;
+}
+function foldTips(root) {
+  let anchor = null, tips = [];
+  const flush = () => {
+    if (!anchor || !tips.length) return;
+    const q = el("button", { type: "button", class: tipsOn ? "qtip on" : "qtip", "aria-label": tipsOn ? "Fold the tips" : "Help for this section",
+      onclick: e => { e.preventDefault(); e.stopPropagation(); tipsOn = !tipsOn; try { localStorage.setItem("shipdesigner.tips", tipsOn ? "1" : "0"); } catch (e2) {} showTip(q, false); leftPanel(); inspector(); },
+      onpointerenter: () => showTip(q, true), onpointerleave: () => showTip(q, false), onfocus: () => showTip(q, true), onblur: () => showTip(q, false) }, "?");
+    q.dataset.tip = tipsOn ? "Tips are shown in the panels. Click to fold them into these marks." : `${tips.join("\n\n")}\n\n(Click to show every tip in the panels.)`;
+    anchor.append(q);
+  };
+  for (const n of root.querySelectorAll("h2, h3, details.fold > summary, p.hint")) {
+    if (!n.matches("p.hint")) { flush(); anchor = n; tips = []; continue; }
+    if (!anchor || n.classList.contains("note") || !n.textContent.trim()) continue;
+    tips.push(n.textContent);
+    if (!tipsOn) n.remove();
+  }
+  flush();
+  showTip(tipBox, false);
+}
 function panels() { if (!holding("left")) leftPanel(); if (!holding("inspect")) inspector(); checks(); }
 
-function leftPanel() {
+function leftPanel() { leftPanelBody(); foldTips($("left")); }
+function leftPanelBody() {
   const L = $("left"); L.replaceChildren();
   if (!S) return;
   if (mode === "hull") {
@@ -2167,7 +2225,7 @@ function interiorLeft(L) {
   // Which body's decks (Karl, 2026-11-26): a side pod or a nacelle holds its own decks and rooms, clipped to its skin.
   if (deckBody && !S.hulls.some(h => h.id === deckBody)) deckBody = 0;
   const bodyName = id => S.hulls.find(h => h.id === id)?.name ?? "", first = S.hulls[0]?.id ?? 0, inBody = deckBody && deckBody !== first;
-  const bsel = S.hulls.length > 1 ? el("div", { class: "row" }, el("span", {}, "Body"),
+  const bsel = S.hulls.length > 1 ? el("div", { class: "row" }, el("span", { class: "lbl" }, "Body"),
     el("button", { class: deckBody === 0 ? "on" : "", onclick: () => { deckBody = 0; panels(); } }, "All"),
     ...S.hulls.map(h => el("button", { class: deckBody === h.id ? "on" : "", onclick: () => { deckBody = h.id; const i = S.decks.findIndex(d => d.hull === h.id || (!d.hull && h.id === first)); if (i >= 0) setPlanDeck(i); else panels(); } }, h.name))) : "";
   const dsel = el("div", { class: "row" });
@@ -2177,12 +2235,12 @@ function interiorLeft(L) {
   const d = S.decks[deck];
   const tick = (id, label, on, set) => el("label", { class: "row" }, el("input", { type: "checkbox", id, ...(on ? { checked: "" } : {}), onchange: e => { set(e.target.checked); rebuild(); } }), label);
   L.append(el("div", { class: "sec" }, el("h2", {}, "Decks", el("span", { class: "n" }, `${S.decks.length}`)), bsel, dsel,
-    S.decks.length ? "" : el("p", { class: "hint" }, "No decks yet: + Deck lays one through the hull."),
+    S.decks.length ? "" : el("p", { class: "hint note" }, "No decks yet: + Deck lays one through the hull."),
     d ? fold(`This deck (deck ${deck + 1})`,
       el("div", { class: "grid2" },
         el("span", {}, S.stacked ? "floor at z" : "floor m"), num(d.floor, v => cmd({ op: "setDeck", deck, floor: v }), 0.05, "deckfloor"),
         el("span", {}, "clear m"), num(d.height, v => cmd({ op: "setDeck", deck, height: v }), 0.05, "deckheight")),
-      el("div", { class: "row" }, el("span", {}, "Move deck"),
+      el("div", { class: "row" }, el("span", { class: "lbl" }, "Move deck"),
         ...[[-1, S.stacked ? "1 m aft" : "Down 1 m"], [-0.25, S.stacked ? "25 cm aft" : "Down 25 cm"], [0.25, S.stacked ? "25 cm fore" : "Up 25 cm"], [1, S.stacked ? "1 m fore" : "Up 1 m"]]
           .map(([by, t]) => el("button", { onclick: () => cmd({ op: "setDeck", deck, by }) }, t))),
       el("p", { class: "hint" }, "Its rooms move with it. One out to the hull follows the skin; the rest shrink to fit inside it, and grow back to the size you drew when the deck moves back."),
@@ -2207,7 +2265,7 @@ function interiorLeft(L) {
   const kinds = el("div", { class: "kinds" });
   for (const k of CAT.rooms) kinds.append(el("button", { class: k.name === roomKind && drawing ? "on" : "", title: k.desc, onclick: () => { drawing = !(k.name === roomKind && drawing); roomKind = k.name; leftPanel(); $("tip").textContent = drawing ? `Drag on the deck to draw a ${k.name}. Esc stops.` : modeTip(); } }, el("span", { class: "sw", style: `background:${k.colour}` }), k.name));
   L.append(el("div", { class: "sec" }, el("h2", {}, "Draw a room"), kinds,
-      el("p", { class: "hint" }, drawing ? `Drag on the deck to draw a ${roomKind}; Esc or the kind again stops.` : "Pick a kind, then drag on the deck to draw it (Shift+drag draws the last kind). Rooms snap to 25 cm; a cargo hatch needs a Hold behind it.")),
+      el("p", { class: drawing ? "hint note" : "hint" }, drawing ? `Drag on the deck to draw a ${roomKind}; Esc or the kind again stops.` : "Pick a kind, then drag on the deck to draw it (Shift+drag draws the last kind). Rooms snap to 25 cm; a cargo hatch needs a Hold behind it.")),
     el("div", { class: "sec" }, el("h2", {}, "Ladders and lifts"),
       el("div", { class: "row" }, ...["Ladder", "Lift"].map(k => el("button", { class: placingRiser?.kind === k && !placingRiser.room ? "on" : "", onclick: () => { placingRiser = placingRiser?.kind === k && !placingRiser.room ? null : { kind: k, dir: 1, room: 0 }; leftPanel(); $("tip").textContent = placingRiser ? `Click this deck where the ${k.toLowerCase()} goes: it runs to the deck above.` : modeTip(); } }, k))),
       el("p", { class: "hint" }, "Joins the rooms it stands in on each deck it passes. A picked room adds a ladder, a lift or a door from it, on the right.")));
@@ -2262,52 +2320,54 @@ function fold(name, ...kids) {
   d.addEventListener("toggle", () => { if (d.open) foldOpen.add(name); else foldOpen.delete(name); });
   return d;
 }
+// A named row of buttons (Karl, 2026-11-30: tidier settings): the name in the label column, the buttons wrapping beside it (the game's ButtonRow).
+function buttonRow(label, ...buttons) { return el("div", { class: "grid2 brow" }, el("span", {}, label), el("div", { class: "row" }, ...buttons)); }
 function stationPanel(h) {
   const box = el("div", { class: "sec" });
   const i = sel.station;
   box.append(el("h2", {}, h.name, el("span", { class: "n" }, i >= 0 ? `station ${i + 1} of ${h.stations.length}` : "pick a station ring")));
   box.append(el("div", { class: "grid2" },
-    el("span", {}, "name"), (() => { const t = el("input", { type: "text", value: h.name, id: "hullname" }); t.addEventListener("change", () => cmd({ op: "setHull", hull: h.id, name: t.value })); return t; })(),
-    el("span", {}, "at x y z"), el("div", { class: "row" }, num(h.x, v => cmd({ op: "moveHull", hull: h.id, x: v, y: h.y, z: h.z }), 0.25), num(h.y, v => cmd({ op: "moveHull", hull: h.id, x: h.x, y: v, z: h.z }), 0.25), num(h.z, v => cmd({ op: "moveHull", hull: h.id, x: h.x, y: h.y, z: v }), 0.25)),
-    el("span", {}, "skin"), (() => { const c = el("input", { type: "color", value: h.skin, "aria-label": "Skin colour" }); c.addEventListener("change", () => cmd({ op: "setHull", hull: h.id, skin: c.value })); return c; })()));
+    el("span", {}, "Name"), (() => { const t = el("input", { type: "text", value: h.name, id: "hullname" }); t.addEventListener("change", () => cmd({ op: "setHull", hull: h.id, name: t.value })); return t; })(),
+    el("span", {}, "Position x y z"), el("div", { class: "row xyz" }, num(h.x, v => cmd({ op: "moveHull", hull: h.id, x: v, y: h.y, z: h.z }), 0.25), num(h.y, v => cmd({ op: "moveHull", hull: h.id, x: h.x, y: v, z: h.z }), 0.25), num(h.z, v => cmd({ op: "moveHull", hull: h.id, x: h.x, y: h.y, z: v }), 0.25)),
+    el("span", {}, "Skin colour"), (() => { const c = el("input", { type: "color", value: h.skin, "aria-label": "Skin colour" }); c.addEventListener("change", () => cmd({ op: "setHull", hull: h.id, skin: c.value })); return c; })()));
   box.append(el("div", { class: "row" },
     el("label", {}, el("input", { type: "checkbox", ...(h.cut ? { checked: "" } : {}), onchange: e => cmd({ op: "setHull", hull: h.id, cut: e.target.checked }) }), "Cut where it meets"),
     el("label", {}, el("input", { type: "checkbox", ...(h.mirror ? { checked: "" } : {}), onchange: e => cmd({ op: "setHull", hull: h.id, mirror: e.target.checked }) }), "Mirrored pair")));
+  // The shape (Karl, 2026-11-30: tidier): the shape to use, then what to do with it, each row named in the label column (the game's StationPanel).
   const secSel = { get value() { return shapePick; } };
   const gal = gallery(shapePick, n => { shapePick = n; });
-  box.append(el("h3", {}, "Shape"), el("div", { class: "row" },
-    el("button", { onclick: () => cmd({ op: "addStationFront", hull: h.id, preset: secSel.value, len: 4 }) }, "+ Segment at bow"),
-    el("button", { onclick: () => cmd({ op: "addStation", hull: h.id, i: h.stations.length - 1, preset: secSel.value, len: 4 }) }, "+ Segment at stern")),
-    el("p", { class: "hint" }, "Pick a shape, then add a segment or use it on the picked station."), gal);
-  if (i >= 0 && i < h.stations.length) {
-    const s = h.stations[i];
-    box.append(profileEditor(h, i));
-    box.append(el("div", { class: "grid2" }, el("span", {}, "z m"), num(s.z, v => cmd({ op: "moveStation", hull: h.id, i, z: v }), 0.25, "stz")));
-    box.append(el("div", { class: "row" },
-      el("label", {}, el("input", { type: "checkbox", id: "allst" }), "Move the point on every station")));
-    box.append(el("div", { class: "row" },
-      el("button", { onclick: () => cmd({ op: "section", hull: h.id, i, preset: secSel.value }) }, "Use shape"),
-      el("button", { onclick: () => cmd({ op: "addStation", hull: h.id, i }) }, "Split after"),
-      el("button", { onclick: () => { cmd({ op: "delStation", hull: h.id, i }); sel.station = -1; panels(); rebuild(); } }, "Remove")));
-    box.append(el("div", { class: "row" },
-      el("button", { onclick: () => cmd({ op: "scaleStation", hull: h.id, i, sx: 1.1, sy: 1 }) }, "Wider"),
-      el("button", { onclick: () => cmd({ op: "scaleStation", hull: h.id, i, sx: 0.9, sy: 1 }) }, "Narrower"),
-      el("button", { onclick: () => cmd({ op: "scaleStation", hull: h.id, i, sx: 1, sy: 1.1 }) }, "Taller"),
-      el("button", { onclick: () => cmd({ op: "scaleStation", hull: h.id, i, sx: 1, sy: 0.9 }) }, "Lower"),
-      el("button", { onclick: () => cmd({ op: "scaleStation", hull: h.id, i, sx: 1.1, sy: 1.1 }) }, "Bigger"),
-      el("button", { onclick: () => cmd({ op: "scaleStation", hull: h.id, i, sx: 0.9, sy: 0.9 }) }, "Smaller"),
-      el("button", { onclick: () => cmd({ op: "shiftStation", hull: h.id, i, dy: 0.25 }) }, "Up"),
-      el("button", { onclick: () => cmd({ op: "shiftStation", hull: h.id, i, dy: -0.25 }) }, "Down"),
-      el("button", { onclick: () => { shapeFrom = { hull: h.id, i }; toast("Shape copied.", true); panels(); } }, "Copy shape"),
-      el("button", { ...(shapeFrom ? {} : { disabled: "" }), onclick: () => { const a = cmd({ op: "pasteShape", hull: h.id, i, fromHull: shapeFrom.hull, from: shapeFrom.i }); if (a.error) toast(a.error); } }, "Paste shape")));
-  }
   // Each station keeps its own point count (Karl, 2026-11-24): with a station picked the list changes that one, else every station.
   const one = sel.station >= 0 && sel.station < h.stations.length;
   const cur = h.stations[one ? sel.station : 0].p.length;
-  const pts = el("select", { "aria-label": one ? "Points on this station" : "Points on every station" });
+  const pts = el("select", { "aria-label": one ? "Points on this station" : "Points on every station",
+    title: one ? "Points on this station's half profile (pick no station to set every station)." : "Points on every station's half profile (pick a station to set only that one)." });
   for (let n = 3; n <= 16; n++) pts.append(el("option", n === cur ? { selected: "" } : {}, `${n} points (${(n - 1) * 2 + 2} facets round)`));
   pts.addEventListener("change", () => cmd(one ? { op: "points", hull: h.id, i: sel.station, n: pts.selectedIndex + 3 } : { op: "points", hull: h.id, n: pts.selectedIndex + 3 }));
-  box.append(el("div", { class: "row" }, el("span", { class: "hint" }, one ? "This station:" : "Every station:"), pts));
+  box.append(el("h3", {}, "Shape"),
+    el("p", { class: "hint" }, "Pick a shape, then add a segment at either end or use it on the picked station."), gal,
+    buttonRow("Add segment",
+      el("button", { onclick: () => cmd({ op: "addStationFront", hull: h.id, preset: secSel.value, len: 4 }) }, "At bow"),
+      el("button", { onclick: () => cmd({ op: "addStation", hull: h.id, i: h.stations.length - 1, preset: secSel.value, len: 4 }) }, "At stern")),
+    el("div", { class: "grid2" }, el("span", {}, one ? "Points (this)" : "Points (all)"), pts));
+  if (i >= 0 && i < h.stations.length) {
+    const s = h.stations[i];
+    box.append(el("h3", {}, `Station ${i + 1}`), profileEditor(h, i));
+    box.append(el("div", { class: "grid2" }, el("span", {}, "Along (z m)"), num(s.z, v => cmd({ op: "moveStation", hull: h.id, i, z: v }), 0.25, "stz")));
+    box.append(el("div", { class: "row" },
+      el("label", {}, el("input", { type: "checkbox", id: "allst" }), "Move the point on every station")));
+    box.append(buttonRow("Station",
+      el("button", { onclick: () => cmd({ op: "section", hull: h.id, i, preset: secSel.value }) }, "Use shape"),
+      el("button", { onclick: () => cmd({ op: "addStation", hull: h.id, i }) }, "Split after"),
+      el("button", { onclick: () => { cmd({ op: "delStation", hull: h.id, i }); sel.station = -1; panels(); rebuild(); } }, "Remove")));
+    box.append(buttonRow("Size", ...[["Wider", 1.1, 1], ["Narrower", 0.9, 1], ["Taller", 1, 1.1], ["Lower", 1, 0.9], ["Bigger", 1.1, 1.1], ["Smaller", 0.9, 0.9]].map(([t, sx, sy]) =>
+      el("button", { onclick: () => cmd({ op: "scaleStation", hull: h.id, i, sx, sy }) }, t))));
+    box.append(buttonRow("Move",
+      el("button", { onclick: () => cmd({ op: "shiftStation", hull: h.id, i, dy: 0.25 }) }, "Up"),
+      el("button", { onclick: () => cmd({ op: "shiftStation", hull: h.id, i, dy: -0.25 }) }, "Down")));
+    box.append(buttonRow("Profile",
+      el("button", { onclick: () => { shapeFrom = { hull: h.id, i }; toast("Shape copied.", true); panels(); } }, "Copy"),
+      ...(shapeFrom ? [el("button", { onclick: () => { const a = cmd({ op: "pasteShape", hull: h.id, i, fromHull: shapeFrom.hull, from: shapeFrom.i }); if (a.error) toast(a.error); } }, "Paste")] : [])));
+  }
   // Cladding (the user's Star Destroyer flank, 2026-11-24): plates of varied size laid on the skin, raised a few cm, off every opening.
   const clad = h.clad || { kind: "Off", seed: 1, size: 1.5, depth: 1 };
   const hs = o => cmd({ op: "setHull", hull: h.id, ...o });
@@ -2323,27 +2383,27 @@ function stationPanel(h) {
     s.addEventListener("change", () => hs({ cladFrom: +s.value || null })); return s; })();
   const src = h.cladFrom && S.hulls.find(o => o.id === h.cladFrom);
   box.append(fold("Cladding",
-    el("div", { class: "row" }, el("span", {}, "Match body"), matchSel),
+    el("div", { class: "row" }, el("span", { class: "lbl" }, "Match body"), matchSel),
     ...(clad.kind === "Off" ? [] : [el("div", { class: "row" },
       el("label", {}, el("input", { type: "checkbox", ...(h.cladFore !== false ? { checked: "" } : {}), onchange: e => hs({ cladFore: e.target.checked }) }), "Clad front"),
       el("label", {}, el("input", { type: "checkbox", ...(h.cladAft !== false ? { checked: "" } : {}), onchange: e => hs({ cladAft: e.target.checked }) }), "Clad back"),
       el("label", { title: "Tapering ends, short bands and end caps in big flush plates at one height" }, el("input", { type: "checkbox", ...(h.cladSmooth ? { checked: "" } : {}), onchange: e => hs({ cladSmooth: e.target.checked }) }), "Smooth busy areas"))]),
-    ...(src ? [el("p", { class: "hint" }, `Follows ${src.name}'s cladding (kind, seed, panel size, depth, material and damage). Set Match body to None for this body's own.`)] : [
+    ...(src ? [el("p", { class: "hint note" }, `Follows ${src.name}'s cladding (kind, seed, panel size, depth, material and damage). Set Match body to None for this body's own.`)] : [
     el("div", { class: "row" }, ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: clad.kind === k ? "on" : "", onclick: () => cmd({ op: "setHull", hull: h.id, clad: k }) }, k))),
-    ...(clad.kind === "Off" ? [] : [el("div", { class: "row" }, el("span", {}, "Material"), matSel(clad.material || "Hull", ["Hull", ...MAT_NAMES], "Cladding material", v => hs({ cladMaterial: v })),
+    ...(clad.kind === "Off" ? [] : [el("div", { class: "row" }, el("span", { class: "lbl" }, "Material"), matSel(clad.material || "Hull", ["Hull", ...MAT_NAMES], "Cladding material", v => hs({ cladMaterial: v })),
       resetAll("Cladding material back to the hull's", () => hs(dfltOf("hull", ["cladMaterial"]))))]),
     ...(clad.kind === "Off" ? [] : [
       slider("Panel size", Math.round(clad.size * 100), 40, 600, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, cladSize: v / 100 }), dflt("hull", "cladSize", 100)),
-      ...((fit => fit ? [el("p", { class: "hint", id: "cladfit" }, `${clad.kind === "Hex" ? "Hex" : "Panel"} size raised to ${Math.round(fit * 100)} cm to fit`)] : [])((h.copies ?? hullCopies.get(h.id))?.[0]?.cladFit)),
+      ...((fit => fit ? [el("p", { class: "hint note", id: "cladfit" }, `${clad.kind === "Hex" ? "Hex" : "Panel"} size raised to ${Math.round(fit * 100)} cm to fit`)] : [])((h.copies ?? hullCopies.get(h.id))?.[0]?.cladFit)),
       slider("Depth", Math.round(clad.depth * 100), 25, 250, 5, "%", () => {}, v => cmd({ op: "setHull", hull: h.id, cladDepth: v / 100 }), dflt("hull", "cladDepth", 100)),
       el("div", { class: "row" }, resetAll("Panel size and depth back to their defaults", () => hs(dfltOf("hull", ["cladSize", "cladDepth"])))),
-      el("div", { class: "row" }, el("span", {}, "Seed"), num(clad.seed, v => cmd({ op: "setHull", hull: h.id, cladSeed: Math.round(v) }), 1),
+      el("div", { class: "row" }, el("span", { class: "lbl" }, "Seed"), num(clad.seed, v => cmd({ op: "setHull", hull: h.id, cladSeed: Math.round(v) }), 1),
         el("button", { onclick: () => cmd({ op: "setHull", hull: h.id, cladSeed: Math.floor(Math.random() * 99999) }) }, "New pattern"))])]),
     el("p", { class: "hint" }, "Plates rise 1-8 cm (Heavy: up to 20 cm, with greebles; Hex: a honeycomb of tiles the panel size across); the depth slider scales that. Windows and sockets stay bare.")));
   // Damage (apart from paint's wear): plates missing, tilted and dented, scorched patches, and past 60% dents in the drawn skin.
   box.append(fold("Damage",
     slider("Damage", Math.round((h.damage ?? 0) * 100), 0, 100, 1, "%", () => {}, v => hs({ damage: v / 100 }), dflt("hull", "damage", 100)),
-    el("div", { class: "row" }, el("span", {}, "Seed"), num(h.damageSeed ?? 1, v => hs({ damageSeed: Math.round(v) }), 1),
+    el("div", { class: "row" }, el("span", { class: "lbl" }, "Seed"), num(h.damageSeed ?? 1, v => hs({ damageSeed: Math.round(v) }), 1),
       el("button", { onclick: () => hs({ damageSeed: Math.floor(Math.random() * 99999) }) }, "New pattern"),
       resetAll("Damage and its seed back to their defaults", () => hs(dfltOf("hull", ["damage", "damageSeed"])))),
     el("p", { class: "hint" }, "Plates and tiles go missing, lift or dent; scorch and grime darken patches; past 60% the skin itself dents (drawn only: placement is unchanged). Connections take hull A's.")));
@@ -2358,13 +2418,13 @@ function stationPanel(h) {
   const pa = h.paint || { accent: "#d8742a", amount: 0, pattern: "Blocks", stripe: 1.5, wear: 0, seed: 1 };
   const colour = (v, label, key) => { const c = el("input", { type: "color", value: v, "aria-label": label }); c.addEventListener("change", () => cmd({ op: "setHull", hull: h.id, [key]: c.value })); return c; };
   box.append(fold("Paint",
-    el("div", { class: "row" }, el("span", {}, "Base"), colour(h.skin, "Base colour", "skin"), el("span", {}, "Accent"), colour(pa.accent, "Accent colour", "accent")),
+    el("div", { class: "row" }, el("span", { class: "lbl" }, "Base"), colour(h.skin, "Base colour", "skin"), el("span", {}, "Accent"), colour(pa.accent, "Accent colour", "accent")),
     slider("Accent amount", Math.round(pa.amount * 100), 0, 100, 1, "%", () => {}, v => cmd({ op: "setHull", hull: h.id, accentAmount: v / 100 }), dflt("hull", "accentAmount", 100)),
-    el("div", { class: "row" }, el("span", {}, "Pattern"), ...["Blocks", "Stripes", "Bands"].map(k => el("button", { class: pa.pattern === k ? "on" : "", onclick: () => cmd({ op: "setHull", hull: h.id, pattern: k }) }, k))),
+    el("div", { class: "row" }, el("span", { class: "lbl" }, "Pattern"), ...["Blocks", "Stripes", "Bands"].map(k => el("button", { class: pa.pattern === k ? "on" : "", onclick: () => cmd({ op: "setHull", hull: h.id, pattern: k }) }, k))),
     ...([slider(pa.pattern === "Blocks" ? "Block size" : "Stripe width", Math.round(pa.stripe * 100), 20, 1000, 5, " cm", () => {}, v => cmd({ op: "setHull", hull: h.id, stripe: v / 100 }), dflt("hull", "stripe", 100))]),
     slider("Wear", Math.round(pa.wear * 100), 0, 100, 1, "%", () => {}, v => cmd({ op: "setHull", hull: h.id, wear: v / 100 }), dflt("hull", "wear", 100)),
     el("div", { class: "row" }, resetAll("Accent amount, stripe width and wear back to their defaults", () => hs(dfltOf("hull", ["accentAmount", "stripe", "wear"])))),
-    el("div", { class: "row" }, el("span", {}, "Seed"), num(pa.seed, v => cmd({ op: "setHull", hull: h.id, paintSeed: Math.round(v) }), 1),
+    el("div", { class: "row" }, el("span", { class: "lbl" }, "Seed"), num(pa.seed, v => cmd({ op: "setHull", hull: h.id, paintSeed: Math.round(v) }), 1),
       el("button", { onclick: () => cmd({ op: "setHull", hull: h.id, paintSeed: Math.floor(Math.random() * 99999) }) }, "New pattern")),
     el("p", { class: "hint" }, "Blocks: that share of the hull in accent areas of the block size. Stripes run along the ship, bands across it. Wear darkens and varies the tones. Connections take hull A's paint.")));
   box.append(el("div", { class: "row" },
@@ -2437,7 +2497,7 @@ function wrapInspector(I) {
   const set = o => cmd({ op: "setWrapWindow", id: w.id, ...o });
   const sl = (label, key, v, min, max, step, unit, scale = 1, off = 0) => slider(label, Math.round(v * scale / step) * step, min, max, step, unit, () => {}, x => set({ [key]: x / scale + off }));
   I.append(el("h2", {}, "Wraparound window", el("span", { class: "n" }, w.ok === false ? "off the skin" : `${w.panels} pane${w.panels === 1 ? "" : "s"}`)),
-    ...(w.ok === false ? [el("p", { class: "hint" }, w.why)] : []),
+    ...(w.ok === false ? [el("p", { class: "hint note" }, w.why)] : []),
     el("p", { class: "hint" }, "Glass round the body from a ring on its skin. The sill and header fit themselves back to the skin, and the skin behind the glass opens into the rooms there. Sizes apply when you let go."),
     sl("Along the body", "z", w.z - w.front, 0, Math.max(0.1, w.back - w.front), 0.05, " m", 1, w.front),
     el("h3", {}, "Placing"), sl("Turn", "turn", w.turn, -180, 180, 1, " deg"), sl("Wrap", "span", w.span, 20, 330, 1, " deg"),
@@ -2449,7 +2509,8 @@ function wrapInspector(I) {
     el("p", { class: "hint" }, "Bow stands the middle forward of the ends. Curve starts is how far out from the middle the glass begins to curve; beyond it, it runs straight to the ends."),
     el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delWrapWindow", id: w.id }); select(null, 0); } }, "Delete")));
 }
-function inspector() {
+function inspector() { inspectorBody(); foldTips($("inspect")); }
+function inspectorBody() {
   const I = $("inspect"); I.replaceChildren();
   if (!S) return;
   if (sel.kind === "wrapwin") { wrapInspector(I); return; }
@@ -2458,7 +2519,7 @@ function inspector() {
     const nm = id => { const r = S.rooms.find(r => r.id === id); return r ? r.label || r.kind : "?"; };
     let first = true;
     const sl = (label, key, v, min, max, step, unit, scale) => { let f = true; return slider(label, Math.round(v * scale), min, max, step, unit, x => { cmd({ op: "setDoor", id: p.id, [key]: x / scale, light: true }, !f); f = false; }, x => cmd({ op: "setDoor", id: p.id, [key]: x / scale }, true)); };
-    I.append(el("h2", {}, p.kind), el("p", { class: "hint" }, `Between ${nm(p.a)} and ${nm(p.b)}. Drag it along their wall, or:`),
+    I.append(el("h2", {}, p.kind), el("p", { class: "hint note" }, `Between ${nm(p.a)} and ${nm(p.b)}. Drag it along their wall, or:`),
       sl("Along the wall", "t", p.t, 0, 100, 1, "%", 100));
     if (p.kind === "Door")
       I.append(el("div", { class: "row" }, ...[["Narrow", 0.75, 2.0], ["Standard", 0.9, 2.1], ["Wide", 1.2, 2.1], ["Double", 1.8, 2.1], ["Cargo", 3, 2.8], ["Bay", 5, 3]].map(([n, w, h]) =>
@@ -2474,7 +2535,7 @@ function inspector() {
     const k = (S.passages || []).find(k => k.id === sel.id); if (!k) return;
     const nm = id => { const r = S.rooms.find(r => r.id === id); return r ? r.label || r.kind : "?"; };
     I.append(el("h2", {}, k.kind, el("span", { class: "n" }, k.ok ? `${fmt(k.clear)} m clear` : k.pts.length ? "arm too thin" : "see checks")),
-      el("p", { class: "hint" }, `From ${nm(k.a)} through the arm to ${nm(k.b)}, along the arm's curve, with a door in each room's wall.`),
+      el("p", { class: "hint note" }, `From ${nm(k.a)} through the arm to ${nm(k.b)}, along the arm's curve, with a door in each room's wall.`),
       el("div", { class: "row" }, ...["Lift", "Walkway"].map(t => el("button", { class: k.kind === t ? "on" : "", onclick: () => cmd({ op: "setPassage", id: k.id, kind: t }) }, t))),
       el("div", { class: "row" }, ...[k.a, k.b].map(id => el("button", { onclick: () => enterRoomView(id, true) }, `Solo: ${nm(id)}`))),
       el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delPassage", id: k.id }); select(null, 0); } }, "Delete")));
@@ -2505,8 +2566,8 @@ function inspector() {
     const jc = v => cmd({ op: "setJoin", id: j.id, ...v });
     // Match hull (the user, 2026-11-25): the section follows hull A's cladding live; unticked, the join's own settings come back as they were.
     const matchBox = (key, on) => el("label", { class: "row" }, el("input", { type: "checkbox", id: key, ...(on ? { checked: "" } : {}), onchange: e => jc({ [key]: e.target.checked }) }), "Match hull");
-    const matchHint = el("p", { class: "hint" }, "Follows hull A's cladding (kind, seed, panel size, depth, material and damage). Untick for this connection's own.");
-    I.append(el("h2", {}, "Connection"), el("p", { class: "hint" }, `Face: end A on the ${(j.faceA || "Side").toLowerCase()}${j.faceA && j.faceA !== "Side" ? " cap" : " skin"}, end B on the ${(j.faceB || "Side").toLowerCase()}${j.faceB && j.faceB !== "Side" ? " cap" : " skin"}.`), ...joinControls(o, apply, () => { cmd({ op: "setJoin", id: j.id, ...o }); first = true; }),
+    const matchHint = el("p", { class: "hint note" }, "Follows hull A's cladding (kind, seed, panel size, depth, material and damage). Untick for this connection's own.");
+    I.append(el("h2", {}, "Connection"), el("p", { class: "hint note" }, `Face: end A on the ${(j.faceA || "Side").toLowerCase()}${j.faceA && j.faceA !== "Side" ? " cap" : " skin"}, end B on the ${(j.faceB || "Side").toLowerCase()}${j.faceB && j.faceB !== "Side" ? " cap" : " skin"}.`), ...joinControls(o, apply, () => { cmd({ op: "setJoin", id: j.id, ...o }); first = true; }),
       // The base plate (Karl, 2026-11-25; was the collar): a pad on the skin under each end that the buttress stands on.
       el("h3", {}, "Base plate"),
       el("label", { class: "row" }, el("input", { type: "checkbox", id: "collar", ...(j.collar !== false ? { checked: "" } : {}), onchange: e => jc({ collar: e.target.checked }) }), "Base plate"),
@@ -2519,7 +2580,7 @@ function inspector() {
       // Match hull colour (Karl, 2026-11-25): the arm, its cladding and its base plates in hull A's paint and material; unticked, its own.
       el("h3", {}, "Colour"),
       el("label", { class: "row" }, el("input", { type: "checkbox", id: "matchColour", ...(j.matchColour !== false ? { checked: "" } : {}), onchange: e => jc({ matchColour: e.target.checked }) }), "Match hull colour"),
-      ...(j.matchColour !== false ? [el("p", { class: "hint" }, "Follows hull A's paint and material (base, accent, pattern, wear, seed). Untick for this connection's own.")] : (() => {
+      ...(j.matchColour !== false ? [el("p", { class: "hint note" }, "Follows hull A's paint and material (base, accent, pattern, wear, seed). Untick for this connection's own.")] : (() => {
         const p = j.paint || {};
         const jp = v => jc({ paint: v });
         const colour = (v, label, key) => { const c = el("input", { type: "color", value: v, "aria-label": label }); c.addEventListener("change", () => jp({ [key]: c.value })); return c; };
@@ -2539,7 +2600,7 @@ function inspector() {
         slider("Panel size", Math.round(clad.size * 100), 40, 600, 5, " cm", () => {}, v => jc({ cladSize: v / 100 }), dflt("join", "cladSize", 100)),
         slider("Depth", Math.round(clad.depth * 100), 25, 250, 5, "%", () => {}, v => jc({ cladDepth: v / 100 }), dflt("join", "cladDepth", 100)),
         el("div", { class: "row" }, resetAll("Panel size and depth back to their defaults", () => jc(dfltOf("join", ["cladSize", "cladDepth"])))),
-        el("div", { class: "row" }, el("span", {}, "Seed"), num(clad.seed, v => jc({ cladSeed: Math.round(v) }), 1),
+        el("div", { class: "row" }, el("span", { class: "lbl" }, "Seed"), num(clad.seed, v => jc({ cladSeed: Math.round(v) }), 1),
           el("button", { onclick: () => jc({ cladSeed: Math.floor(Math.random() * 99999) }) }, "New pattern"))])]),
       el("p", { class: "hint" }, "Plates rise 1-8 cm (Heavy: up to 20 cm, with greebles); the depth slider scales that. The flared ends have their own cladding below."),
       el("h3", {}, "Buttress cladding"),
@@ -2550,7 +2611,7 @@ function inspector() {
         slider("Panel size", Math.round(bcl.size * 100), 40, 600, 5, " cm", () => {}, v => jc({ buttressSize: v / 100 }), dflt("join", "buttressSize", 100)),
         slider("Depth", Math.round(bcl.depth * 100), 25, 250, 5, "%", () => {}, v => jc({ buttressDepth: v / 100 }), dflt("join", "buttressDepth", 100)),
         el("div", { class: "row" }, resetAll("Panel size and depth back to their defaults", () => jc(dfltOf("join", ["buttressSize", "buttressDepth"])))),
-        el("div", { class: "row" }, el("span", {}, "Seed"), num(bcl.seed, v => jc({ buttressSeed: Math.round(v) }), 1),
+        el("div", { class: "row" }, el("span", { class: "lbl" }, "Seed"), num(bcl.seed, v => jc({ buttressSeed: Math.round(v) }), 1),
           el("button", { onclick: () => jc({ buttressSeed: Math.floor(Math.random() * 99999) }) }, "New pattern"))])]),
       el("p", { class: "hint" }, "Rows of plates over each flared end, out to where it sinks under the skin; the mouths stay clear. Needs a buttress length above 0."),
       el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delJoin", id: j.id }); select(null, 0); } }, "Delete")));
@@ -2582,11 +2643,11 @@ function inspector() {
         el("button", { onclick: () => cmd({ op: "setPiece", id: p.id, turn: p.turn - 15 }) }, "Turn left"),
         el("button", { onclick: () => cmd({ op: "setPiece", id: p.id, turn: p.turn + 15 }) }, "Turn right"),
         el("span", { class: "mono" }, `${fmt(p.turn)} deg`)),
-      k.service ? el("p", { class: "hint" }, `Its service socket (feed and access panel) is inside, opposite it, in ${p.room ? (() => { const r = S.rooms.find(r => r.id === p.room); return r ? (r.label || r.kind) + ` on deck ${r.deck + 1}` : "a room that is gone"; })() : "the nearest room it can reach"}.`) : "",
+      k.service ? el("p", { class: "hint note" }, `Its service socket (feed and access panel) is inside, opposite it, in ${p.room ? (() => { const r = S.rooms.find(r => r.id === p.room); return r ? (r.label || r.kind) + ` on deck ${r.deck + 1}` : "a room that is gone"; })() : "the nearest room it can reach"}.`) : "",
       k.service ? el("div", { class: "row" },
         el("button", { class: pickRoomFor === p.id ? "on" : "", onclick: () => { pickRoomFor = p.id; rebuild(); inspector(); $("tip").textContent = "Click the room its service socket goes in."; } }, "Pick its room"),
         p.room ? el("button", { onclick: () => cmd({ op: "setPiece", id: p.id, room: 0 }) }, "Nearest room") : "") : "",
-      k.socket ? el("p", { class: "hint" }, p.room ? `Opens into ${(() => { const r = S.rooms.find(r => r.id === p.room); return r ? (r.label || r.kind) + ` on deck ${r.deck + 1}` : "a room that is gone"; })()}.` : p.bay ? "Opens into no room: there is none within 3 m of it. Pick the room it opens into (a wide doorway into it), or put one beside it." : "Opens into the nearest room it can reach.") : "",
+      k.socket ? el("p", { class: "hint note" }, p.room ? `Opens into ${(() => { const r = S.rooms.find(r => r.id === p.room); return r ? (r.label || r.kind) + ` on deck ${r.deck + 1}` : "a room that is gone"; })()}.` : p.bay ? "Opens into no room: there is none within 3 m of it. Pick the room it opens into (a wide doorway into it), or put one beside it." : "Opens into the nearest room it can reach.") : "",
       k.socket ? el("div", { class: "row" },
         el("button", { class: pickRoomFor === p.id ? "on" : "", onclick: () => { pickRoomFor = p.id; rebuild(); inspector(); $("tip").textContent = "Click the room it opens into (the rooms show through the hull)."; } }, "Pick its room"),
         p.room ? el("button", { onclick: () => cmd({ op: "setPiece", id: p.id, room: 0 }) }, "Nearest room") : "",
@@ -2600,10 +2661,10 @@ function inspector() {
       el("div", { class: "row" }, ...[["Ladder", -1, "Ladder down"], ["Ladder", 1, "Ladder up"], ["Lift", -1, "Lift down"], ["Lift", 1, "Lift up"]].map(([k, dir, t]) =>
         el("button", { class: placingRiser?.room === r.id && placingRiser.kind === k && placingRiser.dir === dir ? "on" : "", ...(otherDeck(r.deck, dir) < 0 ? { disabled: "" } : {}),
           onclick: () => { placingRiser = { kind: k, dir, room: r.id }; deck = r.deck; rebuild(); inspector(); $("tip").textContent = `Click where in ${r.label || r.kind} the ${k.toLowerCase()} goes (it reaches the room ${dir < 0 ? "below" : "above"}).`; } }, t))),
-        el("p", { class: "hint" }, "Then click where in the room it goes; off the room puts it in the middle."),
+        el("p", { class: "hint note" }, "Then click where in the room it goes; off the room puts it in the middle."),
         el("h3", {}, "Doors"),
         el("div", { class: "row" }, ...["Door"].map(kd => el("button", { class: doorFrom === r.id && doorKind === kd ? "on" : "", onclick: () => { const on = doorFrom === r.id && doorKind === kd; if (!on && mode !== "plan") setInsideView("cutaway"); /* (a door is placed on the deck's plan) */ if (!on && deck !== r.deck) setPlanDeck(r.deck); doorFrom = on ? 0 : r.id; doorKind = kd; inspector(); $("tip").textContent = doorFrom ? `Click the room the ${kd.toLowerCase()} from ${r.label || r.kind} looks into.` : modeTip(); } }, `Add a ${kd.toLowerCase()}`))),
-        el("p", { class: "hint" }, "Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms. Windows between rooms: the Interior window piece, under Fit out."));
+        el("p", { class: "hint note" }, "Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms. Windows between rooms: the Interior window piece, under Fit out."));
     }
     const ks = el("select", { "aria-label": "Room kind" }); for (const k of CAT.rooms) ks.append(el("option", k.name === r.kind ? { selected: "" } : {}, k.name));
     ks.addEventListener("change", () => cmd({ op: "setRoom", id: r.id, kind: ks.value }));
@@ -2617,18 +2678,18 @@ function inspector() {
         el("span", {}, "z from"), num(r.z0, v => cmd({ op: "setRoom", id: r.id, z0: v }), 0.25), el("span", {}, "z to"), num(r.z1, v => cmd({ op: "setRoom", id: r.id, z1: v }), 0.25),
         el("span", {}, "height"), num(r.height, v => cmd({ op: "setRoom", id: r.id, height: v }), 0.25)),
       el("p", { class: "hint" }, "Drag its top to make it taller (through the decks above). Split cuts it in two parts that stay one room, each sized on its own."),
-      el("p", { class: "hint" }, r.kind === "Hold" ? `${fmt(r.area * r.height)} m3 of cargo.` : (r.reached ? "Reached from a way aboard." : "Not reached from any way aboard yet.")),
+      el("p", { class: "hint note" }, r.kind === "Hold" ? `${fmt(r.area * r.height)} m3 of cargo.` : (r.reached ? "Reached from a way aboard." : "Not reached from any way aboard yet.")),
       el("div", { class: "row" }, el("button", { class: mergeFrom === r.id ? "on" : "", onclick: () => { mergeFrom = mergeFrom === r.id ? 0 : r.id; mergeAcross = null; rebuild(); inspector(); $("tip").textContent = mergeFrom ? "Click the room to merge into this one (on this deck, or the deck above or below)." : modeTip(); } }, "Merge with...")),
       ...(mergeAcross && mergeAcross.a === r.id ? (() => { const o = S.rooms.find(q => q.id === mergeAcross.b); if (!o) return []; const go = owner => { const a = cmd({ op: "mergeRoom", a: mergeAcross.a, b: mergeAcross.b, owner }); mergeAcross = null; if (a.error) toast(a.error); else { const kept = S.rooms.find(q => q.id === (owner === "a" ? r.id : o.id)); if (kept) { deck = kept.deck; select("room", kept.id); } toast("Merged through both decks. Undo splits them again.", true); } };
-        return [el("p", { class: "hint" }, `One room through deck ${r.deck + 1} and deck ${o.deck + 1}. Which deck owns it (its plan, and where it is listed)?`),
+        return [el("p", { class: "hint note" }, `One room through deck ${r.deck + 1} and deck ${o.deck + 1}. Which deck owns it (its plan, and where it is listed)?`),
           el("div", { class: "row" }, el("button", { onclick: () => go("a") }, `Deck ${r.deck + 1} (${r.label || r.kind})`), el("button", { onclick: () => go("b") }, `Deck ${o.deck + 1} (${o.label || o.kind})`), el("button", { onclick: () => { mergeAcross = null; inspector(); } }, "Cancel"))]; })() : []),
       fold("Extend the room",
       el("div", { class: "row" }, ...[["x0", "Port"], ["x1", "Starboard"], ...(S.stacked ? [["z0", "Down"], ["z1", "Up"]] : [["z0", "Fore"], ["z1", "Aft"], ["up", "Ceiling"]])].map(([side, t]) =>
         el("button", { onclick: () => { const a = cmd({ op: "addExt", id: r.id, side, shape: side === "up" ? extUp : extShape, depth: side === "up" ? 1 : 1.5, width: 2 }); if (a.error) toast(a.error); else { rebuild(); inspector(); toast("The room grows that way. Shape and size it below.", true); } } }, t))),
-      el("div", { class: "row" }, el("span", {}, "Wall shape"), ...["Box", "Bay", "Hex", "Round"].map(k => el("button", { class: extShape === k ? "on" : "", onclick: () => { extShape = k; const i = (r.exts || []).map(e => e.side).lastIndexOf((r.exts || []).filter(e => e.side !== "up").map(e => e.side).pop()); if (i >= 0) cmd({ op: "setExt", id: r.id, i, shape: k }); else toast("Now pick a wall above: the room grows out of it in this shape.", true); inspector(); } }, k))),
-      el("div", { class: "row" }, el("span", {}, "Ceiling shape"), ...["Vault", "Gable", "Hex"].map(k => el("button", { class: extUp === k ? "on" : "", onclick: () => { extUp = k; const i = (r.exts || []).map(e => e.side).lastIndexOf("up"); if (i >= 0) cmd({ op: "setExt", id: r.id, i, shape: k }); else toast("Now press Ceiling above: the ceiling rises in this shape.", true); inspector(); } }, k))),
+      el("div", { class: "row" }, el("span", { class: "lbl" }, "Wall shape"), ...["Box", "Bay", "Hex", "Round"].map(k => el("button", { class: extShape === k ? "on" : "", onclick: () => { extShape = k; const i = (r.exts || []).map(e => e.side).lastIndexOf((r.exts || []).filter(e => e.side !== "up").map(e => e.side).pop()); if (i >= 0) cmd({ op: "setExt", id: r.id, i, shape: k }); else toast("Now pick a wall above: the room grows out of it in this shape.", true); inspector(); } }, k))),
+      el("div", { class: "row" }, el("span", { class: "lbl" }, "Ceiling shape"), ...["Vault", "Gable", "Hex"].map(k => el("button", { class: extUp === k ? "on" : "", onclick: () => { extUp = k; const i = (r.exts || []).map(e => e.side).lastIndexOf("up"); if (i >= 0) cmd({ op: "setExt", id: r.id, i, shape: k }); else toast("Now press Ceiling above: the ceiling rises in this shape.", true); inspector(); } }, k))),
       ...(r.exts || []).flatMap((e, i) => { const set = o => { const a = cmd({ op: "setExt", id: r.id, i, ...o }); if (a.error) toast(a.error); else { rebuild(); inspector(); } };
-        return [el("p", { class: "hint" }, `${i + 1}. ${e.shape} ${e.side === "up" ? "ceiling" : "off " + ({ x0: "port", x1: "starboard", z0: S.stacked ? "the bottom" : "fore", z1: S.stacked ? "the top" : "aft" })[e.side]}`),
+        return [el("p", { class: "hint note" }, `${i + 1}. ${e.shape} ${e.side === "up" ? "ceiling" : "off " + ({ x0: "port", x1: "starboard", z0: S.stacked ? "the bottom" : "fore", z1: S.stacked ? "the top" : "aft" })[e.side]}`),
           el("div", { class: "row" }, ...(e.side === "up" ? ["Vault", "Gable", "Hex"] : ["Box", "Bay", "Hex", "Round"]).map(k => el("button", { class: e.shape === k ? "on" : "", onclick: () => set({ shape: k }) }, k)),
             el("button", { onclick: () => { const a = cmd({ op: "delExt", id: r.id, i }); if (a.error) toast(a.error); else { rebuild(); inspector(); } } }, "Delete")),
           slider(e.side === "up" ? "Rise" : "Depth", Math.round(e.depth * 100), 25, 600, 5, " cm", () => {}, v => set({ depth: v / 100 })),
@@ -2642,9 +2703,9 @@ function inspector() {
       (() => { const setW = o => { const a = cmd({ op: "setRoom", id: r.id, ...o }); if (a.error) toast(a.error); else { rebuild(); inspector(); } };
         const wc = el("input", { type: "color", value: r.wallColour || "#6b7480", "aria-label": "Wall colour" }); wc.addEventListener("change", () => setW({ wallColour: wc.value }));
         return el("div", {},
-          el("div", { class: "row" }, el("span", {}, "Cladding"), swatchPick("Wall cladding", r.wallStyle || "Plain", ["Plain", "Panels", "Ribbed", "Padded", "Grate", "Conduit", "Hex", "Industrial", "Corridor", "Zero Day"], k => setW({ wallStyle: k })),
+          el("div", { class: "row" }, el("span", { class: "lbl" }, "Cladding"), swatchPick("Wall cladding", r.wallStyle || "Plain", ["Plain", "Panels", "Ribbed", "Padded", "Grate", "Conduit", "Hex", "Industrial", "Corridor", "Zero Day"], k => setW({ wallStyle: k })),
             el("span", {}, "Colour"), wc, el("button", { onclick: () => setW({ wallColour: "" }) }, "Kind's")),
-          el("div", { class: "row" }, el("span", {}, "Floor"), swatchPick("Floor", r.floor || "Plates", ["Plates", "Hex", "Plain", "Diamond", "Grating", "Tiles", "Rubber", "Wood", "Hazard"], k => setW({ floor: k }))),
+          el("div", { class: "row" }, el("span", { class: "lbl" }, "Floor"), swatchPick("Floor", r.floor || "Plates", ["Plates", "Hex", "Plain", "Diamond", "Grating", "Tiles", "Rubber", "Wood", "Hazard"], k => setW({ floor: k }))),
           slider("Seed", r.seed ?? 0, 0, 999, 1, "", () => {}, v => setW({ seed: v }), dflt("room", "seed")),
           el("div", { class: "row" }, resetAll("Cladding, colour, floor and seed back to their defaults", () => setW({ ...dfltOf("room", ["wallStyle", "wallColour", "floor", "seed"]), ...(r.kind === "Corridor" ? CAT.defaults.corridor || {} : {}) }))),
           el("p", { class: "hint" }, "Cladding is relief on the walls when the interior style is Off (the interior has its own). Plates and Hex floors are the interior's plate layer; the others are laid with or without it.")); })()),
@@ -2652,11 +2713,11 @@ function inspector() {
       (() => { const setI = o => { const a = cmd({ op: "setRoom", id: r.id, ...o }); if (a.error) toast(a.error); else { rebuild(); inspector(); } };
         const colour = (v, label, key) => { const c = el("input", { type: "color", value: v, "aria-label": label }); c.addEventListener("change", () => setI({ [key]: c.value })); return c; };
         return el("div", {},
-          el("div", { class: "row" }, el("span", {}, "Style"), ...["Off", "Clean", "Industrial"].map(k => el("button", { class: (r.interior || "Off") === k ? "on" : "", onclick: () => setI({ interior: k }) }, k))),
-          el("div", { class: "row" }, el("span", {}, "Wear"), ...["None", "Worn", "Wrecked"].map(k => el("button", { class: (r.wear || "None") === k ? "on" : "", onclick: () => setI({ wear: k }) }, k))),
+          el("div", { class: "row" }, el("span", { class: "lbl" }, "Style"), ...["Off", "Clean", "Industrial"].map(k => el("button", { class: (r.interior || "Off") === k ? "on" : "", onclick: () => setI({ interior: k }) }, k))),
+          el("div", { class: "row" }, el("span", { class: "lbl" }, "Wear"), ...["None", "Worn", "Wrecked"].map(k => el("button", { class: (r.wear || "None") === k ? "on" : "", onclick: () => setI({ wear: k }) }, k))),
           slider("Rib spacing", r.ribSpacing ?? 2, 1, 4, 0.25, " m", () => {}, v => setI({ ribSpacing: v }), dflt("room", "ribSpacing")),
           el("div", { class: "row" }, resetAll("Rib spacing back to its default", () => setI(dfltOf("room", ["ribSpacing"])))),
-          el("div", { class: "row" }, el("span", {}, "Panels"), colour(r.panelColour || "#d9dee3", "Panel colour", "panelColour"), el("span", {}, "Trim"), colour(r.trimColour || "#e0a526", "Trim colour", "trimColour"),
+          el("div", { class: "row" }, el("span", { class: "lbl" }, "Panels"), colour(r.panelColour || "#d9dee3", "Panel colour", "panelColour"), el("span", {}, "Trim"), colour(r.trimColour || "#e0a526", "Trim colour", "trimColour"),
             el("button", { class: r.lights !== false ? "on" : "", onclick: () => setI({ lights: r.lights === false }) }, r.lights !== false ? "Lights on" : "Lights off")),
           el("p", { class: "hint" }, "Cladding on the room's inside: framed panels, ribs at the spacing, a kick plate, light strips on the ceiling and floor. Industrial adds vents and hazard trim. Doors stay clear. Worn and Wrecked leave panels missing, broken or hanging, the cables and pipes behind them showing.")); })()),
       el("div", { class: "row" },
@@ -2666,10 +2727,10 @@ function inspector() {
     const h = S.hulls.find(h => h.id === sel.id); if (!h) return;
     if (mode === "hull") { I.append(stationPanel(h)); return; } // (the body's whole editor, shape first and its look folded: usability step 3)
     const len = h.stations[h.stations.length - 1].z - h.stations[0].z;
-    I.append(el("h2", {}, h.name), el("p", { class: "hint" }, `${fmt(len)} m long, ${h.stations.length - 1} segments, ${[...new Set(h.stations.map(s => s.p.length))].join("/")} points a profile${h.mirror ? ", a mirrored pair" : ""}. Drag the arrows to move the body.`));
+    I.append(el("h2", {}, h.name), el("p", { class: "hint note" }, `${fmt(len)} m long, ${h.stations.length - 1} segments, ${[...new Set(h.stations.map(s => s.p.length))].join("/")} points a profile${h.mirror ? ", a mirrored pair" : ""}. Drag the arrows to move the body.`));
   } else {
     if (insideTab()) shipWide(I);
-    else I.append(el("h2", {}, "Selection"), el("p", { class: "hint" }, mode === "pieces" ? "Click a piece to pick it." : "Click a hull body to pick it."));
+    else I.append(el("h2", {}, "Selection"), el("p", { class: "hint note" }, mode === "pieces" ? "Click a piece to pick it." : "Click a hull body to pick it."));
   }
 }
 
