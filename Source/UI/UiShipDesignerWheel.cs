@@ -96,7 +96,7 @@ public sealed partial class Ui
     {
         var w = SdWheel;
         _sdWheelAt = at;
-        w.Current = _roomView != null ? -1 : _sdMode switch { "hull" => 0, "pieces" => 1, "plan" => 2, "interior" => 3, _ => -1 };
+        w.Current = _roomView != null ? -1 : _sdMode switch { "hull" => 0, "pieces" => 1, "plan" => _planTilt ? 2 : -1, "interior" => 3, _ => -1 };
         for (var i = 0; i < SdWheelSlots.Length; i++)
         {
             var it = w.Items[i];
@@ -164,6 +164,8 @@ public sealed partial class Ui
             _doorKind = "Door";
             if (_selKind == "room" && _selId != 0)
             {
+                if (ById(Arr(S, "rooms"), _selId) is var dr && Found(dr) && I(dr, "deck") != _sdDeck)
+                    SetPlanDeck(I(dr, "deck")); // (the picked room may be on another deck than the plan shows)
                 _doorFrom = _selId;
                 _sdTip = "Click the room the door opens into.";
             }

@@ -1160,7 +1160,7 @@ public sealed partial class Ui
             ImGui.NewLine();
             foreach (var rid in new[] { I(k, "a"), I(k, "b") })
             {
-                if (ImGui.Button($"Room view: {Nm(rid)}##sdpsrv{rid}"))
+                if (ImGui.Button($"Solo: {Nm(rid)}##sdpsrv{rid}"))
                     EnterRoomView(rid, true);
                 Row();
             }
@@ -1602,6 +1602,8 @@ public sealed partial class Ui
                     var on = _doorFrom == rid && _doorKind == kd;
                     if (!on && !Plan)
                         SetInsideView("cutaway"); // (a door is placed on the deck's plan)
+                    if (!on && _sdDeck != rd)
+                        SetPlanDeck(rd);
                     _doorFrom = on ? 0 : rid;
                     _doorKind = kd;
                     _sdTip = _doorFrom != 0 ? $"Click the room the {kd.ToLowerInvariant()} from {RoomName(r)} looks into." : ModeTip;

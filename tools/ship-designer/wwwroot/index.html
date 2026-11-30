@@ -288,7 +288,7 @@ function enterRoomView(id, connected = roomView?.connected ?? false) {
   if (mode === "plan") setPlanCamera(false);
   mode = "interior";
   const r = S.rooms.find(r => r.id === id); deck = r.deck;
-  roomView = { room: id, connected }; sel.kind = "room"; sel.id = id; sel.station = -1;
+  roomView = { room: id, connected }; drawing = false; doorFrom = 0; sel.kind = "room"; sel.id = id; sel.station = -1;
   tabs(); $("tip").textContent = modeTip();
   viewCmd(true);
 }
@@ -2061,7 +2061,7 @@ function setMode(m) {
   if (roomView) { roomView = null; mode = m; viewCmd(); frame(); }
   mode = m;
   if (m === "plan" || wasPlan) { setPlanCamera(m === "plan"); viewCmd(); if (m === "plan") framePlan(); }
-  if (m === "interior") insideLast = "whole";
+  if (m === "interior") { insideLast = "whole"; doorFrom = 0; } // (a door is placed in the plan views only)
   else if (m === "plan") insideLast = planCtl.tilt ? "cutaway" : "top";
   else { drawing = false; linking = null; doorFrom = 0; placingRiser = null; mergeFrom = 0; } // (out of the Interior tab its tools stop)
   tabs();
@@ -2438,7 +2438,7 @@ function inspector() {
     I.append(el("h2", {}, k.kind, el("span", { class: "n" }, k.ok ? `${fmt(k.clear)} m clear` : k.pts.length ? "arm too thin" : "see checks")),
       el("p", { class: "hint" }, `From ${nm(k.a)} through the arm to ${nm(k.b)}, along the arm's curve, with a door in each room's wall.`),
       el("div", { class: "row" }, ...["Lift", "Walkway"].map(t => el("button", { class: k.kind === t ? "on" : "", onclick: () => cmd({ op: "setPassage", id: k.id, kind: t }) }, t))),
-      el("div", { class: "row" }, ...[k.a, k.b].map(id => el("button", { onclick: () => enterRoomView(id, true) }, `Room view: ${nm(id)}`))),
+      el("div", { class: "row" }, ...[k.a, k.b].map(id => el("button", { onclick: () => enterRoomView(id, true) }, `Solo: ${nm(id)}`))),
       el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delPassage", id: k.id }); select(null, 0); } }, "Delete")));
     return;
   }
@@ -2564,7 +2564,7 @@ function inspector() {
           onclick: () => { placingRiser = { kind: k, dir, room: r.id }; deck = r.deck; rebuild(); inspector(); $("tip").textContent = `Click where in ${r.label || r.kind} the ${k.toLowerCase()} goes (it reaches the room ${dir < 0 ? "below" : "above"}).`; } }, t))),
         el("p", { class: "hint" }, "Then click where in the room it goes; off the room puts it in the middle."),
         el("h3", {}, "Doors"),
-        el("div", { class: "row" }, ...["Door"].map(kd => el("button", { class: doorFrom === r.id && doorKind === kd ? "on" : "", onclick: () => { const on = doorFrom === r.id && doorKind === kd; if (!on && mode !== "plan") setInsideView("cutaway"); /* (a door is placed on the deck's plan) */ doorFrom = on ? 0 : r.id; doorKind = kd; inspector(); $("tip").textContent = doorFrom ? `Click the room the ${kd.toLowerCase()} from ${r.label || r.kind} looks into.` : modeTip(); } }, `Add a ${kd.toLowerCase()}`))),
+        el("div", { class: "row" }, ...["Door"].map(kd => el("button", { class: doorFrom === r.id && doorKind === kd ? "on" : "", onclick: () => { const on = doorFrom === r.id && doorKind === kd; if (!on && mode !== "plan") setInsideView("cutaway"); /* (a door is placed on the deck's plan) */ if (!on && deck !== r.deck) setPlanDeck(r.deck); doorFrom = on ? 0 : r.id; doorKind = kd; inspector(); $("tip").textContent = doorFrom ? `Click the room the ${kd.toLowerCase()} from ${r.label || r.kind} looks into.` : modeTip(); } }, `Add a ${kd.toLowerCase()}`))),
         el("p", { class: "hint" }, "Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms. Windows between rooms: the Interior window piece, under Fit out."));
     }
     const ks = el("select", { "aria-label": "Room kind" }); for (const k of CAT.rooms) ks.append(el("option", k.name === r.kind ? { selected: "" } : {}, k.name));

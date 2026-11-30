@@ -12,15 +12,15 @@ public static class DesignWindowPieces
     public const string Kind = "Hull window", Interior = "Interior window";
 
     /// <summary>The two window kinds. A Hull window is a skin piece; an Interior window is never a piece in the design, only the palette's
-    /// way of placing a window between two rooms (a <see cref="RoomDoor"/> of kind Window, the Plan view's placeInteriorWindow).</summary>
+    /// way of placing a window between two rooms (a <see cref="RoomDoor"/> of kind Window, the plan views' placeInteriorWindow).</summary>
     public static readonly PieceKind[] Kinds =
     [
-        new(Kind, "Windows", "skin", "window", "any room", "Armoured glass in a frame, cut through the skin: opens onto the room behind it. Set its width, height and shape. In the Plan view, drag it onto a room's outside wall.", m =>
+        new(Kind, "Windows", "skin", "window", "any room", "Armoured glass in a frame, cut through the skin: opens onto the room behind it. Set its width, height and shape. In the Interior tab's Cutaway or Top view, drag it onto a room's outside wall.", m =>
         {
             PieceKinds.WindowFrame(m);
             PieceKinds.Glazing(m, 0.55, 0.9, 0.2, true);
         }),
-        new(Interior, "Windows", "room", "interior", "two rooms", "A window in the wall between two rooms. Drag it onto a shared wall in the Plan view.", m =>
+        new(Interior, "Windows", "room", "interior", "two rooms", "A window in the wall between two rooms. Drag it onto a shared wall in the Interior tab's Cutaway or Top view.", m =>
         {
             m.Box(-0.7, -0.06, -0.5, 0.7, 0.06, -0.42, PieceKinds.Pale);
             m.Box(-0.7, -0.06, 0.42, 0.7, 0.06, 0.5, PieceKinds.Pale);

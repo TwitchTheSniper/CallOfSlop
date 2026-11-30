@@ -131,6 +131,10 @@ public sealed partial class Ui
         _selStation = -1;
         _roomView = null;
         _linking = null;
+        _drawing = false;
+        _doorFrom = 0;
+        _mergeFrom = 0;
+        _placingRiser = null;
         _sdPending = null;
         _sdFileOpen = false;
         _sdHeld.Clear();
@@ -273,6 +277,8 @@ public sealed partial class Ui
         _sdMode = "interior";
         _sdDeck = I(r, "deck");
         _roomView = (id, connected ?? _roomView?.Connected ?? false);
+        _drawing = false; // (Solo hides the room kinds: none stays armed unseen)
+        _doorFrom = 0;
         _selKind = "room";
         _selId = id;
         _selStation = -1;
@@ -445,7 +451,10 @@ public sealed partial class Ui
                 FramePlan();
         }
         if (m == "interior")
+        {
             _insideLast = "whole";
+            _doorFrom = 0; // (a door is placed in the plan views only)
+        }
         else if (m == "plan")
             _insideLast = _planTilt ? "cutaway" : "top";
         else

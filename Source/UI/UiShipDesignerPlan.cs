@@ -663,7 +663,7 @@ public sealed partial class Ui
         if (decks.Count == 0)
             Hint("No decks yet: + Deck lays one through the hull.");
         var d = _sdDeck < decks.Count ? decks[_sdDeck] : default;
-        if (Found(d) && Fold($"This deck (deck {_sdDeck + 1})##sdfdeck"))
+        if (Found(d) && Fold($"This deck (deck {_sdDeck + 1})###sdfdeck"))
         {
             var deck = _sdDeck;
             ImGui.Text(Stacked ? "floor at z" : "floor m");

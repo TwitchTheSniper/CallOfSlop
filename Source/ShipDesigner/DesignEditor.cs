@@ -497,7 +497,7 @@ public sealed class DesignEditor
                     return $"at most {ShipDesign.MaxPieces} pieces";
                 var kind = PieceKinds.Find(Str(o, "kind")) ?? throw new InvalidOperationException("no such piece");
                 if (kind.Socket == "interior")
-                    return "an Interior window goes in a wall between two rooms: place it in the Plan view";
+                    return "an Interior window goes in a wall between two rooms: place it in the Interior tab's Cutaway or Top view";
                 var p = new Piece { Id = d.NewId(), Kind = kind.Name, Mirror = (bool?)o["mirror"] ?? false, Pair = (bool?)o["pair"] ?? true, Size = Math.Clamp(D(o, "size", 1), 0.25, 4), Recess = Math.Clamp(D(o, "recess", 0), 0, 2) };
                 if (DesignWindowPieces.Is(p))
                     p.Size = 1; // (a window's own width and height size it: DesignWindowPieces)
