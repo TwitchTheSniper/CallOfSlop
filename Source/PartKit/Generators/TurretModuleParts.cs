@@ -24,7 +24,7 @@ public sealed class TurretModuleParts : IPartGenerator
         // (the works go on the second segment, their tops under the ring's base, so they turn under the race and inside the plug's hole)
         new("Module Turret S", "ModuleTurretS.json", 2, "S", "Autocannon", false, "S", 1.25,
             "A 2 m round turret module: an Autocannon on a Motor Hinge on a Turret Floor and Turret Ring S, with an Autoloader S bolted to its trunk, which turns with the gun; the plug's Data 1 fires it"),
-        new("Module Turret M", "ModuleTurretM.json", 3, "M", "Autocannon", true, "M", 1.5,
+        new("Module Turret M", "ModuleTurretM.json", 3, "M", "Autocannon", true, "M", 1.75,
             "A 3 m round turret module: twin Autocannons on a Motor Hinge on a Turret Floor and Turret Ring M, with an Autoloader M (it serves both) and a ready magazine (an Ammo Container: the guns' burst, refilled by the ring's hoist) bolted to its trunk, which turns with the guns; the plug's Data 1 fires them", Ready: true),
     ];
 

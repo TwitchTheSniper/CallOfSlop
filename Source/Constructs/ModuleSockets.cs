@@ -549,6 +549,11 @@ public static class ModuleSockets
                     m.Min = Vector3.Min(m.Min, bmn);
                     m.Max = Vector3.Max(m.Max, bmx);
                 }
+                else if (seg == 0 && SweptBounds(c, at, out var smn, out var smx))
+                {
+                    m.Min = Vector3.Min(m.Min, smn); // (a turret's trunk and works turning under its ring: the circle they sweep)
+                    m.Max = Vector3.Max(m.Max, smx);
+                }
                 for (var e = c.FirstLink(at); e >= 0; e = c.NextLink(e))
                 {
                     ref var l = ref c.Links[e >> 1];
@@ -853,6 +858,43 @@ public static class ModuleSockets
         max = mid + half;
     }
 
+    /// <summary>
+    /// Part <paramref name="part"/>'s bounds in the body's rest frame swept through a whole turn of the one turntable or swivel that
+    /// carries it (a turret's floor, trunk and the works on it: weapon assemblies phase 3), the circle about the joint's pivot boxed on
+    /// the body's axes. False (and its rest bounds) when it isn't carried by exactly one moving joint, a turntable or swivel turning
+    /// on a body axis. A fit's or a module's bounds, never per tick.
+    /// </summary>
+    public static bool SweptBounds(Construct c, int part, out Vector3 min, out Vector3 max)
+    {
+        RestBounds(c, part, out min, out max);
+        var seg = c.MoveSeg(c.Parts[part].Seg);
+        if (seg <= 0 || seg > c.JointCount)
+            return false;
+        ref var j = ref c.Joints[seg - 1];
+        if (j.Type is not (JointType.Turntable or JointType.Swivel) || j.Slides || c.MoveSeg(j.ParentSeg) != 0)
+            return false;
+        c.RestPose(j.ParentSeg, out var q, out var t);
+        var pivot = t + Vector3.Transform(j.Pivot, q);
+        var axis = Vector3.Transform(j.Axis, q);
+        var ax = MathF.Abs(axis.X) > 0.999f ? 0 : MathF.Abs(axis.Y) > 0.999f ? 1 : MathF.Abs(axis.Z) > 0.999f ? 2 : -1;
+        if (ax < 0)
+            return false;
+        int u = (ax + 1) % 3, v = (ax + 2) % 3;
+        var r2 = 0f;
+        for (var k = 0; k < 4; k++)
+        {
+            var du = ((k & 1) == 0 ? min : max)[u] - pivot[u];
+            var dv = ((k & 2) == 0 ? min : max)[v] - pivot[v];
+            r2 = MathF.Max(r2, du * du + dv * dv);
+        }
+        var rad = MathF.Sqrt(r2);
+        min[u] = pivot[u] - rad;
+        max[u] = pivot[u] + rad;
+        min[v] = pivot[v] - rad;
+        max[v] = pivot[v] + rad;
+        return true;
+    }
+
     /// <summary>The plate plug <paramref name="plug"/> is fitted to when it is an engine socket's (a ship-works mount: ConstructWorks.FindMount), else -1.</summary>
     public static int EngineMountOf(Construct c, int plug)
     {
@@ -1084,9 +1126,21 @@ public static class ModuleSockets
         {
             if (moduleOnly && of != null && of[j] != mi)
                 continue; // (what it stands on: it comes off that first)
+            Vector3 mn, mx;
             if (!mover.Rigid(mover.Parts[j].Seg))
-                continue; // (a joint's moving parts: their sweep is ModuleSweep's; their rest pose is checked with the body by the overlap test)
-            RestBounds(mover, j, out var mn, out var mx);
+            {
+                if (!SweptBounds(mover, j, out mn, out mx))
+                    continue; // (a joint's moving parts: their sweep is ModuleSweep's; their rest pose is checked with the body by the overlap test)
+                // (a turret's trunk and its works, turning under the plate: held to the room by the circle they sweep, weapon assemblies phase 3)
+                var c1 = rel + Rot24.Apply(bodyTurn, (mn + mx) * 0.5f);
+                var h1 = Rot24.ApplyHalf(bodyTurn, (mx - mn) * 0.5f);
+                Vector3 a1 = c1 - h1, b1 = c1 + h1;
+                var behind = sign > 0 ? a1[axis] < faceAt[axis] : b1[axis] > faceAt[axis]; // (behind the plate's face: in the room; what turns outside is ModuleSweep's)
+                if (behind && (a1.X < lo.X || a1.Y < lo.Y || a1.Z < lo.Z || b1.X > hi.X || b1.Y > hi.Y || b1.Z > hi.Z))
+                    return OutOfRoom(s, mover.DefOf(j).Name, a1, b1, lo, hi, axis, sign);
+                continue;
+            }
+            RestBounds(mover, j, out mn, out mx);
             var c0 = rel + Rot24.Apply(bodyTurn, (mn + mx) * 0.5f);
             var h0 = Rot24.ApplyHalf(bodyTurn, (mx - mn) * 0.5f);
             var a = c0 - h0;

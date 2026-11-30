@@ -287,6 +287,8 @@ works sockets on its sides and an **Ammo in** port at its foot.
 - Power and data already cross a turntable (the Halberd's gun stations wire through one); nothing new.
 - The ring's size limits what stands on it by the turntable's existing rating.
 
+**Reworked (weapon assemblies phase 3, 2026-11-30):** the trunk turns with the head: the ring is an open race, a Turret Floor on its top carries the head and Turret Trunk segments hang from it down the bore; the Ammo in stays on the axis at the old trunk's foot (docs/sandbox/constructs/weapons.md "Turret Rings").
+
 **Built (phase 3, 2026-11-17).** `ShipWorksParts.Ring`: S/M/L, race radius 0.5/0.8/1.2 m, trunk 0.6/1.0/1.5 m deep,
 12/36/100 kN m, `"collider": "boxes"`. `ConstructWorks.IsRing` (a joint whose WorksKind is Mount) floods as an assembly
 whether or not a head reaches it; `RingUnder` walks a gun down its joints; `ConstructAmmo.RingFeed` is the feed into a
