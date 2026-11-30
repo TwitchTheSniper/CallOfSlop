@@ -2455,6 +2455,7 @@ function wrapInspector(I) {
     sl("Height", "height", w.height, 20, 300, 5, " cm", 100),
     el("h3", {}, "Panes"), sl("Panes", "panels", w.panels, 1, 12, 1, ""), sl("Beading", "bead", w.bead, 2, 30, 1, " cm", 100), sl("Frame", "frame", w.frame, 2, 30, 1, " cm", 100),
     el("label", { class: "row" }, el("input", { type: "checkbox", ...(w.flat !== false ? { checked: "" } : {}), onchange: e => set({ flat: e.target.checked }) }), "Flat panes"),
+    ...(w.flat !== false && w.flatLaid === false ? [el("p", { class: "hint" }, "Each pane wraps over 60 deg, too wide to lie flat, so the glass is one smooth curve. Add panes to make them flat.")] : []),
     el("h3", {}, "Curve"), sl("Bow forward", "bow", w.bow, 0, 200, 5, " cm", 100), sl("Curve starts", "bowStart", w.bowStart, 2, 100, 1, "%", 100),
     el("p", { class: "hint" }, "Bow stands the middle forward of the ends. Curve starts is how far out from the middle the glass begins to curve; beyond it, it runs straight to the ends."),
     el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delWrapWindow", id: w.id }); select(null, 0); } }, "Delete")));

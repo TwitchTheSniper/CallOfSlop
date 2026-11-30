@@ -218,7 +218,8 @@ public static partial class DesignScene
         foreach (var m in mouths)
             mouthCuts.Add(new Cutout(m.C, m.S, m.T, m.U, m.Square ? Rect(m.W / 2, m.H / 2) : Ellipse(m.W / 2, m.H / 2)) { GapSet = 0.12, In = m.In, Deep = m.Deep });
         cutouts.AddRange(mouthCuts);
-        cutouts.AddRange(WrapCuts(d, h)); // (and the wraparound windows on it: DesignWrapWindows.cs)
+        var wrapCuts = WrapCuts(d, h).ToList();
+        cutouts.AddRange(wrapCuts); // (and the wraparound windows on it: DesignWrapWindows.cs)
         void Emit(DesignMesh m, (double, double, double) a, (double, double, double) b, (double, double, double) c, (double, double, double) e, (byte, byte, byte) col)
         {
             List<List<(double, double, double)>> polys = [[a, b, c, e]];
@@ -292,6 +293,18 @@ public static partial class DesignScene
                 (p0, p1, p2, p3) = (Dent(p0), Dent(p1), Dent(p2), Dent(p3));
             }
             var cutting = Near(p0, p1, p2, p3);
+            // A facet a wraparound window reaches is cut in small quads first (Karl, 2026-11-30: "very very slow"): the window's skin cut is
+            // a row of narrow strips, and one big facet taken past all of them in turn split into thousands of slivers (Cutout.Subtract).
+            if (wrapCuts.Count > 0)
+            {
+                (double, double, double) Wp((double X, double Y, double Z) q) => (cx + q.X, h.Y + q.Y, h.Z + q.Z);
+                foreach (var k in wrapCuts)
+                    if (k.Near(Wp(p0), Wp(p3)))
+                    {
+                        (cutting, step) = (true, Math.Min(step, WrapFacetStep));
+                        break;
+                    }
+            }
             var nz = !cutting ? 1 : Math.Clamp((int)Math.Ceiling((p2.Z - p0.Z) / step), 1, 80);
             Strip(m, cx, h, p0, p1, p2, p3, c, nz, cutting, CutBody, flip, step, cutouts.Count > 0 ? Emit : null);
         }
@@ -594,6 +607,19 @@ public static partial class DesignScene
                     return outv;
             }
             else if (edgeOn || poly0.All(q => Math.Abs(Local(q).N) > 0.8))
+            {
+                outv.Add(poly0);
+                return outv;
+            }
+            // A polygon wholly beside the outline's box is left whole: cut by each edge's line it would be split for nothing, and the
+            // pieces split again by the next opening (a wraparound window's row of strips made thousands of slivers of one facet).
+            double pu0 = double.MaxValue, pu1 = double.MinValue, pv0 = double.MaxValue, pv1 = double.MinValue;
+            foreach (var q in poly0)
+            {
+                var l = Local(q);
+                (pu0, pu1, pv0, pv1) = (Math.Min(pu0, l.U), Math.Max(pu1, l.U), Math.Min(pv0, l.V), Math.Max(pv1, l.V));
+            }
+            if (pu1 < _u0 || pu0 > _u1 || pv1 < _v0 || pv0 > _v1)
             {
                 outv.Add(poly0);
                 return outv;
