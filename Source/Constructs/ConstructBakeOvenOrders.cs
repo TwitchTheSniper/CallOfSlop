@@ -169,6 +169,10 @@ public static partial class ConstructBakeOven
         for (var k = from; k < n; k++)
             need[k] = NeedRank(c, st[..sn], q.Items[k].Part);
         var moved = false;
+        var planned = WorksPlanner.On(world, c, part);
+        Span<int> was = stackalloc int[planned ? MaxNeedSort : 0];
+        for (var k = from; k < was.Length && k < n; k++)
+            was[k] = WorksPlanner.OrderSign(q.Items[k]); // (planned: the order before, so a sort the ready rule undoes again is no change)
         for (var k = from + 1; k < n; k++)
         {
             // (a stable insertion: one back past every order of its queue rank that is needed later)
@@ -186,6 +190,13 @@ public static partial class ConstructBakeOven
             q.Items[at] = o;
             need[at] = r;
             moved = true;
+        }
+        if (planned)
+        {
+            WorksPlanner.ReadyFirst(world, c, part, q, from, n);
+            moved = false;
+            for (var k = from; k < n && !moved; k++)
+                moved = was[k] != WorksPlanner.OrderSign(q.Items[k]);
         }
         if (moved)
             world.OrdersChanged(c);

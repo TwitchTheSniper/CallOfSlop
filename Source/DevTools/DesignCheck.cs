@@ -86,6 +86,13 @@ public static partial class DesignCheck
         Console.WriteLine($"[design] the designer's checks: {issues.Count(i => i.Level == "error")} errors, {issues.Count(i => i.Level == "warn")} warnings");
         foreach (var i in issues)
             Console.WriteLine($"[design]   {i.Level}: {i.Text}");
+        if (run.Has("--network"))
+        {
+            // (the service network alone, routed as the designer and the game route it: DesignCheck.Network.cs)
+            Network(run, ShipDesign.FromJson(text), hash);
+            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
+            return run.Fails;
+        }
         if (run.Has("--gaps"))
         {
             // (the meshes alone, as the game draws them: no drop, no flight; DesignCheck.Gaps.cs)
@@ -139,7 +146,7 @@ public static partial class DesignCheck
         // with no hull was listed as "no collider" until 2026-11-29, the switches among them, though they collide as their boxes.
         var hulless = els.Where(e => e.Kind is not ("floor" or "nozzle" or "flight") && e.Hulls.Length == 0).ToList();
         bool Nothing(DesignParts.Element e) => e.Boxes is not { Count: > 0 } && (e.NoCollider || e.Kind == "band");
-        bool Hidden(DesignParts.Element e) => e.Fn is "relay" or "roomlights" || e.Kind is "lift" or "turret" or "armour" || e.Name is "Turret trunnion" || e.Id.EndsWith(".lamps", StringComparison.Ordinal);
+        bool Hidden(DesignParts.Element e) => e.Fn is "relay" or "roomlights" || e.Kind is "lift" or "turret" or "armour" or "service" || e.Name is "Turret trunnion" || e.Id.EndsWith(".lamps", StringComparison.Ordinal);
         Console.WriteLine($"[design] with no hull: {hulless.Count(e => e.Boxes is { Count: > 0 })} collide as their own boxes, {hulless.Count(e => e.Boxes is not { Count: > 0 } && !Nothing(e))} as their bounds' box, "
             + $"{hulless.Count(e => Nothing(e) && Hidden(e))} hidden ones meet nothing (relays, rams, lamps)");
         foreach (var e in hulless.Where(e => Nothing(e) && !Hidden(e)))
@@ -233,6 +240,12 @@ public static partial class DesignCheck
         if (run.Has("--stores"))
         {
             Stores(run); // DesignCheck.Stores.cs
+            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
+            return run.Fails;
+        }
+        if (run.Has("--cuts"))
+        {
+            Cuts(run); // DesignCheck.Cuts.cs (the service cables cut and spliced on the spawned body)
             Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
             return run.Fails;
         }

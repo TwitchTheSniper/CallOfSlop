@@ -2027,7 +2027,7 @@ screen. Its outputs are **Gaps** (how many gaps the works check found: none unti
   tabs, and Slice (see SHIP-DESIGNER.md "Slicing": slices are kept per works in `Slices/`).
 - **Blueprints tab** (Sean, 2026-11-30: "I would like it if the planner could build things made in blueprint form"): every blueprint the
   player has ("my blueprints") and every shipped one (kits left out), with a find box and Build. Build sends `CActKind.PlanBlueprint`
-  (protocol 519, `GameSandboxPlanBlueprint.cs`): the console's part, own or shipped, the name and, for an own one, its JSON. The host checks
+  (protocol 520, `GameSandboxPlanBlueprint.cs`): the console's part, own or shipped, the name and, for an own one, its JSON. The host checks
   reach and the send rate, parses an own blueprint (`SubBlueprints.ParseFlat`), keeps it in the player's blueprints (" (sent)" when
   another file has that name) and starts the network's stations biggest bay first (`PlannerStations`), as Send pieces to works does; the
   notice names the station. The Zero Day Frigate is the planner's test article this way.
@@ -3130,3 +3130,17 @@ budgets are timed), so a change here is judged on three runs a side.
 
 `--station-check` also gains `--oven-busy` (each oven's seconds baking, waiting for a kit, with no orders, holding a baked part; each
 Building Station's waits; each Extruder's and Press's idle and queued looks) and `--leads` (the stations each maker has a way to).
+
+### Step 4: a planned oven starts a kit whose made parts are in
+
+Planned (step 3's opt-in), an oven's queue is sorted by need as before (`ByNeed`), then `WorksPlanner.ReadyFirst` looks at the first
+`ReadyWindow` (4) orders not yet under way: if the first one's kit still lacks a made part (a catalogue part or a pressed key: a Press's
+or an Assembler's, never an Extruder's or a Former's piece, never dress) on its kit stations' pick pads, the first of the others whose
+made parts are all there goes ahead of it. The skipped kit's parts are still ordered ahead (`AheadKits`), so it is ready in its turn.
+
+Works II and the frigate, planned, 1,800 s: the big ovens' kit stations had stood 900-1,200 s on a Deck Hatch or Docking Hatch kit whose
+Bearings and Turret Rings queued at busy presses, while hull kits of extrusions only waited behind it, and the big ovens baked nothing
+after 15-20 minutes (104 of 364). With the rule: 129, 145, 128.
+
+A Planner Console's watch link joins any machine the planner plans (`PlannerNet.Joins`), not only Line Consoles, stations and ovens:
+a Laser Cutter takes work orders only and is on no console's Run wire. Works II's console links its six cutters straight (63 members).

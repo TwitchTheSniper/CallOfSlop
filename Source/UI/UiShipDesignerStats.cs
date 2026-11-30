@@ -13,7 +13,7 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Ui
 {
-    private bool _vStats = true;
+    private bool _vStats; // (hidden until the player asks: Sean, 2026-11-30, "a toggleable thing you can view"; the HUD stays quiet)
     private (string K, string V, string Tip, string Level)[] _sdStats = [];
 
     private static bool _sdWorldsSet;
