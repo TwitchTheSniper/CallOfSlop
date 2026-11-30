@@ -450,15 +450,21 @@ public static partial class DesignParts
     private static IEnumerable<int> ClipHulls(Steps st)
     {
         var (d, els) = (st.D, st.Els);
-        var keeps = KeepOuts(d, out var rooms);
+        var allKeeps = KeepOuts(d, out var rooms);
+        var openings = allKeeps.GetRange(rooms, allKeeps.Count - rooms);
         var pts = new List<Vector3>();
         foreach (var e in els)
         {
             if (e.PassKeeps is { } pk)
             {
-                ClipPassed(e, keeps, pk, pts);
+                ClipPassed(e, allKeeps, pk, pts);
                 continue;
             }
+            // A fitting that stands on a room's floor (a seat, a console, a bunk: socket "seat" or "interior") is kept out of the openings
+            // only, never the rooms: its feet sit in the floor, under the room's keep-out (3 cm in from its walls), so clipped by the rooms
+            // it kept only a 2 cm slab at floor level, and the look's ray and a person went through the rest of it (2026-11-30, Karl:
+            // the Gleaner's bridge seats couldn't be sat in).
+            var keeps = e.Kind == "piece" && PieceKinds.Find(e.Name) is { Socket: "seat" or "interior" } ? openings : allKeeps;
             if (e.Kind is not ("join" or "piece") || e.Hulls.Length != 1 || e.Mesh == null || keeps.Count == 0)
                 continue;
             var p = e.Mesh.Pos;
@@ -474,7 +480,7 @@ public static partial class DesignParts
                 for (var k = 0; k < keeps.Count; k++)
                     if (keeps[k].Holds(v))
                     {
-                        inRoom += k < rooms ? 1 : 0;
+                        inRoom += keeps == allKeeps && k < rooms ? 1 : 0;
                         return true;
                     }
                 return false;
@@ -540,7 +546,7 @@ public static partial class DesignParts
         if (_hc.InHole > 0)
             Console.WriteLine($"[design] \"{d.Name}\": {_hc.InHole} pieces lie wholly in a socket's opening and keep their collider there (it closes the hole)");
         LastHollow = $"{Math.Min(total, MaxHulls)} colliders (of {MaxHulls} at most): {_hc.Plates} plates ({_hc.Whole} facets whole, {_hc.Celled} in cells, {_hc.Open} open), {_hc.Refused} refused, the longest band's in {_hc.PlateMs:0.0} ms; "
-            + $"{_hc.Clipped} joins or pieces kept out of {rooms} rooms and {keeps.Count - rooms} openings ({_hc.ClipHulls} hulls), {_hc.InHole} wholly in an opening" + (_hc.Dropped > 0 ? $"; {_hc.Dropped} left out past the cap" : "");
+            + $"{_hc.Clipped} joins or pieces kept out of {rooms} rooms and {openings.Count} openings ({_hc.ClipHulls} hulls), {_hc.InHole} wholly in an opening" + (_hc.Dropped > 0 ? $"; {_hc.Dropped} left out past the cap" : "");
         _hc = default;
     }
 
