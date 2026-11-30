@@ -3046,3 +3046,30 @@ the work spreads over every oven size instead of everything waiting on the big o
   X,Z,MATERIAL,N` fills the nearest Extruder's hopper. On Zero Day Works II the frigate's 300 s run fits 19 of 346, as main does (twice each); none of
   its oven kits splits (they fit the small oven, or are listed). The split candidates there all carry a concrete, rubber or cloth sheet
   or pieces wider than its lines make, so the chain station, small oven, lifter, station, big oven hasn't run on a shipped works yet.
+
+## The Works Planner (2026-11-30, step 1: the build tree and the works check)
+
+Sean, 2026-11-30: production restarts from one plan per ship (design and answers: the Subassembly Flow Redesign page,
+https://claude.ai/artifact/9fjvvbmsUtjMeRQZrdEqc2). Step 1 is headless and changes nothing in play. Code: `Source/Constructs/Planning/`.
+
+- **The build tree** (`BuildTreeMaker.Make`): a blueprint becomes ship, modules, kits, parts and pieces. Each step is a node, opened down
+  to what makes it by the station's own order rules (`ConstructStation.OrderFor`): a bake kit's pieces and components (one node per kind,
+  with its count), a pressed part's blank and bay 2 kit, a formed panel's blank, a cut part's blank. A dress subpart is the station's
+  (laid from stock). Each node carries its need rank: the main station's fit rank of the step it serves (`StationJob.StepRank`).
+- **Proposed modules** (`ProposeModules`; Sean: the console proposes, the player edits): the steps under one step of the blueprint's
+  tree that join the rest only through that step, 4 to 64 steps, headed by a fitting (not frame or panel), no keel piece. The Zero Day
+  Frigate gives 10: Stern (19 steps), Bow (7), six Turret Ring S groups (6 each), two Ord Racks (7).
+- **The works model** (`WorksModel.Of`): every machine that takes orders, every Building Station (its bay, the oven it rolls onto), the
+  main station (the biggest bay that rolls onto no oven), and each Line Console's line with a suggested role (final assembly, module,
+  kit, hull, small parts). The Planner Console's network (its own thread) narrows the members later.
+- **The works check** (`WorksCheck.Run`): each distinct order asked once of the machines of its kind, by their own refusals
+  (`WorkOrders.Refusal`, `ConstructExtruder.NoFeed`); a node none takes is a gap, with its reason and the choices (split into sub-kits,
+  fit loose, make the die first, feed an Extruder, hand build, another site). A rough load per maker kind (`PlanTimes`) names the
+  bottleneck.
+- **`--plan-check SITE --build NAME [--dies] [--settle S] [--no-modules] [--tree FILE]`**: the site spawned, its main station costs the
+  blueprint for the ranks, the works runs S seconds (20) so its bins fill, then the tree, modules, lines, load and gaps go to
+  `callofslop.log`; the exit code is the gap count. Zero Day Works II and the frigate (2026-11-30, `--dies`): 364 steps, 214 kits,
+  1,579 parts, 2,139 pieces; ovens the bottleneck (8 h 46 m of baking on 5 ovens); 16 gaps: laminate plates for 546 Input Readers,
+  Buttons, Bakelite Switches and OR Gates, bronze for Bearings and cloth for the Space Suit Locker (no Extruder fed them), the ordnance's
+  Bell and Shell dies (no press can swap to them), and the Railgun (32.9 m: no oven, and its 28.5 m and 32.9 m pieces are past the
+  Extruders' 16 m).

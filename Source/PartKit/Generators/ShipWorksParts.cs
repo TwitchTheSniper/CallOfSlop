@@ -247,6 +247,7 @@ public sealed class ShipWorksParts : IPartGenerator
         p.Sock("base", P(0, 0, 0), "-y");
         p.Sock("top", P(0, plate, 0), "+y");
         p.Sock("under", P(0, Py.Round(-neck, 4), 0), "-y");
+        p.Sock("house", P(0, plate, HouseSocketZ(s)), "+y"); // (a Gunhouse's, behind the trunnion's base plate: after "under", so the floor's older socket numbers in saves and blueprints keep their places)
         p.Set(("worksPiece", Kw(("kind", "trunk"))), ("collider", "boxes"));
         return p.Stats(FloorMass[s], FloorHealth[s], 20);
     }
@@ -351,7 +352,7 @@ public sealed class ShipWorksParts : IPartGenerator
         WeaponLook.Add(p, P(hs - 0.13, 0.036, 0.12), P(hs - 0.004, 0.1, 0.2), WeaponLook.Frame, "dirty steel"); // (the elevation motor's box at the back)
         WeaponLook.StatusPip(p, P(-(pedIn + pedOut) / 2, hp - 0.12, 0.16), 2, 1, WeaponLook.PipReady, 0.026);
         // (the moving side: the yoke under and round the guns, the pins through the pedestals, the elevation arc behind)
-        WeaponLook.Add(p, P(-armIn, seat - 0.034, -0.3), P(armIn, seat - 0.004, 0.3), CradleTone, "dirty steel", side: "leaf"); // (the tray, 4 mm under the guns)
+        WeaponLook.Add(p, P(-armIn, seat - 0.034, MantletZ0 - 0.004), P(armIn, seat - 0.004, 0.3), CradleTone, "dirty steel", side: "leaf"); // (the tray, 4 mm under the guns, its chin running forward 4 mm into the mantlet so the shield sits on it)
         foreach (var sx in new[] { -1, 1 })
         {
             WeaponLook.Add(p, P(sx * armIn, seat - 0.034, -0.12), P(sx * armOut, hp + 0.12, 0.12), CradleTone, "dirty steel", side: "leaf"); // (an arm)
@@ -371,6 +372,7 @@ public sealed class ShipWorksParts : IPartGenerator
             }
         }
         WeaponLook.Add(p, P(armOut + 0.006, hp + lo.y, lo.z), P(pedIn - 0.007, hp + hi.y, hi.z), LeafSteel, "steel", shape: Kw(("shape", "arc"), ("segments", 10), ("inner", ArcIn), ("angle", 100), ("dir", 315)), side: "leaf");
+        Mantlet(p, n, hp);
         foreach (var b in p.Boxes)
             if (!b.Has("side"))
                 b["side"] = "base";
@@ -386,6 +388,118 @@ public sealed class ShipWorksParts : IPartGenerator
                 Kw(("key", "strength"), ("label", "Torque"), ("group", "Motor"), ("unit", "N m"), ("min", torque / 10.0), ("max", (double)torque), ("step", 50), ("tooltip", $"What it holds, up to {torque} N m.")))),
             ("collider", "boxes"));
         return p.Stats(TrunnionMass[s], TrunnionHealth[s], 25);
+    }
+
+    // The mantlet (weapon looks step 3, Neon's styling): an armoured shield across the guns' front, on the trunnion's leaf so it
+    // elevates with them. Its back face sits 2 cm ahead of a gun's body (an Autocannon's 0.35 m), and it sweeps clear of the
+    // pedestals (they stand within 0.16 m of the axis fore and aft). MantletZ: its back and front; MantletUp/Down: over and under the axis.
+    public const double MantletZ0 = -0.5, MantletZ1 = -0.64, MantletUp = 0.19, MantletDown = 0.17; // (its face 2 cm ahead of the gunhouse cheeks' front edge)
+
+    /// <summary>The mantlet's half width for a trunnion carrying <paramref name="n"/> guns.</summary>
+    public static double MantletHalf(int n) => n * GunHalf; // (as wide as the guns, so the gunhouse's roof slot is no wider than the guns need)
+
+    /// <summary>
+    /// The mantlet's look boxes on a Gun Trunnion's leaf (they turn with it: ConstructRender's leafMoves): a slab with a sloped brow
+    /// over it, an armoured sleeve round each barrel standing 1.5 cm proud of both faces, a dark optic slit, (no bolts: the kit's bolts are machined steel, a fixed-side colour). Leaf colours only (no fixed box of the trunnion uses armour green, gunmetal, soot, glass or LeafSteel).
+    /// </summary>
+    private static void Mantlet(Part p, int n, double hp)
+    {
+        var w = MantletHalf(n);
+        var (y0, y1) = (hp - MantletDown, hp + MantletUp);
+        WeaponLook.Add(p, P(-w, y0, MantletZ1), P(w, y1 - 0.05, MantletZ0), CradleTone, "painted plating", side: "leaf"); // (the slab)
+        WeaponLook.Add(p, P(-w + 0.004, y1 - 0.05, MantletZ1 + 0.02), P(w - 0.004, y1, MantletZ0), CradleTone, "painted plating",
+            shape: Kw(("shape", "wedge"), ("taper", Py.L(1, 0.3)), ("shift", Py.L(0, -0.35)), ("front", "-z")), side: "leaf"); // (the brow, sloping back over the slab)
+        for (var k = 0; k < n; k++)
+        {
+            var gx = -(n - 1) * GunHalf + k * 2 * GunHalf;
+            WeaponLook.Cyl(p, 2, P(gx, hp, 0), 0.13, MantletZ0 + 0.015, MantletZ1 - 0.05, WeaponLook.Gunmetal, "dirty steel", inner: 0.66, segments: 16, sign: -1, side: "leaf"); // (the barrel's armoured sleeve)
+        }
+        if (n < 2)
+            return; // (a single gun's mantlet is all sleeve: its sight is the gunhouse's)
+        var (sx, sy) = (0.0, hp + 0.1); // (the optic slit, between the pair's sleeves)
+        WeaponLook.Add(p, P(sx - 0.05, sy - 0.02, MantletZ1 - 0.004), P(sx + 0.05, sy + 0.02, MantletZ1 + 0.01), WeaponLook.Soot, "soot", side: "leaf"); // (the optic slit's dark backing)
+        var lens = Box(P(sx - 0.042, sy - 0.013, MantletZ1 - 0.016), P(sx + 0.042, sy + 0.013, MantletZ1 - 0.002), WeaponLook.Optic, detail: true, glass: true)!;
+        lens["finish"] = "glass";
+        lens["paintable"] = false;
+        lens["side"] = "leaf";
+        p.Add(lens);
+    }
+
+    // Gunhouse S/M (weapon looks step 3, Neon's styling): the armoured shell round a Gun Trunnion and its guns, on the Turret Floor's
+    // "house" socket, so it turns with the ring. Open at the front between its cheeks and over the mantlet (a slot back to SlotBack),
+    // so the guns and mantlet elevate through it from TrunnionMin to TrunnionMax. RoofOver: the roof's top over the trunnion axis.
+    public const double HouseFront = -0.62, SlotBack = 0.14, HouseWall = 0.04, HouseWallGap = 0.035;
+    private static readonly double[] HouseBack = [0.75, 0.95], RoofOver = [0.30, 0.34], HouseMass = [300, 520], HouseHealth = [1500, 2600];
+
+    /// <summary>Where a Turret Floor's "house" socket sits behind its axis (on its hidden plate, behind the trunnion's base plate).</summary>
+    public static double HouseSocketZ(int s) => Math.Round(0.5 * RingR[s], 2);
+
+    /// <summary>
+    /// A Gunhouse (Neon's sheet 10): side walls, a bustle with a vent grating and a roof hatch, sloped cheeks either side of the mantlet,
+    /// a low front plate under it, and a sight head on the roof (Neon's 11: it turns with the turret). Every wall is solid armour,
+    /// painted plating a player may paint. All its solids keep clear of the guns, the trunnion and the mantlet's sweep (worked out below).
+    /// </summary>
+    private static Part Gunhouse(int s)
+    {
+        var n = TrunnionGuns[s];
+        var hp = TrunnionH;
+        var pedOut = n * GunHalf + 0.165;
+        var wi = pedOut + HouseWallGap; // (the inside of a side wall)
+        var wo = wi + HouseWall;
+        var slot = MantletHalf(n) + 0.03; // (the slot's half width: the mantlet's (the guns') and 3 cm, so the roof covers all but what lifts through it)
+        var roof = hp + RoofOver[s];
+        var back = HouseBack[s];
+        var zs = HouseSocketZ(s);
+        var name = $"Gunhouse {SizeName[s]}";
+        var p = new Part(name, Small, Section, Desc($"A turret's armoured gunhouse for a Gun Trunnion {SizeName[s]}: put it on the Turret Floor's house socket (behind the trunnion) and it turns with the turret. Open at the front and over the mantlet, so the guns lift from {TrunnionMin} to {TrunnionMax} deg through it. Its plating takes paint."),
+            role: "panel", tool: "welder", material: "steel", color: WeaponLook.Armour, group: Group);
+        void Wall(double x0, double y0, double z0, double x1, double y1, double z1, PyDict? shape = null)
+        {
+            var b = Box(P(Math.Min(x0, x1), Math.Min(y0, y1), Math.Min(z0, z1)), P(Math.Max(x0, x1), Math.Max(y0, y1), Math.Max(z0, z1)), WeaponLook.Armour, shape: shape ?? Kw())!;
+            b["finish"] = "painted plating";
+            p.Add(b);
+        }
+        // (the solids: a floor plate behind the trunnion's base, two side walls, the back, the roof either side of the slot and behind it, the cheeks and the low front plate)
+        Hidden(p, -wi, 0, zs - 0.035, wi, 0.03, back - HouseWall); // (the floor plate, hidden so it draws nothing on the Turret Floor's deck; its "base" socket on the underside)
+        WeaponLook.Add(p, P(-wi + 0.004, 0.004, zs - 0.031), P(wi - 0.004, 0.026, back - HouseWall - 0.004), WeaponLook.Frame, "tread plate"); // (its drawn top)
+        foreach (var sx in new[] { -1, 1 })
+        {
+            Wall(sx * wi, 0.004, HouseFront + 0.1, sx * wo, roof, back); // (4 mm off the floor's deck)
+            Wall(sx * slot, roof - HouseWall, HouseFront + 0.1, sx * (wi - 0.003), roof, back - HouseWall);
+            // (a cheek: a sloped glacis down to the front edge, drawn as a wedge, with a hidden box behind its slope for its armour)
+            Hidden(p, sx * slot, 0.004, HouseFront + 0.06, sx * (wi - 0.003), roof - HouseWall - 0.003, HouseFront + 0.13);
+            var cheek = Box(P(Math.Min(sx * slot, sx * (wi - 0.003)), 0.004, HouseFront), P(Math.Max(sx * slot, sx * (wi - 0.003)), roof - HouseWall - 0.003, HouseFront + 0.13),
+                WeaponLook.Armour, detail: true, shape: Kw(("shape", "wedge"), ("taper", Py.L(1, 0.3)), ("shift", Py.L(0, -0.35)), ("front", "-z")))!;
+            cheek["finish"] = "painted plating";
+            p.Add(cheek);
+        }
+        Wall(-wo, 0.004, back - HouseWall, wo, roof, back);
+        Wall(-slot + 0.003, roof - HouseWall, SlotBack, slot - 0.003, roof, back - HouseWall - 0.003);
+        Wall(-slot + 0.003, 0.004, HouseFront + 0.02, slot - 0.003, 0.19, HouseFront + 0.06); // (the low front plate under the mantlet's lowest sweep, 0.22 m at -10 deg)
+        // (the look: seam ribs along the roof's edges, lift lugs at its corners, a roof hatch, a vent grating in the bustle's back, a status pip)
+        foreach (var sx in new[] { -1, 1 })
+        {
+            WeaponLook.Add(p, P(sx * (wo - 0.012), roof - 0.03, HouseFront + 0.104), P(sx * (wo + 0.006), roof + 0.006, back - 0.004), WeaponLook.ArmourTrim, "worn paint"); // (the seam rib)
+            foreach (var z in new[] { HouseFront + 0.16, back - 0.08 })
+                WeaponLook.Add(p, P(sx * (wo - 0.035), roof - 0.004, z - 0.02), P(sx * (wo - 0.005), roof + 0.04, z + 0.02), WeaponLook.Frame, "dirty steel"); // (a lift lug)
+        }
+        var (hatchX, hatchZ, hatchR) = (0.5 * wi, (SlotBack + back) / 2 + 0.03, 0.12 + 0.04 * s); // (on the roof behind the slot, right of the middle, clear of the sight head on the left)
+        Up(p, hatchX, hatchZ, hatchR, roof - 0.004, roof + 0.03, WeaponLook.Frame, "dirty steel", segments: 16); // (the roof hatch)
+        WeaponLook.Add(p, P(hatchX - 0.06, roof + 0.026, hatchZ - 0.01), P(hatchX + 0.06, roof + 0.05, hatchZ + 0.01), WeaponLook.Machined, "steel"); // (its handle)
+        WeaponLook.LouverBank(p, P(0, roof * 0.55, back), 2, 1, Math.Min(0.5, wo), roof * 0.4, depth: 0.05, slats: 5);
+        WeaponLook.StatusPip(p, P(wo, roof - 0.1, back - 0.12), 0, 1, WeaponLook.PipReady, 0.026);
+        // (the sight head: a pedestal collar, an armoured box, a round optic with a sun hood, a cable conduit down to the roof)
+        var (bw, bh, bd) = (0.11 + 0.03 * s, 0.09 + 0.02 * s, 0.14 + 0.03 * s);
+        var (hx, hz) = (-0.5 * slot, SlotBack + bd + 0.04); // (on the roof behind the slot, left of the middle, clear of the mantlet's sweep)
+        Up(p, hx, hz, bw * 0.8, roof - 0.004, roof + 0.04, WeaponLook.Frame, "dirty steel", segments: 12); // (the collar)
+        WeaponLook.Add(p, P(hx - bw, roof + 0.036, hz - bd), P(hx + bw, roof + 0.036 + 2 * bh, hz + bd), WeaponLook.Armour, "painted plating",
+            shape: Kw(("shape", "bevel"), ("radius", 0.02))); // (the armoured box)
+        WeaponLook.OpticLens(p, P(hx, roof + 0.036 + bh, hz - bd), 2, -1, bh * 0.55, hoodDepth: 0.05);
+        WeaponLook.Add(p, P(hx - bw - 0.004, roof + 0.036 + 2 * bh - 0.02, hz - bd - 0.06), P(hx + bw + 0.004, roof + 0.036 + 2 * bh + 0.004, hz - bd + 0.02), WeaponLook.Armour, "painted plating"); // (the sun brow over the lens)
+        WeaponLook.Add(p, P(hx + bw - 0.004, roof - 0.004, hz + bd - 0.05), P(hx + bw + 0.03, roof + 0.036 + bh, hz + bd - 0.02), WeaponLook.Frame, "dirty steel"); // (the cable conduit)
+        p.Sock("base", P(0, 0, zs), "-y");
+        p.Set(("collider", "boxes"));
+        return p.Stats(HouseMass[s], HouseHealth[s], 40);
     }
 
     // Spinal Cradle (weapon assemblies, phase 2: a short spinal mount): how deep its breech sits under its base, the gap between its
@@ -936,6 +1050,8 @@ public sealed class ShipWorksParts : IPartGenerator
         }
         parts.Add(Trunnion(0));
         parts.Add(Trunnion(1));
+        parts.Add(Gunhouse(0));
+        parts.Add(Gunhouse(1));
         for (var s = 0; s < 3; s++)
             parts.Add(Loader(s));
         parts.Add(Hoist(0));

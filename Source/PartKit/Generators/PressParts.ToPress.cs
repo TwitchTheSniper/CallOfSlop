@@ -93,6 +93,7 @@ public sealed partial class PressParts
         ("housing", "turrettrunk", "Turret Trunk S", "turret trunk", "hollow 30x30x50 steel", ["hollow"]),
         // (weapon looks, 2026-11-30: a turret's elevation hinge, its catalogue sizes only: a stretched copy would keep its like's pivot and torque)
         ("actuator", "guntrunnion", "Gun Trunnion S", "gun trunnion", "solid 65x60x40 steel", ["solid"]),
+        ("housing", "gunhouse", "Gunhouse S", "gunhouse", "hollow 80x90x140 steel", ["hollow"]),
         // (weapon assemblies phase 4: a missile battery's armoured box, its cell door and a vertical launcher's well, each a catalogue size)
         ("housing", "missilebox", "Missile Box Shell", "missile box shell", "hollow 50x105x140 steel", ["hollow"]),
         ("plate", "missiledoor", "Missile Cell Door", "missile cell door", "plate 30x10x35 steel", null),
@@ -283,6 +284,7 @@ public sealed partial class PressParts
         ("Turret Trunk M", "housing", "turrettrunk", "hollow 40x45x80 steel"),
         ("Turret Trunk L", "housing", "turrettrunk", "hollow 60x60x120 steel"),
         ("Gun Trunnion M", "actuator", "guntrunnion", "solid 100x60x40 steel"),
+        ("Gunhouse M", "housing", "gunhouse", "hollow 115x95x160 steel"),
     ];
 
     /// <summary>A die's new kinds as patterns, to append to its list (a kit, numbers and a like body as the die's own patterns take).</summary>
@@ -290,7 +292,7 @@ public sealed partial class PressParts
         MorePatterns.Where(m => m.Die == die).Select(m => PresetsOnlyIds.Contains(m.Id) ? PresetsOnly(MoreOne(m, bay2, scale, along)) : MoreOne(m, bay2, scale, along));
 
     /// <summary>The new kinds a stretched copy can't stand for: their presets' blanks only (a joint's pivot and torque come with its like).</summary>
-    private static readonly HashSet<string> PresetsOnlyIds = ["guntrunnion"];
+    private static readonly HashSet<string> PresetsOnlyIds = ["guntrunnion", "gunhouse"];
 
     private static object? PresetsOnly(object? pattern)
     {

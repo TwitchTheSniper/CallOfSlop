@@ -240,6 +240,11 @@ public static unsafe partial class Program
             SavePaths.Init(args); // (a player's blueprint, such as a sliced design's, is read from the save folder: --save-dir counts)
             return FactoryKit.StationCheck.Cli(stationCheck, args); // a site's Building Station started on a blueprint headless: its bill, then what it waits on
         }
+        if (args.SkipWhile(a => !a.Equals("--plan-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } planCheck)
+        {
+            SavePaths.Init(args);
+            return PlanCheck.Cli(planCheck, args); // a ship's build tree checked against a works headless (subassembly flow redesign, step 1)
+        }
         if (args.Any(a => a.Equals("--excavator-check", StringComparison.OrdinalIgnoreCase)))
             return VehicleKit.ExcavatorCheck.Cli(args); // the Militia Excavator on a host with terrain and a joined client: digs, slews, loads a hauler (docs/vehiclekit/EXCAVATOR-notes.md)
         if (args.Any(a => a.Equals("--economy-sim", StringComparison.OrdinalIgnoreCase)))

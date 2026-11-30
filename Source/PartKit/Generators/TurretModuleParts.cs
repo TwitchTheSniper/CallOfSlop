@@ -23,9 +23,9 @@ public sealed class TurretModuleParts : IPartGenerator
     [
         // (the works go on the second segment, their tops under the ring's base, so they turn under the race and inside the plug's hole)
         new("Module Turret S", "ModuleTurretS.json", 2, "S", "Autocannon", false, "S", 1.25,
-            "A 2 m round turret module: an Autocannon on a Gun Trunnion S on a Turret Floor and Turret Ring S, with an Autoloader S bolted to its trunk, which turns with the gun; the plug's Data 1 fires it"),
+            "A 2 m round turret module: an Autocannon on a Gun Trunnion S in a Gunhouse S, on a Turret Floor and Turret Ring S, with an Autoloader S bolted to its trunk, which turns with the gun; the plug's Data 1 fires it"),
         new("Module Turret M", "ModuleTurretM.json", 3, "M", "Autocannon", true, "M", 1.75,
-            "A 3 m round turret module: twin Autocannons on a Gun Trunnion M on a Turret Floor and Turret Ring M, with an Autoloader M (it serves both) and a ready magazine (an Ammo Container: the guns' burst, refilled by the ring's hoist) bolted to its trunk, which turns with the guns; the plug's Data 1 fires them", Ready: true),
+            "A 3 m round turret module: twin Autocannons on a Gun Trunnion M in a Gunhouse M, on a Turret Floor and Turret Ring M, with an Autoloader M (it serves both) and a ready magazine (an Ammo Container: the guns' burst, refilled by the ring's hoist) bolted to its trunk, which turns with the guns; the plug's Data 1 fires them", Ready: true),
     ];
 
     private static string Text(Turret t)
@@ -51,6 +51,7 @@ public sealed class TurretModuleParts : IPartGenerator
             steps.Add($"    {{ \"part\": \"Autoloader {t.Loader}\", \"on\": {last}, \"socket\": \"+x\", \"by\": \"front\" }}");
         if (t.Ready) // the ready magazine on the trunk's other side (ConstructWeapons.Autoload): 0.6 x 0.7 x 0.8 m, 5 mm off the trunk's face, its top under the ring's base
             steps.Add($"    {{ \"part\": \"Ammo Container\", \"on\": {last}, \"socket\": \"-x\", \"by\": \"+x\", \"config\": {{ \"sizeX\": 0.6, \"sizeY\": 0.7, \"sizeZ\": 0.8, \"atX\": -0.105, \"atY\": 0, \"atZ\": 0, \"material\": \"ammo\" }} }}");
+        steps.Add($"    {{ \"part\": \"Gunhouse {(t.Twin ? "M" : "S")}\", \"on\": 2, \"socket\": \"house\", \"by\": \"base\" }}"); // (the gunhouse last, so the steps the wires name keep their places)
         return "{\n" +
             "  \"format\": \"call-of-slop-construct-blueprint/1\",\n" +
             $"  \"name\": \"{t.Name}\",\n" +
