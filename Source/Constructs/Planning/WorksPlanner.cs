@@ -92,7 +92,7 @@ public static class WorksPlanner
     // A kit's work by its makers: its extruded pieces' seconds, and its pressed and other parts' (each opened one level, as BuildTreeMaker opens it).
     private static (float Extruded, float Other) KitWork(ConstructWorld world, ConstructPartDef d)
     {
-        if (world.PlannerKitWork.TryGetValue(d.Id, out var got))
+        if (world.PlannerKitWork.TryGetValue(d, out var got))
             return got;
         var tree = BuildTreeMaker.ForPart(d);
         float ex = 0, other = 0;
@@ -101,14 +101,14 @@ public static class WorksPlanner
                 ex += n.Seconds * n.Count;
             else
                 other += n.Seconds * n.Count;
-        return world.PlannerKitWork[d.Id] = (ex, other);
+        return world.PlannerKitWork[d] = (ex, other);
     }
 
     // The Building Stations whose builds roll out onto this oven's bed (its kit stations), kept a minute.
     private static int[] KitStations(ConstructWorld world, Construct c, int oven)
     {
         var key = (long)c.Id << 32 | (uint)oven;
-        if (world.PlannerKitStations.TryGetValue(key, out var got) && world.SealTick < got.Until && Array.TrueForAll(got.Stations, s => s < c.PartCount && c.DefOf(s).IsBuildStation))
+        if (world.PlannerKitStations.TryGetValue(key, out var got) && world.SealTick < got.Until && StillStations(c, got.Stations))
             return got.Stations;
         var list = new List<int>();
         int near = -1;
@@ -130,6 +130,15 @@ public static class WorksPlanner
         return arr;
     }
 
+    // (a removed part renumbers the body: a kept answer stands only while each index is still a whole Building Station; no lambda, it runs per ask)
+    private static bool StillStations(Construct c, int[] stations)
+    {
+        foreach (var s in stations)
+            if (s >= c.PartCount || !c.DefOf(s).IsBuildStation || c.Parts[s].Broken)
+                return false;
+        return true;
+    }
+
     /// <summary>An oven's score for a kit order (lower first): its <see cref="OvenSeconds"/>, in quarter seconds, the bed's cells breaking a tie.</summary>
     public static int OvenScore(ConstructWorld world, Construct c, int oven)
     {
@@ -142,5 +151,5 @@ public sealed partial class ConstructWorld
 {
     internal readonly Dictionary<long, (int Until, bool On)> PlannerOn = new(16); // WorksPlanner.On
     internal readonly Dictionary<long, (int Until, int[] Stations)> PlannerKitStations = new(8);
-    internal readonly Dictionary<int, (float Extruded, float Other)> PlannerKitWork = new(64); // a kit's work by its part's id (file parts: kits are never run-time parts)
+    internal readonly Dictionary<ConstructPartDef, (float Extruded, float Other)> PlannerKitWork = new(64); // a kit's work by its def (a sub-kit's or baked part's def is made at run time: never by id)
 }
