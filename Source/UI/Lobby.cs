@@ -85,9 +85,33 @@ public sealed partial class Ui
 
     private bool BigButton(string label, float width = MenuButtonWidth)
     {
-        ImGui.PushFont(default, 20);
+        ImGui.PushFont(FontHead, 24); // (the theme's title face: UiTheme.cs)
         var clicked = ImGui.Button(label, new float2(width * _scale, 52 * _scale));
         ImGui.PopFont();
+        return clicked;
+    }
+
+    /// <summary>A <see cref="BigButton"/> as the screen's main action (amber, dark text: UiTheme.cs).</summary>
+    private bool BigPrimary(string label, float width = MenuButtonWidth)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, ThAmber);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThAmberHot);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, ThAmber);
+        ImGui.PushStyleColor(ImGuiCol.Text, ThAmberInk);
+        var clicked = BigButton(label, width);
+        ImGui.PopStyleColor(4);
+        return clicked;
+    }
+
+    /// <summary>A <see cref="BigButton"/> that leaves or ends something (dark red fill, red edge: UiTheme.cs).</summary>
+    private bool BigDanger(string label, float width = MenuButtonWidth)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, ThBadFill);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThBadFillHot);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, ThBadFill);
+        ImGui.PushStyleColor(ImGuiCol.Border, ThBad);
+        var clicked = BigButton(label, width);
+        ImGui.PopStyleColor(4);
         return clicked;
     }
 
@@ -102,7 +126,7 @@ public sealed partial class Ui
 
     private void Title(string subtitle)
     {
-        ImGui.PushFont(default, 44);
+        ImGui.PushFont(FontHead, 52);
         ImGui.TextColored(Orange, "CALL OF SLOP"u8);
         ImGui.PopFont();
         ImGuiSafe.TextColored(Dim, subtitle);
@@ -1286,24 +1310,39 @@ public sealed partial class Ui
             }
             else
             {
-                Title(game.Net.IsOffline ? "Single player - paused" : "Menu - the match keeps running");
-                if (BigButton("RESUME"))
+                var sandbox = !game.Module.ArenaExtras; // (Sandbox: a world, not a match; its rarer buttons go in a row of two)
+                Title(sandbox ? game.Net.IsOffline ? "Paused" : "Menu - the world keeps running" : game.Net.IsOffline ? "Single player - paused" : "Menu - the match keeps running");
+                if (BigPrimary("RESUME"))
                     action = PauseAction.Resume;
-                if (BigButton("CHANGE LOADOUT"))
+                if (sandbox)
+                {
+                    var half = (MenuButtonWidth - ImGui.GetStyle().ItemSpacing.X / _scale) * 0.5f;
+                    if (BigButton("LOADOUT", half))
+                        action = PauseAction.Loadout;
+                    ImGui.SameLine();
+                    ImGui.BeginDisabled(!game.CanRequestSuicide);
+                    if (BigButton("RESPAWN", half))
+                        action = PauseAction.Suicide;
+                    ImGui.EndDisabled();
+                }
+                else if (BigButton("CHANGE LOADOUT"))
                     action = PauseAction.Loadout;
                 if (game.IsTeamMode && BigButton("TEAMS"))
                     _pauseTeams = true; // Join Blue / Join Red / Auto and the rosters (UiTeams.cs)
-                if (game.IsServer && game.Module.HostPanelInMatch && BigButton("HOST (bots, back to lobby)"))
+                if (game.IsServer && game.Module.HostPanelInMatch && BigButton(sandbox ? "HOST PANEL" : "HOST (bots, back to lobby)"))
                     OpenPauseHost(game); // UiHostPanel.cs
                 if (!game.Net.IsOffline && BigButton("PLAYERS (mute)"))
                     _pausePlayers = true; // mute someone's voice or chat (UiChat.cs)
-                ImGui.BeginDisabled(!game.CanRequestSuicide);
-                if (BigButton("KILL YOURSELF (respawn)"))
-                    action = PauseAction.Suicide;
-                ImGui.EndDisabled();
+                if (!sandbox)
+                {
+                    ImGui.BeginDisabled(!game.CanRequestSuicide);
+                    if (BigButton("KILL YOURSELF (respawn)"))
+                        action = PauseAction.Suicide;
+                    ImGui.EndDisabled();
+                }
                 if (BigButton("SETTINGS"))
                     _pauseSettings = true;
-                if (game.IsServer && BigButton("RELOAD MAP FILES"))
+                if (game.IsServer && (!sandbox || game.NoclipCreative) && BigButton("RELOAD MAP FILES")) // (Sandbox: a creative world's tool only)
                     _mapReloadMsg = (game.ReloadMapFiles(), (Environment.TickCount64 / 1000.0) + 10);
                 if (game.IsServer && (game.Mode == GameMode.Zombies || game.BuilderRange) && BigButton("RELOAD PART FILES"))
                     _mapReloadMsg = (game.ReloadPartFiles(), (Environment.TickCount64 / 1000.0) + 10); // weapon builder parts (GamePartsReload.cs)
@@ -1321,6 +1360,8 @@ public sealed partial class Ui
                 // The two ways out look nothing alike: BACK TO LOBBY green (everyone stays), the host's CLOSE SERVER red,
                 // a gap between them, and closing asks first while anyone else is connected.
                 var exits = PauseExits(game.IsServer, game.Net.IsOffline, game.CanReturnToLobby);
+                if (sandbox && game.Net.IsOffline)
+                    exits.Leave = "LEAVE WORLD (main menu)";
                 if (game.WorldSession is { Applied: true })
                 {
                     if (BigButton("SAVE NOW"))
@@ -1338,19 +1379,16 @@ public sealed partial class Ui
                     ImGui.Spacing();
                 }
                 var closes = game.IsServer && !game.Net.IsOffline;
-                if (closes)
-                    ImGui.PushStyleColor(ImGuiCol.Button, LeaveRed);
-                if (BigButton(exits.Leave))
+                if (BigDanger(exits.Leave))
                 {
                     if (game.IsServer && !game.Net.IsOffline && game.HumanCount > 1)
                         _pauseConfirm = PauseAction.Leave; // the others would be disconnected: ask first
                     else
                         action = PauseAction.Leave; // EndSession: the main menu
                 }
-                if (closes)
-                    ImGui.PopStyleColor();
-                ImGuiSafe.TextColored(Dim, exits.LeaveHint);
-                if (BigButton("QUIT GAME"))
+                if (!(sandbox && game.Net.IsOffline))
+                    ImGuiSafe.TextColored(Dim, exits.LeaveHint); // (offline Sandbox: "LEAVE WORLD (main menu)" says it all)
+                if (BigDanger("QUIT GAME"))
                 {
                     if (closes && game.HumanCount > 1)
                         _pauseConfirm = PauseAction.Quit; // quitting closes the server too: ask first

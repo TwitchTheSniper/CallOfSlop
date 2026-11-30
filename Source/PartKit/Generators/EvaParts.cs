@@ -157,12 +157,17 @@ public sealed class EvaParts : IPartGenerator
     private static Part LifeSupport()
     {
         var p = new Part(LifeSupportName, Small, Section,
-            "Keeps a ship's air: aboard while it works and oxygen is left, anyone breathes without a suit, and suits refill. Everyone aboard uses it up, crew and prisoners too. Holds 40 kg of air (about 13 person-hours, or a small room refilled once); Oxygen Tanks add more. Refills vented rooms that are sealed again. Refills its tanks in a planet's air. F reads it.",
+            "Keeps a ship's air: aboard while it works and oxygen is left, anyone breathes without a suit, and suits refill. Everyone aboard uses it up, crew and prisoners too. Holds 40 kg of air (about 13 person-hours, or a small room refilled once); Oxygen Tanks add more. Refills vented rooms that are sealed again. Refills its tanks in a planet's air. F reads it. A Service Shell goes in through the yellow hatch on its foot to clean or replace its filters: looked after, it uses less air and refills faster for a while.",
             role: "frame", tool: "wrench", material: "steel", color: Grey, group: Group);
         p.Add(Box([-0.4, 0, 0.12], [0.4, 1.8, 0.3], Steel, shape: F("painted steel"))); // (the cabinet's back)
         p.Add(Box([-0.4, 0, -0.15], [0.4, 0.25, 0.12], Frame, shape: F("dirty steel"))); // (the plinth)
         p.Add(Box([-0.4, 0.25, -0.12], [0.4, 1.8, 0.12], Grey, shape: F("painted steel"))); // (the body)
         p.Add(Look([-0.4, 0.25, -0.15], [0.4, 0.29, -0.12], Frame, "dirty steel"));
+        // The service hatch on the plinth's face (docs/sandbox/design/service-hatches.md; Constructs/Service.json "hatch"): a hazard-yellow
+        // flap 14 x 12 cm, 7 mm proud, with a dark pull ring; a Service Shell goes in through it to the filters.
+        p.Add(Look([-0.07, 0.06, -0.157], [0.07, 0.18, -0.15], Hazard, "hazard paint"));
+        p.Add(Look([0.035, 0.11, -0.162], [0.055, 0.13, -0.157], Dark, "steel")); // (its pull ring)
+        p.Add(Look([-0.06, 0.163, -0.16], [0.02, 0.17, -0.157], Dark, "steel")); // (its hinge line)
         // The intake grille low down: dark slats in a frame.
         p.Add(Look([-0.32, 0.36, -0.132], [0.32, 0.86, -0.12], Dark, "steel"));
         for (var i = 0; i < 6; i++)

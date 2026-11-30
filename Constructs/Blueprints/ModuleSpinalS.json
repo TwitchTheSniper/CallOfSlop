@@ -1,0 +1,15 @@
+{
+  "format": "call-of-slop-construct-blueprint/1",
+  "name": "Module Spinal S",
+  "description": "A short spinal gun on a 2 m round plug: a Cannon in a Spinal Cradle, its breech 2.0 m back behind the plug and its barrel out past the face. Fit it to a Round Module Socket 2 m in Opening style at least 2.5 m deep at the bow, facing forward: the ship aims it. Run the ship's ammo feed into the plate's Ammo A; the plate's Data 1 fires it. Written by the part kit (turret_module).",
+  "module": { "w": 2, "l": 2, "round": true, "primary": "turret", "tags": ["turret"] },
+  "steps": [
+    { "part": "Round Module Plug 2 m" },
+    { "part": "Spinal Cradle", "on": 0, "socket": "tc", "by": "base" },
+    { "part": "Cannon", "on": 1, "socket": "breech", "by": "back" }
+  ],
+  "wires": [ [0, 2] ],
+  "links": [
+    { "type": "feed", "from": 0, "to": 2, "fromPort": "Ammo A" }
+  ]
+}

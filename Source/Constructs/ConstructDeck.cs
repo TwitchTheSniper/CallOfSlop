@@ -108,15 +108,21 @@ public static partial class ConstructPhysics
         {
             var pi = _deckHits[k];
             ref var part = ref b.Parts[pi];
+            if (part.D.MassOnly)
+                continue; // (a mass box nothing stands on: ConstructParts.MassOnly)
             b.WorldFrame(part.Seg, out var q, out var t);
             var iq = Quaternion.Conjugate(q);
             var lo = Vector3.Transform(origin - t, iq);
             var ld = Vector3.Transform(dir, iq);
             var boxes = b.SolidCount(pi);
+            var merged = b.MergeOf[pi] != 0;
             for (var bi = 0; bi < boxes; bi++)
             {
+                if (!merged && ConstructHulls.Covered(part.D, bi))
+                    continue; // (a box its hulls stand for: a design part's is its whole bounds, a floor in mid-air over a lift's well; the hulls below)
                 b.SolidBox(pi, bi, out var centre, out var half);
-                if (Geometry.RayAabb(centre - half, centre + half, lo, ld, dist) is { } d && d < dist)
+                // (a ray that starts inside a box is past it: it looks on for what is under it, as a hull's ray does)
+                if (Geometry.RayAabb(centre - half, centre + half, lo, ld, dist) is { } d && d < dist && d >= 1e-3f)
                 {
                     dist = d;
                     found = true;
@@ -125,6 +131,24 @@ public static partial class ConstructPhysics
                     normal = Vector3.Transform(Geometry.BoxEntryNormal(centre - half, centre + half, lo, ld, d), q);
                 }
             }
+            if (merged)
+                continue;
+            var hulls = ConstructHulls.Of(part.D);
+            if (hulls.Length == 0)
+                continue;
+            // Its real shapes (the part's frame), as ConstructWorld.Raycast meets them.
+            var back = Quaternion.Conjugate(Rot24.Quat(part.Rot));
+            var pl = Vector3.Transform(lo - part.Pos, back);
+            var pd = Vector3.Transform(ld, back);
+            for (var h = 0; h < hulls.Length; h++)
+                if (hulls[h].Ray(pl, pd, dist, out var d, out var pn) && d < dist && d >= 1e-3f)
+                {
+                    dist = d;
+                    found = true;
+                    seg = part.Seg;
+                    _rayPart = pi;
+                    normal = Vector3.Transform(Vector3.Transform(pn, Rot24.Quat(part.Rot)), q);
+                }
         }
         return found;
     }

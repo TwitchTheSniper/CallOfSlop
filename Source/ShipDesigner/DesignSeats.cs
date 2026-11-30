@@ -21,6 +21,13 @@ public static class DesignSeats
     /// <summary>How far in from the room's walls the seat's middle stays (m).</summary>
     public const double Inset = 0.6;
 
+    /// <summary>A seat's height with its console (m): what must fit under a sloping skin beside it.</summary>
+    private const double SeatH = 1.3;
+
+    /// <summary>How far in from a room's skin-side edge (<see cref="DesignScene.Edges"/>) a piece's footprint stays: the side's lining
+    /// stands 8 cm further in (DesignInterior's HullSideOff) and its panels a few centimetres deep.</summary>
+    private const double SkinOff = 0.12;
+
     public static bool IsSeat(string kind) => kind == Kind;
 
     /// <summary>A piece placed by a room's floor (a seat, an interior piece, a room light bar): the Plan tab places and moves it by a floor
@@ -111,6 +118,28 @@ public static class DesignSeats
         double In(double v, double lo, double hi, double inset) => hi - lo <= 2 * inset ? (lo + hi) / 2 : Math.Clamp(v, lo + inset, hi - inset);
         // Plan axes a (across) and l (along), the floor's up axis; stacked decks have up as -z (a floor is the deck's aft face).
         int ax = 0, al = d.Stacked ? 1 : 2, upA = d.Stacked ? 2 : 1;
+        // A room out to the hull reaches past its box to the skin on the sides that expand (Karl, 2026-11-30: furniture kept to the box
+        // left a wide empty strip along a slanted hull): the across limits there are the skin's, at every height the piece stands to and
+        // along its whole footprint, less the side's lining (SkinOff), so a piece goes against the outer wall where it fits under the skin.
+        var top = (fur is null ? SeatH : fur.H * s) + (fur is null ? 0 : DesignScene.FloorTop(r));
+        var (bl, br) = r.ToHull ? DesignScene.Expands(d, r) : (false, false);
+        (double Lo, double Hi) Across(double v, double half)
+        {
+            double lo = b[0], hi = b[1];
+            if (!bl && !br)
+                return (lo, hi);
+            double sl = double.MinValue, sr = double.MaxValue;
+            for (var i = -1; i <= 1; i++)
+                for (var k = 0; k <= 3; k++)
+                {
+                    var (l, rr) = DesignScene.Edges(d, r, Math.Clamp(v + i * half, b[2 * al], b[2 * al + 1]), 0.05 + (top - 0.05) * k / 3 - r.Below);
+                    (sl, sr) = (Math.Max(sl, l), Math.Min(sr, rr));
+                }
+            if (bl) lo = Math.Min(lo, sl + SkinOff);
+            if (br) hi = Math.Max(hi, sr - SkinOff);
+            return (lo, hi);
+        }
+        var reach = fur is null ? Inset : Math.Max(inX, inZ);
         var o = new double[3];
         double[] up = d.Stacked ? [0, 0, -1] : [0, 1, 0];
         double[] face = d.Stacked ? [0, 1, 0] : [0, 0, -1]; // (a seat faces the bow; stacked: the dorsal side)
@@ -119,21 +148,25 @@ public static class DesignSeats
         if (fur is { Wall: true })
         {
             // The wall nearest the drop: its back against it, facing into the room, its width along the wall.
-            double a0 = b[2 * ax], a1 = b[2 * ax + 1], l0 = b[2 * al], l1 = b[2 * al + 1];
+            double l0 = b[2 * al], l1 = b[2 * al + 1];
+            var (a0, a1) = Across(In(at[al], l0, l1, reach), reach);
             var walls = new (double Dist, int Axis, int Sign)[] { (at[ax] - a0, ax, 1), (a1 - at[ax], ax, -1), (at[al] - l0, al, 1), (l1 - at[al], al, -1) };
             var w = walls.MinBy(x => x.Dist);
             face = [0, 0, 0];
             face[w.Axis] = w.Sign;
             var other = w.Axis == ax ? al : ax;
-            o[w.Axis] = w.Sign > 0 ? b[2 * w.Axis] + inZ : b[2 * w.Axis + 1] - inZ;
-            if (b[2 * w.Axis + 1] - b[2 * w.Axis] <= 2 * inZ)
-                o[w.Axis] = (b[2 * w.Axis] + b[2 * w.Axis + 1]) / 2;
-            o[other] = In(at[other], b[2 * other], b[2 * other + 1], inX);
+            double Lo(int axis) => axis == ax ? a0 : b[2 * axis];
+            double Hi(int axis) => axis == ax ? a1 : b[2 * axis + 1];
+            o[w.Axis] = w.Sign > 0 ? Lo(w.Axis) + inZ : Hi(w.Axis) - inZ;
+            if (Hi(w.Axis) - Lo(w.Axis) <= 2 * inZ)
+                o[w.Axis] = (Lo(w.Axis) + Hi(w.Axis)) / 2;
+            o[other] = In(at[other], Lo(other), Hi(other), inX);
         }
         else
         {
-            o[ax] = In(at[ax], b[2 * ax], b[2 * ax + 1], fur is null ? Inset : Math.Max(inX, inZ));
-            o[al] = In(at[al], b[2 * al], b[2 * al + 1], fur is null ? Inset : Math.Max(inX, inZ));
+            o[al] = In(at[al], b[2 * al], b[2 * al + 1], reach);
+            var (a0, a1) = Across(o[al], reach);
+            o[ax] = In(at[ax], a0, a1, reach);
         }
         if (p.Turn != 0)
         {
@@ -171,11 +204,21 @@ public static class DesignSeats
         var seats = d.Pieces.Where(p => IsSeat(p.Kind)).ToList();
         foreach (var p in seats)
             if (RoomOf(d, p) is null)
-                c.Issues.Add(new("error", "The seat has no room to stand in: drop it by a room, or link it to one", $"piece:{p.Id}"));
+                c.Issues.Add(p.Room != 0 && d.Rooms.Count > 0 // (linked to a room that is gone: back to the nearest)
+                    ? new("error", "The seat's room is gone: drop it by a room, or link it to one", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("room", 0)), "Use the nearest room")
+                    : new("error", "The seat has no room to stand in: drop it by a room, or link it to one", $"piece:{p.Id}"));
         var drives = d.Pieces.Any(p => PieceKinds.Find(p.Kind)?.Group == "Drives");
         var helms = seats.Count(p => p.Role == "Helm");
         if (drives && helms == 0)
-            c.Issues.Add(new("warn", seats.Count == 0 ? "No seat: add a seat and set it to Helm, or nobody can fly the ship" : "No seat is set to Helm: nobody can fly the ship", ""));
+        {
+            // The fix: a seat in the bridge before one elsewhere, and a passenger's before a crew post's (a captain's, gunner's or
+            // engineer's last: the player set those).
+            static int Rank(string role) => role switch { "Passenger" => 0, "Navigation" or "Sensors" or "Comms" => 1, _ => 2 };
+            var pick = seats.Where(p => RoomOf(d, p) is not null).OrderBy(p => RoomOf(d, p)!.Kind == "Bridge" ? 0 : 1).ThenBy(p => Rank(p.Role)).FirstOrDefault();
+            c.Issues.Add(pick is null ? new("warn", seats.Count == 0 ? "No seat: add a seat and set it to Helm, or nobody can fly the ship" : "No seat is set to Helm: nobody can fly the ship", "")
+                : new("warn", "No seat is set to Helm: nobody can fly the ship", $"piece:{pick.Id}", DesignFixes.Op("setPiece", ("id", pick.Id), ("role", "Helm")),
+                    RoomOf(d, pick)?.Kind == "Bridge" ? "Make the bridge seat the helm" : "Make a seat the helm"));
+        }
         else if (helms > 1)
             c.Issues.Add(new("warn", $"{helms} seats are set to Helm: the first flies the ship, the others are spare helms", ""));
     }

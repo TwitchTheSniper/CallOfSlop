@@ -11,6 +11,12 @@ public sealed class ShellPodDef
     public float Top; // the lid's top in the part's frame (the open face; the frame rises from here along +y)
     public float Depth; // how deep it is under the lid
     public bool Flush; // its body is below its socket: recessed into the surface it is welded to
+    public float Scale = 1; // "scale": a pod drawn as a bigger one at this size (a Micro pod is a Tiny one at 0.3: ShellParts.Pod); its numbers here are its own
+
+    private ShellPodDef? _drawn;
+
+    /// <summary>The pod it is drawn as, before <see cref="Scale"/> (itself at 1): ShellPodRender draws that one, scaled.</summary>
+    public ShellPodDef Drawn => Scale == 1 ? this : _drawn ??= new ShellPodDef { Class = Class, Half = Half / Scale, Top = Top / Scale, Depth = Depth / Scale, Flush = Flush };
 }
 
 /// <summary>A docked shell as a pod keeps it (its settings), read out to stand it again.</summary>
@@ -73,9 +79,10 @@ public static class ConstructShellPod
     /// <summary>A flush pod's pocket in its part's frame: the box the surface it sinks into is not drawn in (Renderer.Cuts.cs).</summary>
     public static void Pocket(ShellPodDef pd, out Vector3 centre, out Vector3 half)
     {
-        var lo = pd.Top - pd.Depth + Lining + 0.005f; // (5 mm above the lining's top)
+        var k = pd.Scale; // (a Micro pod's drawing is a Tiny one's at its scale)
+        var lo = pd.Top - pd.Depth + (Lining + 0.005f) * k; // (5 mm above the lining's top)
         var hi = pd.Top - 0.001f; // (the surface's top is at 0: its seams, studs and skins up to 3 cm proud of it go too; a part standing on the lid doesn't)
-        var h = pd.Half - Rim + 0.005f; // (5 mm under the rim, so its inner edge hides where the surface stops)
+        var h = pd.Half - (Rim - 0.005f) * k; // (5 mm under the rim, so its inner edge hides where the surface stops)
         centre = new Vector3(0, (lo + hi) * 0.5f, 0);
         half = new Vector3(h, (hi - lo) * 0.5f, h);
     }
@@ -296,15 +303,15 @@ public static class ConstructShellPod
         return -1;
     }
 
-    public static readonly string[] ClassNames = ["Tiny", "Small", "Medium", "Large", "Huge"];
-    public static readonly float[] ClassHeights = [1, 2, 5, 15, 30];
+    public static readonly string[] ClassNames = ["Micro", "Tiny", "Small", "Medium", "Large", "Huge"]; // (by name in part files: a class's index is only this build's)
+    public static readonly float[] ClassHeights = [0.3f, 1, 2, 5, 15, 30]; // (Micro: a Service Shell's, Sean 2026-11-29)
 
     /// <summary>The part files' <c>"shellPod"</c>: <c>{"class": "tiny|small|medium|large|huge", "half": m, "top": m, "depth": m, "flush": bool}</c>.</summary>
     public static void Parse(ConstructPartDef d, JsonElement root, string file)
     {
         if (ConstructParts.Opt(root, "shellPod") is not { } g)
             return;
-        ConstructParts.Known(g, ["class", "half", "top", "depth", "flush"], $"{file}, shellPod");
+        ConstructParts.Known(g, ["class", "half", "top", "depth", "flush", "scale"], $"{file}, shellPod");
         var cls = ConstructParts.Str(ConstructParts.Need(g, "class", $"{file}, shellPod"), file, "shellPod.class");
         var k = Array.FindIndex(ClassNames, n => n.Equals(cls, StringComparison.OrdinalIgnoreCase));
         if (k < 0)
@@ -316,9 +323,11 @@ public static class ConstructShellPod
             Top = ConstructParts.Num(ConstructParts.Need(g, "top", $"{file}, shellPod"), file, "shellPod.top"),
             Depth = ConstructParts.Num(ConstructParts.Need(g, "depth", $"{file}, shellPod"), file, "shellPod.depth"),
             Flush = ConstructParts.Opt(g, "flush") is { ValueKind: JsonValueKind.True },
+            Scale = ConstructParts.Opt(g, "scale") is { } sc ? ConstructParts.Num(sc, file, "shellPod.scale") : 1,
         };
-        ConstructParts.Range(pd.Half, 0.1f, 20, file, "shellPod.half");
-        ConstructParts.Range(pd.Depth, 0.1f, 20, file, "shellPod.depth");
+        ConstructParts.Range(pd.Scale, 0.1f, 1, file, "shellPod.scale");
+        ConstructParts.Range(pd.Half, 0.1f * pd.Scale, 20, file, "shellPod.half");
+        ConstructParts.Range(pd.Depth, 0.1f * pd.Scale, 20, file, "shellPod.depth");
         ConstructParts.Range(pd.Top, -20, 20, file, "shellPod.top");
         d.ShellPod = pd;
     }
@@ -431,17 +440,18 @@ public static class ConstructShellPod
         if (fwd.LengthSquared() < 1e-4f)
             fwd = Vector3.Cross(up, Vector3.UnitX);
         fwd = Vector3.Normalize(fwd - up * Vector3.Dot(fwd, up));
+        var s = pd.Scale; // (a Micro pod's frame: a Tiny one's at its scale)
         switch (mount)
         {
             case 0:
-                length = h + 0.12f;
-                return lid + up * 0.02f;
+                length = h + 0.12f * s;
+                return lid + up * (0.02f * s);
             case 2:
-                length = h + 0.12f;
-                return lid - up * (h + 0.04f);
+                length = h + 0.12f * s;
+                return lid - up * (h + 0.04f * s);
             default:
-                length = 2 * r + 0.3f;
-                return lid + n * (r + 0.15f) - up * (h * 0.5f);
+                length = 2 * r + 0.3f * s;
+                return lid + n * (r + 0.15f * s) - up * (h * 0.5f);
         }
     }
 
@@ -461,7 +471,7 @@ public static class ConstructShellPod
         var rel = mid - lid;
         var along = Vector3.Dot(rel, n);
         var side = (rel - n * along).Length();
-        return side <= pd.Half + World.PlayerRadius * k + 0.6f && along >= -pd.Depth - 0.3f && along <= length + 0.6f;
+        return side <= pd.Half + World.PlayerRadius * k + 0.6f * pd.Scale && along >= -pd.Depth - 0.3f && along <= length + 0.6f;
     }
 
     // ---- Moving a shell in and out ---------------------------------------------------------------------------------
@@ -645,7 +655,7 @@ public static class ConstructShellPod
         var frame = FrameIn(pp);
         var state = j >= 0 ? (world.PodJobs[j].Phase == Dock ? "folding a shell away" : "unfolding its shell")
             : frame >= 0 ? $"holds a {ShellFrames.Of((byte)frame).Part} (channel {ChannelIn(pp)}): wake in it from a Shell Control Chair"
-            : $"empty: takes a robot shell up to {ClassHeights[pd.Class]:0} m tall";
+            : $"empty: takes a robot shell up to {ClassHeights[pd.Class]:0.#} m tall";
         string? problem = pp.Broken ? "wrecked" : null;
         string? act = inShell && frame < 0 && j < 0 ? SandboxKeys.Do(SandboxKeys.Use, "dock (stand in its frame)") : null;
         return SandboxKeys.Line(d.Name, state, problem, act);

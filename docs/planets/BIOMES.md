@@ -59,7 +59,7 @@ ground colour blends and the plants mix. Where none holds the world's own surfac
 | --- | --- | --- | --- |
 | Ground cover | grass, heather, scree | 0.9 m | grass 22 / 38 / 60 m, heather and scree 45 / 70 / 110 m |
 | Brush | shrub (fern), bracken, reed, bush | 1.8 m | 45 to 150 m |
-| Trees and rocks | tree (oak-like), birch, pine, spruce, scotspine, boulder | 4.5 m | trees 280 / 400 / 600 m (far trees beyond), boulders 0.6 of that |
+| Trees and rocks | tree (oak-like), birch, pine, spruce, scotspine, palm, boulder | 4.5 m | trees 280 / 400 / 600 m (far trees beyond), boulders 0.6 of that |
 | Monoliths | pillar, arch, needle, tor | 40 m | 1500 / 2200 / 3000 m, and at Off as at Low |
 
 Each layer has a lattice of sample points on the six faces' grids, each jittered by its own hash. A point takes a plant from
@@ -88,6 +88,19 @@ giants gather in groves: oaks of 30 to 48 m on the glen floors (under 220 m), sp
 Rocks: the heather is drawn as sprays of woody sprigs (the old solid cushions read as rocks), half as thick; boulders are
 fewer and mostly small; the moors and fells and the meadows hold monoliths.
 
+## Tangle's jungle
+
+Karl (2026-11-29): a jungle world, Tangle (`TANGLE_BIOMES` in make_worlds.py), 22 to 31 degrees from pole to equator,
+designed with Neon (second-opinion pack 19, Karl preferred its layout). The green is broken into readable tiers rather than
+one rainforest: coastal swamp (palms, reeds) in wet ground under 30 m, lowland jungle under 340 m (emergents and gold
+flowering crowns over a closed canopy, palms, fern floor), highland jungle 300 to 720 m (umbrella-crowned giants, red
+flowering crowns), karst towers from 120 to 1000 m dense enough to be a labyrinth (pillars and needles in 600 m patches),
+cloud forest over 650 m, open savanna where it is dry (sightlines, bases) and dry scrub with scree between. No biome takes
+a temperature range: bands left the poles bare. **Palm** (a `FoliageType` of its own, 2026-11-29) is a bare stem to 0.92
+of its height with ten arching fronds. Its plant cells cost more than Caledon's (about 22 to 39 ms a tree cell on the cloud
+box, on the workers). Beyond the trees' reach (2.5 km at High) a slope is only its ground colour, and the haze is thick, so
+far mountains read grey.
+
 ## Monoliths
 
 Big standing rocks, a few to a square kilometre in rock country: `FoliageType.Pillar`, `Arch`, `Needle`, `Tor`, made of
@@ -99,12 +112,16 @@ stand whatever is dug round them. Each question asks the few monolith points rou
 
 ## Solid trunks
 
-Sean (2026-11-22): **trees are solid near constructs, and only there**; people walk through them, and underbrush and rocks
-never collide. The construct contacts ask `PlanetFlora.GatherTrunks` for the trees round each body group
-(`ConstructPhysicsContacts`, after the planet's ground): each trunk is a box standing along "up", as tall as its stem.
-Only the tree layer's points round the box are asked, through a direct-mapped cache (16,384 points, cleared when the
-ground is dug), so a vehicle in a forest costs a few lookups a tick; a group more than about 90 m across meets no trees
-(a `[flora]` line says so once). A box over a cube face's edge sees only one face's trees. Plants on dug ground: the
+Trees are **solid to everything** (Karl, 2026-11-30, for Tangle's zombies; before, Sean's 2026-11-22 rule had them solid
+to constructs only): people and zombies (the movers' gather under `QueryLayers.Trunks`), shots and sight
+(`PlanetFlora.RayTrunks`, which skips a trunk's top, under its crown, so a ray down for the ground or a spawn never lands
+on one), bodies and points inside the world (`ObbInTrunk`, so nothing spawns in a trunk) and constructs (the construct
+contacts ask `PlanetFlora.GatherTrunks` themselves, with the clearings round anchored bases). Underbrush never collides.
+Each trunk is a box standing along "up", as tall as its stem and as thick as its middle. Only the tree layer's points
+round the box are asked, through a direct-mapped cache per thread (16,384 points, cleared when the ground is dug), so a
+vehicle or a walker in a forest costs a few lookups a tick; a group more than about 90 m across meets no trees (a
+`[flora]` line says so once). Navigation leaves trunks out: zombies steer round them on fields of their own
+(docs/sandbox/WILDS.md). A box over a cube face's edge sees only one face's trees. Plants on dug ground: the
 simulation asks the dug ground itself; the drawing's workers don't read it (it changes on the main thread), and a cell's
 plants on dug ground are folded away as it uploads.
 

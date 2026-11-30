@@ -35,4 +35,8 @@ public static partial class Api
 
     [JSExport]
     public static string Catalogue() => DesignSession.Catalogue();
+
+    /// <summary>The moving runs' GLSL (DesignAnim.Glsl), so the page's shader moves them as the game's does.</summary>
+    [JSExport]
+    public static string AnimGlsl() => DesignAnim.Glsl;
 }

@@ -29,7 +29,7 @@ public sealed class PlanetFlora
     {
         FoliageType.Grass or FoliageType.Heather or FoliageType.Scree => 0,
         FoliageType.Shrub or FoliageType.Bracken or FoliageType.Reed or FoliageType.Bush => 1,
-        FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Boulder => 2,
+        FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Palm or FoliageType.Boulder => 2,
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => MonolithLayer,
         _ => -1,
     };
@@ -41,6 +41,7 @@ public sealed class PlanetFlora
     public static float StemShare(FoliageType t) => t switch
     {
         FoliageType.ScotsPine => 0.86f,
+        FoliageType.Palm => 0.92f,
         FoliageType.Spruce or FoliageType.Pine => 0.55f,
         FoliageType.Birch => 0.7f,
         _ => 0.66f,
@@ -270,27 +271,52 @@ public sealed class PlanetFlora
     public const float MaxTreeHeight = 60;
 
     // A direct-mapped cache of the tree layer's points (key, then whether a tree stands there and its plant): no
-    // allocation, a fixed size, and a miss only costs the one point. Cleared when the dug ground changes.
+    // allocation, a fixed size, and a miss only costs the one point. Cleared when the dug ground changes. One per thread
+    // (the construct contacts, the players' and zombies' movers and the shots may ask from different threads), made on a
+    // thread's first question and kept for its life; a cache made for another planet is cleared.
     private const int CacheBits = 14;
-    private readonly long[] _trunkKey = new long[1 << CacheBits];
-    private readonly Plant[] _trunkPlant = new Plant[1 << CacheBits];
-    private readonly bool[] _trunkTree = new bool[1 << CacheBits];
-    private int _trunkDug = -1;
+
+    private sealed class TrunkCache
+    {
+        public readonly long[] Key = new long[1 << CacheBits];
+        public readonly Plant[] Plant = new Plant[1 << CacheBits];
+        public readonly bool[] Tree = new bool[1 << CacheBits];
+        public int Dug = -1;
+        public PlanetFlora? Owner;
+        public readonly List<ContactShape> Scratch = new(64);
+    }
+
+    [ThreadStatic] private static TrunkCache? _cache;
     private bool _bigLogged;
+
+    private TrunkCache CacheFor()
+    {
+        var c = _cache ??= new TrunkCache();
+        if (!ReferenceEquals(c.Owner, this) || c.Dug != Planet.DugVersion)
+        {
+            Array.Clear(c.Key); // (keys are stored + 1: 0 is empty)
+            c.Owner = this;
+            c.Dug = Planet.DugVersion;
+        }
+        return c;
+    }
 
     /// <summary>The most tree-layer points one question asks (about 90 m across): a bigger box asks none, once logged.</summary>
     private const int MaxPoints = 400;
 
     /// <summary>
     /// The solid trunks of the trees whose points lie round <paramref name="min"/>..<paramref name="max"/>, as boxes standing
-    /// along "up" (<see cref="ShapeKind.Trunk"/>). Sean (2026-11-22): trees are solid only near constructs, so only the
-    /// construct contacts ask this (the simulation's thread); people walk through them. One face's points only (a box over
-    /// a cube edge misses the far face's trees), and a group more than about 90 m across meets no trees (logged once).
+    /// along "up" (<see cref="ShapeKind.Trunk"/>). Solid to everything (Karl, 2026-11-30: people, shots and zombies too, not
+    /// only constructs as before): the world's queries ask it under <see cref="QueryLayers.Trunks"/> (PhysicsWorld.cs), and
+    /// the construct contacts, whose filters leave trunks out, ask it themselves with their clearings. One face's points only
+    /// (a box over a cube edge misses the far face's trees), and a group more than about 90 m across meets no trees (logged
+    /// once). The navigation filter leaves trunks out (zombies steer round them on a field of their own: CurvedFlow.cs).
     /// </summary>
     public void GatherTrunks(Vector3 min, Vector3 max, List<ContactShape> into, PlanetClearings? clear = null)
     {
         if (!Grows(2))
             return;
+        clear ??= Clear;
         var pl = Planet;
         var mid = (min + max) * 0.5f;
         var half = (max - min).Length() * 0.5f;
@@ -300,11 +326,7 @@ public sealed class PlanetFlora
         var len = rel.Length();
         if (len < 1)
             return;
-        if (pl.DugVersion != _trunkDug)
-        {
-            Array.Clear(_trunkKey); // (keys are stored + 1: 0 is empty)
-            _trunkDug = pl.DugVersion;
-        }
+        var c = CacheFor();
         pl.Locate(rel.X / len, rel.Y / len, rel.Z / len, out var face, out var fi, out var fj);
         var s = _step[2];
         var reach = (half + 1.5) / _cell / s; // (in points; a trunk is at most about 1 m thick)
@@ -313,7 +335,7 @@ public sealed class PlanetFlora
         if ((long)(a1 - a0 + 1) * (b1 - b0 + 1) > MaxPoints)
         {
             if (!_bigLogged)
-                Console.WriteLine($"[flora] a construct group {half * 2:0} m across meets no planet trees (at most about {Math.Sqrt(MaxPoints) * Spacing[2]:0} m)");
+                Console.WriteLine($"[flora] a group {half * 2:0} m across meets no planet trees (at most about {Math.Sqrt(MaxPoints) * Spacing[2]:0} m)");
             _bigLogged = true;
             return;
         }
@@ -323,22 +345,87 @@ public sealed class PlanetFlora
         {
             var key = ((long)face << 56) | ((long)a << 28) | (uint)b;
             var slot = (int)(Foliage.Hash((uint)key ^ Foliage.Hash((uint)(key >> 28))) & ((1 << CacheBits) - 1));
-            if (_trunkKey[slot] != key + 1)
+            if (c.Key[slot] != key + 1)
             {
-                _trunkTree[slot] = At(2, face, a, b, out _trunkPlant[slot], dug: true) && Foliage.IsTree(_trunkPlant[slot].Type);
-                _trunkKey[slot] = key + 1;
+                c.Tree[slot] = At(2, face, a, b, out c.Plant[slot], dug: true) && Foliage.IsTree(c.Plant[slot].Type);
+                c.Key[slot] = key + 1;
             }
-            if (!_trunkTree[slot])
+            if (!c.Tree[slot])
                 continue;
-            var box = TrunkBox(_trunkPlant[slot]);
+            var box = TrunkBox(c.Plant[slot]);
             box.Bounds(out var lo, out var hi);
             if (hi.X < min.X || lo.X > max.X || hi.Y < min.Y || lo.Y > max.Y || hi.Z < min.Z || lo.Z > max.Z)
                 continue;
-            if (clear is { Boxes.Count: > 0 } && clear.AnyCovers(_trunkPlant[slot].Pos, _trunkPlant[slot].Up, 0.5f))
+            if (clear is { Boxes.Count: > 0 } && clear.AnyCovers(c.Plant[slot].Pos, c.Plant[slot].Up, 0.5f))
                 continue; // (cleared for an anchored base: PlanetClearings.cs)
             into.Add(ContactShape.FromObb(box, new ShapeId(ShapeKind.Trunk, (int)(key & 0x7FFFFFFF), face)));
         }
     }
+
+    /// <summary>
+    /// The clearings of the construct world last stepped on this planet (ConstructPhysics.Step): a trunk inside an anchored
+    /// base is drawn folded away, so no query meets it (people, shots, zombies, placing), not only the construct contacts.
+    /// </summary>
+    public PlanetClearings? Clear;
+
+    /// <summary>Does a box overlap any tree trunk? (A body or a point inside the world: spawn spots, World.Blocked.)</summary>
+    public bool ObbInTrunk(in Obb box)
+    {
+        if (!Grows(2))
+            return false;
+        box.Bounds(out var lo, out var hi);
+        var list = CacheFor().Scratch;
+        list.Clear();
+        GatherTrunks(lo, hi, list);
+        for (var i = 0; i < list.Count; i++)
+            if (Geometry.ObbOverlap(box, TrunkObb(list[i])))
+            {
+                list.Clear();
+                return true;
+            }
+        list.Clear();
+        return false;
+    }
+
+    /// <summary>The nearest tree trunk along a ray within <paramref name="maxDist"/>, or maxDist (shots, sight).</summary>
+    public float RayTrunks(Vector3 o, Vector3 d, float maxDist, out Vector3 normal)
+    {
+        normal = default;
+        if (!Grows(2))
+            return maxDist;
+        var best = maxDist;
+        var list = CacheFor().Scratch;
+        // In pieces of at most 24 m (a few dozen tree points each), skipping a piece that is all above the tallest tree.
+        const float Piece = 24f;
+        for (var t0 = 0f; t0 < best; t0 += Piece)
+        {
+            var t1 = MathF.Min(t0 + Piece, best);
+            var a = o + d * t0;
+            var b = o + d * t1;
+            if (Planet.RoughAltitude((a + b) * 0.5f) > (t1 - t0) * 0.5f + MaxTreeHeight)
+                continue;
+            list.Clear();
+            GatherTrunks(Vector3.Min(a, b) - new Vector3(0.1f), Vector3.Max(a, b) + new Vector3(0.1f), list);
+            for (var i = 0; i < list.Count; i++)
+            {
+                var box = TrunkObb(list[i]);
+                if (Geometry.RayObb(box, o, d, best) is { } t && t < best)
+                {
+                    var n = Geometry.ObbEntryNormal(box, o, d, t);
+                    if (Vector3.Dot(n, box.AxisY) > 0.7f)
+                        continue; // (its top, under the crown: a ray down for the ground, a spawn or a ghost, never lands on a trunk)
+                    best = t;
+                    normal = n;
+                }
+            }
+            if (best <= t1)
+                break;
+        }
+        list.Clear();
+        return best;
+    }
+
+    private static Obb TrunkObb(in ContactShape s) => s.Box;
 
     /// <summary>A tree's trunk as a box: as tall as its stem, as thick as the stem's middle.</summary>
     public static Obb TrunkBox(in Plant p)

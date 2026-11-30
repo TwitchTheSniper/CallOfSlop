@@ -572,7 +572,7 @@ public sealed partial class Ui
         var y = q1.Y + 3 * _scale;
         dl.AddText(new float2(at.X + pad, y), Sd8(new float4(0.9f, 0.93f, 0.95f, 1)), name.ToUpperInvariant());
         y += font * 1.3f;
-        ImGui.PushFont(default, font);
+        ImGui.PushFont(default, 12); // (unscaled: FontScaleMain applies the scale once; `font` is that size in pixels for the layout)
         // The role in up to three lines, broken at the last space that fits.
         var rest = role;
         for (var line = 0; line < 3 && rest.Length > 0; line++)

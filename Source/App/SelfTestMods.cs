@@ -65,7 +65,9 @@ public static partial class SelfTest
             var frost = modded.FirstOrDefault(e => e.System.Name == "Frostreach");
             var frostBase = plain.FirstOrDefault(e => e.System.Name == "Frostreach");
             var names = frost.System == null ? "" : string.Join(",", frost.System.Bodies.Select(b => b.Name));
-            Want(names == "Frostreach,Glacier,Rime,Shard,Slopolis,Cinder,Caledon,Cairn,Mille,Kiln", $"Frostreach gains Kiln and loses Crumb (bodies {names})");
+            // (the expected list comes from the unmodded file, so a new body in Systems/Frostreach.json doesn't break it)
+            var want = frostBase.System == null ? "" : string.Join(",", frostBase.System.Bodies.Select(b => b.Name).Where(n => n != "Crumb").Append("Kiln"));
+            Want(want.Length > 0 && names == want, $"Frostreach gains Kiln and loses Crumb (bodies {names}, wanted {want})");
             Want(frost.System != null && frostBase.System != null && frost.Hash != frostBase.Hash, "a patched system hashes differently");
             Want(modded.Count == plain.Count + 1 && modded[^1].System.Name == "Lantern" && modded.Take(plain.Count).Select(e => e.System.Name).SequenceEqual(plain.Select(e => e.System.Name)),
                 $"Lantern is added after the shipped systems, which keep their order ({string.Join(",", modded.Select(e => e.System.Name))})");

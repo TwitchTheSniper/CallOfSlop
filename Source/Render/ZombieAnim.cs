@@ -957,6 +957,37 @@ public static class ZombieAnim
         return n;
     }
 
+    /// <summary>
+    /// Stands a pose built upright (world +Y) onto a planet's ground: every bone times <paramref name="m"/>
+    /// (<see cref="GravityFrames.StandAt"/> at the feet), every joint point through it.
+    /// </summary>
+    public static void Stand(ref ZombiePose p, in Matrix4x4 m)
+    {
+        p.Root *= m;
+        p.Upper *= m;
+        p.Head *= m;
+        p.ArmUpR *= m;
+        p.ArmUpL *= m;
+        p.ArmLoR *= m;
+        p.ArmLoL *= m;
+        p.LegUpR *= m;
+        p.LegUpL *= m;
+        p.LegLoR *= m;
+        p.LegLoL *= m;
+        p.ShoulderR = Vector3.Transform(p.ShoulderR, m);
+        p.ShoulderL = Vector3.Transform(p.ShoulderL, m);
+        p.ElbowR = Vector3.Transform(p.ElbowR, m);
+        p.ElbowL = Vector3.Transform(p.ElbowL, m);
+        p.HandR = Vector3.Transform(p.HandR, m);
+        p.HandL = Vector3.Transform(p.HandL, m);
+        p.HipR = Vector3.Transform(p.HipR, m);
+        p.HipL = Vector3.Transform(p.HipL, m);
+        p.KneeR = Vector3.Transform(p.KneeR, m);
+        p.KneeL = Vector3.Transform(p.KneeL, m);
+        p.FootR = Vector3.Transform(p.FootR, m);
+        p.FootL = Vector3.Transform(p.FootL, m);
+    }
+
     public static void Shift(ref ZombiePose p, Vector3 d)
     {
         static void M(ref Matrix4x4 m, Vector3 d)

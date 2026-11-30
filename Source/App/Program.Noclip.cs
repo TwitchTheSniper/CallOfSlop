@@ -76,18 +76,22 @@ public static partial class Program
 
     private static void DrawNoclipHud()
     {
-        if (_game is not { SandboxOn: true, Local: { Alive: true, Sim.Noclip: true } } || _wsNoHands || Ui.CommandOpen || SpectateOn) // (the window tool's --no-hands: a scene picture shows no flying note)
+        if (_game is not { SandboxOn: true, Local: { Alive: true, Sim.Noclip: true } } || _wsNoHands || Ui.CommandOpen || SpectateOn || MenusOpen) // (a menu or panel open: it would sit on it) // (the window tool's --no-hands: a scene picture shows no flying note)
             return;
         var size = ImGui.GetIO().DisplaySize;
         var fast = _down[(int)GameAction.Sprint];
         var text = fast ? "NOCLIP - FAST"u8 : "NOCLIP"u8;
         var s = Ui.Scale;
-        var draw = ImGui.GetForegroundDrawList();
-        draw.AddText(new float2(size.X * 0.5f - (fast ? 62 : 30) * s, 64 * s), ImGui.GetColorU32(NoclipColour), text);
-        if (_settings.Bind(GameAction.NoclipBoard) != Keybinds.Unbound)
-        {
-            var hint = NoclipBoardHint();
-            draw.AddText(new float2(size.X * 0.5f - hint.Length * 3.5f * s, 82 * s), ImGui.GetColorU32(NoclipColour with { W = 0.7f }), hint);
-        }
+        var draw = ImGui.GetBackgroundDrawList(); // (under any window, over the glass plate drawn first)
+        var w = ImGui.CalcTextSize(text).X;
+        var hinted = _settings.Bind(GameAction.NoclipBoard) != Keybinds.Unbound;
+        var hint = hinted ? NoclipBoardHint() : "";
+        if (hinted)
+            w = MathF.Max(w, ImGui.CalcTextSize(hint).X);
+        w = MathF.Max(w + 20 * s, Ui.HudStripWidth * s); // (as wide as the hint plate under it: the two read as one strip)
+        Ui.GlassPlate(new float2(size.X * 0.5f - w * 0.5f, 58 * s), new float2(size.X * 0.5f + w * 0.5f, 104 * s), s);
+        draw.AddText(new float2(size.X * 0.5f - ImGui.CalcTextSize(text).X * 0.5f, 64 * s), ImGui.GetColorU32(NoclipColour), text);
+        if (hinted)
+            draw.AddText(new float2(size.X * 0.5f - ImGui.CalcTextSize(hint).X * 0.5f, 82 * s), ImGui.GetColorU32(Ui.ThDim), hint);
     }
 }

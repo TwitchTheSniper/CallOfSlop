@@ -39,6 +39,17 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
 - `DesignScene`: the checks and the page's scene. Rooms must sit 6 cm inside the skin (MustFit's margin) and apart; rooms
   that share 0.9 m of wall get a door (with the Interior panel's door placement on Manual, only the doors the player places); each socket must be within its reach of a room of the kind it needs (a cargo hatch a
   Hold, a boarding hatch a room on the lowest deck over it); every room must be reachable from a way aboard.
+- `DesignFixes` (Karl, 2026-11-29): automatic fixes in the Checks list, page and game alike. A check with one safe answer carries
+  it as an editor command and a button label (`Issue.Fix`, `FixLabel`; the page gets only the label as `fix`); the button sends
+  `{op:"fix", text, what, n}` and Fix all `{op:"fixAll"}`, each one undo step. A fix is kept only if one fewer of its own problem
+  is left, no problem is new or more often, and no room lost a way to a neighbour (`DesignFixes.Holds`), else it is taken back with
+  the reason. A fix that adds to the ship (an airlock room, a connector link past a socket's reach) is `Issue.Alone` (`fixOne` on
+  the page): its own button only, never Fix all. Fix all stops after 32 fixes or 1.5 s (`MaxAll`, `MaxAllMs`). Fixed now: tow points
+  centred, a helm picked (the bridge seat first), sockets and service sockets linked to the room a connector reaches, links to a
+  gone room or bay re-linked to the nearest, docking arms linked to the nearest bay, a bay door fitted to its bay, a door slid
+  off a riser's well, an airlock room behind a socket with none (`autoRoom`), a door or window with no wall to sit in removed,
+  and a room through the skin brought in (`fitRoom`, `DesignScene.FitRoom` as a deck move fits its rooms, at most
+  `MaxRoomMove` 2 m of wall travel). The helm fix picks a bridge seat, a passenger's before a crew post's. The rest need the player's eye and carry no fix. No fix restyles the ship or fills the hull.
 - `DesignEditor`: every edit as a JSON command with undo (a drag's commands after its first merge into one step).
 - `DesignHandles` (Karl, 2026-11-28): a picked room's handles in the Interior tab, a block on each wall and its top (size it along
   that axis, the far side kept) and two arrows on its top (move it across or along). Where they sit (`ForRoom`, the page's
@@ -200,6 +211,15 @@ is in `DesignParts.cs` (the bill of materials):
   its description. They share the seat's socket and placing (`DesignSeats.PlaceOf`): a free-standing one stands on its room's
   floor at the point nearest the drop, a wall one backs onto the nearest wall, facing in. In the game each is solid structure
   for now (no function yet), but the Life support unit, Oxygen tanks and Suit locker, which are the game's parts (2026-11-29).
+- **Hydroponics and moving runs** (Karl, 2026-11-29: "animated hydroponics setups", a long-haul ship's oxygen garden as the mood):
+  the Inside gallery's Hydroponics group (`DesignFurnishings.Hydroponics.cs`) holds an NFT rack, an aeroponic tower, a tomato bench,
+  an algae bioreactor, a propagation rack and the nutrient station, and a Hydroponics room kind. What moves in them is a moving run
+  (`DesignMesh.Animated`, `Anims`): leaves sway, water ripples, bubbles climb the algae tubes (four phases, so neighbours differ) and
+  drops run down feed lines. A run is still geometry, moved by a vertex shader from one GLSL, `DesignAnim.Glsl`, in all three
+  renderers: the page (its `anim` meshes, a three.js material patched by `animMaterial`, the GLSL from `Api.AnimGlsl`), the in-game
+  designer (`ShipDesignerRenderer`'s `uAnim`) and the game's design shader (a vertex's alpha `DesignParts.AnimAlpha` + kind x 2 + 1
+  on a stacked design, moved alike in the depth pass, which tests equal). It works on the vertex's place in the design's frame, so the
+  same piece moves the same everywhere; shadows and the light bake see it still. In game the plants make oxygen (EVA.md "Gardens").
 - **Pressurised rooms** (2026-11-29): each room, room group and passage holds its own air in game; every doorway gets a sliding
   door there, gangway and ladder sockets get one too, and windows shatter. [PRESSURE.md](PRESSURE.md); check a design with
   `--design-check NAME --air`. The checks warn when one is taller than its room or won't fit its floor. The Pieces palette is a
@@ -228,6 +248,17 @@ is in `DesignParts.cs` (the bill of materials):
   ground's air does much of the stop there, so it also prints the vacuum figures).
 - `--design-check [NAME]` prints the flight line and flies a sortie from the helm on the proving ground (lift, hover, ahead,
   stop, turn, hold, land), judging each leg and the world step's time (`--no-fly` skips it).
+- `--design-check FILE --lift-ride [--rider "Buggy,part:Crate Stack"] [--lift-trace]` lets each lift platform down (F), sets each
+  rider (a shipped blueprint, or `part:NAME` for one loose part) in the middle of its deck and rides it up, down and up again: it
+  passes when the rider ends where it stood on the deck, level, with the lift at its stop (a rider bigger than the deck is left out).
+  `--lift-trace` logs the ride four times a second, with what pushes on the rider and what each wheel stands on. Karl's rover
+  (2026-11-29) clipped near the top for three reasons, each fixed in the physics, not in the lift: a wheel standing on a ship read
+  every part's solid box, and a design element's is its whole bounds, so inside the hull's outline the wheels lost the deck and the
+  vehicle fell onto its frame (`DeckRay` now skips boxes a part's hulls stand for and meets the hulls); a lift's ram, an element
+  with no collider, still collided with other bodies as its 1 cm mass box in the middle of the well (`ConstructPartDef.MassOnly`:
+  no other body, wheel or foot meets it); and a parked vehicle crept sideways on a moving deck (the wheels' hold now holds still
+  against a deck moving straight). A crate on the lowered deck was also thrown off as the lift set off: a joint's push on a body
+  asleep that tick is no longer carried into the next tick's warm start.
 
 ## Walking inside a design (step 4)
 

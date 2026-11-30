@@ -678,7 +678,8 @@
         -0.488,
         0.53
       ],
-      "hidden": true
+      "hidden": true,
+      "middle": true
     }
   ],
   "sockets": [

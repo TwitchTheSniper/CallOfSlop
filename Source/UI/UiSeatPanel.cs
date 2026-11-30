@@ -21,7 +21,7 @@ public sealed partial class Ui
         if (PauseOpen || MenuOpen || CommandOpen || game.SeatControls() is not { } sp)
             return;
         game.SeatPanelShown = true;
-        var dl = ImGui.GetForegroundDrawList();
+        var dl = ImGui.GetBackgroundDrawList(); // (under every window: an open panel covers the HUD, not the other way round)
         var s = _scale;
         const float headH = 19f, rowH = 17f;
         var h = 48f;

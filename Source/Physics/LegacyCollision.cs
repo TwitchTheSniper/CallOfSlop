@@ -116,7 +116,7 @@ public static class LegacyCollision
             return;
 
         if (s.Grounded && (b & Buttons.Jump) != 0 && s.Stance == Stance.Stand)
-            s.Velocity.Y = World.JumpSpeed * (s.MovePerk == PerkId.Parkour ? Perks.ParkourJump : 1f);
+            s.Velocity.Y = World.JumpSpeed * ShellFrames.JumpOf(s.Frame) * (s.MovePerk == PerkId.Parkour ? Perks.ParkourJump : 1f);
 
         s.Position = Move(s.Position, ref s.Velocity, ref s.Grounded, World.TickDt, World.HeightOf(s.Stance));
         if (movers)

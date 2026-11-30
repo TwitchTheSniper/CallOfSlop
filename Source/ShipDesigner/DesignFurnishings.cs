@@ -9,7 +9,7 @@ namespace CallOfSlop.ShipDesigner;
 /// a solid design element (DesignParts.Pieces.cs makes every piece with a mesh one); what they do there comes later.
 /// Frame: X across, Y up off the floor, Z the way it faces (a wall one's back is at -<see cref="Fur.Hz"/>, against the wall).
 /// </summary>
-public static class DesignFurnishings
+public static partial class DesignFurnishings
 {
     private const string A = PieceKinds.Armour, G = PieceKinds.Gun, P = PieceKinds.Pale, Am = PieceKinds.Amber, Gl = PieceKinds.Glow, Bk = PieceKinds.Black, Bl = PieceKinds.Blue;
     private const string Red = "#c0392b", Green = "#4f9a5a", White = "#dfe5e8", Steel = "#6c737b", Olive = "#5d6448", Wood = "#7a5a3a", Cloth = "#3f4c5a", Water = "#3a7fb0";
@@ -36,7 +36,7 @@ public static class DesignFurnishings
     }
 
     /// <summary>The gallery's inside groups, in the order they are shown.</summary>
-    public static readonly string[] Groups = ["Crew", "Command", "Power", "Life support", "Tanks", "Cargo", "Storage", "Galley", "Hygiene", "Medical", "Workshop", "Armoury", "Drive room"];
+    public static readonly string[] Groups = ["Crew", "Command", "Power", "Life support", "Tanks", "Cargo", "Storage", "Galley", "Hygiene", "Medical", "Workshop", "Armoury", "Drive room", GardenGroup];
 
     public static readonly Fur[] All =
     [
@@ -110,6 +110,8 @@ public static class DesignFurnishings
         new("Ammo crates", "Armoury", 0.7, 0.45, 1.0, false, "Ammunition boxes stacked on a pallet.", AmmoCrates),
         // ---- Drive room
         new("Jump drive", "Drive room", 1.8, 1.8, 3.2, false, "A jump drive (after the Jump Drive): field rings round a lit core on a heavy base.", JumpDrive),
+        // ---- Hydroponics (Karl, 2026-11-29: DesignFurnishings.Hydroponics.cs)
+        .. Gardens,
     ];
 
     /// <summary>The interior kinds as piece kinds, appended to <see cref="PieceKinds.All"/> (the seat's socket: they stand in a room).</summary>

@@ -188,7 +188,7 @@ public sealed class SweptMover : IMover
         var jumped = false;
         if (s.Grounded && (b & Buttons.Jump) != 0 && s.Stance == Stance.Stand)
         {
-            s.Velocity = vFlat + up * (World.JumpSpeed * (s.MovePerk == PerkId.Parkour ? Perks.ParkourJump : 1f));
+            s.Velocity = vFlat + up * (World.JumpSpeed * ShellFrames.JumpOf(s.Frame) * (s.MovePerk == PerkId.Parkour ? Perks.ParkourJump : 1f));
             s.Grounded = false;
             jumped = true;
         }
