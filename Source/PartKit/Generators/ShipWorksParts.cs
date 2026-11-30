@@ -81,7 +81,7 @@ public sealed class ShipWorksParts : IPartGenerator
     // Laser Generator S/M/L: kW of beam it serves (a little over its emitter's), width, height, depth (to its ring's trunk), mass, health.
     private static readonly double[] GenKw = [500, 1800, 6000], GenW = [0.5, 0.8, 1.1], GenH = [0.5, 0.8, 1.2], GenD = [0.6, 0.9, 1.3], GenMass = [400, 1100, 2800], GenHealth = [1500, 3000, 5500];
 
-    private const string Lens = "#ff4030", Coil = "#3a6fa8", CapCell = "#2c5a8a", CapGlow = "#40c8ff"; // (a beam's lens; a generator's coils; a capacitor's cells and its charge lamp)
+    private const string Lens = "#ff4030", Coil = "#3a6fa8"; // (a beam's lens; a laser's feed plate)
 
     private static double[] P(double x, double y, double z) => [x, y, z];
 
@@ -537,33 +537,97 @@ public sealed class ShipWorksParts : IPartGenerator
         return p.Stats(220, 3000, 20);
     }
 
-    /// <summary>An Autoloader: a rammer on a frame, a shell tray and its hoist, bolted to a Turret Ring's trunk (its front face).</summary>
+    /// <summary>
+    /// An Autoloader, bolted by its front (+z) to a Turret Ring's trunk (weapon looks step 5, Neon's styling): a bolted mounting plate on
+    /// the trunk, a roll cage of corner posts and rails on its bed, an enclosed gearbox at the back with a hatch and its ready pip, and
+    /// one machined rammer per gun it serves (1, 2 side by side, 2 x 2) pushing a brass shell along its tray to the trunk, a hazard-striped
+    /// entry lip, and a copper ram braced at both ends. The near side is panelled, the far side an open service bay.
+    /// </summary>
     private static Part Loader(int s)
     {
         var (w, h, d) = (LoaderW[s], LoaderH[s], LoaderD[s]);
         var n = (int)LoaderServes[s];
         var p = new Part($"Autoloader {SizeName[s]}", Small, Section, Desc($"A turret's autoloader: bolt it to a Turret Ring's trunk. It serves {(n == 1 ? "1 gun" : $"{n} guns")} on the ring while the ring is fed: a gun of six rounds or fewer reloads in well under half its time, a belt-fed one doesn't stop between loads."),
             role: "frame", tool: "welder", material: "steel", color: Steel, group: Group);
-        var y0 = -h / 2;
-        Solid(p, -w / 2, y0, -d, w / 2, y0 + 0.08, -0.02, Bed, "dirty steel"); // (its base frame)
-        foreach (var x in new[] { -w / 2 + 0.04, w / 2 - 0.04 })
-            Look(p, x - 0.035, y0 + 0.083, -d + 0.04, x + 0.035, h / 2 - 0.003, -d + 0.11, Dark, "dirty steel"); // (the frame's posts at the back...)
-        Look(p, -w / 2 + 0.004, h / 2 - 0.07, -d + 0.04, w / 2 - 0.004, h / 2 - 0.003, -0.06, Dark, "dirty steel"); // (...and the rail over it)
-        var tr = Math.Min(w, h) * 0.18;
-        Cyl(p, 0, y0 + h * 0.42, tr, -d + 0.12, -0.05, Hazard, "worn paint", segments: 12); // (the rammer)
-        Cyl(p, 0, y0 + h * 0.42, tr * 0.45, -0.05, -0.003, Trim, "steel", segments: 10); // (its head)
-        Look(p, -w * 0.32, y0 + 0.083, -d * 0.75, w * 0.32, y0 + h * 0.25, -d * 0.2, Trim, "painted plating"); // (the shell tray)
-        Cyl(p, w * 0.3, y0 + h * 0.75, tr * 0.5, -d + 0.12, -d * 0.3, Copper, "copper", segments: 8); // (a hydraulic ram)
-        Look(p, -w / 2 + 0.06, y0 + h * 0.6, -d * 0.3, -w / 2 + 0.09, y0 + h * 0.8, -d * 0.1, Gauge, "", glow: true); // (its ready lamp)
-        Look(p, -w * 0.4, y0 + 0.078, -d * 0.18, w * 0.4, y0 + 0.086, -0.03, Hazard, "hazard paint"); // (a hazard band on the frame's front edge: this face feeds the ring)
-        Hidden(p, -w / 2, y0 + 0.08, -d, w / 2, h / 2, -0.02);
+        var (y0, y1) = (-h / 2, h / 2);
+        var bed = y0 + 0.08;
+        Solid(p, -w / 2, y0, -d, w / 2, bed, -0.02, WeaponLook.Frame, "dirty steel"); // (its bed)
+        // The mounting plate on the trunk, bolted along its top and over the bed.
+        WeaponLook.Add(p, P(-w / 2 + 0.004, y0 + 0.004, -0.05), P(w / 2 - 0.004, y1 - 0.004, -0.022), WeaponLook.Frame, "dirty steel");
+        foreach (var by in new[] { y1 - 0.035, bed + 0.045 })
+            WeaponLook.BoltRow(p, P(-w / 2 + 0.045, by, -0.05), P(w / 2 - 0.045, by, -0.05), 2, -1, pitch: 0.22);
+        // The cage: four corner posts sunk in the bed, a rail along each side, a cross bar over each end.
+        var (px, zBack, zFront) = (w / 2 - 0.035, -d + 0.035, -0.105);
+        foreach (var sx in new[] { -1, 1 })
+            foreach (var z in new[] { zBack, zFront })
+                WeaponLook.Add(p, P(sx * px - 0.025, bed - 0.02, z - 0.025), P(sx * px + 0.025, y1 - 0.003, z + 0.025), WeaponLook.Frame, "dirty steel");
+        foreach (var sx in new[] { -1, 1 })
+            WeaponLook.Add(p, P(sx * px - 0.021, y1 - 0.06, zBack), P(sx * px + 0.021, y1 - 0.006, zFront), WeaponLook.Frame, "dirty steel");
+        foreach (var z in new[] { zBack, zFront })
+            WeaponLook.Add(p, P(-px, y1 - 0.07, z - 0.022), P(px, y1 - 0.01, z + 0.022), WeaponLook.Frame, "dirty steel");
+        // The gearbox at the back, enclosed, its hatch and pip on the back face.
+        var g0 = -d + 0.065;
+        var g1 = g0 + Math.Max(0.1, d * 0.18);
+        var gTop = bed + (h - 0.08) * 0.8;
+        var gx = w / 2 - 0.065;
+        WeaponLook.Add(p, P(-gx, bed - 0.004, g0), P(gx, gTop, g1), WeaponLook.Frame, "dirty steel", shape: Kw(("shape", "bevel"), ("radius", 0.015)));
+        var hx = w / 2 - 0.1;
+        WeaponLook.Add(p, P(-hx, bed + 0.03, g0 - 0.012), P(hx, gTop - 0.03, g0 + 0.004), WeaponLook.ArmourTrim, "worn paint", paintable: true); // (its hatch)
+        WeaponLook.StatusPip(p, P(hx - 0.045, gTop - 0.075, g0 - 0.012), 2, -1, WeaponLook.PipReady, 0.026);
+        // The rammers: one per gun served, each a gunmetal housing out of the gearbox, a brass collar, a machined rod and head, and a
+        // brass shell on a dark tray with brass lips, the tray on a pedestal (the top row of four on a cross beam between mid posts).
+        var tFront = -0.135; // (the trays' front: the shells go through the plate's slot from here)
+        var span = tFront - g1;
+        var rr = Math.Min(w, h) * (n == 1 ? 0.08 : n == 2 ? 0.07 : 0.06);
+        var yc = bed + (h - 0.08) * 0.42;
+        (double X, double Y, bool Upper)[] rams = n switch
+        {
+            1 => [(0.0, yc, false)],
+            2 => [(-w * 0.22, yc, false), (w * 0.22, yc, false)],
+            _ => [(-w * 0.2, yc - h * 0.17, false), (w * 0.2, yc - h * 0.17, false), (-w * 0.2, yc + h * 0.17, true), (w * 0.2, yc + h * 0.17, true)],
+        };
+        var trayMid = g1 + span * 0.67;
+        foreach (var (x, y, upper) in rams)
+        {
+            var c = P(x, y, 0);
+            WeaponLook.Cyl(p, 2, c, rr * 1.4, g1 - 0.01, g1 + span * 0.25, WeaponLook.Gunmetal, "steel", segments: 12); // (the housing)
+            WeaponLook.Cyl(p, 2, c, rr * 1.4 + 0.006, g1 + span * 0.25 - 0.02, g1 + span * 0.25 + 0.012, WeaponLook.Bronze, "brass", segments: 12); // (its collar)
+            WeaponLook.Cyl(p, 2, c, rr * 0.6, g1 + span * 0.25, g1 + span * 0.35, WeaponLook.Machined, "steel", segments: 10); // (the rod)
+            WeaponLook.Cyl(p, 2, c, rr * 1.1, g1 + span * 0.35, g1 + span * 0.35 + 0.03, WeaponLook.Machined, "steel", segments: 12); // (its head)
+            WeaponLook.Cyl(p, 2, c, rr, g1 + span * 0.35 + 0.04, tFront - 0.058, WeaponLook.Bronze, "brass", segments: 12); // (a shell...)
+            WeaponLook.Cyl(p, 2, c, rr * 0.9, tFront - 0.062, tFront - 0.012, WeaponLook.Ordnance, "worn paint", taper: 0.45, segments: 12); // (...its nose)
+            var tray0 = g1 + span * 0.35;
+            WeaponLook.Add(p, P(x - rr * 1.5, y - rr * 1.6, tray0), P(x + rr * 1.5, y - rr - 0.004, tFront), WeaponLook.Frame, "dirty steel"); // (the tray)
+            foreach (var sx in new[] { -1, 1 })
+                WeaponLook.Add(p, P(x + sx * rr * 1.1, y - rr - 0.006, tray0 + 0.003), P(x + sx * (rr * 1.5 + 0.004), y - rr * 0.5, tFront - 0.003), WeaponLook.Bronze, "brass"); // (its lips)
+            if (!upper)
+                WeaponLook.Add(p, P(x - rr * 1.2, bed - 0.01, trayMid - 0.03), P(x + rr * 1.2, y - rr * 1.6 + 0.004, trayMid + 0.03), WeaponLook.Frame, "dirty steel"); // (its pedestal)
+        }
+        if (n == 4)
+        {
+            var beamTop = yc + h * 0.17 - rr * 1.6 + 0.004;
+            foreach (var sx in new[] { -1, 1 })
+                WeaponLook.Add(p, P(sx * px - 0.025, bed - 0.02, trayMid - 0.025), P(sx * px + 0.025, beamTop + 0.01, trayMid + 0.025), WeaponLook.Frame, "dirty steel"); // (a mid post, up to the beam)
+            WeaponLook.Add(p, P(-px, beamTop - 0.034, trayMid - 0.02), P(px, beamTop, trayMid + 0.02), WeaponLook.Frame, "dirty steel"); // (the cross beam under the top trays)
+        }
+        // The entry lip, striped, between the trays' front and the plate.
+        WeaponLook.HazardStripes(p, P(-w / 2 + 0.07, bed - 0.003, -0.078), P(w / 2 - 0.07, bed + 0.013, -0.056), 0, 0.07);
+        // The hydraulic ram on the open side, braced into the gearbox and a yoke under the front cross bar.
+        var rc = Math.Max(0.02, w * 0.04);
+        var (rx, ry) = (w / 2 - 0.11, Math.Min(y1 - 0.11, gTop - rc - 0.01)); // (its back end sunk in the gearbox's top)
+        WeaponLook.Cyl(p, 2, P(rx, ry, 0), rc, g1 - 0.01, zFront - 0.05, WeaponLook.Copper, "copper", segments: 10);
+        WeaponLook.Cyl(p, 2, P(rx, ry, 0), rc * 0.55, zFront - 0.052, zFront - 0.01, WeaponLook.Machined, "steel", segments: 8);
+        WeaponLook.Add(p, P(rx - 0.03, ry - 0.03, zFront - 0.015), P(rx + 0.03, y1 - 0.068, zFront + 0.015), WeaponLook.Frame, "dirty steel"); // (the yoke)
+        // The near side's panel between the posts (the far side is the open service bay).
+        WeaponLook.Add(p, P(-w / 2 + 0.004, bed + 0.004, zBack), P(-w / 2 + 0.02, y1 - 0.075, zFront), WeaponLook.Armour, "painted plating", paintable: true);
+        Hidden(p, -w / 2, bed, -d, w / 2, y1, -0.02);
         Hidden(p, -0.2, -0.2, -0.02, 0.2, 0.2, 0); // (the face that meets the trunk)
         p.Sock("front", P(0, 0, 0), "+z");
         p.Sock("back", P(0, 0, -d), "-z");
         p.Sock("+x", P(w / 2, 0, Math.Round(-d / 2, 2)), "+x");
         p.Sock("-x", P(-w / 2, 0, Math.Round(-d / 2, 2)), "-x");
         p.Sock("deck", P(0, -h / 2, Math.Round(-d / 2, 2)), "-y");
-        p.Set(("onBreak", "disable"), ("worksPiece", Kw(("kind", "loader"), ("serves", LoaderServes[s]))));
+        p.Set(("onBreak", "disable"), ("worksPiece", Kw(("kind", "loader"), ("serves", LoaderServes[s]))), ("collider", "boxes"));
         return p.Stats(LoaderMass[s], LoaderHealth[s], 20);
     }
 
@@ -608,6 +672,9 @@ public sealed class ShipWorksParts : IPartGenerator
     /// <summary>
     /// A Capacitor Bank: a cabinet of cells standing on a deck. The ship's circuit refills it at its rate; railguns and lasers fire from
     /// the banks only (Karl, 2026-11-17), never from batteries. Broken, it loses its share of the charge. Origin: the middle of its foot.
+    /// The look (weapon looks step 5, Neon's styling): the grid of blue cells with steel caps and the copper bus bar on its front, ribs
+    /// and louvred vents on its sides and back, bevelled corner bumpers, a terminal box on -x at its Power in, striped corner blocks on
+    /// the plinth and a framed charge pip.
     /// </summary>
     private static Part Capacitor(int s)
     {
@@ -615,9 +682,11 @@ public sealed class ShipWorksParts : IPartGenerator
         var p = new Part($"Capacitor Bank {SizeName[s]}", Small, Section, Desc($"Holds {CapKj[s] / 1000:0.#} MJ for the ship's energy guns, refilled from the circuit at {CapKw[s]:0} kW: railguns and lasers fire from capacitors only, never from batteries. Link it to the ship's circuit. Broken, it loses its charge."),
             role: "frame", tool: "welder", material: "steel", color: Dark, group: Group);
         var (hw, hd) = (w / 2, d / 2);
-        Solid(p, -hw, 0, -hd, hw, 0.08, hd, Bed, "dirty steel"); // (its plinth)
-        Solid(p, -hw + 0.03, 0.083, -hd + 0.03, hw - 0.03, h - 0.06, hd - 0.03, Dark, "painted plating"); // (the cabinet)
-        Look(p, -hw + 0.01, h - 0.057, -hd + 0.01, hw - 0.01, h - 0.003, hd - 0.01, Trim, "steel"); // (its lid)
+        var (cw, cd) = (hw - 0.03, hd - 0.03); // (the cabinet's half sides)
+        var (cy0, cy1) = (0.083, h - 0.06); // (its foot and top)
+        Solid(p, -hw, 0, -hd, hw, 0.08, hd, WeaponLook.Frame, "dirty steel"); // (its plinth)
+        Solid(p, -cw, cy0, -cd, cw, cy1, cd, WeaponLook.ArmourTrim, "worn paint"); // (the cabinet)
+        WeaponLook.Add(p, P(-hw + 0.01, h - 0.057, -hd + 0.01), P(hw - 0.01, h - 0.003, hd - 0.01), WeaponLook.Machined, "steel", shape: Kw(("shape", "bevel"), ("radius", 0.012))); // (its lid)
         // The cells: a grid of cylinders standing out of its front, each with a cap.
         var cols = s + 2;
         var rows = s + 3;
@@ -628,22 +697,47 @@ public sealed class ShipWorksParts : IPartGenerator
             for (var j = 0; j < rows; j++)
             {
                 var (x, y) = (-hw + 0.08 + pitchX * (i + 0.5), 0.14 + pitchY * (j + 0.5));
-                Cyl(p, x, y, r, hd - 0.05, hd + 0.05, CapCell, "painted plating", segments: 12);
-                Cyl(p, x, y, r * 0.55, hd + 0.045, hd + 0.065, Trim, "steel", segments: 10);
+                WeaponLook.Cyl(p, 2, P(x, y, 0), r, hd - 0.05, hd + 0.05, WeaponLook.Energy, "painted steel", segments: 12);
+                WeaponLook.Cyl(p, 2, P(x, y, 0), r * 0.55, hd + 0.045, hd + 0.065, WeaponLook.Machined, "steel", segments: 10);
             }
-        Look(p, -hw + 0.05, h - 0.2, hd - 0.026, hw - 0.05, h - 0.12, hd + 0.02, Copper, "copper"); // (the bus bar over the cells)
-        Look(p, -hw + 0.05, 0.085, hd - 0.026, hw - 0.05, 0.12, hd + 0.015, Hazard, "hazard paint"); // (a hazard band at its foot)
-        Look(p, hw - 0.12, h - 0.11, hd - 0.026, hw - 0.06, h - 0.08, hd + 0.025, CapGlow, "", glow: true); // (its charge lamp)
+        WeaponLook.Add(p, P(-hw + 0.07, h - 0.2, hd - 0.026), P(hw - 0.07, h - 0.12, hd + 0.02), WeaponLook.Copper, "copper"); // (the bus bar over the cells)
+        WeaponLook.StatusPip(p, P(hw - 0.1, h - 0.088, cd), 2, 1, WeaponLook.PipCharge, 0.03); // (its charge pip)
         foreach (var x in new[] { -hw * 0.5, hw * 0.5 })
-            Up(p, x, 0, 0.05, h - 0.01, h + 0.08, Copper, "copper", segments: 10); // (its terminals)
+            WeaponLook.Cyl(p, 1, P(x, 0, 0), 0.05, h - 0.01, h + 0.08, WeaponLook.Copper, "copper", segments: 10); // (its terminals)
+        // The corner bumpers up the cabinet's four upright edges.
+        foreach (var sx in new[] { -1, 1 })
+            foreach (var sz in new[] { -1, 1 })
+                WeaponLook.Add(p, P(sx * (cw - 0.03), cy0 + 0.02, sz * (cd - 0.03)), P(sx * (cw + 0.012), cy1 - 0.02, sz * (cd + 0.012)), WeaponLook.Frame, "dirty steel", shape: Kw(("shape", "bevel"), ("radius", 0.01)));
+        // Ribs (sunk 5 mm in the wall, 15 mm short of the plinth and lid) and louvred vents on the sides and back.
+        var (ry0, ry1) = (cy0 + 0.015, cy1 - 0.015);
+        foreach (var sx in new[] { -1, 1 })
+            foreach (var z in new[] { -cd * 0.45, cd * 0.45 })
+                WeaponLook.Add(p, P(sx * (cw - 0.005), ry0, z - 0.012), P(sx * (cw + 0.02), ry1, z + 0.012), WeaponLook.Frame, "dirty steel");
+        foreach (var x in new[] { -cw * 0.45, cw * 0.45 })
+            WeaponLook.Add(p, P(x - 0.012, ry0, -cd - 0.02), P(x + 0.012, ry1, -cd + 0.005), WeaponLook.Frame, "dirty steel");
+        var vz = cd * 0.45 - 0.04; // (a vent's half width between a side's ribs)
+        var vTop = cy1 - 0.08;
+        WeaponLook.LouverBank(p, P(cw, (cy0 + 0.1 + vTop) / 2, 0), 0, 1, vTop - cy0 - 0.1, 2 * vz, depth: 0.03, slats: 4 + s);
+        var tY = Math.Round(h * 0.3, 2); // (the terminal box at the Power in port)
+        var vLow = tY + 0.15;
+        WeaponLook.LouverBank(p, P(-cw, (vLow + vTop) / 2, 0), 0, -1, vTop - vLow, 2 * vz, depth: 0.03, slats: 3 + s);
+        WeaponLook.LouverBank(p, P(0, (cy0 + 0.1 + vTop) / 2, -cd), 2, -1, cw * 0.9 - 0.08, vTop - cy0 - 0.1, depth: 0.03, slats: 4 + s);
+        WeaponLook.Add(p, P(-cw - 0.016, tY - 0.08, -0.1), P(-cw + 0.004, tY + 0.08, 0.1), WeaponLook.Frame, "dirty steel", shape: Kw(("shape", "bevel"), ("radius", 0.01))); // (the terminal box)
+        WeaponLook.Cyl(p, 0, P(0, tY, 0), 0.03, -cw - 0.012, -cw - 0.028, WeaponLook.Copper, "copper", segments: 10, sign: -1); // (its lug)
+        // Striped corner blocks on the plinth's front.
+        foreach (var sx in new[] { -1, 1 })
+        {
+            var (xa, xb) = (sx * (hw - 0.012), sx * (hw - 0.012 - Math.Min(0.24, w * 0.2)));
+            WeaponLook.HazardStripes(p, P(Math.Min(xa, xb), 0.012, hd - 0.004), P(Math.Max(xa, xb), 0.068, hd + 0.014), 0, 0.045);
+        }
         Hidden(p, -hw, 0.08, -hd, hw, h, hd + 0.065);
         p.Sock("deck", P(0, 0, 0), "-y");
         p.Sock("top", P(0, h, 0), "+y");
         p.Sock("back", P(0, Math.Round(h / 2, 2), -hd), "-z");
         p.Sock("+x", P(hw, Math.Round(h / 2, 2), 0), "+x");
         p.Sock("-x", P(-hw, Math.Round(h / 2, 2), 0), "-x");
-        p.Set(("capacitor", Kw(("capacity", CapKj[s]), ("rate", CapKw[s]))), ("onBreak", "disable"),
-            ("ports", Py.L(Kw(("name", "Power in"), ("type", "power"), ("dir", "in"), ("noEffect", true), ("at", P(-hw, Math.Round(h * 0.3, 2), 0)), ("face", "-x")))));
+        p.Set(("capacitor", Kw(("capacity", CapKj[s]), ("rate", CapKw[s]))), ("onBreak", "disable"), ("collider", "boxes"),
+            ("ports", Py.L(Kw(("name", "Power in"), ("type", "power"), ("dir", "in"), ("noEffect", true), ("at", P(-hw, tY, 0)), ("face", "-x")))));
         return p.Stats(CapMass[s], CapHealth[s], 20);
     }
 
@@ -690,32 +784,73 @@ public sealed class ShipWorksParts : IPartGenerator
         return p.Stats(EmitMass[s], EmitHealth[s], 16);
     }
 
-    /// <summary>A Laser Generator: coils and a cooling jacket on a frame, bolted to a Turret Ring's trunk or a Hull Mount's inner face (its front, +z).</summary>
+    /// <summary>
+    /// A Laser Generator, bolted by its front (+z) to a Turret Ring's trunk or a Hull Mount's inner face (weapon looks step 5, Neon's
+    /// styling): the steel-blue coil drum with its copper bands (3, 4, 6 by size) and machined end bells, cradled on two saddles on its
+    /// bed, a cage rail over it, a bolted face plate with a copper waveguide collar into the drum, twin copper coolant pipes from drum
+    /// to face, and a red pip on its back bell.
+    /// </summary>
     private static Part Generator(int s)
     {
         var (w, h, d) = (GenW[s], GenH[s], GenD[s]);
         var p = new Part($"Laser Generator {SizeName[s]}", Small, Section, Desc($"Makes a laser's beam, up to {GenKw[s]:0} kW: bolt it to the trunk of the Turret Ring a Laser Emitter stands on, or behind the Hull Mount it goes through."),
             role: "frame", tool: "welder", material: "steel", color: Steel, group: Group);
-        var y0 = -h / 2;
-        Solid(p, -w / 2, y0, -d, w / 2, y0 + 0.08, -0.02, Bed, "dirty steel"); // (its base frame)
+        var (y0, y1) = (-h / 2, h / 2);
+        var bed = y0 + 0.08;
+        Solid(p, -w / 2, y0, -d, w / 2, bed, -0.02, WeaponLook.Frame, "dirty steel"); // (its bed)
         var r = Math.Min(w, h) * 0.32;
-        Cyl(p, 0, y0 + 0.08 + r + 0.01, r, -d + 0.06, -0.065, Coil, "painted plating", segments: 16); // (the coil drum)
-        for (var k = 0; k < 4; k++)
+        var rb = r * 1.08; // (the bands' radius)
+        var yd = bed + 0.03 + rb;
+        var (z0, z1) = (-d + 0.06, -0.13); // (the drum's back and front)
+        var c = P(0, yd, 0);
+        WeaponLook.Cyl(p, 2, c, r, z0 + 0.03, z1 - 0.03, WeaponLook.Energy, "painted steel", segments: 16); // (the coil drum)
+        WeaponLook.Cyl(p, 2, c, r * 0.94, z0, z0 + 0.034, WeaponLook.Machined, "steel", segments: 16); // (its back bell...)
+        WeaponLook.Cyl(p, 2, c, r * 0.94, z1 - 0.034, z1, WeaponLook.Machined, "steel", segments: 16); // (...and front bell)
+        var bands = s == 0 ? 3 : s == 1 ? 4 : 6;
+        var bw = Math.Max(WeaponLook.MinThick, d * 0.035);
+        for (var k = 0; k < bands; k++)
         {
-            var z = -d + 0.12 + k * (d - 0.24) / 3;
-            Cyl(p, 0, y0 + 0.08 + r + 0.01, r * 1.08, z - 0.02, z + 0.02, Copper, "copper", segments: 16); // (its copper bands)
+            var z = z0 + 0.06 + (k + 0.5) * (z1 - z0 - 0.12) / bands;
+            WeaponLook.Cyl(p, 2, c, rb, z - bw / 2, z + bw / 2, WeaponLook.Copper, "copper", segments: 16); // (a copper band)
         }
-        Look(p, -w / 2 + 0.02, y0 + 0.083, -0.06, w / 2 - 0.02, h / 2 - 0.003, -0.02, Trim, "steel"); // (the face plate on the trunk)
-        Look(p, w / 2 - 0.07, y0 + h * 0.7, -0.1, w / 2 - 0.04, y0 + h * 0.85, -0.064, Lens, "", glow: true); // (its ready lamp)
-        Look(p, -w * 0.4, y0 + 0.078, -d * 0.18, w * 0.4, y0 + 0.086, -0.064, Hazard, "hazard paint");
-        Hidden(p, -w / 2, y0 + 0.08, -d, w / 2, h / 2, -0.02);
+        // The saddles (narrower than the bands, between them and the bells), and the cage rail over the drum on four posts.
+        var sw = r * 0.7;
+        foreach (var z in new[] { z0 + 0.045, z1 - 0.045 })
+            WeaponLook.Add(p, P(-sw, bed - 0.004, z - 0.012), P(sw, yd - r * 0.55, z + 0.012), WeaponLook.Frame, "dirty steel");
+        var (cx, cy) = (Math.Min(w / 2 - 0.03, rb + 0.03), Math.Min(y1 - 0.012, yd + rb + 0.04));
+        foreach (var sx in new[] { -1, 1 })
+        {
+            WeaponLook.Add(p, P(sx * cx - 0.011, cy - 0.022, z0 + 0.01), P(sx * cx + 0.011, cy, z1 + 0.02), WeaponLook.Machined, "steel"); // (a cage rail)
+            foreach (var z in new[] { z0 + 0.018, z1 + 0.012 })
+                WeaponLook.Add(p, P(sx * cx - 0.009, bed - 0.004, z - 0.009), P(sx * cx + 0.009, cy - 0.004, z + 0.009), WeaponLook.Machined, "steel"); // (its post)
+        }
+        // The face plate on the trunk, a bolted flange round its recessed middle, and the waveguide collar from it into the drum.
+        var fy = (bed + y1) / 2;
+        var (fw, fh) = (w - 0.04, y1 - bed - 0.02);
+        WeaponLook.Add(p, P(-w / 2 + 0.02, bed - 0.02, -0.06), P(w / 2 - 0.02, y1 - 0.004, -0.022), WeaponLook.Frame, "dirty steel");
+        WeaponLook.MountingFlange(p, P(0, fy, -0.06), 2, -1, fw - 0.02, fh - 0.02, depth: 0.03);
+        var rim = Math.Max(WeaponLook.MinThick * 2, Math.Min(fw - 0.02, fh - 0.02) * 0.12); // (as MountingFlange sizes its frame)
+        foreach (var (bx, by) in new[] { (0.0, 1.0), (0.0, -1.0), (1.0, 0.0), (-1.0, 0.0) })
+            WeaponLook.Cyl(p, 2, P(bx * ((fw - 0.02) / 2 - rim / 2), fy + by * ((fh - 0.02) / 2 - rim / 2), 0), 0.016, -0.09, -0.106, WeaponLook.Machined, "steel", segments: 8, sign: -1); // (its mid-edge bolts)
+        WeaponLook.Cyl(p, 2, c, r * 0.42, z1 - 0.01, -0.064, WeaponLook.Copper, "copper", inner: 0.55, segments: 16); // (the waveguide collar)
+        WeaponLook.Cyl(p, 2, c, r * 0.5, -0.108, -0.092, WeaponLook.Bronze, "brass", segments: 16); // (its clamp ring)
+        WeaponLook.Cyl(p, 2, c, r * 0.22, z1 - 0.004, -0.07, WeaponLook.Optic, "glass", segments: 12); // (the glass waveguide in it)
+        // Twin coolant pipes from the drum's top to the face, and the pip on the back bell.
+        foreach (var sx in new[] { -1, 1 })
+        {
+            var px = sx * r * 0.35;
+            WeaponLook.Cyl(p, 1, P(px, 0, z1 - 0.06), 0.018, yd + r * 0.9, yd + rb + 0.012, WeaponLook.Copper, "copper", segments: 8); // (a riser out of the drum)
+            WeaponLook.Cyl(p, 2, P(px, yd + rb + 0.003, 0), 0.018, z1 - 0.078, -0.064, WeaponLook.Copper, "copper", segments: 8); // (its run to the face)
+        }
+        WeaponLook.StatusPip(p, P(r * 0.5, yd, z0), 2, -1, WeaponLook.PipLaser, 0.028);
+        Hidden(p, -w / 2, bed, -d, w / 2, y1, -0.02);
         Hidden(p, -0.2, -0.2, -0.02, 0.2, 0.2, 0); // (the face that meets the trunk)
         p.Sock("front", P(0, 0, 0), "+z");
         p.Sock("back", P(0, 0, -d), "-z");
         p.Sock("+x", P(w / 2, 0, Math.Round(-d / 2, 2)), "+x");
         p.Sock("-x", P(-w / 2, 0, Math.Round(-d / 2, 2)), "-x");
         p.Sock("deck", P(0, -h / 2, Math.Round(-d / 2, 2)), "-y");
-        p.Set(("onBreak", "disable"), ("worksPiece", Kw(("kind", "lasergen"), ("serves", GenKw[s]))));
+        p.Set(("onBreak", "disable"), ("worksPiece", Kw(("kind", "lasergen"), ("serves", GenKw[s]))), ("collider", "boxes"));
         return p.Stats(GenMass[s], GenHealth[s], 20);
     }
 
