@@ -84,7 +84,6 @@ public sealed partial class Ui
             KeyCell(K(game.NoclipCreative ? GameAction.Noclip : GameAction.Melee), game.NoclipCreative ? "noclip" : "melee");
             KeyCell(K(GameAction.CrouchHold), "crouch / prone");
             KeyCell(K(GameAction.ChatAll), "chat");
-            KeyCell(K(GameAction.ChatTeam), "team chat");
             ImGui.EndTable();
         }
         ImGui.PopTextWrapPos();

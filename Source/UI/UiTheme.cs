@@ -157,6 +157,9 @@ public sealed partial class Ui
         style.TabBarBorderSize = px;
     }
 
+    /// <summary>The top centre strip's least width before the UI scale (the NOCLIP plate and the hint plate under it).</summary>
+    internal const float HudStripWidth = 420f;
+
     private static ImColor8 Col8(float4 c) => new((byte)(c.X * 255f + 0.5f), (byte)(c.Y * 255f + 0.5f), (byte)(c.Z * 255f + 0.5f), (byte)(c.W * 255f + 0.5f));
 
     /// <summary>
@@ -178,6 +181,44 @@ public sealed partial class Ui
             return; // (nothing drawn: no empty plate)
         var p = ImGui.GetWindowPos();
         GlassPlate(p, p + ImGui.GetWindowSize(), _scale);
+    }
+
+    /// <summary>
+    /// A row of joined buttons, one of them on (amber, dark text): a choice of one from a few (the Inventory's size filter,
+    /// the game speed). Returns the index clicked this frame, or -1.
+    /// </summary>
+    internal int Segmented(string[] labels, int on)
+    {
+        var hit = -1;
+        for (var i = 0; i < labels.Length; i++)
+        {
+            if (i > 0)
+                ImGui.SameLine(0, 1 * _scale);
+            var sel = i == on;
+            if (sel)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Button, ThAmber);
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThAmberHot);
+                ImGui.PushStyleColor(ImGuiCol.ButtonActive, ThAmber);
+                ImGui.PushStyleColor(ImGuiCol.Text, ThAmberInk);
+            }
+            else
+                ImGui.PushStyleColor(ImGuiCol.Button, ThSurface);
+            if (ImGui.Button(labels[i]))
+                hit = i;
+            ImGui.PopStyleColor(sel ? 4 : 1);
+        }
+        return hit;
+    }
+
+    /// <summary>The width <see cref="Segmented"/> takes for these labels (each label's text to its "##").</summary>
+    internal float SegmentedWidth(string[] labels)
+    {
+        var w = 0f;
+        var pad = ImGui.GetStyle().FramePadding.X * 2;
+        foreach (var l in labels)
+            w += ImGui.CalcTextSize(l, true).X + pad;
+        return w + (labels.Length - 1) * _scale;
     }
 
     /// <summary>A button in the theme's amber (the screen's main action), with dark text.</summary>

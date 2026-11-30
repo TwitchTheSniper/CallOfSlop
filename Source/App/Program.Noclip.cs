@@ -88,8 +88,8 @@ public static partial class Program
         var hint = hinted ? NoclipBoardHint() : "";
         if (hinted)
             w = MathF.Max(w, ImGui.CalcTextSize(hint).X);
-        var lineH = ImGui.GetTextLineHeight();
-        Ui.GlassPlate(new float2(size.X * 0.5f - w * 0.5f - 10 * s, 58 * s), new float2(size.X * 0.5f + w * 0.5f + 10 * s, 64 * s + lineH + (hinted ? 18 * s : 0) + 6 * s), s);
+        w = MathF.Max(w + 20 * s, Ui.HudStripWidth * s); // (as wide as the hint plate under it: the two read as one strip)
+        Ui.GlassPlate(new float2(size.X * 0.5f - w * 0.5f, 58 * s), new float2(size.X * 0.5f + w * 0.5f, 104 * s), s);
         draw.AddText(new float2(size.X * 0.5f - ImGui.CalcTextSize(text).X * 0.5f, 64 * s), ImGui.GetColorU32(NoclipColour), text);
         if (hinted)
             draw.AddText(new float2(size.X * 0.5f - ImGui.CalcTextSize(hint).X * 0.5f, 82 * s), ImGui.GetColorU32(Ui.ThDim), hint);
