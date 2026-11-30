@@ -27,6 +27,8 @@ public static class StartPictures
             bad += errors;
             var (x0, x1, y0, y1, z0, z1) = d.Hulls.Select(b => b.Bounds()).Aggregate((a, b) => (Math.Min(a.Item1, b.Item1), Math.Max(a.Item2, b.Item2), Math.Min(a.Item3, b.Item3), Math.Max(a.Item4, b.Item4), Math.Min(a.Item5, b.Item5), Math.Max(a.Item6, b.Item6)));
             Console.WriteLine($"{starts[k],-18} {d.Hulls.Count,2} bodies {d.Decks.Count} decks  {z1 - z0,5:0.0} x {x1 - x0,4:0.0} x {y1 - y0,4:0.0} m  {errors} errors {c.Issues.Count - errors} notes  {DesignTemplates.StartRole(starts[k])}");
+            foreach (var line in Joins(d))
+                Console.WriteLine("    " + line);
             foreach (var q in c.Issues.Take(4))
                 Console.WriteLine($"    {q.Level}: {q.Text}");
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -46,5 +48,56 @@ public static class StartPictures
         MapKit.PngWriter.Write(path, w, h, rgb);
         Console.WriteLine($"{starts.Length} starts drawn to {path}; {bad} errors");
         return 0;
+    }
+
+    /// <summary>
+    /// Which bodies hold together (Neon's trial 19 found tanks and rails floating free): body A touches body B when a vertex of A's skin lies inside
+    /// B's skin (1 cm grace), either way round. Each body's deepest reach across into a neighbour is printed, and a ship in more than one group says FLOATS.
+    /// </summary>
+    private static IEnumerable<string> Joins(ShipDesign d)
+    {
+        var n = d.Hulls.Count;
+        var parent = Enumerable.Range(0, n).ToArray();
+        int Find(int i) => parent[i] == i ? i : parent[i] = Find(parent[i]);
+        var lines = new List<string>();
+        for (var a = 0; a < n; a++)
+        {
+            var A = d.Hulls[a];
+            var best = (B: -1, Depth: double.NegativeInfinity);
+            var pts = new List<(double X, double Y, double Z)>();
+            for (var ca = 0; ca < A.Copies; ca++)
+            {
+                var (sk, f, af) = DesignScene.HullMesh(d, A, ca);
+                foreach (var m in new[] { sk, f, af })
+                    for (var v = 0; v + 2 < m.P.Count; v += 3)
+                        pts.Add((m.P[v], m.P[v + 1], m.P[v + 2]));
+            }
+            for (var b = 0; b < n; b++)
+            {
+                if (b == a)
+                    continue;
+                var B = d.Hulls[b];
+                var deep = double.NegativeInfinity;
+                foreach (var (x, y, z) in pts)
+                    for (var cb = 0; cb < B.Copies; cb++)
+                    {
+                        var half = B.SkinHalf(z - B.Z, y - B.Y);
+                        if (half < 0)
+                            continue;
+                        var depth = half - Math.Abs(x - B.CopyX(cb));
+                        deep = Math.Max(deep, depth);
+                        if (depth > best.Depth)
+                            best = (b, depth);
+                    }
+                if (deep > -0.01)
+                    parent[Find(a)] = Find(b); // (any of A's skin in B's joins them)
+            }
+            if (n > 1)
+                lines.Add($"{A.Name}: {(best.B < 0 ? "nothing beside it" : $"{(best.Depth > -0.01 ? "in" : "short of")} {d.Hulls[best.B].Name} by {Math.Abs(best.Depth):0.00} m")}");
+        }
+        var groups = Enumerable.Range(0, n).Select(Find).Distinct().Count();
+        if (groups > 1)
+            lines.Add($"FLOATS: {groups} separate groups of bodies");
+        return lines;
     }
 }

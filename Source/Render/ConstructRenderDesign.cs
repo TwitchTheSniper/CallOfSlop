@@ -470,7 +470,7 @@ public static partial class ConstructRender
             var m = Vector3.Transform(new Vector3(l.Normal[v * 3], l.Normal[v * 3 + 1], l.Normal[v * 3 + 2]), q);
             (pos[at * 3], pos[at * 3 + 1], pos[at * 3 + 2]) = (w.X, w.Y, w.Z);
             (nor[at * 3], nor[at * 3 + 1], nor[at * 3 + 2]) = (m.X, m.Y, m.Z);
-            col[at] = which == Glass.All ? l.Colour[v] | 0xff000000u : l.Colour[v]; // (glass drawn with the solid parts is solid)
+            col[at] = which == Glass.All && !DesignParts.IsAnim(l.Colour[v]) ? l.Colour[v] | 0xff000000u : l.Colour[v]; // (glass drawn with the solid parts is solid; a moving vertex keeps its kind)
             if (skin && col[at] >> 24 == 0xff)
             {
                 var tag = clad != null ? clad[v] : 0;

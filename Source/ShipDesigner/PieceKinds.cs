@@ -315,6 +315,7 @@ public static class RoomKinds
         new("Reactor", "#d94a3d", "The power plant."),
         new("Armoury", "#8d5a3d", "Weapons lockers and the magazines' feeds."),
         new("Workshop", "#a0805a", "Repair benches and spares."),
+        new("Hydroponics", "#5f9e4a", "A garden: grow racks, the algae wall and the nutrient station; its plants freshen the ship's air."),
         new("Airlock room", "#d9a23d", "Suits and the inner door."),
         new("Hold", "#5a6f8d", "A cargo hold: crates, bulk and containers."),
         new("Shaft", "#6d6aa8", "A stair or ladder well between decks."),

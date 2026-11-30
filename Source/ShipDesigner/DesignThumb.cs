@@ -48,7 +48,7 @@ public static class DesignThumb
             foreach (var p in d.Pieces)
                 if (PieceKinds.Find(p.Kind) is { } k && k.Where != "inside" && k.Socket != "seat" && d.Hull(p.Hull) != null)
                     try { Add(DesignScene.PieceMesh(d, p)); }
-                    catch (Exception) { } // (a picture leaves out a piece it can't draw; the design itself reports it)
+                    catch (Exception ex) { Console.WriteLine($"[start thumbs] {d.Name}: no picture of {p.Kind}: {ex.Message}"); } // (the picture leaves it out)
         }
         return Draw(tris, cols, w, h);
     }
