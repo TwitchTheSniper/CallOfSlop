@@ -90,13 +90,16 @@ fewer and mostly small; the moors and fells and the meadows hold monoliths.
 
 ## Tangle's jungle
 
-Karl (2026-11-29): a jungle world, Tangle (`TANGLE_BIOMES` in make_worlds.py), 22 to 31 degrees from pole to equator. The
-rainforest is in storeys: emergent oaks of 38 to 58 m and umbrella-crowned giants (the Scots pine's flat crown, recoloured)
-over a closed canopy of 16 to 28 m trees, pale-barked trees and palms under it, and bush, fern and bracken on the floor.
-Palm swamp holds the wet low ground, karst towers (pillars and needles, gathered in wide patches) the middle slopes, cloud
-forest (stunted mossy trees, tree ferns) the peaks over 650 m, and tall grass the dry patches. **Palm** (a `FoliageType` of
-its own, 2026-11-29) is a bare stem to 0.92 of its height with ten long arching fronds at the top. Its plant cells cost
-more than Caledon's (about 24 to 40 ms a tree cell on the cloud box, on the workers).
+Karl (2026-11-29): a jungle world, Tangle (`TANGLE_BIOMES` in make_worlds.py), 22 to 31 degrees from pole to equator,
+designed with Neon (second-opinion pack 19, Karl preferred its layout). The green is broken into readable tiers rather than
+one rainforest: coastal swamp (palms, reeds) in wet ground under 30 m, lowland jungle under 340 m (emergents and gold
+flowering crowns over a closed canopy, palms, fern floor), highland jungle 300 to 720 m (umbrella-crowned giants, red
+flowering crowns), karst towers from 120 to 1000 m dense enough to be a labyrinth (pillars and needles in 600 m patches),
+cloud forest over 650 m, open savanna where it is dry (sightlines, bases) and dry scrub with scree between. No biome takes
+a temperature range: bands left the poles bare. **Palm** (a `FoliageType` of its own, 2026-11-29) is a bare stem to 0.92
+of its height with ten arching fronds. Its plant cells cost more than Caledon's (about 22 to 39 ms a tree cell on the cloud
+box, on the workers). Beyond the trees' reach (2.5 km at High) a slope is only its ground colour, and the haze is thick, so
+far mountains read grey.
 
 ## Monoliths
 
