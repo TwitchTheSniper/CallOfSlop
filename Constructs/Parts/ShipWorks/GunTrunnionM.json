@@ -609,7 +609,7 @@
       "min": [
         -0.33,
         0.316,
-        -0.3
+        -0.504
       ],
       "max": [
         0.33,
@@ -715,6 +715,127 @@
       "angle": 100,
       "dir": 315,
       "finish": "steel",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.32,
+        0.33,
+        -0.64
+      ],
+      "max": [
+        0.32,
+        0.64,
+        -0.5
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "finish": "painted plating",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.316,
+        0.64,
+        -0.62
+      ],
+      "max": [
+        0.316,
+        0.69,
+        -0.5
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "shape": "wedge",
+      "taper": [
+        1,
+        0.3
+      ],
+      "shift": [
+        0,
+        -0.35
+      ],
+      "front": "-z",
+      "finish": "painted plating",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.29,
+        0.37,
+        -0.69
+      ],
+      "max": [
+        -0.03,
+        0.63,
+        -0.485
+      ],
+      "color": "#262b30",
+      "detail": true,
+      "shape": "tube",
+      "segments": 16,
+      "front": "-z",
+      "inner": 0.66,
+      "finish": "dirty steel",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        0.03,
+        0.37,
+        -0.69
+      ],
+      "max": [
+        0.29,
+        0.63,
+        -0.485
+      ],
+      "color": "#262b30",
+      "detail": true,
+      "shape": "tube",
+      "segments": 16,
+      "front": "-z",
+      "inner": 0.66,
+      "finish": "dirty steel",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.05,
+        0.58,
+        -0.645
+      ],
+      "max": [
+        0.05,
+        0.62,
+        -0.629
+      ],
+      "color": "#242322",
+      "detail": true,
+      "finish": "soot",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.042,
+        0.587,
+        -0.656
+      ],
+      "max": [
+        0.042,
+        0.613,
+        -0.642
+      ],
+      "color": "#2888c4",
+      "detail": true,
+      "glass": true,
+      "finish": "glass",
       "paintable": false,
       "side": "leaf"
     }

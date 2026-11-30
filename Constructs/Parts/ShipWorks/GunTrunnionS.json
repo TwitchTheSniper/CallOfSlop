@@ -609,7 +609,7 @@
       "min": [
         -0.17,
         0.316,
-        -0.3
+        -0.504
       ],
       "max": [
         0.17,
@@ -715,6 +715,71 @@
       "angle": 100,
       "dir": 315,
       "finish": "steel",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.16,
+        0.33,
+        -0.64
+      ],
+      "max": [
+        0.16,
+        0.64,
+        -0.5
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "finish": "painted plating",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.156,
+        0.64,
+        -0.62
+      ],
+      "max": [
+        0.156,
+        0.69,
+        -0.5
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "shape": "wedge",
+      "taper": [
+        1,
+        0.3
+      ],
+      "shift": [
+        0,
+        -0.35
+      ],
+      "front": "-z",
+      "finish": "painted plating",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.13,
+        0.37,
+        -0.69
+      ],
+      "max": [
+        0.13,
+        0.63,
+        -0.485
+      ],
+      "color": "#262b30",
+      "detail": true,
+      "shape": "tube",
+      "segments": 16,
+      "front": "-z",
+      "inner": 0.66,
+      "finish": "dirty steel",
       "paintable": false,
       "side": "leaf"
     }
