@@ -1144,6 +1144,7 @@ public static class ConstructCrafting
                         {
                             StepTerminal(world, c, t, tray, q); // (past the table: in body order)
                             ConstructLogisticsPlan.Serve(world, c, t);
+                            ConstructLogisticsPlan.Reask(world, c, t, q);
                         }
                     }
             if (!any)
@@ -1158,6 +1159,7 @@ public static class ConstructCrafting
             {
                 StepTerminal(world, c, t, tray, q);
                 ConstructLogisticsPlan.Serve(world, c, t);
+                ConstructLogisticsPlan.Reask(world, c, t, q);
             }
         }
         if (world.StockTargetN > 0)
@@ -1416,12 +1418,15 @@ public static class ConstructCrafting
                 continue;
             }
             // 1. Stock first: claim what is free in the linked stores.
+            var pads = c.DefOf(t).IsBuildStation;
             var held = res.Held(owner, o.Id);
             var need = o.What.Count - o.Got - o.Sent - held;
             for (var i = 0; i < net.StoreN && need > 0; i++)
             {
                 if (world.StoreOf(c, net.Stores[i]) is not { } st)
                     continue;
+                if (pads && ConstructStation.IsOwnPad(c, t, ConstructPads.Owner(c, net.Stores[i])))
+                    continue; // (its own pick pads' pieces counted for an order as they landed, PadArrived, and count as held, PickPadHolds: a second order claiming one counted it twice and the station ordered it again, Works II 2026-11-30)
                 var take = Math.Min(need, Available(world, st, def));
                 if (take <= 0 || !res.Add(st, def, take, owner, o.Id))
                     continue;

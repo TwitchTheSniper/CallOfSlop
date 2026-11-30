@@ -504,6 +504,23 @@ public static class ConstructLogisticsPlan
         return new WorkOrder { Part = kind, Count = n };
     }
 
+    /// <summary>Would any machine on the network take the entry's order and has a way (a conveyor, or anything <see cref="Leads"/> walks) to its destination? Allocates only a refusal's text.</summary>
+    private static bool AnyMaker(ConstructWorld world, Construct c, CraftNet net, in ChainEntry e, int count)
+    {
+        var what = OrderOf(e.Kind, count) with { Chain = e.Id };
+        for (var i = 0; i < net.MachineN; i++)
+        {
+            var mk = net.Machines[i];
+            if (mk == e.Dest || what.IsPiece != c.DefOf(mk).IsExtruder && !c.DefOf(mk).IsPress)
+                continue;
+            if (WorkOrders.Refusal(world, c, mk, what) != null || ConstructExtruder.NoFeed(world, c, mk, what) != null)
+                continue;
+            if (ConstructCrafting.RouteTo(c, mk, e.Dest) != -1 || Leads(c, mk, e.Dest))
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>
     /// A machine on the root's network (not the one that needs it, unless its own Piece out comes back round to its Piece in: leftovers 3,
     /// a Wheel and its Tyre Carcass on one Assembler, where AheadOfUsers puts the input's line first) takes <paramref name="count"/>: one already making the kind first, else
@@ -546,6 +563,8 @@ public static class ConstructLogisticsPlan
                     continue;
                 }
                 score += 1000 * 256;
+                if (ThroughPress(c, mk, e.Dest))
+                    score += 200 * 256; // (its pieces roll through another press's bed first: after a maker whose way doesn't, as Works II's electronics Extruder is for its kit presses' boards, 2026-11-29)
             }
             if (c.DefOf(mk) is { IsExtruder: true, IsPanelFormer: false })
             {
@@ -553,6 +572,8 @@ public static class ConstructLogisticsPlan
                 if (what.IsPiece && what.Key.Material != 0 && !ConstructExtruder.Feeds(world, c, mk, what.Key.Material))
                     score += 500 * 256; // (one whose bins are still empty: after every Extruder that can get the material now, 2026-11-29)
             }
+            if (c.DefOf(mk) is { IsPress: true, IsLathe: false } && Pressed.SpecOf(what) is { } ps && !ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, mk), ps.Die))
+                score += 100 * 256; // (a press that must swap its die: after one that holds it; Works II's Housing presses swapped to Board Dies to make each other's boards while the Board press beside them had them, 2026-11-30)
             if (c.DefOf(mk).IsBakeOven)
                 score += ConstructBakeOven.Rank(c, mk) - (c.Parts[mk].Orders?.Count ?? 0) * 256; // (of ovens alike, the smallest bed that takes it: the works' walls on lines A and B, its decks on line C; a bigger size only past SpillAt, 2026-11-28)
             if (score < bestScore)
@@ -601,6 +622,32 @@ public static class ConstructLogisticsPlan
         var reason = sheet ?? remote ?? (noWay != null ? $"waiting on {name}: {noWay}" : refusal != null ? $"waiting on {name}: {refusal}" : $"waiting on {name}: nothing on the network or linked networks makes it");
         if (e.Reason != reason)
             e.Reason = reason; // (made only when it changes)
+    }
+
+    /// <summary>
+    /// Does maker <paramref name="mk"/>'s out run end first in a press other than <paramref name="dest"/> (a few hops down its conveyors)?
+    /// Then what it makes for <paramref name="dest"/> rolls through that press's bed and queues at its door behind the press's own blanks:
+    /// Zero Day Works II's lane Extruders made the kit presses' Circuit Board blanks, which waited behind a Server Rack blank at the
+    /// Housing press, whose bay held another waiting for those same boards (2026-11-29). Allocates nothing.
+    /// </summary>
+    private static bool ThroughPress(Construct c, int mk, int dest)
+    {
+        var at = mk;
+        for (var hop = 0; hop < 8; hop++)
+        {
+            if (ConstructConveyor.Out(c, at) is not (>= 0 and var r) || c.Routes[r].To >= c.PartCount)
+                return false;
+            var to = c.Routes[r].To;
+            var owner = MachineBlocks.Owner(c, to) is >= 0 and var o ? o : to;
+            if (owner == dest)
+                return false;
+            if (c.DefOf(owner) is { IsPress: true, IsLathe: false })
+                return true;
+            if (owner == at)
+                return false;
+            at = to;
+        }
+        return false;
     }
 
     /// <summary>
@@ -845,6 +892,8 @@ public static class ConstructLogisticsPlan
                 if (left > 0)
                     left -= IsStock(e) && e.Depth == 1 ? 0 : FromStock(world, c, net, ref e, left);
                 var waits = false;
+                if (left > 0 && lying > 0 && !look && AnyMaker(world, c, net, e, left))
+                    lying = 0; // (a maker leads to the machine: it makes them, never waiting on pieces nothing can carry on; Works II's Circuit Boards on a pick pad held every Housing press's kit, 2026-11-30)
                 if (left > 0 && lying > 0)
                 {
                     // Its kind lies in a store with no way on to the machine (the Production Showcase's Panel Former's line ends at a Long
@@ -870,6 +919,8 @@ public static class ConstructLogisticsPlan
             }
             if (held > 0 || e.Maker == NoPart)
                 SendOne(world, c, net, e);
+            if (e.Maker != NoPart && ((ChainFlags)e.Flags & ChainFlags.Expanded) != 0 && (world.ChainStepNo + e.Id) % LeadsEvery == 0 && Starved(world, c, e))
+                e.Flags &= unchecked((byte)~ChainFlags.Expanded); // (asked again for what it still lacks: Need counts what is in and on its way)
             if (e.Maker != NoPart && ((ChainFlags)e.Flags & ChainFlags.Expanded) == 0)
             {
                 var asked = QueuedCount(c, e.Maker, e.Id);
@@ -877,6 +928,58 @@ public static class ConstructLogisticsPlan
                     world.Chains[i].Flags |= (byte)ChainFlags.Expanded; // (Need may have moved later entries, never this one: children rank after it)
             }
         }
+    }
+
+    /// <summary>
+    /// Server, after root <paramref name="t"/>'s step, every <see cref="LeadsEvery"/> plan steps: a press whose head order is one of the
+    /// root's own (not a link's) and that stands starved (its head's blank not riding to it, none of that order's inputs open) asks its inputs
+    /// again; <see cref="Need"/> counts what it holds and has coming. They were asked once, when it was queued, and a piece another link
+    /// counted as its own (<see cref="Arrived"/>) left Zero Day Works II's Housing presses holding a Server Rack blank with no boards asked
+    /// for good (2026-11-29). Allocates nothing.
+    /// </summary>
+    public static void Reask(ConstructWorld world, Construct c, int t, CraftList q)
+    {
+        if ((world.ChainStepNo + t) % LeadsEvery != 0)
+            return;
+        CraftNet? net = null;
+        for (var k = 0; k < q.Count; k++)
+        {
+            ref var o = ref q.Items[k];
+            if (o.Done || o.Cancelled || o.What.IsPiece || !o.What.IsPressed && o.What.Name != null)
+                continue; // (a pressed part by its key, or a catalogue part a press makes from a preset: Server Rack, Leg Pod Housing XL)
+            net ??= ConstructCrafting.NetOf(world, c, t);
+            for (var i = 0; i < net.MachineN; i++)
+            {
+                var m = net.Machines[i];
+                if (c.DefOf(m) is not { IsPress: true, IsLathe: false } || !WorkOrders.HeadOf(c.Parts[m], out var head) || head.Chain != 0
+                    || (o.What.IsPressed ? !string.Equals(head.Name, o.What.Name, StringComparison.Ordinal) : head.Name != null || head.Part != o.What.Part)
+                    || ConstructPress.HeadBlankComing(c, m))
+                    continue;
+                var open = false;
+                for (var e = 0; e < world.ChainCount && !open; e++)
+                    open = world.Chains[e].Body == c.Id && world.Chains[e].Dest == m && world.Chains[e].Root == t && world.Chains[e].RootId == o.Id && world.Chains[e].Parent == 0;
+                if (!open && head.Left > 0)
+                    Asked(world, c, net, t, o, m, head.Left);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Is entry <paramref name="e"/>'s maker a press whose head order is this entry's, with its head order's blank not riding to it and none of the
+    /// entry's own inputs open (a blank in a bay counts in Need)? Its inputs were asked once, when it was queued, and a blank another order's link counted as its own
+    /// (<see cref="Arrived"/> takes the best-ranked open link of the kind for a piece tagged for none) left it short for good: Zero Day
+    /// Works II's Board press stood with 3 of 6 Circuit Boards made and nothing asked of its Extruder (2026-11-29).
+    /// </summary>
+    private static bool Starved(ConstructWorld world, Construct c, in ChainEntry e)
+    {
+        if (e.Maker >= c.PartCount || c.DefOf(e.Maker) is not { IsPress: true, IsLathe: false } || !WorkOrders.HeadOf(c.Parts[e.Maker], out var head) || head.Chain != e.Id)
+            return false;
+        if (ConstructPress.HeadBlankComing(c, e.Maker))
+            return false;
+        for (var i = 0; i < world.ChainCount; i++)
+            if (world.Chains[i].Body == c.Id && world.Chains[i].Parent == e.Id && world.Chains[i].Dest == e.Maker && world.Chains[i].Made < world.Chains[i].Asked)
+                return false;
+        return true;
     }
 
     /// <summary>
