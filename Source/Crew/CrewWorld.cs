@@ -1980,6 +1980,7 @@ public sealed class CrewWorld
     /// <summary>Everything goes (a new world).</summary>
     public void Clear(ICrewHost? host)
     {
+        StatOverride = -1; // (the crew hiring bench's, set in a world: never carried into the next)
         for (var i = 0; i < ShipHigh; i++)
             if (Ships[i] is { } s)
                 Disband(s, null, host, "went with the world");

@@ -39,7 +39,7 @@ public sealed partial class Ui
     public void OpenCrewMuster(ushort body, bool bench = false)
     {
         (CrewMusterBody, CrewMusterOpen, CrewMusterBench) = (body, true, bench);
-        _cmRosterVer = _cmHallVer = -1;
+        _cmRosterVer = _cmHallVer = _cbRosterVer = -1;
     }
 
     public void CloseCrewMuster() => CrewMusterOpen = false;
@@ -134,10 +134,12 @@ public sealed partial class Ui
         {
             _cmHallVer = game.HallVersion;
             _cmHall.Clear();
-            if (game.HallShip == c.Id)
+            // (the bench's hall and a station's share the one client hall: only the one this panel asked for is shown, or a card's slot would sign someone else)
+            var mine = game.HallShip == c.Id && game.HallStation.StartsWith(Game.BenchHallName, StringComparison.Ordinal) == CrewMusterBench;
+            if (mine)
                 foreach (var x in game.Hall)
                     _cmHall.Add(CardOf(x));
-            _cmHallHead = game.HallShip != c.Id ? "Asking the station..." : game.HallWhy.Length > 0 ? $"Nobody to sign on: {game.HallWhy}."
+            _cmHallHead = !mine ? "Asking the station..." : game.HallWhy.Length > 0 ? $"Nobody to sign on: {game.HallWhy}."
                 : CrewMusterBench ? $"At {game.HallStation}: {game.Hall.Count}. Their signing and share are shown as play would ask them; the bench asks nothing."
                 : $"Looking for a berth at {(game.HallStation.Length > 0 ? game.HallStation : "the station")} today: {game.Hall.Count}. A signing is paid off your tab with their power, or in goods from the hold.";
         }

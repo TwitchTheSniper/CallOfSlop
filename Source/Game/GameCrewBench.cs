@@ -39,6 +39,9 @@ public sealed partial class Game
     /// <summary>A bench hall's size.</summary>
     public const int BenchHall = 8;
 
+    /// <summary>A bench hall's station name begins so (the client tells the bench's hall from a station's by it: UiCrewMuster.cs).</summary>
+    public const string BenchHallName = "the crew hiring bench";
+
     private readonly Dictionary<ushort, (uint Seed, byte Power)> _bench = new();
     private readonly HashSet<ulong> _benchSigned = new();
     private uint _benchRandom = 1;
@@ -134,7 +137,7 @@ public sealed partial class Game
         var list = new List<HallHand>(BenchHall);
         BenchHallOf(ship.Id, list);
         var power = BenchOf(ship.Id).Power;
-        HallSend(p, ship.Id, list.Count == 0 ? "the bench's hall is empty: reroll it" : "", $"the crew hiring bench ({TabPowerName(power)})", list);
+        HallSend(p, ship.Id, list.Count == 0 ? "the bench's hall is empty: reroll it" : "", $"{BenchHallName} ({TabPowerName(power)})", list);
     }
 
     private string? BenchHireSlot(Construct ship, int slot)
