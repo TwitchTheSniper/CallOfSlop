@@ -194,7 +194,7 @@ public sealed class ShipWorksParts : IPartGenerator
         var jb = Math.Max(0.07, r * 0.09);
         WeaponLook.Add(p, P(-jb, 0.077, r * 0.93), P(jb, 0.077 + jb * 1.1, r * 0.995), WeaponLook.Frame, "dirty steel");
         WeaponLook.StatusPip(p, P(0, 0.077 + jb * 0.55, r * 0.995), 2, 1, WeaponLook.PipSlew, 0.024);
-        Solid(p, -0.12, -td, -0.12, 0.12, -td + Coupling, 0.12, WeaponLook.Ordnance, "worn paint"); // (the Ammo in's rotary coupling on the axis, under the trunk's foot: the still side, solid so the port leaves its face)
+        Solid(p, -0.12, -td, -0.12, 0.12, -td + Coupling, 0.12, WeaponLook.Frame, "dirty steel"); // (the Ammo in's rotary coupling on the axis, under the trunk's foot: the still side, solid so the port leaves its face)
         foreach (var b in p.Boxes)
             if (!b.Has("side"))
                 b["side"] = "base"; // (everything but the turning plate stands still with the deck, the hidden race too)
@@ -233,7 +233,7 @@ public sealed class ShipWorksParts : IPartGenerator
         Hidden(p, -0.55 * r, 0, -0.55 * r, 0.55 * r, plate, 0.55 * r); // (the floor plate: square inside the drawn disc, its corners 0.78 r out)
         Solid(p, -t / 2, -neck, -l / 2, t / 2, 0, l / 2, WeaponLook.Frame, "dirty steel"); // (the neck, down the bore)
         // The look (Neon's styling): a tread-plate deck with a dark rim band, a ring of bolts, an index bar pointing ahead (-z) and two tie-down lugs.
-        Up(p, 0, 0, 0.8 * r, 0.003, plate, Trim, "tread plate", segments: 24); // (the floor)
+        Up(p, 0, 0, 0.8 * r, 0.003, plate, WeaponLook.Armour, "tread plate", segments: 24); // (the floor: armour green, it turns)
         Up(p, 0, 0, 0.8 * r + 0.004, 0.006, plate - 0.012, WeaponLook.Frame, "dirty steel", inner: Math.Round((0.8 * r - 0.03) / (0.8 * r + 0.004), 4), segments: 24); // (its rim band, under the deck's edge)
         var bolts = Math.Clamp((int)Math.Round(2 * Math.PI * 0.7 * r / 0.35), 8, 16);
         for (var k = 0; k < bolts; k++)
@@ -269,7 +269,7 @@ public sealed class ShipWorksParts : IPartGenerator
         foreach (var sx in new[] { -1, 1 })
         {
             var fx = sx * t / 2;
-            WeaponLook.Add(p, P(fx - sx * 0.004, -d + 0.03, -l / 2 + 0.05), P(fx + sx * WeaponLook.ZOff, -0.03, l / 2 - 0.05), WeaponLook.ArmourTrim, "painted plating", paintable: true); // (the broad face's panel)
+            WeaponLook.Add(p, P(fx - sx * 0.004, -d + 0.03, -l / 2 + 0.05), P(fx + sx * WeaponLook.ZOff, -0.03, l / 2 - 0.05), WeaponLook.Armour, "painted plating", paintable: true); // (the broad face's panel)
             foreach (var (pz, py) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
                 WeaponLook.Add(p, P(fx, -d / 2 + py * d * 0.3 - 0.02, pz * l * 0.32 - 0.03), P(fx + sx * 0.008, -d / 2 + py * d * 0.3 + 0.02, pz * l * 0.32 + 0.03), WeaponLook.Machined, "steel"); // (mounting pads)
             foreach (var sz in new[] { -1, 1 })
@@ -317,7 +317,7 @@ public sealed class ShipWorksParts : IPartGenerator
     private static readonly int[] TrunnionGuns = [1, 2], TrunnionSpeed = [60, 45], TrunnionTorque = [5000, 10000];
     private static readonly double[] TrunnionMass = [120, 260], TrunnionHealth = [900, 1800], TrunnionPower = [10, 20];
     public const int TrunnionMin = -10, TrunnionMax = 70;
-    private const string CradleTone = "#3f474f"; // (the elevating yoke and tray: a colour no fixed box of the trunnion uses)
+    private const string CradleTone = WeaponLook.Armour; // (the elevating yoke and tray: armour green, a colour no fixed box of the trunnion uses, so what tilts reads apart from the dark pedestals)
 
     /// <summary>
     /// A Gun Trunnion (weapon looks, Neon's styling): a turret's elevation hinge, replacing the plain Motor Hinge. Two fixed dark
