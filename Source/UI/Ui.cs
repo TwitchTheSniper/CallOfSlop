@@ -133,6 +133,8 @@ public sealed partial class Ui : IDisposable
         ImString.SharedStorage.Reset();
         ImGui.DestroyContext(_headlessContext);
         _headlessContext = default;
+        FontHead = default; // (they pointed into the atlas just freed)
+        FontMono = default;
     }
 
     /// <summary>Automatic scale from the window height (1080p = 1.2x, 1440p = 1.6x) times the player's text size (UiTextSize.cs).</summary>

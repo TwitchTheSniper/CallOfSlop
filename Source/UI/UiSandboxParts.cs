@@ -550,10 +550,12 @@ public sealed partial class Ui
             SbDrawSpeed(game, new float2(left + w + 8 * _scale, top), h);
         ImGui.SetNextWindowPos(new float2(left, top), ImGuiCond.Always);
         ImGui.SetNextWindowSize(new float2(w, h), ImGuiCond.Always);
-        ImGui.SetNextWindowBgAlpha(0.94f);
         var open = true;
         SbItem? picked = null;
-        if (ImGui.Begin("Inventory###sbparts"u8, ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize))
+        ImGui.PushFont(FontHead, 20); // (the title in the theme's title face; the contents go back to the text face)
+        var shown = ImGui.Begin("Inventory###sbparts"u8, ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize);
+        ImGui.PopFont();
+        if (shown)
         {
             // The tabs.
             if (ImGui.BeginTabBar("##sbtabs"u8))
@@ -948,7 +950,7 @@ public sealed partial class Ui
                 if (!searching && grp.Sections.Length > 1)
                 {
                     ImGui.PushFont(FontHead, 22);
-                    ImGuiSafe.TextColored(ThAmber, sec.Name);
+                    ImGuiSafe.TextColored(ThDim, sec.Name); // (amber is for what is on: the section stays quiet)
                     ImGui.PopFont();
                 }
                 // The block's tiles, row by row (rows out of view: only their space).

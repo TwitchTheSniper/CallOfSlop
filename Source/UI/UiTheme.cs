@@ -19,7 +19,7 @@ namespace CallOfSlop;
 public sealed partial class Ui
 {
     // ---- The palette (unscaled, linear 0-1 as ImGui takes them) ----
-    internal static readonly float4 ThWindow = Hex(0x12181E, 0.96f), ThWell = Hex(0x0D1217), ThSurface = Hex(0x1B242D), ThSurfaceHot = Hex(0x25323F),
+    internal static readonly float4 ThWindow = Hex(0x12181E), ThWell = Hex(0x0D1217), ThSurface = Hex(0x1B242D), ThSurfaceHot = Hex(0x25323F),
         ThSurfaceOn = Hex(0x2E3E4E), ThLine = Hex(0x2E3E4E, 0.85f), ThText = Hex(0xE8EFF5), ThDim = Hex(0x8E9EA9), ThDisabled = Hex(0x5C6D7A),
         ThAmber = Hex(0xF2992E), ThAmberHot = Hex(0xFFAE42), ThAmberInk = Hex(0x0B1117), ThCyan = Hex(0x4DD4F5), ThCyanFill = Hex(0x1A3B52),
         ThCyanDim = Hex(0x2B708A), ThGlass = Hex(0x0B1117, 0.84f), ThGood = Hex(0x4FD17A), ThWarn = Hex(0xF5B83D), ThBad = Hex(0xE85042),
@@ -76,7 +76,7 @@ public sealed partial class Ui
         style.WindowBorderSize = 1f;
         style.ChildBorderSize = 1f;
         style.PopupBorderSize = 1f;
-        style.FrameBorderSize = 0f;
+        style.FrameBorderSize = 1f; // (buttons, boxes and radios get an edge: they read as things to press)
         style.TabBorderSize = 0f;
         style.TabBarBorderSize = 1f;
         style.TabBarOverlineSize = 2f;
@@ -87,7 +87,7 @@ public sealed partial class Ui
         style.ItemInnerSpacing = new float2(6, 4);
         style.IndentSpacing = 16f;
         style.ScrollbarSize = 12f;
-        style.GrabMinSize = 10f;
+        style.GrabMinSize = 6f; // (a slim grab leaves a slider's value readable)
         style.WindowTitleAlign = new float2(0f, 0.5f);
         style.ButtonTextAlign = new float2(0.5f, 0.5f);
 
@@ -96,7 +96,7 @@ public sealed partial class Ui
         c[(int)ImGuiCol.TextDisabled] = ThDisabled;
         c[(int)ImGuiCol.WindowBg] = ThWindow;
         c[(int)ImGuiCol.ChildBg] = new float4(0, 0, 0, 0);
-        c[(int)ImGuiCol.PopupBg] = ThGlass with { W = 0.97f };
+        c[(int)ImGuiCol.PopupBg] = ThAmberInk with { W = 0.98f }; // (darker than the tiles under a tooltip)
         c[(int)ImGuiCol.Border] = ThLine;
         c[(int)ImGuiCol.BorderShadow] = new float4(0, 0, 0, 0);
         c[(int)ImGuiCol.FrameBg] = ThWell;
@@ -113,8 +113,8 @@ public sealed partial class Ui
         c[(int)ImGuiCol.CheckMark] = ThAmber;
         c[(int)ImGuiCol.SliderGrab] = ThAmber;
         c[(int)ImGuiCol.SliderGrabActive] = ThAmberHot;
-        c[(int)ImGuiCol.Button] = ThSurface;
-        c[(int)ImGuiCol.ButtonHovered] = ThSurfaceHot;
+        c[(int)ImGuiCol.Button] = ThSurfaceHot;
+        c[(int)ImGuiCol.ButtonHovered] = Hex(0x34495C);
         c[(int)ImGuiCol.ButtonActive] = ThCyanFill;
         c[(int)ImGuiCol.Header] = ThCyanFill with { W = 0.75f };
         c[(int)ImGuiCol.HeaderHovered] = ThSurfaceHot;
@@ -127,10 +127,10 @@ public sealed partial class Ui
         c[(int)ImGuiCol.ResizeGripActive] = ThCyan;
         c[(int)ImGuiCol.Tab] = ThSurface;
         c[(int)ImGuiCol.TabHovered] = ThSurfaceHot;
-        c[(int)ImGuiCol.TabSelected] = ThCyanFill;
+        c[(int)ImGuiCol.TabSelected] = ThSurfaceOn; // (the amber overline says which: amber is "on" everywhere)
         c[(int)ImGuiCol.TabSelectedOverline] = ThAmber;
         c[(int)ImGuiCol.TabDimmed] = ThSurface;
-        c[(int)ImGuiCol.TabDimmedSelected] = ThCyanFill with { W = 0.8f };
+        c[(int)ImGuiCol.TabDimmedSelected] = ThSurfaceOn with { W = 0.8f };
         c[(int)ImGuiCol.TabDimmedSelectedOverline] = ThAmber with { W = 0.6f };
         c[(int)ImGuiCol.PlotLines] = ThCyan;
         c[(int)ImGuiCol.PlotLinesHovered] = ThAmber;
