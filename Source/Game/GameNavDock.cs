@@ -421,7 +421,7 @@ public sealed partial class Game
         c.PrevPos = c.Pos;
         c.PrevRot = c.Rot;
         c.VelBefore = c.VelThen = c.Vel;
-        c.Accel = Vector3.Zero;
+        c.Accel = c.Jolt = Vector3.Zero;
         c.HoverOn = false;
         c.Wake();
         ConstructCargo.Catch(Constructs, t, part, c);

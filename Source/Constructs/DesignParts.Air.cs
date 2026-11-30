@@ -108,6 +108,30 @@ public sealed class AirLayout
         return best;
     }
 
+    /// <summary>
+    /// The compartment holding <paramref name="p"/> (the ship's frame), else the one whose boxes come nearest it (-1: none within NearReach). A crew
+    /// station on a part out in the hull (the Gleaner's engines, 4 m aft of its reactor room) is worked from the room beside it, within
+    /// <see cref="NearReach"/>.
+    /// </summary>
+    public const float NearReach = 6f;
+
+    public int CompNear(Vector3 p)
+    {
+        var k0 = CompAt(p);
+        if (k0 >= 0)
+            return k0;
+        var best = -1;
+        var near = NearReach * NearReach; // (further out, an open seat on the hull: the vacuum's)
+        for (var k = 0; k < Rooms.Length; k++)
+            foreach (var (mn, mx, _) in Rooms[k].Boxes)
+            {
+                var d = Vector3.DistanceSquared(p, Vector3.Clamp(p, mn, mx));
+                if (d < near)
+                    (near, best) = (d, k);
+            }
+        return best;
+    }
+
     /// <summary>A room out to the hull: <paramref name="p"/> within its walls at that height and place along it, not only its outer box
     /// (the shared query, ShipDesigner/DesignAirBounds.cs; asked every tick for everyone aboard, so it allocates nothing).</summary>
     private bool InHullRoom(int ri, Vector3 p) => DesignAirBounds.InHullRoom(HullEdges, ri, p);

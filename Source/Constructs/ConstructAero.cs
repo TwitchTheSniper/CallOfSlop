@@ -76,6 +76,7 @@ public static class ConstructAero
             c.Controls = new ushort[c.Surfaces.Length];
         c.SurfaceCount = c.ControlCount = 0;
         c.SurfaceArea = 0;
+        c.AeroDrag = 0; // (a craft that lost its last surface steps no Step to clear it: a stale drag would bias ConstructRide.AirBraking)
         c.FarArea = c.FarCl0 = c.FarSlope = c.FarStall = c.FarCd0 = c.FarInduced = 0;
         var far = Vector3.Zero;
         var farF = Vector3.Zero;

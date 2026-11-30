@@ -206,14 +206,13 @@ public static partial class DesignCheck
         }
         var m = cs.Members[0];
         var spot = c.Pos + Vector3.Transform(Floor(room) + Vector3.UnitY * 1.5f, c.Rot);
-        var here = c.ToLocal(spot);
         int lockers = 0;
         var near = float.MaxValue;
         for (var i = 0; i < c.PartCount; i++)
             if (c.DefOf(i).Eva == EvaPart.Locker && !c.Parts[i].Broken)
             {
                 lockers++;
-                near = MathF.Min(near, Vector3.Distance(here, ConstructRender.PartCentre(c, i)));
+                near = MathF.Min(near, Vector3.Distance(spot, ConstructRender.PartCentre(c, i))); // (both world points, as the game's CrewLockerWalk)
             }
         int held = 0, worst = 0, on = -1;
         for (var sec = 1; sec <= 60; sec++)

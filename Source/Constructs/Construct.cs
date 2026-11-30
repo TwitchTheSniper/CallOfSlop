@@ -367,6 +367,7 @@ public sealed partial class Construct
     public Quaternion PrevRot = Quaternion.Identity;
     public Vector3 Vel, AngVel; // the centre of mass's velocity; angular velocity (world)
     public Vector3 Accel; // server: the centre of mass's acceleration over the last physics step, smoothed a little (a crash throws riders off; ConstructRide.cs)
+    public Vector3 Jolt; // server: Accel less the air's steady braking (ConstructRide.AirBraking), smoothed alike: what a crash test reads
     // Server: the recoil of this tick's shots (board item gr01; ConstructPhysics.AddRecoil), one entry a segment, put into
     // the next physics step (the guns step first). Made with its guns (BuildGuns), MaxRecoils entries.
     internal CRecoil[]? Recoils;

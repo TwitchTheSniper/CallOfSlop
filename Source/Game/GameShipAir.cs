@@ -190,12 +190,12 @@ public sealed partial class Game
                 Vector3 at;
                 Player? bp = null;
                 if (Crew.Player[m] > 0 && Players.TryGetValue((byte)(Crew.Player[m] - 1), out var body0))
-                    (at, bp) = (body0.Eye, body0);
+                    (at, bp) = (RiderEyeNow(body0), body0); // (through its frame: a ship posed in orbit moves metres a tick after its riders' step)
                 else if (Crew.Station[m] is var st and >= 0 && st < s.StCount && s.StPart[st] is var sp and >= 0 && sp < c.PartCount)
                     at = ConstructEdits.SeatFeet(c, sp) + Vector3.Transform(Vector3.UnitY * 1.5f, c.Rot);
                 else
                     continue; // (nowhere known: a walk's record)
-                var breathable = works && ShipRooms.Breathable(c, at) || !Eva.Vacuum(at); // (as a person's rule: Eva.Step)
+                var breathable = works && (bp != null ? ShipRooms.Breathable(c, at) : ShipRooms.BreathableNear(c, at)) || !Eva.Vacuum(at); // (as a person's rule: Eva.Step; a record at a station part out in the hull works it from the room beside it)
                 if (CrewSuitStep(c, s, m, bp, at, breathable, battle, lockers > 0 && inUse < suits, air))
                     inUse++;
                 var suited = Crew.Suited[m] && Crew.SuitAir[m] > 0 || bp != null && (bp.Eva & Eva.Suit) != 0 && !Crew.Suited[m];
@@ -265,11 +265,10 @@ public sealed partial class Game
     /// <summary>Metres from <paramref name="at"/> (world) to the nearest suit locker aboard (10 when none is kept).</summary>
     private static float CrewLockerWalk(Construct c, CrewShip s, Vector3 at)
     {
-        var here = c.ToLocal(at);
         var near = float.MaxValue;
         for (var k = 0; k < s.LockerCount; k++)
             if (s.Lockers[k] < c.PartCount)
-                near = MathF.Min(near, Vector3.Distance(here, ConstructRender.PartCentre(c, s.Lockers[k])));
+                near = MathF.Min(near, Vector3.Distance(at, ConstructRender.PartCentre(c, s.Lockers[k]))); // (both in the world: PartCentre is the part's world centre; measured in the body's frame against it, the walk was the ship's distance from the map's middle, 24 hours in orbit)
         return near == float.MaxValue ? 10 : near;
     }
 
