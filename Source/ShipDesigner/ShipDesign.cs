@@ -74,6 +74,8 @@ public sealed class ShipDesign
     public List<Passage> Passages = [];
     /// <summary>The service network's player overrides (ShipNetwork.cs); the network itself is routed from the design (DesignNetwork.Route.cs). Saved only when not the default.</summary>
     public NetworkSpec Network = new();
+    /// <summary>Hull cabinet columns (DesignCabinets.cs); saved only when there are any.</summary>
+    public List<Cabinet> Cabinets = [];
     private int _next = 1;
 
     public int NewId() => _next++;
@@ -137,6 +139,8 @@ public sealed class ShipDesign
         };
         if (!Network.IsDefault)
             o["network"] = Network.ToJson();
+        if (Cabinets.Count > 0)
+            o["cabinets"] = new JsonArray([.. Cabinets.Select(k => (JsonNode)k.ToJson(this))]);
         if (!Slice.IsDefault)
             o["slice"] = Slice.ToJson(this);
         return indented ? o.ToJsonString(IndentedJson) : o.ToJsonString();
@@ -216,6 +220,9 @@ public sealed class ShipDesign
         DesignHangar.Fit(d); // (a bay on its room's floor: its height as the room has it)
         d.Slice = SliceSettings.FromJson(o["slice"] as JsonObject, d);
         d.Network = NetworkSpec.FromJson(o["network"] as JsonObject);
+        foreach (var j in o["cabinets"]?.AsArray() ?? [])
+            if (j is JsonObject co && d.Cabinets.Count < DesignCabinets.MaxCabinets && Cabinet.FromJson(d, co, d.Take(co)) is { } cab)
+                d.Cabinets.Add(cab);
         return d;
     }
 
@@ -223,7 +230,7 @@ public sealed class ShipDesign
     private int Take(JsonObject o)
     {
         var id = (int?)o["id"] ?? 0;
-        if (id <= 0 || Hulls.Any(h => h.Id == id) || Rooms.Any(r => r.Id == id) || Pieces.Any(p => p.Id == id) || Joins.Any(j => j.Id == id) || Risers.Any(k => k.Id == id) || Doors.Any(k => k.Id == id) || Passages.Any(k => k.Id == id))
+        if (id <= 0 || Hulls.Any(h => h.Id == id) || Rooms.Any(r => r.Id == id) || Pieces.Any(p => p.Id == id) || Joins.Any(j => j.Id == id) || Risers.Any(k => k.Id == id) || Doors.Any(k => k.Id == id) || Passages.Any(k => k.Id == id) || Cabinets.Any(k => k.Id == id))
             return NewId();
         _next = Math.Max(_next, id + 1);
         return id;

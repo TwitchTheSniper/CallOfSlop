@@ -163,6 +163,10 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
 
 Interior in Plan (Top or Cutaway), Show > Service network: the shell service network's runs, nooks, hatches, risers and flap valves at the cut, its stats, findings and four tools (add a nook, move a riser, toggle a crawlway or a rail). The network is routed from the design (only the player's overrides are saved); since B2 its runs, cables and the Service furnishings (Shell nook, Skirting flap, Tube port, Spares hutch, Service hatch) are drawn in the plan, room view and x-ray, and in game a hit cuts its cables and a player splices them at a hatch; see `SERVICE-NETWORK.md`.
 
+## Hull cabinets (phase B3, 2026-11-30)
+
+Interior in Plan, the Hull cabinets section: Add column, then a click in a room puts a 0.5 m column against its nearer wall, sized to the hull (standard depths, trim, cut to the hull); a picked column sets each tier's fill and front, its finish and filler. In play each tier is a working part (battery, fuel, oxygen, scrubber, stores) and a held Cabinet fill is fitted or swapped with F. See `CABINETS.md`.
+
 ## Checks in the view (usability step 7, 2026-11-30)
 
 The Checks list stays in the inspector, and the yard shows it too. Each thing a check names (a room, a passage, a riser, a body or a piece) gets a pin over it, amber for "look at" and red for "to fix", but only in the tab that fixes it: rooms, risers, passages and inside pieces in Interior, outside pieces in Exterior, bodies in Hull. A click on a pin picks the thing, as a click on its line does. The game finds a pin's spot from the bounds of what it drew for that thing (`UiShipDesignerPins.cs`, worked out again after each rebuild or change of tab, not each frame), and the page does the same from its meshes; a thing not drawn (another deck in Cutaway) gets no pin. "Pins in the view" under Checks turns them off. Each tab carries a badge with its count of problems, red when one is an error.

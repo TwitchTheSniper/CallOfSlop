@@ -1118,6 +1118,11 @@ public sealed partial class Ui
             _sdFileOpen = false;
         else if (SdWheelOpen || SdCarrying)
             SdWheelReset();
+        else if (_cabTool)
+        {
+            _cabTool = false; // (Add column armed: Esc puts it down, as the page does)
+            _sdTip = ModeTip;
+        }
         else if (_svcTool.Length > 0)
         {
             _svcTool = ""; // (a Service tool armed: Esc puts it down)
@@ -1228,6 +1233,7 @@ public sealed partial class Ui
                 "door" => new JsonObject { ["op"] = "delDoor", ["id"] = _selId },
                 "hull" => new JsonObject { ["op"] = "delHull", ["hull"] = _selId },
                 "cut" => new JsonObject { ["op"] = "delCut", ["id"] = _selId },
+                "cabinet" => new JsonObject { ["op"] = "delCabinet", ["id"] = _selId },
                 _ => null,
             };
             if (op != null && Str(Cmd(op), "error").Length == 0)
