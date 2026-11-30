@@ -140,6 +140,11 @@ public static class ScenePresentation
     /// <summary>A robot shell nobody wears, drawn as the robot a wearer is (Game.DrawStandingShells); <paramref name="slot"/> is its rig this frame.</summary>
     public static void DrawShellStand(Renderer g, Player stand, int slot, double time)
     {
+        if (SpiderRender.Draws(stand))
+        {
+            SpiderRender.DrawStanding(g, stand); // (a Spider on its six legs: SpiderRender.cs)
+            return;
+        }
         var t0 = Start();
         var rig = ShellStands[slot] ??= NewPlayer(stand.Id);
         rig.Pose(stand, time, standIn: true);
@@ -152,6 +157,11 @@ public static class ScenePresentation
     /// <summary>The local player's own legs in first person (only the legs; see <see cref="PlayerRig.Pose"/>).</summary>
     public static void DrawLocalLegs(Renderer g, Player p, double time)
     {
+        if (SpiderRender.Draws(p))
+        {
+            SpiderRender.DrawPlayer(g, p, time, legsOnly: true); // (a Spider's six legs round you: SpiderRender.cs)
+            return;
+        }
         var t0 = Start();
         var rig = Players[p.Id] ??= NewPlayer(p.Id);
         rig.Pose(p, time, legsOnly: true);

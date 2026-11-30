@@ -51,11 +51,12 @@ public sealed partial class Game
             return true;
         var from = p.Position;
         var yaw = p.Yaw;
+        var kit = PodJob.Pack(p.ShellMods); // (as worn: the job draws it so while the pod's settings reach the peers)
         ShellReturn(p, lost: false, "The pod folds your shell away. You wake in the chair.", pod: c, podPart: part);
         if (!ConstructShellPod.Holds(c.Parts[part]))
             return true; // (ShellReturn said why: nothing to fold)
         ref var j = ref world.PodJobs[world.PodJobCount++];
-        j = new PodJob { Body = c.Id, Part = (ushort)part, Tag = ConstructShellPod.TagIn(c.Parts[part]), Phase = ConstructShellPod.Dock, Frame = frame, Start = ConstructConveyor.Clock, From = from, Yaw = yaw };
+        j = new PodJob { Body = c.Id, Part = (ushort)part, Tag = ConstructShellPod.TagIn(c.Parts[part]), Phase = ConstructShellPod.Dock, Frame = frame, Start = ConstructConveyor.Clock, From = from, Yaw = yaw, Kit = kit };
         PodSend(j, true, 0, null);
         Log($"[pod] {p.Name} docks a {ShellFrames.Of(frame).Part} in the {pp.D.Name} on body {c.Id}");
         return true;
@@ -90,8 +91,10 @@ public sealed partial class Game
         if (world.PodJobCount >= ConstructShellPod.MaxJobs)
             return;
         var frame = (byte)ConstructShellPod.FrameIn(pod.Parts[part]);
+        Span<byte> kit = stackalloc byte[ShellFrames.SlotCount];
+        ShellFrames.ReadKit(pod.Parts[part], pod.DefOf(part), kit);
         ref var j = ref world.PodJobs[world.PodJobCount++];
-        j = new PodJob { Body = pod.Id, Part = (ushort)part, Tag = ConstructShellPod.TagIn(pod.Parts[part]), Phase = ConstructShellPod.Wake, Frame = frame, Player = p.Id, Chair = chair.Id, Start = ConstructConveyor.Clock };
+        j = new PodJob { Body = pod.Id, Part = (ushort)part, Tag = ConstructShellPod.TagIn(pod.Parts[part]), Phase = ConstructShellPod.Wake, Frame = frame, Player = p.Id, Chair = chair.Id, Start = ConstructConveyor.Clock, Kit = PodJob.Pack(kit) };
         PodSend(j, true, 0, null);
         SandboxHands.Notices.Add((p.Id, $"The {pod.DefOf(part).Name} opens and your shell unfolds..."));
         Log($"[pod] {p.Name} wakes the {ShellFrames.Of(frame).Part} in the {pod.DefOf(part).Name} on body {pod.Id}");
@@ -256,7 +259,11 @@ public sealed partial class Game
         var w = SbW;
         w.Begin(Msg.ShellPod).U16(j.Body).U16(j.Part).U8(on ? (byte)1 : (byte)0);
         if (on)
+        {
             w.U8(j.Phase).U8(j.Frame).U8(j.Player).Vec(j.From).F32(j.Yaw).F32((float)run);
+            for (var s = 0; s < ShellFrames.SlotCount; s++)
+                w.U8((byte)(j.Kit >> (8 * s))); // (the shell's modules: protocol 516)
+        }
         if (to is { } g)
             Net.SendTo(g, w.Span, PacketReliability.ReliableOrdered);
         else
@@ -290,6 +297,8 @@ public sealed partial class Game
         }
         var j = new PodJob { Body = body, Part = part, Phase = r.U8(), Frame = r.U8(), Player = r.U8(), From = r.Vec(), Yaw = r.F32() };
         j.Start = ConstructConveyor.Clock - Math.Clamp(r.F32(), 0, ConstructShellPod.DockSeconds + ConstructShellPod.WakeSeconds);
+        for (var s = 0; s < ShellFrames.SlotCount && r.Has(1); s++)
+            j.Kit |= (ulong)r.U8() << (8 * s);
         if (j.Phase is not (ConstructShellPod.Dock or ConstructShellPod.Wake) || j.Frame >= ShellFrames.All.Length)
             return;
         if (k < 0)
