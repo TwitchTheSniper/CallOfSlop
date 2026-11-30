@@ -1039,6 +1039,7 @@ public sealed partial class Game
             var head = _zShotHead.Contains(z);
             flags |= (byte)(head ? 3 : 1);
             var amount = (int)MathF.Round(dmg);
+            HordeFrame.At = z.Position; // (the flat distances below in this zombie's own frame on a planet)
             if (fx && def.BuildFlags.Contains("bayonet") && HordeFrame.Flat(z.Position - shooter.Position) <= ZRules.BayonetRange)
                 amount = (int)MathF.Round(dmg * ZRules.BayonetMult); // bayonet: point-blank hits hurt more
             var killed = DamageZombie(shooter, z, amount, head, melee: false, now);

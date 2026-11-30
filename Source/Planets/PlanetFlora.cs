@@ -316,6 +316,7 @@ public sealed class PlanetFlora
     {
         if (!Grows(2))
             return;
+        clear ??= Clear;
         var pl = Planet;
         var mid = (min + max) * 0.5f;
         var half = (max - min).Length() * 0.5f;
@@ -360,6 +361,12 @@ public sealed class PlanetFlora
             into.Add(ContactShape.FromObb(box, new ShapeId(ShapeKind.Trunk, (int)(key & 0x7FFFFFFF), face)));
         }
     }
+
+    /// <summary>
+    /// The clearings of the construct world last stepped on this planet (ConstructPhysics.Step): a trunk inside an anchored
+    /// base is drawn folded away, so no query meets it (people, shots, zombies, placing), not only the construct contacts.
+    /// </summary>
+    public PlanetClearings? Clear;
 
     /// <summary>Does a box overlap any tree trunk? (A body or a point inside the world: spawn spots, World.Blocked.)</summary>
     public bool ObbInTrunk(in Obb box)
