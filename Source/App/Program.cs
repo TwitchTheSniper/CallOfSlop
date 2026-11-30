@@ -233,6 +233,8 @@ public static unsafe partial class Program
             return FactoryKit.FactoryCli.GenFactory(genFactory, args); // the factory kit (Source/FactoryKit, docs/sandbox/design/factory-generator.md): a factory building from a brief
         if (args.SkipWhile(a => !a.Equals("--factory-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } factoryCheck)
             return FactoryKit.FactoryCheck.Cli(factoryCheck, args); // a generated factory spawned headless, fed and run: every machine works, the tick stays in budget
+        if (args.SkipWhile(a => !a.Equals("--planner-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } plannerCheck)
+            return FactoryKit.PlannerCheck.Cli(plannerCheck, args); // a site with a Planner Console linked to its lines, stations and ovens: its network, rows and screen (PlannerNet, PlannerScreen)
         if (args.SkipWhile(a => !a.Equals("--station-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } stationCheck)
         {
             SavePaths.Init(args); // (a player's blueprint, such as a sliced design's, is read from the save folder: --save-dir counts)
