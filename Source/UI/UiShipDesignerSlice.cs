@@ -107,7 +107,7 @@ public sealed partial class Ui
         // Panel length: 0 is auto (as long as the largest piece allows); set, the skin is cut both ways, a grid.
         var plen = D(sl, "length");
         Slider("Panel length", plen, 0, 32, 0.5, " m", v => Cmd(C("setSlice", ("length", v < 0.5 ? 0 : v))), "sllen", 0);
-        Hint(plen < 0.5 ? "Panel length 0: auto, each panel as long as the largest piece allows. Set it to cut a grid."
+        Note(plen < 0.5 ? "Panel length 0: auto, each panel as long as the largest piece allows. Set it to cut a grid."
             : dir == "h" ? $"A joint every {Fmt(plen)} m along the ship." : $"Each ring split round its girth at about {Fmt(plen)} m.");
         var joints = Str(sl, "joints", "stagger");
         ImGui.Text("Joints"u8);
@@ -170,7 +170,7 @@ public sealed partial class Ui
         }
         if (ImGui.IsItemHovered())
             ImGuiSafe.SetTooltip("Takes off every hand cut: only the bands are left");
-        Hint(cuts.Count == 0 ? "No hand cuts. Drag a cut on the hull to move it; pick one and press Delete to take it off."
+        Note(cuts.Count == 0 ? "No hand cuts. Drag a cut on the hull to move it; pick one and press Delete to take it off."
             : $"{cuts.Count} hand cut{(cuts.Count == 1 ? "" : "s")}. Drag one to move it; pick one and press Delete to take it off.");
 
         ImGui.Separator();

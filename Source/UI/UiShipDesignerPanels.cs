@@ -141,7 +141,9 @@ public sealed partial class Ui
         var hit = -1;
         for (var k = 0; k < buttons.Length; k++)
         {
-            var w = ImGui.CalcTextSize(buttons[k].Text.Split("##")[0]).X + ImGui.GetStyle().FramePadding.X * 2;
+            var t = buttons[k].Text;
+            var cut = t.IndexOf("##", StringComparison.Ordinal);
+            var w = ImGui.CalcTextSize(cut < 0 ? t : t[..cut]).X + ImGui.GetStyle().FramePadding.X * 2;
             if (k > 0)
             {
                 var last = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X;
@@ -1375,7 +1377,7 @@ public sealed partial class Ui
             {
                 // A bare weapon socket (Karl, 2026-11-29: the PDC's gun went so players' own guns can go in later).
                 H3("Weapon");
-                Hint("An empty socket: no weapon fits it yet. Your own guns will go in here.");
+                Note("An empty socket: no weapon fits it yet. Your own guns will go in here.");
             }
             if (Str(p, "fit").Length > 0 && Arr(CAT, "weapons").FirstOrDefault(w => Str(w, "name") == Str(p, "fit")) is var wk && Found(wk))
             {
@@ -1389,7 +1391,7 @@ public sealed partial class Ui
                 H3("Boarding ladder");
                 Slider("Segments", D(p, "ladderSegs", 1), ShipDesigner.DesignRamp.MinLadderSegments, ShipDesigner.DesignRamp.MaxLadderSegments, 1, "",
                     v => Cmd(C("setPiece", ("id", pid), ("ladderSegs", v))), "pcls", Dflt("ramp", "ladderSegs"));
-                Note("On a ship with landing legs, F opens the hatch, then the ladder's sections telescope down to the ground; F again draws the ladder up, then the hatch shuts. More sections reach further from a high belly.");
+                Hint("On a ship with landing legs, F opens the hatch, then the ladder's sections telescope down to the ground; F again draws the ladder up, then the hatch shuts. More sections reach further from a high belly.");
             }
             if (Str(p, "kind") == ShipDesigner.DesignRamp.Kind)
             {
@@ -1441,7 +1443,9 @@ public sealed partial class Ui
                     // How it meets the hull's cladding (Karl, 2026-11-27): cut round it, flush with the plates, or over them.
                     Label("Cladding");
                     MatCombo("pcbk" + pid, Str(p, "barClad", ShipDesigner.DesignLightBars.DefClad), ShipDesigner.DesignLightBars.CladModes, v => Cmd(C("setPiece", ("id", pid), ("barClad", v))));
-                    Hint(BarCladHint(Str(p, "barClad", ShipDesigner.DesignLightBars.DefClad), B(p, "barCladOn")));
+                    Hint(BarCladHint(Str(p, "barClad", ShipDesigner.DesignLightBars.DefClad), true));
+                    if (!B(p, "barCladOn"))
+                        Note("This body has no cladding yet, so it lies on the skin.");
                     Hint("Along the hull it follows the skin's curve; turned it runs straight across. In the game it lights what is round it, always on.");
                 }
             }

@@ -1082,11 +1082,12 @@ public sealed partial class Ui
     /// <summary>The heading just drawn (the last item) takes the help that follows it, up to the next heading.</summary>
     private static void TipAnchor()
     {
+        // (The heading's rect is read first: the last section's "?" button, which TipFlush submits, would be the last item after.)
+        var r0 = ImGui.GetItemRectMin();
+        var r1 = ImGui.GetItemRectMax();
         TipFlush();
         var size = ImGui.GetFrameHeight() * 0.78f;
         var right = ImGui.GetWindowPos().X + ImGui.GetWindowSize().X - ImGui.GetStyle().WindowPadding.X - ImGui.GetStyle().ScrollbarSize * 0.5f;
-        var r0 = ImGui.GetItemRectMin();
-        var r1 = ImGui.GetItemRectMax();
         var cy = (r0.Y + r1.Y) * 0.5f;
         _tipMin = new float2(right - size, cy - size * 0.5f);
         _tipMax = new float2(right, cy + size * 0.5f);

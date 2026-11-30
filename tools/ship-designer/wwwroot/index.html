@@ -85,6 +85,7 @@ button.reset { padding: 1px 6px; font-size: 12px; }
 .brow > .row { gap: 4px; }
 .row > .lbl { flex: 0 0 var(--lblw); margin-right: 2px; font-size: 12.5px; color: var(--ink2); }
 .row.xyz input[type=number] { width: calc((100% - 12px) / 3); min-width: 0; }
+.row.pair input[type=number] { width: calc((100% - 6px) / 2); min-width: 0; }
 .hint { font-size: 12.5px; color: var(--ink2); }
 /* Help folded into a "?" at the right of its heading (foldTips); a note (what something is now) always shows. */
 h3 { font: 600 13px/1.2 var(--display); letter-spacing: .05em; text-transform: uppercase; color: var(--accent); margin: 6px 0 0; padding-top: 10px;
@@ -1965,7 +1966,8 @@ function barControls(p) {
       Over: "Over: the plates run on under it and it sits on a housing over them." }[p.barClad]
       ?? "Cut: the plates are cut round its whole length and it lies on the skin in the channel (Gap sets how wide).";
     return [...out, el("div", { class: "row" }, el("span", { class: "lbl" }, "Cladding"), k),
-      el("p", { class: "hint" }, said + (p.barCladOn ? "" : " This body has no cladding yet, so it lies on the skin.")),
+      el("p", { class: "hint" }, said),
+      ...(p.barCladOn ? [] : [el("p", { class: "hint note" }, "This body has no cladding yet, so it lies on the skin.")]),
       el("p", { class: "hint" }, "Along the hull it follows the skin's curve; turned it runs straight across. In the game it lights what is round it, always on.")];
   }
   const s = el("select", { "aria-label": "Light bar mount", onchange: e => send({ barOn: e.target.value }) },
@@ -2249,9 +2251,9 @@ function interiorLeft(L) {
     S.decks.length ? "" : el("p", { class: "hint note" }, "No decks yet: + Deck lays one through the hull."),
     d ? fold(`This deck (deck ${deck + 1})`,
       el("div", { class: "grid2" },
-        el("span", {}, S.stacked ? "floor at z" : "floor m"), num(d.floor, v => cmd({ op: "setDeck", deck, floor: v }), 0.05, "deckfloor"),
-        el("span", {}, "clear m"), num(d.height, v => cmd({ op: "setDeck", deck, height: v }), 0.05, "deckheight")),
-      el("div", { class: "row" }, el("span", { class: "lbl" }, "Move deck"),
+        el("span", {}, S.stacked ? "Floor at z (m)" : "Floor (m)"), num(d.floor, v => cmd({ op: "setDeck", deck, floor: v }), 0.05, "deckfloor"),
+        el("span", {}, "Clear height (m)"), num(d.height, v => cmd({ op: "setDeck", deck, height: v }), 0.05, "deckheight")),
+      buttonRow("Move deck",
         ...[[-1, S.stacked ? "1 m aft" : "Down 1 m"], [-0.25, S.stacked ? "25 cm aft" : "Down 25 cm"], [0.25, S.stacked ? "25 cm fore" : "Up 25 cm"], [1, S.stacked ? "1 m fore" : "Up 1 m"]]
           .map(([by, t]) => el("button", { onclick: () => cmd({ op: "setDeck", deck, by }) }, t))),
       el("p", { class: "hint" }, "Its rooms move with it. One out to the hull follows the skin; the rest shrink to fit inside it, and grow back to the size you drew when the deck moves back."),
@@ -2515,7 +2517,7 @@ function wrapInspector(I) {
     sl("Height", "height", w.height, 20, 300, 5, " cm", 100),
     el("h3", {}, "Panes"), sl("Panes", "panels", w.panels, 1, 12, 1, ""), sl("Beading", "bead", w.bead, 2, 30, 1, " cm", 100), sl("Frame", "frame", w.frame, 2, 30, 1, " cm", 100),
     el("label", { class: "row" }, el("input", { type: "checkbox", ...(w.flat !== false ? { checked: "" } : {}), onchange: e => set({ flat: e.target.checked }) }), "Flat panes"),
-    ...(w.flat !== false && w.flatLaid === false ? [el("p", { class: "hint" }, "Each pane wraps over 60 deg, too wide to lie flat, so the glass is one smooth curve. Add panes to make them flat.")] : []),
+    ...(w.flat !== false && w.flatLaid === false ? [el("p", { class: "hint note" }, "Each pane wraps over 60 deg, too wide to lie flat, so the glass is one smooth curve. Add panes to make them flat.")] : []),
     el("h3", {}, "Curve"), sl("Bow forward", "bow", w.bow, 0, 200, 5, " cm", 100), sl("Curve starts", "bowStart", w.bowStart, 2, 100, 1, "%", 100),
     el("p", { class: "hint" }, "Bow stands the middle forward of the ends. Curve starts is how far out from the middle the glass begins to curve; beyond it, it runs straight to the ends."),
     el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delWrapWindow", id: w.id }); select(null, 0); } }, "Delete")));
@@ -2556,12 +2558,12 @@ function inspectorBody() {
     const k = (S.risers || []).find(k => k.id === sel.id); if (!k) return;
     const deckSel = (v, key) => { const s = el("select", { "aria-label": key }); S.decks.forEach((d, i) => s.append(el("option", { value: i, ...(i === v ? { selected: "" } : {}) }, `Deck ${i + 1}`))); s.addEventListener("change", () => { const a = cmd({ op: "setRiser", id: k.id, [key]: +s.value }); if (a.error) toast(a.error); }); return s; };
     I.append(el("h2", {}, k.kind, el("span", { class: "n" }, k.ok ? "fits" : "see checks")),
-      el("div", { class: "row" }, ...["Ladder", "Lift"].map(t => el("button", { class: k.kind === t ? "on" : "", onclick: () => cmd({ op: "setRiser", id: k.id, kind: t }) }, t))),
-      el("div", { class: "grid2" }, el("span", {}, "from"), deckSel(k.from, "from"), el("span", {}, "to"), deckSel(k.to, "to"),
-        el("span", {}, "x"), num(k.x, v => cmd({ op: "setRiser", id: k.id, x: v }), 0.25), el("span", {}, S.stacked ? "y" : "z"), num(k.z, v => cmd({ op: "setRiser", id: k.id, z: v }), 0.25)),
+      buttonRow("Kind", ...["Ladder", "Lift"].map(t => el("button", { class: k.kind === t ? "on" : "", onclick: () => cmd({ op: "setRiser", id: k.id, kind: t }) }, t))),
+      el("div", { class: "grid2" }, el("span", {}, "From"), deckSel(k.from, "from"), el("span", {}, "To"), deckSel(k.to, "to"),
+        el("span", {}, "x (m)"), num(k.x, v => cmd({ op: "setRiser", id: k.id, x: v }), 0.25), el("span", {}, S.stacked ? "y (m)" : "z (m)"), num(k.z, v => cmd({ op: "setRiser", id: k.id, z: v }), 0.25)),
       ...(k.kind === "Lift" ? [el("div", { class: "grid2" },
-        el("span", {}, "car across m"), (() => { const s = el("select", { "aria-label": "car across" }); for (let i = 1; i <= 8; i++) s.append(el("option", { value: i, ...(i === k.w ? { selected: "" } : {}) }, `${i} m`)); s.addEventListener("change", () => cmd({ op: "setRiser", id: k.id, w: +s.value })); return s; })(),
-        el("span", {}, "car along m"), (() => { const s = el("select", { "aria-label": "car along" }); for (let i = 1; i <= 8; i++) s.append(el("option", { value: i, ...(i === k.l ? { selected: "" } : {}) }, `${i} m`)); s.addEventListener("change", () => cmd({ op: "setRiser", id: k.id, l: +s.value })); return s; })())] : []),
+        el("span", {}, "Car across"), (() => { const s = el("select", { "aria-label": "car across" }); for (let i = 1; i <= 8; i++) s.append(el("option", { value: i, ...(i === k.w ? { selected: "" } : {}) }, `${i} m`)); s.addEventListener("change", () => cmd({ op: "setRiser", id: k.id, w: +s.value })); return s; })(),
+        el("span", {}, "Car along"), (() => { const s = el("select", { "aria-label": "car along" }); for (let i = 1; i <= 8; i++) s.append(el("option", { value: i, ...(i === k.l ? { selected: "" } : {}) }, `${i} m`)); s.addEventListener("change", () => cmd({ op: "setRiser", id: k.id, l: +s.value })); return s; })())] : []),
       el("p", { class: "hint" }, "It stops at every deck between its two ends, and joins the room round it on each."),
       el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delRiser", id: k.id }); select(null, 0); } }, "Delete")));
     return;
@@ -2684,10 +2686,10 @@ function inspectorBody() {
     I.append(el("label", { class: "row" }, el("input", { type: "checkbox", id: "tohull", ...(r.toHull ? { checked: "" } : {}), onchange: e => cmd({ op: "setRoom", id: r.id, toHull: e.target.checked }) }), "Out to the hull (its open sides follow the skin)"),
       ...(r.toHull && !S.stacked ? [el("label", { class: "row" }, el("input", { type: "checkbox", ...(r.runOn ? { checked: "" } : {}), onchange: e => cmd({ op: "setRoom", id: r.id, runOn: e.target.checked }) }), "Run on into the nose (its fore end follows the hull; it can't be dragged while on)"),
         el("label", { class: "row" }, el("input", { type: "checkbox", ...(r.runAft ? { checked: "" } : {}), onchange: e => cmd({ op: "setRoom", id: r.id, runAft: e.target.checked }) }), "Run on into the stern (its aft end follows the hull; it can't be dragged while on)")] : []),
-      el("div", { class: "grid2" }, el("span", {}, "kind"), ks, el("span", {}, "name"), lab,
-        el("span", {}, "x from"), num(r.x0, v => cmd({ op: "setRoom", id: r.id, x0: v }), 0.25), el("span", {}, "x to"), num(r.x1, v => cmd({ op: "setRoom", id: r.id, x1: v }), 0.25),
-        el("span", {}, "z from"), num(r.z0, v => cmd({ op: "setRoom", id: r.id, z0: v }), 0.25), el("span", {}, "z to"), num(r.z1, v => cmd({ op: "setRoom", id: r.id, z1: v }), 0.25),
-        el("span", {}, "height"), num(r.height, v => cmd({ op: "setRoom", id: r.id, height: v }), 0.25)),
+      el("div", { class: "grid2" }, el("span", {}, "Kind"), ks, el("span", {}, "Name"), lab,
+        el("span", {}, "Across x (m), from and to"), el("div", { class: "row pair" }, num(r.x0, v => cmd({ op: "setRoom", id: r.id, x0: v }), 0.25), num(r.x1, v => cmd({ op: "setRoom", id: r.id, x1: v }), 0.25)),
+        el("span", {}, "Along z (m), from and to"), el("div", { class: "row pair" }, num(r.z0, v => cmd({ op: "setRoom", id: r.id, z0: v }), 0.25), num(r.z1, v => cmd({ op: "setRoom", id: r.id, z1: v }), 0.25)),
+        el("span", {}, "Height (m)"), num(r.height, v => cmd({ op: "setRoom", id: r.id, height: v }), 0.25)),
       el("p", { class: "hint" }, "Drag its top to make it taller (through the decks above). Split cuts it in two parts that stay one room, each sized on its own."),
       el("p", { class: "hint note" }, r.kind === "Hold" ? `${fmt(r.area * r.height)} m3 of cargo.` : (r.reached ? "Reached from a way aboard." : "Not reached from any way aboard yet.")),
       el("div", { class: "row" }, el("button", { class: mergeFrom === r.id ? "on" : "", onclick: () => { mergeFrom = mergeFrom === r.id ? 0 : r.id; mergeAcross = null; rebuild(); inspector(); $("tip").textContent = mergeFrom ? "Click the room to merge into this one (on this deck, or the deck above or below)." : modeTip(); } }, "Merge with...")),
