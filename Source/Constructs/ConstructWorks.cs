@@ -1115,6 +1115,18 @@ public static class ConstructWorks
         (cap, burn) = h >= 0 ? (c.WorksHeads[h].Cap, c.WorksHeads[h].Burn) : (1f, 1f);
     }
 
+    /// <summary>A gun bolted to a part (the first such link), or -1: a look's, never per tick.</summary>
+    private static int GunOn(Construct c, int part)
+    {
+        for (var l = 0; l < c.LinkCount; l++)
+        {
+            var o = c.Links[l].A == part ? c.Links[l].B : c.Links[l].B == part ? c.Links[l].A : -1;
+            if (o >= 0 && c.DefOf(o).Role == PartRole.Gun)
+                return o;
+        }
+        return -1;
+    }
+
     /// <summary>The assembly a mount or piece was taken into, or -1.</summary>
     public static int AsmOfPiece(Construct c, int part)
     {
@@ -1192,6 +1204,8 @@ public static class ConstructWorks
             return LoaderLook(c, part, asm, wrecked, action);
         if (d.WorksKind == WorksKind.Hoist)
             return ConstructHoists.Look(c, part, wrecked, action);
+        if (asm < 0 && d.WorksKind == WorksKind.Mount && !d.HasJoint && GunOn(c, part) is var gun and >= 0)
+            return SandboxKeys.Line(d.Name, SandboxKeys.Join($"mount for the {c.DefOf(gun).Name}", wrecked), null, action); // (a Spinal Cradle: its gun is aimed by the ship)
         if (asm < 0)
             return SandboxKeys.Line(d.Name, SandboxKeys.Join(d.WorksKind == WorksKind.Mount ? "" : $"serves {PieceServes(d)}", wrecked), d.WorksKind == WorksKind.Mount ? "no head through it" : "bolt it to a Hull Mount, or to works on one", action);
         var heads = 0;

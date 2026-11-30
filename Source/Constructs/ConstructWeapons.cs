@@ -307,13 +307,19 @@ public static class ConstructWeapons
     {
         if (ring < 0)
             return 0;
+        using var scratch = Scratch.Begin();
+        Span<bool> counted = scratch.Take<bool>(c.PartCount);
+        counted.Clear();
         var units = 0;
         for (var l = 0; l < c.LinkCount; l++)
         {
             int a = c.Links[l].A, b = c.Links[l].B;
             for (var side = 0; side < 2; side++, (a, b) = (b, a))
-                if (c.Parts[a].D.AmmoStore && c.Parts[a].Working && (b == ring || asm >= 0 && ConstructWorks.AsmOfPiece(c, b) == asm))
+                if (!counted[a] && c.Parts[a].D.AmmoStore && c.Parts[a].Working && (b == ring || asm >= 0 && ConstructWorks.AsmOfPiece(c, b) == asm))
+                {
+                    counted[a] = true; // (once, however many of the ring's pieces it is bolted to)
                     units += ConstructStorage.Capacity(c, a);
+                }
         }
         return units;
     }
@@ -1087,7 +1093,8 @@ public static class ConstructWeapons
             var per = Math.Max((ushort)1, g.PerShot);
             if (!g.NoAmmo && p.Rounds < per && p.Reload == 0 && BoxRounds(c, k, world) > 0)
             {
-                p.Reload = g.Ready && p.AmmoType == 0 ? (ushort)1 : g.ReloadTicks; // (a ready magazine is full as built: never loaded yet, it loads at once)
+                p.Reload = g.Ready && !p.ReadyLoaded ? (ushort)1 : g.ReloadTicks; // (a ready magazine is full as built: its first load is at once, whatever the type)
+                p.ReadyLoaded |= g.Ready;
                 world.NoteAmmo(c, g.Part);
             }
             if ((g.Effects & GunEffect.Harpoon) != 0 && ConstructHarpoon.LineOut(world, c, ref g, trigger))
