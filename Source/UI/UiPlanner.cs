@@ -20,12 +20,18 @@ public sealed partial class Ui
     /// <summary>The design the Slice tab asked to slice (its JSON): Program takes it, opens the slicer and sets it back to null.</summary>
     public string? PlannerSliceAsk;
 
-    /// <summary>The window tool's pick of tab (0 Lines ... 5 Slice; -1: the player's).</summary>
+    /// <summary>The blueprint the Blueprints tab asked to build: its name, and its file when it is the player's own (null: shipped). Program sends it and sets it back to null.</summary>
+    public (string Name, string? OwnFile)? PlannerBuildAsk;
+
+    private List<(string Name, string? File, string Search, string Kind)>? _plBlueprints;
+    private ImInputString? _plFilter;
+
+    /// <summary>The window tool's pick of tab (0 Lines ... 5 Slice, 6 Blueprints; -1: the player's).</summary>
     public int PlannerTab = -1;
 
     private List<ShipDesignStore.Listed>? _plDesigns;
 
-    private static readonly string[] PlannerTabNames = ["Lines###plt0", "Build tree###plt1", "Gaps###plt2", "Jobs###plt3", "Network###plt4", "Slice###plt5"];
+    private static readonly string[] PlannerTabNames = ["Lines###plt0", "Build tree###plt1", "Gaps###plt2", "Jobs###plt3", "Network###plt4", "Slice###plt5", "Blueprints###plt6"];
 
     // (the Gaps tab's label with its count, made again only when the count changes: no string a frame)
     private static int _plGapLabelN = -1;
@@ -35,13 +41,16 @@ public sealed partial class Ui
     {
         (PlannerBody, PlannerPart, PlannerOpen) = (body, part, true);
         _plDesigns = null;
+        _plBlueprints = null;
         PlannerSliceAsk = null;
+        PlannerBuildAsk = null;
     }
 
     public void ClosePlanner()
     {
         PlannerOpen = false;
         _plDesigns = null;
+        _plBlueprints = null;
     }
 
     /// <summary>The panel (between NewFrame and Render). True while it stays open.</summary>
@@ -99,8 +108,11 @@ public sealed partial class Ui
                         case 4:
                             PlannerNetwork(v);
                             break;
-                        default:
+                        case 5:
                             PlannerSlice();
+                            break;
+                        default:
+                            PlannerBlueprints();
                             break;
                     }
                     ImGui.EndTabItem();
@@ -292,5 +304,43 @@ public sealed partial class Ui
             ImGui.SameLine();
             ImGuiSafe.TextColored(ThDim, d.Shipped ? "shipped" : d.Current ? "open in the designer" : "my designs");
         }
+    }
+
+    private void PlannerBlueprints()
+    {
+        ImGuiSafe.TextColoredWrapped(ThDim, "Build a blueprint at this works: it goes to the final assembly station (the biggest bay on the network), and the planner plans its parts over the lines and ovens.");
+        if (_plBlueprints == null)
+        {
+            _plBlueprints = [];
+            foreach (var e in PlayerBlueprints.List())
+                _plBlueprints.Add((e.Name, e.File, e.Name.ToLowerInvariant(), "my blueprints"));
+            foreach (var b in ConstructBuild.Blueprints)
+                if (!b.Name.EndsWith(BakeKits.KitSuffix, StringComparison.Ordinal))
+                    _plBlueprints.Add((b.Name, null, b.Name.ToLowerInvariant(), b.Group.Length > 0 ? b.Group.ToLowerInvariant() : "shipped"));
+        }
+        _plFilter ??= new ImInputString(41);
+        ImGui.SetNextItemWidth(260 * _scale);
+        ImGui.InputText("Find##plbpf"u8, _plFilter);
+        var find = ImGuiSafe.Text(_plFilter).Trim().ToLowerInvariant();
+        if (!ImGui.BeginChild("##plbps"u8, default, ImGuiChildFlags.None))
+        {
+            ImGui.EndChild();
+            return;
+        }
+        for (var k = 0; k < _plBlueprints.Count; k++)
+        {
+            var b = _plBlueprints[k];
+            if (find.Length > 0 && !b.Search.Contains(find, StringComparison.Ordinal))
+                continue;
+            ImGui.PushID(k);
+            if (PrimaryButton("Build"u8))
+                PlannerBuildAsk = (b.Name, b.File);
+            ImGui.PopID();
+            ImGui.SameLine();
+            ImGuiSafe.TextColored(ThText, b.Name);
+            ImGui.SameLine();
+            ImGuiSafe.TextColored(ThDim, b.Kind);
+        }
+        ImGui.EndChild();
     }
 }

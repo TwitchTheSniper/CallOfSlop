@@ -747,6 +747,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("corner", "Corner Bracket", "corner bracket", "l-angle 25x25x25 steel", blanks: ["l-angle"]),
             Pattern("gusset", "Gusset 0.25 m", "gusset", "plate 25x10x25 steel", blanks: ["plate"]));
         bracketPatterns.AddRange(More("bracket")); // (Assembler parts to the press, PressParts.ToPress.cs: at the end of the list, as every die's new patterns)
+        bracketPatterns.AddRange(Late("bracket"));
         // Housing: a flange round each open end, a lid seam at 0.9 of its height on its sides, four bosses on its long edges.
         var housing = new List<object?>();
         foreach (var (z0, z1) in new[] { (0.0, 0.06), (0.94, 1.0) })
@@ -760,7 +761,7 @@ public sealed partial class PressParts : IPartGenerator
         housing.Add(Feature("seam", [0.97, 0.89, 0.1, 1.01, 0.91, 0.9], "dark", proud: "x", clamp: "y", min: 1, max: 4));
         foreach (var (x0, y0) in new[] { (-0.03, -0.03), (0.94, -0.03), (-0.03, 0.94), (0.94, 0.94) })
             housing.Add(Feature("boss", [x0, y0, 0.44, x0 + 0.09, y0 + 0.09, 0.56], "dark", proud: "xy"));
-        var housingPatterns = Py.L(Pattern("housing", "Housing 0.5 m", "housing", "hollow 45x45x50 metal")).And(More("housing")).And(Phase2("housing"));
+        var housingPatterns = Py.L(Pattern("housing", "Housing 0.5 m", "housing", "hollow 45x45x50 metal")).And(More("housing")).And(Phase2("housing")).And(Late("housing"));
         // Plate: a rolled lip round the rim (proud of both faces); per pattern a field of treads, rivets or ribs on its top face.
         var plate = Py.L(
             Feature("lip", [0, 0.3, 0, 0.04, 0.7, 1], "bare", proud: "y", clamp: "x", min: 1, max: 10),

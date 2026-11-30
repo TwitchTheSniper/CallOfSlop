@@ -28,6 +28,22 @@ public static partial class BakeKits
     /// <summary>Is this part a plain hull skin an oven may hand on (<see cref="SkinOrder"/>)?</summary>
     public static bool IsSkin(ConstructPartDef d) => d.IsNamedRuntime && IsSkinKey(d.Name) && d.Name.Length + SkinPrefix.Length <= ConstructParts.MaxRuntimeName;
 
+    /// <summary>
+    /// Is this body a skin kit an oven holds still on its hearth: one plain hull skin, alone or dressed (a sliced skin with its dress welded
+    /// on, GameSandboxSliceDecks.Dressed)? Its curved face tips it off the hearth when let go (2026-11-28 for lone skins, 2026-11-30 for
+    /// dressed ones). A deck piece (two cut plates or more) lies flat and isn't one. Allocates nothing.
+    /// </summary>
+    public static bool IsSkinKit(Construct b)
+    {
+        if (b.PartCount == 1)
+            return IsSkin(b.DefOf(0)); // (a lone skin or cut plate: a skin bake's kit)
+        var skins = 0;
+        for (var i = 0; i < b.PartCount && skins < 2; i++)
+            if (IsSkin(b.DefOf(i)))
+                skins += HullLoft.IsPlainSectionName(b.DefOf(i).Name) ? 1 : 2; // (a cut plate in a group is a deck piece's: never held)
+        return skins == 1;
+    }
+
     /// <summary>The skin key of an oven's skin order's name (null: not one).</summary>
     public static string? SkinKey(string? name) => IsSkinName(name) ? name![SkinPrefix.Length..] : null;
 

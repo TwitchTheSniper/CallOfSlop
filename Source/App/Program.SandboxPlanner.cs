@@ -60,6 +60,29 @@ public static partial class Program
         var gone = PlannerAway(g, out var c) || _mouseCaptured;
         if (!gone && Ui.DrawPlanner(g!.Constructs, c!, now))
         {
+            if (Ui.PlannerBuildAsk is { } ask)
+            {
+                Ui.PlannerBuildAsk = null;
+                string? own = null;
+                try
+                {
+                    own = ask.OwnFile == null ? null : File.ReadAllText(ask.OwnFile);
+                    if (own != null)
+                    {
+                        // Packed with every sub-blueprint version it uses, so the host builds the player's own tree, not its library's
+                        // namesakes (as a stamp's upload does: PlayerBlueprints.Packed). One parse, on a press of Build.
+                        var src = new SubBlueprints.Source();
+                        SubBlueprints.ParseFlat(own, ask.Name, src);
+                        own = SubBlueprints.Pack(own, src);
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ConstructPartException or System.Text.Json.JsonException or FormatException)
+                {
+                    g.SandboxSay($"{ask.Name} couldn't be read: {e.Message}");
+                    return;
+                }
+                g.SandboxPlanBlueprintSend(_plannerAt.Body, (ushort)_plannerAt.Part, ask.Name, own); // (GameSandboxPlanBlueprint.cs)
+            }
             if (Ui.PlannerSliceAsk is { } json)
             {
                 Ui.PlannerSliceAsk = null;

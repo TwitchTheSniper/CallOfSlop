@@ -896,9 +896,13 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 519: the shell service network's pieces and cables (phase B2, ShipNetworkState.cs, DesignService.cs): CBodyKind.Network (u16 body,
     //      u8 n, a cut-bits byte an edge of the design's network); a design body gains its "service" element (the network's runs and
     //      cables) and the Service furnishings, so its elements differ from 518's (516 to 518 are main's).
-    // 520: the Spider walks any surface (ConstructRideCling.cs): the owner's snapshot carries MoveState.Cling (its grip state) after the
+    // 520: CActKind.PlanBlueprint (u16 body, u16 part, u8 own, str name, [u32 bytes, JSON]): a Planner Console builds any blueprint; a sliced
+    //      design's skin pieces are dressed baked parts (their designs in "bakedDesigns", an oven takes them as sub-kits).
+    // 521: hull cabinets (B3, DesignCabinets.cs, DesignParts.Cabinets.cs): a design's columns and tiers are elements of their own, a tier
+    //      swapped with F is a variant key ("cab{id}.{t}~FILL"), and the 17 Cabinet fill parts move the part ids after them; no message changed.
+    // 522: the Spider walks any surface (ConstructRideCling.cs): the owner's snapshot carries MoveState.Cling (its grip state) after the
     //      ride's felt pull, and a clinging rider's RideFelt is always sent (the deck's 1 g along the construct's down, as a vector).
-    public const ushort ProtocolVersion = 520;
+    public const ushort ProtocolVersion = 522;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

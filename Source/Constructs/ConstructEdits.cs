@@ -1258,6 +1258,8 @@ public sealed partial class ConstructEdits
             return DesignParts.ArmourButtonUse(world, c, part); // (a utilities console's button: its plates out, then let go)
         if (DesignParts.IsArmour(d))
             return DesignParts.ArmourUse(world, c, part); // (a design's stand-off armour plate: its rams push it out, then it is let go: DesignParts.Armour.cs)
+        if (CabinetUse(world, player, eye, c, part, d, out var cabinet))
+            return cabinet; // (a hull cabinet's tier: a fill fitted, swapped or taken out, ConstructEditsCabinets.cs)
         if (DesignParts.BoardFrom(c, part, eye) is var board and >= 0)
         {
             // F on a ship design's plain hull from outside sits the player at its helm, or its first free seat, as if they had walked in;

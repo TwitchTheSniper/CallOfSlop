@@ -3,8 +3,8 @@
 The design's runs that service shells walk, routed from the hull and rooms by the Ship Designer itself. The design is under
 `docs/sandbox/design/four-concepts/` on the project-thread branch (DECISIONS.md wins; neon/06-network-data-routing.md). B1 is the
 network as data, its routing, its checks and stats, and the Service layer. B2 (neon/07) gives it a body: its runs drawn at their true size
-in the designer and in game, the service pieces, power and data cables, and cables a hit cuts and a player splices. Shells walking it,
-cabinets, chases and sill ducts come later (B3).
+in the designer and in game, the service pieces, power and data cables, and cables a hit cuts and a player splices. The hull cabinets'
+chases, ledges, sill ducts and shell bay nooks are B3 (`CABINETS.md`, `DesignNetwork.Cabinets.cs`); shells walking it come later.
 
 ## In play
 

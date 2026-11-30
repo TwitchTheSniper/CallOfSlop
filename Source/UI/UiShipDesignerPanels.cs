@@ -1135,6 +1135,11 @@ public sealed partial class Ui
             }
             return;
         }
+        if (_selKind == "cabinet")
+        {
+            CabinetSelPanel(); // UiShipDesignerCabinets.cs
+            return;
+        }
         if (_selKind == "passage")
         {
             var k = ById(Arr(S, "passages"), _selId);
@@ -1991,11 +1996,11 @@ public sealed partial class Ui
                 JumpTo(jump);
             return;
         }
-        if (type == "riser")
+        if (type == "riser" || type == "cabinet")
         {
             if (!InsideTab || _roomView != null)
                 SetInsideView(_insideLast);
-            Select("riser", id);
+            Select(type, id);
         }
         else if (type == "hull")
         {

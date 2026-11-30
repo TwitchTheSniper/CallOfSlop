@@ -48,7 +48,7 @@ Code: `Source/Constructs/ShipGravity.cs` (the rule), `Source/Game/GameShipGravit
   to it, and within 2.5 m of a face under its feet is drawn back (Jump held: it lets itself drift). Pace: 1.5 m/s on a floor,
   1.2 m/s on walls and ceilings (`"wallPace"`), slower as the pull along the face nears its grip; step 0.15 m (`"step"`). Its
   view rolls with the face (eased); Settings "Spider shell: keep the horizon level" keeps the ship's up instead. The owner's
-  snapshot carries `MoveState.Cling` (torn, the tear count, legs lost; protocol 520). Try it with `--ride-check [NAME] --cling`
+  snapshot carries `MoveState.Cling` (torn, the tear count, legs lost; protocol 522). Try it with `--ride-check [NAME] --cling`
   (walks and burns, headless) and `--ride-check Shuttle --cling --net [--lag MS]` (a host and a joined client, the client's
   corrections); the window tool's `spider chair|bring|drive|burn|state` after `shellpod setup` and `shellpod drop big`.
 - **Moving.** Past `SlowG` (1.5 g) moving slows, down to a fifth at `PinG` (3 g), where a standing rider can't move or jump.

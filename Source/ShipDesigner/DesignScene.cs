@@ -1269,6 +1269,7 @@ public static partial class DesignScene
                     c.Issues.Add(new("warn", $"{Name(r)} on deck {r.Deck + 1} has no door to the rest ({(d.ManualDoors ? "place a door on a wall it shares with another room" : "rooms need 0.9 m of shared wall")}; a Shaft joins decks)", $"room:{r.Id}"));
         if (!d.Rooms.Any(r => r.Kind == "Bridge"))
             c.Issues.Add(new("warn", "No bridge", "", Jump: "room:Bridge"));
+        DesignCabinets.Check(d, c); // (hull cabinets: DesignCabinets.cs)
         return c;
     }
 
@@ -2252,7 +2253,9 @@ public static partial class DesignScene
                 sb.Append(i > 0 ? "," : "").Append(MeshPart("ks" + lay.Id, lay.Id + "|" + plans + "|" + shapes, () => DesignRisers.Mesh(lay, DesignRisers.Fixed(d, lay))));
             }
         }
-        sb.Append("],\"passages\":[");
+        sb.Append(']');
+        DesignCabinets.Json(d, sb, MeshPart, plans, shapes); // (hull cabinets: their meshes, tiers and the fills' table)
+        sb.Append(",\"passages\":[");
         for (var i = 0; i < c.Passages.Count; i++)
         {
             var (k, l) = c.Passages[i];

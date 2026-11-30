@@ -140,6 +140,7 @@ public static partial class DesignNetwork
         Soffits(d, f, runs);
         Rails(d, runs);
         Risers(d, f, runs, links);
+        CabinetRuns(d, f, runs, links); // (hull cabinets' chases, ledges and sill ducts: DesignNetwork.Cabinets.cs)
         // The runs into nodes (each stop a node) and edges; then the links between them.
         foreach (var r in runs)
         {
@@ -165,6 +166,7 @@ public static partial class DesignNetwork
                 g.Edge(na, nb, c, w, h, rail, c != NetEdgeClass.DoubleBottom);
         }
         Stitch(g);
+        CabinetNooks(d, g); // (each Shell bay column: DesignNetwork.Cabinets.cs)
         Nooks(d, f, g, runs, net);
         Ports(d, f, g);
         Hatches(d, g);
@@ -627,7 +629,7 @@ public static partial class DesignNetwork
             if (e >= 0 && dist <= RoomReach)
                 g.Edge(n, g.Split(e, t, Reuse), NetEdgeClass.PortBranch, 0.3f, 0.3f, false, true, true);
         }
-        if (user.Count > 0 || pieces > 0 || g.E.Count == 0)
+        if (user.Count > 0 || pieces > 0 || g.N.Any(n => n.Kind == NetNodeKind.Nook) || g.E.Count == 0)
             return;
         Room? Kind(params string[] kinds) => kinds.Select(k => d.Rooms.FirstOrDefault(r => r.Kind == k)).FirstOrDefault(r => r != null);
         var keel = runs.FirstOrDefault(r => r.Cls == NetEdgeClass.KeelCrawlway);
