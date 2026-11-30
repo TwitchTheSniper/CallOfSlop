@@ -14,7 +14,7 @@ namespace CallOfSlop.ShipDesigner;
 public static class DesignMenu
 {
     /// <summary>
-    /// The menu for <c>{kind, id, x, y, z, deck}</c>: kind is the pick ("piece", "room", "door", "riser", "passage", "join", "wrapwin",
+    /// The menu for <c>{kind, id, x, y, z, deck}</c>: kind is the pick ("piece", "room", "door", "riser", "passage", "join",
     /// "hull"; "" or null for empty space), id its id (a hull's for "hull"), x y z the world point clicked when there is one, deck the deck shown.
     /// </summary>
     public static string Json(ShipDesign d, string request)

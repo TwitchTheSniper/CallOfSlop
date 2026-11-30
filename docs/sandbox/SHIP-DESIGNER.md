@@ -280,6 +280,11 @@ is in `DesignParts.cs` (the bill of materials):
   a quarter-second fade, its strips' glow follows it in the shader (each switch a glow group in the glow vertices' alpha, at most 62
   rooms; a stacked design's lights have no switches yet), and the baked light takes the room's lamps out or puts them back as a
   door's bake does (about 1 s on the cloud).
+  **Light switch pieces** (Karl, 2026-11-30; `DesignSwitchPieces.cs`): a Light switch (Pieces > Lights, an inside piece) dropped by a
+  room goes flush on its nearest wall at its Height: laid as a short upright room light bar (`DesignLightBars.RoomLine`), then put
+  on the first face the room's own clipped shell and cladding show behind it (`Snap`), so it sits on sloped and bent hull walls.
+  Placed ones replace the automatic switches for their room (the first is the switch, the rest buttons); a lit room with none still
+  gets them by its doors, laid by the same rule. Checks warn for a switch with no room or in a room with no lights.
 - **Wear** (`DesignInterior.cs` `WornPanel`, Karl 2026-11-29): a room's interior cladding can be None, Worn or Wrecked (the Interior
   panel). A worn room's wall panels stand `WearDepth` (7.5 cm) off the wall on studs, and that cavity carries the same runs the whole
   wall long (a cable tray low, a pipe at waist height, a high bundle and an air duct), so every hole shows the same runs. Each panel
