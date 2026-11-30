@@ -754,6 +754,8 @@ public sealed class Assembling : IPartGenerator
         (null, null, Rec("Ship Designer Console", 3.2, 3, m: [("steel", 8), ("copper", 13)], p: [("Circuit Board", 1)])),
         // (the Service Shell, a tenth-size robot for machines' service hatches, Sean 2026-11-29: docs/sandbox/design/service-hatches.md; after everything: AfterCloche)
         (null, null, Rec("Service Shell", 10, 2, m: [("steel", 3), ("copper", 2), ("rubber", 1)], p: [("Circuit Board", 1)])),
+        (null, null, Rec("Micro Shell Pod", 6, 1, m: [("steel", 2), ("copper", 1)], p: [("Circuit Board", 1)])), // (a Service Shell's pod: ShellParts.Pods)
+        (null, null, Rec("Micro Flush Shell Pod", 6, 1, m: [("steel", 2), ("copper", 1)], p: [("Circuit Board", 1)])),
     ];
 
     /// <summary>
@@ -937,7 +939,7 @@ public sealed class Assembling : IPartGenerator
 
     /// <summary>Rows added after the Cloche's, in the order added, after them. Closed: a new row goes at the END of this list (its Tail entry too).</summary>
     private static readonly string[] AfterCloche = ["Crane Rail Small 1 m", "Small Crane Bridge", "Works Floor Slab 8 m", .. FactoryShellParts.MillShedNames, .. FactoryShellParts.MillDressingNames, .. CockpitParts.Names, .. FactoryShellParts.PlinthNames, "Press Bed Block", .. LifterParts.BigArmNames,
-        "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console", "Service Shell"];
+        "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console", "Service Shell", "Micro Shell Pod", "Micro Flush Shell Pod"];
 
     /// <summary>An after row's place: AfterFolded's in their order, then the Cloche's (stable: in their Tail order), then AfterCloche's in theirs.</summary>
     private static int AfterKey(string output) => Array.IndexOf(AfterFolded, output) is var i and >= 0 ? i

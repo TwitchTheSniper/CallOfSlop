@@ -722,13 +722,13 @@ public sealed class ShellParts : IPartGenerator
     private const string Housing = "#3b4148"; // a flush pod's body
     private const string Trim = "#155a64"; // a pod's rim trim (deep teal: a brighter one goes near-white on its sunlit side)
 
-    private static Part Pod((string Name, string Class, double W, double D, int Bin) z, bool flush)
+    private static Part Pod((string Name, string Class, double W, double D, int Bin) z, bool flush, double k = 1)
     {
         var (w, dp) = (z.W, z.D);
         var top = flush ? ConstructShellPod.FlushLid : dp; // the lid's top: flush, its solid's top 3 cm over the surface, where its flaps are drawn (ShellPodRender.cs)
         var bot = top - dp;
         var name = flush ? $"{z.Name} Flush Shell Pod" : $"{z.Name} Shell Pod";
-        var size = z.Class switch { "tiny" => "1 m", "small" => "2 m", _ => "5 m" };
+        var size = z.Class switch { "micro" => "0.3 m: a Service Shell", "tiny" => "1 m", "small" => "2 m", _ => "5 m" };
         var desc = $"Parks a robot shell (up to {size} tall) when nobody wears it: walk the shell into the frame that rises out of it and press F: you wake in your chair and the pod folds the shell away. Wake in it again from a Shell Control Chair. A docked shell charges from the grid and can't be damaged or taken"
             + (z.Bin > 0 && !flush ? "; a Mining Shell's hopper empties into the pod, and its Chute out takes the ore on." : z.Bin > 0 ? "; a Mining Shell keeps its hopper's load in it (the bolted-on pod empties it)." : ".")
             + (flush ? " Flush: the pod sinks into the floor, wall or ceiling it is welded to, its lid in a hazard coaming 3 cm over the surface; what it goes in must be as deep as the pod (stacked floors, a foundation, a hull)." : " Weld it onto a floor, a wall or a ceiling.");
@@ -780,9 +780,13 @@ public sealed class ShellParts : IPartGenerator
             p.Add(MachineLook.D([-w * 0.6, top * 0.18, -w - 0.01], [w * 0.6, top * 0.18 + 0.12, -w + 0.004], Joint)); // a vent plate
         }
         p.Sock("bottom", [0, 0, 0], "-y");
-        p.Stats(z.Class switch { "tiny" => 45, "small" => 180, _ => 420 }, z.Class switch { "tiny" => 300, "small" => 700, _ => 1200 }, 6, seconds: z.Class == "medium" ? 8.0 : 4.0);
-        var pod = new PyDict { ["class"] = z.Class, ["half"] = w, ["top"] = Py.Round(top, 3), ["depth"] = dp, ["flush"] = flush };
-        p.Set(("power", z.Class switch { "tiny" => 30, "small" => 80, _ => 150 }), ("onBreak", "disable"), ("shellPod", pod));
+        p.Stats(z.Class switch { "micro" => 4, "tiny" => 45, "small" => 180, _ => 420 }, z.Class switch { "micro" => 60, "tiny" => 300, "small" => 700, _ => 1200 }, 6, seconds: z.Class == "medium" ? 8.0 : z.Class == "micro" ? 2.0 : 4.0);
+        if (k != 1)
+            ScaleBoxes(p, k); // (a Micro pod: a Tiny pod's drawing at its scale; ShellPodRender draws its moving parts at "scale" too)
+        var pod = new PyDict { ["class"] = z.Class, ["half"] = Py.Round(w * k, 4), ["top"] = Py.Round(top * k, 4), ["depth"] = Py.Round(dp * k, 4), ["flush"] = flush };
+        if (k != 1)
+            pod["scale"] = k;
+        p.Set(("power", z.Class switch { "micro" => 5, "tiny" => 30, "small" => 80, _ => 150 }), ("onBreak", "disable"), ("shellPod", pod));
         if (bin > 0)
         {
             var lo = Py.L(-w + 0.12, Py.Round(bot + 0.09, 3), -w + 0.12);
@@ -799,6 +803,32 @@ public sealed class ShellParts : IPartGenerator
         {
             yield return ("Pods", Pod(z, flush: false));
             yield return ("Pods", Pod(z, flush: true));
+        }
+        // The Micro pods (Sean, 2026-11-29: even a Tiny pod is far too big for a Service Shell): a Tiny pod drawn at MicroScale.
+        var micro = ("Micro", "micro", PodSizes[0].W, PodSizes[0].D, 0);
+        yield return ("Pods", Pod(micro, flush: false, k: MicroScale));
+        yield return ("Pods", Pod(micro, flush: true, k: MicroScale));
+    }
+
+    /// <summary>A Micro shell pod is a Tiny one at this scale (its half width 0.105 m: a Service Shell of 0.18 m stands in it).</summary>
+    private const double MicroScale = 0.3;
+
+    /// <summary>
+    /// Scales a part's boxes by <paramref name="k"/> about its origin; an axis thinner than a part's least box after it grows about its
+    /// middle to 16 mm (as the Service Shell's: the z-fight pass trims a few mm off faces, and a box under a centimetre is refused).
+    /// </summary>
+    private static void ScaleBoxes(Part p, double k)
+    {
+        foreach (var box in p.Boxes)
+        {
+            if (box["min"] is not List<object?> lo || box["max"] is not List<object?> hi)
+                continue;
+            var mn = lo.Select(x => Convert.ToDouble(x) * k).ToArray();
+            var mx = hi.Select(x => Convert.ToDouble(x) * k).ToArray();
+            for (var a = 0; a < 3; a++)
+                if (mx[a] - mn[a] < 0.016)
+                    (mn[a], mx[a]) = ((mn[a] + mx[a]) / 2 - 0.008, (mn[a] + mx[a]) / 2 + 0.008);
+            (box["min"], box["max"]) = (Vec(mn), Vec(mx));
         }
     }
 
