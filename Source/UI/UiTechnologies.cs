@@ -15,6 +15,7 @@ public sealed partial class Ui
     /// <summary>How long one celebration stays (s), its rise and its fade.</summary>
     private const double CelShow = 5.0, CelIn = 0.35, CelOut = 0.7;
     public const string ShellFirstTitle = "FIRST ROBOT SHELL"; // (GameMilestones: dropped once its wearer is out of the shell)
+    private bool _celShellSeen;
 
     /// <summary>For the first seconds in a game what is already known is taken as known (a join, a load, a save's levels): no celebration.</summary>
     private const double CelSettle = 4.0;
@@ -148,8 +149,17 @@ public sealed partial class Ui
         }
         else
             _celT += dt;
-        if (_celQ[_celHead].Title == ShellFirstTitle && game.Local is not { InShell: true } && _celT < CelShow - CelOut)
-            _celT = CelShow - CelOut; // (the shell's first card is about the shell: back in its pod, or out of it, it fades at once)
+        if (began)
+            _celShellSeen = false;
+        if (_celQ[_celHead].Title == ShellFirstTitle)
+        {
+            // (the shell's first card is about the shell: once its wearer is back in their body, the shell docked in its pod or
+            // left, it fades at once; seen in the shell first, as the card can come a moment before the shell's own message)
+            if (game.Local is { InShell: true })
+                _celShellSeen = true;
+            else if (_celShellSeen && _celT < CelShow - CelOut)
+                _celT = CelShow - CelOut;
+        }
         if (_celT >= CelShow)
         {
             _celQ[_celHead] = default;
