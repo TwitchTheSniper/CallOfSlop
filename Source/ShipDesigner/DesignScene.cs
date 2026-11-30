@@ -1984,6 +1984,9 @@ public static partial class DesignScene
             {
                 var text = new StringBuilder();
                 var pm = PieceMesh(d, p);
+                List<(int Kind, DesignMesh Mesh)>? moving = null;
+                if (pm.Anims is not null)
+                    (pm, moving) = pm.SplitAnim(); // (its moving runs, each kind a mesh of its own: "anim":[{"kind":K,"mesh":{...}}], DesignAnim)
                 if (pm.Glows is null)
                     pm.Write(text, Made("p" + p.Id));
                 else
@@ -1993,6 +1996,17 @@ public static partial class DesignScene
                     solid.Write(text, Made("p" + p.Id));
                     text.Append(",\"glow\":");
                     lit.Write(text, Made("pg" + p.Id));
+                }
+                if (moving is not null)
+                {
+                    text.Append(",\"anim\":[");
+                    for (var k = 0; k < moving.Count; k++)
+                    {
+                        text.Append(k > 0 ? "," : "").Append("{\"kind\":").Append(moving[k].Kind).Append(",\"mesh\":");
+                        moving[k].Mesh.Write(text, Made("pa" + moving[k].Kind + "." + p.Id));
+                        text.Append('}');
+                    }
+                    text.Append(']');
                 }
                 return text.ToString();
             });

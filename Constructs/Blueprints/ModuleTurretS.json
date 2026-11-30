@@ -1,0 +1,16 @@
+{
+  "format": "call-of-slop-construct-blueprint/1",
+  "name": "Module Turret S",
+  "description": "A 2 m round turret module: an Autocannon on a Motor Hinge on a Turret Ring S; the plug's Data 1 fires it. The trunk hangs back through the plug's hole: fit it to a Round Module Socket 2 m in Opening style at least 0.75 m deep, and run the ship's ammo feed into the plate's Ammo A. Written by the part kit (turret_module).",
+  "module": { "w": 2, "l": 2, "round": true, "primary": "turret", "tags": ["turret"] },
+  "steps": [
+    { "part": "Round Module Plug 2 m" },
+    { "part": "Turret Ring S", "on": 0, "socket": "tc", "by": "base" },
+    { "part": "Motor Hinge", "on": 1, "socket": "top", "by": "base" },
+    { "part": "Autocannon", "on": 2, "socket": "leaf", "by": "bottom" }
+  ],
+  "wires": [ [0, 3] ],
+  "links": [
+    { "type": "feed", "from": 0, "to": 1, "fromPort": "Ammo A", "toPort": "Ammo in" }
+  ]
+}

@@ -6,6 +6,7 @@ public enum AirPart : byte
     None,
     Unit, // a Life Support Unit: scrubs and circulates the ship's air, with a small oxygen reserve of its own; without one working, a ship is vacuum
     Tank, // an Oxygen Tank: more oxygen for the unit to give out
+    Garden, // a ship's garden (a design's hydroponics piece): its plants make oxygen into the stock (AirMakes), holding none; it needs a working unit to circulate it
 }
 
 /// <summary>
@@ -58,6 +59,7 @@ public static class ShipAir
         c.AirSurveyMs = ms == 0 ? 1 : ms;
         int units = 0, max = 0;
         var unit = false;
+        var made = 0f;
         foreach (var i in c.AirIdx)
         {
             if (i >= c.PartCount)
@@ -69,8 +71,18 @@ public static class ShipAir
             units += Math.Min(p.Rounds, d.AirHolds);
             max += d.AirHolds;
             unit |= d.Air == AirPart.Unit;
+            made += d.AirMakes;
         }
-        (c.AirUnits, c.AirMax, c.AirWorks) = (units, max, unit);
+        (c.AirUnits, c.AirMax, c.AirWorks, c.AirMade) = (units, max, unit, made);
+    }
+
+    /// <summary>Has this body a Life Support Unit fitted at all, working or wrecked (a garden alone is none)?</summary>
+    public static bool UnitFitted(Construct c)
+    {
+        foreach (var i in c.AirIdx)
+            if (i < c.PartCount && c.Parts[i].D.Air == AirPart.Unit)
+                return true;
+        return false;
     }
 
     /// <summary>Has this body a working Life Support Unit (oxygen or not)?</summary>
@@ -156,11 +168,11 @@ public static class ShipAir
     }
 
     /// <summary>How long the air lasts at <paramref name="aboard"/> people, as words ("3 h 20 min"), or null with nobody aboard.</summary>
-    public static string? Lasts(int units, int aboard)
+    public static string? Lasts(int units, int aboard, float made = 0)
     {
         if (aboard <= 0)
             return null;
-        var minutes = (int)(units / (aboard * PerPersonMinute));
+        var minutes = (int)(units / Math.Max(0.01f, aboard * PerPersonMinute - made)); // (less what the gardens make)
         return minutes >= 60 ? $"{minutes / 60} h {minutes % 60:00} min" : $"{minutes} min";
     }
 
@@ -176,7 +188,10 @@ public static class ShipAir
                 : "SHIP AIR GONE: vacuum aboard (refill in a planet's air, or wear a suit)";
         var share = c.AirMax > 0 ? c.AirUnits * 100 / c.AirMax : 0;
         var aboard = Math.Max(1, (int)c.AirAboard);
-        return $"Ship air {share}% ({c.AirUnits * Kg:0.#} kg), {Lasts(c.AirUnits, aboard)} for {aboard} aboard";
+        var gardens = c.AirMade > 0 ? $", the gardens make {c.AirMade / PerPersonMinute:0.0#} people's air" : "";
+        if (c.AirMade >= aboard * PerPersonMinute)
+            return $"Ship air {share}% ({c.AirUnits * Kg:0.#} kg), kept up by the gardens for {aboard} aboard{gardens}";
+        return $"Ship air {share}% ({c.AirUnits * Kg:0.#} kg), {Lasts(c.AirUnits, aboard, c.AirMade)} for {aboard} aboard{gardens}";
     }
 }
 
@@ -184,6 +199,7 @@ public sealed partial class Construct
 {
     public ushort[] AirIdx = []; // the parts that hold its air (ShipAir.Build, with the caches)
     public int AirUnits, AirMax; // its air stock now and full (units of ShipAir.Kg), as last summed
+    public float AirMade; // ...and what its gardens make a minute (units of ShipAir.Kg: AirPart.Garden)
     public bool AirWorks; // a Life Support Unit works
     public long AirSurveyMs; // when they were summed (Environment.TickCount64; 0: never)
     public byte AirAboard; // who breathed it at the last count (the server's; a client counts the people it sees)

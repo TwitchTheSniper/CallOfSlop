@@ -112,6 +112,9 @@ public static partial class ConstructPhysics
         }
     }
 
+    /// <summary>Is body <paramref name="i"/> (-1: the map) a free body the solver held still this tick because it slept (it may have woken in the step since)?</summary>
+    private static bool AsleepFree(int i) => i >= 0 && !_dyn[i] && _bodies[i] is { Anchored: false, Pinned: false, Frozen: false, CarriedBy: 0, SpaceShip: 0 };
+
     private static void WarmStore()
     {
         if (_contactCount == 0)
@@ -122,6 +125,8 @@ public static partial class ConstructPhysics
             ref var ct = ref _contacts[k];
             if (ct.Key == 0 || ct.Jn <= 0 && ct.Beam <= 0 || ct.Hit)
                 continue; // (a blow isn't a load: starting next tick from it would throw the body back)
+            if (ct.NA + ct.NB > 0 && (AsleepFree(ct.A) || AsleepFree(ct.B)))
+                continue; // (a joint pushing on a body asleep at this tick's start: solved as a wall, its push runs to the motor's strength; the body wakes next tick, and starting from that push threw a 22 kg crate off a lift platform as it set off, 2026-11-29)
             var slot = (int)ct.Key & mask;
             // (the first free or old slot of the four; an old contact's place is taken)
             for (var probe = 0; probe < 4; probe++)

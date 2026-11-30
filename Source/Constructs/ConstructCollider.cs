@@ -181,6 +181,9 @@ internal sealed partial class ConstructCollider
             if (p.D.IsScoop)
                 for (var l = first; l < LeafCount; l++)
                     Leaves[l].Scoop = true;
+            if (p.D.MassOnly)
+                for (var l = first; l < LeafCount; l++)
+                    Leaves[l].Stub = true; // (a design's mass box: no other body meets it, ConstructParts.MassOnly)
             if (wheel && !c.Wheels[_wheelOf[i]].Track)
             {
                 for (var l = first; l < LeafCount; l++)
@@ -342,7 +345,7 @@ internal sealed partial class ConstructCollider
         if (_mainLeaves < FastMin || _mainLeaves > LeafCount)
             return false;
         for (var i = from; i < to; i++)
-            if (ConstructHulls.Of(c.Parts[i].D).Length > 0 || c.Parts[i].Seg != 0)
+            if (ConstructHulls.Of(c.Parts[i].D).Length > 0 || c.Parts[i].Seg != 0 || c.Parts[i].D.MassOnly)
                 return false;
         if (_extraGroup < 0 && (GroupCount >= Groups.Length || GroupCount > Construct.MaxJoints))
             return false;
