@@ -91,5 +91,6 @@ them and the batteries; port oxygen bottles under scrubbers, food, an air handle
 ## Not yet
 
 Fronts don't open in play (the leaves are drawn shut); the power board, coolant pump, water, reclaimer, air handler, flight computer and
-comms rack are structure in the game; a swap in play isn't held to the designer's rules (fuel beside a battery is allowed there); a
+comms rack are structure in the game; a column may stand in front of a hull window (on the Courier skiff two of its four cabin windows
+are behind columns: `--gaps` says "can't be seen from Cabin"); a swap in play isn't held to the designer's rules (fuel beside a battery is allowed there); a
 stacked design has no cabinets.
