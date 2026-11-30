@@ -11,12 +11,13 @@ public static partial class DesignCheck
     /// ray down its middle passes, one beside it is stopped), the kerf's leak and the hole's venting in vacuum, the cables behind it, the
     /// records through a save, and the crawl's legs walked. <c>--net</c> then plays it on a real host with a joined client: the client's
     /// Spider on the hull holds Fire (the cut's work 20 times faster), the plug goes, it crawls in through the hole and out again, and both
-    /// sides' records, parts and feet are compared.
+    /// sides' records, parts and feet are compared (<c>--punch</c>: with the Punch Ram on its back). <c>--trace</c> names every spot tried.
     /// </summary>
     private static void SpiderCutCheck(Run run)
     {
         var c = run.Body;
         var world = run.World;
+        _cutTrace = run.Has("--trace");
         if (c.RoomAir is not { } R)
         {
             run.Fail("the body has no compartments");
@@ -145,6 +146,8 @@ public static partial class DesignCheck
             SpiderCutNet(run);
     }
 
+    private static bool _cutTrace; // --trace: every spot tried
+
     /// <summary>
     /// A spot on <paramref name="c"/>'s skin over a room, to outside: down onto the roof over each room's boxes (<paramref name="roof"/>), or in
     /// from each side, the biggest rooms first. Returns its layers in a line, or null.
@@ -178,7 +181,7 @@ public static partial class DesignCheck
                     var u = MathF.Abs(hn.Y) < 0.9f ? Vector3.Normalize(Vector3.UnitY - hn * hn.Y) : Vector3.Normalize(Vector3.UnitX - hn * hn.X);
                     var m = ShellCutter.Layers(c, p, hn, u, layers, out var depth, out var why);
                     var (ci2, co2) = ShellCutter.Comps(c, p, hn, depth);
-                    if (Environment.GetEnvironmentVariable("CUT_TRACE") != null)
+                    if (_cutTrace)
                     {
                         var dw = -Vector3.Transform(dir, c.Rot);
                         var next = w.Raycast(hit.Point + dw * 0.02f, dw, 3f, out var h2, only: c) ? $"then part {h2.Part} {DesignParts.ShownName(c.DefOf(h2.Part))}{(c.DefOf(h2.Part).AirShell ? " (shell)" : "")} at {h2.Distance + 0.02f:0.00} m" : "then nothing";
