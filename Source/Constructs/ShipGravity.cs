@@ -134,6 +134,11 @@ public static class ShipGravity
             return; // (a machine's service level: its deck's own 1 g, whatever the world's rule, GameService.cs)
         var body = c.CarriedBy != 0 && ConstructRide.Bodies?.Get(c.CarriedBy) is { } carrier ? carrier : c; // (in a docked craft: the carrier's motion)
         var deck = Mode == ShipGravityMode.Deck;
+        if (ShellFrames.Clings(s.Frame))
+        {
+            ClingRider(ref s, c, body, deck);
+            return;
+        }
         if (!deck && !Active(body))
             return;
         var chest = s.Position + s.RideUpW * 1.2f;
@@ -147,6 +152,33 @@ public static class ShipGravity
             if (felt.LengthSquared() <= DeckFeltFrom * G * DeckFeltFrom * G)
                 return; // (as before: the deck's 1 g alone)
             felt = DeckFelt(Vector3.Transform(-Vector3.Normalize(s.RideUp), q), felt);
+        }
+        s.RideFelt = Vector3.Transform(felt, Quaternion.Conjugate(q));
+        s.RideFeltOn = true;
+    }
+
+    /// <summary>
+    /// A clinging rider's pull (the Spider: ConstructRideCling.cs), always set and as a true vector: its walls and ceilings cost grip, so
+    /// its own down is never the deck's. Deck gravity: 1 g along the construct's own down (UpFor) plus the hull's acceleration past
+    /// <see cref="DeckFeltFrom"/>, added as a vector; else what the ship's motion gives (the world's pull on a ground vehicle).
+    /// </summary>
+    private static void ClingRider(ref MoveState s, Construct c, Construct body, bool deck)
+    {
+        c.WorldFrame(s.RideSeg, out var q, out _);
+        var chest = s.Position + s.RideUpW * 0.15f;
+        Vector3 felt;
+        if (ServiceTable.LevelBody(c) != null || ConstructGravity.Generators > 0 && ConstructGravity.GenAt(chest, 0) >= 0 || deck || !Active(body))
+        {
+            var home = Vector3.Transform(ConstructRide.UpFor(c, GravityFrames.UpAt(s.Position)), c.Rot); // (the construct's own up, world axes)
+            var r = chest - body.WorldCom;
+            var hull = body.Felt - Vector3.Cross(body.AngVel, Vector3.Cross(body.AngVel, r)) * FeltPerMover;
+            var a = hull.Length();
+            felt = -home * G + (a > DeckFeltFrom * G ? hull * ((a - DeckFeltFrom * G) / a) : Vector3.Zero);
+        }
+        else
+        {
+            var r = chest - body.WorldCom;
+            felt = body.Felt - Vector3.Cross(body.AngVel, Vector3.Cross(body.AngVel, r)) * FeltPerMover;
         }
         s.RideFelt = Vector3.Transform(felt, Quaternion.Conjugate(q));
         s.RideFeltOn = true;

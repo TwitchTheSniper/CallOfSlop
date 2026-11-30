@@ -34,6 +34,14 @@ public static class RideCheck
         ConstructFrames.LocalSolve = !args.Any(a => a.Equals("--world-solve", StringComparison.OrdinalIgnoreCase)); // (posed ships' riders stepped in the world, as before the local solve)
         Offset = float.Parse(Arg("--offset", "0"), System.Globalization.CultureInfo.InvariantCulture); // (metres out along x: the floats' grain there, 30000 for Caledon's orbits)
         Trace = args.Any(a => a.Equals("--trace", StringComparison.OrdinalIgnoreCase));
+        if (args.Any(a => a.Equals("--cling", StringComparison.OrdinalIgnoreCase)))
+        {
+            var cbad = 0;
+            foreach (var name in names.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                cbad += Cling(name, speed, spots);
+            Console.WriteLine($"ride check --cling: {cbad} fault(s)");
+            return cbad > 0 ? 1 : 0;
+        }
         if (LooseOnly)
         {
             LooseSpeeds = Arg("--speeds", args.Any(a => a.Equals("--speed", StringComparison.OrdinalIgnoreCase)) ? Arg("--speed", "10") : "0,60,120,200")
@@ -704,6 +712,114 @@ public static class RideCheck
     {
         Pose(w, c, c.Pos, c.Rot, vel / 0.999f - ConstructGravity.GravityFor(c, c.WorldCom) * World.TickDt, ang / 0.985f);
         c.SpeedKept = c.Vel.Length() + 1f;
+    }
+
+    /// <summary>
+    /// <c>--cling</c>: a Spider (the frame with <c>"surface": "any"</c>; ConstructRideCling.cs) set down on standing spots of a ship flying
+    /// at <paramref name="speed"/>, walking four ways for 3 s each through the real movement step, then the ship burns 2 g (it should
+    /// hold) and 5 g (it should tear off a face the burn pulls it from). Each spot reports the faces it walked on (floor, wall, ceiling
+    /// by the ship's own up), how often its up changed, its tear-offs and any tick it lost the frame inside the ship's bounds.
+    /// </summary>
+    private static int Cling(string name, float speed, int maxSpots)
+    {
+        var frame = (byte)Array.FindIndex(ShellFrames.All, f => f.Clings);
+        if (frame == 255 || frame == 0)
+        {
+            Console.WriteLine("--cling: no frame with \"surface\": \"any\" in Shells.json");
+            return 1;
+        }
+        var bp = ConstructBuild.FindBlueprint(name);
+        var w = new ConstructWorld();
+        var c = bp == null ? null : ConstructBuild.BuildOnGround(w, bp, ConstructWorld.Ground(World.Query, 0, 0), 0, out _);
+        if (c == null)
+        {
+            Console.WriteLine($"{name}: doesn't build");
+            return 1;
+        }
+        c.Rebuild();
+        Pose(w, c, c.Pos + new Vector3(Offset, 30f, 0), c.Rot, Vector3.Zero, Vector3.Zero);
+        var found = Spots(c, maxSpots);
+        Console.WriteLine($"{name} --cling ({ShellFrames.Of(frame).Name}, {speed:0} m/s): {found.Count} spots");
+        var faults = 0;
+        var home = c.Pos;
+        foreach (var (part, local) in found)
+        {
+            c.Pos = c.PrevPos = home;
+            var vel = Vector3.Transform(-Vector3.UnitZ, c.Rot) * speed;
+            var cruise = vel;
+            Pose(w, c, c.Pos, c.Rot, vel, Vector3.Zero);
+            Pose(w, c, c.Pos, c.Rot, vel, Vector3.Zero);
+            var s = new MoveState { Frame = frame, Position = c.ToWorld(local) + Vector3.Transform(new Vector3(0, 0.03f, 0), c.Rot) };
+            s.Velocity = c.PointVel(s.Position);
+            int ups = 0, walls = 0, ceilings = 0, torn = 0, lapses = 0, frameless = 0;
+            bool tornAt2 = false, tornAt5 = false;
+            var lastUp = Vector3.Zero;
+            var stepUp = Vector3.Zero;
+            var carry = 0f;
+            var homeUp = ConstructRide.UpFor(c, Vector3.UnitY);
+            var faces = new HashSet<string>();
+            var burn = Vector3.Zero;
+            var traced = 0;
+            for (var t = 0; t < 60 * 17; t++)
+            {
+                if (t is 780 or 900)
+                    burn = s.RideUpW != Vector3.Zero ? -Vector3.Normalize(s.RideUpW) : -Vector3.UnitY; // (the burn pulls it straight off the face it is on)
+                var phase = t / 180; // (four walks of 3 s, then the burns)
+                var b = phase < 4 ? Buttons.Forward : Buttons.None;
+                if (stepUp != Vector3.Zero && s.RideUp != Vector3.Zero && s.RideUp != stepUp)
+                    carry = World.WrapAngle(ConstructRide.CarryYaw(stepUp, s.RideUp, phase * MathF.PI * 0.5f + carry) - phase * MathF.PI * 0.5f); // (the look turns with it over an edge, as the client's does: GameSandboxRide)
+                if (t % 180 == 0)
+                    carry = 0f; // (a new walk starts from the face it is on)
+                stepUp = s.RideUp;
+                var yaw = World.WrapAngle(phase * MathF.PI * 0.5f + carry);
+                var g = t < 720 ? 0f : t < 780 ? 0f : t < 840 ? 2f : t < 900 ? 0f : t < 960 ? 5f : 0f; // (g felt: settle, 2 g for 1 s, rest, 5 g for 1 s)
+                vel += burn * (g * ShipGravity.G / ShipGravity.FeltPerMover * World.TickDt);
+                Pose(w, c, c.Pos + cruise * World.TickDt, c.Rot, vel, Vector3.Zero); // (the burn is felt through the velocity's change; the ship's path stays its cruise, or the yard's ground would stop it)
+                var cmd = new InputCmd { Buttons = b, Yaw = yaw, SpeedPct = 100, RideBody = s.RideBody, RideYaw = yaw };
+                World.Simulate(ref s, cmd);
+                using (World.Body(s))
+                    w.BlockPlayer(ref s, World.HeightOf(s.Stance), server: true, who: 1);
+                if (Trace && (t < 62 && t % 4 == 0 || s.RideBody == 0 && frameless < 3))
+                    Console.WriteLine($"     t{t}: pos {s.Position} body {s.RideBody} local {s.RideLocal} up {s.RideUp} vel {s.Velocity} ship {c.Pos} felt {s.RideFelt} on {s.RideFeltOn} yaw carry {carry}");
+                if (t < 60)
+                    continue; // (set down and joined)
+                if (s.RideBody == 0)
+                {
+                    frameless++;
+                    if (ConstructRide.InFrame(c, c.ToLocal(s.Position), Vector3.Transform(Vector3.UnitY, Quaternion.Conjugate(c.Rot)), 0f, 0f))
+                        lapses++;
+                    continue;
+                }
+                if ((s.Cling & ConstructRide.ClingTorn) != 0)
+                {
+                    torn++;
+                    if (t >= 780 && t < 900)
+                        tornAt2 = true;
+                    if (t >= 900)
+                        tornAt5 = true;
+                }
+                var up = Vector3.Normalize(s.RideUp);
+                if (Vector3.Dot(up, lastUp) < 0.999f)
+                {
+                    if (Trace && traced++ < 40)
+                        Console.WriteLine($"     t{t}: up {up.X:0.00},{up.Y:0.00},{up.Z:0.00} grounded {s.Grounded} local {s.RideLocal.X:0.00},{s.RideLocal.Y:0.00},{s.RideLocal.Z:0.00} cling {s.Cling}");
+                    ups++;
+                    lastUp = up;
+                    var d = Vector3.Dot(up, homeUp);
+                    var kind = d > 0.7f ? "floor" : d < -0.7f ? "ceiling" : "wall";
+                    faces.Add(kind);
+                    if (kind == "wall")
+                        walls++;
+                    else if (kind == "ceiling")
+                        ceilings++;
+                }
+            }
+            var pull = s.RideFeltOn ? s.RideFelt.Length() / ShipGravity.G : 0f;
+            Console.WriteLine($"  from {c.DefOf(part).Name}#{part}: faces {string.Join("/", faces)}, up changes {ups} (walls {walls}, ceilings {ceilings}), torn {torn} ticks (2 g {(tornAt2 ? "TORN" : "held")}, 5 g {(tornAt5 ? "torn" : "held")}), frameless {frameless} ({lapses} inside its bounds), ends {(s.RideBody == 0 ? "OFF" : "on")}, felt {pull:0.0} g");
+            if (lapses > 0 || tornAt2)
+                faults++;
+        }
+        return faults;
     }
 
     /// <summary>A construct moved as the physics would: its pose, velocity and turn, its acceleration noted.</summary>

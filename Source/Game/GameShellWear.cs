@@ -51,6 +51,8 @@ public sealed partial class Game
                 continue;
             }
             SandboxHands.ShellFitSlow[p.Id] = ShellFitShare(p.ShellWear);
+            if (ShellFrames.Clings(p.ShellFrame))
+                ConstructRide.SetLegsLost(ref p.Sim, p.ShellWear); // (a Spider's grip and pace: its legs lost, in its state for the replay)
             if (!on || !p.Alive)
                 continue;
             var secs = SwStep / (float)World.TickRate;

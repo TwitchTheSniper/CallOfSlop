@@ -115,6 +115,7 @@ public struct MoveState
     public Vector3 RideVel; // their own velocity in the segment's frame
     public Vector3 RideFelt; // ship gravity (ShipGravity.cs): the pull they feel in the segment's frame, the server's (its owner's snapshot carries it)
     public bool RideFeltOn; // ...in force (false: the deck's 1 g along RideUp, as before)
+    public byte Cling; // a clinging frame's (the Spider's) grip state: torn off, the ticks the pull has been past its grip, its legs lost (ConstructRideCling.cs; its owner's snapshot carries it)
     public Vector3 RideUpW; // RideUp in the world, as the frame last put them down (not sent)
     public byte RideOn; // contraption space: the moving segment (a lift deck, a ramp, a turntable) under the feet, which carries them in the body's frame (0: the body itself); RideVel is relative to it while they stand on it
 
@@ -281,20 +282,31 @@ public static partial class World
     /// <summary>A scope with <see cref="BodyScale"/> set to a shell frame's size; disposing puts the old one back. Nothing allocates.</summary>
     public static BodyScope Body(float scale) => new(scale);
 
-    /// <summary>The same for a move state's frame (0: a person).</summary>
-    public static BodyScope Body(in MoveState s) => new(s.Frame == 0 ? 1f : ShellFrames.ScaleOf(s.Frame));
+    /// <summary>The same for a move state's frame (0: a person), its step height too (the Spider's 0.15 m: <see cref="BodyStep"/>).</summary>
+    public static BodyScope Body(in MoveState s) => s.Frame == 0 ? new(1f) : new(ShellFrames.ScaleOf(s.Frame), ShellFrames.StepOf(s.Frame));
+
+    /// <summary>
+    /// The step height of the body being moved now: the highest step it walks up and how far it keeps to the ground going down
+    /// (<see cref="SweptMover.StepUp"/>, <see cref="SweptMover.SnapDown"/>). A person's <see cref="StepHeight"/> except inside a
+    /// <see cref="Body(in MoveState)"/> scope of a frame that says its own (Shells.json "step").
+    /// </summary>
+    public static float BodyStep = StepHeight;
 
     public readonly struct BodyScope : IDisposable
     {
-        private readonly float _was;
+        private readonly float _was, _wasStep;
 
-        public BodyScope(float scale)
+        public BodyScope(float scale) : this(scale, StepHeight)
         {
-            _was = BodyScale;
-            BodyScale = scale;
         }
 
-        public void Dispose() => BodyScale = _was;
+        public BodyScope(float scale, float step)
+        {
+            (_was, _wasStep) = (BodyScale, BodyStep);
+            (BodyScale, BodyStep) = (scale, step);
+        }
+
+        public void Dispose() => (BodyScale, BodyStep) = (_was, _wasStep);
     }
     public static float SpeedOf(Stance s) => s switch { Stance.Crouch => 0.5f, Stance.Prone => 0.22f, _ => 1f };
     public static float SpreadOf(Stance s) => s switch { Stance.Crouch => 0.75f, Stance.Prone => 0.5f, _ => 1f };
@@ -1015,7 +1027,7 @@ public sealed class Player
     public Stance RenderStance; // stance being drawn (interpolated for remote players)
     public float RenderEyeHeight = World.EyeHeight; // smoothed so crouching doesn't snap the camera
 
-    public Vector3 Eye => Sim.RideUp != Vector3.Zero ? Position + Sim.RideUpW * World.EyeOf(Sim.Stance, ShellFrames.ScaleOf(this)) : GravityFrames.Above(Position, World.EyeOf(Sim.Stance, ShellFrames.ScaleOf(this))); // (along "up": straight up except on a planet; a robot shell's frame: its size)
+    public Vector3 Eye => Sim.RideUp != Vector3.Zero ? Position + Sim.RideUpW * ShellFrames.EyeOf(this, Sim.Stance) : GravityFrames.Above(Position, ShellFrames.EyeOf(this, Sim.Stance)); // (along "up": straight up except on a planet; a robot shell's frame: its size, and its own eye: the Spider's low head)
     public Vector3 RenderEye => RenderSeat != SeatKind.None ? RenderPosition + Vector3.Transform(new Vector3(0, RenderEyeHeight, 0), RenderSeatRot)
         : RenderRide ? RenderPosition + Vector3.Transform(new Vector3(0, RenderEyeHeight, 0), RenderRideRot) : GravityFrames.Above(RenderPosition, RenderEyeHeight);
     public Vector3 Chest => Sim.RideUp != Vector3.Zero ? Position + Sim.RideUpW * (World.HeightOf(Sim.Stance) * 0.65f) : GravityFrames.Above(Position, World.HeightOf(Sim.Stance) * 0.65f);

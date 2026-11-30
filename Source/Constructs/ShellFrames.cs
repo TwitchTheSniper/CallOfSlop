@@ -71,6 +71,10 @@ public sealed class ShellFrame
     public bool Sit = true; // "sit": false, seats refuse its wearer (the Half Shell: it would sit below a seat's controls; the Construction Shell: too big)
     public float Jump = 1; // "jump": times a person's jump speed (the Service Shell's spring legs hop about twice its height; docs/sandbox/design/service-hatches.md)
     public float Climb = World.MantleReach; // "climb": the highest ledge it climbs over, metres above its feet (a person's 1.7 if not said)
+    public bool Clings; // "surface": "any": it walks on any face of a construct, walls and ceilings, held by magnet feet against the pull it feels (ConstructRideCling.cs; the Spider)
+    public float Step = World.StepHeight; // "step": the highest step it walks up and how far it keeps to the ground going down, metres (a person's 0.55 if not said; the Spider's 0.15)
+    public float Eye; // "eye": its eye's height over its feet in a person's metres, times its size (0: a person's, by stance; the Spider's low head)
+    public float WallPace = 1; // "wallPace": its pace on walls and ceilings, times its pace on a floor (a clinging frame's; the Spider's 0.8: 1.2 m/s)
 
     /// <summary>
     /// How much further than a person its attach tool and physics gun reach: its size when larger than a person, else 1 (the
@@ -210,7 +214,54 @@ public static class ShellFrames
     public static string FilePath => Path.Combine(AppFolders.Data, "Constructs", "Shells.json");
 
     private static ShellFrame[]? _frames;
-    private static readonly float[] Scales = MakeScales(), Jumps = MakeScales(), Climbs = MakeClimbs();
+    private static readonly float[] Scales = MakeScales(), Jumps = MakeScales(), Climbs = MakeClimbs(), Steps = MakeSteps(), Eyes = new float[256], WallPaces = MakeScales();
+    private static readonly bool[] ClingsBy = new bool[256];
+
+    private static float[] MakeSteps()
+    {
+        var a = new float[256];
+        Array.Fill(a, World.StepHeight);
+        return a;
+    }
+
+    /// <summary>Does frame <paramref name="frame"/> cling to any surface (walls, ceilings: ConstructRideCling.cs)? No allocation: read every rider tick.</summary>
+    public static bool Clings(byte frame)
+    {
+        if (frame == 0)
+            return false;
+        _ = All;
+        return ClingsBy[frame];
+    }
+
+    /// <summary>A frame's step height, metres (a person's 0.55 for 0). No allocation: set by <see cref="World.Body(in MoveState)"/> for the mover.</summary>
+    public static float StepOf(byte frame)
+    {
+        if (frame == 0)
+            return World.StepHeight;
+        _ = All;
+        return Steps[frame];
+    }
+
+    /// <summary>A clinging frame's pace on walls and ceilings, times its floor pace.</summary>
+    public static float WallPaceOf(byte frame)
+    {
+        if (frame == 0)
+            return 1f;
+        _ = All;
+        return WallPaces[frame];
+    }
+
+    /// <summary>The eye's height over the feet of a body of <paramref name="frame"/> in stance <paramref name="s"/> (a person's for 0; a frame's own "eye" whatever its stance).</summary>
+    public static float EyeOf(byte frame, Stance s)
+    {
+        if (frame == 0)
+            return World.EyeOf(s, 1f);
+        _ = All;
+        return Eyes[frame] > 0 ? Eyes[frame] * Scales[frame] : World.EyeOf(s, Scales[frame]);
+    }
+
+    /// <summary>A player's eye height now: their shell frame's while they wear one.</summary>
+    public static float EyeOf(Player p, Stance s) => p.InShell ? EyeOf(p.ShellFrame, s) : World.EyeOf(s, 1f);
     public static string Problem = "";
 
     private static float[] MakeClimbs()
@@ -294,8 +345,15 @@ public static class ShellFrames
             Array.Fill(Scales, 1f);
             Array.Fill(Jumps, 1f);
             Array.Fill(Climbs, World.MantleReach);
+            Array.Fill(Steps, World.StepHeight);
+            Array.Fill(Eyes, 0f);
+            Array.Fill(WallPaces, 1f);
+            Array.Fill(ClingsBy, false);
             for (var i = 0; i < frames.Length; i++)
+            {
                 (Scales[i], Jumps[i], Climbs[i]) = (frames[i].Scale, frames[i].Jump, frames[i].Climb);
+                (Steps[i], Eyes[i], WallPaces[i], ClingsBy[i]) = (frames[i].Step, frames[i].Eye, frames[i].WallPace, frames[i].Clings);
+            }
             Problem = "";
             return frames;
         }
@@ -416,6 +474,14 @@ public static class ShellFrames
                 fr.Climb = Num(f, "climb", 0.05f, World.MantleReach * 3f);
             if (f.TryGetProperty("sit", out var sit))
                 fr.Sit = sit.GetBoolean();
+            if (f.TryGetProperty("surface", out var sf))
+                fr.Clings = sf.GetString() switch { "any" => true, "floor" => false, var v => throw new FormatException($"frame \"{fr.Name}\": \"surface\" is \"floor\" or \"any\", not \"{v}\"") };
+            if (f.TryGetProperty("step", out _))
+                fr.Step = Num(f, "step", 0.05f, World.StepHeight);
+            if (f.TryGetProperty("eye", out _))
+                fr.Eye = Num(f, "eye", 0.2f, 2f);
+            if (f.TryGetProperty("wallPace", out _))
+                fr.WallPace = Num(f, "wallPace", 0.2f, 1f);
             if (f.TryGetProperty("jobs", out var jobs))
                 fr.Jobs = [.. jobs.EnumerateArray().Select(e => e.GetString() ?? "")];
             if (f.TryGetProperty("rig", out var rg))

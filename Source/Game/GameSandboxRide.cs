@@ -40,7 +40,10 @@ public sealed partial class Game
             // (a worn MMU: its attitude is kept in the world and the mouse turned it about the spacewalker's own axes, so the
             // look comes into the frame whole; the walker's way below adds yaw and pitch measured at the planet's up, which
             // in a ship rolled or upside down against the planet turned and pitched the look the wrong way)
-            ConstructRide.LookIn(rider, LookDir(LookYaw, LookPitch), out _rideYaw, out _ridePitch);
+            var look = LookDir(LookYaw, LookPitch);
+            if (_rideLookBody == me.Sim.RideBody && _rideLookSeg == me.Sim.RideSeg && _rideLookUp != Vector3.Zero && _rideLookUp != me.Sim.RideUp && ShellFrames.Clings(me.ShellFrame))
+                look = ConstructRide.CarryLook(Vector3.Transform(_rideLookUp, q), Vector3.Transform(me.Sim.RideUp, q), look); // (a Spider over an edge: the look turns with it, ConstructRideCling.cs)
+            ConstructRide.LookIn(rider, look, out _rideYaw, out _ridePitch);
             _ridePitch = Math.Clamp(_ridePitch, -1.55f, 1.55f);
             (_rideLookBody, _rideLookSeg, _rideLookUp) = (me.Sim.RideBody, me.Sim.RideSeg, me.Sim.RideUp);
         }

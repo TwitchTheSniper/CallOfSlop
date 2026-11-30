@@ -734,7 +734,8 @@ public static partial class ConstructRide
         var gravity = World.Gravity * World.GravityScale;
         var buttons = cmd.Buttons;
         var feltPush = Vector3.Zero;
-        if (s.RideFeltOn && !MmuFloat)
+        var cling = !MmuFloat && ShellFrames.Clings(s.Frame); // (a Spider: any face, held by its feet against the pull: ConstructRideCling.cs)
+        if (s.RideFeltOn && !MmuFloat && !cling)
             gravity = ShipGravity.Rider(ref s, up, ref wish, ref speed, ref control, ref buttons, out feltPush, cmd.MagBoots); // (the ship's acceleration, not the deck's 1 g: ShipGravity.cs)
         if (MmuFloat)
         {
@@ -761,6 +762,10 @@ public static partial class ConstructRide
         var m = SweptMover.Instance;
         var reach = s.RideVel.Length() * World.TickDt + World.StepHeight + SweptMover.SnapDown + SweptMover.MinStepForward + 0.5f;
         Gather(w, c, s.RideSeg, s.RideLocal, up, reach);
+        if (cling)
+            gravity = ClingPull(ref s, c, up, ref speed, ref control, ref buttons, out feltPush);
+        var wasGrounded = s.Grounded;
+        var before = s.RideLocal;
         if (cmd.MagBoots && s.RideFeltOn && !MmuFloat && !s.Grounded && gravity < ShipGravity.BootsPull
             && m.FrameCast(s.RideLocal, s.Stance, up, -up, ShipGravity.BootsReach, out _, out _, out _))
             gravity = ShipGravity.BootsPull; // (magnet boots, floating over a deck: drawn down to it, then held there by Rider)
@@ -784,6 +789,8 @@ public static partial class ConstructRide
             s.RideVel += onVel; // (off a lift or a turntable: its motion goes with them, still in the body's frame)
             s.RideOn = 0;
         }
+        if (cling && wasGrounded && !s.Grounded && (buttons & Buttons.Jump) == 0 && (s.Cling & ClingTorn) == 0 && wish != Vector3.Zero)
+            ClingEdge(ref s, c, up, wish, before); // (walked off an edge: round it onto the face below, or stopped there)
         if (s.Grounded)
         {
             s.RideAir = 0;
@@ -823,8 +830,8 @@ public static partial class ConstructRide
             c.WorldFrame(s.RideSeg, out var qo, out _);
             other.WorldFrame(0, out var qn, out _); // (the up is the body frame's: one frame per construct)
             var face = Vector3.Normalize(Vector3.Transform(Vector3.Transform(n, qo), Quaternion.Conjugate(qn)));
-            if (Vector3.Dot(face, u) < World.MinWalkNormalY)
-                u = face;
+            if (Vector3.Dot(face, u) < World.MinWalkNormalY || ShellFrames.Clings(s.Frame))
+                u = face; // (a clinging rider takes the face it lands on, whatever way it faces)
             Join(ref s, other, tag.Seg, u, rel);
             s.Grounded = true;
             c = other;
@@ -843,6 +850,13 @@ public static partial class ConstructRide
         }
         _groundBody = c;
         _groundPart = tag.Part;
+        if (ShellFrames.Clings(s.Frame))
+        {
+            // A clinging rider (the Spider) takes the face under it as its floor, at any angle (a curved skin's facets one by one).
+            if (Vector3.Dot(n, up) < 0.9995f && Vector3.Dot(n, up) > 0.1f && ClingFace(hit, n) && ClingHolds(s, c, hit, n))
+                s.RideUp = n;
+            return;
+        }
         var grip = GripPart(c, tag.Part);
         if (grip)
         {
@@ -868,7 +882,7 @@ public static partial class ConstructRide
         var tag = _tags[hit];
         if (tag.Body != c.Id)
             return;
-        if (Vector3.Dot(n, up) < 0.3f && GripPart(c, tag.Part) && FaceNormal(hit, n))
+        if (ShellFrames.Clings(s.Frame) ? Vector3.Dot(n, up) < 0.5f && ClingFace(hit, n) && ClingHolds(s, c, hit, n) : Vector3.Dot(n, up) < 0.3f && GripPart(c, tag.Part) && FaceNormal(hit, n))
         {
             s.RideUp = n;
             s.RideLocal = point + n * 0.02f;
