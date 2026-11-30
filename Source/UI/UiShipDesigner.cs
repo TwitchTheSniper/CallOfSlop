@@ -534,6 +534,7 @@ public sealed partial class Ui
             ImGui.PopStyleVar();
 
             Yard(yardMin, yardMax);
+            DrawSdMenu();
             if (_sdFileOpen)
                 DesignFileDialog();
         }
