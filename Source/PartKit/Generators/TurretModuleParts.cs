@@ -23,9 +23,9 @@ public sealed class TurretModuleParts : IPartGenerator
     [
         // (the works go on the second segment, their tops under the ring's base, so they turn under the race and inside the plug's hole)
         new("Module Turret S", "ModuleTurretS.json", 2, "S", "Autocannon", false, "S", 1.25,
-            "A 2 m round turret module: an Autocannon on a Motor Hinge on a Turret Floor and Turret Ring S, with an Autoloader S bolted to its trunk, which turns with the gun; the plug's Data 1 fires it"),
+            "A 2 m round turret module: an Autocannon on a Gun Trunnion S on a Turret Floor and Turret Ring S, with an Autoloader S bolted to its trunk, which turns with the gun; the plug's Data 1 fires it"),
         new("Module Turret M", "ModuleTurretM.json", 3, "M", "Autocannon", true, "M", 1.75,
-            "A 3 m round turret module: twin Autocannons on a Motor Hinge on a Turret Floor and Turret Ring M, with an Autoloader M (it serves both) and a ready magazine (an Ammo Container: the guns' burst, refilled by the ring's hoist) bolted to its trunk, which turns with the guns; the plug's Data 1 fires them", Ready: true),
+            "A 3 m round turret module: twin Autocannons on a Gun Trunnion M on a Turret Floor and Turret Ring M, with an Autoloader M (it serves both) and a ready magazine (an Ammo Container: the guns' burst, refilled by the ring's hoist) bolted to its trunk, which turns with the guns; the plug's Data 1 fires them", Ready: true),
     ];
 
     private static string Text(Turret t)
@@ -35,7 +35,7 @@ public sealed class TurretModuleParts : IPartGenerator
             $"    {{ \"part\": \"Round Module Plug {t.D} m\" }}",
             $"    {{ \"part\": \"Turret Ring {t.Ring}\", \"on\": 0, \"socket\": \"{Middle(t.D)}\", \"by\": \"base\" }}",
             $"    {{ \"part\": \"Turret Floor {t.Ring}\", \"on\": 1, \"socket\": \"top\", \"by\": \"base\" }}",
-            "    { \"part\": \"Motor Hinge\", \"on\": 2, \"socket\": \"top\", \"by\": \"base\" }",
+            $"    {{ \"part\": \"Gun Trunnion {(t.Twin ? "M" : "S")}\", \"on\": 2, \"socket\": \"top\", \"by\": \"base\" }}", // (the elevation hinge: Gun Trunnion M centres a twin pair on the axis)
             $"    {{ \"part\": \"{t.Gun}\", \"on\": 3, \"socket\": \"leaf\", \"by\": \"bottom\" }}",
         };
         if (t.Twin)
