@@ -11,7 +11,7 @@ namespace CallOfSlop;
 /// default) in the yard and a radial <see cref="RadialMenu"/> opens round the pointer (the Sandbox wheels' look); flick
 /// towards a slice and let go to pick it, let go in the middle (or Esc) to cancel. The middle button only orbits, as before
 /// the wheel (left or middle drag turns the view, right drag pans, the wheel zooms).
-/// Slices: the four modes (Hull, Pieces, Interior, Plan), then Door and Ladder (Plan's tools) and the most used
+/// Slices: the tabs (Hull, Pieces, Interior in Cutaway, Interior's Whole view), then Door and Ladder (Interior's tools) and the most used
 /// pieces (Window, Seat, Cargo hatch, Boarding ramp, Floodlight M). A piece is carried on the pointer: click the
 /// hull to place it, click off the ship or Esc to drop it.
 /// </summary>
@@ -23,8 +23,8 @@ public sealed partial class Ui
     [
         ("Hull", "Hull", "hull bodies and stations"),
         ("Pieces", "Pieces", "drag pieces onto the hull"),
-        ("Interior", "Interior", "rooms and decks"),
-        ("Plan", "Plan", "a deck from above: doors, ladders, lifts"),
+        ("Interior", "Interior", "a deck in Cutaway: rooms, doors, ladders"),
+        ("Whole", "Whole\nship", "Interior, the whole ship in 3D"),
         ("Door", "Door", "click a room, then the room it opens into"),
         ("Ladder", "Ladder", "click a deck: it runs to the deck above"),
         (ShipDesigner.DesignWindowPieces.Kind, "Hull\nwindow", "carried: click the hull to place it"),
@@ -34,7 +34,7 @@ public sealed partial class Ui
         ("Floodlight M", "Flood-\nlight", "carried: click the hull to place it"),
     ];
 
-    private static readonly string[] SdWheelModes = ["hull", "pieces", "interior", "plan"];
+    private static readonly string[] SdWheelModes = ["hull", "pieces", "cutaway", "whole"];
 
     private RadialMenu? _sdWheelMenu;
     private RadialIcon? _sdWheelIcons;
@@ -96,7 +96,7 @@ public sealed partial class Ui
     {
         var w = SdWheel;
         _sdWheelAt = at;
-        w.Current = _roomView == null ? Array.IndexOf(SdWheelModes, _sdMode) : -1;
+        w.Current = _roomView != null ? -1 : _sdMode switch { "hull" => 0, "pieces" => 1, "plan" => 2, "interior" => 3, _ => -1 };
         for (var i = 0; i < SdWheelSlots.Length; i++)
         {
             var it = w.Items[i];
@@ -149,14 +149,17 @@ public sealed partial class Ui
         SdCarryCancel();
         if (i < 4)
         {
-            SetMode(SdWheelModes[i]);
+            if (i < 2)
+                SetMode(SdWheelModes[i]);
+            else
+                SetInsideView(SdWheelModes[i]);
             return;
         }
         var label = SdWheelSlots[i].Label;
         if (label == "Door")
         {
             if (!Plan)
-                SetMode("plan");
+                SetInsideView("cutaway"); // (a door is placed on the deck's plan)
             _placingRiser = null;
             _doorKind = "Door";
             if (_selKind == "room" && _selId != 0)
@@ -173,8 +176,8 @@ public sealed partial class Ui
         }
         if (label == "Ladder")
         {
-            if (!Plan)
-                SetMode("plan");
+            if (!InsideTab || _roomView != null)
+                SetInsideView(_insideLast);
             _doorFrom = 0;
             _placingRiser = ("Ladder", 1, 0);
             _sdTip = "Click this deck where the ladder goes: it runs to the deck above.";

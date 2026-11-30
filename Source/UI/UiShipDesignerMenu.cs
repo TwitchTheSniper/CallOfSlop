@@ -224,7 +224,7 @@ public sealed partial class Ui
             {
                 var r = ById(Arr(S, "rooms"), id);
                 if (!Plan)
-                    SetMode("plan");
+                    SetInsideView("cutaway"); // (a door is placed on the deck's plan)
                 if (Found(r) && I(r, "deck") != _sdDeck)
                     SetPlanDeck(I(r, "deck"));
                 Select("room", id);
@@ -239,8 +239,8 @@ public sealed partial class Ui
                 var r = ById(Arr(S, "rooms"), id);
                 if (!Found(r))
                     break;
-                if (!(Inside || Plan))
-                    SetMode("plan");
+                if (!InsideTab || _roomView != null)
+                    SetInsideView(_insideLast);
                 var k = Str(e, "kind");
                 var dir = I(e, "dir");
                 _doorFrom = 0;

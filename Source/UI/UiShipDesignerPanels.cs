@@ -214,7 +214,7 @@ public sealed partial class Ui
     }
 
 
-    /// <summary>The room kinds to draw (Interior, Plan), each with its colour.</summary>
+    /// <summary>The room kinds to draw (the Interior tab), each with its colour.</summary>
     private void RoomKindButtons()
     {
         EndRow();
@@ -222,9 +222,15 @@ public sealed partial class Ui
         {
             var name = Str(k, "name");
             var c = DesignMeshHex(Str(k, "colour"));
-            ImGui.PushStyleColor(ImGuiCol.Text, name == _roomKind ? new float4(1, 1, 1, 1) : new float4(c.X * 0.5f + 0.5f, c.Y * 0.5f + 0.5f, c.Z * 0.5f + 0.5f, 1));
-            if (WrapButton($"{name}##sdrk{name}", name == _roomKind))
+            var armed = name == _roomKind && _drawing;
+            ImGui.PushStyleColor(ImGuiCol.Text, armed ? new float4(1, 1, 1, 1) : new float4(c.X * 0.5f + 0.5f, c.Y * 0.5f + 0.5f, c.Z * 0.5f + 0.5f, 1));
+            if (WrapButton($"{name}##sdrk{name}", armed))
+            {
+                // A kind picked arms drawing (the next drag on the deck lays one); picked again, it stops.
+                _drawing = !armed;
                 _roomKind = name;
+                _sdTip = _drawing ? $"Drag on the deck to draw a {name}. Esc stops." : ModeTip;
+            }
             ImGui.PopStyleColor();
             var mn = ImGui.GetItemRectMin();
             var mx = new float2(mn.X + 4 * _scale, ImGui.GetItemRectMax().Y);
@@ -281,190 +287,8 @@ public sealed partial class Ui
             DesignThumbs.Want(); // (the piece pictures: made over the next frames, then kept)
             PieceGallery();
         }
-        else if (Plan)
-            PlanLeftPanel();
         else
-        {
-            var decks = Arr(S, "decks").ToList();
-            void DeckButtons()
-            {
-                EndRow();
-                var hulls = Arr(S, "hulls").ToList();
-                var first = hulls.Count > 0 ? I(hulls[0], "id") : 0;
-                if (_deckBody != 0 && !hulls.Any(h => I(h, "id") == _deckBody))
-                    _deckBody = 0;
-                string BodyName(int id) => Str(ById(hulls, id), "name");
-                for (var i = 0; i < decks.Count; i++)
-                {
-                    var dh = I(decks[i], "hull");
-                    if (_deckBody != 0 && !(dh == _deckBody || (dh == 0 && _deckBody == first)))
-                        continue;
-                    if (WrapButton($"Deck {i + 1}{(dh != 0 ? $" ({BodyName(dh)})" : "")}##sddk{i}", i == _sdDeck))
-                    {
-                        _sdDeck = i;
-                        Rebuild();
-                    }
-                }
-                var inBody = _deckBody != 0 && _deckBody != first;
-                if (WrapButton(inBody ? $"+ Deck in {BodyName(_deckBody)}##sdadddeck" : "+ Deck##sdadddeck"))
-                {
-                    var a = inBody ? Cmd(C("addDeck", ("hull", _deckBody))) : Cmd(C("addDeck"));
-                    if (Str(a, "error").Length > 0)
-                        Toast(Str(a, "error"));
-                    else
-                    {
-                        _sdDeck = Arr(S, "decks").Count() - 1;
-                        Rebuild();
-                    }
-                }
-                if (ImGui.IsItemHovered())
-                    ImGuiSafe.SetTooltip(inBody ? "A deck in this body: its rooms clip to its skin" : "A deck over the whole ship");
-                EndRow();
-            }
-            if (_roomView is { } rv)
-            {
-                var vr = ById(rooms, rv.Room);
-                H2("Room view");
-                ImGui.Text(Found(vr) ? $"{RoomName(vr)} (deck {I(vr, "deck") + 1})" : "");
-                Checkbox("Show connected rooms##sdrvconn", rv.Connected, v => EnterRoomView(rv.Room, v));
-                Checkbox("Opaque##sdrvopq", _roomOpaque, v => { _roomOpaque = v; Rebuild(); });
-                // Live while dragging: only the plane moves.
-                ImGui.Text("Cutaway"u8);
-                ImGui.SameLine();
-                ImGui.SetNextItemWidth(-30 * _scale);
-                var cut = (float)_roomCut;
-                if (ImGui.SliderFloat("##sdrvcut"u8, ref cut, 0, 100, "%.0f%%"u8, ImGuiSliderFlags.AlwaysClamp))
-                {
-                    _roomCut = Math.Round(cut);
-                    ApplyCut();
-                }
-                ImGui.SameLine();
-                if (ImGui.SmallButton("R##sdrvcutr"u8))
-                {
-                    _roomCut = 100;
-                    ApplyCut();
-                }
-                Hint("Only this room, with its walls and interior. Pick another room above to switch; any other tab or Esc goes back to the ship.");
-                return;
-            }
-            var d = _sdDeck < decks.Count ? decks[_sdDeck] : default;
-            // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
-            var fillHulls = Arr(S, "hulls").ToList();
-            if (_deckBody != 0 && fillHulls.Count > 0 && _deckBody != I(fillHulls[0], "id") && ById(fillHulls, _deckBody) is var fb && Found(fb))
-            {
-                var fbName = Str(fb, "name");
-                H2($"Fill {fbName}");
-                if (ImGui.Button($"Fill with a {_roomKind}##sdfillhull"))
-                {
-                    var a = Cmd(new JsonObject { ["op"] = "fillHull", ["hull"] = _deckBody, ["deck"] = _sdDeck, ["kind"] = _roomKind, ["mirror"] = _fillMirror });
-                    if (Str(a, "error") is { Length: > 0 } e)
-                        Toast(e);
-                    else
-                    {
-                        var made = ById(Arr(S, "rooms"), I(a, "id"));
-                        if (Found(made))
-                            _sdDeck = I(made, "deck");
-                        Toast($"{fbName} filled with a {_roomKind}{(_fillMirror ? ", and its partner too" : "")}. Undo takes it back.", true);
-                        Rebuild();
-                    }
-                }
-                Checkbox("Same in its mirrored partner##sdfillmir", _fillMirror, v => _fillMirror = v);
-                Hint("One room on this body's deck (a new deck if it has none), out to the skin and on into its nose and stern. The partner is the mirrored pair's other side, or a body placed opposite. The room kind is the one picked to draw.");
-            }
-            H2("Room interiors");
-            if (ImGui.Button("Fill unset rooms##sdfill"u8))
-            {
-                var a = Cmd(C("fillUnset"));
-                Toast(Str(a, "error") is { Length: > 0 } e ? e : ManualDoors ? "Rooms with no interior got Clean cladding. Undo takes it back." : "Rooms with no interior got Clean cladding, and touching rooms with no door got the default door. Undo takes it back.", true);
-            }
-            Hint(ManualDoors ? "Rooms with interior Off get the Clean style. Rooms you set are kept." : "Rooms with interior Off get the Clean style; rooms that share a wall and have no door get a default door. Rooms and doors you set are kept.");
-            H2("Doors");
-            Hint("Placement");
-            if (OnButton("Automatic##sddp0", !ManualDoors) && ManualDoors)
-            {
-                Cmd(C("doorPlacement", ("manual", false)));
-                Toast("Every two rooms that share a wall get a doorway. Undo takes it back.", true);
-            }
-            Row();
-            if (OnButton("Manual##sddp1", ManualDoors) && !ManualDoors)
-            {
-                Cmd(C("doorPlacement", ("manual", true)));
-                Toast("Only the doors you place are cut: a shared wall with none stays a wall. Undo takes it back.", true);
-            }
-            Hint(ManualDoors ? "Place each door yourself in the Plan tab: pick a room, Add a door, then click the room beside it. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a doorway, in the middle of the wall unless you place the door.");
-            H2("Decks");
-            Hint("Orientation");
-            if (OnButton("Along the length##sdor0", !Stacked) && Stacked)
-            {
-                Cmd(C("orient", ("stacked", false)));
-                _sdDeck = 0;
-                Toast("Decks laid along the length. Undo brings the old decks and rooms back.", true);
-            }
-            Row();
-            if (OnButton("Stacked (thrust is down)##sdor1", Stacked) && !Stacked)
-            {
-                Cmd(C("orient", ("stacked", true)));
-                _sdDeck = 0;
-                Toast("Decks stacked across the ship, floors facing the bow: thrust is down. Undo brings the old ones back.", true);
-            }
-            // Which body's decks: a side pod or a nacelle holds its own decks and rooms, clipped to its skin.
-            ImGui.Text("Body"u8);
-            Row();
-            if (WrapButton("All##sdbodyall", _deckBody == 0))
-                _deckBody = 0;
-            var bodies = Arr(S, "hulls").ToList();
-            foreach (var h in bodies)
-                if (WrapButton($"{Str(h, "name")}##sdbody{I(h, "id")}", _deckBody == I(h, "id")))
-                {
-                    _deckBody = I(h, "id");
-                    var i = decks.FindIndex(x => I(x, "hull") == _deckBody || (I(x, "hull") == 0 && I(h, "id") == I(bodies[0], "id")));
-                    if (i >= 0)
-                        _sdDeck = i;
-                    Rebuild();
-                }
-            DeckButtons();
-            if (Found(d))
-            {
-                var deck = _sdDeck;
-                ImGui.Text(Stacked ? "floor at z" : "floor m");
-                Row();
-                Num("deckfloor", D(d, "floor"), v => Cmd(C("setDeck", ("deck", deck), ("floor", v))), 0.05, 90 * _scale);
-                Row();
-                ImGui.Text("clear m"u8);
-                Row();
-                Num("deckheight", D(d, "height"), v => Cmd(C("setDeck", ("deck", deck), ("height", v))), 0.05, 90 * _scale);
-                ImGui.Text("Move deck"u8);
-                EndRow();
-                foreach (var (by, t) in new[] { (-1.0, Stacked ? "1 m aft" : "Down 1 m"), (-0.25, Stacked ? "25 cm aft" : "Down 25 cm"), (0.25, Stacked ? "25 cm fore" : "Up 25 cm"), (1.0, Stacked ? "1 m fore" : "Up 1 m") })
-                    if (WrapButton($"{t}##sdmd{by}"))
-                        Cmd(C("setDeck", ("deck", deck), ("by", by)));
-                EndRow();
-                Hint("Its rooms move with it. One out to the hull follows the skin; the rest shrink to fit inside it, and grow back to the size you drew when the deck moves back.");
-                if (ImGui.Button("Remove deck and its rooms##sddeldeck"u8))
-                {
-                    Cmd(C("delDeck", ("deck", deck)));
-                    _sdDeck = Math.Max(0, _sdDeck - 1);
-                    Rebuild();
-                }
-            }
-            H2("Rooms");
-            Checkbox("Draw rooms by dragging##sddraw", _drawing, v => _drawing = v);
-            RoomKindButtons();
-            Hint("Rooms snap to 25 cm. Rooms that share 0.9 m of wall get a door. A Shaft joins the decks it overlaps. A cargo hatch needs a Hold behind it.");
-            H2("Between bodies", $"{Arr(S, "passages").Count()}");
-            foreach (var k in new[] { "Lift", "Walkway" })
-            {
-                if (OnButton($"Link rooms: {k.ToLowerInvariant()}##sdlink{k}", _linking?.Kind == k))
-                {
-                    _linking = _linking?.Kind == k ? null : new SdLink(k);
-                    _sdTip = _linking != null ? "Link rooms: click a room, then a room in the body at the other end of an arm." : ModeTip;
-                    Rebuild();
-                }
-                Row();
-            }
-            ImGui.NewLine();
-            Hint("Runs through the arm that joins the two rooms' bodies, along its curve, with a door in each room's wall. The arm needs 1.2 m clear inside.");
-        }
+            InteriorLeftPanel();
     }
 
     /// <summary>The Link rooms tool: the passage's kind and the first room clicked (0: none yet).</summary>
@@ -1741,8 +1565,13 @@ public sealed partial class Ui
             Hint($"{Fmt(len)} m long, {st.Count - 1} segments, {string.Join("/", st.Select(s => Arr(s, "p").Count()).Distinct())} points a profile{(B(h, "mirror") ? ", a mirrored pair" : "")}. Drag the arrows to move the body.");
             return;
         }
+        if (InsideTab)
+        {
+            ShipWideSettings();
+            return;
+        }
         H2("Selection");
-        Hint(_sdMode == "pieces" ? "Click a piece to pick it." : _sdMode == "interior" ? "Click a room to pick it." : _sdMode == "plan" ? "Click a room or a piece to pick it." : "Click a hull body to pick it.");
+        Hint(_sdMode == "pieces" ? "Click a piece to pick it." : "Click a hull body to pick it.");
     }
 
     private void RoomInspector(JsonElement r, List<JsonElement> rooms)
@@ -1750,9 +1579,9 @@ public sealed partial class Ui
         var rid = I(r, "id");
         var rd = I(r, "deck");
         var stacked = Stacked;
-        if (Plan) // (the Plan tab: these first, then the room's own settings)
+        // One room inspector in every view of the Interior tab (usability step 4): how it joins the rooms round it first, then its own settings.
+        H2(RoomName(r), $"deck {rd + 1}, {Fmt(D(r, "area"))} m2");
         {
-            H2(RoomName(r), $"deck {rd + 1}, {Fmt(D(r, "area"))} m2");
             H3("Ladder or lift from this room");
             EndRow();
             foreach (var (k, dir, t) in new[] { ("Ladder", -1, "Ladder down"), ("Ladder", 1, "Ladder up"), ("Lift", -1, "Lift down"), ("Lift", 1, "Lift up") })
@@ -1771,6 +1600,8 @@ public sealed partial class Ui
                 if (OnButton($"Add a {kd.ToLowerInvariant()}##sdad{kd}", _doorFrom == rid && _doorKind == kd))
                 {
                     var on = _doorFrom == rid && _doorKind == kd;
+                    if (!on && !Plan)
+                        SetInsideView("cutaway"); // (a door is placed on the deck's plan)
                     _doorFrom = on ? 0 : rid;
                     _doorKind = kd;
                     _sdTip = _doorFrom != 0 ? $"Click the room the {kd.ToLowerInvariant()} from {RoomName(r)} looks into." : ModeTip;
@@ -1778,11 +1609,9 @@ public sealed partial class Ui
                 Row();
             }
             ImGui.NewLine();
-            Hint("Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms. Windows between rooms: the Interior window piece, in the Plan view.");
+            Hint("Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms. Windows between rooms: the Interior window piece, under Fit out.");
             ImGui.Separator();
         }
-        if (!Plan) // (Plan named it over its ladders and doors)
-            H2(RoomName(r), $"deck {rd + 1}, {Fmt(D(r, "area"))} m2");
         Checkbox("Out to the hull (its open sides follow the skin)##sdth", B(r, "toHull"), v => Cmd(C("setRoom", ("id", rid), ("toHull", v))));
         if (B(r, "toHull") && !stacked)
         {
@@ -1854,94 +1683,93 @@ public sealed partial class Ui
             if (ImGui.Button("Cancel##sdmc"u8))
                 _mergeAcross = null;
         }
-        H3("Extend the room");
-        var extSides = new List<(string, string)> { ("x0", "Port"), ("x1", "Starboard") };
-        extSides.AddRange(stacked ? [("z0", "Down"), ("z1", "Up")] : [("z0", "Fore"), ("z1", "Aft"), ("up", "Ceiling")]);
-        EndRow();
-        foreach (var (side, t) in extSides)
-            if (WrapButton($"{t}##sdext{side}"))
-            {
-                var a = Cmd(C("addExt", ("id", rid), ("side", side), ("shape", side == "up" ? _extUp : _extShape), ("depth", side == "up" ? 1 : 1.5), ("width", 2)));
-                if (Str(a, "error").Length > 0)
-                    Toast(Str(a, "error"));
-                else
-                    Toast("The room grows that way. Shape and size it below.", true);
-            }
-        EndRow();
-        var exts = Arr(r, "exts").ToList();
-        ImGui.Text("Wall shape"u8);
-        foreach (var k in new[] { "Box", "Bay", "Hex", "Round" })
+        if (Fold("Extend the room##sdfext"))
         {
-            Row();
-            if (OnButton($"{k}##sdews{k}", _extShape == k))
+            var extSides = new List<(string, string)> { ("x0", "Port"), ("x1", "Starboard") };
+            extSides.AddRange(stacked ? [("z0", "Down"), ("z1", "Up")] : [("z0", "Fore"), ("z1", "Aft"), ("up", "Ceiling")]);
+            EndRow();
+            foreach (var (side, t) in extSides)
+                if (WrapButton($"{t}##sdext{side}"))
+                {
+                    var a = Cmd(C("addExt", ("id", rid), ("side", side), ("shape", side == "up" ? _extUp : _extShape), ("depth", side == "up" ? 1 : 1.5), ("width", 2)));
+                    if (Str(a, "error").Length > 0)
+                        Toast(Str(a, "error"));
+                    else
+                        Toast("The room grows that way. Shape and size it below.", true);
+                }
+            EndRow();
+            var exts = Arr(r, "exts").ToList();
+            ImGui.Text("Wall shape"u8);
+            foreach (var k in new[] { "Box", "Bay", "Hex", "Round" })
             {
-                _extShape = k;
-                var last = exts.Select((e, i) => (e, i)).LastOrDefault(x => Str(x.e, "side") != "up");
-                if (last.e.ValueKind == JsonValueKind.Object)
-                    Cmd(C("setExt", ("id", rid), ("i", last.i), ("shape", k)));
-                else
-                    Toast("Now pick a wall above: the room grows out of it in this shape.", true);
-            }
-        }
-        ImGui.Text("Ceiling shape"u8);
-        foreach (var k in new[] { "Vault", "Gable", "Hex" })
-        {
-            Row();
-            if (OnButton($"{k}##sdecs{k}", _extUp == k))
-            {
-                _extUp = k;
-                var last = exts.Select((e, i) => (e, i)).LastOrDefault(x => Str(x.e, "side") == "up");
-                if (last.e.ValueKind == JsonValueKind.Object)
-                    Cmd(C("setExt", ("id", rid), ("i", last.i), ("shape", k)));
-                else
-                    Toast("Now press Ceiling above: the ceiling rises in this shape.", true);
-            }
-        }
-        for (var i = 0; i < exts.Count; i++)
-        {
-            var e = exts[i];
-            var ei = i;
-            void Set(JsonObject x)
-            {
-                var a = Merge("setExt", rid, x.Also("i", ei));
-                if (Str(a, "error").Length > 0)
-                    Toast(Str(a, "error"));
-            }
-            var side = Str(e, "side");
-            var up = side == "up";
-            var off = side switch { "x0" => "port", "x1" => "starboard", "z0" => stacked ? "the bottom" : "fore", _ => stacked ? "the top" : "aft" };
-            Hint($"{i + 1}. {Str(e, "shape")} {(up ? "ceiling" : "off " + off)}");
-            foreach (var k in up ? new[] { "Vault", "Gable", "Hex" } : ["Box", "Bay", "Hex", "Round"])
-            {
-                if (OnButton($"{k}##sdex{i}{k}", Str(e, "shape") == k))
-                    Set(new JsonObject { ["shape"] = k });
                 Row();
+                if (OnButton($"{k}##sdews{k}", _extShape == k))
+                {
+                    _extShape = k;
+                    var last = exts.Select((e, i) => (e, i)).LastOrDefault(x => Str(x.e, "side") != "up");
+                    if (last.e.ValueKind == JsonValueKind.Object)
+                        Cmd(C("setExt", ("id", rid), ("i", last.i), ("shape", k)));
+                    else
+                        Toast("Now pick a wall above: the room grows out of it in this shape.", true);
+                }
             }
-            if (ImGui.Button($"Delete##sdexd{i}"))
+            ImGui.Text("Ceiling shape"u8);
+            foreach (var k in new[] { "Vault", "Gable", "Hex" })
             {
-                var a = Cmd(C("delExt", ("id", rid), ("i", ei)));
-                if (Str(a, "error").Length > 0)
-                    Toast(Str(a, "error"));
+                Row();
+                if (OnButton($"{k}##sdecs{k}", _extUp == k))
+                {
+                    _extUp = k;
+                    var last = exts.Select((e, i) => (e, i)).LastOrDefault(x => Str(x.e, "side") == "up");
+                    if (last.e.ValueKind == JsonValueKind.Object)
+                        Cmd(C("setExt", ("id", rid), ("i", last.i), ("shape", k)));
+                    else
+                        Toast("Now press Ceiling above: the ceiling rises in this shape.", true);
+                }
             }
-            Slider(up ? "Rise" : "Depth", Math.Round(D(e, "depth") * 100), 25, 600, 5, " cm", v => Set(new JsonObject { ["depth"] = v / 100 }), "exd" + i);
-            if (!up)
+            for (var i = 0; i < exts.Count; i++)
             {
-                Slider("Width", Math.Round(D(e, "width") * 100), 50, 1200, 5, " cm", v => Set(new JsonObject { ["width"] = v / 100 }), "exw" + i);
-                Slider("Along the wall", Math.Round(D(e, "t") * 100), 0, 100, 1, "%", v => Set(new JsonObject { ["t"] = v / 100 }), "ext" + i);
+                var e = exts[i];
+                var ei = i;
+                void Set(JsonObject x)
+                {
+                    var a = Merge("setExt", rid, x.Also("i", ei));
+                    if (Str(a, "error").Length > 0)
+                        Toast(Str(a, "error"));
+                }
+                var side = Str(e, "side");
+                var up = side == "up";
+                var off = side switch { "x0" => "port", "x1" => "starboard", "z0" => stacked ? "the bottom" : "fore", _ => stacked ? "the top" : "aft" };
+                Hint($"{i + 1}. {Str(e, "shape")} {(up ? "ceiling" : "off " + off)}");
+                foreach (var k in up ? new[] { "Vault", "Gable", "Hex" } : ["Box", "Bay", "Hex", "Round"])
+                {
+                    if (OnButton($"{k}##sdex{i}{k}", Str(e, "shape") == k))
+                        Set(new JsonObject { ["shape"] = k });
+                    Row();
+                }
+                if (ImGui.Button($"Delete##sdexd{i}"))
+                {
+                    var a = Cmd(C("delExt", ("id", rid), ("i", ei)));
+                    if (Str(a, "error").Length > 0)
+                        Toast(Str(a, "error"));
+                }
+                Slider(up ? "Rise" : "Depth", Math.Round(D(e, "depth") * 100), 25, 600, 5, " cm", v => Set(new JsonObject { ["depth"] = v / 100 }), "exd" + i);
+                if (!up)
+                {
+                    Slider("Width", Math.Round(D(e, "width") * 100), 50, 1200, 5, " cm", v => Set(new JsonObject { ["width"] = v / 100 }), "exw" + i);
+                    Slider("Along the wall", Math.Round(D(e, "t") * 100), 0, 100, 1, "%", v => Set(new JsonObject { ["t"] = v / 100 }), "ext" + i);
+                }
             }
+            Hint("Grows the room out of a wall (a box, an angled bay, half a hexagon or a round apse) or raises its ceiling (vaulted, gabled or chamfered). Red: it pokes through the skin.");
         }
-        Hint("Grows the room out of a wall (a box, an angled bay, half a hexagon or a round apse) or raises its ceiling (vaulted, gabled or chamfered). Red: it pokes through the skin.");
-        if (_roomView == null && !Plan)
-            Hint("Walls and interior cladding are set in Room view (the drop-down by the Interior tab), or in the Plan tab.");
-        else
+        void SetW(params (string, JsonNode?)[] kv)
         {
-            H3("Walls");
-            void SetW(params (string, JsonNode?)[] kv)
-            {
-                var a = Cmd(C("setRoom", [("id", rid), .. kv]));
-                if (Str(a, "error").Length > 0)
-                    Toast(Str(a, "error"));
-            }
+            var a = Cmd(C("setRoom", [("id", rid), .. kv]));
+            if (Str(a, "error").Length > 0)
+                Toast(Str(a, "error"));
+        }
+        if (Fold("Walls and floor##sdfwall"))
+        {
             Slider("Wall thickness", Math.Round(D(r, "wallThick", 0.1) * 100), 0, 30, 1, " cm", v => SetW(("wallThick", v / 100)), "wt", Dflt("room", "wallThick", 100));
             if (ResetAll("rwt", "Wall thickness back to its default"))
                 SetW(DfltOf("room", "wallThick"));
@@ -1964,7 +1792,9 @@ public sealed partial class Ui
                 SetW([.. DfltOf("room", "wallStyle", "wallColour", "floor", "seed").Where(x => Str(r, "kind") != "Corridor" || x.Item1 is not ("wallStyle" or "floor")),
                     .. Str(r, "kind") == "Corridor" ? DfltOf("corridor", "wallStyle", "floor") : []]);
             Hint("Cladding is relief on the walls when the interior style is Off (the interior has its own). Plates and Hex floors are the interior's plate layer; the others are laid with or without it.");
-            H3("Interior");
+        }
+        if (Fold("Interior##sdfint"))
+        {
             void SetI(JsonObject x)
             {
                 var a = Merge("setRoom", rid, x);
@@ -2003,14 +1833,6 @@ public sealed partial class Ui
                 SetI(new JsonObject { ["lights"] = !lights });
             Hint("Cladding on the room's inside: framed panels, ribs at the spacing, a kick plate, light strips on the ceiling and floor. Industrial adds vents and hazard trim. Doors stay clear. Worn and Wrecked leave panels missing, broken or hanging, the cables and pipes behind them showing.");
         }
-        H3("Mount a socket from this room");
-        EndRow();
-        foreach (var k in Arr(CAT, "pieces").Where(k => Has(k, "socket") && Str(k, "where") == "skin"))
-            if (WrapButton($"{Str(k, "name")}##sdmt{Str(k, "name")}", _mounting?.Kind == Str(k, "name")))
-                StartMount(Str(k, "name"), rid);
-        EndRow();
-        Slider("Size", Math.Round(_pieceSize * 100), 25, 400, 5, "%", v => _pieceSize = v / 100, "mts");
-        Slider("Recess into the wall", Math.Round(_pieceRecess * 100), 0, 200, 5, " cm", v => _pieceRecess = v / 100, "mtr");
         if (ImGui.Button("Split##sdsplitr"u8))
         {
             var a = Cmd(C("splitRoom", ("id", rid)));
@@ -2120,23 +1942,19 @@ public sealed partial class Ui
         if (what[0] == "room")
         {
             var r = ById(Arr(S, "rooms"), id);
-            if (Found(r) && Plan)
+            if (Found(r))
             {
-                SetPlanDeck(I(r, "deck")); // (the Plan tab stays, on the room's deck)
-                Select("room", id);
-            }
-            else if (Found(r))
-            {
-                _sdDeck = I(r, "deck");
-                if (_sdMode != "interior")
-                    SetMode("interior");
+                // The Interior tab, in the view it was last in (Solo goes back to it), on the room's deck.
+                if (!InsideTab || _roomView != null)
+                    SetInsideView(_insideLast);
+                SetPlanDeck(I(r, "deck"));
                 Select("room", id);
             }
         }
         else if (what[0] == "passage")
         {
-            if (_sdMode != "interior")
-                SetMode("interior");
+            if (_sdMode != "interior" || _roomView != null)
+                SetInsideView("whole"); // (a passage runs through an arm between bodies: the 3D view shows it)
             Select("passage", id);
         }
         else if (what[0] == "piece")
