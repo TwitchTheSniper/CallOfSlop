@@ -118,7 +118,7 @@ public sealed class DesignSession
         _ctx.Light = (bool?)o["light"] ?? false;
         // A new piece, room, door, window, riser, passage, or merged room's id, so the page can select it.
         var op = (string?)o["op"];
-        var id = err.Length == 0 && op is "connect" or "placeWindow" or "placeInteriorWindow" or "addWrapWindow" or "addDoor" or "addPassage" or "addRiser"
+        var id = err.Length == 0 && op is "connect" or "placeWindow" or "placeInteriorWindow" or "addDoor" or "addPassage" or "addRiser"
             or "addPiece" or "placeInside" or "addRoom" or "pastePiece" or "pasteRoom" or "splitRoom" or "mount" or "mergeRoom" or "addCut" or "fillHull" ? _ed.LastId : 0;
         try { return Answer(err, id); }
         finally { _ctx.Holes = true; _ctx.Light = false; }

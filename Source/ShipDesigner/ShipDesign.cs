@@ -12,7 +12,6 @@ namespace CallOfSlop.ShipDesigner;
 public sealed class ShipDesign
 {
     public const int Version = 1;
-    public const int MaxWrapWindows = 12;
     public const int MaxHulls = 12, MaxStations = 24, MaxPieces = 200, MaxRooms = 120, MaxDecks = 24, MaxJoins = 40, MaxRisers = 40, MaxPassages = 40;
 
     public string Name = "New ship";
@@ -72,7 +71,6 @@ public sealed class ShipDesign
     public List<HullJoin> Joins = [];
     public List<Riser> Risers = [];
     public List<RoomDoor> Doors = [];
-    public List<WrapWindow> WrapWindows = []; // wraparound windows (DesignWrapWindows.cs)
     public List<Passage> Passages = [];
     private int _next = 1;
 
@@ -131,7 +129,6 @@ public sealed class ShipDesign
             ["rooms"] = new JsonArray([.. Rooms.Select(r => { var j = r.ToJson(); j["id"] = r.Id; return (JsonNode)j; })]),
             ["pieces"] = new JsonArray([.. Pieces.Select(p => { var j = p.ToJson(); j["hull"] = HullIndex(p.Hull); j["id"] = p.Id; return (JsonNode)j; })]),
             ["doors"] = new JsonArray([.. Doors.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["a"] = Rooms.FindIndex(r => r.Id == k.A), ["b"] = Rooms.FindIndex(r => r.Id == k.B), ["t"] = R(k.T), ["kind"] = k.Kind, ["shape"] = k.Shape, ["w"] = R(k.W), ["h"] = R(k.H), ["sill"] = R(k.Sill) })]),
-            ["wrapWindows"] = new JsonArray([.. WrapWindows.Select(k => (JsonNode)k.ToJson(this))]),
             ["risers"] = new JsonArray([.. Risers.Select(k => (JsonNode)k.ToJson())]),
             ["joins"] = new JsonArray([.. Joins.Select(k => { var j = k.ToJson(this); j["id"] = k.Id; return (JsonNode)j; })]),
             ["passages"] = new JsonArray([.. Passages.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["a"] = Rooms.FindIndex(r => r.Id == k.A), ["b"] = Rooms.FindIndex(r => r.Id == k.B), ["join"] = Joins.FindIndex(j => j.Id == k.Join), ["kind"] = k.Kind })]),
@@ -190,13 +187,8 @@ public sealed class ShipDesign
         d.Rooms.RemoveAll(r => r.Deck < 0 || r.Deck >= d.Decks.Count);
         if (o["windows"] is JsonArray old && old.Count > 0)
             Console.WriteLine($"ship designer: {old.Count} room-wall hull window(s) dropped from the design (windows are Hull window pieces now: place them again in the Hull tab or the Interior tab)");
-        foreach (var j in o["wrapWindows"]?.AsArray() ?? [])
-            if (j is JsonObject wo && d.WrapWindows.Count < MaxWrapWindows && (int?)wo["hull"] is int hi && hi >= 0 && hi < d.Hulls.Count)
-            {
-                var ww = new WrapWindow { Id = d.Take(wo), Hull = d.Hulls[hi].Id };
-                ww.Set(wo);
-                d.WrapWindows.Add(ww);
-            }
+        if (o["wrapWindows"] is JsonArray oldWrap && oldWrap.Count > 0)
+            Console.WriteLine($"ship designer: {oldWrap.Count} wraparound window(s) dropped from the design (Karl, 2026-11-30: glass is a room's now: its Glass walls, or a Canopy, in the room's panel)");
         // Doors name their rooms by place in the list (room ids are made fresh on reading).
         foreach (var j in o["doors"]?.AsArray() ?? [])
             if (j is JsonObject dob && d.Doors.Count < MaxRooms * 2)
@@ -226,7 +218,7 @@ public sealed class ShipDesign
     private int Take(JsonObject o)
     {
         var id = (int?)o["id"] ?? 0;
-        if (id <= 0 || Hulls.Any(h => h.Id == id) || Rooms.Any(r => r.Id == id) || Pieces.Any(p => p.Id == id) || Joins.Any(j => j.Id == id) || Risers.Any(k => k.Id == id) || Doors.Any(k => k.Id == id) || WrapWindows.Any(k => k.Id == id) || Passages.Any(k => k.Id == id))
+        if (id <= 0 || Hulls.Any(h => h.Id == id) || Rooms.Any(r => r.Id == id) || Pieces.Any(p => p.Id == id) || Joins.Any(j => j.Id == id) || Risers.Any(k => k.Id == id) || Doors.Any(k => k.Id == id) || Passages.Any(k => k.Id == id))
             return NewId();
         _next = Math.Max(_next, id + 1);
         return id;
@@ -309,6 +301,8 @@ public sealed class Room
     public const int SeedMax = 999;
     public string Floor = "Plates";
     public static string Colour(string? v, string or) => v is { Length: 7 } && v[0] == '#' && v.Skip(1).All(Uri.IsHexDigit) ? v.ToLowerInvariant() : or;
+    /// <summary>Its glass walls and canopy (DesignRoomGlass.cs, Karl 2026-11-30: cockpit glass that fits the room).</summary>
+    public RoomGlass Glass = new();
     public bool ToHull; // its sides go out to the skin (lined 6 cm in) where no room is beyond them, so it follows the hull's shape
 
     public double Area => (X1 - X0) * (Z1 - Z0);
@@ -320,6 +314,7 @@ public sealed class Room
         ["exts"] = new JsonArray([.. Exts.Select(e => (JsonNode)new JsonObject { ["side"] = e.Side, ["shape"] = e.Shape, ["depth"] = ShipDesign.R(e.Depth), ["width"] = ShipDesign.R(e.Width), ["t"] = ShipDesign.R(e.T) })]),
         ["wallThick"] = ShipDesign.R(WallThick),
         ["interior"] = Interior, ["ribSpacing"] = ShipDesign.R(RibSpacing), ["panelColour"] = PanelColour, ["trimColour"] = TrimColour, ["lights"] = Lights, ["floor"] = Floor, ["wallStyle"] = WallStyle, ["wallColour"] = WallColour, ["seed"] = Seed, ["wear"] = Wear,
+        ["glass"] = Glass.Any ? Glass.ToJson() : null,
     };
 
     public static Room FromJson(JsonObject o, int id)
@@ -352,6 +347,8 @@ public sealed class Room
         r.WallColour = (string?)o["wallColour"] is { Length: > 0 } wc ? Colour(wc, "") : "";
         r.Seed = Math.Clamp((int?)o["seed"] ?? 0, 0, SeedMax);
         r.Wear = WearKinds.FirstOrDefault(k => string.Equals(k, (string?)o["wear"], StringComparison.OrdinalIgnoreCase)) ?? "None";
+        if (o["glass"] is JsonObject go)
+            r.Glass.Set(go);
         // A saved design that set its styles keeps them; only an older one with neither key takes the kind's.
         if (o["wallStyle"] is null && o["floor"] is null)
             r.KindDefaults();

@@ -300,8 +300,6 @@ public sealed partial class Ui
             Hint("Bodies that meet are cut open where they touch (Cut, on each body), so a pod or a dorsal block opens into the main hull.");
             ImGui.Separator();
             ConnectSection();
-            var sel = _selKind == "hull" ? ById(hulls, _selId) : default;
-            WrapList(Found(sel) ? I(sel, "id") : _selKind == "wrapwin" ? I(ById(Arr(S, "wrapWindows"), _selId), "hull") : 0);
         }
         else if (_sdMode == "pieces")
         {
@@ -1092,11 +1090,6 @@ public sealed partial class Ui
         }
         var rooms = Arr(S, "rooms").ToList();
         var stacked = Stacked;
-        if (_selKind == "wrapwin")
-        {
-            WrapInspector();
-            return;
-        }
         if (_selKind == "door")
         {
             var p = ById(Arr(S, "placedDoors"), _selId);
@@ -1774,6 +1767,48 @@ public sealed partial class Ui
             var a = Cmd(C("setRoom", [("id", rid), .. kv]));
             if (Str(a, "error").Length > 0)
                 Toast(Str(a, "error"));
+        }
+        if (Fold("Glass walls and canopy##sdfglass"))
+        {
+            // A room's glass (DesignRoomGlass.cs): a band on the walls picked, laid on the skin, and a bubble canopy over its roof.
+            var gs = Get(r, "glassSet");
+            var on = Arr(gs, "on").Select(x => x.GetString() ?? "").ToList();
+            void SetG(params (string K, JsonNode? V)[] kv)
+            {
+                var go = new JsonObject();
+                foreach (var (k, v) in kv)
+                    go[k] = v;
+                SetW(("glass", go));
+            }
+            ImGui.Text("Glass on"u8);
+            var sides = stacked ? new[] { ("x0", "Port"), ("x1", "Starboard") } : [("z0", "Fore"), ("x0", "Port"), ("x1", "Starboard"), ("z1", "Aft")];
+            foreach (var (k, t) in sides)
+            {
+                Row();
+                if (OnButton($"{t}##sdgl{k}", on.Contains(k)))
+                    SetG(("side", k), ("glazed", !on.Contains(k)));
+            }
+            if (on.Count > 0)
+            {
+                if (!stacked && (on.Contains("z0") || on.Contains("z1")) && (on.Contains("x0") || on.Contains("x1")))
+                    Slider("Wrap round the sides", Math.Round(D(gs, "wrap", 1.5) * 100), 0, 600, 5, " cm", v => SetG(("wrap", v / 100)), "glwrap");
+                Slider("Sill above the floor", Math.Round(D(gs, "sill", 0.9) * 100), 0, 250, 5, " cm", v => SetG(("sill", v / 100)), "glsill");
+                Slider("Head below the ceiling", Math.Round(D(gs, "head", 0.15) * 100), 0, 150, 5, " cm", v => SetG(("head", v / 100)), "glhead");
+                Slider("Pane width", Math.Round(D(gs, "pane", 1.2) * 100), 40, 400, 5, " cm", v => SetG(("pane", v / 100)), "glpane");
+                Slider("Posts", Math.Round(D(gs, "post", 0.08) * 100), 3, 30, 1, " cm", v => SetG(("post", v / 100)), "glpost");
+            }
+            Checkbox("Bubble canopy over its roof##sdglcan", B(gs, "canopy", false), v => SetG(("canopy", v)));
+            if (B(gs, "canopy", false))
+            {
+                Slider("Canopy height", Math.Round(D(gs, "canopyH", 0.7) * 100), 30, 250, 5, " cm", v => SetG(("canopyH", v / 100)), "glch");
+                Slider("Pointed nose", Math.Round(D(gs, "canopyPoint", 0.5) * 100), 0, 100, 1, "%", v => SetG(("canopyPoint", v / 100)), "glcp");
+                Slider("Hoops", I(gs, "ribs", 2), 0, 8, 1, "", v => SetG(("ribs", (int)v)), "glribs");
+                Slider("Frame", Math.Round(D(gs, "canopyFrame", 0.07) * 100), 3, 30, 1, " cm", v => SetG(("canopyFrame", v / 100)), "glcf");
+            }
+            foreach (var w in Arr(S, "glass"))
+                if (I(w, "id") == rid && !B(w, "ok", true))
+                    Hint("Can't lay: " + Str(w, "why"));
+            Hint("A band of glass along the walls you pick, from the sill to the head, laid on the skin with a post between panes: a bridge or cockpit's windows. The canopy is a fighter's bubble over a small room's roof.");
         }
         if (Fold("Walls and floor##sdfwall"))
         {

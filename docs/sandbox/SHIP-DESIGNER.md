@@ -23,12 +23,20 @@ centreline), y up, z along the ship with the bow at the smallest z, metres.
 - `PieceKinds`: drives (on a body's end face), RCS, guns, systems, and the sockets (the Airlock was taken out for rework, Karl 2026-11-27; old designs load without it): Docking collar, Cargo hatch and
   Boarding hatch (the boarding shaft kit's belly hatch). Each draws itself in its own frame (X across, Y out of the skin, Z
   towards the bow). A piece sits at a station position and a place round the profile, or on an end face.
-- `WrapWindow` (`DesignWrapWindows.cs`, Karl 2026-11-27): cockpit glass that wraps round a body from a ring on its skin
-  (Hull mode, a body's "+ Wraparound window"). Turn and Wrap set where it sits round the body's axis and how far, Tilt back how
-  far the glass leans from upright, then panes, beading, frame and a bow (the middle standing forward, curving from "Curve
-  starts"). The frame fits itself to the skin: a sill straight in under the glass's foot, a header back along the body from its
-  top (a roof over upright glass), cheeks at the ends; the skin between is cut away and the rooms' walls behind open (`WrapWays`).
-  In the game it is one element (`DesignParts.WrapWindows.cs`) with thin hulls, so the cockpit stays open.
+- A room's **glass** (`RoomGlass` on each room, `DesignRoomGlass.cs` and `DesignRoomCanopy.cs`; Karl 2026-11-30, replacing the
+  hull's wraparound window, which went with no backwards compatibility: an old design's `wrapWindows` are dropped with a log line).
+  In the room's panel, "Glass walls and canopy": the walls picked (Fore, Port, Starboard, Aft; Port and Starboard only on a tower)
+  take a band of glass from the Sill over the floor to the Head under the ceiling, Wrap round the sides carries it that far down
+  the side walls from a glazed end, in panes of about Pane width with a Post between. Each pane is a grid (`GlassSub`) cast out of
+  the wall along its normal to the skin (or, where the wall stands out of the skin, back in to it, and down where the roof is
+  under the head), so the glass follows the skin's curve over a raked nose; the skin is cut along the wall's normal round each
+  pane (`GlassCuts`), the room's walls open behind it (`GlassWays`, a window opening marked by its ninth value, `IsGlassWay`, which
+  also opens a ceiling bent down onto the skin under the glass). A box room takes glass only within `GlassReach` (1 m) of the skin,
+  with a sleeve lining its wall out to the glass; a room out to the hull reaches `GlassReachToHull`; another room between is
+  refused. The Canopy is a fighter's bubble over a small room's roof: a dome on the skin (Height, Pointed nose, Hoops, Frame), the
+  skin cut under it, the ceiling opened in 0.5 m squares and a well lined up to it. A wall that can't take glass, or a canopy that
+  can't be laid, is a Checks warning and draws red. In the game the glass is one element (`DesignParts.RoomGlass.cs`, "Room
+  glass") with thin hulls along the glass, four grid cells by four, so the room stays open.
 - Windows are pieces (Karl 2026-11-29, `DesignWindowPieces.cs`), in the palette's Windows group: a **Hull window** (a skin socket with its
   own width, height and shape, `glassW`, `glassH`, `shape`; its Size stays 1) and an **Interior window** (only a palette entry: it makes a
   `RoomDoor` of kind Window between two rooms). Both are placed in the Interior tab's plan views (`placeWindow`: on the outside wall nearest the pointer
@@ -135,7 +143,7 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
   within 40 cm in from a cut side of its plan box goes (a shader test on the world point: the game's `ShipDesignerRenderer` `uNearBox`,
   the page's `nearMaterial`; picking skips it too). Each thing's box and sides (`PlanNearBoxes`, the page's `planNearBoxes`): a room's
   own sides facing the camera, plus its far sides with another of the deck's rooms within 1 m behind them, so only the deck's back walls
-  stand, a doll's house; the hull, joins, hull and wraparound windows and outside pieces on the deck's box (its rooms together) facing the
+  stand, a doll's house; the hull, joins, hull windows, rooms' glass and outside pieces on the deck's box (its rooms together) facing the
   camera; placed doors and windows between rooms over the stub wherever they are. Interior pieces, ladders, passages, the grid and the
   person stay whole. `--sd-do "cutaway [YAW PITCH|off]"` sets it.
 - **Interior pieces.** Seats, the interior pieces (`DesignFurnishings`) and room light bars are dragged from the Inside gallery onto a
@@ -153,7 +161,7 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
 
 ## Checks in the view (usability step 7, 2026-11-30)
 
-The Checks list stays in the inspector, and the yard shows it too. Each thing a check names (a room, a passage, a riser, a body or a piece) gets a pin over it, amber for "look at" and red for "to fix", but only in the tab that fixes it: rooms, risers, passages and inside pieces in Interior, outside pieces in Exterior, bodies and wraparound windows in Hull. A click on a pin picks the thing, as a click on its line does. The game finds a pin's spot from the bounds of what it drew for that thing (`UiShipDesignerPins.cs`, worked out again after each rebuild or change of tab, not each frame), and the page does the same from its meshes; a thing not drawn (another deck in Cutaway) gets no pin. "Pins in the view" under Checks turns them off. Each tab carries a badge with its count of problems, red when one is an error.
+The Checks list stays in the inspector, and the yard shows it too. Each thing a check names (a room, a passage, a riser, a body or a piece) gets a pin over it, amber for "look at" and red for "to fix", but only in the tab that fixes it: rooms, risers, passages and inside pieces in Interior, outside pieces in Exterior, bodies in Hull. A click on a pin picks the thing, as a click on its line does. The game finds a pin's spot from the bounds of what it drew for that thing (`UiShipDesignerPins.cs`, worked out again after each rebuild or change of tab, not each frame), and the page does the same from its meshes; a thing not drawn (another deck in Cutaway) gets no pin. "Pins in the view" under Checks turns them off. Each tab carries a badge with its count of problems, red when one is an error.
 
 A problem of the whole ship names no thing, so the model gives it a jump (`Issue.Jump`, sent as `jump`): "No bridge" arms the Bridge room kind in Interior's Cutaway, "No way aboard" opens Exterior's windows, docks and hatches, and "No seat" opens Fit out with a tip. `group:G` opens the gallery on a group, `kind:K` on a piece kind's group, in whichever tab holds it, and `room:K` arms a room kind.
 
@@ -173,12 +181,12 @@ The numbers are the game's: the mass densities and the drives' and RCS's thrusts
 ## The right-click menu (Karl, 2026-11-30)
 
 A right click with no drag (under 5 px of travel) picks what is under the pointer and opens the actions that fit it; a right drag
-still pans, in the 3D views and the plan views. What it is on follows the tab, as a left click picks: Hull picks connections, wraparound
-windows and bodies; Exterior picks pieces, else the body; Interior picks doors, ladders and lifts, pieces and passages over the
+still pans, in the 3D views and the plan views. What it is on follows the tab, as a left click picks: Hull picks connections and
+bodies; Exterior picks pieces, else the body; Interior picks doors, ladders and lifts, pieces and passages over the
 rooms round them, then rooms, else empty deck. The list comes from one place, `DesignMenu.Json` (`DesignSession.Menu`, the page's
 `api.Menu`), so the game (`UI/UiShipDesignerMenu.cs`, an ImGui popup) and the page (`ctxOpen` in `index.html`) offer the same:
 copy, cut, paste, duplicate; a piece's turns, mirror, pair, centre and room link; a room's Solo, out to the hull, a door, hull or
-interior window at the point clicked, ladders and lifts up or down; a body's settings, mirrored pair and wraparound window; delete;
+interior window at the point clicked, ladders and lifts up or down; a body's settings and mirrored pair; delete;
 and the Checks' own Fix commands for that thing (Fix all on empty space, which also has Paste, Undo, Redo, Add a room here and Frame).
 An entry is an editor command (`op`, one undo step, with `after`/`select` for what is picked next) or an editor-side `act` (the
 clipboard, undo, Solo, picking a room, placing a door or a riser), which each editor drops when it can't do it now.

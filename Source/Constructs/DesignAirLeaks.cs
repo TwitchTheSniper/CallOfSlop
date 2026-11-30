@@ -142,12 +142,16 @@ public static class DesignAirLeaks
             var g = els[ge];
             var gq = Rot24.Quat(g.Rot);
             var mid = (g.BoxMin + g.BoxMax) * 0.5f; // (its part's frame: turned into the ship's below)
+            // (a room's glass, DesignParts.RoomGlass.cs, can lie on both sides of its room: its colliders' middles are on the glass, where its
+            // bounds' middle is in the room)
+            var hullAims = Math.Min(g.Hulls.Length, 24);
             foreach (var p in seen[w.A])
             {
-                for (var t = 0; t < 9 && !L.GlassSeen[i]; t++)
+                for (var t = 0; t < 9 + hullAims && !L.GlassSeen[i]; t++)
                 {
-                    // (the pane's middle and points round it, a little in from its bounds)
-                    var aim = g.Origin + Vector3.Transform(mid + (g.BoxMax - g.BoxMin) * 0.3f * new Vector3(t % 3 - 1, (t / 3) - 1, ((t + 1) % 3) - 1), gq);
+                    // (the pane's middle and points round it, a little in from its bounds; then each of its colliders' middles)
+                    var local = t < 9 ? mid + (g.BoxMax - g.BoxMin) * 0.3f * new Vector3(t % 3 - 1, (t / 3) - 1, ((t + 1) % 3) - 1) : Middle(g.Hulls[(t - 9) * g.Hulls.Length / hullAims].V);
+                    var aim = g.Origin + Vector3.Transform(local, gq);
                     var dir = aim - p;
                     var len = dir.Length();
                     if (len < 0.01f)
@@ -160,6 +164,14 @@ public static class DesignAirLeaks
             }
             if (!L.GlassSeen[i])
                 Console.WriteLine($"[air] \"{name}\": the {w.Name} {w.Element} can't be seen from {L.Rooms[w.A].Name}: a wall or the skin is whole behind it, so it is no way out");
+        }
+
+        static Vector3 Middle(Vector3[] v)
+        {
+            var c = Vector3.Zero;
+            foreach (var x in v)
+                c += x;
+            return v.Length > 0 ? c / v.Length : c;
         }
 
         static float Mix(float a, float b, int i, int n) => n == 1 ? (a + b) * 0.5f : a + (b - a) * i / (n - 1);

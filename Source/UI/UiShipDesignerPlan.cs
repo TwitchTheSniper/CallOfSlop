@@ -125,8 +125,9 @@ public sealed partial class Ui
         foreach (var o in _sdObjs)
             (o.NearBox, o.NearMask) = o.Pick switch
             {
+                { Type: "room", Surface: "glass" } => (deck, near), // (a room's glass lies out on the skin, past its box: DesignRoomGlass.cs)
                 { Type: "room" } pk when boxes.TryGetValue(pk.Id, out var rb) => ((Vector4?)rb, masks[pk.Id]),
-                { Type: "hull" or "join" or "wrapwin" or "hullwin" } => (deck, near),
+                { Type: "hull" or "join" or "hullwin" } => (deck, near),
                 { Type: "piece" } pk when outside.Contains(pk.Id) => (deck, near),
                 { Type: "door" } => (all, new Vector4(1, 0, 0, 0)),
                 _ => ((Vector4?)null, default),

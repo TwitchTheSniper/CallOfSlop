@@ -883,7 +883,10 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 513: the crew hiring bench (docs/sandbox/crew.md): CrewOrder.Bench on CActKind.Crew, followed by a u8 CrewBenchOp and an i32 value.
     // 514: the Ship Designer's Light switch piece (DesignSwitchPieces.cs): a design's room switches are laid on its walls as drawn and
     //      placed switch pieces replace the automatic ones, so a design body's switch elements differ from 513's.
-    public const ushort ProtocolVersion = 514;
+    // 515: a design room's glass walls and canopy (DesignRoomGlass.cs, DesignRoomCanopy.cs, DesignParts.RoomGlass.cs) are an element of
+    //      their own and the wraparound windows went (482), so a design holding either builds different elements on an older peer; no
+    //      message changed.
+    public const ushort ProtocolVersion = 515;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

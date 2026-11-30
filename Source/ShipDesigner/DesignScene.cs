@@ -231,8 +231,10 @@ public static partial class DesignScene
         foreach (var m in mouths)
             mouthCuts.Add(new Cutout(m.C, m.S, m.T, m.U, m.Square ? Rect(m.W / 2, m.H / 2) : Ellipse(m.W / 2, m.H / 2)) { GapSet = 0.12, In = m.In, Deep = m.Deep });
         cutouts.AddRange(mouthCuts);
-        var wrapCuts = WrapCuts(d, h).ToList();
-        cutouts.AddRange(wrapCuts); // (and the wraparound windows on it: DesignWrapWindows.cs)
+        // The rooms' glass walls and canopies lying on it (DesignRoomGlass.cs, DesignRoomCanopy.cs): cuts close together, so the facets they
+        // reach are cut fine first (GlassFacetStep).
+        var glassCuts = GlassCuts(d, h).Concat(CanopyCuts(d, h)).ToList();
+        cutouts.AddRange(glassCuts);
         void Emit(DesignMesh m, (double, double, double) a, (double, double, double) b, (double, double, double) c, (double, double, double) e, (byte, byte, byte) col)
         {
             List<List<(double, double, double)>> polys = [[a, b, c, e]];
@@ -306,15 +308,15 @@ public static partial class DesignScene
                 (p0, p1, p2, p3) = (Dent(p0), Dent(p1), Dent(p2), Dent(p3));
             }
             var cutting = Near(p0, p1, p2, p3);
-            // A facet a wraparound window reaches is cut in small quads first (Karl, 2026-11-30: "very very slow"): the window's skin cut is
-            // a row of narrow strips, and one big facet taken past all of them in turn split into thousands of slivers (Cutout.Subtract).
-            if (wrapCuts.Count > 0)
+            // A facet a room's glass reaches is cut in small quads first (Karl, 2026-11-30, the old wraparound window: "very very slow"): a
+            // row of cuts close together took one big facet past each in turn and split it into thousands of slivers (Cutout.Subtract).
+            if (glassCuts.Count > 0)
             {
                 (double, double, double) Wp((double X, double Y, double Z) q) => (cx + q.X, h.Y + q.Y, h.Z + q.Z);
-                foreach (var k in wrapCuts)
+                foreach (var k in glassCuts)
                     if (k.Near(Wp(p0), Wp(p3)))
                     {
-                        (cutting, step) = (true, Math.Min(step, WrapFacetStep));
+                        (cutting, step) = (true, Math.Min(step, GlassFacetStep));
                         break;
                     }
             }
@@ -1081,7 +1083,7 @@ public static partial class DesignScene
                 if ((e.Side == "up" ? ra.Concat(rb) : ra).Any(p => !d.Hulls.Any(h => h.Depth(p[0], p[1], p[2]) >= 0.06)))
                     c.Issues.Add(new("warn", $"{Name(r)}'s {e.Shape.ToLowerInvariant()} extension ({(e.Side == "up" ? "up" : "out")} {e.Depth:0.0} m) pokes through the skin: make it smaller", $"room:{r.Id}"));
             }
-        WrapChecks(d, c); // (DesignWrapWindows.cs)
+        GlassChecks(d, c); // (DesignRoomGlass.cs)
 
         // Ladders and lifts: each joins the rooms it stands in on every deck it stops at (Karl, 2026-11-24).
         foreach (var k in d.Risers)
@@ -1792,7 +1794,7 @@ public static partial class DesignScene
         foreach (var j in d.Joins)
             if (j.A.Hull == h.Id || j.B.Hull == h.Id)
                 k.Append('&').Append(j.GeomKey(d));
-        k.Append(WrapCutKey(d, h));
+        k.Append(GlassCutKey(d, h));
         return k.ToString();
     }
 
@@ -2166,6 +2168,7 @@ public static partial class DesignScene
                 sb.Append(MeshPart("rb" + r.Id, rk, () => RoomBoxMesh(d, r)));
             }
             sb.Append(",\"wallThick\":").Append(ShipDesign.S(r.WallThick));
+            sb.Append(",\"glassSet\":").Append(r.Glass.ToJson().ToJsonString()); // (its glass walls and canopy: DesignRoomGlass.cs)
             if (full && (r.WallThick > 0.005 || r.Floor is not ("Plates" or "Hex")))
             {
                 sb.Append(",\"wallMesh\":");
@@ -2204,12 +2207,15 @@ public static partial class DesignScene
               .Append(",\"at\":[").Append(string.Join(',', at.Select(ShipDesign.S))).Append("],\"s0\":[").Append(string.Join(',', s0.Select(ShipDesign.S)))
               .Append("],\"s1\":[").Append(string.Join(',', s1.Select(ShipDesign.S))).Append("]}");
         }
-        sb.Append("],\"wrapWindows\":[");
-        for (var i = 0; i < (!roomOnly ? d.WrapWindows.Count : 0); i++)
-        {
-            var ww = d.WrapWindows[i];
-            sb.Append(i > 0 ? "," : "").Append(Part("ww" + ww.Id, ww.Key + "|" + (d.Hull(ww.Hull) is { } wh ? MeshJson(wh) + wh.Skin : "") + "|" + plans, () => WrapJson(d, ww)));
-        }
+        // The rooms' glass walls and canopies (DesignRoomGlass.cs): picked as their room.
+        sb.Append("],\"glass\":[");
+        var gFirst = true;
+        foreach (var r in d.Rooms)
+            if (!roomOnly && r.Glass.Any)
+            {
+                sb.Append(gFirst ? "" : ",").Append(Part("gl" + r.Id, GlassKey(d, r) + "|" + Shapes(d) + "|" + string.Join(',', d.Hulls.Select(h => h.Skin)) + "|" + DesignRecess.RevealColour(r), () => GlassJson(d, r)));
+                gFirst = false;
+            }
         sb.Append("],\"risers\":[");
         for (var i = 0; i < d.Risers.Count; i++)
         {
