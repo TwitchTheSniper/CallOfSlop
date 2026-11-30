@@ -449,6 +449,8 @@ public sealed partial class Game
                 var r = new PacketReader(_w.Span[1..]);
                 ReadCrewHall(ref r);
                 return $"construct {ship.Id}: {list.Count} at the {TabPowerName(power)}'s hall: {string.Join(", ", list.Select(x => $"{CrewNames.Of(x.Name)} {CrewPeople.T.Ranks[CrewPeople.RankOf(x.Xp)].Name} share {x.Share}% signing {x.Signing}"))}";
+            case "station": // ("station N": hall slot N of the station the ship is moored at, through the server's own Sign on: CrewSign)
+                return CrewSign(me, ship.Id, int.TryParse(arg.Split(' ')[^1], out var sn) ? sn : 0) is { } no ? $"refused: {no}" : $"signed slot {sn} onto construct {ship.Id} at its station";
             case "sign":
                 var at = list.FindIndex(x => x.Slot == (int.TryParse(arg.Split(' ')[^1], out var n) ? n : 0));
                 if (at < 0 || CrewOwnRoster(ship, Crew.ShipOf(ship.Id)) is not { } roster)

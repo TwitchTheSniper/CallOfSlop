@@ -201,7 +201,22 @@ public sealed partial class Game
             at = stand; // (a design start: standing by a seat, the helm first, each in turn)
         p.Teleport(at);
         ConstructRide.Join(ref p.Sim, c, 0, ConstructRide.UpFor(c, GravityFrames.UpAt(at)), Vector3.Zero);
+        OpeningClaim(p);
         return true;
+    }
+
+    /// <summary>
+    /// Server: a ship start's ship is the first person's to wake aboard it, as a blueprint they spawned would be (Karl, 2026-11-30: at a
+    /// station the Crew panel's Sign on said "not your ship", since it was built nobody's). Friends share it through a faction
+    /// (Factions.Shares). A world saved while it was still nobody's gives it to the first person back in it (WorldArrive).
+    /// </summary>
+    private void OpeningClaim(Player p)
+    {
+        if (!SandboxOn || p.Bot != null || Constructs.Get(_opShip) is not { Owner: 255, Wreck: false } c)
+            return;
+        c.Owner = p.Id;
+        Constructs.StructureDirty.Add(c.Id);
+        Log($"[opening] the start ship (construct {c.Id}) is {p.Name}'s");
     }
 
     /// <summary>Server: where person <paramref name="id"/> wakes aboard <paramref name="c"/> with no "wake" spots: where they would stand up from one of its seats (the helm's first), or null.</summary>
