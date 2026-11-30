@@ -70,14 +70,20 @@ public static unsafe partial class Program
             case "key" or "ctrl":
                 var k = Enum.Parse<Brutal.ImGuiApi.ImGuiKey>(w[1], true);
                 if (w[0] == "ctrl")
+                {
                     io.AddKeyEvent(Brutal.ImGuiApi.ImGuiKey.LeftCtrl, true);
+                    io.AddKeyEvent(Brutal.ImGuiApi.ImGuiKey.Mod_Ctrl, true); // (io.KeyCtrl reads the modifier, not the key)
+                }
                 io.AddKeyEvent(k, true);
                 _sdRelease = "__release " + w[1] + (w[0] == "ctrl" ? " ctrl" : "");
                 break;
             case "__release":
                 io.AddKeyEvent(Enum.Parse<Brutal.ImGuiApi.ImGuiKey>(w[1], true), false);
                 if (w.Length > 2)
+                {
                     io.AddKeyEvent(Brutal.ImGuiApi.ImGuiKey.LeftCtrl, false);
+                    io.AddKeyEvent(Brutal.ImGuiApi.ImGuiKey.Mod_Ctrl, false);
+                }
                 break;
             case "shot":
                 _shotFull = true;

@@ -215,7 +215,7 @@ public static class DesignSeats
             // engineer's last: the player set those).
             static int Rank(string role) => role switch { "Passenger" => 0, "Navigation" or "Sensors" or "Comms" => 1, _ => 2 };
             var pick = seats.Where(p => RoomOf(d, p) is not null).OrderBy(p => RoomOf(d, p)!.Kind == "Bridge" ? 0 : 1).ThenBy(p => Rank(p.Role)).FirstOrDefault();
-            c.Issues.Add(pick is null ? new("warn", seats.Count == 0 ? "No seat: add a seat and set it to Helm, or nobody can fly the ship" : "No seat is set to Helm: nobody can fly the ship", "")
+            c.Issues.Add(pick is null ? new("warn", seats.Count == 0 ? "No seat: add a seat and set it to Helm, or nobody can fly the ship" : "No seat is set to Helm: nobody can fly the ship", "", Jump: "kind:" + Kind)
                 : new("warn", "No seat is set to Helm: nobody can fly the ship", $"piece:{pick.Id}", DesignFixes.Op("setPiece", ("id", pick.Id), ("role", "Helm")),
                     RoomOf(d, pick)?.Kind == "Bridge" ? "Make the bridge seat the helm" : "Make a seat the helm"));
         }

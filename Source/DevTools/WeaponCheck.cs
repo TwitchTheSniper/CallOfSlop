@@ -14,8 +14,11 @@ namespace CallOfSlop;
 /// lift does (one body, every gun with it, the stand left with none); fitted again. Not <c>--check-weapon</c>, which checks a
 /// weapon builder file. A dev tool: it allocates freely. The exit code is the failure count.
 /// </summary>
-public static class WeaponCheck
+public static partial class WeaponCheck
 {
+    private const string MissilePrefix = "Module Missile ";
+    private static bool _dump; // (--parts: every part of a loose module, where it is and which way it faces)
+
     public static int Cli(string[] args)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -24,7 +27,8 @@ public static class WeaponCheck
         var seconds = float.Parse(Arg("--seconds", "6"), inv);
         var list = names.Length > 0 && !names.StartsWith("--")
             ? names.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList()
-            : ConstructBuild.Blueprints.Where(b => b.Name.StartsWith("Module Turret ", StringComparison.Ordinal) || b.Name.StartsWith("Module Spinal ", StringComparison.Ordinal)).Select(b => b.Name).ToList();
+            : ConstructBuild.Blueprints.Where(b => b.Name.StartsWith("Module Turret ", StringComparison.Ordinal) || b.Name.StartsWith("Module Spinal ", StringComparison.Ordinal) || b.Name.StartsWith(MissilePrefix, StringComparison.Ordinal)).Select(b => b.Name).ToList();
+        _dump = args.Any(a => a.Equals("--parts", StringComparison.OrdinalIgnoreCase));
         if (Maps.Find("Proving Ground") is not { } yard)
         {
             Console.WriteLine("weapon-check: no Proving Ground map");
@@ -35,11 +39,11 @@ public static class WeaponCheck
         var fails = 0;
         if (list.Count == 0)
         {
-            Console.WriteLine("weapon-check: no turret modules (blueprints named \"Module Turret ...\" or \"Module Spinal ...\")");
+            Console.WriteLine("weapon-check: no weapon modules (blueprints named \"Module Turret ...\", \"Module Spinal ...\" or \"Module Missile ...\")");
             return 1;
         }
         foreach (var name in list)
-            fails += One(name, seconds);
+            fails += name.StartsWith(MissilePrefix, StringComparison.Ordinal) ? Missiles(name, Math.Max(seconds, 60)) : One(name, seconds);
         Console.WriteLine($"weapon-check: {fails} failure(s) over {list.Count} module(s)");
         return fails;
     }
@@ -104,6 +108,10 @@ public static class WeaponCheck
                 store = i;
         Say(stand.ModSockets.Length == 1 && store >= 0 && stand.ModSockets[si].InTheWay < 0, $"the stand: a Round Module Socket {mb.W} m, Opening, {stand.ModSockets[si].Depth:0.00} m deep (the module needs {depth:0.00}), its room {(stand.ModSockets[si].InTheWay < 0 ? "clear" : $"blocked by the {stand.DefOf(stand.ModSockets[si].InTheWay).Name}")}");
 
+        // The fit as Survival has it (FitBody's is Creative's, which only warns of a sweep's clash): the room held by the swept trunk too.
+        var strict = ConstructEdits.SeatPose(stand, stand.ModSockets[si], loose, plug, out _, out _, out var seatRot, out var seatPos)
+            ?? ModuleSockets.FitRefusal(stand, si, loose, mi, seatRot, seatPos, byHand: false, creative: false);
+        Say(strict == null, $"it fits as Survival fits it (room, swept trunk and joints): {strict ?? "yes"}");
         var edits = new ConstructEdits();
         if (edits.FitBody(world, 255, stand, si, loose, plug) is { } why)
         {
@@ -149,7 +157,12 @@ public static class WeaponCheck
             Console.WriteLine($"[weapon]      gun {k} {stand.DefOf(stand.Guns[k].Part).Name}: mag {stand.Guns[k].Mag}, reload {stand.Guns[k].ReloadTicks} ticks, aims {outward:0.00} out of the socket, muzzle {past:0.00} m over the stand, {(string.IsNullOrEmpty(stand.Guns[k].Problem) ? "no problem" : stand.Guns[k].Problem)}");
         }
 
-        // Lifted out whole, and fitted again.
+        // Turned (phase 3): the trunk and its works turn with the head, stay its ring's, fed and firing, at 90 and 180 degrees.
+        var ringPart = RingOf(stand);
+        if (ringPart >= 0)
+            Turned(world, stand, ringPart, Say, [90, 180]);
+
+        // Lifted out whole (turned, when it has a ring), and fitted again.
         var guns = stand.GunCount;
         if (edits.CutModule(world, 255, stand, si, out var piece, out var count) is { } cut || piece == null)
         {
@@ -164,6 +177,75 @@ public static class WeaponCheck
         var again = plug2 < 0 ? "no root plug" : edits.FitBody(world, 255, stand, si, piece, plug2);
         stand.Rebuild();
         Say(again == null && stand.ModSockets[si].Module >= 0 && stand.GunCount == guns, $"fitted again: {again ?? "seated"}, {stand.GunCount} gun(s)");
+        if (again == null && RingOf(stand) is var ring2 and >= 0)
+            Turned(world, stand, ring2, Say, [270]);
         return fails;
+    }
+
+    private static int RingOf(Construct c)
+    {
+        for (var i = 0; i < c.PartCount; i++)
+            if (ConstructWorks.IsRing(c.DefOf(i)))
+                return i;
+        return -1;
+    }
+
+    /// <summary>
+    /// Turns a fitted turret's ring to each angle and checks its floor, trunk and the works on them ride its leaf (posed by its turn
+    /// about the pivot), stay in its works assembly (the guns' ring, the loaders), and that its guns still draw and fire.
+    /// </summary>
+    private static void Turned(ConstructWorld world, Construct c, int ring, Action<bool, string> say, int[] angles)
+    {
+        var ji = c.JointOf(ring);
+        if (ji < 0)
+        {
+            say(false, "its Turret Ring has no joint");
+            return;
+        }
+        var leaf = ji + 1;
+        var riders = new List<int>();
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.DefOf(i).WorksKind is WorksKind.Trunk or WorksKind.Loader || c.DefOf(i).Name == "Ammo Container" && c.MoveSeg(c.Parts[i].Seg) != 0)
+                riders.Add(i);
+        var off = riders.Where(i => c.MoveSeg(c.Parts[i].Seg) != leaf).Select(i => c.DefOf(i).Name).ToList();
+        say(riders.Count > 0 && off.Count == 0, $"its floor, trunk and works ride the ring's leaf: {riders.Count} part(s){(off.Count > 0 ? $", NOT: {string.Join(", ", off)}" : "")}");
+        Vector3 Mid(int i)
+        {
+            c.SegPose(c.Parts[i].Seg, out var q, out var t);
+            return t + Vector3.Transform(c.Parts[i].Pos, q);
+        }
+        ref var j = ref c.Joints[ji];
+        j.Angle = 0;
+        var rest = riders.Select(Mid).ToArray();
+        foreach (var deg in angles)
+        {
+            var a = deg * MathF.PI / 180f;
+            j = ref c.Joints[ji];
+            j.Angle = j.PrevAngle = j.Ref = a; // (its reference too: a free turntable holds where its reference is)
+            j.RefSet = true;
+            j.Vel = 0;
+            var turn = Quaternion.CreateFromAxisAngle(j.Axis, a);
+            var worst = 0f;
+            for (var k = 0; k < riders.Count; k++)
+                worst = MathF.Max(worst, Vector3.Distance(Mid(riders[k]), j.Pivot + Vector3.Transform(rest[k] - j.Pivot, turn)));
+            var shots = 0;
+            for (var t = 0; t < 2 * World.TickRate; t++)
+            {
+                world.Step(World.Query, World.TickDt);
+                for (var f = 0; f < world.FireCount; f++)
+                    if (world.Fires[f].Kind is CFireKind.Shot or CFireKind.ShellOut && world.Fires[f].Body == c.Id)
+                        shots++;
+            }
+            j = ref c.Joints[ji];
+            var held = MathF.Abs(MathF.IEEERemainder(j.Angle - a, 2 * MathF.PI)) * 180 / MathF.PI;
+            var rings = Enumerable.Range(0, c.GunCount).All(g => ConstructWorks.RingUnder(c, c.Guns[g].Part) == ring);
+            var fed = Enumerable.Range(0, c.GunCount).All(g => ConstructAmmo.FedFrom(world, c, g, out _, out _));
+            var loaders = ConstructWorks.LoadersAt(c, ring);
+            var hasLoader = riders.Any(i => c.DefOf(i).WorksKind == WorksKind.Loader);
+            var ready = riders.Any(i => c.DefOf(i).Name == "Ammo Container");
+            var readyOk = !ready || Enumerable.Range(0, c.GunCount).All(g => c.Guns[g].Ready);
+            say(worst < 0.01f && held < 2 && rings && fed && (!hasLoader || loaders > 0) && readyOk && shots > 0,
+                $"turned to {deg} degrees (held to {held:0.0}): its works sit at their turned places (worst {worst * 1000:0} mm off), every gun on the ring {rings}, fed {fed}, loaders serve {loaders:0} gun(s){(ready ? $", ready magazine {readyOk}" : "")}, {shots} shot(s) in 2 s");
+        }
     }
 }

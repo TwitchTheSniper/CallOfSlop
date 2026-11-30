@@ -11,10 +11,11 @@ namespace CallOfSlop.PartKit.Generators;
 /// (layout |x| up to 8, between the front refinery's silo rows), flowing south. Added beside Sean's pieces; none of his move.
 /// <list type="bullet">
 /// <item>Three Extruders (the smallest the works lays, a Core and one Die Block) at layout x -5, -1 and 3, z -76, flowing south: each
-/// die's Run-out Table ends on one Roller Tile at z -73, and that run ends straight on the cell's pick pad (5 x 3 Pad Tiles, x -6 to 4,
-/// z -72 to -66: three rows, as two filled with the next kit's pieces ordered ahead and the kit's first piece waited at its run's end), wholly past the bay's north end within its width, so it is the cell station's pad (ConstructStationPads).</item>
+/// die's Run-out Table ends on one Roller Tile at z -73, and that run ends straight on the cell's pick pad (5 x 4 Pad Tiles, x -6 to 4,
+/// z -72 to -64: at least three rows, as two filled with the next kit's pieces ordered ahead and the kit's first piece waited at its run's end;
+/// a fourth so it butts the bay, Sean 2026-11-30), wholly past the bay's north end within its width, so it is the cell station's pad (ConstructStationPads).</item>
 /// <item>The cell's Building Station: a bay of 5 x 4 Bay Blocks (10 x 8 m, z -64 to -56), its Core on the west side, a small Dock
-/// Expansion each side (two rovers: Sean's picture has two arms). Its own Line Console, wired into its Orders and to the three Extruders'
+/// Expansion each side, its mouth on the bay's edge (two rovers: Sean's picture has two arms). Its own Line Console, wired into its Orders and to the three Extruders'
 /// Runs, so it orders a kit's pieces from them alone (a station's line is the machines its consoles run).</item>
 /// <item>A run of three Roller Tiles at z -55 from the bay into the cell's Bake Oven, a 3 x 4 bed (6 x 8 m, z -54 to -46): the smallest
 /// oven on the works, and the smallest oven size class (MakerRoutes.Ovens), so a kit that fits it ranks it first among the ovens
@@ -41,7 +42,7 @@ public sealed partial class ZeroDayWorks2
     /// <summary>The cell's pick pad: Pad Tiles' layout x (from, to: odd metres) and z.</summary>
     private const int CellPadX0 = -5, CellPadX1 = 3;
 
-    private static readonly int[] CellPadZ = [-71, -69, -67];
+    private static readonly int[] CellPadZ = [-71, -69, -67, -65]; // (the last row butts the station's bay, Sean 2026-11-30)
 
     /// <summary>The cell's station bay, oven bed and the runs between (layout: the middle's x, each one's middle z, cells across and along).</summary>
     private const int CellMidX = -1, BayZ = -60, BayW = 5, BayL = 4, OvenZ = -50, OvenW = 3, OvenL = 4, IntoOvenZ = -55, OntoPadZ = -45;
@@ -52,7 +53,7 @@ public sealed partial class ZeroDayWorks2
     private static readonly int[] MainPadZ = [-41, -43];
 
     /// <summary>The cell's rover docks (layout x, z, rot: mouth toward the bay) and its Line Console's spot (moved to the control row; links are worked out from here).</summary>
-    private static readonly (int X, int Z, int Rot)[] CellDocks = [(-9, -57, 3), (7, -59, 1)];
+    private static readonly (int X, int Z, int Rot)[] CellDocks = [(-8, -57, 3), (6, -59, 1)]; // (mouths on the bay's sides, x -6 and 4: Sean 2026-11-30)
 
     private const int CellConsoleX = 9, CellConsoleZ = -64;
 

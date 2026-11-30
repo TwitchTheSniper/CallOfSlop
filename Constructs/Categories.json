@@ -42,7 +42,7 @@
     { "section": "Shells", "name": ["Robot Shell", "Mining Shell", "Half Shell", "Construction Shell", "Service Shell", "Control Chair"], "to": ["Shells", "Shells and chairs"] },
     { "section": "Shells", "name": "Shell Optics", "to": ["Shells", "Spares"] },
     { "group": "Ship", "section": "Ship fittings", "name": ["Hull Mount", "Drive Core", "Fuel Pump", "Coolant Exchanger", "Turbopump", "Mixing Manifold", "Power Conditioner"], "to": ["Drivetrain and Engines", "Drive works"] },
-    { "group": "Ship", "section": "Ship fittings", "name": ["Turret Ring", "Autoloader", "Reload Hoist", "Laser Generator"], "to": ["Weapons", "Turret works"] },
+    { "group": "Ship", "section": "Ship fittings", "name": ["Turret Ring", "Turret Floor", "Turret Trunk", "Autoloader", "Reload Hoist", "Laser Generator", "Missile Box Shell", "Missile Cell Door", "Missile Cell Well"], "to": ["Weapons", "Turret works"] },
     { "group": "Ship", "section": "Ship fittings", "name": ["Laser Emitter", "Laser Pod"], "to": ["Weapons", "Guns"] },
     { "group": "Ship", "section": "Ship fittings", "name": ["Capacitor Bank"], "to": ["Power and Fuel", "Batteries"] },
     { "group": "Ship", "section": "Ship fittings", "name": ["Ship Battery"], "to": ["Power and Fuel", "Batteries"] },

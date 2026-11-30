@@ -185,10 +185,6 @@ public sealed partial class Ui
             _sdTip = "Click this deck where the ladder goes: it runs to the deck above.";
             return;
         }
-        if (_sdMode != "pieces" || _roomView != null)
-            SetMode("pieces");
-        PaletteStart(label);
-        _paletteDrag!.Carry = true;
-        _sdTip = $"Click the hull to place the {label}. A click off the ship or Esc drops it.";
+        SdCarryPiece(label); // (UiShipDesignerHelp.cs: the command palette carries pieces the same way)
     }
 }

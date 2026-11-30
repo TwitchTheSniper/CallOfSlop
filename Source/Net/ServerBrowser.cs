@@ -871,7 +871,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      shape, and the room-wall hull windows and their elements are gone.
     // 508: machine service hatches (docs/sandbox/design/service-hatches.md): the Service Shell (a new shell part file moves part ids;
     //      Shells.json gains frame 4, Service, scale 0.1, with its "jump" and "climb" in the movers).
-    public const ushort ProtocolVersion = 508;
+    // 509: missile batteries (weapon assemblies phase 4): three part files (Missile Box Shell, Missile Cell Door, Missile Cell Well) move part
+    //      ids, Pressing.json gains their three patterns and presets, and a Reload Hoist gains its "Chute in" and "Chute out" ports.
+    public const ushort ProtocolVersion = 509;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

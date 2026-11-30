@@ -165,6 +165,7 @@ public sealed partial class Ui
 
         var dl = ImGui.GetWindowDrawList();
         PlanLabels(dl);
+        PinsDraw(dl, _drag != null || _paletteDrag != null || _sdOrbiting || _sdPanning || _planDrag != null || _planPan || _planTurn || SdWheelOpen || _gizmoAxis >= 0 || _sdFileOpen);
         if (_sdTip.Length > 0)
         {
             // Kept inside the yard (Karl, 2026-11-30: it ran on under the right panel): broken into lines that fit, from the foot up.
@@ -197,7 +198,7 @@ public sealed partial class Ui
         }
 
         // The mouse in the yard (not over a button, the file dialog or a panel).
-        var inYard = mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y && !_sdFileOpen;
+        var inYard = mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y && !_sdFileOpen && !SdHelpOpen;
         var free = inYard && !ImGui.IsAnyItemHovered() && !ImGui.IsAnyItemActive() && !_sdMenuShown;
         GizmoFrame(mouse, free);
         HandlesHover(mouse, free && _gizmoHover < 0 && _gizmoAxis < 0);
@@ -298,7 +299,12 @@ public sealed partial class Ui
                 PointerUp();
         }
         if (!io.WantTextInput)
-            Keys(io);
+        {
+            if (SdHelpOpen)
+                SdHelpKeys(io); // (nothing acts behind the palette or the key sheet: UiShipDesignerHelp.cs)
+            else
+                Keys(io);
+        }
 
         _sdView = Matrix4x4.CreateLookAt(_camPos, _camTarget, Vector3.UnitY);
         if (Plan)
@@ -1098,7 +1104,11 @@ public sealed partial class Ui
     /// <summary>Esc: stops a placing tool, else drops the pick, else closes the designer.</summary>
     public void ShipDesignerEscape()
     {
-        if (_sdMenuShown)
+        if (_sdPalOpen)
+            _sdPalOpen = false; // (the command palette or the key sheet shuts, nothing more: UiShipDesignerHelp.cs)
+        else if (_sdKeysOpen)
+            _sdKeysOpen = false;
+        else if (_sdMenuShown)
             _sdMenuClose = true; // (the right-click menu shuts, nothing more)
         else if (_sdStartOpen)
             _sdStartClose = true; // (the "New from..." grid is open: Esc shuts it, nothing more: UiShipDesigner.cs)
@@ -1146,7 +1156,11 @@ public sealed partial class Ui
     {
         var ctrl = io.KeyCtrl || io.KeySuper;
         bool P(ImGuiKey k) => ImGui.IsKeyPressed(k, false);
-        if (ctrl && P(ImGuiKey.Z) && !io.KeyShift)
+        if (ctrl && P(ImGuiKey.K))
+            SdPaletteOpen(); // (usability step 8: UiShipDesignerHelp.cs)
+        else if (P(ImGuiKey.F1) || (!ctrl && io.KeyShift && P(ImGuiKey.Slash)))
+            _sdKeysOpen = !_sdKeysOpen;
+        else if (ctrl && P(ImGuiKey.Z) && !io.KeyShift)
         {
             if (_canUndo)
                 Take(_sd!.Undo());

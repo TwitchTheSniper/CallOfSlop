@@ -22,8 +22,10 @@ public static partial class DesignScene
 
     /// <summary>A problem the Checks list shows. <paramref name="Fix"/> is an editor command that repairs it safely and <paramref name="FixLabel"/>
     /// its button's words (DesignFixes.cs); both empty when it needs the player's eye. <paramref name="Alone"/>: a fix that adds to the
-    /// ship (a room, a connector), made from its own button only, never by Fix all.</summary>
-    public sealed record Issue(string Level, string Text, string What, string Fix = "", string FixLabel = "", bool Alone = false);
+    /// ship (a room, a connector), made from its own button only, never by Fix all. <paramref name="Jump"/>: for a problem of the whole ship
+    /// (no <paramref name="What"/>), where the editor goes to fix it by hand (usability step 7): "group:G" the Exterior gallery filtered to G,
+    /// "kind:K" the gallery holding piece kind K, "room:K" the Interior tab with room kind K armed to draw.</summary>
+    public sealed record Issue(string Level, string Text, string What, string Fix = "", string FixLabel = "", bool Alone = false, string Jump = "");
 
     public sealed class Check
     {
@@ -1198,13 +1200,13 @@ public static partial class DesignScene
                 if (c.Reached.Add(nb))
                     queue.Enqueue(nb);
         if (d.Rooms.Count > 0 && entries.Count == 0)
-            c.Issues.Add(new("error", anySocket ? "No dock or boarding hatch opens into a room: nobody can get aboard" : "No way aboard: add a docking collar or a boarding hatch", ""));
+            c.Issues.Add(new("error", anySocket ? "No dock or boarding hatch opens into a room: nobody can get aboard" : "No way aboard: add a docking collar or a boarding hatch", "", Jump: "group:Sockets"));
         else
             foreach (var r in d.Rooms)
                 if (!c.Reached.Contains(r.Id))
                     c.Issues.Add(new("warn", $"{Name(r)} on deck {r.Deck + 1} has no door to the rest ({(d.ManualDoors ? "place a door on a wall it shares with another room" : "rooms need 0.9 m of shared wall")}; a Shaft joins decks)", $"room:{r.Id}"));
         if (!d.Rooms.Any(r => r.Kind == "Bridge"))
-            c.Issues.Add(new("warn", "No bridge", ""));
+            c.Issues.Add(new("warn", "No bridge", "", Jump: "room:Bridge"));
         return c;
     }
 
@@ -2202,8 +2204,10 @@ public static partial class DesignScene
         sb.Append("],\"issues\":[");
         for (var i = 0; i < c.Issues.Count; i++)
             sb.Append(i > 0 ? "," : "").Append("{\"level\":").Append(Q(c.Issues[i].Level)).Append(",\"text\":").Append(Q(c.Issues[i].Text)).Append(",\"what\":").Append(Q(c.Issues[i].What))
-                .Append(c.Issues[i].Fix.Length > 0 ? ",\"fix\":" + Q(c.Issues[i].FixLabel) : "").Append(c.Issues[i].Fix.Length > 0 && c.Issues[i].Alone ? ",\"fixOne\":true" : "").Append('}');
-        sb.Append("],\"stats\":");
+                .Append(c.Issues[i].Fix.Length > 0 ? ",\"fix\":" + Q(c.Issues[i].FixLabel) : "").Append(c.Issues[i].Fix.Length > 0 && c.Issues[i].Alone ? ",\"fixOne\":true" : "").Append(c.Issues[i].Jump.Length > 0 ? ",\"jump\":" + Q(c.Issues[i].Jump) : "").Append('}');
+        sb.Append("],\"firstRun\":");
+        DesignHelp.FirstRunJson(d, c, sb); // (the first-run steps the Checks dock ticks off: usability step 8)
+        sb.Append(",\"stats\":");
         Stats(d, sb);
         sb.Append(",\"slices\":");
         DesignSlice.Json(d, sb); // (the Slice tab's pieces and cuts: DesignSlice.cs)

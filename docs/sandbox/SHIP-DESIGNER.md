@@ -110,7 +110,7 @@ gallery places sockets); the model's `mount` op stays.
 Keys (usability step 6, 2026-11-30, game and page alike unless said): 1, 2 and 3 open Hull, Exterior and Interior (4 Slice, game);
 Page Up / Page Down or ] / [ change deck in Interior; F frames the deck in the plan views, the room in Solo, else the ship; R turns a picked
 piece in Exterior and the plan views; the quick wheel (game) opens on Mouse 4 or Q held. A right click with no drag opens the menu, a right
-drag pans (below).
+drag pans (below). Ctrl+K and ? are under "Finding things" below; the key sheet itself is the model's list (`DesignHelp.Keys`).
 
 The plan views: a deck seen straight down, with everything over its ceilings cut away (the hull too), for laying out the inside, in the
 page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCtl`).
@@ -143,6 +143,19 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
   Solo moves to Cutaway first (a door is placed on the plan). Placed doors are drawn and dragged along their wall; Ladder and Lift on the
   left place one on the deck. A check's room clicked in the checks list opens the Interior tab in its last view, on the room's deck.
 - **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME`, `deck N` and `cutaway [YAW PITCH|off]` change tab, deck and view.
+
+## Checks in the view (usability step 7, 2026-11-30)
+
+The Checks list stays in the inspector, and the yard shows it too. Each thing a check names (a room, a passage, a riser, a body or a piece) gets a pin over it, amber for "look at" and red for "to fix", but only in the tab that fixes it: rooms, risers, passages and inside pieces in Interior, outside pieces in Exterior, bodies and wraparound windows in Hull. A click on a pin picks the thing, as a click on its line does. The game finds a pin's spot from the bounds of what it drew for that thing (`UiShipDesignerPins.cs`, worked out again after each rebuild or change of tab, not each frame), and the page does the same from its meshes; a thing not drawn (another deck in Cutaway) gets no pin. "Pins in the view" under Checks turns them off. Each tab carries a badge with its count of problems, red when one is an error.
+
+A problem of the whole ship names no thing, so the model gives it a jump (`Issue.Jump`, sent as `jump`): "No bridge" arms the Bridge room kind in Interior's Cutaway, "No way aboard" opens Exterior's windows, docks and hatches, and "No seat" opens Fit out with a tip. `group:G` opens the gallery on a group, `kind:K` on a piece kind's group, in whichever tab holds it, and `room:K` arms a room kind.
+
+## Finding things (usability step 8, 2026-11-30)
+
+- **The command palette.** Ctrl+K opens it, in the game (`UiShipDesignerHelp.cs`) and on the page (`openPalette`). It holds the tabs, the Interior views, Frame, Undo, Redo, Fix all, the key sheet, Door and Ladder (game), every room kind ("Draw a room: X" arms it in Cutaway), and every piece. An outside piece is "Place: X": the game carries it on the pointer as the quick wheel does, and the page opens its gallery group. An inside piece is "Fit out: X", which opens Fit out. Typing narrows the list to the entries that hold every word. Up and Down pick, Enter or a click runs, Esc shuts it.
+- **The key sheet.** ? or F1 opens it. Its rows are `DesignHelp.Keys`, each marked for both front ends, the game only or the page only, so the two sheets can't drift apart.
+- **First-run steps.** These head the Checks dock while any is left: shape a hull, draw rooms, put in a bridge, add a way aboard, make a seat the helm, clear the errors. The model ticks them from the design as it is (`DesignHelp.FirstRun`, sent as the scene's `firstRun`), so nothing is stored. A click goes where the step is done (the same jumps as the checks, plus `tab:T`). Hide puts them away for the session.
+- **One set of colours.** `DesignHelp.Theme` holds the designer's colours. The game's editor draws with them (SdOn, SdOff, SdBad and the rest), and the page builds its dark theme from the catalogue's `theme`. The page's light theme is its own.
 
 ## The right-click menu (Karl, 2026-11-30)
 

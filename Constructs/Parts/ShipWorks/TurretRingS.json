@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-construct-part/1",
   "name": "Turret Ring S",
-  "description": "A turret's ring, 1 m across and rated 12000 N m, with a trunk 0.6 m deep under it through the deck. An ammo feed into its Ammo in, at the trunk's foot, feeds every gun on it, and Autoloaders bolt to the trunk's sides. Signal 1 or -1 turns it, 0 holds. A generic ship fitting: it fits any ship.",
+  "description": "A turret's ring, 1 m across and rated 12000 N m. Put a Turret Floor S on its top and hang Turret Trunk S segments under the floor, down its bore: the trunk turns with the turret, and Autoloaders and ready magazines bolt to its sides. An ammo feed into its Ammo in, on the turret's axis 0.6 m under the deck, feeds every gun on it. Signal 1 or -1 turns it, 0 holds. A generic ship fitting: it fits any ship.",
   "group": "Ship",
   "section": "Ship fittings",
   "role": "joint",
@@ -69,12 +69,12 @@
   "boxes": [
     {
       "min": [
-        -0.5,
+        -0.35,
         0.0,
-        -0.5
+        0.32
       ],
       "max": [
-        0.5,
+        0.35,
         0.25,
         0.5
       ],
@@ -83,16 +83,59 @@
     },
     {
       "min": [
-        -0.3,
-        -0.6,
-        -0.3
+        -0.35,
+        0.0,
+        -0.5
       ],
       "max": [
-        0.3,
-        0.0,
-        0.3
+        0.35,
+        0.25,
+        -0.32
       ],
       "hidden": true,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.32,
+        0.0,
+        -0.32
+      ],
+      "max": [
+        0.5,
+        0.25,
+        0.32
+      ],
+      "hidden": true,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.5,
+        0.0,
+        -0.32
+      ],
+      "max": [
+        -0.32,
+        0.25,
+        0.32
+      ],
+      "hidden": true,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.32,
+        0.0,
+        -0.32
+      ],
+      "max": [
+        0.32,
+        0.02,
+        0.32
+      ],
+      "hidden": true,
+      "middle": true,
       "side": "base"
     },
     {
@@ -108,9 +151,10 @@
       ],
       "color": "#34373a",
       "detail": true,
-      "shape": "cylinder",
+      "shape": "tube",
       "segments": 24,
       "front": "+y",
+      "inner": 0.66,
       "finish": "dirty steel",
       "side": "base"
     },
@@ -127,9 +171,10 @@
       ],
       "color": "#7b8186",
       "detail": true,
-      "shape": "cylinder",
+      "shape": "tube",
       "segments": 24,
       "front": "+y",
+      "inner": 0.74,
       "finish": "dirty steel",
       "side": "base"
     },
@@ -146,9 +191,10 @@
       ],
       "color": "#4d5866",
       "detail": true,
-      "shape": "cylinder",
+      "shape": "tube",
       "segments": 24,
       "front": "+y",
+      "inner": 0.8,
       "finish": "painted plating",
       "side": "leaf",
       "paintable": false
@@ -367,95 +413,16 @@
     },
     {
       "min": [
-        -0.3,
-        -0.52,
-        -0.3
-      ],
-      "max": [
-        0.3,
-        -0.003,
-        0.3
-      ],
-      "color": "#5a6065",
-      "detail": true,
-      "shape": "cylinder",
-      "segments": 16,
-      "front": "+y",
-      "finish": "painted plating",
-      "side": "base"
-    },
-    {
-      "min": [
-        -0.32,
-        -0.21,
-        -0.32
-      ],
-      "max": [
-        0.32,
-        -0.15,
-        0.32
-      ],
-      "color": "#34373a",
-      "detail": true,
-      "shape": "tube",
-      "segments": 16,
-      "front": "+y",
-      "inner": 0.938,
-      "finish": "dirty steel",
-      "side": "base"
-    },
-    {
-      "min": [
-        -0.32,
-        -0.45,
-        -0.32
-      ],
-      "max": [
-        0.32,
-        -0.39,
-        0.32
-      ],
-      "color": "#34373a",
-      "detail": true,
-      "shape": "tube",
-      "segments": 16,
-      "front": "+y",
-      "inner": 0.938,
-      "finish": "dirty steel",
-      "side": "base"
-    },
-    {
-      "min": [
-        -0.318,
-        -0.597,
-        -0.318
-      ],
-      "max": [
-        0.318,
-        -0.515,
-        0.318
-      ],
-      "color": "#34373a",
-      "detail": true,
-      "shape": "cylinder",
-      "segments": 16,
-      "front": "+y",
-      "finish": "dirty steel",
-      "side": "base"
-    },
-    {
-      "min": [
         -0.12,
-        -0.68,
+        -0.6,
         -0.12
       ],
       "max": [
         0.12,
-        -0.597,
+        -0.54,
         0.12
       ],
       "color": "#d8a020",
-      "detail": true,
       "finish": "worn paint",
       "side": "base"
     }
@@ -480,38 +447,38 @@
       "dir": "+y"
     },
     {
-      "name": "trunk+x",
+      "name": "race+x",
       "at": [
-        0.3,
-        -0.3,
+        0.5,
+        0.12,
         0.0
       ],
       "dir": "+x"
     },
     {
-      "name": "trunk-x",
+      "name": "race-x",
       "at": [
-        -0.3,
-        -0.3,
+        -0.5,
+        0.12,
         0.0
       ],
       "dir": "-x"
     },
     {
-      "name": "trunk+z",
+      "name": "race+z",
       "at": [
         0.0,
-        -0.3,
-        0.3
+        0.12,
+        0.5
       ],
       "dir": "+z"
     },
     {
-      "name": "trunk-z",
+      "name": "race-z",
       "at": [
         0.0,
-        -0.3,
-        -0.3
+        0.12,
+        -0.5
       ],
       "dir": "-z"
     }

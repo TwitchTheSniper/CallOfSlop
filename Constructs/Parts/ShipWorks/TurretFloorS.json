@@ -1,0 +1,95 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Turret Floor S",
+  "description": "A turret's turning floor: it goes on a Turret Ring S's top and turns with it. Put the turret's Motor Hinge on its top, and hang Turret Trunk S segments under it, down the ring's bore: the trunk and the works on it turn with the guns. A generic ship fitting: it fits any ship.",
+  "group": "Ship",
+  "section": "Ship fittings",
+  "role": "frame",
+  "tool": "welder",
+  "worksPiece": {
+    "kind": "trunk"
+  },
+  "collider": "boxes",
+  "mass": 80.0,
+  "health": 1500,
+  "armour": 20,
+  "material": "steel",
+  "color": "#7b8186",
+  "attachSeconds": 2.5,
+  "boxes": [
+    {
+      "min": [
+        -0.275,
+        0.0,
+        -0.275
+      ],
+      "max": [
+        0.275,
+        0.05,
+        0.275
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.15,
+        -0.2,
+        -0.25
+      ],
+      "max": [
+        0.15,
+        0.0,
+        0.25
+      ],
+      "color": "#5a6065",
+      "finish": "painted plating"
+    },
+    {
+      "min": [
+        -0.4,
+        0.003,
+        -0.4
+      ],
+      "max": [
+        0.4,
+        0.05,
+        0.4
+      ],
+      "color": "#7b8186",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 24,
+      "front": "+y",
+      "finish": "painted plating"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "base",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "top",
+      "at": [
+        0.0,
+        0.05,
+        0.0
+      ],
+      "dir": "+y"
+    },
+    {
+      "name": "under",
+      "at": [
+        0.0,
+        -0.2,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}

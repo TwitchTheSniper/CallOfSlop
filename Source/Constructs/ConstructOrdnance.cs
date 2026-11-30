@@ -505,8 +505,17 @@ public static class ConstructOrdnance
                 continue;
             c.PartBounds(i, out var mn, out var mx);
             var far = Vector3.Abs((mn + mx) * 0.5f - mid) - (mx - mn) * 0.5f;
-            if (far.X < half.X && far.Y < half.Y && far.Z < half.Z)
-                return false;
+            if (!(far.X < half.X && far.Y < half.Y && far.Z < half.Z))
+                continue;
+            // Its bounds reach the place: its solid boxes say (a missile battery's box or well holds its racks inside its bounds).
+            var d2 = c.DefOf(i);
+            for (var k = 0; k < d2.SolidBoxes; k++)
+            {
+                c.BoxOf(i, k, out var oc, out var oh);
+                var gap = Vector3.Abs(oc - mid) - oh;
+                if (gap.X < half.X && gap.Y < half.Y && gap.Z < half.Z)
+                    return false;
+            }
         }
         return true;
     }

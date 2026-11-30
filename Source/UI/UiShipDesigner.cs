@@ -126,6 +126,7 @@ public sealed partial class Ui
     /// <summary>The view's state back to a fresh designer's (a docked ship opens, or the menu's design after one).</summary>
     private void ResetSdView()
     {
+        _sdPalOpen = _sdKeysOpen = false;
         _selKind = null;
         _selId = 0;
         _selStation = -1;
@@ -479,8 +480,15 @@ public sealed partial class Ui
     // ---------- the screen
 
     private static readonly float4 SdBg = new(0.106f, 0.137f, 0.161f, 1f), SdPanel = new(0.075f, 0.094f, 0.110f, 0.98f), SdLine = new(0.2f, 0.25f, 0.29f, 1f);
-    private static readonly float4 SdOn = new(0.16f, 0.34f, 0.55f, 1f), SdOff = new(0.15f, 0.19f, 0.22f, 1f), SdAmber = new(1f, 0.69f, 0.18f, 1f), SdDimText = new(0.58f, 0.64f, 0.68f, 1f);
-    private static readonly float4 SdBad = new(1f, 0.42f, 0.31f, 1f), SdWarn = new(1f, 0.76f, 0.35f, 1f), SdGood = new(0.36f, 0.82f, 0.48f, 1f);
+    private static readonly float4 SdOn = SdRgb("accent"), SdOff = SdRgb("chip"), SdAmber = new(1f, 0.69f, 0.18f, 1f), SdDimText = SdRgb("ink2");
+    // The designer's colours are the model's (DesignHelp.Theme), which the page's dark theme is made from too (usability step 8).
+    private static float4 SdRgb(string name)
+    {
+        var c = ShipDesigner.DesignHelp.Colour(name);
+        return new(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f, 1f);
+    }
+
+    private static readonly float4 SdBad = SdRgb("bad"), SdWarn = SdRgb("warn"), SdGood = SdRgb("ok");
 
     /// <summary>Draws the Ship Designer (main menu): the bar, the left panel, the yard, the inspector and the checks.</summary>
     public void DrawShipDesigner(double now)
@@ -565,6 +573,8 @@ public sealed partial class Ui
             DrawSdMenu();
             if (_sdFileOpen)
                 DesignFileDialog();
+            SdPaletteDraw();
+            SdKeysDraw();
         }
         ImGui.End();
         ImGui.PopStyleColor(3);
@@ -656,14 +666,16 @@ public sealed partial class Ui
         // yard; Exterior (the mode "pieces") holds only what goes on the outside, the furniture being Interior's Fit out.
         foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Exterior"), ("inside", "Interior"), ("slice", "Slice") })
         {
-            if (OnButton($"{t}##sdm{k}", k == "inside" ? InsideTab : _sdMode == k))
+            var hit = OnButton($"{t}##sdm{k}", k == "inside" ? InsideTab : _sdMode == k);
+            TabBadge(k switch { "hull" => 0, "pieces" => 1, "inside" => 2, _ => -1 }); // (its count of problems: usability step 7)
+            if (hit)
             {
                 if (k != "inside")
                     SetMode(k);
                 else if (!InsideTab)
                     SetInsideView(_insideLast);
             }
-            ImGui.SameLine();
+            ImGui.SameLine(0, 10 * _scale);
         }
         // The right-hand group measured (Karl, 2026-11-30: a guessed width ran BACK off the edge at 1600 px): New from..., Undo, Redo,
         // Design file, Keep in my designs, then BACK, or APPLY TO SHIP and CANCEL when docked.

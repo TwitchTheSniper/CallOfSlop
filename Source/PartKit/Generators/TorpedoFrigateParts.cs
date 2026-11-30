@@ -1748,7 +1748,7 @@ public sealed partial class TorpedoFrigateParts : IPartGenerator
         Prism(p, Pt(Sec(0.9, 1.1, -0.6, 0.9)), Pt(Sec(1.6, 0.75, -0.2, 0.9)), Armour2, "plated steel");
         Prism(p, Pt(Sec(0.3, 0.9, 0.9, 0.91)), Pt(Sec(1.45, 0.6, 0.9, 0.95)), Blue, "painted plating");
         p.Add(Box([1.55, 0.2, -0.45], [1.62, 0.5, 0.45], Hazard, detail: true, shape: Kw(("finish", "hazard paint"))));
-        // Its solid round the well the Turret Ring's trunk goes down (the trunk reaches TrunkD under the ring's base, at the top socket).
+        // Its solid round the well the Turret Ring's trunk turns in (its swept envelope reaches TrunkD under the ring's base, at the top socket).
         var (wx, wr) = (1.2 - ShipWorksParts.TrunkR[0] - 0.02, ShipWorksParts.TrunkR[0] + 0.02);
         var wy = Math.Round(1.0 - ShipWorksParts.TrunkD[0] - 0.02, 2);
         p.Add(Box([0.0, -0.45, -0.75], [wx, 1.0, 0.75], hidden: true));
@@ -2418,12 +2418,16 @@ public sealed partial class TorpedoFrigateParts : IPartGenerator
             bp.Wires.Add((s, l));
     }
 
-    /// <summary>A point-defence turret on a barbette: a Turret Ring S (its trunk down the barbette's well), a Motor Hinge, the PDC. Its
-    /// rounds come up the ring's feed from the magazine (ship-works.md 5.2), so nothing is bolted to the gun outside.</summary>
+    /// <summary>A point-defence turret on a barbette: a Turret Ring S, a Turret Floor S on it with two Turret Trunk S segments hung down
+    /// the barbette's well (they turn with the gun, inside the ring's swept envelope TrunkR, TrunkD), a Motor Hinge, the PDC. Its
+    /// rounds come up the ring's feed from the magazine into the Ammo in on its axis under the trunk (ship-works.md 5.2), so nothing
+    /// is bolted to the gun outside.</summary>
     private static int Turret(BuildingParts.Blueprint bp, int pod, out int ring, string gun = "Zero Day PDC")
     {
         ring = Hang(bp, "Turret Ring S", pod, "top", "base");
-        var hinge = Hang(bp, "Motor Hinge", ring, "top", "base");
+        var floor = Hang(bp, "Turret Floor S", ring, "top", "base");
+        Hang(bp, "Turret Trunk S", Hang(bp, "Turret Trunk S", floor, "under", "top"), "bottom", "top");
+        var hinge = Hang(bp, "Motor Hinge", floor, "top", "base");
         return Hang(bp, gun, hinge, "leaf", "bottom");
     }
 

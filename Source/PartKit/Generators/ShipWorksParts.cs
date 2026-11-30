@@ -53,7 +53,14 @@ public sealed class ShipWorksParts : IPartGenerator
     public const double HullBurn = 2.0, NacelleBurn = 2.4; // l/s a MN: a hull drive with its works whole, and one in a nacelle (its smaller core)
 
     // Turret Ring: the race's radius and height over the deck, the trunk's radius and depth under it, torque (N m), speed (deg/s), mass, health, power (W).
+    // TrunkR and TrunkD are the trunk's swept envelope (a barbette's well): TrunkD is also where the Ammo in sits, on the axis.
     public static readonly double[] RingR = [0.5, 0.8, 1.2], RingH = [0.25, 0.32, 0.4], TrunkR = [0.3, 0.5, 0.75], TrunkD = [0.6, 1.0, 1.5];
+    // The ring's square bore (half its side), and the Turret Floor's and Turret Trunk's section (thin across the guns, long along
+    // them) and segment depth, mass, health (weapon assemblies phase 3). Make checks the section turns inside the bore and the envelope.
+    public static readonly double[] RingBore = [0.32, 0.47, 0.70], TrunkT = [0.30, 0.40, 0.60], TrunkL = [0.50, 0.80, 1.20], TrunkSeg = [0.25, 0.45, 0.60];
+    public const double NeckOver = 0.05; // (how far over the ring's base a Turret Floor's neck ends)
+    public const double Coupling = 0.06; // (the ring's rotary coupling's height over TrunkD: a trunk stack ends 2 cm over it)
+    private static readonly double[] FloorMass = [80, 200, 500], FloorHealth = [1500, 3000, 6000], TrunkMass = [60, 150, 400], TrunkHealth = [1500, 3000, 6000];
     private static readonly int[] RingTorque = [12000, 36000, 100000], RingSpeed = [60, 45, 30];
     private static readonly double[] RingMass = [400, 1200, 3000], RingHealth = [2500, 5000, 9000], RingPower = [20, 40, 80];
 
@@ -123,21 +130,31 @@ public sealed class ShipWorksParts : IPartGenerator
     // ---- the turret ring and its autoloader -------------------------------------------------------------------------
 
     /// <summary>
-    /// A Turret Ring (ship-works.md 5.2): a turntable whose base carries a trunk down through the deck. Its frame's origin is
-    /// the deck's top at its middle: the race stands on the deck (y 0 to its height), the trunk hangs under it, with sockets on
-    /// its sides for Autoloaders and an Ammo in at its foot. A feed into the Ammo in feeds every gun standing on the ring, with
-    /// no link across the joint; the trunk is a mount, so works bolted to it serve those guns.
+    /// A Turret Ring (ship-works.md 5.2; weapon assemblies phase 3): a turntable, an open race round a square bore. Its frame's
+    /// origin is the deck's top at its middle: the race stands on the deck (y 0 to its height). A Turret Floor goes on its top and
+    /// turns with it; the floor's neck goes down the bore, and the Turret Trunk segments hung under it carry the works, so the trunk
+    /// and everything bolted to it turn with the head (Sean 2026-11-29). The Ammo in stays still on the turret's axis under the
+    /// trunk, a rotary coupling: a feed into it feeds every gun standing on the ring, with no link across the joint. The ring is a
+    /// mount, so works bolted to its trunk serve those guns.
     /// </summary>
     private static Part Ring(int s)
     {
-        var (r, h, tr, td) = (RingR[s], RingH[s], TrunkR[s], TrunkD[s]);
-        var p = new Part($"Turret Ring {SizeName[s]}", Small, Section, Desc($"A turret's ring, {r * 2:0.#} m across and rated {RingTorque[s]} N m, with a trunk {td:0.#} m deep under it through the deck. An ammo feed into its Ammo in, at the trunk's foot, feeds every gun on it, and Autoloaders bolt to the trunk's sides. Signal 1 or -1 turns it, 0 holds."),
+        var (r, h, bore, td) = (RingR[s], RingH[s], RingBore[s], TrunkD[s]);
+        var p = new Part($"Turret Ring {SizeName[s]}", Small, Section, Desc($"A turret's ring, {r * 2:0.#} m across and rated {RingTorque[s]} N m. Put a Turret Floor {SizeName[s]} on its top and hang Turret Trunk {SizeName[s]} segments under the floor, down its bore: the trunk turns with the turret, and Autoloaders and ready magazines bolt to its sides. An ammo feed into its Ammo in, on the turret's axis {td:0.#} m under the deck, feeds every gun on it. Signal 1 or -1 turns it, 0 holds."),
             role: "joint", tool: "wrench", material: "steel", color: Steel, group: Group);
-        Hidden(p, -r, 0, -r, r, h, r); // (the race)
-        Hidden(p, -tr, -td, -tr, tr, 0, tr); // (the trunk)
-        Up(p, 0, 0, r, 0.003, 0.08, Dark, "dirty steel", segments: 24); // (the flange on the deck)
-        Up(p, 0, 0, r * 0.9, 0.075, h - 0.045, Trim, "dirty steel", segments: 24); // (the race)
-        Up(p, 0, 0, r * 0.84, h - 0.05, h - 0.003, RingPlate, "painted plating", segments: 24); // (the turning plate: the joint's leaf, its own colour and not paintable, as every joint's moving side)
+        // (the race: four hidden bars round the bore, inside the footprint's square, as a round plug's frame: things pass down the middle)
+        var q = 0.7 * r;
+        Hidden(p, -q, 0, bore, q, h, r);
+        Hidden(p, -q, 0, -r, q, h, -bore);
+        Hidden(p, bore, 0, -bore, r, h, bore);
+        Hidden(p, -r, 0, -bore, -bore, h, bore);
+        Hidden(p, -bore, 0, -bore, bore, 0.02, bore); // (the base socket's face across the bore: a middle box, which placing passes, as a plug's; the floor's neck stops 3 cm over it)
+        p.Boxes[^1]!["middle"] = true;
+        var open = bore + 0.01; // (the drawn race's inner edge, a centimetre clear of the bore)
+        // (their bores 3 mm apart, so the inner walls of bands that overlap in height never share a plane)
+        Up(p, 0, 0, r, 0.003, 0.08, Dark, "dirty steel", inner: Math.Round(open / r, 4), segments: 24); // (the flange on the deck)
+        Up(p, 0, 0, r * 0.9, 0.075, h - 0.045, Trim, "dirty steel", inner: Math.Round((open + 0.003) / (r * 0.9), 4), segments: 24); // (the race)
+        Up(p, 0, 0, r * 0.84, h - 0.05, h - 0.003, RingPlate, "painted plating", inner: Math.Round((open + 0.006) / (r * 0.84), 4), segments: 24); // (the turning plate: the joint's leaf, its own colour and not paintable, as every joint's moving side; drawn still, ConstructRender's turntable leaf)
         p.Boxes[^1]!["side"] = "leaf";
         p.Boxes[^1]!["paintable"] = false;
         Up(p, 0, 0, r * 0.91, h * 0.45, h * 0.45 + 0.04, Hazard, "hazard paint", inner: Math.Round(r * 0.88 / (r * 0.91), 3), segments: 24); // (a hazard band round the race)
@@ -147,21 +164,17 @@ public sealed class ShipWorksParts : IPartGenerator
             var (x, z) = (r * 0.95 * Math.Cos(a), r * 0.95 * Math.Sin(a));
             Look(p, x - 0.025, 0.077, z - 0.025, x + 0.025, 0.11, z + 0.025, "#9a9c98", "steel"); // (the flange's bolts)
         }
-        Up(p, 0, 0, tr, -td + 0.08, -0.003, Steel, "painted plating"); // (the trunk)
-        foreach (var y in new[] { -td * 0.3, -td * 0.7 })
-            Up(p, 0, 0, tr + 0.02, y - 0.03, y + 0.03, Dark, "dirty steel", inner: Math.Round(tr / (tr + 0.02), 3)); // (its hoops)
-        Up(p, 0, 0, tr * 1.06, -td + 0.003, -td + 0.085, Dark, "dirty steel"); // (its foot)
-        Look(p, -0.12, -td - 0.08, -0.12, 0.12, -td + 0.003, 0.12, Hazard, "worn paint"); // (the Ammo in's mouth)
+        Solid(p, -0.12, -td, -0.12, 0.12, -td + Coupling, 0.12, Hazard, "worn paint"); // (the Ammo in's rotary coupling on the axis, under the trunk's foot: the still side, solid so the port leaves its face)
         foreach (var b in p.Boxes)
             if (!b.Has("side"))
-                b["side"] = "base"; // (everything but the turning plate stands still with the deck, the hidden race and trunk too)
+                b["side"] = "base"; // (everything but the turning plate stands still with the deck, the hidden race too)
         p.Sock("base", P(0, 0, 0), "-y");
         p.Sock("top", P(0, h, 0), "+y");
-        var mid = Math.Round(-td / 2, 2);
-        p.Sock("trunk+x", P(tr, mid, 0), "+x");
-        p.Sock("trunk-x", P(-tr, mid, 0), "-x");
-        p.Sock("trunk+z", P(0, mid, tr), "+z");
-        p.Sock("trunk-z", P(0, mid, -tr), "-z");
+        var mid = Math.Round(h / 2, 2);
+        p.Sock("race+x", P(r, mid, 0), "+x"); // (the still race's skirt: a training drive's or a sight's, later)
+        p.Sock("race-x", P(-r, mid, 0), "-x");
+        p.Sock("race+z", P(0, mid, r), "+z");
+        p.Sock("race-z", P(0, mid, -r), "-z");
         var speed = RingSpeed[s];
         var torque = RingTorque[s];
         p.Set(("power", RingPower[s]),
@@ -171,8 +184,52 @@ public sealed class ShipWorksParts : IPartGenerator
                 Kw(("key", "strength"), ("label", "Torque"), ("group", "Motor"), ("unit", "N m"), ("min", torque / 10.0), ("max", (double)torque), ("step", 100), ("tooltip", $"What it holds, up to {torque} N m.")))),
             ("ports", Py.L(Kw(("name", "Ammo in"), ("type", "feed"), ("dir", "in"), ("at", Py.L(0, Py.Round(-td, 4), 0)), ("face", "-y")))),
             ("worksPiece", Kw(("kind", "mount"))),
-            ("collider", "boxes")); // (the race and trunk are drawn as cylinders: the hidden boxes collide)
+            ("collider", "boxes")); // (the race is drawn as tubes: the hidden bars collide)
         return p.Stats(RingMass[s], RingHealth[s], 30);
+    }
+
+    /// <summary>
+    /// A Turret Floor (weapon assemblies phase 3): the turret's turning floor on its ring's top, the head (a Motor Hinge and its guns)
+    /// on its own top, and a neck of the trunk's section down the ring's bore to its "under" socket, where the Turret Trunk segments
+    /// hang. A works piece of kind trunk: everything on it turns with the ring's leaf and belongs to the ring's assembly.
+    /// </summary>
+    private static Part Floor(int s)
+    {
+        var (r, h, t, l) = (RingR[s], RingH[s], TrunkT[s], TrunkL[s]);
+        const double plate = 0.05;
+        var neck = h - NeckOver; // (the neck stops over the ring's base and the middle box across its bore, so its socket never sits on the plug's)
+        var p = new Part($"Turret Floor {SizeName[s]}", Small, Section, Desc($"A turret's turning floor: it goes on a Turret Ring {SizeName[s]}'s top and turns with it. Put the turret's Motor Hinge on its top, and hang Turret Trunk {SizeName[s]} segments under it, down the ring's bore: the trunk and the works on it turn with the guns."),
+            role: "frame", tool: "welder", material: "steel", color: Trim, group: Group);
+        Hidden(p, -0.55 * r, 0, -0.55 * r, 0.55 * r, plate, 0.55 * r); // (the floor plate: square inside the drawn disc, its corners 0.78 r out)
+        Solid(p, -t / 2, -neck, -l / 2, t / 2, 0, l / 2, Steel, "painted plating"); // (the neck, down the bore)
+        Up(p, 0, 0, 0.8 * r, 0.003, plate, Trim, "painted plating", segments: 24); // (the floor)
+        p.Sock("base", P(0, 0, 0), "-y");
+        p.Sock("top", P(0, plate, 0), "+y");
+        p.Sock("under", P(0, Py.Round(-neck, 4), 0), "-y");
+        p.Set(("worksPiece", Kw(("kind", "trunk"))), ("collider", "boxes"));
+        return p.Stats(FloorMass[s], FloorHealth[s], 20);
+    }
+
+    /// <summary>
+    /// A Turret Trunk segment (weapon assemblies phase 3, Sean 2026-11-29): a flat box section, thin across the guns (x), long along
+    /// them (z), one segment deep; welded in a stack under a Turret Floor, it turns with the turret, and its flat sides take
+    /// Autoloaders and ready magazines bolted flush. A works piece of kind trunk.
+    /// </summary>
+    private static Part Trunk(int s)
+    {
+        var (t, l, d) = (TrunkT[s], TrunkL[s], TrunkSeg[s]);
+        var p = new Part($"Turret Trunk {SizeName[s]}", Small, Section, Desc($"A segment of a turret's trunk, {t:0.##} x {l:0.##} m and {d:0.##} m deep: hang it under a Turret Floor {SizeName[s]} (or under another segment) and it turns with the turret. Bolt Autoloaders and ready magazines to its sides. The stack ends at most {TrunkD[s] - Coupling - 0.02:0.##} m under the ring's base, over the Ammo in's coupling."),
+            role: "frame", tool: "welder", material: "steel", color: Steel, group: Group);
+        Solid(p, -t / 2, -d, -l / 2, t / 2, 0, l / 2, Steel, "painted plating");
+        var mid = Py.Round(-d / 2, 4);
+        p.Sock("top", P(0, 0, 0), "+y");
+        p.Sock("bottom", P(0, Py.Round(-d, 4), 0), "-y");
+        p.Sock("+x", P(t / 2, mid, 0), "+x");
+        p.Sock("-x", P(-t / 2, mid, 0), "-x");
+        p.Sock("+z", P(0, mid, l / 2), "+z");
+        p.Sock("-z", P(0, mid, -l / 2), "-z");
+        p.Set(("worksPiece", Kw(("kind", "trunk"))));
+        return p.Stats(TrunkMass[s], TrunkHealth[s], 20);
     }
 
     // Spinal Cradle (weapon assemblies, phase 2: a short spinal mount): how deep its breech sits under its base, the gap between its
@@ -248,7 +305,7 @@ public sealed class ShipWorksParts : IPartGenerator
     private static Part Hoist(int s)
     {
         var (w, h, d) = (HoistW[s], HoistH[s], HoistD[s]);
-        var p = new Part($"Reload Hoist {(s == 0 ? "S" : "L")}", Small, Section, Desc($"A launcher's reload hoist: bolt it behind the Hull Mount a launcher rack is on, and bolt Ordnance Racks to it as its magazine. With power it moves one weapon at a time, up to {HoistServes[s]:0} kg, from the magazine onto an empty station of the launcher: about 6 s for a 25 cm missile, longer for a heavier one."),
+        var p = new Part($"Reload Hoist {(s == 0 ? "S" : "L")}", Small, Section, Desc($"A launcher's reload hoist: bolt it behind the Hull Mount a launcher rack is on, or beside a Module Socket with its Chute out into the socket's Chute A to hand missiles up into the battery there, and bolt Ordnance Racks to it as its magazine (or chute a store of them into it). With power it moves one weapon at a time, up to {HoistServes[s]:0} kg, from the magazine onto an empty station: about 6 s for a 25 cm missile, longer for a heavier one."),
             role: "frame", tool: "welder", material: "steel", color: Steel, group: Group);
         var (y0, y1) = (-h / 2, h / 2);
         Solid(p, -w / 2, y0, -0.1, w / 2, y1, -0.002, Steel, "painted plating"); // (the flange on the mount)
@@ -270,7 +327,9 @@ public sealed class ShipWorksParts : IPartGenerator
         p.Sock("-x", P(-w / 2, 0, Math.Round(-d + 0.3, 2)), "-x");
         p.Sock("under", P(0, y0, Math.Round(-d * 0.65, 2)), "-y");
         p.Sock("top", P(0, y1, Math.Round(-d * 0.65, 2)), "+y");
-        p.Set(("power", HoistPower[s]), ("onBreak", "disable"), ("worksPiece", Kw(("kind", "hoist"), ("serves", HoistServes[s]))));
+        p.Set(("power", HoistPower[s]), ("onBreak", "disable"), ("worksPiece", Kw(("kind", "hoist"), ("serves", HoistServes[s]))),
+            ("ports", Py.L(Kw(("name", ConstructHoists.ChutePort), ("type", "chute"), ("dir", "in"), ("at", P(0, y1, Math.Round(-d * 0.3, 2))), ("face", "+y")),
+                Kw(("name", ConstructHoists.HandPort), ("type", "chute"), ("dir", "out"), ("at", P(0, y1, Math.Round(-d * 0.8, 2))), ("face", "+y"))))); // (a store of the ship chuted in is part of its magazine; its out into a Module Socket's Chute A hands up to the battery there)
         return p.Stats(HoistMass[s], HoistHealth[s], 20);
     }
 
@@ -710,7 +769,15 @@ public sealed class ShipWorksParts : IPartGenerator
         parts.Add(Nacelle(1));
         parts.Add(Hatch());
         for (var s = 0; s < 3; s++)
+        {
+            // (the trunk's section turns inside the ring's bore, 2 cm clear, and inside its swept envelope; the bore inside the race)
+            var half = Math.Sqrt(TrunkT[s] * TrunkT[s] + TrunkL[s] * TrunkL[s]) / 2;
+            if (half > RingBore[s] - 0.02 || half > TrunkR[s] || RingBore[s] + 0.01 > 0.84 * RingR[s] - 0.03)
+                throw new InvalidOperationException($"Turret Ring {SizeName[s]}: its trunk's half-diagonal {half:0.000} m must turn 2 cm clear inside the bore ({RingBore[s]} m) and inside TrunkR ({TrunkR[s]} m), the bore inside the race");
             parts.Add(Ring(s));
+            parts.Add(Floor(s));
+            parts.Add(Trunk(s));
+        }
         for (var s = 0; s < 3; s++)
             parts.Add(Loader(s));
         parts.Add(Hoist(0));
