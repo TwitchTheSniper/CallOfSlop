@@ -3051,6 +3051,12 @@ public sealed partial class Game
         return _sbHand.Text;
     }
 
+    /// <summary>
+    /// A gun is in their hand (Sandbox): no tool, no part held, a real gun, not seated. Hands and tools have no ammo, so the ammo bar,
+    /// the grenade line and the trade line go with them (Sean, 2026-11-30).
+    /// </summary>
+    internal bool SandboxGunOut(Player me) => !SandboxSeatedHere && !IsEmptyGun(Active.Def) && SandboxHandText(me).Length == 0;
+
     internal void SandboxHud(Player me, List<HudLine> lines, Vector4 white, Vector4 dim, Vector4 orange, Vector4 green, Vector4 red)
     {
         ref var h = ref SandboxHands.Hand(me.Id);

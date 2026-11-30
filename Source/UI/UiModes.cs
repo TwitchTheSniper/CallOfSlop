@@ -94,12 +94,12 @@ public sealed partial class Ui
         if (lines.Count == 0)
             return;
 
-        ImGui.SetNextWindowPos(new float2(pos.X + size.X / 2, pos.Y + 108 * _scale), ImGuiCond.Always, new float2(0.5f, 0));
+        ImGui.SetNextWindowPos(new float2(pos.X + size.X / 2, pos.Y), ImGuiCond.Always, new float2(0.5f, 0));
         var glass = !game.Module.ArenaExtras; // (Sandbox: the HUD's glass; the archived modes keep their faint box)
         if (glass)
         {
             ImGui.SetNextWindowBgAlpha(0f);
-            ImGui.SetNextWindowSizeConstraints(new float2(HudStripWidth * _scale, 0), new float2(float.MaxValue, float.MaxValue)); // (as wide as the NOCLIP plate over it)
+            ImGui.SetNextWindowSizeConstraints(new float2(HudStripWidth * _scale, 0), new float2(float.MaxValue, float.MaxValue)); // (flush with the screen's top: Sean, 2026-11-30)
         }
         else
             ImGui.SetNextWindowBgAlpha(0.35f);
