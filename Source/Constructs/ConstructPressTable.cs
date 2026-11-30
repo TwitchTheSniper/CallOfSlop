@@ -140,6 +140,8 @@ public sealed class PressTable
     public static ConstructPartDef[] Attach(ConstructPartDef[] parts)
     {
         _current = Load(FilePath, parts);
+        if (_current.Problem.Length > 0)
+            Console.WriteLine($"[press] REFUSED {_current.Problem} (no die presses anything)"); // (nothing fails silently: a refused table took every pressed part with it)
         Fill(parts, _current);
         return parts;
     }

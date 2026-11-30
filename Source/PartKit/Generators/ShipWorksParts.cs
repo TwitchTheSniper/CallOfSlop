@@ -305,7 +305,7 @@ public sealed class ShipWorksParts : IPartGenerator
     private static Part Hoist(int s)
     {
         var (w, h, d) = (HoistW[s], HoistH[s], HoistD[s]);
-        var p = new Part($"Reload Hoist {(s == 0 ? "S" : "L")}", Small, Section, Desc($"A launcher's reload hoist: bolt it behind the Hull Mount a launcher rack is on, and bolt Ordnance Racks to it as its magazine. With power it moves one weapon at a time, up to {HoistServes[s]:0} kg, from the magazine onto an empty station of the launcher: about 6 s for a 25 cm missile, longer for a heavier one."),
+        var p = new Part($"Reload Hoist {(s == 0 ? "S" : "L")}", Small, Section, Desc($"A launcher's reload hoist: bolt it behind the Hull Mount a launcher rack is on, or beside a Module Socket with its Chute out into the socket's Chute A to hand missiles up into the battery there, and bolt Ordnance Racks to it as its magazine (or chute a store of them into it). With power it moves one weapon at a time, up to {HoistServes[s]:0} kg, from the magazine onto an empty station: about 6 s for a 25 cm missile, longer for a heavier one."),
             role: "frame", tool: "welder", material: "steel", color: Steel, group: Group);
         var (y0, y1) = (-h / 2, h / 2);
         Solid(p, -w / 2, y0, -0.1, w / 2, y1, -0.002, Steel, "painted plating"); // (the flange on the mount)
@@ -327,7 +327,9 @@ public sealed class ShipWorksParts : IPartGenerator
         p.Sock("-x", P(-w / 2, 0, Math.Round(-d + 0.3, 2)), "-x");
         p.Sock("under", P(0, y0, Math.Round(-d * 0.65, 2)), "-y");
         p.Sock("top", P(0, y1, Math.Round(-d * 0.65, 2)), "+y");
-        p.Set(("power", HoistPower[s]), ("onBreak", "disable"), ("worksPiece", Kw(("kind", "hoist"), ("serves", HoistServes[s]))));
+        p.Set(("power", HoistPower[s]), ("onBreak", "disable"), ("worksPiece", Kw(("kind", "hoist"), ("serves", HoistServes[s]))),
+            ("ports", Py.L(Kw(("name", ConstructHoists.ChutePort), ("type", "chute"), ("dir", "in"), ("at", P(0, y1, Math.Round(-d * 0.3, 2))), ("face", "+y")),
+                Kw(("name", ConstructHoists.HandPort), ("type", "chute"), ("dir", "out"), ("at", P(0, y1, Math.Round(-d * 0.8, 2))), ("face", "+y"))))); // (a store of the ship chuted in is part of its magazine; its out into a Module Socket's Chute A hands up to the battery there)
         return p.Stats(HoistMass[s], HoistHealth[s], 20);
     }
 

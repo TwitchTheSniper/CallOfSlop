@@ -359,6 +359,14 @@ launcher of four, Reload Hoist L, a magazine of eight): with the launcher's inpu
 outside; on a joined client the launcher kept firing past its own four; a flat battery stopped it ("no power"). The Zero
 Day's second drums are not fitted.
 
+**Targets, the chute store and the hand-off (weapon assemblies phase 4, 2026-11-30).** A hoist keeps up to four targets
+(`CHoist.Targets`), not one launcher: every rack in its assembly that isn't bolted to it is a target of the nearest hoist,
+filled in order. It takes from its own magazine racks first, then from a store chuted into its `Chute in` port (slots, then
+kinds; ordnance only, within `serves`, with a lug). A hoist whose `Chute out` is linked into a Module Socket plate's Chute A
+is a hand-off hoist (`ConstructHoists.Handoffs`, after `ModuleSockets.Build`): its targets are the racks of the module on
+that plate, the module's own hoist's magazine racks first, so a ship's store feeds a missile battery through the socket.
+Shipped batteries: Module Missile Box 2x3 and Module Missile Cells 3x3 (weapons.md "Missile batteries").
+
 ## 7. Crew, damage and servicing
 
 What a crew member can now do, and where:
