@@ -154,11 +154,13 @@ public static class ConstructHoists
         var store = StoreIn(world, c, h.Part);
         var st = store >= 0 ? world.StoreOf(c, store) : null;
         Span<ushort> held = stackalloc ushort[ConstructOrdnance.MaxHeld];
+        Span<int> tried = stackalloc int[MaxTried]; // (kinds that found no station on this rack: StationFor walks the body's parts a station, so a magazine of one missile kind costs one walk, not one a missile)
         for (var t = 0; t < h.TargetCount; t++)
         {
             int rack = h.Targets[t];
             if ((uint)rack >= (uint)c.PartCount || !c.Parts[rack].Working)
                 continue;
+            var nTried = 0;
             for (var e = c.FirstLink(h.Part); e >= 0; e = c.NextLink(e))
             {
                 var mag = c.OtherEnd(e);
@@ -168,7 +170,7 @@ public static class ConstructHoists
                 for (var j = 0; j < n; j++)
                 {
                     var d = c.DefOf(held[j]);
-                    if (d.Mass <= serves && ConstructOrdnance.StationFor(c, rack, d, out mv.Socket, out mv.At, out mv.Rot))
+                    if (d.Mass <= serves && Try(c, rack, d, tried, ref nTried, ref mv))
                     {
                         (mv.Weapon, mv.Store, mv.Slot, mv.Def, mv.Rack) = (held[j], -1, -1, d, rack);
                         return true;
@@ -178,18 +180,33 @@ public static class ConstructHoists
             if (st == null)
                 continue;
             for (var k = 0; k < st.SlotCount; k++)
-                if (st.Count[k] > 0 && ConstructParts.Get(st.Def[k]) is { } d && Liftable(d, serves) && ConstructOrdnance.StationFor(c, rack, d, out mv.Socket, out mv.At, out mv.Rot))
+                if (st.Count[k] > 0 && ConstructParts.Get(st.Def[k]) is { } d && Liftable(d, serves) && Try(c, rack, d, tried, ref nTried, ref mv))
                 {
                     (mv.Weapon, mv.Store, mv.Slot, mv.Def, mv.Rack) = (-1, store, k, d, rack);
                     return true;
                 }
             for (var k = 0; k < st.KindN; k++)
-                if (st.KindCount![k] > 0 && ConstructParts.Get(st.KindDef![k]) is { } d && Liftable(d, serves) && ConstructOrdnance.StationFor(c, rack, d, out mv.Socket, out mv.At, out mv.Rot))
+                if (st.KindCount![k] > 0 && ConstructParts.Get(st.KindDef![k]) is { } d && Liftable(d, serves) && Try(c, rack, d, tried, ref nTried, ref mv))
                 {
                     (mv.Weapon, mv.Store, mv.Slot, mv.Def, mv.Rack) = (-1, store, -1, d, rack);
                     return true;
                 }
         }
+        return false;
+    }
+
+    private const int MaxTried = 8;
+
+    /// <summary>A free station on the rack for a weapon of this kind, skipping a kind that already found none on it this look (past <see cref="MaxTried"/> kinds it asks again).</summary>
+    private static bool Try(Construct c, int rack, ConstructPartDef d, Span<int> tried, ref int nTried, ref Move mv)
+    {
+        for (var i = 0; i < nTried; i++)
+            if (tried[i] == d.Id)
+                return false;
+        if (ConstructOrdnance.StationFor(c, rack, d, out mv.Socket, out mv.At, out mv.Rot))
+            return true;
+        if (nTried < tried.Length)
+            tried[nTried++] = d.Id;
         return false;
     }
 
