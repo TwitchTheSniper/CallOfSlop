@@ -969,12 +969,21 @@ public static class ConstructLogisticsPlan
                 var open = false;
                 for (var e = 0; e < world.ChainCount && !open; e++)
                     open = world.Chains[e].Body == c.Id && world.Chains[e].Dest == m && world.Chains[e].Root == t && world.Chains[e].RootId == o.Id && world.Chains[e].Parent == 0
-                        && MakerOn(c, world.Chains[e]); // (a link whose blank went to another press (its order with it, PressDieSwap.Adopt) or was set down as a spare stays open with nothing made for it: Works II's lane press stood 4000 s with a Bearing at its head and nothing asked, 2026-11-30)
+                        && MakerOn(c, world.Chains[e]) && IsHeadBlank(c, m, world.Chains[e].Kind); // (a link whose blank went to another press (its order with it, PressDieSwap.Adopt) or was set down as a spare stays open with nothing made for it: Works II's lane press stood 4000 s with a Bearing at its head and nothing asked, 2026-11-30)
                 if (!open && head.Left > 0)
                     Asked(world, c, net, t, o, m, head.Left);
             }
         }
     }
+
+    /// <summary>
+    /// Is <paramref name="kind"/> the blank of press <paramref name="m"/>'s head order? Only the blank's link keeps <see cref="Reask"/> quiet: the
+    /// missile cell's Shell press stood for good with Reaction Jets at its head, its blank's link spent on another order's blank and its Circuit
+    /// Boards' link (still open at the Board press) read as the order's own way on (2026-11-30). Allocates nothing.
+    /// </summary>
+    private static bool IsHeadBlank(Construct c, int m, ushort kind) =>
+        c.Parts[m].Orders is { Bill: false, Count: > 0 } q && Pressed.SpecOf(q.Head) is { } spec
+        && ConstructParts.Def(kind) is { IsExtrusion: true } rd && (rd.ExKey with { Growing = false }) == spec.Blank;
 
     /// <summary>Is link <paramref name="e"/>'s maker still on it: an order of its queue serving the link with pieces left to make? Allocates nothing.</summary>
     private static bool MakerOn(Construct c, in ChainEntry e)

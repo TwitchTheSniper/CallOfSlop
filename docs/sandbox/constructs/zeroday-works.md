@@ -52,6 +52,20 @@ size class and bed, so a kit that fits it, whose pieces the cell's steel Extrude
 pieces (made nowhere before), deck and docking hatches, bulkhead doors and fittings. The pick pad has three rows: with two, the next
 kit's pieces ordered ahead filled it and the kit's own first piece waited at its run's end for good.
 
+**Zero Day Works II: the missile cell and the wide press** (`ZeroDayWorks2.MissileWorks.cs`; Sean 2026-11-30: "make missiles inside
+the works ... add one new press cell with larger pieces"). Both on the free floor south of the main bay, flowing toward it; none of Sean's
+pieces move. The missile cell (layout x 14 to 31, z 37 to 81): a Shell Die press (x 17) and a Bell Die press (x 25), each 3 x 3 with its own
+one-die Extruder behind it (steel by chute from a steel silo of the east refinery; copper, concrete and rubber from the stock bins, the
+east Board press's rack into the Shell press), their runs onto a 5 x 4 pick pad, a 5 x 4 Building Station with a small rover each side and
+its own Line Console (last in the control row: it orders the kit's sections from its two Extruders), a 3 x 4 Bake Oven whose Core stands
+at its down-flow end (`coreFar`), and a run from the oven onto the main station's south pick pad. The missile kit (seeker, fuse, warhead
+and jets on the Shell die, the Solid Motor on the Bell die) is made only there: no lane press stocks those dies. The wide press (layout
+x -20, z 43): an 8 m (4 x 3) Housing Die press fed by a 2 x 2-die Extruder (`"dieHigh": 2` stacks a second Die Block on each), its
+three-tile out run onto the main station's south pad, so the Missile Cell Well (2.8 x 4 m) leaves its press. The main console runs the
+wide Extruder. A station's order split over alike presses keeps to the presses whose own Extruder can make the blank
+(`ConstructCrafting.FedPresses`), so a Cell Well no longer goes to a lane press whose 2.3 m run can't carry it. The press-row rule that
+turns tiles toward the station leaves these runs alone (`MissileWorksTiles`).
+
 ## The shed's shell parts
 
 The steel shed over the bays is built from part kit generator `factory_shell` (`Source/PartKit/Generators/FactoryShellParts.Mill.cs`), parts in `Constructs/Parts/Factory/Shed`, section "Factory shell". Nothing places them yet: the works generator does that.

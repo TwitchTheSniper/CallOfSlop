@@ -123,8 +123,7 @@ public sealed class ShipNetworkState
     }
 
     /// <summary>A design part's element id ("room3.lights", "p12.0"), or null.</summary>
-    private static string? Element(ConstructPartDef d) =>
-        DesignParts.IsDesign(d) && d.Name.Length > DesignParts.Prefix.Length + 18 ? d.Name[(DesignParts.Prefix.Length + 18)..] : null;
+    private static string? Element(ConstructPartDef d) => DesignParts.ElementIdOf(d); // (an element with holes cut in it is still its element: DesignParts.Cuts.cs)
 
     /// <summary>The number after <paramref name="head"/> at an element id's start ("room12.lights" with "room": 12), or -1.</summary>
     private static int Index(string el, string head)

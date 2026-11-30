@@ -2029,7 +2029,7 @@ public static unsafe partial class Program
                 _crouchToggle = _proneToggle = false; // Jump stands you up first
                 _holdJumpUntilRelease = true;
             }
-            if (Pressed(GameAction.Reload) && !SandboxHoldsTrigger && !_game.HarpoonCut())
+            if (Pressed(GameAction.Reload) && !SandboxHoldsTrigger && !SpiderCutFire && !_game.HarpoonCut()) // (a Spider's cutter: no gun to reload)
                 _game.StartReload(now); // (Sandbox with a tool out: R turns the part instead; with a harpoon's line out: R cuts it)
             if (Pressed(GameAction.PrimaryWeapon))
                 _game.SwitchTo(0, now);
@@ -2097,10 +2097,10 @@ public static unsafe partial class Program
         buttons = GantryButtons(buttons); // (the Build Gantry's camera: the body stays parked, Program.SandboxGantry.cs)
         buttons = SpectateButtons(buttons); // (...and the spectate camera's, Program.Spectate.cs)
         _game.HeldButtons = buttons;
-        _game.AimHeld = (_mouseCaptured && Down(GameAction.Aim) && !SandboxHoldsTrigger && !SpectateOn) ; // (Sandbox: aim takes parts off with a tool out)
+        _game.AimHeld = (_mouseCaptured && Down(GameAction.Aim) && !SandboxHoldsTrigger && !SpiderCutFire && !SpectateOn) ; // (nor a Spider's cutter) // (Sandbox: aim takes parts off with a tool out)
 
         // Trigger: semi-auto weapons need the press edge, autos use the held state.
-        var down = _mouseCaptured && Down(GameAction.Fire) && !SandboxHoldsTrigger && !SpectateOn; // (Sandbox: fire fits parts with a tool out; drivers don't shoot)
+        var down = _mouseCaptured && Down(GameAction.Fire) && (!SandboxHoldsTrigger || SpiderCutFire) && !SpectateOn; // (Sandbox: fire fits parts with a tool out; drivers don't shoot; a Spider's cutter cuts)
         if (_swallowClick)
         {
             if (!down)
@@ -2391,6 +2391,7 @@ public static unsafe partial class Program
         pass = Perf.Pass(PerfArea.ConstructDraw, PerfGpuPass.Constructs); // (the next two draw nothing in Sandbox)
         DrawSandbox(now); // Sandbox: the constructs (Program.Sandbox.cs); nothing in other modes
         DrawBoreScars(now); // the holes bores left in constructs (Program.SandboxBores.cs); nothing until a bore
+        DrawSpiderCuts(now); // Spiders' cuts: kerfs, booms, cut holes' frames, plugs (Program.SandboxSpiderCut.cs); nothing until a cut
         DrawGlassCracks(now); // the cracks rounds left in design windows (Program.SandboxCracks.cs); nothing until one
         DrawAmmoFx(now); // special ammo flashes, in any mode (Program.Zombies.cs)
         DrawPveEnemies(now, eye, fwd); // co-op enemy soldiers, with level of detail (Program.Pve.cs); nothing outside Co-op
@@ -2468,6 +2469,7 @@ public static unsafe partial class Program
             Gfx.Draw(Matrix4x4.CreateScale(0.1f * (1 + age * 4)) * Matrix4x4.CreateTranslation(t.To), new Vector3(1f, 0.9f, 0.6f), alpha, mode: 2);
         }
         DrawBoreGlow(now); // (the bores' hot rims, cooling: Program.SandboxBores.cs)
+        DrawSpiderCutGlow(now); // (a Spider's laser: its hot kerf and beam, Program.SandboxSpiderCut.cs)
         Gfx.EndBatch();
         Renderer.BlendDefault();
 

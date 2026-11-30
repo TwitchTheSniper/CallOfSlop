@@ -43,6 +43,13 @@ public static unsafe partial class Program
         _game is { SandboxOn: true } g && g.Local is { Alive: true } me && (g.SpawnPlacing || g.GhostState == BlueprintGhostState.Carrying || _bgEat || g.SandboxHands.Hand(me.Id).Tool != ConstructTool.None || g.SandboxHands.Hand(me.Id).Seated
             || g.SandboxHands.Hand(me.Id).Held != ConstructParts.None); // (a part carried in both hands: the click sets it into storage, never fires the gun)
 
+    /// <summary>
+    /// A Spider's cutter with its hands empty (GameSpiderCutter.cs): Fire alone goes to the game's trigger, which hands it to the cutter. Aim
+    /// and reload still belong to the shell's hands (<see cref="SandboxHoldsTrigger"/>): a worn shell never aims or reloads the gun.
+    /// </summary>
+    private static bool SpiderCutFire =>
+        _game is { SandboxOn: true, SpawnPlacing: false } g && g.GhostState != BlueprintGhostState.Carrying && !_bgEat && g.SpiderCutReady;
+
     private static bool _sbMenuKeyEaten;
 
     /// <summary>
@@ -156,6 +163,8 @@ public static unsafe partial class Program
             ConstructRender.VolumeHotBody = null;
         if (Pressed(GameAction.Interact) && g.HarpoonTearOut())
             return true; // (a head stuck in you: F tears it out, before anything else F does)
+        if (Pressed(GameAction.Interact) && !h.Seated && g.SpiderCrawlPress())
+            return true; // (a Spider at a cut hole's mouth: F crawls through, GameSpiderCutter.cs)
         if (!h.Seated)
             LifterRender.CabBody = 0; // (phase 8: no cab's reach view)
         if (h.Seated)

@@ -3155,9 +3155,11 @@ shorter than 60% of its class's length, as the small-parts cell's 3 x 4 oven is 
 Only ovens that take a kit are scored, so it goes to the smallest that does unless that line is that much busier; among alike ovens the
 one whose line finishes it soonest, so they share the work. 0 is step 3's rule.
 
-Works II and the frigate, planned, 3,000 s: 240 s 169, 165, 107 of 364; 0 s 158, 128, 107 (runs vary widely: a run where one small
-line stalls early ends near 107 either way). The
-small-parts cell's Extruders are fed steel only, so it is refused nearly every small kit (couches, consoles, lockers, crates and RCS kits
-each have a rubber or concrete piece: "nothing on the line ... makes"), and one small line's station waited the whole run on a concrete
-piece in two of the runs, so the small kits all went to the other small line. Sean chose (2026-11-30) to give the cell rubber and concrete feeds (a layout
-thread); measure again after that.
+Works II and the frigate, planned, 3,000 s, before the cell had feeds: 240 s 169, 165, 107 of 364; 0 s 158, 128, 107 (runs vary
+widely: a run where one small line stalls early ends near 107 either way). The small-parts cell's Extruders were fed steel only, so it
+was refused nearly every small kit (couches, consoles, lockers, crates and RCS kits each have a rubber or concrete piece: "nothing on
+the line ... makes"), and the small kits went to the small lines.
+
+After the cell's rubber and concrete feeds (PR #959), same run: 240 s 166, 166; 0 s 175, 165. The cell bakes 64 to 67 kits either way
+and the two small lines 27 to 29 each, so with the cell fed, size alone already sends small kits to it and the setting changes little
+here; it matters where a small line is busy or stalled. One 0 s run sent 25 kits to big oven 3941 against 13 and ended at 175.

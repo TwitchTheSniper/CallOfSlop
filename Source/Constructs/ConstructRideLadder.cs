@@ -26,6 +26,34 @@ public static partial class ConstructRide
     /// <summary><see cref="MoveState.RideLadder"/>: on a ladder; going down it; the legs still to come after this one (low 2 bits).</summary>
     public const byte LadderOn = 0x80, LadderDown = 0x40, LadderLegs = 3;
 
+    /// <summary>
+    /// <see cref="MoveState.RideLadder"/>: the climb is a Spider's crawl through a cut hole (ShellCutter.cs), not a ladder: its part is
+    /// <see cref="CrawlPart"/> (past any body's parts, so a ladder's pose and the remote snapshot's ladder + 1 read past it), its legs go at
+    /// <see cref="ShellCutter.CrawlSpeed"/>, and its up turns at each leg's end, nose first into the hole and feet down on the inner face.
+    /// </summary>
+    public const byte LadderCrawl = 0x20;
+
+    public const ushort CrawlPart = 0x7FFF;
+
+    /// <summary>
+    /// Server: a clinging rider starts the crawl through a hole, its three legs (the body's frame, a frame rider's): to the mouth, through,
+    /// onto the inner face (ShellCutter.CrawlPath). Every machine walks it the same from the state (<see cref="NextLeg"/>).
+    /// </summary>
+    public static void StartCrawl(ref MoveState s, Vector3 mouth, Vector3 through, Vector3 landing)
+    {
+        s.RideClimbTo = mouth;
+        s.RideClimbNext = through;
+        s.RideClimbLast = landing;
+        s.RideClimb = LegTicks(Vector3.Distance(s.RideLocal, mouth), ShellCutter.CrawlSpeed);
+        s.RideLadder = (byte)(LadderOn | LadderCrawl | 2);
+        s.RideLadderPart = CrawlPart;
+        s.RideVel = Vector3.Zero;
+        s.RideAir = 0;
+        s.RideFree = 0;
+        s.Velocity = Vector3.Zero;
+        s.MantleTicks = 0;
+    }
+
     /// <summary>How far round a blocked end the climb looks for a spot to stand (m).</summary>
     public const float LadderExitReach = 1.4f;
 
@@ -351,9 +379,23 @@ public static partial class ConstructRide
             return;
         }
         s.RideLadder--;
+        var from = s.RideClimbNext - s.RideLocal;
+        var after = s.RideClimbLast - s.RideClimbNext;
         s.RideClimbTo = s.RideClimbNext;
         s.RideClimbNext = s.RideClimbLast;
         var climb = (s.RideLadder & LadderLegs) == 1;
+        if ((s.RideLadder & LadderCrawl) != 0)
+        {
+            // A crawl (ShellCutter.CrawlPath): at the mouth its up turns to the way it came (nose down the hole); past the far face, to the
+            // way down the hole (feet on the inner face, curled under). Each from the legs' ends alone, the same on every machine.
+            var axis = climb ? (from.LengthSquared() > 1e-6f ? Vector3.Normalize(from) : s.RideUp) : s.RideUp;
+            var off = climb ? after : from; // (at the mouth: the landing's step back along the face; past the far face: the step out onto it)
+            var turn = axis * Vector3.Dot(off, axis) - off;
+            if (turn.LengthSquared() > 1e-6f)
+                s.RideUp = Vector3.Normalize(turn);
+            s.RideClimb = LegTicks(Vector3.Distance(s.RideLocal, s.RideClimbTo), ShellCutter.CrawlSpeed);
+            return;
+        }
         s.RideClimb = LegTicks(Vector3.Distance(s.RideLocal, s.RideClimbTo), climb ? LadderSpeed : LadderStepSpeed);
     }
 

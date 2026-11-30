@@ -130,8 +130,7 @@ public static class ShipRooms
         return null;
     }
 
-    private static string? ElementOf(ConstructPartDef d) =>
-        DesignParts.IsDesign(d) && d.Name.Length > DesignParts.Prefix.Length + 18 ? d.Name[(DesignParts.Prefix.Length + 18)..] : null;
+    private static string? ElementOf(ConstructPartDef d) => DesignParts.ElementIdOf(d); // (an element with holes cut in it is still its element: DesignParts.Cuts.cs)
 
     /// <summary>Each compartment's holes again from its shell parts' settings and wrecks.</summary>
     private static void Holes(Construct c, RoomAir R)
@@ -258,6 +257,21 @@ public static class ShipRooms
             var w = L.Ways[i];
             moved += w.B < 0 ? Out(R, w.A, A, outside, dt) : Pair(R, w.A, w.B, A, dt);
         }
+        // Spider cuts (ShellCutter.cs): a kerf leaking while it is cut, a cut hole once its plug is out; out of the ship, or into the next room.
+        for (var i = 0; i < c.SpiderCutCount; i++)
+        {
+            ref readonly var k = ref c.SpiderCuts![i];
+            if (k.Kerf <= 0 || k.CompIn >= n || k.CompOut >= n || k.CompIn == k.CompOut)
+                continue;
+            if (k.CompIn >= 0 && k.CompOut >= 0)
+                moved += Pair(R, k.CompIn, k.CompOut, k.Kerf, dt);
+            else
+            {
+                var a = Math.Max(k.CompIn, k.CompOut);
+                R.Out[a] += k.Kerf;
+                moved += Out(R, a, k.Kerf, outside, dt);
+            }
+        }
         for (var k = 0; k < n; k++)
             if (Leaks(R, k) is var A and > 0)
                 moved += Out(R, k, A, outside, dt);
@@ -267,7 +281,7 @@ public static class ShipRooms
         R.Filling = 0;
         if (works)
         {
-            Groups(R);
+            Groups(R, c);
             var budget = FillMax * dt;
             for (var k = 0; k < n && budget > 0; k++)
             {
@@ -388,7 +402,7 @@ public static class ShipRooms
     }
 
     /// <summary>The compartments joined by open ways, and each group's open area to outside.</summary>
-    private static void Groups(RoomAir R)
+    private static void Groups(RoomAir R, Construct c)
     {
         var L = R.L;
         for (var k = 0; k < L.Rooms.Length; k++)
@@ -396,11 +410,22 @@ public static class ShipRooms
         for (var i = 0; i < L.Ways.Length; i++)
             if (R.Open[i] > Damper && L.Ways[i].B >= 0)
                 R.Root[Find(R, L.Ways[i].A)] = Find(R, L.Ways[i].B);
+        for (var i = 0; i < c.SpiderCutCount; i++)
+            if (c.SpiderCuts![i] is { Kerf: > Damper, CompIn: >= 0, CompOut: >= 0 } k && k.CompIn < L.Rooms.Length && k.CompOut < L.Rooms.Length)
+                R.Root[Find(R, k.CompIn)] = Find(R, k.CompOut); // (a Spider's cut hole through a room's wall: ShellCutter.cs)
         for (var k = 0; k < L.Rooms.Length; k++)
             R.GroupOut[Find(R, k)] += Leaks(R, k);
         for (var i = 0; i < L.Ways.Length; i++)
             if (L.Ways[i].B < 0)
                 R.GroupOut[Find(R, L.Ways[i].A)] += R.Open[i];
+        for (var i = 0; i < c.SpiderCutCount; i++)
+        {
+            ref readonly var k = ref c.SpiderCuts![i];
+            if (k.Kerf <= Damper || k.CompIn >= L.Rooms.Length || k.CompOut >= L.Rooms.Length || k.CompIn == k.CompOut)
+                continue;
+            if (k.CompIn < 0 || k.CompOut < 0)
+                R.GroupOut[Find(R, Math.Max(k.CompIn, k.CompOut))] += k.Kerf;
+        }
     }
 
     /// <summary>The air volume of compartment <paramref name="k"/>'s group (the compartments open to it: <see cref="Groups"/> first).</summary>
@@ -471,7 +496,7 @@ public static class ShipRooms
             // The side to pump: out of the ship, the compartment down (a small one only); between rooms, the thinner side up.
             int comp;
             float to;
-            Groups(R);
+            Groups(R, c);
             if (w.B < 0)
             {
                 if (GroupVolume(R, w.A) > PumpDownMax && ra > rb)

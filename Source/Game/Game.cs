@@ -391,7 +391,7 @@ public sealed partial class Game : IDisposable
         RideLookRead();
         SeatFrameRead();
         var def = Active.Def;
-        var speed = LocalMoveSpeed(def);
+        var speed = SpiderCutHolds ? 0.01f : LocalMoveSpeed(def); // (a Spider's cutter held: it stands still, GameSpiderCutter.cs)
         var ride = RideInput(); // contraption space: the look in the construct's frame (GameSandboxRide.cs)
         return ZombieInput(Local, new InputCmd // downed in Zombies: a slow crawl (ZombieBots.cs)
         {
@@ -559,6 +559,8 @@ public sealed partial class Game : IDisposable
         }
         if (HarpoonTrigger(held))
             return; // a line is out: the trigger reels it in (GameSandboxHarpoon.cs)
+        if (SpiderCutTrigger(held))
+            return; // a Spider's cutter, its hands empty: the trigger cuts (GameSpiderCutter.cs)
         if (StreakTrigger(now, held, pressed))
             return; // targeting a streak: fire calls it in
         if (CartHoldsFire(pressed))

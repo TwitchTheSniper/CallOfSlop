@@ -99,18 +99,28 @@ public sealed class ShellFrame
     /// <summary>The tool a module forces while the shell is worn (a drill arm's first: the Mining Shell keeps its drill whatever its other arm is; else the first slot's that names one), or null: any tool.</summary>
     public ConstructTool? ForcedTool => ToolModule?.Tool;
 
-    /// <summary>Whether a shell fitted so may hold <paramref name="tool"/>: any tool when no module names one, else only the tools its modules are.</summary>
+    /// <summary>
+    /// Whether a shell fitted so may hold <paramref name="tool"/>: any tool when no module names one, else only the tools its modules
+    /// are. A Hand beside tool arms keeps every tool, the arms' own included (Karl, 2026-11-30: a Cutter Arm locked its shell to the
+    /// Remover); a drill arm still forces its drill whatever the other arm is (the Mining Shell; the user, 2026-11-17).
+    /// </summary>
     public bool Allows(ConstructTool tool)
     {
-        var any = false;
+        bool any = false, hand = false, drill = false;
         foreach (var m in Modules)
-            if (m?.Tool is { } t)
+        {
+            if (m == null)
+                continue;
+            hand |= m.Kind == ShellModuleKind.Hand;
+            if (m.Tool is { } t)
             {
                 if (t == tool)
                     return true;
                 any = true;
+                drill |= m.Kind == ShellModuleKind.Drill;
             }
-        return !any;
+        }
+        return !any || (hand && !drill);
     }
 
     /// <summary>The module that is the tool <paramref name="tool"/> (a tool arm, the drill arm), or null.</summary>
