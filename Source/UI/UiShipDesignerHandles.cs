@@ -16,12 +16,13 @@ public sealed partial class Ui
     private List<DesignHandles.Handle> _rh = [];
     private object? _rhDoc; // the scene the handles were laid from
     private int _rhRoom, _rhHover = -1;
+    private double[]? _rhExt; // an extension's handle: the extension as grabbed (depth, width, t)
     private readonly List<DesignGeo> _rhGeos = [];
 
     // Across, along, up: the move arrows' colours (GizmoObjs).
     private static readonly uint[] HandleCols = [0xff3653, 0x2c8fff, 0x8adb00];
 
-    private bool HandlesOn => _sdMode == "interior" && _selKind == "room" && _mounting == null && _mergeFrom == 0 && _placingRiser == null
+    private bool HandlesOn => _sdMode == "interior" && _selKind == "room" && _mergeFrom == 0 && _placingRiser == null
                               && _linking == null && _sd != null;
 
     /// <summary>The handles of the picked room, laid again only when the scene or the pick changes.</summary>
@@ -89,7 +90,11 @@ public sealed partial class Ui
         }
     }
 
-    private static string HandleTip(string kind) => kind switch
+    private static string HandleTip(string kind) => DesignHandles.ExtOf(kind) is { } e ? e.Part switch
+    {
+        "out" => "Drag to size this extension: further out, or in.",
+        _ => "Drag to move this end of the extension along the wall: it grows or shrinks that way.",
+    } : kind switch
     {
         "x0" or "x1" => "Drag to move this wall: the room grows or shrinks across the ship.",
         "z0" or "z1" => "Drag to move this wall: the room grows or shrinks along the ship.",
@@ -113,6 +118,7 @@ public sealed partial class Ui
             What = "handle", Id = _selId, Kind = h.Kind, At = at, Dir = dir, T0 = AxisParam(at, dir, o, d) ?? 0, Last = double.NaN,
             Rx0 = D(room, "x0"), Rx1 = D(room, "x1"), Rz0 = D(room, "z0"), Rz1 = D(room, "z1"), H0 = D(room, "height"), X0 = mouse.X, Y0 = mouse.Y,
         };
+        _rhExt = h.Ext;
         _dragFirst = true;
     }
 
@@ -126,11 +132,21 @@ public sealed partial class Ui
         if (s == d.Last)
             return;
         d.Last = s;
-        DragCmd(new JsonObject
+        var cmd = new JsonObject
         {
             ["op"] = "dragRoom", ["light"] = true, ["id"] = d.Id, ["handle"] = d.Kind, ["d"] = s,
             ["x0"] = d.Rx0, ["x1"] = d.Rx1, ["z0"] = d.Rz0, ["z1"] = d.Rz1, ["height"] = d.H0,
-        });
+        };
+        if (DesignHandles.ExtOf(d.Kind) is { } eh && _rhExt is [var ed, var ew, var et])
+        {
+            cmd["ed"] = ed;
+            cmd["ew"] = ew;
+            cmd["et"] = et;
+            DragCmd(cmd);
+            _sdTip = eh.Part == "out" ? $"{Fmt(Math.Max(DesignHandles.ExtMinDepth, ed + s))} m out" : $"{Fmt(Math.Max(DesignHandles.ExtMinWidth, ew + s))} m wide";
+            return;
+        }
+        DragCmd(cmd);
         _sdTip = d.Kind switch
         {
             "top" => $"{Fmt(Math.Max(DesignHandles.MinHeight, d.H0 + s))} m high",

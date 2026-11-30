@@ -25,6 +25,7 @@ Once your saves are there, every future update keeps them automatically. You onl
 | `shipdesign.json` | The design open in the Ship Designer (newer builds) |
 | `shipdesign.unread.json` | A saved design this build could not read, kept aside (newer builds) |
 | The `ShipDesigns` folder | Ship designs you kept from the Ship Designer, which Creative can spawn (newer builds) |
+| The `Slices` folder | How each works slices your designs, set at its Planner Console (newer builds) |
 | The `Worlds` folder | Your saved Sandbox worlds, one folder a world (newer builds) |
 
 (`progress.txt`, an older build's level, XP and prestige, is no longer read: levelling, prestige and the prestige hats were removed. It can stay or go.)
@@ -61,6 +62,7 @@ Use this if the automatic copy didn't find your old build, for example because i
    - the `AudioMixes` folder
    - the `Worlds` folder (if you have it)
    - the `ShipDesigns` folder (if you have it)
+   - the `Slices` folder (if you have it)
    - the `ConstructBlueprints` folder (with its subfolders: `.versions` holds older versions your blueprints' uses may name)
 4. Paste them into `%APPDATA%\CallOfSlop`. Create the folder if it isn't there. If Windows asks, replace the files that are already there.
 5. Start the new build and check your loadouts in the main menu.
@@ -282,3 +284,7 @@ The stations' haulers and their escorts are no longer saved as ships in a world:
 ### Ships fly with weight and inertia (2026-11-29)
 
 Ship Designer ships now handle like heavy ships: RCS nozzles are far weaker (they turn the ship and nudge it, they no longer hold it up), spin and drag fade only in air, and the speed limit rises as the air thins. A ship hovers on **Lift drive** pieces on its belly and brakes on **Retro drive** pieces at its bow. A design you made before this build, or one parked in a saved world, has neither: open it in the Ship Designer and add lift drives under it (a pair either side of its middle) and retro drives forward, or it can't take off or hover under gravity.
+
+### Turret trunks turn with the guns (2026-11-30)
+
+A **Turret Ring** is now an open ring: put a **Turret Floor** on its top (the guns' Motor Hinge goes on the floor) and hang **Turret Trunk** segments under the floor, down the ring's middle. The trunk, and the Autoloaders and ready magazines bolted to its sides, now turn with the guns. The ring's Ammo in is where it was, under the middle. The old ring's trunk is gone: in a world saved before this version, an Autoloader or Ammo Container bolted to a Turret Ring's trunk stays where it stood and still serves the guns, but it doesn't turn and it is held by the ring's new side sockets. Rebuild such a turret with a floor and trunk segments. A saved blueprint that bolts works to a ring's `trunk+x`, `trunk-x`, `trunk+z` or `trunk-z` no longer builds (`callofslop.log` says why). The Zero Day's six turrets are rebuilt this way when a new one is made; a Zero Day already in a world keeps its old turrets.

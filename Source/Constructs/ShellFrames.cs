@@ -51,6 +51,8 @@ public sealed class ShellFrame
     public float Scale = 1, Speed = 1, Damage = 1;
     public float Lift = 1; // "lift": the share of the survival physics gun's limit its wearer lifts (the Half Shell's 0.5; docs/sandbox/design/half-shell.md)
     public bool Sit = true; // "sit": false, seats refuse its wearer (the Half Shell: it would sit below a seat's controls; the Construction Shell: too big)
+    public float Jump = 1; // "jump": times a person's jump speed (the Service Shell's spring legs hop about twice its height; docs/sandbox/design/service-hatches.md)
+    public float Climb = World.MantleReach; // "climb": the highest ledge it climbs over, metres above its feet (a person's 1.7 if not said)
 
     /// <summary>
     /// How much further than a person its attach tool and physics gun reach: its size when larger than a person, else 1 (the
@@ -164,8 +166,15 @@ public static class ShellFrames
     public static string FilePath => Path.Combine(AppFolders.Data, "Constructs", "Shells.json");
 
     private static ShellFrame[]? _frames;
-    private static readonly float[] Scales = MakeScales();
+    private static readonly float[] Scales = MakeScales(), Jumps = MakeScales(), Climbs = MakeClimbs();
     public static string Problem = "";
+
+    private static float[] MakeClimbs()
+    {
+        var a = new float[256];
+        Array.Fill(a, World.MantleReach);
+        return a;
+    }
 
     private static float[] MakeScales()
     {
@@ -191,6 +200,24 @@ public static class ShellFrames
             return 1f;
         _ = All;
         return Scales[frame];
+    }
+
+    /// <summary>A frame's jump, times a person's jump speed (1: a person). No allocation: read by the movers every jump.</summary>
+    public static float JumpOf(byte frame)
+    {
+        if (frame == 0)
+            return 1f;
+        _ = All;
+        return Jumps[frame];
+    }
+
+    /// <summary>The highest ledge a frame climbs over, metres above its feet (a person's <see cref="World.MantleReach"/> for 0).</summary>
+    public static float ClimbOf(byte frame)
+    {
+        if (frame == 0)
+            return World.MantleReach;
+        _ = All;
+        return Climbs[frame];
     }
 
     /// <summary>A player's size now: a shell's frame while they wear one, else 1.</summary>
@@ -221,8 +248,10 @@ public static class ShellFrames
         {
             var frames = Parse(File.ReadAllText(path));
             Array.Fill(Scales, 1f);
+            Array.Fill(Jumps, 1f);
+            Array.Fill(Climbs, World.MantleReach);
             for (var i = 0; i < frames.Length; i++)
-                Scales[i] = frames[i].Scale;
+                (Scales[i], Jumps[i], Climbs[i]) = (frames[i].Scale, frames[i].Jump, frames[i].Climb);
             Problem = "";
             return frames;
         }
@@ -327,12 +356,16 @@ public static class ShellFrames
             {
                 Name = f.GetProperty("name").GetString() ?? "",
                 Part = f.GetProperty("part").GetString() ?? "",
-                Scale = Num(f, "scale", 0.5f, 3f), // (3: the Construction Shell is 2.8, docs/sandbox/design/construction-shell.md)
+                Scale = Num(f, "scale", 0.1f, 3f), // (3: the Construction Shell is 2.8, docs/sandbox/design/construction-shell.md; 0.1: the Service Shell, service-hatches.md)
                 Speed = Num(f, "speed", 0.2f, 2f),
                 Damage = Num(f, "damage", 0.1f, 5f),
             };
             if (f.TryGetProperty("lift", out _))
                 fr.Lift = Num(f, "lift", 0.1f, 10f); // (the Construction Shell's 5)
+            if (f.TryGetProperty("jump", out _))
+                fr.Jump = Num(f, "jump", 0.1f, 2f);
+            if (f.TryGetProperty("climb", out _))
+                fr.Climb = Num(f, "climb", 0.05f, World.MantleReach * 3f);
             if (f.TryGetProperty("sit", out var sit))
                 fr.Sit = sit.GetBoolean();
             if (f.TryGetProperty("jobs", out var jobs))
@@ -394,7 +427,7 @@ public static class ShellFrames
         }
         if (list.Count == 0 || list.Count > 255)
             throw new FormatException("\"frames\": 1 to 255");
-        if (list[0].Scale != 1 || list[0].Speed != 1 || list[0].Damage != 1 || list[0].Lift != 1 || !list[0].Sit || list[0].Part != "Robot Shell")
+        if (list[0].Scale != 1 || list[0].Speed != 1 || list[0].Damage != 1 || list[0].Lift != 1 || list[0].Jump != 1 || list[0].Climb != World.MantleReach || !list[0].Sit || list[0].Part != "Robot Shell")
             throw new FormatException("frame 0 is the Robot Shell, at scale, speed and damage 1 (every older shell is it)");
         _modules = [.. order];
         return [.. list];

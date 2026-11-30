@@ -187,7 +187,7 @@ public sealed partial class Game
         ShellStandForSave(); // (a worn shell is no construct: one stands where its wearer is for the capture, GameRobotShell.cs)
         try
         {
-            Constructs.CaptureInto(s, keep);
+            Constructs.CaptureInto(s, _svPockets.Count == 0 ? keep : c => !ServicePocketBody(c) && (keep?.Invoke(c) ?? true)); // (a service level's bodies are never saved: GameService.cs)
         }
         finally
         {

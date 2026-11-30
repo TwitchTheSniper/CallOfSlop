@@ -961,7 +961,7 @@ public static partial class ConstructPress
         var mid = (piece.BoundsMin + piece.BoundsMax) * 0.5f;
         var half = Vector3.Max((piece.BoundsMax - piece.BoundsMin) * 0.5f - new Vector3(0.02f), new Vector3(0.01f));
         var obb = new Obb(from + Vector3.Transform(mid, turn), half, turn);
-        if (query.OverlapBox(obb, QueryFilter.All))
+        if (query.OverlapBox(obb, QueryFilter.Placing(query)))
             return false;
         var near = world.Near(obb.Center, half.Length() + 0.5f, _near2);
         for (var k = 0; k < near.Count; k++)

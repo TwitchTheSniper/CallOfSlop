@@ -185,7 +185,7 @@ public sealed class ShipDesign
         d.Risers.RemoveAll(k => k.From < 0 || k.To < 0 || k.From >= d.Decks.Count || k.To >= d.Decks.Count || k.From == k.To);
         d.Rooms.RemoveAll(r => r.Deck < 0 || r.Deck >= d.Decks.Count);
         if (o["windows"] is JsonArray old && old.Count > 0)
-            Console.WriteLine($"ship designer: {old.Count} room-wall hull window(s) dropped from the design (windows are Hull window pieces now: place them again in the Hull or Plan view)");
+            Console.WriteLine($"ship designer: {old.Count} room-wall hull window(s) dropped from the design (windows are Hull window pieces now: place them again in the Hull tab or the Interior tab)");
         foreach (var j in o["wrapWindows"]?.AsArray() ?? [])
             if (j is JsonObject wo && d.WrapWindows.Count < MaxWrapWindows && (int?)wo["hull"] is int hi && hi >= 0 && hi < d.Hulls.Count)
             {
@@ -575,6 +575,45 @@ public sealed class RoomExt
     public static string[] ShapesFor(string side) => side == "up" ? ["Vault", "Gable", "Hex"] : ["Box", "Bay", "Hex", "Round"];
     public string Side = "z0", Shape = "Box";
     public double Depth = 1.5, Width = 2, T = 0.5;
+
+    /// <summary>The floor it adds to its room (Karl, 2026-11-30: an extension adds area), m2: a wall one's outline at its width on the
+    /// room's wall; nought for an up one, which only raises the ceiling.</summary>
+    public double FloorArea(Room r)
+    {
+        if (Side == "up")
+            return 0;
+        var len = Side is "x0" or "x1" ? r.Z1 - r.Z0 : r.X1 - r.X0;
+        var ol = Outline(Math.Min(Width, Math.Max(0, len)));
+        var a = 0.0;
+        for (var i = 0; i < ol.Count; i++)
+        {
+            var (p, q) = (ol[i], ol[(i + 1) % ol.Count]); // (the last edge is its base, along the room's wall)
+            a += p.A * q.B - q.A * p.B;
+        }
+        return Math.Abs(a) / 2;
+    }
+
+    /// <summary>Whether a plan point (a across the wall from the extension's middle, o out of the wall) is on its floor.</summary>
+    public bool OnFloor(double width, double a, double o)
+    {
+        var ol = Outline(width);
+        if (Side == "up" || o <= 0 || ol.Count < 3)
+            return false;
+        // Convex: on the inside of every edge, the base's (o > 0) included.
+        double ca = 0, co = 0;
+        foreach (var (pa, pb) in ol)
+            (ca, co) = (ca + pa / ol.Count, co + pb / ol.Count);
+        for (var i = 0; i + 1 < ol.Count; i++)
+        {
+            var (p, q) = (ol[i], ol[i + 1]);
+            double ea = q.A - p.A, eo = q.B - p.B;
+            var sc = ea * (co - p.B) - eo * (ca - p.A);
+            var sp = ea * (o - p.B) - eo * (a - p.A);
+            if (sc * sp < -1e-9)
+                return false;
+        }
+        return true;
+    }
 
     /// <summary>Its outline: (across, out) for a wall, from one end of its base round to the other; the base is the room's wall
     /// (or, up, its ceiling) and is not listed. Convex, so a fan from its middle fills it.</summary>

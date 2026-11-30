@@ -40,7 +40,7 @@ public static class WindowEntry
         if (zm.Inside(feet))
             return false; // inside: windows stay shut that way
         var f = World.FlatForward(yaw);
-        var maxReach = s.MovePerk == PerkId.Parkour ? Perks.ParkourReach : World.MantleReach;
+        var maxReach = s.MovePerk == PerkId.Parkour ? Perks.ParkourReach : ShellFrames.ClimbOf(s.Frame);
         for (var i = 0; i < zm.Windows.Count; i++)
         {
             if (Boards[i] != 0 || !Allowed(zm, i, feet, f, maxReach, out var spot))

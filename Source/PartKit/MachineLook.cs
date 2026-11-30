@@ -156,7 +156,7 @@ public static class MachineLook
         Bar(0.34, 0.5, 0.32);
     }
 
-    /// <summary>A strip of hazard paint (one box: the finish draws the stripes).</summary>
+    /// <summary>A strip of hazard paint (one box in the hazard paint finish, a yellow speckle: it draws no stripes, so modelled stripes are boxes, WeaponLook.HazardStripes).</summary>
     public static void Hazard(Part p, double[] mn, double[] mx) => p.Add(D(mn, mx, Accent, "hazard paint"));
 
     /// <summary>

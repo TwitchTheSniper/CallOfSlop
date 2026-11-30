@@ -37,9 +37,13 @@ public static partial class DesignParts
                 void Slice(DesignMesh m, Vector3 t, int clad = 0)
                 {
                     var tags = clad > 0 ? CladTags(m, axis, hi * 131 + copy * 31 + clad) : null;
+                    // A cladding plate goes whole to the band its middle is in (a run's plates cross rings: half a plate on a band that
+                    // breaks off would leave both halves open at the ring).
+                    var pz = clad > 0 ? PlateZ(m) : null;
                     for (var tr = 0; tr < m.Tris; tr++)
                     {
-                        var z = (m.P[tr * 9 + 2] + m.P[tr * 9 + 5] + m.P[tr * 9 + 8]) / 3;
+                        var pk = pz is null ? -1 : m.PlateOf(tr);
+                        var z = pk >= 0 ? pz![pk] : (m.P[tr * 9 + 2] + m.P[tr * 9 + 5] + m.P[tr * 9 + 8]) / 3;
                         var b = Array.BinarySearch(zs, z);
                         b = b >= 0 ? b : ~b - 1;
                         els[first + Math.Clamp(b, 0, rings.Count - 2)].Mesh!.AddTri(m, tr, t, axis, clad: tags?[tr] ?? 0);
@@ -64,9 +68,11 @@ public static partial class DesignParts
 
     /// <summary>
     /// Each cladding triangle's plate tag (<see cref="CladTag"/>): its plate (DesignMesh.Plates: a plate's top, skirts, scuffs and box) faces the
-    /// side its area-weighted normal (turned out from the hull's <paramref name="axis"/>) faces most, and is stripped at a step of its own,
-    /// a hash of its number and <paramref name="seed"/>, so a side under heat loses its plates one by one, scattered (ReentryHeat.cs).
-    /// A plate cut across two bands is the same plate in both. Triangles laid before any plate (none should be) take their own side.
+    /// side its area-weighted normal (turned out from the hull's <paramref name="axis"/>) faces most, and is stripped at a step of its own.
+    /// The step follows exposure (Neon, trial 20, Karl 2026-11-30: a hashed order left a side leopard-spotted): on the sides, the plates
+    /// nearest the bow go first; on the ends, the middle (where the flow stops on it) first; each moved up to 2 steps either way by a hash of
+    /// its number and <paramref name="seed"/>, so the front burns back ragged, not in a straight line. Fixed arithmetic: every peer strips the
+    /// same plates. A plate cut across two bands is the same plate in both. Triangles laid before any plate (none should be) take their own side.
     /// </summary>
     private static byte[] CladTags(DesignMesh m, Vector3 axis, int seed)
     {
@@ -74,7 +80,10 @@ public static partial class DesignParts
         var starts = m.Plates;
         var count = starts?.Count ?? 0;
         var sum = new Vector3[count + 1]; // (the last: triangles before the first plate)
+        var at = new Vector3[count + 1]; // (area-weighted centres)
+        var area = new float[count + 1];
         var of = new int[m.Tris];
+        float z0 = float.MaxValue, z1 = float.MinValue, r1 = 1e-3f;
         for (var tr = 0; tr < m.Tris; tr++)
         {
             var i = tr * 9;
@@ -88,18 +97,50 @@ public static partial class DesignParts
             var k = m.PlateOf(tr);
             of[tr] = k < 0 ? count : k;
             sum[of[tr]] += n;
+            var w = n.Length();
+            at[of[tr]] += mid * w;
+            area[of[tr]] += w;
+            z0 = Math.Min(z0, mid.Z);
+            z1 = Math.Max(z1, mid.Z);
+            r1 = Math.Max(r1, new Vector2(mid.X - axis.X, mid.Y - axis.Y).Length());
         }
-        for (var tr = 0; tr < m.Tris; tr++)
+        var zl = Math.Max(1e-3f, z1 - z0);
+        var steps = new int[count + 1];
+        for (var k = 0; k <= count; k++)
         {
-            var k = of[tr];
-            var h = unchecked((uint)k * 2654435761u ^ (uint)seed * 40503u); // (fixed, not HashCode: every peer strips the same plates)
+            var h = unchecked((uint)k * 2654435761u ^ (uint)seed * 40503u);
             h ^= h >> 15;
             h *= 2246822519u;
             h ^= h >> 13;
-            var step = (int)(h % CladSteps);
-            tags[tr] = CladTag(FaceOf(sum[k]), step);
+            var c = area[k] > 0 ? at[k] / area[k] : new Vector3(axis.X, axis.Y, z0);
+            var face = FaceOf(sum[k]);
+            var exposure = face >= 4
+                ? new Vector2(c.X - axis.X, c.Y - axis.Y).Length() / r1 // (an end: its middle first)
+                : (c.Z - z0) / zl; // (a side: the bow first)
+            var jitter = (int)(h % 5) - 2;
+            steps[k] = Math.Clamp((int)MathF.Round(Math.Clamp(exposure, 0, 1) * (CladSteps - 1)) + jitter, 0, CladSteps - 1);
         }
+        for (var tr = 0; tr < m.Tris; tr++)
+            tags[tr] = CladTag(FaceOf(sum[of[tr]]), steps[of[tr]]);
         return tags;
+    }
+
+    /// <summary>Each plate's middle along z (the mean of its triangles' middles).</summary>
+    private static double[]? PlateZ(DesignMesh m)
+    {
+        if (m.Plates is not { Count: > 0 } ps)
+            return null;
+        var sum = new double[ps.Count];
+        var n = new int[ps.Count];
+        for (var tr = 0; tr < m.Tris; tr++)
+            if (m.PlateOf(tr) is var k and >= 0)
+            {
+                sum[k] += (m.P[tr * 9 + 2] + m.P[tr * 9 + 5] + m.P[tr * 9 + 8]) / 3;
+                n[k]++;
+            }
+        for (var k = 0; k < sum.Length; k++)
+            sum[k] = n[k] > 0 ? sum[k] / n[k] : 0;
+        return sum;
     }
 
     /// <summary>Joins: one element a side (a mirrored one's twin is its own), welded to the bands it meets.</summary>

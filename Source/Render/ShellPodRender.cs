@@ -82,6 +82,14 @@ public static class ShellPodRender
             extend = lift = Math.Clamp((ConstructShellPod.NearRise - best) / (ConstructShellPod.NearRise * 0.5f), 0, 1);
         }
         ConstructShellPod.StandFeet(c, part, frame, out var fwd, out var length);
+        var scale = pd.Scale; // (a Micro pod: a Tiny pod's drawing at its scale, so every size below is the Tiny pod's)
+        if (scale != 1)
+        {
+            m = Matrix4x4.CreateScale(scale) * m;
+            pd = pd.Drawn;
+            length /= scale;
+            surface = surface >= 0 ? surface / scale : surface;
+        }
         var bot = pd.Top - pd.Depth;
         var inner = pd.Half - 0.1f;
         // A flush pod's lid is two flaps inside its rim, their tops at its solid's top (walked on): they swing down against the
@@ -147,7 +155,7 @@ public static class ShellPodRender
                 surface: Surfaces.Code(Surfaces.Id("tread plate"), 0f)); // (dark tread plate: the pocket reads deep)
         if (!shell || ConstructParts.Find(ShellFrames.Of(frame).Part) is not { } sd)
             return;
-        DrawShell(gfx, world.PodJobs[k], sd, ShellFrames.Of(frame), c, part, m, rot, pos, plat, fold, slide, fwd);
+        DrawShell(gfx, world.PodJobs[k], sd, ShellFrames.Of(frame), c, part, m, rot, pos, plat * scale, fold, slide, fwd);
     }
 
     /// <summary>The shell between its standing pose (in the frame, or where it stood) and its folded pose on the platform.</summary>

@@ -218,6 +218,7 @@ public sealed partial class Game
             _crowdRound = (_crowdRound + 1) & 0xFFFF;
         }
         _sbCrowdReady = false;
+        ResetSandboxWilds(); // (GameSandboxWilds.cs)
     }
 
     // ---- The spot -----------------------------------------------------------------------------------------------------
@@ -488,6 +489,8 @@ public sealed partial class Game
         SandboxSpawners(now);
         AllocProfile.Mark("spawns: queued jobs");
         SandboxRunJobs(now);
+        AllocProfile.Mark("spawns: wild zombies");
+        SandboxWildsTick(now); // the map's own zombies round each person (GameSandboxWilds.cs)
         AllocProfile.Mark("spawns: spawned bots gone");
         // Spawned bots never respawn: a while after they die, they go.
         var removed = false;
@@ -962,17 +965,17 @@ public sealed partial class Game
                 continue;
             var before = z.Sim.Position;
             Constructs.BlockPlayer(ref z.Sim, World.PlayerHeight, server: false, frame: false);
-            var push = z.Sim.Position - before;
-            push.Y = 0;
+            HordeFrame.At = z.Sim.Position; // (a planet's local up: HordeFrame.cs)
+            var push = HordeFrame.Level(z.Sim.Position - before);
             if (push.LengthSquared() < 1e-6f || now < z.NextSwing)
                 continue;
             // The part it was pushed off: just the other way.
             var dir = -Vector3.Normalize(push);
-            var chest = z.Sim.Position + new Vector3(0, 1.1f, 0);
+            var chest = HordeFrame.Above(z.Sim.Position, 1.1f);
             if (!Constructs.Raycast(chest, dir, World.PlayerRadius + 0.7f, out var hit))
                 continue;
             z.NextSwing = now + ZRules.ZombieWindup + 0.6;
-            z.Yaw = MathF.Atan2(dir.X, -dir.Z);
+            z.Yaw = HordeFrame.Yaw(dir);
             SandboxShotDamage(hit, ZombieDoorDamage);
             SandboxZombieSwipes++;
         }

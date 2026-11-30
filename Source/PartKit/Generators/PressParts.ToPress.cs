@@ -88,6 +88,16 @@ public sealed partial class PressParts
         ("housing", "exchanger", "Coolant Exchanger L", "coolant exchanger", "hollow 230x220x115 steel", ["hollow"]),
         ("housing", "capacitor", "Capacitor Bank S", "capacitor bank", "solid 80x110x70 steel", ["solid"]),
         ("actuator", "turretring", "Turret Ring S", "turret ring", "solid 100x100x95 steel", ["solid"]),
+        // (weapon assemblies phase 3: a turret's turning floor, and its trunk's flat box section a segment deep)
+        ("bracket", "turretfloor", "Turret Floor S", "turret floor", "solid 80x30x80 steel", ["solid"]),
+        ("housing", "turrettrunk", "Turret Trunk S", "turret trunk", "hollow 30x30x50 steel", ["hollow"]),
+        // (weapon looks, 2026-11-30: a turret's elevation hinge, its catalogue sizes only: a stretched copy would keep its like's pivot and torque)
+        ("actuator", "guntrunnion", "Gun Trunnion S", "gun trunnion", "solid 65x60x40 steel", ["solid"]),
+        ("housing", "gunhouse", "Gunhouse S", "gunhouse", "hollow 80x90x140 steel", ["hollow"]),
+        // (weapon assemblies phase 4: a missile battery's armoured box, its cell door and a vertical launcher's well, each a catalogue size)
+        ("housing", "missilebox", "Missile Box Shell", "missile box shell", "hollow 50x105x140 steel", ["hollow"]),
+        ("plate", "missiledoor", "Missile Cell Door", "missile cell door", "plate 30x10x35 steel", null),
+        ("housing", "missilewell", "Missile Cell Well", "missile cell well", "hollow 280x400x280 steel", ["hollow"]),
         // Engine trains (Sean, 2026-11-24, "Ship engines with interior parts"): the minimum viable engine's three pieces, each a pressed housing
         // at any length and diameter (EngineTrainPattern: what it serves scales with the blank, so these are not presets-only).
         ("housing", "reactionchamber", "Reaction Chamber XS", "reaction chamber", "hollow 70x70x110 steel", ["hollow"]),
@@ -269,13 +279,32 @@ public sealed partial class PressParts
         ("Capacitor Bank L", "housing", "capacitor", "solid 200x230x150 steel"),
         ("Turret Ring M", "actuator", "turretring", "solid 160x160x140 steel"),
         ("Turret Ring L", "actuator", "turretring", "solid 240x240x200 steel"),
+        ("Turret Floor M", "bracket", "turretfloor", "solid 130x40x130 steel"),
+        ("Turret Floor L", "bracket", "turretfloor", "solid 195x50x195 steel"),
+        ("Turret Trunk M", "housing", "turrettrunk", "hollow 40x45x80 steel"),
+        ("Turret Trunk L", "housing", "turrettrunk", "hollow 60x60x120 steel"),
+        ("Gun Trunnion M", "actuator", "guntrunnion", "solid 100x60x40 steel"),
+        ("Gunhouse M", "housing", "gunhouse", "hollow 115x95x160 steel"),
     ];
 
     /// <summary>A die's new kinds as patterns, to append to its list (a kit, numbers and a like body as the die's own patterns take).</summary>
     private static IEnumerable<object?> More(string die, PyDict? bay2 = null, List<object?>? scale = null, string? along = null) =>
-        MorePatterns.Where(m => m.Die == die).Select(m => EngineTrainScale(m.Id) is { } train ? (object?)EngineTrainPattern(m, train)
+        MorePatterns.Where(m => m.Die == die).Select(m => PresetsOnlyIds.Contains(m.Id) ? PresetsOnly(MoreOne(m, bay2, scale, along)) : MoreOne(m, bay2, scale, along));
+
+    /// <summary>The new kinds a stretched copy can't stand for: their presets' blanks only (a joint's pivot and torque come with its like).</summary>
+    private static readonly HashSet<string> PresetsOnlyIds = ["guntrunnion", "gunhouse"];
+
+    private static object? PresetsOnly(object? pattern)
+    {
+        if (pattern is PyDict d)
+            d["presetsOnly"] = true;
+        return pattern;
+    }
+
+    private static object? MoreOne((string Die, string Id, string Like, string Label, string Blank, string[]? Only) m, PyDict? bay2, List<object?>? scale, string? along) =>
+        EngineTrainScale(m.Id) is { } train ? (object?)EngineTrainPattern(m, train)
             : Pattern(m.Id, m.Like, m.Label, m.Blank, blanks: m.Only, bay2: OwnKits.TryGetValue(m.Id, out var own) ? Kit(own.What, true, own.Base, own.Rate, own.By, own.Max) : bay2, scale: scale,
-                along: m.Like.StartsWith("Leg Pod ", StringComparison.Ordinal) ? "" : m.Id == "servo" ? "z" : along, auto: false)); // (a Servo Motor's length is its shaft's, along z)
+                along: m.Like.StartsWith("Leg Pod ", StringComparison.Ordinal) ? "" : m.Id == "servo" ? "z" : along, auto: false); // (a Servo Motor's length is its shaft's, along z)
 
     /// <summary>
     /// An engine train piece's numbers by its blank (Sean, 2026-11-24: any length and diameter; what it serves goes with length times

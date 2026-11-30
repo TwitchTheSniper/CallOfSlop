@@ -821,6 +821,7 @@ public sealed partial class Construct
         ConstructWorks.Build(this); // (ship works: each head's cap, which the thrusters take: ConstructWorks.cs)
         MachineBlocks.Build(this); // (block machines: each Core's cells, bed rectangle and welded faces: MachineBlocks.cs)
         ModuleSockets.Build(this); // (module sockets: which plug is on which plate, the plug flood, each socket's room)
+        ConstructHoists.Handoffs(this); // (hand-off hoists into a socket's Chute A: after the sockets, as RebuildFull does)
         BuildThrusters();
         ConstructFluid.Build(this);
         ConstructLift.Build(this);

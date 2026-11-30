@@ -969,3 +969,24 @@ public static partial class ConstructStation
     private static ushort Q(float v) => (ushort)Math.Clamp((int)MathF.Round(v * 32767f) + 32768, 0, 65535);
     private static float UnQ(ushort v) => (v - 32768) / 32767f;
 }
+
+public static partial class ConstructStation
+{
+    /// <summary>A check's look at the unfitted steps (--station-check --steps): each one's rank against the gate, whether its parent is on, and whether it would cover a lower step.</summary>
+    internal static IEnumerable<string> StepsLook(StationJob j, int max)
+    {
+        if (j.Bp is not { } bp)
+            yield break;
+        yield return $"open rank {j.OpenRank}, gate rank {j.GateRank}, stall {j.GateStall}";
+        var n = 0;
+        var order = j.RankOrder.Length == j.PartOf.Length ? j.RankOrder : Enumerable.Range(0, j.PartOf.Length).ToArray();
+        foreach (var k in order)
+        {
+            if (j.PartOf[k] != -1 || n++ >= max)
+                continue;
+            var on = bp.Steps[k].On;
+            yield return $"step {k} {bp.Steps[k].Part}: rank {(k < j.StepRank.Length ? j.StepRank[k] : -1)}, ready {Ready(j, k)}, external {ConstructStationTree.External(j, k)}, gated {Gated(j, k)}, covers {Covers(j, k)}, on {on} "
+                + (on >= 0 && on < j.PartOf.Length ? $"({bp.Steps[on].Part}, {(j.PartOf[on] >= 0 ? "fitted" : "not fitted")})" : "");
+        }
+    }
+}

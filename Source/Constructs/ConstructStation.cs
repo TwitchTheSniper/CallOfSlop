@@ -1874,6 +1874,30 @@ public static partial class ConstructStation
     public static bool PadEarly(ConstructWorld world, Construct c, int pad, ConstructPartDef d) =>
         EarlyFor(world, c, pad, d) && !EarlyRoom(world, c, pad, d); // (the pads queue pieces ahead while they have room: Sean, 2026-11-27)
 
+    /// <summary>
+    /// Is pad <paramref name="pad"/> a station's pick pad whose stations' builds (every one it serves, building) never fit kind
+    /// <paramref name="d"/>? Such a piece on it is out of every line's way: nothing takes it from there. A pad of no station, or of a
+    /// station with no build, is any rack. Allocates nothing.
+    /// </summary>
+    public static bool PadStranger(Construct c, int pad, ConstructPartDef d)
+    {
+        pad = ConstructPads.Owner(c, pad);
+        if (pad >= c.PartCount || !c.DefOf(pad).IsLayDownPad)
+            return false;
+        Note(c);
+        var any = false;
+        for (var k = 0; k < c.StationPadN; k++)
+            if (c.StationPadPairs[2 * k + 1] == pad && c.StationPadPairs[2 * k] is var t && t < c.PartCount)
+            {
+                if (c.Parts[t].Station is not { State: StationState.Building } j)
+                    return false;
+                if (KindOf(j, (ushort)d.Id) >= 0)
+                    return false;
+                any = true;
+            }
+        return any;
+    }
+
     /// <summary>Is a piece of kind <paramref name="d"/> one no step on pad <paramref name="pad"/>'s rover station can fit yet (room aside)?</summary>
     private static bool EarlyFor(ConstructWorld world, Construct c, int pad, ConstructPartDef d)
     {

@@ -134,7 +134,7 @@ public sealed partial class Game
                 if (ShipAir.Pressurised(air) || !Eva.Vacuum(p.Position))
                 {
                     if (air != null && Eva.Vacuum(p.Position) && !SandboxInfiniteParts)
-                        ShipAir.Take(Constructs, air, (int)MathF.Ceiling((Eva.SuitSeconds - p.SuitAir) * ShipAir.SuitFillCost));
+                        ShipAir.Take(Constructs, air, (int)MathF.Ceiling((Eva.SuitSeconds - p.SuitAir) * ShipAir.SuitFillCost * ServiceTable.Boost(air, ServiceStat.AirSuitCost)));
                     p.SuitAir = Eva.SuitSeconds;
                 }
             }

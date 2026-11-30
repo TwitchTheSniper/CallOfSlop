@@ -37,6 +37,7 @@
     ]
   },
   "centreSockets": false,
+  "collider": "boxes",
   "boxes": [
     {
       "min": [
@@ -48,7 +49,25 @@
         8.0,
         5.6,
         8.0
-      ]
+      ],
+      "finish": "painted plating"
+    },
+    {
+      "min": [
+        -7.36,
+        -6.8,
+        -8.324
+      ],
+      "max": [
+        7.36,
+        4.96,
+        -7.996
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "shape": "bevel",
+      "radius": 0.48,
+      "finish": "painted plating"
     },
     {
       "min": [
@@ -61,7 +80,324 @@
         0.96,
         -8.0
       ],
-      "color": "#2a2b2d"
+      "hidden": true
+    },
+    {
+      "min": [
+        -2.3501,
+        -2.3501,
+        -9.124
+      ],
+      "max": [
+        2.3501,
+        2.3501,
+        -8.312
+      ],
+      "color": "#262b30",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "-z",
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.8662,
+        -1.8662,
+        -16.722
+      ],
+      "max": [
+        1.8662,
+        1.8662,
+        -8.0
+      ],
+      "color": "#262b30",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "-z",
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.963,
+        -1.963,
+        -17.345
+      ],
+      "max": [
+        1.963,
+        1.963,
+        -16.4105
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "-z",
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.3824,
+        -1.3824,
+        -36.3465
+      ],
+      "max": [
+        1.3824,
+        1.3824,
+        -17.0335
+      ],
+      "color": "#262b30",
+      "detail": true,
+      "shape": "tube",
+      "segments": 16,
+      "front": "-z",
+      "inner": 0.625,
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.4239,
+        -1.4239,
+        -39.15
+      ],
+      "max": [
+        1.4239,
+        1.4239,
+        -36.035
+      ],
+      "color": "#242322",
+      "detail": true,
+      "shape": "tube",
+      "segments": 16,
+      "front": "-z",
+      "inner": 0.6068,
+      "finish": "soot",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.9354,
+        -1.9354,
+        -26.69
+      ],
+      "max": [
+        1.9354,
+        1.9354,
+        -23.575
+      ],
+      "color": "#262b30",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "-z",
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.5898,
+        -1.5898,
+        -39.32
+      ],
+      "max": [
+        1.5898,
+        1.5898,
+        -39.116
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "-z",
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.7971,
+        -1.7971,
+        -40.0
+      ],
+      "max": [
+        1.7971,
+        1.7971,
+        -39.303
+      ],
+      "color": "#242322",
+      "detail": true,
+      "shape": "tube",
+      "segments": 16,
+      "front": "-z",
+      "inner": 0.5,
+      "finish": "soot",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.9354,
+        -1.9354,
+        -39.439
+      ],
+      "max": [
+        1.9354,
+        1.9354,
+        -39.371
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "-z",
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.9354,
+        -1.9354,
+        -39.626
+      ],
+      "max": [
+        1.9354,
+        1.9354,
+        -39.558
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "-z",
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.9354,
+        -1.9354,
+        -39.813
+      ],
+      "max": [
+        1.9354,
+        1.9354,
+        -39.745
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "-z",
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.9354,
+        -1.9354,
+        -39.983
+      ],
+      "max": [
+        1.9354,
+        1.9354,
+        -39.932
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "-z",
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -1.0368,
+        -1.0368,
+        -40.004
+      ],
+      "max": [
+        1.0368,
+        1.0368,
+        -39.988
+      ],
+      "color": "#242322",
+      "detail": true,
+      "shape": "tube",
+      "segments": 16,
+      "front": "-z",
+      "inner": 0.6,
+      "finish": "soot",
+      "paintable": false
+    },
+    {
+      "min": [
+        -8.172,
+        -6.4,
+        -6.8
+      ],
+      "max": [
+        -8.156,
+        4.4,
+        6.8
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "shape": "bevel",
+      "radius": 0.32,
+      "finish": "painted plating"
+    },
+    {
+      "min": [
+        7.996,
+        -6.4,
+        -6.8
+      ],
+      "max": [
+        8.164,
+        4.4,
+        6.8
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "shape": "bevel",
+      "radius": 0.32,
+      "finish": "painted plating"
+    },
+    {
+      "min": [
+        -8.022,
+        4.932,
+        4.772
+      ],
+      "max": [
+        -8.006,
+        4.988,
+        4.828
+      ],
+      "color": "#222528",
+      "detail": true,
+      "finish": "dirty steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -8.028,
+        4.944,
+        4.784
+      ],
+      "max": [
+        -8.012,
+        4.976,
+        4.816
+      ],
+      "color": "#38d878",
+      "detail": true,
+      "glow": true,
+      "paintable": false
     }
   ],
   "sockets": [

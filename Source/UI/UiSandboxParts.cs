@@ -82,6 +82,8 @@ public sealed partial class Ui
         public bool Locked; // a technology the player hasn't learnt (UiSandboxPartLocks.cs); LockF/LockK: the faction and technology nearest their reach
         public int LockF = -1, LockK = -1;
         public ImColor8 Color, Color2, ToolColor;
+        public string FitName = ""; // the name cut to the tile (SbFitName), for FitFor wide at FitFont
+        public float FitFor = -1, FitFont;
     }
 
     private SandboxCatalogue? _sbCat;
@@ -540,20 +542,18 @@ public sealed partial class Ui
         SandboxTiles.Want(); // (the atlas is made over the next frames if it isn't yet)
         _sbSearchInput ??= new ImInputString(33);
         var vp = ImGui.GetMainViewport();
-        var speed = SbSpeedShown(game); // creative on the host: the Speed panel on the right (UiSandboxSpeed.cs)
-        var side = speed ? SbSpeedWidth + 8 * _scale : 0f;
-        var w = MathF.Min(1500 * _scale, vp.WorkSize.X - 48 * _scale - side);
+        var w = MathF.Min(1500 * _scale, vp.WorkSize.X - 48 * _scale);
         var h = MathF.Min(vp.WorkSize.Y * 0.86f, vp.WorkSize.Y - 32 * _scale);
-        var left = vp.WorkPos.X + (vp.WorkSize.X - w - side) * 0.5f;
+        var left = vp.WorkPos.X + (vp.WorkSize.X - w) * 0.5f;
         var top = vp.WorkPos.Y + (vp.WorkSize.Y - h) * 0.5f;
-        if (speed)
-            SbDrawSpeed(game, new float2(left + w + 8 * _scale, top), h);
         ImGui.SetNextWindowPos(new float2(left, top), ImGuiCond.Always);
         ImGui.SetNextWindowSize(new float2(w, h), ImGuiCond.Always);
-        ImGui.SetNextWindowBgAlpha(0.94f);
         var open = true;
         SbItem? picked = null;
-        if (ImGui.Begin("Inventory###sbparts"u8, ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize))
+        ImGui.PushFont(FontHead, 20); // (the title in the theme's title face; the contents go back to the text face)
+        var shown = ImGui.Begin("Inventory###sbparts"u8, ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize);
+        ImGui.PopFont();
+        if (shown)
         {
             // The tabs.
             if (ImGui.BeginTabBar("##sbtabs"u8))
@@ -724,6 +724,7 @@ public sealed partial class Ui
             }
             ImGui.AlignTextToFramePadding();
             ImGuiSafe.TextColored(Dim, $"In your hands: {(held != null ? held.Name : "nothing")}   |   {_sbVisibleCount} of {items.Length} shown");
+            SbDrawHeaderRight(game, me); // the build aids' icons, then (creative on the host) the game speed, at the row's right end (UiSandboxAids.cs)
             SbDrawSpawnNote(game);
             var mini = ImGui.GetFrameHeight() * 1.25f;
             picked ??= SbDrawFavorites(game, me.Id, settings, mini);
@@ -813,18 +814,8 @@ public sealed partial class Ui
     /// <summary>The size filter over the Parts tab: every size or one size class; it stays on through a search and between categories.</summary>
     private void SbDrawSizeFilter()
     {
-        for (var v = 0; v < SbSizeLabels.Length; v++)
-        {
-            if (v > 0)
-                ImGui.SameLine(0, 4 * _scale);
-            var on = _sbSize == v - 1;
-            if (on)
-                ImGui.PushStyleColor(ImGuiCol.Button, new float4(0.82f, 0.48f, 0.14f, 1f));
-            if (ImGui.Button(SbSizeLabels[v]))
-                SetSandboxInventorySize(v - 1);
-            if (on)
-                ImGui.PopStyleColor();
-        }
+        if (Segmented(SbSizeLabels, _sbSize + 1) is var v and >= 0)
+            SetSandboxInventorySize(v - 1);
     }
 
     /// <summary>The category list: "All", then each category; the picked one opens its sections (one section: a single row). Counts follow the size filter, and what the filter empties is greyed out.</summary>
@@ -933,22 +924,22 @@ public sealed partial class Ui
                 if (sec.Group != lastGroup && (_sbSectionSel < 0 || searching))
                 {
                     // A category's header (with its first section's own under it).
-                    ImGui.PushFont(default, searching ? 22 : 30);
+                    ImGui.PushFont(FontHead, searching ? 26 : 34);
                     ImGuiSafe.TextColored(new float4(0.93f, 0.94f, 0.96f, 1f), grp.Name);
                     ImGui.PopFont();
                 }
                 else if (sec.Group != lastGroup)
                 {
                     // One section picked: its category small above it.
-                    ImGui.PushFont(default, 15);
-                    ImGuiSafe.TextColored(new float4(0.95f, 0.6f, 0.2f, 1f), grp.Name);
+                    ImGui.PushFont(FontHead, 18);
+                    ImGuiSafe.TextColored(ThAmber, grp.Name);
                     ImGui.PopFont();
                 }
                 lastGroup = sec.Group;
                 if (!searching && grp.Sections.Length > 1)
                 {
-                    ImGui.PushFont(default, 19);
-                    ImGuiSafe.TextColored(new float4(0.95f, 0.72f, 0.42f, 1f), sec.Name);
+                    ImGui.PushFont(FontHead, 22);
+                    ImGuiSafe.TextColored(ThDim, sec.Name); // (amber is for what is on: the section stays quiet)
                     ImGui.PopFont();
                 }
                 // The block's tiles, row by row (rows out of view: only their space).
@@ -1050,28 +1041,31 @@ public sealed partial class Ui
             dl.AddImage(new ImTextureRef { _TexID = new ImTextureID((nint)tex) }, i0, i1, new float2(uv0.X, uv0.Y), new float2(uv1.X, uv1.Y), tint);
         else
         {
-            // The plain swatch: the main colour, the last box's colour as a corner.
-            var c0 = new float2(at.X + size * 0.3f, at.Y + size * 0.3f);
-            var c1 = new float2(at.X + size * 0.7f, at.Y + size * 0.7f);
-            dl.AddRectFilled(c0, c1, it.Color, 3 * _scale);
-            dl.AddRectFilled(new float2(c0.X + (c1.X - c0.X) * 0.55f, c0.Y + (c1.Y - c0.Y) * 0.55f), c1, it.Color2, 3 * _scale);
+            // Until the picture is made: a faint frame with the part's colour as a small chip (it read as a finished flat icon).
+            var c0 = new float2(at.X + size * 0.3f, at.Y + size * 0.26f);
+            var c1 = new float2(at.X + size * 0.7f, at.Y + size * 0.66f);
+            dl.AddRect(c0, c1, Col8(ThLine), 3 * _scale, ImDrawFlags.None, 1f * _scale);
+            var m = (c1.X - c0.X) * 0.3f;
+            var k0 = new float2(c0.X + m, c0.Y + m);
+            var k1 = new float2(c1.X - m, c1.Y - m);
+            dl.AddRectFilled(k0, k1, it.Color, 2 * _scale);
+            dl.AddRectFilled(k0, k1, Col8(ThWell with { W = 0.45f }), 2 * _scale); // (dimmed: a stand-in, not the picture)
         }
-        if (it.Tool != ConstructTool.None)
-            dl.AddCircleFilled(new float2(at.X + 9 * _scale, at.Y + 9 * _scale), 3.5f * _scale, it.ToolColor);
         if (it.Locked)
             SbDrawLock(dl, at);
         if (it.Part is { PhysicsOnly: true })
         {
             // Decision 21: a physics-only part (never an item): a small box outline in the top right corner.
             var b0 = new float2(p1.X - 15 * _scale, at.Y + 5 * _scale);
-            dl.AddRect(b0, new float2(b0.X + 9 * _scale, b0.Y + 9 * _scale), it.ToolColor, 1.5f * _scale, ImDrawFlags.None, 1.5f * _scale);
-            dl.AddLine(b0, new float2(b0.X + 9 * _scale, b0.Y + 9 * _scale), it.ToolColor, 1f * _scale);
+            var mark = Col8(ThDim); // (dim: in the tool's colour it was amber noise on most tiles once the "inf" badge went)
+            dl.AddRect(b0, new float2(b0.X + 9 * _scale, b0.Y + 9 * _scale), mark, 1.5f * _scale, ImDrawFlags.None, 1.5f * _scale);
+            dl.AddLine(b0, new float2(b0.X + 9 * _scale, b0.Y + 9 * _scale), mark, 1f * _scale);
         }
         if (named)
         {
             var clip = new float4(at.X + 4 * _scale, at.Y, p1.X - 4 * _scale, p1.Y);
             ImGui.PushFont(default, 15);
-            DlText(dl, new float2(at.X + 6 * _scale, at.Y + size - 2 * _scale), it.Usable && !it.Locked ? SbText : SbDim, it.Name, clip);
+            DlText(dl, new float2(at.X + 6 * _scale, at.Y + size - 2 * _scale), it.Usable && !it.Locked ? SbText : SbDim, SbFitName(it, size - 12 * _scale), clip);
             ImGui.PopFont();
         }
         if (selected)
@@ -1081,20 +1075,43 @@ public sealed partial class Ui
         return pic;
     }
 
-    /// <summary>The count badge (top right): how many the player has, or "inf" while parts are infinite (no count source).</summary>
+    /// <summary>
+    /// The tile's name cut to fit with "..." (it was cut mid-letter). Kept on the item for its width, so a steady frame
+    /// makes no string.
+    /// </summary>
+    private static string SbFitName(SbItem it, float width)
+    {
+        if (it.FitFor == width && it.FitFont == ImGui.GetFontSize())
+            return it.FitName;
+        it.FitFor = width;
+        it.FitFont = ImGui.GetFontSize();
+        var name = it.Name;
+        if (ImGui.CalcTextSize(name).X > width)
+        {
+            var dots = ImGui.CalcTextSize("...").X;
+            var n = name.Length;
+            while (n > 1 && ImGui.CalcTextSize(name[..n]).X + dots > width)
+                n--;
+            name = name[..n].TrimEnd() + "...";
+        }
+        it.FitName = name;
+        return name;
+    }
+
+    /// <summary>The count badge (top right): how many the player has, or nothing while parts are infinite (no count source).</summary>
     private void SbBadge(ImDrawListPtr dl, Game game, byte me, SbItem it, float2 at, float size)
     {
         var n = SandboxCounts?.PartCount(game, me, it.Part!.Id) ?? -1;
+        if (n < 0)
+            return; // (parts are infinite: no badge, an "inf" on every tile said nothing)
         ImGui.PushFont(default, 14);
         var fs = ImGui.GetFontSize();
-        var w = (n < 0 ? 3 : n >= 100 ? 3 : n >= 10 ? 2 : 1) * fs * 0.6f + 8 * _scale;
+        var w = (n >= 100 ? 3 : n >= 10 ? 2 : 1) * fs * 0.6f + 8 * _scale;
         var b1 = new float2(at.X + size - 4 * _scale, at.Y + 4 * _scale + fs + 2 * _scale);
         var b0 = new float2(b1.X - w, at.Y + 4 * _scale);
         dl.AddRectFilled(b0, b1, n == 0 ? new ImColor8(90, 30, 30, 230) : SbBadgeBg, 4 * _scale);
         var tp = new float2(b0.X + 4 * _scale, b0.Y + 1 * _scale);
-        if (n < 0)
-            DlText(dl, tp, SbDim, "inf"u8);
-        else if (n > 999)
+        if (n > 999)
             DlText(dl, tp, SbText, "999"u8);
         else
             DlText(dl, tp, n == 0 ? new ImColor8(255, 140, 140, 255) : SbText, $"{n}");

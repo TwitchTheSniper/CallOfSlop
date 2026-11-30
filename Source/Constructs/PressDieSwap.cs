@@ -157,17 +157,31 @@ public static partial class ConstructPress
     /// Gear Sets, the Drive Core M blanks already made for it reached its door first, and the Gear Set blanks queued behind them on the same
     /// run. The order taken must be one the press can run: its die fitted, or on a rack or Die Wall it swaps from. True when one moved.
     /// </summary>
-    public static bool DoorFirst(ConstructWorld world, Construct c, int part, ConstructPartDef blank)
+    public static bool DoorFirst(ConstructWorld world, Construct c, int part, ConstructPartDef blank) => DoorFirst(world, c, part, blank, out _);
+
+    /// <summary>As above; <paramref name="spare"/>: no order of any press of the body takes the blank (it is set down off the run, ConstructConveyor).</summary>
+    public static bool DoorFirst(ConstructWorld world, Construct c, int part, ConstructPartDef blank, out bool spare)
     {
-        if (!blank.IsExtrusion || c.Parts[part].Broken || c.Parts[part].Orders is not { Bill: false, Count: > 1 } q || world.StoreOf(c, part) is not { } st)
+        spare = false;
+        if (!blank.IsExtrusion || c.Parts[part].Broken || c.Parts[part].Orders is not { Bill: false } q || world.StoreOf(c, part) is not { } st)
             return false;
         if (st.DoorAt != 0 && MoverPhysics.Clock - st.DoorAt < DoorEvery)
             return false; // (at most once a second a press: a blocked door is asked every tick, and two orders' blanks never trade the head back and forth)
         st.DoorAt = Math.Max(1u, MoverPhysics.Clock);
+        if (!ConstructPress.Keeps(world, c, part, blank))
+        {
+            var bk = blank.ExKey with { Growing = false };
+            if (Adopt(world, c, part, q, st, bk))
+                return true; // (no order here takes it: one of another press's comes here)
+            spare = !AnyOrderTakes(c, bk);
+            return false;
+        }
+        if (q.Count < 2)
+            return false;
         var d = c.DefOf(part);
         for (var b = 0; b < d.PressBays.Length; b++)
-            if (b != HopperBay && PieceIn(c, part, b) >= 0)
-                return false; // (a blank in: the press works it first; the door's piece waits its turn)
+            if (b != HopperBay && PieceIn(c, part, b) is var pi and >= 0)
+                return BayFirst(world, c, part, q, st, c.DefOf(pi).ExKey with { Growing = false }); // (a blank in: the press works it first; the door's piece waits its turn)
         if (SizedDieOf(PressTable.Current, c, part) is not { } held)
             return false; // (no die fitted: a swap is under way for the head order, whose die must find it the head when it docks)
         var key = blank.ExKey with { Growing = false };
@@ -187,6 +201,119 @@ public static partial class ConstructPress
             Console.WriteLine($"[press] the {d.Name} takes its {o.Count} x {o.Name ?? ConstructParts.Def(o.Part).Name} first: its blank is at the door, ahead of the head order's");
             return true;
         }
+        return false;
+    }
+
+    /// <summary>
+    /// Server: a blank at press <paramref name="part"/>'s door that no order of its queue takes (its order was shared out again to another
+    /// press of the station's lines while it rode, or its press made one spare): one piece of a terminal's order for it on another press of
+    /// the body, that press's blank not at its own door or in a bay, comes here as an order of one, at the head, so the press works the
+    /// blank that reached it. Without this the spare stood at the door for good and every blank behind it on the run waited (Works II's
+    /// lane presses, a laminate Button blank at the Ring press and a Bulkhead Light housing at the Button press, 2026-11-30). Only a
+    /// terminal's order (Chain 0): a chained one counts its blanks by its link. The press must run it: its die fitted, or in reach. True when one came.
+    /// </summary>
+    private static bool Adopt(ConstructWorld world, Construct c, int part, OrderList q, CStore st, ExtrusionKey key)
+    {
+        if (q.Count >= WorkOrders.MaxOrders || AnyBlankIn(c, part))
+            return false; // (a blank in: the press works it first)
+        var d = c.DefOf(part);
+        var held = SizedDieOf(PressTable.Current, c, part);
+        for (var m = 0; m < c.PartCount; m++)
+        {
+            if (m == part || c.DefOf(m) is not { IsPress: true, IsLathe: false } || c.Parts[m].Orders is not { Bill: false, Count: > 0 } mq)
+                continue;
+            for (var k = 0; k < mq.Count; k++)
+            {
+                ref var o = ref mq.Items[k];
+                if (o.Chain != 0 || o.Left <= 0 || Pressed.SpecOf(o) is not { } spec || spec.Blank != key)
+                    continue;
+                if (!ReferenceEquals(spec.Die, held) && !DieRackOf(world, c, part, spec.Die, out _, out _))
+                    continue; // (no die for it in reach here)
+                if (k == 0 && (HeadAtDoor(c, m, key) || AnyBlankIn(c, m)))
+                    continue; // (its own blank is there: it works it)
+                var one = o with { Count = 1, Made = 0 };
+                if (o.Left <= 1)
+                    mq.RemoveAt(k);
+                else
+                {
+                    o.Count--;
+                    mq.Recount();
+                }
+                q.Add(one);
+                Array.Copy(q.Items, 0, q.Items, 1, q.Count - 1);
+                q.Items[0] = one;
+                world.OrdersChanged(c);
+                ClearRefusal(world, st);
+                Console.WriteLine($"[press] the {d.Name} {part} takes 1 x {one.Name ?? ConstructParts.Def(one.Part)?.Name} from the {c.DefOf(m).Name} {m}: its blank is at this door, and no order here takes it");
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// A blank in a bay that the head order doesn't take (a later order's, gone in while the head waited for its own): the first order of
+    /// the queue that takes it goes to the head, its die fitted or in reach, so the press works what it holds. Works II's Button press held a
+    /// Bakelite Switch blank in its bay under its Housing Die for a Bulkhead Light whose blank stood behind its door (2026-11-30). True when one moved.
+    /// </summary>
+    private static bool BayFirst(ConstructWorld world, Construct c, int part, OrderList q, CStore st, ExtrusionKey key)
+    {
+        if (q.Count < 2 || Pressed.SpecOf(q.Head) is not { } head || head.Blank == key)
+            return false;
+        var held = SizedDieOf(PressTable.Current, c, part);
+        for (var k = 1; k < q.Count; k++)
+        {
+            if (Pressed.SpecOf(q.Items[k]) is not { } spec || spec.Blank != key)
+                continue;
+            if (!ReferenceEquals(spec.Die, held) && !DieRackOf(world, c, part, spec.Die, out _, out _))
+                continue;
+            var o = q.Items[k];
+            Array.Copy(q.Items, 0, q.Items, 1, k);
+            q.Items[0] = o;
+            world.OrdersChanged(c);
+            ClearRefusal(world, st);
+            Console.WriteLine($"[press] the {c.DefOf(part).Name} {part} takes its {o.Count} x {o.Name ?? ConstructParts.Def(o.Part)?.Name} first: its blank is in a bay, the head order's isn't");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Does an order of any press of the body take a blank of <paramref name="key"/>? (Once a second at most a blocked door.)</summary>
+    private static bool AnyOrderTakes(Construct c, in ExtrusionKey key)
+    {
+        for (var m = 0; m < c.PartCount; m++)
+            if (c.DefOf(m) is { IsPress: true, IsLathe: false } && c.Parts[m].Orders is { Bill: false, Count: > 0 } mq)
+                for (var k = 0; k < mq.Count; k++)
+                    if (mq.Items[k].Left > 0 && Pressed.SpecOf(mq.Items[k]) is { } spec && spec.Blank == key)
+                        return true;
+        return false;
+    }
+
+    /// <summary>Does any bay of press <paramref name="part"/> but the kit hopper hold a piece?</summary>
+    private static bool AnyBlankIn(Construct c, int part)
+    {
+        var d = c.DefOf(part);
+        for (var b = 0; b < d.PressBays.Length; b++)
+            if (b != HopperBay && PieceIn(c, part, b) >= 0)
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Is the head order's blank riding a conveyor into the press (anywhere on it, not only at the door), or on any link on its way here (sent
+    /// to its store: an Extruder's run, a turntable)? Counting only the last link, a blank still on the Extruder's run was asked again and
+    /// the spare, its order done when it came, stood at the door of Works II's Ring and Button presses for good (2026-11-30).
+    /// </summary>
+    internal static bool HeadBlankComing(Construct c, int part)
+    {
+        if (c.Parts[part].Orders is not { Bill: false, Count: > 0 } q || Pressed.SpecOf(q.Head) is not { } spec)
+            return false;
+        var store = c.Parts[part].Store;
+        for (var i = 0; i < c.ConveyedCount; i++)
+            if (c.Conveyed[i].Route is var k && k < c.RouteCount && c.Routes[k].Type == RouteType.Conveyor
+                && (store != 0 && c.Conveyed[i].Dest == store || (MachineBlocks.Owner(c, c.Routes[k].To) is var o && o >= 0 ? o : c.Routes[k].To) == part)
+                && ConstructParts.Def(c.Conveyed[i].Def) is { IsExtrusion: true } rd && (rd.ExKey with { Growing = false }) == spec.Blank)
+                return true;
         return false;
     }
 
@@ -362,5 +489,41 @@ public static partial class ConstructPress
             return;
         }
         Console.WriteLine($"[press] a {die.Name} on its way to a press was lost: neither its rack nor its press is there");
+    }
+}
+
+public static partial class ConstructPress
+{
+    /// <summary>A check's look at a press (--station-check --press-dump): its die, head order, bays, the lead pieces at its doors and its kit.</summary>
+    internal static string Dump(ConstructWorld world, Construct c, int part)
+    {
+        var d = c.DefOf(part);
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"die {SizedDieOf(PressTable.Current, c, part)?.Family ?? "none"}");
+        if (c.Parts[part].Orders is { Bill: false, Count: > 0 } q)
+            for (var k = 0; k < Math.Min(q.Count, 4); k++)
+                sb.Append(Pressed.SpecOf(q.Items[k]) is { } s
+                    ? $"; order {k} {q.Items[k].Name ?? ConstructParts.Def(q.Items[k].Part)?.Name} [part {q.Items[k].Part} chain {q.Items[k].Chain}] (die {s.Die.Family}, blank {s.Blank.Shape} {s.Blank.W}x{s.Blank.H}x{s.Blank.L} mat {s.Blank.Material}, kit {s.Pattern.Bay2?.Part?.Name ?? (s.Pattern.Bay2 != null ? "material" : "none")})"
+                    : $"; order {k} {q.Items[k].Name} (no spec)");
+        for (var b = 0; b < d.PressBays.Length; b++)
+            sb.Append($"; bay {b} {(PieceIn(c, part, b) is var i and >= 0 ? c.Parts[i].D.Name : "-")}");
+        if (world.StoreOf(c, part) is { } st)
+            {
+            sb.Append($"; look \"{Look(c, part, st, false, null, default)}\"");
+            sb.Append($"; store in {st.InAmount} mat {st.InMaterial} blocked {st.Blocked}; head kit held {(c.Parts[part].Orders is { Bill: false, Count: > 0 } q2 && Pressed.SpecOf(q2.Head) is { } hs ? KitHeld(st, hs.Pattern.Bay2) : -1)}");
+            for (var m = 0; m < st.MixN; m++)
+                sb.Append($" mix {st.MixMat![m]}:{st.MixAmount![m]}");
+        }
+        var prev = -1;
+        for (var i = 0; i < c.ConveyedCount; i++)
+        {
+            int k = c.Conveyed[i].Route;
+            if (k == prev)
+                continue;
+            prev = k;
+            if (k < c.RouteCount && c.Routes[k].To == part)
+                sb.Append($"; door link {k}: {ConstructParts.Def(c.Conveyed[i].Def)?.Name} at {c.Conveyed[i].At:0.0}/{ConstructConveyor.Length(c, k):0.0}");
+        }
+        return sb.ToString();
     }
 }

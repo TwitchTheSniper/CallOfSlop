@@ -74,6 +74,7 @@ public sealed partial class Game
                 continue;
             ShipAir.Survey(c, now: true);
             c.AirAboard = (byte)Math.Min(255, c.AirCount);
+            ServiceGrimeStep(c); // (a serviced unit's filters clog as it is breathed through: GameService.cs)
             if (creative)
             {
                 c.AirOwed = 0;
@@ -90,10 +91,10 @@ public sealed partial class Game
             {
                 c.AirOwed = 0; // (in a planet's air the unit breathes it in: nothing used, the tanks refill)
                 if (c.AirUnits < c.AirMax)
-                    ShipAir.Fill(Constructs, c, (int)ShipAir.RefillPerSecond);
+                    ShipAir.Fill(Constructs, c, (int)(ShipAir.RefillPerSecond * ServiceTable.Boost(c, ServiceStat.AirTankRefill)));
                 continue;
             }
-            c.AirOwed += (c.AirCount * ShipAir.PerPersonMinute - c.AirMade) / 60f; // (less what its gardens make: AirPart.Garden)
+            c.AirOwed += (c.AirCount * ShipAir.PerPersonMinute * ServiceTable.Boost(c, ServiceStat.AirPerPerson) - c.AirMade) / 60f; // (less what its gardens make: AirPart.Garden; a serviced unit's filters: GameService.cs)
             if (c.AirOwed <= -1)
             {
                 var made = (int)-c.AirOwed;
@@ -125,7 +126,7 @@ public sealed partial class Game
     private void ShipAirBillSuit(Player p, float suitSeconds)
     {
         if (suitSeconds > 0 && ShipAirOf(p) is { } c && !SandboxInfiniteParts)
-            c.AirOwed += suitSeconds * ShipAir.SuitFillCost;
+            c.AirOwed += suitSeconds * ShipAir.SuitFillCost * ServiceTable.Boost(c, ServiceStat.AirSuitCost);
     }
 
     /// <summary>Server, F on a Life Support Unit or an Oxygen Tank: what the ship's air is doing.</summary>
@@ -138,7 +139,7 @@ public sealed partial class Game
         var own = d.Air == AirPart.Garden
             ? $"{d.Name}: its plants make {d.AirMakes / ShipAir.PerPersonMinute:0.0#} of a person's air{(c.AirWorks ? "" : ", but there is no working Life Support Unit to carry it")}"
             : $"{d.Name}: {Math.Min(c.Parts[part].Rounds, d.AirHolds) * 100 / Math.Max(1, (int)d.AirHolds)}% ({c.Parts[part].Rounds * ShipAir.Kg:0.#} of {d.AirHolds * ShipAir.Kg:0} kg)";
-        SandboxHands.Notices.Add((p.Id, $"{own}. {ShipAir.Line(c)}"));
+        SandboxHands.Notices.Add((p.Id, $"{own}. {ShipAir.Line(c)}{ServiceReading(p, c, part)}")); // (a unit with a service hatch: its Tune, GameService.cs)
         return null;
     }
 }
@@ -237,7 +238,7 @@ public sealed partial class Game
                 return true;
             case SuitChange.On:
                 if (air != null && Eva.Vacuum(c.WorldCom) && !SandboxInfiniteParts)
-                    air.AirOwed += Eva.SuitSeconds * ShipAir.SuitFillCost; // (filled from the ship's air, as a person's at a locker)
+                    air.AirOwed += Eva.SuitSeconds * ShipAir.SuitFillCost * ServiceTable.Boost(air, ServiceStat.AirSuitCost); // (filled from the ship's air, as a person's at a locker)
                 if (bp != null)
                 {
                     bp.Eva |= Eva.Suit;

@@ -90,11 +90,51 @@ public static class ModuleSweep
                             var what = jt.Slides ? FormattableString.Invariant($"at {a:0.00} m") : FormattableString.Invariant($"at {a * 180 / MathF.PI:0} degrees");
                             return $"the {d.Name} hits the {HullHoles.Shown(ship.DefOf(hit))} (part {hit}) {what} of its {mover.DefOf(jt.DrivePart < mover.PartCount ? jt.DrivePart : j).Name}";
                         }
+                        // A turntable's load against the module's own still side (a turret's trunk down its ring's bore and the plug's hole,
+                        // weapon assemblies phase 3); hinges and slides are swept against the ship only.
+                        if (jt.Type is JointType.Turntable or JointType.Swivel && !jt.Slides
+                            && SelfHits(mover, seg, jt.DrivePart, moduleOnly ? mi : -1, t + Vector3.Transform(bc, q), q, bh) is var own and >= 0)
+                            return $"the {d.Name} hits the module's own {mover.DefOf(own).Name} (part {own}) at {a * 180 / MathF.PI:0} degrees of its {mover.DefOf(jt.DrivePart < mover.PartCount ? jt.DrivePart : j).Name}";
                     }
                 }
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The first solid part of <paramref name="mover"/> that joint segment <paramref name="seg"/> doesn't carry (its module's, when
+    /// <paramref name="mi"/> is one; never the joint's own part) an oriented box in the mover's body frame meets, the rest at rest; or -1.
+    /// Middle boxes are passed, as placing passes them (a plug's or a ring's face across its hole).
+    /// </summary>
+    private static int SelfHits(Construct mover, int seg, int drive, int mi, Vector3 c, Quaternion q, Vector3 h)
+    {
+        var m = Matrix4x4.CreateFromQuaternion(q);
+        Vector3 ax = new(m.M11, m.M12, m.M13), ay = new(m.M21, m.M22, m.M23), az = new(m.M31, m.M32, m.M33);
+        var ext = new Vector3(
+            MathF.Abs(ax.X) * h.X + MathF.Abs(ay.X) * h.Y + MathF.Abs(az.X) * h.Z,
+            MathF.Abs(ax.Y) * h.X + MathF.Abs(ay.Y) * h.Y + MathF.Abs(az.Y) * h.Z,
+            MathF.Abs(ax.Z) * h.X + MathF.Abs(ay.Z) * h.Y + MathF.Abs(az.Z) * h.Z);
+        var of = mover.ModuleOf;
+        for (var p = 0; p < mover.PartCount; p++)
+        {
+            var ps = mover.Parts[p].Seg;
+            if (p == drive || Under(mover, ps, seg) || mover.Parts[p].Broken || mi >= 0 && of != null && of[p] != mi)
+                continue;
+            var d = mover.DefOf(p);
+            for (var b = 0; b < d.SolidBoxes; b++)
+            {
+                if (d.Boxes[b].Middle)
+                    continue;
+                mover.BoxOf(p, b, out var bc, out var bh);
+                ModuleSockets.RestAabb(mover, ps, ref bc, ref bh);
+                if (MathF.Abs(c.X - bc.X) > ext.X + bh.X || MathF.Abs(c.Y - bc.Y) > ext.Y + bh.Y || MathF.Abs(c.Z - bc.Z) > ext.Z + bh.Z)
+                    continue;
+                if (ObbAabb(c - bc, ax, ay, az, h - new Vector3(Skin), bh - new Vector3(Skin)))
+                    return p;
+            }
+        }
+        return -1;
     }
 
     /// <summary>Is segment <paramref name="seg"/> <paramref name="top"/> or carried by it?</summary>

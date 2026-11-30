@@ -585,6 +585,7 @@ public static class ConstructConfig
         if (d.Door != null)
             ConstructDoors.AddSettings(d, list);
         ShellWear.AddSettings(d, list); // (a Robot Shell's wear, hidden; a shell pod's docked shell's too)
+        ServiceTable.AddSettings(d, list); // (a machine with a service hatch: its Tune, hidden)
         ConstructShellPod.AddSettings(d, list); // (what a shell pod holds, hidden)
         ModuleSockets.AddSettings(d, list); // (a Module Socket's kind, style and room; a Module Plug's primary tag)
         ToolRacks.AddSettings(d, list); // (a Tool Rack's tools out, hidden)
@@ -895,7 +896,8 @@ public static class ConstructConfig
             {
                 CfgKey.Setting => true,
                 CfgKey.Recipe => d.IsAssembler || d.IsLathe || d.IsRefiner || d.IsPanelFormer || d.IsPress, // (a Panel Former: its preset; a press: its Pattern, PressTable.PatternChoices)
-                CfgKey.LinePick or CfgKey.OrderKind or CfgKey.OrderMaterial or CfgKey.LinePage or CfgKey.LineStopAfter => ProductionLines.IsConsole(d),
+                CfgKey.LinePick or CfgKey.OrderKind or CfgKey.OrderMaterial or CfgKey.LineStopAfter => ProductionLines.IsConsole(d),
+                CfgKey.LinePage => ProductionLines.IsConsole(d) || d.Logic == CLogic.PlannerConsole, // (a Planner Console: its screen's tab)
                 CfgKey.TextSize => ConstructPanels.HasText(d),
                 CfgKey.OrderCount => ProductionLines.IsConsole(d) || WorkOrders.TakesOrders(d),
                 CfgKey.DressStyle or CfgKey.DressSalt or CfgKey.DressExtras or (>= CfgKey.FillFuel and <= CfgKey.FillWait) or CfgKey.SubJobs or CfgKey.LineSplit => d.IsBuildStation,
@@ -921,12 +923,13 @@ public static class ConstructConfig
                 CfgKey.Grain => d.ThrustKind == ThrustKind.Solid,
                 CfgKey.Stabilised => d.Logic == CLogic.TurretModule,
                 CfgKey.FuseRange => d.Sight == SightKind.Lead,
-                CfgKey.Mode => d.Logic == CLogic.Delay || d.IsBakeOven, // (a Bake Oven: Bake or Un-bake)
-                CfgKey.Seconds => d.Logic is CLogic.Delay or CLogic.Filter,
+                CfgKey.Mode => d.Logic == CLogic.Delay || d.IsBakeOven || ProductionLines.IsConsole(d), // (a Bake Oven: Bake or Un-bake; a Line Console: its planner Role, PlannerSettings.cs)
+                CfgKey.Seconds => d.Logic is CLogic.Delay or CLogic.Filter or CLogic.PlannerConsole, // (a Planner Console: its Die grouping)
                 CfgKey.Grip => d.Role == PartRole.Panel || d.Walk != WalkKind.None,
                 CfgKey.Height when d.IsBakeOven => true, // (a Bake Oven: its tunnel's clear height over the rollers)
                 CfgKey.Profile or CfgKey.Width or CfgKey.Height or CfgKey.Wall or CfgKey.CutLength => d.IsExtruder && !d.IsPanelFormer || ProductionLines.IsConsole(d), // (a console's: its next bill line)
                 CfgKey.MaskA or CfgKey.MaskB or CfgKey.MaskC or CfgKey.MaskD => d.IsExtruder && !d.IsPanelFormer,
+                CfgKey.ShellWear0 or CfgKey.ShellWear1 when ServiceTable.Serviced(d) => true, // (a machine with a service hatch keeps its slots' Tune in these: ServiceTable.cs)
                 (>= CfgKey.ShellWear0 and <= CfgKey.ShellWear3) or CfgKey.ShellDamage or (>= CfgKey.ShellKit0 and <= CfgKey.ShellKit2) => d.ShellBody || d.ShellPod != null, // (a pod keeps its docked shell's: ConstructShellPod.cs)
                 >= CfgKey.PodShell and <= CfgKey.PodTag => d.ShellPod != null,
                 >= CfgKey.ModKind and <= CfgKey.ModKeyed => d.ModPart == ModPart.Socket,
@@ -954,7 +957,7 @@ public static class ConstructConfig
                 CfgKey.Fill => d.Role == PartRole.FluidTank || d.IsVolumeStore || d.IsBin && d.Role == PartRole.Storage,
                 CfgKey.Material => d.IsVolumeStore || d.IsBin && d.Role == PartRole.Storage, // (a bin's: ConstructStoreVolume.IsFillBin)
                 CfgKey.Hysteresis => d.Logic == CLogic.Compare,
-                CfgKey.Operator => d.Logic is CLogic.Compare or CLogic.MathBlock,
+                CfgKey.Operator => d.Logic is CLogic.Compare or CLogic.MathBlock || d.IsBakeOven, // (a Bake Oven: its planner Role, PlannerSettings.cs)
                 CfgKey.Threshold => d.Logic is CLogic.Compare or CLogic.Speed,
                 CfgKey.Factor => d.Logic == CLogic.Scale,
                 CfgKey.Offset => d.Logic is CLogic.Scale or CLogic.MathBlock,
@@ -979,7 +982,8 @@ public static class ConstructConfig
                 CfgKey.Channel => d.Logic is CLogic.RadioTx or CLogic.RadioRx || d.RemoteReceiver || d.RemoteRange > 0 || d.IsCamera || d.CameraScreen || d.ShellBody || d.ShellRange > 0,
                 CfgKey.Ink => d.Logic is CLogic.Display or CLogic.Instrument or CLogic.Numpad or CLogic.CodeLock || d.Panels.Length > 0,
                 CfgKey.Ramp => d.Logic == CLogic.Display,
-                CfgKey.Limit or CfgKey.Wrap => d.Logic == CLogic.Counter,
+                CfgKey.Limit => d.Logic is CLogic.Counter or CLogic.PlannerConsole, // (a Planner Console: its Run ahead)
+                CfgKey.Wrap => d.Logic == CLogic.Counter,
                 CfgKey.OrbitX or CfgKey.OrbitY or CfgKey.OrbitZ or CfgKey.OrbitDist or CfgKey.ZoomMin or CfgKey.ZoomMax or CfgKey.FollowYaw => d.Role == PartRole.Seat,
                 CfgKey.Colour or CfgKey.Brightness => d.Logic is CLogic.Lamp or CLogic.Toggle, // (a toggle: a design room's light switch, DesignParts.Switches.cs)
                 CfgKey.Blink => d.Logic == CLogic.Lamp,

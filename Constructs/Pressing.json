@@ -766,6 +766,16 @@
      "blanks": [
       "solid"
      ]
+    },
+    {
+     "id": "turretfloor",
+     "like": "Turret Floor S",
+     "label": "turret floor",
+     "preset": "solid 80x30x80 steel",
+     "auto": false,
+     "blanks": [
+      "solid"
+     ]
     }
    ]
   },
@@ -1067,6 +1077,47 @@
      "auto": false,
      "blanks": [
       "solid"
+     ]
+    },
+    {
+     "id": "turrettrunk",
+     "like": "Turret Trunk S",
+     "label": "turret trunk",
+     "preset": "hollow 30x30x50 steel",
+     "auto": false,
+     "blanks": [
+      "hollow"
+     ]
+    },
+    {
+     "id": "gunhouse",
+     "like": "Gunhouse S",
+     "label": "gunhouse",
+     "preset": "hollow 80x90x140 steel",
+     "auto": false,
+     "blanks": [
+      "hollow"
+     ],
+     "presetsOnly": true
+    },
+    {
+     "id": "missilebox",
+     "like": "Missile Box Shell",
+     "label": "missile box shell",
+     "preset": "hollow 50x105x140 steel",
+     "auto": false,
+     "blanks": [
+      "hollow"
+     ]
+    },
+    {
+     "id": "missilewell",
+     "like": "Missile Cell Well",
+     "label": "missile cell well",
+     "preset": "hollow 280x400x280 steel",
+     "auto": false,
+     "blanks": [
+      "hollow"
      ]
     },
     {
@@ -2036,6 +2087,13 @@
      "body": "like"
     },
     {
+     "id": "missiledoor",
+     "like": "Missile Cell Door",
+     "label": "missile cell door",
+     "preset": "plate 30x10x35 steel",
+     "auto": false
+    },
+    {
      "id": "lens",
      "like": "Lens",
      "label": "lens",
@@ -2046,6 +2104,24 @@
      ],
      "bay2": {
       "material": "bronze",
+      "base": 1.0,
+      "rate": 0.0,
+      "by": "mass",
+      "max": 1
+     },
+     "presetsOnly": true
+    },
+    {
+     "id": "filtercassette",
+     "like": "Filter Cassette",
+     "label": "filter cassette",
+     "preset": "plate 10x10x25 steel",
+     "auto": false,
+     "blanks": [
+      "plate"
+     ],
+     "bay2": {
+      "material": "cloth",
       "base": 1.0,
       "rate": 0.0,
       "by": "mass",
@@ -3798,6 +3874,26 @@
       "by": "across",
       "max": 16
      }
+    },
+    {
+     "id": "guntrunnion",
+     "like": "Gun Trunnion S",
+     "label": "gun trunnion",
+     "preset": "solid 65x60x40 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "blanks": [
+      "solid"
+     ],
+     "bay2": {
+      "part": "Bearing",
+      "base": 1.0,
+      "rate": 2.0,
+      "by": "across",
+      "max": 16
+     },
+     "presetsOnly": true
     },
     {
      "id": "servo",
@@ -10225,6 +10321,48 @@
    "blank": "solid 100x100x95 steel"
   },
   {
+   "part": "Turret Floor S",
+   "die": "bracket",
+   "pattern": "turretfloor",
+   "blank": "solid 80x30x80 steel"
+  },
+  {
+   "part": "Turret Trunk S",
+   "die": "housing",
+   "pattern": "turrettrunk",
+   "blank": "hollow 30x30x50 steel"
+  },
+  {
+   "part": "Gun Trunnion S",
+   "die": "actuator",
+   "pattern": "guntrunnion",
+   "blank": "solid 65x60x40 steel"
+  },
+  {
+   "part": "Gunhouse S",
+   "die": "housing",
+   "pattern": "gunhouse",
+   "blank": "hollow 80x90x140 steel"
+  },
+  {
+   "part": "Missile Box Shell",
+   "die": "housing",
+   "pattern": "missilebox",
+   "blank": "hollow 50x105x140 steel"
+  },
+  {
+   "part": "Missile Cell Door",
+   "die": "plate",
+   "pattern": "missiledoor",
+   "blank": "plate 30x10x35 steel"
+  },
+  {
+   "part": "Missile Cell Well",
+   "die": "housing",
+   "pattern": "missilewell",
+   "blank": "hollow 280x400x280 steel"
+  },
+  {
    "part": "Reaction Chamber XS",
    "die": "housing",
    "pattern": "reactionchamber",
@@ -11137,6 +11275,42 @@
    "blank": "solid 240x240x200 steel"
   },
   {
+   "part": "Turret Floor M",
+   "die": "bracket",
+   "pattern": "turretfloor",
+   "blank": "solid 130x40x130 steel"
+  },
+  {
+   "part": "Turret Floor L",
+   "die": "bracket",
+   "pattern": "turretfloor",
+   "blank": "solid 195x50x195 steel"
+  },
+  {
+   "part": "Turret Trunk M",
+   "die": "housing",
+   "pattern": "turrettrunk",
+   "blank": "hollow 40x45x80 steel"
+  },
+  {
+   "part": "Turret Trunk L",
+   "die": "housing",
+   "pattern": "turrettrunk",
+   "blank": "hollow 60x60x120 steel"
+  },
+  {
+   "part": "Gun Trunnion M",
+   "die": "actuator",
+   "pattern": "guntrunnion",
+   "blank": "solid 100x60x40 steel"
+  },
+  {
+   "part": "Gunhouse M",
+   "die": "housing",
+   "pattern": "gunhouse",
+   "blank": "hollow 115x95x160 steel"
+  },
+  {
    "part": "Bearing",
    "die": "ring",
    "pattern": "bearing",
@@ -11531,6 +11705,12 @@
    "die": "housing",
    "pattern": "mmu",
    "blank": "hollow 70x105x35 steel"
+  },
+  {
+   "part": "Filter Cassette",
+   "die": "plate",
+   "pattern": "filtercassette",
+   "blank": "plate 10x10x25 steel"
   }
  ]
 }

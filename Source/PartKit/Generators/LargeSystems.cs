@@ -552,13 +552,29 @@ public sealed class LargeSystems : IPartGenerator
         var h = c.Half;
         var t = 0.12 * c.Cell;
         var z1 = -h - n * c.Cell;
-        p.Add(Box([-h, -h, -h], [h, h * 0.7, h]));
+        p.Add(Box([-h, -h, -h], [h, h * 0.7, h], shape: Kw(("finish", "painted plating")))); // (the gunhouse block: an explicit finish, so no hue rule makes it brass)
         var gap = c.Cell / (barrels + 1);
+        var rpm = Convert.ToDouble(g["rpm"]);
+        // Weapon looks step 4 (Neon's styling): a front armour plate, and each barrel round and stepped with a collar where it leaves the
+        // plate and a brake or flash hider at the muzzle; its square solid stays, hidden, so hits and collision are as before.
+        WeaponLook.Add(p, [-h * 0.92, -h * 0.85, -h - 0.004 - 0.02 * c.Cell], [h * 0.92, h * 0.62, -h + 0.004], WeaponLook.Armour, "painted plating", paintable: true,
+            shape: Kw(("shape", "bevel"), ("radius", Math.Round(0.03 * c.Cell, 3)))); // (the front plate)
         for (var b = 0; b < barrels; b++)
         {
             var x = -h + gap * (b + 1);
-            p.Add(Box([x - t / 2, -t / 2, z1], [x + t / 2, t / 2, -h], "#2a2b2d"));
+            p.Add(Box([x - t / 2, -t / 2, z1], [x + t / 2, t / 2, -h], hidden: true));
+            var bore = 0.45 * t; // (1.5 times the first look's: a 1 m block's barrels read thick enough)
+            var r = Math.Max(bore * 1.6, bore + 0.016);
+            var brake = Math.Clamp(0.12 * (-h - z1), 0.15, 0.85);
+            var front = -h - 0.004 - 0.02 * c.Cell;
+            WeaponLook.Cyl(p, 2, [x, 0, 0], r * 1.7, front + 0.012, front - Math.Max(WeaponLook.MinThick, 0.05 * c.Cell), WeaponLook.Gunmetal, "steel", segments: 16, sign: -1); // (the collar on the plate)
+            WeaponLook.BarrelProfile(p, [x, 0, -h], bore, -h - z1 - brake, coolingRibs: rpm >= 60, fumeExtractor: rpm < 60, segments: 16);
+            WeaponLook.MuzzleBrake(p, x, 0, r, z1 + brake, z1, ports: rpm >= 60 ? 2 : 3);
         }
+        foreach (var sx in new[] { -1, 1 })
+            WeaponLook.Add(p, [sx * h - sx * 0.004, -h * 0.8, -h * 0.85], [sx * h + sx * (0.004 + 0.01 * c.Cell), h * 0.55, h * 0.85], WeaponLook.Armour, "painted plating", paintable: true,
+                shape: Kw(("shape", "bevel"), ("radius", Math.Round(0.02 * c.Cell, 3)))); // (a side cover plate, the block's dark edge left as its frame)
+        WeaponLook.StatusPip(p, [-h, h * 0.62, h * 0.6], 0, -1, WeaponLook.PipReady, 0.032); // (over the side cover, under the top)
         p.Sock("bottom", [0, -h, 0], "-y");
         p.Sock("top", [0, h * 0.7, 0], "+y");
         p.Sock("left", [-h, 0, 0], "-x");
@@ -566,7 +582,7 @@ public sealed class LargeSystems : IPartGenerator
         p.Sock("back", [0, 0, h], "+z");
         p.Stats(mass, c.Cell * c.Cell * c.HealthM2 * 4, c.Armour + 12);
         g = new PyDict(g) { ["muzzle"] = Py.L(0, 0, z1) };
-        p.Set(("gun", g), ("centreSockets", false));
+        p.Set(("gun", g), ("centreSockets", false), ("collider", "boxes")); // (the round looks draw only: hits and collision stay the solid boxes)
         return p;
     }
 

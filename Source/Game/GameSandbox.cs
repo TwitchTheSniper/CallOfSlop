@@ -121,7 +121,7 @@ public enum CActKind : byte
     Thrusters, // u16 body (the seat's): ...its thrusters (protocol 418; ConstructShutdown.ToggleThrusters)
     SpawnDesign, // u32 bytes, a ship design's JSON: Creative's Designs tab spawns it, inside SpawnPrepare (protocol 471; GameSandboxDesigns.cs)
     DockDesign, // u16 station body, u16 station part, u16 ship body, u32 bytes, the edited design's JSON: rebuild the docked ship as it (protocol 472; GameSandboxDock.cs)
-    SlicePieces, // u16 body, u16 part (a Ship Designer Console or a Ship Docking Station), u32 bytes, a sliced design's blueprint: kept and started at the nearest Building Station (protocol 496; GameSandboxSlice.cs)
+    SlicePieces, // u16 body, u16 part (a Planner Console, 2026-11-30), u32 bytes, a sliced design's blueprint: kept and started at the nearest Building Station (protocol 496; GameSandboxSlice.cs)
 }
 
 /// <summary>
@@ -206,6 +206,7 @@ public sealed partial class Game
         _airEscortAt = 0;
         OpeningReset(); // (no beats, no colony yet: GameSandboxOpening.cs)
         ShellResetAll(); // (nobody wears a robot shell: GameRobotShell.cs)
+        ServiceResetAll(); // (no service levels open: GameService.cs)
         if (SandboxOn)
             BakeKits.Warm(); // (once a process, either peer: the listed kits and every rule kit, here and not on the first bake's or Catalogue's tick)
         if (!IsServer)
@@ -524,6 +525,7 @@ public sealed partial class Game
         OpeningTick(now); // (the survival opening's beats: GameSandboxOpening.cs)
         BreakdownTick(); // (the rust bucket's breakdowns: GameSandboxBreakdowns.cs)
         ShellTick(); // (worn robot shells keep their link: GameRobotShell.cs)
+        ServiceTick(); // (shells in machines' service levels: GameService.cs)
         GantryTick(); // (Shell Gantries' swaps: GameShellGantry.cs)
         PodTick(); // (shell pods' folds, and their docked shells' charge: GameShellPod.cs)
         ShellWearTick(); // (...and wear a little: GameShellWear.cs)
@@ -1317,6 +1319,8 @@ public sealed partial class Game
             {
                 var body = r.U16();
                 var part = r.U16();
+                if (ServiceUse(p, eye, body, part, out var serviceWhy))
+                    return serviceWhy; // (a Service Shell at a machine's hatch, or a task in its level: GameService.cs)
                 if (SandboxEvaUse(p, body, part, out var evaHandled) is var evaWhy && evaHandled)
                     return evaWhy; // (a suit locker or an MMU dock: GameSandboxEva.cs)
                 if (ConstructAmmo.FillInHand(Constructs, ref hands.Hand(p.Id), eye, body, part, hands.InfiniteParts) is { } filled)
@@ -3046,6 +3050,12 @@ public sealed partial class Game
         }
         return _sbHand.Text;
     }
+
+    /// <summary>
+    /// A gun is in their hand (Sandbox): no tool, no part held, a real gun, not seated. Hands and tools have no ammo, so the ammo bar,
+    /// the grenade line and the trade line go with them (Sean, 2026-11-30).
+    /// </summary>
+    internal bool SandboxGunOut(Player me) => !SandboxSeatedHere && !IsEmptyGun(Active.Def) && SandboxHandText(me).Length == 0;
 
     internal void SandboxHud(Player me, List<HudLine> lines, Vector4 white, Vector4 dim, Vector4 orange, Vector4 green, Vector4 red)
     {

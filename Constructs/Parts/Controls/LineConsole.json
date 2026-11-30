@@ -174,6 +174,21 @@
       "group": "Display",
       "default": "#000000",
       "tooltip": "The colour of what it shows. Black: its own colours."
+    },
+    {
+      "key": "mode",
+      "label": "Role",
+      "group": "Planner",
+      "options": [
+        "Auto",
+        "Final assembly",
+        "Module line",
+        "Kit line",
+        "Hull line",
+        "Small parts cell"
+      ],
+      "default": 0,
+      "tooltip": "What a Planner Console sends this line. Auto: the planner suggests one from what the line ends in."
     }
   ],
   "panels": [

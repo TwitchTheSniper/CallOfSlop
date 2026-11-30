@@ -526,7 +526,11 @@ public static partial class ConstructExtruder
             if (press && Sawing(world, c, part, st, asked))
                 return false; // (a billet press: its hot saw runs across before the piece comes off: ConstructExtruderPress.cs)
             if (press)
+            {
                 (asked, st.PressAsked) = (asked || st.PressAsked, false);
+                if (forOrder && !whole && !d.IsWheelFormer)
+                    RunKeys[st.Handle] = c.Parts[product].D.ExKey; // (the piece off the saw: the next of its run grows on from the same charge, RunsOn)
+            }
             if (forOrder && FormerPresets.PartOf(head) is { } made)
             {
                 // A former's preset (FormerPresets.cs): the catalogue part it names comes off in the piece's place, paid as the piece was.
@@ -979,7 +983,7 @@ public static partial class ConstructExtruder
             var centre = hub + Vector3.Transform(box.Center, turn);
             var half = Vector3.Max(box.Half - new Vector3(0.01f), new Vector3(0.004f));
             var obb = new Obb(centre, half, turn);
-            if (query.OverlapBox(obb, QueryFilter.All))
+            if (query.OverlapBox(obb, QueryFilter.Placing(query)))
             {
                 LastBlock = "the map (ground or a wall)";
                 return Path.Blocked;
@@ -1031,7 +1035,7 @@ public static partial class ConstructExtruder
             var centre = world0 + Vector3.Transform(box.Center with { Z = z + depth * 0.5f }, turn);
             var half = Vector3.Max(box.Half with { Z = depth * 0.5f } - new Vector3(0.01f), new Vector3(0.004f));
             var obb = new Obb(centre, half, turn);
-            if (query.OverlapBox(obb, QueryFilter.All))
+            if (query.OverlapBox(obb, QueryFilter.Placing(query)))
             {
                 LastBlock = "the map (ground or a wall)";
                 return Path.Blocked;

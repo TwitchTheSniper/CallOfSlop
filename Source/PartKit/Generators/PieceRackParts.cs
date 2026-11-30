@@ -76,8 +76,12 @@ public sealed class PieceRackParts : IPartGenerator
         p.Stats(wide * deep * 30, 400 + 40 * wide * deep, 4);
         p.Set(("storage", Kw(("pieces", Kw(("section", Py.L(section, section)), ("length", length), ("count", count),
             ("hold", Py.L(Py.L(Py.Round(x0 + Side, 3), Py.Round(y0 + Bed, 3), Py.Round(z0 + EndIn, 3)), Py.L(Py.Round(x1 - Side, 3), Py.Round(y1 - Top, 3), Py.Round(z1 - EndOut, 3)))))))));
+        // (and a Piece out at the far end: a conveyor from it takes what an order claims there on, Zero Day Works II's kit-press racks to
+        // their side's kit station, Sean 2026-11-29; nothing leaves by it unasked)
         p.Set(("ports", Py.L(
             Kw(("name", "Piece in"), ("type", "conveyor"), ("dir", "in"), ("at", Py.L(Py.Round((x0 + x1) / 2, 3), Py.Round(y0 + 0.05, 3), z0)), ("face", "-z"),
+                ("opening", Py.L(section, section))),
+            Kw(("name", "Piece out"), ("type", "conveyor"), ("dir", "out"), ("at", Py.L(Py.Round((x0 + x1) / 2, 3), Py.Round(y0 + 0.05, 3), z1)), ("face", "+z"),
                 ("opening", Py.L(section, section))))));
         return p;
     }
@@ -431,8 +435,8 @@ public sealed class PieceRackParts : IPartGenerator
 
     private void MakeRacks(PartOutput o) => WriteParts(o, Out,
     [
-        ("", Rack("Piece Rack", 6, 4, 26, 1.0, 6.0, 2000, "Takes whole pieces off a conveyor at its Piece in and holds them: up to 1 x 1 m and 6 m long, as many as fill it. F takes the one you look at.")),
-        ("", Rack("Long Piece Rack", 12, 6, 52, 2.0, 12.0, 6000, "Takes whole pieces off a conveyor: up to 2 x 2 m and 12 m long, as many as fill it. F takes the one you look at.")),
+        ("", Rack("Piece Rack", 6, 4, 26, 1.0, 6.0, 2000, "Takes whole pieces off a conveyor at its Piece in and holds them: up to 1 x 1 m and 6 m long, as many as fill it. A conveyor from its Piece out takes ordered pieces on. F takes the one you look at.")),
+        ("", Rack("Long Piece Rack", 12, 6, 52, 2.0, 12.0, 6000, "Takes whole pieces off a conveyor: up to 2 x 2 m and 12 m long, as many as fill it. A conveyor from its Piece out takes ordered pieces on. F takes the one you look at.")),
         ("", Pad("Lay-down Pad", 16, 8, 32, 3.6, 1.8, 7.6, 4000, "An open deck where pieces wait: up to 3.6 m across, 1.8 m high and 7.6 m long, stacked to 2 m. Loader Arms in reach pick from it and put on it; a conveyor may end at it.")),
         ("", Pad("Large Lay-down Pad", 32, 16, 64, 7.6, 3.8, 15.6, 16000, "An open deck for large pieces: up to 7.6 m across, 3.8 m high and 15.6 m long, stacked to 4 m. Loader Arms in reach pick from it and put on it.")),
     ]);

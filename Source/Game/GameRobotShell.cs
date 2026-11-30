@@ -207,6 +207,7 @@ public sealed partial class Game
         ref var run = ref _sh[p.Id];
         if (!run.On)
             return;
+        ServiceOutFirst(p); // (in a machine's service level: out of its hatch first, so the shell stands there: GameService.cs)
         ref var h = ref SandboxHands.Hand(p.Id);
         var feet = p.Position;
         var yaw = p.Yaw;
@@ -318,7 +319,7 @@ public sealed partial class Game
                 continue;
             }
             var range = chair.Parts[seat].D.ShellRange;
-            if (Vector3.DistanceSquared(p.Position, chair.WorldCom) > range * range)
+            if (Vector3.DistanceSquared(ServiceSaveSpot(p), chair.WorldCom) > range * range) // (in a service level: where its machine's hatch is, GameService.cs)
                 ShellReturn(p, lost: false, $"The link dropped: the shell went more than {range / 1000:0.#} km from the chair.");
             else if (seat != p.ShellSeat)
             {
@@ -427,7 +428,7 @@ public sealed partial class Game
             ref var run = ref _sh[p.Id];
             if (!run.On || run.ShellDef == null)
                 continue;
-            if (ConstructBuild.PlaceNew(Constructs, run.ShellDef, p.Position, p.Yaw) is not { } c)
+            if (ConstructBuild.PlaceNew(Constructs, run.ShellDef, ServiceSaveSpot(p), p.Yaw) is not { } c) // (in a service level: at its hatch, GameService.cs)
             {
                 Log($"[shell] {p.Name}'s worn {run.ShellDef.Name} isn't in this save: the world is full");
                 continue;

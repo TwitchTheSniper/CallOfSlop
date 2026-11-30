@@ -123,8 +123,13 @@ public sealed class AirWeaponsParts : IPartGenerator
     private static Part Gun(string name, string desc, double length, double half, int mass, PyDict block, string color = Dark, bool legacy = false)
     {
         var p = new Part(name, Small, "Guns", desc, role: "gun", tool: "welder", color: color, group: Group);
-        p.Add(Box([-half, -half, -half], [half, half, half]));
-        p.Add(Box([-half * 0.45, -half * 0.45, -length], [half * 0.45, half * 0.45, -half], "#3a3d40"));
+        if (name == "AA Gun")
+            AaGunLook(p, length, half);
+        else
+        {
+            p.Add(Box([-half, -half, -half], [half, half, half]));
+            p.Add(Box([-half * 0.45, -half * 0.45, -length], [half * 0.45, half * 0.45, -half], "#3a3d40"));
+        }
         p.Sock("bottom", [0, -half, 0], "-y");
         p.Sock("top", [0, half, 0], "+y");
         p.Sock("left", [-half, 0, 0], "-x");
@@ -136,6 +141,31 @@ public sealed class AirWeaponsParts : IPartGenerator
         if (legacy)
             p.Set(("legacy", true)); // (an old mount: the Ordnance Rack launches designed missiles; it loads and works but isn't offered)
         return p;
+    }
+
+    /// <summary>
+    /// The AA Gun's look (weapon looks step 6, Neon's styling; it is the hardpoint modules' gun): the same two solids, the receiver in
+    /// paintable armour and the barrel's square kept hidden, with a machined face plate, a round stepped barrel, a
+    /// muzzle brake, a recoil buffer under it, armour cheek plates and a ready pip on the face. Only the cheeks stand past the
+    /// receiver (4 mm, at its sides); nothing on its top or back, where a sight and an ammo box go.
+    /// </summary>
+    private static void AaGunLook(Part p, double length, double half)
+    {
+        var body = Box([-half, -half, -half], [half, half, half], WeaponLook.Armour, shape: Kw(("finish", "painted plating")))!;
+        p.Add(body);
+        p.Add(Box([-half * 0.45, -half * 0.45, -length], [half * 0.45, half * 0.45, -half], hidden: true)); // (the barrel's solid, as before)
+        var f = -half; // (the receiver's front face)
+        WeaponLook.Add(p, [-half * 0.78, -half * 0.78, f - 0.016], [half * 0.78, half * 0.78, f + 0.004], WeaponLook.Machined, "steel"); // (the face plate)
+        WeaponLook.BoltRing(p, [0, 0, f - 0.016], 2, -1, half * 0.62, boltRadius: 0.014, height: 0.014, count: 8);
+        const double brake = 0.16;
+        WeaponLook.BarrelProfile(p, [0, 0, f - 0.012], 0.04, length + f + 0.012 - brake, segments: 12); // (no cooling rings: five on a short barrel read as a spring)
+        WeaponLook.MuzzleBrake(p, 0, 0, 0.064, -length + brake, -length, ports: 2);
+        WeaponLook.RecoilBuffer(p, [0.0], -0.13, 0.026, f - 0.03, f - 0.36, -0.08); // (its bracket up into the barrel's sleeve)
+        WeaponLook.StatusPip(p, [half * 0.6, half * 0.6, f - 0.016], 2, -1, WeaponLook.PipReady, 0.024);
+        foreach (var sx in new[] { -1, 1 })
+            WeaponLook.Add(p, [sx * (half - 0.012), -half * 0.78, -half * 0.82], [sx * (half + 0.004), half * 0.7, half * 0.82], WeaponLook.ArmourTrim, "worn paint", paintable: true,
+                shape: Kw(("shape", "bevel"), ("radius", 0.01))); // (a cheek plate, 4 mm proud of the side)
+        p.Set(("collider", "boxes"));
     }
 
     private static Part Sight(string name, string kind, int reach, int cone, string desc, List<object?>? config = null)

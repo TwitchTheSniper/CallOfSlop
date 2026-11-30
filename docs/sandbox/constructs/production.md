@@ -420,7 +420,9 @@ Self-test: "Extruder", "Extruder network" (`Source/App/SelfTestExtruder.cs`).
   at the section's mid height. It runs as one (`ConstructExtruderPress.cs`): each piece is a charge, **Fill charge** (the bin must hold material), **Load**, **Upset**,
   **Extruding** (the ram's travel follows the piece's length against its cut length), **Saw** (when the piece is due off; the cut lands as the saw finishes, a Cut signal is
   kept until then, and a press's chute takes the piece only once the saw is through: `DueOff`), **Ram back**. The step is the store's `Blocked` byte (`PressPhase`, on the wire and in saves), each step's seconds part data (`storage.extrude.press`:
-  5, 3, 1.5, 3 and 2 s, the Lab's), so a block Extruder spends 14.5 s a piece besides growing it. Run held, no power or no orders stop the steps where they stand. A Core on
+  5, 3, 1.5, 3 and 2 s, the Lab's), so a block Extruder spends 14.5 s a piece besides growing it. A run of one piece on orders comes off one charge
+  (Sean, 2026-11-30): when the order piece sawn off is the same as the head order's and the container still holds its material, the bar runs on through the
+  die and the saw cuts the next one off, with no ram back or fill (`RunsOn`; about 3-4 s a 5 cm Bearing blank). Run held, no power or no orders stop the steps where they stand. A Core on
   its own die is no press: it runs on as before (the presses' feed Extruders on the Zero Day works). The press is drawn only (no collision past the blocks), and it reaches
   about 6 m further back than the blocks did. Not tried: a joined client's view, a die taller than two blocks.
 - **Run-out Tables** (`"runOut": 8`): one roller bed, 2 m wide and 8 m long, on the Core's or any block's `outBed` socket (kind `runOut`: nothing else
@@ -2005,6 +2007,31 @@ to a Building Station on the same body, as a Level Sensor's to a tank (the link 
   file moved the part ids (protocol 473). Its Assembler recipe is the Line Console's, at the end of the list (`Assembling.Tail`).
 - Not yet: a console on another body (a link stays on its body), and naming a station (it is a number).
 
+### The Planner Console (2026-11-30)
+
+Sean's subassembly flow redesign (design page https://claude.ai/artifact/9fjvvbmsUtjMeRQZrdEqc2, sheets 1b, 1c, 6, 7; contract
+`/mnt/project-files/subassembly-flow/CONTRACT.md`): the planner the player can see and steer. The **Planner Console** (`Constructs/
+Parts/Controls/PlannerConsole.json`, `ControlParts.PlannerConsole`, `CLogic.PlannerConsole`) is a wide Line Console desk with a big
+screen. Its outputs are **Gaps** (how many gaps the works check found: none until the core planner runs) and **watch**.
+- **Its network** (`PlannerNet.cs`): a watch link from the console to a Line Console, a Building Station, a Station Console or a Bake
+  Oven adds that part; a Line Console brings the machines on its Run wires, a Station Console the station it watches.
+  `PlannerNet.Members` lists them (no allocation), `ConsoleOf` finds a part's console, `Unlinked` the line machines, stations and ovens
+  on the body that no planner has. A machine no planner has works on its own settings as before.
+- **Settings** (`PlannerSettings.Of`, part settings): the console's Run ahead (0 lean, the default; 1 to 16 rack places ahead, working
+  up the tree from parts started) and Die grouping (0 to 120 s, default 20); a Line Console's Role (Auto, Final assembly, Module line,
+  Kit line, Hull line, Small parts cell; Auto shows the planner's suggestion from what the line holds); a Bake Oven's Role (Both, Skins,
+  Kits). The CfgKey enum is full, so they live in keys other kinds use (Role in `Mode` and `Operator`, Run ahead in `Limit`, Die
+  grouping in `Seconds`), each with its own label: read them only through `PlannerSettings`.
+- **The big screen** (panel source `planner`, `PlannerScreen.cs`): tabs Lines, Tree, Gaps, Jobs and Network on its keys (the hidden
+  Tab setting, `LinePage`), Up and Down scroll. **The use key** opens the planner's panel (`UiPlanner.cs`, Slate and Amber): the same
+  tabs, and Slice (see SHIP-DESIGNER.md "Slicing": slices are kept per works in `Slices/`).
+- The rows come from `PlannerConsoleRows` (line states, station jobs, oven states, each line machine's head order), read four times a
+  second at most and kept per console and rebuild; it is the one file that switches to the core planner's `PlannerView` once that is on
+  main.
+- `--planner-check SITE [--link lines|all]` builds a site headless with a Planner Console linked to every Line Console (and station and
+  oven) and prints the network, the rows and the screen: Zero Day Works II gives 22 linked, 51 members, and its six Laser Cutters not
+  linked (no Line Console's Run reaches them). The new part file moved part ids (protocol 511); its recipe is at the end of `Assembling.Tail`.
+
 ### Submodules (sub-blueprints, 2026-11-16)
 
 Design and the user's answers: `docs/sandbox/design/sub-blueprints.md`; status and what is left: `sub-blueprints-notes.md` beside it.
@@ -2651,11 +2678,11 @@ made that way. Code: `BakeKits.cs` (the kits and their match), `ConstructBakeOve
 
 ### Skin bakes: a sliced design at the works (2026-11-28)
 
-The Ship Designer's Slice tab cuts a design's skin into plain Hull Sections (`DesignSlice.Blueprint`: "NAME (sliced)", the first piece
+The Planner Console's slicer (the Ship Designer's Slice tab until 2026-11-30) cuts a design's skin into plain Hull Sections (`DesignSlice.Blueprint`: "NAME (sliced)", the first piece
 alone and every other welded freeform on it). "Send pieces to works" slices the design on the client (`Program.SandboxDock.cs`) and sends
-the blueprint to the host from the Ship Designer Console or Docking Station it was pressed at (`CActKind.SlicePieces`, protocol 496,
+the blueprint to the host from the Planner Console it was pressed at (`CActKind.SlicePieces`, protocol 496,
 `GameSandboxSlice.cs`). The host checks it (every step a plain skin's key, the name ending " (sliced)"), keeps it in the player
-blueprints and starts the nearest powered Building Station the player may use on it; the notice names the station or why none took it.
+blueprints and starts the console's network's biggest-bay Building Station on it (its final assembly), then any other the player may use, nearest first; the notice names the station or why none took it.
 
 At Zero Day Works II no Panel Former leads to the main station: every former's runs end at its own line's station, and the only way
 from a line to the main pads is its Bake Oven's roll-out. So a station whose own formers can't bring it a skin (`ConstructStation.PlaceKind`,
@@ -3019,3 +3046,47 @@ the work spreads over every oven size instead of everything waiting on the big o
   X,Z,MATERIAL,N` fills the nearest Extruder's hopper. On Zero Day Works II the frigate's 300 s run fits 19 of 346, as main does (twice each); none of
   its oven kits splits (they fit the small oven, or are listed). The split candidates there all carry a concrete, rubber or cloth sheet
   or pieces wider than its lines make, so the chain station, small oven, lifter, station, big oven hasn't run on a shipped works yet.
+
+## The Works Planner (2026-11-30, step 1: the build tree and the works check)
+
+Sean, 2026-11-30: production restarts from one plan per ship (design and answers: the Subassembly Flow Redesign page,
+https://claude.ai/artifact/9fjvvbmsUtjMeRQZrdEqc2). Step 1 is headless and changes nothing in play. Code: `Source/Constructs/Planning/`.
+
+- **The build tree** (`BuildTreeMaker.Make`): a blueprint becomes ship, modules, kits, parts and pieces. Each step is a node, opened down
+  to what makes it by the station's own order rules (`ConstructStation.OrderFor`): a bake kit's pieces and components (one node per kind,
+  with its count), a pressed part's blank and bay 2 kit, a formed panel's blank, a cut part's blank. A dress subpart is the station's
+  (laid from stock). Each node carries its need rank: the main station's fit rank of the step it serves (`StationJob.StepRank`).
+- **Proposed modules** (`ProposeModules`; Sean: the console proposes, the player edits): the steps under one step of the blueprint's
+  tree that join the rest only through that step, 4 to 64 steps, headed by a fitting (not frame or panel), no keel piece. The Zero Day
+  Frigate gives 10: Stern (19 steps), Bow (7), six Turret Ring S groups (6 each), two Ord Racks (7).
+- **The works model** (`WorksModel.Of`): every machine that takes orders, every Building Station (its bay, the oven it rolls onto), the
+  main station (the biggest bay that rolls onto no oven), and each Line Console's line with a suggested role (final assembly, module,
+  kit, hull, small parts). The Planner Console's network (its own thread) narrows the members later.
+- **The works check** (`WorksCheck.Run`): each distinct order asked once of the machines of its kind, by their own refusals
+  (`WorkOrders.Refusal`, `ConstructExtruder.NoFeed`); a node none takes is a gap, with its reason and the choices (split into sub-kits,
+  fit loose, make the die first, feed an Extruder, hand build, another site). A rough load per maker kind (`PlanTimes`) names the
+  bottleneck.
+- **`--plan-check SITE --build NAME [--dies] [--settle S] [--no-modules] [--tree FILE]`**: the site spawned, its main station costs the
+  blueprint for the ranks, the works runs S seconds (20) so its bins fill, then the tree, modules, lines, load and gaps go to
+  `callofslop.log`; the exit code is the gap count. Zero Day Works II and the frigate (2026-11-30, `--dies`): 364 steps, 214 kits,
+  1,579 parts, 2,139 pieces; ovens the bottleneck (8 h 46 m of baking on 5 ovens); 16 gaps: laminate plates for 546 Input Readers,
+  Buttons, Bakelite Switches and OR Gates, bronze for Bearings and cloth for the Space Suit Locker (no Extruder fed them), the ordnance's
+  Bell and Shell dies (no press can swap to them), and the Railgun (32.9 m: no oven, and its 28.5 m and 32.9 m pieces are past the
+  Extruders' 16 m).
+
+### Step 2: the planner in shadow
+
+`PlannerShadow` (Source/Constructs/Planning) runs beside today's ordering and changes nothing: from the steps the main station has
+fitted it deals every still-wanted node, in need rank order, to the least-loaded capable machine (at most `MaxWaiting` = 2 waiting
+beyond the one worked), and compares each machine's real head order with the planner's first job. A machine working a later rank than
+the planner would give it is a priority inversion. `--station-check SITE --build NAME --planner-shadow` prints a look every 60 s.
+
+Zero Day Works II and the frigate (2026-11-30, `--dies`, 1800 s): 112/364 fitted at the end, and 3 to 20 machines inverted at every
+look, all run long. Ovens baked Torpedo Bays, decks and walls (rank 2-4) while the planner wanted Lift Jets and keels (rank 0-1);
+Extruders ran rank 2-4 pieces while rank 0-1 pieces waited; presses pressed a Server Rack or Buttons (rank 5) while leg pod parts
+(rank 1) waited. Of the inversions (a node left out when what it goes into is asked or made already), about 60% were jobs nobody had
+asked for yet, 25% queued on another machine, 7% queued behind the machine's head, the rest made or asked at a station only. So
+re-sorting the machines' queues would mend little: the asking is out of order. Asking the station's batches in its rank order
+(`StationJob.RankOrder`) instead of the blueprint's was tried and dropped: it stalled at 83/364 from 1,260 s, waiting on the Lower Deck
+Aft queued at an oven (112/364 at 1,800 s without it). Step 3 (the planner releases each order only with its inputs and a machine
+booked) has to take the asking whole, not one rule of it.

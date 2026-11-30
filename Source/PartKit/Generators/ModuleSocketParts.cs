@@ -283,7 +283,7 @@ public sealed partial class ModuleSocketParts : IPartGenerator
         ("Rcs1x1", "Module RCS 1x1", 1, 1, "engine", ["engine"], "one RCS Thruster: a small push, a small draw", [("RCS Thruster", "s0.0", "base")]),
         ("RcsQuad2x2", "Module RCS Quad 2x2", 2, 2, "engine", ["engine"], "four RCS Thrusters: four times the push and the mass", [("RCS Thruster", "s0.0", "base"), ("RCS Thruster", "s1.0", "base"), ("RCS Thruster", "s0.1", "base"), ("RCS Thruster", "s1.1", "base")]),
         ("Gun1x1", "Module Gun 1x1", 1, 1, "turret", ["turret"], "an AA Gun: feed it through the socket's Ammo A", [("AA Gun", "s0.0", "bottom")]),
-        ("TwinGun2x2", "Module Twin Gun 2x2", 2, 2, "turret", ["turret"], "two AA Guns", [("AA Gun", "s0.0", "bottom"), ("AA Gun", "s1.1", "bottom")]),
+        ("TwinGun2x2", "Module Twin Gun 2x2", 2, 2, "turret", ["turret"], "two AA Guns side by side", [("AA Gun", "s0.1", "bottom"), ("AA Gun", "s1.1", "bottom")]), // (side by side on the back row, their barrels out over the front one: Neon's look review, step 6)
         ("Tank1x1", "Module Tank 1x1", 1, 1, "cargo", ["cargo"], "a Fuel Tank", [("Fuel Tank", "s0.0", "-y")]),
         ("Battery1x1", "Module Battery 1x1", 1, 1, "power-store", ["power-store"], "a Battery", [("Battery", "s0.0", "-y")]),
         ("Reactor3x3", "Module Reactor 3x3", 3, 3, "reactor", ["reactor"], "a Magpie Power Plant: 400 kW", [("Magpie Power Plant", "s1.1", "bottom")]),

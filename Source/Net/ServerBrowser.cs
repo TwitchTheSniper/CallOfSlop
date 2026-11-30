@@ -869,7 +869,18 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      parts with stores, and its terminals are chuted to its stores, which an older peer builds as plain structure.
     // 507: Ship Designer windows are pieces (DesignWindowPieces.cs): the Window piece is the Hull window with its own width, height and
     //      shape, and the room-wall hull windows and their elements are gone.
-    public const ushort ProtocolVersion = 507;
+    // 508: machine service hatches (docs/sandbox/design/service-hatches.md): the Service Shell (a new shell part file moves part ids;
+    //      Shells.json gains frame 4, Service, scale 0.1, with its "jump" and "climb" in the movers).
+    // 509: missile batteries (weapon assemblies phase 4): three part files (Missile Box Shell, Missile Cell Door, Missile Cell Well) move part
+    //      ids, Pressing.json gains their three patterns and presets, and a Reload Hoist gains its "Chute in" and "Chute out" ports.
+    // 510: weapon looks (Neon's styling): two part files (Gun Trunnion S, M) move part ids, Pressing.json gains the gun trunnion
+    //      pattern, and the Turret Ring, Floor and Trunk change their boxes.
+    // 511: weapon looks step 3: two part files (Gunhouse S, M) move part ids, Pressing.json gains the gunhouse pattern, a Turret
+    //      Floor gains its "house" socket and a Gun Trunnion its mantlet.
+    // 512: the Planner Console (Constructs/Parts/Controls/PlannerConsole.json, a new part file: part ids after it shift; CLogic.PlannerConsole at
+    //      the end of CLogic): the works planner's desk, its network by watch links (PlannerNet.cs); the Line Console gains a Role and the
+    //      Bake Oven a Role setting (in the Mode and Operator keys: PlannerSettings.cs).
+    public const ushort ProtocolVersion = 512;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

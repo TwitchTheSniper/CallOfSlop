@@ -30,7 +30,7 @@ public sealed partial class Ui
 
     // Cutaway (Karl, 2026-11-29: "cuts away the wall parts of rooms closest to you so that you can see in"): the same orthographic camera
     // tilted down at the deck and turned about it (middle drag), the walls facing it cut to a stub (PlanNear). Top looks straight down.
-    private bool _planTilt, _planTurn;
+    private bool _planTilt = true, _planTurn; // (Cutaway is the Interior tab's first view: usability step 4)
     private float _planYaw = 35, _planPitch = 50; // degrees: the turn about the deck's up from the bow's way, and the tilt over the floor
 
     /// <summary>The cutaway's stub: walls facing the camera are drawn up to this far over the deck's floor.</summary>
@@ -271,7 +271,7 @@ public sealed partial class Ui
                 Flush();
                 if (pd.Moved)
                     Take(_sd!.Scene());
-                _sdTip = SdTips[_sdMode];
+                _sdTip = ModeTip;
             }
         }
         if (_planTurn)
@@ -315,7 +315,8 @@ public sealed partial class Ui
         if (_planTilt == on)
             return;
         _planTilt = on;
-        _sdTip = SdTips[_sdMode];
+        _insideLast = on ? "cutaway" : "top";
+        _sdTip = ModeTip;
         PlanNearBoxes();
         FramePlan();
     }
@@ -329,7 +330,7 @@ public sealed partial class Ui
     {
         var hits = CastAt(m);
         var first = hits.FirstOrDefault(h => h.O.Pick?.Type is "piece" or "riser" or "passage" or "room" or "door");
-        if (_placingRiser != null || _doorFrom != 0 || first.O?.Pick?.Type == "door")
+        if (_placingRiser != null || _doorFrom != 0 || _linking != null || _mergeFrom != 0 || first.O?.Pick?.Type == "door")
         {
             PointerDown(m, shift);
             return true;
@@ -339,7 +340,7 @@ public sealed partial class Ui
             RoomGrab(first, m);
             return true;
         }
-        if (first.O is null && shift)
+        if (first.O is null && (shift || _drawing))
         {
             RoomDraw(m);
             return true;
@@ -407,7 +408,7 @@ public sealed partial class Ui
             if (b.Length < 6)
                 continue;
             double l0 = Stacked ? b[2] : b[4], l1 = Stacked ? b[3] : b[5];
-            if (p.X < b[0] || p.X > b[1] || l < l0 || l > l1)
+            if ((p.X < b[0] || p.X > b[1] || l < l0 || l > l1) && !(_sd?.OnExt(I(r, "id"), p.X, l) ?? false)) // (or on an extension's floor)
                 continue;
             var a = (b[1] - b[0]) * (l1 - l0);
             if (a < area)
@@ -501,10 +502,11 @@ public sealed partial class Ui
     }
 
     /// <summary>R turns the picked seat or interior piece a quarter (Shift+R: 15 degrees) about the floor's normal.</summary>
-    private void PlanTurn(double step)
+    /// <summary>R (Shift+R by 15 degrees): the picked piece turned, a floor piece in the plan views, any piece in Exterior (usability step 5).</summary>
+    private void PieceTurn(double step)
     {
         var p = _selKind == "piece" ? ById(Arr(S, "pieces"), _selId) : default;
-        if (!Found(p) || Str(p, "socket") != "seat")
+        if (!Found(p) || (Plan && Str(p, "socket") != "seat"))
             return;
         Cmd(new JsonObject { ["op"] = "setPiece", ["id"] = _selId, ["turn"] = ((D(p, "turn") + step) % 360 + 360) % 360 });
     }
@@ -580,60 +582,153 @@ public sealed partial class Ui
         }
     }
 
-    /// <summary>The Plan tab's left panel: the deck picker, what is drawn over it, and the deck's rooms to pick.</summary>
-    private void PlanLeftPanel()
+    /// <summary>
+    /// The Interior tab's left panel, one for all its views (Karl, 2026-11-30, usability step 4: Interior, Plan and Room view were one job
+    /// split three ways): Solo's own controls, else the decks, the rooms on the deck, the room kinds to draw, ladders and lifts, links
+    /// between bodies and the interior pieces. Ship-wide switches are in the inspector with nothing picked.
+    /// </summary>
+    private void InteriorLeftPanel()
     {
+        var rooms = Arr(S, "rooms").ToList();
+        if (_roomView is { } rv)
+        {
+            var vr = ById(rooms, rv.Room);
+            H2("Solo");
+            ImGui.Text(Found(vr) ? $"{RoomName(vr)} (deck {I(vr, "deck") + 1})" : "");
+            Checkbox("Show connected rooms##sdrvconn", rv.Connected, v => EnterRoomView(rv.Room, v));
+            Checkbox("Opaque##sdrvopq", _roomOpaque, v => { _roomOpaque = v; Rebuild(); });
+            // Live while dragging: only the plane moves.
+            ImGui.Text("Cutaway"u8);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(-30 * _scale);
+            var cut = (float)_roomCut;
+            if (ImGui.SliderFloat("##sdrvcut"u8, ref cut, 0, 100, "%.0f%%"u8, ImGuiSliderFlags.AlwaysClamp))
+            {
+                _roomCut = Math.Round(cut);
+                ApplyCut();
+            }
+            ImGui.SameLine();
+            if (ImGui.SmallButton("R##sdrvcutr"u8))
+            {
+                _roomCut = 100;
+                ApplyCut();
+            }
+            Hint("Only this room, with its walls and interior. Click a room beside it to show that one; Solo again or Esc goes back.");
+            return;
+        }
         var decks = Arr(S, "decks").ToList();
         var hulls = Arr(S, "hulls").ToList();
-        H2("Decks");
+        var first = hulls.Count > 0 ? I(hulls[0], "id") : 0;
+        if (_deckBody != 0 && !hulls.Any(h => I(h, "id") == _deckBody))
+            _deckBody = 0;
+        string BodyName(int id) => Str(ById(hulls, id), "name");
+        H2("Decks", $"{decks.Count}");
+        if (hulls.Count > 1)
+        {
+            // Which body's decks: a side pod or a nacelle holds its own decks and rooms, clipped to its skin.
+            ImGui.Text("Body"u8);
+            Row();
+            if (WrapButton("All##sdbodyall", _deckBody == 0))
+                _deckBody = 0;
+            foreach (var h in hulls)
+                if (WrapButton($"{Str(h, "name")}##sdbody{I(h, "id")}", _deckBody == I(h, "id")))
+                {
+                    _deckBody = I(h, "id");
+                    var i = decks.FindIndex(x => I(x, "hull") == _deckBody || (I(x, "hull") == 0 && I(h, "id") == first));
+                    if (i >= 0)
+                        SetPlanDeck(i);
+                }
+            EndRow();
+        }
         EndRow();
         for (var i = 0; i < decks.Count; i++)
         {
             var dh = I(decks[i], "hull");
-            if (WrapButton($"Deck {i + 1}{(dh != 0 ? $" ({Str(ById(hulls, dh), "name")})" : "")}##sdpdk{i}", i == _sdDeck))
+            if (_deckBody != 0 && !(dh == _deckBody || (dh == 0 && _deckBody == first)))
+                continue;
+            if (WrapButton($"Deck {i + 1}{(dh != 0 ? $" ({BodyName(dh)})" : "")}##sddk{i}", i == _sdDeck))
                 SetPlanDeck(i);
         }
+        var inBody = _deckBody != 0 && _deckBody != first;
+        if (WrapButton(inBody ? $"+ Deck in {BodyName(_deckBody)}##sdadddeck" : "+ Deck##sdadddeck"))
+        {
+            var a = inBody ? Cmd(C("addDeck", ("hull", _deckBody))) : Cmd(C("addDeck"));
+            if (Str(a, "error").Length > 0)
+                Toast(Str(a, "error"));
+            else
+                SetPlanDeck(Arr(S, "decks").Count() - 1);
+        }
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip(inBody ? "A deck in this body: its rooms clip to its skin" : "A deck over the whole ship");
         EndRow();
         if (decks.Count == 0)
-            Hint("No decks yet: add one in Interior.");
-        else
+            Hint("No decks yet: + Deck lays one through the hull.");
+        var d = _sdDeck < decks.Count ? decks[_sdDeck] : default;
+        if (Found(d) && Fold($"This deck (deck {_sdDeck + 1})###sdfdeck"))
         {
-            if (ImGui.Button(Stacked ? "Deck aft##sdpdn" : "Deck below##sdpdn"))
-                SetPlanDeck(NextDeck(-1));
+            var deck = _sdDeck;
+            ImGui.Text(Stacked ? "floor at z" : "floor m");
             Row();
-            if (ImGui.Button(Stacked ? "Deck fore##sdpup" : "Deck above##sdpup"))
-                SetPlanDeck(NextDeck(1));
+            Num("deckfloor", D(d, "floor"), v => Cmd(C("setDeck", ("deck", deck), ("floor", v))), 0.05, 90 * _scale);
+            Row();
+            ImGui.Text("clear m"u8);
+            Row();
+            Num("deckheight", D(d, "height"), v => Cmd(C("setDeck", ("deck", deck), ("height", v))), 0.05, 90 * _scale);
+            ImGui.Text("Move deck"u8);
+            EndRow();
+            foreach (var (by, t) in new[] { (-1.0, Stacked ? "1 m aft" : "Down 1 m"), (-0.25, Stacked ? "25 cm aft" : "Down 25 cm"), (0.25, Stacked ? "25 cm fore" : "Up 25 cm"), (1.0, Stacked ? "1 m fore" : "Up 1 m") })
+                if (WrapButton($"{t}##sdmd{by}"))
+                    Cmd(C("setDeck", ("deck", deck), ("by", by)));
+            EndRow();
+            Hint("Its rooms move with it. One out to the hull follows the skin; the rest shrink to fit inside it, and grow back to the size you drew when the deck moves back.");
+            if (ImGui.Button("Remove deck and its rooms##sddeldeck"u8))
+            {
+                Cmd(C("delDeck", ("deck", deck)));
+                SetPlanDeck(Math.Max(0, _sdDeck - 1));
+            }
         }
-        Hint("Page Up and Page Down change deck. Everything over the deck's ceilings is cut away, the hull too.");
+        if (Plan && Fold("Show##sdfshow"))
+        {
+            Checkbox("Metre grid##sdpgrid", _planGrid, v => { _planGrid = v; Rebuild(); });
+            Checkbox("Room names and sizes##sdplab", _planLabels, v => _planLabels = v);
+            Checkbox("Hull##sdphull", _planHull, v => { _planHull = v; Rebuild(); });
+            Checkbox("Person for scale##sdppers", _vPerson, v => { _vPerson = v; Rebuild(); });
+        }
+        // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
+        if (_deckBody != 0 && hulls.Count > 0 && _deckBody != first && ById(hulls, _deckBody) is var fb && Found(fb))
+        {
+            var fbName = Str(fb, "name");
+            H2($"Fill {fbName}");
+            if (ImGui.Button($"Fill with a {_roomKind}##sdfillhull"))
+            {
+                var a = Cmd(new JsonObject { ["op"] = "fillHull", ["hull"] = _deckBody, ["deck"] = _sdDeck, ["kind"] = _roomKind, ["mirror"] = _fillMirror });
+                if (Str(a, "error") is { Length: > 0 } e)
+                    Toast(e);
+                else
+                {
+                    var made = ById(Arr(S, "rooms"), I(a, "id"));
+                    if (Found(made))
+                        SetPlanDeck(I(made, "deck"));
+                    Toast($"{fbName} filled with a {_roomKind}{(_fillMirror ? ", and its partner too" : "")}. Undo takes it back.", true);
+                }
+            }
+            Checkbox("Same in its mirrored partner##sdfillmir", _fillMirror, v => _fillMirror = v);
+            Hint("One room on this body's deck (a new deck if it has none), out to the skin and on into its nose and stern. The partner is the mirrored pair's other side, or a body placed opposite. The room kind is the one picked to draw.");
+        }
         ImGui.Separator();
-        H2("View");
-        if (OnButton("Top##sdptop", !_planTilt))
-            SetPlanTilt(false);
-        Row();
-        if (OnButton("Cutaway##sdpcut", _planTilt))
-            SetPlanTilt(true);
-        ImGui.NewLine();
-        Hint(_planTilt ? "Looking in at an angle: the walls facing you, and those between rooms, are cut down to a low stub, so only the deck's back walls stand. Middle drag turns and tilts the view." : "Straight down on the deck. Cutaway looks in at an angle with the near walls cut low.");
-        ImGui.Separator();
-        H2("Show");
-        Checkbox("Metre grid##sdpgrid", _planGrid, v => { _planGrid = v; Rebuild(); });
-        Checkbox("Room names and sizes##sdplab", _planLabels, v => _planLabels = v);
-        Checkbox("Hull##sdphull", _planHull, v => { _planHull = v; Rebuild(); });
-        Checkbox("Person for scale##sdppers", _vPerson, v => { _vPerson = v; Rebuild(); });
-        if (ImGui.Button("Fit the deck##sdpfit"u8))
-            FramePlan();
-        ImGui.Separator();
-        var shown = Has(S, "plan") ? Arr(Get(S, "plan"), "rooms").Select(x => x.GetInt32()).ToHashSet() : [];
-        var mine = Arr(S, "rooms").Where(r => shown.Contains(I(r, "id"))).ToList();
+        // The deck's rooms: Plan's are those the model cut the deck for (a tall room from the deck below too), else the deck's own.
+        var shown = Plan && Has(S, "plan") ? Arr(Get(S, "plan"), "rooms").Select(x => x.GetInt32()).ToHashSet() : null;
+        var mine = rooms.Where(r => shown?.Contains(I(r, "id")) ?? I(r, "deck") == _sdDeck).ToList();
         H2("Rooms on this deck", $"{mine.Count}");
         foreach (var r in mine)
             if (OnButton($"{RoomName(r)}{(I(r, "deck") != _sdDeck ? $" (from deck {I(r, "deck") + 1})" : "")}##sdpr{I(r, "id")}", _selKind == "room" && _selId == I(r, "id")))
                 Select("room", I(r, "id"));
-        // Rooms, ladders and lifts (Karl, 2026-11-28: "any features needed to make internal changes"; 2026-11-29: the Connectors tab went into Plan).
         ImGui.Separator();
-        H2("Rooms");
-        Hint("Shift+drag on the deck draws a room of the kind picked here. Drag a room to move it, or by an edge or a corner to size it. Pick a room for its walls, interior, doors and ladders on the right.");
+        H2("Draw a room");
+        // A kind picked is armed: the next drag on the deck draws one (Karl, 2026-11-30: a draw switch left on by default took every
+        // left drag); Shift+drag draws the last kind at any time.
         RoomKindButtons();
+        Hint(_drawing ? $"Drag on the deck to draw a {_roomKind}; Esc or the kind again stops." : "Pick a kind, then drag on the deck to draw it (Shift+drag draws the last kind). Rooms snap to 25 cm; a cargo hatch needs a Hold behind it.");
         H2("Ladders and lifts");
         foreach (var k in new[] { "Ladder", "Lift" })
         {
@@ -641,19 +736,137 @@ public sealed partial class Ui
             if (OnButton($"{k}##sdplr{k}", on))
             {
                 _placingRiser = on ? null : (k, 1, 0);
-                _sdTip = _placingRiser != null ? $"Click this deck where the {k.ToLowerInvariant()} goes: it runs to the deck above." : SdTips[_sdMode];
+                _sdTip = _placingRiser != null ? $"Click this deck where the {k.ToLowerInvariant()} goes: it runs to the deck above." : ModeTip;
             }
             Row();
         }
         ImGui.NewLine();
-        Hint("Joins the rooms it stands in on each deck it passes. A ladder needs 0.8 x 0.7 m of room; a lift its car, 2 x 2 m to start (1 to 8 m a side). A picked room adds a ladder or lift up or down from it, and its doors and windows, on the right.");
+        Hint("Joins the rooms it stands in on each deck it passes. A picked room adds a ladder, a lift or a door from it, on the right.");
+        if (hulls.Count > 1)
+        {
+            H2("Between bodies", $"{Arr(S, "passages").Count()}");
+            foreach (var k in new[] { "Lift", "Walkway" })
+            {
+                if (OnButton($"Link rooms: {k.ToLowerInvariant()}##sdlink{k}", _linking?.Kind == k))
+                {
+                    _linking = _linking?.Kind == k ? null : new SdLink(k);
+                    _sdTip = _linking != null ? "Link rooms: click a room, then a room in the body at the other end of an arm." : ModeTip;
+                    Rebuild();
+                }
+                Row();
+            }
+            ImGui.NewLine();
+            Hint("Runs through the arm that joins the two rooms' bodies, along its curve, with a door in each room's wall. The arm needs 1.2 m clear inside.");
+        }
         // The interior pieces (Karl, 2026-11-28): dragged onto a room's floor; a wall piece backs onto the wall nearest where it is let go.
         ImGui.Separator();
-        H2("Interior pieces");
+        H2("Fit out");
+        if (!Plan)
+        {
+            Hint("Interior pieces go on the floors: Cutaway or Top, over the yard, shows them.");
+            return;
+        }
         Hint("Drag one onto a room's floor. Drag a placed one to move it, R turns it (Shift+R by 15 degrees), Delete takes it out, Ctrl+D copies it.");
         Checkbox("Snap to 25 cm##sdpsnap", _planSnap, v => _planSnap = v);
         Slider("Size to place", Math.Round(_pieceSize * 100), 25, 400, 5, "%", v => _pieceSize = v / 100, "pps");
         DesignThumbs.Want();
         PieceGallery(insideOnly: true);
+    }
+
+    /// <summary>The Interior tab's views (over the yard): the deck in Cutaway or from the Top, the Whole ship in 3D, or the picked room Solo.</summary>
+    private void InsideViews()
+    {
+        var view = _roomView != null ? "solo" : Plan ? (_planTilt ? "cutaway" : "top") : "whole";
+        foreach (var (k, t, tip) in new[]
+                 {
+                     ("cutaway", "Cutaway", "The deck at an angle, the walls facing you cut low"), ("top", "Top", "The deck straight down"),
+                     ("whole", "Whole", "The whole ship in 3D, rooms as boxes"), ("solo", "Solo", "Only the picked room, with its walls and interior"),
+                 })
+        {
+            var off = k == "solo" && _roomView == null && _selKind != "room";
+            if (OnButton($"{t}##sdiv{k}", view == k, off))
+                SetInsideView(k == "solo" && view == "solo" ? _insideLast : k);
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGuiSafe.SetTooltip(off ? "Pick a room first" : tip);
+            ImGui.SameLine();
+        }
+        // (the view's own toggles go on the row under these: one row ran past the yard at 1600 px)
+        ImGui.NewLine();
+        ImGui.SetCursorScreenPos(new float2(_yardMin.X + 10 * _scale, ImGui.GetCursorScreenPos().Y));
+    }
+
+    /// <summary>The view the Interior tab opens on, and Solo goes back to: Cutaway, Top or Whole.</summary>
+    private string _insideLast = "cutaway";
+
+    private bool InsideTab => _sdMode is "interior" or "plan";
+
+    private void SetInsideView(string v)
+    {
+        if (v == "solo")
+        {
+            if (_selKind == "room")
+                EnterRoomView(_selId);
+            return;
+        }
+        _insideLast = v;
+        if (v == "whole")
+        {
+            if (_sdMode != "interior" || _roomView != null)
+                SetMode("interior");
+            return;
+        }
+        if (_sdMode != "plan" || _roomView != null)
+        {
+            _planTilt = v == "cutaway";
+            SetMode("plan");
+            PlanNearBoxes();
+        }
+        else
+            SetPlanTilt(v == "cutaway");
+        _sdTip = ModeTip;
+    }
+
+    /// <summary>
+    /// The Interior tab's inspector with nothing picked: the ship's own switches (they headed the left panel, though used once a ship:
+    /// usability step 4).
+    /// </summary>
+    private void ShipWideSettings()
+    {
+        H2("The ship's interior");
+        Hint("Click a room, a door or a piece to pick it. These switches are for the whole ship.");
+        H3("Doors");
+        if (OnButton("Automatic##sddp0", !ManualDoors) && ManualDoors)
+        {
+            Cmd(C("doorPlacement", ("manual", false)));
+            Toast("Every two rooms that share a wall get a doorway. Undo takes it back.", true);
+        }
+        Row();
+        if (OnButton("Manual##sddp1", ManualDoors) && !ManualDoors)
+        {
+            Cmd(C("doorPlacement", ("manual", true)));
+            Toast("Only the doors you place are cut: a shared wall with none stays a wall. Undo takes it back.", true);
+        }
+        Hint(ManualDoors ? "Place each door yourself: pick a room, Add a door, then click the room beside it. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a doorway, in the middle of the wall unless you place the door.");
+        H3("Room interiors");
+        if (ImGui.Button("Fill unset rooms##sdfill"u8))
+        {
+            var a = Cmd(C("fillUnset"));
+            Toast(Str(a, "error") is { Length: > 0 } e ? e : ManualDoors ? "Rooms with no interior got Clean cladding. Undo takes it back." : "Rooms with no interior got Clean cladding, and touching rooms with no door got the default door. Undo takes it back.", true);
+        }
+        Hint(ManualDoors ? "Rooms with interior Off get the Clean style. Rooms you set are kept." : "Rooms with interior Off get the Clean style; rooms that share a wall and have no door get a default door. Rooms and doors you set are kept.");
+        H3("Deck orientation");
+        if (OnButton("Along the length##sdor0", !Stacked) && Stacked)
+        {
+            Cmd(C("orient", ("stacked", false)));
+            SetPlanDeck(0);
+            Toast("Decks laid along the length. Undo brings the old decks and rooms back.", true);
+        }
+        Row();
+        if (OnButton("Stacked (thrust is down)##sdor1", Stacked) && !Stacked)
+        {
+            Cmd(C("orient", ("stacked", true)));
+            SetPlanDeck(0);
+            Toast("Decks stacked across the ship, floors facing the bow: thrust is down. Undo brings the old ones back.", true);
+        }
     }
 }

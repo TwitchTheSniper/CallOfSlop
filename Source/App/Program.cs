@@ -108,6 +108,8 @@ public static unsafe partial class Program
             return SelfTest.Run(selfTestOnly, selfTestOnly == null ? selfTestShard : null); // headless checks (all, or only the named sections), see SelfTest.cs
         if (args.Any(a => a.Equals("--bot-bench", StringComparison.OrdinalIgnoreCase)))
             return SelfTest.BotBench(args); // headless: a Sandbox fight of hundreds of spawned bots, the server tick's cost (SelfTestBotBench.cs)
+        if (args.Any(a => a.Equals("--wilds-check", StringComparison.OrdinalIgnoreCase)))
+            return SelfTest.WildsCheck(args); // headless: a planetoid's wild zombies round a still host, its trunks and zombie fields (SelfTestWildsCheck.cs)
         if (args.Any(a => a.Equals("--zombie-probe", StringComparison.OrdinalIgnoreCase)))
             return SelfTest.ZombieProbe(args); // headless: a host and a client over the real transport, a car through a zombie crowd and a turret firing into it (SelfTestZombieProbe.cs)
         if (args.Any(a => a.Equals("--crowd-bench", StringComparison.OrdinalIgnoreCase)))
@@ -118,6 +120,8 @@ public static unsafe partial class Program
             return Maps.Check(checkFile); // for map makers: does this file load, and does it pass the "Map contract" checks?
         if (args.SkipWhile(a => !a.Equals("--check-maps", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } checkDir)
             return Maps.CheckAll(checkDir); // the same for every map file in a folder (a pack)
+        if (args.Any(a => a.Equals("--rain-sim", StringComparison.OrdinalIgnoreCase)))
+            return RainCli.Run(args); // headless: a planetoid's tropical rain over hours of the space clock, at its spawn (Source/Weather/RainCli.cs)
         if (args.Any(a => a.Equals("--weather-sim", StringComparison.OrdinalIgnoreCase)))
             return WeatherCli.Run(args); // headless: run the weather simulation for some days and print its storms (Source/Weather)
         if (args.Any(a => a.Equals("--trip-check", StringComparison.OrdinalIgnoreCase)))
@@ -229,10 +233,17 @@ public static unsafe partial class Program
             return FactoryKit.FactoryCli.GenFactory(genFactory, args); // the factory kit (Source/FactoryKit, docs/sandbox/design/factory-generator.md): a factory building from a brief
         if (args.SkipWhile(a => !a.Equals("--factory-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } factoryCheck)
             return FactoryKit.FactoryCheck.Cli(factoryCheck, args); // a generated factory spawned headless, fed and run: every machine works, the tick stays in budget
+        if (args.SkipWhile(a => !a.Equals("--planner-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } plannerCheck)
+            return FactoryKit.PlannerCheck.Cli(plannerCheck, args); // a site with a Planner Console linked to its lines, stations and ovens: its network, rows and screen (PlannerNet, PlannerScreen)
         if (args.SkipWhile(a => !a.Equals("--station-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } stationCheck)
         {
             SavePaths.Init(args); // (a player's blueprint, such as a sliced design's, is read from the save folder: --save-dir counts)
             return FactoryKit.StationCheck.Cli(stationCheck, args); // a site's Building Station started on a blueprint headless: its bill, then what it waits on
+        }
+        if (args.SkipWhile(a => !a.Equals("--plan-check", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() is { } planCheck)
+        {
+            SavePaths.Init(args);
+            return PlanCheck.Cli(planCheck, args); // a ship's build tree checked against a works headless (subassembly flow redesign, step 1)
         }
         if (args.Any(a => a.Equals("--excavator-check", StringComparison.OrdinalIgnoreCase)))
             return VehicleKit.ExcavatorCheck.Cli(args); // the Militia Excavator on a host with terrain and a joined client: digs, slews, loads a hauler (docs/vehiclekit/EXCAVATOR-notes.md)
@@ -513,6 +524,8 @@ public static unsafe partial class Program
             LampShadows.ForcedOff = true; // lamps shine through walls whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-lamp-beams", StringComparison.OrdinalIgnoreCase)))
             LampBeams.ForcedOff = true; // no cones of light in the air under spot lamps whatever the Video setting (a before picture)
+        if (args.Any(a => a.Equals("--no-volume-clouds", StringComparison.OrdinalIgnoreCase)))
+            CloudVolume.ForcedOff = true; // the sky's old flat cloud layer whatever the Sky quality (a before picture)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
             VolumeFog.ForcedOff = true; // no volumetric fog over planetoids whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-contact", StringComparison.OrdinalIgnoreCase)))
@@ -1298,6 +1311,8 @@ public static unsafe partial class Program
         // Buildings (walls, floors, roofs, doors, glass) and the map's own boxes, instanced and culled by cell (BuildingRenderer.cs).
         // Props are drawn as models by the prop renderer, a shaped map's floor as a mesh.
         // (each pass timed for the perf window, CPU and GPU, while it's up: Source/Perf; BenchPass marks --gl-bench's split)
+        CloudVolume.Clock = _session is { Space: { } cloudSpace } && cloudSpace.IsFor(map) && spaceT.Ns > 0 ? spaceT.Seconds : Glfw.Time; // (the clouds drift on the space clock: everyone sees the same)
+        CloudVolume.Plan(map, CameraFeeds.InPass ? SkyQuality.Low : _settings.SkyQuality, away.awayBody != null); // volumetric cumulus this frame? The sky leaves its flat ones out then (Sky/CloudVolume.cs)
         if (away.awayBody != null)
         {
             // (only the sky: the ship itself and its riders are drawn with the constructs and players, the map isn't there)
@@ -1345,6 +1360,7 @@ public static unsafe partial class Program
         using (Perf.Pass(PerfArea.Sky, PerfGpuPass.Sky))
             SkyRenderer.Draw(Gfx, map, _settings.SkyQuality, Glfw.Time); // last opaque pass: only where nothing was drawn (Source/Render/Sky)
         SnowRenderer.DrawVeil(Gfx); // a cold storm's whiteout over the sky (nothing without one; Source/Render/SnowRenderer.cs)
+        RainRenderer.DrawVeil(Gfx); // tropical rain: the storm's grey over the sky, a flash lighting it (nothing without one; Source/Render/RainRenderer.cs)
         BenchPass(7);
     }
 
@@ -1352,7 +1368,7 @@ public static unsafe partial class Program
     // Input
     // =====================================================================
 
-    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
+    private static bool MenusOpen => DimmingMenusOpen || Ui.WeatherMapOpen || Ui.FactionsOpen || Ui.CommandOpen || Ui.SandboxPartsOpen || Ui.SandboxConfigOpen || Ui.ConnectorPanelOpen || Ui.ToolWheelEditorOpen || Ui.SandboxTrackOpen || Ui.SandboxPaintPickerOpen || Ui.SandboxTexturePickerOpen || Ui.SandboxMaterialPickerOpen || Ui.ReplacePickerOpen || Ui.BlueprintSaveOpen || Ui.OrdnanceBenchOpen || Ui.RecipePickerOpen || Ui.CraftingOpen || Ui.DesignerOpen || Ui.LifterOpen || Ui.LinkedOpen || Ui.RoomLightsOpen || Ui.CrewMusterOpen || Ui.PlannerOpen || Ui.ShellGantryOpen || Ui.ShipDesignerInMatch; // (and the Sandbox parts menu and settings panel, which free the mouse but don't dim the scene)
 
     /// <summary>The menus that dim the scene behind them (Ui.SceneDim): a Zombies workbench too; the lobby room; the Audio mixer, weapon tweak, perf and prop editor windows.</summary>
     private static bool DimmingMenusOpen => Ui.MenuOpen || Ui.PauseOpen || Ui.BenchRun != null || Ui.InventoryOpen || InLobbyRoom || Ui.AudioMixerOpen || Ui.WeaponTweaksOpen || Ui.PerfWindowOpen || Ui.PropEditorOpen;
@@ -1434,6 +1450,11 @@ public static unsafe partial class Program
             Ui.CloseDesigner(); // Esc closes the Panel Designer's panel (back to the desk)
             if (!MenusOpen)
                 SetMouseCaptured(true);
+            return;
+        }
+        if (key == GlfwKey.Escape && Ui.PlannerOpen)
+        {
+            ClosePlannerPanel(); // Esc closes the Planner Console's panel (Program.SandboxPlanner.cs)
             return;
         }
         if (key == GlfwKey.Escape && Ui.CrewMusterOpen)
@@ -2303,6 +2324,7 @@ public static unsafe partial class Program
         ConstructLifters.DrawTick = _game.MoverRenderTick; // (a Loader Arm's move is posed on the mover clock: ConstructLifters.AgeAt)
         AddFrameLights(now, eye, fwd); // muzzle flash and blasts light a lit map this frame (Program.Lighting.cs)
         ApplyVideoLevels();
+        CloudVolume.MainFrame = true; // (this frame applies the volumetric clouds after the opaque world)
         DrawArena();
         DrawRagdollsFallback();
 
@@ -2371,6 +2393,8 @@ public static unsafe partial class Program
         pass = Perf.Pass(PerfArea.PostFx, PerfGpuPass.Occlusion);
         PostFx.ApplyAo(Gfx, fb.X, fb.Y, Gfx.Proj); // (the projection as the GPU took it: reversed depth reads back by it; High: over the opaque world, under the effects)
         PostFx.ApplyContact(Gfx, fb.X, fb.Y, Gfx.Proj); // (the shadows under bodies near the ground: PostFx.Contact.cs)
+        CloudVolume.Apply(Gfx, fb.X, fb.Y); // (volumetric cumulus over the opaque world, under the near fog: Sky/CloudVolume.cs)
+        CloudVolume.MainFrame = false;
         VolumeFog.Apply(Gfx, fb.X, fb.Y, now); // (a planet's lit fog over the opaque world, under the blended effects: Fx/VolumeFog.cs)
         pass.Dispose();
 
@@ -2813,8 +2837,9 @@ public static unsafe partial class Program
                 DrawHealthExtras(local, left, m, bw, bh, k, now); // regen glow and Last Stand shield pips (Program.Health.cs)
             }
 
-            // Ammo bar (bottom-right) or reload progress; none seated in a Sandbox seat, where no hand gun fires (Game.ServerShot)
-            if (!_game.SandboxSeatedHere)
+            // Ammo bar (bottom-right) or reload progress; none seated in a Sandbox seat, where no hand gun fires (Game.ServerShot),
+            // nor in Sandbox with hands, a tool or a part in hand, which have no ammo (Game.SandboxGunOut)
+            if (!_game.SandboxSeatedHere && (!_game.SandboxOn || _game.SandboxGunOut(local)))
             {
                 var def = _game.Active.Def;
                 var right = safeLeft + safeWidth - m;

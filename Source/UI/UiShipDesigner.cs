@@ -54,12 +54,17 @@ public sealed partial class Ui
 
     private static readonly Dictionary<string, string> SdTips = new()
     {
-        ["hull"] = "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the left.",
+        ["hull"] = "Click a hull to pick it and move it with the arrows. Drag a blue station ring along the ship. Shape a station's profile on the right.",
         ["pieces"] = "Drag a piece from the left onto the hull. Drag a piece to move it; drag it off the ship to take it off.",
         ["slice"] = "The skin cut into pieces the works can make. Drag a cut to move it; click a piece to see its size.",
-        ["plan"] = "A deck seen from above, or at an angle in Cutaway, with what is above it cut away. Pick a deck on the left. Drag or right-drag to pan, the wheel zooms, a middle drag turns the Cutaway. Click a room or a piece to pick it.",
-        ["interior"] = "Pick a deck. Drag on the deck with Draw rooms on (or hold Shift) to lay a room. Drag a room to move it, or its edge or corner to size it. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
+        ["plan"] = "A deck with what is over it cut away. Pick a room kind and drag on the deck to draw one; drag a room to move it, or its edge to size it. Drag or right-drag on nothing to pan, the wheel zooms, a middle drag turns the Cutaway.",
+        ["interior"] = "The whole ship, its rooms as boxes. Pick a room kind and drag on the deck to draw one. A picked room has handles: drag a wall's or its top's to size it, an arrow to move it.",
     };
+
+    private const string RoomViewTip = "Only this room, with its walls and interior. Drag a handle to size it; click a room beside it to show that one. Esc or Solo goes back.";
+
+    /// <summary>The yard's tip for the tab and view shown (Solo has its own: Karl, 2026-11-30).</summary>
+    private string ModeTip => _roomView != null ? RoomViewTip : SdTips.GetValueOrDefault(_sdMode, "");
 
     /// <summary>
     /// The ship docked at a Ship Docking Station that the designer is open on (Program.SandboxDock.cs, GameSandboxDock.cs): its station,
@@ -73,8 +78,57 @@ public sealed partial class Ui
     /// </summary>
     public (ushort Body, ushort Part)? ShipDesignerConsole;
 
-    /// <summary>The designer is open over the match: on a docked ship or at a Ship Designer Console.</summary>
-    public bool ShipDesignerInMatch => ShipDesignerOpen && (ShipDesignerDock != null || ShipDesignerConsole != null);
+    /// <summary>
+    /// The Planner Console the designer is open at as the planner's slicer (Sean, 2026-11-30: slicing moved from the Ship Designer to the
+    /// Planner Console; UiPlanner.cs): its body and part, the world and works its slice is kept for (SliceStore) and the design's name.
+    /// Only the Slice tab shows, the design's shape can't be changed, nothing goes to shipdesign.json, and Send sends the pieces to the
+    /// console's works. Null: not slicing. Without it the designer keeps the shape only: no Slice tab and no Send.
+    /// </summary>
+    public (ushort Body, ushort Part, string World, string Works, string Design)? ShipDesignerPlanner;
+
+    /// <summary>The designer is open as a Planner Console's slicer.</summary>
+    public bool ShipDesignerSlicing => ShipDesignerOpen && ShipDesignerPlanner != null;
+
+    /// <summary>The designer is open over the match: on a docked ship, at a Ship Designer Console or as a Planner Console's slicer.</summary>
+    public bool ShipDesignerInMatch => ShipDesignerOpen && (ShipDesignerDock != null || ShipDesignerConsole != null || ShipDesignerPlanner != null);
+
+    /// <summary>
+    /// Opens the designer over the match as Planner Console <paramref name="part"/>'s slicer on <paramref name="designJson"/>, sliced as
+    /// the works keeps it (<see cref="SliceStore"/>: none, the defaults). False when the design can't be read.
+    /// </summary>
+    public bool OpenShipDesignerSlicing(string designJson, ushort body, ushort part, string world, string works)
+    {
+        if (ShipDesignerOpen)
+            return false;
+        var name = DesignNameOf(designJson);
+        var json = SliceStore.WithSlice(designJson, SliceStore.Load(world, works, name));
+        ResetSdView();
+        _sd = new DesignSession();
+        ShipDesignerPlanner = (body, part, world, works, name);
+        ShipDesignerSendPieces = null;
+        _sdCatDoc ??= JsonDocument.Parse(DesignSession.Catalogue());
+        CAT = _sdCatDoc.RootElement;
+        var a = Cmd(new JsonObject { ["op"] = "load", ["json"] = json });
+        if (Str(a, "error").Length > 0)
+        {
+            Console.WriteLine($"[planner] the design to slice isn't read: {Str(a, "error")}");
+            ShipDesignerPlanner = null;
+            _sd = null;
+            return false;
+        }
+        ShipDesignerOpen = true;
+        SetMode("slice");
+        _sdFramePending = true;
+        return true;
+    }
+
+    /// <summary>The slicer's slice kept for its works (the slicer shuts, or sends).</summary>
+    private void KeepPlannerSlice()
+    {
+        if (ShipDesignerPlanner is not { } pl || _sd == null)
+            return;
+        SliceStore.Keep(pl.World, pl.Works, pl.Design, SliceStore.SliceOf(_sd.Save()));
+    }
 
     /// <summary>Opens the designer over the match at a Ship Designer Console, on the player's own design (the main menu's).</summary>
     public bool OpenShipDesignerAtConsole(ushort body, ushort part)
@@ -113,7 +167,7 @@ public sealed partial class Ui
             return false;
         }
         ShipDesignerOpen = true;
-        _sdTip = SdTips[_sdMode];
+        _sdTip = ModeTip;
         _sdFramePending = true;
         return true;
     }
@@ -121,12 +175,16 @@ public sealed partial class Ui
     /// <summary>The view's state back to a fresh designer's (a docked ship opens, or the menu's design after one).</summary>
     private void ResetSdView()
     {
+        _sdPalOpen = _sdKeysOpen = false;
         _selKind = null;
         _selId = 0;
         _selStation = -1;
         _roomView = null;
-        _mounting = null;
         _linking = null;
+        _drawing = false;
+        _doorFrom = 0;
+        _mergeFrom = 0;
+        _placingRiser = null;
         _sdPending = null;
         _sdFileOpen = false;
         _sdHeld.Clear();
@@ -157,7 +215,7 @@ public sealed partial class Ui
         }
         if (saved == null || Str(a, "error").Length > 0)
             Take(_sd.Scene());
-        _sdTip = SdTips[_sdMode];
+        _sdTip = ModeTip;
         _sdFramePending = true;
     }
 
@@ -174,8 +232,6 @@ public sealed partial class Ui
     public void ForceCloseShipDesigner()
     {
         _sdFileOpen = false;
-        if (_mounting != null)
-            StopMount();
         CloseShipDesigner();
     }
 
@@ -187,16 +243,17 @@ public sealed partial class Ui
             _sdFileOpen = false;
             return;
         }
-        if (_mounting != null)
-        {
-            StopMount();
-            return;
-        }
         SdWheelReset();
         ShipDesignerOpen = false;
         ShipYardFrame = null;
         _sdHeld.Clear();
         ShipDesignerConsole = null; // (the console's design is the menu's: kept as it is)
+        if (ShipDesignerPlanner != null)
+        {
+            KeepPlannerSlice(); // (the slice is the works', SliceStore; the design is left as it is)
+            ShipDesignerPlanner = null;
+            _sd = null;
+        }
         if (ShipDesignerDock != null)
         {
             ShipDesignerDock = null;
@@ -242,14 +299,14 @@ public sealed partial class Ui
             Toast(err);
         _sdLoaded = true;
         Rebuild();
-        if (ShipDesignerDock == null && Arr(S, "hulls").All(h => h.TryGetProperty("copies", out var c) && c.ValueKind == JsonValueKind.Array))
+        if (ShipDesignerDock == null && ShipDesignerPlanner == null && Arr(S, "hulls").All(h => h.TryGetProperty("copies", out var c) && c.ValueKind == JsonValueKind.Array))
             ShipDesignStore.Save(_sd!.Save()); // (a docked ship's design is the world's: not kept here)
         return a;
     }
 
     private static bool Len(JsonElement c, string surf) => c.TryGetProperty(surf, out var m) && m.TryGetProperty("p", out var p) && p.GetArrayLength() > 0;
 
-    // ---------- Room view (the Interior tab's drop-down): one room, or it and the rooms a door or riser joins to it
+    // ---------- Solo (Room view, the Interior tab's fourth view): one room, or it and the rooms a door or riser joins to it
 
     private (int Room, bool Connected)? _roomView;
     private bool _roomOpaque;
@@ -273,14 +330,15 @@ public sealed partial class Ui
             Toast("Pick a room first.");
             return;
         }
-        if (_mounting != null)
-            StopMount();
         _sdMode = "interior";
         _sdDeck = I(r, "deck");
         _roomView = (id, connected ?? _roomView?.Connected ?? false);
+        _drawing = false; // (Solo hides the room kinds: none stays armed unseen)
+        _doorFrom = 0;
         _selKind = "room";
         _selId = id;
         _selStation = -1;
+        _sdTip = ModeTip;
         ViewCmd(true);
     }
 
@@ -305,11 +363,8 @@ public sealed partial class Ui
 
     private void ExitRoomView()
     {
-        if (_roomView == null)
-            return;
-        _roomView = null;
-        ViewCmd();
-        _sdFramePending = true;
+        if (_roomView != null)
+            SetInsideView(_insideLast); // (back to the view Solo was opened from)
     }
 
     /// <summary>The camera on the room: its angle and distance kept, only the orbit target moves to the room's middle (Karl, 2026-11-25).</summary>
@@ -436,8 +491,6 @@ public sealed partial class Ui
 
     private void SetMode(string m)
     {
-        if (_mounting != null)
-            StopMount();
         if (_roomView != null)
         {
             _roomView = null;
@@ -453,6 +506,22 @@ public sealed partial class Ui
             if (m == "plan")
                 FramePlan();
         }
+        if (m == "interior")
+        {
+            _insideLast = "whole";
+            _doorFrom = 0; // (a door is placed in the plan views only)
+        }
+        else if (m == "plan")
+            _insideLast = _planTilt ? "cutaway" : "top";
+        else
+        {
+            // Out of the Interior tab: its tools stop (a room kind armed would draw on the hull's tab otherwise).
+            _drawing = false;
+            _linking = null;
+            _doorFrom = 0;
+            _placingRiser = null;
+            _mergeFrom = 0;
+        }
         if (m != "hull" && _selKind == "hull")
             Select(null, 0, false);
         if (m != "slice")
@@ -466,8 +535,15 @@ public sealed partial class Ui
     // ---------- the screen
 
     private static readonly float4 SdBg = new(0.106f, 0.137f, 0.161f, 1f), SdPanel = new(0.075f, 0.094f, 0.110f, 0.98f), SdLine = new(0.2f, 0.25f, 0.29f, 1f);
-    private static readonly float4 SdOn = new(0.16f, 0.34f, 0.55f, 1f), SdOff = new(0.15f, 0.19f, 0.22f, 1f), SdAmber = new(1f, 0.69f, 0.18f, 1f), SdDimText = new(0.58f, 0.64f, 0.68f, 1f);
-    private static readonly float4 SdBad = new(1f, 0.42f, 0.31f, 1f), SdWarn = new(1f, 0.76f, 0.35f, 1f), SdGood = new(0.36f, 0.82f, 0.48f, 1f);
+    private static readonly float4 SdOn = SdRgb("accent"), SdOff = SdRgb("chip"), SdAmber = new(1f, 0.69f, 0.18f, 1f), SdDimText = SdRgb("ink2");
+    // The designer's colours are the model's (DesignHelp.Theme), which the page's dark theme is made from too (usability step 8).
+    private static float4 SdRgb(string name)
+    {
+        var c = ShipDesigner.DesignHelp.Colour(name);
+        return new(((c >> 16) & 0xff) / 255f, ((c >> 8) & 0xff) / 255f, (c & 0xff) / 255f, 1f);
+    }
+
+    private static readonly float4 SdBad = SdRgb("bad"), SdWarn = SdRgb("warn"), SdGood = SdRgb("ok");
 
     /// <summary>Draws the Ship Designer (main menu): the bar, the left panel, the yard, the inspector and the checks.</summary>
     public void DrawShipDesigner(double now)
@@ -480,7 +556,6 @@ public sealed partial class Ui
             d.Dispose();
         _sdOldDocs.Clear();
         Flush(true); // (the page's animation frame: a drag's command, once a frame at most, throttled by its cost)
-        MountTick();
 
         var vp = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(vp.WorkPos, ImGuiCond.Always);
@@ -518,24 +593,43 @@ public sealed partial class Ui
             }
             ImGui.EndChild();
             ImGui.SetCursorScreenPos(new float2(yardMax.X, top));
-            if (ImGui.BeginChild("##sdright"u8, new float2(sideW, size.Y - barH), ImGuiChildFlags.AlwaysUseWindowPadding, ImGuiWindowFlags.None))
+            // The right panel (Karl, 2026-11-30, usability step 2): the inspector and the ship's numbers scroll above; Checks are pinned
+            // at its foot, so an edit's effect on them shows while something is picked (they were pushed off the bottom). Folded, Checks
+            // are one line; open, as tall as their list up to 40% of the panel.
+            var rightH = size.Y - barH;
+            var checksH = _checksOpen ? Math.Clamp(_checksWant, 70 * _scale, rightH * 0.4f) : 40 * _scale;
+            if (ImGui.BeginChild("##sdright"u8, new float2(sideW, rightH - checksH), ImGuiChildFlags.AlwaysUseWindowPadding, ImGuiWindowFlags.None))
             {
                 ImGui.PushTextWrapPos(0);
                 if (_sdLoaded)
                 {
                     Inspector();
-                    ImGui.Separator();
-                    Checks();
+                    ShipStats();
                 }
                 ImGui.PopTextWrapPos();
             }
             ImGui.EndChild();
+            ImGui.SetCursorScreenPos(new float2(yardMax.X, top + rightH - checksH));
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, SdChecksBg);
+            if (ImGui.BeginChild("##sdchecks"u8, new float2(sideW, checksH), ImGuiChildFlags.AlwaysUseWindowPadding | ImGuiChildFlags.Borders, ImGuiWindowFlags.None))
+            {
+                ImGui.PushTextWrapPos(0);
+                if (_sdLoaded)
+                    Checks();
+                _checksWant = ImGui.GetCursorPosY() + ImGui.GetStyle().WindowPadding.Y;
+                ImGui.PopTextWrapPos();
+            }
+            ImGui.EndChild();
+            ImGui.PopStyleColor();
             ImGui.PopStyleColor();
             ImGui.PopStyleVar();
 
             Yard(yardMin, yardMax);
+            DrawSdMenu();
             if (_sdFileOpen)
                 DesignFileDialog();
+            SdPaletteDraw();
+            SdKeysDraw();
         }
         ImGui.End();
         ImGui.PopStyleColor(3);
@@ -623,35 +717,34 @@ public sealed partial class Ui
         else
             ImGuiSafe.TextColored(SdDimText, "loading");
         ImGui.SameLine(0, 24 * _scale);
-        foreach (var (k, t) in new[] { ("hull", "Hull"), ("pieces", "Pieces"), ("interior", "Interior"), ("plan", "Plan"), ("slice", "Slice") })
+        // Three tabs and Slice (usability steps 4 and 5, 2026-11-30): Interior holds what Interior, Plan and Room view did, as views over the
+        // yard; Exterior (the mode "pieces") holds only what goes on the outside, the furniture being Interior's Fit out.
+        // (Sean, 2026-11-30: slicing moved to the Planner Console: the designer keeps the shape, a Planner Console's slicer shows Slice only)
+        foreach (var (k, t) in ShipDesignerPlanner != null ? SliceTabs : ShapeTabs)
         {
-            if (OnButton($"{t}##sdm{k}", _roomView == null && _sdMode == k))
-                SetMode(k);
-            ImGui.SameLine();
-            if (k == "interior")
+            var hit = OnButton($"{t}##sdm{k}", k == "inside" ? InsideTab : _sdMode == k);
+            TabBadge(k switch { "hull" => 0, "pieces" => 1, "inside" => 2, _ => -1 }); // (its count of problems: usability step 7)
+            if (hit)
             {
-                // Room view's drop-down: the tab's name, then every room by name and deck.
-                var rooms = Arr(S, "rooms").ToList();
-                var cur = _roomView is { } rv ? ById(rooms, rv.Room) : default;
-                ImGui.SetNextItemWidth(170 * _scale);
-                if (_roomView != null)
-                    ImGui.PushStyleColor(ImGuiCol.FrameBg, SdOn);
-                var open = ImGui.BeginCombo("##sdroomview"u8, Found(cur) ? $"{RoomName(cur)} (deck {I(cur, "deck") + 1})" : "Room view");
-                if (_roomView != null)
-                    ImGui.PopStyleColor();
-                if (open)
-                {
-                    if (ImGui.Selectable("Room view##sdrvnone"u8, _roomView == null))
-                        ExitRoomView();
-                    foreach (var r in rooms)
-                        if (ImGui.Selectable($"{RoomName(r)} (deck {I(r, "deck") + 1})##sdrv{I(r, "id")}", _roomView?.Room == I(r, "id")))
-                            EnterRoomView(I(r, "id"));
-                    ImGui.EndCombo();
-                }
-                ImGui.SameLine();
+                if (k != "inside")
+                    SetMode(k);
+                else if (!InsideTab)
+                    SetInsideView(_insideLast);
             }
+            ImGui.SameLine(0, 10 * _scale);
         }
-        var right = ImGui.GetWindowPos().X + width - (ShipDesignerDock != null ? 560 : 470) * _scale; // (docked: APPLY TO SHIP and CANCEL for BACK)
+        // The right-hand group measured (Karl, 2026-11-30: a guessed width ran BACK off the edge at 1600 px): New from..., Undo, Redo,
+        // Design file, Keep in my designs, then BACK, or APPLY TO SHIP and CANCEL when docked.
+        if (ShipDesignerPlanner != null)
+        {
+            SlicerBar(width);
+            return;
+        }
+        var st = ImGui.GetStyle();
+        float Btn(string t) => ImGui.CalcTextSize(t).X + 2 * st.FramePadding.X + st.ItemSpacing.X;
+        var groupW = 130 * _scale + st.ItemSpacing.X + Btn("Undo") + Btn("Redo") + Btn("Design file") + Btn("Keep in my designs")
+            + (ShipDesignerDock != null ? Btn("APPLY TO SHIP") + Btn("CANCEL [Esc]") : Btn("BACK [Esc]")) + st.WindowPadding.X;
+        var right = ImGui.GetWindowPos().X + width - groupW;
         ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 20 * _scale, right - ImGui.GetWindowPos().X));
         ImGui.SetNextItemWidth(130 * _scale);
         // "New from..." (Karl, 2026-11-29): a grid of the starts, each its picture (StartThumbs, made one a frame while this is open), name and role.
@@ -729,6 +822,29 @@ public sealed partial class Ui
         if (ImGui.Button("BACK [Esc]##sdback"u8))
             CloseShipDesigner();
     }
+
+    /// <summary>The bar's right-hand group as a Planner Console's slicer: Undo and Redo (of cuts and slice settings), and BACK, which keeps the slice for the works.</summary>
+    private void SlicerBar(float width)
+    {
+        var st = ImGui.GetStyle();
+        float Btn(string t) => ImGui.CalcTextSize(t).X + 2 * st.FramePadding.X + st.ItemSpacing.X;
+        var groupW = Btn("Undo") + Btn("Redo") + Btn("BACK [Esc]") + st.WindowPadding.X;
+        var right = ImGui.GetWindowPos().X + width - groupW;
+        ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 20 * _scale, right - ImGui.GetWindowPos().X));
+        if (OnButton("Undo##sdundo", false, !_canUndo))
+            Take(_sd!.Undo());
+        ImGui.SameLine();
+        if (OnButton("Redo##sdredo", false, !_canRedo))
+            Take(_sd!.Redo());
+        ImGui.SameLine();
+        if (ImGui.Button("BACK [Esc]##sdback"u8))
+            CloseShipDesigner();
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Keeps this slice for this works and goes back to the planner");
+    }
+
+    private static readonly (string, string)[] ShapeTabs = [("hull", "Hull"), ("pieces", "Exterior"), ("inside", "Interior")];
+    private static readonly (string, string)[] SliceTabs = [("slice", "Slice")];
 
     private static string DesignNameOf(string json)
     {

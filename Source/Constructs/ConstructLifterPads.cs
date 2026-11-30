@@ -86,10 +86,10 @@ public static partial class ConstructLifters
     public static string? TakeInWhy(ConstructWorld world, Construct c, int part, CStore st, Vector3 pp, Quaternion inv, float reach, Construct lo)
     {
         var d = ConstructPads.RackDef(c, part); // (a Pad Tile: the whole pad's hold, seen from it)
-        // The hands' rule for a loose part (Construct.Loose: one whole part, not a seat, a foundation or a core, not anchored), and
+        // The hands' rule for a loose part (Construct.Loose: one whole part, not a seat, a foundation or a core, not anchored; an empty lone seat too, LoneSeat), and
         // nobody has it: not held by a station, grabbed, carried, nudged (the Nudge tool placing it), frozen by the physics gun or driven.
         var group = lo.PartCount > 1; // (a welded group goes in packed as one kind: PackedGroups.cs)
-        if (lo == c || !group && !lo.Loose || group && lo.Anchored)
+        if (lo == c || !group && !lo.Loose && !LoneSeat(lo) || group && lo.Anchored)
             return "not loose";
         if (lo.HeldBy != 0 || lo.GrabbedBy != 255 || lo.CarriedBy != 0 || lo.NudgeBy != 255 || lo.Frozen || lo.Driver != 255)
             return "someone has it";
@@ -99,7 +99,11 @@ public static partial class ConstructLifters
         // (a Pad Tile pad with no masts holds one piece of any height alone (ConstructRackPack.Fit): a tall one's middle stands over its
         // hold's 1 m top, a baked 3.25 m deck rolled onto the Works II main station's pad, Sean 2026-11-27; OnDeck still asks that it rests on it)
         var top = d.RackHoldMax.Y + (d.BlockSeed && d.BlockCell > 0 ? lo.Radius : 0f);
-        if (local.X < d.RackHoldMin.X || local.X > d.RackHoldMax.X || local.Z < d.RackHoldMin.Z || local.Z > d.RackHoldMax.Z
+        // (any piece set down partly over the hold goes in, Sean 2026-11-30: "dropped parts should join the pad's inventory". A baked
+        // Flight Couch at a small oven run's end stood with its middle just short of the pad's edge and held the oven for good: the middle
+        // may lie off the hold by up to half the piece's footprint, OverHoldSlack)
+        var slack = OverHoldSlack(lo);
+        if (local.X < d.RackHoldMin.X - slack || local.X > d.RackHoldMax.X + slack || local.Z < d.RackHoldMin.Z - slack || local.Z > d.RackHoldMax.Z + slack
             || local.Y < d.RackHoldMin.Y - 0.25f || local.Y > top)
             return "not over the hold";
         if (group)
@@ -173,6 +177,8 @@ public static partial class ConstructLifters
                     _loadedSaid = lo.Id; // (said once a body: the look runs every second)
                     Console.WriteLine($"[lifter] pad body {c.Id} part {part}: the loose {lo.DefOf(0).Name} on it {why}");
                 }
+                else if (why is not ("far or moving" or "someone has it") && lo != c && lo.PartCount > 0 && !(lo.PartCount > 1 && why == "not loose") && NearHold(c, part, pp, inv, lo))
+                    SayRefused(c, part, lo, why); // (a piece left by a pad that won't take it says why once: Sean's couches at a small oven run's end, 2026-11-30)
                 continue;
             }
             var group = lo.PartCount > 1;
@@ -377,12 +383,53 @@ public static partial class ConstructLifters
         DefOf(c, l.Part) is not { Fitter: true } && !c.Parts[l.Part].Broken && ConstructRecycler.Powered(world, c, l.Part) && !ConstructExtruder.RunHeld(c, l.Part) && (l.State != LiftState.Stuck || l.Why == LiftWhy.Holding); // (a hand loaded from a save holds its piece only until its first look: phase 5b)
 
     /// <summary>
-    /// Is the part as a new one is: whole, no rounds (a new ammo box or gun is empty), no paint, no text, its settings at their
-    /// defaults, no fluid, no queue. Only such a part goes into a pad's hold, which keeps kinds and counts and nothing else.
+    /// Is the part as a new one is: whole, no rounds (a gun is empty) or an ammo box's full load (what a new one comes with), no paint, no
+    /// text, its settings at their defaults, no fluid, no queue. Only such a part goes into a pad's hold, which keeps kinds and counts and nothing else.
     /// </summary>
+    /// <summary>
+    /// A lone whole seat, not anchored, that nobody sits in: a pad or a lifter takes it in as it does any loose part.
+    /// <see cref="Construct.Loose"/> leaves seats out (the hands don't pick one up), so a baked Flight Couch rolled out of its Bake Oven
+    /// stayed on the run at the pick pad and held the Works II small lines' ovens for good (2026-11-30).
+    /// </summary>
+    private static readonly HashSet<long> _refusedSaid = new();
+
+    /// <summary>Is the body's middle within 2 m of the pad's hold, from its floor to 3 m over it?</summary>
+    private static bool NearHold(Construct c, int part, Vector3 pp, Quaternion inv, Construct lo)
+    {
+        var d = ConstructPads.RackDef(c, part);
+        var local = Vector3.Transform(lo.WorldCom - pp, inv);
+        return local.X > d.RackHoldMin.X - 2f && local.X < d.RackHoldMax.X + 2f && local.Z > d.RackHoldMin.Z - 2f && local.Z < d.RackHoldMax.Z + 2f
+            && local.Y > d.RackHoldMin.Y - 1f && local.Y < d.RackHoldMin.Y + 3f;
+    }
+
+    private static void SayRefused(Construct c, int part, Construct lo, string why)
+    {
+        if (_refusedSaid.Count > 4096)
+            _refusedSaid.Clear();
+        if (_refusedSaid.Add((long)lo.Id << 32 | (long)c.Id << 16 | (uint)part))
+            Console.WriteLine($"[lifter] pad body {c.Id} part {part}: won't take the {(lo.PartCount > 1 ? $"welded group of {lo.PartCount} parts" : lo.DefOf(0).Name)} beside it: {why}");
+    }
+
+    /// <summary>How far a piece's middle may lie off a pad's hold and still be on it: just under half its smallest footprint side, at most 1 m.</summary>
+    private static float OverHoldSlack(Construct lo)
+    {
+        var e = lo.LocalMax - lo.LocalMin;
+        return Math.Clamp(MathF.Min(MathF.Min(e.X, e.Y), e.Z) * 0.45f, 0f, 1f);
+    }
+
+    private static bool LoneSeat(Construct lo) =>
+        lo.PartCount == 1 && !lo.Parts[0].Broken && lo.Parts[0].D.Role == PartRole.Seat && !lo.Parts[0].D.Core && !lo.Anchored && lo.Driver == 255;
+
+    // (an ammo box or crate as new holds what a new one comes with, ConstructWorld.AddPart's BoxRounds: a baked Ammo Crate came out of
+    // its Bake Oven full, the pick pad at the run's end refused it as "not as new", and it lay on the run and held the Works II small
+    // lines' ovens for good, 2026-11-30)
     private static bool AsNew(in CPart p, ConstructPartDef d) =>
-        p.Health >= d.Health * 0.999f && p.Rounds == 0 && p.Paint == 0 && p.Text == null && p.Text2 == null && p.Orders == null && p.Craft == null
+        p.Health >= d.Health * 0.999f && NewRounds(p, d) && p.Paint == 0 && p.Text == null && p.Text2 == null && p.Orders == null && p.Craft == null
         && ConstructConfig.AllDefault(p, d) && (d.Role != PartRole.FluidTank || ConstructFluid.Held(p, d) == null); // (Held reads a tank's own settings: only a tank has them)
+
+    /// <summary>No rounds, or an ammo box's full load: what a new one comes with (<c>ConstructWorld.AddPart</c>'s BoxRounds).</summary>
+    private static bool NewRounds(in CPart p, ConstructPartDef d) =>
+        p.Rounds == 0 || d.Role == PartRole.AmmoBox && p.Rounds == Math.Min(d.BoxRounds, ushort.MaxValue);
 
     /// <summary>Does a welded group rest on the pad: <see cref="OnDeck"/> over every part's solid boxes (at most 4096 boxes looked at).</summary>
     private static bool OnDeckGroup(Construct lo, Vector3 padAt, Quaternion padInv, float floor)
@@ -447,7 +494,7 @@ public static partial class ConstructLifters
     /// </summary>
     public static string? PickWhy(ConstructWorld world, Construct lo)
     {
-        if (!lo.Loose)
+        if (!lo.Loose && !LoneSeat(lo))
             return lo.PartCount != 1 ? "only a single piece: that is a construct" : "it is fixed in place";
         ref readonly var p = ref lo.Parts[0];
         var d = lo.DefOf(0);
@@ -455,7 +502,7 @@ public static partial class ConstructLifters
             return "a rack or a lifter is never carried";
         if (p.Store != 0 && world.StoreOf(lo, 0) is { } st && (st.Amount > 0 || st.ItemCount > 0 || st.InAmount > 0 || st.KindN > 0))
             return LoadedWhy;
-        if (p.Rounds != 0 || p.Text != null || p.Text2 != null || p.Orders != null || p.Craft != null || !ConstructConfig.AllDefault(p, d)
+        if (!NewRounds(p, d) || p.Text != null || p.Text2 != null || p.Orders != null || p.Craft != null || !ConstructConfig.AllDefault(p, d)
             || d.Role == PartRole.FluidTank && ConstructFluid.Held(p, d) != null)
             return "it holds rounds, fluid, text or settings: empty or reset it first";
         return null;

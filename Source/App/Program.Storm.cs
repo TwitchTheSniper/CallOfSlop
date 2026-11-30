@@ -24,6 +24,13 @@ public static unsafe partial class Program
             Gfx.SetFog(map.Sky * Vector3.Lerp(Vector3.One, ColdStorm.DuskTint, _wsDusk), map.FogStart, map.FogEnd); // (the haze dims with it)
             return;
         }
+        if (map.Rain != null && !_wsCalm)
+        {
+            RainFrame(now, eye); // (tropical rain instead: Program.Rain.cs)
+            return;
+        }
+        if (RainStorm.Settings != null)
+            RainIdle(); // (left a rainy world, or --calm: the rain, its sky and its sound stop here)
         if (map.Storm == null && ColdStorm.Settings == null || _wsCalm)
         {
             NightFrame(now, eye); // (no storm here, or a check picture asked for clear air: --calm; the night still darkens a planetoid's far side)
@@ -90,13 +97,15 @@ public static unsafe partial class Program
             return;
         _stormSeen = -1;
         ColdStorm.Reset();
+        RainIdle();
         ConstructLamps.Dark = 0f;
         PartAmbience.Reset();
         _game?.Audio.StormWindStop();
     }
 
     /// <summary>The map's light as the storm leaves it (the map's own when there is none).</summary>
-    private static LightSetup StormLight(Map map) => _wsDusk > 0 ? DuskLight(map.Light, _wsDusk) : ColdStorm.Settings != null ? ColdStorm.Light(map.Light) : map.Light;
+    private static LightSetup StormLight(Map map) => _wsDusk > 0 ? DuskLight(map.Light, _wsDusk) : ColdStorm.Settings != null ? ColdStorm.Light(map.Light)
+        : RainStorm.Settings != null && map.Rain != null && !_wsCalm ? RainStorm.Light(map.Light) : map.Light;
 
     /// <summary>The window tool's dusk (--dusk F): the sun all but gone and the rest of the light little and blue, as a storm's dusk leaves it.</summary>
     private static LightSetup DuskLight(in LightSetup light, float dusk)

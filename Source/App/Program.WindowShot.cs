@@ -142,7 +142,7 @@ public static unsafe partial class Program
         s.Split(',') is [var x, var y, var z] && float.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out var a)
         && float.TryParse(y, System.Globalization.CultureInfo.InvariantCulture, out var b) && float.TryParse(z, System.Globalization.CultureInfo.InvariantCulture, out var c) ? new Vector3(a, b, c) : null;
 
-    private static bool WsKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "design" or "extr" or "oven" or "plate" or "fitpart" or "inv" or "fuel" or "cutter" or "put" or "side" or "walk" or "ray" or "guns" or "engines" or "bundle" or "drag" or "mousemove" or "station" or "subbp" or "linked" or "bpui" or "lifter" or "aimlink" or "aim" or "near" or "from" or "inside" or "me" or "mmu" or "coast" or "person" or "use" or "waitnear" or "key" or "touch" or "ladder" or "ladderclimb" or "wheel" or "wait" or "tool" or "mains" or "panel" or "shot" or "deposit" or "fill" or "link" or "click" or "clickup" or "esc" or "ui" or "picker" or "bring" or "craft" or "disown" or "saveload" or "stock" or "feed" or "kit" or "poke" or "joints" or "local" or "timed" or "saveworld" or "loadworld" or "logi" or "period" or "gang" or "incident" || WsGhostKnown(action) || WsDockKnown(action) || WsNavKnown(action) || WsTourKnown(action) || WsScriptKnown(action) || WsPlayKnown(action) || WsHeldKnown(action) || WsBoreKnown(action);
+    private static bool WsKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "design" or "extr" or "oven" or "plate" or "fitpart" or "inv" or "fuel" or "cutter" or "put" or "side" or "walk" or "ray" or "guns" or "engines" or "bundle" or "drag" or "mousemove" or "station" or "subbp" or "linked" or "bpui" or "lifter" or "aimlink" or "aim" or "near" or "from" or "inside" or "me" or "mmu" or "coast" or "person" or "use" or "waitnear" or "key" or "touch" or "ladder" or "ladderclimb" or "wheel" or "wait" or "tool" or "mains" or "panel" or "shot" or "rain" or "deposit" or "fill" or "link" or "click" or "clickup" or "esc" or "ui" or "picker" or "bring" or "craft" or "disown" or "saveload" or "stock" or "feed" or "kit" or "poke" or "joints" or "local" or "timed" or "saveworld" or "loadworld" or "logi" or "period" or "gang" or "incident" || WsGhostKnown(action) || WsDockKnown(action) || WsNavKnown(action) || WsTourKnown(action) || WsScriptKnown(action) || WsPlayKnown(action) || WsHeldKnown(action) || WsBoreKnown(action);
 
     private static void WsSay(string s)
     {
@@ -230,7 +230,7 @@ public static unsafe partial class Program
                         return;
                     }
                     if (_wsBlueprint.Length == 0 && _wsSpawnAt is { } sp0)
-                        me.Teleport(new Vector3(sp0.X, World.Map.GroundHeight(sp0.X, sp0.Z), sp0.Z)); // (no blueprint: the player stands there, for the actions)
+                        me.Teleport(WsGroundAt(sp0)); // (no blueprint: the player stands there, for the actions)
                     if (_wsDesign.Length > 0)
                     {
                         if (!WsSpawnDesign(g, me))
@@ -249,7 +249,7 @@ public static unsafe partial class Program
                             return;
                         }
                         if (_wsSpawnAt is { } sp)
-                            me.Teleport(new Vector3(sp.X, World.Map.GroundHeight(sp.X, sp.Z), sp.Z)); // (the blueprint goes down in front of here)
+                            me.Teleport(WsGroundAt(sp)); // (the blueprint goes down in front of here)
                         if (_wsSpawnYaw is { } sy)
                             me.Yaw = g.LookYaw = sy * MathF.PI / 180f; // (--spawn-yaw D: the player faces that way, so the spawn's place and heading are known; the look too, which the next input frame copies)
                         _wsBody = (ushort)(g.Constructs.Bodies.Count > 0 ? g.Constructs.Bodies.Max(b => b.Id) : 0);
@@ -438,6 +438,10 @@ public static unsafe partial class Program
         WsSay($"--design: {f.Name} ({f.Hash}, {f.Text.Length} bytes) asked for at {ground:0.0}");
         return true;
     }
+
+    /// <summary>The ground at --spawn-at: under its (x, z) on a flat map; on a planetoid, under the point along its up (a point off the pole is anywhere round the ball).</summary>
+    private static Vector3 WsGroundAt(Vector3 sp) =>
+        World.Map.Planetoid != null ? ConstructWorld.Ground(World.Query, sp) + GravityFrames.UpAt(sp) * 0.05f : new Vector3(sp.X, World.Map.GroundHeight(sp.X, sp.Z), sp.Z);
 
     /// <summary>The player's eye to a place (noclip holds them there).</summary>
     private static void WsEyeTo(Game g, Player p, Vector3 eye)
@@ -1989,6 +1993,22 @@ public static unsafe partial class Program
                 var ride = g.Constructs.Get(me.Sim.RideBody);
                 var height = World.Map.Planetoid is { } mpl ? (float)mpl.Altitude(me.Position) : me.Position.Y;
                 WsSay($"me: feet {me.Position:0.0}, {height:0} m up, alive {me.Alive}, grounded {me.Sim.Grounded}, stance {me.Sim.Stance}; velocity {me.Sim.Velocity.Length():0.0} m/s own (+{(ride == null ? 0 : ConstructRide.RiderSurfaceVel(ride, me.Sim, me.Position).Length()):0.0} the frame's), on segment {ConstructRide.Carrier(me.Sim)}; frame {(ride == null ? "none" : $"construct {ride.Id} at {ride.Vel.Length():0} m/s{(ride.SpaceShip != 0 ? $", in space (ship {ride.SpaceShip})" : "")}, local {me.Sim.RideLocal:0.00}")}; seated {g.SandboxHands.Hand(me.Id).Seated}; opening {g.OpeningLocal}; eva {me.Eva}, pack fuel {me.Sim.JetFuel} of {Eva.MmuFull}");
+                return;
+            }
+            case "rain": // tropical rain (a map with a "rain" section): "rain 0.9" a storm that strong forced over the camera, "rain off" the weather as the clock has it; then what it is doing here
+            {
+                RainStorm.FreezeAge = -1f;
+                if (arg.StartsWith("bolt", StringComparison.Ordinal)) // "rain bolt [M]": a ground flash M m (default 1500) ahead now, held at its first stroke for the picture until the next "rain"
+                {
+                    RainStorm.FreezeAge = 0.04f;
+                    RainStorm.ForceFlash(_worldEye, -new System.Numerics.Vector3(_worldView.M13, _worldView.M23, _worldView.M33), arg.Length > 5 ? float.Parse(arg[5..], System.Globalization.CultureInfo.InvariantCulture) : 1500f);
+                }
+                else
+                    RainStorm.Force = arg is "off" or "" ? -1f : Math.Clamp(float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture), 0f, 1f);
+                WsSay(RainStorm.Active
+                    ? $"rain: {RainStorm.RainMm:0.0} mm/h (level {RainStorm.Rain:0.00}), cover {RainStorm.Cover:0.00}, mist {RainStorm.Mist:0.00}, visibility {RainStorm.Visibility:0} m, {RainStorm.CellCount} cells, {RainStorm.FlashCount} flashes, outside {RainStorm.Outside:0.00}, wind {RainStorm.Wind.Length():0.0} m/s, cape {RainStorm.Cape:0} J/kg, base {RainStorm.CloudBase:0} m, {RainStorm.Temperature - 273.15f:0.0} C {RainStorm.Humidity * 100:0}%, clock {RainStorm.Clock / 3600:0.00} h, flash light {RainStorm.FlashLight:0.000} sky {RainStorm.FlashSky:0.000}, bolt segments {LightningBolt.Segments[(int)((RainStorm.FlashCount + RainStorm.MaxFlashes - 1) % RainStorm.MaxFlashes)]} from {LightningBolt.Points[0]} to {LightningBolt.Points[1]}"
+                    : "rain: none on this map");
+                _wsWait = 1;
                 return;
             }
             case "shot":
