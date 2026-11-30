@@ -766,7 +766,7 @@ public static partial class ConstructRide
             gravity = ShipGravity.BootsPull; // (magnet boots, floating over a deck: drawn down to it, then held there by Rider)
         s.RideVel += feltPush * World.TickDt;
         m.FrameStep(ref s.RideLocal, ref s.RideVel, ref s.Grounded, ref s.Stance, up, wish * speed, control, gravity,
-            buttons, World.JumpSpeed * (s.MovePerk == PerkId.Parkour ? Perks.ParkourJump : 1f));
+            buttons, World.JumpSpeed * ShellFrames.JumpOf(s.Frame) * (s.MovePerk == PerkId.Parkour ? Perks.ParkourJump : 1f));
         _groundBody = null;
         _groundPart = -1;
         _wallBody = null;

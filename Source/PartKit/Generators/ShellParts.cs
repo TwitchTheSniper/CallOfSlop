@@ -50,6 +50,21 @@ public sealed class ShellParts : IPartGenerator
     }
 
     /// <summary>
+    /// The Service Shell (docs/sandbox/design/service-hatches.md; Sean, 2026-11-29): the Robot Shell at a tenth of a person's size,
+    /// 0.18 m standing, for machines' service hatches. Frame "Service" in Constructs/Shells.json (scale 0.1): the Robot Shell's modules
+    /// drawn at its size; it hops about twice its height and climbs ledges about its own height ("jump", "climb").
+    /// </summary>
+    private static Part ServiceShell()
+    {
+        var p = new Part("Service Shell", Small, Section, $"A tiny robot body a tenth of a person's size (18 cm): it goes in through machines' yellow service hatches to clean and replace their works, and a machine looked after runs better for a while. It hops about twice its height, lifts very little and is too small for seats. Wake in it from a Shell Control Chair on its channel, within {Py.G(Range / 1000.0)} km.", tool: "wrench", group: "Logic", color: Steel);
+        Robot(p, 0.1, drill: false);
+        p.Sock("bottom", [0, 0, 0], "-y");
+        p.Stats(2, 30, 1, 1);
+        p.Set(("shell", new PyDict { ["body"] = true }), ("config", Py.L(Channel())), ("centreSockets", false));
+        return p;
+    }
+
+    /// <summary>
     /// The robot's body at <paramref name="k"/> times a person's size (the Robot Shell is 1; the Mining Shell, Constructs/Shells.json's
     /// "scale", 1.5). <paramref name="drill"/>: the right arm's forearm and hand are left off for the drill arm.
     /// </summary>
@@ -775,6 +790,6 @@ public sealed class ShellParts : IPartGenerator
 
     public void Make(PartOutput o)
     {
-        WriteParts(o, Out, [("", Shell()), ("", MiningShell()), ("", HalfShell()), ("", ConstructionShell()), ("", Chair()), .. Spares(), ("Gantry", Gantry()), ("Gantry", Table()), .. Modules(), .. Pods()]);
+        WriteParts(o, Out, [("", Shell()), ("", MiningShell()), ("", HalfShell()), ("", ConstructionShell()), ("", ServiceShell()), ("", Chair()), .. Spares(), ("Gantry", Gantry()), ("Gantry", Table()), .. Modules(), .. Pods()]);
     }
 }

@@ -869,7 +869,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      parts with stores, and its terminals are chuted to its stores, which an older peer builds as plain structure.
     // 507: Ship Designer windows are pieces (DesignWindowPieces.cs): the Window piece is the Hull window with its own width, height and
     //      shape, and the room-wall hull windows and their elements are gone.
-    public const ushort ProtocolVersion = 507;
+    // 508: machine service hatches (docs/sandbox/design/service-hatches.md): the Service Shell (a new shell part file moves part ids;
+    //      Shells.json gains frame 4, Service, scale 0.1, with its "jump" and "climb" in the movers).
+    public const ushort ProtocolVersion = 508;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
