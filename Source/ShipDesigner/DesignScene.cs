@@ -2242,8 +2242,8 @@ public static partial class DesignScene
     private static string PieceKgKey(ShipDesign d, Piece p, PieceKind kind, string shapes, string plans) =>
         p.Id + ":" + p.Hull + ":" + p.ToJson().ToJsonString() + "|" + shapes + "|" + (kind.Socket is "ramp" or "seat" or "window" or "cargo" or "shaft" || PieceWeapons.MountOf(p.Kind) is not null ? plans : "") + DesignHangar.Key(d, p) + DesignLightBars.Key(d, p) + DesignRecess.Key(d, p) + DesignArmour.Key(d, p);
 
-    /// <summary>A connection's shape key (not its cladding or paint, which its mass doesn't follow).</summary>
-    private static string JoinKgKey(ShipDesign d, HullJoin j, string shapes) => j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes;
+    /// <summary>A connection's key for its mass: its settings, its matched cladding's source and the bodies' shapes (not its paint, which its mass doesn't follow).</summary>
+    private static string JoinKgKey(ShipDesign d, HullJoin j, string shapes) => j.Id + ":" + j.ToJson(d).ToJsonString() + "|" + (j.MatchClad || j.MatchButtress ? "@" + (d.Hull(j.A.Hull) is { } jha ? CladKeyOf(d.CladSource(jha)) : "") : "") + "|" + d.Hull(j.B.Hull)?.ShapeKey() + "|" + shapes;
 
     private static void KeepKg(string slot, string key, double kg)
     {
@@ -2257,7 +2257,9 @@ public static partial class DesignScene
 
     private static double KgOf(string slot, string key, Func<double> make)
     {
-        if (Ctx.Kg.TryGetValue(slot, out var hit) && hit.Key == key)
+        // A drag (no hull meshes) and Room view (no piece meshes) weigh nothing again: a piece or connection already weighed keeps its last
+        // mass until the next whole build (a room dragged in Solo changed every window's and seat's key, and each was built just to weigh it).
+        if (Ctx.Kg.TryGetValue(slot, out var hit) && (hit.Key == key || Ctx.Light || Ctx.RoomView is not null))
             return hit.Kg;
         var kg = make();
         KeepKg(slot, key, kg);
