@@ -2205,7 +2205,9 @@ public static partial class DesignScene
         for (var i = 0; i < c.Issues.Count; i++)
             sb.Append(i > 0 ? "," : "").Append("{\"level\":").Append(Q(c.Issues[i].Level)).Append(",\"text\":").Append(Q(c.Issues[i].Text)).Append(",\"what\":").Append(Q(c.Issues[i].What))
                 .Append(c.Issues[i].Fix.Length > 0 ? ",\"fix\":" + Q(c.Issues[i].FixLabel) : "").Append(c.Issues[i].Fix.Length > 0 && c.Issues[i].Alone ? ",\"fixOne\":true" : "").Append(c.Issues[i].Jump.Length > 0 ? ",\"jump\":" + Q(c.Issues[i].Jump) : "").Append('}');
-        sb.Append("],\"stats\":");
+        sb.Append("],\"firstRun\":");
+        DesignHelp.FirstRunJson(d, c, sb); // (the first-run steps the Checks dock ticks off: usability step 8)
+        sb.Append(",\"stats\":");
         Stats(d, sb);
         sb.Append(",\"slices\":");
         DesignSlice.Json(d, sb); // (the Slice tab's pieces and cuts: DesignSlice.cs)

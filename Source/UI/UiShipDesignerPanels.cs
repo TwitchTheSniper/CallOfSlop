@@ -1870,6 +1870,7 @@ public sealed partial class Ui
         ImGuiSafe.TextColored(errs > 0 ? SdBad : issues.Count > 0 ? SdWarn : SdGood, head);
         if (!_checksOpen)
             return;
+        FirstRunList(); // (the first-run steps, while any is left: UiShipDesignerHelp.cs)
         if (issues.Count > 0)
             Checkbox("Pins in the view##sdpins", _vPins, v => _vPins = v);
         if (issues.Count == 0)
