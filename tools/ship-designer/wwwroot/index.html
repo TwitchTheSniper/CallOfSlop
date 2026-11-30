@@ -2742,7 +2742,9 @@ window.addEventListener("keydown", e => {
     else if (sel.kind === "door") { cmd({ op: "delDoor", id: sel.id }); select(null, 0); }
     else if (sel.kind === "wrapwin") { cmd({ op: "delWrapWindow", id: sel.id }); select(null, 0); }
     else if (sel.kind === "hull") { const a = cmd({ op: "delHull", hull: sel.id }); if (!a.error) select(null, 0); }
-  } else if (mode === "plan" && (e.key === "PageUp" || e.key === "PageDown")) { e.preventDefault(); setPlanDeck(nextDeck(e.key === "PageUp" ? 1 : -1)); }
+  } else if (insideTab() && !roomView && ["PageUp", "PageDown", "[", "]"].includes(e.key)) { e.preventDefault(); setPlanDeck(nextDeck(e.key === "PageUp" || e.key === "]" ? 1 : -1)); } // ([ and ] too: usability step 6)
+  else if (!ctrl && !e.shiftKey && ["1", "2", "3"].includes(e.key)) { if (e.key === "1") setMode("hull"); else if (e.key === "2") setMode("pieces"); else if (!insideTab()) setInsideView(insideLast); } // (1 to 3: the tabs)
+  else if (!ctrl && k === "f") { e.preventDefault(); if (mode === "plan") framePlan(); else if (roomView) frameRoom(); else frame(); } // (F frames the deck, the room in Solo, or the ship)
   else if ((mode === "plan" || mode === "pieces") && !ctrl && k === "r") { e.preventDefault(); planTurn(e.shiftKey ? 15 : 90); }
   else if (e.key === "Escape") { if (linking) { linking = null; leftPanel(); rebuild(); } else if (drawing) { drawing = false; leftPanel(); $("tip").textContent = modeTip(); } else if (roomView) exitRoomView(); else select(null, 0); }
 });

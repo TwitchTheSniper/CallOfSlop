@@ -203,6 +203,12 @@ public sealed partial class Ui
         HandlesHover(mouse, free && _gizmoHover < 0 && _gizmoAxis < 0);
         var wheel = SdWheelFrame(io, mouse); // (the quick wheel holds the mouse while open)
         MenuMouse(mouse, free && !wheel && _drag == null && _paletteDrag == null && _gizmoAxis < 0); // (a right click with no drag: UiShipDesignerMenu.cs)
+        // The quick wheel, held: Mouse 4, or Q for a mouse with no side button and on a laptop (usability step 6), in every view.
+        if (free && !wheel && _drag == null && _sdLoaded && (ImGui.IsMouseClicked(SdWheelButton) || (!io.WantTextInput && !io.KeyCtrl && !io.KeySuper && ImGui.IsKeyPressed(ImGuiKey.Q, false))))
+        {
+            SdWheelDown(mouse);
+            wheel = true;
+        }
         if (Plan)
             PlanMouse(io, mouse, free && !wheel);
         else if (free && _gizmoAxis < 0 && !wheel)
@@ -222,8 +228,6 @@ public sealed partial class Ui
             }
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Middle))
                 _sdOrbiting = true; // middle drag turns the view
-            if (ImGui.IsMouseClicked(SdWheelButton))
-                SdWheelDown(mouse); // held: the quick wheel
 
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Right))
                 _sdPanning = true;
@@ -1161,8 +1165,33 @@ public sealed partial class Ui
             _clip = (_selKind, _selId, false);
             Paste();
         }
-        else if (Plan && (P(ImGuiKey.PageUp) || P(ImGuiKey.PageDown)))
-            SetPlanDeck(NextDeck(P(ImGuiKey.PageUp) ? 1 : -1));
+        else if (InsideTab && _roomView == null && (P(ImGuiKey.PageUp) || P(ImGuiKey.PageDown) || P(ImGuiKey.RightBracket) || P(ImGuiKey.LeftBracket)))
+            SetPlanDeck(NextDeck(P(ImGuiKey.PageUp) || P(ImGuiKey.RightBracket) ? 1 : -1)); // (] and [ too: usability step 6)
+        else if (!ctrl && !io.KeyShift && (P(ImGuiKey._1) || P(ImGuiKey._2) || P(ImGuiKey._3) || P(ImGuiKey._4)))
+        {
+            // 1 to 4: the tabs (usability step 6); 3 opens Interior in its last view.
+            if (P(ImGuiKey._1))
+                SetMode("hull");
+            else if (P(ImGuiKey._2))
+                SetMode("pieces");
+            else if (P(ImGuiKey._3))
+            {
+                if (!InsideTab)
+                    SetInsideView(_insideLast);
+            }
+            else
+                SetMode("slice");
+        }
+        else if (!ctrl && P(ImGuiKey.F))
+        {
+            // F frames: the deck in the plan views, the room in Solo, else the ship.
+            if (Plan)
+                FramePlan();
+            else if (_roomView != null)
+                FrameRoom();
+            else
+                FrameShip();
+        }
         else if ((Plan || _sdMode == "pieces") && !ctrl && P(ImGuiKey.R))
             PieceTurn(io.KeyShift ? 15 : 90);
         else if (P(ImGuiKey.Delete) || P(ImGuiKey.Backspace))

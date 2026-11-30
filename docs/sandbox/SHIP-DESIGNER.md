@@ -107,6 +107,11 @@ every view (ladder, lift and door first, then the room, its extensions, walls an
 holds the ship-wide switches: door placement, Fill unset rooms and deck orientation. "Mount a socket from this room" went (the Exterior
 gallery places sockets); the model's `mount` op stays.
 
+Keys (usability step 6, 2026-11-30, game and page alike unless said): 1, 2 and 3 open Hull, Exterior and Interior (4 Slice, game);
+Page Up / Page Down or ] / [ change deck in Interior; F frames the deck in the plan views, the room in Solo, else the ship; R turns a picked
+piece in Exterior and the plan views; the quick wheel (game) opens on Mouse 4 or Q held. A right click with no drag opens the menu, a right
+drag pans (below).
+
 The plan views: a deck seen straight down, with everything over its ceilings cut away (the hull too), for laying out the inside, in the
 page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCtl`).
 
