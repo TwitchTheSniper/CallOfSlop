@@ -40,7 +40,8 @@ switch, engines and drive pieces stop, guns hold fire, power draws stop. Everyon
 more without power or data. Splice it at a service hatch (F, 6 s, a Wiring Loom)**, or **TRUNK CUT (BACKUP ACTIVE)** when a doubled
 trunk's other side still feeds everything. A player splices it by hand: F on a plain floor or wall (one that does nothing else) within
 2.5 m of the cut run, six seconds standing by, and a Wiring Loom from the pack, the hands or the ship's stores (free in Creative). Moving
-away leaves the splice undone; when it is done, "power and data back".
+away leaves the splice undone and gives the loom back (as does dying, or someone else splicing it first); when it is done, "power and
+data back". A hit that breaks parts off waits for the body's rebuild before it says which parts lost their feed (their indices move).
 
 **Code.**
 
@@ -57,7 +58,7 @@ away leaves the splice undone; when it is done, "power and data back".
   cut, splice, load or rebuild), `CPart.NetCut`, the alarm, `Hit`, `CutNear`, `Splice`. Gates: `ConstructPower.On`,
   `ConstructThrust.Live`, the gun step in `ConstructWeapons`, `DesignLightSwitches`.
 - `Game/GameServiceNetwork.cs`: the splice in hand (`NetSpliceUse` from the Use handler in `GameSandbox.cs`) and the once-a-second alarms.
-- Wire: `CBodyKind.Network` (body, edge count, a byte per edge), sent on a change and every 5 s while any run is cut (protocol 516). Save:
+- Wire: `CBodyKind.Network` (body, edge count, a byte per edge), sent on a change and every 5 s while any run is cut (protocol 519). Save:
   the `NETC` block after `CREW` in `WorldSaveBodies.cs` (only when something is cut).
 
 ## Data and routing
