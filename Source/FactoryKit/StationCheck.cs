@@ -407,6 +407,13 @@ public static class StationCheck
         var slowMs = double.TryParse(Arg("--slow-ticks"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sm) ? sm : 0;
         if (slowMs > 0)
             (AllocProfile.On, AllocProfile.SlowTickMs) = (true, slowMs); // (--slow-ticks MS: each tick over MS named by its slowest sections, at the end)
+        PlannerShadow? shadow = null; // (--planner-shadow: the Works Planner beside today's ordering, every 60 s: Source/Constructs/Planning/PlannerShadow.cs)
+        if (args.Contains("--planner-shadow") && c.Parts[t].Station is { Bp: { } sbp, StepRank.Length: > 0 } sj0)
+        {
+            var sworks = WorksModel.Of(c);
+            var stree = BuildTreeMaker.Make(sbp, sj0.StepRank, true);
+            shadow = new PlannerShadow(stree, WorksCheck.Run(w, c, sworks, stree), sworks);
+        }
         using (place.In())
             for (var k = 0; k < seconds * World.TickRate; k++)
             {
@@ -414,6 +421,16 @@ public static class StationCheck
                 AllocProfile.TickStart();
                 w.Step(q, World.TickDt);
                 AllocProfile.TickEnd((uint)k);
+                if (args.Contains("--planner-shadow") && k % (60 * World.TickRate) == 0 && k > 0 && c.Parts[t].Station is { Bp: { } sbp2, StepRank.Length: > 0 } sj1)
+                {
+                    if (shadow == null)
+                    {
+                        var sworks = WorksModel.Of(c);
+                        var stree = BuildTreeMaker.Make(sbp2, sj1.StepRank, true);
+                        shadow = new PlannerShadow(stree, WorksCheck.Run(w, c, sworks, stree), sworks);
+                    }
+                    Console.Write($"  {k / World.TickRate,5} s:\n" + shadow.Look(c, sj1.PartOf));
+                }
                 if (args.Contains("--trace") && k % (5 * World.TickRate) == 0)
                     foreach (var m in makers.Where(m => c.DefOf(m).IsAssembler))
                         Console.WriteLine($"  {k / World.TickRate,4} s: the {c.DefOf(m).Name} at {c.Parts[m].Pos.X:0}, {c.Parts[m].Pos.Z:0}: queue {c.Parts[m].Orders?.Count ?? -1}, "
