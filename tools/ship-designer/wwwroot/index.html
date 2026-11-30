@@ -557,6 +557,9 @@ const MATS = {
   "Carbon": { metalness: 0.2, roughness: 0.42, color: 0x3a3d42, clearcoat: 0.8, clearcoatRoughness: 0.2 },
 };
 const MAT_NAMES = Object.keys(MATS);
+// The cladding styles (HullBody.CladKinds in the library).
+const CLAD_KINDS = ["Off", "Plates", "Heavy", "Hex", "Patchwork", "Rugged", "Armour", "Ribbed", "Clinker", "Corrugated"];
+const matSel = (v, names, label, send) => { const s = el("select", { "aria-label": label }); for (const n of names) s.append(el("option", n === v ? { selected: "" } : {}, n)); s.addEventListener("change", () => send(s.value)); return s; };
 // Damage wears the cladding's material (built from the scene each draw, so a damage-only change shows): rougher, less metal, less clearcoat.
 function wornOpts(o, dmg) {
   if (!(dmg > 0)) return o;
@@ -1934,7 +1937,7 @@ function armourControls(p) {
     slider("Console button", p.armButton ?? 0, 0, 8, 1, "", () => {}, v => send({ armButton: v }), 0),
     el("p", { class: "hint" }, (p.armButton ?? 0) > 0 ? `Worked by button ${p.armButton} on any Utilities console aboard (Inside > Command), and by F on the plate.` : "No console button: F on the plate works it. Set a button to work it from a Utilities console."),
     el("div", { class: "row" }, el("span", {}, "Held by"), ...["Arm", "Row of 3", "Row of 4"].map(k => el("button", { class: p.armStruts === k ? "on" : "", onclick: () => send({ armStruts: k }) }, k))),
-    el("div", { class: "row" }, el("span", {}, "Outer cladding"), ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: p.armClad === k ? "on" : "", onclick: () => send({ armClad: k }) }, k)))];
+    el("div", { class: "row" }, el("span", {}, "Outer cladding"), matSel(p.armClad, CLAD_KINDS, "Outer cladding", v => send({ armClad: v })))];
   if (p.armClad !== "Off") out.push(slider("Panel size", p.armCladSize, 0.4, 6, 0.05, " m", () => {}, v => send({ armCladSize: v }), D.armCladSize));
   // The plate screen (Karl, 2026-11-27): how it shapes round the hull, and its outline seen flat, sculpted by its edges (the game's Ui.ArmourOutline).
   out.push(el("h3", {}, "Plate shape"),
@@ -2297,7 +2300,6 @@ function stationPanel(h) {
   // Cladding (the user's Star Destroyer flank, 2026-11-24): plates of varied size laid on the skin, raised a few cm, off every opening.
   const clad = h.clad || { kind: "Off", seed: 1, size: 1.5, depth: 1 };
   const hs = o => cmd({ op: "setHull", hull: h.id, ...o });
-  const matSel = (v, names, label, send) => { const s = el("select", { "aria-label": label }); for (const n of names) s.append(el("option", n === v ? { selected: "" } : {}, n)); s.addEventListener("change", () => send(s.value)); return s; };
   box.append(fold("Material",
     el("div", { class: "row" }, matSel(h.material || "Painted", MAT_NAMES, "Material", v => hs({ material: v })), resetAll("Material back to its default", () => hs(dfltOf("hull", ["material"])))),
     el("p", { class: "hint" }, "Painted is the flat look; metals reflect the room and tint the paint. Connections take hull A's material.")));
@@ -2315,7 +2317,7 @@ function stationPanel(h) {
       el("label", {}, el("input", { type: "checkbox", ...(h.cladAft !== false ? { checked: "" } : {}), onchange: e => hs({ cladAft: e.target.checked }) }), "Clad back"),
       el("label", { title: "Tapering ends, short bands and end caps in big flush plates at one height" }, el("input", { type: "checkbox", ...(h.cladSmooth ? { checked: "" } : {}), onchange: e => hs({ cladSmooth: e.target.checked }) }), "Smooth busy areas"))]),
     ...(src ? [el("p", { class: "hint" }, `Follows ${src.name}'s cladding (kind, seed, panel size, depth, material and damage). Set Match body to None for this body's own.`)] : [
-    el("div", { class: "row" }, ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: clad.kind === k ? "on" : "", onclick: () => cmd({ op: "setHull", hull: h.id, clad: k }) }, k))),
+    el("div", { class: "row" }, el("span", {}, "Style"), matSel(clad.kind, CLAD_KINDS, "Cladding style", v => cmd({ op: "setHull", hull: h.id, clad: v }))),
     ...(clad.kind === "Off" ? [] : [el("div", { class: "row" }, el("span", {}, "Material"), matSel(clad.material || "Hull", ["Hull", ...MAT_NAMES], "Cladding material", v => hs({ cladMaterial: v })),
       resetAll("Cladding material back to the hull's", () => hs(dfltOf("hull", ["cladMaterial"]))))]),
     ...(clad.kind === "Off" ? [] : [
@@ -2325,7 +2327,7 @@ function stationPanel(h) {
       el("div", { class: "row" }, resetAll("Panel size and depth back to their defaults", () => hs(dfltOf("hull", ["cladSize", "cladDepth"])))),
       el("div", { class: "row" }, el("span", {}, "Seed"), num(clad.seed, v => cmd({ op: "setHull", hull: h.id, cladSeed: Math.round(v) }), 1),
         el("button", { onclick: () => cmd({ op: "setHull", hull: h.id, cladSeed: Math.floor(Math.random() * 99999) }) }, "New pattern"))])]),
-    el("p", { class: "hint" }, "Plates rise 1-8 cm (Heavy: up to 20 cm, with greebles; Hex: a honeycomb of tiles the panel size across); the depth slider scales that. Windows and sockets stay bare.")));
+    el("p", { class: "hint" }, "Plates: flush courses. Heavy: raised belts and fittings. Hex: tiles. Patchwork and Rugged: plates merged at random at random heights. Armour: chamfered slabs. Ribbed: frames over infill bays. Clinker: lapped strakes with ring frames. Corrugated: fluted panels. The depth slider scales the rise; windows and sockets stay bare.")));
   // Damage (apart from paint's wear): plates missing, tilted and dented, scorched patches, and past 60% dents in the drawn skin.
   box.append(fold("Damage",
     slider("Damage", Math.round((h.damage ?? 0) * 100), 0, 100, 1, "%", () => {}, v => hs({ damage: v / 100 }), dflt("hull", "damage", 100)),
@@ -2520,7 +2522,7 @@ function inspector() {
       el("h3", {}, "Cladding"),
       matchBox("matchClad", !!j.matchClad),
       ...(j.matchClad ? [matchHint] : [
-      el("div", { class: "row" }, ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: clad.kind === k ? "on" : "", onclick: () => jc({ clad: k }) }, k))),
+      el("div", { class: "row" }, el("span", {}, "Style"), matSel(clad.kind, CLAD_KINDS, "Strut cladding style", v => jc({ clad: v }))),
       ...(clad.kind === "Off" ? [] : [
         slider("Panel size", Math.round(clad.size * 100), 40, 600, 5, " cm", () => {}, v => jc({ cladSize: v / 100 }), dflt("join", "cladSize", 100)),
         slider("Depth", Math.round(clad.depth * 100), 25, 250, 5, "%", () => {}, v => jc({ cladDepth: v / 100 }), dflt("join", "cladDepth", 100)),
@@ -2531,7 +2533,7 @@ function inspector() {
       el("h3", {}, "Buttress cladding"),
       matchBox("matchButtress", !!j.matchButtress),
       ...(j.matchButtress ? [matchHint.cloneNode(true)] : [
-      el("div", { class: "row" }, ...["Off", "Plates", "Heavy", "Hex"].map(k => el("button", { class: bcl.kind === k ? "on" : "", onclick: () => jc({ buttressClad: k }) }, k))),
+      el("div", { class: "row" }, el("span", {}, "Style"), matSel(bcl.kind, CLAD_KINDS, "Buttress cladding style", v => jc({ buttressClad: v }))),
       ...(bcl.kind === "Off" ? [] : [
         slider("Panel size", Math.round(bcl.size * 100), 40, 600, 5, " cm", () => {}, v => jc({ buttressSize: v / 100 }), dflt("join", "buttressSize", 100)),
         slider("Depth", Math.round(bcl.depth * 100), 25, 250, 5, "%", () => {}, v => jc({ buttressDepth: v / 100 }), dflt("join", "buttressDepth", 100)),

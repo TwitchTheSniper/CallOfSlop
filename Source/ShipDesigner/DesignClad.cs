@@ -93,7 +93,7 @@ public static partial class DesignScene
 
     private static void CladBodyAt(DesignMesh m, HullBody h, double cx, CladMask blocked, double size)
     {
-        var heavy = h.Clad == "Heavy";
+        var heavy = h.Clad is "Heavy" or "Rugged";
         var hex = h.Clad == "Hex";
         var col = DesignMesh.Hex(h.Skin);
         var rings = h.Ring;
@@ -264,7 +264,7 @@ public static partial class DesignScene
                 (double, double, double) Wc(double t, double v, double off) => W(Gc(t), v, off);
                 LayGrid(m, hex ? nu : cols, nv, arc, len, rng, heavy, h.CladDepth, col, hex ? P : Pc, hex ? Nrm : Nc, hex ? W : Wc, blocked,
                     (u, v, cell) => h.Paint(za + len * v, hex ? u : Gc(u), h.PaintArc, i * 4096 + cell + 777), 0, hex, h.Damage, h.DamageSeed, hex ? null : brk, Gc, knot, smooth,
-                    vKnots, h.Wear);
+                    vKnots, h.Wear, h.Clad);
                 continue;
             }
             for (var r = 0; r < tnv; r++)
@@ -293,7 +293,7 @@ public static partial class DesignScene
                 (double, double, double) Wr(double u, double v, double off) => W(G(u), r0 + (r1 - r0) * v, off);
                 LayGrid(m, cells, 1, rowArc, len / tnv, rng, heavy, h.CladDepth, col, Pr, Nr, Wr, blocked,
                     (u, v, cell) => h.Paint(za + len * (r0 + (r1 - r0) * v), G(u), h.PaintArc, i * 4096 + rr * 97 + cell + 777), cap ? 1 : 0, hex, h.Damage, h.DamageSeed, null, G, knot, smooth,
-                    null, h.Wear);
+                    null, h.Wear, h.Clad);
             }
         }
     }
@@ -306,7 +306,7 @@ public static partial class DesignScene
     /// </summary>
     private static void CladCap(DesignMesh m, double cx, HullBody h, Station s, bool aft, Func<double, double, double, bool> open, double size)
     {
-        var heavy = h.Clad == "Heavy";
+        var heavy = h.Clad is "Heavy" or "Rugged";
         var col = DesignMesh.Hex(h.Skin);
         if (h.CladSmooth)
             size *= 1.5;
@@ -364,7 +364,7 @@ public static partial class DesignScene
                     }
         var rng = new Random(unchecked(h.CladSeed * 1000003 + (aft ? 31337 : 4241)));
         LayPlates(m, nu, nv, w, ht, rng, heavy, h.CladDepth, col, P, N, W, taken,
-            (u, v, cell) => h.Paint(s.Z, u, w, (aft ? 50000 : 60000) + cell), 0, h.Clad == "Hex", h.Damage, h.DamageSeed, smooth: true);
+            (u, v, cell) => h.Paint(s.Z, u, w, (aft ? 50000 : 60000) + cell), 0, h.Clad == "Hex", h.Damage, h.DamageSeed, smooth: true, style: h.Clad);
     }
 
     /// <summary>How far an end cap's plates keep in from its outline (m).</summary>
@@ -376,8 +376,9 @@ public static partial class DesignScene
     private static void LayGrid(DesignMesh m, int nu, int nv, double arc, double len, Random rng, bool heavy, double depth, (byte, byte, byte) col,
         Func<double, double, (double X, double Y, double Z)> P, Func<double, double, (double X, double Y, double Z)> Nrm, Func<double, double, double, (double, double, double)> W,
         CladMask mask, Func<double, double, int, (byte, byte, byte)> paint, int maxAcross = 0, bool hex = false, double damage = 0, int dseed = 0, bool[]? brk = null, Func<double, double>? toU = null, double[]? knots = null, bool smooth = false,
-        double[]? vKnots = null, double grime = 0)
+        double[]? vKnots = null, double grime = 0, string? style = null)
     {
+        var look = style is null ? heavy ? CladLook.Heavy : CladLook.Plates : LookOf(style);
         var taken = new bool[nu, nv];
         var trim = new bool[nu, nv];
         var any = false;
@@ -399,15 +400,18 @@ public static partial class DesignScene
             }
         // One flush height for the grid (its trimmed cells too), a millimetre or two off its neighbours' so two grids that meet never share a plane.
         // (a smoothed grid's plates all lie low, its trimmed cells too)
-        var level = smooth ? CladMin + (HullBody.CladRise(heavy ? "Heavy" : "Plates") - CladMin) * 0.2 + 0.002 * rng.Next(3) : PlateLevel(rng, heavy);
+        // (the first plates' and the courses' smoothed grids lie low; a style keeps its own height, its shape is its look)
+        var level = smooth && look is CladLook.Plates or CladLook.Heavy or CladLook.Patchwork or CladLook.Rugged
+            ? CladMin + (HullBody.CladRise(heavy ? "Heavy" : "Plates") - CladMin) * 0.2 + 0.002 * rng.Next(3)
+            : StyleLevel(look, rng);
         var trng = new Random(rng.Next());
-        LayPlates(m, nu, nv, arc, len, rng, heavy, depth, col, P, Nrm, W, taken, paint, maxAcross, hex, damage, dseed, brk, toU, knots, smooth, true, vKnots, grime, level);
+        LayPlates(m, nu, nv, arc, len, rng, heavy, depth, col, P, Nrm, W, taken, paint, maxAcross, hex, damage, dseed, brk, toU, knots, smooth, true, vKnots, grime, level, style);
         if (!any)
             return;
         for (var a = 0; a < nu; a++)
             for (var b = 0; b < nv; b++)
                 if (trim[a, b])
-                    TrimCell(m, a, b, nu, nv, arc, len, trng, heavy, depth, col, W, mask.Fine, paint, damage, dseed, CourseLevel(level, heavy && !smooth, a));
+                    TrimCell(m, a, b, nu, nv, arc, len, trng, heavy, depth, col, W, mask.Fine, paint, damage, dseed, CourseLevel(TrimLevel(look, level), look == CladLook.Heavy && !smooth, a));
     }
 
     /// <summary>Whether no point of a cell, sampled as finely as <see cref="TrimCell"/> samples it, is in an opening's clearance.</summary>
@@ -524,10 +528,41 @@ public static partial class DesignScene
             }
     }
 
+    /// <summary>The cladding styles as the plate layer reads them (<see cref="HullBody.CladKinds"/>; Hex is laid by <see cref="LayHex"/>).
+    /// Patchwork and Rugged are the first plates (random merged cells at random heights; Karl, 2026-11-30: keep them beside the new ones);
+    /// Armour, Ribbed, Clinker and Corrugated are phase 2 of Neon's trial 20 plan (the Militia's, the Salvagers' and the Traders' hulls).</summary>
+    internal enum CladLook { Plates, Heavy, Patchwork, Rugged, Armour, Ribbed, Clinker, Corrugated }
+
+    internal static CladLook LookOf(string? kind) => kind switch
+    {
+        "Heavy" => CladLook.Heavy,
+        "Patchwork" => CladLook.Patchwork,
+        "Rugged" => CladLook.Rugged,
+        "Armour" => CladLook.Armour,
+        "Ribbed" => CladLook.Ribbed,
+        "Clinker" => CladLook.Clinker,
+        "Corrugated" => CladLook.Corrugated,
+        _ => CladLook.Plates,
+    };
+
     /// <summary>A grid's flush plate height (m, before the depth scale): a third of the way up the kind's rise, and 0, 2 or 4 mm more by
     /// the seed, so two grids that meet (bands, a run and a join) never lay plates on one plane.</summary>
     private static double PlateLevel(Random rng, bool heavy) =>
         CladMin + (HullBody.CladRise(heavy ? "Heavy" : "Plates") - CladMin) * (heavy ? 0.35 : 0.3) + 0.002 * rng.Next(3);
+
+    /// <summary>A style's grid height (m, before the depth scale): Armour's slab tops, Ribbed's frames, Clinker's mean, Corrugated's
+    /// troughs; the plates' as <see cref="PlateLevel"/>; 0, 2 or 4 mm more by the seed.</summary>
+    private static double StyleLevel(CladLook look, Random rng) => look switch
+    {
+        CladLook.Armour => 0.07 + 0.002 * rng.Next(3),
+        CladLook.Ribbed => 0.06 + 0.002 * rng.Next(3),
+        CladLook.Clinker => 0.018 + 0.002 * rng.Next(3),
+        CladLook.Corrugated => 0.014 + 0.002 * rng.Next(3),
+        _ => PlateLevel(rng, look is CladLook.Heavy or CladLook.Rugged),
+    };
+
+    /// <summary>The height a trimmed cell round an opening is laid at: a Ribbed bay's infill, not its frame; the grid's own otherwise.</summary>
+    private static double TrimLevel(CladLook look, double level) => look == CladLook.Ribbed ? level - 0.048 : level;
 
     /// <summary>A course's height: Heavy's courses (two cells across) stand alternately 5 cm proud, as armour belts; other plates all flush.</summary>
     private static double CourseLevel(double level, bool heavy, int a) => heavy && ((a / 2) & 1) == 1 ? level + 0.05 : level;
@@ -545,63 +580,111 @@ public static partial class DesignScene
         }
     }
 
+    /// <summary>Mill scale, the dark blue-grey of a Ribbed hull's bare frames (Karl's Salvager mood board).</summary>
+    private static readonly (byte, byte, byte) MillScale = (0x3a, 0x42, 0x4b), HeatTint = (0x6e, 0x56, 0x3c);
+
+    /// <summary>Other factions' colours a Ribbed hull's borrowed bays carry (Salvagers patch with what they cut: gunmetal, escort grey,
+    /// a liner's off-white and blue, container oxide).</summary>
+    private static readonly (byte, byte, byte)[] Donors = [(0x3a, 0x3f, 0x45), (0x4f, 0x57, 0x61), (0xd7, 0xda, 0xd6), (0x2c, 0x44, 0x59), (0x8f, 0x46, 0x34)];
+
+    private static (byte, byte, byte) Mix((byte, byte, byte) a, (byte, byte, byte) b, double f) =>
+        ((byte)Math.Clamp(a.Item1 + (b.Item1 - a.Item1) * f, 0, 255), (byte)Math.Clamp(a.Item2 + (b.Item2 - a.Item2) * f, 0, 255), (byte)Math.Clamp(a.Item3 + (b.Item3 - a.Item3) * f, 0, 255));
+
     /// <summary>
     /// Lays plates on a grid of cells over a surface P(u, v) (u across, v along, both 0..1; its outward normal Nrm, and W the world point
-    /// off it by a distance). Courses (Neon, trial 20, Karl 2026-11-30: plates merged at random at random heights read as cobblestones):
-    /// plates one cell across (Heavy two) and three cells along (Heavy two), each course's butt joints half a plate from the next's, all
-    /// flush at one height (<paramref name="level"/>; Heavy's courses alternate), each inset by a hairline seam with its edges shaded dark,
-    /// its skirt sunk into the skin. <paramref name="grime"/> (the paint's Wear) darkens each plate towards its aft end (+v). Shared by
-    /// bodies, joins, armour and room floors; cells set in <paramref name="taken"/> stay bare.
+    /// off it by a distance), in a style (<paramref name="style"/>, a <see cref="HullBody.CladKinds"/> name; without one, Plates or
+    /// Heavy by <paramref name="heavy"/>):
+    /// <list type="bullet">
+    /// <item>Plates and Heavy: courses (Neon, trial 20, Karl 2026-11-30: plates merged at random at random heights read as cobblestones),
+    /// plates one cell across (Heavy two) and three cells along (Heavy two), each course's butt joints off the next's, all flush at one
+    /// height (<paramref name="level"/>; Heavy's courses alternate), each inset by a hairline seam with its edges shaded dark.</item>
+    /// <item>Patchwork and Rugged: the first plates, kept (Karl, 2026-11-30): cells merged at random into plates of one to three cells
+    /// each way (Rugged four) at random heights, 2 cm seams, flat tones, scuffs where worn; Rugged rises to 20 cm and carries boxes.</item>
+    /// <item>Armour: slabs one cell by two in staggered belts, 7 cm thick with 45 degree chamfers all round (the top catches the light, the
+    /// lower bevel falls into shadow), some with a flush inspection hatch.</item>
+    /// <item>Ribbed: bays one cell by two, lined up, each ringed by its half of a 12 cm mill-scale frame standing 6 cm proud over infill
+    /// sheets 1.2 cm up; a few bays are borrowed other-faction sheets lapped on with a heat-tinted weld.</item>
+    /// <item>Clinker: lapped strakes one cell by three, each course's lower edge standing 2.4 cm over the one below, with 12 cm ring stiffeners round
+    /// the hull at every station.</item>
+    /// <item>Corrugated: panels one cell by two, lined up, fluted along their length (a trapezoid, its pitch a fifth of a cell), crests
+    /// lighter and troughs darker.</item>
+    /// </list>
+    /// <paramref name="grime"/> (the paint's Wear) darkens each plate towards its aft end (+v). Every plate's skirt is sunk into the skin
+    /// and every plate is one <see cref="DesignMesh.PlateStart"/> (re-entry strips them one by one). Shared by bodies, joins, armour and
+    /// room floors; cells set in <paramref name="taken"/> stay bare.
     /// </summary>
     internal static void LayPlates(DesignMesh m, int nu, int nv, double arc, double len, Random rng, bool heavy, double depth, (byte, byte, byte) col,
         Func<double, double, (double X, double Y, double Z)> P, Func<double, double, (double X, double Y, double Z)> Nrm, Func<double, double, double, (double, double, double)> W, bool[,] taken,
         Func<double, double, int, (byte, byte, byte)>? paint = null, int maxAcross = 0, bool hex = false, double damage = 0, int dseed = 0, bool[]? brk = null, Func<double, double>? toU = null, double[]? knots = null, bool smooth = false, bool boxes = true,
-        double[]? vKnots = null, double grime = 0, double level = -1)
+        double[]? vKnots = null, double grime = 0, double level = -1, string? style = null)
     {
         if (hex)
         {
             LayHex(m, nu, nv, arc, len, rng, depth, col, Nrm, W, taken, paint, damage, dseed, level);
             return;
         }
+        var look = style is null ? heavy ? CladLook.Heavy : CladLook.Plates : LookOf(style);
+        var old = look is CladLook.Patchwork or CladLook.Rugged;
+        var rough = look is CladLook.Heavy or CladLook.Rugged;
         var floor = CladMin;
-        var rise = HullBody.CladRise(heavy ? "Heavy" : "Plates") - floor;
+        var rise = HullBody.CladRise(rough ? "Heavy" : "Plates") - floor;
         if (level < 0)
-            level = PlateLevel(rng, heavy);
-        var seam = CladSeam;
+            level = StyleLevel(look, rng);
+        var seam = old ? 0.02 : CladSeam;
         double du = seam / arc, dv = seam / len;
-        int across = heavy ? 2 : 1, run = heavy ? 2 : 3;
+        var (across, run) = look switch
+        {
+            CladLook.Heavy => (2, 2),
+            CladLook.Armour or CladLook.Ribbed or CladLook.Corrugated => (1, 2),
+            _ => (1, 3),
+        };
+        var aligned = look is CladLook.Ribbed or CladLook.Corrugated; // (frames and panels in line across the courses)
         // Each course's joints offset by its own amount (the look review: an exact half-plate on every course read as a brick wall),
         // never on the joints of the course beside it.
         var seed = rng.Next();
         var offs = new int[nu / across + 1];
-        for (var c = 0; c < offs.Length; c++)
+        for (var c = 0; c < offs.Length && !aligned; c++)
         {
             var o = (int)(DHashI(seed, c) % (uint)run);
             if (c > 0 && o == offs[c - 1])
                 o = (o + 1 + (int)(DHashI(seed, c + 7919) % (uint)(run - 1))) % run;
             offs[c] = o;
         }
+        // Clinker's ring stiffeners: round the hull at each station (a grid's ends and the rings inside a run), where the bulkheads are;
+        // none on a smoothed end or a tapering end's rows.
+        var frameLines = look == CladLook.Clinker && vKnots is not null && !smooth ? vKnots : null;
         grime = Math.Clamp(grime, 0, 1);
         var us = new List<double>(16);
         var vs = new List<double>(16);
         var usk = new List<double>(16);
         var vsk = new List<double>(16);
+        var last = -1.0;
         for (var b = 0; b < nv; b++)
             for (var a = 0; a < nu; a++)
             {
                 if (taken[a, b])
                     continue;
-                var course = a / across;
-                var off = offs[course];
-                int wu = across - a % across, wv = run - (b + off) % run;
-                var hgt = CourseLevel(level, heavy, a);
-                var tone = 0.93 + 0.1 * rng.NextDouble();
-                var greeble = heavy && rng.NextDouble() < 0.35 && boxes; // (no boxes on a room's floor: Karl, 2026-11-29, they read as random blocks to trip on)
-                var gr = (rng.NextDouble(), rng.NextDouble(), rng.NextDouble());
-                if (smooth) // (a busy area smoothed: plates as big as they grow, one low height and tone, no greebles)
+                int wu, wv;
+                double hgt, tone;
+                if (old)
                 {
-                    (wu, wv, hgt, tone, greeble) = (4, 4, level, 0.97, false);
+                    var big = rough ? 4 : 3;
+                    (wu, wv) = (1 + rng.Next(big), 1 + rng.Next(big));
+                    hgt = floor + rise * rng.NextDouble();
+                    tone = 0.88 + 0.18 * rng.NextDouble();
                 }
+                else
+                {
+                    var off = offs[a / across];
+                    (wu, wv) = (across - a % across, run - (b + off) % run);
+                    hgt = CourseLevel(level, look == CladLook.Heavy, a);
+                    tone = 0.93 + 0.1 * rng.NextDouble();
+                }
+                var greeble = rough && rng.NextDouble() < 0.35 && boxes; // (no boxes on a room's floor: Karl, 2026-11-29, they read as random blocks to trip on)
+                var gr = (rng.NextDouble(), rng.NextDouble(), rng.NextDouble());
+                var pick = rng.NextDouble(); // (Armour's hatch, Ribbed's borrowed bay)
+                if (smooth) // (a busy area smoothed: plates as big as they grow, one low height and tone, no greebles)
+                    (wu, wv, hgt, tone, greeble) = (4, 4, level, 0.97, false);
                 if (maxAcross > 0)
                     wu = Math.Min(wu, maxAcross);
                 // Grow across then along while the cells are free.
@@ -614,11 +697,20 @@ public static partial class DesignScene
                 for (var x = a; x < a + cu; x++)
                     for (var y = b; y < b + cv; y++)
                         taken[x, y] = true;
+                if (old && !smooth)
+                {
+                    // Staggered: never within 5 mm of the plate before (a 5 mm step, and at least 1 cm up).
+                    hgt = Math.Round(hgt / 0.005) * 0.005;
+                    if (Math.Abs(hgt - last) < 0.005)
+                        hgt += hgt + 0.005 <= floor + rise ? 0.005 : -0.005;
+                    last = hgt;
+                }
                 hgt *= depth;
                 hgt = Math.Max(hgt, 0.004 + 0.002);
                 double pu0 = (double)a / nu + du, pu1 = (double)(a + cu) / nu - du, pv0 = (double)b / nv + dv, pv1 = (double)(b + cv) / nv - dv;
                 if (pu1 <= pu0 || pv1 <= pv0)
                     continue;
+                double pw = (pu1 - pu0) * arc, pl = (pv1 - pv0) * len;
                 var pc = paint?.Invoke((pu0 + pu1) / 2, (pv0 + pv1) / 2, b * 64 + a) ?? col;
                 var fx = Fx(damage, dseed, W((pu0 + pu1) / 2, (pv0 + pv1) / 2, 0));
                 m.PlateStart(); // (the plate's top, skirts, scuffs and box go together: DesignMesh.Plates)
@@ -629,57 +721,176 @@ public static partial class DesignScene
                 }
                 var top = DesignMesh.Tone(pc, tone * fx.Tone);
                 var side = DesignMesh.Tone(pc, tone * 0.72 * fx.Tone);
-                // Damage: a lift along one edge (a tilted plate) and a dent pushing the top's middle in towards the skin.
-                var hg0 = hgt;
-                double H(double u, double v)
-                {
-                    var su = (u - pu0) / (pu1 - pu0);
-                    var e = hg0 + fx.Lift * su;
-                    if (fx.Dent > 0)
-                        e -= fx.Dent * Math.Sin(Math.PI * Math.Clamp(su, 0, 1)) * Math.Sin(Math.PI * Math.Clamp((v - pv0) / (pv1 - pv0), 0, 1));
-                    return Math.Max(e, 0.006);
-                }
-                // Where the top bends with the skin: across, at even steps and at every profile point inside the plate (Karl, 2026-11-27: a
-                // plate laid flat over a point of the profile let the skin poke through its middle, worst on a tapering bow); along, at
-                // every ring inside it (a plate laid across a station). Then a ring 5 cm in from the edge: the edge's vertices are shaded
-                // dark, so the seams read in any light at no extra plates (the colours blend across the ring).
-                var sub = fx.Dent > 0 ? 2 : 1;
+                // How far a point is in from the plate's nearest edge (m).
+                double In(double u, double v) => Math.Min(Math.Min((u - pu0) * arc, (pu1 - u) * arc), Math.Min((v - pv0) * len, (pv1 - v) * len));
+
+                // The style's shape: its stops (on the skin's stops too, so the skirts close on them, or on the top alone) and its height.
                 us.Clear();
-                us.AddRange(Stops(pu0, pu1, cu * sub, toU, knots));
                 vs.Clear();
+                var sub = fx.Dent > 0 ? 2 : 1;
+                us.AddRange(Stops(pu0, pu1, cu * sub, toU, knots));
                 var tv = cv * sub;
                 for (var k = 0; k <= tv; k++)
                     vs.Add(pv0 + (pv1 - pv0) * k / tv);
                 if (vKnots is not null)
                     foreach (var vk in vKnots)
                         AddStop(vs, vk, pv0, pv1);
-                // (the skirts follow the skin's stops alone: the shading ring lies on the top, a hair off the chord between them)
+                Func<double, double, double> shape = (_, _) => hgt;
+                Func<double, double, double> flute = (_, _) => 0; // (Corrugated: 0 in a trough, 1 on a crest)
+                Func<double, double, double> frame = (_, _) => 0; // (Clinker: 1 on a ring stiffener)
+                switch (look)
+                {
+                    case CladLook.Clinker:
+                    {
+                        // Each strake's lower edge (towards the keel, u0) stands over the strake below: 12 mm over the mean there, 12 mm under it at the top.
+                        double hi = hgt + 0.012 * depth, lo = Math.Max(0.006, hgt - 0.012 * depth), bump = 0.035 * depth;
+                        const double fw = 0.06, fr = 0.015;
+                        var lines = new List<double>(2);
+                        for (var q = -1; frameLines is not null && q <= frameLines.Length; q++)
+                        {
+                            var vf = q < 0 ? 0 : q == frameLines.Length ? 1 : frameLines[q];
+                            if (vf + (fw + fr) / len <= pv0 || vf - (fw + fr) / len >= pv1)
+                                continue;
+                            lines.Add(vf);
+                            foreach (var dd in new[] { -fw - fr, -fw, fw, fw + fr })
+                                AddStop(vs, vf + dd / len, pv0, pv1);
+                        }
+                        frame = (_, v) =>
+                        {
+                            var f = 0.0;
+                            foreach (var vf in lines)
+                                f = Math.Max(f, Math.Clamp((fw + fr - Math.Abs(v - vf) * len) / fr, 0, 1));
+                            return f;
+                        };
+                        shape = (u, v) => hi + (lo - hi) * Math.Clamp((u - pu0) / (pu1 - pu0), 0, 1) + bump * frame(u, v);
+                        break;
+                    }
+                    case CladLook.Corrugated:
+                    {
+                        // Trapezoid flutes along the panel: trough 30%, up 20%, crest 30%, down 20% of each pitch, a trough at both edges.
+                        var fd = Math.Min(0.032 * depth, 0.06);
+                        var count = Math.Max(1, (int)Math.Round(pw / Math.Clamp(arc / nu / 5, 0.18, 0.5)));
+                        var pitch = (pu1 - pu0) / count;
+                        for (var k = 0; k < count; k++)
+                            foreach (var f in new[] { 0.3, 0.5, 0.8 })
+                                AddStop(us, pu0 + pitch * (k + f), pu0, pu1);
+                        flute = (u, _) =>
+                        {
+                            var t = (u - pu0) / pitch;
+                            t -= Math.Floor(t);
+                            return t < 0.3 ? 0 : t < 0.5 ? (t - 0.3) / 0.2 : t < 0.8 ? 1 : (1 - t) / 0.2;
+                        };
+                        shape = (u, v) => hgt + fd * flute(u, v);
+                        break;
+                    }
+                }
                 us.Sort();
                 vs.Sort();
                 usk.Clear();
                 usk.AddRange(us);
                 vsk.Clear();
                 vsk.AddRange(vs);
-                double eu = Math.Min(0.05 / arc, (pu1 - pu0) / 4), ev = Math.Min(0.05 / len, (pv1 - pv0) / 4);
-                AddStop(us, pu0 + eu, pu0, pu1);
-                AddStop(us, pu1 - eu, pu0, pu1);
-                AddStop(vs, pv0 + ev, pv0, pv1);
-                AddStop(vs, pv1 - ev, pv0, pv1);
+                // Stops on the top alone (its shading ring, chamfers, frames, hatches; Corrugated has none): heights that meet the skirts' edge where those do.
+                var ring = old || look == CladLook.Corrugated ? 0 : look switch { CladLook.Armour => Math.Min(0.045, Math.Min(pw, pl) / 4), CladLook.Ribbed => Math.Min(0.06, Math.Min(pw, pl) / 5), _ => 0.05 };
+                const double wall = 0.015;
+                double eu = Math.Min(ring / arc, (pu1 - pu0) / 4), ev = Math.Min(ring / len, (pv1 - pv0) / 4);
+                if (ring > 0)
+                {
+                    AddStop(us, pu0 + eu, pu0, pu1);
+                    AddStop(us, pu1 - eu, pu0, pu1);
+                    AddStop(vs, pv0 + ev, pv0, pv1);
+                    AddStop(vs, pv1 - ev, pv0, pv1);
+                }
+                var frameCol = Mix(top, MillScale, 0.6);
+                var donor = look == CladLook.Ribbed && !smooth && pick < 0.08;
+                var infill = donor ? Math.Max(0.006, 0.02 * depth) : Math.Max(0.006, 0.012 * depth);
+                if (look == CladLook.Ribbed)
+                {
+                    // The frame's inner face: down from the frame's top to the infill sheet.
+                    AddStop(us, pu0 + eu + wall / arc, pu0, pu1);
+                    AddStop(us, pu1 - eu - wall / arc, pu0, pu1);
+                    AddStop(vs, pv0 + ev + wall / len, pv0, pv1);
+                    AddStop(vs, pv1 - ev - wall / len, pv0, pv1);
+                    shape = (u, v) => hgt + (infill - hgt) * Math.Clamp((In(u, v) - ring) / wall, 0, 1);
+                }
+                // Armour: the chamfer falls 45 degrees from the slab's top to its edge; one slab in eight has an inspection hatch, inset 1.2 cm.
+                double hu0 = 0, hu1 = 0, hv0 = 0, hv1 = 0;
+                var hatch = look == CladLook.Armour && !smooth && pick < 0.12 && pw > 0.9 && pl > 0.9;
+                if (look == CladLook.Armour)
+                {
+                    var drop = Math.Max(0, Math.Min(ring, hgt - 0.008));
+                    var slab = hgt;
+                    if (hatch)
+                    {
+                        double hw = Math.Clamp(pw * 0.35, 0.3, 0.7) / 2 / arc, hl = Math.Clamp(pl * 0.3, 0.4, 0.9) / 2 / len;
+                        double cu0 = (pu0 + pu1) / 2, cv0 = pv0 + (pv1 - pv0) * 0.4;
+                        (hu0, hu1, hv0, hv1) = (cu0 - hw, cu0 + hw, cv0 - hl, cv0 + hl);
+                        foreach (var q in new[] { hu0, hu0 + 0.01 / arc, hu1 - 0.01 / arc, hu1 })
+                            AddStop(us, q, pu0, pu1);
+                        foreach (var q in new[] { hv0, hv0 + 0.01 / len, hv1 - 0.01 / len, hv1 })
+                            AddStop(vs, q, pv0, pv1);
+                    }
+                    shape = (u, v) =>
+                    {
+                        var e = slab - drop * Math.Clamp(1 - In(u, v) / Math.Max(1e-6, ring), 0, 1);
+                        if (hatch)
+                        {
+                            var d = Math.Min(Math.Min((u - hu0) * arc, (hu1 - u) * arc), Math.Min((v - hv0) * len, (hv1 - v) * len));
+                            e -= 0.012 * Math.Clamp(d / 0.01, 0, 1);
+                        }
+                        return e;
+                    };
+                }
                 us.Sort();
                 vs.Sort();
+                // Damage: a lift along one edge (a tilted plate) and a dent pushing the top's middle in towards the skin.
+                double H(double u, double v)
+                {
+                    var su = (u - pu0) / (pu1 - pu0);
+                    var e = shape(u, v) + fx.Lift * su;
+                    if (fx.Dent > 0)
+                        e -= fx.Dent * Math.Sin(Math.PI * Math.Clamp(su, 0, 1)) * Math.Sin(Math.PI * Math.Clamp((v - pv0) / (pv1 - pv0), 0, 1));
+                    return Math.Max(e, 0.006);
+                }
                 // Abrasion (vertex colour only): a worn plate's fore edge (the one the flow and the work meet) lightened toward bare metal;
                 // how worn each plate is varies with the damage seed, so worn plates sit by less worn ones.
                 var wear = damage <= 0 ? 0 : Math.Clamp(damage * (0.3 + 1.4 * DHash(dseed, W((pu0 + pu1) / 2, (pv0 + pv1) / 2, 0), 31)), 0, 1);
                 var edge = DesignMesh.Tone(top, 0.74 - 0.08 * grime);
                 var fore = wear > 0.12 ? Bare(top, wear) : edge;
+                var donorCol = donor ? DesignMesh.Tone(Donors[(int)(DHashI(seed, b * 64 + a) % (uint)Donors.Length)], tone) : top;
+                // The edges' vertices shaded dark, so the seams read in any light at no extra plates (the colours blend over the ring).
                 (byte, byte, byte) C(int x, int y)
                 {
-                    if (y == 0)
-                        return fore;
-                    if (x == 0 || x == us.Count - 1 || y == vs.Count - 1)
-                        return edge;
-                    var t = (vs[y] - pv0) / (pv1 - pv0);
-                    return DesignMesh.Tone(top, 1 - grime * 0.35 * t);
+                    if (old)
+                        return top;
+                    double u = us[x], v = vs[y];
+                    var t = (v - pv0) / (pv1 - pv0);
+                    var outer = x == 0 || x == us.Count - 1 || y == 0 || y == vs.Count - 1;
+                    var g = 1 - grime * 0.35 * t;
+                    switch (look)
+                    {
+                        case CladLook.Ribbed:
+                        {
+                            var d = In(u, v);
+                            if (d <= ring + 1e-6)
+                                return outer ? y == 0 && wear > 0.12 ? Bare(frameCol, wear) : DesignMesh.Tone(frameCol, 0.8) : frameCol;
+                            if (d <= ring + wall + 1e-6) // (the frame's foot: a weld bead on a borrowed sheet, shade on the rest)
+                                return donor ? HeatTint : DesignMesh.Tone(top, 0.8 * g);
+                            return DesignMesh.Tone(donor ? donorCol : top, g);
+                        }
+                        case CladLook.Corrugated: // (no shading ring: the flutes' own light and dark carry it, at a third of the triangles)
+                            return DesignMesh.Tone(top, g * (0.84 + 0.22 * flute(u, v)));
+                        case CladLook.Armour:
+                            if (outer)
+                                return y == 0 ? fore : edge;
+                            if (hatch && u >= hu0 - 1e-9 && u <= hu1 + 1e-9 && v >= hv0 - 1e-9 && v <= hv1 + 1e-9)
+                                return u <= hu0 + 1e-9 || u >= hu1 - 1e-9 || v <= hv0 + 1e-9 || v >= hv1 - 1e-9 ? edge : DesignMesh.Tone(top, 0.92 * g);
+                            return DesignMesh.Tone(top, g);
+                        default:
+                            if (outer)
+                                return y == 0 ? fore : edge;
+                            return DesignMesh.Tone(top, g * (1 - 0.15 * frame(u, v)));
+                    }
                 }
                 (double, double, double) T(double u, double v) => W(u, v, H(u, v));
                 for (var x = 0; x + 1 < us.Count; x++)
@@ -696,25 +907,44 @@ public static partial class DesignScene
                     m.Quad(W(pu0, vsk[y], -CladSink), W(pu0, vsk[y + 1], -CladSink), T(pu0, vsk[y + 1]), T(pu0, vsk[y]), side, false);
                     m.Quad(W(pu1, vsk[y], -CladSink), W(pu1, vsk[y + 1], -CladSink), T(pu1, vsk[y + 1]), T(pu1, vsk[y]), side, false);
                 }
+                if (old && wear > 0.12)
+                {
+                    // The first plates' scuffs: the edges and a few scratches across the top lightened toward bare metal, 3 mm off it.
+                    var bare = Bare(top, wear);
+                    (double, double, double) L(double u, double v) => W(u, v, H(u, v) + 0.003);
+                    double su = Math.Min(0.03 / arc, (pu1 - pu0) / 6), sv = Math.Min(0.03 / len, (pv1 - pv0) / 6);
+                    m.Quad(L(pu0, pv0), L(pu1, pv0), L(pu1, pv0 + sv), L(pu0, pv0 + sv), bare, false);
+                    m.Quad(L(pu0, pv1 - sv), L(pu1, pv1 - sv), L(pu1, pv1), L(pu0, pv1), bare, false);
+                    m.Quad(L(pu0, pv0 + sv), L(pu0 + su, pv0 + sv), L(pu0 + su, pv1 - sv), L(pu0, pv1 - sv), bare, false);
+                    m.Quad(L(pu1 - su, pv0 + sv), L(pu1, pv0 + sv), L(pu1, pv1 - sv), L(pu1 - su, pv1 - sv), bare, false);
+                    var w0 = W((pu0 + pu1) / 2, (pv0 + pv1) / 2, 0);
+                    for (var k = 0; k < (int)(wear * 3.5); k++)
+                    {
+                        double ua = pu0 + su + (pu1 - pu0 - 2 * su) * DHash(dseed, w0, 40 + k), ub = pu0 + su + (pu1 - pu0 - 2 * su) * DHash(dseed, w0, 50 + k);
+                        double va = pv0 + sv + (pv1 - pv0 - 2 * sv) * 0.1, vb = pv1 - sv - (pv1 - pv0 - 2 * sv) * 0.1;
+                        var hw = 0.005 / arc;
+                        m.Quad(L(ua - hw, va), L(ua + hw, va), L(ub + hw, vb), L(ub - hw, vb), Bare(top, wear * 0.8), false);
+                    }
+                }
                 if (greeble)
                 {
-                    double pw = (pu1 - pu0) * arc, pl = (pv1 - pv0) * len;
                     if (pw < 0.4 || pl < 0.4)
                         continue;
-                    // A small box on the plate's centre line, in its fore third: a fitting on the plate, not dropped anywhere on it.
-                    double gu = (pu0 + pu1) / 2, gv = pv0 + (pv1 - pv0) * (0.2 + 0.15 * gr.Item2);
+                    // A small box: on Heavy's centre line in its fore third (a fitting on the plate), anywhere in Rugged's middle.
+                    double gu = old ? pu0 + (pu1 - pu0) * (0.25 + 0.5 * gr.Item1) : (pu0 + pu1) / 2;
+                    double gv = old ? pv0 + (pv1 - pv0) * (0.25 + 0.5 * gr.Item2) : pv0 + (pv1 - pv0) * (0.2 + 0.15 * gr.Item2);
                     var o = W(gu, gv, H(gu, gv));
                     var nn = Nrm(gu, gv);
-                    var t = Sub(P(Math.Min(1, gu + 1e-3), gv), P(Math.Max(0, gu - 1e-3), gv));
-                    var tl = Math.Sqrt(t.X * t.X + t.Y * t.Y + t.Z * t.Z);
+                    var tt = Sub(P(Math.Min(1, gu + 1e-3), gv), P(Math.Max(0, gu - 1e-3), gv));
+                    var tl = Math.Sqrt(tt.X * tt.X + tt.Y * tt.Y + tt.Z * tt.Z);
                     if (tl < 1e-12)
                         continue;
-                    double[] xa = [t.X / tl, t.Y / tl, t.Z / tl], ya = [nn.X, nn.Y, nn.Z];
+                    double[] xa = [tt.X / tl, tt.Y / tl, tt.Z / tl], ya = [nn.X, nn.Y, nn.Z];
                     double[] zz = [xa[1] * ya[2] - xa[2] * ya[1], xa[2] * ya[0] - xa[0] * ya[2], xa[0] * ya[1] - xa[1] * ya[0]];
                     double gx = Math.Min(0.08 + 0.15 * gr.Item3, pw / 4), gz = Math.Min(0.1 + 0.25 * gr.Item1, pl / 4), gh = 0.04 + 0.08 * gr.Item2;
                     m.Frame(o.Item1, o.Item2, o.Item3, xa, ya, zz);
-                    var g = DesignMesh.Tone(pc, tone * 0.8);
-                    m.Box(-gx, -0.02, -gz, gx, gh, gz, $"#{g.Item1:x2}{g.Item2:x2}{g.Item3:x2}");
+                    var gc = DesignMesh.Tone(pc, tone * 0.8);
+                    m.Box(-gx, -0.02, -gz, gx, gh, gz, $"#{gc.Item1:x2}{gc.Item2:x2}{gc.Item3:x2}");
                     m.World();
                 }
             }

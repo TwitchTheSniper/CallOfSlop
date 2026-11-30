@@ -282,7 +282,7 @@ public sealed class DesignEditor
                 if (o["clad"] is not null)
                 {
                     if (!HullBody.CladKinds.Contains(Str(o, "clad")))
-                        return "cladding is Off, Plates, Heavy or Hex";
+                        return $"cladding is one of {string.Join(", ", HullBody.CladKinds)}";
                     h.Clad = Str(o, "clad");
                 }
                 if (o.ContainsKey("cladFrom"))
