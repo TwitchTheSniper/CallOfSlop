@@ -2114,6 +2114,23 @@
     {"output": "Shell Spider Battery", "materials": {"steel": 1, "copper": 4}, "seconds": 10, "techTier": 2},
     {"output": "Shell Spider RC Engine", "materials": {"steel": 3, "copper": 1, "rubber": 1}, "parts": {"Bearing": 1}, "seconds": 16, "techTier": 2},
     {"output": "Spider Shell Pod", "materials": {"steel": 5, "copper": 1}, "parts": {"Circuit Board": 1}, "seconds": 8},
-    {"output": "Spider Flush Shell Pod", "materials": {"steel": 4, "copper": 1}, "parts": {"Circuit Board": 1}, "seconds": 8}
+    {"output": "Spider Flush Shell Pod", "materials": {"steel": 4, "copper": 1}, "parts": {"Circuit Board": 1}, "seconds": 8},
+    {"output": "Cabinet Battery Drawer", "materials": {"steel": 12, "copper": 30}, "parts": {"Wiring Loom": 2}, "seconds": 40.0, "techTier": 2},
+    {"output": "Cabinet Power Board", "materials": {"steel": 6, "copper": 10}, "parts": {"Circuit Board": 1, "Wiring Loom": 1}, "seconds": 20.0, "techTier": 2},
+    {"output": "Cabinet Coolant Pump", "materials": {"steel": 16, "copper": 4, "rubber": 4}, "parts": {"Gear Set": 1}, "seconds": 25.0, "techTier": 2},
+    {"output": "Cabinet Fuel Cabinet", "materials": {"steel": 24, "rubber": 6}, "seconds": 20.0},
+    {"output": "Cabinet Water Tank", "materials": {"steel": 14, "rubber": 4}, "seconds": 15.0},
+    {"output": "Cabinet Water Reclaimer", "materials": {"steel": 8, "glass": 2, "rubber": 2}, "parts": {"Circuit Board": 1}, "seconds": 25.0, "techTier": 2},
+    {"output": "Cabinet Oxygen Bottles", "materials": {"steel": 30, "rubber": 2}, "seconds": 25.0, "techTier": 2},
+    {"output": "Cabinet CO2 Scrubber", "materials": {"steel": 10, "copper": 2, "rubber": 4}, "parts": {"Circuit Board": 1}, "seconds": 30.0, "techTier": 2},
+    {"output": "Cabinet Air Handler", "materials": {"steel": 8, "copper": 2}, "parts": {"Gear Set": 1}, "seconds": 20.0},
+    {"output": "Cabinet Flight Computer", "materials": {"steel": 4, "copper": 6}, "parts": {"Circuit Board": 3}, "seconds": 40.0, "techTier": 3},
+    {"output": "Cabinet Comms Rack", "materials": {"steel": 6, "copper": 8}, "parts": {"Circuit Board": 2}, "seconds": 35.0, "techTier": 3},
+    {"output": "Cabinet Stowage Locker", "materials": {"steel": 12}, "seconds": 10.0},
+    {"output": "Cabinet Food Stores", "materials": {"steel": 8, "rubber": 2}, "seconds": 10.0},
+    {"output": "Cabinet First Aid", "materials": {"steel": 4, "rubber": 2, "glass": 1}, "seconds": 15.0},
+    {"output": "Cabinet Tools and Spares", "materials": {"steel": 14}, "seconds": 12.0},
+    {"output": "Cabinet Shell Bay", "materials": {"steel": 20, "copper": 6}, "parts": {"Circuit Board": 1, "Wiring Loom": 1}, "seconds": 40.0, "techTier": 2},
+    {"output": "Cabinet Trim Panel", "materials": {"steel": 3}, "seconds": 6.0}
   ]
 }

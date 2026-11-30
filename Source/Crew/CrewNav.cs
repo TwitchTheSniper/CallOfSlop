@@ -1038,7 +1038,7 @@ public sealed class CrewNav
         }
         else if (++WStuck[w] > StuckTicks)
         {
-            Events.Add($"construct {WBody[w]}: a crew body stuck {Vector3.Distance(feet, at):0.0} m short of its turn {WAt[w] + 1} of {WCount[w]} gave up the walk");
+            Events.Add($"construct {WBody[w]}: a crew body stuck {Vector3.Distance(feet, at):0.0} m short of its turn {WAt[w] + 1} of {WCount[w]} gave up the walk{ShutDoorNear(c, feet)}");
             return WPhase[w] = 3;
         }
         // Doors, twice a second: one it opened and has left 2.5 m behind is shut again (unless told to leave them: a boarding, a fight); a
@@ -1072,6 +1072,8 @@ public sealed class CrewNav
                 var off = MathF.Abs(rel.X * along.Y - rel.Y * along.X);
                 if (ahead < -0.3f || ahead > MathF.Min(1.8f, legLen + 0.6f) || off > 0.9f)
                     continue; // (not on its way)
+                if (!PathCrosses(w, c, part, feet))
+                    continue; // (beside the way, not across it: a wall bay's drawer or a cabinet's front by the aisle stays shut)
                 if (ConstructDoors.Locked(c, part))
                 {
                     if (WStuck[w] > World.TickRate)
@@ -1091,6 +1093,103 @@ public sealed class CrewNav
         if (d < 1.2f)
             cmd.SpeedPct = 50; // (round a corner, or onto its spot, without running past it)
         return 1;
+    }
+
+    /// <summary>
+    /// Whether the walker's way on (its feet, then its next turning points, about 3 m of it) passes through the shut leaf of door
+    /// <paramref name="part"/>: crosses the leaf's plane (its real facing, <see cref="DoorFacing"/>, in the body's rest frame) within the
+    /// leaf's width and a shoulder either side. A doorway's leaf stands across the way; a wall bay's drawer, rack or flap and a hull
+    /// cabinet's front stand in the wall beside the aisle, which the way runs along and never crosses (2026-11-30: crews pulled every rack
+    /// and drawer open as they walked past, since a door was opened when merely near the line ahead).
+    /// </summary>
+    private bool PathCrosses(int w, Construct c, int part, Vector3 feet)
+    {
+        c.PartBounds(part, out var mn, out var mx);
+        c.SegPose(c.Parts[part].Seg, out var sq, out var st);
+        var m = Matrix4x4.CreateFromQuaternion(sq);
+        var half = (mx - mn) * 0.5f;
+        var centre = st + Vector3.Transform((mn + mx) * 0.5f, sq);
+        var hx = MathF.Abs(m.M11) * half.X + MathF.Abs(m.M21) * half.Y + MathF.Abs(m.M31) * half.Z;
+        var hz = MathF.Abs(m.M13) * half.X + MathF.Abs(m.M23) * half.Y + MathF.Abs(m.M33) * half.Z;
+        var n = DoorFacing(c, part, sq, hx, hz); // (level, unit: the leaf's plane is dot(p - centre, n) = 0)
+        var t = new Vector2(-n.Y, n.X); // (along the leaf)
+        var width = MathF.Abs(t.X) * hx + MathF.Abs(t.Y) * hz + 0.3f; // (the leaf's half width and a shoulder)
+        var c2 = new Vector2(centre.X, centre.Z);
+        var from = new Vector2(feet.X, feet.Z);
+        var s0 = Vector2.Dot(from - c2, n);
+        var walked = 0f;
+        for (var i = WAt[w]; i < WCount[w] && i < WAt[w] + 3 && walked < 3.2f; i++)
+        {
+            var to3 = WPts[w * MaxPts + i];
+            var to = new Vector2(to3.X, to3.Z);
+            var s1 = Vector2.Dot(to - c2, n);
+            if (MathF.Abs(s1) < 0.05f && MathF.Abs(s0) >= 0.05f)
+                return MathF.Abs(Vector2.Dot(to - c2, t)) <= width; // (a turning point in the doorway itself)
+            if (s0 * s1 < 0f)
+            {
+                var x = from + (to - from) * (s0 / (s0 - s1));
+                return MathF.Abs(Vector2.Dot(x - c2, t)) <= width;
+            }
+            walked += Vector2.Distance(from, to);
+            from = to;
+            s0 = s1;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The level way through door <paramref name="part"/>'s leaf (unit, x and z of the rest frame), from how the leaf moves: a slide's travel
+    /// and an upright hinge both lie in the leaf, and so does the line from a swing's hinge to the leaf's middle. A door that says neither
+    /// (a slide up or down, a flap, a leaf hung on a hinge part) takes the thinnest of its own boxes' axes, turned by its rotation; only a
+    /// leaf thin along no level axis falls back to the thinner level side of its bounds (<paramref name="hx"/>, <paramref name="hz"/>),
+    /// which a near-square airlock leaf could get wrong.
+    /// </summary>
+    private static Vector2 DoorFacing(Construct c, int part, Quaternion sq, float hx, float hz)
+    {
+        var rot = c.Parts[part].Rot;
+        var d = c.Parts[part].D;
+        if (d.Door is { } dd)
+        {
+            var axis = ConstructParts.DirVector(dd.Axis);
+            var upright = MathF.Abs(axis.Y) >= 0.7f;
+            var normal = dd.Slide
+                ? upright ? Vector3.Zero : Vector3.Cross(axis, Vector3.UnitY) // (a slide up or down: say it by its boxes)
+                : upright ? Vector3.Cross(axis, (d.BoundsMin + d.BoundsMax) * 0.5f - dd.Pivot) : Vector3.Zero; // (a flap on a level hinge: by its boxes)
+            if (normal.LengthSquared() > 1e-6f && LevelWay(rot, sq, Vector3.Normalize(normal)) is var f && f != Vector2.Zero)
+                return f;
+        }
+        var size = d.BoundsMax - d.BoundsMin;
+        var thin = size.X <= size.Y && size.X <= size.Z ? Vector3.UnitX : size.Y <= size.Z ? Vector3.UnitY : Vector3.UnitZ;
+        if (LevelWay(rot, sq, thin) is var g && g != Vector2.Zero)
+            return g;
+        return hx < hz ? Vector2.UnitX : Vector2.UnitY;
+    }
+
+    /// <summary>For a walk given up: the nearest shut upright door within 2 m of the feet, so a door that never opened shows in the log.</summary>
+    private static string ShutDoorNear(Construct c, Vector3 feet)
+    {
+        var best = 2f;
+        var at = -1;
+        for (var k = 0; k < c.DoorCount; k++)
+        {
+            int part = c.Doors[k].Part;
+            if (part >= c.PartCount || ConstructDoors.TargetOpen(c, part))
+                continue;
+            var dc = c.ToLocal(ConstructRender.PartCentre(c, part));
+            var dist = Vector2.Distance(new Vector2(dc.X, dc.Z), new Vector2(feet.X, feet.Z));
+            if (dist < best && MathF.Abs(dc.Y - feet.Y - 1f) < 1.5f)
+                (best, at) = (dist, part);
+        }
+        return at < 0 ? "" : $" (by the shut {c.Parts[at].D.Name}, part {at}, {best:0.0} m off)";
+    }
+
+    /// <summary>Part-frame direction <paramref name="local"/> in the rest frame, flattened: zero when it is too steep to be a way through.</summary>
+    private static Vector2 LevelWay(byte rot, Quaternion sq, Vector3 local)
+    {
+        var v = Vector3.Transform(Rot24.Apply(rot, local), sq);
+        var l = new Vector2(v.X, v.Z);
+        var len = l.Length();
+        return len > 0.7f * MathF.Max(v.Length(), 1e-6f) ? l / len : Vector2.Zero;
     }
 
     private byte There(int w)
