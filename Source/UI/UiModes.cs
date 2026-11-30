@@ -81,8 +81,8 @@ public sealed partial class Ui
     {
         if (game.IsWarmup)
             DrawReadyPanel(game, pos, size, settings);
-        if (game.Phase != MatchPhase.Playing || game.Local is not { } me)
-            return;
+        if (game.Phase != MatchPhase.Playing || game.Local is not { } me || PauseOpen || MenuOpen)
+            return; // (not over the Esc menu)
         var lines = _modeHudLines; // (reused: no list per frame)
         lines.Clear();
         System.Numerics.Vector3? pointAt = null;
