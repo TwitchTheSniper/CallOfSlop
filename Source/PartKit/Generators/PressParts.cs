@@ -58,10 +58,11 @@ public sealed partial class PressParts : IPartGenerator
         ("Engine", 3, "#6a4f3a"),
         ("Arm", 3, "#e8b81c"), // (the arm kit's pieces, ArmKitParts: at the end, so every older die keeps its place)
         ("Ring", 2, "#b8864a"), ("Bell", 2, "#8a4a2f"), ("Shell", 2, "#7a7040"), // (retiring the Assembler, phase 2: PressParts.Phase2.cs)
+        ("Bucket", 2, "#b8862a"), // (the ore extraction kit's buckets: PressParts.Buckets.cs)
     ];
 
     // The dies whose stroke presses a whole blank to one part (Pressing.json "dies", the Press rework): they have no old rows.
-    private static readonly string[] SizedFamilies = ["Bracket", "Housing", "Plate", "Button", "Gear", "Board", "Piston", "Cylinder", "Drive", "Shaft", "Actuator", "Spring", "Cable", "Control", "Tank", "Beam", "Barrel", "Receiver", "Engine", "Arm"];
+    private static readonly string[] SizedFamilies = ["Bracket", "Housing", "Plate", "Button", "Gear", "Board", "Piston", "Cylinder", "Drive", "Shaft", "Actuator", "Spring", "Cable", "Control", "Tank", "Beam", "Barrel", "Receiver", "Engine", "Arm", "Bucket"];
 
     private static double MaxAcross(Cls c) => c.Key switch { "small" => 0.45, "medium" => 1.8, "large" => 7.2, _ => 28.8 }; // what a class's bays take: 1.8 cells
 
@@ -931,6 +932,7 @@ public sealed partial class PressParts : IPartGenerator
         yield return ReceiverDie();
         foreach (var die in Phase2NewDies())
             yield return die;
+        yield return BucketDie(); // (the ore extraction kit: PressParts.Buckets.cs)
     }
 
     // ---- Sized gun parts, phase 3 (docs/sandbox/design/sized-gun-engine-parts.md 4): the Receiver die. One free dimension, its across: a blank
@@ -1293,6 +1295,9 @@ public sealed partial class PressParts : IPartGenerator
         // The Weapon Designer's gun kit pieces on the Receiver die (PressParts.ToPress.cs GunKitPatterns): last.
         foreach (var (id, like, _, blank) in GunKitPatterns)
             Add(like, "receiver", id, blank);
+        // The Bucket die's knots (PressParts.Buckets.cs): after those.
+        foreach (var (part, die, pattern, blank) in BucketPresets())
+            Add(part, die, pattern, blank);
         return r;
     }
 

@@ -769,6 +769,7 @@ public static partial class ConstructRender
             : d.IsRollerTile || d.IsTurntable ? d.HasWork && !p.Broken && RollerRuns.Moving(c, i) // (a Roller Tile's rollers turn while a piece rides its run, a turntable's disc while one crosses: drawing 23)
             : d.Role == PartRole.Generator && d.PlantShaft <= 0 ? d.HasWork && !p.Broken && PlantGives(c, i) // (a power plant's flywheel, fans and glow while it gives power: the Works Generator)
             : d.Role == PartRole.Battery ? false // (a battery's work is its charge bar, drawn by the charge: ChargeColour)
+            : d.IsScoop ? d.HasWork && !p.Broken && world.StoreOf(c, i) is { Blocked: >= ConstructScoops.PourInto } // (a Dipper's door hangs open while it pours: its store's pour state, on the wire)
             : workPart >= 0 && !p.Broken && world.StoreOf(c, workPart) is { } workStore && ProductionLines.Working(world, c, workPart, workStore, Now); // (a machine at work: its "work" boxes move, glow and smoke)
         _workCore = workPart; // (a Bed Block's pins read their Core's bed and order: ConstructPanelFormer.PinLift)
         var drive = DriveLooks(d) && !p.Broken && DrivePrepare(gfx, c, i, d, seg * body); // (a bell and its engine's pieces show the burn: ConstructRender.DriveFx.cs)
@@ -1078,6 +1079,17 @@ public static partial class ConstructRender
                     break;
                 var pivot = p.Pos + Rot24.Apply(p.Rot, box.RigPivot);
                 model = model * Matrix4x4.CreateTranslation(-pivot) * Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(turn), share * box.RigTravel * MathF.PI / 180f) * Matrix4x4.CreateTranslation(pivot);
+                break;
+            }
+            case BoxWork.Hinge when p.D.IsScoop:
+            {
+                // A Dipper's door, swung open about its hinge line while the bucket pours (its "pivot", across the part's up and its "axis").
+                var up = Rot24.Apply(p.Rot, Vector3.UnitY);
+                var turn = Vector3.Cross(up, axis);
+                if (turn.LengthSquared() < 0.5f)
+                    break;
+                var pivot = p.Pos + Rot24.Apply(p.Rot, box.RigPivot);
+                model = model * Matrix4x4.CreateTranslation(-pivot) * Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(turn), box.RigTravel * MathF.PI / 180f) * Matrix4x4.CreateTranslation(pivot);
                 break;
             }
             case BoxWork.Hinge:

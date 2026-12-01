@@ -17,7 +17,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// what it dug. Mass is its plate area at the class's plate weight, and the cut force grows with the edge's width to the power 1.5,
 /// never under 2.5 times the bucket's own weight, so a parked bucket rests on the ground.
 /// </summary>
-public sealed class ScoopParts : IPartGenerator
+public sealed partial class ScoopParts : IPartGenerator
 {
     public string Name => "scoop_parts";
 
@@ -207,6 +207,7 @@ public sealed class ScoopParts : IPartGenerator
             foreach (var s in Styles)
                 parts.Add(("", Make(s, c)));
         parts.Add(("", MakeTipper()));
+        parts.AddRange(RigBuckets().Select(p => ("", p))); // (the ore extraction kit's buckets, ScoopParts.Rigs.cs)
         WriteParts(o, Out, parts);
     }
 }

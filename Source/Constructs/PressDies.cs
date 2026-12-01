@@ -116,6 +116,12 @@ public sealed class PressPattern
     public sbyte Along = -1;
     /// <summary>"dieFeatures": false: the die's own features (a housing's seams and corner bosses) are left off, for a like body whose look is its own (an engine train's round pieces, 2026-11-24).</summary>
     public bool NoDieFeatures;
+    /// <summary>
+    /// "uniform": "x" (the Bucket die, ore extraction kit B): a like body grown alike along every axis by the blank's across over the like
+    /// part's size along this axis (a scoop's: its edge's width), so it keeps its knot's shape at any size; the blank's thickness and length give only
+    /// its mass, health and armour (a bucket is pressed out of its plate). -1: stretched to the blank's sides, as any like body.
+    /// </summary>
+    public sbyte Uniform = -1;
 
     /// <summary>
     /// "likeBy": "nearest" (sized-parts design 6.2): the pattern's presets are its knots, and a blank takes the part of the one nearest it in
@@ -379,7 +385,7 @@ internal static class PressDies
 
     private static PressPattern PatternOf(JsonElement e, string die, PressDie d, Dictionary<string, ConstructPartDef> byName, PressTable t)
     {
-        Keys(e, die + " pattern", "id", "like", "label", "preset", "blanks", "bay2", "scale", "features", "body", "along", "likeBy", "auto", "dieFeatures", "presetsOnly");
+        Keys(e, die + " pattern", "id", "like", "label", "preset", "blanks", "bay2", "scale", "features", "body", "along", "likeBy", "auto", "dieFeatures", "presetsOnly", "uniform");
         var id = e.GetProperty("id").GetString() ?? "";
         if (id.Length is 0 or > 16 || !id.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-'))
             throw new FormatException($"{die}: a pattern's id is 1 to 16 of a-z, 0-9 and -");
@@ -414,6 +420,12 @@ internal static class PressDies
             p.Along = (sbyte)Array.IndexOf(["x", "y", "z"], along.GetString());
             if (p.Along < 0)
                 throw new FormatException($"{where}: \"along\" is x, y or z");
+        }
+        if (e.TryGetProperty("uniform", out var un)) // (the Bucket die: the like part grown alike every way to the blank's across, not stretched to its sides)
+        {
+            p.Uniform = (sbyte)Array.IndexOf(["x", "y", "z"], un.GetString());
+            if (p.Uniform < 0 || !p.LikeBody)
+                throw new FormatException($"{where}: \"uniform\" is x, y or z (the like part's axis the blank's across measures), on a \"like\" body");
         }
         if (p.LikeBody && p.Like.BoundsMax.X - p.Like.BoundsMin.X is var lx && (lx <= 0 || p.Like.Hulls != null || p.Like.Panels.Length > 0))
             throw new FormatException($"{where}: a \"like\" body is a part of plain boxes (no hull, no screen): {p.Like.Name} isn't");
