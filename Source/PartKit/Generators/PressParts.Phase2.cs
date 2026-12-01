@@ -221,7 +221,7 @@ public sealed partial class PressParts
     private static IEnumerable<object?> Phase2NewDies()
     {
         foreach (var (family, s) in Phase2Dies)
-            yield return SizedDie(family, s.Blanks, s.Materials, s.Across, s.Length, s.Aspect, s.SecBase, s.PerKg, Py.L(), Phase2(family.ToLowerInvariant()).ToList());
+            yield return SizedDie(family, s.Blanks, s.Materials, s.Across, s.Length, s.Aspect, s.SecBase, s.PerKg, Py.L(), Phase2(family.ToLowerInvariant()).Concat(RigPatterns(family.ToLowerInvariant())).ToList()); // (the rig pieces last: PressParts.Rigs.cs)
     }
 
     /// <summary>Each moved part's preset: its own pattern's blank.</summary>

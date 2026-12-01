@@ -461,6 +461,11 @@ public static partial class ConstructRender
                 continue;
             var pa = DrawnPoint(a, cp.PartA, a.DefOf(cp.PartA).HitchAt, alpha, blendTicks);
             var pb = DrawnPoint(b, cp.PartB, b.DefOf(cp.PartB).HitchAt, alpha, blendTicks);
+            if (a.DefOf(cp.PartA).Rig is { Kind: RigKind.Drum or RigKind.Rope } && cp.Length > 0)
+            {
+                n += DrawRope(gfx, a, cp.PartA, pa, pb, cp.Length, alpha, blendTicks); // (a rig's wire rope, over its lead: ConstructRender.Rigs.cs)
+                continue;
+            }
             var steel = new Vector3(0.32f, 0.33f, 0.35f);
             if (cp.Length <= 0)
             {
@@ -764,7 +769,8 @@ public static partial class ConstructRender
         var leafMoves = d.IsRail || d.Role == PartRole.Joint && d.JointType is JointType.Swivel or JointType.Turntable or JointType.Motor; // (a turret ring's turning deck and a motor hinge's leaf plate go round with what they carry: weapon looks, 2026-11-30; leaf boxes are detail boxes, "Joint sides", so nothing but the drawing moves)
         var railSeg = leafMoves && railShown && c.JointOf(i) is var rj and >= 0 ? SegMatrix(c, rj + 1, alpha) : seg;
         var workPart = d.HasWork ? WorkPart(c, i, d) : -1; // (a block machine's cell shows its Core's work, a Run-out Table its Extruder's)
-        var working = d.CraneRail ? d.HasWork && !p.Broken && ConstructLifters.RailLit(world, c, i, Now) // (a Crane Rail Block's lamp flashes while a bridge passes: drawing 24)
+        var working = d.Rig != null ? d.HasWork && !p.Broken && RigLook(gfx, world, c, i, seg * body) // (a rig's drum and sheave turn by the rope, a fairlead swings, a shoe steps: ConstructRender.Rigs.cs)
+            : d.CraneRail ? d.HasWork && !p.Broken && ConstructLifters.RailLit(world, c, i, Now) // (a Crane Rail Block's lamp flashes while a bridge passes: drawing 24)
             : d.Logic == CLogic.Lamp ? d.HasWork && !p.Broken && lampOn // (a lamp's work, an Amber Beacon's turning mirror, while it is lit)
             : d.IsRollerTile || d.IsTurntable ? d.HasWork && !p.Broken && RollerRuns.Moving(c, i) // (a Roller Tile's rollers turn while a piece rides its run, a turntable's disc while one crosses: drawing 23)
             : d.Role == PartRole.Generator && d.PlantShaft <= 0 ? d.HasWork && !p.Broken && PlantGives(c, i) // (a power plant's flywheel, fans and glow while it gives power: the Works Generator)
@@ -1048,6 +1054,8 @@ public static partial class ConstructRender
     private static void WorkMove(Renderer gfx, Construct c, in CPartBox box, in CPart p, Vector3 centre, in Matrix4x4 onBody, ref Matrix4x4 model)
     {
         var axis = Rot24.Apply(p.Rot, ConstructParts.DirVector(box.WorkAxis));
+        if (RigMove(in box, in p, axis, centre, ref model))
+            return;
         switch (box.Work)
         {
             case BoxWork.Spin:
