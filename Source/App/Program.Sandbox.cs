@@ -33,6 +33,7 @@ public static unsafe partial class Program
     private static long _sbPieceKey = -1; // what a machine holds under the crosshair, and its look line
     private static long _sbConsoleKey = -1; // a Station Console under the crosshair, and its look line
     private static string _sbConsoleText = "";
+    private static string? _sbEngPanelText, _sbEngPanelFar; // an Engineer's panel's look lines (made once)
     private static string? _sbCrewConsoleText, _sbCrewConsoleFar, _sbCrewBenchText, _sbCrewBenchFar; // a crew console's and a crew hiring bench's look lines (made once)
     private static string? _sbPlannerText, _sbPlannerFar; // a Planner Console's look lines (made once)
     private static string _sbPieceText = "";
@@ -484,7 +485,13 @@ public static unsafe partial class Program
         var plannerConsole = aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && !join && PlannerNet.IsPlanner(hit.Body.DefOf(hit.Part)) && !_scrTook;
         if (plannerConsole)
             g.SandboxLookText = hit.Distance <= ConstructBuild.UseReach ? _sbPlannerText ??= SandboxKeys.Line("Planner Console", "the works' planner", null, SandboxKeys.Do(SandboxKeys.Use, "open the planner")) : _sbPlannerFar ??= SandboxKeys.Line("Planner Console", "the works' planner", null, null);
-        if ((crewConsole || crewBench) && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !MenusOpen)
+        // A design's Engineer's panel: the Services map (UiServicesMap.cs: the service network and its shells).
+        var engPanel = !crewConsole && !crewBench && aimed && hit.RoutePlus1 == 0 && hit.Part >= 0 && hit.Part < hit.Body.PartCount && !join && hit.Body.NetState != null && DesignParts.IsEngineersPanel(hit.Body.DefOf(hit.Part));
+        if (engPanel)
+            g.SandboxLookText = hit.Distance <= ConstructBuild.UseReach ? _sbEngPanelText ??= SandboxKeys.Line("Engineer's panel", "the ship's systems and service network", null, SandboxKeys.Do(SandboxKeys.Use, "open the Services map")) : _sbEngPanelFar ??= SandboxKeys.Line("Engineer's panel", "the ship's systems and service network", null, null);
+        if (engPanel && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !MenusOpen)
+            OpenServicesMap(hit.Body.Id, hit.Part);
+        else if ((crewConsole || crewBench) && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !MenusOpen)
             OpenCrewMuster(g, hit.Body.Id, hit.Part, crewBench);
         else if (plannerConsole && Pressed(GameAction.Interact) && !magFill && hit.Distance <= ConstructBuild.UseReach && !leverTook && !terminalTook && !(h.Tool == ConstructTool.PhysicsGun && h.GrabBody != 0) && !MenusOpen)
             OpenPlanner(g, hit.Body.Id, hit.Part);

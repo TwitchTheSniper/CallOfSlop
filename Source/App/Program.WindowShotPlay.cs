@@ -178,6 +178,17 @@ public static partial class Program
                         Console.WriteLine($"[windowshot] crewmuster: {g.CrewMusterTest(me, cw[0], cw.Length > 1 ? cw[1] : "")}");
                     return true;
                 }
+            case "servicesmap": // "servicesmap": the Engineer's panel's Services map for the design ridden (or this player's nearest), without its panel (UiServicesMap.cs)
+            {
+                var ship = g.Constructs.Get(me.Sim.RideBody) is { NetState: not null } rb ? rb : g.Constructs.Bodies.Where(b => b.NetState != null).OrderBy(b => Vector3.Distance(b.WorldCom, me.Position)).FirstOrDefault();
+                if (ship != null)
+                {
+                    _servicesMapTest = true;
+                    OpenServicesMap(ship.Id, -1);
+                }
+                Console.WriteLine($"[windowshot] servicesmap: {(ship != null ? $"construct {ship.Id}, {ship.NetState!.DotCount} shell(s)" : "no design")}");
+                return true;
+            }
             case "crewbench": // "crewbench OP [VALUE] [#K]": the crew hiring bench's order OP (a CrewBenchOp, any case) with VALUE for the K-th hand on the roster, on the ship ridden (or this player's nearest), through the real act; "crewbench show": that ship's roster as this peer has it (GameCrewBench.cs)
             {
                 var bw = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);

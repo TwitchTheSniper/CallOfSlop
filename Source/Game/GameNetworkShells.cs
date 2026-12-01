@@ -13,7 +13,7 @@ namespace CallOfSlop;
 /// hatch (or its room's skirting flap) sends one shell there; five seconds put its Tune back to 100.</item>
 /// <item>Home again to its nook (its Micro pod) after each job.</item>
 /// </list>
-/// What a shell does is only its dot's state: nothing is drawn or sent yet (B4 part 2: the Services map; part 3: driving one in the ducts).
+/// What a shell does is only its dot's state, sent to the clients for the Services map (NetShells.Write; UI/UiServicesMap.cs).
 /// </summary>
 public sealed partial class Game
 {
@@ -33,10 +33,30 @@ public sealed partial class Game
             var crew = Crew.ShipOf(c.Id);
             if (crew is { Tier: CrewTier.Asleep })
                 continue; // (nobody near: the shells keep where they are)
-            S.Operator = crew != null ? FreeOperator(c, crew) : null;
+            var op = crew != null ? FreeOperator(c, crew) : null;
+            if (op != S.Operator)
+                (S.Operator, S.DotsDirty) = (op, true);
             for (var i = 0; i < S.DotCount; i++)
-                NetShellStep(c, S, ref S.Dots[i], i);
+            {
+                ref var d = ref S.Dots[i];
+                var (task, node, edge) = (d.Task, d.Node, d.Edge);
+                NetShellStep(c, S, ref d, i);
+                if (d.Task != task || d.Node != node || d.Edge != edge)
+                    S.DotsDirty = true; // (sent to the clients: the Services map; NetShells.Write)
+            }
         }
+    }
+
+    /// <summary>Server, <see cref="CActKind.NetworkRounds"/>: someone aboard sets the shells' rounds on or off (the Services map).</summary>
+    private string? NetworkRoundsAct(Player p, ushort body, bool on)
+    {
+        if (Constructs.Get(body) is not { NetState: { DotCount: > 0 } S })
+            return "that ship has no service shells";
+        if (ShipAir.Aboard(p, SandboxHands.Hand(p.Id)) != body)
+            return "you're not aboard that ship";
+        (S.AutoRounds, S.DotsDirty) = (on, true);
+        Constructs.Events.Add($"construct {body}: {p.Name} set the service shells' rounds {(on ? "on" : "off")}");
+        return null;
     }
 
     /// <summary>The crew member free to run the shells (a spare with no station, the engineer at their panel with nothing in hand), or null.</summary>

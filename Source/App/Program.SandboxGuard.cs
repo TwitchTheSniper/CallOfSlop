@@ -74,6 +74,7 @@ public static unsafe partial class Program
             Ui.CloseLinked();
             Ui.CloseRoomLights();
             Ui.CloseCrewMuster();
+            Ui.CloseServicesMap(); // (the Engineer's panel's Services map: Program.SandboxServicesMap.cs)
             ClosePlannerPanel(); // (the Planner Console's panel and slicer: Program.SandboxPlanner.cs)
             CloseWeaponDesigner(); // (the Weapon Designer: Program.SandboxWeaponDesigner.cs)
             SpectateEnd();
@@ -138,6 +139,7 @@ public static unsafe partial class Program
             DrawLinkedInMatch(now);
             DrawRoomLightsInMatch();
             DrawCrewMusterInMatch(); // (the crew console's panel: Program.SandboxCrewMuster.cs)
+            DrawServicesMapInMatch(now); // (the Engineer's panel's Services map: Program.SandboxServicesMap.cs)
             DrawPlannerInMatch(now); // (the Planner Console's panel and slicer: Program.SandboxPlanner.cs)
             DrawWeaponDesignerInMatch(); // (the Weapon Designer Console's designer: Program.SandboxWeaponDesigner.cs)
             DrawToolWheelEditorInMatch();

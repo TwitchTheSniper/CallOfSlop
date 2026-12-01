@@ -74,11 +74,23 @@ task and its job. The server steps them once a second (`Game/GameNetworkShells.c
 - **Rounds.** With nothing cut, a machine fed through a hatch or its room's flap whose Tune is under 70% sends one; 5 s there put its Tune
   back to 100. Design pieces are not serviced machines yet (a design's Life Support Unit goes by its element's name), so on today's designs
   the rounds find nothing.
-- Home to its nook after each job. Nothing is drawn, sent or saved yet: a loaded world starts them docked. Part 2 is the Services map on the
-  Engineer's panel (the dots, the rounds toggle, the operator line, a link from the panel); part 3 is driving one in the ducts.
+- Home to its nook after each job. Nothing is saved: a loaded world starts them docked.
 
 Check: `--design-check NAME --spider-cut --net --shells` (at 10x pace: a cut with no crew stays cut; crewed, a shell splices it and goes
 home; the rounds when a machine is behind a hatch).
+
+## B4 part 2: the Services map (2026-12-01)
+
+F at a design's Engineer's panel (`DesignParts.IsEngineersPanel`) opens the Services map (`UI/UiServicesMap.cs`, opened and closed by
+`App/Program.SandboxServicesMap.cs`): the network side on and from above, runs in gold, a cut run pulsing red, nooks, hatches and flap
+valves, and the shells as dots (grey docked, gold out, white at work). A line names the operator, or says "NO FREE CREW - SHELLS DOCKED";
+another counts the cut runs and the ports and hatches they leave without power or data. AUTO ROUNDS [ON]/[OFF] sends
+`CActKind.NetworkRounds` (the server takes it only from someone aboard). It closes on Esc, walking away from the panel, or the body going.
+
+- The dots go to clients as `CBodyKind.NetShells` (protocol 528; `NetShells.Write`/`Read`): sent when a task, node, run or the operator
+  changes, and every 5 s while one is out; a client draws them where the server last had them. Rounds and the operator are in its flags.
+- Window tool verb: `servicesmap` (opens it on the nearest Engineer's panel).
+- Part 3 is driving a linked shell in the ducts (needs colliders for the ducts).
 
 ## Data and routing
 
