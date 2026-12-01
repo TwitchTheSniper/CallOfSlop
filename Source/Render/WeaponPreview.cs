@@ -24,6 +24,9 @@ public static unsafe class WeaponPreview
 
     private static readonly List<TileBox> Boxes = new(1024);
     private static readonly List<TileBox> Turned = new(1024);
+    private static readonly List<TileBox> RealBoxes = new(1024), TrialBoxes = new(1024); // (the real design's and the last trial's boxes)
+    private static object? _realKey, _trialKey;
+    private static string? _realWhy, _trialWhy;
     private static object? _builtFor; // (what the boxes were built for: the designer's check result, made again whenever a choice changes)
     private static string? _why; // (why there is no picture: the design doesn't build)
     private static Vector3 _centre;
@@ -45,12 +48,29 @@ public static unsafe class WeaponPreview
     /// <paramref name="why"/> says why when it can't. <paramref name="key"/> changes whenever the design does (the designer's check
     /// result): only then is the design built again. Call from the ImGui pass: no GL work here.
     /// </summary>
-    public static uint Show(WeaponDesign design, object key, out string? why)
+    public static uint Show(WeaponDesign design, object key, out string? why, bool trial = false)
     {
         if (!ReferenceEquals(key, _builtFor))
         {
+            // The real design and the last trial keep their boxes, so a piece dragged in and out over the picture swaps them, not builds them.
             _builtFor = key;
-            Build(design);
+            var (kept, keptKey) = trial ? (TrialBoxes, _trialKey) : (RealBoxes, _realKey);
+            if (ReferenceEquals(key, keptKey))
+            {
+                Boxes.Clear();
+                Boxes.AddRange(kept);
+                _why = trial ? _trialWhy : _realWhy;
+            }
+            else
+            {
+                Build(design, !trial);
+                kept.Clear();
+                kept.AddRange(Boxes);
+                if (trial)
+                    (_trialKey, _trialWhy) = (key, _why);
+                else
+                    (_realKey, _realWhy) = (key, _why);
+            }
             _dirty = true;
         }
         why = _why ?? (_glBroken ? "no picture (see the log)" : null);
@@ -74,19 +94,45 @@ public static unsafe class WeaponPreview
         _dirty = true;
     }
 
+    /// <summary>
+    /// Where each of the gun's piece places is (<see cref="WeaponDesign.KitSlot"/>, in the model's frame), on the last design built that
+    /// wasn't a trial: a piece's middle when it is there, else the face of the receiver or barrel it would go on. <see cref="SlotOn"/> is
+    /// false for a place the design has none of (no kit; a whole gun's only place is the receiver's, the gun's middle).
+    /// </summary>
+    public static readonly Vector3[] SlotAt = new Vector3[WeaponDesign.KitSlots];
+    public static readonly bool[] SlotOn = new bool[WeaponDesign.KitSlots];
+
+    /// <summary>A point in the model's frame on the picture (0..1 from its top left), as last drawn. False behind the eye's near plane.</summary>
+    public static bool Project(Vector3 p, out Vector2 uv)
+    {
+        var turn = Matrix4x4.CreateTranslation(-_centre) * Matrix4x4.CreateRotationY(_yaw) * Matrix4x4.CreateRotationX(_pitch);
+        var dist = _radius * 3 + 1;
+        var view = Matrix4x4.CreateLookAt(Eye * dist, Vector3.Zero, Vector3.UnitY);
+        var half = _radius * 0.9f / _zoom;
+        var aspect = Width / (float)Height;
+        var proj = Matrix4x4.CreateOrthographicOffCenter(-half * aspect, half * aspect, -half, half, MathF.Max(0.01f, dist - _radius * 3f), dist + _radius * 3f);
+        var c = Vector4.Transform(new Vector4(p, 1), turn * view * proj);
+        uv = c.W > 1e-6f ? new Vector2((c.X / c.W + 1) * 0.5f, (1 - c.Y / c.W) * 0.5f) : default;
+        return c.W > 1e-6f;
+    }
+
     /// <summary>Forgets the boxes (the designer closed): built again when it next opens.</summary>
     public static void Forget()
     {
-        _builtFor = null;
+        _builtFor = _realKey = _trialKey = null;
+        RealBoxes.Clear();
+        TrialBoxes.Clear();
         Boxes.Clear();
         Turned.Clear();
         _drawn = false;
     }
 
-    private static void Build(WeaponDesign d)
+    private static void Build(WeaponDesign d, bool real)
     {
         Boxes.Clear();
         _why = null;
+        if (real)
+            Array.Clear(SlotOn);
         try
         {
             if (d.Refusal() is { } refused)
@@ -103,6 +149,10 @@ public static unsafe class WeaponPreview
                 return;
             }
             SandboxTiles.CollectBuilt(c, Boxes);
+            if (Boxes.Count > 0 && (real || _radius <= 0))
+                FrameBoxes(); // (a trial piece on the gun is drawn in the real design's frame, so the view and the places don't jump)
+            if (real)
+                FindSlots(d, c);
             world.Remove(c);
         }
         catch (Exception ex)
@@ -117,7 +167,11 @@ public static unsafe class WeaponPreview
             _why = "no picture: nothing to draw";
             return;
         }
-        // The middle of its bounds and a sphere round them: the view turns about it and keeps one scale as it turns.
+    }
+
+    /// <summary>The middle of the boxes' bounds and a sphere round them: the view turns about it and keeps one scale as it turns.</summary>
+    private static void FrameBoxes()
+    {
         var mn = new Vector3(float.MaxValue);
         var mx = new Vector3(float.MinValue);
         foreach (var b in Boxes)
@@ -129,6 +183,101 @@ public static unsafe class WeaponPreview
             }
         _centre = (mn + mx) * 0.5f;
         _radius = MathF.Max(0.1f, (mx - mn).Length() * 0.5f);
+    }
+
+    /// <summary>A part's bounds in the model's frame (its boxes as drawn: <see cref="SandboxTiles.CollectBuilt"/>'s transforms).</summary>
+    private static void PartBounds(Construct c, int i, out Vector3 mn, out Vector3 mx)
+    {
+        mn = new Vector3(float.MaxValue);
+        mx = new Vector3(float.MinValue);
+        var d = c.DefOf(i);
+        var seg = c.Parts[i].Seg > 0 && c.Parts[i].Seg <= c.JointCount ? ConstructRender.SegMatrix(c, c.Parts[i].Seg, 1f) : Matrix4x4.Identity;
+        for (var b = 0; b < d.Boxes.Length; b++)
+        {
+            c.BoxOf(i, b, out var centre, out _);
+            var m = d.Boxes[b].Model(c.Parts[i].Rot, centre) * seg;
+            for (var k = 0; k < 8; k++)
+            {
+                var p = Vector3.Transform(new Vector3((k & 1) == 0 ? -0.5f : 0.5f, (k & 2) == 0 ? -0.5f : 0.5f, (k & 4) == 0 ? -0.5f : 0.5f), m);
+                mn = Vector3.Min(mn, p);
+                mx = Vector3.Max(mx, p);
+            }
+        }
+    }
+
+    private static int FirstPart(Construct c, string name)
+    {
+        if (name.Length == 0)
+            return -1;
+        for (var i = 0; i < c.PartCount; i++)
+            if (string.Equals(c.DefOf(i).Name, name, StringComparison.Ordinal))
+                return i;
+        return -1;
+    }
+
+    /// <summary>Half a box's reach along a unit direction.</summary>
+    private static float HalfAlong(Vector3 size, Vector3 dir) => 0.5f * (MathF.Abs(size.X * dir.X) + MathF.Abs(size.Y * dir.Y) + MathF.Abs(size.Z * dir.Z));
+
+    /// <summary>The gun's piece places on the built design (the first gun's, on a twin mount).</summary>
+    private static void FindSlots(WeaponDesign d, Construct c)
+    {
+        if (d.Kit is not { } k)
+        {
+            var g = FirstPart(c, d.Gun);
+            if (g >= 0)
+            {
+                PartBounds(c, g, out var gn, out var gx);
+                SlotAt[(int)WeaponDesign.KitSlot.Receiver] = (gn + gx) * 0.5f;
+                SlotOn[(int)WeaponDesign.KitSlot.Receiver] = true;
+            }
+            return;
+        }
+        var r = FirstPart(c, d.KitReceiver());
+        if (r < 0)
+            return;
+        PartBounds(c, r, out var rn, out var rx);
+        var rc = (rn + rx) * 0.5f;
+        var rs = rx - rn;
+        var front = FirstPart(c, k.Barrels == 2 ? "Twin Splitter" : d.KitBarrel());
+        var barrel = FirstPart(c, d.KitBarrel());
+        Vector3 fwd = -Vector3.UnitZ, bc = rc;
+        if (front >= 0)
+        {
+            PartBounds(c, front, out var fn, out var fx);
+            bc = (fn + fx) * 0.5f;
+            if ((bc - rc).LengthSquared() > 1e-6f)
+                fwd = Vector3.Normalize(bc - rc);
+        }
+        var up = Vector3.UnitY;
+        var side = Vector3.Cross(up, fwd);
+        side = side.LengthSquared() > 1e-6f ? Vector3.Normalize(side) : Vector3.UnitX;
+        if (Vector3.Dot(rc - _centre, side) < 0)
+            side = -side; // (the feed goes on the gun's outer side)
+        void Set(WeaponDesign.KitSlot s, Vector3 p)
+        {
+            SlotAt[(int)s] = p;
+            SlotOn[(int)s] = true;
+        }
+        Vector3 At(int part, Vector3 otherwise)
+        {
+            if (part < 0)
+                return otherwise;
+            PartBounds(c, part, out var a, out var b);
+            return (a + b) * 0.5f;
+        }
+        Set(WeaponDesign.KitSlot.Receiver, rc);
+        Set(WeaponDesign.KitSlot.Barrel, bc);
+        var muzzleEnd = bc;
+        if (barrel >= 0)
+        {
+            PartBounds(c, barrel, out var bn, out var bx);
+            var mid = (bn + bx) * 0.5f;
+            muzzleEnd = mid + fwd * HalfAlong(bx - bn, fwd);
+        }
+        Set(WeaponDesign.KitSlot.Muzzle, At(FirstPart(c, k.Muzzle), muzzleEnd));
+        Set(WeaponDesign.KitSlot.Action, At(FirstPart(c, k.Action), rc - fwd * HalfAlong(rs, fwd)));
+        Set(WeaponDesign.KitSlot.Feed, At(FirstPart(c, k.Feed), rc + side * HalfAlong(rs, side)));
+        Set(WeaponDesign.KitSlot.Scope, At(k.Scope ? FirstPart(c, "Gun Scope") : -1, rc + up * HalfAlong(rs, up)));
     }
 
     /// <summary>Draws the picture again if the design or the view changed (call before the scene: it changes framebuffer, viewport and shader state).</summary>
@@ -157,7 +306,7 @@ public static unsafe class WeaponPreview
             var half = _radius * 0.9f / _zoom; // (the bounds' half diagonal over-frames most turns: a little tighter, a corner may touch the edge)
             var aspect = Width / (float)Height;
             var dist = _radius * 3 + 1;
-            var proj = Matrix4x4.CreateOrthographicOffCenter(-half * aspect, half * aspect, -half, half, MathF.Max(0.01f, dist - _radius * 1.5f), dist + _radius * 1.5f);
+            var proj = Matrix4x4.CreateOrthographicOffCenter(-half * aspect, half * aspect, -half, half, MathF.Max(0.01f, dist - _radius * 3f), dist + _radius * 3f);
             Native.glBindFramebuffer(GL_FRAMEBUFFER, _fbo);
             gfx.BeginPass(Width, Height, Backdrop);
             SkyRenderer.UseDefaultLight();

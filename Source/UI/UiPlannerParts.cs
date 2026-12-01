@@ -26,6 +26,7 @@ public sealed partial class Ui
     private void PlannerDetailReset()
     {
         _plDetailOpen = false;
+        _plDetailFromMap = false;
         _plBackN = 0;
         _plPicView = null;
     }
@@ -158,7 +159,7 @@ public sealed partial class Ui
         if (!dv.Refresh(world, c, v, now))
             return false;
         SandboxTiles.WantFew();
-        if (ImGui.Button(_plBackN > 0 ? "< Back"u8 : "< All lines"u8))
+        if (ImGui.Button(_plBackN > 0 ? "< Back"u8 : _plDetailFromMap ? "< Map"u8 : "< All lines"u8))
         {
             if (_plBackN > 0)
             {

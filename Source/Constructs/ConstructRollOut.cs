@@ -47,7 +47,7 @@ public static class ConstructRollOut
     // ---- Finding the ways --------------------------------------------------------------------------------------------------
 
     /// <summary>The run's line in its construct's frame: its first and last nodes and its way. False when link <paramref name="k"/> isn't a run.</summary>
-    private static bool Line(Construct c, int k, out Vector3 n0, out Vector3 n1, out Vector3 dir)
+    internal static bool Line(Construct c, int k, out Vector3 n0, out Vector3 n1, out Vector3 dir)
     {
         n0 = n1 = dir = default;
         if ((uint)k >= (uint)c.RouteCount || !RollerRuns.IsRun(c, k))

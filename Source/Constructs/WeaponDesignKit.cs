@@ -265,6 +265,104 @@ public sealed partial class WeaponDesign
         }
     }
 
+    // ---- Placing pieces (the Weapon Designer's drag and drop) ----------------------------------------------------------------------
+
+    /// <summary>The places on a kit's gun a piece goes: the receiver, its barrel (one, or a Twin Splitter and two), a muzzle device on each barrel, the action on its back, a feed on its side and a scope on its top.</summary>
+    public enum KitSlot { Receiver, Barrel, Muzzle, Action, Feed, Scope }
+
+    public const int KitSlots = 6;
+
+    /// <summary>The catalogue receiver of a pattern (the Receiver die's preset part), or null.</summary>
+    public static ConstructPartDef? PatternReceiver(string pattern) => ReceiverDie?.Pattern(pattern)?.Like;
+
+    /// <summary>The builder category of a slot's pieces (actions, feeds and muzzle devices are listed per receiver pattern: <see cref="KitPieces"/>).</summary>
+    public static PartCategory? SlotCategory(KitSlot s) => s switch
+    {
+        KitSlot.Action => PartCategory.Action,
+        KitSlot.Feed => PartCategory.Feed,
+        KitSlot.Muzzle => PartCategory.Muzzle,
+        _ => null,
+    };
+
+    /// <summary>The receiver patterns whose receiver takes <paramref name="part"/> in slot <paramref name="s"/> (every pattern for the other slots).</summary>
+    public static List<string> PatternsTaking(KitSlot s, string part)
+    {
+        var list = new List<string>();
+        foreach (var p in GunKit.Patterns)
+            if (SlotCategory(s) is not { } cat || KitPieces(p, cat).Exists(x => x.Part == part))
+                list.Add(p);
+        return list;
+    }
+
+    /// <summary>
+    /// Puts a piece on the gun (the Weapon Designer's drop): a receiver pattern, "1" or "2" barrels, an action, feed or muzzle device by part
+    /// name, or the scope ("" takes the piece off). A whole gun is set aside for a kit. A new receiver pattern drops the pieces its receiver
+    /// doesn't take. The barrel is cut back to what fits. Returns why it can't go on (null: it went on).
+    /// </summary>
+    public string? KitFit(KitSlot slot, string value)
+    {
+        if (!KitMount(Mount))
+            return "a casemate and a spinal mount take a whole gun (their breech takes the gun by its back)";
+        var k = Kit ??= new GunKit();
+        switch (slot)
+        {
+            case KitSlot.Receiver:
+                if (Array.IndexOf(GunKit.Patterns, value) < 0)
+                    return $"a gun's receiver is a {string.Join(", ", GunKit.Patterns)} one";
+                if (k.Pattern == value)
+                    return null;
+                k.Pattern = value;
+                k.BoreCm = 0;
+                if (!KitPieces(value, PartCategory.Action).Exists(x => x.Part == k.Action))
+                    k.Action = "";
+                if (!KitPieces(value, PartCategory.Feed).Exists(x => x.Part == k.Feed))
+                    k.Feed = "";
+                if (!KitPieces(value, PartCategory.Muzzle).Exists(x => x.Part == k.Muzzle))
+                    k.Muzzle = "";
+                break;
+            case KitSlot.Barrel:
+                k.Barrels = value == "2" ? 2 : 1;
+                break;
+            case KitSlot.Scope:
+                k.Scope = value.Length > 0;
+                break;
+            default:
+                var cat = SlotCategory(slot)!.Value;
+                if (value.Length > 0 && !KitPieces(k.Pattern, cat).Exists(x => x.Part == value))
+                {
+                    var takes = PatternsTaking(slot, value);
+                    return takes.Count == 0 ? $"the {value} fits none of these receivers" : $"the {value} fits a {string.Join(" or ", takes)} receiver, not this {k.Pattern} one";
+                }
+                if (slot == KitSlot.Action)
+                    k.Action = value;
+                else if (slot == KitSlot.Feed)
+                    k.Feed = value;
+                else
+                    k.Muzzle = value;
+                break;
+        }
+        KitClampBarrel();
+        return null;
+    }
+
+    /// <summary>The kit's barrel cut back to the lengths that fit (a wider bore, a splitter or a muzzle device may leave less room).</summary>
+    public void KitClampBarrel()
+    {
+        if (Kit is { } k && KitLengths() is var (lo, hi) && hi >= lo)
+            k.Calibres = Math.Clamp(k.Calibres, lo, hi);
+    }
+
+    /// <summary>What sits in a slot now (a part name, or "" when it is empty), for the designer's slot labels.</summary>
+    public string KitInSlot(KitSlot s) => Kit is not { } k ? "" : s switch
+    {
+        KitSlot.Receiver => KitReceiver(),
+        KitSlot.Barrel => k.Barrels == 2 ? "Twin Splitter" : KitBarrel(),
+        KitSlot.Muzzle => k.Muzzle,
+        KitSlot.Action => k.Action,
+        KitSlot.Feed => k.Feed,
+        _ => k.Scope ? "Gun Scope" : "",
+    };
+
     /// <summary>
     /// The fire rate (rpm) this kit would have with action <paramref name="action"/> (a construct part, "" its stock one): the builder's own
     /// numbers (BuildStats.ReceiverStats on its pieces) and the pressed receiver's rate law (ReceiverMerge.json), as BuildReceiver puts them
