@@ -70,8 +70,9 @@ public sealed partial class Ui
                     ServicesMapLinkAsked = true;
             }
             DrawGunFeeds(game, c, S);
+            DrawSpareFeeds(c, S);
             ImGui.TextDisabled("Side on (bow right), then from above. Gold: runs. Orange: rails. Red: cut. Squares: nooks. Bars: flap valves."u8);
-            ImGui.TextDisabled("Dots: shells (grey docked, teal driven). Bright boxes: rail totes (pulsing: held at a cut)."u8);
+            ImGui.TextDisabled("Dots: shells (grey docked, teal driven). Bright boxes: rail totes. White diamonds: tube carriers (pulsing: held at a cut)."u8);
             var avail = ImGui.GetContentRegionAvail();
             var origin = ImGui.GetCursorScreenPos();
             var half = MathF.Max(60, (avail.Y - 8) * 0.5f);
@@ -155,6 +156,56 @@ public sealed partial class Ui
             dl.AddRectFilled(new float2(p.X - 6, p.Y - 5), new float2(p.X + 6, p.Y + 5), Hud.Colour(Vector3.Zero, 0.9f));
             dl.AddRectFilled(new float2(p.X - 5, p.Y - 4), new float2(p.X + 5, p.Y + 4), col);
         }
+        // The tube carriers (small diamonds, a held one pulsing), moved on the same way.
+        var tAhead = MathF.Min(2.5f, (Environment.TickCount64 - S.TubesReadAt) / 1000f);
+        for (var i = 0; i < S.TubeCount; i++)
+        {
+            var w = ShipTubes.Where(S, S.Tubes[i], tAhead);
+            var p = P(w.X, w.Y, w.Z);
+            var col = S.Tubes[i].Held ? Hud.Colour(Vector3.One, pulse) : Hud.Colour(Vector3.One, 1f);
+            dl.AddQuadFilled(new float2(p.X, p.Y - 5), new float2(p.X + 5, p.Y), new float2(p.X, p.Y + 5), new float2(p.X - 5, p.Y), Hud.Colour(SmTeal, 1f));
+            dl.AddQuadFilled(new float2(p.X, p.Y - 3), new float2(p.X + 3, p.Y), new float2(p.X, p.Y + 3), new float2(p.X - 3, p.Y), col);
+        }
+    }
+
+    private readonly List<string> _smSpares = new(8);
+    private long _smSpareKey = -1;
+
+    /// <summary>A line for each machine that keeps spares by tube: its spares and how the tubes stand for it (made only when they change).</summary>
+    private void DrawSpareFeeds(Construct c, ShipNetworkState S)
+    {
+        if (S.Spares.Length == 0)
+            return;
+        long key = S.Spares.Length;
+        for (var k = 0; k < S.Spares.Length; k++)
+            key = key * 31 + S.Spares[k].Spares * 8 + (int)S.Spares[k].Feed + (S.Spares[k].Part < c.PartCount && c.DefOf(S.Spares[k].Part) is var d && ServiceTable.Current.MachineOf(d) is { } m ? (long)ServiceTable.Tune(c.Parts[S.Spares[k].Part], d, m) << 8 : 0);
+        if (key != _smSpareKey)
+        {
+            _smSpareKey = key;
+            _smSpares.Clear();
+            for (var k = 0; k < S.Spares.Length && k < 8; k++)
+            {
+                ref var s = ref S.Spares[k];
+                var d = s.Part < c.PartCount ? c.DefOf(s.Part) : null;
+                var tune = d != null && ServiceTable.Current.MachineOf(d) is { } m ? ServiceTable.Tune(c.Parts[s.Part], d, m) : 0;
+                var item = ConstructParts.Def(s.Item).Name;
+                _smSpares.Add($"SPARES {s.Name}: Tune {tune:0}%, {s.Spares}/{ShipTubes.MaxSpares} {item}s - " + s.Feed switch
+                {
+                    TubeFeed.Coming => "a tube carrier is on its way",
+                    TubeFeed.NoTube => "NO TUBE to its hatch",
+                    TubeFeed.NoStock => $"NO {item.ToUpperInvariant()} in a store on the tubes",
+                    TubeFeed.Cut => "TUBE CUT between it and the stores",
+                    _ => "fed by tube from the stores",
+                });
+            }
+            if (S.Spares.Length > 8)
+                _smSpares.Add($"and {S.Spares.Length - 8} more machines");
+        }
+        foreach (var line in _smSpares)
+            if (line.Contains("NO ", StringComparison.Ordinal) || line.Contains("CUT", StringComparison.Ordinal))
+                ImGuiSafe.TextColored(new float4(1f, 0.55f, 0.35f, 1f), line);
+            else
+                ImGui.Text(line);
     }
 
     /// <summary>A line for each of the ship's guns' ammo stores: its rounds and how the rail totes stand for it (made only when they change).</summary>

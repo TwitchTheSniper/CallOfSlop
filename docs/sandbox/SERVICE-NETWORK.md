@@ -137,8 +137,33 @@ Ship logistics' first step (four-concepts neon/10): rail totes keep a design's g
 - **Check:** `--design-check NAME --totes` on a host with a joined client: each gun's and bin's landing, a gun emptied and filled from a
   bin with every round counted, a riding tote's save bytes read back, and a tote lost on a cut rail. Window verb `totes` (loads a bin and
   empties a gun so a tote sets out).
-- Not yet: tubes (3 kg carriers to rooms), the other consumers (life support cassettes, food, med kits), a shell carrying the last metre,
+- Not yet (tubes and the life support's cassettes came in step 2, below): a shell carrying the last metre,
   drawn hoists and tote models in the ducts, priorities in combat, far ships as rates.
+
+## B5 step 2: tubes bring the life support its filter cassettes (2026-12-01)
+
+The pneumatic tubes carry spares to the machines that wear (`Constructs/ShipTubes.cs`, the rules in `Game/GameShipTubes.cs`).
+
+- **Who asks.** A serviced machine whose service "replace" uses a part a tube can carry (3 kg at most: a Life Support Unit's Filter
+  Cassette) keeps a rack of 2 spares at its hatch, and asks when its spares and those on their way come to 1. A design's Life support
+  unit is now a serviced machine (`ConstructPartDef.ServiceAs`): it keeps a Tune, clogs with breathing and is on the shells' rounds (a
+  player's own shell can't go in through a design unit's hatch yet: its level is the catalogue part's shape).
+- **Where it comes from.** Any part store on the ship fed through the network (a Storage bin, a locker, a shelf: `ConstructBeacons.Kinds`)
+  holding one; the nearest by uncut tube gives it up there and then. Six carriers ride a ship at most, at 6 m/s.
+- **Fitting.** A shell's round (GameNetworkShells.cs) fits a spare from the rack to each of the most clogged slots (Tune to the replace's
+  100) and cleans the rest (to the clean's 80, never lower than they were). No spares: cleaned only. Before this a round set every slot
+  to 100 from nothing.
+- **Cuts.** A tube cut under a carrier loses it and its part; one whose every way on is cut waits at its node until a splice. A machine
+  that can't be served says why once (no tube to it, none in a store on the tubes, the tubes cut).
+- **Tubes.** The double bottom's lightening holes now carry the tube as well: on a ship with no keel crawlway (the Gleaner, the skiff) it
+  is the only way fore and aft, and without it the hold's port was cut off from the engine room's hatches.
+- **Seeing it.** The Services map lists each machine's Tune, spares and feed, and draws the carriers as small diamonds. The machine's F
+  reading gives its spares. Saves keep the racks and the carriers riding (the `TUBE` block after `TOTE`); `CBodyKind.Tubes` (protocol 544).
+- **Check:** `--design-check Gleaner --tubes` on a host with a joined client: the machine and the stores, cassettes put in the hold's bin
+  and carried to the rack with every one counted, the client's rack, a round fitting them, a riding carrier's save read back, and a
+  carrier lost on a cut tube.
+- Not yet: food, med kits and data cards (nothing in the game uses them yet), the Smart terminal's chutes as tubes, drawn carriers in
+  the ducts, priorities in combat, far ships as rates.
 
 ## Data and routing
 

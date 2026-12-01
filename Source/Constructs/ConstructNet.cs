@@ -48,6 +48,7 @@ public enum CBodyKind : byte
     NetShells, // protocol 529: one design body's autonomous Service Shells: u16 body, u8 n, u8 flags, [str operator], 6 bytes each (NetShells.Write)
     Totes, // protocol 533: one design body's rail totes and its guns' feed: u16 body, u8 n, 7 bytes each, u8 guns, a byte each (RailTotes.Write)
     Belts, // protocol 539: one body's bulk belts' runs, the whole list (BulkBelts.Write)
+    Tubes, // protocol 544: one design body's tube carriers and its machines' spares: u16 body, u8 n, 6 bytes each, u8 machines, 2 bytes each (ShipTubes.Write)
 }
 
 /// <summary>
@@ -970,6 +971,9 @@ public static partial class ConstructNet
                 break;
             case CBodyKind.Belts:
                 BulkBelts.Read(ref r, world);
+                break;
+            case CBodyKind.Tubes:
+                ShipTubes.Read(ref r, world);
                 break;
             case CBodyKind.Orders:
                 WorkOrders.Read(ref r, world);

@@ -163,7 +163,7 @@ public static partial class DesignNetwork
         {
             int na = NodeAt(ra, va), nb = NodeAt(rb, vb);
             if (na != nb)
-                g.Edge(na, nb, c, w, h, rail, c != NetEdgeClass.DoubleBottom);
+                g.Edge(na, nb, c, w, h, rail, true); // (the double bottom's lightening holes take the 3 kg tube too: on a ship with no keel crawlway it is the only way fore and aft, B5 step 2)
         }
         Stitch(g);
         CabinetNooks(d, g); // (each Shell bay column: DesignNetwork.Cabinets.cs)
@@ -297,7 +297,7 @@ public static partial class DesignNetwork
                 return false;
             }
             foreach (var (a, b) in Spans(vmin, vmax, 0.25, 2, z => !ByKeel(z) && Clear(z) >= 0.45 && f.Half(z, lo.Floor - 0.25) >= 0.2))
-                unders.Add(new Run(NetEdgeClass.DoubleBottom, 0, lo.Floor - 0.25, a, b, 0.35f, 0.35f, false, false, "underfloor"));
+                unders.Add(new Run(NetEdgeClass.DoubleBottom, 0, lo.Floor - 0.25, a, b, 0.35f, 0.35f, false, true, "underfloor"));
             runs.AddRange(keels);
             runs.AddRange(unders);
         }

@@ -42,7 +42,7 @@ public static partial class DesignCheck
             foreach (var e in net.Edges)
             {
                 var (a, b) = (net.Nodes[e.A], net.Nodes[e.B]);
-                Console.WriteLine($"[design]     e{e.Id} {e.Class} {e.Width:0.##}x{e.Height:0.##}{(e.HasRail ? " rail" : "")}: n{a.Id} {a.Kind} ({a.X:0.##}, {a.Y:0.##}, {a.Z:0.##}) to n{b.Id} {b.Kind} ({b.X:0.##}, {b.Y:0.##}, {b.Z:0.##}), {e.Length:0.0} m");
+                Console.WriteLine($"[design]     e{e.Id} {e.Class} {e.Width:0.##}x{e.Height:0.##}{(e.HasRail ? " rail" : "")}{(e.HasTube ? " tube" : "")}: n{a.Id} {a.Kind} ({a.X:0.##}, {a.Y:0.##}, {a.Z:0.##}) to n{b.Id} {b.Kind} ({b.X:0.##}, {b.Y:0.##}, {b.Z:0.##}), {e.Length:0.0} m");
             }
         Console.WriteLine($"[design] network stats: length {net.LengthM:0.0} m, hatches reached {net.HatchesReached}/{net.HatchesTotal}, longest trip from a nook {net.LongestTripS:0.0} s, round {net.RoundTimeS:0} s");
         foreach (var (level, text) in net.Issues)

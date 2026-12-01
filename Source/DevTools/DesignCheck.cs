@@ -256,6 +256,12 @@ public static partial class DesignCheck
             Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
             return run.Fails;
         }
+        if (run.Has("--tubes"))
+        {
+            TubesCheck(run); // DesignCheck.Tubes.cs (ship logistics' tubes on a host and a joined client)
+            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
+            return run.Fails;
+        }
         if (run.Has("--totes"))
         {
             TotesCheck(run); // DesignCheck.Totes.cs (ship logistics' rail totes on a host and a joined client)

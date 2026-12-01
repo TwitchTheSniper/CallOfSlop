@@ -56,6 +56,12 @@ public sealed class ServiceMachine
 /// </summary>
 public sealed class ServiceTable
 {
+    /// <summary>
+    /// Can a shell worn by a player go in through this part's hatch? Not a design element's (a design's Life Support Unit: its hatch
+    /// point and level are the catalogue part's shape, not the element's), which keeps its Tune and is serviced by the network's shells.
+    /// </summary>
+    public static bool HatchEnters(ConstructPartDef d) => d.ServiceAs == null;
+
     public const string Format = "call-of-slop-service/1";
     public const int MaxSlots = 4; // two settings of two bytes
     public const int MaxLevels = 16, MaxMachines = 32;
@@ -209,11 +215,11 @@ public sealed class ServiceTable
 
     // ---- Machines and their Tune ---------------------------------------------------------------------------------------
 
-    /// <summary>The machine a part is, by its name (null: it has no hatch).</summary>
+    /// <summary>The machine a part is, by its name or the part a design element stands for (null: it has no hatch).</summary>
     public ServiceMachine? MachineOf(ConstructPartDef d)
     {
         foreach (var m in Machines)
-            if (m.Part == d.Name)
+            if (m.Part == d.Name || m.Part == d.ServiceAs)
                 return m;
         return null;
     }

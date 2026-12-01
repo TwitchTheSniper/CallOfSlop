@@ -52,6 +52,7 @@ public sealed partial class Game
     {
         NetShellsTick(); // (the autonomous Service Shells: GameNetworkShells.cs; an alarm one raises goes out next second)
         RailTotesTick(); // (ship logistics' rail totes feeding the guns: GameRailTotes.cs; an alarm goes out next second too)
+        ShipTubesTick(); // (ship logistics' tubes bringing the machines their spares: GameShipTubes.cs)
         foreach (var c in Constructs.Bodies)
             if (c.NetState is { Alarm: { } alarm } S)
             {
