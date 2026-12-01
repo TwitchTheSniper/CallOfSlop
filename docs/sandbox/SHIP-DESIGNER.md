@@ -178,7 +178,13 @@ name to the air (`ShipRooms`), the service network and the cabinets, so a cut sk
 plate within 8 cm behind the face and on into a room's lining within 40 cm, and stops there; New Horizon's rooms stand about a metre in
 from its skin, so a Spider cuts the skin, crawls into the space between, and cuts the room's wall. Check: `--design-check NAME
 --spider-cut [--net]` (a room's wall cut, the hole's meshes and rays, its venting, a save, the crawl; `--net` the whole thing played on a
-host and a joined client).
+host and a joined client; `--net --sting` instead jabs a door, a powered part and a wall over a service run, and holes the host's suit).
+
+A Spider's **stinger** (its melee, `SpiderSting`; `Game/GameSpiderSting.cs`, four-concepts neon/05 section 5.5), when no person is in reach,
+acts on the part it meets, the first that fits: a routed link is cut until mended; a door jumps the other way (shut to open, open to shut) and
+its panel is shorted for 20 s, answering neither F, its wires nor the bulkheads (`ConstructShorts`, read by `ConstructDoors.Locked`); a part
+that takes power is shorted for 20 s (no power: `ConstructPower.On`, `ConstructRecycler.Powered`) and takes 10 HP; a wall over a service run
+has the run's power and data cables cut (`ShipNetworkState.Hit` with a mask), until spliced. Shorts are the server's alone and not saved.
 
 ## Checks in the view (usability step 7, 2026-11-30)
 

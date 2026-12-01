@@ -20,7 +20,8 @@ public enum EvaPart : byte
 /// </summary>
 public static class Eva
 {
-    public const byte Suit = 1, Mmu = 2; // Player.Eva's bits
+    public const byte Suit = 1, Mmu = 2, Leak = 4; // Player.Eva's bits (Leak: a Spider's stinger holed the suit, GameSpiderSting.cs; a locker mends it)
+    public const float LeakSeconds = 60f; // a holed suit empties a full tank in this long (in vacuum, and it can't be filled in air)
     public const float VacuumBelow = 0.05f; // air thinner than this (share of sea level) can't be breathed
     public const float BreathSeconds = 20f, SuitSeconds = 30 * 60f; // breath held, a full suit's air
     public const float BreathBack = 5f, SuitRefill = 90f; // seconds of each back a second in air (a suit fills from the air or its dock)
@@ -53,7 +54,12 @@ public static class Eva
         }
         var suited = (p.Eva & Suit) != 0;
         var vacuum = !shipAir && Vacuum(p.Position);
-        if (suited && !vacuum && p.SuitAir < SuitSeconds)
+        if (!suited && (p.Eva & Leak) != 0)
+            p.Eva &= unchecked((byte)~Leak); // (a holed suit taken off by any way, a crew member's too: the next one is whole)
+        var leak = suited && (p.Eva & Leak) != 0;
+        if (leak && p.SuitAir > 0)
+            p.SuitAir = MathF.Max(0, p.SuitAir - SuitSeconds / LeakSeconds * dt); // (holed: the air goes out of it, in air too)
+        if (suited && !leak && !vacuum && p.SuitAir < SuitSeconds)
         {
             var was = p.SuitAir;
             p.SuitAir = MathF.Min(SuitSeconds, p.SuitAir + SuitRefill * dt);
@@ -84,6 +90,8 @@ public static class Eva
         if ((p.Eva & Suit) != 0)
         {
             var share = p.SuitAir / SuitSeconds;
+            if ((p.Eva & Leak) != 0)
+                return $"SUIT LEAK: air {share * 100:0}%, going in {p.SuitAir * LeakSeconds / SuitSeconds:0} s (a Space Suit Locker mends it)";
             if (p.SuitAir <= 0 && vacuum)
                 return p.Breath > 0 ? $"SUIT AIR GONE: {p.Breath:0} s of breath (get to air)" : "SUFFOCATING: get to air";
             return vacuum || share < 0.999f ? $"Suit air {share * 100:0}% ({p.SuitAir / 60:0} min)" + (shipAir && share < 0.999f ? ", filling from the ship" : "") : null;
@@ -127,6 +135,7 @@ public sealed partial class Game
             if ((p.Eva & Eva.Mmu) != 0)
                 return "dock the MMU first: back into an empty MMU Dock";
             p.Eva ^= Eva.Suit;
+            p.Eva &= unchecked((byte)~Eva.Leak); // (a holed suit hung up is mended: GameSpiderSting.cs)
             if ((p.Eva & Eva.Suit) != 0)
             {
                 // The locker fills the suit from the ship's air, or from a planet's; with neither it comes as it was hung up (Karl, 2026-11-18).

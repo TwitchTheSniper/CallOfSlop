@@ -32,7 +32,7 @@ public sealed partial class Ui
 
     private static int SpWork(Player me, ShellWork w) => ShellWear.Pct(me.ShellWear[(int)w]);
 
-    private void DrawShellPanel(Game game, float2 pos, float2 size)
+    private void DrawShellPanel(Game game, float2 pos, float2 size, Settings settings)
     {
         if (PauseOpen || MenuOpen || CommandOpen || !game.SandboxOn || game.Local is not { Alive: true, InShell: true } me)
             return;
@@ -112,6 +112,42 @@ public sealed partial class Ui
             CmdText(dl, new float2(p1.X - 10 * s, y), 11f, col, a, failed ? "FAIL" : SpPct[v], 2, false);
         }
         CmdText(dl, new float2(p0.X + 12 * s, p1.Y - 16 * s), 10f, CmdDim, 0.8f, "ESC MENU: LEAVE THE SHELL", 0, false);
+        if (spider && game.SpiderHud(out var sv, settings))
+            SpiderPlate(dl, p0, w, s, sv, blink);
+    }
+
+    /// <summary>
+    /// A Spider's own plate over the shell panel (Game.SpiderHud): its kit, its grip against the pull off the face it stands on (a bar
+    /// that goes amber past half and red near tearing off), its laser's heat while it cuts, and its keys as bound.
+    /// </summary>
+    private void SpiderPlate(ImDrawListPtr dl, float2 panelTop, float w, float s, in Game.SpiderHudView v, float blink)
+    {
+        var heat = v.Heat >= 0;
+        var h = (heat ? 92 : 74) * s;
+        var p0 = new float2(panelTop.X, panelTop.Y - 8 * s - h);
+        var p1 = p0 + new float2(w, h);
+        var gripCol = v.Torn || v.Grip > 0.8f ? CmdRed : v.Grip > 0.5f ? CmdAmber : CmdCyan;
+        CmdPlate(dl, p0, p1, 1f, gripCol == CmdCyan ? CmdCyan : gripCol);
+        CmdText(dl, p0 + new float2(12 * s, 7 * s), 11.5f, CmdWhite, 0.95f, v.Kit, 0, false);
+        var y = p0.Y + 25 * s;
+        CmdText(dl, new float2(p0.X + 12 * s, y), 10.5f, gripCol == CmdCyan ? CmdWhite : gripCol, v.Torn ? blink : 0.9f, v.GripText, 0, false);
+        SpBar(dl, p0.X + 12 * s, p1.X - 12 * s, y + 16 * s, s, v.Torn ? 1f : v.Grip, gripCol, v.Torn ? blink : 1f);
+        y += 24 * s;
+        if (heat)
+        {
+            var hc = v.Heat > 0.85f ? CmdRed : v.Heat > 0.6f ? CmdAmber : CmdWhite;
+            CmdText(dl, new float2(p0.X + 12 * s, y), 10.5f, hc, v.Heat > 0.85f ? blink : 0.9f, v.HeatText, 0, false);
+            SpBar(dl, p0.X + 12 * s, p1.X - 12 * s, y + 16 * s, s, v.Heat, hc, 1f);
+            y += 24 * s;
+        }
+        CmdText(dl, new float2(p0.X + 12 * s, y), 9.5f, CmdDim, 0.85f, v.Keys, 0, false);
+    }
+
+    private static void SpBar(ImDrawListPtr dl, float x0, float x1, float y, float s, float f, Vector3 col, float alpha)
+    {
+        dl.AddRectFilled(new float2(x0, y - 1.5f * s), new float2(x1, y + 1.5f * s), Hud.Colour(CmdDim, 0.25f));
+        if (f > 0)
+            dl.AddRectFilled(new float2(x0, y - 1.5f * s), new float2(x0 + (x1 - x0) * Math.Clamp(f, 0f, 1f), y + 1.5f * s), Hud.Colour(col, 0.9f * alpha));
     }
 
     /// <summary>

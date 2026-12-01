@@ -1,0 +1,247 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace CallOfSlop;
+
+/// <summary>
+/// The planet generator in C# (Sean, 2026-11-30: "rebuild the Python script in C# for making planets ... only for new
+/// planets or planet overhauls"). Writes <c>Maps/Planetoids/NAME.json</c> for each world defined in
+/// <c>Source/Planets/Worlds/</c>; the worlds still made by <c>tools/planets/make_worlds.py</c> stay there until they are
+/// overhauled. Unlike the Python tool, a world here is written at its real size: every metre is the ground's own (no
+/// GROW). <c>--gen-planet NAME|all [--check]</c> (--check: compare with the committed file, write nothing).
+/// The feature keys are PLANETS.md's, the biome keys BIOMES.md's.
+/// </summary>
+public static class PlanetGen
+{
+    /// <summary>One world: everything its map file says, as the generator's helpers build it.</summary>
+    public sealed class PlanetDef
+    {
+        public string Name = "", Description = "";
+        public int Order, Radius, Strength = 10, MaxPlayers = 8;
+
+        /// <summary>The landing ground's height (m) round the north pole, its flat radius and edge (m).</summary>
+        public double Landing, PoleFlat = 70, PoleEdge = 150;
+
+        /// <summary>How far past the radius the sky reaches (m): the map's half size is the radius plus this.</summary>
+        public double Sky = 5200;
+
+        public JsonObject Surface = new(), Skybox = new();
+        public JsonObject? Rain, Biomes, Wilds;
+        public JsonObject Ore = new();
+        public List<JsonObject> Features = new();
+
+        /// <summary>Flattened last, in this order: (kind "home" or "data", lat, lon, radius, height, edge).</summary>
+        public List<(string Kind, double Lat, double Lon, double Radius, double Height, double Edge)> Sites = new();
+
+        /// <summary>A concrete post at the pole (where the creative starts land).</summary>
+        public bool PolePost = true;
+    }
+
+    private static readonly Dictionary<string, Func<PlanetDef>> Worlds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Tangle"] = TangleWorld.Make,
+    };
+
+    public static int Cli(string[] args)
+    {
+        var name = args.SkipWhile(a => !a.Equals("--gen-planet", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault() ?? "all";
+        var check = args.Any(a => a.Equals("--check", StringComparison.OrdinalIgnoreCase));
+        var names = name.Equals("all", StringComparison.OrdinalIgnoreCase) ? Worlds.Keys.ToList() : [name];
+        var dir = FindMapsDir();
+        var bad = 0;
+        foreach (var n in names)
+        {
+            if (!Worlds.TryGetValue(n, out var make))
+            {
+                Console.WriteLine($"--gen-planet: no world '{n}' (known: {string.Join(", ", Worlds.Keys)})");
+                return 1;
+            }
+            var text = Write(make());
+            var path = Path.Combine(dir, make().Name + ".json");
+            var old = File.Exists(path) ? File.ReadAllText(path).Replace("\r\n", "\n") : "";
+            if (check)
+            {
+                var same = old == text;
+                Console.WriteLine($"{(same ? "same" : "DIFFERS")}: {path}");
+                if (!same)
+                    bad++;
+                continue;
+            }
+            File.WriteAllText(path, text);
+            Console.WriteLine($"wrote {path}{(old == text ? " (unchanged)" : "")}");
+        }
+        return bad;
+    }
+
+    /// <summary>The repo's Maps/Planetoids (from the working directory up), else the one beside the game.</summary>
+    private static string FindMapsDir()
+    {
+        for (var d = new DirectoryInfo(Directory.GetCurrentDirectory()); d != null; d = d.Parent)
+        {
+            var p = Path.Combine(d.FullName, "Maps", "Planetoids");
+            if (Directory.Exists(p) && File.Exists(Path.Combine(d.FullName, "CallOfSlop.csproj")))
+                return p;
+        }
+        return Path.Combine(AppContext.BaseDirectory, "Maps", "Planetoids");
+    }
+
+    // ---- The map file ----------------------------------------------------------------------------------------------
+
+    private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public static string Write(PlanetDef w) => Build(w).ToJsonString(Pretty).Replace("\r\n", "\n") + "\n";
+
+    public static JsonObject Build(PlanetDef w)
+    {
+        var top = w.Radius + w.Landing;
+        var features = new JsonArray();
+        foreach (var f in w.Features)
+            features.Add(f.DeepClone());
+        foreach (var s in w.Sites)
+            features.Add(Flatten(s.Lat, s.Lon, s.Radius, s.Height, s.Edge));
+        features.Add(Flatten(90, 0, w.PoleFlat, w.Landing, w.PoleEdge)); // (the landing ground round the pole)
+        var planetoid = new JsonObject
+        {
+            ["radius"] = w.Radius, ["cell"] = 2, ["strength"] = w.Strength, ["surface"] = w.Surface.DeepClone(),
+        };
+        if (w.Biomes != null)
+            planetoid["biomes"] = w.Biomes.DeepClone();
+        planetoid["features"] = features;
+
+        double Y(double x, double z, double lift = 0) => Math.Round(Math.Sqrt(top * top - x * x - z * z) + lift, 3);
+
+        var ops = new JsonArray();
+        for (var k = 0; k < 8; k++)
+            ops.Add(new JsonObject { ["op"] = "SurfaceSpawn", ["lat"] = Math.Round(90 - 14 / top * 180 / Math.PI, 5), ["lon"] = N(22.5 + 45 * k) });
+        if (w.PolePost)
+            ops.Add(Block(90, 0, 1.2, 6, "#8a8f99"));
+        foreach (var s in w.Sites)
+            ops.Add(Block(s.Lat, s.Lon, 0.8, 4, s.Kind == "home" ? "#d9c14a" : "#4ab0d9"));
+
+        var map = new JsonObject
+        {
+            ["format"] = "call-of-slop-map/1", ["name"] = w.Name, ["description"] = w.Description, ["author"] = "Call of Slop",
+            ["order"] = w.Order, ["halfX"] = N(Math.Min(w.Radius + w.Sky, 40000)), ["halfZ"] = N(Math.Min(w.Radius + w.Sky, 40000)),
+            ["maxPlayers"] = w.MaxPlayers, ["skybox"] = w.Skybox.DeepClone(),
+        };
+        if (w.Rain != null)
+            map["rain"] = w.Rain.DeepClone();
+        map["planetoid"] = planetoid;
+        var sandbox = new JsonObject { ["resources"] = new JsonObject { ["mix"] = w.Ore.DeepClone() } };
+        if (w.Wilds != null)
+            sandbox["wilds"] = w.Wilds.DeepClone();
+        map["sandbox"] = sandbox;
+        var teams = new JsonArray();
+        foreach (var side in new[] { -1, 1 })
+        {
+            var t = new JsonArray();
+            foreach (var (x, z) in new (double, double)[] { (-6, side * 40), (6, side * 40), (-12, side * 36), (12, side * 36) })
+                t.Add(Arr(x, Y(x, z, 0.24), z));
+            teams.Add(t);
+        }
+        map["teamSpawns"] = teams;
+        map["hills"] = new JsonArray(
+            new JsonObject { ["x"] = 30, ["y"] = Y(30, 30), ["z"] = 30, ["radius"] = 6 },
+            new JsonObject { ["x"] = -30, ["y"] = Y(30, 30), ["z"] = -30, ["radius"] = 6 });
+        map["flags"] = new JsonArray(Arr(0, Y(0, 45, 0.5), -45), Arr(0, Y(0, 45, 0.5), 45));
+        map["ops"] = ops;
+        return map;
+
+        static JsonObject Block(double lat, double lon, double side, double h, string colour) => new()
+        {
+            ["op"] = "SurfaceBlock", ["lat"] = N(lat), ["lon"] = N(lon), ["w"] = N(side), ["h"] = N(h), ["d"] = N(side), ["color"] = colour, ["material"] = "Concrete",
+        };
+    }
+
+    // ---- Helpers the worlds use (PLANETS.md feature keys; BIOMES.md plant keys) ---------------------------------------
+
+    /// <summary>A number as JSON: a whole number written as one, else rounded to 5 places.</summary>
+    public static JsonNode N(double x)
+    {
+        var r = Math.Round(x, 5);
+        return r == Math.Floor(r) && Math.Abs(r) < 1e9 ? JsonValue.Create((long)r) : JsonValue.Create(r);
+    }
+
+    public static JsonArray Arr(params double[] xs)
+    {
+        var a = new JsonArray();
+        foreach (var x in xs)
+            a.Add(N(x));
+        return a;
+    }
+
+    private static JsonObject With(JsonObject f, (string Key, object Value)[] more)
+    {
+        foreach (var (k, v) in more)
+            f[k] = v switch { double d => N(d), int i => i, bool b => b, string s => s, JsonNode n => n, _ => throw new ArgumentException(k) };
+        return f;
+    }
+
+    public static JsonObject Noise(double amplitude, double scale, int octaves, int seed, params (string, object)[] more) =>
+        With(new JsonObject { ["type"] = "noise", ["amplitude"] = N(amplitude), ["scale"] = N(scale), ["octaves"] = octaves, ["seed"] = seed }, more);
+
+    public static JsonObject Mountain(double lat, double lon, double radius, double height, int seed, double ridges = 0.6, double erosion = 0.7, double warp = 0.35) => new()
+    {
+        ["type"] = "mountain", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["height"] = N(height), ["seed"] = seed,
+        ["ridges"] = N(ridges), ["erosion"] = N(erosion), ["warp"] = N(warp),
+    };
+
+    public static JsonObject Crater(double lat, double lon, double radius, double depth, double rim) => new()
+    {
+        ["type"] = "crater", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["depth"] = N(depth), ["rim"] = N(rim),
+    };
+
+    public static JsonObject Rift(double lat, double lon, double bearing, double length, double width, double depth, double floor, double wander, int seed) => new()
+    {
+        ["type"] = "rift", ["lat"] = N(lat), ["lon"] = N(lon), ["bearing"] = N(bearing), ["length"] = N(length), ["width"] = N(width),
+        ["depth"] = N(depth), ["floor"] = N(floor), ["wander"] = N(wander), ["seed"] = seed,
+    };
+
+    public static JsonObject Terrace(double step, double sharp, double lat, double lon, double radius, double edge) => new()
+    {
+        ["type"] = "terrace", ["step"] = N(step), ["sharp"] = N(sharp), ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["edge"] = N(edge),
+    };
+
+    public static JsonObject Sea(double lat, double lon, double radius, double depth, double edge, double coast, bool water, int seed) => new()
+    {
+        ["type"] = "sea", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["depth"] = N(depth), ["edge"] = N(edge),
+        ["coast"] = N(coast), ["water"] = water, ["seed"] = seed,
+    };
+
+    /// <summary>A field of karst towers (PLANETS.md "karst"): towers of radius <paramref name="width"/> and about <paramref name="height"/> m in cells <paramref name="spacing"/> m across.</summary>
+    public static JsonObject Karst(double lat, double lon, double radius, double edge, double spacing, double width, double height, double flat, double share, int seed) => new()
+    {
+        ["type"] = "karst", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["edge"] = N(edge), ["spacing"] = N(spacing),
+        ["width"] = N(width), ["height"] = N(height), ["flat"] = N(flat), ["share"] = N(share), ["seed"] = seed,
+    };
+
+    public static JsonObject Flatten(double lat, double lon, double radius, double height, double edge) => new()
+    {
+        ["type"] = "flatten", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["height"] = N(height), ["edge"] = N(edge),
+    };
+
+    /// <summary>One plant of a biome: density per square metre at High quality, size [low, high].</summary>
+    public static JsonObject Plant(string type, double density, double sizeLow, double sizeHigh, string colour, params (string, object)[] more) =>
+        With(new JsonObject { ["type"] = type, ["density"] = N(density), ["size"] = Arr(sizeLow, sizeHigh), ["color"] = colour }, more);
+
+    /// <summary>A monolith: a plant with rock-country defaults (wide patches, little colour stray).</summary>
+    public static JsonObject Monolith(string type, double density, double sizeLow, double sizeHigh, string colour, params (string, object)[] more)
+    {
+        var p = Plant(type, density, sizeLow, sizeHigh, colour, ("slope", 24.0), ("patch", 0.8), ("patchScale", 1500.0), ("jitter", 0.08));
+        return With(p, more);
+    }
+
+    public static JsonObject Biome(string name, double wetLow, double wetHigh, double heightLow, double heightHigh, double slope,
+        string grass, string dirt, string rock, params JsonObject[] plants)
+    {
+        var list = new JsonArray();
+        foreach (var p in plants)
+            list.Add(p);
+        return new JsonObject
+        {
+            ["name"] = name, ["wet"] = Arr(wetLow, wetHigh), ["height"] = Arr(heightLow, heightHigh), ["slope"] = N(slope),
+            ["grass"] = grass, ["dirt"] = dirt, ["rock"] = rock, ["plants"] = list,
+        };
+    }
+}

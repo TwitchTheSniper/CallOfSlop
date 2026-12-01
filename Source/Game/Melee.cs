@@ -134,14 +134,19 @@ public sealed partial class Game
         else if (victim != null)
         {
             var backstab = Perks.IsFromBehind(dir, victimAt.Yaw);
-            var dmg = spider ? SpiderStingDamage // (a Spider's stinger: a jab and a shock, not a rifle butt)
+            var suit = spider && StingsSuit(victim); // (a suited person: the suit takes the jab and leaks, GameSpiderSting.cs)
+            var dmg = suit ? SuitStingDamage : spider ? SpiderStingDamage // (a Spider's stinger: a jab and a shock, not a rifle butt)
                 : (backstab ? MeleeBackstabDamage : MeleeDamage) * Perks.AttackMult(attacker.Perks, best, dir, victimAt.Yaw, victim.Health, melee: true);
             flags |= 1;
             if (backstab)
                 flags |= 8;
             if (DamagePlayer(attacker, victim, (int)MathF.Round(dmg), false, MeleeKillId, now, DamageKind.Melee))
                 flags |= 4;
+            else if (suit)
+                SpiderHoleSuit(victim);
         }
+        else if (spider && SpiderStingParts(attacker, origin, dir, reach))
+            flags = 1; // (a cable cut, a door or a machine shorted, GameSpiderSting.cs: the jab lands)
         else if ((flags = ZombieMelee(attacker, origin, dir, reach, MeleeConeCos, MeleeObjectDamage, 1, 0, viewTick, now)) == 0 // Zombies (ZombieAI.cs)
                  && (flags = PveMelee(attacker, origin, dir, reach, MeleeConeCos, MeleeDamage, viewTick, now)) == 0) // co-op enemies (GamePve.cs)
             _ = MeleeProps(attacker, origin, dir, now) || MeleeBuildings(attacker, origin, dir, now) || MeleeStructures(attacker, origin, dir, now); // nobody in reach: a breakable prop takes the blow (GameProps.cs), else a door or window (GameBuildings.cs)

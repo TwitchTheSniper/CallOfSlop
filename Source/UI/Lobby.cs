@@ -688,7 +688,7 @@ public sealed partial class Ui
             {
                 var i = n % (int)GameAction.COUNT;
                 var action = (GameAction)i;
-                if ((Keybinds.Context(action) is Keybinds.BindContext.Sandbox or Keybinds.BindContext.Seat) != (n >= (int)GameAction.COUNT) || Keybinds.Removed(action))
+                if ((Keybinds.Context(action) is Keybinds.BindContext.Sandbox or Keybinds.BindContext.Seat or Keybinds.BindContext.Spider) != (n >= (int)GameAction.COUNT) || Keybinds.Removed(action))
                     continue;
                 if (action == Keybinds.FirstSandboxAction)
                 {
