@@ -273,7 +273,7 @@ is in `DesignParts.cs` (the bill of materials):
   game it is a seat part on its own element, the Helm the drive seat, the others the cockpit stations' kinds where one
   matches. The design checks warn when a ship with drives has no Helm. F on the hull sits you at the free helm.
 - **Module sockets** (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"; `DesignWeaponMounts.cs`,
-  `DesignParts.Turrets.cs`): Module socket S and M (Weapons) are the game's Round Module Socket 2 m and 3 m, set to take a turret in
+  `DesignParts.Turrets.cs`): Module socket S, M, L and XL (Weapons) are the game's Round Module Socket 2, 3, 4 and 6 m (L and XL for the big-gun turrets, 2026-12-01; sockets 2.0 and 3.0 m deep), set to take a turret in
   Opening style, their plate's face on the skin, square to the ship's nearest way (logged past 15 degrees), drawn as a low collar
   round the plug. The piece names its turret (`Piece.Module`): the game's editor lists "(empty)", the shipped Module Turret of its
   size and the player's own Weapon Designer designs of its size (`WeaponDesignStore`); a player's design also carries its JSON
