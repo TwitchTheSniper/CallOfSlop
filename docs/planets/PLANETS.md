@@ -85,12 +85,18 @@ round (`Planetoid.SeaLevel`, worked out once when the features are placed). Wher
 (a glen running out of it), the ground rises to the water over the shore's outer half, a bank, so there is no step and
 no dry moat.
 
-**Water is blue ground for now.** A wet sea's water is flat ground at its level, walked and built on like any other:
+**Water is drawn ground.** A wet sea's water is flat ground at its level, walked and built on like any other:
 there is no water simulation, swimming or buoyancy yet. It is coloured by `Planetoid.SeaTint` after the ground's own
-colour (the planet's pages, dug ground and `--png`): the surface's `sea` near the shore darkening to `seaDeep` in the
-middle, and `seaShore` (else `sand`) on a beach up to 4 m over the water. Plants don't grow on the water
+colour (the planet's pages, dug ground and `--png`): the surface's `sea` in the shallows darkening to `seaDeep` with
+the water's depth over the basin's bed, and `seaShore` (else `sand`) on a beach up to 4 m over the water. Plants don't grow on the water
 (`Planetoid.IsWater`). A dry sea (no `water`) keeps a trace of the ground that was there plus its own swells, coloured
-`seaBed` in pale salt pans and darker silt. `--check-planetoid` prints each sea's level and the share of the world under water.
+`seaBed` in pale salt pans and darker silt.
+
+The ground's shader draws it as water (`PlanetRenderer` `WaterAt`): a page vertex on water carries `-1 - depth` in its
+fourth channel (rockiness 0..1 on land), and the shore is drawn where that crosses half way along a triangle. Eight
+sine waves (whole cycles per 64 m, so they never jump with the texture origin; deep-water speeds, faded with distance)
+tilt the normal, the sky's gradient reflects by Fresnel, the sun glints, the shallows are lighter and foam laps at the
+edge. No textures or extra geometry; reflections are the sky only (no ground, plants or ships). `--check-planetoid` prints each sea's level and the share of the world under water.
 
 Two seas mustn't overlap (their levels differ: make_worlds.py places them apart). Seas are made in
 `tools/planets/make_worlds.py` (`SEAS`, WORLDS.md "Seas").
