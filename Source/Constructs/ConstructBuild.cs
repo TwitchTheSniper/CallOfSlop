@@ -559,7 +559,7 @@ public static class ConstructBuild
         public List<int> StepFuse = new(); // each step's fused unit ("fuse": 1, 2, ...: the steps with one number are one unit, under a new tag when built; 0: none; ConstructFuse.cs)
         public List<byte> StepFinish = new(); // each step's texture ("finish": a material's name, Materials/Surfaces.json; 0: its own materials, or a name this build doesn't have; ConstructFinish.cs)
         public List<ConstructCargo.CarrySpec> Carry = new(); // craft it is built carrying in its docks ("carry": [{"blueprint", "at", "turn"}]: the Zero Day's Shuttle; ConstructCargo.BuildCarry)
-        public List<ConstructCargo.CarrySpec> Beside = new(); // anchored bodies spawned beside it ("beside": [{"blueprint", "at", "turn"}]: Zero Day Works II's gensets), each tied by a heavy power cable from its first heavy power terminal to this one's nearest (SpawnBeside)
+        public List<ConstructCargo.CarrySpec> Beside = new(); // anchored bodies spawned beside it ("beside": [{"blueprint", "at", "turn"}]: Zero Day Works II's gensets until 2026-12-01), each tied by a heavy power cable from its first heavy power terminal to this one's nearest (SpawnBeside)
         public string DesignHash = ""; // a ship design's body (DesignParts.cs): built from the design's elements, not steps (it has none)
         public string Tow = ""; // a blueprint it spawns coupled behind it ("tow"): its first eye on this one's first ball (BuildOnGround)
         public List<(int Step, string Table)> Loot = new(); // containers that fill from a loot table when it is spawned ("loot": [{"step": n, "table": "raider"}]; ConstructLoot.cs)
@@ -1494,7 +1494,7 @@ public static class ConstructBuild
     }
 
     /// <summary>
-    /// The bodies a blueprint spawns beside it (<c>"beside"</c>: Zero Day Works II's gensets, each a body of its own, as a body runs one engine),
+    /// The bodies a blueprint spawns beside it (<c>"beside"</c>: Zero Day Works II's gensets until 2026-12-01, each a body of its own, as a body runs one engine),
     /// built where <paramref name="c"/> stands now, at their spots in its frame, and each tied to it by a heavy power cable: a world power link
     /// from the body's first heavy power terminal (a battery with a <c>"cableKw"</c>) to <paramref name="c"/>'s nearest one, with no nodes.
     /// Call it once <paramref name="c"/> is where it stays (a site start moves it first). What wouldn't build or link is logged and left out.

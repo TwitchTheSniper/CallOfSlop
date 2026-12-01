@@ -992,8 +992,26 @@ public static partial class ConstructRender
         : d.ExtRunOut > 0 ? ConstructExtruder.TableMachine(c, i)
         : i;
 
-    /// <summary>Is plant <paramref name="i"/> giving power now? Each peer has the body's share (<see cref="Construct.PlantShow"/>, in the pose) and its mains.</summary>
-    internal static bool PlantGives(Construct c, int i) => c.PlantShow > 0.01f && !c.MainsOff && c.Parts[i].Working && !ConstructShutdown.Off(c.Parts[i]);
+    /// <summary>
+    /// Is plant <paramref name="i"/> giving power now? Where the plants are stepped (the server, a host) its own level says; a joined client
+    /// has only the body's share (<see cref="Construct.PlantShow"/>, in the pose), so there every working, switched-on plant with fuel shows
+    /// while any of the body's plants give.
+    /// </summary>
+    internal static bool PlantGives(Construct c, int i)
+    {
+        ref var p = ref c.Parts[i];
+        if (c.PlantShow <= 0.01f || c.MainsOff || !p.Working || ConstructShutdown.Off(p) || p.D.PlantFuel == EngineFuel.Fuel && c.FuelLeft <= 0)
+            return false;
+        var stepped = false;
+        for (var k = 0; k < c.PlantCount; k++)
+        {
+            if (c.PlantLevel[k] > 0)
+                stepped = true;
+            if (c.Plants[k] == i && c.PlantLevel[k] > 0.01f)
+                return true;
+        }
+        return !stepped; // (no level set anywhere: a client's copy, the share decides)
+    }
 
     private static void WorkMove(Renderer gfx, Construct c, in CPartBox box, in CPart p, Vector3 centre, in Matrix4x4 onBody, ref Matrix4x4 model)
     {
