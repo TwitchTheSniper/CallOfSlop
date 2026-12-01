@@ -155,7 +155,7 @@ Air and lift, flight control, jets, rockets, repulsors, wings, propellers, the F
 
 ## [Gathering and salvage](constructs/gathering-and-salvage.md), 34 KB
 
-Salvage and the inventory, the salvage haul, gathering, scoops, trenchers.
+Salvage and the inventory, the salvage haul, gathering, scoops, trenchers, bucket wheels and ladders.
 
 - Salvage and the inventory (milestone 3)
 - Salvage haul (decision 31)
@@ -163,6 +163,7 @@ Salvage and the inventory, the salvage haul, gathering, scoops, trenchers.
 - Scoops
 - Rigs: draglines, shovels and grabs
 - Trenchers (cutter chains, `--trench-check`)
+- Bucket wheels and ladders (Rim Arcs, Ring Chute, Tumbler, `--wheel-check`)
 
 ## [Production](constructs/production.md), 82 KB
 

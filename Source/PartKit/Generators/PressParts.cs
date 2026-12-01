@@ -792,7 +792,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("steel", "Steel Plate", "steel plate", "plate 50x10x50 steel"),
             Pattern("tread", "Tread Plate 1 m", "tread plate", "plate 100x10x100 steel", features: treads),
             Pattern("armour", "Armour Plate 1 m", "armour plate", "plate 100x20x100 steel", features: rivets),
-            Pattern("grate", "Mesh Grate 1 m", "ribbed plate", "plate 100x10x100 steel", features: ribs)).And(More("plate")).And(Phase2("plate")).And(RigPatterns("plate")).And(Trench("plate"));
+            Pattern("grate", "Mesh Grate 1 m", "ribbed plate", "plate 100x10x100 steel", features: ribs)).And(More("plate")).And(Phase2("plate")).And(RigPatterns("plate")).And(Trench("plate")).And(WheelDie("plate"));
         var dies = Py.L(
             SizedDie("Bracket", ["l-angle", "plate", "solid"], metals, [10, 2880], [10, 800], [0.5, 8], 1, 0.02, bracket, bracketPatterns),
             SizedDie("Housing", ["hollow", "solid"], metals, [15, 2880], [15, 3200], [0.5, 8], 2, 0.01, housing, housingPatterns),
@@ -927,7 +927,7 @@ public sealed partial class PressParts : IPartGenerator
         // pressed one there, so a pressed gearbox drove a truck at 11.5 m/s where its catalogue twin gave 17.9: Press phase 5. A rated like part scales.)
         var torque = Py.L(Scale("maxTorque", "across", 3, true));
         yield return SizedDie("Drive", ["hollow", "solid"], ["steel", "metal", "bronze"], [20, 720], [20, 1600], [0.5, 16], 3, 0.02, drive, // (up to 16 times as long as across: a trencher's Cutter Chain, PressParts.Trencher.cs)
-            DrivePatterns.Concat(MoreDrivePatterns).Select(d => (object?)Pattern(d.Id, d.Like, d.Label, d.Blank, bay2: gears, scale: torque)).ToList().And(Belt("drive")).And(Trench("drive")), FaceSockets());
+            DrivePatterns.Concat(MoreDrivePatterns).Select(d => (object?)Pattern(d.Id, d.Like, d.Label, d.Blank, bay2: gears, scale: torque)).ToList().And(Belt("drive")).And(Trench("drive")).And(WheelDie("drive")), FaceSockets());
         foreach (var die in WorkingDies3b())
             yield return die;
         yield return BarrelDie();
@@ -1207,7 +1207,7 @@ public sealed partial class PressParts : IPartGenerator
                 Feature("base", [-0.2, -0.2, -0.03, 1.2, 1.2, 0], "dark", proud: "z", clamp: "z", min: 1, max: 30),
                 Feature("base", [-0.2, -0.2, 1, 1.2, 1.2, 1.03], "dark", proud: "z", clamp: "z", min: 1, max: 30))),
             Pattern("strut", "Frame Beam", "strut", "solid 20x20x100 steel", features: Py.L(
-                Feature("band", [-0.06, -0.06, 0.47, 1.06, 1.06, 0.53], "dark", proud: "xy")))).And(More("beam")).And(RigPatterns("beam")).And(Trench("beam")));
+                Feature("band", [-0.06, -0.06, 0.47, 1.06, 1.06, 0.53], "dark", proud: "xy")))).And(More("beam")).And(RigPatterns("beam")).And(Trench("beam")).And(WheelDie("beam")));
         // Arm (the arm kit, ArmKitParts): each piece a like body of its catalogue piece, stretched to the order's blank; its rating comes from its size (ArmKit.cs).
         yield return SizedDie("Arm", ["solid", "hollow"], ["steel"], [20, 200], [10, 1600], [0.05, 64], 4, 0.01, Py.L(),
             ArmPatterns.Select(a => (object?)Pattern(a.Id, a.Part, a.Part.ToLowerInvariant(), a.Blank, blanks: [a.Blank.Split(' ')[0]], along: a.Id == "counterweight" ? "x" : "y")).ToList());
@@ -1308,6 +1308,9 @@ public sealed partial class PressParts : IPartGenerator
             Add(part, die, pattern, blank);
         // The trencher's pieces (PressParts.Trencher.cs): after the rigs'.
         foreach (var (part, die, pattern, blank) in TrenchPresets())
+            Add(part, die, pattern, blank);
+        // The bucket wheel's and ladder's pieces (PressParts.Wheel.cs): after the trencher's.
+        foreach (var (part, die, pattern, blank) in WheelPresets())
             Add(part, die, pattern, blank);
         return r;
     }

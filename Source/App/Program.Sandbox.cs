@@ -1248,8 +1248,8 @@ public static unsafe partial class Program
             return _sbStoreText = ConstructPress.Look(hit.Body, hit.Part, st, near, held, _game?.Local is { } pm ? _game.TickEye(pm) : Gfx.CameraPosition); // (the nearest bay to the eye: bodies at the tick)
         if (cd.IsExtruder)
             return _sbStoreText = ConstructExtruder.Look(hit.Body, hit.Part, st, near, inv);
-        if (cd.Trench is TrenchPiece.Chain or TrenchPiece.Auger)
-            return _sbStoreText = ConstructCutters.Look(hit.Body, hit.Part, cd, st); // (a trencher's chain or spoil auger: ConstructCutters.cs)
+        if (cd.Trench is TrenchPiece.Chain or TrenchPiece.Auger or TrenchPiece.Wheel or TrenchPiece.Chute)
+            return _sbStoreText = ConstructCutters.Look(hit.Body, hit.Part, cd, st); // (a trencher's chain or spoil auger, a bucket wheel or ladder chain, a ring chute: ConstructCutters.cs)
         if (cd.IsScoop)
         {
             var tip = ConstructEdits.TipMaterial(inv, cd, st);

@@ -253,6 +253,8 @@ public static unsafe partial class Program
         }
         if (args.Any(a => a.Equals("--trench-check", StringComparison.OrdinalIgnoreCase)))
             return CallOfSlop.TrenchCheck.Cli(args); // a trencher rig dragged through the ground headless: bench cuts, ore, spoil, the hold, its cost (ConstructCutters.cs)
+        if (args.Any(a => a.Equals("--wheel-check", StringComparison.OrdinalIgnoreCase)))
+            return CallOfSlop.WheelCheck.Cli(args); // a bucket wheel, Rim Arcs or a bucket ladder slewed or dragged through the ground headless (ConstructCutters.cs)
         if (args.Any(a => a.Equals("--excavator-check", StringComparison.OrdinalIgnoreCase)))
             return VehicleKit.ExcavatorCheck.Cli(args); // the Militia Excavator on a host with terrain and a joined client: digs, slews, loads a hauler (docs/vehiclekit/EXCAVATOR-notes.md)
         if (args.Any(a => a.Equals("--economy-sim", StringComparison.OrdinalIgnoreCase)))
