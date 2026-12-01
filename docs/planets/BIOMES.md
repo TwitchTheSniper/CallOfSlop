@@ -58,8 +58,8 @@ ground colour blends and the plants mix. Where none holds the world's own surfac
 | Layer | Plants | A sample point every | Drawn within (Low / Medium / High) |
 | --- | --- | --- | --- |
 | Ground cover | grass, heather, scree | 0.9 m | grass 22 / 38 / 60 m, heather and scree 45 / 70 / 110 m |
-| Brush | shrub (fern), bracken, reed, bush | 1.8 m | 45 to 150 m |
-| Trees and rocks | tree (oak-like), birch, pine, spruce, scotspine, palm, boulder | 4.5 m | trees 280 / 400 / 600 m (far trees beyond), boulders 0.6 of that |
+| Brush | shrub (fern), bracken, reed, bush, giantfern | 1.8 m | 45 to 150 m |
+| Trees and rocks | tree (oak-like), birch, pine, spruce, scotspine, palm, emergent, acacia, understory, boulder | 4.5 m | trees 280 / 400 / 600 m (far trees beyond), boulders 0.6 of that |
 | Monoliths | pillar, arch, needle, tor | 40 m | 1500 / 2200 / 3000 m, and at Off as at Low |
 
 Each layer has a lattice of sample points on the six faces' grids, each jittered by its own hash. A point takes a plant from
@@ -105,6 +105,15 @@ coastal swamp 6% and cloud forest 2% (above 280 m; only the peaks rise that high
 **Palm** (a `FoliageType` of its own, 2026-11-29) is a bare stem to 0.92 of its height with ten arching fronds. A
 planet's trees swap to their far mesh at 80 / 130 / 200 m (Low, Medium, High; `PlanetTreeLod`), further out than a flat
 map's, so the dithered swap doesn't speckle big crowns.
+
+**Faceted crowns and the jungle kinds** (Tangle redesign, 2026-12-01; meshes in `Source/Render/FoliageMeshes.cs`). Crowns
+are low-poly clusters with a flat normal per face (`FlatBlob`, `FlatPad`), not smooth balls; broadleaves fork into
+limbs and stems flare into four root fins. Each leaf cluster carries a tint (a ninth vertex float, read by
+`FoliageRenderer.Tinted`): green crowns get several shades, and a warm (flowering) colour blooms only on clusters under
+0.55, the rest leaf green, so a gold or red crown is blossom among leaves. Wood (limbs) tints towards bark brown.
+New kinds: **emergent** (a jungle giant, 30-48 m: stem to 0.72, six tiered umbrella pads), **acacia** (flat-topped
+umbrella on leaning limbs, stem to 0.6), **understory** (a 5-10 m pagoda tree with three tiers of pads, stem to 0.44: the
+mid-height layer under the canopy), **giantfern** (brush layer, a fan of eight creased fronds about 2 m across at scale 1).
 
 ## Monoliths
 

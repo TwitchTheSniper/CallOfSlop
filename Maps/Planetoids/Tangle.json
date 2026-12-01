@@ -186,7 +186,7 @@
               "jitter": 0.15
             },
             {
-              "type": "tree",
+              "type": "emergent",
               "density": 0.0014,
               "size": [
                 36,
@@ -213,7 +213,20 @@
               "jitter": 0.12
             },
             {
-              "type": "tree",
+              "type": "understory",
+              "density": 0.006,
+              "size": [
+                5,
+                10
+              ],
+              "color": "#24461a",
+              "bark": "#3a2e20",
+              "patch": 0.4,
+              "patchScale": 50,
+              "stand": 0.5
+            },
+            {
+              "type": "emergent",
               "density": 0.00035,
               "size": [
                 30,
@@ -239,7 +252,7 @@
               "stand": 0.5
             },
             {
-              "type": "shrub",
+              "type": "giantfern",
               "density": 0.14,
               "size": [
                 1.4,
@@ -320,7 +333,7 @@
               "patchScale": 60
             },
             {
-              "type": "scotspine",
+              "type": "acacia",
               "density": 0.0018,
               "size": [
                 26,
@@ -370,7 +383,7 @@
               "bark": "#4e4230"
             },
             {
-              "type": "shrub",
+              "type": "giantfern",
               "density": 0.14,
               "size": [
                 1.2,
@@ -623,7 +636,7 @@
               "patchScale": 15
             },
             {
-              "type": "scotspine",
+              "type": "acacia",
               "density": 0.0014,
               "size": [
                 12,
@@ -706,7 +719,7 @@
               "patch": 0.4
             },
             {
-              "type": "scotspine",
+              "type": "acacia",
               "density": 0.0008,
               "size": [
                 12,

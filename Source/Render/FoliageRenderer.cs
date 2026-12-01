@@ -29,7 +29,7 @@ public sealed unsafe partial class FoliageRenderer
         #version 460 core
         layout(location = 0) in vec3 aPos;
         layout(location = 1) in vec3 aNormal;
-        layout(location = 2) in vec2 aSwayShade;  // x: sway weight (0 root .. 1 tip), y: baked shade
+        layout(location = 2) in vec3 aSwayShade;  // x: sway weight (0 root .. 1 tip), y: baked shade, z: tint (FoliageMeshes.Tint)
         layout(location = 3) in vec4 iPosScale;   // per instance: ground position, scale (trees: height)
         layout(location = 4) in vec4 iColorYaw;   // per instance: colour, yaw (fraction of a turn)
         uniform mat4 uViewProj;
@@ -51,6 +51,19 @@ public sealed unsafe partial class FoliageRenderer
             uint h = q.x * 0x8da6b343u ^ q.y * 0xd8163841u;
             h ^= h >> 15; h *= 0x2c1b3c6du; h ^= h >> 12; h *= 0x297a2d39u; h ^= h >> 15;
             return float(h & 0xffffffu) / 16777216.0;
+        }
+
+        // A vertex's tint (FoliageMeshes.Tint): below 0 is wood (towards a bark brown); 0..1 is the leaf cluster's own
+        // shade of the plant's colour, 0.5 leaving it as it is. A warm, flowering colour (red well over green) keeps its blooms on the clusters
+        // under 0.55 and turns the rest leaf green, so a flowering crown is blossom among leaves, not one coloured ball.
+        vec3 Tinted(vec3 c, float t)
+        {
+            if (t < 0.0)
+                return mix(c, vec3(0.2, 0.15, 0.1), min(-t, 1.0));
+            float bloom = smoothstep(0.13, 0.19, c.r - c.g); // (gold and red bloom; autumn yellow, r - g about 0.12, stays whole)
+            vec3 own = c * (0.84 + 0.32 * t) * vec3(1.0 + 0.12 * (t - 0.5), 1.0, 1.0 - 0.1 * (t - 0.5));
+            vec3 leaf = vec3(0.12, 0.24, 0.08) * (0.8 + 0.5 * t);
+            return mix(own, leaf, bloom * step(0.55, t));
         }
 
         void main()
@@ -100,7 +113,7 @@ public sealed unsafe partial class FoliageRenderer
             }
             vWorld = ip + p;
             vNormal = n;
-            vColor = iColorYaw.rgb * aSwayShade.y;
+            vColor = Tinted(iColorYaw.rgb, aSwayShade.z) * aSwayShade.y;
             gl_Position = uViewProj * vec4(vWorld, 1.0);
         }
         """;
@@ -348,7 +361,8 @@ public sealed unsafe partial class FoliageRenderer
         FoliageType.Tree or FoliageType.Birch => (0.012f, 0.3f),
         FoliageType.Palm => (0.02f, 0.4f),
         FoliageType.Reed => (0.15f, 0.6f),
-        FoliageType.Bracken => (0.08f, 0.5f),
+        FoliageType.Bracken or FoliageType.GiantFern => (0.08f, 0.5f),
+        FoliageType.Understory => (0.012f, 0.3f),
         FoliageType.Heather => (0.03f, 0.45f),
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => (0f, 0.1f),
         FoliageType.Log or FoliageType.MossyStones => (0f, 0.15f),
@@ -452,7 +466,7 @@ public sealed unsafe partial class FoliageRenderer
             const int stride = FoliageMeshes.FloatsPerVertex * sizeof(float);
             Native.glVertexAttribPointer(0, 3, GL_FLOAT, false, stride, (void*)0);
             Native.glVertexAttribPointer(1, 3, GL_FLOAT, false, stride, (void*)(3 * sizeof(float)));
-            Native.glVertexAttribPointer(2, 2, GL_FLOAT, false, stride, (void*)(6 * sizeof(float)));
+            Native.glVertexAttribPointer(2, 3, GL_FLOAT, false, stride, (void*)(6 * sizeof(float)));
             EnableVertexAttribArray(0);
             EnableVertexAttribArray(1);
             EnableVertexAttribArray(2);
