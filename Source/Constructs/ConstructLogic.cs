@@ -192,6 +192,10 @@ public static class ConstructLogic
                 if (d.TrainFn == TrainFunction.Sensor)
                     p.Out1 = ConstructWorks.SensorPort(c, i, 1);
             }
+            else if (d.Rig is { Kind: RigKind.Grab })
+                next = ConstructRigs.GrabOut(world, c, i, ref p, high[i] > 0); // (shut 1, open -1: changes over each time it is set down; a high wire holds it open)
+            else if (d.Rig is { Kind: RigKind.Shoe })
+                next = ConstructRigs.ShoeOut(c); // (its step's share and way, for its look on every peer: ConstructRigs.Step runs the clock)
             else if (d.Role != PartRole.Logic)
                 next = 0;
             else

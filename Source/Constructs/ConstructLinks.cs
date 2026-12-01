@@ -94,6 +94,8 @@ public sealed partial class ConstructWorld
     /// <summary>A hitch's coupling point in the world (its segment as it is now).</summary>
     public static Vector3 HitchPoint(Construct c, int part)
     {
+        if (c.RopeLeadCount > 0 && c.LeadOf(part) is var lead and >= 0)
+            return ConstructRigs.LeadPoint(c, lead); // (a drum's or a rope's rope hangs from the Sheave or Fairlead it runs over)
         ref var p = ref c.Parts[part];
         c.WorldFrame(p.Seg, out var q, out var t);
         return t + Vector3.Transform(p.Pos + Rot24.Apply(p.Rot, p.D.HitchAt), q);

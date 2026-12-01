@@ -108,6 +108,15 @@ public static partial class SelfTest
                 spin = MathF.Min(spin, MathF.Abs(c.Wheels[k].Spin - spin0[k]) / 1f);
         if (spin == float.MaxValue)
             spin = 0;
+        // A single window can catch a one-off runtime allocation (PR 1020's CI: 904 B once, 0 alone): the least of repeat rounds.
+        bytes = RecheckAllocBytes(bytes, () =>
+        {
+            for (var t = 0; t < 20; t++)
+            {
+                DriveKeys(c, Buttons.Forward);
+                w.Step(q, World.TickDt);
+            }
+        });
         var y0 = YawOf(c);
         for (var t = 0; t < 60; t++)
         {

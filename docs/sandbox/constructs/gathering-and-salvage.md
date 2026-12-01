@@ -345,6 +345,36 @@ A ray goes straight down from the middle of the lowest side of the mouth, up to 
 
 Choices made (the developer may change them): 10 units a cubic metre, the sculpting rate, so scoops and the drill balance, which makes a cubic metre of dirt 15 kg (`kgPerUnit` 1.5), so a load barely weighs on an arm; one material a scoop; the part of a bite that isn't what it holds is lost, as is what a skeleton bucket drops; fill for ground kinds, bundles for the rest; a pour lands at once, with nothing drawn falling; the fill draws as a box rising from the bucket's floor and doesn't tilt with it; a scoop needs no power.
 
+## Rigs: draglines, shovels and grabs
+
+The ore extraction kit's brief G (Sean 2026-12-01; design page "Big scoops"). A rig is a blueprint of loose pieces, each a part the Press makes at any size, put on a design by the Catalogue part piece (SHIP-DESIGNER.md "Catalogue parts") or built by hand. It uses brief B's buckets (above: Dragline Bucket, Dipper, Clamshell Half). Parts in `Constructs/Parts/Rigs`, written by `Source/PartKit/Generators/RigParts.cs`; their press patterns in `PressParts.Rigs.cs`; the rules in `Source/Constructs/ConstructRigs.cs`, the looks in `Source/Render/ConstructRender.Rigs.cs`. In the inventory under Gathering, Rigs.
+
+| Piece | Die | Preset blank | What it is |
+| --- | --- | --- | --- |
+| Lattice Boom | Beam | hollow 50x50x400 | A dragline's or a crane's boom: four chords, battens and lacing; sockets along each side every metre. Stretched to the blank. |
+| Dipper Stick | Beam | hollow 50x50x300 | A shovel's stick, a rack along its top for the crowd: wire a Piston (the Actuator die's) as the crowd. Stretched to the blank. |
+| Hoist Drum | Cable | round 100x100x200 | A winch: its rope leaves by its front (+z) face over the nearest Sheave or Fairlead within 60 degrees of that face, and hooks an eye. Wire 1 to reel in, -1 to pay out. Pull goes as its across squared (60 kN at 1 m), rope as the blank's length (32 m at 2 m, at most `MaxHitchReach`, 64 m). |
+| Wire Rope | Cable | round 50x50x1200 | A fixed pendant: a hook on a rope of its blank's length (12 m), over the lead it faces as a drum's does. |
+| Fairlead | Bracket | solid 75x75x50 | A lead: the rope hangs from its rollers; its frame swings about its up to face the rope. |
+| Sheave | Ring | round 75x75x25 | A lead: the rope hangs from its groove's top; it turns with the rope through it. |
+| Grab Head | Actuator | solid 75x75x75 | An eye with an output, for a clamshell grab: hang two Clamshell Halves on Motor Hinges on its jaw sockets and wire its output to both (mirrored, so 1 shuts both). |
+| Tub | Plate | plate 200x25x200 | A dragline's round base. |
+| Walking Shoe | Plate | plate 75x25x200 | A dragline's foot: by a side socket on a Tub's side, its pad 2 cm over the Tub's bottom. Needs power. |
+
+**Ropes.** A Hoist Drum or a Wire Rope is a hook hitch (construct-links: couplings): it couples to an eye (a Dragline Bucket's bail, a Dipper's, a Grab Head) as a Cargo Winch does, but its coupling's point is its lead's: the Sheave or Fairlead it runs over, found when the body is built (`ConstructRigs.LeadFor`: the nearest one on the body in front of its out face within 60 degrees and within its rope's length; none, and the rope leaves the drum itself). So the rope's length is measured from the boom's point sheave, as on a real dragline, and the bucket swings under it. The rope is drawn from the drum to the lead straight and on to the eye, sagging when slack; the drum and the sheave turn by the rope that runs (eased on each peer, so a client's turn as smoothly as the host's), and a fairlead swings to the eye. One lead a rope.
+
+**The grab.** A Grab Head changes over each time it is set down: its body still and its rope slack by more than 0.2 m (or, with no rope, asleep). Set down open, it shuts and stays shut as it is lifted (a bite of ore in the halves); set down shut, over a hopper, it opens and empties. A wire into it held at 0.5 or more keeps it open. Its output is 1 shut, -1 open; it runs on its own body's logic tick, so a grab hanging alone needs no wires but the hinges'.
+
+**The shovel.** A Dipper (B's) on a Dipper Stick, the stick on a Motor Hinge at a Lattice Boom's middle, a Piston on the stick's rack as the crowd, and a Hoist Drum's rope over the boom's point sheave to the Dipper's bail. The door is the Dipper's Trip wire (B).
+
+**Walking.** While a Walking Shoe's input is wired (1 forward along its +z, -1 back) and it has power, every shoe on the body steps together on one clock (`ConstructRigs.Step`, from `ConstructPhysics`): for the first half of each cycle (12 s at 0.8 m, the preset) the shoes whose pads are on the ground (within half a metre) carry 95% of the body's weight off its Tub and push it on at a step's length a half cycle, within a grip of 0.6 of what they carry; for the second half the pads swing forward in the air and the Tub sits. A step under way finishes when the wire goes. The pad's look follows the shoe's output (the step's share times its way, sent with the pose). On flat ground a walk makes about three quarters of its step (the Tub's last drag).
+
+**Cycle times.** The design's dragline cycle (30 + 2.5 b s for a b m bucket) and the shovel's (25 + 1.5 b s) come out of the drum's speed (1.5 m/s at every size) and the swing joints' speeds; nothing enforces them.
+
+**The check.** `--rig-check` (headless, the Proving Ground, nothing saved): a Hoist Drum and a Sheave on a mast lift a Grab Head by a Switch, the rope measured from the sheave, the grab changing over at each set-down; a Tub on two Walking Shoes walks three cycles and stops.
+
+Not yet: a rig's designer panel (Sean: the pieces first); a drag rope on a Dragline Bucket pulling it in (a second drum couples its drag chain the same way); a rope over two leads; ropes and drums on a joined client are drawn from the coupling as the host's but have not been watched there.
+
 ## Trenchers
 
 A trencher cuts a narrow slot with a chain of picks running round a boom (ore extraction kit, brief F, Sean 2026-12-01; design page "Trenching chains"). Its pieces are loose parts, built by hand or welded onto any carrier and placed in the Ship Designer as Catalogue part pieces (any key, pressed sizes too); a designer panel comes later. The parts (`Source/PartKit/Generators/TrencherParts.cs`, section Trenchers, in the inventory under Production, Scoops), each also a Press pattern on its die at any size (`PressParts.Trencher.cs`, `dieFeatures` off, appended at the end of each die's list):

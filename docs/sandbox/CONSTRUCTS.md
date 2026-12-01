@@ -161,6 +161,7 @@ Salvage and the inventory, the salvage haul, gathering, scoops, trenchers.
 - Salvage haul (decision 31)
 - Gathering (decision 14)
 - Scoops
+- Rigs: draglines, shovels and grabs
 - Trenchers (cutter chains, `--trench-check`)
 
 ## [Production](constructs/production.md), 82 KB
