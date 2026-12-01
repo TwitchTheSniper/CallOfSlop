@@ -108,16 +108,20 @@ public sealed partial class ZeroDayWorks2
         /// <summary>Is <paramref name="at"/> (site) the missile cell's Building Station?</summary>
         private static bool IsMissileStation(Vector2 at) => Vector2.Distance(at, MisStationAt) < 0.5f;
 
+        /// <summary>The first of the missile cell Extruders' concrete and rubber chutes' height (each next 0.25 m up): over the small-parts cell's (26 m up and on).</summary>
+        private const float MisBinHigh = 28f;
+
         private VPart? MisConsole() => Find("Line Console", new Vector2(MisConsoleX, -MisConsoleZ), 0.5f);
 
         /// <summary>
         /// The cells' stock: steel by chute from the front refinery's last steel silo (the east cell's) and its third (the wide one's, whose
         /// hollow blanks eat the most); the presses' kits from the back row's bins (copper, concrete, rubber and bronze, as the lane
-        /// presses take them) and the east Board press's rack into the Shell press (Circuit Boards for seekers, jets and fuses).
+        /// presses take them), concrete and rubber into the missile cell's Extruders too, and the east Board press's rack into the Shell press (Circuit Boards for seekers, jets and fuses).
         /// </summary>
         private void MissileWorksLinks()
         {
             var high = 19f; // (over the silos' 11.5 m rims and the other works' chutes)
+            var misBinHigh = MisBinHigh;
             VPart? Bin(float x) => Find("Materials Bin", P(1, x, 114));
             foreach (var (x, _) in MisPresses)
             {
@@ -125,6 +129,11 @@ public sealed partial class ZeroDayWorks2
                 {
                     Chute(StockSilos(1)[3], "Chute out", ex, "Chute in", high);
                     high += 0.25f;
+                    foreach (var bx in CellBins) // (concrete and rubber from the back row's bins, as the small-parts cell: the frigate's lockers, couches, showers and barbettes carry their pieces, 2026-12-01)
+                    {
+                        Chute(Bin(bx), null, ex, "Chute in", misBinHigh);
+                        misBinHigh += 0.25f;
+                    }
                 }
                 else
                     Note($"missile cell: no Extruder at ({x}, {-MisExtZ})");
