@@ -792,8 +792,9 @@ public static class ConstructCutters
     {
         if (st.Amount <= 0 || world.ScoopGround is null)
             return;
-        var lump = force ? st.Amount : Math.Min(st.Amount, ThrowLump);
-        if (!force && st.Amount < ThrowLump && st.Amount < ConstructStorage.Capacity(c, part) / 2)
+        var each = c.Parts[part].D.Trench is TrenchPiece.Wheel or TrenchPiece.Chute ? Math.Max(ThrowLump, ConstructStorage.Capacity(c, part) / 4) : ThrowLump; // (a bucket wheel's flow drops in bigger lumps: fewer fill ops and bundles)
+        var lump = force ? st.Amount : Math.Min(st.Amount, each);
+        if (!force && st.Amount < each && st.Amount < ConstructStorage.Capacity(c, part) / 2)
             return; // (it waits for a lump: one op or one bundle at a time)
         ref var p = ref c.Parts[part];
         c.WorldFrame(p.Seg, out var q, out var t);
