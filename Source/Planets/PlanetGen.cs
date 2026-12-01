@@ -236,6 +236,14 @@ public static class PlanetGen
             ["height"] = N(height), ["share"] = N(share), ["seed"] = seed,
         }, more);
 
+    /// <summary>A field of small rock outcrops (PLANETS.md "outcrops"): slabs about <paramref name="width"/> m in radius and <paramref name="height"/> m high in cells <paramref name="spacing"/> m across.</summary>
+    public static JsonObject Outcrops(double lat, double lon, double radius, double spacing, double width, double height, double share, int seed, params (string, object)[] more) =>
+        With(new JsonObject
+        {
+            ["type"] = "outcrops", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["spacing"] = N(spacing), ["width"] = N(width),
+            ["height"] = N(height), ["share"] = N(share), ["seed"] = seed,
+        }, more);
+
     /// <summary>Gullies down a mountain's flanks round its centre (PLANETS.md "gullies").</summary>
     public static JsonObject Gullies(double lat, double lon, double radius, double inner, double depth, double spacing, int seed, params (string, object)[] more) =>
         With(new JsonObject

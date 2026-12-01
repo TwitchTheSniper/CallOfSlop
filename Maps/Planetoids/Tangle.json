@@ -1843,6 +1843,239 @@
         "seed": 75
       },
       {
+        "type": "outcrops",
+        "lat": 86,
+        "lon": 250,
+        "radius": 1400,
+        "spacing": 36,
+        "width": 5,
+        "height": 3.5,
+        "share": 0.45,
+        "seed": 111,
+        "edge": 400
+      },
+      {
+        "type": "outcrops",
+        "lat": 82,
+        "lon": 35,
+        "radius": 3200,
+        "spacing": 70,
+        "width": 10,
+        "height": 7,
+        "share": 0.5,
+        "seed": 112,
+        "patchScale": 700
+      },
+      {
+        "type": "outcrops",
+        "lat": 40,
+        "lon": 60,
+        "radius": 4200,
+        "spacing": 80,
+        "width": 12,
+        "height": 9,
+        "share": 0.45,
+        "seed": 113,
+        "patchScale": 800
+      },
+      {
+        "type": "outcrops",
+        "lat": -20,
+        "lon": 150,
+        "radius": 3600,
+        "spacing": 75,
+        "width": 11,
+        "height": 8,
+        "share": 0.45,
+        "seed": 114,
+        "patchScale": 800
+      },
+      {
+        "type": "outcrops",
+        "lat": 10,
+        "lon": 260,
+        "radius": 3800,
+        "spacing": 75,
+        "width": 11,
+        "height": 8,
+        "share": 0.45,
+        "seed": 115,
+        "patchScale": 800
+      },
+      {
+        "type": "outcrops",
+        "lat": -55,
+        "lon": 320,
+        "radius": 3200,
+        "spacing": 70,
+        "width": 10,
+        "height": 7,
+        "share": 0.5,
+        "seed": 116,
+        "patchScale": 700
+      },
+      {
+        "type": "outcrops",
+        "lat": 60,
+        "lon": 200,
+        "radius": 3000,
+        "spacing": 70,
+        "width": 10,
+        "height": 7,
+        "share": 0.5,
+        "seed": 117,
+        "patchScale": 700
+      },
+      {
+        "type": "outcrops",
+        "lat": 80,
+        "lon": 140,
+        "radius": 1600,
+        "spacing": 45,
+        "width": 7,
+        "height": 5,
+        "share": 0.55,
+        "seed": 118,
+        "edge": 400
+      },
+      {
+        "type": "outcrops",
+        "lat": -30,
+        "lon": 110,
+        "radius": 2200,
+        "spacing": 50,
+        "width": 8,
+        "height": 5,
+        "share": 0.5,
+        "seed": 119
+      },
+      {
+        "type": "outcrops",
+        "lat": 30,
+        "lon": 330,
+        "radius": 1300,
+        "spacing": 45,
+        "width": 7,
+        "height": 5,
+        "share": 0.5,
+        "seed": 120
+      },
+      {
+        "type": "outcrops",
+        "lat": -35,
+        "lon": 230,
+        "radius": 6000,
+        "spacing": 50,
+        "width": 8,
+        "height": 5,
+        "share": 0.45,
+        "seed": 121,
+        "stretch": 3
+      },
+      {
+        "type": "outcrops",
+        "lat": -5,
+        "lon": 20,
+        "radius": 5000,
+        "spacing": 40,
+        "width": 6,
+        "height": 4,
+        "share": 0.35,
+        "seed": 122
+      },
+      {
+        "type": "outcrops",
+        "lat": 20,
+        "lon": 200,
+        "radius": 5000,
+        "spacing": 40,
+        "width": 6,
+        "height": 4,
+        "share": 0.35,
+        "seed": 123
+      },
+      {
+        "type": "outcrops",
+        "lat": -60,
+        "lon": 180,
+        "radius": 5000,
+        "spacing": 40,
+        "width": 6,
+        "height": 3.5,
+        "share": 0.3,
+        "seed": 124
+      },
+      {
+        "type": "outcrops",
+        "lat": 45,
+        "lon": -100,
+        "radius": 5000,
+        "spacing": 40,
+        "width": 6,
+        "height": 4,
+        "share": 0.3,
+        "seed": 125
+      },
+      {
+        "type": "outcrops",
+        "lat": -20,
+        "lon": -40,
+        "radius": 5000,
+        "spacing": 40,
+        "width": 6,
+        "height": 4,
+        "share": 0.3,
+        "seed": 126
+      },
+      {
+        "type": "outcrops",
+        "lat": 65,
+        "lon": 260,
+        "radius": 4500,
+        "spacing": 40,
+        "width": 6,
+        "height": 4,
+        "share": 0.35,
+        "seed": 127
+      },
+      {
+        "type": "outcrops",
+        "lat": -40,
+        "lon": 40,
+        "radius": 4500,
+        "spacing": 40,
+        "width": 6,
+        "height": 4,
+        "share": 0.35,
+        "seed": 128
+      },
+      {
+        "type": "outcrops",
+        "lat": 26,
+        "lon": 35,
+        "radius": 4500,
+        "spacing": 55,
+        "width": 9,
+        "height": 6,
+        "share": 0.4,
+        "seed": 129,
+        "dip": 0.3,
+        "patchScale": 600
+      },
+      {
+        "type": "outcrops",
+        "lat": -10,
+        "lon": 100,
+        "radius": 4500,
+        "spacing": 55,
+        "width": 9,
+        "height": 6,
+        "share": 0.4,
+        "seed": 130,
+        "dip": 0.3,
+        "patchScale": 600
+      },
+      {
         "type": "noise",
         "amplitude": 4,
         "scale": 30,
@@ -2350,6 +2583,28 @@
         "seed": 371
       },
       {
+        "type": "sea",
+        "lat": -40,
+        "lon": 172,
+        "radius": 900,
+        "depth": 25,
+        "edge": 450,
+        "coast": 0.45,
+        "water": true,
+        "seed": 372
+      },
+      {
+        "type": "sea",
+        "lat": 50,
+        "lon": -35,
+        "radius": 800,
+        "depth": 22,
+        "edge": 400,
+        "coast": 0.45,
+        "water": true,
+        "seed": 373
+      },
+      {
         "type": "river",
         "lat": 40,
         "lon": 60,
@@ -2360,7 +2615,9 @@
         "seed": 381,
         "toLat": 18,
         "toLon": 21,
-        "steer": 40
+        "steer": 40,
+        "bends": 760,
+        "bendLength": 2200
       },
       {
         "type": "river",
@@ -2372,7 +2629,10 @@
         "mouth": 30,
         "seed": 382,
         "toLat": -54,
-        "toLon": 256
+        "toLon": 256,
+        "bends": 600,
+        "bendLength": 1760,
+        "zigzag": 0.6
       },
       {
         "type": "river",
@@ -2384,7 +2644,9 @@
         "mouth": 28,
         "seed": 383,
         "toLat": 24,
-        "toLon": 155
+        "toLon": 155,
+        "bends": 520,
+        "bendLength": 1540
       },
       {
         "type": "river",
@@ -2396,7 +2658,10 @@
         "mouth": 26,
         "seed": 384,
         "toLat": 29,
-        "toLon": 160
+        "toLon": 160,
+        "bends": 480,
+        "bendLength": 1430,
+        "zigzag": 0.5
       },
       {
         "type": "river",
@@ -2408,7 +2673,128 @@
         "mouth": 28,
         "seed": 385,
         "toLat": 26,
-        "toLon": 151
+        "toLon": 151,
+        "bends": 640,
+        "bendLength": 1650
+      },
+      {
+        "type": "river",
+        "lat": -52,
+        "lon": 322,
+        "bearing": 250,
+        "length": 40000,
+        "width": 8,
+        "mouth": 26,
+        "seed": 389,
+        "toLat": -55,
+        "toLon": 258,
+        "steer": 60,
+        "bends": 560,
+        "bendLength": 1650,
+        "zigzag": 0.4
+      },
+      {
+        "type": "river",
+        "lat": 79,
+        "lon": 20,
+        "bearing": 230,
+        "length": 40000,
+        "width": 9,
+        "mouth": 30,
+        "seed": 390,
+        "toLat": 50,
+        "toLon": -35,
+        "steer": 30,
+        "bends": 720,
+        "bendLength": 2100
+      },
+      {
+        "type": "river",
+        "lat": 63,
+        "lon": 195,
+        "bearing": 330,
+        "length": 40000,
+        "width": 7,
+        "mouth": 22,
+        "seed": 391,
+        "toLat": 84.5,
+        "toLon": 119,
+        "bends": 440,
+        "bendLength": 1320,
+        "zigzag": 0.7
+      },
+      {
+        "type": "river",
+        "lat": 10,
+        "lon": 266,
+        "bearing": 80,
+        "length": 40000,
+        "width": 7,
+        "mouth": 22,
+        "seed": 392,
+        "toLat": 8.8,
+        "toLon": -80.3,
+        "bends": 400,
+        "bendLength": 1210
+      },
+      {
+        "type": "river",
+        "lat": -22,
+        "lon": 153,
+        "bearing": 150,
+        "length": 40000,
+        "width": 8,
+        "mouth": 26,
+        "seed": 393,
+        "toLat": -40,
+        "toLon": 172,
+        "bends": 600,
+        "bendLength": 1760,
+        "zigzag": 0.5
+      },
+      {
+        "type": "river",
+        "lat": 30,
+        "lon": 330,
+        "bearing": 0,
+        "length": 40000,
+        "width": 7,
+        "mouth": 24,
+        "seed": 394,
+        "toLat": 50,
+        "toLon": -35,
+        "bends": 560,
+        "bendLength": 1650,
+        "zigzag": 0.5
+      },
+      {
+        "type": "river",
+        "lat": -30,
+        "lon": 110,
+        "bearing": 120,
+        "length": 40000,
+        "width": 6,
+        "mouth": 20,
+        "seed": 395,
+        "toLat": -40,
+        "toLon": 172,
+        "bends": 520,
+        "bendLength": 1540,
+        "zigzag": 0.6
+      },
+      {
+        "type": "river",
+        "lat": 80,
+        "lon": 140,
+        "bearing": 290,
+        "length": 40000,
+        "width": 5,
+        "mouth": 14,
+        "seed": 396,
+        "toLat": 84.5,
+        "toLon": 119,
+        "bends": 240,
+        "bendLength": 770
       },
       {
         "type": "river",
@@ -2498,7 +2884,10 @@
         ],
         "width": 9,
         "mouth": 16,
-        "seed": 386
+        "seed": 386,
+        "bends": 22,
+        "bendLength": 300,
+        "zigzag": 0.5
       },
       {
         "type": "river",
@@ -2836,7 +3225,10 @@
         ],
         "width": 12,
         "mouth": 30,
-        "seed": 387
+        "seed": 387,
+        "bends": 35,
+        "bendLength": 450,
+        "zigzag": 0.5
       },
       {
         "type": "river",
@@ -3090,7 +3482,9 @@
         ],
         "width": 10,
         "mouth": 26,
-        "seed": 388
+        "seed": 388,
+        "bends": 30,
+        "bendLength": 420
       },
       {
         "type": "flatten",
