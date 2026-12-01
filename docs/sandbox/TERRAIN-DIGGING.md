@@ -130,7 +130,7 @@ A planetoid digs too, with radial columns instead of vertical ones (`Source/Plan
   before it and leaves no shelf on open ground (a steep slope may keep a thin lip: overhangs are allowed, as below).
 - **Scoops.** A bucket on an arm takes bites when it is really pushed in, and pours dirt, stone and sand back as fill (docs/sandbox/CONSTRUCTS.md "Scoops"). Same ops, same log, stopping at `scoops.logShare`.
 - **Network.** The server applies an op and broadcasts it (`Msg.TerrainDig`, 15 bytes per op, protocol 108). A joiner
-  gets the match's whole log. The ops use no trigonometry, so every peer ends with the same ground. Only ops that
+  gets the match's whole log, folded ([Pit blocks](#pit-blocks)). The ops use no trigonometry, so every peer ends with the same ground. Only ops that
   changed something are logged, up to `MaxOps` (65,536).
 - **Restore.** `Map.RestoreProps` (every match) fills the ground in again.
 - **Thin roofs fall in.** A crater takes its flattened ball and everything up to a radius over the blast. Then, for
@@ -177,7 +177,8 @@ that (`logShare`, 49,152 ops) with a HUD reason; drills stop at half (32,768), s
 second that is 4.1 hours of one player's held button, about an hour of four players'. A log that full is 720 KB to a joiner
 (64 ops a packet) and replays in about 100 ms (2 us an op, "Terrain sculpting" prints it). A compact state of columns
 was rejected: a column is about 8 bytes and a dug cell up to 64 columns, so the log is the smaller of the two until a spot has
-been worked over many times. The log is empty again when the map restores. Nothing is saved yet.
+been worked over many times. The log is empty again when the map restores. A world save keeps it (section `GNDS`). Since pit blocks (protocol 538) a worked
+block folds into one snapshot, so the log grows with the area worked, not the ops ([Pit blocks](#pit-blocks)).
 
 Overhangs and pits follow the rules above. A pit can be dug too deep to climb out of; dirt carried builds a way out.
 Constructs and loose bodies near a change wake (`AfterDig`). Zombies and props are not checked by a fill. "Terrain sculpting"
@@ -209,6 +210,40 @@ ground already done). A grade carries its far end after the op on the wire (`Msg
 save's ground section (`GNDS`), so an older build can't read the ground of a world saved with a grade in it. A plan of every column's top
 is made once for the ground's version (the measure, the burial checks and the op share it): a Clean holes op is about 0.5 ms, a
 32 m diagonal ramp about 0.1 ms.
+
+## Bench cuts
+
+`DigKind.BenchCut` (protocol 538; `TerrainEditsPits.cs`, `PlanetEditsPits.cs`) cuts a level bench in one op, for the extraction rigs that work
+big pits (a trencher lays one each metre of advance). The op is a box in the ground's own frame: `At` and `To` are its two ends across the
+ground (square ends; both at one point make a square pad), its half-width is the radius, its floor is `At`'s height and its top `To`'s (on a
+planetoid both are altitudes and the box lies along the floor's sphere). Every column whose middle is in the box loses [floor, top], and a
+roof thinner than `MinRoof` over it falls in, as for a scoop; it never fills. Limits (`GroundShape.BenchFits`): half-width up to 8 m, run up
+to 32 m, height from a sliver to 16 m; an op past them changes nothing on every peer. It carries its far end on the wire and in a save as a
+grade does (`GroundShape.HasTo`), measures what it gives like any dig (`Measure`), and only the server's own code asks for one (`Game.Dig`):
+no player tool makes it yet. A 24 m x 4 m x 2 m bench is about 0.2 ms on a planetoid, 0.03 ms on flat ground (`--bench-dig`).
+
+## Pit blocks
+
+Every logged op notes the drawing blocks (`DigBlocks`, 8 x 8 cells) it can read or change: its footprint, padded by a cell
+(`PitBlocks`, `OpKeys`). When 256 ops (`PitBlocks.FoldAt`) have been noted in one block since its last fold, the ground folds it: a
+`DigKind.PitBlock` entry goes in the log for that block, and for the blocks of the small ops that share it (up to 25), each holding the
+block's columns as they stand (spans, fill kind and fill start, bit for bit, deflated: a few KB). Then the log is compacted walking back
+from its end: an op is dropped when every block it reaches is set again by a later pit block with no kept op between them that reaches
+it, and a pit block when a later one of its block is. What is left replays to the same ground bit for bit (`StateDigest`, by place, not
+by the order cells were dug).
+
+- **Who folds.** Every peer, on its own counts: peers that applied the same ops fold at the same moment, so a live client's log stays the
+  server's. A joiner replays the folded log and then folds on its own counts; its log may differ from the server's, its ground doesn't.
+  Only the server stops at `MaxOps` (`Game.Dig`); a peer applies what it is sent up to `PitBlocks.HardCap` (twice that). The tools' log
+  shares (`logShare`, the drill's half) read the folded log, so a worked pit no longer runs them out.
+- **Wire and saves.** A pit block is its kind byte, its key (u32 on the wire, i32 in a save), its blob's length and the blob; on the wire
+  it goes in a `Msg.TerrainDig` packet of its own. A blob this build can't read is refused with a `[dig] REFUSED` line.
+- **What it costs** (`--bench-dig`, "pit" lines): six levels of benches stepped down a 24 m square and 4,000 scoops over its floor are
+  about 3,900 ops that changed the ground; with folding the log grows by 170-230 entries (13-15 folds, 3,700-3,900 dropped), a joiner is
+  sent 13-14 KB and a save holds 14-15 KB of it, and both replay to the same ground. A fold, the slowest op, walks the whole log: 0.4-0.7 ms
+  on a short one, about 4.6 ms with 60,000 entries before it (the bench digs those first). Ops reaching more than 64 blocks (a big crater's
+  band) aren't counted towards a fold, and the planetoid city's damage mask reads pit blocks too (`PlanetEdits.DugColumns`), counting the
+  log by `PitBlocks.Appended`, which a fold never shortens.
 
 ## Next slices
 

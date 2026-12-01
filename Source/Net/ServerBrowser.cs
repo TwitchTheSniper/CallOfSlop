@@ -927,7 +927,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      Lay-down Pad and Pad Tile), and a rover's tidy trip names its pad and kind with no step (WriteArms).
     // 537: fine and giant gun bores (Sean, 2026-12-01: 1 mm to 1.2 m): a receiver or barrel key may end "... 3mm bore)" (Pressed.FineBoreOf), a
     //      design's kit may say "boreMm", and a fine-bore gun's round is several shots (CGun.RoundShots), so both ends must read the same keys; no message changed.
-    public const ushort ProtocolVersion = 537;
+    // 538: ground ops at scale (docs/sandbox/TERRAIN-DIGGING.md "Bench cuts", "Pit blocks"): DigKind.BenchCut (a level cut carrying its far end
+    //      as a grade does) and DigKind.PitBlock (a block's folded columns: kind byte, key u32, blob length u32, blob) in Msg.TerrainDig.
+    public const ushort ProtocolVersion = 538;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

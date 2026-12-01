@@ -646,7 +646,9 @@ public sealed unsafe partial class CityRenderer
     private const float MaskCell = 1f;
 
     private float _maskReach;
-    private int _maskN, _maskOps = -1, _maskGen = -1;
+    private int _maskN, _maskGen = -1;
+    private long _maskOps = -1; // (log entries the mask has taken: PitBlocks.Appended, which a fold doesn't shorten)
+    private readonly List<(Vector3 Dir, float TopRadius)> _maskPit = new();
     private byte[] _mask = [];
     private bool _maskDug;
     private CityPlan? _maskPlan;
@@ -669,7 +671,7 @@ public sealed unsafe partial class CityRenderer
         }
         if (edits == null)
             return;
-        if (edits.Generation != _maskGen || edits.Log.Count < _maskOps)
+        if (edits.Generation != _maskGen || edits.Pits.Appended < _maskOps)
         {
             // (the ground was put back: start again from the whole log)
             Array.Clear(_mask);
@@ -678,13 +680,26 @@ public sealed unsafe partial class CityRenderer
             _maskDug = false;
             UploadMask(0, _maskN);
         }
-        if (edits.Log.Count == _maskOps)
+        // The entries logged since the mask last looked are the log's last ones (a fold drops older entries and adds its pit blocks
+        // at the end; one dropped before it was seen was folded into a pit block that is).
+        var fresh = (int)Math.Min(edits.Pits.Appended - _maskOps, edits.Log.Count);
+        if (fresh <= 0)
             return;
         int lo = int.MaxValue, hi = -1;
         var top = (float)plan.GroundRadius + CityGeometry.GroundTop;
-        for (var i = _maskOps; i < edits.Log.Count; i++)
+        for (var i = edits.Log.Count - fresh; i < edits.Log.Count; i++)
         {
             var op = edits.Log[i];
+            if (op.Kind == DigKind.PitBlock)
+            {
+                // A folded block: every column of it dug under the city's ground top (a joiner's replay has no scoops there to read).
+                _maskPit.Clear();
+                edits.DugColumns(op.Key, _maskPit);
+                foreach (var (dir, topRadius) in _maskPit)
+                    if (topRadius < top - TerrainEdits.MinSpan)
+                        MaskDisc(plan, dir, (float)(edits.Size * 0.75), ref lo, ref hi);
+                continue;
+            }
             if (op.Kind is not (DigKind.Crater or DigKind.Scoop))
                 continue;
             var rel = op.At - plan.PlanetCenter;
@@ -709,31 +724,36 @@ public sealed unsafe partial class CityRenderer
                 f = MathF.Abs(a) < r ? MathF.Sqrt(r * r - a * a) : 0;
             if (f <= 0)
                 continue;
-            var dir = rel / dist;
-            var t = new Vector2(Vector3.Dot(dir, plan.East), Vector3.Dot(dir, plan.North));
-            var tl = t.Length();
-            var p = tl > 1e-7f ? t / tl * MathF.Acos(Math.Clamp(Vector3.Dot(dir, plan.Up), -1, 1)) * (float)plan.GroundRadius : Vector2.Zero;
-            if (MathF.Abs(p.X) > _maskReach + f || MathF.Abs(p.Y) > _maskReach + f)
-                continue;
-            int x0 = Math.Max(0, (int)((p.X - f + _maskReach) / MaskCell)), x1 = Math.Min(_maskN - 1, (int)((p.X + f + _maskReach) / MaskCell));
-            int y0 = Math.Max(0, (int)((p.Y - f + _maskReach) / MaskCell)), y1 = Math.Min(_maskN - 1, (int)((p.Y + f + _maskReach) / MaskCell));
-            for (var y = y0; y <= y1; y++)
-                for (var x = x0; x <= x1; x++)
-                {
-                    float cx = (x + 0.5f) * MaskCell - _maskReach - p.X, cy = (y + 0.5f) * MaskCell - _maskReach - p.Y;
-                    if (cx * cx + cy * cy <= f * f)
-                        _mask[y * _maskN + x] = 255;
-                }
-            if (y0 <= y1)
-            {
-                lo = Math.Min(lo, y0);
-                hi = Math.Max(hi, y1);
-                _maskDug = true;
-            }
+            MaskDisc(plan, rel / dist, f, ref lo, ref hi);
         }
-        _maskOps = edits.Log.Count;
+        _maskOps = edits.Pits.Appended;
         if (hi >= lo)
             UploadMask(lo, hi - lo + 1);
+    }
+
+    /// <summary>Marks the mask over a disc of radius <paramref name="f"/> round the ground's point in unit direction <paramref name="dir"/> from the centre (rows lo..hi changed).</summary>
+    private void MaskDisc(CityPlan plan, Vector3 dir, float f, ref int lo, ref int hi)
+    {
+        var t = new Vector2(Vector3.Dot(dir, plan.East), Vector3.Dot(dir, plan.North));
+        var tl = t.Length();
+        var p = tl > 1e-7f ? t / tl * MathF.Acos(Math.Clamp(Vector3.Dot(dir, plan.Up), -1, 1)) * (float)plan.GroundRadius : Vector2.Zero;
+        if (MathF.Abs(p.X) > _maskReach + f || MathF.Abs(p.Y) > _maskReach + f)
+            return;
+        int x0 = Math.Max(0, (int)((p.X - f + _maskReach) / MaskCell)), x1 = Math.Min(_maskN - 1, (int)((p.X + f + _maskReach) / MaskCell));
+        int y0 = Math.Max(0, (int)((p.Y - f + _maskReach) / MaskCell)), y1 = Math.Min(_maskN - 1, (int)((p.Y + f + _maskReach) / MaskCell));
+        for (var y = y0; y <= y1; y++)
+            for (var x = x0; x <= x1; x++)
+            {
+                float cx = (x + 0.5f) * MaskCell - _maskReach - p.X, cy = (y + 0.5f) * MaskCell - _maskReach - p.Y;
+                if (cx * cx + cy * cy <= f * f)
+                    _mask[y * _maskN + x] = 255;
+            }
+        if (y0 <= y1)
+        {
+            lo = Math.Min(lo, y0);
+            hi = Math.Max(hi, y1);
+            _maskDug = true;
+        }
     }
 
     private void UploadMask(int row, int rows)
