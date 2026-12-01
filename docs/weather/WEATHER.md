@@ -155,8 +155,8 @@ just runs the weather faster. Nothing is on the wire, no protocol change, and th
 - `Source/App/Program.Rain.cs`: the frame's glue: the fog (`RainStorm.Fog`), the light (`RainStorm.Light`: the sun
   dimmed and spread, a flash's light on top), the volumetric fog's density and height (`VolumeFog.Weather`: mist
   thickens and lowers it, so it lies in the valleys; Tangle's fog is in Constructs/Air.json; since 2026-12-01 its height is
-  measured from the local ground's mean over a few hundred metres, `VolumeFog.MistCells`, so a high valley holds its own mist and a
-  gorge pools more), the sky's cloud cover
+  measured from the planet's base but never more than one scale height over the local ground's mean over a few hundred metres,
+  `VolumeFog.MistCells`: low plains keep their fog, a high valley holds its own thinner mist and a gorge pools more), the sky's cloud cover
   (`SkyRenderer.WeatherCover`), lamps in the gloom, and the sound.
 - `Source/Audio/Audio.Rain.cs`, `SynthRain.cs`: a 10 s rain loop (dull under a roof) and three thunder claps (near,
   mid, far), made off the main thread, on the mixer's Weather row.
