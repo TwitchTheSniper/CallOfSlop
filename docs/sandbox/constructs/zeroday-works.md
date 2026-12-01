@@ -66,6 +66,17 @@ wide Extruder. A station's order split over alike presses keeps to the presses w
 (`ConstructCrafting.FedPresses`), so a Cell Well no longer goes to a lane press whose 2.3 m run can't carry it. The press-row rule that
 turns tiles toward the station leaves these runs alone (`MissileWorksTiles`).
 
+**A missile's kit is a few big segments** (Sean 2026-12-01: "it should make one piece of the required size and only build the missile
+out of bigger, larger segments"; `BakeKits.OrdnanceKit`). Each row of a design (a section and its count: "Warhead HE*2" is one row) is
+one pressed piece on that section's die and pattern, of a blank the missile's diameter across and the row's length long, laid nose to
+tail; a row longer than its die takes or than a Roller Tile (`MaxSegmentCm`, 2 m) is pressed in equal lengths. At 25 cm a row of one is
+the catalogue section itself. The body bar and the lug bar went, and a bigger missile no longer takes a diameter's cube of 25 cm
+sections: the frigate's 50 cm torpedo was 50 pieces (a 5.3 m bar and 48 sections), now 5. The ordnance section patterns on the Shell
+and Bell dies press any size their die takes (no longer "presetsOnly"), and their bay 2 kit goes with the blank's mass (the old count
+at the catalogue size, a 50 cm seeker's 16 Circuit Boards as its eight sections took). A sized section is a plain segment
+(`Pressed.BuildOf` drops its section numbers): an Ordnance Bench never takes one. A design whose row no die presses at its size (past
+180 cm on the Shell die, 360 cm on the Bell) keeps the old kit, with a `[bake kits] ... no kit of sized segments` line saying why.
+
 ## The shed's shell parts
 
 The steel shed over the bays is built from part kit generator `factory_shell` (`Source/PartKit/Generators/FactoryShellParts.Mill.cs`), parts in `Constructs/Parts/Factory/Shed`, section "Factory shell". Nothing places them yet: the works generator does that.

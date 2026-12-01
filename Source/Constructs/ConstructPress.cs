@@ -706,9 +706,9 @@ public static partial class ConstructPress
         return pattern?.Bay2;
     }
 
-    /// <summary>How much more of its kit the hopper takes: twice the next stroke's, or a few strokes' when no blank is in.</summary>
+    /// <summary>How much more of its kit the hopper takes: twice the next stroke's, or a few strokes' when no blank is in (its "idle" when it says one).</summary>
     private static int KitRoom(CStore st, PressAmount kit, int need) =>
-        Math.Max(0, (need > 0 ? need * 2 : Math.Min(kit.Max, kit.Part != null ? 12 : 60)) - KitHeld(st, kit));
+        Math.Max(0, (need > 0 ? need * 2 : Math.Min(kit.Max, kit.Idle > 0 ? kit.Idle : kit.Part != null ? 12 : 60)) - KitHeld(st, kit));
 
     /// <summary>Server: a part into the hopper (a chute, or F). True when it went in; a part the pattern doesn't want is noted on the bay.</summary>
     public static bool FeedKitPart(ConstructWorld world, Construct c, int part, ConstructPartDef item)

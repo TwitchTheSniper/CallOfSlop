@@ -44,6 +44,7 @@ public sealed class PressAmount
     public float Base, Rate;
     public PressMeasure By;
     public int Max = 9999;
+    public int Idle; // "idle": the most bay 2 stocks with no blank in and no order (0: 12 parts or 60 units, as ever; a sized missile segment's kit, its catalogue count)
 
     public int For(float measure) => Math.Clamp((int)MathF.Ceiling(Base + Rate * measure - 1e-4f), 1, Max);
 
@@ -202,14 +203,16 @@ public sealed class PressDie
         if (best != null)
             return best;
         foreach (var p in Patterns)
-            if (p.Auto && Takes(p, section))
+            if (p.Auto && p.Like.Ord == null && Takes(p, section))
                 return p;
         return null;
     }
 
     private void Nearer(PressPattern p, in ExtrusionKey standard, in ExtrusionKey k, int section, ref PressPattern? best, ref int dist)
     {
-        if (standard.Shape != k.Shape || standard.Mask != k.Mask || !Takes(p, section))
+        // (an ordnance section's pattern presses a sized segment only for a missile kit's order, which names it: on Auto only its
+        // catalogue blank, matched above, so a stray bar on an idle Shell or Bell press stays a bar)
+        if (p.Like.Ord != null || standard.Shape != k.Shape || standard.Mask != k.Mask || !Takes(p, section))
             return;
         var d = Math.Abs(standard.W - k.W) + Math.Abs(standard.H - k.H) + Math.Abs(standard.Wall - k.Wall);
         if (d < dist)
@@ -416,7 +419,7 @@ internal static class PressDies
             throw new FormatException($"{where}: a \"like\" body is a part of plain boxes (no hull, no screen): {p.Like.Name} isn't");
         if (e.TryGetProperty("bay2", out var b2))
         {
-            Keys(b2, where + ".bay2", "part", "material", "base", "rate", "by", "max");
+            Keys(b2, where + ".bay2", "part", "material", "base", "rate", "by", "max", "idle");
             var a = new PressAmount();
             if (b2.TryGetProperty("part", out var bp))
                 a.Part = byName.GetValueOrDefault(bp.GetString() ?? "") ?? throw new FormatException($"{where}: bay 2's part \"{bp.GetString()}\" doesn't exist");
@@ -428,6 +431,7 @@ internal static class PressDies
             a.Rate = b2.TryGetProperty("rate", out var r) ? Num(r, where + ".bay2.rate", 0, 1000) : 0;
             a.By = MeasureOf(b2, where + ".bay2");
             a.Max = b2.TryGetProperty("max", out var mx) ? (int)Num(mx, where + ".bay2.max", 1, 9999) : 9999;
+            a.Idle = b2.TryGetProperty("idle", out var idl) ? (int)Num(idl, where + ".bay2.idle", 1, 9999) : 0;
             p.Bay2 = a;
         }
         if (e.TryGetProperty("scale", out var sc))

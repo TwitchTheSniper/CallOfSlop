@@ -1913,10 +1913,13 @@ public static partial class ConstructStation
 
     /// <summary>
     /// Server: may an early piece (<see cref="PadEarly"/>) that other pieces queue behind on its run lie on pick pad <paramref name="pad"/>
-    /// all the same? True while the early pieces on the pad, this one with them, cover at most half its floor (each by its largest face), so the pad keeps room for the
+    /// all the same? True while the early pieces on the pad, this one with them, cover at most half its floor, so the pad keeps room for the
     /// pieces a step can take now. A shared run (a Works II press row: two presses and an Assembler onto one pad) must never stand still
     /// behind one piece the station will want later: the Drive Core Ms made in the first batch held the row, the Assembler's out and both
-    /// presses behind it for good (Sean, 2026-11-27). Allocates nothing.
+    /// presses behind it for good (Sean, 2026-11-27). The floor is what the pad's columns of early kinds cover, as they are packed: a piece
+    /// that goes on top of a stack of its kind covers nothing more (Sean, 2026-12-01: a flat plate waited at its run's end on a Works II pick
+    /// pad, half on it, while the same plate lay on the pad with room on top; counted piece by piece, the second read as past half the floor,
+    /// and set down by hand it stacked and the line ran on). Allocates nothing.
     /// </summary>
     public static bool EarlyRoom(ConstructWorld world, Construct c, int pad, ConstructPartDef d)
     {
@@ -1925,13 +1928,25 @@ public static partial class ConstructStation
             return false;
         var hold = ConstructPads.RackDef(c, pad);
         var room = MathF.Max(0, hold.RackHoldMax.X - hold.RackHoldMin.X) * MathF.Max(0, hold.RackHoldMax.Z - hold.RackHoldMin.Z) * 0.5f;
-        var early = Face(d.BoundsMax - d.BoundsMin);
-        for (var k = 0; k < st.KindN && early <= room; k++)
-            if (ConstructParts.Def(st.KindDef![k]) is { } kd && EarlyFor(world, c, pad, kd))
-                early += st.KindCount![k] * Face(kd.BoundsMax - kd.BoundsMin);
+        if (!hold.IsPieceRack)
+            return false;
+        ConstructRackPack.Ensure(hold, st);
+        // (this piece: nothing more when it goes onto a stack of a column of its kind; else its footprint as it lies, a new stack or column)
+        var early = ConstructRackPack.Place(hold, st, d, true, out var slab, out var lane) == 0 && slab < st.SlabN && lane < st.Slabs![slab].Lanes
+            ? 0f
+            : Foot(ConstructRackPack.Hi(hold, d) - ConstructRackPack.Lo(hold, d));
+        for (var s = 0; s < st.SlabN && early <= room; s++)
+        {
+            ref readonly var sl = ref st.Slabs![s];
+            if (ConstructParts.Def(sl.Def) is not { } kd || !EarlyFor(world, c, pad, kd))
+                continue;
+            var n = 0;
+            for (var l = 0; l < sl.Lanes; l++)
+                n += st.SlabLanes![s * ConstructRackPack.MaxLanes + l] > 0 ? 1 : 0;
+            early += n * Foot(ConstructRackPack.Hi(hold, kd) - ConstructRackPack.Lo(hold, kd)); // (its stacks, each as one piece's footprint however high)
+        }
         return early <= room;
-        // (by floor, never stacked, each piece by its largest face: a long plate takes a lane however thin, and a flat pad's hold is near 0 m high)
-        static float Face(System.Numerics.Vector3 v) => MathF.Max(v.X * v.Z, MathF.Max(v.X * v.Y, v.Y * v.Z));
+        static float Foot(System.Numerics.Vector3 v) => v.X * v.Z;
     }
 
     /// <summary>Is a piece of kind <paramref name="d"/> early for rover station <paramref name="t"/>'s pick pads (<see cref="PadEarly"/>)?</summary>
