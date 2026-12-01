@@ -3,10 +3,12 @@ using System.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--ore-check [--map NAME] [--kind NAME] [--dig]</c> (docs/sandbox/constructs/gathering-and-salvage.md "Ore bodies"): a Sandbox
+/// <c>--ore-check [--map NAME] [--kind NAME] [--dig] [--drill [--seconds S]]</c> (docs/sandbox/constructs/gathering-and-salvage.md "Ore bodies"): a Sandbox
 /// world's ore bodies, headless. Per kind: its deposits and what they hold, then the deposit nearest the world's first spawn in
 /// words and as a section (cover dots, ore by the kind's letter, gas as ~), and with <c>--dig</c> a hand-drill column dug down
-/// through its body on the real dug ground, scoop by scoop: what came out as ore and what as spoil. The default map is the
+/// through its body on the real dug ground, scoop by scoop: what came out as ore and what as spoil; with <c>--drill</c> the shipped
+/// Rotary Drill Rig (the drill kit) stood over the same column in a creative world, its hopper emptied as a chute would, run for S
+/// seconds (default 1200): its bore and its draw minute by minute. The default map is the
 /// Proving Ground; a planetoid works the same (<c>--map Caledon</c>). Nothing is saved; the dug ground is cleared after.
 /// </summary>
 public static class OreCheck
@@ -19,6 +21,8 @@ public static class OreCheck
         var mapName = Flag("--map") ?? "Proving Ground";
         var only = Flag("--kind");
         var dig = args.Any(a => a.Equals("--dig", StringComparison.OrdinalIgnoreCase));
+        var drill = args.Any(a => a.Equals("--drill", StringComparison.OrdinalIgnoreCase));
+        var drillSeconds = float.TryParse(Flag("--seconds"), System.Globalization.CultureInfo.InvariantCulture, out var ds) ? ds : 1200f;
         var table = ResourceTable.Current;
         if (table.Problem.Length > 0)
         {
@@ -63,6 +67,8 @@ public static class OreCheck
                 Section(field, nearest, kind);
                 if (dig && !(kind.Body?.DrillOnly ?? false))
                     failures += DigColumn(map, field, nearest, kind) ? 0 : 1;
+                if (drill)
+                    failures += DrillColumn(map, field, nearest, kind, drillSeconds) ? 0 : 1;
             }
         }
         finally
@@ -99,19 +105,12 @@ public static class OreCheck
         }
     }
 
-    /// <summary>A hand-drill column down through a deposit's body on the real dug ground: ore and spoil, scoop by scoop. False when no ore came out.</summary>
-    private static bool DigColumn(Map map, ResourceField field, int di, ResourceKind kind)
+    /// <summary>The richest column of a deposit's body near the top: where a player would start (on the map, not past its edge).</summary>
+    private static bool RichColumn(Map map, ResourceField field, int di, out float ba, out float bb, out float bestDepth)
     {
-        IDigGround? e = map.Terrain is { } t ? t.Edits : map.Planetoid?.Edits;
-        if (e == null)
-        {
-            Console.WriteLine("  dig: this map has no ground to dig");
-            return true;
-        }
-        var table = DiggingTable.Current;
-        // The richest column of the body near the top: where a player would start (on the map, not past its edge).
         var (ra, rb) = field.PlanOf(di);
-        var (bestScore, bestDepth, ba, bb) = (float.MinValue, float.MaxValue, 0f, 0f);
+        var bestScore = float.MinValue;
+        (bestDepth, ba, bb) = (float.MaxValue, 0f, 0f);
         for (var j = -6; j <= 6; j++)
             for (var i = -6; i <= 6; i++)
             {
@@ -131,7 +130,83 @@ public static class OreCheck
                 if (!float.IsNaN(first) && hits - first * 0.1f > bestScore)
                     (bestScore, bestDepth, ba, bb) = (hits - first * 0.1f, first, a, b);
             }
-        if (bestDepth == float.MaxValue)
+        return bestDepth != float.MaxValue;
+    }
+
+    /// <summary>
+    /// The Rotary Drill Rig (the drill kit's blueprint) stood with its bit's foot at the ground over a deposit's richest column, in a
+    /// creative world, for <paramref name="seconds"/> of its 10 Hz gather step: its bore and draw a minute at a time, its hopper emptied
+    /// each step as a chute would. False when it drew no ore of the deposit.
+    /// </summary>
+    private static bool DrillColumn(Map map, ResourceField field, int di, ResourceKind kind, float seconds)
+    {
+        if (!RichColumn(map, field, di, out var ba, out var bb, out var oreFrom))
+        {
+            Console.WriteLine("  drill: no ore within 80 m of the surface on the map: FAILED");
+            return false;
+        }
+        if (ConstructBuild.FindBlueprint("Rotary Drill Rig") is not { } bp)
+        {
+            Console.WriteLine("  drill: no Rotary Drill Rig blueprint: FAILED");
+            return false;
+        }
+        var w = new ConstructWorld { Resources = field, CreativeRecycling = true };
+        var top = field.PointIn(di, ba, bb, 0);
+        if (ConstructBuild.Build(w, bp, top + new Vector3(0, 8, 0), Quaternion.Identity, out var why) is not { } c)
+        {
+            Console.WriteLine($"  drill: the rig didn't build ({why}): FAILED");
+            return false;
+        }
+        c.Anchored = true;
+        c.Vel = Vector3.Zero;
+        var head = ConstructDrillRig.HeadOf(c);
+        if (head < 0 || !ConstructDrillRig.Find(w, c, head, out var rig) || rig.Bit < 0 || rig.Hopper < 0)
+        {
+            Console.WriteLine("  drill: the rig has no head, bit or hopper: FAILED");
+            return false;
+        }
+        // Its bit's foot onto the ground as built (a planetoid's ground by its own up: the rig stands as built, so only flat ground is fair).
+        ref var bp0 = ref c.Parts[rig.Bit];
+        var bd = bp0.D;
+        c.WorldFrame(bp0.Seg, out var q, out var t);
+        var foot = t + Vector3.Transform(bp0.Pos + Rot24.Apply(bp0.Rot, new Vector3((bd.BoundsMin.X + bd.BoundsMax.X) * 0.5f, bd.BoundsMin.Y, (bd.BoundsMin.Z + bd.BoundsMax.Z) * 0.5f)), q);
+        var ground = field.Terrain is { } tr ? DrillShaft.Surface(tr, foot.X, foot.Z) : field.Ground(foot.X, foot.Z);
+        c.Pos += new Vector3(0, ground - 0.1f - foot.Y, 0);
+        var st = w.StoreOf(c, head)!;
+        var hopper = w.StoreOf(c, rig.Hopper)!;
+        var left = field.LeftOf(di);
+        Console.WriteLine($"  drill: a Rotary Drill Rig ({rig.BitAcross:0.##} m bit, rods to {rig.Reach:0.#} m) at {ba:0}, {bb:0} m in the deposit's frame, ore from {oreFrom:0.0} m:");
+        var got = 0;
+        var mat = RecyclingTable.Current.IdOf(kind.Material);
+        var ticks = (int)(seconds * World.TickRate);
+        string Look() => ConstructDrillRig.Look(w, c, head, c.Parts[head].D, st);
+        for (var k = 0; k < ticks; k++)
+        {
+            ConstructGatherer.Step(w);
+            if (hopper.Amount > 0)
+            {
+                if (hopper.Material == mat)
+                    got += hopper.Amount;
+                hopper.Amount = 0; // (a chute takes it on)
+            }
+            if ((k + 1) % (World.TickRate * 60) == 0)
+                Console.WriteLine($"    {(k + 1) / World.TickRate / 60,3} min: {Look()}, {got} {kind.Material} drawn");
+        }
+        Console.WriteLine($"  drill: {seconds / 60:0.#} min drew {got} {kind.Material}; the deposit went from {left:N0} to {field.LeftOf(di):N0}{(got > 0 ? "" : ": FAILED")}");
+        return got > 0;
+    }
+
+    /// <summary>A hand-drill column down through a deposit's body on the real dug ground: ore and spoil, scoop by scoop. False when no ore came out.</summary>
+    private static bool DigColumn(Map map, ResourceField field, int di, ResourceKind kind)
+    {
+        IDigGround? e = map.Terrain is { } t ? t.Edits : map.Planetoid?.Edits;
+        if (e == null)
+        {
+            Console.WriteLine("  dig: this map has no ground to dig");
+            return true;
+        }
+        var table = DiggingTable.Current;
+        if (!RichColumn(map, field, di, out var ba, out var bb, out var bestDepth))
         {
             Console.WriteLine("  dig: no ore within 80 m of the surface on the map: FAILED");
             return false;

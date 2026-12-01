@@ -1,0 +1,70 @@
+{
+  "format": "call-of-slop-construct-blueprint/1",
+  "name": "Rotary Drill Rig",
+  "description": "The drill kit at its pressed sizes: a Drill Mast with a Rotary Head on its front, a 3 m Drill Rod and a Tricone Bit under it, four spare rods stood up its side (15 m of string in all), a Collar Hopper by its foot and a Small Genset with its fuel. Stand it with the bit at the ground over an ore body and freeze it: it bores down, then draws ore from a cone round the bit.",
+  "steps": [
+    {
+      "part": "Drill Mast"
+    },
+    {
+      "part": "Rotary Head",
+      "on": 0,
+      "socket": "front",
+      "by": "back"
+    },
+    {
+      "part": "Drill Rod",
+      "on": 1,
+      "socket": "spindle",
+      "by": "top"
+    },
+    {
+      "part": "Tricone Bit",
+      "on": 2,
+      "socket": "bottom",
+      "by": "top"
+    },
+    {
+      "part": "Collar Hopper",
+      "on": 0,
+      "socket": "+x",
+      "by": "-x"
+    },
+    {
+      "part": "Small Genset",
+      "on": 0,
+      "socket": "-x",
+      "by": "+x"
+    },
+    {
+      "part": "Small Fuel Tank",
+      "on": 5,
+      "socket": "-z",
+      "by": "+z"
+    },
+    {
+      "part": "Drill Rod",
+      "on": 0,
+      "socket": "+x.hi",
+      "by": "-x"
+    },
+    {
+      "part": "Drill Rod",
+      "on": 7,
+      "socket": "+x",
+      "by": "-x"
+    },
+    {
+      "part": "Drill Rod",
+      "on": 8,
+      "socket": "+x",
+      "by": "-x"
+    },
+    {
+      "part": "Drill Rod",
+      "on": 9,
+      "socket": "+x",
+      "by": "-x"
+    }
+  ]
+}

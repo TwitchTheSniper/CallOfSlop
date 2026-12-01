@@ -86,6 +86,7 @@ public static class PartKit
         new Generators.HydraulicsParts(),
         new Generators.BulkBeltParts(), // (the bulk belt's pieces: idler sets, pulleys, the drive, the Surge Hopper and the Belt Sorter; before the press, whose patterns name them)
         new Generators.TrencherParts(), // (the trencher's pieces: sprocket, boom, idler, cutter chain, spoil auger, crumber, pick; before the press, whose patterns name them)
+        new Generators.DrillKitParts(), // (the drill kit's pieces, ore extraction brief E: before PressParts, whose Bit die and drill patterns name them)
         new Generators.PressParts(),
         new Generators.ExtrusionParts(),
         new Generators.MachineMastParts(), // (the block machines' shared cells: the Mast Block)

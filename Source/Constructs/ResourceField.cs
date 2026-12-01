@@ -500,6 +500,11 @@ public sealed partial class ResourceField
     /// <summary>What the spot <paramref name="key"/> still gives (a flat world asks with y 0).</summary>
     public int SpotLeft(uint key) => _spots.TryGetValue(key, out var taken) ? Math.Max(0, SpotUnits - taken) : SpotUnits;
 
+    /// <summary>What a spot has given so far, and a draw from it (a drill kit rig's cone: ConstructDrillRig; server, saved with the spots).</summary>
+    public int SpotTaken(uint key) => _spots.GetValueOrDefault(key);
+
+    public void SpotSpend(uint key, int n) => Spend(key, n);
+
     /// <summary>Is the spot under a point worked out?</summary>
     public bool WorkedOut(Vector3 p) => SpotLeft(SpotKey(_planet != null ? p : p with { Y = 0 })) <= 0;
 

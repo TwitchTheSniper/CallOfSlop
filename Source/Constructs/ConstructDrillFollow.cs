@@ -22,7 +22,7 @@ public static class ConstructDrillFollow
     /// held up short of its step, <see cref="GatherStall.WorkedOut"/> with no rail to move it or every rail at its end. The drill isn't busy in any
     /// of them, so it draws nothing while it waits.
     /// </summary>
-    public static GatherStall Advance(ConstructWorld world, Construct c, int part)
+    public static GatherStall Advance(ConstructWorld world, Construct c, int part, float step = ResourceField.SpotSize)
     {
         Span<int> rails = stackalloc int[MaxRails];
         var n = 0;
@@ -49,10 +49,10 @@ public static class ConstructDrillFollow
         {
             ref var j = ref c.Joints[rails[k]];
             var travel = MathF.Max(0.01f, j.Max - j.Min);
-            var step = ResourceField.SpotSize / travel;
-            if (j.RestAt + step <= 1f + 1e-3f)
+            var share = step / travel; // (a spot, or a drill kit rig's 2 x 6 d: ConstructDrillRig)
+            if (j.RestAt + share <= 1f + 1e-3f)
             {
-                SetRest(world, c, rails[k], j.RestAt + step);
+                SetRest(world, c, rails[k], j.RestAt + share);
                 for (var i = 0; i < k; i++)
                     SetRest(world, c, rails[i], 0f); // (the inner rails back to their start: a new row)
                 return GatherStall.Moving;

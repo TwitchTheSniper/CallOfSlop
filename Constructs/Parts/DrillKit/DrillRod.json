@@ -1,0 +1,273 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Drill Rod",
+  "description": "A length of drill string: weld it under a Rotary Head's spindle, more rods under it, a bit at the foot. The rods a rig carries (in its string, welded on by their sides as spares, or in a Piece Rack on it) are how deep it can bore.",
+  "group": "Production",
+  "section": "Drill kit",
+  "role": "frame",
+  "tool": "welder",
+  "drill": {
+    "piece": "rod"
+  },
+  "mass": 70.0,
+  "health": 500,
+  "armour": 20,
+  "material": "steel",
+  "color": "#98a1a9",
+  "attachSeconds": 4.0,
+  "boxes": [
+    {
+      "min": [
+        -0.05,
+        0.0,
+        -0.05
+      ],
+      "max": [
+        0.05,
+        3.0,
+        0.05
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.04,
+        0.14,
+        -0.04
+      ],
+      "max": [
+        0.04,
+        2.76,
+        0.04
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "inner": 0.5,
+      "front": "+y",
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.0505,
+        2.76,
+        -0.0505
+      ],
+      "max": [
+        0.0505,
+        2.997,
+        0.0505
+      ],
+      "color": "#4c5157",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y",
+      "finish": "dirty steel",
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.0475,
+        0.003,
+        -0.0475
+      ],
+      "max": [
+        0.0475,
+        0.14,
+        0.0475
+      ],
+      "color": "#4c5157",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y",
+      "finish": "dirty steel",
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.055,
+        2.8,
+        -0.025
+      ],
+      "max": [
+        -0.039,
+        2.88,
+        0.025
+      ],
+      "color": "#2b2f33",
+      "detail": true
+    },
+    {
+      "min": [
+        0.039,
+        2.8,
+        -0.025
+      ],
+      "max": [
+        0.055,
+        2.88,
+        0.025
+      ],
+      "color": "#2b2f33",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.055,
+        0.04,
+        -0.025
+      ],
+      "max": [
+        -0.039,
+        0.12,
+        0.025
+      ],
+      "color": "#2b2f33",
+      "detail": true
+    },
+    {
+      "min": [
+        0.039,
+        0.04,
+        -0.025
+      ],
+      "max": [
+        0.055,
+        0.12,
+        0.025
+      ],
+      "color": "#2b2f33",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.042,
+        0.5,
+        -0.042
+      ],
+      "max": [
+        0.042,
+        0.53,
+        0.042
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.042,
+        1.0,
+        -0.042
+      ],
+      "max": [
+        0.042,
+        1.03,
+        0.042
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.042,
+        1.5,
+        -0.042
+      ],
+      "max": [
+        0.042,
+        1.53,
+        0.042
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.042,
+        2.0,
+        -0.042
+      ],
+      "max": [
+        0.042,
+        2.03,
+        0.042
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.042,
+        2.5,
+        -0.042
+      ],
+      "max": [
+        0.042,
+        2.53,
+        0.042
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "top",
+      "at": [
+        0.0,
+        3.0,
+        0.0
+      ],
+      "dir": "+y"
+    },
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "+x",
+      "at": [
+        0.05,
+        1.5,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x",
+      "at": [
+        -0.05,
+        1.5,
+        0.0
+      ],
+      "dir": "-x"
+    }
+  ]
+}

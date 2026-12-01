@@ -1130,6 +1130,8 @@ public static unsafe partial class Program
 
     private static string GathererWhy(ConstructPartDef d, CStore st, in ConstructHit hit, Game? g)
     {
+        if (d.GatherRotary && g != null)
+            return ConstructDrillRig.Look(g.Constructs, hit.Body, hit.Part, d, st); // (a drill kit's Rotary Head: ConstructDrillRig.cs)
         if (st.Held)
             return HeldLook;
         if (st.Busy)

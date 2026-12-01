@@ -564,6 +564,9 @@ public sealed partial class ConstructPartDef
     public float TankFlow; // a Fluid Tank: litres a second through its pipes at most
     public Fluid TankFluid; // what the tank holds (hoses and world links only move it between tanks that hold the same)
     public bool Stage; // a damage stage of another part ("stage": true): what a wall turns into as it loses chunks; not offered in the parts menu or on a rack
+    public DrillPiece Drill; // a drill kit piece ("drill": {"piece": ...}): bit, rod, head, mast, hopper or pick (ConstructDrillRig.cs)
+    public DrillBitKind DrillBit; // ...a bit's kind ("bit": tricone, drag, auger, core)
+    public bool GatherRotary; // a Rotary Head (storage.gather.kind "rotary"): it bores with the rig's string and bit (ConstructDrillRig.cs)
     public bool ToolDock; // a tool dock ("toolDock": the part name its piece must start with): F lets go of what is on its "dock" socket or clips a loose one on (ConstructEditsDock.cs)
     public string ToolDockFits = "";
     public bool ShellBodyFits => ToolDock && ToolDockFits == "Robot Shell"; // (a Robot Shell Dock: its shell is woken where it hangs, ConstructShell.Docked)
@@ -1535,7 +1538,7 @@ public static partial class ConstructParts
         "format", "name", "description", "role", "tool", "attachSeconds", "mass", "health", "armour", "material", "finish", "friction", "collider",
         "onBreak", "color", "boxes", "sockets", "engine", "wheel", "suspension", "fuelTank", "fluidTank", "seat", "hinge", "joint", "logic",
         "transmission", "battery", "capacitor", "alternator", "hitch", "power", "dial", "gun", "gunPart", "ammoBox", "yield", "core", "group", "section", "storage", "differential", "drive", "config", "legacy", "retired", "hydraulics", "toolOnly", "tray", "walk", "boarding", "ladder", "ladderFoot", "toolDock", "damaged", "stage", "faces", "faceAxis", "router",
-        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "shipDock", "shipDesigner", "weaponDesigner", "bulkBelt", "rig", "trencher",
+        "sight", "ordnance", "mooring", "wear", "eva", "air", "physicsOnly", "hose", "ports", "centreSockets", "sheet", "explosive", "tier", "runOut", "enginePiece", "sizeClass", "generator", "thruster", "burner", "flame", "rotor", "surface", "smoke", "dock", "breach", "launch", "jump", "conveyor", "panels", "pressDie", "remote", "camera", "shell", "office", "requisition", "container", "media", "speaker", "leg", "stabiliser", "door", "lifter", "craneRail", "lifterCab", "radar", "works", "worksPiece", "logiLink", "toolRack", "clampArm", "shellGantry", "shellPod", "moduleSocket", "modulePlug", "machineBlock", "seamSame", "turntable", "light", "armPiece", "stationDock", "shipDock", "shipDesigner", "weaponDesigner", "bulkBelt", "rig", "trencher", "drill",
     ];
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, a contoured shape with its settings (index 8 up to the last), and the glass flag (last).</summary>
     /// <summary>The keys a part box takes: its place, colour, detail and hidden flags, and a contoured shape with its settings.</summary>
@@ -1625,6 +1628,8 @@ public static partial class ConstructParts
         d.Stage = Opt(root, "stage") is { ValueKind: JsonValueKind.True };
         d.Walk = Opt(root, "walk") is { } walk ? EnumOf<WalkKind>(Str(walk, file, "walk"), file, "walk") : WalkKind.None;
         d.Boarding = Opt(root, "boarding") is { ValueKind: JsonValueKind.True }; // (a grab handle, a boarding ladder, a step plate: Use grabs on here first; ConstructRide.cs)
+        if (Opt(root, "drill") is { } drillPiece)
+            ConstructDrillRig.ReadPiece(d, drillPiece, file);
         if (Opt(root, "toolDock") is { } dockFits)
         {
             d.ToolDock = true;
@@ -2152,6 +2157,8 @@ public static partial class ConstructParts
             }
             case PartRole.Storage:
                 ConstructStorage.ParseStorage(d, block!.Value, file);
+                if (d.Drill == DrillPiece.Head && !d.GatherRotary || d.Drill == DrillPiece.Hopper && d.BulkCapacity <= 0)
+                    throw new ConstructPartException($"{file}: a Rotary Head is a gatherer of kind \"rotary\", a Collar Hopper a bin (storage)");
                 break;
             case PartRole.Generator:
                 ParseGenerator(d, block!.Value, file, bw);

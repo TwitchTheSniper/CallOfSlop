@@ -1,0 +1,545 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Auger Head",
+  "description": "A drill string's auger: a pilot point and a spiral flight that lifts what it cuts, for dirt and sand, quick to the collar. Weld it under the bottom Drill Rod.",
+  "group": "Production",
+  "section": "Drill kit",
+  "role": "frame",
+  "tool": "welder",
+  "drill": {
+    "piece": "bit",
+    "bit": "auger"
+  },
+  "mass": 30.0,
+  "health": 280,
+  "armour": 20,
+  "material": "steel",
+  "color": "#4c5157",
+  "attachSeconds": 3.0,
+  "boxes": [
+    {
+      "min": [
+        -0.04,
+        0.0,
+        -0.04
+      ],
+      "max": [
+        0.04,
+        0.6,
+        0.04
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.125,
+        0.08,
+        -0.125
+      ],
+      "max": [
+        0.125,
+        0.48,
+        0.125
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.04,
+        0.06,
+        -0.04
+      ],
+      "max": [
+        0.04,
+        0.52,
+        0.04
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y",
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.03,
+        0.0,
+        -0.03
+      ],
+      "max": [
+        0.03,
+        0.07,
+        0.03
+      ],
+      "color": "#c4c8cc",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "taper": [
+        0.15,
+        0.15
+      ],
+      "front": "-y",
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.018,
+        0.08,
+        -0.012
+      ],
+      "max": [
+        0.122,
+        0.1,
+        0.012
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.0123,
+        0.1,
+        0.0056
+      ],
+      "max": [
+        0.101,
+        0.12,
+        0.0767
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.0027,
+        0.12,
+        0.0165
+      ],
+      "max": [
+        0.046,
+        0.14,
+        0.1166
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.046,
+        0.14,
+        0.0165
+      ],
+      "max": [
+        0.0027,
+        0.16,
+        0.1166
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.101,
+        0.16,
+        0.0056
+      ],
+      "max": [
+        -0.0123,
+        0.18,
+        0.0767
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.122,
+        0.18,
+        -0.012
+      ],
+      "max": [
+        -0.018,
+        0.2,
+        0.012
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.101,
+        0.2,
+        -0.0767
+      ],
+      "max": [
+        -0.0123,
+        0.22,
+        -0.0056
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.046,
+        0.22,
+        -0.1166
+      ],
+      "max": [
+        0.0027,
+        0.24,
+        -0.0165
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.0027,
+        0.24,
+        -0.1166
+      ],
+      "max": [
+        0.046,
+        0.26,
+        -0.0165
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.0123,
+        0.26,
+        -0.0767
+      ],
+      "max": [
+        0.101,
+        0.28,
+        -0.0056
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.018,
+        0.28,
+        -0.012
+      ],
+      "max": [
+        0.122,
+        0.3,
+        0.012
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.0123,
+        0.3,
+        0.0056
+      ],
+      "max": [
+        0.101,
+        0.32,
+        0.0767
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.0027,
+        0.32,
+        0.0165
+      ],
+      "max": [
+        0.046,
+        0.34,
+        0.1166
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.046,
+        0.34,
+        0.0165
+      ],
+      "max": [
+        0.0027,
+        0.36,
+        0.1166
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.101,
+        0.36,
+        0.0056
+      ],
+      "max": [
+        -0.0123,
+        0.38,
+        0.0767
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.122,
+        0.38,
+        -0.012
+      ],
+      "max": [
+        -0.018,
+        0.4,
+        0.012
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.101,
+        0.4,
+        -0.0767
+      ],
+      "max": [
+        -0.0123,
+        0.42,
+        -0.0056
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.046,
+        0.42,
+        -0.1166
+      ],
+      "max": [
+        0.0027,
+        0.44,
+        -0.0165
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.0027,
+        0.44,
+        -0.1166
+      ],
+      "max": [
+        0.046,
+        0.46,
+        -0.0165
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.0123,
+        0.46,
+        -0.0767
+      ],
+      "max": [
+        0.101,
+        0.48,
+        -0.0056
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.085,
+        0.05,
+        -0.015
+      ],
+      "max": [
+        0.115,
+        0.09,
+        0.015
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.115,
+        0.05,
+        -0.015
+      ],
+      "max": [
+        -0.085,
+        0.09,
+        0.015
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.05,
+        0.52,
+        -0.05
+      ],
+      "max": [
+        0.05,
+        0.544,
+        0.05
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y",
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.04,
+        0.544,
+        -0.04
+      ],
+      "max": [
+        0.04,
+        0.6,
+        0.04
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "taper": [
+        0.8,
+        0.8
+      ],
+      "front": "+y",
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.0416,
+        0.556,
+        -0.0416
+      ],
+      "max": [
+        0.0416,
+        0.572,
+        0.0416
+      ],
+      "color": "#2b2f33",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.0416,
+        0.5696,
+        -0.0416
+      ],
+      "max": [
+        0.0416,
+        0.5856,
+        0.0416
+      ],
+      "color": "#2b2f33",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.0416,
+        0.5832,
+        -0.0416
+      ],
+      "max": [
+        0.0416,
+        0.5992,
+        0.0416
+      ],
+      "color": "#2b2f33",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "top",
+      "at": [
+        0.0,
+        0.6,
+        0.0
+      ],
+      "dir": "+y"
+    }
+  ]
+}
