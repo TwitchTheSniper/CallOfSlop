@@ -106,18 +106,17 @@ public static unsafe partial class CloudVolume
         var map = World.Map;
         if (!Active || ShadeForcedOff || _sky is not { } s || map.Planetoid is not { } pl || !ShadeInit())
         {
-            if (ShadeHead[11] != 0f) // (the grid's flag: switched off once)
-            {
-                ShadeHead[11] = 0f;
-                WriteHead();
-            }
+            ShadeOff();
             return;
         }
         var eye = gfx.CameraPosition;
         var rel = eye - pl.Center;
         var len = rel.Length();
         if (len < 1f)
+        {
+            ShadeOff();
             return;
+        }
         var up = rel / len;
         if (!ReferenceEquals(_shadePlanet, pl) || Vector3.Distance(up * pl.Ground, _shadeUp * pl.Ground) > ShadeMove)
         {
@@ -174,6 +173,15 @@ public static unsafe partial class CloudVolume
         h.CopyTo(ShadeHead);
         WriteHead();
         ShadeLive = true;
+    }
+
+    /// <summary>The grid off (its flag 0): the offscreen pictures (part tiles, gun previews) and the menus draw without the clouds' shadow.</summary>
+    public static void ShadeOff()
+    {
+        if (ShadeHead[11] == 0f || _shadeBuf == 0)
+            return;
+        ShadeHead[11] = 0f;
+        WriteHead();
     }
 
     private static void WriteHead()
