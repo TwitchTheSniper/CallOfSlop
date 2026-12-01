@@ -127,7 +127,7 @@ public sealed partial class Map
                     case FoliageType.Shrub:
                         Disc(g, p.X, p.Z, ShrubRadius * s, ShrubOpacity, p.Y - 0.05f, p.Y + ShrubTop * s, layer: 1);
                         break;
-                    case FoliageType.Tree:
+                    case FoliageType.Tree or FoliageType.Emergent or FoliageType.Acacia or FoliageType.Understory:
                         Disc(g, p.X, p.Z, TreeRadius * s, TreeOpacity, p.Y + TreeLow * s, p.Y + s, layer: 2);
                         break;
                     case FoliageType.Pine:
@@ -156,7 +156,7 @@ public sealed partial class Map
         {
             FoliageType.Bush => BushRadius * f.Scale,
             FoliageType.Shrub => ShrubRadius * f.Scale,
-            FoliageType.Tree => TreeRadius * f.Scale,
+            FoliageType.Tree or FoliageType.Emergent or FoliageType.Acacia or FoliageType.Understory => TreeRadius * f.Scale,
             FoliageType.Pine => PineRadius * f.Scale,
             _ => 0.3f,
         };

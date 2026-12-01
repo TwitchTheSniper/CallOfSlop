@@ -8,44 +8,45 @@
   "halfZ": 21200,
   "maxPlayers": 8,
   "skybox": {
-    "preset": "overcast",
-    "zenith": "#7f9a94",
-    "horizon": "#d2dac4",
+    "preset": "clear",
+    "zenith": "#6e9498",
+    "horizon": "#dce4d2",
     "ground": "#3a4a2c",
     "sun": {
-      "color": "#fff0c8",
-      "intensity": 1.0
+      "color": "#fff2cc",
+      "intensity": 1.35
     },
     "clouds": {
-      "coverage": 0.65,
-      "density": 0.7,
-      "altitude": 1800,
+      "coverage": 0.48,
+      "density": 0.65,
+      "altitude": 2300,
       "speed": 8
     },
     "haze": {
-      "color": "#c4ceb4",
-      "strength": 0.9
+      "color": "#c8d6c4",
+      "strength": 0.55
     },
-    "ambient": 0.95
+    "ambient": 0.65
   },
   "rain": {
-    "seed": 11
+    "seed": 11,
+    "haze": 0.28
   },
   "planetoid": {
     "radius": 16000,
     "cell": 2,
     "strength": 10,
     "surface": {
-      "grass": "#2f4a22",
-      "dirt": "#4a4a2a",
-      "rock": "#3e4a36",
-      "sand": "#7a6a44",
-      "dirtSlope": 34,
-      "rockSlope": 52,
+      "grass": "#283e18",
+      "dirt": "#3e3220",
+      "rock": "#464b42",
+      "sand": "#a89668",
+      "dirtSlope": 24,
+      "rockSlope": 36,
       "sandBelow": -120,
-      "sea": "#2e5a4c",
-      "seaDeep": "#16342c",
-      "seaShore": "#5a4a30"
+      "sea": "#2d7a6e",
+      "seaDeep": "#133d3a",
+      "seaShore": "#a89668"
     },
     "biomes": {
       "seed": 7,
@@ -54,36 +55,47 @@
       "lapse": 6.5,
       "tempNoise": 1.5,
       "tempScale": 2400,
-      "wetScale": 1800,
-      "wetLow": -40,
-      "wetLowEdge": 140,
+      "wetScale": 2400,
+      "wetLow": 40,
+      "wetLowEdge": 160,
       "wetLowAdd": 0.35,
-      "clumps": 0.82,
-      "clumpScale": 80,
-      "standScale": 180,
+      "clumps": 0.78,
+      "clumpScale": 95,
+      "standScale": 220,
       "list": [
         {
           "name": "coastal swamp",
           "wet": [
-            0.75,
-            3.0
+            0.72,
+            3
           ],
           "height": [
             -600,
-            30
+            60
           ],
-          "slope": 12,
-          "grass": "#253b20",
-          "dirt": "#3a2a1a",
+          "slope": 14,
+          "grass": "#243d1e",
+          "dirt": "#3e3220",
+          "rock": "#464b42",
           "plants": [
             {
-              "type": "palm",
-              "density": 0.016,
+              "type": "log",
+              "density": 0.0008,
               "size": [
-                8,
-                14
+                5,
+                9
               ],
-              "color": "#2a541c",
+              "color": "#40402a",
+              "slope": 15
+            },
+            {
+              "type": "palm",
+              "density": 0.014,
+              "size": [
+                9,
+                15
+              ],
+              "color": "#2d5e1e",
               "bark": "#4e3c28",
               "patch": 0.5,
               "patchScale": 40,
@@ -91,10 +103,10 @@
             },
             {
               "type": "reed",
-              "density": 0.18,
+              "density": 0.16,
               "size": [
                 1.2,
-                1.8
+                1.9
               ],
               "color": "#4d5b24",
               "patch": 0.6,
@@ -103,10 +115,10 @@
             },
             {
               "type": "bracken",
-              "density": 0.12,
+              "density": 0.1,
               "size": [
-                0.8,
-                1.4
+                0.9,
+                1.5
               ],
               "color": "#2a4d20",
               "patch": 0.4,
@@ -114,9 +126,9 @@
             },
             {
               "type": "bush",
-              "density": 0.05,
+              "density": 0.04,
               "size": [
-                1.0,
+                1,
                 1.6
               ],
               "color": "#1f3a19",
@@ -124,7 +136,7 @@
             },
             {
               "type": "grass",
-              "density": 0.4,
+              "density": 0.3,
               "size": [
                 0.7,
                 1.2
@@ -137,26 +149,50 @@
         {
           "name": "lowland jungle",
           "wet": [
-            0.42,
-            3.0
+            0.38,
+            3
           ],
           "height": [
             -600,
-            340
+            180
           ],
           "slope": 42,
-          "grass": "#1a3512",
-          "dirt": "#33401f",
-          "rock": "#3a4632",
+          "grass": "#223c16",
+          "dirt": "#3e3220",
+          "rock": "#7a7c70",
           "plants": [
             {
-              "type": "tree",
-              "density": 0.0018,
+              "type": "log",
+              "density": 0.0012,
               "size": [
-                38,
-                54
+                6,
+                12
               ],
-              "color": "#224716",
+              "color": "#3c3b26",
+              "slope": 22,
+              "jitter": 0.15
+            },
+            {
+              "type": "mossystones",
+              "density": 0.0014,
+              "size": [
+                0.8,
+                1.8
+              ],
+              "color": "#4a5a34",
+              "slope": 35,
+              "patch": 0.5,
+              "patchScale": 60,
+              "jitter": 0.15
+            },
+            {
+              "type": "emergent",
+              "density": 0.0014,
+              "size": [
+                36,
+                52
+              ],
+              "color": "#3b6e22",
               "bark": "#3c3022",
               "patch": 0.6,
               "patchScale": 120,
@@ -164,12 +200,12 @@
             },
             {
               "type": "tree",
-              "density": 0.015,
+              "density": 0.013,
               "size": [
-                18,
-                26
+                16,
+                24
               ],
-              "color": "#16330c",
+              "color": "#244d18",
               "bark": "#3a2e20",
               "patch": 0.3,
               "patchScale": 70,
@@ -177,76 +213,78 @@
               "jitter": 0.12
             },
             {
-              "type": "tree",
-              "density": 0.0005,
+              "type": "understory",
+              "density": 0.006,
+              "size": [
+                5,
+                10
+              ],
+              "color": "#24461a",
+              "bark": "#3a2e20",
+              "patch": 0.4,
+              "patchScale": 50,
+              "stand": 0.5
+            },
+            {
+              "type": "emergent",
+              "density": 0.00035,
               "size": [
                 30,
-                44
+                42
               ],
-              "color": "#b8842a",
+              "color": "#d49a2a",
               "bark": "#4a3a2a",
-              "patch": 0.7,
+              "patch": 0.75,
               "patchScale": 300,
               "jitter": 0.15
             },
             {
               "type": "palm",
-              "density": 0.01,
+              "density": 0.009,
               "size": [
-                8,
-                13
+                9,
+                14
               ],
-              "color": "#2b561c",
+              "color": "#2d5e1e",
               "bark": "#4e4230",
               "patch": 0.4,
               "patchScale": 45,
               "stand": 0.5
             },
             {
-              "type": "birch",
-              "density": 0.003,
+              "type": "giantfern",
+              "density": 0.14,
               "size": [
-                12,
-                18
+                1.4,
+                2.2
               ],
-              "color": "#2f5018",
-              "bark": "#948464",
-              "stand": 0.4
-            },
-            {
-              "type": "shrub",
-              "density": 0.15,
-              "size": [
-                0.8,
-                1.5
-              ],
-              "color": "#284b1a",
+              "color": "#2a521c",
               "patch": 0.4,
               "patchScale": 12
-            },
-            {
-              "type": "bush",
-              "density": 0.06,
-              "size": [
-                1.0,
-                1.8
-              ],
-              "color": "#1b3512",
-              "patch": 0.3
             },
             {
               "type": "bracken",
               "density": 0.1,
               "size": [
-                1.0,
-                1.6
+                1,
+                1.7
               ],
               "color": "#244516",
               "patch": 0.5
             },
             {
+              "type": "bush",
+              "density": 0.05,
+              "size": [
+                1,
+                1.7
+              ],
+              "color": "#1b3512",
+              "patch": 0.3
+            },
+            {
               "type": "grass",
-              "density": 0.2,
+              "density": 0.18,
               "size": [
                 0.5,
                 0.9
@@ -259,26 +297,49 @@
         {
           "name": "highland jungle",
           "wet": [
-            0.22,
-            3.0
+            0.25,
+            3
           ],
           "height": [
-            300,
-            720
+            130,
+            400
           ],
-          "slope": 45,
-          "grass": "#233d1c",
-          "dirt": "#33401f",
-          "rock": "#3a4632",
+          "slope": 48,
+          "grass": "#28441c",
+          "dirt": "#3e3220",
+          "rock": "#74766a",
           "plants": [
             {
-              "type": "scotspine",
-              "density": 0.0015,
+              "type": "log",
+              "density": 0.001,
               "size": [
-                30,
-                48
+                5,
+                10
               ],
-              "color": "#22451f",
+              "color": "#3e3c28",
+              "slope": 22,
+              "jitter": 0.15
+            },
+            {
+              "type": "mossystones",
+              "density": 0.0018,
+              "size": [
+                0.8,
+                2
+              ],
+              "color": "#4e5c3a",
+              "slope": 40,
+              "patch": 0.5,
+              "patchScale": 60
+            },
+            {
+              "type": "acacia",
+              "density": 0.0018,
+              "size": [
+                26,
+                42
+              ],
+              "color": "#2f5a20",
               "bark": "#6b5946",
               "patch": 0.5,
               "patchScale": 150,
@@ -286,12 +347,12 @@
             },
             {
               "type": "tree",
-              "density": 0.014,
+              "density": 0.012,
               "size": [
-                16,
-                24
+                14,
+                22
               ],
-              "color": "#1c3814",
+              "color": "#1f4216",
               "bark": "#3d3024",
               "patch": 0.3,
               "patchScale": 60,
@@ -300,10 +361,10 @@
             },
             {
               "type": "tree",
-              "density": 0.0004,
+              "density": 0.0003,
               "size": [
                 24,
-                36
+                34
               ],
               "color": "#a8443a",
               "bark": "#4a3a2a",
@@ -312,29 +373,28 @@
               "jitter": 0.15
             },
             {
-              "type": "birch",
-              "density": 0.005,
+              "type": "palm",
+              "density": 0.004,
               "size": [
-                10,
-                16
+                8,
+                12
               ],
-              "color": "#2c4a16",
-              "bark": "#9a8c6c",
-              "stand": 0.5
+              "color": "#2d5e1e",
+              "bark": "#4e4230"
             },
             {
-              "type": "shrub",
+              "type": "giantfern",
               "density": 0.14,
               "size": [
-                0.8,
-                1.4
+                1.2,
+                1.8
               ],
               "color": "#2e5224",
               "patch": 0.3
             },
             {
               "type": "bracken",
-              "density": 0.12,
+              "density": 0.1,
               "size": [
                 0.9,
                 1.5
@@ -344,115 +404,67 @@
               "patchScale": 15
             },
             {
-              "type": "grass",
-              "density": 0.25,
-              "size": [
-                0.5,
-                0.8
-              ],
-              "color": "#354d24",
-              "patch": 0.5
-            },
-            {
               "type": "boulder",
-              "density": 0.001,
+              "density": 0.0015,
               "size": [
-                0.3,
-                1.5
+                0.4,
+                1.8
               ],
               "color": "#4c5240",
               "slope": 45,
-              "skew": 2.0
+              "skew": 2.2
             }
           ]
         },
         {
           "name": "karst towers",
           "wet": [
-            -1.0,
-            3.0
+            0.42,
+            0.68
           ],
           "height": [
             120,
-            1000
+            900
           ],
           "slope": 90,
-          "grass": "#2c4524",
+          "grass": "#2c4822",
           "dirt": "#4e3b26",
-          "rock": "#5b5d52",
+          "rock": "#8e9186",
           "plants": [
             {
-              "type": "pillar",
-              "density": 0.00015,
+              "type": "mossystones",
+              "density": 0.0022,
               "size": [
-                0.9,
-                2.5
+                1,
+                2.2
               ],
-              "color": "#6b6c5c",
-              "slope": 42,
-              "patch": 0.9,
-              "patchScale": 600,
-              "jitter": 0.08
+              "color": "#6e7464",
+              "slope": 45,
+              "patch": 0.4,
+              "patchScale": 50
             },
             {
-              "type": "needle",
-              "density": 0.00012,
+              "type": "palm",
+              "density": 0.008,
               "size": [
-                0.9,
-                2.5
+                7,
+                12
               ],
-              "color": "#646658",
-              "slope": 42,
-              "patch": 0.9,
-              "patchScale": 600,
-              "jitter": 0.08
-            },
-            {
-              "type": "arch",
-              "density": 3e-05,
-              "size": [
-                0.9,
-                2.0
-              ],
-              "color": "#6a6a5e",
-              "slope": 32,
-              "patch": 0.85,
-              "patchScale": 600,
-              "jitter": 0.08
+              "color": "#2a501a",
+              "bark": "#4e4230",
+              "slope": 32
             },
             {
               "type": "tree",
-              "density": 0.01,
+              "density": 0.008,
               "size": [
                 10,
-                18
+                16
               ],
               "color": "#1f3c16",
               "bark": "#3d3024",
               "slope": 35,
               "stand": 0.5
-            },
-            {
-              "type": "palm",
-              "density": 0.005,
-              "size": [
-                6,
-                11
-              ],
-              "color": "#2a501a",
-              "bark": "#4e4230",
-              "slope": 30
-            },
-            {
-              "type": "bush",
-              "density": 0.04,
-              "size": [
-                0.9,
-                1.6
-              ],
-              "color": "#1f3a19",
-              "slope": 40,
-              "patch": 0.4
             },
             {
               "type": "bracken",
@@ -469,160 +481,177 @@
               "type": "boulder",
               "density": 0.003,
               "size": [
-                0.4,
-                2.2
+                0.5,
+                2.4
               ],
-              "color": "#5a5c50",
+              "color": "#7e8176",
               "slope": 50,
-              "skew": 2.5
+              "skew": 2.4
             }
           ]
         },
         {
           "name": "cloud forest",
           "wet": [
-            -1.0,
-            3.0
+            -1,
+            3
           ],
           "height": [
-            650,
+            280,
             20000
           ],
-          "slope": 48,
-          "grass": "#2e4428",
-          "dirt": "#33401f",
-          "rock": "#3a4632",
+          "slope": 65,
+          "grass": "#2d4628",
+          "dirt": "#3a4028",
+          "rock": "#464b42",
           "plants": [
             {
-              "type": "tree",
-              "density": 0.018,
+              "type": "log",
+              "density": 0.0012,
               "size": [
-                6,
-                12
+                4,
+                8
               ],
-              "color": "#2c4424",
+              "color": "#3e4430",
+              "slope": 25
+            },
+            {
+              "type": "mossystones",
+              "density": 0.002,
+              "size": [
+                0.8,
+                1.8
+              ],
+              "color": "#4a5e3e",
+              "slope": 45,
+              "patch": 0.4
+            },
+            {
+              "type": "tree",
+              "density": 0.014,
+              "size": [
+                7,
+                13
+              ],
+              "color": "#2a4824",
               "bark": "#3a3a2e",
               "patch": 0.3,
               "patchScale": 40,
-              "stand": 0.6
+              "stand": 0.6,
+              "slope": 48
             },
             {
               "type": "spruce",
               "density": 0.004,
               "size": [
-                8,
-                14
+                9,
+                15
               ],
-              "color": "#1a351e",
+              "color": "#1b381e",
               "bark": "#3e3226",
-              "stand": 0.5
+              "stand": 0.5,
+              "slope": 48
             },
             {
               "type": "shrub",
-              "density": 0.18,
+              "density": 0.16,
               "size": [
                 0.8,
-                1.4
+                1.3
               ],
               "color": "#325026",
               "patch": 0.3
             },
             {
               "type": "heather",
-              "density": 0.15,
+              "density": 0.14,
               "size": [
                 0.5,
                 0.9
               ],
-              "color": "#442b3c",
+              "color": "#5a354a",
               "patch": 0.4
-            },
-            {
-              "type": "bush",
-              "density": 0.04,
-              "size": [
-                0.8,
-                1.3
-              ],
-              "color": "#243c1e"
-            },
-            {
-              "type": "grass",
-              "density": 0.3,
-              "size": [
-                0.5,
-                0.9
-              ],
-              "color": "#3b4f2c"
             },
             {
               "type": "boulder",
               "density": 0.002,
               "size": [
-                0.3,
-                1.8
+                0.4,
+                2
               ],
               "color": "#4b4d45",
-              "slope": 48,
-              "skew": 2.5
+              "slope": 60,
+              "skew": 2.4
             }
           ]
         },
         {
           "name": "savanna",
           "wet": [
-            -1.0,
-            0.25
+            -1,
+            0.3
           ],
           "height": [
             -600,
-            800
+            700
           ],
-          "slope": 22,
-          "grass": "#5f6c2d",
+          "slope": 26,
+          "grass": "#7e8c34",
           "dirt": "#6a4b2b",
+          "rock": "#585a50",
           "plants": [
             {
+              "type": "mossystones",
+              "density": 0.0008,
+              "size": [
+                0.8,
+                1.6
+              ],
+              "color": "#6a6a56",
+              "slope": 30,
+              "patch": 0.6,
+              "patchScale": 120
+            },
+            {
               "type": "grass",
-              "density": 0.9,
+              "density": 0.85,
               "size": [
                 0.8,
                 1.5
               ],
-              "color": "#728033",
-              "jitter": 0.25,
+              "color": "#8fa038",
+              "jitter": 0.22,
               "patch": 0.3
             },
             {
               "type": "grass",
-              "density": 0.25,
+              "density": 0.22,
               "size": [
                 0.6,
                 1.1
               ],
-              "color": "#9a8a30",
+              "color": "#b59e42",
               "jitter": 0.2,
               "patch": 0.6,
               "patchScale": 15
             },
             {
-              "type": "scotspine",
-              "density": 0.001,
+              "type": "acacia",
+              "density": 0.0014,
               "size": [
-                16,
-                28
+                12,
+                22
               ],
-              "color": "#2a4f20",
+              "color": "#2f561e",
               "bark": "#715c44",
               "patch": 0.5,
-              "patchScale": 120,
-              "stand": 0.5
+              "patchScale": 120
             },
             {
               "type": "palm",
-              "density": 0.0015,
+              "density": 0.001,
               "size": [
-                7,
+                8,
                 12
               ],
               "color": "#3c6224",
@@ -631,23 +660,11 @@
               "patchScale": 80
             },
             {
-              "type": "tree",
-              "density": 0.0012,
-              "size": [
-                10,
-                16
-              ],
-              "color": "#2f501e",
-              "bark": "#3a2e20",
-              "patch": 0.4,
-              "patchScale": 100
-            },
-            {
               "type": "bush",
               "density": 0.015,
               "size": [
                 0.9,
-                1.7
+                1.6
               ],
               "color": "#2e4a1c",
               "patch": 0.5,
@@ -655,89 +672,70 @@
             },
             {
               "type": "boulder",
-              "density": 0.001,
+              "density": 0.0022,
               "size": [
-                0.4,
-                1.6
+                0.6,
+                2.4
               ],
-              "color": "#5b5950",
-              "skew": 2.2
+              "color": "#565852",
+              "skew": 2
             }
           ]
         },
         {
-          "name": "dry scrubland",
+          "name": "flowering slope",
           "wet": [
-            0.22,
+            0.26,
             0.42
           ],
           "height": [
-            40,
-            380
+            80,
+            480
           ],
-          "slope": 35,
-          "grass": "#4a5327",
+          "slope": 38,
+          "grass": "#5a662c",
           "dirt": "#5a3a24",
+          "rock": "#5a5c54",
           "plants": [
             {
-              "type": "shrub",
-              "density": 0.08,
-              "size": [
-                0.8,
-                1.4
-              ],
-              "color": "#3a4a22",
-              "patch": 0.5,
-              "patchScale": 20
-            },
-            {
               "type": "heather",
-              "density": 0.06,
+              "density": 0.28,
               "size": [
-                0.5,
-                0.8
+                0.6,
+                1.1
               ],
-              "color": "#424b2b",
-              "patch": 0.4
-            },
-            {
-              "type": "bush",
-              "density": 0.03,
-              "size": [
-                0.8,
-                1.4
-              ],
-              "color": "#293c18",
-              "patch": 0.4
-            },
-            {
-              "type": "scotspine",
-              "density": 0.0006,
-              "size": [
-                14,
-                24
-              ],
-              "color": "#224018",
-              "bark": "#5a4632",
-              "patch": 0.5,
-              "patchScale": 80
+              "color": "#9e476e",
+              "patch": 0.65,
+              "patchScale": 35
             },
             {
               "type": "grass",
-              "density": 0.35,
+              "density": 0.4,
               "size": [
-                0.5,
-                1.0
+                0.6,
+                1
               ],
-              "color": "#555d28",
+              "color": "#728033",
               "patch": 0.4
             },
             {
+              "type": "acacia",
+              "density": 0.0008,
+              "size": [
+                12,
+                20
+              ],
+              "color": "#2f561e",
+              "bark": "#715c44",
+              "patch": 0.5,
+              "patchScale": 100
+            },
+            {
               "type": "scree",
-              "density": 0.15,
+              "density": 0.12,
               "size": [
                 0.4,
-                1.0
+                1
               ],
               "color": "#5a5c54",
               "patch": 0.5,
@@ -745,14 +743,14 @@
             },
             {
               "type": "boulder",
-              "density": 0.0025,
+              "density": 0.002,
               "size": [
-                0.3,
-                1.4
+                0.4,
+                1.8
               ],
               "color": "#50524a",
               "slope": 45,
-              "skew": 2.4
+              "skew": 2.2
             }
           ]
         }
@@ -761,15 +759,15 @@
     "features": [
       {
         "type": "noise",
-        "amplitude": 140,
-        "scale": 6000,
+        "amplitude": 230,
+        "scale": 5600,
         "octaves": 6,
         "seed": 91
       },
       {
         "type": "noise",
-        "amplitude": 110,
-        "scale": 2800,
+        "amplitude": 180,
+        "scale": 2480,
         "octaves": 5,
         "seed": 92,
         "ridged": true
@@ -830,6 +828,17 @@
         "warp": 0.35
       },
       {
+        "type": "mountain",
+        "lat": 82,
+        "lon": 35,
+        "radius": 2200,
+        "height": 950,
+        "seed": 98,
+        "ridges": 0.9,
+        "erosion": 0.9,
+        "warp": 0.35
+      },
+      {
         "type": "crater",
         "lat": 40,
         "lon": 60,
@@ -868,10 +877,10 @@
         "lon": 100,
         "bearing": 70,
         "length": 12800,
-        "width": 880,
+        "width": 560,
         "depth": 340,
         "floor": 0.2,
-        "wander": 1200,
+        "wander": 1800,
         "seed": 31
       },
       {
@@ -880,10 +889,10 @@
         "lon": 220,
         "bearing": 160,
         "length": 10400,
-        "width": 720,
+        "width": 500,
         "depth": 280,
         "floor": 0.2,
-        "wander": 1040,
+        "wander": 1600,
         "seed": 32
       },
       {
@@ -892,10 +901,10 @@
         "lon": 300,
         "bearing": 30,
         "length": 8800,
-        "width": 640,
+        "width": 480,
         "depth": 240,
         "floor": 0.25,
-        "wander": 880,
+        "wander": 1700,
         "seed": 33
       },
       {
@@ -904,10 +913,10 @@
         "lon": 90,
         "bearing": 120,
         "length": 8000,
-        "width": 600,
+        "width": 440,
         "depth": 220,
         "floor": 0.25,
-        "wander": 800,
+        "wander": 1520,
         "seed": 34
       },
       {
@@ -928,11 +937,127 @@
         "lon": -60,
         "bearing": 110,
         "length": 14000,
-        "width": 960,
+        "width": 600,
         "depth": 300,
         "floor": 0.15,
-        "wander": 1600,
+        "wander": 2080,
         "seed": 35
+      },
+      {
+        "type": "rift",
+        "lat": 84,
+        "lon": 60,
+        "bearing": 45,
+        "length": 3600,
+        "width": 520,
+        "depth": 180,
+        "floor": 0.2,
+        "wander": 900,
+        "seed": 37
+      },
+      {
+        "type": "karst",
+        "lat": -5,
+        "lon": 200,
+        "radius": 3600,
+        "edge": 800,
+        "spacing": 79,
+        "width": 28,
+        "height": 95,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 41
+      },
+      {
+        "type": "karst",
+        "lat": 85.5,
+        "lon": 200,
+        "radius": 650,
+        "edge": 200,
+        "spacing": 68,
+        "width": 24,
+        "height": 80,
+        "flat": 0.5,
+        "share": 0.65,
+        "seed": 42
+      },
+      {
+        "type": "karst",
+        "lat": 30,
+        "lon": 80,
+        "radius": 2500,
+        "edge": 600,
+        "spacing": 79,
+        "width": 28,
+        "height": 95,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 43
+      },
+      {
+        "type": "karst",
+        "lat": -15,
+        "lon": 280,
+        "radius": 2500,
+        "edge": 600,
+        "spacing": 84,
+        "width": 30,
+        "height": 105,
+        "flat": 0.5,
+        "share": 0.55,
+        "seed": 44
+      },
+      {
+        "type": "karst",
+        "lat": 50,
+        "lon": 140,
+        "radius": 2000,
+        "edge": 500,
+        "spacing": 74,
+        "width": 26,
+        "height": 90,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 45
+      },
+      {
+        "type": "karst",
+        "lat": -45,
+        "lon": 25,
+        "radius": 2000,
+        "edge": 500,
+        "spacing": 74,
+        "width": 26,
+        "height": 85,
+        "flat": 0.5,
+        "share": 0.65,
+        "seed": 46
+      },
+      {
+        "type": "karst",
+        "lat": 5,
+        "lon": 330,
+        "radius": 2200,
+        "edge": 600,
+        "spacing": 79,
+        "width": 28,
+        "height": 100,
+        "flat": 0.5,
+        "share": 0.55,
+        "seed": 47
+      },
+      {
+        "type": "karst",
+        "lat": 65,
+        "lon": 20,
+        "radius": 1800,
+        "edge": 500,
+        "spacing": 74,
+        "width": 26,
+        "height": 90,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 48
       },
       {
         "type": "noise",
@@ -1002,8 +1127,8 @@
         "lat": 90,
         "lon": 0,
         "radius": 90,
-        "height": 36,
-        "edge": 160
+        "height": -45,
+        "edge": 220
       }
     ]
   },
@@ -1032,44 +1157,44 @@
     [
       [
         -6,
-        16036.189,
+        15955.189,
         -40
       ],
       [
         6,
-        16036.189,
+        15955.189,
         -40
       ],
       [
         -12,
-        16036.195,
+        15955.195,
         -36
       ],
       [
         12,
-        16036.195,
+        15955.195,
         -36
       ]
     ],
     [
       [
         -6,
-        16036.189,
+        15955.189,
         40
       ],
       [
         6,
-        16036.189,
+        15955.189,
         40
       ],
       [
         -12,
-        16036.195,
+        15955.195,
         36
       ],
       [
         12,
-        16036.195,
+        15955.195,
         36
       ]
     ]
@@ -1077,13 +1202,13 @@
   "hills": [
     {
       "x": 30,
-      "y": 16035.944,
+      "y": 15954.944,
       "z": 30,
       "radius": 6
     },
     {
       "x": -30,
-      "y": 16035.944,
+      "y": 15954.944,
       "z": -30,
       "radius": 6
     }
@@ -1091,54 +1216,54 @@
   "flags": [
     [
       0,
-      16036.437,
+      15955.437,
       -45
     ],
     [
       0,
-      16036.437,
+      15955.437,
       45
     ]
   ],
   "ops": [
     {
       "op": "SurfaceSpawn",
-      "lat": 89.94998,
+      "lat": 89.94972,
       "lon": 22.5
     },
     {
       "op": "SurfaceSpawn",
-      "lat": 89.94998,
+      "lat": 89.94972,
       "lon": 67.5
     },
     {
       "op": "SurfaceSpawn",
-      "lat": 89.94998,
+      "lat": 89.94972,
       "lon": 112.5
     },
     {
       "op": "SurfaceSpawn",
-      "lat": 89.94998,
+      "lat": 89.94972,
       "lon": 157.5
     },
     {
       "op": "SurfaceSpawn",
-      "lat": 89.94998,
+      "lat": 89.94972,
       "lon": 202.5
     },
     {
       "op": "SurfaceSpawn",
-      "lat": 89.94998,
+      "lat": 89.94972,
       "lon": 247.5
     },
     {
       "op": "SurfaceSpawn",
-      "lat": 89.94998,
+      "lat": 89.94972,
       "lon": 292.5
     },
     {
       "op": "SurfaceSpawn",
-      "lat": 89.94998,
+      "lat": 89.94972,
       "lon": 337.5
     },
     {

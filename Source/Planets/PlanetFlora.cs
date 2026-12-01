@@ -28,8 +28,9 @@ public sealed class PlanetFlora
     public static int LayerOf(FoliageType t) => t switch
     {
         FoliageType.Grass or FoliageType.Heather or FoliageType.Scree => 0,
-        FoliageType.Shrub or FoliageType.Bracken or FoliageType.Reed or FoliageType.Bush => 1,
-        FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Palm or FoliageType.Boulder => 2,
+        FoliageType.Shrub or FoliageType.Bracken or FoliageType.Reed or FoliageType.Bush or FoliageType.GiantFern => 1,
+        FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Palm or FoliageType.Boulder or FoliageType.Log or FoliageType.MossyStones
+            or FoliageType.Emergent or FoliageType.Acacia or FoliageType.Understory => 2,
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => MonolithLayer,
         _ => -1,
     };
@@ -44,11 +45,14 @@ public sealed class PlanetFlora
         FoliageType.Palm => 0.92f,
         FoliageType.Spruce or FoliageType.Pine => 0.55f,
         FoliageType.Birch => 0.7f,
+        FoliageType.Emergent => 0.72f,
+        FoliageType.Acacia => 0.6f,
+        FoliageType.Understory => 0.44f,
         _ => 0.66f,
     };
 
     /// <summary>How far plants are sunk into the ground (slopes leave no gap under them).</summary>
-    private static float Sink(FoliageType t) => Foliage.IsTree(t) ? 0.35f : t == FoliageType.Boulder || Foliage.IsMonolith(t) ? 0f : 0.06f;
+    private static float Sink(FoliageType t) => Foliage.IsTree(t) ? 0.35f : t is FoliageType.Boulder or FoliageType.Log or FoliageType.MossyStones || Foliage.IsMonolith(t) ? 0f : 0.06f;
 
     public readonly Planetoid Planet;
     public readonly PlanetBiomes Biomes;
@@ -58,7 +62,7 @@ public sealed class PlanetFlora
 
     private readonly double[] _step = new double[Layers]; // grid cells per sample point
     private readonly float[] _layerMax = new float[Layers]; // the most density any one place's biomes can add up to, per layer
-    private readonly (Vector3 Dir, float Cos)[] _clear;
+    private readonly (Vector3 Dir, float Cos, float CosInner)[] _clear; // (inside Cos: no plants; between it and CosInner, the flat's own radius, ground dressing still lies: IsDressing)
     private readonly double _cell;
 
     public PlanetFlora(Planetoid planet, PlanetBiomes biomes)
@@ -80,7 +84,7 @@ public sealed class PlanetFlora
             for (var l = 0; l < Layers; l++)
                 _layerMax[l] = MathF.Max(_layerMax[l], sum[l]);
         }
-        var clear = new List<(Vector3, float)>();
+        var clear = new List<(Vector3, float, float)>();
         if (biomes.ClearFlats)
             foreach (var f in planet.Features)
                 if (f.Type == "flatten")
@@ -89,7 +93,7 @@ public sealed class PlanetFlora
                     var lon = f.Num("lon", 0) * Math.PI / 180;
                     var dir = new Vector3((float)(Math.Cos(lat) * Math.Sin(lon)), (float)Math.Sin(lat), (float)(Math.Cos(lat) * Math.Cos(lon)));
                     var reach = (f.Num("radius", 50) + f.Num("edge", 20) * 0.5) / planet.Radius;
-                    clear.Add((dir, (float)Math.Cos(reach)));
+                    clear.Add((dir, (float)Math.Cos(reach), (float)Math.Cos(f.Num("radius", 50) / planet.Radius)));
                 }
         _clear = clear.ToArray();
     }
@@ -152,9 +156,17 @@ public sealed class PlanetFlora
         var pl = Planet;
         pl.DirOf(face, fi, fj, out var x, out var y, out var z);
         var dir = new Vector3((float)x, (float)y, (float)z);
-        foreach (var (cd, cos) in _clear)
-            if (Vector3.Dot(cd, dir) > cos)
-                return false;
+        var rim = false; // (in a clearing's rim: only ground dressing, framing it)
+        foreach (var (cd, cos, inner) in _clear)
+        {
+            var dot = Vector3.Dot(cd, dir);
+            if (dot > cos)
+            {
+                if (layer != 2 || dot > inner)
+                    return false;
+                rim = true;
+            }
+        }
         if (dug && pl.IsDugAt(dir))
             return false;
         var h = pl.HeightAt(x, y, z);
@@ -204,9 +216,9 @@ public sealed class PlanetFlora
                 continue;
             foreach (var p in list[bi].Plants)
             {
-                if (LayerOf(p.Type) != layer || slope > p.Slope)
+                if (LayerOf(p.Type) != layer || slope > p.Slope || rim && !IsDressing(p.Type))
                     continue;
-                var d = p.Density * HeightFade(p, (float)h);
+                var d = p.Density * HeightFade(p, (float)h) * (rim ? 8 : 1); // (a rim takes more: the clearing's frame)
                 if (d <= 0)
                     continue;
                 if (p.Stand > 0 && top > float.MinValue)
@@ -238,6 +250,9 @@ public sealed class PlanetFlora
         }
         return false;
     }
+
+    /// <summary>Ground dressing: lies in a clearing's rim (fallen logs, stones and boulders frame a landing ground).</summary>
+    public static bool IsDressing(FoliageType t) => t is FoliageType.Log or FoliageType.MossyStones or FoliageType.Boulder;
 
     private static float Unit(uint h) => (h >> 8) * (1f / 16777216f);
 
