@@ -186,10 +186,30 @@ public sealed partial class PressParts
         var label = m.Part.ToLowerInvariant();
         if (label.Length > 24)
             label = label[..24];
-        var kit = m.Kit == null ? null : Kit(m.Kit, m.KitPart, m.N, 0, "mass", m.N);
-        var p = Pattern(m.Id, m.Part, label, Phase2Blank(m.Part, m.Die, m.Section, m.Material), blanks: [m.Section], bay2: kit, auto: fresh);
-        p["presetsOnly"] = true;
+        var blank = Phase2Blank(m.Part, m.Die, m.Section, m.Material);
+        // An ordnance section (Sean, 2026-12-01: "make one piece of the required size") is pressed at any size its die takes, as one segment
+        // of a missile's kit (BakeKits.OrdnanceKit): a sized copy is a plain segment (Pressed.BuildOf drops its section numbers), and its bay 2
+        // kit goes with its blank's mass, so at the catalogue size it is the old count and a bigger segment takes what its sections did.
+        var sized = CallOfSlop.ConstructParts.Find(m.Part)?.Ord != null;
+        var kit = m.Kit == null ? null
+            : sized ? Kit(m.Kit, m.KitPart, 0, PerKg(m.N, blank), "mass", m.KitPart ? CallOfSlop.AssemblingTable.MaxPartCount : SizedKitUnits)
+            : Kit(m.Kit, m.KitPart, m.N, 0, "mass", m.N);
+        var p = Pattern(m.Id, m.Part, label, blank, blanks: [m.Section], bay2: kit, auto: fresh);
+        p["presetsOnly"] = !sized;
         return p;
+    }
+
+    /// <summary>The most bulk units a sized ordnance segment's bay 2 takes.</summary>
+    private const int SizedKitUnits = 200;
+
+    /// <summary>A bay 2 rate per kg that gives <paramref name="n"/> at the preset blank's mass: rounded down to four figures, so the press's
+    /// ceiling (less its 1e-4) still gives n there.</summary>
+    private static double PerKg(int n, string blank)
+    {
+        var k = CallOfSlop.Pressed.ParseBlank(blank) ?? throw new InvalidOperationException($"press_parts: \"{blank}\" isn't a blank");
+        var rate = n / (double)CallOfSlop.Pressed.VolumeMass(k).Mass;
+        var scale = Math.Pow(10, 3 - Math.Floor(Math.Log10(rate)));
+        return Math.Floor(rate * scale) / scale;
     }
 
     /// <summary>The phase 2 patterns of a die, to append to its list.</summary>

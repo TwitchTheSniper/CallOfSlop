@@ -8158,12 +8158,12 @@
      ],
      "bay2": {
       "material": "concrete",
-      "base": 3.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2387,
       "by": "mass",
-      "max": 3
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "boost",
@@ -8175,12 +8175,12 @@
      ],
      "bay2": {
       "material": "concrete",
-      "base": 4.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.3637,
       "by": "mass",
-      "max": 4
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "liquid",
@@ -8192,12 +8192,12 @@
      ],
      "bay2": {
       "part": "Gear Set",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1061,
       "by": "mass",
-      "max": 1
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "hybrid",
@@ -8209,12 +8209,12 @@
      ],
      "bay2": {
       "material": "rubber",
-      "base": 3.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2728,
       "by": "mass",
-      "max": 3
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "coldgas",
@@ -8226,12 +8226,12 @@
      ],
      "bay2": {
       "material": "copper",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1591,
       "by": "mass",
-      "max": 1
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "ramjet",
@@ -8243,12 +8243,12 @@
      ],
      "bay2": {
       "material": "bronze",
-      "base": 4.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2546,
       "by": "mass",
-      "max": 4
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "turbojet",
@@ -8260,12 +8260,12 @@
      ],
      "bay2": {
       "part": "Bearing",
-      "base": 2.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1414,
       "by": "mass",
-      "max": 2
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "assist",
@@ -8277,12 +8277,12 @@
      ],
      "bay2": {
       "material": "concrete",
-      "base": 3.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.3183,
       "by": "mass",
-      "max": 3
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "vanes",
@@ -8294,12 +8294,12 @@
      ],
      "bay2": {
       "material": "bronze",
-      "base": 2.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.8488,
       "by": "mass",
-      "max": 2
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     }
    ]
   },
@@ -8412,12 +8412,12 @@
      ],
      "bay2": {
       "material": "concrete",
-      "base": 2.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1629,
       "by": "mass",
-      "max": 2
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "blast",
@@ -8429,12 +8429,12 @@
      ],
      "bay2": {
       "material": "concrete",
-      "base": 3.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2037,
       "by": "mass",
-      "max": 3
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "impactfuse",
@@ -8446,12 +8446,12 @@
      ],
      "bay2": {
       "material": "copper",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2037,
       "by": "mass",
-      "max": 1
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "delayfuse",
@@ -8463,12 +8463,12 @@
      ],
      "bay2": {
       "material": "copper",
-      "base": 2.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.3259,
       "by": "mass",
-      "max": 2
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "timerfuse",
@@ -8480,12 +8480,12 @@
      ],
      "bay2": {
       "material": "copper",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2037,
       "by": "mass",
-      "max": 1
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "proxfuse",
@@ -8497,12 +8497,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2037,
       "by": "mass",
-      "max": 1
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "altfuse",
@@ -8514,12 +8514,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2037,
       "by": "mass",
-      "max": 1
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "airburst",
@@ -8531,12 +8531,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2037,
       "by": "mass",
-      "max": 1
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "remotefuse",
@@ -8548,12 +8548,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2037,
       "by": "mass",
-      "max": 1
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "bombfins",
@@ -8563,7 +8563,7 @@
      "blanks": [
       "round"
      ],
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "fueltank",
@@ -8575,12 +8575,12 @@
      ],
      "bay2": {
       "material": "rubber",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.08148,
       "by": "mass",
-      "max": 1
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "separator",
@@ -8592,12 +8592,12 @@
      ],
      "bay2": {
       "material": "copper",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.4074,
       "by": "mass",
-      "max": 1
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "bodytube",
@@ -8607,7 +8607,7 @@
      "blanks": [
       "round"
      ],
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "tailfins",
@@ -8617,7 +8617,7 @@
      "blanks": [
       "round"
      ],
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "tandem",
@@ -8627,7 +8627,7 @@
      "blanks": [
       "round"
      ],
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "ringtail",
@@ -8637,7 +8637,7 @@
      "blanks": [
       "round"
      ],
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "canards",
@@ -8649,12 +8649,12 @@
      ],
      "bay2": {
       "part": "Servo Motor",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1131,
       "by": "mass",
-      "max": 1
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "gimbal",
@@ -8666,12 +8666,12 @@
      ],
      "bay2": {
       "part": "Servo Motor",
-      "base": 2.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.4074,
       "by": "mass",
-      "max": 2
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "reactionjets",
@@ -8683,12 +8683,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 2.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.3259,
       "by": "mass",
-      "max": 2
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "radarseeker",
@@ -8700,12 +8700,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 2.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2037,
       "by": "mass",
-      "max": 2
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "commandlink",
@@ -8717,12 +8717,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1131,
       "by": "mass",
-      "max": 1
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "gps",
@@ -8734,12 +8734,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 2.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.2263,
       "by": "mass",
-      "max": 2
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "radiohomer",
@@ -8751,12 +8751,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1131,
       "by": "mass",
-      "max": 1
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "beaconhomer",
@@ -8768,12 +8768,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1131,
       "by": "mass",
-      "max": 1
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "cluster",
@@ -8785,12 +8785,12 @@
      ],
      "bay2": {
       "material": "concrete",
-      "base": 3.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1527,
       "by": "mass",
-      "max": 3
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "bomblets",
@@ -8802,12 +8802,12 @@
      ],
      "bay2": {
       "material": "concrete",
-      "base": 2.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1018,
       "by": "mass",
-      "max": 2
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "mines",
@@ -8819,12 +8819,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.04527,
       "by": "mass",
-      "max": 1
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "mirv",
@@ -8836,12 +8836,12 @@
      ],
      "bay2": {
       "part": "Circuit Board",
-      "base": 2.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.09054,
       "by": "mass",
-      "max": 2
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "glidewings",
@@ -8853,12 +8853,12 @@
      ],
      "bay2": {
       "material": "laminate",
-      "base": 2.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1018,
       "by": "mass",
-      "max": 2
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "cruisewings",
@@ -8870,12 +8870,12 @@
      ],
      "bay2": {
       "material": "laminate",
-      "base": 3.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.1358,
       "by": "mass",
-      "max": 3
+      "max": 200
      },
-     "presetsOnly": true
+     "presetsOnly": false
     },
     {
      "id": "popoutwings",
@@ -8887,12 +8887,12 @@
      ],
      "bay2": {
       "part": "Servo Motor",
-      "base": 1.0,
-      "rate": 0.0,
+      "base": 0.0,
+      "rate": 0.0679,
       "by": "mass",
-      "max": 1
+      "max": 20
      },
-     "presetsOnly": true
+     "presetsOnly": false
     }
    ]
   }
