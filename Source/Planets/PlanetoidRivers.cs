@@ -662,8 +662,17 @@ public sealed partial class Planetoid
     {
         var r = p.River!;
         return $"river from {LatOf(r, 0)}: {r.Length / 1000:0.0} km, {r.W[0]:0} m to {r.W[^1]:0} m, "
-               + $"{r.Falls} falls and {r.Rapids} rapids segments, cut {r.Dug / Math.Max(r.W.Length, 1):0.0} m on average; ends at {LatOf(r, r.W.Length - 1)}";
+               + $"{r.Falls} falls and {r.Rapids} rapids segments, cut {r.Dug / Math.Max(r.W.Length, 1):0.0} m on average; ends at {LatOf(r, r.W.Length - 1)}; steepest at {LatOf(r, Steepest(r))}";
     });
+
+    private static int Steepest(RiverData r)
+    {
+        var best = 0;
+        for (var i = 1; i < r.Grad.Length; i++)
+            if (r.Grad[i] > r.Grad[best])
+                best = i;
+        return best;
+    }
 
     private static string LatOf(RiverData r, int i) =>
         $"{Math.Asin(Math.Clamp(r.P[i * 3 + 1], -1, 1)) * 180 / Math.PI:0.###}, {Math.Atan2(r.P[i * 3], r.P[i * 3 + 2]) * 180 / Math.PI:0.###}";

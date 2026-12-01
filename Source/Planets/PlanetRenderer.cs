@@ -358,7 +358,10 @@ public sealed unsafe partial class PlanetRenderer
             // from one to the other, so the edge is drawn where it crosses half way, blended over a little band.
             // On a steep triangle (a lake's or a gorge pool's shore against a wall) the edge keeps to the water's own vertex, so
             // the water doesn't climb half way up the wall; a fall's triangles are water at every corner and stay whole.
-            float wall = smoothstep(0.3, 0.6, length(n - up * dot(n, up)));
+            // (the triangle's own slope, from the position's screen derivatives: the vertex normals at a water corner are flat)
+            vec3 fn = cross(dFdx(vTex), dFdy(vTex));
+            float fl = length(fn);
+            float wall = fl > 1e-12 && vColor.a < -0.2 ? smoothstep(0.06, 0.2, 1.0 - abs(dot(fn / fl, up))) : 0.0;
             float wet = smoothstep(mix(0.45, 0.97, wall), mix(0.65, 1.02, wall), -vColor.a);
             vec3 lit = vec3(0.0);
             vec3 base = vColor.rgb;
