@@ -646,6 +646,7 @@ public sealed partial class ConstructPartDef
     public float MotorTorque, MotorPower, MotorTop; // suspension: a hub motor in the mount (N m at the wheel, kW, m/s it fades out at): drives its wheel from the circuit, no shaft (ConstructThrust.cs)
     public float PlantRate, PlantBurn, PlantSpool, PlantBuffer; // generator: kW, litres a second at full output, seconds to come up, kJ it holds
     public EngineFuel PlantFuel; // generator: Fuel, or None (a reactor)
+    public float PlantRpm; public int PlantCylinders; // generator on fuel: heard as an engine of this many cylinders at this rpm while it gives power (the Works Generator: EngineSounds); 0: not heard
     public float PlantShaft; // generator: a Generator Head's efficiency, shaft to circuit (0: a plant that makes its own power); an engine on its Drive in turns it (ConstructGenset.cs)
     public float ThrustForce, ThrustBurn, ThrustPower, ThrustSpool; // thruster: N, litres a second and kW at full thrust, seconds from nothing to full
     public bool ThrustRcs; // a reaction-control jet (a design's RCS nozzle, an RCS Thruster part): the flight computer turns on these first (ConstructFlight.Solve)

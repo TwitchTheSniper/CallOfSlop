@@ -163,7 +163,7 @@ public static class StationCheck
         }
         var place = VehicleDriveCheck.Place(1);
         BakeKits.Warm(); // (as a match's start does: every kit made here, not in the first ticks; the log says its cost)
-        var w = new ConstructWorld { CreativeRecycling = !args.Contains("--survival") }; // (--survival: a survival world, whose machines work only on what they are given)
+        var w = new ConstructWorld { CreativeRecycling = !args.Contains("--survival"), PowerRequired = args.Contains("--power") }; // (--survival: a survival world, whose machines work only on what they are given; --power: machines need power, as a survival map's do, and every minute says what the plants give)
         var q = new SelfTest.DriveWorld();
         var job = new ConstructBuild.GroundJob(w, bp, null);
         while (!job.Step(2))
@@ -511,6 +511,8 @@ public static class StationCheck
                 AllocProfile.TickStart();
                 w.Step(q, World.TickDt);
                 AllocProfile.TickEnd((uint)k);
+                if (args.Contains("--power") && k % (60 * World.TickRate) == 0)
+                    Console.WriteLine($"  power at {k / World.TickRate} s: the plants give {c.PlantOut:0} kW ({c.PlantShow:P0} of rated), the works draws {c.PowerUse / 1000:0} kW, batteries {c.Charge / 1000:0.0} of {c.ChargeCapacity / 1000:0.0} MJ, {(c.PowerOn ? "on" : "OFF")}, fuel {c.FuelLeft:0} l");
                 if (args.Contains("--leads") && k == 60 * World.TickRate)
                     PrintLeads(); // (--leads: each Extruder's and Press's stations it has a way to, once the runs are laid)
                 if (args.Contains("--oven-busy") && k % World.TickRate == 0)

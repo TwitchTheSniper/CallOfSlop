@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
-using CallOfSlop.EngineKit;
 using CallOfSlop.VehicleKit;
 
 namespace CallOfSlop.PartKit.Generators;
@@ -23,23 +22,9 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
     public const string File = "Constructs/Blueprints/ZeroDayWorks2.json";
     public const string Layout = "Constructs/Factories/Layouts/ZeroDayWorks2.json";
 
-    public const string GensetFile = "Constructs/Blueprints/ZeroDayWorks2Genset.json";
-    public const string GensetName = "Zero Day Works II Genset";
-    public const string Terminal = "Heavy Power Terminal";
-
-    /// <summary>The works' sets: the Engine Kit's large militia set (800 kW asked, its head's 714 kW into the circuit).</summary>
-    private static EngineRequest GensetAsk() => EngineKitGenset.Request(new EngineRequest { PowerKw = EngineKitCli.Presets.First(p => p.Name == "large").Kw, Fuel = "petrol", Tier = 1, Layout = EngineLayout.Auto, Boost = EngineBoost.Auto, Size = -1, Seed = 0 });
-
-    /// <summary>
-    /// Two files: the genset, a blueprint of its own (a body runs one engine, so each set is a body: Sean, 2026-11-25) on its skid with a
-    /// Heavy Power Terminal, and the works, which spawns four of them beside it ("beside"), each on a heavy power cable to a terminal on the floor.
-    /// </summary>
+    /// <summary>The works, from Sean's layout and the additions laid over it (its power: ZeroDayWorks2.Power.cs).</summary>
     public void Make(PartOutput o)
     {
-        var set = EngineKitGenset.Make(GensetAsk(), "militia", GensetName, Terminal);
-        if (!set.Built)
-            throw new VehicleKitException($"Zero Day Works II's genset: {set.Note}");
-        o.File(GensetFile, set.Text);
         o.File(File, Script.Build(o.Read(Layout)).Text());
     }
 
@@ -90,12 +75,12 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
         {
             var s = new Script
             {
-                Description = "Zero Day Works II: Sean's Zero Day factory floor from the Factory Lab (2026-11-25), every machine, roller run, pad, store, refiner, rover dock and genset where his layout puts them, " +
+                Description = "Zero Day Works II: Sean's Zero Day factory floor from the Factory Lab (2026-11-25), every machine, roller run, pad, store, refiner and rover dock where his layout puts them, one big generator at the back, " +
                               "on Works Floor Slabs with no walls or roof. The main Building Station in the middle, the wide and narrow lines either side, materials north and south. Set it on flat ground on a planet.",
                 Group = "Factories",
             };
             using var doc = JsonDocument.Parse(layoutText);
-            var items = doc.RootElement.GetProperty("blankFactory").GetProperty("items").EnumerateArray().Select(Revised).Select(Restocked).Select(MovedOut).Select(NarrowOut).Select(PadGrown).Select(LaneMoved).Where(e => !Retired(e) && !LaneRetired(e)).Concat(Additions.Concat(ElectronicsAdditions()).Concat(PressLaneAdditions()).Select(a => JsonDocument.Parse(a).RootElement.Clone())).ToList(); // (the press lanes: ZeroDayWorks2.PressLanes.cs)
+            var items = doc.RootElement.GetProperty("blankFactory").GetProperty("items").EnumerateArray().Select(Revised).Select(Restocked).Select(MovedOut).Select(NarrowOut).Select(PadGrown).Select(LaneMoved).Where(e => !Retired(e) && !LaneRetired(e) && !IsKitGenset(e)).Concat(Additions.Concat(ElectronicsAdditions()).Concat(PressLaneAdditions()).Select(a => JsonDocument.Parse(a).RootElement.Clone())).ToList(); // (the press lanes: ZeroDayWorks2.PressLanes.cs)
             items.AddRange(DeepPads(items));
             items.AddRange(NarrowStrip(items));
             items.AddRange(CompactCellAdditions().Select(a => JsonDocument.Parse(a).RootElement.Clone())); // (the compact extruder cells: ZeroDayWorks2.CompactCells.cs)
@@ -471,7 +456,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
             float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
             foreach (var it in items)
             {
-                var r = Str(it, "t") switch { "lab" => MathF.Max(Num(it, "w"), Num(it, "l")) + 2 + (Str(it, "id") == "extruder" ? ExtruderBack : 0), "rover" => MathF.Max(Num(it, "w"), Num(it, "l")) * 2, _ => Str(it, "name").StartsWith("Kit Genset") ? 6 : 3 };
+                var r = Str(it, "t") switch { "lab" => MathF.Max(Num(it, "w"), Num(it, "l")) + 2 + (Str(it, "id") == "extruder" ? ExtruderBack : 0), "rover" => MathF.Max(Num(it, "w"), Num(it, "l")) * 2, _ => 3 };
                 var c = new Vector2(Num(it, "x"), -Num(it, "z")) + ShiftOf(it);
                 x0 = MathF.Min(x0, c.X - r);
                 x1 = MathF.Max(x1, c.X + r);
@@ -595,7 +580,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
             foreach (var it in items.Where(i => Str(i, "t") == "rover"))
                 _roverAt.Add(Round(new Vector2(Num(it, "x"), -Num(it, "z"))));
 
-            // Every Line Console in the control row by the west gensets (ZeroDayWorks2.ControlRow.cs), in the order of where the layout puts it.
+            // Every Line Console in the control row (ZeroDayWorks2.ControlRow.cs), in the order of where the layout puts it.
             // (the missile cell's console last, after every console the row had before it: ZeroDayWorks2.MissileWorks.cs)
             foreach (var it in items.Where(i => Str(i, "name") == "Line Console").OrderBy(i => Num(i, "x") == MisConsoleX && Num(i, "z") == MisConsoleZ ? 1 : 0).ThenBy(i => Num(i, "x")).ThenBy(i => Num(i, "z")))
                 _rowSlot[Key(it)] = _rowSlot.Count;
@@ -603,7 +588,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
             // Pieces on the floor first (block parts, then the bigger ones), the lab machines, then what welds on them.
             var parts = items.Where(i => Str(i, "t") == "part").ToList();
             var cores = new[] { "Smelter", "Foundry", "Sawmill" };
-            foreach (var it in parts.Where(i => !cores.Contains(Str(i, "name")) && !Str(i, "name").StartsWith("Kit Genset")))
+            foreach (var it in parts.Where(i => !cores.Contains(Str(i, "name"))))
                 PartItem(it, items);
             foreach (var it in items.Where(i => Str(i, "t") == "lab"))
                 LabItem(it);
@@ -612,9 +597,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
                 PartItem(it, items);
             foreach (var it in items.Where(i => Str(i, "t") == "rover"))
                 RoverItem(it);
-            var g = 0;
-            foreach (var it in parts.Where(i => Str(i, "name").StartsWith("Kit Genset")))
-                Genset(new Vector2(Num(it, "x"), -Num(it, "z")), g++);
+            LayPower(); // (the Works Generator at the back: ZeroDayWorks2.Power.cs)
         }
 
         private void PartItem(JsonElement it, List<JsonElement> items)
@@ -929,38 +912,6 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
             var p = Piece(part, at, XFacing(mouth), core ? Station : Crane, by, foot);
             if (core && p != null)
                 _stations.Add((at, p));
-        }
-
-        /// <summary>
-        /// A large militia engine generator set (<see cref="GensetAsk"/>) as a body of its own beside the works (<see cref="GensetName"/>: a body runs
-        /// one engine, so four on the works ran one), its skid's middle at <paramref name="at"/>, standing on the floor where it stood when it was
-        /// welded on; a Heavy Power Terminal on the floor just past its skid's +x edge, by its own, so the heavy power cable between them is short.
-        /// </summary>
-        private void Genset(Vector2 at, int n)
-        {
-            var r = GensetAsk();
-            var engine = EngineKit.EngineKit.Request(r);
-            if (!engine.Built || engine.Plan is null)
-            {
-                Note($"genset {n}: the engine wouldn't build: {engine.Note}");
-                _missed++;
-                return;
-            }
-            var head = EngineKitGenset.HeadFor(engine.Kw);
-            var (tanks, batteries) = EngineKitGenset.Stores(engine);
-            var (fx0, fx1, fz0, fz1) = EngineKitGenset.Footprint(engine, head, tanks, batteries);
-            var mid = new Vector2((fx0 + fx1) * 0.5f, (fz0 + fz1) * 0.5f);
-            var c0 = new Vector2(2 * MathF.Round((at.X - mid.X - 1) / 2) + 1, 2 * MathF.Round((at.Y - mid.Y - 1) / 2) + 1); // (its root Foundation's middle, on an odd metre: never a slab's edge)
-            // The set's own frame: its root Foundation (2 m, top at 0.3 m over the set's origin) at c0 on the floor.
-            var fd = Def("Foundation");
-            Beside.Add((GensetName, ToRest(V(c0.X, FloorY + 0.15f, c0.Y) - (fd.BoundsMin + fd.BoundsMax) * 0.5f), 0));
-            var term = EngineKitGenset.TerminalAt(engine, head, tanks, batteries);
-            var edge = c0.X + 2 * MathF.Ceiling((0.25f + term.X + 0.6f - 1) / 2) + 1; // (the skid's +x edge: EngineKitGenset.Build's Foundations)
-            var spot = new Vector2(edge + 0.5f, c0.Y + 0.25f + term.Z);
-            if (Piece(Terminal, spot, Up, Power) is { } t)
-                Note($"genset {n}: a {engine.Name} ({engine.Kw:0} kW) on a {head}, its own body (root Foundation at ({c0.X}, {c0.Y})), cabled to a {Terminal} at ({spot.X}, {spot.Y})");
-            else
-                Note($"genset {n}: no {Terminal} beside it: the set isn't cabled");
         }
     }
 }
