@@ -100,6 +100,29 @@ public static class TangleWorld
             Hummocks(20, 200, 1800, 160, 60, 20, 0.55, 73),
             Hummocks(-60, 180, 2000, 120, 40, 16, 0.65, 74, ("stretch", 3.0), ("bearing", 30.0)), // drumlins
             Hummocks(-5, 20, 1600, 150, 55, 22, 0.5, 75),
+            // Rock outcrops (Sean, 2026-12-01: "smaller detailed rock outcroppings"): broken slabs a few metres high, one face
+            // sheer, gathered in rocky stretches. Bigger tors on the mountains' shoulders and the tepuis' aprons, small ledges
+            // in the hill country and kopjes on the savanna. Before the grain, so the grain roughens their faces.
+            Outcrops(86, 250, 1400, 36, 5, 3.5, 0.45, 111, ("edge", 400.0)), // in sight of the start
+            Outcrops(82, 35, 3200, 70, 10, 7, 0.5, 112, ("patchScale", 700.0)), // the Watch's shoulders
+            Outcrops(40, 60, 4200, 80, 12, 9, 0.45, 113, ("patchScale", 800.0)), // the Crown
+            Outcrops(-20, 150, 3600, 75, 11, 8, 0.45, 114, ("patchScale", 800.0)),
+            Outcrops(10, 260, 3800, 75, 11, 8, 0.45, 115, ("patchScale", 800.0)),
+            Outcrops(-55, 320, 3200, 70, 10, 7, 0.5, 116, ("patchScale", 700.0)),
+            Outcrops(60, 200, 3000, 70, 10, 7, 0.5, 117, ("patchScale", 700.0)),
+            Outcrops(80, 140, 1600, 45, 7, 5, 0.55, 118, ("edge", 400.0)), // round the Watchtower's apron
+            Outcrops(-30, 110, 2200, 50, 8, 5, 0.5, 119), // the Anvil's
+            Outcrops(30, 330, 1300, 45, 7, 5, 0.5, 120),
+            Outcrops(-35, 230, 6000, 50, 8, 5, 0.45, 121, ("stretch", 3.0)), // along the Break
+            Outcrops(-5, 20, 5000, 40, 6, 4, 0.35, 122), // hill country
+            Outcrops(20, 200, 5000, 40, 6, 4, 0.35, 123),
+            Outcrops(-60, 180, 5000, 40, 6, 3.5, 0.3, 124),
+            Outcrops(45, -100, 5000, 40, 6, 4, 0.3, 125),
+            Outcrops(-20, -40, 5000, 40, 6, 4, 0.3, 126),
+            Outcrops(65, 260, 4500, 40, 6, 4, 0.35, 127),
+            Outcrops(-40, 40, 4500, 40, 6, 4, 0.35, 128),
+            Outcrops(26, 35, 4500, 55, 9, 6, 0.4, 129, ("dip", 0.3), ("patchScale", 600.0)), // kopjes, rounder
+            Outcrops(-10, 100, 4500, 55, 9, 6, 0.4, 130, ("dip", 0.3), ("patchScale", 600.0)),
             Noise(4, 30, 3, 36),
             Noise(0.5, 12, 2, 9), // the grain under your feet
             // Fields and clearings (Tangle terrain, Sean 2026-12-01: "overgrown, looks only"): old paddy terraces stepped
@@ -148,17 +171,28 @@ public static class TangleWorld
             Sea(84.59, 119.0, 150, 10, 70, 0.3, true, 369), // pools at the gorges' low ends, where their rivers end
             Sea(8.78, -80.34, 170, 10, 80, 0.3, true, 370),
             Sea(-25.42, -134.13, 160, 10, 80, 0.3, true, 371),
+            Sea(-40, 172, 900, 25, 450, 0.45, true, 372), // lowland lakes where the new rivers end (Sean, 2026-12-01: "a few more rivers")
+            Sea(50, -35, 800, 22, 400, 0.45, true, 373),
             // Rivers last (water is flat across and only ever falls along them): traced down the ground from their sources
             // to the seas, with rapids where it steepens and falls over the cliffs, or along a gorge's level floor.
-            River(40, 60, 235, 40000, 10, 34, 381, ("toLat", 18.0), ("toLon", 21.0), ("steer", 40.0)), // the Crown river: out of the caldera lake, down to the sea at 16, 17
-            River(13, 263, 190, 40000, 8, 30, 382, ("toLat", -54.0), ("toLon", 256.0)), // out of the tarn on the third peak, south to the sea at -57, 255
-            River(-18, 147, 10, 40000, 8, 28, 383, ("toLat", 24.0), ("toLon", 155.0)), // out of the tarn on the second peak, north to the sea at 27, 156
-            River(58, 203, 230, 40000, 7, 26, 384, ("toLat", 29.0), ("toLon", 160.0)),
-            River(15, 120, 75, 40000, 9, 28, 385, ("toLat", 26.0), ("toLon", 151.0)), // out of the crater lake
+            River(40, 60, 235, 40000, 10, 34, 381, ("toLat", 18.0), ("toLon", 21.0), ("steer", 40.0), ("bends", 760.0), ("bendLength", 2200.0)), // the Crown river: out of the caldera lake, down to the sea at 16, 17
+            River(13, 263, 190, 40000, 8, 30, 382, ("toLat", -54.0), ("toLon", 256.0), ("bends", 600.0), ("bendLength", 1760.0), ("zigzag", 0.6)), // out of the tarn on the third peak, south to the sea at -57, 255
+            River(-18, 147, 10, 40000, 8, 28, 383, ("toLat", 24.0), ("toLon", 155.0), ("bends", 520.0), ("bendLength", 1540.0)), // out of the tarn on the second peak, north to the sea at 27, 156
+            River(58, 203, 230, 40000, 7, 26, 384, ("toLat", 29.0), ("toLon", 160.0), ("bends", 480.0), ("bendLength", 1430.0), ("zigzag", 0.5)),
+            River(15, 120, 75, 40000, 9, 28, 385, ("toLat", 26.0), ("toLon", 151.0), ("bends", 640.0), ("bendLength", 1650.0)), // out of the crater lake
+            // More rivers (Sean, 2026-12-01: "a few more rivers"), winding on the flat and straighter down the mountains.
+            River(-52, 322, 250, 40000, 8, 26, 389, ("toLat", -55.0), ("toLon", 258.0), ("steer", 60.0), ("bends", 560.0), ("bendLength", 1650.0), ("zigzag", 0.4)), // out of the tarn on the fourth peak, west to the sea at -57, 255
+            River(79, 20, 230, 40000, 9, 30, 390, ("toLat", 50.0), ("toLon", -35.0), ("steer", 30.0), ("bends", 720.0), ("bendLength", 2100.0)), // off the Watch, south-west to the lowland lake at 50, -35
+            River(63, 195, 330, 40000, 7, 22, 391, ("toLat", 84.5), ("toLon", 119.0), ("bends", 440.0), ("bendLength", 1320.0), ("zigzag", 0.7)), // north to the polar gorge pool
+            River(10, 266, 80, 40000, 7, 22, 392, ("toLat", 8.8), ("toLon", -80.3), ("bends", 400.0), ("bendLength", 1210.0)),
+            River(-22, 153, 150, 40000, 8, 26, 393, ("toLat", -40.0), ("toLon", 172.0), ("bends", 600.0), ("bendLength", 1760.0), ("zigzag", 0.5)), // to the lowland lake at -40, 172
+            River(30, 330, 0, 40000, 7, 24, 394, ("toLat", 50.0), ("toLon", -35.0), ("bends", 560.0), ("bendLength", 1650.0), ("zigzag", 0.5)), // off the tepui at 30, 330, over its wall, north to the same lake
+            River(-30, 110, 120, 40000, 6, 20, 395, ("toLat", -40.0), ("toLon", 172.0), ("bends", 520.0), ("bendLength", 1540.0), ("zigzag", 0.6)), // off the Anvil's top, over its wall
+            River(80, 140, 290, 40000, 5, 14, 396, ("toLat", 84.5), ("toLon", 119.0), ("bends", 240.0), ("bendLength", 770.0)), // off the Watchtower, a fall in sight of the start
             // Gorge rivers along the level floors, ending in a pool at the low end.
-            RiverAlongRift(16000, 84, 60, 45, 3600, 520, 900, 37, 9, 16, 386, 0.07), // the Cut's river, in sight of the start
-            RiverAlongRift(16000, 0, -60, 110, 14000, 600, 2080, 35, 12, 30, 387, 0.06), // the Abyss's river
-            RiverAlongRift(16000, -10, 220, 160, 10400, 500, 1600, 32, 10, 26, 388, 0.06),
+            RiverAlongRift(16000, 84, 60, 45, 3600, 520, 900, 37, 9, 16, 386, 0.07, ("bends", 22.0), ("bendLength", 300.0), ("zigzag", 0.5)), // the Cut's river, in sight of the start
+            RiverAlongRift(16000, 0, -60, 110, 14000, 600, 2080, 35, 12, 30, 387, 0.06, ("bends", 35.0), ("bendLength", 450.0), ("zigzag", 0.5)), // the Abyss's river
+            RiverAlongRift(16000, -10, 220, 160, 10400, 500, 1600, 32, 10, 26, 388, 0.06, ("bends", 30.0), ("bendLength", 420.0)),
         ]);
         w.Sites.Add(("home", 25, 100, 80, -335, 140)); // (on the Throat's level floor)
         w.Sites.Add(("data", -30, 40, 110, -100, 160));
