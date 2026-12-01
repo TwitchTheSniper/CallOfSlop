@@ -128,7 +128,8 @@ public static partial class DesignScene
             {
                 // A window over the room (DesignWindows.CeilingWindow): what hangs under the ceiling below its glass.
                 var along = CeilingHalfAlong(q);
-                open.Add((q[ax] - half, q[ax] + half, q[al] - along, q[al] + along, uq - 0.9, uq + q[7] + 0.3, true));
+                // (only the ceiling's own depth down: a skylight wider than a corridor once dropped the top 0.9 m of both walls' panels)
+                open.Add((q[ax] - half, q[ax] + half, q[al] - along, q[al] + along, uq - 0.25, uq + q[7] + 0.3, true));
                 continue;
             }
             if (hull && IsWindow(q))

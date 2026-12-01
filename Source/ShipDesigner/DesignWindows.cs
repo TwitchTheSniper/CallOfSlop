@@ -454,7 +454,7 @@ public static partial class DesignScene
     /// A Window piece's opening in the wall of the room it looks out of: the first room's side wall its glass's middle meets going in from
     /// the skin (within <see cref="WindowMaxGap"/> past the piece's own depth), the glass's corners laid flat on that wall. Null: none.
     /// </summary>
-    private static (double[]? Q, double T, Room? Room) PieceWindow(ShipDesign d, List<double[]> corners, double[] inward, bool outer = false)
+    private static (double[]? Q, double T, Room? Room) PieceWindow(ShipDesign d, List<double[]> corners, double[] inward, bool outer = false, bool ceilings = true)
     {
         int up = d.Stacked ? 2 : 1;
         var mid = new double[3];
@@ -494,17 +494,22 @@ public static partial class DesignScene
                 // Its glass already within the room's outer box (a room out to the hull reaches the skin under it): the wall it faces, or
                 // its ceiling when it looks straight down into the room (a roof window).
                 face = Math.Abs(inward[0]) >= Math.Abs(inward[up == 1 ? 2 : 1]) ? 0 : up == 1 ? 2 : 1;
-                if (Math.Abs(inward[up]) > Math.Abs(inward[face]))
-                    face = up;
                 t0 = 0;
+                // (looking more down than across, at the ceiling: a roof window, below; else the wall it faces, as before)
+                if (ceilings && !d.Stacked && inward[up] < 0 && Math.Abs(inward[up]) > Math.Abs(inward[face]) && CeilingWindow(d, r, corners, mid, outer) is { } oq)
+                {
+                    (best, hit, room) = (t0, oq, r);
+                    continue;
+                }
             }
             if (!ok || face < 0 || t0 >= best)
                 continue;
             if (face == up)
             {
                 // A window over the room, looking down into it (Karl's Grafter, 2026-12-01: its roof windows cut nothing, so the ceiling's
-                // lining and panels ran on under the glass): an opening in its ceiling. Not on stacked decks (their up is along the ship).
-                if (d.Stacked || inward[up] >= 0 || CeilingWindow(d, r, corners, mid, outer) is not { } cq)
+                // lining and panels ran on under the glass): an opening in its ceiling. Not on stacked decks (their up is along the ship),
+                // nor for a cargo hatch's well (ceilings false: its depth is the 1.4 m of a hatch through a deck, as before).
+                if (!ceilings || d.Stacked || inward[up] >= 0 || CeilingWindow(d, r, corners, mid, outer) is not { } cq)
                     continue;
                 (best, hit, room) = (t0, cq, r);
                 continue;
@@ -633,7 +638,7 @@ public static partial class DesignScene
         if (d.Hull(p.Hull) is not { } h || kind.Opening is not { } op)
             return (alone, 0, 0);
         var (cs, inward) = PieceGlass(h, p, kind, 0, op.Hx, op.Hz);
-        var (q, t, r) = PieceWindow(d, cs, inward);
+        var (q, t, r) = PieceWindow(d, cs, inward, ceilings: false);
         if (q is null || r is null)
             return (alone, 0, 0);
         var size = Math.Max(0.2, p.Size);
