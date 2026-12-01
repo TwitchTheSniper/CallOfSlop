@@ -26,6 +26,9 @@ public sealed class BucketWheelParts : IPartGenerator
 {
     public string Name => "bucket_wheel_parts";
 
+    /// <summary>Every piece: pressed only, no Assembling rows (Assembling.PressedNow; rows are append-only).</summary>
+    internal static readonly HashSet<string> Pieces = new(["Bucket Wheel", "Rim Arc", "Bucket Wheel Hub", "Ring Chute", "Box Boom", "Counterweight", "Tumbler", "Ladder Frame", "Bucket Ladder Chain"], StringComparer.Ordinal);
+
     private const string Out = "Constructs/Parts/BucketWheel";
     private const string Section = "Bucket wheels";
     private const string Group = "Gathering";

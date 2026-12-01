@@ -1,0 +1,97 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Cutter Pick",
+  "description": "A conical carbide pick on a square shank, for a cutter chain or a cutting drum: rows of them bite the ground. A trencher's piece.",
+  "group": "Production",
+  "section": "Drill kit",
+  "role": "frame",
+  "tool": "welder",
+  "drill": {
+    "piece": "pick"
+  },
+  "mass": 3.0,
+  "health": 60,
+  "armour": 20,
+  "material": "steel",
+  "color": "#4c5157",
+  "attachSeconds": 2.0,
+  "boxes": [
+    {
+      "min": [
+        -0.04,
+        0.0,
+        -0.04
+      ],
+      "max": [
+        0.04,
+        0.12,
+        0.04
+      ],
+      "color": "#4c5157"
+    },
+    {
+      "min": [
+        -0.05,
+        0.12,
+        -0.05
+      ],
+      "max": [
+        0.05,
+        0.15,
+        0.05
+      ],
+      "color": "#2b2f33"
+    },
+    {
+      "min": [
+        -0.035,
+        0.15,
+        -0.035
+      ],
+      "max": [
+        0.035,
+        0.23,
+        0.035
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "taper": [
+        0.25,
+        0.25
+      ],
+      "front": "+y",
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.012,
+        0.22,
+        -0.012
+      ],
+      "max": [
+        0.012,
+        0.245,
+        0.012
+      ],
+      "color": "#c4c8cc",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y",
+      "finish": "steel"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "shank",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    }
+  ]
+}

@@ -23,6 +23,10 @@ public sealed class PartOutput(string root)
     public readonly Dictionary<string, string> Files = new(StringComparer.Ordinal);
     public readonly List<string> Owned = [];
 
+    /// <summary>Folders another generator owns inside an owned one (the arm kit's under Lifters): the outer generator's sweep for stale
+    /// files leaves them alone, or a lone `--gen-parts lifter_parts` deleted the arm kit's 16 files and `all` lost them mid-run.</summary>
+    public static readonly string[] Nested = [Generators.ArmKitParts.Out];
+
     public void Own(string folder)
     {
         if (!Owned.Contains(folder))
@@ -87,6 +91,7 @@ public static class PartKit
         new Generators.BulkBeltParts(), // (the bulk belt's pieces: idler sets, pulleys, the drive, the Surge Hopper and the Belt Sorter; before the press, whose patterns name them)
         new Generators.TrencherParts(), // (the trencher's pieces: sprocket, boom, idler, cutter chain, spoil auger, crumber, pick; before the press, whose patterns name them)
         new Generators.BucketWheelParts(), // (the bucket wheel's and ladder's pieces; before the press, whose patterns name them)
+        new Generators.DrillKitParts(), // (the drill kit's pieces, ore extraction brief E: before PressParts, whose Bit die and drill patterns name them)
         new Generators.PressParts(),
         new Generators.ExtrusionParts(),
         new Generators.MachineMastParts(), // (the block machines' shared cells: the Mast Block)
@@ -140,7 +145,7 @@ public static class PartKit
         new Generators.ShipParts(), // (ship fittings any ship uses: RCS jets, wash room, galley, couch, grow rack, engine block)
         new Generators.CatwalkParts(), // (steel catwalks in the Roamer Stair's style: its "head" socket meets their open ends)
         new Generators.RoamerParts(), // (the Roamer Stair, all that is left of the Roamer: the works and the catwalks use it)
-        new Generators.MinerParts(), // (the Magpie Power Plant and the Drill Dock, all that is left of the Magpie)
+        new Generators.MinerParts(), // (the Magpie Power Plant, all that is left of the Magpie)
         new Generators.TorpedoFrigateParts(), // (the Zero Day torpedo frigate, which the Zero Day works build)
         new Generators.SpaceStationParts(), // (space stations from the station kit: Caledon Highport; its blueprint hangs docking clamps and hatches)
         new Generators.CabinetParts(), // (hull cabinet fills: what a player fits into a design ship's cabinet with F, docs/sandbox/CABINETS.md)
@@ -216,7 +221,12 @@ public static class PartKit
                 if (!Directory.Exists(full))
                     continue;
                 foreach (var f in Directory.EnumerateFiles(full, "*.json", SearchOption.AllDirectories))
-                    have[Path.GetRelativePath(outRoot, f).Replace('\\', '/')] = System.IO.File.ReadAllText(f, Encoding.UTF8).Replace("\r\n", "\n"); // (a Windows checkout has CRLF files; the generators write LF)
+                {
+                    var rel = Path.GetRelativePath(outRoot, f).Replace('\\', '/');
+                    if (PartOutput.Nested.Any(n => n != folder && !o.Owned.Contains(n) && rel.StartsWith(n + "/", StringComparison.Ordinal)))
+                        continue;
+                    have[rel] = System.IO.File.ReadAllText(f, Encoding.UTF8).Replace("\r\n", "\n"); // (a Windows checkout has CRLF files; the generators write LF)
+                }
             }
             foreach (var path in o.Files.Keys)
                 if (!have.ContainsKey(path) && System.IO.File.Exists(Path.Combine(outRoot, path)))

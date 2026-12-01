@@ -22,6 +22,7 @@ public sealed class FactoryScript : BlueprintScript
     private readonly Dice _paint, _dress;
     private readonly Dictionary<(int I, int J), VPart> _tiles = new();
     private readonly Dictionary<int, VPart> _of = new();
+    private readonly Dictionary<int, VPart> _chuteFrom = new(); // (a drill run's Collar Hopper: its rig's chute leaves from it, not from the Rotary Head)
     private readonly List<(VPart Lamp, float X)> _lamps = new();
     private VPart? _switch;
     private bool _shellChair; // (--crew-check --crew-mine --crew-shell: a Shell Control Chair beside the Drill Rack, so a miner may wear a Mining Shell)
@@ -351,10 +352,11 @@ public sealed class FactoryScript : BlueprintScript
 
     /// <summary>
     /// A drill run (the user, 2026-11-17: "extraction must follow the ore"): a 6 m Electric rail along the floor's back row (a 3x3 4 m and a 2 m
-    /// section), unwired in Position mode with its Rest at 0, so the drill it carries moves itself on a spot at a time as each spot is worked out
-    /// (ConstructDrillFollow). <see cref="FactoryPlan.Follow"/> "arm": a Frame Beam out over the back edge with the drill on its end; "gantry": a 4 m
-    /// cross rail out over the ground, the drill on its carriage (a patch row by row). Either way the drill's foot is 1.24 m up, its bit just over
-    /// the ground behind the floor. The drill is the object's part.
+    /// section), unwired in Position mode with its Rest at 0, so the drill rig it carries moves itself on as each cone is worked out
+    /// (ConstructDrillFollow). <see cref="FactoryPlan.Follow"/> "arm": a Frame Beam out over the back edge with the rig under its end; "gantry": a 4 m
+    /// cross rail out over the ground, the rig under its carriage (a patch row by row). The rig is the drill kit's (2026-12-01): a Rotary Head hung by
+    /// its drive socket, its spindle where the Drill Module's bit tip was, a Tricone Bit on the spindle (pressed to the post's tier: FactoryProgramme.RigHead), a Collar Hopper beside it (the chute leaves
+    /// from it) two Drill Rods laid out the other side and four 1.5 m rods stood up the arm's sides as its string (12 m of reach). The Rotary Head is the object's part.
     /// </summary>
     private VPart DrillRun(PlanCell c)
     {
@@ -370,25 +372,42 @@ public sealed class FactoryScript : BlueprintScript
             Config(r, ("rest", 0.0));
         }
         var carriage = FloorY + RailRise;
-        VPart drill;
+        VPart head, arm;
+        float armY, armZ; // (where the arm's y-0 socket went: its side sockets from it)
         if (Plan.Follow == "gantry")
         {
             // The cross rail by its base socket furthest out (0.625 m along it), so it reaches 2.6 m past the carriage; its stop low at 25 % keeps the
-            // drill's bit off the floor: it works 3 m of ground straight back from the edge, then the main rail steps it along.
+            // rig off the floor: it works 3 m of ground straight back from the edge, then the main rail steps it along.
             var cross = Stand("Linear Actuator 3x3 4 m", V(cx, carriage, z), Outward, rail, BaseAt(ConstructParts.Find("Linear Actuator 3x3 4 m")!, -0.625f));
             Paint(cross, frame);
             Config(cross, ("rest", 0.0), ("stopLow", 25.0));
-            drill = Stand(o.Part, V(cx, carriage + RailRise, z - 0.625f), East, cross, "bottom"); // (its bit out to the side, clear of the cross rail under it)
+            arm = Stand("Frame Beam", V(cx, carriage + RailRise, z - 0.625f), Outward, cross, "y-0"); // (on the cross rail's carriage, the rig under its far end)
+            (armY, armZ) = (carriage + RailRise, z - 0.625f);
+            Paint(arm, frame);
+            head = Stand(o.Part, V(cx, carriage + RailRise, z - 2.125f), Back, arm, "drive");
         }
         else
         {
-            var arm = Stand("Frame Beam", V(cx, carriage, z), Outward, rail, "y-0");
+            arm = Stand("Frame Beam", V(cx, carriage, z), Outward, rail, "y-0");
+            (armY, armZ) = (carriage, z);
             Paint(arm, frame);
             Finish(arm, "painted plating");
-            drill = Stand(o.Part, V(cx, carriage + 0.5f, z - 1.5f), Back, arm, "bottom");
+            head = Stand(o.Part, V(cx, carriage, z - 1.5f), Back, arm, "drive"); // (under the arm's far end: its spindle where a Drill Module's bit tip was)
         }
-        Paint(drill, Style.Colour(_paint.Fork("machine"), "machine"));
-        return drill;
+        var machine = Style.Colour(_paint.Fork("machine"), "machine");
+        Paint(head, machine);
+        Onto(head, "spindle", Programme.DrillBit, "top");
+        var hopper = Onto(head, "+x", "Collar Hopper", "-x");
+        Paint(hopper, machine);
+        var rod = Onto(head, "-x", Programme.DrillRod, "bottom"); // (the string, laid out beside the head: a rig's reach is every rod on it)
+        Onto(rod, "top", Programme.DrillRod, "bottom");
+        // Four short rods stood up the arm's sides, by their own sides on its x 1 and 2 sockets (clear of the rail and of the head): 6 m more string.
+        // The arm is turned half round (Outward): its own x is the world's -x, its side sockets at (-+0.25, 0.25 over y-0, -0.75 - along).
+        foreach (var (side, by) in new[] { (-1f, "-x"), (1f, "+x") })
+            foreach (var along in new[] { -0.25f, 0.25f })
+                Stand(Programme.DrillStand, V(cx + side * 0.25f, armY + 0.25f, armZ - 0.75f - along), Outward, arm, by);
+        _chuteFrom[o.Id] = hopper;
+        return head;
     }
 
     /// <summary>
@@ -467,7 +486,7 @@ public sealed class FactoryScript : BlueprintScript
 
     private void Edge(FactoryEdge e, float lane)
     {
-        var (from, to) = (_of[e.From], _of[e.To]);
+        var (from, to) = (_chuteFrom.GetValueOrDefault(e.From) ?? _of[e.From], _of[e.To]);
         var a = ChutePortAt(from, "Chute out");
         var b = ChutePortAt(to, "Chute in");
         var near = Vector2.Distance(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z)) < 5.5f;

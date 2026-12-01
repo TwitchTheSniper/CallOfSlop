@@ -126,7 +126,7 @@ public sealed partial class Game
         {
             DrillWhy.WorkedOut => "this spot is worked out: drill a few metres on",
             DrillWhy.Tier => $"the drill arm can't work {kind.Name} (that takes a tier {kind.MinTier} drill)",
-            DrillWhy.Deep => $"the {kind.Name} lies under the rock: a Drill Module bores down to it",
+            DrillWhy.Deep => $"the {kind.Name} lies under the rock: a drill rig's Rotary Head bores down to it",
             DrillWhy.Takes => $"the hopper doesn't hold {kind.Material}",
             DrillWhy.Other => $"the hopper holds {names.NameOf(hp.Material)}: tip it out first (F at a bin or a refinery)",
             _ => $"the hopper is full ({hp.Capacity}): F at a bin, a Storage Volume or a refinery tips it",

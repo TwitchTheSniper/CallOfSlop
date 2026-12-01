@@ -4,11 +4,11 @@ namespace CallOfSlop.VehicleKit.Generators;
 
 /// <summary>
 /// The excavator, a mining vehicle (docs/vehiclekit/EXCAVATOR-notes.md; factory-generator-notes.md "Extraction must follow the ore"): a tracked undercarriage carrying
-/// the engine, a house on a slewing turntable with the cab, and a boom, a stick and a Digging Bucket on motor hinges. A Drill Module on the stick's end chutes what it
-/// drills into the bucket, a Small Genset at the house's back powers the motors, so the arm carries the drill over fresh ore and swings the load round to a hauler's open bed or a bin.
+/// the engine, a house on a slewing turntable with the cab, and a boom, a stick and a Digging Bucket on motor hinges. The bucket digs ore out of an ore body (its Drill Module
+/// went with the drill kit, 2026-12-01), a Small Genset at the house's back powers the motors, and the arm swings the load round to a hauler's open bed or a bin.
 /// Built in its travelling pose: the boom upright, the stick out forward, the bucket hanging under it. The driver's seat drives the tracks (its Driving Module),
 /// Q and E slew the house (the module's roll output into the turntable), three Analog Levers beside the seat set the boom, the stick and the bucket (a lever where
-/// it starts is the pose it was built in), and a switch runs the drill. Any crew driver can take the seat.
+/// it starts is the pose it was built in). Any crew driver can take the seat.
 /// </summary>
 public sealed class Excavator(FactionStyle style) : VehicleShape(style)
 {
@@ -25,9 +25,9 @@ public sealed class Excavator(FactionStyle style) : VehicleShape(style)
 
     public override void Build(Vehicle v)
     {
-        v.Description = "A mining excavator: tracks, a slewing house with the cab, a boom, stick and digging bucket, and a drill on the stick that chutes ore into the bucket. "
-                        + "Drive it from the seat; Q and E slew the house; the levers right of the seat set the boom, the stick and the bucket (left to right); the switch runs the drill. "
-                        + "Lower the drill onto a vein, then swing the bucket over a hauler's bed and tip it to pour.";
+        v.Description = "A mining excavator: tracks, a slewing house with the cab, and a boom, stick and digging bucket. "
+                        + "Drive it from the seat; Q and E slew the house; the levers right of the seat set the boom, the stick and the bucket (left to right). "
+                        + "Dig into an ore body with the bucket, then swing it over a hauler's bed and tip it to pour.";
         var d = v.Dice.Fork("shape");
         v.Heavy();
 
@@ -64,7 +64,7 @@ public sealed class Excavator(FactionStyle style) : VehicleShape(style)
         var deckY = top + 2 * Vehicle.Half;
 
         // ---- The boom: a Motor Hinge 3x3 on the cross beam's right, its axis across, the boom standing up on its leaf. (Its 30 kN m holds the arm laid out
-        // at a few degrees' give with a tier-1 drill; a Motor Hinge Medium would take a medium socket the house hasn't got.)
+        // at a few degrees' give with the bucket loaded; a Motor Hinge Medium would take a medium socket the house hasn't got.)
         const float boomX = 0.75f; // (at 0.625 the bucket hinge fell between the stick's sockets)
         var boomHinge = v.Put("Motor Hinge 3x3 Medium", new Vector3(boomX, deckY + 0.375f, front - Vehicle.Half), new Orient(Vector3.UnitX, Vector3.UnitY, Vector3.UnitY, -Vector3.UnitX), 0.2f, cross, "base"); // (its axis to the left: a positive angle lays the boom forward)
         var boomLong = d.Pick((float[])[2.5f, 2.75f, 3f]); // (2 + 0.5, 2 + 0.75, 2 + 1)
@@ -80,10 +80,6 @@ public sealed class Excavator(FactionStyle style) : VehicleShape(style)
         var bucketHinge = v.Stand("Motor Hinge 2x2 Medium", new Vector3(boomX, stickBase.Y - Vehicle.Half, stickEnd + Vehicle.Half), new Orient(Vector3.UnitX, -Vector3.UnitY, Vector3.UnitY, Vector3.UnitX), stick[^1], "base");
         var bucketName = d.Fork("bucket").Pick((string[])["Digging Bucket", "Digging Bucket", "Rock Bucket", "Trenching Bucket"]); // (the all-rounder; bars for stone; narrow and deep)
         var scoop = v.Onto(bucketHinge, "leaf", bucketName, "back", SpinFor(v, bucketHinge, "leaf", bucketName, "back", Vector3.UnitY, Vector3.UnitZ));
-        // ---- The drill on the stick's top at its end, its bit forward past the end: with the boom down it stands upright over the ground ahead of the bucket.
-        const string drillName = "Drill Module"; // (tier 1, 200 kg: the Workshop's 300 kg at the arm's end put the boom past its rating; swap it for copper)
-        var drill = v.Stand(drillName, new Vector3(boomX, stickBase.Y + Vehicle.Half, stickEnd + 0.375f), new Orient(-Vector3.UnitY, -Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitY), stick[^1], "back", 0.3f);
-        v.Link("chute", drill, scoop, "Chute out", null);
 
         // ---- The deck, round the boom's foot.
         var footHole = new Vehicle.Rect(boomX - 0.5f, boomX + 0.5f, front - 0.75f, front + 0.25f);
@@ -98,7 +94,7 @@ public sealed class Excavator(FactionStyle style) : VehicleShape(style)
         v.Wire(seat, module);
         v.Wire(module, v.Engine!);
         v.Link("data", module, table, "roll", null); // (Q and E slew the house: the turntable turns while its input is off zero and holds where it stops)
-        // ---- The levers and the drill's switch, right of the seat on its sill.
+        // ---- The levers, right of the seat on its sill.
         VPart Lever(float x, double low, double value)
         {
             var lever = v.Stand("Analog Lever", new Vector3(x, deckY + 2 * Vehicle.Half, seatZ), Orient.Forward, seatSill, "-y");
@@ -114,10 +110,8 @@ public sealed class Excavator(FactionStyle style) : VehicleShape(style)
         v.Wire(boomLever, boomHinge);
         v.Wire(stickLever, stickHinge);
         v.Wire(bucketLever, bucketHinge);
-        var drillSwitch = v.Put("Switch", new Vector3(0.5f, deckY + 2 * Vehicle.Half + 0.1f, seatZ), Orient.Any, 0.2f, seatSill);
-        v.Wire(drillSwitch, drill);
         // ---- The power pack at the house's back, its counterweight: the arm's motors draw tens of kilowatts while they move, far past an alternator's 1.5 kW,
-        // so a Small Genset (100 kW) on its own fuel tank feeds the circuit, and the battery (which a drill needs in survival) rides on it.
+        // so a Small Genset (100 kW) on its own fuel tank feeds the circuit, and a battery rides on it.
         var genset = v.Onto(spine, "+z", "Small Genset", "-z", 0);
         var houseTank = v.Onto(genset, "+y", "Fuel Tank", "-y", 0);
         v.Link("pipe", houseTank, genset, null, "Fuel in", laid: true);
@@ -163,7 +157,7 @@ public sealed class Excavator(FactionStyle style) : VehicleShape(style)
         v.PaintAll([.. boom, .. stick, .. v.Panels["house"]], "body", paint);
         v.PaintAll([boomHinge, stickHinge, bucketHinge, scoop, table, spine, cross, seatSill, shellSill], "frame", paint);
         v.PaintAll(v.Panels["cabshell"], "body", paint);
-        v.PaintAll([battery, drillSwitch, genset], "frame", paint);
+        v.PaintAll([battery, genset], "frame", paint);
         v.PaintAll([houseTank], "body", paint);
     }
 

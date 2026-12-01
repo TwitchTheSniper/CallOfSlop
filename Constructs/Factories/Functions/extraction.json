@@ -1,7 +1,7 @@
 {
   "format": "call-of-slop-factory-function/1",
   "name": "extraction",
-  "about": "An extraction post (factory-generator.md 3.1): Drill Modules on the floor's back edge over the deposit, each chuting into the ore buffer, the buffer into the loading bin at the road, a small plant, a mast. The target is raw ore an hour; one drill a tier's gather rate.",
+  "about": "An extraction post (factory-generator.md 3.1): drill rigs (the drill kit: a Rotary Head, its bit, rods and Collar Hopper) on rails at the floor's back edge over the deposit, each hopper chuting into the ore buffer, the buffer into the loading bin at the road, a small plant, a mast. The target is raw ore an hour; one rig a Rotary Head's gather rate.",
   "size": "post",
   "target": { "iron ore": 108000 },
   "spare": 0.0,

@@ -81,6 +81,10 @@ Each update unzips into its own folder (`CallOfSlop-<version>`) with a small `.c
 
 The game's built-in sound levels are now the **SeabMix2** mix: your own gun, other players' guns, explosions, bullet whizz and the hit sounds are louder, footsteps a little quieter (README, "Audio mixer", lists every level). If you never saved a mix, you get it straight away. If you have an `audio_mix.json` (or presets in `AudioMixes`), every level you changed in the F8 mixer stays as you set it, and every level you left at its old default moves to the new one the first time the file loads; press **Save** in the mixer to keep the result. To start over from the new defaults, use **Revert to defaults** and Save, or delete `audio_mix.json`.
 
+### Drills are built from the drill kit (2026-12-01)
+
+The five **Drill Modules** (Scrap to Plasma) and the **Drill Dock** are gone. Drills are now built from pieces pressed at a Press: a **Drill Mast**, a **Rotary Head**, **Drill Rods**, a bit (**Tricone**, **Drag**, **Auger** or **Core Crown**, on the new **Bit Die**) and a **Collar Hopper**; the **Rotary Drill Rig** blueprint is a ready one. A world or blueprint saved with a Drill Module or a Drill Dock loads without it, and the ore it held goes with it: build a rig in its place. The survival start, the Drill Pod and the militia extraction posts use the kit. An Assembler that was set to build a Drill Module or the Drill Dock builds the row before it in the list instead (the Fuel Gauge or the Fender): pick its recipe again.
+
 ### The old ships and their starts are gone (2026-11-28)
 
 The Rust Bucket, the Magpie, the Roamer, the Dray, the Packet, the Haywain, the Satchel, the Dibber, the Grapnel, the Docket and the Cloche were removed: ships are made in the Ship Designer now. A world saved with one of them, or started from the Rust bucket, Magpie or Zero Day frigate start, may not load it; start a new world. The Zero Day frigate itself stays. Assembler recipe choices saved in an older world may point at a different recipe.

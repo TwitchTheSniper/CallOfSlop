@@ -1,0 +1,557 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Drag Bit",
+  "description": "A drill string's bit for soft ground: three fixed blades scrape dirt and sand fast, and wear in rock. Weld it under the bottom Drill Rod.",
+  "group": "Production",
+  "section": "Drill kit",
+  "role": "frame",
+  "tool": "welder",
+  "drill": {
+    "piece": "bit",
+    "bit": "drag"
+  },
+  "mass": 22.0,
+  "health": 260,
+  "armour": 24,
+  "material": "steel",
+  "color": "#4c5157",
+  "attachSeconds": 3.0,
+  "boxes": [
+    {
+      "min": [
+        -0.125,
+        0.0,
+        -0.125
+      ],
+      "max": [
+        0.125,
+        0.17,
+        0.125
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.05,
+        0.17,
+        -0.05
+      ],
+      "max": [
+        0.05,
+        0.25,
+        0.05
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.085,
+        0.06,
+        -0.085
+      ],
+      "max": [
+        0.085,
+        0.17,
+        0.085
+      ],
+      "color": "#4c5157",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y",
+      "finish": "dirty steel",
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.06,
+        0.0,
+        -0.06
+      ],
+      "max": [
+        0.06,
+        0.07,
+        0.06
+      ],
+      "color": "#4c5157",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "taper": [
+        0.5,
+        0.5
+      ],
+      "front": "-y",
+      "finish": "dirty steel",
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.014,
+        0.0,
+        -0.014
+      ],
+      "max": [
+        0.046,
+        0.158,
+        0.014
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.013,
+        0.002,
+        -0.015
+      ],
+      "max": [
+        0.047,
+        0.03,
+        0.015
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        0.042,
+        0.02,
+        -0.018
+      ],
+      "max": [
+        0.074,
+        0.16,
+        0.018
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.041,
+        0.022,
+        -0.019
+      ],
+      "max": [
+        0.075,
+        0.05,
+        0.019
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        0.07,
+        0.04,
+        -0.016
+      ],
+      "max": [
+        0.102,
+        0.158,
+        0.016
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.069,
+        0.042,
+        -0.015
+      ],
+      "max": [
+        0.103,
+        0.07,
+        0.015
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        0.098,
+        0.06,
+        -0.014
+      ],
+      "max": [
+        0.13,
+        0.16,
+        0.014
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        0.097,
+        0.062,
+        -0.017
+      ],
+      "max": [
+        0.131,
+        0.09,
+        0.017
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.031,
+        0.0,
+        0.01
+      ],
+      "max": [
+        0.001,
+        0.16,
+        0.042
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.032,
+        0.002,
+        0.009
+      ],
+      "max": [
+        0.002,
+        0.03,
+        0.043
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.045,
+        0.02,
+        0.0342
+      ],
+      "max": [
+        -0.013,
+        0.158,
+        0.0662
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.046,
+        0.022,
+        0.0332
+      ],
+      "max": [
+        -0.012,
+        0.05,
+        0.0672
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.059,
+        0.04,
+        0.0585
+      ],
+      "max": [
+        -0.027,
+        0.16,
+        0.0905
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.06,
+        0.042,
+        0.0575
+      ],
+      "max": [
+        -0.026,
+        0.07,
+        0.0915
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.073,
+        0.06,
+        0.0827
+      ],
+      "max": [
+        -0.041,
+        0.158,
+        0.1147
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.074,
+        0.062,
+        0.0817
+      ],
+      "max": [
+        -0.04,
+        0.09,
+        0.1157
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.031,
+        0.0,
+        -0.042
+      ],
+      "max": [
+        0.001,
+        0.16,
+        -0.01
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.032,
+        0.002,
+        -0.043
+      ],
+      "max": [
+        0.002,
+        0.03,
+        -0.009
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.045,
+        0.02,
+        -0.0662
+      ],
+      "max": [
+        -0.013,
+        0.158,
+        -0.0342
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.046,
+        0.022,
+        -0.0672
+      ],
+      "max": [
+        -0.012,
+        0.05,
+        -0.0332
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.059,
+        0.04,
+        -0.0905
+      ],
+      "max": [
+        -0.027,
+        0.16,
+        -0.0585
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.06,
+        0.042,
+        -0.0915
+      ],
+      "max": [
+        -0.026,
+        0.07,
+        -0.0575
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.073,
+        0.06,
+        -0.1147
+      ],
+      "max": [
+        -0.041,
+        0.158,
+        -0.0827
+      ],
+      "color": "#c9952e",
+      "detail": true,
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.074,
+        0.062,
+        -0.1157
+      ],
+      "max": [
+        -0.04,
+        0.09,
+        -0.0817
+      ],
+      "color": "#c4c8cc",
+      "detail": true
+    },
+    {
+      "min": [
+        -0.0562,
+        0.17,
+        -0.0562
+      ],
+      "max": [
+        0.0562,
+        0.194,
+        0.0562
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y",
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.045,
+        0.194,
+        -0.045
+      ],
+      "max": [
+        0.045,
+        0.25,
+        0.045
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "taper": [
+        0.8,
+        0.8
+      ],
+      "front": "+y",
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+y"
+    },
+    {
+      "min": [
+        -0.0468,
+        0.206,
+        -0.0468
+      ],
+      "max": [
+        0.0468,
+        0.222,
+        0.0468
+      ],
+      "color": "#2b2f33",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.0468,
+        0.2196,
+        -0.0468
+      ],
+      "max": [
+        0.0468,
+        0.2356,
+        0.0468
+      ],
+      "color": "#2b2f33",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    },
+    {
+      "min": [
+        -0.0468,
+        0.2332,
+        -0.0468
+      ],
+      "max": [
+        0.0468,
+        0.2492,
+        0.0468
+      ],
+      "color": "#2b2f33",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+y"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "top",
+      "at": [
+        0.0,
+        0.25,
+        0.0
+      ],
+      "dir": "+y"
+    }
+  ]
+}

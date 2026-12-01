@@ -19,7 +19,7 @@ public sealed class ArmKitParts : IPartGenerator
     public static readonly string[] PressedPieces = ["Arm Joint", "Arm Boom", "Arm Wrist", "Pad Clamp", "Arm Counterweight", "Arm Drive Pack",
         "Spreader", "Vacuum Head", "Magnet Head", "Fork", "Fitter Head", "Arm Knuckle"];
 
-    private const string Out = "Constructs/Parts/Lifters/ArmKit";
+    internal const string Out = "Constructs/Parts/Lifters/ArmKit";
     private const string Yellow = "#e8b81c", Yellow2 = "#c99c18", Dark = "#2b2f34", Steel = "#98a1a9", Pin = "#f07818", Weight = "#4c5157", Screen = "#10161c", Lamp = "#ff9a1a";
 
     // The preset blanks (cm): what each catalogue piece is pressed from on the Arm die.

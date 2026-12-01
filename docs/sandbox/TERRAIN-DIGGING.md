@@ -1,6 +1,6 @@
 # Terrain digging (decision 16)
 
-Blasts leave craters in the ground, Drill Modules dig holes, and the ground drill digs the ground into carried dirt, stone
+Blasts leave craters in the ground, drill rigs dig a collar, and the ground drill digs the ground into carried dirt, stone
 and sand and puts it back ([Sculpting](#sculpting)), all in Sandbox and networked.
 
 ## The idea: layered stacks over the heightfield
@@ -124,7 +124,7 @@ A planetoid digs too, with radial columns instead of vertical ones (`Source/Plan
   (`SandboxBlast`), and construct guns' explosive rounds and cook-offs (`BlastTargets`). The crater's radius is 0.4 of the
   blast's (0.75 to 6 m), and its depth is 0.55 of its radius. A bomb's own crater goes to 60 m, a massive blast's to 120 m
   ([Big craters](#big-craters)).
-- **Drills.** A working Drill Module takes scoops out under its bit (`DrillShaft`, `ConstructDrillShaft.cs`; docs/sandbox/
+- **Drills.** A working drill (once a Drill Module, now the drill kit's Rotary Head, which digs only a 1 m collar) takes scoops out under its bit (`DrillShaft`, `ConstructDrillShaft.cs`; docs/sandbox/
   CONSTRUCTS.md "Gathering"): at most 6 ops a hole, 1.5 m deep under the surface as built, at most one op a gather step in
   the world, and only up to half of `MaxOps`. Each scoop keeps R(k)^2 = R(k-1)^2 - step^2, so it always meets the one
   before it and leaves no shelf on open ground (a steep slope may keep a thin lip: overhangs are allowed, as below).

@@ -29,7 +29,7 @@ public static class Pressed
     private static readonly string[] ClassWords = ["Small", "Medium", "Large", "Capital"];
     private static readonly byte[] DieSocketClass = [ConstructParts.Small, ConstructParts.Medium, ConstructParts.Large, ConstructParts.Capital]; // (a die's mount socket class, by press class)
     private static readonly float[] PressSpeed = [1, 2, 4, 8];
-    public static readonly string[] ScaledFields = ["maxTorque", "motorStrength", "motorSpeed", "sideLoad", "maxLoad", "fuelCapacity", "hoseLength", "thrustForce", "thrustBurn", "worksServes", "winchRating", "hitchChain"];
+    public static readonly string[] ScaledFields = ["maxTorque", "motorStrength", "motorSpeed", "sideLoad", "maxLoad", "fuelCapacity", "hoseLength", "thrustForce", "thrustBurn", "worksServes", "winchRating", "hitchChain", "gatherRate", "gatherTorque", "power"];
 
     /// <summary>
     /// Does a ship works pattern scale what its piece does (an engine train's pieces, Sean 2026-11-24: any length and diameter, what it serves
@@ -431,6 +431,9 @@ public static class Pressed
         "worksServes" => d.WorksServes,
         "winchRating" => d.WinchRating,
         "hitchChain" => d.HitchChain,
+        "gatherRate" => d.GatherRate,
+        "gatherTorque" => d.GatherTorque,
+        "power" => d.PowerDraw,
         _ => 0,
     };
 
@@ -450,6 +453,9 @@ public static class Pressed
             case "worksServes": d.WorksServes = v; break;
             case "winchRating": d.WinchRating = v; break; // (a Hoist Drum's pull: its across squared, ConstructRigs)
             case "hitchChain": d.HitchChain = Math.Clamp(v, 0.3f, ConstructParts.MaxHitchReach); break; // (a Wire Rope's length, a Hoist Drum's rope)
+            case "gatherRate": d.GatherRate = v; break; // (a drill kit's Rotary Head: its rate at its rated bit, ConstructDrillRig.cs)
+            case "gatherTorque": d.GatherTorque = v; break;
+            case "power": d.PowerDraw = v; break;
         }
     }
 
@@ -943,11 +949,16 @@ public static class Pressed
         d.GunMuzzle = Map(like.GunMuzzle);
         d.DataSeatAt = null;
         d.NamedPorts = MapPorts(like.NamedPorts, Vector3.Zero, s, Vector3.Zero);
-        if (like.IsBin && !like.IsVolumeStore) // (a pressed bin, the Surge Hopper and the Belt Sorter: its fill box stretches with it and it holds by its volume, BulkBeltParts.cs)
+        if (like.IsBin && !like.IsVolumeStore) // (a pressed bin, the Surge Hopper and the Belt Sorter, a Collar Hopper: its fill box stretches with it and it holds by its volume, BulkBeltParts.cs)
         {
-            d.FillMin = Map(like.FillMin);
-            d.FillMax = Map(like.FillMax);
+            d.FillMin = Vector3.Min(Map(like.FillMin), Map(like.FillMax));
+            d.FillMax = Vector3.Max(Map(like.FillMin), Map(like.FillMax));
             d.BulkCapacity = Math.Clamp((int)MathF.Round(like.BulkCapacity * s.X * s.Y * s.Z), 1, ConstructStorage.MaxBulk);
+        }
+        if (like.IsGatherer) // (a gatherer's work box goes with its body: a Rotary Head)
+        {
+            d.WorkMin = Vector3.Min(Map(like.WorkMin), Map(like.WorkMax));
+            d.WorkMax = Vector3.Max(Map(like.WorkMin), Map(like.WorkMax));
         }
         if (like.Role == PartRole.Joint && like.JointType is JointType.Piston or JointType.Slider && float.IsFinite(like.JointMin) && float.IsFinite(like.JointMax))
         {

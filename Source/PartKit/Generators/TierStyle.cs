@@ -182,101 +182,6 @@ public static class TierStyle
         S([-0.1, 0.02, -0.5], [0.1, top, -0.44], role),
     ];
 
-    // ---- The drill: a bit under a tower, a hopper on a block
-
-    private static TB Bit() => S([-0.07, -1.2, 0.61], [0.07, -0.3, 0.75], "edge");
-
-    private static List<TB> ModuleBase(string role = "body", double top = 0.46) => [S([-0.25, 0, -0.25], [0.25, top, 0.25], role)];
-
-    private static List<TB> HopperRing() => Walls(-0.19, 0.19, 0.46, 0.62, -0.19, 0.19, 0.03);
-
-    private static Shape Drill(int t)
-    {
-        if (t == 1) // a timber derrick: four legs round the bit, lashed to a block, a drum for a motor
-        {
-            var legs = new List<TB>();
-            foreach (var x in new[] { -0.17, 0.1 })
-                foreach (var z in new[] { 0.5, 0.79 })
-                    legs.Add(S([x, -0.3, z], [x + 0.07, 0.92, z + 0.07], "timber"));
-            return new Shape
-            {
-                Solid = [.. ModuleBase(), .. HopperRing(), S([-0.1, 0.2, 0.25], [0.1, 0.34, 0.5], "timber"), .. legs,
-                    S([-0.17, 0.86, 0.5], [0.17, 0.92, 0.86], "timber"), S([-0.13, 0.92, 0.55], [0.13, 1.0, 0.81], "motor"), Bit()],
-                Detail = [
-                    D([-0.17, -0.28, 0.555], [0.17, -0.22, 0.61], "timber"), D([-0.1, 0.1, 0.57], [-0.04, 0.16, 0.79], "timber"),
-                    D([-0.2, 0.3, -0.262], [-0.08, 0.44, -0.25], "plate"), D([0.05, 0.05, 0.25], [0.22, 0.2, 0.262], "plate2"), D([-0.262, 0.04, 0.08], [-0.25, 0.14, 0.22], "plate"),
-                    Cyl([0.16, 0.5, 0.56], [0.34, 0.82, 0.76], "motor"), D([0.27, 0.82, 0.62], [0.31, 0.98, 0.66], "pipe"),
-                    Cyl([-0.1, -0.62, 0.58], [0.1, -0.5, 0.78], "pipe"), Cyl([-0.085, -1.02, 0.595], [0.085, -0.94, 0.765], "dark"),
-                ],
-            };
-        }
-        if (t == 2) // a pillar drill: one round column, a head, a table round the bit, a flywheel
-            return new Shape
-            {
-                Solid = [.. ModuleBase(), .. HopperRing(),
-                    S([-0.12, 0.24, 0.25], [0.12, 0.46, 0.56], "frame"),
-                    S([-0.09, -0.3, 0.59], [0.09, 0.7, 0.77], "frame", "cylinder", ("front", "+y"), ("segments", 20)),
-                    S([-0.16, 0.7, 0.5], [0.16, 0.92, 0.86], "body"), S([-0.13, 0.92, 0.55], [0.13, 1.0, 0.81], "motor"),
-                    S([-0.17, -0.3, 0.5], [0.17, -0.22, 0.86], "frame"), Bit()],
-                Detail = [
-                    D([-0.168, 0.84, 0.492], [0.168, 0.88, 0.868], "trim"), D([-0.258, 0.4, -0.258], [0.258, 0.44, 0.258], "trim"), D([-0.258, 0.02, -0.258], [0.258, 0.09, 0.258], "frame"),
-                    Cyl([0.17, 0.66, 0.56], [0.21, 0.94, 0.8], "dark", "+x", ("segments", 20)), Ring([0.205, 0.7, 0.6], [0.225, 0.9, 0.76], "trim", "+x", 0.72, ("ends", "closed")),
-                    D([-0.235, 0.78, 0.2], [0.235, 0.8, 0.235], "trim"), D([-0.235, 0.62, 0.2], [-0.2, 0.78, 0.235], "frame"), D([0.2, 0.62, 0.2], [0.235, 0.78, 0.235], "frame"),
-                    .. Rivets([[-0.1, 0.78, 0.864], [0.1, 0.78, 0.864]], 0.012),
-                ],
-            };
-        if (t == 3) // a stepped lattice tower with landings, pipes and a ladder
-            return new Shape
-            {
-                Solid = [.. ModuleBase(), .. HopperRing(),
-                    S([-0.12, 0.24, 0.25], [0.12, 0.46, 0.5], "frame"),
-                    S([-0.19, -0.3, 0.5], [0.19, 0.3, 0.89]), S([-0.15, 0.3, 0.52], [0.15, 0.62, 0.84], "body"), S([-0.11, 0.62, 0.56], [0.11, 0.92, 0.8], "trim"),
-                    S([-0.2, 0.3, 0.49], [0.2, 0.34, 0.9], "accent"), S([-0.16, 0.62, 0.51], [0.16, 0.66, 0.85], "accent"),
-                    S([-0.13, 0.92, 0.55], [0.13, 1.0, 0.81], "motor"), Bit()],
-                Detail = [
-                    Cyl([-0.1, -0.85, 0.58], [0.1, -0.78, 0.78], "frame"), Cyl([-0.1, -0.65, 0.58], [0.1, -0.58, 0.78], "frame"), Cyl([-0.1, -0.45, 0.58], [0.1, -0.38, 0.78], "frame"),
-                    .. Hazard([-0.17, -0.25, 0.892], [0.17, -0.1, 0.902], 3),
-                    Cyl([0.15, 0.34, 0.62], [0.2, 0.62, 0.67], "pipe"), Ring([0.145, 0.46, 0.61], [0.205, 0.5, 0.68], "coil", "+y", 0.5, ("ends", "closed")),
-                    .. SideLadder(0.6, 0.76, 0.34, 0.9, -0.15, 3, -0.02), D([0.11, 0.86, 0.66], [0.17, 0.9, 0.72], "light"),
-                ],
-            };
-        if (t == 4) // a casemate: one low armoured hull over block and bit, a thin mast for the shaft
-        {
-            var struts = new List<TB>();
-            foreach (var x in new[] { -0.1, 0.085 })
-                foreach (var z in new[] { 0.53, 0.815 })
-                    struts.Add(D([x, -1.0, z], [x + 0.015, -0.34, z + 0.015], "dark"));
-            return new Shape
-            {
-                Solid = [.. ModuleBase("trim"), .. HopperRing(),
-                    S([-0.21, -0.3, 0.25], [0.21, 0.5, 0.9], "body", "bevel", ("radius", 0.25), ("edges", "long"), ("front", "+z")),
-                    S([-0.07, 0.5, 0.61], [0.07, 0.92, 0.75], "frame"), S([-0.13, 0.92, 0.55], [0.13, 1.0, 0.81], "motor"), Bit()],
-                Detail = [
-                    Wedge([-0.2, 0.5, 0.5], [0.2, 0.68, 0.61], "plate", "+y", L(0.6, 0.2), ("shift", L(0, 0.3))),
-                    Wedge([-0.2, 0.5, 0.75], [0.2, 0.68, 0.89], "plate", "+y", L(0.6, 0.2), ("shift", L(0, -0.3))),
-                    D([-0.213, 0.2, 0.3], [0.213, 0.27, 0.885], "accent"), D([-0.255, 0.3, -0.256], [0.255, 0.36, 0.256], "accent"),
-                    D([-0.1, -1.02, 0.52], [0.1, -1.0, 0.84], "dark"),
-                    .. struts,
-                    D([-0.11, -0.72, 0.52], [0.11, -0.7, 0.84], "dark"),
-                    Sandbag([-0.24, 0.46, 0.195], [0.24, 0.52, 0.245]), D([0.1, 0.42, 0.895], [0.16, 0.46, 0.91], "light"),
-                ],
-            };
-        }
-        return new Shape // a slim pod on a thin neck, rings up the bit
-        {
-            Solid = [S([-0.25, 0, -0.25], [0.25, 0.46, 0.25], "body", "rounded", ("radius", 0.28), ("edges", "long"), ("front", "+y")), .. HopperRing(),
-                S([-0.05, 0.3, 0.25], [0.05, 0.4, 0.56], "frame", "cylinder", ("front", "+z")),
-                S([-0.12, -0.3, 0.56], [0.12, 0.92, 0.8], "body", "rounded", ("radius", 0.48), ("edges", "long"), ("front", "+y")),
-                S([-0.13, 0.92, 0.55], [0.13, 1.0, 0.81], "plate2", "rounded", ("radius", 0.4), ("edges", "long"), ("front", "+y")), Bit()],
-            Detail = [
-                Ring([-0.12, -0.42, 0.56], [0.12, -0.36, 0.8], "coil", "+y", 0.7, ("segments", 24)), Ring([-0.11, -0.66, 0.57], [0.11, -0.6, 0.79], "stripe", "+y", 0.72, ("segments", 24)), Ring([-0.1, -0.9, 0.58], [0.1, -0.84, 0.78], "coil", "+y", 0.72, ("segments", 24)),
-                Ball([-0.07, 0.24, 0.76], [0.07, 0.42, 0.83], "coil"),
-                Ring([-0.16, 0.62, 0.52], [0.16, 0.66, 0.84], "stripe", "+y", 0.86, ("segments", 32)), Ring([-0.16, 0.06, 0.52], [0.16, 0.1, 0.84], "stripe", "+y", 0.86, ("segments", 32)),
-                D([-0.2, 0.2, 0.254], [0.2, 0.235, 0.262], "stripe"), D([-0.264, 0.2, -0.2], [-0.254, 0.235, 0.2], "stripe"), D([0.254, 0.2, -0.2], [0.264, 0.235, 0.2], "stripe"),
-            ],
-        };
-    }
-
     // ---- The saw: a bin, an arm, a blade bar across the front
 
     private static TB Bar() => S([-0.5, 0.24, 1.0], [0.5, 0.32, 1.36], "edge");
@@ -445,7 +350,6 @@ public static class TierStyle
     /// <summary>What a line is at a tier.</summary>
     public static Shape Look(string name, int tier) => name switch
     {
-        "Drill Module" => Drill(tier),
         "Saw Module" => Saw(tier),
         "Assembler" => Assembler(tier),
         "Thruster Assembler" => ThrusterAssembler(tier),
