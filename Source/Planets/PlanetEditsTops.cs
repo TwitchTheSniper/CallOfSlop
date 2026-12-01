@@ -88,7 +88,9 @@ public sealed partial class PlanetEdits
             _ownColour[c] = new Vector3(own.X, own.Y, own.Z);
             _ownDirt[c] = Vector3.Lerp(Vector3.Lerp(d00, d10, u), Vector3.Lerp(d01, d11, u), v);
             _ownRock[c] = Vector3.Lerp(Vector3.Lerp(r00, r10, u), Vector3.Lerp(r01, r11, u), v);
-            ColDir(face, i * Sub + a, j * Sub + b, out var ox, out var oy, out var oz);
+            double ox = 0, oy = 0, oz = 0;
+            if (_p.OreShade != null)
+                ColDir(face, i * Sub + a, j * Sub + b, out ox, out oy, out oz); // (only the ore's tint asks where the column is)
             var (col, rock) = TopShade(c, own, _spans[c][_count[c] * 2 - 1], new Dir3(ox, oy, oz));
             if (dusting > 0 && _fillKind[c] != 0)
             {

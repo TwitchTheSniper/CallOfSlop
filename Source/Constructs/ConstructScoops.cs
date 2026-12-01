@@ -460,7 +460,7 @@ public static class ConstructScoops
             best = takeOre ? (int)GroundKind.Stone : KindOf(st.Material);
             if (best < 0)
             {
-                SetBlocked(world, st, BlockHasOre);
+                SetBlocked(world, st, IsBodyOre(world, st.Material) ? BlockOtherGround : BlockHasOre); // (ore it dug, and this bite is past its body: "this ground isn't iron ore")
                 return false;
             }
             if ((takeOre ? oreKept : vol[best] * (1 - share) * sd.Keep[best]) < kept * 0.5f)
@@ -505,6 +505,18 @@ public static class ConstructScoops
 
     /// <summary>Where a bite's ball sits: a little ahead of the edge, and only a little of it below: the cut is under the edge, not a radius below it.</summary>
     private static Vector3 BiteAt(Vector3 edge, Vector3 motion, Vector3 up, float r) => edge + motion * (r * 0.5f) + up * (r * 0.7f);
+
+    /// <summary>Is a material what some underground kind's bodies give (ore a scoop dug, not one a chute fed it)?</summary>
+    private static bool IsBodyOre(ConstructWorld world, byte material)
+    {
+        if (world.Resources is not { } field)
+            return false;
+        var tbl = RecyclingTable.Current;
+        foreach (var k in field.Table.Kinds)
+            if (!k.Surface && tbl.IdOf(k.Material) == material)
+                return true;
+        return false;
+    }
 
     /// <summary>The kind of ground a material is, or -1.</summary>
     private static int KindOf(byte material)

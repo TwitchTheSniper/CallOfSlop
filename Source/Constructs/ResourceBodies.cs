@@ -385,9 +385,15 @@ public sealed partial class ResourceField : IOreShade
                 continue;
             kept++;
             float px = x, pz = z;
-            var pf = f;
             if (_planet != null)
-                Locate(p, out pf, out px, out pz);
+            {
+                Locate(p, out var pf, out px, out pz);
+                if (pf != f)
+                {
+                    kept--;
+                    continue; // (over a cube face's seam: the candidates are this face's deposits)
+                }
+            }
             else
                 (px, pz) = (p.X, p.Z);
             var grade = BestIn(near, px, pz, depth, false, out var di);
@@ -404,6 +410,8 @@ public sealed partial class ResourceField : IOreShade
         if (bi < 0 || kept == 0)
             return false;
         var dep = _deposits[near[bi]];
+        if (dep.Left <= 0)
+            return false; // (worked out: what is left of its body is the ground's own, as a drill finds it)
         take = new OreTake
         {
             Deposit = near[bi],

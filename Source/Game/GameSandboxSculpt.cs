@@ -117,8 +117,8 @@ public sealed partial class Game
         }
         if (Dig(op) == 0)
             return "the ground there can't be cut any finer";
-        if (p.InShell)
-            ShellDrillTap(p, op.At, SandboxNow); // (a shell's drill arm: the deposit under the accepted scoop into its ore hopper, GameShellHopper.cs)
+        if (p.InShell && !hasOre)
+            ShellDrillTap(p, op.At, SandboxNow); // (a shell's drill arm: the deposit under the accepted scoop into its ore hopper, GameShellHopper.cs; in a body the ore comes out by volume below, once)
         for (var k = 0; k < volume.Length; k++)
         {
             var whole = inv.AddBulk(MaterialOf((GroundKind)k), volume[k] * (1 - share) * table.Units[k]);
