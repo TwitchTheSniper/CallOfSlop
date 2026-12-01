@@ -265,6 +265,12 @@ public static class ConstructPower
                         watts += d.PowerDraw; // (a reload hoist draws its wattage while it moves a weapon, nothing idle: ConstructHoists.cs)
                     continue;
                 }
+                if (d.IsCutter)
+                {
+                    if (world.StoreOf(c, i) is { Busy: true, Held: false })
+                        watts += d.PowerDraw; // (a Cutter Chain draws while it cuts, nothing idle: ConstructCutters.cs)
+                    continue;
+                }
                 if (d.IsAuger)
                 {
                     if (world.StoreOf(c, i) is { Blocked: ConstructScoops.PourInto })

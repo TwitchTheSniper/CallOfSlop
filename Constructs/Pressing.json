@@ -852,6 +852,16 @@
      ],
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "pick",
+     "like": "Trencher Pick",
+     "label": "trencher pick",
+     "preset": "solid 10x10x25 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false
     }
    ]
   },
@@ -2295,6 +2305,17 @@
      ],
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "crumber",
+     "like": "Crumber Shoe",
+     "label": "crumber shoe",
+     "preset": "plate 40x30x60 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false,
+     "uniform": "x"
     }
    ]
   },
@@ -3230,7 +3251,7 @@
    ],
    "aspect": [
     0.5,
-    8.0
+    16.0
    ],
    "seconds": {
     "base": 3.0,
@@ -3669,6 +3690,36 @@
      "body": "like",
      "along": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "sprocket",
+     "like": "Trencher Sprocket",
+     "label": "trencher sprocket",
+     "preset": "solid 50x50x40 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "noseidler",
+     "like": "Nose Idler",
+     "label": "nose idler",
+     "preset": "solid 50x50x35 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "cutterchain",
+     "like": "Cutter Chain",
+     "label": "cutter chain",
+     "preset": "solid 30x75x400 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false
     }
    ]
   },
@@ -3847,6 +3898,16 @@
      "like": "Belt Idler Set",
      "label": "belt idler set",
      "preset": "round 50x50x100 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "spoilauger",
+     "like": "Spoil Auger",
+     "label": "spoil auger",
+     "preset": "round 50x50x165 steel",
      "auto": false,
      "body": "like",
      "along": "x",
@@ -5763,6 +5824,16 @@
      "blanks": [
       "hollow"
      ],
+     "dieFeatures": false
+    },
+    {
+     "id": "trencherboom",
+     "like": "Trencher Boom",
+     "label": "trencher boom",
+     "preset": "hollow 25x50x300 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
      "dieFeatures": false
     }
    ]
@@ -12601,6 +12672,48 @@
    "die": "plate",
    "pattern": "shoe",
    "blank": "plate 75x25x200 steel"
+  },
+  {
+   "part": "Trencher Sprocket",
+   "die": "drive",
+   "pattern": "sprocket",
+   "blank": "solid 50x50x40 steel"
+  },
+  {
+   "part": "Nose Idler",
+   "die": "drive",
+   "pattern": "noseidler",
+   "blank": "solid 50x50x35 steel"
+  },
+  {
+   "part": "Cutter Chain",
+   "die": "drive",
+   "pattern": "cutterchain",
+   "blank": "solid 30x75x400 steel"
+  },
+  {
+   "part": "Trencher Boom",
+   "die": "beam",
+   "pattern": "trencherboom",
+   "blank": "hollow 25x50x300 steel"
+  },
+  {
+   "part": "Spoil Auger",
+   "die": "shaft",
+   "pattern": "spoilauger",
+   "blank": "round 50x50x165 steel"
+  },
+  {
+   "part": "Crumber Shoe",
+   "die": "plate",
+   "pattern": "crumber",
+   "blank": "plate 40x30x60 steel"
+  },
+  {
+   "part": "Trencher Pick",
+   "die": "bracket",
+   "pattern": "pick",
+   "blank": "solid 10x10x25 steel"
   }
  ]
 }
