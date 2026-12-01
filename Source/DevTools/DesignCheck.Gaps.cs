@@ -240,8 +240,8 @@ public static partial class DesignCheck
         {
             case "floor":
                 return Side.Room;
-            case "band" or "join" or "armour" or "nozzle" or "gear" or "turret" or "service":
-                return Side.Outside; // (the service network's runs are outside the rooms: none may show in one, a doorway's included)
+            case "band" or "join" or "armour" or "nozzle" or "gear" or "turret":
+                return Side.Outside;
             case "piece":
                 var k = e.Name;
                 if (DesignFurnishings.Is(k) || DesignSeats.IsSeat(k) || k == DesignLightBars.Room || DesignSwitchPieces.Is(k) || k == DesignArmour.Console)

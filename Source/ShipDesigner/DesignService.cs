@@ -150,6 +150,8 @@ public static class DesignService
         foreach (var e in net.Edges)
             sb.Append(e.A).Append('-').Append(e.B).Append((int)e.Class).Append(e.HasRail ? 'r' : '.').Append(e.HasTube ? 't' : '.').Append(e.Power ? 'p' : '.')
               .Append(e.Data ? 'd' : '.').Append(e.Trunk ? 'k' : '.').Append(ShipDesign.S(e.Width)).Append(';');
+        foreach (var b in net.Doorways) // (the mesh is kept out of them: a door slid along a wall moves what shows of a run in it)
+            sb.Append('D').Append(ShipDesign.S(b[0])).Append(',').Append(ShipDesign.S(b[2])).Append(',').Append(ShipDesign.S(b[4])).Append(',').Append(ShipDesign.S(b[1] - b[0])).Append(';');
         return sb.ToString();
     }
 
@@ -305,9 +307,25 @@ public static class DesignService
     }
 
     /// <summary>The stretches (from, to along the edge) where its whole section is clear of every open space, sampled every 5 cm.</summary>
-    private static List<(double, double)> Clear(in EFrame f, List<double[]> open, (double X, double Y) s)
+    private static List<(double, double)> Clear(in EFrame f, List<double[]> all, (double X, double Y) s)
     {
         var o = new List<(double, double)>();
+        // Only the spaces the run's swept section can meet (its box over both ends' corners): most runs meet one or two of them.
+        double[] lo = [double.MaxValue, double.MaxValue, double.MaxValue], hi = [double.MinValue, double.MinValue, double.MinValue];
+        for (var i = -1; i <= 1; i += 2)
+            for (var j = -1; j <= 1; j += 2)
+                foreach (var z in new[] { 0, f.L })
+                {
+                    var c = f.At(i * s.X, j * s.Y, z);
+                    (lo[0], lo[1], lo[2]) = (Math.Min(lo[0], c.X), Math.Min(lo[1], c.Y), Math.Min(lo[2], c.Z));
+                    (hi[0], hi[1], hi[2]) = (Math.Max(hi[0], c.X), Math.Max(hi[1], c.Y), Math.Max(hi[2], c.Z));
+                }
+        var open = new List<double[]>();
+        foreach (var b in all)
+            if (b[0] < hi[0] && b[1] > lo[0] && b[2] < hi[1] && b[3] > lo[1] && b[4] < hi[2] && b[5] > lo[2])
+                open.Add(b);
+        if (open.Count == 0)
+            return [(0.0, f.L)];
         var n = Math.Max(1, (int)Math.Ceiling(f.L / 0.05));
         double? start = null;
         for (var k = 0; k <= n; k++)
