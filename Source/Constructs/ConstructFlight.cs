@@ -115,6 +115,7 @@ public static partial class ConstructFlight
     private const int ShipMixSteps = 5, ShipMixWeighted = 4; // on Ship keys: more rounds, full weight until the last two (else an honest push stopped at two thirds: 2026-11-29)
     private const float ShipRateLag = 0.5f; // on Ship keys the rate loop's gain times its turning jets' spool at most (0.5: about 0.7 of critical damping)
     private const float ShipStill = 1f; // m/s over the ground: under this a ship let go holds its place
+    private const float ShipBrakeShare = 0.5f; // of what its retros can do, a ship flying to a point brakes on: the rest is left for what it misjudged
     private const float DemandOver = 2f; // on Ship keys a row asks at most this many times all it has that way (over, so what can reach its limit does: at 1.25 the Zero Day's retros made 48% against 71%)
     private const float WeakWay = 0.4f; // a translation row whose strongest jet that way is under this share of its scale is "weak" that way (retros, dorsal RCS)
 
@@ -1259,6 +1260,14 @@ public static partial class ConstructFlight
                     far = (ball.Center + out1 * ((pos - ball.Center).Length() / len) - pos).Length();
             }
         }
+        // Where it would be going, flying to its point: slowing on the way in, and on a ship no faster than its retros can stop it in half
+        // their reach (a 335 t design on one retro, asked to its point at 0.4 of the way a second, came in at 86 m/s, overshot by 400 m and
+        // went round it for minutes, 2026-12-01).
+        var goSpeed = MathF.Min(0.5f * ground * far, maxSpeed);
+        if (pattern == FlightPattern.Ship && s.BackForce > 0)
+            goSpeed = MathF.Min(goSpeed, MathF.Max(ShipStill, MathF.Sqrt(ShipBrakeShare * 2 * s.BackForce / MathF.Max(1, c.Mass) * far)));
+        var toLen = toward.Length();
+        var wish = holdPos && toLen > 0.01f ? toward / toLen * goSpeed : Vector3.Zero;
         var look = default(Vector3);
         var aiming = false;
         if (mouse)
@@ -1269,8 +1278,10 @@ public static partial class ConstructFlight
             if (aiming)
                 s.HoldHead = HeadingOf(flat, up, north);
         }
-        else if (holdPos && far > (floats ? 25 : 6))
-            s.HoldHead = course; // (a ship near the point stops turning for it: she can only go forward, and would hunt round it)
+        else if (holdPos && far > (floats ? 25 : 6) && !(setDown && pattern == FlightPattern.Ship))
+            s.HoldHead = course; // (a ship near the point stops turning for it: she can only go forward, and would hunt round it. Set down by an order, a ship
+                                 // holds her heading all the way: her drive and retros take the drift fore and aft, her RCS across. Turned for the point as she
+                                 // drifted, her push went round with her nose and the Gleaner spiralled out to 75 m/s and 700 m off, and rolled over on touching down, 2026-12-01)
         else if (!s.HeadHeld || ask.Yaw != 0)
         {
             s.HoldHead = a.Heading;
@@ -1299,8 +1310,6 @@ public static partial class ConstructFlight
         }
         else
         {
-            var way = toward.Length();
-            var wish = way > 0.01f ? toward / way * MathF.Min(0.5f * ground * far, maxSpeed) : Vector3.Zero;
             wantFront = Vector3.Dot(wish, a.FlatFront);
             wantSide = Vector3.Dot(wish, a.FlatRight);
         }
