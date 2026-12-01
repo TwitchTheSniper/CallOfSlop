@@ -118,6 +118,16 @@ lighting" checks the key and the grid change). `LightBake.BakeMs` is `[NotBaked]
   `Lighting.Glsl` (12 taps, rotated per pixel, fading out at the map's edge) multiplies the sun in every mode but the gun's probe;
   `Off()` and the gun's pass leave it off. Settings > Video > Sun shadows (Low off), Key light (0.7-1.6x); `--no-sun-shadows`.
   Moving parts cast at rest, glass doesn't cast, and wedge shapes cast as their whole box.
+- **World shadows on planets** (`WorldShadows.cs`, 2026-12-01, the Tangle look's step 3): a planetoid's ground, trees, stems,
+  boulders and monoliths cast too. A second depth map (texture unit 25, `uWorldShadow`, compared in hardware; block fields
+  `uWorldVP`, `uWorldC`, `uWorldQ` at the block's end) covers a 400 m square (High: 640 m at 4096) a little ahead of the camera and
+  2.4 km along the sun either way, so a low sun's long ridge shadows come in. The ground draws from the pages already on the GPU at the
+  levels the camera uses (`PlanetRenderer.DrawShadow`, no frustum test, sun-facing faces culled so a lit slope can't shade itself);
+  the plants with their own vertex stage at rest (`FoliageRenderer.DrawPlanetShadow`). The map is redrawn only when its 16 m
+  snapped square moves, the sun drifts past 0.15 degrees, or new pages or plant cells arrive (at most every 8 frames).
+  `SunShadow(p, n)` takes the smaller of the constructs' map and `WorldShadow(p, n)` (4 compared taps), so every scene shader and
+  the volumetric fog's shafts get it. Settings > Video > World shadows (Low off, default Medium); `--no-world-shadows`. Its cost
+  (redraws and the lookups) is to be measured with `--bench` on the Windows PC.
 - **Dark interiors** (`RoomShade.cs`, Karl 2026-11-21: a Zero Day room with no lamp on was lit like day). The sky's ambient
   reached every surface whatever stood round it. Before each world pass, right after the sun's map, the same nearest bodies'
   boxes are drawn into eight 1024 depth maps (a 2D array on texture unit 21, `uRoomShade`, compared in hardware), one from each
