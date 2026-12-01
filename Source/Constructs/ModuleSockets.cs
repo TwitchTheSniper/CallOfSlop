@@ -970,7 +970,7 @@ public static class ModuleSockets
                 // bounds are tested. The design's own skin is passed for its own module socket, whose collar stands where it would be cut.
                 if (designPlate && d.DesignBand)
                     continue;
-                if (HullInRoom(c, j, d, lo, hi))
+                if (HullInRoom(c, j, d, lo, hi, s))
                     return j;
                 continue;
             }
@@ -986,19 +986,55 @@ public static class ModuleSockets
     }
 
     /// <summary>Whether any of design part <paramref name="j"/>'s hulls has its bounds in the room <paramref name="lo"/>..<paramref name="hi"/> (the rest frame).</summary>
-    private static bool HullInRoom(Construct c, int j, ConstructPartDef d, Vector3 lo, Vector3 hi)
+    private static bool HullInRoom(Construct c, int j, ConstructPartDef d, Vector3 lo, Vector3 hi, in CModSocket s)
     {
         ref var p = ref c.Parts[j];
+        // A round socket's room is the cylinder in its box (Sean, 2026-12-01: round wells are cut round): a hull whose bounds reach the box's
+        // corners only (the wedges a round cut leaves at its square's corners) is tested by its corners across the axis.
+        byte pr = 0;
+        var round = s.Round && c.FrameOf(p.Seg) == 0 && PlateRest(c, s.Plate, out pr, out _, out _);
         foreach (var hl in d.Hulls)
         {
             hl.Bounds(out var mn, out var mx);
             var oc = p.Pos + Rot24.Apply(p.Rot, (mn + mx) * 0.5f);
             var oh = Rot24.ApplyHalf(p.Rot, (mx - mn) * 0.5f);
             RestAabb(c, p.Seg, ref oc, ref oh);
-            if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z)
+            if (oc.X - oh.X < hi.X && oc.X + oh.X > lo.X && oc.Y - oh.Y < hi.Y && oc.Y + oh.Y > lo.Y && oc.Z - oh.Z < hi.Z && oc.Z + oh.Z > lo.Z
+                && (!round || HullInCylinder(c, j, hl, lo, hi, Rot24.Apply(pr, Vector3.UnitY))))
                 return true;
         }
         return false;
+    }
+
+    /// <summary>Does hull <paramref name="hl"/> of part <paramref name="j"/> (on the body's own frame) meet the cylinder in room <paramref name="lo"/>..<paramref name="hi"/> along <paramref name="normal"/>, seen down that axis?</summary>
+    private static bool HullInCylinder(Construct c, int j, ConvexHull hl, Vector3 lo, Vector3 hi, Vector3 normal)
+    {
+        var ax = MathF.Abs(normal.X) > 0.5f ? 0 : MathF.Abs(normal.Y) > 0.5f ? 1 : 2;
+        int ux = (ax + 1) % 3, vx = (ax + 2) % 3;
+        var mid = (lo + hi) * 0.5f;
+        var r = MathF.Min(hi[ux] - lo[ux], hi[vx] - lo[vx]) * 0.5f;
+        ref var p = ref c.Parts[j];
+        var pts = new List<Vector2>(hl.V.Length);
+        foreach (var v in hl.V)
+        {
+            var q = p.Pos + Rot24.Apply(p.Rot, v);
+            pts.Add(new Vector2(q[ux] - mid[ux], q[vx] - mid[vx]));
+        }
+        var poly = HullHoles.Hull2(pts);
+        if (poly.Count < 3)
+            return true; // (flat across the axis: its bounds stand)
+        var inside = true;
+        for (var i = 0; i < poly.Count; i++)
+        {
+            var a = poly[i];
+            var e = poly[(i + 1) % poly.Count] - a;
+            if (e.X * -a.Y - e.Y * -a.X < 0)
+                inside = false; // (the axis is right of this side: outside the anticlockwise outline)
+            var t = Math.Clamp(Vector2.Dot(-a, e) / MathF.Max(e.LengthSquared(), 1e-12f), 0, 1);
+            if ((a + e * t).LengthSquared() < r * r)
+                return true;
+        }
+        return inside;
     }
 
     /// <summary>A plate's thickness: its module socket's face over the bottom of its boxes (its back).</summary>

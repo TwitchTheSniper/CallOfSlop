@@ -120,7 +120,8 @@ the like, its middle sockets standing in the air over the hole. Square and round
   (`CModSocket.Seat`: the depth, at least the plate's thickness plus 2 cm), and the module seats at the well's floor
   (`ConstructEdits.SeatPose`). With a module fitted the plate's own boxes are not drawn (`ModuleSockets.DugFitted`): the
   module fills its frame. A blueprint script can't fit a module on a dug socket yet (`BlueprintScript.Modules`).
-  Round holes in a dug well come later; a round socket's well is cut square for now.
+  A round socket's well or opening is cut round (Sean, 2026-12-01: `HullHoles.Hole.Round`, its look a polygon of up to 32 sides,
+  `RoundHoles`; its liner one wall a side), through a ship design's skin too (`ModuleCut`: `DesignParts.WithCut`, lined by the cut's own rim).
 - **Depth** 0.25 m upward in 0.25 m steps, at most the short side x 2 (6 m for a 3x3; planned to 30 m); **above** 0 to
   4 x the long side in 0.5 m steps.
 - A well opens to the side of the surface the socket was placed on: a socket on an inner deck's top makes a floor well (a
@@ -196,7 +197,9 @@ keyed; a round module's blueprint block says `"round": true`, and faction choice
 a seal gasket and centre boss under the plug, the keying notch on the -x -z side; the plug a disc with a bolted ledge carrying the
 four lifting lugs outside its top, so a part as wide as the top stands between them; the stand a plate on a pedestal with four ribs.
 Collision is three hidden boxes per disc (a square and a cross inside the circle). Rating, room and the flush, Well or Opening cut still go
-by the square footprint: the hole a round socket cuts is square (`HullHoles` cuts rectangles; a round hole is later).
+by the square footprint, but the hole a round socket cuts is round (2026-12-01: a plain box keeps four boxes round the circle's square and
+gains convex hull plates between it and the circle; a hull facet or a design element is cut to the circle; a design's colliders take an
+eight-sided hole round the circle, and its room test takes a round socket's room as the cylinder in its box: `ModuleSockets.HullInCylinder`).
 
 ### 2.8 The cell class (console bays)
 

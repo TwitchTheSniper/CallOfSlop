@@ -11,7 +11,7 @@ namespace CallOfSlop;
 /// <para>
 /// A holed part is a named run-time part (<see cref="ConstructPartDef.IsNamedRuntime"/>, as a cut panel or a pressed part is): its key is
 /// <c>Holed (Zero Day Upper Fore Hull Port 1 | x,y,z,dx,dy,dz,ux,uy,uz,w,h,l;...)</c>, the file part's name, then each hole as a
-/// rectangular tunnel in the part's own frame: the middle of its mouth (cm), the way in (thousandths), its up (thousandths), its half
+/// rectangular tunnel (an "r" first: a round one, <see cref="Hole.Round"/>) in the part's own frame: the middle of its mouth (cm), the way in (thousandths), its up (thousandths), its half
 /// width and half height (cm) and its depth (cm). Every machine makes the same part from the key, so saves, blueprints and the wire
 /// (after <see cref="Extrusion.WireMark"/> and <see cref="HullLoft.WireKind"/>, as text) carry it with nothing new.
 /// </para>
@@ -70,8 +70,17 @@ public static class HullHoles
         public ushort LineIn { get; init; }
         public bool Lined => LineIn > 0 && LineTo > LineFrom;
 
+        /// <summary>
+        /// A round hole (Sean, 2026-12-01: "circular holes cut in a ship, visually round, clipping right; the collider may stay boxes"): the
+        /// tunnel's cross-section is the ellipse of half sizes <see cref="HalfW"/> and <see cref="HalfH"/> (a circle when they match), drawn as
+        /// a polygon of <see cref="RoundHoles.Sides"/> sides. Its key entry starts with <see cref="RoundMark"/>.
+        /// </summary>
+        public bool Round { get; init; }
+
+        public const char RoundMark = 'r';
+
         /// <summary>The tunnel alone (no lining): what says two entries are the same cut.</summary>
-        public string TunnelText => string.Create(CultureInfo.InvariantCulture, $"{X},{Y},{Z},{Dx},{Dy},{Dz},{Ux},{Uy},{Uz},{W},{H},{L}");
+        public string TunnelText => string.Create(CultureInfo.InvariantCulture, $"{(Round ? RoundMark.ToString() : "")}{X},{Y},{Z},{Dx},{Dy},{Dz},{Ux},{Uy},{Uz},{W},{H},{L}");
 
         public string Text => Lined ? string.Create(CultureInfo.InvariantCulture, $"{TunnelText},{LineFrom},{LineTo},{LineIn}") : TunnelText;
 
@@ -87,23 +96,24 @@ public static class HullHoles
 
         /// <summary>Do this and <paramref name="o"/> start at one mouth and run down one line at one size (a socket's well cut again at another depth)?</summary>
         public bool SameLine(in Hole o) =>
-            Dx == o.Dx && Dy == o.Dy && Dz == o.Dz && Ux == o.Ux && Uy == o.Uy && Uz == o.Uz && W == o.W && H == o.H
+            Dx == o.Dx && Dy == o.Dy && Dz == o.Dz && Ux == o.Ux && Uy == o.Uy && Uz == o.Uz && W == o.W && H == o.H && Round == o.Round
             && Math.Abs(X - o.X) <= 1 && Math.Abs(Y - o.Y) <= 1 && Math.Abs(Z - o.Z) <= 1;
 
-        public static Hole Of(Vector3 origin, Vector3 dir, Vector3 up, float halfW, float halfH, float depth)
+        public static Hole Of(Vector3 origin, Vector3 dir, Vector3 up, float halfW, float halfH, float depth, bool round = false)
         {
             dir = Vector3.Normalize(dir);
             up = Vector3.Normalize(up);
             static short T(float v) => (short)Math.Clamp((int)MathF.Round(v * 1000), -1000, 1000);
             static ushort C(float v) => (ushort)Math.Clamp((int)MathF.Round(v * 100), 1, 2000);
             return new Hole((int)MathF.Round(origin.X * 100), (int)MathF.Round(origin.Y * 100), (int)MathF.Round(origin.Z * 100),
-                T(dir.X), T(dir.Y), T(dir.Z), T(up.X), T(up.Y), T(up.Z), C(halfW), C(halfH), C(depth));
+                T(dir.X), T(dir.Y), T(dir.Z), T(up.X), T(up.Y), T(up.Z), C(halfW), C(halfH), C(depth)) { Round = round };
         }
 
         public static bool TryParse(string s, out Hole h)
         {
             h = default;
-            var f = s.Split(',');
+            var round = s.Length > 0 && s[0] == RoundMark;
+            var f = (round ? s[1..] : s).Split(',');
             if (f.Length is not (12 or 15))
                 return false;
             Span<int> v = stackalloc int[15];
@@ -120,7 +130,7 @@ public static class HullHoles
                     return false;
             if (Math.Abs(v[0]) > 40000 || Math.Abs(v[1]) > 40000 || Math.Abs(v[2]) > 40000)
                 return false;
-            h = new Hole(v[0], v[1], v[2], (short)v[3], (short)v[4], (short)v[5], (short)v[6], (short)v[7], (short)v[8], (ushort)v[9], (ushort)v[10], (ushort)v[11]);
+            h = new Hole(v[0], v[1], v[2], (short)v[3], (short)v[4], (short)v[5], (short)v[6], (short)v[7], (short)v[8], (ushort)v[9], (ushort)v[10], (ushort)v[11]) { Round = round };
             if (f.Length == 15)
             {
                 if (v[12] < 0 || v[13] <= v[12] || v[13] > 4000 || v[14] < 1 || v[14] >= Math.Min(v[9], v[10]))
@@ -491,9 +501,11 @@ public static class HullHoles
     {
         public readonly Vector3 O, D, U, V;
         public readonly float W, H, L;
+        public readonly bool Round;
 
         public Tunnel(in Hole h)
         {
+            Round = h.Round;
             O = h.Origin;
             D = h.Dir;
             V = h.Up;
@@ -501,6 +513,13 @@ public static class HullHoles
             W = h.HalfW;
             H = h.HalfH;
             L = h.Depth;
+        }
+
+        /// <summary>A round tunnel's rim line <paramref name="i"/> of <paramref name="n"/> at its mouth (the outline's corner: <see cref="RoundHoles.Corner"/>).</summary>
+        public Vector3 Rim(int i, int n)
+        {
+            var c = RoundHoles.Corner(W, H, i, n, false);
+            return O + U * c.X + V * c.Y;
         }
 
         /// <summary>Its eight corners' bounds.</summary>
@@ -549,6 +568,7 @@ public static class HullHoles
             var list = new List<CPartBox>(b.Boxes);
             var next = new List<CPartBox>(list.Count + 16);
             var cutAny = false;
+            (_fillMin, _fillMax) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
             foreach (var h in holes)
             {
                 next.Clear();
@@ -569,6 +589,9 @@ public static class HullHoles
             }
             var skinMin = b.HasSkin ? b.SkinMin : new Vector3(float.MaxValue);
             var skinMax = b.HasSkin ? b.SkinMax : new Vector3(float.MinValue);
+            var filled = _fillMin.X <= _fillMax.X; // (a round hole's fills round a plain box: hull plates, so they collide as the skin does)
+            if (filled)
+                (skinMin, skinMax) = (Vector3.Min(skinMin, _fillMin), Vector3.Max(skinMax, _fillMax));
             var look = Array.Find(b.Boxes, x => !x.Hidden && x.Shape == 0);
             foreach (var v in sleeves)
                 for (var k = 0; k < 4; k++)
@@ -579,7 +602,12 @@ public static class HullHoles
                     }
             var lined = false;
             foreach (var h in holes)
-                if (h.Lined)
+                if (h.Lined && h.Round)
+                {
+                    lined = true;
+                    RoundLining(look, h, list, ref skinMin, ref skinMax);
+                }
+                else if (h.Lined)
                 {
                     lined = true;
                     var v = LiningOf(h);
@@ -617,7 +645,7 @@ public static class HullHoles
             d.Hulls = null; // (made again from the cut boxes on first use: ConvexHull.Of)
             d.HullCovers = null;
             d.HullSkin = null;
-            if (sleeves.Length > 0 || lined)
+            if (sleeves.Length > 0 || lined || filled)
                 (d.HasSkin, d.SkinMin, d.SkinMax) = (true, skinMin, skinMax); // (the sleeve's walls are hull plates: they collide)
             d.Mass = Math.Clamp(b.Mass * SolidVolume(boxes, solid) / MathF.Max(SolidVolume(b.Boxes, b.SolidBoxes), 1e-6f), b.Mass * 0.1f, b.Mass);
             d.PhysicsOnly = true;
@@ -649,6 +677,18 @@ public static class HullHoles
                 pts[n++] = v.Corner(e, c, 0);
                 pts[n++] = v.Corner(e, c, Sleeve.Wall);
             }
+        if (Plate(look, pts, into, true) is { } box)
+            return box;
+        Console.WriteLine($"[holes] a seal sleeve's wall {k} couldn't be made: left out");
+        return null;
+    }
+
+    /// <summary>
+    /// A convex hull plate through <paramref name="pts"/> (the part's frame) in <paramref name="look"/>'s finish, added to <paramref name="into"/>
+    /// as a detail box (it collides as the skin does); <paramref name="gasket"/>: in the seal's black rubber. Null when it can't be made.
+    /// </summary>
+    private static CPartBox? Plate(in CPartBox look, Vector3[] pts, List<CPartBox> into, bool gasket)
+    {
         var mn = new Vector3(float.MaxValue);
         var mx = new Vector3(float.MinValue);
         foreach (var p in pts)
@@ -660,16 +700,51 @@ public static class HullHoles
         try
         {
             var id = PartShapes.For(new PartBox { Shape = "hull", Size = half * 2, Points = pts });
-            var box = look with { Center = centre, Half = half, Shape = id, Front = 0, Detail = true, Hidden = false, Glass = 0, Glow = false, Paintable = false, Color = SleeveColour };
+            var box = gasket
+                ? look with { Center = centre, Half = half, Shape = id, Front = 0, Detail = true, Hidden = false, Glass = 0, Glow = false, Paintable = false, Color = SleeveColour }
+                : look with { Center = centre, Half = half, Shape = id, Front = 0, Detail = true };
             into.Add(box);
             return box;
         }
         catch (WeaponFileException)
         {
-            PiecesDropped++;
-            Console.WriteLine($"[holes] a seal sleeve's wall {k} couldn't be made: left out");
+            PiecesDropped++; // (too thin or too many corners to make a hull of)
             return null;
         }
+    }
+
+    /// <summary>
+    /// A round lined hole's lining: one wall a side of its outline (<see cref="RoundHoles.Sides"/>), from <see cref="Hole.LineFrom"/> to
+    /// <see cref="Hole.LineTo"/> down the tunnel, the inner faces <see cref="Hole.LineIn"/> inside its rim, <see cref="Sleeve.Wall"/> thick.
+    /// </summary>
+    private static void RoundLining(in CPartBox look, in Hole h, List<CPartBox> into, ref Vector3 skinMin, ref Vector3 skinMax)
+    {
+        var t = new Tunnel(h);
+        var inset = h.LineIn / 100f;
+        float w = MathF.Max(t.W - inset, 0.01f), hh = MathF.Max(t.H - inset, 0.01f);
+        var a = t.O + t.D * (h.LineFrom / 100f);
+        var b = t.O + t.D * (h.LineTo / 100f);
+        var n = RoundHoles.Sides(MathF.Max(w, hh));
+        var dropped = 0;
+        for (var i = 0; i < n; i++)
+        {
+            // (each wall's inner face on the outline's side, its outer face on the outline Wall wider: the walls meet edge to edge)
+            var c0 = RoundHoles.Corner(w, hh, i, n, false);
+            var c1 = RoundHoles.Corner(w, hh, i + 1, n, false);
+            var g0 = RoundHoles.Corner(w + Sleeve.Wall, hh + Sleeve.Wall, i, n, false);
+            var g1 = RoundHoles.Corner(w + Sleeve.Wall, hh + Sleeve.Wall, i + 1, n, false);
+            var pts = new Vector3[8];
+            var k = 0;
+            foreach (var m in (Vector3[])[a, b])
+                foreach (var q in (Vector2[])[c0, c1, g0, g1])
+                    pts[k++] = m + t.U * q.X + t.V * q.Y;
+            if (Plate(look, pts, into, true) is { } at)
+                (skinMin, skinMax) = (Vector3.Min(skinMin, at.Center - at.Half), Vector3.Max(skinMax, at.Center + at.Half));
+            else
+                dropped++;
+        }
+        if (dropped > 0)
+            Console.WriteLine($"[holes] {dropped} of a round lining's {n} walls couldn't be made: left out");
     }
 
     /// <summary>A lined hole's lining as the sleeve it draws: straight down the tunnel, its inner faces <see cref="Hole.LineIn"/> inside its sides.</summary>
@@ -720,6 +795,8 @@ public static class HullHoles
             into.Add(x);
             return false;
         }
+        if (t.Round)
+            return CutRound(x, t, ax, ux, vx, s0, s1, lo, hi, into);
         // The opening in the box's other two axes: the tunnel's cross-section where its middle line crosses the slab's two ends.
         float u0 = float.MaxValue, u1 = float.MinValue, v0 = float.MaxValue, v1 = float.MinValue;
         var eu = MathF.Abs(t.U[ux]) * t.W + MathF.Abs(t.V[ux]) * t.H;
@@ -749,6 +826,77 @@ public static class HullHoles
         Piece(x, ax, s0, s1, ux, vx, cu0, cu1, v1, hi[vx], into);
         return true;
     }
+
+    /// <summary>
+    /// A plain box less a round tunnel (<see cref="Hole.Round"/>), along axis <paramref name="ax"/> from <paramref name="s0"/> to <paramref name="s1"/>:
+    /// the slabs before and past it and four boxes round the opening's bounding rectangle as a square cut makes them, and between that
+    /// rectangle and the opening's outline one convex hull plate a side (<see cref="RoundHoles.Fills"/>), so the hole reads round.
+    /// </summary>
+    private static bool CutRound(in CPartBox x, in Tunnel t, int ax, int ux, int vx, float s0, float s1, Vector3 lo, Vector3 hi, List<CPartBox> into)
+    {
+        // The outline where the tunnel crosses the slab's two ends (a slant sweeps it across), as one convex polygon in (ux, vx).
+        var d = t.D;
+        var n = RoundHoles.Sides(MathF.Max(t.W, t.H));
+        var pts = new List<Vector2>(n * 2);
+        for (var i = 0; i < n; i++)
+        {
+            var q0 = t.Rim(i, n);
+            for (var e = 0; e < 2; e++)
+            {
+                var s = e == 0 ? s0 : s1;
+                var k = MathF.Abs(d[ax]) > 1e-4f ? Math.Clamp((s - q0[ax]) / d[ax], 0, t.L) : 0;
+                var p = q0 + d * k;
+                pts.Add(new Vector2(p[ux], p[vx]));
+            }
+        }
+        var hole = Hull2(pts);
+        float u0 = float.MaxValue, u1 = float.MinValue, v0 = float.MaxValue, v1 = float.MinValue;
+        foreach (var p in hole)
+            (u0, u1, v0, v1) = (MathF.Min(u0, p.X), MathF.Max(u1, p.X), MathF.Min(v0, p.Y), MathF.Max(v1, p.Y));
+        if (u1 <= lo[ux] || u0 >= hi[ux] || v1 <= lo[vx] || v0 >= hi[vx])
+        {
+            into.Add(x);
+            return false;
+        }
+        BoxesCut++;
+        Slab(x, ax, lo[ax], s0, into);
+        Slab(x, ax, s1, hi[ax], into);
+        float cu0 = MathF.Max(lo[ux], u0), cu1 = MathF.Min(hi[ux], u1), cv0 = MathF.Max(lo[vx], v0), cv1 = MathF.Min(hi[vx], v1);
+        Piece(x, ax, s0, s1, ux, vx, lo[ux], u0, lo[vx], hi[vx], into);
+        Piece(x, ax, s0, s1, ux, vx, u1, hi[ux], lo[vx], hi[vx], into);
+        Piece(x, ax, s0, s1, ux, vx, cu0, cu1, lo[vx], v0, into);
+        Piece(x, ax, s0, s1, ux, vx, cu0, cu1, v1, hi[vx], into);
+        if (s1 - s0 < MinPiece)
+            return true;
+        var fills = new List<List<Vector2>>(hole.Count);
+        RoundHoles.Fills(hole, new Vector2(cu0, cv0), new Vector2(cu1, cv1), fills);
+        foreach (var f in fills)
+        {
+            if (Area(f) < MinPiece * MinPiece * 4)
+                continue;
+            var p3 = new Vector3[f.Count * 2];
+            for (var i = 0; i < f.Count; i++)
+                for (var e = 0; e < 2; e++)
+                {
+                    var p = Vector3.Zero;
+                    p[ax] = e == 0 ? s0 : s1;
+                    p[ux] = f[i].X;
+                    p[vx] = f[i].Y;
+                    p3[i * 2 + e] = p;
+                }
+            if (p3.Length > 64)
+            {
+                PiecesDropped++;
+                continue;
+            }
+            if (Plate(x, p3, into, false) is { } at)
+                (_fillMin, _fillMax) = (Vector3.Min(_fillMin, at.Center - at.Half), Vector3.Max(_fillMax, at.Center + at.Half));
+        }
+        return true;
+    }
+
+    /// <summary>The bounds of the fills round plain boxes in the part being built (<see cref="CutRound"/>; under the key table's lock).</summary>
+    private static Vector3 _fillMin, _fillMax;
 
     private static void Slab(in CPartBox x, int ax, float a0, float a1, List<CPartBox> into)
     {
@@ -839,6 +987,8 @@ public static class HullHoles
         var vv = t.V - n * Vector3.Dot(t.V, n);
         vv = vv.LengthSquared() > 1e-6f ? Vector3.Normalize(vv) : v0;
         var uu = Vector3.Cross(n, vv);
+        if (t.Round)
+            return CutFacetRound(x, t, pts, n, uu, vv, dn, lo, hi, into, out cut);
         float ou0 = float.MaxValue, ou1 = float.MinValue, ov0 = float.MaxValue, ov1 = float.MinValue;
         for (var k = 0; k < 4; k++)
         {
@@ -875,6 +1025,65 @@ public static class HullHoles
         foreach (var piece in (List<Vector2>[])[pa, pb, pc, pd])
             Facet(x, piece, uu, vv, n, lo, hi, into);
         return true;
+    }
+
+    /// <summary>
+    /// <see cref="CutFacet"/> for a round tunnel: the facet less the outline where the tunnel crosses its two faces (a slant sweeps it), as
+    /// the four pieces round the outline's bounding rectangle and one piece a side of the outline between it and that rectangle.
+    /// </summary>
+    private static bool CutFacetRound(in CPartBox x, in Tunnel t, List<Vector3> pts, Vector3 n, Vector3 uu, Vector3 vv, float dn, float lo, float hi, List<CPartBox> into, out bool cut)
+    {
+        cut = false;
+        var sides = RoundHoles.Sides(MathF.Max(t.W, t.H));
+        var rim = new List<Vector2>(sides * 2);
+        for (var i = 0; i < sides; i++)
+        {
+            var q0 = t.Rim(i, sides);
+            foreach (var plane in (ReadOnlySpan<float>)[lo, hi])
+            {
+                var p = q0 + t.D * ((plane - Vector3.Dot(q0, n)) / dn);
+                rim.Add(new Vector2(Vector3.Dot(p, uu), Vector3.Dot(p, vv)));
+            }
+        }
+        var hole = Hull2(rim);
+        var poly = new List<Vector2>(pts.Count);
+        foreach (var p in pts)
+            poly.Add(new Vector2(Vector3.Dot(p, uu), Vector3.Dot(p, vv)));
+        poly = Hull2(poly);
+        if (Area(ClipTo(hole, poly)) < 1e-5f)
+        {
+            into.Add(x); // (the opening misses this facet)
+            return true;
+        }
+        float ou0 = float.MaxValue, ou1 = float.MinValue, ov0 = float.MaxValue, ov1 = float.MinValue;
+        foreach (var p in hole)
+            (ou0, ou1, ov0, ov1) = (MathF.Min(ou0, p.X), MathF.Max(ou1, p.X), MathF.Min(ov0, p.Y), MathF.Max(ov1, p.Y));
+        FacetsCut++;
+        cut = true;
+        var pa = Clip(poly, new Vector2(1, 0), ou0);
+        var pb = Clip(poly, new Vector2(-1, 0), -ou1);
+        var mid = Clip(Clip(poly, new Vector2(-1, 0), -ou0), new Vector2(1, 0), ou1);
+        var pc = Clip(mid, new Vector2(0, 1), ov0);
+        var pd = Clip(mid, new Vector2(0, -1), -ov1);
+        foreach (var piece in (List<Vector2>[])[pa, pb, pc, pd])
+            Facet(x, piece, uu, vv, n, lo, hi, into);
+        var fills = new List<List<Vector2>>(hole.Count);
+        RoundHoles.Fills(hole, new Vector2(ou0, ov0), new Vector2(ou1, ov1), fills);
+        foreach (var f in fills)
+            Facet(x, ClipTo(f, poly), uu, vv, n, lo, hi, into);
+        return true;
+    }
+
+    /// <summary>Convex polygon <paramref name="a"/> clipped to convex polygon <paramref name="b"/> (anticlockwise).</summary>
+    private static List<Vector2> ClipTo(List<Vector2> a, List<Vector2> b)
+    {
+        for (var i = 0; i < b.Count && a.Count >= 3; i++)
+        {
+            var e = b[(i + 1) % b.Count] - b[i];
+            var o = new Vector2(e.Y, -e.X); // (out of b across that side)
+            a = Clip(a, o, Vector2.Dot(o, b[i]));
+        }
+        return a;
     }
 
     private static void AddPoint(List<Vector3> pts, Vector3 p)
@@ -921,7 +1130,7 @@ public static class HullHoles
     }
 
     /// <summary>The convex hull of 2D points, anticlockwise (Andrew's monotone chain).</summary>
-    private static List<Vector2> Hull2(List<Vector2> p)
+    internal static List<Vector2> Hull2(List<Vector2> p)
     {
         p.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
         var h = new List<Vector2>(p.Count * 2);
@@ -945,7 +1154,7 @@ public static class HullHoles
     }
 
     /// <summary>The part of a convex polygon where dot(k, p) is at most c (Sutherland-Hodgman against one line).</summary>
-    private static List<Vector2> Clip(List<Vector2> poly, Vector2 k, float c)
+    internal static List<Vector2> Clip(List<Vector2> poly, Vector2 k, float c)
     {
         var o = new List<Vector2>(poly.Count + 2);
         for (var i = 0; i < poly.Count; i++)
@@ -962,7 +1171,7 @@ public static class HullHoles
         return o;
     }
 
-    private static float Area(List<Vector2> p)
+    internal static float Area(List<Vector2> p)
     {
         var s = 0f;
         for (var i = 0; i < p.Count; i++)
@@ -980,5 +1189,64 @@ public static class HullHoles
         foreach (var ch in s)
             h = (h ^ ch) * 16777619u;
         return h;
+    }
+}
+
+/// <summary>
+/// Round holes' outlines in a plane (<see cref="HullHoles.Hole.Round"/>; HullHoles' plain boxes and hull facets, a design's elements in
+/// DesignParts.Cuts.cs): the polygon a round hole is drawn as, and the convex pieces between it and a rectangle round it. Every peer makes
+/// the same pieces from the key.
+/// </summary>
+public static class RoundHoles
+{
+    /// <summary>The longest side (m) of a round hole's outline, and the fewest and most sides it takes (a multiple of four).</summary>
+    public const float Edge = 0.08f;
+    public const int MinSides = 12, MaxSides = 32;
+
+    /// <summary>The sides of a round hole's outline at radius <paramref name="r"/> (m).</summary>
+    public static int Sides(float r) => Math.Clamp((int)MathF.Ceiling(2 * MathF.PI * r / Edge / 4) * 4, MinSides, MaxSides);
+
+    /// <summary>
+    /// Corner <paramref name="i"/> of an <paramref name="n"/>-sided outline of the ellipse of half sizes <paramref name="w"/> and
+    /// <paramref name="h"/>, anticlockwise, with a side (not a corner) square across each axis; <paramref name="outside"/>: its sides touch
+    /// the ellipse (the outline round it), else its corners lie on it.
+    /// </summary>
+    public static Vector2 Corner(float w, float h, int i, int n, bool outside)
+    {
+        var a = MathF.PI * (2 * i + 1) / n;
+        var k = outside ? 1f / MathF.Cos(MathF.PI / n) : 1f;
+        return new Vector2(w * k * MathF.Cos(a), h * k * MathF.Sin(a));
+    }
+
+    /// <summary>
+    /// The convex pieces of the rectangle <paramref name="lo"/>..<paramref name="hi"/> outside the convex, anticlockwise outline
+    /// <paramref name="hole"/>, one a side of it (each between that side and the rectangle, within the rays from the outline's middle
+    /// through the side's two corners), into <paramref name="into"/>; empty ones are left out.
+    /// </summary>
+    public static void Fills(List<Vector2> hole, Vector2 lo, Vector2 hi, List<List<Vector2>> into)
+    {
+        if (hole.Count < 3 || hi.X <= lo.X || hi.Y <= lo.Y)
+            return;
+        var c = Vector2.Zero;
+        foreach (var p in hole)
+            c += p;
+        c /= hole.Count;
+        for (var i = 0; i < hole.Count; i++)
+        {
+            var a = hole[i];
+            var b = hole[(i + 1) % hole.Count];
+            List<Vector2> poly = [lo, new Vector2(hi.X, lo.Y), hi, new Vector2(lo.X, hi.Y)];
+            var e = b - a;
+            var inward = new Vector2(-e.Y, e.X);
+            poly = HullHoles.Clip(poly, inward, Vector2.Dot(inward, a)); // (outside the side)
+            var ra = a - c;
+            var ma = new Vector2(ra.Y, -ra.X);
+            poly = HullHoles.Clip(poly, ma, Vector2.Dot(ma, c)); // (past the ray through a)
+            var rb = b - c;
+            var mb = new Vector2(-rb.Y, rb.X);
+            poly = HullHoles.Clip(poly, mb, Vector2.Dot(mb, c)); // (short of the ray through b)
+            if (poly.Count >= 3 && HullHoles.Area(poly) > 1e-7f)
+                into.Add(poly);
+        }
     }
 }

@@ -216,6 +216,14 @@ public static partial class DesignParts
         public readonly Vector3 O, D, U, V;
         public readonly float W, H, L, dO, uO, vO;
 
+        /// <summary>
+        /// A round hole (<see cref="HullHoles.Hole.Round"/>): its outline (corners on the ellipse) and the pieces of its square outside it, in
+        /// (u, v) round its middle; the look takes <see cref="LookFills"/>, the colliders the eight-sided <see cref="HullFills"/> (an outline round
+        /// the ellipse: four corner wedges), so a collider never stands where the hole is seen open. Null for a square hole.
+        /// </summary>
+        public readonly List<Vector2>? Outline;
+        public readonly List<List<Vector2>>? LookFills, HullFills;
+
         public Cutter(in HullHoles.Hole h)
         {
             O = h.Origin;
@@ -228,13 +236,49 @@ public static partial class DesignParts
             dO = Vector3.Dot(D, O);
             uO = Vector3.Dot(U, O);
             vO = Vector3.Dot(V, O);
+            if (!h.Round)
+                return;
+            var n = RoundHoles.Sides(MathF.Max(W, H));
+            Outline = new List<Vector2>(n);
+            for (var i = 0; i < n; i++)
+                Outline.Add(RoundHoles.Corner(W, H, i, n, false));
+            LookFills = new List<List<Vector2>>(n);
+            RoundHoles.Fills(Outline, new Vector2(-W, -H), new Vector2(W, H), LookFills);
+            var coarse = new List<Vector2>(8);
+            for (var i = 0; i < 8; i++)
+                coarse.Add(RoundHoles.Corner(W, H, i, 8, true));
+            HullFills = new List<List<Vector2>>(4);
+            RoundHoles.Fills(coarse, new Vector2(-W, -H), new Vector2(W, H), HullFills);
         }
+
+        /// <summary>How many pieces of space round it there are: six for a square hole, and a round one's fills (<paramref name="hull"/>: the colliders').</summary>
+        public int Pieces(bool hull) => 6 + ((hull ? HullFills : LookFills)?.Count ?? 0);
+
+        /// <summary>The most half-spaces a piece takes.</summary>
+        public const int MaxPlanes = 16;
 
         public (float d, float u, float v) Local(Vector3 p) => (Vector3.Dot(D, p) - dO, Vector3.Dot(U, p) - uO, Vector3.Dot(V, p) - vO);
 
         /// <summary>Piece <paramref name="k"/>'s half-spaces into <paramref name="into"/>; their count.</summary>
-        public int Piece(int k, Span<(Vector3 N, float C)> into)
+        public int Piece(int k, Span<(Vector3 N, float C)> into, bool hull = false)
         {
+            if (k >= 6)
+            {
+                // A round hole's fill: between its depth's two ends, inside each side of the fill's polygon.
+                var f = (hull ? HullFills : LookFills)![k - 6];
+                into[0] = (D, dO);
+                into[1] = (-D, -(dO + L));
+                var m = 2;
+                for (var i = 0; i < f.Count && m < MaxPlanes; i++)
+                {
+                    var e = f[(i + 1) % f.Count] - f[i];
+                    var inward = new Vector2(-e.Y, e.X);
+                    if (inward.LengthSquared() < 1e-12f)
+                        continue;
+                    into[m++] = (U * inward.X + V * inward.Y, Vector2.Dot(inward, f[i]) + inward.X * uO + inward.Y * vO);
+                }
+                return m;
+            }
             switch (k)
             {
                 case 0:
@@ -310,7 +354,8 @@ public static partial class DesignParts
         var clad = l.Clad != null ? new List<byte>(l.Clad.Length + 96) : null;
         var poly = new List<Vector3>(12);
         var scratch = new List<Vector3>(12);
-        Span<(Vector3 N, float C)> planes = stackalloc (Vector3, float)[5];
+        Span<(Vector3 N, float C)> planes = stackalloc (Vector3, float)[Cutter.MaxPlanes];
+        var pieces = t.Pieces(false);
         float dMin = float.MaxValue, dMax = float.MinValue;
         var cut = false;
         var rimColour = Pack(CutRim);
@@ -341,7 +386,7 @@ public static partial class DesignParts
             var nv = new Vector3(l.Normal[v0 * 3], l.Normal[v0 * 3 + 1], l.Normal[v0 * 3 + 2]);
             var colour = l.Colour[v0];
             var tag = l.Clad?[v0] ?? (byte)0;
-            for (var piece = 0; piece < 6; piece++)
+            for (var piece = 0; piece < pieces; piece++)
             {
                 poly.Clear();
                 poly.Add(a);
@@ -369,7 +414,25 @@ public static partial class DesignParts
         // The lining: four faces round the opening through the element's thickness, each facing the tunnel's middle.
         var d1 = MathF.Max(dMax, dMin + minThick);
         var (w, h) = (t.W + inset, t.H + inset);
-        for (var side = 0; side < 4; side++)
+        if (t.Outline is { } outline)
+        {
+            // (a round hole's: a face a side of its outline, a hair outside it)
+            var on = outline.Count;
+            for (var i = 0; i < on; i++)
+            {
+                var c0 = RoundHoles.Corner(w, h, i, on, false);
+                var c1 = RoundHoles.Corner(w, h, i + 1, on, false);
+                var mid2 = (c0 + c1) * 0.5f;
+                var normal = Vector3.Normalize(-(t.U * mid2.X + t.V * mid2.Y));
+                var q00 = t.O + t.U * c0.X + t.V * c0.Y + t.D * dMin;
+                var q01 = t.O + t.U * c1.X + t.V * c1.Y + t.D * dMin;
+                var q10 = t.O + t.U * c0.X + t.V * c0.Y + t.D * d1;
+                var q11 = t.O + t.U * c1.X + t.V * c1.Y + t.D * d1;
+                foreach (var p in (ReadOnlySpan<Vector3>)[q00, q01, q11, q00, q11, q10])
+                    Add(p, normal, rimColour, 0, pos, nor, col, clad);
+            }
+        }
+        for (var side = 0; side < (t.Outline is null ? 4 : 0); side++)
         {
             var (axis, across, half, along, normal) = side switch
             {
@@ -439,7 +502,8 @@ public static partial class DesignParts
         var poly = new List<Vector3>(12);
         var scratch = new List<Vector3>(12);
         var pts = new List<Vector3>(48);
-        Span<(Vector3 N, float C)> planes = stackalloc (Vector3, float)[5];
+        Span<(Vector3 N, float C)> planes = stackalloc (Vector3, float)[Cutter.MaxPlanes];
+        var pieces = t.Pieces(true);
         for (var i = 0; i < hulls.Length; i++)
         {
             var hl = hulls[i];
@@ -461,10 +525,10 @@ public static partial class DesignParts
                     into.Add(hulls[k]);
             }
             CutHullsSplit++;
-            for (var piece = 0; piece < 6; piece++)
+            for (var piece = 0; piece < pieces; piece++)
             {
                 pts.Clear();
-                var np = t.Piece(piece, planes);
+                var np = t.Piece(piece, planes, hull: true);
                 for (var f = 0; f + 1 < hl.FaceStart.Length; f++)
                 {
                     poly.Clear();
