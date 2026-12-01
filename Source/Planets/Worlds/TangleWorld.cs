@@ -79,8 +79,8 @@ public static class TangleWorld
     /// <summary>
     /// Seven tiers (Neon's table, 2026-11-30), their heights tuned to the ground with --check-planetoid: lowland jungle
     /// about 44%, highland 17%, karst 11% (a band of wetness, so it doesn't take every hill), savanna 10%, flowering slope 9%,
-    /// coastal swamp 6%, cloud forest 2% (only the six peaks rise past 280 m). Until their own meshes exist, "tree" at 36-52 m stands in for the emergent,
-    /// "scotspine" for the acacia and "shrub" for the giant fern.
+    /// coastal swamp 6%, cloud forest 2% (only the six peaks rise past 280 m). Emergents, acacias, understory trees and giant
+    /// ferns have their own meshes (FoliageMeshes, 2026-12-01).
     /// </summary>
     private static JsonObject Biomes()
     {
@@ -93,20 +93,21 @@ public static class TangleWorld
                 Plant("bush", 0.04, 1.0, 1.6, "#1f3a19", ("patch", 0.4)),
                 Plant("grass", 0.30, 0.7, 1.2, "#30421e", ("jitter", 0.2))),
             Biome("lowland jungle", 0.38, 3.0, -600, 180, 42, "#223c16", "#3e3220", "#464b42",
-                Plant("tree", 0.0014, 36, 52, "#3b6e22", ("bark", "#3c3022"), ("patch", 0.6), ("patchScale", 120.0), ("stand", 0.5)), // (emergents)
+                Plant("emergent", 0.0014, 36, 52, "#3b6e22", ("bark", "#3c3022"), ("patch", 0.6), ("patchScale", 120.0), ("stand", 0.5)), // (emergents)
                 Plant("tree", 0.013, 16, 24, "#244d18", ("bark", "#3a2e20"), ("patch", 0.3), ("patchScale", 70.0), ("stand", 0.7), ("jitter", 0.12)),
-                Plant("tree", 0.00035, 30, 42, "#d49a2a", ("bark", "#4a3a2a"), ("patch", 0.75), ("patchScale", 300.0), ("jitter", 0.15)), // (gold flowering emergents)
+                Plant("understory", 0.006, 5, 10, "#24461a", ("bark", "#3a2e20"), ("patch", 0.4), ("patchScale", 50.0), ("stand", 0.5)), // (the mid layer under the canopy)
+                Plant("emergent", 0.00035, 30, 42, "#d49a2a", ("bark", "#4a3a2a"), ("patch", 0.75), ("patchScale", 300.0), ("jitter", 0.15)), // (gold flowering emergents)
                 Plant("palm", 0.009, 9, 14, "#2d5e1e", ("bark", "#4e4230"), ("patch", 0.4), ("patchScale", 45.0), ("stand", 0.5)),
-                Plant("shrub", 0.14, 1.4, 2.2, "#2a521c", ("patch", 0.4), ("patchScale", 12.0)), // (giant ferns)
+                Plant("giantfern", 0.14, 1.4, 2.2, "#2a521c", ("patch", 0.4), ("patchScale", 12.0)), // (giant ferns)
                 Plant("bracken", 0.10, 1.0, 1.7, "#244516", ("patch", 0.5)),
                 Plant("bush", 0.05, 1.0, 1.7, "#1b3512", ("patch", 0.3)),
                 Plant("grass", 0.18, 0.5, 0.9, "#293e19", ("patch", 0.4))),
             Biome("highland jungle", 0.25, 3.0, 130, 400, 48, "#28441c", "#3e3220", "#464b42",
-                Plant("scotspine", 0.0018, 26, 42, "#2f5a20", ("bark", "#6b5946"), ("patch", 0.5), ("patchScale", 150.0), ("stand", 0.5)), // (umbrella crowns)
+                Plant("acacia", 0.0018, 26, 42, "#2f5a20", ("bark", "#6b5946"), ("patch", 0.5), ("patchScale", 150.0), ("stand", 0.5)), // (umbrella crowns)
                 Plant("tree", 0.012, 14, 22, "#1f4216", ("bark", "#3d3024"), ("patch", 0.3), ("patchScale", 60.0), ("stand", 0.6), ("jitter", 0.12)),
                 Plant("tree", 0.0003, 24, 34, "#a8443a", ("bark", "#4a3a2a"), ("patch", 0.7), ("patchScale", 300.0), ("jitter", 0.15)), // (red flowering crowns, rarer)
                 Plant("palm", 0.004, 8, 12, "#2d5e1e", ("bark", "#4e4230")),
-                Plant("shrub", 0.14, 1.2, 1.8, "#2e5224", ("patch", 0.3)),
+                Plant("giantfern", 0.14, 1.2, 1.8, "#2e5224", ("patch", 0.3)),
                 Plant("bracken", 0.10, 0.9, 1.5, "#28471c", ("patch", 0.4), ("patchScale", 15.0)),
                 Plant("boulder", 0.0015, 0.4, 1.8, "#4c5240", ("slope", 45.0), ("skew", 2.2))),
             Biome("karst towers", 0.42, 0.68, 120, 900, 90, "#2c4822", "#4e3b26", "#8e9186",
@@ -126,14 +127,14 @@ public static class TangleWorld
             Biome("savanna", -1.0, 0.30, -600, 700, 26, "#7e8c34", "#6a4b2b", "#585a50",
                 Plant("grass", 0.85, 0.8, 1.5, "#8fa038", ("jitter", 0.22), ("patch", 0.3)),
                 Plant("grass", 0.22, 0.6, 1.1, "#b59e42", ("jitter", 0.2), ("patch", 0.6), ("patchScale", 15.0)),
-                Plant("scotspine", 0.0014, 12, 22, "#2f561e", ("bark", "#715c44"), ("patch", 0.5), ("patchScale", 120.0)), // (acacias)
+                Plant("acacia", 0.0014, 12, 22, "#2f561e", ("bark", "#715c44"), ("patch", 0.5), ("patchScale", 120.0)), // (acacias)
                 Plant("palm", 0.001, 8, 12, "#3c6224", ("bark", "#5e4f3a"), ("patch", 0.4), ("patchScale", 80.0)),
                 Plant("bush", 0.015, 0.9, 1.6, "#2e4a1c", ("patch", 0.5), ("patchScale", 35.0)),
                 Plant("boulder", 0.0022, 0.6, 2.4, "#565852", ("skew", 2.0))),
             Biome("flowering slope", 0.26, 0.42, 80, 480, 38, "#5a662c", "#5a3a24", "#5a5c54",
                 Plant("heather", 0.28, 0.6, 1.1, "#9e476e", ("patch", 0.65), ("patchScale", 35.0)),
                 Plant("grass", 0.40, 0.6, 1.0, "#728033", ("patch", 0.4)),
-                Plant("scotspine", 0.0008, 12, 20, "#2f561e", ("bark", "#715c44"), ("patch", 0.5), ("patchScale", 100.0)),
+                Plant("acacia", 0.0008, 12, 20, "#2f561e", ("bark", "#715c44"), ("patch", 0.5), ("patchScale", 100.0)),
                 Plant("scree", 0.12, 0.4, 1.0, "#5a5c54", ("patch", 0.5), ("patchScale", 12.0)),
                 Plant("boulder", 0.002, 0.4, 1.8, "#50524a", ("slope", 45.0), ("skew", 2.2))),
         };
