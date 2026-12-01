@@ -157,6 +157,26 @@ public sealed unsafe partial class TerrainRenderer
     /// <summary>The planetoid's dug ground in the drawing: level-0 pages masked, chunks of blocks, their triangles (PlanetRendererDug.cs).</summary>
     public (int MaskedPages, int Chunks, int Triangles) PlanetDugStats => _planet?.DugStats ?? default;
 
+    /// <summary>Bumps when the planet's ground in the world shadow map could change (WorldShadows.cs).</summary>
+    public int PlanetShadowVersion => _planet?.ShadowVersion ?? 0;
+
+    /// <summary>The planet's ground into the bound world shadow map (WorldShadows.cs); the quarters drawn.</summary>
+    public int DrawPlanetShadow(in Matrix4x4 viewProj, Vector3 cam, in ShadowColumn column)
+    {
+        if (_failed || _planet is not { } p)
+            return 0;
+        try
+        {
+            return p.DrawShadow(viewProj, cam, in column);
+        }
+        catch (Exception ex)
+        {
+            _failed = true;
+            Console.WriteLine($"[planet] rendering disabled: {ex.Message}");
+            return 0;
+        }
+    }
+
     private void DrawPlanet(Renderer gfx, Planetoid planet, ResourceField? ore)
     {
         try

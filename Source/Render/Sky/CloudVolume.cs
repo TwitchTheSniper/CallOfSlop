@@ -202,7 +202,7 @@ public static unsafe class CloudVolume
             // A thunderstorm's anvil: the top spreads out wide.
             float anvil = storm.y * storm.x * smoothstep(0.72, 0.9, h) * (1.0 - smoothstep(0.96, 1.0, h));
             // Flat bases, heaped rounded tops.
-            float prof = smoothstep(0.0, 0.06, h) * (1.0 - smoothstep(0.35, 1.0, h));
+            float prof = smoothstep(0.0, mix(0.14, 0.06, storm.x), h) * (1.0 - smoothstep(0.35, 1.0, h)); // (a soft, ragged base in fair weather; a storm's is flat and hard)
             vec4 s = textureLod(uShapeTex, q * uScale.x, max(log2(foot * uScale.x * 128.0), 0.0));
             float fbm = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
             float n = s.r * 0.6 + fbm * 0.4;

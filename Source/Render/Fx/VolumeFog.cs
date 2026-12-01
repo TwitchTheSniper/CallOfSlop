@@ -67,6 +67,10 @@ public static unsafe class VolumeFog
         uniform vec4 uFogA;        // x: density at the ground (1/m); y: scale height (m); z: the march's reach (m); w: time (s)
         uniform vec4 uFogB;        // rgb: the fog's tint (what it scatters); w: forward scattering g
         uniform vec4 uFogC;        // x: lamp scatter gain; y: sun gain; z: ambient gain; w: the weather's scale on sun and sky light
+        uniform sampler2D uMistGround; // the local ground's smoothed height over uPlanet.w (m), round uMistC (MistGround: the mist lies in the valleys)
+        uniform vec4 uMistC;       // xyz: the grid's middle direction from the centre; w: 1 while the grid is live
+        uniform vec4 uMistX;       // xyz: the grid's across axis; w: 1 / its side (m)
+        uniform vec4 uMistZ;       // xyz: the grid's along axis; w: the planet's ground radius for the projection (m)
         const int Steps = 28;
         const int LampMost = 24;
 
@@ -142,7 +146,19 @@ public static unsafe class VolumeFog
                 vec3 fromC = pr - uPlanet.xyz;
                 float r = length(fromC);
                 vec3 up = fromC / max(r, 1e-3);
-                float height = max(r - uPlanet.w, 0.0);
+                // Height over the local ground, smoothed over a few hundred metres (MistGround), not over the planet's base: a valley high in
+                // the mountains holds its own mist, and a gorge below its surroundings pools more (down to 70 m under them).
+                float under = 0.0;
+                if (uMistC.w > 0.5)
+                {
+                    float c = dot(up, uMistC.xyz);
+                    if (c > 0.5)
+                    {
+                        vec2 l = vec2(dot(up, uMistX.xyz), dot(up, uMistZ.xyz)) / c * uMistZ.w;
+                        under = textureLod(uMistGround, l * uMistX.w + 0.5, 0.0).r;
+                    }
+                }
+                float height = max(r - uPlanet.w - under, -70.0);
                 float dens = uFogA.x * exp(-height / uFogA.y);
                 if (dens < 1e-6)
                     continue;
@@ -187,9 +203,122 @@ public static unsafe class VolumeFog
         void main() { FragColor = texture(uFogTex, vUv); } // (blended: picture x a + rgb)
         """;
 
+    private const int UnitMist = 16; // (free: 17-18 are PostFx's, 25-27 a ship's light grid)
+
+    /// <summary>
+    /// The ground the mist measures its height from (valley mist, 2026-12-01): the planet's ground height round the camera on a
+    /// <see cref="MistCells"/> grid <see cref="MistStep"/> m apart, each the mean over <see cref="MistBlur"/> cells either way, so a valley floor
+    /// sits under its mean and a ridge over it. Made on a worker when the camera has moved <see cref="MistMove"/> m from the grid's middle; the
+    /// frame only uploads (1,600 floats).
+    /// </summary>
+    public const int MistCells = 40, MistBlur = 4;
+
+    public const float MistStep = 64f, MistMove = 320f;
+
+    private static uint _mistTex;
+    private static Vector3 _mistDir, _mistX, _mistZ;
+    private static Planetoid? _mistPlanet;
+    private static bool _mistLive, _mistBusy;
+    private static float[]? _mistReady;
+    private static (Vector3 Dir, Vector3 X, Vector3 Z) _mistReadyAxes;
+    private static Planetoid? _mistReadyPlanet;
+    private static readonly object _mistLock = new();
+
+    /// <summary>Starts a new grid when the camera has left this one (or the planet changed); takes a finished one.</summary>
+    private static void UpdateMist(Planetoid pl, Vector3 eye)
+    {
+        lock (_mistLock)
+        {
+            if (_mistReady != null)
+            {
+                if (ReferenceEquals(_mistReadyPlanet, pl))
+                {
+                    if (_mistTex == 0)
+                    {
+                        GlTexture t = default;
+                        Native.glGenTextures(1, &t);
+                        _mistTex = t.Id;
+                    }
+                    Native.glActiveTexture(GL_TEXTURE0 + UnitMist);
+                    Native.glBindTexture(GL_TEXTURE_2D, _mistTex);
+                    fixed (float* p = _mistReady)
+                        Native.glTexImage2D(GL_TEXTURE_2D, 0, (int)GL_R32F, MistCells, MistCells, 0, GL_RED, GL_FLOAT, p);
+                    Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, (int)GL_LINEAR);
+                    Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (int)GL_LINEAR);
+                    Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, (int)GL_CLAMP_TO_EDGE);
+                    Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, (int)GL_CLAMP_TO_EDGE);
+                    Native.glActiveTexture(GL_TEXTURE0);
+                    (_mistDir, _mistX, _mistZ) = _mistReadyAxes;
+                    _mistPlanet = pl;
+                    _mistLive = true;
+                }
+                _mistReady = null;
+            }
+            if (_mistBusy)
+                return;
+        }
+        var rel = eye - pl.Center;
+        var len = rel.Length();
+        if (len < 1f)
+            return;
+        var dir = rel / len;
+        if (_mistLive && ReferenceEquals(_mistPlanet, pl) && Vector3.Distance(dir * pl.Ground, _mistDir * pl.Ground) < MistMove)
+            return;
+        if (!ReferenceEquals(_mistPlanet, pl))
+            _mistLive = false;
+        var ex = Vector3.Normalize(Vector3.Cross(MathF.Abs(dir.Y) < 0.95f ? Vector3.UnitY : Vector3.UnitX, dir));
+        var ez = Vector3.Cross(ex, dir);
+        _mistBusy = true;
+        ThreadPool.UnsafeQueueUserWorkItem(_ => MakeMist(pl, dir, ex, ez), null);
+    }
+
+    /// <summary>The worker's part: the raw heights round the middle, then their mean over a square, over the planet's base.</summary>
+    private static void MakeMist(Planetoid pl, Vector3 dir, Vector3 ex, Vector3 ez)
+    {
+        float[]? grid = null;
+        try
+        {
+            const int raw = MistCells + 2 * MistBlur;
+            var h = new double[raw * raw];
+            for (var j = 0; j < raw; j++)
+            for (var i = 0; i < raw; i++)
+            {
+                double lx = (i - (raw - 1) * 0.5) * MistStep, lz = (j - (raw - 1) * 0.5) * MistStep;
+                double x = dir.X * pl.Ground + ex.X * lx + ez.X * lz, y = dir.Y * pl.Ground + ex.Y * lx + ez.Y * lz, z = dir.Z * pl.Ground + ex.Z * lx + ez.Z * lz;
+                var l = Math.Sqrt(x * x + y * y + z * z);
+                h[j * raw + i] = pl.HeightAt(x / l, y / l, z / l);
+            }
+            grid = new float[MistCells * MistCells];
+            const int n = (2 * MistBlur + 1) * (2 * MistBlur + 1);
+            for (var j = 0; j < MistCells; j++)
+            for (var i = 0; i < MistCells; i++)
+            {
+                double sum = 0;
+                for (var b = 0; b <= 2 * MistBlur; b++)
+                for (var a = 0; a <= 2 * MistBlur; a++)
+                    sum += h[(j + b) * raw + i + a];
+                grid[j * MistCells + i] = (float)(sum / n + pl.Radius - pl.Ground); // (over the ground radius the shader measures from)
+            }
+        }
+        catch (Exception ex2)
+        {
+            Console.WriteLine($"[postfx] valley mist: {ex2.Message}");
+        }
+        lock (_mistLock)
+        {
+            if (grid != null)
+            {
+                _mistReady = grid;
+                _mistReadyAxes = (dir, ex, ez);
+                _mistReadyPlanet = pl;
+            }
+            _mistBusy = false;
+        }
+    }
+
     private static GlProgram _march, _lay;
     private static GlVertexArray _vao;
-    private static int _lInvVp, _lOrigin, _lEye, _lPlanet, _lA, _lB, _lC;
+    private static int _lInvVp, _lOrigin, _lEye, _lPlanet, _lA, _lB, _lC, _lMistC, _lMistX, _lMistZ;
     private static uint _tex;
     private static GlFramebuffer _fbo;
     private static int _w, _h;
@@ -239,6 +368,17 @@ public static unsafe class VolumeFog
         Native.glUniform4f(_lA, air.FogDensity * Weather.Density, air.FogHeight * Weather.Height, MaxDistance, (float)(now % 100000.0));
         Native.glUniform4f(_lB, air.FogTint.X, air.FogTint.Y, air.FogTint.Z, 0.55f);
         Native.glUniform4f(_lC, LampGain, SunGain, AmbientGain, WeatherLight);
+        UpdateMist(pl, gfx.CameraPosition);
+        _march.Use(); // (the upload may have bound another texture unit only, but keep the program sure)
+        var mistOn = _mistLive && ReferenceEquals(_mistPlanet, pl) && _mistTex != 0;
+        Native.glUniform4f(_lMistC, _mistDir.X, _mistDir.Y, _mistDir.Z, mistOn ? 1f : 0f);
+        Native.glUniform4f(_lMistX, _mistX.X, _mistX.Y, _mistX.Z, 1f / (MistCells * MistStep));
+        Native.glUniform4f(_lMistZ, _mistZ.X, _mistZ.Y, _mistZ.Z, pl.Ground);
+        if (mistOn)
+        {
+            Native.glActiveTexture(GL_TEXTURE0 + UnitMist);
+            Native.glBindTexture(GL_TEXTURE_2D, _mistTex);
+        }
         Native.glActiveTexture(GL_TEXTURE0 + UnitDepth);
         Native.glBindTexture(GL_TEXTURE_2D, depth);
         Native.glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -306,6 +446,10 @@ public static unsafe class VolumeFog
             _lA = Loc(_march, "uFogA\0"u8);
             _lB = Loc(_march, "uFogB\0"u8);
             _lC = Loc(_march, "uFogC\0"u8);
+            Sampler(_march, "uMistGround\0"u8, UnitMist);
+            _lMistC = Loc(_march, "uMistC\0"u8);
+            _lMistX = Loc(_march, "uMistX\0"u8);
+            _lMistZ = Loc(_march, "uMistZ\0"u8);
             _lay = Link(QuadVs, LayFs, "VolumeFog.lay");
             _lay.Use();
             Sampler(_lay, "uFogTex\0"u8, UnitFog);

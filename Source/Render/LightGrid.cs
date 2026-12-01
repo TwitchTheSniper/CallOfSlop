@@ -119,6 +119,9 @@ public static unsafe class LightGrid
         public Vector4 LampP;     // x: the soft compare's step (uv); y: 1 with reversed depth
         public RoomArray RoomFarVP; // world (less RoomC) to each far dark-interiors map's u, v and stored depth (RoomShade.cs, the far ring)
         public Vector4 RoomF;     // x: 1 while some far map is live; y: their normal offset (m); z: their signed depth bias; w: 1 while the near maps are live
+        public Matrix4x4 WorldVP; // world (less WorldC) to the world shadow map's u, v and stored depth (WorldShadows.cs)
+        public Vector4 WorldC;    // xyz: the map's centre; w: the normal offset (m)
+        public Vector4 WorldQ;    // x: 1 while the map is live; y: the soft edge's radius (uv); z: the depth sign; w: the depth bias
     }
 
     /// <summary>Settings > Video > Materials: 0 Low (the classic light), 1 Medium, 2 High.</summary>
@@ -134,7 +137,7 @@ public static unsafe class LightGrid
     public static bool MarkGlow;
 
     private static float _lastMark;
-    private static bool _shadowSent, _roomSent, _lampSent;
+    private static bool _shadowSent, _worldSent, _roomSent, _lampSent;
 
     private static FrameBlock _block;
     // (the lights as they go to the storage buffer: position and range, colour and shadow slot + 1, spot or strip face, a strip's half length)
@@ -193,6 +196,7 @@ public static unsafe class LightGrid
         SetSampler(program, "uLitB\0"u8, UnitB);
         SetSampler(program, "uLitC\0"u8, UnitC);
         SetSampler(program, "uSunShadow\0"u8, SunShadows.Unit);
+        SetSampler(program, "uWorldShadow\0"u8, WorldShadows.Unit);
         SetSampler(program, "uRoomShade\0"u8, RoomShade.Unit);
         SetSampler(program, "uRoomFar\0"u8, RoomShade.FarUnit);
         SetSampler(program, "uLampShadow\0"u8, LampShadows.Unit);
@@ -546,6 +550,7 @@ public static unsafe class LightGrid
             return;
         LampShadows.EndWorld(); // (the gun's probe pass lights no lamps itself)
         SunShadows.EndWorld(); // (camera space: the world's shadow map means nothing here, and an unlit map's probe is mode 0)
+        WorldShadows.EndWorld();
         RoomShade.BeginProbe(); // (the dark interiors' maps are read at the eye: the gun is as dark as the room)
         FillProbe(ref _block, bake, eye, view, time);
         FillProbeLamps(ref _block, ConstructLamps.EyeLight, ConstructLamps.EyeDir, view);
@@ -556,9 +561,10 @@ public static unsafe class LightGrid
     public static void Off()
     {
         SunShadows.EndWorld();
+        WorldShadows.EndWorld();
         RoomShade.EndWorld();
         LampShadows.EndWorld();
-        if (!_ready || (_lastMode == 0f && _lastMark == 0f && !_shadowSent && !_roomSent && !_lampSent))
+        if (!_ready || (_lastMode == 0f && _lastMark == 0f && !_shadowSent && !_worldSent && !_roomSent && !_lampSent))
             return;
         _block.Mode = Vector4.Zero;
         MarkGlow = false;
@@ -598,6 +604,15 @@ public static unsafe class LightGrid
         else
             _block.ShadowQ = Vector4.Zero;
         _shadowSent = _block.ShadowQ.X > 0f;
+        if (WorldShadows.Live && _block.Mode.X is < 1.5f or > 2.5f)
+        {
+            _block.WorldVP = WorldShadows.Lookup;
+            _block.WorldC = new Vector4(WorldShadows.Centre, WorldShadows.NormalOffset);
+            _block.WorldQ = new Vector4(1f, WorldShadows.TexelUv * 1.2f, WorldShadows.DepthSign, WorldShadows.DepthBias);
+        }
+        else
+            _block.WorldQ = Vector4.Zero;
+        _worldSent = _block.WorldQ.X > 0f;
         if (RoomShade.Live)
         {
             for (var i = 0; i < RoomShade.Layers; i++)

@@ -305,6 +305,118 @@ public sealed unsafe partial class FoliageRenderer
         }
     }
 
+    // ---- The world shadow map's plants (WorldShadows.cs) -------------------------------------------------------------------------
+
+    private const string ShadowFs = "#version 460 core\nvoid main() { }\n";
+
+    private GlProgram _shadowProg;
+    private int _sViewProj, _sCam, _sTime, _sFade, _sMat, _sPlanet;
+    private bool _shadowReady, _shadowBroken;
+    private int _flUploads;
+
+    /// <summary>Bumps when the plants in the world shadow map could change (cells uploaded or dropped, the quality).</summary>
+    public int PlanetShadowVersion => _flUploads * 31 + _cellList.Count * 7 + (int)_flQuality;
+
+    /// <summary>What casts into the world shadow map: trees, their stems, boulders and the standing rocks (not grass, brush or the far lumps).</summary>
+    private static bool CastsWorldShadow(FoliageType t) => Foliage.IsTree(t) || Foliage.IsMonolith(t) || t is FoliageType.Stem or FoliageType.Boulder;
+
+    /// <summary>
+    /// The planet's casting plants in <paramref name="column"/> into the bound depth target with <paramref name="viewProj"/>, the meshes and
+    /// fades the camera at <paramref name="cam"/> draws them with, at rest (no sway: a still map). Returns the plants drawn.
+    /// </summary>
+    public int DrawPlanetShadow(Planetoid pl, in Matrix4x4 viewProj, Vector3 cam, in ShadowColumn column)
+    {
+        if (_broken || !ReferenceEquals(pl, _flPlanet) || _cellList.Count == 0 || !_ready || !InitShadow())
+            return 0;
+        var quality = _flQuality;
+        _shadowProg.Use();
+        var vp = viewProj;
+        Native.glUniformMatrix4fv(_sViewProj, 1, false, &vp.M11);
+        Native.glUniform3f(_sCam, cam.X, cam.Y, cam.Z);
+        Native.glUniform1f(_sTime, 0f);
+        var pc = pl.Center;
+        Native.glUniform4f(_sPlanet, pc.X, pc.Y, pc.Z, 1f);
+        _vao.Bind();
+        var plants = 0;
+        for (var t = 0; t < FoliageMeshes.TypeCount; t++)
+        {
+            var type = (FoliageType)t;
+            if (!CastsWorldShadow(type) || _flRocksOnly && !Foliage.IsMonolith(type))
+                continue;
+            var fadeEnd = PlanetReach(type, quality);
+            var fadeStart = fadeEnd * (Foliage.IsTree(type) || type == FoliageType.Stem ? TreeFadeStart : Foliage.FadeStartFraction);
+            var lodStart = Foliage.LodDistance(type, quality);
+            Native.glUniform4f(_sFade, fadeStart, fadeEnd, lodStart, lodStart * 1.3f);
+            var (_, wrap) = Material(type);
+            for (var lod = 0; lod < 2; lod++)
+            {
+                Native.glUniform4f(_sMat, lod, 0f, wrap, 0f);
+                var mesh = FoliageMeshes.Mesh(type, lod);
+                if (mesh.IndexCount == 0)
+                    continue;
+                foreach (var c in _cellList)
+                {
+                    if (!c.HasVbo || c.Count[t] == 0)
+                        continue;
+                    var near = NearDistance(cam, c.Min, c.Max);
+                    if (near >= fadeEnd || (lod == 1 ? FarDistance(cam, c.Min, c.Max) <= lodStart : near >= lodStart * 1.3f) || !column.Touches(c.Min, c.Max))
+                        continue;
+                    Native.glBindBuffer(GL_ARRAY_BUFFER, c.Vbo);
+                    DrawRun(mesh, c.Start[t], c.Count[t]);
+                    plants += c.Count[t];
+                }
+            }
+        }
+        Native.glBindVertexArray(default);
+        return plants;
+    }
+
+    private bool InitShadow()
+    {
+        if (_shadowReady || _shadowBroken)
+            return _shadowReady;
+        try
+        {
+            var vs = CreateShader(GlShaderType.Vertex).SetSource(RenderCaps.Glsl(VertexSrc)).Compile();
+            var fs = CreateShader(GlShaderType.Fragment).SetSource(RenderCaps.Glsl(ShadowFs)).Compile();
+            _shadowProg = CreateProgram();
+            Native.glAttachShader(_shadowProg, vs);
+            Native.glAttachShader(_shadowProg, fs);
+            Native.glLinkProgram(_shadowProg);
+            GlDebug.Label(GL_PROGRAM, _shadowProg.Id, "FoliageShadow");
+            int linked;
+            Native.glGetProgramiv(_shadowProg, GL_LINK_STATUS, &linked);
+            vs.Dispose();
+            fs.Dispose();
+            if (linked == 0)
+            {
+                var log = stackalloc byte[2048];
+                int len;
+                Native.glGetProgramInfoLog(_shadowProg, 2048, &len, log);
+                throw new InvalidOperationException("the plants' shadow program did not link: " + System.Text.Encoding.UTF8.GetString(log, len));
+            }
+            _sViewProj = Loc("uViewProj\0"u8);
+            _sCam = Loc("uCam\0"u8);
+            _sTime = Loc("uTime\0"u8);
+            _sFade = Loc("uFade\0"u8);
+            _sMat = Loc("uMat\0"u8);
+            _sPlanet = Loc("uPlanet\0"u8);
+            _shadowReady = true;
+        }
+        catch (Exception ex)
+        {
+            _shadowBroken = true;
+            Console.WriteLine($"[foliage] plant shadows off: {ex.Message}");
+        }
+        return _shadowReady;
+
+        int Loc(ReadOnlySpan<byte> name)
+        {
+            fixed (byte* p = name)
+                return Native.glGetUniformLocation(_shadowProg, p);
+        }
+    }
+
     /// <summary>Marks the cells of a layer within <paramref name="reach"/> of the camera as wanted (making new ones).</summary>
     private void WantCells(Planetoid pl, PlanetFlora flora, int layer, float reach, Vector3 up, Vector3 cam, float alt)
     {
@@ -467,6 +579,7 @@ public sealed unsafe partial class FoliageRenderer
             b = c.Ready!;
             c.Ready = null;
         }
+        _flUploads++;
         if (!_ready && !Init())
             return;
         c.Made = true;

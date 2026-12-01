@@ -157,6 +157,9 @@ public static unsafe class Lighting
             vec4 uLampP;     // x: the soft compare's step (uv); y: 1 with reversed depth
             mat4 uRoomFarVP[8]; // world less uRoomC to each far dark-interiors map's u, v and stored depth (RoomShade.cs, the far ring)
             vec4 uRoomF;     // x: 1 while some far map is live; y: their normal offset (m); z: their signed depth bias; w: 1 while the near maps are live
+            mat4 uWorldVP;   // world less uWorldC to the world shadow map's u, v and stored depth (WorldShadows.cs: a planet's ground and trees)
+            vec4 uWorldC;    // xyz: the map's centre; w: the normal offset (m)
+            vec4 uWorldQ;    // x: 1 while the map is live; y: the soft edge's radius (uv); z: the depth sign; w: the depth bias
         };
         // The frame's dynamic lights (LightGrid.cs: up to LightGrid.MaxDynamic, four vec4s each: position and range; colour * intensity
         // and the lamp shadow slot + 1; a spot's direction and the cosine of its half angle, w under -1 all round, over 1 a strip with xyz
@@ -198,6 +201,7 @@ public static unsafe class Lighting
         uniform sampler3D uLitA; // rgb: static light reaching the cell, a: the share that flickers
         uniform sampler3D uLitB; // xyz: the light's average direction (length: how one-sided), w: ambient left (sky seen)
         uniform sampler2D uSunShadow; // the sun shadow map's depth (SunShadows.cs; read only while uShadowQ.x is 1)
+        uniform sampler2DShadow uWorldShadow; // the world shadow map, compared in hardware (WorldShadows.cs; read only while uWorldQ.x is 1)
         uniform sampler2DArrayShadow uRoomShade; // the dark interiors' eight depth maps, compared in hardware (RoomShade.cs; read only while uRoomQ.x is 1)
         uniform sampler2DArrayShadow uRoomFar; // ...and their far ring's (read only while uRoomF.x is 1)
         uniform sampler2DArrayShadow uLampShadow; // the lamps' cube faces, six layers a slot, compared in hardware (LampShadows.cs; read only while uLampQ.x is 1)
@@ -277,15 +281,36 @@ public static unsafe class Lighting
 
         // How much of the sun reaches world point p past the ships and vehicles near the camera (SunShadows.cs): 12 taps of the
         // depth map round the point, offset along its normal, fading to 1 at the map's edge. 1 while the map is off.
+        // How much of the sun reaches world point p past a planet's own ground, trees and rocks (WorldShadows.cs): four hardware-compared
+        // taps (each a 2 x 2 blend) on a turning square round the point, offset along its normal, fading to 1 at the map's edge.
+        float WorldShadow(vec3 p, vec3 n)
+        {
+            if (uWorldQ.x < 0.5)
+                return 1.0;
+            vec3 s = (uWorldVP * vec4(p - uWorldC.xyz + n * uWorldC.w, 1.0)).xyz;
+            vec2 e = abs(s.xy - 0.5) * 2.0;
+            float edge = max(e.x, e.y);
+            if (edge >= 1.0 || s.z <= 0.0 || s.z >= 1.0)
+                return 1.0;
+            float cmp = s.z - uWorldQ.z * uWorldQ.w;
+            float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 1.5708;
+            vec2 o1 = vec2(cos(a), sin(a)) * uWorldQ.y;
+            vec2 o2 = vec2(-o1.y, o1.x);
+            float lit = texture(uWorldShadow, vec3(s.xy + o1, cmp)) + texture(uWorldShadow, vec3(s.xy - o1, cmp))
+                + texture(uWorldShadow, vec3(s.xy + o2, cmp)) + texture(uWorldShadow, vec3(s.xy - o2, cmp));
+            return mix(lit * 0.25, 1.0, smoothstep(0.8, 1.0, edge));
+        }
+
         float SunShadow(vec3 p, vec3 n)
         {
+            float world = WorldShadow(p, n);
             if (uShadowQ.x < 0.5)
-                return 1.0;
+                return world;
             vec3 s = (uShadowVP * vec4(p - uShadowC.xyz + n * uShadowC.w, 1.0)).xyz;
             vec2 e = abs(s.xy - 0.5) * 2.0;
             float edge = max(e.x, e.y);
             if (edge >= 1.0 || s.z <= 0.0 || s.z >= 1.0) // (outside the map's square or its depth: nothing there was drawn)
-                return 1.0;
+                return world;
             const vec2 taps[12] = vec2[12](vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
                 vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893), vec2(0.507, 0.064),
                 vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
@@ -297,7 +322,7 @@ public static unsafe class Lighting
                 float d = texture(uSunShadow, s.xy + r * taps[i]).r;
                 lit += step(-uShadowQ.w, uShadowQ.z * (d - s.z));
             }
-            return mix(lit / 12.0, 1.0, smoothstep(0.8, 1.0, edge));
+            return min(mix(lit / 12.0, 1.0, smoothstep(0.8, 1.0, edge)), world);
         }
 
         // How open the sky is round world point p facing n, past the ships and vehicles near the camera (RoomShade.cs): amb, the
@@ -711,7 +736,7 @@ public static unsafe class Lighting
 
     /// <summary>The uniform names <see cref="Glsl"/> declares (the self-test checks the shader and the C# agree); the array uOuterR is apart.</summary>
     public static readonly string[] UniformNames =
-        ["uSunDir", "uSunColor", "uAmbSky", "uAmbGround", "uUp", "uSkyTint", "uFogMax", "uCam", "uFog", "uFogRange", "uSkyFog", "uSkyZenith", "uSkyHorizon", "uSkyGround", "uSkyHazeDir", "uSkyHaze", "uOuterFog", "uLitA", "uLitB", "uLitC", "uSunShadow"];
+        ["uSunDir", "uSunColor", "uAmbSky", "uAmbGround", "uUp", "uSkyTint", "uFogMax", "uCam", "uFog", "uFogRange", "uSkyFog", "uSkyZenith", "uSkyHorizon", "uSkyGround", "uSkyHazeDir", "uSkyHaze", "uOuterFog", "uLitA", "uLitB", "uLitC", "uSunShadow", "uWorldShadow"];
 
     /// <summary>
     /// C# mirror of <see cref="Glsl"/>'s SkyGradient under <paramref name="l"/> (the self-test checks horizons with it).
