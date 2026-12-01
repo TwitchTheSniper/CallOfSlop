@@ -763,9 +763,10 @@ public static class ConstructStorage
                 throw new ConstructPartException($"{file}: storage \"gather\" is an object (kind, rate, min, max) on a bin: its output");
             ConstructParts.Known(gat, ["kind", "rate", "min", "max", "ratedRpm", "shaftTorque"], $"{bw}.gather");
             var kind = ConstructParts.Need(gat, "kind", $"{bw}.gather").GetString();
-            if (kind is not ("saw" or "drill"))
-                throw new ConstructPartException($"{file}: storage.gather.kind is \"saw\" or \"drill\"");
+            if (kind is not ("saw" or "drill" or "rotary"))
+                throw new ConstructPartException($"{file}: storage.gather.kind is \"saw\", \"drill\" or \"rotary\" (a drill kit's Rotary Head)");
             d.GatherSaw = kind == "saw";
+            d.GatherRotary = kind == "rotary";
             d.GatherRate = ConstructParts.Num(ConstructParts.Need(gat, "rate", $"{bw}.gather"), file, "storage.gather.rate");
             ConstructParts.Range(d.GatherRate, 0.1f, 1000, file, "storage.gather.rate");
             if (ConstructParts.Opt(gat, "ratedRpm") is { } rpm)

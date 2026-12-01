@@ -292,7 +292,7 @@ public static partial class ConstructLifters
     /// plates, hinges, carriages: its bill), then the rest.
     /// </summary>
     private static readonly string[] StockOrder = ["Gear", "Board", "Ring", "Cable", "Button", "Control", "Housing", "Bracket", "Plate", "Actuator", "Beam",
-        "Shaft", "Spring", "Drive", "Arm", "Engine", "Piston", "Cylinder", "Tank", "Barrel", "Receiver", "Bell", "Shell"];
+        "Shaft", "Spring", "Drive", "Arm", "Engine", "Piston", "Cylinder", "Tank", "Barrel", "Receiver", "Bell", "Shell", "Bit"];
 
     /// <summary>Is a die of this kind on wall <paramref name="wall"/>'s shelves? (A family fitted in one press of the pair gets a shelf too: the other press may want it while the first holds it.)</summary>
     private static bool HasDie(ConstructWorld world, Construct c, int wall, ConstructPartDef die)

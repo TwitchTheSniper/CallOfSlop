@@ -1,0 +1,466 @@
+using System.Numerics;
+using System.Text.Json;
+
+namespace CallOfSlop;
+
+/// <summary>A drill kit piece (a part's "drill": {"piece": ...}; ConstructDrillRig).</summary>
+public enum DrillPiece : byte { None, Bit, Rod, Head, Mast, Hopper, Pick }
+
+/// <summary>A drill bit's kind: how fast it bores each ground, and how much it draws.</summary>
+public enum DrillBitKind : byte { None, Tricone, Drag, Auger, Core }
+
+/// <summary>
+/// The drill kit's rig (ore extraction kit, brief E, Sean 2026-12-01; docs/sandbox/constructs/gathering-and-salvage.md "The drill kit").
+/// A rig is pieces on one construct: a Rotary Head (the machine: power or a drive shaft, Run, its line state and look line), Drill Rods
+/// and a bit under it, a Collar Hopper the cuttings land in, a mast to hang it on. Every piece is pressed at any size; the numbers come
+/// from the pieces' sizes:
+/// <list type="bullet">
+/// <item>The bit's diameter d sets the rate, 10 x (d / 0.25)^2 ore a second, and the draw cone, radius 6 d. A head turns a bit up to half
+/// its own width across, a rod one up to 4 times its own: past either the rig works the bit as that size, and its look line names the piece.</item>
+/// <item>The string is the rods: how deep a rig bores is the length of every Drill Rod on it (in its string, welded on as spares or held in a Piece Rack on it). The
+/// string below the collar isn't simulated: the bit stays at the collar, and the bore is a depth on the head's store (JobAmount, mm,
+/// saved), 3 m a minute over the ground's hardness (a bit's own factor for dirt, stone and ore), with 15 s at every rod's joint.</item>
+/// <item>Only a 1 m collar is dug (one ball op as it starts): a bore is a cased hole, not dug ground.</item>
+/// <item>Once the bore reaches an ore body (<see cref="ResourceField.OreAt"/> at its tip), the head draws that body's ore from every 3 m
+/// spot within the cone, half of what each spot's column holds down to the rig's reach (the rest stays for an excavator). When every
+/// spot is worked out, a drill-follow rail steps it on 2 x 6 d (<see cref="ConstructDrillFollow"/>), and a moved bit starts a new bore.</item>
+/// </list>
+/// Server, from the gatherer's 10 Hz step. A bore's spot list is made once (its columns read a few spots a step), so a step allocates
+/// nothing but a new bore's arrays.
+/// </summary>
+public static class ConstructDrillRig
+{
+    public const float RefBit = 0.25f; // m: the bit the rate is quoted at
+    public const float RefRate = 10f; // ore a second at RefBit
+    public const float ConeRadius = 6f; // the draw cone's radius, in bit diameters
+    public const float BoreMetresPerSecond = 3f / 60f; // in ground of hardness 1
+    public const float RodChangeSeconds = 15f;
+    public const float OreHardness = 2f; // the ore band's (between dirt and stone)
+    public const float DrawShare = 0.5f; // of what a spot's column holds: the rest stays for an excavator
+    public const float CollarRadius = 1f; // the collar's dig (m)
+    public const float Moved = 0.5f; // m: a bit this far off its collar has left its bore
+    public const float StartAbove = 0.3f, StartBelow = 1.6f; // m: how near the ground a bit's foot must be to start a bore
+    public const float HeadBitShare = 0.5f, RodBitTimes = 4f; // the most bit a head (by its width) and a rod (by its own) turn
+    private const int ColumnsPerStep = 8; // spot columns a step reads
+    private const float ColumnStep = 1f; // m between a column's samples
+    public const int MaxSpots = 160; // a 3 m bit's cone holds about 113
+
+    public static void ReadPiece(ConstructPartDef d, JsonElement e, string file)
+    {
+        if (e.ValueKind != JsonValueKind.Object)
+            throw new ConstructPartException($"{file}: \"drill\" is an object (piece, and a bit's kind)");
+        ConstructParts.Known(e, ["piece", "bit"], "drill");
+        d.Drill = ConstructParts.Str(ConstructParts.Need(e, "piece", "drill"), file, "drill.piece") switch
+        {
+            "bit" => DrillPiece.Bit,
+            "rod" => DrillPiece.Rod,
+            "head" => DrillPiece.Head,
+            "mast" => DrillPiece.Mast,
+            "hopper" => DrillPiece.Hopper,
+            "pick" => DrillPiece.Pick,
+            var s => throw new ConstructPartException($"{file}: drill.piece \"{s}\" is bit, rod, head, mast, hopper or pick"),
+        };
+        if (ConstructParts.Opt(e, "bit") is { } b)
+            d.DrillBit = ConstructParts.Str(b, file, "drill.bit") switch
+            {
+                "tricone" => DrillBitKind.Tricone,
+                "drag" => DrillBitKind.Drag,
+                "auger" => DrillBitKind.Auger,
+                "core" => DrillBitKind.Core,
+                var s => throw new ConstructPartException($"{file}: drill.bit \"{s}\" is tricone, drag, auger or core"),
+            };
+        if (d.Drill == DrillPiece.Bit && d.DrillBit == DrillBitKind.None)
+            throw new ConstructPartException($"{file}: a drill bit names its kind (drill.bit)");
+    }
+
+    /// <summary>A bit kind's boring speed in dirt (and sand), stone and ore, and its share of the rate it draws at.</summary>
+    public static (float Dirt, float Stone, float Ore, float Draw) Factors(DrillBitKind k) => k switch
+    {
+        DrillBitKind.Tricone => (0.8f, 1f, 1f, 1f),
+        DrillBitKind.Drag => (1.5f, 0.35f, 0.6f, 1f),
+        DrillBitKind.Auger => (1.3f, 0.25f, 0.5f, 1.1f),
+        DrillBitKind.Core => (0.6f, 0.6f, 0.6f, 0.25f),
+        _ => (0, 0, 0, 0),
+    };
+
+    public static string BitWord(DrillBitKind k) => k switch
+    {
+        DrillBitKind.Tricone => "tricone bit",
+        DrillBitKind.Drag => "drag bit",
+        DrillBitKind.Auger => "auger head",
+        DrillBitKind.Core => "core crown",
+        _ => "bit",
+    };
+
+    /// <summary>A piece's width across its axis (the part's y) and its length along it, from its solid bounds (a pressed piece's are its blank's).</summary>
+    public static float Across(ConstructPartDef d) => MathF.Min(d.BoundsMax.X - d.BoundsMin.X, d.BoundsMax.Z - d.BoundsMin.Z);
+
+    public static float Along(ConstructPartDef d) => d.BoundsMax.Y - d.BoundsMin.Y;
+
+    /// <summary>The rig's rate in ore a second for a bit worked at <paramref name="bit"/> m by head <paramref name="head"/> (the head's own rate is quoted at its rated bit).</summary>
+    public static float Rate(ConstructPartDef head, float bit) => head.GatherRate * MathF.Pow(bit / MathF.Max(RatedBit(head), 0.01f), 2);
+
+    /// <summary>The widest bit a head turns: half its own width.</summary>
+    public static float RatedBit(ConstructPartDef head) => Across(head) * HeadBitShare;
+
+    /// <summary>The power a rate takes (W): 0.9 kW x (rate / 10)^0.9.</summary>
+    public static float PowerFor(float rate) => 900f * MathF.Pow(MathF.Max(rate, 0) / RefRate, 0.9f);
+
+    /// <summary>What a rig is made of, found from its head: the bit (lowest), the rods, the hopper, and the size it works the bit at.</summary>
+    public struct Rig
+    {
+        public int Bit, Hopper, Rods;
+        public float BitAcross, Worked, Reach, RodLength, ThinRod;
+        public byte Limit; // 0: the bit's own size; 1: the head's; 2: a rod's
+    }
+
+    public static bool Find(ConstructWorld world, Construct c, int head, out Rig r)
+    {
+        r = new Rig { Bit = -1, Hopper = -1, ThinRod = float.MaxValue };
+        var low = float.MaxValue;
+        c.WorldFrame(c.Parts[head].Seg, out var q, out var t);
+        var down = Vector3.Transform(Rot24.Apply(c.Parts[head].Rot, -Vector3.UnitY), q);
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            ref var p = ref c.Parts[i];
+            if (p.Broken)
+                continue;
+            var d = p.D;
+            switch (d.Drill)
+            {
+                case DrillPiece.Bit:
+                {
+                    var at = Vector3.Dot(p.Pos, down); // (the lowest along the head's down: the string's foot)
+                    if (r.Bit < 0 || -at < low)
+                        (r.Bit, low) = (i, -at);
+                    break;
+                }
+                case DrillPiece.Rod:
+                    r.Rods++;
+                    r.Reach += Along(d);
+                    r.ThinRod = MathF.Min(r.ThinRod, Across(d));
+                    break;
+                case DrillPiece.Hopper when r.Hopper < 0:
+                    r.Hopper = i;
+                    break;
+                case DrillPiece.None when d.IsPieceRack && world.StoreOf(c, i) is { KindDef: { } kinds, KindCount: { } counts } st:
+                    for (var k = 0; k < st.KindN; k++) // (spare rods in a Piece Rack on the rig: the string's reach, as welded ones)
+                        if (ConstructParts.Get(kinds[k]) is { Drill: DrillPiece.Rod } rd)
+                        {
+                            r.Rods += counts[k];
+                            r.Reach += Along(rd) * counts[k];
+                            r.ThinRod = MathF.Min(r.ThinRod, Across(rd));
+                        }
+                    break;
+            }
+        }
+        if (r.Bit < 0)
+            return false;
+        r.BitAcross = Across(c.Parts[r.Bit].D);
+        r.RodLength = r.Rods > 0 ? r.Reach / r.Rods : 0;
+        r.Worked = r.BitAcross;
+        var rated = RatedBit(c.Parts[head].D);
+        if (rated < r.Worked)
+            (r.Worked, r.Limit) = (rated, 1);
+        if (r.Rods > 0 && r.ThinRod * RodBitTimes < r.Worked)
+            (r.Worked, r.Limit) = (r.ThinRod * RodBitTimes, 2);
+        return true;
+    }
+
+    /// <summary>A bore under way (server only: rebuilt from the head's store after a load).</summary>
+    public sealed class Bore
+    {
+        public Vector3 Collar, Down;
+        public int Deposit = -1;
+        public byte Material;
+        public float Grade, Radius, Reach;
+        public uint[] Keys = [];
+        public Vector3[] Spots = [];
+        public int[] Caps = [];
+        public int Count, Known;
+        public bool Dug;
+    }
+
+    private static long KeyOf(Construct c, int part) => (long)c.Id << 32 | (uint)part;
+
+    /// <summary>The bit's foot and the way down at it (the planetoid's centre, or -y), and where its foot meets the ground as built.</summary>
+    private static void Foot(ResourceField field, Construct c, int bit, out Vector3 foot, out Vector3 down, out Vector3 axis, out float ground)
+    {
+        ref var p = ref c.Parts[bit];
+        var d = p.D;
+        c.WorldFrame(p.Seg, out var q, out var t);
+        var mid = (d.BoundsMin + d.BoundsMax) * 0.5f;
+        foot = t + Vector3.Transform(p.Pos + Rot24.Apply(p.Rot, new Vector3(mid.X, d.BoundsMin.Y, mid.Z)), q);
+        axis = Vector3.Transform(Rot24.Apply(p.Rot, -Vector3.UnitY), q);
+        if (field.Planet is { } pl)
+        {
+            var rel = foot - pl.Center;
+            var len = rel.Length();
+            down = len > 1e-3f ? -rel / len : -Vector3.UnitY;
+            var dir = -down;
+            ground = (float)(pl.Radius + pl.HeightAt(dir.X, dir.Y, dir.Z)) - len; // (how far under the ground as built; negative: above it)
+            return;
+        }
+        down = -Vector3.UnitY;
+        ground = (field.Terrain is { } tr ? DrillShaft.Surface(tr, foot.X, foot.Z) : field.Ground(foot.X, foot.Z)) - foot.Y;
+    }
+
+    /// <summary>One step of a Rotary Head (ConstructGatherer.Step): true while it bores or draws; else its store says why not.</summary>
+    public static bool Work(ConstructWorld world, ResourceField field, Construct c, int head, CStore st, float share)
+    {
+        var hd = c.Parts[head].D;
+        var key = KeyOf(c, head);
+        if (!Find(world, c, head, out var rig))
+            return Forget(world, key, st, GatherStall.NoBit);
+        if (rig.Rods == 0)
+            return Forget(world, key, st, GatherStall.NoRods);
+        if (rig.Hopper < 0)
+            return Stall(world, st, GatherStall.NoHopper);
+        Foot(field, c, rig.Bit, out var foot, out var down, out var axis, out var under);
+        if (Vector3.Dot(axis, down) < 0.9f)
+            return Forget(world, key, st, GatherStall.BitUp);
+        world.DrillBores.TryGetValue(key, out var bore);
+        if (bore != null && (Vector3.DistanceSquared(bore.Collar, foot) > Moved * Moved || MathF.Abs(bore.Radius - rig.Worked * ConeRadius) > 0.01f))
+        {
+            world.DrillBores.Remove(key); // (moved off its collar, or a new bit: a new bore)
+            bore = null;
+            st.JobAmount = 0;
+        }
+        if (bore == null)
+        {
+            if (under < -StartAbove || under > StartBelow)
+                return Stall(world, st, GatherStall.NoDeposit); // (its foot isn't at the ground)
+            if (c.Vel.LengthSquared() > DrillShaft.StillSpeed * DrillShaft.StillSpeed)
+                return Stall(world, st, GatherStall.Moving);
+            bore = new Bore { Collar = foot, Down = down, Radius = rig.Worked * ConeRadius };
+            world.DrillBores[key] = bore;
+        }
+        bore.Reach = rig.Reach;
+        var hopper = world.StoreOf(c, rig.Hopper);
+        if (hopper == null)
+            return Stall(world, st, GatherStall.NoHopper);
+        var hd2 = c.Parts[rig.Hopper].D;
+        if (hopper.Amount >= hd2.BulkCapacity)
+            return Stall(world, st, GatherStall.BinFull);
+        var kind = c.Parts[rig.Bit].D.DrillBit;
+        var f = Factors(kind);
+        var depth = st.JobAmount / 1000f;
+        var dt = ConstructGatherer.Every / (float)World.TickRate;
+        if (!bore.Dug)
+            Collar(world, field, c, bore);
+        if (bore.Deposit < 0)
+        {
+            // Boring: on down through the cover until the tip finds ore or the rods run out.
+            var tip = bore.Collar + bore.Down * depth;
+            if (field.OreAt(tip, out var grade, out var dep) is { } ore && grade > 0)
+            {
+                bore.Deposit = dep;
+                bore.Grade = grade;
+                bore.Material = RecyclingTable.Current.IdOf(ore.Material);
+                Columns(bore, field, rig.Reach); // (the cone's spots: their columns read over the next steps)
+                SetProgress(world, st, 100);
+                return true;
+            }
+            if (depth >= rig.Reach - 1e-3f)
+            {
+                SetProgress(world, st, 100);
+                return Stall(world, st, GatherStall.NoDeposit); // (no ore within its rods' reach)
+            }
+            if (st.JobTicks > 0)
+            {
+                st.JobTicks = Math.Max(0, st.JobTicks - ConstructGatherer.Every); // (a rod change)
+                return true;
+            }
+            var stone = depth > DiggingTable.Current.StoneDepth;
+            var hard = stone ? DiggingTable.Current.ScoopHardness[(int)GroundKind.Stone] : 1f;
+            var speed = BoreMetresPerSecond / hard * (stone ? f.Stone : f.Dirt) * share;
+            var next = MathF.Min(depth + speed * dt, rig.Reach);
+            if (rig.RodLength > 0 && MathF.Floor(next / rig.RodLength) > MathF.Floor(depth / rig.RodLength) && next < rig.Reach)
+                st.JobTicks = (int)(RodChangeSeconds * World.TickRate); // (a joint: the head picks the next rod and screws it on)
+            st.JobAmount = (int)(next * 1000);
+            SetProgress(world, st, (byte)Math.Clamp((int)(next / MathF.Max(rig.Reach, 0.01f) * 99), 0, 99));
+            return true;
+        }
+        // Drawing: the cone's spots, read a few columns a step, each giving half its column's ore.
+        for (var n = 0; n < ColumnsPerStep && bore.Known < bore.Count; n++)
+            ReadColumn(bore, field, bore.Known++);
+        if (st.Amount > 0 && st.Material != bore.Material)
+            st.Amount = 0; // (the head's swivel holds nothing between bores)
+        if (hopper.Amount > 0 && hopper.Material != bore.Material)
+            return Stall(world, st, GatherStall.OtherMaterial);
+        if (field.LeftOf(bore.Deposit) <= 0)
+            return Advance(world, c, head, st, rig, key);
+        var rate = Rate(hd, rig.Worked) * f.Draw * share; // (the bit's draw share)
+        var units = Math.Min(ConstructGatherer.Accrue(st, rate), hd2.BulkCapacity - hopper.Amount);
+        if (units == 0)
+            return true;
+        var took = Take(bore, field, units);
+        if (took == 0)
+            return bore.Known < bore.Count || Advance(world, c, head, st, rig, key);
+        field.TakeOre(bore.Deposit, took);
+        world.Yield(CYieldKind.Gathered, c, bore.Material, world.Deposit(c, rig.Hopper, took, bore.Material));
+        return true;
+    }
+
+    /// <summary>Every spot is worked out: step a drill-follow rail on 2 x 6 d, and forget the bore (the moved bit starts a new one).</summary>
+    private static bool Advance(ConstructWorld world, Construct c, int head, CStore st, in Rig rig, long key)
+    {
+        var why = ConstructDrillFollow.Advance(world, c, head, 2 * ConeRadius * rig.Worked);
+        return Stall(world, st, why);
+    }
+
+    /// <summary>The 1 m collar a bore starts with: one ball op at its mouth (as the old hole's scoops, through the world's dig).</summary>
+    private static void Collar(ConstructWorld world, ResourceField field, Construct c, Bore bore)
+    {
+        bore.Dug = true;
+        if (world.DrillDig is not { } dig || world.ScoopsThisStep >= DrillShaft.MaxScoopsPerStep)
+        {
+            bore.Dug = world.DrillDig == null;
+            return;
+        }
+        var full = field.Planet is { } pl ? (pl.EditsIfMade?.Log.Count ?? 0) >= DrillShaft.MaxLog : (field.Terrain?.EditsIfMade?.Log.Count ?? 0) >= DrillShaft.MaxLog;
+        if (full || c.Vel.LengthSquared() > DrillShaft.StillSpeed * DrillShaft.StillSpeed)
+            return;
+        world.ScoopsThisStep++;
+        dig(new DigOp(DigKind.Scoop, bore.Collar - bore.Down * (CollarRadius * 0.4f), CollarRadius).Quantised);
+    }
+
+    /// <summary>The cone's spots: 3 m cells whose middles lie within its radius of the collar, across the way down (made once a bore).</summary>
+    private static void Columns(Bore bore, ResourceField field, float reach)
+    {
+        var r = MathF.Max(bore.Radius, ResourceField.SpotSize * 0.5f);
+        var side = Vector3.Normalize(MathF.Abs(bore.Down.Y) > 0.9f ? Vector3.Cross(bore.Down, Vector3.UnitX) : Vector3.Cross(bore.Down, Vector3.UnitY));
+        var fwd = Vector3.Cross(bore.Down, side);
+        var n = (int)MathF.Ceiling(r / ResourceField.SpotSize);
+        var keys = new List<uint>(Math.Min(MaxSpots, (2 * n + 1) * (2 * n + 1)));
+        var spots = new List<Vector3>(keys.Capacity);
+        var flat = field.Planet == null;
+        // (on a flat map the grid is the spots' own, so each cell is met once at its middle; on a planetoid steps across the tangent plane)
+        var o = flat ? new Vector3(MathF.Floor(bore.Collar.X / ResourceField.SpotSize) + 0.5f, 0, MathF.Floor(bore.Collar.Z / ResourceField.SpotSize) + 0.5f) * ResourceField.SpotSize : bore.Collar;
+        for (var i = -n; i <= n && keys.Count < MaxSpots; i++)
+            for (var j = -n; j <= n && keys.Count < MaxSpots; j++)
+            {
+                var p = flat ? o + new Vector3(i, 0, j) * ResourceField.SpotSize : o + (side * i + fwd * j) * ResourceField.SpotSize;
+                var off = flat ? new Vector2(p.X - bore.Collar.X, p.Z - bore.Collar.Z).Length() : (p - bore.Collar).Length();
+                if (off > r && !(i == 0 && j == 0))
+                    continue;
+                var k = ResourceField.SpotKey(flat ? p with { Y = 0 } : p);
+                if (keys.Contains(k))
+                    continue;
+                keys.Add(k);
+                spots.Add(flat ? p with { Y = bore.Collar.Y } : p);
+            }
+        bore.Keys = [.. keys];
+        bore.Spots = [.. spots];
+        bore.Count = keys.Count;
+        bore.Caps = new int[bore.Count];
+        bore.Known = 0;
+        bore.Reach = reach;
+    }
+
+    /// <summary>A spot's share: half the bore's body's ore in its column (3 x 3 m) down to the rig's reach.</summary>
+    private static void ReadColumn(Bore bore, ResourceField field, int i)
+    {
+        var top = bore.Spots[i];
+        var sum = 0f;
+        for (var y = ColumnStep * 0.5f; y < bore.Reach; y += ColumnStep)
+            if (field.OreAt(top + bore.Down * y, out var g, out var dep) != null && dep == bore.Deposit)
+                sum += g;
+        bore.Caps[i] = (int)(sum * ColumnStep * ResourceField.SpotSize * ResourceField.SpotSize * ResourceField.UnitsPerGrade * DrawShare);
+    }
+
+    /// <summary>Takes up to <paramref name="want"/> from the known spots, the nearest first (the field keeps what each has given).</summary>
+    private static int Take(Bore bore, ResourceField field, int want)
+    {
+        var took = 0;
+        for (var i = 0; i < bore.Known && took < want; i++)
+        {
+            var left = bore.Caps[i] - field.SpotTaken(bore.Keys[i]);
+            if (left <= 0)
+                continue;
+            var n = Math.Min(left, want - took);
+            field.SpotSpend(bore.Keys[i], n);
+            took += n;
+        }
+        return took;
+    }
+
+    private static bool Forget(ConstructWorld world, long key, CStore st, GatherStall why)
+    {
+        if (world.DrillBores.Remove(key))
+            st.JobAmount = 0;
+        return Stall(world, st, why);
+    }
+
+    private static bool Stall(ConstructWorld world, CStore st, GatherStall why)
+    {
+        ConstructGatherer.SetStall(world, st, why);
+        return false;
+    }
+
+    private static void SetProgress(ConstructWorld world, CStore st, byte pct)
+    {
+        if (st.Progress == pct)
+            return;
+        st.Progress = pct;
+        st.Version++;
+        world.StoreDirty.Add(st.Handle);
+    }
+
+    /// <summary>A head's draw on the server (the look line on a host: the bore's ore and grade, for a core crown's reading), or null.</summary>
+    public static Bore? BoreOf(ConstructWorld world, Construct c, int head) => world.DrillBores.GetValueOrDefault(KeyOf(c, head));
+
+    /// <summary>The first Rotary Head on a construct, or -1 (the drawing: every drill piece shows its head's work).</summary>
+    public static int HeadOf(Construct c)
+    {
+        if (!c.HasGatherer)
+            return -1;
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.Parts[i].D.GatherRotary)
+                return i;
+        return -1;
+    }
+
+    /// <summary>A Rotary Head's look line (after its name): what it bores, draws or waits for, from its store and the rig's pieces, the same on every peer.</summary>
+    public static string Look(ConstructWorld world, Construct? c, int head, ConstructPartDef d, CStore st)
+    {
+        if (st.Held)
+            return " - Stopped: its Run wire is off";
+        var rig = default(Rig);
+        var found = c != null && Find(world, c, head, out rig);
+        var size = "";
+        if (found)
+        {
+            var bit = BitWord(c!.Parts[rig.Bit].D.DrillBit);
+            size = $"{rig.BitAcross:0.##} m {bit}, rods to {rig.Reach:0.#} m, {Rate(d, rig.Worked) * Factors(c.Parts[rig.Bit].D.DrillBit).Draw:0.#} ore/s";
+            if (rig.Limit == 1)
+                size += $" - the Rotary Head turns a {RatedBit(d):0.##} m bit at most: works it as that";
+            else if (rig.Limit == 2)
+                size += $" - its thinnest Drill Rod ({rig.ThinRod:0.##} m) turns a {rig.ThinRod * RodBitTimes:0.##} m bit at most: works it as that";
+        }
+        if (st.Busy)
+        {
+            var what = st.Progress < 100 ? $", boring ({st.Progress}% of its reach)" : ", drawing ore";
+            if (c != null && BoreOf(world, c, head) is { Deposit: >= 0 } b && found && c.Parts[rig.Bit].D.DrillBit == DrillBitKind.Core)
+                what += $", core reads {RecyclingTable.Current.NameOf(b.Material)} grade {b.Grade:0.00}";
+            return $"{what}{(st.Drive == ShaftState.Turning ? $", {st.DriveRpm}/{d.GatherRpm:0} rpm" : "")} - {size}";
+        }
+        var why = (GatherStall)st.Blocked switch
+        {
+            GatherStall.NoBit => "no bit: weld a bit under its string",
+            GatherStall.NoRods => "no Drill Rods: weld rods under its spindle, the bit at the foot",
+            GatherStall.NoHopper => "no Collar Hopper on the rig: the cuttings need one",
+            GatherStall.BitUp => "its bit doesn't point down",
+            GatherStall.BinFull => "its Collar Hopper is full: chute it on",
+            GatherStall.OtherMaterial => "its Collar Hopper holds another material: empty it",
+            GatherStall.WorkedOut => $"the cone is worked out: move the rig on {(found ? 2 * ConeRadius * rig.Worked : 3):0.#} m",
+            GatherStall.Moving => "moving on to fresh ground",
+            GatherStall.RailJammed => "its rail is jammed short of fresh ground",
+            GatherStall.RailPower => "its rail has no power to carry it on",
+            GatherStall.NoDeposit when st.Progress >= 100 => "no ore within its rods' reach: more rods, or move it",
+            _ => "set its bit's foot on the ground",
+        };
+        var stop = ConstructDrillDrive.StopLook(c, head, d, st);
+        return $" - {(stop.Length > 0 ? stop[3..] : why)}{(size.Length > 0 ? $" ({size})" : "")}";
+    }
+}

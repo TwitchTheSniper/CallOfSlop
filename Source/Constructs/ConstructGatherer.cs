@@ -22,6 +22,10 @@ public enum GatherStall : byte
     Moving, // its rail is carrying it on to fresh ground
     RailJammed, // its rail is held up short of the next spot (something in the way)
     RailPower, // its rail has no power to carry it on
+    NoBit, // a Rotary Head: no bit on its rig (ConstructDrillRig.cs)
+    NoRods, // ...no Drill Rods
+    NoHopper, // ...no Collar Hopper for the cuttings
+    BitUp, // ...its bit doesn't point down
 }
 
 public static class ConstructGatherer
@@ -172,8 +176,8 @@ public static class ConstructGatherer
             return LineState.Running;
         return (GatherStall)st.Blocked switch
         {
-            GatherStall.BinFull or GatherStall.OtherMaterial => LineState.Blocked,
-            GatherStall.TierLow => LineState.Fault,
+            GatherStall.BinFull or GatherStall.OtherMaterial or GatherStall.NoHopper => LineState.Blocked,
+            GatherStall.TierLow or GatherStall.NoBit or GatherStall.NoRods or GatherStall.BitUp => LineState.Fault,
             _ => LineState.Starved, // (no deposit or no tree under it)
         };
     }
@@ -184,6 +188,11 @@ public static class ConstructGatherer
         GatherStall.BinFull => "bin full",
         GatherStall.OtherMaterial => "bin: other material",
         GatherStall.TierLow => "needs a higher tier",
+        GatherStall.NoBit => "no bit",
+        GatherStall.NoRods => "no drill rods",
+        GatherStall.NoHopper => "no collar hopper",
+        GatherStall.BitUp => "bit not down",
+        GatherStall.WorkedOut => "worked out",
         _ => d.GatherSaw ? "no tree in reach" : "no deposit",
     };
 
@@ -199,8 +208,10 @@ public static class ConstructGatherer
     private static bool Work(ConstructWorld world, ResourceField field, Construct c, int part, CStore st, float share)
     {
         var d = c.Parts[part].D;
-        if (st.Amount >= d.BulkCapacity)
+        if (!d.GatherRotary && st.Amount >= d.BulkCapacity)
             return Stall(world, st, GatherStall.BinFull);
+        if (d.GatherRotary)
+            return ConstructDrillRig.Work(world, field, c, part, st, share); // (a drill kit's Rotary Head: its rig's pieces and a bore)
         if (field.Planet is { } round)
             return WorkRound(world, field, round, c, part, st, share);
         WorkBox(c, part, out var at, out var bottom, out var reach);
@@ -296,7 +307,7 @@ public static class ConstructGatherer
     }
 
     /// <summary>A step's share of the rate (units a second), kept in thousandths so a slow rate still adds up.</summary>
-    private static int Accrue(CStore st, float rate)
+    internal static int Accrue(CStore st, float rate)
     {
         st.JobTicks += (int)(rate * Every / World.TickRate * Milli);
         var units = st.JobTicks / Milli;

@@ -415,6 +415,24 @@
      "use": 0.25
     }
    ]
+  },
+  {
+   "output": "Bit Die",
+   "seconds": 30,
+   "bays": [
+    {
+     "label": "Bar",
+     "sections": [
+      "solid"
+     ],
+     "materials": [
+      "steel"
+     ],
+     "minAcross": 0.25,
+     "maxAcross": 0.45,
+     "use": 0.25
+    }
+   ]
   }
  ],
  "strength": {
@@ -3580,6 +3598,46 @@
        "strength": true
       }
      ]
+    },
+    {
+     "id": "rotaryhead",
+     "like": "Rotary Head",
+     "label": "rotary head",
+     "preset": "solid 50x50x70 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "blanks": [
+      "solid"
+     ],
+     "bay2": {
+      "part": "Gear Set",
+      "base": 1.0,
+      "rate": 0.02,
+      "by": "mass",
+      "max": 20
+     },
+     "scale": [
+      {
+       "field": "gatherRate",
+       "by": "across",
+       "power": 2.0,
+       "strength": false
+      },
+      {
+       "field": "power",
+       "by": "across",
+       "power": 1.8,
+       "strength": false
+      },
+      {
+       "field": "gatherTorque",
+       "by": "across",
+       "power": 1.8,
+       "strength": false
+      }
+     ],
+     "dieFeatures": false
     }
    ]
   },
@@ -3752,6 +3810,19 @@
        "strength": true
       }
      ]
+    },
+    {
+     "id": "drillrod",
+     "like": "Drill Rod",
+     "label": "drill rod",
+     "preset": "round 10x10x300 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "blanks": [
+      "round"
+     ],
+     "dieFeatures": false
     }
    ]
   },
@@ -5374,6 +5445,27 @@
        "strength": false
       }
      ]
+    },
+    {
+     "id": "collarhopper",
+     "like": "Collar Hopper",
+     "label": "collar hopper",
+     "preset": "hollow 60x60x60 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "blanks": [
+      "hollow"
+     ],
+     "scale": [
+      {
+       "field": "bulkCapacity",
+       "by": "volume",
+       "power": 1.0,
+       "strength": false
+      }
+     ],
+     "dieFeatures": false
     }
    ]
   },
@@ -5565,6 +5657,19 @@
      "blanks": [
       "solid"
      ]
+    },
+    {
+     "id": "drillmast",
+     "like": "Drill Mast",
+     "label": "drill mast",
+     "preset": "hollow 40x40x400 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "blanks": [
+      "hollow"
+     ],
+     "dieFeatures": false
     }
    ]
   },
@@ -9077,6 +9182,110 @@
      "presetsOnly": false
     }
    ]
+  },
+  {
+   "die": "Bit",
+   "blanks": [
+    "round",
+    "pipe"
+   ],
+   "materials": [
+    "steel",
+    "metal"
+   ],
+   "across": [
+    10,
+    300
+   ],
+   "length": [
+    10,
+    1200
+   ],
+   "aspect": [
+    0.5,
+    4.0
+   ],
+   "seconds": {
+    "base": 3.0,
+    "perKg": 0.01
+   },
+   "features": [],
+   "sockets": [],
+   "patterns": [
+    {
+     "id": "tricone",
+     "like": "Tricone Bit",
+     "label": "tricone bit",
+     "preset": "round 25x25x30 steel",
+     "body": "like",
+     "along": "y",
+     "bay2": {
+      "material": "bronze",
+      "base": 1.0,
+      "rate": 0.02,
+      "by": "mass",
+      "max": 99
+     },
+     "dieFeatures": false
+    },
+    {
+     "id": "drag",
+     "like": "Drag Bit",
+     "label": "drag bit",
+     "preset": "round 25x25x25 steel",
+     "body": "like",
+     "along": "y",
+     "bay2": {
+      "material": "bronze",
+      "base": 1.0,
+      "rate": 0.02,
+      "by": "mass",
+      "max": 99
+     },
+     "dieFeatures": false
+    },
+    {
+     "id": "auger",
+     "like": "Auger Head",
+     "label": "auger head",
+     "preset": "round 25x25x60 steel",
+     "body": "like",
+     "along": "y",
+     "bay2": {
+      "material": "bronze",
+      "base": 1.0,
+      "rate": 0.02,
+      "by": "mass",
+      "max": 99
+     },
+     "dieFeatures": false
+    },
+    {
+     "id": "core",
+     "like": "Core Crown",
+     "label": "core crown",
+     "preset": "round 25x25x30 steel",
+     "body": "like",
+     "along": "y",
+     "bay2": {
+      "material": "bronze",
+      "base": 1.0,
+      "rate": 0.02,
+      "by": "mass",
+      "max": 99
+     },
+     "dieFeatures": false
+    },
+    {
+     "id": "pick",
+     "like": "Cutter Pick",
+     "label": "cutter pick",
+     "preset": "round 10x10x15 steel",
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false
+    }
+   ]
   }
  ],
  "presets": [
@@ -12067,6 +12276,60 @@
    "die": "receiver",
    "pattern": "gunscope",
    "blank": "solid 15x15x30 steel"
+  },
+  {
+   "part": "Tricone Bit",
+   "die": "bit",
+   "pattern": "tricone",
+   "blank": "round 25x25x30 steel"
+  },
+  {
+   "part": "Drag Bit",
+   "die": "bit",
+   "pattern": "drag",
+   "blank": "round 25x25x25 steel"
+  },
+  {
+   "part": "Auger Head",
+   "die": "bit",
+   "pattern": "auger",
+   "blank": "round 25x25x60 steel"
+  },
+  {
+   "part": "Core Crown",
+   "die": "bit",
+   "pattern": "core",
+   "blank": "round 25x25x30 steel"
+  },
+  {
+   "part": "Cutter Pick",
+   "die": "bit",
+   "pattern": "pick",
+   "blank": "round 10x10x15 steel"
+  },
+  {
+   "part": "Drill Rod",
+   "die": "shaft",
+   "pattern": "drillrod",
+   "blank": "round 10x10x300 steel"
+  },
+  {
+   "part": "Rotary Head",
+   "die": "drive",
+   "pattern": "rotaryhead",
+   "blank": "solid 50x50x70 steel"
+  },
+  {
+   "part": "Drill Mast",
+   "die": "beam",
+   "pattern": "drillmast",
+   "blank": "hollow 40x40x400 steel"
+  },
+  {
+   "part": "Collar Hopper",
+   "die": "tank",
+   "pattern": "collarhopper",
+   "blank": "hollow 60x60x60 steel"
   }
  ]
 }

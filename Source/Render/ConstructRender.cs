@@ -1018,6 +1018,7 @@ public static partial class ConstructRender
     private static int WorkPart(Construct c, int i, ConstructPartDef d) =>
         d.BlockRole is BlockRole.Block or BlockRole.Shared or BlockRole.End or BlockRole.Tier or BlockRole.Carriage or BlockRole.Tool ? (MachineBlocks.TryOf(c, i, out var asm) ? asm.Core : -1) // (a shared cell, a Mast Block, or an Out Table shows the work of the machine that took it in)
         : d.ExtRunOut > 0 ? ConstructExtruder.TableMachine(c, i)
+        : d.Drill is DrillPiece.Bit or DrillPiece.Rod or DrillPiece.Mast or DrillPiece.Hopper ? ConstructDrillRig.HeadOf(c) // (a drill rig's pieces turn, stroke and puff with its Rotary Head)
         : i;
 
     /// <summary>

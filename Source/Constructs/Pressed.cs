@@ -29,7 +29,7 @@ public static class Pressed
     private static readonly string[] ClassWords = ["Small", "Medium", "Large", "Capital"];
     private static readonly byte[] DieSocketClass = [ConstructParts.Small, ConstructParts.Medium, ConstructParts.Large, ConstructParts.Capital]; // (a die's mount socket class, by press class)
     private static readonly float[] PressSpeed = [1, 2, 4, 8];
-    public static readonly string[] ScaledFields = ["maxTorque", "motorStrength", "motorSpeed", "sideLoad", "maxLoad", "fuelCapacity", "hoseLength", "thrustForce", "thrustBurn", "worksServes"];
+    public static readonly string[] ScaledFields = ["maxTorque", "motorStrength", "motorSpeed", "sideLoad", "maxLoad", "fuelCapacity", "hoseLength", "thrustForce", "thrustBurn", "worksServes", "gatherRate", "gatherTorque", "power", "bulkCapacity"];
 
     /// <summary>
     /// Does a ship works pattern scale what its piece does (an engine train's pieces, Sean 2026-11-24: any length and diameter, what it serves
@@ -429,6 +429,10 @@ public static class Pressed
         "thrustForce" => d.ThrustForce,
         "thrustBurn" => d.ThrustBurn,
         "worksServes" => d.WorksServes,
+        "gatherRate" => d.GatherRate,
+        "gatherTorque" => d.GatherTorque,
+        "power" => d.PowerDraw,
+        "bulkCapacity" => d.BulkCapacity,
         _ => 0,
     };
 
@@ -446,6 +450,10 @@ public static class Pressed
             case "thrustForce": d.ThrustForce = v; break;
             case "thrustBurn": d.ThrustBurn = v; break;
             case "worksServes": d.WorksServes = v; break;
+            case "gatherRate": d.GatherRate = v; break; // (a drill kit's Rotary Head: its rate at its rated bit, ConstructDrillRig.cs)
+            case "gatherTorque": d.GatherTorque = v; break;
+            case "power": d.PowerDraw = v; break;
+            case "bulkCapacity": d.BulkCapacity = (int)Math.Clamp(MathF.Round(v), 1, ConstructStorage.MaxBulk); break; // (a Collar Hopper's bin)
         }
     }
 
@@ -936,6 +944,16 @@ public static class Pressed
         d.GunMuzzle = Map(like.GunMuzzle);
         d.DataSeatAt = null;
         d.NamedPorts = MapPorts(like.NamedPorts, Vector3.Zero, s, Vector3.Zero);
+        if (like.BulkCapacity > 0 && like.Scoop == null) // (a bin's fill box and a gatherer's work box go with its body: a Collar Hopper, a Rotary Head)
+        {
+            d.FillMin = Vector3.Min(Map(like.FillMin), Map(like.FillMax));
+            d.FillMax = Vector3.Max(Map(like.FillMin), Map(like.FillMax));
+        }
+        if (like.IsGatherer)
+        {
+            d.WorkMin = Vector3.Min(Map(like.WorkMin), Map(like.WorkMax));
+            d.WorkMax = Vector3.Max(Map(like.WorkMin), Map(like.WorkMax));
+        }
         if (like.Role == PartRole.Joint && like.JointType is JointType.Piston or JointType.Slider && float.IsFinite(like.JointMin) && float.IsFinite(like.JointMax))
         {
             var along2 = Get(s, like.JointAxis / 2);

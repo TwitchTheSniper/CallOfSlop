@@ -83,6 +83,7 @@ public static class PartKit
         new Generators.MakeJointSides(),
         new Generators.ControlParts(),
         new Generators.HydraulicsParts(),
+        new Generators.DrillKitParts(), // (the drill kit's pieces, ore extraction brief E: before PressParts, whose Bit die and drill patterns name them)
         new Generators.PressParts(),
         new Generators.ExtrusionParts(),
         new Generators.MachineMastParts(), // (the block machines' shared cells: the Mast Block)

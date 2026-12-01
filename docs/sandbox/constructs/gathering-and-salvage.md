@@ -291,6 +291,29 @@ The "Gathering" and "Gathering network" self-test sections cover the field, both
 By hand, the ground drill digs the ground itself into carried dirt, stone and sand (`dirt` is a bulk material in
 `Constructs/Recycling.json`) and puts it back: [Sculpting](../TERRAIN-DIGGING.md#sculpting).
 
+## The drill kit
+
+The ore extraction kit's drill (brief E, Sean 2026-12-01; design page "Drills"). A drill rig is loose pieces welded on one body: there is no rig part and no rig generator. Every piece is pressed at any size (production.md "Sized dies"), and is a loose part the Ship Designer and the vehicle kit place too (a Catalogue part piece names any part key, a pressed one's too). Parts in `Constructs/Parts/DrillKit`, written by `Source/PartKit/Generators/DrillKitParts.cs`; the press patterns in `PressParts.Drill.cs`; the rig in `Source/Constructs/ConstructDrillRig.cs`.
+
+| Piece | Die (pattern) | Preset blank | What it does |
+| --- | --- | --- | --- |
+| Tricone Bit, Drag Bit, Auger Head, Core Crown | Bit (tricone, drag, auger, core), new | round 25x25x30 steel (drag 25, auger 60) | the string's foot: its diameter d sets the rate and the cone. Bore speed in dirt, stone, ore, and its draw: Tricone 0.8, 1, 1, 1; Drag 1.5, 0.35, 0.6, 1; Auger 1.3, 0.25, 0.5, 1.1; Core Crown 0.6, 0.6, 0.6, 0.25, and its look line reads the body's grade |
+| Cutter Pick | Bit (pick) | round 10x10x15 steel | a trencher's chain pick (brief F) |
+| Drill Rod | Shaft (drillrod) | round 10x10x300 steel | the string: every rod on the rig (in the string, welded on by its sides as a spare, or held in a Piece Rack on it) adds its length to the reach |
+| Rotary Head | Drive (rotaryhead) | solid 50x50x70 steel, a Gear Set in bay 2 | the machine: power or a drive shaft, Run, its line state and look line. Rate, power and shaft torque scale with its across (2, 1.8, 1.8) |
+| Drill Mast | Beam (drillmast) | hollow 40x40x400 steel | the tower: a head on its front, a hopper and a genset by its foot, spare rods up its side; its feed cylinder works while the rig bores |
+| Collar Hopper | Tank (collarhopper) | hollow 60x60x60 steel | the bin the ore lands in (120 at the preset, with its volume); its Chute out as any bin's |
+
+The appended patterns are never Auto's, so a press on Auto makes what it made before. The kit's pieces have no Assembler rows (`PressedNow`).
+
+- **The rate** is 10 x (d / 0.25)^2 ore a second, by the bit's draw factor; power 0.9 kW x (rate / 10)^0.9, electric or by a drive shaft by the shaft rule ([The drill's buffer and shaft](#the-drills-buffer-and-shaft)). A head turns a bit up to half its own width, a rod one up to 4 times its own: past either the rig works the bit as that size, and the look line names the piece.
+- **A bore.** With the bit's foot at the ground (0.3 m over to 1.6 m under) and the body still, the head digs a 1 m collar (one scoop op) and bores down 3 m a minute over the ground's hardness (the bit's factor; 15 s at each rod's joint). The string below the collar isn't simulated and no ground is dug past the collar: the bore is a depth on the head's store (`JobAmount`, mm, saved). A bore that reaches its rods' end with no ore stops: "no ore within its rods' reach".
+- **The draw.** Once the bore's tip is in an ore body (`ResourceField.OreAt`), the head draws that body's ore from every 3 m spot within the cone of radius 6 d round the collar: half of what each spot's column holds down to the reach (the rest stays for an excavator), taken from the deposit (`TakeOre`) and from the spot's own count, so a second rig over it finds less. A worked-out cone steps a drill-follow rail on 2 x 6 d; a moved bit starts a new bore. Helium domes are tapped this way (drill only).
+- **Rotary Drill Rig** (`Constructs/Blueprints/RotaryDrillRig.json`): a mast, a head, a rod and a Tricone Bit, four spare rods (15 m of string), a Collar Hopper and a Small Genset with its fuel.
+- **Try it headless:** `--ore-check --kind "iron vein" --drill [--seconds S]` stands the Rotary Drill Rig over the nearest deposit's richest column in a creative world and runs it, its bore and draw a minute at a time.
+
+Not yet: the Drill Modules are still in the game beside the kit (their removal is the next step); a rig's feed by piston or winch is a look only (the head doesn't travel down the mast); rods aren't taken from a Piece Rack into the string one by one (a rack's rods count at once).
+
 ## Scoops
 
 A scoop is a bucket for an arm: a bin with a cutting edge. Push the edge into the ground and it digs out a chunk, and what it cut lands in the bucket as bulk material. Tip it and that runs out over its lowest rim, into a store underneath if there is one that takes it, else onto the world. Parts in `Constructs/Parts/Scoops`, written by `Source/PartKit/Generators/ScoopParts.cs`; code in `Source/Constructs/ConstructScoops.cs`, the game's side in `Source/Game/GameSandboxScoops.cs`.

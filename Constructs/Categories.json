@@ -119,6 +119,7 @@
     { "section": "Linked logistics", "to": ["Storage and Logistics", "Linked logistics"] },
     { "section": "Bridge cranes", "to": ["Joints and Motion", "Cranes and lifts"] },
     { "section": "Scoops", "to": ["Production", "Scoops"] },
+    { "section": "Drill kit", "to": ["Production", "Drills"] },
     { "section": "Factory", "to": ["Production", "Bunkers"] },
     { "section": "Factory shell", "to": ["Buildings", "Roofs"] },
     { "section": "Link supports", "to": ["Storage and Logistics", "Conveyors"] },
