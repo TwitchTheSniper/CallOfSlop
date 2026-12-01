@@ -33,6 +33,9 @@ public enum FoliageType : byte
     FarConifer, // the same for the pines and spruces: a wide low-sided cone
     // (2026-11-29, Karl: a jungle world, Tangle. Planets and flat maps.)
     Palm, // a tall bare stem with a crown of long drooping fronds at the top
+    // (2026-12-01, Tangle look step 6: ground dressing. Planets and flat maps; not solid, like boulders.)
+    Log, // a fallen trunk lying on the ground, 1 unit long, with its torn root plate up at one end and two broken branches
+    MossyStones, // a low cluster of four weathered stones about 1 unit across
     // (2026-12-01, the Tangle redesign: faceted crowns and new kinds. Planets and flat maps.)
     Emergent, // a jungle giant: buttressed stem, forked limbs and tiers of flat umbrella pads
     Acacia, // a flat-topped umbrella tree on a leaning forked stem (savanna, highland)
@@ -269,6 +272,8 @@ public static class Foliage
         FoliageType.Bracken => new Vector3(0.38f, 0.5f, 0.2f),
         FoliageType.GiantFern => new Vector3(0.22f, 0.42f, 0.15f),
         FoliageType.Boulder or FoliageType.Scree => new Vector3(0.45f, 0.44f, 0.42f),
+        FoliageType.Log => new Vector3(0.3f, 0.27f, 0.2f),
+        FoliageType.MossyStones => new Vector3(0.38f, 0.42f, 0.33f),
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => new Vector3(0.48f, 0.46f, 0.43f),
         _ => Map.Leaf,
     };
@@ -287,6 +292,8 @@ public static class Foliage
         FoliageType.Understory => (5f, 10f),
         FoliageType.GiantFern => (1.3f, 2.2f),
         FoliageType.Boulder => (0.3f, 1.8f),
+        FoliageType.Log => (5f, 11f),
+        FoliageType.MossyStones => (0.8f, 1.8f),
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => (0.7f, 1.6f),
         _ => (0.8f, 1.25f),
     };
@@ -352,7 +359,7 @@ public static class Foliage
         {
             FoliageType.Grass => FadeGrass[i],
             FoliageType.Shrub => FadeShrub[i],
-            FoliageType.Bush or FoliageType.Bracken or FoliageType.GiantFern => FadeBush[i],
+            FoliageType.Bush or FoliageType.Bracken or FoliageType.Log or FoliageType.MossyStones or FoliageType.GiantFern => FadeBush[i],
             FoliageType.Heather or FoliageType.Reed or FoliageType.Scree => FadeShrub[i],
             _ => NoFade,
         };
@@ -369,7 +376,7 @@ public static class Foliage
         {
             FoliageType.Grass => LodGrass[i],
             FoliageType.Shrub => LodShrub[i],
-            FoliageType.Bush or FoliageType.Bracken or FoliageType.GiantFern => LodBush[i],
+            FoliageType.Bush or FoliageType.Bracken or FoliageType.Log or FoliageType.MossyStones or FoliageType.GiantFern => LodBush[i],
             FoliageType.Heather or FoliageType.Reed or FoliageType.Scree => LodShrub[i],
             _ => LodTree[i],
         };
