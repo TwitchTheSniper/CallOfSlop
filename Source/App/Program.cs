@@ -1290,7 +1290,7 @@ public static unsafe partial class Program
             using (Perf.Measure(PerfArea.CDrawSun))
             {
                 SunShadows.Render(Gfx, g.Constructs, Gfx.CameraPosition, -new Vector3(inv.M31, inv.M32, inv.M33), g.TickAlpha, g.IsServer);
-                WorldShadows.Render(World.Map, TerrainGfx, FoliageGfx, Gfx.CameraPosition, -new Vector3(inv.M31, inv.M32, inv.M33)); // a planet's ground and trees shade the sun too (Source/Render/WorldShadows.cs)
+                WorldShadows.Render(Gfx, World.Map, TerrainGfx, FoliageGfx, Gfx.CameraPosition, -new Vector3(inv.M31, inv.M32, inv.M33)); // a planet's ground and trees shade the sun too (Source/Render/WorldShadows.cs)
             }
             using (Perf.Measure(PerfArea.CDrawRooms))
                 RoomShade.Render(Gfx, g.Constructs, Gfx.CameraPosition, g.TickAlpha, g.IsServer); // shut rooms in ships lose the sky's light (Source/Render/RoomShade.cs)

@@ -119,7 +119,7 @@ lighting" checks the key and the grid change). `LightBake.BakeMs` is `[NotBaked]
   `Off()` and the gun's pass leave it off. Settings > Video > Sun shadows (Low off), Key light (0.7-1.6x); `--no-sun-shadows`.
   Moving parts cast at rest, glass doesn't cast, and wedge shapes cast as their whole box.
 - **World shadows on planets** (`WorldShadows.cs`, 2026-12-01, the Tangle look's step 3): a planetoid's ground, trees, stems,
-  boulders and monoliths cast too. A second depth map (texture unit 25, `uWorldShadow`, compared in hardware; block fields
+  boulders and monoliths cast too. A second depth map (texture unit 31, `uWorldShadow`, compared in hardware; block fields
   `uWorldVP`, `uWorldC`, `uWorldQ` at the block's end) covers a 400 m square (High: 640 m at 4096) a little ahead of the camera and
   2.4 km along the sun either way, so a low sun's long ridge shadows come in. The ground draws from the pages already on the GPU at the
   levels the camera uses (`PlanetRenderer.DrawShadow`, no frustum test, sun-facing faces culled so a lit slope can't shade itself);

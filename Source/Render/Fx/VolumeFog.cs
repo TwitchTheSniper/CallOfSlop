@@ -203,7 +203,7 @@ public static unsafe class VolumeFog
         void main() { FragColor = texture(uFogTex, vUv); } // (blended: picture x a + rgb)
         """;
 
-    private const int UnitMist = 26;
+    private const int UnitMist = 16; // (free: 17-18 are PostFx's, 25-27 a ship's light grid)
 
     /// <summary>
     /// The ground the mist measures its height from (valley mist, 2026-12-01): the planet's ground height round the camera on a

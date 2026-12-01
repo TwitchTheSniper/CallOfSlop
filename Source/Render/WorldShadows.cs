@@ -19,7 +19,7 @@ namespace CallOfSlop;
 /// </summary>
 public static unsafe class WorldShadows
 {
-    public const int Unit = 25;
+    public const int Unit = 31; // (0-30 are taken: the ship light grid's 25-27, the clouds' 28-30)
 
     /// <summary>The setting (Video: World shadows Low off, Medium a 2048 map over <see cref="ReachMedium"/>, High 4096 over <see cref="ReachHigh"/>); <see cref="ForcedOff"/>: --no-world-shadows.</summary>
     public static bool On = true, ForcedOff;
@@ -77,7 +77,7 @@ public static unsafe class WorldShadows
     /// The frame's map for <paramref name="map"/>'s planetoid seen from <paramref name="cam"/> (looking along <paramref name="fwd"/>). Call
     /// after the camera is set and before the world is drawn; leaves the main target bound with its viewport.
     /// </summary>
-    public static void Render(Map map, TerrainRenderer terrain, FoliageRenderer foliage, Vector3 cam, Vector3 fwd)
+    public static void Render(Renderer gfx, Map map, TerrainRenderer terrain, FoliageRenderer foliage, Vector3 cam, Vector3 fwd)
     {
         Live = false;
         _frame++;
@@ -110,7 +110,7 @@ public static unsafe class WorldShadows
         double cr = Math.Round(Vector3.Dot(ahead, right) / (double)step) * step, cu = Math.Round(Vector3.Dot(ahead, lup) / (double)step) * step, cs = Math.Round(Vector3.Dot(ahead, sun) / (double)SnapStep) * SnapStep;
         var centre = new Vector3((float)(right.X * cr + lup.X * cu + sun.X * cs), (float)(right.Y * cr + lup.Y * cu + sun.Y * cs), (float)(right.Z * cr + lup.Z * cu + sun.Z * cs));
 
-        var version = terrain.PlanetShadowVersion * 7919 + foliage.PlanetShadowVersion;
+        var version = (terrain.PlanetShadowVersion * 7919 + foliage.PlanetShadowVersion) * 31 + pl.DugVersion; // (dug ground changes the ground's shape too)
         var key = Mix(Mix(Mix(Mix(Mix((long)pl.GetHashCode(), BitConverter.SingleToInt32Bits(centre.X)), BitConverter.SingleToInt32Bits(centre.Y)), BitConverter.SingleToInt32Bits(centre.Z)),
             BitConverter.SingleToInt32Bits(sun.X) ^ (long)BitConverter.SingleToInt32Bits(sun.Y) << 20 ^ (long)BitConverter.SingleToInt32Bits(sun.Z) << 40), _size) | 1;
         var stale = key != _key || version != _version && _frame - _drawnFrame >= StreamFrames;
@@ -162,6 +162,7 @@ public static unsafe class WorldShadows
             Native.glViewport(vp[0], vp[1], vp[2], vp[3]);
             (_key, _keySun, _version, _drawnFrame) = (key, sun, version, _frame);
             Drawn++;
+            gfx.Rebind(); // (the box renderer's program and arrays: its unbatched draws trust them)
         }
         Native.glActiveTexture(GL_TEXTURE0 + Unit);
         Native.glBindTexture(GL_TEXTURE_2D, _tex);
