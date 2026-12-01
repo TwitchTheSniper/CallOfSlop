@@ -203,12 +203,16 @@ public sealed partial class Ui
         {
             _wd.Size = 'S';
             _wd.Ready = false;
+            _wd.RingCm = 0; // (a size's own ring and loader: a sized one is set again for the new size)
+            _wd.Serves = 0;
             changed = true;
         }
         ImGui.SameLine();
         if (ImGui.RadioButton(m + "##wdm", _wd.Size == 'M') && _wd.Size != 'M')
         {
             _wd.Size = 'M';
+            _wd.RingCm = 0;
+            _wd.Serves = 0;
             changed = true;
         }
         if (ImGui.IsItemHovered())
@@ -238,7 +242,20 @@ public sealed partial class Ui
     {
         var changed = WdSize("S: 2 m, one gun", "M: 3 m, twin guns", "Ring, trunnion, gunhouse, trunk and autoloader all come in the turret's size; M carries a pair of guns side by side.");
         changed |= WdGun();
-        var most = WeaponDesign.MostSegments(_wd.Size);
+        // The ring's size (sized pieces, Sean's answer Q5): from the turret's own to four fifths of its plug, in 10 cm steps; off S, M and L
+        // the works' press makes it to order.
+        var (least, mostCm) = (WeaponDesign.RingLeastCm(_wd.Size), WeaponDesign.RingMostCm(_wd.Size));
+        var ring = Math.Clamp(_wd.RingAcross, least, mostCm) / WeaponDesign.RingStepCm;
+        ImGui.SetNextItemWidth(160 * _scale);
+        if (ImGui.SliderInt("Ring across##wdring"u8, ref ring, least / WeaponDesign.RingStepCm, mostCm / WeaponDesign.RingStepCm, "%d0 cm"u8) && ring * WeaponDesign.RingStepCm != _wd.RingAcross)
+        {
+            _wd.RingCm = ring * WeaponDesign.RingStepCm == least ? 0 : ring * WeaponDesign.RingStepCm;
+            _wd.Segments = Math.Min(_wd.Segments, Math.Max(1, _wd.MostSegmentsNow()));
+            changed = true;
+        }
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip($"The Turret Ring's diameter: {least / 100f:0.0#} m (the size's own) to {mostCm / 100f:0.0#} m. A wider ring holds more torque and turns slower; 1, 1.6 and 2.4 m are the catalogue rings S, M and L, any other is pressed to order.");
+        var most = _wd.MostSegmentsNow();
         var seg = Math.Clamp(_wd.Segments, 1, most);
         ImGui.SetNextItemWidth(160 * _scale);
         if (ImGui.SliderInt("Trunk segments##wdseg"u8, ref seg, 1, most) && seg != _wd.Segments)
@@ -251,6 +268,24 @@ public sealed partial class Ui
         changed |= ImGui.Checkbox("Autoloader##wdload"u8, ref _wd.Loader);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Reloads the guns from the ring's feed while the turret turns."u8);
+        if (_wd.Loader)
+        {
+            ImGui.SameLine();
+            var serves = _wd.LoaderServes;
+            ImGui.SetNextItemWidth(120 * _scale);
+            if (ImGui.SliderFloat("guns served##wdserves"u8, ref serves, WeaponDesign.LoaderLeast, WeaponDesign.LoaderMostFor(_wd.Size), "%.1f"u8))
+            {
+                serves = Math.Clamp(MathF.Round(serves * 2) / 2, WeaponDesign.LoaderLeast, WeaponDesign.LoaderMostFor(_wd.Size));
+                var own = _wd.Size == 'M' ? 2 : 1;
+                if (serves != _wd.LoaderServes)
+                {
+                    _wd.Serves = serves == own ? 0 : serves;
+                    changed = true;
+                }
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("How many guns the Autoloader keeps loaded, up to what fits inside the plug's hole: 1, 2 and 4 are the catalogue Autoloaders S, M and L, any other a loader pressed to its size. Short of the guns, each gun loads that share faster."u8);
+        }
         if (_wd.Size == 'M')
         {
             changed |= ImGui.Checkbox("Ready magazine##wdready"u8, ref _wd.Ready);

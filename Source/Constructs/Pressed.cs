@@ -36,8 +36,16 @@ public static class Pressed
     /// by length times diameter squared)? Then it presses any blank its die takes, not only its presets': a thruster scales its thrust, any
     /// other piece what it serves.
     /// </summary>
-    public static bool SizesWorks(PressPattern p) => p.Like.WorksKind == WorksKind.Train ||
+    public static bool SizesWorks(PressPattern p) => p.Like.WorksKind == WorksKind.Train || SizedTurret(p) ||
         Array.Exists(p.Scale, s => s.Field == (p.Like.Role == PartRole.Thruster ? "thrustForce" : "worksServes"));
+
+    /// <summary>
+    /// Is this a sized turret piece's pattern (weapon assemblies sheet 11, Sean's answer Q5, 2026-11-29: "sized pieces replace S, M and L
+    /// rings and loaders ... S, M and L stay as presets")? A works piece whose pattern is a like body with its presets as knots (likeBy
+    /// nearest): the Turret Ring, Turret Trunk and Autoloader. Any blank its die takes is the nearest catalogue size stretched to it, its
+    /// numbers by the pattern's curves through the presets (a ring's torque and speed by its diameter, a loader's guns by its volume).
+    /// </summary>
+    public static bool SizedTurret(PressPattern p) => p.Like.WorksKind != WorksKind.None && p.LikeBody && (p.LikeNearest || p.Knots.Length > 0);
 
     private static readonly Dictionary<string, ConstructPartDef?> Interned = new(StringComparer.Ordinal);
 
@@ -856,10 +864,14 @@ public static class Pressed
         }
         if (like.Role == PartRole.Suspension)
             d.Travel = like.Travel * Get(s, along);
-        if (SizesWorks(p)) // (an engine train's piece weighs as its catalogue size by length times diameter, Sean 2026-11-24, so a preset's neighbour weighs as it does)
+        if (SizedTurret(p)) // (a sized turret piece weighs as its nearest catalogue size times its own stretch, so at that size's shape it weighs what the catalogue part does; never more than its blank)
+            d.Mass = Math.Clamp(MathF.Min(like.Mass * s.X * s.Y * s.Z, CostMass(p, k)), 0.1f, ConstructParts.MaxPartMass);
+        else if (SizesWorks(p)) // (an engine train's piece weighs as its catalogue size by length times diameter, Sean 2026-11-24, so a preset's neighbour weighs as it does)
             d.Mass = Math.Clamp(MathF.Min(like.Mass * Measure(PressMeasure.Length, k) * Across(k) / MathF.Max(Measure(PressMeasure.Length, p.Preset) * Across(p.Preset), 1e-6f), CostMass(p, k)), 0.1f, ConstructParts.MaxPartMass); // (never more than its blank: production.md 2026-11-13)
         foreach (var sc in p.Scale)
             SetField(d, sc.Field, Scaled(sc, Field(like, sc.Field), p, k));
+        if (like.Role == PartRole.Joint && (d.MotorSpeed != like.MotorSpeed || d.MotorStrength != like.MotorStrength))
+            ConstructConfig.Rescaled(like, d); // (its Speed and Torque settings' ranges and defaults go with its scaled speed and strength: the joint reads them)
         ConstructWorks.TrainBellNeeds(d); // (a big train-fed bell needs a pump in its train)
         if (like.TrainBore > 0) // (an engine train piece's bore goes with its blank's across over its preset's, so a preset's neighbour has about its bore; every bored preset is 70 cm across: ConstructWorks.Bores)
         {

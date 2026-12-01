@@ -306,7 +306,29 @@ public static partial class WeaponCheck
             var ready = riders.Any(i => c.DefOf(i).Name == "Ammo Container");
             var readyOk = !ready || Enumerable.Range(0, c.GunCount).All(g => c.Guns[g].Ready);
             say(worst < 0.01f && held < 2 && rings && fed && (!hasLoader || loaders > 0) && readyOk && shots > 0,
-                $"turned to {deg} degrees (held to {held:0.0}): its works sit at their turned places (worst {worst * 1000:0} mm off), every gun on the ring {rings}, fed {fed}, loaders serve {loaders:0} gun(s){(ready ? $", ready magazine {readyOk}" : "")}, {shots} shot(s) in 2 s");
+                $"turned to {deg} degrees (held to {held:0.0}): its works sit at their turned places (worst {worst * 1000:0} mm off), every gun on the ring {rings}, fed {fed}, loaders serve {loaders:0.##} gun(s){(ready ? $", ready magazine {readyOk}" : "")}, {shots} shot(s) in 2 s");
         }
+        // Driven (sized pieces, 2026-12-01): a signal of 1 into the ring for a second turns it by its own motor at the speed its setting gives,
+        // which for a sized ring is its own rated speed (ConstructConfig.Rescaled), not its like part's.
+        var gate = -1; // (the stand's always-on NOT Gate, wired into the ring for the second)
+        for (var i = 0; i < c.PartCount && gate < 0; i++)
+            if (c.DefOf(i).Name == "NOT Gate")
+                gate = i;
+        if (gate < 0 || !world.AddWire(c, gate, ring))
+        {
+            say(false, "driven: no NOT Gate on the stand to wire into the ring");
+            return;
+        }
+        for (var t = 0; t < 2; t++)
+            world.Step(World.Query, World.TickDt); // (the wire reaches the joint's input)
+        var from = c.Joints[c.JointOf(ring)].Angle;
+        var rated = c.DefOf(ring).MotorSpeed;
+        for (var t = 0; t < World.TickRate; t++)
+            world.Step(World.Query, World.TickDt);
+        var turned = MathF.Abs(c.Joints[c.JointOf(ring)].Angle - from) * 180 / MathF.PI;
+        var want = rated * 180 / MathF.PI;
+        world.RemoveWires(c, ring);
+        ji = c.JointOf(ring);
+        say(turned > 0.8f * want && turned < 1.2f * want, $"driven by a signal of 1 for 1 s: it turned {turned:0} degrees by its motor, rated {want:0} deg/s and {c.Joints[ji].Strength:0} N m ({c.DefOf(ring).Name})");
     }
 }

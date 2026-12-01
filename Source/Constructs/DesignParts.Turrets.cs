@@ -60,7 +60,7 @@ public static partial class DesignParts
         (e.StoreAt, e.StoreScale) = (at, 1f);
         e.SocketPart = part;
         (e.Turret, e.TurretJson) = (a.P.Module, a.P.ModuleDesign);
-        e.SocketDepth = SocketDepthOf(a.P.Module, (int)k.Module);
+        e.SocketDepth = SocketDepthOf(a.P.Module, a.P.ModuleDesign, (int)k.Module);
         // Its rounds: a hidden ammo store beside the socket's room, just in under the skin, fed into the plate's Ammo A (SocketFeeds), as
         // --weapon-check's stand feeds its socket; moved into a Shell magazine that feeds this socket when the design has one (SocketMagazines).
         var x = a.X - y * Vector3.Dot(a.X, y);
@@ -201,15 +201,19 @@ public static partial class DesignParts
     }
 
     /// <summary>
-    /// The depth a module socket's Opening is set to: a shipped turret's own, else the shipped turret's of the socket's size. A player's
-    /// design is never built here: element making can run off the game thread (a station's blueprint parse), where a turret build would
-    /// share the game thread's static scratch, and a design's text is the client's. No v1 design reaches deeper than the shipped turret
-    /// of its size (WeaponDesign.MostSegments), and the fit on the host refuses one that would (FitTurrets).
+    /// The depth a module socket's Opening is set to: a shipped turret's own; a player's design, the shipped turret's of its size deepened by
+    /// how much further its works reach (a sized ring's foot, more segments, a taller loader: <see cref="WeaponDesign.TurretReach"/>, worked
+    /// out from its pieces' sizes), to the socket's depth steps and at most its deepest; else the shipped turret's of the socket's size. A
+    /// player's design is never built here: element making can run off the game thread (a station's blueprint parse), where a turret build
+    /// would share the game thread's static scratch, and the design is read without its refusal (which may press parts). The fit on the
+    /// host still refuses one that doesn't go (FitTurrets).
     /// </summary>
-    private static float SocketDepthOf(string name, int d)
+    private static float SocketDepthOf(string name, string json, int d)
     {
         if (name.Length > 0 && WeaponDesign.Shipped.FirstOrDefault(s => s.Design.Name == name && s.Design.D == d && s.Design.Mount == WeaponMount.Turret) is { } sh)
             return (float)sh.Depth;
+        if (json.Length > 0 && WeaponDesign.FromJson(json, out _, check: false) is { Mount: WeaponMount.Turret, Size: 'S' or 'M' } wd && wd.D == d)
+            return wd.TurretDepth();
         return (float)(WeaponDesign.Shipped.FirstOrDefault(s => s.Design.D == d && s.Design.Mount == WeaponMount.Turret)?.Depth ?? 1.25);
     }
 
@@ -322,7 +326,7 @@ public static partial class DesignParts
                 why = $"it is a {wd.D} m turret, for a {size} m socket";
                 return null;
             }
-            var depth = SocketDepthOf("", size);
+            var depth = SocketDepthOf("", json, size);
             try
             {
                 return ConstructBuild.ParseBlueprint(wd.Text(depth), $"{wd.Name}.json");

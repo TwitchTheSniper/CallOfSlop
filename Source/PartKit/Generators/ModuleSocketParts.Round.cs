@@ -161,6 +161,9 @@ public sealed partial class ModuleSocketParts
         return p;
     }
 
+    /// <summary>A Round Module Plug's hole, half its side (m): its solid frame is four bars round a square of this half (SolidRing), so a turret's works pass inside it.</summary>
+    public static double PlugHole(int d) => d * 0.5 - FrameW - 0.01;
+
     private static Part RoundPlug(int d)
     {
         var p = new Part($"Round Module Plug {RoundSize(d)}", Medium, "Module sockets",
@@ -169,9 +172,9 @@ public sealed partial class ModuleSocketParts
         var segs = Segs(d);
         double c = (d - 1) * 0.5, r = d * 0.5 - Inset;
         double y0 = Back + 0.012, y1 = Back + PlugT; // (its underside 12 mm over its socket: 15 mm over the plate's drawn face, clear of its bolts)
-        SolidRing(p, c, c, d * 0.5 - FrameW - 0.01, r, y0, y1);
+        SolidRing(p, c, c, PlugHole(d), r, y0, y1);
         // The body (its rim a ledge round the top) and the top where parts weld, each a ring round a middle left out on an Opening socket.
-        var hole = d * 0.5 - FrameW - 0.01;
+        var hole = PlugHole(d);
         p.Add(Ring(c, c, hole, r, y0, y1 - 0.02, PlugC, segs, detail: true));
         p.Add(Mid(Disc(c, c, hole, y0, y1 - 0.02, PlugC, segs, detail: true)));
         p.Add(Ring(c, c, hole, r - 0.06, y1 - 0.02, y1, PlugTopC, segs, detail: true));

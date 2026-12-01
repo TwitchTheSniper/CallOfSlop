@@ -124,8 +124,24 @@ public static class WeaponDesignCheck
         for (var i = 0; i < c.PartCount; i++)
         {
             var pd = c.DefOf(i);
-            if (seen.Add(pd.Id) && !(BakeKits.Has(pd) && BakeKits.OffAssembler(pd)) && PressTable.Current.PresetKeyOf(pd) == null) // (WorkOrders.CatalogueMaker's rule: an oven's kit, a press's preset, else an Assembler's)
+            if (!seen.Add(pd.Id))
+                continue;
+            if (Pressed.SpecOf(pd.Name) is { Preset: null } spec) // (a sized piece: a press makes it to order by its key, WorkOrders.CatalogueMaker)
+            {
+                var across = Pressed.Across(spec.Blank);
+                res.Warnings.Add($"the {spec.Pattern.Label} {across / 100f:0.0#} m across is pressed to order: a {Pressed.ClassWord(Pressed.PressClass(across))} Press with a {Pressed.ClassWord(Pressed.PressClass(across))} {spec.Die.Family} Die makes it");
+            }
+            else if (!(BakeKits.Has(pd) && BakeKits.OffAssembler(pd)) && PressTable.Current.PresetKeyOf(pd) == null) // (WorkOrders.CatalogueMaker's rule: an oven's kit, a press's preset, else an Assembler's)
                 res.Warnings.Add($"the {pd.Name} is an Assembler's part: no press or oven at a works makes it, so bring it to the station by hand");
+        }
+        // A turret's ring and loaders, sized or not: what they are rated (the press's curves through S, M and L for a sized one).
+        for (var i = 0; d.Mount == WeaponMount.Turret && i < c.PartCount; i++)
+        {
+            var pd = c.DefOf(i);
+            if (ConstructWorks.IsRing(pd))
+                res.Checks.Add((true, $"its ring is {(pd.BoundsMax.X - pd.BoundsMin.X):0.0#} m across: {pd.MotorStrength:0} N m, {pd.MotorSpeed * 180 / MathF.PI:0} deg/s"));
+            else if (pd.WorksKind == WorksKind.Loader)
+                res.Checks.Add((true, $"its Autoloader serves {pd.WorksServes:0.##} gun{(pd.WorksServes == 1 ? "" : "s")} of {d.GunCount}"));
         }
         if (d.Mount == WeaponMount.Turret && !d.Loader)
             res.Checks.Add((true, "no autoloader: the guns reload at their own pace"));
