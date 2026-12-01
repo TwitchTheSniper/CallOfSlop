@@ -8,7 +8,8 @@ namespace CallOfSlop;
 /// and a hull grapple added where it has none (on its first body's top and keel: a test ship, never written anywhere), built on the ground
 /// in a world of its own, then each system worked through the game's own code: the floods lit from the helm's switch (and put out), a tow
 /// eye coupled to the hitch, a loose beam caught by the clamp, the grapple's hook key toggled, and the guns fired on the helm's fire key
-/// (none before it), then each turret laid by the helm's look swung 35 degrees to either side and fired. A joined client's copy (the full
+/// (none before it), then each turret laid by the helm's look swung 35 degrees to either side and fired; with <c>--creative</c> the module
+/// sockets' turrets are fitted too, and fired 8 s from their sockets' stores (each second's store and magazines logged). A joined client's copy (the full
 /// body, its poses and turrets, the couplings and the shots, through the wire) agrees with the host's. Last the hangars on a test carrier
 /// (<see cref="Hangars"/>). Short: about 35 s of world steps.
 /// </summary>
@@ -23,6 +24,8 @@ public static partial class DesignCheck
         {
             if (top < 0 || d.Pieces.Any(p => p.Kind == kind))
                 return;
+            if (d.Pieces.Any(p => p.Hull == top && PieceWeapons.MountOf(p.Kind) is { Module: > 0 } && Math.Abs(p.Z - z) < 3))
+                z += 4; // (clear of a module socket's room: a turret is fitted through it)
             var p = new Piece { Id = d.Pieces.Select(x => x.Id).DefaultIfEmpty(0).Max() + 1, Kind = kind, Hull = top, Z = z, T = t, Side = 1, Pair = false };
             set?.Invoke(p);
             d.Pieces.Add(p);
@@ -40,7 +43,7 @@ public static partial class DesignCheck
             r.Fail($"--systems: the test ship isn't a design: {DesignParts.LastRefusal}");
             return;
         }
-        var world = new ConstructWorld();
+        var world = new ConstructWorld { CreativeRecycling = r.Has("--creative") }; // (--creative: its module sockets' turrets fitted, as Creative spawns it)
         var job = new ConstructBuild.GroundJob(world, DesignParts.BlueprintOf(hash, d.Name + " (systems)"));
         while (!job.Step(VehicleSpawner.SliceMs))
         {
@@ -262,6 +265,46 @@ public static partial class DesignCheck
                     laid += ok1 ? 1 : 0;
                     Say(ok1, $"turret {c.DefOf(g.Part).Name.Split(' ').Last()} (side {s:+0;-0}): laid {off:0.0} degrees off its aim, bore {V(fwd)}, bearing {br.Angle * 180 / MathF.PI:0} degrees, trunnion {el.Angle * 180 / MathF.PI:0} (err {el.AimErr * 180 / MathF.PI:0.0} aimed {el.Aimed} load {el.Load:0} of {el.Strength:0}, limits {el.Min * 180 / MathF.PI:0} to {el.Max * 180 / MathF.PI:0}, axis {V(el.Axis)}), {(fired.Contains(g.Part) ? "fired" : "never fired")}");
                 }
+            }
+            // 5c. The module sockets' turrets (DesignParts.Turrets.cs): fed from their sockets' hidden stores through plate and plug, they fire
+            // their magazines down and load again from the store, which goes down; a second each, firing 8 s, then 4 s at rest.
+            var stores = Enumerable.Range(0, c.PartCount).Where(i => DesignParts.IsDesign(c.DefOf(i)) && c.DefOf(i).AmmoStore).ToList();
+            var modGuns = turrets.Where(k => ConstructAmmo.FedFrom(world, c, k, out var src, out var sp) && src == c && stores.Contains(sp)).ToList();
+            if (stores.Count > 0 && world.Creative) // (outside Creative no turret is fitted on a socket: DesignParts.FitTurrets)
+            {
+                int StoreRounds() => stores.Sum(i => ConstructAmmo.RoundsIn(world, c, i));
+                string Mags() => string.Join(", ", modGuns.Select(k => $"{c.Parts[c.Guns[k].Part].Rounds}{(c.Parts[c.Guns[k].Part].Reload > 0 ? "r" : "")}"));
+                Console.WriteLine($"[design]   module sockets: {stores.Count} hidden stores, {modGuns.Count} of {turrets.Count} turret guns fed from them (director {string.Join(", ", modGuns.Select(k => c.Guns[k].Director))}, feed route {string.Join(", ", modGuns.Select(k => c.Guns[k].FeedRoute))})");
+                var look = Vector3.Normalize(bow * MathF.Cos(35 * MathF.PI / 180) + side * MathF.Sin(35 * MathF.PI / 180));
+                (c.Parts[helm].AimYaw, c.Parts[helm].AimPitch) = (MathF.Atan2(look.X, -look.Z), MathF.Asin(Math.Clamp(look.Y, -1, 1)));
+                held = CPart.Occupied;
+                Tick(150);
+                var start = StoreRounds();
+                var (low, reloads, modShots) = (int.MaxValue, 0, 0);
+                var was = modGuns.Select(k => c.Parts[c.Guns[k].Part].Rounds).ToArray();
+                for (var sec = 0; sec < 12; sec++)
+                {
+                    held = sec < 8 ? CPart.Occupied | ConstructParts.KeyFire : CPart.Occupied;
+                    for (var k = 0; k < World.TickRate; k++)
+                    {
+                        Tick(1);
+                        for (var f = 0; f < world.FireCount; f++)
+                            if (world.Fires[f].Kind is CFireKind.Shot or CFireKind.ShellOut && world.Fires[f].Body == c.Id && modGuns.Any(g => c.Guns[g].Part == world.Fires[f].Part))
+                                modShots++;
+                        for (var g = 0; g < modGuns.Count; g++)
+                        {
+                            var now = c.Parts[c.Guns[modGuns[g]].Part].Rounds;
+                            if (now > was[g])
+                                reloads++;
+                            low = Math.Min(low, now);
+                            was[g] = now;
+                        }
+                    }
+                    Console.WriteLine($"[design]   module turrets at {sec + 1,2} s ({(sec < 8 ? "firing" : "at rest")}): store {StoreRounds()} rounds, magazines {Mags()}, {modShots} shots so far");
+                }
+                held = CPart.Occupied;
+                var end = StoreRounds();
+                Say(modGuns.Count > 0 && modShots > 0 && reloads > 0 && end < start, $"the module turrets fire from their sockets' stores: {modShots} shots, magazines down to {low} and loaded again {reloads} times, the stores {start} -> {end} rounds");
             }
             (c.Parts[helm].AimYaw, c.Parts[helm].AimPitch) = (0, 0);
         }

@@ -1345,6 +1345,27 @@ public static class ConstructConveyor
         return true;
     }
 
+    /// <summary>
+    /// The part a piece landing on rack <paramref name="rack"/> counts as delivered to: the press its order is for when a chute runs from
+    /// the rack into it (a kit part or a blank falls in from there when the press wants it, ConstructPress.Chute), else the rack. A piece
+    /// made for a press whose maker's run ends in the rack above it never counted, so its link asked the maker again each time an order
+    /// ended: Works II's Board press made 185 Circuit Boards for the turret press in 20 minutes while the stations' Bearings and Wiring
+    /// Looms waited behind them (2026-12-01).
+    /// </summary>
+    private static int ChutedTo(Construct c, int rack, int dest)
+    {
+        if (dest == 0 || dest == c.Parts[rack].Store || ConstructLogistics.PartOfStore(c, (ushort)dest) is not (>= 0 and var dp))
+            return rack;
+        for (var k = 0; k < c.RouteCount; k++)
+        {
+            ref readonly var rt = ref c.Routes[k];
+            if (rt.Type == RouteType.Chute && rt.To < c.PartCount && rt.Source < c.PartCount && ConstructPads.Owner(c, rt.Source) == rack
+                && (rt.To == dp || MachineBlocks.Owner(c, rt.To) == dp))
+                return dp;
+        }
+        return rack;
+    }
+
     /// <summary>The lead piece into what the link ends at (a Piece Rack, or a Press's bay): true when it went in.</summary>
     private static bool Deliver(ConstructWorld world, IWorldQuery query, Construct c, int route, in CRider r, ConstructPartDef d, bool queued = false)
     {
@@ -1363,7 +1384,7 @@ public static class ConstructConveyor
             if (td.IsCraftTerminal)
                 ConstructCrafting.Arrived(world, c, to, d); // (it counts for the oldest open order of its kind)
             else if (world.StockTargetN > 0 || r.Tag != 0)
-                ConstructLogisticsPlan.Arrived(world, c, to, r.Tag, d); // (a stock target's refill: it counts for its link)
+                ConstructLogisticsPlan.Arrived(world, c, ChutedTo(c, to, r.Dest), r.Tag, d); // (a stock target's refill: it counts for its link)
             if (td.IsLayDownPad)
                 ConstructLifters.PadArrived(world, c, to, ((LogiFlags)r.Flags & LogiFlags.Storage) == 0 ? r.Tag : (ushort)0, d); // (a station's large part on its pick pad: lifters phase 5)
             return true;
