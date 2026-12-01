@@ -1949,7 +1949,6 @@ public static partial class ConstructParts
             Range(d.ExtRunOut, 1, 64, file, "runOut");
         }
         d.IsRequisition = Opt(root, "requisition") is { ValueKind: JsonValueKind.True };
-        BulkBelts.ParseDef(d, Opt(root, "bulkBelt"), file); // (a bulk belt piece: BulkBelts.cs)
         d.IsContainer = Opt(root, "container") is { ValueKind: JsonValueKind.True };
         if (d.IsContainer && d.Role != PartRole.Storage)
             throw new ConstructPartException($"{file}: a \"container\" is a storage part");
@@ -2243,6 +2242,7 @@ public static partial class ConstructParts
         SmartRotation.ParseFaces(d, Opt(root, "faces"), Opt(root, "faceAxis"), file);
         ParseLight(d, root, file);
         CockpitStations.Give(d); // (a seat's Station setting: CockpitStations.cs)
+        BulkBelts.ParseDef(d, Opt(root, "bulkBelt"), file); // (a bulk belt piece, after its storage and ports: BulkBelts.cs)
         ConstructConfig.Parse(d, root, file); // (last: it folds in the role's own choice and checks the keys fit the part)
         return d;
     }

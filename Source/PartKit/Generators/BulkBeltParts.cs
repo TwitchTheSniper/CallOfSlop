@@ -5,7 +5,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// <summary>
 /// The bulk belt's pieces (ore extraction kit, brief D, 2026-12-01; docs/sandbox/constructs/power-and-links.md "Bulk belts"):
 /// Constructs/Parts/BulkBelt. Each is a loose part a player welds anywhere, and each is pressed at any size from an extrusion
-/// (PressParts.Belt.cs): the Belt Idler Set on the Shaft die, the Belt Pulley and the Belt Drive on the Drive die, the Surge Hopper on the
+/// (PressParts.Belt.cs): the Belt Idler Set on the Shaft die, the Belt Pulley and the Bulk Belt Drive on the Drive die, the Surge Hopper on the
 /// Tank die and the Belt Sorter on the Housing die. The belt itself is a routed link (RouteType.Belt) that draws its own idlers, pulleys and
 /// rubber along its run; these are the same pieces to build a belt's trestles, a hopper's stand or a vehicle's boom with.
 /// <para>
@@ -45,7 +45,7 @@ public sealed class BulkBeltParts : IPartGenerator
     private static Part Idler()
     {
         var c = Small;
-        var p = new Part("Belt Idler Set", c, Section, "Three rolls on a channel base, the outer two raised to trough a bulk belt. Pressed at any width on the Shaft die: a belt rides on a set every metre or two.", color: Body);
+        var p = new Part("Belt Idler Set", c, Section, "Three rolls on a channel base, the outer two raised to trough a bulk belt. Pressed at any width on the Shaft die: a belt rides on a set every metre or two.", color: Body, group: "Storage and Logistics");
         double x0 = c.Lo(), x1 = c.Hi(4), y0 = c.Lo(), y1 = c.Hi(2), z0 = c.Lo(), z1 = c.Hi(2);
         double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
         // The channel base (solid) and its two feet plates.
@@ -70,6 +70,7 @@ public sealed class BulkBeltParts : IPartGenerator
         foreach (var sx in new[] { x0 + 0.032, x1 - 0.058 })
             p.Add(L([sx, rollY + 0.03, cz + 0.05], [sx + 0.026, rollY + 0.056, cz + 0.07], MachineLook.Accent));
         p.Add(L([x0 + 0.13, y0 + 0.02, cz + 0.09], [x1 - 0.13, y0 + 0.06, cz + 0.104], MachineLook.Accent, "hazard paint"));
+        p.Add(Box([x0, y0, z0], [x1, y1, z1], hidden: true)); // (its collision: the whole block, so a socket on any face has a solid behind it)
         BlockSockets(p, 4, 2, 2, "xyz", skip: ["+y"]);
         p.Stats(38, 260, 4, 2.0);
         p.Set(("bulkBelt", Kind("idler")), ("collider", "boxes"));
@@ -81,7 +82,7 @@ public sealed class BulkBeltParts : IPartGenerator
     private static Part Pulley()
     {
         var c = Small;
-        var p = new Part("Belt Pulley", c, Section, "A lagged drum on its shaft between two pillow blocks: a bulk belt's head or tail. Pressed at any width on the Drive die.", color: Body);
+        var p = new Part("Belt Pulley", c, Section, "A lagged drum on its shaft between two pillow blocks: a bulk belt's head or tail. Pressed at any width on the Drive die.", color: Body, group: "Storage and Logistics");
         double x0 = c.Lo(), x1 = c.Hi(5), y0 = c.Lo(), y1 = c.Hi(3), z0 = c.Lo(), z1 = c.Hi(3);
         double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 + 0.04, cz = (z0 + z1) / 2;
         // The base frame (solid): two sole plates joined by a channel.
@@ -111,6 +112,7 @@ public sealed class BulkBeltParts : IPartGenerator
         }
         // A scraper blade under the drum on the return side, yellow.
         p.Add(L([x0 + 0.2, cy - R - 0.08, cz + 0.12], [x1 - 0.2, cy - R - 0.05, cz + 0.2], MachineLook.Accent, "hazard paint"));
+        p.Add(Box([x0, y0, z0], [x1, y1, z1], hidden: true)); // (its collision: the whole block, so a socket on any face has a solid behind it)
         BlockSockets(p, 5, 3, 3, "xyz", limit: new() { ["+y"] = (2, 2), ["-y"] = (3, 3) }, skip: ["+y"]);
         p.Stats(180, 700, 8, 3.0);
         p.Set(("bulkBelt", Kind("pulley")), ("collider", "boxes"));
@@ -122,7 +124,7 @@ public sealed class BulkBeltParts : IPartGenerator
     private static Part Drive()
     {
         var c = Small;
-        var p = new Part("Belt Drive", c, Section, "An electric motor and a right-angle gearbox on one base: what turns a bulk belt's head pulley. Pressed at any size on the Drive die.", color: Body);
+        var p = new Part("Bulk Belt Drive", c, Section, "An electric motor and a right-angle gearbox on one base: what turns a bulk belt's head pulley. Pressed at any size on the Drive die.", color: Body, group: "Storage and Logistics");
         double x0 = c.Lo(), x1 = c.Hi(4), y0 = c.Lo(), y1 = c.Hi(2), z0 = c.Lo(), z1 = c.Hi(3);
         double cz = (z0 + z1) / 2;
         p.Add(Box([x0, y0, z0], [x1, y0 + 0.08, z1])); // (the base plate)
@@ -147,6 +149,7 @@ public sealed class BulkBeltParts : IPartGenerator
         // A plate with the rating and an orange arrow for the way it turns.
         p.Add(L([x0 + 0.65, y0 + 0.16, cz + 0.2], [x0 + 0.71, y0 + 0.26, cz + 0.214], MachineLook.In));
         p.Add(L([x1 - 0.12, y0 + 0.16, cz + 0.2], [x1 - 0.06, y0 + 0.26, cz + 0.214], MachineLook.Out));
+        p.Add(Box([x0, y0, z0], [x1, y1, z1], hidden: true)); // (its collision: the whole block, so a socket on any face has a solid behind it)
         BlockSockets(p, 4, 2, 3, "xyz", skip: ["+y"]);
         p.Stats(160, 600, 6, 3.0);
         p.Set(("bulkBelt", Kind("drive")), ("collider", "boxes"));
@@ -158,7 +161,7 @@ public sealed class BulkBeltParts : IPartGenerator
     private static Part Hopper()
     {
         var c = Small;
-        var p = new Part("Surge Hopper", c, Section, "A bulk bin on legs: a chute or belt fills it at the top, and its feeder meters it out at the foot as a steady stream. Evens a shovel's bites into a belt. Pressed at any size on the Tank die.", role: "storage", color: Body);
+        var p = new Part("Surge Hopper", c, Section, "A bulk bin on legs: a chute or belt fills it at the top, and its feeder meters it out at the foot as a steady stream. Evens a shovel's bites into a belt. Pressed at any size on the Tank die.", role: "storage", color: Body, group: "Storage and Logistics");
         double x0 = c.Lo(), x1 = c.Hi(8), y0 = c.Lo(), y1 = c.Hi(10), z0 = c.Lo(), z1 = c.Hi(8);
         double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
         var waist = y0 + 1.1; // (where the sloped bottom meets the straight sides)
@@ -215,7 +218,8 @@ public sealed class BulkBeltParts : IPartGenerator
         p.Add(L([cx + 0.34, throatY - 0.3, cz + 0.2], [cx + 0.62, throatY - 0.05, cz + 0.5], Body, paintable: true));
         p.Add(MachineLook.Work(L([cx + 0.42, throatY - 0.05, cz + 0.3], [cx + 0.52, throatY - 0.01, cz + 0.4], Lamp), "glow"));
         // The ports: Chute in on the top's middle (under the grid), Chute out at the trough's lip.
-        var outAt = new[] { cx, throatY - 0.2, z1 - 0.15 };
+        var outAt = new[] { cx, throatY - 0.2, z1 };
+        p.Add(Box([x0, y0, z0], [x1, y1, z1], hidden: true)); // (its collision: the whole block, so a socket on any face has a solid behind it)
         BlockSockets(p, 8, 10, 8, "xz", limit: new() { ["+x"] = (2, 2), ["-x"] = (2, 2), ["+z"] = (2, 1), ["-z"] = (2, 2) });
         p.Sock("-y", [cx, y0, cz], "-y");
         p.Stats(620, 2400, 10, 4.0);
@@ -231,7 +235,7 @@ public sealed class BulkBeltParts : IPartGenerator
     private static Part Sorter(List<object?> materials)
     {
         var c = Small;
-        var p = new Part("Belt Sorter", c, Section, "A belt junction that parts runs by material: what its setting names leaves by Match out, everything else by Rest out. Chain two for three ways. Pressed at any size on the Housing die.", role: "storage", color: Body);
+        var p = new Part("Belt Sorter", c, Section, "A belt junction that parts runs by material: what its setting names leaves by Match out, everything else by Rest out. Chain two for three ways. Pressed at any size on the Housing die.", role: "storage", color: Body, group: "Storage and Logistics");
         double x0 = c.Lo(), x1 = c.Hi(6), y0 = c.Lo(), y1 = c.Hi(5), z0 = c.Lo(), z1 = c.Hi(6);
         double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
         // The box (solid) on its plinth, open at the top under a hood.
@@ -262,10 +266,11 @@ public sealed class BulkBeltParts : IPartGenerator
         var portY = y0 + 0.6;
         MachineLook.Port(p, [cx, portY, z1 - 0.05], 2, 1, 0.22, 0.1, false);
         MachineLook.Port(p, [x1 - 0.05, portY, cz], 0, 1, 0.22, 0.1, false);
+        p.Add(Box([x0, y0, z0], [x1, y1, z1], hidden: true)); // (its collision: the whole block, so a socket on any face has a solid behind it)
         BlockSockets(p, 6, 5, 6, "xz", limit: new() { ["+x"] = (2, 1), ["+z"] = (2, 1) });
         p.Sock("-y", [cx, y0, cz], "-y");
         p.Stats(240, 900, 6, 3.0);
-        p.Set(("ports", Py.L(Port("Chute in", "in", [cx, y1 - 0.26, cz], "+y"), Port("Match out", "out", [cx, portY, z1 - 0.05], "+z"), Port("Rest out", "out", [x1 - 0.05, portY, cz], "+x"))),
+        p.Set(("ports", Py.L(Port("Chute in", "in", [cx, y1, cz], "+y"), Port("Match out", "out", [cx, portY, z1], "+z"), Port("Rest out", "out", [x1, portY, cz], "+x"))),
             ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 400), ("chuteLoad", 40),
                 ("min", Vec(x0 + 0.1, y0 + 0.2, z0 + 0.1)), ("max", Vec(x1 - 0.1, y1 - 0.32, z1 - 0.1)))))),
             ("bulkBelt", Kind("sorter", ("materials", materials))), ("collider", "boxes"));
