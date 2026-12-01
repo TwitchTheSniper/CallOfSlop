@@ -315,6 +315,15 @@ is in `DesignParts.cs` (the bill of materials):
   (a 1 m cube in its drum, 4,000 rounds). `--design-check FILE --creative --systems` fires them and logs the stores and
   magazines second by second. Not yet: the Planner Console ordering turrets, a shipyard's price for them, and the skin cut under
   the plate. The web page shows the name only; the pick is the game's.
+- **Mining buckets** (ore extraction kit, Sean 2026-12-01: every extraction piece is a loose part and a designer piece;
+  `DesignMining.cs`, `DesignParts.Buckets.cs`): the Mining group's Digging, Grading, Trenching and Rock buckets, Dragline bucket,
+  Dipper, Clamshell half, Wheel bucket and Ladder bucket each stand on a 0.9 m mounting pad on the skin, edge towards the piece's +Z,
+  mouth out of the skin. The piece's size is the bucket's edge width, 2 m at size 1 (0.5 to 8 m). The designer draws the bucket as a
+  guide to its size (a door leaf, so the game leaves it out of the pad's element); in the game the pad is the element and the bucket
+  is the Bucket die's own pressed part at that width (`DesignParts.BucketKey`: the nearest knot's plate grown alike), added on the
+  pad and welded by its "under" socket once the body is built, with the part's looks, store and scoop, so it digs, holds, pours (the
+  Dipper's door on its Trip wire) and comes off as a loose bucket does. Creative only, as a turret is; in Survival the pad stays bare
+  (logged). `--design-check FILE --creative` logs "fitted N bucket(s)". Not yet: an arm or boom to swing one (pieces E to H).
 - **Light bars** (`DesignLightBars.cs`, Karl 2026-11-27): a glowing strip in a dark channel, with its length, colour and
   brightness. A Light bar goes on the skin (along the hull it follows the skin's curve, turned it runs straight across). Its
   Cladding setting says how it meets the plates: Cut (the default: the plates are cut along its whole line, run by run, and it

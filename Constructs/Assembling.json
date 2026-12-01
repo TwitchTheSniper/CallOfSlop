@@ -2133,6 +2133,11 @@
     {"output": "Cabinet Shell Bay", "materials": {"steel": 20, "copper": 6}, "parts": {"Circuit Board": 1, "Wiring Loom": 1}, "seconds": 40.0, "techTier": 2},
     {"output": "Cabinet Trim Panel", "materials": {"steel": 3}, "seconds": 6.0},
     {"output": "Weapon Designer Console", "materials": {"steel": 8, "copper": 13}, "parts": {"Circuit Board": 1}, "seconds": 3.2, "techTier": 3},
-    {"output": "Works Generator", "materials": {"steel": 2000, "copper": 120}, "parts": {"Copper Coil": 20, "Circuit Board": 2}, "seconds": 600, "techTier": 2}
+    {"output": "Works Generator", "materials": {"steel": 2000, "copper": 120}, "parts": {"Copper Coil": 20, "Circuit Board": 2}, "seconds": 600, "techTier": 2},
+    {"output": "Dragline Bucket", "materials": {"steel": 115, "rubber": 23}, "seconds": 19.3},
+    {"output": "Dipper", "materials": {"steel": 109, "rubber": 22}, "seconds": 18.3},
+    {"output": "Clamshell Half", "materials": {"steel": 51, "rubber": 10}, "seconds": 9.7},
+    {"output": "Wheel Bucket", "materials": {"steel": 20, "rubber": 4}, "seconds": 5.0},
+    {"output": "Ladder Bucket", "materials": {"steel": 19, "rubber": 4}, "seconds": 4.8}
   ]
 }

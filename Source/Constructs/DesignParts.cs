@@ -333,6 +333,7 @@ public static partial class DesignParts
             RegisterStorage(k);
             RegisterPower(k);
             RegisterCabinets(k); // DesignParts.Cabinets.cs
+            RegisterBuckets(k); // DesignParts.Buckets.cs
             RegisterCatalogue(k); // DesignParts.Catalogue.cs
             return k;
         }
@@ -1035,6 +1036,8 @@ public static partial class DesignParts
         if (StoreChutes(world, c, made, partOf) + SocketFeeds(world, c, made, partOf) > 0 || wires)
             c.Rebuild();
         FillSocketStores(world, c, made, partOf); // (full, as a spawned ship's ammo boxes are: DesignParts.Turrets.cs)
+        if (FitBuckets(world, c, made, partOf) > 0) // (each mining pad's pressed bucket, before a turret's merge rebuilds the body: DesignParts.Buckets.cs)
+            c.Rebuild();
         // (each module socket's turret built and fitted, one a step: DesignParts.Turrets.cs)
         foreach (var n in FitTurrets(world, c, made, partOf))
             yield return n;

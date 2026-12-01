@@ -959,7 +959,7 @@ public sealed class Assembling : IPartGenerator
     private static readonly string[] AfterCloche = ["Crane Rail Small 1 m", "Small Crane Bridge", "Works Floor Slab 8 m", .. FactoryShellParts.MillShedNames, .. FactoryShellParts.MillDressingNames, .. CockpitParts.Names, .. FactoryShellParts.PlinthNames, "Press Bed Block", .. LifterParts.BigArmNames,
         "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console", "Service Shell", "Micro Shell Pod", "Micro Flush Shell Pod", "Planner Console",
         "Spider Shell", "Shell Spider Leg Bank", "Shell Stinger Limb", "Shell Cutter Laser", "Shell Punch Ram", "Shell Spider Battery", "Shell Spider RC Engine", "Spider Shell Pod", "Spider Flush Shell Pod", .. CabinetParts.Names,
-        "Weapon Designer Console", "Works Generator"];
+        "Weapon Designer Console", "Works Generator", .. ScoopParts.RigNames];
 
     /// <summary>An after row's place: AfterFolded's in their order, then the Cloche's (stable: in their Tail order), then AfterCloche's in theirs.</summary>
     private static int AfterKey(string output) => Array.IndexOf(AfterFolded, output) is var i and >= 0 ? i

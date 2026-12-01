@@ -164,7 +164,7 @@ public sealed partial class Ui
     private ImInputString? _palFind;
 
     /// <summary>The outside groups in the gallery's order (any other group the catalogue names goes after them).</summary>
-    private static readonly string[] OutsideGroups = ["Windows", "Sockets", "Boarding", "Docking", "Hangar", "Drives", "Weapons", "Armour", "Systems", "Lights"];
+    private static readonly string[] OutsideGroups = ["Windows", "Sockets", "Boarding", "Docking", "Hangar", "Drives", "Weapons", "Armour", "Systems", "Mining", "Lights"];
 
     private static string GroupTitle(string g) => g == "Sockets" ? "Windows, docks and hatches" : g;
 

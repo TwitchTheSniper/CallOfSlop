@@ -69,6 +69,10 @@ public static partial class DesignParts
                     ConsoleButtons(new PieceAt(p, e, at, sets[k].W, els), m); // (its buttons, each its own: DesignParts.Armour.cs)
                 else if (armour is not null)
                     ArmourLeaf(new PieceAt(p, e, at, sets[k].W, els), m, plateCells!, flips[k]); // (its plate on its rams: DesignParts.Armour.cs)
+                else if (DesignMining.Is(p.Kind))
+                {
+                    // (its leaf is the bucket's drawing: the pressed bucket itself is fitted on the pad once the body is built, DesignParts.Buckets.cs)
+                }
                 else
                     PieceDoors(new PieceAt(p, e, at, sets[k].W, els), m); // (its door leaves, each a door of its own)
                 if (p.Kind == "Boarding hatch" && k == 0)
