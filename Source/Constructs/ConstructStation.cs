@@ -1949,6 +1949,67 @@ public static partial class ConstructStation
         static float Foot(System.Numerics.Vector3 v) => v.X * v.Z;
     }
 
+    /// <summary>
+    /// Server: a piece of kind <paramref name="d"/> its station wants can't go onto pick pad <paramref name="pad"/> for want of room: one
+    /// spare on the pad (more of its kind on the station's pick pads than the kit it builds and the next kit still take), else, for a piece
+    /// a step can take now, one no step can take yet, is set down off the pad beside it, with a log line, so the wanted piece goes on at its
+    /// next try (the station orders the early one again when a step wants it). Works II's east kit station's north pad held copper
+    /// bars and a sheet left over from earlier kits, and the Upper Deck Aft's 9.5 x 14.5 m plate, which takes the whole pad, waited on the
+    /// line's Laser Cutter for good with the line behind it while the main station waited for the deck; with that kit's own small pieces
+    /// on the pad first, the plate, its first step, could never go on either (2026-12-01). True when one went.
+    /// </summary>
+    public static bool SetSpareAside(ConstructWorld world, Construct c, int pad, ConstructPartDef d)
+    {
+        pad = ConstructPads.Owner(c, pad);
+        if (pad >= c.PartCount || !c.DefOf(pad).IsLayDownPad || world.StoreOf(c, pad) is not { KindN: > 0 } st || st.KindDef == null)
+            return false;
+        var hold = ConstructPads.RackDef(c, pad);
+        if (!ConstructRackPack.Fit(hold, d, out _, out _, out _))
+            return false; // (it could never lie there: nothing to make room for)
+        Note(c);
+        for (var k = 0; k < c.StationPadN; k++)
+        {
+            int t = c.StationPadPairs[2 * k];
+            if (c.StationPadPairs[2 * k + 1] != pad || t >= c.PartCount || !c.DefOf(t).StationNoHold || c.Parts[t].Station is not { State: StationState.Building } j)
+                continue;
+            for (var i = 2 * st.KindN - 1; i >= 0; i--)
+            {
+                var def = st.KindDef[i % st.KindN];
+                if (def == d.Id || ConstructParts.Get(def) is not { } kd)
+                    continue;
+                if (i >= st.KindN)
+                {
+                    var need = 0; // (first pass: a spare, more than the kit and the next kit take)
+                    if (KindOf(j, def) is var kk and >= 0 && kk < j.KindFit.Length)
+                        need += Math.Max(0, j.KindNeed[kk] - j.KindFit[kk]);
+                    for (var n = 0; n < j.NextN; n++)
+                        if (j.NextDef[n] == def)
+                            need += j.NextNeed[n];
+                    if (OnOwnPads(world, c, t, def) <= need)
+                        continue;
+                }
+                else if (Early(world, c, t, d) || !Early(world, c, t, kd))
+                    continue; // (second pass, for a piece a step can take now: one no step can take yet, ordered again when one can)
+                ConstructRackPack.Hold(hold, out var lo, out var hi);
+                var size = kd.BoundsMax - kd.BoundsMin;
+                var local = new Vector3(hi.X + 0.5f + size.X * 0.5f, lo.Y + size.Y * 0.5f + 0.05f, (lo.Z + hi.Z) * 0.5f); // (beside the pad's hold, on its +x side)
+                c.WorldFrame(c.Parts[pad].Seg, out var q, out var tr);
+                var pr = Rot24.Quat(c.Parts[pad].Rot);
+                var at = tr + Vector3.Transform(c.Parts[pad].Pos + Vector3.Transform(local, pr), q); // (its middle, in the world)
+                if (world.TakePart(c, pad, def) is null)
+                    return false;
+                if (ConstructEdits.DropLoose(world, kd, at, q * pr) is null)
+                {
+                    world.RackPut(c, pad, kd);
+                    return false;
+                }
+                Console.WriteLine($"[station] body {c.Id} part {t}: {(i >= st.KindN ? "a spare" : "an early")} {kd.Name} was set down beside its pick pad (part {pad}) to make room for a {d.Name}");
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>Is a piece of kind <paramref name="d"/> early for rover station <paramref name="t"/>'s pick pads (<see cref="PadEarly"/>)?</summary>
     public static bool Early(ConstructWorld world, Construct c, int t, ConstructPartDef d)
     {

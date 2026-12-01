@@ -1415,8 +1415,14 @@ public static class ConstructConveyor
                         Console.WriteLine($"[former] a spare {d.Name} on the {td.Name} {to}'s bed, early for its pick pad, was set down off its run: pieces wait behind it");
                         return true;
                     }
-                    if (ConstructStation.PadEarly(world, c, pad, d) || !world.RackPut(c, pad, d, ordered))
-                        return false; // (it waits on the bed while the pad can't take it, or no step of a rover station's can fit it yet)
+                    if (ConstructStation.PadEarly(world, c, pad, d))
+                        return false; // (no step of a rover station's can fit it yet: it waits on the bed)
+                    if (!world.RackPut(c, pad, d, ordered))
+                    {
+                        if (ordered)
+                            ConstructStation.SetSpareAside(world, c, pad, d); // (a spare on the pad makes room: it goes on at its next try)
+                        return false; // (it waits on the bed while the pad can't take it)
+                    }
                     ConstructLogisticsPlan.Arrived(world, c, ConstructPads.Owner(c, pad), r.Tag, d);
                     ConstructLifters.PadArrived(world, c, pad, ordered ? r.Tag : (ushort)0, d);
                     return true;
