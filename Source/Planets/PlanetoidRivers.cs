@@ -64,7 +64,7 @@ public sealed partial class Planetoid
                 var c = Math.Sin(lat0) * Math.Sin(lat) + Math.Cos(lat0) * Math.Cos(lat) * Math.Cos(lon - lon0);
                 far = Math.Max(far, Math.Acos(Math.Clamp(c, -1, 1)) * Radius);
             }
-            far += f.Num("wander", f.Num("width", 10) * 1.5 + 8) * 1.6 + 50 + f.Num("length", 0);
+            far += f.Num("wander", f.Num("width", 10) * 1.5 + 8) * 1.6 + 50 + f.Num("length", 0) + f.Num("bends", 0) * 1.5;
         }
         else
             far = f.Num("length", 20000);
@@ -123,6 +123,8 @@ public sealed partial class Planetoid
         }
         course = Resample(course, RiverStep);
         course = Smooth(course, 4);
+        if (f.Num("bends", 0) > 0) // (wide loops on the flat, before the small wander)
+            course = Resample(Bends(list, k, course, f.Num("bends", 0), Math.Max(f.Num("bendLength", f.Num("bends", 0) * 5), 60), Math.Clamp(f.Num("zigzag", 0), 0, 1), seed), RiverStep);
         course = Meander(course, f.Num("wander", width * 1.5 + 8), Math.Max(f.Num("meander", width * 14 + 120), 30), seed);
         course = Resample(course, RiverStep);
         if (course.Count < 2)
@@ -454,6 +456,75 @@ public sealed partial class Planetoid
             var ends = Math.Min(Math.Min(s, total - s) / Math.Max(wavelength * 0.5, 1), 1);
             var off = amount * TerrainGen.Smoothstep(ends) * Fbm3(s / wavelength, 0.31, 0.77, 1, 2, 0.4, 2.1, seed + 77) * 1.6 / Radius;
             o.Add(Unit(x + sx / sl * off, y + sy / sl * off, z + sz / sl * off));
+        }
+        return o;
+    }
+
+    /// <summary>
+    /// Swings a course into wide loops (Sean, 2026-12-01: "a meandering, zigzaggy path"): bends <paramref name="amount"/> m
+    /// either way about <paramref name="wavelength"/> m apart, their spacing and size wandering, leaning downstream (a
+    /// second harmonic along the course, so loops overhang a little), sharpened towards a zigzag by <paramref name="zigzag"/>
+    /// (0 round bends, 1 straight reaches between sharp turns). A river loops where its ground is flat and runs nearly
+    /// straight down steep ground (the slope along the course, averaged over a few hundred metres, sets each bend's size),
+    /// so it doesn't cut trenches through hills. Fades in and out at its ends.
+    /// </summary>
+    private List<(double X, double Y, double Z)> Bends(Placed[] list, int k, List<(double X, double Y, double Z)> pts, double amount, double wavelength, double zigzag, int seed)
+    {
+        var n = pts.Count;
+        if (n < 5)
+            return pts;
+        var s = new double[n];
+        var g = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            if (i > 0)
+                s[i] = s[i - 1] + Math.Acos(Math.Clamp(pts[i - 1].X * pts[i].X + pts[i - 1].Y * pts[i].Y + pts[i - 1].Z * pts[i].Z, -1, 1)) * Radius;
+            g[i] = HeightOver(list, k, pts[i]);
+        }
+        var total = s[^1];
+        // How flat the ground is along the course: 1 under a 1 in 50 fall, nothing past 1 in 6, averaged out to either side.
+        var flat = new double[n];
+        const int Span = 5;
+        for (var i = 0; i < n; i++)
+        {
+            int a = Math.Max(i - Span, 0), b = Math.Min(i + Span, n - 1);
+            var slope = b > a ? Math.Abs(g[b] - g[a]) / Math.Max(s[b] - s[a], 1) : 0;
+            flat[i] = 1 - TerrainGen.Smoothstep((slope - 0.02) / 0.14);
+        }
+        var soft = new double[n];
+        const int Avg = 12;
+        for (var i = 0; i < n; i++)
+        {
+            double sum = 0;
+            int a = Math.Max(i - Avg, 0), b = Math.Min(i + Avg, n - 1);
+            for (var j = a; j <= b; j++)
+                sum += flat[j];
+            soft[i] = sum / (b - a + 1);
+        }
+        var o = new List<(double X, double Y, double Z)>(n);
+        var lean = Math.Min(0.3, 0.75 * wavelength / (4 * Math.PI * amount)); // (kept under a slope that would fold the course back)
+        for (var i = 0; i < n; i++)
+        {
+            var (x, y, z) = pts[i];
+            var (ax, ay, az) = pts[Math.Max(i - 1, 0)];
+            var (bx, by, bz) = pts[Math.Min(i + 1, n - 1)];
+            double tx = bx - ax, ty = by - ay, tz = bz - az;
+            var tl = Math.Sqrt(tx * tx + ty * ty + tz * tz);
+            double sx = y * tz - z * ty, sy = z * tx - x * tz, sz = x * ty - y * tx; // (side = up x along)
+            var sl = Math.Sqrt(sx * sx + sy * sy + sz * sz);
+            if (sl < 1e-15 || tl < 1e-15)
+            {
+                o.Add(pts[i]);
+                continue;
+            }
+            var phase = 2 * Math.PI * s[i] / wavelength + 2.4 * Fbm3(s[i] / (wavelength * 3), 0.61, 0.13, 1, 2, 0.5, 2, seed + 91);
+            var size = amount * (0.85 + 0.35 * Fbm3(s[i] / (wavelength * 2.5), 0.29, 0.83, 1, 2, 0.5, 2, seed + 92)) * (0.3 + 0.7 * soft[i]);
+            var ends = TerrainGen.Smoothstep(Math.Min(Math.Min(s[i], total - s[i]) / Math.Max(wavelength * 0.75, 1), 1));
+            var sw = Math.Sin(phase);
+            var tri = 2 / Math.PI * Math.Asin(Math.Clamp(sw, -1, 1)); // (a triangle wave: straight reaches, sharp turns)
+            var side = size * ends * (sw + (tri - sw) * zigzag) / Radius;
+            var along = size * ends * lean * Math.Sin(2 * phase) / Radius;
+            o.Add(Unit(x + sx / sl * side + tx / tl * along, y + sy / sl * side + ty / tl * along, z + sz / sl * side + tz / tl * along));
         }
         return o;
     }

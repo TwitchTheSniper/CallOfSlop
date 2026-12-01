@@ -357,6 +357,7 @@ public static unsafe class SkyRenderer
     {
         Lighting.Use(Lighting.Default);
         LightGrid.Off(); // gun pictures and previews: no map's baked light either
+        CloudVolume.ShadeOff(); // ...nor the clouds' shadow (the next world frame lays it again)
     }
 
     // ---- Drawing --------------------------------------------------------------------------------------------------

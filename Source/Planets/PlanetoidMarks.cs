@@ -15,7 +15,7 @@ public sealed partial class Planetoid
     [NotBaked]
     private Placed[]? _marks;
 
-    private Placed[] Marking => _marks ??= Surface.WetDark <= 0 && Surface.Scree == null ? [] : PlacedFeatures.Where(p => p.Local && (p.F.Type == "sea" && p.Flag || p.F.Type == "rift" && p.A > 0 || p.F.Type == "karst" || p.F.Type == "river")).ToArray();
+    private Placed[] Marking => _marks ??= Surface.WetDark <= 0 && Surface.Scree == null ? [] : PlacedFeatures.Where(p => p.Local && (p.F.Type == "sea" && p.Flag || p.F.Type == "rift" && p.A > 0 || p.F.Type == "karst" || p.F.Type == "river" || p.F.Type == "outcrops")).ToArray();
 
     /// <summary>A sea's wet shore: up to this many metres over its water.</summary>
     private const double WetShore = 12;
@@ -53,6 +53,15 @@ public sealed partial class Planetoid
                 case "river":
                     RiverMarks(p, x, y, z, h, ref w);
                     break;
+                case "outcrops": // (broken rock round and on each outcrop)
+                {
+                    Local(p, x, y, z, c, out var lx, out var lz, out var d);
+                    if (d >= p.R + p.E)
+                        break;
+                    Outcrops(p, lx, lz, out var core);
+                    sc = Math.Max(sc, core * 0.85 * (d <= p.R ? 1 : 1 - TerrainGen.Smoothstep((d - p.R) / p.E)));
+                    break;
+                }
                 case "karst":
                 {
                     Local(p, x, y, z, c, out var lx, out var lz, out var d);

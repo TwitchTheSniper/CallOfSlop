@@ -109,6 +109,10 @@ public static unsafe partial class Program
     private static LightSetup StormLight(Map map) => _wsDusk > 0 ? DuskLight(map.Light, _wsDusk) : ColdStorm.Settings != null ? ColdStorm.Light(map.Light)
         : RainStorm.Settings != null && map.Rain != null && !_wsCalm ? RainStorm.Light(map.Light) : map.Light;
 
+    /// <summary>How far the weather already turned the sky's colours to its own grey (Lighting.LitFog leaves that part's light to it).</summary>
+    private static float StormFogK(Map map) => _wsDusk > 0 ? 0f : ColdStorm.Settings != null ? (ColdStorm.Active ? MathF.Round(ColdStorm.Level * 40f) / 40f : 0f)
+        : RainStorm.Settings != null && map.Rain != null && !_wsCalm ? MathF.Round(RainStorm.Gloom * 40f) / 40f : 0f;
+
     /// <summary>The window tool's dusk (--dusk F): the sun all but gone and the rest of the light little and blue, as a storm's dusk leaves it.</summary>
     private static LightSetup DuskLight(in LightSetup light, float dusk)
     {

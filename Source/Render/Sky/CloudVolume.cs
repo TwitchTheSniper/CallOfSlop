@@ -22,7 +22,7 @@ namespace CallOfSlop;
 /// <para>On with Sky quality High (Low keeps the flat gradient sky); --no-volume-clouds. Cost: <see cref="Steps"/>
 /// (up to <see cref="StepsMost"/> on a long grazing ray) samples a half-size pixel where the ray crosses the layer, <see cref="LightSteps"/> more where there is cloud.</para>
 /// </summary>
-public static unsafe class CloudVolume
+public static unsafe partial class CloudVolume
 {
     /// <summary>Samples along each view ray through the layer, and towards the sun from each cloudy one.</summary>
     public const int Steps = 40, StepsMost = 72, LightSteps = 4;
@@ -123,52 +123,17 @@ public static unsafe class CloudVolume
         }
         """;
 
-    private static readonly string MarchFs = "#version 460 core\n" + Lighting.Glsl + ShellGlsl + """
-        in vec2 vUv;
-        out vec4 FragColor;
-        uniform sampler2D uDepthTex;
+    // The cloud's density, shared by the march and the cloud shadow (CloudShade): the noise, the storm cells and the layer's shape.
+    private const string DensityGlsl = """
         uniform sampler3D uShapeTex;
         uniform sampler3D uDetailTex;
         uniform vec4 uScale;       // x: 1 / shape tile, y: 1 / detail tile, z: 1 / cover tile, w: droplet size (micrometres)
         uniform float uPix;        // a half-size pixel's width per metre of distance (for the noise's mip level: a loop has no derivatives)
         uniform mat3 uSpin;        // planet-centred point to the drifting pattern's frame
         uniform vec3 uShift;       // a shift of the pattern (m; 0 for now)
-        uniform vec3 uFlash;       // a lightning flash's light in the cloud
-        uniform vec3 uAlbedo;      // the sky's cloud colour (SkySettings.CloudColor)
-        uniform vec3 uShade;       // ...and its shade under the base (SkySettings.CloudShade)
-        uniform mat3 uSkyLocal;    // world direction to the sky gradient's frame (a planetoid's local up is +y)
         uniform int uCellN;
         uniform vec4 uCellA[12];   // the storm cells near: xyz the direction from the centre, w the cloud's reach (m)
         uniform vec4 uCellB[12];   // x: strength 0-1, y: how much of a thunderstorm 0-1
-
-        const int Steps = 40, StepsMost = 72;
-        const int LightSteps = 4;
-        const float PI = 3.14159265;
-
-        float Hgp(float g, float mu)
-        {
-            float d = 1.0 + g * g - 2.0 * g * mu;
-            return (1.0 - g * g) / (4.0 * PI * d * sqrt(d));
-        }
-        // The HG-Draine phase function for droplets d micrometres across (CloudOptics.Phase), capped.
-        float Phase(float mu, float d)
-        {
-            d = clamp(d, 5.0, 50.0);
-            float gHg = exp(-0.0990567 / (d - 1.67154));
-            float gD = exp(-2.20679 / (d + 3.91029) - 0.428934);
-            float a = exp(3.62489 - 8.29288 / (d + 5.52825));
-            float wD = exp(-0.599085 / (d - 0.641583) - 0.665888);
-            float dr = Hgp(gD, mu) * (1.0 + a * mu * mu) / (1.0 + a * (1.0 + 2.0 * gD * gD) / 3.0);
-            return min((1.0 - wD) * Hgp(gHg, mu) + wD * dr, 10.0);
-        }
-        // Sunlight scattered to the eye by a sample whose optical depth to the sun is od (CloudOptics.SunScatter).
-        float SunScatter(float od, float p)
-        {
-            float iso = 1.0 / (4.0 * PI), sum = 0.0, a = 1.0;
-            for (int o = 0; o < 3; o++, a *= 0.5)
-                sum += a * exp(-a * od) * (iso + (p - iso) * a);
-            return sum * 4.5;
-        }
 
         // How much a storm cell lifts the cloud here (0-1) and how much of it is a thunderstorm.
         vec2 Storms(vec3 n)
@@ -215,6 +180,45 @@ public static unsafe class CloudVolume
                 v -= (df - 0.5) * mix(0.16, 0.08, h) * (1.0 - storm.x * 0.5); // wisps eaten out of the edges, more under the base
             }
             return clamp((v - th) / 0.09, 0.0, 1.0);
+        }
+        """;
+
+    private static readonly string MarchFs = "#version 460 core\n" + Lighting.Glsl + ShellGlsl + DensityGlsl + """
+        in vec2 vUv;
+        out vec4 FragColor;
+        uniform sampler2D uDepthTex;
+        uniform vec3 uFlash;       // a lightning flash's light in the cloud
+        uniform vec3 uAlbedo;      // the sky's cloud colour (SkySettings.CloudColor)
+        uniform vec3 uShade;       // ...and its shade under the base (SkySettings.CloudShade)
+        uniform mat3 uSkyLocal;    // world direction to the sky gradient's frame (a planetoid's local up is +y)
+
+        const int Steps = 40, StepsMost = 72;
+        const int LightSteps = 4;
+        const float PI = 3.14159265;
+
+        float Hgp(float g, float mu)
+        {
+            float d = 1.0 + g * g - 2.0 * g * mu;
+            return (1.0 - g * g) / (4.0 * PI * d * sqrt(d));
+        }
+        // The HG-Draine phase function for droplets d micrometres across (CloudOptics.Phase), capped.
+        float Phase(float mu, float d)
+        {
+            d = clamp(d, 5.0, 50.0);
+            float gHg = exp(-0.0990567 / (d - 1.67154));
+            float gD = exp(-2.20679 / (d + 3.91029) - 0.428934);
+            float a = exp(3.62489 - 8.29288 / (d + 5.52825));
+            float wD = exp(-0.599085 / (d - 0.641583) - 0.665888);
+            float dr = Hgp(gD, mu) * (1.0 + a * mu * mu) / (1.0 + a * (1.0 + 2.0 * gD * gD) / 3.0);
+            return min((1.0 - wD) * Hgp(gHg, mu) + wD * dr, 10.0);
+        }
+        // Sunlight scattered to the eye by a sample whose optical depth to the sun is od (CloudOptics.SunScatter).
+        float SunScatter(float od, float p)
+        {
+            float iso = 1.0 / (4.0 * PI), sum = 0.0, a = 1.0;
+            for (int o = 0; o < 3; o++, a *= 0.5)
+                sum += a * exp(-a * od) * (iso + (p - iso) * a);
+            return sum * 4.5;
         }
 
         void main()

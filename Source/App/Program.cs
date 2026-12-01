@@ -545,6 +545,8 @@ public static unsafe partial class Program
             LampBeams.ForcedOff = true; // no cones of light in the air under spot lamps whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-volume-clouds", StringComparison.OrdinalIgnoreCase)))
             CloudVolume.ForcedOff = true; // the sky's old flat cloud layer whatever the Sky quality (a before picture)
+        if (args.Any(a => a.Equals("--no-cloud-shadow", StringComparison.OrdinalIgnoreCase)))
+            CloudVolume.ShadeForcedOff = true; // the volume clouds cast no shadow (a before picture, a cost check)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
             VolumeFog.ForcedOff = true; // no volumetric fog over planetoids whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-contact", StringComparison.OrdinalIgnoreCase)))
@@ -1329,7 +1331,7 @@ public static unsafe partial class Program
             SpaceSky.UpdateAway(map, away.awaySpace, away.awaySys, away.awayPose, away.awayGalaxy, away.awayBody, spaceT, Gfx.CameraPosition);
         else
             SpaceSky.Update(map, _session?.Space, spaceT, Gfx.CameraPosition); // a map in a star system: the real sun and moon (Source/Render/Sky/SpaceSky.cs)
-        Lighting.Use(StormLight(map)); // this map's sun, ambient and sky-coloured fog in every scene shader, under its storm if it has one (no-op if unchanged; Program.Storm.cs)
+        Lighting.Use(Lighting.LitFog(map, StormLight(map), StormFogK(map), Gfx.CameraPosition)); // this map's sun, ambient and sky-coloured fog in every scene shader, under its storm if it has one (no-op if unchanged; Program.Storm.cs)
         (LightGrid.Enabled, LightGrid.DynamicEnabled) = (_settings.Lighting != LightingQuality.Off, _settings.Lighting == LightingQuality.Full);
         DrawSunShadows(); // the ships' and vehicles' shadow map from the key light, before anything it falls on (Source/Render/SunShadows.cs)
         LightGrid.BeginWorld(map, Glfw.Time); // a lit map's baked light grid for this frame's world (Source/Render/LightGrid.cs; unlit maps: off)
@@ -1338,6 +1340,7 @@ public static unsafe partial class Program
         // (each pass timed for the perf window, CPU and GPU, while it's up: Source/Perf; BenchPass marks --gl-bench's split)
         CloudVolume.Clock = _session is { Space: { } cloudSpace } && cloudSpace.IsFor(map) && spaceT.Ns > 0 ? spaceT.Seconds : Glfw.Time; // (the clouds drift on the space clock: everyone sees the same)
         CloudVolume.Plan(map, CameraFeeds.InPass ? SkyQuality.Low : _settings.SkyQuality, away.awayBody != null); // volumetric cumulus this frame? The sky leaves its flat ones out then (Sky/CloudVolume.cs)
+        CloudVolume.Shade(Gfx); // ...and their shadow on everything under them, before the world is drawn (Sky/CloudVolume.Shade.cs)
         if (away.awayBody != null)
         {
             // (only the sky: the ship itself and its riders are drawn with the constructs and players, the map isn't there)
