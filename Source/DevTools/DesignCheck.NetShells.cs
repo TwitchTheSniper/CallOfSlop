@@ -71,10 +71,12 @@ public static partial class DesignCheck
             else
             {
                 var m = ServiceTable.Current.MachineOf(ship.Parts[part].D)!;
-                pump(server, a, 20, () => ServiceTable.Tune(ship.Parts[part], ship.Parts[part].D, m) >= 99);
+                // (a round fits the spares the tubes brought and cleans the rest: at least the clean's Tune, GameShipTubes.ServiceRound)
+                var want = Math.Min(m.Clean.To, m.Replace.To) - 0.5f;
+                pump(server, a, 20, () => ServiceTable.Tune(ship.Parts[part], ship.Parts[part].D, m) >= want);
                 var tune = ServiceTable.Tune(ship.Parts[part], ship.Parts[part].D, m);
                 Console.WriteLine($"[shells] rounds: the {ship.Parts[part].D.Name} at Tune {tune:0}%;{Dots()}");
-                if (tune < 99)
+                if (tune < want)
                     run.Fail("--shells: no shell serviced the low machine");
             }
         }

@@ -18,7 +18,7 @@ public enum NetNodeKind : byte
 public enum NetEdgeClass : byte
 {
     KeelCrawlway = 0, // 0.90 x 0.80 m under the lowest deck, rail to port, tube in the upper starboard corner
-    DoubleBottom = 1, // the floors' lightening holes (0.35 m): across the ship, or along it under a deck too low for a crawlway
+    DoubleBottom = 1, // the floors' lightening holes (0.35 m): across the ship, or along it under a deck too low for a crawlway; the tube runs through them
     SideGallery = 2,  // 0.30 x 0.30 m duct outboard of a deck's rooms (0.90 x 0.80 m crawlway when marked)
     SoffitDuct = 3,   // 0.30 x 0.30 m over a corridor's dropped ceiling, with grilles
     DorsalDuct = 4,   // 0.30 x 0.30 m over the top deck (a spine crawlway with a rail where there is room and a gun to feed)

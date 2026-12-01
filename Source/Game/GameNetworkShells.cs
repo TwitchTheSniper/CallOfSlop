@@ -10,7 +10,8 @@ namespace CallOfSlop;
 /// <item><b>Faults first.</b> A cut run (power or data, tube or rail) sends the nearest docked shell to it; six seconds at the cut splice it,
 /// and everyone aboard is told. Two shells never take the same cut.</item>
 /// <item><b>Rounds.</b> With nothing cut, a machine whose Tune is under <see cref="NetShells.RoundsBelow"/>% and that is fed through a
-/// hatch (or its room's skirting flap) sends one shell there; five seconds put its Tune back to 100.</item>
+/// hatch (or its room's skirting flap) sends one shell there; in five seconds it fits the spares the tubes brought to the machine
+/// (a slot back to full) and cleans the rest (GameShipTubes.cs ServiceRound).</item>
 /// <item>Home again to its nook (its Micro pod) after each job.</item>
 /// </list>
 /// What a shell does is only its dot's state, sent to the clients for the Services map (NetShells.Write; UI/UiServicesMap.cs).
@@ -214,9 +215,8 @@ public sealed partial class Game
         var def = p.D;
         if (ServiceTable.Current.MachineOf(def) is not { } m)
             return;
-        for (var s = 0; s < m.Level.Slots.Length; s++)
-            ServiceTable.PutTune(ref p, def, s, 100);
+        var used = ServiceRound(c, S, d.Target, m); // (spares the tubes brought fit, the rest cleaned: GameShipTubes.cs)
         Constructs.StructureDirty.Add(c.Id);
-        Constructs.Events.Add($"construct {c.Id}: a service shell serviced the {def.Name}: Tune 100%");
+        Constructs.Events.Add($"construct {c.Id}: a service shell serviced the {def.Name}: {used} spare(s) fitted, Tune {ServiceTable.Tune(c.Parts[d.Target], def, m):0}%");
     }
 }

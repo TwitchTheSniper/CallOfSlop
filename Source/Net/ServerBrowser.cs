@@ -939,7 +939,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      and the Bracket die's last pattern went; no message changed.
     // 543: the bucket wheel's and bucket ladder's nine part files came in (ore extraction kit, brief H), so part ids after them move and
     //      the Plate, Drive and Beam dies gained patterns at their ends; no message changed.
-    public const ushort ProtocolVersion = 543;
+    // 544: ship logistics' tubes (B5 step 2, ShipTubes.cs, GameShipTubes.cs): CBodyKind.Tubes (a design's tube carriers and its machines' spares).
+    public const ushort ProtocolVersion = 544;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

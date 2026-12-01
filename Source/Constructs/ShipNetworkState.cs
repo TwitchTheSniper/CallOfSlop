@@ -90,6 +90,7 @@ public sealed partial class ShipNetworkState
             }
         }
         RailTotes.Build(c, S); // (its guns' ammo stores and the bins the rail totes fill them from: RailTotes.cs)
+        ShipTubes.Build(c, S); // (its machines' spares and the stores the tubes fill them from: ShipTubes.cs)
         Recompute(c);
     }
 
@@ -220,6 +221,7 @@ public sealed partial class ShipNetworkState
         var p = c.ToLocal(at);
         var net = S.N;
         var any = -1;
+        var cables = false; // (a power or data cable cut, not only a tube or a rail)
         for (var k = 0; k < net.Edges.Count; k++)
         {
             var e = net.Edges[k];
@@ -229,6 +231,7 @@ public sealed partial class ShipNetworkState
             var (a, b) = (net.Nodes[e.A], net.Nodes[e.B]);
             if (Dist(p, a, b) > HitReach + MathF.Max(e.Width, e.Height) * 0.5f)
                 continue;
+            cables |= (bits & ~S.EdgeCut[k] & (CutPower | CutData)) != 0;
             S.EdgeCut[k] |= bits;
             any = k;
         }
@@ -240,7 +243,8 @@ public sealed partial class ShipNetworkState
         S.NetDirty = true;
         S.Alarm = S.LoadsOff > lostBefore
             ? $"CABLE CUT: FR {frame:0}: {Lost(S)} without power or data. Splice it at a service hatch (F, {SpliceSeconds:0} s, a {SpliceKit})"
-            : $"TRUNK CUT (BACKUP ACTIVE): FR {frame:0}. Splice it before the second side goes";
+            : cables ? $"TRUNK CUT (BACKUP ACTIVE): FR {frame:0}. Splice it before the second side goes"
+            : $"{What(S, any).ToUpperInvariant()} CUT: FR {frame:0}. Splice it at a service hatch";
     }
 
     /// <summary>Distance from <paramref name="p"/> to the run a..b (the ship's frame).</summary>

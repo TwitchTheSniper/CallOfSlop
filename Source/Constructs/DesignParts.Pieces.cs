@@ -136,6 +136,7 @@ public static partial class DesignParts
         k.Fn("air", _ =>
         {
             var d = AirStart("Life Support Unit");
+            d.ServiceAs = "Life Support Unit"; // (a serviced machine: its Tune, the network's shells' rounds, its spares by tube; ServiceTable.MachineOf)
             d.PowerDraw = UnitWatts; // (on a ship with a reactor or batteries it runs on their charge, and stops with them: DesignParts.Power.cs)
             return d;
         });
