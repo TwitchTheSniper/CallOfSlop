@@ -191,8 +191,11 @@ public sealed partial class ZeroDayWorks2
                     Chute(Bin(from), null, press, null, high);
                     high += 0.5f;
                 }
-            Chute(Bin(26), null, board.Core, null, high); // (the Board press's copper)
-            high += 0.5f;
+            foreach (var from in new[] { 26f, 46f }) // (the Board press's copper for boards, and rubber for a Wiring Loom's sheath: with none chuted a Loom order headed its queue for good, 2026-12-01)
+            {
+                Chute(Bin(from), null, board.Core, null, high);
+                high += 0.5f;
+            }
             var low = 4f;
             foreach (var (k, r) in new[] { (board.Core, board.Rack), (servo.Core, servo.Rack) })
             {
