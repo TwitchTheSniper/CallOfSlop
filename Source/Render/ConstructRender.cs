@@ -775,6 +775,7 @@ public static partial class ConstructRender
             : d.IsRollerTile || d.IsTurntable ? d.HasWork && !p.Broken && RollerRuns.Moving(c, i) // (a Roller Tile's rollers turn while a piece rides its run, a turntable's disc while one crosses: drawing 23)
             : d.Role == PartRole.Generator && d.PlantShaft <= 0 ? d.HasWork && !p.Broken && PlantGives(c, i) // (a power plant's flywheel, fans and glow while it gives power: the Works Generator)
             : d.BeltPiece != BeltPiece.None ? d.HasWork && !p.Broken && BulkBelts.Working(c, i, out _beltHinge) // (a bulk belt piece: its rolls turn while a belt on its body runs, a hopper's gate and a sorter's flap swing to the way it feeds: RouteRender.Belt.cs)
+            : d.Trench != TrenchPiece.None ? d.HasWork && !p.Broken && ConstructCutters.Working(world, c) // (a trencher's pieces: the chain runs round its boom, the wheels and the auger turn, while a chain on the body cuts: ConstructCutters.cs)
             : d.Role == PartRole.Battery ? false // (a battery's work is its charge bar, drawn by the charge: ChargeColour)
             : d.IsScoop ? d.HasWork && !p.Broken && world.StoreOf(c, i) is { Blocked: >= ConstructScoops.PourInto } // (a Dipper's door hangs open while it pours: its store's pour state, on the wire)
             : workPart >= 0 && !p.Broken && world.StoreOf(c, workPart) is { } workStore && ProductionLines.Working(world, c, workPart, workStore, Now); // (a machine at work: its "work" boxes move, glow and smoke)
@@ -786,7 +787,7 @@ public static partial class ConstructRender
             ConstructPress.StrokeUpdate(c, i, pressStore, Now); // (this peer's note of the stroke: when it began, what it presses and makes)
         var pressWorking = pressStore != null && pressStore != IdlePress && ProductionLines.Working(world, c, i, pressStore, Now);
         _pieceCm = working && d.HasPieceWork && c.Parts[workPart].D.IsExtruder ? ConstructExtruder.PieceCm(c, workPart) : 0; // (its rams and shear move by the piece on its die)
-        _hubRise = d.HasHubSlide ? ConstructExtruder.HubRise(c, i) : 0; // (a Grow Former's hub stands raised on its slide while a piece is on it, working or not)
+        _hubRise = d.HasHubSlide && d.Trench == TrenchPiece.None ? ConstructExtruder.HubRise(c, i) : 0; // (a Grow Former's hub stands raised on its slide while a piece is on it, working or not)
         var laserTip = Vector3.Zero;
         _laserOn = working && d.BlockRole == BlockRole.Block && c.Parts[workPart].D.IsLaserCutter
             && ConstructLaserCutter.LookPose(c, i, workPart, Now, out _laserBridge, out _laserHead, out _laserActive, out laserTip); // (a Laser Cutter's bridge and heads follow the cut's outline)
@@ -1101,6 +1102,11 @@ public static partial class ConstructRender
                 model = model * Matrix4x4.CreateTranslation(-pivot) * Matrix4x4.CreateFromAxisAngle(axis, _beltHinge * box.RigTravel * MathF.PI / 180f) * Matrix4x4.CreateTranslation(pivot);
                 break;
             }
+            case BoxWork.Slide when p.D.Trench != TrenchPiece.None:
+                // A cutter chain's links and picks, scrolled round the loop by a link's pitch at the chain's speed: every link is alike, so the step back is never seen.
+                if (box.RigTravel > 0)
+                    model *= Matrix4x4.CreateTranslation(axis * (float)(Now * ConstructCutters.ChainSpeed % box.RigTravel));
+                break;
             case BoxWork.Hinge when p.D.IsScoop:
             {
                 // A Dipper's door, swung open about its hinge line while the bucket pours (its "pivot", across the part's up and its "axis").

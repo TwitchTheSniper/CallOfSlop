@@ -433,24 +433,6 @@
      "use": 0.25
     }
    ]
-  },
-  {
-   "output": "Bit Die",
-   "seconds": 30,
-   "bays": [
-    {
-     "label": "Bar",
-     "sections": [
-      "solid"
-     ],
-     "materials": [
-      "steel"
-     ],
-     "minAcross": 0.25,
-     "maxAcross": 0.45,
-     "use": 0.25
-    }
-   ]
   }
  ],
  "strength": {
@@ -869,6 +851,16 @@
       "solid"
      ],
      "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "pick",
+     "like": "Trencher Pick",
+     "label": "trencher pick",
+     "preset": "solid 10x10x25 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
      "dieFeatures": false
     }
    ]
@@ -2313,6 +2305,17 @@
      ],
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "crumber",
+     "like": "Crumber Shoe",
+     "label": "crumber shoe",
+     "preset": "plate 40x30x60 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false,
+     "uniform": "x"
     }
    ]
   },
@@ -3248,7 +3251,7 @@
    ],
    "aspect": [
     0.5,
-    8.0
+    16.0
    ],
    "seconds": {
     "base": 3.0,
@@ -3689,43 +3692,33 @@
      "dieFeatures": false
     },
     {
-     "id": "rotaryhead",
-     "like": "Rotary Head",
-     "label": "rotary head",
-     "preset": "solid 50x50x70 steel",
+     "id": "sprocket",
+     "like": "Trencher Sprocket",
+     "label": "trencher sprocket",
+     "preset": "solid 50x50x40 steel",
      "auto": false,
      "body": "like",
-     "along": "y",
-     "blanks": [
-      "solid"
-     ],
-     "bay2": {
-      "part": "Gear Set",
-      "base": 1.0,
-      "rate": 0.02,
-      "by": "mass",
-      "max": 20
-     },
-     "scale": [
-      {
-       "field": "gatherRate",
-       "by": "across",
-       "power": 2.0,
-       "strength": false
-      },
-      {
-       "field": "power",
-       "by": "across",
-       "power": 1.8,
-       "strength": false
-      },
-      {
-       "field": "gatherTorque",
-       "by": "across",
-       "power": 1.8,
-       "strength": false
-      }
-     ],
+     "along": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "noseidler",
+     "like": "Nose Idler",
+     "label": "nose idler",
+     "preset": "solid 50x50x35 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "cutterchain",
+     "like": "Cutter Chain",
+     "label": "cutter chain",
+     "preset": "solid 30x75x400 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
      "dieFeatures": false
     }
    ]
@@ -3911,16 +3904,13 @@
      "dieFeatures": false
     },
     {
-     "id": "drillrod",
-     "like": "Drill Rod",
-     "label": "drill rod",
-     "preset": "round 10x10x300 steel",
+     "id": "spoilauger",
+     "like": "Spoil Auger",
+     "label": "spoil auger",
+     "preset": "round 50x50x165 steel",
      "auto": false,
      "body": "like",
-     "along": "y",
-     "blanks": [
-      "round"
-     ],
+     "along": "x",
      "dieFeatures": false
     }
    ]
@@ -5618,19 +5608,6 @@
      "body": "like",
      "along": "y",
      "dieFeatures": false
-    },
-    {
-     "id": "collarhopper",
-     "like": "Collar Hopper",
-     "label": "collar hopper",
-     "preset": "hollow 60x60x60 steel",
-     "auto": false,
-     "body": "like",
-     "along": "y",
-     "blanks": [
-      "hollow"
-     ],
-     "dieFeatures": false
     }
    ]
   },
@@ -5850,16 +5827,13 @@
      "dieFeatures": false
     },
     {
-     "id": "drillmast",
-     "like": "Drill Mast",
-     "label": "drill mast",
-     "preset": "hollow 40x40x400 steel",
+     "id": "trencherboom",
+     "like": "Trencher Boom",
+     "label": "trencher boom",
+     "preset": "hollow 25x50x300 steel",
      "auto": false,
      "body": "like",
-     "along": "y",
-     "blanks": [
-      "hollow"
-     ],
+     "along": "z",
      "dieFeatures": false
     }
    ]
@@ -9516,110 +9490,6 @@
      "dieFeatures": false
     }
    ]
-  },
-  {
-   "die": "Bit",
-   "blanks": [
-    "round",
-    "pipe"
-   ],
-   "materials": [
-    "steel",
-    "metal"
-   ],
-   "across": [
-    10,
-    300
-   ],
-   "length": [
-    10,
-    1200
-   ],
-   "aspect": [
-    0.5,
-    4.0
-   ],
-   "seconds": {
-    "base": 3.0,
-    "perKg": 0.01
-   },
-   "features": [],
-   "sockets": [],
-   "patterns": [
-    {
-     "id": "tricone",
-     "like": "Tricone Bit",
-     "label": "tricone bit",
-     "preset": "round 25x25x30 steel",
-     "body": "like",
-     "along": "y",
-     "bay2": {
-      "material": "bronze",
-      "base": 1.0,
-      "rate": 0.02,
-      "by": "mass",
-      "max": 99
-     },
-     "dieFeatures": false
-    },
-    {
-     "id": "drag",
-     "like": "Drag Bit",
-     "label": "drag bit",
-     "preset": "round 25x25x25 steel",
-     "body": "like",
-     "along": "y",
-     "bay2": {
-      "material": "bronze",
-      "base": 1.0,
-      "rate": 0.02,
-      "by": "mass",
-      "max": 99
-     },
-     "dieFeatures": false
-    },
-    {
-     "id": "auger",
-     "like": "Auger Head",
-     "label": "auger head",
-     "preset": "round 25x25x60 steel",
-     "body": "like",
-     "along": "y",
-     "bay2": {
-      "material": "bronze",
-      "base": 1.0,
-      "rate": 0.02,
-      "by": "mass",
-      "max": 99
-     },
-     "dieFeatures": false
-    },
-    {
-     "id": "core",
-     "like": "Core Crown",
-     "label": "core crown",
-     "preset": "round 25x25x30 steel",
-     "body": "like",
-     "along": "y",
-     "bay2": {
-      "material": "bronze",
-      "base": 1.0,
-      "rate": 0.02,
-      "by": "mass",
-      "max": 99
-     },
-     "dieFeatures": false
-    },
-    {
-     "id": "pick",
-     "like": "Cutter Pick",
-     "label": "cutter pick",
-     "preset": "round 10x10x15 steel",
-     "body": "like",
-     "along": "y",
-     "dieFeatures": false
-    }
-   ]
   }
  ],
  "presets": [
@@ -12804,58 +12674,46 @@
    "blank": "plate 75x25x200 steel"
   },
   {
-   "part": "Tricone Bit",
-   "die": "bit",
-   "pattern": "tricone",
-   "blank": "round 25x25x30 steel"
-  },
-  {
-   "part": "Drag Bit",
-   "die": "bit",
-   "pattern": "drag",
-   "blank": "round 25x25x25 steel"
-  },
-  {
-   "part": "Auger Head",
-   "die": "bit",
-   "pattern": "auger",
-   "blank": "round 25x25x60 steel"
-  },
-  {
-   "part": "Core Crown",
-   "die": "bit",
-   "pattern": "core",
-   "blank": "round 25x25x30 steel"
-  },
-  {
-   "part": "Cutter Pick",
-   "die": "bit",
-   "pattern": "pick",
-   "blank": "round 10x10x15 steel"
-  },
-  {
-   "part": "Drill Rod",
-   "die": "shaft",
-   "pattern": "drillrod",
-   "blank": "round 10x10x300 steel"
-  },
-  {
-   "part": "Rotary Head",
+   "part": "Trencher Sprocket",
    "die": "drive",
-   "pattern": "rotaryhead",
-   "blank": "solid 50x50x70 steel"
+   "pattern": "sprocket",
+   "blank": "solid 50x50x40 steel"
   },
   {
-   "part": "Drill Mast",
+   "part": "Nose Idler",
+   "die": "drive",
+   "pattern": "noseidler",
+   "blank": "solid 50x50x35 steel"
+  },
+  {
+   "part": "Cutter Chain",
+   "die": "drive",
+   "pattern": "cutterchain",
+   "blank": "solid 30x75x400 steel"
+  },
+  {
+   "part": "Trencher Boom",
    "die": "beam",
-   "pattern": "drillmast",
-   "blank": "hollow 40x40x400 steel"
+   "pattern": "trencherboom",
+   "blank": "hollow 25x50x300 steel"
   },
   {
-   "part": "Collar Hopper",
-   "die": "tank",
-   "pattern": "collarhopper",
-   "blank": "hollow 60x60x60 steel"
+   "part": "Spoil Auger",
+   "die": "shaft",
+   "pattern": "spoilauger",
+   "blank": "round 50x50x165 steel"
+  },
+  {
+   "part": "Crumber Shoe",
+   "die": "plate",
+   "pattern": "crumber",
+   "blank": "plate 40x30x60 steel"
+  },
+  {
+   "part": "Trencher Pick",
+   "die": "bracket",
+   "pattern": "pick",
+   "blank": "solid 10x10x25 steel"
   }
  ]
 }
