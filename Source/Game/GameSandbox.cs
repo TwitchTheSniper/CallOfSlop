@@ -613,6 +613,11 @@ public sealed partial class Game
             ConstructConveyor.Write(w, c); // (after its structure: the riders name its links)
             Net.SendTo(to, w.Span, PacketReliability.ReliableOrdered);
         }
+        if (c.BulkBeltCount > 0)
+        {
+            BulkBelts.Write(w, c); // (after its structure: the runs name its links)
+            Net.SendTo(to, w.Span, PacketReliability.ReliableOrdered);
+        }
         if (WorkOrders.Any(c))
         {
             WorkOrders.Write(w, c); // (after its structure: a Full leaves the parts without them)
@@ -681,6 +686,8 @@ public sealed partial class Game
                 SandboxBroadcastBody(c);
                 if (c.ConveyedCount > 0)
                     Constructs.RidersChanged(c); // (its links may have been renumbered)
+                if (c.BulkBeltCount > 0 && !Constructs.BeltsDirty.Contains(c.Id))
+                    Constructs.BeltsDirty.Add(c.Id); // (the same: a Full leaves a client's belts empty)
                 if (WorkOrders.Any(c))
                     Constructs.OrdersChanged(c); // (its parts may have been renumbered; a Full leaves a client's parts without them)
                 if (ConstructCrafting.Any(Constructs, c))
@@ -698,6 +705,13 @@ public sealed partial class Game
                 Net.Broadcast(w.Span, PacketReliability.ReliableOrdered);
             }
         Constructs.RidersDirty.Clear();
+        foreach (var id in Constructs.BeltsDirty)
+            if (Constructs.Get(id) is { } c)
+            {
+                BulkBelts.Write(w, c);
+                Net.Broadcast(w.Span, PacketReliability.ReliableOrdered);
+            }
+        Constructs.BeltsDirty.Clear();
         foreach (var id in Constructs.OrdersDirty)
             if (Constructs.Get(id) is { } c)
             {

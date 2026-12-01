@@ -12,6 +12,7 @@ public enum RouteType : byte
     Chute, // a square duct: items between storage parts
     Feed, // an ammo feed: rounds from boxes, crates and containers through Ammo Switches to guns. Loaded, it burns (ConstructAmmo.cs)
     Conveyor, // a roller conveyor: whole pieces from an Extruder or a Former to a Piece Rack, set to a width and height (ConstructConveyor.cs)
+    Belt, // a bulk belt: loose bulk in runs of one material from a bin, a hopper or a machine's output to a bin or a machine's input, set to a width (BulkBelts.cs; protocol 538)
     COUNT,
 }
 
@@ -57,7 +58,15 @@ public struct CRoute
     public ushort Count;
     public float EndHealth; // the last segment (last node -> the input)
     public uint Paint; // the paint tool's colour for its segments (0: the type's own; else 0x01000000 | 0xRRGGBB; ConstructPaint.cs)
-    public ushort ConvW, ConvH; // a conveyor: its set width and height (cm), within both ends' openings (ConstructConveyor.cs)
+    public ushort ConvW, ConvH; // a conveyor: its set width and height (cm), within both ends' openings (ConstructConveyor.cs); a bulk belt: its width (BulkBelts.cs)
+
+    // A bulk belt's load (BulkBelts.cs): the server's, and a client's copy as last heard
+    public CBeltRuns Runs; // head first
+    public byte RunCount;
+    public bool BeltMoving;
+    public float BeltTravel; // metres it has run (mod 1,000: its rubber's marks and its rolls turn by it)
+    public float BeltLength; // metres, as last stepped
+    public float BeltCarry; // server: units owed to the next load (a part of a unit a step)
 
     // Rebuilt with the caches (Construct.Rebuild -> ConstructRoutes.Rebuild)
     public ushort Source; // the output part at the root of its tree
@@ -156,6 +165,7 @@ public static partial class ConstructRoutes
         RouteType.Shaft => 0.05f,
         RouteType.Feed => 0.06f,
         RouteType.Conveyor => 0.1f, // (the routing's clearance; the bed drawn is the link's set width: ConstructConveyor)
+        RouteType.Belt => 0.15f, // (as a chute's; the belt drawn is the link's set width: BulkBelts)
         _ => 0.15f,
     };
 
@@ -168,14 +178,15 @@ public static partial class ConstructRoutes
         RouteType.Shaft => 250f,
         RouteType.Feed => 60f,
         RouteType.Conveyor => 120f,
+        RouteType.Belt => 150f,
         _ => 80f,
     };
 
-    private static readonly string[] TypeNames = ["data cable", "power cable", "pipe", "drive shaft", "chute", "ammo feed", "conveyor"];
+    private static readonly string[] TypeNames = ["data cable", "power cable", "pipe", "drive shaft", "chute", "ammo feed", "conveyor", "bulk belt"];
 
     public static string Name(RouteType t) => TypeNames[Math.Min((int)t, TypeNames.Length - 1)];
 
-    public static string TypeKey(RouteType t) => t switch { RouteType.Data => "data", RouteType.Power => "power", RouteType.Pipe => "pipe", RouteType.Shaft => "shaft", RouteType.Feed => "feed", RouteType.Conveyor => "conveyor", _ => "chute" };
+    public static string TypeKey(RouteType t) => t switch { RouteType.Data => "data", RouteType.Power => "power", RouteType.Pipe => "pipe", RouteType.Shaft => "shaft", RouteType.Feed => "feed", RouteType.Conveyor => "conveyor", RouteType.Belt => "belt", _ => "chute" };
 
     public static RouteType? TypeOf(string key) => key.ToLowerInvariant() switch
     {
@@ -186,6 +197,7 @@ public static partial class ConstructRoutes
         "chute" => RouteType.Chute,
         "feed" => RouteType.Feed,
         "conveyor" => RouteType.Conveyor,
+        "belt" => RouteType.Belt,
         _ => null,
     };
 
@@ -194,9 +206,13 @@ public static partial class ConstructRoutes
 
     // ---- What plugs in where ------------------------------------------------------------------------------------
 
+    /// <summary>The port type a link of type <paramref name="t"/> meets a part by: a bulk belt uses the chute ports (BulkBelts.cs: it ends at any bulk store, machine input or chute port).</summary>
+    public static RouteType PortType(RouteType t) => t == RouteType.Belt ? RouteType.Chute : t;
+
     /// <summary>Is part type <paramref name="d"/> an output of links of type <paramref name="t"/>?</summary>
     public static bool IsOutput(ConstructPartDef d, RouteType t) => t switch
     {
+        RouteType.Belt => IsOutput(d, RouteType.Chute),
         RouteType.Data => d.HasOutput,
         RouteType.Power or RouteType.Pipe or RouteType.Shaft or RouteType.Feed or RouteType.Conveyor => HasPort(d, t, input: false),
         _ => HasPort(d, t, input: false) || d.Role == PartRole.Storage && !HasPort(d, t, input: true), // (a part naming its chute ports means them: a Drill Module's is out only; a cargo hose's inlet: a chute carries on from it)
@@ -205,6 +221,7 @@ public static partial class ConstructRoutes
     /// <summary>Is part type <paramref name="d"/> an input of links of type <paramref name="t"/>?</summary>
     public static bool IsInput(ConstructPartDef d, RouteType t) => t switch
     {
+        RouteType.Belt => IsInput(d, RouteType.Chute),
         RouteType.Data => d.MaxInputs > 0,
         RouteType.Power or RouteType.Pipe or RouteType.Shaft or RouteType.Feed or RouteType.Conveyor => HasPort(d, t, input: true),
         _ => HasPort(d, t, input: true) || d.Role == PartRole.Storage && !HasPort(d, t, input: false), // (a cargo hose's reel: a chute feeds it)
@@ -213,6 +230,7 @@ public static partial class ConstructRoutes
     /// <summary>Does the part file name a port of type <paramref name="t"/> a link can start at (<paramref name="input"/> false) or end at?</summary>
     public static bool HasPort(ConstructPartDef d, RouteType t, bool input)
     {
+        t = PortType(t);
         foreach (var p in d.NamedPorts)
             if (p.Type == t && (input ? p.In : p.Out))
                 return true;
@@ -231,6 +249,7 @@ public static partial class ConstructRoutes
     /// <summary>The named port of type <paramref name="t"/> whose link byte is <paramref name="port"/>, or null.</summary>
     public static NamedPort? PortOf(ConstructPartDef d, RouteType t, byte port)
     {
+        t = PortType(t);
         foreach (var p in d.NamedPorts)
             if (p.Type == t && p.Byte == port)
                 return p;
@@ -240,6 +259,7 @@ public static partial class ConstructRoutes
     /// <summary>The named port of type <paramref name="t"/> called <paramref name="name"/> (any case), or null.</summary>
     public static NamedPort? PortNamed(ConstructPartDef d, RouteType t, string name)
     {
+        t = PortType(t);
         foreach (var p in d.NamedPorts)
             if (p.Type == t && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
                 return p;
@@ -253,6 +273,7 @@ public static partial class ConstructRoutes
     /// </summary>
     public static NamedPort? NearestPort(ConstructPartDef d, RouteType t, int socket, bool input)
     {
+        t = PortType(t);
         NamedPort? best = null;
         var bestD = float.MaxValue;
         foreach (var p in d.NamedPorts)
@@ -297,6 +318,7 @@ public static partial class ConstructRoutes
         RouteType.Shaft => "start a drive shaft at an engine, a gearbox, a transfer part or a differential",
         RouteType.Feed => "start an ammo feed at an ammo box, a crate, a container or an Ammo Switch's output",
         RouteType.Conveyor => "start a conveyor at an Extruder's or a Former's Piece out, or a splitter's or join's",
+        RouteType.Belt => "start a bulk belt at a bin, a hopper or a machine's chute out",
         _ => "start a chute at a storage part",
     };
 
@@ -308,6 +330,7 @@ public static partial class ConstructRoutes
         RouteType.Shaft => "end it at a gearbox, a transfer part, a differential, a suspension's Drive in or a drill",
         RouteType.Feed => "end it at a gun or an Ammo Switch's input",
         RouteType.Conveyor => "end it at a Piece in: a Piece Rack, a splitter or a join",
+        RouteType.Belt => "end it at a bin, a hopper, a sorter or a machine's chute in",
         _ => "end it at a storage part",
     };
 
@@ -350,6 +373,7 @@ public static partial class ConstructRoutes
         if (part < 0 || part >= c.PartCount || ports.Length == 0)
             return 0;
         var d = c.DefOf(part);
+        t = PortType(t);
         if (t == RouteType.Data)
         {
             var names = input ? d.DataIn : d.DataOut;
@@ -483,6 +507,10 @@ public static partial class ConstructRoutes
         }
         if (d.Role == PartRole.Storage && n < list.Length && !HasPort(d, RouteType.Chute, true) && !HasPort(d, RouteType.Chute, false))
             list[n++] = new LinkPort { Type = RouteType.Chute, Byte = 255, Name = "Chute", In = true, Out = true, FreeIn = true, FreeOut = true, Fluid = "" };
+        // A bulk belt meets a part by its chute ports (BulkBelts.cs): each chute port again as a belt's, so the picker offers either.
+        for (int i = 0, m = n; i < m && n < list.Length; i++)
+            if (list[i].Type == RouteType.Chute)
+                list[n++] = list[i] with { Type = RouteType.Belt, Name = list[i].Name + " (belt)" };
         return n;
     }
 
@@ -623,6 +651,8 @@ public static partial class ConstructRoutes
     /// </summary>
     public static Vector3 PortPoint(Construct c, int part, byte port, RouteType? t = null)
     {
+        if (t == RouteType.Belt)
+            t = RouteType.Chute;
         var d = c.DefOf(part);
         if (port != 255 && port < d.Sockets.Length && (t == null || t == RouteType.Shaft))
         {
@@ -677,6 +707,8 @@ public static partial class ConstructRoutes
     /// <summary>The direction a port faces (outward), or zero for a part's centre.</summary>
     public static Vector3 PortDir(Construct c, int part, byte port, RouteType? t = null)
     {
+        if (t == RouteType.Belt)
+            t = RouteType.Chute;
         var d = c.DefOf(part);
         if (port == 255 || port >= d.Sockets.Length)
         {
@@ -748,6 +780,7 @@ public static partial class ConstructRoutes
         c.PowerEdgeCount = 0;
         RebuildFlex(c);
         RebuildBuried(c); // (which cable and pipe segments lie in a wall: ConstructRoutesWalls.cs)
+        BulkBelts.Count(c); // (its bulk belts: the belt step skips a body with none)
         Span<byte> branches = stackalloc byte[c.RouteNodeCount + 1];
         branches.Clear();
         for (var k = 0; k < c.RouteCount; k++)
@@ -954,6 +987,8 @@ public static partial class ConstructRoutes
             return loose;
         if (type == RouteType.Conveyor && parent != CRoute.NoParent)
             return "a conveyor doesn't branch: a piece can't split";
+        if (type == RouteType.Belt && parent != CRoute.NoParent)
+            return "a bulk belt doesn't branch: part its runs with a Belt Sorter";
         // The geometry: every point in the rest frame (each segment at joint angle 0), checked by the one path rule the
         // client's preview uses too (PathRule).
         var count = nodes.Length + 2;
@@ -1073,7 +1108,7 @@ public static partial class ConstructRoutes
             if (!Contains(ports[..Ports(c, to, type, ports, input: true)], toPort))
                 return $"that port of the {td.Name} is taken or is not a shaft input";
         }
-        else if (type is RouteType.Pipe or RouteType.Power or RouteType.Chute or RouteType.Feed or RouteType.Conveyor)
+        else if (type is RouteType.Pipe or RouteType.Power or RouteType.Chute or RouteType.Feed or RouteType.Conveyor or RouteType.Belt)
         {
             Span<byte> ports = stackalloc byte[16];
             if (parent == CRoute.NoParent && !Contains(ports[..Ports(c, from, type, ports, input: false)], fromPort))
@@ -1241,6 +1276,7 @@ public static partial class ConstructRoutes
             case RouteType.Pipe:
             case RouteType.Chute:
             case RouteType.Conveyor:
+            case RouteType.Belt:
             {
                 var step = type == RouteType.Pipe ? PipeStepDeg : ChuteStepDeg;
                 var off = MathF.Abs(deg - MathF.Round(deg / step) * step);
@@ -1268,7 +1304,9 @@ public static partial class ConstructRoutes
     public static string? BendRule(RouteType type, Vector3 from, Vector3 to)
     {
         var deg = MathF.Acos(Math.Clamp(Vector3.Dot(from, to), -1f, 1f)) * 180f / MathF.PI;
-        if (type is RouteType.Chute or RouteType.Conveyor && deg <= 90f + AngleSlackDeg && GradeOnly(from, to))
+        if (type == RouteType.Belt && MathF.Max(MathF.Abs(from.Y), MathF.Abs(to.Y)) > BulkBelts.MaxClimbSin)
+            return $"a bulk belt climbs at most {BulkBelts.MaxClimbDeg:0} degrees: its load slides back";
+        if (type is RouteType.Chute or RouteType.Conveyor or RouteType.Belt && deg <= 90f + AngleSlackDeg && GradeOnly(from, to))
             return null;
         return BendRule(type, deg);
     }
@@ -1701,7 +1739,7 @@ public static partial class ConstructRoutes
         if (prevDir == Vector3.Zero || type is RouteType.Data or RouteType.Power)
             return ConstructWorld.Quantise(p);
         var bend = MathF.Acos(Math.Clamp(Vector3.Dot(prevDir, dir), -1f, 1f));
-        if (type is RouteType.Chute or RouteType.Conveyor && bend <= MathF.PI * 0.5f && GradeOnly(prevDir, dir) && GradeTurn(prevDir, dir) is { } graded)
+        if (type is RouteType.Chute or RouteType.Conveyor or RouteType.Belt && bend <= MathF.PI * 0.5f && GradeOnly(prevDir, dir) && GradeTurn(prevDir, dir) is { } graded)
         {
             // A change of grade alone (conveyor-inclines.md section 7): onto the grade the tool's mode asks for, in the way's own upright plane.
             var on = MathF.Max(MathF.Max(MinSegment + 0.02f, Vector3.Dot(d, graded)), 0.25f);
@@ -1812,6 +1850,8 @@ public static partial class ConstructRoutes
         };
         for (var i = 0; i < nodes.Length; i++)
             c.RouteNodes[c.RouteNodeCount++] = new CRouteNode { Pos = ConstructWorld.Quantise(nodes[i].Pos), Host = nodes[i].Host, Health = Health(type) };
+        if (type == RouteType.Belt)
+            (c.Routes[k].ConvW, c.Routes[k].ConvH) = (BulkBelts.DefaultWidthCm, 0); // (a bulk belt's width: the wheel sets it, BulkBelts.cs)
         if (type == RouteType.Conveyor)
             ConveyorMax(c, k, out c.Routes[k].ConvW, out c.Routes[k].ConvH); // (it opens to the most both ends take and its turns leave room for: ConstructRoutesEnds.cs)
         Changed(world, c);
@@ -2293,6 +2333,8 @@ public static partial class ConstructRoutes
         r.Timer -= period;
         if (ConstructTerminals.ReadOnly(c, r.Source, r.SourcePort))
             return; // (a terminal's Network port reads through a chute: only Chute out carries anything)
+        if (r.Source < c.PartCount && c.Parts[r.Source].D.BeltPiece == BeltPiece.Sorter && world.StoreOf(c, r.Source) is { } sorted && BulkBelts.SorterBlocks(c, r.Source, r.SourcePort, sorted.Material))
+            return; // (a Belt Sorter's Match out gives only its setting's material, Rest out the rest: BulkBelts.cs)
         ChuteMove(world, c, r.Source, c, r.To);
     }
 
@@ -2436,6 +2478,8 @@ public static partial class ConstructRoutes
             w.U8(HealthByte(r.EndHealth, r.Type));
             if (r.Type == RouteType.Conveyor)
                 w.U16(r.ConvW).U16(r.ConvH); // (protocol 244)
+            else if (r.Type == RouteType.Belt)
+                w.U16(r.ConvW); // (a bulk belt's width, protocol 538)
         }
     }
 
@@ -2487,6 +2531,8 @@ public static partial class ConstructRoutes
                 rt.ConvW = r.U16();
                 rt.ConvH = r.U16();
             }
+            else if (rt.Type == RouteType.Belt)
+                rt.ConvW = (ushort)Math.Clamp((int)r.U16(), BulkBelts.MinWidthCm, BulkBelts.MaxWidthCm);
             c.Routes[c.RouteCount++] = rt;
         }
     }

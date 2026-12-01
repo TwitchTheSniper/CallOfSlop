@@ -927,7 +927,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      Lay-down Pad and Pad Tile), and a rover's tidy trip names its pad and kind with no step (WriteArms).
     // 537: fine and giant gun bores (Sean, 2026-12-01: 1 mm to 1.2 m): a receiver or barrel key may end "... 3mm bore)" (Pressed.FineBoreOf), a
     //      design's kit may say "boreMm", and a fine-bore gun's round is several shots (CGun.RoundShots), so both ends must read the same keys; no message changed.
-    public const ushort ProtocolVersion = 537;
+    // 538: bulk belts (ore extraction kit, brief D): RouteType.Belt (a link type byte 7) writes its width (u16) after its health bytes, and
+    //      CBodyKind.Belts (at the end) carries a body's belts' runs (BulkBelts.Write).
+    public const ushort ProtocolVersion = 538;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

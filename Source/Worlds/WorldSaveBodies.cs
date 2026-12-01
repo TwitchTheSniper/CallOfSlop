@@ -520,7 +520,7 @@ public sealed partial class ConstructWorld
         var routes = s.Routes.AsSpan(b.Routes, b.RouteCount);
         var conveyors = b.Conveyed != null;
         foreach (ref readonly var r in routes)
-            conveyors |= r.Type == RouteType.Conveyor;
+            conveyors |= r.Type is RouteType.Conveyor or RouteType.Belt;
         var logi = false; // (a rider with a destination: the LOGI block follows the stations' jobs)
         foreach (ref readonly var cr in (b.Conveyed ?? []).AsSpan())
             logi |= cr.Dest != 0 || cr.Flags != 0;

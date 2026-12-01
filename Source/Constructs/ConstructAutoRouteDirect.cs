@@ -40,7 +40,7 @@ public sealed partial class RouteSearch
     /// <summary>The straight way's candidates, best first. False when there are none (or the link isn't a chute's or conveyor's into an input): search the lattice.</summary>
     private bool DirectStart()
     {
-        if (!_flat || !_closed || _ask.Type is not (RouteType.Conveyor or RouteType.Chute) || _ask.Conduit > 0f || _loose || _lay != LinkLay.Near)
+        if (!_flat || !_closed || _ask.Type is not (RouteType.Conveyor or RouteType.Chute or RouteType.Belt) || _ask.Conduit > 0f || _loose || _lay != LinkLay.Near)
             return false;
         _dirCount = 0;
         _dirMinLen = _ask.Type == RouteType.Conveyor ? LongestPiece() : 0f;

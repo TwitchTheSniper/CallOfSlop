@@ -83,6 +83,7 @@ public static class PartKit
         new Generators.MakeJointSides(),
         new Generators.ControlParts(),
         new Generators.HydraulicsParts(),
+        new Generators.BulkBeltParts(), // (the bulk belt's pieces: idler sets, pulleys, the drive, the Surge Hopper and the Belt Sorter; before the press, whose patterns name them)
         new Generators.PressParts(),
         new Generators.ExtrusionParts(),
         new Generators.MachineMastParts(), // (the block machines' shared cells: the Mast Block)

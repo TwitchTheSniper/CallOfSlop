@@ -936,6 +936,12 @@ public static class Pressed
         d.GunMuzzle = Map(like.GunMuzzle);
         d.DataSeatAt = null;
         d.NamedPorts = MapPorts(like.NamedPorts, Vector3.Zero, s, Vector3.Zero);
+        if (like.IsBin) // (a pressed bin, the Surge Hopper and the Belt Sorter: its fill box stretches with it and it holds by its volume, BulkBeltParts.cs)
+        {
+            d.FillMin = Map(like.FillMin);
+            d.FillMax = Map(like.FillMax);
+            d.BulkCapacity = Math.Clamp((int)MathF.Round(like.BulkCapacity * s.X * s.Y * s.Z), 1, ConstructStorage.MaxBulk);
+        }
         if (like.Role == PartRole.Joint && like.JointType is JointType.Piston or JointType.Slider && float.IsFinite(like.JointMin) && float.IsFinite(like.JointMax))
         {
             var along2 = Get(s, like.JointAxis / 2);
