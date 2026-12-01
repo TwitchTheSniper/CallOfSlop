@@ -353,12 +353,33 @@ public static partial class DesignScene
             if (r.Floor is "Plates" or "Hex") // the other floors are the shell's dressing
                 Flat(m, FA0, FA1, fl0, fl1, FL, FL + 0.004, groove);
             int nu = Math.Clamp((int)Math.Round(arc / 0.6), 1, 40), nv = Math.Clamp((int)Math.Round(len / 0.6), 1, 60);
-            // A point of the floor: u across (0..1 of its width there), v along.
+            // The plates lie on one straight grid as wide as the floor at its widest, about its middle there, each cut at the floor's
+            // edge: a floor that narrows loses plates at its sides, as a real deck is plated, rather than every plate squeezed to fit
+            // the width at its row (Karl, 2026-12-01: the Bridge's floor fanned out, squashed where the room went narrow to wide).
+            var gMid = (FA0(fl0) + FA1(fl0)) / 2;
+            if (hull)
+            {
+                var wMax = -1.0;
+                foreach (var gl in gv)
+                {
+                    var l = Math.Clamp(gl, fl0, fl1);
+                    if (FA1(l) - FA0(l) > wMax)
+                        (wMax, gMid) = (FA1(l) - FA0(l), (FA0(l) + FA1(l)) / 2);
+                }
+            }
+            var gA0 = gMid - arc / 2;
+            // A point of the floor: u across (0..1 of the grid), v along; held inside the floor's edges there.
             double FA(double u, double v)
             {
                 var l = fl0 + len * v;
-                var a0 = FA0(l);
-                return a0 + (FA1(l) - a0) * u;
+                return Math.Clamp(gA0 + arc * u, FA0(l), Math.Max(FA0(l), FA1(l)));
+            }
+            // How much of a cell's width lies on the floor at one end of it (a cell is laid when either end has some: a tapering edge cuts it).
+            double OnFloor(int x, double v)
+            {
+                var l = fl0 + len * v;
+                double c0 = gA0 + arc * x / nu, c1 = gA0 + arc * (x + 1) / nu;
+                return Math.Min(c1, FA1(l)) - Math.Max(c0, FA0(l));
             }
             var taken = new bool[nu, nv];
             for (var x = 0; x < nu; x++)
@@ -366,7 +387,8 @@ public static partial class DesignScene
                 {
                     double cu = (x + 0.5) / nu, cv = (y + 0.5) / nv;
                     var c = W(FA(cu, cv), fl0 + len * cv, 0.01);
-                    taken[x, y] = !Clear(W(FA((double)x / nu, (double)y / nv), fl0 + len * y / nv, 0), W(FA((double)(x + 1) / nu, (double)(y + 1) / nv), fl0 + len * (y + 1) / nv, 0.02))
+                    taken[x, y] = Math.Max(OnFloor(x, (double)y / nv), OnFloor(x, (double)(y + 1) / nv)) < 0.06
+                        || !Clear(W(FA((double)x / nu, (double)y / nv), fl0 + len * y / nv, 0), W(FA((double)(x + 1) / nu, (double)(y + 1) / nv), fl0 + len * (y + 1) / nv, 0.02))
                         || !InHull(c) || hull && FA1(fl0 + len * cv) - FA0(fl0 + len * cv) < 0.3;
                 }
             if (nu * nv * 30 < budget && r.Floor is ("Plates" or "Hex") && arc > 0.1)
