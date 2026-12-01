@@ -2493,7 +2493,7 @@ function num(v, set, step = 0.05, id = "") {
 }
 
 // A folding section of the hull inspector (its look), closed to start and kept open or shut across redraws (usability step 3, 2026-11-30).
-const foldOpen = new Set();
+const foldOpen = new Set(["Shape"]); // (Shape is open until folded, as in the game)
 function fold(name, ...kids) {
   const d = el("details", { class: "fold", ...(foldOpen.has(name) ? { open: "" } : {}) }, el("summary", {}, name), ...kids);
   d.addEventListener("toggle", () => { if (d.open) foldOpen.add(name); else foldOpen.delete(name); });
@@ -2522,28 +2522,30 @@ function stationPanel(h) {
     title: one ? "Points on this station's half profile (pick no station to set every station)." : "Points on every station's half profile (pick a station to set only that one)." });
   for (let n = 3; n <= 16; n++) pts.append(el("option", n === cur ? { selected: "" } : {}, `${n} points (${(n - 1) * 2 + 2} facets round)`));
   pts.addEventListener("change", () => cmd(one ? { op: "points", hull: h.id, i: sel.station, n: pts.selectedIndex + 3 } : { op: "points", hull: h.id, n: pts.selectedIndex + 3 }));
-  box.append(el("h3", {}, "Shape"),
+  // One fold with the picked station's editor and buttons, like Material and Cladding (Karl, 2026-12-01).
+  const shape = fold("Shape",
     el("p", { class: "hint" }, "Pick a shape, then add a segment at either end or use it on the picked station."), gal,
     buttonRow("Add segment",
       el("button", { onclick: () => cmd({ op: "addStationFront", hull: h.id, preset: secSel.value, len: 4 }) }, "At bow"),
       el("button", { onclick: () => cmd({ op: "addStation", hull: h.id, i: h.stations.length - 1, preset: secSel.value, len: 4 }) }, "At stern")),
     el("div", { class: "grid2" }, el("span", {}, one ? "Points (this)" : "Points (all)"), pts));
+  box.append(shape);
   if (i >= 0 && i < h.stations.length) {
     const s = h.stations[i];
-    box.append(el("h3", {}, `Station ${i + 1}`), profileEditor(h, i));
-    box.append(el("div", { class: "grid2" }, el("span", {}, "Along (z m)"), num(s.z, v => cmd({ op: "moveStation", hull: h.id, i, z: v }), 0.25, "stz")));
-    box.append(el("div", { class: "row" },
+    shape.append(el("h3", {}, `Station ${i + 1}`), profileEditor(h, i));
+    shape.append(el("div", { class: "grid2" }, el("span", {}, "Along (z m)"), num(s.z, v => cmd({ op: "moveStation", hull: h.id, i, z: v }), 0.25, "stz")));
+    shape.append(el("div", { class: "row" },
       el("label", {}, el("input", { type: "checkbox", id: "allst" }), "Move the point on every station")));
-    box.append(buttonRow("Station",
+    shape.append(buttonRow("Station",
       el("button", { onclick: () => cmd({ op: "section", hull: h.id, i, preset: secSel.value }) }, "Use shape"),
       el("button", { onclick: () => cmd({ op: "addStation", hull: h.id, i }) }, "Split after"),
       el("button", { onclick: () => { cmd({ op: "delStation", hull: h.id, i }); sel.station = -1; panels(); rebuild(); } }, "Remove")));
-    box.append(buttonRow("Size", ...[["Wider", 1.1, 1], ["Narrower", 0.9, 1], ["Taller", 1, 1.1], ["Lower", 1, 0.9], ["Bigger", 1.1, 1.1], ["Smaller", 0.9, 0.9]].map(([t, sx, sy]) =>
+    shape.append(buttonRow("Size", ...[["Wider", 1.1, 1], ["Narrower", 0.9, 1], ["Taller", 1, 1.1], ["Lower", 1, 0.9], ["Bigger", 1.1, 1.1], ["Smaller", 0.9, 0.9]].map(([t, sx, sy]) =>
       el("button", { onclick: () => cmd({ op: "scaleStation", hull: h.id, i, sx, sy }) }, t))));
-    box.append(buttonRow("Move",
+    shape.append(buttonRow("Move",
       el("button", { onclick: () => cmd({ op: "shiftStation", hull: h.id, i, dy: 0.25 }) }, "Up"),
       el("button", { onclick: () => cmd({ op: "shiftStation", hull: h.id, i, dy: -0.25 }) }, "Down")));
-    box.append(buttonRow("Profile",
+    shape.append(buttonRow("Profile",
       el("button", { onclick: () => { shapeFrom = { hull: h.id, i }; toast("Shape copied.", true); panels(); } }, "Copy"),
       ...(shapeFrom ? [el("button", { onclick: () => { const a = cmd({ op: "pasteShape", hull: h.id, i, fromHull: shapeFrom.hull, from: shapeFrom.i }); if (a.error) toast(a.error); } }, "Paste")] : [])));
   }
