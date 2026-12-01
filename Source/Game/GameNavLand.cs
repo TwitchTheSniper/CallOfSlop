@@ -119,6 +119,7 @@ public sealed partial class Game
         if (!space && NavCantLand(c) is { } cant)
             return cant;
         o.ComeSpace = space;
+        o.Gated = false; // (back down from beside its player out there: it stops over the sky again before it comes in)
         c.NavLand = 0;
         if (c.SpaceShip == 0)
             o.Engaged = false; // (in a sky: a climb out, or a waypoint to land at, set again next)
@@ -174,15 +175,21 @@ public sealed partial class Game
         return Vec3d.From(player + Vector3.Normalize(side) * (c.Radius + NavComeBeside));
     }
 
-    /// <summary>Host: the point in the sky over a landing's spot, for the nav computer in space (the ecliptic's axes, the system's origin). It turns with the ground.</summary>
-    private SpacePos NavSkyOver(SpaceSession s, NavOrder o, SpaceTime t)
+    /// <summary>
+    /// Host: the point over a landing's spot <paramref name="over"/> m above the sky's edge (below it when negative), for the nav
+    /// computer in space (the ecliptic's axes, the system's origin). It turns with the ground.
+    /// </summary>
+    private SpacePos NavSkyOver(SpaceSession s, NavOrder o, SpaceTime t, double over) => s.Bubble.PoseAt(t).ToEcliptic(NavSkyGame(s, o, over));
+
+    /// <summary>The same point in the game's own frame.</summary>
+    private Vec3d NavSkyGame(SpaceSession s, NavOrder o, double over)
     {
         var centre = s.Bubble.GameCentre;
         var out1 = o.Point - centre;
         var up = out1.Length > 1 ? out1.Normalized() : Vec3d.UnitY;
         double edge = SpaceEdge;
         var radius = s.System.Bodies[o.Body].Radius;
-        var h = Math.Max(edge - NavDescendUnder, radius + 0.5 * (edge - radius)); // (a small world's sky is thin: still under the line)
+        var h = over >= 0 ? edge + over : Math.Max(edge + over, radius + 0.5 * (edge - radius)); // (a small world's sky is thin: still under the line)
         if (o.Kind == NavKind.Come && Players.GetValueOrDefault(o.By) is { Alive: true } p)
         {
             // From space too it heads for the player as they are now.
@@ -190,6 +197,36 @@ public sealed partial class Game
             if (at.Length > 1)
                 up = at.Normalized();
         }
-        return s.Bubble.PoseAt(t).ToEcliptic(centre + up * h);
+        return centre + up * h;
+    }
+
+    /// <summary>
+    /// A landing from space first stops this far over the sky's edge above its spot (m), then comes down into the air once it is within
+    /// <see cref="NavGateNear"/> of that point and no faster over the ground than <see cref="NavEntrySpeed"/>.
+    /// </summary>
+    public const double NavGateOver = 600, NavGateNear = 250;
+
+    /// <summary>The most a ship's air braking may be as it comes into the sky (g): survivable for everyone aboard (Karl, 2026-11-30).</summary>
+    public const float NavEntryG = 3f;
+
+    /// <summary>
+    /// How fast this ship may come into the air at <paramref name="at"/> (m/s) for its braking there, its shape's drag (ConstructAero.ShapeStep,
+    /// by its biggest side) and the step's air damping (ConstructPhysics.Integrate), to stay under <see cref="NavEntryG"/>. Allocates nothing.
+    /// </summary>
+    internal static float NavEntrySpeed(Construct c, Vector3 at)
+    {
+        var air = ConstructAir.AirShare(at);
+        var cda = c.BodyDragArea;
+        if (c.DragFaces is { } f)
+        {
+            cda = 0;
+            foreach (var side in f)
+                cda = MathF.Max(cda, side);
+        }
+        var k = 0.5f * 1.225f * air * cda / MathF.Max(1, c.Mass); // (sea-level air, kg/m3: ConstructAero's)
+        var d = 0.06f * MathF.Min(1, air); // (Integrate's damping, per second of speed)
+        var most = NavEntryG * 9.81f;
+        var v = k > 1e-9f ? (-d + MathF.Sqrt(d * d + 4 * k * most)) / (2 * k) : d > 1e-6f ? most / d : 400f;
+        return Math.Clamp(v, 20f, 400f);
     }
 }

@@ -121,6 +121,8 @@ public static unsafe partial class Program
             return false;
         }
         g.SandboxLookText = "";
+        if (_nsdOn && g.Local is not { Alive: true })
+            NetDriveLeave(send: false); // (dead: the server lets go of the shell, and the death camera is the view)
         if (SandboxKeys.Refresh(_settings.Binds))
             SandboxLookReset();
         SandboxRemoverTick(g, g.Local is { Alive: true } lp && g.SandboxHands.Hand(lp.Id).Tool == ConstructTool.Remover && _mouseCaptured && !MenusOpen); // (the remover's question ends when its tool isn't out; Program.SandboxRemover.cs)
@@ -137,6 +139,8 @@ public static unsafe partial class Program
         }
         ref var h = ref g.SandboxHands.Hand(me.Id);
         LeverSettle(g, now); // (a value just let go stays as shown until the server's answer is in: Program.SandboxLever.cs)
+        if (NetDriveFrame(g, me, now))
+            return true; // (driving a Service Shell in the ducts: its keys only, Program.SandboxNetDrive.cs)
         if (Pressed(GameAction.Noclip) && g.NoclipCreative)
             g.ToggleNoclip(); // creative only (GameNoclip.cs; the server has the last word)
         if (Pressed(GameAction.NoclipBoard) && g.NoclipAllowed(me))

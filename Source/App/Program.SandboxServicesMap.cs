@@ -29,8 +29,11 @@ public static partial class Program
         var gone = _session == null || g is not { SandboxOn: true } || me is not { Alive: true } || g.Phase != MatchPhase.Playing || c == null || _mouseCaptured
             || !_servicesMapTest && (_servicesMapPart < 0 || _servicesMapPart >= c.PartCount || !DesignParts.IsEngineersPanel(c.DefOf(_servicesMapPart))
             || Vector3.Distance(ConstructRender.PartCentre(c, _servicesMapPart), me.Position + new Vector3(0, 1, 0)) > ConstructBuild.UseReach + 3);
-        if (!gone && Ui.DrawServicesMap(g!, c!, now))
+        if (!gone && Ui.DrawServicesMap(g!, c!, now) && !Ui.ServicesMapLinkAsked)
             return;
+        if (!gone && Ui.ServicesMapLinkAsked)
+            NetDriveAsk(g!, c!.Id, _servicesMapPart); // (LINK: drive a shell from here, Program.SandboxNetDrive.cs)
+        Ui.ServicesMapLinkAsked = false;
         Ui.CloseServicesMap();
         if (!MenusOpen)
             SetMouseCaptured(true);

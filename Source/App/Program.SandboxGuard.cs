@@ -75,6 +75,7 @@ public static unsafe partial class Program
             Ui.CloseRoomLights();
             Ui.CloseCrewMuster();
             Ui.CloseServicesMap(); // (the Engineer's panel's Services map: Program.SandboxServicesMap.cs)
+            NetDriveLeave(send: false); // (a driven Service Shell: the server lets go when the body moves or is hurt, Program.SandboxNetDrive.cs)
             ClosePlannerPanel(); // (the Planner Console's panel and slicer: Program.SandboxPlanner.cs)
             CloseWeaponDesigner(); // (the Weapon Designer: Program.SandboxWeaponDesigner.cs)
             SpectateEnd();
