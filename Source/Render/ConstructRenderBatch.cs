@@ -189,7 +189,7 @@ public static partial class ConstructRender
     /// than their work boxes (a blank on the bed, the carriage on its rail).
     /// </summary>
     private static bool WorkSplits(ConstructPartDef d) =>
-        d.HasWork && (d.BlockRole is BlockRole.Block or BlockRole.Shared or BlockRole.End || d.IsRollerTile || d.CraneRail || d.Role == PartRole.Generator && d.PlantShaft <= 0) // (a power plant's few working boxes: the Works Generator)
+        d.HasWork && (d.BlockRole is BlockRole.Block or BlockRole.Shared or BlockRole.End || d.IsRollerTile || d.CraneRail || d.Role == PartRole.Generator && d.PlantShaft <= 0 || d.Role == PartRole.Battery) // (a power plant's few working boxes: the Works Generator; a battery's charge bar)
         && d.Logic != CLogic.Lamp && !d.IsLaserCutter && !d.IsPanelFormer && !d.IsExtruder && !d.ShellBody && !d.IsOrdnance;
 
     /// <summary>A box of a <see cref="WorkSplits"/> type drawn part by part: its work boxes and its status lamp.</summary>

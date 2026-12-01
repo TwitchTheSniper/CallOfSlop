@@ -186,7 +186,8 @@
       ],
       "color": "#40e070",
       "detail": true,
-      "glow": true,
+      "work": "charge",
+      "travel": 0.2,
       "paintable": false
     },
     {
@@ -202,7 +203,8 @@
       ],
       "color": "#40e070",
       "detail": true,
-      "glow": true,
+      "work": "charge",
+      "travel": 0.4,
       "paintable": false
     },
     {
@@ -218,7 +220,8 @@
       ],
       "color": "#40e070",
       "detail": true,
-      "glow": true,
+      "work": "charge",
+      "travel": 0.6,
       "paintable": false
     },
     {
@@ -234,7 +237,8 @@
       ],
       "color": "#40e070",
       "detail": true,
-      "glow": true,
+      "work": "charge",
+      "travel": 0.8,
       "paintable": false
     },
     {
@@ -248,9 +252,10 @@
         0.485,
         -0.23
       ],
-      "color": "#24402c",
+      "color": "#40e070",
       "detail": true,
-      "finish": "plastic",
+      "work": "charge",
+      "travel": 1.0,
       "paintable": false
     },
     {
