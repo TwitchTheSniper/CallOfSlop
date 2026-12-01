@@ -8,6 +8,7 @@ public struct PlannerMapNode
     public int Part; // the member (a machine's Core, a station, an oven)
     public PlannerRowKind Kind; // Station, Oven or Machine (a line machine, a Laser Cutter)
     public string Name, KindName;
+    public Vector3 At; // its part's place in the body (what keeps its state's time over a rebuild)
     public Vector2 Min, Max; // its footprint in the body's rest frame, x and z (metres)
     public float Floor, Top; // its lowest and highest points (m): which floor it stands on
     public int FloorIx;
@@ -56,7 +57,8 @@ public sealed class PlannerMap
     private int[] _nodeOf = []; // part -> node + 1 (0: none): a machine's own blocks and a station's pick pads
     private int[] _out = [];
     private int[] _asmNode = []; // machine assembly -> node, or -1
-    private readonly string[] _heldName = new string[MaxNodes], _heldKind = new string[MaxNodes];
+    private readonly string[] _heldKind = new string[MaxNodes];
+    private readonly Vector3[] _heldAt = new Vector3[MaxNodes];
     private readonly PlannerRowState[] _heldState = new PlannerRowState[MaxNodes];
     private readonly double[] _heldSince = new double[MaxNodes]; // part -> its one fed conveyor or chute out + 1 (0: none; -1: several)
 
@@ -86,10 +88,11 @@ public sealed class PlannerMap
     private void Layout(Construct c, PlannerConsoleRows.View v)
     {
         // How long each machine has held its state outlives a layout (an Extruder's growing piece rebuilds the body every few seconds):
-        // kept by name and kind, which a rebuild leaves alone while part numbers move.
+        // kept by where the machine stands and its kind, which a rebuild leaves alone while part numbers (and the names counted from
+        // them) move.
         var heldN = NodeN;
         for (var k = 0; k < heldN; k++)
-            (_heldName[k], _heldKind[k], _heldState[k], _heldSince[k]) = (Nodes[k].Name, Nodes[k].KindName, Nodes[k].State, Nodes[k].Since);
+            (_heldAt[k], _heldKind[k], _heldState[k], _heldSince[k]) = (Nodes[k].At, Nodes[k].KindName, Nodes[k].State, Nodes[k].Since);
         NodeN = EdgeN = FloorN = 0;
         if (_nodeOf.Length < c.PartCount)
             (_nodeOf, _out) = (new int[Math.Max(c.PartCount, _nodeOf.Length * 2)], new int[Math.Max(c.PartCount, _nodeOf.Length * 2)]);
@@ -119,6 +122,7 @@ public sealed class PlannerMap
                     n.Job = k;
             n.Name = n.Row >= 0 ? v.Lines[n.Row].Name : n.Job >= 0 ? v.Jobs[n.Job].Name : d.Name;
             n.KindName = KindName(d);
+            n.At = c.Parts[m].Pos;
             c.RestBounds(m, out var lo, out var hi);
             (n.Min, n.Max, n.Floor, n.Top) = (new Vector2(lo.X, lo.Z), new Vector2(hi.X, hi.Z), lo.Y, hi.Y);
             _nodeOf[m] = NodeN + 1;
@@ -153,7 +157,7 @@ public sealed class PlannerMap
         }
         for (var k = 0; k < NodeN; k++)
             for (var h = 0; h < heldN; h++)
-                if (_heldName[h] == Nodes[k].Name && _heldKind[h] == Nodes[k].KindName)
+                if (_heldKind[h] == Nodes[k].KindName && Vector3.DistanceSquared(_heldAt[h], Nodes[k].At) < 1e-4f)
                 {
                     (Nodes[k].State, Nodes[k].Since) = (_heldState[h], _heldSince[h]);
                     break;

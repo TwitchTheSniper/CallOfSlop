@@ -26,7 +26,7 @@ public sealed partial class Ui
     private void PlannerMapReset()
     {
         _plMap.Reset();
-        (_plMapFloor, _plMapVersion, _plMapZoom, _plMapPan, _plDetailFromMap) = (0, -1, 1, default, false);
+        (_plMapFloor, _plMapVersion, _plMapZoom, _plMapPan, _plDetailFromMap, _plMapHeld, _plMapDragged) = (0, -1, 1, default, false, false, false);
     }
 
     private void PlannerMapTab(ConstructWorld world, Construct c, PlannerConsoleRows.View v, double now)

@@ -1325,11 +1325,6 @@ public static class StationCheck
             }
             for (var e = 0; e < map.EdgeN; e++)
                 Console.WriteLine($"  link {map.Nodes[map.Edges[e].From].Name} -> {map.Nodes[map.Edges[e].To].Name}");
-            if (Environment.GetEnvironmentVariable("PLMAP_ROUTES") is { } who)
-                foreach (var part in who.Split(',').Select(int.Parse))
-                    for (var r = 0; r < c.RouteCount; r++)
-                        if (c.Routes[r].Source == part || MachineBlocks.Owner(c, c.Routes[r].Source) == part || MachineBlocks.AsmOf(c, c.Routes[r].Source) is var a and >= 0 && a == MachineBlocks.AsmOf(c, part))
-                            Console.WriteLine($"  route {r} {c.Routes[r].Type} fed {c.Routes[r].FedEnd} {c.Routes[r].Source} {c.DefOf(c.Routes[r].Source).Name} -> {c.Routes[r].To} {c.DefOf(c.Routes[r].To).Name}");
         }
     }
 }
