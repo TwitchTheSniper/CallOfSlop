@@ -37,7 +37,7 @@ public readonly record struct CSlotDef(Vector3 Min, Vector3 Max, PartRole[] Fits
 /// part's type (255: empty), the turn it was set in at, how many (a pile), the top one's health (0..1 of its own); a
 /// bin's bulk amount. Pooled in <see cref="ConstructWorld.Stores"/> and found from the part by <see cref="CPart.Store"/>.
 /// </summary>
-public sealed class CStore
+public sealed partial class CStore
 {
     public const int MaxSlots = 12;
     public const int MaxKinds = 256, MaxPerKind = 60000; // a Storage Volume's parts: kinds, and how many of one (each a u16 on the wire)
@@ -524,7 +524,7 @@ public static class ConstructStorage
     public static bool FillBox(in CPart container, ConstructPartDef cd, int amount, out Vector3 centre, out Vector3 half)
     {
         centre = half = Vector3.Zero;
-        return cd.IsBin && !cd.IsVolumeStore && Level(container, cd.FillMin, cd.FillMax, amount, cd.BulkCapacity, out centre, out half);
+        return cd.IsBin && !cd.IsVolumeStore && cd.Stockpile != StockpilePiece.Pad && Level(container, cd.FillMin, cd.FillMax, amount, cd.BulkCapacity, out centre, out half);
     }
 
     /// <summary>A bin's fill on its construct: as <see cref="FillBox(in CPart, ConstructPartDef, int, out Vector3, out Vector3)"/>, and a Storage Volume's from its box.</summary>
@@ -545,7 +545,7 @@ public static class ConstructStorage
     public static int Capacity(Construct c, int part)
     {
         var d = c.DefOf(part);
-        return d.IsVolumeStore ? ConstructStoreVolume.Capacity(c, part) : d.IsLaserCutter ? ConstructLaserCutter.BinOf(c, part) : d.IsGrowFormer ? ConstructExtruder.GrowBinOf(c, part)
+        return d.IsVolumeStore ? ConstructStoreVolume.Capacity(c, part) : d.Stockpile == StockpilePiece.Pad ? ConstructStockpiles.Capacity(d) : d.IsLaserCutter ? ConstructLaserCutter.BinOf(c, part) : d.IsGrowFormer ? ConstructExtruder.GrowBinOf(c, part)
             : d.BlockSquares && (d.IsRefiner || d.IsRecycler) ? ConstructRefining.RefineOf(c, part).Out : d.BulkCapacity; // (a Scrap Breaker's bin: 600 x its rate)
     }
 
@@ -1304,7 +1304,7 @@ public sealed partial class ConstructWorld
             return 0;
         if (st.Amount > 0 && st.Material != material || st.KindN > 0)
             return 0; // (a bin holds one material at a time; a Storage Volume bulk or parts)
-        var n = Math.Min(amount, ConstructStorage.Capacity(c, part) - st.Amount);
+        var n = Math.Min(amount, (c.DefOf(part).Stockpile == StockpilePiece.Pad ? ConstructStockpiles.CapacityFor(c.DefOf(part), material) : ConstructStorage.Capacity(c, part)) - st.Amount); // (a Stockpile Pad holds its heap's room at the material's units a cubic metre)
         if (n <= 0)
             return 0;
         st.Material = material;

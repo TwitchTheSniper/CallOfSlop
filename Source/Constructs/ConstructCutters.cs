@@ -69,6 +69,8 @@ public struct CCutter
     public ushort Arcs; // a wheel of Rim Arcs short of a whole: which of the WheelSamples rim points an arc covers (0: all, a whole wheel)
     public Vector3 ArcB1, ArcB2; // ...the body-frame ways (across its axle) its points' angles are read from
     public Vector3 Moved; // a wheel: how far its centre has gone in the ground since its last bench cut (the slice's way)
+    public float Reclaimed; // a wheel reclaiming a stockpile: units taken from the pile not yet whole (ConstructCutters.Reclaim.cs)
+    public bool Reclaiming; // ...its rim is in a heap now
 }
 
 public sealed partial class Construct
@@ -94,7 +96,7 @@ public sealed partial class Construct
 /// wire: the ground goes by <see cref="Msg.TerrainDig"/>, what it shows by its store (Busy: its loop runs).
 /// </para>
 /// </summary>
-public static class ConstructCutters
+public static partial class ConstructCutters
 {
     public const float DirtEnergy = 50_000f, SandEnergy = 35_000f, StoneEnergy = 150_000f, OreEnergy = 100_000f; // J a cubic metre (design page)
     public const float BenchEvery = 1f; // metres of advance between bench cuts
@@ -484,6 +486,14 @@ public static class ConstructCutters
         (s.LastRoot, s.LastNose, s.HasLast) = (centre, centre, true);
         if (move.Length() > MaxSpeed * dt)
             move = Vector3.Zero;
+        s.Reclaiming = !p.Broken && s.Running && Reclaim(world, c, ref s, cd, st, centre, axis, dt);
+        if (s.Reclaiming)
+        {
+            s.Engaged = false; // (in a heap, not the ground: loose ore holds it back no more than its own weight)
+            s.Swept = s.Backlog = 0;
+            s.Linger = BusyLinger;
+            return;
+        }
         var g = world.ScoopGround;
         if (g is not { Live: true } || p.Broken || c.PartCount < 2 || s.Hard > 0)
         {

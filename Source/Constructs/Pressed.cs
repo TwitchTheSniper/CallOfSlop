@@ -983,6 +983,8 @@ public static class Pressed
             d.Rig = like.Rig.Sized(Map, MathF.Cbrt(MathF.Max(1e-6f, s.X * s.Y * s.Z)));
         if (like.IsWinch && d.WinchMin > d.HitchChain)
             d.WinchMin = MathF.Max(0.3f, d.HitchChain * 0.5f); // (its shortest within its rope)
+        if (like.Stockpile != StockpilePiece.None)
+            ConstructStockpiles.Size(d, like, Map); // (a Stacker Head's nose goes with its body: ConstructStockpiles.cs)
         if (like.Trench != TrenchPiece.None)
             ConstructCutters.Size(d, like, s); // (a cutter chain's loop, width and power, a spout: ConstructCutters.cs)
         if (like.Role == PartRole.Joint && (d.MotorSpeed != like.MotorSpeed || d.MotorStrength != like.MotorStrength))

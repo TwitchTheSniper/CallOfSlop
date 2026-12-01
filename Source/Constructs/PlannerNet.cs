@@ -63,6 +63,10 @@ public static class PlannerNet
                 for (var k = 0; k < ln && n < into.Length; k++)
                     if (!into[..n].Contains(line[k]))
                         into[n++] = line[k];
+                ln = PlannerExtraction.Pieces(c, m, line); // (an Extraction line's rigs, hoppers and stockpiles on its Run wires: PlannerExtraction.cs)
+                for (var k = 0; k < ln && n < into.Length; k++)
+                    if (!into[..n].Contains(line[k]))
+                        into[n++] = line[k];
             }
             else if (d.Logic == CLogic.StationConsole && ConstructStationConsole.StationOf(c, c.Parts[m].Watch) is var s and >= 0 && !into[..n].Contains(s))
                 into[n++] = s;

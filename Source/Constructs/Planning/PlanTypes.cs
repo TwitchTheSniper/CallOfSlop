@@ -16,7 +16,7 @@ public enum JobState : byte { Planned, Released, Making, Made, Landed, Fitted, S
 /// What a line is for, as the planner reads it (values as the Planner Console's LineRole setting, PlannerSettings.cs, which owns the
 /// setting; Auto: the planner suggests one from what the line ends in).
 /// </summary>
-public enum LineKind : byte { Auto, FinalAssembly, Module, Kit, Hull, SmallParts }
+public enum LineKind : byte { Auto, FinalAssembly, Module, Kit, Hull, SmallParts, Extraction }
 
 /// <summary>What kind of machine makes a node (the works check finds the machines of that kind that take its order).</summary>
 public enum MakerKind : byte { None, Extruder, GrowFormer, PanelFormer, LaserCutter, Press, BakeOven, Assembler, Station }

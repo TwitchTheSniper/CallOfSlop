@@ -20,6 +20,9 @@ public struct PlannerLineRow
     public float Busy01;
     public int Machines, Running;
     public string Text; // a short word: what it does or waits for
+    public int Rigs; // an Extraction line's rigs on its Run wires (PlannerExtraction.cs)
+    public float Ore; // ...the ore a second they dig, nominal (0: none over an ore body)
+    public byte OreMaterial; // ...of what (the most of)
 }
 
 /// <summary>A row of the Build tree tab: a build on the network and how far it is (the core planner's tree replaces these).</summary>
@@ -80,6 +83,12 @@ public static class PlannerConsoleRows
         public string Title = "";
         internal readonly int[] Members = new int[PlannerNet.MaxMembers];
         internal int MemberN;
+        internal readonly int[] TextKey = new int[64]; // an Extraction line's text, made again only when its numbers change
+        internal readonly byte[] OreMat = new byte[8]; // the network's ores: what its rigs dig and its smelters take
+        internal readonly float[] OreIn = new float[8], OreTake = new float[8], OreGrade = new float[8];
+        internal readonly int[] GapKey = new int[8];
+        internal int GapKeyN = -1;
+        internal int OreNow; // ores in the table this read
     }
 
     private const double Every = 0.25; // seconds between state reads
@@ -118,7 +127,7 @@ public static class PlannerConsoleRows
     }
 
     /// <summary>How many gaps the works check found on the console's network (its Gaps output). None until the core planner runs.</summary>
-    public static float GapCount(Construct c, int console) => 0;
+    public static float GapCount(Construct c, int console) => 0; // (the console's Gaps output: the ore gaps are a view's, read by its screens)
 
     // ---- The structure: members, their names and kinds, once a rebuild
 
@@ -146,6 +155,14 @@ public static class PlannerConsoleRows
                 r.Machines = ln;
                 r.Role = PlannerSettings.Of(c, m).LineRole;
                 r.Suggested = Suggest(c, line[..ln]);
+                var pn = PlannerExtraction.Pieces(c, m, line);
+                for (var k = 0; k < pn; k++)
+                    if (PlannerExtraction.IsRig(c.DefOf(line[k])))
+                        r.Rigs++;
+                r.Machines += pn;
+                if (r.Rigs > 0)
+                    r.Suggested = LineRole.Extraction; // (rigs on its Run wires: a pit's line)
+                v.TextKey[v.LineN] = int.MinValue;
                 r.Name = LineName(c, m, linked[..v.LinkedN]);
             }
             else if (d.IsBuildStation || d.Logic == CLogic.StationConsole)
@@ -304,11 +321,15 @@ public static class PlannerConsoleRows
                         else if (s == LineState.Starved || ProductionLines.WaitsForOrders(world, c, line[k], s))
                             waiting++;
                     }
-                    r.Machines = ln;
+                    var all = ln;
+                    if (r.Rigs > 0 || r.Role == LineRole.Extraction)
+                        all += Pit(world, c, v, i, ref r, ref running, ref waiting, ref stuck, line);
+                    r.Machines = all;
                     r.Running = running;
-                    r.Busy01 = ln == 0 ? 0 : (float)running / ln;
+                    r.Busy01 = all == 0 ? 0 : (float)running / all;
                     r.State = stuck > 0 ? PlannerRowState.Stuck : running > 0 ? PlannerRowState.Running : waiting > 0 ? PlannerRowState.Waiting : PlannerRowState.Idle;
-                    r.Text = ln == 0 ? "no machines on its Run wires" : stuck > 0 ? "a machine is stuck" : running > 0 ? "making" : waiting > 0 ? "waits for pieces or orders" : "idle";
+                    if (r.Rigs == 0 || all == 0)
+                        r.Text = all == 0 ? "no machines on its Run wires" : stuck > 0 ? "a machine is stuck" : running > 0 ? "making" : waiting > 0 ? "waits for pieces or orders" : "idle";
                     break;
                 }
                 case PlannerRowKind.Station:
@@ -359,7 +380,99 @@ public static class PlannerConsoleRows
             j.Word = ProductionLines.WordOf(world, c, j.Part, j.State);
             (j.Made, j.Count) = WorkOrders.HeadOf(c.Parts[j.Part], out var head) ? (head.Made, head.Count) : (0, 0);
         }
-        v.GapN = 0; // (the works check's gaps come with the core planner)
+        OreGaps(c, v);
+    }
+
+    /// <summary>
+    /// An Extraction line's pit pieces, four times a second: each rig's state and nominal ore a second into the row and the network's ore
+    /// table, the line's text when its numbers change ("2 rigs: 38 iron ore/s, 1 stalled"). Returns how many pieces it has.
+    /// </summary>
+    private static int Pit(ConstructWorld world, Construct c, View v, int row, ref PlannerLineRow r, ref int running, ref int waiting, ref int stuck, Span<int> line)
+    {
+        var n = PlannerExtraction.Pieces(c, r.Part, line);
+        int rigs = 0, stalled = 0, oreN = 0;
+        float ore = 0;
+        byte mat = 0;
+        for (var k = 0; k < n; k++)
+        {
+            var m = line[k];
+            if (!PlannerExtraction.IsRig(c.DefOf(m)))
+                continue;
+            rigs++;
+            var s = PlannerExtraction.RigState(world, c, m);
+            if (s == PlannerRowState.Running)
+                running++;
+            else if (s == PlannerRowState.Stuck)
+                (stuck, stalled) = (stuck + 1, stalled + 1);
+            else
+                waiting++;
+            var rate = PlannerExtraction.RigRate(world, c, m, out var what, out var m3);
+            if (rate <= 0 || what == 0)
+                continue;
+            oreN++;
+            if (mat == 0 || what == mat)
+                (mat, ore) = (what, ore + rate);
+            var at = PlannerExtraction.Slot(v.OreMat, ref v.OreNow, what);
+            if (at >= 0)
+            {
+                v.OreIn[at] += rate;
+                v.OreGrade[at] = MathF.Max(v.OreGrade[at], rate / MathF.Max(m3, 1e-6f));
+            }
+        }
+        r.Rigs = rigs;
+        r.Ore = ore;
+        r.OreMaterial = mat;
+        var key = HashCode.Combine(rigs, stalled, (int)MathF.Round(ore), mat, oreN);
+        if (key != v.TextKey[row])
+        {
+            v.TextKey[row] = key;
+            var tbl = RecyclingTable.Current;
+            r.Text = rigs == 0 ? "no rigs on its Run wires"
+                : (rigs == 1 ? "1 rig: " : $"{rigs} rigs: ") + (mat == 0 ? "no ore body under them" : $"{ore:0} {tbl.NameOf(mat)}/s") + (stalled > 0 ? $", {stalled} stalled" : "");
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// The Gaps tab's ore rows (the works check, design page "Gaps"): for each ore the network's rigs dig or its smelters take, when one side
+    /// is short by more than a tenth, a row naming it: the mine short ("add a 6 m bucket wheel or a drill") or the smelters ("add a furnace
+    /// square"). Only on a network with an Extraction line. The text is made again only when the rounded numbers change.
+    /// </summary>
+    private static void OreGaps(Construct c, View v)
+    {
+        var pit = false;
+        for (var i = 0; i < v.LineN; i++)
+            pit |= v.Lines[i].Kind == PlannerRowKind.Line && (v.Lines[i].Rigs > 0 || v.Lines[i].Role == LineRole.Extraction);
+        var n = v.OreNow;
+        if (pit)
+            PlannerExtraction.Takes(c, v.Members.AsSpan(0, v.MemberN), v.OreMat, v.OreTake, ref n);
+        var same = n == v.GapKeyN;
+        for (var k = 0; k < n; k++)
+        {
+            var key = HashCode.Combine(v.OreMat[k], (int)MathF.Round(v.OreIn[k]), (int)MathF.Round(v.OreTake[k]));
+            same &= v.GapKey[k] == key;
+            v.GapKey[k] = key;
+        }
+        v.GapKeyN = n;
+        if (!same)
+        {
+            v.GapN = 0;
+            var tbl = RecyclingTable.Current;
+            for (var k = 0; k < n && v.GapN < v.Gaps.Length; k++)
+            {
+                float into = v.OreIn[k], take = v.OreTake[k];
+                if (MathF.Abs(into - take) <= 0.1f * MathF.Max(into, take) || into <= 0 && take <= 0)
+                    continue;
+                var name = tbl.NameOf(v.OreMat[k]);
+                var head = $"{name} {into:0}/s in, smelters take {take:0}/s";
+                v.Gaps[v.GapN++] = into < take
+                    ? new PlannerGapRow { Node = name, Reason = head + (into <= 0 ? ": no rig on an Extraction line digs it" : ": the mine is short"), Choices = PlannerExtraction.Remedy(take - into, v.OreGrade[k] > 0 ? v.OreGrade[k] : BulkBelts.UnitsPerM3(v.OreMat[k])) }
+                    : new PlannerGapRow { Node = name, Reason = head + (take <= 0 ? ": no smelter on the network works it" : ": the smelters are short, the stockpile fills"), Choices = take <= 0 ? "link a Smelter's line to this console" : "add a furnace square or another Smelter" };
+            }
+        }
+        for (var k = 0; k < v.OreMat.Length; k++)
+            (v.OreMat[k], v.OreIn[k], v.OreTake[k], v.OreGrade[k]) = (0, 0, 0, 0);
+        v.OreNow = 0;
     }
 
     /// <summary>A row state's colour on the screens (the line lamps' greens and ambers).</summary>
@@ -388,6 +501,6 @@ public static class PlannerConsoleRows
         _ => "",
     };
 
-    private static readonly string[] AutoText = Enumerable.Range(0, 6).Select(k => k == 0 ? "Auto" : "Auto: " + PlannerSettings.Name((LineRole)k)).ToArray();
+    private static readonly string[] AutoText = Enumerable.Range(0, 7).Select(k => k == 0 ? "Auto" : "Auto: " + PlannerSettings.Name((LineRole)k)).ToArray();
     private static readonly string[] OvenText = Enumerable.Range(0, 3).Select(k => "Oven: " + PlannerSettings.Name((OvenRole)k)).ToArray();
 }

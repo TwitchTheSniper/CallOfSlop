@@ -781,6 +781,7 @@ public static partial class ConstructRoutes
         RebuildFlex(c);
         RebuildBuried(c); // (which cable and pipe segments lie in a wall: ConstructRoutesWalls.cs)
         BulkBelts.Count(c); // (its bulk belts: the belt step skips a body with none)
+        ConstructStockpiles.Count(c); // (its stockpile pieces: the stockpile step skips a body with none)
         Span<byte> branches = stackalloc byte[c.RouteNodeCount + 1];
         branches.Clear();
         for (var k = 0; k < c.RouteCount; k++)

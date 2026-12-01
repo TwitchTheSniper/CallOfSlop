@@ -775,6 +775,7 @@ public static partial class ConstructRender
             : d.IsRollerTile || d.IsTurntable ? d.HasWork && !p.Broken && RollerRuns.Moving(c, i) // (a Roller Tile's rollers turn while a piece rides its run, a turntable's disc while one crosses: drawing 23)
             : d.Role == PartRole.Generator && d.PlantShaft <= 0 ? d.HasWork && !p.Broken && PlantGives(c, i) // (a power plant's flywheel, fans and glow while it gives power: the Works Generator)
             : d.BeltPiece != BeltPiece.None ? d.HasWork && !p.Broken && BulkBelts.Working(c, i, out _beltHinge) // (a bulk belt piece: its rolls turn while a belt on its body runs, a hopper's gate and a sorter's flap swing to the way it feeds: RouteRender.Belt.cs)
+            : d.Stockpile != StockpilePiece.None ? d.HasWork && !p.Broken && world.StoreOf(c, i) is { Busy: true } // (a stockpile piece: a pad's lamps and beacons while it changes, a head's pulley, curtains and dust while it drops: ConstructStockpiles.cs)
             : d.Trench != TrenchPiece.None ? d.HasWork && !p.Broken && ConstructCutters.Working(world, c) // (a trencher's pieces: the chain runs round its boom, the wheels and the auger turn, while a chain on the body cuts: ConstructCutters.cs)
             : d.Role == PartRole.Battery ? false // (a battery's work is its charge bar, drawn by the charge: ChargeColour)
             : d.IsScoop ? d.HasWork && !p.Broken && world.StoreOf(c, i) is { Blocked: >= ConstructScoops.PourInto } // (a Dipper's door hangs open while it pours: its store's pour state, on the wire)
@@ -1132,6 +1133,14 @@ public static partial class ConstructRender
                 if (box.RigTravel > 0)
                     model *= Matrix4x4.CreateTranslation(axis * (float)(Now * ConstructCutters.ChainSpeed % box.RigTravel));
                 break;
+            case BoxWork.Hinge when p.D.Stockpile != StockpilePiece.None:
+            {
+                // A Stacker Head's rubber curtains swaying in the falling bulk, each a little after the last.
+                var pivot = p.Pos + Rot24.Apply(p.Rot, box.RigPivot);
+                var sway = MathF.Sin((float)(Now * 5.0) + box.RigPivot.X * 7f);
+                model = model * Matrix4x4.CreateTranslation(-pivot) * Matrix4x4.CreateFromAxisAngle(Rot24.Apply(p.Rot, Vector3.UnitX), sway * box.RigTravel * MathF.PI / 180f) * Matrix4x4.CreateTranslation(pivot);
+                break;
+            }
             case BoxWork.Hinge when p.D.IsScoop:
             {
                 // A Dipper's door, swung open about its hinge line while the bucket pours (its "pivot", across the part's up and its "axis").
@@ -1292,6 +1301,8 @@ public static partial class ConstructRender
             LastStoredCount++;
         }
         var table = RecyclingTable.Current;
+        if (cd.Stockpile == StockpilePiece.Pad && st.Amount > 0)
+            drawn += DrawHeap(gfx, in p, cd, st, seg * body); // (a Stockpile Pad's heap: ConstructStockpiles.Heap)
         if (ConstructStorage.FillBox(c, i, st, out var fc, out var fh))
         {
             if (cd.IsVolumeStore)
@@ -1313,6 +1324,26 @@ public static partial class ConstructRender
         ConstructStorage.PileBox(p, s, d, rot, count, out var pc, out var ph);
         gfx.Draw(Matrix4x4.CreateScale(ph * 2) * Matrix4x4.CreateTranslation(pc) * frame, d.Boxes[0].Color * shade, 1f, mode: 0);
         return true;
+    }
+
+    private const int HeapLayers = 8;
+
+    /// <summary>A Stockpile Pad's heap as <see cref="HeapLayers"/> stacked boxes, each the heap's width at its middle height, darker at the foot.</summary>
+    private static int DrawHeap(Renderer gfx, in CPart p, ConstructPartDef d, CStore st, in Matrix4x4 frame)
+    {
+        var heap = ConstructStockpiles.Heap(d, st.Amount, st.Material);
+        var colour = RecyclingTable.Current.ColourOf(st.Material);
+        var n = 0;
+        for (var k = 0; k < HeapLayers; k++)
+        {
+            if (!ConstructStockpiles.Layer(heap, k, HeapLayers, out var lc, out var lh))
+                break;
+            var mid = p.Pos + Rot24.Apply(p.Rot, lc + new Vector3(0, 0.004f * k, 0)); // (each layer's top a few mm off the next's foot)
+            var half = Rot24.ApplyHalf(p.Rot, lh + new Vector3(0, 0.005f, 0)); // (and 5 mm taller each way: it overlaps the next, no shared face)
+            gfx.Draw(Matrix4x4.CreateScale(half * 2) * Matrix4x4.CreateTranslation(mid) * frame, colour * (0.78f + 0.22f * k / HeapLayers), 1f, mode: 0);
+            n++;
+        }
+        return n;
     }
 
     private static int DrawFill(Renderer gfx, Vector3 fc, Vector3 fh, Vector3 colour, in Matrix4x4 frame)
