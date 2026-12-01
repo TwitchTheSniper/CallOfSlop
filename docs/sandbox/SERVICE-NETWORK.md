@@ -111,6 +111,35 @@ ways it can go.
 - Not yet: flap locks that cycle air, service levels behind hatches (F at a hatch), the Shell Control Chair's link, zero-g feet, and
   seeing a shell in a duct from a room.
 
+## B5 step 1: rail totes feed the guns (2026-12-01)
+
+Ship logistics' first step (four-concepts neon/10): rail totes keep a design's guns fed from the ship's own ammo
+(`Constructs/RailTotes.cs`, the rules in `Game/GameRailTotes.cs`).
+
+- **Who asks.** Each gun's hidden ammo store (the Ammo Box welded to a mount's gun, a module socket's Ammo Container) asks when it is
+  under half full. One tote serves a gun at a time; three ride a ship at most.
+- **Where it comes from.** Any bin on the ship holding bulk ammo (a Storage bin in the hold, a Materials Bin a player put aboard) whose
+  landing is on a rail. Ammo bought at a station lands in the ship's bins; a foundry makes it from steel and bronze.
+- **Landings.** A gun's store and a bin each meet the rails at the place on a rail run nearest them within 4.5 m (a hoist or a drop the
+  last few metres; it is not drawn and can't be cut yet). A gun with no rail that near is told "no rail within a hoist's reach".
+- **The ride.** The tote is loaded at the nearest bin by the uncut rails (the ammo leaves the bin then), rides at 3 m/s, fills the gun's
+  store at its landing (an Ammo Box by rounds, a Container by units) and rides home with what didn't fit, which goes back into its bin.
+  A save keeps the totes riding with their loads (the `TOTE` block after `SPCT`), so nothing is made or lost by a save.
+- **Cuts.** A rail cut (a hit on the run, `ShipNetworkState.CutRail`) under a tote loses it and its load; a tote whose every way on is cut
+  waits at its node (pulsing on the map) until a splice opens one. A gun whose rails to the ammo are all cut is told so once.
+- **Seeing it.** The Services map draws rails orange and the totes as orange boxes, and lists each gun's rounds and feed (a tote coming,
+  no rail, no ammo on the rails, rail cut). The crew aboard hear a lost or held tote and a gun that can't be fed.
+- **Wire.** `CBodyKind.Totes` (protocol 533): the totes and each gun's feed, on a change and every 2 s while one rides; the client moves a
+  tote on along its run between messages.
+- **Rails.** The routing lays a rail on the keel crawlway, a spine crawlway over the top deck where there is room and a gun on the back,
+  risers between two railed runs (hoists), and a gun's spur off a railed run; the player turns rails on or off per kind of run in the
+  Service view (`netRail`). The Horizon Freighter turns its dorsal rail on so its railgun is fed from the hold's bins.
+- **Check:** `--design-check NAME --totes` on a host with a joined client: each gun's and bin's landing, a gun emptied and filled from a
+  bin with every round counted, a riding tote's save bytes read back, and a tote lost on a cut rail. Window verb `totes` (loads a bin and
+  empties a gun so a tote sets out).
+- Not yet: tubes (3 kg carriers to rooms), the other consumers (life support cassettes, food, med kits), a shell carrying the last metre,
+  drawn hoists and tote models in the ducts, priorities in combat, far ships as rates.
+
 ## Data and routing
 
 - `ShipNetwork.cs`: nodes (junction, hatch, nook, flap valve, port, ...), edges (keel crawlway, double bottom, side gallery, soffit,
