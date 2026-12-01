@@ -61,6 +61,25 @@ data back". A hit that breaks parts off waits for the body's rebuild before it s
 - Wire: `CBodyKind.Network` (body, edge count, a byte per edge), sent on a change and every 5 s while any run is cut (protocol 519). Save:
   the `NETC` block after `CREW` in `WorldSaveBodies.cs` (only when something is cut).
 
+## B4 part 1: autonomous Service Shells (2026-12-01)
+
+A design carries autonomous Service Shells in its nooks' Micro pods: the designer's shell count, or one a nook when it gives none, at most
+8 (`Constructs/NetShells.cs`). Each is a dot on the network, never a body: the node it is at, or the run it walks and how far along, its
+task and its job. The server steps them once a second (`Game/GameNetworkShells.cs`, from `NetCablesTick`) on a crewed ship that is awake.
+
+- **Only with a crew member free (Karl).** A spare with no station, or the engineer at the Engineer's Panel with nothing in hand, runs them.
+  Nobody free: none sets out, and one on its way goes home (one already at a cut or a hatch finishes). A ship with no crew keeps them docked.
+- **Faults first.** A cut run sends the nearest docked shell (no two take one cut); it walks there (2 m/s, 3 on a rail, 3 s through a flap
+  valve's lock), splices it in 6 s, and everyone aboard reads "A service shell spliced the ... at FR n: power and data back". No loom is used.
+- **Rounds.** With nothing cut, a machine fed through a hatch or its room's flap whose Tune is under 70% sends one; 5 s there put its Tune
+  back to 100. Design pieces are not serviced machines yet (a design's Life Support Unit goes by its element's name), so on today's designs
+  the rounds find nothing.
+- Home to its nook after each job. Nothing is drawn, sent or saved yet: a loaded world starts them docked. Part 2 is the Services map on the
+  Engineer's panel (the dots, the rounds toggle, the operator line, a link from the panel); part 3 is driving one in the ducts.
+
+Check: `--design-check NAME --spider-cut --net --shells` (at 10x pace: a cut with no crew stays cut; crewed, a shell splices it and goes
+home; the rounds when a machine is behind a hatch).
+
 ## Data and routing
 
 - `ShipNetwork.cs`: nodes (junction, hatch, nook, flap valve, port, ...), edges (keel crawlway, double bottom, side gallery, soffit,

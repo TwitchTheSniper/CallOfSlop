@@ -12,7 +12,7 @@ namespace CallOfSlop;
 /// (ConstructPower.On), a drive stops pushing (ConstructThrust), a gun stops firing (ConstructWeapons). Doors hold what they are doing.
 /// Worked out only on a change (a cut, a splice, a rebuild): nothing per tick, nothing allocated then.
 /// </summary>
-public sealed class ShipNetworkState
+public sealed partial class ShipNetworkState
 {
     public const byte CutPower = 1, CutData = 2, CutTube = 4, CutRail = 8;
     /// <summary>A hit that cuts: at least this much damage (HP) within <see cref="HitReach"/> metres of a run's line.</summary>
@@ -56,6 +56,7 @@ public sealed class ShipNetworkState
             Reach(S, true);
             c.NetState = S;
         }
+        NetShells.Build(S); // (its autonomous Service Shells, docked: NetShells.cs)
         if (c.NetCutLoad is { } saved)
         {
             Array.Clear(S.EdgeCut);
