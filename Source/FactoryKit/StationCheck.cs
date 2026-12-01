@@ -592,6 +592,8 @@ public static class StationCheck
             }
         if (args.Contains("--planner-view"))
             PlannerViewDump(w, c, seconds); // (--planner-view: the Planner Console's Lines tab with each row's part, and each row's drill-in, at the end)
+        if (args.Contains("--planner-map"))
+            PlannerMapDump(w, c, seconds); // (--planner-map: the Planner Console's Map tab as text, at the end)
         if (slowMs > 0)
         {
             AllocProfile.On = false;
@@ -1293,6 +1295,41 @@ public static class StationCheck
                 if (detail.RowN > 12)
                     Console.WriteLine($"    ... {detail.RowN - 12} more");
             }
+        }
+    }
+
+    /// <summary>
+    /// The Planner Console's Map tab as text (--planner-map): each console's floors, every machine's footprint, floor, line and state (and how
+    /// long it has held it), and the links between them, read the way the panel reads them.
+    /// </summary>
+    private static void PlannerMapDump(ConstructWorld w, Construct c, double now)
+    {
+        var map = new PlannerMap();
+        for (var p = 0; p < c.PartCount; p++)
+        {
+            if (c.DefOf(p).Logic != CLogic.PlannerConsole)
+                continue;
+            var v = PlannerConsoleRows.Of(w, c, p, now);
+            var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            map.Update(w, c, p, v, now);
+            var ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            map.Reset();
+            t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            map.Update(w, c, p, v, now);
+            ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; // (the second layout: no JIT)
+            Console.WriteLine($"planner map, console {p}: {map.NodeN} machines, {map.EdgeN} links, {map.FloorN} floor(s) at {string.Join(", ", map.Floors.Take(map.FloorN).Select(f => $"{f:0.0} m"))}; laid out in {ms:0.0} ms; {map.Running} working, {map.Waiting} waiting, {map.Stuck} stuck");
+            for (var k = 0; k < map.NodeN; k++)
+            {
+                ref readonly var n = ref map.Nodes[k];
+                Console.WriteLine($"  [{k}] {n.Name} ({n.KindName}, part {n.Part}) {n.Min.X:0.0},{n.Min.Y:0.0} to {n.Max.X:0.0},{n.Max.Y:0.0} floor {n.FloorIx} line {(n.Line >= 0 ? v.Lines[n.Line].Name : "-")}: {n.State} {n.Word}; opens {(PlannerMap.OpensRow(n) is var r and >= 0 ? v.Lines[r].Name : "nothing")}");
+            }
+            for (var e = 0; e < map.EdgeN; e++)
+                Console.WriteLine($"  link {map.Nodes[map.Edges[e].From].Name} -> {map.Nodes[map.Edges[e].To].Name}");
+            if (Environment.GetEnvironmentVariable("PLMAP_ROUTES") is { } who)
+                foreach (var part in who.Split(',').Select(int.Parse))
+                    for (var r = 0; r < c.RouteCount; r++)
+                        if (c.Routes[r].Source == part || MachineBlocks.Owner(c, c.Routes[r].Source) == part || MachineBlocks.AsmOf(c, c.Routes[r].Source) is var a and >= 0 && a == MachineBlocks.AsmOf(c, part))
+                            Console.WriteLine($"  route {r} {c.Routes[r].Type} fed {c.Routes[r].FedEnd} {c.Routes[r].Source} {c.DefOf(c.Routes[r].Source).Name} -> {c.Routes[r].To} {c.DefOf(c.Routes[r].To).Name}");
         }
     }
 }
