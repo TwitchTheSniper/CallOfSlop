@@ -2034,6 +2034,18 @@ screen. Its outputs are **Gaps** (how many gaps the works check found: none unti
 - The rows come from `PlannerConsoleRows` (line states, station jobs, oven states, each line machine's head order), read four times a
   second at most and kept per console and rebuild; it is the one file that switches to the core planner's `PlannerView` once that is on
   main.
+- **Part pictures and the drill-in** (Sean, 2026-12-01: "a graphic showing which part the lines are trying to make... which station is
+  trying to make which piece... which pieces are being waited upon"). The Lines tab's first column, Making, shows each row's part as
+  the inventory's tile (`SandboxTiles`: a shipped blueprint's atlas tile, a kit's part, a made part's pooled tile; nothing is drawn in 3D
+  a frame): a station's build, an oven's head order, a line's running machine's head order (`UiPlannerParts.cs`, worked out four times a
+  second). Clicking a row opens its drill-in (`PlannerPartView.cs`, twice a second while shown): the part large, "Waiting on:" the
+  pieces asked for and not yet in, and every piece with its picture, fitted of needed, who makes it and how it stands (waited for now:
+  the station's note names it; waiting, queued, making, on its way, in the hold, not asked yet, fitted), worst first. A station's pieces
+  are its blueprint's kinds counted on its build, joined with its craft orders (`Where` is the machine; a baked part's kit station is
+  named beside its oven); an oven's are its queue, each with the station building its kit; a line's are its machines' head orders and
+  the station each works for. A station or oven in "Made by" opens in turn, Back goes up. Everything it reads is on the wire (station
+  job, craft orders, order queues, the build's parts), so a joined client sees what the host sees. It never changes an order.
+  `--station-check SITE --build NAME --planner-view` prints the Lines rows' parts and every drill-in at the end of the run.
 - `--planner-check SITE [--link lines|all]` builds a site headless with a Planner Console linked to every Line Console (and station and
   oven) and prints the network, the rows and the screen: Zero Day Works II gives 22 linked, 51 members, and its six Laser Cutters not
   linked (no Line Console's Run reaches them). The new part file moved part ids (protocol 511); its recipe is at the end of `Assembling.Tail`.
