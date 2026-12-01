@@ -35,7 +35,7 @@ public enum WeaponMount : byte
 /// launchers use, so the designer and the kit have one source. Saved as JSON (<see cref="Format"/>) in the save folder's WeaponDesigns
 /// (WeaponDesignStore.cs). Free of game state: a design check builds it (WeaponDesignCheck.cs).
 /// </summary>
-public sealed class WeaponDesign
+public sealed partial class WeaponDesign
 {
     public const string Format = "call-of-slop-weapon-design/1";
 
@@ -130,7 +130,12 @@ public sealed class WeaponDesign
         _ => Count,
     } + (Launcher != "Pylon" && Hoist ? 2 * Magazine : 0);
 
-    public WeaponDesign Copy() => (WeaponDesign)MemberwiseClone();
+    public WeaponDesign Copy()
+    {
+        var d = (WeaponDesign)MemberwiseClone();
+        d.Kit = Kit?.Copy();
+        return d;
+    }
 
     /// <summary>The fewest and most guns a designed Autoloader serves (the press's loaders between half an S's and an L's).</summary>
     public const float LoaderLeast = 0.5f, LoaderMost = 4f;
@@ -263,7 +268,7 @@ public sealed class WeaponDesign
         if (Loader)
             reach = Math.Max(reach, mid + LoaderBlank(LoaderServes).H / 200.0);
         if (Ready)
-            reach = Math.Max(reach, mid + 0.35); // (the ready magazine: 0.7 m tall, TurretText)
+            reach = Math.Max(reach, mid + 0.35); // (the ready magazine: 0.7 m tall whatever its depth, TurretText)
         return reach;
     }
 
@@ -332,11 +337,11 @@ public sealed class WeaponDesign
     /// <summary>A new design of a mount with its own first choices (the designer's mount buttons).</summary>
     public static WeaponDesign New(WeaponMount mount, string name) => mount switch
     {
-        WeaponMount.Hardpoint => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "AA Gun" },
+        WeaponMount.Hardpoint => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "AA Gun", Kit = new GunKit() },
         WeaponMount.Casemate => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "Autocannon" },
         WeaponMount.Spinal => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "Cannon" },
         WeaponMount.Launcher => new WeaponDesign { Name = name, Mount = mount, Launcher = "Box", Count = PylonMost },
-        _ => new WeaponDesign { Name = name },
+        _ => new WeaponDesign { Name = name, Kit = new GunKit() },
     };
 
     /// <summary>Why this design can't be written (null: it can), in words a player reads.</summary>
@@ -350,7 +355,12 @@ public sealed class WeaponDesign
                 return "the size is S or M";
             if (Mount == WeaponMount.Spinal && Size != 'S')
                 return "a spinal mount comes in size S (a Spinal Cradle on a 2 m round plug)";
-            if (Array.IndexOf(Guns, Gun) < 0)
+            if (Kit != null)
+            {
+                if (KitRefusal() is { } kw)
+                    return kw;
+            }
+            else if (Array.IndexOf(Guns, Gun) < 0)
                 return $"{Gun} isn't a ship gun ({string.Join(", ", Guns)})";
         }
         switch (Mount)
@@ -370,6 +380,8 @@ public sealed class WeaponDesign
                     return $"a {RingWords} takes 1 to {most} trunk segments: more reach under the ring's base, past its Ammo in's coupling";
                 if (Ready && Size != 'M')
                     return "a ready magazine goes on a Turret Trunk M (size M)";
+                if (ReadyX != 0 && (ReadyX < ReadyLeast - 1e-4f || ReadyX > ReadyMost + 1e-4f || MathF.Abs(ReadyX / ReadyStep - MathF.Round(ReadyX / ReadyStep)) > 1e-3f))
+                    return $"a ready magazine stands {ReadyLeast:0.0} to {ReadyMost:0.0} m off the trunk, in {ReadyStep:0.0} m steps: a deeper one reaches past the plug's hole";
                 break;
             }
             case WeaponMount.Launcher:
@@ -401,11 +413,12 @@ public sealed class WeaponDesign
     /// <summary>What it is, for its blueprint's description (the shipped ones keep their own words: <see cref="Shipped"/>).</summary>
     public string About()
     {
-        var guns = Twin ? $"twin {Gun}s" : AnA(Gun);
+        var one = Kit != null ? KitWords() : AnA(Gun);
+        var guns = Kit != null ? Twin ? $"twin guns, each {KitWords()}" : one : Twin ? $"twin {Gun}s" : AnA(Gun);
         switch (Mount)
         {
             case WeaponMount.Hardpoint:
-                return $"A {W}x{L} hardpoint designed at a Weapon Designer Console: {(GunCount == 2 ? $"two {Gun}s side by side" : AnA(Gun))} bolted to the plug's face{(!Box ? "" : GunCount == 2 ? ", each with an Ammo Box on top" : ", an Ammo Box on top")}; the ship aims {(GunCount == 2 ? "them" : "it")}, and the plug's Data 1 fires {(GunCount == 2 ? "them" : "it")}";
+                return $"A {W}x{L} hardpoint designed at a Weapon Designer Console: {(GunCount == 2 ? Kit != null ? $"two guns side by side, each {one}" : $"two {Gun}s side by side" : one)} bolted to the plug's face{(!Box ? "" : Kit != null ? GunCount == 2 ? ", each with an Ammo Box on its side" : ", an Ammo Box on its side" : GunCount == 2 ? ", each with an Ammo Box on top" : ", an Ammo Box on top")}; the ship aims {(GunCount == 2 ? "them" : "it")}, and the plug's Data 1 fires {(GunCount == 2 ? "them" : "it")}";
             case WeaponMount.Casemate:
                 return $"A {W}x{W} casemate designed at a Weapon Designer Console: {AnA(Gun)} in a Casemate Yoke {Size}'s ball, swinging {FixedMountParts.Swing} deg either way on a Casemate Cradle {Size} inside its armoured collar{(Box ? ", an Ammo Box on the gun" : "")}; the plug's Data 1 fires it";
             case WeaponMount.Spinal:
@@ -425,7 +438,7 @@ public sealed class WeaponDesign
         var house = Gunhouse ? $" in a Gunhouse {Size}" : "";
         var works = (Loader, Ready) switch
         {
-            (true, true) => $", with an {LoaderWords} and a ready magazine (an Ammo Container) bolted to its trunk, which turns with the gun{(Twin ? "s" : "")}",
+            (true, true) => $", with an {LoaderWords} and a ready magazine (an Ammo Container{(ReadyX > 0 ? $" {ReadyDepth:0.0} m deep" : "")}) bolted to its trunk, which turns with the gun{(Twin ? "s" : "")}",
             (true, false) => $", with an {LoaderWords} bolted to its trunk, which turns with the gun{(Twin ? "s" : "")}",
             (false, true) => $", with a ready magazine (an Ammo Container) bolted to its trunk, which turns with the gun{(Twin ? "s" : "")}",
             _ => "",
@@ -477,12 +490,15 @@ public sealed class WeaponDesign
         string[] spots = W == 1 ? ["s0.2"] : ["s0.2", "s1.2"]; // (on the back row: a Cannon reaches 1.75 m ahead of its middle and 0.45 m behind it)
         foreach (var spot in spots)
         {
-            steps.Add(Step(Gun, 0, spot, "bottom"));
+            steps.Add(Kit != null ? Step(KitReceiver(), 0, spot, "bottom", KitConfig()) : Step(Gun, 0, spot, "bottom"));
             guns.Add(steps.Count - 1);
         }
         if (Box)
             foreach (var g in guns.ToArray())
-                steps.Add(Step("Ammo Box", g, "top", "bottom"));
+                steps.Add(Kit != null ? Step("Ammo Box", g, "right", "left") : Step("Ammo Box", g, "top", "bottom")); // (a kit's top takes its scope)
+        if (Kit != null)
+            foreach (var g in guns.ToArray())
+                KitSteps(steps, g, "left");
         return Blueprint(Name, Words(about ?? About(), $"Fit it to a {SocketName} in Proud style, its guns' line clear: they fire along the socket's -z. Run the ship's ammo feed into the plate's Ammo A.", by),
             SquareModule("turret"), steps, guns, guns);
     }
@@ -549,10 +565,10 @@ public sealed class WeaponDesign
             $"    {{ \"part\": \"{RingPart()}\", \"on\": 0, \"socket\": \"{Middle(D)}\", \"by\": \"base\" }}", // (a sized ring by its pressed key, Pressed.SizedTurret)
             $"    {{ \"part\": \"Turret Floor {ring}\", \"on\": 1, \"socket\": \"top\", \"by\": \"base\" }}",
             $"    {{ \"part\": \"Gun Trunnion {(Twin ? "M" : "S")}\", \"on\": 2, \"socket\": \"top\", \"by\": \"base\" }}", // (the elevation hinge: Gun Trunnion M centres a twin pair on the axis)
-            $"    {{ \"part\": \"{Gun}\", \"on\": 3, \"socket\": \"leaf\", \"by\": \"bottom\" }}",
+            Kit != null ? Step(KitReceiver(), 3, "leaf", "bottom", KitConfig()) : $"    {{ \"part\": \"{Gun}\", \"on\": 3, \"socket\": \"leaf\", \"by\": \"bottom\" }}",
         };
         if (Twin)
-            steps.Add($"    {{ \"part\": \"{Gun}\", \"on\": 4, \"socket\": \"right\", \"by\": \"left\" }}");
+            steps.Add(Kit != null ? Step(KitReceiver(), 4, "right", "left", KitConfig()) : $"    {{ \"part\": \"{Gun}\", \"on\": 4, \"socket\": \"right\", \"by\": \"left\" }}");
         // The trunk: segments down the ring's bore under the floor, each by socket (a bare "at" would land on the still side).
         var last = 2;
         for (var k = 0; k < Segments; k++)
@@ -563,9 +579,12 @@ public sealed class WeaponDesign
         if (Loader) // (across the guns, on the trunk's flat side)
             steps.Add($"    {{ \"part\": \"{LoaderPart()}\", \"on\": {last}, \"socket\": \"+x\", \"by\": \"front\" }}");
         if (Ready) // the ready magazine on the trunk's other side (ConstructWeapons.Autoload): 0.6 x 0.7 x 0.8 m, 5 mm off the trunk's face, its top under the ring's base
-            steps.Add($"    {{ \"part\": \"Ammo Container\", \"on\": {last}, \"socket\": \"-x\", \"by\": \"+x\", \"config\": {{ \"sizeX\": 0.6, \"sizeY\": 0.7, \"sizeZ\": 0.8, \"atX\": -0.105, \"atY\": 0, \"atZ\": 0, \"material\": \"ammo\" }} }}");
+            steps.Add($"    {{ \"part\": \"Ammo Container\", \"on\": {last}, \"socket\": \"-x\", \"by\": \"+x\", \"config\": {{ \"sizeX\": {Num(ReadyDepth)}, \"sizeY\": 0.7, \"sizeZ\": 0.8, \"atX\": -0.105, \"atY\": 0, \"atZ\": 0, \"material\": \"ammo\" }} }}");
         if (Gunhouse)
             steps.Add($"    {{ \"part\": \"Gunhouse {(Twin ? "M" : "S")}\", \"on\": 2, \"socket\": \"house\", \"by\": \"base\" }}"); // (the gunhouse last, so the steps the wires name keep their places)
+        if (Kit != null) // (a kit's pieces after everything, so no step index moves: the feed on each receiver's outer side, the first's left, the twin's right)
+            for (var k = 0; k < (Twin ? 2 : 1); k++)
+                KitSteps(steps, 4 + k, k == 0 ? "left" : "right");
         return "{\n" +
             "  \"format\": \"call-of-slop-construct-blueprint/1\",\n" +
             $"  \"name\": \"{Name}\",\n" +
@@ -620,10 +639,14 @@ public sealed class WeaponDesign
                 o["mount"] = new JsonObject { ["kind"] = "turret", ["size"] = Size.ToString(), ["gunhouse"] = Gunhouse };
                 if (RingCm != 0) // (written only when sized: an older file reads as its size's own ring)
                     o["mount"]!["ring"] = RingCm;
-                o["gun"] = new JsonObject { ["part"] = Gun, ["count"] = Twin ? 2 : 1 };
+                o["gun"] = new JsonObject { ["part"] = Kit != null ? Assembly : Gun, ["count"] = Twin ? 2 : 1 };
+                if (Kit != null)
+                    o["gun"]!["kit"] = Kit.ToJson();
                 o["works"] = new JsonObject { ["segments"] = Segments, ["loader"] = Loader, ["ready"] = Ready };
                 if (Serves != 0)
                     o["works"]!["serves"] = Serves;
+                if (ReadyX != 0)
+                    o["works"]!["readySize"] = ReadyX;
                 break;
             case WeaponMount.Launcher:
                 o["mount"] = new JsonObject { ["kind"] = "launcher", ["launcher"] = Launcher };
@@ -632,7 +655,9 @@ public sealed class WeaponDesign
                 break;
             default:
                 o["mount"] = new JsonObject { ["kind"] = MountNames[(int)Mount], ["size"] = Size.ToString() };
-                o["gun"] = new JsonObject { ["part"] = Gun, ["count"] = GunCount };
+                o["gun"] = new JsonObject { ["part"] = Kit != null ? Assembly : Gun, ["count"] = GunCount };
+                if (Kit != null)
+                    o["gun"]!["kit"] = Kit.ToJson();
                 o["works"] = new JsonObject { ["box"] = Box };
                 break;
         }
@@ -681,7 +706,13 @@ public sealed class WeaponDesign
                 Magazine = (int?)works?["magazine"] ?? 2,
                 RingCm = (int?)mount["ring"] ?? 0,
                 Serves = (float?)works?["serves"] ?? 0,
+                ReadyX = (float?)works?["readySize"] ?? 0,
             };
+            if (d.Gun == Assembly && gun?["kit"] is JsonObject kit) // (a gun built from pieces: its whole-gun fallback stays the default; "assembly" with no kit is refused by name)
+            {
+                d.Kit = GunKit.FromJson(kit);
+                d.Gun = "Autocannon";
+            }
             d.Count = d.Mount == WeaponMount.Launcher ? (int?)missile?["stations"] ?? PylonMost : (int?)gun?["count"] ?? 1;
             why = check ? d.Refusal() : null;
             return d;

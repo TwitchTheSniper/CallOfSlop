@@ -12,7 +12,7 @@ namespace CallOfSlop;
 /// </summary>
 public static class WeaponDesignCheck
 {
-    public readonly record struct GunLine(string Name, float Damage, float Rpm, int Mag, float Reload, bool Ready, string Problem);
+    public readonly record struct GunLine(string Name, float Damage, float Rpm, int Mag, float Reload, bool Ready, string Problem, float Range = 0, float SpreadDeg = 0, float Speed = 0);
 
     public sealed class Result
     {
@@ -77,7 +77,8 @@ public static class WeaponDesignCheck
         {
             ref readonly var g = ref c.Guns[k];
             var rpm = g.Interval > 0 ? 60f * World.TickRate / g.Interval : 0;
-            res.Guns.Add(new GunLine(c.DefOf(g.Part).Name, g.Def == null ? 0 : (float)g.Def.Damage * Math.Max(1, g.Shots), rpm, g.Mag, g.ReloadTicks / (float)World.TickRate, g.Ready, g.Problem));
+            res.Guns.Add(new GunLine(d.Kit != null ? WeaponDesign.PieceWords(c.DefOf(g.Part).Name) : c.DefOf(g.Part).Name, g.Def == null ? 0 : (float)g.Def.Damage * Math.Max(1, g.Shots), rpm, g.Mag, g.ReloadTicks / (float)World.TickRate, g.Ready, g.Problem,
+                g.MaxRange, g.Spread * 2 * 180 / MathF.PI, g.RoundV));
         }
         for (var i = 0; i < c.PartCount; i++)
             if (c.DefOf(i).Name.StartsWith(Ordnance.Prefix, StringComparison.Ordinal))
@@ -143,8 +144,79 @@ public static class WeaponDesignCheck
             else if (pd.WorksKind == WorksKind.Loader)
                 res.Checks.Add((true, $"its Autoloader serves {pd.WorksServes:0.##} gun{(pd.WorksServes == 1 ? "" : "s")} of {d.GunCount}"));
         }
+        if (d.Mount == WeaponMount.Turret)
+            Swing(c, res);
         if (d.Mount == WeaponMount.Turret && !d.Loader)
             res.Checks.Add((true, "no autoloader: the guns reload at their own pace"));
         return res;
+    }
+
+    /// <summary>
+    /// The guns' swing (a turret's): what rides the Gun Trunnion's leaf turned through its elevation range in 5 deg steps, each solid box
+    /// against every solid box that stays (pedestals, gunhouse, floor; not the trunnion's hidden seat post). The first meeting is a failed
+    /// check (the gun would clip the gunhouse or the floor as it lifts).
+    /// </summary>
+    private static void Swing(Construct c, Result res)
+    {
+        var j = -1;
+        for (var k = 0; k < c.JointCount; k++)
+            if (c.DefOf(c.Joints[k].Hinge).Name.StartsWith("Gun Trunnion", StringComparison.Ordinal))
+                j = k;
+        if (j < 0)
+            return;
+        ref readonly var jt = ref c.Joints[j];
+        var leaf = c.LeafSegOf(j);
+        var moving = new List<(int Part, Vector3 C, Vector3 H)>();
+        var still = new List<(int Part, Vector3 C, Vector3 H)>();
+        for (var i = 0; i < c.PartCount; i++)
+            for (var b = 0; b < c.SolidCount(i); b++)
+            {
+                if (i == jt.Hinge && b < c.DefOf(i).Boxes.Length && c.DefOf(i).Boxes[b].Hidden)
+                    continue; // (the trunnion's hidden post under its leaf socket: a seat no one sees, which the guns' breech passes as it lifts)
+                c.SolidBox(i, b, out var centre, out var half);
+                (c.Parts[i].Seg == leaf ? moving : still).Add((i, centre, half));
+            }
+        var axis = Vector3.Normalize(jt.Axis);
+        var steps = Math.Max(1, (int)MathF.Ceiling((jt.Max - jt.Min) / (5 * MathF.PI / 180)));
+        for (var n = 0; n <= steps; n++)
+        {
+            var a = jt.Min + (jt.Max - jt.Min) * n / steps;
+            var q = Quaternion.CreateFromAxisAngle(axis, a);
+            for (var m = 0; m < moving.Count; m++)
+            {
+                var centre = jt.Pivot + Vector3.Transform(moving[m].C - jt.Pivot, q);
+                for (var s = 0; s < still.Count; s++)
+                    if (Overlap(centre, moving[m].H, q, still[s].C, still[s].H))
+                    {
+                        res.Checks.Add((false, $"as the guns lift, at {a * 180 / MathF.PI:0} deg the {WeaponDesign.PieceWords(c.DefOf(moving[m].Part).Name)} meets the {c.DefOf(still[s].Part).Name}: a smaller gun or piece, or no gunhouse"));
+                        return;
+                    }
+            }
+        }
+        res.Checks.Add((true, $"the guns swing clear from {jt.Min * 180 / MathF.PI:0} to {jt.Max * 180 / MathF.PI:0} deg"));
+    }
+
+    /// <summary>Does a box turned by <paramref name="q"/> (centre, half sizes) meet an axis-aligned one? The separating axis test, 1 mm grace.</summary>
+    private static bool Overlap(Vector3 ac, Vector3 ah, Quaternion q, Vector3 bc, Vector3 bh)
+    {
+        Vector3[] a = [Vector3.Transform(Vector3.UnitX, q), Vector3.Transform(Vector3.UnitY, q), Vector3.Transform(Vector3.UnitZ, q)];
+        Vector3[] b = [Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ]; // (a check run on a change, never a tick: it may allocate)
+        var t = bc - ac;
+        bool Apart(Vector3 l)
+        {
+            if (l.LengthSquared() < 1e-8f)
+                return false;
+            var ra = ah.X * MathF.Abs(Vector3.Dot(a[0], l)) + ah.Y * MathF.Abs(Vector3.Dot(a[1], l)) + ah.Z * MathF.Abs(Vector3.Dot(a[2], l));
+            var rb = bh.X * MathF.Abs(l.X) + bh.Y * MathF.Abs(l.Y) + bh.Z * MathF.Abs(l.Z);
+            return MathF.Abs(Vector3.Dot(t, l)) > ra + rb - 0.001f * l.Length();
+        }
+        for (var i = 0; i < 3; i++)
+            if (Apart(a[i]) || Apart(b[i]))
+                return false;
+        for (var i = 0; i < 3; i++)
+            for (var k = 0; k < 3; k++)
+                if (Apart(Vector3.Cross(a[i], b[k])))
+                    return false;
+        return true;
     }
 }
