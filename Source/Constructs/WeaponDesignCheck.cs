@@ -1,4 +1,5 @@
 using System.Numerics;
+using CallOfSlop.PartKit.Generators;
 
 namespace CallOfSlop;
 
@@ -21,6 +22,7 @@ public static class WeaponDesignCheck
         public double Depth; // how deep its socket must be (m)
         public double MostDepth; // the deepest a socket of its size may be
         public string Tag = "";
+        public int Missiles; // (ordnance aboard: on its stations and in its magazine)
         public readonly List<GunLine> Guns = [];
         public readonly List<(bool Ok, string Text)> Checks = [];
         public readonly List<string> Warnings = []; // (what a works may not make: the send still goes, the station says what it waits for)
@@ -66,19 +68,53 @@ public static class WeaponDesignCheck
         var m = c.Modules[mi];
         var table = ModuleSocketTable.Current;
         res.Tag = ModuleSocketTable.TagNames[(int)m.Primary];
-        res.Depth = MathF.Ceiling((-m.Min.Y + 0.1f) / table.DepthStep) * table.DepthStep; // (the plug's rest frame: its face at y 0, the works below; as WeaponCheck reads it)
-        res.MostDepth = table.MostDepth(d.D);
+        var behind = -m.Min.Y; // (the plug's rest frame: its face at y 0, the works below; as WeaponCheck reads it)
+        res.Depth = d.Mount == WeaponMount.Casemate
+            ? MathF.Ceiling((float)FixedMountParts.CollarH(d.Size == 'M' ? 1 : 0) / table.DepthStep - 0.001f) * table.DepthStep // (a casemate's well: as deep as its collar is tall, so the lip meets the hull)
+            : d.Style == "Proud" ? 0 : MathF.Ceiling((behind + 0.1f) / table.DepthStep) * table.DepthStep;
+        res.MostDepth = table.MostDepth(Math.Min(d.W, d.L));
         for (var k = 0; k < c.GunCount; k++)
         {
             ref readonly var g = ref c.Guns[k];
             var rpm = g.Interval > 0 ? 60f * World.TickRate / g.Interval : 0;
             res.Guns.Add(new GunLine(c.DefOf(g.Part).Name, g.Def == null ? 0 : (float)g.Def.Damage * Math.Max(1, g.Shots), rpm, g.Mag, g.ReloadTicks / (float)World.TickRate, g.Ready, g.Problem));
         }
-        res.Checks.Add((m.Primary == ModTag.Turret, $"reads as a {res.Tag} module on a {d.D} m round plug"));
-        res.Checks.Add((res.Depth <= res.MostDepth, res.Depth <= res.MostDepth
-            ? $"its works reach {-m.Min.Y:0.00} m behind the plug: a socket {res.Depth:0.00} m deep holds it (at most {res.MostDepth:0.##} m)"
-            : $"its works reach {-m.Min.Y:0.00} m behind the plug, past the deepest {d.D} m socket ({res.MostDepth:0.##} m)"));
-        res.Checks.Add((c.GunCount == (d.Twin ? 2 : 1), $"{c.GunCount} gun(s) on the trunnion"));
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.DefOf(i).Name.StartsWith(Ordnance.Prefix, StringComparison.Ordinal))
+                res.Missiles++;
+        // The footprint: nothing past the plug's sides (a socket's room is its plug's square or circle; ModuleSockets.OutOfRoom).
+        var plugDef = c.DefOf(plug);
+        var pAt = c.Parts[plug].Pos; // (built at the origin unturned, the plug unturned at its root: the body's frame is the plug's, shifted)
+        var side = MathF.Max(MathF.Max(pAt.X + plugDef.BoundsMin.X - m.Min.X, m.Max.X - pAt.X - plugDef.BoundsMax.X), MathF.Max(pAt.Z + plugDef.BoundsMin.Z - m.Min.Z, m.Max.Z - pAt.Z - plugDef.BoundsMax.Z));
+        res.Checks.Add((side < 0.02f, side < 0.02f ? $"inside its plug's {(d.Round ? $"{d.D} m circle" : $"{d.W}x{d.L} m square")}" : $"it sticks out {side:0.00} m past the plug's side: a {d.SocketName} won't take it (a bigger mount will)"));
+        // A gun along the socket's normal (a casemate's, a spinal mount's) has its muzzle out past the hull: past a casemate's lip, past a spinal mount's face.
+        if (d.Mount is WeaponMount.Casemate or WeaponMount.Spinal)
+        {
+            var face = pAt.Y + plugDef.BoundsMax.Y + (d.Mount == WeaponMount.Casemate ? (float)FixedMountParts.CollarH(d.Size == 'M' ? 1 : 0) : 0);
+            for (var k = 0; k < c.GunCount; k++)
+            {
+                ConstructWeapons.MuzzleWorld(c, k, out var muzzle, out _);
+                var out_ = muzzle.Y - face;
+                res.Checks.Add((out_ > 0.05f, out_ > 0.05f ? $"the {c.DefOf(c.Guns[k].Part).Name}'s muzzle is {out_:0.00} m out past the hull" : $"the {c.DefOf(c.Guns[k].Part).Name} is too short: its muzzle is {-out_:0.00} m inside the hull ({(d.Mount == WeaponMount.Spinal ? "the cradle wants a long gun" : "under the collar's lip")})"));
+            }
+        }
+        var want = d.Mount == WeaponMount.Launcher ? ModTag.Missile : ModTag.Turret;
+        res.Checks.Add((m.Primary == want, $"reads as a {res.Tag} module on a {(d.Round ? $"{d.D} m round" : $"{d.W}x{d.L}")} plug"));
+        if (d.Style == "Proud")
+        {
+            var past = behind + c.DefOf(plug).BoundsMin.Y; // (past the plug's own back, which a Proud socket's plate takes)
+            res.Checks.Add((past < 0.05f, past < 0.05f ? "nothing reaches behind the plug: a Proud socket holds it" : $"it reaches {past:0.00} m behind the plug's back, where a Proud socket's hull is"));
+        }
+        else
+            res.Checks.Add((res.Depth <= res.MostDepth, res.Depth <= res.MostDepth
+                ? d.Mount == WeaponMount.Casemate
+                    ? $"its collar stands {FixedMountParts.CollarH(d.Size == 'M' ? 1 : 0):0.00} m: a well {res.Depth:0.00} m deep sets its lip at the hull (at most {res.MostDepth:0.##} m)"
+                    : $"its works reach {behind:0.00} m behind the plug: a socket {res.Depth:0.00} m deep holds it (at most {res.MostDepth:0.##} m)"
+                : $"it needs a socket {res.Depth:0.00} m deep, past the deepest {d.SocketName} ({res.MostDepth:0.##} m)"));
+        if (d.Mount == WeaponMount.Launcher)
+            res.Checks.Add((res.Missiles == d.Missiles, $"{res.Missiles} missile(s) aboard ({d.Missiles} asked)"));
+        else
+            res.Checks.Add((c.GunCount == d.GunCount, $"{c.GunCount} gun(s) on the mount"));
         foreach (var g in res.Guns)
             if (g.Problem.Length > 0 && !g.Problem.Contains("feed", StringComparison.OrdinalIgnoreCase) && !g.Problem.Contains("magazine", StringComparison.OrdinalIgnoreCase))
                 res.Checks.Add((false, $"the {g.Name}: {g.Problem}"));
@@ -91,7 +127,7 @@ public static class WeaponDesignCheck
             if (seen.Add(pd.Id) && !(BakeKits.Has(pd) && BakeKits.OffAssembler(pd)) && PressTable.Current.PresetKeyOf(pd) == null) // (WorkOrders.CatalogueMaker's rule: an oven's kit, a press's preset, else an Assembler's)
                 res.Warnings.Add($"the {pd.Name} is an Assembler's part: no press or oven at a works makes it, so bring it to the station by hand");
         }
-        if (!d.Loader)
+        if (d.Mount == WeaponMount.Turret && !d.Loader)
             res.Checks.Add((true, "no autoloader: the guns reload at their own pace"));
         return res;
     }

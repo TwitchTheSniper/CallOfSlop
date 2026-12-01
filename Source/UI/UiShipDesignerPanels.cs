@@ -1060,10 +1060,10 @@ public sealed partial class Ui
         }
         var names = new List<string> { NoTurret };
         foreach (var s in WeaponDesign.Shipped)
-            if (s.Design.D == size)
+            if (s.Design.Mount == WeaponMount.Turret && s.Design.D == size) // (turrets only: a socket here is a round Opening on the hull, where fixed mounts and launchers don't go)
                 names.Add(s.Design.Name);
         foreach (var k in _keptTurrets)
-            if (k.D == size && !names.Contains(k.Name))
+            if (k.Mount == WeaponMount.Turret && k.D == size && !names.Contains(k.Name))
                 names.Add(k.Name);
         var current = Str(p, "module");
         if (current.Length > 0 && !names.Contains(current))
@@ -1072,7 +1072,7 @@ public sealed partial class Ui
         {
             if (v == NoTurret)
                 Cmd(C("setPiece", ("id", pid), ("module", "")));
-            else if (_keptTurrets.Find(k => k.Name == v && k.D == size) is { } kept && !WeaponDesign.Shipped.Any(s => s.Design.Name == v))
+            else if (_keptTurrets.Find(k => k.Name == v && k.Mount == WeaponMount.Turret && k.D == size) is { } kept && !WeaponDesign.Shipped.Any(s => s.Design.Name == v))
                 Cmd(C("setPiece", ("id", pid), ("module", v), ("moduleDesign", kept.ToJson())));
             else
                 Cmd(C("setPiece", ("id", pid), ("module", v), ("moduleDesign", "")));

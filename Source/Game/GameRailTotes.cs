@@ -24,8 +24,9 @@ public sealed partial class Game
     {
         foreach (var c in Constructs.Bodies)
         {
-            if (c.NetState is not { Guns.Length: > 0 } S || c.Wreck)
-                continue;
+            if (c.NetState is not { } S || c.Wreck || S.Guns.Length == 0 && S.ToteCount == 0)
+                continue; // (a tote whose gun went still rides home)
+            S.TotesReadAt = Environment.TickCount64; // (the host's map moves its totes on from this second's step, as a client's does)
             for (var i = 0; i < S.ToteCount;)
                 i += ToteStep(c, S, i) ? 1 : 0; // (false: the tote at i went, the last moved into its slot)
             for (var k = 0; k < S.Guns.Length; k++)
@@ -44,13 +45,13 @@ public sealed partial class Game
             case RailTotes.Ride.Lost:
             {
                 var rounds = t.Units * ConstructAmmo.RoundsPerUnit;
-                S.Alarm = $"RAIL TOTE LOST: the rail at FR {ShipNetworkState.FrameOf(S, t.Edge):0} was cut under it{(rounds > 0 ? $", {rounds} rounds for {gunName} gone" : "")}. Splice it at a service hatch";
+                Say(S, $"RAIL TOTE LOST: the rail at FR {ShipNetworkState.FrameOf(S, t.Edge):0} was cut under it{(rounds > 0 ? $", {rounds} rounds for {gunName} gone" : "")}. Splice it at a service hatch");
                 Constructs.Events.Add($"construct {c.Id}: a rail tote ({rounds} rounds, for {gunName}) lost on the cut run {t.Edge}");
                 RemoveTote(S, i);
                 return false;
             }
             case RailTotes.Ride.Held when !held:
-                S.Alarm = $"RAIL TOTE HELD at FR {NodeFrame(S, t.Node):0}: every rail on to {(t.Task == ToteTask.Out ? gunName : "its store")} is cut. Splice one and it goes on";
+                Say(S, $"RAIL TOTE HELD at FR {NodeFrame(S, t.Node):0}: every rail on to {(t.Task == ToteTask.Out ? gunName : "its store")} is cut. Splice one and it goes on");
                 break;
             case RailTotes.Ride.Arrived when t.Task == ToteTask.Out:
             {
@@ -76,6 +77,9 @@ public sealed partial class Game
             S.TotesDirty = true;
         return true;
     }
+
+    /// <summary>A notice for everyone aboard, after any other this second (a cut's alarm, another gun's) rather than over it.</summary>
+    private static void Say(ShipNetworkState S, string said) => S.Alarm = S.Alarm == null ? said : S.Alarm + ". " + said;
 
     private static void RemoveTote(ShipNetworkState S, int i)
     {
@@ -145,37 +149,46 @@ public sealed partial class Game
         if (feed != g.Feed)
             (g.Feed, S.TotesDirty) = (feed, true);
         if (feed is GunFeed.NoRail or GunFeed.NoStock or GunFeed.Cut && g.Told != feed)
-            S.Alarm = feed switch
+            Say(S, feed switch
             {
                 GunFeed.NoRail => $"{g.Name}: {rounds} rounds left, and no rail comes within a hoist's reach of it ({RailTotes.HoistReach:0.#} m): give it a rail in the Ship Designer's Service view",
                 GunFeed.NoStock => $"{g.Name}: {rounds} rounds left, and no bin on the rails holds ammo: load ammo into a bin by the rails (the hold's)",
                 _ => $"{g.Name}: {rounds} rounds left, and every rail from the ammo to it is cut: splice the rail",
-            };
+            });
         g.Told = feed is GunFeed.Full or GunFeed.Coming ? GunFeed.Full : feed;
+    }
+
+    private bool AnyStock(Construct c, ShipNetworkState S, int ammo)
+    {
+        foreach (var (part, _) in S.ToteStores)
+            if (part < c.PartCount && c.Parts[part].Working && Constructs.StoreOf(c, part) is { Amount: > 0 } st && st.Material == ammo)
+                return true;
+        return false;
     }
 
     /// <summary>A tote loaded at the nearest bin on the uncut rails with ammo, sent to gun <paramref name="k"/>: Coming, or why none could go.</summary>
     private GunFeed SendTote(Construct c, ShipNetworkState S, int k, int wantRounds)
     {
         ref var g = ref S.Guns[k];
+        var ammo = RecyclingTable.Current.IdOf(ConstructAmmo.Material);
+        if (!AnyStock(c, S, ammo))
+            return GunFeed.NoStock; // (before the rail searches: an empty hold costs a low gun nothing a second)
         Span<float> distA = stackalloc float[CallOfSlop.ShipDesigner.ShipNetwork.MaxNodes];
         Span<float> distB = stackalloc float[CallOfSlop.ShipDesigner.ShipNetwork.MaxNodes];
         Span<byte> prev = stackalloc byte[CallOfSlop.ShipDesigner.ShipNetwork.MaxNodes];
         RailTotes.Paths(S, S.N.Edges[g.Landing.Edge].A, distA, prev);
         RailTotes.Paths(S, S.N.Edges[g.Landing.Edge].B, distB, prev);
-        var ammo = RecyclingTable.Current.IdOf(ConstructAmmo.Material);
-        var (best, bestD, stock) = (-1, float.MaxValue, false);
+        var (best, bestD) = (-1, float.MaxValue);
         for (var s = 0; s < S.ToteStores.Length; s++)
         {
             var (part, land) = S.ToteStores[s];
             if (part >= c.PartCount || !c.Parts[part].Working || Constructs.StoreOf(c, part) is not { Amount: > 0 } st || st.Material != ammo)
                 continue;
-            stock = true;
             if (RailTotes.SpotDist(S, g.Landing, distA, distB, land) is var dd && dd < bestD)
                 (bestD, best) = (dd, s);
         }
         if (best < 0)
-            return stock ? GunFeed.Cut : GunFeed.NoStock;
+            return GunFeed.Cut;
         var (from, home) = S.ToteStores[best];
         var want = Math.Clamp((wantRounds + ConstructAmmo.RoundsPerUnit - 1) / ConstructAmmo.RoundsPerUnit, 1, RailTotes.Units);
         var units = Constructs.Withdraw(c, from, want);

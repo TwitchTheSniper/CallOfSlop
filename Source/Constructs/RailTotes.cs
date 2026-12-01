@@ -54,6 +54,7 @@ public struct GunStore
     public short Part; // its part
     public RailSpot Landing; // where its hoist meets a rail (none: no rail within reach)
     public string Name; // "PDC socket FR 39", for the player's text
+    public string El; // its design element's id: a tote finds its gun again by it when the list is built again
     public GunFeed Feed; // server-worked, sent to the clients
     public GunFeed Told; // server: the last state everyone aboard was told
 }
@@ -93,12 +94,25 @@ public static partial class RailTotes
                 continue;
             var land = any ? Landing(net, c.Parts[i].Pos + (d.BoundsMin + d.BoundsMax) * 0.5f) : RailSpot.No;
             if (gun)
-                guns.Add(new GunStore { Part = (short)i, Landing = land, Name = GunName(S, el!) });
+                guns.Add(new GunStore { Part = (short)i, Landing = land, Name = GunName(S, el!), El = el! });
             else if (land.Some)
                 stores.Add(((short)i, land));
         }
         if (guns.Count > sbyte.MaxValue)
             guns.RemoveRange(sbyte.MaxValue, guns.Count - sbyte.MaxValue);
+        for (var k = 0; k < S.ToteCount;)
+        {
+            ref var t = ref S.Totes[k];
+            var (nodes, edges) = (net.Nodes.Count, net.Edges.Count);
+            if (t.Node < nodes && t.Goal.Edge < edges && t.Home.Edge < edges && (t.Edge == None || t.Edge < edges && t.Next < nodes))
+            {
+                k++;
+                continue;
+            }
+            Console.WriteLine($"[totes] construct {c.Id}: a rail tote with {t.Units * ConstructAmmo.RoundsPerUnit} rounds is outside the ship's network as routed again: lost");
+            S.Totes[k] = S.Totes[--S.ToteCount];
+            S.TotesDirty = true;
+        }
         var arr = guns.ToArray();
         var same = S.Guns.Length == arr.Length;
         for (var k = 0; same && k < arr.Length; k++)
@@ -108,8 +122,19 @@ public static partial class RailTotes
                 (arr[k].Feed, arr[k].Told) = (S.Guns[k].Feed, S.Guns[k].Told);
         else
             for (var k = 0; k < S.ToteCount; k++)
-                if (S.Totes[k].Gun >= arr.Length)
-                    S.Totes[k].Gun = -1; // (its gun went: it comes home)
+            {
+                // A tote follows its gun by its element, not its place in the list; one whose gun went turns for home.
+                ref var t = ref S.Totes[k];
+                var was = t.Gun >= 0 && t.Gun < S.Guns.Length ? S.Guns[t.Gun].El : null;
+                t.Gun = (sbyte)(was == null ? -1 : Array.FindIndex(arr, g => g.El == was));
+                if (t.Task == ToteTask.Out && (t.Gun < 0 || !arr[t.Gun].Landing.Some))
+                    (t.Gun, t.Task, t.Goal) = (-1, ToteTask.Back, t.Home);
+                else if (t.Task == ToteTask.Out)
+                    t.Goal = arr[t.Gun].Landing;
+                if (t.Edge != None)
+                    Orient(S, ref t);
+                S.TotesDirty = true;
+            }
         S.Guns = arr;
         S.ToteStores = [.. stores];
         if (c.ToteLoad is { } saved)
@@ -340,11 +365,11 @@ public static partial class RailTotes
 
     /// <summary>
     /// Server: a body's totes and its guns' feed when they changed, or every few seconds (CBodyKind.Totes: u16 body, u8 totes, each u8 node,
-    /// run, next, how far along (0..255), units, task (bit 7: held), gun (255 none); then u8 guns, a feed byte each; protocol 532). False: nothing to send.
+    /// run, next, how far along (0..255), units, task (bit 7: held), gun (255 none); then u8 guns, a feed byte each; protocol 533). False: nothing to send.
     /// </summary>
     public static bool Write(PacketWriter w, Construct c)
     {
-        if (c.NetState is not { Guns.Length: > 0 } S)
+        if (c.NetState is not { } S || S.Guns.Length == 0 && S.ToteCount == 0 && !S.TotesDirty)
             return false;
         var ms = Environment.TickCount64;
         if (!S.TotesDirty && ms - S.TotesSentAt < (S.ToteCount > 0 ? RefreshMs : IdleRefreshMs))
@@ -407,7 +432,7 @@ public static partial class RailTotes
 
     // ---- The save ----------------------------------------------------------------------------------------------------------------
 
-    private const int ToteBytes = 21; // a saved tote: node, run, next, T, goal (run, T), home (run, T), units, task, gun, from
+    private const int ToteBytes = 22; // a saved tote: node, run, next, T, goal (run, T), home (run, T), units, task, gun, from
 
     /// <summary>The bytes a save keeps (the totes riding, with their loads, so a save never makes or loses ammo), or null when none rides.</summary>
     public static byte[]? SaveBytes(Construct c)

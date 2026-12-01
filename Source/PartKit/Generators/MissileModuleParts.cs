@@ -217,68 +217,85 @@ public sealed class MissileModuleParts : IPartGenerator
         }
         public int Part(string part, int on, string socket, string by, int spin = 0, string? config = null) =>
             Add($"{{ \"part\": \"{part}\", \"on\": {on}, \"socket\": \"{socket}\", \"by\": \"{by}\"{(spin != 0 ? $", \"spin\": {spin}" : "")}{(config != null ? $", \"config\": {{ {config} }}" : "")} }}");
-        public void Load(int rack, int count, int spin = 0)
+        public void Load(int rack, int count, string missile, int spin = 0)
         {
             for (var k = 0; k < count; k++)
-                Part(Missile, rack, $"lug{k}", "lug", spin);
+                Part(missile, rack, $"lug{k}", "lug", spin);
         }
     }
 
     /// <summary>The plug's primary: Missile (1 + ModTag.Missile), so its rounds and hoist never outweigh the racks into a Utility module.</summary>
     private static string Primary => $"\"modPrimary\": {1 + (int)ModTag.Missile}";
 
-    private static string Text(string name, int w, int l, string about, Steps s, IEnumerable<int> launchers) =>
+    private static string Text(string name, int w, int l, string about, string by, Steps s, IEnumerable<int> launchers) =>
         "{\n" +
         "  \"format\": \"call-of-slop-construct-blueprint/1\",\n" +
         $"  \"name\": \"{name}\",\n" +
-        $"  \"description\": \"{about} Written by the part kit (missile_module).\",\n" +
+        $"  \"description\": \"{about}{(by.Length > 0 ? " " + by : "")}\",\n" +
         $"  \"module\": {{ \"w\": {w}, \"l\": {l}, \"primary\": \"missile\", \"tags\": [\"missile\"] }},\n" +
         "  \"steps\": [\n" + string.Join(",\n", s.Lines) + "\n  ],\n" +
         // the trigger: the plug's Data 1 into each launcher rack, so the ship's fire signal into the plate's Data 1 lets the salvo go
         "  \"wires\": [ " + string.Join(", ", launchers.Select(r => $"[0, {r}]")) + " ]\n" +
         "}\n";
 
-    private static string BoxBlueprint()
+    private const string By = "Written by the part kit (missile_module).";
+
+    /// <summary>The most missiles a magazine rack under a battery's hoist holds (a grid of one row of four).</summary>
+    public const int MagazineMost = 4;
+
+    /// <summary>
+    /// The Missile Box battery's blueprint (the shipped one with the defaults; the Weapon Designer's launchers with their own choices,
+    /// WeaponDesign.cs): <paramref name="missile"/> on every station, a Reload Hoist and two magazine racks of <paramref name="magFill"/>
+    /// each when <paramref name="hoist"/>. <paramref name="about"/> null: the shipped description.
+    /// </summary>
+    public static string BoxBlueprint(string name = "Module Missile Box 2x3", string missile = Missile, bool hoist = true, int magFill = 2, string? about = null, string by = By)
     {
         var s = new Steps();
         s.Add($"{{ \"part\": \"Module Plug 2x3\", \"config\": {{ {Primary} }} }}");
         var shell = s.Part("Missile Box Shell", 0, "tc", "base");
         var upper = s.Part(Rack(3), shell, "rack0", "top", config: "\"fireOrder\": 1");
         var lower = s.Part(Rack(3), shell, "rack1", "top", config: "\"fireOrder\": 1");
-        s.Load(upper, 3);
-        s.Load(lower, 3);
+        s.Load(upper, 3, missile);
+        s.Load(lower, 3, missile);
         for (var k = 0; k < 6; k++)
             s.Part("Missile Cell Door", shell, $"door{k}", "hang");
-        var hoist = s.Part("Reload Hoist S", shell, "hoist", "back", spin: BoxHoistSpin);
-        var magA = s.Part(Rack(4), hoist, "+x", "top", spin: MagSpin);
-        var magB = s.Part(Rack(4), hoist, "-x", "top", spin: MagSpin);
-        s.Load(magA, 2);
-        s.Load(magB, 2);
-        return Text("Module Missile Box 2x3", 2, 3,
-            $"A 2x3 missile battery: six radar-guided missiles in an armoured box proud of the hull, two racks of three behind a door each, fired as a salvo by the plug's Data 1 (each door opens for its missile), with a Reload Hoist and two magazine racks of four (half full) hanging under the plate that load the box again. Fit it to a Module Socket 2x3 in Opening style at least {BoxDepth:0.0#} m deep, the box's front clear: it fires along the socket's -z. A Reload Hoist beside the socket with its Chute out into the plate's Chute A fills the magazine from the ship.",
-            s, [upper, lower]);
+        if (hoist)
+            Magazine(s, s.Part("Reload Hoist S", shell, "hoist", "back", spin: BoxHoistSpin), missile, magFill);
+        return Text(name, 2, 3,
+            about ?? $"A 2x3 missile battery: six radar-guided missiles in an armoured box proud of the hull, two racks of three behind a door each, fired as a salvo by the plug's Data 1 (each door opens for its missile), with a Reload Hoist and two magazine racks of four (half full) hanging under the plate that load the box again. Fit it to a Module Socket 2x3 in Opening style at least {BoxDepth:0.0#} m deep, the box's front clear: it fires along the socket's -z. A Reload Hoist beside the socket with its Chute out into the plate's Chute A fills the magazine from the ship.",
+            by, s, [upper, lower]);
     }
 
-    private static string CellsBlueprint()
+    /// <summary>The Missile Cells battery's blueprint, as <see cref="BoxBlueprint"/>.</summary>
+    public static string CellsBlueprint(string name = "Module Missile Cells 3x3", string missile = Missile, bool hoist = true, int magFill = 2, string? about = null, string by = By)
     {
         var s = new Steps();
         s.Add($"{{ \"part\": \"Module Plug 3x3\", \"config\": {{ {Primary} }} }}");
         var well = s.Part("Missile Cell Well", 0, "s1.1", "base");
         var a = s.Part(Rack(2), well, "rack0", "top", spin: CellRackSpin, config: "\"fireOrder\": 1");
         var b = s.Part(Rack(2), well, "rack1", "top", spin: CellRackSpin, config: "\"fireOrder\": 1");
-        s.Load(a, 2, CellMissileSpin);
-        s.Load(b, 2, CellMissileSpin);
+        s.Load(a, 2, missile, CellMissileSpin);
+        s.Load(b, 2, missile, CellMissileSpin);
         for (var k = 0; k < 4; k++)
             s.Part("Missile Cell Door", well, $"hatch{k}", "hang", spin: k < 2 ? HatchSpinPlus : HatchSpinMinus);
-        var hoist = s.Part("Reload Hoist S", well, "hoist", "back", spin: CellHoistSpin);
-        var magA = s.Part(Rack(4), hoist, "+x", "top", spin: MagSpin);
-        var magB = s.Part(Rack(4), hoist, "-x", "top", spin: MagSpin);
-        s.Load(magA, 2);
-        s.Load(magB, 2);
-        return Text("Module Missile Cells 3x3", 3, 3,
-            $"A 3x3 vertical-launch missile battery: four radar-guided missiles standing nose up in a deep well, flush under the hull behind a hatch each, fired as a salvo by the plug's Data 1 (each hatch opens for its missile; each runs straight out on its motor before it turns), with a Reload Hoist and two magazine racks of four (half full) on the well's floor that load the cells again. Fit it to a Module Socket 3x3 in Opening style at least {CellsDepth:0.0#} m deep. A Reload Hoist beside the socket with its Chute out into the plate's Chute A fills the magazine from the ship.",
-            s, [a, b]);
+        if (hoist)
+            Magazine(s, s.Part("Reload Hoist S", well, "hoist", "back", spin: CellHoistSpin), missile, magFill);
+        return Text(name, 3, 3,
+            about ?? $"A 3x3 vertical-launch missile battery: four radar-guided missiles standing nose up in a deep well, flush under the hull behind a hatch each, fired as a salvo by the plug's Data 1 (each hatch opens for its missile; each runs straight out on its motor before it turns), with a Reload Hoist and two magazine racks of four (half full) on the well's floor that load the cells again. Fit it to a Module Socket 3x3 in Opening style at least {CellsDepth:0.0#} m deep. A Reload Hoist beside the socket with its Chute out into the plate's Chute A fills the magazine from the ship.",
+            by, s, [a, b]);
     }
+
+    /// <summary>A hoist's two magazine racks of four, <paramref name="fill"/> missiles on each.</summary>
+    private static void Magazine(Steps s, int hoist, string missile, int fill)
+    {
+        var magA = s.Part(Rack(MagazineMost), hoist, "+x", "top", spin: MagSpin);
+        var magB = s.Part(Rack(MagazineMost), hoist, "-x", "top", spin: MagSpin);
+        s.Load(magA, fill, missile);
+        s.Load(magB, fill, missile);
+    }
+
+    /// <summary>An open launcher rack's name: one row of <paramref name="columns"/> stations, as the batteries' (a pylon's rack).</summary>
+    public static string RackName(int columns) => Rack(columns);
 
     // The turns about each step's socket (ConstructBuild's spin) that put a part the way round its battery wants it.
     private const int BoxHoistSpin = 0, CellHoistSpin = 0, MagSpin = 0, CellRackSpin = 2, HatchSpinPlus = 1, HatchSpinMinus = 2, CellMissileSpin = 2;

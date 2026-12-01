@@ -5,35 +5,128 @@ using CallOfSlop.PartKit.Generators;
 
 namespace CallOfSlop;
 
+/// <summary>What a weapon design stands on (the design file's "mount.kind").</summary>
+public enum WeaponMount : byte
+{
+    Turret, // a ring on a round plug: the gun turns (Opening style)
+    Hardpoint, // guns bolted straight onto a square plug's face: the ship aims them (Proud)
+    Casemate, // a gun in an armoured collar on a square plug, swinging a few degrees in a ball mount (Well)
+    Spinal, // a gun in a Spinal Cradle down a round plug's hole, along the ship's axis (Opening)
+    Launcher, // missiles: an armoured box, a well of cells or an open pylon rack, and their reloads (Opening or Proud)
+}
+
 /// <summary>
-/// A weapon design (weapon assemblies, the Weapon Designer; design https://claude.ai/artifact/REAYNt3ZJtZa9WxEH5uPfq sheet 11): a turret
-/// module as a few choices, written out as the module blueprint a Building Station builds. v1 is the turrets the shipped parts make:
-/// size S (a Turret Ring S on a 2 m Round Module Plug, one gun on a Gun Trunnion S) or M (Ring M on 3 m, a twin pair on a Gun Trunnion M),
-/// the gun, how many Turret Trunk segments hang under the floor, an Autoloader of the ring's size on the last one, a ready magazine (M:
-/// its offset is the trunk M's) and the gunhouse. The shipped turrets are designs too (<see cref="Shipped"/>): the part kit writes their
-/// blueprints through <see cref="Text"/> (turret_module, TurretModuleParts.cs), so the designer and the kit have one source.
-/// Saved as JSON (<see cref="Format"/>) in the save folder's WeaponDesigns (WeaponDesignStore.cs). Free of game state: a design check
-/// builds it (WeaponDesignCheck.cs).
+/// A weapon design (weapon assemblies, the Weapon Designer; design https://claude.ai/artifact/REAYNt3ZJtZa9WxEH5uPfq sheet 11): a weapon
+/// module as a few choices, written out as the module blueprint a Building Station builds. Five mounts (<see cref="WeaponMount"/>):
+/// <list type="bullet">
+/// <item>a <b>turret</b>: size S (a Turret Ring S on a 2 m Round Module Plug, one gun on a Gun Trunnion S) or M (Ring M on 3 m, a twin pair
+/// on a Gun Trunnion M), the gun, how many Turret Trunk segments hang under the floor, an Autoloader of the ring's size on the last one, a
+/// ready magazine (M: its offset is the trunk M's) and the gunhouse;</item>
+/// <item>a <b>hardpoint</b>: one gun on a 1x3 Module Plug (S) or two side by side on a 2x3 (M), with an Ammo Box on each if asked
+/// (3 m long: the plug's room takes the whole gun, and a Cannon is 2.2 m);</item>
+/// <item>a <b>casemate</b>: a gun standing out of a 2x2 (S) or 3x3 (M) plug in a Casemate Cradle and Yoke (FixedMountParts.cs), a ball
+/// mount swinging it 15 deg either way, its collar as tall as the socket's well is deep;</item>
+/// <item>a <b>spinal</b> mount: a gun in a Spinal Cradle on a 2 m round plug (ShipWorksParts.Cradle);</item>
+/// <item>a <b>launcher</b>: the Missile Box (2x3) or the Missile Cells (3x3) with any missile the racks take, with or without the Reload
+/// Hoist and its magazine (MissileModuleParts.cs), or an open pylon rack of one to three missiles on a 1x3 plug.</item>
+/// </list>
+/// The shipped turrets and spinal mount are designs too (<see cref="Shipped"/>): the part kit writes their blueprints through
+/// <see cref="Text"/> (turret_module, TurretModuleParts.cs), and the missile batteries through the same MissileModuleParts writers the
+/// launchers use, so the designer and the kit have one source. Saved as JSON (<see cref="Format"/>) in the save folder's WeaponDesigns
+/// (WeaponDesignStore.cs). Free of game state: a design check builds it (WeaponDesignCheck.cs).
 /// </summary>
 public sealed class WeaponDesign
 {
     public const string Format = "call-of-slop-weapon-design/1";
 
-    /// <summary>The guns a turret may carry: those with the bottom socket a trunnion takes and the right socket a twin pair joins by.</summary>
+    /// <summary>The guns a mount may carry: those with the bottom socket a trunnion takes, the right socket a twin pair joins by and the back a cradle takes.</summary>
     public static readonly string[] Guns = ["Autocannon", "Cannon", "AA Gun", "Mounted MG"];
+
+    /// <summary>The mounts' names in a design file, in <see cref="WeaponMount"/>'s order.</summary>
+    public static readonly string[] MountNames = ["turret", "hardpoint", "casemate", "spinal", "launcher"];
+
+    /// <summary>A launcher's kinds: the armoured box, the vertical cells, the open pylon rack.</summary>
+    public static readonly string[] Launchers = ["Box", "Cells", "Pylon"];
+
+    /// <summary>The missile the shipped batteries carry, which a new launcher starts with.</summary>
+    public const string ShippedMissile = MissileModuleParts.Missile;
+
+    /// <summary>The widest missile a launcher's racks take (cm): their stations are 28 cm apart.</summary>
+    public const int MissileMostCm = 25;
+
+    /// <summary>The most stations a pylon's rack has, across its 1 m plug.</summary>
+    public const int PylonMost = 3;
 
     /// <summary>The longest name a design may have (it names its blueprint, PlayerBlueprints.NameRefusal).</summary>
     public const int MaxName = PlayerBlueprints.MaxName;
 
     public string Name = "My Turret";
-    public char Size = 'S'; // 'S' or 'M'
+    public WeaponMount Mount = WeaponMount.Turret;
+    public char Size = 'S'; // 'S' or 'M' (a turret's, a hardpoint's and a casemate's; a spinal mount is S)
     public string Gun = "Autocannon";
-    public int Segments = 2;
-    public bool Loader = true, Ready, Gunhouse = true;
+    public int Segments = 2; // (a turret's trunk)
+    public bool Loader = true, Ready, Gunhouse = true; // (a turret's works)
+    public int Count = 1; // a pylon's stations (1 to PylonMost)
+    public bool Box; // an Ammo Box bolted on each gun (a hardpoint's or a casemate's)
+    public string Launcher = "Box", Missile = ShippedMissile;
+    public bool Hoist = true; // a launcher's Reload Hoist and magazine (the box and the cells)
+    public int Magazine = 2; // missiles on each of the hoist's two magazine racks
 
-    public int D => Size == 'M' ? 3 : 2;
-    public bool Twin => Size == 'M';
-    private int SizeIndex => Size == 'M' ? 1 : 0;
+    /// <summary>A round plug's diameter, or a square plug's short side (m).</summary>
+    public int D => Mount switch
+    {
+        WeaponMount.Turret => Size == 'M' ? 3 : 2,
+        WeaponMount.Spinal => 2,
+        _ => W,
+    };
+
+    /// <summary>The plug's cells across and along (a round plug's are its diameter).</summary>
+    public int W => Mount switch
+    {
+        WeaponMount.Hardpoint => Size == 'M' ? 2 : 1,
+        WeaponMount.Casemate => Size == 'M' ? 3 : 2,
+        WeaponMount.Launcher => Launcher switch { "Cells" => 3, "Pylon" => 1, _ => 2 },
+        _ => D,
+    };
+    public int L => Mount switch
+    {
+        WeaponMount.Launcher or WeaponMount.Hardpoint => 3, // (a hardpoint's plug as long as a ship gun: a Cannon is 2.2 m)
+        _ => W,
+    };
+
+    /// <summary>On a round plug (a turret, a spinal mount), else a square one.</summary>
+    public bool Round => Mount is WeaponMount.Turret or WeaponMount.Spinal;
+
+    /// <summary>The socket style it is made for: Opening (works behind the plate), Well (a casemate) or Proud (nothing behind the plate).</summary>
+    public string Style => Mount switch
+    {
+        WeaponMount.Turret or WeaponMount.Spinal => "Opening",
+        WeaponMount.Casemate => "Well",
+        WeaponMount.Launcher when Launcher != "Pylon" => "Opening",
+        _ => "Proud",
+    };
+
+    /// <summary>The socket's name in words: "Round Module Socket 2 m" or "Module Socket 2x3".</summary>
+    public string SocketName => Round ? $"Round Module Socket {D} m" : $"Module Socket {W}x{L}";
+
+    public bool Twin => Mount == WeaponMount.Turret && Size == 'M';
+
+    /// <summary>The guns it carries (none on a launcher).</summary>
+    public int GunCount => Mount switch
+    {
+        WeaponMount.Turret => Twin ? 2 : 1,
+        WeaponMount.Hardpoint => Size == 'M' ? 2 : 1,
+        WeaponMount.Launcher => 0,
+        _ => 1,
+    };
+
+    /// <summary>The missiles it holds as built: on its stations, and in the hoist's magazine.</summary>
+    public int Missiles => Mount != WeaponMount.Launcher ? 0 : Launcher switch
+    {
+        "Box" => 6,
+        "Cells" => 4,
+        _ => Count,
+    } + (Launcher != "Pylon" && Hoist ? 2 * Magazine : 0);
 
     public WeaponDesign Copy() => (WeaponDesign)MemberwiseClone();
 
@@ -47,20 +140,58 @@ public sealed class WeaponDesign
         return n;
     }
 
+    /// <summary>A new design of a mount with its own first choices (the designer's mount buttons).</summary>
+    public static WeaponDesign New(WeaponMount mount, string name) => mount switch
+    {
+        WeaponMount.Hardpoint => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "AA Gun" },
+        WeaponMount.Casemate => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "Autocannon" },
+        WeaponMount.Spinal => new WeaponDesign { Name = name, Mount = mount, Size = 'S', Gun = "Cannon" },
+        WeaponMount.Launcher => new WeaponDesign { Name = name, Mount = mount, Launcher = "Box", Count = PylonMost },
+        _ => new WeaponDesign { Name = name },
+    };
+
     /// <summary>Why this design can't be written (null: it can), in words a player reads.</summary>
     public string? Refusal()
     {
-        if (Size is not ('S' or 'M'))
-            return "the size is S or M";
-        if (Array.IndexOf(Guns, Gun) < 0)
-            return $"{Gun} isn't a turret gun ({string.Join(", ", Guns)})";
-        var most = MostSegments(Size);
-        if (Segments < 1 || Segments > most)
-            return $"a Turret Ring {Size} takes 1 to {most} trunk segments: more reach under the ring's base, past its Ammo in's coupling";
-        if (Ready && Size != 'M')
-            return "a ready magazine goes on a Turret Trunk M (size M)";
-        if (PlayerBlueprints.NameRefusal(Name) is { } bad) // (the host keeps its blueprint under this name)
-            return $"its name: {bad}";
+        if (Mount > WeaponMount.Launcher)
+            return "its mount is a turret, a hardpoint, a casemate, a spinal mount or a launcher";
+        if (Mount != WeaponMount.Launcher)
+        {
+            if (Size is not ('S' or 'M'))
+                return "the size is S or M";
+            if (Mount == WeaponMount.Spinal && Size != 'S')
+                return "a spinal mount comes in size S (a Spinal Cradle on a 2 m round plug)";
+            if (Array.IndexOf(Guns, Gun) < 0)
+                return $"{Gun} isn't a ship gun ({string.Join(", ", Guns)})";
+        }
+        switch (Mount)
+        {
+            case WeaponMount.Turret:
+            {
+                var most = MostSegments(Size);
+                if (Segments < 1 || Segments > most)
+                    return $"a Turret Ring {Size} takes 1 to {most} trunk segments: more reach under the ring's base, past its Ammo in's coupling";
+                if (Ready && Size != 'M')
+                    return "a ready magazine goes on a Turret Trunk M (size M)";
+                break;
+            }
+            case WeaponMount.Launcher:
+                if (Array.IndexOf(Launchers, Launcher) < 0)
+                    return $"a launcher is a {string.Join(", ", Launchers)}";
+                if (OrdnanceDesign.Parse(Missile, out var bad) is not { } od)
+                    return $"its missile doesn't read: {bad}";
+                if (od.Kind != OrdKind.Missile)
+                    return "its racks take missiles, not bombs";
+                if (od.DiameterCm > MissileMostCm)
+                    return $"its missile is {od.DiameterCm} cm across: the racks take {MissileMostCm} cm at most";
+                if (Launcher == "Pylon" && (Count < 1 || Count > PylonMost))
+                    return $"a pylon's rack has 1 to {PylonMost} stations";
+                if (Launcher != "Pylon" && (Magazine < 0 || Magazine > MissileModuleParts.MagazineMost))
+                    return $"a magazine rack holds 0 to {MissileModuleParts.MagazineMost} missiles";
+                break;
+        }
+        if (PlayerBlueprints.NameRefusal(Name) is { } why) // (the host keeps its blueprint under this name)
+            return $"its name: {why}";
         return null;
     }
 
@@ -68,10 +199,32 @@ public sealed class WeaponDesign
     public string? SendRefusal() =>
         Refusal() ?? (ConstructBuild.FindBlueprint(Name) != null ? $"a shipped blueprint is named {Name}: give the design a name of its own" : null);
 
+    private static string AnA(string word) => ("AEIOU".Contains(word[0]) ? "an " : "a ") + word;
+
     /// <summary>What it is, for its blueprint's description (the shipped ones keep their own words: <see cref="Shipped"/>).</summary>
     public string About()
     {
-        var guns = Twin ? $"twin {Gun}s" : (Gun.StartsWith('A') ? "an " : "a ") + Gun;
+        var guns = Twin ? $"twin {Gun}s" : AnA(Gun);
+        switch (Mount)
+        {
+            case WeaponMount.Hardpoint:
+                return $"A {W}x{L} hardpoint designed at a Weapon Designer Console: {(GunCount == 2 ? $"two {Gun}s side by side" : AnA(Gun))} bolted to the plug's face{(!Box ? "" : GunCount == 2 ? ", each with an Ammo Box on top" : ", an Ammo Box on top")}; the ship aims {(GunCount == 2 ? "them" : "it")}, and the plug's Data 1 fires {(GunCount == 2 ? "them" : "it")}";
+            case WeaponMount.Casemate:
+                return $"A {W}x{W} casemate designed at a Weapon Designer Console: {AnA(Gun)} in a Casemate Yoke {Size}'s ball, swinging {FixedMountParts.Swing} deg either way on a Casemate Cradle {Size} inside its armoured collar{(Box ? ", an Ammo Box on the gun" : "")}; the plug's Data 1 fires it";
+            case WeaponMount.Spinal:
+                return $"A spinal gun designed at a Weapon Designer Console: {AnA(Gun)} in a Spinal Cradle on a 2 m round plug, its breech {ShipWorksParts.CradleD + 0.15:0.0#} m back behind the plug and its barrel out past the face";
+            case WeaponMount.Launcher:
+            {
+                var what = OrdnanceDesign.Parse(Missile, out _) is { } od && Missile != ShippedMissile ? $"{od.DiameterCm} cm missiles of the player's design" : "radar-guided missiles";
+                var mag = Hoist && Launcher != "Pylon" ? $", with a Reload Hoist and two magazine racks of {MissileModuleParts.MagazineMost} ({Magazine} on each) under the plate that load it again" : ", no reloads";
+                return Launcher switch
+                {
+                    "Cells" => $"A 3x3 vertical-launch missile battery designed at a Weapon Designer Console: four {what} standing nose up in a deep well behind a hatch each, fired as a salvo by the plug's Data 1{mag}",
+                    "Pylon" => $"A 1x3 pylon designed at a Weapon Designer Console: an open rack of {Count} {what} hanging off the plug's face, fired as a salvo by the plug's Data 1; reload it by hand",
+                    _ => $"A 2x3 missile battery designed at a Weapon Designer Console: six {what} in an armoured box proud of the hull, two racks of three behind a door each, fired as a salvo by the plug's Data 1{mag}",
+                };
+            }
+        }
         var house = Gunhouse ? $" in a Gunhouse {Size}" : "";
         var works = (Loader, Ready) switch
         {
@@ -84,12 +237,113 @@ public sealed class WeaponDesign
     }
 
     /// <summary>
-    /// The module blueprint (call-of-slop-construct-blueprint/1): the plug, the ring on its middle, the floor, the trunnion and gun(s), the
-    /// trunk's segments, the works on the last one, the gunhouse; the plug's Data 1 wired into every gun, its Ammo A fed into the ring's
-    /// Ammo in. <paramref name="depth"/> is how deep its socket must be (m), for the description; <paramref name="about"/> and
-    /// <paramref name="by"/> its description's first and last words.
+    /// The module blueprint (call-of-slop-construct-blueprint/1). <paramref name="depth"/> is how deep its socket must be (m; a casemate's
+    /// well, a Proud mount's none), for the description; <paramref name="about"/> and <paramref name="by"/> its description's first and
+    /// last words.
     /// </summary>
-    public string Text(double depth, string? about = null, string by = "")
+    public string Text(double depth, string? about = null, string by = "") => Mount switch
+    {
+        WeaponMount.Hardpoint => HardpointText(about, by),
+        WeaponMount.Casemate => CasemateText(depth, about, by),
+        WeaponMount.Spinal => SpinalText(depth, about, by),
+        WeaponMount.Launcher => LauncherText(depth, about, by),
+        _ => TurretText(depth, about, by),
+    };
+
+    private static string Num(double v) => v.ToString("0.0#", CultureInfo.InvariantCulture);
+    private static string Step(string part, int on, string socket, string by, string extra = "") => $"    {{ \"part\": \"{part}\", \"on\": {on}, \"socket\": \"{socket}\", \"by\": \"{by}\"{extra} }}";
+
+    private static string Blueprint(string name, string description, string module, List<string> steps, IEnumerable<int> wired, IEnumerable<int> fed) =>
+        "{\n" +
+        "  \"format\": \"call-of-slop-construct-blueprint/1\",\n" +
+        $"  \"name\": \"{name}\",\n" +
+        $"  \"description\": \"{description}\",\n" +
+        $"  \"module\": {module},\n" +
+        "  \"steps\": [\n" + string.Join(",\n", steps) + "\n  ],\n" +
+        // the trigger: the plug's Data 1 wired into every gun or rack; the plug's Ammo A fed into every gun
+        "  \"wires\": [ " + string.Join(", ", wired.Select(g => $"[0, {g}]")) + " ],\n" +
+        "  \"links\": [\n" + string.Join(",\n", fed.Select(g => $"    {{ \"type\": \"feed\", \"from\": 0, \"to\": {g}, \"fromPort\": \"Ammo A\" }}")) + "\n  ]\n" +
+        "}\n";
+
+    /// <summary>A square plug's step, its primary set (1 + the tag), so a light gun's mount (a casemate's collar, a pylon's rack) never outweighs it into a Utility module.</summary>
+    private string PlugStep(ModTag primary) => $"    {{ \"part\": \"Module Plug {W}x{L}\", \"config\": {{ \"modPrimary\": {1 + (int)primary} }} }}";
+
+    private string SquareModule(string tag) => $"{{ \"w\": {W}, \"l\": {L}, \"primary\": \"{tag}\", \"tags\": [\"{tag}\"] }}";
+
+    private string Words(string about, string fit, string by) => $"{about}. {fit}{(by.Length > 0 ? " " + by : "")}";
+
+    /// <summary>A hardpoint: the guns stand on the plug's face by their bottoms, on its back row (a 2x3's pair side by side).</summary>
+    private string HardpointText(string? about, string by)
+    {
+        var steps = new List<string> { PlugStep(ModTag.Turret) };
+        var guns = new List<int>();
+        string[] spots = W == 1 ? ["s0.2"] : ["s0.2", "s1.2"]; // (on the back row: a Cannon reaches 1.75 m ahead of its middle and 0.45 m behind it)
+        foreach (var spot in spots)
+        {
+            steps.Add(Step(Gun, 0, spot, "bottom"));
+            guns.Add(steps.Count - 1);
+        }
+        if (Box)
+            foreach (var g in guns.ToArray())
+                steps.Add(Step("Ammo Box", g, "top", "bottom"));
+        return Blueprint(Name, Words(about ?? About(), $"Fit it to a {SocketName} in Proud style, its guns' line clear: they fire along the socket's -z. Run the ship's ammo feed into the plate's Ammo A.", by),
+            SquareModule("turret"), steps, guns, guns);
+    }
+
+    /// <summary>A casemate: the Casemate Cradle on the plug's middle, its Yoke on the cradle's leaf, the gun on the yoke's breech by its back, pointing out of the plug's face.</summary>
+    private string CasemateText(double depth, string? about, string by)
+    {
+        var steps = new List<string>
+        {
+            PlugStep(ModTag.Turret),
+            Step($"Casemate Cradle {Size}", 0, Middle(W), "base"),
+            Step($"Casemate Yoke {Size}", 1, "yoke", "base"),
+            Step(Gun, 2, "breech", "back"),
+        };
+        if (Box)
+            steps.Add(Step("Ammo Box", 3, "top", "bottom"));
+        return Blueprint(Name, Words(about ?? About(), $"Fit it to a {SocketName} in Well style {Num(depth)} m deep, so the collar's lip meets the hull and the gun points out along the socket's normal: the ship aims it, the ball trims it. Run the ship's ammo feed into the plate's Ammo A.", by),
+            SquareModule("turret"), steps, [3], [3]);
+    }
+
+    /// <summary>A spinal mount: a Spinal Cradle on the plug's middle, the gun on its breech by its back (the shipped Module Spinal S's text).</summary>
+    private string SpinalText(double depth, string? about, string by) =>
+        Blueprint(Name, Words(about ?? About(), $"Fit it to a Round Module Socket 2 m in Opening style at least {Num(depth)} m deep at the bow, facing forward: the ship aims it. Run the ship's ammo feed into the plate's Ammo A; the plate's Data 1 fires it.", by),
+            "{ \"w\": 2, \"l\": 2, \"round\": true, \"primary\": \"turret\", \"tags\": [\"turret\"] }",
+            [
+                "    { \"part\": \"Round Module Plug 2 m\" }",
+                Step("Spinal Cradle", 0, Middle(2), "base"),
+                Step(Gun, 1, "breech", "back"),
+            ], [2], [2]);
+
+    /// <summary>A launcher: the box and the cells through the part kit's own writers (MissileModuleParts), the pylon here: one rack on the plug's face, its missiles under it.</summary>
+    private string LauncherText(double depth, string? about, string by)
+    {
+        var mag = Hoist ? " A Reload Hoist beside the socket with its Chute out into the plate's Chute A fills the magazine from the ship." : "";
+        switch (Launcher)
+        {
+            case "Box":
+                return MissileModuleParts.BoxBlueprint(Name, Missile, Hoist, Magazine, Words(about ?? About(), $"Fit it to a Module Socket 2x3 in Opening style at least {Num(depth)} m deep, the box's front clear: it fires along the socket's -z.{mag}", ""), by);
+            case "Cells":
+                return MissileModuleParts.CellsBlueprint(Name, Missile, Hoist, Magazine, Words(about ?? About(), $"Fit it to a Module Socket 3x3 in Opening style at least {Num(depth)} m deep.{mag}", ""), by);
+        }
+        var steps = new List<string>
+        {
+            PlugStep(ModTag.Missile),
+            Step(MissileModuleParts.RackName(Count), 0, "s0.1", "top", ", \"config\": { \"fireOrder\": 1 }"),
+        };
+        for (var k = 0; k < Count; k++)
+            steps.Add(Step(Missile, 1, $"lug{k}", "lug"));
+        var text = Blueprint(Name, Words(about ?? About(), "Fit it to a Module Socket 1x3 in Proud style, under a wing or the hull, its front clear: it fires along the socket's -z.", by),
+            SquareModule("missile"), steps, [1], []);
+        return text.Replace("  \"links\": [\n\n  ]\n", "  \"links\": []\n");
+    }
+
+    /// <summary>
+    /// A turret: the plug, the ring on its middle, the floor, the trunnion and gun(s), the trunk's segments, the works on the last one, the
+    /// gunhouse; the plug's Data 1 wired into every gun, its Ammo A fed into the ring's Ammo in.
+    /// </summary>
+    private string TurretText(double depth, string? about, string by)
     {
         var ring = Size.ToString();
         var steps = new List<string>
@@ -130,13 +384,13 @@ public sealed class WeaponDesign
             "}\n";
     }
 
-    /// <summary>The plug's middle socket the ring stands on: a cell's middle on odd diameters, the centre socket on even ones (ModuleSocketParts.Round).</summary>
+    /// <summary>A plug's middle socket: a cell's middle on odd sizes, the centre socket on even ones (ModuleSocketParts, ModuleSocketParts.Round).</summary>
     public static string Middle(int d) => d % 2 == 0 ? "tc" : $"s{d / 2}.{d / 2}";
 
-    /// <summary>One shipped turret: its design, its blueprint's file (Constructs/Blueprints), its description's words and how deep its socket must be.</summary>
+    /// <summary>One shipped weapon module the part kit writes from its design: its design, its blueprint's file (Constructs/Blueprints), its description's words and how deep its socket must be.</summary>
     public sealed record ShippedTurret(WeaponDesign Design, string File, string About, double Depth);
 
-    /// <summary>The shipped turret modules (the part kit's turret_module writes them), which the designer also offers to start from.</summary>
+    /// <summary>The shipped turret and spinal modules (the part kit's turret_module writes them), which the designer also offers to start from.</summary>
     public static readonly ShippedTurret[] Shipped =
     [
         // (the works go on the second segment, their tops under the ring's base, so they turn under the race and inside the plug's hole)
@@ -144,6 +398,16 @@ public sealed class WeaponDesign
             "A 2 m round turret module: an Autocannon on a Gun Trunnion S in a Gunhouse S, on a Turret Floor and Turret Ring S, with an Autoloader S bolted to its trunk, which turns with the gun; the plug's Data 1 fires it", 1.25),
         new(new WeaponDesign { Name = "Module Turret M", Size = 'M', Gun = "Autocannon", Segments = 2, Loader = true, Ready = true }, "ModuleTurretM.json",
             "A 3 m round turret module: twin Autocannons on a Gun Trunnion M in a Gunhouse M, on a Turret Floor and Turret Ring M, with an Autoloader M (it serves both) and a ready magazine (an Ammo Container: the guns' burst, refilled by the ring's hoist) bolted to its trunk, which turns with the guns; the plug's Data 1 fires them", 1.75),
+        // (a short spinal mount, weapon assemblies phase 2: the Cannon's breech deep behind the plug, its barrel out past the face)
+        new(new WeaponDesign { Name = "Module Spinal S", Mount = WeaponMount.Spinal, Size = 'S', Gun = "Cannon" }, "ModuleSpinalS.json",
+            $"A short spinal gun on a 2 m round plug: a Cannon in a Spinal Cradle, its breech {ShipWorksParts.CradleD + 0.15:0.0#} m back behind the plug and its barrel out past the face", 2.5),
+    ];
+
+    /// <summary>The shipped missile batteries as designs to start from (the missile_module kit writes them through the same writers, MissileModuleParts).</summary>
+    public static readonly WeaponDesign[] Starts =
+    [
+        new() { Name = "Module Missile Box 2x3", Mount = WeaponMount.Launcher, Launcher = "Box" },
+        new() { Name = "Module Missile Cells 3x3", Mount = WeaponMount.Launcher, Launcher = "Cells" },
     ];
 
     public string ToJson()
@@ -152,10 +416,25 @@ public sealed class WeaponDesign
         {
             ["format"] = Format,
             ["name"] = Name,
-            ["mount"] = new JsonObject { ["kind"] = "turret", ["size"] = Size.ToString(), ["gunhouse"] = Gunhouse },
-            ["gun"] = new JsonObject { ["part"] = Gun, ["count"] = Twin ? 2 : 1 },
-            ["works"] = new JsonObject { ["segments"] = Segments, ["loader"] = Loader, ["ready"] = Ready },
         };
+        switch (Mount)
+        {
+            case WeaponMount.Turret:
+                o["mount"] = new JsonObject { ["kind"] = "turret", ["size"] = Size.ToString(), ["gunhouse"] = Gunhouse };
+                o["gun"] = new JsonObject { ["part"] = Gun, ["count"] = Twin ? 2 : 1 };
+                o["works"] = new JsonObject { ["segments"] = Segments, ["loader"] = Loader, ["ready"] = Ready };
+                break;
+            case WeaponMount.Launcher:
+                o["mount"] = new JsonObject { ["kind"] = "launcher", ["launcher"] = Launcher };
+                o["missile"] = new JsonObject { ["part"] = Missile, ["stations"] = Count };
+                o["works"] = new JsonObject { ["hoist"] = Hoist, ["magazine"] = Magazine };
+                break;
+            default:
+                o["mount"] = new JsonObject { ["kind"] = MountNames[(int)Mount], ["size"] = Size.ToString() };
+                o["gun"] = new JsonObject { ["part"] = Gun, ["count"] = GunCount };
+                o["works"] = new JsonObject { ["box"] = Box };
+                break;
+        }
         return o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
     }
 
@@ -171,23 +450,33 @@ public sealed class WeaponDesign
                 return null;
             }
             var mount = o["mount"] as JsonObject;
-            if ((string?)mount?["kind"] != "turret")
+            var kind = Array.IndexOf(MountNames, (string?)mount?["kind"] ?? "");
+            if (kind < 0)
             {
-                why = "only turrets are designed here so far";
+                why = $"its mount is one of {string.Join(", ", MountNames)}";
                 return null;
             }
             var size = (string?)mount!["size"] ?? "S";
             var works = o["works"] as JsonObject;
+            var gun = o["gun"] as JsonObject;
+            var missile = o["missile"] as JsonObject;
             var d = new WeaponDesign
             {
                 Name = (string?)o["name"] ?? "",
+                Mount = (WeaponMount)kind,
                 Size = size.Length == 1 ? size[0] : '?',
                 Gunhouse = (bool?)mount["gunhouse"] ?? true,
-                Gun = (string?)(o["gun"] as JsonObject)?["part"] ?? "",
+                Gun = (string?)gun?["part"] ?? "",
                 Segments = (int?)works?["segments"] ?? 2,
                 Loader = (bool?)works?["loader"] ?? true,
                 Ready = (bool?)works?["ready"] ?? false,
+                Box = (bool?)works?["box"] ?? false,
+                Launcher = (string?)mount["launcher"] ?? "Box",
+                Missile = (string?)missile?["part"] ?? ShippedMissile,
+                Hoist = (bool?)works?["hoist"] ?? true,
+                Magazine = (int?)works?["magazine"] ?? 2,
             };
+            d.Count = d.Mount == WeaponMount.Launcher ? (int?)missile?["stations"] ?? PylonMost : (int?)gun?["count"] ?? 1;
             why = d.Refusal();
             return d;
         }

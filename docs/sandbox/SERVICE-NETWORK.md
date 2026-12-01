@@ -129,7 +129,7 @@ Ship logistics' first step (four-concepts neon/10): rail totes keep a design's g
   waits at its node (pulsing on the map) until a splice opens one. A gun whose rails to the ammo are all cut is told so once.
 - **Seeing it.** The Services map draws rails orange and the totes as orange boxes, and lists each gun's rounds and feed (a tote coming,
   no rail, no ammo on the rails, rail cut). The crew aboard hear a lost or held tote and a gun that can't be fed.
-- **Wire.** `CBodyKind.Totes` (protocol 532): the totes and each gun's feed, on a change and every 2 s while one rides; the client moves a
+- **Wire.** `CBodyKind.Totes` (protocol 533): the totes and each gun's feed, on a change and every 2 s while one rides; the client moves a
   tote on along its run between messages.
 - **Rails.** The routing lays a rail on the keel crawlway, a spine crawlway over the top deck where there is room and a gun on the back,
   risers between two railed runs (hoists), and a gun's spur off a railed run; the player turns rails on or off per kind of run in the
