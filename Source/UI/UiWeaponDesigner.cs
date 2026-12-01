@@ -52,6 +52,7 @@ public sealed partial class Ui
     {
         WeaponDesignerOpen = false;
         _wdKept = null;
+        WeaponPreview.Forget();
     }
 
     private void WdUse(WeaponDesign d)
@@ -643,6 +644,7 @@ public sealed partial class Ui
     private void WdNumbers()
     {
         var r = _wdCheck ??= WeaponDesignCheck.Run(_wd);
+        WdPreview(r); // (the design in 3D, built again only when the check is: UiWeaponDesignerPreview.cs)
         ImGui.TextColored(ThAmber, "NUMBERS"u8);
         if (r.Refused != null)
         {

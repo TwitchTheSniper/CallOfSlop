@@ -233,26 +233,7 @@ public static unsafe partial class SandboxTiles
             var c = ConstructBuild.Build(world, bps[slot], Vector3.Zero, Quaternion.Identity, out _);
             if (c == null)
                 return false;
-            for (var i = 0; i < c.PartCount; i++)
-            {
-                var d = c.DefOf(i);
-                var seg = c.Parts[i].Seg > 0 && c.Parts[i].Seg <= c.JointCount ? ConstructRender.SegMatrix(c, c.Parts[i].Seg, 1f) : Matrix4x4.Identity;
-                var drop = Matrix4x4.Identity;
-                for (var k = 0; k < c.WheelCount; k++)
-                    if (c.Wheels[k].Part == i)
-                        drop = ConstructRender.HubMatrix(c, k);
-                var rig = d.HasRig ? ConstructRender.RigOf(c, i) : default;
-                for (var b = 0; b < d.Boxes.Length; b++)
-                {
-                    if (d.Boxes[b].Hidden)
-                        continue;
-                    c.BoxOf(i, b, out var centre, out _);
-                    var rest = d.Boxes[b].Model(c.Parts[i].Rot, centre);
-                    if (d.Boxes[b].Rig != BoxRig.None)
-                        rest = rig.Model(in d.Boxes[b], in c.Parts[i], rest);
-                    boxes.Add(new TileBox(rest * drop * seg, d.Boxes[b].Color, d.Boxes[b].Shape, d.Boxes[b].Glass));
-                }
-            }
+            CollectBuilt(c, boxes);
             world.Remove(c);
             return boxes.Count > 0;
         }
@@ -288,6 +269,31 @@ public static unsafe partial class SandboxTiles
         return false;
     }
 
+    /// <summary>A built body's boxes in its own frame (joints at rest, wheels on their springs), added to <paramref name="boxes"/>: a blueprint's tile, and the Weapon Designer's preview (WeaponPreview.cs).</summary>
+    public static void CollectBuilt(Construct c, List<TileBox> boxes)
+    {
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            var d = c.DefOf(i);
+            var seg = c.Parts[i].Seg > 0 && c.Parts[i].Seg <= c.JointCount ? ConstructRender.SegMatrix(c, c.Parts[i].Seg, 1f) : Matrix4x4.Identity;
+            var drop = Matrix4x4.Identity;
+            for (var k = 0; k < c.WheelCount; k++)
+                if (c.Wheels[k].Part == i)
+                    drop = ConstructRender.HubMatrix(c, k);
+            var rig = d.HasRig ? ConstructRender.RigOf(c, i) : default;
+            for (var b = 0; b < d.Boxes.Length; b++)
+            {
+                if (d.Boxes[b].Hidden)
+                    continue;
+                c.BoxOf(i, b, out var centre, out _);
+                var rest = d.Boxes[b].Model(c.Parts[i].Rot, centre);
+                if (d.Boxes[b].Rig != BoxRig.None)
+                    rest = rig.Model(in d.Boxes[b], in c.Parts[i], rest);
+                boxes.Add(new TileBox(rest * drop * seg, d.Boxes[b].Color, d.Boxes[b].Shape, d.Boxes[b].Glass));
+            }
+        }
+    }
+
     private static readonly int[] GlassOrder = new int[256];
 
     /// <summary>
@@ -295,7 +301,10 @@ public static unsafe partial class SandboxTiles
     /// depth writes), so a pane shows the frame and parts behind it as it does in the world. Leaves blending off and
     /// depth writes on.
     /// </summary>
-    public static void DrawTile(Renderer gfx, List<TileBox> boxes)
+    public static void DrawTile(Renderer gfx, List<TileBox> boxes) => DrawTile(gfx, boxes, EyeDir);
+
+    /// <summary>The same seen from <paramref name="eyeDir"/> (towards the eye): the glass panes sorted along it.</summary>
+    public static void DrawTile(Renderer gfx, List<TileBox> boxes, Vector3 eyeDir)
     {
         var glass = 0;
         foreach (var b in boxes)
@@ -305,9 +314,9 @@ public static unsafe partial class SandboxTiles
             if (boxes[i].Glass > 0)
             {
                 // Insertion by depth along the view (EyeDir points at the eye: the smaller the dot, the farther).
-                var key = Vector3.Dot(boxes[i].Model.Translation, EyeDir);
+                var key = Vector3.Dot(boxes[i].Model.Translation, eyeDir);
                 var at = glass++;
-                while (at > 0 && Vector3.Dot(boxes[GlassOrder[at - 1]].Model.Translation, EyeDir) > key)
+                while (at > 0 && Vector3.Dot(boxes[GlassOrder[at - 1]].Model.Translation, eyeDir) > key)
                 {
                     GlassOrder[at] = GlassOrder[at - 1];
                     at--;

@@ -1,0 +1,231 @@
+using System.Numerics;
+using Brutal.OpenGlApi;
+using static Brutal.OpenGlApi.OpenGl;
+
+namespace CallOfSlop;
+
+/// <summary>
+/// The Weapon Designer's 3D picture of the design being built (Sean, 2026-12-01: "a visualization showing the weapon that you're
+/// building"). The design's blueprint (<see cref="WeaponDesign.Text"/>) is built in a scratch construct world through the same rules
+/// as the server, as <see cref="WeaponDesignCheck.Run"/> builds it, and its boxes are kept (<see cref="SandboxTiles.CollectBuilt"/>).
+/// <see cref="Show"/> (the designer's ImGui pass) builds them again only when the design changes; <see cref="Pump"/>, at the start of
+/// the next frame before the scene, draws them into one offscreen texture only when the boxes or the view changed, so an open
+/// designer that nobody turns costs no GPU work a frame. The view turns round the thing with a drag and zooms with the wheel
+/// (<see cref="Turn"/>); the model turns under a fixed eye and light, so its lit side always faces the player.
+/// If the framebuffer can't be made, one <c>[weapon preview]</c> line says why and the designer shows no picture.
+/// </summary>
+public static unsafe class WeaponPreview
+{
+    /// <summary>The picture's size in pixels (drawn at twice the size it is shown at, mipmapped down: smooth edges).</summary>
+    public const int Width = 960, Height = 600;
+
+    /// <summary>The colour behind the weapon (a dark card, as the designer's panels).</summary>
+    public static readonly Vector3 Backdrop = new(0.06f, 0.075f, 0.09f);
+
+    private static readonly List<TileBox> Boxes = new(1024);
+    private static readonly List<TileBox> Turned = new(1024);
+    private static object? _builtFor; // (what the boxes were built for: the designer's check result, made again whenever a choice changes)
+    private static string? _why; // (why there is no picture: the design doesn't build)
+    private static Vector3 _centre;
+    private static float _radius;
+    private static float _yaw = DefaultYaw, _pitch = DefaultPitch, _zoom = 1;
+    private static bool _dirty, _glReady, _glBroken;
+    private static GlFramebuffer _fbo;
+    private static uint _tex;
+    private static GlRenderbuffer _depth;
+    private static bool _drawn;
+
+    private const float DefaultYaw = -0.6f, DefaultPitch = 0.3f;
+
+    /// <summary>The eye's direction (towards the eye): from the front, a little above; the model turns under it.</summary>
+    private static readonly Vector3 Eye = Vector3.Normalize(new Vector3(0, 0.15f, -1));
+
+    /// <summary>
+    /// The picture of <paramref name="design"/> (a GL texture name, rows bottom first), or 0 while it isn't drawn yet or can't be;
+    /// <paramref name="why"/> says why when it can't. <paramref name="key"/> changes whenever the design does (the designer's check
+    /// result): only then is the design built again. Call from the ImGui pass: no GL work here.
+    /// </summary>
+    public static uint Show(WeaponDesign design, object key, out string? why)
+    {
+        if (!ReferenceEquals(key, _builtFor))
+        {
+            _builtFor = key;
+            Build(design);
+            _dirty = true;
+        }
+        why = _why ?? (_glBroken ? "no picture (see the log)" : null);
+        return _why == null && _drawn && !_glBroken ? _tex : 0;
+    }
+
+    /// <summary>Turns the view (a drag: radians), zooms it (the wheel's steps) or puts it back (<paramref name="reset"/>).</summary>
+    public static void Turn(float yaw, float pitch, float zoomSteps, bool reset = false)
+    {
+        if (reset)
+        {
+            (_yaw, _pitch, _zoom) = (DefaultYaw, DefaultPitch, 1);
+            _dirty = true;
+            return;
+        }
+        if (yaw == 0 && pitch == 0 && zoomSteps == 0)
+            return;
+        _yaw += yaw;
+        _pitch = Math.Clamp(_pitch + pitch, -1.45f, 1.45f);
+        _zoom = Math.Clamp(_zoom * MathF.Pow(1.15f, zoomSteps), 0.5f, 4f);
+        _dirty = true;
+    }
+
+    /// <summary>Forgets the boxes (the designer closed): built again when it next opens.</summary>
+    public static void Forget()
+    {
+        _builtFor = null;
+        Boxes.Clear();
+        Turned.Clear();
+        _drawn = false;
+    }
+
+    private static void Build(WeaponDesign d)
+    {
+        Boxes.Clear();
+        _why = null;
+        try
+        {
+            if (d.Refusal() is { } refused)
+            {
+                _why = $"no picture: {refused}";
+                return;
+            }
+            var bp = ConstructBuild.ParseBlueprint(d.Text(0), $"{d.Name}.json");
+            var world = new ConstructWorld { CreativeRecycling = true };
+            var c = ConstructBuild.Build(world, bp, Vector3.Zero, Quaternion.Identity, out var whyNot);
+            if (c == null)
+            {
+                _why = $"no picture: it doesn't build ({whyNot})";
+                return;
+            }
+            SandboxTiles.CollectBuilt(c, Boxes);
+            world.Remove(c);
+        }
+        catch (Exception ex)
+        {
+            _why = $"no picture: {ex.Message}";
+            Console.WriteLine($"[weapon preview] {d.Name}: {ex.GetType().Name}: {ex.Message}");
+            Boxes.Clear();
+            return;
+        }
+        if (Boxes.Count == 0)
+        {
+            _why = "no picture: nothing to draw";
+            return;
+        }
+        // The middle of its bounds and a sphere round them: the view turns about it and keeps one scale as it turns.
+        var mn = new Vector3(float.MaxValue);
+        var mx = new Vector3(float.MinValue);
+        foreach (var b in Boxes)
+            for (var k = 0; k < 8; k++)
+            {
+                var p = Vector3.Transform(new Vector3((k & 1) == 0 ? -0.5f : 0.5f, (k & 2) == 0 ? -0.5f : 0.5f, (k & 4) == 0 ? -0.5f : 0.5f), b.Model);
+                mn = Vector3.Min(mn, p);
+                mx = Vector3.Max(mx, p);
+            }
+        _centre = (mn + mx) * 0.5f;
+        _radius = MathF.Max(0.1f, (mx - mn).Length() * 0.5f);
+    }
+
+    /// <summary>Draws the picture again if the design or the view changed (call before the scene: it changes framebuffer, viewport and shader state).</summary>
+    public static void Pump(Renderer gfx)
+    {
+        if (!_dirty || _glBroken || Boxes.Count == 0)
+            return;
+        _dirty = false;
+        if (!_glReady)
+            InitGl();
+        if (!_glReady)
+            return;
+        int prevFbo;
+        Native.glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+        var vp = stackalloc int[4];
+        Native.glGetIntegerv(GL_VIEWPORT, vp);
+        GlDebug.Error(); // (an error left by earlier drawing is not ours)
+        try
+        {
+            // The model turned about its middle (yaw round up, then pitch round across), the eye fixed in front of it.
+            var turn = Matrix4x4.CreateTranslation(-_centre) * Matrix4x4.CreateRotationY(_yaw) * Matrix4x4.CreateRotationX(_pitch);
+            Turned.Clear();
+            foreach (var b in Boxes)
+                Turned.Add(b with { Model = b.Model * turn });
+            var view = Matrix4x4.CreateLookAt(Eye * (_radius * 3 + 1), Vector3.Zero, Vector3.UnitY);
+            var half = _radius * 0.9f / _zoom; // (the bounds' half diagonal over-frames most turns: a little tighter, a corner may touch the edge)
+            var aspect = Width / (float)Height;
+            var dist = _radius * 3 + 1;
+            var proj = Matrix4x4.CreateOrthographicOffCenter(-half * aspect, half * aspect, -half, half, MathF.Max(0.01f, dist - _radius * 1.5f), dist + _radius * 1.5f);
+            Native.glBindFramebuffer(GL_FRAMEBUFFER, _fbo);
+            gfx.BeginPass(Width, Height, Backdrop);
+            SkyRenderer.UseDefaultLight();
+            gfx.SetCamera(view, proj);
+            gfx.SetFog(Vector3.Zero, 0, 0);
+            SandboxTiles.DrawTile(gfx, Turned, Eye);
+            Native.glBindTexture(GL_TEXTURE_2D, _tex);
+            Native.glGenerateMipmap(GL_TEXTURE_2D);
+            Native.glBindTexture(GL_TEXTURE_2D, 0);
+            _drawn = true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[weapon preview] pictures off: {ex.Message}");
+            _glBroken = true;
+        }
+        finally
+        {
+            Native.glBindFramebuffer(GL_FRAMEBUFFER, new GlFramebuffer((uint)prevFbo));
+            Native.glViewport(vp[0], vp[1], vp[2], vp[3]);
+            gfx.SetDepthWrite(true);
+            gfx.SetBlend(false);
+            gfx.Rebind();
+        }
+        var err = GlDebug.Error();
+        if (err != 0)
+            Console.WriteLine($"[weapon preview] GL error 0x{err:X} after the picture");
+    }
+
+    private static void InitGl()
+    {
+        GlDebug.Error(); // (an error left by earlier drawing would fail the check below: not ours)
+        try
+        {
+            GlFramebuffer fbo;
+            Native.glGenFramebuffers(1, &fbo);
+            GlTexture tex = default;
+            Native.glGenTextures(1, &tex);
+            Native.glBindTexture(GL_TEXTURE_2D, tex.Id);
+            Native.glTexImage2D(GL_TEXTURE_2D, 0, (int)GL_RGBA8, Width, Height, 0, GL_RGBA, GL_UNSIGNED_BYTE, null);
+            Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 3); // (mipmapped after each picture: drawn at twice its shown size)
+            Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, (int)GL_LINEAR_MIPMAP_LINEAR);
+            Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, (int)GL_LINEAR);
+            Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, (int)GL_CLAMP_TO_EDGE);
+            Native.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, (int)GL_CLAMP_TO_EDGE);
+            Native.glBindTexture(GL_TEXTURE_2D, 0);
+            GlRenderbuffer depth;
+            Native.glGenRenderbuffers(1, &depth);
+            Native.glBindRenderbuffer(GL_RENDERBUFFER, depth);
+            Native.glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, Width, Height);
+            Native.glBindRenderbuffer(GL_RENDERBUFFER, new GlRenderbuffer(0));
+            int prev;
+            Native.glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev);
+            Native.glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+            Native.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex.Id, 0);
+            Native.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
+            var status = (uint)Native.glCheckFramebufferStatus(GL_FRAMEBUFFER);
+            Native.glBindFramebuffer(GL_FRAMEBUFFER, new GlFramebuffer((uint)prev));
+            var err = GlDebug.Error();
+            if (fbo.Id == 0 || tex.Id == 0 || depth.Id == 0 || err != 0 || status != GL_FRAMEBUFFER_COMPLETE)
+                throw new InvalidOperationException($"framebuffer {fbo.Id}, texture {tex.Id}, depth {depth.Id}, status 0x{status:X}, GL error 0x{err:X}");
+            (_fbo, _tex, _depth) = (fbo, tex.Id, depth);
+            _glReady = true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[weapon preview] no framebuffer, no picture: {ex.Message}");
+            _glBroken = true;
+        }
+    }
+}
