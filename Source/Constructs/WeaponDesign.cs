@@ -578,8 +578,8 @@ public sealed partial class WeaponDesign
         }
         if (Loader) // (across the guns, on the trunk's flat side)
             steps.Add($"    {{ \"part\": \"{LoaderPart()}\", \"on\": {last}, \"socket\": \"+x\", \"by\": \"front\" }}");
-        if (Ready) // the ready magazine on the trunk's other side (ConstructWeapons.Autoload): 0.6 x 0.7 x 0.8 m, 5 mm off the trunk's face, its top under the ring's base
-            steps.Add($"    {{ \"part\": \"Ammo Container\", \"on\": {last}, \"socket\": \"-x\", \"by\": \"+x\", \"config\": {{ \"sizeX\": {Num(ReadyDepth)}, \"sizeY\": 0.7, \"sizeZ\": 0.8, \"atX\": -0.105, \"atY\": 0, \"atZ\": 0, \"material\": \"ammo\" }} }}");
+        if (Ready) // the ready magazine on the trunk's other side (ConstructWeapons.Autoload): ReadyDepth x 0.7 x 0.8 m, its near face 5 mm off the trunk's face (the container's +x socket, at 0.2), so its middle at 0.195 - depth/2 (-0.105 at the shipped 0.6), its top under the ring's base
+            steps.Add($"    {{ \"part\": \"Ammo Container\", \"on\": {last}, \"socket\": \"-x\", \"by\": \"+x\", \"config\": {{ \"sizeX\": {Num(ReadyDepth)}, \"sizeY\": 0.7, \"sizeZ\": 0.8, \"atX\": {Math.Round(0.195 - ReadyDepth / 2, 3).ToString("0.0##", CultureInfo.InvariantCulture)}, \"atY\": 0, \"atZ\": 0, \"material\": \"ammo\" }} }}");
         if (Gunhouse)
             steps.Add($"    {{ \"part\": \"Gunhouse {(Twin ? "M" : "S")}\", \"on\": 2, \"socket\": \"house\", \"by\": \"base\" }}"); // (the gunhouse last, so the steps the wires name keep their places)
         if (Kit != null) // (a kit's pieces after everything, so no step index moves: the feed on each receiver's outer side, the first's left, the twin's right)
