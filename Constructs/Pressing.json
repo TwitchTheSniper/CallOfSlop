@@ -415,6 +415,24 @@
      "use": 0.25
     }
    ]
+  },
+  {
+   "output": "Bucket Die",
+   "seconds": 30,
+   "bays": [
+    {
+     "label": "Bar",
+     "sections": [
+      "solid"
+     ],
+     "materials": [
+      "steel"
+     ],
+     "minAcross": 0.25,
+     "maxAcross": 0.45,
+     "use": 0.25
+    }
+   ]
   }
  ],
  "strength": {
@@ -9127,6 +9145,135 @@
      "presetsOnly": false
     }
    ]
+  },
+  {
+   "die": "Bucket",
+   "blanks": [
+    "plate"
+   ],
+   "materials": [
+    "steel",
+    "metal"
+   ],
+   "across": [
+    25,
+    2880
+   ],
+   "length": [
+    25,
+    19200
+   ],
+   "aspect": [
+    0.5,
+    32.0
+   ],
+   "seconds": {
+    "base": 3.0,
+    "perKg": 0.005
+   },
+   "features": [],
+   "sockets": [],
+   "patterns": [
+    {
+     "id": "digging",
+     "like": "Digging Bucket",
+     "label": "digging bucket",
+     "preset": "plate 125x25x445 steel",
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "grading",
+     "like": "Grading Bucket",
+     "label": "grading bucket",
+     "preset": "plate 175x15x520 steel",
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "trenching",
+     "like": "Trenching Bucket",
+     "label": "trenching bucket",
+     "preset": "plate 75x45x300 steel",
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "rock",
+     "like": "Rock Bucket",
+     "label": "rock bucket",
+     "preset": "plate 125x30x440 steel",
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "dragline",
+     "like": "Dragline Bucket",
+     "label": "dragline bucket",
+     "preset": "plate 200x30x770 steel",
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "dipper",
+     "like": "Dipper",
+     "label": "dipper",
+     "preset": "plate 150x50x580 steel",
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "clamshell",
+     "like": "Clamshell Half",
+     "label": "clamshell half",
+     "preset": "plate 150x25x550 steel",
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "wheel",
+     "like": "Wheel Bucket",
+     "label": "wheel bucket",
+     "preset": "plate 100x25x325 steel",
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "ladder",
+     "like": "Ladder Bucket",
+     "label": "ladder bucket",
+     "preset": "plate 100x20x380 steel",
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
+    }
+   ]
   }
  ],
  "presets": [
@@ -12117,6 +12264,114 @@
    "die": "receiver",
    "pattern": "gunscope",
    "blank": "solid 15x15x30 steel"
+  },
+  {
+   "part": "Digging Bucket",
+   "die": "bucket",
+   "pattern": "digging",
+   "blank": "plate 125x25x445 steel"
+  },
+  {
+   "part": "Digging Bucket Medium",
+   "die": "bucket",
+   "pattern": "digging",
+   "blank": "plate 300x60x1130 steel"
+  },
+  {
+   "part": "Digging Bucket Large",
+   "die": "bucket",
+   "pattern": "digging",
+   "blank": "plate 1200x200x4790 steel"
+  },
+  {
+   "part": "Grading Bucket",
+   "die": "bucket",
+   "pattern": "grading",
+   "blank": "plate 175x15x520 steel"
+  },
+  {
+   "part": "Grading Bucket Medium",
+   "die": "bucket",
+   "pattern": "grading",
+   "blank": "plate 500x25x1820 steel"
+  },
+  {
+   "part": "Grading Bucket Large",
+   "die": "bucket",
+   "pattern": "grading",
+   "blank": "plate 2000x85x7560 steel"
+  },
+  {
+   "part": "Trenching Bucket",
+   "die": "bucket",
+   "pattern": "trenching",
+   "blank": "plate 75x45x300 steel"
+  },
+  {
+   "part": "Trenching Bucket Medium",
+   "die": "bucket",
+   "pattern": "trenching",
+   "blank": "plate 100x115x395 steel"
+  },
+  {
+   "part": "Trenching Bucket Large",
+   "die": "bucket",
+   "pattern": "trenching",
+   "blank": "plate 400x405x1585 steel"
+  },
+  {
+   "part": "Trenching Bucket Capital",
+   "die": "bucket",
+   "pattern": "trenching",
+   "blank": "plate 1600x1270x6390 steel"
+  },
+  {
+   "part": "Rock Bucket",
+   "die": "bucket",
+   "pattern": "rock",
+   "blank": "plate 125x30x440 steel"
+  },
+  {
+   "part": "Rock Bucket Medium",
+   "die": "bucket",
+   "pattern": "rock",
+   "blank": "plate 300x70x1145 steel"
+  },
+  {
+   "part": "Rock Bucket Large",
+   "die": "bucket",
+   "pattern": "rock",
+   "blank": "plate 1200x240x4725 steel"
+  },
+  {
+   "part": "Dragline Bucket",
+   "die": "bucket",
+   "pattern": "dragline",
+   "blank": "plate 200x30x770 steel"
+  },
+  {
+   "part": "Dipper",
+   "die": "bucket",
+   "pattern": "dipper",
+   "blank": "plate 150x50x580 steel"
+  },
+  {
+   "part": "Clamshell Half",
+   "die": "bucket",
+   "pattern": "clamshell",
+   "blank": "plate 150x25x550 steel"
+  },
+  {
+   "part": "Wheel Bucket",
+   "die": "bucket",
+   "pattern": "wheel",
+   "blank": "plate 100x25x325 steel"
+  },
+  {
+   "part": "Ladder Bucket",
+   "die": "bucket",
+   "pattern": "ladder",
+   "blank": "plate 100x20x380 steel"
   },
   {
    "part": "Belt Idler Set",

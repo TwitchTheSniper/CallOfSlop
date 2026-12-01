@@ -20,7 +20,30 @@ public sealed class ScoopDef
     public float SpillCos; // the cosine of the spill angle
     public float PourRate; // units a second, tipped well past the spill angle
     public float StoneRate = 1; // how much of its speed it keeps in stone
-    public readonly float[] Keep = [1f, 1f, 1f]; // the share of each GroundKind it holds on to (a skeleton bucket lets fines through)
+    public float[] Keep = [1f, 1f, 1f]; // the share of each GroundKind it holds on to (a skeleton bucket lets fines through)
+    public bool Door; // "door": a point (a Dipper's): its back is a door, and its Trip wire high opens it, so it empties straight down from there however it is held
+    public Vector3 DoorAt; // ...the door's middle (part frame)
+    public bool Pair; // "pair": true (a Clamshell Half's): while another such half's edge meets its edge (the grab is shut), it holds its load at any angle
+
+    /// <summary>A pressed bucket's numbers (Pressed.SizeScoop): this one grown by <paramref name="g"/>, with its cut force, and its pour rate times <paramref name="pour"/> (its capacity over this one's, so it pours in the same seconds).</summary>
+    public ScoopDef Sized(float g, float cutForce, float pour)
+    {
+        var s = (ScoopDef)MemberwiseClone();
+        s.Keep = (float[])Keep.Clone();
+        (s.EdgeA, s.EdgeB, s.RimA, s.RimB, s.DoorAt) = (EdgeA * g, EdgeB * g, RimA * g, RimB * g, DoorAt * g);
+        s.Width = Width * g;
+        s.Reach = Reach * g;
+        s.BiteRadius = MathF.Max(MinBite, BiteRadius * g);
+        s.CutForce = cutForce;
+        s.PourRate = PourRate * pour;
+        s.BiteVolume = BiteVolumeOf(s.Bites, s.BiteRadius, s.Flat);
+        return s;
+    }
+
+    public const float MinBite = 0.2f; // m: a bite's least ball (storage.scoop.biteRadius)
+
+    /// <summary>About what a bite's balls take out of flat ground: half of each.</summary>
+    public static float BiteVolumeOf(int bites, float r, bool flat) => bites * r * r * r * (flat ? 0.8f : 1.4f);
 }
 
 /// <summary>One scoop part of a construct, server only: rebuilt with the construct, never saved (only its store is).</summary>
@@ -128,6 +151,7 @@ public sealed partial class ConstructWorld
 public static class ConstructScoops
 {
     public const int Every = 6; // ticks between looks at the contents (10 Hz)
+    public const string TripPort = "trip"; // a door scoop's one data input (a Dipper's): high opens its door
     private const float Slack = 0.03f; // above the ground by this much the edge still counts as on it
     private const float EngageDepth = 0.05f; // a scoop lying flat is on its boxes until the edge is this far in
     private const float Ahead = 0.1f; // metres ahead of the edge that the ground is felt at
@@ -158,7 +182,7 @@ public static class ConstructScoops
     {
         if (b.ValueKind != JsonValueKind.Object || !d.IsBin || d.IsVolumeStore || d.BulkMaterial != ConstructStorage.Any)
             throw new ConstructPartException($"{file}: storage \"scoop\" is an object on a bin that takes \"{ConstructStorage.Any}\" material");
-        ConstructParts.Known(b, ["edge", "rim", "cuts", "mouth", "reach", "cutForce", "biteRadius", "bites", "flat", "spillDegrees", "pourSeconds", "stoneRate", "keep"], $"{bw}.scoop");
+        ConstructParts.Known(b, ["edge", "rim", "cuts", "mouth", "reach", "cutForce", "biteRadius", "bites", "flat", "spillDegrees", "pourSeconds", "stoneRate", "keep", "door", "pair"], $"{bw}.scoop");
         var s = new ScoopDef();
         void Pair(string key, out Vector3 x, out Vector3 y)
         {
@@ -192,7 +216,7 @@ public static class ConstructScoops
         s.Width = Vector3.Distance(s.EdgeA, s.EdgeB);
         s.Reach = Number("reach", 0.05f, 100);
         s.CutForce = Number("cutForce", 10, 1e9f);
-        s.BiteRadius = Number("biteRadius", 0.2f, 60);
+        s.BiteRadius = Number("biteRadius", ScoopDef.MinBite, 60);
         s.Bites = ConstructParts.Opt(b, "bites") is { } n ? (int)ConstructParts.Num(n, file, "storage.scoop.bites") : 1;
         ConstructParts.Range(s.Bites, 1, 8, file, "storage.scoop.bites");
         s.Flat = ConstructParts.Opt(b, "flat") is { ValueKind: JsonValueKind.True };
@@ -210,8 +234,18 @@ public static class ConstructScoops
                     ConstructParts.Range(s.Keep[k], 0.01f, 1, file, "storage.scoop.keep");
                 }
         }
-        var r = s.BiteRadius;
-        s.BiteVolume = s.Bites * r * r * r * (s.Flat ? 0.8f : 1.4f); // (about what the balls take out of flat ground: half of each)
+        if (ConstructParts.Opt(b, "door") is { } door)
+        {
+            s.Door = true;
+            s.DoorAt = ConstructParts.Vec(door, file, "storage.scoop.door");
+            if (Outside(d, s.DoorAt))
+                throw new ConstructPartException($"{file}: storage.scoop.door is outside the part");
+            d.DataIn = [TripPort]; // (its Trip wire: high opens the door)
+        }
+        s.Pair = ConstructParts.Opt(b, "pair") is { ValueKind: JsonValueKind.True };
+        if (s.Pair && s.Door)
+            throw new ConstructPartException($"{file}: storage.scoop is a door's or a pair's, not both");
+        s.BiteVolume = ScoopDef.BiteVolumeOf(s.Bites, s.BiteRadius, s.Flat);
         d.Scoop = s;
     }
 
@@ -557,7 +591,20 @@ public static class ConstructScoops
         var gravity = ConstructGravity.GravityFor(c, rimMid);
         var pull = gravity.Length();
         var cos = pull > 0.01f ? Vector3.Dot(mouth, -gravity / pull) : 1f; // (no gravity: nothing falls out)
-        if (cos >= sd.SpillCos || p.Broken)
+        if (sd.Door && p.InCount > 0 && p.In >= 0.5f && pull > 0.01f && !p.Broken && !s.Engaged)
+        {
+            // A Dipper's door tripped open: it empties straight down from its door, however it is held (over a hopper or a truck).
+            var door = At(p, q, t, sd.DoorAt);
+            var fall = gravity / pull;
+            if (Depth(query, door) > -Slack)
+                return; // (its door in the ground: nothing runs out)
+            s.Pour = MathF.Min(s.Pour + sd.PourRate * Every / World.TickRate, d.BulkCapacity);
+            var all = Math.Min((int)s.Pour, st.Amount);
+            if (all > 0)
+                Into(world, query, c, s.Part, ref s.Pour, PourChunk(d), BundleLoad(d, st), true, st, door + fall * RayStart, fall, all);
+            return;
+        }
+        if (cos >= sd.SpillCos || p.Broken || sd.Pair && Shut(c, s.Part, in p, d, q, t))
         {
             s.Pour = 0;
             if (pouring)
@@ -583,6 +630,30 @@ public static class ConstructScoops
         var units = Math.Min((int)s.Pour, st.Amount);
         if (units > 0)
             Into(world, query, c, s.Part, ref s.Pour, PourChunk(d), BundleLoad(d, st), true, st, lip + down * RayStart, down, units);
+    }
+
+    /// <summary>
+    /// Is this Clamshell Half's grab shut: another half on the body (a "pair" scoop) whose edge's middle is within a tenth of this one's
+    /// width of its own, so their jaws meet? A shut grab holds its load at any angle (ore extraction kit B). No allocation: a body has at most
+    /// <see cref="Construct.MaxScoops"/>.
+    /// </summary>
+    private static bool Shut(Construct c, int self, in CPart p, ConstructPartDef d, Quaternion q, Vector3 t)
+    {
+        var sd = d.Scoop!;
+        var mine = At(p, q, t, (sd.EdgeA + sd.EdgeB) * 0.5f);
+        var near = MathF.Max(0.05f, sd.Width * 0.1f);
+        for (var o = 0; o < c.ScoopCount; o++)
+        {
+            if (c.Scoops![o].Part == self)
+                continue;
+            ref var op = ref c.Parts[c.Scoops[o].Part];
+            if (op.D.Scoop is not { Pair: true } od || op.Broken)
+                continue;
+            c.WorldFrame(op.Seg, out var oq, out var ot);
+            if (Vector3.DistanceSquared(At(op, oq, ot, (od.EdgeA + od.EdgeB) * 0.5f), mine) <= near * near)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>Sends <paramref name="units"/> of a tipped scoop to what is under its lip.</summary>

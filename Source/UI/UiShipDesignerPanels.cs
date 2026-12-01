@@ -164,7 +164,7 @@ public sealed partial class Ui
     private ImInputString? _palFind;
 
     /// <summary>The outside groups in the gallery's order (any other group the catalogue names goes after them).</summary>
-    private static readonly string[] OutsideGroups = ["Windows", "Sockets", "Boarding", "Docking", "Hangar", "Drives", "Weapons", "Armour", "Systems", "Lights"];
+    private static readonly string[] OutsideGroups = ["Windows", "Sockets", "Boarding", "Docking", "Hangar", "Drives", "Weapons", "Armour", "Systems", "Mining", "Lights"];
 
     private static string GroupTitle(string g) => g == "Sockets" ? "Windows, docks and hatches" : g;
 
@@ -1411,6 +1411,8 @@ public sealed partial class Ui
                 MatCombo("seatrole" + pid, Str(p, "role", ShipDesigner.DesignSeats.DefRole), ShipDesigner.DesignSeats.Roles, v => Cmd(C("setPiece", ("id", pid), ("role", v))));
                 Hint(Str(p, "role") == "Helm" ? "The helm flies the ship: its drives and RCS answer this seat, with nothing to wire." : "It stands on its room's floor, facing the bow (turn it with Turn left and right).");
             }
+            if (Str(p, "kind") == ShipDesigner.DesignCatalogue.Kind)
+                CatalogueControls(p, pid); // (any game part, pressed sizes too: UiShipDesignerCatalogue.cs)
             if (D(p, "moduleSize") > 0)
                 ModuleSocketControls(p, pid, (int)D(p, "moduleSize"));
             else if (p.TryGetProperty("mountBare", out var bare) && bare.ValueKind == JsonValueKind.True)
