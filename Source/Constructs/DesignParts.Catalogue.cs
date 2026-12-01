@@ -88,8 +88,6 @@ public static partial class DesignParts
     /// </summary>
     public static void InstallCatalogue()
     {
-        // (the engines' drawings, from the part files they are built as: DesignEngines, DesignParts.Engines.cs)
-        DesignEngines.PartText ??= rel => File.Exists(Path.Combine(ConstructParts.Folder, rel)) ? File.ReadAllText(Path.Combine(ConstructParts.Folder, rel)) : null;
         if (DesignCatalogue.Shapes != null)
             return;
         DesignCatalogue.Shapes = CatalogueShape;

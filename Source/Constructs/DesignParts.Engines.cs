@@ -17,6 +17,15 @@ namespace CallOfSlop;
 /// </summary>
 public static partial class DesignParts
 {
+    /// <summary>
+    /// Hands the Ship Designer library the part files its engines are drawn from (<see cref="DesignEngines.PartText"/>), as the game's
+    /// assembly loads, so every path that draws or checks a design (the designer, a tool run, a spawn) reads the same parts.
+    /// </summary>
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2255", Justification = "the library's part reader is set once, before anything draws a design")]
+    internal static void InstallEngineParts() =>
+        DesignEngines.PartText ??= rel => Path.Combine(ConstructParts.Folder, rel) is var path && File.Exists(path) ? File.ReadAllText(path) : null;
+
     /// <summary>This file's kinds: the engine pieces.</summary>
     private static void RegisterEngines(KindTable k)
     {

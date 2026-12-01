@@ -120,7 +120,8 @@ public static class DesignEngines
             if (file is null)
                 return null;
             var made = Read(name, file);
-            Parts[name] = made;
+            if (made.Known || PartText is not null)
+                Parts[name] = made; // (a stand-in made before the part files were handed in is made again once they are)
             return made;
         }
     }
