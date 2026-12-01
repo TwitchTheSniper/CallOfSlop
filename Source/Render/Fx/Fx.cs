@@ -285,7 +285,7 @@ public static class Fx
         return free + 1;
     }
 
-    /// <summary>The body's slot (1 + it) refreshed with its pose this frame if it holds one, else -1: <see cref="Carrier"/> takes one.</summary>
+    /// <summary>The body's slot (1 + it) refreshed with its pose this frame if it holds one, else -1: <see cref="Carrier"/> takes one. It doesn't count as use: a body still emitting calls <see cref="Carrier"/> too, or its slot is let go after <see cref="CarrierLetGo"/>.</summary>
     public static int CarrierKept(ushort id, Vector3 pos, Quaternion rot)
     {
         if (id != 0)
