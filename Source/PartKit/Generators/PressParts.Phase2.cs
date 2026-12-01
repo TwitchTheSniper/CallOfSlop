@@ -194,6 +194,8 @@ public sealed partial class PressParts
         var kit = m.Kit == null ? null
             : sized ? Kit(m.Kit, m.KitPart, 0, PerKg(m.N, blank), "mass", m.KitPart ? CallOfSlop.AssemblingTable.MaxPartCount : SizedKitUnits)
             : Kit(m.Kit, m.KitPart, m.N, 0, "mass", m.N);
+        if (sized && kit != null)
+            kit["idle"] = m.N; // (an idle press stocks the catalogue count, as before: not 12 boards a shared shelf's other presses wait for)
         var p = Pattern(m.Id, m.Part, label, blank, blanks: [m.Section], bay2: kit, auto: fresh);
         p["presetsOnly"] = !sized;
         return p;

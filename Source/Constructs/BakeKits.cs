@@ -694,6 +694,11 @@ public static partial class BakeKits
         }
         if (pieces.Count < 2 || pieces.Count > MaxPieces)
             return OrdnanceKitRefused(d, $"{pieces.Count} segments (2 to {MaxPieces})");
+        var boxes = 0;
+        foreach (var p in pieces)
+            boxes += p.Def?.Boxes.Length ?? 0;
+        if (boxes > ConstructParts.MaxBoxes)
+            return OrdnanceKitRefused(d, $"its segments are {boxes} boxes, at most {ConstructParts.MaxBoxes} bake into one part");
         Order(pieces);
         return [.. pieces];
     }
