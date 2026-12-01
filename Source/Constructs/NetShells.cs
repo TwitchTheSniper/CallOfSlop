@@ -170,7 +170,8 @@ public static partial class NetShells
 
 public static partial class NetShells
 {
-    public const int RefreshMs = 5000; // a body's shells are sent again this often while any is out (for joiners and lost packets)
+    public const int RefreshMs = 5000; // a body's shells are sent again this often while any is out (lost packets)
+    public const int IdleRefreshMs = 15000; // and this often while all are docked (joiners: the rounds and the operator)
 
     /// <summary>
     /// Server: a body's shells when they changed, or every few seconds while one is out (CBodyKind.NetShells: u16 body, u8 n, u8 flags (1: rounds
@@ -182,7 +183,7 @@ public static partial class NetShells
         if (c.NetState is not { DotCount: > 0 } S)
             return false;
         var ms = Environment.TickCount64;
-        if (!S.DotsDirty && (!Out(S) || ms - S.DotsSentAt < RefreshMs))
+        if (!S.DotsDirty && ms - S.DotsSentAt < (Out(S) ? RefreshMs : IdleRefreshMs))
             return false;
         (S.DotsDirty, S.DotsSentAt) = (false, ms);
         w.Begin(Msg.CBody).U8((byte)CBodyKind.NetShells).U16(c.Id).U8((byte)S.DotCount).U8((byte)((S.AutoRounds ? 1 : 0) | (S.Operator != null ? 2 : 0)));
@@ -215,7 +216,10 @@ public static partial class NetShells
         var fits = S != null && n <= Max;
         if (fits)
             (S!.AutoRounds, S.Operator, S.DotCount) = ((flags & 1) != 0, op, n);
+        if (!fits)
+            Console.WriteLine($"[net] dropped body {id}'s service shells: {(S == null ? "no such body or no network here" : $"{n} shells, over {Max}")}");
         var nodes = S?.N.Nodes.Count ?? 0;
+        var bad = 0;
         var edges = S?.N.Edges.Count ?? 0;
         for (var i = 0; i < n; i++)
         {
@@ -223,9 +227,13 @@ public static partial class NetShells
             if (!fits || i >= Max)
                 continue;
             var ok = nook < nodes && node < nodes && (edge == None ? next == None : edge < edges && next < nodes) && task <= (byte)NetShellTask.Returning;
+            if (!ok)
+                bad++;
             S!.Dots[i] = ok ? new NetShellDot { Nook = nook, Node = node, Edge = edge, Next = next, T = t / 255f, Task = (NetShellTask)task, Goal = node, Target = -1 }
                 : new NetShellDot { Nook = 0, Node = 0, Edge = None, Next = None, Goal = 0, Target = -1 };
         }
+        if (bad > 0)
+            Console.WriteLine($"[net] body {id}: {bad} service shell(s) outside this peer's network ({nodes} nodes, {edges} runs), put at node 0");
     }
 }
 
