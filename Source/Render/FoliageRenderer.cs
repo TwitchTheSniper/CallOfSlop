@@ -76,9 +76,13 @@ public sealed unsafe partial class FoliageRenderer
 
             // Density falloff: every plant has its own cutoff between fade start and end, then dithers out over a band.
             float cutoff = mix(uFade.x, uFade.y, h);
-            float band = max((uFade.y - uFade.x) * 0.15, 1.0);
+            // (On a planet the band is short and each plant swaps meshes whole at its own distance in the LOD band: big crowns
+            // seen from hundreds of metres showed the screen-door pattern for long. Tangle look review, 2026-12-01.)
+            float band = max((uFade.y - uFade.x) * (onPlanet ? 0.04 : 0.15), 1.0);
             float fade = clamp((cutoff - d) / band, 0.0, 1.0);
-            float lod = clamp((d - uFade.z) / max(uFade.w - uFade.z, 0.01), 0.0, 1.0);
+            float lod = onPlanet
+                ? step(mix(uFade.z, uFade.w, fract(h * 7.13 + 0.31)), d)
+                : clamp((d - uFade.z) / max(uFade.w - uFade.z, 0.01), 0.0, 1.0);
             vFade = fade;
             vLod = lod;
             vHash = h;
