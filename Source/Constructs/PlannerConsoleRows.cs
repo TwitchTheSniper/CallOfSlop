@@ -338,7 +338,8 @@ public static class PlannerConsoleRows
                     var job = c.Parts[r.Part].Station;
                     r.State = job?.State switch
                     {
-                        StationState.Building or StationState.Costing => job.Note.Length > 0 ? PlannerRowState.Waiting : PlannerRowState.Running,
+                        StationState.Building or StationState.Costing => job.Note.StartsWith(ConstructCraftingStall.StuckWord, StringComparison.Ordinal) ? PlannerRowState.Stuck // (asked again and nothing came: ConstructCraftingStall)
+                            : job.Note.Length > 0 ? PlannerRowState.Waiting : PlannerRowState.Running,
                         StationState.Failed => PlannerRowState.Stuck,
                         _ => PlannerRowState.Idle,
                     };

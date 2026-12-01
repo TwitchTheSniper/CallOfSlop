@@ -730,11 +730,12 @@ public static partial class ConstructStation
                 stuck = $"you took {j.KindOut[i]} out by hand: bring {(j.KindOut[i] == 1 ? "it" : "them")} back (none ordered while you are near)";
             }
         var laidShort = lacking == 0 ? LaidShort(world, c, t, j) : null;
+        var gaveUp = stuck == null && lacking > 0 ? ConstructCraftingStall.StuckAt(c, t) : -1; // (an order asked again and still nothing came: the Planner Console shows it stuck)
         // The note is made again only when what it says changed (a look allocates nothing otherwise).
         var oq = c.Parts[t].Craft;
         var full = firstOrder >= 0 && oq!.Items[firstOrder].State == CraftState.Held && tray.ItemCount > 0 && oq.Items[firstOrder].Note.Contains("full", StringComparison.Ordinal);
         var key = lacking * 1009 + (firstKind + 1) * 31 + (firstOrder < 0 ? 0 : ((int)oq!.Items[firstOrder].State + 1) * 7 + oq.Items[firstOrder].Where + (oq.Items[firstOrder].Note?.GetHashCode() ?? 0))
-            + (firstKind >= 0 ? j.KindWhy[firstKind]?.GetHashCode() ?? 0 : 0) + (full ? 3 : 0) + (stuck?.GetHashCode() ?? 0) + (laidShort?.GetHashCode() ?? 0);
+            + (firstKind >= 0 ? j.KindWhy[firstKind]?.GetHashCode() ?? 0 : 0) + (full ? 3 : 0) + (stuck?.GetHashCode() ?? 0) + (laidShort?.GetHashCode() ?? 0) + (gaveUp + 1) * 8191;
         if (key == j.NoteKey)
             return;
         j.NoteKey = key;
@@ -746,7 +747,7 @@ public static partial class ConstructStation
             var first = firstKind >= 0 && j.KindWhy[firstKind] is { } why ? $"{name}: {why}"
                 : full ? $"{name} (next in: the hold is full until what it holds is fitted)"
                 : firstOrder >= 0 ? $"{name} ({ConstructCrafting.StateText(c, oq!.Items[firstOrder])})" : name;
-            note = stuck != null ? $"{stuck}: {name}" : $"waits for {lacking} part{(lacking == 1 ? "" : "s")}: {first}"; // (a stall's reason first: a long run-time name is what the cut takes)
+            note = stuck != null ? $"{stuck}: {name}" : gaveUp >= 0 ? ConstructCraftingStall.StuckNote(c, t, gaveUp) : $"waits for {lacking} part{(lacking == 1 ? "" : "s")}: {first}"; // (a stall's reason first: a long run-time name is what the cut takes)
             if (note.Length > 120)
                 note = note[..120];
         }

@@ -1124,6 +1124,27 @@ public static class ConstructLogisticsPlan
         return n + ConstructLifters.AtPicks(world, c, e.Dest, e.Kind); // (and what waits at a lifter's pick point for it: lifters phase 5)
     }
 
+    /// <summary>
+    /// Folds into <paramref name="h"/> what terminal <paramref name="t"/>'s order <paramref name="id"/>'s chain has: each link's made, riding,
+    /// claimed and maker; its makers into <paramref name="makers"/> (ConstructCraftingStall's look). Allocates nothing.
+    /// </summary>
+    public static uint StallFold(ConstructWorld world, Construct c, int t, ushort id, uint h, Span<ushort> makers, ref int mn)
+    {
+        for (var i = 0; i < world.ChainCount; i++)
+        {
+            ref readonly var e = ref world.Chains[i];
+            if (e.Body != c.Id || e.Root != t || e.RootId != id || e.Dest >= c.PartCount)
+                continue;
+            h = (h ^ e.Id ^ (uint)e.Made << 16) * 16777619u;
+            h = (h ^ e.Maker ^ (uint)e.Asked << 16) * 16777619u;
+            h = (h ^ (uint)Riding(world, c, e) ^ (uint)world.Reserve.Held(c.Parts[e.Dest].Store, e.Id) << 16) * 16777619u;
+            h = (h ^ (uint)QueuedCount(c, e.Maker, e.Id)) * 16777619u; // (a maker working down its line for the link)
+            if (e.Maker < c.PartCount && mn < makers.Length)
+                makers[mn++] = e.Maker;
+        }
+        return h;
+    }
+
     /// <summary>An entry leaving: its unstarted work order leaves its maker's queue (a started one finishes its piece), its claims go.</summary>
     private static void Drop(ConstructWorld world, Construct c, in ChainEntry e)
     {
