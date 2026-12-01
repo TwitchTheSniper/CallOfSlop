@@ -270,6 +270,20 @@ A scoop is a bucket for an arm: a bin with a cutting edge. Push the edge into th
 
 Medium is 3 m (the Trenching 1 m, the Grading 5 m), Large 12 m, Capital 48 m. Capacity is the fill box's volume at 10 units a cubic metre (`Constructs/Digging.json`), so what a bucket carries is what it dug and it fills back the same ground. Mass goes with the plate. A scoop goes on by its `back`, `top` or `under` socket.
 
+**Any width: the Bucket die** (ore extraction kit, brief B, Sean 2026-12-01). The Press's Bucket die (production.md "Sized dies") presses every bucket from a steel or metal plate 0.25 to 28.8 m across, the plate's across its edge width; the 16 parts above are its presets (a Capital Digging, Grading or Rock Bucket is wider than a press takes and stays the Assembler's). A pressed bucket is its nearest knot grown alike every way (`"uniform": "x"`, `Pressed.SizeScoop`): capacity with width cubed (0.36 b^3 cubic metres through the Digging Bucket), its points, reach and bites with width (a bite at least 0.2 m), its cut force with width to the 1.5 (never under 2.5 times its weight), its mass, health and armour the plate's. `--press-part bucket.digging "plate 250x25x890 steel"` prints its bucket line.
+
+**The rig buckets** (`ScoopParts.Rigs.cs`, one knot each on the Bucket die, also the Assembler's for a start without a press):
+
+| Part | Width | What it does |
+| --- | --- | --- |
+| Dragline Bucket | 2 m | An arch over its mouth, hoist and drag chain sockets: dragged in on its chains, three bites across. Tips at 100 degrees. |
+| Dipper | 1.5 m | A shovel's dipper: a deep box with a door in its back. A wire into its **Trip** (`ConstructScoops.TripPort`) at 0.5 or more drops the door: the load pours straight down from the door's point whatever the angle, and the door is drawn swinging open (a `"work": "hinge"` look). |
+| Clamshell Half | 1.5 m | One jaw of a grab (`"pair": true`): two halves face to face on a hinge each. While its edge meets another pair scoop's edge middle (within a tenth of its width), the jaws are shut and nothing pours, whatever the angle; open them and it pours as a bucket does. |
+| Wheel Bucket | 1 m | For a bucket wheel's rim (`rim` socket). |
+| Ladder Bucket | 1 m | Flat-backed, for a ladder dredge's chain (`linkL`, `linkR`). |
+
+Every bucket is also a Ship Designer piece (Mining group: SHIP-DESIGNER.md "Mining buckets").
+
 **The data.** A scoop is a storage part with `bulk` (material `any`) and a `scoop` block, in the part's frame: `edge` (two points), `rim` (two points: the far side of the mouth), `cuts` (the way the edge points), `mouth` (the open side), `reach` (how deep the edge counts), `cutForce` (N, on dirt), `biteRadius`, `bites`, `flat`, `spillDegrees`, `pourSeconds`, `stoneRate`, `keep`. The interior is the bulk fill box. Being a bin gives it the rest: F takes a load or tips in what you carry, chutes, mass, the drawn fill rising with the load, the look line, spilling when it breaks, the wire, saves. Blueprints carry the part, empty, like any bin. Beacons put nothing in one. The ground's numbers are the `scoops` block of `Constructs/Digging.json`.
 
 **Digging** (each tick, server, awake bodies only). The edge's real motion is read from where it was a tick ago, so a hinge, a piston, a rail and a whole vehicle are the same thing. A parked scoop moves nothing and digs nothing.
@@ -293,4 +307,4 @@ A ray goes straight down from the middle of the lowest side of the mouth, up to 
 
 **Cost.** 96 scoops awake near the ground: about 0.34 ms a tick in the container, nothing allocated. A sleeping one costs a test, or a look at its angle at 10 Hz while it holds a load. Every scoop takes a store handle, and a world has 128, like every store.
 
-Choices made (the developer may change them): 10 units a cubic metre, the sculpting rate, so scoops and the drill balance, which makes a cubic metre of dirt 15 kg (`kgPerUnit` 1.5), so a load barely weighs on an arm; one material a scoop; the part of a bite that isn't what it holds is lost, as is what a skeleton bucket drops; fill for ground kinds, bundles for the rest; a pour lands at once, with nothing drawn falling; the fill draws as a box rising from the bucket's floor and doesn't tilt with it; no clamshell, since one needs moving jaws and has to hold its load upside down; a scoop needs no power.
+Choices made (the developer may change them): 10 units a cubic metre, the sculpting rate, so scoops and the drill balance, which makes a cubic metre of dirt 15 kg (`kgPerUnit` 1.5), so a load barely weighs on an arm; one material a scoop; the part of a bite that isn't what it holds is lost, as is what a skeleton bucket drops; fill for ground kinds, bundles for the rest; a pour lands at once, with nothing drawn falling; the fill draws as a box rising from the bucket's floor and doesn't tilt with it; a scoop needs no power.
