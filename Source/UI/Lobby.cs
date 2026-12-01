@@ -1058,6 +1058,8 @@ public sealed partial class Ui
             ImGui.TextColored(Dim, "A soft shadow on the ground under ships and vehicles, darker the closer they sit."u8);
             VideoLevelRow("Sun shadows"u8, "sunshadows", ref s.SunShadows);
             ImGui.TextColored(Dim, "Ships and vehicles near you cast the sun's shadow on the ground, buildings and each other. Low: off. Medium: soft edges. High: sharper detail, a little slower."u8);
+            VideoLevelRow("World shadows"u8, "worldshadows", ref s.WorldShadows);
+            ImGui.TextColored(Dim, "On planets, hills, trees and rocks cast the sun's shadow (and shafts of light through the fog). Low: off. Medium: 400 m round you. High: 640 m, sharper."u8);
             ImGui.SliderFloat("Key light"u8, ref s.KeyLight, 0.7f, 1.6f, "%.2fx"u8);
             ImGui.TextColored(Dim, "How strong the sun is against the sky's light: higher gives harder light and deeper shade."u8);
             ImGui.Checkbox("Dark interiors"u8, ref s.DarkInteriors);

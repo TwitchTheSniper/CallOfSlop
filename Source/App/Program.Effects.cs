@@ -19,6 +19,8 @@ public static unsafe partial class Program
         PostFx.BloomStrength = _settings.BloomStrength;
         (PostFx.AoStrength, PostFx.AoRadius, PostFx.AoClassic) = (_settings.AoStrength, _settings.AoRadius, _settings.AoClassic);
         (SunShadows.On, SunShadows.Size, SunShadows.KeyLight) = (_settings.SunShadows > VideoLevel.Low, _settings.SunShadows == VideoLevel.High ? 4096 : 2048, _settings.KeyLight);
+        (WorldShadows.On, WorldShadows.Size, WorldShadows.Reach) = (_settings.WorldShadows > VideoLevel.Low, _settings.WorldShadows == VideoLevel.High ? 4096 : 2048,
+            _settings.WorldShadows == VideoLevel.High ? WorldShadows.ReachHigh : WorldShadows.ReachMedium);
         RoomShade.On = _settings.DarkInteriors;
         ShipLightBake.On = _settings.BakedShipLight;
         (LampShadows.On, LampShadows.Size, LampShadows.Slots) = (_settings.LampShadows > VideoLevel.Low, _settings.LampShadows == VideoLevel.High ? 384 : 256, LightGrid.MaxShadowed); // (the first 32 lamps lit, as every lit lamp was: an unshadowed one shone through walls; ConstructLamps lights the rest only where the eye sees them)

@@ -516,6 +516,8 @@ public static unsafe partial class Program
             LightGrid.ContrastForcedOff = true; // each material's own roughness whatever the Video setting (a before picture of material contrast)
         if (args.Any(a => a.Equals("--no-sun-shadows", StringComparison.OrdinalIgnoreCase)))
             SunShadows.ForcedOff = true; // no ship shadows from the sun whatever the Video setting (a before picture)
+        if (args.Any(a => a.Equals("--no-world-shadows", StringComparison.OrdinalIgnoreCase)))
+            WorldShadows.ForcedOff = true; // no ground or tree shadows from the sun whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-dark-interiors", StringComparison.OrdinalIgnoreCase)))
             RoomShade.ForcedOff = true; // ship rooms keep the sky's light whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--cpu-light-bake", StringComparison.OrdinalIgnoreCase)))
@@ -1277,6 +1279,7 @@ public static unsafe partial class Program
     {
         if (_game is not { } g || !Matrix4x4.Invert(Gfx.View, out var inv))
         {
+            WorldShadows.EndWorld();
             SunShadows.EndWorld();
             RoomShade.EndWorld();
             LampShadows.EndWorld();
@@ -1285,7 +1288,10 @@ public static unsafe partial class Program
         using (Perf.Measure(PerfArea.ConstructDraw))
         {
             using (Perf.Measure(PerfArea.CDrawSun))
+            {
                 SunShadows.Render(Gfx, g.Constructs, Gfx.CameraPosition, -new Vector3(inv.M31, inv.M32, inv.M33), g.TickAlpha, g.IsServer);
+                WorldShadows.Render(World.Map, TerrainGfx, FoliageGfx, Gfx.CameraPosition, -new Vector3(inv.M31, inv.M32, inv.M33)); // a planet's ground and trees shade the sun too (Source/Render/WorldShadows.cs)
+            }
             using (Perf.Measure(PerfArea.CDrawRooms))
                 RoomShade.Render(Gfx, g.Constructs, Gfx.CameraPosition, g.TickAlpha, g.IsServer); // shut rooms in ships lose the sky's light (Source/Render/RoomShade.cs)
             using (Perf.Measure(PerfArea.CDrawLamps))
