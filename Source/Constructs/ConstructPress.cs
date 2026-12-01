@@ -491,7 +491,7 @@ public static partial class ConstructPress
 
     /// <summary>
     /// The key a stroke makes of this blank: its head order's when that order is a fine bore on this die, pattern and blank (the bore isn't
-    /// in the blank: Pressed.BoreOf), else the blank's own key.
+    /// in the blank: Pressed.FineBoreOf), else the blank's own key.
     /// </summary>
     private static string OrderedKey(Construct c, int part, PressDie die, PressPattern pattern, in ExtrusionKey blank)
     {

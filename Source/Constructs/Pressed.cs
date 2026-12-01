@@ -100,7 +100,7 @@ public static class Pressed
     public static bool TakesBore(PressDie die, PressPattern p) => die.FitLo > 0 || p.Like.IsReceiverGun;
 
     /// <summary>A key's fine bore (mm; 0: none). Reads the name only.</summary>
-    public static float BoreOf(string name)
+    public static float FineBoreOf(string name)
     {
         var end = name.Length - 1 - BoreWord.Length;
         if (end <= 0 || !name.EndsWith(BoreWord + ")", StringComparison.Ordinal))
@@ -222,7 +222,7 @@ public static class Pressed
         var bore = 0f;
         if (text.EndsWith(BoreWord, StringComparison.Ordinal) && text.Length > BoreWord.Length + 1 && text.LastIndexOf(' ', text.Length - BoreWord.Length - 1) is var bs and > 0)
         {
-            bore = BoreOf(name);
+            bore = FineBoreOf(name);
             if (bore <= 0 || BoreText(bore) != text[(bs + 1)..])
             {
                 why = $"\"{text[(bs + 1)..]}\" isn't a bore as a press names it (\"3mm bore\", to 0.1 mm)";
@@ -469,7 +469,7 @@ public static class Pressed
         return d;
     }
 
-    /// <summary>A fine-bore gun part (<see cref="BoreOf"/>): scaled by its bore, its body the die's least blank.</summary>
+    /// <summary>A fine-bore gun part (<see cref="FineBoreOf"/>): scaled by its bore, its body the die's least blank.</summary>
     private static void FineBore(ConstructPartDef d, PressPattern p, in ExtrusionKey k, float boreMm)
     {
         var inv = CultureInfo.InvariantCulture;
@@ -1341,7 +1341,7 @@ public static class Pressed
         var probs = 0;
         var bytes0 = GC.GetAllocatedBytesForCurrentThread();
         var t0 = Stopwatch.GetTimestamp();
-        made = Build(die, p, k, name);
+        made = Build(die, p, k, name, FineBoreOf(name));
         var first = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         var bytes = GC.GetAllocatedBytesForCurrentThread() - bytes0;
         ConstructPartDef again = made;
@@ -1349,7 +1349,7 @@ public static class Pressed
         for (var rep = 0; rep < 3; rep++) // (a client's make from the name; the least of three, as two other agents' builds share the box)
         {
             var t1 = Stopwatch.GetTimestamp();
-            again = Build(die, p, k, name);
+            again = Build(die, p, k, name, FineBoreOf(name));
             ms = Math.Min(ms, Stopwatch.GetElapsedTime(t1).TotalMilliseconds);
         }
         var hash = GeometryHash(made);

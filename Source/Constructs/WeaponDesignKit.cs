@@ -117,7 +117,7 @@ public sealed partial class WeaponDesign
 
     // ---- Bores (Sean, 2026-12-01: "a bore down to 1 millimeter. All the way up to utterly massive meter plus size bores") ------------
     // A bore is the receiver's across. One lattice for every pattern (BoreLatticeMm), in mm: fine steps under the Receiver die's least blank
-    // (15 cm), whose receivers are pressed on that least blank with the bore in their key (Pressed.BoreOf: "... 3mm bore"), then the 5 cm
+    // (15 cm), whose receivers are pressed on that least blank with the bore in their key (Pressed.FineBoreOf: "... 3mm bore"), then the 5 cm
     // steps the designer always had up to 0.5 m (their keys unchanged), then 10 cm steps to the die's widest (1.2 m). A barrel narrower
     // than the Barrel die's least (10 cm) is pressed on its least blank with its bore in its key the same way.
 
