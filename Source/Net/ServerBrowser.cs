@@ -923,7 +923,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      presetsOnly), so both ends must make the same pressed parts and kits; no message changed.
     // 535: sized turret pieces (weapon assemblies sheet 11): the Pressing table's Turret Ring, Turret Trunk and Autoloader patterns press any
     //      size (likeBy nearest, curves), and a pressed joint's Speed and Torque settings scale with it (ConstructConfig.Rescaled); no message changed.
-    public const ushort ProtocolVersion = 535;
+    // 536: fine and giant gun bores (Sean, 2026-12-01: 1 mm to 1.2 m): a receiver or barrel key may end "... 3mm bore)" (Pressed.BoreOf), a
+    //      design's kit may say "boreMm", and a fine-bore gun's round is several shots (CGun.RoundShots), so both ends must read the same keys; no message changed.
+    public const ushort ProtocolVersion = 536;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
