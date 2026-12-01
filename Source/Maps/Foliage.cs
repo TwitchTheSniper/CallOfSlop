@@ -33,6 +33,11 @@ public enum FoliageType : byte
     FarConifer, // the same for the pines and spruces: a wide low-sided cone
     // (2026-11-29, Karl: a jungle world, Tangle. Planets and flat maps.)
     Palm, // a tall bare stem with a crown of long drooping fronds at the top
+    // (2026-12-01, the Tangle redesign: faceted crowns and new kinds. Planets and flat maps.)
+    Emergent, // a jungle giant: buttressed stem, forked limbs and tiers of flat umbrella pads
+    Acacia, // a flat-topped umbrella tree on a leaning forked stem (savanna, highland)
+    GiantFern, // a wide fan of big arched fronds, chest to head high (jungle understory)
+    Understory, // a small pagoda tree under the canopy: a short stem and three tiers of flat leaf pads
 }
 
 /// <summary>Foliage detail setting (Settings > Video). Off draws nothing (trunks still show as plain boxes).</summary>
@@ -211,7 +216,8 @@ public static class Foliage
     public static readonly Vector3 ShrubGreen = new(0.31f, 0.47f, 0.20f);
     public static readonly Vector3 PineGreen = new(0.17f, 0.35f, 0.19f);
 
-    public static bool IsTree(FoliageType t) => t is FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Palm;
+    public static bool IsTree(FoliageType t) => t is FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Palm
+        or FoliageType.Emergent or FoliageType.Acacia or FoliageType.Understory;
 
     /// <summary>Types only a world's resource field draws: map files can't place them.</summary>
     public static bool IsGenerated(FoliageType t) => t is FoliageType.Trunk or FoliageType.Stump or FoliageType.Outcrop or FoliageType.Stem or FoliageType.FarBroadleaf or FoliageType.FarConifer || IsMonolith(t);
@@ -248,7 +254,7 @@ public static class Foliage
     public static float AllowanceFactor(FoliageType t) => t switch
     {
         FoliageType.Grass or FoliageType.Shrub or FoliageType.Heather or FoliageType.Reed or FoliageType.Bracken or FoliageType.Scree => 1f,
-        FoliageType.Bush => 0.5f,
+        FoliageType.Bush or FoliageType.GiantFern => 0.5f,
         _ => 0f,
     };
 
@@ -261,6 +267,7 @@ public static class Foliage
         FoliageType.Heather => new Vector3(0.42f, 0.27f, 0.36f),
         FoliageType.Reed => new Vector3(0.5f, 0.52f, 0.3f),
         FoliageType.Bracken => new Vector3(0.38f, 0.5f, 0.2f),
+        FoliageType.GiantFern => new Vector3(0.22f, 0.42f, 0.15f),
         FoliageType.Boulder or FoliageType.Scree => new Vector3(0.45f, 0.44f, 0.42f),
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => new Vector3(0.48f, 0.46f, 0.43f),
         _ => Map.Leaf,
@@ -275,6 +282,10 @@ public static class Foliage
         FoliageType.Spruce => (12f, 22f),
         FoliageType.ScotsPine => (10f, 18f),
         FoliageType.Palm => (8f, 16f),
+        FoliageType.Emergent => (30f, 48f),
+        FoliageType.Acacia => (10f, 20f),
+        FoliageType.Understory => (5f, 10f),
+        FoliageType.GiantFern => (1.3f, 2.2f),
         FoliageType.Boulder => (0.3f, 1.8f),
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => (0.7f, 1.6f),
         _ => (0.8f, 1.25f),
@@ -286,7 +297,15 @@ public static class Foliage
     public static float TrunkWidth(float h) => Round2(Math.Clamp(0.07f * h + 0.1f, 0.35f, 0.9f));
 
     /// <summary>Trunk height: up into the canopy, so the box ends where the leaves hide it.</summary>
-    public static float TrunkHeight(FoliageType t, float h) => Round2(h * (t is FoliageType.Pine or FoliageType.Spruce ? 0.5f : t is FoliageType.ScotsPine or FoliageType.Palm ? 0.8f : 0.62f));
+    public static float TrunkHeight(FoliageType t, float h) => Round2(h * t switch
+    {
+        FoliageType.Pine or FoliageType.Spruce => 0.5f,
+        FoliageType.ScotsPine or FoliageType.Palm => 0.8f,
+        FoliageType.Emergent => 0.7f,
+        FoliageType.Acacia => 0.58f,
+        FoliageType.Understory => 0.42f,
+        _ => 0.62f,
+    });
 
     public static Box TrunkBox(FoliageType t, Vector3 pos, float h)
     {
@@ -333,7 +352,7 @@ public static class Foliage
         {
             FoliageType.Grass => FadeGrass[i],
             FoliageType.Shrub => FadeShrub[i],
-            FoliageType.Bush or FoliageType.Bracken => FadeBush[i],
+            FoliageType.Bush or FoliageType.Bracken or FoliageType.GiantFern => FadeBush[i],
             FoliageType.Heather or FoliageType.Reed or FoliageType.Scree => FadeShrub[i],
             _ => NoFade,
         };
@@ -350,7 +369,7 @@ public static class Foliage
         {
             FoliageType.Grass => LodGrass[i],
             FoliageType.Shrub => LodShrub[i],
-            FoliageType.Bush or FoliageType.Bracken => LodBush[i],
+            FoliageType.Bush or FoliageType.Bracken or FoliageType.GiantFern => LodBush[i],
             FoliageType.Heather or FoliageType.Reed or FoliageType.Scree => LodShrub[i],
             _ => LodTree[i],
         };

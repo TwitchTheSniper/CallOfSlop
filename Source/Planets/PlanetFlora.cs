@@ -28,8 +28,9 @@ public sealed class PlanetFlora
     public static int LayerOf(FoliageType t) => t switch
     {
         FoliageType.Grass or FoliageType.Heather or FoliageType.Scree => 0,
-        FoliageType.Shrub or FoliageType.Bracken or FoliageType.Reed or FoliageType.Bush => 1,
-        FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Palm or FoliageType.Boulder => 2,
+        FoliageType.Shrub or FoliageType.Bracken or FoliageType.Reed or FoliageType.Bush or FoliageType.GiantFern => 1,
+        FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Palm or FoliageType.Boulder
+            or FoliageType.Emergent or FoliageType.Acacia or FoliageType.Understory => 2,
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => MonolithLayer,
         _ => -1,
     };
@@ -44,6 +45,9 @@ public sealed class PlanetFlora
         FoliageType.Palm => 0.92f,
         FoliageType.Spruce or FoliageType.Pine => 0.55f,
         FoliageType.Birch => 0.7f,
+        FoliageType.Emergent => 0.72f,
+        FoliageType.Acacia => 0.6f,
+        FoliageType.Understory => 0.44f,
         _ => 0.66f,
     };
 

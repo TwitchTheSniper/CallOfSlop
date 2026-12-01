@@ -117,7 +117,7 @@ public static partial class MapFile
     /// <summary>Trees are sized by "height" (metres), everything else by "scale".</summary>
     private static string SizeKey(FoliageType t) => Foliage.IsTree(t) ? "height" : "scale";
 
-    private static float DefaultItemSize(FoliageType t) => t switch { FoliageType.Tree => 6.5f, FoliageType.Pine => 8f, _ => 1f };
+    private static float DefaultItemSize(FoliageType t) => t switch { FoliageType.Tree => 6.5f, FoliageType.Pine => 8f, _ when Foliage.IsTree(t) => Foliage.DefaultSize(t).Min, _ => 1f };
 
     // ---- Reading ----------------------------------------------------------------------------------
 
