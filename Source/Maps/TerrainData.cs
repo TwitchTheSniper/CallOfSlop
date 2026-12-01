@@ -130,6 +130,10 @@ public sealed class TerrainData
     [NotBaked]
     private TerrainEdits? _edits;
 
+    /// <summary>The ore under this ground (the Sandbox resource field, set when it is made): dug faces through a body draw in its colour.</summary>
+    [NotBaked]
+    public IOreShade? OreShade;
+
     /// <summary>This terrain's dug ground (made on first use; untouched ground costs nothing).</summary>
     public TerrainEdits Edits => _edits ??= new TerrainEdits(this);
 

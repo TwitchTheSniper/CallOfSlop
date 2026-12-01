@@ -120,12 +120,46 @@ developer, 2026-11-02: plentiful, but a forest has a lot of trees and an iron ve
   nothing on a round world.
 - **The field** (`Constructs/Resources.json`, format `call-of-slop-resources/1`; `ResourceTable`, `ResourceField`,
   `Map.Resources`). Each kind scatters large deposits, one `chance` per `cell` metres square: `forest` (wood, 60 a tree),
-  `iron vein` (long, thin, 60,000 iron ore), `copper vein`, the rarer `gold vein`, `stone seam` and `sand bed`. Deposits are generated from the map's name, so
+  `iron vein` (a long dipping bed), `copper vein` (a round bowl), the rarer `gold vein`, `stone seam`, `sand bed`, `helium pocket` and the deep `levite seam`. Each underground deposit is an ore body under the ground ([Ore bodies](#ore-bodies)). Deposits are generated from the map's name, so
   every peer holds the same field and no map file changes. A world smaller than `minWorldHalf` (150 m) generates none, so
   the Construct Yard stays bare.
 - **A map's say** (`"sandbox": {"resources": {...}}`, `SandboxResources`): `"generate": false` turns generation off, `"seed"`
   picks another layout, and `"deposits": [{"kind", "x", "z", "radius", "aspect", "yaw"}]` adds its own (`aspect` and `yaw`
   are optional). An unknown kind refuses the map.
+- **Ore bodies** (Sean, 2026-12-01: ore by volume, each kind its own shape; ore extraction design, part A; `ResourceBodies.cs`).
+  Each underground deposit keeps its plan (the ellipse, its seed, its outcrops) and has a body under a cover, drawn from its
+  seed and its kind's `"body"` in `Resources.json`, which replaced `"units"`: a `family`, and ranges for `cover` (metres of
+  ground over the ore), `thickness`, `dip`, `grade` and, for veins and pipes, `depth` (and `branches` for veins). Ground cut
+  inside a body gives ore at grade x 100 units a cubic metre (`ResourceField.UnitsPerGrade`: iron at 0.6 gives 60); ground
+  over and round it gives the ground's own material at Digging.json's 10 a cubic metre. A deposit holds what its body's
+  volume holds (`Total`, summed over its plan when the field is made; a planetoid's bigger plans hold more, so `"planet"`
+  has no `units` now). The families are tendencies, not rules: their ranges overlap.
+  - `bed` (iron): a bed `thickness` thick dipping across the deposit, `cover` under the ground on its up-dip edge, at most
+    60 m deeper on the other; it thins to nothing at the plan's edge (a lens). Its outcrop streak runs along the up-dip edge.
+  - `bowl` (copper): a round body under `cover`, `thickness` deep at its middle, richest in its core (half as rich again);
+    its outcrop is a round stained patch with veinlets running out.
+  - `veins` (gold): 2 to 5 veins `thickness` wide (0.5 to 3 m), from `cover` down `depth` metres, leaning by their `dip`
+    (60 to 85 degrees), a main vein down the long axis and branches off it, with rich shoots along them; outcrops are thin
+    pale quartz lines where they meet the surface.
+  - `pipe` (levite): an upright pipe `thickness` across at its top, narrowing to 0.6 of that `depth` metres down, under 20 to
+    40 m of rock; its outcrop is a low ring of dark rock, no ore showing.
+  - `seam` (stone) and `blanket` (sand): level layers near the surface (grade 1: 100 a cubic metre, against cover's 10).
+  - `dome` (helium, `"drillOnly": true`): gas under an arch of cap rock. Digging finds only the rock; a drill taps it. A few
+    pale stones on its rise.
+- **Digging into ore** (`ResourceField.OreCut`: a 4 x 4 x 4 sample of the cut's ball under the ground as built). The ground
+  drill's scoop (`GameSandboxSculpt.SculptDig`) gives the body's share of the cut as ore and the rest as dirt, stone or sand;
+  a scoop part (`ConstructScoops.Bite`) holds one material, so it takes ore when ore is most of the bite (or what it already
+  holds) and the ground's material otherwise. Ore cut comes off the deposit's `Left`. What has been dug is the terrain log's
+  own record, so nothing is kept per spot for digging: dug ground can't be dug again. The Drill Module still works off the
+  deposit's plan, its 3 m spots and its `Left` until the drill kit replaces it. A world saved before 2026-12-01 kept its
+  deposits' amounts in the old fixed units: they start full (`ResourceFieldState.ByVolume`, a byte at the end of the
+  resources section).
+- **Dug faces show the ore** (`IOreShade`, set on `TerrainData.OreShade` / `Planetoid.OreShade` when the field is made): a dug
+  wall, floor or roof through a body draws in its kind's outcrop colour (`TerrainEdits.OreShadeShare`), so a player sees the
+  seam in a bench and can follow it. Gas bodies don't show.
+- **Checking them**: `--ore-check [--map NAME] [--kind NAME] [--dig]` prints every kind's deposits and totals, the body of the
+  one nearest the spawn in words and as a section, and with `--dig` a ground-drill column dug through it on the real dug
+  ground: the ore and the spoil it gave (`OreCheck.cs`; the default map is the Proving Ground, a planetoid works too).
 - **Trees** stand on a 6 m lattice inside a forest, 80% of the cells, never on a solid box's footprint. A tree is known by
   its lattice cell (`ResourceField.TreeKey`), so only felled trees are stored or sent. They draw through the foliage
   renderer (`DrawAround`: 800 m around the camera, at most 30,000, rebuilt after a 150 m move or a felled tree), each with
@@ -167,7 +201,9 @@ developer, 2026-11-02: plentiful, but a forest has a lot of trees and an iron ve
   last, so the holes leave no overhang on open ground. An anchored construct never moves, so one over a hole stays where it
   is, hanging; a free one wakes and settles in (`Game.AfterDig`), and a loose drill keeps digging where it comes to rest.
 - **Outcrops** (`ResourceOutcrops.cs`, `"outcrop"` in `Resources.json`: `tint`, `spacing`, `size`). Each underground deposit
-  shows a long streak of rock clusters down its long axis, 3 to 6 rocks a cluster, iron ore rust, copper orange, gold yellow, stone grey, sand pale.
+  shows rocks by its body's shape ([Ore bodies](#ore-bodies)): a bed's streak along its up-dip edge, seams and blankets a streak
+  down the middle, 3 to 6 rocks a cluster, iron ore rust, copper orange, gold yellow, stone grey, sand pale; veins pale lines,
+  a bowl a round patch, a pipe a dark ring, a dome a few stones.
   They are worked out from the seed like the forest lattice, so they are the same on every peer and nothing is sent. Drawn
   through the foliage renderer as `FoliageType.Outcrop` (at most 16,000, on top of the trees' budget, in the same rebuild),
   never under a solid box's lattice cell, never where a stronger deposit is what a drill would find, and a map file can't

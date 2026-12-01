@@ -168,6 +168,8 @@ public static class PieceKinds
         .. DesignWindowPieces.Kinds,
         // Buckets on mounting pads (ore extraction kit, Sean 2026-12-01): DesignMining.
         .. DesignMining.Kinds,
+        // Any construct part from the game, built as that part (Sean, 2026-12-01): DesignCatalogue.
+        .. DesignCatalogue.Kinds,
     ];
 
     /// <summary>The boarding ramp's frame on the skin and its well in to the room's floor (depth metres).</summary>

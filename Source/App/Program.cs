@@ -138,6 +138,8 @@ public static unsafe partial class Program
             return Space.SpaceCli.Check(systemFile); // for system makers: does this star system file load?
         if (args.Any(a => a.Equals("--gen-planet", StringComparison.OrdinalIgnoreCase)))
             return PlanetGen.Cli(args); // the planet generator (Source/Planets/PlanetGen.cs, Worlds/): writes Maps/Planetoids/NAME.json; --check compares only
+        if (args.Any(a => a.Equals("--ore-check", StringComparison.OrdinalIgnoreCase)))
+            return OreCheck.Run(args); // headless: a Sandbox world's ore bodies, a section through each kind's and a column dug through it (Source/Constructs/OreCheck.cs)
         if (args.Any(a => a.Equals("--check-planetoid", StringComparison.OrdinalIgnoreCase)))
             return PlanetCli.Run(args); // for world makers: a planetoid map's heights, slopes, timing and a picture of its ground (docs/planets/PLANETS.md)
         if (args.Any(a => a.Equals("--map-ops", StringComparison.OrdinalIgnoreCase)))
@@ -477,6 +479,7 @@ public static unsafe partial class Program
         if (!BuildInfo.IsRelease && args.Any(a => a.Equals("--no-splash", StringComparison.OrdinalIgnoreCase)))
             _noSplash = true;
         _settings = Settings.Load();
+        DesignParts.InstallCatalogue(); // (the Ship Designer draws any game part a Catalogue part piece names: DesignParts.Catalogue.cs)
         ShipDesignerArgs(args); // --ship-designer [MODE] [--sd-shot N]: open the Ship Designer at start (Program.ShipDesigner.cs)
         // A crash in the game a person plays shows its reason in a message box (CrashLog.cs); tool runs (the Ship Designer's
         // scripted ones too), an agent's --no-splash launch and --no-crash-box only log it (a modal box would hold the run until

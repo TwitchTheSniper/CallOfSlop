@@ -261,6 +261,7 @@ public static class WorldSaveWriter
                 w.I32(field.Spots.Length);
                 foreach (var (key, taken) in field.Spots)
                     w.U32(key).I32(taken);
+                w.U8(1); // (deposits' ore by volume, 2026-12-01: GameWorldSave.WorldReadResources)
             });
         if (s.SpaceSystem.Length > 0)
             w.Section(Space, () =>
