@@ -12,7 +12,7 @@ public static class StoreMonitor
     {
         if (d.IsBin)
         {
-            room = ConstructStorage.Capacity(c, part); // (a Storage Volume's from its box, a Laser Cutter's or a Grow Former's from its bed and tier)
+            room = ConstructStorage.Capacity(c, part, st); // (a Storage Volume's from its box, a Laser Cutter's or a Grow Former's from its bed and tier)
             have = st.Amount;
         }
         else

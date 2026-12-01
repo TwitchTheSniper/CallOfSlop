@@ -41,8 +41,8 @@ public static partial class ConstructCutters
                 var b = near[k];
                 if (b.StockpileCount == 0)
                     continue;
-                for (var j = 0; j < b.PartCount; j++)
-                    if (b.Parts[j].D.Stockpile == StockpilePiece.Pad && !b.Parts[j].Broken && world.StoreOf(b, j) is { Amount: > 0 } bs && ConstructStockpiles.InHeap(b, j, bs, pt))
+                for (var e = 0; e < b.StockpileCount; e++)
+                    if (b.StockpileParts[e] is var j && j < b.PartCount && b.Parts[j].D.Stockpile == StockpilePiece.Pad && !b.Parts[j].Broken && world.StoreOf(b, j) is { Amount: > 0 } bs && ConstructStockpiles.InHeap(b, j, bs, pt))
                     {
                         (pile, pad, ps) = (b, j, bs);
                         break;

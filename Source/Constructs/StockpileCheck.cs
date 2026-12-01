@@ -127,6 +127,15 @@ public static class StockpileCheck
         Console.WriteLine($"  reclaim: the wheel took {took:N0} iron ore in {seconds:0} s ({took / seconds:0.0}/s, nominal {cd.Rate * BulkBelts.UnitsPerM3(iron):0.0}/s); wheel {w.StoreOf(rig, cutter)!.Amount}, chute {w.StoreOf(rig, chute)!.Amount}; reclaiming {rig.CutterCount > 0 && rig.Cutters![0].Reclaiming}; cut counter +{ConstructCutters.CutOre - ore0}");
         Say(took > 0, "a turning bucket wheel in the heap reclaims it");
         Say(rig.CutterCount > 0 && !rig.Cutters![0].Engaged, "reclaiming, the wheel isn't held by the ground");
+        // A parked reclaimer goes to sleep (an unanchored rig still for 40 ticks): its turning wheel keeps taking from the heap.
+        var asleep0 = ConstructCutters.CutOre;
+        for (var k = 0; k < World.TickRate * 2; k++)
+        {
+            rig.Asleep = true;
+            Timed();
+        }
+        Console.WriteLine($"  asleep: the sleeping rig's wheel took {ConstructCutters.CutOre - asleep0:N0} iron ore in 2 s (its chute pours on as it can)");
+        Say(ConstructCutters.CutOre - asleep0 > 0, "a sleeping rig's turning wheel still reclaims");
         // The planner: a works body over the nearest ore body, a Planner Console, an Extraction line (a wheel) and a Smelter line.
         var field = w.Resources;
         var di = -1;

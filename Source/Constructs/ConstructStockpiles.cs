@@ -42,6 +42,7 @@ public sealed partial class ConstructPartDef
 public sealed partial class Construct
 {
     public int StockpileCount; // its stockpile pieces (ConstructStockpiles.Count, with the routes' caches): the step skips a body with none
+    public int[] StockpileParts = []; // ...their part indices, the first StockpileCount (the step, a head's pad search and a wheel's reclaim walk these, never every part)
 }
 
 public sealed partial class CStore
@@ -135,8 +136,13 @@ public static class ConstructStockpiles
     public static int CapacityFor(ConstructPartDef d, byte material) =>
         (int)Math.Clamp(Volume(d) * BulkBelts.UnitsPerM3(material), 1, ConstructStoreVolume.MaxBulk);
 
-    /// <summary>A pad's capacity to any reader that names no material (the look line's fraction, a chute's room): at the densest, 100 a cubic metre.</summary>
-    public static int Capacity(ConstructPartDef d) => (int)Math.Clamp(Volume(d) * 100f, 1, ConstructStoreVolume.MaxBulk);
+    /// <summary>
+    /// A pad's capacity to a reader that names no material and has no store in hand (an empty pad's room, a hauler's bulk room): at ore's units
+    /// a cubic metre, what pads hold most. A reader with the store uses ConstructStorage.Capacity(c, part, st), which counts what it holds.
+    /// </summary>
+    public static int Capacity(ConstructPartDef d) => (int)Math.Clamp(Volume(d) * OreUnitsPerM3, 1, ConstructStoreVolume.MaxBulk);
+
+    private const float OreUnitsPerM3 = 60f; // (BulkBelts.UnitsPerM3 of an ore)
 
     /// <summary>The heap of <paramref name="amount"/> units of <paramref name="material"/> on a pad (part frame).</summary>
     public static StockpileHeap Heap(ConstructPartDef d, int amount, byte material)
@@ -193,6 +199,12 @@ public static class ConstructStockpiles
         for (var i = 0; i < c.PartCount; i++)
             if (c.Parts[i].D.Stockpile != StockpilePiece.None)
                 n++;
+        if (c.StockpileParts.Length < n)
+            c.StockpileParts = new int[n]; // (only at a rebuild that adds pieces)
+        n = 0;
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.Parts[i].D.Stockpile != StockpilePiece.None)
+                c.StockpileParts[n++] = i;
         c.StockpileCount = n;
     }
 
@@ -208,8 +220,11 @@ public static class ConstructStockpiles
             var c = bodies[ci];
             if (c.StockpileCount == 0)
                 continue;
-            for (var i = 0; i < c.PartCount; i++)
+            for (var k = 0; k < c.StockpileCount; k++)
             {
+                var i = c.StockpileParts[k];
+                if (i >= c.PartCount)
+                    continue;
                 ref var p = ref c.Parts[i];
                 if (p.D.Stockpile == StockpilePiece.None || world.StoreOf(c, i) is not { } st)
                     continue;
@@ -272,8 +287,11 @@ public static class ConstructStockpiles
             var b = near[k];
             if (b.StockpileCount == 0)
                 continue;
-            for (var i = 0; i < b.PartCount; i++)
+            for (var j = 0; j < b.StockpileCount; j++)
             {
+                var i = b.StockpileParts[j];
+                if (i >= b.PartCount)
+                    continue;
                 ref var bp = ref b.Parts[i];
                 if (bp.D.Stockpile != StockpilePiece.Pad || bp.Broken || b == c && i == self)
                     continue;
@@ -305,7 +323,7 @@ public static class ConstructStockpiles
             var fill = st.Amount > 0 ? $"{st.Amount:N0}/{full:N0} {tbl.NameOf(st.Material)} (a {h.Height:0.0} m heap{(h.Ridge > 0.1f ? $", {h.Ridge:0} m of ridge" : "")})" : $"empty, holds {full:N0} ore ({Volume(d):0} m3)";
             return SandboxKeys.Line(d.Name, SandboxKeys.Join(fill, st.Busy ? "stacking or reclaiming" : null), st.Amount >= full ? "full: reclaim it by its Chute out or a bucket wheel" : null, action);
         }
-        var held = st.Amount > 0 ? $"{st.Amount}/{ConstructStorage.Capacity(c, part)} {tbl.NameOf(st.Material)}" : "empty";
+        var held = st.Amount > 0 ? $"{st.Amount}/{ConstructStorage.Capacity(c, part, st)} {tbl.NameOf(st.Material)}" : "empty";
         var state = st.Blocked switch
         {
             ConstructScoops.PourInto => "stacking",

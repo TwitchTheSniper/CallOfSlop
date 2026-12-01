@@ -89,7 +89,7 @@ public static class PlannerExtraction
             return PlannerRowState.Stuck;
         if (st.Busy)
             return PlannerRowState.Running;
-        return st.Amount >= ConstructStorage.Capacity(c, part) ? PlannerRowState.Stuck : PlannerRowState.Waiting;
+        return st.Amount >= ConstructStorage.Capacity(c, part, st) ? PlannerRowState.Stuck : PlannerRowState.Waiting;
     }
 
     /// <summary>What a refiner on the network takes of <paramref name="material"/> a second at its rate (0: it doesn't work it).</summary>

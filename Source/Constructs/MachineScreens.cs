@@ -112,7 +112,7 @@ public static class MachineScreens
         else
             Amount(card, 2, "In ", st.InAmount, names.NameOf(st.InMaterial));
         Amount(card, 3, "Out ", st.Amount, names.NameOf(st.Material));
-        card.Bar = Math.Clamp(st.Amount / (float)Math.Max(1, ConstructStorage.Capacity(c, part)), 0, 1);
+        card.Bar = Math.Clamp(st.Amount / (float)Math.Max(1, ConstructStorage.Capacity(c, part, st)), 0, 1);
         if (d.BlockSquares && MachineBlocks.TryOf(c, part, out var asm) && asm.Core == part)
             Squares(c, asm, card, 4);
     }
@@ -373,7 +373,7 @@ public static class MachineScreens
                     card.AddFixed(3, on.ExKey.W / 100f, 2).Add(3, " x ").AddFixed(3, on.ExKey.L / 100f, 2).Add(3, " m");
                 else
                     card.AddFixed(3, on.ExKey.W / 100f, 2).Add(3, " x ").AddFixed(3, on.ExKey.H / 100f, 2).Add(3, " m");
-                card.Bar = Math.Clamp(st.Amount / (float)Math.Max(1, ConstructStorage.Capacity(c, part)), 0, 1);
+                card.Bar = Math.Clamp(st.Amount / (float)Math.Max(1, ConstructStorage.Capacity(c, part, st)), 0, 1);
             }
             else
             {
@@ -383,7 +383,7 @@ public static class MachineScreens
             }
         }
         else
-            card.Bar = Math.Clamp(st.Amount / (float)Math.Max(1, ConstructStorage.Capacity(c, part)), 0, 1);
+            card.Bar = Math.Clamp(st.Amount / (float)Math.Max(1, ConstructStorage.Capacity(c, part, st)), 0, 1);
     }
 
     private static void Recycler(ConstructWorld world, Construct c, int part, ConstructPartDef d, CStore st, PanelCard card)

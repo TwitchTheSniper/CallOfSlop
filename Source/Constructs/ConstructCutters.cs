@@ -379,6 +379,13 @@ public static partial class ConstructCutters
         if (c.Asleep)
         {
             s.HasLast = false; // (Engaged stays as it was, as a scoop's does: a body woken with its boom in the slot keeps its pieces off the ground's contacts)
+            if (s.Reclaiming && p.D.Cutter is { IsWheel: true } rd) // (a parked reclaimer sleeps but its turning wheel still takes from the heap: it doesn't move, so the pile is where it was)
+            {
+                c.WorldFrame(p.Seg, out var rq, out var rt);
+                s.Reclaiming = !p.Broken && s.Running && Reclaim(world, c, ref s, rd, st, At(p, rq, rt, rd.Root), Dir(p, rq, rd.Axis), dt);
+                if (s.Reclaiming)
+                    s.Linger = BusyLinger;
+            }
             return;
         }
         var d = p.D;

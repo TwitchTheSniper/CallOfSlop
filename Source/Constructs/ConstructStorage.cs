@@ -549,6 +549,16 @@ public static class ConstructStorage
             : d.BlockSquares && (d.IsRefiner || d.IsRecycler) ? ConstructRefining.RefineOf(c, part).Out : d.BulkCapacity; // (a Scrap Breaker's bin: 600 x its rate)
     }
 
+    /// <summary>
+    /// <see cref="Capacity(Construct, int)"/> with the store in hand: a Stockpile Pad's room at what it holds now (its heap's volume at that
+    /// material's units a cubic metre), so a full pad of dirt reads full; any other part as without it.
+    /// </summary>
+    public static int Capacity(Construct c, int part, CStore st)
+    {
+        var d = c.DefOf(part);
+        return d.Stockpile == StockpilePiece.Pad && st.Material != 0 ? ConstructStockpiles.CapacityFor(d, st.Material) : Capacity(c, part);
+    }
+
     /// <summary>What a production machine's input takes in all (a mixed input: of each material): its file's, or a squares Core's from its squares (ConstructRefining.RefineOf).</summary>
     public static int InCapacity(Construct c, int part)
     {
