@@ -37,7 +37,7 @@ public struct NetShellDot
 /// <see cref="NetworkSpec.Shells"/> of them (the designer's count), or one a nook when the design doesn't say, at most <see cref="Max"/>.
 /// Nothing here allocates after <see cref="Build"/>; paths are found on the stack.
 /// </summary>
-public static class NetShells
+public static partial class NetShells
 {
     public const byte None = 0xFF;
     public const int Max = 8;
@@ -168,8 +168,79 @@ public static class NetShells
     }
 }
 
+public static partial class NetShells
+{
+    public const int RefreshMs = 5000; // a body's shells are sent again this often while any is out (lost packets)
+    public const int IdleRefreshMs = 15000; // and this often while all are docked (joiners: the rounds and the operator)
+
+    /// <summary>
+    /// Server: a body's shells when they changed, or every few seconds while one is out (CBodyKind.NetShells: u16 body, u8 n, u8 flags (1: rounds
+    /// on, 2: an operator), the operator's name when there is one, then each shell: u8 nook, node, run, next, how far along (0..255), task).
+    /// False: nothing to send.
+    /// </summary>
+    public static bool Write(PacketWriter w, Construct c)
+    {
+        if (c.NetState is not { DotCount: > 0 } S)
+            return false;
+        var ms = Environment.TickCount64;
+        if (!S.DotsDirty && ms - S.DotsSentAt < (Out(S) ? RefreshMs : IdleRefreshMs))
+            return false;
+        (S.DotsDirty, S.DotsSentAt) = (false, ms);
+        w.Begin(Msg.CBody).U8((byte)CBodyKind.NetShells).U16(c.Id).U8((byte)S.DotCount).U8((byte)((S.AutoRounds ? 1 : 0) | (S.Operator != null ? 2 : 0)));
+        if (S.Operator != null)
+            w.Str(S.Operator);
+        for (var i = 0; i < S.DotCount; i++)
+        {
+            ref var d = ref S.Dots[i];
+            w.U8(d.Nook).U8(d.Node).U8(d.Edge).U8(d.Next).U8((byte)Math.Clamp((int)(d.T * 255), 0, 255)).U8((byte)d.Task);
+        }
+        return true;
+    }
+
+    private static bool Out(ShipNetworkState S)
+    {
+        for (var i = 0; i < S.DotCount; i++)
+            if (S.Dots[i].Task != NetShellTask.Docked)
+                return true;
+        return false;
+    }
+
+    /// <summary>Client: a body's shells as the server has them (a body whose network doesn't match keeps its own).</summary>
+    public static void Read(ref PacketReader r, ConstructWorld world)
+    {
+        var id = r.U16();
+        int n = r.U8();
+        var flags = r.U8();
+        var op = (flags & 2) != 0 ? r.Text(64) : null;
+        var S = world.Get(id)?.NetState;
+        var fits = S != null && n <= Max;
+        if (fits)
+            (S!.AutoRounds, S.Operator, S.DotCount) = ((flags & 1) != 0, op, n);
+        if (!fits)
+            Console.WriteLine($"[net] dropped body {id}'s service shells: {(S == null ? "no such body or no network here" : $"{n} shells, over {Max}")}");
+        var nodes = S?.N.Nodes.Count ?? 0;
+        var bad = 0;
+        var edges = S?.N.Edges.Count ?? 0;
+        for (var i = 0; i < n; i++)
+        {
+            byte nook = r.U8(), node = r.U8(), edge = r.U8(), next = r.U8(), t = r.U8(), task = r.U8();
+            if (!fits || i >= Max)
+                continue;
+            var ok = nook < nodes && node < nodes && (edge == None ? next == None : edge < edges && next < nodes) && task <= (byte)NetShellTask.Returning;
+            if (!ok)
+                bad++;
+            S!.Dots[i] = ok ? new NetShellDot { Nook = nook, Node = node, Edge = edge, Next = next, T = t / 255f, Task = (NetShellTask)task, Goal = node, Target = -1 }
+                : new NetShellDot { Nook = 0, Node = 0, Edge = None, Next = None, Goal = 0, Target = -1 };
+        }
+        if (bad > 0)
+            Console.WriteLine($"[net] body {id}: {bad} service shell(s) outside this peer's network ({nodes} nodes, {edges} runs), put at node 0");
+    }
+}
+
 public sealed partial class ShipNetworkState
 {
+    public bool DotsDirty; // server: a shell's task, node or run changed since last sent
+    public long DotsSentAt;
     public readonly NetShellDot[] Dots = new NetShellDot[NetShells.Max];
     public int DotCount;
     public bool AutoRounds = true; // the shells go round the hatches whose machines' Tune is low (on the Engineer's panel: B4 part 2)

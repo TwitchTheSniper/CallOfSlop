@@ -124,6 +124,7 @@ public enum CActKind : byte
     SlicePieces, // u16 body, u16 part (a Planner Console, 2026-11-30), u32 bytes, a sliced design's blueprint: kept and started at the nearest Building Station (protocol 496; GameSandboxSlice.cs)
     PlanBlueprint, // u16 body, u16 part (a Planner Console), u8 own, str name, [u32 bytes, the own blueprint's JSON]: built at the console's final assembly station (protocol 520; GameSandboxPlanBlueprint.cs)
     SpiderCut, // u8 op: 0 the trigger let go, 1 held (cut where the Spider stands), 2 crawl through the open hole in reach (protocol 525; GameSpiderCutter.cs)
+    NetworkRounds, // u16 body, u8 on: a design's Service Shells go round its low-Tune machines, or don't (protocol 528; the Services map, GameNetworkShells.cs)
 }
 
 /// <summary>
@@ -828,6 +829,10 @@ public sealed partial class Game
             foreach (var c in Constructs.Bodies)
                 if (c.NetState != null && ShipNetworkState.Write(w, c))
                     Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (a design's cut cables: on a change, and every few seconds while any is cut, for joiners)
+        if (ServerTick % ShipRooms.SendTicks == 13)
+            foreach (var c in Constructs.Bodies)
+                if (c.NetState is { DotCount: > 0 } && NetShells.Write(w, c))
+                    Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (a design's autonomous Service Shells: on a change, every few seconds while one is out)
         if (ServerTick % 3 == 1)
             foreach (var c in Constructs.Bodies)
                 if (c.SpiderCuts != null && ShellCutter.Write(w, c))
@@ -1533,6 +1538,8 @@ public sealed partial class Game
                 return SandboxPlanBlueprintAct(p, ref r); // (a blueprint sent to the works from a Planner Console: GameSandboxPlanBlueprint.cs)
             case CActKind.SpiderCut:
                 return SpiderCutAct(p, r.U8()); // (the Spider's cutter and its crawl: GameSpiderCutter.cs)
+            case CActKind.NetworkRounds:
+                return NetworkRoundsAct(p, r.U16(), r.U8() != 0); // (the Services map's toggle: GameNetworkShells.cs)
             case CActKind.SpawnPlace:
             {
                 var token = r.U16();
@@ -1768,6 +1775,9 @@ public sealed partial class Game
         {
             case CActKind.SpiderCut:
                 w.U8((byte)part); // (the cutter's order: GameSpiderCutter.cs)
+                break;
+            case CActKind.NetworkRounds:
+                w.U16(body).U8((byte)part); // (the Services map's rounds toggle: GameNetworkShells.cs)
                 break;
             case CActKind.Tool:
                 w.U8((byte)part);
