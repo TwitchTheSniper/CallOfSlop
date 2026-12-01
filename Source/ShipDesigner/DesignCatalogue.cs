@@ -80,6 +80,8 @@ public static class DesignCatalogue
             return true;
         }
         var f = Foot(s);
+        if (s.Boxes.Count == 0) // (a part drawn by hidden boxes only: its bounds, so the piece is never dropped for want of a drawing)
+            m.Box(s.Min[0] - f[0], s.Min[1] - f[1], s.Min[2] - f[2], s.Max[0] - f[0], s.Max[1] - f[1], s.Max[2] - f[2], PieceKinds.Gun);
         var n = 0;
         foreach (var b in s.Boxes)
         {

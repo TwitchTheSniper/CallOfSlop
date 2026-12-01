@@ -8,8 +8,8 @@ namespace CallOfSlop;
 /// a piece of kind <see cref="DesignCatalogue.Kind"/> names any part the game knows by its key (<see cref="Piece.Part"/>: a part file's name,
 /// a pressed part's sized key, an extrusion's...). Its element is not a design part: <see cref="BuildSteps"/> adds the real part
 /// (<see cref="Element.Real"/>) at the element's place, welded to the hull band it stands on by its socket that faces the skin
-/// (<see cref="Element.RealSocket"/>), so it works, saves, recycles and goes over the wire as the same part does loose. Its element's boxes
-/// are the part's solid boxes (for its place among the elements and the welds only: the part collides as itself).
+/// (<see cref="Element.RealSocket"/>, a plain structure socket where it has one), so it works, saves, recycles and goes over the wire as the same part does loose. Its element's boxes
+/// is the part's bounds (for its place among the elements and the welds only: the part collides as itself).
 /// <para>
 /// Its turn is the designer's (<see cref="DesignCatalogue.Axes"/>: the nearest of the 24 square turns) and its origin stands so its
 /// footprint's middle and lowest face are on the piece's foot (<see cref="DesignCatalogue.Foot"/>), as the designer draws it. A part the
@@ -45,15 +45,21 @@ public static partial class DesignParts
         var up = V(ya);
         e.Rot = Facing(V(za), up);
         var q = Rot24.Quat(e.Rot);
-        // Welded by its socket that faces into the skin most (any socket: a weld only needs one of its own to name).
+        // Welded by its plain structure socket that faces into the skin most (never a joint's leaf, a die, bay, tier or module socket,
+        // whose links machines read as what is fitted there; merge review 2026-12-01), else by any socket.
         var sock = -1;
         var best = float.MaxValue;
-        for (var s = 0; s < t.Sockets.Length; s++)
-        {
-            var d = Vector3.Dot(Vector3.Transform(ConstructParts.DirVector(t.Sockets[s].Dir), q), up);
-            if (d < best)
-                (sock, best) = (s, d);
-        }
+        for (var pass = 0; pass < 2 && sock < 0; pass++)
+            for (var s = 0; s < t.Sockets.Length; s++)
+            {
+                if (pass == 0 && (t.Sockets[s].Kind != SocketKind.Struct || s == t.LeafIndex))
+                    continue;
+                var d = Vector3.Dot(Vector3.Transform(ConstructParts.DirVector(t.Sockets[s].Dir), q), up);
+                if (d < best)
+                    (sock, best) = (s, d);
+            }
+        if (sock >= 0 && (t.Sockets[sock].Kind != SocketKind.Struct || sock == t.LeafIndex))
+            Console.WriteLine($"[design] the {a.P.Kind} {e.Id}: \"{key}\" has no plain socket; it is welded by its \"{t.Sockets[sock].Name}\" socket");
         if (sock < 0)
         {
             Console.WriteLine($"[design] REFUSED the {a.P.Kind} {e.Id}: \"{key}\" has no socket to weld it to the hull by; it is made as structure");
@@ -61,20 +67,11 @@ public static partial class DesignParts
         }
         var foot = new Vector3((t.BoundsMin.X + t.BoundsMax.X) * 0.5f, t.BoundsMin.Y, (t.BoundsMin.Z + t.BoundsMax.Z) * 0.5f);
         var at = a.O - Vector3.Transform(foot, q);
-        var boxes = new List<ElementBox>();
-        for (var b = 0; b < t.SolidBoxes; b++)
-        {
-            var mid = at + Vector3.Transform(t.Boxes[b].Center, q);
-            var half = Rot24.ApplyHalf(e.Rot, t.Boxes[b].Half);
-            boxes.Add(new ElementBox(mid - half, mid + half));
-        }
-        if (boxes.Count == 0)
-        {
-            var mid = at + Vector3.Transform((t.BoundsMin + t.BoundsMax) * 0.5f, q);
-            var half = Rot24.ApplyHalf(e.Rot, (t.BoundsMax - t.BoundsMin) * 0.5f);
-            boxes.Add(new ElementBox(mid - half, mid + half));
-        }
-        e.Boxes = boxes;
+        // One box, its bounds: its place among the elements and the welds only (each element box counts against MaxHulls, and the
+        // real part collides as itself; merge review 2026-12-01: a big machine's hundreds of boxes would push rooms' floors past the cap).
+        var bmid = at + Vector3.Transform((t.BoundsMin + t.BoundsMax) * 0.5f, q);
+        var bhalf = Rot24.ApplyHalf(e.Rot, (t.BoundsMax - t.BoundsMin) * 0.5f);
+        e.Boxes = [new ElementBox(bmid - bhalf, bmid + bhalf)];
         e.Hulls = []; // (the real part collides as itself)
         e.Points = null;
         e.Runs = null;

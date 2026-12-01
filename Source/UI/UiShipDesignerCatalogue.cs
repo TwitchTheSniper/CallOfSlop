@@ -69,7 +69,7 @@ public sealed partial class Ui
         PressedMaker(pid, Pick);
 
         Label("Or any part key");
-        TextBox("catkey" + pid, part, v => Pick(v.Trim()), "a part's name or key");
+        TextBox("catkey" + pid, part, v => Pick(v.Trim()), "a part's name or key", max: DesignCatalogue.MaxPart);
         Hint("Any part the game makes: a part's name, a pressed part's key (Pressed Part (...)), an extrusion's (Extrusion ...). The piece stands on the skin with its footprint's middle at the piece's point, turned to the nearest square turn; Turn and Recess move it, Size does not.");
     }
 
