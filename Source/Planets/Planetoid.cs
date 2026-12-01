@@ -130,7 +130,7 @@ public sealed class Planetoid
         ["mountain"] = (["lat", "lon", "radius", "height", "seed", "ridges", "erosion", "warp"], ["lat", "lon", "radius", "height"]),
         ["flatten"] = (["lat", "lon", "radius", "height", "edge"], ["lat", "lon", "radius"]),
         ["crater"] = (["lat", "lon", "radius", "depth", "rim"], ["lat", "lon", "radius", "depth"]),
-        ["rift"] = (["lat", "lon", "bearing", "length", "width", "depth", "floor", "wander", "seed"], ["lat", "lon", "length", "width", "depth"]),
+        ["rift"] = (["lat", "lon", "bearing", "length", "width", "depth", "floor", "wander", "seed", "steps", "sharp", "fall", "sides", "sideLength"], ["lat", "lon", "length", "width", "depth"]),
         ["terrace"] = (["step", "sharp", "lat", "lon", "radius", "edge"], ["step"]),
         ["ridge"] = (["lat", "lon", "bearing", "length", "width", "height", "peaks", "rough", "wander", "seed"], ["lat", "lon", "length", "width", "height"]),
         ["crevasses"] = (["lat", "lon", "radius", "edge", "bearing", "spacing", "length", "width", "depth", "share", "spread", "lip", "seed"], ["lat", "lon", "radius"]),
@@ -138,6 +138,9 @@ public sealed class Planetoid
         ["drifts"] = (["lat", "lon", "radius", "edge", "bearing", "amplitude", "scale", "stretch", "octaves", "seed"], ["lat", "lon", "radius", "amplitude"]),
         ["sea"] = (["lat", "lon", "radius", "edge", "depth", "coast", "rough", "water", "seed"], ["lat", "lon", "radius", "depth"]),
         ["karst"] = (["lat", "lon", "radius", "edge", "spacing", "width", "height", "flat", "share", "seed"], ["lat", "lon", "radius"]),
+        ["escarpment"] = (["lat", "lon", "radius", "height", "edge", "wall", "wander", "tilt", "rough", "talus", "open", "bearing", "length", "seed"], ["lat", "lon", "radius", "height"]),
+        ["hummocks"] = (["lat", "lon", "radius", "edge", "spacing", "width", "height", "share", "stretch", "bearing", "seed"], ["lat", "lon", "radius"]),
+        ["gullies"] = (["lat", "lon", "radius", "edge", "inner", "depth", "spacing", "stretch", "octaves", "seed"], ["lat", "lon", "radius"]),
     };
 
     public static IEnumerable<string> FeatureTypes => Schema.Keys;
@@ -255,7 +258,14 @@ public sealed class Planetoid
         // The feature's numbers, read once (HeightAt runs for every vertex: a lookup by name there cost more than the noise):
         // noise: A amplitude, B scale, C persistence, D lacunarity, I octaves, J seed, Flag ridged, R radius, E edge (R 0: everywhere)
         // flatten: R radius, E edge, A height; crater: R radius, A depth, B rim
-        // rift: A depth, B half length, C half width, D floor share, E wander, G wander's wavelength, Sin / Cos of the bearing, J seed
+        // rift: A depth, B half length, C half width, D floor share, E wander, G wander's wavelength, Sin / Cos of the bearing, J seed,
+        //   S step (0: smooth walls), T a riser's share of a step, M fall (metres a metre along), Floor the level floor's heights
+        //   along its length (with "fall"), Side its side canyons (SideStride numbers each)
+        // escarpment: A height, R radius (open: the high ground's depth behind the wall), E apron, C wall, D wander, H tilt,
+        //   K rough, L talus share, G the top's level (worked out from the ground at its foot), Flag open, B half length,
+        //   Sin / Cos of the bearing, J seed
+        // hummocks: R radius, E edge, G spacing (across), C knoll radius, A knoll height, D share, K stretch, Sin / Cos, J seed
+        // gullies: R radius, E edge, B inner radius, A depth, C spacing, K stretch, G the middle radius, I octaves, J seed
         // terrace: A step, B the riser's share of a step, R radius, E edge (R 0: everywhere)
         // ridge: A height, B half length, C half width, D peaks (how far the crest dips into passes), E wander, G the
         //   crest's wavelength, H rough, Sin / Cos of the bearing, J seed
@@ -265,9 +275,10 @@ public sealed class Planetoid
         // drifts: R radius, E edge, A amplitude, B scale (across the wind), D stretch (along it), I octaves, J seed, Sin / Cos
         // sea: R radius, E edge (the shore's width), A depth, H coast (how ragged), B the coast's noise scale, K rough (a dry
         //   bed's own relief), G the water's level (worked out from the ground round it), Flag water, J seed
-        public double A, B, C, D, E, G, H, K, R, Sin, Cos;
+        public double A, B, C, D, E, G, H, K, L, M, R, S, T, Sin, Cos;
         public int I, J;
         public bool Flag;
+        public double[]? Floor, Side;
     }
 
     [NotBaked]
@@ -301,6 +312,29 @@ public sealed class Planetoid
                     p.D = Math.Clamp(f.Num("floor", 0.3), 0, 0.95); p.E = Math.Abs(f.Num("wander", 0)); p.G = Math.Max(p.C * 8, 1);
                     p.Sin = Math.Sin(f.Num("bearing", 0) * Math.PI / 180); p.Cos = Math.Cos(f.Num("bearing", 0) * Math.PI / 180);
                     p.J = (int)f.Num("seed", 1);
+                    p.S = Math.Max(f.Num("steps", 0), 0); p.T = 1 - Math.Clamp(f.Num("sharp", 0.8), 0, 0.98);
+                    p.M = Math.Max(f.Num("fall", 0), 0) / 1000;
+                    p.Side = RiftSides(f, p);
+                    break;
+                case "escarpment":
+                    p.A = f.Num("height", 100); p.R = f.Num("radius", 1); p.E = Math.Max(f.Num("edge", p.A * 1.2), 1);
+                    p.C = Math.Max(f.Num("wall", Math.Max(p.A * 0.18, 6)), 1); p.D = Math.Clamp(f.Num("wander", 0.25), 0, 0.45);
+                    p.H = f.Num("tilt", p.A * 0.06); p.K = Math.Max(f.Num("rough", p.A * 0.03), 0); p.L = Math.Clamp(f.Num("talus", 0.22), 0, 0.6);
+                    p.Flag = f.Get("open") is true; p.B = f.Num("length", 0) * 0.5;
+                    p.Sin = Math.Sin(f.Num("bearing", 0) * Math.PI / 180); p.Cos = Math.Cos(f.Num("bearing", 0) * Math.PI / 180);
+                    p.J = (int)f.Num("seed", 1);
+                    break;
+                case "hummocks":
+                    p.R = f.Num("radius", 1); p.E = Math.Max(f.Num("edge", p.R * 0.3), 0.01);
+                    p.C = f.Num("width", 55); p.A = f.Num("height", 16); p.D = Math.Clamp(f.Num("share", 0.6), 0, 1);
+                    p.G = Math.Max(f.Num("spacing", 150), p.C * 1.75); p.K = Math.Max(f.Num("stretch", 1), 1);
+                    p.Sin = Math.Sin(f.Num("bearing", 0) * Math.PI / 180); p.Cos = Math.Cos(f.Num("bearing", 0) * Math.PI / 180);
+                    p.J = (int)f.Num("seed", 1);
+                    break;
+                case "gullies":
+                    p.R = f.Num("radius", 1); p.E = Math.Max(f.Num("edge", p.R * 0.3), 0.01); p.B = Math.Max(f.Num("inner", p.R * 0.15), 0);
+                    p.A = f.Num("depth", 12); p.C = f.Num("spacing", 90); p.K = Math.Max(f.Num("stretch", 4), 1);
+                    p.G = Math.Max(p.B + (p.R - p.B) * 0.5, p.C); p.I = (int)f.Num("octaves", 3); p.J = (int)f.Num("seed", 1);
                     break;
                 case "terrace":
                     p.A = f.Num("step", 1); p.B = 1 - Math.Clamp(f.Num("sharp", 0.8), 0, 0.98);
@@ -369,9 +403,19 @@ public sealed class Planetoid
             }
             list[k] = p;
         }
-        for (var k = 0; k < list.Length; k++)
-            if (list[k].F.Type == "sea")
-                list[k].G = SeaLevel(list, k); // (always from the rim: a given level could leave the ground outside the bounds Swing promises)
+        for (var k = 0; k < list.Length; k++) // (in order: each reads the ground the features before it made)
+            switch (list[k].F.Type)
+            {
+                case "sea":
+                    list[k].G = SeaLevel(list, k); // (always from the rim: a given level could leave the ground outside the bounds Swing promises)
+                    break;
+                case "escarpment":
+                    list[k].G = EscarpmentTop(list, k);
+                    break;
+                case "rift" when list[k].F.Has("fall"):
+                    list[k].Floor = RiftFloor(list, k);
+                    break;
+            }
         return list;
     }
 
@@ -438,6 +482,20 @@ public sealed class Planetoid
                     break;
                 case "sea":
                     h = Sea(p, h, x, y, z, d);
+                    break;
+                case "rift":
+                    h = Rift(p, h, lx, lz);
+                    break;
+                case "escarpment":
+                    h = Escarpment(p, h, x, y, z, lx, lz, d);
+                    break;
+                case "hummocks":
+                    if (d < p.R + p.E)
+                        h += Hummocks(p, lx, lz) * (d <= p.R ? 1 : 1 - TerrainGen.Smoothstep((d - p.R) / p.E));
+                    break;
+                case "gullies":
+                    if (d < p.R + p.E && d > p.B)
+                        h -= Gullies(p, lx, lz, d) * (d <= p.R ? 1 : 1 - TerrainGen.Smoothstep((d - p.R) / p.E));
                     break;
                 default:
                     h = Apply(p, h, lx, lz, d);
@@ -592,6 +650,318 @@ public sealed class Planetoid
         double north = -lz, along = lx * p.Sin + north * p.Cos, across = lx * p.Cos - north * p.Sin;
         var n = Fbm3(along / p.D, across, 0.5, p.B, p.I, 0.5, 2, p.J);
         return p.A * (0.5 - Math.Abs(n)); // (sharp crests about half the amplitude up, rounded troughs as far down)
+    }
+
+    /// <summary>The most side canyons a rift takes.</summary>
+    private const int MaxRiftSides = 12;
+
+    /// <summary>Numbers kept per side canyon: where it leaves the main line (along), the sine and cosine of its turn off
+    /// it, its half length, half width and depth.</summary>
+    private const int SideStride = 6;
+
+    /// <summary>
+    /// A rift (a trench along a bearing, 0 north, 90 east): a flat floor, sides rising to the ground either side, ends that
+    /// taper out over its width, and a line that wanders. A negative depth is a wall or a dyke. With <c>fall</c> its floor
+    /// is a level (<see cref="RiftFloor"/>: flat across, falling one way along its length and never climbing, so a river can
+    /// follow it later); with <c>steps</c> its walls are benches that high (a riser over <c>1 - sharp</c> of each); with
+    /// <c>sides</c> short side canyons leave it, hanging at its floor (Tangle terrain, Sean 2026-12-01).
+    /// </summary>
+    private static double Rift(Placed p, double h, double lx, double lz)
+    {
+        double north = -lz, along = lx * p.Sin + north * p.Cos, across = lx * p.Cos - north * p.Sin;
+        if (p.E > 0)
+            across += p.E * Noise3(along / p.G, 0.5, 0.5, p.J);
+        var level = p.Floor != null;
+        var floor = level ? FloorAt(p, along) : h - p.A;
+        var result = h;
+        var end = (p.B - Math.Abs(along)) / (p.C * 2);
+        var t = Math.Abs(across) / p.C;
+        if (end > 0 && t < 1)
+        {
+            var side = t <= p.D ? 1 : 1 - TerrainGen.Smoothstep((t - p.D) / (1 - p.D));
+            var cut = (h - floor) * side * (end >= 1 ? 1 : TerrainGen.Smoothstep(end));
+            if (level)
+                cut = Math.Max(cut, 0); // (ground already under the level stays: the floor never fills)
+            result = h - cut;
+            if (p.S > 0 && cut > 0)
+            {
+                // Benches: the wall's height over the floor stepped into treads, the steps fading out at the rim so the
+                // last one meets the ground round it.
+                var q = (result - floor) / p.S;
+                var fl = Math.Floor(q);
+                var u = (q - fl - (1 - p.T)) / p.T;
+                var stepped = floor + (fl + (u <= 0 ? 0 : TerrainGen.Smoothstep(u))) * p.S;
+                result = stepped + (result - stepped) * TerrainGen.Smoothstep(Math.Clamp((t - 0.82) / 0.18, 0, 1));
+            }
+        }
+        if (p.Side is { } sides)
+            for (var i = 0; i < sides.Length; i += SideStride)
+            {
+                double ra = along - sides[i], sn = sides[i + 1], cs = sides[i + 2], half = sides[i + 3], hw = sides[i + 4];
+                var sa = ra * cs + across * sn;
+                if (sa < -hw || sa > half * 2)
+                    continue;
+                var sc = -ra * sn + across * cs + hw * 0.8 * Noise3(sa / (hw * 7), 2.5, 0.5, p.J + i);
+                var ts = Math.Abs(sc) / hw;
+                if (ts >= 1)
+                    continue;
+                var es = Math.Min(Math.Min((half * 2 - sa) / (hw * 2), (sa + hw) / hw), 1);
+                var shape = ts <= 0.25 ? 1 : 1 - TerrainGen.Smoothstep((ts - 0.25) / 0.75);
+                var ys = h - sides[i + 5] * shape * TerrainGen.Smoothstep(es);
+                if (level)
+                    ys = Math.Max(ys, floor); // (it hangs at the main floor, never under it)
+                result = Math.Min(result, ys);
+            }
+        return result;
+    }
+
+    /// <summary>A rift's side canyons, worked out once from its numbers (null: none).</summary>
+    private static double[]? RiftSides(TerrainFeature f, Placed p)
+    {
+        var n = (int)f.Num("sides", 0);
+        if (n <= 0 || p.A <= 0)
+            return null;
+        var half = f.Num("sideLength", f.Num("length", 1) * 0.12) * 0.5;
+        var list = new double[n * SideStride];
+        for (var i = 0; i < n; i++)
+        {
+            var at = (-0.8 + 1.6 * (i + 0.5 + 0.35 * Hash3(i, 1, 20, p.J)) / n) * p.B;
+            var sign = Hash3(i, 2, 20, p.J) >= 0 ? 1 : -1;
+            var turn = sign * (45 + 15 * (1 + Hash3(i, 3, 20, p.J))) * Math.PI / 180;
+            var k = i * SideStride;
+            list[k] = at;
+            list[k + 1] = Math.Sin(turn);
+            list[k + 2] = Math.Cos(turn);
+            list[k + 3] = half * (0.75 + 0.25 * Hash3(i, 4, 20, p.J));
+            list[k + 4] = p.C * 0.45;
+            list[k + 5] = p.A * 0.55;
+        }
+        return list;
+    }
+
+    /// <summary>How far past the main line a rift's side canyons reach (metres).</summary>
+    private static double SideReach(TerrainFeature f) =>
+        f.Num("sides", 0) > 0 ? f.Num("sideLength", f.Num("length", 1) * 0.12) + f.Num("width", 1) * 0.45 : 0;
+
+    /// <summary>Samples along a level rift floor.</summary>
+    private const int FloorSamples = 129;
+
+    /// <summary>
+    /// A level rift floor: the ground the features before it make along its centre line, less its depth, kept as the
+    /// running lowest from one end, falling at least <c>fall</c> m a km. So the floor is flat across and only ever falls
+    /// along its length. It runs the way the ground does: of the two ends, it starts from the one that digs the less.
+    /// </summary>
+    private double[] RiftFloor(Placed[] list, int k)
+    {
+        var p = list[k];
+        var ground = new double[FloorSamples];
+        var step = p.B * 2 / (FloorSamples - 1);
+        for (var i = 0; i < FloorSamples; i++)
+        {
+            var along = -p.B + i * step;
+            var across = p.E > 0 ? -p.E * Noise3(along / p.G, 0.5, 0.5, p.J) : 0; // (on the wandering centre line)
+            double lx = along * p.Sin + across * p.Cos, north = along * p.Cos - across * p.Sin;
+            ground[i] = HeightOver(list, k, LocalDir(p, lx, north)) - p.A;
+        }
+        var fwd = Run(ground, 0, 1, p.M * step, out var digFwd);
+        var back = Run(ground, FloorSamples - 1, -1, p.M * step, out var digBack);
+        return digBack < digFwd ? back : fwd;
+
+        static double[] Run(double[] ground, int from, int dir, double drop, out double dug)
+        {
+            var floor = new double[ground.Length];
+            var low = ground[from];
+            dug = 0;
+            for (int n = 0, i = from; n < ground.Length; n++, i += dir)
+            {
+                low = n == 0 ? ground[i] : Math.Min(low - drop, ground[i]);
+                floor[i] = low;
+                dug += ground[i] - low;
+            }
+            return floor;
+        }
+    }
+
+    private static double FloorAt(Placed p, double along)
+    {
+        var f = p.Floor!;
+        var u = Math.Clamp((along + p.B) / (p.B * 2), 0, 1) * (f.Length - 1);
+        var i = Math.Min((int)u, f.Length - 2);
+        return f[i] + (f[i + 1] - f[i]) * (u - i);
+    }
+
+    /// <summary>A placed feature's local point (metres east, metres north of its centre) as a unit direction.</summary>
+    private (double X, double Y, double Z) LocalDir(Placed p, double east, double north)
+    {
+        var d = Math.Sqrt(east * east + north * north);
+        if (d < 1e-9)
+            return (p.Dx, p.Dy, p.Dz);
+        SeaPoint(p, east / d, north / d, d, out var x, out var y, out var z);
+        return (x, y, z);
+    }
+
+    private double HeightOver(Placed[] list, int count, (double X, double Y, double Z) dir) => HeightOver(list, count, dir.X, dir.Y, dir.Z);
+
+    /// <summary>How far an escarpment's ground reaches from its centre (blob) or its wall's line (open), metres.</summary>
+    private static double EscarpmentDepth(TerrainFeature f)
+    {
+        var h = Math.Abs(f.Num("height", 100));
+        double r = f.Num("radius", 1), d = Math.Clamp(f.Num("wander", 0.25), 0, 0.45);
+        var edge = Math.Max(f.Num("edge", h * 1.2), 1) + Math.Max(f.Num("wall", Math.Max(h * 0.18, 6)), 1) * 0.4;
+        return f.Get("open") is true ? Math.Max(r * 2, edge) + d * r : r * (1 + 2 * d) + edge;
+    }
+
+    /// <summary>
+    /// An escarpment's signed distance to its wall's foot (negative inside, on the high ground), its outline wandering and
+    /// its wall's line jittered so the cliff is buttressed and fluted, not ruled. <paramref name="weight"/>: an open one's
+    /// ends and the back of its high ground fading out (0: nothing here).
+    /// </summary>
+    private double EscarpmentSd(Placed p, double x, double y, double z, double lx, double lz, out double weight, out double back)
+    {
+        weight = 1;
+        back = 0;
+        double sd;
+        double north = -lz;
+        if (p.Flag)
+        {
+            double along = lx * p.Sin + north * p.Cos, across = lx * p.Cos - north * p.Sin;
+            var e = (p.B + p.R - Math.Abs(along)) / p.R;
+            if (e <= 0)
+            {
+                weight = 0;
+                return 0;
+            }
+            weight = e >= 1 ? 1 : TerrainGen.Smoothstep(e);
+            sd = across + p.D * p.R * Noise3(along / (p.R * 1.5), 0.5, 0.5, p.J);
+            back = Math.Clamp(-sd / p.R, 0, 1);
+            if (sd < -p.R)
+                weight *= 1 - TerrainGen.Smoothstep(Math.Min((-sd - p.R) / p.R, 1)); // (the high ground falls back to the country behind)
+        }
+        else
+        {
+            sd = Math.Sqrt(lx * lx + lz * lz) - EscarpmentRim(p, Math.Atan2(lz, lx));
+            back = (lx * p.Sin + north * p.Cos) / p.R; // (the tilt's share: -1 to 1 across the top)
+        }
+        var j = p.C * 2;
+        return sd + 0.4 * p.C * Noise3(x * Radius / j, y * Radius / j, z * Radius / j, p.J + 5);
+    }
+
+    /// <summary>A round escarpment's outline: its radius along angle <paramref name="a"/> (wandering by <c>wander</c>).</summary>
+    private static double EscarpmentRim(Placed p, double a) =>
+        p.R * Math.Max(1 + 2 * p.D * Fbm3(Math.Cos(a) * 1.6, Math.Sin(a) * 1.6, 0.37, 1, 3, 0.5, 2, p.J), 0.1);
+
+    /// <summary>
+    /// An escarpment (Tangle terrain, Sean 2026-12-01): a table mountain (tepui) or, <c>open</c>, a long fault scarp.
+    /// High ground with a near-flat top (its level the ground at its foot plus <c>height</c>, tilted by <c>tilt</c> and
+    /// roughened by <c>rough</c> m), a sheer wall <c>wall</c> m across, and a concave talus apron <c>edge</c> wide holding
+    /// <c>talus</c> of the wall's height. Its outline wanders by <c>wander</c> of its radius. Round: the outline is a blob
+    /// round its centre. Open: the wall runs <c>length</c> along <c>bearing</c> with the high ground on its left, <c>radius</c>
+    /// deep before it falls back, and its ends fade out over the radius. The wall's height is the top over the ground at its
+    /// foot, so it is tallest over valleys.
+    /// </summary>
+    private double Escarpment(Placed p, double h, double x, double y, double z, double lx, double lz, double d)
+    {
+        var sd = EscarpmentSd(p, x, y, z, lx, lz, out var w, out var back);
+        if (w <= 0 || sd >= p.E)
+            return h;
+        var top = p.G - p.H * back; // (open: falling back from the rim; round: tilted across)
+        if (p.K > 0 && sd < 0)
+            top += p.K * 2 * Fbm3(x * Radius, y * Radius, z * Radius, Math.Max(p.R * 0.35, 30), 2, 0.5, 2, p.J + 3);
+        var drop = Math.Max(top - h, 0);
+        double v;
+        if (sd >= 0)
+        {
+            var u = 1 - sd / p.E;
+            v = h + p.L * drop * u * u; // (the talus apron: concave, dying into the ground)
+        }
+        else if (sd > -p.C)
+        {
+            var foot = h + p.L * drop;
+            v = Math.Max(foot + (top - foot) * Math.Sin(-sd / p.C * (Math.PI / 2)), h); // (the wall: sheer, its rim rounded)
+        }
+        else
+            v = Math.Max(h, top);
+        return h + (v - h) * w;
+    }
+
+    /// <summary>An escarpment's top level: the ground the features before it make just outside its wall's foot (the median
+    /// round the outline, or along an open one's wall), plus its height. Worked out once, when the features are placed.</summary>
+    private double EscarpmentTop(Placed[] list, int k)
+    {
+        var p = list[k];
+        var hs = new List<double>(96);
+        if (p.Flag)
+            for (var i = 0; i < 48; i++)
+            {
+                var along = -p.B + 2 * p.B * (i + 0.5) / 48;
+                var across = p.E * 0.5 - p.D * p.R * Noise3(along / (p.R * 1.5), 0.5, 0.5, p.J);
+                hs.Add(HeightOver(list, k, LocalDir(p, along * p.Sin + across * p.Cos, along * p.Cos - across * p.Sin)));
+            }
+        else
+            for (var i = 0; i < 96; i++)
+            {
+                var a = i * 2 * Math.PI / 96;
+                var r = EscarpmentRim(p, a) + p.E * 0.5;
+                hs.Add(HeightOver(list, k, LocalDir(p, r * Math.Cos(a), -r * Math.Sin(a)))); // (lx east, lz south)
+            }
+        hs.Sort();
+        return Math.Round((hs[hs.Count / 2] + p.A) / Quantum) * Quantum;
+    }
+
+    /// <summary>
+    /// Hummocks (Tangle terrain, Sean 2026-12-01): soft knolls in a lattice of <c>spacing</c> m cells, a <c>share</c> of
+    /// cells holding one, its radius <c>width</c> x 0.7 to 1.3 and height <c>height</c> x 0.5 to 1.2, a rounded bell. A
+    /// <c>stretch</c> over 1 draws them out along <c>bearing</c> into drumlins, blunt at the end the bearing comes from.
+    /// Only the nine cells round a point are asked.
+    /// </summary>
+    private static double Hummocks(Placed p, double lx, double lz)
+    {
+        double north = -lz, along = lx * p.Sin + north * p.Cos, across = lx * p.Cos - north * p.Sin;
+        double cellA = p.G * p.K, cellC = p.G;
+        var ia = (int)Math.Floor(along / cellA);
+        var ic = (int)Math.Floor(across / cellC);
+        double best = 0;
+        for (var da = -1; da <= 1; da++)
+            for (var dc = -1; dc <= 1; dc++)
+            {
+                int a = ia + da, c = ic + dc;
+                if ((Hash3(a, c, 30, p.J) + 1) * 0.5 >= p.D)
+                    continue;
+                var rw = p.C * (1 + 0.3 * Hash3(a, c, 31, p.J));
+                var ra = (along - (a + 0.5 + 0.5 * Hash3(a, c, 32, p.J)) * cellA) / p.K;
+                var rc = across - (c + 0.5 + 0.5 * Hash3(a, c, 33, p.J)) * cellC;
+                if (ra > 0 && p.K > 1)
+                    ra *= 0.75; // (the tail: longer, the way the ice went)
+                var r2 = (ra * ra + rc * rc) / (rw * rw);
+                if (r2 >= 1)
+                    continue;
+                var u = 1 - r2;
+                best = Math.Max(best, p.A * (0.85 + 0.35 * Hash3(a, c, 34, p.J)) * u * u);
+            }
+        return best;
+    }
+
+    /// <summary>
+    /// Gullies (Tangle terrain, Sean 2026-12-01): V cuts running down a mountain's flanks from its centre, about
+    /// <c>spacing</c> m apart halfway out and <c>stretch</c> times longer than that; each octave adds finer, shallower ones
+    /// between (the side gullies feeding them). None within <c>inner</c> of the centre (the summit), full by half as far
+    /// again. Returns how deep it cuts.
+    /// </summary>
+    private static double Gullies(Placed p, double lx, double lz, double d)
+    {
+        var ang = Math.Atan2(lz, lx);
+        double k = p.G / p.C, ca = Math.Cos(ang) * k, sa = Math.Sin(ang) * k, rz = d / (p.C * p.K);
+        double cut = 0, amp = p.A, f = 1;
+        for (var o = 0; o < p.I; o++)
+        {
+            var v = 1 - Math.Abs(Noise3(ca * f, sa * f, rz * f, p.J + o * 1013)) * 5;
+            if (v > 0)
+                cut = Math.Max(cut, amp * v * v);
+            amp *= 0.55;
+            f *= 2;
+        }
+        var inner = (d - p.B) / Math.Max(p.B * 0.5, p.C);
+        return cut * (inner >= 1 ? 1 : TerrainGen.Smoothstep(inner));
     }
 
     /// <summary>
@@ -800,22 +1170,6 @@ public sealed class Planetoid
                     return h - p.A * (1 - t * t) + p.B * TerrainGen.Smoothstep(t);
                 return t < 2 ? h + p.B * (1 - TerrainGen.Smoothstep(t - 1)) : h;
             }
-            case "rift":
-            {
-                // A trench along a bearing (0: north, 90: east): a flat floor, sides rising to the ground either side, ends
-                // that taper out over its width, and a line that wanders. A negative depth is a wall or a dyke.
-                double north = -lz, along = lx * p.Sin + north * p.Cos, across = lx * p.Cos - north * p.Sin;
-                var end = (p.B - Math.Abs(along)) / (p.C * 2);
-                if (end <= 0)
-                    return h;
-                if (p.E > 0)
-                    across += p.E * Noise3(along / p.G, 0.5, 0.5, p.J);
-                var t = Math.Abs(across) / p.C;
-                if (t >= 1)
-                    return h;
-                var side = t <= p.D ? 1 : 1 - TerrainGen.Smoothstep((t - p.D) / (1 - p.D));
-                return h - p.A * side * (end >= 1 ? 1 : TerrainGen.Smoothstep(end));
-            }
             default:
                 return h;
         }
@@ -827,7 +1181,11 @@ public sealed class Planetoid
         "mountain" => f.Num("radius", 1) * (1 + f.Num("warp", 0.35) * 0.35) + 10,
         "flatten" => f.Num("radius", 1) + f.Num("edge", 20) + 2,
         "crater" => f.Num("radius", 1) * 2 + 2,
-        "rift" => Math.Sqrt(f.Num("length", 1) * f.Num("length", 1) * 0.25 + Math.Pow(f.Num("width", 1) * 0.5 + Math.Abs(f.Num("wander", 0)), 2)) + 2,
+        "rift" => Math.Sqrt(f.Num("length", 1) * f.Num("length", 1) * 0.25 + Math.Pow(f.Num("width", 1) * 0.5 + Math.Abs(f.Num("wander", 0)) + SideReach(f), 2)) + 2,
+        "escarpment" => f.Get("open") is true
+            ? Math.Sqrt(Math.Pow(f.Num("length", 0) * 0.5 + f.Num("radius", 1), 2) + Math.Pow(EscarpmentDepth(f), 2)) + 2
+            : EscarpmentDepth(f) + 2,
+        "hummocks" or "gullies" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.3), 0.01) + 2,
         "noise" or "terrace" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.5), 0.01) + 2,
         "cave" => 0,
         "crevasses" or "drifts" or "karst" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.3), 0.01) + 2,
@@ -850,8 +1208,16 @@ public sealed class Planetoid
                 return (mh * (0.7 * ridges + 0.1), mh * (1 + 1.5 * ridges));
             case "crater":
                 return (f.Num("depth", 0), Math.Abs(f.Num("rim", f.Num("depth", 0) * 0.25)));
-            case "rift":
-                return (Math.Max(f.Num("depth", 0), 0), Math.Max(-f.Num("depth", 0), 0));
+            case "rift": // (a level floor lies at most its depth and its fall under the lowest ground along its line, which the features before it bound)
+                var fall = Math.Max(f.Num("fall", 0), 0) / 1000 * f.Num("length", 1);
+                return (Math.Max(f.Num("depth", 0), 0) + fall, Math.Max(-f.Num("depth", 0), 0));
+            case "escarpment": // (its top is the ground at its foot plus its height, tilt and roughness: that ground the features before it bound)
+                var eh = Math.Abs(f.Num("height", 100));
+                return (0, eh + Math.Abs(f.Num("tilt", eh * 0.06)) + Math.Abs(f.Num("rough", eh * 0.03)) * 1.2 + 1);
+            case "hummocks":
+                return (0, Math.Abs(f.Num("height", 16)) * 1.2);
+            case "gullies":
+                return (Math.Abs(f.Num("depth", 12)), 0);
             case "ridge":
                 var rh = f.Num("height", 0);
                 var lift = Math.Abs(rh) * (1 + Math.Clamp(f.Num("rough", 0.15), 0, 0.5));
@@ -1654,6 +2020,17 @@ public sealed class Planetoid
             throw new MapFileException($"{where}: \"scale\" is more than 0.5 m");
         if (type == "rift" && (f.Num("length", 1) <= 0 || f.Num("width", 1) < 4 || f.Num("width", 1) > f.Num("length", 1)))
             throw new MapFileException($"{where}: \"width\" is 4 m to the \"length\"");
+        if (type == "rift" && (f.Has("steps") && f.Num("steps", 0) < 2 || f.Num("fall", 0) is < 0 or > 200 || f.Num("sides", 0) is < 0 or > MaxRiftSides || f.Num("sideLength", 1) <= 0))
+            throw new MapFileException($"{where}: \"steps\" is at least 2 m, \"fall\" 0 to 200 m a km, \"sides\" 0 to {MaxRiftSides} and \"sideLength\" more than 0");
+        if (type == "rift" && f.Has("fall") && f.Num("depth", 1) <= 0)
+            throw new MapFileException($"{where}: a level floor (\"fall\") needs a \"depth\" more than 0");
+        if (type == "escarpment" && (f.Num("height", 100) is < 5 or > 1000 || f.Num("radius", 1) < 50 || f.Has("wall") && f.Num("wall", 10) < 1
+                                     || f.Get("open") is true && f.Num("length", 0) < f.Num("radius", 1)))
+            throw new MapFileException($"{where}: an escarpment is 5 to 1000 m high, its \"radius\" at least 50 m, its \"wall\" at least 1 m, and an open one's \"length\" at least its radius");
+        if (type == "hummocks" && (f.Num("width", 55) < 4 || f.Num("height", 16) < 0 || f.Num("spacing", 150) <= 0 || f.Num("stretch", 1) is < 1 or > 8))
+            throw new MapFileException($"{where}: a knoll is at least 4 m in radius, its \"height\" not below 0, its \"spacing\" more than 0 and its \"stretch\" 1 to 8");
+        if (type == "gullies" && (f.Num("depth", 12) < 0 || f.Num("spacing", 90) < 10 || f.Num("stretch", 4) is < 1 or > 20 || f.Num("inner", 0) >= f.Num("radius", 1)))
+            throw new MapFileException($"{where}: gullies are not below 0 deep, at least 10 m apart, \"stretch\" 1 to 20, and \"inner\" less than the radius");
         return f;
     }
 

@@ -216,6 +216,37 @@ public static class PlanetGen
         ["width"] = N(width), ["height"] = N(height), ["flat"] = N(flat), ["share"] = N(share), ["seed"] = seed,
     };
 
+    /// <summary>A table mountain (PLANETS.md "escarpment"): a flat top <paramref name="height"/> m over the ground at its foot, sheer walls and a talus apron.</summary>
+    public static JsonObject Tepui(double lat, double lon, double radius, double height, int seed, params (string, object)[] more) =>
+        With(new JsonObject { ["type"] = "escarpment", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["height"] = N(height), ["seed"] = seed }, more);
+
+    /// <summary>A fault scarp (an open escarpment): a wall <paramref name="length"/> m along <paramref name="bearing"/>, high ground <paramref name="radius"/> m deep on its left.</summary>
+    public static JsonObject Scarp(double lat, double lon, double bearing, double length, double radius, double height, int seed, params (string, object)[] more) =>
+        With(new JsonObject
+        {
+            ["type"] = "escarpment", ["lat"] = N(lat), ["lon"] = N(lon), ["open"] = true, ["bearing"] = N(bearing), ["length"] = N(length),
+            ["radius"] = N(radius), ["height"] = N(height), ["seed"] = seed,
+        }, more);
+
+    /// <summary>A field of knolls (PLANETS.md "hummocks"); a stretch over 1 makes drumlins along the bearing.</summary>
+    public static JsonObject Hummocks(double lat, double lon, double radius, double spacing, double width, double height, double share, int seed, params (string, object)[] more) =>
+        With(new JsonObject
+        {
+            ["type"] = "hummocks", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["spacing"] = N(spacing), ["width"] = N(width),
+            ["height"] = N(height), ["share"] = N(share), ["seed"] = seed,
+        }, more);
+
+    /// <summary>Gullies down a mountain's flanks round its centre (PLANETS.md "gullies").</summary>
+    public static JsonObject Gullies(double lat, double lon, double radius, double inner, double depth, double spacing, int seed, params (string, object)[] more) =>
+        With(new JsonObject
+        {
+            ["type"] = "gullies", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["inner"] = N(inner), ["depth"] = N(depth),
+            ["spacing"] = N(spacing), ["seed"] = seed,
+        }, more);
+
+    /// <summary>More keys on a feature (a rift's steps, fall and sides, say).</summary>
+    public static JsonObject More(JsonObject f, params (string, object)[] more) => With(f, more);
+
     public static JsonObject Flatten(double lat, double lon, double radius, double height, double edge) => new()
     {
         ["type"] = "flatten", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["height"] = N(height), ["edge"] = N(edge),
