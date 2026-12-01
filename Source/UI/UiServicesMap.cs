@@ -18,13 +18,15 @@ public sealed partial class Ui
     public bool ServicesMapLinkAsked; // LINK pressed (the program sends it after the drawing: Program.SandboxServicesMap.cs)
 
     private string _smLine = "", _smCuts = "";
+    private readonly List<string> _smGuns = new(8);
+    private long _smGunKey = -1;
     private (string? Op, int Cuts, int Out, int Count) _smKey = (null, -1, -1, -1);
 
     public void OpenServicesMap(ushort body) => (ServicesMapBody, ServicesMapOpen, _smKey) = (body, true, (null, -1, -1, -1));
 
     public void CloseServicesMap() => ServicesMapOpen = false;
 
-    private static readonly Vector3 SmGold = new(0.95f, 0.75f, 0.25f), SmRed = new(1f, 0.25f, 0.2f), SmGrey = new(0.55f, 0.55f, 0.55f), SmTeal = new(0.35f, 0.85f, 0.8f);
+    private static readonly Vector3 SmGold = new(0.95f, 0.75f, 0.25f), SmRed = new(1f, 0.25f, 0.2f), SmGrey = new(0.55f, 0.55f, 0.55f), SmTeal = new(0.35f, 0.85f, 0.8f), SmOrange = new(0.85f, 0.45f, 0.16f), SmTote = new(1f, 0.85f, 0.45f);
 
     /// <summary>The map (between NewFrame and Render). True while it stays open.</summary>
     public bool DrawServicesMap(Game game, Construct c, double now)
@@ -67,7 +69,9 @@ public sealed partial class Ui
                 if (ImGui.Button("LINK TO A SHELL"u8))
                     ServicesMapLinkAsked = true;
             }
-            ImGui.TextDisabled("Side on (bow right), then from above. Gold: runs. Red: cut. Squares: nooks. Bars: flap valves. Dots: shells (grey docked, teal driven)."u8);
+            DrawGunFeeds(game, c, S);
+            ImGui.TextDisabled("Side on (bow right), then from above. Gold: runs. Orange: rails. Red: cut. Squares: nooks. Bars: flap valves."u8);
+            ImGui.TextDisabled("Dots: shells (grey docked, teal driven). Bright boxes: rail totes (pulsing: held at a cut)."u8);
             var avail = ImGui.GetContentRegionAvail();
             var origin = ImGui.GetCursorScreenPos();
             var half = MathF.Max(60, (avail.Y - 8) * 0.5f);
@@ -107,7 +111,7 @@ public sealed partial class Ui
             var e = net.Edges[k];
             var (na, nb) = (net.Nodes[e.A], net.Nodes[e.B]);
             var cut = S.EdgeCut[k] != 0;
-            dl.AddLine(P(na.X, na.Y, na.Z), P(nb.X, nb.Y, nb.Z), cut ? Hud.Colour(SmRed, pulse) : Hud.Colour(SmGold, e.Class == NetEdgeClass.KeelCrawlway ? 0.95f : 0.55f), cut ? 3f : 1.5f);
+            dl.AddLine(P(na.X, na.Y, na.Z), P(nb.X, nb.Y, nb.Z), cut ? Hud.Colour(SmRed, pulse) : e.HasRail ? Hud.Colour(SmOrange, 0.95f) : Hud.Colour(SmGold, e.Class == NetEdgeClass.KeelCrawlway ? 0.95f : 0.55f), cut ? 3f : e.HasRail ? 2.5f : 1.5f);
         }
         foreach (var n in net.Nodes)
         {
@@ -141,5 +145,52 @@ public sealed partial class Ui
             };
             ImDrawListExtensions.AddCircleFilled(dl, in p, d.Task == NetShellTask.Docked ? 3f : 5f, col, 12);
         }
+        // The rail totes (orange boxes, a held one pulsing), each moved on along its run since last heard (the server's own speed).
+        var ahead = MathF.Min(2.5f, (Environment.TickCount64 - S.TotesReadAt) / 1000f);
+        for (var i = 0; i < S.ToteCount; i++)
+        {
+            var w = RailTotes.Where(S, S.Totes[i], ahead);
+            var p = P(w.X, w.Y, w.Z);
+            var col = S.Totes[i].Held ? Hud.Colour(SmTote, pulse) : Hud.Colour(SmTote, 1f);
+            dl.AddRectFilled(new float2(p.X - 6, p.Y - 5), new float2(p.X + 6, p.Y + 5), Hud.Colour(Vector3.Zero, 0.9f));
+            dl.AddRectFilled(new float2(p.X - 5, p.Y - 4), new float2(p.X + 5, p.Y + 4), col);
+        }
+    }
+
+    /// <summary>A line for each of the ship's guns' ammo stores: its rounds and how the rail totes stand for it (made only when they change).</summary>
+    private void DrawGunFeeds(Game game, Construct c, ShipNetworkState S)
+    {
+        if (S.Guns.Length == 0)
+            return;
+        long key = S.Guns.Length;
+        for (var k = 0; k < S.Guns.Length; k++)
+            key = key * 31 + (S.Guns[k].Part < c.PartCount ? ConstructAmmo.RoundsIn(game.Constructs, c, S.Guns[k].Part) : 0) * 8 + (int)S.Guns[k].Feed;
+        if (key != _smGunKey)
+        {
+            _smGunKey = key;
+            _smGuns.Clear();
+            for (var k = 0; k < S.Guns.Length && k < 8; k++)
+            {
+                ref var g = ref S.Guns[k];
+                var rounds = g.Part < c.PartCount ? ConstructAmmo.RoundsIn(game.Constructs, c, g.Part) : 0;
+                var d = c.DefOf(g.Part);
+                var cap = d.Role == PartRole.AmmoBox ? d.BoxRounds : ConstructStorage.Capacity(c, g.Part) * ConstructAmmo.RoundsPerUnit;
+                _smGuns.Add($"AMMO {g.Name}: {rounds}/{cap} rounds - " + g.Feed switch
+                {
+                    GunFeed.Coming => "a rail tote is on its way",
+                    GunFeed.NoRail => "NO RAIL within a hoist's reach",
+                    GunFeed.NoStock => "NO AMMO in a bin on the rails",
+                    GunFeed.Cut => "RAIL CUT between it and the ammo",
+                    _ => g.Landing.Some ? "fed by rail tote from the bins" : "no rail near it",
+                });
+            }
+            if (S.Guns.Length > 8)
+                _smGuns.Add($"and {S.Guns.Length - 8} more guns");
+        }
+        foreach (var line in _smGuns)
+            if (line.Contains("NO ", StringComparison.Ordinal) || line.Contains("CUT", StringComparison.Ordinal))
+                ImGuiSafe.TextColored(new float4(1f, 0.55f, 0.35f, 1f), line);
+            else
+                ImGui.Text(line);
     }
 }

@@ -190,6 +190,20 @@ public static partial class Program
                 Console.WriteLine($"[windowshot] servicesmap: {(ship != null ? $"construct {ship.Id}, {ship.NetState!.DotCount} shell(s)" : "no design")}");
                 return true;
             }
+            case "totes": // "totes": on the host, 100 units of ammo into the design's first bin on the rails and its first railed gun's store emptied, so a rail tote sets out (GameRailTotes.cs)
+            {
+                var ship = g.Constructs.Get(me.Sim.RideBody) is { NetState: not null } rb ? rb : g.Constructs.Bodies.Where(b => b.NetState != null).OrderBy(b => Vector3.Distance(b.WorldCom, me.Position)).FirstOrDefault();
+                if (!g.IsServer || ship?.NetState is not { } S || S.ToteStores.Length == 0 || Array.FindIndex(S.Guns, x => x.Landing.Some) is not (var gi and >= 0))
+                {
+                    Console.WriteLine($"[windowshot] totes: {(g.IsServer ? "no design with a railed gun and a bin on the rails" : "the host's verb")}");
+                    return true;
+                }
+                var w = g.Constructs;
+                var put = w.Deposit(ship, S.ToteStores[0].Part, 100, (byte)RecyclingTable.Current.IdOf(ConstructAmmo.Material));
+                var had = ConstructAmmo.Take(w, ship, S.Guns[gi].Part, ConstructAmmo.RoundsIn(w, ship, S.Guns[gi].Part));
+                Console.WriteLine($"[windowshot] totes: {put * ConstructAmmo.RoundsPerUnit} rounds into bin part {S.ToteStores[0].Part}; {S.Guns[gi].Name} emptied of {had}");
+                return true;
+            }
             case "netlink" or "netcut": // "netlink": drive a Service Shell from the nearest Engineer's panel of the design ridden (stand at it first: "near Engineer's panel 2"); "netcut": cut its longest power run as a hit does (Program.SandboxNetDrive.cs)
             {
                 var ship = g.Constructs.Get(me.Sim.RideBody) is { NetState: not null } rb ? rb : g.Constructs.Bodies.Where(b => b.NetState != null).OrderBy(b => Vector3.Distance(b.WorldCom, me.Position)).FirstOrDefault();
