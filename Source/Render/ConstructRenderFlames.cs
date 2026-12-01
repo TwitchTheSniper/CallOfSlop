@@ -148,6 +148,7 @@ public static partial class ConstructRender
             FindFlames(c);
         // Flames ride the body as drawn: each frame they move with it (Fx.Carrier), so at any speed they stay on their nozzles.
         var carrier = Fx.CarrierKept(c.Id, pos, rot); // (-1: none yet, taken at the first lit flame, so a body whose flames are out holds no slot; one just gone out keeps its slot until let go, so its last flames move with it)
+        var lit = false; // (the first lit flame this frame tells the slot it is still in use: Fx.Carrier)
         for (var n = 0; n < c.FlameCount; n++)
         {
             var i = c.FlameParts[n];
@@ -167,8 +168,14 @@ public static partial class ConstructRender
                     continue;
                 var at = Vector3.Transform(p.Pos + Rot24.Apply(p.Rot, f.At), frame);
                 var dir = Vector3.TransformNormal(ConstructParts.DirVector(Rot24.ApplyDir(p.Rot, f.Dir)), frame);
-                if (carrier < 0)
+                if (!lit)
+                {
+                    // Taken, or kept from being let go: CarrierKept only moves the slot's pose, so a flame that burned on and on lost its
+                    // slot every two seconds (CarrierLetGo), and for those frames its flames stood still in the world while the ship flew
+                    // on: a jump back of a frame or two's travel, bigger the faster it went (Karl, 2026-12-01).
                     carrier = Fx.Carrier(c.Id, pos, rot);
+                    lit = true;
+                }
                 var carry = carrier != 0 ? Vector3.Zero : c.Vel + Vector3.Cross(c.AngVel, at - pos); // (no slot free: the body's speed)
                 Fx.Flame(f.Kind, at, dir, carry, f.Radius, f.Length, level, dt, f.Tint, carrier);
                 var tip = at + dir * (f.Length * 0.5f);
