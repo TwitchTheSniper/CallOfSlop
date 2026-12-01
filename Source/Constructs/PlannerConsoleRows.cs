@@ -87,6 +87,7 @@ public static class PlannerConsoleRows
         internal readonly byte[] OreMat = new byte[8]; // the network's ores: what its rigs dig and its smelters take
         internal readonly float[] OreIn = new float[8], OreTake = new float[8], OreGrade = new float[8];
         internal readonly int[] GapKey = new int[8];
+        internal readonly bool[] OreAsked = new bool[8]; // ...a smelter's set recipe names it
         internal int GapKeyN = -1;
         internal int OreNow; // ores in the table this read
     }
@@ -436,7 +437,7 @@ public static class PlannerConsoleRows
     /// <summary>
     /// The Gaps tab's ore rows (the works check, design page "Gaps"): for each ore the network's rigs dig or its smelters take, when one side
     /// is short by more than a tenth, a row naming it: the mine short ("add a 6 m bucket wheel or a drill") or the smelters ("add a furnace
-    /// square"). Only on a network with an Extraction line. The text is made again only when the rounded numbers change.
+    /// square"). Only on a network with an Extraction line; an ore no rig digs only when a smelter's recipe is set to it. The text is made again only when the rounded numbers change.
     /// </summary>
     private static void OreGaps(Construct c, View v)
     {
@@ -445,11 +446,11 @@ public static class PlannerConsoleRows
             pit |= v.Lines[i].Kind == PlannerRowKind.Line && (v.Lines[i].Rigs > 0 || v.Lines[i].Role == LineRole.Extraction);
         var n = v.OreNow;
         if (pit)
-            PlannerExtraction.Takes(c, v.Members.AsSpan(0, v.MemberN), v.OreMat, v.OreTake, ref n);
+            PlannerExtraction.Takes(c, v.Members.AsSpan(0, v.MemberN), v.OreMat, v.OreTake, v.OreAsked, ref n);
         var same = n == v.GapKeyN;
         for (var k = 0; k < n; k++)
         {
-            var key = HashCode.Combine(v.OreMat[k], (int)MathF.Round(v.OreIn[k]), (int)MathF.Round(v.OreTake[k]));
+            var key = HashCode.Combine(v.OreMat[k], (int)MathF.Round(v.OreIn[k]), (int)MathF.Round(v.OreTake[k]), v.OreAsked[k]);
             same &= v.GapKey[k] == key;
             v.GapKey[k] = key;
         }
@@ -461,8 +462,8 @@ public static class PlannerConsoleRows
             for (var k = 0; k < n && v.GapN < v.Gaps.Length; k++)
             {
                 float into = v.OreIn[k], take = v.OreTake[k];
-                if (MathF.Abs(into - take) <= 0.1f * MathF.Max(into, take) || into <= 0 && take <= 0)
-                    continue;
+                if (MathF.Abs(into - take) <= 0.1f * MathF.Max(into, take) || into <= 0 && (take <= 0 || !v.OreAsked[k]))
+                    continue; // (balanced, or an ore an Auto smelter could work that no rig digs: no gap)
                 var name = tbl.NameOf(v.OreMat[k]);
                 var head = $"{name} {into:0}/s in, smelters take {take:0}/s";
                 v.Gaps[v.GapN++] = into < take
@@ -471,7 +472,7 @@ public static class PlannerConsoleRows
             }
         }
         for (var k = 0; k < v.OreMat.Length; k++)
-            (v.OreMat[k], v.OreIn[k], v.OreTake[k], v.OreGrade[k]) = (0, 0, 0, 0);
+            (v.OreMat[k], v.OreIn[k], v.OreTake[k], v.OreGrade[k], v.OreAsked[k]) = (0, 0, 0, 0, false);
         v.OreNow = 0;
     }
 

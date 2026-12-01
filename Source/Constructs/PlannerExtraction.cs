@@ -102,27 +102,26 @@ public static class PlannerExtraction
         return r.UnitsIn * (work / (float)(r.Ticks * ConstructRefining.Milli)) * (World.TickRate / (float)ConstructRefining.Every);
     }
 
-    /// <summary>The ore materials refiners on a network take, with their rate: the network's members, into the view's ore table.</summary>
-    internal static void Takes(Construct c, ReadOnlySpan<int> members, Span<byte> mats, Span<float> take, ref int n)
+    /// <summary>
+    /// The ore materials refiners on a network take, with their rate, into the view's ore table: a refiner set to a recipe takes that ore
+    /// (and marks it asked for), one on Auto any ore its recipes work.
+    /// </summary>
+    internal static void Takes(Construct c, ReadOnlySpan<int> members, Span<byte> mats, Span<float> take, Span<bool> asked, ref int n)
     {
         foreach (var m in members)
         {
             var d = c.DefOf(m);
             if (!d.IsRefiner || d.RefineMix)
                 continue;
-            for (var k = 0; k < d.RefineChoices.Length; k++)
+            if (ConstructRefining.SetOf(c.Parts[m], d) is { } set)
             {
-                var input = d.RefineChoices[k].Input;
-                if (!IsOre(input))
-                    continue;
-                var at = Slot(mats, ref n, input);
-                if (at >= 0)
-                    take[at] += TakeRate(c, m, input);
+                if (IsOre(set.Input) && Slot(mats, ref n, set.Input) is var at and >= 0)
+                    (take[at], asked[at]) = (take[at] + TakeRate(c, m, set.Input), true);
+                continue;
             }
-            if (d.RefineChoices.Length == 0)
-                foreach (var r in RefiningTable.Current.Recipes)
-                    if (r.Machine == d.RefineMachine && IsOre(r.Input) && Slot(mats, ref n, r.Input) is var at and >= 0)
-                        take[at] += TakeRate(c, m, r.Input);
+            foreach (var r in d.RefineChoices.Length > 0 ? d.RefineChoices : RefiningTable.Current.Recipes)
+                if (r.Machine == d.RefineMachine && IsOre(r.Input) && Slot(mats, ref n, r.Input) is var at and >= 0)
+                    take[at] += TakeRate(c, m, r.Input);
         }
     }
 
