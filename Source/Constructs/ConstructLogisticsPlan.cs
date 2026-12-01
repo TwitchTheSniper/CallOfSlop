@@ -877,6 +877,11 @@ public static class ConstructLogisticsPlan
             var gone = c == null || e.Root >= c.PartCount || e.Dest >= c.PartCount || e.Made >= e.Asked || RootGone(world, c, e);
             if (!gone && e.Parent != 0)
                 gone = Find(world, e.Parent) is var p && (p < 0 || world.Chains[p].Maker != e.Dest); // (its parent finished, went, or changed maker)
+            if (!gone && PressDropped(world, c!, e))
+            {
+                gone = true;
+                Console.WriteLine($"[chain] body {c!.Id}: the {ConstructParts.Get(e.Kind)?.Name} for the {c.DefOf(e.Dest).Name} (part {e.Dest}) is no longer asked: no order of its queue takes it");
+            }
             if (gone)
             {
                 if (c != null)
@@ -907,6 +912,17 @@ public static class ConstructLogisticsPlan
             }
         }
     }
+
+    /// <summary>
+    /// Has link <paramref name="e"/>'s press dropped every order that takes what the link brings (a blank, or a part for its bay 2 kit)? Its
+    /// order was done with blanks of another press, moved to another press (shared out again, adopted, re-asked) or cancelled there, while
+    /// the link stayed open, so its Extruder kept making blanks for a press with no use for them: Works II's Gear press got a run of Bearing
+    /// blanks after its Bearing orders had gone, took one into its bay, and stood for good with its Gear Set blank behind them (Sean,
+    /// 2026-12-01: "the wrong stock should never be sent"). Such a link goes, and its maker's unstarted lines with it. Allocates nothing.
+    /// </summary>
+    private static bool PressDropped(ConstructWorld world, Construct c, in ChainEntry e) =>
+        e.Dest < c.PartCount && c.DefOf(e.Dest) is { IsPress: true, IsLathe: false } && c.Parts[e.Dest].Orders is { Bill: false }
+        && !IsStock(e) && ConstructParts.Def(e.Kind) is { } kd && !ConstructPress.Keeps(world, c, e.Dest, kd);
 
     /// <summary>
     /// Server, right after root <paramref name="t"/>'s terminal step (roots are stepped oldest first): its entries, best rank first, take
