@@ -208,9 +208,9 @@ public static partial class DesignParts
     /// </summary>
     private static float SocketDepthOf(string name, int d)
     {
-        if (name.Length > 0 && WeaponDesign.Shipped.FirstOrDefault(s => s.Design.Name == name && s.Design.D == d) is { } sh)
+        if (name.Length > 0 && WeaponDesign.Shipped.FirstOrDefault(s => s.Design.Name == name && s.Design.D == d && s.Design.Mount == WeaponMount.Turret) is { } sh)
             return (float)sh.Depth;
-        return (float)(WeaponDesign.Shipped.FirstOrDefault(s => s.Design.D == d)?.Depth ?? 1.25);
+        return (float)(WeaponDesign.Shipped.FirstOrDefault(s => s.Design.D == d && s.Design.Mount == WeaponMount.Turret)?.Depth ?? 1.25);
     }
 
     /// <summary>A module socket's part: its module socket, ports and settings moved into the element's frame (its turn is the part's).</summary>
@@ -312,6 +312,11 @@ public static partial class DesignParts
                 why = $"its design is refused: {refused}";
                 return null;
             }
+            if (wd.Mount != WeaponMount.Turret)
+            {
+                why = $"it is a {wd.Mount} design, and a module socket takes a turret";
+                return null;
+            }
             if (wd.D != size)
             {
                 why = $"it is a {wd.D} m turret, for a {size} m socket";
@@ -331,6 +336,11 @@ public static partial class DesignParts
         if (ConstructBuild.FindBlueprint(name) is not { Module: { } mb } shipped)
         {
             why = "no shipped turret module of that name (a player's design travels as its JSON)";
+            return null;
+        }
+        if (!WeaponDesign.Shipped.Any(s => s.Design.Name == name && s.Design.Mount == WeaponMount.Turret))
+        {
+            why = $"the {name} is no turret module (a module socket takes a turret)";
             return null;
         }
         if (!mb.Round || mb.W != size)
