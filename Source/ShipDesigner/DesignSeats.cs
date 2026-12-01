@@ -207,7 +207,7 @@ public static class DesignSeats
                 c.Issues.Add(p.Room != 0 && d.Rooms.Count > 0 // (linked to a room that is gone: back to the nearest)
                     ? new("error", "The seat's room is gone: drop it by a room, or link it to one", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("room", 0)), "Use the nearest room")
                     : new("error", "The seat has no room to stand in: drop it by a room, or link it to one", $"piece:{p.Id}"));
-        var drives = d.Pieces.Any(p => PieceKinds.Find(p.Kind)?.Group == "Drives");
+        var drives = d.Pieces.Any(p => PieceKinds.Find(p.Kind)?.Group is "Drives" or DesignEngines.Group);
         var helms = seats.Count(p => p.Role == "Helm");
         if (drives && helms == 0)
         {

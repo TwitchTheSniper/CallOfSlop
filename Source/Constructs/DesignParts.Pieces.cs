@@ -395,7 +395,7 @@ public static partial class DesignParts
     /// </summary>
     private static void Flight(List<Element> els)
     {
-        if (!els.Any(x => x.Fn == "thrust"))
+        if (!els.Any(x => x.Fn == "thrust" || x.RealThrust)) // (a design's drives, or an engine's bell: DesignParts.Engines.cs)
             return;
         if (els.Any(x => x.Fn == "fuel")) // (fuel tanks aboard: its drives burn from them; DesignParts.Power.cs)
             foreach (var x in els)

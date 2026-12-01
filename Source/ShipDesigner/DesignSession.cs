@@ -157,6 +157,7 @@ public sealed class DesignSession
         c["weapons"] = new JsonArray([.. PieceWeapons.Weapons.Select(w => (JsonNode)new JsonObject { ["name"] = w.Name, ["class"] = w.Class, ["desc"] = w.Desc, ["reserve"] = w.Reserve, ["socket"] = PieceWeapons.SocketOf(w.Name) })]);
         c["feeders"] = new JsonArray([.. PieceWeapons.Feeders.Select(f => (JsonNode)f)]);
         c["legacy"] = new JsonArray([.. PieceWeapons.Legacy.Select(f => (JsonNode)f)]);
+        c["engineAddOns"] = DesignEngines.CatalogueJson(); // an engine's add-ons (DesignEngines, Karl 2026-12-01)
         c["defaults"] = new JsonObject
         {
             ["join"] = new JsonObject

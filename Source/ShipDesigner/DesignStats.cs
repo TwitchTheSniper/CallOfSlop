@@ -124,7 +124,7 @@ public static class DesignStats
                     f.Gunners += copies;
                 continue;
             }
-            f.PieceKg += pieceKg(p);
+            f.PieceKg += DesignEngines.Is(p.Kind) ? DesignEngines.Kg(p) * copies : pieceKg(p); // (an engine is the game's parts: their own masses)
             if (PieceWeapons.MountOf(p.Kind) is not null)
                 f.Guns += copies;
             if (p.Kind == "Life support unit")
@@ -135,6 +135,20 @@ public static class DesignStats
                 f.Oxygen += ox * p.Size * p.Size * copies;
             if (DesignFurnishings.Of(p.Kind)?.Store is not null)
                 f.Stores += copies;
+            if (DesignEngines.Is(p.Kind))
+            {
+                // An engine (DesignEngines): the game's bell, held back as its train's works let it be, pushing out of the skin, square to the ship.
+                thrust = true;
+                f.Drives += copies;
+                var ey = DesignCatalogue.Axes(DesignScene.Where(h, p)).Y;
+                var push = DesignEngines.Thrust(p).Force;
+                for (var c = 0; c < copies; c++)
+                {
+                    var flip = (p.Mirror && (c & 1) == 1) != (c >= (p.Mirror ? 2 : 1));
+                    Push(d, f, flip ? [-ey[0], ey[1], ey[2]] : ey, push, false);
+                }
+                continue;
+            }
             var drive = DriveOf(p.Kind);
             var rcs = RcsScale(p.Kind, p.Size);
             if (drive is null && rcs <= 0 && p.Kind != "Retro drive")
