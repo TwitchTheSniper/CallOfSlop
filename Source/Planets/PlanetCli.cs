@@ -279,7 +279,9 @@ public static class PlanetCli
                 Dir(la * Math.PI / 180, lon * Math.PI / 180, out var x, out var y, out var z);
                 var hh = (float)p.HeightAt(x, y, z);
                 var ww = new float[PlanetBiomes.MaxBiomes];
-                bi.Weights(x, y, z, p.Radius, hh, (float)worst, ww);
+                bi.Weights(x, y, z, p.Radius, hh, (float)worst, ww, p, out var fh); // (a field's crop takes its share: PlanetFields.cs)
+                if (fh.Share > 0)
+                    Console.WriteLine($"  in a field ({fh.Share * 100:0}%): {fh.Along:0} m along it, {fh.Across:0} m across");
                 var names = string.Join(", ", Enumerable.Range(0, bi.List.Count).Where(k => ww[k] > 0.01f).Select(k => $"{bi.List[k].Name} {ww[k] * 100:0}%"));
                 Console.WriteLine($"  climate {bi.Temperature(x, y, z, p.Radius, hh):0.0} degrees, wetness {bi.Wetness(x, y, z, p.Radius, hh):0.00}; {(names.Length > 0 ? names : "no biome (bare)")}");
             }
@@ -326,7 +328,7 @@ public static class PlanetCli
                 var here = surf;
                 Dir(lat, (i + 0.5) * 2 * Math.PI / w - Math.PI, out var bx, out var by, out var bz);
                 if (p.Biomes is { } pb)
-                    here = pb.SurfaceAt(surf, bx, by, bz, p.Radius, h, slope); // (the biomes' ground: PlanetBiomes.cs)
+                    here = pb.SurfaceAt(surf, bx, by, bz, p.Radius, h, slope, p); // (the biomes' ground: PlanetBiomes.cs)
                 p.GroundMarks(bx, by, bz, h, out var wet, out var scree); // (wet ground and scree: PlanetoidMarks.cs)
                 var (col, _) = TerrainData.ColourOf(here, new Vector3(MathF.Sqrt(MathF.Max(0, 1 - nrm.Y * nrm.Y)), nrm.Y, 0), h, (byte)rule, i * 7f, j * 7f, wet, scree,
                     here.Strata != null ? TerrainData.StrataWarp(here, new Vector3((float)(bx * (p.Radius + h)), (float)(by * (p.Radius + h)), (float)(bz * (p.Radius + h)))) : 0);

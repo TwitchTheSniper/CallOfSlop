@@ -102,6 +102,37 @@ public static class TangleWorld
             Hummocks(-5, 20, 1600, 150, 55, 22, 0.5, 75),
             Noise(4, 30, 3, 36),
             Noise(0.5, 12, 2, 9), // the grain under your feet
+            // Fields and clearings (Tangle terrain, Sean 2026-12-01: "overgrown, looks only"): old paddy terraces stepped
+            // down the hillsides, plantations in rows (bananas, tea under shade trees, maize, oil palms) and glades, the
+            // jungle creeping back into them. After the grain, so treads and plantation floors lie smooth; crops are the
+            // field biomes below (1 paddies, 2 bananas, 3 tea, 4 maize, 5 glade, 6 palms).
+            Field(85, -60, 320, 190, 20, 1, 81, ("step", 2.4), ("sharp", 0.6), ("overgrown", 0.35)), // paddies in sight of the start
+            Field(85, -90, 420, 260, 70, 2, 82, ("flat", 0.6), ("cut", 8.0), ("overgrown", 0.3)), // bananas beside them
+            Field(82, 120, 460, 280, 140, 4, 83, ("flat", 0.7), ("cut", 6.0), ("overgrown", 0.45)), // maize on the savanna edge
+            Field(88, 120, 170, 110, 30, 5, 84, ("flat", 0.3), ("cut", 3.0), ("square", 2.0), ("wander", 0.3), ("overgrown", 0.2)), // a glade by the landing
+            Field(79, 90, 360, 200, 110, 3, 85, ("flat", 0.4), ("cut", 6.0), ("overgrown", 0.25)), // a tea garden
+            Field(76, -90, 380, 220, 160, 1, 86, ("step", 2.6), ("sharp", 0.6), ("overgrown", 0.4)),
+            Field(79, -60, 400, 240, 10, 2, 87, ("flat", 0.6), ("cut", 8.0), ("overgrown", 0.35)),
+            Field(76, 150, 500, 300, 60, 4, 88, ("flat", 0.7), ("cut", 6.0), ("overgrown", 0.5)),
+            Field(85, 150, 150, 100, 0, 5, 89, ("flat", 0.3), ("cut", 3.0), ("square", 2.0), ("wander", 0.35), ("overgrown", 0.2)),
+            Field(10, -60, 340, 200, 45, 1, 90, ("step", 2.2), ("sharp", 0.6), ("overgrown", 0.3)),
+            Field(-20, -30, 300, 180, 120, 1, 91, ("step", 2.5), ("sharp", 0.6), ("overgrown", 0.45)),
+            Field(-50, 150, 360, 220, 80, 1, 92, ("step", 2.4), ("sharp", 0.6), ("overgrown", 0.35)),
+            Field(25, -150, 300, 200, 15, 1, 93, ("step", 2.6), ("sharp", 0.6), ("overgrown", 0.4)),
+            Field(-5, -60, 420, 260, 100, 2, 94, ("flat", 0.6), ("cut", 8.0), ("overgrown", 0.3)),
+            Field(10, 90, 380, 240, 30, 2, 95, ("flat", 0.6), ("cut", 8.0), ("overgrown", 0.35)),
+            Field(-50, 120, 400, 240, 140, 2, 96, ("flat", 0.6), ("cut", 8.0), ("overgrown", 0.4)),
+            Field(40, -90, 380, 220, 60, 3, 97, ("flat", 0.4), ("cut", 6.0), ("overgrown", 0.3)),
+            Field(55, -120, 340, 200, 150, 3, 98, ("flat", 0.4), ("cut", 6.0), ("overgrown", 0.35)),
+            Field(25, 0, 360, 210, 20, 3, 99, ("flat", 0.4), ("cut", 6.0), ("overgrown", 0.3)),
+            Field(-20, 60, 480, 300, 90, 4, 100, ("flat", 0.7), ("cut", 6.0), ("overgrown", 0.5)),
+            Field(10, 0, 440, 260, 160, 4, 101, ("flat", 0.7), ("cut", 6.0), ("overgrown", 0.45)),
+            Field(40, 0, 420, 260, 40, 4, 102, ("flat", 0.7), ("cut", 6.0), ("overgrown", 0.5)),
+            Field(55, 90, 520, 340, 75, 6, 103, ("flat", 0.5), ("cut", 8.0), ("overgrown", 0.3)),
+            Field(-35, 60, 480, 320, 10, 6, 104, ("flat", 0.5), ("cut", 8.0), ("overgrown", 0.35)),
+            Field(40, -150, 180, 120, 50, 5, 105, ("flat", 0.3), ("cut", 3.0), ("square", 2.0), ("wander", 0.3), ("overgrown", 0.2)),
+            Field(25, -90, 160, 110, 120, 5, 106, ("flat", 0.3), ("cut", 3.0), ("square", 2.0), ("wander", 0.35), ("overgrown", 0.2)),
+            Field(-5, 120, 200, 130, 80, 5, 107, ("flat", 0.3), ("cut", 3.0), ("square", 2.0), ("wander", 0.3), ("overgrown", 0.25)),
             // Seas after the fine grain (water is flat), where the old tool's seeded draw put them.
             Sea(27.44, 155.66, 4400, 90, 1520, 0.41, true, 360),
             Sea(15.96, 16.81, 3200, 80, 1200, 0.5, true, 361),
@@ -197,6 +228,44 @@ public static class TangleWorld
                 Plant("acacia", 0.0008, 12, 20, "#2f561e", ("bark", "#715c44"), ("patch", 0.5), ("patchScale", 100.0)),
                 Plant("scree", 0.12, 0.4, 1.0, "#5a5c54", ("patch", 0.5), ("patchScale", 12.0)),
                 Plant("boulder", 0.002, 0.4, 1.8, "#50524a", ("slope", 45.0), ("skew", 2.2), ("cliffFoot", 8.0))),
+            // Field biomes: no climate of their own, only inside the fields that name them (PlanetFields.cs). Each keeps a
+            // little of the jungle (saplings, a few trees) beside the field's overgrown patches.
+            FieldBiome("rice paddies", 1, "#5e7c2c", "#4c5a28",
+                Plant("rice", 0.85, 0.9, 1.25, "#8eac3c", ("rows", 1.5), ("rowSpacing", 1.5), ("jitter", 0.15)), // (rice in rows on each tread)
+                Plant("rice", 0.45, 0.8, 1.15, "#7e9c34", ("jitter", 0.15)),
+                Plant("grass", 0.18, 0.6, 1.0, "#4e6a24", ("patch", 0.4)),
+                Plant("reed", 0.03, 1.2, 1.8, "#5a6a2a", ("patch", 0.6), ("patchScale", 18.0)),
+                Plant("palm", 0.0006, 8, 13, "#2d5e1e", ("bark", "#4e4230")),
+                Plant("understory", 0.0006, 3, 6, "#2a4c1c", ("bark", "#3a2e20"))), // (saplings creeping in)
+            FieldBiome("banana plantation", 2, "#3c5622", "#4e3a24",
+                Plant("banana", 0.85, 3.5, 5.6, "#4f8a2a", ("bark", "#6a7a3a"), ("rows", 8.0), ("rowSpacing", 7.5), ("jitter", 0.15)),
+                Plant("understory", 0.0008, 3, 7, "#244a1a", ("bark", "#3a2e20")),
+                Plant("giantfern", 0.04, 1.2, 1.9, "#2e5620", ("patch", 0.5)),
+                Plant("bush", 0.02, 0.9, 1.4, "#24401a", ("patch", 0.5)),
+                Plant("grass", 0.28, 0.6, 1.0, "#3a5420", ("patch", 0.4))),
+            FieldBiome("tea garden", 3, "#3a5622", "#4e3a24",
+                Plant("teabush", 0.95, 0.95, 1.1, "#2e5a1e", ("rows", 3.0), ("rowSpacing", 3.0), ("jitter", 0.08)), // (clipped hedges along the rows)
+                Plant("acacia", 0.0007, 14, 20, "#2f561e", ("bark", "#715c44")), // (shade trees over the tea)
+                Plant("understory", 0.0004, 3, 6, "#244a1a", ("bark", "#3a2e20")),
+                Plant("grass", 0.3, 0.5, 0.9, "#3e5a22", ("patch", 0.4))),
+            FieldBiome("maize field", 4, "#7a7c3a", "#6a4b2b",
+                Plant("maize", 0.9, 0.9, 1.1, "#7c8c34", ("bark", "#8a9a44"), ("rows", 3.0), ("rowSpacing", 3.0), ("jitter", 0.15)),
+                Plant("bush", 0.012, 0.9, 1.5, "#2e4a1c", ("patch", 0.5)),
+                Plant("grass", 0.45, 0.6, 1.1, "#98943e", ("jitter", 0.2)),
+                Plant("flowers", 0.04, 0.6, 1.0, "#d89a30", ("patch", 0.7), ("patchScale", 25.0)),
+                Plant("acacia", 0.0003, 10, 18, "#2f561e", ("bark", "#715c44"))),
+            FieldBiome("glade", 5, "#4c6626", "#4a3a24",
+                Plant("log", 0.0008, 5, 10, "#3c3b26", ("slope", 22.0)),
+                Plant("mossystones", 0.0008, 0.8, 1.6, "#4a5a34", ("patch", 0.5)),
+                Plant("understory", 0.0012, 3, 7, "#2a4c1c", ("bark", "#3a2e20"), ("patch", 0.6), ("patchScale", 40.0)), // (saplings)
+                Plant("giantfern", 0.03, 1.2, 1.9, "#2e5620", ("patch", 0.6), ("patchScale", 20.0)),
+                Plant("flowers", 0.12, 0.6, 1.1, "#e0b030", ("patch", 0.7), ("patchScale", 18.0)),
+                Plant("grass", 0.7, 0.6, 1.2, "#5e7a2a", ("jitter", 0.2))),
+            FieldBiome("palm grove", 6, "#3e5824", "#4e3a24",
+                Plant("palm", 0.9, 10, 14, "#35662a", ("bark", "#5a4a34"), ("rows", 9.0), ("rowSpacing", 9.0), ("jitter", 0.12)), // (oil palms in rows)
+                Plant("bracken", 0.06, 0.9, 1.5, "#2a4d20", ("patch", 0.5)),
+                Plant("understory", 0.0006, 3, 6, "#244a1a", ("bark", "#3a2e20")),
+                Plant("grass", 0.3, 0.6, 1.0, "#3e5a22", ("patch", 0.4))),
         };
         return new JsonObject
         {

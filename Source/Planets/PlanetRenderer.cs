@@ -612,7 +612,7 @@ public sealed unsafe partial class PlanetRenderer
                 : slope >= surf.DirtSlope ? TerrainMaterial.Dirt
                 : surf.SandBelow is { } sb && h <= sb ? TerrainMaterial.Sand
                 : TerrainMaterial.Grass;
-            var here = pl.Biomes is { } bio ? bio.SurfaceAt(surf, up.X, up.Y, up.Z, pl.Radius, h, slope) : surf; // (the biomes' ground: PlanetBiomes.cs)
+            var here = pl.Biomes is { } bio ? bio.SurfaceAt(surf, up.X, up.Y, up.Z, pl.Radius, h, slope, pl) : surf; // (the biomes' ground: PlanetBiomes.cs)
             pl.GroundMarks(px / len, py / len, pz / len, h, out var wet, out var scree); // (wet ground and scree: PlanetoidMarks.cs)
             var (col, rock) = TerrainData.ColourOf(here, local, h, (byte)rule, (float)(px + py * 0.5), (float)(pz - py * 0.5), wet, scree, float.PositiveInfinity); // (strata: per pixel, StrataRock)
             if (r.Src.Ore is { } ore)

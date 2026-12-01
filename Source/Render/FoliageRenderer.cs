@@ -374,6 +374,10 @@ public sealed unsafe partial class FoliageRenderer
         FoliageType.TreeFern => (0.015f, 0.4f),
         FoliageType.Snag => (0f, 0.2f),
         FoliageType.Flowers => (0.1f, 0.5f),
+        FoliageType.Rice => (0.16f, 0.6f),
+        FoliageType.Banana => (0.025f, 0.45f),
+        FoliageType.TeaBush => (0.02f, 0.35f),
+        FoliageType.Maize => (0.06f, 0.5f),
         _ => (0.008f, 0.25f),
     };
 
