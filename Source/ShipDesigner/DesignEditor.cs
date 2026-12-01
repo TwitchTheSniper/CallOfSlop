@@ -637,6 +637,8 @@ public sealed class DesignEditor
                     return herr;
                 if (DesignFittings.Set(p, o) is { Length: > 0 } ferr)
                     return ferr;
+                if (DesignCatalogue.Set(p, o) is { Length: > 0 } cerr)
+                    return cerr;
                 if (p.Kind is DesignRamp.Kind or DesignRamp.HatchKind && DesignRamp.Set(p, o) is { Length: > 0 } rerr)
                     return rerr;
                 if (DesignSeats.IsSeat(p.Kind) && DesignSeats.Set(p, o) is { Length: > 0 } serr)
