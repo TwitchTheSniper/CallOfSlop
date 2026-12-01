@@ -240,7 +240,10 @@ by the order cells were dug).
   it goes in a `Msg.TerrainDig` packet of its own. A blob this build can't read is refused with a `[dig] REFUSED` line.
 - **What it costs** (`--bench-dig`, "pit" lines): six levels of benches stepped down a 24 m square and 4,000 scoops over its floor are
   about 3,900 ops that changed the ground; with folding the log grows by 170-230 entries (13-15 folds, 3,700-3,900 dropped), a joiner is
-  sent 13-14 KB and a save holds 14-15 KB of it, and both replay to the same ground. A fold, the slowest op, is 0.4-0.7 ms.
+  sent 13-14 KB and a save holds 14-15 KB of it, and both replay to the same ground. A fold, the slowest op, walks the whole log: 0.4-0.7 ms
+  on a short one, about 4.6 ms with 60,000 entries before it (the bench digs those first). Ops reaching more than 64 blocks (a big crater's
+  band) aren't counted towards a fold, and the planetoid city's damage mask reads pit blocks too (`PlanetEdits.DugColumns`), counting the
+  log by `PitBlocks.Appended`, which a fold never shortens.
 
 ## Next slices
 

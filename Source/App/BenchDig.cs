@@ -290,6 +290,10 @@ public static partial class SelfTest
     {
         var pits = ground is PlanetEdits pe ? pe.Pits : ((TerrainEdits)ground).Pits;
         ulong Digest() => ground is PlanetEdits p ? p.StateDigest() : ((TerrainEdits)ground).StateDigest();
+        // A long log first (a worked world): 60,000 small scoops 2 m apart over a 490 m square beside the pit, too few in any block to fold,
+        // so the pit's folds walk a log near MaxOps.
+        for (var k = 0; k < 60000; k++)
+            ground.Apply(new DigOp(DigKind.Scoop, onGround(pit - east * 500f + east * (k % 245 * 2f) + north * (k / 245 * 2f - 245f)) - up * 0.1f, 0.4f).Quantised);
         var before = ground.Ops.Count;
         int applied = 0, folds = pits.Folds;
         double sum = 0, worst = 0;

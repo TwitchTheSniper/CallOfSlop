@@ -28,6 +28,9 @@ public sealed class PitBlocks
     /// <summary>A peer applies ops it is sent up to this log length (the server stops at <see cref="TerrainEdits.MaxOps"/>; a joiner folds on its own counts).</summary>
     public const int HardCap = TerrainEdits.MaxOps * 2;
 
+    /// <summary>Most bytes a blob's columns inflate to (64 cells x 16 columns x 16 spans is about 140 KB at 1 m cells; room for bigger cells).</summary>
+    public const int MaxRaw = 8 << 20;
+
     /// <summary>The blob's first byte (its layout).</summary>
     public const byte Layout = 1;
 
@@ -41,6 +44,16 @@ public sealed class PitBlocks
 
     public long BlobBytes;
 
+    /// <summary>Entries logged since the ground was last cleared (a fold doesn't take any back): what a reader of the log's newest entries counts by.</summary>
+    public long Appended { get; private set; }
+
+    /// <summary>An op that reaches more blocks than this isn't counted towards a fold (a big crater's band: its blocks are counted by the small ops there).</summary>
+    public const int MaxCountedKeys = 64;
+
+    private bool[] _keep = [];
+    private int[] _oldKeys = [], _oldStart = [];
+    private readonly HashSet<int> _covered = new();
+
     public void Clear()
     {
         _keys.Clear();
@@ -49,12 +62,15 @@ public sealed class PitBlocks
         _due = -1;
         Folds = Dropped = 0;
         BlobBytes = 0;
+        Appended = 0;
     }
 
     /// <summary>Notes the log's newest entry (an op: <paramref name="count"/> is true) and the blocks it reaches.</summary>
     public void Note(ReadOnlySpan<int> keys, bool count)
     {
         _start.Add(_keys.Count);
+        Appended++;
+        count &= keys.Length <= MaxCountedKeys;
         foreach (var k in keys)
         {
             _keys.Add(k);
@@ -117,10 +133,14 @@ public sealed class PitBlocks
     public int Compact(List<DigOp> log)
     {
         var n = log.Count;
-        var keep = new bool[n];
-        var covered = new HashSet<int>();
+        if (_keep.Length < n)
+            _keep = new bool[Math.Max(n, _keep.Length * 2)]; // (kept: a fold on a long log makes no new big arrays)
+        var keep = _keep;
+        var covered = _covered;
+        covered.Clear();
         for (var e = n - 1; e >= 0; e--)
         {
+            keep[e] = false;
             var keys = KeysOf(e);
             if (log[e].Kind == DigKind.PitBlock)
             {
@@ -140,8 +160,13 @@ public sealed class PitBlocks
             foreach (var k in keys)
                 covered.Remove(k); // (a kept op reads its blocks as they were: what made them stays)
         }
-        var oldKeys = _keys.ToArray();
-        var oldStart = _start.ToArray();
+        var nk = _keys.Count;
+        if (_oldKeys.Length < nk)
+            _oldKeys = new int[Math.Max(nk, _oldKeys.Length * 2)];
+        if (_oldStart.Length < n)
+            _oldStart = new int[Math.Max(n, _oldStart.Length * 2)];
+        _keys.CopyTo(_oldKeys);
+        _start.CopyTo(_oldStart);
         _keys.Clear();
         _start.Clear();
         var w = 0;
@@ -151,10 +176,10 @@ public sealed class PitBlocks
                 continue;
             log[w++] = log[e];
             _start.Add(_keys.Count);
-            var a = oldStart[e];
-            var b = e + 1 < n ? oldStart[e + 1] : oldKeys.Length;
+            var a = _oldStart[e];
+            var b = e + 1 < n ? _oldStart[e + 1] : nk;
             for (var q = a; q < b; q++)
-                _keys.Add(oldKeys[q]);
+                _keys.Add(_oldKeys[q]);
         }
         log.RemoveRange(w, n - w);
         Dropped += n - w;
@@ -216,9 +241,16 @@ public sealed class PitBlocks
             {
                 var raw = new MemoryStream();
                 using (var z = new DeflateStream(new MemoryStream(blob, 1, blob.Length - 1), CompressionMode.Decompress))
-                    z.CopyTo(raw);
-                if (raw.Length > 64 << 20)
-                    return null;
+                {
+                    var buf = new byte[16384];
+                    int got;
+                    while ((got = z.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        raw.Write(buf, 0, got);
+                        if (raw.Length > MaxRaw)
+                            return null; // (no block's columns are this big: a bad blob isn't inflated without end)
+                    }
+                }
                 raw.Position = 0;
                 var r = new BinaryReader(raw);
                 return new Reader(r, r.ReadByte(), r.ReadByte());

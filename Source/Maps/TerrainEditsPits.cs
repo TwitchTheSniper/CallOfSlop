@@ -32,7 +32,7 @@ public sealed partial class TerrainEdits
     {
         into.Clear();
         var c = op.At;
-        var reach = op.Radius + (GroundShape.IsSmooth(op.Kind) ? 2 * GroundShape.Kernel : 0);
+        var reach = op.Radius * (op.Kind == DigKind.BenchCut ? 1.42f : 1f) + (GroundShape.IsSmooth(op.Kind) ? 2 * GroundShape.Kernel : 0); // (a bench's square corners)
         if (GroundShape.HasTo(op.Kind))
         {
             c = (op.At + op.To) * 0.5f;
