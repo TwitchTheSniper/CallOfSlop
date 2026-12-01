@@ -37,14 +37,18 @@ public static class PieceWeapons
         // through the plate (its reserve: ModuleDepth). Appended, so older mounts keep their places.
         new("Module socket S", 1, 1.0 + ModuleLip, 0.05, -ModulePlate, true, false, Bare: true, Module: 2),
         new("Module socket M", 2, 1.5 + ModuleLip, 0.05, -ModulePlate, true, false, Bare: true, Module: 3),
+        // (big guns, 2026-12-01: the Round Module Socket 4 m and 6 m for the Weapon Designer's turrets L and XL; appended)
+        new("Module socket L", 3, 2.0 + ModuleLip, 0.05, -ModulePlate, true, false, Bare: true, Module: 4),
+        new("Module socket XL", 3, 3.0 + ModuleLip, 0.05, -ModulePlate, true, false, Bare: true, Module: 6),
     ];
 
     /// <summary>A module socket's collar past its plug's rim, and its plate's thickness behind the skin (the game's Round Module Socket: 0.12 m).</summary>
     public const double ModuleLip = 0.15, ModulePlate = 0.12;
 
     /// <summary>How deep a module socket's turret reaches in behind the skin, for its reserve: the shipped turret's of its size (Module Turret S
-    /// 1.25 m, M 1.75 m: WeaponDesign.Shipped); the game works the real depth out from the design it is given.</summary>
-    public static double ModuleDepth(Mount k) => k.Module >= 3 ? 1.75 : 1.25;
+    /// 1.25 m, M 1.75 m: WeaponDesign.Shipped), an L's and XL's own works with two trunk segments (2 m, 3 m); the game works the real depth
+    /// out from the design it is given.</summary>
+    public static double ModuleDepth(Mount k) => k.Module switch { >= 6 => 3.0, >= 4 => 2.0, >= 3 => 1.75, _ => 1.25 };
 
     /// <summary>Whether a piece is a module socket.</summary>
     public static bool IsModuleSocket(string kind) => MountOf(kind) is { Module: > 0 };
