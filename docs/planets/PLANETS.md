@@ -103,6 +103,11 @@ Two seas mustn't overlap (their levels differ: make_worlds.py places them apart)
 
 ## Making a world
 
+New worlds and overhauls are written by the game's C# planet generator (Sean, 2026-11-30): a world is a class under
+`Source/Planets/Worlds/` built from `PlanetGen`'s helpers (`Noise`, `Mountain`, `Crater`, `Rift`, `Terrace`, `Sea`,
+`Biome`, `Plant`, `Monolith`) in real metres, and `--gen-planet NAME|all [--check]` writes `Maps/Planetoids/NAME.json`
+(`--check` compares only). The older worlds stay in `tools/planets/make_worlds.py` until they are overhauled.
+
 `--check-planetoid FILE [--png OUT.png] [--at LAT,LON]...` loads a planetoid map and prints its bounds, the heights and
 slopes a sampling of 259,200 points finds, how much is cliff, slope and low ground, the time a height takes, a digest
 of the heights (the same on every machine: a change that shouldn't move old ground keeps it) and, in a star system,

@@ -6,7 +6,7 @@ their own ground colours and their own plants. Caledon has six; the barren world
 
 The code: `Source/Planets/PlanetBiomes.cs` (the climate and the map file), `Source/Planets/PlanetFlora.cs` (where each plant
 stands, and the trunks constructs hit) and `Source/Render/FoliageRendererPlanet.cs` (the drawing). The worlds' biomes are
-written by `tools/planets/make_worlds.py` (`CALEDON_BIOMES`, `barren`).
+written by `tools/planets/make_worlds.py` (`CALEDON_BIOMES`, `barren`), Tangle's by the C# generator (`Source/Planets/Worlds/TangleWorld.cs`).
 
 ## The climate
 
@@ -90,16 +90,20 @@ fewer and mostly small; the moors and fells and the meadows hold monoliths.
 
 ## Tangle's jungle
 
-Karl (2026-11-29): a jungle world, Tangle (`TANGLE_BIOMES` in make_worlds.py), 22 to 31 degrees from pole to equator,
-designed with Neon (second-opinion pack 19, Karl preferred its layout). The green is broken into readable tiers rather than
-one rainforest: coastal swamp (palms, reeds) in wet ground under 30 m, lowland jungle under 340 m (emergents and gold
-flowering crowns over a closed canopy, palms, fern floor), highland jungle 300 to 720 m (umbrella-crowned giants, red
-flowering crowns), karst towers from 120 to 1000 m dense enough to be a labyrinth (pillars and needles in 600 m patches),
-cloud forest over 650 m, open savanna where it is dry (sightlines, bases) and dry scrub with scree between. No biome takes
-a temperature range: bands left the poles bare. **Palm** (a `FoliageType` of its own, 2026-11-29) is a bare stem to 0.92
-of its height with ten arching fronds. Its plant cells cost more than Caledon's (about 22 to 39 ms a tree cell on the cloud
-box, on the workers). Beyond the trees' reach (2.5 km at High) a slope is only its ground colour, and the haze is thick, so
-far mountains read grey.
+Karl (2026-11-29): a jungle world, Tangle, 22 to 31 degrees from pole to equator. Overhauled 2026-11-30 after the second
+opinion on its look (Sean; Neon's direction, `/mnt/project-files/second-opinion/6-tangle-look`), now written by the C#
+generator (`Source/Planets/Worlds/TangleWorld.cs`): sunlit and humid rather than grey-green (clear preset, sun 1.35,
+ambient 0.65, haze 0.55, cloud base 2.3 km above the 1.7 km peaks, `rain.haze` 0.28 so calm days see about 4 km), more
+relief (broad noise 230 m) so the tiers show, rock on slopes from 32 degrees (`rockSlope` 36), teal seas with sand rims,
+narrower winding gorges, a peak and a gorge in sight of the pole start, whose landing ground sits level with the jungle
+round it (-45 m). Seven biomes, shares by `--check-planetoid`: lowland jungle 44% (emergents 36-52 m over a 16-24 m
+canopy, gold flowering crowns, palms, ferns), highland jungle 17% (130-400 m: umbrella crowns, red flowering crowns),
+karst towers 11% (120-900 m in a band of wetness 0.42-0.68), savanna 10%, flowering slope 9% (magenta heather),
+coastal swamp 6% and cloud forest 2% (above 280 m; only the peaks rise that high). Until their own meshes exist, a
+36-52 m "tree" stands in for the emergent, "scotspine" for the acacia and a 1.4-2.2 m "shrub" for the giant fern.
+**Palm** (a `FoliageType` of its own, 2026-11-29) is a bare stem to 0.92 of its height with ten arching fronds. A
+planet's trees swap to their far mesh at 80 / 130 / 200 m (Low, Medium, High; `PlanetTreeLod`), further out than a flat
+map's, so the dithered swap doesn't speckle big crowns.
 
 **Faceted crowns and the jungle kinds** (Tangle redesign, 2026-12-01; meshes in `Source/Render/FoliageMeshes.cs`). Crowns
 are low-poly clusters with a flat normal per face (`FlatBlob`, `FlatPad`), not smooth balls; broadleaves fork into

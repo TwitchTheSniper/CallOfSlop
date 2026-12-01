@@ -556,6 +556,18 @@ public static class ShipRooms
         }
     }
 
+    /// <summary>Server: door part <paramref name="door"/> was forced open some other way (a Spider's stinger shorted it): the bulkheads leave its ways a while.</summary>
+    public static void Forced(Construct c, int door)
+    {
+        if (c.RoomAir is not { } R)
+            return;
+        var dk = c.DoorOf(door);
+        var ms = Environment.TickCount64;
+        for (var i = 0; i < R.L.Ways.Length; i++)
+            if (R.L.Ways[i].Kind == AirWayKind.Door && (R.WayPart[i] >= 0 && c.DoorOf(R.WayPart[i]) == dk || R.WayPart2[i] >= 0 && c.DoorOf(R.WayPart2[i]) == dk))
+                R.ForcedAt[i] = ms;
+    }
+
     /// <summary>Compartment <paramref name="k"/> is losing pressure fast: every door of it that is open (and not just forced) shuts.</summary>
     private static void Bulkheads(ConstructWorld world, Construct c, RoomAir R, int k)
     {

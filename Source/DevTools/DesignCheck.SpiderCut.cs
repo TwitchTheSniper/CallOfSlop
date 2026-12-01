@@ -7,7 +7,7 @@ namespace CallOfSlop;
 public static partial class DesignCheck
 {
     /// <summary>
-    /// <c>--design-check NAME --spider-cut [--net]</c>: a Spider's cut in the design (GameSpiderCutter.cs, ShellCutter.cs, DesignParts.Cuts.cs),
+    /// <c>--design-check NAME --spider-cut [--net [--sting]]</c>: a Spider's cut in the design (GameSpiderCutter.cs, ShellCutter.cs, DesignParts.Cuts.cs),
     /// headless: a spot on its skin over a room found, the layers the cut goes through, the hole cut through them (meshes, hulls and boxes; a
     /// ray down its middle passes, one beside it is stopped), the kerf's leak and the hole's venting in vacuum, the cables behind it, the
     /// records through a save, and the crawl's legs walked. <c>--net</c> then plays it on a real host with a joined client: the client's
@@ -351,6 +351,11 @@ public static partial class DesignCheck
         if (sp.Sim.RideBody != ship.Id)
         {
             run.Fail("--net: the Spider isn't on the ship's roof");
+            return;
+        }
+        if (run.Has("--sting"))
+        {
+            SpiderStingNet(run, server, a, sp, ship, (x, y, sec) => Pump(x, y, sec));
             return;
         }
         Game.SpiderCutPace = 20f;

@@ -21,7 +21,7 @@ public static class ConstructRecycler
     /// while its mains are off (<see cref="ConstructPower"/>'s Mains: a wire into every battery, all off), so a showcase's main switch shows No power.
     /// </summary>
     public static bool Powered(ConstructWorld world, Construct c, int part) =>
-        !c.Parts[part].Broken && (world.CreativeRecycling ? !(c.MainsOff && c.Parts[part].Powered) : c.HasBattery && c.PowerOn && !c.MainsOff && c.Parts[part].Powered);
+        !c.Parts[part].Broken && (c.ShortCount == 0 || !ConstructShorts.Shorted(c, part)) && (world.CreativeRecycling ? !(c.MainsOff && c.Parts[part].Powered) : c.HasBattery && c.PowerOn && !c.MainsOff && c.Parts[part].Powered);
 
     /// <summary>Can this body be fed to a recycler (every part wrecked, one part, free)?</summary>
     public static bool Feedable(Construct b) =>
