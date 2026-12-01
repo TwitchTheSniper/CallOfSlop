@@ -910,7 +910,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 526: a design's fittings on a room's floor (seats, consoles, bunks) keep their whole collider (DesignParts.Hull.cs ClipHulls), so an older peer
     //      builds their parts differently; no message changed.
     // 527: a Spider's stinger holes a space suit: Player.Eva's Leak bit in the roster (GameSpiderSting.cs).
-    public const ushort ProtocolVersion = 527;
+    // 528: round holes (HullHoles.Hole.Round, an "r" before a hole's entry in a holed or cut part's key): a round socket's well or opening is
+    //      cut round, and a module socket cuts a ship design's skin too (ModuleCut); an older peer can't read the new keys. No message changed.
+    public const ushort ProtocolVersion = 528;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
