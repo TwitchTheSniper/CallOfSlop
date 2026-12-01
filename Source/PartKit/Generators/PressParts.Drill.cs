@@ -5,7 +5,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// A new Bit die presses a steel or metal round (or pipe) into a bit at any diameter from 0.1 to 3 m: Tricone, Drag Bit, Auger Head,
 /// Core Crown, and the Cutter Pick the trencher (brief F) fits on its chain. The other pieces are patterns appended to older dies: the
 /// Drill Rod on the Shaft die, the Rotary Head on the Drive die (its rate as across squared, its power and shaft torque as across to the
-/// 1.8, ConstructDrillRig.PowerFor's law), the Drill Mast on the Beam die and the Collar Hopper on the Tank die (its bin as its volume).
+/// 1.8, ConstructDrillRig.PowerFor's law), the Drill Mast on the Beam die and the Collar Hopper on the Tank die (its bin with its volume, as any pressed bin).
 /// Every pattern is a like body along the part's y (the string's axis), its catalogue piece the preset; an appended pattern is never
 /// Auto's, so a press on Auto makes what it made before. New patterns are appended (a Press saves its Pattern as 1 + its place).
 /// </summary>
@@ -55,7 +55,7 @@ public sealed partial class PressParts
                 yield return P("drillmast", DrillKitParts.MastName, "drill mast", "hollow 40x40x400 steel");
                 break;
             case "tank":
-                yield return P("collarhopper", DrillKitParts.HopperName, "collar hopper", "hollow 60x60x60 steel", scale: Py.L(Scale("bulkCapacity", "volume", 1, false)));
+                yield return P("collarhopper", DrillKitParts.HopperName, "collar hopper", "hollow 60x60x60 steel"); // (its bin goes with its volume, as any pressed bin: Pressed.BuildLike)
                 break;
         }
     }

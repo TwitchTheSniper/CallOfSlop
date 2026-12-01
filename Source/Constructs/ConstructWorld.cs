@@ -2469,6 +2469,8 @@ public sealed partial class ConstructWorld
         part = Perf.Measure(PerfArea.PConveyors);
         AllocProfile.Mark("machines: ConstructConveyor");
         ConstructConveyor.Step(this, query); // (pieces ride their conveyors to the racks: only bodies with riders)
+        AllocProfile.Mark("machines: BulkBelts");
+        BulkBelts.Step(this); // (bulk rides its belts in runs: only bodies with belts)
         part.Dispose();
         part = Perf.Measure(PerfArea.PAssembly);
         AllocProfile.Mark("machines: ConstructCrafting");

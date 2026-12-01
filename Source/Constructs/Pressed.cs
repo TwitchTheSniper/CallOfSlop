@@ -29,7 +29,7 @@ public static class Pressed
     private static readonly string[] ClassWords = ["Small", "Medium", "Large", "Capital"];
     private static readonly byte[] DieSocketClass = [ConstructParts.Small, ConstructParts.Medium, ConstructParts.Large, ConstructParts.Capital]; // (a die's mount socket class, by press class)
     private static readonly float[] PressSpeed = [1, 2, 4, 8];
-    public static readonly string[] ScaledFields = ["maxTorque", "motorStrength", "motorSpeed", "sideLoad", "maxLoad", "fuelCapacity", "hoseLength", "thrustForce", "thrustBurn", "worksServes", "gatherRate", "gatherTorque", "power", "bulkCapacity"];
+    public static readonly string[] ScaledFields = ["maxTorque", "motorStrength", "motorSpeed", "sideLoad", "maxLoad", "fuelCapacity", "hoseLength", "thrustForce", "thrustBurn", "worksServes", "gatherRate", "gatherTorque", "power"];
 
     /// <summary>
     /// Does a ship works pattern scale what its piece does (an engine train's pieces, Sean 2026-11-24: any length and diameter, what it serves
@@ -432,7 +432,6 @@ public static class Pressed
         "gatherRate" => d.GatherRate,
         "gatherTorque" => d.GatherTorque,
         "power" => d.PowerDraw,
-        "bulkCapacity" => d.BulkCapacity,
         _ => 0,
     };
 
@@ -453,7 +452,6 @@ public static class Pressed
             case "gatherRate": d.GatherRate = v; break; // (a drill kit's Rotary Head: its rate at its rated bit, ConstructDrillRig.cs)
             case "gatherTorque": d.GatherTorque = v; break;
             case "power": d.PowerDraw = v; break;
-            case "bulkCapacity": d.BulkCapacity = (int)Math.Clamp(MathF.Round(v), 1, ConstructStorage.MaxBulk); break; // (a Collar Hopper's bin)
         }
     }
 
@@ -853,7 +851,8 @@ public static class Pressed
         target = With(target, axes[0], w);
         target = With(target, axes[1], h);
         target = With(target, axes[2], len);
-        var s = target / Vector3.Max(lsize, new Vector3(1e-3f));
+        var s = p.Uniform >= 0 ? new Vector3(Across(k) / 100f / MathF.Max(like.Scoop?.Width ?? Get(lsize, p.Uniform), 1e-3f)) // (a bucket: its knot grown alike every way to the blank's across)
+            : target / Vector3.Max(lsize, new Vector3(1e-3f));
         Vector3 Map(Vector3 v) => v * s;
         var nb = like.Boxes.Length;
         var nf = 0;
@@ -888,6 +887,8 @@ public static class Pressed
             {
                 var b = like.Boxes[i];
                 boxes[i] = b with { Center = (lo[i] + hi[i]) * 0.5f, Half = (hi[i] - lo[i]) * 0.5f };
+                if (b.Work == BoxWork.Hinge)
+                    boxes[i] = boxes[i] with { RigPivot = Map(b.RigPivot) }; // (a swinging box's hinge line goes with it: a Dipper's door)
                 continue;
             }
             boxes[i] = new CPartBox((lo[i] + hi[i]) * 0.5f, (hi[i] - lo[i]) * 0.5f, Tone(colour, looks[i]), Detail: true);
@@ -944,12 +945,13 @@ public static class Pressed
         d.GunMuzzle = Map(like.GunMuzzle);
         d.DataSeatAt = null;
         d.NamedPorts = MapPorts(like.NamedPorts, Vector3.Zero, s, Vector3.Zero);
-        if (like.BulkCapacity > 0 && like.Scoop == null) // (a bin's fill box and a gatherer's work box go with its body: a Collar Hopper, a Rotary Head)
+        if (like.IsBin && !like.IsVolumeStore) // (a pressed bin, the Surge Hopper and the Belt Sorter, a Collar Hopper: its fill box stretches with it and it holds by its volume, BulkBeltParts.cs)
         {
             d.FillMin = Vector3.Min(Map(like.FillMin), Map(like.FillMax));
             d.FillMax = Vector3.Max(Map(like.FillMin), Map(like.FillMax));
+            d.BulkCapacity = Math.Clamp((int)MathF.Round(like.BulkCapacity * s.X * s.Y * s.Z), 1, ConstructStorage.MaxBulk);
         }
-        if (like.IsGatherer)
+        if (like.IsGatherer) // (a gatherer's work box goes with its body: a Rotary Head)
         {
             d.WorkMin = Vector3.Min(Map(like.WorkMin), Map(like.WorkMax));
             d.WorkMax = Vector3.Max(Map(like.WorkMin), Map(like.WorkMax));
@@ -969,6 +971,8 @@ public static class Pressed
             d.Mass = Math.Clamp(MathF.Min(like.Mass * Measure(PressMeasure.Length, k) * Across(k) / MathF.Max(Measure(PressMeasure.Length, p.Preset) * Across(p.Preset), 1e-6f), CostMass(p, k)), 0.1f, ConstructParts.MaxPartMass); // (never more than its blank: production.md 2026-11-13)
         foreach (var sc in p.Scale)
             SetField(d, sc.Field, Scaled(sc, Field(like, sc.Field), p, k));
+        if (like.Scoop != null)
+            SizeScoop(d, like, s.X);
         if (like.Role == PartRole.Joint && (d.MotorSpeed != like.MotorSpeed || d.MotorStrength != like.MotorStrength))
             ConstructConfig.Rescaled(like, d); // (its Speed and Torque settings' ranges and defaults go with its scaled speed and strength: the joint reads them)
         ConstructWorks.TrainBellNeeds(d); // (a big train-fed bell needs a pump in its train)
@@ -990,6 +994,21 @@ public static class Pressed
         if (p.Like.IsReceiverGun)
             d.Mass = ReceiverMass(p, k, d.GunScale);
         return d;
+    }
+
+    /// <summary>
+    /// A pressed bucket (the Bucket die, ore extraction kit B; docs/sandbox/constructs/gathering-and-salvage.md "Scoops"): its knot grown
+    /// alike by <paramref name="g"/>, so its fill box holds g cubed what the knot's does (0.36 b^3 cubic metres through the Digging Bucket),
+    /// its edge, rim, reach and bite grow with it, and its cut force grows as its width to the power 1.5 (the scoop kit's law), never under
+    /// 2.5 times its own weight, so a parked bucket still rests on the ground. Its mass is its plate's (BuildLike). Pour seconds stay its knot's.
+    /// </summary>
+    private static void SizeScoop(ConstructPartDef d, ConstructPartDef like, float g)
+    {
+        d.FillMin = like.FillMin * g;
+        d.FillMax = like.FillMax * g;
+        d.BulkCapacity = (int)Math.Clamp(MathF.Round(like.BulkCapacity * g * g * g), 2, ConstructStoreVolume.MaxBulk);
+        var force = MathF.Max(like.Scoop!.CutForce * MathF.Pow(g, 1.5f), 2.5f * d.Mass * 9.81f);
+        d.Scoop = like.Scoop.Sized(g, Sig3(force), d.BulkCapacity / (float)Math.Max(1, like.BulkCapacity));
     }
 
     /// <summary>
@@ -1326,6 +1345,9 @@ public static class Pressed
         foreach (var s in p.Scale)
             if (s.Op.Length == 0)
                 Console.WriteLine($"[press] {s.Field} {Field(made, s.Field):0.###} (preset {(Field(p.Like, s.Field) == 0 ? s.Ref : Field(p.Like, s.Field)):0.###} at {Measure(s.By, p.Preset):0.###} {s.By.ToString().ToLowerInvariant()})");
+        static float Vol(Vector3 v) => v.X * v.Y * v.Z;
+        if (made.Scoop is { } sc) // (a bucket: its numbers grown with it, Pressed.SizeScoop)
+            Console.WriteLine($"[press] bucket {sc.Width:0.##} m wide: holds {made.BulkCapacity} units ({Vol(made.FillMax - made.FillMin):0.##} m3), cut force {sc.CutForce:0} N, bite {sc.BiteRadius:0.##} m x {sc.Bites}, reach {sc.Reach:0.##} m, pours {sc.PourRate:0.#} units/s{(sc.Door ? ", a door on its Trip wire" : "")}{(sc.Pair ? ", one of a pair" : "")}");
         if (made.GunSized is { } gun)
             foreach (var line in SizedGunParts.Lines(gun, Parts.Find(p.Like.GunPartName)!, p, k))
                 Console.WriteLine($"[press] {line}");

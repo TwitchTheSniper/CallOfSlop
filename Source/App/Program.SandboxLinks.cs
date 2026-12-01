@@ -693,7 +693,7 @@ public static partial class Program
                 ? $"{ConstructRoutes.EndLabel(c, r.Source, r.Type, r.SourcePort, input: false)}{(r.Parent != CRoute.NoParent ? ", via a junction" : "")} -> {ConstructRoutes.EndLabel(c, r.To, r.Type, r.ToPort, input: true)}"
                 : "";
             var share0 = r.Type != RouteType.Data && r.Share < 0.999f ? $", {r.Share * 100:0}% of flow" : "";
-            var share = r.Type == RouteType.Conveyor ? $", {r.ConvW / 100f:0.00} m wide" : share0;
+            var share = r.Type == RouteType.Conveyor ? $", {r.ConvW / 100f:0.00} m wide" : r.Type == RouteType.Belt ? $", {BulkBelts.Note(c, k)}" : share0;
             var state = hp <= 0 ? " - cut" : !r.FedEnd ? " - cut further back" : "";
             var damaged = hp < full || ConstructRoutes.SegmentHealth(c, k, r.Count) < full;
             _lkLook = $"{Cap(ConstructRoutes.Name(r.Type))}: {what}{share}{(hp < full ? $", {MathF.Max(0, hp):0}/{full:0} hp" : "")}{state}"
@@ -902,7 +902,7 @@ public static partial class Program
         }
         var w = _linkWheel;
         var onRoute = aimed && hit.RoutePlus1 > 0 && hit.RoutePlus1 <= hit.Body.RouteCount;
-        _lkConvAim = _lkBody == 0 && w.Mode == LinkMode.Link && onRoute && hit.Body.Routes[hit.RoutePlus1 - 1].Type == RouteType.Conveyor;
+        _lkConvAim = _lkBody == 0 && w.Mode == LinkMode.Link && onRoute && hit.Body.Routes[hit.RoutePlus1 - 1].Type is RouteType.Conveyor or RouteType.Belt;
         LinkConveyorFrame(g, _lkConvAim ? hit.Body : null, _lkConvAim ? hit.RoutePlus1 - 1 : -1);
         if (aimed && !onRoute && w.Mode == LinkMode.Link)
         {
@@ -1030,7 +1030,7 @@ public static partial class Program
         if (_lkBody != 0 && g.Constructs.Get(_lkBody) is { } rc)
         {
             _lkFree = Down(GameAction.FreeRouting);
-            if (_lkType is RouteType.Chute or RouteType.Conveyor && _lkAdj == LinkAdjust.None && Pressed(GameAction.Reload) && !_swallowClick)
+            if (_lkType is RouteType.Chute or RouteType.Conveyor or RouteType.Belt && _lkAdj == LinkAdjust.None && Pressed(GameAction.Reload) && !_swallowClick)
             {
                 // The grade the next segment is laid at (conveyor-inclines.md section 7: free in 5 degree steps, level, 20 or 40 degrees).
                 ConstructRoutes.Grade = (ConstructRoutes.GradeMode)(((int)ConstructRoutes.Grade + 1) % 4);
@@ -1299,10 +1299,16 @@ public static partial class Program
             (_lkConvW, _lkConvSentW) = (r.ConvW, r.ConvW); // (another player's change, or the server's word)
         var steps = (int)_lkConvScroll;
         _lkConvScroll -= steps;
-        ConstructRoutes.ConveyorMax(c, k, out var mw, out _); // (no wider than its ends take and its turns leave room for)
+        var belt = r.Type == RouteType.Belt; // (a bulk belt: 0.3 to 3 m in 10 cm steps, BulkBelts.cs; its load is loose, so its ends don't bound it)
+        int mw = BulkBelts.MaxWidthCm;
+        if (!belt)
+        {
+            ConstructRoutes.ConveyorMax(c, k, out var cw, out _);
+            mw = cw;
+        } // (no wider than its ends take and its turns leave room for)
         if (steps != 0)
         {
-            _lkConvW = Math.Clamp(_lkConvW + steps * ConstructConveyor.StepCm, ConstructConveyor.MinSizeCm, mw);
+            _lkConvW = belt ? Math.Clamp(_lkConvW + steps * BulkBelts.StepWidthCm, BulkBelts.MinWidthCm, mw) : Math.Clamp(_lkConvW + steps * ConstructConveyor.StepCm, ConstructConveyor.MinSizeCm, mw);
             _lkConvAt = now;
         }
         if (Pressed(GameAction.Reload) && !_swallowClick)
@@ -1315,8 +1321,13 @@ public static partial class Program
         RouteRender.SizeBody = c;
         RouteRender.SizeRoute = k;
         RouteRender.SizeW = _lkConvW / 100f;
-        var key = (long)(uint)_lkConvW | (long)mw << 16 | (long)SandboxKeys.Stamp << 32;
-        if (key != _lkConvHudKey)
+        var key = (long)(uint)_lkConvW | (long)mw << 16 | (long)SandboxKeys.Stamp << 32 | (belt ? 1L << 62 : 0);
+        if (key != _lkConvHudKey && belt)
+        {
+            _lkConvHudKey = key;
+            _lkConvHud = $"Bulk belt {_lkConvW / 100f:0.0} m wide (max {mw / 100f:0.0} m), {BulkBelts.Speed(_lkConvW):0.0} m/s, {BulkBelts.UnitsPerSecond(_lkConvW, RecyclingTable.Current.IdOf("iron ore")):0} iron ore a second - wheel: width, {SandboxKeys.Reload}: widest";
+        }
+        else if (key != _lkConvHudKey)
         {
             _lkConvHudKey = key;
             _lkConvHud = $"Conveyor {_lkConvW / 100f:0.00} m wide (max {mw / 100f:0.00} m) - wheel: width, {SandboxKeys.Reload}: widest";
@@ -1337,7 +1348,7 @@ public static partial class Program
     /// <summary>The grade of the next segment the preview shows (whole degrees), for a chute or a conveyor being routed by hand; else <see cref="NoGrade"/>.</summary>
     private static int LinkGrade()
     {
-        if (_lkBody == 0 || _lkFree || _lkType is not (RouteType.Chute or RouteType.Conveyor) || _linkWheel.Mode != LinkMode.Link || RouteRender.PreviewCount < 2)
+        if (_lkBody == 0 || _lkFree || _lkType is not (RouteType.Chute or RouteType.Conveyor or RouteType.Belt) || _linkWheel.Mode != LinkMode.Link || RouteRender.PreviewCount < 2)
             return NoGrade;
         var d = RouteRender.PreviewPts[RouteRender.PreviewCount - 1] - RouteRender.PreviewPts[RouteRender.PreviewCount - 2];
         var len = d.Length();

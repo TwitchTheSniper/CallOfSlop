@@ -12,7 +12,7 @@ namespace CallOfSlop;
 /// sparks). Links are always drawn; data and power are dimmer unless the linking tool
 /// is out. The linking tool's preview (the link being routed, green or red) and "highlight all" draw on top of the parts.
 /// </summary>
-public static class RouteRender
+public static partial class RouteRender
 {
     public static int LastSegments { get; private set; } // (the self-test)
     public static int LastBellows { get; private set; } // (flexible sections drawn; the self-test)
@@ -91,7 +91,8 @@ public static class RouteRender
                 var radius = ConstructRoutes.Radius(r.Type);
                 var a = At(c, k, -1);
                 var dirPrev = Vector3.Zero;
-                var curves = r.Type is RouteType.Conveyor or RouteType.Chute; // (vertical curves: RouteCurves, the look only)
+                var curves = r.Type is RouteType.Conveyor or RouteType.Chute or RouteType.Belt; // (vertical curves: RouteCurves, the look only)
+                var along = 0f; // (a belt: metres along it to this segment's start node)
                 var curveW = r.ConvW / 100f; // (the curve's radius from the link's own width, as the riders' pose takes it)
                 var tStart = 0f; // the curve at this segment's start (set by the one before)
                 var b = curves ? At(c, k, 0) : default;
@@ -122,6 +123,25 @@ public static class RouteRender
                         var sa = a + z * tStart;
                         var sb = b - z * tEnd;
                         var slen = MathF.Max(1e-4f, len - tStart - tEnd);
+                        if (r.Type == RouteType.Belt)
+                        {
+                            var bw = c == SizeBody && k == SizeRoute ? SizeW : r.ConvW / 100f;
+                            if (z.Y < -0.99f)
+                                Piece(gfx, RouteType.Chute, sa, sb, z, radius, dim: cut, paint: r.Paint); // (a drop off the head into what's below: BulkBelts.Grade)
+                            else
+                                Belt(gfx, c, r, sa, sb, z, slen, bw, cut, r.Paint, along + tStart, head: i == r.Count || i < r.Count && next.Y < b.Y - 0.3f, tail: i == 0);
+                            n++;
+                            if (dirPrev != Vector3.Zero && Vector3.Dot(dirPrev, z) < 0.9998f && tStart <= 0f)
+                                ConveyorElbow(gfx, a, dirPrev, z, bw + 0.08f, r.Paint); // (a level turn: a plate under it and the outer stringers closing it)
+                            if (tEnd > 0f)
+                                Curve(gfx, r.Type, b, z, zNext, tEnd, bw, radius, r.Paint);
+                            along += len;
+                            dirPrev = z;
+                            tStart = tEnd;
+                            a = b;
+                            b = next;
+                            continue;
+                        }
                         if (r.Type == RouteType.Conveyor)
                         {
                             var bed = c == SizeBody && k == SizeRoute ? SizeW : r.ConvW / 100f;
@@ -439,7 +459,19 @@ public static class RouteRender
                 var fat = (j & 1) == 0 ? 0.004f : 0.008f;
                 var mid = (p0 + p1) * 0.5f;
                 var basis = Basis(z);
-                if (type == RouteType.Conveyor)
+                if (type == RouteType.Belt)
+                {
+                    // A belt over a crest or a dip: its stringers and the belt, flat (the trough's wings would cross at the joints).
+                    var x = new Vector3(basis.M11, basis.M12, basis.M13);
+                    var y = new Vector3(basis.M21, basis.M22, basis.M23);
+                    var steel = paint != 0 ? ConstructPaint.ToVector(paint) : BeltStringer;
+                    var side = width * 0.5f + 0.07f;
+                    var l = len + 0.02f;
+                    gfx.Draw(Matrix4x4.CreateScale(0.07f + fat, 0.16f + fat, l) * basis * Matrix4x4.CreateTranslation(mid + x * side - y * 0.16f), steel);
+                    gfx.Draw(Matrix4x4.CreateScale(0.07f + fat, 0.16f + fat, l) * basis * Matrix4x4.CreateTranslation(mid - x * side - y * 0.16f), steel);
+                    gfx.Draw(Matrix4x4.CreateScale(width - 0.01f + fat, 0.014f, l) * basis * Matrix4x4.CreateTranslation(mid + y * 0.004f), BeltRubber);
+                }
+                else if (type == RouteType.Conveyor)
                 {
                     var x = new Vector3(basis.M11, basis.M12, basis.M13);
                     var y = new Vector3(basis.M21, basis.M22, basis.M23);

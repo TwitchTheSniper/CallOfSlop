@@ -22,7 +22,7 @@ public static class RouteCurves
 
     private static readonly float CosMin = MathF.Cos(MinDeg * MathF.PI / 180f), CosMax = MathF.Cos(MaxDeg * MathF.PI / 180f);
 
-    public static float Radius(RouteType type, float width) => type == RouteType.Conveyor ? MathF.Max(MinRadius, WidthRadii * width) : ChuteRadius;
+    public static float Radius(RouteType type, float width) => type is RouteType.Conveyor or RouteType.Belt ? MathF.Max(MinRadius, WidthRadii * width) : ChuteRadius;
 
     /// <summary>
     /// The tangent length of the curve at a node between a segment along <paramref name="dIn"/> (<paramref name="lenIn"/> long) and one along
@@ -30,7 +30,7 @@ public static class RouteCurves
     /// </summary>
     public static float Tangent(RouteType type, float width, Vector3 dIn, float lenIn, Vector3 dOut, float lenOut)
     {
-        if (type is not (RouteType.Conveyor or RouteType.Chute) || lenIn < 1e-3f || lenOut < 1e-3f)
+        if (type is not (RouteType.Conveyor or RouteType.Chute or RouteType.Belt) || lenIn < 1e-3f || lenOut < 1e-3f)
             return 0f;
         var cos = Vector3.Dot(dIn, dOut);
         if (cos > CosMin || cos < CosMax || MathF.Abs(dIn.Y) > 0.995f || MathF.Abs(dOut.Y) > 0.995f || !ConstructRoutes.GradeOnly(dIn, dOut))

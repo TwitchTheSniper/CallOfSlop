@@ -442,7 +442,7 @@ public sealed partial class PressParts
 
     /// <summary>The parts whose Assembler rows go with this (Assembling.PressedNow).</summary>
     internal static IEnumerable<string> MovedToPress() =>
-        MorePatterns.Concat(LatePatterns).Select(m => m.Like).Concat(MoreDrivePatterns.Select(d => d.Like)).Concat(MorePresets.Select(p => p.Part)).Concat(Phase2Moves.Select(m => m.Part));
+        MorePatterns.Concat(LatePatterns).Select(m => m.Like).Concat(MoreDrivePatterns.Select(d => d.Like)).Concat(MorePresets.Select(p => p.Part)).Concat(Phase2Moves.Select(m => m.Part)).Concat(BeltPatterns.Select(b => b.Like));
 }
 
 internal static class PatternListExtensions

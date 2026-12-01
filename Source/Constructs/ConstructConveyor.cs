@@ -1690,11 +1690,11 @@ public static class ConstructConveyor
     {
         var n = 0;
         foreach (ref readonly var r in routes)
-            if (r.Type == RouteType.Conveyor)
+            if (r.Type is RouteType.Conveyor or RouteType.Belt)
                 n++;
         w.I32(n);
         for (var k = 0; k < routes.Length; k++)
-            if (routes[k].Type == RouteType.Conveyor)
+            if (routes[k].Type is RouteType.Conveyor or RouteType.Belt) // (a bulk belt's width; what rides it isn't saved: BulkBelts.cs)
                 LinkSave.WriteRoute(w, k).U16(routes[k].ConvW).U16(routes[k].ConvH);
         w.I32(riders.Length);
         foreach (ref readonly var r in riders)
@@ -1743,7 +1743,9 @@ public static class ConstructConveyor
     public static void Apply(Construct c, Saved s)
     {
         foreach (var (k, w, h) in s.Sizes)
-            if (k < c.RouteCount && c.Routes[k].Type == RouteType.Conveyor)
+            if (k < c.RouteCount && c.Routes[k].Type == RouteType.Belt)
+                c.Routes[k].ConvW = (ushort)Math.Clamp((int)w, BulkBelts.MinWidthCm, BulkBelts.MaxWidthCm);
+            else if (k < c.RouteCount && c.Routes[k].Type == RouteType.Conveyor)
                 (c.Routes[k].ConvW, c.Routes[k].ConvH) = (Math.Max((ushort)MinSizeCm, w), Math.Max((ushort)MinSizeCm, h));
         c.ReserveConveyed(s.Riders.Count);
         c.ConveyedCount = 0;

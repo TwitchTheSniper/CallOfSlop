@@ -343,6 +343,8 @@ public static unsafe partial class Program
             return ArmKitMigrate.Find(args); // the nearest place each blocked fixed arm's kit preset fits and keeps its jobs (ArmKit.cs)
         if (args.Any(a => a.Equals("--arm-swap-check", StringComparison.OrdinalIgnoreCase)))
             return ArmKitMigrate.Cli(args); // does each fixed arm's kit preset fit where the fixed arm stands (ArmKit.cs)
+        if (args.Any(a => a.Equals("--belt-check", StringComparison.OrdinalIgnoreCase)))
+            return BeltCheck.Cli(args); // bulk belts headless: a hopper, a climbing belt, a sorter and two bins; the step's cost and the wire (BulkBelts.cs)
         if (args.Any(a => a.Equals("--pack-check", StringComparison.OrdinalIgnoreCase)))
             return PackCheck.Cli(args); // welded groups on a pad, packed as one kind and back out as the group (PackedGroups.cs)
         if (args.Any(a => a.Equals("--bake-kit", StringComparison.OrdinalIgnoreCase)))
