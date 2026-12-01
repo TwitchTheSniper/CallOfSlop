@@ -762,7 +762,7 @@ public sealed partial class PressParts : IPartGenerator
         housing.Add(Feature("seam", [0.97, 0.89, 0.1, 1.01, 0.91, 0.9], "dark", proud: "x", clamp: "y", min: 1, max: 4));
         foreach (var (x0, y0) in new[] { (-0.03, -0.03), (0.94, -0.03), (-0.03, 0.94), (0.94, 0.94) })
             housing.Add(Feature("boss", [x0, y0, 0.44, x0 + 0.09, y0 + 0.09, 0.56], "dark", proud: "xy"));
-        var housingPatterns = Py.L(Pattern("housing", "Housing 0.5 m", "housing", "hollow 45x45x50 metal")).And(More("housing")).And(Phase2("housing")).And(Late("housing"));
+        var housingPatterns = Py.L(Pattern("housing", "Housing 0.5 m", "housing", "hollow 45x45x50 metal")).And(More("housing")).And(Phase2("housing")).And(Late("housing")).And(Belt("housing"));
         // Plate: a rolled lip round the rim (proud of both faces); per pattern a field of treads, rivets or ribs on its top face.
         var plate = Py.L(
             Feature("lip", [0, 0.3, 0, 0.04, 0.7, 1], "bare", proud: "y", clamp: "x", min: 1, max: 10),
@@ -925,7 +925,7 @@ public sealed partial class PressParts : IPartGenerator
         // pressed one there, so a pressed gearbox drove a truck at 11.5 m/s where its catalogue twin gave 17.9: Press phase 5. A rated like part scales.)
         var torque = Py.L(Scale("maxTorque", "across", 3, true));
         yield return SizedDie("Drive", ["hollow", "solid"], ["steel", "metal", "bronze"], [20, 720], [20, 1600], [0.5, 8], 3, 0.02, drive,
-            DrivePatterns.Concat(MoreDrivePatterns).Select(d => (object?)Pattern(d.Id, d.Like, d.Label, d.Blank, bay2: gears, scale: torque)).ToList(), FaceSockets());
+            DrivePatterns.Concat(MoreDrivePatterns).Select(d => (object?)Pattern(d.Id, d.Like, d.Label, d.Blank, bay2: gears, scale: torque)).ToList().And(Belt("drive")), FaceSockets());
         foreach (var die in WorkingDies3b())
             yield return die;
         yield return BarrelDie();
@@ -1129,7 +1129,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("ujoint", "U Joint", "U joint", "round 15x15x25 steel", bay2: bearings, scale: shaftTorque, along: "x"),
             Pattern("cv", "CV Joint", "CV joint", "round 25x25x25 steel", bay2: bearings, scale: shaftTorque, along: "x"),
             Pattern("stub", "Stub Axle", "stub axle", "round 30x30x35 steel", bay2: bearings, along: "z"),
-            Pattern("hub", "Wheel Hub", "wheel hub", "round 30x30x35 steel", bay2: bearings, scale: shaftTorque, along: "z")));
+            Pattern("hub", "Wheel Hub", "wheel hub", "round 30x30x35 steel", bay2: bearings, scale: shaftTorque, along: "z")).And(Belt("shaft")));
         // Actuator: a gland collar on the barrel and an eye under its base; Servo Motors by mass (powered) or Bearings by size (free).
         var actuator = Py.L(
             Feature("gland", [-0.05, -0.05, 0.3, 1.05, 1.05, 0.34], "dark", proud: "xy", clamp: "z", min: 0.5, max: 20),
@@ -1194,7 +1194,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("small", "Small Fuel Tank", "small fuel tank", "hollow 40x40x40 steel", scale: capacity),
             Pattern("drum", "Fuel Drum", "fuel drum", "pipe5 45x45x90 steel", blanks: ["pipe"], scale: capacity),
             Pattern("fluid", "Fluid Tank", "fluid tank", "hollow 45x45x50 steel", scale: capacity),
-            Pattern("smallfluid", "Small Fluid Tank", "small fluid tank", "hollow 40x40x40 steel", scale: capacity)), FaceSockets());
+            Pattern("smallfluid", "Small Fluid Tank", "small fluid tank", "hollow 40x40x40 steel", scale: capacity)).And(Belt("tank")), FaceSockets());
         // Beam: an end flange at each end, 0.05 of its length and 1.15 of its section; a column's base plates, a strut's middle band.
         var beam = Py.L(
             Feature("flange", [-0.075, -0.075, 0, 1.075, 1.075, 0.05], "bare", proud: "xy", clamp: "z", min: 1, max: 50),
@@ -1297,6 +1297,9 @@ public sealed partial class PressParts : IPartGenerator
             Add(like, "receiver", id, blank);
         // The Bucket die's knots (PressParts.Buckets.cs): after those.
         foreach (var (part, die, pattern, blank) in BucketPresets())
+            Add(part, die, pattern, blank);
+        // The bulk belt's pieces (PressParts.Belt.cs): after those.
+        foreach (var (part, die, pattern, blank) in BeltPresets())
             Add(part, die, pattern, blank);
         return r;
     }

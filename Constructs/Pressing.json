@@ -1674,6 +1674,16 @@
       "hollow"
      ],
      "presetsOnly": true
+    },
+    {
+     "id": "beltsorter",
+     "like": "Belt Sorter",
+     "label": "belt sorter",
+     "preset": "hollow 150x150x125 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false
     }
    ]
   },
@@ -3598,6 +3608,26 @@
        "strength": true
       }
      ]
+    },
+    {
+     "id": "pulley",
+     "like": "Belt Pulley",
+     "label": "belt pulley",
+     "preset": "solid 75x75x125 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "beltdrive",
+     "like": "Bulk Belt Drive",
+     "label": "bulk belt drive",
+     "preset": "solid 50x75x100 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -3770,6 +3800,16 @@
        "strength": true
       }
      ]
+    },
+    {
+     "id": "idler",
+     "like": "Belt Idler Set",
+     "label": "belt idler set",
+     "preset": "round 50x50x100 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -5392,6 +5432,16 @@
        "strength": false
       }
      ]
+    },
+    {
+     "id": "surgehopper",
+     "like": "Surge Hopper",
+     "label": "surge hopper",
+     "preset": "hollow 200x200x250 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false
     }
    ]
   },
@@ -12322,6 +12372,36 @@
    "die": "bucket",
    "pattern": "ladder",
    "blank": "plate 100x20x380 steel"
+  },
+  {
+   "part": "Belt Idler Set",
+   "die": "shaft",
+   "pattern": "idler",
+   "blank": "round 50x50x100 steel"
+  },
+  {
+   "part": "Belt Pulley",
+   "die": "drive",
+   "pattern": "pulley",
+   "blank": "solid 75x75x125 steel"
+  },
+  {
+   "part": "Bulk Belt Drive",
+   "die": "drive",
+   "pattern": "beltdrive",
+   "blank": "solid 50x75x100 steel"
+  },
+  {
+   "part": "Surge Hopper",
+   "die": "tank",
+   "pattern": "surgehopper",
+   "blank": "hollow 200x200x250 steel"
+  },
+  {
+   "part": "Belt Sorter",
+   "die": "housing",
+   "pattern": "beltsorter",
+   "blank": "hollow 150x150x125 steel"
   }
  ]
 }
