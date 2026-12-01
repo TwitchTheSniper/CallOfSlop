@@ -298,6 +298,10 @@ through two decks was beyond the conduit router (it gave up, or ran the feed out
 should not silence every gun. A feed through solid void or hull is laid by the ship's generator with nodes
 (`BuildingParts.Blueprint.Feeds` with nodes, `"laid": true`). Inventory: Weapons > Turret works.
 
+**Sized (weapon assemblies sheet 11, Sean's answer Q5, 2026-12-01).** S, M and L are presets now: a press makes a ring of any
+diameter on the Actuator die, torque and speed by curves through the three (about 12 kN m x D^2.4 and 60 deg/s / D^0.75), and
+the Autoloader and Turret Trunk at any size too (docs/sandbox/constructs/weapons.md "Sized turret pieces").
+
 ### 5.3 The Autoloader
 
 **Autoloader S/M/L** (`kind: loader`), bolted to the trunk. Needs the ring fed. It serves a ring of its size.
@@ -310,6 +314,8 @@ should not silence every gun. A feed through solid void or hull is laid by the s
   `ConstructWeapons.Autoload` shares the working loaders of a ring's assembly between its fed guns (a share short of the
   guns loads each that much). A Cannon (3.5 s) on a Turret Ring M with an Autoloader M reloads in 1.4 s. No ship carries
   one yet: the Zero Day's barbette wells leave no room beside the trunk, and its PDCs are belt guns.
+- Sized (2026-12-01): a pressed Autoloader of any size serves guns by its volume, through 1, 2 and 4 at S, M and L
+  (weapons.md "Sized turret pieces").
 
 ### 5.4 Lasers (new weapon kind; phase 5)
 

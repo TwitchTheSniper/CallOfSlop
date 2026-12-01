@@ -226,6 +226,17 @@ public sealed class WeaponDesign
     {
         if (RingCm <= 0 || RingCm == RingLeastCm(Size) || Size is not ('S' or 'M'))
             return MostSegments(Size);
+        if (_mostFor == (Size, RingCm)) // (the designer asks every frame: the ring's part is read once a size)
+            return _most;
+        _mostFor = (Size, RingCm);
+        return _most = MostSegmentsOf();
+    }
+
+    private (char, int) _mostFor;
+    private int _most;
+
+    private int MostSegmentsOf()
+    {
         var ring = ConstructParts.Find(RingPart());
         if (ring == null || Array.Find(ring.Sockets, k => k.Name == "top") is not { Name: not null } top || Array.Find(ring.NamedPorts, q => q.Name == "Ammo in") is not { } feed)
             return MostSegments(Size);
