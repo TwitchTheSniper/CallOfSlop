@@ -310,10 +310,27 @@ public sealed partial class Map
     private ResourceField? _resources;
 
     /// <summary>This Sandbox world's raw resources (made on first use), or null on other maps.</summary>
-    public ResourceField? Resources => Sandbox == null ? null : _resources ??= new ResourceField(this, ResourceTable.Current, Sandbox.Resources);
+    public ResourceField? Resources => Sandbox == null ? null : _resources ?? MakeResources();
+
+    private ResourceField MakeResources()
+    {
+        var f = _resources = new ResourceField(this, ResourceTable.Current, Sandbox!.Resources);
+        if (Terrain is { } t)
+            t.OreShade = f; // (dug faces through an ore body draw in its colour: ResourceBodies.cs)
+        if (Planetoid is { } p)
+            p.OreShade = f;
+        return f;
+    }
 
     /// <summary>Forgets the field (the self-test, after changing the rules).</summary>
-    public void DropResources() => _resources = null;
+    public void DropResources()
+    {
+        _resources = null;
+        if (Terrain is { } t)
+            t.OreShade = null;
+        if (Planetoid is { } p)
+            p.OreShade = null;
+    }
 
     /// <summary>The field if it has been made (nothing to reset otherwise).</summary>
     public ResourceField? ResourcesIfMade => _resources;

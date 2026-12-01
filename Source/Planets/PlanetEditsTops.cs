@@ -88,7 +88,8 @@ public sealed partial class PlanetEdits
             _ownColour[c] = new Vector3(own.X, own.Y, own.Z);
             _ownDirt[c] = Vector3.Lerp(Vector3.Lerp(d00, d10, u), Vector3.Lerp(d01, d11, u), v);
             _ownRock[c] = Vector3.Lerp(Vector3.Lerp(r00, r10, u), Vector3.Lerp(r01, r11, u), v);
-            var (col, rock) = TopShade(c, own, _spans[c][_count[c] * 2 - 1]);
+            ColDir(face, i * Sub + a, j * Sub + b, out var ox, out var oy, out var oz);
+            var (col, rock) = TopShade(c, own, _spans[c][_count[c] * 2 - 1], new Dir3(ox, oy, oz));
             if (dusting > 0 && _fillKind[c] != 0)
             {
                 // The ground's own colour blown over made ground: long streaks across the face's grid, thick in places and bare in others.

@@ -10,7 +10,8 @@ public sealed class ResourceKind
     public string Name = "", Material = "";
     public bool Surface; // surface: trees a Saw Module cuts; else underground: a Drill Module taps it
     public float Cell = 250, Chance = 0.5f, RadiusMin = 50, RadiusMax = 100, AspectMin = 0.5f, AspectMax = 1f;
-    public int Units = 1000; // a tree's wood, or an underground deposit's whole amount
+    public int Units = 1000; // a tree's wood (surface kinds; an underground deposit's amount comes from its body)
+    public OreBody? Body; // underground: the shape of its ore bodies and their ranges (ResourceBodies.cs)
     public int MinTier = 1; // the lowest tier of Saw or Drill Module that works it
     public bool Deep; // underground: under the rock, so a drill bores its whole hole before it strikes it (DrillShaft.Bored)
     public float RegrowSeconds = ResourceTable.DefaultRegrowSeconds; // a felled tree grows back after this long (0: never); surface kinds only
@@ -28,7 +29,7 @@ public sealed class ResourceTable
 
     public readonly List<ResourceKind> Kinds = new();
     public float MinWorldHalf = 150; // a smaller world generates nothing (the Construct Yard); its map may still place deposits
-    public float PlanetCell = 1, PlanetRadius = 1, PlanetUnits = 1; // a planetoid's deposits: cell, radius and units times these ("planet")
+    public float PlanetCell = 1, PlanetRadius = 1; // a planetoid's deposits: cell and radius times these ("planet"; their bodies hold what their size holds)
     public float PlanetGround = 0.6f; // how much of a deposit's ground colour shows at its middle on a planetoid (0: none)
     public string Problem = "";
 
@@ -71,10 +72,9 @@ public sealed class ResourceTable
             {
                 t.PlanetCell = pe.TryGetProperty("cell", out var v) ? v.GetSingle() : 1;
                 t.PlanetRadius = pe.TryGetProperty("radius", out v) ? v.GetSingle() : 1;
-                t.PlanetUnits = pe.TryGetProperty("units", out v) ? v.GetSingle() : 1;
                 t.PlanetGround = pe.TryGetProperty("ground", out v) ? v.GetSingle() : t.PlanetGround;
-                if (t.PlanetCell is < 0.25f or > 20 || t.PlanetRadius is < 0.25f or > 8 || t.PlanetUnits is < 0.1f or > 30 || t.PlanetGround is < 0 or > 1)
-                    throw new FormatException("\"planet\": cell 0.25 to 20, radius 0.25 to 8, units 0.1 to 30, ground 0 to 1");
+                if (t.PlanetCell is < 0.25f or > 20 || t.PlanetRadius is < 0.25f or > 8 || t.PlanetGround is < 0 or > 1)
+                    throw new FormatException("\"planet\": cell 0.25 to 20, radius 0.25 to 8, ground 0 to 1 (an underground deposit's amount comes from its body)");
             }
             if (!root.TryGetProperty("kinds", out var kinds) || kinds.ValueKind != JsonValueKind.Array || kinds.GetArrayLength() is 0 or > MaxKinds)
                 throw new FormatException($"\"kinds\" lists 1 to {MaxKinds} resource kinds");
@@ -115,7 +115,6 @@ public sealed class ResourceTable
             Material = e.GetProperty("material").GetString() ?? "",
             Cell = e.GetProperty("cell").GetSingle(),
             Chance = e.GetProperty("chance").GetSingle(),
-            Units = e.GetProperty("units").GetInt32(),
         };
         k.Surface = e.GetProperty("layer").GetString() switch
         {
@@ -132,6 +131,14 @@ public sealed class ResourceTable
         if (e.TryGetProperty("minTier", out var tier))
             k.MinTier = tier.GetInt32();
         k.Deep = e.TryGetProperty("deep", out var deep) && deep.GetBoolean();
+        if (k.Surface)
+            k.Units = e.GetProperty("units").GetInt32();
+        else if (e.TryGetProperty("units", out _))
+            throw new FormatException($"resource kind \"{k.Name}\": an underground kind's amount comes from its \"body\" (ore by volume), not \"units\"");
+        else if (e.TryGetProperty("body", out var body))
+            k.Body = OreBody.Read(body, k.Name);
+        else
+            throw new FormatException($"resource kind \"{k.Name}\": an underground kind needs a \"body\" (family, cover, thickness, grade)");
         ReadOutcrop(e, k);
         if (k.Name.Length == 0 || RecyclingTable.Current.IdOf(k.Material) == 0)
             throw new FormatException($"resource kind \"{k.Name}\": \"{k.Material}\" isn't a bulk material");
@@ -167,6 +174,11 @@ public sealed partial class ResourceField
         public int Kind, Left;
         public byte Face; // (a planetoid's cube face; 0 on a flat map)
         public float X, Z, Rx, Rz, Cos, Sin, Phase;
+        // Its ore body (underground kinds; ResourceBodies.cs): drawn from Seed and its kind's "body" ranges.
+        public uint Seed;
+        public float Cover, Thick, Tan, Grade, Depth;
+        public byte Branches;
+        public int Total; // what the body holds when full (ore units)
     }
 
     private readonly Map _map;
@@ -179,7 +191,6 @@ public sealed partial class ResourceField
     private readonly int[][] _grid; // per kind: a cell's deposit index, or -1
     private readonly int[] _nx, _nz;
     private readonly float[] _cell, _rmax; // per kind: the cell and largest radius in use (a planetoid's are the table's times its "planet" scales)
-    private readonly float _unitsScale; // a deposit holds its kind's units times this (1 on a flat map)
     private readonly List<int> _placed = new(); // deposits the map placed (found by a plain scan: there are few)
     private readonly HashSet<uint> _blocked = new(); // lattice cells under the map's solid boxes
     private readonly ConcurrentDictionary<uint, byte> _felled = new(); // (read by collision queries, also a background vantage build)
@@ -225,7 +236,6 @@ public sealed partial class ResourceField
         _cell = new float[n];
         _rmax = new float[n];
         _planet = map.Planetoid;
-        _unitsScale = _planet != null ? table.PlanetUnits : 1;
         _faces = _planet != null ? 6 : 1;
         (_halfX, _halfZ) = _planet != null ? (FaceHalf(_planet), FaceHalf(_planet)) : (map.HalfX, map.HalfZ);
         var generate = (rules?.Generate ?? true) && Math.Min(_halfX, _halfZ) >= table.MinWorldHalf;
@@ -256,7 +266,9 @@ public sealed partial class ResourceField
                     continue;
                 _placed.Add(_deposits.Count);
                 var (cos, sin) = (MathF.Cos(p.Yaw * MathF.PI / 180f), MathF.Sin(p.Yaw * MathF.PI / 180f));
-                _deposits.Add(new Deposit { Kind = kind, Left = table.Kinds[kind].Units, X = p.X, Z = p.Z, Rx = p.Radius, Rz = p.Radius * p.Aspect, Cos = cos, Sin = sin });
+                var dep = new Deposit { Kind = kind, X = p.X, Z = p.Z, Rx = p.Radius, Rz = p.Radius * p.Aspect, Cos = cos, Sin = sin };
+                MakeBody(ref dep, table.Kinds[kind], Mix(Mix(_seed ^ 0x9AC3D000u, (uint)_placed.Count), (uint)kind));
+                _deposits.Add(dep);
             }
         foreach (var b in map.Solid)
             BlockLattice(b);
@@ -274,7 +286,10 @@ public sealed partial class ResourceField
         var aspect = kind.AspectMin + Unit(ref h) * (kind.AspectMax - kind.AspectMin);
         var yaw = Unit(ref h) * MathF.PI;
         _grid[k][(face * _nz[k] + cz) * _nx[k] + cx] = _deposits.Count;
-        _deposits.Add(new Deposit { Face = (byte)face, Kind = k, Left = Full(k), X = x, Z = z, Rx = r, Rz = r * aspect, Cos = MathF.Cos(yaw), Sin = MathF.Sin(yaw), Phase = Unit(ref h) * 6.28f });
+        var d = new Deposit { Face = (byte)face, Kind = k, X = x, Z = z, Rx = r, Rz = r * aspect, Cos = MathF.Cos(yaw), Sin = MathF.Sin(yaw), Phase = Unit(ref h) * 6.28f };
+        if (!kind.Surface)
+            MakeBody(ref d, kind, Mix(h, 0xB0D1E5u)); // (after the plan's draws: the plans stay where they were)
+        _deposits.Add(d);
     }
 
     private void BlockLattice(Box b)
@@ -289,8 +304,8 @@ public sealed partial class ResourceField
                 _blocked.Add(TreeKey(ix, iz));
     }
 
-    /// <summary>What a full deposit of a kind holds here (a planetoid's bigger deposits hold more).</summary>
-    private int Full(int kind) => (int)MathF.Min(_table.Kinds[kind].Units * _unitsScale, int.MaxValue / 2f);
+    /// <summary>What a deposit holds when full: its body's ore (underground), else nothing (a forest's trees are counted one by one).</summary>
+    private int Full(in Deposit d) => d.Total;
 
     /// <summary>The lattice cell holding a coordinate.</summary>
     public static int Lattice(float v) => (int)MathF.Floor(v / TreeSpacing);
@@ -544,7 +559,7 @@ public sealed partial class ResourceField
         for (var i = 0; i < _deposits.Count; i++)
         {
             var d = _deposits[i];
-            d.Left = Full(d.Kind);
+            d.Left = Full(d);
             _deposits[i] = d;
         }
         _cut.Clear();
@@ -670,6 +685,7 @@ public sealed class ResourceFieldState
     public (uint Key, long Due)[] Regrow = [];
     public (uint Key, int Done)[] Cut = [];
     public (uint Key, int Taken)[] Spots = []; // drill spots worked so far (ResourceField.SpotKey; after Cut in a save: older saves have none)
+    public bool ByVolume = true; // Worked counts ore units of bodies by volume (2026-12-01 on); an older save's counted the old fixed deposits
 }
 
 public sealed partial class ResourceField
@@ -680,7 +696,7 @@ public sealed partial class ResourceField
         var s = new ResourceFieldState { Seed = _seed, Deposits = _deposits.Count, Clock = _clock };
         var worked = new List<(int, int)>();
         for (var i = 0; i < _deposits.Count; i++)
-            if (_deposits[i].Left != Full(_deposits[i].Kind))
+            if (_deposits[i].Left != Full(_deposits[i]))
                 worked.Add((i, _deposits[i].Left));
         s.Worked = worked.ToArray();
         s.Felled = _felled.Keys.ToArray();
@@ -697,11 +713,13 @@ public sealed partial class ResourceField
     public string? Restore(ResourceFieldState s)
     {
         string? note = null;
-        if (s.Seed == _seed && s.Deposits == _deposits.Count)
+        if (!s.ByVolume && s.Worked.Length > 0)
+            note = "the save's deposits held fixed amounts: their ore is now in bodies by volume, and they start full";
+        else if (s.Seed == _seed && s.Deposits == _deposits.Count)
             foreach (var (index, left) in s.Worked)
             {
                 var d = _deposits[index];
-                d.Left = Math.Clamp(left, 0, Full(d.Kind));
+                d.Left = Math.Clamp(left, 0, Full(d));
                 _deposits[index] = d;
             }
         else if (s.Worked.Length > 0)
