@@ -141,7 +141,7 @@ public sealed partial class ZeroDayWorks2
                 // of each stands at its outer column, so the gap arm serves the Housing press and an outer one the Plate press.
                 // The Servo press has one too, in the gap between the kit presses (Sean, 2026-12-01: each side's Servo press stood idle all run
                 // with only its Actuator Die while the Board press beside it piled with Circuit Boards, Bearings and Coils; now either kit press
-                // takes either's work, and the planner shares it by queue: ConstructCrafting.PressCost).
+                // takes either's work, and the planner shares it by queue: ConstructCrafting.PressLoad).
                 var arms = s < 0
                     ? new[] { (58f, 47f), (47.5f, 46f), (BoardLane(s) - 5.5f, 25.5f), (ServoLane(s) - 5.5f, 25.5f) }
                     : new[] { (58f, 47f), (66f, 46.5f), (BoardLane(s) + 5, 25.5f), (ServoLane(s) + 5, 25.5f) };

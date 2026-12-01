@@ -706,8 +706,8 @@ public static partial class ConstructPress
         for (var k = 0; k < c.RouteCount; k++)
         {
             ref var r = ref c.Routes[k];
-            if (r.Type == RouteType.Chute && r.To == part && r.Source < c.PartCount && r.Source != part && c.DefOf(r.Source).Role == PartRole.Storage
-                && world.StoreOf(c, r.Source) is { } src && (src.Amount == 0 || src.Material == material))
+            if (r.Type == RouteType.Chute && r.To == part && r.Source < c.PartCount && r.Source != part && c.DefOf(r.Source) is var fd && (fd.IsBin || fd.IsTerminal)
+                && world.StoreOf(c, r.Source) is { } src && (src.Amount == 0 || src.Material == material)) // (the sources the chute feed takes bay 2's bulk from: Feed's IsBin or IsTerminal)
                 return true;
         }
         return false;

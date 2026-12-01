@@ -533,8 +533,8 @@ public static class ConstructLogisticsPlan
         for (var i = 0; i < net.MachineN; i++)
         {
             var mk = net.Machines[i];
-            if (mk == press || c.Parts[mk].Broken || what.IsPiece != c.DefOf(mk).IsExtruder && !c.DefOf(mk).IsPress && !c.DefOf(mk).IsAssembler)
-                continue;
+            if (mk == press || c.Parts[mk].Broken || (what.IsPressed ? !c.DefOf(mk).IsPress : what.IsPiece != c.DefOf(mk).IsExtruder && !c.DefOf(mk).IsPress && !c.DefOf(mk).IsAssembler))
+                continue; // (a pressed kit asks presses only: no Assembler's refusal text made for it)
             if (WorkOrders.Refusal(world, c, mk, what) != null)
                 continue;
             if (ConstructCrafting.RouteTo(c, mk, press) != -1 || Leads(c, mk, press))
@@ -574,11 +574,17 @@ public static class ConstructLogisticsPlan
                 continue;
             }
             var score = (c.Parts[mk].Orders is { Bill: false } q ? q.Count * 2 + (Making(q, e.Kind) ? 0 : 1) : 1) * 256;
-            // (a press by its work in pieces, a die swap's worth more and past every queue when nothing brings its second-bay part: a swap once
+            // (a press by its work in pieces, a die swap's worth more and past every maker when nothing brings its second-bay part: a swap once
             // counted 50 queued orders (Works II's Housing presses swapped to Board Dies to make each other's boards while the Board press beside
             // them had them, 2026-11-30), and each kit press's twin then stood idle all run while the die holder's door piled with blanks, 2026-12-01)
             if (c.DefOf(mk) is { IsPress: true, IsLathe: false } && Pressed.SpecOf(what) is { } ps)
-                score = (int)Math.Min(1 << 20, ConstructCrafting.PressCost(world, c, net, mk, ps) * 2 + (c.Parts[mk].Orders is { Bill: false } pq && Making(pq, e.Kind) ? 0 : 1)) * 256;
+            {
+                // (a piece weighs as an order did, so a press with over a hundred pieces queued ranks after one whose way rolls through another press: rare, and a big queue is worth avoiding; the kit walk only
+                // when this press could still win, so a step walks it for one or two presses, not every one)
+                score = (int)Math.Min(1 << 28, (ConstructCrafting.PressLoad(c, mk, ps) * 2 + (c.Parts[mk].Orders is { Bill: false } pq && Making(pq, e.Kind) ? 0 : 1)) * 256);
+                if (score < bestScore && ConstructCrafting.PressKitBlocked(world, c, net, mk, ps))
+                    score = 1 << 28;
+            }
             if (!self && ConstructCrafting.RouteTo(c, mk, e.Dest) == -1)
             {
                 // No plain conveyor way through joins and Routers: a Splitter's line, a bed it rolls through or an arm may still bring it
