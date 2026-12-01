@@ -119,7 +119,7 @@ public static partial class DesignScene
         var a = new double[3];
         a[al] = 1;
         var u = new double[3];
-        u[up] = 1;
+        u[n == up ? 2 : up] = 1; // (a ceiling window: its cut laid on the ceiling's across and along)
         return (o, a, u);
     }
 
@@ -164,20 +164,9 @@ public static partial class DesignScene
         if (PieceWindow(d, skin, inward, true) is not { Q: { } q, Room: { ToHull: false } room })
             return; // (a room lined out to the hull has its wall on the skin: no sleeve stands into it, Karl 2026-11-27)
         var inner = PieceGlass(h, p, kind, -(Math.Max(p.Depth / Math.Max(0.05, p.Size), 0.05) + 0.06)).C; // (where Glazing's well ends)
-        int up = d.Stacked ? 2 : 1, n = (int)q[6], al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
-        double sm = 0, um = 0;
-        foreach (var c in inner)
-            (sm, um) = (sm + c[al] / 4, um + c[up] / 4);
-        var dir = d.Stacked ? -1 : 1;
         var wall = new List<(double, double, double)>();
-        foreach (var c in inner)
-        {
-            var v = new double[3];
-            v[n] = q[n];
-            v[al] = q[al] + (c[al] < sm ? -1 : 1) * DoorHalf(q);
-            v[up] = q[up] + (c[up] < um == (dir > 0) ? 0 : dir * DoorTop(q));
+        foreach (var v in OpeningCorners(d, q, inner))
             wall.Add((v[0], v[1], v[2]));
-        }
         var col = DesignMesh.Hex(p.RevealClad ? DesignRecess.RevealColour(room) : PieceKinds.Gun); // (lined with a wall panel when asked: DesignRecess)
         for (var k = 0; k < 4; k++)
         {
@@ -436,21 +425,7 @@ public static partial class DesignScene
         }
         if (opens is { Q: { } q, Room.ToHull: false } pw)
         {
-            var corners = l.Inner;
-            int up = d.Stacked ? 2 : 1, n = (int)q[6], al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
-            double sm = 0, um = 0;
-            foreach (var c in corners)
-                (sm, um) = (sm + c[al] / 4, um + c[up] / 4);
-            var dir = d.Stacked ? -1 : 1;
-            var wall = new double[4][];
-            for (var c = 0; c < 4; c++)
-            {
-                var v = new double[3];
-                v[n] = q[n];
-                v[al] = q[al] + (corners[c][al] < sm ? -1 : 1) * DoorHalf(q);
-                v[up] = q[up] + (corners[c][up] < um == (dir > 0) ? 0 : dir * DoorTop(q));
-                wall[c] = v;
-            }
+            var wall = OpeningCorners(d, q, l.Inner);
             (double, double, double) OnWall(double u, double v)
             {
                 double a = (u - l.U0) / (l.U1 - l.U0), b = (v - l.V0) / (l.V1 - l.V0); // (corners: -x -z, +x -z, +x +z, -x +z)
@@ -516,12 +491,24 @@ public static partial class DesignScene
             }
             if (outer && ok && face < 0)
             {
-                // Its glass already within the room's outer box (a room out to the hull reaches the skin under it): the wall it faces.
+                // Its glass already within the room's outer box (a room out to the hull reaches the skin under it): the wall it faces, or
+                // its ceiling when it looks straight down into the room (a roof window).
                 face = Math.Abs(inward[0]) >= Math.Abs(inward[up == 1 ? 2 : 1]) ? 0 : up == 1 ? 2 : 1;
+                if (Math.Abs(inward[up]) > Math.Abs(inward[face]))
+                    face = up;
                 t0 = 0;
             }
-            if (!ok || face < 0 || face == up || t0 >= best)
+            if (!ok || face < 0 || t0 >= best)
                 continue;
+            if (face == up)
+            {
+                // A window over the room, looking down into it (Karl's Grafter, 2026-12-01: its roof windows cut nothing, so the ceiling's
+                // lining and panels ran on under the glass): an opening in its ceiling. Not on stacked decks (their up is along the ship).
+                if (d.Stacked || inward[up] >= 0 || CeilingWindow(d, r, corners, mid, outer) is not { } cq)
+                    continue;
+                (best, hit, room) = (t0, cq, r);
+                continue;
+            }
             best = t0;
             b = d.Box(r); // (the opening is cut at its box's wall, reaching out to the glass: DoorsOf takes a room's openings by its box)
             var al = face == 0 ? (d.Stacked ? 1 : 2) : 0; // (along the wall)
@@ -544,11 +531,88 @@ public static partial class DesignScene
             foot[face] = plane;
             foot[al] = (s0 + s1) / 2;
             foot[up] = d.Stacked ? u1 : u0; // (a stacked plan's floor is its box's top)
-            // Its reach: out to the skin (a room lined out to the hull has its lining there, past its box).
-            (hit, room) = (WindowAt(foot, (s1 - s0) / 2, u1 - u0, face, Math.Max(0.6, gap + 0.3)), r);
+            // Its reach: out to the skin (a room lined out to the hull has its lining there, past its box), and in a room lined out to the
+            // hull past the glass's farthest corner from the wall: a raked nose window runs a metre or more back from the room's end wall
+            // under its sloping lining, and the lining over its upper part was left whole (Karl's Grafter bridge, 2026-12-01).
+            var reach = Math.Max(0.6, gap + 0.3);
+            if (r.ToHull)
+                foreach (var c in corners)
+                    reach = Math.Max(reach, Math.Abs(c[face] - plane) + 0.1);
+            (hit, room) = (WindowAt(foot, (s1 - s0) / 2, u1 - u0, face, reach), r);
         }
         return (hit, hit is null ? 0 : best, room);
     }
+
+    /// <summary>
+    /// A window over room r looking down into it: its opening in the ceiling, the glass's corners over the
+    /// room's plan, out to the skin's line in a room lined out to the hull. Laid as a window's opening (<see cref="WindowAt"/>) whose normal is
+    /// up, its foot on the ceiling under the glass's middle, q[3] its half across and q[9] its half along, its top and reach up to the glass.
+    /// Null: it lies over none of the room's ceiling, or too high over it.
+    /// </summary>
+    private static double[]? CeilingWindow(ShipDesign d, Room r, List<double[]> corners, double[] mid, bool outer)
+    {
+        const int up = 1, al = 2;
+        var b = outer ? Outer(d, r) : d.Box(r);
+        double a0 = double.MaxValue, a1 = double.MinValue, l0 = double.MaxValue, l1 = double.MinValue, top = double.MinValue;
+        foreach (var c in corners)
+        {
+            (a0, a1) = (Math.Min(a0, c[0]), Math.Max(a1, c[0]));
+            (l0, l1) = (Math.Min(l0, c[al]), Math.Max(l1, c[al]));
+            top = Math.Max(top, c[up]);
+        }
+        // (cut to the glass itself: a margin round it showed the skin's inner face between the lining's edge and the glass, looking up)
+        (a0, a1) = (Math.Max(a0, b[0]), Math.Min(a1, b[1]));
+        (l0, l1) = (Math.Max(l0, b[4]), Math.Min(l1, b[5]));
+        var ceiling = b[3];
+        if (a1 - a0 < 0.1 || l1 - l0 < 0.1 || mid[up] < ceiling - 0.5 || top - ceiling > WindowMaxGap + 0.5)
+            return null;
+        var foot = new double[3];
+        foot[0] = (a0 + a1) / 2;
+        foot[up] = ceiling;
+        foot[al] = (l0 + l1) / 2;
+        var reach = Math.Max(0.3, top - ceiling + 0.1);
+        return [.. WindowAt(foot, (a1 - a0) / 2, reach, up, reach), 0, (l1 - l0) / 2];
+    }
+
+    /// <summary>
+    /// The corners of window opening q on its wall (or ceiling), one for each of the glass's four <paramref name="corners"/>, on the same side
+    /// of the opening's middle as that corner is of theirs: where a sleeve from the glass meets the wall.
+    /// </summary>
+    public static double[][] OpeningCorners(ShipDesign d, double[] q, List<double[]> corners)
+    {
+        int up = d.Stacked ? 2 : 1, n = (int)q[6], al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
+        var ceiling = n == up;
+        if (ceiling)
+            al = d.Stacked ? 1 : 2;
+        double sx = 0, sm = 0, um = 0;
+        foreach (var c in corners)
+            (sx, sm, um) = (sx + c[0] / corners.Count, sm + c[al] / corners.Count, um + c[up] / corners.Count);
+        var dir = d.Stacked ? -1 : 1;
+        var o = new double[corners.Count][];
+        for (var k = 0; k < corners.Count; k++)
+        {
+            var (c, v) = (corners[k], new double[3]);
+            v[n] = q[n];
+            if (ceiling)
+            {
+                v[0] = q[0] + (c[0] < sx ? -1 : 1) * DoorHalf(q);
+                v[al] = q[al] + (c[al] < sm ? -1 : 1) * CeilingHalfAlong(q);
+            }
+            else
+            {
+                v[al] = q[al] + (c[al] < sm ? -1 : 1) * DoorHalf(q);
+                v[up] = q[up] + (c[up] < um == (dir > 0) ? 0 : dir * DoorTop(q));
+            }
+            o[k] = v;
+        }
+        return o;
+    }
+
+    /// <summary>Is q a window's opening in its room's ceiling (<see cref="CeilingWindow"/>)?</summary>
+    public static bool IsCeilingWindow(ShipDesign d, double[] q) => IsWindow(q) && (int)q[6] == (d.Stacked ? 2 : 1);
+
+    /// <summary>A ceiling window's half along the room (q[9]).</summary>
+    public static double CeilingHalfAlong(double[] q) => q.Length > 9 ? q[9] : DoorHalf(q);
 
     /// <summary>
     /// How deep a cargo hatch's well runs in, in its frame's units (Karl, 2026-11-27: its 1.4 m well stood out into the hold as a box): on in

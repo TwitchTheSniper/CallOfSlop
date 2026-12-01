@@ -124,6 +124,33 @@ public static partial class DesignScene
                 open.Add((q[ax] - half, q[ax] + half, q[al] - half, q[al] + half, atFloor ? -0.3 : uq - 0.9, atFloor ? FloorTop(r) + 0.15 : uq + 0.3, true));
                 continue;
             }
+            if (IsCeilingWindow(d, q))
+            {
+                // A window over the room (DesignWindows.CeilingWindow): what hangs under the ceiling below its glass.
+                var along = CeilingHalfAlong(q);
+                open.Add((q[ax] - half, q[ax] + half, q[al] - along, q[al] + along, uq - 0.9, uq + q[7] + 0.3, true));
+                continue;
+            }
+            if (hull && IsWindow(q))
+            {
+                // A window under a ceiling that bends down onto the skin (a raked nose window: Karl's Grafter, 2026-12-01, the ceiling's
+                // panels ran across its upper half): the ceiling is open over the stretch, out from its wall, where the skin is under the
+                // glass's head, as the shell's ceiling is (DesignClad.RoomShell).
+                int wn = (int)q[6], wa = wn == ax ? al : ax;
+                double n0 = double.MaxValue, n1 = double.MinValue;
+                for (var t = -q[7]; t <= q[7] + 1e-6; t += 0.05)
+                {
+                    var head = new double[3];
+                    head[wa] = q[wa];
+                    head[wn] = q[wn] + t;
+                    head[up] = q[up] + sg * (DoorTop(q) - (IsGlassWay(q) ? 0.02 : 0.07)); // (a hull window's opening stands 5 cm over its glass)
+                    if (!InHull(head))
+                        (n0, n1) = (Math.Min(n0, head[wn]), Math.Max(n1, head[wn]));
+                }
+                var gh = IsGlassWay(q) ? half : half - 0.04; // (to the glass's sides, not the opening's margin round it)
+                if (n1 > n0)
+                    open.Add(wn == ax ? (n0, n1, q[al] - gh, q[al] + gh, uq + DoorTop(q), hgt + 1, true) : (q[ax] - gh, q[ax] + gh, n0, n1, uq + DoorTop(q), hgt + 1, true));
+            }
             var reach = hull ? 1.5 : 0.6;
             double u0 = Math.Max(FloorTop(r) + 0.04, uq + DoorSill(q)), u1 = uq + DoorTop(q); // (a cargo hatch high in a side: from its sill)
             double dA0 = Math.Abs(q[ax] - lo[ax]), dA1 = Math.Abs(q[ax] - hi[ax]), dL0 = Math.Abs(q[al] - lo[al]), dL1 = Math.Abs(q[al] - hi[al]);
