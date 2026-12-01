@@ -5,8 +5,8 @@ namespace CallOfSlop;
 
 /// <summary>
 /// The Planner Console's panel (the subassembly flow design's sheet 1b, Sean 2026-11-30: "a major point of player interaction"): the use key
-/// at the desk opens it (Program.SandboxPlanner.cs). The build's line on top, then the tabs Lines, Build tree, Gaps, Jobs, Network and
-/// Slice, in the game's Slate and Amber theme (UiTheme.cs). The first five read the same rows as the console's big screen
+/// at the desk opens it (Program.SandboxPlanner.cs). The build's line on top, then the tabs Lines, Map (UiPlannerMap.cs), Build tree, Gaps, Jobs,
+/// Network and Slice, in the game's Slate and Amber theme (UiTheme.cs). The first five read the same rows as the console's big screen
 /// (<see cref="PlannerConsoleRows"/>); Slice lists the player's designs, and picking one opens the Ship Designer as this works' slicer
 /// (<see cref="OpenShipDesignerSlicing"/>), where Send sends the pieces to the works. The settings (Run ahead, Die grouping) are the
 /// console's own, set with the configure tool; they are shown here.
@@ -26,12 +26,15 @@ public sealed partial class Ui
     private List<(string Name, string? File, string Search, string Kind)>? _plBlueprints;
     private ImInputString? _plFilter;
 
-    /// <summary>The window tool's pick of tab (0 Lines ... 5 Slice, 6 Blueprints; -1: the player's).</summary>
+    /// <summary>The window tool's pick of tab (0 Lines ... 5 Slice, 6 Blueprints, 7 Map; -1: the player's).</summary>
     public int PlannerTab = -1;
 
     private List<ShipDesignStore.Listed>? _plDesigns;
 
-    private static readonly string[] PlannerTabNames = ["Lines###plt0", "Build tree###plt1", "Gaps###plt2", "Jobs###plt3", "Network###plt4", "Slice###plt5", "Blueprints###plt6"];
+    private static readonly string[] PlannerTabNames = ["Lines###plt0", "Build tree###plt1", "Gaps###plt2", "Jobs###plt3", "Network###plt4", "Slice###plt5", "Blueprints###plt6", "Map###plt7"];
+
+    // (the order the tabs are drawn in: Map beside Lines; indices stay as the window tool numbers them)
+    private static readonly int[] PlannerTabOrder = [0, 7, 1, 2, 3, 4, 5, 6];
 
     // (the Gaps tab's label with its count, made again only when the count changes: no string a frame)
     private static int _plGapLabelN = -1;
@@ -45,6 +48,7 @@ public sealed partial class Ui
         PlannerSliceAsk = null;
         PlannerBuildAsk = null;
         PlannerDetailReset();
+        PlannerMapReset();
     }
 
     public void ClosePlanner()
@@ -53,6 +57,7 @@ public sealed partial class Ui
         _plDesigns = null;
         _plBlueprints = null;
         PlannerDetailReset();
+        PlannerMapReset();
     }
 
     /// <summary>The panel (between NewFrame and Render). True while it stays open.</summary>
@@ -83,7 +88,7 @@ public sealed partial class Ui
             ImGui.Separator();
             if (ImGui.BeginTabBar("##pltabs"u8))
             {
-                for (var t = 0; t < PlannerTabNames.Length; t++)
+                foreach (var t in PlannerTabOrder)
                 {
                     if (t == 2 && v.GapN != _plGapLabelN)
                     {
@@ -96,6 +101,8 @@ public sealed partial class Ui
                     switch (t)
                     {
                         case 0:
+                            if (_plDetailOpen && _plDetailFromMap)
+                                PlannerDetailReset(); // (opened on the map: the Lines tab starts at its list)
                             if (_plDetailOpen && !PlannerDetail(world, c, v, now))
                                 PlannerDetailReset();
                             if (!_plDetailOpen)
@@ -115,6 +122,9 @@ public sealed partial class Ui
                             break;
                         case 5:
                             PlannerSlice();
+                            break;
+                        case 7:
+                            PlannerMapTab(world, c, v, now);
                             break;
                         default:
                             PlannerBlueprints();
