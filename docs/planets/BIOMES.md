@@ -43,6 +43,11 @@ ground colour blends and the plants mix. Where none holds the world's own surfac
   that wide with bare ground between), `slope` (the steepest ground it grows on), `height` ([low, high] metres: it thins
   out over `heightSoft` outside them), `stand` (0 to 1, below) and `skew` (1: sizes even over the range; 2.5: small
   ones common, big ones rare, as the boulders are).
+- `cliffFoot` (0 to 30): up to 1 + cliffFoot times as thick at the foot of steep ground (talus under cliffs, gorge walls
+  and towers). `PlanetFlora.CliffFoot` asks four heights 16 m off and takes the steepest climb: from about 31 degrees,
+  full at 52. Only asked at a point that could take the plant there, so list such plants last in their layer.
+- `shore` (metres): grows only within the reach of a wet sea and at most this far above its water (mangroves, palm
+  belts). `shallows` (metres): it may also stand on a sea's water up to this deep (mangroves); water counts as flat.
 - **Stands** (Sean, 2026-11-23: "groups of one type of tree together"): each kind of plant has its own stand field over
   the land, `standScale` m across (default 260; Caledon 240). Where a kind's field is the highest of the kinds with a
   `stand` that could grow there, it is up to 1 + `stand` times as thick; where another kind leads, down to 1 - `stand`.
@@ -51,15 +56,15 @@ ground colour blends and the plants mix. Where none holds the world's own surfac
   the land (Sean, 2026-11-22), from open glades and clearings to thickets about twice as thick, so cover isn't even. Caledon
   uses 0.9 and 80 m. A plant's own `patch` clumps it on top of that.
 - `clearFlats` (on by default) keeps the world's `flatten` places bare: the landing ground and the kept sites.
-- At most 12 biomes, 12 plants each; a plant's density is capped by its layer (below). Bad values are refused with the reason.
+- At most 12 biomes, 16 plants each; a plant's density is capped by its layer (below). Bad values are refused with the reason.
 
 ## The plants
 
 | Layer | Plants | A sample point every | Drawn within (Low / Medium / High) |
 | --- | --- | --- | --- |
-| Ground cover | grass, heather, scree | 0.9 m | grass 22 / 38 / 60 m, heather and scree 45 / 70 / 110 m |
+| Ground cover | grass, heather, scree, flowers | 0.9 m | grass 22 / 38 / 60 m, heather and scree 45 / 70 / 110 m |
 | Brush | shrub (fern), bracken, reed, bush, giantfern | 1.8 m | 45 to 150 m |
-| Trees and rocks | tree (oak-like), birch, pine, spruce, scotspine, palm, emergent, acacia, understory, boulder | 4.5 m | trees 280 / 400 / 600 m (far trees beyond), boulders 0.6 of that |
+| Trees and rocks | tree (oak-like), birch, pine, spruce, scotspine, palm, emergent, acacia, understory, treefern, mangrove, snag, bamboo, boulder, termitemound | 4.5 m | trees 280 / 400 / 600 m (far trees beyond), bamboo 0.8 of that, boulders and termite mounds 0.6 |
 | Monoliths | pillar, arch, needle, tor | 40 m | 1500 / 2200 / 3000 m, and at Off as at Low |
 
 Each layer has a lattice of sample points on the six faces' grids, each jittered by its own hash. A point takes a plant from
@@ -114,6 +119,15 @@ limbs and stems flare into four root fins. Each leaf cluster carries a tint (a n
 New kinds: **emergent** (a jungle giant, 30-48 m: stem to 0.72, six tiered umbrella pads), **acacia** (flat-topped
 umbrella on leaning limbs, stem to 0.6), **understory** (a 5-10 m pagoda tree with three tiers of pads, stem to 0.44: the
 mid-height layer under the canopy), **giantfern** (brush layer, a fan of eight creased fronds about 2 m across at scale 1).
+
+**More kinds** (Tangle terrain variety, 2026-12-01). Trees (solid trunks): **treefern** (4-8 m, a slim stem to 0.88
+under a wide crown of long creased fronds and a skirt of dead brown ones), **mangrove** (5-10 m, a low broad crown over a
+cage of stilt roots, stem to 0.52; with `shore` and `shallows` it lines the seas and stands in the shallows), **snag** (a
+dead tree, 6-14 m: bare grey stem broken off at the top and bare limbs in the plant's own colour; no far lump). Not solid:
+**bamboo** (a grove clump 7-13 m tall, its scale its height: jointed culms arching out with drooping leaf sprays; culms
+lighter than the leaves), **termitemound** (a knobbly earth spire 1.5-4 m tall with turrets), **flowers** (ground cover:
+a carpet of leaves and star heads; give it a warm colour, as a flowering crown, so the leaves turn green and the heads
+keep it). Tangle also has talus boulders (`cliffFoot`) and mossy tor and pillar erratics on gentle ground.
 
 ## Monoliths
 

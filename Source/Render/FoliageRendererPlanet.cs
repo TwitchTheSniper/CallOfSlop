@@ -119,8 +119,10 @@ public sealed unsafe partial class FoliageRenderer
             return FarReach[i];
         if (Foliage.IsTree(t) || t == FoliageType.Stem)
             return TreeReach[i];
-        if (t == FoliageType.Boulder)
+        if (t is FoliageType.Boulder or FoliageType.TermiteMound)
             return TreeReach[i] * 0.6f;
+        if (t == FoliageType.Bamboo)
+            return TreeReach[i] * 0.8f; // (a grove stands as tall as the trees round it)
         if (t is FoliageType.Log or FoliageType.MossyStones)
             return TreeReach[i] * 0.22f; // (ground dressing: 60-130 m, Neon's Tangle review)
         return Foliage.FadeDistance(t, q);
@@ -318,7 +320,7 @@ public sealed unsafe partial class FoliageRenderer
     public int PlanetShadowVersion => _flUploads * 31 + _cellList.Count * 7 + (int)_flQuality;
 
     /// <summary>What casts into the world shadow map: trees, their stems, boulders and the standing rocks (not grass, brush or the far lumps).</summary>
-    private static bool CastsWorldShadow(FoliageType t) => Foliage.IsTree(t) || Foliage.IsMonolith(t) || t is FoliageType.Stem or FoliageType.Boulder;
+    private static bool CastsWorldShadow(FoliageType t) => Foliage.IsTree(t) || Foliage.IsMonolith(t) || t is FoliageType.Stem or FoliageType.Boulder or FoliageType.Bamboo or FoliageType.TermiteMound;
 
     /// <summary>
     /// The planet's casting plants in <paramref name="column"/> into the bound depth target with <paramref name="viewProj"/>, the meshes and
@@ -502,8 +504,8 @@ public sealed unsafe partial class FoliageRenderer
             for (var b = (fb0 + FarStride - 1) / FarStride * FarStride; b < fb1; b += FarStride)
             for (var a = (fa0 + FarStride - 1) / FarStride * FarStride; a < fa1; a += FarStride)
             {
-                if (!flora.At(2, face, a, b, out var p) || !Foliage.IsTree(p.Type))
-                    continue;
+                if (!flora.At(2, face, a, b, out var p) || !Foliage.IsTree(p.Type) || p.Type == FoliageType.Snag)
+                    continue; // (a dead tree has no leaf mass to stand for)
                 p.Type = FarOf(p.Type);
                 p.Color *= 0.92f; // (a mass of canopies is a little darker than one lit tree)
                 (lists[(int)p.Type] ??= new()).Add(p);
