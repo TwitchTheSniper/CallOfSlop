@@ -121,6 +121,8 @@ public sealed unsafe partial class FoliageRenderer
             return TreeReach[i];
         if (t == FoliageType.Boulder)
             return TreeReach[i] * 0.6f;
+        if (t is FoliageType.Log or FoliageType.MossyStones)
+            return TreeReach[i] * 0.22f; // (ground dressing: 60-130 m, Neon's Tangle review)
         return Foliage.FadeDistance(t, q);
     }
 

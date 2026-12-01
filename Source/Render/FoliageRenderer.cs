@@ -351,6 +351,7 @@ public sealed unsafe partial class FoliageRenderer
         FoliageType.Bracken => (0.08f, 0.5f),
         FoliageType.Heather => (0.03f, 0.45f),
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => (0f, 0.1f),
+        FoliageType.Log or FoliageType.MossyStones => (0f, 0.15f),
         _ => (0.008f, 0.25f),
     };
 

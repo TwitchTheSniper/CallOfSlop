@@ -96,12 +96,15 @@ public static class TangleWorld
         var list = new JsonArray
         {
             Biome("coastal swamp", 0.72, 3.0, -600, 60, 14, "#243d1e", "#3e3220", "#464b42",
+                Plant("log", 0.0008, 5, 9, "#40402a", ("slope", 15.0)), // (fallen palms, mossy)
                 Plant("palm", 0.014, 9, 15, "#2d5e1e", ("bark", "#4e3c28"), ("patch", 0.5), ("patchScale", 40.0), ("stand", 0.6)),
                 Plant("reed", 0.16, 1.2, 1.9, "#4d5b24", ("patch", 0.6), ("patchScale", 14.0), ("slope", 8.0)),
                 Plant("bracken", 0.10, 0.9, 1.5, "#2a4d20", ("patch", 0.4), ("patchScale", 25.0)),
                 Plant("bush", 0.04, 1.0, 1.6, "#1f3a19", ("patch", 0.4)),
                 Plant("grass", 0.30, 0.7, 1.2, "#30421e", ("jitter", 0.2))),
             Biome("lowland jungle", 0.38, 3.0, -600, 180, 42, "#223c16", "#3e3220", "#7a7c70", // (rock: weathered limestone, so the karst towers' walls read pale)
+                Plant("log", 0.0012, 6, 12, "#3c3b26", ("slope", 22.0), ("jitter", 0.15)), // (fallen trunks, moss on bark)
+                Plant("mossystones", 0.0014, 0.8, 1.8, "#4a5a34", ("slope", 35.0), ("patch", 0.5), ("patchScale", 60.0), ("jitter", 0.15)),
                 Plant("tree", 0.0014, 36, 52, "#3b6e22", ("bark", "#3c3022"), ("patch", 0.6), ("patchScale", 120.0), ("stand", 0.5)), // (emergents)
                 Plant("tree", 0.013, 16, 24, "#244d18", ("bark", "#3a2e20"), ("patch", 0.3), ("patchScale", 70.0), ("stand", 0.7), ("jitter", 0.12)),
                 Plant("tree", 0.00035, 30, 42, "#d49a2a", ("bark", "#4a3a2a"), ("patch", 0.75), ("patchScale", 300.0), ("jitter", 0.15)), // (gold flowering emergents)
@@ -111,6 +114,8 @@ public static class TangleWorld
                 Plant("bush", 0.05, 1.0, 1.7, "#1b3512", ("patch", 0.3)),
                 Plant("grass", 0.18, 0.5, 0.9, "#293e19", ("patch", 0.4))),
             Biome("highland jungle", 0.25, 3.0, 130, 400, 48, "#28441c", "#3e3220", "#74766a",
+                Plant("log", 0.001, 5, 10, "#3e3c28", ("slope", 22.0), ("jitter", 0.15)),
+                Plant("mossystones", 0.0018, 0.8, 2.0, "#4e5c3a", ("slope", 40.0), ("patch", 0.5), ("patchScale", 60.0)),
                 Plant("scotspine", 0.0018, 26, 42, "#2f5a20", ("bark", "#6b5946"), ("patch", 0.5), ("patchScale", 150.0), ("stand", 0.5)), // (umbrella crowns)
                 Plant("tree", 0.012, 14, 22, "#1f4216", ("bark", "#3d3024"), ("patch", 0.3), ("patchScale", 60.0), ("stand", 0.6), ("jitter", 0.12)),
                 Plant("tree", 0.0003, 24, 34, "#a8443a", ("bark", "#4a3a2a"), ("patch", 0.7), ("patchScale", 300.0), ("jitter", 0.15)), // (red flowering crowns, rarer)
@@ -119,17 +124,21 @@ public static class TangleWorld
                 Plant("bracken", 0.10, 0.9, 1.5, "#28471c", ("patch", 0.4), ("patchScale", 15.0)),
                 Plant("boulder", 0.0015, 0.4, 1.8, "#4c5240", ("slope", 45.0), ("skew", 2.2))),
             Biome("karst towers", 0.42, 0.68, 120, 900, 90, "#2c4822", "#4e3b26", "#8e9186",
+                Plant("mossystones", 0.0022, 1.0, 2.2, "#6e7464", ("slope", 45.0), ("patch", 0.4), ("patchScale", 50.0)), // (limestone blocks, pale)
                 Plant("palm", 0.008, 7, 12, "#2a501a", ("bark", "#4e4230"), ("slope", 32.0)),
                 Plant("tree", 0.008, 10, 16, "#1f3c16", ("bark", "#3d3024"), ("slope", 35.0), ("stand", 0.5)),
                 Plant("bracken", 0.08, 0.8, 1.4, "#294a20", ("slope", 40.0), ("patch", 0.4)),
                 Plant("boulder", 0.003, 0.5, 2.4, "#7e8176", ("slope", 50.0), ("skew", 2.4))),
             Biome("cloud forest", -1.0, 3.0, 280, 20000, 65, "#2d4628", "#3a4028", "#464b42",
+                Plant("log", 0.0012, 4, 8, "#3e4430", ("slope", 25.0)),
+                Plant("mossystones", 0.002, 0.8, 1.8, "#4a5e3e", ("slope", 45.0), ("patch", 0.4)),
                 Plant("tree", 0.014, 7, 13, "#2a4824", ("bark", "#3a3a2e"), ("patch", 0.3), ("patchScale", 40.0), ("stand", 0.6), ("slope", 48.0)),
                 Plant("spruce", 0.004, 9, 15, "#1b381e", ("bark", "#3e3226"), ("stand", 0.5), ("slope", 48.0)),
                 Plant("shrub", 0.16, 0.8, 1.3, "#325026", ("patch", 0.3)),
                 Plant("heather", 0.14, 0.5, 0.9, "#5a354a", ("patch", 0.4)),
                 Plant("boulder", 0.002, 0.4, 2.0, "#4b4d45", ("slope", 60.0), ("skew", 2.4))),
             Biome("savanna", -1.0, 0.30, -600, 700, 26, "#7e8c34", "#6a4b2b", "#585a50",
+                Plant("mossystones", 0.0008, 0.8, 1.6, "#6a6a56", ("slope", 30.0), ("patch", 0.6), ("patchScale", 120.0)), // (dry, lichen-grey)
                 Plant("grass", 0.85, 0.8, 1.5, "#8fa038", ("jitter", 0.22), ("patch", 0.3)),
                 Plant("grass", 0.22, 0.6, 1.1, "#b59e42", ("jitter", 0.2), ("patch", 0.6), ("patchScale", 15.0)),
                 Plant("scotspine", 0.0014, 12, 22, "#2f561e", ("bark", "#715c44"), ("patch", 0.5), ("patchScale", 120.0)), // (acacias)
