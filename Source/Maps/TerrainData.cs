@@ -406,20 +406,30 @@ public sealed class TerrainData
     /// <summary>
     /// <see cref="VertexColor"/> from its inputs: the surface rules, the ground's normal, height and painted material at
     /// (x, z). Shared with the streamed terrain's drawing pages (StreamedTerrainRenderer), which work them out themselves.
+    /// A planetoid also gives how wet the ground is and how much scree lies on it, 0 to 1 each (Planetoid.GroundMarks):
+    /// wet ground darkens with patches of mud, scree tints gentle ground at a cliff's foot.
     /// </summary>
-    public static (Vector3 Color, float Rock) ColourOf(TerrainSurface s, Vector3 n, float h, byte painted, float x, float z)
+    /// <para>
+    /// <paramref name="strata"/>: NaN works the rock's strata out here with a warp from (x, z); a planetoid passes the warp
+    /// from its point's position (<see cref="StrataWarp"/>, as its ground shader does), or +infinity to leave them out
+    /// because the shader draws them per pixel (PlanetRenderer).
+    /// </para>
+    public static (Vector3 Color, float Rock) ColourOf(TerrainSurface s, Vector3 n, float h, byte painted, float x, float z, float wet = 0, float scree = 0, float strata = float.NaN)
     {
         var slope = MathF.Acos(Math.Clamp(n.Y, -1f, 1f)) * (180f / MathF.PI);
         var rock = Smooth((slope - ((float)s.RockSlope - 4f)) / 8f);
+        var rockCol = s.Strata != null && (rock > 0 || scree > 0) && !float.IsPositiveInfinity(strata)
+            ? StrataRock(s, h, float.IsNaN(strata) ? (float)(s.StrataTilt * TerrainGen.ValueNoise(x / 900.0, z / 900.0, 6151) + s.StrataWobble * TerrainGen.ValueNoise(x / 31.0, z / 31.0, 6152)) : strata)
+            : s.Rock;
         Vector3 color;
         if (!PaintedAuto(s, slope, h, painted))
-            color = Vector3.Lerp(s.ColorOf((TerrainMaterial)painted), s.Rock, rock * 0.6f);
+            color = Vector3.Lerp(s.ColorOf((TerrainMaterial)painted), rockCol, rock * 0.6f);
         else
         {
             var dirt = Smooth((slope - ((float)s.DirtSlope - 4f)) / 8f) * (1 - rock);
             var sand = s.SandBelow is { } sb ? Smooth(((float)sb + 0.75f - h) / 1.5f) * (1 - rock - dirt) : 0f;
             var grass = MathF.Max(0, 1 - rock - dirt - sand);
-            color = s.Grass * grass + s.Dirt * dirt + s.Rock * rock + s.Sand * sand;
+            color = s.Grass * grass + s.Dirt * dirt + rockCol * rock + s.Sand * sand;
             if (s.IcePatches > 0 && grass > 0)
             {
                 // Bare ice where the wind scours the snow off: low patches with ragged edges, on gentle ground only.
@@ -427,6 +437,21 @@ public sealed class TerrainData
                 var ice = Smooth(((float)nz - (0.5f - (float)s.IcePatches) * 1.1f) / 0.07f) * grass;
                 color = Vector3.Lerp(color, s.Ice, ice);
             }
+        }
+        if (scree > 0 && rock < 1)
+        {
+            // Broken rock fallen from the wall above: speckled, thinning out from the foot, on the ground that isn't wall.
+            var speck = 0.6f + 0.4f * (float)TerrainGen.ValueNoise(x / 5.0, z / 5.0, 6171);
+            var col = s.Scree ?? Vector3.Lerp(rockCol, s.Dirt, 0.25f) * 1.08f;
+            color = Vector3.Lerp(color, col, Math.Clamp(scree * speck, 0f, 1f) * 0.85f * (1 - rock));
+        }
+        if (wet > 0)
+        {
+            // Mud in patches on gentle wet ground, then everything wet darkens (rock walls less: they shed the water).
+            var patch = (float)(TerrainGen.ValueNoise(x / 23.0, z / 23.0, 6181) * 0.7 + TerrainGen.ValueNoise(x / 7.0, z / 7.0, 6182) * 0.3);
+            var mud = Smooth((wet - 0.35f) / 0.5f) * Smooth((patch + 0.15f) / 0.3f) * (1 - rock) * 0.85f;
+            color = Vector3.Lerp(color, s.Mud, mud);
+            color *= 1 - (float)s.WetDark * wet * (1 - rock * 0.6f);
         }
         var vary = 1f + (float)(s.Variation * TerrainGen.ValueNoise(x / 9.0, z / 9.0, 4242));
         if (s.SnowAbove is { } line)
@@ -437,6 +462,59 @@ public sealed class TerrainData
             color = Vector3.Lerp(color, s.Snow, snow);
         }
         return (color * vary, rock);
+    }
+
+    /// <summary>
+    /// The rock's colour in its strata (<see cref="TerrainSurface.Strata"/>): bands by height, each band's shade picked by
+    /// a hash of its number (so neighbouring bands differ and the sequence never repeats short), its brightness a little
+    /// its own, its top edge soft over a fifth of the band, scaled so the bands keep the plain rock's brightness on the
+    /// whole (a pale limestone biome stays pale, a mossy one dark). <paramref name="warp"/> lifts or drops the band
+    /// surfaces (metres). The planetoid ground shader (PlanetRenderer, StrataRock) works the same out per pixel: keep them
+    /// alike.
+    /// </summary>
+    public static Vector3 StrataRock(TerrainSurface s, float h, float warp)
+    {
+        var shades = s.Strata!;
+        var u = (h + warp) / s.StrataBand;
+        u += 0.4 * Math.Sin(u * 0.9 + 1.3 * Math.Sin(u * 0.37)); // (bands thick and thin: still rising with the height)
+        var fi = Math.Floor(u);
+        var i = (int)fi;
+        var f = (float)(u - fi);
+        var c = Vector3.Lerp(StrataBand(shades, i), StrataBand(shades, i + 1), Smooth((f - 0.8f) / 0.2f));
+        c *= Lum(s.Rock) / MathF.Max(Lum(StrataMean(shades)), 0.02f);
+        return Vector3.Lerp(s.Rock, c, (float)s.StrataMix);
+    }
+
+    /// <summary>One band's shade (the shader's StrataBand does the same).</summary>
+    public static Vector3 StrataBand(Vector3[] shades, int i)
+    {
+        var hsh = unchecked((uint)i * 2654435761u) ^ 0x5bd1e995u;
+        hsh ^= hsh >> 15;
+        hsh *= 0x2c1b3c6du;
+        hsh ^= hsh >> 12;
+        return shades[(int)(hsh % (uint)shades.Length)] * (0.92f + 0.16f * ((hsh >> 8) & 0xFF) / 255f);
+    }
+
+    /// <summary>The shades' mean (each band's brightness jitter averages 1).</summary>
+    public static Vector3 StrataMean(Vector3[] shades)
+    {
+        var m = Vector3.Zero;
+        foreach (var c in shades)
+            m += c;
+        return m / shades.Length;
+    }
+
+    private static float Lum(Vector3 c) => 0.299f * c.X + 0.587f * c.Y + 0.114f * c.Z;
+
+    /// <summary>
+    /// A planetoid's strata warp at a point <paramref name="rel"/> metres from its centre: a broad dip over a kilometre or
+    /// two and a wobble along a wall (the ground shader's StrataWarp, the same formula).
+    /// </summary>
+    public static float StrataWarp(TerrainSurface s, Vector3 rel)
+    {
+        float x = rel.X, y = rel.Y, z = rel.Z;
+        return (float)s.StrataTilt * MathF.Sin(x / 1300f + 1.7f * MathF.Sin(z / 1700f)) * MathF.Cos(z / 1100f + 1.3f * MathF.Sin(y / 1500f))
+            + (float)s.StrataWobble * MathF.Sin(x / 37f + z / 53f) * MathF.Cos(y / 41f - z / 29f);
     }
 
     // A sample "follows the rules" unless a feature painted it something the rules wouldn't pick.

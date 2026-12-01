@@ -33,6 +33,14 @@ public static class TangleWorld
             ["grass"] = "#283e18", ["dirt"] = "#3e3220", ["rock"] = "#464b42", ["sand"] = "#a89668",
             ["dirtSlope"] = 24, ["rockSlope"] = 36, ["sandBelow"] = -120, // (rock from 32 degrees, full at 40: cliffs and gorge walls show rock)
             ["sea"] = "#2d7a6e", ["seaDeep"] = "#133d3a", ["seaShore"] = "#a89668",
+            // Rock layers (Sean, 2026-12-01: terrain variety): pale limestone, ochre and grey bands by height on every cliff,
+            // dipping one way over a region; gorge floors and shores wet and muddy, scree at tower and gorge walls' feet.
+            ["strata"] = new JsonObject
+            {
+                ["shades"] = new JsonArray("#a49c84", "#8a6a44", "#6a6a60", "#b4ab92", "#76583a"),
+                ["band"] = 8, ["tilt"] = 45, ["wobble"] = 2.5, ["mix"] = 0.75,
+            },
+            ["wetDark"] = 0.32, ["mud"] = "#3a2e1e", ["scree"] = "#7a7466",
         };
         w.Ore = new JsonObject
         {

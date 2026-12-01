@@ -46,7 +46,23 @@
       "sandBelow": -120,
       "sea": "#2d7a6e",
       "seaDeep": "#133d3a",
-      "seaShore": "#a89668"
+      "seaShore": "#a89668",
+      "strata": {
+        "shades": [
+          "#a49c84",
+          "#8a6a44",
+          "#6a6a60",
+          "#b4ab92",
+          "#76583a"
+        ],
+        "band": 8,
+        "tilt": 45,
+        "wobble": 2.5,
+        "mix": 0.75
+      },
+      "wetDark": 0.32,
+      "mud": "#3a2e1e",
+      "scree": "#7a7466"
     },
     "biomes": {
       "seed": 7,

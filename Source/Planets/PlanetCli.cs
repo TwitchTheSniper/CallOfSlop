@@ -95,6 +95,30 @@ public static class PlanetCli
         }
         Console.WriteLine($"heights: {lo:0.0} to {hi:0.0} m, mean {sum / hs.Length:0.0} m over {hs.Length} points; {us:0.00} us a height (a {Planetoid.Tile + 1} x {Planetoid.Tile + 1} tile about {us * (Planetoid.Tile + 1) * (Planetoid.Tile + 1) / 1000:0.00} ms); digest {digest:x8}");
 
+        // The ground's marks (wet ground and scree, PlanetoidMarks.cs): their cost a point and how much ground they touch.
+        {
+            var musMarks = double.MaxValue;
+            int wetN = 0, screeN = 0;
+            for (var pass = 0; pass < 3; pass++)
+            {
+                wetN = screeN = 0;
+                var sw = Stopwatch.StartNew();
+                for (var j = 0; j < hgt; j++)
+                {
+                    var lat = Math.Asin(1 - (j + 0.5) * 2.0 / hgt);
+                    for (var i = 0; i < w; i++)
+                    {
+                        Dir(lat, (i + 0.5) * 2 * Math.PI / w - Math.PI, out var x, out var y, out var z);
+                        p.GroundMarks(x, y, z, hs[j * w + i], out var wt, out var sc);
+                        wetN += wt > 0.3f ? 1 : 0;
+                        screeN += sc > 0.3f ? 1 : 0;
+                    }
+                }
+                musMarks = Math.Min(musMarks, sw.Elapsed.TotalMilliseconds * 1000 / hs.Length);
+            }
+            Console.WriteLine($"marks: {musMarks:0.000} us a point; {100.0 * wetN / hs.Length:0.0}% wet ground, {100.0 * screeN / hs.Length:0.0}% scree (before slope)");
+        }
+
         // Slopes and surface rules at the game's own cell size, at every 16th sampled point.
         var surf = p.Surface;
         int n = 0, rock = 0, dirt = 0, sand = 0, snow = 0, walk = 0;
@@ -300,12 +324,12 @@ public static class PlanetCli
                     : surf.SandBelow is { } sb && h <= sb ? TerrainMaterial.Sand
                     : TerrainMaterial.Grass;
                 var here = surf;
+                Dir(lat, (i + 0.5) * 2 * Math.PI / w - Math.PI, out var bx, out var by, out var bz);
                 if (p.Biomes is { } pb)
-                {
-                    Dir(lat, (i + 0.5) * 2 * Math.PI / w - Math.PI, out var bx, out var by, out var bz);
                     here = pb.SurfaceAt(surf, bx, by, bz, p.Radius, h, slope); // (the biomes' ground: PlanetBiomes.cs)
-                }
-                var (col, _) = TerrainData.ColourOf(here, new Vector3(MathF.Sqrt(MathF.Max(0, 1 - nrm.Y * nrm.Y)), nrm.Y, 0), h, (byte)rule, i * 7f, j * 7f);
+                p.GroundMarks(bx, by, bz, h, out var wet, out var scree); // (wet ground and scree: PlanetoidMarks.cs)
+                var (col, _) = TerrainData.ColourOf(here, new Vector3(MathF.Sqrt(MathF.Max(0, 1 - nrm.Y * nrm.Y)), nrm.Y, 0), h, (byte)rule, i * 7f, j * 7f, wet, scree,
+                    here.Strata != null ? TerrainData.StrataWarp(here, new Vector3((float)(bx * (p.Radius + h)), (float)(by * (p.Radius + h)), (float)(bz * (p.Radius + h)))) : 0);
                 if (p.HasSeasCached)
                 {
                     Dir(lat, (i + 0.5) * 2 * Math.PI / w - Math.PI, out var sx, out var sy, out var sz);
