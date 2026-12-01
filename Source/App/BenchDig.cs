@@ -276,7 +276,91 @@ public static partial class SelfTest
             Line("ray down onto the site", $"{Stopwatch.GetElapsedTime(t0).TotalMicroseconds / rays,8:0.00} us   ({sum / rays:0.000} m mean)");
         }
         Line("log", $"{ground.Ops.Count} ops");
+        BenchPit(ground, OnGround(site + east * 90f), up, east, north, OnGround, Line);
         ground.Clear();
         map.RestoreProps();
+    }
+
+    /// <summary>
+    /// A big pit (docs/sandbox/TERRAIN-DIGGING.md "Pit blocks"): six levels of bench cuts stepped down a 24 m square, then 4,000 scoops worked
+    /// over its floor, so its blocks fold. Prints what the ops cost (worst: one that folds), the log against the ops applied, the folds and their
+    /// blobs, what a joiner is sent, and replays that into cleared ground to show it comes back the same, bit for bit.
+    /// </summary>
+    private static void BenchPit(IDigGround ground, Vector3 pit, Vector3 up, Vector3 east, Vector3 north, Func<Vector3, Vector3> onGround, Action<string, string> line)
+    {
+        var pits = ground is PlanetEdits pe ? pe.Pits : ((TerrainEdits)ground).Pits;
+        ulong Digest() => ground is PlanetEdits p ? p.StateDigest() : ((TerrainEdits)ground).StateDigest();
+        var before = ground.Ops.Count;
+        int applied = 0, folds = pits.Folds;
+        double sum = 0, worst = 0;
+        void Apply(DigOp op)
+        {
+            var t0 = Stopwatch.GetTimestamp();
+            var changed = ground.Apply(op.Quantised);
+            var us = Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
+            sum += us;
+            worst = Math.Max(worst, us);
+            if (changed > 0)
+                applied++;
+        }
+        // Benches: each level a 2 m cut, six 24 m strips 4 m wide (radius 2), a level 2 m inside the one above.
+        var benches = 0;
+        for (var level = 0; level < 6; level++)
+        {
+            var inset = level * 2f;
+            for (var strip = 0; strip < 6 - level; strip++)
+            {
+                var a = pit + east * inset + north * (inset + 2f + strip * 4f) - up * (2f * (level + 1));
+                Apply(new DigOp(DigKind.BenchCut, a, 2f, To: a + east * (24f - 2 * inset) + up * 2.5f));
+                benches++;
+            }
+        }
+        var benchApplied = applied;
+        line("bench cuts 24 m x 4 m x 2 m", $"{sum / benches,8:0.0} us an op, worst {worst,8:0.0}; {benchApplied} of {benches} cut");
+        sum = worst = 0;
+        const int scoops = 4000;
+        for (var k = 0; k < scoops; k++)
+        {
+            var p = pit + east * (6f + k * 7 % 24 * 0.5f) + north * (6f + k * 13 % 24 * 0.5f);
+            Apply(new DigOp(DigKind.Scoop, onGround(p) - up * 0.3f, 0.8f));
+        }
+        line("pit scoops 0.8 m (folds in them)", $"{sum / scoops,8:0.0} us an op, worst {worst,8:0.0}");
+        line("pit log", $"{applied} ops changed the ground, log {before} -> {ground.Ops.Count}; {pits.Folds - folds} folds, {pits.Dropped} entries dropped, {pits.BlobBytes / 1024.0:0.0} KB of blobs");
+        // A joiner: the log as the wire sends it, applied to cleared ground.
+        var digest = Digest();
+        var w = new PacketWriter();
+        var packets = new List<byte[]>();
+        long bytes = 0;
+        Game.WriteTerrainDigState(w, ground, pw =>
+        {
+            packets.Add(pw.Span[1..].ToArray());
+            bytes += pw.Length;
+        });
+        ground.Clear();
+        var t1 = Stopwatch.GetTimestamp();
+        foreach (var packet in packets)
+        {
+            var r = new PacketReader(packet);
+            Game.ApplyTerrainDig(ground, ref r);
+        }
+        var replay = Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+        var same = Digest() == digest;
+        line("joiner's replay", $"{bytes / 1024.0,8:0.0} KB in {packets.Count} packets, {replay:0.0} ms; ground {(same ? "the same" : "DIFFERS")}");
+        if (!same)
+            Console.WriteLine($"[dig bench] FAILED: a joiner's replay of the folded log differs from the ground that made it");
+        // A world save: the ground section's ops written and read back into cleared ground.
+        var sw = new SaveWriter();
+        foreach (var op in ground.Ops)
+            WorldSaveWriter.WriteGroundOp(sw, in op);
+        var n = ground.Ops.Count;
+        ground.Clear();
+        var sr = new SaveReader(sw.Span.ToArray());
+        for (var k = 0; k < n; k++)
+            if (WorldSaveWriter.ReadGroundOp(sr, out var op))
+                ground.Apply(op);
+        same = Digest() == digest;
+        line("world save's ground", $"{sw.Length / 1024.0,8:0.0} KB, {n} entries; ground {(same ? "the same" : "DIFFERS")}");
+        if (!same)
+            Console.WriteLine($"[dig bench] FAILED: a world save's ground differs from the ground that made it");
     }
 }

@@ -30,7 +30,19 @@ public static class GroundShape
     public const float MaxRadius = 4f;
 
     /// <summary>The last kind of op there is (the wire's and the save's check).</summary>
-    public const DigKind LastKind = DigKind.SmoothSand;
+    public const DigKind LastKind = DigKind.PitBlock;
+
+    /// <summary>A bench cut's widest half-width (metres).</summary>
+    public const float BenchMaxRadius = 8f;
+
+    /// <summary>A bench cut's longest run, end to end across the ground (metres).</summary>
+    public const float BenchMaxLength = 32f;
+
+    /// <summary>A bench cut's tallest cut, floor to top (metres).</summary>
+    public const float BenchMaxHeight = 16f;
+
+    /// <summary>Does this kind carry a far end (<see cref="DigOp.To"/>) on the wire and in a save: a grade or a bench cut?</summary>
+    public static bool HasTo(DigKind k) => IsGrade(k) || k == DigKind.BenchCut;
 
     public static bool IsGrade(DigKind k) => k is >= DigKind.GradeDirt and <= DigKind.GradeSand;
 
@@ -39,7 +51,7 @@ public static class GroundShape
     public static bool IsShape(DigKind k) => k is >= DigKind.GradeDirt and <= DigKind.SmoothSand;
 
     /// <summary>Does this kind put ground in (a fill or a shaping op)?</summary>
-    public static bool Adds(DigKind k) => k >= DigKind.FillDirt && k <= LastKind;
+    public static bool Adds(DigKind k) => k >= DigKind.FillDirt && k <= DigKind.SmoothSand;
 
     /// <summary>What a fill, grade or smooth lays.</summary>
     public static GroundKind GroundOf(DigKind k) =>
@@ -95,6 +107,15 @@ public static class GroundShape
             s[i] = m;
         }
     }
+
+    /// <summary>
+    /// Is a bench cut one this game makes: finite, its half-width over 0 and no more than <see cref="BenchMaxRadius"/>, its run across the ground
+    /// (<paramref name="run"/>: flat ground's level distance, a planetoid's along its sphere) no longer than <see cref="BenchMaxLength"/> and
+    /// its height (<paramref name="height"/>, top less floor) over a sliver and no more than <see cref="BenchMaxHeight"/>?
+    /// </summary>
+    public static bool BenchFits(in DigOp op, float run, float height) =>
+        op.Radius > 0 && op.Radius <= BenchMaxRadius + 0.005f && float.IsFinite(op.At.X + op.At.Y + op.At.Z + op.To.X + op.To.Y + op.To.Z)
+        && run <= BenchMaxLength + 0.01f && height >= TerrainEdits.MinSpan && height <= BenchMaxHeight + 0.01f;
 
     /// <summary>Is a grade's segment one this game shapes (finite, no longer than <see cref="MaxLength"/>, no wider than <see cref="MaxRadius"/>)?</summary>
     public static bool Fits(in DigOp op) =>

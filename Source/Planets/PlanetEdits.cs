@@ -266,10 +266,14 @@ public sealed partial class PlanetEdits : IDigGround
     /// </summary>
     public int Apply(DigOp op)
     {
-        if (Log.Count >= TerrainEdits.MaxOps || !(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
+        if (op.Kind == DigKind.PitBlock)
+            return ApplyPitBlock(in op);
+        if (Log.Count >= PitBlocks.HardCap || !(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
             return 0;
+        if (op.Kind == DigKind.BenchCut)
+            return Logged(ApplyBench(in op), in op);
         if (GroundShape.IsShape(op.Kind))
-            return ApplyShape(in op);
+            return Logged(ApplyShape(in op), in op);
         var changed = 0;
         var fill = op.Kind >= DigKind.FillDirt;
         Span<float> s = stackalloc float[(MaxSpans + 1) * 2];
@@ -326,8 +330,7 @@ public sealed partial class PlanetEdits : IDigGround
         for (var f = 0; f < 6; f++)
             if ((reached & (1 << f)) != 0)
                 Bump(f, box[f * 4] / Sub - 1, box[f * 4 + 1] / Sub - 1, box[f * 4 + 2] / Sub + 1, box[f * 4 + 3] / Sub + 1);
-        Log.Add(op); // (only ops that changed something: what clients and joiners replay)
-        return changed;
+        return Logged(changed, in op); // (only ops that changed something: what clients and joiners replay)
     }
 
     /// <summary>
@@ -402,9 +405,9 @@ public sealed partial class PlanetEdits : IDigGround
     public float Measure(in DigOp op, ReadOnlySpan<GroundKind> surfaceGives, float stoneDepth, Span<float> byKind)
     {
         byKind.Clear();
-        if (!(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
+        if (!(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z) || op.Kind == DigKind.PitBlock)
             return 0;
-        if (GroundShape.IsShape(op.Kind))
+        if (GroundShape.IsShape(op.Kind) || op.Kind == DigKind.BenchCut)
             return MeasureShape(in op, surfaceGives, stoneDepth, byKind, out _);
         Span<float> s = stackalloc float[(MaxSpans + 1) * 2];
         var total = 0f;
@@ -504,6 +507,8 @@ public sealed partial class PlanetEdits : IDigGround
     /// <summary>Would a fill put new ground inside the world box min..max (along the columns whose middles cross it)?</summary>
     public bool FillTouches(in DigOp op, Vector3 min, Vector3 max)
     {
+        if (!GroundShape.Adds(op.Kind))
+            return false; // (a bench cut or a folded block puts nothing in)
         if (GroundShape.IsShape(op.Kind))
             return ShapeFillTouches(in op, min, max);
         Span<float> s = stackalloc float[(MaxSpans + 1) * 2];
@@ -564,6 +569,7 @@ public sealed partial class PlanetEdits : IDigGround
         _cols = 0;
         _reserved = 0; // (the span lists made stay: Reserve walks past them)
         Log.Clear();
+        Pits.Clear();
         ForgetTops();
         MaxRise = 0;
         OpenToCavity = false;
