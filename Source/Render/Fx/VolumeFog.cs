@@ -146,8 +146,9 @@ public static unsafe class VolumeFog
                 vec3 fromC = pr - uPlanet.xyz;
                 float r = length(fromC);
                 vec3 up = fromC / max(r, 1e-3);
-                // Height over the local ground, smoothed over a few hundred metres (MistGround), not over the planet's base: a valley high in
-                // the mountains holds its own mist, and a gorge below its surroundings pools more (down to 70 m under them).
+                // Height over the planet's base as before, but never more than one scale height over the local ground's mean (MistGround,
+                // smoothed over a few hundred metres): low plains keep the old fog, a valley or a plateau high in the mountains holds a mist of
+                // its own (at most 1/e of the ground's), and a gorge below its surroundings pools more (to half a scale height under them).
                 float under = 0.0;
                 if (uMistC.w > 0.5)
                 {
@@ -158,7 +159,8 @@ public static unsafe class VolumeFog
                         under = textureLod(uMistGround, l * uMistX.w + 0.5, 0.0).r;
                     }
                 }
-                float height = max(r - uPlanet.w - under, -70.0);
+                float overBase = r - uPlanet.w;
+                float height = max(min(max(overBase, 0.0), overBase - under + uFogA.y), -0.5 * uFogA.y);
                 float dens = uFogA.x * exp(-height / uFogA.y);
                 if (dens < 1e-6)
                     continue;
