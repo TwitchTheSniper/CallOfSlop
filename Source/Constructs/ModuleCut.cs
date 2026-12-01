@@ -240,6 +240,7 @@ public static class ModuleCut
         Array.Copy(hits, list, near); // (PartScratch is shared: the holed parts' making may use it)
         var of = c.ModuleOf;
         var thick = 0f;
+        var designPlate = DesignParts.IsDesign(c.DefOf(s.Plate));
         foreach (var j in list)
         {
             if (j == s.Plate || c.Parts[j].Broken || c.Rides(j) || of != null && j < of.Length && of[j] >= 0)
@@ -258,11 +259,13 @@ public static class ModuleCut
                 return new Plan(cuts, j, $"the {d.Name} (part {j}) is on a joint", 0, 0, 0);
             if (DesignParts.IsDesign(d))
             {
+                if (designPlate && d.DesignBand)
+                    continue; // (a design's own module socket: its skin stays whole under the collar, as its room's test passes it: ModuleSockets.InRoom)
                 // A ship design's skin or wall (DesignParts.Cuts.cs, as the Spider's cutter cuts it): the element less the tunnel, its rim lined
                 // with the cut's own faces (no liner), round for a round socket.
                 if (Array.Exists(DesignParts.CutsOf(d), h => h.TunnelText == local.TunnelText))
                     continue;
-                if (DesignParts.WithCut(d, local) is { } cutDef)
+                if (DesignParts.WithCut(d, local, recut: true) is { } cutDef)
                 {
                     cuts.Add((j, cutDef));
                     ModuleSockets.RestBounds(c, j, out var dmn, out var dmx);
@@ -321,7 +324,7 @@ public static class ModuleCut
             p.Def = holed.Id;
             ModuleSockets.RestBounds(c, j, out var mn, out var mx); // (the rest frame: parts on freeform welds too)
             var h = Vector3.Dot(c.ToWorld((mn + mx) * 0.5f) - face, n);
-            if (h > topAt)
+            if (h > topAt && !DesignParts.IsDesign(holed)) // (a design element lines its own cut, and its bounds' middle is the ship's)
                 (top, topAt) = (j, h);
         }
         if (top >= 0)

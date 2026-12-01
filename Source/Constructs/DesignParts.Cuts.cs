@@ -103,15 +103,25 @@ public static partial class DesignParts
     /// <paramref name="d"/> with one more hole <paramref name="h"/> (its own frame), made the first time its key is asked for. Null: it can't
     /// be cut, has all its holes, the hole misses it, or the key would be too long (<see cref="LastRefusal"/> says which).
     /// </summary>
-    public static ConstructPartDef? WithCut(ConstructPartDef d, HullHoles.Hole h)
+    public static ConstructPartDef? WithCut(ConstructPartDef d, HullHoles.Hole h, bool recut = false)
     {
+        var name = d.Name;
+        var k = name.IndexOf(CutMark, Prefix.Length);
+        if (recut && k > 0 && Array.Exists(CutsOf(d), o => o.SameLine(h)))
+        {
+            // A socket's cut again at another depth (ModuleCut, as HullHoles.WithHole's recut): the new one takes the old one's place, so the
+            // key doesn't fill with entries down one line.
+            var keep = Array.FindAll(CutsOf(d), o => !o.SameLine(h));
+            name = keep.Length == 0 ? name[..k] : name[..(k + 1)] + string.Join(";", keep.Select(o => o.TunnelText));
+            k = keep.Length == 0 ? -1 : k;
+            if (Parse(name) is { } back)
+                d = back;
+        }
         if (CutRefusal(d) is { } why)
         {
             LastRefusal = why;
             return null;
         }
-        var name = d.Name;
-        var k = name.IndexOf(CutMark, Prefix.Length);
         var key = (k < 0 ? name + CutMark : name + ";") + h.TunnelText;
         if (key.Length > ConstructParts.MaxRuntimeName)
         {
