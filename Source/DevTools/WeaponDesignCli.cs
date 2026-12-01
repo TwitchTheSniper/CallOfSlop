@@ -70,6 +70,17 @@ public static class WeaponDesignCli
                     foreach (var house in new[] { true, false })
                         tried.Add(new WeaponDesign { Name = $"Try {size} {seg}{(loader ? " loader" : "")}{(house ? " house" : "")}", Size = size, Segments = seg, Loader = loader, Gunhouse = house });
         }
+        // Sized pieces (Sean's answer Q5): a ring between its size's own and the widest its plug takes, and a loader serving a share of guns;
+        // each saved and read back (a sized field is written only when set).
+        foreach (var size in new[] { 'S', 'M' })
+            foreach (var cm in new[] { (WeaponDesign.RingLeastCm(size) + WeaponDesign.RingMostCm(size)) / 2 / WeaponDesign.RingStepCm * WeaponDesign.RingStepCm, WeaponDesign.RingMostCm(size) })
+                foreach (var serves in new[] { 0f, size == 'M' ? 3f : 1.5f })
+                {
+                    var d = new WeaponDesign { Name = $"Try {size} ring {cm} serves {serves:0.#}", Size = size, RingCm = cm, Serves = serves, Ready = size == 'M' };
+                    var back = WeaponDesign.FromJson(d.ToJson(), out var why);
+                    Say(back != null && why == null && back.ToJson() == d.ToJson() && back.RingPart() == d.RingPart() && back.LoaderPart() == d.LoaderPart(), $"{d.Name}: saved and read back the same, {d.RingPart()}{(why != null ? $" ({why})" : "")}");
+                    tried.Add(d);
+                }
         foreach (var size in new[] { 'S', 'M' })
             foreach (var gun in WeaponDesign.Guns)
             {

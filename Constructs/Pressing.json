@@ -1129,9 +1129,13 @@
      "label": "turret trunk",
      "preset": "hollow 30x30x50 steel",
      "auto": false,
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "y",
      "blanks": [
       "hollow"
-     ]
+     ],
+     "dieFeatures": false
     },
     {
      "id": "gunhouse",
@@ -1609,10 +1613,38 @@
      "label": "autoloader",
      "preset": "solid 50x50x60 steel",
      "auto": false,
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
      "blanks": [
       "solid"
      ],
-     "presetsOnly": true
+     "scale": [
+      {
+       "field": "worksServes",
+       "by": "volume",
+       "points": [
+        [
+         0.15,
+         1.0
+        ],
+        [
+         0.576,
+         2.0
+        ],
+        [
+         1.716,
+         4.0
+        ]
+       ],
+       "log": true,
+       "clamp": [
+        0.25,
+        16.0
+       ]
+      }
+     ],
+     "dieFeatures": false
     },
     {
      "id": "lasergen",
@@ -3928,6 +3960,7 @@
      "label": "turret ring",
      "preset": "solid 100x100x95 steel",
      "auto": false,
+     "likeBy": "nearest",
      "body": "like",
      "along": "y",
      "blanks": [
@@ -3939,7 +3972,56 @@
       "rate": 2.0,
       "by": "across",
       "max": 16
-     }
+     },
+     "scale": [
+      {
+       "field": "motorStrength",
+       "by": "across",
+       "points": [
+        [
+         1.0,
+         12000.0
+        ],
+        [
+         1.6,
+         36000.0
+        ],
+        [
+         2.4,
+         100000.0
+        ]
+       ],
+       "log": true,
+       "clamp": [
+        1000.0,
+        2000000.0
+       ]
+      },
+      {
+       "field": "motorSpeed",
+       "by": "across",
+       "points": [
+        [
+         1.0,
+         1.047198
+        ],
+        [
+         1.6,
+         0.785398
+        ],
+        [
+         2.4,
+         0.523599
+        ]
+       ],
+       "log": true,
+       "clamp": [
+        0.087266,
+        2.094395
+       ]
+      }
+     ],
+     "dieFeatures": false
     },
     {
      "id": "guntrunnion",

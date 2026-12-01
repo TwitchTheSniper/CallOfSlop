@@ -61,11 +61,12 @@ public sealed class ShipWorksParts : IPartGenerator
     public const double NeckOver = 0.05; // (how far over the ring's base a Turret Floor's neck ends)
     public const double Coupling = 0.06; // (the ring's rotary coupling's height over TrunkD: a trunk stack ends 2 cm over it)
     private static readonly double[] FloorMass = [80, 200, 500], FloorHealth = [1500, 3000, 6000], TrunkMass = [60, 150, 400], TrunkHealth = [1500, 3000, 6000];
-    private static readonly int[] RingTorque = [12000, 36000, 100000], RingSpeed = [60, 45, 30];
+    internal static readonly int[] RingTorque = [12000, 36000, 100000], RingSpeed = [60, 45, 30];
     private static readonly double[] RingMass = [400, 1200, 3000], RingHealth = [2500, 5000, 9000], RingPower = [20, 40, 80];
 
     // Autoloader: guns it serves, width, height, depth, mass, health (its height fits its ring's trunk).
-    private static readonly double[] LoaderServes = [1, 2, 4], LoaderW = [0.5, 0.8, 1.1], LoaderH = [0.5, 0.8, 1.2], LoaderD = [0.6, 0.9, 1.3], LoaderMass = [300, 700, 1500], LoaderHealth = [1500, 3000, 5000];
+    internal static readonly double[] LoaderServes = [1, 2, 4];
+    internal static readonly double[] LoaderW = [0.5, 0.8, 1.1], LoaderH = [0.5, 0.8, 1.2], LoaderD = [0.6, 0.9, 1.3], LoaderMass = [300, 700, 1500], LoaderHealth = [1500, 3000, 5000];
 
     // Reload Hoist S and L: kg of one weapon it lifts, width, height, depth, mass, health, watts (ship-works.md 6).
     private static readonly double[] HoistServes = [400, 3000], HoistW = [0.8, 1.4], HoistH = [1.0, 1.8], HoistD = [1.2, 2.0], HoistMass = [500, 1800], HoistHealth = [2000, 5000], HoistPower = [1500, 4000];

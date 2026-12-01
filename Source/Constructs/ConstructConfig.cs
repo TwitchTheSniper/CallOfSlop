@@ -600,6 +600,46 @@ public static class ConstructConfig
         Finish(d, list, file);
     }
 
+    /// <summary>
+    /// A pressed joint's settings once its speed or strength was scaled from its like part's (Pressed.BuildLike; sized turret rings,
+    /// 2026-12-01): its Speed and Torque settings' ranges, presets and words go by the same ratio, each end on its step, and their defaults
+    /// are its own speed and strength again, so the joint (which reads the setting, Construct.cs) turns and holds as the press made it. Its
+    /// other settings are the like part's. Nothing when the like part has neither setting.
+    /// </summary>
+    internal static void Rescaled(ConstructPartDef like, ConstructPartDef d)
+    {
+        int sv = like.CfgSlot[(int)CfgKey.Speed], ss = like.CfgSlot[(int)CfgKey.Strength];
+        if (sv < 0 && ss < 0)
+            return;
+        const float deg = 180f / MathF.PI;
+        var unit = d.JointType is JointType.Piston or JointType.Slider ? 1f : deg;
+        var list = new List<CConfigDef>(like.Config.Length);
+        foreach (var e in like.Config)
+        {
+            var speed = e.Id == CfgKey.Speed && e.Type == CfgType.Number && like.MotorSpeed > 0;
+            var strength = e.Id == CfgKey.Strength && e.Type == CfgType.Number && like.MotorStrength > 0;
+            if (!speed && !strength)
+            {
+                list.Add(e);
+                continue;
+            }
+            var r = speed ? d.MotorSpeed / like.MotorSpeed : d.MotorStrength / like.MotorStrength;
+            var c = e.Copy(float.MinValue);
+            float OnStep(float v) => c.Step > 0 ? MathF.Round(v / c.Step) * c.Step : v;
+            c.Min = OnStep(e.Min * r);
+            c.Max = MathF.Max(c.Min, OnStep(e.Max * r));
+            c.Presets = e.Presets.Select(v => Math.Clamp(OnStep(v * r), c.Min, c.Max)).ToArray();
+            c.Rated = 0;
+            static string N(float v) => v.ToString("0", CultureInfo.InvariantCulture);
+            c.Tooltip = e.Tooltip.Replace(N(e.Max) + " ", N(c.Max) + " ", StringComparison.Ordinal); // ("up to 12000 N m", "to 120 deg/s")
+            if (speed)
+                c.Tooltip = c.Tooltip.Replace("rated " + N(like.MotorSpeed * unit) + " ", "rated " + N(d.MotorSpeed * unit) + " ", StringComparison.Ordinal);
+            c.Default = Math.Clamp(speed ? d.MotorSpeed * unit : d.MotorStrength, c.Min, c.Max);
+            list.Add(c);
+        }
+        Finish(d, list, d.Name);
+    }
+
     /// <summary>A part's list of settings, checked and made ready: its slots, ids and text.</summary>
     private static void Finish(ConstructPartDef d, List<CConfigDef> list, string file)
     {
