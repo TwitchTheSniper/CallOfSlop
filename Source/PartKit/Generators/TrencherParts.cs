@@ -80,7 +80,8 @@ public sealed class TrencherParts : IPartGenerator
             color: Body, group: Group);
         const double hx = 0.2, plate = 0.07;
         // The hub (solid): a short drum along x, its faces the axle ends; the boom welds to its +z.
-        p.Add(Box([-hx, -HubR, -HubR], [hx, HubR, HubR], MachineLook.Base, shape: Cyl("+x")));
+        p.Add(Box([-hx, -HubR, -HubR], [hx, HubR, HubR], hidden: true)); // (what it collides as)
+        p.Add(L([-hx, -HubR, -HubR], [hx, HubR, HubR], MachineLook.Base, shape: Cyl("+x")));
         // The wheel: a steel plate, a raised boss each side, and the teeth round its rim, all turning with the chain.
         p.Add(Spin(L([-plate, -WheelR + 0.04, -WheelR + 0.04], [plate, WheelR - 0.04, WheelR - 0.04], MachineLook.Steel, "steel", shape: Cyl("+x", 24)), "+x"));
         Ring(p, 12, WheelR - 0.025, 0.05, -plate + 0.01, plate - 0.01, MachineLook.Steel);
@@ -116,7 +117,8 @@ public sealed class TrencherParts : IPartGenerator
         var p = new Part("Nose Idler", c, Section, "The plain wheel at a trencher boom's tip that turns the cutter chain back: weld it to the boom's end by its -z. Pressed at any size on the Drive die.",
             color: Body, group: Group);
         const double hx = 0.175, rim = 0.06;
-        p.Add(Box([-hx + 0.03, -HubR, -HubR], [hx - 0.03, HubR, HubR], MachineLook.Base, shape: Cyl("+x"))); // (the hub, solid)
+        p.Add(Box([-hx + 0.03, -HubR, -HubR], [hx - 0.03, HubR, HubR], hidden: true)); // (the hub, solid: what it collides as)
+        p.Add(L([-hx + 0.03, -HubR, -HubR], [hx - 0.03, HubR, HubR], MachineLook.Base, shape: Cyl("+x")));
         // The fork's cheeks either side, the boom's end slides into them; a tension screw on top.
         foreach (var s in new[] { -1, 1 })
         {
@@ -198,8 +200,8 @@ public sealed class TrencherParts : IPartGenerator
         double inner = WheelR, mid = WheelR + LinkT / 2, outer = WheelR + LinkT, tip = outer + PickOut;
         double z0 = 0, z1 = Span;
         // The runs (solid): a strip under the top run's links and one over the bottom run's, riding the boom's rails.
-        p.Add(Box([-ChainHalfW + 0.02, inner, z0], [ChainHalfW - 0.02, outer, z1], Link));
-        p.Add(Box([-ChainHalfW + 0.02, -outer, z0], [ChainHalfW - 0.02, -inner, z1], Link));
+        p.Add(Box([-ChainHalfW, inner, z0], [ChainHalfW, outer, z1], Link)); // (as wide as the cut: a pressed chain's blank across is its width)
+        p.Add(Box([-ChainHalfW, -outer, z0], [ChainHalfW, -inner, z1], Link));
         // The links along each run, a pick on every other one, scrolling the run's way (top run to the nose, bottom back to the root).
         var n = (int)Math.Floor((z1 - z0) / ChainPitch);
         for (var k = 0; k < n; k++)
@@ -243,7 +245,7 @@ public sealed class TrencherParts : IPartGenerator
         p.Set(("power", 15000),
             ("ports", Py.L(Port("Spoil out", "out", [0, outer, z0], "+y"))),
             ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 60), ("chuteLoad", 40),
-                ("min", Vec(-0.12, outer + 0.005, z0 + 0.05)), ("max", Vec(0.12, outer + 0.06, z0 + 0.6)))))),
+                ("min", Vec(-0.12, -inner + 0.02, z0 + 0.3)), ("max", Vec(0.12, inner - 0.02, z0 + 1.0)))))),
             ("trencher", Kind("chain", ("root", Vec(0, 0, z0)), ("nose", Vec(0, 0, z1)), ("half", R(tip)), ("width", R(2 * ChainHalfW)), ("throw", Vec(2 * ChainHalfW + 0.25, outer, z0)), ("pitch", ChainPitch))),
             ("collider", "boxes"));
         return p;
@@ -284,7 +286,7 @@ public sealed class TrencherParts : IPartGenerator
         p.Sock("-z", [0, -0.1, -r], "-z");
         p.Sock("+z", [0, -0.1, r], "+z");
         p.Stats(120, 700, 8, 3.0);
-        p.Set(("ports", Py.L(Port("Spoil out", "out", [x0, -0.1, 0], "-x"))),
+        p.Set(("ports", Py.L(Port("Spoil out", "out", [x0 + 0.05, -0.1, 0], "-x"))),
             ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 120), ("chuteLoad", 60),
                 ("min", Vec(x0 + 0.08, -r + 0.06, -r + 0.05)), ("max", Vec(x1 - 0.22, 0.02, r - 0.05)))))),
             ("trencher", Kind("auger", ("throw", Vec(x0 - 0.1, -r - 0.05, 0)))),

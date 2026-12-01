@@ -19,7 +19,7 @@ public sealed partial class PressParts
         ("drive", "cutterchain", "Cutter Chain", "cutter chain", "solid 30x75x400 steel", "z", false),
         ("beam", "trencherboom", "Trencher Boom", "trencher boom", "hollow 25x50x300 steel", "z", false),
         ("shaft", "spoilauger", "Spoil Auger", "spoil auger", "round 50x50x165 steel", "x", false),
-        ("plate", "crumber", "Crumber Shoe", "crumber shoe", "plate 45x10x60 steel", "z", true),
+        ("plate", "crumber", "Crumber Shoe", "crumber shoe", "plate 40x30x60 steel", "z", true),
         ("bracket", "pick", "Trencher Pick", "trencher pick", "solid 10x10x25 steel", "z", false),
     ];
 

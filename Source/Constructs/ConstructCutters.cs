@@ -87,6 +87,7 @@ public static class ConstructCutters
     private const float BusyLinger = 0.6f;
     private const float LightHold = 0.1f; // the ground's hold on a loop its chain keeps up with, a share of the cut's force
     private const int ThrowLump = 40; // units: what is thrown goes in lumps (one fill op, one bundle)
+    public static long CutOre, CutGround; // units every cutter has cut since start-up, ore and ground (for --trench-check; never saved)
     private static readonly string[] Kinds = ["chain", "sprocket", "idler", "boom", "auger", "crumber", "pick"];
 
     // ---- The file ----------------------------------------------------------------------------------------------------
@@ -175,6 +176,14 @@ public static class ConstructCutters
         return query is PhysicsWorld { Planet: { } planet } ? -planet.Altitude(p) : float.NegativeInfinity;
     }
 
+    /// <summary>How far a point is under the ground as the world was built (below 0: above it): the face a trench cuts lies in uncut ground.</summary>
+    private static float BuiltDepth(IWorldQuery query, Vector3 p)
+    {
+        if (query.Terrain is { } t)
+            return t.Data.BaseGroundTop(p.X, p.Z) - p.Y;
+        return query is PhysicsWorld { Planet: { } planet } ? -planet.Altitude(p) : float.NegativeInfinity;
+    }
+
     /// <summary>Server, each tick (from ConstructScoops.Step): every cutter of the body.</summary>
     internal static void Step(ConstructWorld world, IWorldQuery query, Construct c, bool slow, float dt)
     {
@@ -228,27 +237,31 @@ public static class ConstructCutters
             s.Swept = s.Backlog = 0;
             return;
         }
-        // The loop's centre line felt at its samples: how much of it is in the ground, and how deep its lowest point goes.
+        // The loop's centre line felt at its samples, its ends included (round a wheel the loop reaches its whole half height down):
+        // whether it is in the ground as the ground is now (engaged), and how deep it reaches under the ground as built (the face it cuts).
         var up = GravityFrames.UpAt((root + nose) * 0.5f);
-        var side = Dir(p, q, Vector3.UnitY); // (the loop's plane: its runs face along this, and that is the way it cuts)
-        var reach = cd.Half * MathF.Sqrt(MathF.Max(0, 1 - Vector3.Dot(Vector3.Normalize(nose - root), up) * Vector3.Dot(Vector3.Normalize(nose - root), up))); // (how far below its centre line the loop reaches, by its tilt)
-        var len = Vector3.Distance(root, nose);
-        var seg = len / Samples;
-        float deepest = float.NegativeInfinity, area = 0;
-        var buried = 0;
+        var side = Dir(p, q, Vector3.UnitY); // (square to the boom in the loop's plane)
+        var boom = Vector3.Normalize(nose - root);
+        var lift = Vector3.Dot(boom, up);
+        var reach = cd.Half * MathF.Sqrt(MathF.Max(0, 1 - lift * lift)); // (how far below its centre line the loop's runs reach, by its tilt)
+        var line = boom - up * lift; // (the trench's line: the boom's, level)
+        var level = line.Length();
+        line = level > 1e-3f ? line / level : Vector3.Zero;
+        float deepest = float.NegativeInfinity, face = 0, span = 0;
         var low = root;
         for (var i = 0; i < Samples; i++)
         {
-            var f = (i + 0.5f) / Samples;
+            var f = i / (Samples - 1f);
             var pt = Vector3.Lerp(root, nose, f);
-            var dep = Depth(query, pt) + reach;
+            var r = i == 0 || i == Samples - 1 ? cd.Half : reach;
+            var dep = Depth(query, pt) + r;
             if (dep > deepest)
-                (deepest, low) = (dep, pt);
-            if (dep <= 0)
+                (deepest, low) = (dep, pt - up * (r - reach));
+            var built = BuiltDepth(query, pt) + r;
+            if (built <= 0)
                 continue;
-            buried++;
-            var v = Vector3.Lerp(moveRoot, moveNose, f) / dt;
-            area += MathF.Abs(Vector3.Dot(v, side)) * seg * MathF.Min(1, dep / MathF.Max(reach * 2, 0.1f)); // (m2/s: the loop's buried run swept sideways)
+            face = MathF.Max(face, built);
+            span += level * Vector3.Distance(root, nose) / (Samples - 1f) * (i == 0 || i == Samples - 1 ? 0.5f : 1f);
         }
         if (deepest <= -0.05f)
         {
@@ -259,13 +272,16 @@ public static class ConstructCutters
             s.HasBench = false;
             return;
         }
+        // Ground it goes through (m3/s): the face its depth deep as it goes along the line, and its buried run as it goes down.
+        var v = Vector3.Lerp(moveRoot, moveNose, 0.5f) / dt;
+        var area = MathF.Abs(Vector3.Dot(v, line)) * face + MathF.Max(0, -Vector3.Dot(v, up)) * span;
         s.Engaged = true;
         var table = DiggingTable.Current;
-        var depthDown = MathF.Max(deepest, 0.1f);
+        var depthDown = MathF.Max(face, 0.1f);
         var energy = s.Energy > 0 ? s.Energy : DirtEnergy;
         var force = energy * cd.Width * depthDown; // (N: a metre of advance through the face takes width x depth of ground, at its cutting energy a cubic metre)
-        var moving = area > 0.01f;
-        var way = moving ? Vector3.Normalize(Vector3.Lerp(moveRoot, moveNose, 0.5f) + new Vector3(1e-6f)) : Vector3.Zero;
+        var moving = area > 0.005f;
+        var way = moving ? Vector3.Normalize(v + new Vector3(1e-6f)) : Vector3.Zero;
         float hold;
         if (s.Running)
         {
@@ -319,20 +335,28 @@ public static class ConstructCutters
         // The loop's lowest point and its reach along the line, as far as it is in the ground.
         float smin = float.MaxValue, smax = float.MinValue, floor = float.MaxValue, top = float.MinValue;
         var o = root;
-        for (var i = 0; i <= Samples; i++)
+        var boomDir = Vector3.Normalize(nose - root);
+        for (var i = 0; i < Samples; i++)
         {
-            var pt = Vector3.Lerp(root, nose, i / (float)Samples);
-            var dep = Depth(query, pt) + reach;
+            var pt = Vector3.Lerp(root, nose, i / (Samples - 1f));
+            var end = i == 0 ? -1 : i == Samples - 1 ? 1 : 0;
+            var r = end != 0 ? cd.Half : reach;
+            var dep = Depth(query, pt) + r;
             if (dep <= 0)
-                continue;
+                continue; // (only ground not cut yet: the slot behind is reached back to below)
             foreach (var e in (ReadOnlySpan<float>)[-cd.Half, cd.Half])
             {
                 var sp = Vector3.Dot(pt + side * e - o, line);
                 (smin, smax) = (MathF.Min(smin, sp), MathF.Max(smax, sp));
             }
+            if (end != 0)
+            {
+                var sp = Vector3.Dot(pt + boomDir * (end * cd.Half) - o, line);
+                (smin, smax) = (MathF.Min(smin, sp), MathF.Max(smax, sp));
+            }
             var h = Vector3.Dot(pt - o, up);
-            floor = MathF.Min(floor, h - reach);
-            top = MathF.Max(top, h - reach + dep); // (the ground's height over it)
+            floor = MathF.Min(floor, h - r);
+            top = MathF.Max(top, h - r + MathF.Max(dep, BuiltDepth(query, pt) + r)); // (the ground's height over it as built: nothing is left as a roof)
         }
         if (smin > smax)
             return;
@@ -376,6 +400,8 @@ public static class ConstructCutters
         for (var k = 0; k < vol.Length; k++)
             e2 += vol[k] * (1 - share) * ((GroundKind)k switch { GroundKind.Stone => StoneEnergy, GroundKind.Sand => SandEnergy, _ => DirtEnergy });
         s.Energy = (e2 + total * share * OreEnergy) / total;
+        CutOre += (long)oreUnits;
+        CutGround += (long)groundUnits;
         if (oreUnits >= 1)
         {
             Owe(world, query, c, ref s, st, ore.Material, oreUnits);
@@ -441,7 +467,7 @@ public static class ConstructCutters
             if (LinkedOut(c, i))
                 continue;
             var none = default(CCutter);
-            Throw(world, query, c, i, ast, ref none, force: false);
+            Throw(world, query, c, i, ast, ref none, force: st.Amount > 0 && st.Material != ast.Material); // (the chain waits with another material: what the auger holds goes now, whatever its size)
             ConstructGatherer.SetBusy(world, ast, true);
         }
     }
