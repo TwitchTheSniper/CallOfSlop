@@ -383,7 +383,6 @@ A trencher cuts a narrow slot with a chain of picks running round a boom (ore ex
 | Cutter Chain | Drive (`cutterchain`) | The cutter, one part for the whole loop: a bin (`storage.bulk`, 60 units) with a Spoil out chute port and a Run input. 15 kW at 0.3 m wide; pressed, its blank's across is the cut's width, its length the loop's, and its power goes as 15 kW x (width / 0.3)^1.8 (`CutterDef.Watts`). Digs 0.87 x its loop deep at the usual 60 degrees. The Drive die takes blanks up to 16 times as long as across for it. |
 | Spoil Auger | Shaft (`spoilauger`) | A flighted screw in a trough: the chain hands it what it cuts and it throws it off its spout at -x, or holds it for a belt or chute linked from its Spoil out. |
 | Crumber Shoe | Plate (`crumber`, grown alike every way) | The shoe that trails in the slot's floor behind the chain. Looks and weight only for now. |
-| Trencher Pick | Bracket (`pick`) | A spare carbide pick (its pattern moves to the Bit die when that comes). |
 
 **The data.** A `"trencher"` block names the piece's kind. A chain's also gives its loop in its own frame: `root` and `nose` (the wheels' middles), `half` (the loop's half height to the picks' tips), `width`, `pitch` (a link's, for the drawing) and `throw` (its spout); an auger's gives `throw`. The chain and the auger must be bins (`ConstructCutters.ParseDef`).
 

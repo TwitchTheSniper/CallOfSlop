@@ -751,7 +751,6 @@ public sealed partial class PressParts : IPartGenerator
         bracketPatterns.AddRange(More("bracket")); // (Assembler parts to the press, PressParts.ToPress.cs: at the end of the list, as every die's new patterns)
         bracketPatterns.AddRange(Late("bracket"));
         bracketPatterns.AddRange(RigPatterns("bracket")); // (the ore extraction kit's rig pieces, PressParts.Rigs.cs: last)
-        bracketPatterns.AddRange(Trench("bracket")); // (the Trencher Pick, until a Bit die comes: PressParts.Trencher.cs; after the rigs)
         // Housing: a flange round each open end, a lid seam at 0.9 of its height on its sides, four bosses on its long edges.
         var housing = new List<object?>();
         foreach (var (z0, z1) in new[] { (0.0, 0.06), (0.94, 1.0) })

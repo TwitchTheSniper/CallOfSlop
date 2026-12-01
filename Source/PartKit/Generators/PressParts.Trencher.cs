@@ -5,7 +5,7 @@ namespace CallOfSlop.PartKit.Generators;
 /// stretched to any blank its die takes (Sean: "pressed at any size"), with none of the die's own features. The Trencher Sprocket, the Nose
 /// Idler and the Cutter Chain on the Drive die (a chain is one part, the loop: its blank's across is the cut's width, its length the loop's
 /// run), the Trencher Boom on the Beam die, the Spoil Auger on the Shaft die, the Crumber Shoe on the Plate die (grown alike every way to the
-/// plate's width, as a bucket is) and the Trencher Pick on the Bracket die (until a Bit die comes: its pattern moves there then). Their like
+/// plate's width, as a bucket is); a loose pick is the drill kit's Cutter Pick on the Bit die (the Trencher Pick and its Bracket pattern went to it, 2026-12-01). Their like
 /// parts are each pattern's first preset. Appended at the end of their dies' lists (a Press saves its Pattern setting as 1 + the pattern's
 /// place: never insert); the other extraction briefs add theirs after.
 /// </summary>
@@ -20,7 +20,6 @@ public sealed partial class PressParts
         ("beam", "trencherboom", "Trencher Boom", "trencher boom", "hollow 25x50x300 steel", "z", false),
         ("shaft", "spoilauger", "Spoil Auger", "spoil auger", "round 50x50x165 steel", "x", false),
         ("plate", "crumber", "Crumber Shoe", "crumber shoe", "plate 40x30x60 steel", "z", true),
-        ("bracket", "pick", "Trencher Pick", "trencher pick", "solid 10x10x25 steel", "z", false),
     ];
 
     /// <summary>A die's trencher pieces, to append at the end of its list.</summary>
