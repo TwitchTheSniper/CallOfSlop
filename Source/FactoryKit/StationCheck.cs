@@ -388,7 +388,7 @@ public static class StationCheck
         {
             Span<ushort> pads = stackalloc ushort[8];
             var np = ConstructStation.OwnPads(c, t, pads);
-            Console.WriteLine($"  station part {t}: {ConstructStation.Arms(c, t)} rovers (docks), {np} pick pads{string.Concat(pads[..np].ToArray().Select(p => $" (part {p} at {c.Parts[p].Pos.X:0}, {c.Parts[p].Pos.Z:0}, hold {ConstructPads.RackDef(c, p).RackHoldMax - ConstructPads.RackDef(c, p).RackHoldMin:0.#})"))}");
+            Console.WriteLine($"  station part {t}: {ConstructStation.Arms(c, t)} rovers (docks), {np} pick pads{string.Concat(pads[..np].ToArray().Select(p => $" (part {p} at {c.Parts[p].Pos.X:0}, {c.Parts[p].Pos.Z:0}, hold {ConstructPads.RackDef(c, p).RackHoldMax - ConstructPads.RackDef(c, p).RackHoldMin:0.#}, {ConstructPads.RoleWord(c, p)})"))}");
         }
         if (Arg("--pad-pack") is { } pack)
         {

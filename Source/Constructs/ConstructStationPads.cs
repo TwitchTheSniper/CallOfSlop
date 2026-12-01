@@ -347,7 +347,7 @@ public static partial class ConstructStation
 
     /// <summary>Is rover <paramref name="a"/> on a trip for a piece of kind <paramref name="def"/> off pad <paramref name="pad"/>?</summary>
     private static bool OnPadTrip(StationJob j, int a, int pad, ushort def)
-        => j.ArmPad[a] == pad && j.ArmDef[a] == def && j.ArmTicks[a] > 0 && !j.Rov[a].Home;
+        => j.ArmPad[a] == pad && j.ArmDef[a] == def && j.ArmTicks[a] > 0 && !j.Rov[a].Home && !j.ArmTidy[a]; // (a tidy's piece: TidyHeld)
 
     /// <summary>
     /// Rover <paramref name="a"/>'s piece among those the rovers carry off its pad: how many of the others set out before it (its hook went
