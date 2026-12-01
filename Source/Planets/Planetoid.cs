@@ -521,8 +521,9 @@ public sealed class Planetoid
     /// <summary>
     /// A sea (Sean, 2026-11-24): a wide basin whose ground is drawn down towards a bed under the water's level, deepest in
     /// its middle, with a ragged coast (bays and headlands from noise on the distance) and a shore <c>edge</c> wide where
-    /// the old ground slopes down into it. With <c>water</c> the basin holds water up to its level: for now the water is
-    /// flat blue ground (<see cref="SeaTint"/>), walked on like any other. Without it the basin is a dried-out sea bed, its
+    /// the old ground slopes down into it. With <c>water</c> the basin holds water up to its level: its flat top is
+    /// ground walked on like any other, coloured by <see cref="SeaTint"/> and drawn as water by the ground's shader
+    /// (waves, the sky's reflection, the sun's glint and shore foam: PlanetRenderer). Without it the basin is a dried-out sea bed, its
     /// floor a little rough. The level is the ground round the basin's rim (low in it, so the water meets the ground
     /// almost everywhere).
     /// </summary>
@@ -632,8 +633,16 @@ public sealed class Planetoid
     /// The ground's colour over the seas (drawing only): the water blue, darker towards a sea's middle, a sandy shore a few
     /// metres above it, and a dry sea's bed pale and patchy (salt and silt). Called after the ground's own colour.
     /// </summary>
-    public Vector3 SeaTint(double x, double y, double z, double h, Vector3 col)
+    public Vector3 SeaTint(double x, double y, double z, double h, Vector3 col) => SeaTint(x, y, z, h, col, out _);
+
+    /// <summary>
+    /// <see cref="SeaTint(double, double, double, double, Vector3)"/>, also giving the water's depth over its bed there in
+    /// metres (-1: not water). The depth is the basin's own (its bed under the level, faded across the shore), so it falls
+    /// to nothing at the water's edge: the water shader's colour and shore foam read it (PlanetRenderer).
+    /// </summary>
+    public Vector3 SeaTint(double x, double y, double z, double h, Vector3 col, out float water)
     {
+        water = -1;
         var list = Seas;
         if (list.Length == 0)
             return col;
@@ -650,7 +659,12 @@ public sealed class Planetoid
             {
                 if (Math.Abs(h - p.G) <= Quantum)
                 {
-                    var deep = TerrainGen.Smoothstep(Math.Clamp((p.R - dw) / (p.R * 0.55), 0, 1));
+                    var mid = Math.Clamp(dw / p.R, 0, 1);
+                    var bed = p.G - p.A * (0.35 + 0.65 * (1 - mid * mid));
+                    var before = HeightOver(PlacedFeatures, Array.IndexOf(PlacedFeatures, p), x, y, z); // (the ground before the sea: water vertices only)
+                    var depth = Math.Max(p.G - (before + (bed - before) * w), 0); // (as Sea draws the bed: nothing at the water's edge)
+                    water = (float)depth;
+                    var deep = TerrainGen.Smoothstep(Math.Clamp((depth - p.A * 0.2) / Math.Max(p.A * 0.8, 1), 0, 1));
                     var ripple = 1 + 0.04 * Noise3(x * Radius / 40, y * Radius / 40, z * Radius / 40, p.J + 51);
                     return Vector3.Lerp(s.Sea ?? DefaultSea, s.SeaDeep ?? DefaultSeaDeep, (float)deep) * (float)ripple;
                 }
