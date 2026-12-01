@@ -385,51 +385,10 @@ public sealed partial class Ui
 
         void Hs(params (string, JsonNode?)[] kv) => Cmd(C("setHull", [("hull", hid), .. kv]));
 
-        // The shape (Karl, 2026-11-30: tidier): the shape to use, then what to do with it, each row named in the label column.
-        H3("Shape");
-        Hint("Pick a shape, then add a segment at either end or use it on the picked station.");
-        Gallery("sdgal", _shapePick, n => _shapePick = n);
-        ButtonRow("Add segment", ("At bow##sdsb", () => Cmd(C("addStationFront", ("hull", hid), ("preset", _shapePick), ("len", 4)))),
-            ("At stern##sdss", () => Cmd(C("addStation", ("hull", hid), ("i", stations.Count - 1), ("preset", _shapePick), ("len", 4)))));
-        // Each station keeps its own point count: with a station picked the list changes that one, else every station.
-        var one = _selStation >= 0 && _selStation < stations.Count;
-        var cur = Arr(stations[one ? _selStation : 0], "p").Count();
-        Label(one ? "Points (this)" : "Points (all)");
-        ImGui.SetNextItemWidth(-1);
-        if (ImGui.BeginCombo("##sdpts"u8, $"{cur} points ({(cur - 1) * 2 + 2} facets round)"))
-        {
-            for (var n = 3; n <= 16; n++)
-                if (ImGui.Selectable($"{n} points ({(n - 1) * 2 + 2} facets round)", n == cur))
-                    Cmd(one ? C("points", ("hull", hid), ("i", _selStation), ("n", n)) : C("points", ("hull", hid), ("n", n)));
-            ImGui.EndCombo();
-        }
-        if (ImGui.IsItemHovered())
-            ImGuiSafe.SetTooltip(one ? "Points on this station's half profile (pick no station to set every station)." : "Points on every station's half profile (pick a station to set only that one).");
-        if (i >= 0 && i < stations.Count)
-        {
-            var s = stations[i];
-            H3($"Station {i + 1}");
-            ProfileEditor(h, i);
-            Label("Along (z m)");
-            Num("stz" + hid + "." + i, D(s, "z"), v => Cmd(C("moveStation", ("hull", hid), ("i", i), ("z", v))), 0.25);
-            Checkbox("Move the point on every station##sdall", _allStations, v => _allStations = v);
-            ButtonRow("Station", ("Use shape##sduse", () => Cmd(C("section", ("hull", hid), ("i", i), ("preset", _shapePick)))),
-                ("Split after##sdsplit", () => Cmd(C("addStation", ("hull", hid), ("i", i)))),
-                ("Remove##sddelst", () =>
-                {
-                    Cmd(C("delStation", ("hull", hid), ("i", i)));
-                    _selStation = -1;
-                    Rebuild();
-                }));
-            ButtonRow("Size", [.. new[] { ("Wider", 1.1, 1.0), ("Narrower", 0.9, 1.0), ("Taller", 1.0, 1.1), ("Lower", 1.0, 0.9), ("Bigger", 1.1, 1.1), ("Smaller", 0.9, 0.9) }
-                .Select(x => ($"{x.Item1}##sdsc{x.Item1}", (Action)(() => Cmd(C("scaleStation", ("hull", hid), ("i", i), ("sx", x.Item2), ("sy", x.Item3))))))]);
-            ButtonRow("Move", ("Up##sdshUp", () => Cmd(C("shiftStation", ("hull", hid), ("i", i), ("dy", 0.25)))),
-                ("Down##sdshDown", () => Cmd(C("shiftStation", ("hull", hid), ("i", i), ("dy", -0.25)))));
-            if (_shapeFrom is { } sf)
-                ButtonRow("Profile", ("Copy##sdcpsh", () => _shapeFrom = (hid, i)), ("Paste##sdpssh", () => Cmd(C("pasteShape", ("hull", hid), ("i", i), ("fromHull", sf.Hull), ("from", sf.I)))));
-            else
-                ButtonRow("Profile", ("Copy##sdcpsh", () => _shapeFrom = (hid, i)));
-        }
+        // The shape (Karl, 2026-11-30: tidier): the shape to use, then what to do with it, each row named in the label column. One fold
+        // with the picked station's editor and buttons, like Material and Cladding (Karl, 2026-12-01); open until folded.
+        if (Fold("Shape##sdfShape", open: true))
+            ShapeFold(h, hid, stations, i);
 
         if (Fold("Material##sdfMaterial"))
         {
@@ -576,13 +535,61 @@ public sealed partial class Ui
         }
     }
 
-    /// <summary>A folding section of the hull inspector (its look: material, cladding, paint...), closed to start: the shape comes first.</summary>
-    private static bool Fold(string label)
+    /// <summary>The Shape fold of a hull body: the shape to use, the points, and the picked station's profile and buttons.</summary>
+    private void ShapeFold(JsonElement h, int hid, List<JsonElement> stations, int i)
+    {
+        Hint("Pick a shape, then add a segment at either end or use it on the picked station.");
+        Gallery("sdgal", _shapePick, n => _shapePick = n);
+        ButtonRow("Add segment", ("At bow##sdsb", () => Cmd(C("addStationFront", ("hull", hid), ("preset", _shapePick), ("len", 4)))),
+            ("At stern##sdss", () => Cmd(C("addStation", ("hull", hid), ("i", stations.Count - 1), ("preset", _shapePick), ("len", 4)))));
+        // Each station keeps its own point count: with a station picked the list changes that one, else every station.
+        var one = _selStation >= 0 && _selStation < stations.Count;
+        var cur = Arr(stations[one ? _selStation : 0], "p").Count();
+        Label(one ? "Points (this)" : "Points (all)");
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("##sdpts"u8, $"{cur} points ({(cur - 1) * 2 + 2} facets round)"))
+        {
+            for (var n = 3; n <= 16; n++)
+                if (ImGui.Selectable($"{n} points ({(n - 1) * 2 + 2} facets round)", n == cur))
+                    Cmd(one ? C("points", ("hull", hid), ("i", _selStation), ("n", n)) : C("points", ("hull", hid), ("n", n)));
+            ImGui.EndCombo();
+        }
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip(one ? "Points on this station's half profile (pick no station to set every station)." : "Points on every station's half profile (pick a station to set only that one).");
+        if (i >= 0 && i < stations.Count)
+        {
+            var s = stations[i];
+            H3($"Station {i + 1}");
+            ProfileEditor(h, i);
+            Label("Along (z m)");
+            Num("stz" + hid + "." + i, D(s, "z"), v => Cmd(C("moveStation", ("hull", hid), ("i", i), ("z", v))), 0.25);
+            Checkbox("Move the point on every station##sdall", _allStations, v => _allStations = v);
+            ButtonRow("Station", ("Use shape##sduse", () => Cmd(C("section", ("hull", hid), ("i", i), ("preset", _shapePick)))),
+                ("Split after##sdsplit", () => Cmd(C("addStation", ("hull", hid), ("i", i)))),
+                ("Remove##sddelst", () =>
+                {
+                    Cmd(C("delStation", ("hull", hid), ("i", i)));
+                    _selStation = -1;
+                    Rebuild();
+                }));
+            ButtonRow("Size", [.. new[] { ("Wider", 1.1, 1.0), ("Narrower", 0.9, 1.0), ("Taller", 1.0, 1.1), ("Lower", 1.0, 0.9), ("Bigger", 1.1, 1.1), ("Smaller", 0.9, 0.9) }
+                .Select(x => ($"{x.Item1}##sdsc{x.Item1}", (Action)(() => Cmd(C("scaleStation", ("hull", hid), ("i", i), ("sx", x.Item2), ("sy", x.Item3))))))]);
+            ButtonRow("Move", ("Up##sdshUp", () => Cmd(C("shiftStation", ("hull", hid), ("i", i), ("dy", 0.25)))),
+                ("Down##sdshDown", () => Cmd(C("shiftStation", ("hull", hid), ("i", i), ("dy", -0.25)))));
+            if (_shapeFrom is { } sf)
+                ButtonRow("Profile", ("Copy##sdcpsh", () => _shapeFrom = (hid, i)), ("Paste##sdpssh", () => Cmd(C("pasteShape", ("hull", hid), ("i", i), ("fromHull", sf.Hull), ("from", sf.I)))));
+            else
+                ButtonRow("Profile", ("Copy##sdcpsh", () => _shapeFrom = (hid, i)));
+        }
+    }
+
+    /// <summary>A folding section of the hull inspector (its look: material, cladding, paint...), closed to start unless asked open (the shape).</summary>
+    private static bool Fold(string label, bool open = false)
     {
         ImGui.Spacing();
         ImGui.PushStyleColor(ImGuiCol.Text, SdAmber);
         ImGui.SetNextItemAllowOverlap(); // (the "?" at its end takes its own clicks: TipFlush)
-        var open = ImGui.CollapsingHeader(label, ImGuiTreeNodeFlags.None);
+        open = ImGui.CollapsingHeader(label, open ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None);
         ImGui.PopStyleColor();
         TipAnchor();
         return open;
