@@ -18,7 +18,7 @@ namespace CallOfSlop;
 /// </para>
 /// Directions use the world's axes: the faces are +X, -X, +Y, -Y, +Z, -Z in that order.
 /// </summary>
-public sealed class Planetoid
+public sealed partial class Planetoid
 {
     /// <summary>The centre (world metres).</summary>
     public double Cx, Cy, Cz;

@@ -105,6 +105,25 @@ edge. No textures or extra geometry; reflections are the sky only (no ground, pl
 Two seas mustn't overlap (their levels differ: make_worlds.py places them apart). Seas are made in
 `tools/planets/make_worlds.py` (`SEAS`, WORLDS.md "Seas").
 
+## Rock layers, wet ground and scree
+
+Ground colour only (Tangle terrain variety, Sean 2026-12-01); no textures, no change to the ground's shape.
+
+- **Strata.** The surface's `strata` (`{ "shades": [2 to 6 colours], "band": 9, "tilt": 40, "wobble": 3, "mix": 0.85 }`)
+  draws rock in bands by height: `band` m thick on average (thick and thin), the band surfaces dipping up to `tilt` m
+  over a kilometre or two and wobbling `wobble` m along a wall, each band's shade picked by a hash of its number and
+  kept to the plain rock's brightness (so a biome's pale or dark rock stays pale or dark). `mix` is how far the bands
+  replace the plain rock colour. The planet's ground shader works them out per pixel (`PlanetRenderer` `StrataRock`),
+  so a sheer karst or tepui wall a few vertices tall still shows its layers, and a band under a pixel or two fades to
+  the shades' mean far off; the dug tops and `--png` use the same rule on the CPU (`TerrainData.StrataRock`,
+  `StrataWarp`: keep the two alike).
+- **Wet ground and scree** come from the features (`Planetoid.GroundMarks`, PlanetoidMarks.cs): a sea's shore up to 12 m
+  over its water and a gorge's floor (a `rift` deeper than 15 m) are wet, a karst tower's skirt and a gorge wall's foot
+  hold scree; only on a world whose surface gives `wetDark` or `scree` (Tangle). `TerrainData.ColourOf` darkens wet ground by `wetDark` (0 to 0.6) with patches of `mud` on gentle wet ground,
+  and lays speckled `scree` (else the rock's colour, a little lighter) on gentle ground there. A new feature that makes
+  water or walls (rivers, tepuis) adds its marks in `GroundMarks`. `--check-planetoid` prints their cost a point and the
+  share of the world they touch.
+
 ## Making a world
 
 New worlds and overhauls are written by the game's C# planet generator (Sean, 2026-11-30): a world is a class under

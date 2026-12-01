@@ -209,6 +209,13 @@ public sealed class PlanetBiomes
         s.IcePatches = world.IcePatches;
         s.IceScale = world.IceScale;
         s.Sand = world.Sand;
+        s.Strata = world.Strata;
+        s.StrataBand = world.StrataBand;
+        s.StrataTilt = world.StrataTilt;
+        s.StrataWobble = world.StrataWobble;
+        s.WetDark = world.WetDark;
+        s.Mud = world.Mud;
+        s.Scree = world.Scree;
         var keep = 1 - total;
         Vector3 g = world.Grass * keep, d = world.Dirt * keep, r = world.Rock * keep;
         for (var b = 0; b < List.Count; b++)
@@ -220,6 +227,7 @@ public sealed class PlanetBiomes
             d += (bi.Dirt ?? world.Dirt) * w[b];
             r += (bi.Rock ?? world.Rock) * w[b];
         }
+        s.StrataMix = world.StrataMix;
         s.Grass = g;
         s.Dirt = d;
         s.Rock = r;
