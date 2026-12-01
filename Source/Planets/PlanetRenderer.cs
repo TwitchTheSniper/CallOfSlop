@@ -216,8 +216,9 @@ public sealed unsafe partial class PlanetRenderer
             vec3 c = y >= 0.0 ? mix(uSkyHorizon, uSkyZenith, sqrt(min(y, 1.0)))
                               : mix(uSkyHorizon, uSkyGround, smoothstep(0.0, 0.3, -y));
             float s = max(dot(dw, uSkyHazeDir), 0.0);
-            float h = uSkyHaze.w * pow(s, 6.0) * (1.0 - 0.6 * min(abs(y), 1.0));
-            return mix(c, uSkyHaze.rgb, clamp(h, 0.0, 1.0));
+            float lit = uLitFog.w > 0.5 ? 1.0 : 0.0; // (lit fog: Lighting.FogGradient's light on the gradient and the sun's glow)
+            float h = uSkyHaze.w * mix(1.0, uLitFog.y, lit) * pow(s, 6.0) * (1.0 - 0.6 * min(abs(y), 1.0));
+            return mix(c, uSkyHaze.rgb, clamp(h, 0.0, 1.0)) * mix(1.0, uLitFog.x, lit);
         }
 
         float Tri(vec3 p, vec3 w, float layer)
@@ -393,10 +394,10 @@ public sealed unsafe partial class PlanetRenderer
             {
                 vec3 v = vWorld - uCam;
                 float dist = length(v);
-                float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0) * uFogMax;
+                vec3 d = v / max(dist, 1e-4);
+                float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0) * uFogMax * FogHeight(d, dist);
                 if (f > 0.0) // (the near ground: no fog, so no sky gradient to work out)
                 {
-                    vec3 d = v / max(dist, 1e-4);
                     vec3 fogCol = uSkyFog > 0.5 ? GradientLocal(uToLocal * d, d) : uFog;
                     lit = mix(lit, fogCol, f);
                 }

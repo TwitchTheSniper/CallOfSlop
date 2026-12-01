@@ -28,10 +28,15 @@ namespace CallOfSlop;
 /// Which way is up for the hemisphere ambient (sky light from above, ground bounce from below). Zero: world +Y. On a
 /// planetoid in a star system it is away from the ground's centre at the camera (SkySettings.Light).
 /// </param>
+/// <param name="LitFog">
+/// Lit fog on a planetoid (<see cref="Lighting.LitFog"/>, 2026-12-01): x the light reaching the air against a clear day's (scales the
+/// sky gradient the haze takes), y the sun's share getting through the clouds (scales the sun's haze lobe and the volume fog's
+/// sunlight; the time of day is already in both), z the horizon's dip at the camera, w 1 when on. Zero: the old painted fog (flat maps, menus).
+/// </param>
 public readonly record struct LightSetup(
     Vector3 SunDir, Vector3 SunColor, Vector3 AmbSky, Vector3 AmbGround, float FogMax,
     bool SkyFog, Vector3 Zenith, Vector3 Horizon, Vector3 Ground, Vector3 HazeDir, Vector4 Haze, Vector4 OuterFog = default,
-    float[]? OuterStarts = null, Vector3 Up = default);
+    float[]? OuterStarts = null, Vector3 Up = default, Vector4 LitFog = default);
 
 /// <summary>
 /// The scene's one light setup, shared by every renderer so boxes, terrain, foliage, props and meshes are lit the
@@ -109,6 +114,7 @@ public static unsafe class Lighting
         uniform vec4 uSkyHaze;    // horizon glow colour, strength
         uniform vec4 uOuterFog;   // flat shaped maps: centre x, z, start / end radius (w <= z: off); see LightSetup.OuterFog
         uniform vec4 uOuterR[16]; // with uOuterFog: the fade's start radius per direction, 64 packed 4 to a vec4 (Map.OuterFogStarts)
+        uniform vec4 uLitFog;     // planetoids: x light on the air / a clear day's, y sun through the clouds, z horizon dip, w 1 = on (LightSetup.LitFog)
 
         // wrap: 0 = plain Lambert (solid surfaces), ~0.5 = leaves (light leaks round the edges)
         vec3 ApplyLightVis(vec3 albedo, vec3 n, float wrap, vec3 sunColor)
@@ -618,20 +624,47 @@ public static unsafe class Lighting
             return mix(uOuterR[i >> 2][i & 3], uOuterR[j >> 2][j & 3], t);
         }
 
+        // The haze's colour along d (unit). Off a planetoid: the sky's gradient, as painted. On one (uLitFog.w), the haze is light the air
+        // scatters (Hoffman-Preetham, Quilez's "better fog", Unreal's sky-lit height fog): the gradient's hue, as bright as the light
+        // reaching the air (uLitFog.x: the sun through the clouds and the sky against a clear day), its sun-side glow only as strong as
+        // the sun getting through (uLitFog.y), and "up" the camera's, not world +Y, with the horizon dipped as the sky draws it.
+        vec3 FogGradient(vec3 d)
+        {
+            if (uLitFog.w < 0.5)
+                return SkyGradient(d);
+            float y = (dot(d, uUp) + uLitFog.z) / (1.0 + uLitFog.z);
+            vec3 c = y >= 0.0 ? mix(uSkyHorizon, uSkyZenith, sqrt(min(y, 1.0)))
+                              : mix(uSkyHorizon, uSkyGround, smoothstep(0.0, 0.3, -y));
+            float s = max(dot(d, uSkyHazeDir), 0.0);
+            float h = uSkyHaze.w * uLitFog.y * pow(s, 6.0) * (1.0 - 0.6 * min(abs(y), 1.0));
+            return mix(c, uSkyHaze.rgb, clamp(h, 0.0, 1.0)) * uLitFog.x;
+        }
+
+        // How much of the haze a ray of length dist along d holds against a level one: the air thins with height (scale height
+        // 1.5 km), so a ray climbing to a far crown or a peak crosses less of it (the integral of exp(-h/H) along the ray, Quilez).
+        // Planetoids only; never more than a level ray's.
+        float FogHeight(vec3 d, float dist)
+        {
+            if (uLitFog.w < 0.5)
+                return 1.0;
+            float k = dist * max(dot(d, uUp), 0.0) / 1500.0;
+            return k < 1e-3 ? 1.0 : (1.0 - exp(-k)) / k;
+        }
+
         vec3 ApplyFog(vec3 col, vec3 world)
         {
             if (uFogRange.y <= uFogRange.x)
                 return col;
             vec3 v = world - uCam;
             float dist = length(v);
-            float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0) * uFogMax;
+            float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0) * uFogMax * FogHeight(v / max(dist, 1e-4), dist);
             if (uOuterFog.w > uOuterFog.z) // past a shaped map's outline: fully into the horizon, wherever the camera is
             {
                 vec2 od = world.xz - uOuterFog.xy;
                 float os = OuterStart(od);
                 f = max(f, smoothstep(os, os + (uOuterFog.w - uOuterFog.z), length(od)));
             }
-            vec3 fogCol = uSkyFog > 0.5 ? SkyGradient(v / max(dist, 1e-4)) : uFog;
+            vec3 fogCol = uSkyFog > 0.5 ? FogGradient(v / max(dist, 1e-4)) : uFog;
             return mix(col, fogCol, f);
         }
         """;
@@ -703,13 +736,14 @@ public static unsafe class Lighting
         for (var i = 0; i < Map.OuterFogDirections; i++)
             starts[i] = l.OuterStarts is { Length: Map.OuterFogDirections } r ? r[i] : l.OuterFog.Z;
         Native.glUniform4fv(loc[14], Map.OuterFogDirections / 4, starts); // packed 4 per vec4 (fewer uniform slots)
+        Native.glUniform4f(loc[15], l.LitFog.X, l.LitFog.Y, l.LitFog.Z, l.LitFog.W);
     }
 
     // Each program's light uniform locations, in Send's order (the light changes every frame in a star system: the sun and
     // "up" move, and asking GL for 15 names in every scene program each time was CPU for nothing). Upload makes them again,
     // so a program id GL hands out again after a delete never reads an old program's.
     private static readonly Dictionary<uint, int[]> LocCache = new();
-    private static readonly string[] SendNames = ["uSunDir", "uSunColor", "uAmbSky", "uAmbGround", "uUp", "uSkyTint", "uFogMax", "uSkyFog", "uSkyZenith", "uSkyHorizon", "uSkyGround", "uSkyHazeDir", "uSkyHaze", "uOuterFog", "uOuterR"];
+    private static readonly string[] SendNames = ["uSunDir", "uSunColor", "uAmbSky", "uAmbGround", "uUp", "uSkyTint", "uFogMax", "uSkyFog", "uSkyZenith", "uSkyHorizon", "uSkyGround", "uSkyHazeDir", "uSkyHaze", "uOuterFog", "uOuterR", "uLitFog"];
 
     private static int[] Locs(uint program, bool fresh = false)
     {
@@ -736,7 +770,42 @@ public static unsafe class Lighting
 
     /// <summary>The uniform names <see cref="Glsl"/> declares (the self-test checks the shader and the C# agree); the array uOuterR is apart.</summary>
     public static readonly string[] UniformNames =
-        ["uSunDir", "uSunColor", "uAmbSky", "uAmbGround", "uUp", "uSkyTint", "uFogMax", "uCam", "uFog", "uFogRange", "uSkyFog", "uSkyZenith", "uSkyHorizon", "uSkyGround", "uSkyHazeDir", "uSkyHaze", "uOuterFog", "uLitA", "uLitB", "uLitC", "uSunShadow", "uWorldShadow"];
+        ["uSunDir", "uSunColor", "uAmbSky", "uAmbGround", "uUp", "uSkyTint", "uFogMax", "uCam", "uFog", "uFogRange", "uSkyFog", "uSkyZenith", "uSkyHorizon", "uSkyGround", "uSkyHazeDir", "uSkyHaze", "uOuterFog", "uLitFog", "uLitA", "uLitB", "uLitC", "uSunShadow", "uWorldShadow"];
+
+    /// <summary>How much of the sun a full cloud cover keeps off the air (the rest of the sky's cover in proportion).</summary>
+    public const float CloudSunBlock = 0.75f;
+
+    /// <summary>The sun's weight in the light the haze scatters, against the sky's ambient at 1 (the sun lights the air from one side).</summary>
+    public const float FogSunShare = 0.5f;
+
+    /// <summary>
+    /// <paramref name="now"/> with its lit fog (<see cref="LightSetup.LitFog"/>) on a planetoid with a sky: the haze is light the air
+    /// scatters, so it is as bright as the sun and sky reaching it, against a clear day's (Fog colour from the light, research page
+    /// "Why Tangle's fog glows", 2026-12-01). The clouds (the sky's cover and the weather's) keep the sun off it, a set sun leaves only the
+    /// sky. <paramref name="stormK"/>: how far a storm already turned the sky's colours to its own lit grey (RainStorm.Gloom, ColdStorm's
+    /// level), which this leaves alone. Steps of 1/64, so the light is re-sent only when it really changes. Any other map: unchanged.
+    /// </summary>
+    public static LightSetup LitFog(Map map, in LightSetup now, float stormK, Vector3 camera)
+    {
+        if (map.Planetoid is not { } pl || map.Skybox is not { } s || !now.SkyFog)
+            return now;
+        var clear = s.Light();
+        var clearSun = Lum(s.SunColor) * s.SunIntensity * DefaultSunStrength;
+        var refLight = MathF.Max(Lum(clear.AmbSky) + FogSunShare * clearSun, 1e-3f);
+        var cover = s.CloudCoverage + (1f - s.CloudCoverage) * SkyRenderer.WeatherCover;
+        var sun = Lum(now.SunColor) * (1f - CloudSunBlock * Math.Clamp(cover, 0f, 1f));
+        var iso = (Lum(now.AmbSky) + FogSunShare * sun) / refLight;
+        iso += (1f - iso) * Math.Clamp(stormK, 0f, 1f);
+        var lobe = 1f - CloudSunBlock * Math.Clamp(cover, 0f, 1f); // (the sun's share through the clouds alone: the haze and the sun's colour carry the time of day)
+        var dip = PlanetRenderer.HorizonDip(pl, camera);
+        return now with
+        {
+            LitFog = new Vector4(MathF.Round(Math.Clamp(iso, 0f, 1.25f) * 64f) / 64f, MathF.Round(Math.Clamp(lobe, 0f, 1f) * 64f) / 64f,
+                MathF.Round(dip * 256f) / 256f, 1f),
+        };
+    }
+
+    private static float Lum(Vector3 c) => (c.X + c.Y + c.Z) / 3f;
 
     /// <summary>
     /// C# mirror of <see cref="Glsl"/>'s SkyGradient under <paramref name="l"/> (the self-test checks horizons with it).

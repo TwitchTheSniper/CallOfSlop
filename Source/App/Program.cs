@@ -1329,7 +1329,7 @@ public static unsafe partial class Program
             SpaceSky.UpdateAway(map, away.awaySpace, away.awaySys, away.awayPose, away.awayGalaxy, away.awayBody, spaceT, Gfx.CameraPosition);
         else
             SpaceSky.Update(map, _session?.Space, spaceT, Gfx.CameraPosition); // a map in a star system: the real sun and moon (Source/Render/Sky/SpaceSky.cs)
-        Lighting.Use(StormLight(map)); // this map's sun, ambient and sky-coloured fog in every scene shader, under its storm if it has one (no-op if unchanged; Program.Storm.cs)
+        Lighting.Use(Lighting.LitFog(map, StormLight(map), StormFogK(map), Gfx.CameraPosition)); // this map's sun, ambient and sky-coloured fog in every scene shader, under its storm if it has one (no-op if unchanged; Program.Storm.cs)
         (LightGrid.Enabled, LightGrid.DynamicEnabled) = (_settings.Lighting != LightingQuality.Off, _settings.Lighting == LightingQuality.Full);
         DrawSunShadows(); // the ships' and vehicles' shadow map from the key light, before anything it falls on (Source/Render/SunShadows.cs)
         LightGrid.BeginWorld(map, Glfw.Time); // a lit map's baked light grid for this frame's world (Source/Render/LightGrid.cs; unlit maps: off)

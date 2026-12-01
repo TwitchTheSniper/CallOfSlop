@@ -132,6 +132,12 @@ public static unsafe class VolumeFog
             float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             float g = uFogB.w;
             float sunPhase = Hg(dot(uSunDir, rd), g) * 0.7 + 0.3;
+            // Lit fog (Lighting.LitFog): the clouds keep the sun off the mist as they keep it off the haze, and the sun and sky
+            // the mist scatters are never brighter than the haze along the same ray (the forward lobe alone put 2x white into
+            // thick mist looked at towards a sun behind cloud: research page "Why Tangle's fog glows", 2026-12-01).
+            bool litFog = uLitFog.w > 0.5;
+            float cloudSun = litFog ? uLitFog.y : 1.0;
+            vec3 lightCap = litFog ? FogGradient(rd) * 1.1 : vec3(1e9);
             vec3 scat = vec3(0.0);
             float trans = 1.0;
             float prevT = 0.0;
@@ -175,8 +181,8 @@ public static unsafe class VolumeFog
                     continue;
                 float day = smoothstep(-0.15, 0.1, dot(uSunDir, up));
                 vec3 light = uAmbSky * (uFogC.z * mix(0.06, 1.0, day));
-                light += uSunColor * (uFogC.y * sunPhase * day * SunShadow(p, vec3(0.0)));
-                light *= uFogC.w;
+                light += uSunColor * (uFogC.y * sunPhase * day * cloudSun * SunShadow(p, vec3(0.0)));
+                light = min(light * uFogC.w, lightCap);
                 int cl;
                 int nl = min(LitList(p, nd5, cl), LampMost);
                 vec3 lamps = vec3(0.0);
