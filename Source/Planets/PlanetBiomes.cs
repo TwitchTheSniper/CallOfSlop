@@ -114,6 +114,15 @@ public sealed class PlanetBiomes
     public float TempPole = 0, TempEquator = 20, Lapse = 6, TempNoise = 3, TempScale = 2500;
     public float WetScale = 3000, WetLow = 0, WetLowEdge = 120, WetLowAdd = 0.25f;
 
+    /// <summary>
+    /// How much the features' own wetness adds (<c>featureWet</c>, 0: none): river valleys and gorge floors
+    /// (Planetoid.FeatureWetness), so river forest, palm belts and swamp follow the water. Set by the planetoid that owns these biomes.
+    /// </summary>
+    public float FeatureWetAdd;
+
+    [NotBaked]
+    public Func<double, double, double, double, float>? FeatureWet;
+
     /// <summary>Soft edges: degrees of temperature, wetness and metres of height over which a biome fades out.</summary>
     public float TempSoft = 2, WetSoft = 0.06f, HeightSoft = 40;
 
@@ -165,7 +174,8 @@ public sealed class PlanetBiomes
     {
         var n = Planetoid.Fbm3(x * radius, y * radius, z * radius, WetScale, 3, 0.5, 2, Seed + 97);
         var low = WetLowAdd * Smooth((WetLow - h) / Math.Max(WetLowEdge, 1f) + 0.5f);
-        return (float)(0.5 + n * 0.8) + low;
+        var feature = FeatureWetAdd > 0 && FeatureWet is { } fw ? FeatureWetAdd * fw(x, y, z, h) : 0;
+        return (float)(0.5 + n * 0.8) + low + feature;
     }
 
     /// <summary>
@@ -324,6 +334,7 @@ public sealed class PlanetBiomes
                 case "wetlow": p.WetLow = (float)Num(v, where, "wetLow", -1e5, 1e5); break;
                 case "wetlowedge": p.WetLowEdge = (float)Num(v, where, "wetLowEdge", 1, 1e5); break;
                 case "wetlowadd": p.WetLowAdd = (float)Num(v, where, "wetLowAdd", -1, 1); break;
+                case "featurewet": p.FeatureWetAdd = (float)Num(v, where, "featureWet", 0, 2); break;
                 case "tempsoft": p.TempSoft = (float)Num(v, where, "tempSoft", 0.1, 50); break;
                 case "wetsoft": p.WetSoft = (float)Num(v, where, "wetSoft", 0.01, 1); break;
                 case "heightsoft": p.HeightSoft = (float)Num(v, where, "heightSoft", 1, 5000); break;
@@ -339,7 +350,7 @@ public sealed class PlanetBiomes
                         p.List.Add(ParseBiome(b, $"{where}.list[{k++}]", p.List.Count));
                     break;
                 default:
-                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: seed, tempPole, tempEquator, lapse, tempNoise, tempScale, wetScale, wetLow, wetLowEdge, wetLowAdd, tempSoft, wetSoft, heightSoft, clumps, clumpScale, standScale, clearFlats, list)");
+                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: seed, tempPole, tempEquator, lapse, tempNoise, tempScale, wetScale, wetLow, wetLowEdge, wetLowAdd, featureWet, tempSoft, wetSoft, heightSoft, clumps, clumpScale, standScale, clearFlats, list)");
             }
         }
         if (p.List.Count is 0 or > MaxBiomes)
@@ -481,6 +492,8 @@ public sealed class PlanetBiomes
     {
         mix(Seed); mix(TempPole); mix(TempEquator); mix(Lapse); mix(TempNoise); mix(TempScale);
         mix(WetScale); mix(WetLow); mix(WetLowEdge); mix(WetLowAdd); mix(ClearFlats ? 1 : 0); mix(Clumps); mix(ClumpScale); mix(StandScale);
+        if (FeatureWetAdd > 0) // (worlds without it keep the fingerprint they had)
+            mix(FeatureWetAdd);
         foreach (var b in List)
         {
             mix(b.TempMin); mix(b.TempMax); mix(b.WetMin); mix(b.WetMax); mix(b.HeightMin); mix(b.HeightMax); mix(b.SlopeMax);

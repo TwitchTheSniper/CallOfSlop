@@ -67,6 +67,7 @@ Features (lat/lon in degrees: latitude 90 is the +Y pole, longitude 0 faces +Z a
 | `gullies` | lat, lon, radius, edge = radius x 0.3, inner = radius x 0.15, depth = 12, spacing = 90, stretch = 4, octaves = 3, seed = 1 | V cuts running out from a centre down a mountain's flanks (put it on the mountain's centre, after it): about `spacing` m apart halfway out and `stretch` times longer than that, up to `depth` deep; each octave adds finer, shallower ones between. None within `inner` (the summit), full by half as far again. |
 | `field` | lat, lon, length, width, bearing = 0, square = 4, wander = 0.15, edge = 25, step = 0, sharp = 0.8, flat = 0, cut = 6, crop = 0, overgrown = 0, seed = 1 | A field or clearing (PlanetFields.cs): a superellipse `length` x `width` along `bearing` (`square` 2 an ellipse, more a rounded box) whose outline wanders by `wander`, fading out over `edge` m. Its ground is eased towards the median ground round it by `flat` (0 to 1), at most `cut` m either way, then stepped into paddy terraces `step` m high following the contours (risers over the last 1 - `sharp` of a step). `crop` names a field biome (BIOMES.md "Field biomes") whose soil and plants take over inside it; `overgrown` (0 to 1) gives patches about 28 m across back to the land round it. Put fields after the fine grain, so treads lie smooth. |
 | `sea` | lat, lon, radius, depth, edge = radius x 0.4, coast = 0.35, water = false, rough = 2, seed = 1 | A sea's basin ("Seas" below): the ground drawn down to a bed `depth` under the water's level in its middle, a ragged coast (`coast` 0 round to 0.6 deeply bayed) and a shore `edge` wide. `water` fills it to the level with flat ground; without it, it is a dry sea bed with `rough` m of swells. The level is worked out from the ground round the rim. Put it after every noise (the fine grain too), so the water is flat. |
+| `river` | lat, lon, width, path, toLat, toLon, steer = 14, bearing = 0, length = 20000, mouth = width x 2.5, depth = 1 + width x 0.08, drop = 2.5, bank = width x 1.5 + 10, fall = 0.5, wander = width x 1.5 + 8, meander = width x 14 + 120, rough = 0.3, silt = 0.35, forest = 150, seed = 1 | A river ("Rivers" below) from its source at lat / lon: through the `path` points ([lat, lon] pairs), or traced down the ground along `bearing` (towards `toLat`, `toLon` if given) until it meets a lake's or a sea's water or runs `length` m. Its water is the ground along it less `drop`, kept as the running lowest, so it never climbs: rapids and falls where the ground drops, a cut gorge where it rises. Put rivers last, after the seas. |
 | `cave` | lat, lon, bearing, radius = 2.6, chamber = 8, cover = 14, climb = 8, wander = radius x 2, seed = 1 | Not a height: a cave dug when a fresh world starts ("Caves" below). |
 
 A `noise` may also take `lat`, `lon`, `radius` and `edge` (half the radius if not said): the noise is laid only round
@@ -105,6 +106,45 @@ edge. No textures or extra geometry; reflections are the sky only (no ground, pl
 
 Two seas mustn't overlap (their levels differ: make_worlds.py places them apart). Seas are made in
 `tools/planets/make_worlds.py` (`SEAS`, WORLDS.md "Seas").
+
+## Rivers
+
+(Tangle terrain wave 2, Sean 2026-12-01: full rivers and lakes.) A `river` is a course from a source (`PlanetoidRivers.cs`).
+With `path` the course runs through the points given, the way that digs the less (as a level rift floor), and with a
+`length` it is then traced on from its lower end. Without `path` it is traced from the source: every 40 m it steps to the
+lowest of seven points in a fan 120 degrees wide ahead, a little against turning and against ground it passed before;
+with a target (`toLat`, `toLon`) turning away from it costs `steer` m a 60 degrees, a quarter of that while the ground
+still falls ahead and all of it where every way climbs or after a dozen steps without getting lower (a crater's bowl:
+the course climbs out towards the target and the level cuts the outlet). A course starting on a lake's water leaves it
+and never goes back in; it ends in the next lake or sea it meets (three steps into the water). The course is rounded,
+bent into meanders (`wander` m either way, `meander` m apart) and cut into 30 m segments.
+
+**The water's level** is the ground along the course (the features before the river) less `drop`, kept as the running
+lowest from the source and falling at least `fall` m a km; on a lake's water it is the lake's level. A mouth in a sea
+holds the level up to the sea's, so it never dips under it by a low coast. Where the ground falls fast the level falls
+with it (rapids from 4%, falls from 35% over a segment; `--check-planetoid` counts both); where it rises the bed is cut
+through it, a gorge. **The ground** across the channel (half its width: `width` at the source widening to `mouth`) is
+the water's top, sloped along the course: water is drawn ground, as a sea's. The banks shelve out over `bank` m, wider
+where the cut is deep (up to 2.5 times, so a deep cut opens into a V, not a slot), roughened by `rough` along their edge.
+
+Each river's segments sit in bins over the cube's six faces (each in the cell of its middle on every face that sees it,
+a cell at least twice the banks' reach); a height asks the 2 x 2 cells nearest it, so its cost doesn't grow with the
+river's length (Tangle's eight rivers: no change to the 1.1 to 1.3 us a height `--check-planetoid` measures). A second
+set of bins, wider by `forest`, serves the biomes.
+
+**What reads them.** `IsWater` and `SeaTint` see a river's water (the colour: the sea's, deeper in the middle, muddied
+by `silt`; its depth from the middle out to the edge for the shader), `OverSea` gives a calm river's banks to the plants
+of a shore (mangroves, palm belts; not rapids or falls), `GroundMarks` wets the banks, and
+`Planetoid.FeatureWetness` (a river's valley out to `forest` m, down near its level, and gorge floors) adds the biomes'
+`featureWet` to their wetness: river forest and swamp follow the water.
+
+**Flowing water.** The ground shader reads the water's slope from the ground's normal (a sea's is flat): where it tilts
+and the water is a little deep, its waves are carried down the slope in two phases half a cycle apart and crossfaded,
+faster the steeper; rapids froth in streaks along the flow and falls are white water. `--check-planetoid ... --png OUT
+--zoom LAT,LON,KM` draws a place up close (600 x 600, north up) with the rivers, banks and white water.
+
+Tangle has a crater lake in the Crown's caldera and the crater at 15, 120, tarns on four peaks, pools at three gorges'
+low ends, five rivers traced from the lakes to the seas, and three along the gorges' level floors to their pools.
 
 ## Rock layers, wet ground and scree
 

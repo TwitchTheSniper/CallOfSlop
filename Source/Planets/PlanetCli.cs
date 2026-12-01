@@ -4,7 +4,7 @@ using System.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// "--check-planetoid FILE [--png OUT.png] [--at LAT,LON]...": for world makers (docs/planets/PLANETS.md "Making a
+/// "--check-planetoid FILE [--png OUT.png [--zoom LAT,LON,KM]...] [--at LAT,LON]...": for world makers (docs/planets/PLANETS.md "Making a
 /// world"). Loads a planetoid map and prints what its ground is: the features' own bounds, the heights and slopes a
 /// sampling finds, how much of it each surface rule colours, the time a height takes, a digest of the sampled heights
 /// (the same on every machine) and the ground at any points asked for (a landing ground, a site). The picture is the
@@ -19,6 +19,7 @@ public static class PlanetCli
         string? file = null, png = null;
         var at = new List<(double Lat, double Lon)>();
         var lines = new List<double[]>();
+        var zooms = new List<double[]>();
         for (var k = 0; k < args.Length; k++)
         {
             var v = k + 1 < args.Length ? args[k + 1] : null;
@@ -30,6 +31,12 @@ public static class PlanetCli
                      && double.TryParse(ll[0], System.Globalization.CultureInfo.InvariantCulture, out var la)
                      && double.TryParse(ll[1], System.Globalization.CultureInfo.InvariantCulture, out var lonArg))
                 at.Add((la, lonArg));
+            else if (args[k].Equals("--zoom", StringComparison.OrdinalIgnoreCase) && v?.Split(',') is { Length: 3 } zi)
+            {
+                var nums = zi.Select(t => double.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : double.NaN).ToArray();
+                if (!nums.Any(double.IsNaN))
+                    zooms.Add(nums);
+            }
             else if (args[k].Equals("--line", StringComparison.OrdinalIgnoreCase) && v?.Split(',') is { Length: 4 or 5 } li)
             {
                 var nums = li.Select(t => double.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : double.NaN).ToArray();
@@ -149,6 +156,8 @@ public static class PlanetCli
                     water++;
             }
             Console.WriteLine($"seas: {string.Join("; ", p.SeaSummary())}; {water * 100.0 / all:0.0}% of the ground is water");
+            foreach (var line in p.RiverSummary()) // (rivers: PlanetoidRivers.cs)
+                Console.WriteLine(line);
         }
 
         // Ore: what the world's ground holds (WORLDS.md "Ore"), and how much of the sampled ground lies over a deposit.
@@ -345,8 +354,70 @@ public static class PlanetCli
             }
             MapKit.PngWriter.Write(png, w, hgt, rgb);
             Console.WriteLine($"picture: {png} ({w} x {hgt}: longitude -180 to 180 across, north up, rows even in area)");
+            foreach (var z in zooms)
+                Zoom(p, z, Path.ChangeExtension(png, null) + $"-zoom{z[0]:0.##}_{z[1]:0.##}.png");
         }
         return 0;
+    }
+
+    /// <summary>
+    /// <c>--zoom LAT,LON,KM</c> (with --png): a 600 x 600 picture of the ground KM km square round a place, north up, coloured
+    /// as the drawing colours it (biomes, marks, seas and rivers) and lit from the upper left: rivers, banks and falls.
+    /// </summary>
+    private static void Zoom(Planetoid p, double[] z, string png)
+    {
+        const int Px = 600;
+        double lat0 = z[0] * Math.PI / 180, lon0 = z[1] * Math.PI / 180, size = z[2] * 1000, cellM = size / Px;
+        Dir(lat0, lon0, out var cx, out var cy, out var cz);
+        double ex = cz, ez = -cx;
+        var el = Math.Sqrt(ex * ex + ez * ez);
+        if (el < 1e-9) { ex = 1; ez = 0; el = 1; }
+        ex /= el; ez /= el;
+        double nx = cy * ez, ny = cz * ex - cx * ez, nz = -cy * ex;
+        var dirs = new double[(Px + 2) * (Px + 2) * 3];
+        var hs = new double[(Px + 2) * (Px + 2)];
+        for (var j = 0; j < Px + 2; j++)
+        for (var i = 0; i < Px + 2; i++)
+        {
+            double east = (i - 1 - Px / 2.0) * cellM, north = (Px / 2.0 - (j - 1)) * cellM;
+            double qx = cx + (ex * east + nx * north) / p.Radius, qy = cy + ny * north / p.Radius, qz = cz + (ez * east + nz * north) / p.Radius;
+            var l = Math.Sqrt(qx * qx + qy * qy + qz * qz);
+            var k = j * (Px + 2) + i;
+            dirs[k * 3] = qx / l; dirs[k * 3 + 1] = qy / l; dirs[k * 3 + 2] = qz / l;
+            hs[k] = p.HeightAt(qx / l, qy / l, qz / l);
+        }
+        var surf = p.Surface;
+        var sun = Vector3.Normalize(new Vector3(-0.6f, 0.7f, 0.2f));
+        var rgb = new byte[Px * Px * 3];
+        for (var j = 0; j < Px; j++)
+        for (var i = 0; i < Px; i++)
+        {
+            var k = (j + 1) * (Px + 2) + i + 1;
+            var h = hs[k];
+            var gx = (float)((hs[k + 1] - hs[k - 1]) / (2 * cellM));
+            var gy = (float)((hs[k - Px - 2] - hs[k + Px + 2]) / (2 * cellM));
+            var nrm = Vector3.Normalize(new Vector3(-gx, 1, -gy));
+            var slope = MathF.Acos(nrm.Y) * (180f / MathF.PI);
+            var rule = slope >= surf.RockSlope ? TerrainMaterial.Rock : slope >= surf.DirtSlope ? TerrainMaterial.Dirt
+                : surf.SandBelow is { } sb && h <= sb ? TerrainMaterial.Sand : TerrainMaterial.Grass;
+            double bx = dirs[k * 3], by = dirs[k * 3 + 1], bz = dirs[k * 3 + 2];
+            var here = p.Biomes is { } pb ? pb.SurfaceAt(surf, bx, by, bz, p.Radius, (float)h, slope) : surf;
+            p.GroundMarks(bx, by, bz, h, out var wet, out var scree);
+            var (col, _) = TerrainData.ColourOf(here, new Vector3(MathF.Sqrt(MathF.Max(0, 1 - nrm.Y * nrm.Y)), nrm.Y, 0), (float)h, (byte)rule, i * 7f, j * 7f, wet, scree,
+                here.Strata != null ? TerrainData.StrataWarp(here, new Vector3((float)(bx * (p.Radius + h)), (float)(by * (p.Radius + h)), (float)(bz * (p.Radius + h)))) : 0);
+            var water = -1f;
+            if (p.HasSeasCached)
+                col = p.SeaTint(bx, by, bz, h, col, out water);
+            var light = 0.35f + 0.75f * MathF.Max(Vector3.Dot(nrm, sun), 0);
+            if (water >= 0 && slope > 8) // (fast water: foam, as the shader whitens rapids and falls)
+                col = Vector3.Lerp(col, new Vector3(0.85f), Math.Clamp((slope - 8) / 25f, 0, 0.85f));
+            var o = (j * Px + i) * 3;
+            rgb[o] = (byte)Math.Clamp(col.X * light * 255, 0, 255);
+            rgb[o + 1] = (byte)Math.Clamp(col.Y * light * 255, 0, 255);
+            rgb[o + 2] = (byte)Math.Clamp(col.Z * light * 255, 0, 255);
+        }
+        MapKit.PngWriter.Write(png, Px, Px, rgb);
+        Console.WriteLine($"zoom: {png} ({z[2]} km square round {z[0]}, {z[1]}, north up)");
     }
 
     /// <summary>

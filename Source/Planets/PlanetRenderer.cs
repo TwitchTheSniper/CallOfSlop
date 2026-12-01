@@ -243,22 +243,49 @@ public sealed unsafe partial class PlanetRenderer
             vec4(2.0, 1.0, -1.0, 0.030), vec4(-1.0, 1.0, 3.0, 0.035), vec4(4.0, -2.0, 3.0, 0.040), vec4(-3.0, 5.0, -2.0, 0.040),
             vec4(7.0, 2.0, -6.0, 0.035), vec4(-5.0, -8.0, 6.0, 0.035), vec4(12.0, -7.0, 9.0, 0.030), vec4(-9.0, 13.0, 11.0, 0.025));
 
-        vec3 WaterAt(vec3 up, float depth, float dist, vec3 vd)
+        void WavesAt(vec3 p, float dist, inout vec3 g, inout float hgt, float weight)
         {
             const float TwoPiOver64 = 6.28318530 / 64.0;
-            vec3 g = vec3(0.0);
-            float hgt = 0.0;
             for (int i = 0; i < Waves; i++)
             {
                 vec3 k = Wave[i].xyz * TwoPiOver64;
                 float kl = length(k);
-                float ph = dot(vTex, k) - sqrt(9.81 * kl) * 0.7 * uWaterTime;
+                float ph = dot(p, k) - sqrt(9.81 * kl) * 0.7 * uWaterTime;
                 float fade = clamp(60.0 / (kl * max(dist, 1.0)), 0.0, 1.0); // (a wave a few pixels across fades: no shimmer far off)
-                float s = Wave[i].w * fade;
+                float s = Wave[i].w * fade * weight;
                 g += k / kl * s * cos(ph);
                 hgt += s / kl * sin(ph);
             }
-            vec3 n = normalize(up - (g - up * dot(g, up)));
+        }
+
+        // Rivers (Planetoid rivers: sloped water, its top ground like a sea's): the water runs down its own slope, read
+        // from the ground's normal (a sea's is flat, so it stays still). The waves are carried along the flow in two
+        // phases half a cycle apart and crossfaded, so they move without stretching; rapids froth in streaks and falls
+        // are white water. Only where the water is a little deep: a shore's tilted triangles don't flow.
+        vec3 WaterAt(vec3 up, vec3 gn, float depth, float dist, vec3 vd)
+        {
+            vec3 sl = gn - up * dot(gn, up);
+            float steep = length(sl);
+            float flowing = smoothstep(0.0004, 0.0015, steep) * smoothstep(0.25, 0.9, depth);
+            vec3 g = vec3(0.0);
+            float hgt = 0.0;
+            vec3 flow = vec3(0.0);
+            float speed = 0.0;
+            if (flowing > 0.0)
+            {
+                flow = sl / steep;
+                speed = min(0.6 + 22.0 * sqrt(steep), 7.0) * flowing;
+                const float Cycle = 1.7;
+                float p0 = fract(uWaterTime / Cycle), p1 = fract(p0 + 0.5);
+                float w0 = 1.0 - abs(2.0 * p0 - 1.0);
+                WavesAt(vTex - flow * speed * Cycle * (p0 - 0.5), dist, g, hgt, w0 * 1.4);
+                WavesAt(vTex - flow * speed * Cycle * (p1 - 0.5), dist, g, hgt, (1.0 - w0) * 1.4);
+            }
+            else
+                WavesAt(vTex, dist, g, hgt, 1.0);
+            // The surface's own tilt on falls and steep rapids (a still sea's "up": its shore triangles tilt, it doesn't).
+            vec3 base = normalize(mix(up, gn, smoothstep(0.05, 0.3, steep)));
+            vec3 n = normalize(base - (g - base * dot(g, base)));
             float facing = max(dot(n, -vd), 0.0);
             float fres = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
             vec3 r = reflect(vd, n);
@@ -271,6 +298,17 @@ public sealed unsafe partial class PlanetRenderer
             vec3 col = mix(lit, sky, fres);
             float sunUp = smoothstep(-0.02, 0.08, dot(uSunDir, up));
             col += uSunColor * (pow(max(dot(r, uSunDir), 0.0), 400.0) * 4.0 + pow(max(dot(r, uSunDir), 0.0), 40.0) * 0.08) * sunUp;
+            // White water: streaks along the flow on rapids (a fast, steep run), all white down a fall.
+            float rough = smoothstep(0.03, 0.16, steep) * smoothstep(0.15, 0.6, depth); // (not a shore triangle up a wall: its depth fades out)
+            if (rough > 0.0)
+            {
+                vec3 side = cross(up, flow);
+                float along = dot(vTex, flow) - uWaterTime * speed * 1.3;
+                float streak = 0.5 + 0.5 * sin(dot(vTex, side) * 1.7 + sin(along * 0.35) * 2.0) * sin(along * 0.9 + dot(vTex, side) * 0.4);
+                float froth = clamp(rough * (0.45 + 0.75 * streak + hgt * 4.0) + smoothstep(0.25, 0.6, steep), 0.0, 0.95);
+                vec3 white = ApplyLightAt(vec3(0.86, 0.89, 0.88), n, 0.0, vWorld);
+                col = mix(col, white, froth);
+            }
             // Foam: a band at the water's edge that breathes in and out with the swell, thinning into the shallows.
             float shore = 1.0 - smoothstep(0.0, 1.4, depth);
             if (shore > 0.0)
@@ -318,7 +356,13 @@ public sealed unsafe partial class PlanetRenderer
             w /= (w.x + w.y + w.z);
             // Water (the fourth channel under -1 at its vertices, rockiness 0..1 on land): along a shore triangle it runs
             // from one to the other, so the edge is drawn where it crosses half way, blended over a little band.
-            float wet = smoothstep(0.45, 0.65, -vColor.a);
+            // On a steep triangle (a lake's or a gorge pool's shore against a wall) the edge keeps to the water's own vertex, so
+            // the water doesn't climb half way up the wall; a fall's triangles are water at every corner and stay whole.
+            // (the triangle's own slope, from the position's screen derivatives: the vertex normals at a water corner are flat)
+            vec3 fn = cross(dFdx(vTex), dFdy(vTex));
+            float fl = length(fn);
+            float wall = fl > 1e-12 && vColor.a < -0.2 ? smoothstep(0.06, 0.2, 1.0 - abs(dot(fn / fl, up))) : 0.0;
+            float wet = smoothstep(mix(0.45, 0.97, wall), mix(0.65, 1.02, wall), -vColor.a);
             vec3 lit = vec3(0.0);
             vec3 base = vColor.rgb;
             if (uStrataM.w > 0.5)
@@ -342,7 +386,7 @@ public sealed unsafe partial class PlanetRenderer
             {
                 vec3 v = vWorld - uCam;
                 float dist = length(v);
-                vec3 wl = WaterAt(up, max(-vColor.a - 1.0, 0.0), dist, v / max(dist, 1e-4));
+                vec3 wl = WaterAt(up, n, max(-vColor.a - 1.0, 0.0), dist, v / max(dist, 1e-4));
                 lit = wet < 1.0 ? mix(lit, wl, wet) : wl;
             }
             if (uFogRange.y > uFogRange.x)

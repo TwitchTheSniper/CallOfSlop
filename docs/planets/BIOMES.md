@@ -16,7 +16,9 @@ every thread gets the same answer, and nothing is stored or sent):
 - **Temperature** (degrees): `tempEquator` at the equator to `tempPole` at the poles (by the square of the sine of the
   latitude), less `lapse` degrees per km of height above 0, broken by `tempNoise` degrees of noise `tempScale` m across.
 - **Wetness** (about 0 to 1): seamless noise `wetScale` m across, plus up to `wetLowAdd` in ground lower than `wetLow`
-  (fading over `wetLowEdge` m): hollows and glen floors are wetter.
+  (fading over `wetLowEdge` m): hollows and glen floors are wetter; and `featureWet` (0 if not said) times the
+  features' own wetness, 0 to 1 near rivers (out to each river's `forest` m, near its level) and on gorge floors
+  (PLANETS.md "Rivers"): river forest and swamp follow the water.
 
 Each biome names its `temp`, `wet` and `height` ranges and the steepest `slope` it covers; outside a range it fades over
 `tempSoft` (2 degrees), `wetSoft` (0.06) and `heightSoft` (40 m). Where several hold they share the ground by weight: the

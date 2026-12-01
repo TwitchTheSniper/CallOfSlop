@@ -244,6 +244,57 @@ public static class PlanetGen
             ["spacing"] = N(spacing), ["seed"] = seed,
         }, more);
 
+    /// <summary>A river (PLANETS.md "river") traced down the ground from its source along <paramref name="bearing"/> until a sea or <paramref name="length"/> m.</summary>
+    public static JsonObject River(double lat, double lon, double bearing, double length, double width, double mouth, int seed, params (string, object)[] more) =>
+        With(new JsonObject
+        {
+            ["type"] = "river", ["lat"] = N(lat), ["lon"] = N(lon), ["bearing"] = N(bearing), ["length"] = N(length), ["width"] = N(width),
+            ["mouth"] = N(mouth), ["seed"] = seed,
+        }, more);
+
+    /// <summary>
+    /// A river along a rift's wandering centre line (the rift's own numbers, as <see cref="Rift"/> takes them), its ends
+    /// <paramref name="trim"/> of the length in from the rift's: it runs whichever way the rift's level floor falls.
+    /// </summary>
+    public static JsonObject RiverAlongRift(double radius, double lat, double lon, double bearing, double length, double width, double wander, int riftSeed,
+                                            double riverWidth, double mouth, int seed, double trim = 0.04, params (string, object)[] more)
+    {
+        double la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
+        double dx = Math.Cos(la) * Math.Sin(lo), dy = Math.Sin(la), dz = Math.Cos(la) * Math.Cos(lo);
+        double ex = dz, ez = -dx;
+        var el = Math.Sqrt(ex * ex + ez * ez);
+        if (el < 1e-9) { ex = 1; ez = 0; el = 1; }
+        ex /= el; ez /= el;
+        double nx = dy * ez, ny = dz * ex - dx * ez, nz = -dy * ex; // (up x east, ey = 0)
+        double sin = Math.Sin(bearing * Math.PI / 180), cos = Math.Cos(bearing * Math.PI / 180);
+        double half = length * 0.5, g = Math.Max(width * 0.5 * 8, 1);
+        var pts = new List<(double Lat, double Lon)>();
+        var count = Math.Max((int)(length * (1 - 2 * trim) / 150), 2);
+        for (var i = 0; i <= count; i++)
+        {
+            var along = -half * (1 - 2 * trim) + i * length * (1 - 2 * trim) / count;
+            var across = wander > 0 ? -wander * Planetoid.Noise3(along / g, 0.5, 0.5, riftSeed) : 0;
+            double east = along * sin + across * cos, north = along * cos - across * sin;
+            var d = Math.Sqrt(east * east + north * north);
+            double px = dx, py = dy, pz = dz;
+            if (d > 1e-9)
+            {
+                double c = Math.Cos(d / radius), s = Math.Sin(d / radius);
+                double tx = (ex * east + nx * north) / d, ty = (ny * north) / d, tz = (ez * east + nz * north) / d;
+                px = dx * c + tx * s; py = dy * c + ty * s; pz = dz * c + tz * s;
+            }
+            pts.Add((Math.Asin(Math.Clamp(py, -1, 1)) * 180 / Math.PI, Math.Atan2(px, pz) * 180 / Math.PI));
+        }
+        var path = new JsonArray();
+        for (var i = 1; i < pts.Count; i++)
+            path.Add(Arr(Math.Round(pts[i].Lat, 5), Math.Round(pts[i].Lon, 5)));
+        return With(new JsonObject
+        {
+            ["type"] = "river", ["lat"] = N(pts[0].Lat), ["lon"] = N(pts[0].Lon), ["path"] = path, ["width"] = N(riverWidth), ["mouth"] = N(mouth),
+            ["seed"] = seed,
+        }, more);
+    }
+
     /// <summary>
     /// A field or clearing (PLANETS.md "field"): <paramref name="length"/> by <paramref name="width"/> m along
     /// <paramref name="bearing"/>, planted with field biome <paramref name="crop"/>; terraces, flattening, overgrowth and the

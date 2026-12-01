@@ -141,6 +141,7 @@ public sealed partial class Planetoid
         ["escarpment"] = (["lat", "lon", "radius", "height", "edge", "wall", "wander", "tilt", "rough", "talus", "open", "bearing", "length", "seed"], ["lat", "lon", "radius", "height"]),
         ["hummocks"] = (["lat", "lon", "radius", "edge", "spacing", "width", "height", "share", "stretch", "bearing", "seed"], ["lat", "lon", "radius"]),
         ["gullies"] = (["lat", "lon", "radius", "edge", "inner", "depth", "spacing", "stretch", "octaves", "seed"], ["lat", "lon", "radius"]),
+        ["river"] = (["lat", "lon", "path", "toLat", "toLon", "steer", "bearing", "length", "width", "mouth", "depth", "drop", "bank", "fall", "wander", "meander", "rough", "silt", "forest", "seed"], ["lat", "lon", "width"]),
         ["field"] = (["lat", "lon", "length", "width", "bearing", "square", "wander", "edge", "step", "sharp", "flat", "cut", "crop", "overgrown", "seed"], ["lat", "lon", "length", "width"]),
     };
 
@@ -283,6 +284,7 @@ public sealed partial class Planetoid
         public int I, J;
         public bool Flag;
         public double[]? Floor, Side;
+        public RiverData? River; // river: its course, levels and bins (PlanetoidRivers.cs)
     }
 
     [NotBaked]
@@ -431,6 +433,9 @@ public sealed partial class Planetoid
                 case "rift" when list[k].F.Has("fall"):
                     list[k].Floor = RiftFloor(list, k);
                     break;
+                case "river":
+                    BuildRiver(list, k);
+                    break;
             }
         return list;
     }
@@ -504,6 +509,9 @@ public sealed partial class Planetoid
                     break;
                 case "escarpment":
                     h = Escarpment(p, h, x, y, z, lx, lz, d);
+                    break;
+                case "river":
+                    h = River(p, h, x, y, z);
                     break;
                 case "hummocks":
                     if (d < p.R + p.E)
@@ -1068,8 +1076,8 @@ public sealed partial class Planetoid
         z = p.Dz * c + tz * s;
     }
 
-    /// <summary>Does this world have seas (wet or dry)? Read every vertex, so worked out once.</summary>
-    public bool HasSeasCached => Seas.Length > 0;
+    /// <summary>Does this world have seas (wet or dry) or rivers? Read every vertex, so worked out once.</summary>
+    public bool HasSeasCached => Seas.Length > 0 || Rivers.Length > 0;
 
     [NotBaked]
     private Placed[]? _seas;
@@ -1093,7 +1101,7 @@ public sealed partial class Planetoid
             if (SeaWeight(p, x, y, z, Math.Acos(Math.Clamp(c, -1, 1)) * Radius, out _) > 0)
                 return true;
         }
-        return false;
+        return Rivers.Length > 0 && RiverWater(x, y, z, h, out _, out _, out _);
     }
 
     /// <summary>
@@ -1111,7 +1119,7 @@ public sealed partial class Planetoid
             if (above >= -Quantum)
                 best = Math.Min(best, Math.Max(above, 0));
         }
-        return best;
+        return Rivers.Length > 0 ? Math.Min(best, OverRiver(x, y, z, h)) : best;
     }
 
     /// <summary>
@@ -1129,8 +1137,6 @@ public sealed partial class Planetoid
     {
         water = -1;
         var list = Seas;
-        if (list.Length == 0)
-            return col;
         var s = Surface;
         foreach (var p in list)
         {
@@ -1163,6 +1169,12 @@ public sealed partial class Planetoid
                 var bed = Vector3.Lerp(s.SeaBed ?? DefaultSeaBed, (s.SeaBed ?? DefaultSeaBed) * 1.18f, (float)TerrainGen.Smoothstep(Math.Clamp((pan - 0.45) / 0.2, 0, 1)));
                 col = Vector3.Lerp(col, bed, (float)(TerrainGen.Smoothstep(w) * 0.85));
             }
+        }
+        if (Rivers.Length > 0 && RiverWater(x, y, z, h, out var rd, out _, out var river))
+        {
+            water = (float)rd;
+            var ripple = 1 + 0.04 * Noise3(x * Radius / 25, y * Radius / 25, z * Radius / 25, 53);
+            return RiverColour(river!, rd) * (float)ripple;
         }
         return col;
     }
@@ -1230,6 +1242,7 @@ public sealed partial class Planetoid
         "hummocks" or "gullies" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.3), 0.01) + 2,
         "noise" or "terrace" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.5), 0.01) + 2,
         "cave" => 0,
+        "river" => RiverReach(f),
         "field" => Math.Sqrt(f.Num("length", 1) * f.Num("length", 1) + f.Num("width", 1) * f.Num("width", 1)) * 0.5
                    * (1 + Math.Clamp(f.Num("wander", 0.15), 0, 0.4) + Math.Max(f.Num("edge", 25), 1) / (Math.Min(f.Num("length", 1), f.Num("width", 1)) * 0.5)) + 2, // (the box's corner, past the outline's wander and its edge: PlanetFields.FieldShare)
         "crevasses" or "drifts" or "karst" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.3), 0.01) + 2,
@@ -1276,6 +1289,8 @@ public sealed partial class Planetoid
                 return (0, Math.Abs(f.Num("height", 95)) * 1.25);
             case "sea": // (its bed lies at most its depth and its roughness under its level, which is ground round it; the water never rises over that ground)
                 return (Math.Max(f.Num("depth", 1), 0) + Math.Max(f.Num("rough", 2), 0) + 1, 0);
+            case "river": // (its water lies at most its drop and its fall under the lowest ground along its course, which the features before it bound; banks only shelve between the two)
+                return (Math.Max(f.Num("drop", 2.5), 0) + Math.Max(f.Num("fall", 0.5), 0) / 1000 * MaxRiverLength * 1.6 + 1, 0);
             case "field": // (eased by at most its cut, then stepped within a step)
                 var fs = Math.Max(f.Num("step", 0), 0) + (f.Num("flat", 0) > 0 ? Math.Max(f.Num("cut", 6), 0) : 0);
                 return (fs, fs);
@@ -1303,7 +1318,7 @@ public sealed partial class Planetoid
             if (f.Type is "flatten" or "cave")
                 continue;
             var (down, up) = Swing(f);
-            if (!f.Has("lat") || ReachOf(f) > Radius * Math.PI * 0.5) // (one that reaches half the world is as good as everywhere)
+            if (f.Type == "river" || !f.Has("lat") || ReachOf(f) > Radius * Math.PI * 0.5) // (one that reaches half the world is as good as everywhere)
             {
                 everyDown += down;
                 everyUp += up;
@@ -1957,6 +1972,8 @@ public sealed partial class Planetoid
         p.Cy = 0; // the centre is the World's origin: float precision is the same all round (PLANETS.md "Origin")
         p.Cz = 0;
         p.WorkOutBounds();
+        if (p.Biomes is { FeatureWetAdd: > 0 } bw)
+            bw.FeatureWet = p.FeatureWetness;
         foreach (var f in p.Features)
             if (f.Type == "field" && f.Num("crop", 0) is var crop and > 0 && (p.Biomes == null || p.Biomes.FieldBiome((int)Math.Round(crop)) < 0))
                 throw new MapFileException($"{where}: a field's \"crop\" {crop} names no biome with \"field\": {crop}");
@@ -2038,6 +2055,11 @@ public sealed partial class Planetoid
                 continue;
             var key = schema.Keys.FirstOrDefault(k => k.Equals(kv.Name, StringComparison.OrdinalIgnoreCase))
                       ?? throw new MapFileException($"{where}: no parameter \"{kv.Name}\" (it takes: {string.Join(", ", schema.Keys)})");
+            if (key == "path")
+            {
+                f.Params.Add(new(key, ParsePath(kv.Value, $"{where}.path")));
+                continue;
+            }
             f.Params.Add(new(key, kv.Value.ValueKind switch
             {
                 JsonValueKind.Number => kv.Value.GetDouble(),
@@ -2081,12 +2103,36 @@ public sealed partial class Planetoid
             throw new MapFileException($"{where}: an escarpment is 5 to 1000 m high, its \"radius\" at least 50 m, its \"wall\" at least 1 m, and an open one's \"length\" at least its radius");
         if (type == "hummocks" && (f.Num("width", 55) < 4 || f.Num("height", 16) < 0 || f.Num("spacing", 150) <= 0 || f.Num("stretch", 1) is < 1 or > 8))
             throw new MapFileException($"{where}: a knoll is at least 4 m in radius, its \"height\" not below 0, its \"spacing\" more than 0 and its \"stretch\" 1 to 8");
+        if (type == "river" && (f.Num("width", 10) is < 2 or > 400 || f.Num("mouth", f.Num("width", 10)) < f.Num("width", 10) || f.Num("mouth", 0) > 600
+                                || f.Num("depth", 1) is < 0.2 or > 40 || f.Num("drop", 2.5) is < 0 or > 30 || f.Has("bank") && f.Num("bank", 10) is < 2 or > 400
+                                || f.Num("fall", 0.5) is < 0 or > 50 || f.Num("length", 20000) is < 100 or > MaxRiverLength || f.Num("wander", 0) < 0
+                                || f.Has("meander") && f.Num("meander", 100) < 30 || f.Num("rough", 0.3) is < 0 or > 0.8 || f.Num("forest", 150) is < 0 or > 2000
+                                || f.Has("toLat") != f.Has("toLon") || Math.Abs(f.Num("toLat", 0)) > 90 || f.Num("steer", 14) is < 0 or > 200))
+            throw new MapFileException($"{where}: a river is 2 to 400 m wide, its \"mouth\" no narrower and at most 600 m, its \"depth\" 0.2 to 40 m, \"drop\" 0 to 30 m, \"bank\" 2 to 400 m, "
+                                       + $"\"fall\" 0 to 50 m a km, \"length\" 100 to {MaxRiverLength} m, \"wander\" not below 0, \"meander\" at least 30 m, \"rough\" 0 to 0.8, \"forest\" 0 to 2000 m, \"steer\" 0 to 200 m, and \"toLat\" and \"toLon\" together");
         if (type == "field" && (f.Num("length", 1) < 10 || f.Num("width", 1) < 10 || f.Num("width", 1) > f.Num("length", 1) || f.Has("step") && f.Num("step", 0) is not 0 and (< 0.5 or > 10)
                                 || f.Num("cut", 6) is < 0 or > 40 || f.Num("crop", 0) is < 0 or > MaxCrop || f.Num("edge", 25) is < 1 or > 500))
             throw new MapFileException($"{where}: a field is at least 10 m across and no wider than it is long, its \"step\" 0 or 0.5 to 10 m, \"cut\" 0 to 40 m, \"crop\" 0 to {MaxCrop} and \"edge\" 1 to 500 m");
         if (type == "gullies" && (f.Num("depth", 12) < 0 || f.Num("spacing", 90) < 10 || f.Num("stretch", 4) is < 1 or > 20 || f.Num("inner", 0) >= f.Num("radius", 1)))
             throw new MapFileException($"{where}: gullies are not below 0 deep, at least 10 m apart, \"stretch\" 1 to 20, and \"inner\" less than the radius");
         return f;
+    }
+
+    /// <summary>A river's <c>path</c>: a list of [lat, lon] points after its source.</summary>
+    private static double[][] ParsePath(JsonElement e, string where)
+    {
+        if (e.ValueKind != JsonValueKind.Array || e.GetArrayLength() is < 1 or > 256)
+            throw new MapFileException($"{where}: should be a list of 1 to 256 points like [[10, 20], [11, 21]]");
+        var pts = new List<double[]>();
+        foreach (var q in e.EnumerateArray())
+        {
+            if (q.ValueKind != JsonValueKind.Array || q.GetArrayLength() != 2 || q[0].ValueKind != JsonValueKind.Number || q[1].ValueKind != JsonValueKind.Number)
+                throw new MapFileException($"{where}: each point is [lat, lon]");
+            if (Math.Abs(q[0].GetDouble()) > 90)
+                throw new MapFileException($"{where}: \"lat\" is -90 to 90");
+            pts.Add([q[0].GetDouble(), q[1].GetDouble()]);
+        }
+        return pts.ToArray();
     }
 
     private static double Num(JsonElement e, string where, string key) =>
@@ -2126,7 +2172,12 @@ public sealed partial class Planetoid
             foreach (var ch in f.Type)
                 mix(ch);
             foreach (var kv in f.Params)
-                mix(kv.Value is double d ? (float)d : kv.Value is true ? 1 : 0);
+                if (kv.Value is double[][] pts)
+                    foreach (var q in pts)
+                        foreach (var c in q)
+                            mix((float)c);
+                else
+                    mix(kv.Value is double d ? (float)d : kv.Value is true ? 1 : 0);
         }
         var s = Surface;
         foreach (var v in new[] { s.Grass, s.Dirt, s.Rock, s.Sand, s.Snow })
