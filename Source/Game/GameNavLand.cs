@@ -119,6 +119,7 @@ public sealed partial class Game
         if (!space && NavCantLand(c) is { } cant)
             return cant;
         o.ComeSpace = space;
+        o.Gated = false; // (back down from beside its player out there: it stops over the sky again before it comes in)
         c.NavLand = 0;
         if (c.SpaceShip == 0)
             o.Engaged = false; // (in a sky: a climb out, or a waypoint to land at, set again next)

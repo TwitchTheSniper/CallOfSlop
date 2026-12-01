@@ -393,7 +393,7 @@ public sealed partial class Game
         o.By = by;
         o.Phase = NavPhase.None;
         o.PhaseSent = NavPhase.None;
-        o.Engaged = false;
+        o.Engaged = o.Gated = false;
         o.Cruise = o.Handed = o.Planning = o.Parked = false;
         o.ParkBody = -1;
         o.ArriveNs = o.DepartNs = 0;
