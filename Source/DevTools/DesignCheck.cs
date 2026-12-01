@@ -256,6 +256,12 @@ public static partial class DesignCheck
             Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
             return run.Fails;
         }
+        if (run.Has("--spider-cut"))
+        {
+            SpiderCutCheck(run); // DesignCheck.SpiderCut.cs (a Spider's cut, the hole, the crawl; --net: on a host and a joined client)
+            Console.WriteLine(run.Fails == 0 ? "[design] check: passed" : $"[design] check: {run.Fails} failure(s)");
+            return run.Fails;
+        }
         if (run.Has("--berths"))
         {
             Berths(run); // DesignCheck.Berths.cs

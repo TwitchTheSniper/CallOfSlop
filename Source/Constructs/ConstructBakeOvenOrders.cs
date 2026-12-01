@@ -476,6 +476,36 @@ public static partial class ConstructBakeOven
         return null;
     }
 
+    /// <summary>
+    /// Can station <paramref name="s"/> build this kit: the checks <see cref="OrderRefusal"/> makes of the station nearest the oven, made
+    /// of the station the kit actually starts at. A kit starts at the nearest idle station, and with the oven's own busy that was another
+    /// line's: Sean's MMU Dock kit (2026-11-30) waited for good on its Wiring Loom at a station no press's output reaches, the large part
+    /// behind it stalled too. Allocates nothing.
+    /// </summary>
+    private static bool StationServes(ConstructWorld world, Construct c, int s, ConstructBuild.Blueprint bp) =>
+        (OrdersConsole(c, s) ? LineLacks(world, c, s, bp) == null : !AnyOrdersConsole(c, bp)) && PadLacks(world, c, s, bp) == null;
+
+    /// <summary>The idle, powered station nearest the bed whose bay holds the kit and that <see cref="StationServes"/> it, or -1 (a station that rolls to another oven's bed is that oven's).</summary>
+    private static int ServingIdle(ConstructWorld world, Construct c, int part, ConstructBuild.Blueprint bp, Vector3 bedMid)
+    {
+        var best = -1;
+        var bestDist = float.MaxValue;
+        for (var s = 0; s < c.PartCount; s++)
+        {
+            if (!c.DefOf(s).IsBuildStation || c.Parts[s].Broken)
+                continue;
+            var rolls = ConstructRollOut.RunOut(c, s) is var run and >= 0 ? ConstructRollOut.OvenOf(c, run) : -1;
+            if (rolls >= 0 && rolls != part)
+                continue;
+            ConstructStation.Bay(c, s, out var floor, out _, out _);
+            var dist = rolls == part ? -1 : Vector3.DistanceSquared(floor, bedMid);
+            if (dist < bestDist && ConstructStationTree.Idle(world, c, s) && ConstructRecycler.Powered(world, c, s)
+                && ConstructStation.QuickFits(bp, ConstructStation.BaySize(c, s)) && StationServes(world, c, s, bp))
+                (best, bestDist) = (s, dist);
+        }
+        return best;
+    }
+
     /// <summary>Has any station on the construct whose bay holds the kit a Line Console wired into its Orders (a works that orders through consoles)?</summary>
     private static bool AnyOrdersConsole(Construct c, ConstructBuild.Blueprint bp)
     {
@@ -602,9 +632,11 @@ public static partial class ConstructBakeOven
             // Nothing under way: the head order's kit, at the nearest idle station (one kit at a time where no station rolls to this bed).
             if (!open || why != OvenStall.Empty)
                 return; // (the bed is busy, or what is on it waits to be lifted off)
+            if (idle >= 0 && !StationServes(world, c, idle, bp))
+                idle = ServingIdle(world, c, part, bp, bedMid); // (the nearest idle station may be another line's, which its pieces or components never reach)
             if (idle < 0)
             {
-                Note(world, c, part, $"no Building Station free for the {d.Name} kit (idle, powered, its bay big enough)");
+                Note(world, c, part, $"no Building Station free for the {d.Name} kit (idle, powered, its bay big enough, its line makes every piece and every component reaches it)");
                 return;
             }
             if (ConstructStation.Start(world, c, idle, (PrintFor(world, c, part, d, idle) ?? bp).Name, 0) is { } refused)

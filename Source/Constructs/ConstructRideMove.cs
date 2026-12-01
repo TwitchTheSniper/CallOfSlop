@@ -283,10 +283,10 @@ public static partial class ConstructRide
         }
         Place(ref s, c);
         surfaceVel = RiderSurfaceVel(c, s, s.Position);
-        // A crash: the deck's jolt, less what its own turn explains (a hard turn at speed isn't one), throws them off at its speed before it.
+        // A crash: the deck's jolt, less what its own turn and the air's braking explain (a hard turn at speed or an entry from orbit isn't one), throws them off at its speed before it.
         if (server && !c.Anchored && !c.Asleep && c.SpaceShip == 0) // (a ship on rails moves as its orbit says, warp and all: nothing to be thrown by)
         {
-            var a = c.Accel - Vector3.Cross(c.AngVel, c.Vel);
+            var a = c.Jolt - Vector3.Cross(c.AngVel, c.Vel);
             var limit = _groundPart >= 0 && _groundBody == c && GripPart(c, _groundPart) ? GripCrashAccel : CrashAccel;
             if (a.LengthSquared() > limit * limit)
             {

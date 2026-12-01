@@ -103,6 +103,22 @@ public static partial class ConstructRide
     // ---- Accelerations (server) -----------------------------------------------------------------------------------
 
     /// <summary>
+    /// The air's braking on <paramref name="c"/> over its last step as an acceleration (m/s2, along its motion), added back to its
+    /// acceleration for <see cref="Construct.Jolt"/>, what a crash test reads: its shape's or surfaces' drag (<see cref="Construct.AeroDrag"/>) and the step's air damping
+    /// (ConstructPhysics.Integrate). A ship coming in from orbit belly first meets the sky's edge at 500 m/s and slows at up to 30 g, steadily,
+    /// and that is no crash (Karl, 2026-11-30: the Gleaner's crew and Karl were thrown out through its hull as it met Caledon's air, and left
+    /// 5 km up as it flew on). Allocates nothing.
+    /// </summary>
+    public static Vector3 AirBraking(Construct c)
+    {
+        var v2 = c.Vel.LengthSquared();
+        if (v2 <= 1 || c.Mass <= 0)
+            return Vector3.Zero;
+        var damp = c.AeroFlying ? 0f : 0.001f * World.TickRate * MathF.Min(1, GravityFrames.Point != null ? ConstructPhysics.AirAt(c.WorldCom) : 1f); // (per second of speed: Integrate's)
+        return c.Vel * (MathF.Max(0, c.AeroDrag) / c.Mass / MathF.Sqrt(v2) + damp);
+    }
+
+    /// <summary>
     /// Each body's acceleration: its velocity's change from one step's start to the next (the physics' last step, and
     /// anything else that set it since), smoothed a little (a one-tick contact spike counts half).
     /// </summary>
@@ -116,6 +132,8 @@ public static partial class ConstructRide
                 continue; // (a far body between its steps: its last step's acceleration stands: ConstructFar.cs)
             var a = !c.MovesNow || c.CarriedBy != 0 ? Vector3.Zero : (c.Vel - c.VelBefore) / (World.TickDt * (c.FarRate > 1 ? c.FarRate : 1)); // (a carried craft throws no rider as before: its carrier's jolts are the carrier's; a far step is that many ticks' change)
             c.Accel = Vector3.Lerp(c.Accel, a, 0.5f);
+            var air = a == Vector3.Zero ? Vector3.Zero : c.Frame != 0 && w.Get(c.Frame) is { } frame ? AirBraking(frame) : AirBraking(c); // (a rover in a ship's hold slows with the ship: its frame's braking)
+            c.Jolt = Vector3.Lerp(c.Jolt, a + air, 0.5f); // (smoothed as Accel, so the onset of an entry's braking is no jolt either)
             ShipGravity.Update(c); // (the pull riders aboard feel; with deck gravity, the hull's own acceleration: ShipGravity.cs)
             c.VelThen = c.VelBefore;
             c.VelBefore = c.Vel;
@@ -243,7 +261,7 @@ public static partial class ConstructRide
         // The server: a crash or a sudden drop throws them off at the deck's speed before it (an impulse: the blast above).
         if (server && !c.Anchored && !c.Asleep)
         {
-            var a = c.Accel;
+            var a = c.Jolt;
             var limit = s.RideGripUp != Vector3.Zero ? GripThrowAccel : ThrowAccel;
             if (a.X * a.X + a.Z * a.Z > limit * limit || -a.Y > (s.RideGripUp != Vector3.Zero ? GripThrowAccel : DropAccel))
             {

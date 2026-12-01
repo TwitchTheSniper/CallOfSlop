@@ -146,6 +146,12 @@ from what it was sent), remade at most twice a second; the drawing builds the ce
 again, and the construct contacts skip trunks inside one. Monoliths don't give way (a part can't be placed in one).
 Unanchoring or removing the base brings the plants back.
 
+Sean (2026-11-30): "ship interiors shouldn't display foliage". A landed ship clears the same way while it stands still:
+any loose body at least `PlanetClearings.ShipSize` (8 m) on its longest side, not carried or riding another's frame,
+slower than 0.3 m/s; it keeps its clearing until it moves faster than 1.5 m/s (so a settling ship doesn't fold and unfold
+the cells round it), and the plants come back when it lifts off. This is the one place that decides where no plant may
+stand: a new foliage renderer reads `PlanetClearings.Boxes` (or `AnyCovers`) for the plants it places.
+
 ## What it costs
 
 - **Making cells** (worker threads, at most two at once, the nearest first): `--check-planetoid` prints the time a cell

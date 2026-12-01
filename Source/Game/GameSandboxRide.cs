@@ -503,6 +503,11 @@ public sealed partial class Game
         p.RenderRide = true;
         p.RenderRideRot = rider;
         p.RenderRideFeet = Vector3.Transform(p.RenderPosition - t, Quaternion.Conjugate(rider));
+        p.RenderRideId = body;
+        p.RenderRideSegment = seg;
+        p.RenderRideSegRot = q;
+        p.RenderRideLocal = local + (remote || IsServer || p.Id != LocalId ? Vector3.Zero : Vector3.Transform(_correction, Quaternion.Conjugate(q)));
+        SpiderRender.Bodies = Constructs;
         if (p.Id == LocalId)
         {
             RideLookSync();

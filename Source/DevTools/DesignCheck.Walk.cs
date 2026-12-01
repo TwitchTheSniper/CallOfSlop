@@ -202,15 +202,24 @@ public static partial class DesignCheck
                 {
                     var dir2 = Vector2.Normalize(line);
                     var side = new Vector2(-dir2.Y, dir2.X);
-                    foreach (var o in mine.Where(o => o != q && DesignScene.IsHole(o) && Math.Abs(o[1] - bx[2]) < DesignScene.DoorLevel)
-                                 .OrderBy(o => Vector2.Dot(new Vector2((float)o[0] + shift.X - from.X, (float)o[2] + shift.Z - from.Z), dir2)))
+                    // (and round the fittings standing on its floor: a seat, a console, a bunk collides whole since 2026-11-30, and a person walks round
+                    // it: each as its footprint grown by a person's width, how far it reaches across the line and along it)
+                    var g = World.BodyRadius + 0.1f;
+                    var round = mine.Where(o => o != q && DesignScene.IsHole(o) && Math.Abs(o[1] - bx[2]) < DesignScene.DoorLevel)
+                        .Select(o => (C: new Vector2((float)o[0] + shift.X, (float)o[2] + shift.Z), Side: (float)DesignScene.DoorHalf(o) + 0.5f, Along: (float)DesignScene.DoorHalf(o) + 0.5f, Fit: false))
+                        .Concat(Fittings(r, bx, floor).Where(f => SegMeetsBox(new Vector2(from.X, from.Z), new Vector2(goal.X, goal.Z), f.C + new Vector2(shift.X, shift.Z), f.Half + new Vector2(g))
+                                && Vector2.Dot(f.C + new Vector2(shift.X - from.X, shift.Z - from.Z), dir2) > 0) // (one behind the start, which it stands against, is beside the way, not across it)
+                            .Select(f => (C: f.C + new Vector2(shift.X, shift.Z), Side: MathF.Abs(side.X) * f.Half.X + MathF.Abs(side.Y) * f.Half.Y + g,
+                            Along: MathF.Abs(dir2.X) * f.Half.X + MathF.Abs(dir2.Y) * f.Half.Y + g, Fit: true)))
+                        .OrderBy(o => Vector2.Dot(o.C - new Vector2(from.X, from.Z), dir2));
+                    foreach (var (oc, clear, alongClear, fit) in round)
                     {
-                        var oc = new Vector2((float)o[0] + shift.X, (float)o[2] + shift.Z);
                         var along = Vector2.Dot(oc - new Vector2(from.X, from.Z), dir2);
                         var off = Vector2.Dot(oc - new Vector2(from.X, from.Z), side);
-                        var clear = (float)DesignScene.DoorHalf(o) + 0.5f;
-                        if (along < 0 || along > line.Length() || MathF.Abs(off) > clear)
+                        if (!fit && (along < 0 || along > line.Length() || MathF.Abs(off) > clear))
                             continue;
+                        var back = fit ? MathF.Min(alongClear, MathF.Max(0, along)) : clear; // (a fitting beside the start: its way round starts there, never behind it)
+                        var on = fit ? alongClear : clear;
                         foreach (var sg in off > 0 ? new[] { -1f, 1f } : new[] { 1f, -1f })
                         {
                             // (inside the room as built: a room out to the hull reaches past its box to the skin, Outer; found 2026-11-29 on Karl's
@@ -219,8 +228,8 @@ public static partial class DesignCheck
                             var (ex0, ex1) = room.ToHull ? DesignScene.Edges(d, room, wp.Y - shift.Z, 0.05) : (bx[0], bx[1]); // (the floor's own edges at the feet)
                             if (wp.X - shift.X > ex0 + 0.35 && wp.X - shift.X < ex1 - 0.35 && wp.Y - shift.Z > ob[4] + 0.35 && wp.Y - shift.Z < ob[5] - 0.35)
                             {
-                                legs.Add(new Vector3(wp.X - dir2.X * clear, floor + shift.Y, wp.Y - dir2.Y * clear));
-                                legs.Add(new Vector3(wp.X + dir2.X * clear, floor + shift.Y, wp.Y + dir2.Y * clear));
+                                legs.Add(new Vector3(wp.X - dir2.X * back, floor + shift.Y, wp.Y - dir2.Y * back));
+                                legs.Add(new Vector3(wp.X + dir2.X * on, floor + shift.Y, wp.Y + dir2.Y * on));
                                 break;
                             }
                         }
@@ -275,6 +284,43 @@ public static partial class DesignCheck
             PassageWalk(r, d, check, w, c, shift); // (between the bodies: DesignCheck.Passages.cs)
             Risers(r, w, c);
             DeckGravity(r, d, w, c, shift);
+        }
+    }
+
+    /// <summary>Whether the segment a..b crosses the box of middle <paramref name="c"/> and half size <paramref name="h"/> (the floor's plan).</summary>
+    private static bool SegMeetsBox(Vector2 a, Vector2 b, Vector2 c, Vector2 h)
+    {
+        float t0 = 0, t1 = 1;
+        var dv = b - a;
+        for (var k = 0; k < 2; k++)
+        {
+            var (o, dd, lo, hi) = k == 0 ? (a.X, dv.X, c.X - h.X, c.X + h.X) : (a.Y, dv.Y, c.Y - h.Y, c.Y + h.Y);
+            if (MathF.Abs(dd) < 1e-6f)
+            {
+                if (o < lo || o > hi)
+                    return false;
+                continue;
+            }
+            var (u, v) = ((lo - o) / dd, (hi - o) / dd);
+            (t0, t1) = (MathF.Max(t0, MathF.Min(u, v)), MathF.Min(t1, MathF.Max(u, v)));
+            if (t0 > t1)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>The fittings standing on a room's floor (seats, consoles, bunks: socket "seat" or "interior"): each one's middle (the design's x, z) and its footprint's half size.</summary>
+    private static IEnumerable<(Vector2 C, Vector2 Half)> Fittings(Run r, double[] bx, double floor)
+    {
+        foreach (var e in r.Els)
+        {
+            if (e.Kind != "piece" || PieceKinds.Find(e.Name) is not { Socket: "seat" or "interior" })
+                continue;
+            var o = e.Origin;
+            if (o.X < bx[0] || o.X > bx[1] || o.Z < bx[4] || o.Z > bx[5] || o.Y < floor - 0.2 || o.Y > floor + 2)
+                continue;
+            var half = Rot24.ApplyHalf(e.Rot, (e.BoxMax - e.BoxMin) * 0.5f);
+            yield return (new Vector2(o.X, o.Z), new Vector2(half.X, half.Z));
         }
     }
 

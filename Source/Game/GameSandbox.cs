@@ -123,6 +123,7 @@ public enum CActKind : byte
     DockDesign, // u16 station body, u16 station part, u16 ship body, u32 bytes, the edited design's JSON: rebuild the docked ship as it (protocol 472; GameSandboxDock.cs)
     SlicePieces, // u16 body, u16 part (a Planner Console, 2026-11-30), u32 bytes, a sliced design's blueprint: kept and started at the nearest Building Station (protocol 496; GameSandboxSlice.cs)
     PlanBlueprint, // u16 body, u16 part (a Planner Console), u8 own, str name, [u32 bytes, the own blueprint's JSON]: built at the console's final assembly station (protocol 520; GameSandboxPlanBlueprint.cs)
+    SpiderCut, // u8 op: 0 the trigger let go, 1 held (cut where the Spider stands), 2 crawl through the open hole in reach (protocol 525; GameSpiderCutter.cs)
 }
 
 /// <summary>
@@ -534,6 +535,7 @@ public sealed partial class Game
         GantryTick(); // (Shell Gantries' swaps: GameShellGantry.cs)
         PodTick(); // (shell pods' folds, and their docked shells' charge: GameShellPod.cs)
         ShellWearTick(); // (...and wear a little: GameShellWear.cs)
+        SpiderCutTick(); // (Spiders' cutters at work: GameSpiderCutter.cs)
         FirstsTick(); // (a first flight in a craft of your own: GameMilestones.cs)
         perf.Dispose();
         WorldTickPlaying(now); // (the autosave, on a finished tick: GameWorldSave.cs)
@@ -826,6 +828,10 @@ public sealed partial class Game
             foreach (var c in Constructs.Bodies)
                 if (c.NetState != null && ShipNetworkState.Write(w, c))
                     Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (a design's cut cables: on a change, and every few seconds while any is cut, for joiners)
+        if (ServerTick % 3 == 1)
+            foreach (var c in Constructs.Bodies)
+                if (c.SpiderCuts != null && ShellCutter.Write(w, c))
+                    Net.Broadcast(w.Span, PacketReliability.ReliableOrdered); // (Spider cuts: ten a second while one changes, every few seconds for joiners; GameSpiderCutter.cs)
         if (ServerTick % ConstructFluid.SendEvery == 0)
         {
             int body = 0, tank = 0;
@@ -1525,6 +1531,8 @@ public sealed partial class Game
                 return SandboxSlicePiecesAct(p, ref r); // (a sliced design sent to the works: GameSandboxSlice.cs)
             case CActKind.PlanBlueprint:
                 return SandboxPlanBlueprintAct(p, ref r); // (a blueprint sent to the works from a Planner Console: GameSandboxPlanBlueprint.cs)
+            case CActKind.SpiderCut:
+                return SpiderCutAct(p, r.U8()); // (the Spider's cutter and its crawl: GameSpiderCutter.cs)
             case CActKind.SpawnPlace:
             {
                 var token = r.U16();
@@ -1758,6 +1766,9 @@ public sealed partial class Game
         w.Begin(Msg.CAct).U8((byte)kind);
         switch (kind)
         {
+            case CActKind.SpiderCut:
+                w.U8((byte)part); // (the cutter's order: GameSpiderCutter.cs)
+                break;
             case CActKind.Tool:
                 w.U8((byte)part);
                 break;
@@ -2647,6 +2658,7 @@ public sealed partial class Game
                 ConstructGravity.Refresh(Constructs); // (gravity parts from the heard outputs and the blended poses: ConstructGravity.cs)
         }
         var localSeat = 0u;
+        SpiderRender.Bodies = null; // (set again by a rider's SandboxFrameRender below: no old world kept alive)
         foreach (var p in Players.Values)
         {
             p.RenderSeat = SeatKind.None;
