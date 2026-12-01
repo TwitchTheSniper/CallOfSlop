@@ -41,8 +41,8 @@ public static partial class ConstructStation
         if ((j.TidyWait -= every) > 0)
             return false;
         j.TidyWait = TidyEvery;
-        if (!HasOwnPad(c, t) || !ConstructRecycler.Powered(world, c, t))
-            return false;
+        if (!AnyStoragePad(world, c, t) || !ConstructRecycler.Powered(world, c, t))
+            return false; // (no own pad is storage with pieces on it: nothing to tidy, and no rover is looked at)
         for (var a = 0; a < n; a++)
         {
             if (j.ArmTicks[a] != 0 || j.ArmStep[a] >= 0)
@@ -50,6 +50,17 @@ public static partial class ConstructStation
             if (TidyOne(world, c, t, j, docks, n, a))
                 return true;
         }
+        return false;
+    }
+
+    /// <summary>Has station <paramref name="t"/> an own pick pad whose role is storage, with pieces on it?</summary>
+    private static bool AnyStoragePad(ConstructWorld world, Construct c, int t)
+    {
+        Span<ushort> pads = stackalloc ushort[MaxOwnPads];
+        var np = OwnPads(c, t, pads);
+        for (var p = 0; p < np; p++)
+            if (world.StoreOf(c, pads[p]) is { ItemCount: > 1 } && !ConstructPads.IsOutput(c, pads[p]))
+                return true;
         return false;
     }
 
