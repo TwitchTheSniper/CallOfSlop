@@ -2093,6 +2093,32 @@ function seatControls(p) {
       el("button", { class: "reset", title: `Reset role to ${D.role}`, onclick: () => send({ role: D.role }) }, "\u21ba")),
     el("p", { class: "hint" }, p.role === "Helm" ? "The helm flies the ship: its drives and RCS answer this seat, with nothing to wire." : "It stands on its room's floor, facing the bow (turn it with Turn left and right).")];
 }
+// An engine's add-ons (Karl, 2026-12-01; Source/ShipDesigner/DesignEngines.cs, the game's UI/UiShipDesignerEngines.cs): the game's bell on its
+// Hull Mount, its train of add-ons from the bell back (each moved up or down, or taken off) and an add-on picker.
+let engAdd = "";
+function engineControls(p) {
+  if (!p.train) return [];
+  const send = t => { const a = cmd({ op: "setPiece", id: p.id, train: t }); if (a?.error) toast(a.error); };
+  const adds = CAT.engineAddOns || [], t = p.train;
+  const force = n => n >= 1e6 ? `${(n / 1e6).toFixed(2).replace(/\.?0+$/, "")} MN` : `${Math.round(n / 1e3)} kN`;
+  const out = [el("h3", {}, "Engine"),
+    el("p", { class: "hint note" }, `On a ${p.engineMount} through the skin. It pushes ${force(p.engineForce)}${p.engineForce < p.engineFull - 1 ? ` of its ${force(p.engineFull)}` : ""}; ${Math.round(p.engineKg)} kg with its train.`),
+    ...(p.engineWhy || []).map(w => el("p", { class: "hint note" }, w)),
+    el("div", { class: "lbl" }, "Add-ons, from the bell back")];
+  if (!t.length) out.push(el("p", { class: "hint note" }, "None: the bell alone runs at a quarter. Add its works below."));
+  t.forEach((n, i) => {
+    const a = adds.find(x => x.name === n);
+    out.push(el("div", { class: "row" }, el("span", {}, `${i + 1}. ${n}${a ? ` (${a.zone}, ${a.length} m)` : ""}`),
+      el("button", { ...(i === 0 ? { disabled: "" } : {}), onclick: () => send([...t.slice(0, i - 1), t[i], t[i - 1], ...t.slice(i + 1)]) }, "Up"),
+      el("button", { ...(i === t.length - 1 ? { disabled: "" } : {}), onclick: () => send([...t.slice(0, i), t[i + 1], t[i], ...t.slice(i + 2)]) }, "Down"),
+      el("button", { onclick: () => send(t.filter((_, j) => j !== i)) }, "Remove")));
+  });
+  if (!adds.some(a => a.name === engAdd)) engAdd = adds[0]?.name || "";
+  const s = el("select", { "aria-label": "Add-on", onchange: e => { engAdd = e.target.value; } }, ...adds.map(a => el("option", { value: a.name, ...(a.name === engAdd ? { selected: "" } : {}) }, a.name)));
+  out.push(el("div", { class: "row" }, s, el("button", { ...(t.length >= 16 ? { disabled: "" } : {}), onclick: () => send([...t, engAdd]) }, "Add to the back")),
+    el("p", { class: "hint" }, "Each add-on is welded behind the one before it, on the bell's axis, into the hull. The game's rules decide what they do: a bell needs its works (a Drive Core or Reaction Chamber; the XS a Fuel Injector too; bigger bells Fuel Pumps and Coolant Exchangers), and an XS train goes hot pieces first, then feed, then supply, all of one bore."));
+  return out;
+}
 // A boarding ramp's extension (Karl, 2026-11-27; Source/ShipDesigner/DesignRamp.cs): how far its second section runs out once it is down.
 function rampControls(p) {
   if (p.extend === undefined) return [];
@@ -2779,7 +2805,7 @@ function inspectorBody() {
     let firstSize = true, firstRec = true;
     I.append(el("h2", {}, p.kind, el("span", { class: "n" }, p.ok ? "fits" : "see checks")), el("p", { class: "hint" }, k.desc),
       ...(p.socket !== "window" ? [] : windowControls(p)),
-      ...(p.bay || p.armour || p.socket === "window" ? [] : [slider("Size", Math.round(p.size * 100), 25, 400, 5, "%", v => { cmd({ op: "setPiece", id: p.id, size: v / 100, preview: true, light: true }, !firstSize); firstSize = false; }, v => cmd({ op: "setPiece", id: p.id, size: v / 100 }))]),
+      ...(p.bay || p.armour || p.socket === "window" || p.train ? [] : [slider("Size", Math.round(p.size * 100), 25, 400, 5, "%", v => { cmd({ op: "setPiece", id: p.id, size: v / 100, preview: true, light: true }, !firstSize); firstSize = false; }, v => cmd({ op: "setPiece", id: p.id, size: v / 100 }))]),
       ...(k.socket ? [(() => { let f = true; return slider("Cladding", Math.round((p.clad ?? 0) * 100), 0, 200, 5, " cm", v => { cmd({ op: "setPiece", id: p.id, clad: v / 100, preview: true, light: true }, !f); f = false; }, v => cmd({ op: "setPiece", id: p.id, clad: v / 100 })); })()] : []),
       ...(p.armour ? [] : [slider("Recess", Math.round((p.recess ?? 0) * 100), 0, 200, 5, " cm", v => { cmd({ op: "setPiece", id: p.id, recess: v / 100, preview: true, light: true }, !firstRec); firstRec = false; }, v => cmd({ op: "setPiece", id: p.id, recess: v / 100 }))]),
       ...cutControls(p, o => cmd({ op: "setPiece", id: p.id, ...o }), "piece", p.socket === "window"),
@@ -2788,6 +2814,7 @@ function inspectorBody() {
       ...mountControls(p),
       ...fittingControls(p),
       ...seatControls(p),
+      ...engineControls(p),
       ...rampControls(p),
       ...barControls(p),
       ...switchControls(p),

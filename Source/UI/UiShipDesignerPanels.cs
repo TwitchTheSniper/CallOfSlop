@@ -164,7 +164,7 @@ public sealed partial class Ui
     private ImInputString? _palFind;
 
     /// <summary>The outside groups in the gallery's order (any other group the catalogue names goes after them).</summary>
-    private static readonly string[] OutsideGroups = ["Windows", "Sockets", "Boarding", "Docking", "Hangar", "Drives", "Weapons", "Armour", "Systems", "Mining", "Lights"];
+    private static readonly string[] OutsideGroups = ["Windows", "Sockets", "Boarding", "Docking", "Hangar", "Drives", "Engines", "Weapons", "Armour", "Systems", "Mining", "Lights"];
 
     private static string GroupTitle(string g) => g == "Sockets" ? "Windows, docks and hatches" : g;
 
@@ -1377,7 +1377,8 @@ public sealed partial class Ui
             var bay = Has(p, "bay"); // a hangar bay's size is its own width, height and depth (HangarControls), not the Size slider
             var plate = B(p, "armour"); // an armour plate has its own width, height and stand-off, and sits on struts, not in a recess
             var glazed = Str(p, "socket") == "window";
-            if (!bay && !plate && !glazed)
+            var engine = ShipDesigner.DesignEngines.Is(Str(p, "kind")); // an engine is the game's parts at their own size (DesignEngines)
+            if (!bay && !plate && !glazed && !engine)
                 Slider("Size", Math.Round(D(p, "size") * 100), 25, 400, 5, "%", v => Cmd(C("setPiece", ("id", pid), ("size", v / 100))), "pcs");
             if (glazed)
             {
@@ -1420,6 +1421,8 @@ public sealed partial class Ui
             }
             if (Str(p, "kind") == ShipDesigner.DesignCatalogue.Kind)
                 CatalogueControls(p, pid); // (any game part, pressed sizes too: UiShipDesignerCatalogue.cs)
+            if (engine)
+                EngineControls(p, pid); // (its add-ons in a line behind the bell: UiShipDesignerEngines.cs)
             if (D(p, "moduleSize") > 0)
                 ModuleSocketControls(p, pid, (int)D(p, "moduleSize"));
             else if (p.TryGetProperty("mountBare", out var bare) && bare.ValueKind == JsonValueKind.True)

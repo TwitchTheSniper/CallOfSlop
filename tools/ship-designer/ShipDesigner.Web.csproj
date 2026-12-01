@@ -14,4 +14,9 @@
   <ItemGroup>
     <Compile Include="../../Source/ShipDesigner/**/*.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The engines' part files (DesignEngines.PartText): drawn from the game's own parts, as the game draws them. -->
+    <EmbeddedResource Include="../../Constructs/Parts/EngineTrain/*.json" LogicalName="parts/EngineTrain/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/ShipWorks/DriveNozzle*.json;../../Constructs/Parts/ShipWorks/DriveCore*.json;../../Constructs/Parts/ShipWorks/FuelPump*.json;../../Constructs/Parts/ShipWorks/CoolantExchanger*.json;../../Constructs/Parts/ShipWorks/HullMount*.json" LogicalName="parts/ShipWorks/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
