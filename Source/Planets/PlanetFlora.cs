@@ -27,14 +27,20 @@ public sealed class PlanetFlora
     /// <summary>Which layer a plant grows in (-1: not a planet plant).</summary>
     public static int LayerOf(FoliageType t) => t switch
     {
-        FoliageType.Grass or FoliageType.Heather or FoliageType.Scree or FoliageType.Flowers => 0,
-        FoliageType.Shrub or FoliageType.Bracken or FoliageType.Reed or FoliageType.Bush or FoliageType.GiantFern => 1,
+        FoliageType.Grass or FoliageType.Heather or FoliageType.Scree or FoliageType.Flowers or FoliageType.Rice => 0,
+        FoliageType.Shrub or FoliageType.Bracken or FoliageType.Reed or FoliageType.Bush or FoliageType.GiantFern or FoliageType.TeaBush or FoliageType.Maize => 1,
         FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Palm or FoliageType.Boulder or FoliageType.Log or FoliageType.MossyStones
             or FoliageType.Emergent or FoliageType.Acacia or FoliageType.Understory or FoliageType.Bamboo or FoliageType.TreeFern or FoliageType.Mangrove or FoliageType.Snag
-            or FoliageType.TermiteMound => 2,
+            or FoliageType.TermiteMound or FoliageType.Banana => 2,
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => MonolithLayer,
         _ => -1,
     };
+
+    /// <summary>
+    /// The closest rows (and plants along a row) a layer may be planted: each slot must lie in a sample point's own cell, one
+    /// slot at most a cell, so the slot in a cell is always the one nearest its middle (<see cref="RowSlot"/>).
+    /// </summary>
+    public static float RowLeast(int layer) => layer < 0 ? 0 : Spacing[layer] * 1.6f;
 
     /// <summary>The thickest a plant of a layer may grow (one a sample point).</summary>
     public static float MaxDensity(int layer) => layer < 0 ? 0 : 1f / (Spacing[layer] * Spacing[layer]);
@@ -60,7 +66,7 @@ public sealed class PlanetFlora
     {
         FoliageType.Boulder or FoliageType.Log or FoliageType.MossyStones => 0f,
         _ when Foliage.IsMonolith(t) => 0f,
-        FoliageType.Bamboo => 0.02f, // (its scale is its height in metres)
+        FoliageType.Bamboo or FoliageType.Banana => 0.02f, // (its scale is its height in metres)
         FoliageType.TermiteMound => 0.04f,
         _ => 0.06f,
     };
@@ -94,7 +100,8 @@ public sealed class PlanetFlora
             Span<float> wet = stackalloc float[Layers];
             foreach (var p in b.Plants)
             {
-                sum[LayerOf(p.Type)] += p.Density * (1 + p.Stand) * (1 + p.CliffFoot);
+                var area = Spacing[LayerOf(p.Type)] * Spacing[LayerOf(p.Type)];
+                sum[LayerOf(p.Type)] += p.Rows > 0 ? p.Density / area : p.Density * (1 + p.Stand) * (1 + p.CliffFoot); // (a row plant: one a slot, at most one a sample point)
                 if (p.Shallows > 0)
                     wet[LayerOf(p.Type)] += p.Density * (1 + p.Stand);
             }
@@ -213,7 +220,7 @@ public sealed class PlanetFlora
         var cosUp = nl > 1e-9f ? MathF.Abs(Vector3.Dot(nrm / nl, dir)) : 1f;
         var slope = depth >= 0 ? 0f : MathF.Acos(Math.Clamp(cosUp, -1f, 1f)) * (180f / MathF.PI);
         var w = _w ??= new float[PlanetBiomes.MaxBiomes];
-        if (Biomes.Weights(x, y, z, rad, (float)h, slope, w) <= 0)
+        if (Biomes.Weights(x, y, z, rad, (float)h, slope, w, pl, out var field) <= 0)
             return false;
         var list = Biomes.List;
         var vigour = rocks ? 1f : Biomes.Vigour(x, y, z, rad); // (thickets and clearings, shared by every plant)
@@ -246,6 +253,32 @@ public sealed class PlanetFlora
             {
                 if (LayerOf(p.Type) != layer || slope > p.Slope || rim && !IsDressing(p.Type) || depth >= 0 && depth > p.Shallows)
                     continue;
+                if (p.Rows > 0)
+                {
+                    // (a crop in rows: this point plants the slot in its own cell, if there is one; Unit(k5) leaves gaps)
+                    var rs = w[bi] * p.Density;
+                    if (r >= acc + rs)
+                    {
+                        acc += rs;
+                        continue;
+                    }
+                    if (field.Share <= 0 || !RowSlot(layer, face, a, b, field.Index, p, out var sx, out var sy, out var sz, out var yaw))
+                        continue;
+                    var sh = pl.HeightAt(sx, sy, sz);
+                    var sdir = new Vector3((float)sx, (float)sy, (float)sz);
+                    var ku = Unit(Foliage.Hash(key + 3));
+                    var rsize = p.SizeMin + (p.SizeMax - p.SizeMin) * (p.Skew == 1 ? ku : MathF.Pow(ku, p.Skew));
+                    var rtint = 1f + p.Jitter * (Unit(Foliage.Hash(key + 4)) * 2 - 1);
+                    plant.Type = p.Type;
+                    plant.Up = sdir;
+                    plant.Pos = new Vector3((float)(pl.Cx + sx * (rad + sh)), (float)(pl.Cy + sy * (rad + sh)), (float)(pl.Cz + sz * (rad + sh))) - sdir * (Sink(p.Type) * (Foliage.IsTree(p.Type) ? 1 : rsize));
+                    plant.Scale = rsize;
+                    plant.Yaw01 = p.Type is FoliageType.TeaBush or FoliageType.Maize ? yaw + 0.012f * (Unit(Foliage.Hash(key + 6)) * 2 - 1) : Unit(Foliage.Hash(key + 6)); // (a hedge or a row of maize along its row, a few degrees off)
+                    plant.Rand = Unit(Foliage.Hash(key + 7));
+                    plant.Color = p.Color * rtint;
+                    plant.Bark = p.Bark * (0.85f + 0.3f * Unit(Foliage.Hash(key + 8)));
+                    return true;
+                }
                 var d = p.Density * HeightFade(p, (float)h) * (rim ? 8 : 1); // (a rim takes more: the clearing's frame)
                 if (d <= 0)
                     continue;
@@ -291,6 +324,35 @@ public sealed class PlanetFlora
             }
         }
         return false;
+    }
+
+    /// <summary>
+    /// The row slot in sample point (a, b)'s own cell of a layer on a face, for a crop in rows in field
+    /// <paramref name="field"/>: the slot nearest the cell's middle, if it lies in that cell (each slot belongs to one cell,
+    /// and rows at least <see cref="RowLeast"/> apart put at most one in a cell). Its unit direction, and the plant's turn
+    /// (0 to 1, as the foliage shader turns it) that lays its +X along the row.
+    /// </summary>
+    private bool RowSlot(int layer, int face, int a, int b, int field, BiomePlant p, out double sx, out double sy, out double sz, out float yaw)
+    {
+        sx = sy = sz = 0;
+        yaw = 0;
+        var pl = Planet;
+        var s = _step[layer];
+        pl.DirOf(face, (a + 0.5) * s, (b + 0.5) * s, out var cx, out var cy, out var cz);
+        pl.FieldLocal(field, cx, cy, cz, out var along, out var across);
+        double sa = Math.Round(along / p.RowSpacing) * p.RowSpacing, sr = Math.Round(across / p.Rows) * p.Rows;
+        (sx, sy, sz) = pl.FieldDir(field, sa, sr);
+        pl.Locate(sx, sy, sz, out var f2, out var fi, out var fj);
+        if (f2 != face || (int)Math.Floor(fi / s) != a || (int)Math.Floor(fj / s) != b)
+            return false;
+        var (nx, ny, nz) = pl.FieldDir(field, sa + 1, sr);
+        var up = new Vector3((float)sx, (float)sy, (float)sz);
+        var t = new Vector3((float)(nx - sx), (float)(ny - sy), (float)(nz - sz));
+        var ex = Vector3.Normalize(Vector3.Cross(MathF.Abs(up.Y) < 0.95f ? Vector3.UnitY : Vector3.UnitX, up)); // (the frame RockObb and the shader use)
+        var ez = Vector3.Cross(ex, up);
+        var turn = MathF.Atan2(Vector3.Dot(t, ez), Vector3.Dot(t, ex)) / MathF.Tau;
+        yaw = turn < 0 ? turn + 1 : turn;
+        return true;
     }
 
     /// <summary>How far the ground climbs round a cliff's foot is looked for (metres), and the climbs that make one.</summary>

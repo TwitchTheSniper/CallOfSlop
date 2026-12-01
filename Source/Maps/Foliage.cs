@@ -48,6 +48,11 @@ public enum FoliageType : byte
     Snag, // a dead tree: a bare grey stem, its top broken off, a few bare limbs (swamps)
     TermiteMound, // a knobbly earth spire with smaller turrets round it, 1 unit tall (savanna; not solid)
     Flowers, // a low carpet of leaves and flower heads about half a metre across
+    // (2026-12-01, Tangle terrain variety, fields: BRIEFS.md section 5. Crops planted in rows in a field feature; looks only.)
+    Rice, // a clump of upright rice blades with nodding gold-green heads, knee high (paddy terraces)
+    Banana, // a banana plant 1 unit tall (its scale is its height): a soft pseudostem with a crown of big torn paddle leaves (not solid)
+    TeaBush, // a clipped tea bush about a metre high and wide, flat-topped, planted in hedges
+    Maize, // a maize stalk about 2.2 m tall at scale 1: strap leaves up its length and a tassel on top
 }
 
 /// <summary>Foliage detail setting (Settings > Video). Off draws nothing (trunks still show as plain boxes).</summary>
@@ -263,8 +268,8 @@ public static class Foliage
     /// </summary>
     public static float AllowanceFactor(FoliageType t) => t switch
     {
-        FoliageType.Grass or FoliageType.Shrub or FoliageType.Heather or FoliageType.Reed or FoliageType.Bracken or FoliageType.Scree or FoliageType.Flowers => 1f,
-        FoliageType.Bush or FoliageType.GiantFern => 0.5f,
+        FoliageType.Grass or FoliageType.Shrub or FoliageType.Heather or FoliageType.Reed or FoliageType.Bracken or FoliageType.Scree or FoliageType.Flowers or FoliageType.Rice => 1f,
+        FoliageType.Bush or FoliageType.GiantFern or FoliageType.TeaBush or FoliageType.Maize => 0.5f,
         _ => 0f,
     };
 
@@ -286,6 +291,10 @@ public static class Foliage
         FoliageType.Snag => new Vector3(0.5f, 0.47f, 0.42f),
         FoliageType.TermiteMound => new Vector3(0.58f, 0.4f, 0.26f),
         FoliageType.Flowers => new Vector3(0.72f, 0.3f, 0.52f),
+        FoliageType.Rice => new Vector3(0.5f, 0.6f, 0.22f),
+        FoliageType.Banana => new Vector3(0.32f, 0.52f, 0.18f),
+        FoliageType.TeaBush => new Vector3(0.2f, 0.38f, 0.14f),
+        FoliageType.Maize => new Vector3(0.4f, 0.52f, 0.2f),
         _ => Map.Leaf,
     };
 
@@ -305,6 +314,7 @@ public static class Foliage
         FoliageType.Mangrove => (5f, 10f),
         FoliageType.Snag => (6f, 14f),
         FoliageType.Bamboo => (7f, 13f),
+        FoliageType.Banana => (3f, 6f),
         FoliageType.TermiteMound => (1.5f, 4f),
         FoliageType.GiantFern => (1.3f, 2.2f),
         FoliageType.Boulder => (0.3f, 1.8f),
@@ -355,7 +365,7 @@ public static class Foliage
         return t switch
         {
             FoliageType.Grass => q switch { FoliageQuality.Low => 0.4f, FoliageQuality.Medium => 0.7f, _ => 1f },
-            FoliageType.Shrub or FoliageType.Heather or FoliageType.Reed or FoliageType.Scree or FoliageType.Flowers => q switch { FoliageQuality.Low => 0.6f, FoliageQuality.Medium => 0.85f, _ => 1f },
+            FoliageType.Shrub or FoliageType.Heather or FoliageType.Reed or FoliageType.Scree or FoliageType.Flowers or FoliageType.Rice => q switch { FoliageQuality.Low => 0.6f, FoliageQuality.Medium => 0.85f, _ => 1f },
             _ => q switch { FoliageQuality.Low => 0.7f, _ => 1f },
         };
     }
@@ -378,8 +388,8 @@ public static class Foliage
         {
             FoliageType.Grass => FadeGrass[i],
             FoliageType.Shrub => FadeShrub[i],
-            FoliageType.Bush or FoliageType.Bracken or FoliageType.Log or FoliageType.MossyStones or FoliageType.GiantFern => FadeBush[i],
-            FoliageType.Heather or FoliageType.Reed or FoliageType.Scree or FoliageType.Flowers => FadeShrub[i],
+            FoliageType.Bush or FoliageType.Bracken or FoliageType.Log or FoliageType.MossyStones or FoliageType.GiantFern or FoliageType.TeaBush or FoliageType.Maize => FadeBush[i],
+            FoliageType.Heather or FoliageType.Reed or FoliageType.Scree or FoliageType.Flowers or FoliageType.Rice => FadeShrub[i],
             _ => NoFade,
         };
     }
@@ -395,8 +405,8 @@ public static class Foliage
         {
             FoliageType.Grass => LodGrass[i],
             FoliageType.Shrub => LodShrub[i],
-            FoliageType.Bush or FoliageType.Bracken or FoliageType.Log or FoliageType.MossyStones or FoliageType.GiantFern => LodBush[i],
-            FoliageType.Heather or FoliageType.Reed or FoliageType.Scree or FoliageType.Flowers => LodShrub[i],
+            FoliageType.Bush or FoliageType.Bracken or FoliageType.Log or FoliageType.MossyStones or FoliageType.GiantFern or FoliageType.TeaBush or FoliageType.Maize => LodBush[i],
+            FoliageType.Heather or FoliageType.Reed or FoliageType.Scree or FoliageType.Flowers or FoliageType.Rice => LodShrub[i],
             _ => LodTree[i],
         };
     }

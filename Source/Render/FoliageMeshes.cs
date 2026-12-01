@@ -19,7 +19,7 @@ namespace CallOfSlop;
 public static class FoliageMeshes
 {
     public const int FloatsPerVertex = 9;
-    public const int TypeCount = 36;
+    public const int TypeCount = 40;
 
     /// <summary>
     /// A vertex's tint, read by the foliage shader (FoliageRenderer.Tinted): 0.5 leaves the plant's colour as it is;
@@ -592,6 +592,96 @@ public static class FoliageMeshes
                             Blade(at * 0.6f, a, 0.015f, 0.01f, hgt, 0f, 0.8f, at * 0.4f);
                         Head(at + new Vector3(0, hgt, 0), lod == 0 ? 0.065f : 0.09f, lod == 0 ? 6 : 4, 0.3f + 0.06f * (k % 3), a);
                     }
+                }
+                break;
+
+            case FoliageType.Rice:
+                // A rice clump about 0.8 m high: stiff upright blades fanning a little, and nodding heads (thin bent blades
+                // with a lighter, warmer tip) over them (near: 8 blades, 3 heads; far: 2 crossed cards).
+                if (lod == 0)
+                {
+                    for (var k = 0; k < 8; k++)
+                    {
+                        var a = k * 2.39996f;
+                        var off = new Vector3(MathF.Cos(a * 1.3f), 0, MathF.Sin(a * 1.3f)) * 0.04f;
+                        Blade(off, a, 0.05f, 0.012f, 0.62f + 0.06f * (k % 3), 0.06f + 0.03f * (k % 2), 0.45f);
+                    }
+                    for (var k = 0; k < 3; k++)
+                    {
+                        var a = 0.7f + k * 2.1f;
+                        var dir = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
+                        Blade(dir * 0.03f, a + 1.57f, 0.03f, 0.05f, 0.72f + 0.04f * k, 0f, 0.8f, dir * 0.16f - new Vector3(0, 0.08f, 0));
+                    }
+                }
+                else
+                {
+                    Blade(Vector3.Zero, 0.4f, 0.3f, 0.16f, 0.74f, 0.04f, 0.55f);
+                    Blade(Vector3.Zero, 0.4f + MathF.PI / 2, 0.3f, 0.16f, 0.74f, 0.04f, 0.55f);
+                }
+                break;
+
+            case FoliageType.Banana:
+                // A banana plant 1 unit tall (its scale is its height): a soft tapering pseudostem to 0.55, and a crown of big
+                // paddle leaves arching out and drooping, creased down the midrib, a young one rolled upright in the middle
+                // (near: 7 leaves; far: 4 flat). Sways from the crown.
+                {
+                    Tube(new Vector3(0, -0.02f, 0), new Vector3(0, 0.56f, 0), 0.055f, 0.035f, lod == 0 ? 6 : 4, 0.55f, 0.85f, 0.8f);
+                    var top = new Vector3(0, 0.55f, 0);
+                    var n = lod == 0 ? 7 : 4;
+                    for (var k = 0; k < n; k++)
+                    {
+                        var a = k * 2.39996f;
+                        var tint = 0.32f + 0.08f * (k % 3);
+                        if (lod == 0)
+                            CreasedFrond(a, 0.42f + 0.06f * (k % 3), 0.17f, k % 2 == 0 ? 0.18f : 0.08f, top, tint);
+                        else
+                            Frond(a, 0.46f, 0.2f, 0.14f, top, tint, 0.3f);
+                    }
+                    if (lod == 0)
+                        Blade(top, 0.6f, 0.05f, 0.02f, 0.4f, 0.03f, 0.5f);
+                }
+                break;
+
+            case FoliageType.TeaBush:
+                // A length of clipped tea hedge, 2.6 m along +X (a row plant is turned along its row), 1 m wide and about a
+                // metre high: a lumpy body under a flat plucking table of fresher green (near: three blobs and two pads;
+                // far: one long blob).
+                if (lod == 0)
+                {
+                    for (var k = 0; k < 3; k++)
+                        FlatBlob(new Vector3(-0.85f + 0.85f * k, 0.42f, 0.03f * (k - 1)), new Vector3(0.58f, 0.44f, 0.5f), 1, 241 + k * 2, 0.12f, 0f, 0.6f, 0.4f, 0.2f);
+                    FlatPad(new Vector3(-0.62f, 0.9f, 0), 0.72f, 0.1f, 0.5f, 7, 247, 0.62f, 0.8f);
+                    FlatPad(new Vector3(0.64f, 0.88f, 0.02f), 0.7f, 0.1f, 0.5f, 7, 249, 0.6f, 0.8f);
+                }
+                else
+                    FlatBlob(new Vector3(0, 0.48f, 0), new Vector3(1.3f, 0.5f, 0.52f), 0, 241, 0.08f, 0f, 0.7f, 0.45f, 0.2f);
+                break;
+
+            case FoliageType.Maize:
+                // A length of a maize row, 2.4 m along +X (a row plant is turned along its row): four stalks about 2.2 m tall,
+                // strap leaves arching out up each on alternate sides and a pale tassel on top (near: 6 leaves a stalk; far:
+                // two long cards).
+                if (lod == 0)
+                {
+                    for (var q = 0; q < 4; q++)
+                    {
+                        var foot = new Vector3(-0.9f + 0.6f * q, 0, 0.05f * ((q * 5) % 3 - 1));
+                        var tall = 2.05f + 0.12f * ((q * 7) % 3);
+                        Tube(foot + new Vector3(0, -0.02f, 0), foot + new Vector3(0, tall, 0), 0.022f, 0.012f, 4, 0.6f, 0.9f, 0.9f);
+                        for (var k = 0; k < 6; k++)
+                        {
+                            var a = (k % 2 == 0 ? 1.57f : -1.57f) + 0.35f * ((k + q) % 3 - 1);
+                            var y = 0.4f + 0.27f * k;
+                            Frond(a, 0.6f - 0.05f * k, 0.09f, 0.16f, foot + new Vector3(0, y, 0), 0.4f + 0.05f * ((k + q) % 3), y / tall);
+                        }
+                        for (var k = 0; k < 3; k++)
+                            Blade(foot + new Vector3(0, tall - 0.04f, 0), k * 2.1f, 0.03f, 0.01f, 0.26f, 0.08f, 0.85f);
+                    }
+                }
+                else
+                {
+                    Blade(Vector3.Zero, 0f, 2.4f, 2.0f, 2.2f, 0.03f, 0.45f);
+                    Blade(Vector3.Zero, 0.02f, 2.3f, 1.9f, 2.1f, -0.25f, 0.45f);
                 }
                 break;
 

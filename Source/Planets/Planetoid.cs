@@ -141,6 +141,7 @@ public sealed partial class Planetoid
         ["escarpment"] = (["lat", "lon", "radius", "height", "edge", "wall", "wander", "tilt", "rough", "talus", "open", "bearing", "length", "seed"], ["lat", "lon", "radius", "height"]),
         ["hummocks"] = (["lat", "lon", "radius", "edge", "spacing", "width", "height", "share", "stretch", "bearing", "seed"], ["lat", "lon", "radius"]),
         ["gullies"] = (["lat", "lon", "radius", "edge", "inner", "depth", "spacing", "stretch", "octaves", "seed"], ["lat", "lon", "radius"]),
+        ["field"] = (["lat", "lon", "length", "width", "bearing", "square", "wander", "edge", "step", "sharp", "flat", "cut", "crop", "overgrown", "seed"], ["lat", "lon", "length", "width"]),
     };
 
     public static IEnumerable<string> FeatureTypes => Schema.Keys;
@@ -273,6 +274,9 @@ public sealed partial class Planetoid
         //   Sin / Cos of the bearing, J seed
         // karst: R radius, E edge, C tower radius, A tower height, D share, G spacing, H flat top's share, J seed
         // drifts: R radius, E edge, A amplitude, B scale (across the wind), D stretch (along it), I octaves, J seed, Sin / Cos
+        // field: A step (0: no terraces), T a riser's share of a step, B half length, C half width, M squareness (2 an
+        //   ellipse), H wander, E edge, D flat, K cut, G the level (worked out from the ground round it), S crop, L overgrown,
+        //   Sin / Cos of the bearing, J seed (PlanetFields.cs)
         // sea: R radius, E edge (the shore's width), A depth, H coast (how ragged), B the coast's noise scale, K rough (a dry
         //   bed's own relief), G the water's level (worked out from the ground round it), Flag water, J seed
         public double A, B, C, D, E, G, H, K, L, M, R, S, T, Sin, Cos;
@@ -367,6 +371,15 @@ public sealed partial class Planetoid
                     p.G = Math.Max(f.Num("spacing", 90), p.C * KarstSpan); p.H = Math.Clamp(f.Num("flat", 0.4), 0.05, 0.9);
                     p.J = (int)f.Num("seed", 1);
                     break;
+                case "field":
+                    p.B = f.Num("length", 1) * 0.5; p.C = f.Num("width", 1) * 0.5; p.M = Math.Clamp(f.Num("square", 4), 2, 12);
+                    p.H = Math.Clamp(f.Num("wander", 0.15), 0, 0.4); p.E = Math.Max(f.Num("edge", 25), 1);
+                    p.A = Math.Max(f.Num("step", 0), 0); p.T = 1 - Math.Clamp(f.Num("sharp", 0.8), 0, 0.98);
+                    p.D = Math.Clamp(f.Num("flat", 0), 0, 1); p.K = Math.Max(f.Num("cut", 6), 0);
+                    p.S = Math.Clamp(Math.Round(f.Num("crop", 0)), 0, MaxCrop); p.L = Math.Clamp(f.Num("overgrown", 0), 0, 1);
+                    p.Sin = Math.Sin(f.Num("bearing", 0) * Math.PI / 180); p.Cos = Math.Cos(f.Num("bearing", 0) * Math.PI / 180);
+                    p.J = (int)f.Num("seed", 1);
+                    break;
                 case "sea":
                     p.R = f.Num("radius", 1); p.E = Math.Max(f.Num("edge", p.R * 0.4), 1); p.A = Math.Max(f.Num("depth", 1), 0);
                     p.H = Math.Clamp(f.Num("coast", 0.35), 0, 0.6); p.B = Math.Max(p.R * 0.35, 20); p.K = Math.Max(f.Num("rough", 2), 0);
@@ -411,6 +424,9 @@ public sealed partial class Planetoid
                     break;
                 case "escarpment":
                     list[k].G = EscarpmentTop(list, k);
+                    break;
+                case "field":
+                    list[k].G = FieldLevel(list, k);
                     break;
                 case "rift" when list[k].F.Has("fall"):
                     list[k].Floor = RiftFloor(list, k);
@@ -492,6 +508,9 @@ public sealed partial class Planetoid
                 case "hummocks":
                     if (d < p.R + p.E)
                         h += Hummocks(p, lx, lz) * (d <= p.R ? 1 : 1 - TerrainGen.Smoothstep((d - p.R) / p.E));
+                    break;
+                case "field":
+                    h = Field(p, h, lx, lz);
                     break;
                 case "gullies":
                     if (d < p.R + p.E && d > p.B)
@@ -1164,12 +1183,15 @@ public sealed partial class Planetoid
     /// The height stepped into terraces <c>step</c> high: flat treads with a riser over the last <c>1 - sharp</c> of each
     /// step (mesas, benches, a layered crust). It never leaves the step the height was in.
     /// </summary>
-    private static double Terrace(Placed p, double h)
+    private static double Terrace(Placed p, double h) => Terrace(p.A, p.B, h);
+
+    /// <summary>The same with the step and a riser's share given.</summary>
+    private static double Terrace(double step, double riser, double h)
     {
-        var q = h / p.A;
+        var q = h / step;
         var floor = Math.Floor(q);
-        var t = (q - floor - (1 - p.B)) / p.B;
-        return (floor + (t <= 0 ? 0 : TerrainGen.Smoothstep(t))) * p.A;
+        var t = (q - floor - (1 - riser)) / riser;
+        return (floor + (t <= 0 ? 0 : TerrainGen.Smoothstep(t))) * step;
     }
 
     private static double Apply(Placed p, double h, double lx, double lz, double d)
@@ -1208,6 +1230,8 @@ public sealed partial class Planetoid
         "hummocks" or "gullies" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.3), 0.01) + 2,
         "noise" or "terrace" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.5), 0.01) + 2,
         "cave" => 0,
+        "field" => Math.Sqrt(f.Num("length", 1) * f.Num("length", 1) + f.Num("width", 1) * f.Num("width", 1)) * 0.5
+                   * (1 + Math.Clamp(f.Num("wander", 0.15), 0, 0.4) + Math.Max(f.Num("edge", 25), 1) / (Math.Min(f.Num("length", 1), f.Num("width", 1)) * 0.5)) + 2, // (the box's corner, past the outline's wander and its edge: PlanetFields.FieldShare)
         "crevasses" or "drifts" or "karst" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.3), 0.01) + 2,
         "ridge" => Math.Sqrt(f.Num("length", 1) * f.Num("length", 1) * 0.25 + Math.Pow(f.Num("width", 1) * 0.5 + Math.Abs(f.Num("wander", 0)), 2)) + 2,
         "sea" => SeaReach(f.Num("radius", 1), Math.Max(f.Num("edge", f.Num("radius", 1) * 0.4), 1), Math.Clamp(f.Num("coast", 0.35), 0, 0.6)),
@@ -1252,6 +1276,9 @@ public sealed partial class Planetoid
                 return (0, Math.Abs(f.Num("height", 95)) * 1.25);
             case "sea": // (its bed lies at most its depth and its roughness under its level, which is ground round it; the water never rises over that ground)
                 return (Math.Max(f.Num("depth", 1), 0) + Math.Max(f.Num("rough", 2), 0) + 1, 0);
+            case "field": // (eased by at most its cut, then stepped within a step)
+                var fs = Math.Max(f.Num("step", 0), 0) + (f.Num("flat", 0) > 0 ? Math.Max(f.Num("cut", 6), 0) : 0);
+                return (fs, fs);
             case "terrace": // (a height stays within its own step: a step either way covers it)
                 var step = Math.Abs(f.Num("step", 0));
                 return (step, step);
@@ -1930,6 +1957,9 @@ public sealed partial class Planetoid
         p.Cy = 0; // the centre is the World's origin: float precision is the same all round (PLANETS.md "Origin")
         p.Cz = 0;
         p.WorkOutBounds();
+        foreach (var f in p.Features)
+            if (f.Type == "field" && f.Num("crop", 0) is var crop and > 0 && (p.Biomes == null || p.Biomes.FieldBiome((int)Math.Round(crop)) < 0))
+                throw new MapFileException($"{where}: a field's \"crop\" {crop} names no biome with \"field\": {crop}");
         if (p.Crust > 0)
         {
             if (p.Radius > 4000)
@@ -2051,6 +2081,9 @@ public sealed partial class Planetoid
             throw new MapFileException($"{where}: an escarpment is 5 to 1000 m high, its \"radius\" at least 50 m, its \"wall\" at least 1 m, and an open one's \"length\" at least its radius");
         if (type == "hummocks" && (f.Num("width", 55) < 4 || f.Num("height", 16) < 0 || f.Num("spacing", 150) <= 0 || f.Num("stretch", 1) is < 1 or > 8))
             throw new MapFileException($"{where}: a knoll is at least 4 m in radius, its \"height\" not below 0, its \"spacing\" more than 0 and its \"stretch\" 1 to 8");
+        if (type == "field" && (f.Num("length", 1) < 10 || f.Num("width", 1) < 10 || f.Num("width", 1) > f.Num("length", 1) || f.Has("step") && f.Num("step", 0) is not 0 and (< 0.5 or > 10)
+                                || f.Num("cut", 6) is < 0 or > 40 || f.Num("crop", 0) is < 0 or > MaxCrop || f.Num("edge", 25) is < 1 or > 500))
+            throw new MapFileException($"{where}: a field is at least 10 m across and no wider than it is long, its \"step\" 0 or 0.5 to 10 m, \"cut\" 0 to 40 m, \"crop\" 0 to {MaxCrop} and \"edge\" 1 to 500 m");
         if (type == "gullies" && (f.Num("depth", 12) < 0 || f.Num("spacing", 90) < 10 || f.Num("stretch", 4) is < 1 or > 20 || f.Num("inner", 0) >= f.Num("radius", 1)))
             throw new MapFileException($"{where}: gullies are not below 0 deep, at least 10 m apart, \"stretch\" 1 to 20, and \"inner\" less than the radius");
         return f;
