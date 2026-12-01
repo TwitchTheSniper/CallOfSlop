@@ -915,7 +915,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 529: a design's autonomous Service Shells (B4 part 2, NetShells.cs): CBodyKind.NetShells, CActKind.NetworkRounds (u16 body, u8 on).
     // 530: a design's module sockets (PR 961, 984: DesignParts.Turrets.cs) build different elements on an older peer: the socket's plate, its hidden
     //      ammo store ("<socket>.ammo", or welded in a Shell magazine) and the director's wire to the plate (the systems pass's relays renumber).
-    public const ushort ProtocolVersion = 530;
+    // 531: a player drives a Service Shell (B4 part 3, GameNetworkDrive.cs): CActKind.NetworkLink and NetworkDrive; CBodyKind.NetShells has a driver byte a shell.
+    public const ushort ProtocolVersion = 531;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

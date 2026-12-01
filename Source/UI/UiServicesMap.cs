@@ -15,6 +15,7 @@ public sealed partial class Ui
 {
     public bool ServicesMapOpen { get; private set; }
     public ushort ServicesMapBody { get; private set; }
+    public bool ServicesMapLinkAsked; // LINK pressed (the program sends it after the drawing: Program.SandboxServicesMap.cs)
 
     private string _smLine = "", _smCuts = "";
     private (string? Op, int Cuts, int Out, int Count) _smKey = (null, -1, -1, -1);
@@ -62,8 +63,11 @@ public sealed partial class Ui
                 ImGui.SameLine();
                 if (ImGui.Button(S.AutoRounds ? "AUTO ROUNDS [ON]"u8 : "AUTO ROUNDS [OFF]"u8))
                     game.SandboxSend(CActKind.NetworkRounds, body: c.Id, part: (ushort)(S.AutoRounds ? 0 : 1));
+                ImGui.SameLine();
+                if (ImGui.Button("LINK TO A SHELL"u8))
+                    ServicesMapLinkAsked = true;
             }
-            ImGui.TextDisabled("Side on (bow right), then from above. Gold: runs. Red: cut. Squares: nooks. Bars: flap valves. Dots: shells (grey docked)."u8);
+            ImGui.TextDisabled("Side on (bow right), then from above. Gold: runs. Red: cut. Squares: nooks. Bars: flap valves. Dots: shells (grey docked, teal driven)."u8);
             var avail = ImGui.GetContentRegionAvail();
             var origin = ImGui.GetCursorScreenPos();
             var half = MathF.Max(60, (avail.Y - 8) * 0.5f);
@@ -131,6 +135,7 @@ public sealed partial class Ui
             var col = d.Task switch
             {
                 NetShellTask.Docked => Hud.Colour(SmGrey, 0.9f),
+                NetShellTask.Linked => Hud.Colour(SmTeal, 1f),
                 NetShellTask.Splicing or NetShellTask.Servicing => Hud.Colour(Vector3.One, pulse),
                 _ => Hud.Colour(SmGold, 1f),
             };

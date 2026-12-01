@@ -11,6 +11,7 @@ public enum NetShellTask : byte
     ToHatch, // walking to a hatch whose machine's Tune is low (rounds)
     Servicing, // at the hatch, servicing (NetShells.ServiceSeconds)
     Returning, // walking home to its nook
+    Linked, // a player at the Engineer's panel drives it (B4 part 3: Game/GameNetworkDrive.cs)
 }
 
 /// <summary>
@@ -29,6 +30,7 @@ public struct NetShellDot
     public byte Goal; // the node it is walking to (its job's)
     public short Target; // its job's run (a fault) or part (a hatch's machine); -1 none
     public float WorkLeft; // seconds left at a job, or waiting at a flap valve's lock
+    public byte Driver; // the player id + 1 who drives it (linked, or splicing for them), 0 none
 }
 
 /// <summary>
@@ -175,7 +177,7 @@ public static partial class NetShells
 
     /// <summary>
     /// Server: a body's shells when they changed, or every few seconds while one is out (CBodyKind.NetShells: u16 body, u8 n, u8 flags (1: rounds
-    /// on, 2: an operator), the operator's name when there is one, then each shell: u8 nook, node, run, next, how far along (0..255), task).
+    /// on, 2: an operator), the operator's name when there is one, then each shell: u8 nook, node, run, next, how far along (0..255), task, driver (player id + 1, 0 none); protocol 531).
     /// False: nothing to send.
     /// </summary>
     public static bool Write(PacketWriter w, Construct c)
@@ -192,7 +194,7 @@ public static partial class NetShells
         for (var i = 0; i < S.DotCount; i++)
         {
             ref var d = ref S.Dots[i];
-            w.U8(d.Nook).U8(d.Node).U8(d.Edge).U8(d.Next).U8((byte)Math.Clamp((int)(d.T * 255), 0, 255)).U8((byte)d.Task);
+            w.U8(d.Nook).U8(d.Node).U8(d.Edge).U8(d.Next).U8((byte)Math.Clamp((int)(d.T * 255), 0, 255)).U8((byte)d.Task).U8(d.Driver);
         }
         return true;
     }
@@ -223,13 +225,13 @@ public static partial class NetShells
         var edges = S?.N.Edges.Count ?? 0;
         for (var i = 0; i < n; i++)
         {
-            byte nook = r.U8(), node = r.U8(), edge = r.U8(), next = r.U8(), t = r.U8(), task = r.U8();
+            byte nook = r.U8(), node = r.U8(), edge = r.U8(), next = r.U8(), t = r.U8(), task = r.U8(), driver = r.U8();
             if (!fits || i >= Max)
                 continue;
-            var ok = nook < nodes && node < nodes && (edge == None ? next == None : edge < edges && next < nodes) && task <= (byte)NetShellTask.Returning;
+            var ok = nook < nodes && node < nodes && (edge == None ? next == None : edge < edges && next < nodes) && task <= (byte)NetShellTask.Linked;
             if (!ok)
                 bad++;
-            S!.Dots[i] = ok ? new NetShellDot { Nook = nook, Node = node, Edge = edge, Next = next, T = t / 255f, Task = (NetShellTask)task, Goal = node, Target = -1 }
+            S!.Dots[i] = ok ? new NetShellDot { Nook = nook, Node = node, Edge = edge, Next = next, T = t / 255f, Task = (NetShellTask)task, Goal = node, Target = -1, Driver = driver }
                 : new NetShellDot { Nook = 0, Node = 0, Edge = None, Next = None, Goal = 0, Target = -1 };
         }
         if (bad > 0)
