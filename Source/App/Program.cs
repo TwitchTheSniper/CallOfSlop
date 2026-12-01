@@ -1021,6 +1021,8 @@ public static unsafe partial class Program
                 DesignThumbs.Pump(Gfx); // the Ship Designer palette's piece pictures: a few per frame once its Pieces panel wants them (Source/Render/DesignThumbs.cs)
                 StartThumbs.Pump(Gfx); // the Ship Designer's "New from..." pictures: one a frame while its drop-down is open (Source/Render/StartThumbs.cs)
             }
+            if (Ui.WeaponDesignerOpen)
+                WeaponPreview.Pump(Gfx); // the Weapon Designer's 3D picture: drawn again only when the design or the view changes (Source/Render/WeaponPreview.cs)
             CrewPortraits.Pump(Gfx, now); // crew faces for the Crew panel, a few a frame while it asks (Source/Render/CrewPortraits.cs)
             SandboxTiles.Pump(Gfx); // the Sandbox inventory's tile atlas: made over a few frames once the window wants it, then kept (Source/Render/SandboxTiles.cs)
             if (_session != null && InLobbyRoom)
