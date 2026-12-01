@@ -3204,3 +3204,21 @@ the line ... makes"), and the small kits went to the small lines.
 After the cell's rubber and concrete feeds (PR #959), same run: 240 s 166, 166; 0 s 175, 165. The cell bakes 64 to 67 kits either way
 and the two small lines 27 to 29 each, so with the cell fed, size alone already sends small kits to it and the setting changes little
 here; it matters where a small line is busy or stalled. One 0 s run sent 25 kits to big oven 3941 against 13 and ended at 175.
+
+### A stalled station asks again (2026-12-01)
+
+Sean saw Works II's line 8 station stand at 6 of 11 on a Docking Clamp Medium kit, waiting for 5 Circuit Boards "queued at a linked
+machine". Headless (`--station-check "Zero Day Works II" --build "Zero Day Frigate" --dies --planner --seconds 2400`) the same station
+stood at 3 of 11: the order still counted its boards as asked, but no press held a line for them any more, so nothing would ever come
+and nothing asked again. Which maker an order goes to is a separate fix; this is the fallback for any order whose ask has died.
+
+`ConstructCraftingStall` (called at the end of each order's terminal step, Building Stations only) keeps a fold of what the order and
+its chain have made, have riding and have claimed. When that hasn't moved for 3 minutes (`StallSteps`) and the ask is dead (the lines of that kind left on
+the station's machines are fewer than every open order of the kind counts as asked, nothing of it rides or waits at a lifter's pick,
+and nothing comes from a linked network) or one of its own makers stands stuck (a fault, or blocked; no power stops everything alike),
+its chained inputs and unstarted lines are taken back and it is asked afresh, passing over a stuck maker
+once (`CraftOrder.Avoid`). An order waiting its turn behind a busy machine, or a kit in an oven's need order, is never asked again: a
+first version that re-asked on time alone took the frigate from 183 to 148 fitted. Guards: nothing is re-asked while anything is sent,
+riding or claimed for it; at most `MaxReasks` (2) re-asks until a part comes; after that the order gives up, the station's note starts
+`stuck: ` and the Planner Console's Lines and Map tabs show the station red. A re-ask may leave a spare small part or two (Sean
+accepted that). Each re-ask and give-up logs a `[stall]` line.
