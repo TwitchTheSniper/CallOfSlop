@@ -92,6 +92,9 @@ public static partial class DesignScene
         return (corners, [-w.Y[0], -w.Y[1], -w.Y[2]]);
     }
 
+    /// <summary>The most a window's skin may turn from the wall of the room behind it (degrees) and still be laid straight out of that wall (<see cref="PieceRay"/>).</summary>
+    public const double MaxWallRay = 30;
+
     /// <summary>
     /// The way out a Window piece is laid along onto its skin and cut through it (Karl, 2026-11-28: the hole outside was skewed and shifted
     /// against the frame of the opening inside): straight out of the wall of the room it looks out of, as a hull window is laid, so every
@@ -108,6 +111,11 @@ public static partial class DesignScene
         int n = (int)q[6], up = d.Stacked ? 2 : 1, al = n == 0 ? (d.Stacked ? 1 : 2) : 0;
         var o = new double[3];
         o[n] = inward[n] > 0 ? -1 : 1;
+        // A skin that slopes far from the wall (Karl, 2026-12-01: a window on a sloped nose cast flat out of the bridge's end wall ran along
+        // the skin, not through it; its rim missed the skin past the slope's crease and its frame stood off the hull as a shelf): laid
+        // along its own normal then, as a window with no room behind is.
+        if (o[0] * w.Y[0] + o[1] * w.Y[1] + o[2] * w.Y[2] < Math.Cos(MaxWallRay * Math.PI / 180))
+            return (w.Y, null, null);
         var a = new double[3];
         a[al] = 1;
         var u = new double[3];
