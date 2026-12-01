@@ -127,7 +127,7 @@ arrival's: a ship over it that was built on the world and flown out can't come b
 Every planetoid has ore now (the three Dev ones too). A round world has no (x, z), so its deposits lie on the six faces of
 the cube round it (`Source/Constructs/ResourceSphere.cs`): a point's direction from the centre picks the face and two
 angles across it, in metres along the ground, and each face is a field generated like a flat map's. Deposits stop at a
-face's edge. A Drill Module taps what is under its bit and digs its hole with down towards the centre
+face's edge. A drill rig bores into what is under its bit and digs its collar with down towards the centre
 (`ConstructGatherer.WorkRound`, `DrillShaft`'s planetoid half); a deposit shows as a streak of rocks on the ground within
 400 m, and looking at a drill names the nearest deposit and the way to it (north is towards the +Y pole).
 

@@ -45,9 +45,9 @@ public static partial class SelfTest
     /// "Gathering" (decision 14; docs/sandbox/CONSTRUCTS.md "Gathering"): the same seed gives the same field on two builds of
     /// it, deposits are grouped (a tree has neighbours), a small world generates nothing, a map can turn generation off and
     /// place its own, bad tables and map blocks are refused; a Saw Module at a tree cuts it and fells it, wood by the
-    /// table's units; away from trees it idles; a Drill Module over a vein fills with ore, and off a deposit or off the
-    /// ground it doesn't; survival with no power stops both; a full bin stops; a felled tree stays felled until reset; the
-    /// step allocates nothing while drilling. A felled tree leaves a stump; trees are solid to everything that collides and
+    /// table's units; away from trees it idles; the drill kit's Rotary Drill Rig over a vein bores to the ore and fills its
+    /// hopper, and off the ground it doesn't; a full hopper stops; a felled tree stays felled until reset; the step allocates
+    /// nothing while drawing. A felled tree leaves a stump; trees are solid to everything that collides and
     /// aren't map data; they grow back by the table (GatherStump, GatherSolid, GatherRegrow).
     /// </summary>
     private static void CheckGathering()
@@ -67,7 +67,7 @@ public static partial class SelfTest
         World.SetMap(map);
         var table = ResourceTable.Current;
         Want(table.Problem.Length == 0 && table.Kinds.Count >= 3, $"the table: \"{table.Problem}\", {table.Kinds.Count} kinds");
-        Want(ConstructParts.Need("Saw Module").IsGatherer && ConstructParts.Need("Drill Module").IsGatherer, "the parts aren't gathering modules");
+        Want(ConstructParts.Need("Saw Module").IsGatherer && ConstructParts.Find("Rotary Head") is { IsGatherer: true }, "the parts aren't gathering modules");
         var f = map.Resources!;
         var f2 = new ResourceField(map, table, map.Sandbox.Resources);
         var trees = new List<Vector2>();
@@ -126,36 +126,11 @@ public static partial class SelfTest
         Want(st.Amount >= whole, $"a tree gave {st.Amount}, want at least {whole}");
         w.Remove(saw);
 
-        // ---- The drill.
-        var drill = GatherBody(w, "Drill Module", new Vector3(vein.X, f.Ground(vein.X, vein.Y) - 0.3f, vein.Y));
-        var ds = w.StoreOf(drill, 0)!;
-        Run(2);
-        Want(ds.Material == ore && ds.Amount > 0, $"the drill got {ds.Amount} of {ds.Material} over a vein");
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var t = 0; t < 60 * 6; t += ConstructGatherer.Every)
-            for (var s = 0; s < ConstructGatherer.Every; s++)
-                ConstructGatherer.Step(w);
-        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        Line($"gathering: drill {ds.Amount} {RecyclingTable.Current.NameOf(ds.Material)}, step allocated {bytes} B");
-        Want(bytes == 0, $"the drilling step allocates ({bytes} B)");
-        w.CreativeRecycling = false;
-        var held = ds.Amount;
-        Run(1);
-        Want(ds.Amount == held && !ds.Busy, "a drill with no power kept working in survival");
-        w.CreativeRecycling = true;
-        ds.Amount = ConstructParts.Need("Drill Module").BulkCapacity;
-        Run(0.5f);
-        Want(ds.Amount == ConstructParts.Need("Drill Module").BulkCapacity && !ds.Busy, "a full drill kept working");
-        w.Remove(drill);
-        var off = GatherBody(w, "Drill Module", new Vector3(bare.X, f.Ground(bare.X, bare.Y) - 0.3f, bare.Y));
-        var high = GatherBody(w, "Drill Module", new Vector3(vein.X + 3, f.Ground(vein.X + 3, vein.Y) + 3, vein.Y));
-        for (var t = 0; t < World.TickRate; t++)
-            ConstructGatherer.Step(w); // (the gather step alone: a body hanging in the air would fall to the ground otherwise)
-        Want(w.StoreOf(off, 0)!.Amount == 0, "a drill off any deposit gathered");
-        Want(w.StoreOf(high, 0)!.Amount == 0, "a drill off the ground gathered");
+        // ---- The drill kit's Rotary Drill Rig over an iron vein (the Drill Modules went with it, 2026-12-01): it bores to the
+        // ore, then draws it into its hopper with a step that allocates nothing; a full hopper stops it; off the ground it doesn't start.
+        GatherKitRig(map, w, f, ore, Want);
         Want(f.NearestUnderground(bare.X, bare.Y).Contains(" m "), $"the look hint: \"{f.NearestUnderground(bare.X, bare.Y)}\"");
         GatherStump(f, tree, Want);
-        GatherShaft(map, f, vein, Want); // (SelfTestGatheringDrill.cs)
         map.RestoreProps();
         Want(f.Felled.Count == 0, "a new match kept the felled trees");
         GatherTable(Want);
@@ -164,9 +139,56 @@ public static partial class SelfTest
         GatherStreamed(table, Want);
         GatherSolid(yard, Want);
         GatherRegrow(yard, Want);
-        GatherDrive(yard, Want); // (SelfTestDrillDrive.cs)
         foreach (var p in problems)
             Fail($"gathering: {p}");
+    }
+
+    /// <summary>The Rotary Drill Rig stood over the nearest iron vein's richest column (OreCheck.StandRig) and run on the gather step alone.</summary>
+    private static void GatherKitRig(Map map, ConstructWorld w, ResourceField f, int ore, Action<bool, string> want)
+    {
+        var di = -1;
+        var best = float.MaxValue;
+        for (var i = 0; i < f.DepositCount; i++)
+            if (f.KindOf(i).Name == "iron vein" && f.MiddleOf(i).LengthSquared() < best)
+                (best, di) = (f.MiddleOf(i).LengthSquared(), i);
+        if (di < 0)
+        {
+            want(false, "no iron vein for the drill rig");
+            return;
+        }
+        if (OreCheck.StandRig(map, w, f, di, out var head, out var rig, out _, out _, out var oreFrom, out var why) is not { } c)
+        {
+            want(false, $"the drill rig: {why}");
+            return;
+        }
+        var st = w.StoreOf(c, head)!;
+        var hopper = w.StoreOf(c, rig.Hopper)!;
+        // Bore: 3 m a minute through the cover, so a minute a 3 m of it and its rod changes, then a little more to draw.
+        var limit = (int)((oreFrom / 3f + 1.5f) * 60 * World.TickRate);
+        var k = 0;
+        for (; k < limit && hopper.Amount == 0; k++)
+            ConstructGatherer.Step(w);
+        want(hopper.Material == ore && hopper.Amount > 0, $"the drill rig drew {hopper.Amount} of {hopper.Material} in {k / World.TickRate} s (ore from {oreFrom:0.0} m): {ConstructDrillRig.Look(w, c, head, c.Parts[head].D, st)}");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var t = 0; t < 60 * 6; t++)
+            ConstructGatherer.Step(w);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Line($"gathering: a drill rig bored to {oreFrom:0.0} m in {k / World.TickRate} s, drew {hopper.Amount} {RecyclingTable.Current.NameOf(hopper.Material)}, step allocated {bytes} B");
+        want(bytes == 0, $"the drawing step allocates ({bytes} B)");
+        var cap = c.Parts[rig.Hopper].D.BulkCapacity;
+        hopper.Amount = cap;
+        for (var t = 0; t < World.TickRate; t++)
+            ConstructGatherer.Step(w);
+        want(hopper.Amount == cap && !st.Busy, $"a rig with a full hopper kept working ({hopper.Amount} of {cap}, busy {st.Busy})");
+        w.Remove(c);
+        if (OreCheck.StandRig(map, w, f, di, out head, out _, out _, out _, out _, out why) is { } high)
+        {
+            high.Pos += new Vector3(0, 3, 0);
+            for (var t = 0; t < World.TickRate; t++)
+                ConstructGatherer.Step(w);
+            want(!w.StoreOf(high, head)!.Busy && ConstructDrillRig.BoreOf(w, high, head) == null, "a rig off the ground started a bore");
+            w.Remove(high);
+        }
     }
 
     /// <summary>A felled tree leaves a stump where it stood; a stump is drawn, not solid, no saw's work, and no map file can place one.</summary>
@@ -708,9 +730,6 @@ public static partial class SelfTest
             Pump(server, clients, 1.0, ref now, clock);
             if (later.FellRead != 1)
                 Fail($"gathering network: a joiner read {later.FellRead} felled trees, want 1");
-            GatherTierNet(server, a, f, ref now, clock); // (SelfTestMachineTiers.cs)
-            GatherShaftNet(server, a, late, f, port, ref now, clock); // (SelfTestGatheringDrill.cs)
-            GatherDriveNet(server, a, late, f, port, ref now, clock); // (SelfTestDrillDrive.cs)
         }
         finally
         {

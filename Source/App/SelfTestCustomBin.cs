@@ -210,10 +210,10 @@ public static partial class SelfTest
         Want(hb != null && hb.Contains("bulk or parts"), $"a part refused while it holds bulk (\"{hb}\")");
         w.Withdraw(c, vol, 1000);
 
-        // ---- A gathering module's bin feeds it, and it feeds a production machine: the same chutes, the bins' own rules.
+        // ---- A drill rig's Collar Hopper feeds it, and it feeds a production machine: the same chutes, the bins' own rules.
         var mw = new ConstructWorld();
         var mc = CbHull(mw, new Vector3(0, 20, 0), new Vector3(8, 3, 6), out var mv)!;
-        var drill = mw.AddPart(mc, ConstructParts.Need("Drill Module"), new Vector3(2, 0, 0), 0);
+        var drill = mw.AddPart(mc, ConstructParts.Need("Collar Hopper"), new Vector3(2, 0, 0), 0);
         var smelter = mw.AddPart(mc, ConstructParts.Need("Smelter"), new Vector3(4, 0, 0), 0);
         mc.Rebuild();
         CbChute(mw, mc, drill, 255, mv, 255);
@@ -223,8 +223,8 @@ public static partial class SelfTest
         for (var t = 0; t < 600; t++)
             mw.Step(mq, World.TickDt);
         var ms = mw.StoreOf(mc, smelter)!;
-        Line($"custom bins: drill bin {mw.StoreOf(mc, drill)!.Amount}, volume {mw.StoreOf(mc, mv)!.Amount}, smelter in {ms.InAmount}");
-        Want(mw.StoreOf(mc, drill)!.Amount == 0 && ms.InAmount > 0 && ms.InMaterial == ore, $"a drill's chute feeds it and it feeds a smelter ({mw.StoreOf(mc, drill)!.Amount}, {ms.InAmount})");
+        Line($"custom bins: hopper {mw.StoreOf(mc, drill)!.Amount}, volume {mw.StoreOf(mc, mv)!.Amount}, smelter in {ms.InAmount}");
+        Want(mw.StoreOf(mc, drill)!.Amount == 0 && ms.InAmount > 0 && ms.InMaterial == ore, $"a Collar Hopper's chute feeds it and it feeds a smelter ({mw.StoreOf(mc, drill)!.Amount}, {ms.InAmount})");
 
         // ---- Parts through chutes: a shelf into the volume, out to another shelf; refused ones stay.
         c.Rebuild();

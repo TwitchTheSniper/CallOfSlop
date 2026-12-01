@@ -29,7 +29,7 @@ from a **Foundry**, which mixes two first tier ones.
 | Sawmill | 1 wood | 2 planks | 0.5 | 4 planks/s |
 | Sawmill | 3 planks | 1 cloth | 1.0 | 1 cloth/s |
 
-  Iron ore gives the same `metal` as the Recycler. A Drill Module (10 a second) feeds several bare Smelter Cores (4 ore a second each), or one
+  Iron ore gives the same `metal` as the Recycler. A drill rig's Rotary Head (10 a second with a 25 cm bit) feeds several bare Smelter Cores (4 ore a second each), or one
   with a 1 x 1 and a few more. A chute moves 10 a second, more with a higher tier machine or a bigger Smelter at either end. The rates are a
   bare Smelter Core's: its squares multiply them ([the numbers](#the-numbers)). No Smelter recipe asks for a tier any more: a bare Core smelts
   copper, gold and levite ore too.
@@ -849,9 +849,9 @@ Next: the designer's drawn plan of the sheet (cuts dragged by mouse) and cut pla
 
 Each of the machine lines comes in five tiers, one for each step of the threat ladder (zombies, raiders, military, the
 sci-fi faction, each giving better loot): **1 Scrap, 2 Workshop, 3 Industrial, 4 Military, 5 Plasma**. Tier 1 has the plain name
-(Drill Module, Saw Module); the others are named after their tier ("Industrial Drill Module", "Plasma Saw Module").
+(Saw Module); the others are named after their tier ("Industrial Saw Module", "Plasma Saw Module"). The Drill Module line went for the drill kit (2026-12-01, gathering-and-salvage.md "The drill kit").
 
-The gathering modules are vehicle-sized. The drill's bin is a small buffer ([The drill's buffer and shaft](gathering-and-salvage.md#the-drills-buffer-and-shaft)), so the Bin column is the Saw Module's:
+The gathering modules are vehicle-sized. The table below kept the old drill line's rates beside the Saw Module's bin:
 
 | Tier | Size | Solid body | Drill u/s | Saw u/s | Bin | Chute move | Power | Mass, health | Armour |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1168,10 +1168,10 @@ the part kit's `control_parts` (the console).
 - **Recycler and gathering modules** (2026-11-11, the user: "quality of life for some of these machines"). Both are line machines: the
   same six states, a status lamp, a row on a console wired to their Run, and a Data out (a gathering module has no screen, so a monitor
   on its Data out is its screen: `MachineScreens.Gatherer`). A Recycler is Starved with nothing in its intake, Blocked when its output is
-  full or a wreck waits for room, Running while it breaks one. A Drill or Saw Module is Starved off a deposit or with no tree in reach,
+  full or a wreck waits for room, Running while it breaks one. A Saw Module or a Rotary Head is Starved off a deposit or with no tree in reach,
   Blocked with a full bin or one holding another material, at Fault when the deposit or the trees need a higher tier, No power when a
   shaft drill's shaft isn't turning. Why it waits rides the store's `Blocked` byte (`GatherStall`; a Recycler's 1 = output full), sent
-  and saved as it was, so no wire change. The look line starts with the state word ("Drill Module: 0/20 - Starved: nothing below;
+  and saved as it was, so no wire change. The look line starts with the state word ("Saw Module: 0/400 - Starved: no tree in reach;
   nearest deposit ..."). Lamps: the Recycler's over its screen (its part file), a module's on its hopper's or bin's back rim (`MachineTiers.ModuleLamp`).
 - **Press and Die Lathe** on lines (2026-11-11): Running while it stamps or cuts, Starved waiting for a piece or a die, Blocked with its tray,
   its path or its Piece out conveyor full or cut, at Fault with a conveyor too narrow or the wrong size of lathe; from its stall byte
@@ -2412,8 +2412,8 @@ the carries (85 in 2 minutes before, 6 now).
 
 **Players in the way**: a piece pushes a player aside by at most 0.75 m; a bigger one waits for them (Alarm after 10 s), and so does
 any piece that reaches a player standing on a construct (a floor slab, a pad, a deck: they ride its frame, so nothing moves them).
-**Store parts on a pad**: a Lay-down Pad takes a store part (a Drill Module, an Ammo Container) as a station's hold does: by conveyor,
-arm or fetch as a new, empty one, and set down loose only when it holds nothing ("holds something: empty it first"). A Drill Module
+**Store parts on a pad**: a Lay-down Pad takes a store part (a Collar Hopper, an Ammo Container) as a station's hold does: by conveyor,
+arm or fetch as a new, empty one, and set down loose only when it holds nothing ("holds something: empty it first"). The old Drill Module
 is 2.2 m tall: a Large pad, not a Medium one.
 **Welded groups on a pad** (Sean, 2026-11-21, in place of Cargo Volumes; `PackedGroups.cs`): a welded group set down at rest on a
 Lay-down Pad or a Pad Tile pad goes in as one kind, `Packed (#hash)`, and packs as any piece does. Its design is a baked part's

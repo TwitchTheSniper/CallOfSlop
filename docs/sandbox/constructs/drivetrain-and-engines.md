@@ -105,8 +105,8 @@ a diesel needs a battery for its starter; "shifting" and "spooling up" in grey.
 - **Suspension**: a spring carries at most its `maxLoad` (kg a wheel): more and it sags and bottoms. An **adjustable**
   strut's presets (R) set its stiffness, damping and, with `hold`, a ride height; an **active** (hydraulic) strut holds the
   height its wire asks (0 low, 1 high, unwired half way, 0.36 m between) and draws 150 W on an electrical construct.
-- **Drills**: a shaft into a Drill Module's Drive in turns it, with or without a transmission, and it takes its torque back
-  from the engine: [The drill's buffer and shaft](gathering-and-salvage.md#the-drills-buffer-and-shaft).
+- **Drills**: a shaft into a drill rig's Rotary Head's Drive in turns it, with or without a transmission, and it takes its torque back
+  from the engine: [The drill's shaft](gathering-and-salvage.md#the-drills-shaft).
 - **PTO**: a turntable, motor hinge or piston bolted to a power take-off on the drive line runs from the engine, only while
   it runs, with no battery. An unwired turntable on a take-off turns with the engine (its rpm's share of the limiter;
   backwards on a reverse throttle); a wire into it still sets its speed.

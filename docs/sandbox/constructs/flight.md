@@ -258,7 +258,7 @@ Flight parts in survival are looted or made on machines; they are not gated by m
 | Cloth lift cells | A **Tailor**. Armoured and vacuum cells stay on the plain Assembler. Cells are boxes: shaped envelopes aren't made |
 
 - **Assembler families.** A recipe's `"machine"` (`AssemblingTable.Machines`) gives it to one family, and a part's `storage.assemble.machine` says which it is: each lists only its own recipes (`ByMachine`, `ChoicesBy`), its Recipe setting an index into that list, and an old blueprint's name for a recipe on the wrong family is refused. Both have the Assembler's five tiers.
-- **Anti-grav.** Anti-Grav Generators take Levite Cores, which take levite: a `levite seam` (`Resources.json`), a rare underground kind worked by a tier 4 Drill Module and smelted at tier 4. It is `"deep"`: a drill bores its whole hole, for nothing, before it strikes it (`DrillShaft.Bored`). A world smaller than the kind's 900 m cell may have none: Proving Ground places one.
+- **Anti-grav.** Anti-Grav Generators take Levite Cores, which take levite: a `levite seam` (`Resources.json`), a rare underground kind worked by a drill rig and smelted at tier 4. It is `"deep"`: a drill bores its whole hole, for nothing, before it strikes it (`DrillShaft.Bored`). A world smaller than the kind's 900 m cell may have none: Proving Ground places one.
 - **Loot.** `Constructs/Loot.json` has an `aircraft` table, and a few flight parts in the others. A part with a surface or a rotor shows its tier by its size class, as it has no recipe. Crashed Plane and Crashed Jet are blueprints of real parts with a looted Chest: anyone may salvage them. Proving Ground has one of each; the world has no generator of wrecks.
 - **Tiers.** With every part from its machine: the Hot Air Balloon needs tier 2, the Fabric Flyer (cloth, a wooden prop, an Engine) tier 3 for its stabilizer and battery, the Sky Crane tier 4 for its Battery Packs.
 
@@ -267,7 +267,7 @@ Flight parts in survival are looted or made on machines; they are not gated by m
 A craft lifts any body with a Tow Eye. What is new is one part, the **Cargo Winch 16 m** (`"winch": {"grab": true}`): a winch a pilot works from the seat, with three inputs. A rising `grab` takes the nearest eye in its chain's reach, or lets go (`ConstructWorld.WinchGrab`); `reel` is a winch's own; `pay out` lets it down. Everything else is what parts already do: a coupling's chain, a winch's rating, a Cargo Volume's frozen box, a Drill Module on a body of its own.
 
 - **Sky Crane**: four 2 m ducted fans on a hub, with every weight paired across it and the winch under its middle; 595 kg, and it has lifted 1.6 t all told at this game's gravity. Fire grabs, aim reels in, reload pays out. Its Flight Control Panel's autopilot (Hover) holds it over a load. Two Battery Packs give it about 2.5 minutes.
-- **Cargo Pod**: a frozen Cargo Volume under a Tow Eye. **Drill Pod**: a Drill Module, a Battery and a Materials Bin under a Tow Eye: set it on a deposit, wait, lift it out. Ore is heavy (4 kg a unit): lift it before the bin outweighs the crane.
+- **Cargo Pod**: a frozen Cargo Volume under a Tow Eye. **Drill Pod**: a drill kit rig (a Drill Mast, a Rotary Head, a Drill Rod and a spare, a Tricone Bit, a Collar Hopper and two Batteries) under a Tow Eye: set it on a deposit, wait, lift it out. Ore is heavy (4 kg a unit): lift it before the bin outweighs the crane.
 
 ## Landing and reentry (2026-11-29)
 

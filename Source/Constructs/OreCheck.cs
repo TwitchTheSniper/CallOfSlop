@@ -134,44 +134,63 @@ public static class OreCheck
     }
 
     /// <summary>
-    /// The Rotary Drill Rig (the drill kit's blueprint) stood with its bit's foot at the ground over a deposit's richest column, in a
-    /// creative world, for <paramref name="seconds"/> of its 10 Hz gather step: its bore and draw a minute at a time, its hopper emptied
-    /// each step as a chute would. False when it drew no ore of the deposit.
+    /// The Rotary Drill Rig (the drill kit's blueprint) built over a deposit's richest column, anchored, with its bit's foot just
+    /// under the ground as built (a planetoid's ground by its own up: the rig stands as built, so only flat ground is fair). Null,
+    /// with why, when there is no such column, blueprint or rig. The self-test's "Gathering" stands it too.
     /// </summary>
-    private static bool DrillColumn(Map map, ResourceField field, int di, ResourceKind kind, float seconds)
+    internal static Construct? StandRig(Map map, ConstructWorld w, ResourceField field, int di, out int head, out ConstructDrillRig.Rig rig,
+        out float ba, out float bb, out float oreFrom, out string why)
     {
-        if (!RichColumn(map, field, di, out var ba, out var bb, out var oreFrom))
+        head = -1;
+        rig = default;
+        if (!RichColumn(map, field, di, out ba, out bb, out oreFrom))
         {
-            Console.WriteLine("  drill: no ore within 80 m of the surface on the map: FAILED");
-            return false;
+            why = "no ore within 80 m of the surface on the map";
+            return null;
         }
         if (ConstructBuild.FindBlueprint("Rotary Drill Rig") is not { } bp)
         {
-            Console.WriteLine("  drill: no Rotary Drill Rig blueprint: FAILED");
-            return false;
+            why = "no Rotary Drill Rig blueprint";
+            return null;
         }
-        var w = new ConstructWorld { Resources = field, CreativeRecycling = true };
         var top = field.PointIn(di, ba, bb, 0);
-        if (ConstructBuild.Build(w, bp, top + new Vector3(0, 8, 0), Quaternion.Identity, out var why) is not { } c)
+        if (ConstructBuild.Build(w, bp, top + new Vector3(0, 8, 0), Quaternion.Identity, out why) is not { } c)
         {
-            Console.WriteLine($"  drill: the rig didn't build ({why}): FAILED");
-            return false;
+            why = $"the rig didn't build ({why})";
+            return null;
         }
         c.Anchored = true;
         c.Vel = Vector3.Zero;
-        var head = ConstructDrillRig.HeadOf(c);
-        if (head < 0 || !ConstructDrillRig.Find(w, c, head, out var rig) || rig.Bit < 0 || rig.Hopper < 0)
+        head = ConstructDrillRig.HeadOf(c);
+        if (head < 0 || !ConstructDrillRig.Find(w, c, head, out rig) || rig.Bit < 0 || rig.Hopper < 0)
         {
-            Console.WriteLine("  drill: the rig has no head, bit or hopper: FAILED");
-            return false;
+            why = "the rig has no head, bit or hopper";
+            w.Remove(c);
+            return null;
         }
-        // Its bit's foot onto the ground as built (a planetoid's ground by its own up: the rig stands as built, so only flat ground is fair).
         ref var bp0 = ref c.Parts[rig.Bit];
         var bd = bp0.D;
         c.WorldFrame(bp0.Seg, out var q, out var t);
         var foot = t + Vector3.Transform(bp0.Pos + Rot24.Apply(bp0.Rot, new Vector3((bd.BoundsMin.X + bd.BoundsMax.X) * 0.5f, bd.BoundsMin.Y, (bd.BoundsMin.Z + bd.BoundsMax.Z) * 0.5f)), q);
         var ground = field.Terrain is { } tr ? DrillShaft.Surface(tr, foot.X, foot.Z) : field.Ground(foot.X, foot.Z);
         c.Pos += new Vector3(0, ground - 0.1f - foot.Y, 0);
+        why = "";
+        return c;
+    }
+
+    /// <summary>
+    /// The Rotary Drill Rig (the drill kit's blueprint) stood with its bit's foot at the ground over a deposit's richest column, in a
+    /// creative world, for <paramref name="seconds"/> of its 10 Hz gather step: its bore and draw a minute at a time, its hopper emptied
+    /// each step as a chute would. False when it drew no ore of the deposit.
+    /// </summary>
+    private static bool DrillColumn(Map map, ResourceField field, int di, ResourceKind kind, float seconds)
+    {
+        var w = new ConstructWorld { Resources = field, CreativeRecycling = true };
+        if (StandRig(map, w, field, di, out var head, out var rig, out var ba, out var bb, out var oreFrom, out var why) is not { } c)
+        {
+            Console.WriteLine($"  drill: {why}: FAILED");
+            return false;
+        }
         var st = w.StoreOf(c, head)!;
         var hopper = w.StoreOf(c, rig.Hopper)!;
         var left = field.LeftOf(di);

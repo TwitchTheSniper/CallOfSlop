@@ -794,7 +794,7 @@ Code: `Source/Game/GameSandboxSurvival.cs`.
 - **Network (protocol 127).** `Msg.Welcome` ends with a survival byte, so a client predicts correctly from its first tick, and bit
   4 of `Msg.LobbyState`'s second Zombies byte carries changes, read on every copy like the gravity. A client no longer learns the
   rule from its inventory flag.
-- **The start kit.** From an empty start nothing can make a Drill Module, a Saw Module or any machine, so a survival game
+- **The start kit.** From an empty start nothing can make a drill rig, a Saw Module or any machine, so a survival game
   chosen in the lobby starts with `Constructs/SurvivalStart.json`: Starter Assembler, Smelter, Foundry and Sawmill (each a machine,
   its bins on chutes and a Small Genset on a Fuel Tank, anchored on 4 m slabs), a Drill Rig and a Saw Rig, the five dies, and since the
   Assembler retired (2026-11-28, production.md "Retiring the Assembler" phase 6) a Starter Press (a Press fed by an Extruder) and the

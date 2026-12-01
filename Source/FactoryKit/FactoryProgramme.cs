@@ -34,6 +34,7 @@ public sealed class FactoryProgramme
     public string Genset = "Small Genset";
     public double Spare;
     public int Tier;
+    public string DrillBit = "Tricone Bit", DrillRod = "Drill Rod", DrillStand = $"{Pressed.Prefix}shaft.drillrod round 10x10x150 steel)"; // (an extraction's rig pieces beside its Rotary Head, and its short spare rods: FactoryScript.DrillRun)
 
     public IEnumerable<FactoryObject> Of(string role) => Objects.Where(o => o.Role == role);
 
@@ -101,7 +102,7 @@ public sealed class FactoryProgramme
 
     private void Extraction(Dictionary<string, double> target, FactoryFunction f)
     {
-        var drill = MachinePart(def => def.IsGatherer && !def.GatherSaw, Tier, "drill");
+        var drill = RigHead(); // (the drill kit's Rotary Head: FactoryScript.DrillRun builds its rig)
         var (ore, perHour) = target.First();
         var rate = perHour / 3600.0;
         // (spare drills: up to twice the style's spare, since a post's drills come one at a time and a dry vein stops one)
@@ -220,6 +221,28 @@ public sealed class FactoryProgramme
             if (def.RefineMachine == machine && def.Tier <= tier && !def.Name.Contains("Capital", StringComparison.Ordinal) && (best == null || def.Tier > best.Tier || def.Tier == best.Tier && string.CompareOrdinal(def.Name, best.Name) < 0))
                 best = def;
         return best;
+    }
+
+    /// <summary>
+    /// An extraction's Rotary Head and the bit and rod it turns, sized for the programme's tier as the Drill Modules were (2026-12-01): 10 ore a
+    /// second at tier 1 (the catalogue pieces), twice that each tier up, so a head across 0.5 m x the root of 2^(tier - 1), on a 10 cm lattice,
+    /// and a bit half its width (the most a head turns at its full rate) on a rod a quarter of the bit (the thinnest that turns it).
+    /// </summary>
+    private ConstructPartDef RigHead()
+    {
+        var head = MachinePart(def => def.GatherRotary, 1, "drill");
+        if (Tier <= 1)
+            return head;
+        static int Five(double cm) => Math.Max(10, (int)Math.Ceiling(cm / 5 - 1e-6) * 5); // (a blank's sizes go in 5 cm steps)
+        var cm = (int)Math.Round(5 * Math.Sqrt(Math.Pow(2, Math.Min(Tier, 5) - 1))) * 10; // (the head's across, cm, on 10 cm so its bit is on 5: 70 at tier 2)
+        var bit = cm / 2;
+        var rod = Five(bit / 4.0);
+        var key = $"{Pressed.Prefix}drive.rotaryhead solid {cm}x{cm}x{Five(cm * 1.4)} steel)";
+        DrillBit = $"{Pressed.Prefix}bit.tricone round {bit}x{bit}x{Five(bit * 1.2)} steel)";
+        DrillRod = $"{Pressed.Prefix}shaft.drillrod round {rod}x{rod}x300 steel)";
+        DrillStand = $"{Pressed.Prefix}shaft.drillrod round {rod}x{rod}x150 steel)";
+        return ConstructParts.Find(key) is { GatherRotary: true } d && ConstructParts.Find(DrillBit) != null && ConstructParts.Find(DrillRod) != null && ConstructParts.Find(DrillStand) != null
+            ? d : throw new FactoryKitException($"no pressed drill rig at tier {Tier} ({key})");
     }
 
     private static ConstructPartDef MachinePart(Func<ConstructPartDef, bool> what, int tier, string name)

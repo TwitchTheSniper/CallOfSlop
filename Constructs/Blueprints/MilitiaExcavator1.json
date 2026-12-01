@@ -2,7 +2,7 @@
   "format": "call-of-slop-construct-blueprint/1",
   "name": "Militia Excavator 1",
   "group": "Militia",
-  "description": "A mining excavator: tracks, a slewing house with the cab, a boom, stick and digging bucket, and a drill on the stick that chutes ore into the bucket. Drive it from the seat; Q and E slew the house; the levers right of the seat set the boom, the stick and the bucket (left to right); the switch runs the drill. Lower the drill onto a vein, then swing the bucket over a hauler's bed and tip it to pour.",
+  "description": "A mining excavator: tracks, a slewing house with the cab, and a boom, stick and digging bucket. Drive it from the seat; Q and E slew the house; the levers right of the seat set the boom, the stick and the bucket (left to right). Dig into an ore body with the bucket, then swing it over a hauler's bed and tip it to pour.",
   "steps": [
     {"part": "Square Beam 2 m"},
     {"part": "Square Beam 0.75 m", "on": 0, "socket": "+z", "by": "-z"},
@@ -42,26 +42,23 @@
     {"part": "Square Beam 2 m", "on": 34, "socket": "leaf", "by": "-z", "paint": "#4f5a3a"},
     {"part": "Motor Hinge 2x2 Medium", "on": 35, "socket": "-y7", "by": "base", "config": {"min": -100, "max": 100}, "paint": "#26282a"},
     {"part": "Trenching Bucket", "on": 36, "socket": "leaf", "by": "back", "paint": "#26282a"},
-    {"part": "Drill Module", "on": 35, "socket": "+y6", "by": "back", "spin": 3},
     {"part": "Square Beam 2 m", "on": 29, "socket": "+x4", "by": "-x4", "spin": 1, "paint": "#26282a"},
     {"part": "Square Beam 2 m", "on": 29, "socket": "+x6", "by": "-x4", "spin": 1, "paint": "#26282a"},
-    {"part": "Seat", "on": 39, "socket": "+x1", "by": "bottom"},
-    {"part": "Driving Module", "on": 41, "socket": "back", "by": "-z"},
-    {"part": "Analog Lever", "on": 39, "socket": "+x3", "by": "-y", "config": {"low": 0, "high": 1, "value": 0}},
-    {"part": "Analog Lever", "on": 39, "socket": "+x4", "by": "-y", "config": {"low": -1, "high": 1, "value": 0.5}},
-    {"part": "Analog Lever", "on": 39, "socket": "+x5", "by": "-y", "config": {"low": -1, "high": 1, "value": 0.5}},
-    {"part": "Switch", "on": 39, "socket": "+x6", "by": "+x", "paint": "#26282a"},
+    {"part": "Seat", "on": 38, "socket": "+x1", "by": "bottom"},
+    {"part": "Driving Module", "on": 40, "socket": "back", "by": "-z"},
+    {"part": "Analog Lever", "on": 38, "socket": "+x3", "by": "-y", "config": {"low": 0, "high": 1, "value": 0}},
+    {"part": "Analog Lever", "on": 38, "socket": "+x4", "by": "-y", "config": {"low": -1, "high": 1, "value": 0.5}},
+    {"part": "Analog Lever", "on": 38, "socket": "+x5", "by": "-y", "config": {"low": -1, "high": 1, "value": 0.5}},
     {"part": "Small Genset", "on": 29, "socket": "+z", "by": "-z", "paint": "#26282a"},
-    {"part": "Fuel Tank", "on": 47, "socket": "+y", "by": "-y", "paint": "#4f5a3a"},
-    {"part": "Battery", "on": 47, "socket": "-x", "by": "+x", "paint": "#26282a"},
-    {"part": "Roll Cage", "on": 40, "socket": "+x2", "by": "footL", "paint": "#4f5a3a"}
+    {"part": "Fuel Tank", "on": 45, "socket": "+y", "by": "-y", "paint": "#5c6644"},
+    {"part": "Battery", "on": 45, "socket": "-x", "by": "+x", "paint": "#26282a"},
+    {"part": "Roll Cage", "on": 39, "socket": "+x2", "by": "footL", "paint": "#4f5a3a"}
   ],
-  "wires": [[41, 42], [42, 17], [43, 31], [44, 34], [45, 36], [46, 38]],
+  "wires": [[40, 41], [41, 17], [42, 31], [43, 34], [44, 36]],
   "links": [
     {"type": "shaft", "from": 18, "to": 7, "fromPort": "Output shaft", "toPort": "Input shaft"},
     {"type": "pipe", "from": 21, "to": 17, "laid": true},
-    {"type": "chute", "from": 38, "to": 37, "fromPort": "Chute out"},
-    {"type": "data", "from": 42, "to": 28, "fromPort": "roll"},
-    {"type": "pipe", "from": 48, "to": 47, "toPort": "Fuel in", "laid": true}
+    {"type": "data", "from": 41, "to": 28, "fromPort": "roll"},
+    {"type": "pipe", "from": 46, "to": 45, "toPort": "Fuel in", "laid": true}
   ]
 }

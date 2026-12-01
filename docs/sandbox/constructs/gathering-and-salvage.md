@@ -150,8 +150,8 @@ developer, 2026-11-02: plentiful, but a forest has a lot of trees and an iron ve
   drill's scoop (`GameSandboxSculpt.SculptDig`) gives the body's share of the cut as ore and the rest as dirt, stone or sand;
   a scoop part (`ConstructScoops.Bite`) holds one material, so it takes ore when ore is most of the bite (or what it already
   holds) and the ground's material otherwise. Ore cut comes off the deposit's `Left`. What has been dug is the terrain log's
-  own record, so nothing is kept per spot for digging: dug ground can't be dug again. The Drill Module still works off the
-  deposit's plan, its 3 m spots and its `Left` until the drill kit replaces it. A world saved before 2026-12-01 kept its
+  own record, so nothing is kept per spot for digging: dug ground can't be dug again. The drill kit's Rotary Head draws off the
+  deposit's plan, its 3 m spots and its `Left`. A world saved before 2026-12-01 kept its
   deposits' amounts in the old fixed units: they start full (`ResourceFieldState.ByVolume`, a byte at the end of the
   resources section).
 - **Dug faces show the ore** (`IOreShade`, set on `TerrainData.OreShade` / `Planetoid.OreShade` when the field is made): a dug
@@ -180,10 +180,10 @@ developer, 2026-11-02: plentiful, but a forest has a lot of trees and an iron ve
   means never). The server counts it in `ConstructGatherer.Step` (`ResourceField.Cut` queues it); a tree waits, trying again
   every 10 s, while a player or a construct stands where the trunk would be.
 - **A drill works out its spot** (the user, 2026-11-17: "extraction must follow the ore"). Each 3 m spot of a deposit gives `ResourceField.SpotUnits` (1,200: a minute of a Workshop drill), then the drill stalls "this spot is worked out" (`GatherStall.WorkedOut`). The deposit's own total still counts down as before. Spots are kept by `ResourceField.SpotKey` (3D on a round world) and saved after the trees in the world save's resources section (older saves have none). A drill whose carriage rides an Electric rail (Linear Actuator sections in Position mode, nothing wired into Set) moves itself on: the server steps the rail's Rest a spot along; two such rails in a chain (a cross rail on a rail's carriage) work a patch row by row (`ConstructDrillFollow.cs`). While a carriage carries it the drill says so and draws nothing; a carriage held up short of its step says "carriage jammed", one whose rail has no power "no rail power". At the end of its rails it stays worked out: move the works.
-- **Saw Module and Drill Module** (`Constructs/Parts/Gathering`, attach tool, 900 W at tier 1, five tiers: [Machine tiers](production.md#machine-tiers);
+- **Saw Module** (and the Drill Module, gone for [the drill kit](#the-drill-kit) on 2026-12-01: what is said of a drill here is history) (`Constructs/Parts/Gathering`, attach tool, 900 W at tier 1, five tiers: [Machine tiers](production.md#machine-tiers);
   `storage.gather` holds `kind`, `rate` and the work box; `ConstructGatherer.cs`). The numbers here are tier 1's. The saw cuts the nearest standing tree in its work box, 12 wood a second. The drill,
   with its bit within 25 cm of the ground over an underground deposit, taps it at 10 units a second. The saw fills its own
-  bin of 400; the drill has only a small buffer ([The drill's buffer and shaft](#the-drills-buffer-and-shaft)). F takes a load and a chute carries it on, as with the Recycler. A bin holds one material, so a drill stops
+  bin of 400; the drill has only a small buffer ([The drill's shaft](#the-drills-shaft)). F takes a load and a chute carries it on, as with the Recycler. A bin holds one material, so a drill stops
   over a different deposit until it is emptied. In survival they need the electrical system and draw power only while
   they work; in creative they need none (a drill may run from a drive shaft instead). The look line says what a module is doing, and an idle drill names the nearest
   deposit.
@@ -215,7 +215,7 @@ developer, 2026-11-02: plentiful, but a forest has a lot of trees and an iron ve
 - **Performance.** The step runs at 10 Hz and looks only at constructs with a module (`Construct.HasGatherer`). Drilling
   allocates nothing; a part-cut tree takes one dictionary entry, a felled tree one more. A collision question costs a mask
   lookup per lattice cell outside a forest and a hash inside one.
-- **The Run input.** Saw and Drill Modules, the Recycler and production machines have one data input, **Run** (`DataIn`, port byte 255, listed in
+- **The Run input.** Saw Modules, the drill kit's Rotary Head, the Recycler and production machines have one data input, **Run** (`DataIn`, port byte 255, listed in
   the linking tool's picker; a blueprint wires it with `"links"` or `"wires"`). Nothing wired: they run as before. Wired: only
   while the signal into Run is on (`ConstructGatherer.HeldOff`, at least 0.5, adding the wires as an engine's run port does).
   A cut cable still counts as wired and carries nothing, so it holds the module off until it is mended; a deleted link is
@@ -223,49 +223,22 @@ developer, 2026-11-02: plentiful, but a forest has a lot of trees and an iron ve
   nothing and draws nothing; a Recycler takes nothing in, and a job in hand waits without drawing, then finishes. The look
   line ends "held off: its Run wire is off". The flag is on the wire: bit 2 of a store's busy byte (protocol 112).
 
-### The drill's buffer and shaft
+### The drill's shaft
 
-The developer's request (2026-11-03): drills are more modular. A Drill Module is a compact rig (the part kit's `MachineTiers`, the drill line): a 0.5 m housing with a
-small hopper, a boom and a tower with a gearhead, its bit at the same place under the part as before, 200 kg at tier 1 (it was 320). It stays in the
-same sockets, and side and back sockets stand 0.25 m from its middle, on pads at tiers 2, 3 and 5. Saw Modules are as they were.
+The Drill Modules this section was written for went with the drill kit (2026-12-01: [The drill kit](#the-drill-kit)); their buffer, Chute out and tier table went with them. What stays is how a drill runs from a drive shaft, which the kit's Rotary Head uses (`ConstructDrillDrive.cs`).
 
-- **The buffer.** 5% of the old bin at every tier: 20, 40, 70, 160 and 320 units, under 2 s of its rate. Full, it stops, draws nothing and takes no torque,
-  and the look line says what to do: "buffer full: connect its Chute out to a bin, a Storage Volume or a machine", "its chute is cut", or "its chute has
-  nowhere to put this" when the chute's end is full. F still takes a load.
-- **Chute out.** A named chute port, out only, on the hopper's +x side (`"ports"`; a part that names only a chute output takes no chute in, by a link or a
-  hose: `ConstructRoutes.IsInput`, `IsWorldInput`). It goes to anything that takes a chute: a Materials Bin, a Storage Volume, a machine's input, and through a
-  hose to another construct. Its load is the tier's `chuteLoad` (10 to 160 a move, one move a second), so a chute keeps up with its drill at every tier.
-- **Drive in.** A named shaft input on the gearhead (socket `drive`), facing up. Two ways to run: electric power as before, or a drive shaft. A shaft link ends
-  there, or a drive part (a gearbox, a clutch, an engine's Drive out) bolts to that socket. It may come from an engine directly, with no transmission (the
-  engine then needs nothing else: `Construct.HasPowertrain` holds for an engine with a drill on it), or anywhere on the drive line past the gearbox, through
-  transfer parts, a power take-off's outlet or a differential's output (`Construct.BuildShaftFeeds`, `FeedShafts`: the reductions, what is left after each part's
-  losses, the clutches' gates). A shaft can't cross a joint or leave the construct, as ever.
+- **Drive in.** A named shaft input on the head (socket `drive`), facing up. Two ways to run: electric power, or a drive shaft. A shaft link ends
+  there, or a drive part (a gearbox, a clutch, an engine's Drive out) bolts to that socket. It may come from an engine directly, with no transmission,
+  or anywhere on the drive line past the gearbox, through transfer parts, a power take-off's outlet or a differential's output (`Construct.BuildShaftFeeds`,
+  `FeedShafts`). A shaft can't cross a joint or leave the construct, as ever.
 - **The rule (decision; the developer may change it).** With a shaft linked, the shaft alone runs the drill: it draws no electric power and needs no battery, and a shaft that
-  isn't turning stops it with a reason, even with a charged battery there. "Linked" is the part's own link: a cut shaft is still linked, as a cut Run cable is. So a player chooses by what they connect, and nothing
-  switches silently. Delete the shaft and it is on electric power again. In creative the rule is the same: creative waives electric power, not a shaft the player linked. The look line: "stopped: the
-  engine on its drive shaft isn't running", "the clutch on its drive shaft is out", "its drive shaft is cut", "its drive shaft doesn't reach a working engine". The **Run** input holds it either way.
-- **The rate.** Rated speed and load per tier (`storage.gather.ratedRpm`, `shaftTorque`; `DRILL_SHAFT` in the generator). The rate is the tier's rate times shaft rpm over rated rpm (at most 1), times the
-  share of the load the engine can carry (`Construct.ShaftShare`).
-
-| Tier | Rated rpm | Shaft torque | Buffer | Chute load a second |
-| --- | --- | --- | --- | --- |
-| 1 Scrap | 1,800 | 40 N m | 20 | 10 |
-| 2 Workshop | 1,600 | 80 N m | 40 | 20 |
-| 3 Industrial | 1,400 | 160 N m | 70 | 40 |
-| 4 Military | 1,200 | 320 N m | 160 | 80 |
-| 5 Plasma | 1,000 | 640 N m | 320 | 160 |
-
-- **The load.** A working drill takes its torque off the engine, through its reductions and losses (`ConstructDrillDrive.Load`, at 10 Hz; `Carry`, each tick), never more than the engine gives at that
-  rpm and throttle (a shut throttle still gives a quarter of its torque, `IdleTorque`). The wheels get what is left, fuel (or charge) goes by the load as well as the throttle, and an engine that can't carry
-  it is pulled down and the drill slows: the look line says "overloaded: a lower gear or a stronger engine". A Plasma drill straight on a V8 is overloaded; through a Transmission's third gear (2.1:1) it isn't.
-- **An engine runs for a driver or a signal** as ever, so on a base wire a switch into its `run` port and a lever into `throttle`. A lever gives idle or full throttle: a number from the logic sets speeds between.
-- **Network (protocol 117).** Bit 64 of a store's flags byte: a shaft-driven drill's state follows (u8 `ShaftState`, u16 rpm rounded to 10, u8 share of its rate), so the look line reads the same on every peer. The drive line itself isn't sent: each peer works
-  it out in `Rebuild`, and only the server runs the step.
-- **Performance.** Part of the 10 Hz step: a drill looks through its construct's links (a few hundred entries at most) and allocates nothing. The list of feeds is made only for a construct with a drill on a drive line. With no drill on the line the engine's numbers are as before.
-
-Code: `Source/Constructs/ConstructDrillDrive.cs`. **Self-test**: "Gathering" and "Gathering network" (`Source/App/SelfTestDrillDrive.cs`), "Link auto type" (the linking tool's whole chain into Drive in and out of Chute out).
-
-Choices made (the developer may change them): the numbers above; the drill keeps a Chute out rather than leaving the module with no store at all; the buffer has no chute in; two drills on one engine share it by the sum of their loads; a drill turns the same either way (a reverse gear doesn't stop it); a sleeping free body with a running engine keeps the last rpm it had. **Saw Modules** could take the same split: `GatherRpm` and the rate are not drill-only in the step, so it is a data change plus a look line, but a saw's bin is what makes a tree a single trip's work, so it is a design choice, not done here.
+  isn't turning stops it with a reason, even with a charged battery there. A cut shaft is still linked, as a cut Run cable is. Delete the shaft and it is on electric
+  power again. In creative the rule is the same. The look line: "stopped: the engine on its drive shaft isn't running", "the clutch on its drive shaft is out",
+  "its drive shaft is cut", "its drive shaft doesn't reach a working engine". The **Run** input holds it either way.
+- **The load.** A working drill takes its torque off the engine, through its reductions and losses (`ConstructDrillDrive.Load`, at 10 Hz; `Carry`, each tick), never more
+  than the engine gives at that rpm and throttle; an engine that can't carry it is pulled down and the drill slows ("overloaded: a lower gear or a stronger engine").
+- **Network (protocol 117).** Bit 64 of a store's flags byte: a shaft-driven drill's state follows (u8 `ShaftState`, u16 rpm rounded to 10, u8 share of its rate), so the
+  look line reads the same on every peer. Only the server runs the step.
 
 ### Bin loads
 
@@ -306,13 +279,13 @@ The ore extraction kit's drill (brief E, Sean 2026-12-01; design page "Drills").
 
 The appended patterns are never Auto's, so a press on Auto makes what it made before. The kit's pieces have no Assembler rows (`PressedNow`).
 
-- **The rate** is 10 x (d / 0.25)^2 ore a second, by the bit's draw factor; power 0.9 kW x (rate / 10)^0.9, electric or by a drive shaft by the shaft rule ([The drill's buffer and shaft](#the-drills-buffer-and-shaft)). A head turns a bit up to half its own width, a rod one up to 4 times its own: past either the rig works the bit as that size, and the look line names the piece.
+- **The rate** is 10 x (d / 0.25)^2 ore a second, by the bit's draw factor; power 0.9 kW x (rate / 10)^0.9, electric or by a drive shaft by the shaft rule ([The drill's shaft](#the-drills-shaft)). A head turns a bit up to half its own width, a rod one up to 4 times its own: past either the rig works the bit as that size, and the look line names the piece.
 - **A bore.** With the bit's foot at the ground (0.3 m over to 1.6 m under) and the body still, the head digs a 1 m collar (one scoop op) and bores down 3 m a minute over the ground's hardness (the bit's factor; 15 s at each rod's joint). The string below the collar isn't simulated and no ground is dug past the collar: the bore is a depth on the head's store (`JobAmount`, mm, saved). A bore that reaches its rods' end with no ore stops: "no ore within its rods' reach".
 - **The draw.** Once the bore's tip is in an ore body (`ResourceField.OreAt`), the head draws that body's ore from every 3 m spot within the cone of radius 6 d round the collar: half of what each spot's column holds down to the reach (the rest stays for an excavator), taken from the deposit (`TakeOre`) and from the spot's own count, so a second rig over it finds less. A worked-out cone steps a drill-follow rail on 2 x 6 d; a moved bit starts a new bore. Helium domes are tapped this way (drill only).
 - **Rotary Drill Rig** (`Constructs/Blueprints/RotaryDrillRig.json`): a mast, a head, a rod and a Tricone Bit, four spare rods (15 m of string), a Collar Hopper and a Small Genset with its fuel.
 - **Try it headless:** `--ore-check --kind "iron vein" --drill [--seconds S]` stands the Rotary Drill Rig over the nearest deposit's richest column in a creative world and runs it, its bore and draw a minute at a time.
 
-Not yet: the Drill Modules are still in the game beside the kit (their removal is the next step); a rig's feed by piston or winch is a look only (the head doesn't travel down the mast); rods aren't taken from a Piece Rack into the string one by one (a rack's rods count at once).
+The kit replaced the Drill Modules (2026-12-01): they are gone, the Drill Pod, the factory kit's extraction posts and the survival start use the kit, and a save drops any it held (`tools/MIGRATING.md`). Not yet: a rig's feed by piston or winch is a look only (the head doesn't travel down the mast); rods aren't taken from a Piece Rack into the string one by one (a rack's rods count at once).
 
 ## Scoops
 

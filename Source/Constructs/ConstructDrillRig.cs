@@ -114,14 +114,75 @@ public static class ConstructDrillRig
         public byte Limit; // 0: the bit's own size; 1: the head's; 2: a rod's
     }
 
+    /// <summary>A head's own pieces on its body (the drill pieces and Piece Racks nearer it than any other Rotary Head), made again when the body is rebuilt.</summary>
+    public sealed class Pieces
+    {
+        public int Stamp = -1, Count, PartCount = -1;
+        public int[] Parts = [];
+    }
+
+    /// <summary>
+    /// The pieces that are this head's: on a body with several rigs (an extraction post's), each drill piece and Piece Rack goes with the
+    /// Rotary Head nearest it. Kept per head (<see cref="ConstructWorld.DrillPieces"/>) until the body's next rebuild, so a step scans only them.
+    /// </summary>
+    private static Pieces PiecesOf(ConstructWorld world, Construct c, int head)
+    {
+        var key = KeyOf(c, head);
+        if (!world.DrillPieces.TryGetValue(key, out var own))
+            world.DrillPieces[key] = own = new Pieces();
+        if (own.Stamp == c.RebuildStamp && own.PartCount == c.PartCount)
+            return own;
+        own.Stamp = c.RebuildStamp;
+        own.PartCount = c.PartCount; // (with the stamp: a reused body id whose new rig has its head at the same index and stamp)
+        own.Count = 0;
+        var heads = 0;
+        for (var i = 0; i < c.PartCount; i++)
+            if (c.Parts[i].D.GatherRotary)
+                heads++;
+        var at = c.Parts[head].Pos;
+        for (var i = 0; i < c.PartCount; i++)
+        {
+            var d = c.Parts[i].D;
+            if (d.Drill is DrillPiece.None or DrillPiece.Head && !d.IsPieceRack)
+                continue;
+            var mine = Vector3.DistanceSquared(c.Parts[i].Pos, at);
+            var nearest = true;
+            if (heads > 1)
+                for (var h = 0; h < c.PartCount && nearest; h++)
+                    if (h != head && c.Parts[h].D.GatherRotary && Vector3.DistanceSquared(c.Parts[i].Pos, c.Parts[h].Pos) < mine)
+                        nearest = false;
+            if (!nearest)
+                continue;
+            if (own.Count == own.Parts.Length)
+                Array.Resize(ref own.Parts, Math.Max(8, own.Count * 2));
+            own.Parts[own.Count++] = i;
+        }
+        return own;
+    }
+
+    /// <summary>The Rotary Head nearest part <paramref name="i"/> (the one <see cref="PiecesOf"/> gives it to), or -1: what a drawn piece moves with.</summary>
+    public static int HeadNearest(Construct c, int i)
+    {
+        var (best, head) = (float.MaxValue, -1);
+        var at = c.Parts[i].Pos;
+        for (var h = 0; h < c.PartCount; h++)
+            if (c.Parts[h].D.GatherRotary && Vector3.DistanceSquared(at, c.Parts[h].Pos) is var d2 && d2 < best)
+                (best, head) = (d2, h);
+        return head;
+    }
+
     public static bool Find(ConstructWorld world, Construct c, int head, out Rig r)
     {
         r = new Rig { Bit = -1, Hopper = -1, ThinRod = float.MaxValue };
         var low = float.MaxValue;
         c.WorldFrame(c.Parts[head].Seg, out var q, out var t);
         var down = Vector3.Transform(Rot24.Apply(c.Parts[head].Rot, -Vector3.UnitY), q);
-        for (var i = 0; i < c.PartCount; i++)
+        var own = PiecesOf(world, c, head);
+        for (var n = 0; n < own.Count; n++)
         {
+            var i = own.Parts[n];
+            if (i >= c.PartCount)
+                continue;
             ref var p = ref c.Parts[i];
             if (p.Broken)
                 continue;
@@ -386,7 +447,7 @@ public static class ConstructDrillRig
         return took;
     }
 
-    /// <summary>Drops the bores of bodies that are gone or whose head is no longer at its place (a part removed before it): every 128th gather step.</summary>
+    /// <summary>Drops the bores and piece lists of bodies that are gone or whose head is no longer at its place (a part removed before it): every 128th gather step.</summary>
     public static void Prune(ConstructWorld world)
     {
         foreach (var (key, _) in world.DrillBores)
@@ -394,6 +455,12 @@ public static class ConstructDrillRig
             var part = (int)(uint)key;
             if (world.Get((ushort)(key >> 32)) is not { } c || part >= c.PartCount || !c.Parts[part].D.GatherRotary)
                 world.DrillBores.Remove(key); // (allowed while enumerating a Dictionary)
+        }
+        foreach (var (key, _) in world.DrillPieces)
+        {
+            var part = (int)(uint)key;
+            if (world.Get((ushort)(key >> 32)) is not { } c || part >= c.PartCount || !c.Parts[part].D.GatherRotary)
+                world.DrillPieces.Remove(key);
         }
     }
 

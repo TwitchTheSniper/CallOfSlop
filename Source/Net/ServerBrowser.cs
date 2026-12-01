@@ -933,7 +933,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      CBodyKind.Belts (at the end) carries a body's belts' runs (BulkBelts.Write).
     // 540: trenchers (ore extraction kit, brief F): seven part files under Constructs/Parts/Trencher (every part id after them moves) and
     //      seven Press patterns appended to the Drive, Beam, Shaft, Plate and Bracket dies (pressed trencher keys); no message changed.
-    public const ushort ProtocolVersion = 540;
+    // 541: the drill kit (ore extraction kit, brief E; 2026-12-01): its part files came in and the Drill Modules' and the Drill Dock's six
+    //      went, so parts have new ids, and their Assembler rows went (rows mark 8); no message changed.
+    public const ushort ProtocolVersion = 541;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

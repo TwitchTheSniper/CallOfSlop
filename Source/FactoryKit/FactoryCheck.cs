@@ -61,13 +61,38 @@ public static class FactoryCheck
             using (place.In())
             {
                 ConstructGatherer.WorkBox(c, drills[0], out var at0, out _, out _);
-                var field = new ResourceField(World.Map, ResourceTable.Current, new SandboxResources { Generate = false, Deposits = [new SandboxDeposit("iron vein", at0.X + 8, at0.Z - 4, 60, 1, 0)] });
+                // The deposit's middle placed so its ore body lies within a rig's first rods under the first drill (an ore body dips and thins
+                // to its edges: a post is set down where the ore is shallow), else 8 m east and 4 m back of it.
+                ResourceField Field(float dx, float dz) => new(World.Map, ResourceTable.Current, new SandboxResources { Generate = false, Deposits = [new SandboxDeposit("iron vein", at0.X + dx, at0.Z + dz, 60, 1, 0)] });
+                float OreDepth(ResourceField f, Vector3 at, float most)
+                {
+                    var g = f.Ground(at.X, at.Z);
+                    for (var dd = 0.5f; dd < most; dd += 0.5f)
+                        if (f.OreAt(new Vector3(at.X, g - dd, at.Z), out _, out _) != null)
+                            return dd;
+                    return float.MaxValue;
+                }
+                var field = Field(8, -4);
+                var best = OreDepth(field, at0, 30);
+                for (var k = 0; k < 48 && best > 5; k++)
+                {
+                    var r = 6f * (1 + k / 8);
+                    var (dx, dz) = (r * MathF.Cos(k * 0.785f), r * MathF.Sin(k * 0.785f));
+                    var f = Field(dx, dz);
+                    if (OreDepth(f, at0, best) is var d && d < best)
+                        (field, best) = (f, d);
+                }
                 ConstructGatherer.WorkBox(c, drills[0], out var at1, out var bottom, out _);
                 c.Pos.Y += field.Ground(at1.X, at1.Z) + 0.05f - bottom;
                 c.Anchored = true;
                 c.Wake();
                 w.Resources = field;
-                Console.WriteLine($"  a deposit under the drills: {field.KindAt(at1.X, at1.Z, false)?.Name ?? "none"} at {at1.X:0.0}, {at1.Z:0.0}; the post set {field.Ground(at1.X, at1.Z) + 0.05f - bottom:0.00} m up or down to it");
+                var top = field.Ground(at1.X, at1.Z);
+                var oreFrom = -1f;
+                for (var dd = 0.5f; dd < 60 && oreFrom < 0; dd += 0.5f)
+                    if (field.OreAt(new Vector3(at1.X, top - dd, at1.Z), out _, out _) != null)
+                        oreFrom = dd;
+                Console.WriteLine($"  a deposit under the drills: {field.KindAt(at1.X, at1.Z, false)?.Name ?? "none"} at {at1.X:0.0}, {at1.Z:0.0} (its ore from {(oreFrom < 0 ? "past 60" : $"{oreFrom:0.0}")} m down); the post set {top + 0.05f - bottom:0.00} m up or down to it");
             }
         // The objects' parts: the script's own indexes (a blueprint builds its steps in order, one part each).
         int PartOf(FactoryObject o) => script.IndexOf(o);
@@ -171,7 +196,7 @@ public static class FactoryCheck
             {
                 ConstructGatherer.WorkBox(c, i, out var at, out _, out _);
                 var left = f2.SpotLeft(ResourceField.SpotKey(new Vector3(at.X, 0, at.Z)));
-                var why = w.StoreOf(c, i) is { } dst ? (GatherStall)dst.Blocked : GatherStall.None;
+                var why = w.StoreOf(c, i) is not { } dst ? "no store" : c.DefOf(i).GatherRotary ? ConstructDrillRig.Look(w, c, i, c.DefOf(i), dst).TrimStart(' ', ',', '-') : ((GatherStall)dst.Blocked).ToString();
                 Console.WriteLine($"  drill {i} ends at {at.X:0.0}, {at.Z:0.0} ({left} left on that spot), {why}");
             }
         var product = script.Programme.Objects.Where(o => o.Role is "bin" or "loading").Sum(o => Amount(w, c, PartOf(o)));

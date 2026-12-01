@@ -1,7 +1,7 @@
 namespace CallOfSlop.PartKit.Generators;
 
 /// <summary>
-/// The machine look on the gathering modules (the Drill Module and the Saw Module of machine_tiers; look.md "Machine look"). A tier keeps
+/// The machine look on the gathering modules (the Saw Module of machine_tiers; look.md "Machine look"). A tier keeps
 /// its own body (TierStyle), so the language goes on as look boxes over the settled part: a dark skirt, an orange band at the way out, a
 /// fill band up the saw's bin, an accent collar on the bit and hub caps on the blades that turn, hazard paint at what bites, and a strip
 /// of buttons on the rim where a hand finds it (a module has no screen). Tier by build adds, never reshapes: hazard strips at tier 2,
@@ -12,7 +12,7 @@ public static class ModuleLook
 {
     private static double[] V3(object? v) => [.. ((List<object?>)v!).Select(Py.D)];
 
-    public static void Dress(List<PyDict> boxes, bool drill, int tier, double s)
+    public static void Dress(List<PyDict> boxes, int tier, double s)
     {
         var solids = boxes.Where(b => !Py.Truthy(b.Get("detail"))).Select(b => (Min: V3(b["min"]), Max: V3(b["max"]))).ToList();
         var given = boxes.Where(b => Py.Truthy(b.Get("detail"))).Select(b => (Min: V3(b["min"]), Max: V3(b["max"]))).ToList(); // (the tier's own dressing: it wins)
@@ -63,39 +63,6 @@ public static class ModuleLook
                 var stop = k == 3;
                 Put([x0 * s + w * 0.2, y, c - len * 0.07], [x1 * s - w * 0.2, y + thin * (stop ? 1.5 : 1), c + len * 0.07], stop ? MachineLook.Stop : MachineLook.Accent);
             }
-        }
-
-        if (drill)
-        {
-            const double h = 0.25; // the block's half width; the hopper ring stands on it, the mast and bit in front
-            for (var side = 0; side < 4; side++)
-                Strip(side, h, -h, h, 0.0, 0.07, MachineLook.Base, grow: side < 2 ? 0.006 : -0.006);
-            Strip(1, h, -0.2, 0.2, 0.37, 0.44, MachineLook.Out); // the way out: the chute leaves the hopper on this side
-            Put([0.19 * s - 0.004, 0.462 * s, -0.15 * s], [0.19 * s + p, 0.5 * s, 0.15 * s], MachineLook.Accent, "hazard paint");
-            Buttons(-0.245, -0.195, -0.19, 0.19);
-            // The bit: an accent collar under the mast that turns with it. The bit's height is the same at every tier (y -1.2 to -0.3 m;
-            // only its plan grows), so a collar's y is in metres, never scaled: scaled, the Plasma tier's lower collar hung 1.6 m under the bit.
-            Spin(Put([-0.088 * s, -0.352, 0.592 * s], [0.088 * s, -0.303, 0.768 * s], MachineLook.Accent));
-            if (tier >= 2)
-            {
-                Strip(3, h, -0.24, -0.135, 0.39, 0.44, MachineLook.Accent, "hazard paint");
-                Strip(3, h, 0.135, 0.24, 0.39, 0.44, MachineLook.Accent, "hazard paint");
-            }
-            if (tier >= 3)
-            {
-                Strip(0, h, -0.2, 0.2, 0.1, 0.13, MachineLook.Base, extra: 0.004);
-                Strip(0, h, -0.16, -0.13, 0.085, 0.145, MachineLook.Steel, "steel", 0.007);
-                Strip(0, h, 0.13, 0.16, 0.085, 0.145, MachineLook.Steel, "steel", 0.007);
-            }
-            if (tier >= 4)
-                foreach (var side in new[] { 2, 3 })
-                {
-                    Strip(side, h, -0.244, -0.2, 0.09, 0.36, MachineLook.Steel, "steel", 0.002);
-                    Strip(side, h, 0.2, 0.244, 0.09, 0.36, MachineLook.Steel, "steel", 0.002);
-                }
-            if (tier >= 5)
-                Spin(Put([-0.082 * s, -1.17, 0.598 * s], [0.082 * s, -1.13, 0.762 * s], MachineLook.Steel, "steel")); // (near the bit's tip, under the tier's own spin bars)
-            return;
         }
 
         const double b0 = 0.5; // the bin's half width
