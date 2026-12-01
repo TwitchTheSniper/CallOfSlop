@@ -599,6 +599,13 @@ public static class Pressed
         d.Name = name;
         d.File = "";
         d.Description = $"Pressed on a {die.Family} die: a {p.Label} of a {Extrusion.ProfileLabel(k.Mask).ToLowerInvariant()} blank {w:0.##} by {h:0.##} by {len:0.##} m of {materialName}.";
+        if (d.Ord != null)
+        {
+            // An ordnance section pressed to a missile's size is one segment of its kit (BakeKits.OrdnanceKit), never a section an Ordnance
+            // Bench takes: its charge, thrust and sensing are the design's, which the bake gives the missile.
+            d.Ord = null;
+            d.Description += " A segment of a missile's kit: a Bake Oven makes the missile of it.";
+        }
         d.Boxes = boxes;
         d.SolidBoxes = solid;
         d.BoundsMin = min;

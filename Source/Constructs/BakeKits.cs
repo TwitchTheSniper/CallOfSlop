@@ -534,6 +534,8 @@ public static partial class BakeKits
     /// </summary>
     private static Piece[]? Make(ConstructPartDef d, AssembleRecipe? r = null)
     {
+        if (d.IsOrdnance && d.OrdDesign is { } od && OrdnanceKit(d, od) is { } segments)
+            return segments;
         var mat = RecyclingTable.Current.IdOf(_material);
         if (r != null && MainMaterial(r) is var main and not 0 && ExtrusionTable.Current.Find(main) != null)
             mat = main;
@@ -638,6 +640,77 @@ public static partial class BakeKits
         }
         Order(pieces, r != null);
         return [.. pieces];
+    }
+
+    /// <summary>
+    /// A missile's or bomb's kit of a few big segments (Sean, 2026-12-01: "it should make one piece of the required size and only build the
+    /// missile out of bigger, larger segments"): each row of its design (a section and its count, a Warhead HE x2 one row) is one pressed
+    /// piece on that section's die and pattern, of a blank the design's diameter across and the row's length long, laid nose to tail where the
+    /// row lies in the missile. A row longer than its die takes, or than a Roller Tile (<see cref="MaxSegmentCm"/>), is pressed in equal lengths. At the reference diameter (25 cm) a row of one is
+    /// the catalogue section itself (its preset's blank). Null, and the kit of the old rule stands (the body bar and the catalogue sections,
+    /// a diameter's cube of each): a section no die presses, a blank its die refuses (too wide, too short for its width), or one piece only.
+    /// </summary>
+    private static Piece[]? OrdnanceKit(ConstructPartDef d, OrdnanceDesign design)
+    {
+        var st = design.Stats();
+        if (st.Problem.Length > 0)
+            return null;
+        var across = Math.Max(Pressed.MinCm, (int)MathF.Round(design.DiameterCm / (float)Extrusion.StepCm) * Extrusion.StepCm);
+        var pieces = new List<Piece>(design.Pieces.Count + 4);
+        var z = -st.Length * 0.5f;
+        foreach (var row in design.Pieces)
+        {
+            var span = row.Span * design.Scale; // m
+            var at = z;
+            z += span;
+            if (PressTable.Current.PresetKeyOf(row.Section) is not { } presetKey || Pressed.SpecOf(presetKey) is not { } spec)
+                return OrdnanceKitRefused(d, $"no die presses its {row.Section.Name}");
+            var die = spec.Die;
+            var total = Math.Max(Extrusion.StepCm, (int)MathF.Round(span * 100 / Extrusion.StepCm) * Extrusion.StepCm);
+            // (as few pieces as the die's length and aspect allow, each on the 5 cm steps; the last takes what is left)
+            var most = Math.Min(Math.Min(die.LengthMax, MaxSegmentCm), (int)MathF.Floor(die.AspectMax * across / Extrusion.StepCm) * Extrusion.StepCm);
+            if (most < Extrusion.StepCm)
+                return OrdnanceKitRefused(d, $"its {row.Section.Name} is {across} cm across, past the {die.Family} die");
+            var n = (total + most - 1) / most;
+            var each = (int)MathF.Ceiling(total / (float)n / Extrusion.StepCm) * Extrusion.StepCm;
+            var done = 0;
+            for (var i = 0; i < n; i++)
+            {
+                var len = Math.Min(each, total - done);
+                var blank = spec.Blank with { W = (ushort)across, H = (ushort)across, L = (ushort)len, Growing = false };
+                if (Pressed.Refusal(die, spec.Pattern, blank) is { } why)
+                    return OrdnanceKitRefused(d, $"its {row.Section.Name} as {Pressed.BlankText(blank)}: {why}");
+                var key = Pressed.KeyOf(die, spec.Pattern, blank);
+                var part = PressTable.Current.PresetByKey.TryGetValue(key, out var preset) ? preset : Pressed.Parse(key);
+                if (part == null)
+                    return OrdnanceKitRefused(d, $"its {row.Section.Name} as {Pressed.BlankText(blank)} makes no part (the run-time table is full?)");
+                // (the piece's middle on the missile's axis, at the middle of its length: a pressed blank's origin is its middle, a catalogue
+                // section's wherever its file puts it, so by its bounds)
+                var mid = (part.BoundsMin + part.BoundsMax) * 0.5f;
+                var pos = new Vector3(0, 0, at + (done + len * 0.5f) / 100f) - mid;
+                pieces.Add(new Piece(default, Cm(pos), 0, 0, "", part.Name));
+                done += len;
+            }
+        }
+        if (pieces.Count < 2 || pieces.Count > MaxPieces)
+            return OrdnanceKitRefused(d, $"{pieces.Count} segments (2 to {MaxPieces})");
+        var boxes = 0;
+        foreach (var p in pieces)
+            boxes += p.Def?.Boxes.Length ?? 0;
+        if (boxes > ConstructParts.MaxBoxes)
+            return OrdnanceKitRefused(d, $"its segments are {boxes} boxes, at most {ConstructParts.MaxBoxes} bake into one part");
+        Order(pieces);
+        return [.. pieces];
+    }
+
+    /// <summary>The longest missile segment (cm): a Roller Tile's length, so a segment and its blank ride one tile (the missile cell's runs
+    /// between its Extruders, presses and pick pad are one tile each).</summary>
+    public const int MaxSegmentCm = 200;
+
+    private static Piece[]? OrdnanceKitRefused(ConstructPartDef d, string why)
+    {
+        Console.WriteLine($"[bake kits] {d.Name}: no kit of sized segments ({why}): its body bar and catalogue sections stand");
+        return null;
     }
 
     /// <summary>A row's main material: the one it takes most units of (0: none). Never cloth: a Lift Cell's envelope is a sheet over its frame (phase 4).</summary>
