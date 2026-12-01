@@ -693,6 +693,10 @@ public sealed partial class Planetoid
     /// follow it later); with <c>steps</c> its walls are benches that high (a riser over <c>1 - sharp</c> of each); with
     /// <c>sides</c> short side canyons leave it, hanging at its floor (Tangle terrain, Sean 2026-12-01).
     /// </summary>
+    /// <summary>The narrowest a rift's bench riser is across, metres: a few of the ground mesh's cells at the distance a
+    /// gorge wall is seen from, so its edge stays a line, not a sawtooth.</summary>
+    private const double RiftRiserWidth = 10;
+
     private static double Rift(Placed p, double h, double lx, double lz)
     {
         double north = -lz, along = lx * p.Sin + north * p.Cos, across = lx * p.Cos - north * p.Sin;
@@ -714,10 +718,16 @@ public sealed partial class Planetoid
             if (p.S > 0 && cut > 0)
             {
                 // Benches: the wall's height over the floor stepped into treads, the steps fading out at the rim so the
-                // last one meets the ground round it.
+                // last one meets the ground round it. A riser is at least RiftRiserWidth across: on a steep wall a share
+                // of the step made risers 3-4 m wide, under the ground mesh's cells past the nearest ring, so each bench
+                // edge zigzagged from cell to cell into a sawtooth down the whole wall (Sean, 2026-12-01). The wall's own
+                // slope there (the cut's fall across, from the side's smoothstep) says how wide a share is.
+                var us = t <= p.D ? 0 : (t - p.D) / (1 - p.D);
+                var fall = (h - floor) * endS * 6 * us * (1 - us) / ((1 - p.D) * p.C);
+                var riser = Math.Min(Math.Max(p.T, RiftRiserWidth * fall / p.S), Math.Max(p.T, 0.9));
                 var q = (result - floor) / p.S;
                 var fl = Math.Floor(q);
-                var u = (q - fl - (1 - p.T)) / p.T;
+                var u = (q - fl - (1 - riser)) / riser;
                 var stepped = floor + (fl + (u <= 0 ? 0 : TerrainGen.Smoothstep(u))) * p.S;
                 var smooth = Math.Max(TerrainGen.Smoothstep(Math.Clamp((t - 0.82) / 0.18, 0, 1)), 1 - endS); // (and over its tapering ends)
                 result = stepped + (result - stepped) * smooth;
