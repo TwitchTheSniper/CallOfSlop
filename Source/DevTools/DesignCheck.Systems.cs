@@ -270,7 +270,7 @@ public static partial class DesignCheck
             // their magazines down and load again from the store, which goes down; a second each, firing 8 s, then 4 s at rest.
             var stores = Enumerable.Range(0, c.PartCount).Where(i => DesignParts.IsDesign(c.DefOf(i)) && c.DefOf(i).AmmoStore).ToList();
             var modGuns = turrets.Where(k => ConstructAmmo.FedFrom(world, c, k, out var src, out var sp) && src == c && stores.Contains(sp)).ToList();
-            if (stores.Count > 0)
+            if (stores.Count > 0 && world.Creative) // (outside Creative no turret is fitted on a socket: DesignParts.FitTurrets)
             {
                 int StoreRounds() => stores.Sum(i => ConstructAmmo.RoundsIn(world, c, i));
                 string Mags() => string.Join(", ", modGuns.Select(k => $"{c.Parts[c.Guns[k].Part].Rounds}{(c.Parts[c.Guns[k].Part].Reload > 0 ? "r" : "")}"));
