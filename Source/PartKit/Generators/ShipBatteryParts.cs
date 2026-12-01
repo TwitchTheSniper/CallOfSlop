@@ -17,7 +17,7 @@ public sealed class ShipBatteryParts : IPartGenerator
     private const string Out = "Constructs/Parts/ShipPower";
     private const string Section = "Ship fittings", Group = "Ship";
     private const string Steel = "#5c6166", Frame = "#2c3034", Dark = "#1f2226", Orange = "#d8642a", Hazard = "#d8a628", CellGlow = "#5ac8ff",
-        Charge = "#40e070", ChargeOff = "#24402c", Copper = "#b87333", Red = "#c03028";
+        Charge = "#40e070", Copper = "#b87333", Red = "#c03028";
 
     /// <summary>A size: its name, width, height, depth, kJ held, mass, health, and the cells behind each window (columns, rows).</summary>
     private sealed record Size(string Name, double W, double H, double D, double Kj, double Mass, double Health, int Cols, int Rows, int Modules = 1, double CableKw = 0);
@@ -36,6 +36,8 @@ public sealed class ShipBatteryParts : IPartGenerator
     private static PyDict F(string finish) => Kw(("finish", finish));
     private static PyDict Keep(string finish) => Kw(("finish", finish), ("paintable", false));
     private static PyDict Lit() => Kw(("glow", true), ("paintable", false));
+    /// <summary>Bar <paramref name="k"/> of five in a charge bar: lit by the body's charge, full at (k + 1) fifths (ConstructRender.ChargeColour).</summary>
+    private static PyDict ChargeBar(int k) => Kw(("work", "charge"), ("travel", (k + 1) / 5.0), ("paintable", false));
 
     private static void D(Part p, double x0, double y0, double z0, double x1, double y1, double z1, string col, PyDict shape) =>
         p.Add(Box([x0, y0, z0], [x1, y1, z1], col, detail: true, shape: shape));
@@ -78,7 +80,7 @@ public sealed class ShipBatteryParts : IPartGenerator
                 var lw = (mw - 0.1) / 5;
                 var ly = wy0 - 0.07;
                 for (var k = 0; k < 5; k++)
-                    D(p, x0 + 0.05 + k * lw + 0.008, ly, -hd + 0.002, x0 + 0.05 + (k + 1) * lw - 0.008, ly + 0.035, -hd + 0.02, k < 4 ? Charge : ChargeOff, k < 4 ? Lit() : Keep("plastic")); // (the charge bar: four of five lit)
+                    D(p, x0 + 0.05 + k * lw + 0.008, ly, -hd + 0.002, x0 + 0.05 + (k + 1) * lw - 0.008, ly + 0.035, -hd + 0.02, Charge, ChargeBar(k)); // (the charge bar: lit bar by bar by the charge, BoxWork.Charge)
             }
             // The cells: dark blocks standing in rows behind the glass, each lit across its top.
             var cy0 = wy0 + 0.03;
@@ -106,7 +108,7 @@ public sealed class ShipBatteryParts : IPartGenerator
         D(p, -hw + 0.06 + rw, h - lid * 0.65, -hd - 0.016, hw - 0.04, h - lid * 0.35, -hd, Orange, Keep("worn paint"));
         if (panel == 0)
             for (var k = 0; k < 5; k++)
-                D(p, hw - 0.04 - (5 - k) * 0.03, h + 0.003, -hd + 0.02, hw - 0.04 - (4 - k) * 0.03 - 0.006, h + 0.02, -hd + 0.05, k < 4 ? Charge : ChargeOff, k < 4 ? Lit() : Keep("plastic")); // (the XS's charge bar, on its lid)
+                D(p, hw - 0.04 - (5 - k) * 0.03, h + 0.003, -hd + 0.02, hw - 0.04 - (4 - k) * 0.03 - 0.006, h + 0.02, -hd + 0.05, Charge, ChargeBar(k)); // (the XS's charge bar, on its lid)
         // A blue edge light down each front corner.
         foreach (var sx in new[] { -1.0, 1.0 })
             D(p, sx > 0 ? hw - 0.034 : -hw + 0.012, plinth + 0.03, -hd - 0.016, sx > 0 ? hw - 0.012 : -hw + 0.034, h - lid - 0.03, -hd, "#3a8fe0", Lit());

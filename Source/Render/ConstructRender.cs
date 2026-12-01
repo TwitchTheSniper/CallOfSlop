@@ -768,6 +768,7 @@ public static partial class ConstructRender
             : d.Logic == CLogic.Lamp ? d.HasWork && !p.Broken && lampOn // (a lamp's work, an Amber Beacon's turning mirror, while it is lit)
             : d.IsRollerTile || d.IsTurntable ? d.HasWork && !p.Broken && RollerRuns.Moving(c, i) // (a Roller Tile's rollers turn while a piece rides its run, a turntable's disc while one crosses: drawing 23)
             : d.Role == PartRole.Generator && d.PlantShaft <= 0 ? d.HasWork && !p.Broken && PlantGives(c, i) // (a power plant's flywheel, fans and glow while it gives power: the Works Generator)
+            : d.Role == PartRole.Battery ? false // (a battery's work is its charge bar, drawn by the charge: ChargeColour)
             : workPart >= 0 && !p.Broken && world.StoreOf(c, workPart) is { } workStore && ProductionLines.Working(world, c, workPart, workStore, Now); // (a machine at work: its "work" boxes move, glow and smoke)
         _workCore = workPart; // (a Bed Block's pins read their Core's bed and order: ConstructPanelFormer.PinLift)
         var drive = DriveLooks(d) && !p.Broken && DrivePrepare(gfx, c, i, d, seg * body); // (a bell and its engine's pieces show the burn: ConstructRender.DriveFx.cs)
@@ -883,6 +884,8 @@ public static partial class ConstructRender
             var tint = ConstructPaint.BoxColour(p.Paint, in box) * shade; // (the paint tool: a painted part's paintable boxes, ConstructPaint.cs)
             if (lit)
                 gfx.Draw(model, glow, opacity, mode: 2, shape: box.Shape);
+            else if (box.Work == BoxWork.Charge)
+                gfx.Draw(model, ChargeColour(c, in box, p.Broken, i), opacity, mode: 2, shape: box.Shape); // (a battery's charge bar: lit to the body's state of charge)
             else if (box.Shows != 0)
                 gfx.Draw(model, !p.Broken && (p.Out >= 0.5f) == (box.Shows == 1) ? box.Color : box.Color * (0.18f * shade), opacity, mode: 2, shape: box.Shape); // (a switch's state lamp: lit in its colour while on, or while off, dark otherwise)
             else if (box.Way != 0 && routerOn && (routerStuck ? MathF.Sin((float)Now * MathF.Tau * 3f) > 0 : routerWay == box.Way))
@@ -956,6 +959,31 @@ public static partial class ConstructRender
         return drawn;
     }
 
+    /// <summary>
+    /// A battery's charge bar lamp (<see cref="BoxWork.Charge"/>) now: full in its own colour once the body's charge share reaches its "travel",
+    /// fading up from dark over the fifth below that, so the bars light one after another as the batteries fill and go out as they drain. The
+    /// bar at the edge (part lit) breathes; below a tenth the first bar blinks red. Dark with no circuit or a broken part. Reads the body's
+    /// charge, which a joined client has too (the pose's charge byte): nothing on the server or the wire.
+    /// </summary>
+    private static Vector3 ChargeColour(Construct c, in CPartBox box, bool broken, int i)
+    {
+        var dark = box.Color * 0.14f;
+        if (broken || !c.Electrical || c.ChargeCapacity <= 0)
+            return dark;
+        var share = ConstructPower.Share(c);
+        var full = box.RigTravel > 0 ? box.RigTravel : 1f;
+        if (share < 0.1f && full <= ChargeBand + 1e-3f)
+            return MathF.Sin((float)Now * MathF.Tau * 1.2f + i) > 0 ? ChargeLow : dark; // (nearly flat: the first bar blinks red)
+        var lit = Math.Clamp((share - (full - ChargeBand)) / ChargeBand, 0, 1);
+        if (lit >= 0.97f) // (a full bank reads full: a trickle off the top doesn't set its last bar breathing)
+            return box.Color;
+        if (lit <= 0)
+            return dark;
+        return Vector3.Lerp(dark, box.Color, lit * (0.8f + 0.2f * MathF.Sin((float)Now * MathF.Tau * 0.7f + i))); // (the bar at the edge, part lit, breathes)
+    }
+
+    private const float ChargeBand = 0.2f; // (a charge bar lights over a fifth of the charge: five bars)
+    private static readonly Vector3 ChargeLow = new(1f, 0.2f, 0.12f);
     private static readonly Vector3 WorkHot = new(1f, 0.5f, 0.12f);
     private static readonly Vector3 HingeMelt = new(0x5a / 255f, 0x24 / 255f, 0x14 / 255f); // (MachineLook.Hot: a die's or a melt's colour at rest)
     private static readonly Vector3 RouterOrder = new(1f, 0.5f, 0.1f), RouterStore = new(0.95f, 0.95f, 0.9f), RouterStuck = new(1f, 0.12f, 0.08f);
