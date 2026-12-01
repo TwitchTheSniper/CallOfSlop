@@ -287,6 +287,7 @@ public sealed class RigParts : IPartGenerator
         p.Sock("+x", [hi, 0.0, m], "+x");
         p.Sock("-z", [m, 0.0, lo], "-z");
         p.Sock("+z", [m, 0.0, hi], "+z");
+        p.Set(("collider", "boxes")); // (the pin and roller path are looks: the octagon of plates is its collider)
         p.Stats(BlankKg("plate 200x25x200 steel", 0.7), 2500, 32);
         return p;
     }
