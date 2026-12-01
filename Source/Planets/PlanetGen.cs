@@ -295,6 +295,27 @@ public static class PlanetGen
         }, more);
     }
 
+    /// <summary>
+    /// A field or clearing (PLANETS.md "field"): <paramref name="length"/> by <paramref name="width"/> m along
+    /// <paramref name="bearing"/>, planted with field biome <paramref name="crop"/>; terraces, flattening, overgrowth and the
+    /// outline's shape go in <paramref name="more"/> (step, sharp, flat, cut, overgrown, square, wander, edge).
+    /// </summary>
+    public static JsonObject Field(double lat, double lon, double length, double width, double bearing, int crop, int seed, params (string, object)[] more) =>
+        With(new JsonObject
+        {
+            ["type"] = "field", ["lat"] = N(lat), ["lon"] = N(lon), ["length"] = N(length), ["width"] = N(width), ["bearing"] = N(bearing),
+            ["crop"] = crop, ["seed"] = seed,
+        }, more);
+
+    /// <summary>A field biome: no climate of its own, only the fields whose crop is <paramref name="field"/>.</summary>
+    public static JsonObject FieldBiome(string name, int field, string grass, string dirt, params JsonObject[] plants)
+    {
+        var list = new JsonArray();
+        foreach (var p in plants)
+            list.Add(p);
+        return new JsonObject { ["name"] = name, ["field"] = field, ["grass"] = grass, ["dirt"] = dirt, ["plants"] = list };
+    }
+
     /// <summary>More keys on a feature (a rift's steps, fall and sides, say).</summary>
     public static JsonObject More(JsonObject f, params (string, object)[] more) => With(f, more);
 

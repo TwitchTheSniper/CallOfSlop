@@ -170,15 +170,13 @@ public static partial class DesignScene
         double za = b0.Za, zb = bands[j]!.Zb, len = zb - za;
         // One set of shares round for the whole run (the bands' own, averaged), so a point of a ring is the same point from either band.
         var knot = new double[n];
-        double arc = 0, yLo = double.MaxValue, yHi = double.MinValue;
+        double arc = 0;
         for (var k = i; k <= j; k++)
         {
             var b = bands[k]!;
             for (var q = 0; q < n; q++)
                 knot[q] += b.Knot[q] / (j - i + 1);
             arc += (b.ArcA + b.ArcB) / 2 * (b.Zb - b.Za) / len;
-            yLo = Math.Min(yLo, Math.Min(b.Ay[0], b.By[0]));
-            yHi = Math.Max(yHi, Math.Max(b.Ay[n - 1], b.By[n - 1]));
         }
         knot[0] = 0;
         knot[n - 1] = 1;
@@ -193,7 +191,6 @@ public static partial class DesignScene
         var smooth = b0.EndZone || h.CladSmooth && (terminus || len < 1.5 * size);
         var tsize = smooth ? size * 2 : size;
         var tnv = smooth ? Math.Clamp((int)Math.Round(len / tsize), 1, 64) : nv;
-        var yMid = (yLo + yHi) / 2;
         var creases = new List<double> { 0 };
         for (var k = 1; k < n - 1; k++)
             if (b0.Crease[k] && knot[k] - creases[^1] > 1e-4)
@@ -248,7 +245,10 @@ public static partial class DesignScene
                 if (l < 1e-12)
                     return (s, 0, 0);
                 var p = P(u, v);
-                var sg = c.Item1 * p.X + c.Item2 * (p.Y - yMid) >= 0 ? 1 : -1;
+                // Out is away from the ring's own middle at this z (Karl, 2026-12-01: against the run's middle height, the low front of a
+                // sloping nose read its spine as facing in, and its plates were laid under the skin, the nose bare).
+                var mid = (P(0, v).Y + P(1, v).Y) / 2;
+                var sg = c.Item1 * p.X + c.Item2 * (p.Y - mid) >= 0 ? 1 : -1;
                 return (sg * c.Item1 / l, sg * c.Item2 / l, sg * c.Item3 / l);
             }
             (double, double, double) W(double u, double v, double off)
@@ -408,10 +408,19 @@ public static partial class DesignScene
         LayPlates(m, nu, nv, arc, len, rng, heavy, depth, col, P, Nrm, W, taken, paint, maxAcross, hex, damage, dseed, brk, toU, knots, smooth, true, vKnots, grime, level, style);
         if (!any)
             return;
+        // Trimmed cells side by side are laid as one plate round the opening (Karl, 2026-12-01: each was its own plate, seamed all round,
+        // so the seams between them radiated from a porthole as cracks and a busy stretch of hull broke up into slivers): no seam, edge
+        // shade or skirt between two of them at one height and in one crease span, and one tone for them all.
+        var tone = smooth ? 0.97 : 0.93 + 0.1 * trng.NextDouble(); // (a smoothed grid's plates' one tone, or within the plates' range)
+        double Lv(int a) => CourseLevel(TrimLevel(look, level), look == CladLook.Heavy && !smooth, a);
+        bool Joins(int a, int b, int a2, int b2) => a2 >= 0 && a2 < nu && b2 >= 0 && b2 < nv && trim[a2, b2] && Lv(a2) == Lv(a)
+            && !(a2 != a && brk is not null && brk[Math.Min(a, a2)])
+            && !Fx(damage, dseed, W((a2 + 0.5) / nu, (b2 + 0.5) / nv, 0)).Gone; // (a neighbour damage took away leaves this side seamed and skirted)
         for (var a = 0; a < nu; a++)
             for (var b = 0; b < nv; b++)
                 if (trim[a, b])
-                    TrimCell(m, a, b, nu, nv, arc, len, trng, heavy, depth, col, W, mask.Fine, paint, damage, dseed, CourseLevel(TrimLevel(look, level), look == CladLook.Heavy && !smooth, a));
+                    TrimCell(m, a, b, nu, nv, arc, len, tone, heavy, depth, col, W, mask.Fine, paint, damage, dseed, Lv(a),
+                        (Joins(a, b, a - 1, b), Joins(a, b, a + 1, b), Joins(a, b, a, b - 1), Joins(a, b, a, b + 1)), toU, knots, vKnots);
     }
 
     /// <summary>Whether no point of a cell, sampled as finely as <see cref="TrimCell"/> samples it, is in an opening's clearance.</summary>
@@ -433,41 +442,78 @@ public static partial class DesignScene
 
     /// <summary>
     /// One cell an opening reaches, as a plate trimmed round it (Karl, 2026-11-25: whole plates dropped left a big bare square round a
-    /// porthole): the cell split into a fine grid (about 5 cm, at most 20 a side), a sub-cell left bare when any corner or its middle is in the
-    /// opening's clearance, the rest laid row by row as runs at the grid's height (<paramref name="level"/>). A run's end next to the
-    /// opening is found on each of the row's two lines, so its edge follows the opening's outline in slants, not in 5 cm steps (Neon, trial
-    /// 20, Karl 2026-11-30: round ports had a pixel halo). Seamed at the cell's edge, its edges shaded, a skirt on every edge that borders bare.
+    /// porthole): the cell split into a fine grid (about 5 cm, at most 20 a side) and its edge with the opening's clearance traced through
+    /// it square by square (marching squares: where a grid line passes into the clearance is found by halving, the same point from both
+    /// squares that share the line), so the plate's edge is one unbroken line along the opening's outline (Karl, 2026-12-01: runs cut row by
+    /// row left notches, teeth and hairline skirts round a porthole and broke up a busy stretch of hull). Whole squares are laid as runs at
+    /// the grid's height (<paramref name="level"/>). Seamed and shaded at the cell's edge, but not on a side joined to the next trimmed
+    /// cell (<paramref name="join"/>: one plate round the opening); a skirt down into the hull along the trimmed edge and every seam.
     /// </summary>
-    private static void TrimCell(DesignMesh m, int a, int b, int nu, int nv, double arc, double len, Random rng, bool heavy, double depth, (byte, byte, byte) col,
-        Func<double, double, double, (double, double, double)> W, Func<(double, double, double), bool> fine, Func<double, double, int, (byte, byte, byte)>? paint, double damage, int dseed, double level)
+    private static void TrimCell(DesignMesh m, int a, int b, int nu, int nv, double arc, double len, double tone, bool heavy, double depth, (byte, byte, byte) col,
+        Func<double, double, double, (double, double, double)> W, Func<(double, double, double), bool> fine, Func<double, double, int, (byte, byte, byte)>? paint, double damage, int dseed, double level,
+        (bool U0, bool U1, bool V0, bool V1) join = default, Func<double, double>? toU = null, double[]? knots = null, double[]? vKnots = null)
     {
         double cw = arc / nu, cl = len / nv;
-        int nx = Math.Clamp((int)Math.Ceiling(cw / 0.05), 2, 20), ny = Math.Clamp((int)Math.Ceiling(cl / 0.05), 2, 20);
+        int gx = Math.Clamp((int)Math.Ceiling(cw / 0.05), 2, 20), gy = Math.Clamp((int)Math.Ceiling(cl / 0.05), 2, 20);
         var seam = CladSeam;
         double du = seam / arc, dv = seam / len;
-        double ua = (double)a / nu + du, ub = (double)(a + 1) / nu - du, va = (double)b / nv + dv, vb = (double)(b + 1) / nv - dv;
+        // (a side joined to the next trimmed cell has no seam: the two meet edge to edge, as one plate)
+        double ua = (double)a / nu + (join.U0 ? 0 : du), ub = (double)(a + 1) / nu - (join.U1 ? 0 : du), va = (double)b / nv + (join.V0 ? 0 : dv), vb = (double)(b + 1) / nv - (join.V1 ? 0 : dv);
         if (ub <= ua || vb <= va)
             return;
-        double U(int i) => ua + (ub - ua) * i / nx;
-        double V(int j) => va + (vb - va) * j / ny;
-        var free = new bool[nx, ny];
-        var pts = new bool[nx + 1, ny + 1];
+        // The grid's lines: even steps, and a line on every point of the profile and every ring inside the cell, so the plate bends where
+        // the skin does (Karl, 2026-12-01: a nose band laid as one cell had its runs drawn as chords across the profile's creases, inside
+        // the hull, and showed bare); a run of whole squares never carries on across a crease's line.
+        // (on the cell's own even lines, not the seamed ones, so two joined cells' lines meet along the side they share)
+        double ca = (double)a / nu, cb = (double)(a + 1) / nu, ra = (double)b / nv, rb = (double)(b + 1) / nv;
+        var ul = new List<double> { ua, ub };
+        foreach (var q in Stops(ca, cb, gx, null, null))
+            AddStop(ul, q, ua, ub);
+        var kl = new List<double>(); // (the profile's points inside the cell, as grid shares)
+        if (toU is not null && knots is not null)
+        {
+            double pa = toU(ua), pb = toU(ub);
+            foreach (var kn in knots)
+            {
+                if (kn <= pa + 1e-9 || kn >= pb - 1e-9)
+                    continue;
+                double lo = ua, hi = ub;
+                for (var it = 0; it < 40; it++)
+                {
+                    var mid = (lo + hi) / 2;
+                    if (toU(mid) < kn) lo = mid; else hi = mid;
+                }
+                kl.Add((lo + hi) / 2);
+                AddStop(ul, (lo + hi) / 2, ua, ub);
+            }
+        }
+        ul.Sort();
+        double[] us = [.. ul];
+        var crease = new bool[us.Length];
+        for (var i = 1; i < us.Length - 1; i++)
+            foreach (var kq in kl)
+                crease[i] |= Math.Abs(us[i] - kq) <= (ub - ua) * 1.1e-3; // (a crease on or by an even line flags it all the same)
+        var vl = new List<double> { va, vb };
+        for (var j = 1; j < gy; j++)
+            AddStop(vl, ra + (rb - ra) * j / gy, va, vb);
+        if (vKnots is not null)
+            foreach (var vk in vKnots)
+                AddStop(vl, vk, va, vb);
+        vl.Sort();
+        double[] vs = [.. vl];
+        int nx = us.Length - 1, ny = vs.Length - 1;
+        double U(int i) => us[i];
+        double V(int j) => vs[j];
+        var inside = new bool[nx + 1, ny + 1]; // (a grid point in the opening's clearance)
+        var anyFree = false;
         for (var i = 0; i <= nx; i++)
             for (var j = 0; j <= ny; j++)
-                pts[i, j] = fine(W(U(i), V(j), 0));
-        var anyFree = false;
-        for (var i = 0; i < nx; i++)
-            for (var j = 0; j < ny; j++)
-            {
-                free[i, j] = !(pts[i, j] || pts[i + 1, j] || pts[i, j + 1] || pts[i + 1, j + 1] || fine(W((U(i) + U(i + 1)) / 2, (V(j) + V(j + 1)) / 2, 0)));
-                anyFree |= free[i, j];
-            }
-        var hgt = Math.Max(level * depth, 0.006);
-        var tone = 0.95 + 0.07 * rng.NextDouble();
+                anyFree |= !(inside[i, j] = fine(W(U(i), V(j), 0)));
         if (!anyFree)
             return;
+        var hgt = Math.Max(level * depth, 0.006);
         var pc = paint?.Invoke((ua + ub) / 2, (va + vb) / 2, b * 64 + a) ?? col;
-        var fx = Fx(damage, dseed, W((ua + ub) / 2, (va + vb) / 2, 0));
+        var fx = Fx(damage, dseed, W((a + 0.5) / nu, (b + 0.5) / nv, 0)); // (the cell's middle as LayGrid's Joins reads it)
         if (fx.Gone)
             return;
         var top = DesignMesh.Tone(pc, tone * fx.Tone);
@@ -476,56 +522,86 @@ public static partial class DesignScene
         m.PlateStart();
         (double, double, double) T(double u, double v) => W(u, v, hgt);
         (double, double, double) S(double u, double v) => W(u, v, -CladSink);
-        // Where the opening's clearance is met on the line at v, walking from u (a free corner) a sub-cell at a time by step, up to three
-        // (so a row's two lines find the same outline its neighbours' do); u itself when it isn't met that near.
-        double Edge(double v, double u, double step)
+        // A point's shade: the seam's on a side of the cell that isn't joined.
+        (byte, byte, byte) C((double U, double V) q) =>
+            q.U <= ua + 1e-12 && !join.U0 || q.U >= ub - 1e-12 && !join.U1 || q.V <= va + 1e-12 && !join.V0 || q.V >= vb - 1e-12 && !join.V1 ? edge : top;
+        void Skirt((double U, double V) p, (double U, double V) q) => m.Quad(S(q.U, q.V), S(p.U, p.V), T(p.U, p.V), T(q.U, q.V), side, false);
+        // Where the line from a free grid point f to one in the clearance g meets the clearance (halved 12 times, from f's side, so the
+        // two squares sharing the line find the same point).
+        (double U, double V) Meet((double U, double V) f, (double U, double V) g)
         {
-            for (var k = 1; k <= 3; k++)
+            double lo = 0, hi = 1;
+            for (var it = 0; it < 12; it++)
             {
-                var q = Math.Clamp(u + k * step, ua, ub);
-                if (!fine(W(q, v, 0)))
-                    continue;
-                double o = q - step, i = q;
-                for (var it = 0; it < 12; it++)
-                {
-                    var mid = (o + i) / 2;
-                    if (fine(W(mid, v, 0))) i = mid; else o = mid;
-                }
-                return o;
+                var mid = (lo + hi) / 2;
+                if (fine(W(f.U + (g.U - f.U) * mid, f.V + (g.V - f.V) * mid, 0))) hi = mid; else lo = mid;
             }
-            return u;
+            return (f.U + (g.U - f.U) * lo, f.V + (g.V - f.V) * lo);
         }
+        // Whether a stretch of the cell's own edge carries a skirt (a seam), not one joined to the next trimmed cell's plate.
+        bool Open((double U, double V) p, (double U, double V) q) =>
+            p.U <= ua + 1e-12 && q.U <= ua + 1e-12 ? !join.U0 : p.U >= ub - 1e-12 && q.U >= ub - 1e-12 ? !join.U1
+            : p.V <= va + 1e-12 && q.V <= va + 1e-12 ? !join.V0 : p.V >= vb - 1e-12 && q.V >= vb - 1e-12 ? !join.V1 : true;
+        var poly = new List<(double U, double V)>(8);
+        var cut = new List<bool>(8); // (the point is where the clearance is met)
         for (var j = 0; j < ny; j++)
+        {
+            double v0 = V(j), v1 = V(j + 1);
             for (var i = 0; i < nx; i++)
             {
-                if (!free[i, j] || i > 0 && free[i - 1, j])
-                    continue;
-                var i1 = i;
-                while (i1 + 1 < nx && free[i1 + 1, j])
-                    i1++;
-                double v0 = V(j), v1 = V(j + 1);
-                // The run's ends on the row's two lines: the cell's edge, or where the opening's clearance is met.
-                bool openL = i > 0, openR = i1 < nx - 1;
-                var st = (ub - ua) / nx;
-                double l0 = openL ? Edge(v0, U(i), -st) : U(i), l1 = openL ? Edge(v1, U(i), -st) : U(i);
-                double r0 = openR ? Edge(v0, U(i1 + 1), st) : U(i1 + 1), r1 = openR ? Edge(v1, U(i1 + 1), st) : U(i1 + 1);
-                bool topEdge = j == 0, botEdge = j == ny - 1;
-                // (only the cell's own seams shaded: shading every row's end along an opening read as a stipple)
-                (byte, byte, byte) Cl(bool rowEdge) => rowEdge || i == 0 ? edge : top;
-                (byte, byte, byte) Cr(bool rowEdge) => rowEdge || i1 == nx - 1 ? edge : top;
-                m.Quad(T(l0, v0), T(r0, v0), T(r1, v1), T(l1, v1), Cl(topEdge), Cr(topEdge), Cr(botEdge), Cl(botEdge), false);
-                // Skirts: the run's two ends, and its top and bottom where the row beyond is bare (or the cell ends).
-                m.Quad(S(l0, v0), S(l1, v1), T(l1, v1), T(l0, v0), side, false);
-                m.Quad(S(r0, v0), S(r1, v1), T(r1, v1), T(r0, v0), side, false);
-                for (var k = i; k <= i1; k++)
+                bool c0 = inside[i, j], c1 = inside[i + 1, j], c2 = inside[i + 1, j + 1], c3 = inside[i, j + 1];
+                if (!c0 && !c1 && !c2 && !c3)
                 {
-                    double ka = k == i ? l0 : U(k), kb = k == i1 ? r0 : U(k + 1), kc = k == i ? l1 : U(k), kd = k == i1 ? r1 : U(k + 1);
-                    if (j == 0 || !free[k, j - 1])
-                        m.Quad(S(ka, v0), S(kb, v0), T(kb, v0), T(ka, v0), side, false);
-                    if (j == ny - 1 || !free[k, j + 1])
-                        m.Quad(S(kc, v1), S(kd, v1), T(kd, v1), T(kc, v1), side, false);
+                    // A run of whole squares along the row: one quad, a skirt at its ends where they are the cell's unjoined sides.
+                    var i1 = i;
+                    while (i1 + 1 < nx && !crease[i1 + 1] && !inside[i1 + 2, j] && !inside[i1 + 2, j + 1])
+                        i1++;
+                    double u0 = U(i), u1 = U(i1 + 1);
+                    (double, double) q0 = (u0, v0), q1 = (u1, v0), q2 = (u1, v1), q3 = (u0, v1);
+                    m.Quad(T(u0, v0), T(u1, v0), T(u1, v1), T(u0, v1), C(q0), C(q1), C(q2), C(q3), false);
+                    if (j == 0 && Open(q0, q1)) Skirt(q0, q1);
+                    if (i1 == nx - 1 && Open(q1, q2)) Skirt(q1, q2);
+                    if (j == ny - 1 && Open(q2, q3)) Skirt(q2, q3);
+                    if (i == 0 && Open(q3, q0)) Skirt(q3, q0);
+                    i = i1;
+                    continue;
+                }
+                if (c0 && c1 && c2 && c3)
+                    continue;
+                // A square the clearance's edge crosses: its free part, round its corners in order with the meeting points between.
+                (double U, double V)[] k = [(U(i), v0), (U(i + 1), v0), (U(i + 1), v1), (U(i), v1)];
+                bool[] ins = [c0, c1, c2, c3];
+                poly.Clear();
+                cut.Clear();
+                for (var e = 0; e < 4; e++)
+                {
+                    var e1 = (e + 1) & 3;
+                    if (!ins[e])
+                    {
+                        poly.Add(k[e]);
+                        cut.Add(false);
+                    }
+                    if (ins[e] != ins[e1])
+                    {
+                        poly.Add(ins[e] ? Meet(k[e1], k[e]) : Meet(k[e], k[e1]));
+                        cut.Add(true);
+                    }
+                }
+                if (poly.Count < 3)
+                    continue;
+                for (var t = 1; t < poly.Count - 1; t++)
+                    m.Tri(T(poly[0].U, poly[0].V), T(poly[t].U, poly[t].V), T(poly[t + 1].U, poly[t + 1].V), top, false);
+                for (var t = 0; t < poly.Count; t++)
+                {
+                    var t1 = (t + 1) % poly.Count;
+                    // The trimmed edge (two meeting points: the edge runs through the square), and the cell's own unjoined sides.
+                    if (cut[t] && cut[t1] || Open(poly[t], poly[t1]) && OnSide(poly[t], poly[t1]))
+                        Skirt(poly[t], poly[t1]);
                 }
             }
+        }
+        bool OnSide((double U, double V) p, (double U, double V) q) =>
+            p.U <= ua + 1e-12 && q.U <= ua + 1e-12 || p.U >= ub - 1e-12 && q.U >= ub - 1e-12 || p.V <= va + 1e-12 && q.V <= va + 1e-12 || p.V >= vb - 1e-12 && q.V >= vb - 1e-12;
     }
 
     /// <summary>The cladding styles as the plate layer reads them (<see cref="HullBody.CladKinds"/>; Hex is laid by <see cref="LayHex"/>).

@@ -123,6 +123,8 @@ public sealed unsafe partial class FoliageRenderer
             return TreeReach[i] * 0.6f;
         if (t == FoliageType.Bamboo)
             return TreeReach[i] * 0.8f; // (a grove stands as tall as the trees round it)
+        if (t == FoliageType.Banana)
+            return TreeReach[i] * 0.4f; // (plantation rows read from across a valley)
         if (t is FoliageType.Log or FoliageType.MossyStones)
             return TreeReach[i] * 0.22f; // (ground dressing: 60-130 m, Neon's Tangle review)
         return Foliage.FadeDistance(t, q);
@@ -320,7 +322,7 @@ public sealed unsafe partial class FoliageRenderer
     public int PlanetShadowVersion => _flUploads * 31 + _cellList.Count * 7 + (int)_flQuality;
 
     /// <summary>What casts into the world shadow map: trees, their stems, boulders and the standing rocks (not grass, brush or the far lumps).</summary>
-    private static bool CastsWorldShadow(FoliageType t) => Foliage.IsTree(t) || Foliage.IsMonolith(t) || t is FoliageType.Stem or FoliageType.Boulder or FoliageType.Bamboo or FoliageType.TermiteMound;
+    private static bool CastsWorldShadow(FoliageType t) => Foliage.IsTree(t) || Foliage.IsMonolith(t) || t is FoliageType.Stem or FoliageType.Boulder or FoliageType.Bamboo or FoliageType.TermiteMound or FoliageType.Banana;
 
     /// <summary>
     /// The planet's casting plants in <paramref name="column"/> into the bound depth target with <paramref name="viewProj"/>, the meshes and

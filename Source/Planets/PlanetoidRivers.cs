@@ -358,8 +358,6 @@ public sealed partial class Planetoid
             var wet = WaterBefore(list, k, (x, y, z), bh);
             if (wet >= 0 && wet != source)
             {
-                if (Environment.GetEnvironmentVariable("RIVER_DEBUG") == "1")
-                    Console.WriteLine($"trace: into water {list[wet].F.Num("lat", 0)}, {list[wet].F.Num("lon", 0)} after {run:0} m at h {bh:0.0}");
                 // Into the water a little way, so the mouth meets it.
                 for (var j = 0; j < 3; j++)
                 {
@@ -664,8 +662,7 @@ public sealed partial class Planetoid
     {
         var r = p.River!;
         return $"river from {LatOf(r, 0)}: {r.Length / 1000:0.0} km, {r.W[0]:0} m to {r.W[^1]:0} m, "
-               + $"{r.Falls} falls and {r.Rapids} rapids segments, cut {r.Dug / Math.Max(r.W.Length, 1):0.0} m on average; ends at {LatOf(r, r.W.Length - 1)}"
-               + (Environment.GetEnvironmentVariable("RIVER_DEBUG") == "1" ? string.Concat(Enumerable.Range(0, r.W.Length).Where(i => i % 25 == 0).Select(i => $"\n   {LatOf(r, i)} w {r.W[i]:0.0} h {HeightAt(r.P[i * 3], r.P[i * 3 + 1], r.P[i * 3 + 2]):0.0}{(r.Lake[i] ? " lake" : "")}")) : "");
+               + $"{r.Falls} falls and {r.Rapids} rapids segments, cut {r.Dug / Math.Max(r.W.Length, 1):0.0} m on average; ends at {LatOf(r, r.W.Length - 1)}";
     });
 
     private static string LatOf(RiverData r, int i) =>

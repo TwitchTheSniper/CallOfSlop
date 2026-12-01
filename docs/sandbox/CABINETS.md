@@ -25,8 +25,8 @@ The section also shows what the cabinets add: kWh, fuel, water, oxygen, air turn
 
 - The front stands at the inner skin at head height (1.9 m), or a base's depth proud of an upright wall. Tiers: base 0.12-0.72 m (over a
   0.12 m plinth), mid 0.72-1.22 m, top 1.22-1.62 m when the ceiling allows. Each takes the deepest standard depth (0.30, 0.45, 0.60,
-  0.75 m) that leaves 50 mm to the skin; under 0.30 m it is trim (a sloped close-out). A sloped close-out with a grab rail and a warm
-  strip closes the column to the ceiling.
+  0.75 m) that leaves 50 mm to the skin; under 0.30 m it is trim (a sloped close-out).
+  Nothing closes the column over its last tier (Karl, 2026-12-01: the sloped close-out to the ceiling went).
 - Behind the base, on the plinth, is the **chase**; behind the mid tier, where it is shallow enough, the **ledge**. Each is a road of
   the service network when it is a shell's gauge (0.22 m) or more.
 - The plinth spine carries air, water and fuel only; power and data come in by a rear plug panel per column (the yellow hatch with its

@@ -1404,7 +1404,7 @@ public sealed partial class PlanetEdits : IDigGround
         var local = new Vector3(MathF.Sqrt(MathF.Max(0, 1 - cs * cs)), cs, 0);
         double px = x * (_r + h), py = y * (_r + h), pz = z * (_r + h);
         // (Sean, 2026-11-23: dug ground keeps the biomes' colours, as the planetoid's drawing does: PlanetRenderer.MakePage)
-        var here = _p.Biomes is { } bio ? bio.SurfaceAt(surf, x, y, z, _r, (float)h, slope) : surf;
+        var here = _p.Biomes is { } bio ? bio.SurfaceAt(surf, x, y, z, _r, (float)h, slope, _p) : surf;
         dirt = here.Dirt;
         rockCol = here.Rock;
         _p.GroundMarks(x, y, z, h, out var wet, out var scree); // (as the drawing does: PlanetRenderer.MakePage)

@@ -63,6 +63,16 @@ public sealed class BiomePlant
     /// </summary>
     public float Shore;
 
+    /// <summary>
+    /// A field's crop planted in rows (fields, PlanetFields.cs): metres between rows, run along the field's bearing (0: not in
+    /// rows). One plant stands at each slot <see cref="RowSpacing"/> metres apart along a row, turned along it, and
+    /// <see cref="Density"/> is then the share of slots planted (0 to 1). Grows only in a field biome.
+    /// </summary>
+    public float Rows;
+
+    /// <summary>Metres between a row's plants (0: as <see cref="Rows"/>).</summary>
+    public float RowSpacing;
+
     public int Seed;
 }
 
@@ -78,6 +88,12 @@ public sealed class PlanetBiome
     /// <summary>Ground colours over the world's own (null: the world's).</summary>
     public Vector3? Grass, Dirt, Rock;
 
+    /// <summary>
+    /// A field biome's number (1 to <see cref="Planetoid.MaxCrop"/>; 0: a climate biome): it holds no ground by climate, only
+    /// inside the <c>field</c> features whose <c>crop</c> names it, where it takes their share (PlanetFields.cs).
+    /// </summary>
+    public int Field;
+
     public readonly List<BiomePlant> Plants = new();
 }
 
@@ -91,7 +107,7 @@ public sealed class PlanetBiome
 /// </summary>
 public sealed class PlanetBiomes
 {
-    public const int MaxBiomes = 12;
+    public const int MaxBiomes = 16;
     public const int MaxPlants = 16; // per biome
 
     public int Seed = 1;
@@ -166,7 +182,31 @@ public sealed class PlanetBiomes
     /// Each biome's share at a place (<paramref name="w"/>, one per biome; they add to 1, or to 0 where no biome holds and
     /// the world's own ground shows). <paramref name="slope"/> is in degrees.
     /// </summary>
-    public float Weights(double x, double y, double z, double radius, float h, float slope, Span<float> w)
+    public float Weights(double x, double y, double z, double radius, float h, float slope, Span<float> w) =>
+        Weights(x, y, z, radius, h, slope, w, null, out _);
+
+    /// <summary>
+    /// The same, with a world's fields (<paramref name="fields"/>: its field biomes take their share where a field holds,
+    /// the rest giving way; <paramref name="hit"/> says where in the field the place is, its share 0 outside any).
+    /// </summary>
+    public float Weights(double x, double y, double z, double radius, float h, float slope, Span<float> w, Planetoid? fields, out Planetoid.FieldHit hit)
+    {
+        hit = default;
+        var sum = Climate(x, y, z, radius, h, slope, w);
+        if (fields is not { HasFields: true } || !fields.FieldAt(x, y, z, out hit) || hit.Crop <= 0 || FieldBiome(hit.Crop) is not (>= 0 and var fb))
+        {
+            hit.Share = 0;
+            return sum;
+        }
+        var t = hit.Share;
+        for (var b = 0; b < List.Count; b++)
+            w[b] *= 1 - t;
+        w[fb] += t;
+        return sum * (1 - t) + t;
+    }
+
+    /// <summary>The climate biomes' shares (a field biome's is 0).</summary>
+    private float Climate(double x, double y, double z, double radius, float h, float slope, Span<float> w)
     {
         var t = Temperature(x, y, z, radius, h);
         var wet = Wetness(x, y, z, radius, h);
@@ -174,6 +214,11 @@ public sealed class PlanetBiomes
         for (var b = 0; b < List.Count; b++)
         {
             var bi = List[b];
+            if (bi.Field > 0)
+            {
+                w[b] = 0;
+                continue;
+            }
             var m = Range(t, bi.TempMin, bi.TempMax, TempSoft) * Range(wet, bi.WetMin, bi.WetMax, WetSoft)
                     * Range(h, bi.HeightMin, bi.HeightMax, HeightSoft) * Range(slope, -1, bi.SlopeMax, 4);
             m *= m;
@@ -192,6 +237,15 @@ public sealed class PlanetBiomes
         return 0;
     }
 
+    /// <summary>The biome a field's crop names (-1: none).</summary>
+    public int FieldBiome(int crop)
+    {
+        for (var b = 0; b < List.Count; b++)
+            if (List[b].Field == crop)
+                return b;
+        return -1;
+    }
+
     /// <summary>A ground colour scratch surface per thread (the pages are made on worker threads).</summary>
     [ThreadStatic] private static TerrainSurface? _scratch;
     [ThreadStatic] private static float[]? _w;
@@ -200,10 +254,10 @@ public sealed class PlanetBiomes
     /// The world's surface with each colour blended by the biomes at this place (a per-thread scratch copy: read it at once,
     /// don't keep it). <paramref name="local"/> is the ground normal in the frame where +Y is "up".
     /// </summary>
-    public TerrainSurface SurfaceAt(TerrainSurface world, double x, double y, double z, double radius, float h, float slope)
+    public TerrainSurface SurfaceAt(TerrainSurface world, double x, double y, double z, double radius, float h, float slope, Planetoid? fields = null)
     {
         var w = _w ??= new float[MaxBiomes];
-        var total = Weights(x, y, z, radius, h, slope, w);
+        var total = Weights(x, y, z, radius, h, slope, w, fields, out _);
         if (total <= 0)
             return world;
         var s = _scratch ??= new TerrainSurface();
@@ -301,6 +355,14 @@ public sealed class PlanetBiomes
         }
         if (p.List.Count is 0 or > MaxBiomes)
             throw new MapFileException($"{where}.list holds 1 to {MaxBiomes} biomes");
+        for (var i = 0; i < p.List.Count; i++)
+        {
+            var bi = p.List[i];
+            if (bi.Field > 0 && p.FieldBiome(bi.Field) != i)
+                throw new MapFileException($"{where}.list[{i}]: field {bi.Field} is another biome's already");
+            if (bi.Field == 0 && bi.Plants.Any(pl => pl.Rows > 0))
+                throw new MapFileException($"{where}.list[{i}]: only a field biome (\"field\": N) plants in rows");
+        }
         return p;
     }
 
@@ -326,6 +388,7 @@ public sealed class PlanetBiomes
                 case "grass": b.Grass = MapFile.ToColour(v, ".grass", where); break;
                 case "dirt": b.Dirt = MapFile.ToColour(v, ".dirt", where); break;
                 case "rock": b.Rock = MapFile.ToColour(v, ".rock", where); break;
+                case "field": b.Field = (int)Num(v, where, "field", 1, Planetoid.MaxCrop); break;
                 case "plants":
                     if (v.ValueKind != JsonValueKind.Array)
                         throw new MapFileException($"{where}.plants should be a list");
@@ -334,7 +397,7 @@ public sealed class PlanetBiomes
                         b.Plants.Add(ParsePlant(pe, $"{where}.plants[{k}]", index * 31 + k++));
                     break;
                 default:
-                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: name, temp, wet, height, slope, grass, dirt, rock, plants)");
+                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: name, temp, wet, height, slope, grass, dirt, rock, field, plants)");
             }
         }
         if (b.Plants.Count > MaxPlants)
@@ -375,8 +438,10 @@ public sealed class PlanetBiomes
                 case "clifffoot": p.CliffFoot = (float)Num(v, where, "cliffFoot", 0, 30); break;
                 case "shallows": p.Shallows = (float)Num(v, where, "shallows", 0, 20); break;
                 case "shore": p.Shore = (float)Num(v, where, "shore", 0, 200); break;
+                case "rows": p.Rows = (float)Num(v, where, "rows", 0, 100); break;
+                case "rowspacing": p.RowSpacing = (float)Num(v, where, "rowSpacing", 0, 100); break;
                 default:
-                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: type, density, size, color, bark, jitter, patch, patchScale, slope, height, stand, skew, cliffFoot, shallows, shore)");
+                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: type, density, size, color, bark, jitter, patch, patchScale, slope, height, stand, skew, cliffFoot, shallows, shore, rows, rowSpacing)");
             }
         }
         if (!typed)
@@ -389,7 +454,17 @@ public sealed class PlanetBiomes
         if (p.SizeMin <= 0 || p.SizeMax < p.SizeMin || p.SizeMax > biggest)
             throw new MapFileException($"{where}.size is a range above 0, up to {biggest} for a {p.Type}");
         var max = PlanetFlora.MaxDensity(PlanetFlora.LayerOf(p.Type));
-        if (p.Density > max)
+        if (p.Rows > 0)
+        {
+            if (p.RowSpacing <= 0)
+                p.RowSpacing = p.Rows;
+            var least = PlanetFlora.RowLeast(PlanetFlora.LayerOf(p.Type));
+            if (PlanetFlora.LayerOf(p.Type) == PlanetFlora.MonolithLayer || p.Rows < least || p.RowSpacing < least)
+                throw new MapFileException($"{where}: a {p.Type}'s rows and rowSpacing are at least {least:0.##} m (one plant a sample point), and rocks aren't planted");
+            if (p.Density > 1)
+                throw new MapFileException($"{where}.density: in rows it is the share of places planted, 0 to 1");
+        }
+        else if (p.Density > max)
             throw new MapFileException($"{where}.density: a {p.Type} grows at most {max:0.###} a square metre");
         return p;
     }
@@ -422,6 +497,8 @@ public sealed class PlanetBiomes
         foreach (var b in List)
         {
             mix(b.TempMin); mix(b.TempMax); mix(b.WetMin); mix(b.WetMax); mix(b.HeightMin); mix(b.HeightMax); mix(b.SlopeMax);
+            if (b.Field > 0)
+                mix(b.Field);
             foreach (var p in b.Plants)
             {
                 mix((float)p.Type); mix(p.Density); mix(p.SizeMin); mix(p.SizeMax); mix(p.Slope); mix(p.Patch); mix(p.PatchScale);
@@ -429,6 +506,10 @@ public sealed class PlanetBiomes
                 if (p.CliffFoot > 0 || p.Shallows > 0 || p.Shore > 0)
                 {
                     mix(p.CliffFoot); mix(p.Shallows); mix(p.Shore); // (only when used: other worlds keep their fingerprints)
+                }
+                if (p.Rows > 0)
+                {
+                    mix(p.Rows); mix(p.RowSpacing);
                 }
             }
         }

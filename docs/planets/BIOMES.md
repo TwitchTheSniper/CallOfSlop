@@ -58,7 +58,15 @@ ground colour blends and the plants mix. Where none holds the world's own surfac
   the land (Sean, 2026-11-22), from open glades and clearings to thickets about twice as thick, so cover isn't even. Caledon
   uses 0.9 and 80 m. A plant's own `patch` clumps it on top of that.
 - `clearFlats` (on by default) keeps the world's `flatten` places bare: the landing ground and the kept sites.
-- At most 12 biomes, 16 plants each; a plant's density is capped by its layer (below). Bad values are refused with the reason.
+- **Field biomes** (fields and clearings, 2026-12-01): a biome with `"field": N` (1 to 32) has no climate; it holds the
+  ground only inside the `field` features whose `crop` is N (PLANETS.md "field"), taking their share there while the
+  climate biomes give way, so its `grass` and `dirt` are the field's soil and its plants its crop and weeds. A plant in a
+  field biome may be planted in rows: `rows` (metres between rows, along the field's bearing) and `rowSpacing` (metres
+  between plants in a row; default the same). One plant stands at each slot, and `density` is then the share of slots
+  planted (0 to 1). Rows are at least 1.6 sample points apart in their layer (1.44 m ground cover, 2.88 m brush, 7.2 m
+  trees): each slot belongs to one sample point's cell, which plants it (`PlanetFlora.RowSlot`). Tea hedges and maize
+  turn along their row; other kinds keep a random turn. Only a field biome plants in rows.
+- At most 16 biomes, 16 plants each; a plant's density is capped by its layer (below). Bad values are refused with the reason.
 
 ## The plants
 
@@ -130,6 +138,14 @@ dead tree, 6-14 m: bare grey stem broken off at the top and bare limbs in the pl
 lighter than the leaves), **termitemound** (a knobbly earth spire 1.5-4 m tall with turrets), **flowers** (ground cover:
 a carpet of leaves and star heads; give it a warm colour, as a flowering crown, so the leaves turn green and the heads
 keep it). Tangle also has talus boulders (`cliffFoot`) and mossy tor and pillar erratics on gentle ground.
+
+**Crops** (fields, 2026-12-01; looks only, no farming): **rice** (ground cover: a knee-high clump of upright blades and
+nodding heads), **teabush** (brush: a 2.6 m length of clipped hedge, 1 m wide and high, laid along its row), **maize**
+(brush: a 2.4 m length of a maize row, four 2.2 m stalks with strap leaves and tassels, laid along its row) and
+**banana** (trees layer, not solid: its scale is its height, a soft stem to 0.55 under a crown of big creased paddle
+leaves). Tangle's six field biomes are rice paddies, a banana plantation, a tea garden under acacia shade trees, a maize
+field, a glade (grass, flowers, ferns and saplings) and an oil palm grove; each keeps a few saplings, and the fields'
+overgrown patches give ground back to the jungle round them.
 
 ## Monoliths
 

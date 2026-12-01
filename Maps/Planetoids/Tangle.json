@@ -997,6 +997,373 @@
               "cliffFoot": 8
             }
           ]
+        },
+        {
+          "name": "rice paddies",
+          "field": 1,
+          "grass": "#5e7c2c",
+          "dirt": "#4c5a28",
+          "plants": [
+            {
+              "type": "rice",
+              "density": 0.9,
+              "size": [
+                1.1,
+                1.45
+              ],
+              "color": "#a8c444",
+              "rows": 1.5,
+              "rowSpacing": 1.5,
+              "jitter": 0.12
+            },
+            {
+              "type": "rice",
+              "density": 0.7,
+              "size": [
+                1,
+                1.3
+              ],
+              "color": "#9cb83e",
+              "jitter": 0.15
+            },
+            {
+              "type": "grass",
+              "density": 0.18,
+              "size": [
+                0.6,
+                1
+              ],
+              "color": "#4e6a24",
+              "patch": 0.4
+            },
+            {
+              "type": "reed",
+              "density": 0.03,
+              "size": [
+                1.2,
+                1.8
+              ],
+              "color": "#5a6a2a",
+              "patch": 0.6,
+              "patchScale": 18
+            },
+            {
+              "type": "palm",
+              "density": 0.0002,
+              "size": [
+                8,
+                13
+              ],
+              "color": "#2d5e1e",
+              "bark": "#4e4230"
+            },
+            {
+              "type": "understory",
+              "density": 0.0003,
+              "size": [
+                3,
+                6
+              ],
+              "color": "#2a4c1c",
+              "bark": "#3a2e20"
+            }
+          ]
+        },
+        {
+          "name": "banana plantation",
+          "field": 2,
+          "grass": "#3c5622",
+          "dirt": "#4e3a24",
+          "plants": [
+            {
+              "type": "banana",
+              "density": 0.9,
+              "size": [
+                4.2,
+                6.5
+              ],
+              "color": "#6aa832",
+              "bark": "#7a8a44",
+              "rows": 8,
+              "rowSpacing": 7.5,
+              "jitter": 0.15
+            },
+            {
+              "type": "understory",
+              "density": 0.0008,
+              "size": [
+                3,
+                7
+              ],
+              "color": "#244a1a",
+              "bark": "#3a2e20"
+            },
+            {
+              "type": "giantfern",
+              "density": 0.015,
+              "size": [
+                1.2,
+                1.9
+              ],
+              "color": "#2e5620",
+              "patch": 0.5
+            },
+            {
+              "type": "bush",
+              "density": 0.006,
+              "size": [
+                0.9,
+                1.4
+              ],
+              "color": "#24401a",
+              "patch": 0.5
+            },
+            {
+              "type": "grass",
+              "density": 0.28,
+              "size": [
+                0.6,
+                1
+              ],
+              "color": "#3a5420",
+              "patch": 0.4
+            }
+          ]
+        },
+        {
+          "name": "tea garden",
+          "field": 3,
+          "grass": "#3a5622",
+          "dirt": "#4e3a24",
+          "plants": [
+            {
+              "type": "teabush",
+              "density": 0.95,
+              "size": [
+                0.95,
+                1.1
+              ],
+              "color": "#3e7426",
+              "rows": 3,
+              "rowSpacing": 3,
+              "jitter": 0.08
+            },
+            {
+              "type": "acacia",
+              "density": 0.0007,
+              "size": [
+                14,
+                20
+              ],
+              "color": "#2f561e",
+              "bark": "#715c44"
+            },
+            {
+              "type": "understory",
+              "density": 0.0004,
+              "size": [
+                3,
+                6
+              ],
+              "color": "#244a1a",
+              "bark": "#3a2e20"
+            },
+            {
+              "type": "grass",
+              "density": 0.3,
+              "size": [
+                0.5,
+                0.9
+              ],
+              "color": "#3e5a22",
+              "patch": 0.4
+            }
+          ]
+        },
+        {
+          "name": "maize field",
+          "field": 4,
+          "grass": "#7a7c3a",
+          "dirt": "#6a4b2b",
+          "plants": [
+            {
+              "type": "maize",
+              "density": 0.9,
+              "size": [
+                0.9,
+                1.1
+              ],
+              "color": "#7c8c34",
+              "bark": "#8a9a44",
+              "rows": 3,
+              "rowSpacing": 3,
+              "jitter": 0.15
+            },
+            {
+              "type": "bush",
+              "density": 0.003,
+              "size": [
+                0.9,
+                1.5
+              ],
+              "color": "#2e4a1c",
+              "patch": 0.5
+            },
+            {
+              "type": "grass",
+              "density": 0.45,
+              "size": [
+                0.6,
+                1.1
+              ],
+              "color": "#98943e",
+              "jitter": 0.2
+            },
+            {
+              "type": "flowers",
+              "density": 0.04,
+              "size": [
+                0.6,
+                1
+              ],
+              "color": "#d89a30",
+              "patch": 0.7,
+              "patchScale": 25
+            },
+            {
+              "type": "acacia",
+              "density": 0.0003,
+              "size": [
+                10,
+                18
+              ],
+              "color": "#2f561e",
+              "bark": "#715c44"
+            }
+          ]
+        },
+        {
+          "name": "glade",
+          "field": 5,
+          "grass": "#4c6626",
+          "dirt": "#4a3a24",
+          "plants": [
+            {
+              "type": "log",
+              "density": 0.0008,
+              "size": [
+                5,
+                10
+              ],
+              "color": "#3c3b26",
+              "slope": 22
+            },
+            {
+              "type": "mossystones",
+              "density": 0.0008,
+              "size": [
+                0.8,
+                1.6
+              ],
+              "color": "#4a5a34",
+              "patch": 0.5
+            },
+            {
+              "type": "understory",
+              "density": 0.0012,
+              "size": [
+                3,
+                7
+              ],
+              "color": "#2a4c1c",
+              "bark": "#3a2e20",
+              "patch": 0.6,
+              "patchScale": 40
+            },
+            {
+              "type": "giantfern",
+              "density": 0.03,
+              "size": [
+                1.2,
+                1.9
+              ],
+              "color": "#2e5620",
+              "patch": 0.6,
+              "patchScale": 20
+            },
+            {
+              "type": "flowers",
+              "density": 0.12,
+              "size": [
+                0.6,
+                1.1
+              ],
+              "color": "#e0b030",
+              "patch": 0.7,
+              "patchScale": 18
+            },
+            {
+              "type": "grass",
+              "density": 0.7,
+              "size": [
+                0.6,
+                1.2
+              ],
+              "color": "#5e7a2a",
+              "jitter": 0.2
+            }
+          ]
+        },
+        {
+          "name": "palm grove",
+          "field": 6,
+          "grass": "#3e5824",
+          "dirt": "#4e3a24",
+          "plants": [
+            {
+              "type": "palm",
+              "density": 0.9,
+              "size": [
+                10,
+                14
+              ],
+              "color": "#35662a",
+              "bark": "#5a4a34",
+              "rows": 9,
+              "rowSpacing": 9,
+              "jitter": 0.12
+            },
+            {
+              "type": "bracken",
+              "density": 0.06,
+              "size": [
+                0.9,
+                1.5
+              ],
+              "color": "#2a4d20",
+              "patch": 0.5
+            },
+            {
+              "type": "understory",
+              "density": 0.0006,
+              "size": [
+                3,
+                6
+              ],
+              "color": "#244a1a",
+              "bark": "#3a2e20"
+            },
+            {
+              "type": "grass",
+              "density": 0.3,
+              "size": [
+                0.6,
+                1
+              ],
+              "color": "#3e5a22",
+              "patch": 0.4
+            }
+          ]
         }
       ]
     },
@@ -1488,6 +1855,367 @@
         "scale": 12,
         "octaves": 2,
         "seed": 9
+      },
+      {
+        "type": "field",
+        "lat": 85,
+        "lon": -60,
+        "length": 320,
+        "width": 190,
+        "bearing": 20,
+        "crop": 1,
+        "seed": 81,
+        "step": 2.4,
+        "sharp": 0.6,
+        "overgrown": 0.35
+      },
+      {
+        "type": "field",
+        "lat": 85,
+        "lon": -90,
+        "length": 420,
+        "width": 260,
+        "bearing": 70,
+        "crop": 2,
+        "seed": 82,
+        "flat": 0.6,
+        "cut": 8,
+        "overgrown": 0.3
+      },
+      {
+        "type": "field",
+        "lat": 82,
+        "lon": 120,
+        "length": 460,
+        "width": 280,
+        "bearing": 140,
+        "crop": 4,
+        "seed": 83,
+        "flat": 0.7,
+        "cut": 6,
+        "overgrown": 0.45
+      },
+      {
+        "type": "field",
+        "lat": 88,
+        "lon": 120,
+        "length": 170,
+        "width": 110,
+        "bearing": 30,
+        "crop": 5,
+        "seed": 84,
+        "flat": 0.3,
+        "cut": 3,
+        "square": 2,
+        "wander": 0.3,
+        "overgrown": 0.2
+      },
+      {
+        "type": "field",
+        "lat": 79,
+        "lon": 90,
+        "length": 360,
+        "width": 200,
+        "bearing": 110,
+        "crop": 3,
+        "seed": 85,
+        "flat": 0.4,
+        "cut": 6,
+        "overgrown": 0.25
+      },
+      {
+        "type": "field",
+        "lat": 76,
+        "lon": -90,
+        "length": 380,
+        "width": 220,
+        "bearing": 160,
+        "crop": 1,
+        "seed": 86,
+        "step": 2.6,
+        "sharp": 0.6,
+        "overgrown": 0.4
+      },
+      {
+        "type": "field",
+        "lat": 79,
+        "lon": -60,
+        "length": 400,
+        "width": 240,
+        "bearing": 10,
+        "crop": 2,
+        "seed": 87,
+        "flat": 0.6,
+        "cut": 8,
+        "overgrown": 0.35
+      },
+      {
+        "type": "field",
+        "lat": 76,
+        "lon": 150,
+        "length": 500,
+        "width": 300,
+        "bearing": 60,
+        "crop": 4,
+        "seed": 88,
+        "flat": 0.7,
+        "cut": 6,
+        "overgrown": 0.5
+      },
+      {
+        "type": "field",
+        "lat": 85,
+        "lon": 150,
+        "length": 150,
+        "width": 100,
+        "bearing": 0,
+        "crop": 5,
+        "seed": 89,
+        "flat": 0.3,
+        "cut": 3,
+        "square": 2,
+        "wander": 0.35,
+        "overgrown": 0.2
+      },
+      {
+        "type": "field",
+        "lat": 10,
+        "lon": -60,
+        "length": 340,
+        "width": 200,
+        "bearing": 45,
+        "crop": 1,
+        "seed": 90,
+        "step": 2.2,
+        "sharp": 0.6,
+        "overgrown": 0.3
+      },
+      {
+        "type": "field",
+        "lat": -20,
+        "lon": -30,
+        "length": 300,
+        "width": 180,
+        "bearing": 120,
+        "crop": 1,
+        "seed": 91,
+        "step": 2.5,
+        "sharp": 0.6,
+        "overgrown": 0.45
+      },
+      {
+        "type": "field",
+        "lat": -50,
+        "lon": 150,
+        "length": 360,
+        "width": 220,
+        "bearing": 80,
+        "crop": 1,
+        "seed": 92,
+        "step": 2.4,
+        "sharp": 0.6,
+        "overgrown": 0.35
+      },
+      {
+        "type": "field",
+        "lat": 25,
+        "lon": -150,
+        "length": 300,
+        "width": 200,
+        "bearing": 15,
+        "crop": 1,
+        "seed": 93,
+        "step": 2.6,
+        "sharp": 0.6,
+        "overgrown": 0.4
+      },
+      {
+        "type": "field",
+        "lat": -5,
+        "lon": -60,
+        "length": 420,
+        "width": 260,
+        "bearing": 100,
+        "crop": 2,
+        "seed": 94,
+        "flat": 0.6,
+        "cut": 8,
+        "overgrown": 0.3
+      },
+      {
+        "type": "field",
+        "lat": 10,
+        "lon": 90,
+        "length": 380,
+        "width": 240,
+        "bearing": 30,
+        "crop": 2,
+        "seed": 95,
+        "flat": 0.6,
+        "cut": 8,
+        "overgrown": 0.35
+      },
+      {
+        "type": "field",
+        "lat": -50,
+        "lon": 120,
+        "length": 400,
+        "width": 240,
+        "bearing": 140,
+        "crop": 2,
+        "seed": 96,
+        "flat": 0.6,
+        "cut": 8,
+        "overgrown": 0.4
+      },
+      {
+        "type": "field",
+        "lat": 40,
+        "lon": -90,
+        "length": 380,
+        "width": 220,
+        "bearing": 60,
+        "crop": 3,
+        "seed": 97,
+        "flat": 0.4,
+        "cut": 6,
+        "overgrown": 0.3
+      },
+      {
+        "type": "field",
+        "lat": 55,
+        "lon": -120,
+        "length": 340,
+        "width": 200,
+        "bearing": 150,
+        "crop": 3,
+        "seed": 98,
+        "flat": 0.4,
+        "cut": 6,
+        "overgrown": 0.35
+      },
+      {
+        "type": "field",
+        "lat": 25,
+        "lon": 0,
+        "length": 360,
+        "width": 210,
+        "bearing": 20,
+        "crop": 3,
+        "seed": 99,
+        "flat": 0.4,
+        "cut": 6,
+        "overgrown": 0.3
+      },
+      {
+        "type": "field",
+        "lat": -20,
+        "lon": 60,
+        "length": 480,
+        "width": 300,
+        "bearing": 90,
+        "crop": 4,
+        "seed": 100,
+        "flat": 0.7,
+        "cut": 6,
+        "overgrown": 0.5
+      },
+      {
+        "type": "field",
+        "lat": 10,
+        "lon": 0,
+        "length": 440,
+        "width": 260,
+        "bearing": 160,
+        "crop": 4,
+        "seed": 101,
+        "flat": 0.7,
+        "cut": 6,
+        "overgrown": 0.45
+      },
+      {
+        "type": "field",
+        "lat": 40,
+        "lon": 0,
+        "length": 420,
+        "width": 260,
+        "bearing": 40,
+        "crop": 4,
+        "seed": 102,
+        "flat": 0.7,
+        "cut": 6,
+        "overgrown": 0.5
+      },
+      {
+        "type": "field",
+        "lat": 55,
+        "lon": 90,
+        "length": 520,
+        "width": 340,
+        "bearing": 75,
+        "crop": 6,
+        "seed": 103,
+        "flat": 0.5,
+        "cut": 8,
+        "overgrown": 0.3
+      },
+      {
+        "type": "field",
+        "lat": -35,
+        "lon": 60,
+        "length": 480,
+        "width": 320,
+        "bearing": 10,
+        "crop": 6,
+        "seed": 104,
+        "flat": 0.5,
+        "cut": 8,
+        "overgrown": 0.35
+      },
+      {
+        "type": "field",
+        "lat": 40,
+        "lon": -150,
+        "length": 180,
+        "width": 120,
+        "bearing": 50,
+        "crop": 5,
+        "seed": 105,
+        "flat": 0.3,
+        "cut": 3,
+        "square": 2,
+        "wander": 0.3,
+        "overgrown": 0.2
+      },
+      {
+        "type": "field",
+        "lat": 25,
+        "lon": -90,
+        "length": 160,
+        "width": 110,
+        "bearing": 120,
+        "crop": 5,
+        "seed": 106,
+        "flat": 0.3,
+        "cut": 3,
+        "square": 2,
+        "wander": 0.35,
+        "overgrown": 0.2
+      },
+      {
+        "type": "field",
+        "lat": -5,
+        "lon": 120,
+        "length": 200,
+        "width": 130,
+        "bearing": 80,
+        "crop": 5,
+        "seed": 107,
+        "flat": 0.3,
+        "cut": 3,
+        "square": 2,
+        "wander": 0.3,
+        "overgrown": 0.25
       },
       {
         "type": "sea",

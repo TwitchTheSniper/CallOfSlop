@@ -691,6 +691,28 @@ public static partial class ConstructPress
         return 0;
     }
 
+    /// <summary>
+    /// Can bulk kit <paramref name="material"/> reach press <paramref name="part"/>'s bay 2? It holds some, or a bin chutes into it that holds
+    /// it or holds nothing yet (a works whose bins have not filled: not known, so not refused). Works II's Servo presses, given a die arm,
+    /// were sent Circuit Boards whose copper only the Board press's chute brings, and waited "needs 2 copper in bay 2" for good (2026-12-01).
+    /// Allocates nothing.
+    /// </summary>
+    public static bool KitMaterialReaches(ConstructWorld world, Construct c, int part, byte material)
+    {
+        if (world.StoreOf(c, part) is { } st)
+            for (var i = 0; i < st.MixN; i++)
+                if (st.MixMat![i] == material && st.MixAmount![i] > 0)
+                    return true;
+        for (var k = 0; k < c.RouteCount; k++)
+        {
+            ref var r = ref c.Routes[k];
+            if (r.Type == RouteType.Chute && r.To == part && r.Source < c.PartCount && r.Source != part && c.DefOf(r.Source) is var fd && (fd.IsBin || fd.IsTerminal)
+                && world.StoreOf(c, r.Source) is { } src && (src.Amount == 0 || src.Material == material)) // (the sources the chute feed takes bay 2's bulk from: Feed's IsBin or IsTerminal)
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>The kit bay 2 wants now and how much the next stroke takes: the ready blank's pattern, else the set pattern, else (Auto) the die's first pattern with a kit; null when none wants one.</summary>
     public static PressAmount? KitWanted(PressDie die, Construct c, int part, out int need, out PressPattern? pattern)
     {

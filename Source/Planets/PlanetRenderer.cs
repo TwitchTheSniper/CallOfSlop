@@ -299,7 +299,7 @@ public sealed unsafe partial class PlanetRenderer
             float sunUp = smoothstep(-0.02, 0.08, dot(uSunDir, up));
             col += uSunColor * (pow(max(dot(r, uSunDir), 0.0), 400.0) * 4.0 + pow(max(dot(r, uSunDir), 0.0), 40.0) * 0.08) * sunUp;
             // White water: streaks along the flow on rapids (a fast, steep run), all white down a fall.
-            float rough = smoothstep(0.03, 0.16, steep) * smoothstep(0.1, 0.5, depth + steep);
+            float rough = smoothstep(0.03, 0.16, steep) * smoothstep(0.15, 0.6, depth); // (not a shore triangle up a wall: its depth fades out)
             if (rough > 0.0)
             {
                 vec3 side = cross(up, flow);
@@ -356,7 +356,10 @@ public sealed unsafe partial class PlanetRenderer
             w /= (w.x + w.y + w.z);
             // Water (the fourth channel under -1 at its vertices, rockiness 0..1 on land): along a shore triangle it runs
             // from one to the other, so the edge is drawn where it crosses half way, blended over a little band.
-            float wet = smoothstep(0.45, 0.65, -vColor.a);
+            // On a steep triangle (a lake's or a gorge pool's shore against a wall) the edge keeps to the water's own vertex, so
+            // the water doesn't climb half way up the wall; a fall's triangles are water at every corner and stay whole.
+            float wall = smoothstep(0.3, 0.6, length(n - up * dot(n, up)));
+            float wet = smoothstep(mix(0.45, 0.97, wall), mix(0.65, 1.02, wall), -vColor.a);
             vec3 lit = vec3(0.0);
             vec3 base = vColor.rgb;
             if (uStrataM.w > 0.5)
@@ -650,7 +653,7 @@ public sealed unsafe partial class PlanetRenderer
                 : slope >= surf.DirtSlope ? TerrainMaterial.Dirt
                 : surf.SandBelow is { } sb && h <= sb ? TerrainMaterial.Sand
                 : TerrainMaterial.Grass;
-            var here = pl.Biomes is { } bio ? bio.SurfaceAt(surf, up.X, up.Y, up.Z, pl.Radius, h, slope) : surf; // (the biomes' ground: PlanetBiomes.cs)
+            var here = pl.Biomes is { } bio ? bio.SurfaceAt(surf, up.X, up.Y, up.Z, pl.Radius, h, slope, pl) : surf; // (the biomes' ground: PlanetBiomes.cs)
             pl.GroundMarks(px / len, py / len, pz / len, h, out var wet, out var scree); // (wet ground and scree: PlanetoidMarks.cs)
             var (col, rock) = TerrainData.ColourOf(here, local, h, (byte)rule, (float)(px + py * 0.5), (float)(pz - py * 0.5), wet, scree, float.PositiveInfinity); // (strata: per pixel, StrataRock)
             if (r.Src.Ore is { } ore)
