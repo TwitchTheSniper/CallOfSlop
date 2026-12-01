@@ -25,6 +25,7 @@ public sealed partial class Ui
     }
 
     private static readonly string[] WdGroups = ["Receivers", "Barrels", "Actions", "Feeds", "Muzzle devices", "Optics", "Whole guns"];
+    private static readonly string[] WdGroupHeads = [.. WdGroups.Select(g => g.ToUpperInvariant())];
     private static List<WdPieceRow>? _wdRows;
     private int _wdGroup = -1;
     private bool _wdShowAll;
@@ -172,7 +173,7 @@ public sealed partial class Ui
             {
                 group = p.Group;
                 ImGui.Spacing();
-                ImGuiSafe.TextColored(ThDim, WdGroups[group].ToUpperInvariant());
+                ImGuiSafe.TextColored(ThDim, WdGroupHeads[group]);
             }
             ImGui.PushID(i);
             var p0 = ImGui.GetCursorScreenPos();

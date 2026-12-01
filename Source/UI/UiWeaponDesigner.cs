@@ -63,6 +63,7 @@ public sealed partial class Ui
     private void WdUse(WeaponDesign d)
     {
         _wd = d.Copy();
+        _wdKitKept = null; // (pieces a whole gun set aside belong to the design left)
         WdChanged();
         if (_wdName != null)
             ImGuiSafe.SetInput(_wdName, _wd.Name);
@@ -129,6 +130,7 @@ public sealed partial class Ui
             {
                 var name = _wd.Name;
                 _wd = WeaponDesign.New((WeaponMount)k, name);
+                _wdKitKept = null;
                 changed = true;
             }
             if (ImGui.IsItemHovered())

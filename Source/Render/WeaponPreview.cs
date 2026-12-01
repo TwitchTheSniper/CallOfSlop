@@ -24,6 +24,9 @@ public static unsafe class WeaponPreview
 
     private static readonly List<TileBox> Boxes = new(1024);
     private static readonly List<TileBox> Turned = new(1024);
+    private static readonly List<TileBox> RealBoxes = new(1024), TrialBoxes = new(1024); // (the real design's and the last trial's boxes)
+    private static object? _realKey, _trialKey;
+    private static string? _realWhy, _trialWhy;
     private static object? _builtFor; // (what the boxes were built for: the designer's check result, made again whenever a choice changes)
     private static string? _why; // (why there is no picture: the design doesn't build)
     private static Vector3 _centre;
@@ -49,8 +52,25 @@ public static unsafe class WeaponPreview
     {
         if (!ReferenceEquals(key, _builtFor))
         {
+            // The real design and the last trial keep their boxes, so a piece dragged in and out over the picture swaps them, not builds them.
             _builtFor = key;
-            Build(design, !trial);
+            var (kept, keptKey) = trial ? (TrialBoxes, _trialKey) : (RealBoxes, _realKey);
+            if (ReferenceEquals(key, keptKey))
+            {
+                Boxes.Clear();
+                Boxes.AddRange(kept);
+                _why = trial ? _trialWhy : _realWhy;
+            }
+            else
+            {
+                Build(design, !trial);
+                kept.Clear();
+                kept.AddRange(Boxes);
+                if (trial)
+                    (_trialKey, _trialWhy) = (key, _why);
+                else
+                    (_realKey, _realWhy) = (key, _why);
+            }
             _dirty = true;
         }
         why = _why ?? (_glBroken ? "no picture (see the log)" : null);
@@ -90,7 +110,7 @@ public static unsafe class WeaponPreview
         var view = Matrix4x4.CreateLookAt(Eye * dist, Vector3.Zero, Vector3.UnitY);
         var half = _radius * 0.9f / _zoom;
         var aspect = Width / (float)Height;
-        var proj = Matrix4x4.CreateOrthographicOffCenter(-half * aspect, half * aspect, -half, half, MathF.Max(0.01f, dist - _radius * 1.5f), dist + _radius * 1.5f);
+        var proj = Matrix4x4.CreateOrthographicOffCenter(-half * aspect, half * aspect, -half, half, MathF.Max(0.01f, dist - _radius * 3f), dist + _radius * 3f);
         var c = Vector4.Transform(new Vector4(p, 1), turn * view * proj);
         uv = c.W > 1e-6f ? new Vector2((c.X / c.W + 1) * 0.5f, (1 - c.Y / c.W) * 0.5f) : default;
         return c.W > 1e-6f;
@@ -99,7 +119,9 @@ public static unsafe class WeaponPreview
     /// <summary>Forgets the boxes (the designer closed): built again when it next opens.</summary>
     public static void Forget()
     {
-        _builtFor = null;
+        _builtFor = _realKey = _trialKey = null;
+        RealBoxes.Clear();
+        TrialBoxes.Clear();
         Boxes.Clear();
         Turned.Clear();
         _drawn = false;
@@ -284,7 +306,7 @@ public static unsafe class WeaponPreview
             var half = _radius * 0.9f / _zoom; // (the bounds' half diagonal over-frames most turns: a little tighter, a corner may touch the edge)
             var aspect = Width / (float)Height;
             var dist = _radius * 3 + 1;
-            var proj = Matrix4x4.CreateOrthographicOffCenter(-half * aspect, half * aspect, -half, half, MathF.Max(0.01f, dist - _radius * 1.5f), dist + _radius * 1.5f);
+            var proj = Matrix4x4.CreateOrthographicOffCenter(-half * aspect, half * aspect, -half, half, MathF.Max(0.01f, dist - _radius * 3f), dist + _radius * 3f);
             Native.glBindFramebuffer(GL_FRAMEBUFFER, _fbo);
             gfx.BeginPass(Width, Height, Backdrop);
             SkyRenderer.UseDefaultLight();

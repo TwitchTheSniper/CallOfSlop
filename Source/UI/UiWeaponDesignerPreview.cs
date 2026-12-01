@@ -57,7 +57,7 @@ public sealed partial class Ui
         uint tex;
         string? why;
         if (_wdDragging && over && WdTrial() is { } trial)
-            tex = WeaponPreview.Show(trial, _wdDrag!, out why, trial: true);
+            tex = WeaponPreview.Show(trial, trial, out why, trial: true); // (keyed to the trial design: made once per piece and design)
         else
             tex = WeaponPreview.Show(_wd, key, out why);
         var dl = ImGui.GetWindowDrawList();
