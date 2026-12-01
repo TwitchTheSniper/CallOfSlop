@@ -49,7 +49,12 @@ public static partial class DesignParts
             d.FuelCapacity = (float)DesignCabinets.FillOf("FUL")!.FuelL;
         });
         k.Fn(CabFn + "O2", _ => AirStart("Oxygen Tank"), (e, d) => d.AirHolds = (ushort)Math.Min(ushort.MaxValue, DesignCabinets.FillOf("O2")!.O2));
-        k.Fn(CabFn + "SCR", _ => AirStart("Life Support Unit"));
+        k.Fn(CabFn + "SCR", _ =>
+        {
+            var d = AirStart("Life Support Unit");
+            d.ServiceAs = "Life Support Unit"; // (serviced as a room's unit is: its Tune, the shells' rounds, its filter cassettes by tube through its room's port; on a small ship the unit is often a cabinet's)
+            return d;
+        });
         if (!k.Fns.ContainsKey(StoreFn + StoreShelf))
             k.Fn(StoreFn + StoreShelf, StoreStart, StoreFinish);
     }
