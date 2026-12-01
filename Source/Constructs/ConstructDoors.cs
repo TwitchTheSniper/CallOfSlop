@@ -263,7 +263,8 @@ public static class ConstructDoors
     public static bool Locked(Construct c, int part)
     {
         ref var p = ref c.Parts[part];
-        return ConstructConfig.Get(p, p.D, CfgKey.DoorLocked, 0) >= 0.5f || p.InCount2 > 0 && p.In2 >= 0.5f;
+        return ConstructConfig.Get(p, p.D, CfgKey.DoorLocked, 0) >= 0.5f || p.InCount2 > 0 && p.In2 >= 0.5f
+            || c.ShortCount > 0 && ConstructShorts.Shorted(c, part); // (a Spider's stinger shorted its panel: it holds as the sting left it)
     }
 
     /// <summary>How far open door <paramref name="k"/> is (0 shut, 1 open): on the server by its ticks left, elsewhere by the drawing clock.</summary>
@@ -296,6 +297,8 @@ public static class ConstructDoors
         var door = c.Doors[k].Part;
         if (c.Parts[door].Broken)
             return "the door is wrecked";
+        if (c.ShortCount > 0 && ConstructShorts.Shorted(c, door))
+            return $"its panel is shorted and sparking: it won't answer for {ConstructShorts.SecondsLeft(c, door):0} s";
         if (Locked(c, door))
             return "it's locked";
         if (c.Parts[door].D.Door!.Gear != 0)

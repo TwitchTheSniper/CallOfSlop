@@ -15,7 +15,7 @@ namespace CallOfSlop;
 public static class FoliageMeshes
 {
     public const int FloatsPerVertex = 8;
-    public const int TypeCount = 24;
+    public const int TypeCount = 26;
 
     /// <summary>A range of the shared index buffer.</summary>
     public readonly record struct Range(int FirstIndex, int IndexCount);
@@ -265,6 +265,33 @@ public static class FoliageMeshes
                     Blob(new Vector3(0.46f, 0.02f, 0.22f), new Vector3(0.2f, 0.13f, 0.17f), 0, 109, 0.25f, 0f, 0f);
                 break;
 
+            case FoliageType.Log:
+                // A fallen trunk 1 unit long along X, lying a little sunk (near: 8 sides, the torn root plate standing up at its
+                // foot and two broken branches; far: 5 sides and the plate). Ends lighter (the torn wood). No sway.
+                {
+                    var sides = lod == 0 ? 8 : 5;
+                    Tube(new Vector3(-0.5f, 0.055f, 0), new Vector3(0.5f, 0.045f, 0.015f), 0.085f, 0.06f, sides, 0.8f, 1f, 1.15f);
+                    RootPlate(new Vector3(-0.5f, 0.06f, 0), lod == 0 ? 9 : 6, 0.21f, 0.04f);
+                    if (lod == 0)
+                    {
+                        Tube(new Vector3(0.1f, 0.09f, 0.03f), new Vector3(0.19f, 0.2f, 0.1f), 0.022f, 0.012f, 5, 0.85f, 1f, 1.1f);
+                        Tube(new Vector3(0.28f, 0.07f, -0.035f), new Vector3(0.34f, 0.08f, -0.17f), 0.018f, 0.01f, 5, 0.85f, 1f, 1.1f);
+                    }
+                }
+                break;
+
+            case FoliageType.MossyStones:
+                // Four weathered stones about 1 unit across, sunk into the ground: one big, three smaller round it (far: the two
+                // biggest). Flat faces, darker at the foot. No sway.
+                Stone(new Vector3(0, 0.12f, 0), new Vector3(0.34f, 0.24f, 0.28f), 0.35f, 401);
+                Stone(new Vector3(0.36f, 0.05f, 0.18f), new Vector3(0.2f, 0.12f, 0.17f), -0.5f, 402);
+                if (lod == 0)
+                {
+                    Stone(new Vector3(-0.3f, 0.03f, 0.26f), new Vector3(0.14f, 0.08f, 0.12f), 1.1f, 403);
+                    Stone(new Vector3(-0.1f, 0.02f, -0.36f), new Vector3(0.16f, 0.07f, 0.11f), 0.2f, 404);
+                }
+                break;
+
             case FoliageType.Scree:
                 // A scatter of small flat stones over about a metre (near: 5, far: 2). No sway.
                 var stones = lod == 0 ? 5 : 2;
@@ -325,6 +352,127 @@ public static class FoliageMeshes
             var id = Vert(d, n, 0f, Shade(d));
             Tri(ia, ib, ic);
             Tri(ia, ic, id);
+        }
+    }
+
+    /// <summary>
+    /// A tube from <paramref name="a"/> to <paramref name="b"/> (any direction), tapering from <paramref name="ra"/> to
+    /// <paramref name="rb"/>, flat-faced, with lids. Shade runs from <paramref name="shadeLow"/> on its underside to
+    /// <paramref name="shadeHigh"/> on top; the lids take <paramref name="shadeEnd"/> (cut or torn wood shows lighter).
+    /// </summary>
+    private static void Tube(Vector3 a, Vector3 b, float ra, float rb, int sides, float shadeLow, float shadeHigh, float shadeEnd)
+    {
+        var axis = Vector3.Normalize(b - a);
+        var side = Vector3.Normalize(Vector3.Cross(axis, MathF.Abs(axis.Y) > 0.9f ? Vector3.UnitX : Vector3.UnitY));
+        var up = Vector3.Cross(side, axis);
+        Vector3 Ring(int k) => side * MathF.Cos(k * MathF.Tau / sides) + up * MathF.Sin(k * MathF.Tau / sides);
+        float Shade(Vector3 d) => shadeLow + (shadeHigh - shadeLow) * (0.5f + 0.5f * d.Y);
+        for (var k = 0; k < sides; k++)
+        {
+            Vector3 d0 = Ring(k), d1 = Ring(k + 1);
+            var n = d0 + d1;
+            var p0 = Vert(a + d0 * ra, n, 0f, Shade(d0));
+            var p1 = Vert(a + d1 * ra, n, 0f, Shade(d1));
+            var p2 = Vert(b + d1 * rb, n, 0f, Shade(d1));
+            var p3 = Vert(b + d0 * rb, n, 0f, Shade(d0));
+            Tri(p0, p2, p1);
+            Tri(p0, p3, p2);
+        }
+        for (var end = 0; end < 2; end++)
+        {
+            var c = end == 0 ? a : b;
+            var r = end == 0 ? ra : rb;
+            var n = end == 0 ? -axis : axis;
+            var mid = Vert(c, n, 0f, shadeEnd);
+            for (var k = 0; k < sides; k++)
+            {
+                var e0 = Vert(c + Ring(k) * r, n, 0f, shadeEnd * 0.92f);
+                var e1 = Vert(c + Ring(k + 1) * r, n, 0f, shadeEnd * 0.92f);
+                if (end == 0)
+                    Tri(mid, e1, e0);
+                else
+                    Tri(mid, e0, e1);
+            }
+        }
+    }
+
+    /// <summary>A fallen tree's torn root plate: a ragged upright disc across the trunk's foot (normal along X), a little thick.</summary>
+    private static void RootPlate(Vector3 c, int points, float radius, float thick)
+    {
+        Span<Vector3> rim = stackalloc Vector3[16];
+        for (var k = 0; k < points; k++)
+        {
+            var ang = k * MathF.Tau / points;
+            var r = radius * (0.7f + 0.3f * ((Foliage.Hash((uint)(k * 977 + 31)) >> 8) * (1f / 16777216f)));
+            rim[k] = new Vector3(0, MathF.Max(MathF.Sin(ang) * r + radius * 0.45f, -0.02f), MathF.Cos(ang) * r);
+        }
+        for (var face = 0; face < 2; face++)
+        {
+            var x = face == 0 ? -thick : thick * 0.3f;
+            var n = face == 0 ? -Vector3.UnitX : Vector3.UnitX;
+            var mid = Vert(c + new Vector3(x, radius * 0.45f, 0), n, 0f, face == 0 ? 0.85f : 0.7f);
+            for (var k = 0; k < points; k++)
+            {
+                var e0 = Vert(c + rim[k] + new Vector3(x, 0, 0), n, 0f, 0.75f);
+                var e1 = Vert(c + rim[(k + 1) % points] + new Vector3(x, 0, 0), n, 0f, 0.75f);
+                if (face == 0)
+                    Tri(mid, e1, e0);
+                else
+                    Tri(mid, e0, e1);
+            }
+        }
+        for (var k = 0; k < points; k++)
+        {
+            Vector3 r0 = rim[k], r1 = rim[(k + 1) % points];
+            var n = new Vector3(0, r0.Y + r1.Y - radius * 0.9f, r0.Z + r1.Z);
+            var q0 = Vert(c + r0 + new Vector3(-thick, 0, 0), n, 0f, 0.7f);
+            var q1 = Vert(c + r1 + new Vector3(-thick, 0, 0), n, 0f, 0.7f);
+            var q2 = Vert(c + r1 + new Vector3(thick * 0.3f, 0, 0), n, 0f, 0.7f);
+            var q3 = Vert(c + r0 + new Vector3(thick * 0.3f, 0, 0), n, 0f, 0.7f);
+            Tri(q0, q2, q1);
+            Tri(q0, q3, q2);
+        }
+    }
+
+    /// <summary>A weathered stone: a rock block turned <paramref name="yaw"/> radians, its top corners pulled in (rounded shoulders).</summary>
+    private static void Stone(Vector3 mid, Vector3 half, float yaw, int seed)
+    {
+        Span<Vector3> c = stackalloc Vector3[8];
+        float cy = MathF.Cos(yaw), sy = MathF.Sin(yaw);
+        for (var k = 0; k < 8; k++)
+        {
+            var bx = (k & 1) == 0 ? -1f : 1f;
+            var by = (k & 2) == 0 ? -1f : 1f;
+            var bz = (k & 4) == 0 ? -1f : 1f;
+            float J(int axis) => 1f - 0.22f * ((Foliage.Hash((uint)(seed * 131 + k * 7 + axis)) >> 8) * (1f / 16777216f));
+            var pull = by > 0 ? 0.72f : 1f; // (rounded shoulders: the top is narrower than the foot)
+            var l = new Vector3(bx * half.X * J(0) * pull, by * half.Y * (by > 0 ? J(1) : 1f), bz * half.Z * J(2) * pull);
+            c[k] = mid + new Vector3(l.X * cy - l.Z * sy, l.Y, l.X * sy + l.Z * cy);
+        }
+        ReadOnlySpan<int> q = [0, 4, 6, 2, 1, 3, 7, 5, 0, 1, 5, 4, 2, 6, 7, 3, 0, 2, 3, 1, 4, 5, 7, 6];
+        for (var f = 0; f < 6; f++)
+        {
+            if (f == 2)
+                continue; // (the underside: never seen)
+            Vector3 a = c[q[f * 4]], b = c[q[f * 4 + 1]], cc = c[q[f * 4 + 2]], d = c[q[f * 4 + 3]];
+            var n = Vector3.Cross(cc - a, b - d);
+            if (Vector3.Dot(n, (a + b + cc + d) * 0.25f - mid) < 0)
+                n = -n;
+            float Shade(Vector3 p) => 0.7f + 0.35f * Math.Clamp((p.Y - mid.Y + half.Y) / (2 * half.Y), 0f, 1f);
+            var ia = Vert(a, n, 0f, Shade(a));
+            var ib = Vert(b, n, 0f, Shade(b));
+            var ic = Vert(cc, n, 0f, Shade(cc));
+            var id = Vert(d, n, 0f, Shade(d));
+            if (Vector3.Dot(Vector3.Cross(b - a, cc - a), n) >= 0)
+            {
+                Tri(ia, ib, ic);
+                Tri(ia, ic, id);
+            }
+            else
+            {
+                Tri(ia, ic, ib);
+                Tri(ia, id, ic);
+            }
         }
     }
 

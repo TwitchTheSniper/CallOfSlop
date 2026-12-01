@@ -137,6 +137,7 @@ public sealed class Planetoid
         ["cave"] = (["lat", "lon", "bearing", "radius", "chamber", "cover", "climb", "wander", "seed"], ["lat", "lon", "bearing"]),
         ["drifts"] = (["lat", "lon", "radius", "edge", "bearing", "amplitude", "scale", "stretch", "octaves", "seed"], ["lat", "lon", "radius", "amplitude"]),
         ["sea"] = (["lat", "lon", "radius", "edge", "depth", "coast", "rough", "water", "seed"], ["lat", "lon", "radius", "depth"]),
+        ["karst"] = (["lat", "lon", "radius", "edge", "spacing", "width", "height", "flat", "share", "seed"], ["lat", "lon", "radius"]),
     };
 
     public static IEnumerable<string> FeatureTypes => Schema.Keys;
@@ -260,6 +261,7 @@ public sealed class Planetoid
         //   crest's wavelength, H rough, Sin / Cos of the bearing, J seed
         // crevasses: R radius, E edge, A depth, B half length, C half width, G spacing, D share, H spread (radians), K lip,
         //   Sin / Cos of the bearing, J seed
+        // karst: R radius, E edge, C tower radius, A tower height, D share, G spacing, H flat top's share, J seed
         // drifts: R radius, E edge, A amplitude, B scale (across the wind), D stretch (along it), I octaves, J seed, Sin / Cos
         // sea: R radius, E edge (the shore's width), A depth, H coast (how ragged), B the coast's noise scale, K rough (a dry
         //   bed's own relief), G the water's level (worked out from the ground round it), Flag water, J seed
@@ -324,6 +326,12 @@ public sealed class Planetoid
                     p.A = f.Num("amplitude", 0.5); p.B = f.Num("scale", 6); p.D = Math.Max(f.Num("stretch", 5), 1);
                     p.I = (int)f.Num("octaves", 2); p.J = (int)f.Num("seed", 1);
                     p.Sin = Math.Sin(f.Num("bearing", 0) * Math.PI / 180); p.Cos = Math.Cos(f.Num("bearing", 0) * Math.PI / 180);
+                    break;
+                case "karst":
+                    p.R = f.Num("radius", 1); p.E = Math.Max(f.Num("edge", p.R * 0.3), 0.01);
+                    p.C = f.Num("width", 28); p.A = f.Num("height", 95); p.D = Math.Clamp(f.Num("share", 0.45), 0, 1);
+                    p.G = Math.Max(f.Num("spacing", 90), p.C * KarstSpan); p.H = Math.Clamp(f.Num("flat", 0.4), 0.05, 0.9);
+                    p.J = (int)f.Num("seed", 1);
                     break;
                 case "sea":
                     p.R = f.Num("radius", 1); p.E = Math.Max(f.Num("edge", p.R * 0.4), 1); p.A = Math.Max(f.Num("depth", 1), 0);
@@ -424,6 +432,10 @@ public sealed class Planetoid
                     if (d < p.R + p.E)
                         h += Drifts(p, lx, lz) * (d <= p.R ? 1 : 1 - TerrainGen.Smoothstep((d - p.R) / p.E));
                     break;
+                case "karst":
+                    if (d < p.R + p.E)
+                        h += Karst(p, lx, lz) * (d <= p.R ? 1 : 1 - TerrainGen.Smoothstep((d - p.R) / p.E));
+                    break;
                 case "sea":
                     h = Sea(p, h, x, y, z, d);
                     break;
@@ -508,6 +520,70 @@ public sealed class Planetoid
         return cut > 0 ? -cut : lip;
     }
 
+    /// <summary>How far a karst tower's foot reaches, in its own radius: its scree skirt ends there (KarstHeight).</summary>
+    private const double KarstSpan = 1.3 * 1.15 * 1.7;
+
+    /// <summary>
+    /// A field of karst towers (Neon's Tangle review, Sean 2026-11-30: tower karst as ground, so plants grow on the tops and
+    /// the walls are solid like any ground): the land cut into a lattice of <c>spacing</c> m cells, each holding a tower or
+    /// not (<c>share</c>), its middle jittered, its radius (<c>width</c> x 0.7 to 1.3) and height (<c>height</c> x 0.6 to
+    /// 1.25) its own. A tower has a gently domed top out to <c>flat</c> of its radius, near-upright walls fluted round its
+    /// girth and a concave scree skirt at its foot. Only the nine cells round a point are asked, so a field costs the same
+    /// however big it is; where towers' skirts meet the higher wins.
+    /// </summary>
+    private static double Karst(Placed p, double lx, double lz)
+    {
+        var cell = p.G;
+        var ix = (int)Math.Floor(lx / cell);
+        var iz = (int)Math.Floor(lz / cell);
+        double best = 0;
+        for (var dx = -1; dx <= 1; dx++)
+            for (var dz = -1; dz <= 1; dz++)
+            {
+                int a = ix + dx, b = iz + dz;
+                if ((Hash3(a, b, 10, p.J) + 1) * 0.5 >= p.D)
+                    continue;
+                var rw = p.C * (1 + 0.3 * Hash3(a, b, 13, p.J));
+                var span = rw * KarstSpan / 1.3; // (its skirt's reach with the widest fluting)
+                // Its middle anywhere in its cell: the cell is at least the widest skirt's reach, so the nine cells round
+                // a point hold every tower that reaches it. Neighbours may crowd and merge (the higher wins).
+                var mx = (a + 0.5 + 0.5 * Hash3(a, b, 11, p.J)) * cell;
+                var mz = (b + 0.5 + 0.5 * Hash3(a, b, 12, p.J)) * cell;
+                double rx = lx - mx, rz = lz - mz;
+                var r2 = rx * rx + rz * rz;
+                if (r2 >= span * span)
+                    continue;
+                var rh = p.A * (0.925 + 0.325 * Hash3(a, b, 14, p.J));
+                best = Math.Max(best, KarstHeight(p, Math.Sqrt(r2), Math.Atan2(rz, rx), rw, rh, Hash3(a, b, 15, p.J)));
+            }
+        return best;
+    }
+
+    /// <summary>One tower's height at <paramref name="r"/> m from its middle, at angle <paramref name="ang"/>.</summary>
+    private static double KarstHeight(Placed p, double r, double ang, double rw, double rh, double phase)
+    {
+        // Fluting: the wall's line wanders in and out round the girth, so the tower is ribbed, not a cylinder.
+        var flute = 1 + 0.1 * Math.Sin(5 * ang + phase * 6) + 0.05 * Math.Sin(9 * ang + phase * 11);
+        var t = r / (rw * flute);
+        var skirt = rh * 0.14;
+        if (t <= p.H)
+        {
+            var u = t / p.H;
+            return rh * (1 - 0.04 * u * u); // (the top: gently domed)
+        }
+        if (t < 1)
+        {
+            var u = (t - p.H) / (1 - p.H);
+            return skirt + (rh * 0.96 - skirt) * (1 - u * u * u); // (the wall: steepening to near-upright at its foot)
+        }
+        if (t < 1.7)
+        {
+            var u = 1 - (t - 1) / 0.7;
+            return skirt * u * u; // (the scree skirt: concave, dying into the ground)
+        }
+        return 0;
+    }
+
     /// <summary>
     /// Wind drifts (sastrugi): ridged noise stretched along the wind's bearing, sharp crests a few metres apart across it.
     /// </summary>
@@ -521,8 +597,9 @@ public sealed class Planetoid
     /// <summary>
     /// A sea (Sean, 2026-11-24): a wide basin whose ground is drawn down towards a bed under the water's level, deepest in
     /// its middle, with a ragged coast (bays and headlands from noise on the distance) and a shore <c>edge</c> wide where
-    /// the old ground slopes down into it. With <c>water</c> the basin holds water up to its level: for now the water is
-    /// flat blue ground (<see cref="SeaTint"/>), walked on like any other. Without it the basin is a dried-out sea bed, its
+    /// the old ground slopes down into it. With <c>water</c> the basin holds water up to its level: its flat top is
+    /// ground walked on like any other, coloured by <see cref="SeaTint"/> and drawn as water by the ground's shader
+    /// (waves, the sky's reflection, the sun's glint and shore foam: PlanetRenderer). Without it the basin is a dried-out sea bed, its
     /// floor a little rough. The level is the ground round the basin's rim (low in it, so the water meets the ground
     /// almost everywhere).
     /// </summary>
@@ -632,8 +709,16 @@ public sealed class Planetoid
     /// The ground's colour over the seas (drawing only): the water blue, darker towards a sea's middle, a sandy shore a few
     /// metres above it, and a dry sea's bed pale and patchy (salt and silt). Called after the ground's own colour.
     /// </summary>
-    public Vector3 SeaTint(double x, double y, double z, double h, Vector3 col)
+    public Vector3 SeaTint(double x, double y, double z, double h, Vector3 col) => SeaTint(x, y, z, h, col, out _);
+
+    /// <summary>
+    /// <see cref="SeaTint(double, double, double, double, Vector3)"/>, also giving the water's depth over its bed there in
+    /// metres (-1: not water). The depth is the basin's own (its bed under the level, faded across the shore), so it falls
+    /// to nothing at the water's edge: the water shader's colour and shore foam read it (PlanetRenderer).
+    /// </summary>
+    public Vector3 SeaTint(double x, double y, double z, double h, Vector3 col, out float water)
     {
+        water = -1;
         var list = Seas;
         if (list.Length == 0)
             return col;
@@ -650,7 +735,12 @@ public sealed class Planetoid
             {
                 if (Math.Abs(h - p.G) <= Quantum)
                 {
-                    var deep = TerrainGen.Smoothstep(Math.Clamp((p.R - dw) / (p.R * 0.55), 0, 1));
+                    var mid = Math.Clamp(dw / p.R, 0, 1);
+                    var bed = p.G - p.A * (0.35 + 0.65 * (1 - mid * mid));
+                    var before = HeightOver(PlacedFeatures, Array.IndexOf(PlacedFeatures, p), x, y, z); // (the ground before the sea: water vertices only)
+                    var depth = Math.Max(p.G - (before + (bed - before) * w), 0); // (as Sea draws the bed: nothing at the water's edge)
+                    water = (float)depth;
+                    var deep = TerrainGen.Smoothstep(Math.Clamp((depth - p.A * 0.2) / Math.Max(p.A * 0.8, 1), 0, 1));
                     var ripple = 1 + 0.04 * Noise3(x * Radius / 40, y * Radius / 40, z * Radius / 40, p.J + 51);
                     return Vector3.Lerp(s.Sea ?? DefaultSea, s.SeaDeep ?? DefaultSeaDeep, (float)deep) * (float)ripple;
                 }
@@ -740,7 +830,7 @@ public sealed class Planetoid
         "rift" => Math.Sqrt(f.Num("length", 1) * f.Num("length", 1) * 0.25 + Math.Pow(f.Num("width", 1) * 0.5 + Math.Abs(f.Num("wander", 0)), 2)) + 2,
         "noise" or "terrace" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.5), 0.01) + 2,
         "cave" => 0,
-        "crevasses" or "drifts" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.3), 0.01) + 2,
+        "crevasses" or "drifts" or "karst" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.3), 0.01) + 2,
         "ridge" => Math.Sqrt(f.Num("length", 1) * f.Num("length", 1) * 0.25 + Math.Pow(f.Num("width", 1) * 0.5 + Math.Abs(f.Num("wander", 0)), 2)) + 2,
         "sea" => SeaReach(f.Num("radius", 1), Math.Max(f.Num("edge", f.Num("radius", 1) * 0.4), 1), Math.Clamp(f.Num("coast", 0.35), 0, 0.6)),
         _ => Radius * 4,
@@ -771,6 +861,8 @@ public sealed class Planetoid
             case "drifts":
                 var da = Math.Abs(f.Num("amplitude", 0.5));
                 return (da, da);
+            case "karst": // (a tower rises at most 1.25 times its height; it never digs)
+                return (0, Math.Abs(f.Num("height", 95)) * 1.25);
             case "sea": // (its bed lies at most its depth and its roughness under its level, which is ground round it; the water never rises over that ground)
                 return (Math.Max(f.Num("depth", 1), 0) + Math.Max(f.Num("rough", 2), 0) + 1, 0);
             case "terrace": // (a height stays within its own step: a step either way covers it)
@@ -1552,6 +1644,8 @@ public sealed class Planetoid
             throw new MapFileException($"{where}: a crack is at least 2 m wide, twice as long as it is wide, and \"depth\" is not below 0");
         if (type == "cave" && (f.Num("radius", 2.6) is < 1.5 or > 6 || f.Num("chamber", 8) is < 0 or > 20 || f.Num("climb", 8) is < -30 or > 30))
             throw new MapFileException($"{where}: a cave's \"radius\" is 1.5 to 6 m, its \"chamber\" 0 to 20 m and its \"climb\" -30 to 30 degrees");
+        if (type == "karst" && (f.Num("width", 28) < 4 || f.Num("height", 95) < 0 || f.Num("spacing", 130) <= 0))
+            throw new MapFileException($"{where}: a karst tower is at least 4 m in radius, its \"height\" not below 0 and its \"spacing\" more than 0");
         if (type == "drifts" && f.Num("scale", 6) <= 0.5)
             throw new MapFileException($"{where}: \"scale\" is more than 0.5 m");
         if (type == "rift" && (f.Num("length", 1) <= 0 || f.Num("width", 1) < 4 || f.Num("width", 1) > f.Num("length", 1)))

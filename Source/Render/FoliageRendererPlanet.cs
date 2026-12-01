@@ -52,6 +52,13 @@ public sealed unsafe partial class FoliageRenderer
     /// <summary>How far trees and big rocks are drawn, per quality (Low, Medium, High).</summary>
     private static readonly float[] TreeReach = [280f, 400f, 600f]; // (beyond: the far trees)
 
+    /// <summary>
+    /// Where a planet's trees swap their near mesh for the far one, per quality (Low, Medium, High). Further out than a flat
+    /// map's (Foliage.LodDistance: 40 / 60 / 90 m): a 45 m crown at 100 m fills much of the screen, and the dithered swap
+    /// over it showed as speckle (Neon's Tangle review, 2026-11-30).
+    /// </summary>
+    private static readonly float[] PlanetTreeLod = [80f, 130f, 200f];
+
     /// <summary>How far monoliths are drawn, per quality (Low, Medium, High; Off draws them as Low: they are solid).</summary>
     private static readonly float[] RockReach = [1500f, 2200f, 3000f];
 
@@ -114,6 +121,8 @@ public sealed unsafe partial class FoliageRenderer
             return TreeReach[i];
         if (t == FoliageType.Boulder)
             return TreeReach[i] * 0.6f;
+        if (t is FoliageType.Log or FoliageType.MossyStones)
+            return TreeReach[i] * 0.22f; // (ground dressing: 60-130 m, Neon's Tangle review)
         return Foliage.FadeDistance(t, q);
     }
 
@@ -248,7 +257,9 @@ public sealed unsafe partial class FoliageRenderer
                 continue;
             var fadeEnd = PlanetReach(type, quality);
             var fadeStart = fadeEnd * (Foliage.IsTree(type) || type == FoliageType.Stem ? TreeFadeStart : Foliage.FadeStartFraction);
-            var lodStart = Foliage.LodDistance(type, quality);
+            var lodStart = Foliage.IsTree(type) || type == FoliageType.Stem
+                ? PlanetTreeLod[Math.Clamp((int)quality - 1, 0, 2)] // (a planet's big crowns swap meshes further out than a flat map's: Tangle look, 2026-11-30)
+                : Foliage.LodDistance(type, quality);
             var lodEnd = lodStart * 1.3f;
             if (type is FoliageType.FarBroadleaf or FoliageType.FarConifer)
             {

@@ -31,4 +31,14 @@ public static partial class Program
         _spiderUp = Vector3.Normalize(Vector3.Lerp(_spiderUp, want, 1f - MathF.Exp(-dt * 10f)));
         return _spiderUp.LengthSquared() > 0.5f ? _spiderUp : camUp;
     }
+
+    /// <summary>A Spider's level-horizon key (Keybinds: SpiderLevel, H): the Settings switch flipped, saved and said.</summary>
+    private static void SpiderLevelInput(Game g)
+    {
+        if (!g.SpiderWorn || !Pressed(GameAction.SpiderLevel))
+            return;
+        _settings.SpiderLevel = !_settings.SpiderLevel;
+        _settings.Save();
+        g.SandboxSay(_settings.SpiderLevel ? "HORIZON LEVEL: the view keeps the ship's up" : "HORIZON FREE: the view rolls with the wall or ceiling you walk on", 2.5f);
+    }
 }

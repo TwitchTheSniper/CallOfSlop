@@ -241,7 +241,7 @@ public sealed partial class Ui : IDisposable
         var arena = game.Module.ArenaExtras;
         if (!arena)
         {
-            DrawShellPanel(game, pos, size); // a worn-in robot shell's parts, bottom left (UiShellPanel.cs)
+            DrawShellPanel(game, pos, size, settings); // a worn-in robot shell's parts, bottom left, and a Spider's own plate over it (UiShellPanel.cs)
             DrawSeatPanel(game, pos, size); // the seat's controls by area, bottom right while seated (UiSeatPanel.cs)
             DrawVitalsPanel(game, pos, size); // a person's health and air, bottom left, in place of the health bar (UiVitalsPanel.cs)
             DrawShellWear(game); // a worn robot shell's glitches, static and brown-outs (UiShellWear.cs)
