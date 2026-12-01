@@ -238,6 +238,7 @@ public sealed partial class ZeroDayWorks2
             }
             CompactCells();
             MissileWorksLinks(); // (the missile cell and the wide press cell: ZeroDayWorks2.MissileWorks.cs)
+            GunPressLinks(); // (the gun press cell: ZeroDayWorks2.GunPresses.cs)
             Orders();
             Note($"links: {_links} laid, {_linkMissed} not; Run-out Tables: {_tables}, {_tablesMet} meeting their run");
         }
@@ -337,7 +338,7 @@ public sealed partial class ZeroDayWorks2
                             .OrderBy(e => Vector2.Distance(e.At, l.At)).Select(e => e.P).FirstOrDefault() is { } con)
                         ownConsole[l.Core] = con;
                 }
-            foreach (var (id, at, core, flow) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At) && !IsMissileWorks(l.At)).OrderByDescending(l => l.At.Y))
+            foreach (var (id, at, core, flow) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At) && !IsMissileWorks(l.At) && !IsGunPress(l.At)).OrderByDescending(l => l.At.Y))
             {
                 var bin = Nearest("Materials Bin", at, 20); // (16 m, and 20 since the bins stand BinBack behind the moved Extruder)
                 var console = ownConsole.GetValueOrDefault(core);
@@ -509,6 +510,7 @@ public sealed partial class ZeroDayWorks2
                     Cable(best.Console, m.Core, "Run", 9f);
                 PressLaneRuns(best.Console); // (the electronics Extruders, which feed the kit presses: ZeroDayWorks2.PressLanes.cs)
                 WideRuns(best.Console); // (the wide press cell's Extruder: ZeroDayWorks2.MissileWorks.cs)
+                GunRuns(best.Console); // (the gun press cell's Extruders: ZeroDayWorks2.GunPresses.cs)
                 foreach (var c in _consoles.Where(c => c.Console != best.Console && !used.Contains(c.Console) && _labs.Any(l => l.Id == "press" && Vector2.Distance(l.At, c.At) < 20)))
                     Cable(best.Console, NearestLab("extruder", c.At, 12), "Run", 8f);
             }
