@@ -2133,6 +2133,12 @@
     {"output": "Cabinet Shell Bay", "materials": {"steel": 20, "copper": 6}, "parts": {"Circuit Board": 1, "Wiring Loom": 1}, "seconds": 40.0, "techTier": 2},
     {"output": "Cabinet Trim Panel", "materials": {"steel": 3}, "seconds": 6.0},
     {"output": "Weapon Designer Console", "materials": {"steel": 8, "copper": 13}, "parts": {"Circuit Board": 1}, "seconds": 3.2, "techTier": 3},
-    {"output": "Works Generator", "materials": {"steel": 2000, "copper": 120}, "parts": {"Copper Coil": 20, "Circuit Board": 2}, "seconds": 600, "techTier": 2}
+    {"output": "Works Generator", "materials": {"steel": 2000, "copper": 120}, "parts": {"Copper Coil": 20, "Circuit Board": 2}, "seconds": 600, "techTier": 2},
+    {"output": "Round Module Socket 4 m", "materials": {"steel": 214, "concrete": 43}, "seconds": 34.0, "techTier": 2},
+    {"output": "Round Module Plug 4 m", "materials": {"steel": 151, "concrete": 30}, "seconds": 24.6, "techTier": 2},
+    {"output": "Round Module Stand 4 m", "materials": {"steel": 276, "concrete": 55}, "seconds": 43.5, "techTier": 2},
+    {"output": "Round Module Socket 6 m", "materials": {"steel": 481, "concrete": 96}, "seconds": 74.1, "techTier": 2},
+    {"output": "Round Module Plug 6 m", "materials": {"steel": 339, "concrete": 68}, "seconds": 52.9, "techTier": 2},
+    {"output": "Round Module Stand 6 m", "materials": {"steel": 622, "concrete": 124}, "seconds": 95.3, "techTier": 2}
   ]
 }

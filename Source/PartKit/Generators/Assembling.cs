@@ -774,7 +774,12 @@ public sealed class Assembling : IPartGenerator
         (null, null, Rec("Weapon Designer Console", 3.2, 3, m: [("steel", 8), ("copper", 13)], p: [("Circuit Board", 1)])),
         // (the Works Generator, one big plant for a works, Sean 2026-12-01: WorksGeneratorParts; the long tail's steel and coils, its windings' copper and a governor board; after everything: AfterCloche)
         (null, null, Rec("Works Generator", 600, 2, m: [("steel", 2000), ("copper", 120)], p: [("Copper Coil", 20), ("Circuit Board", 2)])),
+        // (round module sockets 4 and 6 m for the Weapon Designer's turrets L and XL, big guns 2026-12-01; after everything: AfterCloche)
+        .. BigRound.Select(n => ((string?)"Modules/Round", (string?)n, (PyDict?)null)),
     ];
+
+    /// <summary>The round module socket sizes added for big guns (4 and 6 m), in their rows' order.</summary>
+    private static readonly string[] BigRound = [.. new[] { 4, 6 }.SelectMany(d => new[] { $"Round Module Socket {d} m", $"Round Module Plug {d} m", $"Round Module Stand {d} m" })];
 
     /// <summary>
     /// Hand-written recipes added after the table's rows were saved in worlds: they go after every older row, in the order
@@ -959,7 +964,7 @@ public sealed class Assembling : IPartGenerator
     private static readonly string[] AfterCloche = ["Crane Rail Small 1 m", "Small Crane Bridge", "Works Floor Slab 8 m", .. FactoryShellParts.MillShedNames, .. FactoryShellParts.MillDressingNames, .. CockpitParts.Names, .. FactoryShellParts.PlinthNames, "Press Bed Block", .. LifterParts.BigArmNames,
         "Hearth Block", "Casting Bed", "Arm Core", "Arm Pedestal", "Crucible Block", "Mould Line", "Head Stand", "Rail Carriage", "Saw Block", "Plank Stacker", "Breaker Core", "Shredder Block", "Die Wall", "Heavy Power Terminal", "Station Console", "Bake Oven XL", "Ship Designer Console", "Service Shell", "Micro Shell Pod", "Micro Flush Shell Pod", "Planner Console",
         "Spider Shell", "Shell Spider Leg Bank", "Shell Stinger Limb", "Shell Cutter Laser", "Shell Punch Ram", "Shell Spider Battery", "Shell Spider RC Engine", "Spider Shell Pod", "Spider Flush Shell Pod", .. CabinetParts.Names,
-        "Weapon Designer Console", "Works Generator"];
+        "Weapon Designer Console", "Works Generator", .. BigRound];
 
     /// <summary>An after row's place: AfterFolded's in their order, then the Cloche's (stable: in their Tail order), then AfterCloche's in theirs.</summary>
     private static int AfterKey(string output) => Array.IndexOf(AfterFolded, output) is var i and >= 0 ? i

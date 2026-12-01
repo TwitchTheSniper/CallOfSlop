@@ -3,7 +3,7 @@ using static CallOfSlop.PartKit.PartKitMath;
 namespace CallOfSlop.PartKit.Generators;
 
 /// <summary>
-/// Round module sockets (module-sockets.md 2.7, Sean 2026-11-21): a Round Module Socket, Plug and Stand of 1, 2 and 3 m across, for
+/// Round module sockets (module-sockets.md 2.7, Sean 2026-11-21): a Round Module Socket, Plug and Stand of 1, 2, 3, 4 and 6 m across, for
 /// round hulls (engine nacelles, pods, drums). The same standard as the square ones (W = L = the diameter, the "module" socket in the
 /// footprint's middle, the plug 15 mm over the plate's drawn face, the same pass-through ports pulled in towards the middle), with
 /// <c>"round": true</c>: a round plate takes only a round plug of its diameter, at any turn when it is not keyed. Sockets on the back and
@@ -11,17 +11,20 @@ namespace CallOfSlop.PartKit.Generators;
 /// </summary>
 public sealed partial class ModuleSocketParts
 {
-    private static readonly int[] RoundSizes = [1, 2, 3];
+    private static readonly int[] RoundSizes = [1, 2, 3, 4, 6]; // (4 and 6 m: the Weapon Designer's turrets L and XL, big guns 2026-12-01)
+
+    /// <summary>The widest round size with a Small socket on every half-metre cell of its top and back (past it, a part's 64 sockets run out: one Small socket a metre cell).</summary>
+    private const int HalfGridUpTo = 3;
 
     private const string GasketC = "#24282d";
 
     private static string RoundSize(int d) => $"{d} m";
 
-    private static int Segs(int d) => d switch { 1 => 24, 2 => 32, _ => 40 };
+    private static int Segs(int d) => d switch { 1 => 24, 2 => 32, 3 => 40, _ => 48 }; // (48: the most segments a shape takes)
 
     private static PyDict Cyl(int segs) => Kw(("shape", "cylinder"), ("segments", segs), ("front", "+y"));
 
-    private static PyDict Tube(int segs, double inner) => Kw(("shape", "tube"), ("segments", segs), ("inner", Py.Round(inner, 4)), ("front", "+y"));
+    private static PyDict Tube(int segs, double inner) => Kw(("shape", "tube"), ("segments", segs), ("inner", Py.Round(Math.Min(inner, 0.98), 4)), ("front", "+y")); // (0.98: the thinnest a tube may be; only the 4 and 6 m gaskets reach it, a little wider)
 
     /// <summary>A disc round (<paramref name="cx"/>, <paramref name="cz"/>), radius <paramref name="r"/>, from y0 up to y1.</summary>
     private static PyDict? Disc(double cx, double cz, double r, double y0, double y1, string colour, int segs, bool detail = false) =>
@@ -70,6 +73,8 @@ public sealed partial class ModuleSocketParts
             {
                 if (Inside(d, i, j, 0.25))
                     p.Sock($"back.{i}.{j}", [i, y, j], dir);
+                if (d > HalfGridUpTo)
+                    continue;
                 for (var a = 0; a < 2; a++)
                     for (var b = 0; b < 2; b++)
                         if (Inside(d, i - 0.25 + a * 0.5, j - 0.25 + b * 0.5, 0.12))
@@ -201,6 +206,8 @@ public sealed partial class ModuleSocketParts
             {
                 if (Inside(d, i, j, 0.25))
                     p.Sock($"top.{i}.{j}", [i, y1, j], "+y");
+                if (d > HalfGridUpTo)
+                    continue;
                 for (var a = 0; a < 2; a++)
                     for (var b = 0; b < 2; b++)
                         if (Inside(d, i - 0.25 + a * 0.5, j - 0.25 + b * 0.5, 0.12))
