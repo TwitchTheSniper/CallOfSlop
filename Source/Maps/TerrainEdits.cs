@@ -5,8 +5,10 @@ namespace CallOfSlop;
 /// <summary>One change to the ground: what it was and where (the server's log, sent to every client and to joiners).
 /// <para><paramref name="Slice"/> of <paramref name="Slices"/> (protocol 195): a big crater is dug a band of its footprint's rows at a time over several
 /// ticks (Game.MegaDigTick), each band an op of its own in the log, so no tick and no peer digs a whole one at once (docs/sandbox/TERRAIN-DIGGING.md,
-/// "Big craters"). Slices 0 or 1: the whole op.</para></summary>
-public readonly record struct DigOp(DigKind Kind, Vector3 At, float Radius, byte Slice = 0, byte Slices = 0, Vector3 To = default)
+/// "Big craters"). Slices 0 or 1: the whole op.</para>
+/// <para>A <see cref="DigKind.PitBlock"/> (protocol 538) carries no place: <paramref name="Key"/> names its drawing block and <paramref name="Blob"/>
+/// holds the block's columns as they were when it was folded (<see cref="PitBlocks"/>).</para></summary>
+public readonly record struct DigOp(DigKind Kind, Vector3 At, float Radius, byte Slice = 0, byte Slices = 0, Vector3 To = default, int Key = 0, byte[]? Blob = null)
 {
     /// <summary>The extra bytes of a grade (<see cref="DigKind.GradeDirt"/>..: its far end, <see cref="To"/>), on the wire and in a save.</summary>
     public const int ToBytes = 12;
@@ -84,6 +86,20 @@ public enum DigKind : byte
 
     /// <summary>The same, with sand.</summary>
     SmoothSand,
+
+    /// <summary>
+    /// A bench cut (protocol 538; <see cref="GroundShape"/>, docs/sandbox/TERRAIN-DIGGING.md "Bench cuts"): a box in the ground's own frame, from
+    /// <see cref="DigOp.At"/> to <see cref="DigOp.To"/> across the ground and twice the radius wide, is cut out from a level floor at
+    /// <see cref="DigOp.At"/>'s height (a planetoid: its altitude) up to <see cref="DigOp.To"/>'s, and a roof thinner than
+    /// <see cref="TerrainEdits.MinRoof"/> over it falls in. Cuts only. Carries <see cref="DigOp.ToBytes"/> more, as a grade does.
+    /// </summary>
+    BenchCut,
+
+    /// <summary>
+    /// A folded pit block (protocol 538; <see cref="PitBlocks"/>): one drawing block's columns as they stood, put in the log in place of the
+    /// ops that made them. Never asked for: the ground makes it itself when ops inside a block pass <see cref="PitBlocks.FoldAt"/>.
+    /// </summary>
+    PitBlock,
 }
 
 /// <summary>What ground is made of, as digging sees it (<see cref="DigKind.FillDirt"/> + this is the fill of it).</summary>
@@ -438,10 +454,14 @@ public sealed partial class TerrainEdits : IDigGround
     /// </summary>
     public int Apply(DigOp op)
     {
-        if (Log.Count >= MaxOps || !(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
+        if (op.Kind == DigKind.PitBlock)
+            return ApplyPitBlock(in op);
+        if (Log.Count >= PitBlocks.HardCap || !(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
             return 0;
+        if (op.Kind == DigKind.BenchCut)
+            return Logged(ApplyBench(in op), in op);
         if (GroundShape.IsShape(op.Kind))
-            return ApplyShape(in op);
+            return Logged(ApplyShape(in op), in op);
         var r = op.Radius;
         var vs = op.Kind == DigKind.Crater ? CraterDepth : 1f;
         var r2 = r * r;
@@ -493,10 +513,8 @@ public sealed partial class TerrainEdits : IDigGround
             }
         }
         if (changed > 0)
-            Log.Add(op); // (only ops that changed something: what clients and joiners replay)
-        if (changed > 0)
             Bump(ci0 / Sub - 1, cj0 / Sub - 1, ci1 / Sub + 1, cj1 / Sub + 1);
-        return changed;
+        return Logged(changed, in op); // (only ops that changed something: what clients and joiners replay)
     }
 
     /// <summary>The columns a ball of radius <paramref name="r"/> at <paramref name="c"/> can reach (clamped to the terrain).</summary>
@@ -577,7 +595,9 @@ public sealed partial class TerrainEdits : IDigGround
         byKind.Clear();
         if (!(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
             return 0;
-        if (GroundShape.IsShape(op.Kind))
+        if (op.Kind == DigKind.PitBlock)
+            return 0;
+        if (GroundShape.IsShape(op.Kind) || op.Kind == DigKind.BenchCut)
             return MeasureShape(in op, surfaceGives, stoneDepth, byKind, out _);
         var vs = op.Kind == DigKind.Crater ? CraterDepth : 1f;
         var r2 = op.Radius * op.Radius;
@@ -668,6 +688,8 @@ public sealed partial class TerrainEdits : IDigGround
     /// </summary>
     public bool FillTouches(in DigOp op, Vector3 min, Vector3 max)
     {
+        if (!GroundShape.Adds(op.Kind))
+            return false; // (a bench cut or a folded block puts nothing in)
         if (GroundShape.IsShape(op.Kind))
             return ShapeFillTouches(in op, min, max);
         ColumnOf(min.X, min.Z, out var bi0, out var bj0);
@@ -711,6 +733,7 @@ public sealed partial class TerrainEdits : IDigGround
         _cols = 0;
         _reserved = 0; // (the span lists made stay: Reserve walks past them)
         Log.Clear();
+        Pits.Clear();
         ForgetTops();
         Highest = _t.MaxHeight;
         Version++;
