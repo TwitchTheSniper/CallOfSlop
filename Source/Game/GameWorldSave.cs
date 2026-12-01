@@ -774,6 +774,7 @@ public sealed partial class Game
             for (var k = 0; k < s.Spots.Length; k++)
                 s.Spots[k] = (r.U32(), r.I32());
         }
+        s.ByVolume = r.Has(1) && r.U8() == 1; // (ore bodies by volume: saves from 2026-12-01 on; older ones' worked deposits start full)
         if (World.Map.Resources?.Restore(s) is { } note)
             Console.WriteLine($"[worlds] {ws.Meta.Name}: {note}");
     }

@@ -102,18 +102,33 @@ public sealed partial class Game
     {
         if (total <= 0)
             return "nothing to dig there";
+        // An ore body in the scoop (ResourceBodies.cs): its share is ore at its grade, the rest the ground's own material.
+        var ore = default(OreTake);
+        var field = World.Map.Resources;
+        var hasOre = field != null && field.OreCut(op.At, op.Radius, out ore);
+        var share = hasOre ? ore.Share : 0f;
         if (!inv.Infinite)
+        {
             for (var k = 0; k < volume.Length; k++)
-                if (volume[k] > 0 && inv.Materials[MaterialOf((GroundKind)k)] >= CallOfSlop.SandboxInventory.MaxCount)
+                if (volume[k] * (1 - share) > 0 && inv.Materials[MaterialOf((GroundKind)k)] >= CallOfSlop.SandboxInventory.MaxCount)
                     return $"you can't carry any more {DiggingTable.KindNames[k]} ({CallOfSlop.SandboxInventory.MaxCount})";
+            if (hasOre && inv.Materials[ore.Material] >= CallOfSlop.SandboxInventory.MaxCount)
+                return $"you can't carry any more {RecyclingTable.Current.NameOf(ore.Material)} ({CallOfSlop.SandboxInventory.MaxCount})";
+        }
         if (Dig(op) == 0)
             return "the ground there can't be cut any finer";
-        if (p.InShell)
-            ShellDrillTap(p, op.At, SandboxNow); // (a shell's drill arm: the deposit under the accepted scoop into its ore hopper, GameShellHopper.cs)
+        if (p.InShell && !hasOre)
+            ShellDrillTap(p, op.At, SandboxNow); // (a shell's drill arm: the deposit under the accepted scoop into its ore hopper, GameShellHopper.cs; in a body the ore comes out by volume below, once)
         for (var k = 0; k < volume.Length; k++)
         {
-            var whole = inv.AddBulk(MaterialOf((GroundKind)k), volume[k] * table.Units[k]);
+            var whole = inv.AddBulk(MaterialOf((GroundKind)k), volume[k] * (1 - share) * table.Units[k]);
             SandboxHands.MaterialToNetwork(Constructs, p.Id, p.Eye, MaterialOf((GroundKind)k), whole, SandboxNow); // (a beacon in range: on to its bins, GameSandboxBeacon.cs)
+        }
+        if (hasOre)
+        {
+            var whole = inv.AddBulk(ore.Material, ore.UnitsIn(total));
+            field!.TakeOre(ore.Deposit, whole);
+            SandboxHands.MaterialToNetwork(Constructs, p.Id, p.Eye, ore.Material, whole, SandboxNow);
         }
         return null;
     }

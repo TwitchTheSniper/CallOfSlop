@@ -1077,7 +1077,7 @@ public sealed partial class TerrainEdits : IDigGround
                 }
                 if (k > 0)
                 {
-                    var (bc, br) = Shade(c, lo, !island); // (an island's underside sees the sky below: not darkened as cover)
+                    var (bc, br) = Shade(c, lo, !island, x0 + Size * 0.5f, z0 + Size * 0.5f); // (an island's underside sees the sky below: not darkened as cover)
                     Emit(ref sink, new(x0, lo, z0), new(x1, lo, z0), new(x1, lo, z1), new(x0, lo, z1), -Vector3.UnitY, bc * 0.85f, br);
                 }
             }
@@ -1315,7 +1315,7 @@ public sealed partial class TerrainEdits : IDigGround
     private void Wall<T>(ref T sink, Vector2 p, Vector2 q, float loP, float loQ, float hiP, float hiQ, Vector3 n, int c, bool covered)
         where T : struct, IDigFaceSink
     {
-        var (col, rock) = Shade(c, (MathF.Min(loP, loQ) + MathF.Max(hiP, hiQ)) * 0.5f, covered);
+        var (col, rock) = Shade(c, (MathF.Min(loP, loQ) + MathF.Max(hiP, hiQ)) * 0.5f, covered, (p.X + q.X) * 0.5f, (p.Y + q.Y) * 0.5f);
         Emit(ref sink, new(p.X, loP, p.Y), new(q.X, loQ, q.Y), new(q.X, hiQ, q.Y), new(p.X, hiP, p.Y), n, col * 0.92f, rock);
     }
 
@@ -1331,6 +1331,18 @@ public sealed partial class TerrainEdits : IDigGround
     /// How column <paramref name="c"/> looks at height <paramref name="y"/> on a dug face: what a fill laid there is made of
     /// (the map's own dirt, rock or sand colour), else freshly dug ground by its depth, in the world's own colours (<see cref="DugShade"/>).
     /// </summary>
+    private (Vector3 Color, float Rock) Shade(int c, float y, bool covered, float x, float z)
+    {
+        var (col, rock) = Shade(c, y, covered);
+        if (_t.OreShade is not { } ore || _fillKind[c] != 0 && y >= _fillLo[c] - 0.01f)
+            return (col, rock);
+        var depth = _orig[c] - y;
+        return depth > OreShadeFrom && ore.OreTint(new Vector3(x, y, z), depth, out var tint) ? (Vector3.Lerp(col, tint * (covered ? 0.6f : 1f), OreShadeShare), rock) : (col, rock);
+    }
+
+    /// <summary>A dug face through an ore body takes this much of its kind's outcrop colour (ResourceField.OreTint), deeper than <see cref="OreShadeFrom"/> m.</summary>
+    public const float OreShadeShare = 0.8f, OreShadeFrom = 0.05f;
+
     private (Vector3 Color, float Rock) Shade(int c, float y, bool covered)
     {
         var sf = _t.Surface;
@@ -1352,12 +1364,13 @@ public sealed partial class TerrainEdits : IDigGround
     private (Vector3 Color, float Rock) TopShade(int c, int ci, int cj, float y, bool covered)
     {
         var depth = _orig[c] - y;
+        float x = _t.OriginX + (ci + 0.5f) * Size, z = _t.OriginZ + (cj + 0.5f) * Size;
         if (covered || _fillKind[c] != 0 || depth >= ShadeFade || depth <= -0.01f)
-            return Shade(c, y, covered);
+            return Shade(c, y, covered, x, z);
         var own = SurfaceColour(ci, cj, IslandColumn(c, ci, cj) ? _orig[c] : float.NaN);
         if (depth < 0.01f)
             return own;
-        var (col, rock) = Shade(c, y, false);
+        var (col, rock) = Shade(c, y, false, x, z);
         var f = depth / ShadeFade;
         return (Vector3.Lerp(own.Item1, col, f), own.Item2 + (rock - own.Item2) * f);
     }

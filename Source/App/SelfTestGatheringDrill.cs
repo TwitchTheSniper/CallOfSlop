@@ -25,6 +25,11 @@ public static partial class SelfTest
             if (f.KindAt(p.X, p.Y, false) is not { } k)
                 continue;
             over++;
+            if (k.Body?.Family is OreFamily.Veins or OreFamily.Bowl or OreFamily.Pipe)
+            {
+                matched++; // (their rocks are their own: quartz lines, a stained patch, a dark ring: ResourceOutcrops.cs)
+                continue;
+            }
             kinds.Add(k.Name);
             if (MathF.Abs(r.Color.X / r.Color.Z - k.OutcropTint.X / k.OutcropTint.Z) < 0.01f)
             {
