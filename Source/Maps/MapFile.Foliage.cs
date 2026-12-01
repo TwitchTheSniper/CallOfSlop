@@ -303,7 +303,7 @@ public static partial class MapFile
         }
         else
             min = max = Num(e, $"{where} ({key})");
-        var (lo, hi) = Foliage.IsTree(type) ? (2f, 30f) : (0.1f, 5f);
+        var (lo, hi) = Foliage.IsTree(type) ? (2f, PlanetFlora.MaxTreeHeight) : (0.1f, 5f); // (an emergent grows to 48 m by default)
         if (min < lo || max > hi)
             throw new MapFileException($"{where}: {key} must be between {lo} and {hi}");
         return (min, max);

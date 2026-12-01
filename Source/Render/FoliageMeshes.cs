@@ -138,14 +138,14 @@ public static class FoliageMeshes
                 if (lod == 0)
                 {
                     var fork = new Vector3(0, 0.56f, 0);
-                    FlatBlob(new Vector3(0, 0.72f, 0), new Vector3(0.22f, 0.14f, 0.21f), 0, 5, 0.12f, 0.45f, 1f, 0.65f);
-                    FlatBlob(new Vector3(0.01f, 0.86f, -0.02f), new Vector3(0.19f, 0.12f, 0.18f), 0, 9, 0.16f, 0.45f, 1f, 0.25f, 0.2f);
+                    FlatBlob(new Vector3(0, 0.72f, 0), new Vector3(0.24f, 0.12f, 0.23f), 0, 5, 0.12f, 0.45f, 1f, 0.65f);
+                    FlatBlob(new Vector3(0.03f, 0.84f, -0.04f), new Vector3(0.18f, 0.1f, 0.17f), 0, 9, 0.16f, 0.45f, 1f, 0.25f, 0.08f);
                     for (var k = 0; k < 5; k++)
                     {
                         var a = k * MathF.Tau / 5 + 0.26f;
-                        var c = new Vector3(MathF.Cos(a) * 0.2f, 0.69f + 0.04f * (k % 2), MathF.Sin(a) * 0.2f);
+                        var c = new Vector3(MathF.Cos(a) * (0.22f + 0.03f * (k % 2)), 0.64f + 0.06f * (k % 3), MathF.Sin(a) * (0.22f + 0.03f * (k % 2)));
                         var tint = k % 2 == 0 ? 0.3f : 0.75f - 0.1f * (k % 3);
-                        FlatBlob(c, new Vector3(0.15f, 0.11f, 0.14f) * (0.88f + 0.08f * (k % 3)), 0, 17 + k * 6, 0.16f, 0.45f, 1f, tint, tint < LeafTint ? 0.2f : 0f);
+                        FlatBlob(c, new Vector3(0.16f, 0.095f, 0.15f) * (0.85f + 0.1f * (k % 3)), 0, 17 + k * 6, 0.16f, 0.45f, 1f, tint, tint < LeafTint ? 0.08f : 0f);
                         if (k < 3)
                             Branch(fork, fork + (c - fork) * 0.8f, 0.018f, 0.008f, 0f, 0.55f);
                     }
@@ -179,7 +179,7 @@ public static class FoliageMeshes
                 Column(lod == 0 ? 7 : 4, 0.03f, 0.014f, 1f);
                 if (lod == 0)
                     for (var k = 0; k < 4; k++)
-                        Fin(k * MathF.Tau / 4 + 0.4f, 0.028f, 0.085f, 0.08f, 0.007f);
+                        Fin(k * MathF.Tau / 4 + 0.4f, 0.028f, 0.11f, 0.11f, 0.008f);
                 break;
 
             case FoliageType.Birch:
@@ -334,18 +334,19 @@ public static class FoliageMeshes
                     ReadOnlySpan<float> pads =
                     [
                         // x, y, z, radius, tint
-                        0f, 0.95f, 0f, 0.3f, 0.3f,
-                        0.21f, 0.86f, 0.08f, 0.18f, 0.7f,
-                        -0.17f, 0.84f, 0.15f, 0.17f, 0.35f,
-                        0.04f, 0.82f, -0.21f, 0.17f, 0.75f,
-                        -0.13f, 0.9f, -0.11f, 0.15f, 0.6f,
-                        0.1f, 0.77f, 0.02f, 0.12f, 0.85f,
+                        // (the lower tiers sit clear under the top pad's rim, so no two pads cut through each other)
+                        0f, 0.95f, 0f, 0.28f, 0.3f,
+                        0.217f, 0.8f, 0.125f, 0.16f, 0.7f, // (four round it, a quarter turn apart: 0.25 out)
+                        -0.125f, 0.84f, 0.217f, 0.16f, 0.35f,
+                        -0.217f, 0.81f, -0.125f, 0.16f, 0.75f,
+                        0.125f, 0.85f, -0.217f, 0.15f, 0.6f,
+                        0.06f, 0.71f, 0.02f, 0.12f, 0.85f,
                     ];
                     for (var k = 0; k < pads.Length / 5; k++)
                     {
                         var c = new Vector3(pads[k * 5], pads[k * 5 + 1], pads[k * 5 + 2]);
                         var r = pads[k * 5 + 3];
-                        FlatPad(c, r, r * 0.3f, r * 0.93f, 8, 131 + k * 7, pads[k * 5 + 4], 0.6f + 0.3f * (c.Y - 0.77f) / 0.18f, pads[k * 5 + 4] < LeafTint ? 0.35f : 0f);
+                        FlatPad(c, r, r * 0.3f, r * 0.93f, 8, 131 + k * 7, pads[k * 5 + 4], 0.6f + 0.3f * (c.Y - 0.77f) / 0.18f, pads[k * 5 + 4] < LeafTint ? 0.1f : 0f);
                         if (k < 4)
                             Branch(fork, c - new Vector3(0, 0.01f, 0), k == 0 ? 0.014f : 0.01f, 0.005f, 0f, 0.55f);
                     }
@@ -675,7 +676,7 @@ public static class FoliageMeshes
             Face(mid[k], mid[k1], top, 1.12f, false);
             Face(rim[k], rim[k1], mid[k], 0.92f, false);
             Face(rim[k1], mid[k1], mid[k], 0.98f, false);
-            Face(rim[k], under, rim[k1], 0.45f, true);
+            Face(rim[k], under, rim[k1], 0.62f, true);
         }
     }
 

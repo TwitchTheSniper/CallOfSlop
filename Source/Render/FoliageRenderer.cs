@@ -54,13 +54,13 @@ public sealed unsafe partial class FoliageRenderer
         }
 
         // A vertex's tint (FoliageMeshes.Tint): below 0 is wood (towards a bark brown); 0..1 is the leaf cluster's own
-        // shade of the plant's colour, 0.5 leaving it as it is. A warm, flowering colour keeps its blooms on the clusters
+        // shade of the plant's colour, 0.5 leaving it as it is. A warm, flowering colour (red well over green) keeps its blooms on the clusters
         // under 0.55 and turns the rest leaf green, so a flowering crown is blossom among leaves, not one coloured ball.
         vec3 Tinted(vec3 c, float t)
         {
             if (t < 0.0)
                 return mix(c, vec3(0.2, 0.15, 0.1), min(-t, 1.0));
-            float bloom = smoothstep(0.03, 0.14, c.r - c.g);
+            float bloom = smoothstep(0.13, 0.19, c.r - c.g); // (gold and red bloom; autumn yellow, r - g about 0.12, stays whole)
             vec3 own = c * (0.84 + 0.32 * t) * vec3(1.0 + 0.12 * (t - 0.5), 1.0, 1.0 - 0.1 * (t - 0.5));
             vec3 leaf = vec3(0.12, 0.24, 0.08) * (0.8 + 0.5 * t);
             return mix(own, leaf, bloom * step(0.55, t));
