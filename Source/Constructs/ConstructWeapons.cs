@@ -27,6 +27,7 @@ public struct CGun
     public ushort Sensor; // a proximity sensor wired into it: a sentry, pointing at the nearest player in the sensor's range (255: none)
     public byte AimJoints; // turntables and motor hinges up its chain that a gunner or a sensor can point
     public ushort PerShot; // rounds a shot takes from its load (a merged receiver's: N squared; 0 or 1: one)
+    public ushort RoundShots; // shots one round from a box gives (a fine-bore receiver's: 1 / s squared, ConstructMerge.ScaleGun; 0 or 1: one): its load and Mag count shots
     public byte MuzzleCount; // a splitter gun's barrel tips (Construct.GunMuzzles; 0: every round leaves Muzzle)
     public byte MergeN; // a merged receiver's N (0: a single receiver or a heavy gun; ConstructMerge.cs)
     public ShellKind Shell; // a shell gun's shell (GunEffect.Shell; ConstructShells.cs)
@@ -289,8 +290,8 @@ public static class ConstructWeapons
                 if (ready > 0)
                 {
                     o.Ready = true;
-                    o.Mag = (ushort)Math.Clamp(ready / guns, 1, 60000);
-                    var fires = Math.Max(1, (int)o.PerShot) * World.TickRate / (float)Math.Max(1, (int)o.Interval); // (rounds/s it fires)
+                    o.Mag = (ushort)Math.Clamp(ready / guns * Math.Max(1, (int)o.RoundShots), 1, 60000);
+                    var fires = Math.Max(1, (int)o.PerShot) * World.TickRate / (float)Math.Max(1, (int)o.Interval) / Math.Max(1, (int)o.RoundShots); // (rounds/s it fires; a fine bore's shots per round)
                     o.ReloadTicks = hoist >= fires ? (ushort)1 : (ushort)Math.Clamp((int)MathF.Round(o.Mag / hoist * World.TickRate), 1, 60000);
                     continue;
                 }
@@ -1173,19 +1174,21 @@ public static class ConstructWeapons
             else
                 p.AmmoType = (byte)(type + 1);
         }
-        var want = g.Mag - p.Rounds;
+        // (a fine bore's load counts shots, RoundShots to a round: it takes whole rounds, the last one's spare shots lost past a full load)
+        var each = Math.Max(1, (int)g.RoundShots);
+        var want = (g.Mag - p.Rounds + each - 1) / each;
         if (hand)
         {
             ref var mag = ref c.Parts[g.MagPart];
             var take = Math.Min(want, ConstructAmmo.PackRounds(mag.Rounds));
             mag.Rounds = ConstructAmmo.Pack(ConstructAmmo.PackRounds(mag.Rounds) - take, ConstructAmmo.PackType(mag.Rounds));
-            p.Rounds += (ushort)take;
+            p.Rounds = Loaded(p.Rounds, take, each, g.Mag);
             world.NoteAmmo(c, g.MagPart);
         }
         else if (first >= 0 && want > 0)
         {
             var got = ConstructAmmo.Take(world, from, first, want);
-            p.Rounds += (ushort)got;
+            p.Rounds = Loaded(p.Rounds, got, each, g.Mag);
             want -= got;
         }
         for (var b = 0; b < g.BoxCount && want > 0 && first >= 0 && !hand; b++)
@@ -1194,13 +1197,17 @@ public static class ConstructWeapons
             if (box >= c.PartCount || from == c && box == first || !c.Parts[box].Working || ConstructAmmo.TypeOf(c, box) != ConstructAmmo.TypeOf(from, first))
                 continue;
             var got = ConstructAmmo.Take(world, c, box, want);
-            p.Rounds += (ushort)got;
+            p.Rounds = Loaded(p.Rounds, got, each, g.Mag);
             want -= got;
         }
         if (want > 0 && (g.Effects & GunEffect.Flame) != 0)
-            p.Rounds += (ushort)ConstructHarpoon.TakeFuel(c, want);
+            p.Rounds = Loaded(p.Rounds, ConstructHarpoon.TakeFuel(c, want), each, g.Mag);
         world.NoteAmmo(c, g.Part);
     }
+
+    /// <summary>A load after <paramref name="got"/> rounds of <paramref name="each"/> shots go in: never past the load (one) or a ushort.</summary>
+    private static ushort Loaded(ushort rounds, int got, int each, int mag) =>
+        (ushort)Math.Min(rounds + got * each, each > 1 ? Math.Max(mag, (int)rounds) : ushort.MaxValue);
 
     /// <summary>
     /// Which way gun <paramref name="k"/>'s gunner lays it this tick: at the point the gunner looks at (the guns converge on it: no parallax from the gun

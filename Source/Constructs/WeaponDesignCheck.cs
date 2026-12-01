@@ -150,7 +150,7 @@ public static class WeaponDesignCheck
             if (Pressed.SpecOf(pd.Name) is { Preset: null } spec) // (a sized piece: a press makes it to order by its key, WorkOrders.CatalogueMaker)
             {
                 var across = Pressed.Across(spec.Blank);
-                res.Warnings.Add($"the {spec.Pattern.Label} {across / 100f:0.0#} m across is pressed to order: a {Pressed.ClassWord(Pressed.PressClass(across))} Press with a {Pressed.ClassWord(Pressed.PressClass(across))} {spec.Die.Family} Die makes it");
+                res.Warnings.Add($"the {spec.Pattern.Label} {across / 100f:0.0#} m across{(spec.BoreMm > 0 ? $" ({spec.BoreMm:0.#} mm bore, on its die's least body)" : "")} is pressed to order: a {Pressed.ClassWord(Pressed.PressClass(across))} Press with a {Pressed.ClassWord(Pressed.PressClass(across))} {spec.Die.Family} Die makes it{(spec.BoreMm > 0 ? ", the bore from its order" : "")}");
             }
             else if (!(BakeKits.Has(pd) && BakeKits.OffAssembler(pd)) && PressTable.Current.PresetKeyOf(pd) == null) // (WorkOrders.CatalogueMaker's rule: an oven's kit, a press's preset, else an Assembler's)
                 res.Warnings.Add($"the {pd.Name} is an Assembler's part: no press or oven at a works makes it, so bring it to the station by hand");
