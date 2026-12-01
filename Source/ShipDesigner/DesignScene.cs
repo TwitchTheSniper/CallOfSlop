@@ -84,6 +84,15 @@ public static partial class DesignScene
                 o = [cx + s.X, h.Y + s.Y, h.Z + s.Z];
                 y = [s.Nx, s.Ny, 0];
                 z = [0, 0, -1];
+                // A window lies on its skin's slope along the hull too (Karl, 2026-12-01: on a nose sloping 55 deg a window stood level, its
+                // glass stretched and its frame laid off the hull where the skin fell away past the reach of its cast): its Z runs down the
+                // skin's line at its t fore and aft, its Y out of the skin square to that.
+                if (PieceKinds.Find(p.Kind) is { Socket: "window" } && SkinRun(h, p) is { } run)
+                {
+                    var x0 = Cross(y, z);
+                    z = run;
+                    y = Cross(z, x0);
+                }
                 break;
         }
         var x = Cross(y, z);
@@ -102,6 +111,30 @@ public static partial class DesignScene
             (x, z) = (x2, z2);
         }
         return new Place(o, x, y, z);
+    }
+
+    /// <summary>
+    /// The skin's line fore (towards -z) through a skin piece's point, at its t, square to the ring's run there (a unit vector); null where
+    /// the skin runs straight along z (within half a degree), so a piece on a straight hull keeps its place exactly.
+    /// </summary>
+    private static double[]? SkinRun(HullBody h, Piece p)
+    {
+        const double e = 0.05;
+        double z0 = Math.Max(h.Front, p.Z - e), z1 = Math.Min(h.Back, p.Z + e);
+        if (z1 - z0 < 1e-6)
+            return null;
+        var (a, b) = (h.OnSkin(z0, p.T, p.Side), h.OnSkin(z1, p.T, p.Side));
+        var s = h.OnSkin(p.Z, p.T, p.Side);
+        // (along the ring's run, x0, nothing: the run fore is kept square to it, so the piece's X stays on the ring)
+        double rx = -s.Ny, ry = s.Nx;
+        double[] v = [a.X - b.X, a.Y - b.Y, a.Z - b.Z];
+        var along = v[0] * rx + v[1] * ry;
+        v[0] -= along * rx;
+        v[1] -= along * ry;
+        var l = Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        if (l < 1e-9 || -v[2] / l > Math.Cos(0.5 * Math.PI / 180))
+            return null;
+        return [v[0] / l, v[1] / l, v[2] / l];
     }
 
     private static double[] Cross(double[] a, double[] b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
