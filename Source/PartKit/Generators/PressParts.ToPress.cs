@@ -148,7 +148,8 @@ public sealed partial class PressParts
     /// WeaponDesign.Starts; 2026-12-01) as Receiver die presets, so the gun press cell at Zero Day Works II (ZeroDayWorks2.GunPresses.cs) makes
     /// a whole assembled gun with no Assembler. Each is its catalogue part from a small steel blank (the die's least: 15 cm across, 30 cm long,
     /// wider where the part is), presets only (a stretched copy would keep its like's numbers). They keep their Assembler rows beside the
-    /// presets, as the hand-made receivers do (not in <see cref="MovedToPress"/>), so no saved Assembler's recipe moves. At the end of the
+    /// presets, as the hand-made receivers do (not in <see cref="MovedToPress"/>), but with a preset the Assembler refuses them (a Press's order,
+    /// WorkOrders.AssemblerRefusal: the Assembler builds only what no press or oven makes) and they cost the blank's steel. At the end of the
     /// Receiver die's list (a Press saves its Pattern setting as 1 + the pattern's place).
     /// </summary>
     internal static readonly (string Id, string Like, string Label, string Blank)[] GunKitPatterns =

@@ -75,7 +75,7 @@ a **Barrel Die** press (x -3, 3 x 3) and an **Actuator Die** ring press (x 6, 4 
 three-tile out run, as the wide press's; sized Turret Rings to 2.4 m and the S, M and L rings, its Bearings chuted from the west Board
 press's rack). Steel by chute from three steel silos, 30 m up. The main console runs the presses and their Extruders. The Receiver die
 also presses the designer's default kit pieces (Autocannon Drive, Box Magazine, Twin Splitter, Gun Muzzle Brake, Gun Scope:
-`PressParts.ToPress.cs` `GunKitPatterns`, presets only, their Assembler rows kept), so the three "Assembled" starts and a turret M with a
+`PressParts.ToPress.cs` `GunKitPatterns`, presets only, the Assembler now refuses them, as for every pressed part), so the three "Assembled" starts and a turret M with a
 2 m ring build to the end at the main station (`--station-check "Zero Day Works II" --build NAME --dies`, the blueprint from
 `--weapon-design FILE` saved as a player blueprint), where main stopped at their receivers, barrels and Assembler pieces. The cell is laid
 after every other piece (`LayGunCell`), so the parts before it keep their indices. Gaps left: the turret ring's Bearings need bronze

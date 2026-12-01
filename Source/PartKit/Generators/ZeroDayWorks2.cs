@@ -547,6 +547,8 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
             foreach (var pr in items.Where(i => Str(i, "t") == "lab" && Str(i, "id") == "press"))
             {
                 float half = Int(pr, "w"), px = Num(pr, "x"), pz = -Num(pr, "z");
+                if (MathF.Abs(pz + GunPressZ) < 0.5f && GunPresses.Any(g => MathF.Abs(px - g.X) < 0.5f))
+                    continue; // (the gun press cell's runs and pad are its own, ZeroDayWorks2.GunPresses.cs: its row's nearest station is the missile cell's, so it turned four of that pad's tiles and split the pad, 2026-12-01)
                 if (stationsAt.Where(v => MathF.Abs(v.At.Y - pz) < v.Span).OrderBy(v => MathF.Abs(v.At.X - px)).Select(v => (Vector2?)v.At).FirstOrDefault() is not { } st)
                     continue; // (the station the row runs to: the nearest along the row whose side spans it)
                 var toward = MathF.Sign(st.X - px);
