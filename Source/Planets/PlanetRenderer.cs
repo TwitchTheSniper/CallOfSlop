@@ -57,7 +57,7 @@ public sealed unsafe partial class PlanetRenderer
         uniform vec3 uCenter;
         uniform vec3 uTexOrigin;
         uniform vec2 uMorph[16];        // per level: morph start, end (metres)
-        uniform sampler2DArray uPos;    // per texel: position from the page origin (x, y, z), rockiness
+        uniform sampler2DArray uPos;    // per texel: position from the page origin (x, y, z), rockiness (0..1; water: -1 - its depth)
         uniform sampler2DArray uNrm;    // per texel: normal (x, y, z), colour (r + g 256 + b 65536)
         out vec3 vWorld;
         out vec3 vTex;
@@ -162,6 +162,7 @@ public sealed unsafe partial class PlanetRenderer
         uniform mat3 uToLocal; // world -> the camera's local frame (y = up there)
         uniform vec3 uCenter;   // the planetoid's middle (also the vertex stage's): the city clip measures from it
         uniform float uDip;    // sin of how far the limb is below level (the sky's horizon drops to it: SkyRenderer)
+        uniform float uWaterTime; // seconds (wrapped): the waves' motion
         out vec4 FragColor;
 
         vec3 Amb(float y)
@@ -193,6 +194,56 @@ public sealed unsafe partial class PlanetRenderer
             if (w.z > 0.0)
                 s += texture(uTex, vec3(p.xy, layer)).r * w.z;
             return s;
+        }
+
+        // The seas' water (Planetoid.Sea: its flat top is ground, marked by the page's fourth channel): a few sine waves
+        // tilt its normal, the sky's gradient reflects off it by Fresnel, the sun glints on it and foam rings the shore.
+        // The waves are worked out in vTex (the world less an origin that moves in whole 64 m steps) with wave numbers
+        // that are whole cycles per 64 m along each axis, so they never jump when the origin moves. Their gradients are
+        // taken into the plane under "up", so they read on a curved sea with no seams. Deep-water speeds (w = sqrt(g k)).
+        const int Waves = 8;
+        const vec4 Wave[Waves] = vec4[Waves]( // xyz: cycles per 64 m along x, y, z; w: slope
+            vec4(2.0, 1.0, -1.0, 0.030), vec4(-1.0, 1.0, 3.0, 0.035), vec4(4.0, -2.0, 3.0, 0.040), vec4(-3.0, 5.0, -2.0, 0.040),
+            vec4(7.0, 2.0, -6.0, 0.035), vec4(-5.0, -8.0, 6.0, 0.035), vec4(12.0, -7.0, 9.0, 0.030), vec4(-9.0, 13.0, 11.0, 0.025));
+
+        vec3 WaterAt(vec3 up, float depth, float dist, vec3 vd)
+        {
+            const float TwoPiOver64 = 6.28318530 / 64.0;
+            vec3 g = vec3(0.0);
+            float hgt = 0.0;
+            for (int i = 0; i < Waves; i++)
+            {
+                vec3 k = Wave[i].xyz * TwoPiOver64;
+                float kl = length(k);
+                float ph = dot(vTex, k) - sqrt(9.81 * kl) * 0.7 * uWaterTime;
+                float fade = clamp(60.0 / (kl * max(dist, 1.0)), 0.0, 1.0); // (a wave a few pixels across fades: no shimmer far off)
+                float s = Wave[i].w * fade;
+                g += k / kl * s * cos(ph);
+                hgt += s / kl * sin(ph);
+            }
+            vec3 n = normalize(up - (g - up * dot(g, up)));
+            float facing = max(dot(n, -vd), 0.0);
+            float fres = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
+            vec3 r = reflect(vd, n);
+            r -= up * (2.0 * min(dot(r, up), 0.0)); // (a ray tilted under the horizon by a wave: the sky still, not the ground)
+            vec3 sky = GradientLocal(uToLocal * r, r);
+            // The body: the sea's colour by depth (the page's), lighter in the shallows where the bed shows through.
+            vec3 body = vColor.rgb * (1.15 + 0.7 * (1.0 - smoothstep(0.0, 3.0, depth)));
+            vec3 lit = ApplyLightAt(body, up, 0.0, vWorld);
+            lit += body * gLitAmb * (Amb(1.0) - Amb(dot(up, uUp)));
+            vec3 col = mix(lit, sky, fres);
+            float sunUp = smoothstep(-0.02, 0.08, dot(uSunDir, up));
+            col += uSunColor * (pow(max(dot(r, uSunDir), 0.0), 400.0) * 4.0 + pow(max(dot(r, uSunDir), 0.0), 40.0) * 0.08) * sunUp;
+            // Foam: a band at the water's edge that breathes in and out with the swell, thinning into the shallows.
+            float shore = 1.0 - smoothstep(0.0, 1.4, depth);
+            if (shore > 0.0)
+            {
+                float lap = 0.5 + 0.5 * sin(depth * 5.0 - uWaterTime * 1.3 + hgt * 6.0);
+                float foam = shore * shore * smoothstep(0.25, 0.85, lap + shore * 0.45);
+                vec3 white = ApplyLightAt(vec3(0.82, 0.85, 0.84), up, 0.0, vWorld);
+                col = mix(col, white, clamp(foam, 0.0, 0.9));
+            }
+            return col;
         }
 
         void main()
@@ -228,13 +279,28 @@ public sealed unsafe partial class PlanetRenderer
             vec3 up = normalize(vUp);
             vec3 w = max(abs(n) - vec3(0.04), vec3(0.0)); // (a sliver of a plane adds nothing to see: it goes to zero smoothly, so no line shows)
             w /= (w.x + w.y + w.z);
-            float ground = Tri(vTex * 0.5, w, uGroundLayer);
-            float rock = vColor.a > 0.01 ? Tri(vTex * 0.13 + 0.37, w, uRockLayer) : 0.0;
-            vec3 col = vColor.rgb * mix(ground, rock, vColor.a) * 1.25;
-            vec3 lit = ApplyLightAt(col, n, 0.0, vWorld);
-            // ApplyLightAt's ambient leans on uUp (the camera's up in a star system, world +Y otherwise: LightSetup.Up); here the
-            // sky is above this point's own "up", so swap the one for the other, scaled as ApplyLightAt scaled its own (gLitAmb).
-            lit += col * gLitAmb * (Amb(dot(n, up)) - Amb(dot(n, uUp)));
+            // Water (the fourth channel under -1 at its vertices, rockiness 0..1 on land): along a shore triangle it runs
+            // from one to the other, so the edge is drawn where it crosses half way, blended over a little band.
+            float wet = smoothstep(0.45, 0.65, -vColor.a);
+            vec3 lit = vec3(0.0);
+            if (wet < 1.0)
+            {
+                float ra = clamp(vColor.a, 0.0, 1.0);
+                float ground = Tri(vTex * 0.5, w, uGroundLayer);
+                float rock = ra > 0.01 ? Tri(vTex * 0.13 + 0.37, w, uRockLayer) : 0.0;
+                vec3 col = vColor.rgb * mix(ground, rock, ra) * 1.25;
+                lit = ApplyLightAt(col, n, 0.0, vWorld);
+                // ApplyLightAt's ambient leans on uUp (the camera's up in a star system, world +Y otherwise: LightSetup.Up); here the
+                // sky is above this point's own "up", so swap the one for the other, scaled as ApplyLightAt scaled its own (gLitAmb).
+                lit += col * gLitAmb * (Amb(dot(n, up)) - Amb(dot(n, uUp)));
+            }
+            if (wet > 0.0)
+            {
+                vec3 v = vWorld - uCam;
+                float dist = length(v);
+                vec3 wl = WaterAt(up, max(-vColor.a - 1.0, 0.0), dist, v / max(dist, 1e-4));
+                lit = wet < 1.0 ? mix(lit, wl, wet) : wl;
+            }
             if (uFogRange.y > uFogRange.x)
             {
                 vec3 v = vWorld - uCam;
@@ -345,7 +411,7 @@ public sealed unsafe partial class PlanetRenderer
     private struct Ground
     {
         public GlProgram Program;
-        public int ViewProj, Cam, Center, TexOrigin, Morph, Pos, Nrm, Tex, GroundLayer, Rock, Fog, FogRange, ToLocal, Dip, Dug, CityClip, CityTop;
+        public int ViewProj, Cam, Center, TexOrigin, Morph, Pos, Nrm, Tex, GroundLayer, Rock, Fog, FogRange, ToLocal, Dip, Dug, CityClip, CityTop, WaterTime;
     }
 
     private Ground _plain, _masked;
@@ -506,18 +572,19 @@ public sealed unsafe partial class PlanetRenderer
             var (col, rock) = TerrainData.ColourOf(here, local, h, (byte)rule, (float)(px + py * 0.5), (float)(pz - py * 0.5));
             if (r.Src.Ore is { } ore)
                 col = ore.TintGround(px, py, pz, col, rock); // (each resource's own earth over its deposits)
+            var water = -1f;
             if (pl.HasSeasCached)
-                col = pl.SeaTint(up.X, up.Y, up.Z, h, col); // (the seas' water, beaches and dry beds: Planetoid.Sea)
+                col = pl.SeaTint(up.X, up.Y, up.Z, h, col, out water); // (the seas' water, beaches and dry beds: Planetoid.Sea)
             // Hollows darken with how far they sit below their neighbours (a cheap cavity term): a crevasse reads as a
             // crack going down into shadow, not a strip of lit wall, and gullies and dips get a little depth.
             var cavity = (float)((wh[k - 1] + wh[k + 1] + wh[k - Apron] + wh[k + Apron]) * 0.25 - h) / cellSize;
-            if (cavity > 0)
+            if (cavity > 0 && water < 0)
                 col *= 1f - MathF.Min(cavity * CavityDark, 0.62f);
             var rel = new Vector3((float)(px - orx), (float)(py - ory), (float)(pz - orz));
             dst.Pos[o] = rel.X;
             dst.Pos[o + 1] = rel.Y;
             dst.Pos[o + 2] = rel.Z;
-            dst.Pos[o + 3] = Math.Clamp(rock, 0f, 1f);
+            dst.Pos[o + 3] = water >= 0 ? -1f - water : Math.Clamp(rock, 0f, 1f); // (water: under -1 by its depth, for the shader's waves and foam)
             dst.Nrm[o] = n.X;
             dst.Nrm[o + 1] = n.Y;
             dst.Nrm[o + 2] = n.Z;
@@ -925,7 +992,11 @@ public sealed unsafe partial class PlanetRenderer
         var fog = gfx.FogColor;
         Native.glUniform3f(g.Fog, fog.X, fog.Y, fog.Z);
         Native.glUniform2f(g.FogRange, gfx.FogRange.X, gfx.FogRange.Y);
+        Native.glUniform1f(g.WaterTime, (float)(WaterClock.Elapsed.TotalSeconds % 3600.0));
     }
+
+    /// <summary>The waves' clock (the seas' motion is only drawn, so wall time serves).</summary>
+    private static readonly System.Diagnostics.Stopwatch WaterClock = System.Diagnostics.Stopwatch.StartNew();
 
     /// <summary>
     /// World -> the local frame at <paramref name="at"/> (y up away from the centre, -z towards the gravity's north), as
@@ -1081,6 +1152,7 @@ public sealed unsafe partial class PlanetRenderer
             Dug = Uniform(program, "uDug\0"u8),
             CityClip = Uniform(program, "uCityClip\0"u8),
             CityTop = Uniform(program, "uCityTop\0"u8),
+            WaterTime = Uniform(program, "uWaterTime\0"u8),
         };
         Lighting.Upload(program);
         return g;
