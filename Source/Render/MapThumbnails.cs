@@ -296,6 +296,7 @@ public static unsafe class MapThumbs
     {
         gfx.BeginFrame(Width, Height, map.Sky); // viewport, clear and the box shader
         SkyRenderer.Use(map); // the map's own sun and sky fog (the scene puts its map's light back next frame)
+        CloudVolume.ShadeOff(aerialToo: true); // no cloud shade or haze volume from the last world frame
         LightGrid.BeginWorld(map, now); // and its baked light, if it has one
         var (eye, target, fovY, far) = Camera(map);
         gfx.SetCamera(Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY),
