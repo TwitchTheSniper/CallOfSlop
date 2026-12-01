@@ -1033,6 +1033,28 @@ public static class ConstructCrafting
         return best;
     }
 
+    /// <summary>
+    /// Do Extruder <paramref name="m"/>'s pieces roll on across bed machines (a Panel Former, a Laser Cutter: a few beds deep, as the
+    /// planner's line walk goes) onto a pick pad that could never hold a piece of <paramref name="key"/>? Allocates nothing.
+    /// </summary>
+    private static bool BedPadRefuses(Construct c, int m, in ExtrusionKey key)
+    {
+        if (Extrusion.Def(key with { Growing = false }) is not { } pd)
+            return false;
+        var at = m;
+        for (var hop = 0; hop < 8; hop++)
+        {
+            if (ConstructConveyor.Out(c, at) is not (>= 0 and var ro) || c.Routes[ro].To >= c.PartCount || MachineBlocks.Owner(c, c.Routes[ro].To) is not (>= 0 and var bed))
+                return false;
+            if (bed == at || !ConstructConveyor.RollsThrough(c, bed) && !c.DefOf(bed).IsLaserCutter)
+                return false;
+            if (ConstructConveyor.Out(c, bed) < 0)
+                return ConstructConveyor.OutPad(c, bed) is >= 0 and var pad && !ConstructRackPack.Fit(ConstructPads.RackDef(c, pad), pd, out _, out _, out _);
+            at = bed;
+        }
+        return false;
+    }
+
     private static bool OthersNeed(Construct c, CraftNet net, int t, ushort id, in WorkOrder what, int lines)
     {
         var asked = 0;
@@ -1365,8 +1387,9 @@ public static class ConstructCrafting
         for (var i = 0; i < net.MachineN && n < ms.Length; i++)
         {
             var m = net.Machines[i];
-            if (m != first && (own[..on].IndexOf(m) < 0 || net.MachineWay[i] != way || SplitClass(c.DefOf(m)) != cls || LooseRefusal(world, c, m) != null || WorkOrders.Refusal(world, c, m, what) != null || ConstructExtruder.NoFeed(world, c, m, what) != null))
-                continue;
+            if (m != first && (own[..on].IndexOf(m) < 0 || net.MachineWay[i] != way || SplitClass(c.DefOf(m)) != cls || LooseRefusal(world, c, m) != null || WorkOrders.Refusal(world, c, m, what) != null || ConstructExtruder.NoFeed(world, c, m, what) != null
+                || c.DefOf(t).IsBuildStation && what.IsPiece && c.DefOf(m).IsExtruder && BedPadRefuses(c, m, what.Key)))
+                continue; // (and never a line whose bed's pick pad can't hold the piece: the east kit station's Upper Deck Aft plate, shared to the north wide line, 2026-12-01)
             var swap = cls == 4 && spec != null && !ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, m), spec.Die);
             if (swap && m != first && DieClaimed(world, c, net, m, spec!.Die, ms[..n]))
                 continue; // (the rack's die is already another press's to fetch: this one would wait on it)
@@ -1664,6 +1687,8 @@ public static class ConstructCrafting
                         continue;
                     if (i >= net.MachineN && c.DefOf(t).IsBuildStation && c.DefOf(m) is { IsPress: true, IsLathe: false } && !ConstructLogisticsPlan.Leads(c, m, t))
                         continue; // (a station's part from a machine nothing at all leads from to its hold or pick pads never comes: Works II's east kit station asked the east Housing press for its Bearings, whose out run goes to the main station, and waited for good while the west station's pad filled with spare ones, 2026-12-01)
+                    if (c.DefOf(t).IsBuildStation && o.What.IsPiece && c.DefOf(m).IsExtruder && BedPadRefuses(c, m, o.What.Key))
+                        continue; // (its pieces roll across a bed onto a pick pad that could never hold this one, and wait on the bed for good: Works II's east kit station's 9.5 x 14.5 m Upper Deck Aft plate was asked of the north wide line, whose Laser Cutter rolls onto the station's smaller north pad, while the south line's rolls onto the pad that holds it, 2026-12-01)
                     if (press >= 0 && m != press && c.DefOf(m) is { IsPress: true, IsLathe: false })
                         continue; // (of the presses that lead to the station, the one StationPress chose: the west kit station's Circuit Boards went to the busy west Housing press, whose run also reaches it, while the Board press beside it stood idle, 2026-12-01)
                     if (c.DefOf(m).IsBakeOven)
