@@ -14,8 +14,8 @@ public static partial class Program
     /// <summary>The melee key, unless noclip has it (creative Sandbox, the two on one key: a melee binding noclip doesn't share still swings; the one-shot actions of the main input).</summary>
     private static void MeleeInput(Game g, double now)
     {
-        if (g.NoclipCreative ? PressedNotOn(GameAction.Melee, GameAction.Noclip) : Pressed(GameAction.Melee))
-            g.TryMelee(now);
+        if (g.SpiderWorn ? (g.NoclipCreative ? PressedNotOn(GameAction.SpiderSting, GameAction.Noclip) : Pressed(GameAction.SpiderSting)) : g.NoclipCreative ? PressedNotOn(GameAction.Melee, GameAction.Noclip) : Pressed(GameAction.Melee))
+            g.TryMelee(now); // (a Spider's own sting key: its stingers' jab, Melee.cs)
     }
 
     /// <summary>What the movement keys mean in flight (noclip, or a worn MMU in vacuum): Crouch is held for down, not toggled, and nothing is left toggled on landing.</summary>
