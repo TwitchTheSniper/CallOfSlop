@@ -138,7 +138,6 @@ public sealed partial class PlanetEdits
         for (var f = 0; f < 6; f++)
             if (box[f * 4 + 2] >= 0)
                 Bump(f, box[f * 4] / Sub - 1, box[f * 4 + 1] / Sub - 1, box[f * 4 + 2] / Sub + 1, box[f * 4 + 3] / Sub + 1);
-        Log.Add(op);
         return changed;
     }
 
@@ -147,6 +146,8 @@ public sealed partial class PlanetEdits
     {
         cutByKind.Clear();
         fill = 0;
+        if (op.Kind == DigKind.BenchCut)
+            return MeasureBench(in op, surfaceGives, stoneDepth, cutByKind);
         if (!GroundShape.IsShape(op.Kind))
             return 0;
         var n = ShapePlan(in op);

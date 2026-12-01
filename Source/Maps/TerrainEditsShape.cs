@@ -113,7 +113,6 @@ public sealed partial class TerrainEdits
         }
         if (changed == 0)
             return 0;
-        Log.Add(op);
         Bump(ci0 / Sub - 1, cj0 / Sub - 1, ci1 / Sub + 1, cj1 / Sub + 1);
         return changed;
     }
@@ -123,6 +122,8 @@ public sealed partial class TerrainEdits
     {
         cutByKind.Clear();
         fill = 0;
+        if (op.Kind == DigKind.BenchCut)
+            return MeasureBench(in op, surfaceGives, stoneDepth, cutByKind);
         if (!GroundShape.IsShape(op.Kind))
             return 0;
         var n = ShapePlan(in op);
