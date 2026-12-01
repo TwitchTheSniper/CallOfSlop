@@ -80,6 +80,8 @@ public static class ConstructGatherer
         if (world.Resources is { } growing)
             Regrow(world, growing);
         world.ScoopsThisStep = 0;
+        if (world.DrillBores.Count > 0 && (++world.DrillPrune & 127) == 0)
+            ConstructDrillRig.Prune(world);
         var bodies = world.Bodies;
         for (var ci = 0; ci < bodies.Count; ci++)
         {

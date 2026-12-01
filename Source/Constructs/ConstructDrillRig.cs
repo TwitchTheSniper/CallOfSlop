@@ -224,7 +224,7 @@ public static class ConstructDrillRig
         {
             world.DrillBores.Remove(key); // (moved off its collar, or a new bit: a new bore)
             bore = null;
-            st.JobAmount = 0;
+            st.JobAmount = st.JobTicks = 0; // (JobTicks: a rod change while boring, the draw's thousandths after: neither carries to a new bore)
         }
         if (bore == null)
         {
@@ -258,6 +258,7 @@ public static class ConstructDrillRig
                 bore.Grade = grade;
                 bore.Material = RecyclingTable.Current.IdOf(ore.Material);
                 Columns(bore, field, rig.Reach); // (the cone's spots: their columns read over the next steps)
+                st.JobTicks = 0; // (no rod change left: from here JobTicks is the draw's thousandths, ConstructGatherer.Accrue)
                 SetProgress(world, st, 100);
                 return true;
             }
@@ -385,10 +386,21 @@ public static class ConstructDrillRig
         return took;
     }
 
+    /// <summary>Drops the bores of bodies that are gone or whose head is no longer at its place (a part removed before it): every 128th gather step.</summary>
+    public static void Prune(ConstructWorld world)
+    {
+        foreach (var (key, _) in world.DrillBores)
+        {
+            var part = (int)(uint)key;
+            if (world.Get((ushort)(key >> 32)) is not { } c || part >= c.PartCount || !c.Parts[part].D.GatherRotary)
+                world.DrillBores.Remove(key); // (allowed while enumerating a Dictionary)
+        }
+    }
+
     private static bool Forget(ConstructWorld world, long key, CStore st, GatherStall why)
     {
         if (world.DrillBores.Remove(key))
-            st.JobAmount = 0;
+            st.JobAmount = st.JobTicks = 0;
         return Stall(world, st, why);
     }
 

@@ -2328,6 +2328,7 @@ public sealed partial class ConstructWorld
 
     /// <summary>The drill kit's bores under way, by head (server only; ConstructDrillRig.cs).</summary>
     public readonly Dictionary<long, ConstructDrillRig.Bore> DrillBores = new();
+    public int DrillPrune; // gather steps, for ConstructDrillRig.Prune
 
     /// <summary>Scoops drills took in this gather step (<see cref="DrillShaft.MaxScoopsPerStep"/>).</summary>
     public int ScoopsThisStep;
