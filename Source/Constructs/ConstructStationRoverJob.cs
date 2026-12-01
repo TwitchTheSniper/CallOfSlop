@@ -439,6 +439,8 @@ public static partial class ConstructStation
         j.ArmStep[a] = step;
         j.ArmDef[a] = def;
         j.ArmPad[a] = pad;
+        j.ArmTidy[a] = false; // (a tidy trip sets it after: ConstructStationTidy.cs)
+        j.TidyLast[a] = false;
         j.RovIdle[a] = 0;
         j.ArmSeq[a]++;
         (j.ArmSeen[a], j.ArmStart[a]) = (j.ArmSeq[a], ConstructConveyor.Clock); // (the host draws from the same job)
@@ -510,6 +512,8 @@ public static partial class ConstructStation
             var el = j.ArmTicks[a] - j.ArmLeft[a];
             var k = j.ArmStep[a];
             DrawnPace(j, a, el);
+            if (j.ArmTidy[a] && el >= (int)(plan.FitT * World.TickRate))
+                TidyDone(world, c, t, j, a); // (a tidy's piece set down on its pad: the move made in the pad's store)
             if (k >= 0 && el >= (int)(plan.FitT * World.TickRate))
             {
                 if (!fit || world.FitThisTick)
@@ -558,6 +562,7 @@ public static partial class ConstructStation
             j.ArmTicks[a] = 0;
             j.ArmStep[a] = -1;
             j.ArmPad[a] = None;
+            j.ArmTidy[a] = false;
             j.RovIdle[a] = 0;
             world.StationChanged(c);
         }
@@ -573,6 +578,16 @@ public static partial class ConstructStation
                 continue;
             }
             var idle = ++j.RovIdle[a];
+            if (j.TidyLast[a])
+            {
+                // (it has just set a tidied piece down: the next move from where it stands, before it drives home)
+                j.TidyLast[a] = false;
+                if (TidyOne(world, c, t, j, docks[..n], n, a)) // (a step that comes takes it off again: FreeForStep)
+                {
+                    busy = true;
+                    break; // (one plan a tick)
+                }
+            }
             if (home || idle > (int)(StationRovers.HomeAfter * World.TickRate) || idle % JobLook == 1 && !JobSoon(j, docks[..n], n, a))
             {
                 SendHome(world, c, t, j, docks[..n], n, a);
@@ -599,7 +614,7 @@ public static partial class ConstructStation
         var n = StationRovers.Docks(c, t, docks);
         var free = false;
         for (var a = 0; a < n; a++)
-            free |= j.ArmStep[a] < 0 && (j.ArmTicks[a] == 0 || j.Rov[a].Home);
+            free |= FreeForStep(j, a);
         if (!free)
         {
             j.ArmWait = busy ? OrderEvery / 2 : OrderEvery;
@@ -608,6 +623,8 @@ public static partial class ConstructStation
         if (Assign(world, c, t, j, tray, docks[..n], n))
             return true; // (a trip began: the next look on the next tick)
         j.ArmWait = OrderEvery;
+        if (TidyLook(world, c, t, j, docks[..n], n))
+            return true; // (nothing to fit: an idle rover tidies a storage pad, ConstructStationTidy.cs)
         return busy;
     }
 
@@ -655,8 +672,8 @@ public static partial class ConstructStation
             {
                 // Any idle rover that lifts it takes it (Sean 2026-11-28: a step never waits for a busy rover of a better size; the size
                 // only breaks near ties between idle ones, ClassPenalty).
-                if (!(j.ArmStep[a] < 0 && (j.ArmTicks[a] == 0 || j.Rov[a].Home)))
-                    continue;
+                if (!FreeForStep(j, a))
+                    continue; // (a tidying rover is free: its tidy yields at once)
                 var rc = StationRovers.Classes[docks[a].Cls];
                 if (d.Mass > rc.Kg || !StationRovers.Reaches(rc, StationRovers.StandFor(g, rc, place), place))
                     continue;
@@ -678,7 +695,7 @@ public static partial class ConstructStation
                 if (cost < bestCost)
                     (best, bestCost, bestFrom, bestPick) = (a, cost, from, pick);
             }
-            if (best < 0 || !(j.ArmStep[best] < 0 && (j.ArmTicks[best] == 0 || j.Rov[best].Home)))
+            if (best < 0 || !FreeForStep(j, best))
                 continue; // (nobody fits it now, or its rover is busy: left for that one)
             var turn = Quaternion.Normalize(Quaternion.Conjugate(BayRot(c, t)) * j.Rot * (j.Plan is { } lp && k < lp.Rot.Length ? lp.Rot[k] : Quaternion.Identity));
             var planned = Plan(world, c, t, j, docks, n, best, bestPick, place, d, g, turn);
@@ -849,6 +866,12 @@ public static partial class ConstructStation
         j.ArmWait = 0;
         for (var a = 0; a < MaxArms; a++)
         {
+            j.TidyLast[a] = false; // (no next move chained past a reset)
+            if (j.ArmTidy[a])
+            {
+                (j.ArmTidy[a], j.ArmPad[a], j.ArmDef[a]) = (false, None, None); // (a tidy cut short: the pad stays as it was)
+                world.StationChanged(c);
+            }
             if (j.ArmStep[a] < 0)
                 continue;
             j.ArmStep[a] = -1;
@@ -872,7 +895,7 @@ public static partial class ConstructStation
         for (var a = 0; a < n; a++)
         {
             var on = j.ArmTicks[a] > 0;
-            var pad = on && j.ArmStep[a] >= 0 ? j.ArmPad[a] : None; // (protocol 478: the pick pad it carries its piece off, so a client's pad hides it)
+            var pad = on && (j.ArmStep[a] >= 0 || j.ArmTidy[a]) ? j.ArmPad[a] : None; // (protocol 478: the pick pad it carries its piece off, so a client's pad hides it; a tidy's pad too, with no step, protocol 536)
             w.U8((byte)((on ? 1 : 0) | (j.RovSet[a] ? 2 : 0) | (j.ArmStep[a] >= 0 ? 4 : 0) | (pad != None ? 8 : 0))).U8(j.ArmSeq[a]);
             if (pad != None)
                 w.U16(pad);
@@ -885,7 +908,7 @@ public static partial class ConstructStation
                 continue;
             var p = j.Rov[a];
             w.U16(j.ArmTicks[a]).U16((ushort)(j.ArmTicks[a] - j.ArmLeft[a]));
-            ConstructStorage.WriteDef(w, j.ArmStep[a] >= 0 ? j.ArmDef[a] : None);
+            ConstructStorage.WriteDef(w, j.ArmStep[a] >= 0 || j.ArmTidy[a] ? j.ArmDef[a] : None);
             w.U8((byte)(p.Home ? 1 : 0)).U16(Ticks(p.GripT)).U16(Ticks(p.FitT)).Cm(p.Up);
             w.U16(Q(p.Turn.X)).U16(Q(p.Turn.Y)).U16(Q(p.Turn.Z)).U16(Q(p.Turn.W));
             w.U8((byte)p.NB);
@@ -903,7 +926,7 @@ public static partial class ConstructStation
         int n = r.U8();
         if (j != null)
             for (var a = n; a < MaxArms; a++)
-                (j.ArmTicks[a], j.RovSet[a], j.ArmPad[a]) = (0, false, None);
+                (j.ArmTicks[a], j.RovSet[a], j.ArmPad[a], j.ArmTidy[a]) = (0, false, None, false);
         for (var a = 0; a < n; a++)
         {
             var flags = r.U8();
@@ -922,7 +945,7 @@ public static partial class ConstructStation
             if (mine)
                 (j!.RovSet[a], j.RovAt[a], j.RovH[a], j.RovHook[a]) = ((flags & 2) != 0, at, h, hook);
             if (mine)
-                j!.ArmPad[a] = pad;
+                (j!.ArmPad[a], j.ArmTidy[a]) = (pad, (flags & 1) != 0 && (flags & 4) == 0 && pad != None); // (a tidy: a pad and no step)
             if ((flags & 1) == 0)
             {
                 if (mine)

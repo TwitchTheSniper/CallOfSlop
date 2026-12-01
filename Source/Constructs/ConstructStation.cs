@@ -2337,6 +2337,13 @@ public static partial class ConstructStation
             }
         }
         var moving = (j.State != StationState.Building || j.Fitted >= j.Steps) && TickTrips(world, c, t, j); // (rovers driving home)
+        if (j.State != StationState.Building && !moving)
+        {
+            // (no build on: an idle rover may tidy a storage pad, ConstructStationTidy.cs; the station stays open while one does)
+            Span<StationDock> idleDocks = stackalloc StationDock[MaxArms];
+            var nd = StationRovers.Docks(c, t, idleDocks);
+            moving = TidyLook(world, c, t, j, idleDocks[..nd], nd);
+        }
         if (j.State != StationState.Building)
             return moving || j.Return.Count > 0 || j.State == StationState.Done && j.Repeat > 0
                 || j.State == StationState.Done && j.Body != 0 && j.RolledBody != j.Body && j.Role != 1 && !Dresses(j) && ConstructRollOut.RunOut(c, t) >= 0; // (open until its build has rolled out)

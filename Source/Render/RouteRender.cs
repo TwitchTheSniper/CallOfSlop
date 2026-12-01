@@ -695,6 +695,9 @@ public static class RouteRender
             var hide = rd.GantryTable && world.GantryJobCount > 0 ? ConstructGantry.CarriedOff(world, c.Id, part, ConstructConveyor.Clock) : -1; // (a module a gantry's arm carries: its copy here isn't drawn)
             Span<byte> held = stackalloc byte[ConstructRackPack.MaxLanes];
             Span<byte> ranks = stackalloc byte[ConstructStation.MaxArms];
+            int tidySlab = -1, tidyLane = -1; // (a piece a station's rover carries on its storage pad: ConstructStationTidy.cs)
+            if (rd.IsLayDownPad)
+                ConstructStation.TidyHeld(c, part, st, rd, ConstructConveyor.Clock, out tidySlab, out tidyLane);
             for (var s = 0; s < st.SlabN; s++)
             {
                 if (ConstructParts.Get(st.Slabs![s].Def) is not { } d || d.Boxes.Length == 0)
@@ -708,6 +711,12 @@ public static class RouteRender
                     for (var i = 0; i < off; i++)
                         if (ConstructRackPack.NthLast(st, st.Slabs[s].Def, ranks[i], out var hs, out var hl, out var hy) && hs == s)
                             (held[hl], anyHeld) = ((byte)Math.Max(held[hl], st.SlabLanes![s * ConstructRackPack.MaxLanes + hl] - hy), true);
+                }
+                if (s == tidySlab && tidyLane >= 0)
+                {
+                    if (!anyHeld)
+                        held.Clear();
+                    (held[tidyLane], anyHeld) = ((byte)Math.Max(held[tidyLane], (byte)1), true);
                 }
                 var skipLane = -1;
                 if (hide >= 0 && st.Slabs[s].Def == hide)

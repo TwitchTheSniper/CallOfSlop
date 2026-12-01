@@ -122,7 +122,7 @@ public static class StationRender
                 if (u >= p.GripT && u < p.FitT)
                 {
                     carried = j.ArmDef[a];
-                    if (u >= place && p.FitT > place)
+                    if (u >= place && p.FitT > place && !j.ArmTidy[a]) // (no weld for a piece set down on a pad: a tidy)
                         weld = MathF.Sin((float)(now * 40.0)) > -0.2f ? 1f : 0f; // (the weld's flicker round the piece while it is held in its place)
                 }
             }
