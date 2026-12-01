@@ -1055,6 +1055,26 @@ public static class ConstructCrafting
         return false;
     }
 
+    /// <summary>
+    /// Does machine <paramref name="m"/>'s out conveyor bring its pieces to one of station <paramref name="t"/>'s own pick pads, straight or
+    /// across the beds of machines its pieces roll through (a Panel Former, a Laser Cutter, a low-bed press)? Such a machine feeds the
+    /// station whether or not a Line Console of the station's runs it, so a split shares the station's pieces over it too
+    /// (<see cref="SplitAsk"/>). Allocates nothing.
+    /// </summary>
+    internal static bool EndsOnOwnPad(Construct c, int m, int t)
+    {
+        // (the walk ConstructBakeOven's pad finder takes from a console's machines: down the out runs a few beds deep, a run of tiles, a
+        // turntable field's crossing, the next bed, to the first pad)
+        var at = m;
+        for (var hop = 0; hop < 8 && at >= 0 && at < c.PartCount; hop++)
+        {
+            if (ConstructConveyor.OutPad(c, at) is >= 0 and < ushort.MaxValue and var op)
+                return ConstructStation.IsOwnPad(c, t, op);
+            at = ConstructConveyor.Out(c, at) is >= 0 and var o && c.Routes[o].To < c.PartCount ? c.Routes[o].To : -1;
+        }
+        return false;
+    }
+
     private static bool OthersNeed(Construct c, CraftNet net, int t, ushort id, in WorkOrder what, int lines)
     {
         var asked = 0;
@@ -1378,9 +1398,13 @@ public static class ConstructCrafting
         maker = first;
         Span<int> own = stackalloc int[64];
         var on = ConstructBakeOven.LineMachines(c, t, own);
+        var cls = SplitClass(c.DefOf(first));
+        if (c.DefOf(t).IsBuildStation)
+            for (var i = 0; i < net.MachineN && on < own.Length; i++)
+                if (net.Machines[i] is var lm && SplitClass(c.DefOf(lm)) == cls && own[..on].IndexOf(lm) < 0 && EndsOnOwnPad(c, lm, t))
+                    own[on++] = lm; // (and every machine whose pieces end on the station's own pick pads, a console or none: any works, 2026-12-01)
         if (on == 0 || own[..on].IndexOf(first) < 0)
             return 0; // (no lines of its own: the first machine with a way, as before; never split over every line the conveyors join)
-        var cls = SplitClass(c.DefOf(first));
         var what = o.What with { Count = (ushort)ask, Made = 0 };
         var spec = cls == 4 ? Pressed.SpecOf(what) : null; // (a press's split: the die the order needs)
         var n = 0;
