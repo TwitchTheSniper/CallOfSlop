@@ -1,0 +1,148 @@
+using System.Text.Json.Nodes;
+using static CallOfSlop.PlanetGen;
+
+namespace CallOfSlop;
+
+/// <summary>
+/// Tangle, Caledon's big jungle moon (Karl, 2026-11-29), overhauled after the second opinion on its look (Sean,
+/// 2026-11-30: /mnt/project-files/second-opinion/6-tangle-look, Neon's direction adopted): sunlit, humid, vertical
+/// tropical country, high-contrast rather than grey-green; more relief so highland jungle and cloud forest show; rock on
+/// cliffs from 32 degrees; cloud base above the peaks; clearer calm days. Every metre here is the ground's own (the old
+/// Python tool wrote it at a quarter size and grew it; the values below are those grown ones where unchanged).
+/// </summary>
+public static class TangleWorld
+{
+    public static PlanetDef Make()
+    {
+        var w = new PlanetDef
+        {
+            Name = "Tangle", Order = 8, Radius = 16000, Strength = 10, Landing = -45, PoleFlat = 90, PoleEdge = 220, // (level with the low jungle round the pole: the broader relief put 36 m on a mesa)
+            Description = "Tangle, Caledon's big moon in Frostreach (Systems/Frostreach.json): a 16 km jungle, hot and wet from pole to pole. Giant trees stand over a closed canopy, karst towers break the slopes, cloud forest caps the volcanic peaks, and gorges, crater lakes and palm swamps cut the low ground. Gold and copper under the roots.",
+        };
+        w.Skybox = new JsonObject
+        {
+            ["preset"] = "clear", ["zenith"] = "#6e9498", ["horizon"] = "#dce4d2", ["ground"] = "#3a4a2c",
+            ["sun"] = new JsonObject { ["color"] = "#fff2cc", ["intensity"] = 1.35 },
+            ["clouds"] = new JsonObject { ["coverage"] = 0.48, ["density"] = 0.65, ["altitude"] = 2300, ["speed"] = 8 }, // (base above the 1.7 km peaks)
+            ["haze"] = new JsonObject { ["color"] = "#c8d6c4", ["strength"] = 0.55 },
+            ["ambient"] = 0.65,
+        };
+        w.Rain = new JsonObject { ["seed"] = 11, ["haze"] = 0.28 }; // (calm days see about 4 km; storms and their mist still close in)
+        w.Surface = new JsonObject
+        {
+            ["grass"] = "#283e18", ["dirt"] = "#3e3220", ["rock"] = "#464b42", ["sand"] = "#a89668",
+            ["dirtSlope"] = 24, ["rockSlope"] = 36, ["sandBelow"] = -120, // (rock from 32 degrees, full at 40: cliffs and gorge walls show rock)
+            ["sea"] = "#2d7a6e", ["seaDeep"] = "#133d3a", ["seaShore"] = "#a89668",
+        };
+        w.Ore = new JsonObject
+        {
+            ["gold vein"] = 1.5, ["copper vein"] = 1.5, ["sand bed"] = 1, ["iron vein"] = 0.6, ["stone seam"] = 0.8, ["helium pocket"] = 0, ["levite seam"] = 0.5,
+        };
+        // Karl (2026-11-30): "populated with zombies". A dozen round each person, risen from the jungle floor 35-80 m off.
+        w.Wilds = new JsonObject { ["zombies"] = 12, ["near"] = 35, ["far"] = 80, ["gone"] = 170, ["every"] = 3, ["runners"] = 0.25 };
+
+        w.Features.AddRange(
+        [
+            Noise(230, 5600, 6, 91), // broad relief: enough height for the highland tiers
+            Noise(180, 2480, 5, 92, ("ridged", true)), // broken hill country everywhere
+            Mountain(40, 60, 3600, 1240, 93, ridges: 0.9, erosion: 0.9), // the Crown, the tallest
+            Mountain(-20, 150, 3000, 1040, 94, ridges: 0.9, erosion: 0.9),
+            Mountain(10, 260, 3200, 1120, 95, ridges: 0.85, erosion: 0.9),
+            Mountain(-55, 320, 2600, 880, 96, ridges: 0.9, erosion: 0.85),
+            Mountain(60, 200, 2400, 800, 97, ridges: 0.85, erosion: 0.9),
+            Mountain(82, 35, 2200, 950, 98, ridges: 0.9, erosion: 0.9), // the Watch: the peak on the start's skyline
+            Crater(40, 60, 480, 180, 50), // the Crown's caldera
+            Crater(-30, 40, 880, 140, 60),
+            Crater(15, 120, 640, 110, 40),
+            Terrace(44, 0.7, -5, 200, 4400, 2400), // the Stair: karst benches
+            // Gorges: narrower and more winding than before, so they read as cuts, not worms, from the air.
+            Rift(25, 100, 70, 12800, 560, 340, 0.2, 1800, 31), // the Throat
+            Rift(-10, 220, 160, 10400, 500, 280, 0.2, 1600, 32),
+            Rift(55, 300, 30, 8800, 480, 240, 0.25, 1700, 33),
+            Rift(-40, 90, 120, 8000, 440, 220, 0.25, 1520, 34),
+            Noise(9, 60, 3, 35, ("ridged", true), ("lat", -5.0), ("lon", 200.0), ("radius", 4400.0), ("edge", 2000.0)), // the Stair's broken limestone
+            Rift(0, -60, 110, 14000, 600, 300, 0.15, 2080, 35), // the Abyss
+            Rift(84, 60, 45, 3600, 520, 180, 0.2, 900, 37), // the Cut: a gorge in sight of the start
+            Noise(4, 30, 3, 36),
+            Noise(0.5, 12, 2, 9), // the grain under your feet
+            // Seas after the fine grain (water is flat), where the old tool's seeded draw put them.
+            Sea(27.44, 155.66, 4400, 90, 1520, 0.41, true, 360),
+            Sea(15.96, 16.81, 3200, 80, 1200, 0.5, true, 361),
+            Sea(-57.2, 255.09, 2400, 70, 960, 0.45, true, 362),
+        ]);
+        w.Sites.Add(("home", 25, 100, 80, -240, 140));
+        w.Sites.Add(("data", -30, 40, 110, -100, 160));
+        w.Biomes = Biomes();
+        return w;
+    }
+
+    /// <summary>
+    /// Seven tiers (Neon's table, 2026-11-30), their heights tuned to the ground with --check-planetoid: lowland jungle
+    /// about 44%, highland 17%, karst 11% (a band of wetness, so it doesn't take every hill), savanna 10%, flowering slope 9%,
+    /// coastal swamp 6%, cloud forest 2% (only the six peaks rise past 280 m). Until their own meshes exist, "tree" at 36-52 m stands in for the emergent,
+    /// "scotspine" for the acacia and "shrub" for the giant fern.
+    /// </summary>
+    private static JsonObject Biomes()
+    {
+        var list = new JsonArray
+        {
+            Biome("coastal swamp", 0.72, 3.0, -600, 60, 14, "#243d1e", "#3e3220", "#464b42",
+                Plant("palm", 0.014, 9, 15, "#2d5e1e", ("bark", "#4e3c28"), ("patch", 0.5), ("patchScale", 40.0), ("stand", 0.6)),
+                Plant("reed", 0.16, 1.2, 1.9, "#4d5b24", ("patch", 0.6), ("patchScale", 14.0), ("slope", 8.0)),
+                Plant("bracken", 0.10, 0.9, 1.5, "#2a4d20", ("patch", 0.4), ("patchScale", 25.0)),
+                Plant("bush", 0.04, 1.0, 1.6, "#1f3a19", ("patch", 0.4)),
+                Plant("grass", 0.30, 0.7, 1.2, "#30421e", ("jitter", 0.2))),
+            Biome("lowland jungle", 0.38, 3.0, -600, 180, 42, "#223c16", "#3e3220", "#464b42",
+                Plant("tree", 0.0014, 36, 52, "#3b6e22", ("bark", "#3c3022"), ("patch", 0.6), ("patchScale", 120.0), ("stand", 0.5)), // (emergents)
+                Plant("tree", 0.013, 16, 24, "#244d18", ("bark", "#3a2e20"), ("patch", 0.3), ("patchScale", 70.0), ("stand", 0.7), ("jitter", 0.12)),
+                Plant("tree", 0.00035, 30, 42, "#d49a2a", ("bark", "#4a3a2a"), ("patch", 0.75), ("patchScale", 300.0), ("jitter", 0.15)), // (gold flowering emergents)
+                Plant("palm", 0.009, 9, 14, "#2d5e1e", ("bark", "#4e4230"), ("patch", 0.4), ("patchScale", 45.0), ("stand", 0.5)),
+                Plant("shrub", 0.14, 1.4, 2.2, "#2a521c", ("patch", 0.4), ("patchScale", 12.0)), // (giant ferns)
+                Plant("bracken", 0.10, 1.0, 1.7, "#244516", ("patch", 0.5)),
+                Plant("bush", 0.05, 1.0, 1.7, "#1b3512", ("patch", 0.3)),
+                Plant("grass", 0.18, 0.5, 0.9, "#293e19", ("patch", 0.4))),
+            Biome("highland jungle", 0.25, 3.0, 130, 400, 48, "#28441c", "#3e3220", "#464b42",
+                Plant("scotspine", 0.0018, 26, 42, "#2f5a20", ("bark", "#6b5946"), ("patch", 0.5), ("patchScale", 150.0), ("stand", 0.5)), // (umbrella crowns)
+                Plant("tree", 0.012, 14, 22, "#1f4216", ("bark", "#3d3024"), ("patch", 0.3), ("patchScale", 60.0), ("stand", 0.6), ("jitter", 0.12)),
+                Plant("tree", 0.0003, 24, 34, "#a8443a", ("bark", "#4a3a2a"), ("patch", 0.7), ("patchScale", 300.0), ("jitter", 0.15)), // (red flowering crowns, rarer)
+                Plant("palm", 0.004, 8, 12, "#2d5e1e", ("bark", "#4e4230")),
+                Plant("shrub", 0.14, 1.2, 1.8, "#2e5224", ("patch", 0.3)),
+                Plant("bracken", 0.10, 0.9, 1.5, "#28471c", ("patch", 0.4), ("patchScale", 15.0)),
+                Plant("boulder", 0.0015, 0.4, 1.8, "#4c5240", ("slope", 45.0), ("skew", 2.2))),
+            Biome("karst towers", 0.42, 0.68, 120, 900, 90, "#2c4822", "#4e3b26", "#8e9186",
+                Monolith("pillar", 0.00014, 1.2, 2.5, "#8e9186", ("slope", 45.0), ("patch", 0.85), ("patchScale", 500.0)),
+                Monolith("needle", 0.0001, 1.2, 2.5, "#8a8d82", ("slope", 45.0), ("patch", 0.85), ("patchScale", 500.0)),
+                Monolith("arch", 0.00003, 1.0, 2.2, "#8a8d82", ("slope", 32.0), ("patch", 0.85), ("patchScale", 500.0)),
+                Plant("palm", 0.008, 7, 12, "#2a501a", ("bark", "#4e4230"), ("slope", 32.0)),
+                Plant("tree", 0.008, 10, 16, "#1f3c16", ("bark", "#3d3024"), ("slope", 35.0), ("stand", 0.5)),
+                Plant("bracken", 0.08, 0.8, 1.4, "#294a20", ("slope", 40.0), ("patch", 0.4)),
+                Plant("boulder", 0.003, 0.5, 2.4, "#7e8176", ("slope", 50.0), ("skew", 2.4))),
+            Biome("cloud forest", -1.0, 3.0, 280, 20000, 65, "#2d4628", "#3a4028", "#464b42",
+                Plant("tree", 0.014, 7, 13, "#2a4824", ("bark", "#3a3a2e"), ("patch", 0.3), ("patchScale", 40.0), ("stand", 0.6), ("slope", 48.0)),
+                Plant("spruce", 0.004, 9, 15, "#1b381e", ("bark", "#3e3226"), ("stand", 0.5), ("slope", 48.0)),
+                Plant("shrub", 0.16, 0.8, 1.3, "#325026", ("patch", 0.3)),
+                Plant("heather", 0.14, 0.5, 0.9, "#5a354a", ("patch", 0.4)),
+                Plant("boulder", 0.002, 0.4, 2.0, "#4b4d45", ("slope", 60.0), ("skew", 2.4))),
+            Biome("savanna", -1.0, 0.30, -600, 700, 26, "#7e8c34", "#6a4b2b", "#585a50",
+                Plant("grass", 0.85, 0.8, 1.5, "#8fa038", ("jitter", 0.22), ("patch", 0.3)),
+                Plant("grass", 0.22, 0.6, 1.1, "#b59e42", ("jitter", 0.2), ("patch", 0.6), ("patchScale", 15.0)),
+                Plant("scotspine", 0.0014, 12, 22, "#2f561e", ("bark", "#715c44"), ("patch", 0.5), ("patchScale", 120.0)), // (acacias)
+                Plant("palm", 0.001, 8, 12, "#3c6224", ("bark", "#5e4f3a"), ("patch", 0.4), ("patchScale", 80.0)),
+                Plant("bush", 0.015, 0.9, 1.6, "#2e4a1c", ("patch", 0.5), ("patchScale", 35.0)),
+                Plant("boulder", 0.0022, 0.6, 2.4, "#565852", ("skew", 2.0))),
+            Biome("flowering slope", 0.26, 0.42, 80, 480, 38, "#5a662c", "#5a3a24", "#5a5c54",
+                Plant("heather", 0.28, 0.6, 1.1, "#9e476e", ("patch", 0.65), ("patchScale", 35.0)),
+                Plant("grass", 0.40, 0.6, 1.0, "#728033", ("patch", 0.4)),
+                Plant("scotspine", 0.0008, 12, 20, "#2f561e", ("bark", "#715c44"), ("patch", 0.5), ("patchScale", 100.0)),
+                Plant("scree", 0.12, 0.4, 1.0, "#5a5c54", ("patch", 0.5), ("patchScale", 12.0)),
+                Plant("boulder", 0.002, 0.4, 1.8, "#50524a", ("slope", 45.0), ("skew", 2.2))),
+        };
+        return new JsonObject
+        {
+            ["seed"] = 7, ["tempPole"] = 22, ["tempEquator"] = 31, ["lapse"] = 6.5, ["tempNoise"] = 1.5, ["tempScale"] = 2400,
+            ["wetScale"] = 2400, ["wetLow"] = 40, ["wetLowEdge"] = 160, ["wetLowAdd"] = 0.35,
+            ["clumps"] = 0.78, ["clumpScale"] = 95, ["standScale"] = 220,
+            ["list"] = list,
+        };
+    }
+}
