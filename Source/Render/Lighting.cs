@@ -114,6 +114,7 @@ public static unsafe class Lighting
         uniform vec4 uSkyHaze;    // horizon glow colour, strength
         uniform vec4 uOuterFog;   // flat shaped maps: centre x, z, start / end radius (w <= z: off); see LightSetup.OuterFog
         uniform vec4 uOuterR[16]; // with uOuterFog: the fade's start radius per direction, 64 packed 4 to a vec4 (Map.OuterFogStarts)
+        uniform sampler3D uAerial; // the haze volume (AerialFog.cs, texture unit 32; read only while its flag in the cloud block is on)
         uniform vec4 uLitFog;     // planetoids: x light on the air / a clear day's, y sun through the clouds, z horizon dip, w 1 = on (LightSetup.LitFog)
 
         // wrap: 0 = plain Lambert (solid surfaces), ~0.5 = leaves (light leaks round the edges)
@@ -173,7 +174,6 @@ public static unsafe class Lighting
         // count for each of 16 x 9 x 24, then ClusterSlots light numbers for each (LightGrid.BinSrc fills them).
         layout(std430, binding = 5) readonly buffer LitLights { vec4 uLights[]; };
         layout(std430, binding = 7) readonly buffer LitClusters { uint uClusterN[3456]; uint uClusterI[]; };
-        layout(std430, binding = 0) readonly buffer CloudShade { vec4 uCloudH[5]; float uCloudT[]; }; // the cloud shadow grid (CloudVolume.Shade.cs)
         const int ClusterSlots = 128;
         const int PlainMost = 64;
         #define uDynPos(i) uLights[(i) * 4]
@@ -308,39 +308,7 @@ public static unsafe class Lighting
             return mix(lit * 0.25, 1.0, smoothstep(0.8, 1.0, edge));
         }
 
-        // How much of the sun gets through the clouds to world point p (CloudVolume.Shade.cs): the sun's ray from p to the cloud base,
-        // read off the cloud shadow grid there (bilinear), fading to the sky's average cover at the grid's edge; never below the
-        // floor (uCloudH[3].w: light the cloud scatters on). 1 while the grid is off (no volume clouds) or above the base.
-        float CloudSun(vec3 p)
-        {
-            if (uCloudH[2].w < 0.5)
-                return 1.0;
-            vec3 e = p - uCloudH[0].xyz;
-            float gb = uCloudH[0].w;
-            float c = dot(e, e) - gb * gb;
-            if (c > 0.0)
-                return 1.0;
-            float b = dot(e, uSunDir);
-            vec3 d = (e + uSunDir * (-b + sqrt(max(b * b - c, 0.0)))) / gb;
-            float du = dot(d, uCloudH[3].xyz);
-            float tr = uCloudH[4].x;
-            if (du > 0.2)
-            {
-                vec2 l = vec2(dot(d, uCloudH[1].xyz), dot(d, uCloudH[2].xyz)) / du * gb * uCloudH[1].w;
-                float edge = max(abs(l.x), abs(l.y)) * 2.0;
-                if (edge < 1.0)
-                {
-                    const int N = 128; // (CloudVolume.ShadeN)
-                    vec2 g = (l + 0.5) * float(N) - 0.5;
-                    ivec2 i0 = clamp(ivec2(floor(g)), ivec2(0), ivec2(N - 2));
-                    vec2 f = clamp(g - vec2(i0), 0.0, 1.0);
-                    int k = i0.y * N + i0.x;
-                    float t = mix(mix(uCloudT[k], uCloudT[k + 1], f.x), mix(uCloudT[k + N], uCloudT[k + N + 1], f.x), f.y);
-                    tr = mix(t, tr, smoothstep(0.8, 1.0, edge));
-                }
-            }
-            return mix(uCloudH[3].w, 1.0, tr);
-        }
+        """ + CloudVolume.ShadeGlsl + """
 
         // SunShadow without the clouds: the ships' map and the world's.
         float SunShadowNear(vec3 p, vec3 n)
@@ -689,12 +657,29 @@ public static unsafe class Lighting
             return k < 1e-3 ? 1.0 : (1.0 - exp(-k)) / k;
         }
 
+        // The haze volume (AerialFog.cs) along v (from the eye, dist long): what gets through and what the air adds, from the 3D texture laid
+        // round the camera each frame (direction by azimuth and a horizon-packed height, distance by its square root). False while it is off.
+        bool AerialApply(inout vec3 col, vec3 v, float dist)
+        {
+            if (uCloudH[6].w < 0.5)
+                return false;
+            vec3 d = v / max(dist, 1e-4);
+            float e = clamp(dot(d, uCloudH[7].xyz), -1.0, 1.0);
+            float az = atan(dot(d, uCloudH[6].xyz), dot(d, uCloudH[5].xyz)) * 0.15915494 + 0.5;
+            float el = 0.5 + 0.5 * sign(e) * sqrt(abs(e));
+            vec4 a = texture(uAerial, vec3(az, el, sqrt(min(dist * uCloudH[5].w, 1.0))));
+            col = col * a.a + a.rgb;
+            return true;
+        }
+
         vec3 ApplyFog(vec3 col, vec3 world)
         {
             if (uFogRange.y <= uFogRange.x)
                 return col;
             vec3 v = world - uCam;
             float dist = length(v);
+            if (uSkyFog > 0.5 && AerialApply(col, v, dist))
+                return col;
             float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0) * uFogMax * FogHeight(v / max(dist, 1e-4), dist);
             if (uOuterFog.w > uOuterFog.z) // past a shaped map's outline: fully into the horizon, wherever the camera is
             {
@@ -717,6 +702,7 @@ public static unsafe class Lighting
         SurfaceGpu.Register(program); // the shared material table (Surfaces.cs)
         SurfaceDetail.Register(program); // the materials' detail textures (SurfaceDetail.cs)
         CloudVolume.ShadeBuffer(); // the cloud shadow grid's block, bound before any world is drawn (CloudVolume.Shade.cs)
+        Native.glUniform1i(Loc(program.Id, "uAerial\0"u8), AerialFog.Unit); // the haze volume's texture (AerialFog.cs)
         Locs(program.Id, fresh: true);
         Send(program.Id, Current);
         // A neutral sky until the first SetFog, so menus drawn before any map (gun previews) aren't tinted.
@@ -837,12 +823,17 @@ public static unsafe class Lighting
         iso += (1f - iso) * Math.Clamp(stormK, 0f, 1f);
         var lobe = 1f - CloudSunBlock * Math.Clamp(cover, 0f, 1f); // (the sun's share through the clouds alone: the haze and the sun's colour carry the time of day)
         var dip = PlanetRenderer.HorizonDip(pl, camera);
+        LitTerms = (Lum(now.AmbSky), Lum(now.SunColor), 1f / refLight, Math.Clamp(stormK, 0f, 1f), lobe);
         return now with
         {
             LitFog = new Vector4(MathF.Round(Math.Clamp(iso, 0f, 1.25f) * 64f) / 64f, MathF.Round(Math.Clamp(lobe, 0f, 1f) * 64f) / 64f,
                 MathF.Round(dip * 256f) / 256f, 1f),
         };
     }
+
+    /// <summary>The last <see cref="LitFog"/>'s light on the air (the haze volume lights each of its samples with them, <see cref="AerialFog"/>):
+    /// the sky's ambient and the sun's brightness (before the clouds), one over a clear day's, the storm's share, the sun through the cover.</summary>
+    public static (float Amb, float Sun, float InvRef, float StormK, float CloudAvg) LitTerms;
 
     private static float Lum(Vector3 c) => (c.X + c.Y + c.Z) / 3f;
 
