@@ -106,6 +106,28 @@ public static class TangleWorld
             Sea(27.44, 155.66, 4400, 90, 1520, 0.41, true, 360),
             Sea(15.96, 16.81, 3200, 80, 1200, 0.5, true, 361),
             Sea(-57.2, 255.09, 2400, 70, 960, 0.45, true, 362),
+            // Lakes (Tangle terrain wave 2, Sean 2026-12-01): a crater lake in the Crown's caldera and the crater at 15, 120,
+            // and tarns in the mountains' high hollows. Each is a small sea: its level the ground round its rim.
+            Sea(40, 60, 300, 35, 150, 0.25, true, 363), // the Crown's crater lake
+            Sea(15, 120, 420, 30, 200, 0.3, true, 364),
+            Sea(-18, 147, 160, 14, 90, 0.35, true, 365), // tarns
+            Sea(13, 263, 170, 14, 90, 0.35, true, 366),
+            Sea(58, 203, 140, 12, 80, 0.35, true, 367),
+            Sea(-52, 322, 150, 12, 80, 0.35, true, 368),
+            Sea(84.59, 119.0, 150, 10, 70, 0.3, true, 369), // pools at the gorges' low ends, where their rivers end
+            Sea(8.78, -80.34, 170, 10, 80, 0.3, true, 370),
+            Sea(-25.42, -134.13, 160, 10, 80, 0.3, true, 371),
+            // Rivers last (water is flat across and only ever falls along them): traced down the ground from their sources
+            // to the seas, with rapids where it steepens and falls over the cliffs, or along a gorge's level floor.
+            River(40, 60, 235, 40000, 10, 34, 381, ("toLat", 18.0), ("toLon", 21.0), ("steer", 40.0)), // the Crown river: out of the caldera lake, down to the sea at 16, 17
+            River(13, 263, 190, 40000, 8, 30, 382, ("toLat", -54.0), ("toLon", 256.0)), // out of the tarn on the third peak, south to the sea at -57, 255
+            River(-18, 147, 10, 40000, 8, 28, 383, ("toLat", 24.0), ("toLon", 155.0)), // out of the tarn on the second peak, north to the sea at 27, 156
+            River(58, 203, 230, 40000, 7, 26, 384, ("toLat", 29.0), ("toLon", 160.0)),
+            River(15, 120, 75, 40000, 9, 28, 385, ("toLat", 26.0), ("toLon", 151.0)), // out of the crater lake
+            // Gorge rivers along the level floors, ending in a pool at the low end.
+            RiverAlongRift(16000, 84, 60, 45, 3600, 520, 900, 37, 9, 16, 386, 0.07), // the Cut's river, in sight of the start
+            RiverAlongRift(16000, 0, -60, 110, 14000, 600, 2080, 35, 12, 30, 387, 0.06), // the Abyss's river
+            RiverAlongRift(16000, -10, 220, 160, 10400, 500, 1600, 32, 10, 26, 388, 0.06),
         ]);
         w.Sites.Add(("home", 25, 100, 80, -335, 140)); // (on the Throat's level floor)
         w.Sites.Add(("data", -30, 40, 110, -100, 160));
@@ -201,7 +223,7 @@ public static class TangleWorld
         return new JsonObject
         {
             ["seed"] = 7, ["tempPole"] = 22, ["tempEquator"] = 31, ["lapse"] = 6.5, ["tempNoise"] = 1.5, ["tempScale"] = 2400,
-            ["wetScale"] = 2400, ["wetLow"] = 40, ["wetLowEdge"] = 160, ["wetLowAdd"] = 0.35,
+            ["wetScale"] = 2400, ["wetLow"] = 40, ["wetLowEdge"] = 160, ["wetLowAdd"] = 0.35, ["featureWet"] = 0.3,
             ["clumps"] = 0.78, ["clumpScale"] = 95, ["standScale"] = 220,
             ["list"] = list,
         };
