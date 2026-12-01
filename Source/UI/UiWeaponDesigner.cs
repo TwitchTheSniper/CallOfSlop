@@ -6,9 +6,12 @@ namespace CallOfSlop;
 
 /// <summary>
 /// The Weapon Designer (weapon assemblies, sheet 11; Sean 2026-11-29: its own screen, on its own console): the use key at a Weapon Designer
-/// Console opens it over the match (Program.SandboxWeaponDesigner.cs). On the left the design (<see cref="WeaponDesign"/>): its name, size,
-/// gun, trunk segments, autoloader, ready magazine and gunhouse, and the player's kept designs and the shipped turrets to start from; on the
-/// right its numbers and checks (<see cref="WeaponDesignCheck"/>, run again only when a choice changes). Keep puts it in the player's
+/// Console opens it over the match (Program.SandboxWeaponDesigner.cs). Laid out as the Weapon Workbench (Sean, 2026-12-01: "drag pieces on
+/// and fully explore the customization"): on the left the gun's pieces to drag onto it (UiWeaponDesignerPieces.cs), in the middle the
+/// design in 3D with a ring on each place a piece goes, and the gun's bore, barrel and charge under it; on the right the mount's choices
+/// (<see cref="WeaponDesign"/>: size, ring, trunk, autoloader, ready magazine, gunhouse) and its numbers and checks
+/// (<see cref="WeaponDesignCheck"/>, run again only when a choice changes). Undo and Redo step back through every change; Start from takes
+/// up a shipped turret or one of the player's kept designs. Keep puts it in the player's
 /// WeaponDesigns; Send to works asks Program to send its blueprint up from the console with a count, to the nearest Building Station
 /// that takes it (Game.SandboxPlanBlueprintSend).
 /// </summary>
@@ -39,6 +42,8 @@ public sealed partial class Ui
     public void OpenWeaponDesigner()
     {
         _wdMissiles = null;
+        _wdBase ??= _wd.Copy();
+        WdDragCancel();
         WeaponDesignerOpen = true;
         WeaponDesignerSendAsk = null;
         _wdKept = null;
@@ -58,7 +63,7 @@ public sealed partial class Ui
     private void WdUse(WeaponDesign d)
     {
         _wd = d.Copy();
-        _wdCheck = null;
+        WdChanged();
         if (_wdName != null)
             ImGuiSafe.SetInput(_wdName, _wd.Name);
     }
@@ -71,7 +76,7 @@ public sealed partial class Ui
         var open = true;
         var vp = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(new float2(vp.WorkPos.X + vp.WorkSize.X * 0.5f, vp.WorkPos.Y + vp.WorkSize.Y * 0.5f), ImGuiCond.Appearing, new float2(0.5f, 0.5f));
-        ImGui.SetNextWindowSize(new float2(MathF.Min(860 * _scale, vp.WorkSize.X * 0.95f), MathF.Min(600 * _scale, vp.WorkSize.Y * 0.9f)), ImGuiCond.Appearing);
+        ImGui.SetNextWindowSize(new float2(MathF.Min(1320 * _scale, vp.WorkSize.X * 0.95f), MathF.Min(780 * _scale, vp.WorkSize.Y * 0.9f)), ImGuiCond.Appearing);
         ImGui.SetNextWindowBgAlpha(0.97f);
         if (ImGui.Begin("Weapon Designer###weapondesigner"u8, ref open, ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse))
         {
@@ -81,14 +86,29 @@ public sealed partial class Ui
             ImGui.SameLine();
             ImGui.TextColored(ThDim, "a weapon module for a socket"u8);
             ImGui.Separator();
-            var half = ImGui.GetContentRegionAvail().X * 0.5f;
-            if (ImGui.BeginChild("##wdleft"u8, new float2(half - 6 * _scale, 0), ImGuiChildFlags.None))
-                WdChoices();
+            WdToolbar();
+            var r = _wdCheck ??= WeaponDesignCheck.Run(_wd);
+            var avail = ImGui.GetContentRegionAvail();
+            var leftW = avail.X * 0.24f;
+            var midW = avail.X * 0.42f;
+            if (ImGui.BeginChild("##wdpieces"u8, new float2(leftW, 0), ImGuiChildFlags.Borders))
+                WdPieces();
+            ImGui.EndChild();
+            ImGui.SameLine();
+            if (ImGui.BeginChild("##wdmid"u8, new float2(midW, 0), ImGuiChildFlags.None))
+                WdCentre(r);
             ImGui.EndChild();
             ImGui.SameLine();
             if (ImGui.BeginChild("##wdright"u8, default, ImGuiChildFlags.None))
-                WdNumbers();
+            {
+                WdChoices();
+                ImGui.Separator();
+                WdNumbers(_wdCheck ??= WeaponDesignCheck.Run(_wd));
+            }
             ImGui.EndChild();
+            WdDragUpdate();
+            WdShortcuts();
+            WdCommit();
         }
         ImGui.End();
         if (!open)
@@ -99,17 +119,11 @@ public sealed partial class Ui
     private void WdChoices()
     {
         var changed = false;
-        _wdName ??= new ImInputString(WeaponDesign.MaxName + 1);
-        ImGui.SetNextItemWidth(260 * _scale);
-        if (ImGui.InputText("Name##wdname"u8, _wdName))
-        {
-            _wd.Name = ImGuiSafe.Text(_wdName).Trim();
-            changed = true;
-        }
-        ImGui.TextColored(ThDim, "Mount"u8);
+        ImGui.TextColored(ThAmber, "MOUNT"u8);
         for (var k = 0; k < WdMounts.Length; k++)
         {
-            ImGui.SameLine();
+            if (k > 0)
+                ImGui.SameLine();
             ImGui.PushID(100 + k);
             if (ImGui.RadioButton(WdMounts[k].Label, _wd.Mount == (WeaponMount)k) && _wd.Mount != (WeaponMount)k)
             {
@@ -125,27 +139,62 @@ public sealed partial class Ui
         {
             WeaponMount.Hardpoint => WdHardpoint(),
             WeaponMount.Casemate => WdCasemate(),
-            WeaponMount.Spinal => WdGun(),
+            WeaponMount.Spinal => false, // (its gun is chosen under the picture: WdCentre)
             WeaponMount.Launcher => WdLauncher(),
             _ => WdTurret(),
         };
         if (changed)
-        {
-            _wdCheck = null;
-            _wdSaid = "";
-            _wdKitSeen = null;
-        }
+            WdChanged();
+    }
 
-        ImGui.Separator();
-        ImGui.TextColored(ThDim, "Start from"u8);
+    /// <summary>Undo, Redo, Start from (the shipped modules and the player's kept designs) and the design's name, over the three columns.</summary>
+    private void WdToolbar()
+    {
+        ImGui.BeginDisabled(_wdUndo.Count == 0 && !_wdPending);
+        if (ImGui.Button("Undo"u8))
+            WdUndo(false);
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Steps back one change. Key: Ctrl+Z"u8);
+        ImGui.SameLine();
+        ImGui.BeginDisabled(_wdRedo.Count == 0);
+        if (ImGui.Button("Redo"u8))
+            WdUndo(true);
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Does again what Undo took back. Key: Ctrl+Y"u8);
+        ImGui.SameLine();
+        if (ImGui.Button("Start from..."u8))
+        {
+            _wdKept = null;
+            ImGui.OpenPopup("##wdstart"u8);
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Take up a shipped module or one of your kept designs (Undo goes back to this one)."u8);
+        if (ImGui.BeginPopup("##wdstart"u8))
+        {
+            WdStartList();
+            ImGui.EndPopup();
+        }
+        ImGui.SameLine();
+        _wdName ??= new ImInputString(WeaponDesign.MaxName + 1);
+        ImGui.SetNextItemWidth(MathF.Max(120 * _scale, ImGui.GetContentRegionAvail().X));
+        if (ImGui.InputTextWithHint("##wdname"u8, "Design name"u8, _wdName))
+        {
+            _wd.Name = ImGuiSafe.Text(_wdName).Trim();
+            WdChanged();
+        }
+    }
+
+    private void WdStartList()
+    {
         _wdKept ??= WeaponDesignStore.List();
-        if (ImGui.BeginChild("##wdlist"u8, new float2(0, 0), ImGuiChildFlags.None))
         {
             var n = 0;
             foreach (var s in WeaponDesign.Shipped)
             {
                 ImGui.PushID(n++);
-                if (ImGui.Button("Use"u8))
+                if (ImGui.Selectable(s.Design.Name))
                 {
                     var d = s.Design.Copy();
                     d.Name = s.Design.Name.Replace("Module ", "My ", StringComparison.Ordinal);
@@ -153,14 +202,12 @@ public sealed partial class Ui
                 }
                 ImGui.PopID();
                 ImGui.SameLine();
-                ImGuiSafe.TextColored(ThText, s.Design.Name);
-                ImGui.SameLine();
                 ImGui.TextColored(ThDim, "shipped"u8);
             }
             foreach (var s in WeaponDesign.Starts)
             {
                 ImGui.PushID(n++);
-                if (ImGui.Button("Use"u8))
+                if (ImGui.Selectable(s.Name))
                 {
                     var d = s.Copy();
                     d.Name = s.Name.Replace("Module ", "My ", StringComparison.Ordinal);
@@ -168,23 +215,18 @@ public sealed partial class Ui
                 }
                 ImGui.PopID();
                 ImGui.SameLine();
-                ImGuiSafe.TextColored(ThText, s.Name);
-                ImGui.SameLine();
                 ImGui.TextColored(ThDim, "shipped"u8);
             }
             foreach (var d in _wdKept)
             {
                 ImGui.PushID(n++);
-                if (ImGui.Button("Use"u8))
+                if (ImGui.Selectable(d.Name))
                     WdUse(d);
                 ImGui.PopID();
-                ImGui.SameLine();
-                ImGuiSafe.TextColored(ThText, d.Name);
                 ImGui.SameLine();
                 ImGui.TextColored(ThDim, "my designs"u8);
             }
         }
-        ImGui.EndChild();
     }
 
     private static readonly (string Label, string Tip)[] WdMounts =
@@ -303,38 +345,11 @@ public sealed partial class Ui
         _wdBuiltOf = $"Built of{(_wd.GunCount > 1 ? $" (each of {_wd.GunCount} guns)" : "")}: {string.Join(", ", _wd.KitPartNames().Select(WeaponDesign.PieceWords))}.";
     }
 
-    /// <summary>The gun built from pieces: its receiver's pattern and bore, the barrel's length and count, the action (its fire rate), feed, muzzle device, charge and scope, and the parts it is built of.</summary>
+    /// <summary>The gun built from pieces, under its picture: its receiver's bore, the barrel's length and the powder charge, and the parts it is built of (the pieces themselves are dragged on: UiWeaponDesignerPieces.cs).</summary>
     private bool WdKit(GunKit k)
     {
         var changed = false;
         WdKitLines(k);
-        ImGui.TextColored(ThDim, "Receiver"u8);
-        for (var p = 0; p < GunKit.Patterns.Length; p++)
-        {
-            ImGui.SameLine();
-            ImGui.PushID(300 + p);
-            var pat = GunKit.Patterns[p];
-            if (ImGui.RadioButton(pat switch { "rifle" => "Rifle", "heavy" => "Heavy", _ => "Shell" }, k.Pattern == pat) && k.Pattern != pat)
-            {
-                k.Pattern = pat;
-                k.BoreCm = 0;
-                if (!WeaponDesign.KitPieces(pat, PartCategory.Action).Exists(x => x.Part == k.Action))
-                    k.Action = "";
-                if (!WeaponDesign.KitPieces(pat, PartCategory.Feed).Exists(x => x.Part == k.Feed))
-                    k.Feed = "";
-                if (!WeaponDesign.KitPieces(pat, PartCategory.Muzzle).Exists(x => x.Part == k.Muzzle))
-                    k.Muzzle = "";
-                changed = true;
-            }
-            if (ImGui.IsItemHovered())
-                ImGuiSafe.SetTooltip(pat switch
-                {
-                    "rifle" => "A rifle receiver: rifle rounds, quick and light.",
-                    "heavy" => "A heavy receiver: heavy rounds (the chain guns'), hard hitting and long reaching.",
-                    _ => "A shell receiver: shells of eight pellets, a short wide spray.",
-                });
-            ImGui.PopID();
-        }
         // The bore: the receiver pressed wider or narrower (5 cm steps), within what its seat takes.
         var bores = _wdBores;
         if (bores.Count > 0)
@@ -371,77 +386,6 @@ public sealed partial class Ui
             ImGui.TextColored(ThBad, "No barrel fits ahead of this receiver inside the socket's room."u8);
         ImGui.SameLine();
         ImGuiSafe.TextColored(ThDim, _wdBarrelM);
-        ImGui.TextColored(ThDim, "Barrels"u8);
-        ImGui.SameLine();
-        if (ImGui.RadioButton("One##wdb1"u8, k.Barrels == 1) && k.Barrels != 1)
-        {
-            k.Barrels = 1;
-            changed = true;
-        }
-        ImGui.SameLine();
-        if (ImGui.RadioButton("Two on a Twin Splitter##wdb2"u8, k.Barrels == 2) && k.Barrels != 2)
-        {
-            k.Barrels = 2;
-            changed = true;
-        }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("A Twin Splitter on the receiver's front with a barrel on each output: one shot in, two half-shots out. Its outputs are 14 cm apart, so it takes thin barrels only."u8);
-        // The action: what sets the fire rate. Each shows the rate it gives at this bore.
-        var actions = WeaponDesign.KitPieces(k.Pattern, PartCategory.Action);
-        ImGui.SetNextItemWidth(260 * _scale);
-        if (ImGui.BeginCombo("Action##wdaction"u8, _wdActionNow))
-        {
-            if (ImGui.Selectable($"Stock action: {WdRpm("")} rpm", k.Action.Length == 0) && k.Action.Length > 0)
-            {
-                k.Action = "";
-                changed = true;
-            }
-            foreach (var a in actions)
-                if (ImGui.Selectable($"{a.Part}: {WdRpm(a.Part)} rpm ({a.About.Split(',')[0]})", a.Part == k.Action) && a.Part != k.Action)
-                {
-                    k.Action = a.Part;
-                    changed = true;
-                }
-            ImGui.EndCombo();
-        }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("The action bolted on the receiver's back sets the fire rate (shown at this bore: a wider receiver fires slower). The stock one is the receiver's own."u8);
-        var feeds = WeaponDesign.KitPieces(k.Pattern, PartCategory.Feed);
-        ImGui.SetNextItemWidth(260 * _scale);
-        if (ImGui.BeginCombo("Feed##wdfeed"u8, k.Feed.Length > 0 ? k.Feed : "None: fed straight"))
-        {
-            if (ImGui.Selectable("None: fed straight from the ship"u8, k.Feed.Length == 0) && k.Feed.Length > 0)
-            {
-                k.Feed = "";
-                changed = true;
-            }
-            foreach (var f in feeds)
-                if (ImGui.Selectable(f.Part, f.Part == k.Feed) && f.Part != k.Feed)
-                {
-                    k.Feed = f.Part;
-                    changed = true;
-                }
-            ImGui.EndCombo();
-        }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("A magazine on the receiver's side: its rounds are a load, refilled from the ship's feed (an Autoloader speeds that). With none the gun is fed straight: a few seconds of fire held ready. Only feeds made for the receiver's rounds are listed."u8);
-        var muzzles = WeaponDesign.KitPieces(k.Pattern, PartCategory.Muzzle);
-        ImGui.SetNextItemWidth(260 * _scale);
-        if (ImGui.BeginCombo("Muzzle##wdmuzzle"u8, k.Muzzle.Length > 0 ? k.Muzzle : "None"))
-        {
-            if (ImGui.Selectable("None"u8, k.Muzzle.Length == 0) && k.Muzzle.Length > 0)
-            {
-                k.Muzzle = "";
-                changed = true;
-            }
-            foreach (var m in muzzles)
-                if (ImGui.Selectable(m.Part, m.Part == k.Muzzle) && m.Part != k.Muzzle)
-                {
-                    k.Muzzle = m.Part;
-                    changed = true;
-                }
-            ImGui.EndCombo();
-        }
         var charge = k.Charge;
         ImGui.SetNextItemWidth(160 * _scale);
         if (ImGui.SliderInt("Powder charge##wdcharge"u8, ref charge, PowderCharge.Min, PowderCharge.Max, "%d%%"u8))
@@ -455,11 +399,11 @@ public sealed partial class Ui
         }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("How hard the round leaves: low is a slow round on a long arc, high a fast flat one with more recoil. A short barrel wastes the top of it and shoots wide."u8);
-        changed |= ImGui.Checkbox("Gun Scope##wdscope"u8, ref k.Scope);
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("A scope on the receiver's top: its shots spread less."u8);
-        if (changed && _wd.KitLengths() is var (lo2, hi2) && hi2 >= lo2)
-            k.Calibres = Math.Clamp(k.Calibres, lo2, hi2); // (a wider bore, a splitter or a muzzle device may leave less room for the barrel)
+        if (changed)
+            _wd.KitClampBarrel(); // (a wider bore may leave less room for the barrel)
+        ImGui.TextColored(ThDim, "Fire rate"u8);
+        ImGui.SameLine();
+        ImGuiSafe.TextColored(ThText, _wdActionNow);
         // What it is built of: the pieces a works (or a player at a Gun Bench) puts together.
         ImGuiSafe.TextColoredWrapped(ThDim, _wdBuiltOf);
         return changed;
@@ -468,7 +412,6 @@ public sealed partial class Ui
     private bool WdTurret()
     {
         var changed = WdSize("S: 2 m, one gun", "M: 3 m, twin guns", "Ring, trunnion, gunhouse, trunk and autoloader all come in the turret's size; M carries a pair of guns side by side.");
-        changed |= WdGun();
         // The ring's size (sized pieces, Sean's answer Q5): from the turret's own to four fifths of its plug, in 10 cm steps; off S, M and L
         // the works' press makes it to order.
         var (least, mostCm) = (WeaponDesign.RingLeastCm(_wd.Size), WeaponDesign.RingMostCm(_wd.Size));
@@ -549,7 +492,6 @@ public sealed partial class Ui
     private bool WdHardpoint()
     {
         var changed = WdSize("S: 1x3, one gun", "M: 2x3, twin guns", "The plug the guns stand on, 3 m long so it holds a whole gun: a 2x3 takes a pair side by side.");
-        changed |= WdGun();
         changed |= ImGui.Checkbox("Ammo Box on each gun##wdbox"u8, ref _wd.Box);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("A reserve the gun fires when the ship's feed is cut or runs dry: hardpoints keep their magazines."u8);
@@ -559,7 +501,6 @@ public sealed partial class Ui
     private bool WdCasemate()
     {
         var changed = WdSize("S: 2x2", "M: 3x3, for a Cannon", "The collar and ball: S on a 2x2 plug in a well 1 m deep, M on a 3x3 in a well 1.25 m deep.");
-        changed |= WdGun();
         changed |= ImGui.Checkbox("Ammo Box on the gun##wdbox"u8, ref _wd.Box);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("A reserve on the gun, swinging with it: fired when the ship's feed is cut or runs dry."u8);
@@ -641,10 +582,8 @@ public sealed partial class Ui
         return changed;
     }
 
-    private void WdNumbers()
+    private void WdNumbers(WeaponDesignCheck.Result r)
     {
-        var r = _wdCheck ??= WeaponDesignCheck.Run(_wd);
-        WdPreview(r); // (the design in 3D, built again only when the check is: UiWeaponDesignerPreview.cs)
         ImGui.TextColored(ThAmber, "NUMBERS"u8);
         if (r.Refused != null)
         {
