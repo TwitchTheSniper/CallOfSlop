@@ -3,7 +3,7 @@
 Five planets in one star system, Frostreach (Karl, 2026-11-15; the storyline's five systems, one faction home in each,
 went with it: Cinder, Caledon and Mille moved into Frostreach, docs/space/GALAXY.md). The Dev system stays for tests. A world is a planetoid map in `Maps/Planetoids/`, named by a body's `"map"` in
 its system file. Together they are the game's map: the starts wake over or on a world
-(docs/story/STARTS.md), and one saved world holds every world the group lands on. Every map there is written by `tools/planets/make_worlds.py`: change a world in the script and run it,
+(docs/story/STARTS.md), and one saved world holds every world the group lands on. Every map there is written by `tools/planets/make_worlds.py` except Tangle, which the game's C# planet generator writes (`--gen-planet Tangle`, `Source/Planets/PlanetGen.cs` and `Worlds/TangleWorld.cs`; Sean, 2026-11-30: new worlds and overhauls go there, at their real size, and need not match the Python): change a world in its maker and run it,
 then look at it with `--check-planetoid` (docs/planets/PLANETS.md "Making a world").
 
 **Four times the size (Karl, 2026-11-19).** The Frostreach worlds are written at their old size in the script and grown
