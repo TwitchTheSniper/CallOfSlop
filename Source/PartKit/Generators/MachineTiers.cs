@@ -7,9 +7,9 @@ namespace CallOfSlop.PartKit.Generators;
 /// The Sandbox's machine tiers (Constructs/Parts/Gathering, Refining and Assembling). Was tools/constructs/machine_tiers.py;
 /// docs/sandbox/constructs/production.md, "Machine tiers".
 ///
-/// Two lines of machine now (Drill Module, Saw Module; the Sawmill, the Smelter, the Foundry and the Assemblers went to the block
-/// system), five tiers each, following the threat ladder: 1 Scrap, 2 Workshop, 3 Industrial, 4 Military, 5 Plasma. The two
-/// gathering modules are vehicle-sized (the Drill Module a compact rig with a small buffer); the others are buildings, sized in BigWidth.
+/// One line of machine now (the Saw Module; the Drill Module went for the drill kit, 2026-12-01; the Sawmill, the Smelter, the Foundry and the Assemblers went to the block
+/// system), five tiers, following the threat ladder: 1 Scrap, 2 Workshop, 3 Industrial, 4 Military, 5 Plasma. The
+/// gathering module is vehicle-sized; the others are buildings, sized in BigWidth.
 ///
 /// Higher tiers are physically larger: every box, bin and work box grows by the tier's Size from the part's origin (the centre of its
 /// bottom socket). Only what hangs below the floor keeps tier 1's length: a bit reaches the same 1.2 m under the part at every tier,
@@ -103,10 +103,6 @@ public sealed class MachineTiers : IPartGenerator
 
     private static readonly Bin ModuleBin = B([-0.435, 0.055, -0.435], [0.435, 0.64, 0.435]);
 
-    /// <summary>A Drill Module is a compact rig: no bin of its own, a small hopper as its buffer, and a named Chute out it must be connected
-    /// through to keep working. The gearhead on top takes the optional drive shaft. tier: (rated rpm of the shaft, N m it takes off it).</summary>
-    private static readonly (int Rpm, int Torque)[] DrillShaft = [default, (1800, 40), (1600, 80), (1400, 160), (1200, 320), (1000, 640)];
-
     /// <summary>The big machines' widths in metres by tier: buildings at every tier, tier 1 included. Their boxes are in units of the
     /// machine's width (x and z run -0.5 to 0.5); sockets stay on the grid because every width is a multiple of 0.5 m.</summary>
     private static readonly Dictionary<string, double[]> BigWidth = new()
@@ -129,21 +125,6 @@ public sealed class MachineTiers : IPartGenerator
 
     private static List<Line> Lines()
     {
-        var drill = new Line
-        {
-            File = "Gathering/DrillModule", Name = "Drill Module", Section = "Drills", Mass = 200, Health = 400, Armour = 6, Power = 900, Attach = 4.0,
-            Sockets = [Sk("bottom", L(0, 0, 0), "-y"), Sk("+x", L(0.25, 0.25, 0), "+x"), Sk("-x", L(-0.25, 0.25, 0), "-x"), Sk("back", L(0, 0.25, -0.25), "-z"), Sk("drive", L(0, 1, 0.75), "+y")],
-            Bulk = B([-0.155, 0.465, -0.155], [0.155, 0.615, 0.155]), Capacity = 20,
-            Description = "Drills a vein: needs power or a shaft, and a chute out.",
-            Gather = ("drill", 10, B([-0.1, -1.2, 0.55], [0.1, -0.6, 0.8])),
-            Ports =
-            [
-                new PyDict { ["name"] = "Chute out", ["type"] = "chute", ["dir"] = "out", ["at"] = L(0.19, 0.54, 0), ["face"] = "+x" },
-                new PyDict { ["name"] = "Drive in", ["type"] = "shaft", ["dir"] = "in", ["socket"] = "drive", ["at"] = L(0, 1, 0.68), ["face"] = "+y" },
-            ],
-            // What a low tier can't work yet (Constructs/Resources.json and Refining.json: "minTier").
-            Gated = new() { [1] = "Copper needs tier 2 and gold tier 3.", [2] = "Gold needs tier 3." },
-        };
         var saw = new Line
         {
             File = "Gathering/SawModule", Name = "Saw Module", Section = "Saws", Mass = 260, Health = 400, Armour = 6, Power = 900, Attach = 4.0,
@@ -153,7 +134,7 @@ public sealed class MachineTiers : IPartGenerator
         };
         return
         [
-            drill, saw, // (the Assembler, the Thruster Assembler and the Tailor went to the block system: AssemblerParts; the Smelter to SmelterParts, the Foundry to FoundryParts, the Sawmill to SawmillParts)
+            saw, // (the Drill Module went for the drill kit, DrillKitParts, 2026-12-01; the Assembler, the Thruster Assembler and the Tailor went to the block system: AssemblerParts; the Smelter to SmelterParts, the Foundry to FoundryParts, the Sawmill to SawmillParts)
         ];
     }
 
@@ -335,20 +316,6 @@ public sealed class MachineTiers : IPartGenerator
                 if (MachineLook.Work(MachineLook.D(mn, mx, color, color == MachineLook.Steel ? "steel" : null), "spin", "+y") is { } b)
                     boxes.Add(b);
             }
-            if (line.Gather.Value.Kind == "drill" && shape.Solid.FirstOrDefault(b => b.Min[1] <= -1.19) is { } bitBox && BuiltOf(bitBox, false) is { } bit)
-            {
-                double[] lo = D3(bit["min"]), hi = D3(bit["max"]);
-                double cx = (lo[0] + hi[0]) / 2, cz = (lo[2] + hi[2]) / 2, reach = (hi[0] - lo[0]) * 0.9, thin = Math.Max(0.012, (hi[0] - lo[0]) * 0.1);
-                var k = 0;
-                foreach (var f in new[] { 0.1, 0.36, 0.62, 0.84 })
-                {
-                    var y = lo[1] + (hi[1] - lo[1]) * f;
-                    if (k++ % 2 == 0)
-                        Turning([cx - reach, y, cz - thin], [cx + reach, y + 0.035, cz + thin], MachineLook.Steel);
-                    else
-                        Turning([cx - thin, y, cz - reach], [cx + thin, y + 0.035, cz + reach], MachineLook.Steel);
-                }
-            }
             if (line.Gather.Value.Kind == "saw")
                 foreach (var disc in shape.Detail.Where(b => (string?)b.Keys.Get("shape") is "cylinder" or "tube" && b.Min[2] > 0.9 && b.Max[1] - b.Min[1] < 0.06))
                     if (BuiltOf(disc, true) is { } blade)
@@ -361,7 +328,7 @@ public sealed class MachineTiers : IPartGenerator
                         if ((string?)disc.Keys.Get("shape") == "cylinder")
                             Turning([cx - r * 0.24, hi[1] + 0.0125, cz - r * 0.24], [cx + r * 0.24, hi[1] + 0.027, cz + r * 0.24], MachineLook.Accent); // (a hub cap)
                     }
-            ModuleLook.Dress(boxes, line.Gather.Value.Kind == "drill", tier, size); // (the machine look over the settled module: look boxes only)
+            ModuleLook.Dress(boxes, tier, size); // (the machine look over the settled module: look boxes only)
             boxes = [.. boxes.Select(b => new PyDict(b) { ["min"] = Vec(D3(b["min"])), ["max"] = Vec(D3(b["max"])) })];
         }
         if (big) // (the machine look, over the settled body: look boxes only, so nothing above moves)
@@ -456,11 +423,6 @@ public sealed class MachineTiers : IPartGenerator
         if (line.Gather is { } g)
         {
             var gather = new PyDict { ["kind"] = g.Kind, ["rate"] = g.Rate * rate }.Update(Fill(g.Box, size));
-            if (line.Name == "Drill Module")
-            {
-                gather["ratedRpm"] = DrillShaft[tier].Rpm;
-                gather["shaftTorque"] = DrillShaft[tier].Torque;
-            }
             storage["gather"] = gather;
         }
         else

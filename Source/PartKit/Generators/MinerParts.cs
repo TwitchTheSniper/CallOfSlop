@@ -3,8 +3,8 @@ using static CallOfSlop.PartKit.PartKitMath;
 namespace CallOfSlop.PartKit.Generators;
 
 /// <summary>
-/// The Magpie Power Plant (Constructs/Parts/Magpie, Module Reactor 3x3 uses it) and the Drill Dock (Fittings). The Magpie mining ship
-/// they were made for was deleted (Karl, 2026-11-28: ships come from the Ship Designer); only these parts stay.
+/// The Magpie Power Plant (Constructs/Parts/Magpie, Module Reactor 3x3 uses it). The Magpie mining ship it was made for was deleted
+/// (Karl, 2026-11-28: ships come from the Ship Designer); only this part stays. The Drill Dock went with the Drill Modules (2026-12-01).
 /// </summary>
 public sealed class MinerParts : IPartGenerator
 {
@@ -42,34 +42,7 @@ public sealed class MinerParts : IPartGenerator
     /// <summary>A gap in a wall: from A, W wide, open from sill to head over the floor (a doorway: sill 0).</summary>
     private readonly record struct Gap(double A, double W, double Sill, double Head, bool Glass = false);
 
-    private const string DockName = "Drill Dock", FittingsOut = "Constructs/Parts/Fittings";
-
-    private static Part DrillDock()
-    {
-        // A fitting any ship can use (Karl, 2026-11-16): a name that names no ship, in "Ship fittings", in a folder of its own.
-        var p = new Part(DockName, Small, "Ship fittings", "A wall dock for a Drill Module (any tier), for any ship or base: weld it to a wall or bulkhead. F lets the drill go, to carry outside with the physics gun; F with a loose drill close by clips it back on, square.",
-            role: "frame", tool: "welder", material: "steel", color: Frame, group: Group);
-        // Its frame: the wall at z 0, the dock's face at z 0.12 (the drill's back socket meets it there).
-        Rugged(p, -0.46, -0.45, 0, 0.46, 0.45, 0.06, "#3f433f", "dirty steel", detail: false); // (the backplate)
-        p.Add(Box([-0.14, -0.14, 0.06], [0.14, 0.14, 0.12], "#5c615d")); // (the clamp's face)
-        foreach (var x in new[] { -0.39, 0.39 })
-        {
-            Rugged(p, x - 0.04, -0.3, 0.06, x + 0.04, 0.3, 0.2, Hazard, "hazard paint"); // (the jaws, either side of a docked drill)
-            Rugged(p, x - 0.05, -0.32, 0.055, x + 0.05, -0.26, 0.21, "#2a2d2b", "steel");
-        }
-        foreach (var x in new[] { -0.3, 0.3 })
-            foreach (var y in new[] { -0.4, 0.4 })
-                Rugged(p, x - 0.02, y - 0.02, 0.06, x + 0.02, y + 0.02, 0.075, "#9a9c98", "steel"); // (bolts)
-        Rugged(p, -0.08, 0.3, 0.06, 0.08, 0.4, 0.1, Orange, "worn paint"); // (the release button)
-        p.Add(Box([-0.25, 0.32, 0.06], [-0.15, 0.38, 0.085], "#40e070", detail: true, shape: Kw(("glow", true), ("paintable", false)))); // (its lamp)
-        p.Sock("wall", [0, 0, 0], "-z");
-        p.Sock("dock", [0, 0, 0.12], "+z");
-        p.Set(("toolDock", "Drill Module"));
-        return p.Stats(35, 600, 8, 3.0);
-    }
-
-    private static void Rugged(Part p, double x0, double y0, double z0, double x1, double y1, double z1, string color, string finish, bool detail = true) =>
-        p.Add(Box([x0, y0, z0], [x1, y1, z1], color, detail: detail, shape: Kw(("finish", finish))));
+    private const string FittingsOut = "Constructs/Parts/Fittings"; // (owned so the Drill Dock's file goes: it docked Drill Modules, gone for the drill kit, 2026-12-01)
 
     /// <summary>The power plant: a squat stack of fuel-cell drums in a frame, coolant loops round it. Makes the ship's power, no fuel.</summary>
     private static Part PowerPlant()
@@ -98,15 +71,12 @@ public sealed class MinerParts : IPartGenerator
         return p.Stats(2500, 3000, 25, 10.0);
     }
 
-    /// <summary>The Drill Module the ship carries: tier 1 (iron, stone, sand); a later tier is the same socket.</summary>
-    public const string DrillPart = "Drill Module";
-
     public void Make(PartOutput o)
     {
         var defs = new Dictionary<string, PyDict>();
         o.Own(Out);
         o.Own(FittingsOut);
-        foreach (var (p, folder) in new[] { (PowerPlant(), Out), (DrillDock(), FittingsOut) })
+        foreach (var (p, folder) in new[] { (PowerPlant(), Out) })
         {
             var d = p.Json();
             var name = (string)d["name"]!;

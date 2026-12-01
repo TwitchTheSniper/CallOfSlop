@@ -12,7 +12,7 @@
   "format": "call-of-slop-shells/1",
   "slots": ["head", "back", "leftArm", "rightArm", "leftLeg", "rightLeg"], // the order is the wire's: a new slot goes at the end
   // A module's "kind" is what the code knows: head, pack, hopper (the shell part's own bin is the hopper; "takes" what it
-  // holds), hand (holds the tools), drill (always out: while ground drill scoops land on a deposit a Drill Module of "tier"
+  // holds), hand (holds the tools), drill (always out: while ground drill scoops land on a deposit a drill of "tier"
   // works, it taps "rate" units a second of its ore into the hopper). A module's "tool" is the shell's only tool while it is
   // worn (the tool wheel, the number keys and the gun are refused; leaving the shell gives the body's tools back), and with "view":
   // true its wearer sees the module's own model in first person in place of that tool's (the drill arm reaching forward; the

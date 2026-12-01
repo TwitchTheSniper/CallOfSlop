@@ -7,7 +7,7 @@ public static partial class SelfTest
     private static readonly string[] TierWords = ["", "", "Workshop ", "Industrial ", "Military ", "Plasma "];
     private static readonly float[] TierSizes = [0, 1, 1.25f, 1.5f, 2, 2.5f];
 
-    /// <summary>A machine line's part at a tier ("Drill Module", 3: "Industrial Drill Module").</summary>
+    /// <summary>A machine line's part at a tier ("Saw Module", 3: "Industrial Saw Module").</summary>
     private static string TierName(string line, int tier) => TierWords[tier] + line;
 
     /// <summary>
@@ -19,13 +19,13 @@ public static partial class SelfTest
     private static void MachineTierData(Action<bool, string> want)
     {
         (string Line, string Section, float Rate, float Power, float Mass)[] lines =
-            [("Drill Module", "Drills", 10, 900, 200), ("Saw Module", "Saws", 12, 900, 260)];
+            [("Saw Module", "Saws", 12, 900, 260)];
         float RateOf(ConstructPartDef d) => d.IsGatherer ? d.GatherRate : d.RefineWork / (float)ConstructRefining.BaseWork;
         var cat = SandboxCatalogue.Make();
         foreach (var (line, section, rate, power, mass) in lines)
         {
             var t1 = ConstructParts.Need(line);
-            want(RateOf(t1) == rate && t1.PowerDraw == power && t1.Mass == mass && t1.BulkCapacity == (line == "Drill Module" ? 20 : 400) && t1.ChuteLoad == ConstructRoutes.ChuteLoad, $"tier 1 of {line} changed ({RateOf(t1)}, {t1.PowerDraw} W, {t1.Mass} kg, {t1.BulkCapacity}, chute {t1.ChuteLoad})");
+            want(RateOf(t1) == rate && t1.PowerDraw == power && t1.Mass == mass && t1.BulkCapacity == 400 && t1.ChuteLoad == ConstructRoutes.ChuteLoad, $"tier 1 of {line} changed ({RateOf(t1)}, {t1.PowerDraw} W, {t1.Mass} kg, {t1.BulkCapacity}, chute {t1.ChuteLoad})");
             var last = t1;
             var looks = new HashSet<string>();
             for (var tier = 1; tier <= ConstructParts.MaxTier; tier++)
@@ -80,11 +80,11 @@ public static partial class SelfTest
         var sawmills = cat.Parts.Sections.FirstOrDefault(s => s.Name == "Sawmills");
         want(sawmills != null && sawmills.Items.Select(i => ConstructParts.All[i].Name).Order().SequenceEqual(["Plank Stacker", "Saw Block", "Sawmill"]), $"the Sawmills section: {(sawmills == null ? "" : string.Join(", ", sawmills.Items.Select(i => ConstructParts.All[i].Name)))}");
         // The file's tier and the gate's values.
-        var drillFile = File.ReadAllText(Path.Combine(ConstructParts.Folder, "Gathering", "DrillModuleT3.json"));
+        var sawFile = File.ReadAllText(Path.Combine(ConstructParts.Folder, "Gathering", "SawModuleT3.json"));
         foreach (var (from, to, why) in ((string, string, string)[])[("\"tier\": 3", "\"tier\": 6", "tier"), ("\"tier\": 3", "\"tier\": 0", "tier"), ("\"chuteLoad\": 40", "\"chuteLoad\": 5", "chuteLoad")])
             try
             {
-                ConstructParts.Parse(drillFile.Replace(from, to), "bad.json");
+                ConstructParts.Parse(sawFile.Replace(from, to), "bad.json");
                 want(false, $"a part with {to} wasn't refused");
             }
             catch (ConstructPartException ex)
@@ -108,15 +108,15 @@ public static partial class SelfTest
         want(refining.Takes("smelter", 1) == refining.Takes("smelter") && refining.Takes("smelter").Contains("copper ore") && refining.Takes("smelter").Contains("gold ore"), $"what a tier takes: \"{refining.Takes("smelter", 1)}\"");
     }
 
-    /// <summary>A line's height as a share of its size (a module's size, a building's width): the shortest and tallest shape a tier may have. A drill's top is its shaft socket.</summary>
+    /// <summary>A line's height as a share of its size (a module's size, a building's width): the shortest and tallest shape a tier may have.</summary>
     private static readonly Dictionary<string, (float Low, float High)> TierHeights = new()
     {
-        ["Drill Module"] = (1, 1), ["Saw Module"] = (0.6f, 0.82f)
+        ["Saw Module"] = (0.6f, 0.82f)
     };
 
     /// <summary>
     /// "Machine tier looks": a player tells a machine's line and tier apart at a glance. Every tier of a line differs from every other in colour
-    /// and in solid shape, and every tier keeps the line's signature (a drill's bit under a tower, a saw's blade bar and bin, a mill's beds and blade, an assembler's posts and arm; the Smelter and the Foundry are block machines, whose
+    /// and in solid shape, and every tier keeps the line's signature (a saw's blade bar and bin, a mill's beds and blade, an assembler's posts and arm; the Smelter and the Foundry are block machines, whose
     /// Cores, blocks and end pieces are checked for theirs: a hopper over a glowing hearth, a stub stack alone and charge doors merged, a low bed; mixer
     /// hoppers over a sight glass, a crucible alone that tips over a pit, a low Mould Line). Details are looks only: the file says "collider": "boxes", and none covers a
     /// socket, a port, a bin, a slot, the aisle or the assembler's open front, or strays from the machine. A line's aisle stays walkable across the machine.
@@ -160,7 +160,7 @@ public static partial class SelfTest
 
         var report = "";
         var least = 1f;
-        foreach (var line in (string[])["Drill Module", "Saw Module", "Sawmill", "Smelter", "Foundry"])
+        foreach (var line in (string[])["Saw Module", "Sawmill", "Smelter", "Foundry"])
         {
             var shapes = new List<(string Name, bool[] Cells, Vector3 Colour)>();
             var counts = new List<string>();
@@ -206,10 +206,6 @@ public static partial class SelfTest
                 bool Solid(Vector3 mn, Vector3 mx) => solids.Any(b => Over(mn * size, mx * size, b.Center - b.Half, b.Center + b.Half));
                 switch (line)
                 {
-                    case "Drill Module":
-                        Want(solids.Any(b => b.Center.X == 0 && b.Center.Y - b.Half.Y <= -1.19f && b.Center.Y + b.Half.Y >= -0.31f && MathF.Abs(b.Center.Z - 0.68f * size) < 0.01f), $"{d.Name} has no bit");
-                        Want(Solid(new Vector3(-0.17f, 0.4f, 0.48f), new Vector3(0.17f, 0.6f, 0.9f)) && Solid(new Vector3(-0.17f, -0.2f, 0.48f), new Vector3(0.17f, 0.2f, 0.9f)), $"{d.Name} has no tower over its bit");
-                        break;
                     case "Saw Module":
                         Want(solids.Any(b => b.Half.X >= 0.49f * size && b.Center.Z >= 1.1f * size), $"{d.Name} has no blade bar");
                         Want(details.Length > 0 && Solid(new Vector3(-0.5f, 0.1f, -0.5f), new Vector3(0.5f, 0.3f, -0.44f)) && Solid(new Vector3(0.44f, 0.1f, -0.4f), new Vector3(0.5f, 0.3f, 0.4f)), $"{d.Name} has no bin walls");
@@ -292,9 +288,9 @@ public static partial class SelfTest
     }
 
     /// <summary>
-    /// Every tier of Drill and Saw Module through the real step, in survival on a battery, at its own rate and drawing its
-    /// power; the gate: a drill below a deposit's minTier takes nothing and the look line says why and still points to one
-    /// it can work; a fast module never takes more than its bin has room for.
+    /// Every tier of Saw Module through the real step, in survival on a battery, at its own rate; the look hint names the
+    /// nearest deposit a tier can work; a saw below a forest's minTier cuts nothing. (The Drill Modules went with the drill
+    /// kit, 2026-12-01.)
     /// </summary>
     private static void GatherTiers(Map yard, Action<bool, string> want)
     {
@@ -313,41 +309,10 @@ public static partial class SelfTest
             var f = yard.Resources!;
             var w = new ConstructWorld { Resources = f, CreativeRecycling = false };
             var q = World.Query;
-            void Run(float seconds)
-            {
-                for (var t = 0; t < seconds * World.TickRate; t++)
-                    w.Step(q, World.TickDt);
-            }
-            var names = RecyclingTable.Current;
-            var ore = names.IdOf("iron ore");
-            Vector3 On(float x, float z) => new(x, f.Ground(x, z) - 0.3f, z);
             var trees = Trunks(f, yard);
             var report = "";
             for (var tier = 1; tier <= ConstructParts.MaxTier; tier++)
             {
-                var drillName = TierName("Drill Module", tier);
-                if (ModRig(w, drillName, On(-20 + tier, -20), out _) is not { } rig)
-                {
-                    want(false, $"no rig for the {drillName}");
-                    continue;
-                }
-                var st = w.StoreOf(rig, 0)!;
-                var d = rig.DefOf(0);
-                const float span = 1.5f;
-                var left = f.LeftAt(-20 + tier, -20);
-                Run(span);
-                var low = d.GatherRate * (span - 0.15f);
-                var high = d.GatherRate * (span + 0.05f);
-                want(st.Busy && st.Material == ore && st.Amount >= low && st.Amount <= high, $"the {drillName} made {st.Amount} in {span} s at {d.GatherRate}/s (busy {st.Busy}, {names.NameOf(st.Material)})");
-                want(left - f.LeftAt(-20 + tier, -20) == st.Amount, $"the {drillName}: the deposit lost {left - f.LeftAt(-20 + tier, -20)}, the bin holds {st.Amount}");
-                want(rig.PowerUse >= d.PowerDraw, $"the {drillName} draws {rig.PowerUse} W, want at least {d.PowerDraw}");
-                // A step never takes more than the bin has room for.
-                st.Amount = d.BulkCapacity - 1;
-                left = f.LeftAt(-20 + tier, -20);
-                Run(0.5f);
-                want(st.Amount == d.BulkCapacity && left - f.LeftAt(-20 + tier, -20) == 1 && !st.Busy, $"the {drillName} next to full: {st.Amount}/{d.BulkCapacity}, took {left - f.LeftAt(-20 + tier, -20)}");
-                w.Remove(rig);
-
                 var sawName = TierName("Saw Module", tier);
                 var tree = trees[tier * 3];
                 if (ModRig(w, sawName, new Vector3(tree.T.X, f.Ground(tree.T.X, tree.T.Z) + 1.5f, tree.T.Z), out _) is not { } mill)
@@ -364,37 +329,11 @@ public static partial class SelfTest
                 var seconds = ticks / (float)World.TickRate;
                 var fell = whole / sd.GatherRate;
                 want(f.IsFelled(tree.Key) && sawStore.Amount == whole && seconds >= fell - 0.1f && seconds <= fell + 0.25f, $"the {sawName} felled a {whole} wood tree in {seconds:0.00} s, want {fell:0.00} (bin {sawStore.Amount})");
-                report += $"{d.GatherRate}+{sd.GatherRate}/s ";
+                report += $"{sd.GatherRate}/s ";
                 w.Remove(mill);
             }
-            Line($"machine tiers: drills+saws at {report}");
+            Line($"machine tiers: saws at {report}");
 
-            // ---- The gate: copper asks for tier 2, gold for tier 3, on the server and on the look line.
-            w.CreativeRecycling = true; // (no battery needed here)
-            void Gate(string drill, float x, float z, bool works, string material, string? says)
-            {
-                var c = GatherBody(w, drill, On(x, z));
-                var st = w.StoreOf(c, 0)!;
-                for (var t = 0; t < World.TickRate; t++)
-                    ConstructGatherer.Step(w);
-                st.Version++;
-                var look = Program.GathererLook(c.DefOf(0), st, new ConstructHit { Body = c, Part = 0 });
-                if (works)
-                    want(st.Busy && st.Amount > 0 && st.Material == names.IdOf(material) && look.Contains("drilling"), $"the {drill} over {material}: {st.Amount}, \"{look}\"");
-                else
-                {
-                    want(!st.Busy && st.Amount == 0, $"the {drill} worked over {material} ({st.Amount})");
-                    want(look.Contains(says!) && look.All(ch => ch is >= ' ' and <= '~'), $"the {drill} over {material} says \"{look}\", want \"{says}\"");
-                    want(look.Contains("nearest deposit: iron vein") || drill != "Drill Module", $"the hint should point to what it can work: \"{look}\"");
-                }
-                w.Remove(c);
-            }
-            Gate("Drill Module", 20, -20, false, "copper ore", "copper vein needs a tier 2 drill");
-            Gate("Workshop Drill Module", 21, -20, true, "copper ore", null);
-            Gate("Drill Module", 20, 20, false, "gold ore", "gold vein needs a tier 3 drill");
-            Gate("Workshop Drill Module", 20, 20, false, "gold ore", "gold vein needs a tier 3 drill");
-            Gate("Industrial Drill Module", 21, 20, true, "gold ore", null);
-            Gate("Plasma Drill Module", 19, 20, true, "gold ore", null);
             want(f.NearestUnderground(19, -19, 1).Contains("iron vein") && f.NearestUnderground(19, -19, 2).Contains("copper vein"), $"the hint by tier: \"{f.NearestUnderground(19, -19, 1)}\"; \"{f.NearestUnderground(19, -19, 2)}\"");
 
             // Trees can ask for a tier too.
@@ -581,27 +520,6 @@ public static partial class SelfTest
         w.Remove(low);
     }
 
-    /// <summary>"Gathering network": the gate needs nothing new on the wire: a client works out the drill's refusal from the same table, and hears a higher tier work.</summary>
-    private static void GatherTierNet(Game server, Game a, ResourceField f, ref double now, System.Diagnostics.Stopwatch clock)
-    {
-        var w = server.Constructs;
-        Vector3 On(float x, float z) => new(x, f.Ground(x, z) - 0.3f, z);
-        var refused = GatherBody(w, "Drill Module", On(TierDepositX, 0));
-        var works = GatherBody(w, "Workshop Drill Module", On(TierDepositX + 1, 0));
-        Pump(server, [a], 1.0, ref now, clock);
-        var hs = w.StoreOf(refused, 0)!;
-        CStore? Client(Construct c) => a.Constructs.Get(c.Id) is { } cc ? a.Constructs.StoreOf(cc, 0) : null;
-        var look = Client(refused) is { } cs && a.Constructs.Get(refused.Id) is { } copy ? Program.GathererLook(copy.DefOf(0), cs, new ConstructHit { Body = copy, Part = 0 }) : "(no copy)";
-        if (hs.Amount != 0 || hs.Busy || Client(refused) is not { Amount: 0, Busy: false } || !look.Contains("copper vein needs a tier 2 drill"))
-            Fail($"gathering network: a tier 1 drill on copper: host {hs.Amount}, client {Client(refused)?.Amount}, \"{look}\"");
-        var names = RecyclingTable.Current;
-        if (Client(works) is not { Busy: true, Amount: > 0 } ws || ws.Material != names.IdOf("copper ore"))
-            Fail($"gathering network: the client didn't hear the tier 2 drill on copper ({Client(works)?.Amount}, busy {Client(works)?.Busy})");
-        w.Remove(refused);
-        w.Remove(works);
-        Pump(server, [a], 0.2, ref now, clock);
-    }
-
     private const float TierDepositX = 34;
 
     /// <summary>
@@ -615,7 +533,7 @@ public static partial class SelfTest
         yard.RestoreProps();
         World.SetMap(yard);
         var w = new ConstructWorld();
-        foreach (var line in (string[])["Drill Module", "Saw Module"])
+        foreach (var line in (string[])["Saw Module"])
             for (var tier = 2; tier <= ConstructParts.MaxTier; tier++)
             {
                 var name = TierName(line, tier);
@@ -642,7 +560,7 @@ public static partial class SelfTest
             }
 
         var hands = FwHands();
-        foreach (var line in (string[])["Drill Module", "Saw Module", "Sawmill", "Smelter"])
+        foreach (var line in (string[])["Saw Module", "Sawmill", "Smelter"])
             for (var tier = 1; tier <= (line is "Smelter" or "Sawmill" ? 1 : ConstructParts.MaxTier); tier++) // (a block machine's Core: one size, its blocks make it bigger)
             {
                 var name = TierName(line, tier);
@@ -680,9 +598,9 @@ public static partial class SelfTest
     }
 
     /// <summary>
-    /// Tier 5 modules on a vehicle, driven: a Plasma Drill Module and a Plasma Saw Module on a 4x4 Truck, fitted through the
-    /// building rules where a bit reaches the ground. It still rolls and steers its load away, and parked over a vein the bit
-    /// is at the ground and the drill works on the truck's own battery, in survival; brought to a forest, the saw cuts.
+    /// A tier 5 module on a vehicle, driven: a Plasma Saw Module on a 4x4 Truck, fitted through the building rules. It still
+    /// rolls and steers its load away, the truck's own battery reaches it, in survival; brought to a forest, the saw cuts.
+    /// (The Plasma Drill Module beside it went with the drill kit, 2026-12-01.)
     /// </summary>
     private static void TierOnVehicle(Action<bool, string> want)
     {
@@ -715,7 +633,7 @@ public static partial class SelfTest
                 return;
             }
             DriveSteps(w, q, 90);
-            // Fits a module where its lowest point comes nearest the wheels' (a drill), or anywhere (a saw); upright.
+            // Fits a module where its lowest point is highest; upright.
             int Mount(ConstructPartDef def, bool low)
             {
                 var bottom = Array.FindIndex(def.Sockets, s => s.Name == "bottom");
@@ -738,16 +656,15 @@ public static partial class SelfTest
                 car.Rebuild();
                 return at;
             }
-            var drillDef = ConstructParts.Need("Plasma Drill Module");
             var sawDef = ConstructParts.Need("Plasma Saw Module");
-            int drill = Mount(drillDef, true), saw = Mount(sawDef, false);
-            if (drill < 0 || saw < 0)
+            var saw = Mount(sawDef, false);
+            if (saw < 0)
             {
-                want(false, $"tier 5 modules don't fit a truck (drill {drill}, saw {saw})");
+                want(false, "a tier 5 saw doesn't fit a truck");
                 return;
             }
-            CStore ds = w.StoreOf(car, drill)!, ss = w.StoreOf(car, saw)!;
-            want(car.Parts[drill].Powered && car.Parts[saw].Powered, $"the truck's battery doesn't reach them ({car.Parts[drill].Powered}, {car.Parts[saw].Powered})");
+            var ss = w.StoreOf(car, saw)!;
+            want(car.Parts[saw].Powered, "the truck's battery doesn't reach the saw");
             var start = car.WorldCom;
             Seat(car);
             for (var t = 0; t < 4 * World.TickRate; t++)
@@ -764,18 +681,8 @@ public static partial class SelfTest
             }
             for (var t = 0; t < World.TickRate && car.Vel.Length() > StopSpeed; t++)
                 w.Step(q, World.TickDt);
-            ConstructGatherer.WorkBox(car, drill, out var bit, out var tipY, out _);
-            var gap = tipY - f.Ground(bit.X, bit.Z);
-            ds.Amount = 0; // (its buffer filled on the way, wherever the bit touched)
-            var before = ds.Amount;
-            var charge = car.Charge;
-            for (var t = 0; t < 2 * World.TickRate; t++)
-                w.Step(q, World.TickDt);
-            ConstructGatherer.WorkBox(car, drill, out bit, out tipY, out _);
-            var worked = ds.Amount - before;
-            Line($"machine tiers: tier 5 modules on a {car.Mass:0} kg truck: {moved:0.0} m in 4 s, bit {gap:0.00} m over the ground, {worked} ore in 2 s, {charge - car.Charge:0} J");
-            want(moved > 8, $"the truck with tier 5 modules only went {moved:0.0} m");
-            want(gap <= ConstructGatherer.GroundSlack && worked >= 2 * drillDef.GatherRate * 0.9f && ds.Material == RecyclingTable.Current.IdOf("iron ore"), $"the mounted drill: bit {gap:0.00} m over the ground, {worked} in 2 s (busy {ds.Busy}, charge {car.Charge})");
+            Line($"machine tiers: a tier 5 saw on a {car.Mass:0} kg truck: {moved:0.0} m in 4 s");
+            want(moved > 8, $"the truck with a tier 5 saw only went {moved:0.0} m");
 
             // Brought to a forest (made where it stands: the yard has no room to drive to one).
             ConstructGatherer.WorkBox(car, saw, out var blade, out _, out var reach);

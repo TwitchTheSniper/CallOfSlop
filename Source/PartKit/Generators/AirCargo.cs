@@ -96,18 +96,18 @@ public sealed class AirCargo : IPartGenerator
         return Blueprint("Cargo Pod", "A Cargo Volume under a Tow Eye: load it on the ground, freeze it, and a Sky Crane carries what is in it.", s);
     }
 
-    /// <summary>A Drill Rig with a battery and a Tow Eye: lowered on a winch it sits on a deposit and fills its bin.</summary>
+    /// <summary>A drill kit rig with a battery and a Tow Eye: lowered on a winch it stands on its mast's foot over a deposit, bores and fills its hopper.</summary>
     private static PyDict DrillPod()
     {
-        var s = Py.L(Kw(("part", "Drill Module")),
+        var s = Py.L(Kw(("part", "Drill Mast")),
+            St("Rotary Head", 0, "front", "back"),
+            St("Drill Rod", 1, "spindle", "top"),
+            St("Tricone Bit", 2, "bottom", "top"),
+            St("Collar Hopper", 0, "+x", "-x"),
             St("Battery", 0, "-x", "+x"),
-            St("Materials Bin", 0, "+x", "-x"),
-            St("Square Beam 0.5 m", 0, "back", "-z"),
-            St("Square Beam 0.5 m", 3, "-y1", "+z"), // (a foot: with the bit's mast it stands up)
-            St("Square Beam 1 m", 3, "+y1", "-z"),
-            St("Tow Eye", 5, "+z", "bottom"));
-        return Blueprint("Drill Pod", "A Drill Module with a battery and a bin, on a Tow Eye: a Sky Crane lowers it onto a deposit, waits, and lifts it out, while the bin is still light enough.", s,
-            Py.L(Kw(("type", "chute"), ("from", 0), ("to", 2), ("fromPort", "Chute out"))));
+            St("Drill Rod", 0, "+x.hi", "-x"), // (a spare: 6 m of string)
+            St("Tow Eye", 0, "top", "bottom"));
+        return Blueprint("Drill Pod", "A drill kit rig (mast, Rotary Head, a rod and a spare, a Tricone Bit) with a battery and a Collar Hopper, on a Tow Eye: a Sky Crane lowers it onto a deposit, waits, and lifts it out, while the hopper is still light enough.", s);
     }
 
     /// <summary>What a light aircraft leaves: wings and a tail still on, its Chest of spares thrown open by nobody.</summary>

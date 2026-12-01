@@ -317,7 +317,7 @@ public static partial class SelfTest
     }
 
     /// <summary>
-    /// "Module Run input": Saw and Drill Modules and the Recycler have one data input, "Run". Nothing wired, they run as
+    /// "Module Run input": Saw Modules and the Recycler have one data input, "Run". Nothing wired, they run as
     /// before; wired, only while the signal is on: driven through the real logic step on a pinned base with no seat, in
     /// survival with its battery. Held off, a module doesn't gather, doesn't draw, and says so on the look line; a cut
     /// cable holds it off and a mended one lets it go; a deleted link is unwired again. A Recycler held off takes nothing
@@ -338,7 +338,7 @@ public static partial class SelfTest
         }
         // ---- The ports.
         Span<ConstructRoutes.LinkPort> ports = new ConstructRoutes.LinkPort[32];
-        foreach (var name in (string[])["Saw Module", "Drill Module", "Recycler"])
+        foreach (var name in (string[])["Saw Module", "Recycler"])
         {
             var d = ConstructParts.Need(name);
             Want(d.MaxInputs == 1 && d.DataIn is [ConstructGatherer.RunPort], $"the {name}'s data input ({d.MaxInputs}, {string.Join("/", d.DataIn)})");
@@ -359,13 +359,13 @@ public static partial class SelfTest
             for (var t = 0; t < seconds * World.TickRate; t++)
                 w.Step(q, World.TickDt);
         }
-        if (FirstTree(f, map.HalfX) is not { } tree || FirstUnderground(f, map.HalfX, true, "iron vein") is not { } vein)
+        if (FirstTree(f, map.HalfX) is not { } tree)
         {
-            Fail("module run: no tree or vein on the map");
+            Fail("module run: no tree on the map");
             return;
         }
-        // ---- The drill.
-        var c = ModRig(w, "Drill Module", new Vector3(vein.X, f.Ground(vein.X, vein.Y) - 0.3f, vein.Y), out var sw);
+        // ---- The saw (the Drill Modules this ran on went with the drill kit, 2026-12-01).
+        var c = ModRig(w, "Saw Module", tree.At + new Vector3(0, 1.5f, 0), out var sw);
         if (c == null)
             return;
         var n = ConstructRoutes.AllPorts(c, 0, ports);
@@ -376,25 +376,25 @@ public static partial class SelfTest
         Want(run >= 0 && ports[run].Type == RouteType.Data && ports[run].In && !ports[run].Out, "the picker doesn't offer Run");
         Want(c.DriveSeat < 0 && c.Anchored && c.HasBattery && c.Parts[0].Powered, $"the rig: seat {c.DriveSeat}, anchored {c.Anchored}, battery {c.HasBattery}, powered {c.Parts[0].Powered}");
         var st = w.StoreOf(c, 0)!;
-        var drillDef = c.DefOf(0);
+        var sawDef = c.DefOf(0);
         Run(1.5f);
         var freeRun = st.Amount;
         var freeDraw = c.PowerUse;
-        Want(freeRun > 0 && st.Busy && !st.Held && freeDraw >= drillDef.PowerDraw, $"unwired it runs as before ({freeRun}, busy {st.Busy}, held {st.Held}, {freeDraw} W)");
+        Want(freeRun > 0 && st.Busy && !st.Held && freeDraw >= sawDef.PowerDraw, $"unwired it runs as before ({freeRun}, busy {st.Busy}, held {st.Held}, {freeDraw} W)");
         Wire(w, c, sw, 0);
         Run(0.5f);
         var held = st.Amount;
         Run(1);
         var heldDraw = c.PowerUse;
-        var heldLook = Program.GathererLook(drillDef, st, default);
+        var heldLook = Program.GathererLook(sawDef, st, default);
         Want(st.Held && !st.Busy && st.Amount == held, $"a wire that is off stops it ({st.Amount} from {held}, held {st.Held}, busy {st.Busy})");
-        Want(heldDraw < drillDef.PowerDraw, $"held off, it still draws ({heldDraw} W)");
+        Want(heldDraw < sawDef.PowerDraw, $"held off, it still draws ({heldDraw} W)");
         Want(heldLook.Contains("Run wire is off") && heldLook.All(ch => ch is >= ' ' and <= '~'), $"the look line: \"{heldLook}\"");
         c.Parts[sw].State = 1;
-        st.Amount = 0; // (a drill's buffer is small: emptied here, as a chute would)
+        st.Amount = 0; // (emptied here, as a chute would)
         Run(1);
-        Want(!st.Held && st.Busy && st.Amount > 0 && c.PowerUse >= drillDef.PowerDraw, $"a wire that is on runs it ({st.Amount}, held {st.Held}, busy {st.Busy}, {c.PowerUse} W)");
-        Want(!Program.GathererLook(drillDef, st, default).Contains("Run wire is off"), "the look line still says held off");
+        Want(!st.Held && st.Busy && st.Amount > 0 && c.PowerUse >= sawDef.PowerDraw, $"a wire that is on runs it ({st.Amount}, held {st.Held}, busy {st.Busy}, {c.PowerUse} W)");
+        Want(!Program.GathererLook(sawDef, st, default).Contains("Run wire is off"), "the look line still says held off");
         // Cut, mended, deleted.
         var route = 0;
         ConstructRoutes.Damage(w, c, route, 0, 1000);
@@ -416,18 +416,6 @@ public static partial class SelfTest
         Want(!st.Held && st.Busy, "a deleted link should leave it unwired and running");
         w.Remove(c);
 
-        // ---- The saw.
-        var saw = ModRig(w, "Saw Module", tree.At + new Vector3(0, 1.5f, 0), out var ssw);
-        if (saw == null)
-            return;
-        Wire(w, saw, ssw, 0);
-        var ss = w.StoreOf(saw, 0)!;
-        Run(1);
-        Want(ss.Held && ss.Amount == 0 && !ss.Busy, $"a saw held off cut ({ss.Amount})");
-        saw.Parts[ssw].State = 1;
-        Run(1);
-        Want(!ss.Held && ss.Busy && ss.Amount > 0, $"a saw let go didn't cut ({ss.Amount}, busy {ss.Busy})");
-        w.Remove(saw);
         map.RestoreProps();
 
         // ---- The Recycler: nothing in while held off; a job in hand waits.
@@ -487,11 +475,11 @@ public static partial class SelfTest
         foreach (var how in (string[])["\"links\": [ { \"type\": \"data\", \"from\": 1, \"to\": 0 } ]", "\"wires\": [ [1, 0] ]"])
         {
             var bp = ConstructBuild.ParseBlueprint($$"""
-                { "format": "call-of-slop-construct-blueprint/1", "name": "Wired Drill", "steps": [
-                  { "part": "Drill Module" },
+                { "format": "call-of-slop-construct-blueprint/1", "name": "Wired Saw", "steps": [
+                  { "part": "Saw Module" },
                   { "part": "Switch", "on": 0, "socket": "+x", "by": "-x" }
                 ], {{how}} }
-                """, "wired-drill.json");
+                """, "wired-saw.json");
             var b = ConstructBuild.Build(y, bp, new Vector3(spot.X + 12, 6, spot.Z), Quaternion.Identity, out var why);
             Want(b != null && b.WireCount == 1 && b.RoutesInto(0, RouteType.Data) == 1 && ConstructGatherer.HeldOff(b, 0), $"a blueprint with {how} ({why}; {b?.WireCount} wires)");
             if (b != null)

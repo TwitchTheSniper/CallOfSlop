@@ -6,8 +6,8 @@ namespace CallOfSlop.VehicleKit;
 /// <summary>
 /// <c>--excavator-check [--seed N] [--map NAME] [--no-client]</c> (docs/vehiclekit/EXCAVATOR-notes.md): a Militia Excavator on a real host's Sandbox world with terrain
 /// (the Construct Yard; <c>--map Planetoid</c> for a round world), and a joined client. Worked through its own levers and its seat's slew keys: the boom down, the
-/// bucket dug into the ground, curled, the house slewed round, a Militia Ore Hauler set under the bucket and the bucket tipped into its bed; then ore through the
-/// drill's chute into the bucket and poured again; on a round world the drill is lowered onto a vein. Each step says what moved, how much, and what the client saw.
+/// bucket dug into the ground, curled, the house slewed round, a Militia Ore Hauler set under the bucket and the bucket tipped into its bed; then the
+/// bucket loaded with ore and poured again. Each step says what moved, how much, and what the client saw.
 /// Exit code: failures. About a minute of game time; nothing is saved.
 /// </summary>
 public static class ExcavatorCheck
@@ -73,7 +73,7 @@ public static class ExcavatorCheck
             Console.WriteLine("excavator check: the host's player never spawned");
             return fails + 1;
         }
-        // Where to stand it: open ground; on a round world, over the nearest vein a tier-1 drill can work.
+        // Where to stand it: open ground; on a round world, over the nearest vein.
         var pl = map.Planetoid;
         var groundOnly = new QueryFilter(QueryLayers.StaticShapes | QueryLayers.Terrain); // (the ground and the map's solids, never a construct: the arm itself is over it)
         Vector3 Ground(Vector3 p)
@@ -123,21 +123,11 @@ public static class ExcavatorCheck
         var bucketHinge = Part("Motor Hinge 2x2 Medium");
         var table = Part("Turntable 3x3 Medium");
         var scoop = Enumerable.Range(0, c.PartCount).First(i => c.DefOf(i).IsScoop);
-        var drill = Enumerable.Range(0, c.PartCount).First(i => c.DefOf(i).Name.EndsWith("Drill Module", StringComparison.Ordinal));
         var levers = Enumerable.Range(0, c.PartCount).Where(i => c.DefOf(i).Name == "Analog Lever").ToArray();
         var w = server.Constructs;
         var up = UpAt(spot);
         Vector3 Local(Vector3 world) => Vector3.Transform(world - c.Pos, Quaternion.Conjugate(c.Rot));
         Vector3 Edge() => ConstructCargo.FromPart(c, scoop, new Vector3(0, -0.115f, 1.125f));
-        var dd = c.DefOf(drill);
-        Vector3 Bit()
-        {
-            // The work box's lowest point along up, as the drill's own step measures it (ConstructGatherer.WorkTip).
-            var a = ConstructCargo.FromPart(c, drill, dd.WorkMin);
-            var b = ConstructCargo.FromPart(c, drill, dd.WorkMax);
-            var u = UpAt(a);
-            return (a + b) * 0.5f - u * (MathF.Abs(Vector3.Dot(b - a, u)) * 0.5f);
-        }
         float Height(Vector3 p) => Vector3.Dot(p - Ground(p), UpAt(p));
         float Deg(int part) => Joint(part) is var j and >= 0 ? c.Joints[j].Angle * 180 / MathF.PI : float.NaN;
         string Load(int part) => Joint(part) is var j and >= 0 ? $"{c.Joints[j].Over * 100:0}%" : "-";
@@ -150,7 +140,7 @@ public static class ExcavatorCheck
         }
         string V(Vector3 a) => $"({a.X:0.0} {a.Y:0.0} {a.Z:0.0})";
         Vector3 Dir(Vector3 own) => Vector3.Normalize(Local(ConstructCargo.FromPart(c, scoop, own)) - Local(ConstructCargo.FromPart(c, scoop, Vector3.Zero)));
-        string Pose() => $"[cuts {V(Dir(Vector3.UnitZ))} mouth {V(Dir(new Vector3(0, 1.25f, 1)))}] " + $"boom {Deg(boom):0} deg ({Load(boom)}), stick {Deg(stick):0} ({Load(stick)}), bucket {Deg(bucketHinge):0} ({Load(bucketHinge)}), house {Deg(table):0} ({Load(table)}); bucket edge {Height(Edge()):0.00} m over the ground, {-Local(Edge()).Z:0.0} m ahead; drill bit {Height(Bit()):0.00} m";
+        string Pose() => $"[cuts {V(Dir(Vector3.UnitZ))} mouth {V(Dir(new Vector3(0, 1.25f, 1)))}] " + $"boom {Deg(boom):0} deg ({Load(boom)}), stick {Deg(stick):0} ({Load(stick)}), bucket {Deg(bucketHinge):0} ({Load(bucketHinge)}), house {Deg(table):0} ({Load(table)}); bucket edge {Height(Edge()):0.00} m over the ground, {-Local(Edge()).Z:0.0} m ahead";
         // The host's own player into the driver's seat, as the use key puts them there (ConstructEdits.Use): their held keys reach the seat each tick.
         {
             ref var hand = ref server.SandboxHands.Hand(me.Id);
@@ -255,15 +245,16 @@ public static class ExcavatorCheck
         Console.WriteLine($"  bucket opened over open ground: {Pose()}; bucket {What(c, scoop)}, {server.DigOps - fillOps0} fill ops, {w.Bodies.Count - bodies0} new bodies");
         Say(Amount(c, scoop) < dug && server.DigOps > fillOps0, $"the spoil went onto the ground as a heap: {server.DigOps - fillOps0} fill ops, {Amount(c, scoop)} left in the bucket, {w.Bodies.Count - bodies0} bundle(s)");
 
-        // 5. Ore: the drill's chute fills the curled bucket; a hauler's bed set under it; the bucket opened over the bed.
+        // 5. Ore: the curled bucket holds ore (as dug from an ore body); a hauler's bed set under it; the bucket opened over the bed.
         Set(2, holdLever);
         Tick(2.5f);
         var ore = RecyclingTable.Current.IdOf("iron ore");
-        var fed = w.Deposit(c, drill, 15, ore);
+        w.StoreOf(c, scoop)!.Amount = 0;
+        var fed = w.Deposit(c, scoop, 15, ore);
         Tick(6);
-        Console.WriteLine($"  {fed} iron ore put in the drill's buffer: bucket {What(c, scoop)}, drill {What(c, drill)}");
+        Console.WriteLine($"  {fed} iron ore put in the bucket: {What(c, scoop)}");
         var oreIn = w.StoreOf(c, scoop) is { } sc && sc.Material == ore ? sc.Amount : 0;
-        Say(oreIn > 0, $"the drill's chute carried ore into the bucket ({What(c, scoop)})");
+        Say(oreIn > 0, $"the bucket holds ore ({What(c, scoop)})");
         var hb = ConstructBuild.ParseBlueprint(haulerText, "hauler.json");
         var under = Ground(Edge());
         var right = Vector3.Normalize(Vector3.Transform(Vector3.UnitX, c.Rot));
@@ -306,31 +297,6 @@ public static class ExcavatorCheck
         var poured = w.StoreOf(hauler, bed) is { } hs && hs.Material == ore ? hs.Amount : 0;
         Console.WriteLine($"  bucket opened over the bed: {Pose()}; bucket {What(c, scoop)}, bed {What(hauler, bed)}, {w.Bodies.Count - bodies0} new bodies");
         Say(oreIn > 0 && poured > 0 && w.Bodies.Count == bodies0, $"the ore went into the hauler's bed: {What(hauler, bed)}, {w.Bodies.Count - bodies0} bundle(s) spilt");
-
-        // The drilling pose: slewed back, the bucket curled out of the way, the boom down: the bit on the ground ahead.
-        Set(2, holdLever);
-        roll = -1;
-        for (var t = 0; t < 40 && MathF.Abs(Deg(table) - h0) > 4; t++)
-            Tick(0.25f);
-        roll = 0;
-        Set(0, 1);
-        Set(1, 0.5f);
-        Tick(5);
-        Console.WriteLine($"  drilling pose: {Pose()}");
-        Say(Height(Bit()) < 0.3f, $"with the boom down and the bucket curled the drill's bit reaches the ground ({Height(Bit()):0.00} m; a drill works within 0.25 m)");
-
-        // 6. A round world: the drill lowered onto the vein under the excavator's front works it.
-        if (pl != null)
-        {
-            var drillSwitch = Part("Switch");
-            c.Parts[drillSwitch].State |= 1;
-            c.Wake();
-            var bucket0 = Amount(c, scoop);
-            var tap = map.Resources?.TappableAt(Bit());
-            Tick(10);
-            Console.WriteLine($"  drill down on {(tap?.Name ?? "no deposit")}: {Pose()}; drill {What(c, drill)}, bucket {What(c, scoop)}");
-            Say(Amount(c, scoop) + Amount(c, drill) > bucket0, $"the drill worked the vein into its buffer and the bucket ({What(c, drill)}; bucket {What(c, scoop)})");
-        }
         if (client != null && client.Constructs.Get(c.Id) is { } late)
         {
             var j = Enumerable.Range(0, late.JointCount).FirstOrDefault(k => late.Joints[k].Hinge == table, -1);
@@ -342,7 +308,7 @@ public static class ExcavatorCheck
         return fails;
     }
 
-    /// <summary>A round world's ground over a vein a tier-1 drill can work, searched outwards from the equator: null when none is found.</summary>
+    /// <summary>A round world's ground over a vein, searched outwards from the equator: null when none is found.</summary>
     private static Vector3? VeinSpot(Map map, Planetoid pl)
     {
         if (map.Resources is not { } field)
