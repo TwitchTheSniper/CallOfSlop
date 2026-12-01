@@ -100,7 +100,10 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
         /// (its own x, z): what to set. 2026-11-26 to 2026-11-29 the east row's Housing press had a 4-row bed and its Die Rack stood 2 m
         /// further out; both went with the press row (the press lanes, ZeroDayWorks2.PressLanes.cs), whose Housing press is 4 columns wide.
         /// </summary>
-        private static readonly (string Kind, float X, float Z, (string Key, float Value)[] Set)[] Revisions = [];
+        private static readonly (string Kind, float X, float Z, (string Key, float Value)[] Set)[] Revisions =
+        [
+            ("extruder", 63, -46, [("x", 65)]), // (the east narrow line's Extruder, 2 m out onto the field's new column: its second stands inboard of it, Additions, 2026-12-01)
+        ];
 
         /// <summary>
         /// Big square stations whose two lines (cutter, former, Extruder and what stands behind them) move out from the bay, in the
@@ -192,7 +195,20 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
                 $$"""{"t": "part", "name": "Line Console", "x": {{(s > 0 ? 66 : -58)}}, "z": {{LaneBinZ}}, "rot": 0}""",
             }),
             .. new[] { 1, -1 }.SelectMany(s => new[] { 21, 23 }.SelectMany(x => new[] { 25, 27, 33, 35 }.Select(z => $$"""{"t": "part", "name": "Pad Tile", "x": {{s * x}}, "z": {{z}}, "rot": 0}"""))),
+            // A second Extruder on each narrow (wall) line, 2026-12-01: each wall station waited on its one Extruder 1,300-2,200 s of a
+            // 2,400 s frigate run while its oven stood idle. One die wide, beside the first (as moved, NarrowShift): the transfer field
+            // grows a column outboard, which the west's second and the east's first (moved 2 m out, Revisions: its Core stands outboard of
+            // its dies, so the second can only stand inboard of it) put their pieces on; the field takes them across to the Panel Former
+            // with the rest. Its own Materials Bin behind it, and the first's Line Console runs it too (Lines). The station's split shares
+            // its pieces over both (ConstructCrafting.SplitAsk: every machine whose pieces end on its own pick pads).
+            .. new[] { 1, -1 }.SelectMany(s => new[] { 69 }.SelectMany(x => Enumerable.Range(0, 12).Select(k =>
+                $$"""{"t": "part", "name": "Roller Tile", "x": {{s * x}}, "z": {{-43 + 2 * k}}, "rot": 0{{(k >= 2 ? ", \"swivel\": true" : "")}}}""")).Concat(new[]
+            {
+                $$"""{"t": "lab", "id": "extruder", "w": 1, "l": 2, "x": {{s * (s > 0 ? 63 : 69)}}, "z": -46, "rot": 0, "mirror": false}""",
+                $$"""{"t": "part", "name": "Materials Bin", "x": {{s * (s > 0 ? 61 : 71)}}, "z": -51, "rot": 0}""",
+            })),
         ];
+
 
         /// <summary>
         /// The press lines' end pads by the main station (Pad Tiles at |x| 13 to 19, z 25 to 35 in the layout, 8 x 12 m), grown 4 m along the
