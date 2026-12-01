@@ -913,7 +913,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 528: round holes (HullHoles.Hole.Round, an "r" before a hole's entry in a holed or cut part's key): a round socket's well or opening is
     //      cut round, and a module socket cuts a ship design's skin too (ModuleCut); an older peer can't read the new keys. No message changed.
     // 529: a design's autonomous Service Shells (B4 part 2, NetShells.cs): CBodyKind.NetShells, CActKind.NetworkRounds (u16 body, u8 on).
-    public const ushort ProtocolVersion = 529;
+    // 530: a player drives a Service Shell (B4 part 3, GameNetworkDrive.cs): CActKind.NetworkLink and NetworkDrive; CBodyKind.NetShells has a driver byte a shell.
+    public const ushort ProtocolVersion = 530;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

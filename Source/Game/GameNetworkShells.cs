@@ -95,15 +95,18 @@ public sealed partial class Game
             case NetShellTask.Splicing or NetShellTask.Servicing:
                 if (!NetShellJobOpen(c, S, d))
                 {
-                    NetShellHome(ref d);
+                    NetShellAfterJob(ref d);
                     break;
                 }
-                d.WorkLeft -= NetShellPace;
+                d.WorkLeft -= d.Driver != 0 ? 1 : NetShellPace; // (a driven shell's splice is the player's time)
                 if (d.WorkLeft > 0)
                     return;
                 NetShellDone(c, S, d);
-                NetShellHome(ref d);
+                NetShellAfterJob(ref d);
                 break;
+            case NetShellTask.Linked:
+                NetLinkKeep(c, ref d, index); // (a player drives it: GameNetworkDrive.cs)
+                return;
             case NetShellTask.Returning:
                 if (NetShells.Walk(net, ref d, NetShellPace))
                     (d.Task, d.Target, d.Node, d.Edge, d.Next, d.T, d.WorkLeft) = (NetShellTask.Docked, -1, d.Nook, NetShells.None, NetShells.None, 0, 0); // (cut off from home: it docks where it can, as if home)
@@ -111,7 +114,16 @@ public sealed partial class Game
         }
     }
 
-    private static void NetShellHome(ref NetShellDot d) => (d.Task, d.Goal, d.Target, d.WorkLeft) = (NetShellTask.Returning, d.Nook, -1, 0);
+    private static void NetShellHome(ref NetShellDot d) => (d.Task, d.Goal, d.Target, d.WorkLeft, d.Driver) = (NetShellTask.Returning, d.Nook, -1, 0, 0);
+
+    /// <summary>A job ended (done or gone): a driven shell is the player's again, any other goes home.</summary>
+    private static void NetShellAfterJob(ref NetShellDot d)
+    {
+        if (d.Driver != 0)
+            (d.Task, d.Target, d.WorkLeft) = (NetShellTask.Linked, -1, 0);
+        else
+            NetShellHome(ref d);
+    }
 
     /// <summary>Is a dot's job still there to do: its run still cut, its machine still on the rounds.</summary>
     private static bool NetShellJobOpen(Construct c, ShipNetworkState S, in NetShellDot d) => d.Task switch

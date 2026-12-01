@@ -1,4 +1,5 @@
 using System.Numerics;
+using Brutal.GlfwApi;
 
 namespace CallOfSlop;
 
@@ -187,6 +188,70 @@ public static partial class Program
                     OpenServicesMap(ship.Id, -1);
                 }
                 Console.WriteLine($"[windowshot] servicesmap: {(ship != null ? $"construct {ship.Id}, {ship.NetState!.DotCount} shell(s)" : "no design")}");
+                return true;
+            }
+            case "netlink" or "netcut": // "netlink": drive a Service Shell from the nearest Engineer's panel of the design ridden (stand at it first: "near Engineer's panel 2"); "netcut": cut its longest power run as a hit does (Program.SandboxNetDrive.cs)
+            {
+                var ship = g.Constructs.Get(me.Sim.RideBody) is { NetState: not null } rb ? rb : g.Constructs.Bodies.Where(b => b.NetState != null).OrderBy(b => Vector3.Distance(b.WorldCom, me.Position)).FirstOrDefault();
+                if (ship?.NetState is not { } S)
+                {
+                    Console.WriteLine($"[windowshot] {verb}: no design");
+                    return true;
+                }
+                if (verb == "netcut")
+                {
+                    var best = -1;
+                    for (var k = 0; k < S.N.Edges.Count; k++)
+                        if (S.N.Edges[k].Power && (best < 0 || S.N.Edges[k].Length > S.N.Edges[best].Length))
+                            best = k;
+                    if (best >= 0 && g.IsServer)
+                    {
+                        var e = S.N.Edges[best];
+                        var mid = (NetNodeAt(S.N, e.A) + NetNodeAt(S.N, e.B)) * 0.5f;
+                        ShipNetworkState.Hit(ship, ship.ToWorld(mid), 1e6f);
+                    }
+                    Console.WriteLine($"[windowshot] netcut: run {best}, {S.Cuts} cut");
+                    return true;
+                }
+                var panel = -1;
+                for (var i = 0; i < ship.PartCount; i++)
+                    if (DesignParts.IsEngineersPanel(ship.DefOf(i)) && (panel < 0 || Vector3.Distance(ConstructRender.PartCentre(ship, i), me.Position) < Vector3.Distance(ConstructRender.PartCentre(ship, panel), me.Position)))
+                        panel = i;
+                if (panel >= 0 && g.IsServer && ShipAir.Aboard(me, g.SandboxHands.Hand(me.Id)) != ship.Id && !_wsNetStood)
+                {
+                    // (stand the host on the floor in front of the panel: the open side of it, 0.8 m out)
+                    var pc = ConstructRender.PartCentre(ship, panel);
+                    var up = Vector3.Transform(Vector3.UnitY, ship.Rot);
+                    foreach (var dirL in (ReadOnlySpan<Vector3>)[Vector3.UnitX, -Vector3.UnitX, Vector3.UnitZ, -Vector3.UnitZ])
+                    {
+                        var dw = Vector3.Transform(dirL, ship.Rot);
+                        if (g.Constructs.Raycast(pc + dw * 0.2f, dw, 1.0f, out _))
+                            continue;
+                        (me.NoclipWanted, g.NoclipShot, me.Sim.Noclip) = (false, false, false); // (the window tool flies the camera: stand)
+                        me.Teleport(pc + dw * 0.8f - up * 0.85f);
+                        break;
+                    }
+                    _wsNetStood = true;
+                    _wsQueue.EnqueueFront("netlink");
+                    _wsQueue.EnqueueFront("secs 2");
+                    Console.WriteLine($"[windowshot] netlink: stood at the panel, linking in a second");
+                    return true;
+                }
+                NetDriveAsk(g, ship.Id, panel);
+                Console.WriteLine($"[windowshot] netlink: construct {ship.Id}, panel part {panel}, {Vector3.Distance(panel >= 0 ? ConstructRender.PartCentre(ship, panel) : me.Position, me.Position):0.0} m away, {S.DotCount} shell(s)");
+                return true;
+            }
+            case "netdrive": // "netdrive SECS": the driven shell walks towards its way-mark (the nearest cut, else its nook) for SECS seconds; then says where it is
+            {
+                _nsdAutoUntil = Glfw.Time + (float.TryParse(arg, System.Globalization.CultureInfo.InvariantCulture, out var ds) ? ds : 5);
+                Console.WriteLine($"[windowshot] netdrive: {(_nsdOn ? $"shell {_nsdDot + 1} at node {_nsdNode} run {_nsdEdge}, way-mark node {_nsdWayNode} ({_nsdWayMetres:0} m), {_nsdText}" : "not driving")}");
+                return true;
+            }
+            case "netsplice": // "netsplice": F in the ducts
+            {
+                if (_nsdOn)
+                    g.NetworkDriveSend(_nsdBody, _nsdDot, _nsdNode, _nsdEdge, _nsdNext, _nsdT, 1);
+                Console.WriteLine($"[windowshot] netsplice: {(_nsdOn ? $"node {_nsdNode} run {_nsdEdge} t {_nsdT:0.00}, {_nsdText}" : "not driving")}");
                 return true;
             }
             case "crewbench": // "crewbench OP [VALUE] [#K]": the crew hiring bench's order OP (a CrewBenchOp, any case) with VALUE for the K-th hand on the roster, on the ship ridden (or this player's nearest), through the real act; "crewbench show": that ship's roster as this peer has it (GameCrewBench.cs)

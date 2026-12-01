@@ -90,7 +90,26 @@ another counts the cut runs and the ports and hatches they leave without power o
 - The dots go to clients as `CBodyKind.NetShells` (protocol 529; `NetShells.Write`/`Read`): sent when a task, node, run or the operator
   changes, and every 5 s while one is out; a client draws them where the server last had them. Rounds and the operator are in its flags.
 - Window tool verb: `servicesmap` (opens it on the nearest Engineer's panel).
-- Part 3 is driving a linked shell in the ducts (needs colliders for the ducts).
+- Dots also carry their driver (protocol 530); a driven dot is teal.
+
+## B4 part 3: driving a shell (2026-12-01)
+
+LINK TO A SHELL on the Services map (`CActKind.NetworkLink`, `Game/GameNetworkDrive.cs`) wakes a free shell (a docked one first) for the
+player at the panel. Their body stays standing there, its inputs off; the view rides the shell along the runs 0.15 m over the centreline,
+with a headlamp (`App/Program.SandboxNetDrive.cs`). The shell stays a dot: no body and no colliders in the ducts, so the runs are the only
+ways it can go.
+
+- **Moving.** W/S go along the run the way the view faces it (2 m/s, 3 on a rail); at a node, W takes the run nearest the look (risers
+  by looking up or down). A flap valve holds it 3 s. The client walks it and sends its place 5 times a second (`CActKind.NetworkDrive`);
+  the server takes only a step to the same run or a neighbour.
+- **Way-marks.** The look line names where it is (FR and run), the nearest cut (else the nook) in metres and which way the next run to it
+  lies (ahead, left, right, behind, up, down).
+- **Splicing.** F on a cut run, or at its end, splices it in 6 s; the shell is the player's again after.
+- **Letting go.** Esc; the body moving more than 2 m from where it linked, being hurt, leaving the ship or the game. The shell walks home.
+- Window tool verbs: `netlink` (stand at the panel first: `near Engineer's panel 2`), `netcut` (cut the longest power run), `netdrive SECS`
+  (walk towards the way-mark), `netsplice`.
+- Not yet: flap locks that cycle air, service levels behind hatches (F at a hatch), the Shell Control Chair's link, zero-g feet, and
+  seeing a shell in a duct from a room.
 
 ## Data and routing
 

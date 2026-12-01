@@ -137,6 +137,8 @@ public static unsafe partial class Program
         }
         ref var h = ref g.SandboxHands.Hand(me.Id);
         LeverSettle(g, now); // (a value just let go stays as shown until the server's answer is in: Program.SandboxLever.cs)
+        if (NetDriveFrame(g, me, now))
+            return true; // (driving a Service Shell in the ducts: its keys only, Program.SandboxNetDrive.cs)
         if (Pressed(GameAction.Noclip) && g.NoclipCreative)
             g.ToggleNoclip(); // creative only (GameNoclip.cs; the server has the last word)
         if (Pressed(GameAction.NoclipBoard) && g.NoclipAllowed(me))
