@@ -8123,6 +8123,71 @@
      "auto": false,
      "body": "like",
      "along": "z"
+    },
+    {
+     "id": "autocannondrive",
+     "like": "Autocannon Drive",
+     "label": "autocannon drive",
+     "preset": "solid 15x15x30 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "solid"
+     ],
+     "presetsOnly": true
+    },
+    {
+     "id": "boxmagazine",
+     "like": "Box Magazine",
+     "label": "box magazine",
+     "preset": "solid 15x20x30 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "solid"
+     ],
+     "presetsOnly": true
+    },
+    {
+     "id": "twinsplitter",
+     "like": "Twin Splitter",
+     "label": "twin splitter",
+     "preset": "solid 25x15x30 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "solid"
+     ],
+     "presetsOnly": true
+    },
+    {
+     "id": "muzzlebrake",
+     "like": "Gun Muzzle Brake",
+     "label": "muzzle brake",
+     "preset": "solid 15x15x30 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "solid"
+     ],
+     "presetsOnly": true
+    },
+    {
+     "id": "gunscope",
+     "like": "Gun Scope",
+     "label": "gun scope",
+     "preset": "solid 15x15x30 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "solid"
+     ],
+     "presetsOnly": true
     }
    ]
   },
@@ -11972,6 +12037,36 @@
    "die": "plate",
    "pattern": "filtercassette",
    "blank": "plate 10x10x25 steel"
+  },
+  {
+   "part": "Autocannon Drive",
+   "die": "receiver",
+   "pattern": "autocannondrive",
+   "blank": "solid 15x15x30 steel"
+  },
+  {
+   "part": "Box Magazine",
+   "die": "receiver",
+   "pattern": "boxmagazine",
+   "blank": "solid 15x20x30 steel"
+  },
+  {
+   "part": "Twin Splitter",
+   "die": "receiver",
+   "pattern": "twinsplitter",
+   "blank": "solid 25x15x30 steel"
+  },
+  {
+   "part": "Gun Muzzle Brake",
+   "die": "receiver",
+   "pattern": "muzzlebrake",
+   "blank": "solid 15x15x30 steel"
+  },
+  {
+   "part": "Gun Scope",
+   "die": "receiver",
+   "pattern": "gunscope",
+   "blank": "solid 15x15x30 steel"
   }
  ]
 }

@@ -66,6 +66,22 @@ wide Extruder. A station's order split over alike presses keeps to the presses w
 (`ConstructCrafting.FedPresses`), so a Cell Well no longer goes to a lane press whose 2.3 m run can't carry it. The press-row rule that
 turns tiles toward the station leaves these runs alone (`MissileWorksTiles`).
 
+**Zero Day Works II: the gun press cell** (`ZeroDayWorks2.GunPresses.cs`, 2026-12-01; Sean lifted the layout restriction: the Weapon
+Designer's guns "built out of pieces"). On the free floor south of the main bay between the wide press and the missile cell (layout x -14
+to 10, z 41 to 64), flowing north onto a new pick pad at the main bay's south end (12 x 2 Pad Tiles, x -12 to 12, z 40 to 44; a pad past
+a bay's end within its width is that station's, as the north pad is). Three presses that never swap their dies, each with its own
+Extruder, two-tile run in and out run onto the pad: a **Receiver Die** press (x -11, 3 x 3, 1.6 m of daylight: every bore the die takes),
+a **Barrel Die** press (x -3, 3 x 3) and an **Actuator Die** ring press (x 6, 4 x 3: 3.6 m of daylight, a 2 x 2-die Extruder and a
+three-tile out run, as the wide press's; sized Turret Rings to 2.4 m and the S, M and L rings, its Bearings chuted from the west Board
+press's rack). Steel by chute from three steel silos, 30 m up. The main console runs the presses and their Extruders. The Receiver die
+also presses the designer's default kit pieces (Autocannon Drive, Box Magazine, Twin Splitter, Gun Muzzle Brake, Gun Scope:
+`PressParts.ToPress.cs` `GunKitPatterns`, presets only, the Assembler now refuses them, as for every pressed part), so the three "Assembled" starts and a turret M with a
+2 m ring build to the end at the main station (`--station-check "Zero Day Works II" --build NAME --dies`, the blueprint from
+`--weapon-design FILE` saved as a player blueprint), where main stopped at their receivers, barrels and Assembler pieces. The cell is laid
+after every other piece (`LayGunCell`), so the parts before it keep their indices. Gaps left: the turret ring's Bearings need bronze
+extrusions no Extruder is fed (`--plan-check`, as for the shipped turrets); other actions, feeds and muzzles stay Assembler parts; the
+lane presses can still swap to an Actuator Die from a stocked Die Wall and take a ring order first.
+
 **A missile's kit is a few big segments** (Sean 2026-12-01: "it should make one piece of the required size and only build the missile
 out of bigger, larger segments"; `BakeKits.OrdnanceKit`). Each row of a design (a section and its count: "Warhead HE*2" is one row) is
 one pressed piece on that section's die and pattern, of a blank the missile's diameter across and the row's length long, laid nose to
