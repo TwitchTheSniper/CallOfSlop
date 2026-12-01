@@ -18,7 +18,7 @@ public sealed partial class Ui
     private readonly PlannerPartView _plDetail = new();
     private bool _plDetailOpen;
     private readonly int[] _plBack = new int[8]; // the rows the drill-in came through (Back)
-    private int _plBackN;
+    private int _plBackN, _plBackStamp;
 
     private const float PlRowPic = 40, PlBigPic = 112, PlPiecePic = 36;
 
@@ -137,6 +137,7 @@ public sealed partial class Ui
         }
         _plDetail.Open(c, part, kind);
         _plDetailOpen = true;
+        _plBackStamp = c.RebuildStamp;
     }
 
     private static float4 PieceColour(PieceState s) => s switch
@@ -152,6 +153,8 @@ public sealed partial class Ui
     private bool PlannerDetail(ConstructWorld world, Construct c, PlannerConsoleRows.View v, double now)
     {
         var dv = _plDetail;
+        if (c.RebuildStamp != _plBackStamp)
+            (_plBackN, _plBackStamp) = (0, c.RebuildStamp); // (the Back list holds part indices: a rebuild may renumber them)
         if (!dv.Refresh(world, c, v, now))
             return false;
         SandboxTiles.WantFew();
@@ -210,6 +213,11 @@ public sealed partial class Ui
             ref readonly var r = ref dv.Rows[k];
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
+            if (!ImGui.IsRectVisible(new float2(1, PlPiecePic * _scale)))
+            {
+                ImGui.Dummy(new float2(1, PlPiecePic * _scale)); // (a row scrolled out of view: its height only, no text made and no picture asked for)
+                continue;
+            }
             PlPicture(r.Pic, PlPiecePic * _scale);
             ImGui.SameLine();
             ImGuiSafe.TextColored(r.State == PieceState.Fitted ? ThDim : ThText, r.Pic.Name);

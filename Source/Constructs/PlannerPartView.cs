@@ -88,8 +88,10 @@ public struct PlannerPieceRow
 /// The Planner Console's drill-in (Sean, 2026-12-01): for one row of the Lines tab, the part it is trying to make and its pieces, each with
 /// the station or machine making it and whether it is waited for. A station's pieces are its blueprint's kinds, counted fitted on its build,
 /// joined with its craft orders (what is asked, of which machine, how far it has come); an oven's are its queue; a line's are its machines'
-/// head orders. It reads what both peers hold (the station job, craft orders and order queues are on the wire), so a joined client sees what
-/// the host sees. Worked out at most twice a second while the panel shows it; it never changes the planner's orders.
+/// head orders. It reads what both peers hold (the station job, its craft orders' state, Got and Where, order queues, the build's parts),
+/// so a joined client sees what the host sees (a craft order's riding count and its cancelled mark stay on the server: a client reads its
+/// state alone). Worked out at most twice a second while the panel shows it; it never changes the planner's orders. Its part index is
+/// stamped with the body's rebuild: after a rebuild (parts may be renumbered) it finds its row again by name and kind, or closes.
 /// </summary>
 public sealed class PlannerPartView
 {
@@ -105,6 +107,10 @@ public sealed class PlannerPartView
     public int Done, Total;
     public readonly PlannerPieceRow[] Rows = new PlannerPieceRow[MaxRows];
     public int RowN, WaitN;
+    private int _stamp;
+    private string? _name; // (its row's name when opened: how it is found again after a rebuild)
+    private PlannerPieceRow _spill; // (a kind past MaxRows: counted here, not shown)
+    private string? _spilledFor;
 
     // A station's blueprint's kinds, worked out once per job name.
     private string? _bpName;
@@ -121,7 +127,7 @@ public sealed class PlannerPartView
 
     public void Open(Construct c, int part, PlannerRowKind kind)
     {
-        (Body, Part, Kind, At) = (c, part, kind, double.NegativeInfinity);
+        (Body, Part, Kind, At, _stamp, _name) = (c, part, kind, double.NegativeInfinity, c.RebuildStamp, null);
         Pic.Clear();
         RowN = WaitN = 0;
     }
@@ -131,6 +137,9 @@ public sealed class PlannerPartView
     {
         if (!ReferenceEquals(Body, c) || Part < 0 || Part >= c.PartCount)
             return false;
+        _name ??= NameOf(c, v, Part);
+        if (c.RebuildStamp != _stamp && !FindAgain(c, v))
+            return false; // (a rebuild renumbered the parts and its row is gone: the drill-in closes rather than show another part)
         if (now - At < Every && now >= At)
             return true;
         At = now;
@@ -152,6 +161,20 @@ public sealed class PlannerPartView
         Sort();
         WaitText();
         return true;
+    }
+
+    /// <summary>After a rebuild: the row by its name and kind (the view's rows are already the new body's), else the same part if it is still that.</summary>
+    private bool FindAgain(Construct c, PlannerConsoleRows.View v)
+    {
+        _stamp = c.RebuildStamp;
+        At = double.NegativeInfinity;
+        for (var k = 0; k < v.LineN; k++)
+            if (v.Lines[k].Kind == Kind && v.Lines[k].Name == _name)
+            {
+                Part = v.Lines[k].Part;
+                return Part < c.PartCount;
+            }
+        return KindOf(c, v, Part) == Kind && NameOf(c, v, Part) == _name;
     }
 
     // ---- A Building Station: its blueprint's kinds, fitted on its build, joined with its craft orders
@@ -183,7 +206,8 @@ public sealed class PlannerPartView
                     continue;
                 ref var r = ref Add(d.Id);
                 r.Have += o.Got;
-                r.Coming += o.Sent;
+                if (o.State == CraftState.Riding)
+                    r.Coming += Math.Max(0, o.What.Count - o.Got); // (Sent stays on the server: a riding order's rest is on its way)
                 var s = o.State switch
                 {
                     CraftState.InTray => PieceState.Ready,
@@ -246,7 +270,16 @@ public sealed class PlannerPartView
             if (Rows[k].Pic.Def == def)
                 return ref Rows[k];
         if (RowN == MaxRows)
-            return ref Rows[MaxRows - 1];
+        {
+            if (_spilledFor != Title)
+            {
+                _spilledFor = Title;
+                Console.WriteLine($"[planner] {Title}: more than {MaxRows} kinds of piece; the rest aren't listed in its drill-in");
+            }
+            _spill = new PlannerPieceRow { MakerName = "", Text = "", Maker = -1 };
+            _spill.Pic.Clear();
+            return ref _spill;
+        }
         ref var r = ref Rows[RowN++];
         r = new PlannerPieceRow { State = PieceState.Later, Maker = -1, MakerName = "", Text = "" };
         r.Pic.OfDef(def);
