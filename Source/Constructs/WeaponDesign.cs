@@ -619,9 +619,12 @@ public sealed partial class WeaponDesign
             $"A short spinal gun on a 2 m round plug: a Cannon in a Spinal Cradle, its breech {ShipWorksParts.CradleD + 0.15:0.0#} m back behind the plug and its barrel out past the face", 2.5),
     ];
 
-    /// <summary>The shipped missile batteries as designs to start from (the missile_module kit writes them through the same writers, MissileModuleParts).</summary>
+    /// <summary>Designs to start from: guns built from pieces (no shipped blueprint: the designer writes them when sent), and the shipped missile batteries (the missile_module kit writes them through the same writers, MissileModuleParts).</summary>
     public static readonly WeaponDesign[] Starts =
     [
+        new() { Name = "Module Turret S Assembled", Size = 'S', Kit = new GunKit { Pattern = "heavy", Calibres = 9, Action = "Autocannon Drive" } },
+        new() { Name = "Module Turret M Assembled", Size = 'M', Ready = true, Kit = new GunKit { Pattern = "heavy", Calibres = 12, Action = "Autocannon Drive", Muzzle = "Gun Muzzle Brake" } },
+        new() { Name = "Module Hardpoint S Assembled", Mount = WeaponMount.Hardpoint, Size = 'S', Box = true, Kit = new GunKit { Pattern = "rifle", Calibres = 12, Barrels = 2, Feed = "Box Magazine", Scope = true } },
         new() { Name = "Module Missile Box 2x3", Mount = WeaponMount.Launcher, Launcher = "Box" },
         new() { Name = "Module Missile Cells 3x3", Mount = WeaponMount.Launcher, Launcher = "Cells" },
     ];
