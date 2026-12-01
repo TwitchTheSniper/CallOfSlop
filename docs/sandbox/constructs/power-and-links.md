@@ -579,10 +579,20 @@ the terrain between constructs. The code is `Source/Constructs/WorldLinks.cs` (t
   built as a body of its own at that spot in the blueprint's frame, owned as it is, and tied to it by a heavy power cable with no
   nodes from its first Heavy Power Terminal to the blueprint's nearest one. `BuildOnGround` and the sliced spawn's `Join` do it once
   the body is set down; a site start does it once the site stands where it stays (`GameSiteStart`). What won't build or has no
-  terminal is a `[build] ... beside:` line in `callofslop.log`. Zero Day Works II spawns its four gensets this way
-  (`Zero Day Works II Genset`, from the same generator): measured headless, all four run at 713 kW and 2.85 MW goes down the
-  cables into the works. Not yet: removing the blueprint's body doesn't take the bodies beside it, and a blueprint saved from the
+  terminal is a `[build] ... beside:` line in `callofslop.log`. Zero Day Works II spawned its four gensets this way until
+  2026-12-01, when one Works Generator replaced them (below). Not yet: removing the blueprint's body doesn't take the bodies beside it, and a blueprint saved from the
   works (copy, stamp) doesn't carry them.
+
+- **The Works Generator** (Sean, 2026-12-01: one large generator instead of many small high-pitched sets; the part kit's
+  `works_generator`, `Constructs/Parts/WorksPower`). One Medium part, 5 x 15 m and 8 m to its stack tops: a slow V16 and its
+  alternator on one bedplate, a power plant on fuel (3000 kW, 8 s spool, 0.6 l/s at full output) that feeds the circuit of the
+  body it stands on, so a works needs no cable. Its look boxes work while it gives power (`ConstructRender.PlantGives`: the body's
+  `PlantShow`, which every peer has): the flywheel's spokes, the alternator's flange and the two radiator fans turn, the rocker
+  gear strokes, the exhaust manifold, stubs and turbo housings glow, both stacks smoke and the cabinet lamps light. Its generator
+  block's `"cylinders"` and `"rpm"` (both or neither, fuel plants only) make it heard as an engine (`EngineSounds`): a 16-cylinder
+  loop at 375 rpm, a low beat. Zero Day Works II stands one at the back middle (site x 0, z 124: ZeroDayWorks2.Power.cs) with two
+  Medium Fluid Bunkers of fuel piped to it and four Ship Battery Banks. `--station-check "Zero Day Works II" --power` makes the
+  site need power and prints what the plants give and the works draws each minute.
 
 ### Hoses (temporary connections)
 

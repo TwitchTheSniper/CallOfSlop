@@ -767,6 +767,7 @@ public static partial class ConstructRender
         var working = d.CraneRail ? d.HasWork && !p.Broken && ConstructLifters.RailLit(world, c, i, Now) // (a Crane Rail Block's lamp flashes while a bridge passes: drawing 24)
             : d.Logic == CLogic.Lamp ? d.HasWork && !p.Broken && lampOn // (a lamp's work, an Amber Beacon's turning mirror, while it is lit)
             : d.IsRollerTile || d.IsTurntable ? d.HasWork && !p.Broken && RollerRuns.Moving(c, i) // (a Roller Tile's rollers turn while a piece rides its run, a turntable's disc while one crosses: drawing 23)
+            : d.Role == PartRole.Generator && d.PlantShaft <= 0 ? d.HasWork && !p.Broken && PlantGives(c, i) // (a power plant's flywheel, fans and glow while it gives power: the Works Generator)
             : workPart >= 0 && !p.Broken && world.StoreOf(c, workPart) is { } workStore && ProductionLines.Working(world, c, workPart, workStore, Now); // (a machine at work: its "work" boxes move, glow and smoke)
         _workCore = workPart; // (a Bed Block's pins read their Core's bed and order: ConstructPanelFormer.PinLift)
         var drive = DriveLooks(d) && !p.Broken && DrivePrepare(gfx, c, i, d, seg * body); // (a bell and its engine's pieces show the burn: ConstructRender.DriveFx.cs)
@@ -990,6 +991,27 @@ public static partial class ConstructRender
         d.BlockRole is BlockRole.Block or BlockRole.Shared or BlockRole.End or BlockRole.Tier or BlockRole.Carriage or BlockRole.Tool ? (MachineBlocks.TryOf(c, i, out var asm) ? asm.Core : -1) // (a shared cell, a Mast Block, or an Out Table shows the work of the machine that took it in)
         : d.ExtRunOut > 0 ? ConstructExtruder.TableMachine(c, i)
         : i;
+
+    /// <summary>
+    /// Is plant <paramref name="i"/> giving power now? Where the plants are stepped (the server, a host) its own level says; a joined client
+    /// has only the body's share (<see cref="Construct.PlantShow"/>, in the pose), so there every working, switched-on plant with fuel shows
+    /// while any of the body's plants give.
+    /// </summary>
+    internal static bool PlantGives(Construct c, int i)
+    {
+        ref var p = ref c.Parts[i];
+        if (c.PlantShow <= 0.01f || c.MainsOff || !p.Working || ConstructShutdown.Off(p) || p.D.PlantFuel == EngineFuel.Fuel && c.FuelLeft <= 0)
+            return false;
+        var stepped = false;
+        for (var k = 0; k < c.PlantCount; k++)
+        {
+            if (c.PlantLevel[k] > 0)
+                stepped = true;
+            if (c.Plants[k] == i && c.PlantLevel[k] > 0.01f)
+                return true;
+        }
+        return !stepped; // (no level set anywhere: a client's copy, the share decides)
+    }
 
     private static void WorkMove(Renderer gfx, Construct c, in CPartBox box, in CPart p, Vector3 centre, in Matrix4x4 onBody, ref Matrix4x4 model)
     {

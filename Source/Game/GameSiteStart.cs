@@ -82,7 +82,7 @@ public sealed partial class Game
         c.PrevPos = c.NetPos = c.NetFromPos = c.Pos;
         c.NetHistReset();
         c.Rebuild();
-        var beside = ConstructBuild.SpawnBeside(Constructs, c, bp); // (Zero Day Works II's gensets, each its own body on a heavy power cable)
+        var beside = ConstructBuild.SpawnBeside(Constructs, c, bp); // (bodies a blueprint names beside it, each on a heavy power cable; Zero Day Works II had its gensets so until 2026-12-01)
         int stores = 0, full = 0;
         for (var i = 0; i < c.PartCount; i++)
             if (ConstructStoreVolume.HasContents(c.Parts[i].D) && Constructs.StoreOf(c, i) is { } st)

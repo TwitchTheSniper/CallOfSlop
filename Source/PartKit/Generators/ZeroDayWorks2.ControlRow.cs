@@ -5,8 +5,8 @@ namespace CallOfSlop.PartKit.Generators;
 
 /// <summary>
 /// The works' control row (Sean, 2026-11-26: "all of the line consoles for this entire factory are sitting next to each other in a line,
-/// so I can just walk through them all and see the status of the entire factory", on the open floor by the west gensets he showed). Every
-/// Line Console stands in one row there instead of where the layout puts it, screens east to a walk between the row and the gensets; its
+/// so I can just walk through them all and see the status of the entire factory", on the open floor by the west gensets he showed; the gensets went to one Works Generator at the back on 2026-12-01). Every
+/// Line Console stands in one row there instead of where the layout puts it, screens east to a walk beside the row; its
 /// cables (the Extruder's Run, a station's Orders, the presses' and ovens' Runs) are worked out from where the layout puts it, as before,
 /// and run from the row. After the Line Consoles, one Station Console a Building Station, its watch link to that station
 /// (ConstructStationConsole.cs), in the order the consoles number the stations (Station 1 first). Last, past one more gap, the works'
@@ -23,7 +23,7 @@ public sealed partial class ZeroDayWorks2
         /// <summary>A gap between the Line Consoles and the Station Consoles, in slots.</summary>
         private const int RowGap = 1;
 
-        /// <summary>The way the row's screens face: east, to the walk by the gensets.</summary>
+        /// <summary>The way the row's screens face: east, to the walk beside it.</summary>
         private static readonly Vector2 RowFaces = new(1, 0);
 
         private readonly Dictionary<(string, float, float), int> _rowSlot = new();

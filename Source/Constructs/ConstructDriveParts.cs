@@ -430,7 +430,7 @@ public static partial class ConstructParts
     /// <summary>A power plant's block (role <c>generator</c>; ConstructPlant.cs).</summary>
     private static void ParseGenerator(ConstructPartDef d, JsonElement b, string file, string bw)
     {
-        Known(b, ["rate", "fuel", "burnRate", "spool", "buffer", "shaft"], bw);
+        Known(b, ["rate", "fuel", "burnRate", "spool", "buffer", "shaft", "rpm", "cylinders"], bw);
         d.PlantRate = Num(Need(b, "rate", bw), file, "generator.rate");
         Range(d.PlantRate, 0.1f, 100_000_000, file, "generator.rate");
         d.PlantFuel = Opt(b, "fuel") is { } fu ? EnumOf<EngineFuel>(Str(fu, file, "generator.fuel"), file, "generator.fuel") : EngineFuel.Fuel;
@@ -448,6 +448,13 @@ public static partial class ConstructParts
         Range(d.PlantShaft, 0, 1, file, "generator.shaft");
         if (d.PlantShaft > 0 && d.PlantFuel != EngineFuel.None)
             throw new ConstructPartException($"{file}: a generator head (\"shaft\") burns nothing itself: \"fuel\": \"none\"");
+        d.PlantRpm = Opt(b, "rpm") is { } rp ? Num(rp, file, "generator.rpm") : 0f; // (what it sounds like: EngineSounds)
+        Range(d.PlantRpm, 0, 20000, file, "generator.rpm");
+        d.PlantCylinders = Opt(b, "cylinders") is { } cy ? (int)Num(cy, file, "generator.cylinders") : 0;
+        if (d.PlantCylinders is < 0 or > 32 || (d.PlantCylinders > 0) != (d.PlantRpm > 0))
+            throw new ConstructPartException($"{file}: a generator's \"cylinders\" (1 to 32) and \"rpm\" come together");
+        if (d.PlantCylinders > 0 && d.PlantFuel != EngineFuel.Fuel)
+            throw new ConstructPartException($"{file}: only a generator on fuel is heard as an engine (\"cylinders\", \"rpm\")");
         d.DataIn = ["run"];
     }
 
