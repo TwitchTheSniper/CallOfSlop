@@ -870,16 +870,6 @@
      ],
      "uniform": "x",
      "dieFeatures": false
-    },
-    {
-     "id": "pick",
-     "like": "Trencher Pick",
-     "label": "trencher pick",
-     "preset": "solid 10x10x25 steel",
-     "auto": false,
-     "body": "like",
-     "along": "z",
-     "dieFeatures": false
     }
    ]
   },
@@ -12909,12 +12899,6 @@
    "die": "plate",
    "pattern": "crumber",
    "blank": "plate 40x30x60 steel"
-  },
-  {
-   "part": "Trencher Pick",
-   "die": "bracket",
-   "pattern": "pick",
-   "blank": "solid 10x10x25 steel"
   },
   {
    "part": "Tricone Bit",

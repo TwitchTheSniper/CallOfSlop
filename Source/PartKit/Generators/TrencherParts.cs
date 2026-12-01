@@ -17,7 +17,7 @@ namespace CallOfSlop.PartKit.Generators;
 ///   Spoil Auger        a flighted screw in a trough across the cut's top: the chain hands it what it cuts, and it throws it off its spout
 ///                      onto the ground beside the trench, into a truck under it, or onto a bulk belt or chute linked from its Spoil out.
 ///   Crumber Shoe       the curved shoe that trails the chain along the trench floor, scraping it clean.
-///   Trencher Pick      one pick on its holder: the chain's are drawn on it; a loose one is for building with.
+/// A loose pick is the drill kit's Cutter Pick (the Bit die: DrillKitParts.cs); the Trencher Pick this kit first had went to it (2026-12-01).
 /// The chain's links and picks scroll round the loop while it cuts ("work": "slide", by a link's pitch), the wheels and the auger's flight
 /// spin, and the auger's spout puffs dust (ConstructRender: a trencher piece shows work while any cutter on its body runs).
 /// </summary>
@@ -42,6 +42,9 @@ public sealed class TrencherParts : IPartGenerator
     internal const double Span = BoomL + 2 * HubR; // sprocket to idler (3.25)
     internal const double ChainHalfW = 0.15; // the cut's half width
     internal const double ChainPitch = 0.18; // a link's pitch (what the drawing scrolls by)
+
+    /// <summary>Every piece's name: all pressed, none an Assembler's (Assembling.PressedNow).</summary>
+    internal static readonly HashSet<string> Pieces = new(["Trencher Sprocket", "Trencher Boom", "Nose Idler", "Cutter Chain", "Spoil Auger", "Crumber Shoe"], StringComparer.Ordinal);
 
     private static PyDict Cyl(string front, int segments = 16) => Kw(("shape", "cylinder"), ("segments", segments), ("front", front));
 
@@ -324,24 +327,6 @@ public sealed class TrencherParts : IPartGenerator
         return p;
     }
 
-    // ---- Trencher Pick: 0.1 x 0.1 x 0.25 m, a conical pick in its holder --------------------------------------------------------------
-
-    private static Part Pick()
-    {
-        var c = Small;
-        var p = new Part("Trencher Pick", c, Section, "One pick in its holder, as a cutter chain carries them: the small-parts cell presses them by the hundred. Weld one on to build a toothed edge. Pressed at any size on the Bracket die.",
-            color: MachineLook.Accent, group: Group);
-        p.Add(Box([-0.05, 0, 0], [0.05, 0.05, 0.12], MachineLook.Accent)); // the holder's base (solid)
-        p.Add(L([-0.035, 0.05, 0.01], [0.035, 0.09, 0.11], MachineLook.Accent));
-        p.Add(L([-0.03, 0.025, 0.12], [0.03, 0.085, 0.17], MachineLook.Steel, "steel", shape: Cyl("+z", 12))); // the shank's collar
-        p.Add(L([-0.018, 0.037, 0.17], [0.018, 0.073, 0.25], Carbide, shape: Kw(("shape", "cylinder"), ("segments", 12), ("front", "+z"), ("taper", Py.L(0.2, 0.2))))); // its carbide tip
-        p.Sock("-y", [0, 0, 0.06], "-y");
-        p.Sock("-z", [0, 0.025, 0], "-z");
-        p.Stats(4, 60, 6, 1.0);
-        p.Set(("trencher", Kind("pick")));
-        return p;
-    }
-
     public void Make(PartOutput o) =>
-        WriteParts(o, Out, [("", Sprocket()), ("", Boom()), ("", Idler()), ("", Chain()), ("", Auger()), ("", Crumber()), ("", Pick())]);
+        WriteParts(o, Out, [("", Sprocket()), ("", Boom()), ("", Idler()), ("", Chain()), ("", Auger()), ("", Crumber())]);
 }
