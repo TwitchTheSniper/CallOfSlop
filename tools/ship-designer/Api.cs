@@ -5,6 +5,19 @@ namespace CallOfSlop.ShipDesigner;
 /// <summary>What the page calls: the game's own <see cref="DesignSession"/>, which the in-game editor uses too.</summary>
 public static partial class Api
 {
+    // The engines' part files, built into the page (ShipDesigner.Web.csproj), so it draws them as the game does (DesignEngines.PartText). First: the session reads them.
+    private static readonly bool _parts = InstallParts();
+
+    private static bool InstallParts()
+    {
+        DesignEngines.PartText = rel =>
+        {
+            using var s = typeof(Api).Assembly.GetManifestResourceStream("parts/" + rel);
+            return s is null ? null : new StreamReader(s).ReadToEnd();
+        };
+        return true;
+    }
+
     private static readonly DesignSession _s = new() { Deltas = true }; // (meshes as buffers, and as their key alone once sent: index.html's take)
 
     public static void Main() { }

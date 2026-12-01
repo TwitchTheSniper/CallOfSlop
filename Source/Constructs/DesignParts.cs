@@ -335,6 +335,7 @@ public static partial class DesignParts
             RegisterCabinets(k); // DesignParts.Cabinets.cs
             RegisterBuckets(k); // DesignParts.Buckets.cs
             RegisterCatalogue(k); // DesignParts.Catalogue.cs
+            RegisterEngines(k); // DesignParts.Engines.cs
             return k;
         }
     }
@@ -1010,7 +1011,7 @@ public static partial class DesignParts
         yield return made.Elements.Count; // (the welds and the body's rebuild a step of their own)
         for (var k = 0; k < made.Elements.Count; k++)
             foreach (var n in made.Elements[k].Links)
-                if (n > k && !world.AddLink(c, partOf[k], made.Elements[k].Real.Length > 0 ? made.Elements[k].RealSocket : 0, partOf[n], made.Elements[n].Real.Length > 0 ? made.Elements[n].RealSocket : 0))
+                if (n > k && !world.AddLink(c, partOf[k], made.Elements[k].Real.Length > 0 ? RealSocketTo(made.Elements[k], n) : 0, partOf[n], made.Elements[n].Real.Length > 0 ? RealSocketTo(made.Elements[n], k) : 0))
                 {
                     run.Why = "too many welds";
                     yield break;

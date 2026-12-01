@@ -940,7 +940,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 543: the bucket wheel's and bucket ladder's nine part files came in (ore extraction kit, brief H), so part ids after them move and
     //      the Plate, Drive and Beam dies gained patterns at their ends; no message changed.
     // 544: ship logistics' tubes (B5 step 2, ShipTubes.cs, GameShipTubes.cs): CBodyKind.Tubes (a design's tube carriers and its machines' spares).
-    public const ushort ProtocolVersion = 544;
+    // 545: Ship Designer engines (thrusters and their add-ons): a design with an engine piece builds its Hull Mount, nozzle and train as real
+    //      parts, and design tanks feed thrusters and injectors with no pipe, so an older peer builds different elements; no message changed.
+    public const ushort ProtocolVersion = 545;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

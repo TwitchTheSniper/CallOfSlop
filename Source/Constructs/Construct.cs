@@ -2187,6 +2187,18 @@ public sealed partial class Construct
         return false;
     }
 
+    /// <summary>
+    /// Is a working fuel tank of a ship design aboard (DesignParts.Power.cs)? Its plumbing reaches the game's own engines on the design too
+    /// (an engine piece's bell and its Fuel Injector, DesignParts.Engines.cs), as it reaches the design's drives, with no pipes laid.
+    /// </summary>
+    internal bool DesignTankWorking()
+    {
+        foreach (var i in Specials)
+            if (Parts[i].D.Role == PartRole.FuelTank && Parts[i].Working && DesignParts.IsDesign(Parts[i].D))
+                return true;
+        return false;
+    }
+
     /// <summary>A new tank was fitted: it comes full.</summary>
     public void AddFuel(float litres) => Fuel += litres;
 
@@ -2289,6 +2301,8 @@ public sealed partial class Construct
     {
         if (modular < 0 && Parts[engine].D.ShipPlumbed)
             return AnyTankWorking(); // (a ship design's drives and plants: its tanks are plumbed to them, no pipes to lay: DesignParts.Power.cs)
+        if (modular < 0 && Parts[engine].D.Role == PartRole.Thruster && DesignTankWorking())
+            return true; // (the game's own engine on a design, an engine piece's bell: the design's tanks are plumbed to it too, DesignParts.Engines.cs)
         if (modular < 0 && ConstructRoutes.PipeFeeds(this, engine))
             return true;
         using var scratch = Scratch.Begin();
