@@ -141,7 +141,8 @@ public sealed partial class Planetoid
         ["escarpment"] = (["lat", "lon", "radius", "height", "edge", "wall", "wander", "tilt", "rough", "talus", "open", "bearing", "length", "seed"], ["lat", "lon", "radius", "height"]),
         ["hummocks"] = (["lat", "lon", "radius", "edge", "spacing", "width", "height", "share", "stretch", "bearing", "seed"], ["lat", "lon", "radius"]),
         ["gullies"] = (["lat", "lon", "radius", "edge", "inner", "depth", "spacing", "stretch", "octaves", "seed"], ["lat", "lon", "radius"]),
-        ["river"] = (["lat", "lon", "path", "toLat", "toLon", "steer", "bearing", "length", "width", "mouth", "depth", "drop", "bank", "fall", "wander", "meander", "rough", "silt", "forest", "seed"], ["lat", "lon", "width"]),
+        ["outcrops"] = (["lat", "lon", "radius", "edge", "spacing", "width", "height", "share", "stretch", "wall", "dip", "layer", "patch", "patchScale", "seed"], ["lat", "lon", "radius"]),
+        ["river"] = (["lat", "lon", "path", "toLat", "toLon", "steer", "bearing", "length", "width", "mouth", "depth", "drop", "bank", "fall", "wander", "meander", "bends", "bendLength", "zigzag", "rough", "silt", "forest", "seed"], ["lat", "lon", "width"]),
         ["field"] = (["lat", "lon", "length", "width", "bearing", "square", "wander", "edge", "step", "sharp", "flat", "cut", "crop", "overgrown", "seed"], ["lat", "lon", "length", "width"]),
     };
 
@@ -337,6 +338,15 @@ public sealed partial class Planetoid
                     p.Sin = Math.Sin(f.Num("bearing", 0) * Math.PI / 180); p.Cos = Math.Cos(f.Num("bearing", 0) * Math.PI / 180);
                     p.J = (int)f.Num("seed", 1);
                     break;
+                case "outcrops":
+                    p.R = f.Num("radius", 1); p.E = Math.Max(f.Num("edge", p.R * 0.3), 0.01);
+                    p.C = f.Num("width", 6); p.A = f.Num("height", 3); p.D = Math.Clamp(f.Num("share", 0.5), 0, 1);
+                    p.K = Math.Clamp(f.Num("stretch", 1.8), 1, 4); p.H = Math.Clamp(f.Num("wall", 0.45), 0.05, 1); // (a face narrower than about two ground cells saws into teeth on the 1.5 m grid)
+                    p.M = Math.Clamp(f.Num("dip", 0.6), 0, 1); p.S = Math.Max(f.Num("layer", 0), 0); // (ledges off unless asked: steps under a cell high saw too)
+                    p.L = Math.Clamp(f.Num("patch", 0.85), 0, 1); p.B = Math.Max(f.Num("patchScale", 400), 10);
+                    p.G = Math.Max(f.Num("spacing", 40), p.C * 1.4 * p.K * OutcropSpan); // (a rock reaches at most one cell from its own)
+                    p.J = (int)f.Num("seed", 1);
+                    break;
                 case "gullies":
                     p.R = f.Num("radius", 1); p.E = Math.Max(f.Num("edge", p.R * 0.3), 0.01); p.B = Math.Max(f.Num("inner", p.R * 0.15), 0);
                     p.A = f.Num("depth", 12); p.C = f.Num("spacing", 90); p.K = Math.Max(f.Num("stretch", 4), 1);
@@ -519,6 +529,10 @@ public sealed partial class Planetoid
                     break;
                 case "field":
                     h = Field(p, h, lx, lz);
+                    break;
+                case "outcrops":
+                    if (d < p.R + p.E)
+                        h += Outcrops(p, lx, lz, out _) * (d <= p.R ? 1 : 1 - TerrainGen.Smoothstep((d - p.R) / p.E));
                     break;
                 case "gullies":
                     if (d < p.R + p.E && d > p.B)
@@ -980,6 +994,83 @@ public sealed partial class Planetoid
         return best;
     }
 
+    /// <summary>How far an outcrop's scree reaches, in its own radius (with the ragged outline's widest jag).</summary>
+    private const double OutcropSpan = 1.35 * 1.19;
+
+    /// <summary>
+    /// Rock outcrops (Sean, 2026-12-01: "smaller detailed rock outcroppings"): broken rocks a few metres high in a lattice of
+    /// <c>spacing</c> m cells. A <c>share</c> of cells hold one, thinned in a slow <c>patch</c> field (<c>patchScale</c> m
+    /// across) so they gather in rocky ground and leave bare stretches between. Each is a ragged slab <c>width</c> x 0.6 to
+    /// 1.4 in radius, drawn out up to <c>stretch</c> times along its own bearing and <c>height</c> x 0.5 to 1.35 high,
+    /// tilted (<c>dip</c>): a sheer face (<c>wall</c>: the share of its radius the face takes) on one side, a longer back
+    /// slope on the other, its top broken into ledges <c>layer</c> m apart, with a low scree skirt. Only the nine cells
+    /// round a point are asked. <paramref name="core"/>: how far into a rock or its skirt the point lies (0 to 1, for scree).
+    /// </summary>
+    private static double Outcrops(Placed p, double lx, double lz, out double core)
+    {
+        var cell = p.G;
+        var ix = (int)Math.Floor(lx / cell);
+        var iz = (int)Math.Floor(lz / cell);
+        double best = 0;
+        core = 0;
+        var share = p.D;
+        if (p.L > 0) // (the patch field, asked once at the point: it changes far slower than a cell)
+            share *= 1 - p.L + p.L * 2 * TerrainGen.Smoothstep(0.5 + 1.2 * Noise3(lx / p.B, lz / p.B, 0.37, p.J + 5));
+        if (share <= 0)
+            return 0;
+        for (var dx = -1; dx <= 1; dx++)
+            for (var dz = -1; dz <= 1; dz++)
+            {
+                int a = ix + dx, b = iz + dz;
+                if ((Hash3(a, b, 50, p.J) + 1) * 0.5 >= share)
+                    continue;
+                var stretch = 1 + (p.K - 1) * (Hash3(a, b, 51, p.J) + 1) * 0.5;
+                var rw = p.C * (1 + 0.4 * Hash3(a, b, 52, p.J));
+                var span = rw * stretch * OutcropSpan;
+                // Its middle anywhere in its cell (the cell is at least the widest rock's reach, so the nine cells round a
+                // point hold every rock that reaches it): rocks crowd and leave gaps, never a grid.
+                var mx = (a + 0.5 + 0.5 * Hash3(a, b, 53, p.J)) * cell;
+                var mz = (b + 0.5 + 0.5 * Hash3(a, b, 54, p.J)) * cell;
+                double rx = lx - mx, rz = lz - mz;
+                if (rx * rx + rz * rz >= span * span)
+                    continue;
+                var turn = Math.PI * Hash3(a, b, 55, p.J);
+                double ct = Math.Cos(turn), st = Math.Sin(turn);
+                var u = (rx * ct + rz * st) / (rw * stretch); // (along its length; its sheer face looks to -u or +u)
+                var v = (-rx * st + rz * ct) / rw;
+                var ang = Math.Atan2(v, u);
+                var ph = Hash3(a, b, 56, p.J) * 7;
+                var e = Math.Sqrt(u * u + v * v) / (1 + 0.09 * Math.Sin(3 * ang + ph) + 0.06 * Math.Sin(5 * ang + ph * 1.7) + 0.035 * Math.Sin(11 * ang + ph * 2.3)); // (a ragged, broken outline)
+                var rh = p.A * (0.925 + 0.425 * Hash3(a, b, 57, p.J));
+                if (e >= 1.35)
+                    continue;
+                var face = Hash3(a, b, 58, p.J) < 0 ? -1.0 : 1.0;
+                var back = Math.Max(0, -face * u); // (0 at the face side, up to 1 towards the back)
+                double hh;
+                if (e < 1)
+                {
+                    var wall = p.H * (1 + 3.5 * p.M * back); // (sheer at the face, a long slope at the back)
+                    var t = Math.Min((1 - e) / Math.Min(wall, 1), 1);
+                    hh = rh * (1 - (1 - t) * (1 - t)) * (1 - p.M * 0.45 * back); // (the slab's top falls towards its back)
+                    if (p.S > 0 && hh > p.S) // (ledges: the top broken into beds)
+                    {
+                        var q = hh / p.S;
+                        var fl = Math.Floor(q);
+                        hh = Math.Min((fl + TerrainGen.Smoothstep((q - fl - 0.6) / 0.4)) * p.S, hh); // (never over the slab: Swing bounds it)
+                    }
+                    core = Math.Max(core, 1);
+                }
+                else
+                {
+                    var k = 1 - (e - 1) / 0.35;
+                    hh = rh * 0.1 * k * k; // (the scree skirt)
+                    core = Math.Max(core, k);
+                }
+                best = Math.Max(best, hh);
+            }
+        return best;
+    }
+
     /// <summary>
     /// Gullies (Tangle terrain, Sean 2026-12-01): V cuts running down a mountain's flanks from its centre, about
     /// <c>spacing</c> m apart halfway out and <c>stretch</c> times longer than that; each octave adds finer, shallower ones
@@ -1249,7 +1340,7 @@ public sealed partial class Planetoid
         "escarpment" => f.Get("open") is true
             ? Math.Sqrt(Math.Pow(f.Num("length", 0) * 0.5 + f.Num("radius", 1), 2) + Math.Pow(EscarpmentDepth(f), 2)) + 2
             : EscarpmentDepth(f) + 2,
-        "hummocks" or "gullies" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.3), 0.01) + 2,
+        "hummocks" or "gullies" or "outcrops" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.3), 0.01) + 2,
         "noise" or "terrace" => f.Num("radius", 1) + Math.Max(f.Num("edge", f.Num("radius", 1) * 0.5), 0.01) + 2,
         "cave" => 0,
         "river" => RiverReach(f),
@@ -1286,6 +1377,8 @@ public sealed partial class Planetoid
                 return (0, Math.Abs(f.Num("height", 16)) * 1.2);
             case "gullies":
                 return (Math.Abs(f.Num("depth", 12)), 0);
+            case "outcrops": // (a rock rises at most 1.35 times its height and never digs)
+                return (0, Math.Abs(f.Num("height", 3)) * 1.35 + 0.5);
             case "ridge":
                 var rh = f.Num("height", 0);
                 var lift = Math.Abs(rh) * (1 + Math.Clamp(f.Num("rough", 0.15), 0, 0.5));
@@ -2113,13 +2206,16 @@ public sealed partial class Planetoid
             throw new MapFileException($"{where}: an escarpment is 5 to 1000 m high, its \"radius\" at least 50 m, its \"wall\" at least 1 m, and an open one's \"length\" at least its radius");
         if (type == "hummocks" && (f.Num("width", 55) < 4 || f.Num("height", 16) < 0 || f.Num("spacing", 150) <= 0 || f.Num("stretch", 1) is < 1 or > 8))
             throw new MapFileException($"{where}: a knoll is at least 4 m in radius, its \"height\" not below 0, its \"spacing\" more than 0 and its \"stretch\" 1 to 8");
+        if (type == "outcrops" && (f.Num("width", 6) is < 1.5 or > 80 || f.Num("height", 3) is < 0 or > 60 || f.Num("spacing", 40) <= 0 || f.Num("stretch", 1.8) is < 1 or > 4))
+            throw new MapFileException($"{where}: an outcrop is 1.5 to 80 m in radius, 0 to 60 m high, its \"spacing\" more than 0 and its \"stretch\" 1 to 4");
         if (type == "river" && (f.Num("width", 10) is < 2 or > 400 || f.Num("mouth", f.Num("width", 10)) < f.Num("width", 10) || f.Num("mouth", 0) > 600
                                 || f.Num("depth", 1) is < 0.2 or > 40 || f.Num("drop", 2.5) is < 0 or > 30 || f.Has("bank") && f.Num("bank", 10) is < 2 or > 400
                                 || f.Num("fall", 0.5) is < 0 or > 50 || f.Num("length", 20000) is < 100 or > MaxRiverLength || f.Num("wander", 0) < 0
-                                || f.Has("meander") && f.Num("meander", 100) < 30 || f.Num("rough", 0.3) is < 0 or > 0.8 || f.Num("forest", 150) is < 0 or > 2000
+                                || f.Has("meander") && f.Num("meander", 100) < 30 || f.Num("bends", 0) is < 0 or > 3000 || f.Has("bendLength") && f.Num("bendLength", 100) < 60
+                                || f.Num("zigzag", 0) is < 0 or > 1 || f.Num("rough", 0.3) is < 0 or > 0.8 || f.Num("forest", 150) is < 0 or > 2000
                                 || f.Has("toLat") != f.Has("toLon") || Math.Abs(f.Num("toLat", 0)) > 90 || f.Num("steer", 14) is < 0 or > 200))
             throw new MapFileException($"{where}: a river is 2 to 400 m wide, its \"mouth\" no narrower and at most 600 m, its \"depth\" 0.2 to 40 m, \"drop\" 0 to 30 m, \"bank\" 2 to 400 m, "
-                                       + $"\"fall\" 0 to 50 m a km, \"length\" 100 to {MaxRiverLength} m, \"wander\" not below 0, \"meander\" at least 30 m, \"rough\" 0 to 0.8, \"forest\" 0 to 2000 m, \"steer\" 0 to 200 m, and \"toLat\" and \"toLon\" together");
+                                       + $"\"fall\" 0 to 50 m a km, \"length\" 100 to {MaxRiverLength} m, \"wander\" not below 0, \"meander\" at least 30 m, \"bends\" 0 to 3000 m, \"bendLength\" at least 60 m, \"zigzag\" 0 to 1, \"rough\" 0 to 0.8, \"forest\" 0 to 2000 m, \"steer\" 0 to 200 m, and \"toLat\" and \"toLon\" together");
         if (type == "field" && (f.Num("length", 1) < 10 || f.Num("width", 1) < 10 || f.Num("width", 1) > f.Num("length", 1) || f.Has("step") && f.Num("step", 0) is not 0 and (< 0.5 or > 10)
                                 || f.Num("cut", 6) is < 0 or > 40 || f.Num("crop", 0) is < 0 or > MaxCrop || f.Num("edge", 25) is < 1 or > 500))
             throw new MapFileException($"{where}: a field is at least 10 m across and no wider than it is long, its \"step\" 0 or 0.5 to 10 m, \"cut\" 0 to 40 m, \"crop\" 0 to {MaxCrop} and \"edge\" 1 to 500 m");
