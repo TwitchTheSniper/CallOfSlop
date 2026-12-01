@@ -351,29 +351,22 @@ public static class DesignCabinets
             Bx(m, l, bk + s * 0.017, bk + s * 0.035, hy + 0.02, hy + 0.05, zm - 0.05, zm - 0.02, "#c0392b"); // power
             Bx(m, l, bk + s * 0.017, bk + s * 0.035, hy - 0.05, hy - 0.02, zm + 0.02, zm + 0.05, "#2f6a9a"); // data
         }
-        // Over the last tier: the sloped trim close-out to the ceiling, its grab rail and its light strip.
-        if (l.Ceil - l.Top > 0.08)
-            TrimPanel(m, l, l.Top, l.Ceil - 0.01, lk, close: true);
+        // (nothing over the last tier: the sloped trim close-out to the ceiling went, Karl 2026-12-01)
         return m;
     }
 
-    /// <summary>A sloped close-out from the front plane at <paramref name="y0"/> to the inner skin at <paramref name="y1"/>, with a grab rail and a lit strip.</summary>
-    private static void TrimPanel(DesignMesh m, Lay l, double y0, double y1, Look lk, bool close = false)
+    /// <summary>A trim tier's sloped close-out from the front plane at <paramref name="y0"/> back to <paramref name="y1"/>.</summary>
+    private static void TrimPanel(DesignMesh m, Lay l, double y0, double y1, Look lk)
     {
         var s = l.Side;
         double z0 = l.C.Z0 + 0.004, z1 = l.C.Z1 - 0.004;
-        double xa = l.Front + s * 0.004, xb = close ? l.SkinCeil - s * 0.01 : l.Front + s * Math.Max(0.05, l.T[0].Depth * 0.4);
+        double xa = l.Front + s * 0.004, xb = l.Front + s * Math.Max(0.05, l.T[0].Depth * 0.4);
         if ((xb - xa) * s < 0.02)
             xb = xa + s * 0.02;
         var col = DesignMesh.Hex(lk.Front);
         (double, double, double) P(double x, double y, double z) => (x, l.Floor + y, z);
         m.Quad(P(xa, y0, z0), P(xa, y0, z1), P(xb, y1, z1), P(xb, y1, z0), col, false);
         m.Quad(P(xa, y0, z1), P(xa, y0, z0), P(xb, y1, z0), P(xb, y1, z1), DesignMesh.Tone(col, 0.6), false); // (its back, so the chase side reads)
-        if (!close)
-            return;
-        // The grab rail under its lower edge and the warm strip along it.
-        Bx(m, l, l.Front - s * 0.05, l.Front - s * 0.02, y0 - 0.06, y0 - 0.035, z0 + 0.04, z1 - 0.04, "#7c838c");
-        m.Glowing(() => Bx(m, l, l.Front + s * 0.006, l.Front + s * 0.02, y0 + 0.01, y0 + 0.03, z0 + 0.03, z1 - 0.03, lk.Light));
     }
 
     /// <summary>A cut-to-hull tier's back: a slab whose outboard face leans with the skin.</summary>

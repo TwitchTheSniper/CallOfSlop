@@ -74,15 +74,17 @@ public sealed partial class ConstructEdits
         }
         c.WorldFrame(c.Parts[part].Seg, out var q, out var t);
         var where = t + Vector3.Transform(c.Parts[part].Pos, q);
-        if (put != null && !InfiniteParts)
+        if (put != null)
         {
+            // (the fill leaves the hands in Creative too: a fill taken out and pressed back in stayed held there, read as a copy, Karl 2026-12-01;
+            // Refill takes nothing from the stores in Creative)
             h.Held = ConstructParts.None;
             Refill(world, player, ref h, held!, eye);
         }
         Swap(world, c, part, d, e);
         if (oldPart != null)
         {
-            if (put == null && h.Held == ConstructParts.None)
+            if ((put == null || InfiniteParts) && h.Held == ConstructParts.None)
                 h.Held = oldPart.Id; // (taken out by hand: into the hands, to fit elsewhere)
             else if (!InfiniteParts)
                 ReturnFromAid(world, player, oldPart, eye, where + Vector3.Transform(Vector3.UnitY, q) * 0.4f);
