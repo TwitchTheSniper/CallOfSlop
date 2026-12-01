@@ -98,6 +98,8 @@ public static class TangleWorld
             Biome("coastal swamp", 0.72, 3.0, -600, 60, 14, "#243d1e", "#3e3220", "#464b42",
                 Plant("log", 0.0008, 5, 9, "#40402a", ("slope", 15.0)), // (fallen palms, mossy)
                 Plant("palm", 0.014, 9, 15, "#2d5e1e", ("bark", "#4e3c28"), ("patch", 0.5), ("patchScale", 40.0), ("stand", 0.6)),
+                Plant("mangrove", 0.012, 6, 11, "#2a4c1e", ("bark", "#5a4a38"), ("slope", 10.0), ("shore", 4.0), ("shallows", 2.5), ("patch", 0.5), ("patchScale", 60.0), ("stand", 0.7)), // (mangroves: the shore and the shallows)
+                Plant("snag", 0.0012, 7, 14, "#7c776c", ("bark", "#7c776c"), ("patch", 0.6), ("patchScale", 90.0), ("jitter", 0.1)), // (dead trees standing in the swamp)
                 Plant("reed", 0.16, 1.2, 1.9, "#4d5b24", ("patch", 0.6), ("patchScale", 14.0), ("slope", 8.0)),
                 Plant("bracken", 0.10, 0.9, 1.5, "#2a4d20", ("patch", 0.4), ("patchScale", 25.0)),
                 Plant("bush", 0.04, 1.0, 1.6, "#1f3a19", ("patch", 0.4)),
@@ -110,10 +112,14 @@ public static class TangleWorld
                 Plant("understory", 0.006, 5, 10, "#24461a", ("bark", "#3a2e20"), ("patch", 0.4), ("patchScale", 50.0), ("stand", 0.5)), // (the mid layer under the canopy)
                 Plant("emergent", 0.00035, 40, 54, "#d49a2a", ("bark", "#4a3a2a"), ("patch", 0.75), ("patchScale", 300.0), ("jitter", 0.15)), // (gold flowering emergents)
                 Plant("palm", 0.009, 9, 14, "#2d5e1e", ("bark", "#4e4230"), ("patch", 0.4), ("patchScale", 45.0), ("stand", 0.5)),
+                Plant("mangrove", 0.012, 6, 11, "#2a4c1e", ("bark", "#5a4a38"), ("slope", 10.0), ("shore", 3.0), ("shallows", 2.5), ("patch", 0.5), ("patchScale", 60.0), ("stand", 0.7)),
+                Plant("palm", 0.022, 10, 16, "#35662a", ("bark", "#5a4a34"), ("shore", 16.0), ("patch", 0.5), ("patchScale", 80.0)), // (palm belts along the seas' shores)
+                Plant("bamboo", 0.004, 8, 14, "#7a9a3a", ("patch", 0.8), ("patchScale", 110.0), ("stand", 0.6), ("slope", 35.0)), // (bamboo groves)
                 Plant("giantfern", 0.14, 1.4, 2.2, "#2a521c", ("patch", 0.4), ("patchScale", 12.0)), // (giant ferns)
                 Plant("bracken", 0.10, 1.0, 1.7, "#244516", ("patch", 0.5)),
                 Plant("bush", 0.05, 1.0, 1.7, "#1b3512", ("patch", 0.3)),
-                Plant("grass", 0.18, 0.5, 0.9, "#293e19", ("patch", 0.4))),
+                Plant("grass", 0.18, 0.5, 0.9, "#293e19", ("patch", 0.4)),
+                Plant("boulder", 0.0003, 0.6, 2.8, "#7a7c70", ("cliffFoot", 20.0), ("slope", 30.0), ("skew", 2.0))), // (talus under the towers and gorge walls: last, so its cliff test is asked least)
             Biome("highland jungle", 0.25, 3.0, 130, 400, 48, "#28441c", "#3e3220", "#74766a",
                 Plant("log", 0.001, 5, 10, "#3e3c28", ("slope", 22.0), ("jitter", 0.15)),
                 Plant("mossystones", 0.0018, 0.8, 2.0, "#4e5c3a", ("slope", 40.0), ("patch", 0.5), ("patchScale", 60.0)),
@@ -121,23 +127,29 @@ public static class TangleWorld
                 Plant("tree", 0.012, 14, 22, "#1f4216", ("bark", "#3d3024"), ("patch", 0.3), ("patchScale", 60.0), ("stand", 0.6), ("jitter", 0.12)),
                 Plant("tree", 0.0003, 24, 34, "#a8443a", ("bark", "#4a3a2a"), ("patch", 0.7), ("patchScale", 300.0), ("jitter", 0.15)), // (red flowering crowns, rarer)
                 Plant("palm", 0.004, 8, 12, "#2d5e1e", ("bark", "#4e4230")),
+                Plant("bamboo", 0.005, 7, 12, "#82a040", ("patch", 0.8), ("patchScale", 90.0), ("stand", 0.6), ("slope", 40.0)),
+                Plant("treefern", 0.002, 4, 7, "#2e5a22", ("bark", "#3a2e22"), ("patch", 0.5), ("patchScale", 60.0), ("slope", 42.0)),
                 Plant("giantfern", 0.14, 1.2, 1.8, "#2e5224", ("patch", 0.3)),
                 Plant("bracken", 0.10, 0.9, 1.5, "#28471c", ("patch", 0.4), ("patchScale", 15.0)),
-                Plant("boulder", 0.0015, 0.4, 1.8, "#4c5240", ("slope", 45.0), ("skew", 2.2))),
+                Plant("boulder", 0.0015, 0.4, 1.8, "#4c5240", ("slope", 45.0), ("skew", 2.2), ("cliffFoot", 8.0)),
+                Monolith("tor", 0.00002, 0.5, 0.9, "#5e6a50", ("slope", 14.0))), // (mossy erratics on the gentle tops)
             Biome("karst towers", 0.42, 0.68, 120, 900, 90, "#2c4822", "#4e3b26", "#8e9186",
                 Plant("mossystones", 0.0022, 1.0, 2.2, "#6e7464", ("slope", 45.0), ("patch", 0.4), ("patchScale", 50.0)), // (limestone blocks, pale)
                 Plant("palm", 0.008, 7, 12, "#2a501a", ("bark", "#4e4230"), ("slope", 32.0)),
                 Plant("tree", 0.008, 10, 16, "#1f3c16", ("bark", "#3d3024"), ("slope", 35.0), ("stand", 0.5)),
                 Plant("bracken", 0.08, 0.8, 1.4, "#294a20", ("slope", 40.0), ("patch", 0.4)),
-                Plant("boulder", 0.003, 0.5, 2.4, "#7e8176", ("slope", 50.0), ("skew", 2.4))),
+                Plant("boulder", 0.003, 0.5, 2.4, "#7e8176", ("slope", 50.0), ("skew", 2.4), ("cliffFoot", 10.0)), // (talus heaped under the tower walls)
+                Monolith("tor", 0.00003, 0.5, 1.0, "#6c7660", ("slope", 16.0)), // (mossy limestone erratics)
+                Monolith("pillar", 0.000012, 0.4, 0.8, "#727a68", ("slope", 12.0))),
             Biome("cloud forest", -1.0, 3.0, 280, 20000, 65, "#2d4628", "#3a4028", "#464b42",
                 Plant("log", 0.0012, 4, 8, "#3e4430", ("slope", 25.0)),
                 Plant("mossystones", 0.002, 0.8, 1.8, "#4a5e3e", ("slope", 45.0), ("patch", 0.4)),
                 Plant("tree", 0.014, 7, 13, "#2a4824", ("bark", "#3a3a2e"), ("patch", 0.3), ("patchScale", 40.0), ("stand", 0.6), ("slope", 48.0)),
                 Plant("spruce", 0.004, 9, 15, "#1b381e", ("bark", "#3e3226"), ("stand", 0.5), ("slope", 48.0)),
+                Plant("treefern", 0.01, 4, 8, "#2e5c24", ("bark", "#3a2e22"), ("patch", 0.4), ("patchScale", 50.0), ("stand", 0.6), ("slope", 48.0)), // (tree ferns in the mist)
                 Plant("shrub", 0.16, 0.8, 1.3, "#325026", ("patch", 0.3)),
                 Plant("heather", 0.14, 0.5, 0.9, "#5a354a", ("patch", 0.4)),
-                Plant("boulder", 0.002, 0.4, 2.0, "#4b4d45", ("slope", 60.0), ("skew", 2.4))),
+                Plant("boulder", 0.002, 0.4, 2.0, "#4b4d45", ("slope", 60.0), ("skew", 2.4), ("cliffFoot", 6.0))),
             Biome("savanna", -1.0, 0.30, -600, 700, 26, "#7e8c34", "#6a4b2b", "#585a50",
                 Plant("mossystones", 0.0008, 0.8, 1.6, "#6a6a56", ("slope", 30.0), ("patch", 0.6), ("patchScale", 120.0)), // (dry, lichen-grey)
                 Plant("grass", 0.85, 0.8, 1.5, "#8fa038", ("jitter", 0.22), ("patch", 0.3)),
@@ -145,13 +157,18 @@ public static class TangleWorld
                 Plant("acacia", 0.0014, 12, 22, "#2f561e", ("bark", "#715c44"), ("patch", 0.5), ("patchScale", 120.0)), // (acacias)
                 Plant("palm", 0.001, 8, 12, "#3c6224", ("bark", "#5e4f3a"), ("patch", 0.4), ("patchScale", 80.0)),
                 Plant("bush", 0.015, 0.9, 1.6, "#2e4a1c", ("patch", 0.5), ("patchScale", 35.0)),
-                Plant("boulder", 0.0022, 0.6, 2.4, "#565852", ("skew", 2.0))),
+                Plant("termitemound", 0.0025, 1.5, 4.2, "#8e5c3a", ("slope", 20.0), ("patch", 0.5), ("patchScale", 140.0), ("skew", 1.8), ("jitter", 0.1)), // (termite mounds, red earth)
+                Plant("flowers", 0.10, 0.7, 1.2, "#d89a30", ("patch", 0.75), ("patchScale", 30.0)), // (gold flower patches in the grass)
+                Plant("boulder", 0.0022, 0.6, 2.4, "#565852", ("skew", 2.0), ("cliffFoot", 8.0)),
+                Monolith("tor", 0.00004, 0.5, 1.0, "#6a6a58", ("slope", 12.0))), // (lichen-grey erratics on the open ground)
             Biome("flowering slope", 0.26, 0.42, 80, 480, 38, "#5a662c", "#5a3a24", "#5a5c54",
                 Plant("heather", 0.28, 0.6, 1.1, "#9e476e", ("patch", 0.65), ("patchScale", 35.0)),
+                Plant("flowers", 0.32, 0.7, 1.3, "#c0508a", ("patch", 0.65), ("patchScale", 28.0)), // (flower carpets: pink, and orange below)
+                Plant("flowers", 0.16, 0.6, 1.1, "#e07a2a", ("patch", 0.7), ("patchScale", 20.0)),
                 Plant("grass", 0.40, 0.6, 1.0, "#728033", ("patch", 0.4)),
                 Plant("acacia", 0.0008, 12, 20, "#2f561e", ("bark", "#715c44"), ("patch", 0.5), ("patchScale", 100.0)),
                 Plant("scree", 0.12, 0.4, 1.0, "#5a5c54", ("patch", 0.5), ("patchScale", 12.0)),
-                Plant("boulder", 0.002, 0.4, 1.8, "#50524a", ("slope", 45.0), ("skew", 2.2))),
+                Plant("boulder", 0.002, 0.4, 1.8, "#50524a", ("slope", 45.0), ("skew", 2.2), ("cliffFoot", 8.0))),
         };
         return new JsonObject
         {

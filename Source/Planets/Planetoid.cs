@@ -706,6 +706,24 @@ public sealed class Planetoid
     }
 
     /// <summary>
+    /// How far the ground at unit direction (x, y, z), height h, lies above the water of a (wet) sea whose reach it is in:
+    /// the least over all of them, never below 0 (on the water: 0); +infinity away from every sea. Plants' shores.
+    /// </summary>
+    public double OverSea(double x, double y, double z, double h)
+    {
+        var best = double.PositiveInfinity;
+        foreach (var p in Seas)
+        {
+            if (!p.Flag || x * p.Dx + y * p.Dy + z * p.Dz <= p.CosReach)
+                continue;
+            var above = h - p.G;
+            if (above >= -Quantum)
+                best = Math.Min(best, Math.Max(above, 0));
+        }
+        return best;
+    }
+
+    /// <summary>
     /// The ground's colour over the seas (drawing only): the water blue, darker towards a sea's middle, a sandy shore a few
     /// metres above it, and a dry sea's bed pale and patchy (salt and silt). Called after the ground's own colour.
     /// </summary>

@@ -45,6 +45,24 @@ public sealed class BiomePlant
     /// <summary>1: sizes even over the range; more: small ones common, big ones rare (a size is min + range * u^skew).</summary>
     public float Skew = 1;
 
+    /// <summary>
+    /// 0 to 30: how much thicker it grows at the foot of steep ground (talus boulders under cliffs, gorge walls and karst
+    /// towers): up to 1 + cliffFoot times its density where the ground climbs steeply within about 16 m
+    /// (PlanetFlora.CliffFoot). 0: it doesn't care.
+    /// </summary>
+    public float CliffFoot;
+
+    /// <summary>
+    /// Metres of a sea's water it may stand in (mangroves in the shallows); 0: never on water. Water counts as flat.
+    /// </summary>
+    public float Shallows;
+
+    /// <summary>
+    /// Metres above a sea's water it grows up to, within the sea's reach (mangroves and palm belts along the coasts); 0:
+    /// anywhere. A plant with <see cref="Shallows"/> also grows on the water.
+    /// </summary>
+    public float Shore;
+
     public int Seed;
 }
 
@@ -74,7 +92,7 @@ public sealed class PlanetBiome
 public sealed class PlanetBiomes
 {
     public const int MaxBiomes = 12;
-    public const int MaxPlants = 12; // per biome
+    public const int MaxPlants = 16; // per biome
 
     public int Seed = 1;
     public float TempPole = 0, TempEquator = 20, Lapse = 6, TempNoise = 3, TempScale = 2500;
@@ -335,8 +353,11 @@ public sealed class PlanetBiomes
                 case "height": (p.HeightMin, p.HeightMax) = Pair(v, where, "height"); break;
                 case "stand": p.Stand = (float)Num(v, where, "stand", 0, 1); break;
                 case "skew": p.Skew = (float)Num(v, where, "skew", 0.2, 6); break;
+                case "clifffoot": p.CliffFoot = (float)Num(v, where, "cliffFoot", 0, 30); break;
+                case "shallows": p.Shallows = (float)Num(v, where, "shallows", 0, 20); break;
+                case "shore": p.Shore = (float)Num(v, where, "shore", 0, 200); break;
                 default:
-                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: type, density, size, color, bark, jitter, patch, patchScale, slope, height, stand, skew)");
+                    throw new MapFileException($"{where}: no key \"{kv.Name}\" (it takes: type, density, size, color, bark, jitter, patch, patchScale, slope, height, stand, skew, cliffFoot, shallows, shore)");
             }
         }
         if (!typed)
@@ -384,6 +405,10 @@ public sealed class PlanetBiomes
             {
                 mix((float)p.Type); mix(p.Density); mix(p.SizeMin); mix(p.SizeMax); mix(p.Slope); mix(p.Patch); mix(p.PatchScale);
                 mix(p.HeightMin); mix(p.HeightMax); mix(p.Stand); mix(p.Skew);
+                if (p.CliffFoot > 0 || p.Shallows > 0 || p.Shore > 0)
+                {
+                    mix(p.CliffFoot); mix(p.Shallows); mix(p.Shore); // (only when used: other worlds keep their fingerprints)
+                }
             }
         }
     }

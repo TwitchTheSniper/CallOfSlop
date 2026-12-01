@@ -369,7 +369,11 @@ public sealed unsafe partial class FoliageRenderer
         FoliageType.Understory => (0.012f, 0.3f),
         FoliageType.Heather => (0.03f, 0.45f),
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => (0f, 0.1f),
-        FoliageType.Log or FoliageType.MossyStones => (0f, 0.15f),
+        FoliageType.Log or FoliageType.MossyStones or FoliageType.TermiteMound => (0f, 0.15f),
+        FoliageType.Bamboo => (0.02f, 0.4f),
+        FoliageType.TreeFern => (0.015f, 0.4f),
+        FoliageType.Snag => (0f, 0.2f),
+        FoliageType.Flowers => (0.1f, 0.5f),
         _ => (0.008f, 0.25f),
     };
 

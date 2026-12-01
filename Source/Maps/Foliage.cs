@@ -41,6 +41,13 @@ public enum FoliageType : byte
     Acacia, // a flat-topped umbrella tree on a leaning forked stem (savanna, highland)
     GiantFern, // a wide fan of big arched fronds, chest to head high (jungle understory)
     Understory, // a small pagoda tree under the canopy: a short stem and three tiers of flat leaf pads
+    // (2026-12-01, Tangle terrain variety, plants and rocks: /mnt/project-files/tangle-terrain/BRIEFS.md section 3.)
+    Bamboo, // a grove clump of tall jointed culms arching out at the top, with feathery leaf sprays (not solid)
+    TreeFern, // a slim stem with a wide crown of long fronds and a skirt of dead ones hanging under it (cloud forest)
+    Mangrove, // a low broad crown over a cage of arching stilt roots (coasts and river mouths; may stand in shallow water)
+    Snag, // a dead tree: a bare grey stem, its top broken off, a few bare limbs (swamps)
+    TermiteMound, // a knobbly earth spire with smaller turrets round it, 1 unit tall (savanna; not solid)
+    Flowers, // a low carpet of leaves and flower heads about half a metre across
 }
 
 /// <summary>Foliage detail setting (Settings > Video). Off draws nothing (trunks still show as plain boxes).</summary>
@@ -220,7 +227,7 @@ public static class Foliage
     public static readonly Vector3 PineGreen = new(0.17f, 0.35f, 0.19f);
 
     public static bool IsTree(FoliageType t) => t is FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Palm
-        or FoliageType.Emergent or FoliageType.Acacia or FoliageType.Understory;
+        or FoliageType.Emergent or FoliageType.Acacia or FoliageType.Understory or FoliageType.TreeFern or FoliageType.Mangrove or FoliageType.Snag;
 
     /// <summary>Types only a world's resource field draws: map files can't place them.</summary>
     public static bool IsGenerated(FoliageType t) => t is FoliageType.Trunk or FoliageType.Stump or FoliageType.Outcrop or FoliageType.Stem or FoliageType.FarBroadleaf or FoliageType.FarConifer || IsMonolith(t);
@@ -256,7 +263,7 @@ public static class Foliage
     /// </summary>
     public static float AllowanceFactor(FoliageType t) => t switch
     {
-        FoliageType.Grass or FoliageType.Shrub or FoliageType.Heather or FoliageType.Reed or FoliageType.Bracken or FoliageType.Scree => 1f,
+        FoliageType.Grass or FoliageType.Shrub or FoliageType.Heather or FoliageType.Reed or FoliageType.Bracken or FoliageType.Scree or FoliageType.Flowers => 1f,
         FoliageType.Bush or FoliageType.GiantFern => 0.5f,
         _ => 0f,
     };
@@ -275,6 +282,10 @@ public static class Foliage
         FoliageType.Log => new Vector3(0.3f, 0.27f, 0.2f),
         FoliageType.MossyStones => new Vector3(0.38f, 0.42f, 0.33f),
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => new Vector3(0.48f, 0.46f, 0.43f),
+        FoliageType.Bamboo => new Vector3(0.42f, 0.52f, 0.2f),
+        FoliageType.Snag => new Vector3(0.5f, 0.47f, 0.42f),
+        FoliageType.TermiteMound => new Vector3(0.58f, 0.4f, 0.26f),
+        FoliageType.Flowers => new Vector3(0.72f, 0.3f, 0.52f),
         _ => Map.Leaf,
     };
 
@@ -290,6 +301,11 @@ public static class Foliage
         FoliageType.Emergent => (30f, 48f),
         FoliageType.Acacia => (10f, 20f),
         FoliageType.Understory => (5f, 10f),
+        FoliageType.TreeFern => (4f, 8f),
+        FoliageType.Mangrove => (5f, 10f),
+        FoliageType.Snag => (6f, 14f),
+        FoliageType.Bamboo => (7f, 13f),
+        FoliageType.TermiteMound => (1.5f, 4f),
         FoliageType.GiantFern => (1.3f, 2.2f),
         FoliageType.Boulder => (0.3f, 1.8f),
         FoliageType.Log => (5f, 11f),
@@ -311,6 +327,9 @@ public static class Foliage
         FoliageType.Emergent => 0.7f,
         FoliageType.Acacia => 0.58f,
         FoliageType.Understory => 0.42f,
+        FoliageType.TreeFern => 0.85f,
+        FoliageType.Mangrove => 0.5f,
+        FoliageType.Snag => 0.78f,
         _ => 0.62f,
     });
 
@@ -336,7 +355,7 @@ public static class Foliage
         return t switch
         {
             FoliageType.Grass => q switch { FoliageQuality.Low => 0.4f, FoliageQuality.Medium => 0.7f, _ => 1f },
-            FoliageType.Shrub or FoliageType.Heather or FoliageType.Reed or FoliageType.Scree => q switch { FoliageQuality.Low => 0.6f, FoliageQuality.Medium => 0.85f, _ => 1f },
+            FoliageType.Shrub or FoliageType.Heather or FoliageType.Reed or FoliageType.Scree or FoliageType.Flowers => q switch { FoliageQuality.Low => 0.6f, FoliageQuality.Medium => 0.85f, _ => 1f },
             _ => q switch { FoliageQuality.Low => 0.7f, _ => 1f },
         };
     }
@@ -360,7 +379,7 @@ public static class Foliage
             FoliageType.Grass => FadeGrass[i],
             FoliageType.Shrub => FadeShrub[i],
             FoliageType.Bush or FoliageType.Bracken or FoliageType.Log or FoliageType.MossyStones or FoliageType.GiantFern => FadeBush[i],
-            FoliageType.Heather or FoliageType.Reed or FoliageType.Scree => FadeShrub[i],
+            FoliageType.Heather or FoliageType.Reed or FoliageType.Scree or FoliageType.Flowers => FadeShrub[i],
             _ => NoFade,
         };
     }
@@ -377,7 +396,7 @@ public static class Foliage
             FoliageType.Grass => LodGrass[i],
             FoliageType.Shrub => LodShrub[i],
             FoliageType.Bush or FoliageType.Bracken or FoliageType.Log or FoliageType.MossyStones or FoliageType.GiantFern => LodBush[i],
-            FoliageType.Heather or FoliageType.Reed or FoliageType.Scree => LodShrub[i],
+            FoliageType.Heather or FoliageType.Reed or FoliageType.Scree or FoliageType.Flowers => LodShrub[i],
             _ => LodTree[i],
         };
     }
