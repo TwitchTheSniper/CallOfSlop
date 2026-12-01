@@ -7,6 +7,7 @@ Three parts (part kit generator `Source/PartKit/Generators/EvaParts.cs`, files i
 - Vacuum is past the space bubble's edge (`GravityFrames.Point.OrbitFrom`) or where `ConstructAir.Density` is under `Eva.VacuumBelow` (0.05). A ship counts as vacuum unless its life support is pressurising it ("Ship air" below).
 - Without a suit a player has `Eva.BreathSeconds` (20 s) of breath, then takes `Eva.ChokeDamage` a second and dies "suffocated". Breath comes back in air.
 - A suit holds `Eva.SuitSeconds` (30 min) of air, refilled in a planet's air or aboard a pressurised ship (from the ship's oxygen). A Space Suit Locker fills the suit it hands out the same way; with neither, the suit comes as it was hung up.
+- **A holed suit** (`Eva.Leak`, in the roster since protocol 527): a Spider's stinger jab on a suited person does 2 HP and holes the suit, whose air then goes in `Eva.LeakSeconds` (60 s from full), in air too, and it can't be filled. The HUD says SUIT LEAK. Hanging it up at a Space Suit Locker mends it (`Game/GameSpiderSting.cs`).
 - A person who comes into play out in vacuum (a spawn, a respawn, a saved world rejoined in orbit: within `Eva.IssueTicks` of `SpawnTick`) is given a full suit, so the ship starts don't choke anyone.
 - Robot shells and NPC bodies (bots) don't breathe (`Eva.Breathes`). Noclip doesn't either.
 - The client runs the same `Eva.Step` for its HUD line; the server's is the one that hurts.
