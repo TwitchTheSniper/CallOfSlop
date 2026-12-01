@@ -136,7 +136,7 @@ public static unsafe class VolumeFog
             // the mist scatters are never brighter than the haze along the same ray (the forward lobe alone put 2x white into
             // thick mist looked at towards a sun behind cloud: research page "Why Tangle's fog glows", 2026-12-01).
             bool litFog = uLitFog.w > 0.5;
-            float cloudSun = litFog ? uLitFog.y : 1.0;
+            float cloudSun = litFog && uCloudH[2].w < 0.5 ? uLitFog.y : 1.0; // (with the cloud shadow grid SunShadow has the clouds itself)
             float capLum = litFog ? dot(FogGradient(rd), vec3(0.3333)) * 1.1 : 1e9;
             vec3 scat = vec3(0.0);
             float trans = 1.0;

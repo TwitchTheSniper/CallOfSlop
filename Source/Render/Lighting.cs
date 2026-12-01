@@ -173,6 +173,7 @@ public static unsafe class Lighting
         // count for each of 16 x 9 x 24, then ClusterSlots light numbers for each (LightGrid.BinSrc fills them).
         layout(std430, binding = 5) readonly buffer LitLights { vec4 uLights[]; };
         layout(std430, binding = 7) readonly buffer LitClusters { uint uClusterN[3456]; uint uClusterI[]; };
+        layout(std430, binding = 0) readonly buffer CloudShade { vec4 uCloudH[5]; float uCloudT[]; }; // the cloud shadow grid (CloudVolume.Shade.cs)
         const int ClusterSlots = 128;
         const int PlainMost = 64;
         #define uDynPos(i) uLights[(i) * 4]
@@ -307,7 +308,42 @@ public static unsafe class Lighting
             return mix(lit * 0.25, 1.0, smoothstep(0.8, 1.0, edge));
         }
 
-        float SunShadow(vec3 p, vec3 n)
+        // How much of the sun gets through the clouds to world point p (CloudVolume.Shade.cs): the sun's ray from p to the cloud base,
+        // read off the cloud shadow grid there (bilinear), fading to the sky's average cover at the grid's edge; never below the
+        // floor (uCloudH[3].w: light the cloud scatters on). 1 while the grid is off (no volume clouds) or above the base.
+        float CloudSun(vec3 p)
+        {
+            if (uCloudH[2].w < 0.5)
+                return 1.0;
+            vec3 e = p - uCloudH[0].xyz;
+            float gb = uCloudH[0].w;
+            float c = dot(e, e) - gb * gb;
+            if (c > 0.0)
+                return 1.0;
+            float b = dot(e, uSunDir);
+            vec3 d = (e + uSunDir * (-b + sqrt(max(b * b - c, 0.0)))) / gb;
+            float du = dot(d, uCloudH[3].xyz);
+            float tr = uCloudH[4].x;
+            if (du > 0.2)
+            {
+                vec2 l = vec2(dot(d, uCloudH[1].xyz), dot(d, uCloudH[2].xyz)) / du * gb * uCloudH[1].w;
+                float edge = max(abs(l.x), abs(l.y)) * 2.0;
+                if (edge < 1.0)
+                {
+                    const int N = 128; // (CloudVolume.ShadeN)
+                    vec2 g = (l + 0.5) * float(N) - 0.5;
+                    ivec2 i0 = clamp(ivec2(floor(g)), ivec2(0), ivec2(N - 2));
+                    vec2 f = clamp(g - vec2(i0), 0.0, 1.0);
+                    int k = i0.y * N + i0.x;
+                    float t = mix(mix(uCloudT[k], uCloudT[k + 1], f.x), mix(uCloudT[k + N], uCloudT[k + N + 1], f.x), f.y);
+                    tr = mix(t, tr, smoothstep(0.8, 1.0, edge));
+                }
+            }
+            return mix(uCloudH[3].w, 1.0, tr);
+        }
+
+        // SunShadow without the clouds: the ships' map and the world's.
+        float SunShadowNear(vec3 p, vec3 n)
         {
             float world = WorldShadow(p, n);
             if (uShadowQ.x < 0.5)
@@ -330,6 +366,8 @@ public static unsafe class Lighting
             }
             return min(mix(lit / 12.0, 1.0, smoothstep(0.8, 1.0, edge)), world);
         }
+
+        float SunShadow(vec3 p, vec3 n) { return SunShadowNear(p, n) * CloudSun(p); }
 
         // How open the sky is round world point p facing n, past the ships and vehicles near the camera (RoomShade.cs): amb, the
         // share of the eight diagonal directions in front of the surface (weighted by how squarely it faces each) that reach the
@@ -678,6 +716,7 @@ public static unsafe class Lighting
         LightGrid.Register(program); // the baked light's block and textures (LightGrid.cs)
         SurfaceGpu.Register(program); // the shared material table (Surfaces.cs)
         SurfaceDetail.Register(program); // the materials' detail textures (SurfaceDetail.cs)
+        CloudVolume.ShadeBuffer(); // the cloud shadow grid's block, bound before any world is drawn (CloudVolume.Shade.cs)
         Locs(program.Id, fresh: true);
         Send(program.Id, Current);
         // A neutral sky until the first SetFog, so menus drawn before any map (gun previews) aren't tinted.
