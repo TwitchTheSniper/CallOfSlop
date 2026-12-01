@@ -21,7 +21,7 @@ namespace CallOfSlop;
 /// sound), its muzzle at the drawn barrel's tip and its bore along the drawn barrel, an ammo box (hidden, full as a spawned ship's are)
 /// welded to it. Each Gunner seat gets a hidden Fire Director (the helm's when there is none) wired from the seat and into the guns
 /// nearest it, so the seat's fire key fires them (ConstructWeapons.StepGuns). The torpedo sponson has no gun in the game yet: drawn,
-/// inert, logged.</item>
+/// inert, logged. A module socket's plate is wired as a gun (its Data 1 passes the order to a fitted turret: DesignParts.Turrets.cs).</item>
 /// <item>Turrets (package H): a turret ring's weapon rides two joints, a bearing (a turntable) and a trunnion (a motor hinge), so the
 /// director's seat lays it on what its sitter looks at (ConstructWeapons.Aim: AimJoints); a director's wire through relays still counts
 /// as the director's (ConstructWeapons.RelayedDirector). The renderer draws a joint's segment at its live pose (ConstructRenderDesign).</item>
@@ -59,10 +59,12 @@ public static partial class DesignParts
         var els = st.Els;
         List<int> guns = [], lamps = [], breaches = [], gunners = [];
         var helm = -1;
+        var socks = 0;
         for (var i = 0; i < els.Count; i++)
             switch (els[i].Fn)
             {
                 case "gun": guns.Add(i); break;
+                case ModSockFn: guns.Add(i); socks++; break; // (a module socket's plate: its Data 1 passes the director's order into the turret's guns, DesignParts.Turrets.cs)
                 case "lamp": lamps.Add(i); break;
                 case "breach": breaches.Add(i); break;
                 case "seat":
@@ -72,6 +74,8 @@ public static partial class DesignParts
                         helm = i;
                     break;
             }
+        if (socks > 0)
+            SocketMagazines(st);
         if (guns.Count + lamps.Count + breaches.Count == 0)
             yield break;
         if (helm < 0)
@@ -141,7 +145,7 @@ public static partial class DesignParts
             foreach (var b in breaches)
                 Wire(toggle, b);
         }
-        Console.WriteLine($"[design] \"{st.D.Name}\"'s systems: {relays} relays; {guns.Count} guns on {(gunners.Count > 0 ? $"{gunners.Count} gunner seats' directors" : "the helm's director")}, {lamps.Count} floodlights on the helm's switch, {breaches.Count} grapples or cutters on the helm's hook key");
+        Console.WriteLine($"[design] \"{st.D.Name}\"'s systems: {relays} relays; {guns.Count - socks} guns and {socks} module sockets on {(gunners.Count > 0 ? $"{gunners.Count} gunner seats' directors" : "the helm's director")}, {lamps.Count} floodlights on the helm's switch, {breaches.Count} grapples or cutters on the helm's hook key");
         yield return els.Count;
     }
 
@@ -173,6 +177,7 @@ public static partial class DesignParts
         k.Fn("relay", _ => Bare("OR Gate"));
         k.Fn("bay", e => Bare(BayPart(e)), BayFinish);
         k.Fn(ModSockFn, e => Bare(e.SocketPart), ModSockFinish); // (DesignParts.Turrets.cs)
+        k.Fn(SockStoreFn, _ => Bare(SockStorePart), SockStoreFinish); // (a module socket's hidden ammo store: DesignParts.Turrets.cs)
     }
 
     /// <summary>A game part's copy as an element's start: its role, logic, settings and numbers, nothing it draws or draws power for.</summary>

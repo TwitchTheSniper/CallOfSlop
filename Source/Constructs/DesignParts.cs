@@ -270,6 +270,8 @@ public static partial class DesignParts
         /// design it takes (a name, and a player design's JSON: Piece.Module, ModuleDesign) and the depth its Opening is set to. Its part's origin is <see cref="StoreAt"/>.</summary>
         public string SocketPart = "", Turret = "", TurretJson = "";
         public float SocketDepth;
+        /// <summary>A module socket's hidden ammo store (DesignParts.Turrets.cs): the element whose plate's "Ammo A" its "Ammo out" feeds (-1: none).</summary>
+        public int FeedInto = -1;
     }
 
     /// <summary>One of an element's solid boxes (<see cref="Element.Boxes"/>): its corners (the ship's frame while made, the part's after) and its mass (0 for all: shared by volume).</summary>
@@ -1023,10 +1025,12 @@ public static partial class DesignParts
                     }
                 }
         }
-        // (a Smart Terminal's Network chuted to every store aboard, after the wires so they take only the links left: DesignParts.Storage.cs)
-        if (StoreChutes(world, c, made, partOf) > 0 || wires)
+        // (a Smart Terminal's Network chuted to every store aboard, after the wires so they take only the links left: DesignParts.Storage.cs;
+        // each module socket's hidden ammo store fed into its plate's Ammo A: DesignParts.Turrets.cs)
+        if (StoreChutes(world, c, made, partOf) + SocketFeeds(world, c, made, partOf) > 0 || wires)
             c.Rebuild();
-        // (each module socket's turret built and fitted, one a step: DesignParts.Systems.cs)
+        FillSocketStores(world, c, made, partOf); // (full, as a spawned ship's ammo boxes are: DesignParts.Turrets.cs)
+        // (each module socket's turret built and fitted, one a step: DesignParts.Turrets.cs)
         foreach (var n in FitTurrets(world, c, made, partOf))
             yield return n;
     }
