@@ -137,7 +137,7 @@ public static unsafe class VolumeFog
             // thick mist looked at towards a sun behind cloud: research page "Why Tangle's fog glows", 2026-12-01).
             bool litFog = uLitFog.w > 0.5;
             float cloudSun = litFog ? uLitFog.y : 1.0;
-            vec3 lightCap = litFog ? FogGradient(rd) * 1.1 : vec3(1e9);
+            float capLum = litFog ? dot(FogGradient(rd), vec3(0.3333)) * 1.1 : 1e9;
             vec3 scat = vec3(0.0);
             float trans = 1.0;
             float prevT = 0.0;
@@ -182,7 +182,9 @@ public static unsafe class VolumeFog
                 float day = smoothstep(-0.15, 0.1, dot(uSunDir, up));
                 vec3 light = uAmbSky * (uFogC.z * mix(0.06, 1.0, day));
                 light += uSunColor * (uFogC.y * sunPhase * day * cloudSun * SunShadow(p, vec3(0.0)));
-                light = min(light * uFogC.w, lightCap);
+                light *= uFogC.w;
+                float lightLum = dot(light, vec3(0.3333));
+                light *= min(capLum / max(lightLum, 1e-5), 1.0); // (by brightness: the mist keeps its own colour)
                 int cl;
                 int nl = min(LitList(p, nd5, cl), LampMost);
                 vec3 lamps = vec3(0.0);
