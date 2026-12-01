@@ -163,7 +163,44 @@ public sealed unsafe partial class PlanetRenderer
         uniform vec3 uCenter;   // the planetoid's middle (also the vertex stage's): the city clip measures from it
         uniform float uDip;    // sin of how far the limb is below level (the sky's horizon drops to it: SkyRenderer)
         uniform float uWaterTime; // seconds (wrapped): the waves' motion
+        uniform vec4 uStrata[6];  // the rock's strata shades (TerrainSurface.Strata; rgb)
+        uniform vec4 uStrataP;    // band (m), tilt (m), wobble (m), mix
+        uniform vec4 uStrataM;    // the shades' mean (rgb), how many shades (0: no strata)
+        uniform float uStrataR;   // the radius heights are measured from
         out vec4 FragColor;
+
+        // Rock strata per pixel (TerrainData.StrataRock, StrataBand and StrataWarp work the same out on the CPU for the
+        // dug tops and the map picture: keep them alike). Per pixel, so a sheer wall a few vertices tall still shows its
+        // layers; a band under a pixel or two wide fades to the shades' mean, so far cliffs don't shimmer.
+        vec3 StrataBand(int i, int n)
+        {
+            uint h = uint(i) * 2654435761u ^ 0x5bd1e995u;
+            h ^= h >> 15;
+            h *= 0x2c1b3c6du;
+            h ^= h >> 12;
+            return uStrata[int(h % uint(n))].rgb * (0.92 + 0.16 * float((h >> 8) & 255u) / 255.0);
+        }
+
+        vec3 StrataRock(vec3 base, float u)
+        {
+            int n = int(uStrataM.w);
+            float fi = floor(u);
+            int i = int(fi);
+            vec3 c = mix(StrataBand(i, n), StrataBand(i + 1, n), smoothstep(0.8, 1.0, u - fi));
+            c = mix(c, uStrataM.rgb, smoothstep(0.3, 0.7, fwidth(u)));
+            const vec3 L = vec3(0.299, 0.587, 0.114);
+            c *= dot(base, L) / max(dot(uStrataM.rgb, L), 0.02);
+            return mix(base, c, uStrataP.w);
+        }
+
+        float StrataU(vec3 rel)
+        {
+            float h = length(rel) - uStrataR;
+            float warp = uStrataP.y * sin(rel.x / 1300.0 + 1.7 * sin(rel.z / 1700.0)) * cos(rel.z / 1100.0 + 1.3 * sin(rel.y / 1500.0))
+                       + uStrataP.z * sin(rel.x / 37.0 + rel.z / 53.0) * cos(rel.y / 41.0 - rel.z / 29.0);
+            float u = (h + warp) / uStrataP.x;
+            return u + 0.4 * sin(u * 0.9 + 1.3 * sin(u * 0.37)); // (bands thick and thin: still rising with the height)
+        }
 
         vec3 Amb(float y)
         {
@@ -283,12 +320,19 @@ public sealed unsafe partial class PlanetRenderer
             // from one to the other, so the edge is drawn where it crosses half way, blended over a little band.
             float wet = smoothstep(0.45, 0.65, -vColor.a);
             vec3 lit = vec3(0.0);
+            vec3 base = vColor.rgb;
+            if (uStrataM.w > 0.5)
+            {
+                // (in uniform control flow: fwidth needs the neighbouring pixels' values)
+                vec3 strata = StrataRock(base, StrataU(vWorld - uCenter));
+                base = mix(base, strata, clamp(vColor.a, 0.0, 1.0));
+            }
             if (wet < 1.0)
             {
                 float ra = clamp(vColor.a, 0.0, 1.0);
                 float ground = Tri(vTex * 0.5, w, uGroundLayer);
                 float rock = ra > 0.01 ? Tri(vTex * 0.13 + 0.37, w, uRockLayer) : 0.0;
-                vec3 col = vColor.rgb * mix(ground, rock, ra) * 1.25;
+                vec3 col = base * mix(ground, rock, ra) * 1.25;
                 lit = ApplyLightAt(col, n, 0.0, vWorld);
                 // ApplyLightAt's ambient leans on uUp (the camera's up in a star system, world +Y otherwise: LightSetup.Up); here the
                 // sky is above this point's own "up", so swap the one for the other, scaled as ApplyLightAt scaled its own (gLitAmb).
@@ -411,7 +455,7 @@ public sealed unsafe partial class PlanetRenderer
     private struct Ground
     {
         public GlProgram Program;
-        public int ViewProj, Cam, Center, TexOrigin, Morph, Pos, Nrm, Tex, GroundLayer, Rock, Fog, FogRange, ToLocal, Dip, Dug, CityClip, CityTop, WaterTime;
+        public int ViewProj, Cam, Center, TexOrigin, Morph, Pos, Nrm, Tex, GroundLayer, Rock, Fog, FogRange, ToLocal, Dip, Dug, CityClip, CityTop, WaterTime, Strata, StrataP, StrataM, StrataR;
     }
 
     private Ground _plain, _masked;
@@ -569,7 +613,8 @@ public sealed unsafe partial class PlanetRenderer
                 : surf.SandBelow is { } sb && h <= sb ? TerrainMaterial.Sand
                 : TerrainMaterial.Grass;
             var here = pl.Biomes is { } bio ? bio.SurfaceAt(surf, up.X, up.Y, up.Z, pl.Radius, h, slope) : surf; // (the biomes' ground: PlanetBiomes.cs)
-            var (col, rock) = TerrainData.ColourOf(here, local, h, (byte)rule, (float)(px + py * 0.5), (float)(pz - py * 0.5));
+            pl.GroundMarks(px / len, py / len, pz / len, h, out var wet, out var scree); // (wet ground and scree: PlanetoidMarks.cs)
+            var (col, rock) = TerrainData.ColourOf(here, local, h, (byte)rule, (float)(px + py * 0.5), (float)(pz - py * 0.5), wet, scree, float.PositiveInfinity); // (strata: per pixel, StrataRock)
             if (r.Src.Ore is { } ore)
                 col = ore.TintGround(px, py, pz, col, rock); // (each resource's own earth over its deposits)
             var water = -1f;
@@ -993,6 +1038,27 @@ public sealed unsafe partial class PlanetRenderer
         Native.glUniform3f(g.Fog, fog.X, fog.Y, fog.Z);
         Native.glUniform2f(g.FogRange, gfx.FogRange.X, gfx.FogRange.Y);
         Native.glUniform1f(g.WaterTime, (float)(WaterClock.Elapsed.TotalSeconds % 3600.0));
+        // The rock's strata (the world's own: each biome's rock brightness comes in with the vertex colour).
+        var surf = src.Planet.Surface;
+        if (surf.Strata is { Length: > 0 } shades)
+        {
+            var sv = stackalloc float[6 * 4];
+            for (var k = 0; k < 6; k++)
+            {
+                var c6 = shades[Math.Min(k, shades.Length - 1)];
+                sv[k * 4] = c6.X;
+                sv[k * 4 + 1] = c6.Y;
+                sv[k * 4 + 2] = c6.Z;
+                sv[k * 4 + 3] = 0;
+            }
+            Native.glUniform4fv(g.Strata, 6, sv);
+            Native.glUniform4f(g.StrataP, (float)surf.StrataBand, (float)surf.StrataTilt, (float)surf.StrataWobble, (float)surf.StrataMix);
+            var mean = TerrainData.StrataMean(shades);
+            Native.glUniform4f(g.StrataM, mean.X, mean.Y, mean.Z, Math.Min(shades.Length, 6));
+            Native.glUniform1f(g.StrataR, (float)src.Planet.Radius);
+        }
+        else
+            Native.glUniform4f(g.StrataM, 0, 0, 0, 0);
     }
 
     /// <summary>The waves' clock (the seas' motion is only drawn, so wall time serves).</summary>
@@ -1153,6 +1219,10 @@ public sealed unsafe partial class PlanetRenderer
             CityClip = Uniform(program, "uCityClip\0"u8),
             CityTop = Uniform(program, "uCityTop\0"u8),
             WaterTime = Uniform(program, "uWaterTime\0"u8),
+            Strata = Uniform(program, "uStrata\0"u8),
+            StrataP = Uniform(program, "uStrataP\0"u8),
+            StrataM = Uniform(program, "uStrataM\0"u8),
+            StrataR = Uniform(program, "uStrataR\0"u8),
         };
         Lighting.Upload(program);
         return g;

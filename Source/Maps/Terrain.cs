@@ -101,6 +101,28 @@ public sealed class TerrainSurface
     /// a dried-out sea's bed. Null: the defaults (blue water, the sand colour, a pale silt).</summary>
     public Vector3? Sea, SeaDeep, SeaShore, SeaBed;
 
+    /// <summary>
+    /// Rock strata (Tangle terrain variety, Sean 2026-12-01): the shades rock shows in bands by height (3 to 5 of them,
+    /// null: one plain rock colour). A band is <see cref="StrataBand"/> m thick on average; the bands are warped up and
+    /// down by <see cref="StrataTilt"/> m over a kilometre or so (so a region's layers dip one way) and wobble by
+    /// <see cref="StrataWobble"/> m along a wall. <see cref="StrataMix"/> is how far the bands replace the plain rock colour
+    /// (a biome may set its own). Drawing only, worked out per vertex.
+    /// </summary>
+    public Vector3[]? Strata;
+
+    public double StrataBand = 9, StrataTilt = 40, StrataWobble = 3, StrataMix = 0.85;
+
+    /// <summary>
+    /// Wet ground (planetoids: near seas, on gorge floors; Planetoid.GroundMarks): how much the wettest ground darkens
+    /// (0 to 0.6) and the colour of the mud in patches on it.
+    /// </summary>
+    public double WetDark = 0.3;
+
+    public Vector3 Mud = new(0.23f, 0.18f, 0.12f);
+
+    /// <summary>Scree on gentle ground at a cliff's foot (Planetoid.GroundMarks); null: the rock's colour, a little lighter.</summary>
+    public Vector3? Scree;
+
     /// <summary>The colour of stone fill: <see cref="Stone"/>, else the rock's.</summary>
     public Vector3 StoneFill => Stone ?? Rock;
 
@@ -282,11 +304,46 @@ public sealed class TerrainSpec
                 case "seadeep": s.SeaDeep = MapFile.ToColour(p.Value, $"{where}.seaDeep", ""); break;
                 case "seashore": s.SeaShore = MapFile.ToColour(p.Value, $"{where}.seaShore", ""); break;
                 case "seabed": s.SeaBed = MapFile.ToColour(p.Value, $"{where}.seaBed", ""); break;
+                case "strata": ParseStrata(s, p.Value, $"{where}.strata"); break;
+                case "wetdark": s.WetDark = Range(Num(p.Value, where, "wetDark"), 0, 0.6, where, "wetDark"); break;
+                case "mud": s.Mud = MapFile.ToColour(p.Value, $"{where}.mud", ""); break;
+                case "scree": s.Scree = p.Value.ValueKind == JsonValueKind.Null ? null : MapFile.ToColour(p.Value, $"{where}.scree", ""); break;
                 default:
-                    throw new MapFileException($"{where}: unknown field \"{p.Name}\" (it takes: grass, dirt, rock, sand, snow, stone, dirtSlope, rockSlope, sandBelow, snowAbove, variation, dusting, ice, icePatches, iceScale, sea, seaDeep, seaShore, seaBed)");
+                    throw new MapFileException($"{where}: unknown field \"{p.Name}\" (it takes: grass, dirt, rock, sand, snow, stone, dirtSlope, rockSlope, sandBelow, snowAbove, variation, dusting, ice, icePatches, iceScale, sea, seaDeep, seaShore, seaBed, strata, wetDark, mud, scree)");
             }
         }
         return s;
+    }
+
+    /// <summary>A surface's <c>"strata"</c>: <c>{ "shades": ["#c9bfa3", ...], "band": 9, "tilt": 40, "wobble": 3, "mix": 0.85 }</c>.</summary>
+    private static void ParseStrata(TerrainSurface s, JsonElement e, string where)
+    {
+        if (e.ValueKind == JsonValueKind.Null)
+        {
+            s.Strata = null;
+            return;
+        }
+        if (e.ValueKind != JsonValueKind.Object)
+            throw new MapFileException($"{where} should be an object like {{ \"shades\": [\"#c9bfa3\", \"#9a6f45\", \"#6e6c62\"], \"band\": 9 }}");
+        foreach (var p in e.EnumerateObject())
+        {
+            switch (p.Name.ToLowerInvariant())
+            {
+                case "shades":
+                    if (p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() is < 2 or > 6)
+                        throw new MapFileException($"{where}.shades should be a list of 2 to 6 colours");
+                    s.Strata = p.Value.EnumerateArray().Select((c, k) => MapFile.ToColour(c, $"{where}.shades[{k}]", "")).ToArray();
+                    break;
+                case "band": s.StrataBand = Range(Num(p.Value, where, "band"), 1, 200, where, "band"); break;
+                case "tilt": s.StrataTilt = Range(Num(p.Value, where, "tilt"), 0, 500, where, "tilt"); break;
+                case "wobble": s.StrataWobble = Range(Num(p.Value, where, "wobble"), 0, 50, where, "wobble"); break;
+                case "mix": s.StrataMix = Range(Num(p.Value, where, "mix"), 0, 1, where, "mix"); break;
+                default:
+                    throw new MapFileException($"{where}: unknown field \"{p.Name}\" (it takes: shades, band, tilt, wobble, mix)");
+            }
+        }
+        if (s.Strata == null)
+            throw new MapFileException($"{where} needs \"shades\"");
     }
 
     private static TerrainFeature ParseFeature(JsonElement e, string where)
@@ -468,6 +525,9 @@ public sealed class TerrainSpec
         + (s.IcePatches > 0 ? $"\"ice\": {C(s.Ice)}, \"icePatches\": {N(s.IcePatches)}, \"iceScale\": {N(s.IceScale)}, " : "")
         + (s.Sea is { } se ? $"\"sea\": {C(se)}, " : "") + (s.SeaDeep is { } sd ? $"\"seaDeep\": {C(sd)}, " : "")
         + (s.SeaShore is { } ss ? $"\"seaShore\": {C(ss)}, " : "") + (s.SeaBed is { } sbd ? $"\"seaBed\": {C(sbd)}, " : "")
+        + (s.Strata is { } sh ? $"\"strata\": {{ \"shades\": [{string.Join(", ", sh.Select(C))}], \"band\": {N(s.StrataBand)}, \"tilt\": {N(s.StrataTilt)}, \"wobble\": {N(s.StrataWobble)}, \"mix\": {N(s.StrataMix)} }}, " : "")
+        + (s.WetDark != 0.3 ? $"\"wetDark\": {N(s.WetDark)}, " : "") + (s.Mud != new Vector3(0.23f, 0.18f, 0.12f) ? $"\"mud\": {C(s.Mud)}, " : "")
+        + (s.Scree is { } scr ? $"\"scree\": {C(scr)}, " : "")
         + $"\"variation\": {N(s.Variation)} }}";
 
     /// <summary>A "features" list as map-file JSON, one feature a line (no newline after the closing bracket).</summary>

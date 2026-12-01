@@ -1407,7 +1407,9 @@ public sealed partial class PlanetEdits : IDigGround
         var here = _p.Biomes is { } bio ? bio.SurfaceAt(surf, x, y, z, _r, (float)h, slope) : surf;
         dirt = here.Dirt;
         rockCol = here.Rock;
-        var (col, rock) = TerrainData.ColourOf(here, local, h, (byte)rule, (float)(px + py * 0.5), (float)(pz - py * 0.5));
+        _p.GroundMarks(x, y, z, h, out var wet, out var scree); // (as the drawing does: PlanetRenderer.MakePage)
+        var (col, rock) = TerrainData.ColourOf(here, local, h, (byte)rule, (float)(px + py * 0.5), (float)(pz - py * 0.5), wet, scree,
+            here.Strata != null ? TerrainData.StrataWarp(here, new Vector3((float)px, (float)py, (float)pz)) : 0); // (the ground shader's strata, matched: PlanetRenderer)
         if (_p.HasSeasCached)
             col = _p.SeaTint(x, y, z, h, col); // (as the drawing does: PlanetRenderer.MakePage)
         return new Vector4(col, Math.Clamp(rock, 0f, 1f));
