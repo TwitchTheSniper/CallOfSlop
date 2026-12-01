@@ -522,6 +522,28 @@ public static class ConstructLogisticsPlan
     }
 
     /// <summary>
+    /// Can press <paramref name="press"/> get the part its order's second bay takes (<paramref name="kit"/>: a Circuit Board for a Server
+    /// Rack)? True when another machine on the network takes an order for it and leads to the press, as <see cref="AnyMaker"/> asks for a
+    /// chain. Zero Day Works II's middle Housing press was given Server Racks, which no press could ever bring Circuit Boards to, while
+    /// the west Housing press the kit presses lead to stood with room (Sean, 2026-12-01). Allocates only a refusal's text.
+    /// </summary>
+    public static bool KitReaches(ConstructWorld world, Construct c, CraftNet net, int press, ConstructPartDef kit)
+    {
+        var what = OrderOf(kit.Id, 1);
+        for (var i = 0; i < net.MachineN; i++)
+        {
+            var mk = net.Machines[i];
+            if (mk == press || c.Parts[mk].Broken || (what.IsPressed ? !c.DefOf(mk).IsPress : what.IsPiece != c.DefOf(mk).IsExtruder && !c.DefOf(mk).IsPress && !c.DefOf(mk).IsAssembler))
+                continue; // (a pressed kit asks presses only: no Assembler's refusal text made for it)
+            if (WorkOrders.Refusal(world, c, mk, what) != null)
+                continue;
+            if (ConstructCrafting.RouteTo(c, mk, press) != -1 || Leads(c, mk, press))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// A machine on the root's network (not the one that needs it, unless its own Piece out comes back round to its Piece in: leftovers 3,
     /// a Wheel and its Tyre Carcass on one Assembler, where AheadOfUsers puts the input's line first) takes <paramref name="count"/>: one already making the kind first, else
     /// the shortest queue; queued there, marked with the entry. Nobody: the entry's reason.
@@ -552,6 +574,17 @@ public static class ConstructLogisticsPlan
                 continue;
             }
             var score = (c.Parts[mk].Orders is { Bill: false } q ? q.Count * 2 + (Making(q, e.Kind) ? 0 : 1) : 1) * 256;
+            // (a press by its work in pieces, a die swap's worth more and past every maker when nothing brings its second-bay part: a swap once
+            // counted 50 queued orders (Works II's Housing presses swapped to Board Dies to make each other's boards while the Board press beside
+            // them had them, 2026-11-30), and each kit press's twin then stood idle all run while the die holder's door piled with blanks, 2026-12-01)
+            if (c.DefOf(mk) is { IsPress: true, IsLathe: false } && Pressed.SpecOf(what) is { } ps)
+            {
+                // (a piece weighs as an order did, so a press with over a hundred pieces queued ranks after one whose way rolls through another press: rare, and a big queue is worth avoiding; the kit walk only
+                // when this press could still win, so a step walks it for one or two presses, not every one)
+                score = (int)Math.Min(1 << 28, (ConstructCrafting.PressLoad(c, mk, ps) * 2 + (c.Parts[mk].Orders is { Bill: false } pq && Making(pq, e.Kind) ? 0 : 1)) * 256);
+                if (score < bestScore && ConstructCrafting.PressKitBlocked(world, c, net, mk, ps))
+                    score = 1 << 28;
+            }
             if (!self && ConstructCrafting.RouteTo(c, mk, e.Dest) == -1)
             {
                 // No plain conveyor way through joins and Routers: a Splitter's line, a bed it rolls through or an arm may still bring it
@@ -572,8 +605,6 @@ public static class ConstructLogisticsPlan
                 if (what.IsPiece && what.Key.Material != 0 && !ConstructExtruder.Feeds(world, c, mk, what.Key.Material))
                     score += 500 * 256; // (one whose bins are still empty: after every Extruder that can get the material now, 2026-11-29)
             }
-            if (c.DefOf(mk) is { IsPress: true, IsLathe: false } && Pressed.SpecOf(what) is { } ps && !ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, mk), ps.Die))
-                score += 100 * 256; // (a press that must swap its die: after one that holds it; Works II's Housing presses swapped to Board Dies to make each other's boards while the Board press beside them had them, 2026-11-30)
             if (c.DefOf(mk).IsBakeOven && WorksPlanner.On(world, c, mk))
                 score += WorksPlanner.OvenScore(world, c, mk) / 64; // (planned: the oven whose kit line finishes it soonest; 16 s of it weigh as one queued order of the rule below)
             else if (c.DefOf(mk).IsBakeOven)

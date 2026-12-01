@@ -1011,7 +1011,8 @@ public static class ConstructCrafting
     /// </summary>
     /// <summary>
     /// The press a build station's pressed part is asked of, or -1 (not a pressed part, or no press leads to the station): of the presses
-    /// that take the order and lead to its hold or pick pads, one holding the die first, then one with a way to its tray, then the one with the fewest parts left to press.
+    /// that take the order and lead to its hold or pick pads, one with a way to its tray first, then the least <see cref="PressLoad"/> whose bay-2 kit can reach it
+    /// (<see cref="PressKitBlocked"/>; all blocked: the cheapest, as before).
     /// Without it the first in the net took every order: Works II's west kit station sent its Circuit Boards, Wiring Loom and Bearings to
     /// the west Housing press, busy with the main station's housings, while the Board press beside it stood idle (Sean, 2026-12-01).
     /// </summary>
@@ -1019,25 +1020,73 @@ public static class ConstructCrafting
     {
         if (Pressed.SpecOf(what) is not { } spec)
             return -1;
-        var best = -1;
-        var bestScore = long.MaxValue;
-        for (var i = 0; i < net.MachineN; i++)
+        Span<int> ms = stackalloc int[32];
+        Span<long> sc = stackalloc long[32];
+        var n = 0;
+        for (var i = 0; i < net.MachineN && n < ms.Length; i++)
         {
             var m = net.Machines[i];
             if (c.DefOf(m) is not { IsPress: true, IsLathe: false } || c.Parts[m].Broken)
                 continue;
             if (WorkOrders.Refusal(world, c, m, what) != null || !ConstructLogisticsPlan.Leads(c, m, t))
                 continue;
-            var left = 0;
-            if (c.Parts[m].Orders is { } q)
-                for (var k = 0; k < q.Count; k++)
-                    left += q.Items[k].Left;
-            var score = (ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, m), spec.Die) ? 0L : 1L << 34) + (net.MachineWay[i] ? 0L : 1L << 32) + left; // (then a way to the station's tray, as the ask's two passes rank them)
-            if (score < bestScore)
-                (best, bestScore) = (m, score);
+            (ms[n], sc[n]) = (m, (net.MachineWay[i] ? 0L : 1L << 32) + PressLoad(c, m, spec)); // (a way to the station's tray first, as the ask's two passes rank them)
+            n++;
         }
-        return best;
+        // Cheapest first; one nothing brings its bay-2 kit to goes past every other (the kit walk only for the few tried, cheapest first).
+        var fallback = -1;
+        for (var tries = 0; tries < n; tries++)
+        {
+            var best = -1;
+            for (var j = 0; j < n; j++)
+                if (sc[j] >= 0 && (best < 0 || sc[j] < sc[best]))
+                    best = j;
+            if (best < 0)
+                break;
+            if (!PressKitBlocked(world, c, net, ms[best], spec))
+                return ms[best];
+            if (fallback < 0)
+                fallback = ms[best];
+            sc[best] = -1;
+        }
+        return fallback;
     }
+
+    /// <summary>A press's cost of a swap to another die, in pieces of queued work (a swap is a fetch by its Loader Arm, about a stroke or two).</summary>
+    internal const int PressSwapPieces = 2;
+
+    /// <summary>
+    /// How much press <paramref name="m"/> would cost an order of <paramref name="spec"/>, in pieces of work: the pieces its queue still has
+    /// to press, a die swap's worth more (twice when its queue holds orders on its present die, which it must swap back for). A press
+    /// holding the die once came first whatever its queue: Works II's kit presses each had a twin that stood idle all run while the die
+    /// holder had a dozen orders, and blanks piled at its door (Sean, 2026-12-01: "most of these presses are on the side that isn't
+    /// stuck"). A press <see cref="PressKitBlocked"/> says can't get its kit goes after every other. Allocates nothing.
+    /// </summary>
+    internal static long PressLoad(Construct c, int m, Pressed.OrderSpec spec)
+    {
+        var die = ConstructPress.SizedDieOf(PressTable.Current, c, m);
+        long cost = 0;
+        var onDie = false;
+        if (c.Parts[m].Orders is { Bill: false } q)
+            for (var k = 0; k < q.Count; k++)
+                if (q.Items[k].Left > 0)
+                {
+                    cost += q.Items[k].Left;
+                    onDie |= Pressed.SpecOf(q.Items[k]) is { } qs && ReferenceEquals(qs.Die, die);
+                }
+        if (!ReferenceEquals(die, spec.Die))
+            cost += onDie ? 2 * PressSwapPieces : PressSwapPieces;
+        return cost;
+    }
+
+    /// <summary>
+    /// Can nothing bring press <paramref name="m"/> the bay-2 kit an order of <paramref name="spec"/> takes: no other machine on the network
+    /// makes its part and leads to it, or no chute brings its bulk? The middle Housing press on Works II was given Server Racks whose
+    /// Circuit Boards no press could bring it, and the Servo presses boards whose copper only the Board press's chute brought (2026-12-01).
+    /// Walks the network (Leads): call it for the few presses that could win, not every one. Allocates only a refusal's text.
+    /// </summary>
+    internal static bool PressKitBlocked(ConstructWorld world, Construct c, CraftNet net, int m, Pressed.OrderSpec spec) =>
+        spec.Pattern.Bay2 is { } kit && (kit.Part != null ? !ConstructLogisticsPlan.KitReaches(world, c, net, m, kit.Part) : !ConstructPress.KitMaterialReaches(world, c, m, kit.Material));
 
     /// <summary>
     /// Do Extruder <paramref name="m"/>'s pieces roll on across bed machines (a Panel Former, a Laser Cutter: a few beds deep, as the
@@ -1392,7 +1441,7 @@ public static class ConstructCrafting
     /// share <paramref name="ask"/>: <see cref="LineSplit.Share"/> gives each piece to the one whose queued work would end soonest, so the
     /// lines finish together; <see cref="LineSplit.Whole"/> sends it whole to the least loaded one. Only a station whose Line Consoles feed its
     /// Orders splits, and only over the machines they run (its own lines); not at all when <paramref name="first"/> is none of them. Ties go by the order's id, so a station's
-    /// orders alternate sides. Each share is queued and its inputs chained as a whole ask is. Returns how many were asked. Allocates nothing.
+    /// orders alternate sides. Each share is queued and its inputs chained as a whole ask is. Returns how many were asked. Allocates only a refusal's text (a press's kit walk).
     /// </summary>
     private static int SplitAsk(ConstructWorld world, Construct c, CraftNet net, int t, ref CraftOrder o, bool way, int first, int ask, LineSplit split, out int maker)
     {
@@ -1423,6 +1472,8 @@ public static class ConstructCrafting
             var swap = cls == 4 && spec != null && !ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, m), spec.Die);
             if (swap && m != first && DieClaimed(world, c, net, m, spec!.Die, ms[..n]))
                 continue; // (the rack's die is already another press's to fetch: this one would wait on it)
+            if (m != first && spec != null && PressKitBlocked(world, c, net, m, spec))
+                continue; // (nothing could bring it the second-bay part or material)
             (ms[n], load[n], share[n]) = (m, SplitLoad(c, m) + (swap ? DieSwapLoad : 0), 0);
             n++;
         }
