@@ -772,7 +772,9 @@ public sealed class ShellParts : IPartGenerator
         foreach (var v in pts)
             (mn, mx) = (Vector3.Min(mn, v), Vector3.Max(mx, v));
         var b = Box([mn.X, mn.Y, mn.Z], [mx.X, mx.Y, mx.Z], q.Colour, detail: true,
-            shape: Kw(("shape", "hull"), ("points", pts.Select(v => (object?)Py.L(Py.Round(v.X, 4), Py.Round(v.Y, 4), Py.Round(v.Z, 4))).ToList())));
+            shape: Kw(("shape", "hull"), ("points", pts.Select(v => (object?)Py.L(Py.Round(v.X, 4) + 0.0, Py.Round(v.Y, 4) + 0.0, Py.Round(v.Z, 4) + 0.0)).ToList())));
+        // (+ 0.0: a point a hair under 0 rounds to -0.0, and whether it is a hair under or over depends on the machine's float maths
+        // (Vector3.Transform), so the written file flipped between Windows and Linux)
         if (b != null && q.Glow)
             b["glow"] = true;
         return b;

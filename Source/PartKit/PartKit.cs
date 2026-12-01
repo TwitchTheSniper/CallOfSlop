@@ -23,6 +23,10 @@ public sealed class PartOutput(string root)
     public readonly Dictionary<string, string> Files = new(StringComparer.Ordinal);
     public readonly List<string> Owned = [];
 
+    /// <summary>Folders another generator owns inside an owned one (the arm kit's under Lifters): the outer generator's sweep for stale
+    /// files leaves them alone, or a lone `--gen-parts lifter_parts` deleted the arm kit's 16 files and `all` lost them mid-run.</summary>
+    public static readonly string[] Nested = [Generators.ArmKitParts.Out];
+
     public void Own(string folder)
     {
         if (!Owned.Contains(folder))
@@ -216,7 +220,12 @@ public static class PartKit
                 if (!Directory.Exists(full))
                     continue;
                 foreach (var f in Directory.EnumerateFiles(full, "*.json", SearchOption.AllDirectories))
-                    have[Path.GetRelativePath(outRoot, f).Replace('\\', '/')] = System.IO.File.ReadAllText(f, Encoding.UTF8).Replace("\r\n", "\n"); // (a Windows checkout has CRLF files; the generators write LF)
+                {
+                    var rel = Path.GetRelativePath(outRoot, f).Replace('\\', '/');
+                    if (PartOutput.Nested.Any(n => n != folder && !o.Owned.Contains(n) && rel.StartsWith(n + "/", StringComparison.Ordinal)))
+                        continue;
+                    have[rel] = System.IO.File.ReadAllText(f, Encoding.UTF8).Replace("\r\n", "\n"); // (a Windows checkout has CRLF files; the generators write LF)
+                }
             }
             foreach (var path in o.Files.Keys)
                 if (!have.ContainsKey(path) && System.IO.File.Exists(Path.Combine(outRoot, path)))
