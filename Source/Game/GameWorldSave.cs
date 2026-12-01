@@ -741,7 +741,7 @@ public sealed partial class Game
     private void WorldReadGround(SaveReader r)
     {
         var planet = r.U8() != 0;
-        var n = r.Count(17);
+        var n = r.Count(9); // (an op is 17 bytes or more, a pit block 9 and its blob)
         if (DigGround is not { } g || planet != (World.Map.Planetoid != null))
         {
             if (n > 0)
@@ -749,14 +749,8 @@ public sealed partial class Game
             return;
         }
         for (var k = 0; k < n; k++)
-        {
-            var kind = (DigKind)r.U8();
-            var at = r.At();
-            var radius = r.F32();
-            var to = GroundShape.IsGrade(kind) ? r.At() : default; // (a grade's far end follows its radius)
-            if (kind <= GroundShape.LastKind)
-                g.Apply(new DigOp(kind, at, radius, To: to));
-        }
+            if (WorldSaveWriter.ReadGroundOp(r, out var op))
+                g.Apply(op);
     }
 
     private void WorldReadResources(SaveReader r, WorldSession ws)
