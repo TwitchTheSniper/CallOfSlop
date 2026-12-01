@@ -27,7 +27,7 @@ public static class WeaponDesignCli
             }
             Console.WriteLine($"[design]      {d.Name}: {r.Parts} parts, {r.Mass:0} kg, {d.SocketName} {d.Style} {r.Depth:0.00} m deep (most {r.MostDepth:0.##}){(r.Missiles > 0 ? $", {r.Missiles} missiles" : "")}");
             foreach (var g in r.Guns)
-                Console.WriteLine($"[design]        {g.Name}: {g.Damage:0} a shot, {g.Rpm:0} rpm, {g.Mag} a load, reload {g.Reload:0.0} s{(g.Ready ? ", ready magazine" : "")}{(g.Problem.Length > 0 ? $" ({g.Problem})" : "")}");
+                Console.WriteLine($"[design]        {g.Name}: {g.Damage:0} a shot, {g.Rpm:0} rpm, {g.Mag} a load, reload {g.Reload:0.0} s, {g.Range:0} m, spread {g.SpreadDeg:0.00} deg{(g.Ready ? ", ready magazine" : "")}{(g.Problem.Length > 0 ? $" ({g.Problem})" : "")}");
             foreach (var (ok, text) in r.Checks)
                 Console.WriteLine($"[design]        {(ok ? "ok" : "!!")} {text}");
             foreach (var w in r.Warnings)
@@ -100,6 +100,78 @@ public static class WeaponDesignCli
             var r = WeaponDesignCheck.Run(s);
             Show(s, r);
             Say(r.Ok, $"{s.Name}: builds and passes its checks as a design");
+        }
+        // Guns built from pieces (Sean, 2026-12-01): each pattern's bores and pieces, then sampled kits on both mounts; bore up means damage
+        // up and rate down, a longer barrel more range (read off the built module, as the designer shows them).
+        foreach (var pat in GunKit.Patterns)
+        {
+            Console.WriteLine($"[design] kit {pat}: turret bores {string.Join(",", WeaponDesign.KitBores(WeaponMount.Turret, pat))} cm, hardpoint {string.Join(",", WeaponDesign.KitBores(WeaponMount.Hardpoint, pat))} cm");
+            foreach (var cat in new[] { PartCategory.Action, PartCategory.Feed, PartCategory.Muzzle })
+                Console.WriteLine($"[design]   {cat}: {string.Join("; ", WeaponDesign.KitPieces(pat, cat).Select(x => $"{x.Part} ({x.About})"))}");
+        }
+        var kits = new List<WeaponDesign>();
+        static string Short(string n) => n.Length > WeaponDesign.MaxName ? n[..WeaponDesign.MaxName].TrimEnd() : n;
+        WeaponDesign Kit(string name, WeaponMount mount, char size, GunKit k) => new() { Name = name, Mount = mount, Size = size, Kit = k, Ready = mount == WeaponMount.Turret && size == 'M' };
+        foreach (var pat in GunKit.Patterns)
+            foreach (var mount in new[] { WeaponMount.Turret, WeaponMount.Hardpoint })
+            {
+                var bores = WeaponDesign.KitBores(mount, pat);
+                if (bores.Count == 0)
+                {
+                    Say(mount == WeaponMount.Hardpoint, $"kit {pat}: no bore fits a {mount}");
+                    continue;
+                }
+                foreach (var size in new[] { 'S', 'M' })
+                    foreach (var bore in bores.Distinct().Where((_, i) => i == 0 || i == bores.Count - 1 || i == bores.Count / 2).Distinct())
+                    {
+                        foreach (var barrels in new[] { 1, 2 })
+                        {
+                            var (lo, hi) = Kit("", mount, size, new GunKit { Pattern = pat, BoreCm = bore, Barrels = barrels }).KitLengths();
+                            foreach (var cal in new[] { lo, (lo + hi) / 2, hi }.Distinct().Where(c => c <= hi))
+                                kits.Add(Kit($"K{(mount == WeaponMount.Turret ? "T" : "H")}{size} {pat} {bore}cm {cal}cal x{barrels}", mount, size, new GunKit { Pattern = pat, BoreCm = bore, Calibres = cal, Barrels = barrels }));
+                        }
+                    }
+                var pieces = new GunKit { Pattern = pat };
+                foreach (var a in WeaponDesign.KitPieces(pat, PartCategory.Action).Take(4))
+                    kits.Add(Kit(Short($"K{(mount == WeaponMount.Turret ? "T" : "H")} {pat} {a.Part}"), mount, 'S', new GunKit { Pattern = pat, Action = a.Part }));
+                foreach (var f in WeaponDesign.KitPieces(pat, PartCategory.Feed).Take(3))
+                    kits.Add(Kit(Short($"K{(mount == WeaponMount.Turret ? "T" : "H")} {pat} {f.Part}"), mount, 'S', new GunKit { Pattern = pat, Feed = f.Part }));
+                foreach (var m in WeaponDesign.KitPieces(pat, PartCategory.Muzzle).Take(3))
+                    kits.Add(Kit(Short($"K{(mount == WeaponMount.Turret ? "T" : "H")} {pat} {m.Part}"), mount, 'S', new GunKit { Pattern = pat, Muzzle = m.Part, Scope = true, Charge = 150 }));
+            }
+        foreach (var ready in new[] { WeaponDesign.ReadyLeast, 0.4f, WeaponDesign.ReadyMost })
+            kits.Add(new WeaponDesign { Name = $"KTM ready {ready:0.0}", Size = 'M', Kit = new GunKit(), Ready = true, ReadyX = ready });
+        var kitBuilt = 0;
+        var kitResults = new Dictionary<string, WeaponDesignCheck.Result>();
+        foreach (var d in kits)
+        {
+            var back = WeaponDesign.FromJson(d.ToJson(), out var why);
+            Say(back != null && back.ToJson() == d.ToJson() && (why != null || back.Text(1.25) == d.Text(1.25)), $"{d.Name}: saved and read back the same");
+            var r = WeaponDesignCheck.Run(d);
+            Show(d, r);
+            kitResults[d.Name] = r;
+            if (r.Ok)
+                kitBuilt++;
+            if (r.Ok && d.Mount == WeaponMount.Turret)
+                Say(d.TurretDepth() >= r.Depth - 1e-3, $"{d.Name}: a ship's socket for it is cut {d.TurretDepth():0.00} m deep unbuilt (built, it needs {r.Depth:0.00})");
+            if (r.Ok)
+                foreach (var g in r.Guns)
+                    Say(g.Damage > 0 && g.Rpm > 0 && g.Mag > 0 && g.Range > 0 && g.Problem.Length == 0, $"{d.Name}: {g.Name} {g.Damage:0} dmg, {g.Rpm:0} rpm, {g.Range:0} m, {g.Mag} a load{(g.Problem.Length > 0 ? $" ({g.Problem})" : "")}");
+        }
+        Console.WriteLine($"[design] {kitBuilt} of {kits.Count} kits build and pass their checks");
+        Say(kitBuilt > kits.Count / 2, "most kits build");
+        // The laws: the same kit at a bigger bore hits harder and fires slower; at more calibres it reaches further.
+        foreach (var pat in GunKit.Patterns)
+        {
+            var bores = WeaponDesign.KitBores(WeaponMount.Hardpoint, pat);
+            if (bores.Count < 2)
+                continue;
+            WeaponDesignCheck.GunLine? Line(int bore, int cal) => WeaponDesignCheck.Run(Kit("law", WeaponMount.Hardpoint, 'S', new GunKit { Pattern = pat, BoreCm = bore, Calibres = cal })) is { Ok: true, Guns.Count: > 0 } r ? r.Guns[0] : null;
+            var (small, big) = (Line(bores[0], 6), Line(bores[^1], 6));
+            Say(small is { } a && big is { } b && b.Damage > a.Damage && b.Rpm < a.Rpm, $"kit {pat}: {bores[0]} cm {small?.Damage:0} dmg {small?.Rpm:0} rpm, {bores[^1]} cm {big?.Damage:0} dmg {big?.Rpm:0} rpm: a bigger bore hits harder and fires slower");
+            var (lo, hi) = Kit("", WeaponMount.Hardpoint, 'S', new GunKit { Pattern = pat, BoreCm = bores[0] }).KitLengths();
+            var (shortB, longB) = (Line(bores[0], lo), Line(bores[0], Math.Min(hi, 12)));
+            Say(shortB is { } s1 && longB is { } l1 && l1.Range > s1.Range, $"kit {pat}: {lo} calibres {shortB?.Range:0} m, {Math.Min(hi, 12)} calibres {longB?.Range:0} m: a longer barrel reaches further");
         }
         var built = 0;
         foreach (var d in tried)
