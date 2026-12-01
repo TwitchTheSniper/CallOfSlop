@@ -15,6 +15,7 @@ namespace CallOfSlop;
 public sealed partial class Game
 {
     public const float NetLinkDrift = 2f; // m the body may move from where it linked
+    public const float NetDriveSlack = 4f; // m along the runs a driven shell's reported place may be past what its pace allows (and the client's from the server's)
     public const byte NetLinkAny = 254, NetUnlink = 255; // NetworkLink's dot: the server's pick, or let go
 
     private struct NetLinkRec
@@ -23,6 +24,7 @@ public sealed partial class Game
         public byte Dot;
         public Vector3 At; // where the body stood, in the ship's frame
         public int Health;
+        public long MovedAt; // ms (Environment.TickCount64) of the last place taken
     }
 
     private readonly NetLinkRec[] _netLink = new NetLinkRec[256];
@@ -77,7 +79,7 @@ public sealed partial class Game
         ref var d = ref S.Dots[pick];
         (d.Task, d.Driver, d.Target, d.WorkLeft, d.Goal) = (NetShellTask.Linked, (byte)(p.Id + 1), -1, 0, d.Node);
         S.DotsDirty = true;
-        _netLink[p.Id] = new NetLinkRec { Body = body, Dot = (byte)pick, At = c.ToLocal(p.Position), Health = p.Health };
+        _netLink[p.Id] = new NetLinkRec { Body = body, Dot = (byte)pick, At = c.ToLocal(p.Position), Health = p.Health, MovedAt = Environment.TickCount64 };
         SandboxHands.Notices.Add((p.Id, $"Linked to service shell {pick + 1}. W/S: along the run (look the way you want at a junction). F: splice a cut. Esc: let go."));
         Constructs.Events.Add($"construct {body}: {p.Name} links to service shell {pick + 1}");
         return null;
@@ -97,9 +99,17 @@ public sealed partial class Game
         var nodes = net.Nodes.Count;
         if (node >= nodes || (edge == NetShells.None ? next != NetShells.None : edge >= net.Edges.Count || next >= nodes || NetShells.EdgeBetween(net, node, next) != edge))
             return "the service shell lost its way";
-        var near = node == d.Node || node == d.Next || d.Edge != NetShells.None && NetShells.EdgeBetween(net, d.Next, node) >= 0 || NetShells.EdgeBetween(net, d.Node, node) >= 0;
-        if (!near)
-            return "the service shell can't go that far at once";
+        // (no further along the runs than its pace allows since the last place, a flap valve's lock counted as the walk it costs: NetShells.Paths)
+        var ms = Environment.TickCount64;
+        ref var rec = ref _netLink[p.Id];
+        var room = NetDriveSlack + NetShells.RailSpeed * Math.Min(1f, (ms - rec.MovedAt) / 1000f) + (d.Edge < net.Edges.Count ? net.Edges[d.Edge].Length : 0) + (edge < net.Edges.Count ? net.Edges[edge].Length : 0)
+            + (net.Nodes[node].Kind == ShipDesigner.NetNodeKind.FlapValve || next < net.Nodes.Count && net.Nodes[next].Kind == ShipDesigner.NetNodeKind.FlapValve ? NetShells.LockSeconds * NetShells.WalkSpeed : 0); // (Paths counts a lock it walks into; the wait is after)
+        Span<float> dist = stackalloc float[ShipDesigner.ShipNetwork.MaxNodes];
+        Span<byte> prev = stackalloc byte[ShipDesigner.ShipNetwork.MaxNodes];
+        NetShells.Paths(net, d.Node, dist, prev);
+        if (MathF.Min(dist[node], edge != NetShells.None ? dist[next] : float.MaxValue) > room)
+            return null; // (too far at once: kept where it was, and the client goes back to it: Program.NetDriveResync)
+        rec.MovedAt = ms;
         if (node != d.Node || edge != d.Edge)
             S.DotsDirty = true;
         (d.Node, d.Edge, d.Next, d.T, d.Goal) = (node, edge, next, t / 255f, node);

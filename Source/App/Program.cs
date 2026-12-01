@@ -1998,7 +1998,7 @@ public static unsafe partial class Program
         SandboxMenuInput(); // Sandbox: the inventory key opens and closes the debug parts menu (Program.Sandbox.cs)
         var sandbox = SandboxInputGuarded(now); // Sandbox: tools, parts, seats and doors take these keys (Program.Sandbox.cs)
         var buttons = Buttons.None;
-        if (_mouseCaptured && !SpectateOn) // (the spectate camera out: the body does nothing, Program.Spectate.cs)
+        if (_mouseCaptured && !SpectateOn && !_nsdOn) // (the spectate camera out, or driving a Service Shell: the body does nothing, Program.Spectate.cs, Program.SandboxNetDrive.cs)
         {
             // One-shot actions
             if (Pressed(GameAction.CrouchToggle))
@@ -2276,7 +2276,7 @@ public static unsafe partial class Program
             eye = new Vector3(MathF.Sin(a) * 26f, 14f, MathF.Cos(a) * 26f);
             fwd = Vector3.Normalize(-eye + new Vector3(0, 1, 0));
         }
-        var tp = local != null && (SpectateCamera(local, ref eye, ref fwd) || GantryCamera(ref eye, ref fwd) || ThirdPersonCamera(local, ref eye, ref fwd)); // Sandbox: the Build Gantry's camera (Program.SandboxGantry.cs), third person (Program.ThirdPerson.cs)
+        var tp = local != null && !_nsdOn && (SpectateCamera(local, ref eye, ref fwd) || GantryCamera(ref eye, ref fwd) || ThirdPersonCamera(local, ref eye, ref fwd)); // Sandbox: the Build Gantry's camera (Program.SandboxGantry.cs), third person (Program.ThirdPerson.cs)
         _game.Audio.SetListener(eye, fwd);
         var shake = Vector3.Zero;
         if (_game.Shake > 0.01f)

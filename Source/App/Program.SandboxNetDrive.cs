@@ -20,6 +20,7 @@ public static partial class Program
     private static bool _nsdWanted, _nsdOn;
     private static double _nsdWantedAt, _nsdSentAt, _nsdWayAt;
     private static ushort _nsdBody;
+    private static Game? _nsdGame; // (the game it was linked in: another game's body of the same id is not it)
     private static byte _nsdDot, _nsdNode, _nsdEdge = NetShells.None, _nsdNext = NetShells.None;
     private static float _nsdT, _nsdYaw, _nsdPitch, _nsdLock;
     private static int _nsdHealth;
@@ -40,7 +41,7 @@ public static partial class Program
         if (part < 0)
             return;
         g.NetworkLinkSend(body, (ushort)part, Game.NetLinkAny);
-        (_nsdWanted, _nsdWantedAt, _nsdBody) = (true, Glfw.Time, body);
+        (_nsdWanted, _nsdWantedAt, _nsdBody, _nsdGame) = (true, Glfw.Time, body, g);
     }
 
     /// <summary>Ends the drive here (and tells the server, when <paramref name="send"/>).</summary>
@@ -85,6 +86,11 @@ public static partial class Program
     {
         if (!_nsdOn && !_nsdWanted)
             return false;
+        if (g != _nsdGame)
+        {
+            NetDriveLeave(send: false);
+            return false;
+        }
         var c = g.Constructs.Get(_nsdBody);
         if (c?.NetState is not { } S || !me.Alive)
         {
@@ -114,7 +120,10 @@ public static partial class Program
             return false;
         }
         if (Pressed(GameAction.Interact))
+        {
+            g.NetworkDriveSend(_nsdBody, _nsdDot, _nsdNode, _nsdEdge, _nsdNext, _nsdT, 0); // (where it is first, so the splice is the cut here)
             g.NetworkDriveSend(_nsdBody, _nsdDot, _nsdNode, _nsdEdge, _nsdNext, _nsdT, 1);
+        }
         var net = S.N;
         var busy = S.Dots[_nsdDot].Task == NetShellTask.Splicing;
         var dt = (float)FrameDt;
@@ -122,6 +131,7 @@ public static partial class Program
         {
             _nsdWayAt = now;
             NetDriveWay(S);
+            NetDriveResync(S);
         }
         var auto = now < _nsdAutoUntil;
         if (auto && _nsdWayNode >= 0)
@@ -204,6 +214,25 @@ public static partial class Program
             (_nsdEdge, _nsdNext, _nsdT) = (NetShells.None, NetShells.None, 0);
     }
 
+    /// <summary>
+    /// The server refused a step (a hitch crossed too much at once): when its dot is more than a few metres along the runs from this one, this one
+    /// goes back to it, so the two never drift apart for good.
+    /// </summary>
+    private static void NetDriveResync(ShipNetworkState S)
+    {
+        ref var sd = ref S.Dots[_nsdDot];
+        if (sd.Task != NetShellTask.Linked || sd.Node >= S.N.Nodes.Count)
+            return;
+        Span<float> dist = stackalloc float[ShipNetwork.MaxNodes];
+        Span<byte> prev = stackalloc byte[ShipNetwork.MaxNodes];
+        NetShells.Paths(S.N, sd.Node, dist, prev);
+        var room = Game.NetDriveSlack + NetShells.LockSeconds * NetShells.WalkSpeed + (sd.Edge < S.N.Edges.Count ? S.N.Edges[sd.Edge].Length : 0) + (_nsdEdge < S.N.Edges.Count ? S.N.Edges[_nsdEdge].Length : 0);
+        if (MathF.Min(dist[_nsdNode], _nsdEdge != NetShells.None ? dist[_nsdNext] : float.MaxValue) <= room)
+            return;
+        (_nsdNode, _nsdEdge, _nsdNext, _nsdT) = (sd.Node, sd.Edge, sd.Next, sd.T);
+        _nsdSent = (sd.Node, sd.Edge, sd.Next, (byte)(sd.T * 255));
+    }
+
     /// <summary>The way-mark: the nearest cut run (else the shell's nook), how far, and the next node on the way there.</summary>
     private static void NetDriveWay(ShipNetworkState S)
     {
@@ -276,7 +305,7 @@ public static partial class Program
     /// <summary>In the frame: puts the camera on the driven shell. True when it did.</summary>
     private static bool NetDriveCamera(ref Vector3 eye, ref Vector3 fwd, ref Vector3 up)
     {
-        if (!_nsdOn || _game?.Constructs.Get(_nsdBody) is not { NetState: { } S } c)
+        if (!_nsdOn || _game != _nsdGame || _game?.Local is not { Alive: true } || _game.Constructs.Get(_nsdBody) is not { NetState: { } S } c)
             return false;
         var blend = _game.IsServer;
         var pos = blend ? Vector3.Lerp(c.PrevPos, c.Pos, _game.TickAlpha) : c.Pos;
