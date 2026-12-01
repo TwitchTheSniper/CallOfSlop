@@ -1310,10 +1310,20 @@ public static partial class DesignScene
         var w = op is { } o2 ? Math.Max(DoorHalfDefault, o2.Hx * size) : DoorHalfDefault;
         if (kind.Socket == "cargo" && op is { } o3)
             w = Math.Max(DoorHalfDefault, (o3.Hx * p.Hole + 0.03) * size); // (a cargo hatch's well is its opening wide, Hole and all: the cut ends inside the well's 6 cm side, 2026-11-29 --gaps)
-        var wallLen = Math.Abs(q[ax] - lo[ax]) < 1e-6 || Math.Abs(q[ax] - hi[ax]) < 1e-6 ? hi[al] - lo[al] : hi[ax] - lo[ax];
+        // (the face the socket lies farthest out past: one at a corner of the box, as a cargo hatch on the aft face over a hold's side wall,
+        // once took the side wall and left the aft wall's collider whole across the hatch; Karl 2026-12-01, the Grafter's hold)
+        double outX = Math.Max(lo[ax] - at[ax], at[ax] - hi[ax]), outL = Math.Max(lo[al] - at[al], at[al] - hi[al]);
+        var onSide = outX > 1e-6 || outL > 1e-6 ? outX >= outL : Math.Abs(q[ax] - lo[ax]) < 1e-6 || Math.Abs(q[ax] - hi[ax]) < 1e-6;
+        if (onSide)
+            q[ax] = Math.Abs(at[ax] - lo[ax]) < Math.Abs(at[ax] - hi[ax]) ? lo[ax] : hi[ax];
+        else
+            q[al] = Math.Abs(at[al] - lo[al]) < Math.Abs(at[al] - hi[al]) ? lo[al] : hi[al];
+        var wallLen = onSide ? hi[al] - lo[al] : hi[ax] - lo[ax];
         w = Math.Min(w, Math.Max(0.3, wallLen / 2 - 0.05));
-        var along = Math.Abs(q[ax] - lo[ax]) < 1e-6 || Math.Abs(q[ax] - hi[ax]) < 1e-6 ? al : ax;
-        q[along] = Math.Clamp(q[along], lo[along] + w, hi[along] - w);
+        var along = onSide ? al : ax;
+        // (a room out to the hull reaches past its box across to the skin: an end wall's door stays where its socket is, out to Outer)
+        var (la, ha) = r.ToHull && along == ax ? (Outer(d, r)[0], Outer(d, r)[1]) : (lo[along], hi[along]);
+        q[along] = Math.Clamp(r.ToHull && along == ax ? at[ax] : q[along], la + w, ha - w);
         q[up] = fl;
         var top = DoorTopDefault;
         var sill = double.MaxValue;
