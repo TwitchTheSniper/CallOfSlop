@@ -590,6 +590,8 @@ public static class StationCheck
                     Console.WriteLine($"  {k / (float)World.TickRate,5:0.0} s: {ConstructStation.StateText(sj)}: {sj.Note}");
                 }
             }
+        if (args.Contains("--planner-view"))
+            PlannerViewDump(w, c, seconds); // (--planner-view: the Planner Console's Lines tab with each row's part, and each row's drill-in, at the end)
         if (slowMs > 0)
         {
             AllocProfile.On = false;
@@ -1258,5 +1260,39 @@ public static class StationCheck
             if (ConstructLifters.DefOf(c, i) is { } ld && (ld.Bridge || Vector2.Distance(new Vector2(c.Parts[i].Pos.X, c.Parts[i].Pos.Z), new Vector2(c.Parts[oven].Pos.X, c.Parts[oven].Pos.Z)) < 60))
                 Console.WriteLine($"  lifter {i} {c.DefOf(i).Name} at {c.Parts[i].Pos.X:0}, {c.Parts[i].Pos.Z:0} (payload {ld.Payload:0} kg, mode {ConstructConfig.Get(c.Parts[i], c.DefOf(i), CfgKey.LiftMode, 0)}): {ConstructLifters.Look(w, c, i)}");
         return made >= 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// The Planner Console panel's part pictures and drill-ins as text (--planner-view): each console's Lines rows with the part each makes, then
+    /// for each row its pieces (worst first), who makes each and how it stands: what the panel shows, read the way it reads it.
+    /// </summary>
+    private static void PlannerViewDump(ConstructWorld w, Construct c, double now)
+    {
+        var detail = new PlannerPartView();
+        var pic = new PlannerPic();
+        for (var p = 0; p < c.PartCount; p++)
+        {
+            if (c.DefOf(p).Logic != CLogic.PlannerConsole)
+                continue;
+            var v = PlannerConsoleRows.Of(w, c, p, now);
+            Console.WriteLine($"planner view, console {p}: {v.LineN} rows");
+            for (var k = 0; k < v.LineN; k++)
+            {
+                ref readonly var r = ref v.Lines[k];
+                detail.Open(c, r.Part, r.Kind);
+                detail.Refresh(w, c, v, now);
+                pic = detail.Pic;
+                Console.WriteLine($"  {r.Name} ({r.Kind}): making {(pic.Any ? pic.Name : "nothing")} [{(pic.Slot >= 0 ? $"blueprint tile {pic.Slot}" : pic.Def != ConstructParts.None ? $"part {pic.Def}" : "no picture")}], {detail.Done}/{detail.Total}; {detail.Sub}");
+                if (detail.WaitN > 0)
+                    Console.WriteLine($"    waiting on: {detail.Waits}");
+                for (var i = 0; i < detail.RowN && i < 12; i++)
+                {
+                    ref readonly var e = ref detail.Rows[i];
+                    Console.WriteLine($"    {PlannerPartView.Word(e.State),-14} {e.Pic.Name} {e.Fitted}/{e.Need} by {(e.Maker >= 0 ? e.MakerName : "-")}{(e.Text.Length > 0 ? ": " + e.Text : "")}");
+                }
+                if (detail.RowN > 12)
+                    Console.WriteLine($"    ... {detail.RowN - 12} more");
+            }
+        }
     }
 }

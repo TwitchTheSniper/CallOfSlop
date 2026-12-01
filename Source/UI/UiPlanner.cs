@@ -44,6 +44,7 @@ public sealed partial class Ui
         _plBlueprints = null;
         PlannerSliceAsk = null;
         PlannerBuildAsk = null;
+        PlannerDetailReset();
     }
 
     public void ClosePlanner()
@@ -51,6 +52,7 @@ public sealed partial class Ui
         PlannerOpen = false;
         _plDesigns = null;
         _plBlueprints = null;
+        PlannerDetailReset();
     }
 
     /// <summary>The panel (between NewFrame and Render). True while it stays open.</summary>
@@ -94,7 +96,10 @@ public sealed partial class Ui
                     switch (t)
                     {
                         case 0:
-                            PlannerLines(v);
+                            if (_plDetailOpen && !PlannerDetail(world, c, v, now))
+                                PlannerDetailReset();
+                            if (!_plDetailOpen)
+                                PlannerLines(world, c, v, now);
                             break;
                         case 1:
                             PlannerTree(v);
@@ -140,25 +145,43 @@ public sealed partial class Ui
         ImGuiSafe.TextColoredWrapped(ThDim, "Nothing on this network yet. Link the console's watch output to Line Consoles, Building Stations, Station Consoles and Bake Ovens: each joins the network, and a Line Console brings the machines on its Run wires.");
     }
 
-    private void PlannerLines(PlannerConsoleRows.View v)
+    private void PlannerLines(ConstructWorld world, Construct c, PlannerConsoleRows.View v, double now)
     {
         if (v.LineN == 0)
         {
             PlannerEmpty(v);
             return;
         }
-        if (!ImGui.BeginTable("##pllines"u8, 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY))
+        PlannerRowPics(world, c, v, now);
+        SandboxTiles.WantFew(); // (the rows' pictures, made over a few frames if they aren't yet)
+        if (!ImGui.BeginTable("##pllines"u8, 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY))
             return;
-        ImGui.TableSetupColumn("Line"u8, ImGuiTableColumnFlags.WidthFixed, 170 * _scale);
+        ImGui.TableSetupColumn("Making"u8, ImGuiTableColumnFlags.WidthFixed, 210 * _scale);
+        ImGui.TableSetupColumn("Line"u8, ImGuiTableColumnFlags.WidthFixed, 140 * _scale);
         ImGui.TableSetupColumn("Role"u8, ImGuiTableColumnFlags.WidthFixed, 170 * _scale);
         ImGui.TableSetupColumn("Busy"u8, ImGuiTableColumnFlags.WidthFixed, 110 * _scale);
         ImGui.TableSetupColumn("Doing"u8, ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableHeadersRow();
+        var open = -1;
         for (var k = 0; k < v.LineN; k++)
         {
             ref readonly var r = ref v.Lines[k];
             ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            // The part it is making, and the whole row a button into its drill-in.
+            var top = ImGui.GetCursorScreenPos();
+            ImGui.PushID(k);
+            if (ImGui.Selectable("##plrow"u8, false, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowOverlap, new float2(0, PlRowPic * _scale)))
+                open = r.Part;
+            ImGui.PopID();
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip("Open: the part, which station or machine makes each piece, and what it waits on");
+            ImGui.SetCursorScreenPos(top);
+            ref readonly var pic = ref _plPics[Math.Min(k, _plPics.Length - 1)];
+            PlPicture(pic, PlRowPic * _scale);
+            ImGui.SameLine();
+            ImGuiSafe.TextColored(pic.Any ? ThText : ThDim, pic.Any ? pic.Name : "nothing");
             ImGui.TableNextColumn();
             ImGuiSafe.TextColored(ThText, r.Name);
             ImGui.TableNextColumn();
@@ -173,6 +196,8 @@ public sealed partial class Ui
             ImGuiSafe.TextColored(PlColour(r.State), r.Kind == PlannerRowKind.Line ? $"{r.Running}/{r.Machines} running, {r.Text}" : r.Text);
         }
         ImGui.EndTable();
+        if (open >= 0)
+            PlannerOpenDetail(c, v, open);
     }
 
     private void PlannerTree(PlannerConsoleRows.View v)
