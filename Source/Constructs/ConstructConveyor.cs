@@ -1403,6 +1403,18 @@ public static class ConstructConveyor
                         return false; // (another holder's piece: it waits here, as with no way on, never left on a pad nothing takes it from)
                     // (no out run: it rolls across the bed onto the pick pad its Out Table butts, Zero Day Works II's big lines, 2026-11-26)
                     var ordered = r.Tag != 0 && ((LogiFlags)r.Flags & LogiFlags.Storage) == 0;
+                    if (idle && queued && d.IsExtrusion && ConstructStation.PadEarly(world, c, pad, d) && !ConstructStation.EarlyRoom(world, c, pad, d))
+                    {
+                        // A spare piece (no order holds it) that no step can fit yet, with the pad's room for early pieces taken and pieces
+                        // queued behind it: set down off the run beside the bed, so those go on. Works II's west wall line stood for good
+                        // behind a spare 75x25x150 hollow on its Laser Cutter's bed while the Lower Aft Wall 3 kit's bars, the step it
+                        // waited for, queued behind it (2026-12-01). The station orders another when a step wants one.
+                        WorldPose(c, route, r, d, out var at, out var rot);
+                        if (ConstructEdits.DropLoose(world, d, at, rot) is null)
+                            return false;
+                        Console.WriteLine($"[former] a spare {d.Name} on the {td.Name} {to}'s bed, early for its pick pad, was set down off its run: pieces wait behind it");
+                        return true;
+                    }
                     if (ConstructStation.PadEarly(world, c, pad, d) || !world.RackPut(c, pad, d, ordered))
                         return false; // (it waits on the bed while the pad can't take it, or no step of a rover station's can fit it yet)
                     ConstructLogisticsPlan.Arrived(world, c, ConstructPads.Owner(c, pad), r.Tag, d);
