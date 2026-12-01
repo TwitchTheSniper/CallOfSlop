@@ -332,6 +332,13 @@ public sealed partial class PressParts
         ("Reload Hoist L", "bracket", "reloadhoist", "solid 140x180x200 steel"),
         ("Casemate Cradle M", "bracket", "casematecradle", "solid 150x115x150 steel"),
         ("Casemate Yoke M", "bracket", "casemateyoke", "solid 90x60x90 steel"),
+        // (big guns, 2026-12-01: the turrets L and XL's trunnions and gunhouses, the S's drawn 2 and 4 times over, and the XL's floor for a 4 m ring;
+        // presets of their patterns, so a Large Press with a Large Actuator, Housing or Bracket Die makes them)
+        ("Gun Trunnion L", "actuator", "guntrunnion", "solid 130x120x80 steel"),
+        ("Gun Trunnion XL", "actuator", "guntrunnion", "solid 260x240x160 steel"),
+        ("Gunhouse L", "housing", "gunhouse", "hollow 160x180x280 steel"),
+        ("Gunhouse XL", "housing", "gunhouse", "hollow 320x340x490 steel"),
+        ("Turret Floor XL", "bracket", "turretfloor", "solid 320x50x320 steel"),
     ];
 
     /// <summary>A die's new kinds as patterns, to append to its list (a kit, numbers and a like body as the die's own patterns take).</summary>

@@ -28,6 +28,9 @@ public sealed partial class ModuleSocketParts : IPartGenerator
     private const double PlateTop = -0.38; // the plate's face, where its "module" socket is
     private const double Drawn = 0.003; // the drawn face stands this far under the socket (the plug's 3 mm over it)
     private const double PlugT = 0.1; // the plug's thickness
+
+    /// <summary>How far under a plug's own origin its top is (m): a module's reach as the designer's check reads it (behind the plug's frame) is its reach under the plug's top and this.</summary>
+    public const double PlugTopUnder = -(Back + PlugT);
     private const double Inset = 0.005; // the plug stands this far inside the footprint
 
     private static string Size(int w, int l) => $"{w}x{l}";

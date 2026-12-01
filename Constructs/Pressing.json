@@ -11637,6 +11637,36 @@
    "blank": "solid 90x60x90 steel"
   },
   {
+   "part": "Gun Trunnion L",
+   "die": "actuator",
+   "pattern": "guntrunnion",
+   "blank": "solid 130x120x80 steel"
+  },
+  {
+   "part": "Gun Trunnion XL",
+   "die": "actuator",
+   "pattern": "guntrunnion",
+   "blank": "solid 260x240x160 steel"
+  },
+  {
+   "part": "Gunhouse L",
+   "die": "housing",
+   "pattern": "gunhouse",
+   "blank": "hollow 160x180x280 steel"
+  },
+  {
+   "part": "Gunhouse XL",
+   "die": "housing",
+   "pattern": "gunhouse",
+   "blank": "hollow 320x340x490 steel"
+  },
+  {
+   "part": "Turret Floor XL",
+   "die": "bracket",
+   "pattern": "turretfloor",
+   "blank": "solid 320x50x320 steel"
+  },
+  {
    "part": "Bearing",
    "die": "ring",
    "pattern": "bearing",

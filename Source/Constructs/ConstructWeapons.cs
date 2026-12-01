@@ -1037,7 +1037,7 @@ public static class ConstructWeapons
             var seated = g.Turret >= 0 && g.Turret < c.PartCount && c.Parts[g.Turret].Count != 0 && g.Seat >= 0 && g.Seat < c.PartCount && (c.Parts[g.Seat].Keys & CPart.Occupied) != 0 && c.Parts[g.Seat].Working;
             var wiredIn = p.InCount;
             var signal = p.In;
-            if (g.MergeN > 1)
+            if (g.MergeN > 1 && c.MergeOf[g.Part] != 0) // (a pressed receiver scaled up also has MergeN > 1 but no merge: 0 is "none", and every unmerged part's wire was its trigger)
                 for (var m = 0; m < c.PartCount; m++)
                     if (m != g.Part && c.MergeOf[m] == c.MergeOf[g.Part])
                     {

@@ -82,13 +82,13 @@ public sealed partial class WeaponDesign
     public const float ReadyOwn = 0.6f; // (the shipped Module Turret M's: 0.6 x 0.7 x 0.8 m)
 
     /// <summary>The deepest ready magazine a trunk M takes: from the trunk's face (5 mm off it) to the plug's hole, as the loader on its other side (<see cref="LoaderMostFor"/>).</summary>
-    public static float ReadyMost
+    public static float ReadyMost => ReadyMostFor('M');
+
+    /// <summary>The deepest ready magazine a turret size's trunk takes (M's, or an L's and XL's Turret Trunk L in their wider plugs' holes).</summary>
+    public static float ReadyMostFor(char size)
     {
-        get
-        {
-            var room = ModuleSocketParts.PlugHole(3) - ShipWorksParts.TrunkT[1] / 2 - 0.005;
-            return MathF.Floor((float)room / ReadyStep + 1e-3f) * ReadyStep;
-        }
+        var room = ModuleSocketParts.PlugHole(TurretD(size)) - ShipWorksParts.TrunkT[WorksIndex(size)] / 2 - 0.005;
+        return MathF.Floor((float)room / ReadyStep + 1e-3f) * ReadyStep;
     }
 
     public float ReadyDepth => ReadyX > 0 ? ReadyX : ReadyOwn;
@@ -208,19 +208,19 @@ public sealed partial class WeaponDesign
     public float KitBarrelM => Kit is { } k ? BarrelOf(k.Pattern, KitBoreMm).Across * k.Calibres / 100f : 0;
 
     /// <summary>The bores (cm) a pattern's receiver may be pressed at on this mount, in whole centimetres (<see cref="KitBoresMm"/> has them all).</summary>
-    public static List<int> KitBores(WeaponMount mount, string pattern) => KitBoresMm(mount, pattern).Where(mm => mm % 10 == 0).Select(mm => mm / 10).ToList();
+    public static List<int> KitBores(WeaponMount mount, string pattern, char size = 'S') => KitBoresMm(mount, pattern, size).Where(mm => mm % 10 == 0).Select(mm => mm / 10).ToList();
 
     /// <summary>The bores (mm) of <see cref="BoreLatticeMm"/> the Receiver die presses for this pattern, whatever the mount.</summary>
     public static List<int> PressBoresMm(string pattern) => BoresMm(null, pattern);
 
     /// <summary>
     /// The bores (mm) a pattern's receiver may be pressed at on this mount: the die takes the blank, the barrel at that bore sits in its fit
-    /// band, and the receiver fits its seat: on a trunnion no wider than a gun's place between its arms (2 x <see cref="ShipWorksParts.GunHalf"/>,
-    /// the generator's), on a hardpoint within its plug's 1 m cell, its length too.
+    /// band, and the receiver fits its seat: on a trunnion no wider than a gun's place between its arms (2 x <see cref="ShipWorksParts.GunHalfOf"/>
+    /// the turret's <paramref name="size"/>: 0.32 m on S and M, 0.64 m on L, 1.28 m on XL), on a hardpoint within its plug's 1 m cell, its length too.
     /// </summary>
-    public static List<int> KitBoresMm(WeaponMount mount, string pattern) => BoresMm(mount, pattern);
+    public static List<int> KitBoresMm(WeaponMount mount, string pattern, char size = 'S') => BoresMm(mount, pattern, size);
 
-    private static List<int> BoresMm(WeaponMount? mount, string pattern)
+    private static List<int> BoresMm(WeaponMount? mount, string pattern, char size = 'S')
     {
         var list = new List<int>();
         if (ReceiverDie is not { } die || die.Pattern(pattern) is not { } p || BarrelDie is not { } bd || PlainBarrel is not { } bp)
@@ -240,7 +240,7 @@ public sealed partial class WeaponDesign
             if (fit < bd.FitLo - 1e-4f || fit > bd.FitHi + 1e-4f)
                 continue;
             var (w, l) = (like.X * blank.W / (float)p.Preset.W, like.Z * blank.L / (float)p.Preset.L);
-            if (mount is { } m && (m == WeaponMount.Turret ? w > 2 * ShipWorksParts.GunHalf + 1e-4 : w > 0.9f || l > 1.0f))
+            if (mount is { } m && (m == WeaponMount.Turret ? w > 2 * ShipWorksParts.GunHalfOf(Math.Max(0, TurretIndex(size))) + 1e-4 : w > 0.9f || l > 1.0f))
                 continue;
             list.Add(mm);
         }
@@ -555,7 +555,7 @@ public sealed partial class WeaponDesign
         if (k.BoreCm < 0 || k.BoreMm < 0 || k.BoreCm != 0 && k.BoreMm != 0)
             return "a receiver has one bore";
         var mm = KitBoreMm;
-        var bores = KitBoresMm(Mount, k.Pattern);
+        var bores = KitBoresMm(Mount, k.Pattern, Size);
         if (bores.Contains(mm))
             return null;
         var pressed = PressBoresMm(k.Pattern);
@@ -567,16 +567,26 @@ public sealed partial class WeaponDesign
             return $"no {k.Pattern} receiver fits a {mount}";
         if (mm > bores[^1])
         {
-            // (a seat caps the bore: name the biggest any kit mount takes, so a giant bore says where it could go, or that nothing does yet)
-            var most = KitMounts.Select(m => (m, KitBoresMm(m, k.Pattern) is { Count: > 0 } b ? b[^1] : 0)).MaxBy(x => x.Item2);
-            return $"a {BoreWords(mm)} bore needs a larger mount: a {mount}'s seat takes a {k.Pattern} receiver up to {BoreWords(bores[^1])}{(Mount == WeaponMount.Turret ? " (a gun's place on the trunnion)" : " (its plug's 1 m cell)")}"
-                + (most.Item2 > bores[^1] ? $"; a {MountNames[(int)most.m]}'s up to {BoreWords(most.Item2)}" : $"; no mount the designer has seats a bigger one yet (the Receiver die presses up to {BoreWords(pressed[^1])})");
+            // (a seat caps the bore: name the smallest mount that takes it, so a giant bore says where it could go, or that nothing does yet)
+            var here = Mount == WeaponMount.Turret ? $"a size {SizeWord(Size)} turret" : $"a {mount}";
+            var fits = KitSeats().FirstOrDefault(x => KitBoresMm(x.Mount, k.Pattern, x.Size).Contains(mm));
+            return $"a {BoreWords(mm)} bore needs a larger mount: {here}'s seat takes a {k.Pattern} receiver up to {BoreWords(bores[^1])}{(Mount == WeaponMount.Turret ? " (a gun's place on the trunnion)" : " (its plug's 1 m cell)")}"
+                + (fits.Words != null ? $"; {fits.Words} takes it" : $"; no mount the designer has seats a bigger one yet (the Receiver die presses up to {BoreWords(pressed[^1])})");
         }
-        return $"a {k.Pattern} receiver on a {mount} is {BoreWords(bores[0])} to {BoreWords(bores[^1])} across, in the designer's steps{(Mount == WeaponMount.Turret ? ": no wider than a gun's place on the trunnion" : "")}";
+        return $"a {k.Pattern} receiver on {(Mount == WeaponMount.Turret ? $"a size {SizeWord(Size)} turret" : $"a {mount}")} is {BoreWords(bores[0])} to {BoreWords(bores[^1])} across, in the designer's steps{(Mount == WeaponMount.Turret ? ": no wider than a gun's place on the trunnion" : "")}";
     }
 
     /// <summary>The mounts that take a gun built from pieces.</summary>
     public static readonly WeaponMount[] KitMounts = [WeaponMount.Turret, WeaponMount.Hardpoint];
+
+    /// <summary>Every seat a kit's gun may have, smallest first: turrets S to XL, then hardpoints (a refusal names the first that takes a bore).</summary>
+    public static IEnumerable<(WeaponMount Mount, char Size, string Words)> KitSeats()
+    {
+        foreach (var z in TurretSizes)
+            yield return (WeaponMount.Turret, z, $"a size {SizeWord(z)} turret ({TurretD(z)} m)");
+        foreach (var z in new[] { 'S', 'M' })
+            yield return (WeaponMount.Hardpoint, z, $"a size {z} hardpoint");
+    }
 
     /// <summary>The kit in words, for a blueprint's description.</summary>
     private string KitWords()

@@ -240,29 +240,32 @@ public sealed partial class Ui
         ("Launcher", "Missiles: an armoured box, a well of vertical cells, or an open pylon rack, with or without its reloads."),
     ];
 
-    private bool WdSize(string s, string m, string tip)
+    private bool WdSize(string s, string m, string tip, string? l = null, string? xl = null)
     {
         var changed = false;
         ImGui.TextColored(ThDim, "Size"u8);
-        ImGui.SameLine();
-        if (ImGui.RadioButton(s + "##wds", _wd.Size == 'S') && _wd.Size != 'S')
+        foreach (var (size, label) in new[] { ('S', s), ('M', m), ('L', l), ('X', xl) })
         {
-            _wd.Size = 'S';
-            _wd.Ready = false;
-            _wd.RingCm = 0; // (a size's own ring and loader: a sized one is set again for the new size)
-            _wd.Serves = 0;
-            changed = true;
+            if (label == null)
+                continue;
+            ImGui.SameLine();
+            if (ImGui.RadioButton(label + "##wd" + size, _wd.Size == size) && _wd.Size != size)
+            {
+                _wd.Size = size;
+                if (size == 'S')
+                    _wd.Ready = false;
+                _wd.RingCm = 0; // (a size's own ring and loader: a sized one is set again for the new size)
+                _wd.Serves = 0;
+                _wd.ReadyX = Math.Min(_wd.ReadyX, WeaponDesign.ReadyMostFor(size));
+                _wd.Segments = Math.Clamp(_wd.Segments, 1, Math.Max(1, WeaponDesign.MostSegments(size)));
+                _wdKitSeen = null; // (the bores its seat takes go with the size)
+                if (_wd.Kit != null)
+                    _wd.KitClampBarrel();
+                changed = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip(tip);
         }
-        ImGui.SameLine();
-        if (ImGui.RadioButton(m + "##wdm", _wd.Size == 'M') && _wd.Size != 'M')
-        {
-            _wd.Size = 'M';
-            _wd.RingCm = 0;
-            _wd.Serves = 0;
-            changed = true;
-        }
-        if (ImGui.IsItemHovered())
-            ImGuiSafe.SetTooltip(tip);
         return changed;
     }
 
@@ -342,7 +345,7 @@ public sealed partial class Ui
             return;
         _wdKitSeen = k;
         _wdBores = WeaponDesign.PressBoresMm(k.Pattern);
-        _wdSeatBores = WeaponDesign.KitBoresMm(_wd.Mount, k.Pattern);
+        _wdSeatBores = WeaponDesign.KitBoresMm(_wd.Mount, k.Pattern, _wd.Size);
         _wdBoreText = ImGuiSafe.EscapeString(WeaponDesign.BoreWords(_wd.KitBoreMm) + (_wdSeatBores.Contains(_wd.KitBoreMm) ? "" : " (needs a larger mount)"));
         _wdLengths = _wd.KitLengths();
         _wdActionNow = $"{(k.Action.Length > 0 ? k.Action : "Stock action")}: {WdRpm(k.Action)} rpm";
@@ -420,7 +423,7 @@ public sealed partial class Ui
 
     private bool WdTurret()
     {
-        var changed = WdSize("S: 2 m, one gun", "M: 3 m, twin guns", "Ring, trunnion, gunhouse, trunk and autoloader all come in the turret's size; M carries a pair of guns side by side.");
+        var changed = WdSize("S: 2 m", "M: 3 m, twin", "Ring, trunnion, gunhouse, trunk and autoloader all come in the turret's size; M carries a pair of guns side by side. L and XL carry one big gun: bores to 60 cm on L's 4 m plug, to 1.2 m on XL's 6 m plug.", "L: 4 m", "XL: 6 m");
         // The ring's size (sized pieces, Sean's answer Q5): from the turret's own to four fifths of its plug, in 10 cm steps; off S, M and L
         // the works' press makes it to order.
         var (least, mostCm) = (WeaponDesign.RingLeastCm(_wd.Size), WeaponDesign.RingMostCm(_wd.Size));
@@ -455,7 +458,7 @@ public sealed partial class Ui
             if (ImGui.SliderFloat("guns served##wdserves"u8, ref serves, WeaponDesign.LoaderLeast, WeaponDesign.LoaderMostFor(_wd.Size), "%.1f"u8))
             {
                 serves = Math.Clamp(MathF.Round(serves * 2) / 2, WeaponDesign.LoaderLeast, WeaponDesign.LoaderMostFor(_wd.Size));
-                var own = _wd.Size == 'M' ? 2 : 1;
+                var own = WeaponDesign.OwnServes(_wd.Size);
                 if (serves != _wd.LoaderServes)
                 {
                     _wd.Serves = serves == own ? 0 : serves;
@@ -465,7 +468,7 @@ public sealed partial class Ui
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("How many guns the Autoloader keeps loaded, up to what fits inside the plug's hole: 1, 2 and 4 are the catalogue Autoloaders S, M and L, any other a loader pressed to its size. Short of the guns, each gun loads that share faster."u8);
         }
-        if (_wd.Size == 'M')
+        if (_wd.Size != 'S')
         {
             changed |= ImGui.Checkbox("Ready magazine##wdready"u8, ref _wd.Ready);
             if (ImGui.IsItemHovered())
@@ -475,7 +478,7 @@ public sealed partial class Ui
                 ImGui.SameLine();
                 var depth = (int)MathF.Round(_wd.ReadyDepth * 10);
                 ImGui.SetNextItemWidth(110 * _scale);
-                if (ImGui.SliderInt("deep##wdreadyx"u8, ref depth, (int)MathF.Round(WeaponDesign.ReadyLeast * 10), (int)MathF.Round(WeaponDesign.ReadyMost * 10), "%d0 cm"u8))
+                if (ImGui.SliderInt("deep##wdreadyx"u8, ref depth, (int)MathF.Round(WeaponDesign.ReadyLeast * 10), (int)MathF.Round(WeaponDesign.ReadyMostFor(_wd.Size) * 10), "%d0 cm"u8))
                 {
                     var x = depth / 10f;
                     var v = MathF.Abs(x - WeaponDesign.ReadyOwn) < 1e-3f ? 0 : x;

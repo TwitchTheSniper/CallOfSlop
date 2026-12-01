@@ -224,12 +224,20 @@ public sealed class ShipWorksParts : IPartGenerator
     /// on its own top, and a neck of the trunk's section down the ring's bore to its "under" socket, where the Turret Trunk segments
     /// hang. A works piece of kind trunk: everything on it turns with the ring's leaf and belongs to the ring's assembly.
     /// </summary>
-    private static Part Floor(int s)
+    private static Part Floor(int s) => Floor($"Turret Floor {SizeName[s]}", $"a Turret Ring {SizeName[s]}'s top", SizeName[s], RingR[s], RingH[s], TrunkT[s], TrunkL[s], HouseSocketZ(s), FloorMass[s], FloorHealth[s]);
+
+    /// <summary>
+    /// The Turret Floor XL (big guns, 2026-12-01): an L floor's neck and trunk (Turret Trunk L segments hang under it) under a deck for a 4 m
+    /// ring, its house socket where the Gunhouse XL's base is (<see cref="HouseZ"/>).
+    /// </summary>
+    private static Part FloorXl() => Floor("Turret Floor XL", "a 4 m Turret Ring's top (pressed from the Turret Ring L)", "L", XlRingR, XlRingH, TrunkT[2], TrunkL[2], HouseZ(3),
+        Math.Round(FloorMass[2] * Math.Pow(XlRingR / RingR[2], 2)), Math.Round(FloorHealth[2] * XlRingR / RingR[2]));
+
+    private static Part Floor(string name, string on, string trunk, double r, double h, double t, double l, double houseZ, double mass, double health)
     {
-        var (r, h, t, l) = (RingR[s], RingH[s], TrunkT[s], TrunkL[s]);
         const double plate = 0.05;
         var neck = h - NeckOver; // (the neck stops over the ring's base and the middle box across its bore, so its socket never sits on the plug's)
-        var p = new Part($"Turret Floor {SizeName[s]}", Small, Section, Desc($"A turret's turning floor: it goes on a Turret Ring {SizeName[s]}'s top and turns with it. Put the turret's Gun Trunnion on its top, and hang Turret Trunk {SizeName[s]} segments under it, down the ring's bore: the trunk and the works on it turn with the guns."),
+        var p = new Part(name, Small, Section, Desc($"A turret's turning floor: it goes on {on} and turns with it. Put the turret's Gun Trunnion on its top, and hang Turret Trunk {trunk} segments under it, down the ring's bore: the trunk and the works on it turn with the guns."),
             role: "frame", tool: "welder", material: "steel", color: Trim, group: Group);
         Hidden(p, -0.55 * r, 0, -0.55 * r, 0.55 * r, plate, 0.55 * r); // (the floor plate: square inside the drawn disc, its corners 0.78 r out)
         Solid(p, -t / 2, -neck, -l / 2, t / 2, 0, l / 2, WeaponLook.Frame, "dirty steel"); // (the neck, down the bore)
@@ -248,9 +256,9 @@ public sealed class ShipWorksParts : IPartGenerator
         p.Sock("base", P(0, 0, 0), "-y");
         p.Sock("top", P(0, plate, 0), "+y");
         p.Sock("under", P(0, Py.Round(-neck, 4), 0), "-y");
-        p.Sock("house", P(0, plate, HouseSocketZ(s)), "+y"); // (a Gunhouse's, behind the trunnion's base plate: after "under", so the floor's older socket numbers in saves and blueprints keep their places)
+        p.Sock("house", P(0, plate, houseZ), "+y"); // (a Gunhouse's, behind the trunnion's base plate: after "under", so the floor's older socket numbers in saves and blueprints keep their places)
         p.Set(("worksPiece", Kw(("kind", "trunk"))), ("collider", "boxes"));
-        return p.Stats(FloorMass[s], FloorHealth[s], 20);
+        return p.Stats(mass, health, 20);
     }
 
     /// <summary>
@@ -316,9 +324,37 @@ public sealed class ShipWorksParts : IPartGenerator
     // side by side (a gun's body 0.32 m across, as the Autocannon's sockets), the trunnion axis's height over its base, the elevation
     // limits (deg), speed (deg/s), torque (N m), mass, health, power (W).
     public const double TrunnionH = 0.5, GunHalf = 0.16, GunUnder = 0.15; // (GunUnder: a gun's bottom socket under its middle, the Autocannon's)
-    private static readonly int[] TrunnionGuns = [1, 2], TrunnionSpeed = [60, 45], TrunnionTorque = [5000, 10000];
-    private static readonly double[] TrunnionMass = [120, 260], TrunnionHealth = [900, 1800], TrunnionPower = [10, 20];
+    // Turret sizes S, M, L and XL (big guns, Sean 2026-12-01: "gun bores over 50 cm, up to 1.2 m, to have mounts"): L and XL carry one gun
+    // each and are the S's trunnion and gunhouse drawn TurretScale times over (every box, socket and the pivot: SizeUp), so a gun's place
+    // between the arms is 2 x GunHalf x the scale (0.64 m on L, 1.28 m on XL) and the guns' swing clears as the S's does.
+    public static readonly string[] TurretSizes = ["S", "M", "L", "XL"];
+    public static readonly double[] TurretScale = [1, 1, 2, 4];
+    private static readonly int[] TrunnionGuns = [1, 2, 1, 1], TrunnionSpeed = [60, 45, 30, 15], TrunnionTorque = [5000, 10000, 80000, 1280000];
+    private static readonly double[] TrunnionMass = [120, 260, 960, 7680], TrunnionHealth = [900, 1800, 3600, 14400], TrunnionPower = [10, 20, 80, 640];
     public const int TrunnionMin = -10, TrunnionMax = 70;
+
+    /// <summary>A gun's half place between a size's trunnion arms (m): <see cref="GunHalf"/> times its scale.</summary>
+    public static double GunHalfOf(int s) => GunHalf * TurretScale[s];
+
+    /// <summary>
+    /// Draws a part's boxes, sockets and box radii <paramref name="f"/> times over about its origin (the L and XL turret pieces from the S's
+    /// geometry): gaps grow with it, so faces the S keeps apart stay apart.
+    /// </summary>
+    private static void SizeUp(Part p, double f)
+    {
+        if (f == 1)
+            return;
+        static List<object?> Times(object? v, double f) => ((List<object?>)v!).Select(x => (object?)Py.Round(Py.D(x) * f, 4)).ToList();
+        foreach (var b in p.Boxes)
+        {
+            b["min"] = Times(b["min"], f);
+            b["max"] = Times(b["max"], f);
+            if (b.Has("radius"))
+                b["radius"] = Py.Round(Py.D(b["radius"]) * f, 4);
+        }
+        foreach (var k in p.Sockets)
+            k["at"] = Times(k["at"], f);
+    }
     private const string CradleTone = WeaponLook.Armour; // (the elevating yoke and tray: armour green, a colour no fixed box of the trunnion uses, so what tilts reads apart from the dark pedestals)
 
     /// <summary>
@@ -334,8 +370,9 @@ public sealed class ShipWorksParts : IPartGenerator
         var hs = n * GunHalf; // (half the guns' span)
         var (armIn, armOut, pedIn, pedOut) = (hs + 0.01, hs + 0.05, hs + 0.085, hs + 0.165); // (the gap between an arm and its pedestal holds the right side's elevation arc)
         var (hp, seat) = (TrunnionH, TrunnionH - GunUnder);
-        var name = $"Gun Trunnion {SizeName[s]}";
-        var p = new Part(name, Small, Section, Desc($"A turret's elevation hinge for {(n == 1 ? "one gun" : "two guns side by side")}: stand it on a Turret Floor's top, put the gun on its leaf by the gun's bottom{(n == 2 ? " and the second gun on the first one's right side" : "")}. It lifts them from {TrunnionMin} to {TrunnionMax} deg, rated {TrunnionTorque[s]} N m. Signal 1: up, -1: down, 0: level."),
+        var f = TurretScale[s]; // (drawn at the S's size, then SizeUp: an L's or XL's numbers below are times f)
+        var name = $"Gun Trunnion {TurretSizes[s]}";
+        var p = new Part(name, Small, Section, Desc($"A turret's elevation hinge for {(n == 1 ? "one gun" : "two guns side by side")}{(f > 1 ? $" up to {2 * GunHalfOf(s):0.00} m wide" : "")}: stand it on a Turret Floor's top, put the gun on its leaf by the gun's bottom{(n == 2 ? " and the second gun on the first one's right side" : "")}. It lifts them from {TrunnionMin} to {TrunnionMax} deg, rated {TrunnionTorque[s]} N m. Signal 1: up, -1: down, 0: level."),
             role: "joint", tool: "wrench", material: "steel", color: WeaponLook.Frame, group: Group);
         // (the fixed side: a base plate and two pedestals, the only solids)
         Solid(p, -pedOut, 0, -0.2, pedOut, 0.04, 0.2, WeaponLook.Frame, "dirty steel");
@@ -379,9 +416,10 @@ public sealed class ShipWorksParts : IPartGenerator
                 b["side"] = "base";
         p.Sock("base", P(0, 0, 0), "-y");
         p.Sock("leaf", P(-(n - 1) * GunHalf, seat, 0), "+y");
+        SizeUp(p, f);
         var (speed, torque) = (TrunnionSpeed[s], TrunnionTorque[s]);
         p.Set(("power", TrunnionPower[s]),
-            ("joint", Kw(("type", "motor"), ("axis", "+x"), ("pivot", Py.L(0, hp, 0)), ("min", TrunnionMin), ("max", TrunnionMax), ("leaf", "leaf"), ("speed", speed), ("strength", torque), ("give", 20), ("overloadDamage", 0))),
+            ("joint", Kw(("type", "motor"), ("axis", "+x"), ("pivot", Py.L(0, Py.Round(hp * f, 4), 0)), ("min", TrunnionMin), ("max", TrunnionMax), ("leaf", "leaf"), ("speed", speed), ("strength", torque), ("give", 20), ("overloadDamage", 0))),
             ("config", Py.L(
                 Kw(("key", "min"), ("label", "Lowest angle"), ("group", "Limits"), ("unit", "deg"), ("min", (double)TrunnionMin), ("max", (double)TrunnionMax), ("step", 1), ("tooltip", "The far end a signal of -1 turns it to.")),
                 Kw(("key", "max"), ("label", "Highest angle"), ("group", "Limits"), ("unit", "deg"), ("min", (double)TrunnionMin), ("max", (double)TrunnionMax), ("step", 1), ("tooltip", "The far end a signal of 1 turns it to.")),
@@ -430,10 +468,20 @@ public sealed class ShipWorksParts : IPartGenerator
     // "house" socket, so it turns with the ring. Open at the front between its cheeks and over the mantlet (a slot back to SlotBack),
     // so the guns and mantlet elevate through it from TrunnionMin to TrunnionMax. RoofOver: the roof's top over the trunnion axis.
     public const double HouseFront = -0.62, SlotBack = 0.14, HouseWall = 0.04, HouseWallGap = 0.035;
-    private static readonly double[] HouseBack = [0.75, 0.95], RoofOver = [0.30, 0.34], HouseMass = [300, 520], HouseHealth = [1500, 2600];
+    // (S, M, L, XL; HouseBack and RoofOver at the S's scale: the XL's bustle is shorter, so its 4x drawing stays inside a 6 m plug)
+    private static readonly double[] HouseBack = [0.75, 0.95, 0.75, 0.6], RoofOver = [0.30, 0.34, 0.30, 0.30], HouseMass = [300, 520, 1200, 4800], HouseHealth = [1500, 2600, 6000, 24000];
 
     /// <summary>Where a Turret Floor's "house" socket sits behind its axis (on its hidden plate, behind the trunnion's base plate).</summary>
     public static double HouseSocketZ(int s) => Math.Round(0.5 * RingR[s], 2);
+
+    /// <summary>The Turret Floor XL's ring: a 4 m one (a sized ring pressed from the Turret Ring L, WeaponDesign.RingPart), half across.</summary>
+    public const double XlRingR = 2.0;
+
+    /// <summary>How tall the Turret Floor XL takes its ring to be: its neck runs down to <see cref="NeckOver"/> over the base of a 4 m ring (0.67 m tall: the L's 0.4 stretched), a little short of its top.</summary>
+    public const double XlRingH = 0.65;
+
+    /// <summary>Where a turret size's floor has its "house" socket: the S's, M's and L's on their own floors, the XL's on the Turret Floor XL.</summary>
+    public static double HouseZ(int turret) => turret < 3 ? HouseSocketZ(turret) : Math.Round(0.5 * XlRingR, 2);
 
     /// <summary>
     /// A Gunhouse (Neon's sheet 10): side walls, a bustle with a vent grating and a roof hatch, sloped cheeks either side of the mantlet,
@@ -450,9 +498,10 @@ public sealed class ShipWorksParts : IPartGenerator
         var slot = MantletHalf(n) + 0.03; // (the slot's half width: the mantlet's (the guns') and 3 cm, so the roof covers all but what lifts through it)
         var roof = hp + RoofOver[s];
         var back = HouseBack[s];
-        var zs = HouseSocketZ(s);
-        var name = $"Gunhouse {SizeName[s]}";
-        var p = new Part(name, Small, Section, Desc($"A turret's armoured gunhouse for a Gun Trunnion {SizeName[s]}: put it on the Turret Floor's house socket (behind the trunnion) and it turns with the turret. Open at the front and over the mantlet, so the guns lift from {TrunnionMin} to {TrunnionMax} deg through it. Its plating takes paint."),
+        var f = TurretScale[s]; // (drawn at the S's size, then SizeUp)
+        var zs = HouseZ(s) / f;
+        var name = $"Gunhouse {TurretSizes[s]}";
+        var p = new Part(name, Small, Section, Desc($"A turret's armoured gunhouse for a Gun Trunnion {TurretSizes[s]}: put it on the Turret Floor's house socket (behind the trunnion) and it turns with the turret. Open at the front and over the mantlet, so the guns lift from {TrunnionMin} to {TrunnionMax} deg through it. Its plating takes paint."),
             role: "panel", tool: "welder", material: "steel", color: WeaponLook.Armour, group: Group);
         void Wall(double x0, double y0, double z0, double x1, double y1, double z1, PyDict? shape = null)
         {
@@ -484,13 +533,13 @@ public sealed class ShipWorksParts : IPartGenerator
             foreach (var z in new[] { HouseFront + 0.16, back - 0.08 })
                 WeaponLook.Add(p, P(sx * (wo - 0.035), roof - 0.004, z - 0.02), P(sx * (wo - 0.005), roof + 0.04, z + 0.02), WeaponLook.Frame, "dirty steel"); // (a lift lug)
         }
-        var (hatchX, hatchZ, hatchR) = (0.5 * wi, (SlotBack + back) / 2 + 0.03, 0.12 + 0.04 * s); // (on the roof behind the slot, right of the middle, clear of the sight head on the left)
+        var (hatchX, hatchZ, hatchR) = (0.5 * wi, (SlotBack + back) / 2 + 0.03, 0.12 + 0.04 * n - 0.04); // (on the roof behind the slot, right of the middle, clear of the sight head on the left)
         Up(p, hatchX, hatchZ, hatchR, roof - 0.004, roof + 0.03, WeaponLook.Frame, "dirty steel", segments: 16); // (the roof hatch)
         WeaponLook.Add(p, P(hatchX - 0.06, roof + 0.026, hatchZ - 0.01), P(hatchX + 0.06, roof + 0.05, hatchZ + 0.01), WeaponLook.Machined, "steel"); // (its handle)
         WeaponLook.LouverBank(p, P(0, roof * 0.55, back), 2, 1, Math.Min(0.5, wo), roof * 0.4, depth: 0.05, slats: 5);
         WeaponLook.StatusPip(p, P(wo, roof - 0.1, back - 0.12), 0, 1, WeaponLook.PipReady, 0.026);
         // (the sight head: a pedestal collar, an armoured box, a round optic with a sun hood, a cable conduit down to the roof)
-        var (bw, bh, bd) = (0.11 + 0.03 * s, 0.09 + 0.02 * s, 0.14 + 0.03 * s);
+        var (bw, bh, bd) = (0.08 + 0.03 * n, 0.07 + 0.02 * n, 0.11 + 0.03 * n);
         var (hx, hz) = (-0.5 * slot, SlotBack + bd + 0.04); // (on the roof behind the slot, left of the middle, clear of the mantlet's sweep)
         Up(p, hx, hz, bw * 0.8, roof - 0.004, roof + 0.04, WeaponLook.Frame, "dirty steel", segments: 12); // (the collar)
         WeaponLook.Add(p, P(hx - bw, roof + 0.036, hz - bd), P(hx + bw, roof + 0.036 + 2 * bh, hz + bd), WeaponLook.Armour, "painted plating",
@@ -499,6 +548,7 @@ public sealed class ShipWorksParts : IPartGenerator
         WeaponLook.Add(p, P(hx - bw - 0.004, roof + 0.036 + 2 * bh - 0.02, hz - bd - 0.06), P(hx + bw + 0.004, roof + 0.036 + 2 * bh + 0.004, hz - bd + 0.02), WeaponLook.Armour, "painted plating"); // (the sun brow over the lens)
         WeaponLook.Add(p, P(hx + bw - 0.004, roof - 0.004, hz + bd - 0.05), P(hx + bw + 0.03, roof + 0.036 + bh, hz + bd - 0.02), WeaponLook.Frame, "dirty steel"); // (the cable conduit)
         p.Sock("base", P(0, 0, zs), "-y");
+        SizeUp(p, f);
         p.Set(("collider", "boxes"));
         return p.Stats(HouseMass[s], HouseHealth[s], 40);
     }
@@ -1249,10 +1299,11 @@ public sealed class ShipWorksParts : IPartGenerator
             parts.Add(Floor(s));
             parts.Add(Trunk(s));
         }
-        parts.Add(Trunnion(0));
-        parts.Add(Trunnion(1));
-        parts.Add(Gunhouse(0));
-        parts.Add(Gunhouse(1));
+        parts.Add(FloorXl());
+        for (var s = 0; s < TurretSizes.Length; s++)
+            parts.Add(Trunnion(s));
+        for (var s = 0; s < TurretSizes.Length; s++)
+            parts.Add(Gunhouse(s));
         for (var s = 0; s < 3; s++)
             parts.Add(Loader(s));
         parts.Add(Hoist(0));

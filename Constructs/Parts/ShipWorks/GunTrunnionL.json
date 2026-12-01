@@ -1,0 +1,807 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Gun Trunnion L",
+  "description": "A turret's elevation hinge for one gun up to 0.64 m wide: stand it on a Turret Floor's top, put the gun on its leaf by the gun's bottom. It lifts them from -10 to 70 deg, rated 80000 N m. Signal 1: up, -1: down, 0: level. A generic ship fitting: it fits any ship.",
+  "group": "Ship",
+  "section": "Ship fittings",
+  "role": "joint",
+  "tool": "wrench",
+  "power": 80.0,
+  "joint": {
+    "type": "motor",
+    "axis": "+x",
+    "pivot": [
+      0,
+      1.0,
+      0
+    ],
+    "min": -10,
+    "max": 70,
+    "leaf": "leaf",
+    "speed": 30,
+    "strength": 80000,
+    "give": 20,
+    "overloadDamage": 0
+  },
+  "config": [
+    {
+      "key": "min",
+      "label": "Lowest angle",
+      "group": "Limits",
+      "unit": "deg",
+      "min": -10.0,
+      "max": 70.0,
+      "step": 1,
+      "tooltip": "The far end a signal of -1 turns it to."
+    },
+    {
+      "key": "max",
+      "label": "Highest angle",
+      "group": "Limits",
+      "unit": "deg",
+      "min": -10.0,
+      "max": 70.0,
+      "step": 1,
+      "tooltip": "The far end a signal of 1 turns it to."
+    },
+    {
+      "key": "speed",
+      "label": "Speed",
+      "group": "Motor",
+      "unit": "deg/s",
+      "min": 0.0,
+      "max": 60.0,
+      "step": 1,
+      "tooltip": "How fast it turns: rated 30 deg/s (0%), from stopped (-100%) to 60 deg/s (+100%)."
+    },
+    {
+      "key": "strength",
+      "label": "Torque",
+      "group": "Motor",
+      "unit": "N m",
+      "min": 8000.0,
+      "max": 80000.0,
+      "step": 50,
+      "tooltip": "What it holds, up to 80000 N m."
+    }
+  ],
+  "collider": "boxes",
+  "mass": 960.0,
+  "health": 3600,
+  "armour": 25,
+  "material": "steel",
+  "color": "#2c3136",
+  "attachSeconds": 2.5,
+  "boxes": [
+    {
+      "min": [
+        -0.65,
+        0.0,
+        -0.4
+      ],
+      "max": [
+        0.65,
+        0.08,
+        0.4
+      ],
+      "color": "#2c3136",
+      "finish": "dirty steel",
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.65,
+        0.08,
+        -0.32
+      ],
+      "max": [
+        -0.49,
+        1.16,
+        0.32
+      ],
+      "color": "#2c3136",
+      "finish": "dirty steel",
+      "side": "base"
+    },
+    {
+      "min": [
+        0.49,
+        0.08,
+        -0.32
+      ],
+      "max": [
+        0.65,
+        1.16,
+        0.32
+      ],
+      "color": "#2c3136",
+      "finish": "dirty steel",
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.1,
+        0.08,
+        -0.1
+      ],
+      "max": [
+        0.1,
+        0.7,
+        0.1
+      ],
+      "hidden": true,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.71,
+        0.86,
+        -0.14
+      ],
+      "max": [
+        -0.642,
+        1.14,
+        0.14
+      ],
+      "color": "#c49a3a",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "-x",
+      "finish": "brass",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.742,
+        1.0468,
+        0.0468
+      ],
+      "max": [
+        -0.71,
+        1.0948,
+        0.0948
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "-x",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.742,
+        0.9052,
+        0.0468
+      ],
+      "max": [
+        -0.71,
+        0.9532,
+        0.0948
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "-x",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.742,
+        0.9052,
+        -0.0948
+      ],
+      "max": [
+        -0.71,
+        0.9532,
+        -0.0468
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "-x",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.742,
+        1.0468,
+        -0.0948
+      ],
+      "max": [
+        -0.71,
+        1.0948,
+        -0.0468
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "-x",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.65,
+        1.04,
+        -0.352
+      ],
+      "max": [
+        -0.49,
+        1.076,
+        -0.32
+      ],
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.654,
+        1.076,
+        -0.352
+      ],
+      "max": [
+        -0.486,
+        1.112,
+        -0.32
+      ],
+      "color": "#222528",
+      "detail": true,
+      "finish": "dirty steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.65,
+        1.112,
+        -0.352
+      ],
+      "max": [
+        -0.49,
+        1.148,
+        -0.32
+      ],
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.618,
+        0.08,
+        -0.348
+      ],
+      "max": [
+        -0.562,
+        0.112,
+        -0.292
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.618,
+        0.08,
+        -0.028
+      ],
+      "max": [
+        -0.562,
+        0.112,
+        0.028
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.618,
+        0.08,
+        0.292
+      ],
+      "max": [
+        -0.562,
+        0.112,
+        0.348
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.642,
+        0.86,
+        -0.14
+      ],
+      "max": [
+        0.71,
+        1.14,
+        0.14
+      ],
+      "color": "#c49a3a",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x",
+      "finish": "brass",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.71,
+        1.0468,
+        0.0468
+      ],
+      "max": [
+        0.742,
+        1.0948,
+        0.0948
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+x",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.71,
+        0.9052,
+        0.0468
+      ],
+      "max": [
+        0.742,
+        0.9532,
+        0.0948
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+x",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.71,
+        0.9052,
+        -0.0948
+      ],
+      "max": [
+        0.742,
+        0.9532,
+        -0.0468
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+x",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.71,
+        1.0468,
+        -0.0948
+      ],
+      "max": [
+        0.742,
+        1.0948,
+        -0.0468
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+x",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.49,
+        1.04,
+        -0.352
+      ],
+      "max": [
+        0.65,
+        1.076,
+        -0.32
+      ],
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.494,
+        1.076,
+        -0.352
+      ],
+      "max": [
+        0.646,
+        1.112,
+        -0.32
+      ],
+      "color": "#222528",
+      "detail": true,
+      "finish": "dirty steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.49,
+        1.112,
+        -0.352
+      ],
+      "max": [
+        0.65,
+        1.148,
+        -0.32
+      ],
+      "color": "#e0a820",
+      "detail": true,
+      "finish": "hazard paint",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.562,
+        0.08,
+        -0.348
+      ],
+      "max": [
+        0.618,
+        0.112,
+        -0.292
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.562,
+        0.08,
+        -0.028
+      ],
+      "max": [
+        0.618,
+        0.112,
+        0.028
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.562,
+        0.08,
+        0.292
+      ],
+      "max": [
+        0.618,
+        0.112,
+        0.348
+      ],
+      "color": "#949ca3",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        0.06,
+        0.072,
+        0.24
+      ],
+      "max": [
+        0.312,
+        0.2,
+        0.398
+      ],
+      "color": "#2c3136",
+      "detail": true,
+      "finish": "dirty steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.62,
+        0.71,
+        0.312
+      ],
+      "max": [
+        -0.52,
+        0.81,
+        0.348
+      ],
+      "color": "#222528",
+      "detail": true,
+      "finish": "dirty steel",
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.596,
+        0.734,
+        0.328
+      ],
+      "max": [
+        -0.544,
+        0.786,
+        0.36
+      ],
+      "color": "#38d878",
+      "detail": true,
+      "glow": true,
+      "paintable": false,
+      "side": "base"
+    },
+    {
+      "min": [
+        -0.34,
+        0.632,
+        -1.008
+      ],
+      "max": [
+        0.34,
+        0.692,
+        0.6
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "finish": "dirty steel",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.42,
+        0.632,
+        -0.24
+      ],
+      "max": [
+        -0.34,
+        1.24,
+        0.24
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "finish": "dirty steel",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.738,
+        0.92,
+        -0.08
+      ],
+      "max": [
+        -0.412,
+        1.08,
+        0.08
+      ],
+      "color": "#d6dbdf",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "-x",
+      "finish": "steel",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        0.34,
+        0.632,
+        -0.24
+      ],
+      "max": [
+        0.42,
+        1.24,
+        0.24
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "finish": "dirty steel",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        0.412,
+        0.92,
+        -0.08
+      ],
+      "max": [
+        0.738,
+        1.08,
+        0.08
+      ],
+      "color": "#d6dbdf",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+x",
+      "finish": "steel",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        0.432,
+        0.4,
+        -0.0522
+      ],
+      "max": [
+        0.476,
+        1.0522,
+        0.6
+      ],
+      "color": "#d6dbdf",
+      "detail": true,
+      "shape": "arc",
+      "segments": 10,
+      "inner": 0.75,
+      "angle": 100,
+      "dir": 315,
+      "finish": "steel",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.32,
+        0.66,
+        -1.28
+      ],
+      "max": [
+        0.32,
+        1.28,
+        -1.0
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "finish": "painted plating",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.312,
+        1.28,
+        -1.24
+      ],
+      "max": [
+        0.312,
+        1.38,
+        -1.0
+      ],
+      "color": "#68736a",
+      "detail": true,
+      "shape": "wedge",
+      "taper": [
+        1,
+        0.3
+      ],
+      "shift": [
+        0,
+        -0.35
+      ],
+      "front": "-z",
+      "finish": "painted plating",
+      "paintable": false,
+      "side": "leaf"
+    },
+    {
+      "min": [
+        -0.26,
+        0.74,
+        -1.38
+      ],
+      "max": [
+        0.26,
+        1.26,
+        -0.97
+      ],
+      "color": "#262b30",
+      "detail": true,
+      "shape": "tube",
+      "segments": 16,
+      "front": "-z",
+      "inner": 0.66,
+      "finish": "dirty steel",
+      "paintable": false,
+      "side": "leaf"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "base",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "leaf",
+      "at": [
+        0.0,
+        0.7,
+        0.0
+      ],
+      "dir": "+y"
+    }
+  ]
+}

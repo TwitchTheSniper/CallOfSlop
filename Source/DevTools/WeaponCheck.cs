@@ -91,6 +91,8 @@ public static partial class WeaponCheck
         new() { Name = "Check Kit Hardpoint M", Mount = WeaponMount.Hardpoint, Size = 'M', Box = true, Kit = new GunKit { Pattern = "rifle", Calibres = 12, Barrels = 2, Feed = "Box Magazine" } },
         // A fine bore (2026-12-01: 1 mm to 1.2 m): a 3 mm heavy receiver on its die's least body, many shots to a round from the store.
         new() { Name = "Check Kit Fine Bore", Mount = WeaponMount.Hardpoint, Size = 'S', Kit = new GunKit { Pattern = "heavy", BoreMm = 3, Calibres = 6 } },
+        // A giant bore (big guns, 2026-12-01): a 1.2 m heavy receiver on a turret XL's 6 m plug, its 4 m pressed ring, Autoloader L and ready magazine.
+        new() { Name = "Check Kit Turret XL", Size = 'X', Ready = true, Kit = new GunKit { Pattern = "heavy", BoreCm = 120, Calibres = 3 } },
     ];
 
     /// <summary>A module blueprint by name: a design of this run's, else a shipped one.</summary>
@@ -142,7 +144,13 @@ public static partial class WeaponCheck
         var s = new BlueprintScript("Weapon Check Stand");
         var (style, standDepth) = StandSocket(name, Math.Min(depth, ModuleSocketTable.Current.MostDepth(mb.W)));
         VPart deck, plate, box;
-        if (mb.Round)
+        if (mb.Round && mb.W > 3) // (a 4 or 6 m socket's room would take a whole 2 m plate, and the socket welded to it with it: a 4x4 floor, the socket on its corner, so three quarters stay round it)
+        {
+            deck = s.Root("Steel Floor 4x4 m", new Vector3(0, 4, 0), Orient.Upright);
+            plate = s.Socket(deck, "t0_0", mb.W, mb.L, ModKind.Turret, style, standDepth, by: "bc", round: true);
+            box = s.Onto(deck, "b15_15", "Ammo Container", "-y"); // (under the floor's far corner, clear of the socket's room)
+        }
+        else if (mb.Round)
         {
             deck = s.Root("Plate Steel 2 m", new Vector3(0, 4, 0), Orient.Upright); // (the hull: the Opening cuts its hole through it)
             plate = s.Socket(deck, "front00", mb.W, mb.L, ModKind.Turret, style, standDepth, by: "bc", round: true);
@@ -169,6 +177,11 @@ public static partial class WeaponCheck
         for (var t = 0; t < 2 * World.TickRate && stand.ModSockets.Length > 0 && ModuleCut.Wants(stand.ModSockets[0]); t++)
             world.Step(World.Query, World.TickDt); // (the Opening's cut through the deck: ModuleCut)
         var si = 0;
+        if (stand.ModSockets.Length == 0)
+        {
+            Say(false, $"the stand lost its socket: {stand.PartCount} parts left ({string.Join(", ", Enumerable.Range(0, stand.PartCount).Select(i => stand.DefOf(i).Name))})");
+            return fails;
+        }
         var store = -1;
         for (var i = 0; i < stand.PartCount; i++)
             if (stand.DefOf(i).Name == "Ammo Container")

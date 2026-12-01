@@ -1077,7 +1077,7 @@ public sealed partial class Ui
             else
                 Cmd(C("setPiece", ("id", pid), ("module", v), ("moduleDesign", "")));
         });
-        Note($"A Round Module Socket {size} m in Opening style: the turret named here is fitted when the ship is spawned in Creative (in Survival the socket stays empty for a works to supply). Design turrets of {(size == 3 ? "size M" : "size S")} at a Weapon Designer Console. Its trunk and works hang in through the plate: keep rooms out of the hologram.");
+        Note($"A Round Module Socket {size} m in Opening style: the turret named here is fitted when the ship is spawned in Creative (in Survival the socket stays empty for a works to supply). Design turrets of size {size switch { 3 => "M", 4 => "L", 6 => "XL", _ => "S" }} at a Weapon Designer Console. Its trunk and works hang in through the plate: keep rooms out of the hologram.");
     }
 
     private void MatCombo(string id, string value, IEnumerable<string> names, Action<string> set, float width = 170)

@@ -150,8 +150,14 @@ public static class WeaponDesignCheck
             if (Pressed.SpecOf(pd.Name) is { Preset: null } spec) // (a sized piece: a press makes it to order by its key, WorkOrders.CatalogueMaker)
             {
                 var across = Pressed.Across(spec.Blank);
-                res.Warnings.Add($"the {spec.Pattern.Label} {across / 100f:0.0#} m across{(spec.BoreMm > 0 ? $" ({spec.BoreMm:0.#} mm bore, on its die's least body)" : "")} is pressed to order: a {Pressed.ClassWord(Pressed.PressClass(across))} Press with a {Pressed.ClassWord(Pressed.PressClass(across))} {spec.Die.Family} Die makes it{(spec.BoreMm > 0 ? ", the bore from its order" : "")}");
+                res.Warnings.Add(Pressed.PressClass(across) < 0
+                    ? $"the {spec.Pattern.Label} {across / 100f:0.0#} m across is past every press's bed ({Pressed.PressMaxCm[^1] / 100f:0.#} m): no works can make it"
+                    : $"the {spec.Pattern.Label} {across / 100f:0.0#} m across{(spec.BoreMm > 0 ? $" ({spec.BoreMm:0.#} mm bore, on its die's least body)" : "")} is pressed to order: a {Pressed.ClassWord(Pressed.PressClass(across))} Press with a {Pressed.ClassWord(Pressed.PressClass(across))} {spec.Die.Family} Die makes it{(spec.BoreMm > 0 ? ", the bore from its order" : "")}");
             }
+            else if (PressTable.Current.PresetKeyOf(pd) is { } pkey && Pressed.SpecOf(pkey) is { } ps && Pressed.PressClass(Pressed.Across(ps.Blank)) is var pc && pc is < 0 or >= 2)
+                res.Warnings.Add(pc < 0 // (a big catalogue piece, a turret XL's trunnion, gunhouse or floor: only a Large Press takes its blank; big guns, 2026-12-01)
+                    ? $"the {pd.Name} is past every press's bed: no works can make it"
+                    : $"the {pd.Name} is pressed from its {Pressed.Across(ps.Blank) / 100f:0.0#} m blank: a {Pressed.ClassWord(pc)} Press with a {Pressed.ClassWord(pc)} {ps.Die.Family} Die makes it");
             else if (!(BakeKits.Has(pd) && BakeKits.OffAssembler(pd)) && PressTable.Current.PresetKeyOf(pd) == null) // (WorkOrders.CatalogueMaker's rule: an oven's kit, a press's preset, else an Assembler's)
                 res.Warnings.Add($"the {pd.Name} is an Assembler's part: no press or oven at a works makes it, so bring it to the station by hand");
         }
