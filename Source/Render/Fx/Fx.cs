@@ -20,6 +20,7 @@ public enum FxKind : byte
     Steam,
     Drift, // snow blown along the ground (PartAmbience.cs): thin white streaks
     Chimney, // a stack's coal smoke (PartAmbience.cs): paler and fuller than a fire's, so it shows against a storm's dusk
+    Spray, // a river's white water (WaterSpray.cs): fine wet mist off falls and rapids, lit, drifting and thinning out
     Count,
 }
 

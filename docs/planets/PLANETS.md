@@ -143,6 +143,16 @@ and the water is a little deep, its waves are carried down the slope in two phas
 faster the steeper; rapids froth in streaks along the flow and falls are white water. `--check-planetoid ... --png OUT
 --zoom LAT,LON,KM` draws a place up close (600 x 600, north up) with the rivers, banks and white water.
 
+**Spray and sound.** `Planetoid.WhiteWater` (PlanetoidWhiteWater.cs) lists where the rivers run white: each run of falls
+segments (steeper than 0.35 m a m) as one spot at the foot of the last, with its top and its whole drop, and each rapids
+segment (over 0.04) at its middle. `WaterSpray` (Source/Render/WaterSpray.cs), once a frame on each PC: a fall's foot
+boils up spray (the `spray` particle kind) that drifts downstream, more and bigger the further it drops, with a veil of
+mist down its face; rapids throw small puffs off the water, within 320 m of the eye and thinning from half of it. Two
+looping sounds (Audio.Water.cs, made in SynthWater.cs) follow the camera: a fall's deep roar and the rapids' rush,
+each as loud as the white water within 700 m (falling off with the square of the distance past 12 m), set on the side
+it is on, on the mixer's Weather row. Nothing goes on the wire. `--check-planetoid` prints the spots and a view of the
+tallest fall to try with `--window-shot --at ... --look-at ...`.
+
 Tangle has a crater lake in the Crown's caldera and the crater at 15, 120, tarns on four peaks, pools at three gorges'
 low ends, five rivers traced from the lakes to the seas, and three along the gorges' level floors to their pools.
 

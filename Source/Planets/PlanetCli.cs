@@ -158,6 +158,21 @@ public static class PlanetCli
             Console.WriteLine($"seas: {string.Join("; ", p.SeaSummary())}; {water * 100.0 / all:0.0}% of the ground is water");
             foreach (var line in p.RiverSummary()) // (rivers: PlanetoidRivers.cs)
                 Console.WriteLine(line);
+            // White water (PlanetoidWhiteWater.cs: spray and sound): how many spots, and the tallest fall's foot in world
+            // coordinates for a window run (--at a few tens of metres off it, --look-at it).
+            var ww = p.WhiteWater;
+            if (ww.Length > 0)
+            {
+                var tall = 0;
+                for (var i = 1; i < ww.Length; i++)
+                    if (ww[i].Drop > ww[tall].Drop)
+                        tall = i;
+                var t = ww[tall];
+                var foot = p.Center + t.Rel;
+                var eye = foot + t.Flow * 160 + t.Up * 60;
+                Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"white water: {ww.Count(s => s.Falls)} falls and {ww.Count(s => !s.Falls)} rapids spots; tallest fall {t.Drop:0} m, foot at {foot.X:0.0},{foot.Y:0.0},{foot.Z:0.0}, a view from {eye.X:0.0},{eye.Y:0.0},{eye.Z:0.0}"));
+            }
         }
 
         // Ore: what the world's ground holds (WORLDS.md "Ore"), and how much of the sampled ground lies over a deposit.
