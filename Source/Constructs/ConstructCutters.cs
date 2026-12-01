@@ -16,10 +16,11 @@ public sealed class CutterDef
     public bool IsWheel; // a bucket wheel (or a Rim Arc of one): Root is its centre, Half its radius to the lips, Axis its axle; no Nose
     public Vector3 Axis = Vector3.UnitX; // a wheel's axle (part frame)
     public float Share = 1; // a wheel's share of the whole: a Rim Arc 0.25 (four make one wheel)
+    public Vector3 Mid = new(0, 0.70710677f, 0.70710677f); // a Rim Arc: the way from the centre to its middle (part frame); it covers Share x 360 degrees about it
     public float Rate; // a bucket digger's most (m3/s in dirt, harder ground slower): a wheel 0.000374 D^3 times its share, a ladder 0.105 b^2; 0: as the power cuts (a trencher)
 
     /// <summary>This chain stretched by <paramref name="s"/> per axis (a pressed one: its blank's size over its like's); a wheel's grown alike, so its radius by y.</summary>
-    public CutterDef Sized(Vector3 s) => new() { Root = Root * s, Nose = Nose * s, Half = Half * s.Y, Width = Width * s.X, Pitch = Pitch * s.Z, IsWheel = IsWheel, Axis = Axis, Share = Share, Rate = Rate };
+    public CutterDef Sized(Vector3 s) => new() { Root = Root * s, Nose = Nose * s, Half = Half * s.Y, Width = Width * s.X, Pitch = Pitch * s.Z, IsWheel = IsWheel, Axis = Axis, Share = Share, Mid = Share < 1 ? Vector3.Normalize(Mid * s) : Mid, Rate = Rate };
 
     /// <summary>A bucket wheel's output (m3/s) at diameter <paramref name="d"/> (m): 0.000374 D^3 (design page, "Bucket excavators": 0.08 at 6 m, 5.2 at 24 m).</summary>
     public static float WheelRate(float d) => 0.000374f * d * d * d;
@@ -65,6 +66,8 @@ public struct CCutter
     public float Owed; // ...that many units
     public bool Running; // powered, its sprocket on its body, its Run let it (the last look)
     public float Share; // a wheel: the share of a whole wheel its Rim Arcs on this centre make (a whole Bucket Wheel 1; ConstructCutters.MergeWheels)
+    public ushort Arcs; // a wheel of Rim Arcs short of a whole: which of the WheelSamples rim points an arc covers (0: all, a whole wheel)
+    public Vector3 ArcB1, ArcB2; // ...the body-frame ways (across its axle) its points' angles are read from
     public Vector3 Moved; // a wheel: how far its centre has gone in the ground since its last bench cut (the slice's way)
 }
 
@@ -120,7 +123,7 @@ public static class ConstructCutters
             return;
         if (b.ValueKind != JsonValueKind.Object || !b.TryGetProperty("kind", out var k) || k.ValueKind != JsonValueKind.String || Array.IndexOf(Kinds, k.GetString()) is var at && at < 0)
             throw new ConstructPartException($"{file}: \"trencher\" is {{\"kind\": one of {string.Join(", ", Kinds)}, ...}}");
-        ConstructParts.Known(b, ["kind", "root", "nose", "half", "width", "throw", "pitch", "axis", "share", "rate"], file + ": trencher");
+        ConstructParts.Known(b, ["kind", "root", "nose", "half", "width", "throw", "pitch", "axis", "share", "mid", "rate"], file + ": trencher");
         d.Trench = (TrenchPiece)(at + 1);
         if (d.Trench is not (TrenchPiece.Chain or TrenchPiece.Auger or TrenchPiece.Wheel or TrenchPiece.Chute))
             return;
@@ -138,6 +141,11 @@ public static class ConstructCutters
                 Width = ConstructParts.Num(ConstructParts.Need(b, "width", file + ": trencher"), file, "trencher.width"),
                 Share = ConstructParts.Opt(b, "share") is { } sh ? ConstructParts.Num(sh, file, "trencher.share") : 1f,
             };
+            if (ConstructParts.Opt(b, "mid") is { } mid)
+                wd.Mid = ConstructParts.Vec(mid, file, "trencher.mid");
+            if (wd.Share < 1 && (wd.Mid.LengthSquared() < 0.01f || MathF.Abs(Vector3.Dot(Vector3.Normalize(wd.Mid), wd.Axis)) > 0.05f))
+                throw new ConstructPartException($"{file}: a Rim Arc's mid is a way across its axle");
+            wd.Mid = Vector3.Normalize(wd.Mid);
             ConstructParts.Range(wd.Half, 0.25f, 40, file, "trencher.half");
             ConstructParts.Range(wd.Width, 0.1f, 2 * GroundShape.BenchMaxRadius, file, "trencher.width");
             ConstructParts.Range(wd.Share, 0.05f, 1, file, "trencher.share");
@@ -218,6 +226,48 @@ public static class ConstructCutters
                 break;
             }
         }
+        for (var k = 0; k < c.CutterCount; k++)
+            ArcMask(c, ref c.Cutters![k]);
+    }
+
+    /// <summary>Which rim points a wheel of Rim Arcs short of a whole covers (the empty part of its circle feels and cuts nothing).</summary>
+    private static void ArcMask(Construct c, ref CCutter s)
+    {
+        s.Arcs = 0;
+        ref var p = ref c.Parts[s.Part];
+        if (p.D.Cutter is not { IsWheel: true } w || w.Share >= 1 || s.Share >= 0.999f)
+            return;
+        var axis = Rot24.Apply(p.Rot, w.Axis);
+        s.ArcB1 = Rot24.Apply(p.Rot, w.Mid);
+        s.ArcB2 = Vector3.Cross(axis, s.ArcB1);
+        uint mask = 0;
+        foreach (var i in c.Specials)
+        {
+            ref var q = ref c.Parts[i];
+            if (q.D.Cutter is not { IsWheel: true } wq || wq.Share >= 1 || i != s.Part && !SameWheel(c, in p, w, in q, wq))
+                continue;
+            var m = Rot24.Apply(q.Rot, wq.Mid);
+            var th = MathF.Atan2(Vector3.Dot(m, s.ArcB2), Vector3.Dot(m, s.ArcB1));
+            var span = wq.Share * MathF.PI + 0.01f;
+            for (var j = 0; j < WheelSamples; j++)
+            {
+                var d = MathF.Abs(MathF.IEEERemainder(MathF.Tau * j / WheelSamples - th, MathF.Tau));
+                if (d <= span)
+                    mask |= 1u << j;
+            }
+        }
+        s.Arcs = mask == (1u << WheelSamples) - 1 ? (ushort)0 : (ushort)mask;
+    }
+
+    /// <summary>Does a rim point (world way <paramref name="dw"/> from the centre) lie on one of the wheel's arcs? (<paramref name="qi"/>: world to body.)</summary>
+    private static bool OnArc(in CCutter s, Quaternion qi, Vector3 dw)
+    {
+        if (s.Arcs == 0)
+            return true;
+        var d = Vector3.Transform(dw, qi);
+        var j = (int)MathF.Round(MathF.Atan2(Vector3.Dot(d, s.ArcB2), Vector3.Dot(d, s.ArcB1)) / (MathF.Tau / WheelSamples));
+        j = ((j % WheelSamples) + WheelSamples) % WheelSamples;
+        return (s.Arcs & (1 << j)) != 0;
     }
 
     /// <summary>Do two Rim Arcs make one wheel (one segment, one centre, one axle line, one radius)?</summary>
@@ -451,19 +501,28 @@ public static class ConstructCutters
         var u1 = Vector3.Normalize(down);
         var u2 = Vector3.Cross(axis, u1);
         var r = cd.Half;
+        var qi = Quaternion.Conjugate(q);
         float deepest = float.NegativeInfinity;
+        var low = centre - u1 * r; // (the rim point deepest in the ground: the hold's row)
         for (var i = 0; i < WheelSamples; i++)
         {
             var a = MathF.Tau * i / WheelSamples;
-            var pt = centre + r * (MathF.Cos(a) * u1 + MathF.Sin(a) * u2);
+            var dw = MathF.Cos(a) * u1 + MathF.Sin(a) * u2;
+            if (!OnArc(in s, qi, dw))
+                continue; // (a wheel of Rim Arcs short of a whole: no buckets there)
+            var pt = centre + r * dw;
             foreach (var e in (ReadOnlySpan<float>)[-WheelEdge * cd.Width, 0, WheelEdge * cd.Width])
-                deepest = MathF.Max(deepest, Depth(query, pt + axis * e)); // (the buckets' sides too: a slewed wheel's leading side is in the face as it is now)
+            {
+                var dep = Depth(query, pt + axis * e);
+                if (dep > deepest)
+                    (deepest, low) = (dep, pt);
+            } // (the buckets' sides too: a slewed wheel's leading side is in the face as it is now)
         }
         var bite = deepest; // (how deep its rim is in the ground as it is now: the slice it takes)
         if (deepest <= -0.05f)
         {
             if (s.Engaged && s.Swept > 0.05f && slow)
-                WheelBench(world, query, g, c, ref s, cd, st, centre, axis, u1, up, true);
+                WheelBench(world, query, g, c, ref s, cd, st, centre, axis, u1, up, qi, true);
             s.Engaged = false;
             s.Swept = s.Backlog = 0;
             s.Moved = Vector3.Zero;
@@ -497,11 +556,11 @@ public static class ConstructCutters
             if (moving)
                 s.Linger = BusyLinger;
             if (slow && (s.Swept >= face * BenchEvery || s.Swept > 0.02f && (!s.HasBench || Vector3.Dot(s.BenchA - (centre - u1 * r), up) >= PlungeEvery)))
-                WheelBench(world, query, g, c, ref s, cd, st, centre, axis, u1, up, false);
+                WheelBench(world, query, g, c, ref s, cd, st, centre, axis, u1, up, qi, false);
         }
         else
             hold = table.ScoopFullForce; // (a still wheel is a solid in the face)
-        s.Row = centre - u1 * r;
+        s.Row = low;
         s.Up = moving ? -way : up;
         s.Drag = force * LightHold;
         s.Cap = force * hold;
@@ -512,7 +571,7 @@ public static class ConstructCutters
     /// along the way its centre went since the last cut (or along its axle: a slew) and back to the last bench, its floor at the rim's lowest.
     /// Wider than a bench can take (half <see cref="GroundShape.BenchMaxRadius"/>), it keeps the middle.
     /// </summary>
-    private static void WheelBench(ConstructWorld world, IWorldQuery query, IScoopGround g, Construct c, ref CCutter s, CutterDef cd, CStore st, Vector3 centre, Vector3 axis, Vector3 u1, Vector3 up, bool last)
+    private static void WheelBench(ConstructWorld world, IWorldQuery query, IScoopGround g, Construct c, ref CCutter s, CutterDef cd, CStore st, Vector3 centre, Vector3 axis, Vector3 u1, Vector3 up, Quaternion qi, bool last)
     {
         var table = DiggingTable.Current;
         if (!g.LogRoom)
@@ -536,7 +595,10 @@ public static class ConstructCutters
         for (var i = 0; i < WheelSamples; i++)
         {
             var a = MathF.Tau * i / WheelSamples;
-            var pt0 = centre + r * (MathF.Cos(a) * u1 + MathF.Sin(a) * u2);
+            var dw = MathF.Cos(a) * u1 + MathF.Sin(a) * u2;
+            if (!OnArc(in s, qi, dw))
+                continue;
+            var pt0 = centre + r * dw;
             foreach (var e in (ReadOnlySpan<float>)[-WheelEdge * cd.Width, 0, WheelEdge * cd.Width])
             {
                 var pt = pt0 + axis * e;

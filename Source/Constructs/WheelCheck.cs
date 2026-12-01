@@ -23,6 +23,7 @@ public static class WheelCheck
         var mapName = Flag("--map") ?? "Proving Ground";
         var ladder = rig == "ladder";
         var arcs = rig == "arcs";
+        var arcCount = Math.Clamp((int)Num("--arcs", 4), 1, 4); // (arcs: how many of the four go on)
         var size = (int)Num("--size", ladder ? 100 : 600);
         var speed = Num("--speed", ladder ? 0.1f : 0.08f);
         var seconds = Num("--seconds", 30);
@@ -120,8 +121,9 @@ public static class WheelCheck
             if (arcs)
             {
                 cutter = -1;
-                for (var k = 0; k < 4; k++)
+                for (var n = 0; n < arcCount; n++)
                 {
+                    var k = (n + 2) % 4; // (the lower quarters first: a short set still meets the ground)
                     var r = Rot24.Nearest(Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2 * k), out _);
                     var at = w.AddPart(c, cutDef, Vector3.Zero, r);
                     cutter = cutter < 0 ? at : cutter;
@@ -134,13 +136,13 @@ public static class WheelCheck
             depth = Num("--bite", cd.Half / 3);
             travel = Vector3.UnitX;
             var dia = 2 * cd.Half;
-            Console.WriteLine($"  rig: {(arcs ? "4 x " : "")}{cutDef.Name}, {dia:0.0} m wheel, {cd.Width:0.00} m wide, {cutDef.PowerDraw / 1000f * (arcs ? 4 : 1):0.#} kW, {cd.Rate / cd.Share:0.###} m3/s in dirt, {CutterDef.WheelBuckets(dia)} buckets; bite {depth:0.0} m");
+            Console.WriteLine($"  rig: {(arcs ? $"{arcCount} x " : "")}{cutDef.Name}, {dia:0.0} m wheel, {cd.Width:0.00} m wide, {cutDef.PowerDraw / 1000f * (arcs ? arcCount : 1):0.#} kW, {cd.Rate / cd.Share:0.###} m3/s in dirt, {CutterDef.WheelBuckets(dia)} buckets; bite {depth:0.0} m");
         }
         c.Anchored = c.Pinned = true;
         c.Rebuild();
         Say(c.CutterCount == 1, $"the body found one cutter ({c.CutterCount}{(arcs ? ", the four arcs merged" : "")})");
         if (arcs)
-            Say(c.CutterCount == 1 && MathF.Abs(c.Cutters![0].Share - 1) < 0.01f, $"the arcs make a whole wheel (share {(c.CutterCount > 0 ? c.Cutters![0].Share : 0):0.##})");
+            Say(c.CutterCount == 1 && MathF.Abs(c.Cutters![0].Share - arcCount / 4f) < 0.01f, $"the arcs make {arcCount} of 4 of a wheel (share {(c.CutterCount > 0 ? c.Cutters![0].Share : 0):0.##}, rim points {(c.CutterCount > 0 && c.Cutters![0].Arcs != 0 ? System.Numerics.BitOperations.PopCount(c.Cutters![0].Arcs) : 16)} of 16)");
         Say(cutDef.DataIn.Length == 1, "the cutter has a Run input");
         var tbl = RecyclingTable.Current;
         string Held(int part) => w.StoreOf(c, part) is { Amount: > 0 } st ? $"{st.Amount} {tbl.NameOf(st.Material)}" : "empty";

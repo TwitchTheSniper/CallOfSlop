@@ -193,7 +193,7 @@ public sealed class BucketWheelParts : IPartGenerator
             ("ports", Py.L(Port("Out", "out", [0, (ArcRim + ArcRimIn) / 2 * Math.Cos(Math.PI / 18) + 0.5, (ArcRim + ArcRimIn) / 2 * Math.Sin(Math.PI / 18)], "+y"))), // (on the top of its first rim block)
             ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 400), ("chuteLoad", 200),
                 ("min", Vec(-0.3, 0.1, 0.1)), ("max", Vec(0.3, 0.5, 0.5)))))),
-            ("trencher", Kind("wheel", ("root", Vec(0, 0, 0)), ("axis", Vec(1, 0, 0)), ("half", R(ArcR)), ("width", R(2 * ArcHalfW)), ("share", 0.25), ("throw", Vec(0, 1.0, 1.0)))),
+            ("trencher", Kind("wheel", ("root", Vec(0, 0, 0)), ("axis", Vec(1, 0, 0)), ("half", R(ArcR)), ("width", R(2 * ArcHalfW)), ("share", 0.25), ("mid", Vec(0, 0.7071, 0.7071)), ("throw", Vec(0, 1.0, 1.0)))),
             ("collider", "boxes"));
         return p;
     }

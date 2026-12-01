@@ -109,10 +109,8 @@ public sealed partial class Construct
                 Augers ??= new CAuger[MaxScoops];
                 Augers[AugerCount++] = new CAuger { Part = (ushort)i };
             }
-        if (CutterCount > 1)
-            ConstructCutters.MergeWheels(this); // (Rim Arcs round one hub cut as one wheel)
-        else if (CutterCount == 1)
-            Cutters![0].Share = 1;
+        if (CutterCount > 0)
+            ConstructCutters.MergeWheels(this); // (Rim Arcs round one hub cut as one wheel; a lone arc cuts as its share, over its own quarter)
     }
 
     /// <summary>Is this part a scoop with its edge in the ground (the ground's contacts leave it alone)?</summary>
