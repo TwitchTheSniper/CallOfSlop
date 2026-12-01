@@ -94,7 +94,7 @@ public static partial class SelfTest
         var table = ResourceTable.Current;
         foreach (var (kind, min) in ((string, int)[])[("forest", 1), ("iron vein", 1), ("stone seam", 1), ("sand bed", 1), ("copper vein", 2), ("gold vein", 3)])
             want(table.IndexOf(kind) >= 0 && table.Kinds[table.IndexOf(kind)].MinTier == min, $"{kind}'s minTier isn't {min}");
-        var head = "{\"format\":\"" + ResourceTable.Format + "\",\"kinds\":[{\"name\":\"x\",\"material\":\"gold ore\",\"layer\":\"underground\",\"cell\":99,\"chance\":1,\"radius\":[8,9],\"aspect\":[1,1],\"units\":5";
+        var head = "{\"format\":\"" + ResourceTable.Format + "\",\"kinds\":[{\"name\":\"x\",\"material\":\"gold ore\",\"layer\":\"underground\",\"cell\":99,\"chance\":1,\"radius\":[8,9],\"aspect\":[1,1],\"body\":{\"family\":\"veins\",\"dip\":[70,80],\"thickness\":[1,2],\"cover\":[0,4],\"grade\":[0.2,0.3],\"depth\":[40,60]}";
         want(ResourceTable.Parse(head + ",\"minTier\":4}]}") is { Problem.Length: 0 } good && good.Kinds[0].MinTier == 4, "a good minTier wasn't read");
         want(ResourceTable.Parse(head + ",\"minTier\":6}]}").Problem.Contains("minTier"), "a minTier of 6 wasn't refused");
         var recipe = "{\"format\": \"call-of-slop-refining/1\", \"recipes\": [{\"machine\": \"smelter\", \"input\": \"sand\", \"unitsIn\": 2, \"output\": \"glass\", \"unitsOut\": 1, \"seconds\": 1";

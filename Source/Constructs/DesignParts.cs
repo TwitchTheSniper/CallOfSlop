@@ -333,6 +333,7 @@ public static partial class DesignParts
             RegisterStorage(k);
             RegisterPower(k);
             RegisterCabinets(k); // DesignParts.Cabinets.cs
+            RegisterCatalogue(k); // DesignParts.Catalogue.cs
             return k;
         }
     }
@@ -971,9 +972,11 @@ public static partial class DesignParts
         for (var k = 0; k < made.Elements.Count; k++)
         {
             var e = made.Elements[k];
-            if (Parse(KeyOf(hash, e.Id)) is not { } def)
+            // (a catalogue part piece is the game's own part, at its own origin: DesignParts.Catalogue.cs)
+            var real = e.Real.Length > 0;
+            if ((real ? ConstructParts.Find(e.Real) : Parse(KeyOf(hash, e.Id))) is not { } def)
             {
-                run.Why = $"its {e.Name} couldn't be made ({LastRefusal})";
+                run.Why = real ? $"its {e.Name}'s part \"{e.Real}\" isn't loaded" : $"its {e.Name} couldn't be made ({LastRefusal})";
                 yield break;
             }
             if (e.Seg > joints)
@@ -981,12 +984,14 @@ public static partial class DesignParts
                 run.Why = $"its {e.Name} rides on joint {e.Seg}, which isn't made before it";
                 yield break;
             }
-            partOf[k] = world.AddPart(c, def, e.Origin, e.Rot, e.Seg);
+            partOf[k] = world.AddPart(c, def, real ? e.Origin + Vector3.Transform(e.StoreAt, Rot24.Quat(e.Rot)) : e.Origin, e.Rot, e.Seg);
             if (partOf[k] < 0)
             {
                 run.Why = "the world is full";
                 yield break;
             }
+            if (real)
+                Console.WriteLine($"[design] \"{made.E.Name}\": the catalogue part {e.Id} is the game's \"{def.Name}\", at ({c.Parts[partOf[k]].Pos.X:0.00} {c.Parts[partOf[k]].Pos.Y:0.00} {c.Parts[partOf[k]].Pos.Z:0.00}) turn {e.Rot}");
             if (def.Air != AirPart.None)
                 c.Parts[partOf[k]].Rounds = def.AirHolds; // (a design comes with its air, as a spawned blueprint does: ShipAir.cs)
             if (e.Joint != null)
@@ -1004,7 +1009,7 @@ public static partial class DesignParts
         yield return made.Elements.Count; // (the welds and the body's rebuild a step of their own)
         for (var k = 0; k < made.Elements.Count; k++)
             foreach (var n in made.Elements[k].Links)
-                if (n > k && !world.AddLink(c, partOf[k], 0, partOf[n], 0))
+                if (n > k && !world.AddLink(c, partOf[k], made.Elements[k].Real.Length > 0 ? made.Elements[k].RealSocket : 0, partOf[n], made.Elements[n].Real.Length > 0 ? made.Elements[n].RealSocket : 0))
                 {
                     run.Why = "too many welds";
                     yield break;

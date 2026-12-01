@@ -1028,10 +1028,10 @@ public sealed partial class Ui
     }
 
     /// <summary>A text box that applies when it is left.</summary>
-    private void TextBox(string id, string value, Action<string> set, string hint = "", float width = -1)
+    private void TextBox(string id, string value, Action<string> set, string hint = "", float width = -1, int max = 64)
     {
         if (!_sdTexts.TryGetValue(id, out var t))
-            _sdTexts[id] = t = new ImInputString(65);
+            _sdTexts[id] = t = new ImInputString(max + 1);
         if (_sdTextEditing != id)
             ImGuiSafe.SetInput(t, value);
         ImGui.SetNextItemWidth(width);

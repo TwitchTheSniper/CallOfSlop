@@ -166,6 +166,8 @@ public static class PieceKinds
         ..DesignFurnishings.Kinds,
         // Windows (Karl, 2026-11-29): one on the hull, one between two rooms, placed in the Hull and Plan views: DesignWindowPieces.
         .. DesignWindowPieces.Kinds,
+        // Any construct part from the game, built as that part (Sean, 2026-12-01): DesignCatalogue.
+        .. DesignCatalogue.Kinds,
     ];
 
     /// <summary>The boarding ramp's frame on the skin and its well in to the room's floor (depth metres).</summary>

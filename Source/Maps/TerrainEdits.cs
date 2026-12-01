@@ -5,8 +5,10 @@ namespace CallOfSlop;
 /// <summary>One change to the ground: what it was and where (the server's log, sent to every client and to joiners).
 /// <para><paramref name="Slice"/> of <paramref name="Slices"/> (protocol 195): a big crater is dug a band of its footprint's rows at a time over several
 /// ticks (Game.MegaDigTick), each band an op of its own in the log, so no tick and no peer digs a whole one at once (docs/sandbox/TERRAIN-DIGGING.md,
-/// "Big craters"). Slices 0 or 1: the whole op.</para></summary>
-public readonly record struct DigOp(DigKind Kind, Vector3 At, float Radius, byte Slice = 0, byte Slices = 0, Vector3 To = default)
+/// "Big craters"). Slices 0 or 1: the whole op.</para>
+/// <para>A <see cref="DigKind.PitBlock"/> (protocol 538) carries no place: <paramref name="Key"/> names its drawing block and <paramref name="Blob"/>
+/// holds the block's columns as they were when it was folded (<see cref="PitBlocks"/>).</para></summary>
+public readonly record struct DigOp(DigKind Kind, Vector3 At, float Radius, byte Slice = 0, byte Slices = 0, Vector3 To = default, int Key = 0, byte[]? Blob = null)
 {
     /// <summary>The extra bytes of a grade (<see cref="DigKind.GradeDirt"/>..: its far end, <see cref="To"/>), on the wire and in a save.</summary>
     public const int ToBytes = 12;
@@ -84,6 +86,20 @@ public enum DigKind : byte
 
     /// <summary>The same, with sand.</summary>
     SmoothSand,
+
+    /// <summary>
+    /// A bench cut (protocol 538; <see cref="GroundShape"/>, docs/sandbox/TERRAIN-DIGGING.md "Bench cuts"): a box in the ground's own frame, from
+    /// <see cref="DigOp.At"/> to <see cref="DigOp.To"/> across the ground and twice the radius wide, is cut out from a level floor at
+    /// <see cref="DigOp.At"/>'s height (a planetoid: its altitude) up to <see cref="DigOp.To"/>'s, and a roof thinner than
+    /// <see cref="TerrainEdits.MinRoof"/> over it falls in. Cuts only. Carries <see cref="DigOp.ToBytes"/> more, as a grade does.
+    /// </summary>
+    BenchCut,
+
+    /// <summary>
+    /// A folded pit block (protocol 538; <see cref="PitBlocks"/>): one drawing block's columns as they stood, put in the log in place of the
+    /// ops that made them. Never asked for: the ground makes it itself when ops inside a block pass <see cref="PitBlocks.FoldAt"/>.
+    /// </summary>
+    PitBlock,
 }
 
 /// <summary>What ground is made of, as digging sees it (<see cref="DigKind.FillDirt"/> + this is the fill of it).</summary>
@@ -438,10 +454,14 @@ public sealed partial class TerrainEdits : IDigGround
     /// </summary>
     public int Apply(DigOp op)
     {
-        if (Log.Count >= MaxOps || !(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
+        if (op.Kind == DigKind.PitBlock)
+            return ApplyPitBlock(in op);
+        if (Log.Count >= PitBlocks.HardCap || !(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
             return 0;
+        if (op.Kind == DigKind.BenchCut)
+            return Logged(ApplyBench(in op), in op);
         if (GroundShape.IsShape(op.Kind))
-            return ApplyShape(in op);
+            return Logged(ApplyShape(in op), in op);
         var r = op.Radius;
         var vs = op.Kind == DigKind.Crater ? CraterDepth : 1f;
         var r2 = r * r;
@@ -493,10 +513,8 @@ public sealed partial class TerrainEdits : IDigGround
             }
         }
         if (changed > 0)
-            Log.Add(op); // (only ops that changed something: what clients and joiners replay)
-        if (changed > 0)
             Bump(ci0 / Sub - 1, cj0 / Sub - 1, ci1 / Sub + 1, cj1 / Sub + 1);
-        return changed;
+        return Logged(changed, in op); // (only ops that changed something: what clients and joiners replay)
     }
 
     /// <summary>The columns a ball of radius <paramref name="r"/> at <paramref name="c"/> can reach (clamped to the terrain).</summary>
@@ -577,7 +595,9 @@ public sealed partial class TerrainEdits : IDigGround
         byKind.Clear();
         if (!(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
             return 0;
-        if (GroundShape.IsShape(op.Kind))
+        if (op.Kind == DigKind.PitBlock)
+            return 0;
+        if (GroundShape.IsShape(op.Kind) || op.Kind == DigKind.BenchCut)
             return MeasureShape(in op, surfaceGives, stoneDepth, byKind, out _);
         var vs = op.Kind == DigKind.Crater ? CraterDepth : 1f;
         var r2 = op.Radius * op.Radius;
@@ -668,6 +688,8 @@ public sealed partial class TerrainEdits : IDigGround
     /// </summary>
     public bool FillTouches(in DigOp op, Vector3 min, Vector3 max)
     {
+        if (!GroundShape.Adds(op.Kind))
+            return false; // (a bench cut or a folded block puts nothing in)
         if (GroundShape.IsShape(op.Kind))
             return ShapeFillTouches(in op, min, max);
         ColumnOf(min.X, min.Z, out var bi0, out var bj0);
@@ -711,6 +733,7 @@ public sealed partial class TerrainEdits : IDigGround
         _cols = 0;
         _reserved = 0; // (the span lists made stay: Reserve walks past them)
         Log.Clear();
+        Pits.Clear();
         ForgetTops();
         Highest = _t.MaxHeight;
         Version++;
@@ -1054,7 +1077,7 @@ public sealed partial class TerrainEdits : IDigGround
                 }
                 if (k > 0)
                 {
-                    var (bc, br) = Shade(c, lo, !island); // (an island's underside sees the sky below: not darkened as cover)
+                    var (bc, br) = Shade(c, lo, !island, x0 + Size * 0.5f, z0 + Size * 0.5f); // (an island's underside sees the sky below: not darkened as cover)
                     Emit(ref sink, new(x0, lo, z0), new(x1, lo, z0), new(x1, lo, z1), new(x0, lo, z1), -Vector3.UnitY, bc * 0.85f, br);
                 }
             }
@@ -1292,7 +1315,7 @@ public sealed partial class TerrainEdits : IDigGround
     private void Wall<T>(ref T sink, Vector2 p, Vector2 q, float loP, float loQ, float hiP, float hiQ, Vector3 n, int c, bool covered)
         where T : struct, IDigFaceSink
     {
-        var (col, rock) = Shade(c, (MathF.Min(loP, loQ) + MathF.Max(hiP, hiQ)) * 0.5f, covered);
+        var (col, rock) = Shade(c, (MathF.Min(loP, loQ) + MathF.Max(hiP, hiQ)) * 0.5f, covered, (p.X + q.X) * 0.5f, (p.Y + q.Y) * 0.5f);
         Emit(ref sink, new(p.X, loP, p.Y), new(q.X, loQ, q.Y), new(q.X, hiQ, q.Y), new(p.X, hiP, p.Y), n, col * 0.92f, rock);
     }
 
@@ -1308,6 +1331,18 @@ public sealed partial class TerrainEdits : IDigGround
     /// How column <paramref name="c"/> looks at height <paramref name="y"/> on a dug face: what a fill laid there is made of
     /// (the map's own dirt, rock or sand colour), else freshly dug ground by its depth, in the world's own colours (<see cref="DugShade"/>).
     /// </summary>
+    private (Vector3 Color, float Rock) Shade(int c, float y, bool covered, float x, float z)
+    {
+        var (col, rock) = Shade(c, y, covered);
+        if (_t.OreShade is not { } ore || _fillKind[c] != 0 && y >= _fillLo[c] - 0.01f)
+            return (col, rock);
+        var depth = _orig[c] - y;
+        return depth > OreShadeFrom && ore.OreTint(new Vector3(x, y, z), depth, out var tint) ? (Vector3.Lerp(col, tint * (covered ? 0.6f : 1f), OreShadeShare), rock) : (col, rock);
+    }
+
+    /// <summary>A dug face through an ore body takes this much of its kind's outcrop colour (ResourceField.OreTint), deeper than <see cref="OreShadeFrom"/> m.</summary>
+    public const float OreShadeShare = 0.8f, OreShadeFrom = 0.05f;
+
     private (Vector3 Color, float Rock) Shade(int c, float y, bool covered)
     {
         var sf = _t.Surface;
@@ -1329,12 +1364,13 @@ public sealed partial class TerrainEdits : IDigGround
     private (Vector3 Color, float Rock) TopShade(int c, int ci, int cj, float y, bool covered)
     {
         var depth = _orig[c] - y;
+        float x = _t.OriginX + (ci + 0.5f) * Size, z = _t.OriginZ + (cj + 0.5f) * Size;
         if (covered || _fillKind[c] != 0 || depth >= ShadeFade || depth <= -0.01f)
-            return Shade(c, y, covered);
+            return Shade(c, y, covered, x, z);
         var own = SurfaceColour(ci, cj, IslandColumn(c, ci, cj) ? _orig[c] : float.NaN);
         if (depth < 0.01f)
             return own;
-        var (col, rock) = Shade(c, y, false);
+        var (col, rock) = Shade(c, y, false, x, z);
         var f = depth / ShadeFade;
         return (Vector3.Lerp(own.Item1, col, f), own.Item2 + (rock - own.Item2) * f);
     }

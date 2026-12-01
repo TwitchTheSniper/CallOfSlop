@@ -57,8 +57,8 @@ public sealed partial class Game
     /// <summary>Server: applies one op, tells everyone and wakes what rests nearby. Returns the columns it changed.</summary>
     internal int Dig(DigOp op)
     {
-        if (!IsServer || DigGround is not { } g)
-            return 0;
+        if (!IsServer || DigGround is not { } g || g.Ops.Count >= TerrainEdits.MaxOps || op.Kind == DigKind.PitBlock)
+            return 0; // (the server's log stops here; peers apply what they are sent: PitBlocks.HardCap)
         op = op.Quantised;
         var changed = g.Apply(op);
         if (changed == 0)
@@ -85,24 +85,43 @@ public sealed partial class Game
 
     public static void WriteDigOp(PacketWriter w, in DigOp op)
     {
+        if (op.Kind == DigKind.PitBlock)
+        {
+            w.U8((byte)op.Kind).U32((uint)op.Key).U32((uint)(op.Blob?.Length ?? 0)); // (protocol 538: a folded pit block, its key and blob)
+            w.Bytes(op.Blob);
+            return;
+        }
         w.U8((byte)((byte)op.Kind | (op.Sliced ? DigOp.SlicedMark : 0))).Vec(op.At).U16((ushort)MathF.Round(op.Radius * 100f));
         if (op.Sliced)
             w.U8(op.Slice).U8(op.Slices); // (protocol 195: a band of a big crater)
-        if (GroundShape.IsGrade(op.Kind))
-            w.Vec(op.To); // (protocol 215: a grade's far end)
+        if (GroundShape.HasTo(op.Kind))
+            w.Vec(op.To); // (protocol 215: a grade's far end; 538: a bench cut's)
     }
 
     public static bool ReadDigOp(ref PacketReader r, out DigOp op)
     {
         op = default;
-        if (!r.Has(DigOp.WireBytes))
+        if (!r.Has(1))
             return false;
         var b = r.U8();
+        if (b == (byte)DigKind.PitBlock)
+        {
+            if (!r.Has(8))
+                return false;
+            var key = (int)r.U32();
+            var len = r.U32();
+            if (len > PitBlockMaxBytes || !r.Has((int)len))
+                return false;
+            op = new DigOp(DigKind.PitBlock, default, 1, Key: key, Blob: r.Take((int)len).ToArray());
+            return true;
+        }
+        if (!r.Has(DigOp.WireBytes - 1))
+            return false;
         var kind = (DigKind)(b & ~DigOp.SlicedMark);
         var at = r.Vec();
         var radius = r.U16() / 100f;
-        if (kind > GroundShape.LastKind)
-            return false;
+        if (kind >= DigKind.PitBlock)
+            return false; // (a pit block is only ever its own form, above)
         byte slice = 0, slices = 0;
         if ((b & DigOp.SlicedMark) != 0)
         {
@@ -111,7 +130,7 @@ public sealed partial class Game
             (slice, slices) = (r.U8(), r.U8());
         }
         var to = default(Vector3);
-        if (GroundShape.IsGrade(kind))
+        if (GroundShape.HasTo(kind))
         {
             if (!r.Has(DigOp.ToBytes))
                 return false;
@@ -120,6 +139,9 @@ public sealed partial class Game
         op = new DigOp(kind, at, radius, slice, slices, to);
         return true;
     }
+
+    /// <summary>The biggest pit block blob a peer takes (a block's columns, deflated, are a few tens of KB).</summary>
+    public const int PitBlockMaxBytes = 4 << 20;
 
     /// <summary>Server: sends a joining player every op of this match, in order.</summary>
     private void SendTerrainDigState(RakNetGUID to)
@@ -133,14 +155,23 @@ public sealed partial class Game
     {
         var packets = 0;
         var log = e.Ops;
-        for (var at = 0; at < log.Count; at += DigOpsPerPacket)
+        for (var at = 0; at < log.Count;)
         {
-            var n = Math.Min(DigOpsPerPacket, log.Count - at);
+            // Ops go DigOpsPerPacket to a packet; a pit block goes in a packet of its own (its blob is many ops' worth).
+            var n = 0;
+            if (log[at].Kind == DigKind.PitBlock)
+                n = 1;
+            else
+                while (n < DigOpsPerPacket && at + n < log.Count && log[at + n].Kind != DigKind.PitBlock)
+                    n++;
             w.Begin(Msg.TerrainDig).U16((ushort)n);
+            if (n == 1 && log[at].Blob is { } blob)
+                w.Reserve(blob.Length + 16);
             for (var k = 0; k < n; k++)
                 WriteDigOp(w, log[at + k]);
             send(w);
             packets++;
+            at += n;
         }
         return packets;
     }

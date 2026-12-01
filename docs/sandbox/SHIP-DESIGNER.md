@@ -218,6 +218,29 @@ and the Checks' own Fix commands for that thing (Fix all on empty space, which a
 An entry is an editor command (`op`, one undo step, with `after`/`select` for what is picked next) or an editor-side `act` (the
 clipboard, undo, Solo, picking a room, placing a door or a riser), which each editor drops when it can't do it now.
 
+## Catalogue parts: any game part on a design (Sean, 2026-12-01)
+
+One piece kind, **Catalogue part** (palette group Parts; `Source/ShipDesigner/DesignCatalogue.cs`), stands for any part the game knows
+by its key (`Piece.Part`, saved as `"part"` only when set): a part file's name, a pressed part's sized key (`Pressed Part (DIE.PATTERN
+BLANK)`), an extrusion's key. It is the shared hook for parts made outside the designer (the ore extraction kit's buckets, belts, drills
+and so on): a part that works loose works on a design with nothing more.
+
+- **Picking.** The piece's panel (`UI/UiShipDesignerCatalogue.cs`) lists the Tab inventory's parts by category with a search, makes a
+  pressed part at a size (die, pattern, the blank's sides in 5 cm steps and its material, refused sizes say why: `Pressed.Refusal`), and
+  takes any key typed in. `setPiece` refuses a key the game doesn't know.
+- **Drawing.** The library has no part table: the game hands it each part's visible boxes, colours, bounds and mass through
+  `DesignCatalogue.Shapes` (`DesignParts.InstallCatalogue`, once at start-up, kept by key up to 512). The web page has none, so it draws
+  a marked crate and can't pick a part. The part stands on the skin with its footprint's middle at the piece's point and its lowest face
+  on the skin, turned to the nearest of the 24 square turns (`DesignCatalogue.Axes`); Turn and Recess move it, Size doesn't.
+- **Building.** Its element is not a design part: `DesignParts.Catalogue.cs` gives it `Element.Real` (the key), the same turn and foot,
+  and the socket facing into the skin; `BuildSteps` adds the real part there and welds it to the band it stands on by that socket. It
+  saves, recycles and goes over the wire as the loose part does. A part the game doesn't know, a design's own or one with no socket is
+  left out with a `[design] REFUSED` line, and the checks warn about a piece with no part or an unknown one.
+- **Not yet.** Mirrored or paired copies draw their boxes mirrored while the game turns the copy's part (a part not symmetric across its
+  own x comes out turned, not mirrored). Pieces go on the skin only (no room-floor placement). The slicer and the works don't make or fit
+  catalogue parts: a ship spawned from a design carries them in Creative and Survival alike. There is no vehicle designer in the repo;
+  when one comes it can take the same key and `Element.Real` path.
+
 ## The Ship Designer Console (Sean, 2026-11-28)
 
 A placeable desk (Launch and landing, `Constructs/Parts/ShipDock/ShipDesignerConsole.json`, made by `ShipDockParts.cs`, `"shipDesigner": true`).
