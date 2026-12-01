@@ -727,6 +727,29 @@ public static partial class ConstructPress
     }
 
     /// <summary>
+    /// Does rack <paramref name="rack"/>'s run end on a station's pick pad whose open orders still wait for at least <paramref name="held"/>
+    /// of kind <paramref name="kind"/>? Those are the station's, riding on: a press's kit chute leaves them. Works II's east Servo press took
+    /// the east kit station's last two Copper Coils from the Board press's rack, and the Reactor kit waited for them for good (2026-12-01).
+    /// </summary>
+    private static bool RunOwes(Construct c, int rack, ushort kind, int held)
+    {
+        if (ConstructConveyor.Out(c, rack) is not (>= 0 and var ro) || c.Routes[ro].To >= c.PartCount || !c.DefOf(ConstructPads.Owner(c, c.Routes[ro].To)).IsLayDownPad)
+            return false;
+        var pad = c.Routes[ro].To;
+        for (var t = 0; t < c.PartCount; t++)
+        {
+            if (!c.DefOf(t).IsBuildStation || c.Parts[t].Craft is not { Count: > 0 } q || !ConstructStation.IsOwnPad(c, t, pad))
+                continue;
+            var owed = 0;
+            for (var k = 0; k < q.Count; k++)
+                if (!q.Items[k].Done && q.Items[k].What.Part == kind && !q.Items[k].What.IsPiece)
+                    owed += q.Items[k].Asked;
+            return owed >= held;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Does this press use piece or part <paramref name="pd"/>: a blank or the kit of an order queued at it (any, not only its head: a die
     /// swap may come first), or with no queue a blank its die takes now? A piece rolling across its low bed that it doesn't goes on to the
     /// bed's out run (ConstructConveyor.Deliver, Zero Day Works II's press lines, 2026-11-26); one it does waits for its bay. Allocates nothing.
@@ -1108,7 +1131,7 @@ public static partial class ConstructPress
                     return world.TakeOut(cf, from, s) is { } moved && FeedKitPart(world, ct, to, moved);
             if (!fd.IsAssembler && !fd.IsPress)
                 for (var k = src.KindN - 1; k >= 0; k--)
-                    if (WantsKitPart(world, ct, to, src.KindDef![k]))
+                    if (WantsKitPart(world, ct, to, src.KindDef![k]) && !(fd.IsPieceRack && RunOwes(cf, from, src.KindDef[k], src.KindCount![k])))
                         return world.TakePart(cf, from, src.KindDef[k]) is { } moved && FeedKitPart(world, ct, to, moved);
             if (fd.IsPieceRack && !ct.Parts[to].Broken)
                 for (var k = src.KindN - 1; k >= 0; k--)
