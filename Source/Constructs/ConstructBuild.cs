@@ -1449,7 +1449,7 @@ public static class ConstructBuild
         // A ship the game spawns in survival comes with its magazines full (Karl, 2026-11-17): a store the blueprint fills with ammo is
         // filled in any world but by a player's build (a Building Station's fit: PlayerBuild), which comes empty and is filled by hand.
         var magazine = !world.Creative && !world.PlayerBuild && def.IsVolumeStore && FillsAmmo(def, values);
-        var stock = magazine || (world.StockAll && ConstructStoreVolume.HasContents(def));
+        var stock = magazine || (world.StockAll && (ConstructStoreVolume.HasContents(def) || def.Role == PartRole.FluidTank)); // (a site start's fuel bunkers too: Works II's Works Generator ran dry in survival with its Fluid Bunkers' fill left out, 2026-12-01)
         foreach (var (slot, v) in values)
             if (world.Creative || stock || !def.Config[slot].CreativeOnly) // (a survival world builds it as it comes: an empty tank, whatever the blueprint says)
                 ConstructConfig.Set(ref c.Parts[part], def, slot, v);
@@ -1649,7 +1649,7 @@ public static class ConstructBuild
             World = world;
             Bp = bp;
             _tow = tow ?? (bp.Tow.Length > 0 ? FindBlueprint(bp.Tow) : null);
-            _scratch = new ConstructWorld { CreativeRecycling = world.CreativeRecycling }; // (creative-only settings keep or go as the real world's would)
+            _scratch = new ConstructWorld { CreativeRecycling = world.CreativeRecycling, StockAll = world.StockAll }; // (creative-only settings keep or go as the real world's would; a stocked site comes full as it would)
         }
 
         /// <summary>Its steps, and its tow's, for about <paramref name="budgetMs"/> (at least one step). True once they are done (or refused: <see cref="Why"/>).</summary>

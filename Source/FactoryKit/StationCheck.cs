@@ -163,7 +163,7 @@ public static class StationCheck
         }
         var place = VehicleDriveCheck.Place(1);
         BakeKits.Warm(); // (as a match's start does: every kit made here, not in the first ticks; the log says its cost)
-        var w = new ConstructWorld { CreativeRecycling = !args.Contains("--survival"), PowerRequired = args.Contains("--power") }; // (--survival: a survival world, whose machines work only on what they are given; --power: machines need power, as a survival map's do, and every minute says what the plants give)
+        var w = new ConstructWorld { CreativeRecycling = !args.Contains("--survival"), PowerRequired = args.Contains("--power"), StockAll = args.Contains("--stocked") }; // (--survival: a survival world, whose machines work only on what they are given; --power: machines need power, as a survival map's do, and every minute says what the plants give)
         var q = new SelfTest.DriveWorld();
         var job = new ConstructBuild.GroundJob(w, bp, null);
         while (!job.Step(2))
