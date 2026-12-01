@@ -172,16 +172,40 @@ public static partial class ConstructPress
         {
             var bk = blank.ExKey with { Growing = false };
             if (Adopt(world, c, part, q, st, bk))
+            {
+                st.WrongAt = 0;
                 return true; // (no order here takes it: one of another press's comes here)
+            }
             spare = !AnyOrderTakes(c, bk);
+            if (spare || q.Count == 0 || HeadReady(c, part, q))
+                return false; // (a spare is set down off the run at once; a press with nothing queued, or its head's blank in a bay or at another door, isn't held by it)
+            if (!Waited(st))
+                return false;
+            if (ClearBlank(world, c, part, q, st, bk, "at its door"))
+                return true;
+            spare = true; // (nothing here can press it: it is set down off the run, so the blanks behind it go in)
             return false;
         }
-        if (q.Count < 2)
+        if (q.Count < 1)
             return false;
         var d = c.DefOf(part);
         for (var b = 0; b < d.PressBays.Length; b++)
             if (b != HopperBay && PieceIn(c, part, b) is var pi and >= 0)
-                return BayFirst(world, c, part, q, st, c.DefOf(pi).ExKey with { Growing = false }); // (a blank in: the press works it first; the door's piece waits its turn)
+            {
+                // (a blank in: the press works it first; the door's piece waits its turn)
+                var bayKey = c.DefOf(pi).ExKey with { Growing = false };
+                if (BayFirst(world, c, part, q, st, bayKey))
+                {
+                    st.WrongAt = 0;
+                    return true;
+                }
+                if (ConstructPress.Keeps(world, c, part, c.DefOf(pi)) || !Waited(st))
+                    return false;
+                return ClearBlank(world, c, part, q, st, bayKey, "in its bay"); // (no order of its queue takes the blank in its bay: it is pressed out of the way)
+            }
+        st.WrongAt = 0;
+        if (q.Count < 2)
+            return false;
         if (SizedDieOf(PressTable.Current, c, part) is not { } held)
             return false; // (no die fitted: a swap is under way for the head order, whose die must find it the head when it docks)
         var key = blank.ExKey with { Growing = false };
@@ -251,6 +275,82 @@ public static partial class ConstructPress
             }
         }
         return false;
+    }
+
+    /// <summary>Server ticks a press waits with a blank no order of its queue takes, at its door or in a bay, before it presses that blank out of the way (<see cref="ClearBlank"/>).</summary>
+    private const uint WrongWait = 10 * World.TickRate;
+
+    /// <summary>Has the press stood with a blank no order of its takes for <see cref="WrongWait"/>? The first look starts the clock.</summary>
+    private static bool Waited(CStore st)
+    {
+        if (st.WrongAt == 0)
+        {
+            st.WrongAt = Math.Max(1u, MoverPhysics.Clock);
+            return false;
+        }
+        return MoverPhysics.Clock - st.WrongAt >= WrongWait;
+    }
+
+    /// <summary>Is the head order's blank in a bay, or the lead piece at one of the press's doors? (Then a wrong blank at another door holds nothing up.)</summary>
+    private static bool HeadReady(Construct c, int part, OrderList q)
+    {
+        if (Pressed.SpecOf(q.Head) is not { } head)
+            return false;
+        var d = c.DefOf(part);
+        for (var b = 0; b < d.PressBays.Length; b++)
+            if (b != HopperBay && PieceIn(c, part, b) is var i and >= 0 && (c.Parts[i].D.ExKey with { Growing = false }) == head.Blank)
+                return true;
+        return HeadAtDoor(c, part, head.Blank);
+    }
+
+    /// <summary>
+    /// Server: press <paramref name="part"/> holds a blank of <paramref name="key"/> (in a bay, or the lead piece at its door) that no order of
+    /// its queue takes, and nothing moved it on in <see cref="WrongWait"/>: an order of one to press it into whatever a die makes of it goes to
+    /// the head, the die it holds first, else one it swaps from a rack or Die Wall in reach, a pattern that needs no part in bay 2. The part
+    /// it makes is surplus, but the press is clear again: a press standing for good with the wrong stock in front of it froze its line
+    /// (Sean, 2026-12-01: Works II's Gear press held Bearing blanks under its Gear Die, its Gear Set blank queued behind them). True when one was queued.
+    /// </summary>
+    private static bool ClearBlank(ConstructWorld world, Construct c, int part, OrderList q, CStore st, ExtrusionKey key, string where)
+    {
+        st.WrongAt = 0; // (looked at once a wait: a press that can't clear it says so again after the next wait, not every second)
+        var held = SizedDieOf(PressTable.Current, c, part);
+        WorkOrder? found = held != null ? ClearOrder(world, c, part, held, key) : null;
+        if (found == null)
+            foreach (var die in PressTable.Current.Dies)
+                if (!ReferenceEquals(die, held) && ClearOrder(world, c, part, die, key) is { } o && DieRackOf(world, c, part, die, out _, out _))
+                {
+                    found = o;
+                    break;
+                }
+        var d = c.DefOf(part);
+        var label = $"{Extrusion.Label(key)}";
+        if (found is not { } one)
+        {
+            Console.WriteLine($"[press] the {d.Name} {part} holds a {label} {where} that no order of its takes, and no die in reach presses it");
+            return false;
+        }
+        q.Add(one);
+        Array.Copy(q.Items, 0, q.Items, 1, q.Count - 1);
+        q.Items[0] = one;
+        world.OrdersChanged(c);
+        ClearRefusal(world, st);
+        Console.WriteLine($"[press] the {d.Name} {part} presses the {label} {where}, which no order of its takes, into a spare {ConstructCrafting.NameOf(one)} to clear itself");
+        return true;
+    }
+
+    /// <summary>An order of one that die <paramref name="die"/> presses from a blank of <paramref name="key"/> on this press with no part kit, or null. For a rare look, not a tick.</summary>
+    private static WorkOrder? ClearOrder(ConstructWorld world, Construct c, int part, PressDie die, in ExtrusionKey key)
+    {
+        if (Pressed.SectionOf(key) is not (var section and >= 0) || Array.IndexOf(die.Blanks, section) < 0 || Array.IndexOf(die.Materials, key.Material) < 0)
+            return null;
+        if (die.PatternFor(key, out var preset) is not { } pattern || !Pressed.Fits(die, pattern, key))
+            return null;
+        if (pattern.Bay2 is { } kit && Pressed.Bay2For(pattern, key) > 0 && (kit.Part != null || !KitMaterialReaches(world, c, part, kit.Material)))
+            return null; // (a part kit would stand it still again; a bulk kit only when a chute brings that material)
+        WorkOrder? o = preset != null ? new WorkOrder { Part = (ushort)preset.Id, Count = 1 } : WorkOrders.PressedOrder(Pressed.KeyOf(die, pattern, key), 1);
+        if (o is not { } w || Pressed.SpecOf(w) is not { } spec || !ReferenceEquals(spec.Die, die) || spec.Blank != key)
+            return null;
+        return WorkOrders.Refusal(world, c, part, w) == null ? w : null;
     }
 
     /// <summary>Do presses <paramref name="a"/> and <paramref name="b"/> lead to the same build stations? (An order's line carries no owner: it may move only where its part still reaches whoever asked.)</summary>
