@@ -6,7 +6,8 @@ public sealed partial class StationJob
 {
     public readonly bool[] ArmTidy = new bool[ConstructStation.MaxArms]; // each rover's trip is a tidy move on a storage pad (its pad in ArmPad, its kind in ArmDef; ConstructStationTidy.cs)
     internal readonly bool[] TidyLast = new bool[ConstructStation.MaxArms]; // ...it has just set a tidied piece down (it looks for the next move before it drives home)
-    internal int TidyWait; // ticks to the station's next tidy look
+    internal readonly int[] TidyHad = new int[ConstructStation.MaxArms]; // ...how many of its kind the pad held when it set out (another take meanwhile: no move)
+    internal double TidyNext; // when the station's next tidy look may be (ConstructConveyor.Clock)
 }
 
 /// <summary>
@@ -33,14 +34,14 @@ public static partial class ConstructStation
     internal static bool FreeForStep(StationJob j, int a) => j.ArmStep[a] < 0 && (j.ArmTicks[a] == 0 || j.Rov[a].Home || j.ArmTidy[a]);
 
     /// <summary>
-    /// Server: a look for a tidy move, every <see cref="TidyEvery"/> ticks it is called (after a look that found no step any rover can take
+    /// Server: a look for a tidy move, at most every <see cref="TidyEvery"/> ticks, when it is called (after a look that found no step any rover can take
     /// now, or with no build on): the first rover standing idle takes one. True when a trip began.
     /// </summary>
-    private static bool TidyLook(ConstructWorld world, Construct c, int t, StationJob j, ReadOnlySpan<StationDock> docks, int n, int every)
+    private static bool TidyLook(ConstructWorld world, Construct c, int t, StationJob j, ReadOnlySpan<StationDock> docks, int n)
     {
-        if ((j.TidyWait -= every) > 0)
-            return false;
-        j.TidyWait = TidyEvery;
+        if (ConstructConveyor.Clock < j.TidyNext)
+            return false; // (timed on the clock, not counted in ticks: a station with no build on is stepped only while it is open)
+        j.TidyNext = ConstructConveyor.Clock + TidyEvery / (double)World.TickRate;
         if (!AnyStoragePad(world, c, t) || !ConstructRecycler.Powered(world, c, t))
             return false; // (no own pad is storage with pieces on it: nothing to tidy, and no rover is looked at)
         for (var a = 0; a < n; a++)
@@ -119,6 +120,7 @@ public static partial class ConstructStation
                     continue;
                 Begin(world, c, j, a, -1, (ushort)d.Id, (ushort)pad);
                 j.ArmTidy[a] = true;
+                j.TidyHad[a] = st.KindCount[k];
                 j.Rov[a].Turn = turn;
                 return true;
             }
@@ -145,6 +147,8 @@ public static partial class ConstructStation
         world.StationChanged(c);
         if (pad >= c.PartCount || world.StoreOf(c, pad) is not { } st || ConstructParts.Get(def) is not { } d)
             return;
+        if (st.KindIndex(d.Id) is not (var ki and >= 0) || st.KindCount![ki] != j.TidyHad[a])
+            return; // (pieces of its kind came or went while it carried one: the move it set out on may not be the one now, so none)
         var rd = ConstructPads.RackDef(c, pad);
         ConstructRackPack.Ensure(rd, st);
         if (ConstructRackPack.Tidy(rd, st, d))

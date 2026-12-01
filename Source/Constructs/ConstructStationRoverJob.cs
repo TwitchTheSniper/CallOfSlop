@@ -623,7 +623,7 @@ public static partial class ConstructStation
         if (Assign(world, c, t, j, tray, docks[..n], n))
             return true; // (a trip began: the next look on the next tick)
         j.ArmWait = OrderEvery;
-        if (TidyLook(world, c, t, j, docks[..n], n, OrderEvery))
+        if (TidyLook(world, c, t, j, docks[..n], n))
             return true; // (nothing to fit: an idle rover tidies a storage pad, ConstructStationTidy.cs)
         return busy;
     }
@@ -866,6 +866,7 @@ public static partial class ConstructStation
         j.ArmWait = 0;
         for (var a = 0; a < MaxArms; a++)
         {
+            j.TidyLast[a] = false; // (no next move chained past a reset)
             if (j.ArmTidy[a])
             {
                 (j.ArmTidy[a], j.ArmPad[a], j.ArmDef[a]) = (false, None, None); // (a tidy cut short: the pad stays as it was)

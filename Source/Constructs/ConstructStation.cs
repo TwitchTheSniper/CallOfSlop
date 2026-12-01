@@ -2342,7 +2342,7 @@ public static partial class ConstructStation
             // (no build on: an idle rover may tidy a storage pad, ConstructStationTidy.cs; the station stays open while one does)
             Span<StationDock> idleDocks = stackalloc StationDock[MaxArms];
             var nd = StationRovers.Docks(c, t, idleDocks);
-            moving = TidyLook(world, c, t, j, idleDocks[..nd], nd, 1);
+            moving = TidyLook(world, c, t, j, idleDocks[..nd], nd);
         }
         if (j.State != StationState.Building)
             return moving || j.Return.Count > 0 || j.State == StationState.Done && j.Repeat > 0
