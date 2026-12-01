@@ -216,8 +216,7 @@ public static class ConstructCutters
         }
         if (c.Asleep)
         {
-            s.HasLast = false;
-            s.Engaged = false;
+            s.HasLast = false; // (Engaged stays as it was, as a scoop's does: a body woken with its boom in the slot keeps its pieces off the ground's contacts)
             return;
         }
         var d = p.D;
@@ -380,7 +379,11 @@ public static class ConstructCutters
         (s.HasBench, s.BenchA, s.BenchB) = (true, a, b);
         s.Swept = 0;
         if (total <= 0.001f)
-            return; // (already dug: the trench is there)
+        {
+            if (!last)
+                s.Hard = HardSeconds; // (the loop is in ground a bench can't take, bedrock or the map's edge: its pieces meet the ground a while, as a scoop's do)
+            return;
+        }
         var ore = default(OreTake);
         var hasOre = world.Resources is { } field && field.OreCutBox(a, b, op.Radius, height, out ore);
         var share = hasOre ? ore.Share : 0f;
@@ -423,7 +426,10 @@ public static class ConstructCutters
             Pay(world, c, ref s, st);
         }
         if (s.Owed >= 0.5f && s.OwedMat != material)
-            return; // (nowhere: dropped with a log line)
+        {
+            Console.WriteLine($"[trench] body {c.Id}'s {c.DefOf(s.Part).Name} (part {s.Part}) dropped {units:0} {RecyclingTable.Current.NameOf(material)}: its bin still owes {s.Owed:0} {RecyclingTable.Current.NameOf(s.OwedMat)}");
+            return;
+        }
         s.OwedMat = material;
         s.Owed += units;
         world.Yield(CYieldKind.Gathered, c, material, (int)units);
