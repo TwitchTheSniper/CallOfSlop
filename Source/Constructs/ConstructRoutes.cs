@@ -1304,7 +1304,7 @@ public static partial class ConstructRoutes
     public static string? BendRule(RouteType type, Vector3 from, Vector3 to)
     {
         var deg = MathF.Acos(Math.Clamp(Vector3.Dot(from, to), -1f, 1f)) * 180f / MathF.PI;
-        if (type == RouteType.Belt && MathF.Max(MathF.Abs(from.Y), MathF.Abs(to.Y)) > BulkBelts.MaxClimbSin)
+        if (type == RouteType.Belt && MathF.Max(BulkBelts.Grade(from), BulkBelts.Grade(to)) > BulkBelts.MaxClimbSin)
             return $"a bulk belt climbs at most {BulkBelts.MaxClimbDeg:0} degrees: its load slides back";
         if (type is RouteType.Chute or RouteType.Conveyor or RouteType.Belt && deg <= 90f + AngleSlackDeg && GradeOnly(from, to))
             return null;

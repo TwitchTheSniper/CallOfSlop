@@ -768,6 +768,7 @@ public static partial class ConstructRender
             : d.Logic == CLogic.Lamp ? d.HasWork && !p.Broken && lampOn // (a lamp's work, an Amber Beacon's turning mirror, while it is lit)
             : d.IsRollerTile || d.IsTurntable ? d.HasWork && !p.Broken && RollerRuns.Moving(c, i) // (a Roller Tile's rollers turn while a piece rides its run, a turntable's disc while one crosses: drawing 23)
             : d.Role == PartRole.Generator && d.PlantShaft <= 0 ? d.HasWork && !p.Broken && PlantGives(c, i) // (a power plant's flywheel, fans and glow while it gives power: the Works Generator)
+            : d.BeltPiece != BeltPiece.None ? d.HasWork && !p.Broken && BulkBelts.Working(c, i, out _beltHinge) // (a bulk belt piece: its rolls turn while a belt on its body runs, a hopper's gate and a sorter's flap swing to the way it feeds: RouteRender.Belt.cs)
             : d.Role == PartRole.Battery ? false // (a battery's work is its charge bar, drawn by the charge: ChargeColour)
             : workPart >= 0 && !p.Broken && world.StoreOf(c, workPart) is { } workStore && ProductionLines.Working(world, c, workPart, workStore, Now); // (a machine at work: its "work" boxes move, glow and smoke)
         _workCore = workPart; // (a Bed Block's pins read their Core's bed and order: ConstructPanelFormer.PinLift)
@@ -992,6 +993,7 @@ public static partial class ConstructRender
     private const int ShearCm = 25;
     private static bool _workOnly; // DrawPart draws only the work boxes and status lamp (a merged machine block: ConstructRenderBatch.WorkSplits)
     private static int _pieceCm; // the piece on the working machine's die (cm), for the part being drawn: its "ram" and "shear" boxes
+    private static float _beltHinge; // a bulk belt piece's hinge share (BulkBelts.Working), for the part being drawn: a hopper's gate, a sorter's flap
     private static float _hubRise; // a Grow Former's hub raised on its slide (m), for the part being drawn: its "slide" boxes and riding chuck
     /// <summary>Set when DrawPart made particles (smoke, sparks, flames): ConstructRenderBatch keeps such a part drawn every frame.</summary>
     internal static bool _fxEmitted;
@@ -1078,6 +1080,15 @@ public static partial class ConstructRender
                     break;
                 var pivot = p.Pos + Rot24.Apply(p.Rot, box.RigPivot);
                 model = model * Matrix4x4.CreateTranslation(-pivot) * Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(turn), share * box.RigTravel * MathF.PI / 180f) * Matrix4x4.CreateTranslation(pivot);
+                break;
+            }
+            case BoxWork.Hinge when p.D.BeltPiece != BeltPiece.None:
+            {
+                // A Surge Hopper's gate opening, a Belt Sorter's flap thrown to the way it feeds: about the box's "pivot" and "axis" by "travel".
+                if (_beltHinge == 0)
+                    break;
+                var pivot = p.Pos + Rot24.Apply(p.Rot, box.RigPivot);
+                model = model * Matrix4x4.CreateTranslation(-pivot) * Matrix4x4.CreateFromAxisAngle(axis, _beltHinge * box.RigTravel * MathF.PI / 180f) * Matrix4x4.CreateTranslation(pivot);
                 break;
             }
             case BoxWork.Hinge:

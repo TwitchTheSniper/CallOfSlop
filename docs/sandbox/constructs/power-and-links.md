@@ -404,6 +404,40 @@ transfer cases, clutches, chain and belt drives (they have ratios), power take-o
 `"fromPort"` / `"toPort"` (socket names) for shafts and `"branch": [link, segment], "at": [x, y, z]` in place of `"from"`
 for a branch; nodes in the construct's frame, each on the part nearest it.
 
+### Bulk belts (ore extraction brief D, 2026-12-01, protocol 538)
+
+A **bulk belt** (`RouteType.Belt`, key `"belt"`) carries loose bulk (ore, cover, sand) where a chute drops it and a conveyor carries
+pieces. It is laid with the linking tool from any chute port: the picker lists each chute port twice, the second as `(belt)`. It
+starts at a bin, a Surge Hopper or a machine's Chute out and ends at a bin, a hopper, a Belt Sorter or a machine's Chute in
+(a refiner's input, an Extruder on orders, an Assembler); never at a terminal, a Panel Former, a craft terminal or a Press.
+
+- **Width** is its one size: 0.3 to 3 m in 10 cm steps (default 1 m), set with the mouse wheel aimed at it (`RouteEditOp.Size`).
+  Speed is 2 + b m/s and a metre carries 0.1 b^2 m3 full, so a 1 m belt moves 0.3 m3/s (18 iron ore a second at 60 units a m3;
+  dirt, stone and sand 10, the rest 100: `BulkBelts.UnitsPerM3`). The look line and the tool's line give its numbers.
+- **Laying rules**: no branches (part runs with a Belt Sorter); it climbs and falls at most 20 degrees, but may drop straight down
+  off its head into a top port below (drawn as a chute: `BulkBelts.Grade`); plan turns in the chute's steps.
+- **What it carries**: up to six runs (`MaxRuns`), each one material from a front to a back in metres from the tail, its units
+  spread along it. Loading opens a run at the tail as the source gives; another material starts a new run. At the head a run
+  pours as far as it passes the end; when the input takes less, the whole belt stops short (nothing spills). Stepped at 10 Hz
+  (`BulkBelts.Step`, every 6 ticks), in place on the route (`CRoute.Runs`, an inline array): no particles, no allocation.
+- **Wire**: `CBodyKind.Belts` per body (each belt's runs, its travel and whether it moves), sent at once when runs open or close
+  and every half second while one moves; both peers draw the runs moved on at the belt's speed from the last state.
+- **Saves and blueprints** keep a belt's width (`"size": [w, 0]`); what lies on it is not saved (a few seconds' load).
+- **Power**: none yet: a belt runs whenever its ends let it. The Bulk Belt Drive is its look.
+
+**The pieces** (`Source/PartKit/Generators/BulkBeltParts.cs`, section "Bulk belts", Storage and Logistics > Conveyors), each a loose
+part and a Press pattern that stretches it to any blank its die takes (`PressParts.Belt.cs`, `"dieFeatures": false`):
+**Belt Idler Set** (Shaft die; rolls turn while a belt on its body runs), **Belt Pulley** and **Bulk Belt Drive** (Drive die),
+**Surge Hopper** (Tank die; a bin of 2,400 at its own size, scaled by volume when pressed: `Pressed.BuildLike`; Chute in on top,
+Chute out at the feeder's lip, its gate opens while a belt loads from it) and **Belt Sorter** (Housing die; a 400-unit bin whose
+setting names a material: that material leaves only by Match out, the rest only by Rest out, belts and chutes alike; its flap swings
+to the way it feeds). Two sorters in a row part three ways. The look is `Source/Render/RouteRender.Belt.cs`: stringers, idler sets
+every 1.2 m, the troughed belt and its return run, splice marks moving with it, drums at the ends and each run as a heap in its
+material's colour, as high as the run is full.
+
+`--belt-check [--seconds S]` runs a hopper, a climbing belt, a sorter and two bins headless (iron to one bin, copper to the other),
+times the step, counts its allocations and sends the belts over the wire and back (output in `callofslop.log`).
+
 ### Named link ports (np01)
 
 Board item dev-link-named-ports-np01 (the developer, 2026-10-30 / 31). A part file declares the ports its links use **by

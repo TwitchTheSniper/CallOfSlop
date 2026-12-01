@@ -30,6 +30,12 @@ public static class BulkBelts
     public const float LoadShare = 0.1f; // m3 a metre of belt b metres wide is this times b^2 (the design page's capacity)
     private const int SyncEvery = 5; // steps between a moving belt's updates to clients (0.5 s; a change of runs goes at once)
 
+    /// <summary>
+    /// How steep a belt's way <paramref name="dir"/> is for its climb rule (the sine of its grade): straight down is 0, a drop off the head
+    /// into a hopper or sorter below (the load falls; drawn as a chute), so a belt can pour into a top port.
+    /// </summary>
+    public static float Grade(Vector3 dir) => dir.Y < -0.99f ? 0f : MathF.Abs(dir.Y);
+
     /// <summary>A belt's speed (m/s) at width <paramref name="widthCm"/>: 2 + b.</summary>
     public static float Speed(int widthCm) => 2f + widthCm / 100f;
 
@@ -123,6 +129,7 @@ public static class BulkBelts
                     changed |= StepBelt(world, c, k, dt);
                     moving |= c.Routes[k].BeltMoving;
                 }
+            c.BeltStamp = ConstructConveyor.Clock; // (a listen server's own drawing moves the runs on from here)
             if (changed || moving && ++c.BeltSyncAge >= SyncEvery)
             {
                 c.BeltSyncAge = 0;
@@ -220,23 +227,24 @@ public static class BulkBelts
                 r.Runs[r.RunCount - 1].Open = false; // (dry, refused or held: its run leaves the tail)
             return;
         }
-        r.BeltCarry += M3PerMetre(width) * move * UnitsPerM3(src.Material);
+        var mat = src.Material; // (before the withdrawal: a bin emptied forgets its material)
+        r.BeltCarry += M3PerMetre(width) * move * UnitsPerM3(mat);
         var take = Math.Min((int)r.BeltCarry, src.Amount);
         if (take <= 0)
             return;
         var got = world.Withdraw(c, from, take);
         r.BeltCarry -= got;
-        if (r.BeltCarry > M3PerMetre(width) * move * UnitsPerM3(src.Material))
+        if (r.BeltCarry > M3PerMetre(width) * move * UnitsPerM3(mat))
             r.BeltCarry = 0; // (a source short of what the belt holds doesn't bank the rest)
         if (got <= 0)
             return;
-        if (open && last.Material == src.Material)
+        if (open && last.Material == mat)
             r.Runs[r.RunCount - 1].Units += got;
         else
         {
             if (open)
                 r.Runs[r.RunCount - 1].Open = false;
-            r.Runs[r.RunCount++] = new CBeltRun { Material = src.Material, Front = move, Back = 0, Units = got, Open = true };
+            r.Runs[r.RunCount++] = new CBeltRun { Material = mat, Front = move, Back = 0, Units = got, Open = true };
         }
     }
 
