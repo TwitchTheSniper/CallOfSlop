@@ -12,7 +12,7 @@ public enum RouteType : byte
     Chute, // a square duct: items between storage parts
     Feed, // an ammo feed: rounds from boxes, crates and containers through Ammo Switches to guns. Loaded, it burns (ConstructAmmo.cs)
     Conveyor, // a roller conveyor: whole pieces from an Extruder or a Former to a Piece Rack, set to a width and height (ConstructConveyor.cs)
-    Belt, // a bulk belt: loose bulk in runs of one material from a bin, a hopper or a machine's output to a bin or a machine's input, set to a width (BulkBelts.cs; protocol 538)
+    Belt, // a bulk belt: loose bulk in runs of one material from a bin, a hopper or a machine's output to a bin or a machine's input, set to a width (BulkBelts.cs; protocol 539)
     COUNT,
 }
 
@@ -2479,7 +2479,7 @@ public static partial class ConstructRoutes
             if (r.Type == RouteType.Conveyor)
                 w.U16(r.ConvW).U16(r.ConvH); // (protocol 244)
             else if (r.Type == RouteType.Belt)
-                w.U16(r.ConvW); // (a bulk belt's width, protocol 538)
+                w.U16(r.ConvW); // (a bulk belt's width, protocol 539)
         }
     }
 

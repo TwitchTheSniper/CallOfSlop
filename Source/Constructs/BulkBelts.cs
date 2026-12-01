@@ -311,7 +311,7 @@ public static class BulkBelts
         return any;
     }
 
-    // ---- The wire (CBodyKind.Belts, protocol 538) -------------------------------------------------------------------------
+    // ---- The wire (CBodyKind.Belts, protocol 539) -------------------------------------------------------------------------
 
     /// <summary>One body's belts: u16 body, u16 n, each u16 link, u8 moving, f32 travel, f32 length, u8 runs, each u8 material, u8 open, f32 front, f32 back, f32 units.</summary>
     public static void Write(PacketWriter w, Construct c)

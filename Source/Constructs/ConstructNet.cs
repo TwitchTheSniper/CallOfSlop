@@ -47,7 +47,7 @@ public enum CBodyKind : byte
     SpiderCuts, // protocol 525: one body's Spider cuts: u16 body, u8 n, each record (ShellCutter.Write)
     NetShells, // protocol 529: one design body's autonomous Service Shells: u16 body, u8 n, u8 flags, [str operator], 6 bytes each (NetShells.Write)
     Totes, // protocol 533: one design body's rail totes and its guns' feed: u16 body, u8 n, 7 bytes each, u8 guns, a byte each (RailTotes.Write)
-    Belts, // protocol 538: one body's bulk belts' runs, the whole list (BulkBelts.Write)
+    Belts, // protocol 539: one body's bulk belts' runs, the whole list (BulkBelts.Write)
 }
 
 /// <summary>

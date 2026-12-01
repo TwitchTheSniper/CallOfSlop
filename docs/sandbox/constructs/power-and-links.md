@@ -404,7 +404,7 @@ transfer cases, clutches, chain and belt drives (they have ratios), power take-o
 `"fromPort"` / `"toPort"` (socket names) for shafts and `"branch": [link, segment], "at": [x, y, z]` in place of `"from"`
 for a branch; nodes in the construct's frame, each on the part nearest it.
 
-### Bulk belts (ore extraction brief D, 2026-12-01, protocol 538)
+### Bulk belts (ore extraction brief D, 2026-12-01, protocol 539)
 
 A **bulk belt** (`RouteType.Belt`, key `"belt"`) carries loose bulk (ore, cover, sand) where a chute drops it and a conveyor carries
 pieces. It is laid with the linking tool from any chute port: the picker lists each chute port twice, the second as `(belt)`. It

@@ -9,6 +9,38 @@ namespace CallOfSlop;
 /// </summary>
 public static class WorldSaveWriter
 {
+    /// <summary>One op of the ground section (read back by <see cref="ReadGroundOp"/>).</summary>
+    public static void WriteGroundOp(SaveWriter w, in DigOp op)
+    {
+        if (op.Kind == DigKind.PitBlock)
+        {
+            // A folded pit block (PitBlocks): its block and its blob, in place of the ops it stands for.
+            w.U8((byte)op.Kind).I32(op.Key).I32(op.Blob?.Length ?? 0);
+            w.Bytes(op.Blob ?? []);
+            return;
+        }
+        w.U8((byte)op.Kind).Vec(op.At).F32(op.Radius);
+        if (GroundShape.HasTo(op.Kind))
+            w.Vec(op.To); // (a grade's or a bench cut's far end)
+    }
+
+    /// <summary>One op of the ground section as <see cref="WriteGroundOp"/> wrote it (false: a kind this build doesn't know, skipped).</summary>
+    public static bool ReadGroundOp(SaveReader r, out DigOp op)
+    {
+        var kind = (DigKind)r.U8();
+        if (kind == DigKind.PitBlock)
+        {
+            var key = r.I32();
+            op = new DigOp(kind, default, 1, Key: key, Blob: r.Bytes(r.I32()));
+            return true;
+        }
+        var at = r.At();
+        var radius = r.F32();
+        var to = GroundShape.HasTo(kind) ? r.At() : default; // (a grade's or a bench cut's far end follows its radius)
+        op = new DigOp(kind, at, radius, To: to);
+        return kind <= GroundShape.LastKind;
+    }
+
     public const uint Names = 0x53454D41, Players = 0x53594C50, Stores = 0x53524F54, Bodies = 0x53594442, Links = 0x534B4E4C, Ground = 0x53444E47, Resources = 0x53435352, Space = 0x53435053, Misc = 0x4353494D, Riders = 0x53524452, Connectors = 0x534E4E43, NoCollide = 0x4C4F434E, Story = 0x59525453, SpaceAway = 0x59415753, SpaceSeats = 0x54455353, Origin = 0x4E494752, FactionsTag = 0x4E544346, FactionLooks = 0x32544346, Opening = 0x4E45504F, TutorialTag = 0x52545554, Fate = 0x45544146, DepotTag = 0x4F504544, ToolsTag = 0x4C4F4F54, FirstsTag = 0x54535246, QuarryTag = 0x52415551, DesignsTag = 0x4E475344, StartTag = 0x54525453, LinkTag = 0x4B4E494C, CrewTag = 0x57455243, PowersTag = 0x52574F50, FleetTag = 0x54454C46, ControllersTag = 0x4C525443, BakedTag = 0x454B4142, ShipDesignTag = 0x47494453, MarketsTag = 0x544B524D;
 
     /// <summary>Makes and writes the file. Null when it's on disk, else why not.</summary>
@@ -208,11 +240,7 @@ public static class WorldSaveWriter
         {
             w.U8((byte)(s.GroundOnPlanet ? 1 : 0)).I32(s.OpCount);
             foreach (ref var op in s.Ops.AsSpan(0, s.OpCount))
-            {
-                w.U8((byte)op.Kind).Vec(op.At).F32(op.Radius);
-                if (GroundShape.IsGrade(op.Kind))
-                    w.Vec(op.To); // (a grade's far end: GameWorldSave.WorldReadGround)
-            }
+                WriteGroundOp(w, in op);
         });
         if (s.Resources is { } field)
             w.Section(Resources, () =>
@@ -233,6 +261,7 @@ public static class WorldSaveWriter
                 w.I32(field.Spots.Length);
                 foreach (var (key, taken) in field.Spots)
                     w.U32(key).I32(taken);
+                w.U8(1); // (deposits' ore by volume, 2026-12-01: GameWorldSave.WorldReadResources)
             });
         if (s.SpaceSystem.Length > 0)
             w.Section(Space, () =>

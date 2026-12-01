@@ -983,6 +983,10 @@ public sealed class Planetoid
     /// <summary>Dug ground (craters, scoops, fills), made on first use.</summary>
     public PlanetEdits Edits => _edits ??= new PlanetEdits(this);
 
+    /// <summary>The ore under this world's ground (the Sandbox resource field, set when it is made): dug faces through a body draw in its colour.</summary>
+    [NotBaked]
+    public IOreShade? OreShade;
+
     /// <summary>The dug ground if anything has asked for it.</summary>
     public PlanetEdits? EditsIfMade => _edits;
 

@@ -434,35 +434,48 @@ public static class ConstructScoops
                 s.Hard = HardSeconds; // (in the ground, and none of it can be cut: bedrock, the map's edge. It meets what is there as a solid)
             return false; // (else the hole is already there)
         }
+        // An ore body in the bite (ResourceBodies.cs): its share of the ground is ore at its grade, the rest is the ground round it.
+        var probeTotal = 0f;
+        for (var k = 0; k < vol.Length; k++)
+            probeTotal += vol[k];
+        var ore = default(OreTake);
+        var hasOre = world.Resources is { } field && field.OreCut(centre, r, out ore);
+        var share = hasOre ? ore.Share : 0f;
         // What it holds on to, and which one that is: a scoop holds one material.
         var best = -1;
         var kept = 0f;
         for (var k = 0; k < vol.Length; k++)
         {
-            var v = vol[k] * sd.Keep[k];
+            var v = vol[k] * (1 - share) * sd.Keep[k];
             kept += v;
-            if (best < 0 || v > vol[best] * sd.Keep[best])
+            if (best < 0 || v > vol[best] * (1 - share) * sd.Keep[best])
                 best = k;
         }
+        var oreKept = probeTotal * share * sd.Keep[(int)GroundKind.Stone]; // (ore is dug as stone is)
+        kept += oreKept;
+        var takeOre = hasOre && oreKept > vol[best] * (1 - share) * sd.Keep[best];
         if (st.Amount > 0)
         {
-            best = KindOf(st.Material);
+            takeOre = hasOre && st.Material == ore.Material;
+            best = takeOre ? (int)GroundKind.Stone : KindOf(st.Material);
             if (best < 0)
             {
-                SetBlocked(world, st, BlockHasOre);
+                SetBlocked(world, st, IsBodyOre(world, st.Material) ? BlockOtherGround : BlockHasOre); // (ore it dug, and this bite is past its body: "this ground isn't iron ore")
                 return false;
             }
-            if (vol[best] * sd.Keep[best] < kept * 0.5f)
+            if ((takeOre ? oreKept : vol[best] * (1 - share) * sd.Keep[best]) < kept * 0.5f)
             {
                 SetBlocked(world, st, BlockOtherGround);
                 return false;
             }
         }
+        if (takeOre)
+            best = (int)GroundKind.Stone;
         s.Stone = (GroundKind)best == GroundKind.Stone;
-        var material = Game.MaterialOf((GroundKind)best);
+        var material = takeOre ? ore.Material : Game.MaterialOf((GroundKind)best);
         // Near the top of a load the bite shrinks to the room left.
         var room = d.BulkCapacity - st.Amount;
-        var perBall = vol[best] * sd.Keep[best] * table.Units[best];
+        var perBall = takeOre ? ore.UnitsIn(probeTotal) * sd.Keep[best] : vol[best] * (1 - share) * sd.Keep[best] * table.Units[best];
         if (perBall * sd.Bites > room)
             r = MathF.Max(0.2f, r * MathF.Cbrt(room / (perBall * sd.Bites)));
         var gained = 0f;
@@ -470,9 +483,9 @@ public static class ConstructScoops
         {
             var off = (n - (sd.Bites - 1) * 0.5f) * (sd.Width / sd.Bites);
             var op = new DigOp(kind, BiteAt(mid + along * off, motion, up, r), r).Quantised;
-            g.Measure(in op, vol);
+            var total = g.Measure(in op, vol);
             if (g.Dig(op) != 0)
-                gained += vol[best] * sd.Keep[best] * table.Units[best];
+                gained += takeOre ? ore.UnitsIn(total) * sd.Keep[best] : vol[best] * (1 - share) * sd.Keep[best] * table.Units[best];
         }
         if (gained <= 0)
             return false;
@@ -480,13 +493,30 @@ public static class ConstructScoops
         var whole = st.JobAmount / Milli;
         st.JobAmount -= whole * Milli;
         if (whole > 0)
-            world.Yield(CYieldKind.Gathered, c, material, world.Deposit(c, s.Part, whole, material)); // (past its room the rest is lost: a heaped bucket's slop)
+        {
+            var put = world.Deposit(c, s.Part, whole, material);
+            world.Yield(CYieldKind.Gathered, c, material, put); // (past its room the rest is lost: a heaped bucket's slop)
+            if (takeOre)
+                world.Resources?.TakeOre(ore.Deposit, whole);
+        }
         SetBlocked(world, st, BlockNone);
         return true;
     }
 
     /// <summary>Where a bite's ball sits: a little ahead of the edge, and only a little of it below: the cut is under the edge, not a radius below it.</summary>
     private static Vector3 BiteAt(Vector3 edge, Vector3 motion, Vector3 up, float r) => edge + motion * (r * 0.5f) + up * (r * 0.7f);
+
+    /// <summary>Is a material what some underground kind's bodies give (ore a scoop dug, not one a chute fed it)?</summary>
+    private static bool IsBodyOre(ConstructWorld world, byte material)
+    {
+        if (world.Resources is not { } field)
+            return false;
+        var tbl = RecyclingTable.Current;
+        foreach (var k in field.Table.Kinds)
+            if (!k.Surface && tbl.IdOf(k.Material) == material)
+                return true;
+        return false;
+    }
 
     /// <summary>The kind of ground a material is, or -1.</summary>
     private static int KindOf(byte material)
