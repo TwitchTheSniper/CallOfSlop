@@ -54,6 +54,8 @@ public static class Eva
         }
         var suited = (p.Eva & Suit) != 0;
         var vacuum = !shipAir && Vacuum(p.Position);
+        if (!suited && (p.Eva & Leak) != 0)
+            p.Eva &= unchecked((byte)~Leak); // (a holed suit taken off by any way, a crew member's too: the next one is whole)
         var leak = suited && (p.Eva & Leak) != 0;
         if (leak && p.SuitAir > 0)
             p.SuitAir = MathF.Max(0, p.SuitAir - SuitSeconds / LeakSeconds * dt); // (holed: the air goes out of it, in air too)
