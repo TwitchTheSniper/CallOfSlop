@@ -221,7 +221,7 @@ public static class DesignEngines
         l.Add((bell, 0, "head"));
         var at = -mount.MountDepth;
         foreach (var name in p.Train)
-            if (PartOf(name) is { } a)
+            if (IsAddOn(name) && PartOf(name) is { } a) // (a name that isn't an add-on, kept from a hand-edited file, is left out, as Check says)
             {
                 l.Add((a, at, "train"));
                 at -= a.Length;
@@ -427,7 +427,7 @@ public static class DesignEngines
     public static Piece Read(JsonObject o, Piece p)
     {
         if (Is(p.Kind) && o["train"] is JsonArray a)
-            p.Train = [.. a.Select(n => (string?)n ?? "").Where(n => n.Length is > 0 and <= 64).Take(MaxTrain * 2)];
+            p.Train = [.. a.Select(n => (string?)n ?? "").Where(n => n.Length is > 0 and <= 64).Take(MaxTrain)];
         return p;
     }
 
