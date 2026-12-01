@@ -1331,7 +1331,7 @@ public static class ConstructWorks
     {
         WorksKind.Lasergen => $"{d.WorksServes:0} kW",
         WorksKind.Hoist => $"{d.WorksServes:0} kg",
-        WorksKind.Loader => d.WorksServes == 1 ? "1 gun" : $"{d.WorksServes:0} guns",
+        WorksKind.Loader => d.WorksServes == 1 ? "1 gun" : d.WorksServes < 1 ? $"{d.WorksServes:0.#} of a gun" : $"{d.WorksServes:0.#} guns", // (a sized loader serves a share: 1.5 guns)
         _ => Force(d.WorksServes),
     };
 

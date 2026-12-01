@@ -921,7 +921,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 533: ship logistics' rail totes (B5 step 1, RailTotes.cs, GameRailTotes.cs): CBodyKind.Totes (a design's totes and its guns' feed).
     // 534: missiles baked from sized segments (BakeKits.OrdnanceKit): the Shell and Bell dies' ordnance section patterns press any size (no longer
     //      presetsOnly), so both ends must make the same pressed parts and kits; no message changed.
-    public const ushort ProtocolVersion = 534;
+    // 535: sized turret pieces (weapon assemblies sheet 11): the Pressing table's Turret Ring, Turret Trunk and Autoloader patterns press any
+    //      size (likeBy nearest, curves), and a pressed joint's Speed and Torque settings scale with it (ConstructConfig.Rescaled); no message changed.
+    public const ushort ProtocolVersion = 535;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

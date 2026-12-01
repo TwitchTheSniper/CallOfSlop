@@ -294,3 +294,7 @@ A **Turret Ring** is now an open ring: put a **Turret Floor** on its top (the gu
 ### Missiles are baked from a few big segments (2026-12-01)
 
 A designed bomb or missile's **kit** is now one pressed segment for each row of its design, at the missile's own width, laid nose to tail (a 50 cm torpedo is 5 segments, where it was a long body bar and 48 small sections). The **Shell** and **Bell** dies press a missile section at any size their die takes; a sized one is only a segment of a missile's kit, which an Ordnance Bench doesn't take. A Building Station that was part way through a missile's kit in a world saved before this build has a different kit to build when it loads: the bar and sections it had fitted no longer match, so take them off its bay (or scrap them) and let it start the kit again.
+
+### Pressed joints turn at their pressed size (2026-12-01)
+
+A Motor Hinge, Turntable or Piston pressed bigger or smaller than its catalogue size now turns and holds at the speed and torque of its pressed size; before, it kept its catalogue part's. In a saved world, such a joint whose Speed or Torque you never set takes its pressed size's numbers, and one you set outside its new range is held to that range. Turret Rings, Turret Trunks and Autoloaders can now be pressed at any size (S, M and L are unchanged).

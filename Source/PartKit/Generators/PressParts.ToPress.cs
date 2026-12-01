@@ -1,3 +1,4 @@
+using static CallOfSlop.PartKit.PartKitMath;
 namespace CallOfSlop.PartKit.Generators;
 
 /// <summary>
@@ -323,7 +324,7 @@ public sealed partial class PressParts
         list.Where(m => m.Die == die).Select(m => PresetsOnlyIds.Contains(m.Id) ? PresetsOnly(MoreOne(m, bay2, scale, along)) : MoreOne(m, bay2, scale, along));
 
     /// <summary>The new kinds a stretched copy can't stand for: their presets' blanks only (a joint's pivot and torque come with its like).</summary>
-    private static readonly HashSet<string> PresetsOnlyIds = ["guntrunnion", "gunhouse", "autoloader", "lasergen", "reloadhoist", "spinalcradle", "casematecradle", "casemateyoke"];
+    private static readonly HashSet<string> PresetsOnlyIds = ["guntrunnion", "gunhouse", "lasergen", "reloadhoist", "spinalcradle", "casematecradle", "casemateyoke"];
 
     private static object? PresetsOnly(object? pattern)
     {
@@ -333,7 +334,8 @@ public sealed partial class PressParts
     }
 
     private static object? MoreOne((string Die, string Id, string Like, string Label, string Blank, string[]? Only) m, PyDict? bay2, List<object?>? scale, string? along) =>
-        EngineTrainScale(m.Id) is { } train ? (object?)EngineTrainPattern(m, train)
+        SizedTurretAlong(m.Id) is { } turret ? SizedTurretPattern(m, bay2, turret)
+        : EngineTrainScale(m.Id) is { } train ? (object?)EngineTrainPattern(m, train)
             : Pattern(m.Id, m.Like, m.Label, m.Blank, blanks: m.Only, bay2: OwnKits.TryGetValue(m.Id, out var own) ? Kit(own.What, true, own.Base, own.Rate, own.By, own.Max) : bay2, scale: scale,
                 along: m.Like.StartsWith("Leg Pod ", StringComparison.Ordinal) ? "" : m.Id == "servo" ? "z" : along, auto: false); // (a Servo Motor's length is its shaft's, along z)
 
@@ -356,6 +358,62 @@ public sealed partial class PressParts
         p["dieFeatures"] = false;
         return p;
     }
+
+    /// <summary>
+    /// The sized turret pieces (weapon assemblies sheet 11, Sean's answer Q5, 2026-11-29: "sized pieces replace S, M and L rings and loaders
+    /// ... S, M and L stay as presets, so shipped ships keep their numbers"): the axis a blank's length runs along (a ring's and a trunk's
+    /// height, a loader's depth back from the trunk), or null for any other pattern. Each is a like body of its nearest catalogue size
+    /// (likeBy nearest: S, M and L are its knots, and a preset's key is that catalogue part, so nothing shipped changes).
+    /// </summary>
+    private static string? SizedTurretAlong(string id) => id switch
+    {
+        "turretring" or "turrettrunk" => "y",
+        "autoloader" => "z",
+        _ => null,
+    };
+
+    /// <summary>
+    /// A sized turret piece's pattern (Pressed.SizedTurret): its own look stretched to the blank, none of the die's features, its numbers by
+    /// curves through its presets in log-log (the end segment past them, held to a clamp): a Turret Ring's torque and speed by its diameter
+    /// (the blank's across: about 12 kN m x D^2.4 and 60 deg/s / D^0.75, through Ring S, M and L's own), an Autoloader's guns served by
+    /// its volume (1, 2 and 4 at S, M and L; a share short of its guns loads each that much, ConstructWeapons.Autoload). A Turret Trunk
+    /// has no numbers: its height is how far its works reach.
+    /// </summary>
+    private static PyDict SizedTurretPattern((string Die, string Id, string Like, string Label, string Blank, string[]? Only) m, PyDict? bay2, string along)
+    {
+        List<object?>? scale = null;
+        if (m.Id == "turretring")
+        {
+            var sizes = new[] { "S", "M", "L" }.Select((z, s) => (Across: Across(TurretBlank($"Turret Ring {z}")), s)).ToArray();
+            foreach (var (a, s) in sizes)
+                if (Math.Abs(a - ShipWorksParts.RingR[s] * 200) > 0.5)
+                    throw new InvalidOperationException($"press_parts: Turret Ring {s}'s preset blank is {a} cm across, its race {ShipWorksParts.RingR[s] * 2} m");
+            scale = Py.L(
+                Curve("motorStrength", "across", sizes.Select(q => (q.Across / 100.0, (double)ShipWorksParts.RingTorque[q.s])), 1000, 2e6),
+                Curve("motorSpeed", "across", sizes.Select(q => (q.Across / 100.0, Math.Round(ShipWorksParts.RingSpeed[q.s] * Math.PI / 180, 6))), Math.Round(5 * Math.PI / 180, 6), Math.Round(120 * Math.PI / 180, 6)));
+        }
+        else if (m.Id == "autoloader")
+            scale = Py.L(Curve("worksServes", "volume", new[] { "S", "M", "L" }.Select((z, s) => (Volume(TurretBlank($"Autoloader {z}")), ShipWorksParts.LoaderServes[s])), 0.25, 16));
+        var p = Pattern(m.Id, m.Like, m.Label, m.Blank, blanks: m.Only, bay2: bay2, scale: scale, along: along, nearest: true, auto: false);
+        p["dieFeatures"] = false;
+        return p;
+    }
+
+    private static PyDict Curve(string field, string by, IEnumerable<(double X, double Y)> points, double lo, double hi) =>
+        Kw(("field", field), ("by", by), ("points", points.Select(q => (object?)Py.L(q.X, q.Y)).ToList()), ("log", true), ("clamp", Py.L(lo, hi)));
+
+    /// <summary>A catalogue part's preset blank among the ones this file adds.</summary>
+    private static string TurretBlank(string part) =>
+        MorePatterns.Concat(LatePatterns).Where(m => m.Like == part).Select(m => m.Blank).Concat(MorePresets.Where(q => q.Part == part).Select(q => q.Blank)).FirstOrDefault()
+        ?? throw new InvalidOperationException($"press_parts: no preset blank for {part}");
+
+    private static int[] Sides(string blank) => blank.Split(' ')[1].Split('x').Select(int.Parse).ToArray();
+
+    /// <summary>A blank's across (cm): its smaller side (Pressed.Across for a solid or hollow blank).</summary>
+    private static int Across(string blank) => Math.Min(Sides(blank)[0], Sides(blank)[1]);
+
+    /// <summary>A solid blank's volume (m3).</summary>
+    private static double Volume(string blank) => Math.Round(Sides(blank).Aggregate(1.0, (v, c) => v * c / 100.0), 6);
 
     /// <summary>The presets this adds (Presets calls it, after the ones before it).</summary>
     private static IEnumerable<(string Part, string Die, string Pattern, string Blank)> MoreToPress() =>
