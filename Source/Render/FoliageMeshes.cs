@@ -590,7 +590,7 @@ public static class FoliageMeshes
                         var hgt = 0.22f + 0.05f * (k % 4);
                         if (lod == 0)
                             Blade(at * 0.6f, a, 0.015f, 0.01f, hgt, 0f, 0.8f, at * 0.4f);
-                        Head(at + new Vector3(0, hgt, 0), lod == 0 ? 0.045f : 0.07f, lod == 0 ? 6 : 4, 0.3f + 0.06f * (k % 3), a);
+                        Head(at + new Vector3(0, hgt, 0), lod == 0 ? 0.065f : 0.09f, lod == 0 ? 6 : 4, 0.3f + 0.06f * (k % 3), a);
                     }
                 }
                 break;
