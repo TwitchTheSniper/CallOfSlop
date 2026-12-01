@@ -679,7 +679,8 @@ public sealed class Planetoid
         if (end > 0 && t < 1)
         {
             var side = t <= p.D ? 1 : 1 - TerrainGen.Smoothstep((t - p.D) / (1 - p.D));
-            var cut = (h - floor) * side * (end >= 1 ? 1 : TerrainGen.Smoothstep(end));
+            var endS = end >= 1 ? 1 : TerrainGen.Smoothstep(end);
+            var cut = (h - floor) * side * endS;
             if (level)
                 cut = Math.Max(cut, 0); // (ground already under the level stays: the floor never fills)
             result = h - cut;
@@ -691,7 +692,8 @@ public sealed class Planetoid
                 var fl = Math.Floor(q);
                 var u = (q - fl - (1 - p.T)) / p.T;
                 var stepped = floor + (fl + (u <= 0 ? 0 : TerrainGen.Smoothstep(u))) * p.S;
-                result = stepped + (result - stepped) * TerrainGen.Smoothstep(Math.Clamp((t - 0.82) / 0.18, 0, 1));
+                var smooth = Math.Max(TerrainGen.Smoothstep(Math.Clamp((t - 0.82) / 0.18, 0, 1)), 1 - endS); // (and over its tapering ends)
+                result = stepped + (result - stepped) * smooth;
             }
         }
         if (p.Side is { } sides)
@@ -865,7 +867,7 @@ public sealed class Planetoid
         if (w <= 0 || sd >= p.E)
             return h;
         var top = p.G - p.H * back; // (open: falling back from the rim; round: tilted across)
-        if (p.K > 0 && sd < 0)
+        if (p.K > 0) // (everywhere, so the wall's foot and the apron meet)
             top += p.K * 2 * Fbm3(x * Radius, y * Radius, z * Radius, Math.Max(p.R * 0.35, 30), 2, 0.5, 2, p.J + 3);
         var drop = Math.Max(top - h, 0);
         double v;
@@ -1213,7 +1215,8 @@ public sealed class Planetoid
                 return (Math.Max(f.Num("depth", 0), 0) + fall, Math.Max(-f.Num("depth", 0), 0));
             case "escarpment": // (its top is the ground at its foot plus its height, tilt and roughness: that ground the features before it bound)
                 var eh = Math.Abs(f.Num("height", 100));
-                return (0, eh + Math.Abs(f.Num("tilt", eh * 0.06)) + Math.Abs(f.Num("rough", eh * 0.03)) * 1.2 + 1);
+                var lean = f.Get("open") is true ? 0 : 1 + 2 * Math.Clamp(f.Num("wander", 0.25), 0, 0.45); // (a round top's tilt reaches past its radius with the outline)
+                return (0, eh + Math.Abs(f.Num("tilt", eh * 0.06)) * lean + Math.Abs(f.Num("rough", eh * 0.03)) * 2 + 1);
             case "hummocks":
                 return (0, Math.Abs(f.Num("height", 16)) * 1.2);
             case "gullies":
@@ -2020,8 +2023,9 @@ public sealed class Planetoid
             throw new MapFileException($"{where}: \"scale\" is more than 0.5 m");
         if (type == "rift" && (f.Num("length", 1) <= 0 || f.Num("width", 1) < 4 || f.Num("width", 1) > f.Num("length", 1)))
             throw new MapFileException($"{where}: \"width\" is 4 m to the \"length\"");
-        if (type == "rift" && (f.Has("steps") && f.Num("steps", 0) < 2 || f.Num("fall", 0) is < 0 or > 200 || f.Num("sides", 0) is < 0 or > MaxRiftSides || f.Num("sideLength", 1) <= 0))
-            throw new MapFileException($"{where}: \"steps\" is at least 2 m, \"fall\" 0 to 200 m a km, \"sides\" 0 to {MaxRiftSides} and \"sideLength\" more than 0");
+        if (type == "rift" && (f.Has("steps") && f.Num("steps", 0) < 2 || f.Num("fall", 0) is < 0 or > 200 || f.Num("sides", 0) is < 0 or > MaxRiftSides || f.Num("sideLength", 1) <= 0
+                                || f.Num("sideLength", 1) > f.Num("length", 1) * 0.5))
+            throw new MapFileException($"{where}: \"steps\" is at least 2 m, \"fall\" 0 to 200 m a km, \"sides\" 0 to {MaxRiftSides} and \"sideLength\" more than 0 and at most half the length");
         if (type == "rift" && f.Has("fall") && f.Num("depth", 1) <= 0)
             throw new MapFileException($"{where}: a level floor (\"fall\") needs a \"depth\" more than 0");
         if (type == "escarpment" && (f.Num("height", 100) is < 5 or > 1000 || f.Num("radius", 1) < 50 || f.Has("wall") && f.Num("wall", 10) < 1
