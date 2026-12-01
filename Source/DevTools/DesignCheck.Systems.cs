@@ -281,6 +281,7 @@ public static partial class DesignCheck
                 Tick(150);
                 var start = StoreRounds();
                 var (low, reloads, modShots) = (int.MaxValue, 0, 0);
+                var dry = false; // (a big gun's ready magazine may hold more than 8 s of fire: then the store's draw isn't asked of it)
                 var was = modGuns.Select(k => c.Parts[c.Guns[k].Part].Rounds).ToArray();
                 for (var sec = 0; sec < 12; sec++)
                 {
@@ -296,6 +297,7 @@ public static partial class DesignCheck
                             var now = c.Parts[c.Guns[modGuns[g]].Part].Rounds;
                             if (now > was[g])
                                 reloads++;
+                            dry |= now < Math.Max((ushort)1, c.Guns[modGuns[g]].PerShot);
                             low = Math.Min(low, now);
                             was[g] = now;
                         }
@@ -304,7 +306,7 @@ public static partial class DesignCheck
                 }
                 held = CPart.Occupied;
                 var end = StoreRounds();
-                Say(modGuns.Count > 0 && modShots > 0 && reloads > 0 && end < start, $"the module turrets fire from their sockets' stores: {modShots} shots, magazines down to {low} and loaded again {reloads} times, the stores {start} -> {end} rounds");
+                Say(modGuns.Count > 0 && modShots > 0 && (reloads > 0 && end < start || !dry && reloads == 0), $"the module turrets fire from their sockets' stores: {modShots} shots, magazines down to {low} and loaded again {reloads} times{(dry || reloads > 0 ? "" : " (none ran dry in 8 s)")}, the stores {start} -> {end} rounds");
             }
             (c.Parts[helm].AimYaw, c.Parts[helm].AimPitch) = (0, 0);
         }
