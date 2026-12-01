@@ -54,15 +54,29 @@ public static class TangleWorld
             Crater(40, 60, 480, 180, 50), // the Crown's caldera
             Crater(-30, 40, 880, 140, 60),
             Crater(15, 120, 640, 110, 40),
+            // Table mountains and a fault scarp (Tangle terrain, Sean 2026-12-01): flat tops over sheer walls and talus aprons,
+            // their tops the ground at their feet plus their height, so they stand clear of the hill country round them.
+            Tepui(80, 140, 700, 220, 51), // the Watchtower: in sight of the start
+            Tepui(-30, 110, 1100, 300, 52, ("wander", 0.32)), // the Anvil
+            Tepui(30, 330, 520, 150, 53, ("wander", 0.2)),
+            Scarp(-35, 230, 60, 7000, 1400, 170, 54), // the Break: high country on its north-west side
+            // Gullies down the mountains' flanks, finer ones between.
+            Gullies(40, 60, 3400, 700, 18, 120, 61),
+            Gullies(-20, 150, 2900, 600, 15, 110, 62),
+            Gullies(10, 260, 3000, 650, 15, 110, 63),
+            Gullies(-55, 320, 2500, 500, 13, 100, 64),
+            Gullies(60, 200, 2300, 480, 13, 100, 65),
+            Gullies(82, 35, 2100, 420, 12, 95, 66),
             Terrace(44, 0.7, -5, 200, 4400, 2400), // the Stair: karst benches
             // Gorges: narrower and more winding than before, so they read as cuts, not worms, from the air.
-            Rift(25, 100, 70, 12800, 560, 340, 0.2, 1800, 31), // the Throat
-            Rift(-10, 220, 160, 10400, 500, 280, 0.2, 1600, 32),
-            Rift(55, 300, 30, 8800, 480, 240, 0.25, 1700, 33),
-            Rift(-40, 90, 120, 8000, 440, 220, 0.25, 1520, 34),
+            // Their floors are levels that only fall along the bearing (room for wave 2's rivers), their walls benches.
+            More(Rift(25, 100, 70, 12800, 560, 340, 0.2, 1800, 31), ("steps", 40.0), ("fall", 2.0), ("sides", 4)), // the Throat
+            More(Rift(-10, 220, 160, 10400, 500, 280, 0.2, 1600, 32), ("steps", 35.0), ("fall", 1.5), ("sides", 3)),
+            More(Rift(55, 300, 30, 8800, 480, 240, 0.25, 1700, 33), ("steps", 30.0), ("fall", 1.5)),
+            More(Rift(-40, 90, 120, 8000, 440, 220, 0.25, 1520, 34), ("steps", 30.0), ("fall", 1.5), ("sides", 2)),
             Noise(9, 60, 3, 35, ("ridged", true), ("lat", -5.0), ("lon", 200.0), ("radius", 4400.0), ("edge", 2000.0)), // the Stair's broken limestone
-            Rift(0, -60, 110, 14000, 600, 300, 0.15, 2080, 35), // the Abyss
-            Rift(84, 60, 45, 3600, 520, 180, 0.2, 900, 37), // the Cut: a gorge in sight of the start
+            More(Rift(0, -60, 110, 14000, 600, 300, 0.15, 2080, 35), ("steps", 45.0), ("fall", 2.0), ("sides", 5)), // the Abyss
+            More(Rift(84, 60, 45, 3600, 520, 180, 0.2, 900, 37), ("steps", 25.0), ("fall", 3.0), ("sides", 2)), // the Cut: a gorge in sight of the start
             // Tower karst (Neon, 2026-11-30): fields of sheer, flat-topped limestone towers 60-120 m tall, jungle on their tops.
             Karst(-5, 200, 3600, 800, 79, 28, 95, 0.5, 0.6, 41), // the Stair's towers
             Karst(85.5, 200, 650, 200, 68, 24, 80, 0.5, 0.65, 42), // a cluster in sight of the start
@@ -72,6 +86,12 @@ public static class TangleWorld
             Karst(-45, 25, 2000, 500, 74, 26, 85, 0.5, 0.65, 46),
             Karst(5, 330, 2200, 600, 79, 28, 100, 0.5, 0.55, 47),
             Karst(65, 20, 1800, 500, 74, 26, 90, 0.5, 0.6, 48),
+            // Knolls on the low ground and savanna, and a drumlin field: soft hills 10-25 m high.
+            Hummocks(85, 300, 600, 140, 50, 14, 0.6, 71, ("edge", 200.0)), // in sight of the start
+            Hummocks(75, 280, 1500, 150, 55, 18, 0.6, 72),
+            Hummocks(20, 200, 1800, 160, 60, 20, 0.55, 73),
+            Hummocks(-60, 180, 2000, 120, 40, 16, 0.65, 74, ("stretch", 3.0), ("bearing", 30.0)), // drumlins
+            Hummocks(-5, 20, 1600, 150, 55, 22, 0.5, 75),
             Noise(4, 30, 3, 36),
             Noise(0.5, 12, 2, 9), // the grain under your feet
             // Seas after the fine grain (water is flat), where the old tool's seeded draw put them.
@@ -79,7 +99,7 @@ public static class TangleWorld
             Sea(15.96, 16.81, 3200, 80, 1200, 0.5, true, 361),
             Sea(-57.2, 255.09, 2400, 70, 960, 0.45, true, 362),
         ]);
-        w.Sites.Add(("home", 25, 100, 80, -240, 140));
+        w.Sites.Add(("home", 25, 100, 80, -335, 140)); // (on the Throat's level floor)
         w.Sites.Add(("data", -30, 40, 110, -100, 160));
         w.Biomes = Biomes();
         return w;
