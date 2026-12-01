@@ -185,10 +185,11 @@
         "Module line",
         "Kit line",
         "Hull line",
-        "Small parts cell"
+        "Small parts cell",
+        "Extraction"
       ],
       "default": 0,
-      "tooltip": "What a Planner Console sends this line. Auto: the planner suggests one from what the line ends in."
+      "tooltip": "What a Planner Console sends this line. Auto: the planner suggests one. Extraction: its Run wires bring a pit's rigs and stockpiles, and the ore they dig is checked against the smelters."
     }
   ],
   "panels": [

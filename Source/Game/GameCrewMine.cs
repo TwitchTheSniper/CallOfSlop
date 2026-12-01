@@ -216,7 +216,7 @@ public sealed partial class Game
                 continue;
             if (Constructs.StoreOf(c, i) is not { } st || st.KindN > 0 || mat != 0 && (st.Amount > 0 && st.Material != mat || !ConstructStorage.BinTakes(d, mat)))
                 continue;
-            if (st.Amount >= ConstructStorage.Capacity(c, i))
+            if (st.Amount >= ConstructStorage.Capacity(c, i, st))
                 continue;
             if (best < 0 || d.IsVolumeStore && !volume)
                 (best, volume) = (i, d.IsVolumeStore);

@@ -2022,7 +2022,7 @@ screen. Its outputs are **Gaps** (how many gaps the works check found: none unti
   on the body that no planner has. A machine no planner has works on its own settings as before.
 - **Settings** (`PlannerSettings.Of`, part settings): the console's Run ahead (0 lean, the default; 1 to 16 rack places ahead, working
   up the tree from parts started) and Die grouping (0 to 120 s, default 20); a Line Console's Role (Auto, Final assembly, Module line,
-  Kit line, Hull line, Small parts cell; Auto shows the planner's suggestion from what the line holds); a Bake Oven's Role (Both, Skins,
+  Kit line, Hull line, Small parts cell, Extraction: a pit's rigs and stockpiles, gathering-and-salvage.md "Stockpiles"; Auto shows the planner's suggestion from what the line holds); a Bake Oven's Role (Both, Skins,
   Kits). The CfgKey enum is full, so they live in keys other kinds use (Role in `Mode` and `Operator`, Run ahead in `Limit`, Die
   grouping in `Seconds`), each with its own label: read them only through `PlannerSettings`.
 - **The big screen** (panel source `planner`, `PlannerScreen.cs`): tabs Lines, Tree, Gaps, Jobs and Network on its keys (the hidden

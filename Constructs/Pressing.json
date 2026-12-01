@@ -1716,6 +1716,16 @@
      "body": "like",
      "along": "y",
      "dieFeatures": false
+    },
+    {
+     "id": "stackerhead",
+     "like": "Stacker Head",
+     "label": "stacker head",
+     "preset": "hollow 150x150x200 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false
     }
    ]
   },
@@ -2352,6 +2362,16 @@
      "like": "Counterweight",
      "label": "counterweight",
      "preset": "plate 200x50x200 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false
+    },
+    {
+     "id": "stockpilepad",
+     "like": "Stockpile Pad",
+     "label": "stockpile pad",
+     "preset": "plate 1200x75x1200 steel",
      "auto": false,
      "body": "like",
      "along": "z",
@@ -13102,6 +13122,18 @@
    "die": "drive",
    "pattern": "ladderchain",
    "blank": "solid 100x220x740 steel"
+  },
+  {
+   "part": "Stockpile Pad",
+   "die": "plate",
+   "pattern": "stockpilepad",
+   "blank": "plate 1200x75x1200 steel"
+  },
+  {
+   "part": "Stacker Head",
+   "die": "housing",
+   "pattern": "stackerhead",
+   "blank": "hollow 150x150x200 steel"
   }
  ]
 }

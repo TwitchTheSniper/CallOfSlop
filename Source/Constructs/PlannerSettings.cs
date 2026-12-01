@@ -1,7 +1,7 @@
 namespace CallOfSlop;
 
 /// <summary>What a line is for, to the planner (the subassembly flow design's sheet 1c): a Line Console's Role setting. Auto: the planner suggests one.</summary>
-public enum LineRole : byte { Auto, FinalAssembly, Module, Kit, Hull, SmallParts }
+public enum LineRole : byte { Auto, FinalAssembly, Module, Kit, Hull, SmallParts, Extraction } // (Extraction: a pit's rigs, belts and stockpiles, ore extraction brief I; append only, the setting saves the number)
 
 /// <summary>What a Bake Oven is sent by the planner (sheet 7, Sean 2026-11-30: need order, with an optional Role): both, hull skins only, kits only.</summary>
 public enum OvenRole : byte { Both, Skins, Kits }
@@ -62,7 +62,7 @@ public readonly struct PlannerSettings
             RunAhead = planner ? Math.Clamp((int)MathF.Round(ConstructConfig.Get(p, d, RunAheadKey, 0)), 0, MaxRunAhead) : 0,
             DieGroupSeconds = planner ? Math.Clamp(ConstructConfig.Get(p, d, DieGroupKey, DefaultDieGroup), 0, MaxDieGroup) : DefaultDieGroup,
             KeepBigSeconds = planner ? Math.Clamp(ConstructConfig.Get(p, d, KeepBigKey, DefaultKeepBig), 0, MaxKeepBig) : DefaultKeepBig,
-            LineRole = ProductionLines.IsConsole(d) ? (LineRole)Math.Clamp((int)ConstructConfig.Get(p, d, LineRoleKey, 0), 0, (int)LineRole.SmallParts) : LineRole.Auto,
+            LineRole = ProductionLines.IsConsole(d) ? (LineRole)Math.Clamp((int)ConstructConfig.Get(p, d, LineRoleKey, 0), 0, (int)LineRole.Extraction) : LineRole.Auto,
             OvenRole = d.IsBakeOven ? (OvenRole)Math.Clamp((int)ConstructConfig.Get(p, d, OvenRoleKey, 0), 0, (int)OvenRole.Kits) : OvenRole.Both,
         };
     }
@@ -74,6 +74,7 @@ public readonly struct PlannerSettings
         LineRole.Kit => "Kit line",
         LineRole.Hull => "Hull line",
         LineRole.SmallParts => "Small parts cell",
+        LineRole.Extraction => "Extraction",
         _ => "Auto",
     };
 

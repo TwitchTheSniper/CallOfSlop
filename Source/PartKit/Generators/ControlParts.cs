@@ -497,8 +497,8 @@ public sealed class ControlParts : IPartGenerator
                 D(("key", "orderCount"), ("label", "Count"), ("group", "Bill line"), ("min", 1), ("max", 999), ("step", 1), ("default", 1), ("tooltip", "How many of it.")),
                 Ink,
                 // (the line's Role for a Planner Console, PlannerSettings.cs: the CfgKey enum is full, so it is the "mode" key with its own label; last, so saved slots keep their places)
-                D(("key", "mode"), ("label", "Role"), ("group", "Planner"), ("options", Py.L("Auto", "Final assembly", "Module line", "Kit line", "Hull line", "Small parts cell")), ("default", 0),
-                    ("tooltip", "What a Planner Console sends this line. Auto: the planner suggests one from what the line ends in.")))),
+                D(("key", "mode"), ("label", "Role"), ("group", "Planner"), ("options", Py.L("Auto", "Final assembly", "Module line", "Kit line", "Hull line", "Small parts cell", "Extraction")), ("default", 0),
+                    ("tooltip", "What a Planner Console sends this line. Auto: the planner suggests one. Extraction: its Run wires bring a pit's rigs and stockpiles, and the ore they dig is checked against the smelters.")))),
             ("panels", Py.L(D(("source", "line"), ("at", Py.L(0, 1.31, -0.097)), ("size", Py.L(0.82, 0.56)), ("face", "+z"), ("up", "+y"), ("rows", 10), ("range", 12), ("touch", touch)))));
         return ("", p);
     }
