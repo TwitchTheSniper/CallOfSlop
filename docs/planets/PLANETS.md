@@ -116,7 +116,7 @@ Ground colour only (Tangle terrain variety, Sean 2026-12-01); no textures, no ch
   `StrataWarp`: keep the two alike).
 - **Wet ground and scree** come from the features (`Planetoid.GroundMarks`, PlanetoidMarks.cs): a sea's shore up to 12 m
   over its water and a gorge's floor (a `rift` deeper than 15 m) are wet, a karst tower's skirt and a gorge wall's foot
-  hold scree. `TerrainData.ColourOf` darkens wet ground by `wetDark` (0.3) with patches of `mud` on gentle wet ground,
+  hold scree; only on a world whose surface gives `wetDark` or `scree` (Tangle). `TerrainData.ColourOf` darkens wet ground by `wetDark` (0 to 0.6) with patches of `mud` on gentle wet ground,
   and lays speckled `scree` (else the rock's colour, a little lighter) on gentle ground there. A new feature that makes
   water or walls (rivers, tepuis) adds its marks in `GroundMarks`. `--check-planetoid` prints their cost a point and the
   share of the world they touch.

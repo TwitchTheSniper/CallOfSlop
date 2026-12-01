@@ -8,11 +8,14 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Planetoid
 {
-    /// <summary>The features that leave marks (seas holding water, rifts that cut down, karst fields), in order.</summary>
+    /// <summary>
+    /// The features that leave marks (seas holding water, rifts that cut down, karst fields), in order; none unless the
+    /// world's surface asks for marks (its <c>wetDark</c> or <c>scree</c>), so other worlds keep their look.
+    /// </summary>
     [NotBaked]
     private Placed[]? _marks;
 
-    private Placed[] Marking => _marks ??= PlacedFeatures.Where(p => p.Local && (p.F.Type == "sea" && p.Flag || p.F.Type == "rift" && p.A > 0 || p.F.Type == "karst")).ToArray();
+    private Placed[] Marking => _marks ??= Surface.WetDark <= 0 && Surface.Scree == null ? [] : PlacedFeatures.Where(p => p.Local && (p.F.Type == "sea" && p.Flag || p.F.Type == "rift" && p.A > 0 || p.F.Type == "karst")).ToArray();
 
     /// <summary>A sea's wet shore: up to this many metres over its water.</summary>
     private const double WetShore = 12;

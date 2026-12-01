@@ -114,9 +114,10 @@ public sealed class TerrainSurface
 
     /// <summary>
     /// Wet ground (planetoids: near seas, on gorge floors; Planetoid.GroundMarks): how much the wettest ground darkens
-    /// (0 to 0.6) and the colour of the mud in patches on it.
+    /// (0 to 0.6; 0: no wet ground or mud) and the colour of the mud in patches on it. A world opts in to its marks by
+    /// giving this or <see cref="Scree"/>.
     /// </summary>
-    public double WetDark = 0.3;
+    public double WetDark;
 
     public Vector3 Mud = new(0.23f, 0.18f, 0.12f);
 
@@ -526,7 +527,7 @@ public sealed class TerrainSpec
         + (s.Sea is { } se ? $"\"sea\": {C(se)}, " : "") + (s.SeaDeep is { } sd ? $"\"seaDeep\": {C(sd)}, " : "")
         + (s.SeaShore is { } ss ? $"\"seaShore\": {C(ss)}, " : "") + (s.SeaBed is { } sbd ? $"\"seaBed\": {C(sbd)}, " : "")
         + (s.Strata is { } sh ? $"\"strata\": {{ \"shades\": [{string.Join(", ", sh.Select(C))}], \"band\": {N(s.StrataBand)}, \"tilt\": {N(s.StrataTilt)}, \"wobble\": {N(s.StrataWobble)}, \"mix\": {N(s.StrataMix)} }}, " : "")
-        + (s.WetDark != 0.3 ? $"\"wetDark\": {N(s.WetDark)}, " : "") + (s.Mud != new Vector3(0.23f, 0.18f, 0.12f) ? $"\"mud\": {C(s.Mud)}, " : "")
+        + (s.WetDark > 0 ? $"\"wetDark\": {N(s.WetDark)}, " : "") + (s.Mud != new Vector3(0.23f, 0.18f, 0.12f) ? $"\"mud\": {C(s.Mud)}, " : "")
         + (s.Scree is { } scr ? $"\"scree\": {C(scr)}, " : "")
         + $"\"variation\": {N(s.Variation)} }}";
 
