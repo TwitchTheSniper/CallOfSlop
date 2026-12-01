@@ -88,7 +88,10 @@ public static class ShipTubes
                 stores.Add(((short)i, (byte)node));
         }
         if (stocks.Count > sbyte.MaxValue)
+        {
+            Console.WriteLine($"[tubes] construct {c.Id}: {stocks.Count} machines keep spares, past {sbyte.MaxValue}: the rest get none by tube");
             stocks.RemoveRange(sbyte.MaxValue, stocks.Count - sbyte.MaxValue);
+        }
         var arr = stocks.ToArray();
         for (var k = 0; k < arr.Length; k++)
         {
@@ -97,6 +100,9 @@ public static class ShipTubes
             if (was >= 0)
                 (arr[k].Spares, arr[k].Feed, arr[k].Told) = (S.Spares[was].Spares, S.Spares[was].Feed, S.Spares[was].Told);
         }
+        foreach (var old in S.Spares)
+            if (old.Spares > 0 && Array.FindIndex(arr, s => s.El == old.El) < 0)
+                Console.WriteLine($"[tubes] construct {c.Id}: {old.Name} is gone from the ship, and the {old.Spares} spare(s) in its rack with it");
         for (var k = 0; k < S.TubeCount;)
         {
             ref var t = ref S.Tubes[k];
