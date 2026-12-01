@@ -50,6 +50,7 @@ public sealed partial class Game
     /// <summary>Server, once a second: the cables' alarms to everyone aboard, and the splices in hand (done, or left when the player went).</summary>
     private void NetCablesTick()
     {
+        NetShellsTick(); // (the autonomous Service Shells: GameNetworkShells.cs; an alarm one raises goes out next second)
         foreach (var c in Constructs.Bodies)
             if (c.NetState is { Alarm: { } alarm } S)
             {
