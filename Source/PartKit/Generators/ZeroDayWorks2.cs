@@ -589,9 +589,9 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
             // Pieces on the floor first (block parts, then the bigger ones), the lab machines, then what welds on them.
             var parts = items.Where(i => Str(i, "t") == "part").ToList();
             var cores = new[] { "Smelter", "Foundry", "Sawmill" };
-            foreach (var it in parts.Where(i => !cores.Contains(Str(i, "name"))))
+            foreach (var it in parts.Where(i => !cores.Contains(Str(i, "name")) && !IsGunCellItem(i)))
                 PartItem(it, items);
-            foreach (var it in items.Where(i => Str(i, "t") == "lab"))
+            foreach (var it in items.Where(i => Str(i, "t") == "lab" && !IsGunCellItem(i)))
                 LabItem(it);
             PressLaneParts(); // (the kit presses' racks and the die arms: ZeroDayWorks2.PressLanes.cs)
             foreach (var it in parts.Where(i => cores.Contains(Str(i, "name"))))
@@ -599,6 +599,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
             foreach (var it in items.Where(i => Str(i, "t") == "rover"))
                 RoverItem(it);
             LayPower(); // (the Works Generator at the back: ZeroDayWorks2.Power.cs)
+            LayGunCell(items); // (the gun press cell after every other piece: ZeroDayWorks2.GunPresses.cs)
         }
 
         private void PartItem(JsonElement it, List<JsonElement> items)

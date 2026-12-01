@@ -77,6 +77,23 @@ public sealed partial class ZeroDayWorks2
         /// <summary>Is the Extruder at site <paramref name="at"/> one of the gun press cell's?</summary>
         private static bool IsGunPress(Vector2 at) => MathF.Abs(at.Y + GunExtZ) < 0.5f && GunPresses.Any(p => MathF.Abs(at.X - p.X) < 0.5f);
 
+        /// <summary>Is this layout item one of the gun press cell's (its tiles, pad, presses and Extruders)?</summary>
+        private static bool IsGunCellItem(System.Text.Json.JsonElement e) =>
+            Str(e, "t") == "part" && Str(e, "name") is "Roller Tile" or "Pad Tile" && GunPressTiles.Contains(Round(new Vector2(Num(e, "x"), -Num(e, "z"))))
+            || Str(e, "t") == "lab" && Str(e, "id") is "press" or "extruder" && Num(e, "z") is GunPressZ or GunExtZ && GunPresses.Any(p => p.X == Num(e, "x"));
+
+        /// <summary>
+        /// The cell's pieces, laid after every other piece of the works (its tiles, then its presses and Extruders), so every part laid
+        /// before it keeps the index it had without the cell (the works' machines, lifters and stations take turns in part order).
+        /// </summary>
+        private void LayGunCell(List<System.Text.Json.JsonElement> items)
+        {
+            foreach (var it in items.Where(i => Str(i, "t") == "part" && IsGunCellItem(i)))
+                PartItem(it, items);
+            foreach (var it in items.Where(i => Str(i, "t") == "lab" && IsGunCellItem(i)))
+                LabItem(it);
+        }
+
         /// <summary>The cell's stock: steel to each Extruder from a steel silo (30 m up), and the west Board press's rack into the Ring press (its rings' Bearings).</summary>
         private void GunPressLinks()
         {
