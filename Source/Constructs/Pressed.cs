@@ -936,7 +936,7 @@ public static class Pressed
         d.GunMuzzle = Map(like.GunMuzzle);
         d.DataSeatAt = null;
         d.NamedPorts = MapPorts(like.NamedPorts, Vector3.Zero, s, Vector3.Zero);
-        if (like.IsBin) // (a pressed bin, the Surge Hopper and the Belt Sorter: its fill box stretches with it and it holds by its volume, BulkBeltParts.cs)
+        if (like.IsBin && !like.IsVolumeStore) // (a pressed bin, the Surge Hopper and the Belt Sorter: its fill box stretches with it and it holds by its volume, BulkBeltParts.cs)
         {
             d.FillMin = Map(like.FillMin);
             d.FillMax = Map(like.FillMax);

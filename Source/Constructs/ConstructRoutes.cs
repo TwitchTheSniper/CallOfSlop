@@ -1952,6 +1952,8 @@ public static partial class ConstructRoutes
             {
                 map[k] = -1;
                 removed++;
+                if (c.Routes[k].Type == RouteType.Belt && c.Routes[k].RunCount > 0)
+                    BulkBelts.LogLost(c, k, "it was taken up"); // (nothing fails silently: its load goes with it)
                 continue;
             }
             var r = c.Routes[k];

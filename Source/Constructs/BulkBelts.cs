@@ -265,6 +265,17 @@ public static class BulkBelts
         return units <= 0 ? 0 : td.IsRefiner ? world.Feed(c, to, units, material) : world.Deposit(c, to, units, material);
     }
 
+    /// <summary>A log line for a belt's load lost with it (taken up, or its end part gone): nothing goes silently.</summary>
+    public static void LogLost(Construct c, int k, string why)
+    {
+        ref var r = ref c.Routes[k];
+        var units = 0f;
+        for (var i = 0; i < r.RunCount; i++)
+            units += r.Runs[i].Units;
+        if (units >= 0.5f)
+            Console.WriteLine($"[belt] a bulk belt on construct {c.Id} lost {units:0} units of {RecyclingTable.Current.NameOf(r.Runs[0].Material)} and more on it: {why}");
+    }
+
     /// <summary>The look line's words for a belt: its width, speed, what it carries and whether its input takes it.</summary>
     public static string Note(Construct c, int k)
     {

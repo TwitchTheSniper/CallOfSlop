@@ -422,7 +422,10 @@ starts at a bin, a Surge Hopper or a machine's Chute out and ends at a bin, a ho
   (`BulkBelts.Step`, every 6 ticks), in place on the route (`CRoute.Runs`, an inline array): no particles, no allocation.
 - **Wire**: `CBodyKind.Belts` per body (each belt's runs, its travel and whether it moves), sent at once when runs open or close
   and every half second while one moves; both peers draw the runs moved on at the belt's speed from the last state.
-- **Saves and blueprints** keep a belt's width (`"size": [w, 0]`); what lies on it is not saved (a few seconds' load).
+- **Saves and blueprints** keep a belt's width (`"size": [w, 0]`); what lies on it is not saved (a few seconds' load). A belt
+  taken up, or whose end part goes, loses its load with a `[belt]` line in `callofslop.log`.
+- **One construct**: a belt is never a world link (refused: tip into a chute to the other construct). It joins a Crafting
+  Terminal's network as a chute does.
 - **Power**: none yet: a belt runs whenever its ends let it. The Bulk Belt Drive is its look.
 
 **The pieces** (`Source/PartKit/Generators/BulkBeltParts.cs`, section "Bulk belts", Storage and Logistics > Conveyors), each a loose
