@@ -209,9 +209,9 @@ public sealed class ShipNetworkState
 
     /// <summary>
     /// Server, from ConstructWorld.DamagePart: a hit of <paramref name="damage"/> at world point <paramref name="at"/> cuts the cables, tube and
-    /// rail of every run that passes within <see cref="HitReach"/> of it. Allocates nothing unless something is cut.
+    /// rail of every run that passes within <see cref="HitReach"/> of it (<paramref name="only"/>: of those bits). Allocates nothing unless something is cut.
     /// </summary>
-    public static void Hit(Construct c, Vector3 at, float damage)
+    public static void Hit(Construct c, Vector3 at, float damage, byte only = 0xFF)
     {
         if (c.NetState is not { } S || damage < HitDamage)
             return;
@@ -221,7 +221,7 @@ public sealed class ShipNetworkState
         for (var k = 0; k < net.Edges.Count; k++)
         {
             var e = net.Edges[k];
-            byte bits = (byte)((e.Power ? CutPower : 0) | (e.Data ? CutData : 0) | (e.HasTube ? CutTube : 0) | (e.HasRail ? CutRail : 0));
+            var bits = (byte)(((e.Power ? CutPower : 0) | (e.Data ? CutData : 0) | (e.HasTube ? CutTube : 0) | (e.HasRail ? CutRail : 0)) & only); // (only: what this hit can cut; a stinger, the cables alone)
             if (bits == 0 || (S.EdgeCut[k] & bits) == bits)
                 continue;
             var (a, b) = (net.Nodes[e.A], net.Nodes[e.B]);

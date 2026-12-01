@@ -17,7 +17,7 @@ public sealed partial class Game
     {
         (p.Bot != null ? default : p.Look).Pack(w); // protocol 45: the look (Appearance.cs; bots: Auto)
         w.U8(p.Uniform); // protocol 257: the uniform the server dresses them in (none since the story went; the space suit is Eva)
-        w.U8(p.Eva); // protocol 336: their spacewalk gear (a space suit, an MMU on it: GameSandboxEva.cs)
+        w.U8(p.Eva); // protocol 336: their spacewalk gear (a space suit, an MMU on it: GameSandboxEva.cs); 527: a holed suit (Eva.Leak)
     }
 
     private static PlayerCosmetics ReadRosterCosmetics(ref PacketReader r, bool isBot)
@@ -26,7 +26,7 @@ public sealed partial class Game
         var uniform = r.Has(1) ? r.U8() : (byte)0;
         if (Uniforms.Get(uniform) == null)
             uniform = 0; // (a uniform this build doesn't have: plain clothes)
-        var eva = r.Has(1) ? (byte)(r.U8() & (Eva.Suit | Eva.Mmu)) : (byte)0;
+        var eva = r.Has(1) ? (byte)(r.U8() & (Eva.Suit | Eva.Mmu | Eva.Leak)) : (byte)0;
         return isBot ? new PlayerCosmetics(default, uniform, eva) : new PlayerCosmetics(look, uniform, eva);
     }
 
