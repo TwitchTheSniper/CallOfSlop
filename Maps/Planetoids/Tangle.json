@@ -79,6 +79,16 @@
           "rock": "#464b42",
           "plants": [
             {
+              "type": "log",
+              "density": 0.0008,
+              "size": [
+                5,
+                9
+              ],
+              "color": "#40402a",
+              "slope": 15
+            },
+            {
               "type": "palm",
               "density": 0.014,
               "size": [
@@ -149,8 +159,32 @@
           "slope": 42,
           "grass": "#223c16",
           "dirt": "#3e3220",
-          "rock": "#464b42",
+          "rock": "#7a7c70",
           "plants": [
+            {
+              "type": "log",
+              "density": 0.0012,
+              "size": [
+                6,
+                12
+              ],
+              "color": "#3c3b26",
+              "slope": 22,
+              "jitter": 0.15
+            },
+            {
+              "type": "mossystones",
+              "density": 0.0014,
+              "size": [
+                0.8,
+                1.8
+              ],
+              "color": "#4a5a34",
+              "slope": 35,
+              "patch": 0.5,
+              "patchScale": 60,
+              "jitter": 0.15
+            },
             {
               "type": "tree",
               "density": 0.0014,
@@ -260,8 +294,31 @@
           "slope": 48,
           "grass": "#28441c",
           "dirt": "#3e3220",
-          "rock": "#464b42",
+          "rock": "#74766a",
           "plants": [
+            {
+              "type": "log",
+              "density": 0.001,
+              "size": [
+                5,
+                10
+              ],
+              "color": "#3e3c28",
+              "slope": 22,
+              "jitter": 0.15
+            },
+            {
+              "type": "mossystones",
+              "density": 0.0018,
+              "size": [
+                0.8,
+                2
+              ],
+              "color": "#4e5c3a",
+              "slope": 40,
+              "patch": 0.5,
+              "patchScale": 60
+            },
             {
               "type": "scotspine",
               "density": 0.0018,
@@ -362,43 +419,16 @@
           "rock": "#8e9186",
           "plants": [
             {
-              "type": "pillar",
-              "density": 0.00014,
-              "size": [
-                1.2,
-                2.5
-              ],
-              "color": "#8e9186",
-              "slope": 45,
-              "patch": 0.85,
-              "patchScale": 500,
-              "jitter": 0.08
-            },
-            {
-              "type": "needle",
-              "density": 0.0001,
-              "size": [
-                1.2,
-                2.5
-              ],
-              "color": "#8a8d82",
-              "slope": 45,
-              "patch": 0.85,
-              "patchScale": 500,
-              "jitter": 0.08
-            },
-            {
-              "type": "arch",
-              "density": 3E-05,
+              "type": "mossystones",
+              "density": 0.0022,
               "size": [
                 1,
                 2.2
               ],
-              "color": "#8a8d82",
-              "slope": 32,
-              "patch": 0.85,
-              "patchScale": 500,
-              "jitter": 0.08
+              "color": "#6e7464",
+              "slope": 45,
+              "patch": 0.4,
+              "patchScale": 50
             },
             {
               "type": "palm",
@@ -462,6 +492,27 @@
           "dirt": "#3a4028",
           "rock": "#464b42",
           "plants": [
+            {
+              "type": "log",
+              "density": 0.0012,
+              "size": [
+                4,
+                8
+              ],
+              "color": "#3e4430",
+              "slope": 25
+            },
+            {
+              "type": "mossystones",
+              "density": 0.002,
+              "size": [
+                0.8,
+                1.8
+              ],
+              "color": "#4a5e3e",
+              "slope": 45,
+              "patch": 0.4
+            },
             {
               "type": "tree",
               "density": 0.014,
@@ -536,6 +587,18 @@
           "dirt": "#6a4b2b",
           "rock": "#585a50",
           "plants": [
+            {
+              "type": "mossystones",
+              "density": 0.0008,
+              "size": [
+                0.8,
+                1.6
+              ],
+              "color": "#6a6a56",
+              "slope": 30,
+              "patch": 0.6,
+              "patchScale": 120
+            },
             {
               "type": "grass",
               "density": 0.85,
@@ -878,6 +941,110 @@
         "floor": 0.2,
         "wander": 900,
         "seed": 37
+      },
+      {
+        "type": "karst",
+        "lat": -5,
+        "lon": 200,
+        "radius": 3600,
+        "edge": 800,
+        "spacing": 79,
+        "width": 28,
+        "height": 95,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 41
+      },
+      {
+        "type": "karst",
+        "lat": 85.5,
+        "lon": 200,
+        "radius": 650,
+        "edge": 200,
+        "spacing": 68,
+        "width": 24,
+        "height": 80,
+        "flat": 0.5,
+        "share": 0.65,
+        "seed": 42
+      },
+      {
+        "type": "karst",
+        "lat": 30,
+        "lon": 80,
+        "radius": 2500,
+        "edge": 600,
+        "spacing": 79,
+        "width": 28,
+        "height": 95,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 43
+      },
+      {
+        "type": "karst",
+        "lat": -15,
+        "lon": 280,
+        "radius": 2500,
+        "edge": 600,
+        "spacing": 84,
+        "width": 30,
+        "height": 105,
+        "flat": 0.5,
+        "share": 0.55,
+        "seed": 44
+      },
+      {
+        "type": "karst",
+        "lat": 50,
+        "lon": 140,
+        "radius": 2000,
+        "edge": 500,
+        "spacing": 74,
+        "width": 26,
+        "height": 90,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 45
+      },
+      {
+        "type": "karst",
+        "lat": -45,
+        "lon": 25,
+        "radius": 2000,
+        "edge": 500,
+        "spacing": 74,
+        "width": 26,
+        "height": 85,
+        "flat": 0.5,
+        "share": 0.65,
+        "seed": 46
+      },
+      {
+        "type": "karst",
+        "lat": 5,
+        "lon": 330,
+        "radius": 2200,
+        "edge": 600,
+        "spacing": 79,
+        "width": 28,
+        "height": 100,
+        "flat": 0.5,
+        "share": 0.55,
+        "seed": 47
+      },
+      {
+        "type": "karst",
+        "lat": 65,
+        "lon": 20,
+        "radius": 1800,
+        "edge": 500,
+        "spacing": 74,
+        "width": 26,
+        "height": 90,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 48
       },
       {
         "type": "noise",
