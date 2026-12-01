@@ -96,15 +96,15 @@ generator (`Source/Planets/Worlds/TangleWorld.cs`): sunlit and humid rather than
 ambient 0.65, haze 0.55, cloud base 2.3 km above the 1.7 km peaks, `rain.haze` 0.28 so calm days see about 4 km), more
 relief (broad noise 230 m) so the tiers show, rock on slopes from 32 degrees (`rockSlope` 36), teal seas with sand rims,
 narrower winding gorges, a peak and a gorge in sight of the pole start, whose landing ground sits level with the jungle
-round it (-45 m). Seven biomes, shares by `--check-planetoid`: lowland jungle 44% (emergents 36-52 m over a 16-24 m
+round it (-45 m). Seven biomes, shares by `--check-planetoid`: lowland jungle 44% (emergents 44-60 m, crowns clear over a 15-22 m
 canopy, gold flowering crowns, palms, ferns), highland jungle 17% (130-400 m: umbrella crowns, red flowering crowns),
 karst towers 11% (120-900 m in a band of wetness 0.42-0.68: palms and trees on the slopes; the towers themselves are
 eight `karst` terrain fields, 50-130 m tall with planted tops, not monoliths), savanna 10%, flowering slope 9% (magenta heather),
-coastal swamp 6% and cloud forest 2% (above 280 m; only the peaks rise that high). Until their own meshes exist, a
-36-52 m "tree" stands in for the emergent, "scotspine" for the acacia and a 1.4-2.2 m "shrub" for the giant fern.
+coastal swamp 6% and cloud forest 2% (above 280 m; only the peaks rise that high).
 **Palm** (a `FoliageType` of its own, 2026-11-29) is a bare stem to 0.92 of its height with ten arching fronds. A
 planet's trees swap to their far mesh at 80 / 130 / 200 m (Low, Medium, High; `PlanetTreeLod`), further out than a flat
-map's, so the dithered swap doesn't speckle big crowns.
+map's. On a planet each plant swaps mesh whole at its own distance within the LOD band, and its distance fade dithers
+over 4% of the fade range (15% on flat maps), so far crowns don't show the screen-door pattern.
 
 **Faceted crowns and the jungle kinds** (Tangle redesign, 2026-12-01; meshes in `Source/Render/FoliageMeshes.cs`). Crowns
 are low-poly clusters with a flat normal per face (`FlatBlob`, `FlatPad`), not smooth balls; broadleaves fork into

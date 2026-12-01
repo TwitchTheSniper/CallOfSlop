@@ -105,10 +105,10 @@ public static class TangleWorld
             Biome("lowland jungle", 0.38, 3.0, -600, 180, 42, "#223c16", "#3e3220", "#7a7c70", // (rock: weathered limestone, so the karst towers' walls read pale)
                 Plant("log", 0.0012, 6, 12, "#3c3b26", ("slope", 22.0), ("jitter", 0.15)), // (fallen trunks, moss on bark)
                 Plant("mossystones", 0.0014, 0.8, 1.8, "#4a5a34", ("slope", 35.0), ("patch", 0.5), ("patchScale", 60.0), ("jitter", 0.15)),
-                Plant("emergent", 0.0014, 36, 52, "#3b6e22", ("bark", "#3c3022"), ("patch", 0.6), ("patchScale", 120.0), ("stand", 0.5)), // (emergents)
-                Plant("tree", 0.013, 16, 24, "#244d18", ("bark", "#3a2e20"), ("patch", 0.3), ("patchScale", 70.0), ("stand", 0.7), ("jitter", 0.12)),
+                Plant("emergent", 0.0016, 44, 60, "#3b6e22", ("bark", "#3c3022"), ("patch", 0.6), ("patchScale", 120.0), ("stand", 0.5)), // (emergents)
+                Plant("tree", 0.013, 15, 22, "#244d18", ("bark", "#3a2e20"), ("patch", 0.3), ("patchScale", 70.0), ("stand", 0.7), ("jitter", 0.12)),
                 Plant("understory", 0.006, 5, 10, "#24461a", ("bark", "#3a2e20"), ("patch", 0.4), ("patchScale", 50.0), ("stand", 0.5)), // (the mid layer under the canopy)
-                Plant("emergent", 0.00035, 30, 42, "#d49a2a", ("bark", "#4a3a2a"), ("patch", 0.75), ("patchScale", 300.0), ("jitter", 0.15)), // (gold flowering emergents)
+                Plant("emergent", 0.00035, 40, 54, "#d49a2a", ("bark", "#4a3a2a"), ("patch", 0.75), ("patchScale", 300.0), ("jitter", 0.15)), // (gold flowering emergents)
                 Plant("palm", 0.009, 9, 14, "#2d5e1e", ("bark", "#4e4230"), ("patch", 0.4), ("patchScale", 45.0), ("stand", 0.5)),
                 Plant("giantfern", 0.14, 1.4, 2.2, "#2a521c", ("patch", 0.4), ("patchScale", 12.0)), // (giant ferns)
                 Plant("bracken", 0.10, 1.0, 1.7, "#244516", ("patch", 0.5)),
@@ -117,7 +117,7 @@ public static class TangleWorld
             Biome("highland jungle", 0.25, 3.0, 130, 400, 48, "#28441c", "#3e3220", "#74766a",
                 Plant("log", 0.001, 5, 10, "#3e3c28", ("slope", 22.0), ("jitter", 0.15)),
                 Plant("mossystones", 0.0018, 0.8, 2.0, "#4e5c3a", ("slope", 40.0), ("patch", 0.5), ("patchScale", 60.0)),
-                Plant("acacia", 0.0018, 26, 42, "#2f5a20", ("bark", "#6b5946"), ("patch", 0.5), ("patchScale", 150.0), ("stand", 0.5)), // (umbrella crowns)
+                Plant("acacia", 0.0018, 30, 44, "#2f5a20", ("bark", "#6b5946"), ("patch", 0.5), ("patchScale", 150.0), ("stand", 0.5)), // (umbrella crowns)
                 Plant("tree", 0.012, 14, 22, "#1f4216", ("bark", "#3d3024"), ("patch", 0.3), ("patchScale", 60.0), ("stand", 0.6), ("jitter", 0.12)),
                 Plant("tree", 0.0003, 24, 34, "#a8443a", ("bark", "#4a3a2a"), ("patch", 0.7), ("patchScale", 300.0), ("jitter", 0.15)), // (red flowering crowns, rarer)
                 Plant("palm", 0.004, 8, 12, "#2d5e1e", ("bark", "#4e4230")),
