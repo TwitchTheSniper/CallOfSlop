@@ -2307,6 +2307,21 @@ at each joint (`"seamSame"`: a part's seams hide on faces welded to its own kind
 holds nothing while it is in a bigger pad; pieces it held from before it joined show again if it is split off. Not yet: the showcases'
 Piece Racks and Lay-down Pads aren't swapped for tiles, and the old rack parts stay until they are.
 
+**Pad roles and tidying** (Sean, 2026-12-01: "idle arms ... should be allowed to move pieces around storage pads to better utilize the
+space available", with pads that are outputs of production systems told apart from pure storage; code `ConstructPads.IsOutput`,
+`ConstructRackTidy.cs`, `ConstructStationTidy.cs`). Every Lay-down Pad and Pad Tile pad has a **Pad role** (Logistics, in the `mode`
+setting's slot since the setting list is full): Auto (default), Production output or Storage. Auto reads how the pad is fed: a conveyor
+ending on it, a Roller Tile run butting it or a machine's Out Table beside it makes it a production output, else it is storage; the look
+line says which ("storage (auto)"), as does `--station-check`'s pick pads line. A Building Station's rover that has nothing it can fit
+now (the look found no step any rover can take, or no build is on) may tidy one of the station's own pick pads whose role is storage,
+one piece a trip: a kind's last stack goes onto its earlier stacks when they have room for all of it (a column narrows, an emptied
+column frees its floor), and on a Pad Tile pad a one-stack column moves to the first free spot at least 10 cm nearer the pad's fill
+corner, so free floor gathers at the far side. Pieces only ever move to an earlier place, so a pad settles. A kind the station's build
+still needs is never moved, nor a pad a rover is taking a piece off; a tidying rover is free for the next step at once (`FreeForStep`)
+and the store changes only when it sets the piece down, so a tidy cut short leaves the pad as it was. Both peers work the move out from
+the pad's store, so a client hides the carried piece with no more on the wire than its pad and kind (protocol 536). Works II's pick
+pads are all fed, so all production outputs: set one to Storage to let its station's rovers tidy it.
+
 **Roller Tiles** (drawing 23, Sean 2026-11-21; parts from `PieceRackParts.cs`, `Constructs/Parts/Pads`; code `RollerRuns.cs`). A
 Roller Tile is a 2 m bed of powered rollers with its tops at the bed machines' work height (1 m, as an Out Table's), going its +z way.
 Tiles welded together are one **run** (`machineBlock` family `roller`, seeded as Pad Tiles are; all turned one way): the largest full

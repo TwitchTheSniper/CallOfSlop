@@ -37,14 +37,57 @@ public static class ConstructPads
     /// <summary>Is part <paramref name="part"/> a tile of a bigger pad that isn't its owner (its store is the owner's: lists of stores skip it)?</summary>
     public static bool IsMember(Construct c, int part) => Owner(c, part) != part;
 
-    /// <summary>The pad's size in tiles and its stack's height (the look line): "pad 3 x 2 tiles, stacks 3 m".</summary>
+    /// <summary>The pad's size in tiles, its stack's height and its role (the look line): "pad 3 x 2 tiles, stacks 3 m, storage".</summary>
     public static string Describe(Construct c, int part)
     {
         var o = Owner(c, part);
         if (!MachineBlocks.TryOf(c, o, out var asm) || asm.W == 0)
             return "";
         var rd = RackDef(c, o);
-        return $"pad {asm.W} x {asm.L} tiles, stacks {rd.RackHoldMax.Y - rd.RackHoldMin.Y:0.#} m";
+        return $"pad {asm.W} x {asm.L} tiles, stacks {rd.RackHoldMax.Y - rd.RackHoldMin.Y:0.#} m, {RoleWord(c, o)}";
+    }
+
+    // ---- The pad's role (Sean, 2026-12-01: pads that are outputs of production systems apart from pads that are pure storage) ----
+
+    public const int RoleAuto = 0, RoleOutput = 1, RoleStorage = 2;
+    public static readonly string[] RoleNames = ["Auto (by its feeds)", "Production output", "Storage"];
+
+    /// <summary>The pad's Pad role setting (its owner tile's, <see cref="CfgKey.Mode"/>): Auto, Production output or Storage.</summary>
+    public static int RoleSetting(Construct c, int part)
+    {
+        var o = Owner(c, part);
+        return Math.Clamp((int)ConstructConfig.Get(c.Parts[o], c.DefOf(o), CfgKey.Mode, RoleAuto), RoleAuto, RoleStorage);
+    }
+
+    /// <summary>
+    /// Is pad <paramref name="part"/> a production output (a machine's pieces come onto it: a conveyor ending on it, a Roller Tile run
+    /// butting it, a machine's Out Table beside it), rather than pure storage? Set by its Pad role; Auto reads its feeds. A station's idle
+    /// rovers tidy only storage pads (ConstructStationTidy.cs): an output pad's layout is the line's.
+    /// </summary>
+    public static bool IsOutput(Construct c, int part)
+    {
+        var set = RoleSetting(c, part);
+        return set == RoleOutput || set == RoleAuto && Fed(c, Owner(c, part));
+    }
+
+    /// <summary>"storage" or "production output", with "(auto)" when the setting is Auto.</summary>
+    public static string RoleWord(Construct c, int part) =>
+        (IsOutput(c, part) ? "production output" : "storage") + (RoleSetting(c, part) == RoleAuto ? " (auto)" : "");
+
+    /// <summary>Does anything feed pad <paramref name="owner"/> (its owner part): <see cref="FeedSides"/> for a welded pad, a conveyor ending on it for a lone one.</summary>
+    public static bool Fed(Construct c, int owner)
+    {
+        if ((uint)owner >= (uint)c.PartCount)
+            return false;
+        if (owner < c.BlockAsmOf.Length && c.BlockAsmOf[owner] is var a and >= 0 && c.MachineAsms[a].W > 0 && c.MachineAsms[a].Core == owner)
+            return FeedSides(c, a, out _, out _, out _, out _) > 0;
+        for (var k = 0; k < c.RouteCount; k++)
+        {
+            ref readonly var r = ref c.Routes[k];
+            if (r.Type == RouteType.Conveyor && r.To == owner && r.From != owner)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>After MachineBlocks.Build: each seeded assembly's tiles in its rectangle point to their owner and the rectangle's def.</summary>
@@ -116,14 +159,31 @@ public static class ConstructPads
     /// </summary>
     private static int FeedFlip(Construct c, int a)
     {
+        FeedSides(c, a, out var sx, out var sz, out var ox, out var oz);
+        // Along the side it comes in by, the places start at the end away from where it comes in, so a piece slides past none of the
+        // columns parked before it (they lie beyond its place).
+        if (sz != 0 && Math.Abs(sz) >= Math.Abs(sx))
+            return (sz < 0 ? 2 : 0) | (ox < -0.05f ? 1 : 0);
+        if (sx != 0)
+            return (sx < 0 ? 1 : 0) | (oz < -0.05f ? 2 : 0);
+        return 0;
+    }
+
+    /// <summary>
+    /// The ways into pad <paramref name="a"/> (see <see cref="FeedFlip"/>), counted by the side each comes in by and where along it:
+    /// how many there are (0: nothing feeds it).
+    /// </summary>
+    private static int FeedSides(Construct c, int a, out int sx, out int sz, out float ox, out float oz)
+    {
+        sx = sz = 0;
+        ox = oz = 0;
         ref readonly var asm = ref c.MachineAsms[a];
         ref readonly var core = ref c.Parts[asm.Core];
         var cell = core.D.BlockCell;
         if (asm.W == 0 || cell <= 0)
             return 0;
         var inv = MachineBlocks.Rot24Inverse(core.Rot);
-        int sx = 0, sz = 0;
-        float ox = 0, oz = 0;
+        var ways = 0;
         var mid = new Vector2(asm.X0 + (asm.W - 1) * 0.5f, asm.Z0 + (asm.L - 1) * 0.5f);
         var half = new Vector2(asm.W * 0.5f, asm.L * 0.5f);
         var o = core.Pos;
@@ -134,9 +194,9 @@ public static class ConstructPads
             if (r.Type != RouteType.Conveyor || r.To >= c.PartCount || r.To >= c.BlockAsmOf.Length || c.BlockAsmOf[r.To] != a || RollerRuns.IsRun(c, k))
                 continue; // (a Roller Tile run's own conveyor is counted by its tiles below, laid or not)
             if (r.Count > 0)
-                Feed(c.RouteNodes[r.Start + r.Count - 1].Pos, o, inv, cell, mid, half, ref sx, ref sz, ref ox, ref oz);
+                { ways++; Feed(c.RouteNodes[r.Start + r.Count - 1].Pos, o, inv, cell, mid, half, ref sx, ref sz, ref ox, ref oz); }
             else if (r.Parent == CRoute.NoParent && r.From < c.PartCount && r.From != r.To)
-                Feed(c.Parts[r.From].Pos, o, inv, cell, mid, half, ref sx, ref sz, ref ox, ref oz);
+                { ways++; Feed(c.Parts[r.From].Pos, o, inv, cell, mid, half, ref sx, ref sz, ref ox, ref oz); }
         }
         // Roller Tile runs whose out end (a run goes along its seed's +z) butts the pad: their conveyors are laid on the server's next
         // conveyor step after this rebuild (RollerRuns.Sync), so the tiles are read, not the links.
@@ -151,7 +211,7 @@ public static class ConstructPads
             float lastZ = (run.Z0 + run.L - 1) * rc;
             var past = Rot24.Apply(inv, seed.Pos + Rot24.Apply(seed.Rot, new Vector3(lx, 0, lastZ + rc)) - o) / cell;
             if (MathF.Abs(past.Y) * cell < 1.5f && past.X > asm.X0 - 0.5f && past.X < asm.X0 + asm.W - 0.5f && past.Z > asm.Z0 - 0.5f && past.Z < asm.Z0 + asm.L - 0.5f)
-                Feed(seed.Pos + Rot24.Apply(seed.Rot, new Vector3(lx, 0, lastZ)), o, inv, cell, mid, half, ref sx, ref sz, ref ox, ref oz);
+                { ways++; Feed(seed.Pos + Rot24.Apply(seed.Rot, new Vector3(lx, 0, lastZ)), o, inv, cell, mid, half, ref sx, ref sz, ref ox, ref oz); }
         }
         // A machine's Out Table just past its edge (a bed a piece rolls across onto the pad: ConstructConveyor.OutPad).
         for (var b = 0; b < c.MachineAsmCount; b++)
@@ -160,15 +220,9 @@ public static class ConstructPads
                 continue;
             var rel = Rot24.Apply(inv, c.Parts[t].Pos - o) / cell;
             if (MathF.Abs(rel.Y) * cell < 1.5f && rel.X > asm.X0 - 1.6f && rel.X < asm.X0 + asm.W - 1 + 1.6f && rel.Z > asm.Z0 - 1.6f && rel.Z < asm.Z0 + asm.L - 1 + 1.6f)
-                Feed(c.Parts[t].Pos, o, inv, cell, mid, half, ref sx, ref sz, ref ox, ref oz);
+                { ways++; Feed(c.Parts[t].Pos, o, inv, cell, mid, half, ref sx, ref sz, ref ox, ref oz); }
         }
-        // Along the side it comes in by, the places start at the end away from where it comes in, so a piece slides past none of the
-        // columns parked before it (they lie beyond its place).
-        if (sz != 0 && Math.Abs(sz) >= Math.Abs(sx))
-            return (sz < 0 ? 2 : 0) | (ox < -0.05f ? 1 : 0);
-        if (sx != 0)
-            return (sx < 0 ? 1 : 0) | (oz < -0.05f ? 2 : 0);
-        return 0;
+        return ways;
     }
 
     /// <summary>One way in at <paramref name="at"/> (body frame) counted on the pad's axis it comes in along, by side, and where it is along both (over the pad's half size).</summary>

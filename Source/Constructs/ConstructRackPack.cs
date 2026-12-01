@@ -24,7 +24,7 @@ public struct RackSlab
 /// (<see cref="CStore.Slabs"/>): the server sends them with the store; a save keeps only the kinds and the places are packed
 /// again on load (<see cref="Ensure"/>). Nothing here allocates once a rack's arrays exist.
 /// </summary>
-public static class ConstructRackPack
+public static partial class ConstructRackPack
 {
     public const int MaxSlabs = 192; // columns a rack holds: a 13 m Long Piece Rack of 6 cm pieces (a wire byte)
     public const int MaxLanes = 32; // stacks across a column (a 2.8 m hold of 7 cm pieces)

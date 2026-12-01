@@ -54,6 +54,10 @@ public static class StockTargets
             Add(CfgKey.StoreKeep, CfgType.Number, "Keep what it holds", 0, MaxKeep, 0, "Keeps this many of each kind it holds now (up to 8 kinds): the network makes more when it runs low. 0: off.");
             Add(CfgKey.StorePriority, CfgType.Number, "Store priority", 1, 5, 3, "Pieces for storage go to the store with the highest priority first, then the nearest.");
             Add(CfgKey.StoreTakes, CfgType.Choice, "Takes", 0, 2, 0, "What it takes as storage. Orders and what it keeps always come in.", TakesNames);
+            if (d.IsLayDownPad) // (a pad's role, in the Mode slot: the enum is full; ConstructPads.IsOutput)
+                Add(CfgKey.Mode, CfgType.Choice, "Pad role", 0, 2, ConstructPads.RoleAuto,
+                    "Production output: a machine's pieces land here and their layout is the line's. Storage: a station's idle arms may repack it to free floor. Auto: output when a conveyor, roller run or machine feeds it.",
+                    ConstructPads.RoleNames);
         }
         // (a Panel Former's "Too wide: make strips" went with its bin, 2026-11-21: a panel is formed of one blank, never of strips)
         if (d.IsCraftTerminal)
