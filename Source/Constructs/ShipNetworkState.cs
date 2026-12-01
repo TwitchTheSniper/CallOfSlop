@@ -89,6 +89,7 @@ public sealed partial class ShipNetworkState
                 S.PartData[i] = NeedsData(p.Kind);
             }
         }
+        RailTotes.Build(c, S); // (its guns' ammo stores and the bins the rail totes fill them from: RailTotes.cs)
         Recompute(c);
     }
 

@@ -46,6 +46,7 @@ public enum CBodyKind : byte
     Network, // protocol 519: one design body's service cables' cut bits: u16 body, u8 n, a byte an edge (ShipNetworkState.Write)
     SpiderCuts, // protocol 525: one body's Spider cuts: u16 body, u8 n, each record (ShellCutter.Write)
     NetShells, // protocol 529: one design body's autonomous Service Shells: u16 body, u8 n, u8 flags, [str operator], 6 bytes each (NetShells.Write)
+    Totes, // protocol 532: one design body's rail totes and its guns' feed: u16 body, u8 n, 7 bytes each, u8 guns, a byte each (RailTotes.Write)
 }
 
 /// <summary>
@@ -931,6 +932,9 @@ public static partial class ConstructNet
                 break;
             case CBodyKind.NetShells:
                 NetShells.Read(ref r, world);
+                break;
+            case CBodyKind.Totes:
+                RailTotes.Read(ref r, world);
                 break;
             case CBodyKind.Fluid:
             {
