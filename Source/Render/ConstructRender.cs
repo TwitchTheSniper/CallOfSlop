@@ -1052,6 +1052,23 @@ public static partial class ConstructRender
         return !stepped; // (no level set anywhere: a client's copy, the share decides)
     }
 
+    /// <summary>
+    /// How fast a bucket wheel piece turns (rad/s): a wheel at 3 m/s at its lips, a hub with the wheel on its body (the first found), a
+    /// tumbler with the chain round it. No allocation: a walk of the body's special parts for a hub alone.
+    /// </summary>
+    private static float BucketTurn(Construct c, in CPart p)
+    {
+        var d = p.D;
+        if (d.Cutter is { IsWheel: true } w)
+            return ConstructCutters.WheelRimSpeed / MathF.Max(w.Half, 0.1f);
+        if (d.Trench == TrenchPiece.Tumbler)
+            return ConstructCutters.ChainSpeed / MathF.Max((d.BoundsMax.Y - d.BoundsMin.Y) * 0.5f, 0.05f);
+        foreach (var i in c.Specials)
+            if (c.Parts[i].D.Cutter is { IsWheel: true } wh)
+                return ConstructCutters.WheelRimSpeed / MathF.Max(wh.Half, 0.1f);
+        return 0.6f;
+    }
+
     private static void WorkMove(Renderer gfx, Construct c, in CPartBox box, in CPart p, Vector3 centre, in Matrix4x4 onBody, ref Matrix4x4 model)
     {
         var axis = Rot24.Apply(p.Rot, ConstructParts.DirVector(box.WorkAxis));
@@ -1059,6 +1076,14 @@ public static partial class ConstructRender
             return;
         switch (box.Work)
         {
+            case BoxWork.Spin when p.D.Trench is TrenchPiece.Wheel or TrenchPiece.Hub or TrenchPiece.Tumbler:
+            {
+                // A bucket wheel's rim, spokes and buckets, its hub's flange, a ladder's tumbler: about the part's own axle (its origin), the
+                // wheel at its rim speed, a tumbler at the chain's (ConstructCutters.WheelRimSpeed, ChainSpeed).
+                var turn = (float)(Now * BucketTurn(c, in p) % Math.Tau);
+                model = model * Matrix4x4.CreateTranslation(-p.Pos) * Matrix4x4.CreateFromAxisAngle(axis, turn) * Matrix4x4.CreateTranslation(p.Pos);
+                break;
+            }
             case BoxWork.Spin:
                 model = model * Matrix4x4.CreateTranslation(-centre) * Matrix4x4.CreateFromAxisAngle(axis, (float)(Now * 2.4 % Math.Tau)) * Matrix4x4.CreateTranslation(centre);
                 break;

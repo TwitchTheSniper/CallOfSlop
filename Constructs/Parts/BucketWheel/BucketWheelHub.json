@@ -1,0 +1,478 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Bucket Wheel Hub",
+  "description": "A bucket wheel's drive: weld its gearbox (+x) to a Box Boom's tip and the wheel to its flange (-x). A Bucket Wheel or Rim Arcs need one on their body to turn. Pressed at any size on the Drive die.",
+  "group": "Gathering",
+  "section": "Bucket wheels",
+  "role": "frame",
+  "tool": "welder",
+  "sizeClass": "medium",
+  "mass": 2600.0,
+  "health": 6000,
+  "armour": 12,
+  "material": "steel",
+  "color": "#7a6236",
+  "attachSeconds": 6.0,
+  "trencher": {
+    "kind": "hub"
+  },
+  "collider": "boxes",
+  "boxes": [
+    {
+      "min": [
+        -0.5,
+        -0.45,
+        -0.45
+      ],
+      "max": [
+        0.4,
+        0.45,
+        0.45
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.45,
+        -0.45,
+        -0.45
+      ],
+      "max": [
+        0.4,
+        0.45,
+        0.45
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 24,
+      "front": "+x",
+      "paintable": false
+    },
+    {
+      "min": [
+        0.4,
+        -0.6,
+        -0.55
+      ],
+      "max": [
+        1.2,
+        0.6,
+        0.55
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        -0.5,
+        -0.6,
+        -0.6
+      ],
+      "max": [
+        -0.42,
+        0.6,
+        0.6
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 24,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.42,
+        0.47,
+        -0.03
+      ],
+      "max": [
+        -0.39,
+        0.53,
+        0.03
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.42,
+        0.3236,
+        0.3236
+      ],
+      "max": [
+        -0.39,
+        0.3836,
+        0.3836
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.42,
+        -0.03,
+        0.47
+      ],
+      "max": [
+        -0.39,
+        0.03,
+        0.53
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.42,
+        -0.3836,
+        0.3236
+      ],
+      "max": [
+        -0.39,
+        -0.3236,
+        0.3836
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.42,
+        -0.53,
+        -0.03
+      ],
+      "max": [
+        -0.39,
+        -0.47,
+        0.03
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.42,
+        -0.3836,
+        -0.3836
+      ],
+      "max": [
+        -0.39,
+        -0.3236,
+        -0.3236
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.42,
+        -0.03,
+        -0.53
+      ],
+      "max": [
+        -0.39,
+        0.03,
+        -0.47
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.42,
+        0.3236,
+        -0.3836
+      ],
+      "max": [
+        -0.39,
+        0.3836,
+        -0.3236
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.39,
+        -0.48,
+        -0.48
+      ],
+      "max": [
+        -0.34,
+        0.48,
+        0.48
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "shape": "tube",
+      "segments": 24,
+      "front": "+x",
+      "inner": 0.85,
+      "paintable": false,
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        0.48,
+        -0.62,
+        -0.57
+      ],
+      "max": [
+        0.52,
+        0.62,
+        0.568
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.66,
+        -0.62,
+        -0.57
+      ],
+      "max": [
+        0.7,
+        0.62,
+        0.568
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.84,
+        -0.62,
+        -0.57
+      ],
+      "max": [
+        0.88,
+        0.62,
+        0.568
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        1.02,
+        -0.62,
+        -0.57
+      ],
+      "max": [
+        1.06,
+        0.62,
+        0.568
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.5,
+        0.6,
+        -0.3
+      ],
+      "max": [
+        1.15,
+        0.95,
+        0.3
+      ],
+      "color": "#7a6236",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x"
+    },
+    {
+      "min": [
+        1.15,
+        0.62,
+        -0.28
+      ],
+      "max": [
+        1.2,
+        0.93,
+        0.28
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x",
+      "paintable": false
+    },
+    {
+      "min": [
+        0.58,
+        0.94,
+        -0.2
+      ],
+      "max": [
+        0.62,
+        0.98,
+        0.2
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.72,
+        0.94,
+        -0.2
+      ],
+      "max": [
+        0.76,
+        0.98,
+        0.2
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.86,
+        0.94,
+        -0.2
+      ],
+      "max": [
+        0.9,
+        0.98,
+        0.2
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        1.0,
+        0.94,
+        -0.2
+      ],
+      "max": [
+        1.04,
+        0.98,
+        0.2
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        1.0,
+        0.6,
+        0.38
+      ],
+      "max": [
+        1.1,
+        0.68,
+        0.48
+      ],
+      "color": "#3a3328",
+      "detail": true,
+      "paintable": false,
+      "work": "glow"
+    },
+    {
+      "min": [
+        0.42,
+        -0.4,
+        0.55
+      ],
+      "max": [
+        1.18,
+        -0.3,
+        0.57
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "finish": "hazard paint"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "-x",
+      "at": [
+        -0.5,
+        0.0,
+        0.0
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "+x",
+      "at": [
+        1.2,
+        0.0,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-y",
+      "at": [
+        0.8,
+        -0.6,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "+z",
+      "at": [
+        0.8,
+        0.0,
+        0.55
+      ],
+      "dir": "+z"
+    },
+    {
+      "name": "-z",
+      "at": [
+        0.8,
+        0.0,
+        -0.55
+      ],
+      "dir": "-z"
+    }
+  ]
+}

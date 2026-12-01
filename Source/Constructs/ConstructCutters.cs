@@ -3,8 +3,8 @@ using System.Text.Json;
 
 namespace CallOfSlop;
 
-/// <summary>Which trencher piece a part is (its file's <c>"trencher"</c> block; TrencherParts.cs).</summary>
-public enum TrenchPiece : byte { None, Chain, Sprocket, Idler, Boom, Auger, Crumber, Pick }
+/// <summary>Which trencher, bucket wheel or bucket ladder piece a part is (its file's <c>"trencher"</c> block; TrencherParts.cs, BucketWheelParts.cs).</summary>
+public enum TrenchPiece : byte { None, Chain, Sprocket, Idler, Boom, Auger, Crumber, Pick, Wheel, Hub, Tumbler, Chute, BoxBoom, Counterweight, LadderFrame }
 
 /// <summary>A Cutter Chain's numbers (its file's <c>"trencher"</c> block, in the part's frame; a pressed chain's grown with it, Pressed.BuildLike).</summary>
 public sealed class CutterDef
@@ -13,9 +13,26 @@ public sealed class CutterDef
     public float Half; // the loop's half height, centre line to the picks' tips (m)
     public float Width; // the cut's width (m)
     public float Pitch; // a link's pitch (m): what the drawing scrolls by
+    public bool IsWheel; // a bucket wheel (or a Rim Arc of one): Root is its centre, Half its radius to the lips, Axis its axle; no Nose
+    public Vector3 Axis = Vector3.UnitX; // a wheel's axle (part frame)
+    public float Share = 1; // a wheel's share of the whole: a Rim Arc 0.25 (four make one wheel)
+    public Vector3 Mid = new(0, 0.70710677f, 0.70710677f); // a Rim Arc: the way from the centre to its middle (part frame); it covers Share x 360 degrees about it
+    public float Rate; // a bucket digger's most (m3/s in dirt, harder ground slower): a wheel 0.000374 D^3 times its share, a ladder 0.105 b^2; 0: as the power cuts (a trencher)
 
-    /// <summary>This chain stretched by <paramref name="s"/> per axis (a pressed one: its blank's size over its like's).</summary>
-    public CutterDef Sized(Vector3 s) => new() { Root = Root * s, Nose = Nose * s, Half = Half * s.Y, Width = Width * s.X, Pitch = Pitch * s.Z };
+    /// <summary>This chain stretched by <paramref name="s"/> per axis (a pressed one: its blank's size over its like's); a wheel's grown alike, so its radius by y.</summary>
+    public CutterDef Sized(Vector3 s) => new() { Root = Root * s, Nose = Nose * s, Half = Half * s.Y, Width = Width * s.X, Pitch = Pitch * s.Z, IsWheel = IsWheel, Axis = Axis, Share = Share, Mid = Share < 1 ? Vector3.Normalize(Mid * s) : Mid, Rate = Rate };
+
+    /// <summary>A bucket wheel's output (m3/s) at diameter <paramref name="d"/> (m): 0.000374 D^3 (design page, "Bucket excavators": 0.08 at 6 m, 5.2 at 24 m).</summary>
+    public static float WheelRate(float d) => 0.000374f * d * d * d;
+
+    /// <summary>A bucket ladder's output (m3/s) for buckets <paramref name="b"/> m wide: 0.105 b^2.</summary>
+    public static float LadderRate(float b) => 0.105f * b * b;
+
+    /// <summary>A bucket digger's power (W) at its rate: 350 kW a cubic metre a second (design page).</summary>
+    public static float BucketWatts(float rate) => 350_000f * rate;
+
+    /// <summary>A wheel's buckets: max(6, 0.8 D).</summary>
+    public static int WheelBuckets(float d) => Math.Max(6, (int)MathF.Round(0.8f * d));
 
     /// <summary>The chain's power (W) at width <paramref name="w"/> (m): 15 kW at 0.3 m, as the width to the power 1.8 (design page, "Trenching chains").</summary>
     public static float Watts(float w) => 15000f * MathF.Pow(MathF.Max(w, 0.01f) / 0.3f, 1.8f);
@@ -48,6 +65,10 @@ public struct CCutter
     public byte OwedMat; // what it cut that hasn't gone into its bin yet: one material
     public float Owed; // ...that many units
     public bool Running; // powered, its sprocket on its body, its Run let it (the last look)
+    public float Share; // a wheel: the share of a whole wheel its Rim Arcs on this centre make (a whole Bucket Wheel 1; ConstructCutters.MergeWheels)
+    public ushort Arcs; // a wheel of Rim Arcs short of a whole: which of the WheelSamples rim points an arc covers (0: all, a whole wheel)
+    public Vector3 ArcB1, ArcB2; // ...the body-frame ways (across its axle) its points' angles are read from
+    public Vector3 Moved; // a wheel: how far its centre has gone in the ground since its last bench cut (the slice's way)
 }
 
 public sealed partial class Construct
@@ -88,7 +109,10 @@ public static class ConstructCutters
     private const float LightHold = 0.1f; // the ground's hold on a loop its chain keeps up with, a share of the cut's force
     private const int ThrowLump = 40; // units: what is thrown goes in lumps (one fill op, one bundle)
     public static long CutOre, CutGround; // units every cutter has cut since start-up, ore and ground (for --trench-check; never saved)
-    private static readonly string[] Kinds = ["chain", "sprocket", "idler", "boom", "auger", "crumber", "pick"];
+    public const float WheelRimSpeed = 3f; // m/s at a bucket wheel's rim, any size (design page): its look turns at this
+    private const int WheelSamples = 16; // points round a wheel's rim that feel the ground
+    private const float WheelEdge = 0.6f; // where a wheel feels the ground either side of its plane, a share of its width (past the bench it last cut)
+    private static readonly string[] Kinds = ["chain", "sprocket", "idler", "boom", "auger", "crumber", "pick", "wheel", "hub", "tumbler", "chute", "boxboom", "counterweight", "ladderframe"];
 
     // ---- The file ----------------------------------------------------------------------------------------------------
 
@@ -99,13 +123,41 @@ public static class ConstructCutters
             return;
         if (b.ValueKind != JsonValueKind.Object || !b.TryGetProperty("kind", out var k) || k.ValueKind != JsonValueKind.String || Array.IndexOf(Kinds, k.GetString()) is var at && at < 0)
             throw new ConstructPartException($"{file}: \"trencher\" is {{\"kind\": one of {string.Join(", ", Kinds)}, ...}}");
-        ConstructParts.Known(b, ["kind", "root", "nose", "half", "width", "throw", "pitch"], file + ": trencher");
+        ConstructParts.Known(b, ["kind", "root", "nose", "half", "width", "throw", "pitch", "axis", "share", "mid", "rate"], file + ": trencher");
         d.Trench = (TrenchPiece)(at + 1);
-        if (d.Trench is not (TrenchPiece.Chain or TrenchPiece.Auger))
+        if (d.Trench is not (TrenchPiece.Chain or TrenchPiece.Auger or TrenchPiece.Wheel or TrenchPiece.Chute))
             return;
         if (!d.IsBin || d.IsVolumeStore || d.IsScoop)
-            throw new ConstructPartException($"{file}: a trencher's chain or auger is a bin (\"storage\": {{\"bulk\": ...}})");
+            throw new ConstructPartException($"{file}: a trencher's chain or auger, a bucket wheel or a ring chute is a bin (\"storage\": {{\"bulk\": ...}})");
         d.TrenchThrow = ConstructParts.Vec(ConstructParts.Need(b, "throw", file + ": trencher"), file, "trencher.throw");
+        if (d.Trench == TrenchPiece.Wheel)
+        {
+            var wd = new CutterDef
+            {
+                IsWheel = true,
+                Root = ConstructParts.Vec(ConstructParts.Need(b, "root", file + ": trencher"), file, "trencher.root"),
+                Axis = ConstructParts.Vec(ConstructParts.Need(b, "axis", file + ": trencher"), file, "trencher.axis"),
+                Half = ConstructParts.Num(ConstructParts.Need(b, "half", file + ": trencher"), file, "trencher.half"),
+                Width = ConstructParts.Num(ConstructParts.Need(b, "width", file + ": trencher"), file, "trencher.width"),
+                Share = ConstructParts.Opt(b, "share") is { } sh ? ConstructParts.Num(sh, file, "trencher.share") : 1f,
+            };
+            if (ConstructParts.Opt(b, "mid") is { } mid)
+                wd.Mid = ConstructParts.Vec(mid, file, "trencher.mid");
+            if (wd.Share < 1 && (wd.Mid.LengthSquared() < 0.01f || MathF.Abs(Vector3.Dot(Vector3.Normalize(wd.Mid), wd.Axis)) > 0.05f))
+                throw new ConstructPartException($"{file}: a Rim Arc's mid is a way across its axle");
+            wd.Mid = Vector3.Normalize(wd.Mid);
+            ConstructParts.Range(wd.Half, 0.25f, 40, file, "trencher.half");
+            ConstructParts.Range(wd.Width, 0.1f, 2 * GroundShape.BenchMaxRadius, file, "trencher.width");
+            ConstructParts.Range(wd.Share, 0.05f, 1, file, "trencher.share");
+            if (MathF.Abs(wd.Axis.Length() - 1) > 0.01f || MathF.Abs(MathF.Abs(wd.Axis.X) + MathF.Abs(wd.Axis.Y) + MathF.Abs(wd.Axis.Z) - 1) > 0.01f)
+                throw new ConstructPartException($"{file}: a bucket wheel's axis is one of the part's axes");
+            if (d.PowerDraw <= 0)
+                throw new ConstructPartException($"{file}: a bucket wheel draws power (\"power\": watts)");
+            wd.Rate = CutterDef.WheelRate(2 * wd.Half) * wd.Share;
+            d.Cutter = wd;
+            d.DataIn = [ConstructGatherer.RunPort];
+            return;
+        }
         if (d.Trench != TrenchPiece.Chain)
             return;
         var cd = new CutterDef
@@ -115,7 +167,9 @@ public static class ConstructCutters
             Half = ConstructParts.Num(ConstructParts.Need(b, "half", file + ": trencher"), file, "trencher.half"),
             Width = ConstructParts.Num(ConstructParts.Need(b, "width", file + ": trencher"), file, "trencher.width"),
             Pitch = ConstructParts.Opt(b, "pitch") is { } pt ? ConstructParts.Num(pt, file, "trencher.pitch") : 0.2f,
+            Rate = ConstructParts.Opt(b, "rate") is { } rt ? ConstructParts.Num(rt, file, "trencher.rate") : 0f, // (a bucket ladder's: its buckets cap it)
         };
+        ConstructParts.Range(cd.Rate, 0, 100, file, "trencher.rate");
         ConstructParts.Range(cd.Half, 0.05f, 20, file, "trencher.half");
         ConstructParts.Range(cd.Width, 0.1f, 2 * GroundShape.BenchMaxRadius, file, "trencher.width");
         if (Vector3.Distance(cd.Root, cd.Nose) < 0.5f)
@@ -133,19 +187,124 @@ public static class ConstructCutters
         if (like.Cutter is not { } cd)
             return;
         d.Cutter = cd.Sized(s);
-        d.PowerDraw = Pressed.Sig3(CutterDef.Watts(d.Cutter.Width));
+        if (cd.IsWheel)
+            d.Cutter.Rate = CutterDef.WheelRate(2 * d.Cutter.Half) * cd.Share;
+        else if (cd.Rate > 0)
+            d.Cutter.Rate = CutterDef.LadderRate(d.Cutter.Width);
+        d.PowerDraw = Pressed.Sig3(d.Cutter.Rate > 0 ? CutterDef.BucketWatts(d.Cutter.Rate) : CutterDef.Watts(d.Cutter.Width));
+    }
+
+    /// <summary>Does this piece go into the cut (its boxes leave the ground's contacts to its cutter's row while one on its body is in the ground)?</summary>
+    public static bool Digs(TrenchPiece t) => t is TrenchPiece.Chain or TrenchPiece.Sprocket or TrenchPiece.Idler or TrenchPiece.Boom or TrenchPiece.Crumber
+        or TrenchPiece.Wheel or TrenchPiece.Hub or TrenchPiece.Tumbler or TrenchPiece.LadderFrame;
+
+    /// <summary>
+    /// After the body's cutters are found (ConstructScoops.RebuildScoops): Rim Arcs on one centre and axle, on one segment, cut as one
+    /// wheel. The first keeps its place with the sum of their shares (at most a whole wheel); the rest leave the list (they turn and draw power
+    /// with it: <see cref="ArcMates"/>).
+    /// </summary>
+    internal static void MergeWheels(Construct c)
+    {
+        for (var k = 0; k < c.CutterCount; k++)
+        {
+            ref var s = ref c.Cutters![k];
+            var d = c.Parts[s.Part].D;
+            s.Share = d.Cutter is { IsWheel: true } w ? w.Share : 1;
+        }
+        for (var k = c.CutterCount - 1; k > 0; k--)
+        {
+            ref var p = ref c.Parts[c.Cutters![k].Part];
+            if (p.D.Cutter is not { IsWheel: true } wk || wk.Share >= 1)
+                continue;
+            for (var j = 0; j < k; j++)
+            {
+                ref var q = ref c.Parts[c.Cutters[j].Part];
+                if (q.D.Cutter is not { IsWheel: true } wj || wj.Share >= 1 || !SameWheel(c, in p, wk, in q, wj))
+                    continue;
+                c.Cutters[j].Share = MathF.Min(1, c.Cutters[j].Share + c.Cutters[k].Share);
+                c.Cutters[k] = c.Cutters[--c.CutterCount];
+                break;
+            }
+        }
+        for (var k = 0; k < c.CutterCount; k++)
+            ArcMask(c, ref c.Cutters![k]);
+    }
+
+    /// <summary>Which rim points a wheel of Rim Arcs short of a whole covers (the empty part of its circle feels and cuts nothing).</summary>
+    private static void ArcMask(Construct c, ref CCutter s)
+    {
+        s.Arcs = 0;
+        ref var p = ref c.Parts[s.Part];
+        if (p.D.Cutter is not { IsWheel: true } w || w.Share >= 1 || s.Share >= 0.999f)
+            return;
+        var axis = Rot24.Apply(p.Rot, w.Axis);
+        s.ArcB1 = Rot24.Apply(p.Rot, w.Mid);
+        s.ArcB2 = Vector3.Cross(axis, s.ArcB1);
+        uint mask = 0;
+        foreach (var i in c.Specials)
+        {
+            ref var q = ref c.Parts[i];
+            if (q.D.Cutter is not { IsWheel: true } wq || wq.Share >= 1 || i != s.Part && !SameWheel(c, in p, w, in q, wq))
+                continue;
+            var m = Rot24.Apply(q.Rot, wq.Mid);
+            var th = MathF.Atan2(Vector3.Dot(m, s.ArcB2), Vector3.Dot(m, s.ArcB1));
+            var span = wq.Share * MathF.PI + 0.01f;
+            for (var j = 0; j < WheelSamples; j++)
+            {
+                var d = MathF.Abs(MathF.IEEERemainder(MathF.Tau * j / WheelSamples - th, MathF.Tau));
+                if (d <= span)
+                    mask |= 1u << j;
+            }
+        }
+        s.Arcs = mask == (1u << WheelSamples) - 1 ? (ushort)0 : (ushort)mask;
+    }
+
+    /// <summary>Does a rim point (world way <paramref name="dw"/> from the centre) lie on one of the wheel's arcs? (<paramref name="qi"/>: world to body.)</summary>
+    private static bool OnArc(in CCutter s, Quaternion qi, Vector3 dw)
+    {
+        if (s.Arcs == 0)
+            return true;
+        var d = Vector3.Transform(dw, qi);
+        var j = (int)MathF.Round(MathF.Atan2(Vector3.Dot(d, s.ArcB2), Vector3.Dot(d, s.ArcB1)) / (MathF.Tau / WheelSamples));
+        j = ((j % WheelSamples) + WheelSamples) % WheelSamples;
+        return (s.Arcs & (1 << j)) != 0;
+    }
+
+    /// <summary>Do two Rim Arcs make one wheel (one segment, one centre, one axle line, one radius)?</summary>
+    private static bool SameWheel(Construct c, in CPart a, CutterDef wa, in CPart b, CutterDef wb) =>
+        a.Seg == b.Seg && MathF.Abs(wa.Half - wb.Half) < 0.05f * wa.Half
+        && Vector3.DistanceSquared(a.Pos + Rot24.Apply(a.Rot, wa.Root), b.Pos + Rot24.Apply(b.Rot, wb.Root)) < 0.04f
+        && MathF.Abs(Vector3.Dot(Rot24.Apply(a.Rot, wa.Axis), Rot24.Apply(b.Rot, wb.Axis))) > 0.99f;
+
+    /// <summary>The 10 Hz look: the other Rim Arcs of a lead's wheel show busy with it (so they draw their power and turn).</summary>
+    private static void ArcMates(ConstructWorld world, Construct c, int lead, bool busy)
+    {
+        ref var p = ref c.Parts[lead];
+        if (p.D.Cutter is not { IsWheel: true } w || w.Share >= 1)
+            return;
+        foreach (var i in c.Specials)
+        {
+            if (i == lead)
+                continue;
+            ref var q = ref c.Parts[i];
+            if (q.D.Cutter is { IsWheel: true } wq && wq.Share < 1 && SameWheel(c, in p, w, in q, wq) && world.StoreOf(c, i) is { } st)
+            {
+                ConstructGatherer.SetHeld(world, st, ConstructGatherer.HeldOff(c, lead));
+                ConstructGatherer.SetBusy(world, st, busy);
+            }
+        }
     }
 
     // ---- The step ----------------------------------------------------------------------------------------------------
 
     /// <summary>Is this part a trencher piece that leaves the ground's contacts to its chain's row while a chain on its body is in the ground?</summary>
-    public static bool InCut(Construct c, int part) => c.CutterInGround && c.Parts[part].D.Trench is not (TrenchPiece.None or TrenchPiece.Auger or TrenchPiece.Pick);
+    public static bool InCut(Construct c, int part) => c.CutterInGround && Digs(c.Parts[part].D.Trench);
 
-    /// <summary>Has the body a Trencher Sprocket (what turns its chains)?</summary>
-    private static bool HasSprocket(Construct c)
+    /// <summary>Has the body what turns this cutter: a Trencher Sprocket or a Tumbler for a chain, a Bucket Wheel Hub for a wheel?</summary>
+    private static bool HasSprocket(Construct c, CutterDef cd)
     {
         foreach (var i in c.Specials) // (a trencher piece is never plain: its Trench field makes it special)
-            if (c.Parts[i].D.Trench == TrenchPiece.Sprocket)
+            if (cd.IsWheel ? c.Parts[i].D.Trench == TrenchPiece.Hub : c.Parts[i].D.Trench is TrenchPiece.Sprocket or TrenchPiece.Tumbler)
                 return true;
         return false;
     }
@@ -209,10 +368,11 @@ public static class ConstructCutters
         ref var p = ref c.Parts[s.Part];
         if (slow)
         {
-            s.Running = !p.Broken && ConstructRecycler.Powered(world, c, s.Part) && !ConstructGatherer.HeldOff(c, s.Part) && HasSprocket(c);
+            s.Running = !p.Broken && ConstructRecycler.Powered(world, c, s.Part) && !ConstructGatherer.HeldOff(c, s.Part) && HasSprocket(c, p.D.Cutter!);
             ConstructGatherer.SetHeld(world, st, ConstructGatherer.HeldOff(c, s.Part));
             Hand(world, query, c, ref s, st);
             ConstructGatherer.SetBusy(world, st, s.Linger > 0 && s.Running);
+            ArcMates(world, c, s.Part, s.Linger > 0 && s.Running);
         }
         if (c.Asleep)
         {
@@ -221,6 +381,11 @@ public static class ConstructCutters
         }
         var d = p.D;
         var cd = d.Cutter!;
+        if (cd.IsWheel)
+        {
+            Wheel(world, query, c, ref s, in p, cd, st, slow, dt);
+            return;
+        }
         c.WorldFrame(p.Seg, out var q, out var t);
         var root = At(p, q, t, cd.Root);
         var nose = At(p, q, t, cd.Nose);
@@ -285,7 +450,7 @@ public static class ConstructCutters
         if (s.Running)
         {
             var swept = area * cd.Width * dt;
-            var chew = d.PowerDraw / energy * dt; // (m3 the chain's power cuts this tick)
+            var chew = (cd.Rate > 0 ? cd.Rate * DirtEnergy / energy : d.PowerDraw / energy) * dt; // (m3 the chain's power cuts this tick; a bucket ladder's buckets cap it, slower in harder ground)
             s.Swept += swept;
             s.Backlog = Math.Clamp(s.Backlog + swept - chew, 0, cd.Width * depthDown * 4);
             hold = Math.Clamp(s.Backlog / MathF.Max(cd.Width * depthDown * 0.25f, 1e-3f), LightHold, table.ScoopFullForce);
@@ -300,6 +465,171 @@ public static class ConstructCutters
         s.Up = moving ? -way : up;
         s.Drag = force * LightHold;
         s.Cap = force * hold;
+    }
+
+    /// <summary>
+    /// A bucket wheel's tick (from <see cref="One"/>): its rim felt at <see cref="WheelSamples"/> points round its centre in the wheel's plane.
+    /// In the ground (as it is now) it is engaged; the face it bites (its depth into the ground as built) and how its centre moves give the
+    /// ground it goes through: slewed along its axle, the rim's segment under the ground; crowded in its own plane, its width by that depth;
+    /// lowered, its width by the chord. Its buckets cut at most <see cref="CutterDef.Rate"/> (by its Rim Arcs' share, slower in harder
+    /// ground); the rest is the backlog that holds it back, as a chain's. A slice's worth of ground (its face area by a metre) lays a bench
+    /// cut over what the rim has in the ground, swept the way the centre went since the last one.
+    /// </summary>
+    private static void Wheel(ConstructWorld world, IWorldQuery query, Construct c, ref CCutter s, in CPart p, CutterDef cd, CStore st, bool slow, float dt)
+    {
+        c.WorldFrame(p.Seg, out var q, out var t);
+        var centre = At(p, q, t, cd.Root);
+        var axis = Dir(p, q, cd.Axis);
+        var move = s.HasLast ? centre - s.LastRoot : Vector3.Zero;
+        (s.LastRoot, s.LastNose, s.HasLast) = (centre, centre, true);
+        if (move.Length() > MaxSpeed * dt)
+            move = Vector3.Zero;
+        var g = world.ScoopGround;
+        if (g is not { Live: true } || p.Broken || c.PartCount < 2 || s.Hard > 0)
+        {
+            s.Engaged = false;
+            s.Swept = s.Backlog = 0;
+            return;
+        }
+        var up = GravityFrames.UpAt(centre);
+        var down = up - axis * Vector3.Dot(up, axis); // (the wheel's plane's up)
+        if (down.LengthSquared() < 0.01f)
+        {
+            s.Engaged = false; // (a wheel lying flat: its rim isn't a cutter)
+            return;
+        }
+        var u1 = Vector3.Normalize(down);
+        var u2 = Vector3.Cross(axis, u1);
+        var r = cd.Half;
+        var qi = Quaternion.Conjugate(q);
+        float deepest = float.NegativeInfinity;
+        var low = centre - u1 * r; // (the rim point deepest in the ground: the hold's row)
+        for (var i = 0; i < WheelSamples; i++)
+        {
+            var a = MathF.Tau * i / WheelSamples;
+            var dw = MathF.Cos(a) * u1 + MathF.Sin(a) * u2;
+            if (!OnArc(in s, qi, dw))
+                continue; // (a wheel of Rim Arcs short of a whole: no buckets there)
+            var pt = centre + r * dw;
+            foreach (var e in (ReadOnlySpan<float>)[-WheelEdge * cd.Width, 0, WheelEdge * cd.Width])
+            {
+                var dep = Depth(query, pt + axis * e);
+                if (dep > deepest)
+                    (deepest, low) = (dep, pt);
+            } // (the buckets' sides too: a slewed wheel's leading side is in the face as it is now)
+        }
+        var bite = deepest; // (how deep its rim is in the ground as it is now: the slice it takes)
+        if (deepest <= -0.05f)
+        {
+            if (s.Engaged && s.Swept > 0.05f && slow)
+                WheelBench(world, query, g, c, ref s, cd, st, centre, axis, u1, up, qi, true);
+            s.Engaged = false;
+            s.Swept = s.Backlog = 0;
+            s.Moved = Vector3.Zero;
+            s.HasBench = false;
+            return;
+        }
+        var h = Math.Clamp(bite, 0.05f, 2 * r); // (how deep the rim bites into the ground as built)
+        var chord = 2 * MathF.Sqrt(MathF.Max(0, 2 * r * h - h * h));
+        var seg = r * r * MathF.Acos(Math.Clamp((r - h) / r, -1, 1)) - (r - h) * MathF.Sqrt(MathF.Max(0, 2 * r * h - h * h)); // (the rim's segment under the ground)
+        var w = cd.Width;
+        var inPlane = Vector3.Cross(up, axis);
+        inPlane = inPlane.LengthSquared() > 1e-4f ? Vector3.Normalize(inPlane) : u2;
+        var v = move / dt;
+        var rate = MathF.Abs(Vector3.Dot(v, axis)) * seg + MathF.Abs(Vector3.Dot(v, inPlane)) * w * h + MathF.Max(0, -Vector3.Dot(v, up)) * w * chord; // (m3/s it goes through)
+        s.Engaged = true;
+        var table = DiggingTable.Current;
+        var energy = s.Energy > 0 ? s.Energy : DirtEnergy;
+        var face = MathF.Max(seg, w * h); // (m2: what a metre of slew or crowd takes)
+        var force = energy * face;
+        var moving = rate > 0.005f;
+        var way = moving ? Vector3.Normalize(v + new Vector3(1e-6f)) : Vector3.Zero;
+        float hold;
+        if (s.Running)
+        {
+            var swept = rate * dt;
+            var chew = cd.Rate / cd.Share * MathF.Min(1, s.Share) * DirtEnergy / energy * dt; // (m3 its buckets take this tick: harder ground fills them slower)
+            s.Swept += swept;
+            s.Moved += move;
+            s.Backlog = Math.Clamp(s.Backlog + swept - chew, 0, face * 4);
+            hold = Math.Clamp(s.Backlog / MathF.Max(face * 0.25f, 1e-3f), LightHold, table.ScoopFullForce);
+            if (moving)
+                s.Linger = BusyLinger;
+            if (slow && (s.Swept >= face * BenchEvery || s.Swept > 0.02f && (!s.HasBench || Vector3.Dot(s.BenchA - (centre - u1 * r), up) >= PlungeEvery)))
+                WheelBench(world, query, g, c, ref s, cd, st, centre, axis, u1, up, qi, false);
+        }
+        else
+            hold = table.ScoopFullForce; // (a still wheel is a solid in the face)
+        s.Row = low;
+        s.Up = moving ? -way : up;
+        s.Drag = force * LightHold;
+        s.Cap = force * hold;
+    }
+
+    /// <summary>
+    /// A bucket wheel's bench cut: a level box over every rim point in the ground (and the buckets' width either side of the wheel's plane),
+    /// along the way its centre went since the last cut (or along its axle: a slew) and back to the last bench, its floor at the rim's lowest.
+    /// Wider than a bench can take (half <see cref="GroundShape.BenchMaxRadius"/>), it keeps the middle.
+    /// </summary>
+    private static void WheelBench(ConstructWorld world, IWorldQuery query, IScoopGround g, Construct c, ref CCutter s, CutterDef cd, CStore st, Vector3 centre, Vector3 axis, Vector3 u1, Vector3 up, Quaternion qi, bool last)
+    {
+        var table = DiggingTable.Current;
+        if (!g.LogRoom)
+        {
+            ConstructScoops.Mark(world, st, ConstructScoops.BlockLogFull);
+            return;
+        }
+        if (world.ScoopOps >= table.ScoopOpsPerStep)
+            return;
+        var line = s.Moved - up * Vector3.Dot(s.Moved, up);
+        if (line.LengthSquared() < 0.01f)
+            line = axis - up * Vector3.Dot(axis, up);
+        if (line.LengthSquared() < 1e-4f)
+            return;
+        line = Vector3.Normalize(line);
+        var across = Vector3.Normalize(Vector3.Cross(up, line));
+        var u2 = Vector3.Cross(axis, u1);
+        var r = cd.Half;
+        float smin = float.MaxValue, smax = float.MinValue, cmin = float.MaxValue, cmax = float.MinValue, floor = float.MaxValue, top = float.MinValue;
+        var o = centre;
+        for (var i = 0; i < WheelSamples; i++)
+        {
+            var a = MathF.Tau * i / WheelSamples;
+            var dw = MathF.Cos(a) * u1 + MathF.Sin(a) * u2;
+            if (!OnArc(in s, qi, dw))
+                continue;
+            var pt0 = centre + r * dw;
+            foreach (var e in (ReadOnlySpan<float>)[-WheelEdge * cd.Width, 0, WheelEdge * cd.Width])
+            {
+                var pt = pt0 + axis * e;
+                var dep = Depth(query, pt);
+                if (dep <= 0)
+                    continue;
+                var rel = pt - o;
+                var sp = Vector3.Dot(rel, line);
+                var cp = Vector3.Dot(rel, across);
+                (smin, smax, cmin, cmax) = (MathF.Min(smin, sp), MathF.Max(smax, sp), MathF.Min(cmin, cp), MathF.Max(cmax, cp));
+                var hgt = Vector3.Dot(pt - o, up);
+                floor = MathF.Min(floor, hgt);
+                top = MathF.Max(top, hgt + dep);
+            }
+        }
+        if (smin > smax)
+            return;
+        if (s.HasBench)
+            foreach (var e in (ReadOnlySpan<Vector3>)[s.BenchA, s.BenchB])
+            {
+                var rel = e - o;
+                var sp = Vector3.Dot(rel, line);
+                if (MathF.Abs(Vector3.Dot(rel, across) - (cmin + cmax) * 0.5f) <= MathF.Max(cmax - cmin, cd.Width) && sp > smin - 4 && sp < smax + 4 && MathF.Max(smax, sp) - MathF.Min(smin, sp) <= GroundShape.BenchMaxLength - 1)
+                    (smin, smax) = (MathF.Min(smin, sp), MathF.Max(smax, sp));
+            }
+        var half = Math.Clamp((cmax - cmin) * 0.5f, MinWidth, GroundShape.BenchMaxRadius);
+        var mid = o + across * ((cmin + cmax) * 0.5f);
+        var height = Math.Clamp(top + Headroom - floor, TerrainEdits.MinSpan + 0.05f, GroundShape.BenchMaxHeight);
+        var len = MathF.Min(smax - smin, GroundShape.BenchMaxLength);
+        Cut(world, query, g, c, ref s, st, mid + line * (smax - len) + up * floor, mid + line * smax + up * floor, half, height, up, last);
+        s.Moved = Vector3.Zero;
     }
 
     /// <summary>Has the loop gone half a metre deeper than its last bench's floor (a boom lowered into the cut)?</summary>
@@ -372,7 +702,17 @@ public static class ConstructCutters
         var height = Math.Clamp(top + Headroom - floor, TerrainEdits.MinSpan + 0.05f, GroundShape.BenchMaxHeight);
         var a = o + line * smin + up * floor;
         var b = o + line * smax + up * floor;
-        var op = new DigOp(DigKind.BenchCut, a, MathF.Min(MathF.Max(cd.Width * 0.5f, MinWidth), GroundShape.BenchMaxRadius), To: b + up * height).Quantised;
+        Cut(world, query, g, c, ref s, st, a, b, MathF.Min(MathF.Max(cd.Width * 0.5f, MinWidth), GroundShape.BenchMaxRadius), height, up, last);
+    }
+
+    /// <summary>
+    /// A bench cut laid (both cutters): a level box from <paramref name="a"/> to <paramref name="b"/> (its floor's middle line),
+    /// <paramref name="half"/> each side and <paramref name="height"/> up. What it measures, ore and ground, is owed to the cutter's bin.
+    /// </summary>
+    private static void Cut(ConstructWorld world, IWorldQuery query, IScoopGround g, Construct c, ref CCutter s, CStore st, Vector3 a, Vector3 b, float half, float height, Vector3 up, bool last)
+    {
+        var table = DiggingTable.Current;
+        var op = new DigOp(DigKind.BenchCut, a, half, To: b + up * height).Quantised;
         Span<float> vol = stackalloc float[(int)GroundKind.COUNT];
         var total = g.Measure(in op, vol);
         world.ScoopOps++;
@@ -449,7 +789,7 @@ public static class ConstructCutters
     // ---- Handing on and throwing -------------------------------------------------------------------------------------
 
     /// <summary>
-    /// 10 Hz: the chain's bin hands what it holds to a Spoil Auger on its body (the nearest with room for it), pays in what it owes, and
+    /// 10 Hz: the chain's (or wheel's) bin hands what it holds to a Spoil Auger or a Ring Chute on its body (the nearest with room for it), pays in what it owes, and
     /// throws off its spout when nothing takes it; each auger with no belt or chute from its Spoil out throws what it holds off its own.
     /// </summary>
     private static void Hand(ConstructWorld world, IWorldQuery query, Construct c, ref CCutter s, CStore st)
@@ -468,7 +808,7 @@ public static class ConstructCutters
         foreach (var i in c.Specials)
         {
             ref var ap = ref c.Parts[i];
-            if (ap.D.Trench != TrenchPiece.Auger || ap.Broken || world.StoreOf(c, i) is not { Amount: > 0 } ast)
+            if (ap.D.Trench is not (TrenchPiece.Auger or TrenchPiece.Chute) || ap.Broken || world.StoreOf(c, i) is not { Amount: > 0 } ast)
                 continue;
             if (LinkedOut(c, i))
                 continue;
@@ -478,7 +818,7 @@ public static class ConstructCutters
         }
     }
 
-    /// <summary>The nearest whole Spoil Auger on the body that takes <paramref name="material"/> (0: any auger at all), or -1.</summary>
+    /// <summary>The nearest whole Spoil Auger or Ring Chute on the body that takes <paramref name="material"/> (0: any at all), or -1.</summary>
     private static int Auger(ConstructWorld world, Construct c, int from, byte material)
     {
         var best = -1;
@@ -486,7 +826,7 @@ public static class ConstructCutters
         foreach (var i in c.Specials)
         {
             ref var ap = ref c.Parts[i];
-            if (ap.D.Trench != TrenchPiece.Auger || ap.Broken || world.StoreOf(c, i) is not { } ast)
+            if (ap.D.Trench is not (TrenchPiece.Auger or TrenchPiece.Chute) || ap.Broken || world.StoreOf(c, i) is not { } ast)
                 continue;
             if (material != 0 && (ast.Amount > 0 && ast.Material != material || ast.Amount >= ConstructStorage.Capacity(c, i)))
                 continue;
@@ -514,8 +854,9 @@ public static class ConstructCutters
     {
         if (st.Amount <= 0 || world.ScoopGround is null)
             return;
-        var lump = force ? st.Amount : Math.Min(st.Amount, ThrowLump);
-        if (!force && st.Amount < ThrowLump && st.Amount < ConstructStorage.Capacity(c, part) / 2)
+        var each = c.Parts[part].D.Trench is TrenchPiece.Wheel or TrenchPiece.Chute ? Math.Max(ThrowLump, ConstructStorage.Capacity(c, part) / 4) : ThrowLump; // (a bucket wheel's flow drops in bigger lumps: fewer fill ops and bundles)
+        var lump = force ? st.Amount : Math.Min(st.Amount, each);
+        if (!force && st.Amount < each && st.Amount < ConstructStorage.Capacity(c, part) / 2)
             return; // (it waits for a lump: one op or one bundle at a time)
         ref var p = ref c.Parts[part];
         c.WorldFrame(p.Seg, out var q, out var t);
@@ -534,14 +875,43 @@ public static class ConstructCutters
 
     // ---- The look line -----------------------------------------------------------------------------------------------
 
+    /// <summary>The share of a whole wheel this cutter's wheel has on its body (its Rim Arcs on one centre; a Bucket Wheel 1). Both peers.</summary>
+    public static float WheelShare(Construct c, int part, CutterDef cd)
+    {
+        if (!cd.IsWheel || cd.Share >= 1)
+            return 1;
+        ref var p = ref c.Parts[part];
+        var sum = 0f;
+        foreach (var i in c.Specials)
+        {
+            ref var q = ref c.Parts[i];
+            if (q.D.Cutter is { IsWheel: true } wq && wq.Share < 1 && (i == part || SameWheel(c, in p, cd, in q, wq)))
+                sum += wq.Share;
+        }
+        return MathF.Min(1, sum);
+    }
+
     /// <summary>"Cutter Chain: 0.30 m wide, 15 kW - cutting, 12/60 dirt - Spoil out: a Spoil Auger takes it".</summary>
     public static string Look(Construct c, int part, ConstructPartDef d, CStore st)
     {
         var tbl = RecyclingTable.Current;
         var held = st.Amount > 0 ? $"{st.Amount}/{d.BulkCapacity} {tbl.NameOf(st.Material)}" : "empty";
         if (d.Cutter is not { } cd)
-            return $"{d.Name}: {held} - {(st.Busy ? "throwing" : "idle")}{(LinkedOut(c, part) ? " - its Spoil out link takes it" : " - throws off its spout")}";
-        var sprocket = HasSprocket(c);
+            return $"{d.Name}: {held} - {(st.Busy ? "throwing" : "idle")}{(LinkedOut(c, part) ? $" - its {(d.Trench == TrenchPiece.Chute ? "Out" : "Spoil out")} link takes it" : d.Trench == TrenchPiece.Chute ? " - drops off its lip" : " - throws off its spout")}";
+        var sprocket = HasSprocket(c, cd);
+        var rate = cd.Rate > 0 ? cd.Rate / cd.Share * MathF.Min(1, WheelShare(c, part, cd)) : 0;
+        if (cd.IsWheel)
+        {
+            var d2 = 2 * cd.Half;
+            var ws = st.Held ? "held off: its Run wire is off" : !sprocket ? "no Bucket Wheel Hub on its body to turn it" : st.Busy ? "cutting" : "turning: slew or crowd it into a face";
+            var whole = cd.Share < 1 ? $", {WheelShare(c, part, cd) * 4:0} of 4 arcs" : "";
+            return $"{d.Name}: {d2:0.0} m wheel{whole}, {CutterDef.WheelBuckets(d2)} buckets, {rate:0.00} m3/s in dirt, {d.PowerDraw / 1000f:0} kW, benches to {0.6f * d2:0.0} m - {ws} - {held}";
+        }
+        if (cd.Rate > 0)
+        {
+            var ls = st.Held ? "held off: its Run wire is off" : !sprocket ? "no Tumbler on its body to turn it" : st.Busy ? "digging" : "running: lower it into the ground";
+            return $"{d.Name}: {cd.Width:0.00} m buckets, {rate:0.00} m3/s in dirt, {d.PowerDraw / 1000f:0} kW, digs {Vector3.Distance(cd.Root, cd.Nose) * 0.7f:0.0} m deep - {ls} - {held}";
+        }
         var state = st.Held ? "held off: its Run wire is off" : !sprocket ? "no Trencher Sprocket on its body to turn it" : st.Busy ? "cutting" : "running: push it into the ground";
         var reach = Vector3.Distance(cd.Root, cd.Nose) * 0.87f;
         return $"{d.Name}: {cd.Width:0.00} m wide, {d.PowerDraw / 1000f:0} kW, digs {reach:0.0} m deep at 60 degrees - {state} - {held}";

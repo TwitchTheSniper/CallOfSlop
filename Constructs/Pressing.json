@@ -2324,6 +2324,38 @@
      "along": "z",
      "dieFeatures": false,
      "uniform": "x"
+    },
+    {
+     "id": "bucketwheel",
+     "like": "Bucket Wheel",
+     "label": "bucket wheel",
+     "preset": "plate 600x50x600 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false,
+     "uniform": "y"
+    },
+    {
+     "id": "ringchute",
+     "like": "Ring Chute",
+     "label": "ring chute",
+     "preset": "plate 80x50x200 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false,
+     "uniform": "x"
+    },
+    {
+     "id": "counterweight",
+     "like": "Counterweight",
+     "label": "counterweight",
+     "preset": "plate 200x50x200 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false
     }
    ]
   },
@@ -3767,6 +3799,38 @@
        "strength": false
       }
      ],
+     "dieFeatures": false
+    },
+    {
+     "id": "wheelhub",
+     "like": "Bucket Wheel Hub",
+     "label": "bucket wheel hub",
+     "preset": "solid 120x120x170 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false,
+     "uniform": "y"
+    },
+    {
+     "id": "tumbler",
+     "like": "Tumbler",
+     "label": "tumbler",
+     "preset": "solid 100x100x60 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false,
+     "uniform": "y"
+    },
+    {
+     "id": "ladderchain",
+     "like": "Bucket Ladder Chain",
+     "label": "bucket ladder chain",
+     "preset": "solid 100x220x740 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
      "dieFeatures": false
     }
    ]
@@ -5921,6 +5985,37 @@
      "blanks": [
       "hollow"
      ],
+     "dieFeatures": false
+    },
+    {
+     "id": "rimarc",
+     "like": "Rim Arc",
+     "label": "rim arc",
+     "preset": "hollow 600x600x1200 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false,
+     "uniform": "y"
+    },
+    {
+     "id": "boxboom",
+     "like": "Box Boom",
+     "label": "box boom",
+     "preset": "hollow 120x150x1200 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
+     "dieFeatures": false
+    },
+    {
+     "id": "ladderframe",
+     "like": "Ladder Frame",
+     "label": "ladder frame",
+     "preset": "hollow 40x70x600 steel",
+     "auto": false,
+     "body": "like",
+     "along": "z",
      "dieFeatures": false
     }
    ]
@@ -12953,6 +13048,60 @@
    "die": "tank",
    "pattern": "collarhopper",
    "blank": "hollow 60x60x60 steel"
+  },
+  {
+   "part": "Bucket Wheel",
+   "die": "plate",
+   "pattern": "bucketwheel",
+   "blank": "plate 600x50x600 steel"
+  },
+  {
+   "part": "Rim Arc",
+   "die": "beam",
+   "pattern": "rimarc",
+   "blank": "hollow 600x600x1200 steel"
+  },
+  {
+   "part": "Bucket Wheel Hub",
+   "die": "drive",
+   "pattern": "wheelhub",
+   "blank": "solid 120x120x170 steel"
+  },
+  {
+   "part": "Ring Chute",
+   "die": "plate",
+   "pattern": "ringchute",
+   "blank": "plate 80x50x200 steel"
+  },
+  {
+   "part": "Box Boom",
+   "die": "beam",
+   "pattern": "boxboom",
+   "blank": "hollow 120x150x1200 steel"
+  },
+  {
+   "part": "Counterweight",
+   "die": "plate",
+   "pattern": "counterweight",
+   "blank": "plate 200x50x200 steel"
+  },
+  {
+   "part": "Tumbler",
+   "die": "drive",
+   "pattern": "tumbler",
+   "blank": "solid 100x100x60 steel"
+  },
+  {
+   "part": "Ladder Frame",
+   "die": "beam",
+   "pattern": "ladderframe",
+   "blank": "hollow 40x70x600 steel"
+  },
+  {
+   "part": "Bucket Ladder Chain",
+   "die": "drive",
+   "pattern": "ladderchain",
+   "blank": "solid 100x220x740 steel"
   }
  ]
 }

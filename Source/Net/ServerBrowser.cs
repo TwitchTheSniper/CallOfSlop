@@ -937,7 +937,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      went, so parts have new ids, and their Assembler rows went (rows mark 8); no message changed.
     // 542: the Trencher Pick went (the drill kit's Cutter Pick, pressed on the Bit die, is the chain's loose pick), so part ids after it move
     //      and the Bracket die's last pattern went; no message changed.
-    public const ushort ProtocolVersion = 542;
+    // 543: the bucket wheel's and bucket ladder's nine part files came in (ore extraction kit, brief H), so part ids after them move and
+    //      the Plate, Drive and Beam dies gained patterns at their ends; no message changed.
+    public const ushort ProtocolVersion = 543;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

@@ -1360,7 +1360,11 @@ public static class Pressed
         static float Vol(Vector3 v) => v.X * v.Y * v.Z;
         if (made.Scoop is { } sc) // (a bucket: its numbers grown with it, Pressed.SizeScoop)
             Console.WriteLine($"[press] bucket {sc.Width:0.##} m wide: holds {made.BulkCapacity} units ({Vol(made.FillMax - made.FillMin):0.##} m3), cut force {sc.CutForce:0} N, bite {sc.BiteRadius:0.##} m x {sc.Bites}, reach {sc.Reach:0.##} m, pours {sc.PourRate:0.#} units/s{(sc.Door ? ", a door on its Trip wire" : "")}{(sc.Pair ? ", one of a pair" : "")}");
-        if (made.Cutter is { } cut)
+        if (made.Cutter is { IsWheel: true } wh)
+            Console.WriteLine($"[press] bucket wheel {2 * wh.Half:0.##} m{(wh.Share < 1 ? $" (a {wh.Share:0.##} arc)" : "")}, {wh.Width:0.##} m wide: {wh.Rate:0.###} m3/s in dirt, {made.PowerDraw / 1000f:0.#} kW, holds {made.BulkCapacity} units");
+        else if (made.Cutter is { Rate: > 0 } lad)
+            Console.WriteLine($"[press] bucket ladder chain {lad.Width:0.##} m buckets, loop {Vector3.Distance(lad.Root, lad.Nose):0.##} m: {lad.Rate:0.###} m3/s in dirt, {made.PowerDraw / 1000f:0.#} kW, holds {made.BulkCapacity} units");
+        else if (made.Cutter is { } cut)
             Console.WriteLine($"[press] cutter chain {cut.Width:0.##} m wide, loop {Vector3.Distance(cut.Root, cut.Nose):0.##} m (digs {Vector3.Distance(cut.Root, cut.Nose) * 0.87f:0.#} m deep at 60 deg), {made.PowerDraw / 1000f:0.#} kW, holds {made.BulkCapacity} units");
         if (made.GunSized is { } gun)
             foreach (var line in SizedGunParts.Lines(gun, Parts.Find(p.Like.GunPartName)!, p, k))
