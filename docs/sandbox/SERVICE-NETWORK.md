@@ -87,7 +87,7 @@ valves, and the shells as dots (grey docked, gold out, white at work). A line na
 another counts the cut runs and the ports and hatches they leave without power or data. AUTO ROUNDS [ON]/[OFF] sends
 `CActKind.NetworkRounds` (the server takes it only from someone aboard). It closes on Esc, walking away from the panel, or the body going.
 
-- The dots go to clients as `CBodyKind.NetShells` (protocol 528; `NetShells.Write`/`Read`): sent when a task, node, run or the operator
+- The dots go to clients as `CBodyKind.NetShells` (protocol 529; `NetShells.Write`/`Read`): sent when a task, node, run or the operator
   changes, and every 5 s while one is out; a client draws them where the server last had them. Rounds and the operator are in its flags.
 - Window tool verb: `servicesmap` (opens it on the nearest Engineer's panel).
 - Part 3 is driving a linked shell in the ducts (needs colliders for the ducts).

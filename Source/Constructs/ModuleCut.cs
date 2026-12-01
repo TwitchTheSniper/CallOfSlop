@@ -240,6 +240,7 @@ public static class ModuleCut
         Array.Copy(hits, list, near); // (PartScratch is shared: the holed parts' making may use it)
         var of = c.ModuleOf;
         var thick = 0f;
+        var designPlate = DesignParts.IsDesign(c.DefOf(s.Plate));
         foreach (var j in list)
         {
             if (j == s.Plate || c.Parts[j].Broken || c.Rides(j) || of != null && j < of.Length && of[j] >= 0)
@@ -249,13 +250,32 @@ public static class ModuleCut
                 continue; // (another plate or plug: the room's test names it)
             Freeform.PartWorld(c, j, out var pos, out var rot);
             var iq = Quaternion.Conjugate(rot);
-            var local = HullHoles.Hole.Of(Vector3.Transform(mouth - pos, iq), Vector3.Transform(-n, iq), Vector3.Transform(up, iq), halfW, halfL, len);
+            var local = HullHoles.Hole.Of(Vector3.Transform(mouth - pos, iq), Vector3.Transform(-n, iq), Vector3.Transform(up, iq), halfW, halfL, len, s.Round);
             var mn = d.HasSkin ? Vector3.Min(d.BoundsMin, d.SkinMin) : d.BoundsMin;
             var mx = d.HasSkin ? Vector3.Max(d.BoundsMax, d.SkinMax) : d.BoundsMax;
             if (!HullHoles.ReachesBounds(mn, mx, local))
                 continue;
             if (!c.Rigid(c.Parts[j].Seg))
                 return new Plan(cuts, j, $"the {d.Name} (part {j}) is on a joint", 0, 0, 0);
+            if (DesignParts.IsDesign(d))
+            {
+                if (designPlate && d.DesignBand)
+                    continue; // (a design's own module socket: its skin stays whole under the collar, as its room's test passes it: ModuleSockets.InRoom)
+                // A ship design's skin or wall (DesignParts.Cuts.cs, as the Spider's cutter cuts it): the element less the tunnel, its rim lined
+                // with the cut's own faces (no liner), round for a round socket.
+                if (Array.Exists(DesignParts.CutsOf(d), h => h.TunnelText == local.TunnelText))
+                    continue;
+                if (DesignParts.WithCut(d, local, recut: true) is { } cutDef)
+                {
+                    cuts.Add((j, cutDef));
+                    ModuleSockets.RestBounds(c, j, out var dmn, out var dmx);
+                    thick += MathF.Min(MathF.Min(Vector3.Dot(dmx - dmn, Vector3.Abs(Vector3.Transform(n, inv))), depth), 0.3f); // (a skin band's bounds span the ship: its plate is the hull here)
+                    continue;
+                }
+                if (DesignParts.LastRefusal == HullHoles.Misses)
+                    continue;
+                return new Plan(cuts, j, $"in the way: the {DesignParts.ShownName(d) ?? d.Name} (part {j}) can't be cut ({DesignParts.LastRefusal})", 0, 0, 0);
+            }
             if (Array.Exists(HullHoles.HolesOf(d), h => h.TunnelText == local.TunnelText))
                 continue; // (cut already: this well's hole)
             if (HullHoles.WithHole(d, local, recut: true) is { } holed)
@@ -281,7 +301,7 @@ public static class ModuleCut
             return new Plan(cuts, j, $"in the way: the {HullHoles.Shown(d)} (part {j}) can't be cut ({why})", 0, 0, 0);
         }
         thick = MathF.Max(thick, 0.01f);
-        var outline = 2f * (s.Wm + s.Lm);
+        var outline = s.Round ? MathF.PI * s.Wm : 2f * (s.Wm + s.Lm);
         var seconds = t.CutSecondsPerMetrePer10cm * outline * MathF.Ceiling(thick / 0.1f - 0.001f);
         var watts = t.CutWattsPerMetre * (s.Wm + s.Lm) * 0.5f;
         return new Plan(cuts, -1, "", thick, seconds, watts);
@@ -304,7 +324,7 @@ public static class ModuleCut
             p.Def = holed.Id;
             ModuleSockets.RestBounds(c, j, out var mn, out var mx); // (the rest frame: parts on freeform welds too)
             var h = Vector3.Dot(c.ToWorld((mn + mx) * 0.5f) - face, n);
-            if (h > topAt)
+            if (h > topAt && !DesignParts.IsDesign(holed)) // (a design element lines its own cut, and its bounds' middle is the ship's)
                 (top, topAt) = (j, h);
         }
         if (top >= 0)
@@ -333,8 +353,10 @@ public static class ModuleCut
         Freeform.PartWorld(c, part, out var pos, out var rot);
         var iq = Quaternion.Conjugate(rot);
         Tunnel(c, s, face, n, out var mouth, out var len, out var a, out var b);
-        var local = HullHoles.Hole.Of(Vector3.Transform(mouth - pos, iq), Vector3.Transform(-n, iq), Vector3.Transform(up, iq), s.Wm * 0.5f + Margin, s.Lm * 0.5f + Margin, len);
+        var local = HullHoles.Hole.Of(Vector3.Transform(mouth - pos, iq), Vector3.Transform(-n, iq), Vector3.Transform(up, iq), s.Wm * 0.5f + Margin, s.Lm * 0.5f + Margin, len, s.Round);
         var d = c.DefOf(part);
+        if (DesignParts.IsDesign(d))
+            return; // (a design element's cut is lined by its own rim faces: DesignParts.CutLook)
         if (HullHoles.WithLining(d, local.TunnelText, Vector3.Dot(a - mouth, -n), Vector3.Dot(b - mouth, -n), Margin - LinerGap) is not { } lined)
         {
             Console.WriteLine($"[modules] construct {c.Id}: the well of socket part {s.Plate} has no liner: the {HullHoles.Shown(d)} can't take one ({HullHoles.LastRefusal})");
@@ -409,6 +431,10 @@ public static class ModuleCut
         var d = c.DefOf(s.InTheWay);
         if (!c.Rigid(c.Parts[s.InTheWay].Seg))
             return $"the {d.Name} is in its well, on a joint: it can't be cut";
+        if (DesignParts.IsDesign(d))
+            return DesignParts.CutRefusal(d) is { } dwhy
+                ? $"the {DesignParts.ShownName(d) ?? d.Name} is in its well and can't be cut ({dwhy}): move it"
+                : $"the {DesignParts.ShownName(d) ?? d.Name} is in its well: the ring cuts it when the circuit has power";
         return HullHoles.Refusal(HullHoles.BaseOf(d)) is { } why
             ? $"the {HullHoles.Shown(d)} is in its well and can't be cut ({why}): move it"
             : $"the {HullHoles.Shown(d)} is in its well: the ring cuts it when the circuit has power";

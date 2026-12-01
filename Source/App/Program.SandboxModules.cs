@@ -45,8 +45,13 @@ public static unsafe partial class Program
     }
 
     /// <summary>A point <paramref name="f"/> (0..1) of the way round a well's outline at the surface, in the world.</summary>
-    private static Vector3 OutlineAt(Vector3 top, Vector3 across, Vector3 up, float hw, float hl, float f)
+    private static Vector3 OutlineAt(Vector3 top, Vector3 across, Vector3 up, float hw, float hl, float f, bool round = false)
     {
+        if (round)
+        {
+            var ang = (f - MathF.Floor(f)) * MathF.Tau - MathF.PI * 0.5f; // (from the middle of the -up side, as the square starts near it)
+            return top + across * (hw * MathF.Cos(ang)) + up * (hl * MathF.Sin(ang));
+        }
         var per = 4 * (hw + hl);
         var d = (f - MathF.Floor(f)) * per;
         if (d < 2 * hw)
@@ -73,7 +78,7 @@ public static unsafe partial class Program
         // The ring has heads at each corner: each runs a quarter of the outline.
         for (var h = 0; h < 4; h++)
         {
-            var head = OutlineAt(top, across, up, hw, hl, (h + f) * 0.25f);
+            var head = OutlineAt(top, across, up, hw, hl, (h + f) * 0.25f, s.Round);
             for (var k = 0; k < 2; k++)
             {
                 var v = n * (1.5f + (float)_cutFxDice.NextDouble() * 2f) + across * ((float)_cutFxDice.NextDouble() - 0.5f) * 3f + up * ((float)_cutFxDice.NextDouble() - 0.5f) * 3f;
@@ -82,7 +87,7 @@ public static unsafe partial class Program
             Sparks.Spark(head, Vector3.Zero, new Vector3(1f, 1f, 0.9f), 0.05f, 0.08f, 0f, 0f, 0f);
             // The kerf behind it: glowing orange where it has passed (cooling as it goes).
             var back = (float)_cutFxDice.NextDouble() * f;
-            Sparks.Spark(OutlineAt(top, across, up, hw, hl, (h + back) * 0.25f), Vector3.Zero, new Vector3(1f, 0.45f, 0.1f) * (0.5f + 0.5f * back / MathF.Max(f, 0.01f)), 0.03f, 0.3f, 0f, 0f, 0f);
+            Sparks.Spark(OutlineAt(top, across, up, hw, hl, (h + back) * 0.25f, s.Round), Vector3.Zero, new Vector3(1f, 0.45f, 0.1f) * (0.5f + 0.5f * back / MathF.Max(f, 0.01f)), 0.03f, 0.3f, 0f, 0f, 0f);
         }
     }
 
@@ -100,7 +105,7 @@ public static unsafe partial class Program
         var up = Vector3.Normalize(Vector3.Transform(Rot24.Apply(pr, Vector3.UnitZ), c.Rot));
         var face = c.ToWorld(at) + n * 0.02f;
         float hw = s.Wm * 0.5f, hl = s.Lm * 0.5f;
-        var head = OutlineAt(face, across, up, hw, hl, f);
+        var head = OutlineAt(face, across, up, hw, hl, f, s.Round);
         for (var k = 0; k < (weld ? 2 : 4); k++)
         {
             var v = n * (1f + (float)_cutFxDice.NextDouble() * 2f) + across * ((float)_cutFxDice.NextDouble() - 0.5f) * 3f + up * ((float)_cutFxDice.NextDouble() - 0.5f) * 3f;
@@ -113,7 +118,7 @@ public static unsafe partial class Program
             var back = (float)_cutFxDice.NextDouble() * f;
             var heat = f > 0.001f ? back / f : 1f;
             var colour = weld ? Vector3.Lerp(new Vector3(0.35f, 0.06f, 0.02f), Vector3.Lerp(new Vector3(1f, 0.5f, 0.12f), new Vector3(1f, 0.95f, 0.8f), heat * heat), heat) : new Vector3(1f, 0.55f, 0.15f) * (0.4f + 0.6f * heat);
-            Sparks.Spark(OutlineAt(face, across, up, hw, hl, back), Vector3.Zero, colour, 0.025f, 0.3f, 0f, 0f, 0f);
+            Sparks.Spark(OutlineAt(face, across, up, hw, hl, back, s.Round), Vector3.Zero, colour, 0.025f, 0.3f, 0f, 0f, 0f);
         }
     }
 

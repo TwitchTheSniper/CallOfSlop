@@ -187,10 +187,10 @@
             },
             {
               "type": "emergent",
-              "density": 0.0014,
+              "density": 0.0016,
               "size": [
-                36,
-                52
+                44,
+                60
               ],
               "color": "#3b6e22",
               "bark": "#3c3022",
@@ -202,8 +202,8 @@
               "type": "tree",
               "density": 0.013,
               "size": [
-                16,
-                24
+                15,
+                22
               ],
               "color": "#244d18",
               "bark": "#3a2e20",
@@ -229,8 +229,8 @@
               "type": "emergent",
               "density": 0.00035,
               "size": [
-                30,
-                42
+                40,
+                54
               ],
               "color": "#d49a2a",
               "bark": "#4a3a2a",
@@ -336,8 +336,8 @@
               "type": "acacia",
               "density": 0.0018,
               "size": [
-                26,
-                42
+                30,
+                44
               ],
               "color": "#2f5a20",
               "bark": "#6b5946",

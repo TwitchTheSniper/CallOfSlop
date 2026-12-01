@@ -115,6 +115,7 @@ public sealed class Settings
     public float AoStrength = 1f, AoRadius = 0.8f; // ambient occlusion's darkness (0.25-2) and reach in metres (0.3-2.5) (PostFx.cs)
     public bool MaterialContrast = true; // Materials Medium and High: paint a satin 0.6 roughness, dark framing and rubber rough (Surfaces.cs)
     public VideoLevel SunShadows = VideoLevel.Medium; // ships and vehicles shade the sun: Low off, Medium a 2048 map, High 4096 (SunShadows.cs)
+    public VideoLevel WorldShadows = VideoLevel.Medium; // a planet's ground, trees and rocks shade the sun: Low off, Medium a 2048 map over 400 m, High 4096 over 640 m (WorldShadows.cs)
     public float KeyLight = 1f; // the sun's (key light's) strength, 0.7-1.6x (SunShadows.KeyLight)
     public bool VolumeFog = true; // a planet's fog lit by the sun and the lamps, in the open air (Fx/VolumeFog.cs)
     public bool LampBeams = true; // spot lamps (a high-bay pendant, a floodlight) show their cone of light in the air (LampBeams.cs)
@@ -589,6 +590,7 @@ public sealed class Settings
                     case "ambient_occlusion" when bool.TryParse(v, out var aoOn): s.AmbientOcclusion = aoOn; break;
                     case "material_contrast" when bool.TryParse(v, out var contrastOn): s.MaterialContrast = contrastOn; break;
                     case "sun_shadows" when Enum.TryParse<VideoLevel>(v, out var shq) && Enum.IsDefined(shq): s.SunShadows = shq; break;
+                    case "world_shadows" when Enum.TryParse<VideoLevel>(v, out var wsq) && Enum.IsDefined(wsq): s.WorldShadows = wsq; break;
                     case "key_light" when float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var keyL): s.KeyLight = Math.Clamp(keyL, 0.7f, 1.6f); break;
                     case "contact_shadows" when bool.TryParse(v, out var contactOn): s.ContactShadows = contactOn; break;
                     case "lamp_beams" when bool.TryParse(v, out var lbOn): s.LampBeams = lbOn; break;
@@ -759,6 +761,7 @@ public sealed class Settings
                     $"lamp_beams={LampBeams}",
                     $"volume_fog={VolumeFog}",
                     $"sun_shadows={SunShadows}",
+                    $"world_shadows={WorldShadows}",
                     $"key_light={KeyLight.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
                     $"material_contrast={MaterialContrast}",
                     $"hidden_culling={HiddenCulling}",
