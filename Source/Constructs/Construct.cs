@@ -1965,7 +1965,7 @@ public sealed partial class Construct
                 Receiver = i;
             if (d.IsBin || d.IsAssembler || d.IsTankVolume)
                 HasBin = true;
-            if (d.Role == PartRole.Logic || d.Role == PartRole.Seat && WireCount > 0 || d.Role == PartRole.Hose && d.HoseCarry == HoseCarry.Data) // (a data lead's reel and socket: board item wl01)
+            if (d.Role == PartRole.Logic || d.Role == PartRole.Seat && WireCount > 0 || d.Role == PartRole.Hose && d.HoseCarry == HoseCarry.Data || d.Rig is { Kind: RigKind.Grab }) // (a data lead's reel and socket: board item wl01; a Grab Head changes over on its own)
                 HasLogic = true;
         }
         var media = 0;
@@ -2015,6 +2015,7 @@ public sealed partial class Construct
         }
         LogicBlocks.Rebuild(this);
         RebuildScoops();
+        RebuildRigs(); // (ropes' leads, walking shoes: ConstructRigs.cs)
         // The motors come from their parts (a client's copy too: the wire carries only the type).
         for (var j = 0; j < JointCount; j++)
         {

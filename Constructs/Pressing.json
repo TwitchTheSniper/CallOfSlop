@@ -838,6 +838,19 @@
       "solid"
      ],
      "presetsOnly": true
+    },
+    {
+     "id": "fairlead",
+     "like": "Fairlead",
+     "label": "fairlead",
+     "preset": "solid 75x75x50 steel",
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "solid"
+     ],
+     "uniform": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -2244,6 +2257,31 @@
       "max": 1
      },
      "presetsOnly": true
+    },
+    {
+     "id": "tub",
+     "like": "Tub",
+     "label": "tub",
+     "preset": "plate 200x25x200 steel",
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "plate"
+     ],
+     "dieFeatures": false
+    },
+    {
+     "id": "shoe",
+     "like": "Walking Shoe",
+     "label": "walking shoe",
+     "preset": "plate 75x25x200 steel",
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "plate"
+     ],
+     "uniform": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -4079,6 +4117,19 @@
       "by": "mass",
       "max": 1
      }
+    },
+    {
+     "id": "grabhead",
+     "like": "Grab Head",
+     "label": "grab head",
+     "preset": "solid 75x75x75 steel",
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "solid"
+     ],
+     "uniform": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -4692,6 +4743,54 @@
       "max": 1
      },
      "presetsOnly": true
+    },
+    {
+     "id": "hoistdrum",
+     "like": "Hoist Drum",
+     "label": "hoist drum",
+     "preset": "round 100x100x200 steel",
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "round"
+     ],
+     "scale": [
+      {
+       "field": "winchRating",
+       "by": "across",
+       "power": 2.0,
+       "strength": true
+      },
+      {
+       "field": "hitchChain",
+       "by": "length",
+       "power": 1.0,
+       "strength": false
+      }
+     ],
+     "uniform": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "wirerope",
+     "like": "Wire Rope",
+     "label": "wire rope",
+     "preset": "round 50x50x1200 steel",
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "round"
+     ],
+     "scale": [
+      {
+       "field": "hitchChain",
+       "by": "length",
+       "power": 1.0,
+       "strength": false
+      }
+     ],
+     "uniform": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -5583,6 +5682,30 @@
      "blanks": [
       "solid"
      ]
+    },
+    {
+     "id": "lattice",
+     "like": "Lattice Boom",
+     "label": "lattice boom",
+     "preset": "hollow 50x50x400 steel",
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "hollow"
+     ],
+     "dieFeatures": false
+    },
+    {
+     "id": "stick",
+     "like": "Dipper Stick",
+     "label": "dipper stick",
+     "preset": "hollow 50x50x300 steel",
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "hollow"
+     ],
+     "dieFeatures": false
     }
    ]
   },
@@ -8264,6 +8387,19 @@
       "max": 2
      },
      "presetsOnly": true
+    },
+    {
+     "id": "sheave",
+     "like": "Sheave",
+     "label": "sheave",
+     "preset": "round 75x75x25 steel",
+     "body": "like",
+     "along": "z",
+     "blanks": [
+      "round"
+     ],
+     "uniform": "z",
+     "dieFeatures": false
     }
    ]
   },
@@ -12322,6 +12458,60 @@
    "die": "bucket",
    "pattern": "ladder",
    "blank": "plate 100x20x380 steel"
+  },
+  {
+   "part": "Lattice Boom",
+   "die": "beam",
+   "pattern": "lattice",
+   "blank": "hollow 50x50x400 steel"
+  },
+  {
+   "part": "Dipper Stick",
+   "die": "beam",
+   "pattern": "stick",
+   "blank": "hollow 50x50x300 steel"
+  },
+  {
+   "part": "Hoist Drum",
+   "die": "cable",
+   "pattern": "hoistdrum",
+   "blank": "round 100x100x200 steel"
+  },
+  {
+   "part": "Wire Rope",
+   "die": "cable",
+   "pattern": "wirerope",
+   "blank": "round 50x50x1200 steel"
+  },
+  {
+   "part": "Fairlead",
+   "die": "bracket",
+   "pattern": "fairlead",
+   "blank": "solid 75x75x50 steel"
+  },
+  {
+   "part": "Sheave",
+   "die": "ring",
+   "pattern": "sheave",
+   "blank": "round 75x75x25 steel"
+  },
+  {
+   "part": "Grab Head",
+   "die": "actuator",
+   "pattern": "grabhead",
+   "blank": "solid 75x75x75 steel"
+  },
+  {
+   "part": "Tub",
+   "die": "plate",
+   "pattern": "tub",
+   "blank": "plate 200x25x200 steel"
+  },
+  {
+   "part": "Walking Shoe",
+   "die": "plate",
+   "pattern": "shoe",
+   "blank": "plate 75x25x200 steel"
   }
  ]
 }

@@ -749,6 +749,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("gusset", "Gusset 0.25 m", "gusset", "plate 25x10x25 steel", blanks: ["plate"]));
         bracketPatterns.AddRange(More("bracket")); // (Assembler parts to the press, PressParts.ToPress.cs: at the end of the list, as every die's new patterns)
         bracketPatterns.AddRange(Late("bracket"));
+        bracketPatterns.AddRange(RigPatterns("bracket")); // (the ore extraction kit's rig pieces, PressParts.Rigs.cs: last)
         // Housing: a flange round each open end, a lid seam at 0.9 of its height on its sides, four bosses on its long edges.
         var housing = new List<object?>();
         foreach (var (z0, z1) in new[] { (0.0, 0.06), (0.94, 1.0) })
@@ -790,7 +791,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("steel", "Steel Plate", "steel plate", "plate 50x10x50 steel"),
             Pattern("tread", "Tread Plate 1 m", "tread plate", "plate 100x10x100 steel", features: treads),
             Pattern("armour", "Armour Plate 1 m", "armour plate", "plate 100x20x100 steel", features: rivets),
-            Pattern("grate", "Mesh Grate 1 m", "ribbed plate", "plate 100x10x100 steel", features: ribs)).And(More("plate")).And(Phase2("plate"));
+            Pattern("grate", "Mesh Grate 1 m", "ribbed plate", "plate 100x10x100 steel", features: ribs)).And(More("plate")).And(Phase2("plate")).And(RigPatterns("plate"));
         var dies = Py.L(
             SizedDie("Bracket", ["l-angle", "plate", "solid"], metals, [10, 2880], [10, 800], [0.5, 8], 1, 0.02, bracket, bracketPatterns),
             SizedDie("Housing", ["hollow", "solid"], metals, [15, 2880], [15, 3200], [0.5, 8], 2, 0.01, housing, housingPatterns),
@@ -1141,7 +1142,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("piston", "Piston 1x1 Medium", "piston", "round 25x25x50 steel", bay2: servos, scale: linear, along: "y"),
             Pattern("hinge", "Motor Hinge", "motor hinge", "solid 20x25x55 steel", blanks: ["solid"], bay2: servos, scale: turning, along: "y"),
             Pattern("turntable", "Turntable", "turntable", "solid 65x65x20 steel", blanks: ["solid"], bay2: servos, scale: turning, along: "y"),
-            Pattern("pivot", "Free Pivot 1x1", "free pivot", "solid 30x25x30 steel", blanks: ["solid"], bay2: Kit("Bearing", true, 1, 2, "across", 16), along: "y")).And(More("actuator", Kit("Bearing", true, 1, 2, "across", 16), along: "y")));
+            Pattern("pivot", "Free Pivot 1x1", "free pivot", "solid 30x25x30 steel", blanks: ["solid"], bay2: Kit("Bearing", true, 1, 2, "across", 16), along: "y")).And(More("actuator", Kit("Bearing", true, 1, 2, "across", 16), along: "y")).And(RigPatterns("actuator")));
         // Spring: wound bands from 0.25 to 0.75 of its length; Bearings by size; load as the section's area and strength, travel as the length.
         var spring = new List<object?>();
         foreach (var z in new[] { 0.25, 0.45, 0.65 })
@@ -1168,7 +1169,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("power", "Power Lead Reel", "power lead reel", "round 45x45x60 steel", bay2: copperByLength, scale: reach, along: "x"),
             Pattern("data", "Data Lead Reel", "data lead reel", "round 45x45x60 steel", bay2: copperByLength, scale: reach, along: "x"),
             Pattern("hose", "Fluid Hose Reel", "fluid hose reel", "round 45x45x60 steel", bay2: rubberByLength, scale: reach, along: "x"),
-            Pattern("fuel", "Fuel Line", "fuel line", "pipe5 15x15x50 steel", blanks: ["pipe"], bay2: rubberByLength, along: "x")).And(More("cable")).And(Phase2("cable")));
+            Pattern("fuel", "Fuel Line", "fuel line", "pipe5 15x15x50 steel", blanks: ["pipe"], bay2: rubberByLength, along: "x")).And(More("cable")).And(Phase2("cable")).And(RigPatterns("cable")));
         // Control: a face plate on its top end and a cable gland on its side; Circuit Boards by its largest face.
         var control = Py.L(
             Feature("face", [0.15, 0.15, 1, 0.85, 0.85, 1.03], "bare", proud: "z", clamp: "z", min: 0.3, max: 3),
@@ -1205,7 +1206,7 @@ public sealed partial class PressParts : IPartGenerator
                 Feature("base", [-0.2, -0.2, -0.03, 1.2, 1.2, 0], "dark", proud: "z", clamp: "z", min: 1, max: 30),
                 Feature("base", [-0.2, -0.2, 1, 1.2, 1.2, 1.03], "dark", proud: "z", clamp: "z", min: 1, max: 30))),
             Pattern("strut", "Frame Beam", "strut", "solid 20x20x100 steel", features: Py.L(
-                Feature("band", [-0.06, -0.06, 0.47, 1.06, 1.06, 0.53], "dark", proud: "xy")))).And(More("beam")));
+                Feature("band", [-0.06, -0.06, 0.47, 1.06, 1.06, 0.53], "dark", proud: "xy")))).And(More("beam")).And(RigPatterns("beam")));
         // Arm (the arm kit, ArmKitParts): each piece a like body of its catalogue piece, stretched to the order's blank; its rating comes from its size (ArmKit.cs).
         yield return SizedDie("Arm", ["solid", "hollow"], ["steel"], [20, 200], [10, 1600], [0.05, 64], 4, 0.01, Py.L(),
             ArmPatterns.Select(a => (object?)Pattern(a.Id, a.Part, a.Part.ToLowerInvariant(), a.Blank, blanks: [a.Blank.Split(' ')[0]], along: a.Id == "counterweight" ? "x" : "y")).ToList());
@@ -1297,6 +1298,9 @@ public sealed partial class PressParts : IPartGenerator
             Add(like, "receiver", id, blank);
         // The Bucket die's knots (PressParts.Buckets.cs): after those.
         foreach (var (part, die, pattern, blank) in BucketPresets())
+            Add(part, die, pattern, blank);
+        // The rig pieces' (PressParts.Rigs.cs): after those.
+        foreach (var (part, die, pattern, blank) in RigPresets())
             Add(part, die, pattern, blank);
         return r;
     }
