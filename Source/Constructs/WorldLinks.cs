@@ -180,6 +180,8 @@ public sealed partial class ConstructWorld
     {
         if (type >= RouteType.COUNT)
             return "no such link type";
+        if (type == RouteType.Belt)
+            return "a bulk belt runs on one construct: lay it on the base, or tip into a chute to the other construct";
         if (type == RouteType.Shaft)
             return "a drive shaft can't run between constructs: torque stays on one body (fit the gearbox on the same construct)";
         if (from < 0 || from >= cf.PartCount || to < 0 || to >= ct.PartCount)

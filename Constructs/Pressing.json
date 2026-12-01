@@ -844,6 +844,7 @@
      "like": "Fairlead",
      "label": "fairlead",
      "preset": "solid 75x75x50 steel",
+     "auto": false,
      "body": "like",
      "along": "z",
      "blanks": [
@@ -1687,6 +1688,16 @@
       "hollow"
      ],
      "presetsOnly": true
+    },
+    {
+     "id": "beltsorter",
+     "like": "Belt Sorter",
+     "label": "belt sorter",
+     "preset": "hollow 150x150x125 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false
     }
    ]
   },
@@ -2263,6 +2274,7 @@
      "like": "Tub",
      "label": "tub",
      "preset": "plate 200x25x200 steel",
+     "auto": false,
      "body": "like",
      "along": "z",
      "blanks": [
@@ -2275,6 +2287,7 @@
      "like": "Walking Shoe",
      "label": "walking shoe",
      "preset": "plate 75x25x200 steel",
+     "auto": false,
      "body": "like",
      "along": "z",
      "blanks": [
@@ -3636,6 +3649,26 @@
        "strength": true
       }
      ]
+    },
+    {
+     "id": "pulley",
+     "like": "Belt Pulley",
+     "label": "belt pulley",
+     "preset": "solid 75x75x125 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false
+    },
+    {
+     "id": "beltdrive",
+     "like": "Bulk Belt Drive",
+     "label": "bulk belt drive",
+     "preset": "solid 50x75x100 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -3808,6 +3841,16 @@
        "strength": true
       }
      ]
+    },
+    {
+     "id": "idler",
+     "like": "Belt Idler Set",
+     "label": "belt idler set",
+     "preset": "round 50x50x100 steel",
+     "auto": false,
+     "body": "like",
+     "along": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -4123,6 +4166,7 @@
      "like": "Grab Head",
      "label": "grab head",
      "preset": "solid 75x75x75 steel",
+     "auto": false,
      "body": "like",
      "along": "z",
      "blanks": [
@@ -4749,6 +4793,7 @@
      "like": "Hoist Drum",
      "label": "hoist drum",
      "preset": "round 100x100x200 steel",
+     "auto": false,
      "body": "like",
      "along": "z",
      "blanks": [
@@ -4776,6 +4821,7 @@
      "like": "Wire Rope",
      "label": "wire rope",
      "preset": "round 50x50x1200 steel",
+     "auto": false,
      "body": "like",
      "along": "z",
      "blanks": [
@@ -5491,6 +5537,16 @@
        "strength": false
       }
      ]
+    },
+    {
+     "id": "surgehopper",
+     "like": "Surge Hopper",
+     "label": "surge hopper",
+     "preset": "hollow 200x200x250 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "dieFeatures": false
     }
    ]
   },
@@ -5688,6 +5744,7 @@
      "like": "Lattice Boom",
      "label": "lattice boom",
      "preset": "hollow 50x50x400 steel",
+     "auto": false,
      "body": "like",
      "along": "z",
      "blanks": [
@@ -5700,6 +5757,7 @@
      "like": "Dipper Stick",
      "label": "dipper stick",
      "preset": "hollow 50x50x300 steel",
+     "auto": false,
      "body": "like",
      "along": "z",
      "blanks": [
@@ -8393,6 +8451,7 @@
      "like": "Sheave",
      "label": "sheave",
      "preset": "round 75x75x25 steel",
+     "auto": false,
      "body": "like",
      "along": "z",
      "blanks": [
@@ -12458,6 +12517,36 @@
    "die": "bucket",
    "pattern": "ladder",
    "blank": "plate 100x20x380 steel"
+  },
+  {
+   "part": "Belt Idler Set",
+   "die": "shaft",
+   "pattern": "idler",
+   "blank": "round 50x50x100 steel"
+  },
+  {
+   "part": "Belt Pulley",
+   "die": "drive",
+   "pattern": "pulley",
+   "blank": "solid 75x75x125 steel"
+  },
+  {
+   "part": "Bulk Belt Drive",
+   "die": "drive",
+   "pattern": "beltdrive",
+   "blank": "solid 50x75x100 steel"
+  },
+  {
+   "part": "Surge Hopper",
+   "die": "tank",
+   "pattern": "surgehopper",
+   "blank": "hollow 200x200x250 steel"
+  },
+  {
+   "part": "Belt Sorter",
+   "die": "housing",
+   "pattern": "beltsorter",
+   "blank": "hollow 150x150x125 steel"
   },
   {
    "part": "Lattice Boom",

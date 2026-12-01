@@ -123,7 +123,7 @@ public static class ConstructCrafting
         for (var k = 0; k < c.RouteCount; k++)
         {
             ref readonly var r = ref c.Routes[k];
-            if (r.Type is not (RouteType.Conveyor or RouteType.Chute or RouteType.Data))
+            if (r.Type is not (RouteType.Conveyor or RouteType.Chute or RouteType.Belt or RouteType.Data))
                 continue;
             h = (h ^ (uint)r.Type) * 16777619u;
             h = (h ^ (r.Type == RouteType.Conveyor ? (uint)MachineBlocks.Owner(c, r.Source) : r.Source)) * 16777619u; // (an Out Table's machine: it changes as the table is welded on or off)
@@ -181,7 +181,7 @@ public static class ConstructCrafting
             for (var k = 0; k < c.RouteCount; k++)
             {
                 ref readonly var r = ref c.Routes[k];
-                if (r.Type is not (RouteType.Conveyor or RouteType.Chute) || !r.FedEnd || r.Source >= c.PartCount || r.To >= c.PartCount)
+                if (r.Type is not (RouteType.Conveyor or RouteType.Chute or RouteType.Belt) || !r.FedEnd || r.Source >= c.PartCount || r.To >= c.PartCount)
                     continue;
                 var from = r.Type == RouteType.Conveyor ? MachineBlocks.Owner(c, r.Source) : r.Source; // (off an Out Table: its machine's)
                 var other = from == at ? r.To : r.To == at ? from : -1;

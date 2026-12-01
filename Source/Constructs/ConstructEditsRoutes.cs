@@ -128,8 +128,20 @@ public sealed partial class ConstructEdits
                 return null;
             case RouteEditOp.Size:
             {
+                if (r.Type == RouteType.Belt)
+                {
+                    // A bulk belt: its width alone, 0.3 to 3 m in 10 cm steps (its speed and load follow: BulkBelts.cs).
+                    var bw = (int)MathF.Round(pos.X * 100 / BulkBelts.StepWidthCm) * BulkBelts.StepWidthCm;
+                    if (bw < BulkBelts.MinWidthCm || bw > BulkBelts.MaxWidthCm)
+                        return $"a bulk belt is {BulkBelts.MinWidthCm / 100f:0.0} to {BulkBelts.MaxWidthCm / 100f:0.0} m wide";
+                    r.ConvW = (ushort)bw;
+                    r.ConvH = 0;
+                    world.StructureDirty.Add(c.Id);
+                    Done.Add($"player {player}: bulk belt on construct {c.Id} set to {bw} cm wide");
+                    return null;
+                }
                 if (r.Type != RouteType.Conveyor)
-                    return "only a conveyor is set to a size";
+                    return "only a conveyor or a bulk belt is set to a size";
                 var w = (int)MathF.Round(pos.X * 100 / ConstructConveyor.StepCm) * ConstructConveyor.StepCm;
                 var hh = (int)MathF.Round(pos.Y * 100 / ConstructConveyor.StepCm) * ConstructConveyor.StepCm;
                 if (ConstructConveyor.SizeRefusal(c, route, w, hh) is { } bad)

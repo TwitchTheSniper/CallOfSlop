@@ -6,6 +6,7 @@
   "section": "Rigs",
   "role": "frame",
   "tool": "welder",
+  "collider": "boxes",
   "mass": 87.5,
   "health": 2500,
   "armour": 32,

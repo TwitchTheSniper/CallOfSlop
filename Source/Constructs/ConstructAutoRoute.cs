@@ -337,7 +337,8 @@ public sealed partial class RouteSearch
         _closed = a.To >= 0;
         _flat = a.Type != RouteType.Shaft;
         _radius = ConstructRoutes.Radius(a.Type);
-        _width = a.Type == RouteType.Conveyor && a.Parent == CRoute.NoParent ? ConstructRoutes.ConveyorWidth(c, a.From, a.FromPort, a.To >= 0 ? a.To : -1, a.ToPort) : 0f;
+        _width = a.Type == RouteType.Conveyor && a.Parent == CRoute.NoParent ? ConstructRoutes.ConveyorWidth(c, a.From, a.FromPort, a.To >= 0 ? a.To : -1, a.ToPort)
+            : a.Type == RouteType.Belt ? BulkBelts.DefaultWidthCm / 100f + 0.14f : 0f; // (a new bulk belt is laid at its default width, with its stringers)
         _startHost = a.Parent != CRoute.NoParent ? ConstructRoutes.HostOf(c, a.Parent, a.ParentSeg) : a.From;
         _goalHost = _closed ? a.To : a.OpenHost;
         _stage = a.Conduit > 0f && _flat ? 1 : 0; // (conduit: from a 4 m look, so the walls and ceiling round the ends are in it)

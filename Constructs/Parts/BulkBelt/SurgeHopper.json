@@ -1,0 +1,812 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Surge Hopper",
+  "description": "A bulk bin on legs: a chute or belt fills it at the top, and its feeder meters it out at the foot as a steady stream. Evens a shovel's bites into a belt. Pressed at any size on the Tank die.",
+  "group": "Storage and Logistics",
+  "section": "Bulk belts",
+  "role": "storage",
+  "tool": "welder",
+  "mass": 620.0,
+  "health": 2400,
+  "armour": 10,
+  "material": "steel",
+  "color": "#7a6236",
+  "attachSeconds": 4.0,
+  "ports": [
+    {
+      "name": "Chute in",
+      "type": "chute",
+      "dir": "in",
+      "at": [
+        0.875,
+        2.375,
+        0.875
+      ],
+      "face": "+y"
+    },
+    {
+      "name": "Chute out",
+      "type": "chute",
+      "dir": "out",
+      "at": [
+        0.875,
+        0.175,
+        1.875
+      ],
+      "face": "+z"
+    }
+  ],
+  "storage": {
+    "bulk": {
+      "material": "any",
+      "capacity": 2400,
+      "chuteLoad": 160,
+      "min": [
+        -0.025,
+        0.475,
+        -0.025
+      ],
+      "max": [
+        1.775,
+        2.275,
+        1.775
+      ]
+    }
+  },
+  "bulkBelt": {
+    "kind": "hopper"
+  },
+  "collider": "boxes",
+  "boxes": [
+    {
+      "min": [
+        -0.075,
+        0.975,
+        -0.075
+      ],
+      "max": [
+        1.825,
+        2.325,
+        1.825
+      ]
+    },
+    {
+      "min": [
+        0.025,
+        0.825,
+        0.025
+      ],
+      "max": [
+        1.725,
+        0.975,
+        1.725
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        0.195,
+        0.675,
+        0.195
+      ],
+      "max": [
+        1.555,
+        0.825,
+        1.555
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        0.365,
+        0.525,
+        0.365
+      ],
+      "max": [
+        1.385,
+        0.675,
+        1.385
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        0.535,
+        0.375,
+        0.535
+      ],
+      "max": [
+        1.215,
+        0.525,
+        1.215
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        -0.125,
+        2.295,
+        -0.125
+      ],
+      "max": [
+        1.875,
+        2.355,
+        -0.065
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.125,
+        2.295,
+        1.815
+      ],
+      "max": [
+        1.875,
+        2.355,
+        1.875
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.125,
+        2.295,
+        -0.065
+      ],
+      "max": [
+        -0.065,
+        2.355,
+        1.815
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        1.815,
+        2.295,
+        -0.065
+      ],
+      "max": [
+        1.875,
+        2.355,
+        1.815
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.175,
+        2.33,
+        -0.065
+      ],
+      "max": [
+        0.215,
+        2.359,
+        1.815
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.475,
+        2.33,
+        -0.065
+      ],
+      "max": [
+        0.515,
+        2.359,
+        1.815
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        0.775,
+        2.33,
+        -0.065
+      ],
+      "max": [
+        0.815,
+        2.359,
+        1.815
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        1.075,
+        2.33,
+        -0.065
+      ],
+      "max": [
+        1.115,
+        2.359,
+        1.815
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        1.375,
+        2.33,
+        -0.065
+      ],
+      "max": [
+        1.415,
+        2.359,
+        1.815
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.099,
+        0.975,
+        0.475
+      ],
+      "max": [
+        -0.075,
+        2.295,
+        0.515
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        1.825,
+        0.975,
+        0.475
+      ],
+      "max": [
+        1.849,
+        2.295,
+        0.515
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.099,
+        0.975,
+        1.235
+      ],
+      "max": [
+        -0.075,
+        2.295,
+        1.275
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        1.825,
+        0.975,
+        1.235
+      ],
+      "max": [
+        1.849,
+        2.295,
+        1.275
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.375,
+        1.175,
+        1.825
+      ],
+      "max": [
+        0.575,
+        1.225,
+        1.841
+      ],
+      "color": "#ecebe4",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.375,
+        1.455,
+        1.825
+      ],
+      "max": [
+        0.575,
+        1.505,
+        1.841
+      ],
+      "color": "#ecebe4",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.375,
+        1.735,
+        1.825
+      ],
+      "max": [
+        0.575,
+        1.785,
+        1.841
+      ],
+      "color": "#ecebe4",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.375,
+        2.015,
+        1.825
+      ],
+      "max": [
+        0.575,
+        2.065,
+        1.841
+      ],
+      "color": "#f07818",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.075,
+        -0.125,
+        -0.075
+      ],
+      "max": [
+        0.075,
+        0.975,
+        0.075
+      ],
+      "color": "#22262b"
+    },
+    {
+      "min": [
+        -0.105,
+        -0.123,
+        -0.105
+      ],
+      "max": [
+        0.105,
+        -0.095,
+        0.105
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        1.675,
+        -0.125,
+        -0.075
+      ],
+      "max": [
+        1.825,
+        0.975,
+        0.075
+      ],
+      "color": "#22262b"
+    },
+    {
+      "min": [
+        1.645,
+        -0.123,
+        -0.105
+      ],
+      "max": [
+        1.855,
+        -0.095,
+        0.105
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.075,
+        -0.125,
+        1.675
+      ],
+      "max": [
+        0.075,
+        0.975,
+        1.825
+      ],
+      "color": "#22262b"
+    },
+    {
+      "min": [
+        -0.105,
+        -0.123,
+        1.645
+      ],
+      "max": [
+        0.105,
+        -0.095,
+        1.855
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        1.675,
+        -0.125,
+        1.675
+      ],
+      "max": [
+        1.825,
+        0.975,
+        1.825
+      ],
+      "color": "#22262b"
+    },
+    {
+      "min": [
+        1.645,
+        -0.123,
+        1.645
+      ],
+      "max": [
+        1.855,
+        -0.095,
+        1.855
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.045,
+        0.225,
+        -0.065
+      ],
+      "max": [
+        1.795,
+        0.295,
+        0.015
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.045,
+        0.225,
+        1.735
+      ],
+      "max": [
+        1.795,
+        0.295,
+        1.815
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.575,
+        0.125,
+        0.575
+      ],
+      "max": [
+        1.175,
+        0.375,
+        1.175
+      ],
+      "color": "#7a6236",
+      "detail": true
+    },
+    {
+      "min": [
+        0.575,
+        0.075,
+        1.175
+      ],
+      "max": [
+        1.175,
+        0.155,
+        1.725
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.535,
+        0.075,
+        1.175
+      ],
+      "max": [
+        0.575,
+        0.325,
+        1.725
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        1.175,
+        0.075,
+        1.175
+      ],
+      "max": [
+        1.215,
+        0.325,
+        1.725
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.595,
+        0.155,
+        1.225
+      ],
+      "max": [
+        1.155,
+        0.275,
+        1.345
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        0.585,
+        0.155,
+        1.675
+      ],
+      "max": [
+        1.165,
+        0.395,
+        1.705
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "finish": "hazard paint",
+      "work": "hinge",
+      "pivot": [
+        0.875,
+        0.395,
+        1.69
+      ],
+      "axis": "+z",
+      "travel": 55
+    },
+    {
+      "min": [
+        1.215,
+        0.075,
+        1.075
+      ],
+      "max": [
+        1.495,
+        0.325,
+        1.375
+      ],
+      "color": "#7a6236",
+      "detail": true
+    },
+    {
+      "min": [
+        1.295,
+        0.325,
+        1.175
+      ],
+      "max": [
+        1.395,
+        0.365,
+        1.275
+      ],
+      "color": "#3a3328",
+      "detail": true,
+      "paintable": false,
+      "work": "glow"
+    },
+    {
+      "min": [
+        -0.125,
+        -0.125,
+        -0.125
+      ],
+      "max": [
+        1.875,
+        2.375,
+        1.875
+      ],
+      "hidden": true
+    }
+  ],
+  "sockets": [
+    {
+      "name": "-x.0.0",
+      "at": [
+        -0.125,
+        0.0,
+        0.0
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "-x.0.7",
+      "at": [
+        -0.125,
+        0.0,
+        1.75
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "-x.9.0",
+      "at": [
+        -0.125,
+        2.25,
+        0.0
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "-x.9.7",
+      "at": [
+        -0.125,
+        2.25,
+        1.75
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "+x.0.0",
+      "at": [
+        1.875,
+        0.0,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "+x.0.7",
+      "at": [
+        1.875,
+        0.0,
+        1.75
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "+x.9.0",
+      "at": [
+        1.875,
+        2.25,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "+x.9.7",
+      "at": [
+        1.875,
+        2.25,
+        1.75
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-z.0.0",
+      "at": [
+        0.0,
+        0.0,
+        -0.125
+      ],
+      "dir": "-z"
+    },
+    {
+      "name": "-z.0.9",
+      "at": [
+        0.0,
+        2.25,
+        -0.125
+      ],
+      "dir": "-z"
+    },
+    {
+      "name": "-z.7.0",
+      "at": [
+        1.75,
+        0.0,
+        -0.125
+      ],
+      "dir": "-z"
+    },
+    {
+      "name": "-z.7.9",
+      "at": [
+        1.75,
+        2.25,
+        -0.125
+      ],
+      "dir": "-z"
+    },
+    {
+      "name": "+z.0.5",
+      "at": [
+        0.0,
+        1.25,
+        1.875
+      ],
+      "dir": "+z"
+    },
+    {
+      "name": "+z.7.5",
+      "at": [
+        1.75,
+        1.25,
+        1.875
+      ],
+      "dir": "+z"
+    },
+    {
+      "name": "-y",
+      "at": [
+        0.875,
+        -0.125,
+        0.875
+      ],
+      "dir": "-y"
+    }
+  ]
+}

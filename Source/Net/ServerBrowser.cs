@@ -929,7 +929,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      design's kit may say "boreMm", and a fine-bore gun's round is several shots (CGun.RoundShots), so both ends must read the same keys; no message changed.
     // 538: ground ops at scale (docs/sandbox/TERRAIN-DIGGING.md "Bench cuts", "Pit blocks"): DigKind.BenchCut (a level cut carrying its far end
     //      as a grade does) and DigKind.PitBlock (a block's folded columns: kind byte, key u32, blob length u32, blob) in Msg.TerrainDig.
-    public const ushort ProtocolVersion = 538;
+    // 539: bulk belts (ore extraction kit, brief D): RouteType.Belt (a link type byte 7) writes its width (u16) after its health bytes, and
+    //      CBodyKind.Belts (at the end) carries a body's belts' runs (BulkBelts.Write).
+    public const ushort ProtocolVersion = 539;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

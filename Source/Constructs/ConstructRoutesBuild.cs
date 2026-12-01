@@ -70,8 +70,8 @@ public static partial class ConstructRoutes
             throw new ConstructPartException($"{where}: at most {Construct.MaxNodesPerRoute} nodes");
         if (e.TryGetProperty("size", out var sz))
         {
-            if (s.Type != RouteType.Conveyor || sz.ValueKind != JsonValueKind.Array || sz.GetArrayLength() != 2)
-                throw new ConstructPartException($"{where}: \"size\" is a conveyor's [width, height] in metres");
+            if (s.Type is not (RouteType.Conveyor or RouteType.Belt) || sz.ValueKind != JsonValueKind.Array || sz.GetArrayLength() != 2)
+                throw new ConstructPartException($"{where}: \"size\" is a conveyor's [width, height] or a bulk belt's [width, 0] in metres");
             s.SizeW = (ushort)Math.Clamp((int)MathF.Round(sz[0].GetSingle() * 100), 0, ushort.MaxValue);
             s.SizeH = (ushort)Math.Clamp((int)MathF.Round(sz[1].GetSingle() * 100), 0, ushort.MaxValue);
         }
@@ -174,6 +174,8 @@ public static partial class ConstructRoutes
         c.Routes[c.RouteCount - 1].Paint = s.Paint;
         if (s.Type == RouteType.Conveyor)
             ConstructConveyor.Limit(c, c.RouteCount - 1, out c.Routes[c.RouteCount - 1].ConvW, out c.Routes[c.RouteCount - 1].ConvH); // (a blueprint's link is data: its ends' limit as before, not the turns' cap a new link gets)
+        if (s.Type == RouteType.Belt && s.SizeW > 0)
+            c.Routes[c.RouteCount - 1].ConvW = (ushort)Math.Clamp((int)s.SizeW, BulkBelts.MinWidthCm, BulkBelts.MaxWidthCm);
         if (s.Type == RouteType.Conveyor && s.SizeW > 0 && s.SizeH > 0)
         {
             // (as it was set, within what its ends take here: a part's opening may have changed since)
@@ -530,7 +532,7 @@ public static partial class ConstructRoutes
             }
             if (ConstructPaint.IsSet(r.Paint))
                 sb.Append(",\"paint\":\"").Append(ConstructPaint.ToHex(r.Paint)).Append('"');
-            if (r.Type == RouteType.Conveyor)
+            if (r.Type is RouteType.Conveyor or RouteType.Belt)
                 sb.Append(",\"size\":[").Append((r.ConvW / 100f).ToString("0.00", CultureInfo.InvariantCulture)).Append(',').Append((r.ConvH / 100f).ToString("0.00", CultureInfo.InvariantCulture)).Append(']');
             if (saved)
                 sb.Append(",\"laid\":true");

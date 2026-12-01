@@ -28,7 +28,7 @@ public sealed partial class PressParts
         RigPatternList.Where(r => r.Die == die).Select(r =>
         {
             var scale = r.Scales.Select(f => (object?)(f == "winchRating" ? Scale(f, "across", 2, true) : Scale(f, "length", 1, false))).ToList();
-            var p = Pattern(r.Id, r.Like, r.Label, r.Blank, blanks: [r.Blank.Split(' ')[0]], scale: scale.Count > 0 ? scale : null, along: "z");
+            var p = Pattern(r.Id, r.Like, r.Label, r.Blank, blanks: [r.Blank.Split(' ')[0]], scale: scale.Count > 0 ? scale : null, along: "z", auto: false); // (never Auto's: the Pattern setting or an order reaches them)
             if (r.Uniform != null)
                 p["uniform"] = r.Uniform; // (grown alike every way by the blank's across over the piece's size along this axis: a sheave's is its wheel)
             p["dieFeatures"] = false;
