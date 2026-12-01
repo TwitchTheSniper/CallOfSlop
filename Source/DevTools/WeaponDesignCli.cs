@@ -61,10 +61,10 @@ public static class WeaponDesignCli
         }
         // Every choice (sampled: each gun at each size with the full works, then each works choice with the Autocannon).
         var tried = new List<WeaponDesign>();
-        foreach (var size in new[] { 'S', 'M' })
+        foreach (var size in WeaponDesign.TurretSizes)
         {
             foreach (var gun in WeaponDesign.Guns)
-                tried.Add(new WeaponDesign { Name = $"Try {size} {gun}", Size = size, Gun = gun, Ready = size == 'M' });
+                tried.Add(new WeaponDesign { Name = $"Try {size} {gun}", Size = size, Gun = gun, Ready = size != 'S' });
             for (var seg = 1; seg <= WeaponDesign.MostSegments(size); seg++)
                 foreach (var loader in new[] { true, false })
                     foreach (var house in new[] { true, false })
@@ -72,11 +72,11 @@ public static class WeaponDesignCli
         }
         // Sized pieces (Sean's answer Q5): a ring between its size's own and the widest its plug takes, and a loader serving a share of guns;
         // each saved and read back (a sized field is written only when set).
-        foreach (var size in new[] { 'S', 'M' })
+        foreach (var size in WeaponDesign.TurretSizes)
             foreach (var cm in new[] { (WeaponDesign.RingLeastCm(size) + WeaponDesign.RingMostCm(size)) / 2 / WeaponDesign.RingStepCm * WeaponDesign.RingStepCm, WeaponDesign.RingMostCm(size) })
-                foreach (var serves in new[] { 0f, size == 'M' ? 3f : 0.5f })
+                foreach (var serves in new[] { 0f, size == 'S' ? 0.5f : 3f })
                 {
-                    var d = new WeaponDesign { Name = $"Try {size} ring {cm} serves {serves:0.#}", Size = size, RingCm = cm, Serves = serves, Ready = size == 'M' };
+                    var d = new WeaponDesign { Name = $"Try {size} ring {cm} serves {serves:0.#}", Size = size, RingCm = cm, Serves = serves, Ready = size != 'S' };
                     var back = WeaponDesign.FromJson(d.ToJson(), out var why);
                     Say(back != null && why == null && back.ToJson() == d.ToJson() && back.RingPart() == d.RingPart() && back.LoaderPart() == d.LoaderPart(), $"{d.Name}: saved and read back the same, {d.RingPart()}{(why != null ? $" ({why})" : "")}");
                     tried.Add(d);
@@ -105,13 +105,13 @@ public static class WeaponDesignCli
         // up and rate down, a longer barrel more range (read off the built module, as the designer shows them).
         foreach (var pat in GunKit.Patterns)
         {
-            Console.WriteLine($"[design] kit {pat}: pressed bores {string.Join(",", WeaponDesign.PressBoresMm(pat))} mm; turret {string.Join(",", WeaponDesign.KitBoresMm(WeaponMount.Turret, pat))} mm, hardpoint {string.Join(",", WeaponDesign.KitBoresMm(WeaponMount.Hardpoint, pat))} mm");
+            Console.WriteLine($"[design] kit {pat}: pressed bores {string.Join(",", WeaponDesign.PressBoresMm(pat))} mm; {string.Join("; ", WeaponDesign.TurretSizes.Select(z => $"turret {WeaponDesign.SizeWord(z)} to {WeaponDesign.KitBoresMm(WeaponMount.Turret, pat, z).LastOrDefault()}"))} mm, hardpoint {string.Join(",", WeaponDesign.KitBoresMm(WeaponMount.Hardpoint, pat))} mm");
             foreach (var cat in new[] { PartCategory.Action, PartCategory.Feed, PartCategory.Muzzle })
                 Console.WriteLine($"[design]   {cat}: {string.Join("; ", WeaponDesign.KitPieces(pat, cat).Select(x => $"{x.Part} ({x.About})"))}");
         }
         var kits = new List<WeaponDesign>();
         static string Short(string n) => n.Length > WeaponDesign.MaxName ? n[..WeaponDesign.MaxName].TrimEnd() : n;
-        WeaponDesign Kit(string name, WeaponMount mount, char size, GunKit k) => new() { Name = name, Mount = mount, Size = size, Kit = k, Ready = mount == WeaponMount.Turret && size == 'M' };
+        WeaponDesign Kit(string name, WeaponMount mount, char size, GunKit k) => new() { Name = name, Mount = mount, Size = size, Kit = k, Ready = mount == WeaponMount.Turret && size != 'S' };
         WeaponDesign KitMm(string name, WeaponMount mount, char size, GunKit k, int mm)
         {
             var d = Kit(name, mount, size, k);
@@ -147,6 +147,33 @@ public static class WeaponDesignCli
             }
         foreach (var ready in new[] { WeaponDesign.ReadyLeast, 0.4f, WeaponDesign.ReadyMost })
             kits.Add(new WeaponDesign { Name = $"KTM ready {ready:0.0}", Size = 'M', Kit = new GunKit(), Ready = true, ReadyX = ready });
+        // Big guns (Sean, 2026-12-01: bores over 50 cm up to 1.2 m on a mount): each pattern on the turrets L and XL, the bores 50 cm to 1.2 m
+        // their seats take (the ends and the middle), each barrel length's ends, one or two barrels; and every pattern's 1.2 m refused on
+        // anything smaller than an XL with where it goes.
+        foreach (var pat in GunKit.Patterns)
+            foreach (var size in new[] { 'L', 'X' })
+            {
+                var bores = WeaponDesign.KitBoresMm(WeaponMount.Turret, pat, size).Where(mm => mm >= 500).ToList();
+                Say(bores.Count > 0, $"kit {pat}: a size {WeaponDesign.SizeWord(size)} turret takes bores {(bores.Count > 0 ? $"{WeaponDesign.BoreWords(bores[0])} to {WeaponDesign.BoreWords(bores[^1])}" : "none")} from 50 cm");
+                foreach (var bore in bores.Where((_, i) => i == 0 || i == bores.Count - 1 || i == bores.Count / 2).Distinct())
+                    foreach (var barrels in new[] { 1, 2 })
+                    {
+                        var (lo, hi) = KitMm("", WeaponMount.Turret, size, new GunKit { Pattern = pat, Barrels = barrels }, bore).KitLengths();
+                        foreach (var cal in new[] { lo, hi }.Distinct().Where(c => c <= hi))
+                            kits.Add(KitMm($"KT{WeaponDesign.SizeWord(size)} {pat} {bore}mm {cal}cal x{barrels}", WeaponMount.Turret, size, new GunKit { Pattern = pat, Calibres = cal, Barrels = barrels }, bore));
+                    }
+                kits.Add(KitMm($"KT{WeaponDesign.SizeWord(size)} {pat} ready", WeaponMount.Turret, size, new GunKit { Pattern = pat, Action = "Autocannon Drive" }, bores.Count > 0 ? bores[0] : 500));
+            }
+        foreach (var pat in GunKit.Patterns)
+        {
+            var most = WeaponDesign.PressBoresMm(pat)[^1];
+            Say(WeaponDesign.KitBoresMm(WeaponMount.Turret, pat, 'X').Contains(most), $"kit {pat}: a size XL turret seats the widest bore pressed, {WeaponDesign.BoreWords(most)}");
+            foreach (var size in new[] { 'S', 'M', 'L' })
+            {
+                var d = KitMm("big", WeaponMount.Turret, size, new GunKit { Pattern = pat }, most);
+                Say(d.Refusal() is { } w && w.Contains("needs a larger mount") && w.Contains("size XL turret"), $"kit {pat}: {WeaponDesign.BoreWords(most)} on a size {size} turret: {d.Refusal()}");
+            }
+        }
         var kitBuilt = 0;
         var kitResults = new Dictionary<string, WeaponDesignCheck.Result>();
         foreach (var d in kits)

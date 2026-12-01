@@ -4,8 +4,8 @@ using CallOfSlop.ShipDesigner;
 namespace CallOfSlop;
 
 /// <summary>
-/// Design parts, the module sockets (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"). A Module socket S or M
-/// (<see cref="PieceWeapons.Mount.Module"/>) is the game's Round Module Socket 2 m or 3 m, in Opening style, set to take a turret: its element
+/// Design parts, the module sockets (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"). A Module socket S, M, L or XL
+/// (<see cref="PieceWeapons.Mount.Module"/>) is the game's Round Module Socket 2, 3, 4 or 6 m, in Opening style, set to take a turret: its element
 /// starts from that part's def (<see cref="ModSockFinish"/> keeps its module socket, its pass-through ports and its settings, moved into the
 /// element's frame), collides as the plate's own solid ring (its middle open), and draws as the designer's collar. Its plate's face is on the
 /// skin, square to the ship's nearest way (a module's turn is a Rot24). The turret named on the piece (<see cref="Piece.Module"/>: a shipped
@@ -83,7 +83,13 @@ public static partial class DesignParts
     /// A module socket's hidden store's half size by the socket's size: a 2 m socket's 0.5 x 0.4 x 0.5 m (about 400 rounds, an Ammo Box's
     /// and a third), a 3 m's 0.7 x 0.5 x 0.7 m (about 980); Recycling.json's binUnitsPerCubicMetre times ConstructAmmo.RoundsPerUnit.
     /// </summary>
-    private static Vector3 SockStoreHalf(double module) => module >= 3 ? new Vector3(0.35f, 0.25f, 0.35f) : new Vector3(0.25f, 0.2f, 0.25f);
+    private static Vector3 SockStoreHalf(double module) => module switch
+    {
+        >= 6 => new Vector3(0.7f, 0.5f, 0.7f), // (an XL's: a giant gun's round is many standard rounds a shot)
+        >= 4 => new Vector3(0.5f, 0.35f, 0.5f),
+        >= 3 => new Vector3(0.35f, 0.25f, 0.35f),
+        _ => new Vector3(0.25f, 0.2f, 0.25f),
+    };
 
     /// <summary>
     /// A Shell magazine (PieceWeapons.Feeders) that feeds a module socket (PieceDocking.FeedOf: the one it links to, else the nearest
@@ -212,7 +218,7 @@ public static partial class DesignParts
     {
         if (name.Length > 0 && WeaponDesign.Shipped.FirstOrDefault(s => s.Design.Name == name && s.Design.D == d && s.Design.Mount == WeaponMount.Turret) is { } sh)
             return (float)sh.Depth;
-        if (json.Length > 0 && WeaponDesign.FromJson(json, out _, check: false) is { Mount: WeaponMount.Turret, Size: 'S' or 'M' } wd && wd.D == d)
+        if (json.Length > 0 && WeaponDesign.FromJson(json, out _, check: false) is { Mount: WeaponMount.Turret } wd && WeaponDesign.TurretIndex(wd.Size) >= 0 && wd.D == d)
             return wd.TurretDepth();
         return (float)(WeaponDesign.Shipped.FirstOrDefault(s => s.Design.D == d && s.Design.Mount == WeaponMount.Turret)?.Depth ?? 1.25);
     }

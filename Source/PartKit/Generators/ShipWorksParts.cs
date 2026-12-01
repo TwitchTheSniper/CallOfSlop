@@ -230,7 +230,7 @@ public sealed class ShipWorksParts : IPartGenerator
     /// The Turret Floor XL (big guns, 2026-12-01): an L floor's neck and trunk (Turret Trunk L segments hang under it) under a deck for a 4 m
     /// ring, its house socket where the Gunhouse XL's base is (<see cref="HouseZ"/>).
     /// </summary>
-    private static Part FloorXl() => Floor("Turret Floor XL", "a 4 m Turret Ring's top (pressed from the Turret Ring L)", "L", XlRingR, RingH[2], TrunkT[2], TrunkL[2], HouseZ(3),
+    private static Part FloorXl() => Floor("Turret Floor XL", "a 4 m Turret Ring's top (pressed from the Turret Ring L)", "L", XlRingR, XlRingH, TrunkT[2], TrunkL[2], HouseZ(3),
         Math.Round(FloorMass[2] * Math.Pow(XlRingR / RingR[2], 2)), Math.Round(FloorHealth[2] * XlRingR / RingR[2]));
 
     private static Part Floor(string name, string on, string trunk, double r, double h, double t, double l, double houseZ, double mass, double health)
@@ -476,6 +476,9 @@ public sealed class ShipWorksParts : IPartGenerator
 
     /// <summary>The Turret Floor XL's ring: a 4 m one (a sized ring pressed from the Turret Ring L, WeaponDesign.RingPart), half across.</summary>
     public const double XlRingR = 2.0;
+
+    /// <summary>How tall the Turret Floor XL takes its ring to be: its neck runs down to <see cref="NeckOver"/> over the base of a 4 m ring (0.67 m tall: the L's 0.4 stretched), a little short of its top.</summary>
+    public const double XlRingH = 0.65;
 
     /// <summary>Where a turret size's floor has its "house" socket: the S's, M's and L's on their own floors, the XL's on the Turret Floor XL.</summary>
     public static double HouseZ(int turret) => turret < 3 ? HouseSocketZ(turret) : Math.Round(0.5 * XlRingR, 2);
