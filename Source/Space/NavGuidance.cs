@@ -79,7 +79,7 @@ public static class NavGuidance
     /// ship as seen from the body (its pull less the body's own fall): it is cancelled. <paramref name="way"/> is the
     /// direction to fly (unit; the caller bends it round bodies with <see cref="Avoid"/>).
     /// </summary>
-    public static Vec3d GoTo(Vec3d r, Vec3d v, Vec3d to, Vec3d way, double arrive, Vec3d gravity, double aMax, out double distance, out double speedError)
+    public static Vec3d GoTo(Vec3d r, Vec3d v, Vec3d to, Vec3d way, double arrive, Vec3d gravity, double aMax, out double distance, out double speedError, double cap = double.MaxValue)
     {
         distance = (to - r).Length;
         speedError = 0;
@@ -88,7 +88,7 @@ public static class NavGuidance
         // The speed to have at this distance, and how fast that speed itself falls as the ship closes: a ship that only
         // chased the speed lagged it by the braking rate times Tau (50 m/s at 3.6 g) and flew through its place.
         var closing = Math.Max(0, Vec3d.Dot(v, way));
-        var speed = Math.Sqrt(arrive * arrive + 2 * BrakeShare * aMax * distance);
+        var speed = Math.Min(cap, Math.Sqrt(arrive * arrive + 2 * BrakeShare * aMax * distance)); // (cap: the most it may close at, a landing's entry speed)
         var brake = speed > 1e-3 ? BrakeShare * aMax * Math.Min(closing / speed, 1.5) : 0;
         if (distance < 60 && arrive + distance / Tau < speed)
         {

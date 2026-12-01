@@ -102,6 +102,10 @@ public sealed class NavOrder
     /// <summary>Host: a Come order's player was out in space when last seen (it holds beside them there, not lands).</summary>
     internal bool ComeSpace;
 
+    /// <summary>Host, a Land or Come order in space: it has stopped over its spot above the sky (<see cref="Game.NavGateOver"/>) slowly
+    /// enough to come into the air (<see cref="Game.NavEntrySpeed"/>), and now comes down (not saved: a loaded order stops there again).</summary>
+    internal bool Gated;
+
     /// <summary>Host, a Board order (GameNavBoard.cs): the ship boarded, the frame its spot is kept in (that part's segment), the
     /// spot on its skin and the way out of it there (that frame), the door to open (-1: cut in), and ticks in the order's stage.</summary>
     internal ushort BoardTarget, BoardFrom;
@@ -659,8 +663,16 @@ public sealed partial class Game
         {
             var to = o.Point;
             var arrive = 0.0;
+            var cap = double.MaxValue;
             if (o.Kind is NavKind.Land or NavKind.Come)
-                to = NavSkyOver(s, o, t) - bp;
+            {
+                // Over the spot above the sky first, slowed there, then down into the air no faster than the ship's entry speed: from orbit at
+                // 460 m/s straight in, its shape's drag braked it at 30 g and threw everyone aboard about (Karl, 2026-11-30: "something where
+                // they won't die").
+                to = NavSkyOver(s, o, t, o.Gated ? -NavDescendUnder : NavGateOver) - bp;
+                if (o.Gated)
+                    cap = NavEntrySpeed(c, NavSkyGame(s, o, -NavDescendUnder).ToVector3());
+            }
             else if (o.Kind == NavKind.Orbit)
             {
                 // From afar: at the circle's edge as seen from here, going round the way an orbit does.
@@ -677,7 +689,14 @@ public sealed partial class Game
                 way = NavGuidance.Avoid(r, to, way, centre, keep);
             }
             var gravity = NavGuidance.Gravity(sys, pos, t) - NavGuidance.Gravity(sys, bp, t, o.Body);
-            a = NavGuidance.GoTo(r, v, to, way, arrive, gravity, aMax, out o.Distance, out o.SpeedError);
+            a = NavGuidance.GoTo(r, v, to, way, arrive, gravity, aMax, out o.Distance, out o.SpeedError, cap);
+            if (o.Kind is NavKind.Land or NavKind.Come && !o.Gated && o.Distance < NavGateNear
+                && s.Bubble.PoseAt(t).VelocityFromEcliptic(pos, f.Ships.VelocityOf(i)).Length is var ground
+                && ground <= NavEntrySpeed(c, NavSkyGame(s, o, -NavDescendUnder).ToVector3()))
+            {
+                o.Gated = true;
+                Console.WriteLine($"[nav] construct {c.Id} is over its spot above the sky at {ground:0} m/s: coming down into the air (no faster than {NavEntrySpeed(c, NavSkyGame(s, o, -NavDescendUnder).ToVector3()):0} m/s)");
+            }
             o.Phase = o.Kind == NavKind.GoTo && o.Distance < 30 && o.SpeedError < 1.5 ? NavPhase.Hold
                 : o.Kind is NavKind.Land or NavKind.Come && o.Distance < NavDescendNear ? NavPhase.Descend
                 : o.Handed ? NavPhase.Brake : NavPhase.Transfer;
