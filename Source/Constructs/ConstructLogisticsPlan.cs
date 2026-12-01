@@ -737,6 +737,8 @@ public static class ConstructLogisticsPlan
                     continue;
                 Mark(Node(c, r.Source), queue, ref tail);
             }
+            if (bedOnly)
+                continue; // (an arm puts a piece into a press's bay, never across its bed: Works II's west Board press's die arm, reaching the main station's pad, made the west lane presses seem to lead to the west kit station, whose Looms and Bearings they took and never sent, 2026-12-01)
             for (var k = 0; k < lifts.LiftN; k++)
                 if (Node(c, lifts.Lifts[k].To) == at)
                     Mark(Node(c, lifts.Lifts[k].From), queue, ref tail);
