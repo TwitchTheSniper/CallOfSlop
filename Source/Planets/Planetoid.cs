@@ -1046,7 +1046,7 @@ public sealed partial class Planetoid
                     {
                         var q = hh / p.S;
                         var fl = Math.Floor(q);
-                        hh = (fl + TerrainGen.Smoothstep((q - fl - 0.6) / 0.4)) * p.S;
+                        hh = Math.Min((fl + TerrainGen.Smoothstep((q - fl - 0.6) / 0.4)) * p.S, hh); // (never over the slab: Swing bounds it)
                     }
                     core = Math.Max(core, 1);
                 }
