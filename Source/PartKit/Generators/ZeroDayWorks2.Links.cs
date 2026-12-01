@@ -338,22 +338,9 @@ public sealed partial class ZeroDayWorks2
                             .OrderBy(e => Vector2.Distance(e.At, l.At)).Select(e => e.P).FirstOrDefault() is { } con)
                         ownConsole[l.Core] = con;
                 }
-            // (an Extruder with none, a narrow line's second beside its first: the console of the Extruder within 6 m that has one, its line's)
-            foreach (var l in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !ownConsole.ContainsKey(l.Core)))
-                if (_labs.Where(o => o.Id == "extruder" && o.Core != l.Core && ownConsole.ContainsKey(o.Core) && Vector2.Distance(o.At, l.At) < 6)
-                        .OrderBy(o => Vector2.Distance(o.At, l.At)).Select(o => ownConsole[o.Core]).FirstOrDefault() is { } shared)
-                    ownConsole[l.Core] = shared;
-            // (each its own bin, the nearest pairs first: a narrow line's two Extruders stand as far from each other's bin as from their own)
-            var binOf = new Dictionary<VPart, VPart>();
-            if (_items.TryGetValue("Materials Bin", out var bins))
-                foreach (var (ex, b, _) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At) && !IsMissileWorks(l.At) && !IsGunPress(l.At))
-                             .SelectMany(l => bins.Where(b => Vector2.Distance(b.At, l.At) < 20).Select(b => (l.Core, b.P, D: Vector2.Distance(b.At, l.At) + 0.01f * MathF.Abs(b.At.X - l.At.X))))
-                             .OrderBy(p => p.D).ToList())
-                    if (!binOf.ContainsKey(ex) && !binOf.ContainsValue(b))
-                        binOf[ex] = b;
             foreach (var (id, at, core, flow) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At) && !IsMissileWorks(l.At) && !IsGunPress(l.At)).OrderByDescending(l => l.At.Y))
             {
-                var bin = binOf.GetValueOrDefault(core) ?? Nearest("Materials Bin", at, 20); // (16 m, and 20 since the bins stand BinBack behind the moved Extruder)
+                var bin = Nearest("Materials Bin", at, 20); // (16 m, and 20 since the bins stand BinBack behind the moved Extruder)
                 var console = ownConsole.GetValueOrDefault(core);
                 Fill(bin, "steel");
                 // (the big lines from the second and third bunkers, the small line and the press line from the fourth)
@@ -364,15 +351,6 @@ public sealed partial class ZeroDayWorks2
                 if (console == null)
                 {
                     Note($"links: no Line Console within 20 m of the Extruder at ({at.X:0}, {at.Y:0})");
-                    continue;
-                }
-                if (_consoles.FindIndex(e => e.Console == console) is var had and >= 0)
-                {
-                    // (a second Extruder on a line its console runs already, beside the first: one line, whose spot is its inboard
-                    // Extruder's, the one nearest the line's cutter, which Orders pairs it with)
-                    Cable(console, core, "Run", 6.5f);
-                    if (MathF.Abs(at.X) < MathF.Abs(_consoles[had].At.X))
-                        _consoles[had] = (at, console);
                     continue;
                 }
                 Cable(console, core, "Run", 6f); // (its Panel Former's and presses' Runs come from a station's console: Orders)
