@@ -414,7 +414,8 @@ public static partial class DesignScene
         var tone = smooth ? 0.97 : 0.93 + 0.1 * trng.NextDouble(); // (a smoothed grid's plates' one tone, or within the plates' range)
         double Lv(int a) => CourseLevel(TrimLevel(look, level), look == CladLook.Heavy && !smooth, a);
         bool Joins(int a, int b, int a2, int b2) => a2 >= 0 && a2 < nu && b2 >= 0 && b2 < nv && trim[a2, b2] && Lv(a2) == Lv(a)
-            && !(a2 != a && brk is not null && brk[Math.Min(a, a2)]);
+            && !(a2 != a && brk is not null && brk[Math.Min(a, a2)])
+            && !Fx(damage, dseed, W((a2 + 0.5) / nu, (b2 + 0.5) / nv, 0)).Gone; // (a neighbour damage took away leaves this side seamed and skirted)
         for (var a = 0; a < nu; a++)
             for (var b = 0; b < nv; b++)
                 if (trim[a, b])
@@ -463,15 +464,38 @@ public static partial class DesignScene
         // The grid's lines: even steps, and a line on every point of the profile and every ring inside the cell, so the plate bends where
         // the skin does (Karl, 2026-12-01: a nose band laid as one cell had its runs drawn as chords across the profile's creases, inside
         // the hull, and showed bare); a run of whole squares never carries on across a crease's line.
-        var us = Stops(ua, ub, gx, toU, knots);
-        us[0] = ua;
-        us[^1] = ub;
+        // (on the cell's own even lines, not the seamed ones, so two joined cells' lines meet along the side they share)
+        double ca = (double)a / nu, cb = (double)(a + 1) / nu, ra = (double)b / nv, rb = (double)(b + 1) / nv;
+        var ul = new List<double> { ua, ub };
+        foreach (var q in Stops(ca, cb, gx, null, null))
+            AddStop(ul, q, ua, ub);
+        var kl = new List<double>(); // (the profile's points inside the cell, as grid shares)
+        if (toU is not null && knots is not null)
+        {
+            double pa = toU(ua), pb = toU(ub);
+            foreach (var kn in knots)
+            {
+                if (kn <= pa + 1e-9 || kn >= pb - 1e-9)
+                    continue;
+                double lo = ua, hi = ub;
+                for (var it = 0; it < 40; it++)
+                {
+                    var mid = (lo + hi) / 2;
+                    if (toU(mid) < kn) lo = mid; else hi = mid;
+                }
+                kl.Add((lo + hi) / 2);
+                AddStop(ul, (lo + hi) / 2, ua, ub);
+            }
+        }
+        ul.Sort();
+        double[] us = [.. ul];
         var crease = new bool[us.Length];
         for (var i = 1; i < us.Length - 1; i++)
-            crease[i] = Math.Abs((us[i] - ua) / (ub - ua) * gx - Math.Round((us[i] - ua) / (ub - ua) * gx)) > 1e-6;
-        var vl = new List<double>(gy + 4);
-        for (var j = 0; j <= gy; j++)
-            vl.Add(j == gy ? vb : va + (vb - va) * j / gy);
+            foreach (var kq in kl)
+                crease[i] |= Math.Abs(us[i] - kq) <= (ub - ua) * 1.1e-3; // (a crease on or by an even line flags it all the same)
+        var vl = new List<double> { va, vb };
+        for (var j = 1; j < gy; j++)
+            AddStop(vl, ra + (rb - ra) * j / gy, va, vb);
         if (vKnots is not null)
             foreach (var vk in vKnots)
                 AddStop(vl, vk, va, vb);
@@ -489,7 +513,7 @@ public static partial class DesignScene
             return;
         var hgt = Math.Max(level * depth, 0.006);
         var pc = paint?.Invoke((ua + ub) / 2, (va + vb) / 2, b * 64 + a) ?? col;
-        var fx = Fx(damage, dseed, W((ua + ub) / 2, (va + vb) / 2, 0));
+        var fx = Fx(damage, dseed, W((a + 0.5) / nu, (b + 0.5) / nv, 0)); // (the cell's middle as LayGrid's Joins reads it)
         if (fx.Gone)
             return;
         var top = DesignMesh.Tone(pc, tone * fx.Tone);
