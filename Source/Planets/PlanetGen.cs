@@ -209,6 +209,13 @@ public static class PlanetGen
         ["coast"] = N(coast), ["water"] = water, ["seed"] = seed,
     };
 
+    /// <summary>A field of karst towers (PLANETS.md "karst"): towers of radius <paramref name="width"/> and about <paramref name="height"/> m in cells <paramref name="spacing"/> m across.</summary>
+    public static JsonObject Karst(double lat, double lon, double radius, double edge, double spacing, double width, double height, double flat, double share, int seed) => new()
+    {
+        ["type"] = "karst", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["edge"] = N(edge), ["spacing"] = N(spacing),
+        ["width"] = N(width), ["height"] = N(height), ["flat"] = N(flat), ["share"] = N(share), ["seed"] = seed,
+    };
+
     public static JsonObject Flatten(double lat, double lon, double radius, double height, double edge) => new()
     {
         ["type"] = "flatten", ["lat"] = N(lat), ["lon"] = N(lon), ["radius"] = N(radius), ["height"] = N(height), ["edge"] = N(edge),

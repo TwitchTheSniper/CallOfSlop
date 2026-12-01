@@ -149,7 +149,7 @@
           "slope": 42,
           "grass": "#223c16",
           "dirt": "#3e3220",
-          "rock": "#464b42",
+          "rock": "#7a7c70",
           "plants": [
             {
               "type": "tree",
@@ -260,7 +260,7 @@
           "slope": 48,
           "grass": "#28441c",
           "dirt": "#3e3220",
-          "rock": "#464b42",
+          "rock": "#74766a",
           "plants": [
             {
               "type": "scotspine",
@@ -361,45 +361,6 @@
           "dirt": "#4e3b26",
           "rock": "#8e9186",
           "plants": [
-            {
-              "type": "pillar",
-              "density": 0.00014,
-              "size": [
-                1.2,
-                2.5
-              ],
-              "color": "#8e9186",
-              "slope": 45,
-              "patch": 0.85,
-              "patchScale": 500,
-              "jitter": 0.08
-            },
-            {
-              "type": "needle",
-              "density": 0.0001,
-              "size": [
-                1.2,
-                2.5
-              ],
-              "color": "#8a8d82",
-              "slope": 45,
-              "patch": 0.85,
-              "patchScale": 500,
-              "jitter": 0.08
-            },
-            {
-              "type": "arch",
-              "density": 3E-05,
-              "size": [
-                1,
-                2.2
-              ],
-              "color": "#8a8d82",
-              "slope": 32,
-              "patch": 0.85,
-              "patchScale": 500,
-              "jitter": 0.08
-            },
             {
               "type": "palm",
               "density": 0.008,
@@ -878,6 +839,110 @@
         "floor": 0.2,
         "wander": 900,
         "seed": 37
+      },
+      {
+        "type": "karst",
+        "lat": -5,
+        "lon": 200,
+        "radius": 3600,
+        "edge": 800,
+        "spacing": 79,
+        "width": 28,
+        "height": 95,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 41
+      },
+      {
+        "type": "karst",
+        "lat": 85.5,
+        "lon": 200,
+        "radius": 650,
+        "edge": 200,
+        "spacing": 68,
+        "width": 24,
+        "height": 80,
+        "flat": 0.5,
+        "share": 0.65,
+        "seed": 42
+      },
+      {
+        "type": "karst",
+        "lat": 30,
+        "lon": 80,
+        "radius": 2500,
+        "edge": 600,
+        "spacing": 79,
+        "width": 28,
+        "height": 95,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 43
+      },
+      {
+        "type": "karst",
+        "lat": -15,
+        "lon": 280,
+        "radius": 2500,
+        "edge": 600,
+        "spacing": 84,
+        "width": 30,
+        "height": 105,
+        "flat": 0.5,
+        "share": 0.55,
+        "seed": 44
+      },
+      {
+        "type": "karst",
+        "lat": 50,
+        "lon": 140,
+        "radius": 2000,
+        "edge": 500,
+        "spacing": 74,
+        "width": 26,
+        "height": 90,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 45
+      },
+      {
+        "type": "karst",
+        "lat": -45,
+        "lon": 25,
+        "radius": 2000,
+        "edge": 500,
+        "spacing": 74,
+        "width": 26,
+        "height": 85,
+        "flat": 0.5,
+        "share": 0.65,
+        "seed": 46
+      },
+      {
+        "type": "karst",
+        "lat": 5,
+        "lon": 330,
+        "radius": 2200,
+        "edge": 600,
+        "spacing": 79,
+        "width": 28,
+        "height": 100,
+        "flat": 0.5,
+        "share": 0.55,
+        "seed": 47
+      },
+      {
+        "type": "karst",
+        "lat": 65,
+        "lon": 20,
+        "radius": 1800,
+        "edge": 500,
+        "spacing": 74,
+        "width": 26,
+        "height": 90,
+        "flat": 0.5,
+        "share": 0.6,
+        "seed": 48
       },
       {
         "type": "noise",

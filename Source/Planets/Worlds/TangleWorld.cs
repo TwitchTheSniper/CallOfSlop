@@ -63,6 +63,15 @@ public static class TangleWorld
             Noise(9, 60, 3, 35, ("ridged", true), ("lat", -5.0), ("lon", 200.0), ("radius", 4400.0), ("edge", 2000.0)), // the Stair's broken limestone
             Rift(0, -60, 110, 14000, 600, 300, 0.15, 2080, 35), // the Abyss
             Rift(84, 60, 45, 3600, 520, 180, 0.2, 900, 37), // the Cut: a gorge in sight of the start
+            // Tower karst (Neon, 2026-11-30): fields of sheer, flat-topped limestone towers 60-120 m tall, jungle on their tops.
+            Karst(-5, 200, 3600, 800, 79, 28, 95, 0.5, 0.6, 41), // the Stair's towers
+            Karst(85.5, 200, 650, 200, 68, 24, 80, 0.5, 0.65, 42), // a cluster in sight of the start
+            Karst(30, 80, 2500, 600, 79, 28, 95, 0.5, 0.6, 43),
+            Karst(-15, 280, 2500, 600, 84, 30, 105, 0.5, 0.55, 44),
+            Karst(50, 140, 2000, 500, 74, 26, 90, 0.5, 0.6, 45),
+            Karst(-45, 25, 2000, 500, 74, 26, 85, 0.5, 0.65, 46),
+            Karst(5, 330, 2200, 600, 79, 28, 100, 0.5, 0.55, 47),
+            Karst(65, 20, 1800, 500, 74, 26, 90, 0.5, 0.6, 48),
             Noise(4, 30, 3, 36),
             Noise(0.5, 12, 2, 9), // the grain under your feet
             // Seas after the fine grain (water is flat), where the old tool's seeded draw put them.
@@ -92,7 +101,7 @@ public static class TangleWorld
                 Plant("bracken", 0.10, 0.9, 1.5, "#2a4d20", ("patch", 0.4), ("patchScale", 25.0)),
                 Plant("bush", 0.04, 1.0, 1.6, "#1f3a19", ("patch", 0.4)),
                 Plant("grass", 0.30, 0.7, 1.2, "#30421e", ("jitter", 0.2))),
-            Biome("lowland jungle", 0.38, 3.0, -600, 180, 42, "#223c16", "#3e3220", "#464b42",
+            Biome("lowland jungle", 0.38, 3.0, -600, 180, 42, "#223c16", "#3e3220", "#7a7c70", // (rock: weathered limestone, so the karst towers' walls read pale)
                 Plant("tree", 0.0014, 36, 52, "#3b6e22", ("bark", "#3c3022"), ("patch", 0.6), ("patchScale", 120.0), ("stand", 0.5)), // (emergents)
                 Plant("tree", 0.013, 16, 24, "#244d18", ("bark", "#3a2e20"), ("patch", 0.3), ("patchScale", 70.0), ("stand", 0.7), ("jitter", 0.12)),
                 Plant("tree", 0.00035, 30, 42, "#d49a2a", ("bark", "#4a3a2a"), ("patch", 0.75), ("patchScale", 300.0), ("jitter", 0.15)), // (gold flowering emergents)
@@ -101,7 +110,7 @@ public static class TangleWorld
                 Plant("bracken", 0.10, 1.0, 1.7, "#244516", ("patch", 0.5)),
                 Plant("bush", 0.05, 1.0, 1.7, "#1b3512", ("patch", 0.3)),
                 Plant("grass", 0.18, 0.5, 0.9, "#293e19", ("patch", 0.4))),
-            Biome("highland jungle", 0.25, 3.0, 130, 400, 48, "#28441c", "#3e3220", "#464b42",
+            Biome("highland jungle", 0.25, 3.0, 130, 400, 48, "#28441c", "#3e3220", "#74766a",
                 Plant("scotspine", 0.0018, 26, 42, "#2f5a20", ("bark", "#6b5946"), ("patch", 0.5), ("patchScale", 150.0), ("stand", 0.5)), // (umbrella crowns)
                 Plant("tree", 0.012, 14, 22, "#1f4216", ("bark", "#3d3024"), ("patch", 0.3), ("patchScale", 60.0), ("stand", 0.6), ("jitter", 0.12)),
                 Plant("tree", 0.0003, 24, 34, "#a8443a", ("bark", "#4a3a2a"), ("patch", 0.7), ("patchScale", 300.0), ("jitter", 0.15)), // (red flowering crowns, rarer)
@@ -110,9 +119,6 @@ public static class TangleWorld
                 Plant("bracken", 0.10, 0.9, 1.5, "#28471c", ("patch", 0.4), ("patchScale", 15.0)),
                 Plant("boulder", 0.0015, 0.4, 1.8, "#4c5240", ("slope", 45.0), ("skew", 2.2))),
             Biome("karst towers", 0.42, 0.68, 120, 900, 90, "#2c4822", "#4e3b26", "#8e9186",
-                Monolith("pillar", 0.00014, 1.2, 2.5, "#8e9186", ("slope", 45.0), ("patch", 0.85), ("patchScale", 500.0)),
-                Monolith("needle", 0.0001, 1.2, 2.5, "#8a8d82", ("slope", 45.0), ("patch", 0.85), ("patchScale", 500.0)),
-                Monolith("arch", 0.00003, 1.0, 2.2, "#8a8d82", ("slope", 32.0), ("patch", 0.85), ("patchScale", 500.0)),
                 Plant("palm", 0.008, 7, 12, "#2a501a", ("bark", "#4e4230"), ("slope", 32.0)),
                 Plant("tree", 0.008, 10, 16, "#1f3c16", ("bark", "#3d3024"), ("slope", 35.0), ("stand", 0.5)),
                 Plant("bracken", 0.08, 0.8, 1.4, "#294a20", ("slope", 40.0), ("patch", 0.4)),

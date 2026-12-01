@@ -98,7 +98,8 @@ relief (broad noise 230 m) so the tiers show, rock on slopes from 32 degrees (`r
 narrower winding gorges, a peak and a gorge in sight of the pole start, whose landing ground sits level with the jungle
 round it (-45 m). Seven biomes, shares by `--check-planetoid`: lowland jungle 44% (emergents 36-52 m over a 16-24 m
 canopy, gold flowering crowns, palms, ferns), highland jungle 17% (130-400 m: umbrella crowns, red flowering crowns),
-karst towers 11% (120-900 m in a band of wetness 0.42-0.68), savanna 10%, flowering slope 9% (magenta heather),
+karst towers 11% (120-900 m in a band of wetness 0.42-0.68: palms and trees on the slopes; the towers themselves are
+eight `karst` terrain fields, 50-130 m tall with planted tops, not monoliths), savanna 10%, flowering slope 9% (magenta heather),
 coastal swamp 6% and cloud forest 2% (above 280 m; only the peaks rise that high). Until their own meshes exist, a
 36-52 m "tree" stands in for the emergent, "scotspine" for the acacia and a 1.4-2.2 m "shrub" for the giant fern.
 **Palm** (a `FoliageType` of its own, 2026-11-29) is a bare stem to 0.92 of its height with ten arching fronds. A
