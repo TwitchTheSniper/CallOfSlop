@@ -2046,6 +2046,17 @@ screen. Its outputs are **Gaps** (how many gaps the works check found: none unti
   the station each works for. A station or oven in "Made by" opens in turn, Back goes up. Everything it reads is on the wire (station
   job, craft orders, order queues, the build's parts), so a joined client sees what the host sees. It never changes an order.
   `--station-check SITE --build NAME --planner-view` prints the Lines rows' parts and every drill-in at the end of the run.
+- **The Map tab** (Sean, 2026-12-01: "a top-down overview... of all the connected machines and their statuses, so the player can debug
+  which machine stalls"). `PlannerMap.cs` lays out the network's machines (members less the consoles) once a rebuild: each its footprint
+  from above (a block machine's every cell, a station's bay included), on a floor by its lowest point (a new floor past a 3 m gap; a
+  floor picker shows from two), each line's machines in a faint box with its name (not for a line spread over the works), and the links
+  that always carry a piece from one machine to another (conveyors and chutes off a machine's own parts through joins and tiles, roller
+  runs from the bed or bay their first tile butts to the one past their last, into a station's pick pads or an oven's tunnel; a Router
+  ends the walk, and cranes and rovers aren't drawn). States are copied from the console's rows: green working, amber waiting, red
+  stuck, grey idle, and a pulsing ring round one waiting or stuck over a minute ("stalled"); how long a machine has held its state
+  outlives rebuilds (kept by name). Hover says what it does and for how long; a click opens the Lines drill-in (a station's or oven's
+  own, a line machine's line's) in the tab, "< Map" goes back. Wheel zooms, a drag pans, Fit fits. Laying out Works II takes 0.2 ms.
+  `--station-check SITE --build NAME --planner-map` prints it; the window tool's `plannertab 7` shows the tab.
 - `--planner-check SITE [--link lines|all]` builds a site headless with a Planner Console linked to every Line Console (and station and
   oven) and prints the network, the rows and the screen: Zero Day Works II gives 22 linked, 51 members, and its six Laser Cutters not
   linked (no Line Console's Run reaches them). The new part file moved part ids (protocol 511); its recipe is at the end of `Assembling.Tail`.
