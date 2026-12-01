@@ -43,10 +43,10 @@ public sealed partial class Game
     private string? FreeOperator(Construct c, CrewShip s)
     {
         for (var k = 0; k < s.MemberCount; k++)
-            if (s.Members[k] is var m and >= 0 && m < Crew.State.Length && Crew.State[m] == CrewState.Free)
+            if (s.Members[k] is var m and >= 0 && m < Crew.State.Length && Crew.State[m] == CrewState.Free && Crew.Job[m] == CrewJob.Spare)
                 return CrewNames.Of(Crew.Name[m]);
         var eng = CrewAt(s, CrewStationKind.Works);
-        return eng >= 0 && s.EngTag == 0 && !CrewShellBusy(c, s, eng) ? CrewNames.Of(Crew.Name[eng]) : null;
+        return eng >= 0 && s.EngTag == 0 ? CrewNames.Of(Crew.Name[eng]) : null;
     }
 
     private void NetShellStep(Construct c, ShipNetworkState S, ref NetShellDot d, int index)
@@ -173,7 +173,8 @@ public sealed partial class Game
             var lostBefore = S.LoadsOff;
             if (!ShipNetworkState.Splice(c, d.Target))
                 return;
-            S.Alarm = $"A service shell spliced {what} at FR {frame:0}{(S.LoadsOff < lostBefore ? ": power and data back" : "")}" + (S.Cuts > 0 ? $" ({S.Cuts} cut run{(S.Cuts == 1 ? "" : "s")} left)" : "");
+            var said = $"A service shell spliced {what} at FR {frame:0}{(S.LoadsOff < lostBefore ? ": power and data back" : "")}" + (S.Cuts > 0 ? $" ({S.Cuts} cut run{(S.Cuts == 1 ? "" : "s")} left)" : "");
+            S.Alarm = S.Alarm == null ? said : S.Alarm + ". " + said; // (a cut's alarm in the same second is kept)
             Constructs.Events.Add($"construct {c.Id}: a service shell spliced {what} at FR {frame:0}");
             return;
         }
