@@ -318,7 +318,7 @@ public sealed partial class Ui
     private int WdRpm(string action)
     {
         var k = _wd.Kit!;
-        var key = (k.Pattern, _wd.KitBore, k.Barrels, k.Feed, k.Charge);
+        var key = (k.Pattern, _wd.KitBoreMm, k.Barrels, k.Feed, k.Charge);
         if (key != _wdRpmFor)
         {
             _wdRpmFor = key;
@@ -330,7 +330,8 @@ public sealed partial class Ui
     }
 
     // What the kit's lines show, worked out again only after a choice changes (WdChoices clears _wdKitSeen) or another design is taken up, never each frame.
-    private List<int> _wdBores = [];
+    private List<int> _wdBores = [], _wdSeatBores = []; // (mm: every bore the Receiver die presses for the pattern, and those the mount's seat takes)
+    private string _wdBoreText = "";
     private (int Least, int Most) _wdLengths;
     private string _wdActionNow = "", _wdBuiltOf = "", _wdBarrelM = "";
     private GunKit? _wdKitSeen;
@@ -340,7 +341,9 @@ public sealed partial class Ui
         if (ReferenceEquals(_wdKitSeen, k))
             return;
         _wdKitSeen = k;
-        _wdBores = WeaponDesign.KitBores(_wd.Mount, k.Pattern);
+        _wdBores = WeaponDesign.PressBoresMm(k.Pattern);
+        _wdSeatBores = WeaponDesign.KitBoresMm(_wd.Mount, k.Pattern);
+        _wdBoreText = ImGuiSafe.EscapeString(WeaponDesign.BoreWords(_wd.KitBoreMm) + (_wdSeatBores.Contains(_wd.KitBoreMm) ? "" : " (needs a larger mount)"));
         _wdLengths = _wd.KitLengths();
         _wdActionNow = $"{(k.Action.Length > 0 ? k.Action : "Stock action")}: {WdRpm(k.Action)} rpm";
         _wdBarrelM = $"{_wd.KitBarrelM:0.00} m";
@@ -352,24 +355,28 @@ public sealed partial class Ui
     {
         var changed = false;
         WdKitLines(k);
-        // The bore: the receiver pressed wider or narrower (5 cm steps), within what its seat takes.
+        // The bore: the receiver pressed wider or narrower, 1 mm to 1.2 m on a log scale snapped to the designer's steps
+        // (WeaponDesign.BoreLatticeMm); one past what the mount's seat takes is refused with where it would go.
         var bores = _wdBores;
         if (bores.Count > 0)
         {
-            var bore = Math.Clamp(_wd.KitBore, bores[0], bores[^1]);
+            float lo = MathF.Log10(bores[0]), hi = MathF.Log10(bores[^1]);
+            var at = Math.Clamp(MathF.Log10(Math.Max(1, _wd.KitBoreMm)), lo, hi);
             ImGui.SetNextItemWidth(160 * _scale);
-            if (ImGui.SliderInt("Bore##wdbore"u8, ref bore, bores[0], bores[^1], "%d cm"u8))
+            if (ImGui.SliderFloat("Bore##wdbore"u8, ref at, lo, hi, _wdBoreText, ImGuiSliderFlags.NoInput))
             {
-                bore = bores.OrderBy(b => Math.Abs(b - bore)).First();
-                var own = WeaponDesign.PresetBore(k.Pattern);
-                if (bore != _wd.KitBore)
+                var want = at;
+                var bore = bores.MinBy(b => MathF.Abs(MathF.Log10(b) - want));
+                if (bore != _wd.KitBoreMm)
                 {
-                    k.BoreCm = bore == own ? 0 : bore;
+                    _wd.SetKitBore(bore);
                     changed = true;
                 }
             }
             if (ImGui.IsItemHovered())
-                ImGuiSafe.SetTooltip($"The receiver's width: {bores[0]} to {bores[^1]} cm here ({WeaponDesign.PresetBore(k.Pattern)} cm is the catalogue receiver; any other is pressed to order). Its scale s = bore / {WeaponDesign.PresetBore(k.Pattern)} cm: damage x s squared, fire rate / s, magazine x s squared. Now s = {_wd.KitScale:0.00}.");
+                ImGuiSafe.SetTooltip(_wdSeatBores.Count > 0
+                    ? $"The receiver's bore: {WeaponDesign.BoreWords(bores[0])} to {WeaponDesign.BoreWords(bores[^1])} pressed, {WeaponDesign.BoreWords(_wdSeatBores[0])} to {WeaponDesign.BoreWords(_wdSeatBores[^1])} on this mount's seat ({WeaponDesign.PresetBore(k.Pattern)} cm is the catalogue receiver; any other is pressed to order; under 15 cm on the die's least body). Its scale s = bore / {WeaponDesign.PresetBore(k.Pattern)} cm: damage x s squared, fire rate / s, magazine x s squared (under 1, each round a load takes is 1 / s squared shots). Now s = {_wd.KitScale:0.###}."
+                    : $"No {k.Pattern} receiver fits this mount's seat.");
         }
         var (least, most) = _wdLengths;
         if (most >= least)

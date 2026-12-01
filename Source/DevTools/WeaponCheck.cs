@@ -89,6 +89,8 @@ public static partial class WeaponCheck
         new() { Name = "Check Kit Turret S", Size = 'S', Kit = new GunKit { Pattern = "heavy", BoreCm = 30, Calibres = 5, Action = "Autocannon Drive", Muzzle = "Gun Muzzle Brake", Scope = true } },
         new() { Name = "Check Kit Turret M", Size = 'M', Ready = true, ReadyX = WeaponDesign.ReadyLeast, Kit = new GunKit { Pattern = "rifle", BoreCm = 25, Calibres = 8, Charge = 150 } },
         new() { Name = "Check Kit Hardpoint M", Mount = WeaponMount.Hardpoint, Size = 'M', Box = true, Kit = new GunKit { Pattern = "rifle", Calibres = 12, Barrels = 2, Feed = "Box Magazine" } },
+        // A fine bore (2026-12-01: 1 mm to 1.2 m): a 3 mm heavy receiver on its die's least body, many shots to a round from the store.
+        new() { Name = "Check Kit Fine Bore", Mount = WeaponMount.Hardpoint, Size = 'S', Kit = new GunKit { Pattern = "heavy", BoreMm = 3, Calibres = 6 } },
     ];
 
     /// <summary>A module blueprint by name: a design of this run's, else a shipped one.</summary>

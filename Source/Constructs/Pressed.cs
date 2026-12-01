@@ -78,6 +78,37 @@ public static class Pressed
 
     public static string KeyOf(PressDie die, PressPattern p, in ExtrusionKey blank) => $"{Prefix}{die.Id}.{p.Id} {BlankText(blank)})";
 
+    // ---- Fine bores (Sean, 2026-12-01: "a bore down to 1 millimeter") --------------------------------------------------------------
+    // A gun part's bore below its die's least blank: the body is the die's least blank (FineBodyCm: a receiver never under 15 cm, a
+    // barrel never under 10 cm), and the key names the bore after the blank, "... steel 3mm bore)": the gun is scaled by the bore, not by
+    // its body (a receiver's GunScale, a barrel's SizeBore). Only gun parts take one (a receiver die's receiver patterns, a die with a fit
+    // band: the Barrel die), only on that least body, only narrower than it, in 0.1 mm.
+
+    public const string BoreWord = "mm bore";
+
+    /// <summary>A fine bore's words in a key: "3mm bore", "0.4mm bore".</summary>
+    public static string BoreText(float mm) => mm.ToString("0.#", CultureInfo.InvariantCulture) + BoreWord;
+
+    /// <summary>A fine-bore key: the body's blank and the bore (0: the plain key).</summary>
+    public static string KeyOf(PressDie die, PressPattern p, in ExtrusionKey blank, float boreMm) =>
+        boreMm > 0 ? $"{Prefix}{die.Id}.{p.Id} {BlankText(blank)} {BoreText(boreMm)})" : KeyOf(die, p, blank);
+
+    /// <summary>The body a fine bore is pressed on: the die's least across on the 5 cm lattice (cm).</summary>
+    public static int FineBodyCm(PressDie die) => Math.Max(MinCm, (die.AcrossMin + Extrusion.StepCm - 1) / Extrusion.StepCm * Extrusion.StepCm);
+
+    /// <summary>Does this die's pattern take a fine bore (a gun receiver, or a die with a fit band: a barrel)?</summary>
+    public static bool TakesBore(PressDie die, PressPattern p) => die.FitLo > 0 || p.Like.IsReceiverGun;
+
+    /// <summary>A key's fine bore (mm; 0: none). Reads the name only.</summary>
+    public static float FineBoreOf(string name)
+    {
+        var end = name.Length - 1 - BoreWord.Length;
+        if (end <= 0 || !name.EndsWith(BoreWord + ")", StringComparison.Ordinal))
+            return 0;
+        var sp = name.LastIndexOf(' ', end - 1);
+        return sp > 0 && float.TryParse(name.AsSpan(sp + 1, end - sp - 1), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var mm) ? mm : 0;
+    }
+
     /// <summary>A blank's text read back, only when spelt exactly as a machine writes it; a preset section, never growing.</summary>
     public static ExtrusionKey? ParseBlank(string text)
     {
@@ -127,6 +158,9 @@ public static class Pressed
     public static float ReceiverScale(PressPattern p, in ExtrusionKey k) =>
         p.Like.IsReceiverGun ? Across(k) / (float)Math.Max(1, Across(p.Preset)) : 1f;
 
+    /// <summary>A fine-bore receiver's scale: its bore over its pattern's preset's across.</summary>
+    public static float FineScale(PressPattern p, float boreMm) => boreMm / 10f / Math.Max(1, Across(p.Preset));
+
     /// <summary>Why a die and pattern can't press this blank (bay card text), or null.</summary>
     public static string? Refusal(PressDie die, PressPattern p, in ExtrusionKey k)
     {
@@ -155,8 +189,13 @@ public static class Pressed
     }
 
     /// <summary>Reads a key (null die: not a pressed part; then <paramref name="why"/> says why).</summary>
-    public static bool TryParse(string name, out PressDie? die, out PressPattern? pattern, out ExtrusionKey blank, out string why)
+    public static bool TryParse(string name, out PressDie? die, out PressPattern? pattern, out ExtrusionKey blank, out string why) =>
+        TryParse(name, out die, out pattern, out blank, out _, out why);
+
+    /// <summary>Reads a key and its fine bore (mm; 0: none).</summary>
+    public static bool TryParse(string name, out PressDie? die, out PressPattern? pattern, out ExtrusionKey blank, out float boreMm, out string why)
     {
+        boreMm = 0;
         die = null;
         pattern = null;
         blank = default;
@@ -179,15 +218,41 @@ public static class Pressed
             why = $"the {d.Family} die has no pattern \"{inner[(dot + 1)..sp]}\"";
             return false;
         }
-        if (ParseBlank(inner[(sp + 1)..]) is not { } k)
+        var text = inner[(sp + 1)..];
+        var bore = 0f;
+        if (text.EndsWith(BoreWord, StringComparison.Ordinal) && text.Length > BoreWord.Length + 1 && text.LastIndexOf(' ', text.Length - BoreWord.Length - 1) is var bs and > 0)
         {
-            why = $"\"{inner[(sp + 1)..]}\" isn't a blank as an Extruder names it";
+            bore = FineBoreOf(name);
+            if (bore <= 0 || BoreText(bore) != text[(bs + 1)..])
+            {
+                why = $"\"{text[(bs + 1)..]}\" isn't a bore as a press names it (\"3mm bore\", to 0.1 mm)";
+                return false;
+            }
+            text = text[..bs];
+        }
+        if (ParseBlank(text) is not { } k)
+        {
+            why = $"\"{text}\" isn't a blank as an Extruder names it";
             return false;
         }
         if (Refusal(d, p, k) is { } no)
         {
             why = no;
             return false;
+        }
+        if (bore > 0)
+        {
+            if (!TakesBore(d, p))
+            {
+                why = $"a {p.Label} has no bore: only a gun's receiver or barrel is pressed to a bore";
+                return false;
+            }
+            if (Across(k) != FineBodyCm(d) || bore < 0.1f || bore >= Across(k) * 10)
+            {
+                why = $"a bore is pressed on the {d.Family} die's least blank ({FineBodyCm(d)} cm across), from 0.1 mm to under its across";
+                return false;
+            }
+            boreMm = bore;
         }
         (die, pattern, blank, why) = (d, p, k, "");
         return true;
@@ -210,9 +275,9 @@ public static class Pressed
                 return have;
             }
             ConstructPartDef? made = null;
-            if (TryParse(name, out var die, out var pattern, out var blank, out _))
+            if (TryParse(name, out var die, out var pattern, out var blank, out var bore, out _))
             {
-                made = Build(die!, pattern!, blank, name);
+                made = Build(die!, pattern!, blank, name, bore);
                 if (!Extrusion.Adopt(made))
                     made = null;
             }
@@ -222,7 +287,7 @@ public static class Pressed
     }
 
     /// <summary>A key read for a work order: its die, pattern and blank (no def is made), or null when it isn't a pressed key.</summary>
-    public sealed record OrderSpec(PressDie Die, PressPattern Pattern, ExtrusionKey Blank, ConstructPartDef? Preset);
+    public sealed record OrderSpec(PressDie Die, PressPattern Pattern, ExtrusionKey Blank, ConstructPartDef? Preset, float BoreMm = 0);
 
     private static readonly Dictionary<string, OrderSpec?> OrderSpecs = new(StringComparer.Ordinal);
     private static PressTable? _orderTable;
@@ -244,8 +309,8 @@ public static class Pressed
             if (OrderSpecs.TryGetValue(key, out var have))
                 return have;
             OrderSpec? spec = null;
-            if (TryParse(key, out var die, out var pattern, out var blank, out _))
-                spec = new OrderSpec(die!, pattern!, blank, t.PresetByKey.GetValueOrDefault(key));
+            if (TryParse(key, out var die, out var pattern, out var blank, out var bore, out _))
+                spec = new OrderSpec(die!, pattern!, blank, t.PresetByKey.GetValueOrDefault(key), bore);
             OrderSpecs[key] = spec;
             return spec;
         }
@@ -261,7 +326,7 @@ public static class Pressed
 
     /// <summary>"CVT 0.50 x 0.50 x 0.75 m steel" for a key; the key itself when it doesn't read.</summary>
     public static string Label(string key) =>
-        SpecOf(key) is { } s ? s.Preset?.Name ?? $"{s.Pattern.Label} {s.Blank.W / 100f:0.##} x {s.Blank.H / 100f:0.##} x {s.Blank.L / 100f:0.##} m {RecyclingTable.Current.NameOf(s.Blank.Material)}" : key;
+        SpecOf(key) is { } s ? s.Preset?.Name ?? $"{s.Pattern.Label} {s.Blank.W / 100f:0.##} x {s.Blank.H / 100f:0.##} x {s.Blank.L / 100f:0.##} m {RecyclingTable.Current.NameOf(s.Blank.Material)}{(s.BoreMm > 0 ? " " + BoreText(s.BoreMm) : "")}" : key;
 
     /// <summary>(RuntimeParts) Drops the doomed parts from the key table, and the keys that made nothing.</summary>
     internal static void Forget(Func<ConstructPartDef, bool> doomed)
@@ -395,11 +460,27 @@ public static class Pressed
     public static float Gap(float patch) => patch <= 2 ? 0.003f : patch <= 8 ? 0.010f : MathF.Min(0.05f, patch / 800);
 
     /// <summary>The pressed part, unadopted (no id yet). Made whole: a shallow copy and a few dozen boxes.</summary>
-    internal static ConstructPartDef Build(PressDie die, PressPattern p, in ExtrusionKey k, string name)
+    internal static ConstructPartDef Build(PressDie die, PressPattern p, in ExtrusionKey k, string name, float boreMm = 0)
     {
         var d = BuildOf(die, p.For(k), k, name);
         EngineNumbers(d, p, k);
+        if (boreMm > 0)
+            FineBore(d, p.For(k), k, boreMm);
         return d;
+    }
+
+    /// <summary>A fine-bore gun part (<see cref="FineBoreOf"/>): scaled by its bore, its body the die's least blank.</summary>
+    private static void FineBore(ConstructPartDef d, PressPattern p, in ExtrusionKey k, float boreMm)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        if (p.Like.IsReceiverGun)
+        {
+            d.GunScale = FineScale(p, boreMm);
+            d.Mass = ReceiverMass(p, k, d.GunScale); // (the merge's mass law at the bore's scale, held to 0.1 kg)
+        }
+        if (d.GunSized is { } g)
+            g.SizeBore = boreMm / 10f / Math.Max(1, Across(p.Preset));
+        d.Description += string.Create(inv, $" Its bore is {boreMm:0.#} mm, on the die's least body.");
     }
 
     /// <summary>
@@ -1260,7 +1341,7 @@ public static class Pressed
         var probs = 0;
         var bytes0 = GC.GetAllocatedBytesForCurrentThread();
         var t0 = Stopwatch.GetTimestamp();
-        made = Build(die, p, k, name);
+        made = Build(die, p, k, name, FineBoreOf(name));
         var first = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         var bytes = GC.GetAllocatedBytesForCurrentThread() - bytes0;
         ConstructPartDef again = made;
@@ -1268,7 +1349,7 @@ public static class Pressed
         for (var rep = 0; rep < 3; rep++) // (a client's make from the name; the least of three, as two other agents' builds share the box)
         {
             var t1 = Stopwatch.GetTimestamp();
-            again = Build(die, p, k, name);
+            again = Build(die, p, k, name, FineBoreOf(name));
             ms = Math.Min(ms, Stopwatch.GetElapsedTime(t1).TotalMilliseconds);
         }
         var hash = GeometryHash(made);

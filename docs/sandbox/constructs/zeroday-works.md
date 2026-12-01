@@ -70,7 +70,7 @@ turns tiles toward the station leaves these runs alone (`MissileWorksTiles`).
 Designer's guns "built out of pieces"). On the free floor south of the main bay between the wide press and the missile cell (layout x -14
 to 10, z 41 to 64), flowing north onto a new pick pad at the main bay's south end (12 x 2 Pad Tiles, x -12 to 12, z 40 to 44; a pad past
 a bay's end within its width is that station's, as the north pad is). Three presses that never swap their dies, each with its own
-Extruder, two-tile run in and out run onto the pad: a **Receiver Die** press (x -11, 3 x 3, 1.6 m of daylight: every bore the die takes),
+Extruder, two-tile run in and out run onto the pad: a **Receiver Die** press (x -11, 3 x 3, 1.6 m of daylight: every bore the die takes, and the fine bores under 15 cm on its least blank, the bore from the order: weapons.md "Fine and giant bores"),
 a **Barrel Die** press (x -3, 3 x 3) and an **Actuator Die** ring press (x 6, 4 x 3: 3.6 m of daylight, a 2 x 2-die Extruder and a
 three-tile out run, as the wide press's; sized Turret Rings to 2.4 m and the S, M and L rings, its Bearings chuted from the west Board
 press's rack). Steel by chute from three steel silos, 30 m up. The main console runs the presses and their Extruders. The Receiver die

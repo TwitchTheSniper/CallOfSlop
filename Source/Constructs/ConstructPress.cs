@@ -489,6 +489,18 @@ public static partial class ConstructPress
         return -1;
     }
 
+    /// <summary>
+    /// The key a stroke makes of this blank: its head order's when that order is a fine bore on this die, pattern and blank (the bore isn't
+    /// in the blank: Pressed.FineBoreOf), else the blank's own key.
+    /// </summary>
+    private static string OrderedKey(Construct c, int part, PressDie die, PressPattern pattern, in ExtrusionKey blank)
+    {
+        if (c.Parts[part].Orders is { Bill: false, Count: > 0 } q && q.Head.IsPressed && Pressed.SpecOf(q.Head.Name!) is { BoreMm: > 0 } spec
+            && ReferenceEquals(spec.Die, die) && spec.Pattern.Id == pattern.Id && spec.Blank == blank)
+            return q.Head.Name!;
+        return Pressed.KeyOf(die, pattern, blank);
+    }
+
     /// <summary>A sized die's stroke time in ticks at speed 1 (the press's speed is its work a step).</summary>
     public static int SizedTicks(PressDie die, in ExtrusionKey blank) => (int)MathF.Ceiling(Pressed.Seconds(die, blank, 0) * World.TickRate - 0.001f);
 
@@ -595,7 +607,7 @@ public static partial class ConstructPress
             ConstructGatherer.SetBusy(world, st, false);
         st.JobTicks = 0;
         // The part: a preset is the catalogue part; anything else is made from its key (once a machine, then shared: Pressed.Parse).
-        var output = preset ?? Pressed.Parse(Pressed.KeyOf(die, pattern!, blank));
+        var output = preset ?? Pressed.Parse(OrderedKey(c, part, die, pattern!, blank));
         if (output == null)
         {
             SetStall(world, st, PressStall.Blocked); // (the run-time part table is full)

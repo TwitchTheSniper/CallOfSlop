@@ -19,6 +19,7 @@ public sealed class GunKit
 
     public string Pattern = "heavy";
     public int BoreCm; // the receiver's across (cm; 0: its pattern's own, the catalogue receiver)
+    public int BoreMm; // the receiver's across in mm when it isn't whole centimetres (0: BoreCm says it; WeaponDesign.BoreLatticeMm, SetKitBore)
     public int Calibres = 7; // the barrel's length over its across (7: what a turret S's room takes ahead of its own heavy receiver)
     public int Barrels = 1; // 1, or 2 on a Twin Splitter
     public string Action = ""; // the action bolted on the receiver's back (a construct part); "" its own stock action
@@ -34,6 +35,8 @@ public sealed class GunKit
         var o = new JsonObject { ["pattern"] = Pattern, ["calibres"] = Calibres, ["barrels"] = Barrels };
         if (BoreCm != 0)
             o["bore"] = BoreCm;
+        if (BoreMm != 0)
+            o["boreMm"] = BoreMm;
         if (Action.Length > 0)
             o["action"] = Action;
         if (Feed.Length > 0)
@@ -51,6 +54,7 @@ public sealed class GunKit
     {
         Pattern = (string?)o["pattern"] ?? "heavy",
         BoreCm = (int?)o["bore"] ?? 0,
+        BoreMm = (int?)o["boreMm"] ?? 0,
         Calibres = (int?)o["calibres"] ?? 7,
         Barrels = (int?)o["barrels"] ?? 1,
         Action = (string?)o["action"] ?? "",
@@ -111,14 +115,50 @@ public sealed partial class WeaponDesign
         return Pressed.ParseBlank($"{ShapeWord(p.Preset)} {Lattice5(p.Preset.W * s)}x{Lattice5(p.Preset.H * s)}x{Lattice5(p.Preset.L * s)} steel");
     }
 
-    /// <summary>A barrel's across (cm) on a receiver of <paramref name="bore"/>: the plain barrel's preset across times the receiver's scale, so it sits in the die's fit band.</summary>
-    public static int BarrelAcross(string pattern, int bore)
+    // ---- Bores (Sean, 2026-12-01: "a bore down to 1 millimeter. All the way up to utterly massive meter plus size bores") ------------
+    // A bore is the receiver's across. One lattice for every pattern (BoreLatticeMm), in mm: fine steps under the Receiver die's least blank
+    // (15 cm), whose receivers are pressed on that least blank with the bore in their key (Pressed.FineBoreOf: "... 3mm bore"), then the 5 cm
+    // steps the designer always had up to 0.5 m (their keys unchanged), then 10 cm steps to the die's widest (1.2 m). A barrel narrower
+    // than the Barrel die's least (10 cm) is pressed on its least blank with its bore in its key the same way.
+
+    /// <summary>Every bore a kit's receiver may have (mm), smallest first, before its die and seat (<see cref="KitBoresMm"/>).</summary>
+    public static readonly int[] BoreLatticeMm =
+    [
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 23, 25, 27, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100, 110, 120, 130, 140,
+        150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000, 1100, 1200,
+    ];
+
+    /// <summary>A bore in words: "3 mm" under a centimetre, "2.3 cm" under a metre, "1.20 m".</summary>
+    public static string BoreWords(int mm) => mm < 10 ? $"{mm} mm"
+        : mm < 1000 ? (mm / 10f).ToString("0.#", CultureInfo.InvariantCulture) + " cm" : (mm / 1000f).ToString("0.00", CultureInfo.InvariantCulture) + " m";
+
+    /// <summary>Is this bore pressed on the die's least blank with its bore in its key (not on the 5 cm lattice of whole blanks)?</summary>
+    private static bool FineReceiver(int mm) => ReceiverDie is not { } die || mm % (Extrusion.StepCm * 10) != 0 || mm < Pressed.FineBodyCm(die) * 10;
+
+    /// <summary>The receiver's body blank at bore <paramref name="mm"/> (a fine bore's: the die's least blank).</summary>
+    private static ExtrusionKey? ReceiverBody(string pattern, int mm) =>
+        ReceiverBlank(pattern, FineReceiver(mm) ? Pressed.FineBodyCm(ReceiverDie!) : mm / 10);
+
+    /// <summary>
+    /// A barrel on a receiver of bore <paramref name="mm"/>: its body's across (cm) and its fine bore (mm, 0: none). The plain barrel's preset
+    /// across times the receiver's scale on the 5 cm lattice while that sits in the die's fit band (every key the designer made before), else
+    /// the die's least blank with the scaled bore to 0.1 mm.
+    /// </summary>
+    public static (int Across, float BoreMm) BarrelOf(string pattern, int mm)
     {
         var b = PlainBarrel;
         var a = b == null ? 10 : Pressed.Across(b.Preset);
-        var s = bore / (float)Math.Max(1, PresetBore(pattern));
-        return Math.Max(BarrelDie?.AcrossMin ?? 10, Lattice5(a * s));
+        var s = mm / 10f / Math.Max(1, PresetBore(pattern));
+        var least = BarrelDie?.AcrossMin ?? 10;
+        var across = Math.Max(least, Lattice5(a * s));
+        var fit = across / (float)a / s;
+        if (BarrelDie is not { } bd || fit >= bd.FitLo - 1e-4f && fit <= bd.FitHi + 1e-4f || a * s * 10 >= Pressed.FineBodyCm(bd) * 10)
+            return (across, 0);
+        return (Pressed.FineBodyCm(bd), MathF.Max(0.1f, MathF.Round(a * s * 100) / 10f));
     }
+
+    /// <summary>A barrel's across (cm) on a receiver of <paramref name="bore"/> cm (its body's: <see cref="BarrelOf"/>).</summary>
+    public static int BarrelAcross(string pattern, int bore) => BarrelOf(pattern, bore * 10).Across;
 
     /// <summary>A part name for a pressed key: the catalogue part when the key is a preset's, else the key.</summary>
     private static string NameOfKey(string key) => PressTable.Current.PresetByKey.TryGetValue(key, out var preset) ? preset.Name : key;
@@ -130,63 +170,92 @@ public sealed partial class WeaponDesign
         var die = ReceiverDie;
         if (die?.Pattern(k.Pattern) is not { } p)
             return k.Pattern;
-        if (KitBore == Pressed.Across(p.Preset))
+        var mm = KitBoreMm;
+        if (mm == Pressed.Across(p.Preset) * 10)
             return p.Like.Name;
-        return ReceiverBlank(k.Pattern, KitBore) is { } blank ? NameOfKey(Pressed.KeyOf(die, p, blank)) : k.Pattern;
+        if (ReceiverBody(k.Pattern, mm) is not { } blank)
+            return k.Pattern;
+        return NameOfKey(Pressed.KeyOf(die, p, blank, FineReceiver(mm) ? mm : 0));
     }
 
     /// <summary>The kit's barrel part: the plain barrel pressed at its across and calibres (Gun Barrel at its own).</summary>
     public string KitBarrel()
     {
         var k = Kit!;
-        var a = BarrelAcross(k.Pattern, KitBore);
+        var (a, bore) = BarrelOf(k.Pattern, KitBoreMm);
         if (BarrelDie is not { } die || PlainBarrel is not { } p || Pressed.ParseBlank($"{ShapeWord(p.Preset)} {a}x{a}x{a * k.Calibres} steel") is not { } blank)
             return "Gun Barrel";
-        return NameOfKey(Pressed.KeyOf(die, p, blank));
+        return NameOfKey(Pressed.KeyOf(die, p, blank, bore));
     }
 
-    public int KitBore => Kit is { } k ? k.BoreCm > 0 ? k.BoreCm : PresetBore(k.Pattern) : 0;
+    /// <summary>The kit's bore (cm, rounded; a fine bore under 1 cm reads 1): <see cref="KitBoreMm"/> is the exact one.</summary>
+    public int KitBore => Kit is { } k ? k.BoreMm > 0 ? Math.Max(1, (k.BoreMm + 5) / 10) : k.BoreCm > 0 ? k.BoreCm : PresetBore(k.Pattern) : 0;
 
-    /// <summary>The receiver's scale (its across over its pattern's preset's): damage x s squared, fire rate x 1/s (ReceiverMerge.json).</summary>
-    public float KitScale => Kit is { } k ? KitBore / (float)Math.Max(1, PresetBore(k.Pattern)) : 1;
+    /// <summary>The kit's bore (mm): its own, else its pattern's catalogue receiver's.</summary>
+    public int KitBoreMm => Kit is { } k ? k.BoreMm > 0 ? k.BoreMm : k.BoreCm > 0 ? k.BoreCm * 10 : PresetBore(k.Pattern) * 10 : 0;
+
+    /// <summary>Sets the kit's bore (mm), as a design file keeps it: whole centimetres as "bore", any other as "boreMm"; its pattern's own as none.</summary>
+    public void SetKitBore(int mm)
+    {
+        var k = Kit!;
+        (k.BoreCm, k.BoreMm) = mm == PresetBore(k.Pattern) * 10 ? (0, 0) : mm % 10 == 0 ? (mm / 10, 0) : (0, mm);
+    }
+
+    /// <summary>The receiver's scale (its bore over its pattern's preset's across): damage x s squared, fire rate x 1/s (ReceiverMerge.json).</summary>
+    public float KitScale => Kit is { } k ? KitBoreMm / 10f / Math.Max(1, PresetBore(k.Pattern)) : 1;
 
     /// <summary>The barrel's length (m).</summary>
-    public float KitBarrelM => Kit is { } k ? BarrelAcross(k.Pattern, KitBore) * k.Calibres / 100f : 0;
+    public float KitBarrelM => Kit is { } k ? BarrelOf(k.Pattern, KitBoreMm).Across * k.Calibres / 100f : 0;
+
+    /// <summary>The bores (cm) a pattern's receiver may be pressed at on this mount, in whole centimetres (<see cref="KitBoresMm"/> has them all).</summary>
+    public static List<int> KitBores(WeaponMount mount, string pattern) => KitBoresMm(mount, pattern).Where(mm => mm % 10 == 0).Select(mm => mm / 10).ToList();
+
+    /// <summary>The bores (mm) of <see cref="BoreLatticeMm"/> the Receiver die presses for this pattern, whatever the mount.</summary>
+    public static List<int> PressBoresMm(string pattern) => BoresMm(null, pattern);
 
     /// <summary>
-    /// The bores (cm) a pattern's receiver may be pressed at on this mount: the die takes the blank, the barrel at that bore sits in its fit
+    /// The bores (mm) a pattern's receiver may be pressed at on this mount: the die takes the blank, the barrel at that bore sits in its fit
     /// band, and the receiver fits its seat: on a trunnion no wider than a gun's place between its arms (2 x <see cref="ShipWorksParts.GunHalf"/>,
     /// the generator's), on a hardpoint within its plug's 1 m cell, its length too.
     /// </summary>
-    public static List<int> KitBores(WeaponMount mount, string pattern)
+    public static List<int> KitBoresMm(WeaponMount mount, string pattern) => BoresMm(mount, pattern);
+
+    private static List<int> BoresMm(WeaponMount? mount, string pattern)
     {
         var list = new List<int>();
         if (ReceiverDie is not { } die || die.Pattern(pattern) is not { } p || BarrelDie is not { } bd || PlainBarrel is not { } bp)
             return list;
         var like = p.Like.BoundsMax - p.Like.BoundsMin;
         var preset = Pressed.Across(p.Preset);
-        for (var cm = Math.Max(die.AcrossMin, Extrusion.StepCm); cm <= die.AcrossMax; cm += Extrusion.StepCm)
+        foreach (var mm in BoreLatticeMm)
         {
-            if (ReceiverBlank(pattern, cm) is not { } blank || Pressed.Across(blank) != cm || Pressed.Refusal(die, p, blank) != null)
+            if (mm > die.AcrossMax * 10)
+                break;
+            var fine = FineReceiver(mm);
+            if (ReceiverBody(pattern, mm) is not { } blank || Pressed.Refusal(die, p, blank) != null || Pressed.Across(blank) != (fine ? Pressed.FineBodyCm(die) : mm / 10))
                 continue;
-            var s = cm / (float)preset;
-            var fit = BarrelAcross(pattern, cm) / (float)Math.Max(1, Pressed.Across(bp.Preset)) / s;
+            var s = mm / 10f / preset;
+            var (ba, bb) = BarrelOf(pattern, mm);
+            var fit = (bb > 0 ? bb / 10f : ba) / Math.Max(1, Pressed.Across(bp.Preset)) / s;
             if (fit < bd.FitLo - 1e-4f || fit > bd.FitHi + 1e-4f)
                 continue;
             var (w, l) = (like.X * blank.W / (float)p.Preset.W, like.Z * blank.L / (float)p.Preset.L);
-            if (mount == WeaponMount.Turret ? w > 2 * ShipWorksParts.GunHalf + 1e-4 : w > 0.9f || l > 1.0f)
+            if (mount is { } m && (m == WeaponMount.Turret ? w > 2 * ShipWorksParts.GunHalf + 1e-4 : w > 0.9f || l > 1.0f))
                 continue;
-            list.Add(cm);
+            list.Add(mm);
         }
         return list;
     }
 
     /// <summary>The barrel lengths (calibres) the Barrel die presses at the kit's across: its aspect band and longest blank.</summary>
-    public static (int Least, int Most) KitCalibres(string pattern, int bore)
+    public static (int Least, int Most) KitCalibres(string pattern, int bore) => KitCalibresMm(pattern, bore * 10);
+
+    /// <summary><see cref="KitCalibres"/> at a bore in mm.</summary>
+    public static (int Least, int Most) KitCalibresMm(string pattern, int mm)
     {
         if (BarrelDie is not { } d)
             return (2, 16);
-        var a = BarrelAcross(pattern, bore);
+        var a = BarrelOf(pattern, mm).Across;
         var least = Math.Max(2, (int)MathF.Ceiling(d.AspectMin - 1e-4f));
         var most = Math.Min((int)MathF.Floor(d.AspectMax + 1e-4f), d.LengthMax / Math.Max(1, a));
         return (least, Math.Max(least, most));
@@ -200,7 +269,7 @@ public sealed partial class WeaponDesign
     public (int Least, int Most) KitLengths()
     {
         var k = Kit!;
-        var (least, most) = KitCalibres(k.Pattern, KitBore);
+        var (least, most) = KitCalibresMm(k.Pattern, KitBoreMm);
         var room = L * 0.5f + (Style == "Proud" ? ModuleSocketTable.Current.Side : ModuleCut.WellSide) - 0.002f;
         var at = Mount == WeaponMount.Hardpoint ? L * 0.5f - 0.5f : 0; // (a hardpoint's guns on the back row's middle: HardpointText)
         var free = room + at;
@@ -210,7 +279,7 @@ public sealed partial class WeaponDesign
             free -= sp.BoundsMax.Z - sp.BoundsMin.Z;
         if (k.Muzzle.Length > 0 && ConstructParts.Find(k.Muzzle) is { } md)
             free -= md.BoundsMax.Z - md.BoundsMin.Z;
-        var fits = (int)MathF.Floor(free * 100 / Math.Max(1, BarrelAcross(k.Pattern, KitBore)) + 1e-3f);
+        var fits = (int)MathF.Floor(free * 100 / Math.Max(1, BarrelOf(k.Pattern, KitBoreMm).Across) + 1e-3f);
         return (least, Math.Max(least - 1, Math.Min(most, fits)));
     }
 
@@ -312,7 +381,7 @@ public sealed partial class WeaponDesign
                 if (k.Pattern == value)
                     return null;
                 k.Pattern = value;
-                k.BoreCm = 0;
+                (k.BoreCm, k.BoreMm) = (0, 0);
                 if (!KitPieces(value, PartCategory.Action).Exists(x => x.Part == k.Action))
                     k.Action = "";
                 if (!KitPieces(value, PartCategory.Feed).Exists(x => x.Part == k.Feed))
@@ -428,7 +497,9 @@ public sealed partial class WeaponDesign
 
     /// <summary>A part name for the player: a pressed key as "a 0.30 m heavy receiver", any other as it is.</summary>
     public static string PieceWords(string part) => Pressed.SpecOf(part) is { Preset: null } spec
-        ? spec.Die.Id == "barrel"
+        ? spec.BoreMm > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{spec.Pattern.Label} {spec.BoreMm:0.#} mm bore on a {Pressed.Across(spec.Blank) / 100f:0.00} m body{(spec.Die.Id == "barrel" ? $" {spec.Blank.L / 100f:0.00} m long" : "")} (pressed)")
+        : spec.Die.Id == "barrel"
             ? string.Create(CultureInfo.InvariantCulture, $"{spec.Pattern.Label} {Pressed.Across(spec.Blank) / 100f:0.00} m across, {spec.Blank.L / 100f:0.00} m long (pressed)")
             : string.Create(CultureInfo.InvariantCulture, $"{spec.Pattern.Label} {Pressed.Across(spec.Blank) / 100f:0.00} m across (pressed)")
         : part;
@@ -441,15 +512,13 @@ public sealed partial class WeaponDesign
             return "a casemate and a spinal mount take a whole gun (their breech takes the gun by its back)";
         if (Array.IndexOf(GunKit.Patterns, k.Pattern) < 0)
             return $"a gun's receiver is a {string.Join(", ", GunKit.Patterns)} one";
-        var bores = KitBores(Mount, k.Pattern);
-        if (k.BoreCm != 0 && !bores.Contains(k.BoreCm) || bores.Count == 0 || !bores.Contains(KitBore))
-            return bores.Count == 0 ? $"no {k.Pattern} receiver fits a {MountNames[(int)Mount]}"
-                : $"a {k.Pattern} receiver on a {MountNames[(int)Mount]} is {bores[0]} to {bores[^1]} cm across, in {Extrusion.StepCm} cm steps{(Mount == WeaponMount.Turret ? ": no wider than a gun's place on the trunnion" : "")}";
+        if (BoreRefusal() is { } boreWhy)
+            return boreWhy;
         var (least, most) = KitLengths();
         if (most < least)
             return $"no barrel fits ahead of this receiver inside the socket's room{(k.Muzzle.Length > 0 || k.Barrels == 2 ? " (without its muzzle device or splitter one might)" : "")}";
         if (k.Calibres < least || k.Calibres > most)
-            return $"its barrel is {least} to {most} calibres long here: {(k.Calibres > most && most < KitCalibres(k.Pattern, KitBore).Most ? "a longer one reaches past the socket's room" : "what the Barrel die presses")}";
+            return $"its barrel is {least} to {most} calibres long here: {(k.Calibres > most && most < KitCalibresMm(k.Pattern, KitBoreMm).Most ? "a longer one reaches past the socket's room" : "what the Barrel die presses")}";
         if (k.Barrels is not (1 or 2))
             return "a gun has one barrel, or two on a Twin Splitter";
         if (k.Barrels == 2 && ConstructParts.Find("Twin Splitter") is { } split && ConstructParts.Find(KitBarrel()) is { } bd
@@ -457,7 +526,7 @@ public sealed partial class WeaponDesign
         {
             var gap = MathF.Abs(l.At.X - r.At.X);
             if (bd.BoundsMax.X - bd.BoundsMin.X > gap - 0.005f)
-                return $"a {BarrelAcross(k.Pattern, KitBore) / 100f:0.00} m barrel is too wide for a Twin Splitter: its outputs are {gap:0.00} m apart";
+                return $"a {BarrelOf(k.Pattern, KitBoreMm).Across / 100f:0.00} m barrel is too wide for a Twin Splitter: its outputs are {gap:0.00} m apart";
             if (Twin && ConstructParts.Find(KitReceiver()) is { } rd && rd.BoundsMax.X - rd.BoundsMin.X < split.BoundsMax.X - split.BoundsMin.X - 1e-3f)
                 return $"twin guns side by side are {rd.BoundsMax.X - rd.BoundsMin.X:0.00} m apart: their Twin Splitters ({split.BoundsMax.X - split.BoundsMin.X:0.00} m across) would meet; a wider receiver, or one barrel";
         }
@@ -479,12 +548,42 @@ public sealed partial class WeaponDesign
         return null;
     }
 
+    /// <summary>Why the kit's bore can't be (null: it can): off the lattice, past what the Receiver die presses, or past the mount's seat.</summary>
+    private string? BoreRefusal()
+    {
+        var k = Kit!;
+        if (k.BoreCm < 0 || k.BoreMm < 0 || k.BoreCm != 0 && k.BoreMm != 0)
+            return "a receiver has one bore";
+        var mm = KitBoreMm;
+        var bores = KitBoresMm(Mount, k.Pattern);
+        if (bores.Contains(mm))
+            return null;
+        var pressed = PressBoresMm(k.Pattern);
+        var mount = MountNames[(int)Mount];
+        if (!pressed.Contains(mm))
+            return pressed.Count == 0 ? $"no {k.Pattern} receiver can be pressed"
+                : $"a {k.Pattern} receiver's bore is one of the designer's steps from {BoreWords(pressed[0])} to {BoreWords(pressed[^1])} (what the Receiver die presses)";
+        if (bores.Count == 0)
+            return $"no {k.Pattern} receiver fits a {mount}";
+        if (mm > bores[^1])
+        {
+            // (a seat caps the bore: name the biggest any kit mount takes, so a giant bore says where it could go, or that nothing does yet)
+            var most = KitMounts.Select(m => (m, KitBoresMm(m, k.Pattern) is { Count: > 0 } b ? b[^1] : 0)).MaxBy(x => x.Item2);
+            return $"a {BoreWords(mm)} bore needs a larger mount: a {mount}'s seat takes a {k.Pattern} receiver up to {BoreWords(bores[^1])}{(Mount == WeaponMount.Turret ? " (a gun's place on the trunnion)" : " (its plug's 1 m cell)")}"
+                + (most.Item2 > bores[^1] ? $"; a {MountNames[(int)most.m]}'s up to {BoreWords(most.Item2)}" : $"; no mount the designer has seats a bigger one yet (the Receiver die presses up to {BoreWords(pressed[^1])})");
+        }
+        return $"a {k.Pattern} receiver on a {mount} is {BoreWords(bores[0])} to {BoreWords(bores[^1])} across, in the designer's steps{(Mount == WeaponMount.Turret ? ": no wider than a gun's place on the trunnion" : "")}";
+    }
+
+    /// <summary>The mounts that take a gun built from pieces.</summary>
+    public static readonly WeaponMount[] KitMounts = [WeaponMount.Turret, WeaponMount.Hardpoint];
+
     /// <summary>The kit in words, for a blueprint's description.</summary>
     private string KitWords()
     {
         var k = Kit!;
         var inv = CultureInfo.InvariantCulture;
-        return string.Create(inv, $"a {k.Pattern} gun built from pieces: a {KitBore / 100f:0.00} m {k.Pattern} receiver, {(k.Barrels == 2 ? "a Twin Splitter and two barrels" : "a barrel")} {KitBarrelM:0.00} m long ({k.Calibres} calibres){(k.Muzzle.Length > 0 ? $" with a {k.Muzzle}" : "")}{(k.Feed.Length > 0 ? $", a {k.Feed}" : "")}{(k.Action.Length > 0 ? $", a {k.Action}" : "")}{(k.Scope ? ", a Gun Scope" : "")}{(k.Charge != PowderCharge.Default ? $", a {k.Charge}% charge" : "")}");
+        return string.Create(inv, $"a {k.Pattern} gun built from pieces: a {BoreWords(KitBoreMm)} {k.Pattern} receiver, {(k.Barrels == 2 ? "a Twin Splitter and two barrels" : "a barrel")} {KitBarrelM:0.00} m long ({k.Calibres} calibres){(k.Muzzle.Length > 0 ? $" with a {k.Muzzle}" : "")}{(k.Feed.Length > 0 ? $", a {k.Feed}" : "")}{(k.Action.Length > 0 ? $", a {k.Action}" : "")}{(k.Scope ? ", a Gun Scope" : "")}{(k.Charge != PowderCharge.Default ? $", a {k.Charge}% charge" : "")}");
     }
 
     /// <summary>A receiver step's config: its powder charge when not the standard load.</summary>
