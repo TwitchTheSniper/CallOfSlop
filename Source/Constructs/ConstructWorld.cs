@@ -1721,28 +1721,40 @@ public sealed partial class ConstructWorld
                 ShipGravity.SetRider(ref s, ride); // (what they feel next step: ShipGravity.cs)
             return s.Grounded ? ride : null;
         }
-        var feetUp = GravityFrames.UpAt(s.Position); // (a planet's up: tilted a little from +Y away from the pole)
+        var feetUp = GravityFrames.UpAt(s.Position); // (a planet's up: tilted from +Y away from the pole, and pointing down on its far side)
+        // The boxes below are met in a levelled frame round the feet, where the planet's up is +Y (Karl, 2026-12-01: on Caledon's far
+        // side, world +Y points into the ground, so the top of a deck was its underside and a person jumping onto the Gleaner joined it
+        // standing on a ceiling, upside down). On a flat map, and wherever up is +Y, nothing turns.
+        var lev = new Levelled(s.Position, feetUp);
+        lev.In(ref s);
+        rideVel = lev.Vec(rideVel);
         var feet0 = s.Position.Y; // (a step up is measured from where the feet were: one step's rise a tick at most)
-        var near = Near(s.Position, World.BodyRadius + height + 1f, _blockNear); // (the broadphase: the bodies round the player)
+        var near = Near(lev.Back(s.Position), World.BodyRadius + height + 1f, _blockNear); // (the broadphase: the bodies round the player)
         for (var bi = 0; bi < near.Count; bi++)
         {
             var c = near[bi];
             var reach = c.Radius + World.BodyRadius + height;
-            if (Vector3.DistanceSquared(s.Position, c.WorldCom) > reach * reach)
+            if (Vector3.DistanceSquared(lev.Back(s.Position), c.WorldCom) > reach * reach)
                 continue;
             if (c.LegCount > 0)
+            {
+                lev.Out(ref s);
                 ConstructPhysics.FeetBlockPlayer(c, ref s, height); // (a walker's foot pads, stood on as ground, not ridden: a planted foot stays put; ConstructWalkLegs.cs)
+                lev.In(ref s);
+            }
             var boardable = !c.Anchored && c != ride; // (boarding assists: a construct that isn't already carrying them)
-            var lookedAt = c.ToLocal(s.Position);
+            var lookedAt = c.ToLocal(lev.Back(s.Position));
             var pad = new Vector3(World.BodyRadius + height + 3f); // (the tree is in the rest frame; a turned body's up may not be the world's: a generous box round the player)
             var candidates = c.PartsInBox(lookedAt - pad, lookedAt + pad, _partHits);
             for (var ci = 0; ci < candidates; ci++)
             {
                 var i = _partHits[ci];
                 ref var p = ref c.Parts[i];
-                c.WorldFrame(p.Seg, out var q, out var t);
+                c.WorldFrame(p.Seg, out var qW, out var tW);
+                var q = lev.Turn(qW);
+                var t = lev.Point(tW);
                 var iq = Quaternion.Conjugate(q);
-                var upLocal = Vector3.Transform(Vector3.UnitY, iq);
+                var upLocal = Vector3.Transform(Vector3.UnitY, iq); // (the planet's up in the part's frame)
                 var boxes = c.PlayerSolids(i);
                 var grip = p.D.CfgSlot[(int)CfgKey.Grip] >= 0 && ConstructConfig.Get(p, p.D, CfgKey.Grip, 0) >= 0.5f;
                 // Anchored builds and walkable parts (stairs, ramps, floors) are stepped up onto when the player's disc
@@ -1777,7 +1789,7 @@ public sealed partial class ConstructWorld
                     // edge as the frame's capsule stands on one, the centre a little past it (a beam, a deck's rim), not pushed off.
                     if (!s.Grounded && s.Velocity.Y <= 0.5f)
                     {
-                        var drop = MathF.Max(0, c.MoveVel.Y - s.Velocity.Y) * World.TickDt + 0.06f;
+                        var drop = MathF.Max(0, lev.Vec(c.MoveVel).Y - s.Velocity.Y) * World.TickDt + 0.06f;
                         rise = MathF.Max(rise, drop);
                         if (top == null && TopAt(lf, centre, half, upLocal, t, q, feet, ConstructRide.EdgeHold) is { } edge)
                         {
@@ -1787,11 +1799,9 @@ public sealed partial class ConstructWorld
                     }
                     if (top is { } topY && MathF.Min(feet.Y, stepper || into ? feet0 : feet.Y) >= topY - rise && feet.Y <= topY + above && s.Velocity.Y <= 0.5f)
                     {
-                        if (feetUp.Y > 0.9f && feetUp.Y < 1f)
-                            s.Position += feetUp * ((topY - s.Position.Y) / feetUp.Y); // (a planet: onto the top along its up, as the mover snapped them down it: straight up keeps the snap's sideways part, a drift on every floor)
-                        else
-                            s.Position.Y = topY;
-                        var landing = MathF.Max(0, -s.Velocity.Y - (c.Vel.Y < 0 ? -c.Vel.Y : 0)); // (m/s coming down onto it)
+                        s.Position.Y = topY; // (along the planet's up: straight up in the world would keep the mover's snap sideways, a drift on every floor)
+                        var cvy = lev.Vec(c.Vel).Y;
+                        var landing = MathF.Max(0, -s.Velocity.Y - (cvy < 0 ? -cvy : 0)); // (m/s coming down onto it)
                         if (s.Velocity.Y < 0)
                             s.Velocity.Y = 0;
                         if (server && c.SpringCount > 0 && !c.Anchored && c.CarriedBy == 0 && p.Seg == 0 && standing != c && !IsCrewBody(who))
@@ -1834,7 +1844,10 @@ public sealed partial class ConstructWorld
                             continue;
                         }
                     }
-                    if (frame && ride == null && s.RideAir == 0 && ConstructRide.SteepBoard(c, ref s, centre, half, lf, q, t, upLocal))
+                    lev.Out(ref s); // (the steep board works in the world: its feet go onto the face in the part's own frame)
+                    var steep = frame && ride == null && s.RideAir == 0 && ConstructRide.SteepBoard(c, ref s, centre, half, lf, qW, tW, upLocal);
+                    lev.In(ref s);
+                    if (steep)
                     {
                         // Onto a face that leans too far to walk on in the world but is the construct's own up: its frame makes it level.
                         standing = c;
@@ -1898,11 +1911,12 @@ public sealed partial class ConstructWorld
                         // closes on them (in the frame they ride, if any: the walls of the truck bed they stand in don't
                         // move for them). The player's own speed into it never counts (running into a parked car is no
                         // impact); moving away with it takes the speed off (ba01's gentle sides: jogging alongside is safe).
-                        var pv = c == ride ? c.SegPointVel(p.Seg, wclosest) - c.SegPointVel(s.RideSeg, wclosest)
-                            : c.MovePointVel(wclosest) + c.SegPointVel(p.Seg, wclosest) - rideVel;
+                        var wcW = lev.Back(wclosest);
+                        var pv = c == ride ? lev.Vec(c.SegPointVel(p.Seg, wcW) - c.SegPointVel(s.RideSeg, wcW))
+                            : lev.Vec(c.MovePointVel(wcW) + c.SegPointVel(p.Seg, wcW)) - rideVel;
                         var pn = pv.X * nx + pv.Z * nz;
                         // Assist 2: jumping into a construct's ledge (up to a vault's reach) climbs onto it, in its frame.
-                        if (s.Velocity.Y > 1f && pn - vn > 0.5f && Vault(c, i, upLocal, centre, half, t, q, wclosest, nx, nz, ref s, height, frame))
+                        if (s.Velocity.Y > 1f && pn - vn > 0.5f && Vault(c, i, upLocal, centre, half, t, q, wclosest, nx, nz, ref s, height, lev, frame))
                         {
                             LastHitSpeed = 0;
                             LastHitBody = null;
@@ -1915,8 +1929,8 @@ public sealed partial class ConstructWorld
                         {
                             LastHitSpeed = hit;
                             LastHitMass = c.Mass;
-                            LastHitVel = pv;
-                            LastHitNormal = new Vector3(nx, 0, nz);
+                            LastHitVel = lev.BackVec(pv);
+                            LastHitNormal = lev.BackVec(new Vector3(nx, 0, nz));
                             LastHitBody = c;
                         }
                         if (vn < pn && pn > 0)
@@ -1931,12 +1945,15 @@ public sealed partial class ConstructWorld
                         }
                         pushed = true;
                         if (pushDoors && p.Seg > 0)
-                            PushJoint(c, p.Seg, wclosest, new Vector3(-nx, 0, -nz) * MathF.Max(1.5f, -vn));
+                            PushJoint(c, p.Seg, wcW, lev.BackVec(new Vector3(-nx, 0, -nz)) * MathF.Max(1.5f, -vn));
                     }
                 }
             }
-            SkinBlock(c, candidates, ref s, height, feetUp, ref standing, ref standSeg);
+            lev.Out(ref s);
+            SkinBlock(c, candidates, ref s, height, feetUp, ref standing, ref standSeg); // (the skin's own contacts measure along the planet's up in the world)
+            lev.In(ref s);
         }
+        lev.Out(ref s);
         // Into (or out of) the ride frame: standing on a part rides its segment; off every surface, a jump stays in the
         // frame inside the construct's bounds, else they leave it with its momentum (ConstructRide.cs).
         ConstructRide.End(ref s, ride, standing, standSeg, gripUp, faceUp, frame);
@@ -2074,7 +2091,7 @@ public sealed partial class ConstructWorld
     /// Boarding assist 2's vault: the top of the box just hit (a ledge up to <see cref="ConstructRide.VaultReach"/> above the
     /// feet, room to stand on it) becomes a short climb in the construct's frame. False when there is no such ledge.
     /// </summary>
-    private static bool Vault(Construct c, int part, Vector3 upLocal, Vector3 centre, Vector3 half, Vector3 t, Quaternion q, Vector3 wclosest, float nx, float nz, ref MoveState s, float height, bool frame = false)
+    private static bool Vault(Construct c, int part, Vector3 upLocal, Vector3 centre, Vector3 half, Vector3 t, Quaternion q, Vector3 wclosest, float nx, float nz, ref MoveState s, float height, in Levelled lev, bool frame = false)
     {
         if (s.RideClimb > 0 || !ConstructRide.TopFace(upLocal, out var ax, out var sign))
             return false;
@@ -2088,9 +2105,10 @@ public sealed partial class ConstructWorld
         lt[ax] = centre[ax] + sign * half[ax];
         var at = t + Vector3.Transform(lt, q);
         var rise = at.Y - s.Position.Y;
-        if (rise < 0.15f || rise > ConstructRide.VaultReach || ConstructRide.BlockedOn(c, part, at, height))
+        if (rise < 0.15f || rise > ConstructRide.VaultReach || ConstructRide.BlockedOn(c, part, lev.Back(at), height))
             return false;
-        ConstructRide.StartClimb(ref s, c, c.Parts[part].Seg, at + new Vector3(0, 0.02f, 0), ConstructRide.ClimbTicks(rise), frame);
+        lev.Out(ref s); // (the climb is in the world: BlockPlayer returns straight after)
+        ConstructRide.StartClimb(ref s, c, c.Parts[part].Seg, lev.Back(at + new Vector3(0, 0.02f, 0)), ConstructRide.ClimbTicks(rise), frame);
         return true;
     }
 
@@ -2560,5 +2578,54 @@ public sealed partial class ConstructWorld
         if (k > 0)
             StepMs[k] += (now - _stepAt) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         _stepAt = now;
+    }
+}
+
+/// <summary>
+/// The frame <see cref="ConstructWorld.BlockPlayer"/> meets construct boxes in: turned round the feet so the planet's up there is +Y, so
+/// its tops, steps and ceilings (world y in that frame) are the planet's. Off (nothing turns, one compare) where up is +Y: every flat map.
+/// </summary>
+public readonly struct Levelled
+{
+    public readonly bool On;
+    private readonly Quaternion _q, _back;
+    private readonly Vector3 _pivot;
+
+    public Levelled(Vector3 pivot, Vector3 up)
+    {
+        On = up != Vector3.UnitY && up.LengthSquared() > 0.5f;
+        _pivot = pivot;
+        _q = On ? ConstructRide.TurnBetween(Vector3.Normalize(up), Vector3.UnitY) : Quaternion.Identity;
+        _back = Quaternion.Conjugate(_q);
+    }
+
+    /// <summary>A world point in the levelled frame.</summary>
+    public Vector3 Point(Vector3 world) => On ? _pivot + Vector3.Transform(world - _pivot, _q) : world;
+
+    /// <summary>A levelled point back in the world.</summary>
+    public Vector3 Back(Vector3 levelled) => On ? _pivot + Vector3.Transform(levelled - _pivot, _back) : levelled;
+
+    public Vector3 Vec(Vector3 world) => On ? Vector3.Transform(world, _q) : world;
+
+    public Vector3 BackVec(Vector3 levelled) => On ? Vector3.Transform(levelled, _back) : levelled;
+
+    public Quaternion Turn(Quaternion world) => On ? _q * world : world;
+
+    /// <summary>A mover's feet and velocity into the levelled frame.</summary>
+    public void In(ref MoveState s)
+    {
+        if (!On)
+            return;
+        s.Position = Point(s.Position);
+        s.Velocity = Vec(s.Velocity);
+    }
+
+    /// <summary>And back to the world.</summary>
+    public void Out(ref MoveState s)
+    {
+        if (!On)
+            return;
+        s.Position = Back(s.Position);
+        s.Velocity = BackVec(s.Velocity);
     }
 }
