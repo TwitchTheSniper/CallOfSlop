@@ -23,7 +23,7 @@ public static partial class WeaponCheck
             if (!ok)
                 fails++;
         }
-        if (ConstructBuild.FindBlueprint(name) is not { Module: { } mb } bp)
+        if (Find(name) is not { Module: { } mb } bp)
         {
             var file = string.Concat(name.Split(' ').SkipLast(1)); // (its file: "Module Missile Box 2x3" is ModuleMissileBox.json)
             var refused = ConstructBuild.RefusedBlueprints.FirstOrDefault(r => r.Contains(name, StringComparison.OrdinalIgnoreCase) || r.Contains(file + ".json", StringComparison.OrdinalIgnoreCase));
@@ -54,14 +54,17 @@ public static partial class WeaponCheck
         // The stand: the socket in Opening style on a deck, Data 1 always on, and the ship's hand-off hoist beside the socket's room.
         var s = new BlueprintScript("Missile Check Stand");
         var deck = s.Root("Steel Floor 4x4 m", new Vector3(0, 6, 0), Orient.Upright);
-        var plate = s.Socket(deck, "t0_0", mb.W, mb.L, ModKind.Generic, ModStyle.Through, Math.Min(depth, ModuleSocketTable.Current.MostDepth(mb.W)), by: "b00.00");
+        var (style, standDepth) = StandSocket(name, Math.Min(depth, ModuleSocketTable.Current.MostDepth(mb.W)));
+        var plate = s.Socket(deck, "t0_0", mb.W, mb.L, ModKind.Generic, style, standDepth, by: "b00.00");
+        var reloads = loose.HoistCount > 0; // (a pylon, or a battery designed without its hoist, has no reload of its own: its salvo and the lift-out are checked)
         var gate = s.Onto(deck, "t15_15", "NOT Gate");
         s.Wire(gate, plate);
         var hoist = s.Onto(deck, "b15_0", "Reload Hoist S", "back"); // (beside the socket's room, under the floor)
         var rack = s.Onto(hoist, "front", "Ord Rack (1x4 grid 280x2400)", "top");
         for (var k = 0; k < 4; k++)
             s.Onto(rack, $"lug{k}", PartKit.Generators.MissileModuleParts.Missile, "lug");
-        s.Link("chute", hoist, plate, ConstructHoists.HandPort, "Chute A");
+        if (reloads) // (a Proud socket has no Chute A, and nothing aboard takes a hand-off)
+            s.Link("chute", hoist, plate, ConstructHoists.HandPort, "Chute A");
         Construct? stand;
         string? whyStand;
         try
@@ -83,8 +86,8 @@ public static partial class WeaponCheck
         for (var t = 0; t < 2 * World.TickRate && stand.ModSockets.Length > 0 && ModuleCut.Wants(stand.ModSockets[0]); t++)
             world.Step(World.Query, World.TickDt);
         const int si = 0;
-        Say(stand.ModSockets.Length == 1 && stand.ModSockets[si].InTheWay < 0 && stand.HoistCount == 1,
-            $"the stand: a Module Socket {mb.W}x{mb.L}, Opening, {stand.ModSockets[si].Depth:0.00} m deep (the battery needs {depth:0.00}), its room {(stand.ModSockets[si].InTheWay < 0 ? "clear" : $"blocked by the {stand.DefOf(stand.ModSockets[si].InTheWay).Name}")}, {stand.HoistCount} hand-off hoist");
+        Say(stand.ModSockets.Length == 1 && stand.ModSockets[si].InTheWay < 0 && (!reloads || stand.HoistCount == 1),
+            $"the stand: a Module Socket {mb.W}x{mb.L}, {style}, {stand.ModSockets[si].Depth:0.00} m deep (the battery needs {depth:0.00}), its room {(stand.ModSockets[si].InTheWay < 0 ? "clear" : $"blocked by the {stand.DefOf(stand.ModSockets[si].InTheWay).Name}")}, {stand.HoistCount} hand-off hoist");
 
         var strict = ConstructEdits.SeatPose(stand, stand.ModSockets[si], loose, plug, out _, out _, out var seatRot, out var seatPos)
             ?? ModuleSockets.FitRefusal(stand, si, loose, ModuleSockets.ModuleOfPart(loose, plug), seatRot, seatPos, byHand: false, creative: false);
@@ -138,7 +141,7 @@ public static partial class WeaponCheck
         Console.WriteLine($"[weapon]      {Hoists()}");
         var handoff = Enumerable.Range(0, stand.HoistCount).Any(k => stand.Hoists[k].Plate != CHoist.NoPlate && stand.Hoists[k].TargetCount > 0);
         var own = Enumerable.Range(0, stand.HoistCount).Any(k => stand.Hoists[k].Plate == CHoist.NoPlate && stand.Hoists[k].TargetCount == launchers.Count);
-        Say(launchers.Count > 0 && handoff && own, $"{launchers.Count} launcher rack(s) and {magazines.Count} magazine rack(s): the battery's hoist loads every launcher {own}, the ship's hoist hands off to it {handoff}");
+        Say(launchers.Count > 0 && (!reloads || handoff && own), $"{launchers.Count} launcher rack(s) and {magazines.Count} magazine rack(s): the battery's hoist loads every launcher {own}, the ship's hoist hands off to it {handoff}");
         var loaded0 = Sum(launchers);
         var mag0 = Sum(magazines);
         var ship0 = Held(shipRack);
@@ -172,8 +175,10 @@ public static partial class WeaponCheck
             if (ConstructOrdnance.Problem(world, stand, r) is { } trouble)
                 Console.WriteLine($"[weapon]      {stand.DefOf(r).Name} (part {r}): {trouble}");
         Say(firstSalvo == loaded0 && maxShut == 0, $"the plate's Data 1 lets the salvo go: {firstSalvo} of {loaded0} missiles in 3 s, {maxShut} left on the launchers (each door or hatch opened for its own)");
-        Say(loaded1 > 0, $"its own hoist loads the launchers again from its magazine: {loaded1} loaded after {seconds:0} s");
-        Say(ship1 < ship0 && launched == firstSalvo, $"the ship's hoist hands missiles up through the plate: the ship's rack {ship0} -> {ship1}, the battery's magazine {mag0} -> {mag1}, its launchers {loaded0} -> 0 -> {loaded1}, {launched - firstSalvo} launched after the salvo (none: a held input fires once)");
+        if (reloads)
+            Say(loaded1 > 0, $"its own hoist loads the launchers again from its magazine: {loaded1} loaded after {seconds:0} s");
+        if (reloads)
+            Say(ship1 < ship0 && launched == firstSalvo, $"the ship's hoist hands missiles up through the plate: the ship's rack {ship0} -> {ship1}, the battery's magazine {mag0} -> {mag1}, its launchers {loaded0} -> 0 -> {loaded1}, {launched - firstSalvo} launched after the salvo (none: a held input fires once)");
         Console.WriteLine($"[weapon]      {Hoists()}");
         Say(loaded1 + mag1 + launched == loaded0 + mag0 + (ship0 - ship1), $"every missile is somewhere: {loaded1} + {mag1} on the battery and {launched} launched = {loaded0} + {mag0} it had and {ship0 - ship1} handed up");
 

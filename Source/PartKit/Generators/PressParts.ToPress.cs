@@ -137,6 +137,9 @@ public sealed partial class PressParts
         ("housing", "lasergen", "Laser Generator S", "laser generator", "hollow 50x50x60 steel", ["hollow"]),
         ("bracket", "reloadhoist", "Reload Hoist S", "reload hoist", "solid 80x100x120 steel", ["solid"]),
         ("bracket", "spinalcradle", "Spinal Cradle", "spinal cradle", "solid 50x95x235 steel", ["solid"]),
+        // (fixed mounts, 2026-12-01: a casemate's armoured collar with its pitch joint, and its ball with the yaw joint: a bracket each, catalogue sizes only)
+        ("bracket", "casematecradle", "Casemate Cradle S", "casemate cradle", "solid 110x90x110 steel", ["solid"]),
+        ("bracket", "casemateyoke", "Casemate Yoke S", "casemate yoke", "solid 65x45x65 steel", ["solid"]),
     ];
 
     /// <summary>A new kind's own bay 2 kit, in place of its die's (Kit: part, base, rate, by, max).</summary>
@@ -305,6 +308,8 @@ public sealed partial class PressParts
         ("Laser Generator M", "housing", "lasergen", "hollow 80x80x90 steel"),
         ("Laser Generator L", "housing", "lasergen", "hollow 110x120x130 steel"),
         ("Reload Hoist L", "bracket", "reloadhoist", "solid 140x180x200 steel"),
+        ("Casemate Cradle M", "bracket", "casematecradle", "solid 150x115x150 steel"),
+        ("Casemate Yoke M", "bracket", "casemateyoke", "solid 90x60x90 steel"),
     ];
 
     /// <summary>A die's new kinds as patterns, to append to its list (a kit, numbers and a like body as the die's own patterns take).</summary>
@@ -318,7 +323,7 @@ public sealed partial class PressParts
         list.Where(m => m.Die == die).Select(m => PresetsOnlyIds.Contains(m.Id) ? PresetsOnly(MoreOne(m, bay2, scale, along)) : MoreOne(m, bay2, scale, along));
 
     /// <summary>The new kinds a stretched copy can't stand for: their presets' blanks only (a joint's pivot and torque come with its like).</summary>
-    private static readonly HashSet<string> PresetsOnlyIds = ["guntrunnion", "gunhouse", "autoloader", "lasergen", "reloadhoist", "spinalcradle"];
+    private static readonly HashSet<string> PresetsOnlyIds = ["guntrunnion", "gunhouse", "autoloader", "lasergen", "reloadhoist", "spinalcradle", "casematecradle", "casemateyoke"];
 
     private static object? PresetsOnly(object? pattern)
     {

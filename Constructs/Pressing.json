@@ -798,6 +798,28 @@
       "solid"
      ],
      "presetsOnly": true
+    },
+    {
+     "id": "casematecradle",
+     "like": "Casemate Cradle S",
+     "label": "casemate cradle",
+     "preset": "solid 110x90x110 steel",
+     "auto": false,
+     "blanks": [
+      "solid"
+     ],
+     "presetsOnly": true
+    },
+    {
+     "id": "casemateyoke",
+     "like": "Casemate Yoke S",
+     "label": "casemate yoke",
+     "preset": "solid 65x45x65 steel",
+     "auto": false,
+     "blanks": [
+      "solid"
+     ],
+     "presetsOnly": true
     }
    ]
   },
@@ -10539,6 +10561,18 @@
    "blank": "solid 50x95x235 steel"
   },
   {
+   "part": "Casemate Cradle S",
+   "die": "bracket",
+   "pattern": "casematecradle",
+   "blank": "solid 110x90x110 steel"
+  },
+  {
+   "part": "Casemate Yoke S",
+   "die": "bracket",
+   "pattern": "casemateyoke",
+   "blank": "solid 65x45x65 steel"
+  },
+  {
    "part": "Brace 1:2 1x2 m",
    "die": "bracket",
    "pattern": "brace12",
@@ -11407,6 +11441,18 @@
    "die": "bracket",
    "pattern": "reloadhoist",
    "blank": "solid 140x180x200 steel"
+  },
+  {
+   "part": "Casemate Cradle M",
+   "die": "bracket",
+   "pattern": "casematecradle",
+   "blank": "solid 150x115x150 steel"
+  },
+  {
+   "part": "Casemate Yoke M",
+   "die": "bracket",
+   "pattern": "casemateyoke",
+   "blank": "solid 90x60x90 steel"
   },
   {
    "part": "Bearing",

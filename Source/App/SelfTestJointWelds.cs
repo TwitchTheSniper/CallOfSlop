@@ -75,7 +75,7 @@ public static partial class SelfTest
     }
 
     /// <summary>A joint whose leaf isn't opposite its base (the lid hinge) is tested on the Chest it is made for.</summary>
-    private static bool JwTrunnion(ConstructPartDef d) => d.Name.StartsWith("Gun Trunnion", StringComparison.Ordinal);
+    private static bool JwTrunnion(ConstructPartDef d) => d.Name.StartsWith("Gun Trunnion", StringComparison.Ordinal) || d.Name.StartsWith("Casemate ", StringComparison.Ordinal);
 
     private static bool JwOnChest(ConstructPartDef d) => d.Sockets.All(s => s.Dir != (d.Sockets[d.LeafIndex].Dir ^ 1));
 
@@ -91,7 +91,9 @@ public static partial class SelfTest
 
     /// <summary>The piece that goes on a joint's leaf: a door (by its hang socket) on a passive hinge, else a panel (by its back).</summary>
     private static (string Part, string By) JwPiece(ConstructPartDef joint) =>
-        JwTrunnion(joint) ? ("Autocannon", "bottom") // (its leaf sits between its pedestals, sized for the guns: a 1 m Panel can't go there)
+        joint.Name.StartsWith("Casemate Cradle ", StringComparison.Ordinal) ? ($"Casemate Yoke {joint.Name[^1]}", "base") // (its leaf is inside its collar, made for the yoke)
+        : joint.Name.StartsWith("Casemate Yoke ", StringComparison.Ordinal) ? ("Autocannon", "back") // (the gun stands on its breech, up through the ball)
+        : JwTrunnion(joint) ? ("Autocannon", "bottom") // (its leaf sits between its pedestals, sized for the guns: a 1 m Panel can't go there)
         : JwOnChest(joint) ? ("Chest Lid", "hang") : joint.Sockets[joint.LeafIndex].Kind == SocketKind.Leaf ? ("Door", "hang") : ("Panel", "back");
 
     /// <summary>Drives the joint (the lever's state, or a passive hinge's latch) and steps.</summary>
@@ -218,7 +220,7 @@ public static partial class SelfTest
                 }
                 if (how != "socket weld" && JwTrunnion(joint))
                 {
-                    parts.Add($"{how}: none (a gun turned 30 deg on a trunnion's leaf is in its pedestals)");
+                    parts.Add($"{how}: none (a gun turned 30 deg on a trunnion's or a casemate's leaf is in its pedestals or collar)");
                     continue;
                 }
                 SocketWeld.Pose(loose, 0, pieceSock, c, target, degrees, out _, out _, out gp, out gq);
@@ -226,6 +228,11 @@ public static partial class SelfTest
             }
             else
             {
+                if (joint.Name.StartsWith("Casemate Cradle ", StringComparison.Ordinal))
+                {
+                    parts.Add($"{how}: none (its leaf socket is low inside its collar, under the ball's pivot: the yoke goes on by that socket)");
+                    continue;
+                }
                 // Held by hand where the wrench would put it, 2 cm out from the leaf and a few degrees out.
                 if (FwLoose(w, pieceName, Vector3.Zero, Quaternion.Identity, frozen: true) is not { } loose)
                     return;

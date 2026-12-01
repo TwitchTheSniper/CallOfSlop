@@ -25,7 +25,7 @@ public static class WeaponDesignCli
                 Console.WriteLine($"[design]      {d.Name}: refused, {r.Refused}");
                 return;
             }
-            Console.WriteLine($"[design]      {d.Name}: {r.Parts} parts, {r.Mass:0} kg, socket {r.Depth:0.00} m deep (most {r.MostDepth:0.##})");
+            Console.WriteLine($"[design]      {d.Name}: {r.Parts} parts, {r.Mass:0} kg, {d.SocketName} {d.Style} {r.Depth:0.00} m deep (most {r.MostDepth:0.##}){(r.Missiles > 0 ? $", {r.Missiles} missiles" : "")}");
             foreach (var g in r.Guns)
                 Console.WriteLine($"[design]        {g.Name}: {g.Damage:0} a shot, {g.Rpm:0} rpm, {g.Mag} a load, reload {g.Reload:0.0} s{(g.Ready ? ", ready magazine" : "")}{(g.Problem.Length > 0 ? $" ({g.Problem})" : "")}");
             foreach (var (ok, text) in r.Checks)
@@ -69,6 +69,26 @@ public static class WeaponDesignCli
                 foreach (var loader in new[] { true, false })
                     foreach (var house in new[] { true, false })
                         tried.Add(new WeaponDesign { Name = $"Try {size} {seg}{(loader ? " loader" : "")}{(house ? " house" : "")}", Size = size, Segments = seg, Loader = loader, Gunhouse = house });
+        }
+        foreach (var size in new[] { 'S', 'M' })
+            foreach (var gun in WeaponDesign.Guns)
+            {
+                tried.Add(new WeaponDesign { Name = $"Try hardpoint {size} {gun}", Mount = WeaponMount.Hardpoint, Size = size, Gun = gun, Box = true });
+                tried.Add(new WeaponDesign { Name = $"Try casemate {size} {gun}", Mount = WeaponMount.Casemate, Size = size, Gun = gun, Box = size == 'S' });
+            }
+        tried.Add(new WeaponDesign { Name = "Try hardpoint M bare", Mount = WeaponMount.Hardpoint, Size = 'M', Gun = "Cannon" });
+        foreach (var gun in WeaponDesign.Guns)
+            tried.Add(new WeaponDesign { Name = $"Try spinal {gun}", Mount = WeaponMount.Spinal, Gun = gun });
+        foreach (var l in WeaponDesign.Launchers)
+            foreach (var hoist in new[] { true, false })
+                tried.Add(new WeaponDesign { Name = $"Try {l}{(hoist ? " hoist" : "")}", Mount = WeaponMount.Launcher, Launcher = l, Hoist = hoist, Magazine = 4, Count = hoist ? WeaponDesign.PylonMost : 1 });
+        foreach (var s in WeaponDesign.Starts)
+        {
+            var back = WeaponDesign.FromJson(s.ToJson(), out var why);
+            Say(back != null && why == null && back.ToJson() == s.ToJson(), $"{s.Name}: saved and read back the same{(why != null ? $" ({why})" : "")}");
+            var r = WeaponDesignCheck.Run(s);
+            Show(s, r);
+            Say(r.Ok, $"{s.Name}: builds and passes its checks as a design");
         }
         var built = 0;
         foreach (var d in tried)
