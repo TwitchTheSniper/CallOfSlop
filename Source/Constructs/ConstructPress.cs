@@ -1110,6 +1110,22 @@ public static partial class ConstructPress
                 for (var k = src.KindN - 1; k >= 0; k--)
                     if (WantsKitPart(world, ct, to, src.KindDef![k]))
                         return world.TakePart(cf, from, src.KindDef[k]) is { } moved && FeedKitPart(world, ct, to, moved);
+            if (fd.IsPieceRack && !ct.Parts[to].Broken)
+                for (var k = src.KindN - 1; k >= 0; k--)
+                {
+                    // A blank an order of the press takes, into a free bay: a blank made for this press whose run ends in the rack
+                    // above it rolled through a neighbour's bed into that rack, and stood there for good while its order waited
+                    // and its maker was asked for more (Works II's Bearing blanks, 2026-12-01).
+                    if (ConstructParts.Get(src.KindDef![k]) is not { IsExtrusion: true } bd || bd.ExKey.Shape == ExShape.Wheel || !Keeps(world, ct, to, bd)
+                        || BayFor(PressTable.Current, world, null, ct, to, bd.ExKey, bd, out _, out _) is not (>= 0 and var bay))
+                        continue;
+                    if (world.TakePart(cf, from, bd.Id) is not { } got)
+                        return false;
+                    if (FitPiece(world, ct, to, bay, got.ExKey, 1f, 0))
+                        return true;
+                    world.RackPut(cf, from, got, false); // (it couldn't be fitted after all: back on its rack)
+                    return false;
+                }
             return false;
         }
         if (fd.IsBin && src.Amount > 0)
