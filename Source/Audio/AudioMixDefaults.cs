@@ -48,7 +48,7 @@ public enum MixBus : byte
     MusicLobby,
     Media,
     Speech, // the story people's murmured talk (Sfx.Babble)
-    Weather, // the cold storm's wind (Audio.Storm.cs), the tropical rain and thunder (Audio.Rain.cs)
+    Weather, // the cold storm's wind (Audio.Storm.cs), the tropical rain and thunder (Audio.Rain.cs), a river's white water (Audio.Water.cs)
     COUNT,
 
     /// <summary>"Work it out from the sound" (<see cref="Audio.BusFor"/>): the default for the Effect calls.</summary>

@@ -93,6 +93,8 @@ public static unsafe partial class Program
     /// <summary>Once a frame: no world drawn for a moment (the menus, a load) means the wind stops and the storm starts afresh.</summary>
     private static void StormIdle(double now)
     {
+        if (_stormSeen >= 0 && now - _stormSeen >= 0.3)
+            WaterSpray.Stop(_game?.Audio); // (the menus: the rivers' sound with the weather's)
         if (_stormSeen < 0 || now - _stormSeen < 0.3)
             return;
         _stormSeen = -1;
