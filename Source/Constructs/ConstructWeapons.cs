@@ -292,7 +292,7 @@ public static class ConstructWeapons
                     o.Ready = true;
                     o.Mag = (ushort)Math.Clamp(ready / guns * Math.Max(1, (int)o.RoundShots), 1, 60000);
                     var fires = Math.Max(1, (int)o.PerShot) * World.TickRate / (float)Math.Max(1, (int)o.Interval) / Math.Max(1, (int)o.RoundShots); // (rounds/s it fires; a fine bore's shots per round)
-                    o.ReloadTicks = hoist >= fires ? (ushort)1 : (ushort)Math.Clamp((int)MathF.Round(o.Mag / hoist * World.TickRate), 1, 60000);
+                    o.ReloadTicks = hoist >= fires ? (ushort)1 : (ushort)Math.Clamp((int)MathF.Round(o.Mag / (float)Math.Max(1, (int)o.RoundShots) / hoist * World.TickRate), 1, 60000);
                     continue;
                 }
                 var by = o.Mag <= 6 ? 1 - share * (1 - ShipWorks.Current.LoaderReload) : 1 - share; // (a belt: no pause at full)
@@ -561,7 +561,7 @@ public static class ConstructWeapons
         if (merged)
             ConstructMerge.ScaleGun(ref g, w, c.Merges[c.MergeOf[i] - 1].N); // (N squared receivers' worth: ReceiverMerge.json)
         else if (d.GunScale != 1f)
-            ConstructMerge.ScaleGun(ref g, w, d.GunScale); // (a pressed receiver: the merge's law with a real number, sized-parts design 4.2)
+            ConstructMerge.ScaleGun(ref g, w, d.GunScale, Pressed.FineBoreOf(d.Name) > 0); // (a pressed receiver: the merge's law with a real number, sized-parts design 4.2)
         ConstructHarpoon.GunNumbers(ref g, w); // (a flame's or a harpoon's reach, scaled by a merge: ConstructHarpoon.cs)
         if ((flags & GunEffect.Shell) != 0)
             ConstructShells.GunNumbers(ref g, w, ShellOf(root)); // (a shell's blast, speed and crater: ConstructShells.cs)

@@ -144,7 +144,7 @@ public static partial class ConstructPress
         if (piece < 0)
             return;
         blank = c.Parts[piece].D;
-        made = preset ?? Pressed.Parse(Pressed.KeyOf(die, pattern, blank.ExKey with { Growing = false }));
+        made = preset ?? Pressed.Parse(OrderedKey(c, core, die, pattern, blank.ExKey with { Growing = false })); // (a fine-bore order's key, as the stroke will make)
     }
 
     /// <summary>

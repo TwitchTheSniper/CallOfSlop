@@ -583,7 +583,7 @@ public static class ConstructMerge
     /// <summary>The most shots a fine bore's round gives (<see cref="CGun.RoundShots"/>): a 1 mm needle's.</summary>
     public const int MaxRoundShots = 1000;
 
-    public static void ScaleGun(ref CGun g, WeaponDef w, float n)
+    public static void ScaleGun(ref CGun g, WeaponDef w, float n, bool fine = false)
     {
         var r = ReceiverMergeRules.Current;
         var (damage0, mag0) = (w.Damage, w.Mag);
@@ -596,10 +596,10 @@ public static class ConstructMerge
         g.Kick *= ReceiverMergeRules.Times(n, r.Recoil);
         g.PerShot = (ushort)Math.Clamp((int)MathF.Round(ReceiverMergeRules.Times(n, r.AmmoPerShot)), 1, 1000);
         // A fine bore (a pressed receiver under 1, Sean 2026-12-01: down to 1 mm): its rounds are small, so a standard round from a box is
-        // 1 / s squared shots (the ammo law the other way, floored, so every bore the designer had before keeps one), never more than its
+        // 1 / s squared shots (the ammo law the other way, only a fine-bore key: a hand-pressed receiver under its preset keeps one, as before), never more than its
         // whole round's damage over a shot's (a shot does at least 1), and a load holds the rounds the receiver's own load holds times that:
         // what a round does in damage stays about the same however it is shot.
-        var each = n < 1 ? (int)Math.Clamp(MathF.Min(MathF.Floor(1f / MathF.Max(1e-6f, ReceiverMergeRules.Times(n, r.AmmoPerShot)) + 1e-4f), damage0 / Math.Max(1, w.Damage)), 1, MaxRoundShots) : 1;
+        var each = fine && n < 1 ? (int)Math.Clamp(MathF.Min(MathF.Floor(1f / MathF.Max(1e-6f, ReceiverMergeRules.Times(n, r.AmmoPerShot)) + 1e-4f), damage0 / Math.Max(1, w.Damage)), 1, MaxRoundShots) : 1;
         g.RoundShots = (ushort)each;
         if (each > 1)
             w.Mag = Math.Min(60000, mag0 * each);
