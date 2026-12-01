@@ -116,6 +116,7 @@ public static class PartKit
         new Generators.BuildingParts(),
         new Generators.InteriorParts(),
         new Generators.ShipWorksParts(), // (ship works: the drives' nozzles, mounts, works and pods any ship builds from)
+        new Generators.FixedMountParts(), // (fixed gun mounts: the casemate's collar and ball, the Weapon Designer's casemates)
         new Generators.EngineTrainParts(), // (engine trains: a bell with its engine welded on behind it, whole on one round plug)
         new Generators.TurretModuleParts(), // (turret modules: a ring, its gun and its works whole on one round plug; blueprints only)
         new Generators.MissileModuleParts(), // (missile batteries: a launcher box or a well of cells, its hoist and magazine whole on one plug)

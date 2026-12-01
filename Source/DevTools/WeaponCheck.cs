@@ -42,11 +42,61 @@ public static partial class WeaponCheck
             Console.WriteLine("weapon-check: no weapon modules (blueprints named \"Module Turret ...\", \"Module Spinal ...\" or \"Module Missile ...\")");
             return 1;
         }
+        // Weapon Designer designs (a design file, or "designs": one of each fixed mount and launcher), checked on a stand of their own socket's kind and style.
+        _designs.Clear();
+        for (var k = 0; k < list.Count; k++)
+        {
+            var designs = list[k].Equals("designs", StringComparison.OrdinalIgnoreCase) ? Samples()
+                : list[k].EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? [WeaponDesign.FromJson(File.ReadAllText(list[k]), out _) ?? throw new InvalidOperationException($"{list[k]}: not a weapon design")]
+                : null;
+            if (designs == null)
+                continue;
+            list.RemoveAt(k);
+            foreach (var d in designs)
+            {
+                var r = WeaponDesignCheck.Run(d);
+                if (r.Refused != null)
+                {
+                    Console.WriteLine($"[weapon] FAIL {d.Name}: the design is refused, {r.Refused}");
+                    fails++;
+                    continue;
+                }
+                _designs[d.Name] = (ConstructBuild.ParseBlueprint(d.Text(r.Depth), $"{d.Name}.json"), d, (float)r.Depth);
+                list.Insert(k++, d.Name);
+            }
+            k--;
+        }
         foreach (var name in list)
-            fails += name.StartsWith(MissilePrefix, StringComparison.Ordinal) ? Missiles(name, Math.Max(seconds, 60)) : One(name, seconds);
+            fails += name.StartsWith(MissilePrefix, StringComparison.Ordinal) || _designs.TryGetValue(name, out var dd) && dd.Design.Mount == WeaponMount.Launcher ? Missiles(name, Math.Max(seconds, 60)) : One(name, seconds);
         Console.WriteLine($"weapon-check: {fails} failure(s) over {list.Count} module(s)");
         return fails;
     }
+
+    /// <summary>The designs this run checks, by name: the blueprint each writes, the design and its socket's depth.</summary>
+    private static readonly Dictionary<string, (ConstructBuild.Blueprint Bp, WeaponDesign Design, float Depth)> _designs = [];
+
+    /// <summary>One of each fixed mount and launcher (the "designs" argument).</summary>
+    private static List<WeaponDesign> Samples() =>
+    [
+        new() { Name = "Check Hardpoint S", Mount = WeaponMount.Hardpoint, Size = 'S', Gun = "AA Gun", Box = true },
+        new() { Name = "Check Hardpoint M", Mount = WeaponMount.Hardpoint, Size = 'M', Gun = "Cannon" },
+        new() { Name = "Check Casemate S", Mount = WeaponMount.Casemate, Size = 'S', Gun = "Autocannon" },
+        new() { Name = "Check Casemate M", Mount = WeaponMount.Casemate, Size = 'M', Gun = "Cannon" },
+        new() { Name = "Check Spinal AA", Mount = WeaponMount.Spinal, Gun = "AA Gun" },
+        new() { Name = "Check Pylon", Mount = WeaponMount.Launcher, Launcher = "Pylon", Count = WeaponDesign.PylonMost },
+        new() { Name = "Check Box No Hoist", Mount = WeaponMount.Launcher, Launcher = "Box", Hoist = false },
+    ];
+
+    /// <summary>A module blueprint by name: a design of this run's, else a shipped one.</summary>
+    private static ConstructBuild.Blueprint? Find(string name) => _designs.TryGetValue(name, out var d) ? d.Bp : ConstructBuild.FindBlueprint(name);
+
+    /// <summary>The stand's socket for a module: its style and depth (a design's own; a shipped turret's an Opening as deep as its works reach).</summary>
+    private static (ModStyle Style, float Depth) StandSocket(string name, float depth) => !_designs.TryGetValue(name, out var d) ? (ModStyle.Through, depth) : d.Design.Style switch
+    {
+        "Proud" => (ModStyle.Proud, 0f),
+        "Well" => (ModStyle.Opening, d.Depth),
+        _ => (ModStyle.Through, depth),
+    };
 
     private static int One(string name, float seconds)
     {
@@ -57,7 +107,7 @@ public static partial class WeaponCheck
             if (!ok)
                 fails++;
         }
-        if (ConstructBuild.FindBlueprint(name) is not { Module: { } mb } bp)
+        if (Find(name) is not { Module: { } mb } bp)
         {
             var refused = ConstructBuild.RefusedBlueprints.FirstOrDefault(r => r.Contains(name, StringComparison.OrdinalIgnoreCase) || r.Contains(name.Replace(" ", ""), StringComparison.OrdinalIgnoreCase));
             Say(false, $"no such module blueprint (a blueprint with a \"module\" block){(refused != null ? $": refused, {refused}" : "")}");
@@ -84,9 +134,20 @@ public static partial class WeaponCheck
 
         // The stand: the round socket in Opening style, a store under it fed into Ammo A, an always-on NOT Gate into Data 1.
         var s = new BlueprintScript("Weapon Check Stand");
-        var deck = s.Root("Plate Steel 2 m", new Vector3(0, 4, 0), Orient.Upright); // (the hull: the Opening cuts its hole through it)
-        var plate = s.Socket(deck, "front00", mb.W, mb.L, ModKind.Turret, ModStyle.Through, Math.Min(depth, ModuleSocketTable.Current.MostDepth(mb.W)), by: "bc", round: true);
-        var box = s.Onto(deck, "+x7", "Ammo Container", "-x"); // (beside the socket's room, under the deck's edge)
+        var (style, standDepth) = StandSocket(name, Math.Min(depth, ModuleSocketTable.Current.MostDepth(mb.W)));
+        VPart deck, plate, box;
+        if (mb.Round)
+        {
+            deck = s.Root("Plate Steel 2 m", new Vector3(0, 4, 0), Orient.Upright); // (the hull: the Opening cuts its hole through it)
+            plate = s.Socket(deck, "front00", mb.W, mb.L, ModKind.Turret, style, standDepth, by: "bc", round: true);
+            box = s.Onto(deck, "+x7", "Ammo Container", "-x"); // (beside the socket's room, under the deck's edge)
+        }
+        else // (a square socket, a design's hardpoint or casemate: on a floor wide enough for a 3x3, as the batteries' stand)
+        {
+            deck = s.Root("Steel Floor 4x4 m", new Vector3(0, 4, 0), Orient.Upright);
+            plate = s.Socket(deck, "t0_0", mb.W, mb.L, ModKind.Turret, style, standDepth, by: "b00.00");
+            box = s.Onto(deck, "b15_15", "Ammo Container", "-y"); // (under the floor, clear of the socket's room)
+        }
         var gate = s.Onto(box, "+x", "NOT Gate", "-x");
         s.Link("feed", box, plate, "Ammo out", "Ammo A");
         s.Wire(gate, plate);
@@ -106,7 +167,7 @@ public static partial class WeaponCheck
         for (var i = 0; i < stand.PartCount; i++)
             if (stand.DefOf(i).Name == "Ammo Container")
                 store = i;
-        Say(stand.ModSockets.Length == 1 && store >= 0 && stand.ModSockets[si].InTheWay < 0, $"the stand: a Round Module Socket {mb.W} m, Opening, {stand.ModSockets[si].Depth:0.00} m deep (the module needs {depth:0.00}), its room {(stand.ModSockets[si].InTheWay < 0 ? "clear" : $"blocked by the {stand.DefOf(stand.ModSockets[si].InTheWay).Name}")}");
+        Say(stand.ModSockets.Length == 1 && store >= 0 && stand.ModSockets[si].InTheWay < 0, $"the stand: a {(mb.Round ? $"Round Module Socket {mb.W} m" : $"Module Socket {mb.W}x{mb.L}")}, {style}, {stand.ModSockets[si].Depth:0.00} m deep (the module needs {depth:0.00}), its room {(stand.ModSockets[si].InTheWay < 0 ? "clear" : $"blocked by the {stand.DefOf(stand.ModSockets[si].InTheWay).Name}")}");
 
         // The fit as Survival has it (FitBody's is Creative's, which only warns of a sweep's clash): the room held by the swept trunk too.
         var strict = ConstructEdits.SeatPose(stand, stand.ModSockets[si], loose, plug, out _, out _, out var seatRot, out var seatPos)
