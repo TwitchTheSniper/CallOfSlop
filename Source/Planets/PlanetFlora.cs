@@ -27,10 +27,11 @@ public sealed class PlanetFlora
     /// <summary>Which layer a plant grows in (-1: not a planet plant).</summary>
     public static int LayerOf(FoliageType t) => t switch
     {
-        FoliageType.Grass or FoliageType.Heather or FoliageType.Scree => 0,
+        FoliageType.Grass or FoliageType.Heather or FoliageType.Scree or FoliageType.Flowers => 0,
         FoliageType.Shrub or FoliageType.Bracken or FoliageType.Reed or FoliageType.Bush or FoliageType.GiantFern => 1,
         FoliageType.Tree or FoliageType.Pine or FoliageType.Birch or FoliageType.Spruce or FoliageType.ScotsPine or FoliageType.Palm or FoliageType.Boulder or FoliageType.Log or FoliageType.MossyStones
-            or FoliageType.Emergent or FoliageType.Acacia or FoliageType.Understory => 2,
+            or FoliageType.Emergent or FoliageType.Acacia or FoliageType.Understory or FoliageType.Bamboo or FoliageType.TreeFern or FoliageType.Mangrove or FoliageType.Snag
+            or FoliageType.TermiteMound => 2,
         FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor => MonolithLayer,
         _ => -1,
     };
@@ -48,11 +49,21 @@ public sealed class PlanetFlora
         FoliageType.Emergent => 0.72f,
         FoliageType.Acacia => 0.6f,
         FoliageType.Understory => 0.44f,
+        FoliageType.TreeFern => 0.88f,
+        FoliageType.Mangrove => 0.52f,
+        FoliageType.Snag => 0.8f,
         _ => 0.66f,
     };
 
     /// <summary>How far plants are sunk into the ground (slopes leave no gap under them).</summary>
-    private static float Sink(FoliageType t) => Foliage.IsTree(t) ? 0.35f : t is FoliageType.Boulder or FoliageType.Log or FoliageType.MossyStones || Foliage.IsMonolith(t) ? 0f : 0.06f;
+    private static float Sink(FoliageType t) => Foliage.IsTree(t) ? 0.35f : t switch
+    {
+        FoliageType.Boulder or FoliageType.Log or FoliageType.MossyStones => 0f,
+        _ when Foliage.IsMonolith(t) => 0f,
+        FoliageType.Bamboo => 0.02f, // (its scale is its height in metres)
+        FoliageType.TermiteMound => 0.04f,
+        _ => 0.06f,
+    };
 
     public readonly Planetoid Planet;
     public readonly PlanetBiomes Biomes;
@@ -62,6 +73,7 @@ public sealed class PlanetFlora
 
     private readonly double[] _step = new double[Layers]; // grid cells per sample point
     private readonly float[] _layerMax = new float[Layers]; // the most density any one place's biomes can add up to, per layer
+    private readonly float[] _waterMax = new float[Layers]; // the same for the plants that stand in a sea's shallows (BiomePlant.Shallows)
     private readonly (Vector3 Dir, float Cos, float CosInner)[] _clear; // (inside Cos: no plants; between it and CosInner, the flat's own radius, ground dressing still lies: IsDressing)
     private readonly double _cell;
 
@@ -79,10 +91,18 @@ public sealed class PlanetFlora
         foreach (var b in biomes.List)
         {
             Span<float> sum = stackalloc float[Layers];
+            Span<float> wet = stackalloc float[Layers];
             foreach (var p in b.Plants)
-                sum[LayerOf(p.Type)] += p.Density * (1 + p.Stand);
+            {
+                sum[LayerOf(p.Type)] += p.Density * (1 + p.Stand) * (1 + p.CliffFoot);
+                if (p.Shallows > 0)
+                    wet[LayerOf(p.Type)] += p.Density * (1 + p.Stand);
+            }
             for (var l = 0; l < Layers; l++)
+            {
                 _layerMax[l] = MathF.Max(_layerMax[l], sum[l]);
+                _waterMax[l] = MathF.Max(_waterMax[l], wet[l]);
+            }
         }
         var clear = new List<(Vector3, float, float)>();
         if (biomes.ClearFlats)
@@ -170,8 +190,15 @@ public sealed class PlanetFlora
         if (dug && pl.IsDugAt(dir))
             return false;
         var h = pl.HeightAt(x, y, z);
+        var depth = -1f; // (over a sea's water: how deep it is there; only plants that stand in shallows grow on it)
         if (pl.HasSeasCached && pl.IsWater(x, y, z, h))
-            return false; // (nothing grows on a sea's water)
+        {
+            if (r >= _waterMax[layer] * area * (1 + Biomes.Clumps * (PlanetBiomes.MaxVigour - 1)))
+                return false; // (nothing grows on a sea's water, but for the shallows' plants: the cheap answer first)
+            pl.SeaTint(x, y, z, h, default, out depth);
+            if (depth < 0)
+                depth = 0;
+        }
         // The slope, across one grid cell each way.
         double e = 0.7;
         pl.DirOf(face, fi + e, fj, out var x1, out var y1, out var z1);
@@ -184,7 +211,7 @@ public sealed class PlanetFlora
         var nrm = Vector3.Cross(p2 - p0, p1 - p0);
         var nl = nrm.Length();
         var cosUp = nl > 1e-9f ? MathF.Abs(Vector3.Dot(nrm / nl, dir)) : 1f;
-        var slope = MathF.Acos(Math.Clamp(cosUp, -1f, 1f)) * (180f / MathF.PI);
+        var slope = depth >= 0 ? 0f : MathF.Acos(Math.Clamp(cosUp, -1f, 1f)) * (180f / MathF.PI);
         var w = _w ??= new float[PlanetBiomes.MaxBiomes];
         if (Biomes.Weights(x, y, z, rad, (float)h, slope, w) <= 0)
             return false;
@@ -203,24 +230,27 @@ public sealed class PlanetFlora
                     continue;
                 foreach (var p in list[bi].Plants)
                 {
-                    if (p.Stand <= 0 || LayerOf(p.Type) != layer || slope > p.Slope || HeightFade(p, (float)h) <= 0)
+                    if (p.Stand <= 0 || LayerOf(p.Type) != layer || slope > p.Slope || HeightFade(p, (float)h) <= 0 || depth >= 0 && depth > p.Shallows)
                         continue;
                     var sv = stands[(int)p.Type] = Biomes.StandAt(p.Type, x, y, z, rad);
                     top = MathF.Max(top, sv);
                 }
             }
         var acc = 0f;
+        var foot = -1f; // (how much this point is a cliff's foot, asked once, by the first plant that wants it)
         for (var bi = 0; bi < list.Count; bi++)
         {
             if (w[bi] <= 0)
                 continue;
             foreach (var p in list[bi].Plants)
             {
-                if (LayerOf(p.Type) != layer || slope > p.Slope || rim && !IsDressing(p.Type))
+                if (LayerOf(p.Type) != layer || slope > p.Slope || rim && !IsDressing(p.Type) || depth >= 0 && depth > p.Shallows)
                     continue;
                 var d = p.Density * HeightFade(p, (float)h) * (rim ? 8 : 1); // (a rim takes more: the clearing's frame)
                 if (d <= 0)
                     continue;
+                if (p.Shore > 0 && !(pl.HasSeasCached && pl.OverSea(x, y, z, h) <= p.Shore))
+                    continue; // (only on a sea's shore)
                 if (p.Stand > 0 && top > float.MinValue)
                     d *= 1 + p.Stand - 2 * p.Stand * Math.Clamp((top - stands[(int)p.Type]) / StandEdge, 0f, 1f); // (1 + stand where it leads, 1 - stand where another kind does)
                 if (p.Patch > 0)
@@ -228,7 +258,19 @@ public sealed class PlanetFlora
                     var nz = Planetoid.Noise3(x * rad / p.PatchScale, y * rad / p.PatchScale, z * rad / p.PatchScale, p.Seed + 3001);
                     d *= Math.Clamp(1 - p.Patch + p.Patch * (float)(nz * 2.4 + 1.0), 0f, 2.5f); // (about 0 to 2.2: clumps of this plant, bare between)
                 }
-                acc += w[bi] * d * vigour * area;
+                var share = w[bi] * d * vigour * area;
+                if (p.CliffFoot > 0)
+                {
+                    // (thicker at a cliff's foot; the foot is asked only when the point could take this plant there: else
+                    // it counts at its plain share)
+                    if (r < acc + share * (1 + p.CliffFoot))
+                    {
+                        if (foot < 0)
+                            foot = CliffFoot(face, fi, fj, h);
+                        share *= 1 + p.CliffFoot * foot;
+                    }
+                }
+                acc += share;
                 if (r >= acc)
                     continue;
                 var k4 = Foliage.Hash(key + 3);
@@ -249,6 +291,28 @@ public sealed class PlanetFlora
             }
         }
         return false;
+    }
+
+    /// <summary>How far the ground climbs round a cliff's foot is looked for (metres), and the climbs that make one.</summary>
+    private const double FootReach = 16, FootFrom = 0.6, FootFull = 1.3;
+
+    /// <summary>
+    /// 0 to 1: how much a point lies at the foot of steep ground (BiomePlant.CliffFoot: talus boulders under cliffs and
+    /// tower walls). The steepest rise from it to four points <see cref="FootReach"/> metres off along the face's grid, as a
+    /// gradient: from about 31 degrees (<see cref="FootFrom"/>) to full at about 52 (<see cref="FootFull"/>). Four heights.
+    /// </summary>
+    private float CliffFoot(int face, double fi, double fj, double h)
+    {
+        var pl = Planet;
+        var k = FootReach / _cell;
+        var rise = 0.0;
+        for (var q = 0; q < 4; q++)
+        {
+            double a = fi + (q == 0 ? k : q == 1 ? -k : 0), b = fj + (q == 2 ? k : q == 3 ? -k : 0);
+            pl.DirOf(face, a, b, out var x, out var y, out var z);
+            rise = Math.Max(rise, pl.HeightAt(x, y, z) - h);
+        }
+        return (float)Math.Clamp((rise / FootReach - FootFrom) / (FootFull - FootFrom), 0, 1);
     }
 
     /// <summary>Ground dressing: lies in a clearing's rim (fallen logs, stones and boulders frame a landing ground).</summary>

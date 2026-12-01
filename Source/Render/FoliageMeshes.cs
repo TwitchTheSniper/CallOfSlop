@@ -19,7 +19,7 @@ namespace CallOfSlop;
 public static class FoliageMeshes
 {
     public const int FloatsPerVertex = 9;
-    public const int TypeCount = 30;
+    public const int TypeCount = 36;
 
     /// <summary>
     /// A vertex's tint, read by the foliage shader (FoliageRenderer.Tinted): 0.5 leaves the plant's colour as it is;
@@ -436,6 +436,165 @@ public static class FoliageMeshes
                 }
                 break;
 
+            case FoliageType.Bamboo:
+                // A grove clump 1 unit tall (its scale is its height): jointed culms leaning out from a tight root and arching
+                // over at the top, each with drooping leaf sprays on its upper half; culms lighter and warmer than the leaves
+                // (near: 9 culms of 4 joints, 4 sprays each; far: 4 culms of 2 joints, 2 sprays). Sways from the top.
+                {
+                    var culms = lod == 0 ? 9 : 4;
+                    for (var k = 0; k < culms; k++)
+                    {
+                        var a = k * 2.39996f + 0.4f;
+                        var outward = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
+                        var h = 0.78f + 0.22f * (((k * 7) % 5) / 4f);
+                        var root = outward * (0.015f + 0.012f * (k % 3));
+                        Culm(root, outward, h, 0.14f + 0.05f * (k % 3), lod == 0 ? 0.0075f : 0.011f, lod == 0 ? 4 : 3, lod == 0 ? 4 : 2, 0.78f);
+                        var sprays = lod == 0 ? 4 : 2;
+                        for (var q = 0; q < sprays; q++)
+                        {
+                            var up = 0.5f + 0.48f * (q + 1) / sprays;
+                            var at = CulmAt(root, outward, h, 0.14f + 0.05f * (k % 3), up);
+                            var sa = a + (q % 2 == 0 ? 1.1f : -1.1f) + 0.3f * q;
+                            Frond(sa, lod == 0 ? 0.12f : 0.16f, lod == 0 ? 0.045f : 0.07f, -0.06f, at, 0.28f + 0.08f * ((k + q) % 3), up * up);
+                        }
+                    }
+                }
+                break;
+
+            case FoliageType.TreeFern:
+                // A tree fern 1 unit tall (its slim stem reaches 0.88): a wide crown of long creased fronds held out flat
+                // and curling down at the tips, a few young ones rising in the middle, and a skirt of dead brown fronds
+                // hanging under the crown (near: 10 + 4 + 6; far: 6 flat fronds and 3 dead ones).
+                {
+                    var top = new Vector3(0, 0.87f, 0);
+                    var n = lod == 0 ? 10 : 6;
+                    for (var k = 0; k < n; k++)
+                    {
+                        var a = k * MathF.Tau / n + 0.2f * (k % 2);
+                        var tint = 0.4f + 0.08f * (k % 3);
+                        if (lod == 0)
+                            CreasedFrond(a, 0.4f + 0.05f * (k % 3), 0.13f, 0.02f - 0.05f * (k % 2), top, tint);
+                        else
+                            Frond(a, 0.42f, 0.15f, -0.01f, top, tint);
+                    }
+                    if (lod == 0)
+                        for (var k = 0; k < 4; k++)
+                            CreasedFrond(k * MathF.Tau / 4 + 0.6f, 0.2f, 0.07f, 0.12f, top + new Vector3(0, 0.01f, 0), 0.72f);
+                    var dead = lod == 0 ? 6 : 3;
+                    for (var k = 0; k < dead; k++)
+                        Frond(k * MathF.Tau / dead + 0.35f, 0.07f, 0.07f, -0.2f, top - new Vector3(0, 0.015f, 0), -0.75f);
+                    if (lod == 0)
+                        Blob(top + new Vector3(0, 0.005f, 0), new Vector3(0.03f, 0.025f, 0.03f), 0, 191, 0.2f, 0.4f, 0.5f);
+                }
+                break;
+
+            case FoliageType.Mangrove:
+                // A mangrove 1 unit tall (its stem reaches 0.52): a low, broad faceted crown of five leaf masses over a cage of
+                // stilt roots arching out from the stem's foot to the ground (or the water) all round (near: 5 masses, 9 roots
+                // of two bends; far: 2 masses, 5 roots of one).
+                if (lod == 0)
+                {
+                    FlatBlob(new Vector3(0, 0.82f, 0), new Vector3(0.3f, 0.17f, 0.28f), 1, 201, 0.18f, 0.5f, 0.8f, 0.45f);
+                    FlatBlob(new Vector3(0.26f, 0.7f, 0.08f), new Vector3(0.18f, 0.12f, 0.17f), 0, 203, 0.2f, 0.45f, 0.7f, 0.7f);
+                    FlatBlob(new Vector3(-0.22f, 0.72f, 0.15f), new Vector3(0.18f, 0.12f, 0.16f), 0, 207, 0.2f, 0.45f, 0.7f, 0.3f);
+                    FlatBlob(new Vector3(-0.08f, 0.7f, -0.25f), new Vector3(0.17f, 0.11f, 0.17f), 0, 211, 0.2f, 0.45f, 0.7f, 0.62f);
+                    FlatBlob(new Vector3(0.12f, 0.95f, -0.06f), new Vector3(0.16f, 0.09f, 0.15f), 0, 213, 0.2f, 0.6f, 0.9f, 0.8f);
+                    Branch(new Vector3(0, 0.5f, 0), new Vector3(0.22f, 0.68f, 0.07f), 0.012f, 0.006f, 0f, 0.4f);
+                    Branch(new Vector3(0, 0.48f, 0), new Vector3(-0.19f, 0.7f, 0.13f), 0.012f, 0.006f, 0f, 0.4f);
+                    Branch(new Vector3(0, 0.5f, 0), new Vector3(-0.07f, 0.68f, -0.22f), 0.012f, 0.006f, 0f, 0.4f);
+                }
+                else
+                {
+                    FlatBlob(new Vector3(0, 0.8f, 0), new Vector3(0.36f, 0.18f, 0.34f), 0, 201, 0.18f, 0.5f, 0.8f, 0.45f);
+                    FlatBlob(new Vector3(0.1f, 0.68f, -0.05f), new Vector3(0.3f, 0.1f, 0.28f), 0, 205, 0.2f, 0.4f, 0.6f, 0.7f);
+                }
+                {
+                    var roots = lod == 0 ? 9 : 5;
+                    for (var k = 0; k < roots; k++)
+                    {
+                        var a = k * MathF.Tau / roots + 0.3f * (k % 2);
+                        var d = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
+                        var from = d * 0.012f + new Vector3(0, 0.13f + 0.05f * (k % 3), 0);
+                        var reach = 0.14f + 0.04f * (k % 3);
+                        var foot = d * reach - new Vector3(0, 0.05f, 0);
+                        if (lod == 0)
+                        {
+                            var bend = d * (reach * 0.55f) + new Vector3(0, from.Y + 0.03f, 0);
+                            Branch(from, bend, 0.008f, 0.007f, 0f, 0f);
+                            Branch(bend, foot, 0.007f, 0.006f, 0f, 0f);
+                        }
+                        else
+                            Branch(from, foot, 0.009f, 0.007f, 0f, 0f);
+                    }
+                }
+                break;
+
+            case FoliageType.Snag:
+                // A dead tree 1 unit tall (its bare stem reaches 0.8): the stem's last stretch snapped off at a slant, and a
+                // few bare limbs, some broken short, in weathered grey (the plant's own colour; no leaves, no sway). Near: 5
+                // limbs and 2 twigs on 5 sides; far: the top and 2 limbs on 3 sides.
+                {
+                    var sides = lod == 0 ? 5 : 3;
+                    Tube(new Vector3(0, 0.76f, 0), new Vector3(0.01f, 0.93f, 0.005f), 0.019f, 0.011f, sides, 0.8f, 1f, 1.15f);
+                    ReadOnlySpan<float> limbs =
+                    [
+                        // from y, to x, y, z, radius
+                        0.72f, 0.2f, 0.9f, 0.06f, 0.009f,
+                        0.66f, -0.17f, 0.8f, -0.1f, 0.008f,
+                        0.58f, 0.05f, 0.66f, 0.15f, 0.007f, // (broken short)
+                        0.82f, -0.08f, 0.98f, 0.1f, 0.006f,
+                        0.5f, -0.12f, 0.56f, 0.02f, 0.007f, // (a stub)
+                    ];
+                    var count = lod == 0 ? 5 : 2;
+                    for (var k = 0; k < count; k++)
+                    {
+                        var a = new Vector3(0, limbs[k * 5], 0);
+                        var b = new Vector3(limbs[k * 5 + 1], limbs[k * 5 + 2], limbs[k * 5 + 3]);
+                        Tube(a, b, limbs[k * 5 + 4], limbs[k * 5 + 4] * 0.45f, sides, 0.75f, 1f, 1.1f);
+                    }
+                    if (lod == 0)
+                    {
+                        Tube(new Vector3(0.12f, 0.82f, 0.036f), new Vector3(0.17f, 0.95f, -0.04f), 0.004f, 0.002f, 4, 0.8f, 1f, 1f);
+                        Tube(new Vector3(-0.11f, 0.75f, -0.065f), new Vector3(-0.2f, 0.78f, -0.02f), 0.004f, 0.002f, 4, 0.8f, 1f, 1f);
+                    }
+                }
+                break;
+
+            case FoliageType.TermiteMound:
+                // A termite mound 1 unit tall: a knobbly fluted spire on a low apron of spoil, with two shorter turrets grown
+                // onto its sides (near: 7 sides in 4 rings and both turrets; far: 5 sides in 2 rings and one). Flat faces,
+                // darker at the foot. No sway.
+                {
+                    var sides = lod == 0 ? 7 : 5;
+                    var rings = lod == 0 ? 4 : 2;
+                    Spire(new Vector3(0, -0.02f, 0), 0.26f, 1f, sides, rings, 221);
+                    Spire(new Vector3(0.2f, -0.02f, 0.08f), 0.15f, 0.58f, sides, rings, 223);
+                    if (lod == 0)
+                        Spire(new Vector3(-0.15f, -0.02f, -0.15f), 0.12f, 0.42f, 5, 3, 227);
+                    FlatBlob(new Vector3(0.02f, 0f, 0.01f), new Vector3(0.42f, 0.09f, 0.4f), 0, 229, 0.3f, 0f, 0f, 0.42f);
+                }
+                break;
+
+            case FoliageType.Flowers:
+                // A low carpet about 0.6 m across: a ring of leaf blades and flower heads held up on thin stems. The heads
+                // take the plant's (warm) colour; the leaves and stems tint leaf green (near: 6 heads, 5 leaves; far: 3, 2).
+                {
+                    var heads = lod == 0 ? 6 : 3;
+                    var leaves = lod == 0 ? 5 : 2;
+                    for (var k = 0; k < leaves; k++)
+                        Blade(Vector3.Zero, k * MathF.Tau / leaves + 0.3f, 0.07f, 0.03f, 0.2f, 0.16f, 0.8f);
+                    for (var k = 0; k < heads; k++)
+                    {
+                        var a = k * 2.39996f;
+                        var at = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * (0.06f + 0.05f * (k % 3));
+                        var hgt = 0.22f + 0.05f * (k % 4);
+                        if (lod == 0)
+                            Blade(at * 0.6f, a, 0.015f, 0.01f, hgt, 0f, 0.8f, at * 0.4f);
+                        Head(at + new Vector3(0, hgt, 0), lod == 0 ? 0.065f : 0.09f, lod == 0 ? 6 : 4, 0.3f + 0.06f * (k % 3), a);
+                    }
+                }
+                break;
+
             case FoliageType.Pillar or FoliageType.Arch or FoliageType.Needle or FoliageType.Tor:
                 // Big standing rocks: the same blocks the planet's solid boxes are made of (PlanetFlora.MonolithBoxes), each
                 // corner pulled in a little by its own hash so no two faces are flat or meet edge to edge. No sway.
@@ -444,6 +603,101 @@ public static class FoliageMeshes
                     RockBlock(boxes[k].Mid, boxes[k].Half, (int)t * 64 + k);
                 break;
         }
+    }
+
+    /// <summary>A point a share <paramref name="t"/> up a bamboo culm (see <see cref="Culm"/>).</summary>
+    private static Vector3 CulmAt(Vector3 root, Vector3 outward, float h, float lean, float t) =>
+        root + outward * (lean * t * t) + new Vector3(0, h * t - 0.06f * h * t * t * t * t, 0); // (leaning out more as it climbs, nodding at the tip)
+
+    /// <summary>
+    /// A bamboo culm from <paramref name="root"/>: <paramref name="segs"/> straight joints along <see cref="CulmAt"/>, each a
+    /// little narrower, with a pale ring of shade at each node; sways from nothing at the root to 1 at the tip.
+    /// </summary>
+    private static void Culm(Vector3 root, Vector3 outward, float h, float lean, float r, int sides, int segs, float tint)
+    {
+        for (var s = 0; s < segs; s++)
+        {
+            float t0 = (float)s / segs, t1 = (float)(s + 1) / segs;
+            Vector3 a = CulmAt(root, outward, h, lean, t0), b = CulmAt(root, outward, h, lean, t1);
+            var axis = Vector3.Normalize(b - a);
+            var ex = Vector3.Normalize(Vector3.Cross(MathF.Abs(axis.Y) < 0.95f ? Vector3.UnitY : Vector3.UnitX, axis));
+            var ez = Vector3.Cross(axis, ex);
+            float ra = r * (1 - 0.5f * t0), rb = r * (1 - 0.5f * t1);
+            for (var k = 0; k < sides; k++)
+            {
+                float a0 = k * MathF.Tau / sides, a1 = (k + 1) * MathF.Tau / sides;
+                var d0 = ex * MathF.Cos(a0) + ez * MathF.Sin(a0);
+                var d1 = ex * MathF.Cos(a1) + ez * MathF.Sin(a1);
+                var n = d0 + d1;
+                var p0 = Vert(a + d0 * ra, n, t0 * t0, 1.05f, tint); // (the node: lighter)
+                var p1 = Vert(a + d1 * ra, n, t0 * t0, 1.05f, tint);
+                var q0 = Vert(b + d0 * rb, n, t1 * t1, 0.8f, tint);
+                var q1 = Vert(b + d1 * rb, n, t1 * t1, 0.8f, tint);
+                Tri(p0, q0, q1);
+                Tri(p0, q1, p1);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A termite mound's spire on the ground at <paramref name="foot"/>: <paramref name="rings"/> rings of corners narrowing
+    /// up to a blunt tip, each corner pushed in or out by its own hash (flutes and knobs); flat faces, darker at the foot.
+    /// </summary>
+    private static void Spire(Vector3 foot, float r0, float h, int sides, int rings, int seed)
+    {
+        Span<Vector3> pts = stackalloc Vector3[(rings + 1) * sides];
+        for (var j = 0; j <= rings; j++)
+        {
+            var t = (float)j / (rings + 1);
+            var rr = r0 * MathF.Pow(1 - t, 0.8f);
+            for (var k = 0; k < sides; k++)
+            {
+                var hh = Foliage.Hash((uint)(seed * 977 + j * 61 + k * 7));
+                var bump = 0.78f + 0.4f * ((hh >> 8) & 0xff) / 255f;
+                var a = (k + 0.5f * (j % 2)) * MathF.Tau / sides;
+                pts[j * sides + k] = foot + new Vector3(MathF.Cos(a) * rr * bump, h * t * (0.94f + 0.12f * ((hh >> 16) & 0xff) / 255f), MathF.Sin(a) * rr * bump);
+            }
+        }
+        var tip = foot + new Vector3(r0 * 0.08f, h, 0);
+        float Shade(Vector3 p) => 0.62f + 0.5f * Math.Clamp((p.Y - foot.Y) / h, 0f, 1f);
+        void Face(Vector3 a, Vector3 b, Vector3 c)
+        {
+            var n = Vector3.Cross(b - a, c - a);
+            var mid = (a + b + c) / 3f;
+            var outward = new Vector3(mid.X - foot.X, 0.3f * r0, mid.Z - foot.Z);
+            if (Vector3.Dot(n, outward) < 0)
+            {
+                (b, c) = (c, b);
+                n = -n;
+            }
+            Tri(Vert(a, n, 0f, Shade(a)), Vert(b, n, 0f, Shade(b)), Vert(c, n, 0f, Shade(c)));
+        }
+        for (var j = 0; j < rings; j++)
+        for (var k = 0; k < sides; k++)
+        {
+            int k1 = (k + 1) % sides;
+            Vector3 a = pts[j * sides + k], b = pts[j * sides + k1], c = pts[(j + 1) * sides + k], d = pts[(j + 1) * sides + k1];
+            Face(a, b, c);
+            Face(b, d, c);
+        }
+        for (var k = 0; k < sides; k++)
+            Face(pts[rings * sides + k], pts[rings * sides + (k + 1) % sides], tip);
+    }
+
+    /// <summary>A flower head: a small flat star of <paramref name="petals"/> points round a raised middle, facing up.</summary>
+    private static void Head(Vector3 c, float r, int petals, float tint, float turn)
+    {
+        var mid = Vert(c + new Vector3(0, r * 0.25f, 0), Vector3.UnitY, 1f, 1.15f, tint);
+        Span<ushort> rim = stackalloc ushort[petals * 2];
+        for (var k = 0; k < petals * 2; k++)
+        {
+            var a = turn + k * MathF.PI / petals;
+            var rr = k % 2 == 0 ? r : r * 0.45f;
+            var p = c + new Vector3(MathF.Cos(a) * rr, k % 2 == 0 ? -r * 0.15f : 0f, MathF.Sin(a) * rr);
+            rim[k] = Vert(p, Vector3.UnitY + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * 0.3f, 1f, k % 2 == 0 ? 1.05f : 0.9f, tint);
+        }
+        for (var k = 0; k < petals * 2; k++)
+            Tri(mid, rim[(k + 1) % (petals * 2)], rim[k]);
     }
 
     /// <summary>A rock block: a box whose eight corners are each pulled in up to 7% (flat faces, darker towards the foot).</summary>
@@ -639,33 +893,34 @@ public static class FoliageMeshes
     }
 
     /// <summary>A tapered blade (a quad narrowing to the tip), leaning outwards. Normals lean up, so grass lights softly from any side.</summary>
-    private static void Blade(Vector3 root, float angle, float widthBottom, float widthTop, float height, float lean)
+    private static void Blade(Vector3 root, float angle, float widthBottom, float widthTop, float height, float lean, float tint = Tint, Vector3 tipShift = default)
     {
         var along = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
         var facing = new Vector3(-along.Z, 0, along.X);
-        var tip = root + facing * lean + new Vector3(0, height, 0);
+        var tip = root + facing * lean + new Vector3(0, height, 0) + tipShift;
         var n = facing * 0.35f + Vector3.UnitY;
-        var a = Vert(root - along * (widthBottom / 2), n, 0f, 0.55f);
-        var b = Vert(root + along * (widthBottom / 2), n, 0f, 0.55f);
-        var c = Vert(tip + along * (widthTop / 2), n, 1f, 1.1f);
-        var d = Vert(tip - along * (widthTop / 2), n, 1f, 1.1f);
+        var a = Vert(root - along * (widthBottom / 2), n, 0f, 0.55f, tint);
+        var b = Vert(root + along * (widthBottom / 2), n, 0f, 0.55f, tint);
+        var c = Vert(tip + along * (widthTop / 2), n, 1f, 1.1f, tint);
+        var d = Vert(tip - along * (widthTop / 2), n, 1f, 1.1f, tint);
         Tri(a, b, c);
         Tri(a, c, d);
     }
 
     /// <summary>A frond: a leaf-shaped strip arching out from the root at <paramref name="angle"/>.</summary>
-    private static void Frond(float angle, float length, float width, float rise, Vector3 origin = default, float tint = Tint)
+    private static void Frond(float angle, float length, float width, float rise, Vector3 origin = default, float tint = Tint, float swayRoot = 0f)
     {
         var dir = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
         var side = new Vector3(-dir.Z, 0, dir.X);
         // Root, two points along the arch, tip; the leaf is widest in the middle.
         Vector3 P(float t) => origin + dir * (length * t) + new Vector3(0, rise * (1 - (1 - t) * (1 - t)) - 0.25f * rise * t * t, 0);
         var n = Vector3.UnitY + dir * 0.3f;
-        var root = Vert(P(0), n, 0f, 0.6f, tint);
-        var l1 = Vert(P(0.35f) - side * width * 0.5f, n, 0.4f, 0.85f, tint);
-        var r1 = Vert(P(0.35f) + side * width * 0.5f, n, 0.4f, 0.85f, tint);
-        var l2 = Vert(P(0.7f) - side * width * 0.4f, n, 0.75f, 1.0f, tint);
-        var r2 = Vert(P(0.7f) + side * width * 0.4f, n, 0.75f, 1.0f, tint);
+        float Sw(float t) => swayRoot + (1 - swayRoot) * t; // (a spray on a swaying culm sways with it from its root)
+        var root = Vert(P(0), n, Sw(0f), 0.6f, tint);
+        var l1 = Vert(P(0.35f) - side * width * 0.5f, n, Sw(0.4f), 0.85f, tint);
+        var r1 = Vert(P(0.35f) + side * width * 0.5f, n, Sw(0.4f), 0.85f, tint);
+        var l2 = Vert(P(0.7f) - side * width * 0.4f, n, Sw(0.75f), 1.0f, tint);
+        var r2 = Vert(P(0.7f) + side * width * 0.4f, n, Sw(0.75f), 1.0f, tint);
         var tip = Vert(P(1f), n, 1f, 1.1f, tint);
         Tri(root, r1, l1);
         Tri(l1, r1, r2);
