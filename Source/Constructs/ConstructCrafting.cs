@@ -1005,7 +1005,7 @@ public static class ConstructCrafting
     /// </summary>
     /// <summary>
     /// The press a build station's pressed part is asked of, or -1 (not a pressed part, or no press leads to the station): of the presses
-    /// that take the order and lead to its hold or pick pads, one holding the die first, then one with a way to its tray, then the one with the fewest parts left to press.
+    /// that take the order and lead to its hold or pick pads, one with a way to its tray first, then the least <see cref="PressCost"/>.
     /// Without it the first in the net took every order: Works II's west kit station sent its Circuit Boards, Wiring Loom and Bearings to
     /// the west Housing press, busy with the main station's housings, while the Board press beside it stood idle (Sean, 2026-12-01).
     /// </summary>
@@ -1022,15 +1022,43 @@ public static class ConstructCrafting
                 continue;
             if (WorkOrders.Refusal(world, c, m, what) != null || !ConstructLogisticsPlan.Leads(c, m, t))
                 continue;
-            var left = 0;
-            if (c.Parts[m].Orders is { } q)
-                for (var k = 0; k < q.Count; k++)
-                    left += q.Items[k].Left;
-            var score = (ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, m), spec.Die) ? 0L : 1L << 34) + (net.MachineWay[i] ? 0L : 1L << 32) + left; // (then a way to the station's tray, as the ask's two passes rank them)
+            var score = (net.MachineWay[i] ? 0L : 1L << 32) + PressCost(world, c, net, m, spec); // (a way to the station's tray first, as the ask's two passes rank them)
             if (score < bestScore)
                 (best, bestScore) = (m, score);
         }
         return best;
+    }
+
+    /// <summary>A press's cost of a swap to another die, in pieces of queued work (a swap is a fetch by its Loader Arm, about a stroke or two).</summary>
+    internal const int PressSwapPieces = 2;
+
+    /// <summary>What <see cref="PressCost"/> adds for a press no machine can bring its order's second-bay part to: past any queue.</summary>
+    internal const long PressNoKit = 1L << 24;
+
+    /// <summary>
+    /// How much press <paramref name="m"/> would cost an order of <paramref name="spec"/>, in pieces of work: the pieces its queue still has
+    /// to press, a die swap's worth more (twice when its queue holds orders on its present die, which it must swap back for), and
+    /// <see cref="PressNoKit"/> when nothing on the network brings it the order's second-bay part or bulk kit. A press holding the die once came first
+    /// whatever its queue: Works II's kit presses each had a twin that stood idle all run while the die holder had a dozen orders, and
+    /// blanks piled at its door (Sean, 2026-12-01: "most of these presses are on the side that isn't stuck"). Allocates nothing past the kit walk's refusal text.
+    /// </summary>
+    internal static long PressCost(ConstructWorld world, Construct c, CraftNet net, int m, Pressed.OrderSpec spec)
+    {
+        var die = ConstructPress.SizedDieOf(PressTable.Current, c, m);
+        long cost = 0;
+        var onDie = false;
+        if (c.Parts[m].Orders is { Bill: false } q)
+            for (var k = 0; k < q.Count; k++)
+                if (q.Items[k].Left > 0)
+                {
+                    cost += q.Items[k].Left;
+                    onDie |= Pressed.SpecOf(q.Items[k]) is { } qs && ReferenceEquals(qs.Die, die);
+                }
+        if (!ReferenceEquals(die, spec.Die))
+            cost += onDie ? 2 * PressSwapPieces : PressSwapPieces;
+        if (spec.Pattern.Bay2 is { } kit && (kit.Part != null ? !ConstructLogisticsPlan.KitReaches(world, c, net, m, kit.Part) : !ConstructPress.KitMaterialReaches(world, c, m, kit.Material)))
+            cost += PressNoKit;
+        return cost;
     }
 
     /// <summary>
@@ -1417,6 +1445,8 @@ public static class ConstructCrafting
             var swap = cls == 4 && spec != null && !ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, m), spec.Die);
             if (swap && m != first && DieClaimed(world, c, net, m, spec!.Die, ms[..n]))
                 continue; // (the rack's die is already another press's to fetch: this one would wait on it)
+            if (m != first && spec?.Pattern.Bay2 is { } kit && (kit.Part != null ? !ConstructLogisticsPlan.KitReaches(world, c, net, m, kit.Part) : !ConstructPress.KitMaterialReaches(world, c, m, kit.Material)))
+                continue; // (nothing could bring it the second-bay part or material: PressCost)
             (ms[n], load[n], share[n]) = (m, SplitLoad(c, m) + (swap ? DieSwapLoad : 0), 0);
             n++;
         }
