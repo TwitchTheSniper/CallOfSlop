@@ -231,26 +231,26 @@ public static class TangleWorld
             // Field biomes: no climate of their own, only inside the fields that name them (PlanetFields.cs). Each keeps a
             // little of the jungle (saplings, a few trees) beside the field's overgrown patches.
             FieldBiome("rice paddies", 1, "#5e7c2c", "#4c5a28",
-                Plant("rice", 0.85, 0.9, 1.25, "#8eac3c", ("rows", 1.5), ("rowSpacing", 1.5), ("jitter", 0.15)), // (rice in rows on each tread)
-                Plant("rice", 0.45, 0.8, 1.15, "#7e9c34", ("jitter", 0.15)),
+                Plant("rice", 0.9, 1.1, 1.45, "#a8c444", ("rows", 1.5), ("rowSpacing", 1.5), ("jitter", 0.12)), // (rice in rows on each tread)
+                Plant("rice", 0.7, 1.0, 1.3, "#9cb83e", ("jitter", 0.15)),
                 Plant("grass", 0.18, 0.6, 1.0, "#4e6a24", ("patch", 0.4)),
                 Plant("reed", 0.03, 1.2, 1.8, "#5a6a2a", ("patch", 0.6), ("patchScale", 18.0)),
-                Plant("palm", 0.0006, 8, 13, "#2d5e1e", ("bark", "#4e4230")),
-                Plant("understory", 0.0006, 3, 6, "#2a4c1c", ("bark", "#3a2e20"))), // (saplings creeping in)
+                Plant("palm", 0.0002, 8, 13, "#2d5e1e", ("bark", "#4e4230")),
+                Plant("understory", 0.0003, 3, 6, "#2a4c1c", ("bark", "#3a2e20"))), // (saplings creeping in)
             FieldBiome("banana plantation", 2, "#3c5622", "#4e3a24",
-                Plant("banana", 0.85, 3.5, 5.6, "#4f8a2a", ("bark", "#6a7a3a"), ("rows", 8.0), ("rowSpacing", 7.5), ("jitter", 0.15)),
+                Plant("banana", 0.9, 4.2, 6.5, "#6aa832", ("bark", "#7a8a44"), ("rows", 8.0), ("rowSpacing", 7.5), ("jitter", 0.15)),
                 Plant("understory", 0.0008, 3, 7, "#244a1a", ("bark", "#3a2e20")),
-                Plant("giantfern", 0.04, 1.2, 1.9, "#2e5620", ("patch", 0.5)),
-                Plant("bush", 0.02, 0.9, 1.4, "#24401a", ("patch", 0.5)),
+                Plant("giantfern", 0.015, 1.2, 1.9, "#2e5620", ("patch", 0.5)),
+                Plant("bush", 0.006, 0.9, 1.4, "#24401a", ("patch", 0.5)),
                 Plant("grass", 0.28, 0.6, 1.0, "#3a5420", ("patch", 0.4))),
             FieldBiome("tea garden", 3, "#3a5622", "#4e3a24",
-                Plant("teabush", 0.95, 0.95, 1.1, "#2e5a1e", ("rows", 3.0), ("rowSpacing", 3.0), ("jitter", 0.08)), // (clipped hedges along the rows)
+                Plant("teabush", 0.95, 0.95, 1.1, "#3e7426", ("rows", 3.0), ("rowSpacing", 3.0), ("jitter", 0.08)), // (clipped hedges along the rows)
                 Plant("acacia", 0.0007, 14, 20, "#2f561e", ("bark", "#715c44")), // (shade trees over the tea)
                 Plant("understory", 0.0004, 3, 6, "#244a1a", ("bark", "#3a2e20")),
                 Plant("grass", 0.3, 0.5, 0.9, "#3e5a22", ("patch", 0.4))),
             FieldBiome("maize field", 4, "#7a7c3a", "#6a4b2b",
                 Plant("maize", 0.9, 0.9, 1.1, "#7c8c34", ("bark", "#8a9a44"), ("rows", 3.0), ("rowSpacing", 3.0), ("jitter", 0.15)),
-                Plant("bush", 0.012, 0.9, 1.5, "#2e4a1c", ("patch", 0.5)),
+                Plant("bush", 0.003, 0.9, 1.5, "#2e4a1c", ("patch", 0.5)),
                 Plant("grass", 0.45, 0.6, 1.1, "#98943e", ("jitter", 0.2)),
                 Plant("flowers", 0.04, 0.6, 1.0, "#d89a30", ("patch", 0.7), ("patchScale", 25.0)),
                 Plant("acacia", 0.0003, 10, 18, "#2f561e", ("bark", "#715c44"))),
