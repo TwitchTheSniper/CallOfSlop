@@ -2051,8 +2051,8 @@
       },
       {
         "type": "outcrops",
-        "lat": 5,
-        "lon": 330,
+        "lat": 26,
+        "lon": 35,
         "radius": 4500,
         "spacing": 55,
         "width": 9,
