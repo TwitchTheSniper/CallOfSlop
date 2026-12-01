@@ -1003,6 +1003,36 @@ public static class ConstructCrafting
     /// station waited "queued at the Press" for boards no press would make again, with the decks and hulls queued behind it (2026-12-01).
     /// Allocates nothing.
     /// </summary>
+    /// <summary>
+    /// The press a build station's pressed part is asked of, or -1 (not a pressed part, or no press leads to the station): of the presses
+    /// that take the order and lead to its hold or pick pads, one holding the die first, then one with a way to its tray, then the one with the fewest parts left to press.
+    /// Without it the first in the net took every order: Works II's west kit station sent its Circuit Boards, Wiring Loom and Bearings to
+    /// the west Housing press, busy with the main station's housings, while the Board press beside it stood idle (Sean, 2026-12-01).
+    /// </summary>
+    private static int StationPress(ConstructWorld world, Construct c, CraftNet net, int t, in WorkOrder what)
+    {
+        if (Pressed.SpecOf(what) is not { } spec)
+            return -1;
+        var best = -1;
+        var bestScore = long.MaxValue;
+        for (var i = 0; i < net.MachineN; i++)
+        {
+            var m = net.Machines[i];
+            if (c.DefOf(m) is not { IsPress: true, IsLathe: false } || c.Parts[m].Broken)
+                continue;
+            if (WorkOrders.Refusal(world, c, m, what) != null || !ConstructLogisticsPlan.Leads(c, m, t))
+                continue;
+            var left = 0;
+            if (c.Parts[m].Orders is { } q)
+                for (var k = 0; k < q.Count; k++)
+                    left += q.Items[k].Left;
+            var score = (ReferenceEquals(ConstructPress.SizedDieOf(PressTable.Current, c, m), spec.Die) ? 0L : 1L << 34) + (net.MachineWay[i] ? 0L : 1L << 32) + left; // (then a way to the station's tray, as the ask's two passes rank them)
+            if (score < bestScore)
+                (best, bestScore) = (m, score);
+        }
+        return best;
+    }
+
     private static bool OthersNeed(Construct c, CraftNet net, int t, ushort id, in WorkOrder what, int lines)
     {
         var asked = 0;
@@ -1626,6 +1656,7 @@ public static class ConstructCrafting
                 // could never deliver while the Extruder with a way waited: the Factory Showcase, 2026-11-14. Chains rank the same way.)
                 var ovenPass = -1; // (the pass whose ovens were asked: each pass asks only its least queued oven, once)
                 var split = SplitOf(c, t);
+                var press = c.DefOf(t).IsBuildStation ? StationPress(world, c, net, t, o.What) : -1;
                 for (var i = 0; i < net.MachineN * 2 && ask > 0; i++)
                 {
                     var m = net.Machines[i % net.MachineN]; // (its way cached with the net: MachineWay)
@@ -1633,6 +1664,8 @@ public static class ConstructCrafting
                         continue;
                     if (i >= net.MachineN && c.DefOf(t).IsBuildStation && c.DefOf(m) is { IsPress: true, IsLathe: false } && !ConstructLogisticsPlan.Leads(c, m, t))
                         continue; // (a station's part from a machine nothing at all leads from to its hold or pick pads never comes: Works II's east kit station asked the east Housing press for its Bearings, whose out run goes to the main station, and waited for good while the west station's pad filled with spare ones, 2026-12-01)
+                    if (press >= 0 && m != press && c.DefOf(m) is { IsPress: true, IsLathe: false })
+                        continue; // (of the presses that lead to the station, the one StationPress chose: the west kit station's Circuit Boards went to the busy west Housing press, whose run also reaches it, while the Board press beside it stood idle, 2026-12-01)
                     if (c.DefOf(m).IsBakeOven)
                     {
                         var pass = i < net.MachineN ? 0 : 1;

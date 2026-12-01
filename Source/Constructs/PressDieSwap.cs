@@ -231,6 +231,8 @@ public static partial class ConstructPress
                     continue; // (no die for it in reach here)
                 if (k == 0 && (HeadAtDoor(c, m, key) || AnyBlankIn(c, m)))
                     continue; // (its own blank is there: it works it)
+                if (!SameStations(c, m, part))
+                    continue; // (what it presses here would never reach the station that asked: Works II's east Board press took the west kit station's Circuit Board from the west Housing press, and the Space Suit Locker kit waited for good, 2026-12-01)
                 var one = o with { Count = 1, Made = 0 };
                 if (o.Left <= 1)
                     mq.RemoveAt(k);
@@ -249,6 +251,15 @@ public static partial class ConstructPress
             }
         }
         return false;
+    }
+
+    /// <summary>Do presses <paramref name="a"/> and <paramref name="b"/> lead to the same build stations? (An order's line carries no owner: it may move only where its part still reaches whoever asked.)</summary>
+    private static bool SameStations(Construct c, int a, int b)
+    {
+        for (var s = 0; s < c.PartCount; s++)
+            if (c.DefOf(s).IsBuildStation && ConstructLogisticsPlan.Leads(c, a, s) && !ConstructLogisticsPlan.Leads(c, b, s))
+                return false;
+        return true;
     }
 
     /// <summary>
