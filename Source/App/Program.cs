@@ -138,6 +138,8 @@ public static unsafe partial class Program
             return Space.SpaceCli.Check(systemFile); // for system makers: does this star system file load?
         if (args.Any(a => a.Equals("--gen-planet", StringComparison.OrdinalIgnoreCase)))
             return PlanetGen.Cli(args); // the planet generator (Source/Planets/PlanetGen.cs, Worlds/): writes Maps/Planetoids/NAME.json; --check compares only
+        if (args.Any(a => a.Equals("--rig-check", StringComparison.OrdinalIgnoreCase)))
+            return RigCheck.Run(args); // headless: a drum's rope over a sheave to a grab, and walking shoes (Source/Constructs/RigCheck.cs)
         if (args.Any(a => a.Equals("--ore-check", StringComparison.OrdinalIgnoreCase)))
             return OreCheck.Run(args); // headless: a Sandbox world's ore bodies, a section through each kind's and a column dug through it (Source/Constructs/OreCheck.cs)
         if (args.Any(a => a.Equals("--check-planetoid", StringComparison.OrdinalIgnoreCase)))

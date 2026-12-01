@@ -2138,6 +2138,15 @@
     {"output": "Dipper", "materials": {"steel": 109, "rubber": 22}, "seconds": 18.3},
     {"output": "Clamshell Half", "materials": {"steel": 51, "rubber": 10}, "seconds": 9.7},
     {"output": "Wheel Bucket", "materials": {"steel": 20, "rubber": 4}, "seconds": 5.0},
-    {"output": "Ladder Bucket", "materials": {"steel": 19, "rubber": 4}, "seconds": 4.8}
+    {"output": "Ladder Bucket", "materials": {"steel": 19, "rubber": 4}, "seconds": 4.8},
+    {"output": "Lattice Boom", "materials": {"steel": 15, "concrete": 3}, "seconds": 4.3},
+    {"output": "Dipper Stick", "materials": {"steel": 20, "concrete": 4}, "seconds": 5.0},
+    {"output": "Hoist Drum", "materials": {"steel": 19, "rubber": 4}, "seconds": 4.8},
+    {"output": "Wire Rope", "materials": {"steel": 12, "rubber": 2}, "seconds": 3.8},
+    {"output": "Fairlead", "materials": {"steel": 2, "bronze": 1}, "seconds": 2.3, "techTier": 2},
+    {"output": "Sheave", "materials": {"steel": 7, "concrete": 1}, "seconds": 3.0},
+    {"output": "Grab Head", "materials": {"steel": 7, "rubber": 1}, "seconds": 3.1},
+    {"output": "Tub", "materials": {"steel": 18, "concrete": 4}, "seconds": 4.6},
+    {"output": "Walking Shoe", "materials": {"steel": 6, "concrete": 1}, "seconds": 2.8}
   ]
 }

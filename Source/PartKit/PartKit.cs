@@ -66,6 +66,7 @@ public static class PartKit
         new Generators.ShelfParts(),
         new Generators.LinearParts(),
         new Generators.ScoopParts(),
+        new Generators.RigParts(), // (the ore extraction kit's dragline, shovel and grab pieces: before the press, which presses them)
         new Generators.BigDriveParts(),
         new Generators.FluidTankParts(),
         new Generators.AirParts(),

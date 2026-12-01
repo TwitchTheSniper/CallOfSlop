@@ -29,7 +29,7 @@ public static class Pressed
     private static readonly string[] ClassWords = ["Small", "Medium", "Large", "Capital"];
     private static readonly byte[] DieSocketClass = [ConstructParts.Small, ConstructParts.Medium, ConstructParts.Large, ConstructParts.Capital]; // (a die's mount socket class, by press class)
     private static readonly float[] PressSpeed = [1, 2, 4, 8];
-    public static readonly string[] ScaledFields = ["maxTorque", "motorStrength", "motorSpeed", "sideLoad", "maxLoad", "fuelCapacity", "hoseLength", "thrustForce", "thrustBurn", "worksServes"];
+    public static readonly string[] ScaledFields = ["maxTorque", "motorStrength", "motorSpeed", "sideLoad", "maxLoad", "fuelCapacity", "hoseLength", "thrustForce", "thrustBurn", "worksServes", "winchRating", "hitchChain"];
 
     /// <summary>
     /// Does a ship works pattern scale what its piece does (an engine train's pieces, Sean 2026-11-24: any length and diameter, what it serves
@@ -429,6 +429,8 @@ public static class Pressed
         "thrustForce" => d.ThrustForce,
         "thrustBurn" => d.ThrustBurn,
         "worksServes" => d.WorksServes,
+        "winchRating" => d.WinchRating,
+        "hitchChain" => d.HitchChain,
         _ => 0,
     };
 
@@ -446,6 +448,8 @@ public static class Pressed
             case "thrustForce": d.ThrustForce = v; break;
             case "thrustBurn": d.ThrustBurn = v; break;
             case "worksServes": d.WorksServes = v; break;
+            case "winchRating": d.WinchRating = v; break; // (a Hoist Drum's pull: its across squared, ConstructRigs)
+            case "hitchChain": d.HitchChain = Math.Clamp(v, 0.3f, ConstructParts.MaxHitchReach); break; // (a Wire Rope's length, a Hoist Drum's rope)
         }
     }
 
@@ -962,6 +966,12 @@ public static class Pressed
             SetField(d, sc.Field, Scaled(sc, Field(like, sc.Field), p, k));
         if (like.Scoop != null)
             SizeScoop(d, like, s.X);
+        if (like.Role == PartRole.Hitch)
+            d.HitchAt = Map(like.HitchAt); // (a hitch's coupling point goes with its body: a Hoist Drum's, a Grab Head's eye)
+        if (like.Rig != null) // (a rig piece's points and rope radius go with its body: ConstructRigs.cs)
+            d.Rig = like.Rig.Sized(Map, MathF.Cbrt(MathF.Max(1e-6f, s.X * s.Y * s.Z)));
+        if (like.IsWinch && d.WinchMin > d.HitchChain)
+            d.WinchMin = MathF.Max(0.3f, d.HitchChain * 0.5f); // (its shortest within its rope)
         if (like.Role == PartRole.Joint && (d.MotorSpeed != like.MotorSpeed || d.MotorStrength != like.MotorStrength))
             ConstructConfig.Rescaled(like, d); // (its Speed and Torque settings' ranges and defaults go with its scaled speed and strength: the joint reads them)
         ConstructWorks.TrainBellNeeds(d); // (a big train-fed bell needs a pump in its train)
