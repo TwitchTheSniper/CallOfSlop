@@ -238,6 +238,7 @@ public sealed partial class ZeroDayWorks2
             }
             CompactCells();
             MissileWorksLinks(); // (the missile cell and the wide press cell: ZeroDayWorks2.MissileWorks.cs)
+            GunPressLinks(); // (the gun press cell: ZeroDayWorks2.GunPresses.cs)
             Orders();
             Note($"links: {_links} laid, {_linkMissed} not; Run-out Tables: {_tables}, {_tablesMet} meeting their run");
         }
@@ -345,12 +346,12 @@ public sealed partial class ZeroDayWorks2
             // (each its own bin, the nearest pairs first: a narrow line's two Extruders stand as far from each other's bin as from their own)
             var binOf = new Dictionary<VPart, VPart>();
             if (_items.TryGetValue("Materials Bin", out var bins))
-                foreach (var (ex, b, _) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At) && !IsMissileWorks(l.At))
+                foreach (var (ex, b, _) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At) && !IsMissileWorks(l.At) && !IsGunPress(l.At))
                              .SelectMany(l => bins.Where(b => Vector2.Distance(b.At, l.At) < 20).Select(b => (l.Core, b.P, D: Vector2.Distance(b.At, l.At) + 0.01f * MathF.Abs(b.At.X - l.At.X))))
                              .OrderBy(p => p.D).ToList())
                     if (!binOf.ContainsKey(ex) && !binOf.ContainsValue(b))
                         binOf[ex] = b;
-            foreach (var (id, at, core, flow) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At) && !IsMissileWorks(l.At)).OrderByDescending(l => l.At.Y))
+            foreach (var (id, at, core, flow) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At) && !IsMissileWorks(l.At) && !IsGunPress(l.At)).OrderByDescending(l => l.At.Y))
             {
                 var bin = binOf.GetValueOrDefault(core) ?? Nearest("Materials Bin", at, 20); // (16 m, and 20 since the bins stand BinBack behind the moved Extruder)
                 var console = ownConsole.GetValueOrDefault(core);
@@ -531,6 +532,7 @@ public sealed partial class ZeroDayWorks2
                     Cable(best.Console, m.Core, "Run", 9f);
                 PressLaneRuns(best.Console); // (the electronics Extruders, which feed the kit presses: ZeroDayWorks2.PressLanes.cs)
                 WideRuns(best.Console); // (the wide press cell's Extruder: ZeroDayWorks2.MissileWorks.cs)
+                GunRuns(best.Console); // (the gun press cell's Extruders: ZeroDayWorks2.GunPresses.cs)
                 foreach (var c in _consoles.Where(c => c.Console != best.Console && !used.Contains(c.Console) && _labs.Any(l => l.Id == "press" && Vector2.Distance(l.At, c.At) < 20)))
                     Cable(best.Console, NearestLab("extruder", c.At, 12), "Run", 8f);
             }

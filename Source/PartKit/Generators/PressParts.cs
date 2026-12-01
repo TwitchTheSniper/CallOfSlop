@@ -986,7 +986,7 @@ public sealed partial class PressParts : IPartGenerator
     {
         // (no Gear Set in bay 2 any more, Sean 2026-11-28: a gun's action comes from the die; Gear Sets stay in drivetrain parts)
         var die = SizedDie("Receiver", ["solid", "hollow"], ["steel"], [15, 120], [30, 600], [1, 1], 4, 0.02, Py.L(),
-            AllReceiverPatterns().Select(r => (object?)Pattern(r.Id, r.Like, r.Label, r.Blank, along: "z", auto: r.Auto)).ToList());
+            AllReceiverPatterns().Select(r => (object?)Pattern(r.Id, r.Like, r.Label, r.Blank, along: "z", auto: r.Auto)).Concat(GunKit()).ToList()); // (the designer's gun kit pieces last: PressParts.ToPress.cs)
         die["aspect"] = "preset";
         return die;
     }
@@ -1290,6 +1290,9 @@ public sealed partial class PressParts : IPartGenerator
         // Retiring the Assembler, phase 2 (PressParts.Phase2.cs): after those.
         foreach (var (part, die, pattern, blank) in Phase2Presets())
             Add(part, die, pattern, blank);
+        // The Weapon Designer's gun kit pieces on the Receiver die (PressParts.ToPress.cs GunKitPatterns): last.
+        foreach (var (id, like, _, blank) in GunKitPatterns)
+            Add(like, "receiver", id, blank);
         return r;
     }
 
