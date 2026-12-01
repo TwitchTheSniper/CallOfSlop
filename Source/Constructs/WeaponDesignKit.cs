@@ -19,7 +19,7 @@ public sealed class GunKit
 
     public string Pattern = "heavy";
     public int BoreCm; // the receiver's across (cm; 0: its pattern's own, the catalogue receiver)
-    public int Calibres = 9; // the barrel's length over its across
+    public int Calibres = 7; // the barrel's length over its across (7: what a turret S's room takes ahead of its own heavy receiver)
     public int Barrels = 1; // 1, or 2 on a Twin Splitter
     public string Action = ""; // the action bolted on the receiver's back (a construct part); "" its own stock action
     public string Feed = ""; // the feed on its side (a construct part); "" none: fed straight (the ring's feed, the plug's Ammo A)
@@ -51,7 +51,7 @@ public sealed class GunKit
     {
         Pattern = (string?)o["pattern"] ?? "heavy",
         BoreCm = (int?)o["bore"] ?? 0,
-        Calibres = (int?)o["calibres"] ?? 9,
+        Calibres = (int?)o["calibres"] ?? 7,
         Barrels = (int?)o["barrels"] ?? 1,
         Action = (string?)o["action"] ?? "",
         Feed = (string?)o["feed"] ?? "",
@@ -192,6 +192,28 @@ public sealed partial class WeaponDesign
         return (least, Math.Max(least, most));
     }
 
+    /// <summary>
+    /// The barrel lengths (calibres) this design takes: the die's (<see cref="KitCalibres"/>), and no longer than reaches the edge of the
+    /// socket's room ahead of the receiver (its front, a Twin Splitter, the muzzle device): a station refuses a piece past it
+    /// (ModuleSockets.PlaceRefusal). A turret's receiver sits over the plug's middle; a hardpoint's on its back cell.
+    /// </summary>
+    public (int Least, int Most) KitLengths()
+    {
+        var k = Kit!;
+        var (least, most) = KitCalibres(k.Pattern, KitBore);
+        var room = L * 0.5f + (Style == "Proud" ? ModuleSocketTable.Current.Side : ModuleCut.WellSide) - 0.002f;
+        var at = Mount == WeaponMount.Hardpoint ? L * 0.5f - 0.5f : 0; // (a hardpoint's guns on the back row's middle: HardpointText)
+        var free = room + at;
+        if (ConstructParts.Find(KitReceiver()) is { } rd)
+            free -= -rd.BoundsMin.Z; // (its front, ahead of its bottom socket's middle)
+        if (k.Barrels == 2 && ConstructParts.Find("Twin Splitter") is { } sp)
+            free -= sp.BoundsMax.Z - sp.BoundsMin.Z;
+        if (k.Muzzle.Length > 0 && ConstructParts.Find(k.Muzzle) is { } md)
+            free -= md.BoundsMax.Z - md.BoundsMin.Z;
+        var fits = (int)MathF.Floor(free * 100 / Math.Max(1, BarrelAcross(k.Pattern, KitBore)) + 1e-3f);
+        return (least, Math.Max(least - 1, Math.Min(most, fits)));
+    }
+
     /// <summary>A kit piece offered: its construct part, the builder part it is, and what it does in words.</summary>
     public sealed record KitPiece(string Part, string Builder, string About);
 
@@ -325,9 +347,11 @@ public sealed partial class WeaponDesign
         if (k.BoreCm != 0 && !bores.Contains(k.BoreCm) || bores.Count == 0 || !bores.Contains(KitBore))
             return bores.Count == 0 ? $"no {k.Pattern} receiver fits a {MountNames[(int)Mount]}"
                 : $"a {k.Pattern} receiver on a {MountNames[(int)Mount]} is {bores[0]} to {bores[^1]} cm across, in {Extrusion.StepCm} cm steps{(Mount == WeaponMount.Turret ? ": no wider than a gun's place on the trunnion" : "")}";
-        var (least, most) = KitCalibres(k.Pattern, KitBore);
+        var (least, most) = KitLengths();
+        if (most < least)
+            return $"no barrel fits ahead of this receiver inside the socket's room{(k.Muzzle.Length > 0 || k.Barrels == 2 ? " (without its muzzle device or splitter one might)" : "")}";
         if (k.Calibres < least || k.Calibres > most)
-            return $"its barrel is {least} to {most} calibres long";
+            return $"its barrel is {least} to {most} calibres long here: {(k.Calibres > most && most < KitCalibres(k.Pattern, KitBore).Most ? "a longer one reaches past the socket's room" : "what the Barrel die presses")}";
         if (k.Barrels is not (1 or 2))
             return "a gun has one barrel, or two on a Twin Splitter";
         if (k.Barrels == 2 && ConstructParts.Find("Twin Splitter") is { } split && ConstructParts.Find(KitBarrel()) is { } bd

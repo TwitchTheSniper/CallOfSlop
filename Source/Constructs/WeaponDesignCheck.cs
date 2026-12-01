@@ -88,6 +88,26 @@ public static class WeaponDesignCheck
         var pAt = c.Parts[plug].Pos; // (built at the origin unturned, the plug unturned at its root: the body's frame is the plug's, shifted)
         var side = MathF.Max(MathF.Max(pAt.X + plugDef.BoundsMin.X - m.Min.X, m.Max.X - pAt.X - plugDef.BoundsMax.X), MathF.Max(pAt.Z + plugDef.BoundsMin.Z - m.Min.Z, m.Max.Z - pAt.Z - plugDef.BoundsMax.Z));
         res.Checks.Add((side < 0.02f, side < 0.02f ? $"inside its plug's {(d.Round ? $"{d.D} m circle" : $"{d.W}x{d.L} m square")}" : $"it sticks out {side:0.00} m past the plug's side: a {d.SocketName} won't take it (a bigger mount will)"));
+        // A gun built from pieces: each piece a station puts on stays in the socket's room (the footprint, W x L metres round the plug's
+        // middle, and the room's side clearance: ModuleSockets.Room), or the station refuses it (ModuleSockets.PlaceRefusal: a muzzle
+        // device past a round plug's edge). Turned turrets keep inside, as the room is the footprint's square.
+        if (d.Kit != null)
+        {
+            var mid = pAt + (plugDef.BoundsMin + plugDef.BoundsMax) * 0.5f;
+            var room = new Vector3(d.W * 0.5f, 0, d.L * 0.5f) + new Vector3(d.Style == "Proud" ? table.Side : ModuleCut.WellSide);
+            var past = 0f;
+            var what = "";
+            for (var i = 0; i < c.PartCount; i++)
+            {
+                if (c.DefOf(i).Role is not (PartRole.GunPart or PartRole.Gun))
+                    continue;
+                c.PartBounds(i, out var lo, out var hi);
+                var o = MathF.Max(MathF.Max(mid.X - room.X - lo.X, hi.X - mid.X - room.X), MathF.Max(mid.Z - room.Z - lo.Z, hi.Z - mid.Z - room.Z));
+                if (o > past)
+                    (past, what) = (o, c.DefOf(i).Name);
+            }
+            res.Checks.Add((past < 0.006f, past < 0.006f ? "its gun's pieces are inside the socket's room" : $"the {WeaponDesign.PieceWords(what)} reaches {past:0.00} m past the socket's room: a shorter barrel, or no muzzle device"));
+        }
         // A gun along the socket's normal (a casemate's, a spinal mount's) has its muzzle out past the hull: past a casemate's lip, past a spinal mount's face.
         if (d.Mount is WeaponMount.Casemate or WeaponMount.Spinal)
         {

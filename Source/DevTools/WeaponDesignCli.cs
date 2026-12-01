@@ -124,10 +124,12 @@ public static class WeaponDesignCli
                 foreach (var size in new[] { 'S', 'M' })
                     foreach (var bore in bores.Distinct().Where((_, i) => i == 0 || i == bores.Count - 1 || i == bores.Count / 2).Distinct())
                     {
-                        var (lo, hi) = WeaponDesign.KitCalibres(pat, bore);
-                        foreach (var cal in new[] { lo, (lo + hi) / 2, hi })
-                            foreach (var barrels in new[] { 1, 2 })
+                        foreach (var barrels in new[] { 1, 2 })
+                        {
+                            var (lo, hi) = Kit("", mount, size, new GunKit { Pattern = pat, BoreCm = bore, Barrels = barrels }).KitLengths();
+                            foreach (var cal in new[] { lo, (lo + hi) / 2, hi }.Distinct().Where(c => c <= hi))
                                 kits.Add(Kit($"K{(mount == WeaponMount.Turret ? "T" : "H")}{size} {pat} {bore}cm {cal}cal x{barrels}", mount, size, new GunKit { Pattern = pat, BoreCm = bore, Calibres = cal, Barrels = barrels }));
+                        }
                     }
                 var pieces = new GunKit { Pattern = pat };
                 foreach (var a in WeaponDesign.KitPieces(pat, PartCategory.Action).Take(4))
@@ -167,7 +169,7 @@ public static class WeaponDesignCli
             WeaponDesignCheck.GunLine? Line(int bore, int cal) => WeaponDesignCheck.Run(Kit("law", WeaponMount.Hardpoint, 'S', new GunKit { Pattern = pat, BoreCm = bore, Calibres = cal })) is { Ok: true, Guns.Count: > 0 } r ? r.Guns[0] : null;
             var (small, big) = (Line(bores[0], 6), Line(bores[^1], 6));
             Say(small is { } a && big is { } b && b.Damage > a.Damage && b.Rpm < a.Rpm, $"kit {pat}: {bores[0]} cm {small?.Damage:0} dmg {small?.Rpm:0} rpm, {bores[^1]} cm {big?.Damage:0} dmg {big?.Rpm:0} rpm: a bigger bore hits harder and fires slower");
-            var (lo, hi) = WeaponDesign.KitCalibres(pat, bores[0]);
+            var (lo, hi) = Kit("", WeaponMount.Hardpoint, 'S', new GunKit { Pattern = pat, BoreCm = bores[0] }).KitLengths();
             var (shortB, longB) = (Line(bores[0], lo), Line(bores[0], Math.Min(hi, 12)));
             Say(shortB is { } s1 && longB is { } l1 && l1.Range > s1.Range, $"kit {pat}: {lo} calibres {shortB?.Range:0} m, {Math.Min(hi, 12)} calibres {longB?.Range:0} m: a longer barrel reaches further");
         }

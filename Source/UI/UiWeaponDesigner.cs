@@ -132,6 +132,7 @@ public sealed partial class Ui
         {
             _wdCheck = null;
             _wdSaid = "";
+            _wdKitSeen = null;
         }
 
         ImGui.Separator();
@@ -266,13 +267,13 @@ public sealed partial class Ui
     }
 
     // The action list's fire rates at the kit's bore (the builder's numbers and the pressed receiver's law: WeaponDesign.KitRpm), kept until a choice that moves them changes.
-    private string _wdRpmFor = "";
+    private (string, int, int, string, int) _wdRpmFor;
     private readonly Dictionary<string, int> _wdRpm = [];
 
     private int WdRpm(string action)
     {
         var k = _wd.Kit!;
-        var key = $"{k.Pattern}|{_wd.KitBore}|{k.Barrels}|{k.Feed}|{k.Charge}";
+        var key = (k.Pattern, _wd.KitBore, k.Barrels, k.Feed, k.Charge);
         if (key != _wdRpmFor)
         {
             _wdRpmFor = key;
@@ -283,10 +284,29 @@ public sealed partial class Ui
         return rpm;
     }
 
+    // What the kit's lines show, worked out again only after a choice changes (WdChoices clears _wdKitSeen) or another design is taken up, never each frame.
+    private List<int> _wdBores = [];
+    private (int Least, int Most) _wdLengths;
+    private string _wdActionNow = "", _wdBuiltOf = "", _wdBarrelM = "";
+    private GunKit? _wdKitSeen;
+
+    private void WdKitLines(GunKit k)
+    {
+        if (ReferenceEquals(_wdKitSeen, k))
+            return;
+        _wdKitSeen = k;
+        _wdBores = WeaponDesign.KitBores(_wd.Mount, k.Pattern);
+        _wdLengths = _wd.KitLengths();
+        _wdActionNow = $"{(k.Action.Length > 0 ? k.Action : "Stock action")}: {WdRpm(k.Action)} rpm";
+        _wdBarrelM = $"{_wd.KitBarrelM:0.00} m";
+        _wdBuiltOf = $"Built of{(_wd.GunCount > 1 ? $" (each of {_wd.GunCount} guns)" : "")}: {string.Join(", ", _wd.KitPartNames().Select(WeaponDesign.PieceWords))}.";
+    }
+
     /// <summary>The gun built from pieces: its receiver's pattern and bore, the barrel's length and count, the action (its fire rate), feed, muzzle device, charge and scope, and the parts it is built of.</summary>
     private bool WdKit(GunKit k)
     {
         var changed = false;
+        WdKitLines(k);
         ImGui.TextColored(ThDim, "Receiver"u8);
         for (var p = 0; p < GunKit.Patterns.Length; p++)
         {
@@ -315,7 +335,7 @@ public sealed partial class Ui
             ImGui.PopID();
         }
         // The bore: the receiver pressed wider or narrower (5 cm steps), within what its seat takes.
-        var bores = WeaponDesign.KitBores(_wd.Mount, k.Pattern);
+        var bores = _wdBores;
         if (bores.Count > 0)
         {
             var bore = Math.Clamp(_wd.KitBore, bores[0], bores[^1]);
@@ -327,26 +347,29 @@ public sealed partial class Ui
                 if (bore != _wd.KitBore)
                 {
                     k.BoreCm = bore == own ? 0 : bore;
-                    var (lo, hi) = WeaponDesign.KitCalibres(k.Pattern, _wd.KitBore);
-                    k.Calibres = Math.Clamp(k.Calibres, lo, hi);
                     changed = true;
                 }
             }
             if (ImGui.IsItemHovered())
                 ImGuiSafe.SetTooltip($"The receiver's width: {bores[0]} to {bores[^1]} cm here ({WeaponDesign.PresetBore(k.Pattern)} cm is the catalogue receiver; any other is pressed to order). Its scale s = bore / {WeaponDesign.PresetBore(k.Pattern)} cm: damage x s squared, fire rate / s, magazine x s squared. Now s = {_wd.KitScale:0.00}.");
         }
-        var (least, most) = WeaponDesign.KitCalibres(k.Pattern, _wd.KitBore);
-        var cal = Math.Clamp(k.Calibres, least, most);
-        ImGui.SetNextItemWidth(160 * _scale);
-        if (ImGui.SliderInt("Barrel##wdcal"u8, ref cal, least, most, "%d calibres"u8) && cal != k.Calibres)
+        var (least, most) = _wdLengths;
+        if (most >= least)
         {
-            k.Calibres = cal;
-            changed = true;
+            var cal = Math.Clamp(k.Calibres, least, most);
+            ImGui.SetNextItemWidth(160 * _scale);
+            if (ImGui.SliderInt("Barrel##wdcal"u8, ref cal, least, most, "%d calibres"u8) && cal != k.Calibres)
+            {
+                k.Calibres = cal;
+                changed = true;
+            }
+            if (ImGui.IsItemHovered())
+                ImGuiSafe.SetTooltip($"The barrel's length in calibres (its length over its bore): longer reaches further, spreads less and burns a big powder charge. Here {least} to {most}: the muzzle stays inside the socket's room.");
         }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("The barrel's length in calibres (its length over its bore): longer reaches further, spreads less and burns a big powder charge; it swings slower too."u8);
+        else
+            ImGui.TextColored(ThBad, "No barrel fits ahead of this receiver inside the socket's room."u8);
         ImGui.SameLine();
-        ImGuiSafe.TextColored(ThDim, $"{_wd.KitBarrelM:0.00} m");
+        ImGuiSafe.TextColored(ThDim, _wdBarrelM);
         ImGui.TextColored(ThDim, "Barrels"u8);
         ImGui.SameLine();
         if (ImGui.RadioButton("One##wdb1"u8, k.Barrels == 1) && k.Barrels != 1)
@@ -361,11 +384,11 @@ public sealed partial class Ui
             changed = true;
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("A Twin Splitter on the receiver's front with a barrel on each output: two rounds a shot. Its outputs are 14 cm apart, so it takes thin barrels only."u8);
+            ImGui.SetTooltip("A Twin Splitter on the receiver's front with a barrel on each output: one shot in, two half-shots out. Its outputs are 14 cm apart, so it takes thin barrels only."u8);
         // The action: what sets the fire rate. Each shows the rate it gives at this bore.
         var actions = WeaponDesign.KitPieces(k.Pattern, PartCategory.Action);
         ImGui.SetNextItemWidth(260 * _scale);
-        if (ImGui.BeginCombo("Action##wdaction"u8, $"{(k.Action.Length > 0 ? k.Action : "Stock action")}: {WdRpm(k.Action)} rpm"))
+        if (ImGui.BeginCombo("Action##wdaction"u8, _wdActionNow))
         {
             if (ImGui.Selectable($"Stock action: {WdRpm("")} rpm", k.Action.Length == 0) && k.Action.Length > 0)
             {
@@ -434,9 +457,10 @@ public sealed partial class Ui
         changed |= ImGui.Checkbox("Gun Scope##wdscope"u8, ref k.Scope);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("A scope on the receiver's top: its shots spread less."u8);
+        if (changed && _wd.KitLengths() is var (lo2, hi2) && hi2 >= lo2)
+            k.Calibres = Math.Clamp(k.Calibres, lo2, hi2); // (a wider bore, a splitter or a muzzle device may leave less room for the barrel)
         // What it is built of: the pieces a works (or a player at a Gun Bench) puts together.
-        var parts = _wd.KitPartNames();
-        ImGuiSafe.TextColoredWrapped(ThDim, $"Built of{(_wd.GunCount > 1 ? $" (each of {_wd.GunCount} guns)" : "")}: {string.Join(", ", parts.Select(WeaponDesign.PieceWords))}.");
+        ImGuiSafe.TextColoredWrapped(ThDim, _wdBuiltOf);
         return changed;
     }
 
