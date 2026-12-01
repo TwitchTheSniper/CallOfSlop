@@ -34,6 +34,12 @@ public struct CraftOrder
     public uint Stamp; // server: its age (ConstructWorld.OrderStamp when first stepped): roots compete by class, then age (not saved: stamped again in order)
     public ChainLine[]? Lines; // its chained inputs' lines (both peers: made on the server when they change, sent in CBodyKind.Craft)
     public byte LinesMore; // ...and how many more links than the lines show
+    public uint StallKey; // server: what the order and its chain had made and had coming at the last stall look (ConstructCraftingStall); not saved
+    public ushort StallSteps; // server: terminal steps since that changed while it waits queued at makers
+    public byte Reasks; // server: how many times a stall took its asks back and asked again (since a part last came: ReaskGot)
+    public ushort ReaskGot; // server: Got when its re-asks were last counted from
+    public ushort Avoid; // server: a maker (part + 1; 0 none) its last re-ask passes over, the one it stalled at
+    public bool GaveUp; // server: stalled after every re-ask: its station says it is stuck
 
     public readonly int Left => Math.Max(0, What.Count - Got);
     public readonly bool Done => Got >= What.Count;
@@ -1103,7 +1109,7 @@ public static class ConstructCrafting
         return false;
     }
 
-    private static bool OthersNeed(Construct c, CraftNet net, int t, ushort id, in WorkOrder what, int lines)
+    internal static bool OthersNeed(Construct c, CraftNet net, int t, ushort id, in WorkOrder what, int lines)
     {
         var asked = 0;
         for (var p = 0; p < c.PartCount; p++)
@@ -1734,11 +1740,15 @@ public static class ConstructCrafting
                 var ovenPass = -1; // (the pass whose ovens were asked: each pass asks only its least queued oven, once)
                 var split = SplitOf(c, t);
                 var press = c.DefOf(t).IsBuildStation ? StationPress(world, c, net, t, o.What) : -1;
+                if (press >= 0 && ConstructCraftingStall.Avoids(o, press))
+                    press = -1; // (a stall's re-ask: any other press that leads to the station takes it first)
                 for (var i = 0; i < net.MachineN * 2 && ask > 0; i++)
                 {
                     var m = net.Machines[i % net.MachineN]; // (its way cached with the net: MachineWay)
                     if ((i < net.MachineN) != net.MachineWay[i % net.MachineN])
                         continue;
+                    if (ConstructCraftingStall.Avoids(o, m))
+                        continue; // (a stall's re-ask passes over the maker it stalled at, once: ConstructCraftingStall)
                     if (i >= net.MachineN && c.DefOf(t).IsBuildStation && c.DefOf(m) is { IsPress: true, IsLathe: false } && !ConstructLogisticsPlan.Leads(c, m, t))
                         continue; // (a station's part from a machine nothing at all leads from to its hold or pick pads never comes: Works II's east kit station asked the east Housing press for its Bearings, whose out run goes to the main station, and waited for good while the west station's pad filled with spare ones, 2026-12-01)
                     if (c.DefOf(t).IsBuildStation && o.What.IsPiece && c.DefOf(m).IsExtruder && BedPadRefuses(c, m, o.What.Key))
@@ -1754,7 +1764,7 @@ public static class ConstructCrafting
                         if (LeastOven(world, c, t, net, pass == 0, o.What with { Count = (ushort)ask, Made = 0 }) is var lo and >= 0)
                             m = lo; // (of the ovens alike, the shortest queue: the yard's 31 frigate walls shared by lines A and B)
                     }
-                    else if (split != LineSplit.First && SplitClass(c.DefOf(m)) != 0 && (LooseRefusal(world, c, m) ?? WorkOrders.Refusal(world, c, m, o.What with { Count = (ushort)ask, Made = 0 }) ?? ConstructExtruder.NoFeed(world, c, m, o.What)) == null)
+                    else if (split != LineSplit.First && o.Avoid == 0 && SplitClass(c.DefOf(m)) != 0 && (LooseRefusal(world, c, m) ?? WorkOrders.Refusal(world, c, m, o.What with { Count = (ushort)ask, Made = 0 }) ?? ConstructExtruder.NoFeed(world, c, m, o.What)) == null)
                     {
                         // (a station with a line each side of its bay: the order is shared over the alike machines of this pass, Sean 2026-11-27)
                         var got = SplitAsk(world, c, net, t, ref o, i < net.MachineN, m, ask, split, out var maker);
@@ -1779,6 +1789,7 @@ public static class ConstructCrafting
                     else if (refusal == null || Kin(c.DefOf(m), o.What))
                         refusal = why;
                 }
+                o.Avoid = 0; // (once: when nothing else took it, the next step asks every maker again)
                 if (ask > 0 && c.DefOf(t).LinkKind != LinkKind.Dock && LinkPlan.AskRemote(world, c, owner, o.Id, false, def, ask) is var remote and > 0)
                 {
                     o.Asked += (ushort)remote; // (a linked network makes or holds it: it comes by ship, linked-logistics.md 4.2)
@@ -1840,6 +1851,7 @@ public static class ConstructCrafting
             o.State = state;
             o.Where = where;
             o.Note = note;
+            ConstructCraftingStall.Look(world, c, t, net, ref o, owner); // (queued for long with nothing coming: its asks taken back and asked again, Sean 2026-12-01)
             changed |= before != (o.State, o.Where, o.Got, o.Sent, o.Asked);
             if (world.ChainCount > 0 || o.Lines != null)
                 changed |= ChainLines(world, c, t, ref o);

@@ -46,7 +46,23 @@
       "sandBelow": -120,
       "sea": "#2d7a6e",
       "seaDeep": "#133d3a",
-      "seaShore": "#a89668"
+      "seaShore": "#a89668",
+      "strata": {
+        "shades": [
+          "#a49c84",
+          "#8a6a44",
+          "#6a6a60",
+          "#b4ab92",
+          "#76583a"
+        ],
+        "band": 8,
+        "tilt": 45,
+        "wobble": 2.5,
+        "mix": 0.75
+      },
+      "wetDark": 0.32,
+      "mud": "#3a2e1e",
+      "scree": "#7a7466"
     },
     "biomes": {
       "seed": 7,
@@ -1090,6 +1106,103 @@
         "rim": 40
       },
       {
+        "type": "escarpment",
+        "lat": 80,
+        "lon": 140,
+        "radius": 700,
+        "height": 220,
+        "seed": 51
+      },
+      {
+        "type": "escarpment",
+        "lat": -30,
+        "lon": 110,
+        "radius": 1100,
+        "height": 300,
+        "seed": 52,
+        "wander": 0.32
+      },
+      {
+        "type": "escarpment",
+        "lat": 30,
+        "lon": 330,
+        "radius": 520,
+        "height": 150,
+        "seed": 53,
+        "wander": 0.2
+      },
+      {
+        "type": "escarpment",
+        "lat": -35,
+        "lon": 230,
+        "open": true,
+        "bearing": 60,
+        "length": 7000,
+        "radius": 1400,
+        "height": 170,
+        "seed": 54
+      },
+      {
+        "type": "gullies",
+        "lat": 40,
+        "lon": 60,
+        "radius": 3400,
+        "inner": 700,
+        "depth": 18,
+        "spacing": 120,
+        "seed": 61
+      },
+      {
+        "type": "gullies",
+        "lat": -20,
+        "lon": 150,
+        "radius": 2900,
+        "inner": 600,
+        "depth": 15,
+        "spacing": 110,
+        "seed": 62
+      },
+      {
+        "type": "gullies",
+        "lat": 10,
+        "lon": 260,
+        "radius": 3000,
+        "inner": 650,
+        "depth": 15,
+        "spacing": 110,
+        "seed": 63
+      },
+      {
+        "type": "gullies",
+        "lat": -55,
+        "lon": 320,
+        "radius": 2500,
+        "inner": 500,
+        "depth": 13,
+        "spacing": 100,
+        "seed": 64
+      },
+      {
+        "type": "gullies",
+        "lat": 60,
+        "lon": 200,
+        "radius": 2300,
+        "inner": 480,
+        "depth": 13,
+        "spacing": 100,
+        "seed": 65
+      },
+      {
+        "type": "gullies",
+        "lat": 82,
+        "lon": 35,
+        "radius": 2100,
+        "inner": 420,
+        "depth": 12,
+        "spacing": 95,
+        "seed": 66
+      },
+      {
         "type": "terrace",
         "step": 44,
         "sharp": 0.7,
@@ -1108,7 +1221,10 @@
         "depth": 340,
         "floor": 0.2,
         "wander": 1800,
-        "seed": 31
+        "seed": 31,
+        "steps": 40,
+        "fall": 2,
+        "sides": 4
       },
       {
         "type": "rift",
@@ -1120,7 +1236,10 @@
         "depth": 280,
         "floor": 0.2,
         "wander": 1600,
-        "seed": 32
+        "seed": 32,
+        "steps": 35,
+        "fall": 1.5,
+        "sides": 3
       },
       {
         "type": "rift",
@@ -1132,7 +1251,9 @@
         "depth": 240,
         "floor": 0.25,
         "wander": 1700,
-        "seed": 33
+        "seed": 33,
+        "steps": 30,
+        "fall": 1.5
       },
       {
         "type": "rift",
@@ -1144,7 +1265,10 @@
         "depth": 220,
         "floor": 0.25,
         "wander": 1520,
-        "seed": 34
+        "seed": 34,
+        "steps": 30,
+        "fall": 1.5,
+        "sides": 2
       },
       {
         "type": "noise",
@@ -1168,7 +1292,10 @@
         "depth": 300,
         "floor": 0.15,
         "wander": 2080,
-        "seed": 35
+        "seed": 35,
+        "steps": 45,
+        "fall": 2,
+        "sides": 5
       },
       {
         "type": "rift",
@@ -1180,7 +1307,10 @@
         "depth": 180,
         "floor": 0.2,
         "wander": 900,
-        "seed": 37
+        "seed": 37,
+        "steps": 25,
+        "fall": 3,
+        "sides": 2
       },
       {
         "type": "karst",
@@ -1287,6 +1417,64 @@
         "seed": 48
       },
       {
+        "type": "hummocks",
+        "lat": 85,
+        "lon": 300,
+        "radius": 600,
+        "spacing": 140,
+        "width": 50,
+        "height": 14,
+        "share": 0.6,
+        "seed": 71,
+        "edge": 200
+      },
+      {
+        "type": "hummocks",
+        "lat": 75,
+        "lon": 280,
+        "radius": 1500,
+        "spacing": 150,
+        "width": 55,
+        "height": 18,
+        "share": 0.6,
+        "seed": 72
+      },
+      {
+        "type": "hummocks",
+        "lat": 20,
+        "lon": 200,
+        "radius": 1800,
+        "spacing": 160,
+        "width": 60,
+        "height": 20,
+        "share": 0.55,
+        "seed": 73
+      },
+      {
+        "type": "hummocks",
+        "lat": -60,
+        "lon": 180,
+        "radius": 2000,
+        "spacing": 120,
+        "width": 40,
+        "height": 16,
+        "share": 0.65,
+        "seed": 74,
+        "stretch": 3,
+        "bearing": 30
+      },
+      {
+        "type": "hummocks",
+        "lat": -5,
+        "lon": 20,
+        "radius": 1600,
+        "spacing": 150,
+        "width": 55,
+        "height": 22,
+        "share": 0.5,
+        "seed": 75
+      },
+      {
         "type": "noise",
         "amplitude": 4,
         "scale": 30,
@@ -1338,7 +1526,7 @@
         "lat": 25,
         "lon": 100,
         "radius": 80,
-        "height": -240,
+        "height": -335,
         "edge": 140
       },
       {
