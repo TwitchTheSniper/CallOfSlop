@@ -350,8 +350,8 @@ public sealed partial class ZeroDayWorks2
                              .OrderBy(p => p.D).ToList())
                     if (!binOf.ContainsKey(ex) && !binOf.ContainsValue(b))
                         binOf[ex] = b;
-            foreach (var (id, at, core, flow) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At) && !IsMissileWorks(l.At)).OrderByDescending(l => l.At.Y).ThenBy(l => MathF.Abs(l.At.X)))
-            { // (of a narrow line's two, the inboard one first: its spot is the line's, which Orders pairs with the line's cutter)
+            foreach (var (id, at, core, flow) in _labs.Where(l => l.Id == "extruder" && MathF.Sign(l.At.X) == s && !IsElectronics(l.At) && !IsCompactCell(l.At) && !IsMissileWorks(l.At)).OrderByDescending(l => l.At.Y))
+            {
                 var bin = binOf.GetValueOrDefault(core) ?? Nearest("Materials Bin", at, 20); // (16 m, and 20 since the bins stand BinBack behind the moved Extruder)
                 var console = ownConsole.GetValueOrDefault(core);
                 Fill(bin, "steel");
@@ -365,9 +365,13 @@ public sealed partial class ZeroDayWorks2
                     Note($"links: no Line Console within 20 m of the Extruder at ({at.X:0}, {at.Y:0})");
                     continue;
                 }
-                if (_consoles.Any(e => e.Console == console))
+                if (_consoles.FindIndex(e => e.Console == console) is var had and >= 0)
                 {
-                    Cable(console, core, "Run", 6.5f); // (a second Extruder on a line its console runs already, beside the first: one line)
+                    // (a second Extruder on a line its console runs already, beside the first: one line, whose spot is its inboard
+                    // Extruder's, the one nearest the line's cutter, which Orders pairs it with)
+                    Cable(console, core, "Run", 6.5f);
+                    if (MathF.Abs(at.X) < MathF.Abs(_consoles[had].At.X))
+                        _consoles[had] = (at, console);
                     continue;
                 }
                 Cable(console, core, "Run", 6f); // (its Panel Former's and presses' Runs come from a station's console: Orders)

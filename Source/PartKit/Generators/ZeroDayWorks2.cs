@@ -80,7 +80,7 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
                 Group = "Factories",
             };
             using var doc = JsonDocument.Parse(layoutText);
-            var items = doc.RootElement.GetProperty("blankFactory").GetProperty("items").EnumerateArray().Select(Revised).Select(Restocked).Select(MovedOut).Select(NarrowOut).Select(PadGrown).Select(LaneMoved).Where(e => !Retired(e) && !LaneRetired(e) && !IsKitGenset(e)).Concat(Additions.Concat(ElectronicsAdditions()).Concat(PressLaneAdditions()).Select(a => JsonDocument.Parse(a).RootElement.Clone())).ToList(); // (the press lanes: ZeroDayWorks2.PressLanes.cs)
+            var items = doc.RootElement.GetProperty("blankFactory").GetProperty("items").EnumerateArray().Select(Revised).Select(SecondRunTurns).Select(Restocked).Select(MovedOut).Select(NarrowOut).Select(PadGrown).Select(LaneMoved).Where(e => !Retired(e) && !LaneRetired(e) && !IsKitGenset(e)).Concat(Additions.Concat(ElectronicsAdditions()).Concat(PressLaneAdditions()).Select(a => JsonDocument.Parse(a).RootElement.Clone())).ToList(); // (the press lanes: ZeroDayWorks2.PressLanes.cs)
             items.AddRange(DeepPads(items));
             items.AddRange(NarrowStrip(items));
             items.AddRange(CompactCellAdditions().Select(a => JsonDocument.Parse(a).RootElement.Clone())); // (the compact extruder cells: ZeroDayWorks2.CompactCells.cs)
@@ -102,8 +102,22 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
         /// </summary>
         private static readonly (string Kind, float X, float Z, (string Key, float Value)[] Set)[] Revisions =
         [
-            ("extruder", 63, -46, [("x", 65)]), // (the east narrow line's Extruder, 2 m out onto the field's new column: its second stands inboard of it, Additions, 2026-12-01)
+            ("extruder", 63, -46, [("x", 65)]), // (the east narrow line's Extruder, 2 m out: its second Extruder stands inboard of it, Additions, 2026-12-01)
         ];
+
+        /// <summary>
+        /// The east narrow line's run tiles in front of its second Extruder's die (layout 61, -43 and -41), laid as turntables of the field: the
+        /// tile before them is that Extruder's own run, apart from the first's (a run starts at one machine, and tiles welded side by side
+        /// are one run), 2026-12-01 (Additions).
+        /// </summary>
+        private static JsonElement SecondRunTurns(JsonElement e)
+        {
+            if (Str(e, "name") != "Roller Tile" || MathF.Abs(Num(e, "x") - 61) > 0.01f || Num(e, "z") is not (-43 or -41))
+                return e;
+            var node = System.Text.Json.Nodes.JsonNode.Parse(e.GetRawText())!.AsObject();
+            node["swivel"] = true;
+            return JsonDocument.Parse(node.ToJsonString()).RootElement.Clone();
+        }
 
         /// <summary>
         /// Big square stations whose two lines (cutter, former, Extruder and what stands behind them) move out from the bay, in the
@@ -196,16 +210,20 @@ public sealed partial class ZeroDayWorks2 : IPartGenerator
             }),
             .. new[] { 1, -1 }.SelectMany(s => new[] { 21, 23 }.SelectMany(x => new[] { 25, 27, 33, 35 }.Select(z => $$"""{"t": "part", "name": "Pad Tile", "x": {{s * x}}, "z": {{z}}, "rot": 0}"""))),
             // A second Extruder on each narrow (wall) line, 2026-12-01: each wall station waited on its one Extruder 1,300-2,200 s of a
-            // 2,400 s frigate run while its oven stood idle. One die wide, beside the first (as moved, NarrowShift): the transfer field
-            // grows a column outboard, which the west's second and the east's first (moved 2 m out, Revisions: its Core stands outboard of
-            // its dies, so the second can only stand inboard of it) put their pieces on; the field takes them across to the Panel Former
-            // with the rest. Its own Materials Bin behind it, and the first's Line Console runs it too (Lines). The station's split shares
-            // its pieces over both (ConstructCrafting.SplitAsk: every machine whose pieces end on its own pick pads).
-            .. new[] { 1, -1 }.SelectMany(s => new[] { 69 }.SelectMany(x => Enumerable.Range(0, 12).Select(k =>
-                $$"""{"t": "part", "name": "Roller Tile", "x": {{s * x}}, "z": {{-43 + 2 * k}}, "rot": 0{{(k >= 2 ? ", \"swivel\": true" : "")}}}""")).Concat(new[]
+            // 2,400 s frigate run while its oven stood idle. One die wide, it stands beside the first (as moved, NarrowShift) and 2 m
+            // further back: on the west outboard of it, on the east inboard, the first moved 2 m out (Revisions; its Core stands outboard
+            // of its dies, and past it lies the big station's pick pad). Its die meets a one-tile run of its own a row behind the first's
+            // (a run starts at one machine, and tiles welded side by side are one run: beside the first's its pieces had no way out),
+            // which ends in the line's turntable field, grown a column out (on the east under the first's moved die, with its run
+            // tiles); the field takes every piece across to the Panel Former. Its own Materials Bin behind it, and the first's Line
+            // Console runs it too (Lines). The station's split shares its pieces over both (ConstructCrafting.SplitAsk: every machine
+            // whose pieces end on its own pick pads).
+            .. new[] { 1, -1 }.SelectMany(s => Enumerable.Range(0, 12).Select(k =>
+                $$"""{"t": "part", "name": "Roller Tile", "x": {{s * 69}}, "z": {{-43 + 2 * k}}, "rot": 0{{(k >= (s > 0 ? 2 : 0) ? ", \"swivel\": true" : "")}}}""").Concat(new[]
             {
-                $$"""{"t": "lab", "id": "extruder", "w": 1, "l": 2, "x": {{s * (s > 0 ? 63 : 69)}}, "z": -46, "rot": 0, "mirror": false}""",
-                $$"""{"t": "part", "name": "Materials Bin", "x": {{s * (s > 0 ? 61 : 71)}}, "z": -51, "rot": 0}""",
+                $$"""{"t": "part", "name": "Roller Tile", "x": {{s * (s > 0 ? 63 : 69)}}, "z": -45, "rot": 0}""",
+                $$"""{"t": "lab", "id": "extruder", "w": 1, "l": 2, "x": {{s * (s > 0 ? 63 : 69)}}, "z": -48, "rot": 0, "mirror": false}""",
+                $$"""{"t": "part", "name": "Materials Bin", "x": {{s * (s > 0 ? 61 : 71)}}, "z": -53, "rot": 0}""",
             })),
         ];
 
