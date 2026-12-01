@@ -1,0 +1,494 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Spoil Auger",
+  "description": "A trencher's spoil auger: the chain hands it what it cuts and it throws it off its spout (-x end): onto the ground beside the trench, into a truck or bin under the spout, or onto a bulk belt or chute linked from its Spoil out. Pressed at any size on the Shaft die.",
+  "group": "Gathering",
+  "section": "Trenchers",
+  "role": "storage",
+  "tool": "welder",
+  "mass": 120.0,
+  "health": 700,
+  "armour": 8,
+  "material": "steel",
+  "color": "#7a6236",
+  "attachSeconds": 3.0,
+  "ports": [
+    {
+      "name": "Spoil out",
+      "type": "chute",
+      "dir": "out",
+      "at": [
+        -0.75,
+        -0.1,
+        0.0
+      ],
+      "face": "-x"
+    }
+  ],
+  "storage": {
+    "bulk": {
+      "material": "any",
+      "capacity": 120,
+      "chuteLoad": 60,
+      "min": [
+        -0.67,
+        -0.19,
+        -0.2
+      ],
+      "max": [
+        0.53,
+        0.02,
+        0.2
+      ]
+    }
+  },
+  "trencher": {
+    "kind": "auger",
+    "throw": [
+      -0.85,
+      -0.3,
+      0.0
+    ]
+  },
+  "collider": "boxes",
+  "boxes": [
+    {
+      "min": [
+        -0.7,
+        -0.25,
+        -0.25
+      ],
+      "max": [
+        0.55,
+        -0.2,
+        0.25
+      ]
+    },
+    {
+      "min": [
+        -0.7,
+        -0.2,
+        -0.25
+      ],
+      "max": [
+        0.55,
+        0.05,
+        -0.21
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        -0.7,
+        -0.2,
+        0.21
+      ],
+      "max": [
+        0.55,
+        0.05,
+        0.25
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        0.55,
+        -0.25,
+        -0.25
+      ],
+      "max": [
+        0.58,
+        0.2,
+        0.25
+      ],
+      "color": "#22262b"
+    },
+    {
+      "min": [
+        -0.73,
+        -0.04,
+        -0.04
+      ],
+      "max": [
+        0.55,
+        0.04,
+        0.04
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.65,
+        -0.19,
+        -0.19
+      ],
+      "max": [
+        -0.62,
+        0.19,
+        0.19
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.52,
+        -0.19,
+        -0.19
+      ],
+      "max": [
+        -0.49,
+        0.19,
+        0.19
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.39,
+        -0.19,
+        -0.19
+      ],
+      "max": [
+        -0.36,
+        0.19,
+        0.19
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.26,
+        -0.19,
+        -0.19
+      ],
+      "max": [
+        -0.23,
+        0.19,
+        0.19
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.13,
+        -0.19,
+        -0.19
+      ],
+      "max": [
+        -0.1,
+        0.19,
+        0.19
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        0.0,
+        -0.19,
+        -0.19
+      ],
+      "max": [
+        0.03,
+        0.19,
+        0.19
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        0.13,
+        -0.19,
+        -0.19
+      ],
+      "max": [
+        0.16,
+        0.19,
+        0.19
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        0.26,
+        -0.19,
+        -0.19
+      ],
+      "max": [
+        0.29,
+        0.19,
+        0.19
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        0.39,
+        -0.19,
+        -0.19
+      ],
+      "max": [
+        0.42,
+        0.19,
+        0.19
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "+x",
+      "paintable": false,
+      "finish": "steel",
+      "work": "spin",
+      "axis": "+x"
+    },
+    {
+      "min": [
+        -0.73,
+        -0.07,
+        -0.07
+      ],
+      "max": [
+        -0.69,
+        0.07,
+        0.07
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+x",
+      "paintable": false
+    },
+    {
+      "min": [
+        0.58,
+        -0.18,
+        -0.16
+      ],
+      "max": [
+        0.75,
+        0.14,
+        0.16
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        0.61,
+        0.14,
+        -0.15
+      ],
+      "max": [
+        0.63,
+        0.16,
+        0.15
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.66,
+        0.14,
+        -0.15
+      ],
+      "max": [
+        0.68,
+        0.16,
+        0.15
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.71,
+        0.14,
+        -0.15
+      ],
+      "max": [
+        0.73,
+        0.16,
+        0.15
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.69,
+        0.14,
+        0.1
+      ],
+      "max": [
+        0.728,
+        0.17,
+        0.14
+      ],
+      "color": "#3a3328",
+      "detail": true,
+      "paintable": false,
+      "work": "glow"
+    },
+    {
+      "min": [
+        -0.75,
+        -0.35,
+        -0.16
+      ],
+      "max": [
+        -0.712,
+        -0.2,
+        0.16
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.69,
+        -0.262,
+        -0.254
+      ],
+      "max": [
+        -0.49,
+        -0.25,
+        0.254
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.87,
+        -0.5,
+        -0.12
+      ],
+      "max": [
+        -0.71,
+        -0.3,
+        0.12
+      ],
+      "color": "#8c7a5c",
+      "detail": true,
+      "paintable": false,
+      "work": "smoke"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "-y",
+      "at": [
+        0.0,
+        -0.25,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "+x",
+      "at": [
+        0.75,
+        0.0,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-z",
+      "at": [
+        0.0,
+        -0.1,
+        -0.25
+      ],
+      "dir": "-z"
+    },
+    {
+      "name": "+z",
+      "at": [
+        0.0,
+        -0.1,
+        0.25
+      ],
+      "dir": "+z"
+    }
+  ]
+}

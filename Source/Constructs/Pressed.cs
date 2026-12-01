@@ -962,6 +962,8 @@ public static class Pressed
             SetField(d, sc.Field, Scaled(sc, Field(like, sc.Field), p, k));
         if (like.Scoop != null)
             SizeScoop(d, like, s.X);
+        if (like.Trench != TrenchPiece.None)
+            ConstructCutters.Size(d, like, s); // (a cutter chain's loop, width and power, a spout: ConstructCutters.cs)
         if (like.Role == PartRole.Joint && (d.MotorSpeed != like.MotorSpeed || d.MotorStrength != like.MotorStrength))
             ConstructConfig.Rescaled(like, d); // (its Speed and Torque settings' ranges and defaults go with its scaled speed and strength: the joint reads them)
         ConstructWorks.TrainBellNeeds(d); // (a big train-fed bell needs a pump in its train)
@@ -1337,6 +1339,8 @@ public static class Pressed
         static float Vol(Vector3 v) => v.X * v.Y * v.Z;
         if (made.Scoop is { } sc) // (a bucket: its numbers grown with it, Pressed.SizeScoop)
             Console.WriteLine($"[press] bucket {sc.Width:0.##} m wide: holds {made.BulkCapacity} units ({Vol(made.FillMax - made.FillMin):0.##} m3), cut force {sc.CutForce:0} N, bite {sc.BiteRadius:0.##} m x {sc.Bites}, reach {sc.Reach:0.##} m, pours {sc.PourRate:0.#} units/s{(sc.Door ? ", a door on its Trip wire" : "")}{(sc.Pair ? ", one of a pair" : "")}");
+        if (made.Cutter is { } cut)
+            Console.WriteLine($"[press] cutter chain {cut.Width:0.##} m wide, loop {Vector3.Distance(cut.Root, cut.Nose):0.##} m (digs {Vector3.Distance(cut.Root, cut.Nose) * 0.87f:0.#} m deep at 60 deg), {made.PowerDraw / 1000f:0.#} kW, holds {made.BulkCapacity} units");
         if (made.GunSized is { } gun)
             foreach (var line in SizedGunParts.Lines(gun, Parts.Find(p.Like.GunPartName)!, p, k))
                 Console.WriteLine($"[press] {line}");

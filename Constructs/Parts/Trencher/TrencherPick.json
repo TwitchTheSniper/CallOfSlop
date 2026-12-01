@@ -1,0 +1,109 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Trencher Pick",
+  "description": "One pick in its holder, as a cutter chain carries them: the small-parts cell presses them by the hundred. Weld one on to build a toothed edge. Pressed at any size on the Bracket die.",
+  "group": "Gathering",
+  "section": "Trenchers",
+  "role": "frame",
+  "tool": "welder",
+  "mass": 4.0,
+  "health": 60,
+  "armour": 6,
+  "material": "steel",
+  "color": "#f2b01e",
+  "attachSeconds": 1.0,
+  "trencher": {
+    "kind": "pick"
+  },
+  "boxes": [
+    {
+      "min": [
+        -0.05,
+        0.0,
+        0.0
+      ],
+      "max": [
+        0.05,
+        0.05,
+        0.12
+      ],
+      "color": "#f2b01e"
+    },
+    {
+      "min": [
+        -0.035,
+        0.05,
+        0.01
+      ],
+      "max": [
+        0.035,
+        0.09,
+        0.11
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.03,
+        0.025,
+        0.12
+      ],
+      "max": [
+        0.03,
+        0.085,
+        0.17
+      ],
+      "color": "#98a1a9",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+z",
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.018,
+        0.037,
+        0.17
+      ],
+      "max": [
+        0.018,
+        0.073,
+        0.25
+      ],
+      "color": "#1c1d20",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 12,
+      "front": "+z",
+      "taper": [
+        0.2,
+        0.2
+      ],
+      "paintable": false
+    }
+  ],
+  "sockets": [
+    {
+      "name": "-y",
+      "at": [
+        0.0,
+        0.0,
+        0.06
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "-z",
+      "at": [
+        0.0,
+        0.025,
+        0.0
+      ],
+      "dir": "-z"
+    }
+  ]
+}

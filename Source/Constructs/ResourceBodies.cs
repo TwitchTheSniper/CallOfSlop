@@ -422,6 +422,78 @@ public sealed partial class ResourceField : IOreShade
         return take.Material != 0;
     }
 
+    /// <summary>
+    /// What a box of ground (a trencher's bench cut, ConstructCutters.cs) cuts out of an ore body, as <see cref="OreCut"/> does for a
+    /// ball: <paramref name="a"/> and <paramref name="b"/> are the ends of its floor's middle line, <paramref name="half"/> its half
+    /// width and <paramref name="height"/> how far it reaches up from its floor. Sampled 6 along by 3 across by 4 up, under the ground
+    /// as built. False: no ore.
+    /// </summary>
+    public bool OreCutBox(Vector3 a, Vector3 b, float half, float height, out OreTake take)
+    {
+        take = new OreTake { Deposit = -1 };
+        var mid = (a + b) * 0.5f;
+        Locate(mid, out var f, out var x, out var z);
+        Span<int> near = stackalloc int[MaxNear];
+        var n = Near(f, x, z, near);
+        if (n == 0)
+            return false;
+        near = near[..n];
+        var up = _planet is { } pl ? Vector3.Normalize(mid - pl.Center) : Vector3.UnitY;
+        var line = b - a;
+        line -= up * Vector3.Dot(line, up);
+        var across = line.LengthSquared() > 1e-4f ? Vector3.Normalize(Vector3.Cross(up, line)) : Vector3.Normalize(Vector3.Cross(up, MathF.Abs(up.X) < 0.9f ? Vector3.UnitX : Vector3.UnitZ));
+        Span<int> hits = stackalloc int[MaxNear];
+        Span<float> grades = stackalloc float[MaxNear];
+        var kept = 0;
+        const int na = 6, nc = 3, nu = 4;
+        for (var k = 0; k < na * nc * nu; k++)
+        {
+            var fa = (k % na + 0.5f) / na;
+            var fc = ((k / na) % nc + 0.5f) / nc * 2 - 1;
+            var fu = (k / (na * nc) + 0.5f) / nu;
+            var p = Vector3.Lerp(a, b, fa) + across * (fc * half) + up * (fu * height);
+            var depth = DepthOf(p);
+            if (depth <= 0)
+                continue;
+            kept++;
+            float px = x, pz = z;
+            if (_planet != null)
+            {
+                Locate(p, out var pf, out px, out pz);
+                if (pf != f)
+                {
+                    kept--;
+                    continue; // (over a cube face's seam: the candidates are this face's deposits)
+                }
+            }
+            else
+                (px, pz) = (p.X, p.Z);
+            var grade = BestIn(near, px, pz, depth, false, out var di);
+            if (di < 0)
+                continue;
+            var slot = near.IndexOf(di);
+            hits[slot]++;
+            grades[slot] += grade;
+        }
+        var bi = -1;
+        for (var i = 0; i < n; i++)
+            if (hits[i] > 0 && (bi < 0 || hits[i] > hits[bi]))
+                bi = i;
+        if (bi < 0 || kept == 0)
+            return false;
+        var dep = _deposits[near[bi]];
+        if (dep.Left <= 0)
+            return false;
+        take = new OreTake
+        {
+            Deposit = near[bi],
+            Material = RecyclingTable.Current.IdOf(_table.Kinds[dep.Kind].Material),
+            Share = (float)hits[bi] / kept,
+            Grade = grades[bi] / hits[bi],
+        };
+        return take.Material != 0;
+    }
+
     /// <summary>Server: ore cut out of a deposit's body comes off what it holds.</summary>
     public void TakeOre(int deposit, int units)
     {

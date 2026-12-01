@@ -178,7 +178,7 @@ internal sealed partial class ConstructCollider
                 c.PartBounds(i, out var mn, out var mx);
                 Add((mn + mx) * 0.5f, (mx - mn) * 0.5f, rq, rt, turned, i, seg, wheel, -1);
             }
-            if (p.D.IsScoop)
+            if (p.D.IsScoop || p.D.Trench is not (TrenchPiece.None or TrenchPiece.Auger or TrenchPiece.Pick))
                 for (var l = first; l < LeafCount; l++)
                     Leaves[l].Scoop = true;
             if (p.D.MassOnly)

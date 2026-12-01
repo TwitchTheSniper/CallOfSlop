@@ -1,0 +1,194 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Crumber Shoe",
+  "description": "The curved shoe that trails a trencher's chain along the trench floor and scrapes it clean: weld it under the boom near its root. Pressed at any width on the Plate die.",
+  "group": "Gathering",
+  "section": "Trenchers",
+  "role": "frame",
+  "tool": "welder",
+  "mass": 185.0,
+  "health": 600,
+  "armour": 8,
+  "material": "steel",
+  "color": "#7a6236",
+  "attachSeconds": 2.5,
+  "trencher": {
+    "kind": "crumber"
+  },
+  "collider": "boxes",
+  "boxes": [
+    {
+      "min": [
+        -0.198,
+        0.002,
+        0.0667
+      ],
+      "max": [
+        0.198,
+        0.06,
+        0.1267
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        -0.2,
+        0.0765,
+        0.1144
+      ],
+      "max": [
+        0.2,
+        0.1365,
+        0.1744
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        -0.2,
+        0.1414,
+        0.1858
+      ],
+      "max": [
+        0.2,
+        0.2014,
+        0.2458
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        -0.2,
+        0.1848,
+        0.27
+      ],
+      "max": [
+        0.2,
+        0.2448,
+        0.33
+      ],
+      "color": "#7a6236"
+    },
+    {
+      "min": [
+        -0.2,
+        0.0,
+        0.05
+      ],
+      "max": [
+        0.2,
+        0.03,
+        0.6
+      ]
+    },
+    {
+      "min": [
+        -0.204,
+        -0.002,
+        0.5
+      ],
+      "max": [
+        0.204,
+        0.042,
+        0.598
+      ],
+      "color": "#5d5f62",
+      "detail": true,
+      "paintable": false,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.212,
+        0.01,
+        0.1
+      ],
+      "max": [
+        -0.2,
+        0.2,
+        0.45
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        0.2,
+        0.01,
+        0.1
+      ],
+      "max": [
+        0.212,
+        0.2,
+        0.45
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.05,
+        0.2,
+        0.0
+      ],
+      "max": [
+        0.05,
+        0.3,
+        0.12
+      ],
+      "color": "#22262b"
+    },
+    {
+      "min": [
+        -0.03,
+        0.12,
+        0.12
+      ],
+      "max": [
+        0.03,
+        0.27,
+        0.3
+      ],
+      "color": "#22262b",
+      "detail": true,
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.048,
+        0.27,
+        0.03
+      ],
+      "max": [
+        0.048,
+        0.302,
+        0.09
+      ],
+      "color": "#f2b01e",
+      "detail": true,
+      "paintable": false
+    }
+  ],
+  "sockets": [
+    {
+      "name": "+y",
+      "at": [
+        0.0,
+        0.3,
+        0.06
+      ],
+      "dir": "+y"
+    },
+    {
+      "name": "-y",
+      "at": [
+        0.0,
+        0.0,
+        0.3
+      ],
+      "dir": "-y"
+    }
+  ]
+}

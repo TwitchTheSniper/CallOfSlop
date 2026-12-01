@@ -91,8 +91,15 @@ public sealed partial class Construct
     {
         ScoopCount = 0;
         AugerCount = 0;
+        CutterCount = 0;
+        CutterInGround = false;
         foreach (var i in Specials) // (scoops are special parts)
-            if (ScoopCount < MaxScoops && Parts[i].D.IsScoop)
+            if (CutterCount < MaxScoops && Parts[i].D.IsCutter)
+            {
+                Cutters ??= new CCutter[MaxScoops];
+                Cutters[CutterCount++] = new CCutter { Part = (ushort)i };
+            }
+            else if (ScoopCount < MaxScoops && Parts[i].D.IsScoop)
             {
                 Scoops ??= new CScoop[MaxScoops];
                 Scoops[ScoopCount++] = new CScoop { Part = (ushort)i };
@@ -107,6 +114,8 @@ public sealed partial class Construct
     /// <summary>Is this part a scoop with its edge in the ground (the ground's contacts leave it alone)?</summary>
     internal bool ScoopEngaged(int part)
     {
+        if (CutterInGround && ConstructCutters.InCut(this, part))
+            return true; // (a trencher's pieces leave the ground to its chain's row while it cuts)
         for (var k = 0; k < ScoopCount; k++)
             if (Scoops![k].Part == part)
                 return Scoops[k].Engaged;
@@ -271,12 +280,14 @@ public static class ConstructScoops
         for (var i = 0; i < bodies.Count; i++)
         {
             var c = bodies[i];
-            if (c.ScoopCount == 0 && c.AugerCount == 0 && !c.Dirty)
+            if (c.ScoopCount == 0 && c.AugerCount == 0 && c.CutterCount == 0 && !c.Dirty)
                 continue;
             if (c.Dirty)
                 c.Rebuild();
             for (var k = 0; k < c.ScoopCount; k++)
                 One(world, query, c, k, slow, dt);
+            if (c.CutterCount > 0)
+                ConstructCutters.Step(world, query, c, slow, dt);
             if (slow)
                 for (var k = 0; k < c.AugerCount; k++)
                     ConstructAugers.One(world, c, k);
@@ -657,7 +668,7 @@ public static class ConstructScoops
     }
 
     /// <summary>Sends <paramref name="units"/> of a tipped scoop to what is under its lip.</summary>
-    private static void Into(ConstructWorld world, IWorldQuery query, Construct c, int self, ref float pour, int chunk, int bundle, bool mark, CStore st, Vector3 from, Vector3 down, int units)
+    internal static void Into(ConstructWorld world, IWorldQuery query, Construct c, int self, ref float pour, int chunk, int bundle, bool mark, CStore st, Vector3 from, Vector3 down, int units)
     {
         var hitWorld = query.Raycast(from, down, PourReach, new QueryFilter(QueryLayers.World), out var rh);
         var hitConstruct = FindBelow(world, c, self, from, down, false, out var body, out var part, out var dist) && (!hitWorld || dist <= rh.Distance); // (what's under a floor is under a floor)

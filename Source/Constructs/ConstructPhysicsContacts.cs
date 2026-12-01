@@ -361,7 +361,7 @@ public static partial class ConstructPhysics
                 ct.Bounce = bounce;
             }
         }
-        if (c.ScoopCount > 0)
+        if (c.ScoopCount > 0 || c.CutterCount > 0)
             ScoopRows(c, index, dt);
     }
 
@@ -375,6 +375,25 @@ public static partial class ConstructPhysics
         for (var k = 0; k < c.ScoopCount; k++)
         {
             ref var s = ref c.Scoops![k];
+            if (!s.Engaged || s.Cap <= 0)
+                continue;
+            int seg = c.Parts[s.Part].Seg;
+            if (!(_dyn[index] || _jact[index] && c.MoveSeg(seg) != 0))
+                continue;
+            var u0 = _chainCount;
+            var un = _jact[index] && seg != 0 ? Chain(c, index, seg, s.Row, out _) : 0;
+            if (un < 0)
+                return;
+            if (Add(index, -1, s.Row, s.Up, 0, 1f, u0, un))
+            {
+                _chainCount += un;
+                _contacts[_contactCount - 1].Cap = s.Cap * dt;
+                _contacts[_contactCount - 1].Drag = s.Drag * dt;
+            }
+        }
+        for (var k = 0; k < c.CutterCount; k++) // (a trencher's chain in the ground: one row as a scoop's, ConstructCutters.cs)
+        {
+            ref var s = ref c.Cutters![k];
             if (!s.Engaged || s.Cap <= 0)
                 continue;
             int seg = c.Parts[s.Part].Seg;
