@@ -30,7 +30,7 @@ public static unsafe partial class CloudVolume
     /// <summary>Samples along each cell's ray to the sun through the layer.</summary>
     public const int ShadeSteps = 10;
 
-    private const int HeadFloats = 20; // (5 vec4s before the cells)
+    public const int HeadFloats = 32; // (8 vec4s before the cells: the clouds' 5, the haze volume's 3)
 
     /// <summary>--no-cloud-shadow: the volume clouds cast no shadow (a before picture, a cost check).</summary>
     public static bool ShadeForcedOff;
@@ -47,7 +47,7 @@ public static unsafe partial class CloudVolume
     private static readonly float[] ShadeHead = new float[HeadFloats];
 
     private static readonly string ShadeCs = "#version 460 core\nlayout(local_size_x = 8, local_size_y = 8) in;\n" + ShellGlsl + DensityGlsl + """
-        layout(std430, binding = 0) writeonly buffer CloudShadeOut { vec4 head[5]; float shade[]; };
+        layout(std430, binding = 0) writeonly buffer CloudShadeOut { vec4 head[8]; float shade[]; };
         uniform vec3 uSun;         // towards the sun (world axes)
         uniform vec3 uAxR;         // the grid's across axis at its middle
         uniform vec3 uAxS;         // ...its along axis
@@ -74,6 +74,48 @@ public static unsafe partial class CloudVolume
                 od += Density(q, length(q) - uPlanet.w, storm, false, 1.0) * dt;
             }
             shade[c.y * N + c.x] = exp(-od * uLayer.w * (1.0 + storm.x));
+        }
+        """;
+
+    /// <summary>
+    /// The grid as every scene shader reads it (in <see cref="Lighting.Glsl"/>; a compute shader declares <c>uSunDir</c> first): the block and
+    /// <c>CloudSun</c>. The head's first five vec4s are the clouds' grid, the next three the haze volume's (<see cref="AerialFog"/>).
+    /// </summary>
+    public const string ShadeGlsl = """
+        layout(std430, binding = 0) readonly buffer CloudShade { vec4 uCloudH[8]; float uCloudT[]; }; // the cloud shadow grid (CloudVolume.Shade.cs)
+
+        // How much of the sun gets through the clouds to world point p (CloudVolume.Shade.cs): the sun's ray from p to the cloud base,
+        // read off the cloud shadow grid there (bilinear), fading to the sky's average cover at the grid's edge; never below the
+        // floor (uCloudH[3].w: light the cloud scatters on). 1 while the grid is off (no volume clouds) or above the base.
+        float CloudSun(vec3 p)
+        {
+            if (uCloudH[2].w < 0.5)
+                return 1.0;
+            vec3 e = p - uCloudH[0].xyz;
+            float gb = uCloudH[0].w;
+            float c = dot(e, e) - gb * gb;
+            if (c > 0.0)
+                return 1.0;
+            float b = dot(e, uSunDir);
+            vec3 d = (e + uSunDir * (-b + sqrt(max(b * b - c, 0.0)))) / gb;
+            float du = dot(d, uCloudH[3].xyz);
+            float tr = uCloudH[4].x;
+            if (du > 0.2)
+            {
+                vec2 l = vec2(dot(d, uCloudH[1].xyz), dot(d, uCloudH[2].xyz)) / du * gb * uCloudH[1].w;
+                float edge = max(abs(l.x), abs(l.y)) * 2.0;
+                if (edge < 1.0)
+                {
+                    const int N = 128; // (CloudVolume.ShadeN)
+                    vec2 g = (l + 0.5) * float(N) - 0.5;
+                    ivec2 i0 = clamp(ivec2(floor(g)), ivec2(0), ivec2(N - 2));
+                    vec2 f = clamp(g - vec2(i0), 0.0, 1.0);
+                    int k = i0.y * N + i0.x;
+                    float t = mix(mix(uCloudT[k], uCloudT[k + 1], f.x), mix(uCloudT[k + N], uCloudT[k + N + 1], f.x), f.y);
+                    tr = mix(t, tr, smoothstep(0.8, 1.0, edge));
+                }
+            }
+            return mix(uCloudH[3].w, 1.0, tr);
         }
         """;
 
@@ -170,19 +212,32 @@ public static unsafe partial class CloudVolume
         var avg = 1f - Lighting.CloudSunBlock * Math.Clamp(_cover, 0f, 1f);
         Span<float> h = [c.X, c.Y, c.Z, gb, _shadeR.X, _shadeR.Y, _shadeR.Z, 1f / ShadeSide, _shadeS.X, _shadeS.Y, _shadeS.Z, 1f,
             _shadeUp.X, _shadeUp.Y, _shadeUp.Z, ShadeFloor, avg, 0f, 0f, 0f];
-        h.CopyTo(ShadeHead);
+        h.CopyTo(ShadeHead); // (the clouds' 20; the haze volume's are its own: SetHead)
         WriteHead();
         ShadeLive = true;
     }
 
-    /// <summary>The grid off (its flag 0): the offscreen pictures (part tiles, gun previews) and the menus draw without the clouds' shadow.</summary>
-    public static void ShadeOff()
+    /// <summary>The grid off (its flag 0); <paramref name="aerialToo"/>: the haze volume too, for the offscreen pictures (part tiles, gun previews) and the menus.</summary>
+    public static void ShadeOff(bool aerialToo = false)
     {
-        if (ShadeHead[11] == 0f || _shadeBuf == 0)
+        if (_shadeBuf == 0 || ShadeHead[11] == 0f && (!aerialToo || ShadeHead[27] == 0f))
             return;
         ShadeHead[11] = 0f;
+        if (aerialToo)
+            ShadeHead[27] = 0f;
         WriteHead();
     }
+
+    /// <summary>The haze volume's part of the head (floats 20 to 31, <see cref="AerialFog"/>), sent at once.</summary>
+    public static void SetHead(ReadOnlySpan<float> aerial)
+    {
+        ShadeBuffer();
+        aerial.CopyTo(ShadeHead.AsSpan(20, 12));
+        WriteHead();
+    }
+
+    /// <summary>The haze volume's flag (float 27).</summary>
+    public static bool AerialFlag => ShadeHead[27] != 0f;
 
     private static void WriteHead()
     {

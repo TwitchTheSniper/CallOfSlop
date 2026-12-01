@@ -396,6 +396,8 @@ public sealed unsafe partial class PlanetRenderer
                 float dist = length(v);
                 vec3 d = v / max(dist, 1e-4);
                 float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0) * uFogMax * FogHeight(d, dist);
+                if (uSkyFog > 0.5 && AerialApply(lit, v, dist)) // (the haze volume: AerialFog.cs)
+                    f = 0.0;
                 if (f > 0.0) // (the near ground: no fog, so no sky gradient to work out)
                 {
                     vec3 fogCol = uSkyFog > 0.5 ? GradientLocal(uToLocal * d, d) : uFog;

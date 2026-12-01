@@ -547,6 +547,8 @@ public static unsafe partial class Program
             CloudVolume.ForcedOff = true; // the sky's old flat cloud layer whatever the Sky quality (a before picture)
         if (args.Any(a => a.Equals("--no-cloud-shadow", StringComparison.OrdinalIgnoreCase)))
             CloudVolume.ShadeForcedOff = true; // the volume clouds cast no shadow (a before picture, a cost check)
+        if (args.Any(a => a.Equals("--no-aerial-fog", StringComparison.OrdinalIgnoreCase)))
+            AerialFog.ForcedOff = true; // the haze as step 1's flat lit fog, not the volume (a before picture, a cost check)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
             VolumeFog.ForcedOff = true; // no volumetric fog over planetoids whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-contact", StringComparison.OrdinalIgnoreCase)))
@@ -1341,6 +1343,7 @@ public static unsafe partial class Program
         CloudVolume.Clock = _session is { Space: { } cloudSpace } && cloudSpace.IsFor(map) && spaceT.Ns > 0 ? spaceT.Seconds : Glfw.Time; // (the clouds drift on the space clock: everyone sees the same)
         CloudVolume.Plan(map, CameraFeeds.InPass ? SkyQuality.Low : _settings.SkyQuality, away.awayBody != null); // volumetric cumulus this frame? The sky leaves its flat ones out then (Sky/CloudVolume.cs)
         CloudVolume.Shade(Gfx); // ...and their shadow on everything under them, before the world is drawn (Sky/CloudVolume.Shade.cs)
+        AerialFog.Frame(Gfx); // the haze as lit air round the camera, in their shade, for every scene shader's fog (Sky/AerialFog.cs)
         if (away.awayBody != null)
         {
             // (only the sky: the ship itself and its riders are drawn with the constructs and players, the map isn't there)
