@@ -970,7 +970,8 @@ public static class ConstructCrafting
                     for (var j = mq.Count - 1; j >= 0; j--)
                     {
                         ref var mo = ref mq.Items[j];
-                        if (mo.Made == 0 && mo.Count == o.Asked && mo.Part == o.What.Part && mo.Name == o.What.Name && (!mo.IsPiece || mo.Key == o.What.Key))
+                        if (mo.Made == 0 && mo.Count == o.Asked && mo.Part == o.What.Part && mo.Name == o.What.Name && (!mo.IsPiece || mo.Key == o.What.Key)
+                            && !OthersNeed(c, net, t, id, o.What, mo.Count))
                         {
                             mq.RemoveAt(j);
                             world.OrdersChanged(c);
@@ -993,6 +994,38 @@ public static class ConstructCrafting
             q.RemoveAt(k);
         world.CraftChanged(c);
         return null;
+    }
+
+    /// <summary>
+    /// Would taking <paramref name="lines"/> of a kind off the machines leave fewer queued than the other open orders on the body still
+    /// asked of them? A machine's line names no order, so a cancelled order once took off another station's line of the same kind and count:
+    /// Works II's kit station finished a kit and cancelled its spare Circuit Boards, the line it took was the big kit station's, and that
+    /// station waited "queued at the Press" for boards no press would make again, with the decks and hulls queued behind it (2026-12-01).
+    /// Allocates nothing.
+    /// </summary>
+    private static bool OthersNeed(Construct c, CraftNet net, int t, ushort id, in WorkOrder what, int lines)
+    {
+        var asked = 0;
+        for (var p = 0; p < c.PartCount; p++)
+            if (c.Parts[p].Craft is { } oq)
+                for (var k = 0; k < oq.Count; k++)
+                {
+                    ref readonly var oo = ref oq.Items[k];
+                    if (!(p == t && oo.Id == id) && !oo.Done && oo.Asked > 0 && oo.What.Part == what.Part && oo.What.Name == what.Name && (!what.IsPiece || oo.What.Key == what.Key))
+                        asked += oo.Asked;
+                }
+        if (asked == 0)
+            return false;
+        var queued = 0;
+        for (var i = 0; i < net.MachineN; i++)
+            if (c.Parts[net.Machines[i]].Orders is { Bill: false } mq)
+                for (var j = 0; j < mq.Count; j++)
+                {
+                    ref readonly var mo = ref mq.Items[j];
+                    if (mo.Chain == 0 && mo.Part == what.Part && mo.Name == what.Name && (!mo.IsPiece || mo.Key == what.Key))
+                        queued += mo.Left;
+                }
+        return queued - lines < asked;
     }
 
     /// <summary>Server: a part landed in a terminal's tray: it counts for the oldest open order of its kind.</summary>
@@ -1598,6 +1631,8 @@ public static class ConstructCrafting
                     var m = net.Machines[i % net.MachineN]; // (its way cached with the net: MachineWay)
                     if ((i < net.MachineN) != net.MachineWay[i % net.MachineN])
                         continue;
+                    if (i >= net.MachineN && c.DefOf(t).IsBuildStation && c.DefOf(m) is { IsPress: true, IsLathe: false } && !ConstructLogisticsPlan.Leads(c, m, t))
+                        continue; // (a station's part from a machine nothing at all leads from to its hold or pick pads never comes: Works II's east kit station asked the east Housing press for its Bearings, whose out run goes to the main station, and waited for good while the west station's pad filled with spare ones, 2026-12-01)
                     if (c.DefOf(m).IsBakeOven)
                     {
                         var pass = i < net.MachineN ? 0 : 1;
