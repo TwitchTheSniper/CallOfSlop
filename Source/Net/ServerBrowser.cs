@@ -918,7 +918,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 531: a player drives a Service Shell (B4 part 3, GameNetworkDrive.cs): CActKind.NetworkLink and NetworkDrive; CBodyKind.NetShells has a driver byte a shell.
     // 532: fixed mounts (FixedMountParts.cs): the Casemate Cradle and Yoke S/M move the part ids after them, and the Pressing table gains their
     //      patterns; no message changed.
-    public const ushort ProtocolVersion = 532;
+    // 533: sized turret pieces (weapon assemblies sheet 11): the Pressing table's Turret Ring, Turret Trunk and Autoloader patterns press any
+    //      size (likeBy nearest, curves), and a pressed joint's Speed and Torque settings scale with it (ConstructConfig.Rescaled); no message changed.
+    public const ushort ProtocolVersion = 533;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

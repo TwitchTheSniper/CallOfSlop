@@ -74,7 +74,7 @@ public static class WeaponDesignCli
         // each saved and read back (a sized field is written only when set).
         foreach (var size in new[] { 'S', 'M' })
             foreach (var cm in new[] { (WeaponDesign.RingLeastCm(size) + WeaponDesign.RingMostCm(size)) / 2 / WeaponDesign.RingStepCm * WeaponDesign.RingStepCm, WeaponDesign.RingMostCm(size) })
-                foreach (var serves in new[] { 0f, size == 'M' ? 3f : 1.5f })
+                foreach (var serves in new[] { 0f, size == 'M' ? 3f : 0.5f })
                 {
                     var d = new WeaponDesign { Name = $"Try {size} ring {cm} serves {serves:0.#}", Size = size, RingCm = cm, Serves = serves, Ready = size == 'M' };
                     var back = WeaponDesign.FromJson(d.ToJson(), out var why);
@@ -108,6 +108,8 @@ public static class WeaponDesignCli
             Show(d, r);
             if (r.Ok)
                 built++;
+            if (r.Ok && d.Mount == WeaponMount.Turret) // (the depth a ship's socket is cut to, worked out unbuilt: never shallower than the built one)
+                Say(d.TurretDepth() >= r.Depth - 1e-3, $"{d.Name}: a ship's socket for it is cut {d.TurretDepth():0.00} m deep unbuilt (built, it needs {r.Depth:0.00})");
         }
         Console.WriteLine($"[design] {built} of {tried.Count} choices build and pass their checks (a refused one says why: the designer shows it)");
         Say(built > 0, "some choices build");

@@ -273,9 +273,9 @@ public sealed partial class Ui
             ImGui.SameLine();
             var serves = _wd.LoaderServes;
             ImGui.SetNextItemWidth(120 * _scale);
-            if (ImGui.SliderFloat("guns served##wdserves"u8, ref serves, WeaponDesign.LoaderLeast, WeaponDesign.LoaderMost, "%.1f"u8))
+            if (ImGui.SliderFloat("guns served##wdserves"u8, ref serves, WeaponDesign.LoaderLeast, WeaponDesign.LoaderMostFor(_wd.Size), "%.1f"u8))
             {
-                serves = Math.Clamp(MathF.Round(serves * 2) / 2, WeaponDesign.LoaderLeast, WeaponDesign.LoaderMost);
+                serves = Math.Clamp(MathF.Round(serves * 2) / 2, WeaponDesign.LoaderLeast, WeaponDesign.LoaderMostFor(_wd.Size));
                 var own = _wd.Size == 'M' ? 2 : 1;
                 if (serves != _wd.LoaderServes)
                 {
@@ -284,7 +284,7 @@ public sealed partial class Ui
                 }
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("How many guns the Autoloader keeps loaded: 1, 2 and 4 are the catalogue Autoloaders S, M and L, any other a loader pressed to its size. Short of the guns, each gun loads that share faster."u8);
+                ImGui.SetTooltip("How many guns the Autoloader keeps loaded, up to what fits inside the plug's hole: 1, 2 and 4 are the catalogue Autoloaders S, M and L, any other a loader pressed to its size. Short of the guns, each gun loads that share faster."u8);
         }
         if (_wd.Size == 'M')
         {

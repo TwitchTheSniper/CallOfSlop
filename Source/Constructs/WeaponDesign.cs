@@ -139,7 +139,7 @@ public sealed class WeaponDesign
     public string RingWords => Pressed.IsName(RingPart()) ? $"{RingAcross / 100f:0.0#} m Turret Ring" : RingPart();
 
     /// <summary>Its Autoloader in words: "Autoloader S", or "Autoloader for 1.5 guns" for a sized one.</summary>
-    public string LoaderWords => Pressed.IsName(LoaderPart()) ? $"Autoloader for {LoaderServes:0.#} guns" : LoaderPart();
+    public string LoaderWords => Pressed.IsName(LoaderPart()) ? $"Autoloader for {LoaderServesReal(LoaderServes):0.##} guns" : LoaderPart();
 
     /// <summary>The most trunk segments ring <paramref name="size"/> takes: the stack from the floor's neck ends 2 cm over the ring's rotary coupling.</summary>
     public static int MostSegments(char size)
@@ -178,10 +178,7 @@ public sealed class WeaponDesign
         for (var s = 0; s < 3; s++)
             if (cm == RingPresetCm(s))
                 return $"Turret Ring {Letters[s]}";
-        var knot = 0; // (the press's like: the nearest catalogue ring in log of across, PressPattern.For)
-        for (var s = 1; s < 3; s++)
-            if (Math.Abs(Math.Log(cm) - Math.Log(RingPresetCm(s))) < Math.Abs(Math.Log(cm) - Math.Log(RingPresetCm(knot))))
-                knot = s;
+        var knot = RingKnot(cm); // (the press's like: the nearest catalogue ring in log of across, PressPattern.For)
         var like = ConstructParts.Find($"Turret Ring {Letters[knot]}");
         var size = like == null ? new System.Numerics.Vector3(1, 0.9f, 1) * (RingPresetCm(knot) / 100f) : like.BoundsMax - like.BoundsMin;
         var f = cm / 100f / size.X; // (a like body maps its bounds onto the blank: the blank is the like part's shape, scaled; width x, height z, length up y)
@@ -194,20 +191,104 @@ public sealed class WeaponDesign
     /// <summary>The Autoloader's part name: a catalogue one for 1, 2 or 4 guns, else a pressed one of the volume the press's curve gives those guns.</summary>
     public string LoaderPart()
     {
-        var v = LoaderServes;
+        var (w, h, l, preset) = LoaderBlank(LoaderServes);
+        return preset >= 0 ? $"Autoloader {Letters[preset]}" : $"{Pressed.Prefix}housing.autoloader solid {w}x{h}x{l} steel)";
+    }
+
+    /// <summary>
+    /// An Autoloader serving <paramref name="v"/> guns: its sides (cm: across, height, depth back from the trunk) and the catalogue size it is
+    /// (-1: pressed to order). A pressed one is its nearest catalogue size scaled to the volume the press's curve gives those guns, each side
+    /// to the 5 cm lattice, so it serves about that many (<see cref="LoaderServesReal"/>). Pure: constants only.
+    /// </summary>
+    public static (int W, int H, int L, int Preset) LoaderBlank(float v)
+    {
         for (var s = 0; s < 3; s++)
             if (MathF.Abs(v - (float)ShipWorksParts.LoaderServes[s]) < 1e-4f)
-                return $"Autoloader {Letters[s]}";
-        var vols = new double[3];
-        for (var s = 0; s < 3; s++)
-            vols[s] = ShipWorksParts.LoaderW[s] * ShipWorksParts.LoaderH[s] * ShipWorksParts.LoaderD[s];
+                return (Cm(ShipWorksParts.LoaderW[s]), Cm(ShipWorksParts.LoaderH[s]), Cm(ShipWorksParts.LoaderD[s]), s);
         var lv = Math.Log(v);
         var i = lv > Math.Log(ShipWorksParts.LoaderServes[1]) ? 1 : 0; // (the curve's segment, the end one past the ends, as PressScale.At)
         var t = (lv - Math.Log(ShipWorksParts.LoaderServes[i])) / (Math.Log(ShipWorksParts.LoaderServes[i + 1]) - Math.Log(ShipWorksParts.LoaderServes[i]));
-        var vol = Math.Exp(Math.Log(vols[i]) + t * (Math.Log(vols[i + 1]) - Math.Log(vols[i])));
+        var vol = Math.Exp(Math.Log(LoaderVolume(i)) + t * (Math.Log(LoaderVolume(i + 1)) - Math.Log(LoaderVolume(i))));
         var knot = Math.Abs(lv - Math.Log(ShipWorksParts.LoaderServes[i])) <= Math.Abs(lv - Math.Log(ShipWorksParts.LoaderServes[i + 1])) ? i : i + 1;
-        var f = (float)Math.Cbrt(vol / vols[knot]);
-        return $"{Pressed.Prefix}housing.autoloader solid {Lattice((float)ShipWorksParts.LoaderW[knot] * f)}x{Lattice((float)ShipWorksParts.LoaderH[knot] * f)}x{Lattice((float)ShipWorksParts.LoaderD[knot] * f)} steel)";
+        var f = (float)Math.Cbrt(vol / LoaderVolume(knot));
+        return (Lattice((float)ShipWorksParts.LoaderW[knot] * f), Lattice((float)ShipWorksParts.LoaderH[knot] * f), Lattice((float)ShipWorksParts.LoaderD[knot] * f), -1);
+    }
+
+    private static double LoaderVolume(int s) => ShipWorksParts.LoaderW[s] * ShipWorksParts.LoaderH[s] * ShipWorksParts.LoaderD[s];
+    private static int Cm(double m) => (int)Math.Round(m * 100);
+
+    /// <summary>The guns an Autoloader of <see cref="LoaderBlank"/> really serves: the press's curve read at its lattice sides' volume (three figures), so a few hundredths off the asked number.</summary>
+    public static float LoaderServesReal(float v)
+    {
+        var (w, h, l, preset) = LoaderBlank(v);
+        if (preset >= 0)
+            return (float)ShipWorksParts.LoaderServes[preset];
+        var lvol = Math.Log(w * h * l / 1e6);
+        var i = lvol > Math.Log(LoaderVolume(1)) ? 1 : 0;
+        var t = (lvol - Math.Log(LoaderVolume(i))) / (Math.Log(LoaderVolume(i + 1)) - Math.Log(LoaderVolume(i)));
+        return Pressed.Sig3((float)Math.Exp(Math.Log(ShipWorksParts.LoaderServes[i]) + t * (Math.Log(ShipWorksParts.LoaderServes[i + 1]) - Math.Log(ShipWorksParts.LoaderServes[i]))));
+    }
+
+    /// <summary>
+    /// The most guns a size's Autoloader may serve (in halves): the most whose loader, bolted by its front to the trunk's flat side, ends
+    /// inside the plug's hole (the square its solid frame leaves, <see cref="ModuleSocketParts.PlugHole"/>), so it neither meets the frame
+    /// nor sweeps past the socket's room as the ring turns.
+    /// </summary>
+    public static float LoaderMostFor(char size)
+    {
+        var s = size == 'M' ? 1 : 0;
+        var room = ModuleSocketParts.PlugHole(size == 'M' ? 3 : 2) - ShipWorksParts.TrunkT[s] / 2;
+        var most = LoaderLeast;
+        for (var v = LoaderLeast; v <= LoaderMost + 1e-4f; v += 0.5f)
+            if (LoaderBlank(v).L / 100.0 <= room + 1e-6)
+                most = v;
+        return most;
+    }
+
+    /// <summary>
+    /// How far its works reach under the ring's base (m), worked out from its pieces' sizes, never built (element making runs off the game
+    /// thread: DesignParts.Turrets): the ring's own foot (its coupling, stretched with its diameter from its nearest catalogue ring), the
+    /// trunk stack's bottom, and the loader's and the ready magazine's undersides (bolted at the last segment's middle). Turrets only.
+    /// </summary>
+    public double TurretReach()
+    {
+        var s = Size == 'M' ? 1 : 0;
+        var cm = RingAcross;
+        var knot = RingKnot(cm);
+        var f = cm / (double)RingPresetCm(knot);
+        var under = ShipWorksParts.RingH[knot] * f - (ShipWorksParts.RingH[s] - ShipWorksParts.NeckOver); // (the floor's under socket, over the ring's base)
+        var seg = ShipWorksParts.TrunkSeg[s];
+        var mid = (Segments - 0.5) * seg - under; // (the last segment's middle, under the base)
+        var reach = Math.Max(ShipWorksParts.TrunkD[knot] * f, Segments * seg - under);
+        if (Loader)
+            reach = Math.Max(reach, mid + LoaderBlank(LoaderServes).H / 200.0);
+        if (Ready)
+            reach = Math.Max(reach, mid + 0.35); // (the ready magazine: 0.7 m tall, TurretText)
+        return reach;
+    }
+
+    /// <summary>
+    /// The socket depth a turret design wants, never built (DesignParts.Turrets' element making): the shipped turret's of its size, deeper
+    /// by how much further its works reach than that one's (<see cref="TurretReach"/>), in the socket's depth steps, at most its deepest.
+    /// </summary>
+    public float TurretDepth()
+    {
+        var own = Array.Find(Shipped, s => s.Design.D == D && s.Design.Mount == WeaponMount.Turret);
+        if (own == null)
+            return 1.25f;
+        var t = ModuleSocketTable.Current;
+        var more = TurretReach() - own.Design.TurretReach();
+        return more <= 1e-3 ? (float)own.Depth : MathF.Min(t.MostDepth(D), (float)own.Depth + MathF.Ceiling((float)more / t.DepthStep - 1e-3f) * t.DepthStep);
+    }
+
+    /// <summary>The catalogue ring a ring of <paramref name="cm"/> is stretched from: the nearest in log of across (PressPattern.For).</summary>
+    public static int RingKnot(int cm)
+    {
+        var knot = 0;
+        for (var s = 1; s < 3; s++)
+            if (Math.Abs(Math.Log(cm) - Math.Log(RingPresetCm(s))) < Math.Abs(Math.Log(cm) - Math.Log(RingPresetCm(knot))))
+                knot = s;
+        return knot;
     }
 
     private static string PressWhy(string key) => Pressed.TryParse(key, out _, out _, out _, out var why) ? "the run-time part table is full" : why;
@@ -278,8 +359,8 @@ public sealed class WeaponDesign
             {
                 if (RingCm != 0 && (RingCm < RingLeastCm(Size) || RingCm > RingMostCm(Size) || RingCm % RingStepCm != 0))
                     return $"a size {Size} turret's ring is {RingLeastCm(Size) / 100f:0.0#} to {RingMostCm(Size) / 100f:0.0#} m across, in {RingStepCm} cm steps: at least its trunk's, at most four fifths of its {D} m plug";
-                if (Serves != 0 && (Serves < LoaderLeast || Serves > LoaderMost || MathF.Abs(Serves * 2 - MathF.Round(Serves * 2)) > 1e-4f))
-                    return $"an Autoloader serves {LoaderLeast:0.#} to {LoaderMost:0.#} guns, in halves";
+                if (Serves != 0 && (Serves < LoaderLeast || Serves > LoaderMostFor(Size) || MathF.Abs(Serves * 2 - MathF.Round(Serves * 2)) > 1e-4f))
+                    return $"a size {Size} turret's Autoloader serves {LoaderLeast:0.#} to {LoaderMostFor(Size):0.#} guns, in halves: a bigger one reaches past the plug's hole";
                 if (Pressed.IsName(RingPart()) && ConstructParts.Find(RingPart()) == null)
                     return $"a {RingAcross / 100f:0.0#} m ring can't be pressed: {PressWhy(RingPart())}";
                 if (Loader && Pressed.IsName(LoaderPart()) && ConstructParts.Find(LoaderPart()) == null)
@@ -559,7 +640,10 @@ public sealed class WeaponDesign
     }
 
     /// <summary>A design from its JSON, or null with why not in <paramref name="why"/>; a design that reads but can't be written is returned with its refusal in <paramref name="why"/>.</summary>
-    public static WeaponDesign? FromJson(string json, out string? why)
+    public static WeaponDesign? FromJson(string json, out string? why) => FromJson(json, out why, true);
+
+    /// <summary>A design from its JSON; <paramref name="check"/> false reads it without <see cref="Refusal"/> (which may make pressed parts: never off the game thread).</summary>
+    public static WeaponDesign? FromJson(string json, out string? why, bool check)
     {
         why = null;
         try
@@ -599,7 +683,7 @@ public sealed class WeaponDesign
                 Serves = (float?)works?["serves"] ?? 0,
             };
             d.Count = d.Mount == WeaponMount.Launcher ? (int?)missile?["stations"] ?? PylonMost : (int?)gun?["count"] ?? 1;
-            why = d.Refusal();
+            why = check ? d.Refusal() : null;
             return d;
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
