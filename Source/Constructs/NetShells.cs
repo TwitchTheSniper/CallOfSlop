@@ -177,7 +177,7 @@ public static partial class NetShells
 
     /// <summary>
     /// Server: a body's shells when they changed, or every few seconds while one is out (CBodyKind.NetShells: u16 body, u8 n, u8 flags (1: rounds
-    /// on, 2: an operator), the operator's name when there is one, then each shell: u8 nook, node, run, next, how far along (0..255), task, driver (player id + 1, 0 none); protocol 530).
+    /// on, 2: an operator), the operator's name when there is one, then each shell: u8 nook, node, run, next, how far along (0..255), task, driver (player id + 1, 0 none); protocol 531).
     /// False: nothing to send.
     /// </summary>
     public static bool Write(PacketWriter w, Construct c)

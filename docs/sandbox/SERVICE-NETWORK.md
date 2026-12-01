@@ -90,7 +90,7 @@ another counts the cut runs and the ports and hatches they leave without power o
 - The dots go to clients as `CBodyKind.NetShells` (protocol 529; `NetShells.Write`/`Read`): sent when a task, node, run or the operator
   changes, and every 5 s while one is out; a client draws them where the server last had them. Rounds and the operator are in its flags.
 - Window tool verb: `servicesmap` (opens it on the nearest Engineer's panel).
-- Dots also carry their driver (protocol 530); a driven dot is teal.
+- Dots also carry their driver (protocol 531); a driven dot is teal.
 
 ## B4 part 3: driving a shell (2026-12-01)
 

@@ -125,8 +125,8 @@ public enum CActKind : byte
     PlanBlueprint, // u16 body, u16 part (a Planner Console), u8 own, str name, [u32 bytes, the own blueprint's JSON]: built at the console's final assembly station (protocol 520; GameSandboxPlanBlueprint.cs)
     SpiderCut, // u8 op: 0 the trigger let go, 1 held (cut where the Spider stands), 2 crawl through the open hole in reach (protocol 525; GameSpiderCutter.cs)
     NetworkRounds, // u16 body, u8 on: a design's Service Shells go round its low-Tune machines, or don't (protocol 528; the Services map, GameNetworkShells.cs)
-    NetworkLink, // u16 body, u16 part (an Engineer's panel), u8 shell (254: any, 255: let go): drive a Service Shell (protocol 530; GameNetworkDrive.cs)
-    NetworkDrive, // u16 body, u8 shell, u8 node, u8 run, u8 next, u8 along (0..255), u8 op (1: splice): the driven shell's place (protocol 530; GameNetworkDrive.cs)
+    NetworkLink, // u16 body, u16 part (an Engineer's panel), u8 shell (254: any, 255: let go): drive a Service Shell (protocol 531; GameNetworkDrive.cs)
+    NetworkDrive, // u16 body, u8 shell, u8 node, u8 run, u8 next, u8 along (0..255), u8 op (1: splice): the driven shell's place (protocol 531; GameNetworkDrive.cs)
 }
 
 /// <summary>

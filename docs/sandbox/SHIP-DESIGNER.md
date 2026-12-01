@@ -283,8 +283,15 @@ is in `DesignParts.cs` (the bill of materials):
   and a room shell in its way blocks the fit as on any socket (the design's own skin is passed: its collar stands for the cut). When
   the body is built in Creative, each named turret is built and fitted by the socket's rules (`ConstructEdits.FitBody`), a step a
   turret (`--design-check FILE --creative` shows the sockets and what each holds); in Survival the socket stays empty for a works to
-  supply (logged). Not yet: the ship's ammo feed and fire wiring into a fitted turret, the Planner Console ordering turrets, a
-  shipyard's price for them, and the skin cut under the plate. The web page shows the name only; the pick is the game's.
+  supply (logged). Fed and wired (2026-12-01): the plate joins the systems pass as a gun, wired from its nearest Gunner seat's
+  Fire Director (else the helm's) into its Data 1, which passes the order through the plug to the turret's guns
+  (`ModuleSockets.PassWires`), so they lay on the gunner's look (bearing and trunnion) and fire on his key; each socket gets a hidden
+  Ammo Container (0.5 x 0.4 x 0.5 m, 400 rounds, on a 2 m socket; 0.7 x 0.5 x 0.7 m, 980 rounds, on a 3 m) just in under the skin
+  beside its room, filled as a spawned ship's boxes are and linked from its Ammo out into the plate's Ammo A, where the turret's
+  trunk and loader take rounds. A Shell magazine that feeds the socket (linked, else the nearest) holds the store instead
+  (a 1 m cube in its drum, 4,000 rounds). `--design-check FILE --creative --systems` fires them and logs the stores and
+  magazines second by second. Not yet: the Planner Console ordering turrets, a shipyard's price for them, and the skin cut under
+  the plate. The web page shows the name only; the pick is the game's.
 - **Light bars** (`DesignLightBars.cs`, Karl 2026-11-27): a glowing strip in a dark channel, with its length, colour and
   brightness. A Light bar goes on the skin (along the hull it follows the skin's curve, turned it runs straight across). Its
   Cladding setting says how it meets the plates: Cut (the default: the plates are cut along its whole line, run by run, and it
