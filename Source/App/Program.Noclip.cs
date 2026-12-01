@@ -14,7 +14,7 @@ public static partial class Program
     /// <summary>The melee key, unless noclip has it (creative Sandbox, the two on one key: a melee binding noclip doesn't share still swings; the one-shot actions of the main input).</summary>
     private static void MeleeInput(Game g, double now)
     {
-        if (g.SpiderWorn ? Pressed(GameAction.SpiderSting) : g.NoclipCreative ? PressedNotOn(GameAction.Melee, GameAction.Noclip) : Pressed(GameAction.Melee))
+        if (g.SpiderWorn ? (g.NoclipCreative ? PressedNotOn(GameAction.SpiderSting, GameAction.Noclip) : Pressed(GameAction.SpiderSting)) : g.NoclipCreative ? PressedNotOn(GameAction.Melee, GameAction.Noclip) : Pressed(GameAction.Melee))
             g.TryMelee(now); // (a Spider's own sting key: its stingers' jab, Melee.cs)
     }
 

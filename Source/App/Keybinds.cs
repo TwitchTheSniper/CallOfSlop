@@ -98,7 +98,7 @@ public enum GameAction
     SeatLights, // binds version 37: at a design's helm, its room lights list (each room's switch on or off: UiRoomLights.cs) on K, which is the connection point outside a seat
     SpiderSting, // binds version 38: wearing a Spider shell, its stingers' jab (its melee: Game.TryMelee) on V, which is Melee's: a Spider reads this one instead
     SpiderCrawl, // ...crawl through a cut hole at its mouth (Game.SpiderCrawlPress) on F, which is Interact's: F still uses things when there is no hole
-    SpiderLevel, // ...keep the horizon level or let the view roll with the wall it walks on (Settings.SpiderLevel) on H, which is Stow's (a Spider has no backpack)
+    SpiderLevel, // ...keep the horizon level or let the view roll with the wall it walks on (Settings.SpiderLevel) on 8 (a key of its own: H, which it had first, is Stow's, and both acted on one press)
     COUNT,
 }
 
@@ -452,7 +452,7 @@ public static class Keybinds
         Key(GlfwKey.K), // Room lights, at a design's helm: binds version 37 (shares the connection point's K, which a seat doesn't read)
         Key(GlfwKey.V), // A Spider's sting: binds version 38 (shares Melee's V: a Spider reads this one)
         Key(GlfwKey.F), // A Spider's crawl through a cut hole (shares Interact's F)
-        Key(GlfwKey.H), // A Spider's level horizon on or off (shares Stow's H, which a Spider has no use for)
+        Key(GlfwKey.Number8), // A Spider's level horizon on or off (its own key: on Stow's H a press stowed as well)
     ];
 
     /// <summary>
@@ -495,7 +495,7 @@ public static class Keybinds
     /// 33: Spectate camera (creative Sandbox) on Insert added (same rule).
     /// 34: Reactor P and Thrusters I in the pilot's seat added (same rule; P shares Replace's and the selector's key, which a seat doesn't read).
     /// 35: Magnet boots on 7 added (same rule). 36: the tool wheel moved off the middle mouse button to Mouse 4, the back side button (Karl, 2026-11-27; a rebound wheel stays where it is).
-    /// 37: Room lights at a design's helm on K added (same rule). 38: the Spider shell's keys (sting V, crawl F, level horizon H) added, split from Melee and Interact (<see cref="Carries"/>).
+    /// 37: Room lights at a design's helm on K added (same rule). 38: the Spider shell's keys (sting V, crawl F, level horizon 8) added, split from Melee and Interact (<see cref="Carries"/>).
     /// </summary>
     public const int DefaultsVersion = 38;
 
@@ -573,7 +573,7 @@ public static class Keybinds
         (37, (int)GameAction.SeatLights, Unbound, Key(GlfwKey.K)),
         (38, (int)GameAction.SpiderSting, Unbound, Key(GlfwKey.V)),
         (38, (int)GameAction.SpiderCrawl, Unbound, Key(GlfwKey.F)),
-        (38, (int)GameAction.SpiderLevel, Unbound, Key(GlfwKey.H)),
+        (38, (int)GameAction.SpiderLevel, Unbound, Key(GlfwKey.Number8)),
     ];
 
     /// <summary>
