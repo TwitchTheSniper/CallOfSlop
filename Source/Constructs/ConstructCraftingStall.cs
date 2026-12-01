@@ -46,7 +46,7 @@ public static class ConstructCraftingStall
             return;
         Span<ushort> makers = stackalloc ushort[16];
         var mn = 0;
-        var key = Key(world, c, t, net, o, owner, makers, ref mn, out var lines, out var own);
+        var key = Key(world, c, t, net, o, owner, makers, ref mn, out var queued, out var own);
         if (key != o.StallKey)
         {
             o.StallKey = key; // (something moved: its re-asks count on until a part comes, above)
@@ -57,10 +57,13 @@ public static class ConstructCraftingStall
         // from a linked network, or a machine it waits on stands stuck (a fault, blocked, no power). An order waiting its turn behind a
         // busy maker's queue, an oven's kits in need order, is never asked again: the first try re-asked those and Works II's frigate
         // fitted 148 against 183 in 2400 s (2026-12-01).
-        var dead = !lines && !Remote(c, owner, o.Id);
+        // (dead: the lines of its kind left on the machines are fewer than every open order of the kind still counts as asked, so some
+        // order's lines are gone, and nothing of it waits at a lifter's pick for the station: merge review, a kind other stations also
+        // asked must not hide a dead ask, nor a made piece waiting for a busy crane read as one)
+        var dead = queued < AskedAll(c, o.What) && !Remote(c, owner, o.Id) && ConstructLogistics.RidingFor(c, owner, o.Id) == 0 && ConstructLifters.AtPicks(world, c, t, ConstructCrafting.KindOf(ref o)) == 0;
         var stuckAt = -1;
         for (var i = 0; i < own && stuckAt < 0; i++) // (its own makers only: a chain's maker blocked a while by a full run is the chain's to heal)
-            if (world.StoreOf(c, makers[i]) is { } st && ProductionLines.Raw(world, c, makers[i], st) is LineState.Fault or LineState.Blocked or LineState.NoPower)
+            if (world.StoreOf(c, makers[i]) is { } st && ProductionLines.Raw(world, c, makers[i], st) is LineState.Fault or LineState.Blocked) // (no power stops every machine alike: asking again changes nothing)
                 stuckAt = makers[i];
         if (!dead && stuckAt < 0)
         {
@@ -107,9 +110,9 @@ public static class ConstructCraftingStall
     /// What the order and its chain have made, have riding and have claimed, folded into one number; its makers into <paramref name="makers"/>
     /// (the root's own first). Allocates nothing.
     /// </summary>
-    private static uint Key(ConstructWorld world, Construct c, int t, CraftNet net, in CraftOrder o, ushort owner, Span<ushort> makers, ref int mn, out bool lines, out int own)
+    private static uint Key(ConstructWorld world, Construct c, int t, CraftNet net, in CraftOrder o, ushort owner, Span<ushort> makers, ref int mn, out int queued, out int own)
     {
-        lines = false;
+        queued = 0;
         var h = 2166136261u;
         h = (h ^ o.Got) * 16777619u;
         h = (h ^ o.Asked) * 16777619u;
@@ -125,15 +128,26 @@ public static class ConstructCraftingStall
                 ref readonly var mo = ref q.Items[k];
                 if (mo.Chain != 0 || !Same(mo, o.What))
                     continue;
-                h = (h ^ (uint)m ^ (uint)mo.Made << 16) * 16777619u; // (its lines: one made, one going or coming is progress)
-                lines = true;
-                if (mn < makers.Length)
+                h = (h ^ (uint)m ^ (uint)mo.Made << 16 ^ (uint)k << 8) * 16777619u; // (its lines: one made, one going or coming is progress)
+                queued += mo.Left;
+                if (mn < makers.Length && (mn == 0 || makers[mn - 1] != m))
                     makers[mn++] = (ushort)m;
-                break;
             }
         }
         own = mn;
         return ConstructLogisticsPlan.StallFold(world, c, t, o.Id, h, makers, ref mn) is var f and not 0 ? f : 1;
+    }
+
+    /// <summary>What every open order on the body still counts as asked of machines for this kind. Allocates nothing.</summary>
+    private static int AskedAll(Construct c, in WorkOrder what)
+    {
+        var n = 0;
+        for (var p = 0; p < c.PartCount; p++)
+            if (c.Parts[p].Craft is { } q)
+                for (var k = 0; k < q.Count; k++)
+                    if (q.Items[k] is { Done: false, Cancelled: false, Asked: > 0 } oo && Same(oo.What, what))
+                        n += oo.Asked;
+        return n;
     }
 
     private static bool Same(in WorkOrder a, in WorkOrder b) => a.Part == b.Part && a.Name == b.Name && (!a.IsPiece || a.Key == b.Key);
@@ -152,7 +166,9 @@ public static class ConstructCraftingStall
             var m = net.Machines[i];
             if (c.Parts[m].Orders is not { Bill: false } mq)
                 continue;
-            var idle = world.StoreOf(c, m) is not { JobTicks: > 0 };
+            var md = c.DefOf(m);
+            var idle = md.IsExtruder && !md.IsPanelFormer ? ConstructExtruder.ProductOf(c, m) < 0 // (an Extruder's JobTicks are often 0 mid-piece: the piece on its die says, as Unask reads it)
+                : world.StoreOf(c, m) is not { JobTicks: > 0 };
             for (var j = mq.Count - 1; j >= 0 && left > 0; j--)
             {
                 ref var mo = ref mq.Items[j];

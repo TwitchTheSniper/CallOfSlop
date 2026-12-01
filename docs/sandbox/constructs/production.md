@@ -3213,9 +3213,10 @@ stood at 3 of 11: the order still counted its boards as asked, but no press held
 and nothing asked again. Which maker an order goes to is a separate fix; this is the fallback for any order whose ask has died.
 
 `ConstructCraftingStall` (called at the end of each order's terminal step, Building Stations only) keeps a fold of what the order and
-its chain have made, have riding and have claimed. When that hasn't moved for 3 minutes (`StallSteps`) and the ask is dead (no machine
-on the station's network holds a line of that kind, and nothing comes from a linked network) or one of its own makers stands stuck
-(fault, blocked, no power), its chained inputs and unstarted lines are taken back and it is asked afresh, passing over a stuck maker
+its chain have made, have riding and have claimed. When that hasn't moved for 3 minutes (`StallSteps`) and the ask is dead (the lines of that kind left on
+the station's machines are fewer than every open order of the kind counts as asked, nothing of it rides or waits at a lifter's pick,
+and nothing comes from a linked network) or one of its own makers stands stuck (a fault, or blocked; no power stops everything alike),
+its chained inputs and unstarted lines are taken back and it is asked afresh, passing over a stuck maker
 once (`CraftOrder.Avoid`). An order waiting its turn behind a busy machine, or a kit in an oven's need order, is never asked again: a
 first version that re-asked on time alone took the frigate from 183 to 148 fitted. Guards: nothing is re-asked while anything is sent,
 riding or claimed for it; at most `MaxReasks` (2) re-asks until a part comes; after that the order gives up, the station's note starts

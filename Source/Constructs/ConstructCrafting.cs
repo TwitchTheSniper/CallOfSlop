@@ -1734,7 +1734,7 @@ public static class ConstructCrafting
                         if (LeastOven(world, c, t, net, pass == 0, o.What with { Count = (ushort)ask, Made = 0 }) is var lo and >= 0)
                             m = lo; // (of the ovens alike, the shortest queue: the yard's 31 frigate walls shared by lines A and B)
                     }
-                    else if (split != LineSplit.First && SplitClass(c.DefOf(m)) != 0 && (LooseRefusal(world, c, m) ?? WorkOrders.Refusal(world, c, m, o.What with { Count = (ushort)ask, Made = 0 }) ?? ConstructExtruder.NoFeed(world, c, m, o.What)) == null)
+                    else if (split != LineSplit.First && o.Avoid == 0 && SplitClass(c.DefOf(m)) != 0 && (LooseRefusal(world, c, m) ?? WorkOrders.Refusal(world, c, m, o.What with { Count = (ushort)ask, Made = 0 }) ?? ConstructExtruder.NoFeed(world, c, m, o.What)) == null)
                     {
                         // (a station with a line each side of its bay: the order is shared over the alike machines of this pass, Sean 2026-11-27)
                         var got = SplitAsk(world, c, net, t, ref o, i < net.MachineN, m, ask, split, out var maker);
