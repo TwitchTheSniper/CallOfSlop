@@ -16,20 +16,13 @@ overhangs, tunnels and caves above caves are all just spans.
   from a dug column first. `HeightfieldCollision.HasVoids` is true once anything is dug, so movement, grenades and
   ragdolls take their cave-aware paths. A column's highest top slopes (see "Smooth tops"): height, normal, solidity and
   ray hits all read that slope, and so do every lower top and underside (see "Every surface slopes"). Between columns
-  whose ends don't meet there is still a wall.
+  whose ends don't meet there is still a wall, rounded in plan (see "Rounded walls").
 - **Drawing.** Only the faces where solid meets air are drawn (`TerrainEdits.CellFaces`). Where a dug column meets
   untouched ground, its wall follows that ground's sloping surface so the seam is closed. The terrain renderer turns dug
   cells into degenerate triangles in place (a chunk's index range never changes length). The faces go into one small
   mesh per drawing block of 8 x 8 cells (`DigBlocks`, `TerrainRendererDug.cs`); see "What it costs".
-- **Smoothed rims (drawing only).** The renderer asks for `CellFaces(..., smooth: true)` (`TerrainEditsSmooth.cs`):
-  marching squares on the columns. Where four columns meet and only one (or only three) of them is solid over a step at
-  least `MinSmoothStep` (1 m) tall, the lone column's quarter loses its corner triangle (or the open one's gains one),
-  legs half a column. A staircase outline becomes a line through its steps' middles, so a hole or a floating island
-  reads as round. Only those rim columns take the slower path (the Streamed Terrain island: 410k triangles against
-  368k as plain blocks); shorter steps (the island's 0.5 m terraces) and corners touching untouched ground keep their
-  squares. Rim columns keep level tops (the cut and filled corners are drawn on them). Collision, rays and physics
-  stay the square columns there (at most 0.18 m off at a corner). "Terrain digging" and
-  "Terrain streaming" check every smoothed face against the shape it draws (`DrawnSolid`).
+- **Rounded walls.** Walls don't stand on the column grid: each column corner (node) moves in plan so a staircase
+  outline reads as a curve, and drawing, collision and queries all follow it (see "Rounded walls").
 - **Physics bodies.** `PhysicsWorld.AddTerrain` gives a dug cell's faces as two-sided triangles.
 - **Added ground.** A fill adds an interval to its columns (`TerrainEdits.Add`, on undug cells too: the cell turns into
   columns first). Filled ground can stand over the map's highest sample, so anything asking "can this reach the ground?"
@@ -73,8 +66,7 @@ out from the spans, the same on every peer.
   still draw as what they were made of.
 - **Kept per dug cell** (five floats a column plus the as-built corners), made on first use and forgotten when the cell
   or one next to it changes (`Bump`). The arrays grow with the columns, so a query never allocates.
-- **Level still:** floating islands' columns and the columns along a smoothed rim on flat maps. On a planetoid a tall
-  rim's outline is still the column grid's staircase seen from above.
+- **Level still:** floating islands' columns.
 
 ## Every surface slopes
 
@@ -105,8 +97,33 @@ saved for it; it is worked out from the spans when a cell's tops are made, the s
   roof onto a rising floor doesn't land the head in the roof.
 - **Shading.** Ends that meet at a corner share a shading normal there (`EndVertex`); undersides take the dug and ore
   shades as before.
-- **Not yet:** walls still stand on the column grid (stage 2 rounds them), and floating islands and smoothed rims keep
-  level ends.
+- **Level still:** floating islands' ends.
+
+## Rounded walls
+
+The joined skin's second stage (2026-12-02, `GroundSkin.Node`), on flat maps and planetoids alike, in place of the
+old drawing-only smoothed rims (`TerrainEditsSmooth.cs`, removed): where four dug columns meet (a node), the node moves
+in plan, and every face that touches it moves with it. Nothing is stored, sent or saved for it; it is worked out with a
+cell's tops, from the corner heights of the four columns' ends at the node.
+
+- **Marching squares by height.** Between each two heights there, if one column is solid the node moves a quarter
+  column towards it each way (the corner is cut); if three are, towards the open one (the corner is filled); two, none
+  or all four leave it. The moves of every height with a wall at the node are averaged by how tall each is, and a node
+  whose walls are lower than `MinSmoothStep` (1 m) moves in proportion, so a small step barely bends and a round well
+  reads as round.
+- **Seams stay exact.** A node with an untouched column, the terrain's edge or, on a planetoid, a face's edge never
+  moves, so dug ground still meets the heightfield, the next face and the far view along the same lines.
+- **One stretch for everything.** A column's faces are stretched bilinearly over its four nodes' moves (`NodeMove` in
+  `TerrainEdits.CellFaces`; on a planetoid the cell's corner directions are moved), so faces two columns share move
+  alike from either and nothing opens. Walls face along their moved line. Queries find the column whose stretched
+  square holds the point and where in it, by Newton's method on the stretch (`GroundSkin.Unstretch`, in `ColumnAt`),
+  so collision, rays, heights and normals read the ground as drawn. "Terrain digging" checks every face against
+  `DrawnSolid` (the same answer the queries give).
+- **Kept per dug cell:** two floats a node (`_nodes`) and whether any moves (`_cellMoves`), made with its tops.
+- **Window tool:** `well R DEPTH [TARGET]` digs a well of scoops (steep sides) to look at.
+- **Cost** (`--bench-dig`, the cloud box, against main before it): a block's mesh on the Planetoid the same (0.18 ms),
+  on Streamed Terrain half (0.23 ms against 0.44: the rim path is gone); a height query 1.6-2x (50 to 80-99 ns) and the
+  ray down onto the site 1.7-2x (2.2 to 3.7-4.4 us) on Streamed Terrain, the same on the Planetoid.
 
 ## What it costs
 
