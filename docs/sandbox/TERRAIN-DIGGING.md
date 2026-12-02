@@ -342,7 +342,7 @@ Heaps and dirt walls behave like dirt; rock holds a face (`GameSandboxSlump.cs`,
   up to 8 cubic metres). Volume is kept to about 1% over thousands of moves. Both are ordinary ops through `Game.Dig`: every
   peer applies the same ops, a joiner replays them, a save keeps them, and nothing new is on the wire.
 - **Who it spares.** Nothing is filled onto a player or a body, and no ground is taken from under one: a move whose scoop
-  ball would touch one holds (`FillBuries`, both ways).
+  ball would touch one holds (`FillBuries`' rule both ways, a body by its whole box). The caves a fresh world digs for itself don't slump.
 - **Its bounds.** Moves come out of the scoops' op budget: two ops a move, at most `movesPerStep` (1) a scoop step of 0.1 s,
   only while `ScoopOps` has two left, and none once the log reaches the slump's share (`logShare`, 0.7, under the scoops'
   0.75). Its own work in a tick is a few hundredths of a millisecond (0.5 ms at most on the cloud box); the dig ops it makes cost

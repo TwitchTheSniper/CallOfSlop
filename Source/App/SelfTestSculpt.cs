@@ -49,6 +49,7 @@ public static partial class SelfTest
     {
         var previous = World.Map;
         var previousMover = World.Mover;
+        DiggingTable.Current.SlumpOn = false; // (these count the drill's own ops: GameSandboxSlump.cs adds its own; the finally loads the table again)
         try
         {
             SculptBasics();
@@ -774,6 +775,8 @@ public static partial class SelfTest
         var clock = Stopwatch.StartNew();
         var now = 0.0;
         var wasInfinite = sb.InfiniteParts;
+        var slump = DiggingTable.Current.SlumpOn;
+        DiggingTable.Current.SlumpOn = false; // (these count the drill's own ops: GameSandboxSlump.cs adds its own)
         yard.RestoreProps();
         World.SetMap(yard);
         TerrainData Copy()
@@ -894,6 +897,7 @@ public static partial class SelfTest
         }
         finally
         {
+            DiggingTable.Current.SlumpOn = slump;
             sb.InfiniteParts = wasInfinite;
             yard.RestoreProps();
             World.SetMap(previous);

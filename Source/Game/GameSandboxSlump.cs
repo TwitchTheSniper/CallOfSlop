@@ -9,7 +9,7 @@ namespace CallOfSlop;
 /// move ground downhill: a small <see cref="DigKind.Scoop"/> off the upper edge and a fill of the same kind and volume at the foot, both
 /// through <see cref="Dig"/>, so every peer gets the same ops and nothing new is on the wire. Stone holds a face, and so does ground nobody
 /// dug (the steepness must be the digging's). What a fill comes short of is owed to the next one of its kind, so volume is kept. A move
-/// never fills onto a player or a body, nor takes ground from under one (<see cref="FillBuries"/>). Moves come out of the scoops' op budget
+/// never fills onto a player or a body, nor takes ground from under one (<see cref="SlumpBlocked"/>, <see cref="FillBuries"/>'s rule by a body's whole box). Moves come out of the scoops' op budget
 /// (<see cref="ConstructWorld.ScoopOps"/>), at most <c>slump.movesPerStep</c> a scoop step, and stop at the slump's own share of the log.
 /// </summary>
 public sealed partial class Game
@@ -239,6 +239,36 @@ public sealed partial class Game
         return v;
     }
 
+    /// <summary>
+    /// Would a fill there put ground on a live player or into a body? <see cref="FillBuries"/>'s rule, cheaper and coarser, for a step that
+    /// asks many times a tick: a body counts by its whole box, not part by part, and nothing is allocated.
+    /// </summary>
+    private bool SlumpBlocked(IDigGround g, in DigOp op)
+    {
+        var r = World.PlayerRadius;
+        foreach (var p in Players.Values)
+        {
+            if (!p.Alive)
+                continue;
+            var head = p.Position + GravityFrames.UpAt(p.Position) * World.HeightOf(p.Sim.Stance);
+            if (g.FillTouches(in op, Vector3.Min(p.Position, head) - new Vector3(r), Vector3.Max(p.Position, head) + new Vector3(r)))
+                return true;
+        }
+        var reach = 2 * op.Radius;
+        foreach (var c in Constructs.Bodies)
+        {
+            c.WorldBounds(out var bmin, out var bmax);
+            if (bmin.X > op.At.X + reach || bmax.X < op.At.X - reach || bmin.Z > op.At.Z + reach || bmax.Z < op.At.Z - reach || bmin.Y > op.At.Y + reach || bmax.Y < op.At.Y - reach)
+                continue;
+            if (g.FillTouches(in op, bmin, bmax))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Forgets every spot (the ground a fresh world digs for itself, its caves, doesn't slump).</summary>
+    internal void SlumpForget() => _slumpCount = 0;
+
     /// <summary>The highest top of the ground at a point (along its up), the top as built there, whether its column is dug or filled, and the point on that top.</summary>
     private static bool SlumpTop(IDigGround g, Vector3 q, out float top, out float built, out bool touched, out Vector3 onTop, out Vector3 up)
     {
@@ -337,7 +367,7 @@ public sealed partial class Game
                 return 0;
         }
         // Ground holds under a player or a body standing on it, as it never fills onto one.
-        if (FillBuries(g, scoop with { Kind = DigKind.FillDirt }) != null)
+        if (SlumpBlocked(g, scoop with { Kind = DigKind.FillDirt }))
             return 0;
         if (_slumpMoves >= table.SlumpMovesPerStep || Constructs.ScoopOps + 2 > table.ScoopOpsPerStep || g.Ops.Count + 2 > table.SlumpLogCap)
             return -1;
@@ -359,7 +389,7 @@ public sealed partial class Game
         var fillKind = DigKind.FillDirt + (byte)kind;
         var foot = lo - across * 0.15f; // (the ball sunk a share of its radius: a low cap that spreads, not a lump with air under its sides)
         var fill = new DigOp(fillKind, foot - upLo * (SlumpSink * scoop.Radius), scoop.Radius).Quantised;
-        if (FillBuries(g, in fill) != null)
+        if (SlumpBlocked(g, in fill))
             return 0; // (nowhere to put it: the face holds)
         _slumping = true;
         try
@@ -378,7 +408,7 @@ public sealed partial class Game
                 vf = g.Measure(in fill, table.Ground, table.StoneDepth, kinds);
             }
             var put = 0f;
-            if (want > 1e-3f && vf > 1e-3f && FillBuries(g, in fill) == null)
+            if (want > 1e-3f && vf > 1e-3f && !SlumpBlocked(g, in fill))
             {
                 var b2 = SlumpSolid(foot, upLo, fill.Radius, floor);
                 if (Dig(fill) > 0)
