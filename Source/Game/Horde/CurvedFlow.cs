@@ -94,7 +94,7 @@ public sealed class CurvedFlow
         if (planet.EditsIfMade is not { } e || e.FloodVersion == f.FloodVersion || _tick - f.FloodChecked < FloodCheckTicks || _floodHashed == _tick)
             return false;
         f.FloodChecked = _tick;
-        _floodHashed = _tick; // (one field a tick: the hash walks every flooded column, about 1 ms for a 40 m crater's)
+        _floodHashed = _tick; // (one field a tick)
         if (FloodHash(planet, f.O) != f.FloodHash)
             return true;
         f.FloodVersion = e.FloodVersion;
@@ -254,7 +254,7 @@ public sealed class CurvedFlow
     private bool Lay(Planetoid planet, Field f, ref int budget)
     {
         var centre = planet.Center;
-        if (f.Laid == 0)
+        if (f.Laid == 0 && budget > 0) // (once, as its first cell goes in: a field waiting for budget hashes nothing)
         {
             (f.WetSeas, f.WetRivers) = planet.WaterNear(f.O, N * Cell * 0.75f); // (the field's corners: half its diagonal and a little)
             f.FloodVersion = planet.EditsIfMade?.FloodVersion ?? 0;
