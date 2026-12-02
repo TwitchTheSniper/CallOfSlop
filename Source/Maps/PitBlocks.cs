@@ -29,8 +29,11 @@ public sealed class PitBlocks
     /// <summary>Most bytes a blob's columns inflate to (64 cells x 16 columns x 16 spans is about 140 KB at 1 m cells; room for bigger cells).</summary>
     public const int MaxRaw = 8 << 20;
 
-    /// <summary>The blob's first byte (its layout): 2 marks a column still as built with one byte (<see cref="Writer.AsBuilt"/>); 1 (protocol 538) is still read.</summary>
-    public const byte Layout = 2;
+    /// <summary>
+    /// The blob's first byte (its layout): 3 keeps a column's fills as bands by kind (<see cref="FillBands"/>); 2 marked a column still as built
+    /// with one byte (<see cref="Writer.AsBuilt"/>) and kept one fill a column; 1 (protocol 538) had no as-built byte. All three are read.
+    /// </summary>
+    public const byte Layout = 3;
 
     // Per block: the change count its blob was written at (Fresh), the blob (null: no dug cell there), and the count last seen and when.
     private struct Held
@@ -172,13 +175,17 @@ public sealed class PitBlocks
         /// <summary>A cell of the block: is it dug (then its columns follow)?</summary>
         public void Cell(bool dug) => _w.Write((byte)(dug ? 1 : 0));
 
-        /// <summary>One column: its spans (bottom-top pairs, lowest first), its fill's kind (0 none) and where that fill starts.</summary>
-        public void Column(ReadOnlySpan<float> spans, byte fillKind, float fillLo)
+        /// <summary>One column: its spans (bottom-top pairs, lowest first), then its fill bands (a count, then bottom, top and a kind byte each).</summary>
+        public void Column(ReadOnlySpan<float> spans, ReadOnlySpan<float> bands)
         {
             _w.Write((byte)(spans.Length / 2));
-            _w.Write(fillKind);
-            if (fillKind != 0)
-                _w.Write(fillLo);
+            _w.Write((byte)(bands.Length / FillBands.Stride));
+            for (var k = 0; k < bands.Length; k += FillBands.Stride)
+            {
+                _w.Write(bands[k]);
+                _w.Write(bands[k + 1]);
+                _w.Write((byte)bands[k + 2]);
+            }
             foreach (var f in spans)
                 _w.Write(f);
         }
@@ -210,7 +217,7 @@ public sealed class PitBlocks
 
         public static Reader? Open(byte[]? blob)
         {
-            if (blob is not { Length: > 1 } || blob[0] is not (1 or Layout))
+            if (blob is not { Length: > 1 } || blob[0] is not (1 or 2 or Layout))
                 return null;
             try
             {
@@ -239,21 +246,40 @@ public sealed class PitBlocks
         public bool Cell() => _r.ReadByte() != 0;
 
         /// <summary>
-        /// One column into <paramref name="spans"/> (room for <see cref="TerrainEdits.MaxSpans"/> spans). Returns its span count (0: as built, nothing
-        /// read into <paramref name="spans"/>; -1: bad).
+        /// One column into <paramref name="spans"/> (room for <see cref="TerrainEdits.MaxSpans"/> spans) and its fill bands into <paramref name="bands"/>
+        /// (room for <see cref="FillBands.Max"/>; <paramref name="bandFloats"/> the floats read). Returns its span count (0: as built, nothing read;
+        /// -1: bad). An older layout's one fill comes back as one band from where it started to the column's top.
         /// </summary>
-        public int Column(Span<float> spans, out byte fillKind, out float fillLo)
+        public int Column(Span<float> spans, Span<float> bands, out int bandFloats)
         {
-            fillLo = 0;
-            fillKind = 0;
+            bandFloats = 0;
             var n = _r.ReadByte();
             if (n == 0 && _layout >= 2)
                 return 0;
-            fillKind = _r.ReadByte();
-            if (n == 0 || n > TerrainEdits.MaxSpans || fillKind > (byte)GroundKind.COUNT)
+            if (_layout < 3)
+            {
+                var fillKind = _r.ReadByte();
+                if (n == 0 || n > TerrainEdits.MaxSpans || fillKind > (byte)GroundKind.COUNT)
+                    return -1;
+                var fillLo = fillKind != 0 ? _r.ReadSingle() : 0;
+                for (var q = 0; q < n * 2; q++)
+                    spans[q] = _r.ReadSingle();
+                bandFloats = FillBands.FromOldLayout(fillKind, fillLo, spans[..(n * 2)], bands);
+                return n;
+            }
+            var nb = _r.ReadByte();
+            if (n > TerrainEdits.MaxSpans || nb > FillBands.Max)
                 return -1;
-            if (fillKind != 0)
-                fillLo = _r.ReadSingle();
+            for (var k = 0; k < nb; k++)
+            {
+                bands[k * FillBands.Stride] = _r.ReadSingle();
+                bands[k * FillBands.Stride + 1] = _r.ReadSingle();
+                var kind = _r.ReadByte();
+                if (kind >= (byte)GroundKind.COUNT)
+                    return -1;
+                bands[k * FillBands.Stride + 2] = kind;
+            }
+            bandFloats = nb * FillBands.Stride;
             for (var q = 0; q < n * 2; q++)
                 spans[q] = _r.ReadSingle();
             return n;

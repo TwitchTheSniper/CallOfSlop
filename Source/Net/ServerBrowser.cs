@@ -962,7 +962,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      list (as a machine's did), and a new part file (Small Ballast Slab) moves the ids of the parts loaded after it.
     // 557: hard rock and blasting (terrain brief G, 2026-12-02; TERRAIN-DIGGING.md "Hard rock", "Blasting"): the Blast Charge's part file came in
     //      (Constructs/Parts/DrillKit), so part ids after it move; no message changed (rubble is an ordinary FillStone op).
-    public const ushort ProtocolVersion = 557;
+    // 558: rock layers in dug walls and a material per span (terrain brief L, 2026-12-02; TERRAIN-DIGGING.md "Material per span"): a pit
+    //      block's blob may be layout 3 (a column's fills as bands by kind), which an older peer refuses; no message changed.
+    public const ushort ProtocolVersion = 558;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
