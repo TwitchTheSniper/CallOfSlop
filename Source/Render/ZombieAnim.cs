@@ -937,11 +937,11 @@ public static class ZombieAnim
         p.FootL = Vector3.Transform(p.FootL, s);
     }
 
-    /// <summary>Armour plates (an armoured type, Source/Game/ZombieTypes.cs): a helmet over the head (bit 0) and a chest plate on the torso (bit 1), dull steel. Returns the boxes drawn.</summary>
-    public static int DrawPlates(Renderer g, in ZombiePose p, byte plates)
+    /// <summary>Armour plates (an armoured type, Source/Game/ZombieTypes.cs): a helmet over the head (bit 0) and a chest plate on the torso (bit 1), dull steel (bark on a bark-dressed type). Returns the boxes drawn.</summary>
+    public static int DrawPlates(Renderer g, in ZombiePose p, byte plates, bool bark = false)
     {
         var n = 0;
-        var steel = new Vector3(0.42f, 0.43f, 0.46f);
+        var steel = bark ? ZombieDressLook.BarkPlate : new Vector3(0.42f, 0.43f, 0.46f);
         if ((plates & 1) != 0)
         {
             g.Draw(Matrix4x4.CreateScale(0.3f, 0.2f, 0.32f) * Matrix4x4.CreateTranslation(0, 0.93f, -0.03f) * p.Head, steel);
