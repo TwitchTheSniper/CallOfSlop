@@ -1037,7 +1037,7 @@ public sealed class PhysicsWorld : IWorldQuery
             return;
         var dug = d.IsDug ? d.Edits : null;
         if (dug != null)
-            AddDug(dug, d, i0, i1, j0, j1, min, max, into); // dug cells: their block faces (TerrainEdits.cs); the loops below skip them
+            AddDug(dug, d, Math.Max(i0 - 1, 0), Math.Min(i1 + 1, d.CountX - 2), Math.Max(j0 - 1, 0), Math.Min(j1 + 1, d.CountZ - 2), min, max, into); // dug cells: their block faces (TerrainEdits.cs), a cell round the box too (a rounded wall's node moves up to a quarter column into the next cell: GroundSkin.Node); the loops below skip them
         if (d.Voids != null)
         {
             AddTerrainVoids(d, i0, i1, j0, j1, min, max, into);
