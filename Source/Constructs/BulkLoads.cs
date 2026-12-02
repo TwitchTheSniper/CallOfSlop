@@ -24,8 +24,8 @@ public static class BulkLoads
     /// <summary>Is a store's mix list part of its bin's load (false: a production machine's input)?</summary>
     public static bool BinMix(ConstructPartDef d) => !d.IsRefiner && !d.IsAssembler;
 
-    /// <summary>Does a bin count what it holds by volume (false: a machine's own bin, sized by its own rule)?</summary>
-    public static bool ByVolume(ConstructPartDef d) => d.IsBin && !d.IsRefiner && !d.IsAssembler && !d.IsRecycler && !d.IsLaserCutter && !d.IsGrowFormer && d.Stockpile != StockpilePiece.Pad;
+    /// <summary>Does a bin count what it holds by volume (false: a machine's own bin, sized by its own rule: an Extruder's stock goes by its die's units)?</summary>
+    public static bool ByVolume(ConstructPartDef d) => d.IsBin && !d.IsRefiner && !d.IsAssembler && !d.IsRecycler && !d.IsExtruder && !d.IsLaserCutter && !d.IsGrowFormer && d.Stockpile != StockpilePiece.Pad;
 
     /// <summary>What a bin's load takes of its capacity, in units at <see cref="RecyclingTable.UnitsPerCubicMetre"/>.</summary>
     public static float Used(ConstructPartDef d, CStore st)
@@ -41,6 +41,20 @@ public static class BulkLoads
     /// <summary>Units of <paramref name="material"/> that still go into a bin of <paramref name="capacity"/> beside what it holds.</summary>
     public static int Room(int capacity, ConstructPartDef d, CStore st, byte material) =>
         (int)MathF.Floor(MathF.Max(0, capacity - Used(d, st)) * RecyclingTable.Current.BinShare(material) + 1e-3f);
+
+    /// <summary>Units of <paramref name="material"/> that still go into a part's bin as it is now (empty or not): what a tip-in offers.</summary>
+    public static int RoomFor(Construct c, int part, CStore st, byte material)
+    {
+        var d = c.DefOf(part);
+        var cap = ConstructStorage.Capacity(c, part);
+        if (d.Stockpile == StockpilePiece.Pad || !ByVolume(d))
+            return Math.Max(0, ConstructStorage.Capacity(c, part, st) - st.Amount);
+        return Room(cap, d, st, material);
+    }
+
+    /// <summary>What share of a bin's capacity its load takes, 0 to 1 (a screen's bar).</summary>
+    public static float FullShare(ConstructPartDef d, CStore st, int capacity) =>
+        Math.Clamp((ByVolume(d) ? Used(d, st) : st.Amount) / Math.Max(1f, capacity), 0, 1);
 
     /// <summary>Every unit a bin holds, its mix included.</summary>
     public static int Total(ConstructPartDef d, CStore st)

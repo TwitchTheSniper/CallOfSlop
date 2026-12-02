@@ -954,7 +954,10 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 553: pit plans (brief B, Sean 2026-12-02; TERRAIN-DIGGING.md "Pit plans"): Msg.PitPlans in RemovedJobs' slot (Msg is full); CActKind.Sculpt
     //      takes kind bytes 0xF0-0xF3 for the survey (add: u8 shape, 3 x vec stakes, 4 x f32 depth, bench height, bench width, ramp width;
     //      remove and guard: u16 plan id) and the hand bench (vec at).
-    public const ushort ProtocolVersion = 553;
+    // 554: weight and mixed loads (terrain brief C, 2026-12-02; gathering-and-salvage.md "Weight and mixed loads"): loose bulk at 100 units a
+    //      cubic metre with new kg a unit (both peers must read the same Recycling and Digging tables), a scoop's or cutter's bin sends its mix
+    //      list (as a machine's did), and a new part file (Small Ballast Slab) moves the ids of the parts loaded after it.
+    public const ushort ProtocolVersion = 554;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
