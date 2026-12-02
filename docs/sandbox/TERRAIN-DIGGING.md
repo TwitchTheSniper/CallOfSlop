@@ -444,4 +444,6 @@ Heaps and dirt walls behave like dirt; rock holds a face (`GameSandboxSlump.cs`,
 ## Next slices
 
 1. Nav patches around craters, foliage removed over dug ground, rock that digs slower.
-2. Artillery.
+2. Underground mining on bores (briefs K2-K6): lamps and dark voids, the road header and decline, the boring machine and lining, the shaft
+   and its hoist, core logs.
+3. Artillery.
