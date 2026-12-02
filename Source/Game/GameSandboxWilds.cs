@@ -24,6 +24,7 @@ public sealed partial class Game
     private readonly double[] _wildNext = new double[256];
     private double _wildSweep;
     private readonly float[] _wildShares = new float[PlanetBiomes.MaxBiomes];
+    private readonly Player?[] _wildSurgeFor = new Player?[256];
     private readonly double[] _wildSurgeUntil = new double[256], _wildNoiseAt = Enumerable.Repeat(double.NegativeInfinity, 256).ToArray();
     private int _wildRowAt = -1;
 
@@ -72,6 +73,12 @@ public sealed partial class Game
             // A surge (Sean 2026-12-02: "large quantities when the situation demands it"): the row where they stand names a
             // bigger count for a while on a trigger. Past the individual cap the rest is the crowd tier's (thread G's hook).
             var surging = false;
+            if (!ReferenceEquals(_wildSurgeFor[p.Id], p))
+            {
+                _wildSurgeFor[p.Id] = p; // (a new person on this id: no surge carried over from the last)
+                _wildSurgeUntil[p.Id] = 0;
+                _wildNoiseAt[p.Id] = double.NegativeInfinity;
+            }
             if (here?.Surge is { } sg)
             {
                 if (WildSurgeTrigger(p, sg, now))
@@ -212,7 +219,11 @@ public sealed partial class Game
         var r = SbRand() * (row.CastCum.Length > 0 ? row.CastCum[^1] : 0);
         for (var i = 0; i < row.CastCum.Length; i++)
             if (r < row.CastCum[i])
-                return row.CastTypes[i];
+            {
+                var k = row.CastTypes[i];
+                var t = ZRules.TypeAt(k);
+                return t.MaxAlive > 0 && ZAliveOfType(k) >= t.MaxAlive ? 0 : k; // (a capped type, the juggernaut: the walker once its cap is out)
+            }
         return 0;
     }
 
@@ -231,11 +242,22 @@ public sealed partial class Game
                 Console.WriteLine($"[wilds] {(row.Name == "" ? "the default row" : row.Name)}: no zombie type \"{row.CastKeys[i]}\" yet, the walker rises instead");
                 k = 0;
             }
+            else if (GravityFrames.Curved && !WildLeapsOnCurved && ZRules.Types[k].Special is "pounce" or "climb")
+            {
+                Console.WriteLine($"[wilds] {row.Name}: \"{row.CastKeys[i]}\" leaps or climbs in world +Y, wrong on a round world: the walker rises instead until that is fixed");
+                k = 0;
+            }
             row.CastTypes[i] = k;
             row.CastCum[i] = cum += row.CastWeights[i];
         }
         row.CastRules = ZRules;
     }
+
+    /// <summary>
+    /// Do pounces and free climbs work along a planetoid's local up (Tangle wilds thread B)? Until then a cast's pouncers
+    /// and climbers rise as walkers on a round world; thread B sets this true with its fix.
+    /// </summary>
+    internal const bool WildLeapsOnCurved = false;
 
     // ---- Nests' hooks (thread E: wilds.nests). Until nests exist the ground is as the rules say. ----
 
@@ -366,6 +388,7 @@ public sealed partial class Game
         Array.Clear(WildByBiome);
         Array.Clear(WildQuietCount);
         Array.Clear(_wildSurgeUntil);
+        Array.Clear(_wildSurgeFor);
         Array.Fill(_wildNoiseAt, double.NegativeInfinity);
         WildSurgeWanted = 0;
         ZFlow.Clear();

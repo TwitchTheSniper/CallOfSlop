@@ -42,7 +42,9 @@ planetoid with `biomes` rows (`WildsGround.cs` holds the rules; the game and the
   a high flat top (`Planetoid.OnHighTop`: inside a tepui's wall, a karst tower's top), the noise mask (its cut found
   from 4,096 even samples of the sphere once), a biome row of 0, and (thread E) a cleared nest's ground.
 - **Casts.** Every zombie type has a place (Sean, 2026-12-02); a key with no type yet (mire, stalker, dropper,
-  barkback, hollow, sporer: thread C) rises as the walker with one `[wilds]` log line per row.
+  barkback, hollow, sporer: thread C) rises as the walker with one `[wilds]` log line per row, and so do pouncers and
+  climbers on a round world until their leaps and climbs work along the local up (`WildLeapsOnCurved`, thread B). A type
+  with an alive cap (the juggernaut) rises as the walker once its cap is out.
 - **Surge** (Sean, 2026-12-02: "large quantities of zombies when the situation demands it"): a row's
   `"surge": {"zombies": N, "seconds": S, "on": "noise" | "night" | "alarm" | [...]}`. When the row with the most share
   where a person stands has one and its trigger is on (their shot at a zombie or blast in the last 3 s; the sun 6 degrees
@@ -84,8 +86,8 @@ nothing within 300 m of the landing at the pole.
 
 ## Trying it
 
-`--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]` (SelfTestWildsCheck.cs) stands an immune host at the pole and
-in Tangle's jungle (5, 100 when named; 30, 60 by default with the pole): a shot at the nearest trunk, a body inside it, a
+`--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]` (SelfTestWildsCheck.cs) stands an immune host at the pole (inside the
+landing's safe ring), 700 m off it (87.5, 0) and in Tangle's jungle (30, 60; or one spot named), 60 s each: a shot at the nearest trunk, a body inside it, a
 walk into it, then S seconds of the wilds (raised, sent away, reached the host, stood stuck; risings by biome and by
 type, spawn tries refused by reason; a shot at three quarters of the run and what a surge wanted past the cap), the
 fields (laid, solved, blocked and reachable cells, their cost warm, a relay after the host steps 30 m) and the tick, to

@@ -5,9 +5,9 @@ namespace CallOfSlop;
 
 /// <summary>
 /// <c>--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]</c>: headless, a map's wild zombies (GameSandboxWilds.cs)
-/// round a host standing still (immune) on a planetoid, at the pole and at a jungle spot (or the one named), a shot at
+/// round a host standing still (immune) on a planetoid, at the pole, 700 m off it and at a jungle spot (or the one named), a shot at
 /// three quarters of the run (a noise surge). Per spot:
-/// the trunks (a shot meets one, a body inside one is blocked, a walk into one stops at it), then S game seconds (40
+/// the trunks (a shot meets one, a body inside one is blocked, a walk into one stops at it), then S game seconds (60
 /// unless named) of the wilds: zombies raised and sent away, how many reached the host, how many stood stuck, the
 /// fields (laid, solved, blocked and reachable cells), the server tick (mean, 95th percentile, worst) and the fields'
 /// share of it, bytes allocated a tick. Writes <c>wildscheck.log</c> next to the self-test log; nothing else is touched.
@@ -17,9 +17,9 @@ public static partial class SelfTest
     public static int WildsCheck(string[] args)
     {
         string? After(string flag) => args.SkipWhile(a => !a.Equals(flag, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault();
-        var seconds = double.TryParse(After("--seconds"), System.Globalization.CultureInfo.InvariantCulture, out var s) ? Math.Clamp(s, 5, 300) : 40;
+        var seconds = double.TryParse(After("--seconds"), System.Globalization.CultureInfo.InvariantCulture, out var s) ? Math.Clamp(s, 5, 300) : 60;
         var mapName = After("--map") ?? "Tangle";
-        var spots = new List<(float Lat, float Lon)> { (89.9f, 0), (30, 60) };
+        var spots = new List<(float Lat, float Lon)> { (89.9f, 0), (87.5f, 0), (30, 60) }; // (the pole is in the landing's safe ring; 87.5 is 700 m out)
         if (After("--at") is { } at && at.Split(',') is [var la, var lo]
             && float.TryParse(la, System.Globalization.CultureInfo.InvariantCulture, out var lat) && float.TryParse(lo, System.Globalization.CultureInfo.InvariantCulture, out var lon))
             spots = [(lat, lon)];
