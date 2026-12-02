@@ -25,7 +25,7 @@ public sealed partial class Zombie
 
     public float PounceYaw;
 
-    /// <summary>A wall climber scaling a wall of its own choosing (server; the bell siege's climb is <see cref="ScaleRank"/>): out from the wall, the wall's top and when it may try again.</summary>
+    /// <summary>A wall climber scaling a wall of its own choosing (server; the bell siege's climb is <see cref="ScaleRank"/>): out from the wall, the wall's top (its height over <c>ClimbFrom</c> along the up there: a planet's local one) and when it may try again.</summary>
     public bool FreeClimb;
 
     public Vector3 ClimbOut;
@@ -192,10 +192,10 @@ public sealed partial class Game
         var k = z.Kind.Knockback;
         if (k <= 0)
             return;
-        var dir = t.Position - z.Position;
-        dir.Y = 0;
-        dir = dir.LengthSquared() > 1e-4f ? Vector3.Normalize(dir) : World.FlatForward(z.Yaw);
-        Knock(t, dir * k + new Vector3(0, Knockback.LiftBase + k * Knockback.Lift, 0));
+        HordeFrame.At = z.Position; // (a planet: away and up in the zombie's own frame, not the world's x, z and +Y)
+        var dir = HordeFrame.Level(t.Position - z.Position);
+        dir = dir.LengthSquared() > 1e-4f ? Vector3.Normalize(dir) : HordeFrame.Forward(z.Yaw);
+        Knock(t, dir * k + HordeFrame.Up * (Knockback.LiftBase + k * Knockback.Lift));
         ZKnocks++;
     }
 
@@ -217,10 +217,10 @@ public sealed partial class Game
             hp = 0;
             z.Plates &= (byte)~(1 << zone);
             ZPlatesOff++;
-            Audio.Effect3D(Sfx.BreakMetal, z.Position + new Vector3(0, zone == 0 ? 1.6f * z.Kind.Height : 1.1f * z.Kind.Height, 0), 0.8f, MixBus.Zombies);
+            Audio.Effect3D(Sfx.BreakMetal, HordeFrame.Above(z.Position, zone == 0 ? 1.6f * z.Kind.Height : 1.1f * z.Kind.Height), 0.8f, MixBus.Zombies);
         }
         else
-            Audio.Effect3D(Sfx.HitTick, z.Position + new Vector3(0, 1.2f, 0), 0.4f, MixBus.Zombies);
+            Audio.Effect3D(Sfx.HitTick, HordeFrame.Above(z.Position, 1.2f), 0.4f, MixBus.Zombies);
         z.FlinchTick = ServerTick; // (it still shows the hit)
         return true;
     }
@@ -252,12 +252,12 @@ public sealed partial class Game
             return;
         }
         var to = t.Position - z.Position;
-        if (Flat(to) > ZombieReachFor(z) + World.PlayerRadius + 0.8f || MathF.Abs(to.Y) > 2f)
+        if (HordeFrame.Flat(to) > ZombieReachFor(z) + World.PlayerRadius + 0.8f || MathF.Abs(HordeFrame.Vert(to)) > 2f)
         {
             ReleaseGrab(z, now); // (pushed or teleported out of its arms)
             return;
         }
-        z.Yaw = MathF.Atan2(to.X, -to.Z);
+        z.Yaw = HordeFrame.Yaw(to);
         MoveZombie(z, z.Yaw, false, false);
         if (now >= z.GrabNext)
         {
@@ -300,22 +300,28 @@ public sealed partial class Game
         var k = z.Kind;
         if (k.PounceRange <= 0 || now < z.PounceReadyAt || !z.Sim.Grounded || z.Crawler || z.Door >= 0)
             return false;
+        // All in the zombie's own frame (HordeFrame): on a planet "up" is away from its centre, not the world's +Y, so a
+        // leap on Tangle's far side arcs over the ground as one at its pole does.
+        HordeFrame.At = z.Position;
+        var up = HordeFrame.Up;
         var to = target.Position - z.Position;
-        var flat = Flat(to);
-        if (flat < ZombieReachFor(z) + World.PlayerRadius + 0.8f || flat > k.PounceRange || MathF.Abs(to.Y) > 2.5f)
+        var flat = HordeFrame.Flat(to);
+        var rise = HordeFrame.Vert(to);
+        if (flat < ZombieReachFor(z) + World.PlayerRadius + 0.8f || flat > k.PounceRange || MathF.Abs(rise) > 2.5f)
             return false;
-        var o = z.Position + new Vector3(0, 1.2f, 0);
-        var d = target.Position + new Vector3(0, 1f, 0) - o;
+        var o = z.Position + up * 1.2f;
+        var d = HordeFrame.Above(target.Position, 1f) - o;
         var len = d.Length();
         if (len > 0.3f && World.Query.Raycast(o, d / len, len, QueryFilter.Shots) < len - 0.3f)
             return false;
-        var dir = new Vector3(to.X, 0, to.Z) / flat;
+        var dir = HordeFrame.Level(to) / flat;
         var t = flat / k.PounceSpeed;
-        var vy = Math.Clamp((to.Y + 0.5f * World.Gravity * t * t) / t, 2.5f, 9f);
-        z.Sim.Velocity = dir * k.PounceSpeed + new Vector3(0, vy, 0);
+        var g = GravityFrames.Curved ? GravityFrames.GravityAt(z.Position).Length() : World.Gravity; // (the pull it will fall by: a planet's own; flat maps as before)
+        var vy = Math.Clamp((rise + 0.5f * g * t * t) / t, 2.5f, 9f);
+        z.Sim.Velocity = dir * k.PounceSpeed + up * vy;
         z.Sim.Grounded = false;
-        z.Sim.Position += new Vector3(0, 0.05f, 0);
-        z.PounceYaw = z.Yaw = MathF.Atan2(dir.X, -dir.Z);
+        z.Sim.Position += up * 0.05f;
+        z.PounceYaw = z.Yaw = HordeFrame.Yaw(dir);
         z.PounceUntil = now + t + 0.6;
         z.PounceReadyAt = now + k.PounceCooldown;
         z.NextSwing = Math.Min(z.NextSwing, now);
@@ -359,17 +365,19 @@ public sealed partial class Game
         var k = z.Kind;
         if (k.ClimbHeight <= 0 || now < z.ClimbRetryAt || !z.Sim.Grounded || z.Crawler || target == null || z.Door >= 0)
             return false;
-        var rise = target.Position.Y - z.Position.Y;
+        // In the zombie's own frame (HordeFrame): on a planet the wall's height is along the local up, not the world's +Y.
+        HordeFrame.At = z.Position;
+        var up = HordeFrame.Up;
+        var rise = HordeFrame.Vert(target.Position - z.Position);
         var stuck = now < z.UnstickUntil;
         if (rise < 1.5f && !stuck)
             return false;
-        var dir = target.Position - z.Position;
-        dir.Y = 0;
+        var dir = HordeFrame.Level(target.Position - z.Position);
         if (rise < 1.5f || dir.LengthSquared() < 1e-4f)
-            dir = World.FlatForward(z.Yaw);
+            dir = HordeFrame.Forward(z.Yaw);
         else
             dir = Vector3.Normalize(dir);
-        var o = z.Position + new Vector3(0, 1f, 0);
+        var o = z.Position + up * 1f;
         var hit = World.Query.Raycast(o, dir, 1.4f, QueryFilter.Navigation);
         if (hit >= 1.4f)
         {
@@ -377,46 +385,66 @@ public sealed partial class Game
             return false;
         }
         var face = o + dir * hit;
+        var faceFoot = face - up * Vector3.Dot(face - z.Position, up); // (the wall's foot level with the zombie's feet)
         var top = -1f;
+        var land = Vector3.Zero;
         for (var h = 1.5f; h <= k.ClimbHeight; h += 0.5f)
         {
-            var p = new Vector3(z.Position.X, z.Position.Y + h, z.Position.Z);
+            var p = z.Position + up * h;
             if (World.Query.Raycast(p, dir, hit + 0.8f, QueryFilter.Navigation) >= hit + 0.8f)
             {
-                top = h;
-                break;
+                // Clear past the face: the landing just over it.
+                if (World.Map.Planetoid is { } pl
+                    && !(World.Query.Raycast(faceFoot + up * (h + 0.3f) + dir * 0.7f, -up, 2.5f, QueryFilter.Navigation, out var dh) && dh.Kind != ShapeKind.Terrain && Vector3.Dot(dh.Normal, up) >= 0.8f))
+                {
+                    // A planet's rock (outcrops, karst) slopes back and its lip is rounded over 2 m ground cells: the landing is
+                    // the first ground a little past the face that is level enough to stand on and no higher than the hands; a
+                    // face still too steep there is not the top yet, so it climbs on (or it would slide straight back down).
+                    for (var ahead = 0.8f; ahead <= 2.4f; ahead += 0.8f)
+                    {
+                        var g = pl.GroundUnder(faceFoot + up * h + dir * ahead);
+                        var gh = Vector3.Dot(g - z.Position, up);
+                        if (gh > h + 0.3f || gh < h - 2.5f || Vector3.Dot(pl.NormalUnder(g + up * 0.1f), up) < 0.8f)
+                            continue;
+                        top = h;
+                        land = g + up * 0.03f; // (just over the ground: a body set on a triangle falls through it)
+                        break;
+                    }
+                    if (top >= 0)
+                        break;
+                }
+                else
+                {
+                    // A wall on flat ground, or a built one on a planet (not its ground): just over it, as before.
+                    var over = faceFoot + up * (h + 0.3f) + dir * 0.7f;
+                    var drop = World.Query.Raycast(over, -up, 2.5f, QueryFilter.Navigation);
+                    top = h;
+                    land = drop < 2.5f ? over - up * drop : over - up * 0.3f; // (a free-standing wall: it drops off the far side)
+                    break;
+                }
             }
-            if (World.Blocked(new Vector3(z.Position.X, z.Position.Y + h - 0.9f, z.Position.Z), 1.2f))
+            if (World.Blocked(z.Position + up * (h - 0.9f), 1.2f))
             {
                 z.ClimbRetryAt = now + 2.0; // a ceiling or an overhang over where it stands: not this wall
                 return false;
             }
         }
-        if (top < 0)
-        {
-            z.ClimbRetryAt = now + 2.0;
-            return false;
-        }
-        var topY = z.Position.Y + top;
-        var over = new Vector3(face.X, topY + 0.3f, face.Z) + dir * 0.7f;
-        var drop = World.Query.Raycast(over, -Vector3.UnitY, 2.5f, QueryFilter.Navigation);
-        var land = drop < 2.5f ? over - new Vector3(0, drop, 0) : over - new Vector3(0, 0.3f, 0); // (a free-standing wall: it drops off the far side)
-        if (World.Blocked(land + new Vector3(0, 0.05f, 0)))
+        if (top < 0 || World.Blocked(land + up * 0.05f))
         {
             z.ClimbRetryAt = now + 2.0;
             return false;
         }
         z.FreeClimb = true;
         z.ClimbOut = -dir;
-        z.ClimbTopY = topY;
+        z.ClimbTopY = top; // (how high over ClimbFrom, along its up)
         z.ClimbFrom = z.Position;
         z.ClimbTo = land;
         z.VaultAt = -1;
         z.ScaleRank = -1;
         z.ScaleClimber = true;
-        z.Sim.Position = new Vector3(face.X, z.Position.Y, face.Z) - dir * 0.42f;
+        z.Sim.Position = faceFoot - dir * 0.42f;
         z.Sim.Velocity = Vector3.Zero;
-        z.Yaw = MathF.Atan2(dir.X, -dir.Z);
+        z.Yaw = HordeFrame.Yaw(dir);
         SetZState(z, ZState.Scaling, now);
         ZFreeClimbs++;
         return true;
@@ -429,13 +457,16 @@ public sealed partial class Game
         const float dt = World.TickDt;
         z.Sim.Velocity = Vector3.Zero;
         z.Sim.Grounded = true;
-        z.Yaw = MathF.Atan2(-z.ClimbOut.X, z.ClimbOut.Z);
+        var up = GravityFrames.UpAt(z.ClimbFrom); // (the wall's up: straight up off a planet; its local one on it)
+        z.Yaw = HordeFrame.Yaw(-z.ClimbOut);
         if (z.VaultAt >= 0)
         {
             var vs = ZRules.Climb.VaultSeconds;
             var t = (float)Math.Clamp((now - z.VaultAt) / vs, 0, 1);
             var v = Vector3.Lerp(z.VaultFrom, z.ClimbTo, t);
-            v.Y = MathF.Max(v.Y, MathF.Min(z.VaultFrom.Y, z.ClimbTo.Y)) + MathF.Sin(t * MathF.PI) * 0.5f;
+            var hv = Vector3.Dot(v - z.ClimbFrom, up);
+            var floor = MathF.Min(Vector3.Dot(z.VaultFrom - z.ClimbFrom, up), Vector3.Dot(z.ClimbTo - z.ClimbFrom, up));
+            v += up * (MathF.Max(hv, floor) - hv + MathF.Sin(t * MathF.PI) * 0.5f);
             z.Sim.Position = t >= 1 ? z.ClimbTo : v;
             if (t >= 1)
             {
@@ -456,10 +487,9 @@ public sealed partial class Game
             }
             return;
         }
-        var pos = z.Sim.Position;
-        var h = pos.Y + k.ClimbSpeed * dt;
-        z.Sim.Position = new Vector3(pos.X, h, pos.Z);
-        if (h >= z.ClimbTopY)
+        var pos = z.Sim.Position + up * (k.ClimbSpeed * dt);
+        z.Sim.Position = pos;
+        if (Vector3.Dot(pos - z.ClimbFrom, up) >= z.ClimbTopY)
         {
             z.VaultAt = now;
             z.VaultFrom = z.Sim.Position;
@@ -474,7 +504,7 @@ public sealed partial class Game
         var k = z.Kind;
         if (k.BurstRadius <= 0)
             return;
-        var at = z.Position + new Vector3(0, 1f, 0);
+        var at = HordeFrame.Above(z.Position, 1f);
         foreach (var p in Players.Values)
         {
             if (!IsStanding(p))
