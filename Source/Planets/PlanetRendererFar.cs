@@ -12,6 +12,9 @@ namespace CallOfSlop;
 /// </summary>
 public sealed unsafe partial class PlanetRenderer
 {
+    /// <summary>--no-far-dug: coarse pages as built over dug ground (a before picture, a cost check).</summary>
+    public static bool FarDugOff;
+
     /// <summary>The time (ms) a frame may spend reading changed blocks' tops for the far pages; the rest wait.</summary>
     public const double FarDugMs = 1.0;
 
@@ -62,7 +65,7 @@ public sealed unsafe partial class PlanetRenderer
     /// <summary>Each frame, before the pages are picked: the tops of blocks whose ground changed, for a bounded time.</summary>
     private void UpdateFar(Source src)
     {
-        if (src.Planet.EditsIfMade is not { } e)
+        if (FarDugOff || src.Planet.EditsIfMade is not { } e)
             return;
         var far = src.Far;
         far.BlocksPerSide = e.BlocksPerSide;

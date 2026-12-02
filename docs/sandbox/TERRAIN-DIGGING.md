@@ -117,6 +117,15 @@ bytes follow, its slice and slices (protocol 195); it is logged and sent like an
 
 A planetoid digs too, with radial columns instead of vertical ones (`Source/Planets/PlanetEdits.cs`, docs/planets/PLANETS.md "Digging"). Game code reaches either ground through `IDigGround` (`Game.DigGround`).
 
+**From afar** (`PlanetRendererFar.cs`, 2026-12-02). Dug blocks are drawn only under level-0 pages drawn that frame (their
+mask cuts the cells out). Past them the coarser pages take the dug ground themselves: the main thread keeps each dug
+block's cell tops (`PlanetEdits.CellTop`: the mean of its columns' highest tops, so caves don't show) where the page worker
+reads them, and a coarse vertex takes the mean of up to 4 x 4 cells under it (dug tops, or the ground as built) and shades
+towards dirt. A change marks the coarse pages over it, made again two a frame while the worker's queue is half empty;
+the old page is drawn until the new one is in. Reading tops costs at most `FarDugMs` (1 ms) a frame. `--no-far-dug`
+leaves the coarse pages as built (a before picture). Window verb `crater R [TARGET]` (host) digs a crater to look at:
+`crater 60 geo 30,30; view geo 30,30|1000,400,0`. Flat streamed terrain still shows dug ground only near the camera.
+
 ## Rules
 
 - **Who digs.** In Sandbox, with the lobby's Destruction setting on, on a map with terrain
