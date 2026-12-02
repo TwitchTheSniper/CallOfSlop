@@ -542,6 +542,9 @@ public static unsafe class LightGrid
         }
         """;
 
+    /// <summary>The gun's pass aboard a baked design: 1 + its ambient at the eye, and the sun there (uKeyQ's y and z; zero in every other pass).</summary>
+    private static Vector2 _eyeSky;
+
     /// <summary>The first-person gun (drawn in camera space): the grid sampled once at the eye, its direction turned into view space (mode 2).</summary>
     public static void BeginViewModel(Map map, Vector3 eye, Matrix4x4 view, double time)
     {
@@ -552,9 +555,18 @@ public static unsafe class LightGrid
         SunShadows.EndWorld(); // (camera space: the world's shadow map means nothing here, and an unlit map's probe is mode 0)
         WorldShadows.EndWorld();
         RoomShade.BeginProbe(); // (the dark interiors' maps are read at the eye: the gun is as dark as the room)
+        // (aboard a baked design, its sky at the eye instead: ShipLightBake.Sky.cs, as its walls round the eye have it)
+        var (light, ldir) = (ConstructLamps.EyeLight, ConstructLamps.EyeDir);
+        if (ConstructRender.EyeSky(eye, Lighting.Current.SunDir, out var amb, out var sun, out var baked, out var bakedDir))
+        {
+            if (RoomShade.On)
+                _eyeSky = new Vector2(1f + RoomShade.Floor + (1f - RoomShade.Floor) * amb, sun);
+            (light, ldir) = (light + baked, ldir + bakedDir); // (its baked lamps too: they light its walls but are no live lamps)
+        }
         FillProbe(ref _block, bake, eye, view, time);
-        FillProbeLamps(ref _block, ConstructLamps.EyeLight, ConstructLamps.EyeDir, view);
+        FillProbeLamps(ref _block, light, ldir, view);
         Send();
+        _eyeSky = Vector2.Zero;
     }
 
     /// <summary>Menus, gun pictures and thumbnails: the classic light (mode 0).</summary>
@@ -594,7 +606,7 @@ public static unsafe class LightGrid
         _block.Surf.Z = Bevels ? 1f : 0f;
         _block.Surf.W = Contrast ? 1f : 0f;
         _block.Surf.Y = _lastMark = MarkGlow ? 1f : 0f;
-        _block.Key = new Vector4(SunShadows.KeyLight, 0f, 0f, 0f);
+        _block.Key = new Vector4(SunShadows.KeyLight, _eyeSky.X, _eyeSky.Y, 0f);
         if (SunShadows.Live && _block.Mode.X is < 1.5f or > 2.5f) // (not the first-person gun's probe pass, drawn in its own space)
         {
             _block.ShadowVP = SunShadows.Lookup;

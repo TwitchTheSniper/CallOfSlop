@@ -111,6 +111,28 @@ public static partial class DesignCheck
                 Console.WriteLine($"[design] light bake: after {moved.Count} door(s) and {flipped.Count} switch(es), the local bakes' grid against a whole bake: {differ:N0} of {cells:N0} lit cells differ, the most by {worst:0.###}");
                 if (differ * 1000 > cells)
                     r.Fail("the local bakes' grid differs from a whole bake's");
+                // (the sky: ShipLightBake.Sky.cs; a door's bake traces it again within SkyReach of the door, so past that a step or two may differ)
+                long skyCells = 0, skyDiffer = 0, skyFar = 0;
+                var skyWorst = 0;
+                for (var z = 0; z < ship.Grid.NZ; z++)
+                    for (var y = 0; y < ship.Grid.NY; y++)
+                        for (var x = 0; x < ship.Grid.NX; x++)
+                        {
+                            int sa = ShipLightBake.CellSky(ship.Grid, x, y, z), sb = ShipLightBake.CellSky(whole.Grid, x, y, z);
+                            if ((sa | sb) == 0)
+                                continue;
+                            skyCells++;
+                            var d = Math.Abs(sa - sb);
+                            if (d == 0)
+                                continue;
+                            skyDiffer++;
+                            skyWorst = Math.Max(skyWorst, d);
+                            if (d > 6)
+                                skyFar++;
+                        }
+                Console.WriteLine($"[design] light bake: the sky after the local bakes against a whole bake: {skyDiffer:N0} of {skyCells:N0} cells with sky differ, {skyFar:N0} by more than 5%, the most by {skyWorst * 100 / 127}%");
+                if (skyFar * 1000 > skyCells)
+                    r.Fail("the local bakes' sky differs from a whole bake's");
             }
             foreach (var (k, open) in moved)
                 ConstructDoors.Settle(c, k, open);
