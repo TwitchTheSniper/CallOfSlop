@@ -661,8 +661,12 @@ public sealed class DesignEditor
                 if (o["mirror"] is not null) p.Mirror = (bool)o["mirror"]!;
                 if (o["pair"] is not null) p.Pair = (bool)o["pair"]!;
                 if (o["size"] is not null && !DesignWindowPieces.Is(p) && !DesignEngines.Is(p.Kind)) p.Size = Math.Clamp(Snap(D(o, "size"), 0.05), 0.25, 4);
-                if (o["glassW"] is not null) p.GlassW = Math.Clamp(Snap(D(o, "glassW"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxW);
-                if (o["glassH"] is not null) p.GlassH = Math.Clamp(Snap(D(o, "glassH"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxH);
+                var (gw, gh) = (p.GlassW, p.GlassH);
+                if (o["glassW"] is not null) gw = Math.Clamp(Snap(D(o, "glassW"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxW);
+                if (o["glassH"] is not null) gh = Math.Clamp(Snap(D(o, "glassH"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxH);
+                if (DesignWindowCorners.CheckSize(p, gw, gh) is { Length: > 0 } sizeErr)
+                    return sizeErr; // (a Custom window's corners scale with it: one squashed until it folds in is refused, as a corner's drag is)
+                (p.GlassW, p.GlassH) = (gw, gh);
                 if (o["shape"] is not null && WindowShapes.All.Contains(Str(o, "shape")))
                 {
                     if (Str(o, "shape") == DesignWindowCorners.Shape)

@@ -113,10 +113,6 @@ public static class DesignWindowCorners
         if (corners.Count > MaxCorners)
             return $"a window has at most {MaxCorners} corners";
         double mx = corners.Max(q => Math.Abs(q.X)), mz = corners.Max(q => Math.Abs(q.Z));
-        if (2 * mx > DesignWindowPieces.MaxH + 1e-6)
-            return $"a window is at most {DesignWindowPieces.MaxH:0.#} m tall";
-        if (2 * mz > DesignWindowPieces.MaxW + 1e-6)
-            return $"a window is at most {DesignWindowPieces.MaxW:0.#} m wide";
         for (var i = 0; i < corners.Count; i++)
         {
             var (a, b) = (corners[i], corners[(i + 1) % corners.Count]);
@@ -124,6 +120,11 @@ public static class DesignWindowCorners
                 return "two corners are on top of each other";
         }
         var rim = Rim(corners, bends, 0.05);
+        // (its bent edges as well as its corners kept inside a window's largest size)
+        if (2 * rim.Max(q => Math.Abs(q.U)) > DesignWindowPieces.MaxH + 1e-6)
+            return $"a window is at most {DesignWindowPieces.MaxH:0.#} m tall";
+        if (2 * rim.Max(q => Math.Abs(q.V)) > DesignWindowPieces.MaxW + 1e-6)
+            return $"a window is at most {DesignWindowPieces.MaxW:0.#} m wide";
         double turn = 0, area = 0;
         for (var i = 0; i < rim.Count; i++)
         {
@@ -171,6 +172,17 @@ public static class DesignWindowCorners
 
     private static double Snap(double v) => Math.Round(v / Step) * Step;
 
+    /// <summary>Why a Custom window can't take this width and height (the sliders scale its corners), or "".</summary>
+    public static string CheckSize(Piece p, double glassW, double glassH)
+    {
+        if (!Is(p))
+            return "";
+        var c = new List<(double X, double Z)>(p.Pts.Count / 2);
+        for (var i = 0; i + 1 < p.Pts.Count; i += 2)
+            c.Add((p.Pts[i] * glassH / 2, p.Pts[i + 1] * glassW / 2));
+        return Check(c, p.Bends);
+    }
+
     /// <summary>Turns a window Custom, from a rectangle of its size when it has no corners of its own yet.</summary>
     public static void Start(Piece p)
     {
@@ -202,8 +214,9 @@ public static class DesignWindowCorners
         var c = new List<(double X, double Z)>();
         for (var i = 0; i + 1 < pts.Count; i += 2)
             c.Add((pts[i] * hx, pts[i + 1] * hz));
-        if (pts.Count % 2 != 0 || Check(c, bends).Length > 0)
+        if ((pts.Count % 2 != 0 ? "an odd count of corner numbers" : Check(c, bends)) is { Length: > 0 } why)
         {
+            Console.WriteLine($"REFUSED Ship Designer: Hull window {p.Id}'s own corners ({why}): drawn as a rectangle");
             p.Shape = "Rect";
             return;
         }

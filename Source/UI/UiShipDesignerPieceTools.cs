@@ -108,11 +108,6 @@ public sealed partial class Ui
                 break;
         }
         c = [.. c.OrderBy(q => Math.Atan2(q.Z, q.X))]; // (counter-clockwise, as an outline runs)
-        if (b.Count == 0)
-        {
-            Cmd(new JsonObject { ["op"] = "setPiece", ["id"] = p.Id, ["shape"] = DesignWindowCorners.Shape });
-            return;
-        }
         PtSetCorners(p.Id, c, b, false);
     }
 
