@@ -329,7 +329,7 @@ public static unsafe partial class Program
         Crowd.AsClient = CrowdAsClient;
         Crowd.Tiers = CrowdTiers;
         CrowdCam = Gfx.CameraPosition;
-        Crowd.Prepare(_game, Gfx.CameraPosition, now, Gfx.FogRange.Y > Gfx.FogRange.X ? Gfx.FogRange.Y : 0f);
+        Crowd.Prepare(_game, Gfx.CameraPosition, now, Gfx.FogRange.Y > Gfx.FogRange.X ? Gfx.FogRange.Y : 0f, Gfx.ViewProj);
         var inst = Crowd.Inst;
         CrowdPrepMs = Crowd.PrepMs;
         (CrowdDrawnNear, CrowdDrawnMid, CrowdDrawnFar, CrowdDrawnCulled) = (inst.Count[0], inst.Count[1], inst.Count[2], inst.Culled);

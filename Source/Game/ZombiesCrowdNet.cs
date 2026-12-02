@@ -118,7 +118,15 @@ public sealed partial class Game
         }
         w.Begin(Msg.ZCrowd).U8((byte)(key ? 1 : 0)).U16((ushort)_crowdRound);
         if (key)
+        {
             w.U8((byte)cols).U8((byte)rows).F32(cell).F32(Crowd.MinX).F32(Crowd.MinZ).F32(Crowd.Y);
+            // A round world's window (HordeCrowd.Window.cs): its origin on the ground, the frame worked out from it on the client.
+            var f = Crowd.Frame;
+            w.U8((byte)(f.On ? 1 : 0));
+            if (f.On)
+                w.F32(f.O.X).F32(f.O.Y).F32(f.O.Z);
+        }
+        viewer = Crowd.Frame.ToLocal(viewer);
         var countAt = w.Length;
         w.U16(0);
         // A message that filled up stopped part-way along the cells: the next one carries on from there (and sends the far
@@ -235,9 +243,20 @@ public sealed partial class Game
             int cols = r.U8(), rows = r.U8();
             var cell = r.F32();
             float minX = r.F32(), minZ = r.F32(), y = r.F32();
-            if (cols == 0 || rows == 0 || !(cell > 0) || !float.IsFinite(minX) || !float.IsFinite(minZ) || !float.IsFinite(y))
+            if (!r.Has(1))
+                return;
+            var windowed = r.U8() == 1;
+            var origin = Vector3.Zero;
+            if (windowed)
+            {
+                if (!r.Has(12))
+                    return;
+                origin = new Vector3(r.F32(), r.F32(), r.F32());
+            }
+            if (cols == 0 || rows == 0 || !(cell > 0) || !float.IsFinite(minX) || !float.IsFinite(minZ) || !float.IsFinite(y) || !float.IsFinite(origin.X + origin.Y + origin.Z))
                 return;
             pic.Reset(round, cols, rows, cell, minX, minZ, y);
+            pic.SetWindow(windowed, origin); // (a round world: the picture's frame, its ground laid on this side: CrowdPicture)
         }
         else if (round != pic.Round)
             return; // (changes to a picture this client doesn't have: wait for the keyframe)

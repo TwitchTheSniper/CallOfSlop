@@ -22,6 +22,7 @@ public sealed partial class Game
     /// <summary>Is <paramref name="at"/> in the drawn crowd (a cell with zombies, at body height)?</summary>
     private bool InDrawnCrowd(Vector3 at)
     {
+        at = CrowdDrawFrame.ToLocal(at); // (a round world: the drawn crowd's window frame)
         if (DrawnCrowd is not { } a || a.WantAt(at.X, at.Z) <= 0)
             return false;
         var y = at.Y - a.GroundAt(at.X, at.Z);
@@ -59,9 +60,10 @@ public sealed partial class Game
             var dir = end - from;
             dir = dir.LengthSquared() > 1e-6f ? Vector3.Normalize(dir) : Vector3.UnitZ;
             CrowdBlood(end, dir, (uint)(end.X * 131) ^ (uint)(end.Z * 977) ^ (uint)i);
-            if ((flags & 4) != 0 && a.NearestStanding(end.X, end.Z, 3f) is var j and >= 0)
+            var le = CrowdDrawFrame.ToLocal(end);
+            if ((flags & 4) != 0 && a.NearestStanding(le.X, le.Z, 3f) is var j and >= 0)
             {
-                var d = (a.X[j] - end.X) * (a.X[j] - end.X) + (a.Z[j] - end.Z) * (a.Z[j] - end.Z);
+                var d = (a.X[j] - le.X) * (a.X[j] - le.X) + (a.Z[j] - le.Z) * (a.Z[j] - le.Z);
                 if (d < bestD)
                     (bestD, best) = (d, j);
             }
@@ -78,7 +80,7 @@ public sealed partial class Game
     {
         if (!CrowdOn || DrawnCrowd is not { Count: > 0 } a)
             return false;
-        var i = a.RayHit(o, d, dist, out var t, HordeCrowd.BodyRadius);
+        var i = a.RayHit(CrowdDrawFrame.ToLocal(o), CrowdDrawFrame.DirToLocal(d), dist, out var t, HordeCrowd.BodyRadius);
         if (i < 0 || t >= dist)
             return false;
         dist = t;

@@ -386,6 +386,10 @@ public static unsafe class Lighting
                 open = min(open * 2.0, 1.0);
                 sun = min(sun * 2.0, 1.0);
             }
+            else // (a surface that sees most of the sky is outside: fully lit. Karl, 2026-12-02: the Grafter's hull between two
+                 // windows, in the trough where the hull steps out, read 0.69, 0.84 and 1 from its eight directions, a hard X of
+                 // ambient across the panel. Under 0.35 (a room, a window's light on its floor) the share is kept as it is.)
+                open = mix(open, 1.0, smoothstep(0.35, 0.7, open));
             amb = mix(uRoomQ.y, 1.0, open);
         }
 

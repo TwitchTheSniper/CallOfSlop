@@ -65,6 +65,8 @@ public sealed partial class Game : IConstructTargets
     private bool CwCrowdRay(Vector3 o, Vector3 d, ref float dist)
     {
         var cd = dist;
+        o = Crowd.Frame.ToLocal(o); // (a round world: the ray in the crowd window's frame, HordeCrowd.Window.cs)
+        d = Crowd.Frame.DirToLocal(d);
         var i = Crowd.Count > 0 ? Crowd.RayHit(o, d, ref cd, out _) : -1;
         if (Crowd.MassTotal > 0 && Crowd.MassRayHit(o, d, ref cd, -1f, out var cell, out var slot, out _))
         {
