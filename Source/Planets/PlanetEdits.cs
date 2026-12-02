@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace CallOfSlop;
 
@@ -807,6 +808,7 @@ public sealed partial class PlanetEdits : IDigGround
         return Piece(p0, p1, 0f, 1f, len, 0);
     }
 
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     private float Piece(Vector3 p0, Vector3 p1, float u0, float u1, float len, int depth)
     {
         var a = Vector3.Lerp(p0, p1, u0);
@@ -942,6 +944,7 @@ public sealed partial class PlanetEdits : IDigGround
     /// meets the next cell's untouched ground (up to that ground's triangles along the shared edge, so the seam is closed).
     /// Collision and drawing share these.
     /// </summary>
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     public void CellFaces<T>(int face, int i, int j, double ox, double oy, double oz, ref T sink) where T : struct, IDigFaceSink
     {
         if (!Touched(face, i, j))
@@ -1225,6 +1228,7 @@ public sealed partial class PlanetEdits : IDigGround
     /// solid up to the ground as built, <paramref name="sp"/> to <paramref name="sq"/> along the edge, and this column draws
     /// the faces both ways.
     /// </summary>
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     private void Side<T>(ref T sink, in FaceCtx ctx, ReadOnlySpan<float> s, int c, int face, int ni, int nj, Dir3 p, Dir3 q, Vector3 up,
         int qp, int qq, int nc, int np, int nq, float sp, float sq)
         where T : struct, IDigFaceSink

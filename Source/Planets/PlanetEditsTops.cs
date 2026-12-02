@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace CallOfSlop;
 
@@ -122,6 +123,7 @@ public sealed partial class PlanetEdits
         return first;
     }
 
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     private void MakeTops(int face, int i, int j, int first, int ord)
     {
         var vs = Sub + 1;

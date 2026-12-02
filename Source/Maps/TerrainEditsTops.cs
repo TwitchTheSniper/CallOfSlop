@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace CallOfSlop;
 
@@ -81,6 +82,7 @@ public sealed partial class TerrainEdits
         return first;
     }
 
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     private void MakeTops(int i, int j, int first, int ord)
     {
         var vs = Sub + 1;

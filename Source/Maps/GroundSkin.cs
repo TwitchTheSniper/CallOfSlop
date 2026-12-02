@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace CallOfSlop;
 
 /// <summary>
@@ -156,6 +158,7 @@ public static class GroundSkin
     /// both ends of the edge (<paramref name="aP"/>, <paramref name="aQ"/>, each a straight line along it) less b's.
     /// Where lines cross the edge is cut, so each piece lies between two straight lines. Returns the pieces written.
     /// </summary>
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     public static int Walls(ReadOnlySpan<float> aP, ReadOnlySpan<float> aQ, ReadOnlySpan<float> bP, ReadOnlySpan<float> bQ, Span<WallPiece> into)
     {
         // Where any of a's lines crosses any of b's: the edge is cut there.

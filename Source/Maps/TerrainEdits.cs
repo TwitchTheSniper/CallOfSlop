@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace CallOfSlop;
 
@@ -989,6 +990,7 @@ public sealed partial class TerrainEdits : IDigGround
     /// <para><paramref name="smooth"/> (drawing only): rims are drawn with cut and filled corners (TerrainEditsSmooth.cs),
     /// so a hole's outline reads as a smooth curve, not a staircase of columns. Collision stays the columns.</para>
     /// </summary>
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     public void CellFaces<T>(int i, int j, ref T sink, bool smooth = false) where T : struct, IDigFaceSink
     {
         if (!Touched(i, j))
@@ -1211,6 +1213,7 @@ public sealed partial class TerrainEdits : IDigGround
     /// (<paramref name="nc"/> -1) it is solid up to the ground as built, <paramref name="sp"/> to <paramref name="sq"/>
     /// along the edge, and this column draws the faces both ways (untouched ground draws only its surface).
     /// </summary>
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     private void Side<T>(ref T sink, ReadOnlySpan<float> s, int c, int ni, int nj, Vector2 p, Vector2 q, Vector3 n,
         int qp, int qq, int nc, int np, int nq, float sp, float sq) where T : struct, IDigFaceSink
     {
