@@ -624,7 +624,20 @@ public sealed partial class Ui
             frame.Box(0.1f, h, 0.2f, -w / 2 - 0.05f, h / 2, 0);
             frame.Box(0.1f, h, 0.2f, w / 2 + 0.05f, h / 2, 0);
             frame.Box(w + 0.2f, 0.1f, 0.2f, 0, h + 0.05f, 0);
-            if (w > 1.3f)
+            // Its leaves as the game makes them (Karl, 2026-12-02): two sliding leaves parting in the middle, one, or a hinged leaf drawn a
+            // third open from its hinge into the room it swings into (DesignDoors.Ways: hingeW and intoW are on the ship's frame).
+            if (Str(p, "style") == ShipDesigner.DesignDoors.Hinged && Has(p, "hingeW"))
+            {
+                // On the frame: x runs along the wall (the ship's x, or its -z for a wall along z), z across it (the ship's z, or its x).
+                var hl = acrossX ? -I(p, "hingeW") : I(p, "hingeW");
+                var il = I(p, "intoW");
+                var m0 = pane.M;
+                pane.M = Matrix4x4.CreateRotationY(0.6f * il * hl) * Matrix4x4.CreateTranslation(hl * w / 2, 0, 0) * m0;
+                pane.Box(w - 0.02f, h - 0.03f, 0.06f, -hl * w / 2, h / 2, 0);
+                pane.M = m0;
+                frame.Box(0.12f, h, 0.12f, hl * (w / 2 + 0.02f), h / 2, il * 0.06f); // (its hinge post, on the side it swings to)
+            }
+            else if (I(p, "leaves", 1) == 2)
             {
                 pane.Box(w / 2 - 0.02f, h - 0.03f, 0.08f, -w / 4, h / 2, 0);
                 pane.Box(w / 2 - 0.02f, h - 0.03f, 0.08f, w / 4, h / 2, 0); // two leaves

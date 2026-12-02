@@ -132,7 +132,7 @@ public sealed class ShipDesign
             ["decks"] = new JsonArray([.. Decks.Select(d => { var j = new JsonObject { ["floor"] = R(d.Floor), ["height"] = R(d.Height) }; if (d.Hull != 0 && HullIndex(d.Hull) is var di && di >= 0) j["hull"] = di; return (JsonNode)j; })]),
             ["rooms"] = new JsonArray([.. Rooms.Select(r => { var j = r.ToJson(); j["id"] = r.Id; return (JsonNode)j; })]),
             ["pieces"] = new JsonArray([.. Pieces.Select(p => { var j = p.ToJson(); j["hull"] = HullIndex(p.Hull); j["id"] = p.Id; return (JsonNode)j; })]),
-            ["doors"] = new JsonArray([.. Doors.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["a"] = Rooms.FindIndex(r => r.Id == k.A), ["b"] = Rooms.FindIndex(r => r.Id == k.B), ["t"] = R(k.T), ["kind"] = k.Kind, ["shape"] = k.Shape, ["w"] = R(k.W), ["h"] = R(k.H), ["sill"] = R(k.Sill) })]),
+            ["doors"] = new JsonArray([.. Doors.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["a"] = Rooms.FindIndex(r => r.Id == k.A), ["b"] = Rooms.FindIndex(r => r.Id == k.B), ["t"] = R(k.T), ["kind"] = k.Kind, ["shape"] = k.Shape, ["w"] = R(k.W), ["h"] = R(k.H), ["sill"] = R(k.Sill), ["style"] = k.Kind == "Door" ? k.Style : null, ["leaves"] = k.Kind == "Door" && k.Leaves != 1 ? k.Leaves : null, ["into"] = k.Into != 0 ? Rooms.FindIndex(r => r.Id == k.Into) : null, ["hinge"] = k.Hinge != 0 ? k.Hinge : null })]),
             ["risers"] = new JsonArray([.. Risers.Select(k => (JsonNode)k.ToJson())]),
             ["joins"] = new JsonArray([.. Joins.Select(k => { var j = k.ToJson(this); j["id"] = k.Id; return (JsonNode)j; })]),
             ["passages"] = new JsonArray([.. Passages.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["a"] = Rooms.FindIndex(r => r.Id == k.A), ["b"] = Rooms.FindIndex(r => r.Id == k.B), ["join"] = Joins.FindIndex(j => j.Id == k.Join), ["kind"] = k.Kind })]),
@@ -205,7 +205,9 @@ public sealed class ShipDesign
                 if (a >= 0 && b >= 0 && a < d.Rooms.Count && b < d.Rooms.Count && a != b)
                     d.Doors.Add(new RoomDoor { Id = d.Take(dob), A = d.Rooms[a].Id, B = d.Rooms[b].Id, T = Math.Clamp(F(dob["t"], 0.5), 0, 1),
                         Kind = (string?)dob["kind"] == "Window" ? "Window" : "Door", Shape = RoomDoor.Shapes.Contains((string?)dob["shape"]) ? (string)dob["shape"]! : "Rect",
-                        W = Math.Clamp(F(dob["w"], (string?)dob["kind"] == "Window" ? 1.2 : 0.9), 0.3, 6), H = Math.Clamp(F(dob["h"], (string?)dob["kind"] == "Window" ? 0.8 : 2.1), 0.3, 3), Sill = Math.Clamp(F(dob["sill"], 1), 0, 3) });
+                        W = Math.Clamp(F(dob["w"], (string?)dob["kind"] == "Window" ? 1.2 : 0.9), 0.3, 6), H = Math.Clamp(F(dob["h"], (string?)dob["kind"] == "Window" ? 0.8 : 2.1), 0.3, 3), Sill = Math.Clamp(F(dob["sill"], 1), 0, 3),
+                        Style = (string?)dob["style"] == DesignDoors.Hinged ? DesignDoors.Hinged : DesignDoors.Sliding, Leaves = Math.Clamp((int?)dob["leaves"] ?? 1, 1, 2),
+                        Into = (int?)dob["into"] is int ia && ia >= 0 && ia < d.Rooms.Count && (ia == a || ia == b) ? d.Rooms[ia].Id : 0, Hinge = Math.Sign((int?)dob["hinge"] ?? 0) });
             }
         // Passages through an arm name their rooms and their arm by place in the list.
         foreach (var j in o["passages"]?.AsArray() ?? [])
@@ -547,6 +549,11 @@ public sealed class RoomDoor
     public string Kind = "Door"; // Door, or Window (Karl, 2026-11-24: windows between rooms, sized, in shapes)
     public string Shape = "Rect"; // a window's: Rect, Round, Oval, Arch
     public double W = 1.2, H = 0.8, Sill = 1.0;
+    // A door's leaf (Karl, 2026-12-02: doors as pieces): Sliding (1 or 2 leaves, each into the wall beside it) or Hinged (a quarter turn
+    // into room Into, 0 the bigger, on its jamb at Hinge's end of the wall: -1 the low end, 1 the high, 0 the end with more wall).
+    // A door saved before these slides, as it did (DesignDoors).
+    public string Style = DesignDoors.Sliding;
+    public int Leaves = 1, Into, Hinge;
     public static readonly string[] Shapes = ["Rect", "Round", "Oval", "Arch"];
     public bool Joins(Room a, Room b) => (A == a.Id && B == b.Id) || (A == b.Id && B == a.Id);
 }

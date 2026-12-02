@@ -249,9 +249,12 @@ public static partial class DesignParts
                         break;
                     var id = w.Door != 0 ? $"door{w.Door}" : AutoDoorId(w.A, w.B);
                     var leaf = byId.ContainsKey(id) ? id : null;
-                    Add(a, b, leaf != null ? AirWayKind.Door : AirWayKind.Open, (float)w.Area, at, leaf, leaf != null ? "door" : "doorway");
+                    var leaf2 = leaf != null && byId.ContainsKey(id + ".1") ? id + ".1" : null; // (a pair of sliding leaves: they move as one)
+                    Add(a, b, leaf != null ? AirWayKind.Door : AirWayKind.Open, (float)w.Area, at, leaf, leaf != null ? "door" : "doorway", leaf2);
                     if (leaf != null)
                         used.Add(leaf);
+                    if (leaf2 != null)
+                        used.Add(leaf2);
                     break;
                 }
                 case "shaft" or "riser":

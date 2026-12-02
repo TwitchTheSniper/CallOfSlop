@@ -526,7 +526,7 @@ function planRoomAt(p) {
 // The palette's piece dragged over the plan: put on the floor of the room under the pointer, then moved with it; let go off every room
 // and it is taken back (paletteDrop).
 function planPaletteMove(ev) {
-  if (paletteDrag.kind === "Hull window" || paletteDrag.kind === "Interior window") { planWindowMove(ev); return; }
+  if (["Hull window", "Interior window", "Door", "Sliding door"].includes(paletteDrag.kind)) { planWindowMove(ev); return; } // (doors: Karl 2026-12-02)
   const at = planFloorPoint(ev); if (at) planSnapPoint(at);
   const room = at && planRoomAt(at);
   if (!room) { paletteDrag.off = true; $("tip").textContent = paletteDrag.id ? "Release here to leave it off." : `Drag the ${paletteDrag.kind} onto a room's floor.`; return; }
@@ -541,11 +541,11 @@ function planPaletteMove(ev) {
 // A window from the palette dragged over the plan (Karl, 2026-11-29): a Hull window on the outside wall of the room under the pointer
 // nearest it, its glass on the hull straight out (placeWindow); an Interior window in the wall two rooms share nearest it (placeInteriorWindow).
 function planWindowMove(ev) {
-  const at = planFloorPoint(ev), hull = paletteDrag.kind === "Hull window", room = at && planRoomAt(at);
+  const at = planFloorPoint(ev), hull = paletteDrag.kind === "Hull window", door = ["Door", "Sliding door"].includes(paletteDrag.kind), room = at && planRoomAt(at);
   if (!at || hull && !room) { paletteDrag.off = true; $("tip").textContent = paletteDrag.id ? "Release here to leave it off." : hull ? "Over a room, by the outside wall the window goes on." : `Drag the ${paletteDrag.kind} onto the plan.`; return; }
   paletteDrag.off = false; paletteDrag.door = !hull;
-  $("tip").textContent = hull ? `By ${room.label || room.kind}'s outside wall. Release to put it there.` : "By a wall two rooms share. Release to put it there.";
-  const op = { op: hull ? "placeWindow" : "placeInteriorWindow", preview: true, light: true, id: paletteDrag.id || 0, deck: S.plan.deck, x: at.x, y: at.y, z: at.z, ...(hull ? { room: room.id } : {}) };
+  $("tip").textContent = hull ? `By ${room.label || room.kind}'s outside wall. Release to put it there.` : `By a wall two rooms share. Release to put the ${door ? "door" : "window"} there.`;
+  const op = { op: hull ? "placeWindow" : door ? "placeInteriorDoor" : "placeInteriorWindow", preview: true, light: true, id: paletteDrag.id || 0, kind: paletteDrag.kind, deck: S.plan.deck, x: at.x, y: at.y, z: at.z, ...(hull ? { room: room.id } : {}) };
   if (paletteDrag.id) { dragCmd(op); return; }
   const a = cmd(op);
   if (a.error) { $("tip").textContent = a.error + "."; return; }
@@ -1115,7 +1115,15 @@ function drawRooms(only = null) {
     if (p.kind !== "Window") {
       const w = p.w, h = p.h;
       for (const [bw, bh, x, y] of [[0.1, h, -w / 2 - 0.05, h / 2], [0.1, h, w / 2 + 0.05, h / 2], [w + 0.2, 0.1, 0, h + 0.05]]) part(new THREE.BoxGeometry(bw, bh, 0.2), m, x, y);
-      if (w > 1.3) { part(new THREE.BoxGeometry(w / 2 - 0.02, h - 0.03, 0.08), pane, -w / 4, h / 2); part(new THREE.BoxGeometry(w / 2 - 0.02, h - 0.03, 0.08), pane, w / 4, h / 2); } // two leaves
+      // Its leaves as the game makes them (Karl, 2026-12-02): a hinged leaf drawn a third open from its hinge into the room it swings into
+      // (hingeW, intoW on the ship's frame; the group's x runs along the wall: the ship's x, or its -z for a wall along z), two sliding
+      // leaves parting in the middle, or one.
+      if (p.style === "Hinged" && p.hingeW !== undefined) {
+        const hl = across === "x" ? -p.hingeW : p.hingeW, il = p.intoW, pivot = new THREE.Group();
+        pivot.position.set(hl * w / 2, 0, 0); pivot.rotation.y = 0.6 * il * hl; g.add(pivot);
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(w - 0.02, h - 0.03, 0.06), pane); leaf.position.set(-hl * w / 2, h / 2, 0); leaf.userData = { type: "door", id: p.id }; pivot.add(leaf); pickables.push(leaf);
+        part(new THREE.BoxGeometry(0.12, h, 0.12), m, hl * (w / 2 + 0.02), h / 2).position.z = il * 0.06; // (its hinge post, on the side it swings to)
+      } else if (p.leaves === 2) { part(new THREE.BoxGeometry(w / 2 - 0.02, h - 0.03, 0.08), pane, -w / 4, h / 2); part(new THREE.BoxGeometry(w / 2 - 0.02, h - 0.03, 0.08), pane, w / 4, h / 2); } // two leaves
       else part(new THREE.BoxGeometry(w, h - 0.03, 0.08), pane, 0, h / 2);
     } else {
       // A window's outline as points round its middle (sill + h/2 up): a rectangle, a circle, an oval or an arch.
@@ -2502,7 +2510,7 @@ function shipWide(I) {
     el("div", { class: "row" },
       el("button", { class: S.manualDoors ? "" : "on", onclick: () => { if (S.manualDoors) { cmd({ op: "doorPlacement", manual: false }); toast("Every two rooms that share a wall get a doorway. Undo takes it back.", true); rebuild(); panels(); } } }, "Automatic"),
       el("button", { class: S.manualDoors ? "on" : "", onclick: () => { if (!S.manualDoors) { cmd({ op: "doorPlacement", manual: true }); toast("Only the doors you place are cut: a shared wall with none stays a wall. Undo takes it back.", true); rebuild(); panels(); } } }, "Manual")),
-    el("p", { class: "hint" }, S.manualDoors ? "Place each door yourself: pick a room, Add a door, then click the room beside it. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a doorway, in the middle of the wall unless you place the door."),
+    el("p", { class: "hint" }, S.manualDoors ? "Place each door yourself: drag a Door or a Sliding door from Fit out onto the wall two rooms share. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a sliding door, in the middle of the wall unless you place one: drag a Door or a Sliding door from Fit out onto their wall."),
     el("h3", {}, "Room interiors"),
     el("button", { onclick: () => { const a = cmd({ op: "fillUnset" }); toast(a.error || (S.manualDoors ? "Rooms with no interior got Clean cladding. Undo takes it back." : "Rooms with no interior got Clean cladding, and touching rooms with no door got the default door. Undo takes it back."), !a.error); rebuild(); panels(); } }, "Fill unset rooms"),
     el("p", { class: "hint" }, S.manualDoors ? "Rooms with interior Off get the Clean style. Rooms you set are kept." : "Rooms with interior Off get the Clean style; rooms that share a wall and have no door get a default door. Rooms and doors you set are kept."),
@@ -2692,6 +2700,24 @@ function profileEditor(h, i) {
 }
 
 function inspector() { inspectorBody(); foldTips($("inspect")); }
+// A picked door's way of opening (Karl, 2026-12-02): Sliding with one leaf or two, or Hinged, opening into one of its two rooms with its
+// hinge at one end of the wall (named for the way that end lies on the ship: +z fore, +x right, as a hangar's shutter sides).
+function doorOpening(p, nm) {
+  const set = o => cmd({ op: "setDoor", id: p.id, ...o }), hinged = p.style === "Hinged", out = [];
+  out.push(buttonRow("Opens", el("button", { class: hinged ? "" : "on", onclick: () => set({ style: "Sliding" }) }, "Sliding"), el("button", { class: hinged ? "on" : "", onclick: () => set({ style: "Hinged" }) }, "Hinged")));
+  if (!hinged) {
+    const two = p.leaves === 2;
+    out.push(buttonRow("Leaves", el("button", { class: two ? "" : "on", onclick: () => set({ leaves: 1 }) }, "One"), el("button", { class: two ? "on" : "", onclick: () => set({ leaves: 2 }) }, "Two, parting in the middle")),
+      el("p", { class: "hint note" }, two ? "Each leaf slides into the wall on its own side; F on either opens both." : "Its leaf slides into the wall on the side with more of it."));
+    return out;
+  }
+  const alongZ = Math.abs(p.s1[2] - p.s0[2]) > Math.abs(p.s1[0] - p.s0[0]);
+  const [lo, hi] = S.stacked ? ["Low", "High"] : alongZ ? ["Aft", "Fore"] : ["Left", "Right"];
+  out.push(buttonRow("Opens into", el("button", { class: p.into ? "" : "on", onclick: () => set({ into: 0 }) }, "The bigger room"), ...[p.a, p.b].map(id => el("button", { class: p.into === id ? "on" : "", onclick: () => set({ into: id }) }, nm(id)))),
+    buttonRow("Hinge side", el("button", { class: p.hinge ? "" : "on", onclick: () => set({ hinge: 0 }) }, "Where more wall is"), el("button", { class: p.hinge < 0 ? "on" : "", onclick: () => set({ hinge: -1 }) }, `${lo} end`), el("button", { class: p.hinge > 0 ? "on" : "", onclick: () => set({ hinge: 1 }) }, `${hi} end`)),
+    el("p", { class: "hint note" }, "The plan shows the leaf part open, from its hinge into the room it swings into."));
+  return out;
+}
 function inspectorBody() {
   const I = $("inspect"); I.replaceChildren();
   if (!S) return;
@@ -2706,6 +2732,7 @@ function inspectorBody() {
       I.append(el("div", { class: "row" }, ...[["Narrow", 0.75, 2.0], ["Standard", 0.9, 2.1], ["Wide", 1.2, 2.1], ["Double", 1.8, 2.1], ["Cargo", 3, 2.8], ["Bay", 5, 3]].map(([n, w, h]) =>
           el("button", { class: Math.abs(p.w - w) < 0.01 && Math.abs(p.h - h) < 0.01 ? "on" : "", onclick: () => cmd({ op: "setDoor", id: p.id, w, h }) }, `${n} ${w} m`))),
         sl("Width", "w", p.w, 50, 600, 5, " cm", 100), sl("Height", "h", p.h, 150, 300, 5, " cm", 100));
+    if (p.kind === "Door") I.append(...doorOpening(p, nm));
     if (p.kind === "Window")
       I.append(el("div", { class: "row" }, ...["Rect", "Round", "Oval", "Arch"].map(sh => el("button", { class: p.shape === sh ? "on" : "", onclick: () => cmd({ op: "setDoor", id: p.id, shape: sh }) }, sh === "Rect" ? "Square" : sh))),
         sl("Width", "w", p.w, 30, 400, 5, " cm", 100), ...(p.shape === "Round" ? [] : [sl("Height", "h", p.h, 30, 240, 5, " cm", 100)]), sl("Sill", "sill", p.sill, 0, 200, 5, " cm", 100));
@@ -2846,9 +2873,7 @@ function inspectorBody() {
         el("button", { class: placingRiser?.room === r.id && placingRiser.kind === k && placingRiser.dir === dir ? "on" : "", ...(otherDeck(r.deck, dir) < 0 ? { disabled: "" } : {}),
           onclick: () => { placingRiser = { kind: k, dir, room: r.id }; deck = r.deck; rebuild(); inspector(); $("tip").textContent = `Click where in ${r.label || r.kind} the ${k.toLowerCase()} goes (it reaches the room ${dir < 0 ? "below" : "above"}).`; } }, t))),
         el("p", { class: "hint note" }, "Then click where in the room it goes; off the room puts it in the middle."),
-        el("h3", {}, "Doors"),
-        el("div", { class: "row" }, ...["Door"].map(kd => el("button", { class: doorFrom === r.id && doorKind === kd ? "on" : "", onclick: () => { const on = doorFrom === r.id && doorKind === kd; if (!on && mode !== "plan") setInsideView("cutaway"); /* (a door is placed on the deck's plan) */ if (!on && deck !== r.deck) setPlanDeck(r.deck); doorFrom = on ? 0 : r.id; doorKind = kd; inspector(); $("tip").textContent = doorFrom ? `Click the room the ${kd.toLowerCase()} from ${r.label || r.kind} looks into.` : modeTip(); } }, `Add a ${kd.toLowerCase()}`))),
-        el("p", { class: "hint note" }, "Then click the other room: it goes in the wall they share, and you can drag it along. One door a pair of rooms. Windows between rooms: the Interior window piece, under Fit out."));
+        el("p", { class: "hint note" }, "Doors and windows between rooms: drag a Door, a Sliding door or an Interior window from Fit out onto the wall two rooms share.")); // (doors are pieces: Karl 2026-12-02)
     }
     const ks = el("select", { "aria-label": "Room kind" }); for (const k of CAT.rooms) ks.append(el("option", k.name === r.kind ? { selected: "" } : {}, k.name));
     ks.addEventListener("change", () => cmd({ op: "setRoom", id: r.id, kind: ks.value }));

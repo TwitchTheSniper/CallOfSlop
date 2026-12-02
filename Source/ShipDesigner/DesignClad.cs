@@ -2117,8 +2117,10 @@ public static partial class DesignScene
     /// cut for it (<see cref="DoorAt"/>, world frame): a slab 4 cm thick in the middle of their shared wall, filling the cut from the higher of
     /// their floors' tops to the cut's head, with a pull strip on each face. <paramref name="across"/> is the wall's normal axis (0 x, 2 z);
     /// it opens by sliding along the wall into it. Null for a stacked plan (its rooms' walls are not made so) or a cut too small.
+    /// <paramref name="part"/> 0 is the whole leaf, -1 and 1 the low and high half of a pair (Karl, 2026-12-02: one or two sliding leaves);
+    /// <paramref name="pull"/> the end its pull strips are at along the wall (+1 high, -1 low: the edge a hand meets, away from a hinge).
     /// </summary>
-    public static DesignMesh? RoomDoorLeaf(ShipDesign d, double[] q, Room a, Room b, out int across)
+    public static DesignMesh? RoomDoorLeaf(ShipDesign d, double[] q, Room a, Room b, out int across, int part = 0, int pull = 1)
     {
         var n = Math.Abs(a.X1 - b.X0) < 0.02 || Math.Abs(b.X1 - a.X0) < 0.02 ? 0 : 2;
         across = n;
@@ -2136,10 +2138,15 @@ public static partial class DesignScene
             (lo[n], hi[n], lo[along], hi[along], lo[1], hi[1]) = (q[n] + n0, q[n] + n1, q[along] + l0, q[along] + l1, y0, y1);
             m.Box(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2], col);
         }
-        B(-0.02, 0.02, -half, half, bot, top, PieceKinds.Armour);
+        // The leaf's run along the wall: the whole, or a half with 5 mm either side of the middle; its pull strips at the end named.
+        double s0 = part > 0 ? 0.005 : -half, s1 = part < 0 ? -0.005 : half;
+        if (part != 0)
+            pull = -part; // (a pair's strips are at their meeting edges)
+        B(-0.02, 0.02, s0, s1, bot, top, PieceKinds.Armour);
         var mid = bot + Math.Min(1.0, (top - bot) / 2);
-        B(0.02, 0.032, half - 0.16, half - 0.1, mid - 0.25, mid + 0.25, PieceKinds.Amber); // (a pull strip each face, near its leading edge)
-        B(-0.032, -0.02, half - 0.16, half - 0.1, mid - 0.25, mid + 0.25, PieceKinds.Amber);
+        double p0 = pull > 0 ? s1 - 0.16 : s0 + 0.1, p1 = p0 + 0.06;
+        B(0.02, 0.032, p0, p1, mid - 0.25, mid + 0.25, PieceKinds.Amber); // (a pull strip each face, near its leading edge)
+        B(-0.032, -0.02, p0, p1, mid - 0.25, mid + 0.25, PieceKinds.Amber);
         return m;
     }
 

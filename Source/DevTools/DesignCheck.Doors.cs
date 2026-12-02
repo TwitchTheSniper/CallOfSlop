@@ -178,6 +178,11 @@ public static partial class DesignCheck
             if (c.DefOf(i).Door == null || ElementOf(r, i) is not { } e || !e.Id.StartsWith("door", StringComparison.Ordinal))
                 continue;
             n++;
+            if (ConstructDoors.TargetOpen(c, i))
+            {
+                opened++; // (a pair of sliding leaves: the other's F already opens it, and a second F would shut both)
+                continue;
+            }
             c.RestBounds(i, out var lo, out var hi);
             var foot = new Vector3((lo.X + hi.X) * 0.5f, lo.Y, (lo.Z + hi.Z) * 0.5f);
             var refused = edits.Use(w, 1, c.ToWorld(foot + new Vector3(0, 1.6f, 0)), c.Id, i);

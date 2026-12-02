@@ -153,10 +153,14 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
   spot beside its room so the rest of the model has one. Ops: `placeInside` (kind, room or the room under the point by
   `DesignScene.RoomAt`, size, turn, a world point) and `moveInside` (id, point). A piece dropped on the skin (no `At`) works as before.
 - **Rooms, doors and ladders.** A drag on the deck with a room kind armed (or Shift+drag) draws a room; a room is dragged to move it, or by
-  an edge or a corner to size it (Interior's `RoomGrab`, `RoomDraw`). A picked room shows its ladder, lift, door and window buttons
-  (the Connectors tab's, folded into Plan on 2026-11-29), then its own settings with its walls and interior. Add a door from Whole or
-  Solo moves to Cutaway first (a door is placed on the plan). Placed doors are drawn and dragged along their wall; Ladder and Lift on the
-  left place one on the deck. A check's room clicked in the checks list opens the Interior tab in its last view, on the room's deck.
+  an edge or a corner to size it (Interior's `RoomGrab`, `RoomDraw`). A picked room shows its ladder and lift buttons
+  (the Connectors tab's, folded into Plan on 2026-11-29), then its own settings with its walls and interior. Doors are pieces (Karl,
+  2026-12-02, `DesignDoors.cs`): Door (hinged) and Sliding door in Fit out's Doors group are dragged onto the wall two rooms share in
+  Cutaway or Top (op `placeInteriorDoor`, as the Interior window's `placeInteriorWindow`; one door a pair of rooms), or added from a
+  room's right-click menu. A picked door switches between Sliding, with one leaf or two parting in the middle (the game's two leaves are
+  one staged group: F on either works both), and Hinged, choosing the room it opens into and the end of the wall its hinge is at; the plan
+  draws a hinged leaf part open that way. `DesignDoors.Ways` gives the designer's drawing and the game's leaves the same answer. Automatic
+  doorways stay sliding. Placed doors are drawn and dragged along their wall; Ladder and Lift on the left place one on the deck. A check's room clicked in the checks list opens the Interior tab in its last view, on the room's deck.
 - **Window runs:** `--ship-designer plan` opens on it; `--sd-do`'s `mode NAME`, `deck N` and `cutaway [YAW PITCH|off]` change tab, deck and view.
 
 ## The Service layer (phase B1, 2026-11-30)

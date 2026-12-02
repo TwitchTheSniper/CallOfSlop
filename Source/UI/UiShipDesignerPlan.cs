@@ -427,7 +427,7 @@ public sealed partial class Ui
     private void PlanPaletteMove(float2 m)
     {
         var pd = _paletteDrag!;
-        if (pd.Kind is ShipDesigner.DesignWindowPieces.Kind or ShipDesigner.DesignWindowPieces.Interior)
+        if (pd.Kind is ShipDesigner.DesignWindowPieces.Kind or ShipDesigner.DesignWindowPieces.Interior || ShipDesigner.DesignDoors.IsPiece(pd.Kind))
         {
             PlanWindowMove(m, pd);
             return;
@@ -473,6 +473,7 @@ public sealed partial class Ui
             return;
         }
         var hull = pd.Kind == ShipDesigner.DesignWindowPieces.Kind;
+        var door = ShipDesigner.DesignDoors.IsPiece(pd.Kind); // (a door piece: Karl 2026-12-02, placed as an Interior window is)
         var room = PlanRoomAt(p);
         if (hull && !Found(room))
         {
@@ -482,14 +483,14 @@ public sealed partial class Ui
         }
         var op = new JsonObject
         {
-            ["op"] = hull ? "placeWindow" : "placeInteriorWindow", ["preview"] = true, ["light"] = true, ["id"] = pd.Id,
+            ["op"] = hull ? "placeWindow" : door ? "placeInteriorDoor" : "placeInteriorWindow", ["preview"] = true, ["light"] = true, ["id"] = pd.Id, ["kind"] = pd.Kind,
             ["deck"] = I(Get(S, "plan"), "deck"), ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z,
         };
         if (hull)
             op["room"] = I(room, "id");
         pd.Off = false;
         pd.Door = !hull;
-        _sdTip = hull ? $"By {RoomName(room)}'s outside wall. Release to put it there." : "By a wall two rooms share. Release to put it there.";
+        _sdTip = hull ? $"By {RoomName(room)}'s outside wall. Release to put it there." : $"By a wall two rooms share. Release to put the {(door ? "door" : "window")} there.";
         if (pd.Id != 0)
         {
             DragCmd(op); // (a spot it can't go leaves it where it last went)
@@ -852,7 +853,7 @@ public sealed partial class Ui
             Cmd(C("doorPlacement", ("manual", true)));
             Toast("Only the doors you place are cut: a shared wall with none stays a wall. Undo takes it back.", true);
         }
-        Hint(ManualDoors ? "Place each door yourself: pick a room, Add a door, then click the room beside it. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a doorway, in the middle of the wall unless you place the door.");
+        Hint(ManualDoors ? "Place each door yourself: drag a Door or a Sliding door from Fit out onto the wall two rooms share. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a sliding door, in the middle of the wall unless you place one: drag a Door or a Sliding door from Fit out onto their wall.");
         H3("Room interiors");
         if (ImGui.Button("Fill unset rooms##sdfill"u8))
         {

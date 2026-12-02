@@ -105,11 +105,13 @@ public static class DesignMenu
                 Act("Solo this room", "roomView");
                 Op(r.ToHull ? "Out to the hull: off" : "Set out to the hull", C("setRoom", ("id", r.Id), ("toHull", !r.ToHull)));
                 Sep();
-                Act("Add a door from here", "door");
                 if (at is not null)
                 {
                     var fl = d.Decks.ElementAtOrDefault(r.Deck)?.Floor ?? 0;
                     double[] f = d.Stacked ? [at[0], at[1], fl] : [at[0], fl, at[2]];
+                    // Doors are pieces (Karl, 2026-12-02): put in the wall two rooms share nearest the point, as the palette's drag does.
+                    Op("Add a door here", C("placeInteriorDoor", ("kind", DesignDoors.Door), ("deck", r.Deck), ("x", f[0]), ("y", f[1]), ("z", f[2])), select: "door");
+                    Op("Add a sliding door here", C("placeInteriorDoor", ("kind", DesignDoors.SlidingDoor), ("deck", r.Deck), ("x", f[0]), ("y", f[1]), ("z", f[2])), select: "door");
                     Op("Add a hull window here", C("placeWindow", ("room", r.Id), ("x", f[0]), ("y", f[1]), ("z", f[2])), select: "piece");
                     Op("Add an interior window here", C("placeInteriorWindow", ("deck", r.Deck), ("x", f[0]), ("y", f[1]), ("z", f[2])), select: "door");
                 }
@@ -129,7 +131,14 @@ public static class DesignMenu
             }
             case "door" when d.Doors.Find(k => k.Id == id) is { } k:
             {
-                Title(k.Kind == "Window" ? "Interior window" : "Door");
+                Title(k.Kind == "Window" ? "Interior window" : k.Style == DesignDoors.Hinged ? "Door" : "Sliding door");
+                if (k.Kind == "Door")
+                {
+                    Op(k.Style == DesignDoors.Hinged ? "Make it slide" : "Make it hinged", C("setDoor", ("id", k.Id), ("style", k.Style == DesignDoors.Hinged ? DesignDoors.Sliding : DesignDoors.Hinged)));
+                    if (k.Style == DesignDoors.Sliding)
+                        Op(k.Leaves == 2 ? "One leaf" : "Two leaves", C("setDoor", ("id", k.Id), ("leaves", k.Leaves == 2 ? 1 : 2)));
+                    Sep();
+                }
                 Op("Delete", C("delDoor", ("id", k.Id)), "deselect");
                 break;
             }
