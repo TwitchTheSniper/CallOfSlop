@@ -957,7 +957,10 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 554: the wilds' nests (GameSandboxNests.cs): five part files in Constructs/Parts/Nests came in, so part ids after them move; no message changed.
     // 555: dug ground as state by block (brief F, 2026-12-02): a joiner gets a pit block for every dug block, nearest first, in place of the
     //      op log, and a pit block's blob may be layout 2 (a column still as built in one byte), which an older peer refuses; no message changed.
-    public const ushort ProtocolVersion = 555;
+    // 556: weight and mixed loads (terrain brief C, 2026-12-02; gathering-and-salvage.md "Weight and mixed loads"): loose bulk at 100 units a
+    //      cubic metre with new kg a unit (both peers must read the same Recycling and Digging tables), a scoop's or cutter's bin sends its mix
+    //      list (as a machine's did), and a new part file (Small Ballast Slab) moves the ids of the parts loaded after it.
+    public const ushort ProtocolVersion = 556;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

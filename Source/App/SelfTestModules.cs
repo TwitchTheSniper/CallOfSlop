@@ -53,7 +53,7 @@ public static partial class SelfTest
         var table = RecyclingTable.Current;
         var metal = table.IdOf("metal");
         var ore = table.IdOf("iron ore");
-        Want(table.Problem.Length == 0 && table.WeightOf(metal) == 2f && table.WeightOf(ore) == 4f && table.WeightOf(0) == table.DefaultKgPerUnit, $"the shipped weights (\"{table.Problem}\", metal {table.WeightOf(metal)}, ore {table.WeightOf(ore)})");
+        Want(table.Problem.Length == 0 && table.WeightOf(metal) == 2f && table.WeightOf(ore) == 25f && table.WeightOf(0) == table.DefaultKgPerUnit, $"the shipped weights (\"{table.Problem}\", metal {table.WeightOf(metal)}, ore {table.WeightOf(ore)})");
         foreach (var m in table.Materials)
             Want(table.KgPerUnit.ContainsKey(m), $"the table gives no weight for {m}");
         const string head = "{\"format\": \"call-of-slop-recycling/1\", \"materials\": [\"metal\", \"wood\"], \"classes\": {}, \"roles\": {}, ";
@@ -219,14 +219,14 @@ public static partial class SelfTest
             return;
         }
         chain.Owner = 255;
-        w.Deposit(chain, 2, 300, ore);
+        w.Deposit(chain, 2, 100, ore); // (a Materials Bin holds 150 loose ore by volume)
         Steps(ConstructWorld.LoadEvery + 1);
-        Want(MathF.Abs(chain.LoadMass - 1200f) < 0.05f, $"the chain's ore ({chain.LoadMass})");
+        Want(MathF.Abs(chain.LoadMass - 100 * table.WeightOf(ore)) < 0.05f, $"the chain's ore ({chain.LoadMass})");
         var keepMass = chain.DefOf(0).Mass;
         w.RemovePart(chain, 1);
         Steps(2);
-        var piece = w.Bodies.FirstOrDefault(b => b.PartCount == 1 && b.DefOf(0) == binDef && w.StoreOf(b, 0) is { Amount: 300 });
-        Want(piece != null && MathF.Abs(piece.Mass - (binDef.Mass + 1200f)) < 0.05f, $"the split-off bin's mass ({piece?.Mass})");
+        var piece = w.Bodies.FirstOrDefault(b => b.PartCount == 1 && b.DefOf(0) == binDef && w.StoreOf(b, 0) is { Amount: 100 });
+        Want(piece != null && MathF.Abs(piece.Mass - (binDef.Mass + 100 * table.WeightOf(ore))) < 0.05f, $"the split-off bin's mass ({piece?.Mass})");
         Want(MathF.Abs(chain.Mass - keepMass) < 0.05f && chain.LoadMass == 0, $"what stayed keeps the load ({chain.Mass})");
         var arm = ConstructBuild.Build(w, ConstructBuild.ParseBlueprint("""
             { "format": "call-of-slop-construct-blueprint/1", "name": "Arm", "steps": [

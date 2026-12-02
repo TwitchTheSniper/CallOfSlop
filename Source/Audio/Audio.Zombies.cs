@@ -57,6 +57,19 @@ public sealed partial class Audio
         _cpuTicks += Stopwatch.GetTimestamp() - t0;
     }
 
+    /// <summary>How a wild nest's call fades: heard from far past its territory (GameSandboxNestSigns.cs).</summary>
+    internal static readonly Falloff NestCallFalloff = new(40f, 1f, 480f);
+
+    /// <summary>A wild nest's call: a deep growl at <paramref name="position"/> on the zombie voices row, heard from a few hundred metres.</summary>
+    public void NestCall(Vector3 position, float gain, float pitch)
+    {
+        if (!Enabled || gain <= 0)
+            return;
+        var mix = Mix.Gain(MixBus.Zombies) * Mix.Gain(MixBus.ZombieVoices);
+        if (mix > 0)
+            Play(Pick(Sfx.ZombieGrowl), position, gain, pitch, NestCallFalloff, MixBus.ZombieVoices, mix);
+    }
+
     /// <summary>Test (the mixer's buttons): a zombie groan or a sprinter's steps that far away.</summary>
     public void TestZombie(bool steps, float distance, float angleDeg)
     {

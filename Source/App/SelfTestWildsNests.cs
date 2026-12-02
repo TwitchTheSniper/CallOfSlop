@@ -122,6 +122,23 @@ public static partial class SelfTest
                 Bad("the nest sent nobody into the crowd");
             if (state.Body is { } body)
             {
+                // Signs: the people near were told (thread F). Then a pit dug under it: it stands again on the pit's floor, never in the air.
+                Line($"  signs: {g.NestsTold} told of a nest near, {g.NestCalls} nest calls played");
+                if (g.NestsTold == 0)
+                    Bad("nobody was told of the nest 200 m off");
+                var before = state.At;
+                for (var dig = 0; dig < 4; dig++)
+                    g.Dig(new DigOp(DigKind.Crater, before - site.Dir * (dig * 1.5f), 7f));
+                Run(g, ref now, 2.5);
+                var dug = g.NestState(si);
+                var drop = Vector3.Dot(before - dug.At, site.Dir);
+                var gap = dug.Body is { } db && map.Planetoid is { } dpl ? dpl.Altitude(db.Pos) : float.NaN;
+                Line($"  a pit dug under it: {(dug.Body != null ? "stood again" : "NOT stood")} {drop:F1} m lower, its foot {gap:F2} m over the ground there");
+                if (dug.Body == null || drop < 1 || !(gap < 0.5f))
+                    Bad("a nest over a pit dug under it didn't stand again on the pit's floor");
+                if (dug.Body is { } again)
+                    body = again;
+
                 // Hurt: its alarm. Then destroyed: cleared, and its ground quiet.
                 g.Constructs.DamagePart(body, 0, 500, out _, raw: true);
                 Run(g, ref now, 1.5);
@@ -138,6 +155,9 @@ public static partial class SelfTest
                 Run(g, ref now, 30);
                 var gone = g.NestState(si);
                 Line($"  destroyed: {(gone.Cleared ? "cleared" : "NOT cleared")} ({g.NestsCleared - cleared0} nest cleared), its husk {(gone.Body != null ? "standing" : "gone")}; {g.WildQuietCount[(int)WildQuiet.Cleared] - quiet0} risings refused as cleared ground in 30 s; the crowd holds {g.Crowd.Total}, {g.CrowdQueued} queued");
+                Line($"  its loot: {g.NestLootDropped} loose parts spilled round it");
+                if (g.NestLootDropped == 0)
+                    Bad("a destroyed nest spilled no loot");
                 if (!gone.Cleared)
                     Bad("a destroyed nest wasn't cleared");
                 if (g.WildQuietCount[(int)WildQuiet.Cleared] == quiet0)

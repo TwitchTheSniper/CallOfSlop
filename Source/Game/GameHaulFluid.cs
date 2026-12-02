@@ -160,7 +160,8 @@ public sealed partial class Game
         {
             var (k, fk) = (pick[i], into[i]);
             var spare = Array.IndexOf(listed, ag[k].Material) >= 0 ? a.Stock[k] : Math.Max(0, a.Stock[k] - Keeps(ag[k]));
-            var units = (int)Math.Min(room, Math.Min(spare, Math.Max(0, bg[fk].Most - b.Stock[fk])));
+            var share = RecyclingTable.Current.BinShare(ag[k].Material); // (loose ore and stone take four of a bin's units each: terrain brief C)
+            var units = (int)Math.Min((long)(room * share), Math.Min(spare, Math.Max(0, bg[fk].Most - b.Stock[fk])));
             if (!ownA && ownB)
                 units = Math.Min(units, Math.Max(0, bg[fk].Target - b.Stock[fk])); // (bought for its own station: up to its want, as HaulTrade loads)
             if (!ownA)
@@ -188,7 +189,7 @@ public sealed partial class Game
             }
             else if (ownB)
                 StationGain(b, units * (double)TradeValues.Of(ag[k].Material) * StationLife.HubShare);
-            room -= units;
+            room -= (long)MathF.Ceiling(units / share);
         }
     }
 

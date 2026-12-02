@@ -52,7 +52,7 @@ public static partial class ConstructCutters
         if (pile == null)
             return false;
         // Its buckets' rate, loose bulk at the wheel's dirt rate (by its arcs' share), while what it owes has room to go.
-        if (s.Owed < ConstructStorage.Capacity(c, s.Part) * 0.5f && (st.Amount == 0 || st.Material == ps!.Material) && (s.Owed < 0.5f || s.OwedMat == ps!.Material))
+        if (s.Owed < ConstructStorage.Capacity(c, s.Part) * RecyclingTable.Current.BinShare(ps!.Material) * 0.5f && (st.Amount == 0 || st.Material == ps!.Material) && (s.Owed < 0.5f || s.OwedMat == ps!.Material))
         {
             var m3 = cd.Rate / cd.Share * MathF.Min(1, s.Share) * dt;
             s.Reclaimed += m3 * BulkBelts.UnitsPerM3(ps!.Material);

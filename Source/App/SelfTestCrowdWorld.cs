@@ -204,6 +204,11 @@ public static partial class SelfTest
         Line($"  woken {g.Crowd.Promoted - promoted0}, put back {g.Crowd.Demoted}; {alive} individuals, {g.Crowd.Count} particles, {g.Crowd.MassTotal} in the mass; nearest particle {nearest0:F0} m at the start, {nearest:F0} m at the end");
         if (g.Crowd.Promoted == promoted0 && alive == 0)
             Bad("no crowd zombie woke near the host");
+        // The roar (thread F of the wilds: the Sandbox's crowds are heard): its voices in the window's frame, put back on the world.
+        var roarAt = g.Roar.Sounding > 0 ? g.Crowd.Frame.ToWorld(g.Roar.At[0]) : default;
+        Line($"  roar: {g.Roar.Picks} picks, {g.Roar.Sounding} voices sounding; the first {(g.Roar.Sounding > 0 ? $"{Vector3.Distance(roarAt, me.Position):F0} m from the host, {pl.Altitude(roarAt):F1} m over the ground" : "none")}");
+        if (g.Roar.Sounding > 0 && MathF.Abs(pl.Altitude(roarAt)) > 15)
+            Bad("the crowd's roar sounds far off the ground (its frame not applied)");
         if (nearest > nearest0 && alive == 0)
             Bad("the crowd didn't close in");
 
