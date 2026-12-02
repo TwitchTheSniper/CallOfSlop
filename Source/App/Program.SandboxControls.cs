@@ -191,6 +191,7 @@ public static partial class Program
             {
                 'E' => "accept",
                 'C' => "clear",
+                '\0' when d.Logic == CLogic.Utilities => "aim at a numbered button",
                 '\0' => "type",
                 _ => $"press {key}",
             };

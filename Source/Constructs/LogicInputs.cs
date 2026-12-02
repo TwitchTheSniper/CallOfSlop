@@ -79,6 +79,16 @@ public static class LogicInputs
         return bits & 1;
     }
 
+    /// <summary>A utilities console with no power or wrecked: all eight outputs off (its bits stay, and come back with the power).</summary>
+    public static void UtilitiesOff(Construct c, int part, ref CPart p)
+    {
+        var at = c.PortBase.Length > part ? c.PortBase[part] : -1;
+        if (at >= 0)
+            for (var k = 0; k < LogicBlocks.BusWidth; k++)
+                c.PortOut[at + k] = 0;
+        p.Out1 = 0;
+    }
+
     /// <summary>A utilities console's buttons that are on, a bit each (button 1 is bit 0).</summary>
     public static int UtilityBits(in CPart p, ConstructPartDef d) => (int)Math.Clamp(ConstructConfig.Get(p, d, CfgKey.Value, 0), 0, (1 << LogicBlocks.BusWidth) - 1);
 
@@ -171,14 +181,14 @@ public sealed partial class ConstructEdits
             return $"the {d.Name} is wrecked";
         if (Reachable(eye, ReachPoint(c, part, eye), ConstructBuild.UseReach + AnalogLever.DragReach) is { } far)
             return far;
+        if (d.Logic == CLogic.Utilities && key is >= '1' and <= '8' && DesignParts.ArmourPlates(world, c, key.ToString()) is { } refused)
+            return refused; // (a utilities console's button works the design's armour plates set to its number first, DesignParts.Armour.cs: refused, its output stays as it was)
         LogicInputs.Press(ref p, d, key);
         world.ReadingDirty.Add((c.Id, part));
         c.Wake();
-        if (d.Logic != CLogic.Utilities)
-            return null;
-        world.StructureDirty.Add(c.Id); // (its bits are a setting: clients hear them with the body's)
-        // A utilities console's button also works the design's armour plates set to its number (DesignParts.Armour.cs).
-        return key is >= '1' and <= '8' ? DesignParts.ArmourPlates(world, c, key.ToString()) : null;
+        if (d.Logic == CLogic.Utilities)
+            world.StructureDirty.Add(c.Id); // (its bits are a setting: clients hear them with the body's)
+        return null;
     }
 
     /// <summary>Server: a message set on a sign or the labels on a lamp bank, in hand or by the configure tool: the configure tool's permission rule, no tool needed.</summary>
