@@ -333,12 +333,13 @@ public static class ConstructDrillRig
                 return true;
             }
             var stone = depth > DiggingTable.Current.StoneDepth;
-            var hard = stone ? DiggingTable.Current.ScoopHardness[(int)GroundKind.Stone] : 1f;
+            var hard = stone ? DiggingTable.Current.Hardness[(int)GroundKind.Stone] * GroundHardness.Layer(bore.Collar + bore.Down * depth, DiggingTable.Current) : 1f; // (by the rock layer at the bit: hard rock)
             var speed = BoreMetresPerSecond / hard * (stone ? f.Stone : f.Dirt) * share;
             var next = MathF.Min(depth + speed * dt, rig.Reach);
             if (rig.RodLength > 0 && MathF.Floor(next / rig.RodLength) > MathF.Floor(depth / rig.RodLength) && next < rig.Reach)
                 st.JobTicks = (int)(RodChangeSeconds * World.TickRate); // (a joint: the head picks the next rod and screws it on)
             st.JobAmount = (int)(next * 1000);
+            world.NoteHole(bore.Collar, bore.Down, next); // (a hole a Blast Charge can go down once the rig moves on: ConstructBlastCharges.cs)
             SetProgress(world, st, (byte)Math.Clamp((int)(next / MathF.Max(rig.Reach, 0.01f) * 99), 0, 99));
             return true;
         }

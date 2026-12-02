@@ -345,6 +345,33 @@ public sealed class DrillKitParts : IPartGenerator
         return p.Stats(90, 600, 10, 4.0);
     }
 
+    /// <summary>The Blast Charge (hard rock and blasting, terrain brief G): not pressed, made by hand (its Assembling row is at the end of Tail).</summary>
+    internal const string ChargeName = "Blast Charge";
+
+    /// <summary>
+    /// A Blast Charge: a stick of explosive with a detonator on top and its firing lead. Set by a drill hole's collar, fired by a wire into
+    /// it (ConstructBlastCharges.cs): it goes down the hole and breaks the rock round its foot into loose rubble a bucket loads as dirt.
+    /// Shot or burnt, it goes off where it lies.
+    /// </summary>
+    private static Part Charge()
+    {
+        var p = new Part(ChargeName, Small, Section, "A stick of explosive for drill and blast. Stand it by the collar of a hole a drill rig bored and wire a button (or a radio) into it: fired, it goes down the hole and breaks the rock round it into loose rubble that buckets load as easily as dirt. Away from a hole it blasts where it stands. Stand well back.",
+            role: "logic", material: "steel", color: "#b8402a", group: Group);
+        const double r = 0.06, L = 0.5;
+        p.Add(Box([-r, 0, -r], [r, L, r], hidden: true));
+        p.Add(RoundY(0, 0, r * 0.97, 0.0, L * 0.8, "#b8402a", null, Cyl("+y", 12))); // (the stick, in its red paper)
+        for (var i = 0; i < 2; i++) // (its bands)
+            p.Add(RoundY(0, 0, r, 0.12 + i * 0.22, 0.15 + i * 0.22, Hazard));
+        p.Add(RoundY(0, 0, r * 0.7, L * 0.8, L * 0.9, Dark, null, Cyl("+y", 12))); // (the detonator cap)
+        p.Add(RoundY(0, 0, r * 0.35, L * 0.9, L, Steel, "steel", Cyl("+y", 8)));
+        p.Add(Box([0.0, L * 0.92, -0.008], [0.12, L * 0.95, 0.008], "#d8c040", detail: true)); // (the firing lead's end)
+        p.Sock("bottom", [0, 0, 0], "-y");
+        p.Sock("top", [0, L, 0], "+y");
+        p.Set(("logic", Kw(("kind", "blastcharge"))),
+            ("explosive", Kw(("radius", 5), ("damage", 140), ("fuse", 0.3), ("knockback", 10), ("crater", 2.5))));
+        return p.Stats(3, 20, 1, 1.0);
+    }
+
     public void Make(PartOutput o) =>
-        WriteParts(o, Out, new[] { Tricone(), DragBit(), Auger(), CoreCrown(), Pick(), Rod(), Head(), Mast(), Hopper() }.Select(p => ("", p)));
+        WriteParts(o, Out, new[] { Tricone(), DragBit(), Auger(), CoreCrown(), Pick(), Rod(), Head(), Mast(), Hopper(), Charge() }.Select(p => ("", p)));
 }
