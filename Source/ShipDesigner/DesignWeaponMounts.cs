@@ -138,7 +138,10 @@ public static class PieceWeapons
     ];
 
     /// <summary>The cladding clearance round a mount (it cuts no hole: its plate or ring covers the skin).</summary>
-    public static (double Hx, double Hz, bool Round)? Footprint(string name) => MountOf(name) is { } k ? (k.Half + 0.1, k.Half + 0.1, k.Ring) : null;
+    public static (double Hx, double Hz, bool Round)? Footprint(string name) => MountOf(name) is { } k ? (Reach(k) + 0.1, Reach(k) + 0.1, k.Ring) : null;
+
+    /// <summary>How far a mount reaches across the skin: its half size, or a module socket's plate (the game part, its plug's rim).</summary>
+    private static double Reach(Mount k) => k.Module > 0 && GamePartOf(k) is not null ? k.Module / 2 : k.Half;
 
     /// <summary>
     /// The game part a mount is (Sean, 2026-12-02: "use the real in-game sockets instead of the part it made"): the hull mounts the game's
@@ -169,7 +172,7 @@ public static class PieceWeapons
         {
             // The Round Module Socket: its "module" face on the skin, its plate in the hull (its own y up, out of the skin).
             var at = part.Sockets.GetValueOrDefault("module") ?? [0, 0, 0];
-            m.Within(-at[0], -at[1] + ModuleFaceProud, -at[2], [1, 0, 0], [0, 1, 0], [0, 0, 1], () => DesignEngines.DrawPart(m, part));
+            m.Within(-at[0], -at[1] + ModuleFaceProud, -at[2], [1, 0, 0], [0, 1, 0], [0, 0, 1], () => DesignEngines.DrawPart(m, part, open: true)); // (in Opening style: its middle left out, as the game draws it)
         }
         else if (k.Ring)
         {
@@ -189,7 +192,7 @@ public static class PieceWeapons
         var a = k.Half;
         if (DrawGamePart(m, k))
         {
-            if (k.Ring && trunk < -0.005)
+            if (k.Ring && k.Module == 0 && trunk < -0.005) // (a module socket has no trunk of its own: the turret's goes through its opening)
                 m.Frustum(trunk, a * 0.62, 0, a * 0.62, 16, Gun, cap0: true, cap1: false); // the trunk through the skin (short of a room in the way)
             return;
         }

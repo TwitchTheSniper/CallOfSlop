@@ -30,7 +30,7 @@ public static partial class DesignParts
     }
 
     /// <summary>The game's own drawing of each part the designer has asked for, by name (<see cref="DesignEngines.GameMesh"/>); null: no such part.</summary>
-    private static readonly Dictionary<string, List<(double[] Min, double[] Max, float[] P, byte[] C)>?> GameMeshes = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, List<(double[] Min, double[] Max, float[] P, byte[] C, bool Middle)>?> GameMeshes = new(StringComparer.Ordinal);
 
     /// <summary>The most parts kept drawn (the catalogue part piece takes any part, so a long session could ask for many).</summary>
     private const int MaxGameMeshes = 512;
@@ -41,14 +41,14 @@ public static partial class DesignParts
     /// by the box's front as <see cref="CPartBox.Model"/> turns it), each face shaded by the way it faces as the designer shades its boxes, in
     /// the box's own colour (<see cref="ConstructPaint.BoxColour"/>, unpainted). Made once per part, in the part's frame.
     /// </summary>
-    private static List<(double[] Min, double[] Max, float[] P, byte[] C)>? GameMeshOf(string name)
+    private static List<(double[] Min, double[] Max, float[] P, byte[] C, bool Middle)>? GameMeshOf(string name)
     {
         lock (GameMeshes)
         {
             if (GameMeshes.TryGetValue(name, out var have))
                 return have;
         }
-        List<(double[], double[], float[], byte[])>? made = null;
+        List<(double[], double[], float[], byte[], bool)>? made = null;
         if (ConstructParts.Find(name) is { } d)
         {
             made = [];
@@ -107,7 +107,7 @@ public static partial class DesignParts
                 if (p.Count == 0)
                     continue;
                 var (bl0, bh0) = (b.Center - b.Half, b.Center + b.Half);
-                made.Add(([bl0.X, bl0.Y, bl0.Z], [bh0.X, bh0.Y, bh0.Z], [.. p], [.. col]));
+                made.Add(([bl0.X, bl0.Y, bl0.Z], [bh0.X, bh0.Y, bh0.Z], [.. p], [.. col], b.Middle)); // (Middle: a module plate's, left out of a socket drawn open)
             }
         }
         lock (GameMeshes)

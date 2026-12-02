@@ -105,8 +105,9 @@ public static class DesignEngines
     }
 
     /// <summary>A part box in the part's frame: corners, colour, and a cylinder's or tube's sides (0: a box), its inner share and its front taper;
-    /// the axis a round box runs along (0 x, 1 y, 2 z: its file's "front", z when it has none) and whether its front is at that axis's high end.</summary>
-    public readonly record struct Box(double X0, double Y0, double Z0, double X1, double Y1, double Z1, string Colour, int Sides, double Inner, double TaperX, double TaperY, bool Open, int Axis = 2, bool FrontHigh = false);
+    /// the axis a round box runs along (0 x, 1 y, 2 z: its file's "front", z when it has none) and whether its front is at that axis's high end;
+    /// Middle: a module plate's middle, left out when it is drawn open (ModuleSockets.FrameLook).</summary>
+    public readonly record struct Box(double X0, double Y0, double Z0, double X1, double Y1, double Z1, string Colour, int Sides, double Inner, double TaperX, double TaperY, bool Open, int Axis = 2, bool FrontHigh = false, bool Middle = false);
 
     private static readonly Dictionary<string, Part> Parts = new(StringComparer.Ordinal);
 
@@ -207,7 +208,7 @@ public static class DesignEngines
                     // (a round box's "front": the way its front faces, so its axis; none runs along z with its front at -z, as the game's shapes)
                     var (axis, high) = (string?)b["front"] switch { "+x" => (0, true), "-x" => (0, false), "+y" => (1, true), "-y" => (1, false), "+z" => (2, true), _ => (2, false) };
                     p.Boxes.Add(new(ShipDesign.F(mn[0], 0), ShipDesign.F(mn[1], 0), ShipDesign.F(mn[2], 0), ShipDesign.F(mx[0], 0), ShipDesign.F(mx[1], 0), ShipDesign.F(mx[2], 0),
-                        Colour((string?)b["color"] ?? (string?)o["color"]), sides, inner, tx, ty, ends != "closed", axis, high));
+                        Colour((string?)b["color"] ?? (string?)o["color"]), sides, inner, tx, ty, ends != "closed", axis, high, (bool?)b["middle"] == true));
                 }
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or FormatException)
@@ -280,16 +281,16 @@ public static class DesignEngines
     /// in-game designer and a built design draw each real part from the very shapes the game draws it with (Sean, 2026-12-02: "use the
     /// real in-game sockets"); the web page has none and draws the part file's boxes (<see cref="DrawBox"/>).
     /// </summary>
-    public static Func<string, IReadOnlyList<(double[] Min, double[] Max, float[] P, byte[] C)>?>? GameMesh;
+    public static Func<string, IReadOnlyList<(double[] Min, double[] Max, float[] P, byte[] C, bool Middle)>?>? GameMesh;
 
     /// <summary>Draws a part by name with the game's own shapes (<see cref="GameMesh"/>) in the mesh's current frame; false when there are none (the web page, an unknown part).</summary>
-    public static bool DrawGame(DesignMesh m, string name, Func<double[], double[], bool>? keep = null)
+    public static bool DrawGame(DesignMesh m, string name, Func<double[], double[], bool>? keep = null, bool open = false)
     {
         if (GameMesh?.Invoke(name) is not { } g)
             return false;
-        foreach (var (mn, mx, tp, tc) in g)
+        foreach (var (mn, mx, tp, tc, middle) in g)
         {
-            if (keep != null && !keep(mn, mx))
+            if ((keep != null && !keep(mn, mx)) || (open && middle))
                 continue;
             for (var t = 0; t + 8 < tp.Length && t + 8 < tc.Length; t += 9)
                 m.Tri((tp[t], tp[t + 1], tp[t + 2]), (tp[t + 3], tp[t + 4], tp[t + 5]), (tp[t + 6], tp[t + 7], tp[t + 8]), (tc[t], tc[t + 1], tc[t + 2]));
@@ -299,11 +300,12 @@ public static class DesignEngines
 
     /// <summary>
     /// Draws a game part in the mesh's current frame (the part's own): the game's shapes where <see cref="GameMesh"/> has it, else its file's
-    /// boxes. <paramref name="keep"/> (a box's min and max corners) leaves out boxes it says no to. False when neither knows the part.
+    /// boxes. <paramref name="keep"/> (a box's min and max corners) leaves out boxes it says no to; <paramref name="open"/> leaves out a module
+    /// plate's middle, as a socket in Opening style is drawn. False when neither knows the part.
     /// </summary>
-    public static bool DrawPart(DesignMesh m, Part part, Func<double[], double[], bool>? keep = null)
+    public static bool DrawPart(DesignMesh m, Part part, Func<double[], double[], bool>? keep = null, bool open = false)
     {
-        if (DrawGame(m, part.Name, keep))
+        if (DrawGame(m, part.Name, keep, open))
             return true;
         if (!part.Known)
         {
@@ -314,7 +316,7 @@ public static class DesignEngines
         var n = 0;
         foreach (var b in part.Boxes)
         {
-            if (keep != null && !keep([b.X0, b.Y0, b.Z0], [b.X1, b.Y1, b.Z1]))
+            if ((keep != null && !keep([b.X0, b.Y0, b.Z0], [b.X1, b.Y1, b.Z1])) || (open && b.Middle))
                 continue;
             if (++n > MaxBoxes)
                 break;
