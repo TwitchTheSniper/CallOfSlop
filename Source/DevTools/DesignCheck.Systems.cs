@@ -147,7 +147,7 @@ public static partial class DesignCheck
         Say(Find(x => x.IsDock && !x.DockChute) >= 0, "the magnetic lock is a dock");
 
         // 4. The grapple: the helm's hook key toggles it.
-        var helm = c.DriveSeat >= 0 ? c.DriveSeat : Find(x => DesignParts.IsDesign(x) && x.Role == PartRole.Seat && x.Helm);
+        var helm = c.DriveSeat >= 0 ? c.DriveSeat : Find(x => x.Role == PartRole.Seat && x.Helm);
         var grapple = Find(x => x.Breach != BreachKind.None);
         if (helm < 0)
         {

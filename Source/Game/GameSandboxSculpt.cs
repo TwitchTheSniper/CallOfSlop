@@ -99,10 +99,29 @@ public sealed partial class Game
         if (kind == DigKind.Scoop && !Constructs.PitPlans.KeepBall(ref op))
             return "the pit plan's wall: cut by it with the Bench mode (or guard it off in Survey mode)"; // (a guarded plan's walls and floor stop the dig: PitPlans.cs)
         Span<float> volume = stackalloc float[(int)GroundKind.COUNT];
-        var total = e.Measure(in op, table.Ground, table.StoneDepth, volume);
+        var total = GroundHardness.Measure(e, in op, table, volume, 0, out _);
         if (total <= 0 && op != asked)
             return "down to the pit plan's floor here (guard it off in Survey mode to dig on)";
         return kind == DigKind.Scoop ? SculptDig(p, table, inv, in op, total, volume) : SculptFill(table, e, inv, in op, total, volume);
+    }
+
+    /// <summary>The most extra repeats one scoop's hardness may cost (a scoop in the hardest layer of stone: 3 x 2 = 6 repeats).</summary>
+    public const float MaxSculptDebt = 8;
+
+    /// <summary>
+    /// Both sides: how hard a ground drill scoop of <paramref name="radius"/> at <paramref name="at"/> is against dirt (hard rock,
+    /// GroundHardness.cs). The server charges a scoop this many repeats; the client waits as long before its next, so none is refused.
+    /// </summary>
+    public float SculptHardness(Vector3 at, float radius)
+    {
+        if (DigGround is not { } e)
+            return 1;
+        var table = DiggingTable.Current;
+        var op = new DigOp(DigKind.Scoop, at, radius).Quantised;
+        Span<float> volume = stackalloc float[(int)GroundKind.COUNT];
+        if (GroundHardness.Measure(e, in op, table, volume, 0, out var hard) <= 0)
+            return 1;
+        return World.Map.Resources is { } field && field.OreCut(op.At, op.Radius, out var ore) ? GroundHardness.Of(table, volume, e.Loose, ore.Share, op.At) : hard;
     }
 
     private string? SculptDig(Player p, DiggingTable table, CallOfSlop.SandboxInventory inv, in DigOp op, float total, ReadOnlySpan<float> volume)
@@ -122,8 +141,10 @@ public sealed partial class Game
             if (hasOre && inv.Materials[ore.Material] >= CallOfSlop.SandboxInventory.MaxCount)
                 return $"you can't carry any more {RecyclingTable.Current.NameOf(ore.Material)} ({CallOfSlop.SandboxInventory.MaxCount})";
         }
+        var hard = GroundHardness.Of(table, volume, DigGround!.Loose, share, op.At); // (the Measure just before filled Loose: hard rock, GroundHardness.cs)
         if (Dig(op) == 0)
             return "the ground there can't be cut any finer";
+        _sculptTokens[p.Id] -= MathF.Min(MathF.Max(hard - 1, 0), MaxSculptDebt); // (harder ground: the next scoop waits longer; the client paces itself by the same rule, SculptHardness)
         if (p.InShell && !hasOre)
             ShellDrillTap(p, op.At, SandboxNow); // (a shell's drill arm: the deposit under the accepted scoop into its ore hopper, GameShellHopper.cs; in a body the ore comes out by volume below, once)
         for (var k = 0; k < volume.Length; k++)

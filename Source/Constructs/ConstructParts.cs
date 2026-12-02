@@ -228,6 +228,7 @@ public enum CLogic : byte
     Cipher, // a data centre's terminal (Game/GameStoryFragments.cs, the removed story (docs/removals-notes.md)): puts out the carrier the server gives it (CPart.Mem); its key input is what the decode reads
     StationConsole, // a Building Station's screen at a desk: its watch link names the station, its output is on while that build is done (ConstructStationConsole.cs)
     PlannerConsole, // a works planner's desk: its watch links name its network's members, its output is how many gaps the works check found (PlannerNet.cs, PlannerScreen.cs)
+    BlastCharge, // drill and blast: a rising input fires it, down the drill hole at its foot if there is one (ConstructBlastCharges.cs)
 }
 
 /// <summary>The tool a part is attached and removed with (decision 2: editing always needs a tool in hand).</summary>
@@ -751,7 +752,7 @@ public sealed partial class ConstructPartDef
     public bool HasGears => Role == PartRole.Transmission && (Settings.Length > 0 || Trans == TransKind.Cvt);
 
     /// <summary>Uses power on an electrical construct (logic parts, moving joints, anything with a draw; the engine's starter separately).</summary>
-    public bool Electric => Role == PartRole.Logic && Logic != CLogic.Cargo && Logic != CLogic.FlightStabilizer && Logic != CLogic.Decoupler && Logic != CLogic.BombRack && !IsSeatModule || Role == PartRole.Joint && JointType is not (JointType.Steering or JointType.Flex or JointType.Slider or JointType.Swivel) && RailDrive != RailDriveKind.Shaft || PowerDraw > 0 || FuelKind == EngineFuel.Electric && Role == PartRole.Engine || MotorTorque > 0 || Role == PartRole.Thruster && ThrustFuel == EngineFuel.Electric || Rotor is { MotorKw: > 0 }; // (steering is mechanical)
+    public bool Electric => Role == PartRole.Logic && Logic != CLogic.Cargo && Logic != CLogic.FlightStabilizer && Logic != CLogic.Decoupler && Logic != CLogic.BombRack && Logic != CLogic.BlastCharge && !IsSeatModule || Role == PartRole.Joint && JointType is not (JointType.Steering or JointType.Flex or JointType.Slider or JointType.Swivel) && RailDrive != RailDriveKind.Shaft || PowerDraw > 0 || FuelKind == EngineFuel.Electric && Role == PartRole.Engine || MotorTorque > 0 || Role == PartRole.Thruster && ThrustFuel == EngineFuel.Electric || Rotor is { MotorKw: > 0 }; // (steering is mechanical)
     // Weapons (milestone 3; ConstructWeapons.cs)
     public float GunFlak; // a heavy gun's flak fuse (m): its rounds burst passing this close to a missile or bomb in the air (a point-defence gun's)
     public float GunThrust, GunBurn, GunTurn, GunProx, GunCrater; // a heavy gun's shell (ConstructOrdnance.cs): its push (m/s2), seconds it burns, turn (degrees a second), proximity fuse (m), crater (m)
@@ -1027,7 +1028,7 @@ public sealed partial class ConstructPartDef
     public string DieFamily = ""; // a die: its rows in Pressing.json
 
     public MonitorKind Monitor; // a production monitor's source: its "Data out" link makes a display show it (ProductionLines.Monitors.cs)
-    public bool HasOutput => Role == PartRole.Seat || Rig is { Kind: RigKind.Grab or RigKind.Shoe } || IsExtruder || IsRouter || IsMedia || Monitor != MonitorKind.None || PlantShaft > 0 || (Role == PartRole.Logic && Logic is not (CLogic.Lamp or CLogic.Horn or CLogic.Brake or CLogic.GravityWell or CLogic.GravityGen or CLogic.Display or CLogic.Instrument or CLogic.RadioTx))
+    public bool HasOutput => Role == PartRole.Seat || Rig is { Kind: RigKind.Grab or RigKind.Shoe } || IsExtruder || IsRouter || IsMedia || Monitor != MonitorKind.None || PlantShaft > 0 || (Role == PartRole.Logic && Logic is not (CLogic.Lamp or CLogic.Horn or CLogic.Brake or CLogic.GravityWell or CLogic.GravityGen or CLogic.Display or CLogic.Instrument or CLogic.RadioTx or CLogic.BlastCharge))
                              || Role == PartRole.Hose && HoseCarry == HoseCarry.Data && HoseEnd == HoseEnd.Inlet // (a data lead's inlet puts out what the lead carries)
                              || TrainFn is TrainFunction.Sensor or TrainFunction.Throttle or TrainFunction.Selector // (a Sensor Ring's four outputs, a Throttle Valve's level: ConstructWorks.SensorPort)
                              || ModData > 0; // (a module plate's or plug's Data k: a pass-through, ModuleSockets.PassWires; no value of its own)
@@ -1081,7 +1082,7 @@ public sealed partial class ConstructPartDef
             CLogic.Numpad or CLogic.CodeLock or CLogic.KeySwitch or CLogic.Instrument or CLogic.AltitudeSensor or CLogic.TiltSensor or CLogic.HeadingSensor or CLogic.LevelSensor or CLogic.DamageSensor or CLogic.RadioRx or CLogic.StationConsole or CLogic.PlannerConsole => 0,
             CLogic.Filter or CLogic.RandomPulse or CLogic.OccupancySensor or CLogic.RadioTx or CLogic.BusOut => 1,
             CLogic.Mux or CLogic.BusIn or CLogic.Display or CLogic.FlightStabilizer => 16,
-            CLogic.Decoupler or CLogic.AntiGrav or CLogic.Cipher => 1,
+            CLogic.Decoupler or CLogic.AntiGrav or CLogic.Cipher or CLogic.BlastCharge => 1,
             CLogic.Reader or CLogic.Timer or CLogic.Delay or CLogic.Selector or CLogic.Director or CLogic.DriveModule or CLogic.TurretModule => 1,
             CLogic.BotSpawner or CLogic.ZombieSpawner => 6, // (over its three inputs)
             _ => 4,

@@ -235,11 +235,12 @@ public static partial class DesignParts
         for (var i = 0; i < c.PartCount; i++)
         {
             var di = c.DefOf(i);
-            if (!IsDesign(di) && !KeepsUse(di))
-                continue; // (a real part on the ship that F works, a floodlight, clamp or hitch on its pad: brief C, merge review)
+            var real = !IsDesign(di); // (a design's real parts: its seats, lockers, stores and the rest since brief B, DesignRealParts)
+            if (real && !c.HasDesign)
+                continue;
             ref var p = ref c.Parts[i];
-            var usable = di.Role == PartRole.Seat || di.Logic is CLogic.Button or CLogic.Switch or CLogic.Lever or CLogic.KeySwitch or CLogic.Toggle || KeepsUse(di) && ElementOf(di) is not ({ Kind: "lights" } or { Fn: "roomlights" });
-            var room = !usable && ElementOf(di) is { Kind: "floor" };
+            var usable = di.Role is PartRole.Seat || real && di.Role is PartRole.Storage || di.Logic is CLogic.Button or CLogic.Switch or CLogic.Lever or CLogic.KeySwitch or CLogic.Toggle || KeepsUse(di) && ElementOf(di) is not ({ Kind: "lights" } or { Fn: "roomlights" });
+            var room = !usable && !real && ElementOf(di) is { Kind: "floor" };
             if (!usable && !room)
                 continue;
             var lo = p.Pos + Rot24.Apply(p.Rot, di.BoundsMin);

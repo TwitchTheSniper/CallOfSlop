@@ -23,8 +23,25 @@ public sealed class DiggingTable
     /// <summary>Units of carried material per cubic metre, by <see cref="GroundKind"/>.</summary>
     public readonly float[] Units = [10f, 10f, 10f];
 
-    /// <summary>How hard each <see cref="GroundKind"/> holds a scoop back, against dirt (docs/sandbox/CONSTRUCTS.md "Scoops").</summary>
-    public readonly float[] ScoopHardness = [1f, 3f, 0.7f];
+    /// <summary>
+    /// How hard each <see cref="GroundKind"/> is against dirt (TERRAIN-DIGGING.md "Hard rock"): the ground drill's rate, a scoop's push and
+    /// bite, a cutter's energy and a drill rig's bore all go by it (<see cref="GroundHardness"/>). Native stone is also times its rock layer's
+    /// factor (<see cref="Layers"/>); ground a fill laid (a blast's rubble, a tipped heap) is <see cref="LooseHardness"/> whatever it is made of.
+    /// </summary>
+    public readonly float[] Hardness = [1f, 3f, 0.7f];
+
+    /// <summary>Ground a fill laid (loose: rubble, heaps), and an ore body's share of a cut.</summary>
+    public float LooseHardness = 1f, OreHardness = 2f;
+
+    /// <summary>The rock layers' factors on native stone, by the strata band's shade (TerrainData.StrataBand's hash): a hard band is the same colour everywhere on a world.</summary>
+    public float[] Layers = [1f, 1.5f, 0.8f, 2f, 1.25f, 1.75f];
+
+    /// <summary>
+    /// Blasting (TERRAIN-DIGGING.md "Blasting"): the share of the stone a crater breaks that lies back in its floor as loose rubble, in the
+    /// open and from a charge down a drill hole; craters under <see cref="RubbleMinCrater"/> m leave none; a Blast Charge finds a hole within
+    /// <see cref="HoleReach"/> m of its foot, and sits at most <see cref="ChargeBurden"/> crater radii down it (the rest of the hole is stemmed).
+    /// </summary>
+    public float RubbleShare = 0.6f, HoleRubbleShare = 0.9f, RubbleMinCrater = 1f, HoleReach = 1.2f, ChargeBurden = 0.8f;
 
     /// <summary>Scoops: how much harder the ground holds one that can't cut (full, or pushed any way but edge first); the shortest time between one scoop's bites; bites a step (10 Hz) in the whole world.</summary>
     public float ScoopFullForce = 8f, ScoopBiteSeconds = 0.25f;
@@ -98,9 +115,9 @@ public sealed class DiggingTable
                                 case "biteSeconds": t.ScoopBiteSeconds = Num(q.Value, "scoops.biteSeconds", 0.05f, 10); break;
                                 case "logShare": break; // (the same)
                                 case "opsPerStep": t.ScoopOpsPerStep = (int)Num(q.Value, "scoops.opsPerStep", 1, 64); break;
-                                case "hardness":
+                                case "hardness": // (the old place of the hardness table: still read)
                                     foreach (var h in q.Value.EnumerateObject())
-                                        t.ScoopHardness[Kind(h.Name, "scoops.hardness")] = Num(h.Value, $"scoops.hardness.{h.Name}", 0.1f, 100);
+                                        t.Hardness[Kind(h.Name, "scoops.hardness")] = Num(h.Value, $"scoops.hardness.{h.Name}", 0.1f, 100);
                                     break;
                                 default: throw new FormatException($"unknown key \"scoops.{q.Name}\"");
                             }
@@ -142,6 +159,32 @@ public sealed class DiggingTable
                                 case "benchLayer": t.BenchLayer = Num(q.Value, "plans.benchLayer", 0.25f, GroundShape.BenchMaxHeight); break;
                                 case "benchSeconds": t.BenchSeconds = Num(q.Value, "plans.benchSeconds", 0.1f, 30); break;
                                 default: throw new FormatException($"unknown key \"plans.{q.Name}\"");
+                            }
+                        break;
+                    case "hardness":
+                        foreach (var q in p.Value.EnumerateObject())
+                            switch (q.Name)
+                            {
+                                case "loose": t.LooseHardness = Num(q.Value, "hardness.loose", 0.1f, 100); break;
+                                case "ore": t.OreHardness = Num(q.Value, "hardness.ore", 0.1f, 100); break;
+                                case "layers":
+                                    if (q.Value.ValueKind != JsonValueKind.Array || q.Value.GetArrayLength() is 0 or > 16)
+                                        throw new FormatException("\"hardness.layers\" lists 1 to 16 factors");
+                                    t.Layers = q.Value.EnumerateArray().Select(v => Num(v, "hardness.layers", 0.1f, 10)).ToArray();
+                                    break;
+                                default: t.Hardness[Kind(q.Name, "hardness")] = Num(q.Value, $"hardness.{q.Name}", 0.1f, 100); break;
+                            }
+                        break;
+                    case "blasting":
+                        foreach (var q in p.Value.EnumerateObject())
+                            switch (q.Name)
+                            {
+                                case "rubble": t.RubbleShare = Num(q.Value, "blasting.rubble", 0, 1); break;
+                                case "holeRubble": t.HoleRubbleShare = Num(q.Value, "blasting.holeRubble", 0, 1); break;
+                                case "minCrater": t.RubbleMinCrater = Num(q.Value, "blasting.minCrater", 0, 60); break;
+                                case "holeReach": t.HoleReach = Num(q.Value, "blasting.holeReach", 0.2f, 5); break;
+                                case "burden": t.ChargeBurden = Num(q.Value, "blasting.burden", 0.1f, 2); break;
+                                default: throw new FormatException($"unknown key \"blasting.{q.Name}\"");
                             }
                         break;
                     case "units":

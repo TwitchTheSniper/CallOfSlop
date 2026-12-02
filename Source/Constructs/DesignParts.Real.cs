@@ -26,6 +26,27 @@ public static partial class DesignParts
             k.Piece(r.Kind, RealPiece);
     }
 
+    /// <summary>
+    /// What a room's real part keeps of the design's own wiring (brief B): a seat stays the systems' seat (<see cref="Element.Fn"/> "seat" and its
+    /// role: the flight computer and the Fire Directors hang on it, DesignParts.Pieces.cs and .Systems.cs) with its role's Station setting
+    /// (<see cref="Element.RealSetting"/>); a store stays a store for the Smart Terminals' chutes (DesignParts.Storage.cs). Nothing here
+    /// changes the part, which is the loose part's.
+    /// </summary>
+    private static void RealRoles(in PieceAt a, Element e, ConstructPartDef t)
+    {
+        if (a.P.Kind == DesignSeats.Kind)
+        {
+            (e.Fn, e.Role) = ("seat", a.P.Role);
+            if (t.SettingLabels == CockpitStations.Labels)
+                e.RealSetting = (byte)ShipStation(a.P.Role);
+        }
+        else if (t.Role == PartRole.Storage)
+            e.Fn = StoreFn + t.Name;
+    }
+
+    /// <summary>A seat role's Station setting (CockpitStations): the designer's roles are its stations (DesignSeats.StationOf's order is the setting's).</summary>
+    private static SeatStation ShipStation(string role) => (SeatStation)DesignSeats.StationOf(role).Station;
+
     private static void RealPiece(in PieceAt a)
     {
         var e = a.E;
@@ -36,10 +57,11 @@ public static partial class DesignParts
             Console.WriteLine($"[design] REFUSED the {a.P.Kind} {e.Id}: the game has no part \"{key}\" to build it as; it is made as structure");
             return;
         }
+        var (_, ya, za) = DesignRealParts.Axes(r, a.W);
         if (!r.Skin)
         {
-            var (_, ya, za) = DesignCatalogue.Axes(a.W);
-            AsReal(e, t, key, V(ya), V(za), a.O, a.P.Kind);
+            if (AsReal(e, t, key, V(ya), V(za), a.O, a.P.Kind))
+                RealRoles(a, e, t);
             return;
         }
         var st = DesignRealParts.Stand(r, a.W, [t.BoundsMin.X, t.BoundsMin.Y, t.BoundsMin.Z], [t.BoundsMax.X, t.BoundsMax.Y, t.BoundsMax.Z]);
