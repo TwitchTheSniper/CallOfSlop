@@ -127,16 +127,16 @@ public static class DesignRealParts
     /// <summary>A piece's mass, kg (its part's; a skin part's pad is weighed as drawn surface by the caller). 0: unknown.</summary>
     public static double Kg(Piece p) => PartOf(p) is { } part && Bounds(part) is { } b ? b.Kg : 0;
 
-    private static readonly Dictionary<string, bool> Symmetry = new(StringComparer.Ordinal);
+    private static readonly Dictionary<(string, int), bool> Symmetry = new();
 
     /// <summary>
     /// Whether a part is the same across its own x (each visible box but its details has its twin at -x, the same colour): a turned copy is then a true mirror.
     /// Unknown parts count as symmetric (nothing to refuse by).
     /// </summary>
-    public static bool Symmetric(string part)
+    public static bool Symmetric(string part, int axis = 0)
     {
         lock (Symmetry)
-            if (Symmetry.TryGetValue(part, out var have))
+            if (Symmetry.TryGetValue((part, axis), out var have))
                 return have;
         List<(double X0, double Y0, double Z0, double X1, double Y1, double Z1, string C)> boxes = [];
         if (DesignCatalogue.Shapes?.Invoke(part) is { } s)
@@ -150,16 +150,19 @@ public static class DesignRealParts
         const double Tol = 0.002;
         static bool Detail(double dx, double dy, double dz) => dx * dy * dz < 0.001 || Math.Min(dx, Math.Min(dy, dz)) < 0.02 && dx * dy * dz < 0.005;
         boxes.RemoveAll(b => Detail(b.X1 - b.X0, b.Y1 - b.Y0, b.Z1 - b.Z0));
+        // (across its own x, or its y for a part that lies with its y across the ship: Real.Out "-x" or "+x")
+        if (axis == 1)
+            boxes = boxes.Select(b => (b.Y0, b.X0, b.Z0, b.Y1, b.X1, b.Z1, b.C)).ToList();
         var same = boxes.All(a => boxes.Any(b => Math.Abs(b.X0 + a.X1) < Tol && Math.Abs(b.X1 + a.X0) < Tol && Math.Abs(b.Y0 - a.Y0) < Tol && Math.Abs(b.Y1 - a.Y1) < Tol
             && Math.Abs(b.Z0 - a.Z0) < Tol && Math.Abs(b.Z1 - a.Z1) < Tol && b.C == a.C));
         lock (Symmetry)
-            Symmetry[part] = same;
+            Symmetry[(part, axis)] = same;
         return same;
     }
 
     /// <summary>Why a piece can't be mirrored or paired (its part isn't the same across its x), or null.</summary>
     public static string? NoMirror(Piece p) =>
-        PartOf(p) is { } part && !Symmetric(part) ? $"the {part} is not the same on both sides: a mirrored copy would be it turned, so mirror and pair wait for a left and a right one" : null;
+        PartOf(p) is { } part && !Symmetric(part, Of(p.Kind) is { Out: "-x" or "+x" } ? 1 : 0) ? $"the {part} is not the same on both sides: a mirrored copy would be it turned, so mirror and pair wait for a left and a right one" : null;
 
     // ---- the pad on the skin
 

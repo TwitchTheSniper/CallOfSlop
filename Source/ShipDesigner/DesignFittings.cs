@@ -115,8 +115,22 @@ public static class DesignFittings
     {
         if (FloodOf(p.Kind) is not { } f)
             return null;
-        var s = f.Head * p.Size;
         var dir = Norm(ToWorld(w, AimLocal(p)));
+        // A floodlight is the game's part it is built as (brief C, DesignRealParts): its beam from the middle of its lens face (-z) on its
+        // pad, as far as that part's size reaches.
+        if (DesignRealParts.Of(p.Kind) is { } r && DesignRealParts.PartOf(p) is { } part && DesignRealParts.Bounds(part) is { } b)
+        {
+            var fp = Array.Find(Floods, x => x.Part == part) ?? f;
+            var st = DesignRealParts.Stand(r, w, b.Min, b.Max);
+            var up = DesignCatalogue.Axes(w).Y;
+            double[] lens = [(b.Min[0] + b.Max[0]) * 0.5 - st.Foot[0], (b.Min[1] + b.Max[1]) * 0.5 - st.Foot[1], b.Min[2] - st.Foot[2]];
+            double[] o = [w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess];
+            double[] lensAt = [0, 0, 0];
+            for (var i = 0; i < 3; i++)
+                lensAt[i] = o[i] + up[i] * st.Lift + st.X[i] * lens[0] + st.Y[i] * lens[1] + st.Z[i] * lens[2];
+            return (lensAt, dir, fp.Range);
+        }
+        var s = f.Head * p.Size;
         var pivot = 0.55 * s - p.Recess;
         double[] at = [w.O[0] + w.Y[0] * pivot + dir[0] * 0.35 * s, w.O[1] + w.Y[1] * pivot + dir[1] * 0.35 * s, w.O[2] + w.Y[2] * pivot + dir[2] * 0.35 * s];
         return (at, dir, f.Range * Math.Sqrt(p.Size));

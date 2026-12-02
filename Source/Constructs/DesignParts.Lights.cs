@@ -235,8 +235,8 @@ public static partial class DesignParts
         for (var i = 0; i < c.PartCount; i++)
         {
             var di = c.DefOf(i);
-            if (!IsDesign(di))
-                continue;
+            if (!IsDesign(di) && !KeepsUse(di))
+                continue; // (a real part on the ship that F works, a floodlight, clamp or hitch on its pad: brief C, merge review)
             ref var p = ref c.Parts[i];
             var usable = di.Role == PartRole.Seat || di.Logic is CLogic.Button or CLogic.Switch or CLogic.Lever or CLogic.KeySwitch or CLogic.Toggle || KeepsUse(di) && ElementOf(di) is not ({ Kind: "lights" } or { Fn: "roomlights" });
             var room = !usable && ElementOf(di) is { Kind: "floor" };
