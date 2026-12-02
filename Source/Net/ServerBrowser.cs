@@ -960,7 +960,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 556: weight and mixed loads (terrain brief C, 2026-12-02; gathering-and-salvage.md "Weight and mixed loads"): loose bulk at 100 units a
     //      cubic metre with new kg a unit (both peers must read the same Recycling and Digging tables), a scoop's or cutter's bin sends its mix
     //      list (as a machine's did), and a new part file (Small Ballast Slab) moves the ids of the parts loaded after it.
-    public const ushort ProtocolVersion = 556;
+    // 557: floodlights (Ship Designer brief C, 2026-12-02): the Floodlight, Medium and Large are spots with two more config slots (Aim up
+    //      and Aim round: CfgKey.Pitch and TargetHeading), so a body's floodlight settings no longer line up with an older peer's.
+    public const ushort ProtocolVersion = 557;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
