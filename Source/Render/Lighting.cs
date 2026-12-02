@@ -504,45 +504,64 @@ public static unsafe class Lighting
         uniform vec4 uShipR;       // xyz: the atlas's size in texels; w: its bricks down
         vec3 gShipLit = vec3(0.0); // (ShipRead's: the baked lamps' light at the pixel)
         float gShipSky = -1.0;     // (...and the sky's share, -1 where the grid doesn't say: RoomShade's maps then)
+        // The brick of the low corner of the 8 cells round cell-space point g: its index (0 none, 0xffffffff open) and g within its
+        // stored block, which holds its high neighbours' first cells too (ShipLightBake.Stored), so the hardware's filtering inside it
+        // is the whole grid's. False: g is past the grid.
+        bool ShipBrick(vec3 g, out uint id, out vec3 local)
+        {
+            id = 0u;
+            local = vec3(0.0);
+            if (any(lessThan(g, vec3(-0.5))) || any(greaterThan(g, uShipN.xyz - 0.5)))
+                return false;
+            ivec3 c0 = clamp(ivec3(floor(g)), ivec3(0), ivec3(uShipN.xyz) - 1);
+            ivec3 br = c0 / 8;
+            id = texelFetch(uShipI, br, 0).r;
+            local = clamp(g - vec3(br * 8), vec3(0.0), vec3(8.0));
+            return true;
+        }
+        vec3 ShipAtlas(uint id, vec3 local)
+        {
+            int k = int(id) - 1;
+            int ax = int(uShipN.w + 0.5), ay = int(uShipR.w + 0.5);
+            ivec3 slot = ivec3(k % ax, (k / ax) % ay, k / (ax * ay));
+            return (vec3(slot * 9) + local + 0.5) / uShipR.xyz;
+        }
+        // The sky's share at cell-space point g (ShipLightBake.Sky.cs): open past the grid and in an open brick, shut in a brick with none.
+        float ShipSkyAt(vec3 g)
+        {
+            uint id;
+            vec3 local;
+            if (!ShipBrick(g, id, local) || id == 0xffffffffu)
+                return 1.0;
+            if (id == 0u)
+                return 0.0;
+            if ((id & 0x80000000u) != 0u) // (no lamp, a mixed sky: its own atlas, a byte a cell)
+            {
+                int ks = int(id & 0x7fffffffu) - 1;
+                int sx = int(uShipS.w + 0.5), sy = int(uShipS.y / 9.0 + 0.5);
+                ivec3 ss = ivec3(ks % sx, (ks / sx) % sy, ks / (sx * sy));
+                return clamp(texture(uShipSky, (vec3(ss * 9) + local + 0.5) / uShipS.xyz).r, 0.0, 1.0);
+            }
+            return clamp(texture(uShipB, ShipAtlas(id, local)).w, 0.0, 1.0);
+        }
         void ShipRead(vec3 p, vec3 n)
         {
             gShipLit = vec3(0.0);
             gShipSky = -1.0;
             if (uShipQ.x < 0.5)
                 return;
-            float sky = uShipQ.w >= 0.0 ? 1.0 : -1.0;
-            vec3 g = (uShipM * vec4(p + n * uShipQ.z, 1.0)).xyz - 0.5; // (in cells, from the first cell's centre)
-            if (any(lessThan(g, vec3(-0.5))) || any(greaterThan(g, uShipN.xyz - 0.5)))
-            {
-                gShipSky = sky; // (past the hull's mesh: open)
-                return;
-            }
-            // The brick of the low corner of the 8 cells round the point: its stored block holds its high neighbours' first cells
-            // too (ShipLightBake.Stored), so the hardware's filtering inside it is the whole grid's.
-            ivec3 c0 = clamp(ivec3(floor(g)), ivec3(0), ivec3(uShipN.xyz) - 1);
-            ivec3 br = c0 / 8;
-            uint id = texelFetch(uShipI, br, 0).r;
-            if (id == 0u || id == 0xffffffffu)
-            {
-                gShipSky = id == 0u ? min(sky, 0.0) : sky; // (none: shut, the floor; open: the open sky, no lamp)
-                return;
-            }
-            vec3 local = clamp(g - vec3(br * 8), vec3(0.0), vec3(8.0));
-            if ((id & 0x80000000u) != 0u) // (no lamp, a mixed sky: its own atlas, a byte a cell)
-            {
-                int ks = int(id & 0x7fffffffu) - 1;
-                int sx = int(uShipS.w + 0.5), sy = int(uShipS.y / 9.0 + 0.5);
-                ivec3 ss = ivec3(ks % sx, (ks / sx) % sy, ks / (sx * sy));
-                gShipSky = sky < 0.0 ? -1.0 : clamp(texture(uShipSky, (vec3(ss * 9) + local + 0.5) / uShipS.xyz).r, 0.0, 1.0);
-                return;
-            }
-            int k = int(id) - 1;
-            int ax = int(uShipN.w + 0.5), ay = int(uShipR.w + 0.5);
-            ivec3 slot = ivec3(k % ax, (k / ax) % ay, k / (ax * ay));
-            vec3 uvw = (vec3(slot * 9) + local + 0.5) / uShipR.xyz;
+            // The sky further off the surface than the lamps (4 cells): its share steps from open to none at the skin, and on a sloped
+            // hull side the 8 cells round a point a cell and a half (or two and a half) out reach back into it (dark patches on the
+            // Grafter's nose, 2026-12-02).
+            if (uShipQ.w >= 0.0)
+                gShipSky = ShipSkyAt((uShipM * vec4(p + n * (uShipQ.z * 2.6667), 1.0)).xyz - 0.5);
+            uint id;
+            vec3 local;
+            if (!ShipBrick((uShipM * vec4(p + n * uShipQ.z, 1.0)).xyz - 0.5, id, local) || id == 0u || (id & 0x80000000u) != 0u)
+                return; // (no lamp's light here)
+            vec3 uvw = ShipAtlas(id, local);
             vec3 a = texture(uShipA, uvw).rgb;
             vec4 b = texture(uShipB, uvw);
-            gShipSky = sky < 0.0 ? -1.0 : clamp(b.w, 0.0, 1.0);
             float one = min(length(b.xyz), 1.0);
             vec3 nb = normalize(mat3(uShipM) * n); // (the baked direction is in the body's frame, as the grid is: a ship turned off its rest heading shaded its faces by the wrong side, 2026-11-29)
             float face = mix(0.6, max(dot(nb, b.xyz / max(one, 1e-3)) * 0.8 + 0.2, 0.0), one); // (DynLight's face, by the light's direction)

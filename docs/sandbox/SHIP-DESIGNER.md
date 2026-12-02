@@ -399,7 +399,9 @@ is in `DesignParts.cs` (the bill of materials):
   more than a voxel from any surface is 1 with no ray, other far air takes one trace a voxel, and every cell near a surface is traced.
   The value is the w of the light atlas's direction texel; a brick with no light and a mixed sky goes into a byte-a-cell atlas of its
   own (index top bit), one all open is marked open in the index (`ShipLightBake.Open`) and one all shut is left out: the shader reads
-  that as the floor. `Lighting.Glsl` `ShipRead` reads the grid once a pixel; sky ambient is `mix(Floor, 1, share)`, 1 past the grid,
+  that as the floor. `Lighting.Glsl` `ShipRead` reads the grid once a pixel, the sky 4 cells off the surface (the share steps from
+  open to none at the skin, and a cell and a half out a sloped side's filter reached back into it: dark patches on the Grafter's
+  nose); sky ambient is `mix(Floor, 1, share)`, 1 past the grid,
   and `gLitAmb` follows it. The sun stays on its shadow maps. A door's bake traces the sky again within 6 m of the door's old and new
   places (`SkyReach`); a part shot off still bakes the whole body, at most once a second (`ConstructRender.FullBakeGap`). The
   first-person gun reads the share at the eye and a ray to the sun through the still parts (`ConstructRender.EyeSky`). Other
