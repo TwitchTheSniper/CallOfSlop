@@ -141,6 +141,105 @@ public static class GroundSkin
         return Math.Clamp(end, mean - GroundTops.MiddleSlack, mean + GroundTops.MiddleSlack);
     }
 
+    /// <summary>How far a node moves towards a column's middle (stage 2: rounded walls), in columns each way.</summary>
+    public const float NodeShift = 0.25f;
+
+    /// <summary>
+    /// Where a node (a column corner, where four columns meet) moves in plan, in columns along x and z, so that walls
+    /// round off instead of standing as a staircase (stage 2, <c>docs/sandbox/TERRAIN-DIGGING.md</c> "Rounded walls"). The
+    /// four columns' span ends at the node, as the joined skin has them, are in <paramref name="ends"/> (column k's from
+    /// <paramref name="off"/>[k], <paramref name="len"/>[k] of them; k: bit 0 the +x column, bit 1 the +z one). Between
+    /// each two heights there, marching squares: one column solid, the node moves a quarter column towards it each way
+    /// (the corner cut); three solid, towards the open one (the corner filled); two or none or all four, it stays. The
+    /// moves of all the heights with a wall at the node are averaged by height, and a node whose walls are lower than
+    /// <see cref="TerrainEdits.MinSmoothStep"/> moves in proportion, so a small step barely bends.
+    /// <para>Every face that meets a node takes its move (a column's quad stretched bilinearly over its four nodes'), so
+    /// nothing opens between faces; the caller keeps a node with an untouched column, the terrain's edge or a column that
+    /// keeps its own ground (a floating island's) still, so the seam with the heightfield stays exact.</para>
+    /// </summary>
+    [SkipLocalsInit] // (stack scratch, written before it is read)
+    public static void Node(ReadOnlySpan<float> ends, ReadOnlySpan<int> off, ReadOnlySpan<int> len, out float dx, out float dz)
+    {
+        dx = dz = 0;
+        Span<float> ys = stackalloc float[4 * MaxEnds];
+        var n = 0;
+        for (var k = 0; k < 4; k++)
+            foreach (var y in ends.Slice(off[k], len[k]))
+                if (float.IsFinite(y))
+                    ys[n++] = y;
+        // (insertion sort: a few dozen at most, mostly in order already)
+        for (var a = 1; a < n; a++)
+        {
+            var v = ys[a];
+            var q = a - 1;
+            while (q >= 0 && ys[q] > v)
+            {
+                ys[q + 1] = ys[q];
+                q--;
+            }
+            ys[q + 1] = v;
+        }
+        float sx = 0, sz = 0, wall = 0;
+        for (var a = 0; a + 1 < n; a++)
+        {
+            float y0 = ys[a], y1 = ys[a + 1], h = y1 - y0;
+            if (h < 1e-4f)
+                continue;
+            var mid = (y0 + y1) * 0.5f;
+            int count = 0, mask = 0;
+            for (var k = 0; k < 4; k++)
+                if (TerrainEdits.Solid(ends.Slice(off[k], len[k]), mid))
+                {
+                    count++;
+                    mask |= 1 << k;
+                }
+            if (count is 0 or 4)
+                continue;
+            wall += h;
+            if (count == 2)
+                continue;
+            // The odd column out: the solid one of one, the open one of three.
+            var k1 = System.Numerics.BitOperations.TrailingZeroCount(count == 1 ? mask : ~mask & 15);
+            sx += h * ((k1 & 1) != 0 ? NodeShift : -NodeShift);
+            sz += h * ((k1 & 2) != 0 ? NodeShift : -NodeShift);
+        }
+        if (wall <= 0)
+            return;
+        var fade = MathF.Min(1f, wall / TerrainEdits.MinSmoothStep) / wall;
+        dx = sx * fade;
+        dz = sz * fade;
+    }
+
+    /// <summary>A point (u, v) across a column moved with its four nodes (d00 at (0,0), d10, d01, d11; columns each way): the column's own bilinear stretch.</summary>
+    public static System.Numerics.Vector2 Stretch(float u, float v, System.Numerics.Vector2 d00, System.Numerics.Vector2 d10, System.Numerics.Vector2 d01, System.Numerics.Vector2 d11) =>
+        (d00 * (1 - u) + d10 * u) * (1 - v) + (d01 * (1 - u) + d11 * u) * v;
+
+    /// <summary>
+    /// The (u, v) across a column (0..1 each way, possibly a little past) whose stretched place is (fu, fv), by Newton's
+    /// method on the bilinear stretch: the inverse of <see cref="Stretch"/>, for queries at a point in the world.
+    /// </summary>
+    public static void Unstretch(float fu, float fv, System.Numerics.Vector2 d00, System.Numerics.Vector2 d10, System.Numerics.Vector2 d01, System.Numerics.Vector2 d11, out float u, out float v)
+    {
+        u = fu;
+        v = fv;
+        for (var it = 0; it < 6; it++)
+        {
+            var d = Stretch(u, v, d00, d10, d01, d11);
+            float rx = u + d.X - fu, rz = v + d.Y - fv;
+            if (MathF.Abs(rx) + MathF.Abs(rz) < 1e-6f)
+                return;
+            // d/du and d/dv of the stretch.
+            var du = (d10 - d00) * (1 - v) + (d11 - d01) * v;
+            var dv = (d01 - d00) * (1 - u) + (d11 - d10) * u;
+            float a = 1 + du.X, b = dv.X, c = du.Y, e = 1 + dv.Y;
+            var det = a * e - b * c;
+            if (MathF.Abs(det) < 1e-4f)
+                return;
+            u -= (e * rx - b * rz) / det;
+            v -= (a * rz - c * rx) / det;
+        }
+    }
+
     /// <summary>One piece of wall along an edge: from u0 to u1 along it, between a lower and an upper line (heights at both ends).</summary>
     public struct WallPiece
     {

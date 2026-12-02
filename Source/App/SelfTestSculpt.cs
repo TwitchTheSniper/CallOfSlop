@@ -122,7 +122,7 @@ public static partial class SelfTest
         for (var i = i0; i <= i1; i++)
         {
             t.Edits.CellFaces(i, j, ref plain);
-            t.Edits.CellFaces(i, j, ref drawn, smooth: true);
+            t.Edits.CellFaces(i, j, ref drawn);
         }
         if (plain.Wrong > 0 || drawn.Wrong > 0 || plain.Faces == 0)
             Fail($"sculpting ({what}): {plain.Wrong} of {plain.Faces} faces disagree with the collision (first: {plain.First}), {drawn.Wrong} of {drawn.Faces} smoothed ones with the drawn shape (first: {drawn.First})");

@@ -950,15 +950,24 @@ public sealed partial class PlanetEdits : IDigGround
         if (!Touched(face, i, j))
             return;
         var vs = Sub + 1;
+        var first = EnsureTops(face, i, j);
+        // The cell's nodes where they are drawn: moved across the face so walls round off (GroundSkin.Node).
+        var ord = CellOrdinal(first);
+        var moves = _cellMoves[ord];
         Span<double> corner = stackalloc double[vs * vs * 3];
         for (var b = 0; b < vs; b++)
         for (var a = 0; a < vs; a++)
         {
             var k = (b * vs + a) * 3;
-            _p.DirOf(face, i + (double)a / Sub, j + (double)b / Sub, out corner[k], out corner[k + 1], out corner[k + 2]);
+            double ma = 0, mb = 0;
+            if (moves)
+            {
+                var nk = (ord * vs * vs + b * vs + a) * 2;
+                (ma, mb) = (_nodes[nk], _nodes[nk + 1]);
+            }
+            _p.DirOf(face, i + (a + ma) / Sub, j + (b + mb) / Sub, out corner[k], out corner[k + 1], out corner[k + 2]);
         }
         var ctx = new FaceCtx { Ox = _p.Cx - ox, Oy = _p.Cy - oy, Oz = _p.Cz - oz, R = _r };
-        var first = EnsureTops(face, i, j);
         var cornerBase = new ReadOnlySpan<float>(_cornerBase, CellOrdinal(first) * vs * vs, vs * vs);
         // This cell's columns and the ring round them: their tops' corners (NaN where a column isn't dug, or is over the
         // face's edge), for the sides against the next column and for the shading across columns.
@@ -1006,6 +1015,14 @@ public sealed partial class PlanetEdits : IDigGround
             var d11 = D(corner, ((b + 1) * vs + a + 1) * 3);
             ColDir(face, ci, cj, out var ux, out var uy, out var uz);
             var up = new Vector3((float)ux, (float)uy, (float)uz);
+            // Its middle as drawn: moved with its nodes (the mean of their moves).
+            var md = new Dir3(ux, uy, uz);
+            if (moves && Moves(c, ci, cj, out var m00, out var m10, out var m01, out var m11))
+            {
+                var mm = (m00 + m10 + m01 + m11) * 0.25f;
+                _p.DirOf(face, (ci + 0.5 + mm.X) / Sub, (cj + 0.5 + mm.Y) / Sub, out var mx, out var my, out var mz);
+                md = new Dir3(mx, my, mz);
+            }
             var rk = (b + 1) * rs + a + 1;
             var t = ring.Slice(rk * GroundTops.Stride, GroundTops.Stride);
             for (var k = 0; k < s.Length; k += 2)
@@ -1018,7 +1035,7 @@ public sealed partial class PlanetEdits : IDigGround
                 {
                     // A lower top: it slopes between its corners too (GroundSkin).
                     var (col, rock) = shaded ? Shade(c, End(c, k + 1)[4], true, new Dir3(ux, uy, uz)) : default;
-                    EndFace(ref sink, ctx, c, k + 1, ringCol, rs, a, b, d00, d10, d01, d11, new Dir3(ux, uy, uz), up, along, across, new Vector4(col, Math.Clamp(rock, 0f, 1f)));
+                    EndFace(ref sink, ctx, c, k + 1, ringCol, rs, a, b, d00, d10, d01, d11, md, up, along, across, new Vector4(col, Math.Clamp(rock, 0f, 1f)));
                 }
                 else
                 {
@@ -1037,7 +1054,7 @@ public sealed partial class PlanetEdits : IDigGround
                         sink.Smooth(p00, p01, p11, p10, n00, n01, n11, n10, c00, c01, c11, c10);
                     else
                     {
-                        var pm = ctx.P(new Dir3(ux, uy, uz), t[4]);
+                        var pm = ctx.P(md, t[4]);
                         if (shaded)
                         {
                             cm = _topColour[c];
@@ -1055,7 +1072,7 @@ public sealed partial class PlanetEdits : IDigGround
                 {
                     // An underside: it slopes between its corners too (GroundSkin).
                     var (bc, br) = shaded ? Shade(c, End(c, k)[4], true, new Dir3(ux, uy, uz)) : default;
-                    EndFace(ref sink, ctx, c, k, ringCol, rs, a, b, d00, d10, d01, d11, new Dir3(ux, uy, uz), up, along, across, new Vector4(bc * 0.85f, Math.Clamp(br, 0f, 1f)));
+                    EndFace(ref sink, ctx, c, k, ringCol, rs, a, b, d00, d10, d01, d11, md, up, along, across, new Vector4(bc * 0.85f, Math.Clamp(br, 0f, 1f)));
                 }
                 else if (float.IsFinite(lo)) // (a hollow planetoid's cavity roof under a dug cell: the cavity's own drawing leaves dug cells out)
                 {

@@ -177,7 +177,7 @@ public static partial class SelfTest
                     var t0 = Stopwatch.GetTimestamp();
                     for (var j = j0; j < j1; j++)
                     for (var i = i0; i < i1; i++)
-                        e.CellFaces(i, j, ref sink, smooth: true);
+                        e.CellFaces(i, j, ref sink);
                     Count(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
                 }
             }
@@ -221,7 +221,7 @@ public static partial class SelfTest
                         int i0 = key % e.BlocksX * DigBlocks.Cells, j0 = key / e.BlocksX * DigBlocks.Cells;
                         for (var j = j0; j < Math.Min(j0 + DigBlocks.Cells, t.CountZ - 1); j++)
                         for (var i = i0; i < Math.Min(i0 + DigBlocks.Cells, t.CountX - 1); i++)
-                            e.CellFaces(i, j, ref sink, smooth: true);
+                            e.CellFaces(i, j, ref sink);
                     }
                     var ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
                     if (idx.Count == 0)
