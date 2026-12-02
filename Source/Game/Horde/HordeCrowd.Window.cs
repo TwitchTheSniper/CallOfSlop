@@ -120,6 +120,7 @@ public sealed partial class HordeCrowd
         if (_wb is not { } b || _wPlanet is not { } planet)
             return false;
         var t0 = Stopwatch.GetTimestamp();
+        var jit0 = System.Runtime.JitInfo.GetCompilationTime(true);
         _wBuildTicks++;
         var cell = MathF.Max(0.5f, Tuning.FlowCell);
         var side = Math.Clamp((int)MathF.Ceiling(CrowdWindowGround.Half * 2 / cell), 1, 1024);
@@ -197,6 +198,7 @@ public sealed partial class HordeCrowd
         }
         var ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         _wBuildMs += ms;
+        ms -= (System.Runtime.JitInfo.GetCompilationTime(true) - jit0).TotalMilliseconds; // (the worst slice leaves out one-off JIT, as the tick budget does)
         WindowPhaseMs[Math.Min(phase, 4)] += ms;
         if (!installed && ms > WindowWorstStepMs)
         {

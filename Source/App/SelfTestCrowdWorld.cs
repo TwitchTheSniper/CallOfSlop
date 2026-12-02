@@ -82,13 +82,15 @@ public static partial class SelfTest
         Line($"{size}: host at {me.Position.X:F0},{me.Position.Y:F0},{me.Position.Z:F0}; asked for {size} zombies 90 m north: {why ?? "queued"}");
         // The window laid and the group in.
         var waited = 0;
+        var wall0 = Stopwatch.GetTimestamp();
         while (waited < 60 * 60 && g.Crowd.Total + g.Horde.Count < size * 9 / 10)
         {
             g.Update(now += 1 / 60.0, 1 / 60f);
             waited++;
         }
-        Line($"  in after {waited} ticks ({waited / 60.0:F1} s): {g.Crowd.Count} particles, {g.Crowd.MassTotal} in the mass, {g.Horde.Count} individuals; window {(g.Crowd.Windowed ? "on" : "OFF")}: "
-            + $"laid over {g.Crowd.WindowBuildTicks} ticks, {g.Crowd.WindowBuildMs:F0} ms, worst slice {g.Crowd.WindowWorstStepMs:F2} ms (phase {g.Crowd.WindowWorstPhase}), put in {g.Crowd.WindowInstallMs:F2} ms; {g.Crowd.FlowCells} flow cells, {g.Crowd.Bytes / 1024} KB");
+        Line($"  in after {waited} ticks, {Stopwatch.GetElapsedTime(wall0).TotalSeconds:F1} s of real time (the tiles' worker runs in real time): {g.Crowd.Count} particles, {g.Crowd.MassTotal} in the mass, {g.Horde.Count} individuals; window {(g.Crowd.Windowed ? "on" : "OFF")}: "
+            + $"laid over {g.Crowd.WindowBuildTicks} ticks, {g.Crowd.WindowBuildMs:F0} ms, worst slice {g.Crowd.WindowWorstStepMs:F2} ms less JIT (phase {g.Crowd.WindowWorstPhase}), put in {g.Crowd.WindowInstallMs:F2} ms; {g.Crowd.FlowCells} flow cells, {g.Crowd.Bytes / 1024} KB");
+        Line($"  tiles' worker: started after {g.Crowd.WindowGround?.WarmStartDelayMs:F0} ms, took {g.Crowd.WindowGround?.WarmMs:F0} ms");
         Line($"  phases (ms): heights {g.Crowd.WindowPhaseMs[0]:F0}, trunks {g.Crowd.WindowPhaseMs[1]:F0}, cells {g.Crowd.WindowPhaseMs[2]:F0}, neighbours {g.Crowd.WindowPhaseMs[3]:F0}, put in {g.Crowd.WindowPhaseMs[4]:F0}");
         if (!g.Crowd.Windowed)
         {
@@ -182,8 +184,12 @@ public static partial class SelfTest
             Bad("the client's picture has no window, or another one");
         var steps = 0;
         while (pic.GroundForDrawing(out var waiting) == null || waiting)
-            if (++steps > 1000)
+        {
+            if (++steps > 3000)
                 break;
+            if (pic.Ground is { Warmed: false })
+                Thread.Sleep(10); // (real time for the worker making the planet's tiles)
+        }
         Line($"  client's window ground laid in {steps} frames ({pic.Ground?.Ms ?? 0:F0} ms)");
         pic.Clear();
         return problems;

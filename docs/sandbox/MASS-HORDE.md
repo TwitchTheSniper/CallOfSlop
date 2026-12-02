@@ -468,11 +468,12 @@ on the frame's up.
 - **Laying it.** `HordeCrowd.Window.cs`: the heights on a 4 m grid (each point probed radially from its neighbour's
   height, so it lands straight down the frame's up) and the water too deep to wade (over 1.2 m: `Planetoid.CrowdDeepWater`,
   seas always), then the trunks and rocks (PlanetFlora, as the individuals' `CurvedFlow`) tile by tile, then the flow
-  cells and their neighbours (steep steps are walls, as on terrain maps), a slice a tick. The heights stop after 2 ms a
-  tick; a cold probe (the planet makes its ground tiles on demand) can still take 5-8 ms on the cloud box. The window's
+  cells and their neighbours (steep steps are walls, as on terrain maps), a slice a tick, at most about 2 ms. The
+  planet makes its ground tiles on demand (5-10 ms each, `Planetoid.MakeTile`, safe from any thread), so a worker makes
+  the window's tiles first (about 2 s on the cloud box) and the probes wait for it. The window's
   ground is a plain `TerrainData` in the frame, so the walk, sight lines, horizon and drawing work on it unchanged.
-- **Where.** The first big Spawn-tab group lays a window round its spot and waits for it (about 10 s on cold ground, 1-2 s
-  warm). While the crowd has zombies, the people it hunts standing 150 m from the middle start a new window round them
+- **Where.** The first big Spawn-tab group lays a window round its spot and waits for it (about 2 s on cold ground,
+  under a second warm). While the crowd has zombies, the people it hunts standing 150 m from the middle start a new window round them
   (`GameSandboxCrowdWindow.cs`); the old one runs on until it is put in, the particles and the mass's counts carried into
   the new frame (any past its edge held at the edge: none lost; the mass's wounded heal). A big group asked for outside a
   window that has zombies comes as individuals with a note. People outside the window aren't hunted by it.

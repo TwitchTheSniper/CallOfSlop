@@ -98,7 +98,37 @@ public sealed class CrowdWindowGround
     {
         _planet = planet;
         Frame = frame;
+        // The planet makes its ground tiles on demand (Planetoid.MakeTile, safe from any thread), a few ms each: a worker
+        // makes the window's first, so no tick or frame pays for them. The probes wait for it.
+        _warm = Task.Run(Warm);
     }
+
+    private readonly Task _warm;
+
+    /// <summary>On a worker: the ground straight under every 8 m of the window, which makes the planet's tiles there.</summary>
+    private void Warm()
+    {
+        var t0 = Stopwatch.GetTimestamp();
+        WarmStartDelayMs = Stopwatch.GetElapsedTime(_made, t0).TotalMilliseconds;
+        var f = Frame;
+        var c = _planet.Center;
+        for (var z = -Half - 8; z <= Half + 8; z += 8)
+            for (var x = -Half - 8; x <= Half + 8; x += 8)
+            {
+                var d = f.O + f.R * x - f.N * z - c;
+                var l = d.Length();
+                if (l > 1e-3f)
+                    _planet.SurfaceRadius(d / l, out _);
+            }
+        WarmMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+    }
+
+    private readonly long _made = Stopwatch.GetTimestamp();
+
+    /// <summary>How long the worker waited to start, and took (ms; check).</summary>
+    public double WarmStartDelayMs, WarmMs;
+
+    public bool Warmed => _warm.IsCompleted;
 
     /// <summary>Can a window be laid on this planet (big enough that a kilometre of it is nearly flat)?</summary>
     public static bool Fits(Planetoid? p) => p != null && p.Radius >= MinRadius;
@@ -108,6 +138,8 @@ public sealed class CrowdWindowGround
     {
         if (Ground != null)
             return true;
+        if (!_warm.IsCompleted)
+            return false; // (the worker is still making the planet's tiles under the window)
         var t0 = Stopwatch.GetTimestamp();
         var f = Frame;
         var centre = _planet.Center;
