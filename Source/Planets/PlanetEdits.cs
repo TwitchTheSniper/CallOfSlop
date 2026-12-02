@@ -402,6 +402,9 @@ public sealed partial class PlanetEdits : IDigGround
         return ci0 <= ci1 && cj0 <= cj1;
     }
 
+    /// <summary>Laid ground the measures counted, by kind (<see cref="IDigGround.Loose"/>; hard rock, GroundHardness.cs).</summary>
+    public float[] Loose { get; } = new float[(int)GroundKind.COUNT];
+
     /// <summary>What <paramref name="op"/> would change (cubic metres, by kind of ground), without changing it. As <see cref="TerrainEdits.Measure"/>.</summary>
     public float Measure(in DigOp op, ReadOnlySpan<GroundKind> surfaceGives, float stoneDepth, Span<float> byKind)
     {
@@ -465,6 +468,7 @@ public sealed partial class PlanetEdits : IDigGround
             total += (b - a) * area;
             var inFill = MathF.Max(b - MathF.Max(a, fillFrom), 0);
             byKind[fillKind] += inFill * area;
+            Loose[fillKind] += inFill * area; // (hard rock: what was laid digs as loose ground, GroundHardness.cs)
             b -= inFill;
             var inStone = MathF.Max(MathF.Min(b, stoneBelow) - a, 0);
             byKind[(int)GroundKind.Stone] += inStone * area;

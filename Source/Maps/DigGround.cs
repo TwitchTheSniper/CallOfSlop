@@ -40,6 +40,12 @@ public interface IDigGround
     /// </summary>
     float MeasureShape(in DigOp op, ReadOnlySpan<GroundKind> surfaceGives, float stoneDepth, Span<float> cutByKind, out float fill);
 
+    /// <summary>
+    /// The cubic metres of laid ground (a fill's, by its kind) that the measures since this was last cleared counted as cut: loose ground,
+    /// which digs at <see cref="DiggingTable.LooseHardness"/> (GroundHardness.cs). The caller clears it before measuring.
+    /// </summary>
+    float[] Loose { get; }
+
     /// <summary>Would a fill put new ground inside the world box <paramref name="min"/>..<paramref name="max"/>?</summary>
     bool FillTouches(in DigOp op, Vector3 min, Vector3 max);
 

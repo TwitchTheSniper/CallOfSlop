@@ -17,6 +17,7 @@ public static partial class Program
     private static Vector3 _surveyA, _surveyB;
     private static float _surveyDepth = -1, _surveyBenchH, _surveyBenchW, _surveyRampW;
     private static long _surveyHintKey = -1;
+    private static float _benchHard = 1; // (the last strip's hardness: the next waits that many times the rate, as the server does)
 
     // The ghost's measure: its boxes, a box a frame, kept until the ghost changes.
     private static readonly DigOp[] _surveyBoxes = new DigOp[PitPlanSet.MaxBoxes];
@@ -234,8 +235,13 @@ public static partial class Program
         }
         var lmb = Down(GameAction.Fire) && !_swallowClick;
         var up = have ? PitPlan.UpAt(at) : PitPlan.UpAt(eye);
-        if (_sculpt.Step(lmb, false, have && over >= 0 && why == null, at, 0, table.BenchSeconds, now, up, out _))
+        if (_sculpt.Step(lmb, false, have && over >= 0 && why == null, at, 0, table.BenchSeconds * _benchHard, now, up, out _))
+        {
+            _benchHard = PitPlanRender.StripOn ? g.BenchHardness(in PitPlanRender.Strip) : 1; // (hard rock: the next strip waits as the server's does)
             g.SandboxPitBench(at);
+        }
+        else if (!lmb)
+            _benchHard = 1;
         else if (lmb && (!have || over < 0))
             g.SandboxLookText = have ? "Aim inside a pit plan (Survey mode stakes one)" : "Aim at bare ground in reach";
         else if (lmb && why != null)

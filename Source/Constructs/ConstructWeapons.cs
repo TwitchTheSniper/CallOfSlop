@@ -155,6 +155,12 @@ public interface IConstructTargets
 
     /// <summary>A massive blast began at <paramref name="at"/> (its radius as capped, its look, the player byte it is credited to): the story hears of an antimatter one.</summary>
     void MegaStarted(Vector3 at, float radius, byte look, byte by) { }
+
+    /// <summary>
+    /// A Blast Charge went off (ConstructBlastCharges.cs): its blast comes out at <paramref name="mouth"/> (a hole's collar, or where it lay) and its
+    /// crater is dug at <paramref name="at"/> (down the hole), leaving <paramref name="rubbleShare"/> of the stone it broke as loose rubble.
+    /// </summary>
+    void ChargeBlast(Vector3 at, Vector3 mouth, PropBreakable blast, float rubbleShare, Construct? by) => ExplodePart(mouth, blast, by);
 }
 
 /// <summary>

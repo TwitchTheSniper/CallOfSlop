@@ -459,6 +459,8 @@ public sealed partial class ConstructWorld
         GantryLockCount = 0; // (and their clamps: a stale held one would hold a shell of the next world)
         PodJobCount = 0; // (and the shell pods' folds: ConstructShellPod.cs)
         PodReleaseCount = 0;
+        HoleCount = 0; // (and the drill holes and fired charges: ConstructBlastCharges.cs)
+        ChargesFired.Clear();
         PodAuthority = false; // (the pods' first tick in the next world gives any untagged docked shell its tag)
         Designs.Clear(); // (a world's shared panel designs go with it: PanelDesigns.cs)
         ClearShipDesigns(); // (the ship designs' list too: DesignParts.cs)
@@ -2434,6 +2436,7 @@ public sealed partial class ConstructWorld
         AllocProfile.Mark("c: doors");
         ConstructBoost.Separate(this); // (decouplers that fired: bodies change only out here)
         ConstructOrdnance.Release(this, query); // (bomb racks that let go: the same)
+        ConstructBlastCharges.Fire(this); // (Blast Charges whose input rose: the same; down their drill holes)
         ConstructHoists.Step(this); // (reload hoists move a weapon from their magazines onto their launchers, a few times a second)
         ConstructLauncher.Step(this, dt); // (catapults and arrestor gear, on the logic's signals: ConstructLauncher.cs)
         ConstructDoors.Step(this); // (event doors: the wired ones' edges and the moving ones, nothing for an idle door)
