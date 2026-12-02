@@ -314,7 +314,7 @@ public sealed class Assembling : IPartGenerator
 
     private static readonly string[] SkipFolders = ["Spawn", "Components", "Press/Dies", "Wings", "Lore", "ShipWorks", "FixedMounts", "MissileBatteries", "Shells/Spares", "SpaceStations", "Service"]; // (dies come from a Die Lathe, or the start kit; the colony's lore items are its own; Service: a level part is never built, its Filter Cassette is pressed; FixedMounts: the casemate parts are pressed)
     // (the old ammo modules: a box's setting does it now) (a data centre's terminal is found, never made: the removed story (docs/removals-notes.md))
-    private static readonly string[] SkipNames = ["Material Bundle", "Construct Core", "Chest Lid", "Lid Hinge", "FMJ Rounds", "AP Rounds", "HE Rounds", "Incendiary Rounds", .. ArmKitParts.PressedPieces]; // (the arm kit's chain pieces: pressed on the Arm die)
+    private static readonly string[] SkipNames = ["Material Bundle", "Crew Hiring Bench", "Construct Core", "Chest Lid", "Lid Hinge", "FMJ Rounds", "AP Rounds", "HE Rounds", "Incendiary Rounds", .. ArmKitParts.PressedPieces]; // (the arm kit's chain pieces: pressed on the Arm die)
     private const int MaxUnits = 2000;
     // The lowest Assembler for a size class; a part's cost tops out at MaxUnits, its time at 600 s.
     private static readonly Dictionary<string, int> ClassTier = new() { ["small"] = 1, ["medium"] = 2, ["large"] = 3, ["capital"] = 4 };
@@ -776,6 +776,13 @@ public sealed class Assembling : IPartGenerator
         (null, null, Rec("Works Generator", 600, 2, m: [("steel", 2000), ("copper", 120)], p: [("Copper Coil", 20), ("Circuit Board", 2)])),
         // (the Small Ballast Slab, a small digger's counterweight, terrain brief C 2026-12-02: BigDriveParts; cast steel, as the Medium block's)
         (null, null, Rec("Small Ballast Slab", 30, 1, m: [("steel", 220)])),
+        // (Ship Designer pieces made real parts, brief D 2026-12-02: ShipFittingParts; the Crew Hiring Bench is Creative-only and has no row; after everything: AfterCloche)
+        (null, null, Rec("Ship Fuel Tank S", 40, 1, m: [("steel", 180), ("rubber", 10)])),
+        (null, null, Rec("Ship Fuel Tank L", 90, 2, m: [("steel", 760), ("rubber", 30)])),
+        (null, null, Rec("Air Scrubber", 20, 2, m: [("steel", 12), ("copper", 2), ("rubber", 2)], p: [("Circuit Board", 1), ("Wiring Loom", 1)])),
+        (null, null, Rec("Sensor Mast", 30, 2, m: [("steel", 50), ("copper", 6), ("glass", 2)], p: [("Circuit Board", 1), ("Lens", 1)])),
+        (null, null, Rec("Retro Pod", 40, 1, m: [("steel", 220)])),
+        (null, null, Rec("Crew Console", 6, 2, m: [("steel", 20), ("copper", 4), ("glass", 1)], p: [("Circuit Board", 1)])),
     ];
 
     /// <summary>

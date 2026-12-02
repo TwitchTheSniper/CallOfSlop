@@ -23,6 +23,7 @@
     <EmbeddedResource Include="../../Constructs/Parts/CrewFittings/CrashCouch.json" LogicalName="parts/CrewFittings/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Containers/StandardContainer?m.json" LogicalName="parts/Containers/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/Systems/Control/LongRangeSensor.json" LogicalName="parts/Systems/Control/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/ShipFittings/*.json" LogicalName="parts/ShipFittings/%(Filename)%(Extension)" />
     <!-- The module sockets' part (PieceWeapons: a Module socket draws the game's Round Module Socket). -->
     <EmbeddedResource Include="../../Constructs/Parts/Modules/Round/RoundModuleSocket*.json" LogicalName="parts/Modules/Round/%(Filename)%(Extension)" />
   </ItemGroup>

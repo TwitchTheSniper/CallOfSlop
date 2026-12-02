@@ -267,7 +267,14 @@ piece kind to the game parts it may be, each with its file under `Constructs/Par
 `tools/ship-designer/ShipDesigner.Web.csproj`). A kind in the table keeps its name, palette group and placing; only its route changes: the
 game builds it as the real part (`DesignParts.Real.cs`, through the catalogue piece's `AsReal`), which works, saves, recycles and goes over
 the wire as the loose part does. Brief A's kinds: Locker, Crash couch, Container 1, 2 and 3 m (Standard Containers), Long-range sensor.
-The table grows in briefs B and C (/mnt/project-files/ship-designer-parts/BRIEFS.md).
+The table grows in briefs B and C (/mnt/project-files/ship-designer-parts/BRIEFS.md). Brief D made new parts where the game had none
+(`ShipFittingParts` in the part kit, `Constructs/Parts/ShipFittings`): Fuel tank S and L are the Ship Fuel Tank S and L (2,000 and
+12,000 L; a pick between the two; a design's drives and the game's own engines on it burn from them with no pipes, as before:
+`Construct.DesignTankWorking`, `DesignParts.IsShipTank`), Air scrubber the Air Scrubber (a Life Support Unit with a quarter of its
+reserve, 1 kW), Sensor mast the Sensor Mast (on the skin; a 20 km radar with the Long Range Sensor's proximity output), Crew console the
+Crew Console (F opens the Crew panel: `DesignParts.IsCrewConsole` reads the part) and Crew hiring bench the Crew Hiring Bench (a part
+file's `"creativeOnly": true`: offered only with infinite parts). The Retro Pod (a skin housing whose front plate is a mount for a Drive
+Nozzle XS, its train inside) is a part only: the Retro drive piece converts to it with the drives (brief E).
 
 - **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's
   own footprint and height; the part's footprint middle and lowest face on that point, its +Z the way the piece faces, turned to the

@@ -36,8 +36,14 @@ public static class DesignRealParts
         ("Standard Container 3m", "Containers/StandardContainer3m.json"),
     ];
 
+    private static readonly (string, string)[] Tanks =
+    [
+        ("Ship Fuel Tank S", "ShipFittings/ShipFuelTankS.json"),
+        ("Ship Fuel Tank L", "ShipFittings/ShipFuelTankL.json"),
+    ];
+
     /// <summary>
-    /// The table. Brief A's proof pieces (two in rooms, a cargo container in three sizes, one on the skin); briefs B and C add the rest.
+    /// The table. Brief A's proof pieces (two in rooms, a cargo container in three sizes, one on the skin), then brief D's new parts; briefs B and C add the rest.
     /// Every file named here is built into the web page (tools/ship-designer/ShipDesigner.Web.csproj).
     /// </summary>
     public static readonly Real[] Table =
@@ -48,6 +54,13 @@ public static class DesignRealParts
         new("Container 2 m", [Containers[1], Containers[0], Containers[2]], false),
         new("Container 3 m", [Containers[2], Containers[0], Containers[1]], false),
         new("Long-range sensor", [("Long Range Sensor", "Systems/Control/LongRangeSensor.json")], true),
+        // Brief D's new parts (ShipFittingParts in the part kit): the designer's drawings made loose parts.
+        new("Fuel tank S", [Tanks[0], Tanks[1]], false),
+        new("Fuel tank L", [Tanks[1], Tanks[0]], false),
+        new("Air scrubber", [("Air Scrubber", "ShipFittings/AirScrubber.json")], false),
+        new("Sensor mast", [("Sensor Mast", "ShipFittings/SensorMast.json")], true),
+        new(DesignFurnishings.CrewConsole, [("Crew Console", "ShipFittings/CrewConsole.json")], false),
+        new(DesignFurnishings.CrewBench, [("Crew Hiring Bench", "ShipFittings/CrewHiringBench.json")], false),
     ];
 
     /// <summary>Degrees between the skin and a skin part's square turn past which the checks warn (as a turret's tilt does).</summary>

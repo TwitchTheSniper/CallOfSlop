@@ -398,7 +398,7 @@ public static partial class DesignParts
     {
         if (!els.Any(x => x.Fn == "thrust" || x.RealThrust)) // (a design's drives, or an engine's bell: DesignParts.Engines.cs)
             return;
-        if (els.Any(x => x.Fn == "fuel")) // (fuel tanks aboard: its drives burn from them; DesignParts.Power.cs)
+        if (els.Any(x => x.Real.Length > 0 && ConstructParts.Find(x.Real) is { Role: PartRole.FuelTank })) // (fuel tanks aboard, the real Ship Fuel Tanks: its drives burn from them; DesignParts.Power.cs)
             foreach (var x in els)
                 x.Burns |= x.Fn == "thrust";
         var seat = els.FindIndex(x => x.Fn == "seat" && x.Role == "Helm");

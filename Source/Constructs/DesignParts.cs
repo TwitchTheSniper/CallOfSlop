@@ -224,7 +224,6 @@ public static partial class DesignParts
         /// <summary>What its part does in the game: "" structure, "thrust" (a drive, an RCS nozzle), "seat", "flight" (the flight computer); each a <see cref="KindTable.Fn"/>.</summary>
         public string Fn = "";
         public string Role = ""; // a seat's (DesignSeats.Roles)
-        public float Litres; // a fuel tank's (DesignParts.Power.cs)
         public bool Burns; // a drive or nozzle of a design with a fuel tank: it burns fuel (a design with none flies unfed, as all did before 2026-11-30)
         public float PlantKw, PlantBurn; // a reactor's: kW it makes, litres of fuel a second at full
         public float BatteryKJ; // a battery bank's

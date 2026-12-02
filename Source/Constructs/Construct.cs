@@ -2195,7 +2195,7 @@ public sealed partial class Construct
     internal bool DesignTankWorking()
     {
         foreach (var i in Specials)
-            if (Parts[i].D.Role == PartRole.FuelTank && Parts[i].Working && DesignParts.IsDesign(Parts[i].D))
+            if (Parts[i].D.Role == PartRole.FuelTank && Parts[i].Working && (DesignParts.IsDesign(Parts[i].D) || DesignParts.IsShipTank(Parts[i].D)))
                 return true;
         return false;
     }
