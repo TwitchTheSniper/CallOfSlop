@@ -774,7 +774,7 @@ public static class ZombieAnim
     /// <summary>
     /// Lying in wait (the wilds' ambushes, Source/Game/ZombiesAmbush.cs). A snag: upright and stiff, arms up and crooked like
     /// dead branches, the head hung, a lean of its own and no sway. Flat in the crop: a crawler's pose, still. Under the
-    /// water: the same, a metre lower (the water's top is its feet). On a trunk: facing it, upright, hands high on the bark
+    /// water: the same, just under the water's top (which is its feet; it lies in 0.4 m or more). On a trunk: facing it, upright, hands high on the bark
     /// and feet braced against it (the trunk is a body's width in front), breathing slowly.
     /// </summary>
     private static void LurkTargets(in ZombieAnimInput a, in ZombieLook look, out ZombieTargets t)
@@ -792,11 +792,13 @@ public static class ZombieAnim
                 t.HeadNod = -0.7f;
                 if (a.Lurk == ZombieLurk.Under)
                 {
-                    t.Pelvis.Y -= 1.0f;
-                    t.HandR.Y -= 1.0f;
-                    t.HandL.Y -= 1.0f;
-                    t.FootR.Y -= 1.0f;
-                    t.FootL.Y -= 1.0f;
+                    // Its feet are the water's top (a planetoid's water is ground there): lying just under it, in 0.4 m or more.
+                    const float sink = 0.36f;
+                    t.Pelvis.Y -= sink;
+                    t.HandR.Y -= sink;
+                    t.HandL.Y -= sink;
+                    t.FootR.Y -= sink;
+                    t.FootL.Y -= sink;
                 }
                 return;
             }

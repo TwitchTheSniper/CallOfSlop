@@ -358,14 +358,15 @@ public sealed partial class Game
             }
             z.PrevPos = z.Sim.Position;
             ThinkZombie(zm, z, now);
-            ZombieBashDoors(z, now); // a shut building door in the way: swipe it down (Bots/Doors/BotDoors.cs)
+            if (z.Lurk == ZombieLurk.None)
+                ZombieBashDoors(z, now); // a shut building door in the way: swipe it down (Bots/Doors/BotDoors.cs)
             if (z.BurnUntil > 0)
                 BurnTick(z, now); // a burn or bleed ticking (ZombiesAmmoEffects.cs)
             z.FxBurning = z.BurnUntil > now;
             z.FxZapped = z.ZapUntil > now;
             ZombieAnimTick(z, now); // the animation byte and clocks (ZombieAnimNet.cs)
             // The hit box for lag-compensated shots: at a window it sits on the drawn body (the step in to the boards).
-            z.History[ServerTick % z.History.Length] = z.Sim.Position + ZombieHitShift(z, ServerTick, z.Sim.Position) + (z.Lurk != ZombieLurk.None ? LurkHitShift(z) : Vector3.Zero);
+            z.History[ServerTick % z.History.Length] = z.Sim.Position + ZombieHitShift(z, ServerTick, z.Sim.Position);
         }
         ZBlockBuild(client: false); // the bodies players are pushed out of this tick (ZombieBlock.cs)
         TypesTickPlayers(now); // grabbers' holds on players (ZombieTypes.cs)

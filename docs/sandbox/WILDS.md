@@ -137,15 +137,15 @@ raise it; a wilds row's `crawlers` (0 to 1) is the share of its walkers that lie
 | --- | --- | --- | --- |
 | snag | barkback (wake 12 m) | where it rose, standing stiff, arms up like dead branches, head hung | lurches straight off |
 | prone | a row's crawlers: maize 0.6, rice 0.4 (walkers, wake 10 m) | flat in the crop where it rose | climbs up out of the crop (the rising) |
-| under | mire (wake 7 m) | the nearest shallows (0.4 m to the deep line, `CurvedFlow.DeepWater`) within 16 m, a metre down | climbs up out of the water |
+| under | mire (wake 7 m) | the nearest shallows (0.4 m to the deep line, `CurvedFlow.DeepWater`) within 16 m, just under the top | climbs up out of the water |
 | perch | dropper (6 m across the ground) | up the nearest trunk within 14 m at least 7.5 m tall, 6 to 12 m up, clinging and facing it | drops: a leap down that lands on the person (the pounce's air state, its speed set to land there), then a swipe where it lands |
 
 A lurker costs no AI and no steering: it is out of the horde controller (`Zombie.HordeActive`), its think is skipped, it
 is never moved, no field is laid for it, the crowd never demotes it, and it looks for the nearest person four times a
 second. It wakes when a person comes within its wake range, when it is hurt (a shot, a plate off, a blast's stagger),
-or when a person within twice its range fires. With no place for it (no trunk, no shallows, a flat map for those two)
+or when a person within twice its range fires. With no place for it (no trunk, no shallows, a flat map for those two; a mire or a dropper moved into a safe circle or within half the near ring of a person)
 it rises and hunts like the special it comes from. It holds nobody off (a snag does, as a trunk would), is silent until
-it wakes (one growl then), a mire's hit box lies a metre down in the water and a crawler's is the prone box. Clients see
+it wakes (one growl then), a mire's and a crawler's hit box is the prone box (a mire's from the water's top, where it lies just under). Clients see
 the lurk in the type state byte's bits 3-5 (protocol 552; a walker lying in wait sends its type bytes too) and draw the
 waiting pose (`ZAnimMode.Lurk`).
 

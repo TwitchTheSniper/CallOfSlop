@@ -90,6 +90,8 @@ public sealed partial class Game
                     var g = ConstructWorld.Ground(World.Query, guess);
                     if (!float.IsFinite(g.X + g.Y + g.Z))
                         continue;
+                    if (!WildLurkAllowed(g))
+                        continue;
                     feet = g + GravityFrames.UpAt(g) * 0.02f;
                     return true;
                 }
@@ -127,7 +129,7 @@ public sealed partial class Game
                 var a = SbRand() * MathF.Tau;
                 var side = box.AxisX * MathF.Cos(a) + box.AxisZ * MathF.Sin(a);
                 var at = foot + box.AxisY * h + side * (MathF.Max(box.Half.X, box.Half.Z) * 1.42f + World.PlayerRadius + 0.05f);
-                if (World.Blocked(at))
+                if (World.Blocked(at) || !WildLurkAllowed(at))
                     return false;
                 feet = at;
                 yaw = GravityFrames.YawOf(at, -side); // (facing its trunk, clinging)
@@ -136,6 +138,28 @@ public sealed partial class Game
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// May a lurker moved from where the wilds checked (a mire to shallows, a dropper to a trunk, up to about 16 m) lie at
+    /// <paramref name="at"/>: outside the safe circles and no nearer a person than the wilds' near ring's half?
+    /// </summary>
+    private bool WildLurkAllowed(Vector3 at)
+    {
+        if (World.Map.Sandbox?.Wilds is not { } w)
+            return true;
+        if (w.Safe.Count > 0)
+        {
+            if (World.Map.Planetoid is { } pl)
+            {
+                WildDir(pl, at, out var x, out var y, out var z);
+                if (WildsGround.InSafe(w, pl, x, y, z))
+                    return false;
+            }
+            else if (WildsGround.InSafeFlat(w, at))
+                return false;
+        }
+        return !WildNear(at, w.Near * 0.5f);
     }
 
     /// <summary>Lays a just-raised zombie down to wait at <paramref name="feet"/> (no rising: it is there, still).</summary>
@@ -254,10 +278,6 @@ public sealed partial class Game
         ZPounces++;
         WildDrops++;
     }
-
-    /// <summary>Where a lurker's hit box sits off its feet: a mire under the water is down in it (a prone crawler has the prone box already).</summary>
-    private static Vector3 LurkHitShift(Zombie z) =>
-        z.Lurk == ZombieLurk.Under ? GravityFrames.UpAt(z.Sim.Position) * -1.2f : Vector3.Zero;
 
     /// <summary>
     /// Checks (<c>--zombie-planet-check</c>): one zombie of <paramref name="typeKey"/> laid in wait as <paramref name="lurk"/>
