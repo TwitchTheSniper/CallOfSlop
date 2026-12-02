@@ -47,7 +47,7 @@ hunted; spawned bots are not counted as people (enemy bots are on nobody's side,
 
 Six types for the Tangle's biomes (2026-12-02; design https://claude.ai/artifact/AgcauAHsMFBX4X9DbFdnpj), appended to
 `Parts/Tables/ZombiesRules.json` "types" and `ZombieTypeDef.Defaults` after the juggernaut (a type's index is a wire
-value: never reorder or renumber), which makes 15 of `ZombieTypeDef.MaxTypes` (16, 4 bits in Msg.ZEnts). Each is an
+value: never reorder or renumber), which makes 15 types. `ZombieTypeDef.MaxTypes` is 64 since protocol 547 (Sean, 2026-12-02: every variety usable): a typed zombie's type is a byte of its own in Msg.ZEnts, where it was 4 bits (16 types). Each is an
 existing special retuned; every one has Zombies weight 0, so only the wilds' biome casts (by key) raise them.
 
 | Key | Biome | From | What it is |

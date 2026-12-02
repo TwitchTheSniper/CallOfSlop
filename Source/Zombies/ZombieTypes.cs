@@ -28,8 +28,8 @@ public enum ZombieDress : byte
 /// </summary>
 public sealed class ZombieTypeDef
 {
-    /// <summary>At most this many types (the type index is 4 bits in Msg.ZEnts).</summary>
-    public const int MaxTypes = 16;
+    /// <summary>At most this many types (the type index is its own byte in Msg.ZEnts since protocol 547; it was 4 bits and 16 types before). The per-type counts are arrays of this size.</summary>
+    public const int MaxTypes = 64;
 
     /// <summary>
     /// The furthest any type may reach (m, its reach multiplier x the rules' reach): a swipe's length, never a shot or a
@@ -336,7 +336,7 @@ public sealed class ZombieTypeDef
                 case "bossEvery": t.BossEvery = Whole(v, w, 0, 1000); break;
                 case "dress":
                     var dn = WeaponFile.Text(v, w);
-                    t.Dress = Enum.TryParse<ZombieDress>(dn, true, out var dr) && Enum.IsDefined(dr) && !char.IsAsciiDigit(dn[0]) ? dr
+                    t.Dress = Enum.TryParse<ZombieDress>(dn, true, out var dr) && Enum.IsDefined(dr) && dn.Length > 0 && !char.IsAsciiDigit(dn[0]) ? dr
                         : throw new WeaponFileException($"{w}: none, moss, bark, reeds, fungus or vines");
                     break;
                 default:
