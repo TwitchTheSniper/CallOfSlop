@@ -7,7 +7,7 @@ namespace CallOfSlop;
 /// Design parts, the module sockets (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"). A Module socket S or M
 /// (<see cref="PieceWeapons.Mount.Module"/>) is the game's Round Module Socket 2 m or 3 m, in Opening style, set to take a turret: its element
 /// starts from that part's def (<see cref="ModSockFinish"/> keeps its module socket, its pass-through ports and its settings, moved into the
-/// element's frame), collides as the plate's own solid ring (its middle open), and draws as the designer's collar. Its plate's face is on the
+/// element's frame), collides as the plate's own solid ring (its middle open), and draws as the designer draws it (that part: PieceWeapons.GamePartOf). Its plate's face is on the
 /// skin, square to the ship's nearest way (a module's turn is a Rot24). The turret named on the piece (<see cref="Piece.Module"/>: a shipped
 /// "Module Turret S/M", or a player's Weapon Designer design carried as its JSON in <see cref="Piece.ModuleDesign"/>) is built on the host
 /// from that design, never from a client's blueprint text, and fitted by the socket's own rules (<see cref="ConstructEdits.FitBody"/>) once

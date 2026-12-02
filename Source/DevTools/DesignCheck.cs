@@ -75,6 +75,12 @@ public static partial class DesignCheck
             if (Array.FindIndex(args, x => x.Equals("--ops-save", StringComparison.OrdinalIgnoreCase)) is var os and >= 0 && os + 1 < args.Length)
                 File.WriteAllText(args[os + 1], json);
         }
+        // The in-wall service network is shelved (DesignNetwork.Shelved, Sean 2026-12-02): its checks say so and pass, with nothing run.
+        if (DesignNetwork.Shelved && Array.Find(["--network", "--cuts", "--tubes", "--totes", "--shells"], run.Has) is { } shelvedFlag)
+        {
+            Console.WriteLine($"[design] {shelvedFlag}: the service network is shelved (DesignNetwork.Shelved): nothing to check");
+            return run.Fails;
+        }
         var t0 = Stopwatch.GetTimestamp();
         if (DesignParts.Canon(json) is not { } text || DesignParts.Register(text) is not { } hash)
         {

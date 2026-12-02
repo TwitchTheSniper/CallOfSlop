@@ -205,6 +205,8 @@ public sealed partial class Ui
             ImDrawListExtensions.AddText(dl, in tp, new ImColor8(242, 245, 247, 255), _sdToast);
         }
 
+        ViewCubeInput(min, max, mouse); // (the view cube's corner: UiShipDesignerCube.cs)
+
         // The mouse in the yard (not over a button, the file dialog or a panel).
         var inYard = mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y && !_sdFileOpen && !SdHelpOpen;
         var free = inYard && !ImGui.IsAnyItemHovered() && !ImGui.IsAnyItemActive() && !_sdMenuShown;
@@ -336,6 +338,7 @@ public sealed partial class Ui
         }
         ShipDesignerRenderer.Near = Plan ? PlanNear() : null;
         ShipYardFrame = new ShipDesignerFrame(min, max, objs, _sdView, _sdProj, Plan ? PlanEye : _camPos);
+        ViewCubeDraw(dl, min, max);
         SdWheelDraw();
     }
 
