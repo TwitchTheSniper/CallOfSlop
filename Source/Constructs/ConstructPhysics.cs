@@ -767,7 +767,9 @@ public static partial class ConstructPhysics
     /// <summary>
     /// Would the held body, moved by <paramref name="move"/>, come into a piece of another construct it is not in already?
     /// pr02: pieces that overlap already (resting against it, a hitch) are left to the contacts; refusing them blocked every
-    /// axis of every step, so the held thing could only turn (with the look's yaw) and never moved.
+    /// axis of every step, so the held thing could only turn (with the look's yaw) and never moved. Loose pieces the beam can
+    /// shove are left to the contacts too (<see cref="ConstructGrab.Pushes"/>; Sean, 2026-12-02: a panel with another resting
+    /// on it barely moved, since lifting it or sliding it out made a new overlap with the one on top).
     /// </summary>
     internal static bool HeldOverlaps(Construct c, int self, int n, Vector3 move)
     {
@@ -776,8 +778,8 @@ public static partial class ConstructPhysics
             if (j == self)
                 continue;
             var b = _bodies[j];
-            if (HeldIgnores(c, b))
-                continue;
+            if (HeldIgnores(c, b) || ConstructGrab.Pushes(c, b))
+                continue; // (a loose piece the beam can shove: the contacts push it, so the held piece shoves and lifts it rather than stopping at it)
             var reach = c.Radius + b.Radius + 1f;
             if (Vector3.DistanceSquared(c.WorldCom, b.WorldCom) > reach * reach)
                 continue;
