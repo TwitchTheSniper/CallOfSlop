@@ -50,11 +50,42 @@ public sealed class CurvedFlow
     /// <summary>A body's pace in water as deep as <paramref name="depth"/> m (-1: none): full on dry ground, down to 45% at <see cref="DeepWater"/>.</summary>
     public static float WadeMult(float depth) => depth <= 0 ? 1f : 1f - 0.55f * MathF.Min(depth / DeepWater, 1f);
 
+    /// <summary>
+    /// The deepest drop (m) a walker steps or falls down from one cell to the next (terrain brief J: walkers stop at a 2 m
+    /// drop). Past it, and up a step steeper than <see cref="MaxGrade"/>, is its way's barrier: the field still leads there
+    /// (at <see cref="Barrier"/> more), so the zombie walks to the edge nearest its prey and stands there (<see cref="FlowStep.Hold"/>).
+    /// </summary>
+    public const float DropMax = 2f;
+
+    /// <summary>The highest wall (m) a climber's field leads it up or down (the wall climber's type climbs 14 m: ZombiesRules.json).</summary>
+    public const float ClimbReach = 14f;
+
+    /// <summary>A pouncer's leap over a narrow trench: at most this many cells across (4.5 m), landing within <see cref="LeapRise"/> of where it leapt from, over ground at least <see cref="LeapDip"/> lower.</summary>
+    public const int LeapCells = 3;
+
+    public const float LeapRise = 1f, LeapDip = 1f;
+
+    /// <summary>What a step its way refuses costs on top (m): a crossing exists on the field, but only a barrier's length away.</summary>
+    public const float Barrier = 1000f;
+
+    /// <summary>A ready field asks whether the ground under it was dug or filled at most this often (ticks): then it is laid again.</summary>
+    public const int DugCheckTicks = 15;
+
     /// <summary>Tiles a side the blocks are gathered in (each N / Tiles cells square).</summary>
     private const int Tiles = 4;
 
     private static readonly int[] Di = [1, -1, 0, 0, 1, 1, -1, -1];
     private static readonly int[] Dj = [0, 0, 1, -1, 1, -1, 1, -1];
+    private static readonly int[] Opp = [1, 0, 3, 2, 7, 6, 5, 4];
+
+    /// <summary>The kind of step between two cells, as a way of moving takes it.</summary>
+    private enum Edge : byte
+    {
+        Walk,
+        Climb,
+        Leap,
+        Barrier,
+    }
 
     private sealed class Field
     {
@@ -65,7 +96,11 @@ public sealed class CurvedFlow
         public readonly float[] Height = new float[N * N]; // ground's distance from the planet's centre
         public readonly bool[] Block = new bool[N * N];
         public readonly float[] Wade = new float[N * N]; // the pace there (1 dry, less in shallows: WadeMult)
-        public readonly float[] Dist = new float[N * N];
+        public readonly float[][] Dist = [new float[N * N], new float[N * N], new float[N * N]]; // by way of moving (ZMove)
+        public byte Solved; // the ways whose distances are solved from Target
+        public byte Want; // the ways a zombie steering on it asked for (solved with the next, or at once)
+        public long DugSeq; // the dug ground's notes (DugNotes) seen when laid or last checked
+        public long DugChecked; // the tick the dug ground was last compared
         public ulong WetSeas, WetRivers; // the waters that may lie on it (Planetoid.WaterNear when laid): its cells read only their depths
         public int Target = -1; // the cell the distances were solved from
         public int Laid; // cells laid so far (building)
@@ -101,6 +136,18 @@ public sealed class CurvedFlow
         return false;
     }
 
+    /// <summary>Was the ground under a ready field dug or filled since it was laid (<see cref="DugNotes"/>)? Asked at most every <see cref="DugCheckTicks"/>.</summary>
+    private bool DugStale(DugNotes? dug, Field f)
+    {
+        if (dug == null || f.DugSeq >= dug.Seq || _tick - f.DugChecked < DugCheckTicks)
+            return false;
+        f.DugChecked = _tick;
+        if (!dug.ChangedNear(ref f.DugSeq, f.O, N * Cell * 0.75f))
+            return false;
+        DugRelays++;
+        return true;
+    }
+
     private readonly Field[] _front = new Field[MaxFields];
     private readonly Field[] _back = new Field[MaxFields];
     private readonly Vector3[] _ownerPos = new Vector3[MaxFields];
@@ -115,7 +162,7 @@ public sealed class CurvedFlow
     public const int ResolveTicks = 12;
 
     /// <summary>For the check and the F9 window: fields in use, fields laid, solves, the last tick's milliseconds.</summary>
-    public int Live, LaidCount, Solves;
+    public int Live, LaidCount, Solves, DugRelays;
 
     public double LastMs, WorstMs, WorstLay, WorstTile, WorstSolve;
 
@@ -137,7 +184,7 @@ public sealed class CurvedFlow
     /// Server, each zombies' tick on a planetoid: a field for each of up to <see cref="MaxFields"/> players (ids and feet,
     /// <paramref name="count"/> of them), laid and solved within the tick's budget.
     /// </summary>
-    public void Tick(Planetoid planet, ReadOnlySpan<byte> ids, ReadOnlySpan<Vector3> feet, int count)
+    public void Tick(Planetoid planet, ReadOnlySpan<byte> ids, ReadOnlySpan<Vector3> feet, int count, DugNotes? dug = null)
     {
         var t0 = Stopwatch.GetTimestamp();
         _tick++;
@@ -181,14 +228,15 @@ public sealed class CurvedFlow
             var back = _back[s] ??= new Field();
             if (front.Ready)
                 Live++;
-            if (!_building[s] && (!front.Ready || front.Owner != ids[k] || PlaneDist(front, feet[k]) > Recentre || FloodStale(planet, front)))
-                StartLay(back, ids[k], feet[k], s);
+            if (!_building[s] && (!front.Ready || front.Owner != ids[k] || PlaneDist(front, feet[k]) > Recentre || FloodStale(planet, front) || DugStale(dug, front)))
+                StartLay(back, ids[k], feet[k], s, dug);
             if (_building[s])
             {
                 if (Lay(planet, back, ref budget))
                 {
                     back.Target = CellOf(back, feet[k]);
                     back.SolvedAt = _tick;
+                    back.Want = front.Want; // (the ways asked for on the old field)
                     Solve(back);
                     _front[s] = back;
                     _back[s] = front;
@@ -203,6 +251,8 @@ public sealed class CurvedFlow
                 front.SolvedAt = _tick;
                 Solve(front); // (moved to another cell: the distances again, the ground and blocks as they were)
             }
+            else if (front.Ready && (front.Want & ~front.Solved) != 0)
+                SolveWays(front, (byte)(front.Want & ~front.Solved)); // (a climber or a pouncer came to it: its way's distances)
         }
         LastMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         WorstMs = Math.Max(WorstMs, LastMs);
@@ -230,9 +280,12 @@ public sealed class CurvedFlow
 
     private static float Sq(float x) => x * x;
 
-    private void StartLay(Field f, byte owner, Vector3 at, int slot)
+    private void StartLay(Field f, byte owner, Vector3 at, int slot, DugNotes? dug)
     {
         f.Owner = owner;
+        f.DugSeq = dug?.Seq ?? 0; // (what is dug from now on is laid over or caught by the next check)
+        f.DugChecked = _tick;
+        f.Solved = 0;
         f.Ready = false;
         f.O = at;
         GravityFrames.Frame(at, out f.R, out f.Up, out f.North);
@@ -349,43 +402,109 @@ public sealed class CurvedFlow
         _shapes.Clear();
     }
 
-    /// <summary>Can a body step from cell a to its neighbour b (b not blocked, the ground not too steep between them)?</summary>
-    private static bool Step(Field f, int a, int b, float run, out float cost)
+    /// <summary>
+    /// A body going by <paramref name="way"/> from cell a to its neighbour b (<paramref name="run"/> m apart): false when it
+    /// can't at all (b blocked: a trunk, a rock, deep water); otherwise its cost and the kind of step. A walker (and every
+    /// way) walks up a step no steeper than <see cref="MaxGrade"/> and down one no deeper than <see cref="DropMax"/> (or
+    /// that grade); a climber goes up or down a wall as high as <see cref="ClimbReach"/>; past those it is a barrier.
+    /// </summary>
+    private static bool Move(Field f, int a, int b, float run, ZMove way, out float cost, out Edge edge)
     {
         cost = 0;
+        edge = Edge.Walk;
         if (f.Block[b])
             return false;
-        var rise = MathF.Abs(f.Height[b] - f.Height[a]);
+        var rise = f.Height[b] - f.Height[a];
+        var walk = run * 2f / (f.Wade[a] + f.Wade[b]); // (shallows cost: the way round or a ford is taken when it is not much longer)
         if (rise > run * MaxGrade)
-            return false;
-        cost = run * 2f / (f.Wade[a] + f.Wade[b]) + rise * 1.5f; // (a climb costs, and so do shallows: the way round a hill or a ford is taken when it is not much longer)
+        {
+            if (way == ZMove.Climb && rise <= ClimbReach)
+            {
+                cost = walk + rise * 3f; // (hand over hand: slow)
+                edge = Edge.Climb;
+                return true;
+            }
+            cost = walk + Barrier;
+            edge = Edge.Barrier;
+            return true;
+        }
+        if (-rise > MathF.Max(run * MaxGrade, DropMax) && !(way == ZMove.Climb && -rise <= ClimbReach))
+        {
+            cost = walk + Barrier;
+            edge = Edge.Barrier;
+            return true;
+        }
+        cost = walk + (rise > 0 ? rise * 1.5f : -rise * 0.5f); // (a climb costs, a drop a little)
         return true;
     }
 
-    /// <summary>Distances from the field's target cell (a Dijkstra on a binary heap, lazy deletion).</summary>
+    /// <summary>
+    /// A pouncer's leap from cell a over a narrow trench to cell b, <paramref name="cells"/> cells along direction e: both
+    /// ends open and within <see cref="LeapRise"/> of each other, nothing between higher than they are, and the ground
+    /// between (or deep water on it) at least <see cref="LeapDip"/> lower than both, so it is a gap, not a walk.
+    /// </summary>
+    private static bool LeapOk(Field f, int a, int b, int e, int cells)
+    {
+        if (f.Block[a] || f.Block[b])
+            return false;
+        float ha = f.Height[a], hb = f.Height[b];
+        if (MathF.Abs(ha - hb) > LeapRise)
+            return false;
+        float lo = MathF.Min(ha, hb), hi = MathF.Max(ha, hb);
+        var gap = false;
+        int ai = a % N, aj = a / N;
+        for (var s = 1; s < cells; s++)
+        {
+            var m = (aj + Dj[e] * s) * N + ai + Di[e] * s;
+            var h = f.Height[m];
+            if (h > hi + 0.5f)
+                return false; // (something in the way)
+            if (h < lo - LeapDip || f.Block[m] && h < hi)
+                gap = true;
+        }
+        return gap;
+    }
+
+    /// <summary>Distances from the field's target cell for every way asked for (the walk always).</summary>
     private void Solve(Field f)
     {
+        f.Solved = 0;
+        SolveWays(f, (byte)(f.Want | 1));
+    }
+
+    /// <summary>Distances from the field's target cell for the ways in <paramref name="ways"/> (bit per <see cref="ZMove"/>).</summary>
+    private void SolveWays(Field f, byte ways)
+    {
         var ts = Stopwatch.GetTimestamp();
-        SolveInner(f);
+        for (var w = 0; w < WayCount; w++)
+            if ((ways & (1 << w)) != 0)
+            {
+                SolveInner(f, (ZMove)w);
+                f.Solved |= (byte)(1 << w);
+            }
+        f.Ready = true;
         WorstSolve = Math.Max(WorstSolve, Stopwatch.GetElapsedTime(ts).TotalMilliseconds);
     }
 
-    private void SolveInner(Field f)
+    /// <summary>Ways of moving a field solves for.</summary>
+    public const int WayCount = 3;
+
+    /// <summary>A Dijkstra from the target outwards (binary heap, lazy deletion): each cell's cost to the target by <paramref name="way"/>.</summary>
+    private void SolveInner(Field f, ZMove way)
     {
         Solves++;
-        Array.Fill(f.Dist, float.PositiveInfinity);
+        var dist = f.Dist[(int)way];
+        Array.Fill(dist, float.PositiveInfinity);
         if (f.Target < 0)
-        {
-            f.Ready = true;
             return;
-        }
         var n = 0;
-        f.Dist[f.Target] = 0;
+        dist[f.Target] = 0;
         Push(ref n, f.Target, 0);
+        var leap = way == ZMove.Leap;
         while (n > 0)
         {
             var (k, d) = Pop(ref n);
-            if (d > f.Dist[k])
+            if (d > dist[k])
                 continue;
             int i = k % N, j = k / N;
             for (var e = 0; e < 8; e++)
@@ -396,19 +515,35 @@ public sealed class CurvedFlow
                 var b = nj * N + ni;
                 if (e >= 4 && (f.Block[j * N + ni] || f.Block[nj * N + i]))
                     continue; // (no diagonal past a blocked corner)
-                if (!Step(f, k, b, e < 4 ? Cell : Cell * 1.4142135f, out var cost))
-                    continue;
+                if (!Move(f, b, k, e < 4 ? Cell : Cell * 1.4142135f, way, out var cost, out _))
+                    continue; // (b to k: the zombie walks towards the target)
                 var nd = d + cost;
-                if (nd < f.Dist[b] && n < _heap.Length)
+                if (nd < dist[b] && n < _heap.Length)
                 {
-                    f.Dist[b] = nd;
+                    dist[b] = nd;
                     Push(ref n, b, nd);
                 }
             }
+            if (!leap)
+                continue;
+            for (var e = 0; e < 8; e++)
+                for (var c = 2; c <= LeapCells; c++)
+                {
+                    int ni = i + Di[e] * c, nj = j + Dj[e] * c;
+                    if ((uint)ni >= N || (uint)nj >= N)
+                        break;
+                    var b = nj * N + ni;
+                    if (!LeapOk(f, b, k, Opp[e], c)) // (from b back along the opposite direction to k)
+                        continue;
+                    var nd = d + c * Cell * (e < 4 ? 1.3f : 1.84f);
+                    if (nd < dist[b] && n < _heap.Length)
+                    {
+                        dist[b] = nd;
+                        Push(ref n, b, nd);
+                    }
+                }
         }
-        f.Ready = true;
     }
-
     private void Push(ref int n, int item, float key)
     {
         var i = n++;
@@ -457,8 +592,17 @@ public sealed class CurvedFlow
     /// tick: on the field of the player nearest the goal, two cells down its distances, or the goal itself when the straight
     /// way is about as short, when it stands off the field, or when nothing on the field leads there.
     /// </summary>
-    public Vector3 Steer(Vector3 pos, Vector3 goal)
+    public Vector3 Steer(Vector3 pos, Vector3 goal) => Steer(pos, goal, ZMove.Walk, out _);
+
+    /// <summary>
+    /// <see cref="Steer(Vector3, Vector3)"/> for a zombie that moves by <paramref name="way"/> (terrain brief J): the field's
+    /// distances for that way, and what the next step is (<paramref name="step"/>): a walk, a climb up a wall, a leap over a
+    /// trench to the point returned, or a barrier its way can't cross (<see cref="FlowStep.Hold"/>: it stands at the edge,
+    /// facing the point returned). A way the field hasn't solved yet is asked for, and steers by the walk's meanwhile.
+    /// </summary>
+    public Vector3 Steer(Vector3 pos, Vector3 goal, ZMove way, out FlowStep step)
     {
+        step = FlowStep.Walk;
         Field? f = null;
         var best = float.MaxValue;
         for (var s = 0; s < MaxFields; s++)
@@ -476,29 +620,44 @@ public sealed class CurvedFlow
         var k = CellOf(f, pos);
         if (k < 0)
             return goal;
-        var here = f.Dist[k];
-        if (!float.IsFinite(here))
+        if ((f.Solved & (1 << (int)way)) == 0)
         {
-            // In a blocked cell (pressed against a trunk) or one cut off: to the nearest neighbour that leads somewhere.
-            var n = Down(f, k, float.PositiveInfinity);
-            return n >= 0 ? f.Ground[n] : goal;
+            f.Want |= (byte)(1 << (int)way);
+            way = ZMove.Walk;
         }
-        var straight = PlaneDist(f, goal - pos + f.O);
-        if (here <= straight * 1.15f + Cell * 1.5f)
+        var dist = f.Dist[(int)way];
+        var here = dist[k];
+        if (float.IsFinite(here) && here <= PlaneDist(f, goal - pos + f.O) * 1.15f + Cell * 1.5f)
             return goal; // (the field's way is about the straight line: walk it, not the grid's directions)
-        var k1 = Down(f, k, here);
+        var k1 = Next(f, k, way, dist, out var e1);
         if (k1 < 0)
             return goal;
-        var k2 = Down(f, k1, f.Dist[k1]);
-        return f.Ground[k2 >= 0 ? k2 : k1];
+        switch (e1)
+        {
+            case Edge.Barrier:
+                step = FlowStep.Hold; // (its way can't cross here, and nowhere nearer: it waits at the edge)
+                return f.Ground[k1];
+            case Edge.Leap:
+                step = FlowStep.Leap;
+                return f.Ground[k1];
+            case Edge.Climb:
+                step = FlowStep.Climb;
+                return f.Ground[k1];
+        }
+        var k2 = Next(f, k1, way, dist, out var e2);
+        return f.Ground[k2 >= 0 && e2 == Edge.Walk ? k2 : k1];
     }
 
-    /// <summary>The neighbour of cell k with the least distance below <paramref name="than"/> a body can step to, or -1.</summary>
-    private static int Down(Field f, int k, float than)
+    /// <summary>
+    /// The cell a zombie in cell k goes to next by <paramref name="way"/>: the neighbour (or, leaping, the far side of a
+    /// trench) whose step's cost plus its distance is least, and the kind of that step; -1 when none leads anywhere.
+    /// </summary>
+    private static int Next(Field f, int k, ZMove way, float[] dist, out Edge edge)
     {
+        edge = Edge.Walk;
         int i = k % N, j = k / N;
         var best = -1;
-        var bestD = than;
+        var bestD = float.PositiveInfinity;
         for (var e = 0; e < 8; e++)
         {
             int ni = i + Di[e], nj = j + Dj[e];
@@ -507,16 +666,37 @@ public sealed class CurvedFlow
             var b = nj * N + ni;
             if (e >= 4 && (f.Block[j * N + ni] || f.Block[nj * N + i]))
                 continue;
-            if (f.Dist[b] < bestD && !f.Block[b])
+            if (!float.IsFinite(dist[b]) || !Move(f, k, b, e < 4 ? Cell : Cell * 1.4142135f, way, out var cost, out var kind))
+                continue;
+            if (cost + dist[b] < bestD)
             {
-                bestD = f.Dist[b];
+                bestD = cost + dist[b];
                 best = b;
+                edge = kind;
             }
         }
+        if (way == ZMove.Leap)
+            for (var e = 0; e < 8; e++)
+                for (var c = 2; c <= LeapCells; c++)
+                {
+                    int ni = i + Di[e] * c, nj = j + Dj[e] * c;
+                    if ((uint)ni >= N || (uint)nj >= N)
+                        break;
+                    var b = nj * N + ni;
+                    if (!float.IsFinite(dist[b]) || !LeapOk(f, k, b, e, c))
+                        continue;
+                    var d = c * Cell * (e < 4 ? 1.3f : 1.84f) + dist[b];
+                    if (d < bestD)
+                    {
+                        bestD = d;
+                        best = b;
+                        edge = Edge.Leap;
+                    }
+                }
         return best;
     }
 
-    /// <summary>The check's view of a player's field: cells blocked, cells reachable, and whether it is in use.</summary>
+    /// <summary>The check's view of a player's field: cells blocked, cells reachable (by the walk), and whether it is in use.</summary>
     public (int Blocked, int Reached, bool Ready) Stats(byte owner)
     {
         for (var s = 0; s < MaxFields; s++)
@@ -527,11 +707,28 @@ public sealed class CurvedFlow
                 {
                     if (f.Block[k])
                         b++;
-                    if (float.IsFinite(f.Dist[k]))
+                    if (float.IsFinite(f.Dist[0][k]) && f.Dist[0][k] < Barrier)
                         r++;
                 }
                 return (b, r, true);
             }
         return (0, 0, false);
     }
+}
+
+/// <summary>How a zombie gets over the ground, as its field takes it (terrain brief J): its type's climb or leap, else the walk.</summary>
+public enum ZMove : byte
+{
+    Walk,
+    Climb,
+    Leap,
+}
+
+/// <summary>What the next step on a field is for a zombie (CurvedFlow.Steer).</summary>
+public enum FlowStep : byte
+{
+    Walk,
+    Hold,
+    Leap,
+    Climb,
 }

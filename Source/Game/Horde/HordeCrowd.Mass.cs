@@ -542,7 +542,35 @@ public sealed partial class HordeCrowd
         if (ux < 0 || uz < 0 || ux >= _mCols || uz >= _mRows)
             return -1;
         var u = uz * _mCols + ux;
-        return _mWalk[u] && _mNext[u] < cap ? u : -1;
+        return _mWalk[u] && _mNext[u] < cap && MassStepOpen(c, u) ? u : -1;
+    }
+
+    /// <summary>
+    /// On ground with heights (a terrain map, a round world's window): can the mass walk from cell c's middle to cell u's
+    /// over the flow cells between, none of the steps steeper than the crowd walks (terrain brief J: a ditch or a bank's
+    /// face narrower than a mass cell holds the mass as it holds the particles)? Trunks and water are the cells' own
+    /// walkability (<see cref="_mWalk"/>), not this.
+    /// </summary>
+    private bool MassStepOpen(int c, int u)
+    {
+        if (_gnd.Length == 0)
+            return true;
+        var a = CellOf(MinX + (c % _mCols + 0.5f) * _mCell, MinZ + (c / _mCols + 0.5f) * _mCell);
+        var b = CellOf(MinX + (u % _mCols + 0.5f) * _mCell, MinZ + (u / _mCols + 0.5f) * _mCell);
+        if (a < 0 || b < 0)
+            return true;
+        int ac = a % _cols, ar = a / _cols, bc = b % _cols, br = b / _cols;
+        for (var steps = 0; (ac != bc || ar != br) && steps < 16; steps++)
+        {
+            int dc = Math.Sign(bc - ac), dr = Math.Sign(br - ar);
+            var from = ar * _cols + ac;
+            ac += dc;
+            ar += dr;
+            var to = ar * _cols + ac;
+            if (MathF.Abs(_gnd[to] - _gnd[from]) > MaxSlope * _cell * (dc != 0 && dr != 0 ? 1.41421356f : 1f))
+                return false;
+        }
+        return true;
     }
 
     /// <summary><see cref="MassDownstream"/>, and only if the flow field there is cheaper than <paramref name="own"/> (sideways, but still downhill).</summary>

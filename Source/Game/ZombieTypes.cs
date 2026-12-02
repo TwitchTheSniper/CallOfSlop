@@ -32,6 +32,9 @@ public sealed partial class Zombie
     public float ClimbTopY;
     public double ClimbRetryAt;
 
+    /// <summary>A wall climber whose field leads it up a wall (server, terrain brief J): it looks for that wall's top until then, whatever height its prey is at.</summary>
+    public double FieldClimbUntil;
+
     /// <summary>The type state byte on the wire (clients): plates (bits 0-1), grabbing (bit 2), lying in wait (bits 3-5, protocol 552: ZombiesAmbush.cs).</summary>
     public byte TypeState => (byte)((Plates & 3) | (Grabbing ? 4 : 0) | (((byte)Lurk & 7) << 3));
 }
@@ -371,7 +374,7 @@ public sealed partial class Game
         HordeFrame.At = z.Position;
         var up = HordeFrame.Up;
         var rise = HordeFrame.Vert(target.Position - z.Position);
-        var stuck = now < z.UnstickUntil;
+        var stuck = now < z.UnstickUntil || now < z.FieldClimbUntil; // (its field leads up a wall: a pit's side, a bank: GameZombieEarthworks.cs)
         if (rise < 1.5f && !stuck)
             return false;
         var dir = HordeFrame.Level(target.Position - z.Position);

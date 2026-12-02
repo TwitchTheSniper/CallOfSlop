@@ -60,9 +60,13 @@ public sealed partial class Game
         if (!IsServer || DigGround is not { } g || op.Kind == DigKind.PitBlock)
             return 0; // (no limit on the ops: saves and joiners take the ground's state by block, PitBlocks.cs)
         op = op.Quantised;
+        var bury = GroundShape.Adds(op.Kind) && ZBuryBefore(g, in op); // (zombies a fill would bury: lifted or killed after, GameZombieEarthworks.cs)
         var changed = g.Apply(op);
         if (changed == 0)
             return 0;
+        DugNotes.Note(in op);
+        if (bury)
+            ZBuryAfter();
         DigMirror?.Edits.Apply(op);
         PlanetDigMirror?.Edits.Apply(op);
         AfterDig(op);
@@ -210,23 +214,24 @@ public sealed partial class Game
         if (IsServer)
             return;
         if ((DigMirror ?? World.Map.Terrain) is { } t)
-            DigOpsRead += ApplyTerrainDig(t.Edits, ref r);
+            DigOpsRead += ApplyTerrainDig(t.Edits, ref r, DugNotes);
         else if ((PlanetDigMirror ?? World.Map.Planetoid) is { } pl)
-            DigOpsRead += ApplyTerrainDig(pl.Edits, ref r);
+            DigOpsRead += ApplyTerrainDig(pl.Edits, ref r, DugNotes);
     }
 
     /// <summary>Applies a <see cref="Msg.TerrainDig"/> packet's ops (after the id) to a terrain. Returns the ops read.</summary>
     public static int ApplyTerrainDig(TerrainData t, ref PacketReader r) => ApplyTerrainDig(t.Edits, ref r);
 
     /// <summary>Applies a <see cref="Msg.TerrainDig"/> packet's ops (after the id) to dug ground (a terrain's or a planetoid's). Returns the ops read.</summary>
-    public static int ApplyTerrainDig(IDigGround g, ref PacketReader r)
+    public static int ApplyTerrainDig(IDigGround g, ref PacketReader r, DugNotes? notes = null)
     {
         if (!r.Has(2))
             return 0;
         int n = r.U16();
         var read = 0;
         for (; read < n && ReadDigOp(ref r, out var op); read++)
-            g.Apply(op);
+            if (g.Apply(op) > 0)
+                notes?.Note(in op);
         return read;
     }
 }
