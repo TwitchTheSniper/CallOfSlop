@@ -213,5 +213,5 @@ its temperature, wetness and biomes; `--png` colours the picture with the biomes
 
 - Trees aren't felled for wood on planets (the flat maps' forests, ResourceField.cs, are a resource).
 - Bullets and tools don't hit trunks; only constructs do.
-- Mille (hollow) and Slopolis (a city) have no biomes; Redrock and the Dev worlds neither.
+- Mille (hollow) and Slopolis have no biomes; Redrock and the Dev worlds neither.
 - Monoliths cast no shadows (foliage isn't in the shadow pass), and dug ground round one leaves it standing.

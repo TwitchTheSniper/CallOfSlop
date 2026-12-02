@@ -245,8 +245,6 @@ def seas(w, seed, sizes, water, **more):
     keep += [(lat, lon, 250) for _, lat, lon, _, _, _ in w["sites"]]
     keep += [(f["lat"], f["lon"], f["radius"] * 0.6) for f in w["features"] if f["type"] == "mountain"]
     keep += more.pop("keep", [])
-    if "city" in w:
-        keep.append((90, 0, (w["city"]["radius"] + 380) / GROW + 300))
     out = []
     for k, (radius, depth, edge) in enumerate(sizes):  # (one at a time, each clear of the ones before: two seas never meet at two levels)
         f = scattered(w["radius"], seed + 100 * k, 1, keep, lambda g, lat, lon, _: sea(
@@ -429,9 +427,9 @@ WORLDS = [
     },
     {
         "name": "Slopolis", "order": 6, "radius": 3500, "strength": 10,
-        # No ore: a free port's stock comes in by ship (and a deposit's rocks would stand in the streets).
+        # No ore: a free port's stock comes in by ship.
         "ore": {"iron vein": 0, "stone seam": 0, "sand bed": 0, "copper vein": 0, "gold vein": 0, "helium pocket": 0, "levite seam": 0},
-        "description": "Slopolis, the free port: a 14 km world whose north is one city, built by everybody and owned by nobody. Towers in the middle, old brick blocks at the edge, a square at the pole with a column in it, and lamps coming on at the blue hour. Hills and old quarries beyond the last street (docs/planets/CITY.md).",
+        "description": "Slopolis, the free port: a 14 km moon of Glacier, built on by everybody and owned by nobody. Hills and old quarries under a dusk sky.",
         "surface": {"grass": "#5d6b4a", "dirt": "#6b5d4c", "rock": "#5a5752", "sand": "#8c7f68", "dirtSlope": 16, "rockSlope": 30, "sandBelow": -30,
                     "sea": "#3a5a72", "seaDeep": "#1a2e48"},
         "skybox": {"preset": "dusk", "zenith": "#16224a", "horizon": "#d98a64", "ground": "#1a1a20", "stars": 0.5, "ambient": 0.8,
@@ -446,7 +444,6 @@ WORLDS = [
         ],
         "landing": 12,
         "sites": [],
-        "city": {"radius": 640, "seed": 7, "blockX": 64, "blockZ": 88, "street": 16, "avenue": 26, "avenueEvery": 3, "tallest": 230, "lowest": 14, "coreFalloff": 700, "loop": 330, "metro": 1},
         "pole": False,
     },
     {
@@ -562,11 +559,8 @@ def build(w):
     features = list(w["features"]) + [FINE] + [grown(f, wide, tall) for f in w.get("seas", [])]  # (seas after the fine grain: water is flat)
     for _, lat, lon, rad, height, edge in w["sites"]:
         features.append(flatten(lat, lon, rad, height, edge))
-    if "city" in w:  # the city's ground: level to its last street and a little over (CITY.md)
-        features.append(flatten(90, 0, w["city"]["radius"] + 80, h + 0.18, 300))  # (level with the pavements' tops: CityGeometry.GroundTop)
-    else:
-        flat, edge = w.get("poleFlat", (70, 150))  # (the landing ground round the pole, where the creative starts land)
-        features.append(flatten(90, 0, flat, h, edge))
+    flat, edge = w.get("poleFlat", (70, 150))  # (the landing ground round the pole, where the creative starts land)
+    features.append(flatten(90, 0, flat, h, edge))
     planetoid = {"radius": r, "cell": 2, "strength": w["strength"], "surface": w["surface"]}
     if "biomes" in w:  # (docs/planets/BIOMES.md: heights in them are the grown world's)
         planetoid["biomes"] = w["biomes"]
@@ -593,7 +587,7 @@ def build(w):
     if "rain" in w:
         head["rain"] = w["rain"]
     return {
-        **head, "planetoid": planetoid, **({"city": {"lat": 90, "lon": 0, "height": h, **w["city"]}} if "city" in w else {}),
+        **head, "planetoid": planetoid,
         "sandbox": {"resources": {"mix": w["ore"]}, **({"wilds": w["wilds"]} if "wilds" in w else {})},  # each world's own ground (WORLDS.md "Ore"); its wild zombies (GameSandboxWilds.cs)
         "teamSpawns": [[[x, y(x, z, 0.24), z] for x, z in ((-6, s * 40), (6, s * 40), (-12, s * 36), (12, s * 36))] for s in (-1, 1)],
         "hills": [{"x": s * 30, "y": y(30, 30), "z": s * 30, "radius": 6} for s in (1, -1)],

@@ -154,13 +154,11 @@ public sealed unsafe partial class PlanetRenderer
         flat in float vDug;
         in float vSkirt;
         uniform sampler2DArray uDug;  // level-0 pages over dug ground: their cells (and a ring of the next pages'), 1 = dug
-        uniform vec4 uCityClip; // a city's ground (docs/planets/CITY.md): its direction and the cosine of its reach (w 0: none)
-        uniform float uCityTop; // ...and the radius under which its own paving covers the ground
         #endif
         uniform float uGroundLayer;
         uniform float uRockLayer;
         uniform mat3 uToLocal; // world -> the camera's local frame (y = up there)
-        uniform vec3 uCenter;   // the planetoid's middle (also the vertex stage's): the city clip measures from it
+        uniform vec3 uCenter;   // the planetoid's middle (also the vertex stage's)
         uniform float uDip;    // sin of how far the limb is below level (the sky's horizon drops to it: SkyRenderer)
         uniform float uWaterTime; // seconds (wrapped): the waves' motion
         uniform vec4 uStrata[6];  // the rock's strata shades (TerrainSurface.Strata; rgb)
@@ -325,11 +323,8 @@ public sealed unsafe partial class PlanetRenderer
         void main()
         {
             // The plain program has no discard at all, so the GPU tests and writes depth before shading; quarters over dug
-            // ground or under a city are drawn apart with this one (PlanetRenderer.AddQuarter).
+            // ground are drawn apart with this one (PlanetRenderer.AddQuarter).
             #ifdef DUG_MASK
-            // Under a city the ground is its paving's to draw: the terrain under it is left out, so it never shows through.
-            if (uCityClip.w > 0.0 && dot(normalize(vWorld - uCenter), uCityClip.xyz) > uCityClip.w && length(vWorld - uCenter) < uCityTop)
-                discard;
             if (vDug >= 0.0)
             {
                 // Dug cells are drawn as blocks (PlanetRendererDug.cs): the surface leaves them out (texel = cell + 1).
@@ -419,10 +414,6 @@ public sealed unsafe partial class PlanetRenderer
 
     private Source? _src;
 
-    /// <summary>A city on this planetoid (CityRenderer sets it each frame): the ground under its streets is not drawn.</summary>
-    public static Vector4 CityClip;
-
-    public static float CityTop;
     private int _gen;
     private int _levels;
     private readonly float[] _range = new float[MaxLevels];
@@ -502,7 +493,7 @@ public sealed unsafe partial class PlanetRenderer
     private struct Ground
     {
         public GlProgram Program;
-        public int ViewProj, Cam, Center, TexOrigin, Morph, Pos, Nrm, Tex, GroundLayer, Rock, Fog, FogRange, ToLocal, Dip, Dug, CityClip, CityTop, WaterTime, Strata, StrataP, StrataM, StrataR;
+        public int ViewProj, Cam, Center, TexOrigin, Morph, Pos, Nrm, Tex, GroundLayer, Rock, Fog, FogRange, ToLocal, Dip, Dug, WaterTime, Strata, StrataP, StrataM, StrataR;
     }
 
     private Ground _plain, _masked;
@@ -889,8 +880,8 @@ public sealed unsafe partial class PlanetRenderer
         if (!TerrainRenderer.Visible(_planes, min, max) || BelowHorizon(_src!.Planet.Center, min, max, _pageTop[page * 5 + 1 + q]))
             return;
         var dug = level == 0 && _pageDug[page];
-        // A quarter over dug ground or under a city needs the masked program's discard; the rest keep early depth testing.
-        var masked = dug || UnderCity(_src.Planet.Center, min, max);
+        // A quarter over dug ground needs the masked program's discard; the rest keep early depth testing.
+        var masked = dug;
         var o = (masked ? MaxInstances - 1 - _maskCount++ : _instances++) * FloatsPerInstance;
         var origin = _pageOrigin[page];
         _inst[o] = origin.X;
@@ -901,25 +892,6 @@ public sealed unsafe partial class PlanetRenderer
         _inst[o + 5] = (q >> 1) * Quarter;
         _inst[o + 6] = level;
         _inst[o + 7] = (float)(_cell * (1 << level)) * (dug ? -1f : 1f); // (negative: its dug mask is on)
-    }
-
-    /// <summary>
-    /// Could any of the box be ground the city's paving covers (<see cref="CityClip"/>: inside its cone and under
-    /// <see cref="CityTop"/>)? Its bounding ball against both, so a quarter that might be clipped always is.
-    /// </summary>
-    private static bool UnderCity(Vector3 centre, Vector3 min, Vector3 max)
-    {
-        if (CityClip.W <= 0f)
-            return false;
-        var c = (min + max) * 0.5f - centre;
-        var len = c.Length();
-        var r = (max - min).Length() * 0.5f;
-        if (r >= len)
-            return true;
-        if (len - r >= CityTop)
-            return false;
-        var cos = Math.Clamp(Vector3.Dot(c, new Vector3(CityClip.X, CityClip.Y, CityClip.Z)) / len, -1f, 1f);
-        return MathF.Acos(cos) - MathF.Asin(r / len) <= MathF.Acos(Math.Clamp(CityClip.W, -1f, 1f));
     }
 
     private void Ask(Source src, long key, int face, int level, int nx, int nz)
@@ -1041,7 +1013,7 @@ public sealed unsafe partial class PlanetRenderer
             PerfCounters.Draw(_indexCount * _instances);
             LastDrawn = (_instances, _maskCount, _pagesHeld, _instances * TrianglesPerInstance);
             // Two draws from the one buffer: the plain quarters (no discard: depth is tested and written before shading, so
-            // the near ground drawn first hides the far), then those over dug ground or under a city with the masked program.
+            // the near ground drawn first hides the far), then those over dug ground with the masked program.
             if (_plainCount > 0)
             {
                 Bind(in _plain, gfx, src, cam, to, in toLocal);
@@ -1067,8 +1039,6 @@ public sealed unsafe partial class PlanetRenderer
         Native.glUniform3f(g.Cam, cam.X, cam.Y, cam.Z);
         var c = src.Planet.Center;
         Native.glUniform3f(g.Center, c.X, c.Y, c.Z);
-        Native.glUniform4f(g.CityClip, CityClip.X, CityClip.Y, CityClip.Z, CityClip.W); // (-1 in the plain program: ignored)
-        Native.glUniform1f(g.CityTop, CityTop);
         Native.glUniform3f(g.TexOrigin, to.X, to.Y, to.Z);
         fixed (Vector2* m = _morph)
             Native.glUniform2fv(g.Morph, MaxLevels, (float*)m);
@@ -1263,8 +1233,6 @@ public sealed unsafe partial class PlanetRenderer
             ToLocal = Uniform(program, "uToLocal\0"u8),
             Dip = Uniform(program, "uDip\0"u8),
             Dug = Uniform(program, "uDug\0"u8),
-            CityClip = Uniform(program, "uCityClip\0"u8),
-            CityTop = Uniform(program, "uCityTop\0"u8),
             WaterTime = Uniform(program, "uWaterTime\0"u8),
             Strata = Uniform(program, "uStrata\0"u8),
             StrataP = Uniform(program, "uStrataP\0"u8),

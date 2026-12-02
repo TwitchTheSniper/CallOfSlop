@@ -7,7 +7,6 @@ namespace CallOfSlop;
 public enum PerfGpuPass : byte
 {
     Buildings,
-    City,
     Terrain,
     Props,
     Meshes,
@@ -45,7 +44,7 @@ public sealed class PerfGpu
     public const int Count = (int)PerfGpuPass.COUNT;
 
     public static readonly string[] Names =
-        ["Buildings", "City", "Terrain", "Props", "Meshes", "Foliage", "Decals", "Empty (timer check)", "Sky", "Players", "Entities, zombies", "Constructs", "Ambient occlusion", "Effects", "Particles", "Bloom, heat haze", "View model", "HUD (2D)", "UI (ImGui)"];
+        ["Buildings", "Terrain", "Props", "Meshes", "Foliage", "Decals", "Empty (timer check)", "Sky", "Players", "Entities, zombies", "Constructs", "Ambient occlusion", "Effects", "Particles", "Bloom, heat haze", "View model", "HUD (2D)", "UI (ImGui)"];
 
     private readonly Func<int, IGpuStamps?> _make;
     private GpuStampRing? _ring;
