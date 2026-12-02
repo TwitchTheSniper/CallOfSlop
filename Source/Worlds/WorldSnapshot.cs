@@ -109,6 +109,7 @@ public sealed class WorldSnapshot
     public int PitPlanCount;
     public ushort PitPlanNext = 1;
     public byte[]? Markets; // the stations' stock (main world only) and this world's moorings (Game/GameStationSave.cs; the MRKT section)
+    public byte[]? Nests; // the wilds' nests cleared or hurt, by site (Game/GameSandboxNests.cs; the NEST section)
     public byte[]? LinkLedger; // the host's link ledger (LinkLedger.SaveBytes; the LINK section), the main world's only
     public string Start = ""; // the story start the world was made with (GameStoryStart.cs; "": the default)
     public string[] FactionNames = []; // player factions by id ("": free; the players' records say who is in which)

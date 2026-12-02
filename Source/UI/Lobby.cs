@@ -1064,6 +1064,8 @@ public sealed partial class Ui
             ImGui.TextColored(Dim, "How strong the sun is against the sky's light: higher gives harder light and deeper shade."u8);
             ImGui.Checkbox("Dark interiors"u8, ref s.DarkInteriors);
             ImGui.TextColored(Dim, "Rooms shut inside ships and vehicles get no daylight: dark but for their own lamps. A little slower."u8);
+            ImGui.Checkbox("Eye adjustment"u8, ref s.EyeAdjust);
+            ImGui.TextColored(Dim, "Your eyes get used to the dark: walking into an unlit room the picture slowly brightens a little, and back out into daylight it settles again quickly. Daylight looks the same either way."u8);
             VideoLevelRow("Lamp shadows"u8, "lampshadows", ref s.LampShadows);
             ImGui.TextColored(Dim, "Walls, floors and shut doors keep a lamp's light in its own room. Low: off. Medium: the 8 nearest lamps. High: 12, with sharper edges."u8);
             ImGui.Checkbox("Baked ship lighting"u8, ref s.BakedShipLight);

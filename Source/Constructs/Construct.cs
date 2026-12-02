@@ -292,6 +292,7 @@ public sealed partial class Construct
     public bool Damaged; // a part of it has been wrecked (broken off or stopped working): disabled, so anyone may salvage it
     public double IdleSince = -1; // server: a wreck's last time with a player near or salvaging it (debris expiry; -1: not yet looked at)
     public bool Anchored; // a working foundation holds it to the ground (or it is pinned)
+    public bool WildNest; // a wild zombie nest's structure (GameSandboxNests.cs): never saved, its nest stands it again near people
     public bool Pinned; // set down "anchored to the ground" (creative's free placement toggle): held still without a foundation
     public bool Frozen; // the physics gun froze it where it is (ConstructGrab.cs): held still like an anchored one until grabbed or unfrozen
     public ushort HeldNear; // server: a Module Fitter's job holds it for another construct than its HeldBy (a dock's fitter: the ship whose socket it goes into or came out of): no contact with that one either (ModuleFitters; 0: none)

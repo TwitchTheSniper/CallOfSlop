@@ -120,6 +120,7 @@ public sealed class Settings
     public bool VolumeFog = true; // a planet's fog lit by the sun and the lamps, in the open air (Fx/VolumeFog.cs)
     public bool LampBeams = true; // spot lamps (a high-bay pendant, a floodlight) show their cone of light in the air (LampBeams.cs)
     public VideoLevel LampShadows = VideoLevel.Medium; // walls keep lamps' light in: Low off, Medium every lit lamp at 256, High at 384 (LampShadows.cs)
+    public bool EyeAdjust = true; // a slow auto exposure: the eye opens in the dark and closes in daylight (Fx/PostFx.Eye.cs)
     public bool DarkInteriors = true; // rooms shut inside ships and vehicles lose the sky's light: dark but for their lamps (RoomShade.cs)
     public bool BakedShipLight = true; // ship designs' room lamps baked into a light grid (ShipLightBake.cs); off: lit live, the nearest lamps only (Karl, 2026-11-28)
     public bool ContactShadows = true; // at any Post effects level: a soft shadow on the ground under ships and vehicles (PostFx.Contact.cs)
@@ -597,6 +598,7 @@ public sealed class Settings
                     case "volume_fog" when bool.TryParse(v, out var vfOn): s.VolumeFog = vfOn; break;
                     case "lamp_shadows" when Enum.TryParse<VideoLevel>(v, out var lsq) && Enum.IsDefined(lsq): s.LampShadows = lsq; break;
                     case "baked_ship_light" when bool.TryParse(v, out var bakedOn): s.BakedShipLight = bakedOn; break;
+                    case "eye_adjust" when bool.TryParse(v, out var eyeOn): s.EyeAdjust = eyeOn; break;
                     case "dark_interiors" when bool.TryParse(v, out var darkIn): s.DarkInteriors = darkIn; break;
                     case "edge_bevels" when bool.TryParse(v, out var bevelOn): s.EdgeBevels = bevelOn; break;
                     case "hidden_culling" when bool.TryParse(v, out var hcOn): s.HiddenCulling = hcOn; break;
@@ -756,6 +758,7 @@ public sealed class Settings
                     $"edge_bevels={EdgeBevels}",
                     $"contact_shadows={ContactShadows}",
                     $"dark_interiors={DarkInteriors}",
+                    $"eye_adjust={EyeAdjust}",
                     $"baked_ship_light={BakedShipLight}",
                     $"lamp_shadows={LampShadows}",
                     $"lamp_beams={LampBeams}",

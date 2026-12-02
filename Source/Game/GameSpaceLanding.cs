@@ -351,6 +351,7 @@ public sealed partial class Game
             }
         ws.Players.Clear();
         Constructs.Clear();
+        ResetNests(); // (the planetoid arrived at has its own nests: its NEST section below, GameSandboxNests.cs)
         _haulBuilds.Clear(); // (ships being built for haulers of the world left: GameStationHaulBuilds.cs)
         Constructs.PowerRequired = World.Map.Sandbox?.PowerRequired ?? false;
         Constructs.Resources = World.Map.Resources;
@@ -375,7 +376,8 @@ public sealed partial class Game
             WorldSections(ws, there, (tag, r) =>
             {
                 if (tag is WorldSaveWriter.BakedTag or WorldSaveWriter.ShipDesignTag or WorldSaveWriter.Names or WorldSaveWriter.Misc or WorldSaveWriter.Stores or WorldSaveWriter.Bodies or WorldSaveWriter.Links
-                    or WorldSaveWriter.Connectors or WorldSaveWriter.NoCollide or WorldSaveWriter.Ground or WorldSaveWriter.Resources)
+                    or WorldSaveWriter.Connectors or WorldSaveWriter.NoCollide or WorldSaveWriter.Ground or WorldSaveWriter.Resources
+                    or WorldSaveWriter.NestsTag) // (its nests as they were left: GameSandboxNests.cs)
                     WorldReadSection(tag, r, ws, thereNames, ref kept, ref lost, ref thereTag);
                 else if (tag == WorldSaveWriter.MarketsTag)
                     WorldReadMarkets(r, stock: false); // (its moorings only: the markets' stock stayed in memory, GameStationSave.cs)
