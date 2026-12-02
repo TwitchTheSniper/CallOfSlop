@@ -165,7 +165,7 @@ page and in the game's editor alike (`UiShipDesignerPlan.cs`; the page's `planCt
 
 ## The Service layer (phase B1, 2026-11-30)
 
-Interior in Plan (Top or Cutaway), Show > Service network: the shell service network's runs, nooks, hatches, risers and flap valves at the cut, its stats, findings and four tools (add a nook, move a riser, toggle a crawlway or a rail). The network is routed from the design (only the player's overrides are saved); since B2 its runs, cables and the Service furnishings (Shell nook, Skirting flap, Tube port, Spares hutch, Service hatch) are drawn in the plan, room view and x-ray, and in game a hit cuts its cables and a player splices them at a hatch; see `SERVICE-NETWORK.md`.
+**Shelved since 2026-12-02 (Sean): the tick and the Service pieces are hidden and no network is routed (`DesignNetwork.Shelved`, SERVICE-NETWORK.md).** Interior in Plan (Top or Cutaway), Show > Service network: the shell service network's runs, nooks, hatches, risers and flap valves at the cut, its stats, findings and four tools (add a nook, move a riser, toggle a crawlway or a rail). The network is routed from the design (only the player's overrides are saved); since B2 its runs, cables and the Service furnishings (Shell nook, Skirting flap, Tube port, Spares hutch, Service hatch) are drawn in the plan, room view and x-ray, and in game a hit cuts its cables and a player splices them at a hatch; see `SERVICE-NETWORK.md`.
 
 ## Hull cabinets (phase B3, 2026-11-30)
 
@@ -209,6 +209,21 @@ The numbers are the game's: the mass densities and the drives' and RCS's thrusts
 - **First-run steps.** These head the Checks dock while any is left: shape a hull, draw rooms, put in a bridge, add a way aboard, make a seat the helm, clear the errors. The model ticks them from the design as it is (`DesignHelp.FirstRun`, sent as the scene's `firstRun`), so nothing is stored. A click goes where the step is done (the same jumps as the checks, plus `tab:T`). Hide puts them away for the session.
 - **One set of colours.** `DesignHelp.Theme` holds the designer's colours. The game's editor draws with them (SdOn, SdOff, SdBad and the rest), and the page builds its dark theme from the catalogue's `theme`. The page's light theme is its own.
 
+## Piece tools: Move, Rotate and a window's Corners (Sean, 2026-12-02)
+
+A picked piece in the Exterior tab has a Tool row at the top of its panel: Free (drag it anywhere on the skin, as before), Move (W:
+two arrows on the skin, one up the hull and one along it, 10 cm steps through `movePiece`), Rotate (E: a ring about the skin's normal,
+5 degree steps through `setPiece`'s turn) and, for a Hull window, Corners (T). Esc goes back to Free. The game draws and drags them
+(`UI/UiShipDesignerPieceTools.cs`); the page has no handles for pieces yet.
+
+Corners turns the window's shape to `Custom` (`DesignWindowCorners`): a rectangle's four corners, a hexagon's six, a round or oval
+window as four bent edges. A yellow block per corner moves it (5 cm snap), a blue dot per edge bends it out into a curve (a quadratic
+whose middle stands up to half the edge's length out); a double-click on a dot, or Add corner, splits that edge; Remove corner,
+Straighten and Square are on the panel. The corners are kept as shares of the glass's half height and width (`pts`, with `bends`
+per edge), so the Width and Height sliders still scale the shape, and its box is always round the farthest corner. Every cut, glass
+fan and frame rim takes a convex outline round the window's middle, so `setWindowShape` refuses an outline that folds in or leaves
+the middle, and the tool says why instead of sending it. Up to 12 corners.
+
 ## The right-click menu (Karl, 2026-11-30)
 
 A right click with no drag (under 5 px of travel) picks what is under the pointer and opens the actions that fit it; a right drag
@@ -251,8 +266,9 @@ and so on): a part that works loose works on a design with nothing more.
 (S, S, M, L). A piece carries a train of add-ons (`"train"`, at most 16), front to back on the bell's axis behind the mount: the drive cores,
 fuel pumps and coolant exchanger, and every XS train piece (Reaction Chamber, Fuel Injector, Turbopump Drive, Cooling Jacket and the rest,
 the Train Spacer and the Bore Adapter). A new engine starts with the works its bell needs. The panel (game and page alike) lists the train
-with Up, Down and Remove, and adds an add-on at the back. Parts are drawn from their own part files (`DesignEngines.PartText`: the game
-reads `Constructs/Parts`, the page has the files built in), and the push shown and warned about follows `ConstructWorks`' rules: the works
+with Up, Down and Remove, and adds an add-on at the back. Parts are drawn as the game draws them (Sean, 2026-12-02): in the game from its
+own box shapes (`DesignEngines.GameMesh`, `DesignParts.Engines.cs`), on the page from the part files built into it (`DesignEngines.PartText`,
+a round box along its "front"), and the push shown and warned about follows `ConstructWorks`' rules: the works
 a bell needs (a quarter push without them), an XS train's zones (hot, then feed, then supply), one bore and its length.
 
 In the game (`DesignParts.Engines.cs`) each part is a real part welded as a built engine's is (mount to the hull band, nozzle on the mount's
@@ -316,8 +332,10 @@ is in `DesignParts.cs` (the bill of materials):
   matches. The design checks warn when a ship with drives has no Helm. F on the hull sits you at the free helm.
 - **Module sockets** (Sean, 2026-11-30: "the Ship Designer names a weapon design per socket"; `DesignWeaponMounts.cs`,
   `DesignParts.Turrets.cs`): Module socket S and M (Weapons) are the game's Round Module Socket 2 m and 3 m, set to take a turret in
-  Opening style, their plate's face on the skin, square to the ship's nearest way (logged past 15 degrees), drawn as a low collar
-  round the plug. The piece names its turret (`Piece.Module`): the game's editor lists "(empty)", the shipped Module Turret of its
+  Opening style, their plate's face on the skin, square to the ship's nearest way (logged past 15 degrees), drawn as that part, its
+  face just proud of the skin (`PieceWeapons.GamePartOf`; Sean, 2026-12-02: "the real in-game sockets"). Hull mount S, M and L draw
+  the game's Hull Mount S, M and L and Turret ring S, M and L its Turret Ring S, M and L (the trunk under it stays the designer's,
+  short of a room); the gun sponson, the PDC and the railgun sockets have no game part and keep their drawing. The piece names its turret (`Piece.Module`): the game's editor lists "(empty)", the shipped Module Turret of its
   size and the player's own Weapon Designer designs of its size (`WeaponDesignStore`); a player's design also carries its JSON
   (`Piece.ModuleDesign`, written only when set), so it travels with the ship's text to the host, which makes the turret's blueprint
   again from it (never a client's text). The designer reserves its trunk and works as a hologram (the shipped turret's depth for its

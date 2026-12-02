@@ -1529,6 +1529,7 @@ public static partial class ConstructRender
     {
         LastWires = 0;
         ConnectorRender.DrawOverlay(gfx, world); // (a rope or spring being tied, the aimed one: with the configure tool and the remover too)
+        PitPlanRender.Draw(gfx, world); // (pit plans, while the ground drill is out: PitPlanRender.cs)
         if (!ShowWires)
         {
             if (RemoverSel is { LinkCount: > 0 } marked)

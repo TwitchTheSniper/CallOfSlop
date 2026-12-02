@@ -101,11 +101,39 @@ design meshes 1.3 ms of it drawn one by one; with every design body's solid mesh
 (`Renderer.QueueDesign`, `FlushDesigns`) and their hidden design elements skipped part by part (`ConstructRender.NoLook`),
 render 0.8 / 0.9-1.1 ms and median fps 619 / 425 to 843-1031 / 862-891.
 
-`tools/bench/litship.json` (`--bench litship [--design FILE]`) boards a ship design (`"design"`, the Zero Day; its spots are
-`"do"` actions in place of a `"view"`: the window tool's `local X,Y,Z LX,LY,LZ` in the design's frame), opens its doors and
-looks down its rooms: the dynamic lights' cost (the clusters, docs/render/OPENGL46.md). Each spot also records `lampsLit`,
-`lampsNear` and `lightsSent`. Run it with Baked ship lighting on and off (`baked_ship_light=False` in the `--save-dir`'s
+`tools/bench/litship.json` (`--bench litship [--design FILE]`) boards a ship design (`"design"`, the Horizon Freighter, the
+biggest shipped design, with 19 lamp-lit rooms on two decks; until 2026-12-02 it named the deleted Zero Day design and failed
+at start-up). Its spots are `"do"` actions in place of a `"view"`: the window tool's `local X,Y,Z LX,LY,LZ` in the design's
+body frame (`--design-check NAME --air` prints each room's floor). The setup opens the deck 1 chain of doors and two on
+deck 2; the spots look down that chain both ways (`aboard_aft`, `aboard_fore`), into a lit room (`aboard_room`), down the deck
+2 corridor (`aboard_deck2`), at the hull from outside by day (`outside_day`), and walk the deck 1 corridor while measuring
+(`aboard_walk`): the dynamic lights' cost (the clusters, docs/render/OPENGL46.md) and the dark-interior maps', whose near
+ring re-centres every metre walked. Each spot also records `lampsLit`, `lampsNear` and `lightsSent`.
+
+**Moving spots.** A spot may have both a `"view"` and a `"do"`: the view first, then the actions. `"do": "hold MoveForward 5"`
+with a short `"settle"` moves the eye while the spot measures (`aboard_walk`, and `works_walk` in `factory.json`, which flies
+into the works' bays). The held key outlasts the spot, so a moving spot goes last in its file. Run it with Baked ship lighting on and off (`baked_ship_light=False` in the `--save-dir`'s
 settings) and with `--no-light-clusters` for the before.
+
+**Lit ship baseline (2026-12-02, Sean's PC, RTX 5090, commit f199e8e, 1600x900, calm).** Median fps / CPU render ms / GPU ms,
+with dark interiors on and with `--no-dark-interiors`:
+
+| Spot | Dark interiors on | `--no-dark-interiors` |
+| --- | --- | --- |
+| aboard_aft | 1117 / 1.70 / 0.52 | 1046 / 1.39 / 0.42 |
+| aboard_fore | 1216 / 1.18 / 0.72 | 1177 / 1.40 / 0.45 |
+| aboard_room | 1018 / 1.64 / 0.41 | 1113 / 1.28 / 0.47 |
+| aboard_deck2 | 1053 / 1.56 / 0.46 | 1025 / 1.31 / 0.47 |
+| outside_day | 1328 / 1.14 / 0.35 | 1249 / 1.26 / 0.48 |
+| aboard_walk | 1038 / 1.53 / 0.55 | 1020 / 1.30 / 0.58 |
+
+32-34 lamps lit and sent at every spot; `roomFarDrawn` climbs from 236 to 292 over the run. At about 1,000 fps the medians
+are within noise: dark interiors add 0.2-0.36 ms of CPU render at four of the five spots aboard, and none at aboard_fore.
+The spots are spiky either way: the median frame is about 0.9 ms but the 99th is 12-15 ms (1% low 60-95 fps), and the dark
+interiors do not cause it. The works in the same build (`--bench factory`): works_outside 246 fps (render 3.26 ms, GPU
+4.32), works_over 292 (2.98, 1.72), works_inside 206 (3.48, 5.44; 53,185 room boxes), works_walk 172 (3.63, 5.94;
+`roomFarDrawn` 119 to 159 over the walk): flying through the bays costs about 0.15 ms of CPU and 0.5 ms of GPU over
+standing in them.
 
 `tools/bench/*.json`: `map`, `survival`, `calm`, `start` (a story start), `size`, `settle`, `frames`, `setup` (window-tool
 actions run once before the spots), and `spots`, each a

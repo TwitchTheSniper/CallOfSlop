@@ -247,7 +247,7 @@ public sealed partial class Game
         for (var k = 0; k < send; k++)
         {
             var z = Horde[_zEntIdx[k]];
-            bytes += ZEntBytes - 1 + (ZEntHasWindow(z.State) ? 1 : 0) + (z.Limbs != 0 || z.Type != 0 ? ZEntLimbBytes : 0) + (z.Type != 0 ? ZEntTypeBytes : 0);
+            bytes += ZEntBytes - 1 + (ZEntHasWindow(z.State) ? 1 : 0) + (z.Limbs != 0 || ZEntTyped(z) ? ZEntLimbBytes : 0) + (ZEntTyped(z) ? ZEntTypeBytes : 0);
             if (bytes > ZEntsDatagram)
             {
                 send = k;
@@ -277,7 +277,8 @@ public sealed partial class Game
             var z = Horde[_zEntIdx[k]];
             var p = z.Position;
             var sb = ZStateByte(z);
-            var extra = z.Limbs != 0 || z.Type != 0;
+            var typed = ZEntTyped(z);
+            var extra = z.Limbs != 0 || typed;
             w.U16((ushort)(z.Id | (extra ? ZEntLimbFlag : 0))).U16(Q(p.X, 32)).U16(Q(p.Y, 64)).U16(Q(p.Z, 32))
                 .U8(ZAnimByteState(z.State, z.Window) ? z.AnimByte : (byte)((int)MathF.Round(World.WrapAngle(z.Yaw) / MathF.Tau * 256f) & 255))
                 .U8(sb)
@@ -286,9 +287,9 @@ public sealed partial class Game
                 w.U8(z.Window is >= 0 and < 255 ? (byte)z.Window : (byte)255);
             if (extra)
             {
-                w.U8((byte)((z.Limbs & AllLimbs) | (z.Type != 0 ? ZEntTypeFollows : 0))); // the lost limbs (protocol 65, ZombieLimbs.cs) and whether a type byte follows (protocol 547)
-                if (z.Type != 0)
-                    w.U8(z.Type).U8(z.TypeState); // its type (ZombieTypes.cs, its own byte since protocol 547), plates on, holding someone
+                w.U8((byte)((z.Limbs & AllLimbs) | (typed ? ZEntTypeFollows : 0))); // the lost limbs (protocol 65, ZombieLimbs.cs) and whether a type byte follows (protocol 547)
+                if (typed)
+                    w.U8(z.Type).U8(z.TypeState); // its type (ZombieTypes.cs, its own byte since protocol 547), plates on, holding someone, lying in wait (552: a walker too)
             }
             if (view != null && z.Id <= MaxZombieId)
             {
@@ -396,6 +397,9 @@ public sealed partial class Game
     /// <summary>The state byte: state (bits 0-2), head hit (3), speed (4-5), burning and zapped (6-7).</summary>
     private byte ZStateByte(Zombie z) =>
         (byte)((byte)z.State | (ZHeadBit(z) ? 8 : 0) | ((byte)z.Speed << 4) | (z.FxBurning ? 64 : 0) | (z.FxZapped ? 128 : 0)); // bits 6-7: burning, zapped (protocol 40); bit 3: head hit (protocol 50)
+
+    /// <summary>Does a zombie's entry carry its type and type state bytes: a typed one, or one lying in wait (a walker in the crop: protocol 552, ZombiesAmbush.cs).</summary>
+    private static bool ZEntTyped(Zombie z) => z.Type != 0 || z.Lurk != ZombieLurk.None;
 
     /// <summary>Does a zombie's entry carry its window byte (protocol 58: only outside, at a window or swiping)?</summary>
     public static bool ZEntHasWindow(ZState s) => s is ZState.ToWindow or ZState.Tearing or ZState.Climbing or ZState.Attack;
@@ -822,10 +826,11 @@ public sealed partial class Game
             var window = ZEntHasWindow(state) && r.Has(1) ? r.U8() : (byte)255;
             var extra = (rawId & ZEntLimbFlag) != 0 && r.Has(1) ? r.U8() : 0; // (protocol 65: the limbs; 547: bit 4, a type byte follows)
             var limbs = (byte)(extra & AllLimbs);
-            var type = (extra & ZEntTypeFollows) != 0 && r.Has(1) ? r.U8() : (byte)0; // (its own byte since protocol 547)
+            var typed = (extra & ZEntTypeFollows) != 0;
+            var type = typed && r.Has(1) ? r.U8() : (byte)0; // (its own byte since protocol 547)
             if (type >= ZombieTypeDef.MaxTypes)
                 type = 0;
-            var typeState = type != 0 && r.Has(1) ? r.U8() : (byte)0;
+            var typeState = typed && r.Has(1) ? r.U8() : (byte)0; // (552: a walker lying in wait sends it too)
             if (_zById.TryGetValue(id, out var known) && known.Snaps.Count > 0 && tick <= known.Snaps[^1].Tick)
                 continue; // a late packet: this zombie already has newer news
             if (!latest && known == null)
@@ -848,6 +853,8 @@ public sealed partial class Game
             }
             z.Plates = (byte)(typeState & 3);
             z.Grabbing = (typeState & 4) != 0;
+            var lurk = (typeState >> 3) & 7;
+            z.Lurk = lurk <= (int)ZombieLurk.Perch ? (ZombieLurk)lurk : ZombieLurk.None; // lying in wait (ZombiesAmbush.cs)
             if (limbs != z.Limbs)
             {
                 z.Limbs = (byte)(z.Limbs | limbs); // (limbs never grow back: a late packet can't put one on again)

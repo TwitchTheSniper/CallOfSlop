@@ -639,15 +639,41 @@ public sealed class DesignEditor
                 o["id"] = k.Id;
                 return "";
             }
+            case "setWindowShape":
+            {
+                // A Hull window's own corners (Sean, 2026-12-02): "pts" [x, z, ...] in metres in its frame (x up its height, z along its
+                // width) and "bends" one per edge from each corner to the next (DesignWindowCorners). Refused when it would fold in.
+                var p = P();
+                if (!DesignWindowPieces.Is(p))
+                    return "only a hull window has corners to move";
+                var pts = (o["pts"] as JsonArray)?.Select(v => (double)v!).ToList() ?? [];
+                var bends = (o["bends"] as JsonArray)?.Select(v => (double)v!).ToList() ?? [];
+                if (pts.Count % 2 != 0)
+                    return "corners come in pairs";
+                var c = new List<(double X, double Z)>();
+                for (var i = 0; i + 1 < pts.Count; i += 2)
+                    c.Add((pts[i], pts[i + 1]));
+                return DesignWindowCorners.Set(p, c, bends);
+            }
             case "setPiece":
             {
                 var p = P();
                 if (o["mirror"] is not null) p.Mirror = (bool)o["mirror"]!;
                 if (o["pair"] is not null) p.Pair = (bool)o["pair"]!;
                 if (o["size"] is not null && !DesignWindowPieces.Is(p) && !DesignEngines.Is(p.Kind)) p.Size = Math.Clamp(Snap(D(o, "size"), 0.05), 0.25, 4);
-                if (o["glassW"] is not null) p.GlassW = Math.Clamp(Snap(D(o, "glassW"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxW);
-                if (o["glassH"] is not null) p.GlassH = Math.Clamp(Snap(D(o, "glassH"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxH);
-                if (o["shape"] is not null && WindowShapes.All.Contains(Str(o, "shape"))) p.Shape = Str(o, "shape");
+                var (gw, gh) = (p.GlassW, p.GlassH);
+                if (o["glassW"] is not null) gw = Math.Clamp(Snap(D(o, "glassW"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxW);
+                if (o["glassH"] is not null) gh = Math.Clamp(Snap(D(o, "glassH"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxH);
+                if (DesignWindowCorners.CheckSize(p, gw, gh) is { Length: > 0 } sizeErr)
+                    return sizeErr; // (a Custom window's corners scale with it: one squashed until it folds in is refused, as a corner's drag is)
+                (p.GlassW, p.GlassH) = (gw, gh);
+                if (o["shape"] is not null && WindowShapes.All.Contains(Str(o, "shape")))
+                {
+                    if (Str(o, "shape") == DesignWindowCorners.Shape)
+                        DesignWindowCorners.Start(p); // (from a rectangle of its size, or the corners it had last time it was Custom)
+                    else
+                        p.Shape = Str(o, "shape");
+                }
                 if (o["recess"] is not null) p.Recess = Math.Clamp(Snap(D(o, "recess"), 0.05), 0, 2);
                 if (o["clad"] is not null) p.Clad = Math.Clamp(Snap(D(o, "clad"), 0.05), 0, 2);
                 if (o["recessClad"] is not null) p.RecessClad = (bool)o["recessClad"]!;

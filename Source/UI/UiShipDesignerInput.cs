@@ -205,11 +205,14 @@ public sealed partial class Ui
             ImDrawListExtensions.AddText(dl, in tp, new ImColor8(242, 245, 247, 255), _sdToast);
         }
 
+        ViewCubeInput(min, max, mouse); // (the view cube's corner: UiShipDesignerCube.cs)
+
         // The mouse in the yard (not over a button, the file dialog or a panel).
         var inYard = mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y && !_sdFileOpen && !SdHelpOpen;
         var free = inYard && !ImGui.IsAnyItemHovered() && !ImGui.IsAnyItemActive() && !_sdMenuShown;
         GizmoFrame(mouse, free);
         HandlesHover(mouse, free && _gizmoHover < 0 && _gizmoAxis < 0);
+        PieceToolsHover(mouse, free && _gizmoHover < 0 && _gizmoAxis < 0 && _rhHover < 0);
         var wheel = SdWheelFrame(io, mouse); // (the quick wheel holds the mouse while open)
         MenuMouse(mouse, free && !wheel && _drag == null && _paletteDrag == null && _gizmoAxis < 0); // (a right click with no drag: UiShipDesignerMenu.cs)
         // The quick wheel, held: Mouse 4, or Q for a mouse with no side button and on a laptop (usability step 6), in every view.
@@ -228,6 +231,8 @@ public sealed partial class Ui
                     GizmoGrab(mouse);
                 else if (_rhHover >= 0)
                     HandleGrab(mouse);
+                else if (_ptHover >= 0)
+                    PieceToolGrab(mouse, ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left));
                 else
                 {
                     PointerDown(mouse, io.KeyShift);
@@ -255,6 +260,11 @@ public sealed partial class Ui
                 {
                     _sdCursor = ImGuiMouseCursor.Hand;
                     _sdTip = HandleTip(_rh[_rhHover].Kind);
+                }
+                else if (_ptHover >= 0)
+                {
+                    _sdCursor = ImGuiMouseCursor.Hand;
+                    _sdTip = PieceToolTip(_pt[_ptHover].Kind);
                 }
             }
             if (_sdCursor != ImGuiMouseCursor.Arrow && !_sdOrbiting && !_sdPanning)
@@ -322,9 +332,13 @@ public sealed partial class Ui
         objs.AddRange(_sdPreview);
         objs.AddRange(GizmoObjs());
         if (!Plan)
+        {
             objs.AddRange(HandleObjs());
+            objs.AddRange(PieceToolObjs());
+        }
         ShipDesignerRenderer.Near = Plan ? PlanNear() : null;
         ShipYardFrame = new ShipDesignerFrame(min, max, objs, _sdView, _sdProj, Plan ? PlanEye : _camPos);
+        ViewCubeDraw(dl, min, max);
         SdWheelDraw();
     }
 
@@ -900,6 +914,9 @@ public sealed partial class Ui
             case "handle":
                 HandleDragMove(d, m);
                 break;
+            case "ptool":
+                PieceToolDragMove(d, m);
+                break;
             case "roomTop":
             {
                 // The point on the up line through the grabbed spot nearest the pointer's ray.
@@ -955,7 +972,7 @@ public sealed partial class Ui
         else
         {
             Flush();
-            if (d.What is "piece" or "room" or "handle")
+            if (d.What is "piece" or "room" or "handle" or "ptool")
                 Take(_sd!.Scene());
         }
         _sdTip = ModeTip;
@@ -1118,6 +1135,12 @@ public sealed partial class Ui
             _sdFileOpen = false;
         else if (SdWheelOpen || SdCarrying)
             SdWheelReset();
+        else if (_ptTool.Length > 0 && _drag == null)
+        {
+            _ptTool = ""; // (a piece tool picked: Esc goes back to free dragging, the pick kept: UiShipDesignerPieceTools.cs)
+            _ptPicked = -1;
+            _sdTip = ModeTip;
+        }
         else if (_cabTool)
         {
             _cabTool = false; // (Add column armed: Esc puts it down, as the page does)
@@ -1219,6 +1242,8 @@ public sealed partial class Ui
             else
                 FrameShip();
         }
+        else if (_sdMode == "pieces" && !Plan && _selKind == "piece" && !ctrl && (P(ImGuiKey.W) || P(ImGuiKey.E) || P(ImGuiKey.T)))
+            SetPieceTool(P(ImGuiKey.W) ? "move" : P(ImGuiKey.E) ? "rotate" : "corners"); // (the piece tools: UiShipDesignerPieceTools.cs)
         else if ((Plan || _sdMode == "pieces") && !ctrl && P(ImGuiKey.R))
             PieceTurn(io.KeyShift ? 15 : 90);
         else if (P(ImGuiKey.Delete) || P(ImGuiKey.Backspace))

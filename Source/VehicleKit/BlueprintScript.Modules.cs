@@ -55,7 +55,7 @@ public partial class BlueprintScript
         var bp = ConstructBuild.FindBlueprint(name) ?? throw new VehicleKitException($"no blueprint named \"{name}\"");
         if (bp.Module is not { } mb)
             throw new VehicleKitException($"the {name} blueprint isn't a module design (it has no \"module\" block)");
-        if (plate.Def.ModPart != ModPart.Socket || plate.Def.ModW != mb.W || plate.Def.ModL != mb.L || plate.Def.ModRound != mb.Round || plate.Def.ModCells != mb.Cells)
+        if (plate.Def.ModPart != ModPart.Socket || plate.Def.ModW != mb.W || plate.Def.ModL != mb.L || plate.Def.ModRound != mb.Round || plate.Def.ModCells != mb.Cells || plate.Def.ModFine != mb.Fine)
             throw new VehicleKitException($"the {name} is {ModuleSocketTable.SizeText(mb.W, mb.L, mb.Round)}{(mb.Cells ? " cell" : "")}: it goes on a Module Socket of that size, not a {plate.Def.Name}");
         if (_dugSockets?.Contains(plate) == true)
             throw new VehicleKitException($"the {name}'s socket is dug (Flush or Well): a generator builds modules onto Proud and Opening sockets only, for now");

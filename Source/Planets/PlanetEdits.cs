@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace CallOfSlop;
 
@@ -728,6 +729,7 @@ public sealed partial class PlanetEdits : IDigGround
             _spans[c] = s = new float[Math.Max(m, s.Length * 2)];
         o[..m].CopyTo(s);
         _count[c] = m / 2;
+        LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
         if (s[1] <= _inner)
             OpenToCavity = true; // (its lowest span stops at the cavity's roof: a way in)
         return true;
@@ -744,6 +746,7 @@ public sealed partial class PlanetEdits : IDigGround
             _spans[c] = s = new float[Math.Max(m, s.Length * 2)];
         o[..m].CopyTo(s);
         _count[c] = m / 2;
+        LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
         _fillLo[c] = _fillKind[c] == 0 ? airFrom : MathF.Min(_fillLo[c], airFrom);
         _fillKind[c] = (byte)(GroundShape.GroundOf(kind) + 1);
         MaxRise = MathF.Max(MaxRise, s[m - 1] - _orig[c]);
@@ -780,8 +783,14 @@ public sealed partial class PlanetEdits : IDigGround
     /// <summary>Is altitude <paramref name="a"/> solid in a column's spans (never in a hollow planetoid's cavity)?</summary>
     private bool SolidAt(ReadOnlySpan<float> s, float a) => a >= _inner && TerrainEdits.Solid(s, a);
 
-    /// <summary><see cref="SolidAt(ReadOnlySpan{float}, float)"/> with the highest span ending at <paramref name="top"/> (its sloping top right there).</summary>
-    private bool SolidAt(ReadOnlySpan<float> s, float a, float top) => a >= _inner && GroundTops.Solid(s, a, top);
+    /// <summary>Column <paramref name="c"/>'s joined skin at (u, v) (<see cref="Skin"/>, its cell's tops made), never under a hollow planetoid's cavity roof.</summary>
+    private ReadOnlySpan<float> SkinIn(int c, float u, float v, Span<float> into)
+    {
+        var k = Skin(c, u, v, into);
+        for (var e = 0; e < k.Length; e++)
+            into[e] = MathF.Max(into[e], _inner);
+        return k;
+    }
 
     // ---- Ray hits -----------------------------------------------------------------------------------------------------
 
@@ -799,6 +808,7 @@ public sealed partial class PlanetEdits : IDigGround
         return Piece(p0, p1, 0f, 1f, len, 0);
     }
 
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     private float Piece(Vector3 p0, Vector3 p1, float u0, float u1, float len, int depth)
     {
         var a = Vector3.Lerp(p0, p1, u0);
@@ -809,49 +819,47 @@ public sealed partial class PlanetEdits : IDigGround
         {
             if (!da)
                 return UnderTriangles(b) ? u1 : -1; // (untouched ground: the ray march settles onto its triangles)
-            var s = new ReadOnlySpan<float>(_spans[ca], 0, _count[ca] * 2);
-            var tops = Tops(ca);
+            // Every end slopes (GroundSkin): a few triangles each, so the height of each over the piece is a few straight
+            // runs. In air at the start (it wasn't solid there); in each run only the end under the point (a span's top) and
+            // the one over it (the next span's underside) can be met first.
             float aa = (float)(a.Length() - _r), ab = (float)(b.Length() - _r);
-            float ta = GroundTops.At(tops, ua, va), tb = GroundTops.At(tops, ub, vb);
-            if (SolidAt(s, aa, ta))
+            Span<float> bufA = stackalloc float[GroundSkin.MaxEnds];
+            Span<float> bufB = stackalloc float[GroundSkin.MaxEnds];
+            var prev = SkinIn(ca, ua, va, bufA);
+            if (SolidAt(prev, aa))
                 return u0;
+            const int runs = 4;
             var best = float.MaxValue;
-            var topLo = MathF.Max(s[^2], _inner);
-            for (var k = 0; k < s.Length; k += 2)
+            var prevAlt = aa;
+            for (var q = 1; q <= runs; q++)
             {
-                // Going down it enters a span through its top, going up through its underside (a hollow planetoid's lowest
-                // span has one at the cavity's roof; a column dug open to the cavity has nothing left over it).
-                var bottom = MathF.Max(s[k], _inner);
-                if (s[k + 1] <= bottom)
-                    continue;
-                if (k == s.Length - 2 && ab < aa)
-                    continue; // (the highest span's top slopes: below)
-                var y = ab < aa ? s[k + 1] : bottom;
-                if (!float.IsFinite(y) || (y - aa) * (y - ab) > 0 || aa == ab)
-                    continue;
-                best = MathF.Min(best, (y - aa) / (ab - aa));
-            }
-            if (s[^1] > topLo && aa >= topLo)
-            {
-                // The highest span's top: a few triangles (GroundTops), so the height over it along the piece is a few
-                // straight runs. Over it at the start (it wasn't solid there); look for where it first isn't, a quarter of
-                // the piece at a time.
-                const int runs = 4;
-                var over = aa - ta;
-                for (var q = 1; q <= runs; q++)
-                {
-                    var f = q / (float)runs;
-                    var m = Vector3.Lerp(a, b, f);
-                    var next = q == runs ? ab - tb : (float)(m.Length() - _r) - GroundTops.At(tops, ua + (ub - ua) * f, va + (vb - va) * f);
-                    if (next <= 0)
+                var f = q / (float)runs;
+                var alt = q == runs ? ab : (float)(Vector3.Lerp(a, b, f).Length() - _r);
+                var next = SkinIn(ca, ua + (ub - ua) * f, va + (vb - va) * f, (q & 1) == 1 ? bufB : bufA);
+                var eLo = -1;
+                for (var e = prev.Length - 1; e > 0; e -= 2)
+                    if (prev[e] < prevAlt)
                     {
-                        var hit = (q - 1 + over / (over - next)) / runs;
-                        if (aa + (ab - aa) * hit >= topLo - 1e-3f)
-                            best = MathF.Min(best, hit);
+                        eLo = e;
                         break;
                     }
-                    over = next;
+                var eHi = eLo + 1;
+                if (eLo >= 0)
+                {
+                    float o0 = prevAlt - prev[eLo], o1 = alt - next[eLo];
+                    if (o1 <= 0)
+                        best = MathF.Min(best, (q - 1 + o0 / MathF.Max(o0 - o1, 1e-9f)) / runs);
                 }
+                if (eHi < prev.Length && float.IsFinite(prev[eHi]))
+                {
+                    float o0 = prev[eHi] - prevAlt, o1 = next[eHi] - alt;
+                    if (o1 <= 0)
+                        best = MathF.Min(best, (q - 1 + o0 / MathF.Max(o0 - o1, 1e-9f)) / runs);
+                }
+                if (best <= 1)
+                    break;
+                prev = next;
+                prevAlt = alt;
             }
             return best <= 1 ? u0 + (u1 - u0) * Math.Clamp(best, 0f, 1f) : -1;
         }
@@ -859,9 +867,10 @@ public sealed partial class PlanetEdits : IDigGround
         {
             // Over a column line (within 2 mm): solid on the near side at the far end (a rim's very corner), or on the far side.
             var ab = (float)(b.Length() - _r);
-            if (da ? SolidAt(new ReadOnlySpan<float>(_spans[ca], 0, _count[ca] * 2), ab + 0.001f, GroundTops.At(Tops(ca), ua, va)) : UnderTriangles(b, 0.001f))
+            Span<float> buf = stackalloc float[GroundSkin.MaxEnds];
+            if (da ? SolidAt(SkinIn(ca, ua, va, buf), ab + 0.001f) : UnderTriangles(b, 0.001f))
                 return u0; // (more than a millimetre into it: a graze closer than that is no hit)
-            return (db ? SolidAt(new ReadOnlySpan<float>(_spans[cb], 0, _count[cb] * 2), ab, GroundTops.At(Tops(cb), ub, vb)) : UnderTriangles(b)) ? u1 : -1;
+            return (db ? SolidAt(SkinIn(cb, ub, vb, buf), ab) : UnderTriangles(b)) ? u1 : -1;
         }
         var um = (u0 + u1) * 0.5f;
         var r = Piece(p0, p1, u0, um, len, depth + 1);
@@ -890,24 +899,18 @@ public sealed partial class PlanetEdits : IDigGround
         {
             var a = (float)(d - _r);
             const float near = 0.04f;
-            var s = new ReadOnlySpan<float>(_spans[c], 0, _count[c] * 2);
-            for (var k = 0; k < s.Length; k += 2)
-            {
-                var bottom = MathF.Max(s[k], _inner);
-                if (s[k + 1] <= bottom)
-                    continue; // (dug open to a hollow planetoid's cavity)
-                if (k == s.Length - 2)
-                {
-                    EnsureTops(f, ci / Sub, cj / Sub);
-                    float u = (float)Math.Clamp(gi - ci, 0, 1), v = (float)Math.Clamp(gj - cj, 0, 1);
-                    if (MathF.Abs(a - GroundTops.At(Tops(c), u, v)) < near)
-                        return TopNormal(f, ci, cj, c, u, v); // (the highest span's top slopes)
-                }
-                else if (MathF.Abs(a - s[k + 1]) < near)
-                    return up;
-                if (float.IsFinite(bottom) && MathF.Abs(a - bottom) < near)
-                    return -up;
-            }
+            // Every end slopes (GroundSkin): the nearest within reach, the highest top first.
+            EnsureTops(f, ci / Sub, cj / Sub);
+            float u = (float)Math.Clamp(gi - ci, 0, 1), v = (float)Math.Clamp(gj - cj, 0, 1);
+            Span<float> buf = stackalloc float[GroundSkin.MaxEnds];
+            var k = SkinIn(c, u, v, buf);
+            if (k[^1] > k[^2] && MathF.Abs(a - k[^1]) < near)
+                return TopNormal(f, ci, cj, c, u, v);
+            for (var e = k.Length - 2; e > 0; e--)
+                if (MathF.Abs(a - k[e]) < near && k[e | 1] > k[e & ~1])
+                    return EndNormal(f, ci, cj, c, e, u, v);
+            if (float.IsFinite(k[0]) && k[1] > k[0] && MathF.Abs(a - k[0]) < near)
+                return -up;
         }
         var ei = Math.Abs(gi - Math.Round(gi));
         var ej = Math.Abs(gj - Math.Round(gj));
@@ -941,6 +944,7 @@ public sealed partial class PlanetEdits : IDigGround
     /// meets the next cell's untouched ground (up to that ground's triangles along the shared edge, so the seam is closed).
     /// Collision and drawing share these.
     /// </summary>
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     public void CellFaces<T>(int face, int i, int j, double ox, double oy, double oz, ref T sink) where T : struct, IDigFaceSink
     {
         if (!Touched(face, i, j))
@@ -1012,8 +1016,9 @@ public sealed partial class PlanetEdits : IDigGround
                 var covered = k + 2 < s.Length;
                 if (covered)
                 {
-                    var (col, rock) = shaded ? Shade(c, hi, true, new Dir3(ux, uy, uz)) : default;
-                    Emit(ref sink, ctx.P(d00, hi), ctx.P(d01, hi), ctx.P(d11, hi), ctx.P(d10, hi), up, col, rock);
+                    // A lower top: it slopes between its corners too (GroundSkin).
+                    var (col, rock) = shaded ? Shade(c, End(c, k + 1)[4], true, new Dir3(ux, uy, uz)) : default;
+                    EndFace(ref sink, ctx, c, k + 1, ringCol, rs, a, b, d00, d10, d01, d11, new Dir3(ux, uy, uz), up, along, across, new Vector4(col, Math.Clamp(rock, 0f, 1f)));
                 }
                 else
                 {
@@ -1046,21 +1051,112 @@ public sealed partial class PlanetEdits : IDigGround
                         sink.Tri(pm, p10, p00, nm, n10, n00, cm, c10, c00);
                     }
                 }
-                if (k > 0 || float.IsFinite(lo)) // (and a hollow planetoid's cavity roof under a dug cell: the cavity's own drawing leaves dug cells out)
+                if (k > 0)
+                {
+                    // An underside: it slopes between its corners too (GroundSkin).
+                    var (bc, br) = shaded ? Shade(c, End(c, k)[4], true, new Dir3(ux, uy, uz)) : default;
+                    EndFace(ref sink, ctx, c, k, ringCol, rs, a, b, d00, d10, d01, d11, new Dir3(ux, uy, uz), up, along, across, new Vector4(bc * 0.85f, Math.Clamp(br, 0f, 1f)));
+                }
+                else if (float.IsFinite(lo)) // (a hollow planetoid's cavity roof under a dug cell: the cavity's own drawing leaves dug cells out)
                 {
                     var (bc, br) = Shade(c, lo, true, new Dir3(ux, uy, uz));
                     Emit(ref sink, ctx.P(d00, lo), ctx.P(d10, lo), ctx.P(d11, lo), ctx.P(d01, lo), -up, bc * 0.85f, br);
                 }
             }
-            var top = s[^1];
-            // Each side: the edge p..q, this column's top at its ends, the next column's (ring) and its corners there.
-            Side(ref sink, ctx, s, c, top, face, ci - 1, cj, d00, d01, up, t[0], t[2], ringCol[rk - 1], ring.Slice((rk - 1) * GroundTops.Stride, GroundTops.Stride), 1, 3, cornerBase[b * vs + a], cornerBase[(b + 1) * vs + a]);
-            Side(ref sink, ctx, s, c, top, face, ci + 1, cj, d11, d10, up, t[3], t[1], ringCol[rk + 1], ring.Slice((rk + 1) * GroundTops.Stride, GroundTops.Stride), 2, 0, cornerBase[(b + 1) * vs + a + 1], cornerBase[b * vs + a + 1]);
-            Side(ref sink, ctx, s, c, top, face, ci, cj - 1, d10, d00, up, t[1], t[0], ringCol[rk - rs], ring.Slice((rk - rs) * GroundTops.Stride, GroundTops.Stride), 3, 2, cornerBase[b * vs + a + 1], cornerBase[b * vs + a]);
-            Side(ref sink, ctx, s, c, top, face, ci, cj + 1, d01, d11, up, t[2], t[3], ringCol[rk + rs], ring.Slice((rk + rs) * GroundTops.Stride, GroundTops.Stride), 0, 1, cornerBase[(b + 1) * vs + a], cornerBase[(b + 1) * vs + a + 1]);
+            // Each side: the edge p..q, this column's corners at its ends, the next column and its corners there.
+            Side(ref sink, ctx, s, c, face, ci - 1, cj, d00, d01, up, 0, 2, ringCol[rk - 1], 1, 3, cornerBase[b * vs + a], cornerBase[(b + 1) * vs + a]);
+            Side(ref sink, ctx, s, c, face, ci + 1, cj, d11, d10, up, 3, 1, ringCol[rk + 1], 2, 0, cornerBase[(b + 1) * vs + a + 1], cornerBase[b * vs + a + 1]);
+            Side(ref sink, ctx, s, c, face, ci, cj - 1, d10, d00, up, 1, 0, ringCol[rk - rs], 3, 2, cornerBase[b * vs + a + 1], cornerBase[b * vs + a]);
+            Side(ref sink, ctx, s, c, face, ci, cj + 1, d01, d11, up, 2, 3, ringCol[rk + rs], 0, 1, cornerBase[(b + 1) * vs + a], cornerBase[(b + 1) * vs + a + 1]);
         }
 
         static Dir3 D(Span<double> v, int k) => new(v[k], v[k + 1], v[k + 2]);
+    }
+
+    /// <summary>
+    /// A lower end of column <paramref name="c"/> (a covered top, odd <paramref name="e"/>, or an underside, even), sloping
+    /// between its corners (<see cref="GroundSkin"/>): two triangles, or a fan round its middle (<paramref name="mid"/>),
+    /// facing out or in, with shading normals shared with the ends beside it that meet it at a corner.
+    /// </summary>
+    private void EndFace<T>(ref T sink, in FaceCtx ctx, int c, int e, ReadOnlySpan<int> ringCol, int rs, int a, int b, Dir3 d00, Dir3 d10, Dir3 d01, Dir3 d11, Dir3 mid,
+        Vector3 up, Vector3 along, Vector3 across, Vector4 colour) where T : struct, IDigFaceSink
+    {
+        var t = End(c, e);
+        var down = (e & 1) == 0;
+        Vector3 p00 = ctx.P(d00, MathF.Max(t[0], _inner)), p10 = ctx.P(d10, MathF.Max(t[1], _inner)), p01 = ctx.P(d01, MathF.Max(t[2], _inner)), p11 = ctx.P(d11, MathF.Max(t[3], _inner));
+        var face = down ? -up : up;
+        Vector3 n00 = face, n10 = face, n01 = face, n11 = face, nm = face;
+        if (sink.Shaded)
+        {
+            n00 = EndVertex(ringCol, rs, a, b, 0, e, t[0], up, along, across);
+            n10 = EndVertex(ringCol, rs, a, b, 1, e, t[1], up, along, across);
+            n01 = EndVertex(ringCol, rs, a, b, 2, e, t[2], up, along, across);
+            n11 = EndVertex(ringCol, rs, a, b, 3, e, t[3], up, along, across);
+            nm = Vector3.Normalize(Vector3.Cross(across + up * ((t[2] + t[3] - t[0] - t[1]) * 0.5f), along + up * ((t[1] + t[3] - t[0] - t[2]) * 0.5f)));
+            if (Vector3.Dot(nm, face) < 0)
+                nm = -nm;
+        }
+        if (!GroundTops.Fans(t))
+        {
+            if (down)
+                sink.Smooth(p00, p10, p11, p01, n00, n10, n11, n01, colour, colour, colour, colour);
+            else
+                sink.Smooth(p00, p01, p11, p10, n00, n01, n11, n10, colour, colour, colour, colour);
+            return;
+        }
+        var pm = ctx.P(mid, MathF.Max(t[4], _inner));
+        if (down)
+        {
+            sink.Tri(pm, p01, p00, nm, n01, n00, colour, colour, colour);
+            sink.Tri(pm, p11, p01, nm, n11, n01, colour, colour, colour);
+            sink.Tri(pm, p10, p11, nm, n10, n11, colour, colour, colour);
+            sink.Tri(pm, p00, p10, nm, n00, n10, colour, colour, colour);
+        }
+        else
+        {
+            sink.Tri(pm, p00, p01, nm, n00, n01, colour, colour, colour);
+            sink.Tri(pm, p01, p11, nm, n01, n11, colour, colour, colour);
+            sink.Tri(pm, p11, p10, nm, n11, n10, colour, colour, colour);
+            sink.Tri(pm, p10, p00, nm, n10, n00, colour, colour, colour);
+        }
+    }
+
+    /// <summary>
+    /// The shading normal of a lower end at its corner <paramref name="q"/> (altitude <paramref name="mine"/>): the mean
+    /// slope of the ends of the same kind round the corner that meet it there (as <see cref="TopVertex"/>), out of a top and
+    /// in from an underside.
+    /// </summary>
+    private Vector3 EndVertex(ReadOnlySpan<int> ringCol, int rs, int a, int b, int q, int e, float mine, Vector3 up, Vector3 along, Vector3 across)
+    {
+        int va = a + 1 + (q & 1), vb = b + 1 + (q >> 1);
+        float di = 0, dj = 0;
+        var n = 0;
+        for (var k = 0; k < 4; k++)
+        {
+            var nc = ringCol[(vb - 1 + (k >> 1)) * rs + va - 1 + (k & 1)];
+            if (nc < 0)
+                continue;
+            var len = _count[nc] * 2;
+            for (var f = (e & 1) == 1 ? 1 : 2; f < len; f += 2)
+            {
+                if (!(MathF.Abs(EndCorner(nc, f, 3 - k) - mine) < GroundSkin.SameSurface))
+                    continue;
+                var t = End(nc, f);
+                di += (t[1] + t[3] - t[0] - t[2]) * 0.5f;
+                dj += (t[2] + t[3] - t[0] - t[1]) * 0.5f;
+                n++;
+                break;
+            }
+        }
+        var down = (e & 1) == 0;
+        if (n == 0)
+            return down ? -up : up;
+        var normal = Vector3.Cross(across + up * (dj / n), along + up * (di / n));
+        var l = normal.Length();
+        normal = l < 1e-12f ? up : normal / l;
+        if (Vector3.Dot(normal, up) < 0)
+            normal = -normal;
+        return down ? -normal : normal;
     }
 
     /// <summary>
@@ -1125,13 +1221,16 @@ public sealed partial class PlanetEdits : IDigGround
     }
 
     /// <summary>
-    /// The sides of one column facing neighbour (ni, nj) along the edge p..q. The column's top is at <paramref name="tp"/>,
-    /// <paramref name="tq"/> at the edge's ends; the neighbour (<paramref name="nc"/>, -1 not dug or over the face's edge) has
-    /// its tops in <paramref name="nt"/>, corners <paramref name="np"/> and <paramref name="nq"/> at the ends; the ground as
-    /// built is at <paramref name="sp"/>, <paramref name="sq"/> there.
+    /// The sides of one column facing neighbour (ni, nj) along the edge p..q: where this column is solid and the next is
+    /// not, from both columns' span ends at the edge's ends (this one's corners <paramref name="qp"/>, <paramref name="qq"/>;
+    /// the next one's, <paramref name="nc"/>, at <paramref name="np"/>, <paramref name="nq"/>, or found by where they are
+    /// over the face's edge), every end sloping (<see cref="GroundSkin.Walls"/>). Where the next column is untouched it is
+    /// solid up to the ground as built, <paramref name="sp"/> to <paramref name="sq"/> along the edge, and this column draws
+    /// the faces both ways.
     /// </summary>
-    private void Side<T>(ref T sink, in FaceCtx ctx, ReadOnlySpan<float> s, int c, float top, int face, int ni, int nj, Dir3 p, Dir3 q, Vector3 up,
-        float tp, float tq, int nc, ReadOnlySpan<float> nt, int np, int nq, float sp, float sq)
+    [SkipLocalsInit] // (stack scratch, written before it is read)
+    private void Side<T>(ref T sink, in FaceCtx ctx, ReadOnlySpan<float> s, int c, int face, int ni, int nj, Dir3 p, Dir3 q, Vector3 up,
+        int qp, int qq, int nc, int np, int nq, float sp, float sq)
         where T : struct, IDigFaceSink
     {
         // The wall's plane passes through the centre; its normal faces away from this column.
@@ -1139,108 +1238,54 @@ public sealed partial class PlanetEdits : IDigGround
         var mid = new Vector3((float)(p.X + q.X), (float)(p.Y + q.Y), (float)(p.Z + q.Z)) * 0.5f;
         if (Vector3.Dot(n, up - mid) > 0)
             n = -n;
-        float ntp, ntq;
-        if (nc >= 0)
-            (ntp, ntq) = (nt[np], nt[nq]);
-        else if (((uint)ni >= (uint)Cols || (uint)nj >= (uint)Cols) && (nc = Neighbour(face, ni, nj, out var nf, out var nci, out var ncj)) >= 0)
-            SeamTops(nf, nci, ncj, nc, p, q, out ntp, out ntq); // (over the face's edge: the next face's column, its corners found by where they are)
-        else
-            ntp = ntq = 0;
-        var topK = s.Length - 2;
+        if (nc < 0 && ((uint)ni >= (uint)Cols || (uint)nj >= (uint)Cols) && (nc = Neighbour(face, ni, nj, out var nf, out var nci, out var ncj)) >= 0)
+            SeamCorners(nf, nci, ncj, p, q, out np, out nq); // (over the face's edge: the next face's column, its corners found by where they are)
+        var len = s.Length;
+        // Never under a hollow planetoid's cavity roof, and never infinite (a solid planetoid's lowest span reaches down for ever).
+        var floor = MathF.Max(_inner, Bedrock - 1000f);
+        Span<float> aP = stackalloc float[GroundSkin.MaxEnds];
+        Span<float> aQ = stackalloc float[GroundSkin.MaxEnds];
+        Span<float> bP = stackalloc float[GroundSkin.MaxEnds];
+        Span<float> bQ = stackalloc float[GroundSkin.MaxEnds];
+        for (var e = 0; e < len; e++)
+        {
+            aP[e] = MathF.Max(EndCorner(c, e, qp), floor);
+            aQ[e] = MathF.Max(EndCorner(c, e, qq), floor);
+        }
+        Span<GroundSkin.WallPiece> pieces = stackalloc GroundSkin.WallPiece[GroundSkin.MaxPieces];
+        var topSpan = len / 2 - 1;
+        int w;
         if (nc >= 0)
         {
-            var ns = new ReadOnlySpan<float>(_spans[nc], 0, _count[nc] * 2);
-            var nTop = ns.Length - 2;
-            for (var k = 0; k < s.Length; k += 2)
+            var nlen = _count[nc] * 2;
+            for (var f = 0; f < nlen; f++)
             {
-                var lo = MathF.Max(s[k], _inner);
-                var hi = s[k + 1];
-                if (hi <= lo)
-                    continue;
-                var covered = k < topK;
-                var y = lo;
-                var onTop = false; // (y is the next column's sloping top)
-                var done = false;
-                for (var m = 0; m < ns.Length && y < hi; m += 2)
-                {
-                    if (ns[m + 1] <= y)
-                        continue;
-                    if (ns[m] >= hi)
-                        break;
-                    if (ns[m] > y)
-                        Wall(ref sink, ctx, p, q, y, y, ns[m], ns[m], n, c, covered);
-                    y = MathF.Max(y, ns[m + 1]);
-                    if (m != nTop)
-                        continue;
-                    onTop = true;
-                    if (k == topK)
-                    {
-                        // Two tops side by side: the wall is what this one stands over the other (nothing where they are one surface).
-                        Between(ref sink, ctx, p, q, ntp, ntq, tp, tq, n, c, false);
-                        done = true;
-                    }
-                }
-                if (done)
-                    continue;
-                if (k == topK)
-                {
-                    if (onTop || y < hi)
-                        Between(ref sink, ctx, p, q, onTop ? ntp : y, onTop ? ntq : y, tp, tq, n, c, false);
-                }
-                else if (y < hi)
-                    Between(ref sink, ctx, p, q, onTop ? ntp : y, onTop ? ntq : y, hi, hi, n, c, covered);
+                bP[f] = MathF.Max(EndCorner(nc, f, np), floor);
+                bQ[f] = MathF.Max(EndCorner(nc, f, nq), floor);
             }
+            w = GroundSkin.Walls(aP[..len], aQ[..len], bP[..nlen], bQ[..nlen], pieces);
+            for (var k = 0; k < w; k++)
+                Piece(ref sink, ctx, p, q, pieces[k], n, c, pieces[k].Span < topSpan);
             return;
         }
         // The next cell is untouched: solid up to its triangles along the shared edge.
-        for (var k = 0; k < s.Length; k += 2)
-        {
-            float lo = MathF.Max(s[k], _inner), hi = MathF.Max(s[k + 1], _inner);
-            var covered = k < topK;
-            if (!covered && hi > lo && lo <= MathF.Min(sp, sq))
-            {
-                // The highest span: its sloping top against the ground as built, standing over it or dug under it.
-                Between(ref sink, ctx, p, q, sp, sq, tp, tq, n, c, false);
-                Between(ref sink, ctx, p, q, tp, tq, sp, sq, -n, c, MathF.Max(sp, sq) < top);
-                continue;
-            }
-            var g1 = covered ? s[k + 2] : float.PositiveInfinity;
-            Sloped(ref sink, ctx, p, q, sp, sq, lo, hi, true, n, c, covered);
-            Sloped(ref sink, ctx, p, q, sp, sq, hi, g1, false, -n, c, covered || MathF.Max(sp, sq) < top);
-        }
+        (bP[0], bP[1], bQ[0], bQ[1]) = (floor, MathF.Max(sp, floor), floor, MathF.Max(sq, floor));
+        w = GroundSkin.Walls(aP[..len], aQ[..len], bP[..2], bQ[..2], pieces);
+        for (var k = 0; k < w; k++)
+            Piece(ref sink, ctx, p, q, pieces[k], n, c, pieces[k].Span < topSpan);
+        w = GroundSkin.Walls(bP[..2], bQ[..2], aP[..len], aQ[..len], pieces);
+        for (var k = 0; k < w; k++)
+            Piece(ref sink, ctx, p, q, pieces[k], -n, c, pieces[k].Under < topSpan || MathF.Max(sp, sq) < s[^1]);
     }
 
-    /// <summary>
-    /// The wall along p..q between a lower line (<paramref name="loP"/>, <paramref name="loQ"/>) and an upper one, where the
-    /// upper really is above: all of it, the part to one side of where they cross, or nothing.
-    /// </summary>
-    private void Between<T>(ref T sink, in FaceCtx ctx, Dir3 p, Dir3 q, float loP, float loQ, float hiP, float hiQ, Vector3 n, int c, bool covered)
-        where T : struct, IDigFaceSink
-    {
-        const float eps = 0.001f;
-        float dp = hiP - loP, dq = hiQ - loQ;
-        if (dp <= eps && dq <= eps)
-            return;
-        if (dp >= -eps && dq >= -eps)
-        {
-            Wall(ref sink, ctx, p, q, loP, loQ, MathF.Max(hiP, loP), MathF.Max(hiQ, loQ), n, c, covered);
-            return;
-        }
-        var u = dp / (dp - dq);
-        var m = p.Lerp(q, u);
-        var h = loP + (loQ - loP) * u;
-        if (dp > 0)
-            Wall(ref sink, ctx, p, m, loP, h, hiP, h, n, c, covered);
-        else
-            Wall(ref sink, ctx, m, q, h, loQ, h, hiQ, n, c, covered);
-    }
+    private void Piece<T>(ref T sink, in FaceCtx ctx, Dir3 p, Dir3 q, in GroundSkin.WallPiece w, Vector3 n, int c, bool covered) where T : struct, IDigFaceSink =>
+        Wall(ref sink, ctx, w.U0 == 0 ? p : p.Lerp(q, w.U0), w.U1 == 1 ? q : p.Lerp(q, w.U1), w.Lo0, w.Lo1, w.Hi0, w.Hi1, n, c, covered);
 
-    /// <summary>The tops of a column on another face at the two ends of an edge it shares with this one: its corners nearest to them.</summary>
-    private void SeamTops(int face, int ci, int cj, int c, Dir3 p, Dir3 q, out float tp, out float tq)
+    /// <summary>The corners of a column on another face nearest the two ends of an edge it shares with this one (its cell's tops made).</summary>
+    private void SeamCorners(int face, int ci, int cj, Dir3 p, Dir3 q, out int kp, out int kq)
     {
         EnsureTops(face, ci / Sub, cj / Sub);
-        var t = Tops(c);
-        tp = tq = t[0];
+        kp = kq = 0;
         double bestP = double.MaxValue, bestQ = double.MaxValue;
         for (var k = 0; k < 4; k++)
         {
@@ -1248,9 +1293,9 @@ public sealed partial class PlanetEdits : IDigGround
             double dp = (x - p.X) * (x - p.X) + (y - p.Y) * (y - p.Y) + (z - p.Z) * (z - p.Z);
             double dq = (x - q.X) * (x - q.X) + (y - q.Y) * (y - q.Y) + (z - q.Z) * (z - q.Z);
             if (dp < bestP)
-                (bestP, tp) = (dp, t[k]);
+                (bestP, kp) = (dp, k);
             if (dq < bestQ)
-                (bestQ, tq) = (dq, t[k]);
+                (bestQ, kq) = (dq, k);
         }
     }
 
@@ -1268,44 +1313,6 @@ public sealed partial class PlanetEdits : IDigGround
         _p.DirOf(face, (ni + 0.5) / Sub, (nj + 0.5) / Sub, out var x, out var y, out var z);
         ColumnAt(x, y, z, out f, out ci, out cj);
         return Col(f, ci, cj);
-    }
-
-    /// <summary>A wall against untouched ground whose surface runs sp..sq along the edge (as TerrainEdits.Sloped): above it, or under it.</summary>
-    private void Sloped<T>(ref T sink, in FaceCtx ctx, Dir3 p, Dir3 q, float sp, float sq, float lo, float hi, bool above, Vector3 n, int c, bool covered)
-        where T : struct, IDigFaceSink
-    {
-        Span<float> us = stackalloc float[4];
-        var nu = 0;
-        us[nu++] = 0;
-        foreach (var y in (ReadOnlySpan<float>)[lo, hi])
-        {
-            if (!float.IsFinite(y) || (sp - y) * (sq - y) >= 0)
-                continue;
-            var u = (y - sp) / (sq - sp);
-            if (u > 1e-4f && u < 1 - 1e-4f)
-                us[nu++] = u;
-        }
-        us[nu++] = 1;
-        us[1..(nu - 1)].Sort();
-        for (var k = 0; k + 1 < nu; k++)
-        {
-            float u0 = us[k], u1 = us[k + 1];
-            float s0 = sp + (sq - sp) * u0, s1 = sp + (sq - sp) * u1;
-            var a = u0 == 0 ? p : p.Lerp(q, u0);
-            var b = u1 == 1 ? q : p.Lerp(q, u1);
-            if (above)
-            {
-                float l0 = MathF.Min(MathF.Max(lo, s0), hi), l1 = MathF.Min(MathF.Max(lo, s1), hi);
-                if (hi - l0 > 0.001f || hi - l1 > 0.001f)
-                    Wall(ref sink, ctx, a, b, l0, l1, hi, hi, n, c, covered);
-            }
-            else
-            {
-                float h0 = MathF.Max(MathF.Min(hi, s0), lo), h1 = MathF.Max(MathF.Min(hi, s1), lo);
-                if (h0 - lo > 0.001f || h1 - lo > 0.001f)
-                    Wall(ref sink, ctx, a, b, lo, lo, h0, h1, n, c, covered);
-            }
-        }
     }
 
     private void Wall<T>(ref T sink, in FaceCtx ctx, Dir3 p, Dir3 q, float loP, float loQ, float hiP, float hiQ, Vector3 n, int c, bool covered)

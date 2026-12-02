@@ -10,7 +10,8 @@ public sealed partial class Zombie : IHordeAgent
 
     HordeMember IHordeAgent.Member => Hm;
 
-    public bool HordeActive => State != ZState.Dead;
+    /// <summary>A lurker (lying in wait: ZombiesAmbush.cs) isn't, until it wakes: no group, no route, no think.</summary>
+    public bool HordeActive => State != ZState.Dead && Lurk == ZombieLurk.None;
 
     /// <summary>A slug (no limbs: ZombieSlug.cs) isn't: the horde walks over it.</summary>
     public bool HordeSolid => !Slug;
