@@ -422,8 +422,10 @@ public sealed class ClassicMover : IMover
             // ground that rises would land the head in the roof (dug floors and roofs slope: GroundSkin).
             if (terrain.HasVoids && p != feet)
             {
-                var over = TerrainHeadroom.Over(terrain, Landed(terrain, p), height);
-                if (over > 0 && over > TerrainHeadroom.Over(terrain, Landed(terrain, feet), height) + 0.001f)
+                // Both where the body is now (mid-jump under a lower lip) and where it would land.
+                var over = MathF.Max(TerrainHeadroom.Over(terrain, p, height), TerrainHeadroom.Over(terrain, Landed(terrain, p), height));
+                var was = MathF.Max(TerrainHeadroom.Over(terrain, feet, height), TerrainHeadroom.Over(terrain, Landed(terrain, feet), height));
+                if (over > 0 && over > was + 0.001f)
                 {
                     p = feet;
                     if (alongX)

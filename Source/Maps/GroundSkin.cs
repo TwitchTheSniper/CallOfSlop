@@ -162,7 +162,7 @@ public static class GroundSkin
     public static int Walls(ReadOnlySpan<float> aP, ReadOnlySpan<float> aQ, ReadOnlySpan<float> bP, ReadOnlySpan<float> bQ, Span<WallPiece> into)
     {
         // Where any of a's lines crosses any of b's: the edge is cut there.
-        Span<float> us = stackalloc float[66];
+        Span<float> us = stackalloc float[258]; // (more than two 16-span columns cross in practice)
         var nu = 0;
         us[nu++] = 0;
         for (var i = 0; i < aP.Length; i++)

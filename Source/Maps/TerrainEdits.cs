@@ -1224,10 +1224,12 @@ public sealed partial class TerrainEdits : IDigGround
         Span<float> aQ = stackalloc float[GroundSkin.MaxEnds];
         Span<float> bP = stackalloc float[GroundSkin.MaxEnds];
         Span<float> bQ = stackalloc float[GroundSkin.MaxEnds];
+        // The lowest span reaches down for ever: clamp it under bedrock so the walls' lines stay finite (-inf less -inf is NaN).
+        var floor = Bedrock - 1000f;
         for (var e = 0; e < len; e++)
         {
-            aP[e] = EndCorner(c, e, qp);
-            aQ[e] = EndCorner(c, e, qq);
+            aP[e] = MathF.Max(EndCorner(c, e, qp), floor);
+            aQ[e] = MathF.Max(EndCorner(c, e, qq), floor);
         }
         Span<GroundSkin.WallPiece> pieces = stackalloc GroundSkin.WallPiece[GroundSkin.MaxPieces];
         var topSpan = len / 2 - 1;
@@ -1237,8 +1239,8 @@ public sealed partial class TerrainEdits : IDigGround
             nlen = _count[nc] * 2;
             for (var f = 0; f < nlen; f++)
             {
-                bP[f] = EndCorner(nc, f, np);
-                bQ[f] = EndCorner(nc, f, nq);
+                bP[f] = MathF.Max(EndCorner(nc, f, np), floor);
+                bQ[f] = MathF.Max(EndCorner(nc, f, nq), floor);
             }
             w = GroundSkin.Walls(aP[..len], aQ[..len], bP[..nlen], bQ[..nlen], pieces);
             for (var k = 0; k < w; k++)
@@ -1246,8 +1248,7 @@ public sealed partial class TerrainEdits : IDigGround
             return;
         }
         // The next column is untouched heightfield: solid up to its surface along the shared edge.
-        var bottom = MathF.Min(s[0], MathF.Min(sp, sq));
-        (bP[0], bP[1], bQ[0], bQ[1]) = (bottom, sp, bottom, sq);
+        (bP[0], bP[1], bQ[0], bQ[1]) = (floor, MathF.Max(sp, floor), floor, MathF.Max(sq, floor));
         w = GroundSkin.Walls(aP[..len], aQ[..len], bP[..2], bQ[..2], pieces);
         for (var k = 0; k < w; k++)
             Piece(ref sink, p, q, pieces[k], n, c, pieces[k].Span < topSpan);
