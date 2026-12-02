@@ -157,6 +157,37 @@ towards dirt. A change marks the coarse pages over it, made again two a frame wh
 the old page is drawn until the new one is in. Reading tops costs at most `FarDugMs` (1 ms) a frame. `--no-far-dug`
 leaves the coarse pages as built (a before picture). Window verb `crater R [TARGET]` (host) digs a crater to look at:
 `crater 60 geo 30,30; view geo 30,30|1000,400,0`. Flat streamed terrain still shows dug ground only near the camera.
+### Water in dug ground
+
+A pit dug below a sea's or a lake's level and joined to it by dug ground floods to that level (terrain brief H,
+2026-12-02; `Source/Planets/PlanetEditsWater.cs`). A sea's water as built is its flat top, which is ground; in dug cells
+the columns are the ground, so the water there is worked out as a **flood**:
+
+- **Sources.** When a cell is first dug, `FloodStep` sorts it: near a wet sea (its reach and two cells) or not. In one near,
+  a column whose ground as built is the sea's water top is a source at that sea's level (`Planetoid.SeaLevelAt`), and so is
+  one on a face's seam whose untouched neighbour over the seam is (within a face a dug border column touches the cell
+  beside it, so that ground is a column of its own).
+- **Spread.** From every source whose highest top is still at or under its level, the water runs four ways through dug
+  columns whose highest top is under the level (over cells and face seams). A flooded column holds water from its highest
+  top to the level. Filled ground over the level is dry, a dam across a trench dries what is past it, and a pit nothing
+  joins stays dry. Caves and tunnels under a top don't fill. Rivers keep the ground as built.
+- **Cost.** Worked out again only when the ground or the sources change, a slice a call: at most `FloodBudget` columns and
+  0.25 ms of sorting cells. The answer in use is the last finished one (two buffers), so water lags a dig by a few ticks.
+  A 40 m blast crater on a shore floods 24,000 columns in about 18 steps, the slowest about 1.3 ms (warm code). The
+  server steps it in the Sandbox tick (for the zombies); every peer's renderer steps its own planetoid's (nothing on the
+  wire: every peer has the same columns).
+- **Answers.** `Planetoid.WaterDepth` keeps its signatures and its answers on undug ground. In a dug column near a sea it
+  answers from the flood: the water over the column's top (or over height `h` in the fields' overload; nothing over the
+  level or down a cave), and in a column of the sea's own at least the sea's depth there; a dry one -1.
+  `CrowdDeepWater` (the crowd's walls) still reads the ground as built.
+- **Drawing.** `PlanetRendererFlood.cs`: a quad per flooded column at the level, 5 mm up, one mesh per drawing block, drawn
+  with the dug blocks' program, whose fragment shader draws a fourth channel under -1 as water of that depth (waves,
+  foam, the deep's colour). Its edges follow the columns. It is drawn where the dug blocks under it are (under level-0
+  pages); past them the coarse pages show the dug tops as ground, with no water yet.
+- **Trying it.** `--flood-check [--map Tangle] [--at LAT,LON]` (headless, `floodcheck.log`): a trench from a lake's water
+  inland, a pit beside it, a dam, a 40 m shore crater, the depths along each and the slowest step. In a window run,
+  `flood [LAT,LON]` digs the same on the host through `Game.Dig` and `flood read` prints this peer's flood.
+- **Later.** Canals and rivers in dug ground, dams that hold a level of their own, pumps, water under roofs, the crowd.
 
 ## Rules
 
@@ -167,12 +198,12 @@ leaves the coarse pages as built (a before picture). Window verb `crater R [TARG
   ([Big craters](#big-craters)).
 - **Drills.** A working drill (once a Drill Module, now the drill kit's Rotary Head, which digs only a 1 m collar) takes scoops out under its bit (`DrillShaft`, `ConstructDrillShaft.cs`; docs/sandbox/
   CONSTRUCTS.md "Gathering"): at most 6 ops a hole, 1.5 m deep under the surface as built, at most one op a gather step in
-  the world, and only up to half of `MaxOps`. Each scoop keeps R(k)^2 = R(k-1)^2 - step^2, so it always meets the one
+  the world. Each scoop keeps R(k)^2 = R(k-1)^2 - step^2, so it always meets the one
   before it and leaves no shelf on open ground (a steep slope may keep a thin lip: overhangs are allowed, as below).
-- **Scoops.** A bucket on an arm takes bites when it is really pushed in, and pours dirt, stone and sand back as fill (docs/sandbox/CONSTRUCTS.md "Scoops"). Same ops, same log, stopping at `scoops.logShare`.
+- **Scoops.** A bucket on an arm takes bites when it is really pushed in, and pours dirt, stone and sand back as fill (docs/sandbox/CONSTRUCTS.md "Scoops"). Same ops, same log.
 - **Network.** The server applies an op and broadcasts it (`Msg.TerrainDig`, 15 bytes per op, protocol 108). A joiner
-  gets the match's whole log, folded ([Pit blocks](#pit-blocks)). The ops use no trigonometry, so every peer ends with the same ground. Only ops that
-  changed something are logged, up to `MaxOps` (65,536).
+  gets the ground's state by block, nearest first, then the live ops ([Pit blocks](#pit-blocks)). The ops use no trigonometry, so every peer
+  ends with the same ground. Only ops that changed something are logged, and nothing limits how many there are.
 - **Restore.** `Map.RestoreProps` (every match) fills the ground in again.
 - **Thin roofs fall in.** A crater takes its flattened ball and everything up to a radius over the blast. Then, for
   a crater and a drill's scoop alike, a roof left over the dig that is thinner than `TerrainEdits.MinRoof` (6 m; a
@@ -213,13 +244,11 @@ ball of 0.8 m radius, one every 0.3 s while held, 100 units a cubic metre both w
 - **The server's rate.** A bucket of 3 actions refilling at the repeat time (`Game.SculptBurst`): a client that asks
   faster is ignored, one that keeps the rate survives bunched packets.
 
-**The log.** Sculpting makes far more ops than blasts, so `MaxOps` went from 16,384 to 65,536, and the tool stops at 75% of
-that (`logShare`, 49,152 ops) with a HUD reason; drills stop at half (32,768), so blasts always have room. At 3.3 ops a
-second that is 4.1 hours of one player's held button, about an hour of four players'. A log that full is 720 KB to a joiner
-(64 ops a packet) and replays in about 100 ms (2 us an op, "Terrain sculpting" prints it). A compact state of columns
-was rejected: a column is about 8 bytes and a dug cell up to 64 columns, so the log is the smaller of the two until a spot has
-been worked over many times. The log is empty again when the map restores. A world save keeps it (section `GNDS`). Since pit blocks (protocol 538) a worked
-block folds into one snapshot, so the log grows with the area worked, not the ops ([Pit blocks](#pit-blocks)).
+**The log.** Until 2026-12-02 the server stopped at `MaxOps` (65,536 ops), the tool at 75% of it and drills at half, because
+joiners and saves replayed the log. Now they take the ground's state by block ([Pit blocks](#pit-blocks)), so the log keeps only
+the recent ops (`PitBlocks.LogWindow`, 8,192 to 16,384) for counts, and no tool stops for it: a world dug for weeks never fills
+anything. `Game.DigOps` counts every op applied since the map was restored (`IDigGround.Applied`). The `logShare` keys of
+`Digging.json` are read and left alone.
 
 Overhangs and pits follow the rules above. A pit can be dug too deep to climb out of; dirt carried builds a way out.
 Constructs and loose bodies near a change wake (`AfterDig`). Zombies and props are not checked by a fill. "Terrain sculpting"
@@ -297,25 +326,29 @@ A player marks out a pit, a pad or a ramp once, and hand tools, rigs and friends
 
 ## Pit blocks
 
-Every logged op notes the drawing blocks (`DigBlocks`, 8 x 8 cells) it can read or change: its footprint, padded by a cell
-(`PitBlocks`, `OpKeys`). When 256 ops (`PitBlocks.FoldAt`) have been noted in one block since its last fold, the ground folds it: a
-`DigKind.PitBlock` entry goes in the log for that block, and for the blocks of the small ops that share it (up to 25), each holding the
-block's columns as they stand (spans, fill kind and fill start, bit for bit, deflated: a few KB). Then the log is compacted walking back
-from its end: an op is dropped when every block it reaches is set again by a later pit block with no kept op between them that reaches
-it, and a pit block when a later one of its block is. What is left replays to the same ground bit for bit (`StateDigest`, by place, not
-by the order cells were dug).
+The dug ground is kept as state by drawing block (`DigBlocks`, 8 x 8 cells; `PitBlocks.cs`, `TerrainEditsPits.cs`, `PlanetEditsPits.cs`).
+A `DigKind.PitBlock` holds one block's columns as they stand: for each dug cell its columns' spans, fill kind and fill start, bit for
+bit, deflated. A column still as the map made it is one byte (blob layout 2; layout 1, from protocol 538, is still read). Applied to
+the map's own ground in any order, the pit blocks of every block that ever held dug ground give the same ground (`StateDigest`, by
+place, not by the order cells were dug).
 
-- **Who folds.** Every peer, on its own counts: peers that applied the same ops fold at the same moment, so a live client's log stays the
-  server's. A joiner replays the folded log and then folds on its own counts; its log may differ from the server's, its ground doesn't.
-  Only the server stops at `MaxOps` (`Game.Dig`); a peer applies what it is sent up to `PitBlocks.HardCap` (twice that). The tools' log
-  shares (`logShare`, the drill's half) read the folded log, so a worked pit no longer runs them out.
-- **Wire and saves.** A pit block is its kind byte, its key (u32 on the wire, i32 in a save), its blob's length and the blob; on the wire
-  it goes in a `Msg.TerrainDig` packet of its own. A blob this build can't read is refused with a `[dig] REFUSED` line.
-- **What it costs** (`--bench-dig`, "pit" lines): six levels of benches stepped down a 24 m square and 4,000 scoops over its floor are
-  about 3,900 ops that changed the ground; with folding the log grows by 170-230 entries (13-15 folds, 3,700-3,900 dropped), a joiner is
-  sent 13-14 KB and a save holds 14-15 KB of it, and both replay to the same ground. A fold, the slowest op, walks the whole log: 0.4-0.7 ms
-  on a short one, about 4.6 ms with 60,000 entries before it (the bench digs those first). Ops reaching more than 64 blocks (a big crater's
-  band) aren't counted towards a fold.
+- **Saves** (section `GNDS`, its format unchanged): a pit block for every dug block and no ops. An older save's ops (and its folded pit
+  blocks) still load, op by op, and the next save writes them as state.
+- **Joiners** (`Game.WriteTerrainDigState`): the same pit blocks, nearest the joiner first (their player if placed, else the host's),
+  each in a `Msg.TerrainDig` packet of its own; ops broadcast afterwards go on the same ordered channel and land on that state.
+- **Kept ready.** Each block's blob is kept with the drawing count it was written at (`DigBlocks.Version`). On the server's tick
+  `IDigGround.Upkeep` looks at 256 blocks round the list and writes again those whose count moved and has since stood still for 2 s
+  (`SettleTicks`: a block being dug now waits), until 0.5 ms is spent (`UpkeepMs`; always one when one is due). A save or a join writes
+  only what changed in the last moments. A pit block applied (a load) keeps the blob it was given, and the blocks beside it, drawn
+  again, keep theirs (`PitBlocks.Keep`), so a world loaded and saved again writes nothing.
+- **The log** keeps only the recent ops (`PitBlocks.LogWindow`): nothing replays it, nothing folds it, nothing stops at it.
+- **Wire and saves.** A pit block is its kind byte, its key (u32 on the wire, i32 in a save), its blob's length and the blob. A blob this
+  build can't read is refused with a `[dig] REFUSED` line.
+- **What it costs** (`--bench-dig`, "pit" and "state" lines, Tangle, cloud box, 2026-12-02): 60,000 scattered scoops over a 490 m square
+  then a benched 24 m pit (about 64,000 ops that changed the ground) are 1,690 blocks, 856 KB of state (the log of the same was 980 KB);
+  writing every block is about 205 ms (120 us a block: once, after an old save loads, spread by the upkeep), and with the blobs kept a
+  save's state takes 1 ms. A joiner replays it in 174 ms (the folded log took 299 ms). The upkeep is 3 us a tick, at worst 0.28 ms when it
+  writes a block. The worst op in the pit is 0.14 ms (a fold was 4 ms). Before this the server stopped at 65,536 ops.
 
 ## Next slices
 

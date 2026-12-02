@@ -379,8 +379,7 @@ public static class ConstructDrillRig
             bore.Dug = world.DrillDig == null;
             return;
         }
-        var full = field.Planet is { } pl ? (pl.EditsIfMade?.Log.Count ?? 0) >= DrillShaft.MaxLog : (field.Terrain?.EditsIfMade?.Log.Count ?? 0) >= DrillShaft.MaxLog;
-        if (full || c.Vel.LengthSquared() > DrillShaft.StillSpeed * DrillShaft.StillSpeed)
+        if (c.Vel.LengthSquared() > DrillShaft.StillSpeed * DrillShaft.StillSpeed)
             return;
         world.ScoopsThisStep++;
         dig(new DigOp(DigKind.Scoop, bore.Collar - bore.Down * (CollarRadius * 0.4f), CollarRadius).Quantised);

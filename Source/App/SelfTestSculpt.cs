@@ -102,7 +102,7 @@ public static partial class SelfTest
         var straight = MathF.Abs(RadialMenu.OptionAngle(middle, slot, n, ring.Options.Length) - RadialMenu.SegmentAngle(slot, n)) < 1e-4f;
         if (ring.Options.Length != 3 + (int)SandboxSculptWheel.DrillMode.COUNT || ring.CurrentOption != middle || ring.Kind != GroundKind.Dirt || ring.Mode != SandboxSculptWheel.DrillMode.Dig || ring.Options[middle].Label != "Dig" || !straight)
             Fail($"ground drill: the ring's default isn't the middle of its arc ({ring.Options.Length} options, current {ring.CurrentOption}, straight out {straight})");
-        SculptLine($"ground drill: wheel slot {slot}, wire byte {(byte)ConstructTool.GroundDrill}, model {model?.Boxes.Length} boxes; table reach {t.Reach} m, scoop {t.ScoopRadius} m, repeat {t.RepeatSeconds} s, stone under {t.StoneDepth} m, log cap {t.LogCap} of {TerrainEdits.MaxOps}");
+        SculptLine($"ground drill: wheel slot {slot}, wire byte {(byte)ConstructTool.GroundDrill}, model {model?.Boxes.Length} boxes; table reach {t.Reach} m, scoop {t.ScoopRadius} m, repeat {t.RepeatSeconds} s, stone under {t.StoneDepth} m, the log keeps the last {PitBlocks.LogWindow:N0} ops");
     }
 
     private static float Vol(TerrainEdits e, in DigOp op, Span<float> by)
@@ -270,8 +270,8 @@ public static partial class SelfTest
             Game.ApplyTerrainDig(copy.Terrain!, ref r);
         });
         var differ = SculptDiffer(t, copy.Terrain!, -29, 29, h0 - 8, h0 + 12);
-        if (differ > 0 || copy.Terrain!.Edits.Log.Count != e.Log.Count)
-            Fail($"sculpting: a copy given the log over the wire differs at {differ} points ({copy.Terrain!.Edits.Log.Count} of {e.Log.Count} ops)");
+        if (differ > 0 || copy.Terrain!.Edits.StateDigest() != e.StateDigest())
+            Fail($"sculpting: a copy given the ground's state over the wire differs at {differ} points (digests {copy.Terrain!.Edits.StateDigest():x16} and {e.StateDigest():x16})");
 
         // The match restarts: all gone.
         m.RestoreProps();
@@ -344,10 +344,9 @@ public static partial class SelfTest
         foreach (var op in list)
             e.Apply(op);
         var us = sw.Elapsed.TotalMilliseconds * 1000 / ops;
-        var table = DiggingTable.Current;
-        var capMs = us * table.LogCap / 1000;
-        var hours = table.LogCap * table.RepeatSeconds / 3600;
-        SculptLine($"log: an op applies in {us:0.0} us, so {table.LogCap} ops replay in {capMs:0} ms; {table.LogCap * DigOp.WireBytes / 1024} KB to a joiner; {hours:0.0} hours of one player's held button, {hours * 60 / 4:0} minutes of four players'");
+        var state = new List<DigOp>();
+        e.State(state, Vector3.Zero);
+        SculptLine($"log: an op applies in {us:0.0} us; after {ops} more the log holds {e.Log.Count} (it keeps the last {PitBlocks.LogWindow}), and the ground is {state.Count} pit blocks, {state.Sum(o => o.Blob!.Length) / 1024} KB to a joiner or a save");
         if (us > 150)
             Fail($"sculpting: an op took {us:0.0} us (budget 150)");
     }
@@ -699,13 +698,6 @@ public static partial class SelfTest
             if (alloc > 0)
                 Fail($"sculpting: an idle frame with the drill out allocated {alloc / 60} B");
 
-            // The log's cap: the tool stops with its reason, blasts still have room.
-            var cap = table.LogCap;
-            var pad = cap - t.Edits.Log.Count;
-            t.Edits.Log.AddRange(Enumerable.Repeat(default(DigOp), pad));
-            Refused("log full", "changes", () => Click([GameAction.Fire]));
-            t.Edits.Log.RemoveRange(t.Edits.Log.Count - pad, pad);
-
             // Creative: placing costs nothing, with nothing carried.
             sb.InfiniteParts = true;
             Run(g, ref now, 0.4);
@@ -856,7 +848,8 @@ public static partial class SelfTest
             var clientDirt = a.SandboxInventory(a.LocalId).Materials[dirtId];
             if (serverDirt == 0 || serverDirt != clientDirt)
                 Fail($"sculpting network: the server says {serverDirt} dirt, the client {clientDirt}");
-            // A late joiner, then more ops after it arrived.
+            // A late joiner (sent the ground's state by block, PitBlocks.cs), then more ops after it arrived.
+            var joinOps = serverLog.Count;
             using var b = new Game(NetPeer.Join("127.0.0.1", port), new Audio(), "Bravo", Weapons.DefaultPrimary.Id, Weapons.DefaultSecondary.Id);
             b.DigMirror = Copy();
             Pump(server, [a, b], 1.5, ref now, clock);
@@ -876,7 +869,8 @@ public static partial class SelfTest
             PumpEach(server, [a, b], 0.1, ref now, clock, t2 => Program.SweepFrame(a, t2, []));
             Hold(lmb, Ground(2.2f, 2.2f), 0.5);
             var ops = serverLog.Count;
-            for (var wait = 0; wait < 60 && (a.DigOpsRead < ops || b.DigOpsRead < ops); wait++)
+            var bWants = late + ops - joinOps;
+            for (var wait = 0; wait < 60 && (a.DigOpsRead < ops || b.DigOpsRead < bWants); wait++)
                 Pump(server, [a, b], 0.05, ref now, clock);
             var fills = 0;
             foreach (var op in serverLog)
@@ -885,12 +879,12 @@ public static partial class SelfTest
             var y = stand.Y;
             var differA = SculptDiffer(server.DigMirror, a.DigMirror!, -8, 8, y - 5, y + 4, stand.X, stand.Z, 0.3f);
             var differB = SculptDiffer(server.DigMirror, b.DigMirror!, -8, 8, y - 5, y + 4, stand.X, stand.Z, 0.3f);
-            var logsMatch = a.DigMirror!.Edits.Log.Count == ops && b.DigMirror!.Edits.Log.Count == ops;
-            SculptLine($"loopback ({clock.Elapsed.TotalSeconds:0.0} s, simulated lag and loss {(simHost && simClient ? "on" : "NOT on")}): {ops} ops ({fills} fills) on the server, client read {a.DigOpsRead}, late joiner {late} on arrival and {b.DigOpsRead} in all; {server.SandboxInventory(sp.Id).Materials[dirtId]} dirt carried; heights and solids: {differA} points differ on the client, {differB} on the joiner");
+            var logsMatch = a.DigMirror!.Edits.Log.Count == ops && (late > 0 || joinOps == 0);
+            SculptLine($"loopback ({clock.Elapsed.TotalSeconds:0.0} s, simulated lag and loss {(simHost && simClient ? "on" : "NOT on")}): {ops} ops ({fills} fills) on the server, client read {a.DigOpsRead}, late joiner {late} pit blocks on arrival (for {joinOps} ops) and {b.DigOpsRead} in all; {server.SandboxInventory(sp.Id).Materials[dirtId]} dirt carried; heights and solids: {differA} points differ on the client, {differB} on the joiner");
             if (ops < 5 || fills < 2)
                 Fail($"sculpting network: only {ops} ops ({fills} fills) got through");
-            if (differA > 0 || differB > 0 || !logsMatch || a.DigOpsRead != ops || b.DigOpsRead != ops)
-                Fail($"sculpting network: {differA} points differ on the client, {differB} on the joiner; logs {a.DigMirror.Edits.Log.Count} and {b.DigMirror!.Edits.Log.Count} of {ops}");
+            if (differA > 0 || differB > 0 || !logsMatch || a.DigOpsRead != ops || b.DigOpsRead != bWants)
+                Fail($"sculpting network: {differA} points differ on the client, {differB} on the joiner; the client's log {a.DigMirror.Edits.Log.Count} of {ops}, read {a.DigOpsRead}; the joiner read {b.DigOpsRead} of {bWants} ({late} pit blocks on arrival for {joinOps} ops)");
             Program.SweepRelease(a);
         }
         finally
