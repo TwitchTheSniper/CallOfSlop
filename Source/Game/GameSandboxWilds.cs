@@ -111,7 +111,7 @@ public sealed partial class Game
             _wildNext[p.Id] = now + (near < count / 2 ? every * 0.5 : every);
             var cap = Math.Min(CrowdIndividualCap, SandboxZombieCap);
             if (surging && near + (cap - alive) < count)
-                WildSurgeOverflow(p, count - near - Math.Max(cap - alive, 0), now);
+                WildSurgeOverflow(p, w, count - near - Math.Max(cap - alive, 0), now);
             if (alive >= cap)
                 continue;
             if (!WildSpot(p, w, surging ? 0 : want, out var feet, out var row))
@@ -211,8 +211,8 @@ public sealed partial class Game
         z = dz / l;
     }
 
-    /// <summary>A type from a row's cast, by weight (found against the game's zombie rules once; a key with no type rises as the walker).</summary>
-    private int WildType(WildBiome row)
+    /// <summary>A type from a row's cast, by weight (found against the game's zombie rules once; a key with no type rises as the walker; <paramref name="capped"/>: a type whose MaxAlive is out too).</summary>
+    private int WildType(WildBiome row, bool capped = true)
     {
         if (!ReferenceEquals(row.CastRules, ZRules))
             WildCast(row);
@@ -222,7 +222,7 @@ public sealed partial class Game
             {
                 var k = row.CastTypes[i];
                 var t = ZRules.TypeAt(k);
-                return t.MaxAlive > 0 && ZAliveOfType(k) >= t.MaxAlive ? 0 : k; // (a capped type, the juggernaut: the walker once its cap is out)
+                return capped && t.MaxAlive > 0 && ZAliveOfType(k) >= t.MaxAlive ? 0 : k; // (a capped type, the juggernaut: the walker once its cap is out; a crowd's horde isn't capped: SandboxCrowdKind)
             }
         return 0;
     }
@@ -275,12 +275,48 @@ public sealed partial class Game
 
     /// <summary>
     /// A surge round <paramref name="p"/> wants <paramref name="more"/> zombies past the individual cap: the crowd tier
-    /// masses them behind the individuals. Until crowds work on round worlds the individuals are all there is.
+    /// masses them (docs/sandbox/WILDS.md, "Surges"). At most once a second a batch of up to <see cref="WildCrowdBatch"/>
+    /// rises on the wild ring (a spot as an individual's, out of their face) as a crowd group of the biome there, its cast
+    /// carried by the crowd (HordeCrowd.Kinds.cs), until the crowd holds what the surge wants; they promote to individuals
+    /// as the cap frees. A surge's crowd stays when it ends: a horde is there until it is killed.
     /// </summary>
-    private void WildSurgeOverflow(Player p, int more, double now)
+    private void WildSurgeOverflow(Player p, SandboxWilds w, int more, double now)
     {
         WildSurgeWanted = Math.Max(WildSurgeWanted, more);
+        if (now < _wildCrowdAt[p.Id] || more <= 0)
+            return;
+        _wildCrowdAt[p.Id] = now + 1.0;
+        var have = Crowd.Total;
+        for (var i = 0; i < _sbJobs.Count; i++)
+            if (_sbJobs[i].Row != null)
+                have += _sbJobs[i].Left;
+        var add = Math.Min(more - have, WildCrowdBatch);
+        if (add <= 0 || !WildSpot(p, w, 0, out var feet, out var row) || !SandboxCrowdCovers(feet))
+            return;
+        _sbJobs.Add(new SbJob
+        {
+            Kind = SbSpawnKind.Zombies,
+            Left = add,
+            At = feet,
+            Radius = MathF.Max(4f, MathF.Sqrt(add) * 0.6f),
+            Owner = 255,
+            Crowded = true,
+            Row = row,
+        });
+        WildCrowdRaised += add;
     }
+
+    /// <summary>Check (--crowd-world-check --mix): <paramref name="n"/> zombies of <paramref name="row"/>'s cast queued into the crowd at <paramref name="at"/>, as a surge's overflow is.</summary>
+    internal void SelfTestQueueCrowdCast(Vector3 at, int n, WildBiome row) =>
+        _sbJobs.Add(new SbJob { Kind = SbSpawnKind.Zombies, Left = n, At = at, Radius = MathF.Max(4f, MathF.Sqrt(n) * 0.45f), Owner = 255, Crowded = true, Row = row });
+
+    /// <summary>The most a surge sends into the crowd at once.</summary>
+    public const int WildCrowdBatch = 400;
+
+    /// <summary>Wild zombies a surge queued into the crowd in this match (the check).</summary>
+    public int WildCrowdRaised;
+
+    private readonly double[] _wildCrowdAt = new double[256];
 
     /// <summary>The most zombies a surge wanted past the individual cap in this match (the check; thread G's measure).</summary>
     public int WildSurgeWanted;
@@ -383,6 +419,8 @@ public sealed partial class Game
     private void ResetSandboxWilds()
     {
         Array.Clear(_wildNext);
+        Array.Clear(_wildCrowdAt);
+        WildCrowdRaised = 0;
         _wildSweep = 0;
         WildRaised = WildGone = 0;
         Array.Clear(WildByType);

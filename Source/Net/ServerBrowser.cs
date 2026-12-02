@@ -945,7 +945,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 546: the character's flashlight (Karl, 2026-12-02): CActKind.Flashlight (u8 on) at its end; a snapshot's fast entry ends its blood word with a u8 of lamp bits (Snapshot.FastBytes 28 -> 29).
     // 547: zombie types past 16 (the Tangle's biome types, 2026-12-02): Msg.ZEnts carries a typed zombie's type in a byte of its own (bit 4 of the limbs byte says it follows), ZombieTypeDef.MaxTypes 16 -> 64.
     // 548: the crowd on round worlds (HordeCrowd.Window.cs): Msg.ZCrowd's keyframe ends with a u8 windowed and, when 1, the window's origin (3 x f32).
-    public const ushort ProtocolVersion = 548;
+    // 549: the crowd's zombie types (HordeCrowd.Kinds.cs): every Msg.ZCrowd carries, before its entries, the types the crowd holds (u8 n; per slot a u8 type and a u8 share).
+    public const ushort ProtocolVersion = 549;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

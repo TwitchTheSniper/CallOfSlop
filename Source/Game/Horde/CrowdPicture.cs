@@ -18,6 +18,9 @@ public sealed class CrowdPicture
 
     public byte[] Count = [], Head = [];
 
+    /// <summary>The types the crowd carries and their shares, as the last message said (HordeCrowd.Kinds.cs).</summary>
+    public readonly CrowdKinds Kinds = new();
+
     /// <summary>Crowd zombies in the picture (the cells' counts summed).</summary>
     public int Total;
 
@@ -34,6 +37,7 @@ public sealed class CrowdPicture
             FrameGen++;
         Frame = default;
         Ground = null;
+        Kinds.Reset();
         Array.Clear(Count);
         Array.Clear(Head);
     }

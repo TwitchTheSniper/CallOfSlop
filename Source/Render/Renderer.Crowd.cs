@@ -30,7 +30,8 @@ public sealed unsafe partial class Renderer
     private CrowdGl[]? _crowd;
     private bool _crowdBroken;
     private GlProgram _crowdProgram;
-    private int _cLocViewProj, _cLocCam, _cLocFog, _cLocFogRange, _cLocTex, _cLocAnim, _cLocFrames, _cLocDbgA, _cLocDbgB, _cLocBaseY, _cLocFrame;
+    private int _cLocViewProj, _cLocCam, _cLocFog, _cLocFogRange, _cLocTex, _cLocAnim, _cLocFrames, _cLocDbgA, _cLocDbgB, _cLocBaseY, _cLocFrame, _cLocKindSkin, _cLocKindShirt, _cLocKindPants, _cLocKindSize;
+    private readonly float[] _kSkin = new float[CrowdKinds.Max * 3], _kShirt = new float[CrowdKinds.Max * 3], _kPants = new float[CrowdKinds.Max * 3], _kSize = new float[CrowdKinds.Max * 2];
     private StreamRing? _crowdRing;
     private int _crowdRingGen = -1;
 
@@ -57,6 +58,7 @@ public sealed unsafe partial class Renderer
         Native.glUniform1f(_cLocBaseY, inst.BaseY);
         var frame = inst.Frame; // (a round world's crowd window to the world; identity on a flat map)
         Native.glUniformMatrix4fv(_cLocFrame, 1, false, &frame.M11);
+        CrowdKindUniforms(inst.Kinds);
         var ring = RenderCaps.PersistentBuffers ? _crowdRing ??= new StreamRing(CrowdInstances.Bytes, 65536, "Renderer.crowdRing") : null;
         if (ring != null ? _crowdRingGen != ring.Generation : _crowdRingGen >= 0)
         {
@@ -137,6 +139,29 @@ public sealed unsafe partial class Renderer
         Native.glVertexAttribDivisor(5, 1);
     }
 
+    /// <summary>Each type slot's skin, shirt and trousers and its width and height (CrowdKinds): slot 0 is drawn as the rig was baked.</summary>
+    private void CrowdKindUniforms(CrowdKinds k)
+    {
+        for (var s = 0; s < CrowdKinds.Max; s++)
+        {
+            var on = s < k.N;
+            Vector3 a = on ? k.Skin[s] : CrowdRig.Skin, b = on ? k.Shirt[s] : CrowdRig.Shirt, c = on ? k.Pants[s] : CrowdRig.Pants;
+            (_kSkin[s * 3], _kSkin[s * 3 + 1], _kSkin[s * 3 + 2]) = (a.X, a.Y, a.Z);
+            (_kShirt[s * 3], _kShirt[s * 3 + 1], _kShirt[s * 3 + 2]) = (b.X, b.Y, b.Z);
+            (_kPants[s * 3], _kPants[s * 3 + 1], _kPants[s * 3 + 2]) = (c.X, c.Y, c.Z);
+            _kSize[s * 2] = on ? Math.Clamp(k.Width[s], 0.3f, 3f) : 1f;
+            _kSize[s * 2 + 1] = on ? Math.Clamp(k.Height[s], 0.3f, 3f) : 1f;
+        }
+        fixed (float* p = _kSkin)
+            Native.glUniform3fv(_cLocKindSkin, CrowdKinds.Max, p);
+        fixed (float* p = _kShirt)
+            Native.glUniform3fv(_cLocKindShirt, CrowdKinds.Max, p);
+        fixed (float* p = _kPants)
+            Native.glUniform3fv(_cLocKindPants, CrowdKinds.Max, p);
+        fixed (float* p = _kSize)
+            Native.glUniform2fv(_cLocKindSize, CrowdKinds.Max, p);
+    }
+
     /// <summary>The crowd's vertex shader: a rig box placed for the instance's frame of the walk cycle.</summary>
     private const string CrowdVertexSrc = """
         #version 460 core
@@ -153,6 +178,11 @@ public sealed unsafe partial class Renderer
         uniform mat4 uFrame; // the crowd's frame to the world (a round world's window; identity on a flat map)
         uniform vec3 uDbgA;
         uniform vec3 uDbgB;
+        uniform vec3 uKindSkin[8]; // each type slot's colours and size (CrowdKinds; slot 0 the walker the rig was baked as)
+        uniform vec3 uKindShirt[8];
+        uniform vec3 uKindPants[8];
+        uniform vec2 uKindSize[8];
+        const vec3 RigSkin = vec3(0.36, 0.52, 0.3), RigShirt = vec3(0.33, 0.3, 0.26), RigPants = vec3(0.18, 0.2, 0.27);
         out vec3 vWorld;
         out vec3 vRel; // (the box shader's opening test: a crowd is never cut)
         out vec3 vNormal;
@@ -181,6 +211,13 @@ public sealed unsafe partial class Renderer
             // Row vectors (System.Numerics): p * M.
             vec3 local = aPos.x * r0.xyz + aPos.y * r1.xyz + aPos.z * r2.xyz + r3.xyz;
             vec3 n = aNormal.x * r0.xyz + aNormal.y * r1.xyz + aNormal.z * r2.xyz;
+            // Its type (the top four bits of the last byte; bit 3: held): its size against the walker's (from its feet).
+            int bits = int(iLook.w * 255.0 + 0.5);
+            int kind = (bits >> 4) & 7;
+            bool held = (bits & 8) != 0;
+            vec2 ks = uKindSize[kind];
+            local *= vec3(ks.x, ks.y, ks.x);
+            n = n / vec3(ks.x, ks.y, ks.x);
             float yaw = iLook.x * 6.28318531;
             float s = sin(yaw), c = cos(yaw);
             // Turned to its yaw (World.FlatForward: yaw 0 faces -z).
@@ -198,8 +235,18 @@ public sealed unsafe partial class Renderer
             vBodyN = aNormal;
             vUpL = vec3(0.0, 1.0, 0.0);
             float bright = iLook.y * 1.5;
-            vec3 col = vec3(r0.w, r1.w, r2.w) * bright;
-            vColorI = vec4(mix(col, (iLook.w > 0.5 ? uDbgB : uDbgA) * bright, iLook.z), 1.0);
+            vec3 base = vec3(r0.w, r1.w, r2.w);
+            if (kind > 0)
+            {
+                // The rig's skin, shirt and trousers boxes (each a shade of the walker's: ZombieAnim.Draw) take the type's in
+                // the same shade; eyes, mouths and the rest stay.
+                float fs = dot(base, RigSkin) / dot(RigSkin, RigSkin), ft = dot(base, RigShirt) / dot(RigShirt, RigShirt), fp = dot(base, RigPants) / dot(RigPants, RigPants);
+                if (distance(base, RigSkin * fs) < 0.006) base = uKindSkin[kind] * fs;
+                else if (distance(base, RigShirt * ft) < 0.006) base = uKindShirt[kind] * ft;
+                else if (distance(base, RigPants * fp) < 0.006) base = uKindPants[kind] * fp;
+            }
+            vec3 col = base * bright;
+            vColorI = vec4(mix(col, (held ? uDbgB : uDbgA) * bright, iLook.z), 1.0);
             vModeI = r3.w;
             vLayerI = 0.0;
             gl_Position = uViewProj * vec4(w, 1.0);
@@ -245,6 +292,10 @@ public sealed unsafe partial class Renderer
             _cLocFrames = Loc("uFrames\0"u8);
             _cLocBaseY = Loc("uBaseY\0"u8);
             _cLocFrame = Loc("uFrame\0"u8);
+            _cLocKindSkin = Loc("uKindSkin\0"u8);
+            _cLocKindShirt = Loc("uKindShirt\0"u8);
+            _cLocKindPants = Loc("uKindPants\0"u8);
+            _cLocKindSize = Loc("uKindSize\0"u8);
             _cLocDbgA = Loc("uDbgA\0"u8);
             _cLocDbgB = Loc("uDbgB\0"u8);
             _crowdProgram.Use();

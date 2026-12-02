@@ -49,8 +49,11 @@ planetoid with `biomes` rows (`WildsGround.cs` holds the rules; the game and the
   `"surge": {"zombies": N, "seconds": S, "on": "noise" | "night" | "alarm" | [...]}`. When the row with the most share
   where a person stands has one and its trigger is on (their shot at a zombie or blast in the last 3 s; the sun 6 degrees
   under their horizon; a nest's alarm, thread E), their count is N for S seconds and risings come four times as fast.
-  Individuals stop at the server's caps; what a surge wants past them goes to `WildSurgeOverflow`, the crowd tier's
-  hook (thread G: crowds on round worlds), and the check reports it.
+  Individuals stop at the server's caps; what a surge wants past them goes to the crowd tier (`WildSurgeOverflow`): at
+  most once a second a batch of up to 400 (`WildCrowdBatch`) is queued as a crowd group of the biome's cast on the wild
+  ring (a spot as an individual's), until the crowd holds what the surge wants. They carry their types
+  (MASS-HORDE.md "Kinds"), promote to individuals as the cap frees, and stay when the surge ends: a horde is there until
+  it is killed. The check reports what was wanted and queued (`--cap N` sets a small individual cap to try it).
 - **Nests' hooks** (thread E): `WildNestScale(at)` (a multiplier on the count), `WildCleared(at)` (quiet for good),
   `WildAlarm(p)`.
 
@@ -129,7 +132,7 @@ each rising in a row 9 m ahead, facing the eye).
 
 ## Trying it
 
-`--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]` (SelfTestWildsCheck.cs) stands an immune host at the pole (inside the
+`--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S] [--cap N]` (SelfTestWildsCheck.cs) stands an immune host at the pole (inside the
 landing's safe ring), 700 m off it (87.5, 0) and in Tangle's jungle (30, 60; or one spot named), 60 s each: a shot at the nearest trunk, a body inside it, a
 walk into it, then S seconds of the wilds (raised, sent away, reached the host, stood stuck; risings by biome and by
 type, spawn tries refused by reason; a shot at three quarters of the run and what a surge wanted past the cap), the
