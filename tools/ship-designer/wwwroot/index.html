@@ -573,6 +573,11 @@ function framePlan() {
   planCtl.update();
 }
 let planGrid = true, planLabels = true, planHull = true, planSnap = true;
+// Fill with rooms (Karl, 2026-12-02; DesignRoomFill.cs): the layouts and roles as the model names them, crew 0 from the floor, keep the rooms there.
+const FILL_LAYOUTS = [["Central spine", "A corridor down the middle of each deck, rooms either side, bridge forward and engineering aft."],
+  ["Side passage", "A passage along the port side, wide rooms to starboard."], ["Open flow", "No corridors: rooms open into each other fore to aft (best on small hulls)."],
+  ["Hold forward", "The hold forward behind the bridge, the crew aft and on the other deck."]];
+const fill = { crew: 0, role: "", keep: false };
 let planService = false, svcTool = "", svcRiserFrom = null; // Plan view's Service layer (the shell service network): shown, the armed tool, a riser being moved
 scene.add(new THREE.HemisphereLight(0xdfe9f2, 0x2a3036, 1.25));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(30, 50, -20); scene.add(sun);
@@ -2452,6 +2457,18 @@ function interiorLeft(L) {
       tick("pservice", "Service network", planService, v => { planService = v; svcTool = ""; svcRiserFrom = null; viewCmd(); })) : ""));
   if (mode === "plan") servicePanel(L);
   if (mode === "plan") cabinetsPanel(L);
+  if (S.decks.length && !S.stacked)
+    L.append(el("div", { class: "sec" }, fold("Fill with rooms",
+      el("div", { class: "grid2" },
+        el("span", {}, "Crew (0: from its floor)"), num(fill.crew, v => { fill.crew = Math.max(0, Math.min(24, Math.round(v))); }, 1, "fillcrew"),
+        el("span", {}, "Role"), el("select", { onchange: e => { fill.role = e.target.value; } },
+          ...[["", "The hull's own"], ["Commercial", "Commercial"], ["Militia", "Militia"], ["Salvager", "Salvager"]].map(([v, t]) => el("option", { value: v, ...(fill.role === v ? { selected: "" } : {}) }, t)))),
+      el("label", { class: "row" }, el("input", { type: "checkbox", id: "fillkeep", ...(fill.keep ? { checked: "" } : {}), onchange: e => { fill.keep = e.target.checked; panels(); } }), "Keep the rooms there"),
+      el("div", { class: "row" }, ...FILL_LAYOUTS.map(([name, note], k) => el("button", { title: note, onclick: () => {
+        const a = cmd({ op: "fillRooms", layout: k, crew: fill.crew, keep: fill.keep, ...(fill.role ? { role: fill.role } : {}) });
+        if (!a.error) toast(`Filled with the ${name.toLowerCase()} layout. Undo takes it back; another button tries another layout.`, true); } }, name))),
+      el("p", { class: "hint" }, fill.keep ? "Fills only the floor round your rooms with the rooms the ship still needs."
+        : "Replaces every room on every deck with a bridge, engineering, a reactor, an airlock room, holds, cabins and the rest. Floor left over becomes stores, and rooms with nothing beyond a side go out to the hull."))));
   // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
   const fb = inBody ? S.hulls.find(h => h.id === deckBody) : null;
   if (fb) {
