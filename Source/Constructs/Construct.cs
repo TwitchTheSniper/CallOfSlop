@@ -1767,7 +1767,7 @@ public sealed partial class Construct
             return false;
         var table = RecyclingTable.Current;
         if (ConstructStorage.FillBox(this, i, st, out centre, out half))
-            kg = st.Amount > 0 ? st.Amount * table.WeightOf(st.Material) : st.ItemKg; // (a Storage Volume's parts weigh what they weigh)
+            kg = st.Amount > 0 ? (BulkLoads.BinMix(Parts[i].D) ? BulkLoads.Kg(Parts[i].D, st) : st.Amount * table.WeightOf(st.Material)) : st.ItemKg; // (a Storage Volume's parts weigh what they weigh; a mixed load each kind)
         if (ConstructStorage.InputBox(this, i, st.InTotal, out var ic, out var ih))
         {
             var ik = st.InAmount * table.WeightOf(st.InMaterial) + st.ItemKg; // (a mixed input's materials and an Assembler's parts weigh what they weigh)

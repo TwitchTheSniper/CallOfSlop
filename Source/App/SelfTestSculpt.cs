@@ -601,6 +601,7 @@ public static partial class SelfTest
             away.Y = t.Sample(away.X, away.Z);
             var near = new Vector3(stand.X + 0.7f, 0, stand.Z);
             near.Y = t.Sample(near.X, near.Z);
+            inv.Materials[dirtId] = 500; // (a fill takes about 100 dirt a cubic metre: enough for the refusals to be about the place)
             SculptLook(g, me, near);
             Refused("over your own feet", "bury", () => Click([GameAction.Aim]));
             var beam = ConstructBuild.PlaceNew(g.Constructs, ConstructParts.Need("Square Beam 0.5 m"), away + new Vector3(0.6f, 0, 0), 0);

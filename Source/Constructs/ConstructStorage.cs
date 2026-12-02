@@ -113,7 +113,10 @@ public sealed partial class CStore
     public float Fullness(ConstructPartDef d, int capacity = -1)
     {
         if (d.BulkCapacity > 0)
-            return Math.Clamp(Amount / (float)(capacity > 0 ? capacity : d.BulkCapacity), 0, 1);
+        {
+            var mix = MixN > 0 && BulkLoads.BinMix(d) ? BulkLoads.Total(d, this) - Amount : 0; // (a mixed load: the capacity in hand is its first material's, Amount and its room)
+            return Math.Clamp((Amount + mix) / (float)((capacity > 0 ? capacity : d.BulkCapacity) + mix), 0, 1);
+        }
         var used = 0;
         for (var k = 0; k < SlotCount; k++)
             used += Def[k] != ConstructParts.None ? 1 : 0;
@@ -539,7 +542,7 @@ public static class ConstructStorage
             centre = half = Vector3.Zero;
             return d.IsBin && Level(c.Parts[part], d.FillMin, d.FillMax, st.Amount, Capacity(c, part), out centre, out half);
         }
-        return FillBox(c.Parts[part], d, st.Amount, out centre, out half);
+        return FillBox(c.Parts[part], d, BulkLoads.ByVolume(d) ? (int)MathF.Ceiling(BulkLoads.Used(d, st)) : st.Amount, out centre, out half); // (loose bulk by its volume: a full bin of dirt draws full)
     }
 
     /// <summary>What a bin of this part takes in all: its file's capacity, a Storage Volume's from its box, or a Laser Cutter's offcut bin from its bed.</summary>
@@ -557,7 +560,10 @@ public static class ConstructStorage
     public static int Capacity(Construct c, int part, CStore st)
     {
         var d = c.DefOf(part);
-        return d.Stockpile == StockpilePiece.Pad && st.Material != 0 ? ConstructStockpiles.CapacityFor(d, st.Material) : Capacity(c, part);
+        if (d.Stockpile == StockpilePiece.Pad && st.Material != 0)
+            return ConstructStockpiles.CapacityFor(d, st.Material);
+        var cap = Capacity(c, part);
+        return st.Material != 0 && BulkLoads.ByVolume(d) ? st.Amount + BulkLoads.Room(cap, d, st, st.Material) : cap; // (loose bulk by volume: a bin full of dirt holds a quarter of its units; a mixed load, its first material and the room beside the rest)
     }
 
     /// <summary>What a production machine's input takes in all (a mixed input: of each material): its file's, or a squares Core's from its squares (ConstructRefining.RefineOf).</summary>
@@ -1313,13 +1319,24 @@ public sealed partial class ConstructWorld
     {
         if (StoreOf(c, part) is not { } st || !c.DefOf(part).IsBin || amount <= 0 || material == 0 || !ConstructStorage.BinTakes(c.DefOf(part), material))
             return 0;
-        if (st.Amount > 0 && st.Material != material || st.KindN > 0)
-            return 0; // (a bin holds one material at a time; a Storage Volume bulk or parts)
-        var n = Math.Min(amount, (c.DefOf(part).Stockpile == StockpilePiece.Pad ? ConstructStockpiles.CapacityFor(c.DefOf(part), material) : ConstructStorage.Capacity(c, part)) - st.Amount); // (a Stockpile Pad holds its heap's room at the material's units a cubic metre)
+        var d = c.DefOf(part);
+        var mixed = st.Amount > 0 && st.Material != material;
+        if (mixed && !BulkLoads.Mixes(d) || st.KindN > 0)
+            return 0; // (a bin holds one material at a time, a scoop's or a cutter's a mix; a Storage Volume bulk or parts)
+        if (mixed && st.MixN >= CStore.MaxMix && st.MixOf(material) == 0)
+            return 0;
+        var n = Math.Min(amount, d.Stockpile == StockpilePiece.Pad ? ConstructStockpiles.CapacityFor(d, material) - st.Amount // (a Stockpile Pad holds its heap's room at the material's units a cubic metre)
+            : BulkLoads.ByVolume(d) ? BulkLoads.Room(ConstructStorage.Capacity(c, part), d, st, material) // (loose bulk by volume, a mix's other kinds counted)
+            : ConstructStorage.Capacity(c, part) - st.Amount);
         if (n <= 0)
             return 0;
-        st.Material = material;
-        st.Amount += n;
+        if (mixed)
+            st.AddMix(material, n);
+        else
+        {
+            st.Material = material;
+            st.Amount += n;
+        }
         LoadChanged = true;
         Changed(st);
         return n;
@@ -1363,6 +1380,8 @@ public sealed partial class ConstructWorld
         st.Amount -= n;
         if (st.Amount == 0)
             st.Material = 0;
+        if (st.MixN > 0 && BulkLoads.BinMix(c.DefOf(part)))
+            BulkLoads.Promote(st); // (a mixed load: the next kind comes up)
         LoadChanged = true;
         Changed(st);
         return n;

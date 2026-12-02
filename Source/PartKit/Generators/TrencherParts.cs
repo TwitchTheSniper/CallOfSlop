@@ -247,7 +247,8 @@ public sealed class TrencherParts : IPartGenerator
         p.Stats(140, 900, 12, 4.0);
         p.Set(("power", 15000),
             ("ports", Py.L(Port("Spoil out", "out", [0, outer, z0], "+y"))),
-            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 60), ("chuteLoad", 40),
+            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 480), ("chuteLoad", 320), // (480 at a bin's 400 a cubic metre: 1.2 m3 of loose ground, Recycling.json looseUnitsPerM3)
+                
                 ("min", Vec(-0.12, -inner + 0.02, z0 + 0.3)), ("max", Vec(0.12, inner - 0.02, z0 + 1.0)))))),
             ("trencher", Kind("chain", ("root", Vec(0, 0, z0)), ("nose", Vec(0, 0, z1)), ("half", R(tip)), ("width", R(2 * ChainHalfW)), ("throw", Vec(2 * ChainHalfW + 0.25, outer, z0)), ("pitch", ChainPitch))),
             ("collider", "boxes"));
@@ -290,7 +291,7 @@ public sealed class TrencherParts : IPartGenerator
         p.Sock("+z", [0, -0.1, r], "+z");
         p.Stats(120, 700, 8, 3.0);
         p.Set(("ports", Py.L(Port("Spoil out", "out", [x0 + 0.05, -0.1, 0], "-x"))),
-            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 120), ("chuteLoad", 60),
+            ("storage", Kw(("bulk", Kw(("material", "any"), ("capacity", 960), ("chuteLoad", 480),
                 ("min", Vec(x0 + 0.08, -r + 0.06, -r + 0.05)), ("max", Vec(x1 - 0.22, 0.02, r - 0.05)))))),
             ("trencher", Kind("auger", ("throw", Vec(x0 - 0.1, -r - 0.05, 0)))),
             ("collider", "boxes"));

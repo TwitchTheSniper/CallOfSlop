@@ -1032,8 +1032,8 @@ public sealed partial class ConstructEdits
         var tip = d.IsRefiner ? (byte)0 : TipMaterial(inv, d, st); // (a production machine's output only ever comes out)
         if (tip != 0)
         {
-            var cap = ConstructStorage.Capacity(c, part);
-            var room = cap - st.Amount;
+            var cap = ConstructStorage.Capacity(c, part, st);
+            var room = st.Amount == 0 ? (int)(cap * RecyclingTable.Current.BinShare(tip)) : cap - st.Amount; // (loose ground by volume: a quarter of the units)
             if (room <= 0)
                 return $"the {d.Name} is full";
             var n = world.Deposit(c, part, Math.Min(room, inv.Materials[tip]), tip);

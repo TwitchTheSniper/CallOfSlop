@@ -123,7 +123,7 @@ public static class ConstructStoreVolume
         if (st.Amount <= 0 && st.KindN == 0)
             return false;
         Usable(c, part, out var min, out var max);
-        var share = st.Amount > 0 ? st.Amount / MathF.Max(1, UnitsFor(min, max)) : st.ItemSpace / MathF.Max(1e-4f, ItemRoom(min, max));
+        var share = st.Amount > 0 ? st.Amount / RecyclingTable.Current.BinShare(st.Material) / MathF.Max(1, UnitsFor(min, max)) : st.ItemSpace / MathF.Max(1e-4f, ItemRoom(min, max));
         share = Math.Clamp(share, 0.02f, 1f);
         Level(c.Parts[part].Rot, ref min, ref max, share);
         centre = (min + max) * 0.5f;
@@ -190,9 +190,10 @@ public static class ConstructStoreVolume
         var material = (byte)ConstructConfig.Get(p, d, CfgKey.Material, 0);
         if (material != 0 && !d.IsVolumeStore && !ConstructStorage.BinTakes(d, material))
             return $"a {d.Name} holds {d.BulkMaterial} only";
-        var units = material == 0 ? 0 : (int)(FullUnits(c, part) * ConstructConfig.Get(p, d, CfgKey.Fill, 0) / 100f);
+        var share = RecyclingTable.Current.BinShare(material); // (loose bulk by volume: a full silo of stone holds a quarter of the units)
+        var units = material == 0 ? 0 : (int)(FullUnits(c, part) * share * ConstructConfig.Get(p, d, CfgKey.Fill, 0) / 100f);
         if (limit || !d.IsVolumeStore)
-            units = Math.Min(units, ConstructStorage.Capacity(c, part));
+            units = Math.Min(units, (int)(ConstructStorage.Capacity(c, part) * share));
         world.SetBulk(st, material, units);
         return null;
     }

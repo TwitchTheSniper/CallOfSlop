@@ -64,6 +64,7 @@ public struct CCutter
     public float Hard; // it found nothing it could cut: its pieces meet the ground for this long
     public byte OwedMat; // what it cut that hasn't gone into its bin yet: one material
     public float Owed; // ...that many units
+    public float Bits0, Bits1, Bits2; // ground it cut short of a whole unit, by kind (a mixed load: each kind is kept, terrain brief C)
     public bool Running; // powered, its sprocket on its body, its Run let it (the last look)
     public float Share; // a wheel: the share of a whole wheel its Rim Arcs on this centre make (a whole Bucket Wheel 1; ConstructCutters.MergeWheels)
     public ushort Arcs; // a wheel of Rim Arcs short of a whole: which of the WheelSamples rim points an arc covers (0: all, a whole wheel)
@@ -109,7 +110,7 @@ public static partial class ConstructCutters
     private const float HardSeconds = 0.5f;
     private const float BusyLinger = 0.6f;
     private const float LightHold = 0.1f; // the ground's hold on a loop its chain keeps up with, a share of the cut's force
-    private const int ThrowLump = 40; // units: what is thrown goes in lumps (one fill op, one bundle)
+    private const int ThrowLump = 100; // units: what is thrown goes in lumps (one fill op, one bundle): a cubic metre of loose ground
     public static long CutOre, CutGround; // units every cutter has cut since start-up, ore and ground (for --trench-check; never saved)
     public const float WheelRimSpeed = 3f; // m/s at a bucket wheel's rim, any size (design page): its look turns at this
     private const int WheelSamples = 16; // points round a wheel's rim that feel the ground
@@ -746,11 +747,7 @@ public static partial class ConstructCutters
         var share = hasOre ? ore.Share : 0f;
         if (g.Dig(op) == 0)
             return;
-        // The ground's own material (the kind most of it is), and the ore of the body it passed through.
-        var best = 0;
-        for (var k = 1; k < vol.Length; k++)
-            if (vol[k] > vol[best])
-                best = k;
+        // Each kind of ground it passed through, and the ore of the body: the bin holds them as a mixed load.
         var groundUnits = 0f;
         for (var k = 0; k < vol.Length; k++)
             groundUnits += vol[k] * (1 - share) * table.Units[k];
@@ -767,22 +764,38 @@ public static partial class ConstructCutters
             Owe(world, query, c, ref s, st, ore.Material, oreUnits);
             world.Resources?.TakeOre(ore.Deposit, (int)oreUnits);
         }
-        if (groundUnits >= 0.5f)
-            Owe(world, query, c, ref s, st, Game.MaterialOf((GroundKind)best), groundUnits);
+        OweKind(world, query, c, ref s, st, ref s.Bits0, GroundKind.Dirt, vol[(int)GroundKind.Dirt] * (1 - share) * table.Units[(int)GroundKind.Dirt]);
+        OweKind(world, query, c, ref s, st, ref s.Bits1, GroundKind.Stone, vol[(int)GroundKind.Stone] * (1 - share) * table.Units[(int)GroundKind.Stone]);
+        OweKind(world, query, c, ref s, st, ref s.Bits2, GroundKind.Sand, vol[(int)GroundKind.Sand] * (1 - share) * table.Units[(int)GroundKind.Sand]);
+    }
+
+    /// <summary>One kind of ground a cut gave: whole units owed to the bin, the fraction kept for the next cut.</summary>
+    private static void OweKind(ConstructWorld world, IWorldQuery query, Construct c, ref CCutter s, CStore st, ref float bits, GroundKind kind, float units)
+    {
+        if (units <= 0)
+            return;
+        bits += units;
+        var whole = (int)bits;
+        if (whole <= 0)
+            return;
+        bits -= whole;
+        Owe(world, query, c, ref s, st, Game.MaterialOf(kind), whole);
     }
 
     /// <summary>What a bench cut gave goes into the chain's bin, or waits as owed (one material) until the bin has passed on what it holds.</summary>
     private static void Owe(ConstructWorld world, IWorldQuery query, Construct c, ref CCutter s, CStore st, byte material, float units)
     {
-        if (s.Owed >= 0.5f && s.OwedMat != material)
+        if (s.Owed >= 1f && s.OwedMat != material)
             Pay(world, c, ref s, st);
-        if (s.Owed >= 0.5f && s.OwedMat != material)
+        if (s.Owed < 1f && s.OwedMat != material)
+            s.Owed = 0; // (less than a unit of the last kind: dust)
+        if (s.Owed >= 1f && s.OwedMat != material)
         {
             // (the bin is full of the other: the older is thrown at once, beside the trench, so nothing waits behind it)
             Throw(world, query, c, s.Part, st, ref s, force: true);
             Pay(world, c, ref s, st);
         }
-        if (s.Owed >= 0.5f && s.OwedMat != material)
+        if (s.Owed >= 1f && s.OwedMat != material)
         {
             Console.WriteLine($"[trench] body {c.Id}'s {c.DefOf(s.Part).Name} (part {s.Part}) dropped {units:0} {RecyclingTable.Current.NameOf(material)}: its bin still owes {s.Owed:0} {RecyclingTable.Current.NameOf(s.OwedMat)}");
             return;
@@ -797,9 +810,9 @@ public static partial class ConstructCutters
     private static void Pay(ConstructWorld world, Construct c, ref CCutter s, CStore st)
     {
         var whole = (int)s.Owed;
-        if (whole <= 0 || st.Amount > 0 && st.Material != s.OwedMat)
+        if (whole <= 0)
             return;
-        var put = world.Deposit(c, s.Part, whole, s.OwedMat);
+        var put = world.Deposit(c, s.Part, whole, s.OwedMat); // (a cutter's bin takes a mix: BulkLoads)
         s.Owed -= put;
     }
 
@@ -819,7 +832,7 @@ public static partial class ConstructCutters
         }
         Pay(world, c, ref s, st);
         var hasAuger = Auger(world, c, s.Part, 0) >= 0;
-        if (!hasAuger && !LinkedOut(c, s.Part) || s.Owed >= 0.5f && st.Amount > 0 && st.Material != s.OwedMat && !hasAuger)
+        if (!hasAuger && !LinkedOut(c, s.Part) || s.Owed >= 1f && !hasAuger) // (owed past a Pay: its bin is full)
             Throw(world, query, c, s.Part, st, ref s, force: false);
         // The augers: throw what no belt or chute takes.
         foreach (var i in c.Specials)
@@ -845,7 +858,7 @@ public static partial class ConstructCutters
             ref var ap = ref c.Parts[i];
             if (ap.D.Trench is not (TrenchPiece.Auger or TrenchPiece.Chute) || ap.Broken || world.StoreOf(c, i) is not { } ast)
                 continue;
-            if (material != 0 && (ast.Amount > 0 && ast.Material != material || ast.Amount >= ConstructStorage.Capacity(c, i)))
+            if (material != 0 && (ast.Amount > 0 && ast.Material != material || ast.Amount >= ConstructStorage.Capacity(c, i, ast) || ast.Amount == 0 && ConstructStorage.Capacity(c, i) * RecyclingTable.Current.BinShare(material) < 1))
                 continue;
             var dd = Vector3.DistanceSquared(ap.Pos, c.Parts[from].Pos);
             if (dd < bestD)
@@ -871,9 +884,9 @@ public static partial class ConstructCutters
     {
         if (st.Amount <= 0 || world.ScoopGround is null)
             return;
-        var each = c.Parts[part].D.Trench is TrenchPiece.Wheel or TrenchPiece.Chute ? Math.Max(ThrowLump, ConstructStorage.Capacity(c, part) / 4) : ThrowLump; // (a bucket wheel's flow drops in bigger lumps: fewer fill ops and bundles)
+        var each = c.Parts[part].D.Trench is TrenchPiece.Wheel or TrenchPiece.Chute ? Math.Max(ThrowLump, ConstructStorage.Capacity(c, part, st) / 4) : ThrowLump; // (a bucket wheel's flow drops in bigger lumps: fewer fill ops and bundles)
         var lump = force ? st.Amount : Math.Min(st.Amount, each);
-        if (!force && st.Amount < each && st.Amount < ConstructStorage.Capacity(c, part) / 2)
+        if (!force && st.Amount < each && st.Amount < ConstructStorage.Capacity(c, part, st) / 2)
             return; // (it waits for a lump: one op or one bundle at a time)
         ref var p = ref c.Parts[part];
         c.WorldFrame(p.Seg, out var q, out var t);
@@ -912,7 +925,7 @@ public static partial class ConstructCutters
     public static string Look(Construct c, int part, ConstructPartDef d, CStore st)
     {
         var tbl = RecyclingTable.Current;
-        var held = st.Amount > 0 ? $"{st.Amount}/{d.BulkCapacity} {tbl.NameOf(st.Material)}" : "empty";
+        var held = st.Amount > 0 ? BulkLoads.Line(c, part, d, st) : "empty";
         if (d.Cutter is not { } cd)
             return $"{d.Name}: {held} - {(st.Busy ? "throwing" : "idle")}{(LinkedOut(c, part) ? $" - its {(d.Trench == TrenchPiece.Chute ? "Out" : "Spoil out")} link takes it" : d.Trench == TrenchPiece.Chute ? " - drops off its lip" : " - throws off its spout")}";
         var sprocket = HasSprocket(c, cd);

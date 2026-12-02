@@ -1140,7 +1140,7 @@ public static unsafe partial class Program
             return d.GatherSaw ? ", cutting" : ConstructDrillDrive.BusyLook(d, st);
         if (ConstructDrillDrive.StopLook(hit.Body, hit.Part, d, st) is { Length: > 0 } stopped)
             return stopped;
-        if ((GatherStall)st.Blocked == GatherStall.BinFull || st.Amount >= d.BulkCapacity)
+        if ((GatherStall)st.Blocked == GatherStall.BinFull || st.Amount >= ConstructStorage.Capacity(hit.Body, hit.Part, st))
             return " - bin full: empty it (chute or F)";
         if ((GatherStall)st.Blocked == GatherStall.WorkedOut)
             return " - this spot is worked out: move the bit on (3 m) to fresh ground";
@@ -1259,21 +1259,21 @@ public static unsafe partial class Program
         if (cd.IsScoop)
         {
             var tip = ConstructEdits.TipMaterial(inv, cd, st);
-            var action = !near ? null : tip != 0 ? SandboxKeys.Do(SandboxKeys.Use, $"tip in {Math.Min(inv.Materials[tip], ConstructStorage.Capacity(hit.Body, hit.Part) - st.Amount)} {RecyclingTable.Current.NameOf(tip)}")
+            var action = !near ? null : tip != 0 ? SandboxKeys.Do(SandboxKeys.Use, $"tip in {Math.Min(inv.Materials[tip], ConstructStorage.Capacity(hit.Body, hit.Part, st) - st.Amount)} {RecyclingTable.Current.NameOf(tip)}")
                 : st.Amount > 0 ? SandboxKeys.Do(SandboxKeys.Use, $"take {Math.Min(ConstructStorage.TakeLoad, st.Amount)} {RecyclingTable.Current.NameOf(st.Material)}") : null;
-            return _sbStoreText = ConstructScoops.Look(cd, st, action);
+            return _sbStoreText = ConstructScoops.Look(hit.Body, hit.Part, cd, st, action);
         }
         if (cd.IsBin)
         {
             var tbl = RecyclingTable.Current;
             var tip = ConstructEdits.TipMaterial(inv, cd, st);
-            var act = !near ? "" : tip != 0 ? $" - {SandboxKeys.Use}: tip in {Math.Min(inv.Materials[tip], ConstructStorage.Capacity(hit.Body, hit.Part) - st.Amount)} {tbl.NameOf(tip)}" : st.Amount > 0 ? $" - {SandboxKeys.Use}: take {Math.Min(ConstructStorage.TakeLoad, st.Amount)} {tbl.NameOf(st.Material)}" : "";
+            var act = !near ? "" : tip != 0 ? $" - {SandboxKeys.Use}: tip in {Math.Min(inv.Materials[tip], ConstructStorage.Capacity(hit.Body, hit.Part, st) - st.Amount)} {tbl.NameOf(tip)}" : st.Amount > 0 ? $" - {SandboxKeys.Use}: take {Math.Min(ConstructStorage.TakeLoad, st.Amount)} {tbl.NameOf(st.Material)}" : "";
             var holds = st.Amount > 0 ? " " + tbl.NameOf(st.Material) : cd.IsRecycler || cd.IsGatherer || cd.IsGrower ? "" : cd.BulkMaterial == ConstructStorage.Any ? ", any one material" : " " + cd.BulkMaterial;
             var rec = cd.IsRecycler ? RecyclerLook(g, cd, st, hit)
                 : cd.IsGatherer ? GathererLook(cd, st, hit, g)
                 : cd.IsGrower ? ConstructGrowing.Look(hit.Body, hit.Part, st) : "";
             var sized = cd.IsBreaker ? $" - {ConstructRefining.SizeText(hit.Body, hit.Part)}" : ""; // (a Scrap Breaker: its shredders and rate, its bin theirs)
-            return _sbStoreText = $"{cd.Name}: {st.Amount}/{(cd.IsBreaker ? ConstructStorage.Capacity(hit.Body, hit.Part) : cd.BulkCapacity)}{holds}{rec}{sized}{act}";
+            return _sbStoreText = $"{cd.Name}: {st.Amount}/{(cd.IsBreaker ? ConstructStorage.Capacity(hit.Body, hit.Part) : ConstructStorage.Capacity(hit.Body, hit.Part, st))}{holds}{rec}{sized}{act}"; // (a bin of loose ground holds it by volume)
         }
         if (hit.SlotPlus1 > 0 && hit.SlotPlus1 - 1 < st.SlotCount && ConstructParts.Get(st.Def[hit.SlotPlus1 - 1]) is { } d)
         {

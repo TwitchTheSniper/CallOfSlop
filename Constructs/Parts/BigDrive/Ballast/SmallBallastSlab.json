@@ -1,0 +1,121 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Small Ballast Slab",
+  "description": "1.1 t: keeps a small digger on its tracks with its bucket out.",
+  "group": "Small",
+  "section": "Ballast",
+  "role": "frame",
+  "tool": "welder",
+  "mass": 1100.0,
+  "health": 850,
+  "armour": 20,
+  "material": "steel",
+  "color": "#50514f",
+  "attachSeconds": 2.5,
+  "boxes": [
+    {
+      "min": [
+        -0.375,
+        -0.125,
+        -0.375
+      ],
+      "max": [
+        0.375,
+        0.125,
+        0.375
+      ]
+    }
+  ],
+  "sockets": [
+    {
+      "name": "+x",
+      "at": [
+        0.375,
+        0.0,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x",
+      "at": [
+        -0.375,
+        0.0,
+        0.0
+      ],
+      "dir": "-x"
+    },
+    {
+      "name": "+y",
+      "at": [
+        0.0,
+        0.125,
+        0.0
+      ],
+      "dir": "+y"
+    },
+    {
+      "name": "-y",
+      "at": [
+        0.0,
+        -0.125,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "+z",
+      "at": [
+        0.0,
+        0.0,
+        0.375
+      ],
+      "dir": "+z"
+    },
+    {
+      "name": "-z",
+      "at": [
+        0.0,
+        0.0,
+        -0.375
+      ],
+      "dir": "-z"
+    },
+    {
+      "name": "-y+",
+      "at": [
+        0.0,
+        -0.125,
+        0.25
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "+y+",
+      "at": [
+        0.0,
+        0.125,
+        0.25
+      ],
+      "dir": "+y"
+    },
+    {
+      "name": "-y-",
+      "at": [
+        0.0,
+        -0.125,
+        -0.25
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "+y-",
+      "at": [
+        0.0,
+        0.125,
+        -0.25
+      ],
+      "dir": "+y"
+    }
+  ]
+}

@@ -14,6 +14,8 @@ public sealed class Excavator(FactionStyle style) : VehicleShape(style)
 {
     public override string Shape => "Excavator";
     public override IReadOnlyList<int> Seeds => [1, 14, 24]; // (--sweep-vehicle --seeds 30: the most different, 0.28 apart)
+    /// <summary>The boom's hinge: a pressed motor hinge a size over the Motor Hinge 3x3 Medium (terrain brief C).</summary>
+    public const string BigHinge = "Pressed Part (actuator.hinge solid 90x95x55 steel)";
 
     public override VehicleCheckOptions? Checks => new() { SkidSteers = true, MaxParts = 300, MaxMass = 16000, MinDistance = 8, MinTurn = 30, MinStability = 0.5f, MaxYawDrift = 20 }; // (stability: built with its boom upright, as excavators travel, on tracks 2.1 m apart)
 
@@ -63,10 +65,11 @@ public sealed class Excavator(FactionStyle style) : VehicleShape(style)
         var cross = v.Put("Square Beam 2 m", new Vector3(0, top + Vehicle.Half, front - Vehicle.Half), Orient.Along(Vector3.UnitX), 0.2f, spine);
         var deckY = top + 2 * Vehicle.Half;
 
-        // ---- The boom: a Motor Hinge 3x3 on the cross beam's right, its axis across, the boom standing up on its leaf. (Its 30 kN m holds the arm laid out
-        // at a few degrees' give with the bucket loaded; a Motor Hinge Medium would take a medium socket the house hasn't got.)
+        // ---- The boom: a motor hinge on the cross beam's right, its axis across, the boom standing up on its leaf. A pressed hinge a size over the
+        // Motor Hinge 3x3 Medium (about 2.2 times its 30 kN m): a full bucket of dirt weighs what it should since terrain brief C, and the 3x3 gave
+        // way under it; a Motor Hinge Medium would take a medium socket the house hasn't got.
         const float boomX = 0.75f; // (at 0.625 the bucket hinge fell between the stick's sockets)
-        var boomHinge = v.Put("Motor Hinge 3x3 Medium", new Vector3(boomX, deckY + 0.375f, front - Vehicle.Half), new Orient(Vector3.UnitX, Vector3.UnitY, Vector3.UnitY, -Vector3.UnitX), 0.2f, cross, "base"); // (its axis to the left: a positive angle lays the boom forward)
+        var boomHinge = v.Put(BigHinge, new Vector3(boomX, deckY + 0.375f, front - Vehicle.Half), new Orient(Vector3.UnitX, Vector3.UnitY, Vector3.UnitY, -Vector3.UnitX), 0.2f, cross, "base"); // (its axis to the left: a positive angle lays the boom forward)
         var boomLong = d.Pick((float[])[2.5f, 2.75f, 3f]); // (2 + 0.5, 2 + 0.75, 2 + 1)
         var boomBase = v.SocketPoint(boomHinge, "leaf");
         var boom = Run(v, boomHinge, "leaf", boomBase, Vector3.UnitY, boomLong);
@@ -116,6 +119,9 @@ public sealed class Excavator(FactionStyle style) : VehicleShape(style)
         var houseTank = v.Onto(genset, "+y", "Fuel Tank", "-y", 0);
         v.Link("pipe", houseTank, genset, null, "Fuel in", laid: true);
         var battery = v.Onto(genset, "-x", "Battery", "+x", 0);
+        // A Small Ballast Slab (1.1 t) behind the genset: a loaded bucket (a cubic metre of dirt is 1.6 t since terrain brief C) slewed out over a
+        // track tipped the machine without it.
+        var ballast = v.Onto(genset, "+z", "Small Ballast Slab", "-z", 0);
 
         v.Deck("house", deckY, new Vehicle.Rect(-1.125f, 1.125f, front - Vehicle.Half, rear - 0.25f), "deck", [footHole, sillHole]);
         var shell = d.Fork("cab").Pick((string[])["Roll Cage", "Tin Roof Cab", "Chop Top Cab", "Mesh Guard Cage"]);
@@ -157,7 +163,7 @@ public sealed class Excavator(FactionStyle style) : VehicleShape(style)
         v.PaintAll([.. boom, .. stick, .. v.Panels["house"]], "body", paint);
         v.PaintAll([boomHinge, stickHinge, bucketHinge, scoop, table, spine, cross, seatSill, shellSill], "frame", paint);
         v.PaintAll(v.Panels["cabshell"], "body", paint);
-        v.PaintAll([battery, genset], "frame", paint);
+        v.PaintAll([battery, genset, ballast], "frame", paint);
         v.PaintAll([houseTank], "body", paint);
     }
 

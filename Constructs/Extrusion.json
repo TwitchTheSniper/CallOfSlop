@@ -14,7 +14,7 @@
     { "material": "copper", "unitsPerM3": 200, "healthPerM3": 2000, "armourPerCm": 2, "maxArmour": 30, "class": "steel" },
     { "material": "wood", "unitsPerM3": 140, "healthPerM3": 1800, "armourPerCm": 0.2, "maxArmour": 3, "class": "wood" },
     { "material": "planks", "unitsPerM3": 280, "healthPerM3": 1800, "armourPerCm": 0.2, "maxArmour": 3, "class": "wood" },
-    { "material": "stone", "unitsPerM3": 250, "healthPerM3": 2400, "armourPerCm": 1.5, "maxArmour": 40, "class": "concrete" },
+    { "material": "stone", "unitsPerM3": 100, "healthPerM3": 2400, "armourPerCm": 1.5, "maxArmour": 40, "class": "concrete" },
     { "material": "concrete", "unitsPerM3": 250, "healthPerM3": 3000, "armourPerCm": 2, "maxArmour": 50, "class": "concrete" },
     { "material": "glass", "unitsPerM3": 160, "healthPerM3": 900, "armourPerCm": 0, "maxArmour": 0, "class": "glass" },
     { "material": "rubber", "unitsPerM3": 120, "healthPerM3": 1800, "armourPerCm": 1, "maxArmour": 12, "class": "rubber" },
@@ -64,7 +64,7 @@
     { "material": "steel", "unitsPerM3": 100, "healthPerM3": 6000, "armourPerCm": 3, "maxArmour": 36, "class": "steel", "grip": 0.75, "offroad": 1.2, "side": 0.9, "roll": 0.018 },
     { "material": "wood", "unitsPerM3": 70, "healthPerM3": 1500, "armourPerCm": 0.2, "maxArmour": 3, "class": "wood", "grip": 0.55, "offroad": 1.0, "side": 0.8, "roll": 0.03 },
     { "material": "planks", "unitsPerM3": 140, "healthPerM3": 1500, "armourPerCm": 0.2, "maxArmour": 3, "class": "wood", "grip": 0.55, "offroad": 1.0, "side": 0.8, "roll": 0.03 },
-    { "material": "stone", "unitsPerM3": 200, "healthPerM3": 2400, "armourPerCm": 1, "maxArmour": 30, "class": "concrete", "grip": 0.5, "offroad": 0.9, "side": 0.8, "roll": 0.04 },
+    { "material": "stone", "unitsPerM3": 100, "healthPerM3": 2400, "armourPerCm": 1, "maxArmour": 30, "class": "concrete", "grip": 0.5, "offroad": 0.9, "side": 0.8, "roll": 0.04 },
     { "material": "concrete", "unitsPerM3": 200, "healthPerM3": 3000, "armourPerCm": 1.5, "maxArmour": 40, "class": "concrete", "grip": 0.5, "offroad": 0.9, "side": 0.8, "roll": 0.04 }
   ],
   "presets": [

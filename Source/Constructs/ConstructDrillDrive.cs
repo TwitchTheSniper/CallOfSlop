@@ -301,7 +301,7 @@ public static class ConstructDrillDrive
     {
         if (d.GatherSaw)
             return "";
-        if (st.Amount >= d.BulkCapacity)
+        if (st.Amount >= (c != null ? ConstructStorage.Capacity(c, part, st) : d.BulkCapacity))
         {
             if (c == null || !ChuteOut(c, part, out var cut))
                 return " - buffer full: connect its Chute out";

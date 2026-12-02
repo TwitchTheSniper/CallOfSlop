@@ -210,7 +210,7 @@ public static class ConstructGatherer
     private static bool Work(ConstructWorld world, ResourceField field, Construct c, int part, CStore st, float share)
     {
         var d = c.Parts[part].D;
-        if (!d.GatherRotary && st.Amount >= d.BulkCapacity)
+        if (!d.GatherRotary && st.Amount >= ConstructStorage.Capacity(c, part, st))
             return Stall(world, st, GatherStall.BinFull);
         if (d.GatherRotary)
             return ConstructDrillRig.Work(world, field, c, part, st, share); // (a drill kit's Rotary Head: its rig's pieces and a bore)
@@ -228,7 +228,7 @@ public static class ConstructGatherer
             var wood = RecyclingTable.Current.IdOf(field.WoodMaterial);
             if (st.Amount > 0 && st.Material != wood)
                 return Stall(world, st, GatherStall.OtherMaterial);
-            units = Math.Min(Accrue(st, d.GatherRate * share), d.BulkCapacity - st.Amount); // (a fast saw's step never takes more than the bin has room for)
+            units = Math.Min(Accrue(st, d.GatherRate * share), ConstructStorage.Capacity(c, part, st) - st.Amount); // (a fast saw's step never takes more than the bin has room for)
             if (units == 0)
                 return true;
             var got = field.Cut(tree, units, out var felled);
@@ -246,7 +246,7 @@ public static class ConstructGatherer
         var want = RecyclingTable.Current.IdOf(kind.Material);
         if (st.Amount > 0 && st.Material != want)
             return Stall(world, st, GatherStall.OtherMaterial);
-        units = Math.Min(Accrue(st, d.GatherRate * share), d.BulkCapacity - st.Amount); // (a fast drill's step never takes more than the bin has room for)
+        units = Math.Min(Accrue(st, d.GatherRate * share), ConstructStorage.Capacity(c, part, st) - st.Amount); // (a fast drill's step never takes more than the bin has room for)
         if (units == 0)
             return true;
         if (kind.Deep && !DrillShaft.Bored(world, field, at))
@@ -292,7 +292,7 @@ public static class ConstructGatherer
         var want = RecyclingTable.Current.IdOf(kind.Material);
         if (st.Amount > 0 && st.Material != want)
             return Stall(world, st, GatherStall.OtherMaterial);
-        var units = Math.Min(Accrue(st, d.GatherRate * share), d.BulkCapacity - st.Amount);
+        var units = Math.Min(Accrue(st, d.GatherRate * share), ConstructStorage.Capacity(c, part, st) - st.Amount);
         if (units == 0)
             return true;
         if (kind.Deep && !DrillShaft.Bored(world, pl, at))

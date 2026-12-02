@@ -9,7 +9,7 @@
   "stoneDepth": 3.0,
   "maxAboveSurface": 16.0,
   "logShare": 0.75,
-  "units": { "dirt": 10, "stone": 10, "sand": 10 },
+  "units": { "dirt": 100, "stone": 100, "sand": 100 },
   "ground": { "grass": "dirt", "dirt": "dirt", "rock": "stone", "sand": "sand" },
   "scoops": { "hardness": { "dirt": 1, "stone": 3, "sand": 0.7 }, "fullForce": 8, "biteSeconds": 0.25, "opsPerStep": 4, "logShare": 0.75 }
 }
