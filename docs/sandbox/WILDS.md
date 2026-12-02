@@ -227,10 +227,10 @@ Thread F (`Source/Game/GameSandboxNestSigns.cs`, the marks `Source/UI/UiCommandN
 **Dug ground.** A structure or a matriarch stands on the ground as it is when it stands (`NestGround`: from over any fill down
 to the highest ground, so a cave under it is no floor), not at the scatter's height, and a stood structure whose ground has
 moved more than half a metre (a pit dug under it, ground filled over it) is taken away and stood again at once, its health
-kept. The crowd's own deep-water walls (`Planetoid.CrowdDeepWater`, CrowdWindow.cs, and `CurvedFlow`'s laid fields) read the
-seas and rivers as built: once flooded pits (PR #1091, `PlanetEdits.DugWater`) merge, `CrowdDeepWater` asks the dug columns'
-water as `WaterDepth` does there, and a window or a field laid before a pit flooded is laid again when its cells' dug
-chunks change (individual zombies read `WaterDepth` live and need nothing).
+kept. The crowd's own deep-water walls (`Planetoid.CrowdDeepWater`, CrowdWindow.cs, and `CurvedFlow`'s laid fields) read
+flooded pits as `WaterDepth` does (`PlanetEdits.DugWater`, PR #1099), and a window or a field laid before a pit flooded or
+drained is laid again at the same spot when the flood under it changes (`FloodHashWithin`; TERRAIN-DIGGING.md "Water in dug
+ground") (individual zombies read `WaterDepth` live and need nothing).
 
 ## Trying it
 

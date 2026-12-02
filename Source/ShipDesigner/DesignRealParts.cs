@@ -1,0 +1,306 @@
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace CallOfSlop.ShipDesigner;
+
+/// <summary>
+/// Pieces built as the game's own parts (Sean, 2026-12-02: "where possible, I would like to use existing parts with function"; brief A of
+/// /mnt/project-files/ship-designer-parts/BRIEFS.md). One table, <see cref="Table"/>: a piece kind and the game parts it may be, by name, each
+/// with its file under Constructs/Parts (the web page's built-in copy, tools/ship-designer). A kind in the table keeps its name, its palette
+/// group and how it is placed; only its route changes: the game builds it as the real part (DesignParts.Real.cs, <c>Element.Real</c>), which
+/// works, saves, recycles and goes over the wire as the loose part does, and the designer draws that part's own shape. A kind not in the table
+/// is untouched.
+/// <list type="bullet">
+/// <item><b>In a room</b> (<see cref="Real.Skin"/> false): placed as the room's furniture is (<see cref="DesignSeats.PlaceOf"/>: on the floor, or
+/// backed onto the nearest wall, facing in), with the part's own footprint and height in place of the drawing's (<see cref="Half"/>). The part's
+/// footprint's middle and lowest face stand on that point, its +Z the way the piece faces, turned to the nearest square turn
+/// (<see cref="DesignCatalogue.Axes"/>).</item>
+/// <item><b>On the skin</b> (<see cref="Real.Skin"/> true): the part stands square to the ship on a small designer-drawn pad (<see cref="Pad"/>)
+/// that fills from the curved skin up to a flat top, as a mining bucket's pad does (DesignMining). Past <see cref="MaxTilt"/> between the skin
+/// and the part's square turn the checks warn.</item>
+/// <item><b>Size</b>: a real part has the sizes the game makes and no others: the piece's Size is always 1 and <see cref="Real.Sizes"/> is the
+/// pick (<see cref="Piece.Part"/>, empty for the first).</item>
+/// <item><b>Mirror and Pair</b>: a copy is the part turned, never mirrored, so a part that is not the same across its own x (<see cref="Symmetric"/>)
+/// refuses them until a left and a right exist.</item>
+/// </list>
+/// </summary>
+public static class DesignRealParts
+{
+    /// <summary>A kind built as a game part: the parts it may be (the first the default), each its name and file under Constructs/Parts; on the skin or in a room.</summary>
+    public sealed record Real(string Kind, (string Part, string File)[] Sizes, bool Skin);
+
+    private static readonly (string, string)[] Containers =
+    [
+        ("Standard Container 1m", "Containers/StandardContainer1m.json"),
+        ("Standard Container 2m", "Containers/StandardContainer2m.json"),
+        ("Standard Container 3m", "Containers/StandardContainer3m.json"),
+    ];
+
+    /// <summary>
+    /// The table. Brief A's proof pieces (two in rooms, a cargo container in three sizes, one on the skin); briefs B and C add the rest.
+    /// Every file named here is built into the web page (tools/ship-designer/ShipDesigner.Web.csproj).
+    /// </summary>
+    public static readonly Real[] Table =
+    [
+        new("Locker", [("Locker", "Interior/Furniture/Locker.json")], false),
+        new("Crash couch", [("Crash Couch", "CrewFittings/CrashCouch.json")], false),
+        new("Container 1 m", [Containers[0], Containers[1], Containers[2]], false),
+        new("Container 2 m", [Containers[1], Containers[0], Containers[2]], false),
+        new("Container 3 m", [Containers[2], Containers[0], Containers[1]], false),
+        new("Long-range sensor", [("Long Range Sensor", "Systems/Control/LongRangeSensor.json")], true),
+    ];
+
+    /// <summary>Degrees between the skin and a skin part's square turn past which the checks warn (as a turret's tilt does).</summary>
+    public const double MaxTilt = 15;
+
+    /// <summary>A skin pad's margin round the part's footprint, its plate's thickness over the skin's highest point under it, and how far it sinks below the lowest (m).</summary>
+    public const double PadMargin = 0.05, PadThick = 0.04, PadSink = 0.06;
+
+    public static Real? Of(string kind) => Array.Find(Table, r => r.Kind == kind);
+
+    public static bool Is(string kind) => Of(kind) is not null;
+
+    /// <summary>The part a piece is built as: its pick, else its kind's first (null: not a table kind).</summary>
+    public static string? PartOf(Piece p) => Of(p.Kind) is not { } r ? null : p.Part.Length > 0 && Array.Exists(r.Sizes, s => s.Part == p.Part) ? p.Part : r.Sizes[0].Part;
+
+    // ---- the part's shape: the game's (DesignCatalogue.Shapes) where there is a game, else the file built into the page
+
+    /// <summary>A table part's bounds (part frame) and mass, or null when neither the game nor the page knows it.</summary>
+    public static (double[] Min, double[] Max, double Kg)? Bounds(string part)
+    {
+        if (DesignCatalogue.Shapes?.Invoke(part) is { } s)
+            return (s.Min, s.Max, s.Kg);
+        if (FileOf(part) is { } file && DesignEngines.PartFile(part, file) is { Known: true } f)
+            return (f.Min, f.Max, f.Kg);
+        return null;
+    }
+
+    private static string? FileOf(string part)
+    {
+        foreach (var r in Table)
+            foreach (var s in r.Sizes)
+                if (s.Part == part)
+                    return s.File;
+        return null;
+    }
+
+    /// <summary>A piece's part's half width (X), half depth (Z) and height in its frame, for placing it in a room; null: not a table kind, or unknown.</summary>
+    public static (double Hx, double Hz, double H)? Half(Piece p) =>
+        PartOf(p) is { } part && Bounds(part) is { } b ? ((b.Max[0] - b.Min[0]) * 0.5, (b.Max[2] - b.Min[2]) * 0.5, b.Max[1] - b.Min[1]) : null;
+
+    /// <summary>A piece's mass, kg (its part's; a skin part's pad is weighed as drawn surface by the caller). 0: unknown.</summary>
+    public static double Kg(Piece p) => PartOf(p) is { } part && Bounds(part) is { } b ? b.Kg : 0;
+
+    private static readonly Dictionary<string, bool> Symmetry = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether a part is the same across its own x (each visible box but its details has its twin at -x, the same colour): a turned copy is then a true mirror.
+    /// Unknown parts count as symmetric (nothing to refuse by).
+    /// </summary>
+    public static bool Symmetric(string part)
+    {
+        lock (Symmetry)
+            if (Symmetry.TryGetValue(part, out var have))
+                return have;
+        List<(double X0, double Y0, double Z0, double X1, double Y1, double Z1, string C)> boxes = [];
+        if (DesignCatalogue.Shapes?.Invoke(part) is { } s)
+            boxes.AddRange(s.Boxes.Select(b => (b.X0, b.Y0, b.Z0, b.X1, b.Y1, b.Z1, b.Colour)));
+        else if (FileOf(part) is { } file && DesignEngines.PartFile(part, file) is { Known: true } f)
+            boxes.AddRange(f.Boxes.Select(b => (b.X0, b.Y0, b.Z0, b.X1, b.Y1, b.Z1, b.Colour)));
+        else
+            return true;
+        // (a detail is left out: a box under a litre, a bolt head, or a plate under 2 cm thick and 5 litres, a label or a stencil; a
+        // turned copy may keep one on the other side. A Standard Container's name plate is on one end's left only.)
+        const double Tol = 0.002;
+        static bool Detail(double dx, double dy, double dz) => dx * dy * dz < 0.001 || Math.Min(dx, Math.Min(dy, dz)) < 0.02 && dx * dy * dz < 0.005;
+        boxes.RemoveAll(b => Detail(b.X1 - b.X0, b.Y1 - b.Y0, b.Z1 - b.Z0));
+        var same = boxes.All(a => boxes.Any(b => Math.Abs(b.X0 + a.X1) < Tol && Math.Abs(b.X1 + a.X0) < Tol && Math.Abs(b.Y0 - a.Y0) < Tol && Math.Abs(b.Y1 - a.Y1) < Tol
+            && Math.Abs(b.Z0 - a.Z0) < Tol && Math.Abs(b.Z1 - a.Z1) < Tol && b.C == a.C));
+        lock (Symmetry)
+            Symmetry[part] = same;
+        return same;
+    }
+
+    /// <summary>Why a piece can't be mirrored or paired (its part isn't the same across its x), or null.</summary>
+    public static string? NoMirror(Piece p) =>
+        PartOf(p) is { } part && !Symmetric(part) ? $"the {part} is not the same on both sides: a mirrored copy would be it turned, so mirror and pair wait for a left and a right one" : null;
+
+    // ---- the pad on the skin
+
+    /// <summary>
+    /// A skin part's pad in its square frame (<see cref="DesignCatalogue.Axes"/> of the piece's place, origin the piece's foot on the skin): its
+    /// half sizes, its bottom and top (the part's foot stands on the top), and the angle between the skin and the square turn (degrees).
+    /// The skin under it is taken as the plane at the foot; the pad sinks <see cref="PadSink"/> past its lowest point and stands
+    /// <see cref="PadThick"/> over its highest.
+    /// </summary>
+    public static (double Hx, double Hz, double Bottom, double Top, double Tilt) Pad(DesignScene.Place w, double[] min, double[] max)
+    {
+        var (x, y, z) = DesignCatalogue.Axes(w);
+        var n = w.Y;
+        double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        var ny = Math.Max(0.2, Dot(n, y));
+        double hx = (max[0] - min[0]) * 0.5 + PadMargin, hz = (max[2] - min[2]) * 0.5 + PadMargin;
+        double lo = 0, hi = 0;
+        for (var i = 0; i < 4; i++)
+        {
+            double u = (i & 1) == 0 ? -hx : hx, v = (i & 2) == 0 ? -hz : hz;
+            var h = -(u * Dot(n, x) + v * Dot(n, z)) / ny; // (the skin plane's height over the square frame's floor at that corner)
+            (lo, hi) = (Math.Min(lo, h), Math.Max(hi, h));
+        }
+        var tilt = Math.Acos(Math.Clamp(Dot(n, y) / Math.Max(1e-9, Math.Sqrt(Dot(n, n))), -1, 1)) * 180 / Math.PI;
+        return (hx, hz, lo - PadSink, hi + PadThick, tilt);
+    }
+
+    /// <summary>A skin part's pad's mass (its surface at <see cref="DesignStats.PieceKgPerM2"/>, as the game weighs a piece's drawn surface); 0 for any other.</summary>
+    public static double PadKg(ShipDesign d, Piece p)
+    {
+        if (Of(p.Kind) is not { Skin: true } || PartOf(p) is not { } part || Bounds(part) is not { } b || d.Hull(p.Hull) is not { } h)
+            return 0;
+        var pad = Pad(DesignScene.Where(h, p), b.Min, b.Max);
+        double w = 2 * pad.Hx, l = 2 * pad.Hz, t = pad.Top - pad.Bottom;
+        return 2 * (w * l + w * t + l * t) * DesignStats.PieceKgPerM2;
+    }
+
+    /// <summary>What keeps hull cladding clear round a skin part: its pad's half sizes (null: not a skin table kind).</summary>
+    public static (double Hx, double Hz, bool Round)? FootprintOf(Piece p) =>
+        Of(p.Kind) is { Skin: true } && PartOf(p) is { } part && Bounds(part) is { } b
+            ? ((b.Max[0] - b.Min[0]) * 0.5 + PadMargin + 0.05, (b.Max[2] - b.Min[2]) * 0.5 + PadMargin + 0.05, false) : null;
+
+    // ---- drawing
+
+    /// <summary>Draws a table kind's piece at its place (its frame set here, at the part's own size); false for any other kind.</summary>
+    public static bool Draw(Piece p, DesignScene.Place w, DesignMesh m)
+    {
+        if (Of(p.Kind) is not { } r || PartOf(p) is not { } part)
+            return false;
+        var (x, y, z) = DesignCatalogue.Axes(w);
+        double[] o = [w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess];
+        m.Frame(o[0], o[1], o[2], x, y, z);
+        if (Bounds(part) is not { } b)
+        {
+            m.Box(-0.4, 0, -0.4, 0.4, 0.8, 0.4, PieceKinds.Gun); // (no game and no file: a marked crate, as a catalogue piece's)
+            m.Box(-0.43, 0.3, -0.43, 0.43, 0.36, 0.43, PieceKinds.Amber);
+            return true;
+        }
+        double[] foot = [(b.Min[0] + b.Max[0]) * 0.5, b.Min[1], (b.Min[2] + b.Max[2]) * 0.5];
+        if (r.Skin)
+        {
+            var pad = Pad(w, b.Min, b.Max);
+            m.Box(-pad.Hx, pad.Bottom, -pad.Hz, pad.Hx, pad.Top, pad.Hz, PieceKinds.Armour);
+            foot[1] -= pad.Top;
+            // (the part is the pad's leaf: in the game it is its own real part, so the pad's element leaves it out: DesignParts.Real.cs)
+            m.Leaf(0, () => DrawPart(m, part, foot));
+        }
+        else
+            DrawPart(m, part, foot);
+        return true;
+    }
+
+    /// <summary>The part in the mesh's current frame with its point <paramref name="foot"/> at the frame's origin: the game's own shapes where there is a game, else its file's boxes.</summary>
+    private static void DrawPart(DesignMesh m, string part, double[] foot)
+    {
+        var drawn = false;
+        if (DesignEngines.GameMesh is not null)
+            m.Within(-foot[0], -foot[1], -foot[2], [1, 0, 0], [0, 1, 0], [0, 0, 1], () => drawn = DesignEngines.DrawGame(m, part));
+        if (drawn)
+            return;
+        if (DesignCatalogue.Shapes?.Invoke(part) is { } s)
+        {
+            if (s.Boxes.Count == 0)
+                m.Box(s.Min[0] - foot[0], s.Min[1] - foot[1], s.Min[2] - foot[2], s.Max[0] - foot[0], s.Max[1] - foot[1], s.Max[2] - foot[2], PieceKinds.Gun);
+            foreach (var bx in s.Boxes)
+                m.Box(bx.X0 - foot[0], bx.Y0 - foot[1], bx.Z0 - foot[2], bx.X1 - foot[0], bx.Y1 - foot[1], bx.Z1 - foot[2], bx.Colour);
+            return;
+        }
+        if (FileOf(part) is { } file)
+            m.Within(-foot[0], -foot[1], -foot[2], [1, 0, 0], [0, 1, 0], [0, 0, 1], () => DesignEngines.DrawPart(m, DesignEngines.PartFile(part, file)));
+    }
+
+    // ---- saving, the page's fields
+
+    /// <summary>The pick is written only when it isn't the kind's first, so older pieces' files and hashes are unchanged.</summary>
+    public static JsonObject Write(Piece p, JsonObject o)
+    {
+        if (Of(p.Kind) is { } r && PartOf(p) is { } part && part != r.Sizes[0].Part)
+            o["part"] = part;
+        return o;
+    }
+
+    /// <summary>A table kind's pick, and its Size put back to 1 (a design saved before its kind was real: the part has its own size).</summary>
+    public static Piece Read(JsonObject o, Piece p)
+    {
+        if (Of(p.Kind) is not { } r)
+            return p;
+        p.Part = (string?)o["part"] is { } part && Array.Exists(r.Sizes, s => s.Part == part) && part != r.Sizes[0].Part ? part : "";
+        p.Size = 1;
+        return p;
+    }
+
+    /// <summary>A new piece of a table kind: its Size 1, and no mirror or pair on a part that isn't the same on both sides.</summary>
+    public static void Init(Piece p)
+    {
+        if (!Is(p.Kind))
+            return;
+        p.Size = 1;
+        if (NoMirror(p) is not null)
+            (p.Mirror, p.Pair) = (false, false);
+    }
+
+    /// <summary>The page's setPiece fields of a table kind ("part": one of its sizes; mirror and pair refused on a part that isn't symmetric); an error text, or empty.</summary>
+    public static string Set(Piece p, JsonObject o)
+    {
+        if (Of(p.Kind) is not { } r)
+            return "";
+        if ((string?)o["part"] is { } part)
+        {
+            if (!Array.Exists(r.Sizes, s => s.Part == part))
+                return $"a {p.Kind} is one of {string.Join(", ", r.Sizes.Select(s => s.Part))}";
+            p.Part = part == r.Sizes[0].Part ? "" : part;
+        }
+        p.Size = 1;
+        if ((p.Mirror || p.Pair && (bool?)o["pair"] == true) && NoMirror(p) is { } why)
+        {
+            (p.Mirror, p.Pair) = (false, false);
+            return why;
+        }
+        return "";
+    }
+
+    /// <summary>The page's fields: the part it is built as, the sizes to pick from, and whether it may be mirrored.</summary>
+    public static string SceneJson(Piece p)
+    {
+        if (Of(p.Kind) is not { } r || PartOf(p) is not { } part)
+            return "";
+        var sb = new StringBuilder();
+        sb.Append(",\"realPart\":").Append(DesignScene.Q(part)).Append(",\"realSizes\":[");
+        for (var i = 0; i < r.Sizes.Length; i++)
+            sb.Append(i > 0 ? "," : "").Append(DesignScene.Q(r.Sizes[i].Part));
+        sb.Append(']');
+        if (Bounds(part) is { } b)
+            sb.Append(",\"realSize\":[").Append(ShipDesign.S(b.Max[0] - b.Min[0])).Append(',').Append(ShipDesign.S(b.Max[1] - b.Min[1])).Append(',')
+              .Append(ShipDesign.S(b.Max[2] - b.Min[2])).Append("],\"realKg\":").Append(ShipDesign.S(b.Kg));
+        if (NoMirror(p) is { } why)
+            sb.Append(",\"realNoMirror\":").Append(DesignScene.Q(why));
+        return sb.ToString();
+    }
+
+    /// <summary>The checks: a part neither the game nor the page knows, a mirrored copy of a part that isn't symmetric, and a skin part tilted past <see cref="MaxTilt"/>.</summary>
+    public static void Check(ShipDesign d, DesignScene.Check c)
+    {
+        foreach (var p in d.Pieces)
+        {
+            if (Of(p.Kind) is not { } r || PartOf(p) is not { } part)
+                continue;
+            if (Bounds(part) is not { } b)
+            {
+                if (DesignCatalogue.Shapes is not null)
+                    c.Issues.Add(new("warn", $"The game has no part \"{part}\": the {p.Kind} is made as structure", $"piece:{p.Id}"));
+                continue;
+            }
+            if ((p.Mirror || p.Pair && d.Hull(p.Hull) is { Copies: 2 }) && NoMirror(p) is { } why)
+                c.Issues.Add(new("warn", $"The {p.Kind}'s mirrored copy is turned, not mirrored: {why}", $"piece:{p.Id}", DesignFixes.Op("setPiece", ("id", p.Id), ("mirror", false), ("pair", false)), "Make it one piece"));
+            if (r.Skin && d.Hull(p.Hull) is { } h && Pad(DesignScene.Where(h, p), b.Min, b.Max).Tilt is var tilt and > MaxTilt)
+                c.Issues.Add(new("warn", $"The {p.Kind} stands {tilt:0} degrees off the skin there (it turns in square steps only): its pad is deep; a flatter spot fits it better", $"piece:{p.Id}"));
+        }
+    }
+}

@@ -529,6 +529,7 @@ public sealed class DesignEditor
                 if (DesignArmour.Is(p)) DesignArmour.Plain(p);
                 PieceWeapons.Init(p); // a weapon socket's weapon (Karl, 2026-11-27)
                 DesignEngines.Init(p); // an engine's working train (Karl, 2026-12-01)
+                DesignRealParts.Init(p); // a piece built as a game part: its own size (brief A, 2026-12-02)
                 o["id"] = p.Id;
                 return "";
             }
@@ -660,7 +661,7 @@ public sealed class DesignEditor
                 var p = P();
                 if (o["mirror"] is not null) p.Mirror = (bool)o["mirror"]!;
                 if (o["pair"] is not null) p.Pair = (bool)o["pair"]!;
-                if (o["size"] is not null && !DesignWindowPieces.Is(p) && !DesignEngines.Is(p.Kind)) p.Size = Math.Clamp(Snap(D(o, "size"), 0.05), 0.25, 4);
+                if (o["size"] is not null && !DesignWindowPieces.Is(p) && !DesignEngines.Is(p.Kind) && !DesignRealParts.Is(p.Kind)) p.Size = Math.Clamp(Snap(D(o, "size"), 0.05), 0.25, 4);
                 var (gw, gh) = (p.GlassW, p.GlassH);
                 if (o["glassW"] is not null) gw = Math.Clamp(Snap(D(o, "glassW"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxW);
                 if (o["glassH"] is not null) gh = Math.Clamp(Snap(D(o, "glassH"), 0.05), DesignWindowPieces.MinSide, DesignWindowPieces.MaxH);
@@ -714,6 +715,8 @@ public sealed class DesignEditor
                     return ferr;
                 if (DesignCatalogue.Set(p, o) is { Length: > 0 } cerr)
                     return cerr;
+                if (DesignRealParts.Set(p, o) is { Length: > 0 } rperr)
+                    return rperr; // (a piece built as a game part: its size picked from the game's, no mirror of a one-sided part)
                 if (DesignEngines.Set(p, o) is { Length: > 0 } eerr)
                     return eerr;
                 if (p.Kind is DesignRamp.Kind or DesignRamp.HatchKind && DesignRamp.Set(p, o) is { Length: > 0 } rerr)

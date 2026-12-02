@@ -230,6 +230,7 @@ public sealed partial class Game
             if (IsServer)
                 World.Map.ClearDugGround(); // (the last match's ground filled in: the match start keeps what is dug from here, Match.OnMatchStarted)
             SandboxCaves(); // (a planetoid's caves, dug into the fresh ground before anything stands on it: GameSandboxCaves.cs)
+            SlumpForget(); // (a world's own caves keep their mouths: GameSandboxSlump.cs)
             Constructs.Populate(sandbox, World.Query); // (their structure goes out on the first playing tick)
             SandboxStartKit(sandbox); // (survival: what a fresh world can't make for itself; GameSandboxSurvival.cs)
         }
@@ -484,6 +485,7 @@ public sealed partial class Game
             Constructs.Step(World.Query, World.TickDt);
         AllocProfile.Mark("sandbox: after constructs");
         MegaDigTick(); // (a big crater's next band: GameSandboxMegaBlast.cs)
+        SlumpTick(); // (loose ground near recent digs slumps to its angle of repose: GameSandboxSlump.cs)
         World.Map.Planetoid?.EditsIfMade?.FloodStep(); // (water in dug ground near a sea, for the zombies: PlanetEditsWater.cs)
         PitPlansTick(now); // (pit plans: their measure and their list to every peer, GameSandboxPitPlans.cs)
         DigGroundIfMade?.Upkeep(); // (dug blocks' state kept ready for a save or a join, under half a millisecond: PitBlocks.cs)
