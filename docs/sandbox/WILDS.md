@@ -83,9 +83,27 @@ nothing within 300 m of the landing at the pole.
   middle. No allocation after the first fields, nothing on the wire.
 - Zombie bodies block people here as in Zombies mode (`Game/ZombieBlock.cs`, Karl 2026-11-30), as upright cylinders along
   the planet's local up: a person is pushed out of a zombie and a walking zombie held off a standing person.
-- Not done: the
-  stuck watch's later stages (re-path, nudge) need a nav graph, the special types' leaps and climbs still think in world
-  +Y (thread B), and a dead zombie's ragdoll falls along the world's gravity there.
+- **Leaps and climbs** (Source/Game/ZombieTypes.cs, thread B 2026-12-02) go by the zombie's own frame: a pouncer's arc
+  (stalker, dropper) rises along the local up against the planet's own pull, a wall climber probes its wall's height
+  along that up and climbs it there (`ClimbTopY` is the height over where it started), and a brute's knock, a grabber's
+  hold and a burst's reach are measured the same way. On a planet's ground (outcrops, karst) a wall slopes back with a
+  rounded lip: the climber lands on the first ground past the face level enough to stand on (normal within about 37
+  degrees of up), and climbs on until there is some, or it would slide back down. A built wall on a planet, and every
+  wall on flat maps, is landed on just over its top as before. `GameSandboxWilds.WildLeapsOnCurved` is true, so a cast's
+  pouncers and climbers rise as themselves on Tangle. A ragdoll's shove, gib reach and blast lift go along the local up too
+  (its fall already did).
+- **Water** (Source/Game/ZombiesWater.cs, Sean 2026-12-02: wade shallows, stop at deep water). A planetoid's water is
+  ground at the water's flat top, so `Planetoid.WaterDepth` (PlanetoidWater.cs) says how deep it is over its bed there
+  (seas, lakes, rivers; -1 dry). In water a zombie's pace falls with the depth (`CurvedFlow.WadeMult`: 45% at 1.2 m);
+  the fields block cells deeper than `CurvedFlow.DeepWater` (1.2 m) and cost shallows by that pace, so the way round or
+  a ford is taken; a zombie in water or a stride from it checks the ground ahead the way it is sent and the way it faces
+  (further at a run) and stands at the edge rather than step onto deep water; one that ends up on deep water (pushed,
+  scattered, slid down a steep bank, risen there) walks for the nearest shallows (rings 2 to 64 m out, once a second)
+  and on. Read every 15 ticks on dry ground, every other tick in or by water, the way ahead every 3 or 4; a field asks only the seas and rivers that can
+  reach it (`Planetoid.WaterNear`).
+- Not done: the stuck watch's later stages (re-path, nudge) need a nav graph. At 30, 60 a few zombies stand stuck 10 m
+  from the host, 4 m below it, on a slope too steep to climb (main the same before thread B; the field's way round is
+  missed). A zombie wading isn't drawn sunk into the water (it walks on the water's top).
 
 ## Biome types
 
@@ -122,6 +140,14 @@ fields (laid, solved, blocked and reachable cells, their cost warm, a relay afte
 `wildscheck.log`. A host inside a safe circle must see nothing rise. On the cloud box (2026-12-02), 60 s at 30, 60: 25
 raised (lowland and highland jungle, a noise surge after the shot), the whole tick 0.66 ms mean; at the pole, nothing.
 The 2026-11-30 figures in thick jungle at 5, 100: 13 raised, 11 reached the host, the fields 0.01 ms a tick.
+
+`--zombie-planet-check [--map Tangle] [--seconds S]` (SelfTestZombiePlanet.cs) raises single zombies with the wilds off,
+each scene its own game, to `zombieplanet.log`: a walker ashore with the host out on the crater lake at 40, 60 (it stops
+at the edge), one raised on deep water with the host ashore (it walks out), one across the river at 79.85, 30.42 from
+the host (it wades: 0.8 m deep), a pouncer at three spots round the world (the leap's height over the local ground) and a
+climber at the foot of a 5 m rock face near 40, 60 with the host on top. On the cloud box (2026-12-02): stopped 33 m off
+the host, out of deep water in 17.5 s, across the river in 13 s, leaps 0.5-1 m high, up the face in one climb. `--probe
+LAT,LON` prints the water round a spot.
 
 `--check-planetoid FILE --png OUT.png [--zoom LAT,LON,KM]` also writes `OUT-threat.png` (and a threat picture per zoom)
 for a map with wilds: grey quiet ground (blue grey water), yellow to red the count round a person standing there.

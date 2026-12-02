@@ -254,10 +254,11 @@ public sealed partial class Game
     }
 
     /// <summary>
-    /// Do pounces and free climbs work along a planetoid's local up (Tangle wilds thread B)? Until then a cast's pouncers
-    /// and climbers rise as walkers on a round world; thread B sets this true with its fix.
+    /// Do pounces and free climbs work along a planetoid's local up? They do since the Tangle wilds' thread B (the leap's arc
+    /// and the climb's wall height in the zombie's own frame, ZombieTypes.cs; `--zombie-planet-check`), so a cast's pouncers
+    /// and climbers rise as themselves on a round world. False would raise walkers in their place.
     /// </summary>
-    internal const bool WildLeapsOnCurved = false;
+    internal const bool WildLeapsOnCurved = true;
 
     // ---- Nests' hooks (thread E: wilds.nests). Until nests exist the ground is as the rules say. ----
 

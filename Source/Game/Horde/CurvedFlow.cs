@@ -41,6 +41,15 @@ public sealed class CurvedFlow
     /// <summary>Steepest step between cells (rise over run) a body walks: about 47 degrees, the movers' slope limit and a little.</summary>
     public const float MaxGrade = 1.08f;
 
+    /// <summary>
+    /// Water deeper than this (m) is a wall (Sean, 2026-12-02: zombies wade shallows and stop at deep water): a cell on it is
+    /// blocked, and a zombie that ends up on it walks out by the nearest shore (<see cref="Game"/>'s ZWater).
+    /// </summary>
+    public const float DeepWater = 1.2f;
+
+    /// <summary>A body's pace in water as deep as <paramref name="depth"/> m (-1: none): full on dry ground, down to 45% at <see cref="DeepWater"/>.</summary>
+    public static float WadeMult(float depth) => depth <= 0 ? 1f : 1f - 0.55f * MathF.Min(depth / DeepWater, 1f);
+
     /// <summary>Tiles a side the blocks are gathered in (each N / Tiles cells square).</summary>
     private const int Tiles = 4;
 
@@ -55,7 +64,9 @@ public sealed class CurvedFlow
         public readonly Vector3[] Ground = new Vector3[N * N];
         public readonly float[] Height = new float[N * N]; // ground's distance from the planet's centre
         public readonly bool[] Block = new bool[N * N];
+        public readonly float[] Wade = new float[N * N]; // the pace there (1 dry, less in shallows: WadeMult)
         public readonly float[] Dist = new float[N * N];
+        public ulong WetSeas, WetRivers; // the waters that may lie on it (Planetoid.WaterNear when laid): its cells read only their depths
         public int Target = -1; // the cell the distances were solved from
         public int Laid; // cells laid so far (building)
         public int TilesDone; // block tiles done (building)
@@ -215,6 +226,10 @@ public sealed class CurvedFlow
     private bool Lay(Planetoid planet, Field f, ref int budget)
     {
         var centre = planet.Center;
+        if (f.Laid == 0)
+            (f.WetSeas, f.WetRivers) = planet.WaterNear(f.O, N * Cell * 0.75f); // (the field's corners: half its diagonal and a little)
+        var wet = (f.WetSeas | f.WetRivers) != 0;
+        var radius = planet.Radius;
         var tl = Stopwatch.GetTimestamp();
         while (f.Laid < N * N && budget > 0)
         {
@@ -226,6 +241,16 @@ public sealed class CurvedFlow
             f.Ground[k] = g;
             f.Height[k] = (g - centre).Length();
             f.Block[k] = !float.IsFinite(f.Height[k]);
+            f.Wade[k] = 1f;
+            if (wet && !f.Block[k])
+            {
+                var u = (g - centre) / f.Height[k];
+                var depth = planet.WaterDepth(u.X, u.Y, u.Z, f.Height[k] - radius, f.WetSeas, f.WetRivers);
+                if (depth > DeepWater)
+                    f.Block[k] = true; // (deep water: a wall)
+                else
+                    f.Wade[k] = WadeMult(depth);
+            }
         }
         WorstLay = Math.Max(WorstLay, Stopwatch.GetElapsedTime(tl).TotalMilliseconds);
         if (f.Laid < N * N)
@@ -300,7 +325,7 @@ public sealed class CurvedFlow
         var rise = MathF.Abs(f.Height[b] - f.Height[a]);
         if (rise > run * MaxGrade)
             return false;
-        cost = run + rise * 1.5f; // (a climb costs: the way round a hill is taken when it is not much longer)
+        cost = run * 2f / (f.Wade[a] + f.Wade[b]) + rise * 1.5f; // (a climb costs, and so do shallows: the way round a hill or a ford is taken when it is not much longer)
         return true;
     }
 
