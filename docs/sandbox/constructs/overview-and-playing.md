@@ -436,7 +436,9 @@ coil spins and its tip lights the map while it holds something). The keys are th
   wanted velocity less what the spin gives it. The contacts are solved after it, so the held thing stops on the map and
   pushes loose things; beside another construct its step is also limited to 0.2 m a tick and tried first against that
   construct's pieces (`HeldSweep`), so it stops at it, slides along it and goes into a slot it fits. That test skips what it
-  is coupled to and any pair of pieces that overlap already (left to the contacts: pr02, where a trailer on its ball blocked
+  is coupled to, any loose body the beam can shove (`ConstructGrab.Pushes`: not anchored, frozen, carried or posed, and light
+  enough that the beam's pull still moves both at 4 m/s2; Sean, 2026-12-02: a piece with another resting on it barely moved,
+  so a held piece now lifts, shoves and drags loose pieces by the contacts), and any pair of pieces that overlap already (left to the contacts: pr02, where a trailer on its ball blocked
   every step, so the held thing only turned with the look), and of a coupled pair the held one leads on the hitch while the other follows (`Contact.KinA/KinB`). A held body never sleeps. The holder's own
   client draws the piece at the pose its aim asks for now (`ConstructGrab.Predict`, no protocol change), never further from
   the server's pose than 15 cm plus 0.2 s of the motion in hand; other players see the server's motion. Since pg01 a
