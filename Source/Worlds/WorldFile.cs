@@ -53,8 +53,12 @@ public sealed class WorldMeta
 /// </summary>
 public static class WorldFile
 {
-    /// <summary>The format this build writes. A file with a higher one is refused and never written over.</summary>
-    public const int Format = 1;
+    /// <summary>
+    /// The format this build writes. A file with a higher one is refused and never written over. 2 (2026-12-02): the ground section holds the
+    /// dug ground as pit blocks whose blobs may be layout 2 (PitBlocks.cs), which a format 1 build would refuse block by block and then save
+    /// over; format 1 files read as before.
+    /// </summary>
+    public const int Format = 2;
 
     private static ReadOnlySpan<byte> Magic => "COSWORLD"u8;
 
