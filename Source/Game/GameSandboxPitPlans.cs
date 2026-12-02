@@ -5,7 +5,7 @@ namespace CallOfSlop;
 
 /// <summary>
 /// Pit plans on the server and the wire (docs/sandbox/TERRAIN-DIGGING.md "Pit plans"; the plans themselves are PitPlans.cs): the ground
-/// drill's Survey and Bench modes ask through <see cref="CActKind.Sculpt"/> with kind bytes past every dig kind (protocol 552), the server
+/// drill's Survey and Bench modes ask through <see cref="CActKind.Sculpt"/> with kind bytes past every dig kind (protocol 553), the server
 /// stakes, removes and guards plans, cuts the hand bench's strips, measures each plan a box a tick (what is left over its design and the ore
 /// in it) and sends the list to everyone when it changes (<see cref="Msg.PitPlans"/>, at most twice a second) and to each joiner. The plans
 /// are saved with the world (the PITS section). Nothing allocates in a steady tick.

@@ -51,7 +51,7 @@ public sealed partial class Game
             return null;
         var kind = (DigKind)r.U8();
         if ((byte)kind >= PlanAdd)
-            return SandboxPitPlanAct(p, (byte)kind, ref r, eye, now); // (the Survey and Bench modes: GameSandboxPitPlans.cs, protocol 552; a remove or a guard is 2 bytes)
+            return SandboxPitPlanAct(p, (byte)kind, ref r, eye, now); // (the Survey and Bench modes: GameSandboxPitPlans.cs, protocol 553; a remove or a guard is 2 bytes)
         if (!r.Has(12))
             return null;
         var at = r.Vec();

@@ -233,7 +233,7 @@ the rigs, and the ground drill's Bench mode inside a pit plan (below). A 24 m x 
 
 ## Pit plans
 
-A player marks out a pit, a pad or a ramp once, and hand tools, rigs and friends dig to it (protocol 552; `PitPlans.cs`,
+A player marks out a pit, a pad or a ramp once, and hand tools, rigs and friends dig to it (protocol 553; `PitPlans.cs`,
 `GameSandboxPitPlans.cs`, `Program.SandboxPitPlans.cs`, `PitPlanRender.cs`; numbers in `Constructs/Digging.json` "plans").
 
 - **Shapes.** A plan is a rectangle in the ground's frame (an origin, two axes along the ground, a length and a width; on a planetoid its

@@ -358,7 +358,8 @@ public sealed partial class Game
             }
             z.PrevPos = z.Sim.Position;
             ThinkZombie(zm, z, now);
-            ZombieBashDoors(z, now); // a shut building door in the way: swipe it down (Bots/Doors/BotDoors.cs)
+            if (z.Lurk == ZombieLurk.None)
+                ZombieBashDoors(z, now); // a shut building door in the way: swipe it down (Bots/Doors/BotDoors.cs)
             if (z.BurnUntil > 0)
                 BurnTick(z, now); // a burn or bleed ticking (ZombiesAmmoEffects.cs)
             z.FxBurning = z.BurnUntil > now;
@@ -398,7 +399,7 @@ public sealed partial class Game
                 continue;
             var near = false;
             foreach (var z in Horde)
-                if (z.State != ZState.Dead && Vector3.DistanceSquared(z.Position, p.Position) < 160f * 160f)
+                if (z.State != ZState.Dead && z.Lurk == ZombieLurk.None && Vector3.DistanceSquared(z.Position, p.Position) < 160f * 160f) // (a lurker needs no field until it wakes)
                 {
                     near = true;
                     break;
@@ -421,6 +422,8 @@ public sealed partial class Game
 
     private void ThinkZombie(ZombiesMap zm, Zombie z, double now)
     {
+        if (z.Lurk != ZombieLurk.None && LurkTick(z, now))
+            return; // lying in wait: no think, no steering, not moved (ZombiesAmbush.cs)
         HordeFrame.At = z.Position; // (the ground plane its sums use: a planet's local one, HordeFrame.cs)
         if (ZFlowOn)
             ZWaterTick(z); // a planetoid's water where it stands: its pace, deep water (ZombiesWater.cs)
