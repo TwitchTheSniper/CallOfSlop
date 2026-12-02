@@ -525,8 +525,21 @@ public static partial class DesignScene
                 (s0, s1) = (Math.Min(s0, c[al]), Math.Max(s1, c[al]));
                 (u0, u1) = (Math.Min(u0, c[up]), Math.Max(u1, c[up]));
             }
+            var (g0, g1) = (s0, s1);
             (s0, s1) = (Math.Max(s0 - WindowMargin, b[2 * al]), Math.Min(s1 + WindowMargin, b[2 * al + 1]));
             (u0, u1) = (Math.Max(u0 - WindowMargin, b[2 * up]), Math.Min(u1 + WindowMargin, b[2 * up + 1]));
+            var onSkin = false;
+            if (s1 - s0 < 0.1 && outer && r.ToHull)
+            {
+                // A window in a room out to the hull, on skin wholly beside its box (Karl's Grafter, 2026-12-02: a tall window on the hull's
+                // step, facing forward out past the bridge's side, opened nothing and showed its closing plate): the opening is on the glass's
+                // own plane, its spans kept within the room's outer box, which reaches the skin there.
+                var ob = Outer(d, r);
+                (s0, s1) = (Math.Max(g0 - WindowMargin, ob[2 * al]), Math.Min(g1 + WindowMargin, ob[2 * al + 1]));
+                plane = mid[face];
+                gap = 0;
+                onSkin = true;
+            }
             if (s1 - s0 < 0.1 || u1 - u0 < 0.1)
             {
                 (hit, room) = (null, null);
@@ -539,7 +552,7 @@ public static partial class DesignScene
             // Its reach: out to the skin (a room lined out to the hull has its lining there, past its box), and in a room lined out to the
             // hull past the glass's farthest corner from the wall: a raked nose window runs a metre or more back from the room's end wall
             // under its sloping lining, and the lining over its upper part was left whole (Karl's Grafter bridge, 2026-12-01).
-            var reach = Math.Max(0.6, gap + 0.3);
+            var reach = onSkin ? 0.3 : Math.Max(0.6, gap + 0.3);
             if (r.ToHull)
                 foreach (var c in corners)
                     reach = Math.Max(reach, Math.Abs(c[face] - plane) + 0.1);
