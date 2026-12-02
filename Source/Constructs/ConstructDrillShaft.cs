@@ -23,7 +23,6 @@ public static class DrillShaft
     public const int Scoops = 6; // the most scoops a hole can take
     public const int UnitsPerScoop = 60; // units tapped for each scoop (6 s at a drill's 10 units a second)
     public const int MaxScoopsPerStep = 1; // across the world, at 10 Hz: however many drills run, the ops stay slow
-    public const int MaxLog = TerrainEdits.MaxOps / 2; // drills stop digging here, so blasts always have room in the log
     public const float StillSpeed = 0.2f; // a body faster than this digs nothing: a bit dragged along leaves no trail of ops
 
     /// <summary>The surface at a point as the map built it: what a hole's depth is measured from.</summary>
@@ -75,9 +74,9 @@ public static class DrillShaft
         return false;
     }
 
-    /// <summary>Server: is the hole at a point bored as deep as a hole goes, or can it never be (no terrain to dig, no room left in the dig log)?</summary>
+    /// <summary>Server: is the hole at a point bored as deep as a hole goes, or can it never be (no terrain to dig)?</summary>
     public static bool Bored(ConstructWorld world, ResourceField field, Vector3 at) =>
-        world.DrillDig == null || field.Terrain is not { } t || (t.EditsIfMade?.Log.Count ?? 0) >= MaxLog || !Next(t, at.X, at.Z, out _);
+        world.DrillDig == null || field.Terrain is not { } t || !Next(t, at.X, at.Z, out _);
 
     /// <summary>Server: a drill tapped <paramref name="units"/>: every <see cref="UnitsPerScoop"/> of them dig the next scoop.</summary>
     public static void Dig(ConstructWorld world, ResourceField field, Construct c, CStore st, Vector3 at, int units)
@@ -85,7 +84,7 @@ public static class DrillShaft
         if (world.DrillDig is not { } dig || field.Terrain is not { } t || c.Vel.LengthSquared() > StillSpeed * StillSpeed)
             return;
         st.JobAmount = Math.Min(st.JobAmount + units, UnitsPerScoop);
-        if (st.JobAmount < UnitsPerScoop || world.ScoopsThisStep >= MaxScoopsPerStep || (t.EditsIfMade?.Log.Count ?? 0) >= MaxLog)
+        if (st.JobAmount < UnitsPerScoop || world.ScoopsThisStep >= MaxScoopsPerStep)
             return;
         st.JobAmount = 0;
         if (!Next(t, at.X, at.Z, out var op))
@@ -140,7 +139,7 @@ public static class DrillShaft
 
     /// <summary>Server: is the hole under a point on a planetoid bored as deep as a hole goes, or can it never be?</summary>
     public static bool Bored(ConstructWorld world, Planetoid pl, Vector3 at) =>
-        world.DrillDig == null || InCavity(pl, at) || (pl.EditsIfMade?.Log.Count ?? 0) >= MaxLog || !Next(pl, at, out _);
+        world.DrillDig == null || InCavity(pl, at) || !Next(pl, at, out _);
 
     /// <summary>Is a point inside a hollow planetoid's cavity? A drill on its walls taps what the crust holds but digs nothing (a hole is measured from the ground outside).</summary>
     private static bool InCavity(Planetoid pl, Vector3 at) => pl.Hollow && (at - pl.Center).Length() < pl.InnerRadius + 1;
@@ -151,7 +150,7 @@ public static class DrillShaft
         if (world.DrillDig is not { } dig || c.Vel.LengthSquared() > StillSpeed * StillSpeed || InCavity(pl, at))
             return;
         st.JobAmount = Math.Min(st.JobAmount + units, UnitsPerScoop);
-        if (st.JobAmount < UnitsPerScoop || world.ScoopsThisStep >= MaxScoopsPerStep || (pl.EditsIfMade?.Log.Count ?? 0) >= MaxLog)
+        if (st.JobAmount < UnitsPerScoop || world.ScoopsThisStep >= MaxScoopsPerStep)
             return;
         st.JobAmount = 0;
         if (!Next(pl, at, out var op))

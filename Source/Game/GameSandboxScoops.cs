@@ -7,7 +7,7 @@ public sealed partial class Game : IScoopGround
 {
     bool IScoopGround.Live => TerrainDigLive;
 
-    bool IScoopGround.LogRoom => DigGround is { } g && g.Ops.Count < DiggingTable.Current.ScoopLogCap;
+    bool IScoopGround.LogRoom => DigGround != null; // (no log limit: the ground saves and joins as state by block, PitBlocks.cs)
 
     float IScoopGround.Measure(in DigOp op, Span<float> byKind)
     {
