@@ -56,11 +56,14 @@ public static partial class Program
         {
             var name = ((string?)s!["name"] ?? $"spot{names.Count + 1}").Replace(' ', '_').Replace(';', '_');
             var view = (string?)s["view"];
-            var act = (string?)s["do"]; // (window-tool actions in place of a view: a spot aboard a design, "local X,Y,Z LX,LY,LZ": tools/bench/litship.json)
+            var act = (string?)s["do"]; // (window-tool actions in place of a view, or after it: a spot aboard a design, "local X,Y,Z LX,LY,LZ": tools/bench/litship.json)
             if (view == null && act == null)
                 throw new InvalidDataException($"{path}: spot {name} has no \"view\" or \"do\"");
             names.Add(name);
-            script.Add(view != null ? $"view {view}" : act!);
+            if (view != null)
+                script.Add($"view {view}");
+            if (act != null)
+                script.Add(act); // (after a view: "hold MoveForward 5" moves the eye while the spot measures, tools/bench/factory.json's works_walk)
             script.Add($"wait {(int?)s["settle"] ?? settle}");
             script.Add($"perf {(int?)s["frames"] ?? frames} {name}");
             if (shots)
