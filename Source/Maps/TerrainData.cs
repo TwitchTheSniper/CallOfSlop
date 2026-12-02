@@ -171,6 +171,15 @@ public sealed class TerrainData
         return false;
     }
 
+    /// <summary>The dug column at (x, z) as the joined skin has it right there (every span end sloping: <see cref="GroundSkin"/>), in <paramref name="into"/>; false where the ground is the map's own.</summary>
+    private bool DugSkin(float x, float z, Span<float> into, out ReadOnlySpan<float> spans)
+    {
+        if (_edits is { Any: true } e)
+            return e.TrySkin(x, z, into, out spans);
+        spans = default;
+        return false;
+    }
+
     /// <summary>The map's own ground top at (x, z), ignoring anything dug: the surface, or in a hole its floor.</summary>
     public float BaseGroundTop(float x, float z)
     {
@@ -305,8 +314,9 @@ public sealed class TerrainData
     /// </summary>
     public float GroundBelow(float x, float z, float y)
     {
-        if (DugColumn(x, z, out var dug, out var dugTop))
-            return GroundTops.GroundBelow(dug, y, dugTop);
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        if (DugSkin(x, z, skin, out var dug))
+            return TerrainEdits.GroundBelow(dug, y);
         if (Voids == null)
             return Sample(x, z);
         var kind = Column(x, z, out var floor, out var ceiling, out var top, out var hollow);
@@ -321,7 +331,8 @@ public sealed class TerrainData
     /// <summary>The cave ceiling over a point in a cave (below the middle of its roof), else +infinity.</summary>
     public float CeilingAbove(float x, float z, float y)
     {
-        if (DugColumn(x, z, out var dug))
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        if (DugSkin(x, z, skin, out var dug))
             return TerrainEdits.CeilingAbove(dug, y);
         if (Voids == null)
             return float.PositiveInfinity;
@@ -362,8 +373,9 @@ public sealed class TerrainData
 
     internal bool SolidInCell(int i, int j, float tx, float tz, float y)
     {
-        if (DugColumn(OriginX + (i + tx) * Cell, OriginZ + (j + tz) * Cell, out var dug, out var dugTop))
-            return GroundTops.Solid(dug, y, dugTop);
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        if (DugSkin(OriginX + (i + tx) * Cell, OriginZ + (j + tz) * Cell, skin, out var dug))
+            return TerrainEdits.Solid(dug, y);
         var kind = ColumnInCell(i, j, tx, tz, out var floor, out var ceiling, out var top, out var hollow);
         return kind switch
         {
