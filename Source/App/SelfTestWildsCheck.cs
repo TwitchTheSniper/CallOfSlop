@@ -5,7 +5,8 @@ namespace CallOfSlop;
 
 /// <summary>
 /// <c>--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]</c>: headless, a map's wild zombies (GameSandboxWilds.cs)
-/// round a host standing still (immune) on a planetoid, at the pole and at a jungle spot (or the one named). Per spot:
+/// round a host standing still (immune) on a planetoid, at the pole and at a jungle spot (or the one named), a shot at
+/// three quarters of the run (a noise surge). Per spot:
 /// the trunks (a shot meets one, a body inside one is blocked, a walk into one stops at it), then S game seconds (40
 /// unless named) of the wilds: zombies raised and sent away, how many reached the host, how many stood stuck, the
 /// fields (laid, solved, blocked and reachable cells), the server tick (mean, 95th percentile, worst) and the fields'
@@ -122,6 +123,8 @@ public static partial class SelfTest
                 AllocProfile.On = true;
                 g.ZFlow.WorstMs = g.ZFlow.WorstLay = g.ZFlow.WorstTile = g.ZFlow.WorstSolve = 0; // (warm: the first field's JIT and cold caches left out)
             }
+            if (k == ticks * 3 / 4)
+                g.WildNoise(me, now); // (a shot: a row with a noise surge surges round the host)
             if (k == ticks / 2)
             {
                 // Half-way the host steps 30 m on (as if walking), so a field is laid again round them, warm.
@@ -163,10 +166,28 @@ public static partial class SelfTest
         Line($"  wilds: {g.WildRaised} raised, {g.WildGone} sent away, {alive} alive at the end; {reached.Count} reached the host (nearest {minNear:F1} m), {stuck.Count} stood stuck 5 s or more");
         Line($"  fields: {g.ZFlow.LaidCount} laid, {g.ZFlow.Solves} solves; the host's {(ready ? $"{blockedCells} of {CurvedFlow.N * CurvedFlow.N} cells blocked, {reachedCells} reachable" : "not in use")}; {flowMs / ticks:F3} ms a tick, worst {g.ZFlow.WorstMs:F2} ms (laying {g.ZFlow.WorstLay:F2}, a tile {g.ZFlow.WorstTile:F2}, a solve {g.ZFlow.WorstSolve:F2})");
         Line($"  tick mean {tickMs.Average():F2} ms, p95 {sorted[(int)(ticks * 0.95)]:F2} ms, worst {sorted[^1]:F2} ms; {alloc} B a tick after the first 3 s");
-        if (g.WildRaised == 0)
-            Bad("no wild zombie rose");
-        if (g.WildRaised > 0 && reached.Count == 0)
-            Bad("no zombie reached the host");
+        var w = map.Sandbox!.Wilds!;
+        var names = pl.Biomes?.List.Select(b => b.Name).ToList() ?? [];
+        var byBiome = string.Join(", ", g.WildByBiome.Select((n, i) => (n, i)).Where(t => t.n > 0)
+            .Select(t => $"{(t.i == 0 ? "no biome" : names.ElementAtOrDefault(t.i - 1) ?? $"#{t.i}")} {t.n}"));
+        var byType = string.Join(", ", g.WildByType.Select((n, i) => (n, i)).Where(t => t.n > 0).Select(t => $"{g.ZRules.TypeAt(t.i).Key} {t.n}"));
+        var quiet = string.Join(", ", g.WildQuietCount.Select((n, i) => (n, i)).Where(t => t.n > 0).Select(t => $"{(WildQuiet)t.i} {t.n}"));
+        Line($"  a shot at 3/4 of the run: {(g.WildSurgeWanted > 0 ? $"a surge wanted {g.WildSurgeWanted} past the individual cap" : "no surge past the individual cap")}");
+        Line($"  risings by biome: {(byBiome == "" ? "none" : byBiome)}; by type: {(byType == "" ? "none" : byType)}; tries refused: {(quiet == "" ? "none" : quiet)}");
+        var safe = WildsGround.InSafe(w, pl, dir.X, dir.Y, dir.Z);
+        if (safe)
+        {
+            Line("  the host stands in a safe circle: nothing may rise round them");
+            if (g.WildRaised > 0)
+                Bad("a wild zombie rose round a host inside a safe circle");
+        }
+        else
+        {
+            if (g.WildRaised == 0 && g.WildQuietCount[(int)WildQuiet.Mask] + g.WildQuietCount[(int)WildQuiet.Biome] < 10)
+                Bad("no wild zombie rose");
+            if (g.WildRaised > 0 && reached.Count == 0)
+                Bad("no zombie reached the host");
+        }
         if (alive > 0 && stuck.Count * 3 > Math.Max(alive, 3))
             Bad("a third or more of the zombies stood stuck");
         return problems;
