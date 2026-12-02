@@ -1859,11 +1859,29 @@ public sealed partial class Planetoid
     }
 
     private PlanetEdits? _dfEdits;
-    private int _dfVersion = -1, _dfGeneration = -1, _dfThread = -1;
-    private readonly Dictionary<int, (int Start, int Count)> _dfCells = new();
+    private int _dfGeneration = -1, _dfThread = -1;
+    private readonly Dictionary<int, (int Start, int Count, int Stamp)> _dfCells = new();
     private readonly List<DugPrim> _dfPrims = new();
 
-    /// <summary>The cell's faces from the cache (worked out and kept the first time). False: not this thread's cache, use the plain path.</summary>
+    /// <summary>
+    /// The change counts of the chunks round a cell (2 cells either way), summed: they only grow, so a cell's faces are
+    /// still good while it is the same. Kept per cell, not the edits' whole version: a slump or a rig digging a few columns
+    /// a tick elsewhere used to throw every mover's cached faces away each time (terrain brief J: a horde at a ditch).
+    /// </summary>
+    private static int DugStamp(PlanetEdits dug, int f, int i, int j)
+    {
+        var per = dug.ChunksPerSide;
+        int n = dug.ChunksPerSide * PlanetEdits.ChunkCells;
+        int a0 = Math.Max(0, i - 2) / PlanetEdits.ChunkCells, a1 = Math.Min(n - 1, i + 2) / PlanetEdits.ChunkCells;
+        int b0 = Math.Max(0, j - 2) / PlanetEdits.ChunkCells, b1 = Math.Min(n - 1, j + 2) / PlanetEdits.ChunkCells;
+        var stamp = 0;
+        for (var b = b0; b <= b1; b++)
+            for (var a = a0; a <= a1; a++)
+                stamp += dug.ChunkVersion((f * per + b) * per + a);
+        return stamp;
+    }
+
+    /// <summary>The cell's faces from the cache (worked out and kept the first time, again when the ground round it changes). False: not this thread's cache, use the plain path.</summary>
     private bool DugFacesCached(PlanetEdits dug, int f, int i, int j, int cell, out int start, out int count)
     {
         start = count = 0;
@@ -1872,24 +1890,26 @@ public sealed partial class Planetoid
             _dfThread = me;
         else if (_dfThread != me)
             return false;
-        if (!ReferenceEquals(_dfEdits, dug) || _dfVersion != dug.Version || _dfGeneration != dug.Generation || _dfPrims.Count > 1 << 18)
+        if (i < 2 || j < 2 || i >= N - 2 || j >= N - 2)
+            return false; // (by a face's seam the ground across it counts too: the plain path)
+        if (!ReferenceEquals(_dfEdits, dug) || _dfGeneration != dug.Generation || _dfPrims.Count > 1 << 18)
         {
             _dfEdits = dug;
-            _dfVersion = dug.Version;
             _dfGeneration = dug.Generation;
             _dfCells.Clear();
             _dfPrims.Clear();
         }
-        if (_dfCells.TryGetValue(cell, out var at))
+        var stamp = DugStamp(dug, f, i, j);
+        if (_dfCells.TryGetValue(cell, out var at) && at.Stamp == stamp)
         {
-            (start, count) = at;
+            (start, count, _) = at;
             return true;
         }
         start = _dfPrims.Count;
         var rec = new DugRecord { Into = _dfPrims };
         dug.CellFaces(f, i, j, 0, 0, 0, ref rec);
         count = _dfPrims.Count - start;
-        _dfCells[cell] = (start, count);
+        _dfCells[cell] = (start, count, stamp);
         return true;
     }
 

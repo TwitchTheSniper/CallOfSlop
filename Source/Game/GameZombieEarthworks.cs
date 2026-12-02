@@ -29,6 +29,12 @@ public sealed partial class Game
     /// <summary>Counts (log, check): holds at an edge, leaps over a trench, climbs the field asked for, zombies lifted and killed by fills.</summary>
     public int ZEdgeHolds, ZGapLeaps, ZFieldClimbs, ZFillLifted, ZFillKilled;
 
+    /// <summary>Mover steps a zombie standing still at an edge skipped (check).</summary>
+    public long ZHoldSkips;
+
+    /// <summary>A zombie standing still at an edge is stepped by the mover one tick in this many.</summary>
+    public const int HoldMoveEvery = 8;
+
     private readonly List<Zombie> _zBuried = new(64);
 
     /// <summary>How a zombie gets over the ground, by its type.</summary>
@@ -57,7 +63,18 @@ public sealed partial class Game
         HordeFrame.At = z.Position;
         if (!z.WaterStop && z.StuckStage == 0 && now - z.StuckAt > 0.9)
             ZEdgeHolds++;
-        MoveZombie(z, HordeFrame.Yaw(to - z.Position), false, false);
+        var yaw = HordeFrame.Yaw(to - z.Position);
+        if (z.Sim.Grounded && z.Sim.Velocity.LengthSquared() < 0.04f && (ServerTick + z.Id) % HoldMoveEvery != 0)
+        {
+            // Standing still at the edge: no mover step (a body on dug ground costs twice the mover's work, and a horde
+            // waits at a ditch in hundreds). It turns to face; every few ticks it is stepped as usual, so ground dug or
+            // pushed from under it is felt.
+            z.Yaw = World.LerpAngle(z.Yaw, yaw, 0.15f);
+            z.Sim.Velocity = Vector3.Zero;
+            ZHoldSkips++;
+        }
+        else
+            MoveZombie(z, yaw, false, false);
         z.StuckAt = now;
         z.StuckPos = z.Position;
         return true;

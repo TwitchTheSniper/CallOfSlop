@@ -101,6 +101,8 @@ public sealed class CurvedFlow
         public byte Want; // the ways a zombie steering on it asked for (solved with the next, or at once)
         public long DugSeq; // the dug ground's notes (DugNotes) seen when laid or last checked
         public long DugChecked; // the tick the dug ground was last compared
+        public bool DugLeft; // notes left over from the last tick's budget
+        public bool Dirty; // ground patched since the distances were solved
         public ulong WetSeas, WetRivers; // the waters that may lie on it (Planetoid.WaterNear when laid): its cells read only their depths
         public int Target = -1; // the cell the distances were solved from
         public int Laid; // cells laid so far (building)
@@ -136,17 +138,64 @@ public sealed class CurvedFlow
         return false;
     }
 
-    /// <summary>Was the ground under a ready field dug or filled since it was laid (<see cref="DugNotes"/>)? Asked at most every <see cref="DugCheckTicks"/>.</summary>
-    private bool DugStale(DugNotes? dug, Field f)
+    /// <summary>Cells a tick probed again for digs and fills, all fields together.</summary>
+    public const int PatchCellsPerTick = 384;
+
+    /// <summary>
+    /// The digs and fills under a ready field since it last looked (<see cref="DugNotes"/>), patched in place: each cell
+    /// within a note's reach probed again (its ground, its water), and the field marked to be solved again. Asked at most
+    /// every <see cref="DugCheckTicks"/> (at once while some are left over from the last tick's budget). True when the
+    /// field is too far behind the notes and must be laid again whole.
+    /// </summary>
+    private bool PatchDug(Planetoid planet, DugNotes? dug, Field f, ref int budget)
     {
-        if (dug == null || f.DugSeq >= dug.Seq || _tick - f.DugChecked < DugCheckTicks)
+        if (dug == null || f.DugSeq >= dug.Seq || budget <= 0 || (_tick - f.DugChecked < DugCheckTicks && !f.DugLeft))
             return false;
         f.DugChecked = _tick;
-        if (!dug.ChangedNear(ref f.DugSeq, f.O, N * Cell * 0.75f))
-            return false;
-        DugRelays++;
-        return true;
+        if (dug.Seq - f.DugSeq > DugNotes.Size)
+        {
+            DugRelays++;
+            return true;
+        }
+        var reachF = N * Cell * 0.75f;
+        var centre = planet.Center;
+        var radius = planet.Radius;
+        var wet = (f.WetSeas | f.WetRivers) != 0 || f.FloodHash != 0;
+        while (f.DugSeq < dug.Seq && budget > 0)
+        {
+            if (!dug.TryGet(f.DugSeq++, out var at, out var reach) || Vector3.DistanceSquared(at, f.O) > (reachF + reach) * (reachF + reach))
+                continue;
+            var v = at - f.O;
+            var ci = (int)MathF.Floor(Vector3.Dot(v, f.R) / Cell + N / 2f);
+            var cj = (int)MathF.Floor(Vector3.Dot(v, f.North) / Cell + N / 2f);
+            var rc = (int)MathF.Ceiling(reach / Cell);
+            DugPatches++;
+            for (var j = Math.Max(0, cj - rc); j <= Math.Min(N - 1, cj + rc); j++)
+                for (var i = Math.Max(0, ci - rc); i <= Math.Min(N - 1, ci + rc); i++)
+                {
+                    var k = j * N + i;
+                    budget--;
+                    var g = planet.GroundUnder(f.Ground[k] + f.Up * PatchOver);
+                    var h = (g - centre).Length();
+                    if (!float.IsFinite(h) || MathF.Abs(h - f.Height[k]) < 0.05f)
+                        continue;
+                    f.Ground[k] = g;
+                    f.Height[k] = h;
+                    f.Dirty = true;
+                    if (!wet)
+                        continue;
+                    var u = (g - centre) / h;
+                    var depth = planet.WaterDepth(u.X, u.Y, u.Z, h - radius, f.WetSeas, f.WetRivers);
+                    f.Block[k] = depth > DeepWater; // (a trunk's cell whose ground moved: the dig took it)
+                    f.Wade[k] = depth > DeepWater ? 1f : WadeMult(depth);
+                }
+        }
+        f.DugLeft = f.DugSeq < dug.Seq;
+        return false;
     }
+
+    /// <summary>How far over a cell's old ground a probe again starts (m): a fill to that height is found on its top, a taller one from inside it (GroundUnder answers the span a point is in).</summary>
+    public const float PatchOver = 3f;
 
     private readonly Field[] _front = new Field[MaxFields];
     private readonly Field[] _back = new Field[MaxFields];
@@ -162,7 +211,10 @@ public sealed class CurvedFlow
     public const int ResolveTicks = 12;
 
     /// <summary>For the check and the F9 window: fields in use, fields laid, solves, the last tick's milliseconds.</summary>
-    public int Live, LaidCount, Solves, DugRelays;
+    public int Live, LaidCount, Solves, DugRelays, DugPatches;
+
+    /// <summary>Milliseconds solving and laying since the start (check).</summary>
+    public double SolveMs, LayMs;
 
     public double LastMs, WorstMs, WorstLay, WorstTile, WorstSolve;
 
@@ -217,6 +269,7 @@ public sealed class CurvedFlow
             }
         }
         var budget = CellsPerTick;
+        var patchBudget = PatchCellsPerTick;
         Live = 0;
         for (var k = 0; k < count; k++)
         {
@@ -228,7 +281,8 @@ public sealed class CurvedFlow
             var back = _back[s] ??= new Field();
             if (front.Ready)
                 Live++;
-            if (!_building[s] && (!front.Ready || front.Owner != ids[k] || PlaneDist(front, feet[k]) > Recentre || FloodStale(planet, front) || DugStale(dug, front)))
+            var relay = !_building[s] && front.Ready && PatchDug(planet, dug, front, ref patchBudget);
+            if (!_building[s] && (!front.Ready || front.Owner != ids[k] || PlaneDist(front, feet[k]) > Recentre || FloodStale(planet, front) || relay))
                 StartLay(back, ids[k], feet[k], s, dug);
             if (_building[s])
             {
@@ -245,9 +299,10 @@ public sealed class CurvedFlow
                     LaidCount++;
                 }
             }
-            else if (front.Ready && _tick - front.SolvedAt >= ResolveTicks && CellOf(front, feet[k]) is var c && c >= 0 && c != front.Target)
+            else if (front.Ready && _tick - front.SolvedAt >= ResolveTicks && CellOf(front, feet[k]) is var c && c >= 0 && (c != front.Target || front.Dirty))
             {
                 front.Target = c;
+                front.Dirty = false; // (a dig or a fill patched in: the distances over the new ground)
                 front.SolvedAt = _tick;
                 Solve(front); // (moved to another cell: the distances again, the ground and blocks as they were)
             }
@@ -285,6 +340,8 @@ public sealed class CurvedFlow
         f.Owner = owner;
         f.DugSeq = dug?.Seq ?? 0; // (what is dug from now on is laid over or caught by the next check)
         f.DugChecked = _tick;
+        f.DugLeft = false;
+        f.Dirty = false;
         f.Solved = 0;
         f.Ready = false;
         f.O = at;
@@ -338,7 +395,9 @@ public sealed class CurvedFlow
                     f.Wade[k] = WadeMult(depth);
             }
         }
-        WorstLay = Math.Max(WorstLay, Stopwatch.GetElapsedTime(tl).TotalMilliseconds);
+        var lms = Stopwatch.GetElapsedTime(tl).TotalMilliseconds;
+        LayMs += lms;
+        WorstLay = Math.Max(WorstLay, lms);
         if (f.Laid < N * N)
             return false;
         while (f.TilesDone < Tiles * Tiles && budget > 0)
@@ -483,7 +542,9 @@ public sealed class CurvedFlow
                 f.Solved |= (byte)(1 << w);
             }
         f.Ready = true;
-        WorstSolve = Math.Max(WorstSolve, Stopwatch.GetElapsedTime(ts).TotalMilliseconds);
+        var ms = Stopwatch.GetElapsedTime(ts).TotalMilliseconds;
+        SolveMs += ms;
+        WorstSolve = Math.Max(WorstSolve, ms);
     }
 
     /// <summary>Ways of moving a field solves for.</summary>
