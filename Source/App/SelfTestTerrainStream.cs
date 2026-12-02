@@ -39,12 +39,14 @@ public static partial class SelfTest
         }
         """;
 
-    private static void CheckTerrainStream()
+    private static void CheckTerrainStream() => StreamMatchesWhole();
+
+    /// <summary>"Terrain streaming map" (archived with the Dev pack, 2026-12-02: run by name; it needs the Dev pack loaded).</summary>
+    private static void CheckTerrainStreamMap()
     {
         var previous = World.Map;
         try
         {
-            StreamMatchesWhole();
             StreamBigMap();
             StreamLod();
             StreamPlay();

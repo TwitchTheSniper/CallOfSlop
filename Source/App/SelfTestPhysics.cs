@@ -372,9 +372,9 @@ public static partial class SelfTest
                 continue;
             var diffBefore = rayDiff + normalDiff + shuffledDiff;
             World.SetMap(m);
-            // (two built from the map: the live world's own also holds a Sandbox map's trees and outcrops, solid in play
-            // only, so on Proving Ground it differs from the map's on purpose)
-            var a = new PhysicsWorld(m);
+            // (the live world against one built from the map, but on a map with Sandbox resources two built from the map:
+            // the live world's own also holds its trees and outcrops, solid in play only, so it differs on purpose)
+            var a = m.Sandbox?.Resources != null ? new PhysicsWorld(m) : World.Physics;
             var b = new PhysicsWorld(m);
             var order = Enumerable.Range(0, m.Solid.Count).OrderBy(_ => rng.Next()).ToArray();
             var shuffled = new PhysicsWorld(order.Select(i => m.Solid[i]).ToList(), m.TerrainCollision, m.HalfX, m.HalfZ);

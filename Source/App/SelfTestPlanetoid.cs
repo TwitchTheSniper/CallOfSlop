@@ -181,6 +181,8 @@ public static partial class SelfTest
         }
         var ms = sw.Elapsed.TotalMilliseconds;
         Line($"planetoid rays: {places} straight down off by at most {worstDown * 1000:0.0} mm; {across} of 120 level rays hit the ground ({steepHits} on steep faces), landing within {worstAcross * 1000:0.0} mm of it; {inside} of {places} points under the ground inside; {ms:0} ms (tiles made {pl.TileStats.Made})");
+        if (steepHits * 2 > across)
+            Fail($"planetoid: {steepHits} of {across} level rays met steep faces, too few on standing ground to judge where rays land");
         if (worstDown > 0.01f || worstAcross > 0.02f || inside != places)
             Fail($"planetoid: rays don't land on the ground (down {worstDown:0.000} m, across {worstAcross:0.000} m off; {inside} of {places} underground points inside)");
     }
