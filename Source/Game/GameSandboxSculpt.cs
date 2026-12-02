@@ -86,8 +86,6 @@ public sealed partial class Game
         }
         _sculptTokens[p.Id] = tokens - 1;
         var e = DigGround!;
-        if (e.Ops.Count >= table.LogCap)
-            return $"the ground has taken all the changes it can this match ({e.Ops.Count:N0}): nothing more can be dug or filled";
         var inv = SandboxInv.Of(p.Id);
         if (kind == DigKind.Scoop && ShellDrillBored(p, at))
         {

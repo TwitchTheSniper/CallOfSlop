@@ -132,6 +132,7 @@ public static class PartKit
         new Generators.TurretModuleParts(), // (turret modules: a ring, its gun and its works whole on one round plug; blueprints only)
         new Generators.MissileModuleParts(), // (missile batteries: a launcher box or a well of cells, its hoist and magazine whole on one plug)
         new Generators.CrewFittingsParts(), // (the couches, the gunnery console, the coffee station and the robot cradle the ships hang: before them)
+        new Generators.NestParts(), // (the Tangle's zombie nests: one structure part each, group Nests, unlisted; GameSandboxNests.cs)
         new Generators.StyleSheetParts(), // (the style grading sheet's drafts: several looks of one item, group Style, unlisted)
         new Generators.CommonerFittingParts(), // (ship fittings in the commoners' worn camper look, kept from the Commoner Style Sheet)
         new Generators.FittingLookParts(), // (the style sheet's liked looks made real: Service and Pressure Lockers, Ship Battery Module)

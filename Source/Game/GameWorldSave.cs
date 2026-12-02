@@ -19,6 +19,8 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Game
 {
+    private readonly List<DigOp> _saveGround = new(); // (the dug ground's state by block for a save: WorldCapture)
+
     /// <summary>The world this host plays (null: not a saved world; a client never has one).</summary>
     public WorldSession? WorldSession { get; private set; }
 
@@ -187,7 +189,7 @@ public sealed partial class Game
         ShellStandForSave(); // (a worn shell is no construct: one stands where its wearer is for the capture, GameRobotShell.cs)
         try
         {
-            Constructs.CaptureInto(s, _svPockets.Count == 0 ? keep : c => !ServicePocketBody(c) && (keep?.Invoke(c) ?? true)); // (a service level's bodies are never saved: GameService.cs)
+            Constructs.CaptureInto(s, _svPockets.Count == 0 && _nestLive.Length == 0 ? keep : c => !ServicePocketBody(c) && !c.WildNest && (keep?.Invoke(c) ?? true)); // (a service level's bodies are never saved: GameService.cs; nor a nest's structure, which its nest stands again: GameSandboxNests.cs)
         }
         finally
         {
@@ -226,13 +228,17 @@ public sealed partial class Game
         PitPlansToSnapshot(s); // (the world's pit plans: GameSandboxPitPlans.cs)
         s.Markets = MarketsBytes(Keep == null && stashFolder == null, keep); // (the stations' stock, the main world's only, and this world's moorings: GameStationSave.cs)
         s.LinkLedger = Keep == null && stashFolder == null && (LinkLedger.Ends.Count > 0 || LinkLedger.Lines.Count > 0) ? LinkLedger.SaveBytes() : null; // (the host's main world keeps the ledger: linked-logistics.md section 8)
+        s.Nests = IsServer ? NestsBytes() : null; // (the wilds' nests cleared or hurt: GameSandboxNests.cs)
         s.OpCount = 0;
         s.GroundOnPlanet = World.Map.Planetoid != null;
         if (DigGroundIfMade is { } g)
         {
-            WorldSnapshot.Grow(ref s.Ops, g.Ops.Count);
-            g.Ops.CopyTo(s.Ops);
-            s.OpCount = g.Ops.Count;
+            // The dug ground as state by block, no ops (PitBlocks.cs): a world dug for weeks saves what it is, not how it got there.
+            g.State(_saveGround, Vector3.Zero);
+            WorldSnapshot.Grow(ref s.Ops, _saveGround.Count);
+            _saveGround.CopyTo(s.Ops);
+            s.OpCount = _saveGround.Count;
+            _saveGround.Clear();
         }
         s.Resources = World.Map.ResourcesIfMade?.Capture();
         s.PlanetCentre = World.Map.Planetoid?.Center;
@@ -622,6 +628,9 @@ public sealed partial class Game
                 break;
             case WorldSaveWriter.CrewTag:
                 WorldReadCrew(r, ws); // (credits and NPC standings: GameCrewFactions.cs)
+                break;
+            case WorldSaveWriter.NestsTag:
+                NestsLoad(r.Bytes(r.I32())); // (the wilds' nests cleared or hurt: GameSandboxNests.cs)
                 break;
             case WorldSaveWriter.FleetTag:
                 Crew.Fleet.Load(Crew, r.Bytes(r.I32())); // (groups and admirals: their ships rejoin from their crew blocks)

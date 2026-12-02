@@ -31,7 +31,7 @@ public static partial class Program
         return best;
     }
 
-    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "crater" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
+    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "flood" or "crater" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
 
     private static bool WsPlayVerb(Game g, Player me, string verb, string arg)
     {
@@ -804,6 +804,29 @@ public static partial class Program
                     me.Teleport(floor + cup * 0.05f);
                 }
                 WsSay(string.Create(ci, $"cave: {cn} at {cf.Num("lat", 0):0.00},{cf.Num("lon", 0):0.00}: chamber middle {mid:0.0}, floor {floor:0.0} ({Vector3.Distance(mid, floor):0.0} m under it), {cpl.Altitude(floor + cup):0.00} m over the ground 1 m up; the top {cpl.SurfaceRadius(Vector3.Normalize(floor - cpl.Center), out _) - Vector3.Distance(floor, cpl.Center):0.0} m over the floor; up {cup:0.00}; dug ground: {(cpl.EditsIfMade is { } ce ? $"any {ce.Any}, version {ce.Version}, generation {ce.Generation}" : "none")}, planetoid {System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(cpl)}; ops logged {g.DigOps}, read {g.DigOpsRead}"));
+                _wsWait = 30;
+                return true;
+            }
+            case "flood": // "flood [LAT,LON]" ("flood read": only the report): host, a server shortcut through Game.Dig (every peer gets the ops): FloodCheck's trench, pit and shore crater at a lake's shore (Tangle's 40, 60); any peer: the water this peer's flood gives there
+            {
+                if (World.Map.Planetoid is not { } fpl)
+                {
+                    WsFail("flood: not a planetoid");
+                    return true;
+                }
+                float flat = 40, flon = 60;
+                if (arg.Split(',') is [var fa, var fb])
+                {
+                    flat = float.Parse(fa, System.Globalization.CultureInfo.InvariantCulture);
+                    flon = float.Parse(fb, System.Globalization.CultureInfo.InvariantCulture);
+                }
+                if (g.IsServer && arg.Trim() != "read" && FloodCheck.DigScene(fpl, flat, flon, g.Dig) is null)
+                {
+                    WsFail($"flood: no lake shore east of {flat},{flon}");
+                    return true;
+                }
+                var fe = fpl.EditsIfMade;
+                WsSay(string.Create(ci, $"flood: dug cells {fe?.TouchedCells ?? 0}, version {fe?.Version ?? 0}; flooded columns {fe?.Flooded.Count ?? 0} (settled {fe?.FloodSettled ?? false}), flood version {fe?.FloodVersion ?? 0}"));
                 _wsWait = 30;
                 return true;
             }

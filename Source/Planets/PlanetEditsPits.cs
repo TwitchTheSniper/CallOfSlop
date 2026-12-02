@@ -8,73 +8,61 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class PlanetEdits
 {
-    /// <summary>The ops folded into pit blocks (and the blocks each logged op reaches).</summary>
+    /// <summary>The ground's state by block (<see cref="PitBlocks"/>): each dug block's blob, kept ready, and the bounded log.</summary>
     public readonly PitBlocks Pits = new();
 
-    private readonly List<int> _opKeys = new();
+    private Func<int, byte[]?>? _writeBlock;
+    private Func<int, Vector3>? _blockCentre;
 
     private int Logged(int changed, in DigOp op)
     {
         if (changed <= 0)
             return 0;
-        Log.Add(op);
-        OpKeys(in op, _opKeys);
-        Pits.Note(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_opKeys), true);
-        if (Pits.TakeDue(out var key))
-            Fold(key);
+        Pits.Log(Log, in op);
         return changed;
     }
 
-    /// <summary>The drawing blocks an op can read or change, on every face it reaches: its footprint, padded by a cell.</summary>
-    private void OpKeys(in DigOp op, List<int> into)
-    {
-        into.Clear();
-        var c = op.At;
-        var reach = op.Radius * (op.Kind == DigKind.BenchCut ? 1.42f : 1f) + (GroundShape.IsSmooth(op.Kind) ? 2 * GroundShape.Kernel : 0); // (a bench's square corners)
-        if (GroundShape.HasTo(op.Kind))
-        {
-            c = (op.At + op.To) * 0.5f;
-            reach += Vector3.Distance(op.At, op.To) * 0.5f + 0.5f;
-        }
-        var per = BlocksPerSide;
-        for (var f = 0; f < 6; f++)
-        {
-            if (!Footprint(c, reach, f, out var ci0, out var ci1, out var cj0, out var cj1))
-                continue;
-            int a0 = Math.Max(ci0 / Sub - 1, 0) / DigBlocks.Cells, a1 = Math.Min(ci1 / Sub + 1, _n - 1) / DigBlocks.Cells;
-            int b0 = Math.Max(cj0 / Sub - 1, 0) / DigBlocks.Cells, b1 = Math.Min(cj1 / Sub + 1, _n - 1) / DigBlocks.Cells;
-            for (var b = b0; b <= b1; b++)
-            for (var a = a0; a <= a1; a++)
-                into.Add((f * per + b) * per + a);
-        }
-    }
+    /// <inheritdoc cref="IDigGround.Applied"/>
+    public long Applied => Pits.Applied;
 
-    private void Fold(int key)
-    {
-        foreach (var k in Pits.FoldSet(Log, key))
-        {
-            var blob = WriteBlock(k);
-            Log.Add(new DigOp(DigKind.PitBlock, default, 1, Key: k, Blob: blob));
-            Pits.NotePit(k);
-            Pits.BlobBytes += blob.Length;
-        }
-        Pits.Folds++;
-        Pits.Compact(Log);
-    }
+    /// <inheritdoc cref="IDigGround.State"/>
+    public void State(List<DigOp> into, Vector3 near) => Pits.State(Blocks, _writeBlock ??= WriteBlock, _blockCentre ??= BlockCentre, near, into);
 
-    private byte[] WriteBlock(int key)
+    /// <inheritdoc cref="IDigGround.Upkeep"/>
+    public int Upkeep() => Pits.Upkeep(Blocks, _writeBlock ??= WriteBlock);
+
+    private Vector3 BlockCentre(int key)
     {
         BlockOf(key, out var face, out var i0, out var j0);
+        _p.DirOf(face, Math.Min(i0 + DigBlocks.Cells * 0.5, _n), Math.Min(j0 + DigBlocks.Cells * 0.5, _n), out var x, out var y, out var z);
+        return _p.Center + new Vector3((float)x, (float)y, (float)z) * (float)_r;
+    }
+
+    /// <summary>Block <paramref name="key"/>'s columns as they stand, as a pit block's blob (null: no dug cell in it).</summary>
+    private byte[]? WriteBlock(int key)
+    {
+        BlockOf(key, out var face, out var i0, out var j0);
+        if (_slot == null)
+            return null;
+        var any = false;
+        for (var j = j0; j < Math.Min(j0 + DigBlocks.Cells, _n) && !any; j++)
+        for (var i = i0; i < Math.Min(i0 + DigBlocks.Cells, _n) && !any; i++)
+            any = SlotAt(face, i, j) != 0;
+        if (!any)
+            return null;
         var w = new PitBlocks.Writer(Sub, DigBlocks.Cells);
         for (var j = j0; j < Math.Min(j0 + DigBlocks.Cells, _n); j++)
         for (var i = i0; i < Math.Min(i0 + DigBlocks.Cells, _n); i++)
         {
-            var slot = _slot == null ? 0 : SlotAt(face, i, j);
+            var slot = SlotAt(face, i, j);
             w.Cell(slot != 0);
             if (slot == 0)
                 continue;
             for (var c = slot - 1; c < slot - 1 + Sub * Sub; c++)
-                w.Column(new ReadOnlySpan<float>(_spans[c], 0, _count[c] * 2), _fillKind[c], _fillLo[c]);
+                if (_count[c] == 1 && _fillKind[c] == 0 && _spans[c][0] == float.NegativeInfinity && _spans[c][1] == _orig[c])
+                    w.AsBuilt(); // (as Touch made it)
+                else
+                    w.Column(new ReadOnlySpan<float>(_spans[c], 0, _count[c] * 2), _fillKind[c], _fillLo[c]);
         }
         return w.Done();
     }
@@ -105,6 +93,8 @@ public sealed partial class PlanetEdits
                     var n = r.Column(s, out var fk, out var flo);
                     if (n < 0)
                         throw new EndOfStreamException();
+                    if (n == 0)
+                        (n, s[0], s[1]) = (1, float.NegativeInfinity, _orig[c]); // (as built, as Touch makes it)
                     if (_spans[c].Length < n * 2)
                         _spans[c] = new float[n * 2];
                     s[..(n * 2)].CopyTo(_spans[c]);
@@ -123,9 +113,23 @@ public sealed partial class PlanetEdits
         {
             Console.WriteLine($"[dig] REFUSED pit block {op.Key}: its blob is cut short (the cells read stay as read)");
         }
+        Span<int> was = stackalloc int[9];
+        var bx = i0 / DigBlocks.Cells;
+        var bz = j0 / DigBlocks.Cells;
+        for (var q = 0; q < 9; q++)
+            was[q] = Near(q, out var k) ? Blocks.Version(k) : 0;
         Bump(face, i0 - 1, j0 - 1, i1 + 1, j1 + 1);
-        Log.Add(op);
-        Pits.NotePit(op.Key);
+        for (var q = 0; q < 9; q++)
+            if (q != 4 && Near(q, out var k))
+                Pits.Keep(k, was[q], Blocks.Version(k)); // (the blocks beside it on its face are drawn again, their columns are as they were)
+        bool Near(int q, out int k)
+        {
+            int x = bx + q % 3 - 1, z = bz + q / 3 - 1;
+            k = (face * per + z) * per + x;
+            return x >= 0 && x < per && z >= 0 && z < per;
+        }
+        Pits.Log(Log, in op);
+        Pits.Took(op.Key, Blocks.Version(op.Key), op.Blob);
         return Math.Max(set, 1);
     }
 
