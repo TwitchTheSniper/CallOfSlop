@@ -6,27 +6,47 @@ namespace CallOfSlop;
 
 /// <summary>
 /// The ground drill's outer ring (docs/sandbox/TERRAIN-DIGGING.md, "Sculpting" and "Shaping"): what it puts back (stone, dirt, sand:
-/// the current option) and what it does (Dig, the default, in the middle of the arc; Flatten, Clean holes, Fill slope: a green dot).
+/// a green dot) and what it does (Dig, the default, straight out in the middle of the first row; Flatten, Clean holes, Fill slope, and
+/// the pit plans' Survey and Bench: the current option).
 /// The picks are this PC's; the rule for a material that has run out is <see cref="Place"/>. Nothing allocates per frame.
 /// </summary>
 public sealed class SandboxSculptWheel : IToolOptions
 {
     private static readonly GroundKind[] Order = [GroundKind.Stone, GroundKind.Dirt, GroundKind.Sand];
 
-    /// <summary>What the drill does (after the materials on the ring).</summary>
+    /// <summary>What the drill does.</summary>
     public enum DrillMode : byte
     {
-        Survey, // stakes pit plans: a pad, a ramp or a stepped pit (PitPlans.cs); first, so Dig stays in the middle of the arc
         Dig, // LMB digs, RMB puts back
         Flatten, // LMB levels to where the stroke began, RMB to the feet
         Clean, // LMB fills pits and dig marks
         Slope, // LMB twice: a ramp between the points
+        Survey, // stakes pit plans: a pad, a ramp or a stepped pit (PitPlans.cs)
         Bench, // LMB held: a strip cut across the pit plan aimed at
         COUNT,
     }
 
-    private static readonly string[] ModeNames = ["Survey", "Dig", "Flatten", "Clean holes", "Fill slope", "Bench"];
-    private static readonly string[] ModeHints = ["stake a pit plan: a pad, a ramp or a stepped pit", "LMB digs, RMB puts back", "level the ground", "fill pits and dig marks", "a ramp between two points", "cut a pit plan a strip at a time"];
+    private static readonly string[] ModeNames = ["Dig", "Flatten", "Clean holes", "Fill slope", "Survey", "Bench"];
+    private static readonly string[] ModeHints = ["LMB digs, RMB puts back", "level the ground", "fill pits and dig marks", "a ramp between two points", "stake a pit plan: a pad, a ramp or a stepped pit", "cut a pit plan a strip at a time"];
+
+    /// <summary>
+    /// The ring's options in order. Nine take two rows (<see cref="RadialMenu.RowMax"/>): the first holds what digs, with Dig in its middle
+    /// (straight out from the tool, the default), the second the fills: the slope and the three materials. A mode is its value, a material
+    /// <see cref="MaterialBase"/> plus its place in <see cref="Order"/>.
+    /// </summary>
+    private static readonly int[] Layout =
+    [
+        (int)DrillMode.Survey, (int)DrillMode.Bench, (int)DrillMode.Dig, (int)DrillMode.Flatten, (int)DrillMode.Clean,
+        (int)DrillMode.Slope, MaterialBase + 0, MaterialBase + 1, MaterialBase + 2,
+    ];
+
+    private const int MaterialBase = 100;
+
+    /// <summary>The option that is Dig (the default, straight out).</summary>
+    public static int DigOption => Array.IndexOf(Layout, (int)DrillMode.Dig);
+
+    /// <summary>The option that picks <paramref name="kind"/> (-1: none).</summary>
+    public static int OptionOf(GroundKind kind) => Array.IndexOf(Layout, MaterialBase + Array.IndexOf(Order, kind));
 
     /// <summary>What LMB and RMB do (this PC's pick).</summary>
     public DrillMode Mode = DrillMode.Dig;
@@ -45,27 +65,43 @@ public sealed class SandboxSculptWheel : IToolOptions
     {
         get
         {
-            for (var k = 0; k < Order.Length; k++)
-                _options[k].Marked = Order[k] == Kind;
-            return Order.Length + (int)Mode;
+            var current = 0;
+            for (var k = 0; k < Layout.Length; k++)
+            {
+                var v = Layout[k];
+                _options[k].Marked = v >= MaterialBase && Order[v - MaterialBase] == Kind;
+                if (v == (int)Mode)
+                    current = k;
+            }
+            return current;
         }
     }
     public void Choose(int option)
     {
-        if (option >= 0 && option < Order.Length)
-            Kind = Order[option];
-        else if (option >= Order.Length && option < Order.Length + (int)DrillMode.COUNT)
-            Mode = (DrillMode)(option - Order.Length);
+        if (option < 0 || option >= Layout.Length)
+            return;
+        var v = Layout[option];
+        if (v >= MaterialBase)
+            Kind = Order[v - MaterialBase];
+        else
+            Mode = (DrillMode)v;
     }
 
     public SandboxSculptWheel()
     {
         IconDrawer = DrawIcon;
-        _options = new RadialMenu.Item[Order.Length + (int)DrillMode.COUNT];
-        for (var k = 0; k < Order.Length; k++)
-            _options[k] = new RadialMenu.Item { Label = DiggingTable.KindNames[(int)Order[k]] is var n ? char.ToUpperInvariant(n[0]) + n[1..] : "", Hint = "", Icon = (int)Order[k] };
-        for (var k = 0; k < (int)DrillMode.COUNT; k++)
-            _options[Order.Length + k] = new RadialMenu.Item { Label = ModeNames[k], Hint = ModeHints[k], Icon = ModeIcon + k };
+        _options = new RadialMenu.Item[Layout.Length];
+        for (var k = 0; k < Layout.Length; k++)
+        {
+            var v = Layout[k];
+            if (v >= MaterialBase)
+            {
+                var kind = Order[v - MaterialBase];
+                _options[k] = new RadialMenu.Item { Label = DiggingTable.KindNames[(int)kind] is var n ? char.ToUpperInvariant(n[0]) + n[1..] : "", Hint = "", Icon = (int)kind };
+            }
+            else
+                _options[k] = new RadialMenu.Item { Label = ModeNames[v], Hint = ModeHints[v], Icon = ModeIcon + v };
+        }
     }
 
     private const int ModeIcon = 10;
