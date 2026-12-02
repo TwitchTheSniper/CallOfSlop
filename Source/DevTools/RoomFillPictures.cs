@@ -45,7 +45,7 @@ public static class RoomFillPictures
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var plans = DesignRoomFill.Propose(d, new DesignRoomFill.Brief(0, crew, r, keep));
             Console.WriteLine($"{name} ({r}): {plans.Count} layouts in {sw.Elapsed.TotalMilliseconds:0} ms");
-            html.Append($"<h2>{Esc(name)}</h2><div class=n>{Esc(r)}, crew {plans[0].Crew}, {d.Decks.Count} deck(s); usable floor {plans[0].UsableM2:0} m2</div>");
+            html.Append($"<section><h2>{Esc(name)}</h2><div class=n>{Esc(r)}, crew {plans[0].Crew}, {d.Decks.Count} deck(s); usable floor {plans[0].UsableM2:0} m2</div>");
             for (var k = 0; k < plans.Count; k++)
             {
                 var p = plans[k];
@@ -69,6 +69,7 @@ public static class RoomFillPictures
                 html.Append(Svg(copy, chk));
                 html.Append("</div>");
             }
+            html.Append("</section>");
         }
         html.Append("</body></html>");
         var page = Path.Combine(dir, "room-fill.html");

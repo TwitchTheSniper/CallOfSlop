@@ -247,6 +247,60 @@ public static class DesignRoomFill
         }
     }
 
+    /// <summary>
+    /// The volume each weapon mount keeps behind it (its capacitor bank, its loading room: PieceWeapons.Boxes) is no room's floor:
+    /// its cells are taken, and it stands as a room no other goes out to the hull past ("Reserve", never laid). New Horizon's railgun
+    /// and torpedo rooms were clipped by stores before this.
+    /// </summary>
+    private static void Reserves(ShipDesign d, List<Grid> gs, List<R> rooms)
+    {
+        foreach (var p in d.Pieces)
+            foreach (var (c, a, b, e) in PieceWeapons.Boxes(d, p))
+            {
+                static double Dot(double[] u, double x, double y, double z) => u[0] * x + u[1] * y + u[2] * z;
+                bool In(double x, double y, double z)
+                {
+                    double dx = x - c[0], dy = y - c[1], dz = z - c[2];
+                    foreach (var ax in new[] { a, b, e })
+                    {
+                        var l2 = Dot(ax, ax[0], ax[1], ax[2]);
+                        // (15 cm round it: the mount's check samples the volume, and a room's box a few cm into it is caught)
+                        if (l2 < 1e-12 || Math.Abs(Dot(ax, dx, dy, dz)) / Math.Sqrt(l2) > Math.Sqrt(l2) + 0.15)
+                            return false;
+                    }
+                    return true;
+                }
+                foreach (var g in gs)
+                {
+                    var dk = d.Decks[g.Deck];
+                    var r = new R { Deck = g.Deck, I0 = int.MaxValue, J0 = int.MaxValue, I1 = -1, J1 = -1, Kind = "Reserve", Kept = true };
+                    // Every cell the volume reaches into anywhere between the floor and the ceiling (3 x 3 points a cell, four heights),
+                    // floor or not: one in the strip by the skin still stops a room going out to the hull through it.
+                    for (var j = 0; j < g.Nv; j++)
+                        for (var i = 0; i < g.Nu; i++)
+                        {
+                            var hit = false;
+                            for (var k = 0; k < 9 && !hit; k++)
+                            {
+                                double x = g.X(i) + g.S * (0.05 + 0.45 * (k % 3)), z = g.Z(j) + g.S * (0.05 + 0.45 * (k / 3));
+                                for (var u = 0; u < 4 && !hit; u++)
+                                    hit = In(x, dk.Floor + 0.05 + (dk.Height - 0.1) * u / 3, z);
+                            }
+                            if (!hit)
+                                continue;
+                            if (g.Floor(i, j))
+                                g.C[j * g.Nu + i] = 2;
+                            (r.I0, r.J0, r.I1, r.J1) = (Math.Min(r.I0, i), Math.Min(r.J0, j), Math.Max(r.I1, i + 1), Math.Max(r.J1, j + 1));
+                        }
+                    if (r.I1 > r.I0)
+                    {
+                        rooms.Add(r);
+                        g.Prefix();
+                    }
+                }
+            }
+    }
+
     // ---- the brief
 
     /// <summary>A role from a start's name or a design's ("Militia corvette" ...); Commercial when nothing says.</summary>
@@ -259,8 +313,8 @@ public static class DesignRoomFill
         return "Commercial";
     }
 
-    /// <summary>The crew a hull carries when the player doesn't say: one per 35 m2 of floor, 2 to 12.</summary>
-    public static int CrewFor(double usableM2) => Math.Clamp((int)Math.Round(usableM2 / 35), 2, 12);
+    /// <summary>The crew a hull carries when the player doesn't say: one per 35 m2 of floor, 2 to 24.</summary>
+    public static int CrewFor(double usableM2) => Math.Clamp((int)Math.Round(usableM2 / 35), 2, 24);
 
     private static List<Spec> Specs(ShipDesign d, Brief b, int layout, List<Grid> gs, double usable, int crew, List<R> kept)
     {
@@ -323,7 +377,7 @@ public static class DesignRoomFill
             Add("Med bay", "", 8, 2.0, Z(0.45, 0.5), crewDeck);
         // Cabins: 6 m2 a bunk, in cabins of one or two.
         var need = crew * 6.0 - kept.Where(k => k.Kind == "Cabin").Sum(k => k.W * k.L * gs[0].S * gs[0].S);
-        for (var n = 1; need > 2 && n <= 16; n++)
+        for (var n = 1; need > 2 && n <= 24; n++)
         {
             var a = need >= 12 ? 12 : Math.Max(6, need);
             Add("Cabin", $"Cabin {n}", a, 1.75, Z(0.35, 0.6) + n * 0.01, crewDeck);
@@ -374,13 +428,14 @@ public static class DesignRoomFill
                 if (r.Deck >= 0 && r.Deck < gs.Count)
                     rooms.Add(new R { Deck = r.Deck, Kind = r.Kind, Kept = true, Reached = true, Src = r, Circ = r.Kind is "Corridor" or "Shaft",
                         I0 = (int)Math.Round((r.X0 - gs[0].U0) / s), I1 = (int)Math.Round((r.X1 - gs[0].U0) / s), J0 = (int)Math.Round((r.Z0 - gs[0].V0) / s), J1 = (int)Math.Round((r.Z1 - gs[0].V0) / s) });
+        Reserves(d, gs, rooms);
         var corridors = layout is 0 or 1 or 3;
         Circulation(d, gs, rooms, layout, plan);
         var specs = Specs(d, b, layout, gs, usable, crew, rooms.Where(q => q.Kept).ToList());
         // Placement order: what is pinned to a socket first, the bridge and engineering, then the rest by size (open flow: fore to aft,
         // so the chain of rooms grows along the ship).
         var ordered = layout == 2
-            ? specs.OrderBy(q => q.Anchor is null ? 1 : 0).ThenBy(q => q.Kind == "Bridge" ? 0 : 1).ThenBy(q => q.Zone).ToList()
+            ? specs.OrderBy(q => q.Kind is "Bridge" or "Engineering" ? 0 : q.Anchor is null ? 2 : 1).ThenBy(q => q.Zone).ToList()
             : specs.OrderBy(q => q.Anchor is null ? 1 : 0).ThenBy(q => q.Kind switch { "Bridge" => 0, "Engineering" => 1, "Reactor" => 2, _ => 3 }).ThenByDescending(q => q.Area).ToList();
         foreach (var sp in ordered)
         {
@@ -389,7 +444,7 @@ public static class DesignRoomFill
                 plan.Missing.Add($"{sp.Kind}: at most {ShipDesign.MaxRooms} rooms");
                 continue;
             }
-            if (!Place(d, gs, rooms, sp, corridors))
+            if (!Place(d, gs, rooms, sp, corridors, layout == 2 && sp.Kind is "Bridge" or "Engineering"))
                 plan.Missing.Add($"{(sp.Label.Length > 0 ? sp.Label : sp.Kind)}: no free floor of {sp.MinSide:0.0} m by {sp.Area / sp.MinSide:0.0} m off a room already reached");
         }
         Leftovers(d, gs, rooms, crew * 6.0);
@@ -661,7 +716,7 @@ public static class DesignRoomFill
         }
     }
 
-    private static bool Place(ShipDesign d, List<Grid> gs, List<R> rooms, Spec sp, bool corridors)
+    private static bool Place(ShipDesign d, List<Grid> gs, List<R> rooms, Spec sp, bool corridors, bool free = false)
     {
         var s = gs[0].S;
         var minSide = Math.Max(1, (int)Math.Ceiling(sp.MinSide / s - 1e-6));
@@ -674,12 +729,14 @@ public static class DesignRoomFill
         for (var pass = 0; pass < 2 && pick is null; pass++)
         {
             var anchors = rooms.Where(q => q.Reached && (pass == 1 || !mustCirc || q.Circ)).ToList();
-            if (anchors.Count == 0)
+            if (anchors.Count == 0 || free)
             {
-                // The first room of a ship with no corridor or shaft: anywhere on its deck.
+                // The first room of a ship with no corridor or shaft, or an open flow's bridge and engineering (the ends the rooms
+                // grow between): anywhere on the floor, by the same score.
                 foreach (var g in gs.Where(g => g.Usable > 0))
-                    Seed(g, sp, minSide, target, ref best, ref pick);
-                break;
+                    Seed(d, gs, rooms, g, sp, minSide, target, ref best, ref pick);
+                if (anchors.Count == 0)
+                    break;
             }
             foreach (var a in anchors)
             {
@@ -713,15 +770,15 @@ public static class DesignRoomFill
     }
 
     /// <summary>A first room anywhere on a deck: every free cell as its fore-port corner.</summary>
-    private static void Seed(Grid g, Spec sp, int minSide, double target, ref double best, ref R? pick)
+    private static void Seed(ShipDesign d, List<Grid> gs, List<R> rooms, Grid g, Spec sp, int minSide, double target, ref double best, ref R? pick)
     {
-        var w0 = minSide;
+        var maxW = Math.Max(minSide, (int)Math.Ceiling(target / minSide * 1.3));
         for (var j = g.J0; j < g.J1; j++)
             for (var i = 0; i < g.Nu; i++)
             {
                 if (!g.Free(i, j) || g.Free(i - 1, j) && g.Free(i, j - 1))
                     continue; // (only cells against something: rooms pack)
-                for (var w = w0; i + w <= g.Nu; w++)
+                for (var w = minSide; w <= maxW && i + w <= g.Nu; w++)
                 {
                     var l = Math.Max(minSide, (int)Math.Round(target / w));
                     if (g.Blocked(i, j, i + w, j + l) > 0)
@@ -730,7 +787,7 @@ public static class DesignRoomFill
                             break;
                         continue;
                     }
-                    var sc = 3 * Hug(g, (i, j, i + w, j + l)) - 4 * Math.Abs(((j + l / 2.0) - g.J0) / Math.Max(1, g.J1 - g.J0) - sp.Zone) - Math.Abs(w * l - target) / target * 2;
+                    var sc = Score(d, gs, rooms, sp, (i, j, i + w, j + l), g, target);
                     if (sc > best)
                         (best, pick) = (sc, new R { Deck = g.Deck, I0 = i, J0 = j, I1 = i + w, J1 = j + l });
                 }
@@ -885,7 +942,10 @@ public static class DesignRoomFill
             bool Beyond(Func<R, bool> side) => rooms.Any(o => o != q && o.Deck == q.Deck && Math.Min(q.J1, o.J1) - Math.Max(q.J0, o.J0) > 0 && side(o));
             bool left = !Beyond(o => o.I1 <= q.I0), right = !Beyond(o => o.I0 >= q.I1);
             var r = plan.Rooms[idx[q]];
-            r.ToHull = left || right;
+            // (the designer doesn't know a mount's reserve: a side with only a reserve beyond it would go out through it, so not at all)
+            bool Real(Func<R, bool> side) => rooms.Any(o => o != q && o.Kind != "Reserve" && o.Deck == q.Deck && Math.Min(q.J1, o.J1) - Math.Max(q.J0, o.J0) > 0 && side(o));
+            var through = !left && !Real(o => o.I1 <= q.I0) || !right && !Real(o => o.I0 >= q.I1);
+            r.ToHull = (left || right) && !through;
             if (!r.ToHull)
                 continue;
             bool Past(Func<R, bool> end) => rooms.Any(o => o != q && o.Deck == q.Deck && Math.Min(q.I1, o.I1) - Math.Max(q.I0, o.I0) > 0 && end(o));
@@ -907,7 +967,7 @@ public static class DesignRoomFill
                         plan.Walls.Add((idx[a], idx[b]));
                 }
         }
-        plan.CoveredM2 = fresh.Sum(q => q.W * q.L) * s * s + rooms.Where(q => q.Kept).Sum(q => Math.Max(0, q.W * q.L)) * s * s;
+        plan.CoveredM2 = fresh.Sum(q => q.W * q.L) * s * s + rooms.Where(q => q.Kept && q.Kind != "Reserve").Sum(q => Math.Max(0, q.W * q.L)) * s * s;
     }
 
     /// <summary>Is any cell in columns [i0,i1) of rows [ja, jb] floor (free or not)?</summary>
