@@ -2191,11 +2191,12 @@ public sealed partial class Construct
     /// <summary>
     /// Is a working fuel tank of a ship design aboard (DesignParts.Power.cs)? Its plumbing reaches the game's own engines on the design too
     /// (an engine piece's bell and its Fuel Injector, DesignParts.Engines.cs), as it reaches the design's drives, with no pipes laid.
+    /// A real Ship Fuel Tank counts only on a design's body: welded anywhere else it feeds by its Fuel out pipe alone.
     /// </summary>
     internal bool DesignTankWorking()
     {
         foreach (var i in Specials)
-            if (Parts[i].D.Role == PartRole.FuelTank && Parts[i].Working && (DesignParts.IsDesign(Parts[i].D) || DesignParts.IsShipTank(Parts[i].D)))
+            if (Parts[i].D.Role == PartRole.FuelTank && Parts[i].Working && (DesignParts.IsDesign(Parts[i].D) || HasDesign && DesignParts.IsShipTank(Parts[i].D)))
                 return true;
         return false;
     }
