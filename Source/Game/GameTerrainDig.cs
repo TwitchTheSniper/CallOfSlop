@@ -8,7 +8,7 @@ namespace CallOfSlop;
 /// server decides: a blast in Sandbox, with the lobby's Destruction setting on, on a map with terrain or a planetoid
 /// (PlanetEdits.cs), takes a crater out
 /// (a fraction of the blast's radius), logs the op and sends it to everyone (<see cref="Msg.TerrainDig"/>); joiners get
-/// the whole log. Every peer applies the same ops in the same order with the same maths, so the ground matches. Bodies
+/// the ground's state by block, nearest first, then the live ops (PitBlocks.cs). Every peer applies the same ops in the same order with the same maths, so the ground matches. Bodies
 /// near a crater are woken so they fall in. Other modes never dig.
 /// </summary>
 public sealed partial class Game
@@ -25,8 +25,8 @@ public sealed partial class Game
     /// <summary>Does ground get dug in this game on this map (the server's view)? A flat map's terrain or a planetoid's ground.</summary>
     public bool TerrainDigLive => SandboxOn && DestructionEnabled && (World.Map.Terrain != null || World.Map.Planetoid != null);
 
-    /// <summary>Ops applied this match (the self-test and the perf window).</summary>
-    public int DigOps => DigGroundIfMade?.Ops.Count ?? 0;
+    /// <summary>Ops applied since the ground was last restored (the self-test and the perf window; the log keeps only the recent ones).</summary>
+    public int DigOps => (int)(DigGroundIfMade?.Applied ?? 0);
 
     /// <summary>The map's diggable ground (its terrain, else its planetoid; made on first use), or null when it has neither.</summary>
     internal static IDigGround? DigGround => World.Map.Terrain is { } t ? t.Edits : World.Map.Planetoid?.Edits;
@@ -57,8 +57,8 @@ public sealed partial class Game
     /// <summary>Server: applies one op, tells everyone and wakes what rests nearby. Returns the columns it changed.</summary>
     internal int Dig(DigOp op)
     {
-        if (!IsServer || DigGround is not { } g || g.Ops.Count >= TerrainEdits.MaxOps || op.Kind == DigKind.PitBlock)
-            return 0; // (the server's log stops here; peers apply what they are sent: PitBlocks.HardCap)
+        if (!IsServer || DigGround is not { } g || op.Kind == DigKind.PitBlock)
+            return 0; // (no limit on the ops: saves and joiners take the ground's state by block, PitBlocks.cs)
         op = op.Quantised;
         var changed = g.Apply(op);
         if (changed == 0)
@@ -143,18 +143,36 @@ public sealed partial class Game
     /// <summary>The biggest pit block blob a peer takes (a block's columns, deflated, are a few tens of KB).</summary>
     public const int PitBlockMaxBytes = 4 << 20;
 
-    /// <summary>Server: sends a joining player every op of this match, in order.</summary>
+    /// <summary>
+    /// Server: sends a joining player the dug ground as state by block (<see cref="IDigGround.State"/>), the blocks nearest where they will
+    /// be first. Live ops broadcast after this go on the same ordered channel, so they land on that state.
+    /// </summary>
     private void SendTerrainDigState(RakNetGUID to)
     {
         if (DigGroundIfMade is { } e)
-            WriteTerrainDigState(_w, e, w => Net.SendTo(to, w.Span, PacketReliability.ReliableOrdered));
+            WriteTerrainDigState(_w, e, w => Net.SendTo(to, w.Span, PacketReliability.ReliableOrdered), DigStateNear(to));
     }
 
-    /// <summary>Every op of the log, <see cref="DigOpsPerPacket"/> to a packet, in order. Returns the packets written.</summary>
-    public static int WriteTerrainDigState(PacketWriter w, IDigGround e, Action<PacketWriter> send)
+    /// <summary>Where a joiner's ground matters first: their player if placed, else the host's, else the map's middle.</summary>
+    private Vector3 DigStateNear(RakNetGUID to)
+    {
+        if (_clients.TryGetValue(to.G, out var c) && Players.TryGetValue(c.Id, out var p) && p.Alive)
+            return p.Position;
+        foreach (var q in Players.Values)
+            if (q.Alive)
+                return q.Position;
+        return Vector3.Zero;
+    }
+
+    /// <summary>
+    /// The ground's state, a pit block to a packet, nearest <paramref name="near"/> first (any ops it is given beyond them,
+    /// <see cref="DigOpsPerPacket"/> to a packet). Returns the packets written.
+    /// </summary>
+    public static int WriteTerrainDigState(PacketWriter w, IDigGround e, Action<PacketWriter> send, Vector3 near = default)
     {
         var packets = 0;
-        var log = e.Ops;
+        var log = new List<DigOp>();
+        e.State(log, near);
         for (var at = 0; at < log.Count;)
         {
             // Ops go DigOpsPerPacket to a packet; a pit block goes in a packet of its own (its blob is many ops' worth).

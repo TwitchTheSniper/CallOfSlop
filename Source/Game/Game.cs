@@ -2120,6 +2120,7 @@ public sealed partial class Game : IDisposable
                 SendLogicState(sender); // map logic: doors, lamps, levers, controlled movers (GameLogic.cs)
                 SendCorpseState(sender); // the bodies lying about (GameCorpses.cs)
                 Module.OnClientJoined(this, sender); // the active mode's own state (Sandbox: every construct)
+                SendPitPlans(sender); // the world's pit plans, after the constructs (their arrival clears the client's ConstructWorld): GameSandboxPitPlans.cs
                 if (VoteOpen)
                 {
                     RefitBallot(); // an option too small for everyone now is replaced (MapVote.cs)
@@ -2478,6 +2479,9 @@ public sealed partial class Game : IDisposable
                 break;
             case (byte)Msg.CrewSeats when !IsServer:
                 ReadCrewSeats(ref r); // the crews' stand-ins (GameCrew.cs)
+                break;
+            case (byte)Msg.PitPlans when !IsServer:
+                ReadPitPlans(ref r); // the world's pit plans (GameSandboxPitPlans.cs)
                 break;
             case (byte)Msg.HandsUp when !IsServer:
                 ReadHandsUp(ref r); // surrendered crew, hands up (GameCrewHandsUp.cs)

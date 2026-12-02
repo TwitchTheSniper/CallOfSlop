@@ -47,9 +47,13 @@ public sealed partial class Game
 
     private string? SandboxSculptAct(Player p, ref PacketReader r, Vector3 eye, double now)
     {
-        if (!r.Has(1 + 12))
+        if (!r.Has(1))
             return null;
         var kind = (DigKind)r.U8();
+        if ((byte)kind >= PlanAdd)
+            return SandboxPitPlanAct(p, (byte)kind, ref r, eye, now); // (the Survey and Bench modes: GameSandboxPitPlans.cs, protocol 553; a remove or a guard is 2 bytes)
+        if (!r.Has(12))
+            return null;
         var at = r.Vec();
         var to = at;
         if (GroundShape.IsGrade(kind))
@@ -82,8 +86,6 @@ public sealed partial class Game
         }
         _sculptTokens[p.Id] = tokens - 1;
         var e = DigGround!;
-        if (e.Ops.Count >= table.LogCap)
-            return $"the ground has taken all the changes it can this match ({e.Ops.Count:N0}): nothing more can be dug or filled";
         var inv = SandboxInv.Of(p.Id);
         if (kind == DigKind.Scoop && ShellDrillBored(p, at))
         {
@@ -93,8 +95,13 @@ public sealed partial class Game
         if (GroundShape.IsShape(kind))
             return SculptShape(table, e, inv, new DigOp(kind, at, GroundShape.IsGrade(kind) ? table.ShapeRadius : table.CleanRadius, To: to).Quantised);
         var op = new DigOp(kind, at, SculptRadius(table, p.Id, SandboxHands.InfiniteParts)).Quantised;
+        var asked = op;
+        if (kind == DigKind.Scoop && !Constructs.PitPlans.KeepBall(ref op))
+            return "the pit plan's wall: cut by it with the Bench mode (or guard it off in Survey mode)"; // (a guarded plan's walls and floor stop the dig: PitPlans.cs)
         Span<float> volume = stackalloc float[(int)GroundKind.COUNT];
         var total = e.Measure(in op, table.Ground, table.StoneDepth, volume);
+        if (total <= 0 && op != asked)
+            return "down to the pit plan's floor here (guard it off in Survey mode to dig on)";
         return kind == DigKind.Scoop ? SculptDig(p, table, inv, in op, total, volume) : SculptFill(table, e, inv, in op, total, volume);
     }
 

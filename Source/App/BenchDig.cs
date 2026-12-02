@@ -283,19 +283,18 @@ public static partial class SelfTest
 
     /// <summary>
     /// A big pit (docs/sandbox/TERRAIN-DIGGING.md "Pit blocks"): six levels of bench cuts stepped down a 24 m square, then 4,000 scoops worked
-    /// over its floor, so its blocks fold. Prints what the ops cost (worst: one that folds), the log against the ops applied, the folds and their
-    /// blobs, what a joiner is sent, and replays that into cleared ground to show it comes back the same, bit for bit.
+    /// over its floor, beside 60,000 scoops of a worked world. Prints what the ops cost, the log against the ops applied, the ground as state by
+    /// block (all written, then kept ready), the server tick's upkeep, what a joiner is sent and a save holds, and replays both into cleared
+    /// ground to show it comes back the same, bit for bit.
     /// </summary>
     private static void BenchPit(IDigGround ground, Vector3 pit, Vector3 up, Vector3 east, Vector3 north, Func<Vector3, Vector3> onGround, Action<string, string> line)
     {
-        var pits = ground is PlanetEdits pe ? pe.Pits : ((TerrainEdits)ground).Pits;
         ulong Digest() => ground is PlanetEdits p ? p.StateDigest() : ((TerrainEdits)ground).StateDigest();
-        // A long log first (a worked world): 60,000 small scoops 2 m apart over a 490 m square beside the pit, too few in any block to fold,
-        // so the pit's folds walk a log near MaxOps.
+        // A long log first (a worked world): 60,000 small scoops 2 m apart over a 490 m square beside the pit.
         for (var k = 0; k < 60000; k++)
             ground.Apply(new DigOp(DigKind.Scoop, onGround(pit - east * 500f + east * (k % 245 * 2f) + north * (k / 245 * 2f - 245f)) - up * 0.1f, 0.4f).Quantised);
         var before = ground.Ops.Count;
-        int applied = 0, folds = pits.Folds;
+        var applied = 0;
         double sum = 0, worst = 0;
         void Apply(DigOp op)
         {
@@ -328,8 +327,36 @@ public static partial class SelfTest
             var p = pit + east * (6f + k * 7 % 24 * 0.5f) + north * (6f + k * 13 % 24 * 0.5f);
             Apply(new DigOp(DigKind.Scoop, onGround(p) - up * 0.3f, 0.8f));
         }
-        line("pit scoops 0.8 m (folds in them)", $"{sum / scoops,8:0.0} us an op, worst {worst,8:0.0}");
-        line("pit log", $"{applied} ops changed the ground, log {before} -> {ground.Ops.Count}; {pits.Folds - folds} folds, {pits.Dropped} entries dropped, {pits.BlobBytes / 1024.0:0.0} KB of blobs");
+        line("pit scoops 0.8 m", $"{sum / scoops,8:0.0} us an op, worst {worst,8:0.0}");
+        line("pit log", $"{applied} ops changed the ground, log {before} -> {ground.Ops.Count} (keeps the last {PitBlocks.LogWindow}), {ground.Applied} applied since cleared");
+        // The ground as state by block: every block written (as after a load of an old save), then again with every blob kept.
+        var state = new List<DigOp>();
+        var t2 = Stopwatch.GetTimestamp();
+        ground.State(state, pit);
+        var cold = Stopwatch.GetElapsedTime(t2).TotalMilliseconds;
+        long stateBytes = 0;
+        foreach (var op in state)
+            stateBytes += op.Blob!.Length;
+        t2 = Stopwatch.GetTimestamp();
+        ground.State(state, pit);
+        var warm = Stopwatch.GetElapsedTime(t2).TotalMilliseconds;
+        line("state by block", $"{state.Count} blocks, {stateBytes / 1024.0:0.0} KB; all written {cold:0.0} ms ({cold * 1000 / Math.Max(state.Count, 1):0} us a block), kept {warm:0.00} ms");
+        // The server's upkeep: 40 scoops in the pit, then ticks until their blocks are written again (they wait PitBlocks.SettleTicks first).
+        for (var k = 0; k < 40; k++)
+            ground.Apply(new DigOp(DigKind.Scoop, onGround(pit + east * (8f + k % 8) + north * (8f + k / 8)) - up * 0.3f, 0.8f).Quantised);
+        double upWorst = 0, upSum = 0;
+        int upTicks = 0, upWrote = 0;
+        for (var k = 0; k < PitBlocks.SettleTicks + 400; k++)
+        {
+            var t3 = Stopwatch.GetTimestamp();
+            var wrote = ground.Upkeep();
+            var us = Stopwatch.GetElapsedTime(t3).TotalMicroseconds;
+            upWorst = Math.Max(upWorst, us);
+            upSum += us;
+            upTicks++;
+            upWrote += wrote;
+        }
+        line("upkeep a server tick", $"{upSum / upTicks,8:0.0} us, worst {upWorst,8:0.0}; {upWrote} blocks written again after 40 scoops (budget {PitBlocks.UpkeepMs} ms)");
         // A joiner: the log as the wire sends it, applied to cleared ground.
         var digest = Digest();
         var w = new PacketWriter();
@@ -351,19 +378,23 @@ public static partial class SelfTest
         var same = Digest() == digest;
         line("joiner's replay", $"{bytes / 1024.0,8:0.0} KB in {packets.Count} packets, {replay:0.0} ms; ground {(same ? "the same" : "DIFFERS")}");
         if (!same)
-            Console.WriteLine($"[dig bench] FAILED: a joiner's replay of the folded log differs from the ground that made it");
-        // A world save: the ground section's ops written and read back into cleared ground.
+            Console.WriteLine($"[dig bench] FAILED: a joiner's replay of the ground's state differs from the ground that made it");
+        // A world save: the ground section (its state by block) written and read back into cleared ground.
         var sw = new SaveWriter();
-        foreach (var op in ground.Ops)
+        ground.State(state, default);
+        foreach (var op in state)
             WorldSaveWriter.WriteGroundOp(sw, in op);
-        var n = ground.Ops.Count;
+        var n = state.Count;
         ground.Clear();
         var sr = new SaveReader(sw.Span.ToArray());
         for (var k = 0; k < n; k++)
             if (WorldSaveWriter.ReadGroundOp(sr, out var op))
                 ground.Apply(op);
         same = Digest() == digest;
-        line("world save's ground", $"{sw.Length / 1024.0,8:0.0} KB, {n} entries; ground {(same ? "the same" : "DIFFERS")}");
+        var t4 = Stopwatch.GetTimestamp();
+        ground.State(state, default); // (after a load every block's blob is the one it was given: nothing to write)
+        var afterLoad = Stopwatch.GetElapsedTime(t4).TotalMilliseconds;
+        line("world save's ground", $"{sw.Length / 1024.0,8:0.0} KB, {n} entries; ground {(same ? "the same" : "DIFFERS")}; saved again after the load in {afterLoad:0.0} ms");
         if (!same)
             Console.WriteLine($"[dig bench] FAILED: a world save's ground differs from the ground that made it");
     }

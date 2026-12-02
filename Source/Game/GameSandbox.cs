@@ -484,6 +484,8 @@ public sealed partial class Game
             Constructs.Step(World.Query, World.TickDt);
         AllocProfile.Mark("sandbox: after constructs");
         MegaDigTick(); // (a big crater's next band: GameSandboxMegaBlast.cs)
+        PitPlansTick(now); // (pit plans: their measure and their list to every peer, GameSandboxPitPlans.cs)
+        DigGroundIfMade?.Upkeep(); // (dug blocks' state kept ready for a save or a join, under half a millisecond: PitBlocks.cs)
         if (Constructs.ShellCount > 0)
             ShellTrails(); // (artillery in the air, as drawn here: GameSandboxShells.cs)
         SandboxRidersFollow(); // (riders are where their constructs now put them: GameSandboxRide.cs)

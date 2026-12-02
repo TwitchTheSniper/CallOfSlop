@@ -68,7 +68,7 @@ public interface IScoopGround
     /// <summary>Does ground get dug in this game on this map? Off: scoops are solid, and what they tip out is left as bundles.</summary>
     bool Live { get; }
 
-    /// <summary>Is there room in the terrain log?</summary>
+    /// <summary>Can the ground take a change now? (Once room in the terrain log; the log no longer fills: PitBlocks.cs.)</summary>
     bool LogRoom { get; }
 
     float Measure(in DigOp op, Span<float> byKind);
@@ -475,7 +475,8 @@ public static class ConstructScoops
         Span<float> vol = stackalloc float[(int)GroundKind.COUNT];
         var centre = BiteAt(mid, motion, up, r);
         var probe = new DigOp(kind, centre, r).Quantised;
-        if (g.Measure(in probe, vol) <= 0)
+        var guarded = !world.PitPlans.KeepBall(ref probe); // (a guarded pit plan's floor and walls hold a bucket as hard ground: PitPlans.cs)
+        if (guarded || g.Measure(in probe, vol) <= 0)
         {
             if (Depth(query, mid) > EngageDepth)
                 s.Hard = HardSeconds; // (in the ground, and none of it can be cut: bedrock, the map's edge. It meets what is there as a solid)
@@ -530,6 +531,8 @@ public static class ConstructScoops
         {
             var off = (n - (sd.Bites - 1) * 0.5f) * (sd.Width / sd.Bites);
             var op = new DigOp(kind, BiteAt(mid + along * off, motion, up, r), r).Quantised;
+            if (!world.PitPlans.KeepBall(ref op))
+                continue; // (by a guarded pit plan's wall)
             var total = g.Measure(in op, vol);
             if (g.Dig(op) != 0)
                 gained += takeOre ? ore.UnitsIn(total) * sd.Keep[best] : vol[best] * (1 - share) * sd.Keep[best] * table.Units[best];

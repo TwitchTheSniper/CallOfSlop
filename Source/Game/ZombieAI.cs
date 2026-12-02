@@ -327,6 +327,8 @@ public sealed partial class Game
             {
                 if (now - z.StateAt > 1.5)
                 {
+                    if (z.SbNest != 0)
+                        NestQueenDied(z); // (a nest's matriarch: GameSandboxNests.cs)
                     Horde.RemoveAt(i);
                     _zById.Remove(z.Id);
                     FreeZombieSlot(z);

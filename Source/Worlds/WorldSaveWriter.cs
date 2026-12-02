@@ -41,7 +41,7 @@ public static class WorldSaveWriter
         return kind <= GroundShape.LastKind;
     }
 
-    public const uint Names = 0x53454D41, Players = 0x53594C50, Stores = 0x53524F54, Bodies = 0x53594442, Links = 0x534B4E4C, Ground = 0x53444E47, Resources = 0x53435352, Space = 0x53435053, Misc = 0x4353494D, Riders = 0x53524452, Connectors = 0x534E4E43, NoCollide = 0x4C4F434E, Story = 0x59525453, SpaceAway = 0x59415753, SpaceSeats = 0x54455353, Origin = 0x4E494752, FactionsTag = 0x4E544346, FactionLooks = 0x32544346, Opening = 0x4E45504F, TutorialTag = 0x52545554, Fate = 0x45544146, DepotTag = 0x4F504544, ToolsTag = 0x4C4F4F54, FirstsTag = 0x54535246, QuarryTag = 0x52415551, DesignsTag = 0x4E475344, StartTag = 0x54525453, LinkTag = 0x4B4E494C, CrewTag = 0x57455243, PowersTag = 0x52574F50, FleetTag = 0x54454C46, ControllersTag = 0x4C525443, BakedTag = 0x454B4142, ShipDesignTag = 0x47494453, MarketsTag = 0x544B524D;
+    public const uint Names = 0x53454D41, Players = 0x53594C50, Stores = 0x53524F54, Bodies = 0x53594442, Links = 0x534B4E4C, Ground = 0x53444E47, Resources = 0x53435352, Space = 0x53435053, Misc = 0x4353494D, Riders = 0x53524452, Connectors = 0x534E4E43, NoCollide = 0x4C4F434E, Story = 0x59525453, SpaceAway = 0x59415753, SpaceSeats = 0x54455353, Origin = 0x4E494752, FactionsTag = 0x4E544346, FactionLooks = 0x32544346, Opening = 0x4E45504F, TutorialTag = 0x52545554, Fate = 0x45544146, DepotTag = 0x4F504544, ToolsTag = 0x4C4F4F54, FirstsTag = 0x54535246, QuarryTag = 0x52415551, DesignsTag = 0x4E475344, StartTag = 0x54525453, LinkTag = 0x4B4E494C, CrewTag = 0x57455243, PowersTag = 0x52574F50, FleetTag = 0x54454C46, ControllersTag = 0x4C525443, BakedTag = 0x454B4142, ShipDesignTag = 0x47494453, MarketsTag = 0x544B524D, PitPlansTag = 0x53544950, NestsTag = 0x5453454E;
 
     /// <summary>Makes and writes the file. Null when it's on disk, else why not.</summary>
     public static string? Run(string folder, WorldSnapshot s)
@@ -214,6 +214,8 @@ public static class WorldSaveWriter
             w.Section(ControllersTag, () => w.I32(ctl.Length).Bytes(ctl)); // (the powers' controllers, Crew/CrewControllers.cs: after POWR and FLET; its missions find their groups again at each power's next think; an older reader skips it)
         if (s.Markets is { } markets)
             w.Section(MarketsTag, () => w.I32(markets.Length).Bytes(markets)); // (the stations' stock and this world's moorings, Game/GameStationSave.cs: an older reader skips it)
+        if (s.Nests is { } nests)
+            w.Section(NestsTag, () => w.I32(nests.Length).Bytes(nests)); // (the wilds' nests cleared or hurt, Game/GameSandboxNests.cs: an older reader skips it)
         if (s.LinkLedger is { } ledger)
             w.Section(LinkTag, () => w.Bytes(ledger)); // (the link ledger, LinkedLogisticsLedger.cs: a section of its own, so an older reader skips it)
         w.Section(Stores, () =>
@@ -242,6 +244,13 @@ public static class WorldSaveWriter
             foreach (ref var op in s.Ops.AsSpan(0, s.OpCount))
                 WriteGroundOp(w, in op);
         });
+        if (s.PitPlanCount > 0)
+            w.Section(PitPlansTag, () =>
+            {
+                w.U16(s.PitPlanNext).U8((byte)s.PitPlanCount); // (the world's pit plans, PitPlans.cs: a section of its own, so an older reader skips it)
+                for (var k = 0; k < s.PitPlanCount; k++)
+                    PitPlanSet.Save(w, in s.PitPlans[k]);
+            });
         if (s.Resources is { } field)
             w.Section(Resources, () =>
             {
