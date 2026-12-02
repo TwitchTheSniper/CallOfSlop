@@ -26,7 +26,7 @@ namespace CallOfSlop;
 /// </para>
 /// Runs on a worker thread (<see cref="Start"/>); nothing here touches the GL.
 /// </summary>
-public static class ShipLightBake
+public static partial class ShipLightBake
 {
     /// <summary>The cell's side (m).</summary>
     public const float Cell = 0.1f;
@@ -67,15 +67,19 @@ public static class ShipLightBake
     {
         public Vector3 Origin;
         public float Cell;
-        public int NX, NY, NZ, BX, BY, BZ, AX, AY, AZ, Kept, Used;
+        public int NX, NY, NZ, BX, BY, BZ, AX, AY, AZ, Kept, Used, OpenBricks;
         public int Slots => AX * AY * AZ;
+        // (the bricks with no light whose sky is mixed: their sky alone, a byte a cell, in an atlas of their own, ShipLightBake.Sky.cs; index SkyBit | slot + 1)
+        public int SAX, SAY, SAZ, SkyKept, SkyUsed;
+        public int SkySlots => SAX * SAY * SAZ;
+        public sbyte[] SkyAtlas = [];
         public uint[] Index = [];
         public uint[] Light = [];
         public sbyte[] Dir = [];
         public int Lamps;
         public long Rays;
         public double Ms;
-        public long Bytes => (long)Light.Length * 8 + Index.Length * 4;
+        public long Bytes => (long)Light.Length * 8 + Index.Length * 4 + SkyAtlas.Length;
     }
 
     /// <summary>A body's bake, kept for its doors' bakes: what they can't change, and the doors as they were last baked.</summary>
@@ -89,20 +93,26 @@ public static class ShipLightBake
         internal float[] DoorTris = []; // (the doors' triangles as last baked)
         internal int DoorTriCount;
         internal Voxels Vox = null!;
+        internal SkyCells Sky = null!; // (each cell's sky: ShipLightBake.Sky.cs)
+
+        /// <summary>Does a still part stand between rest-frame point <paramref name="p"/> and <paramref name="p"/> + <paramref name="d"/> (the gun's sun at the eye; the doors left out: a worker may be changing them)?</summary>
+        public bool SkyBlocked(Vector3 p, Vector3 d) => Still.Blocked(p, p + d);
+        internal long SkyRays;
+        internal double SkyMs;
         internal Accum Sums = null!; // (every lamp's light summed, kept: a door's bake takes a lamp's off and puts it back. 12 KB a brick: 67 MB on the Zero Day)
         internal int Stamp, StillCount;
         internal int[] DoorPart = [];
         internal Quaternion[] DoorQ = [];
         internal Vector3[] DoorT = [], DoorLo = [], DoorHi = [];
         internal bool[] DoorShown = [];
-        internal readonly Stack<int> Free = new();
+        internal readonly Stack<int> Free = new(), SkyFree = new();
     }
 
     /// <summary>What a bake gives: a whole new <see cref="Ship"/>, or the atlas bricks a door's bake wrote (and whether the index changed), or that it needs a whole bake.</summary>
     public sealed class Result
     {
         public Ship? Ship;
-        public readonly List<int> Slots = [];
+        public readonly List<int> Slots = []; // (a light atlas slot, or ~slot of the sky's atlas)
         public bool Index, NeedFull;
     }
 
@@ -155,7 +165,7 @@ public static class ShipLightBake
         }
         if (full)
             s.Name = DesignParts.ShownName(c.Parts[0].D) ?? $"body {c.Id}";
-        return s.LampCount > 0;
+        return s.LampCount > 0 || s.StillCount > 0; // (no lamp: its sky alone)
     }
 
     /// <summary>
@@ -250,17 +260,11 @@ public static class ShipLightBake
         var dlo = new Vector3[s.Doors.Count];
         var dhi = new Vector3[s.Doors.Count];
         var doors = Place(s.Doors, out var doorCount, ref mlo, ref mhi, dlo, dhi);
-        if (s.Lamps.Count == 0 || stillCount + doorCount == 0)
+        if (stillCount + doorCount == 0)
             return null;
-        // The grid: the lamps' reach, within the mesh.
-        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
-        foreach (var l in s.Lamps)
-        {
-            var a = Vector3.Abs(l.Half);
-            (lo, hi) = (Vector3.Min(lo, l.At - a - new Vector3(Range)), Vector3.Max(hi, l.At + a + new Vector3(Range)));
-        }
-        lo = Vector3.Max(lo, mlo - new Vector3(Cell));
-        hi = Vector3.Min(hi, mhi + new Vector3(Cell));
+        // The grid: the whole mesh and a margin (its sky: ShipLightBake.Sky.cs; a lamp's reach stays inside it).
+        var lo = mlo - new Vector3(SkyMargin);
+        var hi = mhi + new Vector3(SkyMargin);
         var size = hi - lo;
         if (size.X <= 0 || size.Y <= 0 || size.Z <= 0)
             return null;
@@ -278,6 +282,8 @@ public static class ShipLightBake
         for (var k = 0; k < s.Doors.Count; k++)
             (ship.DoorPart[k], ship.DoorQ[k], ship.DoorT[k], ship.DoorShown[k]) = (s.Doors[k].Part, s.Doors[k].Q, s.Doors[k].T, s.Doors[k].Shown);
         ship.Vox.Still(still, stillCount);
+        var glass = PlaceGlass(s.Still, out var glassCount);
+        ship.Vox.Glass(glass, glassCount);
         ship.Vox.Doors(doors, doorCount);
         ship.Doors = new Bvh(doors, doorCount);
         (ship.DoorTris, ship.DoorTriCount) = (doors, doorCount);
@@ -285,7 +291,7 @@ public static class ShipLightBake
         var acc = ship.Sums = new Accum(0, 0, 0, nx, ny, nz);
         long rays = -1;
         string how = "CPU";
-        if (ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, null))
+        if (ship.Lamps.Length > 0 && ShipLightGpu.Usable && ShipLightGpu.Fits(ship.Still, ship.Doors, null))
         {
             // (the GPU's tracer: ShipLightGpu.cs; the floods here on the pool, every lamp's cells and rays there)
             var tasks = new List<GpuLamp>();
@@ -311,13 +317,20 @@ public static class ShipLightBake
                 rays += LightOne(lamp, occ, ship.Vox, ship.Vox.Flood(lamp, ++ship.Stamp), lo, cell, 0, 0, 0, nx - 1, ny - 1, nz - 1, acc, 1f);
             }
         }
-        var grid = acc.Pack(nx, ny, nz);
+        // The sky's share at every cell (ShipLightBake.Sky.cs), on the pool.
+        var lampMs = sw.Elapsed.TotalMilliseconds;
+        ship.Sky = new SkyCells(nx, ny, nz);
+        ship.Grid = new Grid { Origin = lo, Cell = cell, NX = nx, NY = ny, NZ = nz };
+        ship.Vox.FloodSky();
+        ship.SkyRays = SkyCellsIn(ship, occ, 0, 0, 0, nx - 1, ny - 1, nz - 1, false);
+        ship.SkyMs = sw.Elapsed.TotalMilliseconds - lampMs;
+        var grid = acc.Pack(nx, ny, nz, ship.Sky);
         (grid.Origin, grid.Cell, grid.Lamps, grid.Rays) = (lo, cell, ship.Lamps.Length, rays);
         grid.Ms = sw.Elapsed.TotalMilliseconds;
         ship.Grid = grid;
         if (cell > Cell * 1.01f)
             Console.WriteLine($"[shiplight] \"{s.Name}\": its lamps reach {size.X:0}x{size.Y:0}x{size.Z:0} m, past {MaxBricks:N0} bricks of {Cell * 100:0} cm cells: cells of {cell * 100:0.#} cm");
-        Console.WriteLine($"[shiplight] \"{s.Name}\": {ship.Lamps.Length} lamps baked into {grid.Kept:N0} of {grid.BX * grid.BY * grid.BZ:N0} bricks of {Brick}^3 cells of {cell * 100:0.#} cm ({grid.Bytes / 1048576.0:0.0} MB with room for {grid.Slots - grid.Kept:N0} more; {nx}x{ny}x{nz} cells dense would be {(long)nx * ny * nz * 8 / 1048576.0:0} MB), {stillCount + doorCount:N0} triangles, {rays:N0} rays, {grid.Ms:0} ms on the {how}");
+        Console.WriteLine($"[shiplight] \"{s.Name}\": {ship.Lamps.Length} lamps and the sky baked into {grid.Kept:N0} of {grid.BX * grid.BY * grid.BZ:N0} bricks of {Brick}^3 cells of {cell * 100:0.#} cm, {grid.SkyKept:N0} more of sky alone, {grid.OpenBricks:N0} open ({grid.Bytes / 1048576.0:0.0} MB with room for {grid.Slots - grid.Kept:N0} more; {nx}x{ny}x{nz} cells dense would be {(long)nx * ny * nz * 8 / 1048576.0:0} MB), {stillCount + doorCount:N0} triangles, {rays:N0} lamp rays in {lampMs:0} ms on the {how}, {ship.SkyRays:N0} sky rays in {ship.SkyMs:0} ms ({glassCount:N0} window triangles), {grid.Ms:0} ms in all");
         return ship;
     }
 
@@ -358,6 +371,7 @@ public static class ShipLightBake
         if (moved == 0 && switched == 0)
             return r;
         ship.Sums.Untouch(); // (the bricks this bake adds to are packed again, no others)
+        ship.Sky.Untouch();
         Vector3 mlo = new(float.MaxValue), mhi = new(float.MinValue), blo = mlo, bhi = mhi;
         var oldDoors = ship.Doors;
         var (oldTris, oldCount) = (ship.DoorTris, ship.DoorTriCount);
@@ -470,30 +484,41 @@ public static class ShipLightBake
         }
         for (var li = 0; li < ship.Lamps.Length; li++)
             ship.Eff[li] = s.Eff[li];
-        if (work.Count == 0)
-            return r; // (no lamp near it)
-        return PackLocal(ship, r, sw, bx0, by0, bz0, bx1, by1, bz1, rlo, rhi, moved, switched, work.Count, maybe.Count, rays, "CPU");
+        return PackLocal(ship, r, sw, bx0, by0, bz0, bx1, by1, bz1, rlo, rhi, moved, switched, work.Count, maybe.Count, rays, "CPU", blo, bhi);
     }
 
     /// <summary>A door's or switch's bake, its sums changed: the bricks of cells (<paramref name="bx0"/>.. <paramref name="bx1"/>) packed again, and those that changed named in <paramref name="r"/>.</summary>
-    private static Result PackLocal(Ship ship, Result r, Stopwatch sw, int bx0, int by0, int bz0, int bx1, int by1, int bz1, Vector3 rlo, Vector3 rhi, int moved, int switched, int lit, int maybe, long rays, string how)
+    private static Result PackLocal(Ship ship, Result r, Stopwatch sw, int bx0, int by0, int bz0, int bx1, int by1, int bz1, Vector3 rlo, Vector3 rhi, int moved, int switched, int lit, int maybe, long rays, string how, Vector3 blo, Vector3 bhi)
     {
+        // The sky round the doors' old and new places (ShipLightBake.Sky.cs), with the doors as they are now.
+        var skyAt = sw.Elapsed.TotalMilliseconds;
+        var skyRays = moved > 0 ? SkyLocal(ship, blo, bhi, ref bx0, ref by0, ref bz0, ref bx1, ref by1, ref bz1, ref rlo, ref rhi) : 0;
+        var skyMs = sw.Elapsed.TotalMilliseconds - skyAt;
+        if (bx1 < 0)
+            return r; // (nothing near a lamp or the sky)
         var g = ship.Grid;
         var acc = ship.Sums;
+        var sky = ship.Sky;
         var packAt = sw.Elapsed.TotalMilliseconds;
         var scanned = 0;
         // The bricks it may have changed packed again, and their low neighbours (whose last cells are those bricks' first).
         Span<uint> light = stackalloc uint[Stored * Stored * Stored];
         Span<sbyte> dir = stackalloc sbyte[Stored * Stored * Stored * 4];
         var freed = new List<int>();
+        var skyFreed = new List<int>();
         int tx = g.AX * Stored, ty = g.AY * Stored;
         for (var bz = Math.Max(0, bz0 - 1); bz <= Math.Min(g.BZ - 1, bz1); bz++)
             for (var by = Math.Max(0, by0 - 1); by <= Math.Min(g.BY - 1, by1); by++)
                 for (var bx = Math.Max(0, bx0 - 1); bx <= Math.Min(g.BX - 1, bx1); bx++)
                 {
-                    if (!acc.Touched(bx, by, bz) && !acc.Touched(bx + 1, by, bz) && !acc.Touched(bx, by + 1, bz) && !acc.Touched(bx + 1, by + 1, bz)
-                        && !acc.Touched(bx, by, bz + 1) && !acc.Touched(bx + 1, by, bz + 1) && !acc.Touched(bx, by + 1, bz + 1) && !acc.Touched(bx + 1, by + 1, bz + 1))
-                        continue; // (its sums are as they were packed)
+                    var touched = false;
+                    for (var o = 0; o < 8 && !touched; o++)
+                    {
+                        int ix = bx + (o & 1), iy = by + ((o >> 1) & 1), iz = bz + (o >> 2);
+                        touched = acc.Touched(ix, iy, iz) || sky.Touched(ix, iy, iz);
+                    }
+                    if (!touched)
+                        continue; // (its sums and sky are as they were packed)
                     scanned++;
                     var any = false;
                     for (var z = 0; z < Stored; z++)
@@ -503,19 +528,54 @@ public static class ShipLightBake
                                 var c = (z * Stored + y) * Stored + x;
                                 var (a, o) = acc.At(bx * Brick + x, by * Brick + y, bz * Brick + z);
                                 Encode(a, o, out light[c], dir.Slice(c * 4, 4));
+                                dir[c * 4 + 3] = (sbyte)sky.Get(bx * Brick + x, by * Brick + y, bz * Brick + z);
                                 any |= light[c] != 0;
                             }
                     var bi = (bz * g.BY + by) * g.BX + bx;
-                    var slot = (int)g.Index[bi] - 1;
+                    var id = g.Index[bi];
+                    var slot = (id & SkyBit) != 0 ? -1 : (int)id - 1; // (in the light's atlas)
+                    var skySlot = id != Open && (id & SkyBit) != 0 ? (int)(id & ~SkyBit) - 1 : -1; // (in the sky's)
+                    var fp = sky.Footprint(bx, by, bz);
                     if (!any)
                     {
+                        // No light: all open, all shut, or its sky alone in the sky's atlas.
                         if (slot >= 0)
-                        {
-                            (g.Index[bi], r.Index) = (0, true);
                             freed.Add(slot);
+                        if (fp != 2)
+                        {
+                            if (skySlot >= 0)
+                                skyFreed.Add(skySlot);
+                            var now = fp == 1 ? Open : 0u;
+                            if (id != now)
+                                (g.Index[bi], r.Index) = (now, true);
+                            continue;
                         }
+                        if (skySlot < 0)
+                        {
+                            if (ship.SkyFree.Count > 0)
+                                skySlot = ship.SkyFree.Pop();
+                            else if (g.SkyUsed < g.SkySlots)
+                                skySlot = g.SkyUsed++;
+                            else
+                            {
+                                r.NeedFull = true; // (no room left in the sky's atlas)
+                                return r;
+                            }
+                            (g.Index[bi], r.Index) = (SkyBit | (uint)(skySlot + 1), true);
+                        }
+                        else if (SameSky(g, skySlot, dir))
+                            continue;
+                        int qx = skySlot % g.SAX * Stored, qy = skySlot / g.SAX % g.SAY * Stored, qz = skySlot / (g.SAX * g.SAY) * Stored;
+                        int stx = g.SAX * Stored, sty = g.SAY * Stored;
+                        for (var z = 0; z < Stored; z++)
+                            for (var y = 0; y < Stored; y++)
+                                for (var x = 0; x < Stored; x++)
+                                    g.SkyAtlas[((long)(qz + z) * sty + qy + y) * stx + qx + x] = dir[((z * Stored + y) * Stored + x) * 4 + 3];
+                        r.Slots.Add(~skySlot);
                         continue;
                     }
+                    if (skySlot >= 0)
+                        skyFreed.Add(skySlot);
                     if (slot < 0)
                     {
                         if (ship.Free.Count > 0)
@@ -544,10 +604,20 @@ public static class ShipLightBake
                 }
         foreach (var f in freed)
             ship.Free.Push(f);
+        foreach (var f in skyFreed)
+            ship.SkyFree.Push(f);
         g.Kept = g.Used - ship.Free.Count;
+        g.SkyKept = g.SkyUsed - ship.SkyFree.Count;
         acc.Untouch();
+        sky.Untouch();
+        g.OpenBricks = 0;
+        foreach (var id in g.Index)
+            if (id == Open)
+                g.OpenBricks++;
         var sz3 = (rhi - rlo) * g.Cell;
-        Console.WriteLine($"[shiplight] \"{ship.Name}\": {moved} door part(s) moved, {switched} lamps switched: {lit} lamps lit again ({maybe} in a door's reach) over {sz3.X:0.#}x{sz3.Y:0.#}x{sz3.Z:0.#} m at most, {r.Slots.Count:N0} bricks written ({g.Kept:N0} kept, room for {g.Slots - g.Kept:N0}), {rays:N0} rays, {sw.Elapsed.TotalMilliseconds:0} ms on the {how}, {sw.Elapsed.TotalMilliseconds - packAt:0} ms packing {scanned:N0} bricks");
+        Console.WriteLine($"[shiplight] \"{ship.Name}\": {moved} door part(s) moved, {switched} lamps switched: {lit} lamps lit again ({maybe} in a door's reach) over {sz3.X:0.#}x{sz3.Y:0.#}x{sz3.Z:0.#} m at most, {r.Slots.Count:N0} bricks written ({g.Kept:N0} kept, room for {g.Slots - g.Kept:N0}; the sky's {g.SkyKept:N0}, room for {g.SkySlots - g.SkyKept:N0}), {rays:N0} rays, {sw.Elapsed.TotalMilliseconds:0} ms on the {how}, {sw.Elapsed.TotalMilliseconds - packAt:0} ms packing {scanned:N0} bricks");
+        if (skyRays > 0)
+            Console.WriteLine($"[shiplight] \"{ship.Name}\": the sky round the door(s) traced again: {skyRays:N0} rays in {skyMs:0} ms");
         return r;
     }
 
@@ -654,9 +724,7 @@ public static class ShipLightBake
         }
         for (var li = 0; li < ship.Lamps.Length; li++)
             ship.Eff[li] = s.Eff[li];
-        if (lit == 0)
-            return r; // (no lamp near it)
-        return PackLocal(ship, r, sw, bx0, by0, bz0, bx1, by1, bz1, rlo, rhi, moved, switched, lit, maybeCount, rays, how);
+        return PackLocal(ship, r, sw, bx0, by0, bz0, bx1, by1, bz1, rlo, rhi, moved, switched, lit, maybeCount, rays, how, blo, bhi);
     }
 
     /// <summary>
@@ -700,7 +768,8 @@ public static class ShipLightBake
     /// <summary>Cell (x, y, z) as the grid holds it now (its own brick's stored copy; none: dark).</summary>
     private static void Old(Grid g, int x, int y, int z, out uint light, Span<sbyte> dir)
     {
-        var slot = (int)g.Index[((z / Brick) * g.BY + y / Brick) * g.BX + x / Brick] - 1;
+        var id = g.Index[((z / Brick) * g.BY + y / Brick) * g.BX + x / Brick];
+        var slot = (id & SkyBit) != 0 ? -1 : (int)id - 1;
         if (slot < 0)
         {
             light = 0;
@@ -735,6 +804,19 @@ public static class ShipLightBake
                 if (!light.Slice(c, Stored).SequenceEqual(g.Light.AsSpan(t, Stored)) || !dir.Slice(c * 4, Stored * 4).SequenceEqual(g.Dir.AsSpan(t * 4, Stored * 4)))
                     return false;
             }
+        return true;
+    }
+
+    /// <summary>Does the sky's atlas brick <paramref name="slot"/> hold these cells' sky already (the w of each of <paramref name="dir"/>)?</summary>
+    private static bool SameSky(Grid g, int slot, ReadOnlySpan<sbyte> dir)
+    {
+        int qx = slot % g.SAX * Stored, qy = slot / g.SAX % g.SAY * Stored, qz = slot / (g.SAX * g.SAY) * Stored;
+        int stx = g.SAX * Stored, sty = g.SAY * Stored;
+        for (var z = 0; z < Stored; z++)
+            for (var y = 0; y < Stored; y++)
+                for (var x = 0; x < Stored; x++)
+                    if (g.SkyAtlas[((long)(qz + z) * sty + qy + y) * stx + qx + x] != dir[((z * Stored + y) * Stored + x) * 4 + 3])
+                        return false;
         return true;
     }
 
@@ -833,9 +915,11 @@ public static class ShipLightBake
         /// The kept bricks (any cell lit in its stored footprint) into the atlas, and the index of where each went (the whole grid's sums:
         /// <paramref name="gx"/> x <paramref name="gy"/> x <paramref name="gz"/> cells). The atlas is made a quarter bigger, for the bricks a door may light.
         /// </summary>
-        public Grid Pack(int gx, int gy, int gz)
+        public Grid Pack(int gx, int gy, int gz, SkyCells sky)
         {
             var keep = new List<int>();
+            var open = new List<int>();
+            var skyOnly = new List<int>();
             for (var bz = 0; bz < _bz; bz++)
                 for (var by = 0; by < _by; by++)
                     for (var bx = 0; bx < _bx; bx++)
@@ -846,18 +930,37 @@ public static class ShipLightBake
                             int ix = bx + (o & 1), iy = by + ((o >> 1) & 1), iz = bz + (o >> 2);
                             lit = ix < _bx && iy < _by && iz < _bz && _b[(iz * _by + iy) * _bx + ix] != null; // (its own, or a high neighbour its last cells filter into)
                         }
+                        var fp = sky.Footprint(bx, by, bz); // (its sky: all shut, all open or mixed)
                         if (lit)
                             keep.Add((bz * _by + by) * _bx + bx);
+                        else if (fp == 2)
+                            skyOnly.Add((bz * _by + by) * _bx + bx);
+                        else if (fp == 1)
+                            open.Add((bz * _by + by) * _bx + bx);
                     }
-            var room = keep.Count + keep.Count / 4 + 64;
-            var side = Math.Max(1, (int)Math.Ceiling(Math.Cbrt(room)));
-            int ax = side, ay = side, az = Math.Max(1, (room + side * side - 1) / (side * side));
+            var (ax, ay, az) = AtlasSize(keep.Count, keep.Count / 4 + 64);
+            var (sax, say, saz) = AtlasSize(skyOnly.Count, skyOnly.Count / 2 + 1024); // (a byte a cell: a door that lets the sky into a shut room makes many, 0.7 MB a thousand)
             int tx = ax * Stored, ty = ay * Stored, tz = az * Stored;
+            int stx = sax * Stored, sty = say * Stored, stz = saz * Stored;
             var g = new Grid
             {
                 NX = gx, NY = gy, NZ = gz, BX = _bx, BY = _by, BZ = _bz, AX = ax, AY = ay, AZ = az, Kept = keep.Count, Used = keep.Count,
-                Index = new uint[_bx * _by * _bz], Light = new uint[(long)tx * ty * tz], Dir = new sbyte[(long)tx * ty * tz * 4],
+                Index = new uint[_bx * _by * _bz], Light = new uint[(long)tx * ty * tz], Dir = new sbyte[(long)tx * ty * tz * 4], OpenBricks = open.Count,
+                SAX = sax, SAY = say, SAZ = saz, SkyKept = skyOnly.Count, SkyUsed = skyOnly.Count, SkyAtlas = new sbyte[(long)stx * sty * stz],
             };
+            foreach (var bi in open)
+                g.Index[bi] = Open;
+            Parallel.For(0, skyOnly.Count, k =>
+            {
+                var bi = skyOnly[k];
+                g.Index[bi] = SkyBit | (uint)(k + 1);
+                int bx = bi % _bx, by = bi / _bx % _by, bz = bi / (_bx * _by);
+                int sx = k % sax * Stored, sy = k / sax % say * Stored, sz = k / (sax * say) * Stored;
+                for (var z = 0; z < Stored; z++)
+                    for (var y = 0; y < Stored; y++)
+                        for (var x = 0; x < Stored; x++)
+                            g.SkyAtlas[((long)(sz + z) * sty + sy + y) * stx + sx + x] = (sbyte)sky.Get(bx * Brick + x, by * Brick + y, bz * Brick + z);
+            });
             Parallel.For(0, keep.Count, k =>
             {
                 var bi = keep[k];
@@ -870,10 +973,9 @@ public static class ShipLightBake
                         for (var x = 0; x < Stored; x++)
                         {
                             var (a, o) = At(bx * Brick + x, by * Brick + y, bz * Brick + z);
-                            if (a == null)
-                                continue;
                             var t = ((long)(sz + z) * ty + sy + y) * tx + sx + x;
                             Encode(a, o, out g.Light[t], d);
+                            d[3] = (sbyte)sky.Get(bx * Brick + x, by * Brick + y, bz * Brick + z);
                             d.CopyTo(g.Dir.AsSpan((int)(t * 4), 4));
                         }
             });
@@ -1149,6 +1251,107 @@ public static class ShipLightBake
         }
 
         public void Still(float[] tris, int count) => Lay(_still, tris, count);
+
+        // ---- The sky's regions (ShipLightBake.Sky.cs) ----
+        public const byte InO = 1, InR = 2, NearSolid = 4, NearR = 8;
+        private bool[]? _glass;
+        private byte[]? _reg;
+
+        /// <summary>The still parts' windows (the outside's flood stops at them).</summary>
+        public void Glass(float[] tris, int count)
+        {
+            _glass = new bool[_still.Length];
+            Lay(_glass, tris, count);
+        }
+
+        public int Index(int x, int y, int z) => (z * _ny + y) * _nx + x;
+        public Vector3 Centre(int x, int y, int z) => _origin + new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) * _v;
+
+        /// <summary>Each voxel's sky flags as last flooded (<see cref="FloodSky"/>).</summary>
+        public byte[] Regions() => _reg ?? FloodSky();
+
+        /// <summary>
+        /// The sky's regions with the doors as they are now: the outside (<see cref="InO"/>: flooded from the grid's edge through air,
+        /// not glass), where the sky gets to (<see cref="InR"/>: through air and glass), and each grown by a voxel all round
+        /// (<see cref="NearR"/>), and the voxels within one of a solid one (<see cref="NearSolid"/>).
+        /// </summary>
+        public byte[] FloodSky()
+        {
+            var n = _still.Length;
+            var reg = _reg ??= new byte[n];
+            Array.Clear(reg);
+            var queue = System.Buffers.ArrayPool<int>.Shared.Rent(n);
+            try
+            {
+                FloodFrom(reg, queue, InO, true);
+                FloodFrom(reg, queue, InR, false);
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<int>.Shared.Return(queue);
+            }
+            var tmp = new byte[n];
+            for (var i = 0; i < n; i++)
+                tmp[i] = (byte)((_solid[i] ? NearSolid : 0) | ((reg[i] & InR) != 0 ? NearR : 0));
+            Grow(tmp, reg);
+            return reg;
+        }
+
+        private void FloodFrom(byte[] reg, int[] queue, byte flag, bool glassStops)
+        {
+            int head = 0, tail = 0;
+            for (var z = 0; z < _nz; z++)
+                for (var y = 0; y < _ny; y++)
+                    for (var x = 0; x < _nx; x++)
+                        if (x == 0 || y == 0 || z == 0 || x == _nx - 1 || y == _ny - 1 || z == _nz - 1)
+                            Visit(Index(x, y, z));
+            while (head < tail)
+            {
+                var i = queue[head++];
+                int x = i % _nx, y = i / _nx % _ny, z = i / (_nx * _ny);
+                if (x > 0) Visit(i - 1);
+                if (x < _nx - 1) Visit(i + 1);
+                if (y > 0) Visit(i - _nx);
+                if (y < _ny - 1) Visit(i + _nx);
+                if (z > 0) Visit(i - _nx * _ny);
+                if (z < _nz - 1) Visit(i + _nx * _ny);
+            }
+
+            void Visit(int i)
+            {
+                if ((reg[i] & flag) != 0 || _solid[i] || glassStops && _glass != null && _glass[i])
+                    return;
+                reg[i] |= flag;
+                queue[tail++] = i;
+            }
+        }
+
+        /// <summary>The bits of <paramref name="src"/> grown by a voxel all round (26 neighbours: by x, then y, then z), ORed into <paramref name="dst"/>.</summary>
+        private void Grow(byte[] src, byte[] dst)
+        {
+            var a = src;
+            var b = new byte[a.Length];
+            for (var axis = 0; axis < 3; axis++)
+            {
+                int step = axis == 0 ? 1 : axis == 1 ? _nx : _nx * _ny, size = axis == 0 ? _nx : axis == 1 ? _ny : _nz;
+                Parallel.For(0, _nz, z =>
+                {
+                    for (var y = 0; y < _ny; y++)
+                        for (var x = 0; x < _nx; x++)
+                        {
+                            var i = Index(x, y, z);
+                            var c = axis == 0 ? x : axis == 1 ? y : z;
+                            var v = a[i];
+                            if (c > 0) v |= a[i - step];
+                            if (c < size - 1) v |= a[i + step];
+                            b[i] = v;
+                        }
+                });
+                (a, b) = (b, a);
+            }
+            for (var i = 0; i < dst.Length; i++)
+                dst[i] |= a[i];
+        }
 
         /// <summary>The doors as they are now over the still parts.</summary>
         public void Doors(float[] tris, int count)

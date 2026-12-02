@@ -94,6 +94,8 @@ public sealed partial class HordeCrowd
         if (_wPlanet is not { } planet)
             return;
         _wb = new CrowdWindowGround(planet, CrowdFrame.At(planet.GroundUnder(at)));
+        WindowFloodVersion = planet.EditsIfMade?.FloodVersion ?? 0;
+        WindowFloodHash = FloodHash(planet, _wb.Frame.O);
         _wPhase = 0;
         _wRow = 0;
         _wBuildTicks = 0;
@@ -394,6 +396,38 @@ public sealed partial class HordeCrowd
         WindowBuildMs = _wBuildMs;
         WindowBuildTicks = _wBuildTicks;
         WindowInstallMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+    }
+
+    /// <summary>The flood (PlanetEditsWater.cs) as it was when the window in use, or the one being laid, was begun: its version and the hash of the flooded columns under the window.</summary>
+    public int WindowFloodVersion;
+
+    public ulong WindowFloodHash;
+
+    /// <summary>The flooded columns within a window's reach of <paramref name="o"/> (its corners and a little), as a hash; 0 for none.</summary>
+    public static ulong FloodHash(Planetoid planet, Vector3 o)
+    {
+        if (planet.EditsIfMade is not { Wet: true } e || e.Flooded.Count == 0)
+            return 0;
+        var d = Vector3.Normalize(o - planet.Center);
+        return e.FloodHashWithin(d.X, d.Y, d.Z, Math.Cos(Math.Min(CrowdWindowGround.Half * 1.5 / planet.Radius, Math.PI)));
+    }
+
+    /// <summary>
+    /// Server, now and then: has a pit under the window flooded or drained since it was begun (its deep-water walls are
+    /// laid once)? Then a new one is laid at the same spot while this one carries on. True when one was begun.
+    /// </summary>
+    public bool WindowFloodStale()
+    {
+        if (!Windowed || _wb != null || _wPlanet is not { } planet || planet.EditsIfMade is not { } e || e.FloodVersion == WindowFloodVersion)
+            return false;
+        var hash = FloodHash(planet, Frame.O);
+        if (hash == WindowFloodHash)
+        {
+            WindowFloodVersion = e.FloodVersion;
+            return false;
+        }
+        BeginWindow(Frame.O);
+        return true;
     }
 
     /// <summary>Does the window (built, or being built) hold the world point <paramref name="w"/>, at least <paramref name="margin"/> m inside its edge?</summary>

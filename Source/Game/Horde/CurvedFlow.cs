@@ -71,6 +71,34 @@ public sealed class CurvedFlow
         public int Laid; // cells laid so far (building)
         public int TilesDone; // block tiles done (building)
         public long SolvedAt; // the tick the distances were last solved
+        public int FloodVersion; // the flood (PlanetEditsWater.cs) when laid, and its columns under the field as a hash
+        public ulong FloodHash;
+        public long FloodChecked; // the tick the flood was last compared
+    }
+
+    /// <summary>A ready field asks whether the flood under it changed at most this often (ticks): a pit that floods or drains is laid again.</summary>
+    public const int FloodCheckTicks = 120;
+
+    /// <summary>The flooded columns under a field at <paramref name="o"/> (its corners and a little), as a hash; 0 for none.</summary>
+    private static ulong FloodHash(Planetoid planet, Vector3 o)
+    {
+        if (planet.EditsIfMade is not { Wet: true } e || e.Flooded.Count == 0)
+            return 0;
+        var d = Vector3.Normalize(o - planet.Center);
+        return e.FloodHashWithin(d.X, d.Y, d.Z, Math.Cos(N * Cell * 0.75 / planet.Radius));
+    }
+
+    /// <summary>Has a pit under a ready field flooded or drained since it was laid? Asked at most every <see cref="FloodCheckTicks"/>.</summary>
+    private bool FloodStale(Planetoid planet, Field f)
+    {
+        if (planet.EditsIfMade is not { } e || e.FloodVersion == f.FloodVersion || _tick - f.FloodChecked < FloodCheckTicks || _floodHashed == _tick)
+            return false;
+        f.FloodChecked = _tick;
+        _floodHashed = _tick; // (one field a tick)
+        if (FloodHash(planet, f.O) != f.FloodHash)
+            return true;
+        f.FloodVersion = e.FloodVersion;
+        return false;
     }
 
     private readonly Field[] _front = new Field[MaxFields];
@@ -81,7 +109,7 @@ public sealed class CurvedFlow
     private readonly int[] _heap = new int[N * N * 8 + 16];
     private readonly float[] _heapKey = new float[N * N * 8 + 16];
     private Planetoid? _planet;
-    private long _tick;
+    private long _tick, _floodHashed = -1;
 
     /// <summary>A field's distances are solved again at most this often (ticks) as its player moves from cell to cell.</summary>
     public const int ResolveTicks = 12;
@@ -153,7 +181,7 @@ public sealed class CurvedFlow
             var back = _back[s] ??= new Field();
             if (front.Ready)
                 Live++;
-            if (!_building[s] && (!front.Ready || front.Owner != ids[k] || PlaneDist(front, feet[k]) > Recentre))
+            if (!_building[s] && (!front.Ready || front.Owner != ids[k] || PlaneDist(front, feet[k]) > Recentre || FloodStale(planet, front)))
                 StartLay(back, ids[k], feet[k], s);
             if (_building[s])
             {
@@ -226,9 +254,14 @@ public sealed class CurvedFlow
     private bool Lay(Planetoid planet, Field f, ref int budget)
     {
         var centre = planet.Center;
-        if (f.Laid == 0)
+        if (f.Laid == 0 && budget > 0) // (once, as its first cell goes in: a field waiting for budget hashes nothing)
+        {
             (f.WetSeas, f.WetRivers) = planet.WaterNear(f.O, N * Cell * 0.75f); // (the field's corners: half its diagonal and a little)
-        var wet = (f.WetSeas | f.WetRivers) != 0;
+            f.FloodVersion = planet.EditsIfMade?.FloodVersion ?? 0;
+            f.FloodHash = FloodHash(planet, f.O);
+            f.FloodChecked = _tick;
+        }
+        var wet = (f.WetSeas | f.WetRivers) != 0 || f.FloodHash != 0; // (a flooded pit may run past a sea's reach: a canal)
         var radius = planet.Radius;
         var tl = Stopwatch.GetTimestamp();
         while (f.Laid < N * N && budget > 0)

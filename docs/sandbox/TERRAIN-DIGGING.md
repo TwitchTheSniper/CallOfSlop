@@ -16,20 +16,13 @@ overhangs, tunnels and caves above caves are all just spans.
   from a dug column first. `HeightfieldCollision.HasVoids` is true once anything is dug, so movement, grenades and
   ragdolls take their cave-aware paths. A column's highest top slopes (see "Smooth tops"): height, normal, solidity and
   ray hits all read that slope, and so do every lower top and underside (see "Every surface slopes"). Between columns
-  whose ends don't meet there is still a wall.
+  whose ends don't meet there is still a wall, rounded in plan (see "Rounded walls").
 - **Drawing.** Only the faces where solid meets air are drawn (`TerrainEdits.CellFaces`). Where a dug column meets
   untouched ground, its wall follows that ground's sloping surface so the seam is closed. The terrain renderer turns dug
   cells into degenerate triangles in place (a chunk's index range never changes length). The faces go into one small
   mesh per drawing block of 8 x 8 cells (`DigBlocks`, `TerrainRendererDug.cs`); see "What it costs".
-- **Smoothed rims (drawing only).** The renderer asks for `CellFaces(..., smooth: true)` (`TerrainEditsSmooth.cs`):
-  marching squares on the columns. Where four columns meet and only one (or only three) of them is solid over a step at
-  least `MinSmoothStep` (1 m) tall, the lone column's quarter loses its corner triangle (or the open one's gains one),
-  legs half a column. A staircase outline becomes a line through its steps' middles, so a hole or a floating island
-  reads as round. Only those rim columns take the slower path (the Streamed Terrain island: 410k triangles against
-  368k as plain blocks); shorter steps (the island's 0.5 m terraces) and corners touching untouched ground keep their
-  squares. Rim columns keep level tops (the cut and filled corners are drawn on them). Collision, rays and physics
-  stay the square columns there (at most 0.18 m off at a corner). "Terrain digging" and
-  "Terrain streaming" check every smoothed face against the shape it draws (`DrawnSolid`).
+- **Rounded walls.** Walls don't stand on the column grid: each column corner (node) moves in plan so a staircase
+  outline reads as a curve, and drawing, collision and queries all follow it (see "Rounded walls").
 - **Physics bodies.** `PhysicsWorld.AddTerrain` gives a dug cell's faces as two-sided triangles.
 - **Added ground.** A fill adds an interval to its columns (`TerrainEdits.Add`, on undug cells too: the cell turns into
   columns first). Filled ground can stand over the map's highest sample, so anything asking "can this reach the ground?"
@@ -73,8 +66,7 @@ out from the spans, the same on every peer.
   still draw as what they were made of.
 - **Kept per dug cell** (five floats a column plus the as-built corners), made on first use and forgotten when the cell
   or one next to it changes (`Bump`). The arrays grow with the columns, so a query never allocates.
-- **Level still:** floating islands' columns and the columns along a smoothed rim on flat maps. On a planetoid a tall
-  rim's outline is still the column grid's staircase seen from above.
+- **Level still:** floating islands' columns.
 
 ## Every surface slopes
 
@@ -105,8 +97,33 @@ saved for it; it is worked out from the spans when a cell's tops are made, the s
   roof onto a rising floor doesn't land the head in the roof.
 - **Shading.** Ends that meet at a corner share a shading normal there (`EndVertex`); undersides take the dug and ore
   shades as before.
-- **Not yet:** walls still stand on the column grid (stage 2 rounds them), and floating islands and smoothed rims keep
-  level ends.
+- **Level still:** floating islands' ends.
+
+## Rounded walls
+
+The joined skin's second stage (2026-12-02, `GroundSkin.Node`), on flat maps and planetoids alike, in place of the
+old drawing-only smoothed rims (`TerrainEditsSmooth.cs`, removed): where four dug columns meet (a node), the node moves
+in plan, and every face that touches it moves with it. Nothing is stored, sent or saved for it; it is worked out with a
+cell's tops, from the corner heights of the four columns' ends at the node.
+
+- **Marching squares by height.** Between each two heights there, if one column is solid the node moves a quarter
+  column towards it each way (the corner is cut); if three are, towards the open one (the corner is filled); two, none
+  or all four leave it. The moves of every height with a wall at the node are averaged by how tall each is, and a node
+  whose walls are lower than `MinSmoothStep` (1 m) moves in proportion, so a small step barely bends and a round well
+  reads as round.
+- **Seams stay exact.** A node with an untouched column, the terrain's edge or, on a planetoid, a face's edge never
+  moves, so dug ground still meets the heightfield, the next face and the far view along the same lines.
+- **One stretch for everything.** A column's faces are stretched bilinearly over its four nodes' moves (`NodeMove` in
+  `TerrainEdits.CellFaces`; on a planetoid the cell's corner directions are moved), so faces two columns share move
+  alike from either and nothing opens. Walls face along their moved line. Queries find the column whose stretched
+  square holds the point and where in it, by Newton's method on the stretch (`GroundSkin.Unstretch`, in `ColumnAt`),
+  so collision, rays, heights and normals read the ground as drawn. "Terrain digging" checks every face against
+  `DrawnSolid` (the same answer the queries give).
+- **Kept per dug cell:** two floats a node (`_nodes`) and whether any moves (`_cellMoves`), made with its tops.
+- **Window tool:** `well R DEPTH [TARGET]` digs a well of scoops (steep sides) to look at.
+- **Cost** (`--bench-dig`, the cloud box, against main before it): a block's mesh on the Planetoid the same (0.18 ms),
+  on Streamed Terrain half (0.23 ms against 0.44: the rim path is gone); a height query 1.6-2x (50 to 80-99 ns) and the
+  ray down onto the site 1.7-2x (2.2 to 3.7-4.4 us) on Streamed Terrain, the same on the Planetoid.
 
 ## What it costs
 
@@ -179,7 +196,11 @@ the columns are the ground, so the water there is worked out as a **flood**:
 - **Answers.** `Planetoid.WaterDepth` keeps its signatures and its answers on undug ground. In a dug column near a sea it
   answers from the flood: the water over the column's top (or over height `h` in the fields' overload; nothing over the
   level or down a cave), and in a column of the sea's own at least the sea's depth there; a dry one -1.
-  `CrowdDeepWater` (the crowd's walls) still reads the ground as built.
+  `CrowdDeepWater` (the crowd window's walls) reads the flood the same way (a column of the sea's own is always too deep).
+  The crowd window and the individuals' fields (`CurvedFlow`) lay their walls once, so each keeps a hash of the flooded
+  columns under it when laid (`FloodHashWithin`, about 1 ms over a 40 m crater's 24,000); when `FloodVersion` moves, a
+  field compares it at most every 2 s (one field a tick) and a window every 5 s, and is laid again at the same spot
+  when it differs (the old one carries on until the new one is in).
 - **Drawing.** `PlanetRendererFlood.cs`: a quad per flooded column at the level, 5 mm up, one mesh per drawing block, drawn
   with the dug blocks' program, whose fragment shader draws a fourth channel under -1 as water of that depth (waves,
   foam, the deep's colour). Its edges follow the columns. It is drawn where the dug blocks under it are (under level-0
@@ -187,7 +208,7 @@ the columns are the ground, so the water there is worked out as a **flood**:
 - **Trying it.** `--flood-check [--map Tangle] [--at LAT,LON]` (headless, `floodcheck.log`): a trench from a lake's water
   inland, a pit beside it, a dam, a 40 m shore crater, the depths along each and the slowest step. In a window run,
   `flood [LAT,LON]` digs the same on the host through `Game.Dig` and `flood read` prints this peer's flood.
-- **Later.** Canals and rivers in dug ground, dams that hold a level of their own, pumps, water under roofs, the crowd.
+- **Later.** Canals and rivers in dug ground, dams that hold a level of their own, pumps, water under roofs.
 
 ## Rules
 
@@ -222,7 +243,7 @@ the columns are the ground, so the water there is worked out as a **flood**:
 
 The ground drill (tool wheel; `ConstructTool.GroundDrill`, wire byte 7; held model `Constructs/Tools/HandDrill.json`) digs and
 fills with the crosshair. The numbers are in `Constructs/Digging.json` (`DiggingTable`, ConstructDigging.cs): 5 m reach, a
-ball of 0.8 m radius, one every 0.3 s while held, 100 units a cubic metre both ways (1,600 kg of dirt: gathering-and-salvage.md "Weight and mixed loads").
+ball of 0.8 m radius, one every 0.3 s while held (slower in hard ground: [Hard rock](#hard-rock)), 100 units a cubic metre both ways (1,600 kg of dirt: gathering-and-salvage.md "Weight and mixed loads").
 
 - **LMB digs** a `DigKind.Scoop` at the aimed ground through `Game.Dig`. Bedrock holds; the drill module's 1.5 m limit doesn't
   apply. The tool stays on while held and bores deeper at the rate; digging has nothing of its own to act on, and it stops
@@ -384,7 +405,56 @@ Heaps and dirt walls behave like dirt; rock holds a face (`GameSandboxSlump.cs`,
   about 5 minutes; a 30 m crater's rim is still sliding after 15 minutes. `movesPerStep` speeds it up at the cost of the scoops'
   budget. `"on": false` turns it off.
 
+## Hard rock
+
+Terrain brief G (2026-12-02). How hard ground is to dig is one table, the `hardness` block of `Constructs/Digging.json`
+(`DiggingTable.Hardness`, `LooseHardness`, `OreHardness`, `Layers`), and every digger reads it through `GroundHardness.cs`:
+
+- **The kinds.** Dirt 1, stone 3, sand 0.7: a factor on the time a dig takes (1 is dirt's pace).
+- **Rock layers.** Stone is harder or softer by the world's rock band at that depth: the same bands the dug walls draw
+  (`TerrainData.StrataRock`; a flat map's bands by height with a noise warp, a planetoid's by altitude with `StrataWarp`). The band's
+  shade picks a factor from `layers` (1, 1.5, 0.8, 2, 1.25, 1.75 as shipped), so a pit meets softer and harder beds as it goes down.
+- **Loose ground** (anything a fill laid: a pour, the drill's RMB, blast rubble) digs at `loose` (1) whatever it is made of.
+  The measure tells laid ground from native (`IDigGround.Loose`, summed in `CutVolume` beside the kinds).
+- **Ore** digs at `ore` (2), weighted by the share of the cut that is ore (`OreCut`).
+
+A cut's hardness is its measured volume's mean of these (`GroundHardness.Of`). Who reads it:
+
+- **The ground drill.** A scoop in hard ground leaves a debt on the server's rate bucket (`hardness - 1` actions, at most
+  `Game.MaxSculptDebt`, 8), and the client paces its next scoop by the same measure (`Game.SculptHardness`, both sides), so it
+  slows rather than being refused. The HUD says "dig (hard ground, 2.4 x slower)" from 1.2 up. Bench mode does the same per strip
+  (`BenchHardness`).
+- **Scoops.** A bucket's cut force and bite rate fall with hardness past dirt's by its `stoneRate`: a Rock Bucket feels it least
+  (CONSTRUCTS.md, gathering-and-salvage.md "Scoops").
+- **Chains and wheels** (trenchers, bucket wheels, ladders). A cut's energy is dirt's times its hardness (`ConstructCutters`).
+- **Drill rigs.** A bore's pace in stone is the stone hardness times the layer at its tip (`ConstructDrillRig`).
+
+## Blasting
+
+A blast in rock leaves most of what it broke in its crater's floor as loose rubble (`Game.CraterDig`,
+`GameSandboxBlasting.cs`). The crater's op is dug as before; then a `FillStone` lens holding `blasting.rubble` (0.6) of the stone
+the crater measured is laid in its floor: a fill ball sunk half its radius under the floor, sized from a flat floor's cap and
+corrected with up to three measures. Both are ordinary ops through `Game.Dig`, so they are logged, sent and saved, and nothing
+new is on the wire. Rubble is laid ground, so a bucket or the drill loads it at loose ground's ease. Dirt and sand are thrown out.
+Craters under `minCrater` (1 m) or over 8 m (`Game.RubbleMaxCrater`; the measures would cost a tick too much) leave none, and
+rubble that would bury a player or a body is left out with a `[dig] rubble ... left out` line. Ore in a blast stays in the
+deposit's count: digging the rubble over an ore body gives ore as any dig there does. Sizing a lens costs 0.02-2 ms (a rare
+7 ms on Tangle); a 6 m crater's own dig costs about 10 ms, as before.
+
+**Drill and blast.** The drill kit's **Blast Charge** (`Constructs/Parts/DrillKit/BlastCharge.json`, `DrillKitParts.Charge`;
+logic kind `blastcharge`, an `explosive` part) fires on a rising wire input: a Switch or any logic on its body, or across bodies.
+A Rotary Head notes each hole it bores (`ConstructWorld.NoteHole`: collar, way down, depth; 64 kept, server only, not saved: a
+rig notes its hole again when it next bores). A fired charge whose foot is within `holeReach` (1.2 m) of a collar takes that
+hole: it sits down it as far as `burden` (0.8) of its crater, the blast's effects (players, parts, props, fireball) come out at
+the collar, and its crater is dug at the charge, leaving `holeRubble` (0.9) of the stone as rubble: rock broken in place for a
+shovel. Away from a hole it blasts where it stands, as any blast. Shot or burnt it cooks off like any warhead. A charge is used
+up (`ConstructBlastCharges.cs`; a fire is queued in the logic and done after it, like drops and decouples).
+
+**Try it headless:** `--blast-check [--map NAME] [--no-net]` (Proving Ground by default, `--map Tangle` for a round world)
+prints the hardness down a line and the layers met, open blasts and their rubble and sizing time, a charge down a 5 m hole fired by a
+wired Switch, one in the open, and on a flat map whether a joined client ends with the host's ground.
+
 ## Next slices
 
-1. Nav patches around craters, foliage removed over dug ground, rock that digs slower.
+1. Nav patches around craters, foliage removed over dug ground.
 2. Artillery.
