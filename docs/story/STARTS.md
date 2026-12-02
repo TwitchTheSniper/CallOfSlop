@@ -6,7 +6,8 @@ how a new world begins. The menus (Single player and Multiplayer) list the start
 The penal colony start and its tutorial, the warden's induction, were removed (2026-11-17; docs/removals-notes.md, the old
 docs in docs/archive/colony).
 The story was removed (2026-11-21, docs/removals-notes.md): starts stay. Code: `Source/Game/StoryStarts.cs` (the files), `Source/Game/GameStoryStart.cs` (the
-game's side). Check them with `--check-starts` (to `callofslop.log` next to the DLL).
+game's side). Check them with `--check-starts` (to `callofslop.log` next to the DLL); a start aboard a design with no Life support unit is a
+problem there, since nobody can breathe its rooms (they would wake on suit air).
 
 ## A start file
 
@@ -67,7 +68,8 @@ kit. The save keeps the wake spot (the Opening section's crash site). A site and
 - `Grafter` (the lap, 2026-11-30: docs in project files gameplay-loop/LOOP.md): the Grafter, Karl's salvage shuttle from the Ship
   Designer (it replaced the Gleaner tug on 2026-12-02), 5.8 km over Caledon with Caledon Highport 40 km up (its shipyard sells the
   next ship: station.md "Shipyard"). Its drives burn fuel from its one tank, and refuelling is at a station. It has no lift drives, so it
-  lifts off only the small moons (Mille, Crumb), not Caledon. Not the default. Survival and Creative.
+  lifts off only the small moons (Mille, Crumb), not Caledon. Its life support unit stands at the hold's aft wall and its oxygen
+  tanks on the cabin's fore wall (2026-12-02: without them the helm read vacuum in a full room). Not the default. Survival and Creative.
 
 - `RustBucket`, `Magpie` and `ZeroDay` were removed with the old generated ships (Karl, 2026-11-28: ships come from the Ship
   Designer now; the Zero Day frigate stays as what the Zero Day works build). `Ground` is the default start.
