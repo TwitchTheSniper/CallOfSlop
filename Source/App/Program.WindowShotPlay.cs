@@ -31,7 +31,7 @@ public static partial class Program
         return best;
     }
 
-    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "flood" or "crater" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
+    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "flood" or "crater" or "bore" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
 
     private static bool WsPlayVerb(Game g, Player me, string verb, string arg)
     {
@@ -841,6 +841,38 @@ public static partial class Program
                 }
                 g.BlastCraterSized(cat, cr);
                 WsSay(string.Create(ci, $"crater: radius {cr:0.0} m at {cat:0.0}; ops logged {g.DigOps}"));
+                _wsWait = 30;
+                return true;
+            }
+            case "bore": // host, a server shortcut through Game.Dig (every peer gets the ops): "bore shaft R DEPTH [held]": a flat-footed shaft of radius R m under the feet, DEPTH m down in 32 m bores, this player put on its foot; "bore drift R LEN [held]": a level flat-floored tunnel LEN m on along the facing from the feet, this player put at its end
+            {
+                var bw = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (!g.IsServer || bw.Length < 3 || !float.TryParse(bw[1], System.Globalization.NumberStyles.Float, ci, out var br) || !float.TryParse(bw[2], System.Globalization.NumberStyles.Float, ci, out var blen) || bw[0] is not ("shaft" or "drift"))
+                {
+                    WsFail($"bore shaft|drift R LEN [held] (host): \"{arg}\"");
+                    return true;
+                }
+                var bheld = bw.Length > 3 && bw[3].Equals("held", StringComparison.OrdinalIgnoreCase);
+                var bup = GravityFrames.UpAt(me.Position);
+                var bfeet = me.Position;
+                var bdir = bw[0] == "shaft" ? -bup : GravityFrames.FlatForward(me.Position, me.Yaw);
+                var bfrom = bw[0] == "shaft" ? bfeet + bup * 2f : bfeet + bup * (br * GroundBore.FloorDrop + 0.05f);
+                var bcut = 0;
+                var bops = 0;
+                for (var k = 0f; k < blen; k += GroundBore.MaxLength)
+                {
+                    var a0 = bfrom + bdir * k;
+                    var a1 = bfrom + bdir * MathF.Min(k + GroundBore.MaxLength, blen);
+                    bcut += g.Dig(new DigOp(GroundBore.Kind(true, bheld), a0, br, To: a1));
+                    bops++;
+                }
+                var bend = bfrom + bdir * blen;
+                var bstand = bw[0] == "shaft" ? bend - bup * (br * GroundBore.FloorDrop - 0.1f) : bend - bdir * 1f - bup * (br * GroundBore.FloorDrop - 0.1f);
+                me.NoclipWanted = false;
+                g.NoclipShot = false;
+                me.Teleport(bstand);
+                me.Sim.Velocity = Vector3.Zero;
+                WsSay(string.Create(ci, $"bore: {bw[0]} {blen:0} m, {br * 2:0.#} m across{(bheld ? ", held" : "")}: {bops} ops, {bcut} columns; stood at {bstand:0.0}, ground under {(World.Map.Planetoid is { } bpl ? bpl.Altitude(bstand) : 0):0.00} m; ops logged {g.DigOps}"));
                 _wsWait = 30;
                 return true;
             }

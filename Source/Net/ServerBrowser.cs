@@ -957,7 +957,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 554: the wilds' nests (GameSandboxNests.cs): five part files in Constructs/Parts/Nests came in, so part ids after them move; no message changed.
     // 555: dug ground as state by block (brief F, 2026-12-02): a joiner gets a pit block for every dug block, nearest first, in place of the
     //      op log, and a pit block's blob may be layout 2 (a column still as built in one byte), which an older peer refuses; no message changed.
-    public const ushort ProtocolVersion = 555;
+    // 556: the bore cut (brief K1, 2026-12-02; TERRAIN-DIGGING.md "Bores"): DigKind.Bore, BoreFlat, BoreHeld and BoreHeldFlat after PitBlock, each
+    //      carrying its far end as a grade does (Msg.TerrainDig, the world save's GNDS); CActKind.Sculpt takes a bore with its far end (Creative only).
+    public const ushort ProtocolVersion = 556;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

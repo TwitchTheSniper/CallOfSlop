@@ -78,8 +78,9 @@ public sealed partial class Game
         if (!IsServer || Constructs.Bodies.Count == 0)
             return;
         var reach = op.Radius + 1f;
+        var far = GroundShape.HasTo(op.Kind) ? op.To : op.At; // (a grade, a bench cut or a bore reaches along its line)
         foreach (var c in Constructs.Bodies)
-            if (Vector3.Distance(c.WorldCom, op.At) < reach + c.Radius)
+            if (SegmentDistance(op.At, far, c.WorldCom) < reach + c.Radius)
                 c.Wake();
     }
 
@@ -95,7 +96,7 @@ public sealed partial class Game
         if (op.Sliced)
             w.U8(op.Slice).U8(op.Slices); // (protocol 195: a band of a big crater)
         if (GroundShape.HasTo(op.Kind))
-            w.Vec(op.To); // (protocol 215: a grade's far end; 538: a bench cut's)
+            w.Vec(op.To); // (protocol 215: a grade's far end; 538: a bench cut's; 556: a bore's)
     }
 
     public static bool ReadDigOp(ref PacketReader r, out DigOp op)
@@ -120,7 +121,7 @@ public sealed partial class Game
         var kind = (DigKind)(b & ~DigOp.SlicedMark);
         var at = r.Vec();
         var radius = r.U16() / 100f;
-        if (kind >= DigKind.PitBlock)
+        if (kind == DigKind.PitBlock || kind > GroundShape.LastKind)
             return false; // (a pit block is only ever its own form, above)
         byte slice = 0, slices = 0;
         if ((b & DigOp.SlicedMark) != 0)

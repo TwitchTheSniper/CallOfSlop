@@ -9,7 +9,7 @@ The approach comes from Peytavie et al., "Arches: a Framework for Modeling Compl
 Forsbach (2001). Untouched ground stays the map's heightfield (with its holes and caves) and costs nothing. The first dig
 in a terrain cell turns that cell into columns about 0.5 m wide (`TerrainEdits.Sub` per cell side). Each column is a short
 list of solid spans (bottom, top), read off the heightfield at the column's middle. The lowest span reaches down for
-ever, and bedrock is 24 m under the map's lowest ground. A dig takes an interval out of every column it covers. Craters,
+ever, and bedrock is 24 m under the map's lowest ground (on every Frostreach world far under the deepest ore: see "Bores"). A dig takes an interval out of every column it covers. Craters,
 overhangs, tunnels and caves above caves are all just spans.
 
 - **Queries.** `TerrainData.Sample`, `GroundBelow`, `CeilingAbove`, `SolidAt`, `NormalBelow` and the ray cast answer
@@ -291,6 +291,42 @@ roof thinner than `MinRoof` over it falls in, as for a scoop; it never fills. Li
 to 32 m, height from a sliver to 16 m; an op past them changes nothing on every peer. It carries its far end on the wire and in a save as a
 grade does (`GroundShape.HasTo`), measures what it gives like any dig (`Measure`), and only the server's own code asks for one (`Game.Dig`):
 the rigs, and the ground drill's Bench mode inside a pit plan (below). A 24 m x 4 m x 2 m bench is about 0.2 ms on a planetoid, 0.03 ms on flat ground (`--bench-dig`).
+
+## Bores
+
+`DigKind.Bore` (protocol 556; `GroundBore.cs`, `TerrainEditsBore.cs`, `PlanetEditsBore.cs`) cuts a shaft, a decline or a tunnel in one op, for
+underground mining (design: https://claude.ai/artifact/8kEhhhcDpwAbVZcjocLtVK). The op is a round cut of its radius along the straight line
+`At` to `To`, any way at all (down: a shaft; sloped: a decline; level: a tunnel), its ends round (a capsule), so bores laid end to end along a
+turning line leave no wedge between them. Each column is a line (vertical on flat ground, out from the centre on a planetoid) and a capsule
+cuts a line in one interval, found in closed form with products and square roots only, so every peer cuts the same; on a planetoid a bore
+cuts both faces' columns across a cube face's seam. Limits (`GroundBore.Fits`): radius 0.25 to 6 m, at most 32 m end to end; an op past
+them changes nothing on every peer.
+
+- **Four kinds:** `Bore`, `BoreFlat`, `BoreHeld`, `BoreHeldFlat` (`GroundBore.Kind(flat, held)`).
+- **Flat floor.** The floor is a plane along the line `FloorDrop` (0.6) of the radius under it, level across with the ground's up (a 6 m
+  bore's floor is 4.8 m wide). A line within about 11 degrees of straight up or down has no floor along it: its floor is level that far
+  under its lower end (a shaft's flat foot).
+- **Held.** A held bore's roof never falls in, whatever is over it: a portal into a hillside, a lined collar through the top 6 m. Any
+  other bore follows `MinRoof` as a scoop does (Sean, 2026-12-02: depth is the only roof rule): a roof thinner than 6 m over it falls in.
+- It carries its far end on the wire and in a save as a grade does (`GroundShape.HasTo`), measures what it gives like any dig (`Measure`),
+  its ore through `ResourceField.OreCutBore` (6 along its line by 12 across its round), wakes bodies along its line, and folds into pit
+  blocks like every op.
+- **The drill's Bore mode** (Creative only, to try it by hand; the second row of the drill's ring): LMB on the ground is its start, LMB
+  again cuts it from there along the crosshair, as long as set, and the next starts where it ended, so a shaft or a tunnel goes on a click
+  at a time. RMB lets go. The build-plane keys set the length (1 m, 4 m with Sprint), the rotate keys up and down the radius (0.25 m, 1 m),
+  R cycles plain, flat floor, held, held and flat. The outline is a ring across the line at each end and four lines along it. Pit plans
+  don't stop it.
+- **Window verb** `bore shaft R DEPTH [held]` (a flat-footed shaft under the feet, the player put on its foot) and `bore drift R LEN [held]`
+  (a level tunnel along the facing), host only, through `Game.Dig`.
+- **`--bore-check [--map Tangle] [--at LAT,LON] [--flat NAME]`** (headless, `borecheck.log`): every planetoid's bedrock against its deepest
+  ore body; on the planetoid a 6 m shaft 100 m down, a 1 in 7 decline held beside one not held (the held roof stands 3.4 m thin, the other
+  falls in), a level tunnel over a cube seam, op timings, the ground given back as pit blocks and a bore over the wire; then a shaft and a
+  tunnel on a flat map.
+- **What it costs** (cloud box, 2026-12-02, warm): a machine's 1 m advance 6 m round 0.08 ms; a 32 m bore 8 m round 1.8-2.4 ms; the biggest
+  (32 m, 12 m round) 3.3 ms. The first bores of a map pay for making its columns and the JIT (10-24 ms once), as any first dig does.
+- **Bedrock is deep enough** (measured 2026-12-02, `--bore-check`): bedrock is 24 m under a world's lowest ground, and on every Frostreach
+  world that is far under every ore body's foot (levite pipes included): the least room is 78 m on Mille (a hollow world: its bedrock is
+  the cavity's roof), 88 m on Crumb, 393 m on Redrock and over 1.5 km on the big worlds. `BedrockDepth` is unchanged.
 
 ## Pit plans
 
