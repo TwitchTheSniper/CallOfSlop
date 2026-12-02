@@ -297,7 +297,7 @@ public static class ModuleChoice
         var list = new List<ModuleCandidate>();
         foreach (var mb in ConstructBuild.Blueprints)
         {
-            if (mb.Module == null || mb.Module.Cells) // a console faceplate isn't a ship module to choose
+            if (mb.Module == null || mb.Module.Cells || mb.Module.Fine) // a console faceplate isn't a ship module to choose, and NPC ships carry no fine (sized) sockets
                 continue;
             var cw = new ConstructWorld { CreativeRecycling = true };
             if (ConstructBuild.Build(cw, mb, Vector3.Zero, Quaternion.Identity, out var mwhy) is not { } mc)
@@ -322,6 +322,8 @@ public static class ModuleChoice
             if (ModuleSockets.PlateOf(c, m.Plug) >= 0)
                 continue;
             var d = c.DefOf(m.Plug);
+            if (d.ModFine)
+                continue; // (a fine module fits no socket faction ships carry: their sizes are whole metres)
             // A module's stats count only its own parts; an adapter's or bay's submodules add theirs (they go with it).
             float mass = 0, thrust = 0, made = 0, draw = 0;
             int guns = 0, stores = 0, harvest = 0;
