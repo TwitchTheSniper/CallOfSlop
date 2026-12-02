@@ -228,9 +228,11 @@ public static class TangleWorld
         }
         static JsonObject Surge(JsonObject row, int zombies, double seconds, string on)
         {
-            row["surge"] = new JsonObject { ["zombies"] = zombies, ["seconds"] = seconds, ["on"] = on };
+            row["surge"] = new JsonObject { ["zombies"] = zombies, ["seconds"] = seconds, ["on"] = new JsonArray(on, "alarm") }; // (and a nest's alarm, thread E)
             return row;
         }
+        static JsonObject Nest(string part, double baseScale, double scale, double climb, int horde) =>
+            new() { ["part"] = part, ["base"] = baseScale, ["scale"] = scale, ["climb"] = climb, ["horde"] = horde };
         return new JsonObject
         {
             ["zombies"] = 9, ["near"] = 35, ["far"] = 80, ["gone"] = 170, ["every"] = 3, ["runners"] = 0.25,
@@ -251,6 +253,28 @@ public static class TangleWorld
                 ["tea garden"] = Row(3, 4, 0.25, 1, ("walker", 3), ("armoured", 0.3)),
                 ["palm grove"] = Row(6, 4, 0.25, 1, ("walker", 3), ("dropper", 1), ("pouncer", 0.5)),
                 ["glade"] = Row(0, 3, 0, 1), // a place to breathe and build
+            },
+            // Nests (thread E, Sean 2026-12-02: sources by biome, mostly structures, rarely a matriarch; cleared for good): sites at
+            // least 1.5 km apart, none within 1.5 km of the landing; a territory of 320 m where the count climbs and the crowd
+            // masses the kind's horde behind the individuals until the nest is destroyed (GameSandboxNests.cs).
+            ["nests"] = new JsonObject
+            {
+                ["spacing"] = 1500, ["clear"] = 1500, ["territory"] = 320, ["chance"] = 0.6, ["show"] = 650, ["hide"] = 850, ["seed"] = 2012,
+                ["matriarch"] = new JsonObject { ["share"] = 0.08, ["type"] = "juggernaut", ["danger"] = 4 },
+                ["kinds"] = new JsonObject
+                {
+                    ["spire"] = Nest("Termite Spire Nest", 1.5, 3, 150, 700), // the savanna's: packs out of the grass, big and fast
+                    ["hive"] = Nest("Hive Tree Nest", 1.5, 3, 180, 600), // the jungles': pods in a dead giant
+                    ["pit"] = Nest("Drowned Pit Nest", 1.5, 3.5, 200, 800), // the swamps' and paddies': slow, thick, many
+                    ["burrow"] = Nest("Burrow Nest", 1.3, 2.5, 240, 400), // the karst's: rounds barely mark it, a blast brings it down
+                    ["spore"] = Nest("Spore Tower Nest", 1.5, 3, 240, 300), // the cloud forest's and flowering slopes': few but strange
+                },
+                ["biomes"] = new JsonObject
+                {
+                    ["savanna"] = "spire", ["lowland jungle"] = "hive", ["highland jungle"] = "hive", ["palm grove"] = "hive",
+                    ["banana plantation"] = "hive", ["coastal swamp"] = "pit", ["rice paddies"] = "pit", ["karst towers"] = "burrow",
+                    ["cloud forest"] = "spore", ["flowering slope"] = "spore",
+                },
             },
         };
     }
