@@ -240,6 +240,10 @@ public static class ConstructDrillRig
         public int[] Caps = [];
         public int Count, Known;
         public bool Dug;
+        public float DugTo; // a shaft's (a bit worked at DiggingTable.ShaftMinBit or more): how deep its bore ops reach (m)
+        public byte[] SpoilMaterial = new byte[4]; // ...and the spoil of its last op still to go into the Collar Hopper, by material
+        public float[] Spoil = new float[4];
+        public int SpoilCount;
     }
 
     private static long KeyOf(Construct c, int part) => (long)c.Id << 32 | (uint)part;
@@ -306,8 +310,14 @@ public static class ConstructDrillRig
         var f = Factors(kind);
         var depth = st.JobAmount / 1000f;
         var dt = ConstructGatherer.Every / (float)World.TickRate;
+        var shaft = rig.Worked >= DiggingTable.Current.ShaftMinBit - 1e-3f && world.DrillDig != null && Game.DigGround != null; // (a big bit digs a real shaft: ShaftDig)
         if (!bore.Dug)
-            Collar(world, field, c, bore);
+        {
+            if (shaft)
+                bore.Dug = true; // (its first bore op is its collar)
+            else
+                Collar(world, field, c, bore);
+        }
         if (bore.Deposit < 0)
         {
             // Boring: on down through the cover until the tip finds ore or the rods run out.
@@ -336,6 +346,14 @@ public static class ConstructDrillRig
             var hard = stone ? DiggingTable.Current.Hardness[(int)GroundKind.Stone] * GroundHardness.Layer(bore.Collar + bore.Down * depth, DiggingTable.Current) : 1f; // (by the rock layer at the bit: hard rock)
             var speed = BoreMetresPerSecond / hard * (stone ? f.Stone : f.Dirt) * share;
             var next = MathF.Min(depth + speed * dt, rig.Reach);
+            if (shaft)
+            {
+                if (bore.SpoilCount > 0 && !Unload(world, c, rig.Hopper, hopper, bore, out var why))
+                    return Stall(world, st, why); // (the last op's spoil waits for room in the Collar Hopper)
+                var step = DiggingTable.Current.ShaftStep;
+                if (next > bore.DugTo + 1e-3f && !ShaftDig(world, field, c, bore, rig, MathF.Min(rig.Reach, bore.DugTo + step)))
+                    next = MathF.Min(next, bore.DugTo); // (the world's dig this step is taken: it waits at the face)
+            }
             if (rig.RodLength > 0 && MathF.Floor(next / rig.RodLength) > MathF.Floor(depth / rig.RodLength) && next < rig.Reach)
                 st.JobTicks = (int)(RodChangeSeconds * World.TickRate); // (a joint: the head picks the next rod and screws it on)
             st.JobAmount = (int)(next * 1000);
@@ -369,6 +387,91 @@ public static class ConstructDrillRig
     {
         var why = ConstructDrillFollow.Advance(world, c, head, 2 * ConeRadius * rig.Worked);
         return Stall(world, st, why);
+    }
+
+    /// <summary>
+    /// A shaft's next bore op (terrain brief K5): from where its ops reach down its string to <paramref name="to"/>, as round as the bit it
+    /// works, flat at its foot, held (lined) through the top <see cref="DiggingTable.ShaftHeldDepth"/> m. What it cuts is measured first
+    /// (ground by kind, an ore body's share) and waits on the bore as spoil for the Collar Hopper. False: the world's dig is taken this step.
+    /// </summary>
+    private static bool ShaftDig(ConstructWorld world, ResourceField field, Construct c, Bore bore, in Rig rig, float to)
+    {
+        if (world.DrillDig is not { } dig || Game.DigGround is not { } g || world.ScoopsThisStep >= DrillShaft.MaxScoopsPerStep)
+            return false;
+        if (c.Vel.LengthSquared() > DrillShaft.StillSpeed * DrillShaft.StillSpeed)
+            return false;
+        var table = DiggingTable.Current;
+        var radius = Math.Clamp(rig.Worked * 0.5f, GroundBore.MinRadius, GroundBore.MaxRadius);
+        var held = bore.DugTo < table.ShaftHeldDepth;
+        var op = new DigOp(GroundBore.Kind(true, held), bore.Collar + bore.Down * bore.DugTo, radius, To: bore.Collar + bore.Down * to).Quantised;
+        world.ScoopsThisStep++;
+        Span<float> volume = stackalloc float[(int)GroundKind.COUNT];
+        var total = GroundHardness.Measure(g, in op, table, volume, 0, out _);
+        var hasOre = field.OreCutBore(op.At, op.To, op.Radius, out var ore);
+        dig(op);
+        bore.DugTo = to;
+        if (total <= 0)
+            return true;
+        var share = hasOre ? ore.Share : 0f;
+        bore.SpoilCount = 0;
+        for (var k = 0; k < volume.Length; k++)
+            AddSpoil(bore, Game.MaterialOf((GroundKind)k), volume[k] * (1 - share) * table.Units[k]);
+        if (hasOre)
+        {
+            var units = ore.UnitsIn(total);
+            AddSpoil(bore, ore.Material, units);
+            field.TakeOre(ore.Deposit, (int)units);
+        }
+        return true;
+    }
+
+    private static void AddSpoil(Bore bore, byte material, float units)
+    {
+        if (units < 1)
+            return;
+        for (var i = 0; i < bore.SpoilCount; i++)
+            if (bore.SpoilMaterial[i] == material)
+            {
+                bore.Spoil[i] += units;
+                return;
+            }
+        if (bore.SpoilCount == bore.Spoil.Length)
+            return; // (four kinds at most: dirt, stone, sand and one ore)
+        bore.SpoilMaterial[bore.SpoilCount] = material;
+        bore.Spoil[bore.SpoilCount++] = units;
+    }
+
+    /// <summary>The waiting spoil into the Collar Hopper, a material at a time as its room and what it holds allow. True: all of it went.</summary>
+    private static bool Unload(ConstructWorld world, Construct c, int hopperPart, CStore hopper, Bore bore, out GatherStall why)
+    {
+        why = GatherStall.BinFull;
+        for (var i = 0; i < bore.SpoilCount; i++)
+        {
+            var whole = (int)bore.Spoil[i];
+            if (whole <= 0)
+                continue;
+            if (hopper.Amount > 0 && hopper.Material != bore.SpoilMaterial[i])
+            {
+                why = GatherStall.OtherMaterial;
+                continue;
+            }
+            var room = ConstructStorage.Capacity(c, hopperPart, hopper) - hopper.Amount;
+            if (room <= 0)
+                continue;
+            var put = world.Deposit(c, hopperPart, Math.Min(room, whole), bore.SpoilMaterial[i]);
+            if (put > 0)
+                world.Yield(CYieldKind.Gathered, c, bore.SpoilMaterial[i], put);
+            bore.Spoil[i] -= put;
+        }
+        var left = 0;
+        for (var i = 0; i < bore.SpoilCount; i++)
+            if (bore.Spoil[i] >= 1)
+            {
+                bore.Spoil[left] = bore.Spoil[i];
+                bore.SpoilMaterial[left++] = bore.SpoilMaterial[i];
+            }
+        bore.SpoilCount = left;
+        return left == 0;
     }
 
     /// <summary>The 1 m collar a bore starts with: one ball op at its mouth (as the old hole's scoops, through the world's dig).</summary>

@@ -13,6 +13,7 @@
   "plans": { "surveyReach": 60, "padDepth": 3, "pitDepth": 8, "benchHeight": 2, "benchWidth": 2, "rampWidth": 4, "benchStrip": 1, "benchLayer": 2, "benchSeconds": 1.5 },
   "hardness": { "dirt": 1, "stone": 3, "sand": 0.7, "loose": 1, "ore": 2, "layers": [1, 1.5, 0.8, 2, 1.25, 1.75] },
   "blasting": { "rubble": 0.6, "holeRubble": 0.9, "minCrater": 1, "holeReach": 1.2, "burden": 0.8 },
+  "shaft": { "about": "A drill rig sinks a real shaft (gathering-and-salvage.md 'Shafts and hoists'): a bit it works at 'minBit' metres or more digs a bore op every 'step' metres down its string, held (lined) through the top 'heldDepth' metres, its spoil lifted into the Collar Hopper.", "minBit": 1, "step": 1, "heldDepth": 6 },
   "scoops": { "fullForce": 8, "biteSeconds": 0.25, "opsPerStep": 4 },
   "slump": { "about": "Loose ground slumps (TERRAIN-DIGGING.md 'Slumping'): near recent digs, two columns 'step' metres apart that dug dirt, sand or dirt laid as fill made steeper than its angle of repose (degrees; stone and ground as built hold any face) move ground downhill a small scoop and fill at a time, 'movesPerStep' a scoop step out of the scoops' ops, looking at 'scanPerTick' columns a tick, what comes off running on down at most 'runout' metres while the ground under it is still too steep to rest on.", "on": true, "dirt": 40, "sand": 33, "fill": 35, "step": 1.0, "minExcess": 0.2, "minRadius": 0.4, "maxRadius": 0.8, "movesPerStep": 1, "scanPerTick": 48, "passes": 8, "follow": 3, "runout": 24 }
 }

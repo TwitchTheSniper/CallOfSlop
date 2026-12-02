@@ -71,6 +71,7 @@ public static class PartKit
         new Generators.LinearParts(),
         new Generators.ScoopParts(),
         new Generators.RigParts(), // (the ore extraction kit's dragline, shovel and grab pieces: before the press, which presses them)
+        new Generators.ShaftParts(), // (a mine shaft's Skip, Cage and Shaft Guide, terrain brief K5: after the scoops, before the press)
         new Generators.BigDriveParts(),
         new Generators.FluidTankParts(),
         new Generators.AirParts(),

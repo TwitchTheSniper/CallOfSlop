@@ -312,7 +312,7 @@ public sealed class Assembling : IPartGenerator
         ["Copper Coil"] = 2, ["Wiring Loom"] = 2, ["Servo Motor"] = 2, ["Circuit Board"] = 3,
     };
 
-    private static readonly string[] SkipFolders = ["Spawn", "Components", "Press/Dies", "Wings", "Lore", "ShipWorks", "FixedMounts", "MissileBatteries", "Shells/Spares", "SpaceStations", "Service"]; // (dies come from a Die Lathe, or the start kit; the colony's lore items are its own; Service: a level part is never built, its Filter Cassette is pressed; FixedMounts: the casemate parts are pressed)
+    private static readonly string[] SkipFolders = ["Spawn", "Components", "Press/Dies", "Wings", "Lore", "ShipWorks", "FixedMounts", "MissileBatteries", "Shells/Spares", "SpaceStations", "Service", "Shaft"]; // (dies come from a Die Lathe, or the start kit; the colony's lore items are its own; Service: a level part is never built, its Filter Cassette is pressed; FixedMounts: the casemate parts are pressed; Shaft: a mine shaft's Skip, Cage and Shaft Guide are pressed, terrain brief K5)
     // (the old ammo modules: a box's setting does it now) (a data centre's terminal is found, never made: the removed story (docs/removals-notes.md))
     private static readonly string[] SkipNames = ["Material Bundle", "Construct Core", "Chest Lid", "Lid Hinge", "FMJ Rounds", "AP Rounds", "HE Rounds", "Incendiary Rounds", .. ArmKitParts.PressedPieces]; // (the arm kit's chain pieces: pressed on the Arm die)
     private const int MaxUnits = 2000;

@@ -5041,7 +5041,7 @@
       },
       {
        "field": "hitchChain",
-       "by": "length",
+       "by": "volume",
        "power": 1.0,
        "strength": false
       }
@@ -5793,6 +5793,20 @@
       "hollow"
      ],
      "dieFeatures": false
+    },
+    {
+     "id": "cage",
+     "like": "Cage",
+     "label": "cage",
+     "preset": "hollow 200x200x250 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "blanks": [
+      "hollow"
+     ],
+     "uniform": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -6063,6 +6077,19 @@
      "auto": false,
      "body": "like",
      "along": "z",
+     "dieFeatures": false
+    },
+    {
+     "id": "shaftguide",
+     "like": "Shaft Guide",
+     "label": "shaft guide",
+     "preset": "hollow 50x50x400 steel",
+     "auto": false,
+     "body": "like",
+     "along": "y",
+     "blanks": [
+      "hollow"
+     ],
      "dieFeatures": false
     }
    ]
@@ -9717,6 +9744,17 @@
      "along": "z",
      "uniform": "x",
      "dieFeatures": false
+    },
+    {
+     "id": "skip",
+     "like": "Skip",
+     "label": "skip",
+     "preset": "plate 150x75x570 steel",
+     "likeBy": "nearest",
+     "body": "like",
+     "along": "z",
+     "uniform": "x",
+     "dieFeatures": false
     }
    ]
   },
@@ -12923,6 +12961,12 @@
    "blank": "plate 100x20x380 steel"
   },
   {
+   "part": "Skip",
+   "die": "bucket",
+   "pattern": "skip",
+   "blank": "plate 150x75x570 steel"
+  },
+  {
    "part": "Belt Idler Set",
    "die": "shaft",
    "pattern": "idler",
@@ -13005,6 +13049,18 @@
    "die": "plate",
    "pattern": "shoe",
    "blank": "plate 75x25x200 steel"
+  },
+  {
+   "part": "Cage",
+   "die": "tank",
+   "pattern": "cage",
+   "blank": "hollow 200x200x250 steel"
+  },
+  {
+   "part": "Shaft Guide",
+   "die": "beam",
+   "pattern": "shaftguide",
+   "blank": "hollow 50x50x400 steel"
   },
   {
    "part": "Trencher Sprocket",
