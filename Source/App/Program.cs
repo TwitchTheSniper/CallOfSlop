@@ -361,6 +361,8 @@ public static unsafe partial class Program
             return PackCheck.Cli(args); // welded groups on a pad, packed as one kind and back out as the group (PackedGroups.cs)
         if (args.Any(a => a.Equals("--bake-kit", StringComparison.OrdinalIgnoreCase)))
             return BakeKitCheck.Cli(args); // each bake kit built from its blueprint and baked into its part, then laid at other turns (BakeKits.cs)
+        if (args.Any(a => a.Equals("--room-fill", StringComparison.OrdinalIgnoreCase)))
+            return RoomFillPictures.Cli(args); // the Ship Designer's room fill: every layout for a few hulls as plans on one page, with the checks (DesignRoomFill.cs)
         if (args.Any(a => a.Equals("--start-pictures", StringComparison.OrdinalIgnoreCase)))
             return StartPictures.Cli(args); // the Ship Designer's starts as their drop-down pictures on one sheet, with their check counts (DesignThumb.cs)
         if (args.Any(a => a.Equals("--weapon-design", StringComparison.OrdinalIgnoreCase)))

@@ -706,6 +706,20 @@ public sealed class DesignEditor
             }
             case "fixAll":
                 return FixAll();
+            case "fillRooms":
+            {
+                // The hull filled with rooms (DesignRoomFill.cs, Karl 2026-12-02): {op:"fillRooms", layout 0-3, crew (0: from its floor),
+                // role, keep (true: fill only the floor round the rooms there)}. One undo step; it adds to the ship, so never in Fix all.
+                var role = Str(o, "role");
+                var keep = (bool?)o["keep"] ?? false;
+                var plan = DesignRoomFill.Make(d, new DesignRoomFill.Brief(I(o, "layout"), Math.Clamp(I(o, "crew"), 0, DesignRoomFill.MaxCrew),
+                    DesignRoomFill.Roles.Contains(role) ? role : DesignRoomFill.RoleOf(d), keep));
+                if (plan.Rooms.Count == 0)
+                    return plan.Missing.FirstOrDefault() ?? "no free floor to fill";
+                o["id"] = DesignRoomFill.Apply(d, plan, keep);
+                o["missing"] = new JsonArray([.. plan.Missing.Select(m => (JsonNode)m)]); // (read back by the panels: what didn't fit)
+                return "";
+            }
             case "fitRoom":
             {
                 // A room that pokes through the skin, its sides brought in as a deck move fits it (DesignScene.FitRoom); its plan (Want) kept.
