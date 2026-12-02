@@ -147,6 +147,7 @@ public static partial class DesignParts
         k.Fn("gun", GunStart, GunFinish);
         k.Fn("ammo", _ => Bare("Ammo Box"));
         k.Fn("director", _ => Bare("Fire Director"));
+        k.Fn(CargoPortFn, _ => Bare("Cargo Port")); // (a cargo hatch's port: DesignParts.Doors.cs)
         k.Fn("switch", _ => SwitchStart());
         k.Fn("reader", _ => ReaderStart());
         k.Fn("toggle", _ => Bare("Toggle"));
