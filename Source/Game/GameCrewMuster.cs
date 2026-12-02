@@ -200,7 +200,7 @@ public sealed partial class Game
     {
         var n = 0;
         for (var i = 0; i < c.PartCount; i++)
-            if (DesignParts.IsBunk(c.DefOf(i)))
+            if (DesignParts.IsBerth(c, i))
                 n += CrewPeople.T.BerthsPerBunk;
         if (s != null)
             for (var k = 0; k < s.StCount; k++)

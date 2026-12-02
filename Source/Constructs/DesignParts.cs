@@ -227,12 +227,11 @@ public static partial class DesignParts
         public float Litres; // a fuel tank's (DesignParts.Power.cs)
         public bool Burns; // a drive or nozzle of a design with a fuel tank: it burns fuel (a design with none flies unfed, as all did before 2026-11-30)
         public float PlantKw, PlantBurn; // a reactor's: kW it makes, litres of fuel a second at full
-        public float BatteryKJ; // a battery bank's
         public float Oxygen; // a garden's: the oxygen its plants make, as a share of one person's breath (DesignFurnishings.Oxygen)
         /// <summary>The room whose light switch works its lamps and glow (an index into the design's rooms; -1: none, always on), and that switch's glow group (1..<see cref="MaxLightGroups"/>; 0: none). DesignParts.Switches.cs.</summary>
         public int LightRoom = -1, LightGroup;
         public byte Rot; // the part's turn (Rot24): a seat faces its own way; everything else stands in the ship's frame
-        public Vector3 Exhaust, ThrustAt, SeatAt; // thrust: the way its exhaust leaves and where it pushes; a seat: the sitter's feet (the ship's frame, then the part's)
+        public Vector3 Exhaust, ThrustAt; // thrust: the way its exhaust leaves and where it pushes (the ship's frame, then the part's)
         public float Force; // thrust: N at full
         public float Mouth; // thrust: its bell's or nozzle's mouth radius (m), which sizes its flame
 
@@ -243,8 +242,6 @@ public static partial class DesignParts
         public CDoorDef? Door;
         /// <summary>A vertical ladder: its landing's and its foot's heights (the ship's Y while made; the part's frame after). NaN: not a ladder. Its part keeps its +y up.</summary>
         public float LadderTop = float.NaN, LadderFoot = float.NaN;
-        /// <summary>A seat's turn about its up past its Rot24 (radians): the designer's free yaw, onto its def's ConstructPartDef.SeatTurn (every seat reader turns by it: SeatRot).</summary>
-        public float SeatTurn;
         /// <summary>The segment its part hangs on (CPart.Seg): 0 the body; k the k-th joint the design makes (elements with <see cref="Joint"/>, in element order), which must come before it.</summary>
         public byte Seg;
         /// <summary>Its part is a joint (a hinge, turntable or piston): the parts with <see cref="Seg"/> naming it move on it (BuildSteps adds the joint). Null: not one.</summary>
@@ -482,7 +479,6 @@ public static partial class DesignParts
             e.Hulls = [.. e.Hulls.Select(hl => hl.MovedInto(null, back, -Vector3.Transform(e.Origin, back)))];
             e.Exhaust = Vector3.Transform(e.Exhaust, back);
             e.ThrustAt = Vector3.Transform(e.ThrustAt - e.Origin, back);
-            e.SeatAt = Vector3.Transform(e.SeatAt - e.Origin, back);
             if (!float.IsNaN(e.StoreAt.X))
                 e.StoreAt = Vector3.Transform(e.StoreAt - e.Origin, back);
             e.Look = e.Mesh?.Done(-e.Origin, back) ?? new Look();
@@ -748,6 +744,8 @@ public static partial class DesignParts
             LastRefusal = OldRoom(id)
                 ? $"\"{id}\" is a room's floor slab from before walkable rooms (protocol 475), whose shells are elements \"room<n>\" now: an old body keeps its other parts and loses that floor (spawn the design again for its rooms)"
                 : $"no element \"{id}\" in its design";
+        else if (made.Elements[k].Real is { Length: > 0 } real)
+            LastRefusal = $"\"{id}\" ({made.Elements[k].Name}) is the game's \"{real}\" now, built as that part (DesignRealParts, 2026-12-02): a body saved before keeps its other parts and loses it (spawn the design again)";
         else
         {
             def = PartOf(made, made.Elements[k], name);
@@ -927,7 +925,8 @@ public static partial class DesignParts
 
     /// <summary>
     /// The seat F on a design body's hull sits a player in (ConstructEdits.Use; its rooms aren't walkable yet): its helm when free, else its
-    /// first free working seat; -1 when <paramref name="part"/> isn't a design part or the body has no free seat. Not per tick.
+    /// first free working seat (a design's seats are the game's Bridge Helm and Crew Stations since brief B: any seat on a design body); -1 when
+    /// <paramref name="part"/> isn't a design part or the body has no free seat. Not per tick.
     /// </summary>
     public static int BoardSeat(Construct c, int part)
     {
@@ -938,7 +937,7 @@ public static partial class DesignParts
         {
             ref var p = ref c.Parts[i];
             var d = c.DefOf(i);
-            if (d.Role != PartRole.Seat || !IsDesign(d) || p.Broken || p.SitterPlus1 != 0 || i == c.DriveSeat && c.Driver != 255)
+            if (d.Role != PartRole.Seat || !IsDesign(d) && !c.HasDesign || p.Broken || p.SitterPlus1 != 0 || i == c.DriveSeat && c.Driver != 255)
                 continue;
             if (d.Helm)
                 return i;
@@ -993,6 +992,8 @@ public static partial class DesignParts
                 run.Why = "the world is full";
                 yield break;
             }
+            if (real && made.Elements[k].RealSetting is var rs and >= 0 && rs < def.Settings.Length)
+                c.Parts[partOf[k]].Setting = (byte)rs; // (a seat's Station, its role's: DesignParts.Real.cs)
             if (real)
                 Console.WriteLine($"[design] \"{made.E.Name}\": the catalogue part {e.Id} is the game's \"{def.Name}\", at ({c.Parts[partOf[k]].Pos.X:0.00} {c.Parts[partOf[k]].Pos.Y:0.00} {c.Parts[partOf[k]].Pos.Z:0.00}) turn {e.Rot}");
             if (def.Air != AirPart.None)
@@ -1035,7 +1036,10 @@ public static partial class DesignParts
         }
         // (a Smart Terminal's Network chuted to every store aboard, after the wires so they take only the links left: DesignParts.Storage.cs;
         // each module socket's hidden ammo store fed into its plate's Ammo A: DesignParts.Turrets.cs)
-        if (StoreChutes(world, c, made, partOf) + SocketFeeds(world, c, made, partOf) > 0 || wires)
+        var chutes = StoreChutes(world, c, made, partOf);
+        if (chutes > 0)
+            Console.WriteLine($"[design] \"{made.E.Name}\": {chutes} chutes from its Smart Terminals to its stores");
+        if (chutes + SocketFeeds(world, c, made, partOf) > 0 || wires)
             c.Rebuild();
         FillSocketStores(world, c, made, partOf); // (full, as a spawned ship's ammo boxes are: DesignParts.Turrets.cs)
         if (FitBuckets(world, c, made, partOf) > 0) // (each mining pad's pressed bucket, before a turret's merge rebuilds the body: DesignParts.Buckets.cs)
