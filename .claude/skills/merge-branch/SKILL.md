@@ -25,7 +25,7 @@ Resolve by hand, and look for what shows no text conflict:
 
 Which of these a branch needs comes from CLAUDE.md's one merge rule (Karl, 2026-11-28): a docs-only or data-typo change needs none of them; a small fix (a bug, a tweak, a colour, a number, in one area) needs step 1 and, where it changes parts, step 2, then merges once CI passes, with no reviewer and no play-test; everything else takes all four.
 
-1. `dotnet build -c Release --no-restore -nologo -p:NoWarn=BRUTALCORE0011` passes.
+1. `dotnet build -c Release --no-restore -nologo -p:NoWarn=BRUTALCORE0011 -clp:ErrorsOnly -flp:WarningsOnly -flp:LogFile=obj/build-warnings.log` passes.
 2. `--check-construct-parts`, then read `callofslop.log` next to the DLL for `REFUSED` (it prints nothing to the console). `--gen-parts all --check` when a generator or part file changed (on Windows see the CRLF note in `.claude/rules/generated-geometry.md`).
 3. **The neighbours' sections.** List what changed in kind (a part kind, a setting, an icon tile or inventory entry, a panel or window, a machine's screen or output, a flag such as `IsSignal`). Find the live sections that name that kind and run them by name:
    ```

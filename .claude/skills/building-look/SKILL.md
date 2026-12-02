@@ -23,7 +23,7 @@ A building that passes the build check is valid, not finished. The style guides 
 
 ```
 dotnet bin/Release/net10.0/CallOfSlop.dll --gen-parts building_parts
-dotnet build -c Release --no-restore -nologo -p:NoWarn=BRUTALCORE0011                 # the game reads data from bin/
+dotnet build -c Release --no-restore -nologo -p:NoWarn=BRUTALCORE0011 -clp:ErrorsOnly -flp:WarningsOnly -flp:LogFile=obj/build-warnings.log                 # the game reads data from bin/
 dotnet bin/Release/net10.0/CallOfSlop.dll --check-construct-parts   # then read callofslop.log for REFUSED
 dotnet bin/Release/net10.0/CallOfSlop.dll --look-report Constructs/Blueprints/NAME.json
 ```
