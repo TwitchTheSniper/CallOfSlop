@@ -25,14 +25,14 @@ Resolve by hand, and look for what shows no text conflict:
 
 Which of these a branch needs comes from CLAUDE.md's one merge rule (Karl, 2026-11-28): a docs-only or data-typo change needs none of them; a small fix (a bug, a tweak, a colour, a number, in one area) needs step 1 and, where it changes parts, step 2, then merges once CI passes, with no reviewer and no play-test; everything else takes all four.
 
-1. `dotnet build -c Release --no-restore` passes.
+1. `dotnet build -c Release --no-restore -nologo -p:NoWarn=BRUTALCORE0011 -clp:ErrorsOnly -flp:WarningsOnly -flp:LogFile=obj/build-warnings.log` passes.
 2. `--check-construct-parts`, then read `callofslop.log` next to the DLL for `REFUSED` (it prints nothing to the console). `--gen-parts all --check` when a generator or part file changed (on Windows see the CRLF note in `.claude/rules/generated-geometry.md`).
 3. **The neighbours' sections.** List what changed in kind (a part kind, a setting, an icon tile or inventory entry, a panel or window, a machine's screen or output, a flag such as `IsSignal`). Find the live sections that name that kind and run them by name:
    ```
    dotnet bin/Release/net10.0/CallOfSlop.dll --selftest-list          # names, also in callofslop.log
    dotnet bin/Release/net10.0/CallOfSlop.dll --selftest-only "Sandbox inventory, Interaction sweep"
    ```
-   then read `selftest.log` next to the DLL (the exit code is the failure count). Known pairs: icon tiles or inventory entries, "Sandbox inventory"; anything a sweep can open with F, the Interaction sweep and what runs after it; machine looks, "Machine tier looks"; production, the list in `tools/coordinator/merge.sh`.
+   then check the exit code (the failure count) and read `selftest.log` next to the DLL as CLAUDE.md's "Reading a run" says. Known pairs: icon tiles or inventory entries, "Sandbox inventory"; anything a sweep can open with F, the Interaction sweep and what runs after it; machine looks, "Machine tier looks"; production, the list in `tools/coordinator/merge.sh`.
 4. **A second pair of eyes.** For a branch the merge rule doesn't let through as small, run the `merge-reviewer` agent on it (`.claude/agents/merge-reviewer.md`) and settle each finding: fix it, or say why it doesn't apply. It is the pass with this repo's lessons in hand, asking what else reads what the branch changed; Claude Code's own `/code-review` is the general pass for plain bugs in the diff, worth adding on a big or risky branch, and neither stands in for the other. For a branch that changes how something looks, take the pictures the play-test tour or `--window-shot` gives and run the `look-critic` agent on them.
 
 ## 3. Merge

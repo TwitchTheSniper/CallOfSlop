@@ -31,7 +31,7 @@ sudo=""
 [ "$(id -u)" = 0 ] || sudo="sudo -n"
 if { $sudo apt-get update && DEBIAN_FRONTEND=noninteractive $sudo apt-get install -y dotnet-sdk-10.0; } >"$log" 2>&1 &&
     command -v dotnet >/dev/null 2>&1; then
-    echo "The .NET SDK $(dotnet --version 2>/dev/null) was installed at session start. Before the first build run 'dotnet restore' once, then 'dotnet build -c Release --no-restore'."
+    echo "The .NET SDK $(dotnet --version 2>/dev/null) was installed at session start. Before the first build run 'dotnet restore' once, then 'dotnet build -c Release --no-restore -nologo -p:NoWarn=BRUTALCORE0011 -clp:ErrorsOnly -flp:WarningsOnly -flp:LogFile=obj/build-warnings.log'."
 else
     echo "The .NET SDK could not be installed at session start (see $log): 'apt-get update && apt-get install -y dotnet-sdk-10.0' by hand before building."
 fi
