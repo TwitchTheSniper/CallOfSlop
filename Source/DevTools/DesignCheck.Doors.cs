@@ -127,7 +127,7 @@ public static partial class DesignCheck
         var (n, passed) = (0, 0);
         for (var i = 0; i < c.PartCount; i++)
         {
-            if (c.DefOf(i).Door == null || ElementOf(r, i) is not { } e || !e.Id.StartsWith("door", StringComparison.Ordinal))
+            if (c.DefOf(i).Door == null || ElementOf(r, i) is not { } e || !IsRoomDoor(e.Id))
                 continue;
             n++;
             c.RestBounds(i, out var lo, out var hi);
@@ -175,7 +175,7 @@ public static partial class DesignCheck
         var (n, opened, ticks) = (0, 0, 0);
         for (var i = 0; i < c.PartCount; i++)
         {
-            if (c.DefOf(i).Door == null || ElementOf(r, i) is not { } e || !e.Id.StartsWith("door", StringComparison.Ordinal))
+            if (c.DefOf(i).Door == null || ElementOf(r, i) is not { } e || !IsRoomDoor(e.Id))
                 continue;
             n++;
             c.RestBounds(i, out var lo, out var hi);
@@ -190,11 +190,15 @@ public static partial class DesignCheck
         for (var t = 0; t < ticks; t++)
             w.Step(World.Query, World.TickDt);
         c.EnsureDoors();
-        var open = Enumerable.Range(0, c.PartCount).Count(i => c.DefOf(i).Door != null && ElementOf(r, i)?.Id.StartsWith("door", StringComparison.Ordinal) == true && ConstructDoors.SettledOpen(c, i));
+        var open = Enumerable.Range(0, c.PartCount).Count(i => c.DefOf(i).Door != null && ElementOf(r, i)?.Id is { } id && IsRoomDoor(id) && ConstructDoors.SettledOpen(c, i));
         Console.WriteLine($"[design] walk: {n} doors between rooms, {opened} opened with F, {open} open now");
         if (open < n)
             r.Fail($"walk: {n - open} door(s) between rooms didn't open with F");
     }
+
+    /// <summary>A door between rooms: a placed one ("door7") or one the designer put in by itself ("adoor3.5", DesignParts.AutoDoorId; Karl's
+    /// Grafter, 2026-12-02: the walk left its Cabin-to-Bridge door shut and called the bridge unreachable).</summary>
+    private static bool IsRoomDoor(string id) => id.StartsWith("door", StringComparison.Ordinal) || id.StartsWith("adoor", StringComparison.Ordinal);
 
     private static DesignParts.Element? ElementOf(Run r, int part)
     {
