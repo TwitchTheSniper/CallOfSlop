@@ -96,7 +96,7 @@ nothing within 300 m of the landing at the pole.
   a ford is taken; a zombie in water or a stride from it checks the ground ahead the way it is sent and the way it faces
   (further at a run) and stands at the edge rather than step onto deep water; one that ends up on deep water (pushed,
   scattered, slid down a steep bank, risen there) walks for the nearest shallows (rings 2 to 64 m out, once a second)
-  and on. Read every 15 ticks on dry ground, every tick in or by water; a field asks only the seas and rivers that can
+  and on. Read every 15 ticks on dry ground, every other tick in or by water, the way ahead every 3 or 4; a field asks only the seas and rivers that can
   reach it (`Planetoid.WaterNear`).
 - Not done: the stuck watch's later stages (re-path, nudge) need a nav graph. At 30, 60 a few zombies stand stuck 10 m
   from the host, 4 m below it, on a slope too steep to climb (main the same before thread B; the field's way round is

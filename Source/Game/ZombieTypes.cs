@@ -316,7 +316,7 @@ public sealed partial class Game
             return false;
         var dir = HordeFrame.Level(to) / flat;
         var t = flat / k.PounceSpeed;
-        var g = GravityFrames.Curved ? GravityFrames.GravityAt(z.Position).Length() : World.Gravity * World.GravityScale; // (the pull it will fall by: a planet's own)
+        var g = GravityFrames.Curved ? GravityFrames.GravityAt(z.Position).Length() : World.Gravity; // (the pull it will fall by: a planet's own; flat maps as before)
         var vy = Math.Clamp((rise + 0.5f * g * t * t) / t, 2.5f, 9f);
         z.Sim.Velocity = dir * k.PounceSpeed + up * vy;
         z.Sim.Grounded = false;

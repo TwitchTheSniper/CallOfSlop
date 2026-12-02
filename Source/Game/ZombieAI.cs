@@ -710,7 +710,7 @@ public sealed partial class Game
         var p = ZFlowOn ? ZFlow.Steer(z.Position, goal) : ai.Steer(z, goal, goalNode, out jump); // (a planetoid: CurvedFlow.cs)
         if (ZFlowOn && !ZWaterWay(z, ref p, now))
         {
-            MoveZombie(z, HordeFrame.Yaw(goal - z.Position), false, false); // deep water ahead: it stands at the edge, facing its prey (ZombiesWater.cs)
+            MoveZombie(z, HordeFrame.Yaw(p - z.Position), false, false); // deep water ahead: it stands at the edge, facing the way it is sent (ZombiesWater.cs)
             z.StuckAt = now;
             z.StuckPos = z.Position;
             return;

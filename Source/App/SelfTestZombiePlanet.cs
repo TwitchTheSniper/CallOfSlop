@@ -155,6 +155,26 @@ public static partial class SelfTest
                     problems++;
                 }
             }
+        // 1b. Forty along the shore with the host on deep water: the water's cost to the tick, every one of them at the edge.
+        now = 0.0;
+        if (PlanetGame(map, ref now, inWater) is var (gh, _))
+            using (gh)
+            {
+                GravityFrames.Frame(sh, out var se, out _, out var sn);
+                for (var i = 0; i < 40; i++)
+                    gh.CheckSpawnZombie(GroundAt(pl, dry.Value - pl.Center + sn * ((i % 20 - 10) * 2.5f) + se * (i / 20 * 3f)), "walker", now);
+                var ticks = new List<double>();
+                for (var t = 0.0; t < seconds; t += 1.0 / World.TickRate)
+                {
+                    var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    gh.Update(now += 1.0 / World.TickRate, 1f / World.TickRate);
+                    if (t > 3)
+                        ticks.Add(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+                }
+                ticks.Sort();
+                var atEdge = gh.Horde.Count(z => z.State != ZState.Dead && pl.WaterDepth(z.Position) >= 0);
+                Line($"  40 walkers on the shore, the host on deep water: tick mean {ticks.Average():F2} ms, p95 {ticks[(int)(ticks.Count * 0.95)]:F2}, worst {ticks[^1]:F2} after the first 3 s; {atEdge} stand in the water's edge at the end; {gh.ZWaterStops} stops");
+            }
         // 2. A walker raised on deep water, the host ashore: it walks out.
         now = 0.0;
         if (PlanetGame(map, ref now, dry.Value) is var (g2, me2))

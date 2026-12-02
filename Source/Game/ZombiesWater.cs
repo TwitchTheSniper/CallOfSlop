@@ -13,6 +13,11 @@ public sealed partial class Zombie
     /// <summary>Dry, but water lies a step or so ahead (it is read every tick then, and its way checked).</summary>
     public bool WaterNear;
 
+    /// <summary>Stood at deep water's edge by the last look ahead (<c>Game.ZWaterWay</c>), and the tick it looks again.</summary>
+    public bool WaterStop;
+
+    public long WaterWayNext;
+
     /// <summary>Stranded on deep water: the shore it walks to and when that is looked for again.</summary>
     public Vector3 WaterOut;
 
@@ -25,6 +30,8 @@ public sealed partial class Zombie
         Wade = 1;
         WaterNext = 0;
         WaterNear = false;
+        WaterStop = false;
+        WaterWayNext = 0;
         WaterOut = default;
         WaterOutAt = 0;
     }
@@ -37,7 +44,7 @@ public sealed partial class Zombie
 /// (<see cref="CurvedFlow.WadeMult"/>), it never steps from shallows onto water deeper than <see cref="CurvedFlow.DeepWater"/>
 /// (the fields block those cells too, so the way round is taken), and one that ends up on deep water (pushed, scattered,
 /// fallen, risen there) walks to the nearest shallows and on. Read every 15 ticks on dry ground (spread by id) and every
-/// tick in water or a stride from it; a stranded zombie looks for its shore once a second. Allocation-free.
+/// other tick in water or a stride from it, the way ahead every 3 or 4 ticks; a stranded zombie looks for its shore once a second. Allocation-free.
 /// </summary>
 public sealed partial class Game
 {
@@ -83,7 +90,7 @@ public sealed partial class Game
         }
         else
             z.WaterNear = false;
-        z.WaterNext = ServerTick + (z.WaterNear || z.WaterDepth >= 0 ? 1 : 15 + (z.Id & 3)); // (in water or a step from it: every tick)
+        z.WaterNext = ServerTick + (z.WaterNear || z.WaterDepth >= 0 ? 2 : 15 + (z.Id & 3)); // (in water or a step from it: every other tick)
     }
 
     /// <summary>Is the zombie on water deeper than it may stand in?</summary>
@@ -140,16 +147,25 @@ public sealed partial class Game
             to = ZWaterShore(z, to, now);
             return true;
         }
+        if (ServerTick < z.WaterWayNext)
+            return !z.WaterStop; // (the last look ahead holds for a few ticks: its reach allows for them)
+        z.WaterWayNext = ServerTick + 3 + (z.Id & 1);
         HordeFrame.At = z.Position;
         var way = HordeFrame.Level(to - z.Position);
         var len = way.Length();
+        z.WaterStop = false;
         if (len < 0.2f)
             return true;
-        // Ahead the way it is sent and the way it faces (it turns towards the way over a few ticks, walking as it turns).
+        // Ahead the way it is sent, and the way it faces while that is roughly the same way (it turns towards the way over a
+        // few ticks, walking as it turns). A facing well off the way is turning away: the way alone decides, so a zombie
+        // at the edge sent along the bank to a ford goes.
+        var dirWay = way / len;
         var face = HordeFrame.Forward(z.Yaw);
-        var reach = 1.2f + HordeFrame.Flat(z.Sim.Velocity) * 0.5f; // (it stops in about that: the mover's friction, from a run)
-        if (pl.WaterDepth(z.Position + way * (MathF.Min(len, reach) / len)) <= CurvedFlow.DeepWater && pl.WaterDepth(z.Position + face * reach) <= CurvedFlow.DeepWater)
+        var reach = 1.4f + HordeFrame.Flat(z.Sim.Velocity) * 0.6f; // (it stops in about that: the mover's friction, from a run, and the ticks between looks)
+        if (pl.WaterDepth(z.Position + dirWay * MathF.Min(len, reach)) <= CurvedFlow.DeepWater
+            && (Vector3.Dot(face, dirWay) < 0.5f || pl.WaterDepth(z.Position + face * reach) <= CurvedFlow.DeepWater))
             return true;
+        z.WaterStop = true;
         ZWaterStops++;
         return false;
     }
