@@ -99,7 +99,7 @@ public enum GameAction
     SpiderSting, // binds version 38: wearing a Spider shell, its stingers' jab (its melee: Game.TryMelee) on V, which is Melee's: a Spider reads this one instead
     SpiderCrawl, // ...crawl through a cut hole at its mouth (Game.SpiderCrawlPress) on F, which is Interact's: F still uses things when there is no hole
     SpiderLevel, // ...keep the horizon level or let the view roll with the wall it walks on (Settings.SpiderLevel) on 8 (a key of its own: H, which it had first, is Stow's, and both acted on one press)
-    Flashlight, // binds version 39: Sandbox, the character's flashlight on or off (Game.FlashlightToggle, GameSandboxFlashlight.cs) on L (the Recent parts wheel moved to the semicolon key)
+    Flashlight, // binds version 39: Sandbox, the character's flashlight on or off (Game.FlashlightToggle, GameSandboxFlashlight.cs) on L (the Recent parts wheel has no default key now)
     COUNT,
 }
 
@@ -413,7 +413,7 @@ public static class Keybinds
         Key(GlfwKey.Tab), // Inventory (Sandbox): binds version 13 (the Scoreboard's Tab is off in Sandbox: other context)
         Key(GlfwKey.LeftShift), // Free routing (Sandbox linking tool): binds version 14 (shares Left Shift with Sprint: Overlap)
         Key(GlfwKey.K), // Switch the held part's connection point (Sandbox): binds version 15 (F is Interact, the middle button the tool wheel and the pick)
-        Key(GlfwKey.Semicolon), // Recent parts wheel (Sandbox, hold): L until binds version 39, when the flashlight took it
+        Unbound, // Recent parts wheel (Sandbox, hold): on L until binds version 39, when the flashlight took it (Karl, 2026-12-02: no key now; bind one in Controls)
         Key(GlfwKey.T), // Third person (Sandbox): binds version 16 (Drop item, also T, is Zombies' now: other context)
         Key(GlfwKey.N), // Third-person shoulder swap (Sandbox)
         Key(GlfwKey.Delete), // Drop the held part (Sandbox; Delete): the old Sandbox use of Drop item's T
@@ -454,7 +454,7 @@ public static class Keybinds
         Key(GlfwKey.V), // A Spider's sting: binds version 38 (shares Melee's V: a Spider reads this one)
         Key(GlfwKey.F), // A Spider's crawl through a cut hole (shares Interact's F)
         Key(GlfwKey.Number8), // A Spider's level horizon on or off (its own key: on Stow's H a press stowed as well)
-        Key(GlfwKey.L), // Flashlight on or off (Sandbox): binds version 39 (the Recent parts wheel moved to the semicolon; L still ejects in an ejection seat)
+        Key(GlfwKey.L), // Flashlight on or off (Sandbox): binds version 39 (the Recent parts wheel has no default key now; L still ejects in an ejection seat)
     ];
 
     /// <summary>
@@ -498,7 +498,7 @@ public static class Keybinds
     /// 34: Reactor P and Thrusters I in the pilot's seat added (same rule; P shares Replace's and the selector's key, which a seat doesn't read).
     /// 35: Magnet boots on 7 added (same rule). 36: the tool wheel moved off the middle mouse button to Mouse 4, the back side button (Karl, 2026-11-27; a rebound wheel stays where it is).
     /// 37: Room lights at a design's helm on K added (same rule). 38: the Spider shell's keys (sting V, crawl F, level horizon 8) added, split from Melee and Interact (<see cref="Carries"/>).
-    /// 39: the character's Flashlight (Sandbox) on L, so the Recent parts wheel moved from L to the semicolon key (Karl, 2026-12-02).
+    /// 39: the character's Flashlight (Sandbox) on L, so the Recent parts wheel lost its default L and has no key until the player binds one (Karl, 2026-12-02).
     /// </summary>
     public const int DefaultsVersion = 39;
 
@@ -577,7 +577,7 @@ public static class Keybinds
         (38, (int)GameAction.SpiderSting, Unbound, Key(GlfwKey.V)),
         (38, (int)GameAction.SpiderCrawl, Unbound, Key(GlfwKey.F)),
         (38, (int)GameAction.SpiderLevel, Unbound, Key(GlfwKey.Number8)),
-        (39, (int)GameAction.RecentParts, Key(GlfwKey.L), Key(GlfwKey.Semicolon)), // (before the flashlight takes L: a wheel the player rebound stays where it is)
+        (39, (int)GameAction.RecentParts, Key(GlfwKey.L), Unbound), // (before the flashlight takes L: a wheel the player rebound stays where it is)
         (39, (int)GameAction.Flashlight, Unbound, Key(GlfwKey.L)),
     ];
 
@@ -640,7 +640,7 @@ public static class Keybinds
                         continue;
                     var clash = false;
                     for (var i = 0; i < binds.Length; i++)
-                        clash |= i != a && binds[i] == binds[a] && (ActionAt(i) == ActionAt(a) || Overlap(ActionAt(i), ActionAt(a)));
+                        clash |= i != a && binds[a] != Unbound && binds[i] == binds[a] && (ActionAt(i) == ActionAt(a) || Overlap(ActionAt(i), ActionAt(a)));
                     if (clash)
                     {
                         binds[a] = before[a];

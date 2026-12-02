@@ -1985,6 +1985,8 @@ public static unsafe partial class Program
             _game.MmuToggleDampers(); // (a worn MMU's inertia dampeners, on the seat's key: GameSandboxMmu.cs)
         if (_game.SandboxOn && !SpectateOn && !_game.SandboxSeatedHere && !Ui.ChatOpen && Pressed(GameAction.MagBoots))
             _game.MagBootsToggle(); // (magnet boots: GameSandboxMagBoots.cs)
+        if (_game.FlashlightOn && (!_game.SandboxOn || _game.SandboxSeatedHere || !(_game.Players.TryGetValue(_game.LocalId, out var flashMe) && flashMe.Alive)))
+            _game.FlashlightToggle(); // (off, and told to the server, when you sit, die or leave Sandbox: others would still see the beam)
         if (_game.SandboxOn && !SpectateOn && !_game.SandboxSeatedHere && !Ui.ChatOpen && Pressed(GameAction.Flashlight))
             _game.FlashlightToggle(); // (the character's flashlight: GameSandboxFlashlight.cs)
         var tpOrbit = ThirdPersonInput(); // Sandbox third person: the toggle, and whether the mouse orbits the seat camera (Program.ThirdPerson.cs)
