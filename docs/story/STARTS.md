@@ -64,9 +64,10 @@ kit. The save keeps the wake spot (the Opening section's crash site). A site and
 
 ## The starts now
 
-- `Gleaner` (the lap, 2026-11-30: docs in project files gameplay-loop/LOOP.md): the Gleaner, a Salvager tug from the Ship
-  Designer, 5.8 km over Caledon with Caledon Highport 40 km up (its shipyard sells the next ship: station.md "Shipyard"). Its
-  drives burn fuel, its reactor and battery run its air, and refuelling is at a station. Not the default. Survival and Creative.
+- `Grafter` (the lap, 2026-11-30: docs in project files gameplay-loop/LOOP.md): the Grafter, Karl's salvage shuttle from the Ship
+  Designer (it replaced the Gleaner tug on 2026-12-02), 5.8 km over Caledon with Caledon Highport 40 km up (its shipyard sells the
+  next ship: station.md "Shipyard"). Its drives burn fuel from its one tank, and refuelling is at a station. It has no lift drives, so it
+  lifts off only the small moons (Mille, Crumb), not Caledon. Not the default. Survival and Creative.
 
 - `RustBucket`, `Magpie` and `ZeroDay` were removed with the old generated ships (Karl, 2026-11-28: ships come from the Ship
   Designer now; the Zero Day frigate stays as what the Zero Day works build). `Ground` is the default start.
