@@ -112,7 +112,8 @@ ring re-centres every metre walked. Each spot also records `lampsLit`, `lampsNea
 
 **Moving spots.** A spot may have both a `"view"` and a `"do"`: the view first, then the actions. `"do": "hold MoveForward 5"`
 with a short `"settle"` moves the eye while the spot measures (`aboard_walk`, and `works_walk` in `factory.json`, which flies
-into the works' bays). The held key outlasts the spot, so a moving spot goes last in its file.
+into the works' bays). The held key outlasts the spot, so a moving spot goes last in its file. Run it with Baked ship lighting on and off (`baked_ship_light=False` in the `--save-dir`'s
+settings) and with `--no-light-clusters` for the before.
 
 **Lit ship baseline (2026-12-02, Sean's PC, RTX 5090, commit f199e8e, 1600x900, calm).** Median fps / CPU render ms / GPU ms,
 with dark interiors on and with `--no-dark-interiors`:
@@ -132,8 +133,7 @@ The spots are spiky either way: the median frame is about 0.9 ms but the 99th is
 interiors do not cause it. The works in the same build (`--bench factory`): works_outside 246 fps (render 3.26 ms, GPU
 4.32), works_over 292 (2.98, 1.72), works_inside 206 (3.48, 5.44; 53,185 room boxes), works_walk 172 (3.63, 5.94;
 `roomFarDrawn` 119 to 159 over the walk): flying through the bays costs about 0.15 ms of CPU and 0.5 ms of GPU over
-standing in them. Run it with Baked ship lighting on and off (`baked_ship_light=False` in the `--save-dir`'s
-settings) and with `--no-light-clusters` for the before.
+standing in them.
 
 `tools/bench/*.json`: `map`, `survival`, `calm`, `start` (a story start), `size`, `settle`, `frames`, `setup` (window-tool
 actions run once before the spots), and `spots`, each a
