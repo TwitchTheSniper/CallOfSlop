@@ -59,8 +59,8 @@ public sealed class CrowdRoar
         _sincePick = PickEvery;
     }
 
-    /// <summary>Every frame on a crowd map: <paramref name="cells"/> is the bound surface (its counts), <paramref name="listener"/> the ear.</summary>
-    public void Frame(Audio audio, CrowdSurface cells, Vector3 listener, float dt)
+    /// <summary>Every frame on a crowd map: <paramref name="cells"/> is the bound surface (its counts), <paramref name="listener"/> the ear, both in the crowd's frame (<paramref name="frame"/>: a round world's window; none on a flat map).</summary>
+    public void Frame(Audio audio, CrowdSurface cells, Vector3 listener, float dt, in CrowdFrame frame = default)
     {
         _sincePick += dt;
         if (_sincePick >= PickEvery)
@@ -90,7 +90,7 @@ public sealed class CrowdRoar
                 At[v] += (Goal[v] - At[v]) * k;
                 Gain[v] += (GoalGain[v] - Gain[v]) * k;
             }
-            audio.CrowdRoarAt(v, Variant[v], At[v], Gain[v]);
+            audio.CrowdRoarAt(v, Variant[v], frame.ToWorld(At[v]), Gain[v]);
             Sounding++;
         }
     }
