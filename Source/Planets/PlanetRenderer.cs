@@ -410,6 +410,7 @@ public sealed unsafe partial class PlanetRenderer
         public readonly Planetoid Planet = p;
         public readonly int Gen = gen;
         public readonly ResourceField? Ore = ore; // the world's deposits: their ground colours (ResourceSphere.cs TintGround)
+        public readonly FarDug Far = new(); // dug ground for the coarse pages (PlanetRendererFar.cs)
     }
 
     private Source? _src;
@@ -425,6 +426,7 @@ public sealed unsafe partial class PlanetRenderer
     private readonly Dictionary<long, int> _pageOf = new(MaxPages * 2);
     private readonly long[] _pageKey = new long[MaxPages];
     private readonly int[] _pageUsed = new int[MaxPages];
+    private readonly int[] _pageDrawn = new int[MaxPages]; // the frame a level-0 page's quarters were last picked (its dug blocks draw then)
     private readonly Vector3[] _pageOrigin = new Vector3[MaxPages];
     private readonly Vector3[] _pageMin = new Vector3[MaxPages * 5], _pageMax = new Vector3[MaxPages * 5]; // the page, then its four quarters
     private readonly float[] _pageTop = new float[MaxPages * 5]; // the same five: the farthest vertex from the centre
@@ -437,6 +439,7 @@ public sealed unsafe partial class PlanetRenderer
     {
         public int Gen;
         public long Key;
+        public int FarSerial; // the far dug tops' serial when it was made (PlanetRendererFar.cs)
         public readonly float[] Pos = new float[PageVerts * PageVerts * 4];
         public readonly float[] Nrm = new float[PageVerts * PageVerts * 4];
         public Vector3 Origin;
@@ -535,6 +538,7 @@ public sealed unsafe partial class PlanetRenderer
             _pageDug[k] = false;
         }
         ResetDug();
+        ResetFar();
         ResetCavity();
         _src = p == null ? null : new Source(p, _gen, ore);
         if (_src == null)
@@ -605,17 +609,25 @@ public sealed unsafe partial class PlanetRenderer
         var pl = r.Src.Planet;
         var s = 1 << r.Level;
         int i0 = r.Nx * PageCells * s, j0 = r.Nz * PageCells * s;
+        dst.FarSerial = Volatile.Read(ref r.Src.Far.Serial); // (before the tops are read: PlanetRendererFar.cs)
         for (var jj = 0; jj < Apron; jj++)
         for (var ii = 0; ii < Apron; ii++)
         {
             pl.DirOf(r.Face, i0 + (ii - 1) * s, j0 + (jj - 1) * s, out var x, out var y, out var z);
-            var h = pl.HeightAt(x, y, z);
-            var rad = pl.Radius + h;
             var k = jj * Apron + ii;
-            wh[k] = h;
-            wp[k * 3] = x * rad;
-            wp[k * 3 + 1] = y * rad;
-            wp[k * 3 + 2] = z * rad;
+            wh[k] = pl.HeightAt(x, y, z);
+            wp[k * 3] = x;
+            wp[k * 3 + 1] = y;
+            wp[k * 3 + 2] = z;
+        }
+        // A coarse page over dug ground takes the dug tops' heights (the near pages cut it out and draw its blocks).
+        var dugShare = FarHeights(r, wh, i0, j0, s);
+        for (var k = 0; k < Apron * Apron; k++)
+        {
+            var rad = pl.Radius + wh[k];
+            wp[k * 3] *= rad;
+            wp[k * 3 + 1] *= rad;
+            wp[k * 3 + 2] *= rad;
         }
         pl.DirOf(r.Face, i0 + Quarter * s, j0 + Quarter * s, out var ox, out var oy, out var oz);
         double orx = ox * pl.Radius, ory = oy * pl.Radius, orz = oz * pl.Radius; // the origin, from the centre
@@ -653,6 +665,13 @@ public sealed unsafe partial class PlanetRenderer
             var here = pl.Biomes is { } bio ? bio.SurfaceAt(surf, up.X, up.Y, up.Z, pl.Radius, h, slope, pl) : surf; // (the biomes' ground: PlanetBiomes.cs)
             pl.GroundMarks(px / len, py / len, pz / len, h, out var wet, out var scree); // (wet ground and scree: PlanetoidMarks.cs)
             var (col, rock) = TerrainData.ColourOf(here, local, h, (byte)rule, (float)(px + py * 0.5), (float)(pz - py * 0.5), wet, scree, float.PositiveInfinity); // (strata: per pixel, StrataRock)
+            if (dugShare != null && dugShare[k] > 0 && rule != TerrainMaterial.Rock && rule != TerrainMaterial.Dirt)
+            {
+                // Dug or heaped ground is bare earth from afar, as its blocks are near (PlanetRendererFar.cs).
+                var (dirt, dirtRock) = TerrainData.ColourOf(here, local, h, (byte)TerrainMaterial.Dirt, (float)(px + py * 0.5), (float)(pz - py * 0.5), wet, scree, float.PositiveInfinity);
+                col = Vector3.Lerp(col, dirt, dugShare[k]);
+                rock = rock + (dirtRock - rock) * dugShare[k];
+            }
             if (r.Src.Ore is { } ore)
                 col = ore.TintGround(px, py, pz, col, rock); // (each resource's own earth over its deposits)
             var water = -1f;
@@ -722,6 +741,7 @@ public sealed unsafe partial class PlanetRenderer
         planes.CopyTo(_planes);
         TakeResults(src, UploadsPerFrame);
         UpdateDug(src.Planet);
+        UpdateFar(src);
         // Near ground first (the faces here, the quarters in Select): one draw shades in this order, so what the ground
         // nearer the camera hides never gets as far as the fragment shader.
         Span<float> near = stackalloc float[6];
@@ -748,6 +768,7 @@ public sealed unsafe partial class PlanetRenderer
             Array.Copy(_inst, top * FloatsPerInstance, _inst, _plainCount * FloatsPerInstance, _maskCount * FloatsPerInstance);
         }
         _instances = _plainCount + _maskCount;
+        AskFarRemakes(src);
         if (_requests.Count > 0 && _wake.CurrentCount == 0) // (one wake is enough: the worker drains the whole queue)
             _wake.Release();
     }
@@ -782,6 +803,8 @@ public sealed unsafe partial class PlanetRenderer
         _pageUsed[page] = _frame;
         if (level == 0 || !SphereTouchesBox(_cam, _range[level - 1], min, max))
         {
+            if (level == 0)
+                _pageDrawn[page] = _frame;
             for (var q = 0; q < 4; q++)
                 AddQuarter(page, level, q);
             return true;
@@ -924,6 +947,16 @@ public sealed unsafe partial class PlanetRenderer
                 _free.Enqueue(r);
                 continue;
             }
+            TookFar(r);
+            // A page made again over changed dug ground (PlanetRendererFar.cs): the old layer is let go (FreeLayer leaves it
+            // alone for two frames, as the GPU may still be drawing it).
+            if (_pageOf.TryGetValue(r.Key, out var old) && old != layer)
+            {
+                _pageKey[old] = -1;
+                _pageDug[old] = false;
+                _pageDugStamp[old] = -1;
+                _pagesHeld--;
+            }
             if (_pageKey[layer] >= 0)
                 _pageOf.Remove(_pageKey[layer]);
             else
@@ -966,7 +999,11 @@ public sealed unsafe partial class PlanetRenderer
         for (var p = 0; p < MaxPages; p++)
         {
             if (_pageKey[p] < 0)
-                return p;
+            {
+                if (_pageUsed[p] < _frame - 2) // (a page let go when made again may still be read by the GPU)
+                    return p;
+                continue;
+            }
             // (not one drawn in the last two frames: the GPU may still be reading it, and writing it there makes the driver
             // wait for that frame or copy the layer aside)
             if (_pageUsed[p] < oldest && _pageUsed[p] < _frame - 2)

@@ -731,8 +731,11 @@ public static partial class ConstructCutters
     {
         var table = DiggingTable.Current;
         var op = new DigOp(DigKind.BenchCut, a, half, To: b + up * height).Quantised;
+        var asked = op;
+        var kept = world.PitPlans.KeepBench(ref op); // (a guarded pit plan's walls and floor: false, nothing of it may be cut; PitPlans.cs)
+        var (oa, ob) = kept && op != asked ? (op.At, PitPlan.AtHeight(op.To, PitPlan.HeightOf(op.At))) : (a, b); // (kept to the plan: the ore is looked for in what is cut)
         Span<float> vol = stackalloc float[(int)GroundKind.COUNT];
-        var total = g.Measure(in op, vol);
+        var total = kept ? g.Measure(in op, vol) : 0;
         world.ScoopOps++;
         (s.HasBench, s.BenchA, s.BenchB) = (true, a, b);
         s.Swept = 0;
@@ -743,7 +746,7 @@ public static partial class ConstructCutters
             return;
         }
         var ore = default(OreTake);
-        var hasOre = world.Resources is { } field && field.OreCutBox(a, b, op.Radius, height, out ore);
+        var hasOre = world.Resources is { } field && field.OreCutBox(oa, ob, op.Radius, kept && op != asked ? PitPlan.HeightOf(op.To) - PitPlan.HeightOf(op.At) : height, out ore);
         var share = hasOre ? ore.Share : 0f;
         if (g.Dig(op) == 0)
             return;

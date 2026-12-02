@@ -242,7 +242,8 @@ public sealed partial class Game
                 return;
             }
             default:
-                a.Mode = ZAnimMode.Locomotion;
+                a.Mode = z.Lurk != ZombieLurk.None ? ZAnimMode.Lurk : ZAnimMode.Locomotion; // (lying in wait: ZombiesAmbush.cs)
+                a.Lurk = z.Lurk;
                 return;
         }
     }

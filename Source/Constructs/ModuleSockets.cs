@@ -21,7 +21,10 @@ public sealed partial class ConstructPartDef
     public float ModStandAbove; // "moduleSocket": {"stand": true, "above": m}: a stand's room height when its own part roofs it (a container's cradle); 0: the table's default
     public int ModSocket = -1; // its Module socket's index (the plate's face, +y; the plug's, -y)
     public bool ModCells; // "cells": true: a cell-class plate or plug (a Console Bay or Console Plug, cockpits.md): W and L count 10 cm cells, not metres
-    public float ModUnit => ModCells ? ModuleSockets.Cell : 1f; // metres a W or L step is
+    public bool ModFine; // "fine": true: a sized plate or plug pressed from plate stock (Sean 2026-12-02): W and L count 10 cm steps, its origin still the middle of its first metre cell (a side that isn't a whole metre; whole-metre sizes are never fine)
+    public float ModUnit => ModCells || ModFine ? ModuleSockets.Cell : 1f; // metres a W or L step is
+    public float ModWm => ModW * ModUnit; // the footprint across, m
+    public float ModLm => ModL * ModUnit; // and along, m
     public byte ModData; // its data pass-through ports, "Data 1".."Data n" both ways (2 at 1x1 and 1xN, 4 from 2x2; a stand none): ModuleSockets.PassWires
 }
 
@@ -32,7 +35,8 @@ public struct CModSocket
     public byte W, L;
     public bool Round; // a round plate: takes only a round plug of its diameter W
     public bool Cells; // a cell-class plate (a Console Bay): W and L count 10 cm cells (ModuleSockets.Cell)
-    public readonly float U => Cells ? ModuleSockets.Cell : 1f; // metres a W or L step is
+    public bool Fine; // a sized plate (ConstructPartDef.ModFine): W and L count 10 cm steps
+    public readonly float U => Cells || Fine ? ModuleSockets.Cell : 1f; // metres a W or L step is
     public readonly float Wm => W * U; // the footprint across, m
     public readonly float Lm => L * U; // and along, m
     public ModKind Kind;
@@ -104,11 +108,16 @@ public static class ModuleSockets
             throw new ConstructPartException($"{file}: a part is a Module Socket or a Module Plug, not both");
         var e = (plate ?? plug)!.Value;
         var key = plate != null ? "moduleSocket" : "modulePlug";
-        ConstructParts.Known(e, plate != null ? ["w", "l", "stand", "above", "hide", "round", "cells"] : ["w", "l", "round", "cells"], $"{file}, {key}");
+        ConstructParts.Known(e, plate != null ? ["w", "l", "stand", "above", "hide", "round", "cells", "fine"] : ["w", "l", "round", "cells", "fine"], $"{file}, {key}");
         var w = (int)ConstructParts.Num(ConstructParts.Need(e, "w", $"{file}, {key}"), file, key + ".w");
         var l = (int)ConstructParts.Num(ConstructParts.Need(e, "l", $"{file}, {key}"), file, key + ".l");
         var cells = ConstructParts.Opt(e, "cells") is { ValueKind: JsonValueKind.True };
-        if (cells ? !ModuleSocketTable.ValidCells(w, l) : !ModuleSocketTable.ValidSize(w, l))
+        var fine = ConstructParts.Opt(e, "fine") is { ValueKind: JsonValueKind.True };
+        if (cells && fine)
+            throw new ConstructPartException($"{file}: \"{key}\" is cell-class or fine, not both");
+        if (fine && !ModuleSocketTable.ValidFine(w, l))
+            throw new ConstructPartException($"{file}: \"{key}\" is {w} x {l} tenths: {ModuleSocketTable.FineLeast} <= w <= l <= {ModuleSocketTable.FineMost}, a side not a whole metre (a whole-metre size is a plain one)");
+        if (!fine && (cells ? !ModuleSocketTable.ValidCells(w, l) : !ModuleSocketTable.ValidSize(w, l)))
             throw new ConstructPartException(cells
                 ? $"{file}: \"{key}\" is {w} x {l} cells: 1 <= w <= l <= {MostCells}"
                 : $"{file}: \"{key}\" is {w} x {l}: whole metres, 1 <= w <= l <= {ModuleSocketTable.MostSide}");
@@ -116,8 +125,11 @@ public static class ModuleSockets
         d.ModW = (byte)w;
         d.ModL = (byte)l;
         d.ModCells = cells;
+        d.ModFine = fine;
         d.ModRound = ConstructParts.Opt(e, "round") is { ValueKind: JsonValueKind.True };
-        if (cells && (d.ModRound || ConstructParts.Opt(e, "stand") != null))
+        if ((cells || fine) && d.ModRound)
+            throw new ConstructPartException($"{file}: a cell-class or fine \"{key}\" is square-cornered");
+        if (cells && ConstructParts.Opt(e, "stand") != null)
             throw new ConstructPartException($"{file}: a cell-class \"{key}\" is square-cornered and no stand");
         if (d.ModRound && w != l)
             throw new ConstructPartException($"{file}: a round \"{key}\" is as wide as it is long (its diameter): {w} x {l}");
@@ -128,8 +140,8 @@ public static class ModuleSockets
             if (!d.ModStand)
                 throw new ConstructPartException($"{file}: \"moduleSocket.above\" is a stand's (a plate's room comes from its settings)");
             d.ModStandAbove = (float)ConstructParts.Num(ab, file, key + ".above");
-            if (d.ModStandAbove < 0.5f * w || d.ModStandAbove > ModuleSocketTable.DefaultAbove(w, false))
-                throw new ConstructPartException($"{file}: \"moduleSocket.above\" is {d.ModStandAbove} m: from half the stand's width to the default {ModuleSocketTable.DefaultAbove(w, false)} m");
+            if (d.ModStandAbove < 0.5f * d.ModWm || d.ModStandAbove > ModuleSocketTable.DefaultAbove(d.ModWm))
+                throw new ConstructPartException($"{file}: \"moduleSocket.above\" is {d.ModStandAbove} m: from half the stand's width to the default {ModuleSocketTable.DefaultAbove(d.ModWm)} m");
         }
         var faces = plate != null ? ConstructParts.DirOf("+y", file, key) : ConstructParts.DirOf("-y", file, key);
         for (var s = 0; s < d.Sockets.Length; s++)
@@ -139,15 +151,15 @@ public static class ModuleSockets
                     throw new ConstructPartException($"{file}: a {(plate != null ? "plate" : "plug")} has one \"module\" socket");
                 if (d.Sockets[s].Dir != faces)
                     throw new ConstructPartException($"{file}: the \"module\" socket faces {(plate != null ? "+y (out of the plate)" : "-y (out of the plug)")}");
-                if (MathF.Abs(d.Sockets[s].At.X - Centre(w, d.ModUnit)) > 0.006f || MathF.Abs(d.Sockets[s].At.Z - Centre(l, d.ModUnit)) > 0.006f)
-                    throw new ConstructPartException($"{file}: the \"module\" socket stands in the footprint's middle ({Centre(w, d.ModUnit):0.###}, {Centre(l, d.ModUnit):0.###})");
+                if (MathF.Abs(d.Sockets[s].At.X - Middle(d, w)) > 0.006f || MathF.Abs(d.Sockets[s].At.Z - Middle(d, l)) > 0.006f)
+                    throw new ConstructPartException($"{file}: the \"module\" socket stands in the footprint's middle ({Middle(d, w):0.###}, {Middle(d, l):0.###})");
                 d.ModSocket = s;
             }
         if (d.ModSocket < 0)
             throw new ConstructPartException($"{file}: a {(plate != null ? "plate" : "plug")} has a \"module\" socket (kind \"module\")");
         if (!d.ModStand)
         {
-            d.ModData = (byte)DataPorts(w, l);
+            d.ModData = (byte)DataPorts(d.ModWm, d.ModLm);
             d.DataIn = d.DataOut = DataNames[..d.ModData];
             if (plate != null) // (a plate's own controls after its pass-throughs, Sean 2026-11-21: ModuleGuide.WireStep, PortValue)
             {
@@ -158,7 +170,7 @@ public static class ModuleSockets
     }
 
     /// <summary>A size's data pass-through ports (2.5): Data 1-2, and 3-4 from 2x2.</summary>
-    public static int DataPorts(int w, int l) => w * l >= 4 ? 4 : 2;
+    public static int DataPorts(float w, float l) => w * l >= 4 - 1e-4f ? 4 : 2;
 
     private static readonly string[] DataNames = ["Data 1", "Data 2", "Data 3", "Data 4"];
 
@@ -205,7 +217,7 @@ public static class ModuleSockets
     {
         var z = -0.5f + fromEdge;
         if (!d.ModRound)
-            return new Vector3(d.ModW - 0.5f, CtlY, z);
+            return new Vector3(d.ModWm - 0.5f, CtlY, z);
         float c = (d.ModW - 1) * 0.5f, r = d.ModW * 0.5f;
         var dz = z - c;
         return new Vector3(c + MathF.Sqrt(MathF.Max(0, r * r - dz * dz)), CtlY, z);
@@ -231,6 +243,9 @@ public static class ModuleSockets
     /// <summary>The footprint's middle along a side of n steps of <paramref name="unit"/> m (a cell-class part's origin is the middle of its first cell).</summary>
     public static float Centre(int n, float unit) => (n - 1) * 0.5f * unit;
 
+    /// <summary>A plate's or plug's footprint middle along a side of n steps: a fine one's origin is still the middle of its first metre cell.</summary>
+    public static float Middle(ConstructPartDef d, int n) => d.ModFine ? (n * Cell - 1) * 0.5f : Centre(n, d.ModUnit);
+
     /// <summary>A plate's settings (kind, style, depth, above, keyed) and a plug's primary tag (ConstructConfig.Parse).</summary>
     public static void AddSettings(ConstructPartDef d, List<CConfigDef> list)
     {
@@ -246,9 +261,9 @@ public static class ModuleSockets
                 Tooltip = "Any module of its size, or engines, reactors or turrets only (by the module's primary tag)." });
             Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModStyle), Id = CfgKey.ModStyle, Type = CfgType.Choice, Options = ModuleSocketTable.StyleLabels, Label = "Style", Group = "Module socket",
                 Tooltip = "Proud: the module stands on the plate. Flush and Well: the plate is a frame on the hull and digs a well Depth deep into what it is on; the module sits in it, level with the frame (Flush) or standing up out of it (Well). Opening: the plate is a frame with a hole, and punches through whatever it is on, Depth on behind it, so the module can retract into it." });
-            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModDepth), Id = CfgKey.ModDepth, Type = CfgType.Number, Min = t.StepOf(d.ModCells), Max = MathF.Max(t.StepOf(d.ModCells) * 2, t.MostDepth(d.ModW, d.ModCells)), Step = t.StepOf(d.ModCells), Fine = ModuleSocketTable.FineStep, Default = t.StepOf(d.ModCells), Unit = "m",
+            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModDepth), Id = CfgKey.ModDepth, Type = CfgType.Number, Min = t.StepOf(d.ModCells), Max = MathF.Max(t.StepOf(d.ModCells) * 2, t.MostDepth(d)), Step = t.StepOf(d.ModCells), Fine = ModuleSocketTable.FineStep, Default = t.StepOf(d.ModCells), Unit = "m",
                 Label = "Depth", Group = "Module socket", Tooltip = "Flush and Well: how deep the well goes, from the frame's face to its floor (a flush module is this tall). Opening: how far the hole goes on behind the plate." });
-            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModAbove), Id = CfgKey.ModAbove, Type = CfgType.Number, Min = 0, Max = t.MostAbove(d.ModL, d.ModCells), Step = d.ModCells ? ModuleSocketTable.CellStep : t.AboveStep, Fine = ModuleSocketTable.FineStep, Default = 0, Unit = "m",
+            Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModAbove), Id = CfgKey.ModAbove, Type = CfgType.Number, Min = 0, Max = t.MostAbove(d), Step = d.ModCells ? ModuleSocketTable.CellStep : t.AboveStep, Fine = ModuleSocketTable.FineStep, Default = 0, Unit = "m",
                 Label = "Room above", Group = "Module socket", Tooltip = "How tall a module may stand over the plate (0: twice its short side). Nothing of the ship may be in this room." });
             Add(new CConfigDef { Key = ConstructConfig.KeyName(CfgKey.ModCut), Id = CfgKey.ModCut, Type = CfgType.Number, Hidden = true, Min = 0, Max = 100000, Default = 0, Unit = "s",
                 Label = "Cut", Group = "Module socket", Tooltip = "Not on the panel." });
@@ -435,13 +450,13 @@ public static class ModuleSockets
             ref var p = ref c.Parts[i];
             var s = new CModSocket
             {
-                Plate = (ushort)i, W = d.ModW, L = d.ModL, Round = d.ModRound, Cells = d.ModCells, Stand = d.ModStand, Module = -1, InTheWay = -1,
+                Plate = (ushort)i, W = d.ModW, L = d.ModL, Round = d.ModRound, Cells = d.ModCells, Fine = d.ModFine, Stand = d.ModStand, Module = -1, InTheWay = -1,
                 Kind = d.ModStand ? ModKind.Generic : (ModKind)Math.Clamp((int)ConstructConfig.Get(p, d, CfgKey.ModKind, 0), 0, ModuleSocketTable.KindNames.Length - 1),
                 Style = d.ModStand ? ModStyle.Proud : (ModStyle)Math.Clamp((int)ConstructConfig.Get(p, d, CfgKey.ModStyle, 0), 0, ModuleSocketTable.StyleNames.Length - 1),
                 Keyed = !d.ModStand && ConstructConfig.Get(p, d, CfgKey.ModKeyed, 0) > 0.5f,
             };
             var above = d.ModStand ? d.ModStandAbove : ConstructConfig.Get(p, d, CfgKey.ModAbove, 0); // (a stand: its file's room, if it gives one)
-            s.Above = above > 0 ? above : ModuleSocketTable.DefaultAbove(d.ModW, d.ModCells);
+            s.Above = above > 0 ? above : ModuleSocketTable.DefaultAbove(d);
             var depthStep = ModuleSocketTable.Current.StepOf(d.ModCells);
             s.Depth = s.Style == ModStyle.Proud ? 0 : MathF.Max(depthStep, ConstructConfig.Get(p, d, CfgKey.ModDepth, depthStep));
             // Every style but Proud digs into what the plate is welded to (module-sockets.md 2.3, Sean 2026-11-21): the plate stays on the
@@ -1093,14 +1108,14 @@ public static class ModuleSockets
     }
 
     /// <summary>Does plug def <paramref name="plug"/> match socket <paramref name="s"/>'s size and shape (round or square)?</summary>
-    public static bool Matches(in CModSocket s, ConstructPartDef plug) => plug.ModW == s.W && plug.ModL == s.L && plug.ModRound == s.Round && plug.ModCells == s.Cells;
+    public static bool Matches(in CModSocket s, ConstructPartDef plug) => plug.ModW == s.W && plug.ModL == s.L && plug.ModRound == s.Round && plug.ModCells == s.Cells && plug.ModFine == s.Fine;
 
     /// <summary>A plug of this size and the plate's: null when they match, else why not.</summary>
     public static string? SizeRefusal(ConstructPartDef plate, ConstructPartDef plug)
     {
         if (plate.ModPart != ModPart.Socket || plug.ModPart != ModPart.Plug)
             return "a Module Plug goes on a Module Socket's face";
-        if (plate.ModW != plug.ModW || plate.ModL != plug.ModL || plate.ModRound != plug.ModRound || plate.ModCells != plug.ModCells)
+        if (plate.ModW != plug.ModW || plate.ModL != plug.ModL || plate.ModRound != plug.ModRound || plate.ModCells != plug.ModCells || plate.ModFine != plug.ModFine)
             return $"that's a {ModuleSocketTable.SizeText(plate)} socket and a {ModuleSocketTable.SizeText(plug)} module: sizes and shapes match exactly (an adapter module takes a smaller one)";
         return null;
     }
