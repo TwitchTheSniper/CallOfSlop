@@ -117,6 +117,37 @@ bytes follow, its slice and slices (protocol 195); it is logged and sent like an
 
 A planetoid digs too, with radial columns instead of vertical ones (`Source/Planets/PlanetEdits.cs`, docs/planets/PLANETS.md "Digging"). Game code reaches either ground through `IDigGround` (`Game.DigGround`).
 
+### Water in dug ground
+
+A pit dug below a sea's or a lake's level and joined to it by dug ground floods to that level (terrain brief H,
+2026-12-02; `Source/Planets/PlanetEditsWater.cs`). A sea's water as built is its flat top, which is ground; in dug cells
+the columns are the ground, so the water there is worked out as a **flood**:
+
+- **Sources.** When a cell is first dug, `FloodStep` sorts it: near a wet sea (its reach and two cells) or not. In one near,
+  a column whose ground as built is the sea's water top is a source at that sea's level (`Planetoid.SeaLevelAt`), and so is
+  one on a face's seam whose untouched neighbour over the seam is (within a face a dug border column touches the cell
+  beside it, so that ground is a column of its own).
+- **Spread.** From every source whose highest top is still at or under its level, the water runs four ways through dug
+  columns whose highest top is under the level (over cells and face seams). A flooded column holds water from its highest
+  top to the level. Filled ground over the level is dry, a dam across a trench dries what is past it, and a pit nothing
+  joins stays dry. Caves and tunnels under a top don't fill. Rivers keep the ground as built.
+- **Cost.** Worked out again only when the ground or the sources change, a slice a call: at most `FloodBudget` columns and
+  0.25 ms of sorting cells. The answer in use is the last finished one (two buffers), so water lags a dig by a few ticks.
+  A 40 m blast crater on a shore floods 24,000 columns in about 18 steps, the slowest about 1.3 ms (warm code). The
+  server steps it in the Sandbox tick (for the zombies); every peer's renderer steps its own planetoid's (nothing on the
+  wire: every peer has the same columns).
+- **Answers.** `Planetoid.WaterDepth` keeps its signatures and its answers on undug ground. In a dug column near a sea it
+  answers from the flood: the water over the column's top (or over height `h` in the fields' overload; nothing over the
+  level or down a cave), and in a column of the sea's own at least the sea's depth there; a dry one -1.
+  `CrowdDeepWater` (the crowd's walls) still reads the ground as built.
+- **Drawing.** `PlanetRendererFlood.cs`: a quad per flooded column at the level, 5 mm up, one mesh per drawing block, drawn
+  with the dug blocks' program, whose fragment shader draws a fourth channel under -1 as water of that depth (waves,
+  foam, the deep's colour). Its edges follow the columns.
+- **Trying it.** `--flood-check [--map Tangle] [--at LAT,LON]` (headless, `floodcheck.log`): a trench from a lake's water
+  inland, a pit beside it, a dam, a 40 m shore crater, the depths along each and the slowest step. In a window run,
+  `flood [LAT,LON]` digs the same on the host through `Game.Dig` and `flood read` prints this peer's flood.
+- **Later.** Canals and rivers in dug ground, dams that hold a level of their own, pumps, water under roofs, the crowd.
+
 ## Rules
 
 - **Who digs.** In Sandbox, with the lobby's Destruction setting on, on a map with terrain

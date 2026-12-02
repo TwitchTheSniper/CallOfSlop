@@ -484,6 +484,7 @@ public sealed partial class Game
             Constructs.Step(World.Query, World.TickDt);
         AllocProfile.Mark("sandbox: after constructs");
         MegaDigTick(); // (a big crater's next band: GameSandboxMegaBlast.cs)
+        World.Map.Planetoid?.EditsIfMade?.FloodStep(); // (water in dug ground near a sea, for the zombies: PlanetEditsWater.cs)
         if (Constructs.ShellCount > 0)
             ShellTrails(); // (artillery in the air, as drawn here: GameSandboxShells.cs)
         SandboxRidersFollow(); // (riders are where their constructs now put them: GameSandboxRide.cs)
