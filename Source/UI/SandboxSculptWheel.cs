@@ -16,15 +16,17 @@ public sealed class SandboxSculptWheel : IToolOptions
     /// <summary>What the drill does (after the materials on the ring).</summary>
     public enum DrillMode : byte
     {
+        Survey, // stakes pit plans: a pad, a ramp or a stepped pit (PitPlans.cs); first, so Dig stays in the middle of the arc
         Dig, // LMB digs, RMB puts back
         Flatten, // LMB levels to where the stroke began, RMB to the feet
         Clean, // LMB fills pits and dig marks
         Slope, // LMB twice: a ramp between the points
+        Bench, // LMB held: a strip cut across the pit plan aimed at
         COUNT,
     }
 
-    private static readonly string[] ModeNames = ["Dig", "Flatten", "Clean holes", "Fill slope"];
-    private static readonly string[] ModeHints = ["LMB digs, RMB puts back", "level the ground", "fill pits and dig marks", "a ramp between two points"];
+    private static readonly string[] ModeNames = ["Survey", "Dig", "Flatten", "Clean holes", "Fill slope", "Bench"];
+    private static readonly string[] ModeHints = ["stake a pit plan: a pad, a ramp or a stepped pit", "LMB digs, RMB puts back", "level the ground", "fill pits and dig marks", "a ramp between two points", "cut a pit plan a strip at a time"];
 
     /// <summary>What LMB and RMB do (this PC's pick).</summary>
     public DrillMode Mode = DrillMode.Dig;
@@ -99,6 +101,16 @@ public sealed class SandboxSculptWheel : IToolOptions
                 return;
             case (int)DrillMode.Slope: // a ramp
                 ImDrawListExtensions.AddTriangleFilled(dl, P(-0.9f, 0.75f), P(0.9f, 0.75f), P(0.9f, -0.6f), col);
+                return;
+            case (int)DrillMode.Survey: // a stake and its string line
+                ImDrawListExtensions.AddLine(dl, P(-0.6f, -0.8f), P(-0.6f, 0.8f), col, 0.18f * r);
+                ImDrawListExtensions.AddLine(dl, P(0.6f, -0.3f), P(0.6f, 0.8f), col, 0.18f * r);
+                ImDrawListExtensions.AddLine(dl, P(-0.6f, -0.6f), P(0.6f, -0.2f), col, 0.08f * r);
+                return;
+            case (int)DrillMode.Bench: // steps down
+                ImDrawListExtensions.AddRectFilled(dl, P(-0.9f, -0.6f), P(-0.3f, 0.8f), col, 0f, ImDrawFlags.None);
+                ImDrawListExtensions.AddRectFilled(dl, P(-0.3f, 0.0f), P(0.3f, 0.8f), col, 0f, ImDrawFlags.None);
+                ImDrawListExtensions.AddRectFilled(dl, P(0.3f, 0.5f), P(0.9f, 0.8f), col, 0f, ImDrawFlags.None);
                 return;
         }
         switch ((GroundKind)icon)

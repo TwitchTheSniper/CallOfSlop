@@ -2116,6 +2116,7 @@ public sealed partial class Game : IDisposable
                 SendNavState(sender); // the ships under orders (GameNav.cs)
                 SendCrewSeats(sender); // the crews' stand-ins (GameCrew.cs)
                 SendHandsUp(sender); // surrendered crew, hands up (GameCrewHandsUp.cs)
+                SendPitPlans(sender); // the world's pit plans (GameSandboxPitPlans.cs)
                 SendCrewRosters(sender); // own crews and prizes (GameCrewHire.cs)
                 SendLogicState(sender); // map logic: doors, lamps, levers, controlled movers (GameLogic.cs)
                 SendCorpseState(sender); // the bodies lying about (GameCorpses.cs)
@@ -2478,6 +2479,9 @@ public sealed partial class Game : IDisposable
                 break;
             case (byte)Msg.CrewSeats when !IsServer:
                 ReadCrewSeats(ref r); // the crews' stand-ins (GameCrew.cs)
+                break;
+            case (byte)Msg.PitPlans when !IsServer:
+                ReadPitPlans(ref r); // the world's pit plans (GameSandboxPitPlans.cs)
                 break;
             case (byte)Msg.HandsUp when !IsServer:
                 ReadHandsUp(ref r); // surrendered crew, hands up (GameCrewHandsUp.cs)

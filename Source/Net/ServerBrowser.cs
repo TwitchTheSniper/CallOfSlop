@@ -949,7 +949,10 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 550: stability control (Karl, 2026-12-02): CActKind.Stability (u16 body) in RemovedTalk's slot (the enum is full), the seat's key for a ship's Stabilise level; dampeners off no longer hold a ship's weight.
     // 551: Ship Designer doors as pieces (Karl, 2026-12-02): a placed door can be hinged or two sliding leaves (a second element, door{id}.1),
     //      so an older peer builds different elements; no message changed.
-    public const ushort ProtocolVersion = 551;
+    // 552: pit plans (brief B, Sean 2026-12-02; TERRAIN-DIGGING.md "Pit plans"): Msg.PitPlans in RemovedJobs' slot (Msg is full); CActKind.Sculpt
+    //      takes kind bytes 0xF0-0xF3 for the survey (add: u8 shape, 3 x vec stakes, 4 x f32 depth, bench height, bench width, ramp width;
+    //      remove and guard: u16 plan id) and the hand bench (vec at).
+    public const ushort ProtocolVersion = 552;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

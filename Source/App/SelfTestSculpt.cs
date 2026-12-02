@@ -100,7 +100,7 @@ public static partial class SelfTest
         const int n = SandboxToolWheel.DefaultTools;
         var middle = (ring.Options.Length - 1) / 2;
         var straight = MathF.Abs(RadialMenu.OptionAngle(middle, slot, n, ring.Options.Length) - RadialMenu.SegmentAngle(slot, n)) < 1e-4f;
-        if (ring.Options.Length != 7 || ring.CurrentOption != middle || ring.Kind != GroundKind.Dirt || ring.Mode != SandboxSculptWheel.DrillMode.Dig || ring.Options[middle].Label != "Dig" || !straight)
+        if (ring.Options.Length != 3 + (int)SandboxSculptWheel.DrillMode.COUNT || ring.CurrentOption != middle || ring.Kind != GroundKind.Dirt || ring.Mode != SandboxSculptWheel.DrillMode.Dig || ring.Options[middle].Label != "Dig" || !straight)
             Fail($"ground drill: the ring's default isn't the middle of its arc ({ring.Options.Length} options, current {ring.CurrentOption}, straight out {straight})");
         SculptLine($"ground drill: wheel slot {slot}, wire byte {(byte)ConstructTool.GroundDrill}, model {model?.Boxes.Length} boxes; table reach {t.Reach} m, scoop {t.ScoopRadius} m, repeat {t.RepeatSeconds} s, stone under {t.StoneDepth} m, log cap {t.LogCap} of {TerrainEdits.MaxOps}");
     }
