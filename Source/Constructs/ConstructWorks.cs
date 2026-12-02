@@ -834,9 +834,17 @@ public static class ConstructWorks
     /// <summary>Does a pipe from a working tank reach the Fuel in of a working Fuel Injector in assembly <paramref name="asm"/> (Sean, 2026-11-24: a pipe only; a tank touching the train feeds nothing)?</summary>
     private static bool InjectorFed(Construct c, short asm)
     {
+        var plumbed = -1; // (a ship design's tanks are plumbed to its engines' injectors, no pipes to lay: DesignParts.Engines.cs; asked once, when a working injector is found)
         for (var k = 0; k < c.WorksPieceCount; k++)
-            if (c.WorksPieceAsm[k] == asm && c.Parts[c.WorksPieces[k]] is { Working: true } p && (p.D.WorksKind == WorksKind.Injector || p.D.TrainFn == TrainFunction.Selector) && ConstructRoutes.PipeFeeds(c, c.WorksPieces[k]))
-                return true; // (or a working Fuel Selector in its train: a pipe into either of its Fuel ins)
+            if (c.WorksPieceAsm[k] == asm && c.Parts[c.WorksPieces[k]] is { Working: true } p && (p.D.WorksKind == WorksKind.Injector || p.D.TrainFn == TrainFunction.Selector))
+            {
+                if (ConstructRoutes.PipeFeeds(c, c.WorksPieces[k]))
+                    return true; // (or a working Fuel Selector in its train: a pipe into either of its Fuel ins)
+                if (plumbed < 0)
+                    plumbed = c.DesignTankWorking() ? 1 : 0;
+                if (plumbed == 1)
+                    return true;
+            }
         return false;
     }
 

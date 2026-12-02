@@ -135,12 +135,16 @@ public static partial class DesignCheck
                 (ms.InTheWay >= 0 ? $"blocked by the {scratch.DefOf(ms.InTheWay).Name}, " : "clear, ") + (ms.Module >= 0 ? $"holds module {ms.Module} ({scratch.Modules[ms.Module].Parts} parts, {ModuleSocketTable.TagNames[(int)scratch.Modules[ms.Module].Primary]})" : "empty"));
         if (scratch.ModSockets.Length > 0)
             Console.WriteLine($"[design] {scratch.ModSockets.Length} module socket(s), {scratch.Modules.Length} module(s), {scratch.GunCount} gun(s) on the body");
+        // The game's own engines on it (engine pieces, DesignParts.Engines.cs): each bell's works as its look line says them (its cap, its fuel, a piece left out).
+        for (var k = 0; k < scratch.WorksHeadCount; k++)
+            if (scratch.DefOf(scratch.WorksHeads[k].Part) is { Role: PartRole.Thruster } hd && !DesignParts.IsDesign(hd))
+                Console.WriteLine($"[design] engine: {ConstructWorks.Look(scratch, scratch.WorksHeads[k].Part)}, {(scratch.ReachesFuel(scratch.WorksHeads[k].Part) ? "fuel reaches it" : "no fuel reaches it")}, train fed {scratch.WorksHeads[k].Fed}");
         Console.WriteLine($"[design] elements (made in {DesignParts.LastBuildMs:0} ms, its longest step {DesignParts.LastStepMs:0.0} ms): {DesignParts.LastSummary}");
         {
             // The designer's stats view weighs and pushes as these parts do (DesignStats.cs): its numbers beside the parts' sums, so a drift shows.
             var fig = DesignScene.Flight(ShipDesign.FromJson(text));
             var kg = els.Sum(e => (double)e.Kg);
-            var up = els.Where(e => e.Fn == "thrust").Sum(e => e.Force * Math.Max(0.0, -(e.Exhaust.Y / Math.Max(1e-6, e.Exhaust.Length()))));
+            var up = els.Where(e => e.Fn == "thrust" || e.RealThrust).Select(e => (e.Force, X: System.Numerics.Vector3.Transform(e.Exhaust, Rot24.Quat(e.Rot)))).Sum(e => e.Force * Math.Max(0.0, -(e.X.Y / Math.Max(1e-6, e.X.Length())))); // (an engine's bell is turned: its exhaust back into the ship's frame)
             Console.WriteLine($"[design] stats view: {fig.Kg / 1000:0.0} t (the parts {kg / 1000:0.0} t, {(kg > 0 ? 100 * (fig.Kg - kg) / kg : 0):+0.0;-0.0}%), lift {fig.Up / 1e6:0.00} MN (the parts' up {up / 1e6:0.00} MN), ahead {fig.Ahead / 1e6:0.00} MN; {DesignStats.Takeoff(fig).Text}");
         }
         foreach (var g in els.GroupBy(e => e.Kind))

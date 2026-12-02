@@ -1416,7 +1416,8 @@ public static partial class DesignScene
             const double on = 0.05; // (a door's foot is on the room's wall, a hole's inside its plan)
             if (q[0] < a0 - on || q[0] > a1 + on || q[al] < l0 - on || q[al] > l1 + on)
                 continue;
-            if (IsWindow(q) ? (d.Stacked ? fl - q[up] : q[up] - fl) is var sill && sill > -DoorLevel && sill < Math.Abs(ce - fl) - 0.1
+            if (IsCeilingWindow(d, q) ? Math.Abs(q[up] - ce) < HoleLevel
+                : IsWindow(q) ? (d.Stacked ? fl - q[up] : q[up] - fl) is var sill && sill > -DoorLevel && sill < Math.Abs(ce - fl) - 0.1
                 : IsHole(q) ? Math.Abs(q[up] - fl) < DoorLevel || Math.Abs(q[up] - ce) < HoleLevel : Math.Abs(q[up] - fl) < DoorLevel)
                 o.Add(q);
         }
@@ -1522,8 +1523,17 @@ public static partial class DesignScene
                 return false;
             foreach (var q in doors)
             {
-                // (a room's glass, DesignRoomGlass.cs, opens the ceiling as well where the ceiling bends down under it onto the skin)
-                if (IsHole(q) != flat && !(flat && DesignScene.IsGlassWay(q)))
+                if (IsCeilingWindow(d, q))
+                {
+                    // A window over the room (DesignWindows.CeilingWindow): the ceiling's cells under its glass, up to it.
+                    var over = d.Stacked ? q[up] - p[up] : p[up] - q[up];
+                    if (flat && over > -0.6 && over < q[7] && Math.Abs(p[ax] - q[ax]) < DoorHalf(q) && Math.Abs(p[al] - q[al]) < CeilingHalfAlong(q))
+                        return false;
+                    continue;
+                }
+                // (a window opens the ceiling as well where the ceiling bends down under it onto the skin: a room's glass, DesignRoomGlass.cs,
+                // or a raked nose window, whose upper half had the bent ceiling's lining across it: Karl's Grafter, 2026-12-01)
+                if (IsHole(q) != flat && !(flat && IsWindow(q)))
                     continue;
                 // A hole is through the floor or the ceiling it was cut at, not both: a riser's hole in a room's floor once opened its ceiling
                 // too, and the bare skin showed above (2026-11-29, --design-check --gaps on New Horizon's upper corridor).
@@ -1539,12 +1549,13 @@ public static partial class DesignScene
                     int wn = (int)q[6], wa = wn == ax ? al : ax;
                     if (Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < half && rise > 0 && rise < DoorTop(q) && p[wa] > lo[wa] && p[wa] < hi[wa])
                         return false;
-                    // A room's glass: its ceiling where the skin over it is under the glass's head (bent down onto the skin by the clip after,
-                    // so it would line the glass from inside: the nose of a raked cockpit).
-                    if (flat && IsGlassWay(q) && rise > 0 && Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < half)
+                    // Its ceiling where the skin over it is under the glass's head (bent down onto the skin by the clip after, so it would
+                    // line the glass from inside: the nose of a raked cockpit, a room's glass or a hull window on a sloping nose).
+                    // (a hull window's: to its glass's sides, not its opening's 5 cm margin, which showed the skin beside a nose window's glass)
+                    if (flat && rise > 0 && Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < (IsGlassWay(q) ? half : half - 0.04))
                     {
                         var head = (double[])p.Clone();
-                        head[up] = q[up] + (d.Stacked ? -1 : 1) * (DoorTop(q) - 0.02);
+                        head[up] = q[up] + (d.Stacked ? -1 : 1) * (DoorTop(q) - (IsGlassWay(q) ? 0.02 : 0.07)); // (a hull window's opening stands 5 cm over its glass)
                         if (!d.Hulls.Any(h => h.Depth(head[0], head[1], head[2]) > 0))
                             return false;
                     }
@@ -1572,11 +1583,18 @@ public static partial class DesignScene
                 if (k == up)
                 {
                     if (IsHole(q)) { }
+                    else if (IsCeilingWindow(d, q)) { }
                     else if (IsWindow(q)) { e.Add(q[up]); e.Add(d.Stacked ? q[up] - DoorTop(q) : q[up] + DoorTop(q)); }
                     else if (d.Stacked) { e.Add(q[up] - DoorTop(q)); e.Add(q[up] - CutFrom(q)); }
                     else { e.Add(q[up] + CutFrom(q)); e.Add(q[up] + DoorTop(q)); }
                 }
-                else if (!IsWindow(q) || (int)q[6] != k) { e.Add(q[k] - DoorHalf(q)); e.Add(q[k] + DoorHalf(q)); }
+                else if (IsCeilingWindow(d, q) && k == al) { e.Add(q[k] - CeilingHalfAlong(q)); e.Add(q[k] + CeilingHalfAlong(q)); }
+                else if (!IsWindow(q) || (int)q[6] != k)
+                {
+                    e.Add(q[k] - DoorHalf(q));
+                    e.Add(q[k] + DoorHalf(q));
+                    if (IsWindow(q) && !IsGlassWay(q) && k != up) { e.Add(q[k] - DoorHalf(q) + 0.04); e.Add(q[k] + DoorHalf(q) - 0.04); } // (a bent ceiling's opening is to the glass's sides)
+                }
             foreach (var x in exts)
                 if (x.Side != "up" && (k == ax) == (x.Side is "z0" or "z1"))
                 {
@@ -2412,11 +2430,13 @@ public static partial class DesignScene
         var us = new List<double> { 0, hgt / 4, hgt / 2, hgt * 3 / 4, hgt };
         foreach (var q in doors)
         {
-            foreach (var e in new[] { q[va_] - DoorHalf(q), q[va_] + DoorHalf(q) })
+            var hv = IsCeilingWindow(d, q) ? CeilingHalfAlong(q) : IsWindow(q) && (int)q[6] == va_ ? q[7] : DoorHalf(q);
+            foreach (var e in new[] { q[va_] - hv, q[va_] + hv })
                 if (e > s0 + 0.002 && e < s1 - 0.002)
                     vs.Add(e);
             var fu = d.Stacked ? dk.Floor - q[up_] : q[up_] - dk.Floor;
-            if (IsWindow(q))
+            if (IsCeilingWindow(d, q)) { }
+            else if (IsWindow(q))
             {
                 foreach (var e in new[] { fu, fu + DoorTop(q) })
                     if (e > 0.002 && e < hgt - 0.002)
@@ -2536,6 +2556,10 @@ public static partial class DesignScene
             foreach (var q in doors)
                 if (IsHole(q) && q[va_] - DoorHalf(q) < vb - 0.002 && q[va_] + DoorHalf(q) > va + 0.002)
                     cuts.AddRange([q[0] - DoorHalf(q), q[0] + DoorHalf(q)]);
+                else if (IsCeilingWindow(d, q) && q[va_] - CeilingHalfAlong(q) < vb - 0.002 && q[va_] + CeilingHalfAlong(q) > va + 0.002)
+                    cuts.AddRange([q[0] - DoorHalf(q), q[0] + DoorHalf(q)]); // (a window over the room: its ceiling opening, DesignWindows.CeilingWindow)
+                else if (IsWindow(q) && (int)q[6] == va_ && q[va_] - q[7] < vb - 0.002 && q[va_] + q[7] > va + 0.002)
+                    cuts.AddRange([q[0] - DoorHalf(q), q[0] + DoorHalf(q), q[0] - DoorHalf(q) + 0.04, q[0] + DoorHalf(q) - 0.04]); // (a window in an end wall opens a ceiling bent down onto the skin over it)
             cuts.Sort();
             // A floor's or a ceiling's strip: both its faces reach out to the wall line (3 mm in), closed along its long edges there. Its faces once
             // stopped where each of the walls' faces did, the room-side one a wall's thickness in, so where a wall was cut away (a doorway

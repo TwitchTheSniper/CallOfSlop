@@ -29,7 +29,7 @@ public sealed record PieceKind(string Name, string Group, string Where, string? 
     /// clearance and hole size sliders (Karl, 2026-11-25).</summary>
     public (double Hx, double Hz, bool Round)? Footprint => Opening ?? Name switch
     {
-        "Main drive" => (1.35, 1.35, true), "Small drive" => (0.7, 0.7, true), "Lift drive" => (1.2, 1.2, true), "Retro drive" => (0.5, 1.0, false), "RCS quad" => (0.35, 0.35, false), _ => PieceDocking.Footprint(Name) ?? DesignFittings.Footprint(Name) ?? DesignMining.Footprint(Name) ?? DesignLightBars.Footprint(Name),
+        "Main drive" => (1.35, 1.35, true), "Small drive" => (0.7, 0.7, true), "Lift drive" => (1.2, 1.2, true), "Retro drive" => (0.5, 1.0, false), "RCS quad" => (0.35, 0.35, false), _ => PieceDocking.Footprint(Name) ?? DesignEngines.Footprint(Name) ?? DesignFittings.Footprint(Name) ?? DesignMining.Footprint(Name) ?? DesignLightBars.Footprint(Name),
     };
 }
 
@@ -170,6 +170,8 @@ public static class PieceKinds
         .. DesignMining.Kinds,
         // Any construct part from the game, built as that part (Sean, 2026-12-01): DesignCatalogue.
         .. DesignCatalogue.Kinds,
+        // The game's ship engines with their add-on trains (Karl, 2026-12-01): DesignEngines.
+        .. DesignEngines.Kinds,
     ];
 
     /// <summary>The boarding ramp's frame on the skin and its well in to the room's floor (depth metres).</summary>

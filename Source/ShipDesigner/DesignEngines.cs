@@ -1,0 +1,476 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace CallOfSlop.ShipDesigner;
+
+/// <summary>
+/// The game's ship engines as Ship Designer pieces (Karl, 2026-12-01: "add the thruster components to ship design, including XS variants
+/// ... all the add-on parts, and they should be able to connect to the thruster as designed"). Each piece is one engine: a drive bell
+/// (the Drive Nozzle XS, S, M or L) on its Hull Mount in the skin, with its train of add-ons behind it in the order the player lists them
+/// (<see cref="Piece.Train"/>), welded one behind the other on the bell's axis as the game's engines are (docs/sandbox/design/engine-trains.md,
+/// ship-works.md): the bell's front at the skin, its mount through it, then each add-on's front on the back of the one before.
+/// <para>
+/// The game builds every one of them as its real part (DesignParts.Engines.cs), so the game's own rules decide what the engine does: the
+/// works it needs and what they serve, the train's zones (hot, feed, supply), its bores, the function pieces. The checks here say the same
+/// rules ahead (<see cref="Check"/>), so the designer warns of what the game would hold back.
+/// </para>
+/// <para>
+/// The drawing is each part file's own boxes (cylinders and tubes as prisms), read from the part files through <see cref="PartText"/>:
+/// the game reads them from its Constructs/Parts folder, the web page from copies built into it (tools/ship-designer), so both draw the
+/// same. The pieces are square to the ship (the nearest of its 24 turns, <see cref="DesignCatalogue.Axes"/>), as parts on a body are, and
+/// drawn at the parts' own size (the piece's Size is not used).
+/// </para>
+/// </summary>
+public static class DesignEngines
+{
+    public const string Group = "Engines";
+
+    /// <summary>The most add-ons one engine's train lists (the game's ShipWorks.json "trainPieces": past it the game leaves the rest out).</summary>
+    public const int MaxTrain = 16;
+
+    /// <summary>The most boxes drawn of one part, and the most sides a cylinder is drawn with (the designer's drawing only).</summary>
+    private const int MaxBoxes = 400, MaxSides = 16;
+
+    /// <summary>A part file by its path under Constructs/Parts ("EngineTrain/DriveNozzleXS.json"): its text, or null. Set once at start-up by the game and the page.</summary>
+    public static Func<string, string?>? PartText;
+
+    /// <summary>A bell and the mount it stands on (the Hull Mount through the skin), and the add-ons a new one comes with (a working engine).</summary>
+    private sealed record HeadSpec(string Name, string File, string Mount, string MountFile, string[] Starts);
+
+    private static readonly HeadSpec[] Heads =
+    [
+        new("Drive Nozzle XS", "EngineTrain/DriveNozzleXS.json", "Hull Mount S", "ShipWorks/HullMountS.json", ["Reaction Chamber XS", "Fuel Injector XS"]),
+        new("Drive Nozzle S", "ShipWorks/DriveNozzleS.json", "Hull Mount S", "ShipWorks/HullMountS.json", ["Drive Core S"]),
+        new("Drive Nozzle M", "ShipWorks/DriveNozzleM.json", "Hull Mount M", "ShipWorks/HullMountM.json", ["Drive Core M", "Fuel Pump M"]),
+        new("Drive Nozzle L", "ShipWorks/DriveNozzleL.json", "Hull Mount L", "ShipWorks/HullMountL.json", ["Drive Core L", "Fuel Pump L", "Coolant Exchanger L"]),
+    ];
+
+    /// <summary>The add-ons a train takes, by name and part file: the ship works pieces of every size, then the XS engine-train pieces.</summary>
+    private static readonly (string Name, string File)[] AddOnFiles =
+    [
+        ("Drive Core XS", "ShipWorks/DriveCoreXS.json"),
+        ("Drive Core S", "ShipWorks/DriveCoreS.json"),
+        ("Drive Core M", "ShipWorks/DriveCoreM.json"),
+        ("Drive Core L", "ShipWorks/DriveCoreL.json"),
+        ("Fuel Pump M", "ShipWorks/FuelPumpM.json"),
+        ("Fuel Pump L", "ShipWorks/FuelPumpL.json"),
+        ("Coolant Exchanger L", "ShipWorks/CoolantExchangerL.json"),
+        ("Reaction Chamber XS", "EngineTrain/ReactionChamberXS.json"),
+        ("Fuel Injector XS", "EngineTrain/FuelInjectorXS.json"),
+        ("Turbopump Drive XS", "EngineTrain/TurbopumpDriveXS.json"),
+        ("Cooling Jacket XS", "EngineTrain/CoolingJacketXS.json"),
+        ("Reheat Ring XS", "EngineTrain/ReheatRingXS.json"),
+        ("Gimbal Ring XS", "EngineTrain/GimbalRingXS.json"),
+        ("Armour Collar XS", "EngineTrain/ArmourCollarXS.json"),
+        ("Fuel Buffer XS", "EngineTrain/FuelBufferXS.json"),
+        ("Igniter XS", "EngineTrain/IgniterXS.json"),
+        ("Throttle Valve XS", "EngineTrain/ThrottleValveXS.json"),
+        ("Mixture Controller XS", "EngineTrain/MixtureControllerXS.json"),
+        ("Fuel Filter XS", "EngineTrain/FuelFilterXS.json"),
+        ("Fuel Selector XS", "EngineTrain/FuelSelectorXS.json"),
+        ("Sensor Ring XS", "EngineTrain/SensorRingXS.json"),
+        ("Train Spacer XS", "EngineTrain/TrainSpacerXS.json"),
+        ("Bore Adapter XS", "EngineTrain/BoreAdapterXS.json"),
+    ];
+
+    public static readonly PieceKind[] Kinds = [.. Heads.Select(h => new PieceKind(h.Name, Group, "skin", null, "", HeadDesc(h), _ => { }))];
+
+    private static string HeadDesc(HeadSpec h) =>
+        $"The game's {h.Name} on a {h.Mount} through the skin, its exhaust out of the skin. Its add-ons (works and engine-train pieces) go behind it in a line into the hull, in the order you list them; it comes with {string.Join(" and ", h.Starts)}.";
+
+    public static bool Is(string kind) => Array.Exists(Heads, h => h.Name == kind);
+    private static HeadSpec? HeadOf(string kind) => Array.Find(Heads, h => h.Name == kind);
+    public static bool IsAddOn(string name) => Array.Exists(AddOnFiles, a => a.Name == name);
+    public static IEnumerable<string> AddOns => AddOnFiles.Select(a => a.Name);
+
+    /// <summary>The mount a head stands on (the game builds it under the bell).</summary>
+    public static string MountOf(string kind) => HeadOf(kind)?.Mount ?? "";
+
+    // ---- the parts, read from their files
+
+    /// <summary>One part file, what the designer needs of it: its boxes, mass, length along the train, works and thrust.</summary>
+    public sealed class Part
+    {
+        public string Name = "", File = "";
+        public bool Known; // (its file was read; otherwise drawn as a plain cylinder of a guessed size)
+        public double Kg, Length, Force; // its mass; how far its back socket is behind its front (0 for a bell or a mount: see MountDepth); a bell's push (N)
+        public double Bore, BoreBack; // a train piece's flange bores (m; 0: none)
+        public string Works = "", Function = ""; // its worksPiece kind ("core", "injector", "pump", "exchanger", "train") and a train piece's function
+        public double Serves; // what a works piece serves (N)
+        public string[] Needs = []; // a head's works needs
+        public double MountDepth; // a mount's: how far its "in" socket is behind its "out" (the train starts there)
+        public readonly List<Box> Boxes = [];
+        public double[] Min = [0, 0, 0], Max = [0, 0, 0];
+    }
+
+    /// <summary>A part box in the part's frame: corners, colour, and a cylinder's or tube's sides (0: a box), its inner share and its front taper.</summary>
+    public readonly record struct Box(double X0, double Y0, double Z0, double X1, double Y1, double Z1, string Colour, int Sides, double Inner, double TaperX, double TaperY, bool Open);
+
+    private static readonly Dictionary<string, Part> Parts = new(StringComparer.Ordinal);
+
+    /// <summary>A part by name (a head, a mount or an add-on), read once from its file; null for a name that is none of them.</summary>
+    public static Part? PartOf(string name)
+    {
+        lock (Parts)
+        {
+            if (Parts.TryGetValue(name, out var have))
+                return have;
+            var file = Array.Find(Heads, h => h.Name == name)?.File ?? Array.Find(Heads, h => h.Mount == name)?.MountFile ?? Array.Find(AddOnFiles, a => a.Name == name).File;
+            if (file is null)
+                return null;
+            var made = Read(name, file);
+            if (made.Known || PartText is not null)
+                Parts[name] = made; // (a stand-in made before the part files were handed in is made again once they are)
+            return made;
+        }
+    }
+
+    private static Part Read(string name, string file)
+    {
+        var p = new Part { Name = name, File = file };
+        string? text = null;
+        try { text = PartText?.Invoke(file); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.WriteLine($"[designer] engine part {file}: {ex.Message}"); }
+        if (text is null)
+        {
+            // (no part files: a 1 m cylinder stands in, a metre long)
+            p.Boxes.Add(new(-0.5, -0.5, name.StartsWith("Drive Nozzle", StringComparison.Ordinal) ? 0 : -1, 0.5, 0.5, name.StartsWith("Drive Nozzle", StringComparison.Ordinal) ? 1 : 0, PieceKinds.Gun, 12, 0, 1, 1, false));
+            p.Length = name.StartsWith("Drive Nozzle", StringComparison.Ordinal) || name.StartsWith("Hull Mount", StringComparison.Ordinal) ? 0 : 1;
+            p.MountDepth = 0.3;
+            Bounds(p);
+            return p;
+        }
+        try
+        {
+            var o = JsonNode.Parse(text, documentOptions: new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject();
+            p.Known = true;
+            p.Kg = ShipDesign.F(o["mass"], 0);
+            if (o["thruster"] is JsonObject th)
+                p.Force = ShipDesign.F(th["force"], 0);
+            if (o["works"] is JsonObject wk && wk["needs"] is JsonArray needs)
+                p.Needs = [.. needs.Select(n => (string?)n ?? "")];
+            if (o["worksPiece"] is JsonObject wp)
+            {
+                p.Works = (string?)wp["kind"] ?? "";
+                p.Function = (string?)wp["function"] ?? "";
+                p.Serves = ShipDesign.F(wp["serves"], 0);
+                p.Bore = ShipDesign.F(wp["bore"], 0);
+                p.BoreBack = ShipDesign.F(wp["boreBack"], p.Bore);
+            }
+            if (o["sockets"] is JsonArray socks)
+                foreach (var s in socks.OfType<JsonObject>())
+                {
+                    var at = s["at"] as JsonArray;
+                    var z = at is { Count: 3 } ? ShipDesign.F(at[2], 0) : 0;
+                    switch ((string?)s["name"])
+                    {
+                        case "back": p.Length = -z; break;
+                        case "in": p.MountDepth = -z; break;
+                    }
+                }
+            if (o["boxes"] is JsonArray boxes)
+                foreach (var b in boxes.OfType<JsonObject>())
+                {
+                    if ((bool?)b["hidden"] == true || b["min"] is not JsonArray mn || b["max"] is not JsonArray mx || mn.Count != 3 || mx.Count != 3)
+                        continue;
+                    if (p.Boxes.Count >= MaxBoxes)
+                        break;
+                    var shape = (string?)b["shape"] ?? "";
+                    var round = shape is "cylinder" or "tube";
+                    var sides = round ? Math.Clamp((int)ShipDesign.F(b["segments"], 12), 6, MaxSides) : 0;
+                    var inner = round ? ShipDesign.F(b["inner"], shape == "tube" ? 0.7 : 0) : 0;
+                    double tx = 1, ty = 1;
+                    if (round && b["taper"] is JsonArray tp && tp.Count == 2)
+                        (tx, ty) = (ShipDesign.F(tp[0], 1), ShipDesign.F(tp[1], 1));
+                    var ends = (string?)b["ends"] ?? (shape == "tube" ? "open" : "closed");
+                    p.Boxes.Add(new(ShipDesign.F(mn[0], 0), ShipDesign.F(mn[1], 0), ShipDesign.F(mn[2], 0), ShipDesign.F(mx[0], 0), ShipDesign.F(mx[1], 0), ShipDesign.F(mx[2], 0),
+                        Colour((string?)b["color"] ?? (string?)o["color"]), sides, inner, tx, ty, ends != "closed"));
+                }
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or FormatException)
+        {
+            Console.WriteLine($"[designer] engine part {file} couldn't be read: {ex.Message}");
+        }
+        Bounds(p);
+        return p;
+    }
+
+    private static string Colour(string? c) => c is { Length: 7 } && c[0] == '#' && int.TryParse(c.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _) ? c : PieceKinds.Gun;
+
+    private static void Bounds(Part p)
+    {
+        if (p.Boxes.Count == 0)
+            return;
+        p.Min = [p.Boxes.Min(b => b.X0), p.Boxes.Min(b => b.Y0), p.Boxes.Min(b => b.Z0)];
+        p.Max = [p.Boxes.Max(b => b.X1), p.Boxes.Max(b => b.Y1), p.Boxes.Max(b => b.Z1)];
+    }
+
+    // ---- the engine laid out: each part's origin on the axis
+
+    /// <summary>
+    /// An engine's parts in order, mount first, then the bell, then its train front to back, each with where its origin stands along the
+    /// bell's axis (m, out of the skin positive; the parts' own +z is out of the skin). Unknown names in the train are left out.
+    /// </summary>
+    public static List<(Part Part, double At, string Role)> Layout(Piece p)
+    {
+        var l = new List<(Part, double, string)>();
+        if (HeadOf(p.Kind) is not { } h || PartOf(h.Mount) is not { } mount || PartOf(h.Name) is not { } bell)
+            return l;
+        l.Add((mount, 0, "mount"));
+        l.Add((bell, 0, "head"));
+        var at = -mount.MountDepth;
+        foreach (var name in p.Train)
+            if (IsAddOn(name) && PartOf(name) is { } a) // (a name that isn't an add-on, kept from a hand-edited file, is left out, as Check says)
+            {
+                l.Add((a, at, "train"));
+                at -= a.Length;
+            }
+        return l;
+    }
+
+    /// <summary>The axes an engine stands on: its piece's square turn (<see cref="DesignCatalogue.Axes"/>) with the parts' frame mapped in (part x, y, z).</summary>
+    public static (double[] X, double[] Y, double[] Z) PartAxes(DesignScene.Place w)
+    {
+        var (x, y, z) = DesignCatalogue.Axes(w);
+        // A part's +z (its exhaust) out of the skin, its +y along the piece's Z: its +x is then -X (a right-handed frame).
+        return ([-x[0], -x[1], -x[2]], z, y);
+    }
+
+    /// <summary>Draws an engine piece (the frame is set here, at the parts' own size); false for the other kinds.</summary>
+    public static bool Draw(Piece p, DesignScene.Place w, DesignMesh m)
+    {
+        if (!Is(p.Kind))
+            return false;
+        var (ax, ay, az) = PartAxes(w);
+        foreach (var (part, at, _) in Layout(p))
+        {
+            double ox = w.O[0] - w.Y[0] * p.Recess + az[0] * at, oy = w.O[1] - w.Y[1] * p.Recess + az[1] * at, oz = w.O[2] - w.Y[2] * p.Recess + az[2] * at;
+            m.Frame(ox, oy, oz, ax, ay, az);
+            foreach (var b in part.Boxes)
+                DrawBox(m, b);
+        }
+        return true;
+    }
+
+    /// <summary>A part box: a plain box, or a cylinder or tube along the part's z (its front, -z, tapered), an ellipse of the box's width and height.</summary>
+    private static void DrawBox(DesignMesh m, Box b)
+    {
+        if (b.Sides == 0)
+        {
+            m.Box(b.X0, b.Y0, b.Z0, b.X1, b.Y1, b.Z1, b.Colour);
+            return;
+        }
+        var c = DesignMesh.Hex(b.Colour);
+        double cx = (b.X0 + b.X1) * 0.5, cy = (b.Y0 + b.Y1) * 0.5, rx = (b.X1 - b.X0) * 0.5, ry = (b.Y1 - b.Y0) * 0.5;
+        (double, double, double) P(int i, bool back, double k)
+        {
+            var a = 2 * Math.PI * i / b.Sides;
+            double sx = back ? 1 : b.TaperX, sy = back ? 1 : b.TaperY;
+            return (cx + Math.Cos(a) * rx * sx * k, cy + Math.Sin(a) * ry * sy * k, back ? b.Z1 : b.Z0);
+        }
+        for (var i = 0; i < b.Sides; i++)
+        {
+            var shade = DesignMesh.Tone(c, 0.72 + 0.28 * (0.5 + 0.5 * Math.Sin(2 * Math.PI * (i + 0.5) / b.Sides + 1)));
+            m.Quad(P(i, false, 1), P(i + 1, false, 1), P(i + 1, true, 1), P(i, true, 1), shade); // (the outer wall)
+            if (b.Inner > 0)
+            {
+                var dark = DesignMesh.Tone(c, 0.45);
+                m.Quad(P(i, true, b.Inner), P(i + 1, true, b.Inner), P(i + 1, false, b.Inner), P(i, false, b.Inner), dark); // (the bore, facing in)
+                m.Quad(P(i, true, 1), P(i + 1, true, 1), P(i + 1, true, b.Inner), P(i, true, b.Inner), c); // (the rims)
+                m.Quad(P(i, false, b.Inner), P(i + 1, false, b.Inner), P(i + 1, false, 1), P(i, false, 1), DesignMesh.Tone(c, 0.8));
+            }
+            else if (!b.Open)
+            {
+                m.Tri((cx, cy, b.Z1), P(i, true, 1), P(i + 1, true, 1), c);
+                m.Tri((cx, cy, b.Z0), P(i + 1, false, 1), P(i, false, 1), DesignMesh.Tone(c, 0.8));
+            }
+        }
+    }
+
+    /// <summary>What keeps hull cladding clear round a head: its mount's plate.</summary>
+    public static (double Hx, double Hz, bool Round)? Footprint(string kind) =>
+        HeadOf(kind) is { } h && PartOf(h.Mount) is { } m ? (Math.Max(m.Max[0], -m.Min[0]), Math.Max(m.Max[1], -m.Min[1]), false) : null;
+
+    // ---- what the engine does, by the game's rules (ConstructWorks): its push, the cap its works give it, and why
+
+    /// <summary>
+    /// An engine's push at full (N) by the game's rules as far as the designer can say them: the bell's force, held to the game's bare
+    /// share (a quarter) when a kind of works it needs is missing from its train, or to what the works it has serve; and each reason.
+    /// </summary>
+    public static (double Force, double Full, List<string> Why) Thrust(Piece p)
+    {
+        var why = new List<string>();
+        if (HeadOf(p.Kind) is not { } h || PartOf(h.Name) is not { } bell)
+            return (0, 0, why);
+        var train = Kept(p, why);
+        var cap = 1.0;
+        foreach (var need in bell.Needs)
+        {
+            var serves = train.Where(t => t.Works == need).Sum(t => t.Serves);
+            if (serves <= 0)
+            {
+                why.Add($"no {KindName(need)} in its train: it runs at a quarter");
+                cap = Math.Min(cap, BareShare);
+            }
+            else if (serves < bell.Force)
+            {
+                why.Add($"its {KindName(need)} serves {Force(serves)} of its {Force(bell.Force)}");
+                cap = Math.Min(cap, Math.Max(BareShare, serves / bell.Force));
+            }
+        }
+        return (bell.Force * cap, bell.Force, why);
+    }
+
+    /// <summary>The game's bare share: a drive short of its works still pushes this (ShipWorks.json "bareShare").</summary>
+    public const double BareShare = 0.25;
+
+    private static string KindName(string kind) => kind switch
+    {
+        "core" => "Drive Core or Reaction Chamber",
+        "injector" => "Fuel Injector",
+        "pump" => "Fuel Pump or Turbopump Drive",
+        "exchanger" => "Coolant Exchanger",
+        _ => kind,
+    };
+
+    /// <summary>The zone of an engine-train piece, counted back from the bell: 0 hot, 1 feed, 2 supply, -1 any (ConstructWorks.ZoneOf).</summary>
+    private static int ZoneOf(Part a) => a.Works switch
+    {
+        "core" => 0,
+        "injector" => 1,
+        "pump" or "exchanger" or "turbopump" => 2,
+        "train" => a.Function switch { "jacket" or "reheat" or "gimbal" or "collar" => 0, "filter" or "buffer" or "igniter" or "throttle" or "mixture" => 1, "sensor" or "selector" => 2, _ => -1 },
+        _ => -1,
+    };
+
+    private static readonly string[] ZoneNames = ["hot", "feed", "supply"];
+
+    /// <summary>
+    /// The train's pieces the game keeps in the engine, front to back: on a bell fed through an injector (the XS), the first piece out of
+    /// zone order, past <see cref="MaxTrain"/>, or whose bore doesn't meet the piece in front, and every piece behind it, are left out
+    /// (ConstructWorks.Zones, Bores), each with its reason in <paramref name="why"/>.
+    /// </summary>
+    private static List<Part> Kept(Piece p, List<string> why)
+    {
+        var parts = p.Train.Select(PartOf).OfType<Part>().ToList();
+        if (HeadOf(p.Kind) is not { } h || PartOf(h.Name) is not { } bell || !bell.Needs.Contains("injector"))
+            return parts; // (older bells' trains aren't zoned)
+        var zone = 0;
+        var back = 0.0;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var a = parts[i];
+            string? cut = null;
+            var z = ZoneOf(a);
+            if (i >= MaxTrain)
+                cut = $"a train holds at most {MaxTrain} pieces";
+            else if (z >= 0 && z < zone)
+                cut = $"a {ZoneNames[z]} piece goes before {(z == 0 ? "the feed and supply pieces" : "the supply pieces")}";
+            else if (i > 0 && back > 0 && a.Bore > 0 && Math.Abs(a.Bore - back) > 0.03 * Math.Max(a.Bore, back))
+                cut = $"its {a.Bore:0.00} m bore doesn't meet the {back:0.00} m piece in front of it (a Bore Adapter joins two bores)";
+            if (cut is not null)
+            {
+                why.Add($"the {a.Name} and what is behind it are out of the engine: {cut}");
+                return parts.GetRange(0, i);
+            }
+            zone = Math.Max(zone, z);
+            if (a.BoreBack > 0)
+                back = a.BoreBack;
+        }
+        return parts;
+    }
+
+    private static string Force(double n) => n >= 1e6 ? $"{n / 1e6:0.##} MN" : $"{n / 1e3:0} kN";
+
+    /// <summary>The engine's mass: its mount, bell and train (kg), as the game weighs its parts.</summary>
+    public static double Kg(Piece p) => Layout(p).Sum(x => x.Part.Kg);
+
+    /// <summary>The checks: what holds each engine back in the game, and the fuel it burns.</summary>
+    public static void Check(ShipDesign d, DesignScene.Check c)
+    {
+        var any = false;
+        foreach (var p in d.Pieces)
+        {
+            if (!Is(p.Kind))
+                continue;
+            any = true;
+            var (f, full, why) = Thrust(p);
+            foreach (var y in why)
+                c.Issues.Add(new("warn", $"{p.Kind}: {y}{(f < full ? $" (it pushes {Force(f)} of {Force(full)})" : "")}", $"piece:{p.Id}"));
+            foreach (var n in p.Train.Where(n => !IsAddOn(n)).Distinct())
+                c.Issues.Add(new("warn", $"{p.Kind}: \"{n}\" is no engine add-on: it is left out", $"piece:{p.Id}"));
+        }
+        if (any && !d.Pieces.Any(p => p.Kind.StartsWith("Fuel tank", StringComparison.Ordinal)))
+            c.Issues.Add(new("warn", "The engines burn fuel from the ship's tanks: add a Fuel tank, or they won't push", "", Jump: "kind:Fuel tank S"));
+    }
+
+    // ---- saving, the page's fields
+
+    /// <summary>A new engine comes with the add-ons that make it work (its works).</summary>
+    public static void Init(Piece p)
+    {
+        if (HeadOf(p.Kind) is not { } h)
+            return;
+        p.Train = [.. h.Starts];
+        p.Size = 1;
+    }
+
+    /// <summary>An engine's train is always written (an empty one too), so a read without one is an older file's: none.</summary>
+    public static JsonObject Write(Piece p, JsonObject o)
+    {
+        if (Is(p.Kind))
+            o["train"] = new JsonArray([.. p.Train.Select(t => (JsonNode)t)]);
+        return o;
+    }
+
+    public static Piece Read(JsonObject o, Piece p)
+    {
+        if (Is(p.Kind) && o["train"] is JsonArray a)
+            p.Train = [.. a.Select(n => (string?)n ?? "").Where(n => n.Length is > 0 and <= 64).Take(MaxTrain)];
+        return p;
+    }
+
+    /// <summary>The page's setPiece field "train": the add-ons front to back; an error text, or empty.</summary>
+    public static string Set(Piece p, JsonObject o)
+    {
+        if (o["train"] is not JsonArray a)
+            return "";
+        if (!Is(p.Kind))
+            return "only an engine takes add-ons";
+        var names = a.Select(n => (string?)n ?? "").ToList();
+        if (names.Count > MaxTrain)
+            return $"an engine's train holds at most {MaxTrain} add-ons";
+        if (names.FirstOrDefault(n => !IsAddOn(n)) is { } bad)
+            return $"\"{bad}\" is no engine add-on";
+        p.Train = names;
+        return "";
+    }
+
+    /// <summary>The page's fields of an engine: its train, its mount, its push and what holds it back.</summary>
+    public static string SceneJson(Piece p)
+    {
+        if (!Is(p.Kind))
+            return "";
+        var (f, full, why) = Thrust(p);
+        var sb = new StringBuilder();
+        sb.Append(",\"train\":[").AppendJoin(',', p.Train.Select(DesignScene.Q)).Append(']');
+        sb.Append(",\"engineMount\":").Append(DesignScene.Q(MountOf(p.Kind)));
+        sb.Append(",\"engineForce\":").Append(ShipDesign.S(f)).Append(",\"engineFull\":").Append(ShipDesign.S(full)).Append(",\"engineKg\":").Append(ShipDesign.S(Kg(p)));
+        sb.Append(",\"engineWhy\":[").AppendJoin(',', why.Select(DesignScene.Q)).Append(']');
+        return sb.ToString();
+    }
+
+    /// <summary>The catalogue's list of add-ons, for the panels: each one's name, zone, length, bore and what it is.</summary>
+    public static JsonArray CatalogueJson() =>
+        [.. AddOnFiles.Select(a =>
+        {
+            var part = PartOf(a.Name);
+            var zone = part is null ? -1 : ZoneOf(part);
+            return (JsonNode)new JsonObject
+            {
+                ["name"] = a.Name, ["zone"] = zone >= 0 ? ZoneNames[zone] : "any", ["length"] = ShipDesign.R(part?.Length ?? 0), ["bore"] = ShipDesign.R(part?.Bore ?? 0),
+                ["kg"] = ShipDesign.R(part?.Kg ?? 0), ["works"] = part?.Works ?? "", ["function"] = part?.Function ?? "", ["serves"] = part?.Serves ?? 0,
+            };
+        })];
+}
