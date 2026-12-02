@@ -1039,7 +1039,7 @@ public static partial class DesignScene
                     // A door (0.9 m) or a placed window (its width) slides between the wall's ends kept clear by half its width.
                     foreach (var k in d.Doors)
                     {
-                        if (!k.Joins(a, b) || !(alongZ || alongX))
+                        if (k.Kind == "Wall" || !k.Joins(a, b) || !(alongZ || alongX)) // (a Wall marker: the automatic door taken out)
                             continue;
                         var half = k.W / 2; // a door or a window: its own width (Karl, 2026-11-24: more door sizes)
                         if (w1 - w0 < 2 * half - 0.01)
@@ -1055,7 +1055,7 @@ public static partial class DesignScene
                     var t = placed?.T ?? 0.5;
                     double[]? s0 = null, s1 = null;
                     var dw = placed?.W ?? 0.9;
-                    if ((alongZ || alongX) && w1 - w0 >= dw - 0.01 && (placed is not null || !d.ManualDoors)) // (manual placement: only placed doors)
+                    if ((alongZ || alongX) && w1 - w0 >= dw - 0.01 && (placed is not null || !d.ManualDoors && !d.Doors.Any(q => q.Kind == "Wall" && q.Joins(a, b)))) // (manual placement: only placed doors; a Wall marker: the automatic door taken out)
                     {
                         double lo = w0 + dw / 2, hi = w1 - dw / 2;
                         var sAt = lo + (hi - lo) * t;
@@ -1100,7 +1100,7 @@ public static partial class DesignScene
             }
 
         foreach (var k in d.Doors)
-            if (!c.Placed.Any(q => q.Id == k.Id))
+            if (k.Kind != "Wall" && !c.Placed.Any(q => q.Id == k.Id))
             {
                 var (ra, rb) = (d.RoomById(k.A), d.RoomById(k.B));
                 if (ra is not null && rb is not null)
