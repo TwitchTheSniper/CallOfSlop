@@ -26,8 +26,11 @@ namespace CallOfSlop.ShipDesigner;
 /// </summary>
 public static class DesignRealParts
 {
-    /// <summary>A kind built as a game part: the parts it may be (the first the default), each its name and file under Constructs/Parts; on the skin or in a room.</summary>
-    public sealed record Real(string Kind, (string Part, string File)[] Sizes, bool Skin);
+    /// <summary>
+    /// A kind built as a game part: the parts it may be (the first the default), each its name and file under Constructs/Parts; on the skin or in a room.
+    /// <paramref name="Back"/>: the part faces its own -z (a seat's sitter: Construct.SeatForward), so it is turned half round to face the piece's way.
+    /// </summary>
+    public sealed record Real(string Kind, (string Part, string File)[] Sizes, bool Skin, bool Back = false);
 
     private static readonly (string, string)[] Containers =
     [
@@ -42,18 +45,74 @@ public static class DesignRealParts
         ("Ship Fuel Tank L", "ShipFittings/ShipFuelTankL.json"),
     ];
 
+    private static readonly (string, string)[] SmallShelves =
+    [
+        ("Shelf Bay 0.5", "Shelves/Small/ShelfBay0p5.json"),
+        ("Shelf Bay 1", "Shelves/Small/ShelfBay1.json"),
+        ("Tall Shelf Bay 1", "Shelves/Small/TallShelfBay1.json"),
+    ];
+
+    private static readonly (string, string)[] Racks =
+    [
+        ("Medium Shelf Bay 1", "Shelves/Medium/MediumShelfBay1.json"),
+        ("Medium Shelf Bay 2", "Shelves/Medium/MediumShelfBay2.json"),
+        ("Medium Shelf Bay 4", "Shelves/Medium/MediumShelfBay4.json"),
+    ];
+
+    /// <summary>The seat's two parts: the Helm is the Bridge Helm, every other role a Crew Station (<see cref="PartOf"/> picks by role, never by size).</summary>
+    public const string Helm = "Bridge Helm", Station = "Crew Station";
+
+    /// <summary>A kind's sizes with <paramref name="first"/> (an index into <paramref name="set"/>) first, the rest in their order.</summary>
+    private static (string, string)[] First((string, string)[] set, int first) => [set[first], .. set.Where((_, i) => i != first)];
+
     /// <summary>
-    /// The table. Brief A's proof pieces (two in rooms, a cargo container in three sizes, one on the skin), then brief D's new parts; briefs B and C add the rest.
-    /// Every file named here is built into the web page (tools/ship-designer/ShipDesigner.Web.csproj).
+    /// The table. Brief A's proof pieces (two in rooms, a cargo container in three sizes, one on the skin); brief B the rooms' furniture (Sean,
+    /// 2026-12-02); brief C adds the skin's systems; brief D its new parts (ShipFittingParts). Every file named here is built into the web page (tools/ship-designer/ShipDesigner.Web.csproj).
     /// </summary>
     public static readonly Real[] Table =
     [
         new("Locker", [("Locker", "Interior/Furniture/Locker.json")], false),
         new("Crash couch", [("Crash Couch", "CrewFittings/CrashCouch.json")], false),
-        new("Container 1 m", [Containers[0], Containers[1], Containers[2]], false),
-        new("Container 2 m", [Containers[1], Containers[0], Containers[2]], false),
-        new("Container 3 m", [Containers[2], Containers[0], Containers[1]], false),
+        new("Container 1 m", First(Containers, 0), false),
+        new("Container 2 m", First(Containers, 1), false),
+        new("Container 3 m", First(Containers, 2), false),
         new("Long-range sensor", [("Long Range Sensor", "Systems/Control/LongRangeSensor.json")], true),
+        // ---- brief B: the rooms' furniture
+        new(DesignSeats.Kind, [(Helm, "Systems/Control/BridgeHelm.json"), (Station, "Systems/Control/CrewStation.json")], false, Back: true),
+        new("Battery bank", [("Ship Battery Bank", "ShipPower/ShipBatteryBank.json")], false),
+        new("Power board", [("Power Board", "Interior/Furniture/PowerBoard.json")], false),
+        new("Life support unit", [("Life Support Unit", "Eva/LifeSupportUnit.json")], false),
+        new("Oxygen tanks", [("Oxygen Tank", "Eva/OxygenTank.json")], false),
+        new("Gravity generator", [("Gravity Generator", "Gravity/GravityGenerator.json")], false),
+        new("Water tank", [("Fluid Tank", "FluidTanks/FluidTank.json")], false),
+        new("Container cradle", [("Container Cradle 2x2", "Containers/ContainerCradle2x2.json")], false),
+        new("Crate stack", [("Crate Stack", "Body/CrateStack.json")], false),
+        new("Shelf bay 0.5", First(SmallShelves, 0), false),
+        new("Shelf bay 1", First(SmallShelves, 1), false),
+        new("Tall shelf bay 1", First(SmallShelves, 2), false),
+        new("Store rack 1", First(Racks, 0), false),
+        new("Store rack 2", First(Racks, 1), false),
+        new("Store rack 4", First(Racks, 2), false),
+        new("Smart terminal", [("Smart Terminal", "Shelves/SmartTerminal.json")], false),
+        new("Bunk", [("Bunk", "Bunk.json")], false),
+        new("Suit locker", [("Space Suit Locker", "Eva/SpaceSuitLocker.json")], false),
+        new("MMU dock", [("MMU Dock", "Eva/MMUDock.json")], false),
+        new("Chart table", [("Chart Table", "Interior/Furniture/ChartTable.json")], false),
+        new("Engineer's panel", [("Engineer's Panel", "Interior/Furniture/EngineersPanel.json")], false),
+        new("Gunnery console", [("Gunnery Console", "CrewFittings/GunneryConsole.json")], false),
+        new("Mess table", [("Ship Mess Table", "Ship/ShipMessTable.json")], false),
+        new("Galley range", [("Ship Galley Range", "Ship/ShipGalleyRange.json")], false),
+        new("Coffee station", [("Galley Coffee Station", "CrewFittings/GalleyCoffeeStation.json")], false),
+        new("Toilet", [("Ship Toilet", "Ship/ShipToilet.json")], false),
+        new("Shower", [("Shower Stall", "Ship/ShowerStall.json")], false),
+        new("Basin", [("Ship Basin", "Ship/ShipBasin.json")], false),
+        new("Med bed", [("Medical Station", "Interior/Furniture/MedicalStation.json")], false),
+        new("Medicine cabinet", [("Medicine Cabinet", "Interior/Furniture/MedicineCabinet.json")], false),
+        new("Repair bench", [("Repair Station", "Interior/Furniture/RepairStation.json")], false),
+        new("Tool rack", [("Tool Rack", "Interior/Furniture/ToolRack.json")], false),
+        new("Gun rack", [("Gun Rack", "Interior/Furniture/GunRack.json")], false),
+        new("Ammo crates", [("Ammo Crate", "Weapons/AmmoCrate.json")], false),
+        new("Jump drive", [("Jump Drive", "Space/JumpDrive.json")], false),
         // Brief D's new parts (ShipFittingParts in the part kit): the designer's drawings made loose parts.
         new("Fuel tank S", [Tanks[0], Tanks[1]], false),
         new("Fuel tank L", [Tanks[1], Tanks[0]], false),
@@ -62,6 +121,13 @@ public static class DesignRealParts
         new(DesignFurnishings.CrewConsole, [("Crew Console", "ShipFittings/CrewConsole.json")], false),
         new(DesignFurnishings.CrewBench, [("Crew Hiring Bench", "ShipFittings/CrewHiringBench.json")], false),
     ];
+
+    /// <summary>Kinds retired by brief B, and the kind an old design's piece becomes on load (Cargo racks: the Store racks hold, list and chute; Sean, 2026-12-02).</summary>
+    public static string Retired(string kind) => kind switch
+    {
+        "Cargo racks" => "Store rack 2",
+        _ => kind,
+    };
 
     /// <summary>Degrees between the skin and a skin part's square turn past which the checks warn (as a turret's tilt does).</summary>
     public const double MaxTilt = 15;
@@ -74,7 +140,18 @@ public static class DesignRealParts
     public static bool Is(string kind) => Of(kind) is not null;
 
     /// <summary>The part a piece is built as: its pick, else its kind's first (null: not a table kind).</summary>
-    public static string? PartOf(Piece p) => Of(p.Kind) is not { } r ? null : p.Part.Length > 0 && Array.Exists(r.Sizes, s => s.Part == p.Part) ? p.Part : r.Sizes[0].Part;
+    public static string? PartOf(Piece p) => Of(p.Kind) is not { } r ? null : ByRole(r) ? (p.Role == DesignSeats.DefRole ? Helm : Station)
+        : p.Part.Length > 0 && Array.Exists(r.Sizes, s => s.Part == p.Part) ? p.Part : r.Sizes[0].Part;
+
+    /// <summary>A kind whose part follows its role, not a pick (the seat).</summary>
+    private static bool ByRole(Real r) => r.Kind == DesignSeats.Kind;
+
+    /// <summary>A table kind's axes in its place: <see cref="DesignCatalogue.Axes"/>, turned half round for a part that faces its -z (<see cref="Real.Back"/>).</summary>
+    public static (double[] X, double[] Y, double[] Z) Axes(Real r, DesignScene.Place w)
+    {
+        var (x, y, z) = DesignCatalogue.Axes(w);
+        return r.Back ? ([-x[0], -x[1], -x[2]], y, [-z[0], -z[1], -z[2]]) : (x, y, z);
+    }
 
     // ---- the part's shape: the game's (DesignCatalogue.Shapes) where there is a game, else the file built into the page
 
@@ -186,7 +263,7 @@ public static class DesignRealParts
     {
         if (Of(p.Kind) is not { } r || PartOf(p) is not { } part)
             return false;
-        var (x, y, z) = DesignCatalogue.Axes(w);
+        var (x, y, z) = Axes(r, w);
         double[] o = [w.O[0] - w.Y[0] * p.Recess, w.O[1] - w.Y[1] * p.Recess, w.O[2] - w.Y[2] * p.Recess];
         m.Frame(o[0], o[1], o[2], x, y, z);
         if (Bounds(part) is not { } b)
@@ -234,7 +311,7 @@ public static class DesignRealParts
     /// <summary>The pick is written only when it isn't the kind's first, so older pieces' files and hashes are unchanged.</summary>
     public static JsonObject Write(Piece p, JsonObject o)
     {
-        if (Of(p.Kind) is { } r && PartOf(p) is { } part && part != r.Sizes[0].Part)
+        if (Of(p.Kind) is { } r && !ByRole(r) && PartOf(p) is { } part && part != r.Sizes[0].Part)
             o["part"] = part;
         return o;
     }
@@ -244,7 +321,7 @@ public static class DesignRealParts
     {
         if (Of(p.Kind) is not { } r)
             return p;
-        p.Part = (string?)o["part"] is { } part && Array.Exists(r.Sizes, s => s.Part == part) && part != r.Sizes[0].Part ? part : "";
+        p.Part = !ByRole(r) && (string?)o["part"] is { } part && Array.Exists(r.Sizes, s => s.Part == part) && part != r.Sizes[0].Part ? part : "";
         p.Size = 1;
         return p;
     }
@@ -264,7 +341,7 @@ public static class DesignRealParts
     {
         if (Of(p.Kind) is not { } r)
             return "";
-        if ((string?)o["part"] is { } part)
+        if ((string?)o["part"] is { } part && !ByRole(r))
         {
             if (!Array.Exists(r.Sizes, s => s.Part == part))
                 return $"a {p.Kind} is one of {string.Join(", ", r.Sizes.Select(s => s.Part))}";
@@ -286,8 +363,11 @@ public static class DesignRealParts
             return "";
         var sb = new StringBuilder();
         sb.Append(",\"realPart\":").Append(DesignScene.Q(part)).Append(",\"realSizes\":[");
-        for (var i = 0; i < r.Sizes.Length; i++)
-            sb.Append(i > 0 ? "," : "").Append(DesignScene.Q(r.Sizes[i].Part));
+        if (ByRole(r))
+            sb.Append(DesignScene.Q(part)); // (a seat's part follows its role: no pick)
+        else
+            for (var i = 0; i < r.Sizes.Length; i++)
+                sb.Append(i > 0 ? "," : "").Append(DesignScene.Q(r.Sizes[i].Part));
         sb.Append(']');
         if (Bounds(part) is { } b)
             sb.Append(",\"realSize\":[").Append(ShipDesign.S(b.Max[0] - b.Min[0])).Append(',').Append(ShipDesign.S(b.Max[1] - b.Min[1])).Append(',')

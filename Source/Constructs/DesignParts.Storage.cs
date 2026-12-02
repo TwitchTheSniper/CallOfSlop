@@ -29,7 +29,7 @@ public static partial class DesignParts
     private static void RegisterStorage(KindTable k)
     {
         foreach (var f in DesignFurnishings.All)
-            if (f.Store is { } part)
+            if (f.Store is { } part && !DesignRealParts.Is(f.Name)) // (the Shelf bays, Store racks and Smart terminal are the game's own parts: DesignParts.Real.cs)
             {
                 k.Piece(f.Name, StorePiece);
                 if (!k.Fns.ContainsKey(StoreFn + part))
@@ -139,11 +139,13 @@ public static partial class DesignParts
     /// <summary>
     /// A chute from a design's Smart Terminal (<see cref="StoreChutes"/>): it runs in the walls, so it is drawn and met by a look only while the
     /// linking tool is out, as a buried link is (RouteRender.Concealed, ConstructRoutes.Ray), and a round passes it. Only the Network chutes
-    /// to the ship's own stores: one a player lays from the terminal's Chute out stays in sight.
+    /// to the ship's own stores: one a player lays from the terminal's Chute out stays in sight. Since brief B a design's terminal and stores are
+    /// the game's own parts (DesignRealParts), so a Network chute from any terminal on a design body counts, a player's own Network chute too
+    /// (no route field tells them apart without a wire change).
     /// </summary>
     public static bool HiddenChute(Construct c, in CRoute r) =>
         r.Type == RouteType.Chute && r.Parent == CRoute.NoParent && r.From < c.PartCount && r.To < c.PartCount
-        && c.Parts[r.From].D is { IsTerminal: true } d && IsDesign(d) && IsDesign(c.Parts[r.To].D)
+        && c.Parts[r.From].D is { IsTerminal: true } d && (IsDesign(d) && IsDesign(c.Parts[r.To].D) || c.HasDesign)
         && r.FromPort == ConstructRoutes.PortByName(d, RouteType.Chute, "Network", input: false);
 
     /// <summary>
