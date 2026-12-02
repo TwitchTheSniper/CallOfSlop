@@ -127,17 +127,15 @@ public static partial class SelfTest
         }
         var home = dev.IndexOf("Planetoid");
         var moon = dev.IndexOf("Moonlet");
-        if (dev.Count != 5 || home != 1 || moon != 2 || dev.Bodies[home].Map != "Planetoid")
-            Fail($"Dev system: expected Slopstar, Planetoid (map Planetoid), Moonlet, Bluestone, Redrock ({string.Join(", ", dev.Bodies.Select(b => b.Name))})");
-        else
-        {
-            var mapFile = Path.Combine(AppContext.BaseDirectory, "Maps", "Dev", "Planetoid.json");
-            var map = File.Exists(mapFile) ? MapFile.Load(File.ReadAllText(mapFile), "Dev/Planetoid.json") : null;
-            if (map?.Planetoid is not { } pl)
-                Fail("the Dev map Planetoid should load with a planetoid");
-            else if (Math.Abs(pl.Radius - dev.Bodies[home].Radius) > 1e-6 || Math.Abs(pl.Strength - dev.Bodies[home].SurfaceGravity) > 1e-3)
-                Fail($"Dev system: Planetoid's radius and gravity ({dev.Bodies[home].Radius}, {dev.Bodies[home].SurfaceGravity:0.###}) should match the map's ({pl.Radius}, {pl.Strength})");
-        }
+        if (dev.Count != 5 || home != 1 || moon != 2 || dev.Bodies[home].Map != null)
+            Fail($"Dev system: expected Slopstar, Planetoid (no map: its Dev map was archived), Moonlet, Bluestone, Redrock ({string.Join(", ", dev.Bodies.Select(b => b.Name))})");
+        // Every body with a map has the map's radius and gravity (the Dev map Planetoid's were checked here until the Dev
+        // pack was archived, 2026-12-02).
+        foreach (var e in StarSystems.All)
+            foreach (var b in e.System.Bodies)
+                if (b.Map != null && Maps.Find(b.Map) is { Planetoid: { } bpl }
+                    && (Math.Abs(bpl.Radius - b.Radius) > 1e-6 || Math.Abs(bpl.Strength - b.SurfaceGravity) > 1e-3))
+                    Fail($"{e.System.File}: {b.Name}'s radius and gravity ({b.Radius}, {b.SurfaceGravity:0.###}) should match its map's ({bpl.Radius}, {bpl.Strength})");
         var moonBody = dev.Bodies[moon];
         if (Math.Abs(moonBody.RotationPeriod - moonBody.Orbit.Period) > 1e-9)
             Fail("Dev system: the locked moonlet should turn once per orbit");

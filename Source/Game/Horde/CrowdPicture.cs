@@ -18,6 +18,9 @@ public sealed class CrowdPicture
 
     public byte[] Count = [], Head = [];
 
+    /// <summary>The types the crowd carries and their shares, as the last message said (HordeCrowd.Kinds.cs).</summary>
+    public readonly CrowdKinds Kinds = new();
+
     /// <summary>Crowd zombies in the picture (the cells' counts summed).</summary>
     public int Total;
 
@@ -30,6 +33,11 @@ public sealed class CrowdPicture
     {
         Round = -1;
         Total = 0;
+        if (Frame.On)
+            FrameGen++;
+        Frame = default;
+        Ground = null;
+        Kinds.Reset();
         Array.Clear(Count);
         Array.Clear(Head);
     }
@@ -56,6 +64,48 @@ public sealed class CrowdPicture
             Array.Clear(Head);
         }
         Total = 0;
+    }
+
+    /// <summary>A round world's window (HordeCrowd.Window.cs): the frame the picture's cells are in (off: the world's), and its ground, laid here a slice a frame.</summary>
+    public CrowdFrame Frame;
+
+    public CrowdWindowGround? Ground;
+
+    /// <summary>Bumped when the frame changes (the drawing starts afresh).</summary>
+    public int FrameGen;
+
+    /// <summary>A keyframe's window: the frame from its origin (the same sums as the host's), and a new ground to lay when it moved.</summary>
+    public void SetWindow(bool on, Vector3 origin)
+    {
+        if (!on)
+        {
+            if (Frame.On)
+                FrameGen++;
+            Frame = default;
+            Ground = null;
+            return;
+        }
+        if (Frame.On && Frame.O == origin)
+            return;
+        Frame = CrowdFrame.At(origin);
+        Ground = World.Map.Planetoid is { } planet ? new CrowdWindowGround(planet, Frame) : null;
+        FrameGen++;
+    }
+
+    /// <summary>The picture's ground for drawing: a round world's window ground once laid (a slice a call until then; null meanwhile), else the map's terrain.</summary>
+    public TerrainData? GroundForDrawing(out bool waiting)
+    {
+        waiting = false;
+        if (!Frame.On)
+            return World.Map.Terrain;
+        if (Ground is not { } g)
+        {
+            waiting = true;
+            return null;
+        }
+        if (!g.Step(CrowdWindowGround.HN * 8, 1.0)) // (at most about 2,000 probes or 1 ms a frame: cold ground costs far more a probe)
+            waiting = true;
+        return g.Ground;
     }
 
     public void Set(int cell, byte count, byte head)

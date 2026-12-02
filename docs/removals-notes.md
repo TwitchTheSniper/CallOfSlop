@@ -1,3 +1,17 @@
+# Slopolis's city (2026-12-02)
+
+Karl: the planetoid city system is from a few weeks ago and doesn't need to be in the game. Deleted outright:
+
+- **Code.** `Source/Planets/City/` (MapCity, CityPlan, CityGeometry, CityLife, CityMetro, CitySigns), `Source/Render/CityRenderer.cs`
+  and `.Life.cs`, `Source/Game/GameCityMetro.cs` (the metro dug at a world's start), the map file's `"city"` block, the city colliders in
+  `Map.SolidColliders`, the planet shader's city clip (`uCityClip`, `uCityTop`, `PlanetRenderer.UnderCity`), `PlanetEdits.DugColumns`
+  (the city's damage mask), and the F9 *City* area and GPU pass.
+- **Data and docs.** `docs/planets/CITY.md`; Slopolis's `"city"` block in `tools/planets/make_worlds.py`, so the map now flattens only the
+  usual landing ground at the pole (70 m) like the other worlds.
+- **Kept.** Slopolis itself, Glacier's moon: the Traders' Slopolis Exchange, Slopolis Port and Watch, the trade routes and its air.
+  The traction-city parts and checks (`CapitalParts`, "Large drive") are a different thing and stay.
+- **Saves.** A world saved on Slopolis loads on the new ground; nothing else reads the city. No wire format changed.
+
 # The old generated ships (2026-11-28)
 
 Karl, 2026-11-28 (the audit of what steers sessions): "Delete the old generator completely, the new one is the standard", then "Keep

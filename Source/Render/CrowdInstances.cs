@@ -17,7 +17,7 @@ public struct CrowdInstance
     /// </summary>
     public Half Y, Phase;
 
-    /// <summary>Yaw (a turn in 255ths), brightness (in 1.5 / 255ths), the debug tier tint and held (0 or 255).</summary>
+    /// <summary>Yaw (a turn in 255ths), brightness (in 1.5 / 255ths), the debug tier tint, and the type slot (the top four bits: CrowdKinds) with held (bit 3).</summary>
     public byte Yaw, Bright, Tint, Held;
 }
 
@@ -42,6 +42,12 @@ public sealed class CrowdInstances
     /// <summary>Heights are stored over this (the camera's height this frame).</summary>
     public float BaseY;
 
+    /// <summary>The frame the instances are in, to the world (a round world's crowd window, HordeCrowd.Window.cs; identity on a flat map): the shader's uFrame.</summary>
+    public System.Numerics.Matrix4x4 Frame = System.Numerics.Matrix4x4.Identity;
+
+    /// <summary>The types the drawn crowd carries (the host's crowd's or a client's picture's): each slot's colours and size for the shader, and the agents' slots by look.</summary>
+    public CrowdKinds Kinds = new();
+
     /// <summary>Metres walked per walk cycle (the rigs': <see cref="CrowdRig.CycleMetres"/>).</summary>
     public float Cycle = 4f * ZombieAnim.StrideHalf(ZSpeed.Walk);
 
@@ -65,7 +71,7 @@ public sealed class CrowdInstances
 
         /// <summary>An instance at (x, y, z) facing <paramref name="yaw"/>, <paramref name="walked"/> m into its walk, in gait <paramref name="gait"/> (<see cref="ZSpeed"/>).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Add(int lod, float x, float y, float z, float yaw, float walked, float bright, bool held, int gait = 0)
+        public void Add(int lod, float x, float y, float z, float yaw, float walked, float bright, bool held, int gait = 0, int kind = 0)
         {
             ref var arr = ref Data[lod];
             var n = Count[lod];
@@ -85,7 +91,7 @@ public sealed class CrowdInstances
             o.Yaw = (byte)(f * 255f + 0.5f);
             o.Bright = (byte)Math.Clamp(bright * (255f / 1.5f) + 0.5f, 0f, 255f);
             o.Tint = Tint;
-            o.Held = held ? (byte)255 : (byte)0;
+            o.Held = (byte)((kind & 7) << 4 | (held ? 8 : 0));
             Count[lod] = n + 1;
         }
     }
@@ -260,7 +266,7 @@ public sealed class CrowdInstances
             var age = _ptick - c.Born[i];
             var sink = age >= 0 && age < RiseTicks ? (1f - age / (float)RiseTicks) * CrowdAgents.SinkDepth : 0f;
             var lod = d2 < near2 ? 0 : d2 < mid2 ? 1 : 2;
-            st.Add(lod, x, y - sink, z, yaw, walked, BrightOf(h), c.Held[i], c.Cls[i]); // (its gait: its speed class, CrowdPace.cs)
+            st.Add(lod, x, y - sink, z, yaw, walked, BrightOf(h), c.Held[i], c.Cls[i], c.Kind[i]); // (its gait: its speed class, CrowdPace.cs; its type)
         }
     }
 
@@ -316,7 +322,7 @@ public sealed class CrowdInstances
                 continue;
             }
             var lod = d2 < near2 ? 0 : d2 < mid2 ? 1 : 2;
-            st.Add(lod, x, y, z, yaw, c.Walk[i], BrightOf(c.DrawLook[i]), c.Held[i], c.Cls[i]); // (its gait: its speed class, CrowdPace.cs)
+            st.Add(lod, x, y, z, yaw, c.Walk[i], BrightOf(c.DrawLook[i]), c.Held[i], c.Cls[i], c.Kind[i]); // (its gait: its speed class, CrowdPace.cs; its type)
         }
     }
 }

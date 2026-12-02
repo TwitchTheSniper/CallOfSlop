@@ -446,9 +446,7 @@ mode's rounds. What stops it elsewhere, and the plan:
 - **Set-up cost.** `Setup` probes every flow cell once (`World.Blocked` and the ground): about a million probes for a 2 km
   grid, a hitch at the first big group. The window above would build its cells in slices over ticks, as the flow
   field already is.
-- **Round worlds.** The crowd's ground is a plane (`Y`, `GroundAt`, the flow field on x/z): planetoids and point gravity
-  are refused by `Covers`. A crowd there needs a local tangent frame per window (the window above, flattened round its
-  centre, refused where the ground curves more than a few metres across it).
+- **Round worlds.** Done (2026-12-02): the crowd window, below ("On round worlds").
 - **Streamed terrain.** Ground reads go through `TerrainData.Sample` (tiles made on demand), but a whole-grid `Setup`
   makes every tile under the window at once: keep the window small or build it in slices. `CrowdHorizon` samples the
   ground out to the map's size: bound it to the window and the fog.
@@ -458,6 +456,83 @@ mode's rounds. What stops it elsewhere, and the plan:
   the flow field rebuilding as it already does every 30 ticks.
 - **Fog and culling.** The fog's end on Sandbox terrain (`Map.FogEnd`) can be far (0 on small maps: no fog), so cells are
   culled by the frustum, the horizon and `drawFarTo` only; with a window that is bounded by the window.
+
+## On round worlds
+
+On a planetoid (radius 10 km or more: `CrowdWindowGround.MinRadius`) the crowd tiers run in a **window**, 1 km across
+(`CrowdWindowGround.Half`, which the network's 255 cells of 4 m cover), in the tangent frame of a point on the ground
+(`CrowdFrame`: x right, y up, -z north, as GravityFrames; a rigid move, so rays, blasts and distances carry over). Across
+the window the planet's own up leans at most about 2 degrees from the frame's (Tangle, 16 km) and the drawn crowd stands
+on the frame's up.
+
+- **Laying it.** `HordeCrowd.Window.cs`: the heights on a 4 m grid (each point probed radially from its neighbour's
+  height, so it lands straight down the frame's up) and the water too deep to wade (over 1.2 m: `Planetoid.CrowdDeepWater`,
+  seas always), then the trunks and rocks (PlanetFlora, as the individuals' `CurvedFlow`) tile by tile, then the flow
+  cells and their neighbours (steep steps are walls, as on terrain maps), a slice a tick, at most about 2 ms. The
+  planet makes its ground tiles on demand (5-10 ms each, `Planetoid.MakeTile`, safe from any thread), so a worker makes
+  the window's tiles first (about 2 s on the cloud box) and the probes wait for it. The window's
+  ground is a plain `TerrainData` in the frame, so the walk, sight lines, horizon and drawing work on it unchanged.
+- **Where.** The first big Spawn-tab group lays a window round its spot and waits for it (about 2 s on cold ground,
+  under a second warm). While the crowd has zombies, the people it hunts standing 150 m from the middle start a new window round them
+  (`GameSandboxCrowdWindow.cs`); the old one runs on until it is put in, the particles and the mass's counts carried into
+  the new frame (any past its edge held at the edge: none lost; the mass's wounded heal). A big group asked for outside a
+  window that has zombies comes as individuals with a note. People outside the window aren't hunted by it.
+- **Network.** `Msg.ZCrowd`'s keyframe ends with the window's origin (protocol 548); the client works out the frame from
+  it and lays its own window ground at most 1 ms a frame (`CrowdPicture.GroundForDrawing`), drawing nothing meanwhile.
+  A window move is a new keyframe, and the drawn agents start afresh in the new frame (a visible pop at the far crowd).
+- **Drawing.** `CrowdView.Prepare` takes the camera and the frustum into the frame; the crowd's shader takes each
+  instance out through `uFrame` (identity on flat maps).
+- **Not yet.** Constructs aren't walls (as on every map); the crowd surface and roar are the Zombies mode's only.
+- **Check.** `--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--cap N] [--at LAT,LON] [--mix]`
+  (SelfTestCrowdWorld.cs, writes `crowdworld.log`; `--mix` queues the group as every biome row's cast, as a surge does,
+  and checks the types: by slot after waking and sleeping, across the window's move, the mass's counts adding up, and a
+  client's copy).
+
+### Kinds: the types in a horde
+
+A crowd carries up to eight zombie types (`CrowdKinds.Max`; Sean, 2026-12-02: every variety, in large numbers when the
+situation demands it). `CrowdKinds` is the table (slot 0 always the walker), `HordeCrowd.Kinds.cs` the counts:
+
+- **Particles** hold their slot (`HordeCrowd.Kind`). A promoted particle wakes as its type
+  (`Kinds.Type[Kind[i]]`, ZombiesCrowd.cs), and a typed individual goes back to sleep with it (`CrowdCarries`: any type
+  the table holds or has room for; never a boss). A type's `maxAlive` caps the ones that rise awake as wilds, not a horde.
+- **Mass cells** keep a count per slot beside their total (`MassKind`, cell * 8 + slot), moved where a count moves: a
+  merge, the flux (each moving zombie's slot drawn from the cell's counts), a release, a kill (`KillMass` returns the
+  slot: the kill's points are its type's), seeding and a window's move. While the crowd holds walkers only the counts by
+  slot aren't kept at all (`MassKind` empty), so a horde of walkers costs what it did.
+- **Health.** A particle gets the mass health times its type's (`CrowdKinds.HealthMult`); a mass zombie's own health is
+  the walker's (its wounds are per slot, not per type).
+- **Where they come from.** A Spawn-tab group with "mixed" rolls each zombie's type as the individuals do; a wild surge
+  past the individual cap queues crowd groups of the biome's cast (`WildSurgeOverflow`, docs/sandbox/WILDS.md). A ninth
+  type rises as the walker; an empty crowd starts its table again.
+- **Drawing.** Each instance's last byte holds its slot (top four bits) and held (bit 3). The shader recolours the
+  rig's skin, shirt and trousers boxes (each a shade of the walker's, so the type's colours keep the shade) and scales
+  the rig by the type's width and height (`uKind*` uniforms, Renderer.Crowd.cs). The host's particles draw their own
+  slot; a drawn agent (the host's mass and everything a client draws) takes a slot from its look by the crowd's shares
+  (`CrowdKinds.Pick`), so the far crowd shows the mix without a slot per agent on the wire. The dress pieces (ZombieDress)
+  are the individuals' only.
+- **Network.** Every `Msg.ZCrowd` carries the table before its entries (protocol 549: u8 n, then per slot its type and
+  its share in 255ths, from `HordeCrowd.CountKinds` with the network's counts); a client rebuilds its slots from its own
+  rules when the types change.
+
+Measured (2026-12-02, cloud box, `--crowd 5000 --seconds 45 --mix`): eight types carried (walker 3,832, mire 323,
+hollow 262, armoured 178, grabber 133, barkback 110, bloater 51, brute 39; the casts' stalkers, droppers, pouncers and
+climbers rise as walkers on a round world until their leaps work there, sporer and skitterer past the eighth slot), 85
+woken with their types, the counts unchanged across a window move and the same table on the client; tick 1.32 ms mean,
+the crowd's own 0.59 ms.
+
+Measured on the 2-core cloud box (2026-12-02, Tangle 30, 60, 30 s, host still and immune, looking at the group):
+
+| Crowd | Individual cap | Tick mean | p95 | Crowd's own tick |
+| --- | --- | --- | --- | --- |
+| 5,000 | 300 (33 woken) | 1.06 ms | 1.63 ms | 0.73 ms |
+| 20,000 | 100 | 4.20 ms | 5.29 ms | 1.44 ms |
+| 20,000 | 300 | 7.81 ms | 11.08 ms | 1.45 ms |
+| 20,000 | 600 | 10.41 ms | 18.97 ms | 1.50 ms |
+
+The crowd itself stays near its flat-map cost; the individuals on a round world cost about 1.3 ms per 100 here, and
+allocate 1.5 B each a tick (the planet zombies' own, as `--wilds-check` shows with no crowd). The cap stays 300 until the
+Windows PC is measured.
 
 ## Mass Horde Test
 

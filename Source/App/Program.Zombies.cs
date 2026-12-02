@@ -329,7 +329,7 @@ public static unsafe partial class Program
         Crowd.AsClient = CrowdAsClient;
         Crowd.Tiers = CrowdTiers;
         CrowdCam = Gfx.CameraPosition;
-        Crowd.Prepare(_game, Gfx.CameraPosition, now, Gfx.FogRange.Y > Gfx.FogRange.X ? Gfx.FogRange.Y : 0f);
+        Crowd.Prepare(_game, Gfx.CameraPosition, now, Gfx.FogRange.Y > Gfx.FogRange.X ? Gfx.FogRange.Y : 0f, Gfx.ViewProj);
         var inst = Crowd.Inst;
         CrowdPrepMs = Crowd.PrepMs;
         (CrowdDrawnNear, CrowdDrawnMid, CrowdDrawnFar, CrowdDrawnCulled) = (inst.Count[0], inst.Count[1], inst.Count[2], inst.Culled);
@@ -442,7 +442,9 @@ public static unsafe partial class Program
             : ZombieAnim.Draw(Gfx, pose, kind.Shirt, kind.Skin, kind.Pants, detail, lod, z.State != ZState.Dead, z.Limbs);
         BodyBloodRender.Unbind(Gfx);
         if (z.Plates != 0)
-            boxes += ZombieAnim.DrawPlates(Gfx, pose, z.Plates); // an armoured one's helmet and chest plate
+            boxes += ZombieAnim.DrawPlates(Gfx, pose, z.Plates, kind.Dress == ZombieDress.Bark); // an armoured one's helmet and chest plate (a barkback's are bark)
+        if (detail && !lod && kind.Dress != ZombieDress.None)
+            boxes += ZombieDressLook.Draw(Gfx, pose, kind.Dress, z.Limbs); // its type's moss, bark, reeds, fungus or vines (Source/Render/ZombieDress.cs)
         if (a.Mode == ZAnimMode.Rising && a.Phase < 0.9f)
         {
             // Dirt thrown up round the hole.

@@ -264,7 +264,7 @@ Adapter always faces bell-forward, so a train can step its bore one way only.
 
 A placeable desk (Launch and landing, `Constructs/Parts/ShipDock/ShipDesignerConsole.json`, made by `ShipDockParts.cs`, `"shipDesigner": true`).
 The use key at it opens the designer over the match on the player's own design, the one the main menu's designer keeps
-(`shipdesign.json`, `ShipDesignStore`): no ship is edited and nothing goes to the server. Keep in my designs writes it to the
+(`shipdesign.json`, `ShipDesignStore`): no ship is edited and nothing goes to the server. Save and Save as write it (Load opens one from there) to the
 ShipDesigns folder, and the Creative parts menu's Designs tab spawns it (the open design is listed there too). It closes on
 Esc, a local reset, death, or walking more than 6 m from the desk (`Program.SandboxDock.cs`). A ship already built is edited at
 a Ship Docking Station instead. Slicing is not here: a design is sliced at a Planner Console (below).

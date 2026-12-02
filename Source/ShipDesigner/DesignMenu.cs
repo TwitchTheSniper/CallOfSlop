@@ -129,7 +129,7 @@ public static class DesignMenu
                 Op("Delete", C("delRoom", ("id", r.Id)), "deselect");
                 break;
             }
-            case "door" when d.Doors.Find(k => k.Id == id) is { } k:
+            case "door" when d.Doors.Find(k => k.Id == id && k.Kind != "Wall") is { } k:
             {
                 Title(k.Kind == "Window" ? "Interior window" : k.Style == DesignDoors.Hinged ? "Door" : "Sliding door");
                 if (k.Kind == "Door")
@@ -139,7 +139,7 @@ public static class DesignMenu
                         Op(k.Leaves == 2 ? "One leaf" : "Two leaves", C("setDoor", ("id", k.Id), ("leaves", k.Leaves == 2 ? 1 : 2)));
                     Sep();
                 }
-                Op("Delete", C("delDoor", ("id", k.Id)), "deselect");
+                Op(k.Kind == "Window" ? "Delete" : "Remove door", C(k.Kind == "Window" ? "delDoor" : "noDoor", ("id", k.Id)), "deselect");
                 break;
             }
             case "riser" when d.Risers.Find(k => k.Id == id) is { } k:

@@ -686,6 +686,38 @@ public sealed partial class Ui
                 SetPlanDeck(Math.Max(0, _sdDeck - 1));
             }
         }
+        if (decks.Count > 0 && !Stacked && Fold("Fill with rooms###sdfillrooms"))
+        {
+            // The hull filled with the rooms a ship needs (ShipDesigner.DesignRoomFill.cs, Karl 2026-12-02): one layout a button, one undo step.
+            Label("Crew (0: from its floor)");
+            Num("sdfillcrew", _fillCrew, v => _fillCrew = Math.Clamp((int)Math.Round(v), 0, ShipDesigner.DesignRoomFill.MaxCrew), 1);
+            Label("Role");
+            string[] roles = ["The hull's own", .. ShipDesigner.DesignRoomFill.Roles];
+            ImGui.SetNextItemWidth(160 * _scale);
+            if (ImGui.BeginCombo("##sdfillrole", roles[_fillRole]))
+            {
+                for (var k = 0; k < roles.Length; k++)
+                    if (ImGui.Selectable(roles[k], k == _fillRole))
+                        _fillRole = k;
+                ImGui.EndCombo();
+            }
+            Checkbox("Keep the rooms there##sdfillkeep", _fillKeep, v => _fillKeep = v);
+            for (var k = 0; k < ShipDesigner.DesignRoomFill.Layouts.Length; k++)
+            {
+                if (WrapButton($"{ShipDesigner.DesignRoomFill.Layouts[k]}##sdfilllay{k}"))
+                {
+                    var o = new JsonObject { ["op"] = "fillRooms", ["layout"] = k, ["crew"] = _fillCrew, ["keep"] = _fillKeep };
+                    if (_fillRole > 0)
+                        o["role"] = ShipDesigner.DesignRoomFill.Roles[_fillRole - 1];
+                    var a = Cmd(o);
+                    Toast(Str(a, "error") is { Length: > 0 } e ? e : $"Filled with the {ShipDesigner.DesignRoomFill.Layouts[k].ToLowerInvariant()} layout. Undo takes it back; another button tries another layout.", Str(a, "error").Length == 0);
+                }
+                if (ImGui.IsItemHovered())
+                    ImGuiSafe.SetTooltip(ShipDesigner.DesignRoomFill.Notes[k]);
+            }
+            EndRow();
+            Hint(_fillKeep ? "Fills only the floor round your rooms with the rooms the ship still needs." : "Replaces every room on every deck with a bridge, engineering, a reactor, an airlock room, holds, cabins and the rest. Floor left over becomes stores, and rooms with nothing beyond a side go out to the hull.");
+        }
         if (Plan && Fold("Show##sdfshow"))
         {
             Checkbox("Metre grid##sdpgrid", _planGrid, v => { _planGrid = v; Rebuild(); });
@@ -853,7 +885,12 @@ public sealed partial class Ui
             Cmd(C("doorPlacement", ("manual", true)));
             Toast("Only the doors you place are cut: a shared wall with none stays a wall. Undo takes it back.", true);
         }
-        Hint(ManualDoors ? "Place each door yourself: drag a Door or a Sliding door from Fit out onto the wall two rooms share. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a sliding door, in the middle of the wall unless you place one: drag a Door or a Sliding door from Fit out onto their wall.");
+        if (!ManualDoors && ImGui.Button("Pick automatic doors##sddpa"u8))
+        {
+            var a = Cmd(C("autoDoors"));
+            Toast(Str(a, "error") is { Length: > 0 } e ? e : "Automatic doorways are now placed doors: click any door to move, resize or remove it. Undo takes it back.", Str(a, "error").Length == 0);
+        }
+        Hint(ManualDoors ? "Place each door yourself: drag a Door or a Sliding door from Fit out onto the wall two rooms share. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a sliding door, in the middle of the wall unless you place one: drag a Door or a Sliding door from Fit out onto their wall. Pick automatic doors makes them doors you can select, move or remove.");
         H3("Room interiors");
         if (ImGui.Button("Fill unset rooms##sdfill"u8))
         {

@@ -1230,7 +1230,7 @@ public sealed partial class Ui
                 "join" => new JsonObject { ["op"] = "delJoin", ["id"] = _selId },
                 "riser" => new JsonObject { ["op"] = "delRiser", ["id"] = _selId },
                 "passage" => new JsonObject { ["op"] = "delPassage", ["id"] = _selId },
-                "door" => new JsonObject { ["op"] = "delDoor", ["id"] = _selId },
+                "door" => new JsonObject { ["op"] = Str(ById(Arr(S, "placedDoors"), _selId), "kind") == "Window" ? "delDoor" : "noDoor", ["id"] = _selId },
                 "hull" => new JsonObject { ["op"] = "delHull", ["hull"] = _selId },
                 "cut" => new JsonObject { ["op"] = "delCut", ["id"] = _selId },
                 "cabinet" => new JsonObject { ["op"] = "delCabinet", ["id"] = _selId },

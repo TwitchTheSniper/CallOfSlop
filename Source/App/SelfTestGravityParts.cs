@@ -15,9 +15,9 @@ public static partial class SelfTest
     /// </summary>
     private static void CheckGravityParts()
     {
-        if (Maps.Find("Physics Test") is not { } map)
+        if (Maps.Find("Proving Ground") is not { } map) // (the Physics Test map until the Dev pack was archived, 2026-12-02)
         {
-            Fail("gravity parts: the Physics Test map is missing");
+            Fail("gravity parts: the Proving Ground map is missing");
             return;
         }
         map.RestoreProps();
@@ -26,7 +26,7 @@ public static partial class SelfTest
         {
             if (LsFlat(20) is not { } g)
             {
-                Fail("gravity parts: no flat ground on the Physics Test map");
+                Fail("gravity parts: no flat ground on the Proving Ground map");
                 return;
             }
             GpWell(g);

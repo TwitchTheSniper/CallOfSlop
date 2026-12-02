@@ -835,7 +835,7 @@ public sealed class CrowdAgents
             if (lod == 0 && d2 > near2 || lod == 2 && d2 < mid1 || lod == 1 && (d2 < near1 || d2 > mid2))
                 Lod[i] = (byte)(lod = d2 < NearRange * NearRange ? 0 : d2 < MidRange * MidRange ? 1 : 2);
             if (stripe != null && Fade[i] > 0f)
-                stripe.Add(lod, nx, Y[i] - (1f - Fade[i]) * SinkDepth, nz, Yaw[i], Walk[i], output!.Bright(Look[i]), _move[c] < 0.5f, Gait[i]);
+                stripe.Add(lod, nx, Y[i] - (1f - Fade[i]) * SinkDepth, nz, Yaw[i], Walk[i], output!.Bright(Look[i]), _move[c] < 0.5f, Gait[i], output.Kinds.Pick(Look[i]));
         }
     }
 

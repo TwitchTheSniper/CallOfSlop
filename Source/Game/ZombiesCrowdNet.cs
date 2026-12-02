@@ -15,7 +15,8 @@ namespace CallOfSlop;
 /// The message: kind (0 changes, 1 keyframe), the crowd round (u16); a keyframe adds cols, rows (u8 each), the cell
 /// size, the grid's corner x and z and the floor height (f32 each); then the entry count (u16) and per entry the gap
 /// from the last entry's cell (1 byte under 128, else 2: the top bit of the first says a second follows), the count
-/// (u8) and, for a count over 0, the heading (u8: 1-255 round the compass, 0 standing).
+/// (u8) and, for a count over 0, the heading (u8: 1-255 round the compass, 0 standing). Before the entries (protocol 549):
+/// the types the crowd carries (u8 n, 1-8; per slot its type id and its share in 255ths: HordeCrowd.Kinds.cs).
 /// </summary>
 public sealed partial class Game
 {
@@ -85,6 +86,7 @@ public sealed partial class Game
             _crowdHead = new byte[cols * rows];
         }
         Crowd.DensityHeading(cell, _crowdCount, _crowdHead);
+        Crowd.CountKinds(); // (the types' shares, for the drawing and the clients: HordeCrowd.Kinds.cs)
     }
 
     /// <summary>
@@ -118,7 +120,20 @@ public sealed partial class Game
         }
         w.Begin(Msg.ZCrowd).U8((byte)(key ? 1 : 0)).U16((ushort)_crowdRound);
         if (key)
+        {
             w.U8((byte)cols).U8((byte)rows).F32(cell).F32(Crowd.MinX).F32(Crowd.MinZ).F32(Crowd.Y);
+            // A round world's window (HordeCrowd.Window.cs): its origin on the ground, the frame worked out from it on the client.
+            var f = Crowd.Frame;
+            w.U8((byte)(f.On ? 1 : 0));
+            if (f.On)
+                w.F32(f.O.X).F32(f.O.Y).F32(f.O.Z);
+        }
+        // The types the crowd carries and each one's share (HordeCrowd.Kinds.cs): the client draws its agents by them.
+        var kinds = Crowd.Kinds;
+        w.U8((byte)kinds.N);
+        for (var s = 0; s < kinds.N; s++)
+            w.U8(kinds.Type[s]).U8(kinds.Share[s]);
+        viewer = Crowd.Frame.ToLocal(viewer);
         var countAt = w.Length;
         w.U16(0);
         // A message that filled up stopped part-way along the cells: the next one carries on from there (and sends the far
@@ -235,12 +250,29 @@ public sealed partial class Game
             int cols = r.U8(), rows = r.U8();
             var cell = r.F32();
             float minX = r.F32(), minZ = r.F32(), y = r.F32();
-            if (cols == 0 || rows == 0 || !(cell > 0) || !float.IsFinite(minX) || !float.IsFinite(minZ) || !float.IsFinite(y))
+            if (!r.Has(1))
+                return;
+            var windowed = r.U8() == 1;
+            var origin = Vector3.Zero;
+            if (windowed)
+            {
+                if (!r.Has(12))
+                    return;
+                origin = new Vector3(r.F32(), r.F32(), r.F32());
+            }
+            if (cols == 0 || rows == 0 || !(cell > 0) || !float.IsFinite(minX) || !float.IsFinite(minZ) || !float.IsFinite(y) || !float.IsFinite(origin.X + origin.Y + origin.Z))
                 return;
             pic.Reset(round, cols, rows, cell, minX, minZ, y);
+            pic.SetWindow(windowed, origin); // (a round world: the picture's frame, its ground laid on this side: CrowdPicture)
         }
         else if (round != pic.Round)
             return; // (changes to a picture this client doesn't have: wait for the keyframe)
+        if (!r.Has(1))
+            return;
+        var nk = r.U8();
+        if (nk < 1 || nk > CrowdKinds.Max || !r.Has(nk * 2))
+            return;
+        ReadCrowdKinds(ref r, pic.Kinds, nk);
         if (!r.Has(2))
             return;
         var entries = r.U16();
@@ -268,6 +300,28 @@ public sealed partial class Game
             pic.Set(at, c, h);
         }
         pic.Reads++;
+    }
+
+    /// <summary>Client: a crowd message's types (<paramref name="n"/> of them, type and share each) into <paramref name="k"/>: the slots rebuilt from this side's rules when the types changed.</summary>
+    private void ReadCrowdKinds(ref PacketReader r, CrowdKinds k, int n)
+    {
+        var same = k.N == n;
+        Span<byte> type = stackalloc byte[CrowdKinds.Max], share = stackalloc byte[CrowdKinds.Max];
+        for (var s = 0; s < n; s++)
+        {
+            type[s] = r.U8();
+            share[s] = r.U8();
+            same &= s == 0 || k.Type[s] == type[s];
+        }
+        if (!same)
+        {
+            k.Reset();
+            for (var s = 1; s < n; s++)
+                k.Add(type[s], ZRules.TypeAt(type[s]));
+        }
+        for (var s = 0; s < k.N; s++)
+            k.Share[s] = share[s];
+        k.Recount();
     }
 
     /// <summary>Self-test: a client reads one <see cref="Msg.ZCrowd"/> message (the id byte first).</summary>

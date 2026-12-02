@@ -118,6 +118,7 @@ public sealed partial class Game
         public ushort Body, Tag;
         public ushort Part;
         public bool Crowded; // a big zombie group: the crowd and mass tiers
+        public WildBiome? Row; // a wild surge's overflow into the crowd: the biome row whose cast it rises as (GameSandboxWilds.cs)
     }
 
     private readonly List<SbJob> _sbJobs = new(32);
@@ -310,7 +311,7 @@ public sealed partial class Game
                 note = $"only {room:N0} more zombies fit under the cap ({SandboxZombieCap:N0})";
                 count = room;
             }
-            if (count > SpawnIndividualsMax && !HordeCrowd.Covers(World.Map, ZRules.Crowd, feet.X, feet.Z))
+            if (count > SpawnIndividualsMax && !SandboxCrowdCovers(feet))
                 note = "the far crowd doesn't reach this spot yet: these come as full zombies, up to their cap";
             if (by.Id != LocalId)
             {
@@ -358,7 +359,7 @@ public sealed partial class Game
             Owner = by.Id,
             // (A big group goes into the crowd tiers where the crowd's grid reaches; elsewhere, on a round world or past
             // the grid on a big map, it comes as individuals up to their cap: MASS-HORDE.md, "On Sandbox maps".)
-            Crowded = kind == SbSpawnKind.Zombies && count > SpawnIndividualsMax && HordeCrowd.Covers(World.Map, ZRules.Crowd, feet.X, feet.Z),
+            Crowded = kind == SbSpawnKind.Zombies && count > SpawnIndividualsMax && SandboxCrowdCovers(feet),
         });
         return note;
     }
@@ -521,6 +522,7 @@ public sealed partial class Game
         // (only this part is timed as Zombies: the spawners and the queue above are the "Spawn queue, spawners" row's alone)
         AllocProfile.Mark("spawns: zombies");
         using var perf = Perf.Measure(PerfArea.Zombies);
+        SandboxCrowdWindowTick(); // a round world's crowd window: laid a slice a tick, moved with the people (GameSandboxCrowdWindow.cs)
         var zLive = Horde.Count > 0 || Crowd.Total > 0;
         if (zLive || _crowdRound != _zFlushRound)
             _zFlushUntil = ServerTick + ZFlushTicks; // (the last zombie gone, or Clear all: the empty crowd still goes out)
@@ -576,7 +578,9 @@ public sealed partial class Game
                 if (j.Crowded)
                 {
                     var n = Math.Min(j.Left, crowd);
-                    var made = SandboxCrowdAdd(j.At, j.Radius, n);
+                    var made = SandboxCrowdAdd(j.At, j.Radius, n, j.Mix, j.Row);
+                    if (made < 0)
+                        continue; // (a round world's crowd window is still being laid round it: GameSandboxCrowdWindow.cs)
                     crowd -= n;
                     j.Left -= n; // (what didn't fit is dropped: the particles and the mass were full)
                     j.Done += made;
@@ -736,7 +740,7 @@ public sealed partial class Game
     /// <summary>Server: the crowd tier set up for the Sandbox map (once a map; the first big group does it).</summary>
     private void SandboxCrowdSetup()
     {
-        if (_sbCrowdReady && Crowd.Ready)
+        if (_sbCrowdReady && (Crowd.Ready || Crowd.WindowBuilding))
             return;
         var tuning = ZRules.Crowd;
         Crowd.Tuning = tuning;
@@ -744,8 +748,13 @@ public sealed partial class Game
         Crowd.SetGoal(false);
         Crowd.Hold = false;
         StressState = StressPhase.Off;
-        var g = ConstructWorld.Ground(World.Query, 0, 0);
-        Crowd.Setup(World.Map, float.IsFinite(g.Y) ? g.Y : 0f, HordeCrowd.ParticleCap);
+        if (World.Map.Planetoid is { } planet)
+            Crowd.SetupWindowed(World.Map, planet, HordeCrowd.ParticleCap); // (a round world: a window, laid where the first group is: GameSandboxCrowdWindow.cs)
+        else
+        {
+            var g = ConstructWorld.Ground(World.Query, 0, 0);
+            Crowd.Setup(World.Map, float.IsFinite(g.Y) ? g.Y : 0f, HordeCrowd.ParticleCap);
+        }
         Crowd.Clear();
         Crowd.MassHP = CrowdZombieHealth(1);
         _crowdRound = (_crowdRound + 1) & 0xFFFF; // (clients get a keyframe)
@@ -756,19 +765,24 @@ public sealed partial class Game
     /// <summary>
     /// Server: <paramref name="n"/> zombies of a big group into the crowd round its spot (within <paramref name="radius"/>):
     /// the first few thousand as particles, the rest straight into the mass tier (a count per cell: a big horde costs
-    /// cells, not zombies). Returns how many went in (fewer when the particles and the mass are full).
+    /// cells, not zombies). Returns how many went in (fewer when the particles and the mass are full; -1 on a round world while the window round the spot is still being laid: the job waits).
+    /// Their types: a wild row's cast (<paramref name="row"/>: a surge past the individual cap, GameSandboxWilds.cs), the
+    /// mixed roll (<paramref name="mix"/> 1, as the Spawn tab's individuals), else walkers; a type the crowd has no room
+    /// for (HordeCrowd.Kinds.cs) or a boss rises as a walker.
     /// </summary>
-    private int SandboxCrowdAdd(Vector3 at, float radius, int n)
+    private int SandboxCrowdAdd(Vector3 at, float radius, int n, byte mix = 0, WildBiome? row = null)
     {
         SandboxCrowdSetup();
+        if (World.Map.Planetoid != null && !SandboxCrowdWindowFor(ref at, radius))
+            return -1; // (its window is still being laid: the job waits)
         if (!Crowd.Ready)
             return 0;
         var made = 0;
         var hp = Crowd.MassHP;
         var mass = Crowd.Tuning.Mass && Crowd.MassCount.Length > 0;
         var particles = Math.Min(4000, Crowd.X.Length);
-        var hx = World.Map.HalfX - 1;
-        var hz = World.Map.HalfZ - 1;
+        var hx = Crowd.Windowed ? CrowdWindowGround.Half - 4 : World.Map.HalfX - 1;
+        var hz = Crowd.Windowed ? CrowdWindowGround.Half - 4 : World.Map.HalfZ - 1;
         for (var k = 0; k < n; k++)
         {
             float x = at.X, z = at.Z;
@@ -784,20 +798,35 @@ public sealed partial class Game
                 z = tz;
                 break;
             }
+            var kind = row != null || mix == 1 ? SandboxCrowdKind(row != null ? WildType(row, capped: false) : PickZombieType(1)) : 0;
+            var khp = hp * Crowd.Kinds.HealthMult[kind];
             if (Crowd.Count < particles)
             {
-                if (Crowd.Add(x, z, 0, 0, SbNext(), ServerTick, hp) >= 0)
+                if (Crowd.Add(x, z, 0, 0, SbNext(), ServerTick, khp, kind: kind) >= 0)
                     made++;
             }
             else if (mass)
             {
-                Crowd.AddMass(x, z);
+                Crowd.AddMass(x, z, kind);
                 made++;
             }
-            else if (Crowd.Add(x, z, 0, 0, SbNext(), ServerTick, hp) >= 0)
+            else if (Crowd.Add(x, z, 0, 0, SbNext(), ServerTick, khp, kind: kind) >= 0)
                 made++;
         }
         return made;
+    }
+
+    /// <summary>
+    /// The crowd's slot for a zombie of <paramref name="type"/> (HordeCrowd.Kinds.cs): the walker's for a boss or when the
+    /// crowd carries all the types it can. A type's MaxAlive caps how many rise awake, not how many a horde carries (Sean,
+    /// 2026-12-02: every variety, in large numbers when the situation demands it).
+    /// </summary>
+    private int SandboxCrowdKind(int type)
+    {
+        var t = ZRules.TypeAt(type);
+        if (type <= 0 || t.BossEvery > 0)
+            return 0;
+        return Math.Max(0, Crowd.KindSlot(type, t));
     }
 
     // ---- The spawner parts (server) -----------------------------------------------------------------------------------

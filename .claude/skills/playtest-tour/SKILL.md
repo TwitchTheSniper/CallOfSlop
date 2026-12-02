@@ -17,7 +17,7 @@ On the PC work in a worktree of your own, never by switching the main folder's b
 git -C C:\path\to\CallOfSlop worktree add ..\CallOfSlop-NAME -b YOUR-BRANCH origin/main
 cd ..\CallOfSlop-NAME
 dotnet restore --source "$env:USERPROFILE\.nuget\packages"     # from the package cache alone, no network
-dotnet build -c Release --no-restore
+dotnet build -c Release --no-restore -nologo -p:NoWarn=BRUTALCORE0011 -clp:ErrorsOnly -flp:WarningsOnly -flp:LogFile=obj/build-warnings.log
 ```
 
 Close any running game first: a build fails on locked files, and a second window sharing the GPU spoils the numbers.

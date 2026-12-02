@@ -67,7 +67,7 @@ public enum CActKind : byte
     NudgeBegin, // u8 n, n x u16 body, vec pivot: the Nudge tool takes these bodies (protocol 156; GameSandboxNudge.cs)
     NudgeSteer, // vec move, 4 x i16 turn: what the drag asks for now, since it began (protocol 156, unreliable)
     NudgeEnd, // vec move, 4 x f32 turn: the drag let go there (protocol 156)
-    RemovedTalk, // was talking to one of the story's people (protocol 159); removed with the story (protocol 409), its slot kept
+    Stability, // u16 body (the seat's): the seated player flips that ship's stability control (protocol 550; ConstructFlight.ToggleStability). Was RemovedTalk (the story's talks, removed at protocol 409), its slot taken: the enum is full
     Faction, // u8 FactionOp, then its fields: found, invite, accept, leave, give (protocol 161; GameSandboxFactions.cs)
     PanelTouch, // u16 body, u16 part, u8 panel, u8 button: a finger on a display panel's button (protocol 167; PanelTouch.cs)
     Media, // u16 body, u16 part, u8 MediaOp, u8 line, u32 seq (Seek: milliseconds), text: a Video Screen's or Music Player's list and transport (protocol 166; ConstructMedia.cs)
@@ -127,6 +127,7 @@ public enum CActKind : byte
     NetworkRounds, // u16 body, u8 on: a design's Service Shells go round its low-Tune machines, or don't (protocol 528; the Services map, GameNetworkShells.cs)
     NetworkLink, // u16 body, u16 part (an Engineer's panel), u8 shell (254: any, 255: let go): drive a Service Shell (protocol 531; GameNetworkDrive.cs)
     NetworkDrive, // u16 body, u8 shell, u8 node, u8 run, u8 next, u8 along (0..255), u8 op (1: splice): the driven shell's place (protocol 531; GameNetworkDrive.cs)
+    Flashlight, // u8 on: the player's flashlight on or off (protocol 546; GameSandboxFlashlight.cs)
 }
 
 /// <summary>
@@ -229,7 +230,6 @@ public sealed partial class Game
             if (IsServer)
                 World.Map.ClearDugGround(); // (the last match's ground filled in: the match start keeps what is dug from here, Match.OnMatchStarted)
             SandboxCaves(); // (a planetoid's caves, dug into the fresh ground before anything stands on it: GameSandboxCaves.cs)
-            CityMetroDig(); // (a city's metro halls and stairs, the same way: GameCityMetro.cs)
             Constructs.Populate(sandbox, World.Query); // (their structure goes out on the first playing tick)
             SandboxStartKit(sandbox); // (survival: what a fresh world can't make for itself; GameSandboxSurvival.cs)
         }
@@ -1642,6 +1642,17 @@ public sealed partial class Game
                     return "not in a seat of that craft";
                 return ConstructFlight.ToggleDampeners(Constructs, craft);
             }
+            case CActKind.Stability:
+            {
+                var body = r.U16();
+                ref var sh = ref hands.Hand(p.Id);
+                if (!sh.Seated || sh.SeatBody != body || Constructs.Get(body) is not { } craft)
+                    return "not in a seat of that craft";
+                return ConstructFlight.ToggleStability(Constructs, craft);
+            }
+            case CActKind.Flashlight:
+                p.Flashlight = r.U8() != 0; // (replicated in the snapshot's fast entry: GameSandboxFlashlight.cs)
+                return null;
             case CActKind.MmuOff:
                 return SandboxMmuOff(p); // (GameSandboxEva.cs)
             case CActKind.MouseSteer:
@@ -1854,6 +1865,7 @@ public sealed partial class Game
                 w.U16(body).U16(part).U8(variant).Vec(at); // (variant: the control; at: the beam's point, body frame)
                 break;
             case CActKind.Dampeners:
+            case CActKind.Stability:
             case CActKind.MouseSteer:
             case CActKind.LandingGear:
             case CActKind.Reactor:
@@ -3204,6 +3216,8 @@ public sealed partial class Game
                 dst.Add(new HudLine(SandboxKeys.PilotEject, dim));
             if (ConstructFlight.DampenersOff(car) && !SeatPanelShown) // (the panel's lamp says it)
                 dst.Add(ConstructFlight.AutopilotOn(car) || car.NavThrottle >= 0 || car.CrewAims ? new HudLine(SandboxKeys.DampenersHeld, dim) : new HudLine(SandboxKeys.DampenersOff, orange)); // (ConstructFlight.Coasts)
+            if (ConstructFlight.StabilityOff(car) && !SeatPanelShown) // (the panel's lamp says it)
+                dst.Add(ConstructFlight.AutopilotOn(car) || car.NavThrottle >= 0 || car.CrewAims ? new HudLine(SandboxKeys.StabilityHeld, dim) : new HudLine(SandboxKeys.StabilityOff, orange)); // (ConstructFlight Fly's freeTurn)
             if (ConstructShutdown.ThrustersOff(car))
                 dst.Add(new HudLine(SandboxKeys.ThrustersOff, orange)); // (shut down from the pilot's seat: ConstructShutdown.cs)
             if (ConstructShutdown.ReactorOff(car))

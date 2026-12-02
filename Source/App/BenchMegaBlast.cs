@@ -42,7 +42,7 @@ public static partial class SelfTest
         var bodies = int.TryParse(Arg("--bodies"), out var nb) ? Math.Clamp(nb, 0, 5000) : 300;
         var parts = int.TryParse(Arg("--parts"), out var np) ? Math.Clamp(np, 1, 2000) : 60;
         var cap = int.TryParse(Arg("--cap"), out var nc) ? nc : 0;
-        var map = Maps.Find(Arg("--map") ?? "Streamed Terrain") ?? Maps.All.First(m => m.Terrain != null);
+        var map = Maps.Find(Arg("--map") ?? "Proving Ground") ?? Maps.All.First(m => m.Terrain != null);
         if (Ordnance.Parse(key) is not { Explosive: { } ex } def)
         {
             Console.WriteLine($"[mega bench] \"{key}\" isn't a design that adds up ({OrdnanceDesign.Parse(key, out var why)?.Stats().Problem ?? why})");

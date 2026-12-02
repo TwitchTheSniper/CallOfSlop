@@ -16,7 +16,7 @@ public static partial class SelfTest
     public static int BenchDig(string[] args)
     {
         string? Arg(string name) => args.SkipWhile(a => !a.Equals(name, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault();
-        var names = Arg("--map") is { } one ? [one] : new[] { "Planetoid", "Streamed Terrain" };
+        var names = Arg("--map") is { } one ? [one] : new[] { "Tangle", "Proving Ground" };
         foreach (var name in names)
         {
             if (Maps.Find(name) is not { } map || (map.Planetoid == null && map.Terrain == null))

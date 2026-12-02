@@ -72,6 +72,28 @@ public sealed class DesignEditor
     private static double D(JsonObject o, string k, double or = 0) => o[k] is null ? or : (double)o[k]!;
     private static int I(JsonObject o, string k, int or = 0) => o[k] is null ? or : (int)o[k]!;
     private static string Str(JsonObject o, string k, string or = "") => (string?)o[k] ?? or;
+    /// <summary>The default door for each pair of rooms on one deck that share a door's width of wall and have a door or a Wall marker
+    /// of no kind yet (Karl, 2026-12-02: a taken-out door is not made again). None in manual placement. Returns how many it made.</summary>
+    private static int AutoDoors(ShipDesign d)
+    {
+        var n = 0;
+        foreach (var a in d.ManualDoors ? Enumerable.Empty<Room>() : d.Rooms) // (manual placement: the player places every door)
+            foreach (var b in d.Rooms)
+            {
+                if (a.Id >= b.Id || a.Deck != b.Deck || a.Group != 0 && a.Group == b.Group || d.Doors.Any(q => (q.Kind == "Door" || q.Kind == "Wall") && q.Joins(a, b)))
+                    continue;
+                var oz = Math.Min(a.Z1, b.Z1) - Math.Max(a.Z0, b.Z0);
+                var ox = Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0);
+                var alongZ = oz >= 0.89 && (Math.Abs(a.X1 - b.X0) < 0.02 || Math.Abs(b.X1 - a.X0) < 0.02);
+                var alongX = ox >= 0.89 && (Math.Abs(a.Z1 - b.Z0) < 0.02 || Math.Abs(b.Z1 - a.Z0) < 0.02);
+                if (!alongZ && !alongX || d.Doors.Count >= ShipDesign.MaxRooms * 2)
+                    continue;
+                d.Doors.Add(new RoomDoor { Id = d.NewId(), A = a.Id, B = b.Id, Kind = "Door", W = 0.9, H = 2.1 });
+                n++;
+            }
+        return n;
+    }
+
     private static double Snap(double v, double step) => step <= 0 ? v : Math.Round(v / step) * step;
 
     private string Run(JsonObject o)
@@ -609,6 +631,7 @@ public sealed class DesignEditor
                         return "no more doors";
                     d.Doors.Add(k = DesignDoors.New(d, Str(o, "kind")));
                 }
+                d.Doors.RemoveAll(q => q.Kind == "Wall" && q.Joins(a, b)); // (a door put back where one was taken out)
                 if (k.A != a.Id && k.A != b.Id || k.B != a.Id && k.B != b.Id)
                     k.Into = 0; // (a door moved to another pair of rooms opens into the bigger again)
                 (k.A, k.B, k.T) = (a.Id, b.Id, t);
@@ -708,6 +731,20 @@ public sealed class DesignEditor
             }
             case "fixAll":
                 return FixAll();
+            case "fillRooms":
+            {
+                // The hull filled with rooms (DesignRoomFill.cs, Karl 2026-12-02): {op:"fillRooms", layout 0-3, crew (0: from its floor),
+                // role, keep (true: fill only the floor round the rooms there)}. One undo step; it adds to the ship, so never in Fix all.
+                var role = Str(o, "role");
+                var keep = (bool?)o["keep"] ?? false;
+                var plan = DesignRoomFill.Make(d, new DesignRoomFill.Brief(I(o, "layout"), Math.Clamp(I(o, "crew"), 0, DesignRoomFill.MaxCrew),
+                    DesignRoomFill.Roles.Contains(role) ? role : DesignRoomFill.RoleOf(d), keep));
+                if (plan.Rooms.Count == 0)
+                    return plan.Missing.FirstOrDefault() ?? "no free floor to fill";
+                o["id"] = DesignRoomFill.Apply(d, plan, keep);
+                o["missing"] = new JsonArray([.. plan.Missing.Select(m => (JsonNode)m)]); // (read back by the panels: what didn't fit)
+                return "";
+            }
             case "fitRoom":
             {
                 // A room that pokes through the skin, its sides brought in as a deck move fits it (DesignScene.FitRoom); its plan (Want) kept.
@@ -917,28 +954,28 @@ public sealed class DesignEditor
             }
             case "fillUnset":
             {
-                int clad = 0, doors = 0;
+                int clad = 0;
                 foreach (var r in d.Rooms)
                     if (r.Interior == "Off" && r.Kind != "Shaft")
                     {
                         r.Interior = "Clean";
                         clad++;
                     }
-                foreach (var a in d.ManualDoors ? Enumerable.Empty<Room>() : d.Rooms) // (manual placement: the player places every door)
-                    foreach (var b in d.Rooms)
-                    {
-                        if (a.Id >= b.Id || a.Deck != b.Deck || a.Group != 0 && a.Group == b.Group || d.Doors.Any(q => q.Kind == "Door" && q.Joins(a, b)))
-                            continue;
-                        var oz = Math.Min(a.Z1, b.Z1) - Math.Max(a.Z0, b.Z0);
-                        var ox = Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0);
-                        var alongZ = oz >= 0.89 && (Math.Abs(a.X1 - b.X0) < 0.02 || Math.Abs(b.X1 - a.X0) < 0.02);
-                        var alongX = ox >= 0.89 && (Math.Abs(a.Z1 - b.Z0) < 0.02 || Math.Abs(b.Z1 - a.Z0) < 0.02);
-                        if (!alongZ && !alongX || d.Doors.Count >= ShipDesign.MaxRooms * 2)
-                            continue;
-                        d.Doors.Add(new RoomDoor { Id = d.NewId(), A = a.Id, B = b.Id, Kind = "Door", W = 0.9, H = 2.1 });
-                        doors++;
-                    }
+                var doors = AutoDoors(d);
                 return clad + doors == 0 ? (d.ManualDoors ? "every room already has its cladding" : "every room already has its cladding and doors") : "";
+            }
+            // ---- the automatic doorways as placed doors (Karl, 2026-12-02), so each can be picked and removed
+            case "autoDoors":
+                return d.ManualDoors ? "doors are in manual placement" : AutoDoors(d) == 0 ? "every automatic doorway is already a placed door" : "";
+            // ---- a door taken out (Karl, 2026-12-02): in automatic placement a Wall marker keeps the automatic one from coming back
+            case "noDoor":
+            {
+                var k = d.Doors.Find(q => q.Id == I(o, "id") && q.Kind == "Door") ?? throw new InvalidOperationException("no such door");
+                if (d.ManualDoors)
+                    d.Doors.Remove(k);
+                else
+                    (k.Kind, k.T) = ("Wall", 0.5);
+                return "";
             }
             // ---- doors placed between rooms (Karl, 2026-11-24)
             case "addDoor":
@@ -948,6 +985,8 @@ public sealed class DesignEditor
                     return "pick two rooms";
                 // One door a pair of rooms (placing it again moves it); windows, as many as fit.
                 var window = Str(o, "kind") == "Window";
+                if (!window)
+                    d.Doors.RemoveAll(q => q.Kind == "Wall" && q.Joins(a, b)); // (a door put back where one was taken out)
                 var k = window ? null : d.Doors.Find(q => q.Kind == "Door" && q.Joins(a, b));
                 if (k is null)
                     d.Doors.Add(k = new RoomDoor { Id = d.NewId(), A = a.Id, B = b.Id, Kind = window ? "Window" : "Door", W = window ? 1.2 : 0.9, H = window ? 0.8 : 2.1 });

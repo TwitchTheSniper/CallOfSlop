@@ -164,7 +164,7 @@ public static partial class SelfTest
         // free travel: the planetoid they are away on, on another game (GameTravel.cs); a new match on the host's map doesn't bring them back
         "AwayOn",
         // per life: the spawn sets them again
-        "Sim", "Yaw", "Pitch", "Health", "Blood", "Alive", "Kills", "Deaths", "Team", "ShieldCharges", "Regenerating", "GrenadesLeft", "EquipmentLeft", "NextThrow",
+        "Sim", "Yaw", "Pitch", "Health", "Blood", "Flashlight", "Alive", "Kills", "Deaths", "Team", "ShieldCharges", "Regenerating", "GrenadesLeft", "EquipmentLeft", "NextThrow",
         "Sprinting", "SprintRecoverTicks", "LastStandUsed", "AfterburnerReadyTick", "ShieldUntil", "LastHurtTime", "RegenCarry", "ImmuneUntil", "NextMelee",
         "WantsRespawn", "SpawnTick", "RespawnAt", "LastShotTime", "ShotClock", "GroupShotClock", "LastCombatTime", "ShieldFlashTime",
         // network, input and history (server) and drawing (client)

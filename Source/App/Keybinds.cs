@@ -99,6 +99,8 @@ public enum GameAction
     SpiderSting, // binds version 38: wearing a Spider shell, its stingers' jab (its melee: Game.TryMelee) on V, which is Melee's: a Spider reads this one instead
     SpiderCrawl, // ...crawl through a cut hole at its mouth (Game.SpiderCrawlPress) on F, which is Interact's: F still uses things when there is no hole
     SpiderLevel, // ...keep the horizon level or let the view roll with the wall it walks on (Settings.SpiderLevel) on 8 (a key of its own: H, which it had first, is Stow's, and both acted on one press)
+    Flashlight, // binds version 39: Sandbox, the character's flashlight on or off (Game.FlashlightToggle, GameSandboxFlashlight.cs) on L (the Recent parts wheel has no default key now)
+    SeatStability, // binds version 40: in a seat, a ship's stability control off or on (ConstructFlight.ToggleStability) on U, which is the gantry camera and the selector's weld outside a seat
     COUNT,
 }
 
@@ -223,9 +225,9 @@ public static class Keybinds
             GameAction.ToolWheel or GameAction.Stow or GameAction.DrawPack or GameAction.RotateLeft or GameAction.RotateRight or GameAction.RotateUp
                 or GameAction.RotateDown or GameAction.RollLeft or GameAction.RollRight or GameAction.SandboxInventory or GameAction.FreeRouting or GameAction.SnapSwitch or GameAction.RecentParts
                 or GameAction.ThirdPerson or GameAction.ThirdPersonSide or GameAction.SandboxDrop or GameAction.Noclip or GameAction.BuildMirror or GameAction.BuildLine or GameAction.BuildReplace
-                or GameAction.BuildGantry or GameAction.BuildPlaneUp or GameAction.BuildPlaneDown or GameAction.GantryOrbit or GameAction.SelectMove or GameAction.SelectCopy or GameAction.SelectPaint or GameAction.SelectWeld or GameAction.SelectSave or GameAction.SelectTool or GameAction.StoryWindow or GameAction.FactionWindow or GameAction.Logbook or GameAction.NoclipBoard or GameAction.SpectateCam or GameAction.MagBoots => BindContext.Sandbox,
+                or GameAction.BuildGantry or GameAction.BuildPlaneUp or GameAction.BuildPlaneDown or GameAction.GantryOrbit or GameAction.SelectMove or GameAction.SelectCopy or GameAction.SelectPaint or GameAction.SelectWeld or GameAction.SelectSave or GameAction.SelectTool or GameAction.StoryWindow or GameAction.FactionWindow or GameAction.Logbook or GameAction.NoclipBoard or GameAction.SpectateCam or GameAction.MagBoots or GameAction.Flashlight => BindContext.Sandbox,
             // (Sandbox has no scoreboard at all; its inventory is GameAction.SandboxInventory, the Zombies parts inventory stays on its own key)
-            GameAction.SeatRollLeft or GameAction.SeatRollRight or GameAction.SeatHook or GameAction.SeatEject or GameAction.SeatRadar or GameAction.SeatDampeners or GameAction.SeatMouseSteer or GameAction.SeatGear or GameAction.SeatReactor or GameAction.SeatThrusters or GameAction.SeatLights => BindContext.Seat,
+            GameAction.SeatRollLeft or GameAction.SeatRollRight or GameAction.SeatHook or GameAction.SeatEject or GameAction.SeatRadar or GameAction.SeatDampeners or GameAction.SeatStability or GameAction.SeatMouseSteer or GameAction.SeatGear or GameAction.SeatReactor or GameAction.SeatThrusters or GameAction.SeatLights => BindContext.Seat,
             GameAction.SpectateNext or GameAction.SpectatePrev or GameAction.Scoreboard or GameAction.Inventory or GameAction.DropItem => BindContext.NotSandbox,
             GameAction.SpiderSting or GameAction.SpiderCrawl or GameAction.SpiderLevel => BindContext.Spider,
             _ => BindContext.Any,
@@ -412,7 +414,7 @@ public static class Keybinds
         Key(GlfwKey.Tab), // Inventory (Sandbox): binds version 13 (the Scoreboard's Tab is off in Sandbox: other context)
         Key(GlfwKey.LeftShift), // Free routing (Sandbox linking tool): binds version 14 (shares Left Shift with Sprint: Overlap)
         Key(GlfwKey.K), // Switch the held part's connection point (Sandbox): binds version 15 (F is Interact, the middle button the tool wheel and the pick)
-        Key(GlfwKey.L), // Recent parts wheel (Sandbox, hold)
+        Unbound, // Recent parts wheel (Sandbox, hold): on L until binds version 39, when the flashlight took it (Karl, 2026-12-02: no key now; bind one in Controls)
         Key(GlfwKey.T), // Third person (Sandbox): binds version 16 (Drop item, also T, is Zombies' now: other context)
         Key(GlfwKey.N), // Third-person shoulder swap (Sandbox)
         Key(GlfwKey.Delete), // Drop the held part (Sandbox; Delete): the old Sandbox use of Drop item's T
@@ -453,6 +455,8 @@ public static class Keybinds
         Key(GlfwKey.V), // A Spider's sting: binds version 38 (shares Melee's V: a Spider reads this one)
         Key(GlfwKey.F), // A Spider's crawl through a cut hole (shares Interact's F)
         Key(GlfwKey.Number8), // A Spider's level horizon on or off (its own key: on Stow's H a press stowed as well)
+        Key(GlfwKey.L), // Flashlight on or off (Sandbox): binds version 39 (the Recent parts wheel has no default key now; L still ejects in an ejection seat)
+        Key(GlfwKey.U), // Stability control on or off, in a seat: binds version 40 (shares the gantry camera's and the selector's U, which a seat doesn't read)
     ];
 
     /// <summary>
@@ -496,8 +500,9 @@ public static class Keybinds
     /// 34: Reactor P and Thrusters I in the pilot's seat added (same rule; P shares Replace's and the selector's key, which a seat doesn't read).
     /// 35: Magnet boots on 7 added (same rule). 36: the tool wheel moved off the middle mouse button to Mouse 4, the back side button (Karl, 2026-11-27; a rebound wheel stays where it is).
     /// 37: Room lights at a design's helm on K added (same rule). 38: the Spider shell's keys (sting V, crawl F, level horizon 8) added, split from Melee and Interact (<see cref="Carries"/>).
+    /// 39: the character's Flashlight (Sandbox) on L, so the Recent parts wheel lost its default L and has no key until the player binds one (Karl, 2026-12-02).
     /// </summary>
-    public const int DefaultsVersion = 38;
+    public const int DefaultsVersion = 40;
 
     /// <summary>Default keys that changed, per binds version: (version that changed it, action, old default, new default).</summary>
     private static readonly (int Version, int Index, int Old, int New)[] Changes =
@@ -574,6 +579,9 @@ public static class Keybinds
         (38, (int)GameAction.SpiderSting, Unbound, Key(GlfwKey.V)),
         (38, (int)GameAction.SpiderCrawl, Unbound, Key(GlfwKey.F)),
         (38, (int)GameAction.SpiderLevel, Unbound, Key(GlfwKey.Number8)),
+        (39, (int)GameAction.RecentParts, Key(GlfwKey.L), Unbound), // (before the flashlight takes L: a wheel the player rebound stays where it is)
+        (39, (int)GameAction.Flashlight, Unbound, Key(GlfwKey.L)),
+        (40, (int)GameAction.SeatStability, Unbound, Key(GlfwKey.U)),
     ];
 
     /// <summary>
@@ -635,7 +643,7 @@ public static class Keybinds
                         continue;
                     var clash = false;
                     for (var i = 0; i < binds.Length; i++)
-                        clash |= i != a && binds[i] == binds[a] && (ActionAt(i) == ActionAt(a) || Overlap(ActionAt(i), ActionAt(a)));
+                        clash |= i != a && binds[a] != Unbound && binds[i] == binds[a] && (ActionAt(i) == ActionAt(a) || Overlap(ActionAt(i), ActionAt(a)));
                     if (clash)
                     {
                         binds[a] = before[a];
@@ -755,7 +763,8 @@ public static class Keybinds
             GameAction.JoinTalk => "(removed: joining a talk)",
             GameAction.SeatRadar => "Radar lock (in a seat with a radar: the contact nearest your look, again for the next)",
             GameAction.CommandView => "Command view (Sandbox: the star system, your ships and their orders)",
-            GameAction.SeatDampeners => "Inertia dampeners on or off (in a ship's seat: off, it coasts and the keys only burn)",
+            GameAction.SeatDampeners => "Inertia dampeners on or off (in a ship's seat: off, it coasts and the keys only burn, and in a sky it falls)",
+            GameAction.SeatStability => "Stability control on or off (in a ship's seat: off, nothing holds its attitude, a turn goes on when let go)",
             GameAction.SeatMouseSteer => "Mouse steering on or off (in a ship's seat: on, the mouse steers the nose; off, it looks round and A/D turn)",
             GameAction.SeatGear => "Landing gear out or in (in a seat of a craft with landing leg pods: the canopy opens, then the legs come down)",
             GameAction.NoclipBoard => "Board inside (creative Sandbox: set down on a floor inside the ship or vehicle you aim at, riding with it)",
@@ -766,6 +775,7 @@ public static class Keybinds
             GameAction.SpiderSting => "Spider shell: sting (its stingers' jab)",
             GameAction.SpiderCrawl => "Spider shell: crawl through a cut hole (else it uses things)",
             GameAction.SpiderLevel => "Spider shell: keep the horizon level, or roll with the wall",
+            GameAction.Flashlight => "Flashlight on or off",
             GameAction.MagBoots => "Magnet boots on or off (Sandbox: hold you to the deck you stand on in a hard burn or weightless; no jumping, slower walking)",
             _ => a.ToString(),
         };

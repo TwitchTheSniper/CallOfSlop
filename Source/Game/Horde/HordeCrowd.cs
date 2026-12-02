@@ -331,17 +331,20 @@ public sealed partial class HordeCrowd
     /// <summary>The flow grid's size (cells) and the bytes the crowd's arrays hold (self-test: memory).</summary>
     public int FlowCells => _cols * _rows;
 
-    public long Bytes => (long)X.Length * (10 * 4 + 8 + 1 + 1 + 4 + 8 + 4 + 8 + 8) + (long)_walk.Length * (1 + 1 + 24 + (_gnd.Length > 0 ? 4 : 0)) + (long)_sStart.Length * 8 + (long)MassCount.Length * 21;
+    public long Bytes => (long)X.Length * (10 * 4 + 8 + 1 + 1 + 1 + 4 + 8 + 4 + 8 + 8) + (long)_walk.Length * (1 + 1 + 24 + (_gnd.Length > 0 ? 4 : 0)) + (long)_sStart.Length * 8 + (long)MassCount.Length * 21 + (long)MassKind.Length * 4;
 
     /// <summary>
-    /// Can a crowd on <paramref name="map"/> hold zombies at (x, z)? Not on a round world (a planetoid or point gravity: the
-    /// crowd's ground is a plane), and only inside the grid <see cref="Setup"/> lays from the map's west and north edges
+    /// Can a crowd on <paramref name="map"/> hold zombies at (x, z)? On a planetoid big enough for a window (CrowdWindow.cs),
+    /// anywhere (the game checks the spot against the window: Game.SandboxCrowdCovers); not under other point gravity; on a
+    /// flat map only inside the grid <see cref="Setup"/> lays from the map's west and north edges
     /// (at most 1,024 flow cells a side, about 2 km: a bigger map's middle is past it). docs/sandbox/MASS-HORDE.md, "On
     /// Sandbox maps".
     /// </summary>
     public static bool Covers(Map map, CrowdTuning tuning, float x, float z)
     {
-        if (map.Planetoid != null || map.PointGravity != null)
+        if (map.Planetoid != null)
+            return CrowdWindowGround.Fits(map.Planetoid); // (a round world: a window is laid where the crowd is, HordeCrowd.Window.cs; the game says whether this spot is in it)
+        if (map.PointGravity != null)
             return false;
         var cell = MathF.Max(0.5f, tuning.FlowCell);
         var w = Math.Clamp((int)MathF.Ceiling(map.HalfX * 2 / cell), 1, 1024) * cell;
@@ -356,6 +359,11 @@ public sealed partial class HordeCrowd
         if (ReferenceEquals(_setupMap, map) && Y == floorY && _cell == MathF.Max(0.5f, Tuning.FlowCell) && _sCell == MathF.Max(0.4f, Tuning.SeparationRadius) && _mCell == MathF.Max(1f, Tuning.NetCell))
             return;
         _setupMap = map;
+        Frame = default; // (a flat map: no window, HordeCrowd.Window.cs)
+        _wb = null;
+        _wGround = null;
+        _wPlanet = null;
+        _waitWindow = false;
         Y = floorY;
         _terrain = map.Terrain;
         _halfX = map.HalfX;
@@ -406,21 +414,30 @@ public sealed partial class HordeCrowd
                 }
                 _nmask[r * _cols + c] = m;
             }
+        SetupGrids(map.HalfX, map.HalfZ);
+    }
+
+    /// <summary>The separation grid over the map (or the window), the flow's targets and the mass tier, after the flow cells are laid.</summary>
+    private void SetupGrids(float halfX, float halfZ)
+    {
         _sCell = MathF.Max(0.4f, Tuning.SeparationRadius);
-        _sMinX = -map.HalfX - _sCell;
-        _sMinZ = -map.HalfZ - _sCell;
-        _sFullCols = _sCols = Math.Clamp((int)MathF.Ceiling((map.HalfX * 2 + 2 * _sCell) / _sCell), 1, 4096);
-        _sFullRows = _sRows = Math.Clamp((int)MathF.Ceiling((map.HalfZ * 2 + 2 * _sCell) / _sCell), 1, 4096);
+        _sMinX = -halfX - _sCell;
+        _sMinZ = -halfZ - _sCell;
+        _sFullCols = _sCols = Math.Clamp((int)MathF.Ceiling((halfX * 2 + 2 * _sCell) / _sCell), 1, 4096);
+        _sFullRows = _sRows = Math.Clamp((int)MathF.Ceiling((halfZ * 2 + 2 * _sCell) / _sCell), 1, 4096);
         _sC0 = _sR0 = 0;
-        _sStart = new int[_sCols * _sRows + 1];
-        _sFill = new int[_sCols * _sRows];
+        if (_sStart.Length != _sCols * _sRows + 1)
+        {
+            _sStart = new int[_sCols * _sRows + 1];
+            _sFill = new int[_sCols * _sRows];
+        }
         _flowTick = -1_000_000;
         Array.Fill(_targetCell, -1);
         SetupMass();
     }
 
     /// <summary>Set up for a map (<see cref="Setup"/>): before that there is nothing to tick.</summary>
-    public bool Ready => _sStart.Length > 0;
+    public bool Ready => _sStart.Length > 0 && !_waitWindow;
 
     /// <summary>Grows the particle arrays to <paramref name="n"/> (allocates only when it grows).</summary>
     public void Reserve(int n)
@@ -435,6 +452,7 @@ public sealed partial class HordeCrowd
         Array.Resize(ref DZ, n);
         Array.Resize(ref Spd, n);
         Array.Resize(ref Cls, n);
+        Array.Resize(ref Kind, n);
         Array.Resize(ref PX, n);
         Array.Resize(ref PZ, n);
         Array.Resize(ref Next, n);
@@ -503,7 +521,7 @@ public sealed partial class HordeCrowd
     /// own, put back to sleep; -1: rolled from the seed with the round's mix, <see cref="CrowdPace.ClassOf"/>), so a zombie
     /// keeps its pace across demotion and promotion.
     /// </summary>
-    public int Add(float x, float z, float vx, float vz, uint seed, long tick, float hp = 100f, int cls = -1)
+    public int Add(float x, float z, float vx, float vz, uint seed, long tick, float hp = 100f, int cls = -1, int kind = 0)
     {
         if (Count >= X.Length)
             return -1;
@@ -518,8 +536,11 @@ public sealed partial class HordeCrowd
         PX[i] = PZ[i] = 0;
         var h = Hash(seed);
         var pace = Pace;
+        if (cls < 0 && kind > 0 && Kinds.Gait[kind] >= 0)
+            cls = Kinds.Gait[kind]; // (a type with its own gait keeps it: a skitterer sprints, a brute walks)
         var k = cls >= 0 && pace.ByRound ? (byte)Math.Min(cls, (int)ZSpeed.Sprint) : pace.ClassOf(seed);
         Cls[i] = k;
+        Kind[i] = (byte)kind;
         Spd[i] = pace.SpeedOf(k) * pace.Factor(h);
         Next[i] = tick + 1 + (h >> 16) % (uint)Math.Max(1, Tuning.ThinkMax);
         Held[i] = false;
@@ -548,6 +569,7 @@ public sealed partial class HordeCrowd
         DZ[i] = DZ[last];
         Spd[i] = Spd[last];
         Cls[i] = Cls[last];
+        Kind[i] = Kind[last];
         PX[i] = PX[last];
         PZ[i] = PZ[last];
         Next[i] = Next[last];
@@ -686,7 +708,7 @@ public sealed partial class HordeCrowd
             else
             {
                 Held[i] = false;
-                if (best > merge2 && HP[i] >= MassHP)
+                if (best > merge2 && HP[i] >= MassHP * Kinds.HealthMult[Kind[i]] - 0.01f) // (unhurt for its type: HordeCrowd.Kinds.cs)
                 {
                     if (!soft)
                     {

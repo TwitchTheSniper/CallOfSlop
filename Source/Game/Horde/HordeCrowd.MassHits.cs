@@ -150,13 +150,15 @@ public sealed partial class HordeCrowd
 
     /// <summary>
     /// Server: mass zombie <paramref name="slot"/> of cell <paramref name="c"/> is killed: the cell's count drops by one
-    /// and its top slot takes the dead one's place (with its wound).
+    /// and its top slot takes the dead one's place (with its wound). Returns the dead one's type slot (<see cref="Kinds"/>;
+    /// taken by the cell's counts: the slots of a cell's zombies aren't kept per zombie), -1 if there was none.
     /// </summary>
-    public void KillMass(int c, int slot)
+    public int KillMass(int c, int slot)
     {
         var top = MassCount[c] - 1;
         if (slot < 0 || slot > top)
-            return;
+            return -1;
+        var kind = MassTakeKind(c, MassCount[c]);
         if (_wHead[c] >= 0)
         {
             var w = WoundOf(c, slot);
@@ -167,6 +169,7 @@ public sealed partial class HordeCrowd
         }
         MassCount[c]--;
         MassTotal--;
+        return kind;
     }
 
     /// <summary>The mass cell (x, z) is in (clamped to the grid).</summary>

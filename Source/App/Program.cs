@@ -42,7 +42,6 @@ public static unsafe partial class Program
     private static readonly FoliageRenderer FoliageGfx = new();
     private static readonly PropRenderer PropGfx = new();
     private static readonly MeshRenderer MeshGfx = new();
-    private static readonly CityRenderer CityGfx = new(); // a planetoid's city (docs/planets/CITY.md)
     private static readonly BuildingRenderer BuildingGfx = new();
     private static readonly DecalRenderer DecalGfx = new();
     private static readonly TerrainRenderer TerrainGfx = new();
@@ -108,8 +107,12 @@ public static unsafe partial class Program
             return SelfTest.Run(selfTestOnly, selfTestOnly == null ? selfTestShard : null); // headless checks (all, or only the named sections), see SelfTest.cs
         if (args.Any(a => a.Equals("--bot-bench", StringComparison.OrdinalIgnoreCase)))
             return SelfTest.BotBench(args); // headless: a Sandbox fight of hundreds of spawned bots, the server tick's cost (SelfTestBotBench.cs)
+        if (args.Any(a => a.Equals("--crowd-world-check", StringComparison.OrdinalIgnoreCase)))
+            return SelfTest.CrowdWorldCheck(args); // headless: the crowd tier on a round world, its window laid, moved and sent (SelfTestCrowdWorld.cs)
         if (args.Any(a => a.Equals("--wilds-check", StringComparison.OrdinalIgnoreCase)))
             return SelfTest.WildsCheck(args); // headless: a planetoid's wild zombies round a still host, its trunks and zombie fields (SelfTestWildsCheck.cs)
+        if (args.Any(a => a.Equals("--zombie-planet-check", StringComparison.OrdinalIgnoreCase)))
+            return SelfTest.ZombiePlanetCheck(args); // headless: single zombies on a planetoid's round ground and water (SelfTestZombiePlanet.cs)
         if (args.Any(a => a.Equals("--zombie-probe", StringComparison.OrdinalIgnoreCase)))
             return SelfTest.ZombieProbe(args); // headless: a host and a client over the real transport, a car through a zombie crowd and a turret firing into it (SelfTestZombieProbe.cs)
         if (args.Any(a => a.Equals("--crowd-bench", StringComparison.OrdinalIgnoreCase)))
@@ -357,6 +360,8 @@ public static unsafe partial class Program
             return PackCheck.Cli(args); // welded groups on a pad, packed as one kind and back out as the group (PackedGroups.cs)
         if (args.Any(a => a.Equals("--bake-kit", StringComparison.OrdinalIgnoreCase)))
             return BakeKitCheck.Cli(args); // each bake kit built from its blueprint and baked into its part, then laid at other turns (BakeKits.cs)
+        if (args.Any(a => a.Equals("--room-fill", StringComparison.OrdinalIgnoreCase)))
+            return RoomFillPictures.Cli(args); // the Ship Designer's room fill: every layout for a few hulls as plans on one page, with the checks (DesignRoomFill.cs)
         if (args.Any(a => a.Equals("--start-pictures", StringComparison.OrdinalIgnoreCase)))
             return StartPictures.Cli(args); // the Ship Designer's starts as their drop-down pictures on one sheet, with their check counts (DesignThumb.cs)
         if (args.Any(a => a.Equals("--weapon-design", StringComparison.OrdinalIgnoreCase)))
@@ -1361,8 +1366,6 @@ public static unsafe partial class Program
             BenchPass(1);
             DrawMovers(map); // moving platforms at this frame's pose
         }
-        using (Perf.Pass(PerfArea.City, PerfGpuPass.City))
-            CityGfx.Draw(map, Gfx, Glfw.Time, _game is { } cg ? cg.MoverRenderTick / World.TickRate : Glfw.Time); // a planetoid's city: one draw a chunk (Source/Render/CityRenderer.cs)
         using (Perf.Pass(PerfArea.Terrain, PerfGpuPass.Terrain))
             TerrainGfx.Draw(Gfx, map); // terrain maps only (built once per map)
         BenchPass(2);
@@ -1985,6 +1988,10 @@ public static unsafe partial class Program
             _game.MmuToggleDampers(); // (a worn MMU's inertia dampeners, on the seat's key: GameSandboxMmu.cs)
         if (_game.SandboxOn && !SpectateOn && !_game.SandboxSeatedHere && !Ui.ChatOpen && Pressed(GameAction.MagBoots))
             _game.MagBootsToggle(); // (magnet boots: GameSandboxMagBoots.cs)
+        if (_game.FlashlightOn && (!_game.SandboxOn || _game.SandboxSeatedHere || !(_game.Players.TryGetValue(_game.LocalId, out var flashMe) && flashMe.Alive)))
+            _game.FlashlightToggle(); // (off, and told to the server, when you sit, die or leave Sandbox: others would still see the beam)
+        if (_game.SandboxOn && !SpectateOn && !_game.SandboxSeatedHere && !Ui.ChatOpen && Pressed(GameAction.Flashlight))
+            _game.FlashlightToggle(); // (the character's flashlight: GameSandboxFlashlight.cs)
         var tpOrbit = ThirdPersonInput(); // Sandbox third person: the toggle, and whether the mouse orbits the seat camera (Program.ThirdPerson.cs)
 
         // Mouse look is applied every frame (never waits for a tick or the network). Not while typing in the chat (or with the tool wheel open).
@@ -2375,7 +2382,7 @@ public static unsafe partial class Program
         using (Perf.Measure(PerfArea.Ragdolls))
             UpdateRagdolls(now); // new bodies for the newly dead, their 60 Hz steps (Program.Ragdolls.cs); drawn with the props' debris
         ConstructLifters.DrawTick = _game.MoverRenderTick; // (a Loader Arm's move is posed on the mover clock: ConstructLifters.AgeAt)
-        AddFrameLights(now, eye, fwd); // muzzle flash and blasts light a lit map this frame (Program.Lighting.cs)
+        AddFrameLights(now, eye, fwd, tp); // muzzle flash and blasts light a lit map this frame (Program.Lighting.cs)
         ApplyVideoLevels();
         CloudVolume.MainFrame = true; // (this frame applies the volumetric clouds after the opaque world)
         DrawArena();

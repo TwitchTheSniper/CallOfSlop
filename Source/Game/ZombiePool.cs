@@ -119,6 +119,7 @@ public sealed partial class Zombie
         ClimbOut = default;
         ClimbTopY = 0;
         ClimbRetryAt = 0;
+        ResetWater(); // ZombiesWater.cs
 
         // Source/Audio/ZombieSounds.cs
         HeadHitTick = -1e9;

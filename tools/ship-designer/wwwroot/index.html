@@ -573,6 +573,11 @@ function framePlan() {
   planCtl.update();
 }
 let planGrid = true, planLabels = true, planHull = true, planSnap = true;
+// Fill with rooms (Karl, 2026-12-02; DesignRoomFill.cs): the layouts and roles as the model names them, crew 0 from the floor, keep the rooms there.
+const FILL_LAYOUTS = [["Central spine", "A corridor down the middle of each deck, rooms either side, bridge forward and engineering aft."],
+  ["Side passage", "A passage along the port side, wide rooms to starboard."], ["Open flow", "No corridors: rooms open into each other fore to aft (best on small hulls)."],
+  ["Hold forward", "The hold forward behind the bridge, the crew aft and on the other deck."]];
+const roomFill = { crew: 0, role: "", keep: false };
 let planService = false, svcTool = "", svcRiserFrom = null; // Plan view's Service layer (the shell service network): shown, the armed tool, a riser being moved
 scene.add(new THREE.HemisphereLight(0xdfe9f2, 0x2a3036, 1.25));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(30, 50, -20); scene.add(sun);
@@ -2135,7 +2140,7 @@ function rampControls(p) {
     slider("Hatch length", Math.round((p.rampL ?? 5.1) * 100), 200, 800, 5, " cm", () => {}, v => cmd({ op: "setPiece", id: p.id, rampL: v / 100 }), dflt("ramp", "rampL", 100)),
     slider("Extension", Math.round(p.extend * 100), 0, Math.round((p.extendMax ?? 2.5) * 100), 5, " cm", () => {}, v => cmd({ op: "setPiece", id: p.id, extend: v / 100 }), dflt("ramp", "extend", 100)),
     slider("Segments", p.rampSegs ?? 1, 1, 5, 1, "", () => {}, v => cmd({ op: "setPiece", id: p.id, rampSegs: v }), dflt("ramp", "rampSegs")),
-    slider("Ramp angle", Math.round(p.rampAngleNow ?? 37), 15, 90, 1, " deg", () => {}, v => cmd({ op: "setPiece", id: p.id, rampAngle: v }), dflt("ramp", "rampAngle")),
+    slider("Ramp angle", Math.round(p.rampAngleNow ?? 37), 15, 135, 1, " deg", () => {}, v => cmd({ op: "setPiece", id: p.id, rampAngle: v }), dflt("ramp", "rampAngle")),
     ...(p.rampAngle > 0 && (p.rampAngleNow ?? 0) <= 42 ? [] : [el("p", { class: "hint note" }, (p.rampAngle > 0 ? "" : "Angle: automatic (Default).") + ((p.rampAngleNow ?? 0) > 42 ? " Steeper than 42 deg: too steep to walk up." : ""))]),
     el("p", { class: "hint" }, "F lowers the ramp out of the hatch, then runs its sections out in turn, sharing the extension (shown lowered here); F again brings them in and the ramp up into the floor.")];
 }
@@ -2460,6 +2465,18 @@ function interiorLeft(L) {
       tick("pservice", "Service network", planService, v => { planService = v; svcTool = ""; svcRiserFrom = null; viewCmd(); })) : ""));
   if (mode === "plan") servicePanel(L);
   if (mode === "plan") cabinetsPanel(L);
+  if (S.decks.length && !S.stacked)
+    L.append(el("div", { class: "sec" }, fold("Fill with rooms",
+      el("div", { class: "grid2" },
+        el("span", {}, "Crew (0: from its floor)"), num(roomFill.crew, v => { roomFill.crew = Math.max(0, Math.min(24, Math.round(v))); }, 1, "fillcrew"),
+        el("span", {}, "Role"), el("select", { onchange: e => { roomFill.role = e.target.value; } },
+          ...[["", "The hull's own"], ["Commercial", "Commercial"], ["Militia", "Militia"], ["Salvager", "Salvager"]].map(([v, t]) => el("option", { value: v, ...(roomFill.role === v ? { selected: "" } : {}) }, t)))),
+      el("label", { class: "row" }, el("input", { type: "checkbox", id: "fillkeep", ...(roomFill.keep ? { checked: "" } : {}), onchange: e => { roomFill.keep = e.target.checked; panels(); } }), "Keep the rooms there"),
+      el("div", { class: "row" }, ...FILL_LAYOUTS.map(([name, note], k) => el("button", { title: note, onclick: () => {
+        const a = cmd({ op: "fillRooms", layout: k, crew: roomFill.crew, keep: roomFill.keep, ...(roomFill.role ? { role: roomFill.role } : {}) });
+        if (!a.error) toast(`Filled with the ${name.toLowerCase()} layout. Undo takes it back; another button tries another layout.`, true); } }, name))),
+      el("p", { class: "hint" }, roomFill.keep ? "Fills only the floor round your rooms with the rooms the ship still needs."
+        : "Replaces every room on every deck with a bridge, engineering, a reactor, an airlock room, holds, cabins and the rest. Floor left over becomes stores, and rooms with nothing beyond a side go out to the hull."))));
   // Fill a secondary body with one room (Karl, 2026-11-28), and its mirrored partner with the same when ticked.
   const fb = inBody ? S.hulls.find(h => h.id === deckBody) : null;
   if (fb) {
@@ -2510,7 +2527,8 @@ function shipWide(I) {
     el("div", { class: "row" },
       el("button", { class: S.manualDoors ? "" : "on", onclick: () => { if (S.manualDoors) { cmd({ op: "doorPlacement", manual: false }); toast("Every two rooms that share a wall get a doorway. Undo takes it back.", true); rebuild(); panels(); } } }, "Automatic"),
       el("button", { class: S.manualDoors ? "on" : "", onclick: () => { if (!S.manualDoors) { cmd({ op: "doorPlacement", manual: true }); toast("Only the doors you place are cut: a shared wall with none stays a wall. Undo takes it back.", true); rebuild(); panels(); } } }, "Manual")),
-    el("p", { class: "hint" }, S.manualDoors ? "Place each door yourself: drag a Door or a Sliding door from Fit out onto the wall two rooms share. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a sliding door, in the middle of the wall unless you place one: drag a Door or a Sliding door from Fit out onto their wall."),
+    ...(!S.manualDoors ? [el("button", { onclick: () => { const a = cmd({ op: "autoDoors" }); toast(a.error || "Automatic doorways are now placed doors: click any door to move, resize or remove it. Undo takes it back.", !a.error); rebuild(); panels(); } }, "Pick automatic doors")] : []),
+    el("p", { class: "hint" }, S.manualDoors ? "Place each door yourself: drag a Door or a Sliding door from Fit out onto the wall two rooms share. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a sliding door, in the middle of the wall unless you place one: drag a Door or a Sliding door from Fit out onto their wall. Pick automatic doors makes them doors you can select, move or remove."),
     el("h3", {}, "Room interiors"),
     el("button", { onclick: () => { const a = cmd({ op: "fillUnset" }); toast(a.error || (S.manualDoors ? "Rooms with no interior got Clean cladding. Undo takes it back." : "Rooms with no interior got Clean cladding, and touching rooms with no door got the default door. Undo takes it back."), !a.error); rebuild(); panels(); } }, "Fill unset rooms"),
     el("p", { class: "hint" }, S.manualDoors ? "Rooms with interior Off get the Clean style. Rooms you set are kept." : "Rooms with interior Off get the Clean style; rooms that share a wall and have no door get a default door. Rooms and doors you set are kept."),
@@ -2736,7 +2754,7 @@ function inspectorBody() {
     if (p.kind === "Window")
       I.append(el("div", { class: "row" }, ...["Rect", "Round", "Oval", "Arch"].map(sh => el("button", { class: p.shape === sh ? "on" : "", onclick: () => cmd({ op: "setDoor", id: p.id, shape: sh }) }, sh === "Rect" ? "Square" : sh))),
         sl("Width", "w", p.w, 30, 400, 5, " cm", 100), ...(p.shape === "Round" ? [] : [sl("Height", "h", p.h, 30, 240, 5, " cm", 100)]), sl("Sill", "sill", p.sill, 0, 200, 5, " cm", 100));
-    I.append(el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delDoor", id: p.id }); select(null, 0); } }, p.kind === "Window" ? "Delete" : "Back to the middle")));
+    I.append(el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: p.kind === "Window" ? "delDoor" : "noDoor", id: p.id }); select(null, 0); } }, p.kind === "Window" ? "Delete" : "Remove door")));
     return;
   }
   if (sel.kind === "passage") {
@@ -3234,7 +3252,7 @@ window.addEventListener("keydown", e => {
     else if (sel.kind === "riser") { cmd({ op: "delRiser", id: sel.id }); select(null, 0); }
     else if (sel.kind === "cabinet") { cmd({ op: "delCabinet", id: sel.id }); select(null, 0); }
     else if (sel.kind === "passage") { cmd({ op: "delPassage", id: sel.id }); select(null, 0); }
-    else if (sel.kind === "door") { cmd({ op: "delDoor", id: sel.id }); select(null, 0); }
+    else if (sel.kind === "door") { const p = (S.placedDoors || []).find(q => q.id === sel.id); if (p) cmd({ op: p.kind === "Window" ? "delDoor" : "noDoor", id: sel.id }); select(null, 0); }
     else if (sel.kind === "hull") { const a = cmd({ op: "delHull", hull: sel.id }); if (!a.error) select(null, 0); }
   } else if (insideTab() && !roomView && ["PageUp", "PageDown", "[", "]"].includes(e.key)) { e.preventDefault(); setPlanDeck(nextDeck(e.key === "PageUp" || e.key === "]" ? 1 : -1)); } // ([ and ] too: usability step 6)
   else if (!ctrl && !e.shiftKey && ["1", "2", "3"].includes(e.key)) { if (e.key === "1") setMode("hull"); else if (e.key === "2") setMode("pieces"); else if (!insideTab()) setInsideView(insideLast); } // (1 to 3: the tabs)

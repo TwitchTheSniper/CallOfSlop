@@ -71,7 +71,7 @@ GL version, the window and the video settings (`video`): compare runs with the s
 The benchmark records the F9 profiler (Source/Perf, docs in `Perf.cs`), so anything timed there shows up here. Sandbox's
 own rows: *Sandbox tick* (under Match and mode) with *Constructs* (*Links, power, logic*, *Construct physics*,
 *Machines, production*), *Spawns, pilots, debris*, *Colony, duties* and *Story*; *Space, travel* and *Terrain
-streaming* under the server ticks; *City* and *Constructs (draw)* under Render, with GPU passes of the same names. To
+streaming* under the server ticks; *Constructs (draw)* under Render, with GPU passes of the same names. To
 time something new, add a `PerfArea` (and its name and parent in `Perf.cs`) and wrap the code in
 `using (Perf.Measure(PerfArea.X))`: closed, a scope is one bool test. A GPU pass is a `PerfGpuPass` in draw order and
 `Perf.Pass(area, pass)`.

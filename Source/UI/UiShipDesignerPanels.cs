@@ -326,6 +326,8 @@ public sealed partial class Ui
     private SdLink? _linking;
     private int _deckBody;
     private bool _fillMirror; // the Fill body with a room tickbox (Karl, 2026-11-28)
+    private int _fillCrew, _fillRole; // Fill with rooms (Karl, 2026-12-02): crew (0: from the floor), role (0: the hull's own, else Roles[n - 1])
+    private bool _fillKeep;
 
     /// <summary>
     /// A cutout's sliders: how far the hull cladding keeps clear (reset: auto, from the plates' depth), the hole's size, and a window's
@@ -1176,9 +1178,9 @@ public sealed partial class Ui
                     Sl("Height", "h", D(p, "h"), 30, 240, 5, " cm", 100);
                 Sl("Sill", "sill", D(p, "sill"), 0, 200, 5, " cm", 100);
             }
-            if (ImGui.Button(kind == "Window" ? "Delete##sddd" : "Back to the middle##sddd"))
+            if (ImGui.Button(kind == "Window" ? "Delete##sddd" : "Remove door##sddd"))
             {
-                Cmd(C("delDoor", ("id", pid)));
+                Cmd(C(kind == "Window" ? "delDoor" : "noDoor", ("id", pid)));
                 Select(null, 0);
             }
             return;

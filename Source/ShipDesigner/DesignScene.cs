@@ -1039,7 +1039,7 @@ public static partial class DesignScene
                     // A door (0.9 m) or a placed window (its width) slides between the wall's ends kept clear by half its width.
                     foreach (var k in d.Doors)
                     {
-                        if (!k.Joins(a, b) || !(alongZ || alongX))
+                        if (k.Kind == "Wall" || !k.Joins(a, b) || !(alongZ || alongX)) // (a Wall marker: the automatic door taken out)
                             continue;
                         var half = k.W / 2; // a door or a window: its own width (Karl, 2026-11-24: more door sizes)
                         if (w1 - w0 < 2 * half - 0.01)
@@ -1055,7 +1055,7 @@ public static partial class DesignScene
                     var t = placed?.T ?? 0.5;
                     double[]? s0 = null, s1 = null;
                     var dw = placed?.W ?? 0.9;
-                    if ((alongZ || alongX) && w1 - w0 >= dw - 0.01 && (placed is not null || !d.ManualDoors)) // (manual placement: only placed doors)
+                    if ((alongZ || alongX) && w1 - w0 >= dw - 0.01 && (placed is not null || !d.ManualDoors && !d.Doors.Any(q => q.Kind == "Wall" && q.Joins(a, b)))) // (manual placement: only placed doors; a Wall marker: the automatic door taken out)
                     {
                         double lo = w0 + dw / 2, hi = w1 - dw / 2;
                         var sAt = lo + (hi - lo) * t;
@@ -1100,7 +1100,7 @@ public static partial class DesignScene
             }
 
         foreach (var k in d.Doors)
-            if (!c.Placed.Any(q => q.Id == k.Id))
+            if (k.Kind != "Wall" && !c.Placed.Any(q => q.Id == k.Id))
             {
                 var (ra, rb) = (d.RoomById(k.A), d.RoomById(k.B));
                 if (ra is not null && rb is not null)
@@ -1561,7 +1561,10 @@ public static partial class DesignScene
         if (v < r.Z0 - 1e-6 || v > r.Z1 + 1e-6)
         {
             if (slo > shi)
-                return ((r.X0 + r.X1) / 2, (r.X0 + r.X1) / 2);
+                // (over the skin there, which slopes down into a nose lower than the deck: the floor's width, as a room's box keeps its
+                // own over a low skin, and the clip bends it down onto the skin; Karl's Grafter, 2026-12-02: falling back to the middle
+                // folded the shell, so the run on stopped where the skin dropped under the deck's full height, short of the nose)
+                return up > 0.31 ? Edges(d, r, v, 0.3) : ((r.X0 + r.X1) / 2, (r.X0 + r.X1) / 2);
             double l2 = el ? slo : Math.Max(r.X0, slo), r2 = er ? shi : Math.Min(r.X1, shi);
             return l2 < r2 ? (l2, r2) : ((l2 + r2) / 2, (l2 + r2) / 2);
         }
@@ -1570,7 +1573,8 @@ public static partial class DesignScene
 
     /// <summary>How far along a room runs (Karl, 2026-11-24: a bridge carried on into the nose): a room out to the hull with no room
     /// of its deck beyond an end runs on past that end while the skin still has room for a person at the floor (40 cm each side
-    /// of its middle), so it follows the hull's shape there too. Its drawn box stays as it is.</summary>
+    /// of its middle) and 60 cm over it, so it follows the hull's shape there too, out to the nose's edge (Karl, 2026-12-02: not only
+    /// as far as the skin is the deck's full height; over a lower skin its ceiling bends down onto it, Edges). Its drawn box stays as it is.</summary>
     public static (double V0, double V1) Span(ShipDesign d, Room r)
     {
         if (!r.ToHull || !(r.RunOn || r.RunAft) || d.Stacked)
@@ -1580,9 +1584,9 @@ public static partial class DesignScene
         var home = HomeBody(d, r);
         bool Fits(double v)
         {
-            // A person's room at the floor and head height, and skin round every height the volume and shell are drawn at (floor to
-            // ceiling): past that the slices would fall back to the room's middle at some heights and not others, and fold.
-            foreach (var (up, need) in new[] { (0.3, 0.45), (Math.Min(1.8, dk.Height - 0.1), 0.45), (0.0, 0.1), (dk.Height / 4, 0.1), (dk.Height / 2, 0.1), (dk.Height * 3 / 4, 0.1), (dk.Height, 0.1) })
+            // A person's room at the floor, and skin over it for a crouch: the floor runs on under a nose too low to stand in (drawn
+            // grey, RoomMesh), and heights over the skin take the floor's width (Edges), so the shell doesn't fold.
+            foreach (var (up, need) in new[] { (0.0, 0.1), (0.3, 0.45), (Math.Min(0.6, dk.Height - 0.1), 0.1) })
             {
                 var w = d.World(dk, mid, v, up);
                 var any = false;
@@ -1722,6 +1726,18 @@ public static partial class DesignScene
         return a;
     }
 
+    /// <summary>Whether the skin of a room's body is there at a height over its floor at v, Walkable wide (Edges falls back to the floor's
+    /// width over a nose lower than the deck, so its width there says nothing of head room).</summary>
+    private static bool SkinOver(ShipDesign d, Room r, double v, double up)
+    {
+        var w = d.World(d.Decks[r.Deck], 0, v, up);
+        var home = HomeBody(d, r);
+        foreach (var h in d.Hulls)
+            if (h == home && h.SkinHalf(w[2] - h.Z, w[1] - h.Y) > Walkable / 2 + 0.07)
+                return true;
+        return false;
+    }
+
     /// <summary>Head height of a person standing, and the least width they need there.</summary>
     public const double Head = 1.8, Walkable = 0.6;
 
@@ -1757,7 +1773,7 @@ public static partial class DesignScene
             var (h1, k1) = Edges(d, r, V(i + 1), hh);
             (h0, k0) = (Math.Clamp(h0, f0, g0), Math.Clamp(k0, f0, g0));
             (h1, k1) = (Math.Clamp(h1, f1, g1), Math.Clamp(k1, f1, g1));
-            var stand = k0 - h0 >= Walkable && k1 - h1 >= Walkable;
+            var stand = k0 - h0 >= Walkable && k1 - h1 >= Walkable && SkinOver(d, r, V(i), hh) && SkinOver(d, r, V(i + 1), hh);
             var grey = ((byte)96, (byte)100, (byte)106);
             if (stand)
             {

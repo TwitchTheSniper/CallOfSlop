@@ -242,8 +242,7 @@ by the order cells were dug).
   about 3,900 ops that changed the ground; with folding the log grows by 170-230 entries (13-15 folds, 3,700-3,900 dropped), a joiner is
   sent 13-14 KB and a save holds 14-15 KB of it, and both replay to the same ground. A fold, the slowest op, walks the whole log: 0.4-0.7 ms
   on a short one, about 4.6 ms with 60,000 entries before it (the bench digs those first). Ops reaching more than 64 blocks (a big crater's
-  band) aren't counted towards a fold, and the planetoid city's damage mask reads pit blocks too (`PlanetEdits.DugColumns`), counting the
-  log by `PitBlocks.Appended`, which a fold never shortens.
+  band) aren't counted towards a fold.
 
 ## Next slices
 

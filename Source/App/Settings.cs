@@ -173,7 +173,7 @@ public sealed class Settings
     public bool UseUpnp = true;
     public int HostBots;
     public string JoinAddress = "127.0.0.1";
-    public string MapName = "Proto Box"; // map for single player and hosting (when not random)
+    public string MapName = "Construct Yard"; // map for single player and hosting (when not random)
     public bool MapRandom = true; // default: a random map each time you start
     public string MapPack = DefaultMapPack; // the map pack "random" picks from (and the lobby lists); "*all" = True Random (MapPack.TrueRandomKey)
 

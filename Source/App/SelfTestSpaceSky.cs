@@ -17,9 +17,10 @@ public static partial class SelfTest
     private static void CheckSpaceSky()
     {
         StarSystems.Reload();
-        if (Maps.Find("Planetoid") is not { } map || !StarSystems.ForMap(map.Name, out var entry, out var home))
+        // The Dev system seen from its Planetoid: orbits only (the Planetoid's Dev map was archived, 2026-12-02).
+        if (!StarSystems.ByFile("Dev.json", out var entry) || entry.System.IndexOf("Planetoid") is not (>= 0 and var home))
         {
-            Fail("space sky: the Planetoid map or its star system is missing");
+            Fail("space sky: the Dev system or its Planetoid is missing");
             return;
         }
         var sys = entry.System;
@@ -134,9 +135,10 @@ public static partial class SelfTest
             var a = i * 0.7;
             flight.Ships.AddRelative(home, new Vec3d(r * Math.Cos(a), r * Math.Sin(a), 2000), new Vec3d(-Math.Sin(a), Math.Cos(a), 0) * Math.Sqrt(sys.Bodies[home].Mu / r));
         }
-        var session = new SpaceSession(bubble, entry.Hash, map.Name, flight);
-        if (map.Skybox == null)
-            Fail("space sky: the Planetoid map has no sky");
+        var map = TestPlanet(); // (a sky to draw it on: Tangle's, the Planetoid map's until the Dev pack was archived, 2026-12-02)
+        var session = map != null ? new SpaceSession(bubble, entry.Hash, map.Name, flight) : null;
+        if (map?.Skybox == null || session == null)
+            Fail("space sky: Tangle is missing or has no sky");
         else
         {
             SpaceSky.Update(map, session, t0, cam);
