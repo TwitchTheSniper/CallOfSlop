@@ -68,7 +68,7 @@ public sealed partial class Game
         for (var i = 0; i < n; i++)
         {
             var z = Horde[i];
-            _zBlockOn[i] = z.State != ZState.Dead;
+            _zBlockOn[i] = z.State != ZState.Dead && z.Lurk is ZombieLurk.None or ZombieLurk.Snag; // (one lying in the crop or the water, or up a tree, holds nobody off)
             _zBlockPos[i] = client && z.Snaps.Count > 0 ? z.Snaps[^1].Pos : z.Sim.Position;
             _zBlockHeight[i] = (z.Crawler ? ZBlockCrawlHeight : World.PlayerHeight) * z.Kind.Height;
             _zBlockRadius[i] = ZBlockRadius * z.Kind.Width;

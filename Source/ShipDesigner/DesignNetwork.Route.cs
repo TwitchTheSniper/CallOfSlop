@@ -10,6 +10,15 @@ namespace CallOfSlop.ShipDesigner;
 /// </summary>
 public static partial class DesignNetwork
 {
+    /// <summary>
+    /// The in-wall service network is shelved (Sean, 2026-12-02: "smaller ships definitely don't handle it well"; it may come back for
+    /// bigger ships). While true, <see cref="Route"/> routes nothing, so no design carries runs, cables, cuts, Service Shells, rail totes or
+    /// tubes (every reader already takes an empty network as none: ShipNetworkState.Build sets no state); the designer hides its Service
+    /// layer and the Service pieces' group (designs that hold them still load), and --design-check's --network, --cuts, --tubes, --totes and
+    /// --shells say it is shelved and pass. The code is kept whole: set this to false to bring it all back.
+    /// </summary>
+    public static readonly bool Shelved = true;
+
     /// <summary>The pieces a shell services (drives, legs, hatches, guns, masts) and the room machines that have a service hatch.</summary>
     public static bool Serviced(string kind) => kind is "Main drive" or "Small drive" or "Lift drive" or "Retro drive" or "RCS quad" or "Heavy RCS"
         or "Landing leg" or "Cargo hatch" or "Boarding hatch" or "Sensor mast" or "Radiator" or "PDC socket" or "Torpedo sponson"
@@ -118,6 +127,8 @@ public static partial class DesignNetwork
     /// </summary>
     public static ShipNetwork Route(ShipDesign d, DesignScene.Check? check = null)
     {
+        if (Shelved)
+            return new ShipNetwork(); // (no runs: no mesh, cables, cuts, shells, totes or tubes; the Service layer and its pieces are hidden)
         check ??= d.Rooms.Count > 0 ? DesignScene.Run(d) : null;
         var net = Route(d, check, false);
         // (past the caps: again leaner, with no gallery on the decks above and cross-runs at most every 9 m, before anything is cut)
