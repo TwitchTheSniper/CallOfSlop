@@ -316,7 +316,7 @@ them changes nothing on every peer.
   at a time. RMB lets go. The build-plane keys set the length (1 m, 4 m with Sprint), the rotate keys up and down the radius (0.25 m, 1 m),
   R cycles plain, flat floor, held, held and flat. The outline is a ring across the line at each end and four lines along it. Pit plans
   don't stop it.
-- **Window verb** `bore shaft R DEPTH [held]` (a flat-footed shaft under the feet, the player put on its foot) and `bore drift R LEN [held]`
+- **Window verb** `digbore shaft R DEPTH [held]` (a flat-footed shaft under the feet, the player put on its foot) and `digbore drift R LEN [held]`
   (a level tunnel along the facing), host only, through `Game.Dig`.
 - **`--bore-check [--map Tangle] [--at LAT,LON] [--flat NAME]`** (headless, `borecheck.log`): every planetoid's bedrock against its deepest
   ore body; on the planetoid a 6 m shaft 100 m down, a 1 in 7 decline held beside one not held (the held roof stands 3.4 m thin, the other
