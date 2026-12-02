@@ -22,6 +22,7 @@ public enum PerfGpuPass : byte
     Particles,
     PostFx,
     ViewModel,
+    Eye,
     Hud,
     Ui,
     COUNT,
@@ -44,7 +45,7 @@ public sealed class PerfGpu
     public const int Count = (int)PerfGpuPass.COUNT;
 
     public static readonly string[] Names =
-        ["Buildings", "Terrain", "Props", "Meshes", "Foliage", "Decals", "Empty (timer check)", "Sky", "Players", "Entities, zombies", "Constructs", "Ambient occlusion", "Effects", "Particles", "Bloom, heat haze", "View model", "HUD (2D)", "UI (ImGui)"];
+        ["Buildings", "Terrain", "Props", "Meshes", "Foliage", "Decals", "Empty (timer check)", "Sky", "Players", "Entities, zombies", "Constructs", "Ambient occlusion", "Effects", "Particles", "Bloom, heat haze", "View model", "Eye adjustment", "HUD (2D)", "UI (ImGui)"];
 
     private readonly Func<int, IGpuStamps?> _make;
     private GpuStampRing? _ring;

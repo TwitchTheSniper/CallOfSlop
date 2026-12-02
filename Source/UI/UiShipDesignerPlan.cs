@@ -724,7 +724,8 @@ public sealed partial class Ui
             Checkbox("Room names and sizes##sdplab", _planLabels, v => _planLabels = v);
             Checkbox("Hull##sdphull", _planHull, v => { _planHull = v; Rebuild(); });
             Checkbox("Person for scale##sdppers", _vPerson, v => { _vPerson = v; Rebuild(); });
-            Checkbox("Service network##sdpsvc", _planService, SetPlanService);
+            if (!CallOfSlop.ShipDesigner.DesignNetwork.Shelved) // (the in-wall service network is shelved: DesignNetwork.Shelved)
+                Checkbox("Service network##sdpsvc", _planService, SetPlanService);
         }
         if (Plan)
             ServicePanel(); // (the Service layer's stats, tools and findings: UiShipDesignerService.cs)

@@ -47,6 +47,12 @@ public static class DesignWindowPieces
     /// </summary>
     public static (double Hx, double Hz) Extent(Piece p)
     {
+        if (DesignWindowCorners.Is(p))
+        {
+            // (a Custom one's box is round its outline: a bent edge bulges past its corners)
+            var o = DesignWindowCorners.Outline(p, 0);
+            return (o.Max(q => Math.Abs(q.U)), o.Max(q => Math.Abs(q.V)));
+        }
         var (hx, hz) = Half(p);
         return p.Shape == "Round" ? (Math.Min(hx, hz), Math.Min(hx, hz)) : (hx, hz);
     }
@@ -57,6 +63,8 @@ public static class DesignWindowPieces
     /// </summary>
     public static List<(double U, double V)> Outline(Piece p, double grow = 0)
     {
+        if (p.Shape == DesignWindowCorners.Shape)
+            return DesignWindowCorners.Is(p) ? DesignWindowCorners.Outline(p, grow) : Outline(new Piece { GlassW = p.GlassW, GlassH = p.GlassH, Size = p.Size }, grow);
         var (hx, hz) = Half(p);
         if (p.Shape == "Rect")
         {
@@ -205,6 +213,7 @@ public static class DesignWindowPieces
         o["glassW"] = ShipDesign.R(p.GlassW);
         o["glassH"] = ShipDesign.R(p.GlassH);
         if (p.Shape != "Rect") o["shape"] = p.Shape;
+        DesignWindowCorners.Write(p, o);
         return o;
     }
 
@@ -223,6 +232,7 @@ public static class DesignWindowPieces
             p.GlassH = Math.Clamp(ShipDesign.F(o["glassH"], DefH), MinSide, MaxH);
         }
         p.Shape = WindowShapes.All.Contains((string?)o["shape"]) ? (string)o["shape"]! : "Rect";
+        DesignWindowCorners.Read(o, p);
         return p;
     }
 }

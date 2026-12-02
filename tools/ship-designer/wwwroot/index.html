@@ -2462,7 +2462,7 @@ function interiorLeft(L) {
       el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delDeck", deck }); setPlanDeck(Math.max(0, deck - 1)); } }, "Remove deck and its rooms"))) : "",
     mode === "plan" ? fold("Show", tick("pgrid", "Metre grid", planGrid, v => planGrid = v), tick("plabels", "Room names and sizes", planLabels, v => planLabels = v),
       tick("phull", "Hull", planHull, v => planHull = v), tick("pperson", "Person for scale", view.person, v => view.person = v),
-      tick("pservice", "Service network", planService, v => { planService = v; svcTool = ""; svcRiserFrom = null; viewCmd(); })) : ""));
+      CAT.serviceNetwork === false ? "" : tick("pservice", "Service network", planService, v => { planService = v; svcTool = ""; svcRiserFrom = null; viewCmd(); })) : "")); // (the in-wall service network is shelved: DesignNetwork.Shelved)
   if (mode === "plan") servicePanel(L);
   if (mode === "plan") cabinetsPanel(L);
   if (S.decks.length && !S.stacked)

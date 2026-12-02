@@ -87,6 +87,11 @@ public sealed class ModuleSocketTable
 
     public static bool ValidSize(int w, int l) => w >= 1 && l >= w && l <= MostSide;
 
+    /// <summary>A fine (sized) footprint in 10 cm steps (Sean 2026-12-02: sockets pressed from sized plate stock): from 0.8 m to 25.5 m (a byte of tenths), one side not a whole metre.</summary>
+    public static bool ValidFine(int w, int l) => w >= FineLeast && l >= w && l <= FineMost && (w % 10 != 0 || l % 10 != 0);
+
+    public const int FineLeast = 8, FineMost = 255; // tenths of a metre: the plate's side controls need 0.6 m of side; W and L are bytes
+
     /// <summary>A cell-class footprint (a Console Bay, cockpits.md): W x L 10 cm cells.</summary>
     public static bool ValidCells(int w, int l) => w >= 1 && l >= w && l <= ModuleSockets.MostCells;
 
@@ -104,11 +109,21 @@ public sealed class ModuleSocketTable
     public float ThrustRating(in CModSocket s) => ThrustPerM2 * Area(s);
 
     /// <summary>A cell-class socket is always fitted by hand.</summary>
-    public bool HandSize(in CModSocket s) => s.Cells || HandSize(s.W, s.L);
+    public bool HandSize(in CModSocket s) => s.Cells || (s.Fine ? s.Wm <= HandUpToW + 1e-4f && s.Lm <= HandUpToL + 1e-4f : HandSize(s.W, s.L));
 
-    public static string SizeText(in CModSocket s) => s.Cells ? $"{s.W}x{s.L} cell" : SizeText(s.W, s.L, s.Round);
+    public static string SizeText(in CModSocket s) => s.Cells ? $"{s.W}x{s.L} cell" : s.Fine ? FineText(s.W, s.L) : SizeText(s.W, s.L, s.Round);
 
-    public static string SizeText(ConstructPartDef d) => d.ModCells ? $"{d.ModW}x{d.ModL} cell" : SizeText(d.ModW, d.ModL, d.ModRound);
+    public static string SizeText(ConstructPartDef d) => d.ModCells ? $"{d.ModW}x{d.ModL} cell" : d.ModFine ? FineText(d.ModW, d.ModL) : SizeText(d.ModW, d.ModL, d.ModRound);
+
+    /// <summary>A fine footprint's text in metres: "1.3x2.5".</summary>
+    public static string FineText(int w, int l) => FormattableString.Invariant($"{w / 10f:0.#}x{l / 10f:0.#}");
+
+    /// <summary>A plate's room height when its setting is 0 (its footprint in metres; a cell-class one 0.3 m).</summary>
+    public static float DefaultAbove(ConstructPartDef d) => d.ModCells ? 0.3f : DefaultAbove(d.ModWm);
+
+    public float MostDepth(ConstructPartDef d) => d.ModCells ? MostDepth(d.ModW, true) : MostDepth(d.ModWm);
+
+    public float MostAbove(ConstructPartDef d) => d.ModCells ? MostAbove(d.ModL, true) : MostAbove(d.ModLm);
 
     /// <summary>The room's height when its setting is 0: twice the short side, or 0.3 m for a cell-class one (instruments are low).</summary>
     public static float DefaultAbove(int w, bool cells) => cells ? 0.3f : DefaultAbove(w);
@@ -127,11 +142,11 @@ public sealed class ModuleSocketTable
     public static int Turns(int w, int l, bool keyed) => keyed ? 1 : w == l ? 4 : 2;
 
     /// <summary>The proud room's height over the plate when the setting is 0: twice the short side.</summary>
-    public static float DefaultAbove(int w) => 2 * w;
+    public static float DefaultAbove(float w) => 2 * w;
 
-    public float MostDepth(int w) => DepthMost * w;
+    public float MostDepth(float w) => DepthMost * w;
 
-    public float MostAbove(int l) => AboveMost * l;
+    public float MostAbove(float l) => AboveMost * l;
 
     /// <summary>Is a module of this footprint fitted by hand (up to the hand size; its mass is the physics gun's to say).</summary>
     public bool HandSize(int w, int l) => w <= HandUpToW && l <= HandUpToL;

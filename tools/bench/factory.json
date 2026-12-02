@@ -1,5 +1,5 @@
 {
-  "about": "The Zero Day Works on the Proving Ground in creative (its \"blueprint\" is spawned in front of the player; \"body big\" is the body with the most parts): the frame cost of one 5,500-part works body seen from outside, over its roof and inside its bays. docs/perf/BENCHMARK.md",
+  "about": "The Zero Day Works on the Proving Ground in creative (its \"blueprint\" is spawned in front of the player; \"body big\" is the body with the most parts): the frame cost of one 5,500-part works body seen from outside, over its roof and inside its bays; works_walk flies the eye into the bays while it measures (the dark-interior maps re-centring), and stays last: its held key outlasts the spot. docs/perf/BENCHMARK.md",
   "map": "Proving Ground",
   "survival": false,
   "calm": true,
@@ -10,6 +10,7 @@
   "spots": [
     { "name": "works_outside", "view": "body big | 160,40,200" },
     { "name": "works_over", "view": "body big | 120,60,0" },
-    { "name": "works_inside", "view": "body big | 30,8,90" }
+    { "name": "works_inside", "view": "body big | 30,8,90" },
+    { "name": "works_walk", "view": "body big | 30,8,90", "do": "hold MoveForward 5", "settle": 30 }
   ]
 }
