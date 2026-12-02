@@ -4,7 +4,7 @@ using System.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--at LAT,LON]</c>: headless, the crowd tier on a
+/// <c>--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--at LAT,LON] [--cap N] [--fill]</c>: headless, the crowd tier on a
 /// round world (HordeCrowd.Window.cs, docs/sandbox/MASS-HORDE.md "On round worlds"). Per size: a host (immune) stands on
 /// the planet, a group of that size is asked for through the Spawn tab 90 m off, and the check reports the window's
 /// build (ticks, ms, worst slice, the put-in), how long the group waited, then S game seconds (20 unless named) of the
@@ -23,6 +23,7 @@ public static partial class SelfTest
         var mapName = After("--map") ?? "Tangle";
         _cwCap = int.TryParse(After("--cap"), out var cap) ? cap : 0;
         _cwMix = args.Any(a => a.Equals("--mix", StringComparison.OrdinalIgnoreCase));
+        _cwFill = args.Any(a => a.Equals("--fill", StringComparison.OrdinalIgnoreCase));
         var sizes = (After("--crowd") ?? "5000,20000").Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 64).ToArray();
         float lat = 30, lon = 60;
         if (After("--at") is { } at && at.Split(',') is [var la, var lo])
@@ -76,6 +77,13 @@ public static partial class SelfTest
         g.SandboxZombieCap = Game.SpawnZombieMax;
         if (_cwCap > 0)
             g.ZRules.Crowd.IndividualCap = _cwCap; // (--cap: the individual tier's cap, measured)
+        if (_cwFill)
+        {
+            // (--fill: a wider promote range, so the cap fills before the measure. At 22 m only about 100 fit round one
+            // person, and the cap was never reached: 2026-12-02.)
+            g.ZRules.Crowd.PromoteRange = 70f;
+            g.ZRules.Crowd.DemoteRange = 90f;
+        }
         GravityFrames.Frame(me.Position, out var right, out _, out var north);
         var spot = ConstructWorld.Ground(World.Query, me.Position + north * 90f);
         me.Yaw = me.RenderYaw = GravityFrames.YawOf(me.Position, spot - me.Position); // (looking at the group: what is seen wakes first)
@@ -122,6 +130,23 @@ public static partial class SelfTest
                     walls++;
         Line($"  walls: {walls} of {98 * 98} sampled cells (trunks, rocks, deep water)");
 
+        // --fill: the individuals reach the cap (or a minute of real time goes by) before the measure.
+        if (_cwFill)
+        {
+            var want = g.CrowdIndividualCap * 9 / 10;
+            var fill0 = Stopwatch.GetTimestamp();
+            var fillTicks = 0;
+            while (Stopwatch.GetElapsedTime(fill0).TotalSeconds < 60 && g.Horde.Count(z => z.State != ZState.Dead) < want)
+            {
+                g.Update(now += 1 / 60.0, 1 / 60f);
+                fillTicks++;
+            }
+            var got = g.Horde.Count(z => z.State != ZState.Dead);
+            Line($"  fill: {got} of {g.CrowdIndividualCap} individuals awake after {fillTicks} ticks ({Stopwatch.GetElapsedTime(fill0).TotalSeconds:F1} s real)");
+            if (got < want)
+                Bad($"the individuals didn't fill the cap ({got} of {want})");
+        }
+
         // The crowd hunts the host.
         var ticks = (int)(seconds * World.TickRate);
         var tickMs = new double[ticks];
@@ -131,6 +156,9 @@ public static partial class SelfTest
         var promoted0 = g.Crowd.Promoted;
         var nearest0 = CrowdNearest(g, me.Position);
         var slowN = 0;
+        long awakeSum = 0;
+        var samples = 0;
+        var awakeMin = int.MaxValue;
         for (var k = 0; k < ticks; k++)
         {
             if (k == warm)
@@ -149,6 +177,16 @@ public static partial class SelfTest
             if (k >= warm)
             {
                 crowdMs += g.Crowd.TickMs - ms0;
+                if ((k & 15) == 0)
+                {
+                    var a = 0;
+                    foreach (var z in g.Horde)
+                        if (z.State != ZState.Dead)
+                            a++;
+                    awakeSum += a;
+                    samples++;
+                    awakeMin = Math.Min(awakeMin, a);
+                }
             }
         }
         var alloc = (GC.GetAllocatedBytesForCurrentThread() - alloc0) / Math.Max(1, ticks - warm);
@@ -159,6 +197,7 @@ public static partial class SelfTest
         var nearest = CrowdNearest(g, me.Position);
         var alive = g.Horde.Count(z => z.State != ZState.Dead);
         Line($"  {seconds} s: tick mean {sorted.Average():F2} ms, p95 {sorted[(int)(sorted.Length * 0.95)]:F2} ms, worst {sorted[^1]:F2} ms; the crowd's own {crowdMs / Math.Max(1, ticks - warm):F2} ms a tick,; {g.CrowdIndividualCap} individuals at most; {alloc} B a tick after warm-up");
+        Line($"  awake while measured: mean {awakeSum / (double)Math.Max(1, samples):F0}, least {(awakeMin == int.MaxValue ? 0 : awakeMin)} individuals");
         Line($"  types: {CrowdKindsLine(g)}");
         if (KindsOutOfStep(g) is { } bad0)
             Bad(bad0);
@@ -223,6 +262,7 @@ public static partial class SelfTest
     }
 
     private static int _cwCap;
+    private static bool _cwFill;
     private static bool _cwMix;
 
     /// <summary>The crowd's types: each slot's count (particles and mass), and the individuals' types.</summary>
