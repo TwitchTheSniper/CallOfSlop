@@ -562,6 +562,8 @@ public static unsafe partial class Program
             AerialFog.ForcedOff = true; // the haze as step 1's flat lit fog, not the volume (a before picture, a cost check)
         if (args.Any(a => a.Equals("--no-far-dug", StringComparison.OrdinalIgnoreCase)))
             PlanetRenderer.FarDugOff = true; // coarse planet pages as built over dug ground, as before (a before picture, a cost check)
+        if (args.Any(a => a.Equals("--no-dug-strata", StringComparison.OrdinalIgnoreCase)))
+            PlanetRenderer.DugStrataOff = true; // dug walls on a planet take no rock layers or bedding, as before (a before picture)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
             VolumeFog.ForcedOff = true; // no volumetric fog over planetoids whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-eye-adjust", StringComparison.OrdinalIgnoreCase)))

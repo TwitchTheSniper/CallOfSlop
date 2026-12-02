@@ -73,7 +73,7 @@ public sealed partial class TerrainEdits
                 if (AsBuilt(c, i, j))
                     w.AsBuilt();
                 else
-                    w.Column(new ReadOnlySpan<float>(_spans[c], 0, _count[c] * 2), _fillKind[c], _fillLo[c]);
+                    w.Column(new ReadOnlySpan<float>(_spans[c], 0, _count[c] * 2), Bands(c));
         }
         return w.Done();
     }
@@ -85,7 +85,7 @@ public sealed partial class TerrainEdits
     /// </summary>
     private bool AsBuilt(int c, int i, int j)
     {
-        if (_count[c] != 1 || _fillKind[c] != 0 || _spans[c][0] != float.NegativeInfinity || _spans[c][1] != _orig[c])
+        if (_count[c] != 1 || _bandN[c] != 0 || _spans[c][0] != float.NegativeInfinity || _spans[c][1] != _orig[c])
             return false;
         return _t.Voids is not { } v || v.Kinds[j * _cellsX + i] != TerrainVoids.Cave;
     }
@@ -101,6 +101,7 @@ public sealed partial class TerrainEdits
         }
         BlockCells(op.Key, out var i0, out var j0, out var i1, out var j1);
         Span<float> s = stackalloc float[(MaxSpans + 1) * 2];
+        Span<float> bands = stackalloc float[FillBands.Max * FillBands.Stride];
         var set = 0;
         try
         {
@@ -112,7 +113,7 @@ public sealed partial class TerrainEdits
                 var first = Touch(i, j);
                 for (var c = first; c < first + Sub * Sub; c++)
                 {
-                    var n = r.Column(s, out var fk, out var flo);
+                    var n = r.Column(s, bands, out var nb);
                     if (n < 0)
                         throw new EndOfStreamException();
                     if (n == 0)
@@ -122,8 +123,7 @@ public sealed partial class TerrainEdits
                     s[..(n * 2)].CopyTo(_spans[c]);
                     _count[c] = n;
                     LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
-                    _fillKind[c] = fk;
-                    _fillLo[c] = flo;
+                    SetBands(c, bands[..nb]);
                     Highest = MathF.Max(Highest, s[n * 2 - 1]);
                     set++;
                 }
@@ -247,9 +247,7 @@ public sealed partial class TerrainEdits
             h = (h ^ (uint)k) * 1099511628211UL;
             for (var c = first; c < first + Sub * Sub; c++)
             {
-                h = (h ^ (uint)_count[c] ^ ((uint)_fillKind[c] << 8)) * 1099511628211UL;
-                if (_fillKind[c] != 0)
-                    h = (h ^ BitConverter.SingleToUInt32Bits(_fillLo[c])) * 1099511628211UL;
+                h = FillBands.Hash((h ^ (uint)_count[c]) * 1099511628211UL, Bands(c));
                 for (var q = 0; q < _count[c] * 2; q++)
                     h = (h ^ BitConverter.SingleToUInt32Bits(_spans[c][q])) * 1099511628211UL;
             }
