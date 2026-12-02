@@ -42,6 +42,7 @@ public sealed class CrowdRoar
     private readonly float[] _pickScore = new float[Voices];
     private readonly int[] _pickN = new int[Voices];
     private int _picks;
+    private CrowdFrame _frame; // (the frame At and Goal are in)
 
     /// <summary>Picks made and voices sounding (self-test, log).</summary>
     public int Picks, Sounding;
@@ -62,6 +63,16 @@ public sealed class CrowdRoar
     /// <summary>Every frame on a crowd map: <paramref name="cells"/> is the bound surface (its counts), <paramref name="listener"/> the ear, both in the crowd's frame (<paramref name="frame"/>: a round world's window; none on a flat map).</summary>
     public void Frame(Audio audio, CrowdSurface cells, Vector3 listener, float dt, in CrowdFrame frame = default)
     {
+        if (frame.O != _frame.O || frame.On != _frame.On)
+        {
+            // The window moved (a round world's crowd re-centred): the voices' spots are carried into its new frame, so the roar never jumps.
+            for (var v = 0; v < Voices; v++)
+            {
+                At[v] = frame.ToLocal(_frame.ToWorld(At[v]));
+                Goal[v] = frame.ToLocal(_frame.ToWorld(Goal[v]));
+            }
+            _frame = frame;
+        }
         _sincePick += dt;
         if (_sincePick >= PickEvery)
         {
