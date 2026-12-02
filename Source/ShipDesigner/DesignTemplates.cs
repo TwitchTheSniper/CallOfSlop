@@ -210,11 +210,12 @@ public static class DesignTemplates
         Keel("Docking collar", 29);
         Keel("Boarding hatch", 14);
         PieceWeapons.Migrate(d); // its guns on mounts and in their sockets (Karl, 2026-11-26, 2026-11-27)
-        // The bridge's seats (Karl, 2026-11-26: step 3, a design flies from its helm): the helm forward, the captain behind it.
+        // The bridge's seats (Karl, 2026-11-26: step 3, a design flies from its helm): the helm forward, the captain behind it and to starboard
+        // (2026-12-02: on the middle line it stood in the bridge's door aft, and nobody could get past it).
         var bridge = d.Rooms.First(r => r.Kind == "Bridge").Id;
-        void Seat(double z, string role) => d.Pieces.Add(new Piece { Id = d.NewId(), Kind = DesignSeats.Kind, Hull = hull.Id, Z = z, T = 1, Room = bridge, Role = role });
+        void Seat(double z, string role, double[]? at = null) => d.Pieces.Add(new Piece { Id = d.NewId(), Kind = DesignSeats.Kind, Hull = hull.Id, Z = z, T = 1, Room = bridge, Role = role, At = at });
         Seat(10, "Helm");
-        Seat(12, "Captain");
+        Seat(12, "Captain", [1.5, 3.6, 11.6]);
         return d;
     }
 }

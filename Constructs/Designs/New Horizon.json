@@ -313,6 +313,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 2
     },
     {
@@ -341,6 +342,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 3
     },
     {
@@ -369,6 +371,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 4
     },
     {
@@ -397,6 +400,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 5
     },
     {
@@ -425,6 +429,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 6
     },
     {
@@ -453,6 +458,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 7
     },
     {
@@ -481,6 +487,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 8
     },
     {
@@ -509,6 +516,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 9
     },
     {
@@ -537,6 +545,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 10
     },
     {
@@ -565,6 +574,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 11
     },
     {
@@ -593,6 +603,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 12
     },
     {
@@ -621,6 +632,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 13
     },
     {
@@ -649,6 +661,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 14
     },
     {
@@ -677,6 +690,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 15
     },
     {
@@ -705,6 +719,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 16
     },
     {
@@ -733,6 +748,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 17
     },
     {
@@ -761,6 +777,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 18
     },
     {
@@ -789,6 +806,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 19
     },
     {
@@ -817,6 +835,7 @@
       "wallColour": "",
       "seed": 0,
       "wear": "None",
+      "glass": null,
       "id": 20
     }
   ],
@@ -1395,12 +1414,16 @@
       "feed": 0,
       "fit": "",
       "role": "Captain",
+      "at": [
+        1.5,
+        3.6,
+        11.6
+      ],
       "hull": 0,
       "id": 43
     }
   ],
   "doors": [],
-  "windows": [],
   "risers": [],
   "joins": [],
   "passages": []
