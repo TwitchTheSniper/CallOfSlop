@@ -534,9 +534,12 @@ public static partial class DesignScene
                 // A window in a room out to the hull, on skin wholly beside its box (Karl's Grafter, 2026-12-02: a tall window on the hull's
                 // step, facing forward out past the bridge's side, opened nothing and showed its closing plate): the opening is on the glass's
                 // own plane, its spans kept within the room's outer box, which reaches the skin there.
+                // (across the ship, the lining cells the glass is seen through: LiningSpan)
                 var ob = Outer(d, r);
-                (s0, s1) = (Math.Max(g0 - WindowMargin, ob[2 * al]), Math.Min(g1 + WindowMargin, ob[2 * al + 1]));
-                plane = mid[face];
+                var ls = al == 0 ? LiningSpan(d, r, corners, inward) : null;
+                (s0, s1) = ls is { } lsp ? (Math.Max(lsp.Span.Lo, ob[0]), Math.Min(lsp.Span.Hi, ob[1]))
+                    : (Math.Max(g0 - WindowMargin, ob[2 * al]), Math.Min(g1 + WindowMargin, ob[2 * al + 1]));
+                plane = ls?.Plane ?? mid[face];
                 gap = 0;
                 onSkin = true;
             }
@@ -559,6 +562,50 @@ public static partial class DesignScene
             (hit, room) = (WindowAt(foot, (s1 - s0) / 2, u1 - u0, face, reach), r);
         }
         return (hit, hit is null ? 0 : best, room);
+    }
+
+    /// <summary>
+    /// A window facing along the ship in room r (out to the hull) on a side wall that runs out across the ship as it goes (a hull's step):
+    /// the span across the ship of the lining cells it is seen through, in the x the shell's cells are kept by (their probe, just outside
+    /// the shell at <see cref="DesignScene.Edges"/>), and the middle of that along the ship. Each glass corner is carried out along the
+    /// window's normal to the lining's room face and to its face on the skin's side, and each meets the cell whose probe x is taken. Null
+    /// when the glass is on no side wall (stacked decks, or a corner on neither side of the room).
+    /// (Karl's Grafter, 2026-12-02: the step window's glass sits recessed ~20 cm in x behind the sloping lining, so its own x span named
+    /// cells 5-10 cm along the slope from those it is seen through; the next cell's edge, the shell's 10 cm cut straight across the ship,
+    /// stood across the glass's aft part as a dark strip.)
+    /// </summary>
+    private static ((double Lo, double Hi) Span, double Plane)? LiningSpan(ShipDesign d, Room r, List<double[]> corners, double[] inward)
+    {
+        if (d.Stacked || Math.Abs(inward[0]) < 0.05)
+            return null;
+        var dk = d.DeckOf(r);
+        var t = ShellDepth(r);
+        double lo = double.MaxValue, hi = double.MinValue, sum = 0;
+        var n = 0;
+        foreach (var c in corners)
+        {
+            var (l0, r0) = Edges(d, r, c[2], c[1] - dk.Floor);
+            var sg = c[0] > (l0 + r0) / 2 ? 1 : -1; // (the side it's on: its lining faces away from the room's middle)
+            for (var f = 0; f < 2; f++)
+            {
+                var inset = f == 0 ? t : ShellGap;
+                // Out along the normal (against inward) until the corner meets that face of the lining: x past the edge less the inset.
+                double x = c[0], y = c[1], z = c[2];
+                for (var step = 0; step < 100; step++)
+                {
+                    var (l, rr) = Edges(d, r, z, y - dk.Floor);
+                    if ((sg > 0 ? x - (rr - inset) : (l + inset) - x) >= 0)
+                        break;
+                    (x, y, z) = (x - inward[0] * 0.005, y - inward[1] * 0.005, z - inward[2] * 0.005);
+                }
+                var (l2, r2) = Edges(d, r, z, y - dk.Floor);
+                var px = sg > 0 ? r2 + 0.03 : l2 - 0.03;
+                (lo, hi) = (Math.Min(lo, px), Math.Max(hi, px));
+                sum += z;
+                n++;
+            }
+        }
+        return n == 0 ? null : ((lo, hi), sum / n);
     }
 
     /// <summary>
