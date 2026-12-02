@@ -43,6 +43,31 @@ hunted; spawned bots are not counted as people (enemy bots are on nobody's side,
   stuck watch's later stages (re-path, nudge) need a nav graph, the special types' leaps and climbs still think in world
   +Y (the wilds raise walkers and runners only), and a dead zombie's ragdoll falls along the world's gravity there.
 
+## Biome types
+
+Six types for the Tangle's biomes (2026-12-02; design https://claude.ai/artifact/AgcauAHsMFBX4X9DbFdnpj), appended to
+`Parts/Tables/ZombiesRules.json` "types" and `ZombieTypeDef.Defaults` after the juggernaut (a type's index is a wire
+value: never reorder or renumber), which makes 15 types. `ZombieTypeDef.MaxTypes` is 64 since protocol 547 (Sean, 2026-12-02: every variety usable): a typed zombie's type is a byte of its own in Msg.ZEnts, where it was 4 bits (16 types). Each is an
+existing special retuned; every one has Zombies weight 0, so only the wilds' biome casts (by key) raise them.
+
+| Key | Biome | From | What it is |
+| --- | --- | --- | --- |
+| mire | coastal swamp, paddies | grabber | slow, twice a walker's health, holds you 4 s; reeds |
+| stalker | lowland jungle | pouncer | leaf green, leaps from 6 m, comes in twos (`pack` 1); vines |
+| dropper | jungle crowns, palms | pouncer | the tree zombie: frail, a longer leap (8 m); vines |
+| barkback | highland jungle | armoured | bark plates (250 each) take shots first, shrugs off staggers; bark |
+| hollow | cloud forest | skitterer | pale, sprints, nearly silent (`voiceGain` 0.25); moss |
+| sporer | flowering slope | bloater | pink caps, bursts within 2 m (45) when it dies or lands a swipe; fungus |
+
+A type's `dress` (none, moss, bark, reeds, fungus, vines) is a few boxes over the body in its upper-body, head and
+forearm frames (`Source/Render/ZombieDress.cs`), drawn only at the body's detail range and kept on the ragdoll (the
+upper-body pieces); none shares a face plane with a body box. A bark-dressed type's armour plates are drawn in bark,
+not steel. Gibs and ragdolls keep the type's colours. Perching (dropper) and standing dormant as a snag (barkback) or
+under water (mire) are the ambush thread's; until then they hunt like the special they come from.
+
+See them: `--window-shot OUT.png --do "ztype mire,stalker,dropper,barkback,hollow,sporer 9; wait 110"` (host: one of
+each rising in a row 9 m ahead, facing the eye).
+
 ## Trying it
 
 `--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]` (SelfTestWildsCheck.cs) stands an immune host at the pole and
