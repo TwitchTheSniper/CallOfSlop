@@ -179,7 +179,7 @@ A construct's collider is its real shape. `Source/Constructs/ConstructCollider.c
 - **No-collide pairs.** The no-collide tool ([No-collide pairs](#no-collide-pairs), below) takes a pair of pieces or parts out of these contacts.
 - **The physics gun.** `HeldSweep` tries each axis of the step and refuses only a move that makes a NEW overlap of a piece
   with a piece (`NewOverlap`; the 2026-10-31 rule), so a held piece slides along a wall and into a slot 3 cm wider than it,
-  and skips what it is coupled to or carried by.
+  and skips what it is coupled to or carried by, and loose bodies it can shove (`ConstructGrab.Pushes`: the contacts push them).
 
 #### What it costs
 

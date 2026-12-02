@@ -27,6 +27,7 @@
     { "group": "Station", "unlisted": true },
     { "group": "Service", "unlisted": true },
     { "group": "Style", "unlisted": true },
+    { "group": "Nests", "unlisted": true },
     { "group": "Ship", "name": ["Magpie", "Zero Day", "Roamer", "Shuttle", "Limpet"], "unlisted": true },
     { "section": "Module sockets", "to": ["Ship Modules", "Sockets and plugs"] },
     { "section": "Module stands", "to": ["Ship Modules", "Stands"] },

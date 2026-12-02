@@ -30,6 +30,9 @@ public sealed class DiggingTable
     public float ScoopFullForce = 8f, ScoopBiteSeconds = 0.25f;
     public int ScoopOpsPerStep = 4;
 
+    /// <summary>Pit plans (docs/sandbox/TERRAIN-DIGGING.md "Pit plans"): the survey's reach and first depths, the hand bench's strip, layer and rate.</summary>
+    public float SurveyReach = 60f, PadDepth = 3f, PitDepth = 8f, BenchHeight = 2f, BenchWidth = 2f, RampWidth = 4f, BenchStrip = 1f, BenchLayer = 2f, BenchSeconds = 1.5f;
+
     /// <summary>What each <see cref="TerrainMaterial"/> gives (grass, dirt, rock, sand).</summary>
     public readonly GroundKind[] Ground = [GroundKind.Dirt, GroundKind.Dirt, GroundKind.Stone, GroundKind.Sand];
 
@@ -91,6 +94,22 @@ public sealed class DiggingTable
                                         t.ScoopHardness[Kind(h.Name, "scoops.hardness")] = Num(h.Value, $"scoops.hardness.{h.Name}", 0.1f, 100);
                                     break;
                                 default: throw new FormatException($"unknown key \"scoops.{q.Name}\"");
+                            }
+                        break;
+                    case "plans":
+                        foreach (var q in p.Value.EnumerateObject())
+                            switch (q.Name)
+                            {
+                                case "surveyReach": t.SurveyReach = Num(q.Value, "plans.surveyReach", 5, 200); break;
+                                case "padDepth": t.PadDepth = Num(q.Value, "plans.padDepth", 0.5f, PitPlanSet.MaxDepth); break;
+                                case "pitDepth": t.PitDepth = Num(q.Value, "plans.pitDepth", 0.5f, PitPlanSet.MaxDepth); break;
+                                case "benchHeight": t.BenchHeight = Num(q.Value, "plans.benchHeight", 0.5f, 16); break;
+                                case "benchWidth": t.BenchWidth = Num(q.Value, "plans.benchWidth", 0.5f, 16); break;
+                                case "rampWidth": t.RampWidth = Num(q.Value, "plans.rampWidth", 1, GroundShape.BenchMaxRadius * 2); break;
+                                case "benchStrip": t.BenchStrip = Num(q.Value, "plans.benchStrip", 0.5f, GroundShape.BenchMaxRadius * 2); break;
+                                case "benchLayer": t.BenchLayer = Num(q.Value, "plans.benchLayer", 0.25f, GroundShape.BenchMaxHeight); break;
+                                case "benchSeconds": t.BenchSeconds = Num(q.Value, "plans.benchSeconds", 0.1f, 30); break;
+                                default: throw new FormatException($"unknown key \"plans.{q.Name}\"");
                             }
                         break;
                     case "units":

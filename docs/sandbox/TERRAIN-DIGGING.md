@@ -259,7 +259,39 @@ planetoid both are altitudes and the box lies along the floor's sphere). Every c
 roof thinner than `MinRoof` over it falls in, as for a scoop; it never fills. Limits (`GroundShape.BenchFits`): half-width up to 8 m, run up
 to 32 m, height from a sliver to 16 m; an op past them changes nothing on every peer. It carries its far end on the wire and in a save as a
 grade does (`GroundShape.HasTo`), measures what it gives like any dig (`Measure`), and only the server's own code asks for one (`Game.Dig`):
-no player tool makes it yet. A 24 m x 4 m x 2 m bench is about 0.2 ms on a planetoid, 0.03 ms on flat ground (`--bench-dig`).
+the rigs, and the ground drill's Bench mode inside a pit plan (below). A 24 m x 4 m x 2 m bench is about 0.2 ms on a planetoid, 0.03 ms on flat ground (`--bench-dig`).
+
+## Pit plans
+
+A player marks out a pit, a pad or a ramp once, and hand tools, rigs and friends dig to it (protocol 553; `PitPlans.cs`,
+`GameSandboxPitPlans.cs`, `Program.SandboxPitPlans.cs`, `PitPlanRender.cs`; numbers in `Constructs/Digging.json` "plans").
+
+- **Shapes.** A plan is a rectangle in the ground's frame (an origin, two axes along the ground, a length and a width; on a planetoid its
+  heights are altitudes). A **pad** (or a bench) is a level floor `depth` under the first stake's ground. A **ramp** is a strip of
+  `rampWidth` centred on its first edge, from the first stake's ground down to `depth` under the second's. A **stepped pit** is benches of
+  `benchHeight` by `benchWidth` stepping in from the rim down to a floor `depth` under the rim (one design height per point:
+  `PitPlan.Design`). Sides 1-64 m, depth up to 32 m, at most 32 plans a world (`PitPlanSet`).
+- **Survey mode** (the ground drill's ring; the ring is two rows now: Survey, Bench, Dig, Flatten, Clean holes, then Fill slope and the
+  three materials, Dig straight out). LMB stakes the first corner, then the far end of the first edge (a ramp is done here), then the
+  width; RMB steps back, or with nothing staked takes up the plan under the crosshair. R cycles pad, ramp and pit, or with nothing staked
+  over a plan turns its guard on or off. The build-plane keys change the depth (0.5 m, 2 m with Sprint), the rotate keys up and down a
+  pit's bench height or a ramp's width, left and right the bench width. The ghost is drawn through the ground, green or red with the
+  reason it can't be staked, and the HUD says the dirt, stone and ore it holds (`Measure` and `OreCutBox` over its boxes, one a frame).
+- **World state.** The server holds the plans (`ConstructWorld.PitPlans`, cleared with the world): staked, guarded, taken up and cut
+  through the Sculpt act's kind bytes 0xF0-0xF3 (every dig kind is under them), sent whole as `Msg.PitPlans` (the slot of the removed
+  jobs message) when one changes, to a joiner after the constructs, and saved in the world's "PITS" section (older builds skip it). The
+  server measures each plan a box a tick (`PitPlanSet.Boxes`: one level box, ring or strip each, at most 256) and sends the dug share,
+  the cubic metres left and the ore left when they move by a cubic metre, at most every half second.
+- **The stop.** Inside a guarded plan the ground drill's scoops, the scoop rigs' bites (`ConstructScoops`) and the cutters (trencher
+  chains, bucket wheels, rim arcs and ladders: `ConstructCutters.Cut`) stop at the plan's floor and walls: a ball keeps above the highest
+  design height under it and inside the wall (`KeepBall`), a bench cut is pulled in and its floor raised (`KeepBench`). The drill says
+  "down to the pit plan's floor here" when nothing is left. Blasts and fills ignore plans. Turning the guard off (R in Survey mode) lets
+  everything dig past.
+- **Bench mode.** LMB held inside a plan cuts a `BenchCut` strip across it every 1.5 s (`benchStrip` 1 m wide, up to `benchLayer` 2 m deep
+  and down to the design level, as long as the design stays level: `PitPlanSet.BenchStrip`), carried off as digging gives it, ore
+  included. The next strip shows as a box.
+- **The Planner Console.** A network with an Extraction line lists up to eight plans within 400 m of the console under the Lines table
+  (shape, size, the dug share, what is left and the ore left), and an Extraction line's text names the plan its rigs dig in.
 
 ## Pit blocks
 

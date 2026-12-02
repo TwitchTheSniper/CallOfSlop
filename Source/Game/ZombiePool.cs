@@ -22,6 +22,7 @@ public sealed partial class Zombie
         SbPart = 0;
         SbOwner = 255;
         SbWild = false; // (GameSandboxWilds.cs)
+        SbNest = 0; // (GameSandboxNests.cs)
         Sim = default;
         Yaw = 0;
         Health = MaxHealth = 0;

@@ -80,6 +80,8 @@ public static partial class Program
         _sculpt.End();
         _slopeHave = false;
         ConnectorRender.ShapeOn = false;
+        SurveyIdle(); // (the pit plans' ghosts: Program.SandboxPitPlans.cs)
+        PitPlanRender.Show = false;
     }
 
     // Fill slope's first point (Program.SandboxSculpt.cs); Flatten's level for this stroke: a height on flat ground, a distance from the planetoid's centre on one.
@@ -129,8 +131,22 @@ public static partial class Program
             _sculptMode = mode;
             _sculpt.End();
             _slopeHave = _flatHave = false; // (a new mode starts clean)
+            SurveyIdle();
         }
         ConnectorRender.ShapeOn = false;
+        PitPlanRender.Show = true; // (the pit plans show while the drill is out, in every mode)
+        if (mode == SandboxSculptWheel.DrillMode.Survey)
+        {
+            SandboxSurveyInput(g, me, eye, dir, aimed, in hit, now); // (Program.SandboxPitPlans.cs)
+            return;
+        }
+        if (mode == SandboxSculptWheel.DrillMode.Bench)
+        {
+            SandboxBenchInput(g, me, eye, dir, aimed, in hit, now);
+            return;
+        }
+        PitPlanRender.GhostOn = PitPlanRender.EdgeOn = PitPlanRender.StripOn = false;
+        PitPlanRender.Aimed = 0;
         var have = SculptSpot(eye, dir, table.Reach * ShellFrames.ScaleOf(me), aimed, in hit, out var at); // (a robot shell's frame reaches as far as its size: the server's the same)
         var lmb = Down(GameAction.Fire) && !_swallowClick;
         var creative = g.SandboxInfiniteParts;

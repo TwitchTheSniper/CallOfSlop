@@ -42,6 +42,7 @@ public sealed partial class Game
     {
         if (World.Map.Sandbox?.Wilds is not { Zombies: > 0 } w || SandboxZMap is not { } zm)
             return;
+        SandboxNestsTick(w, now); // (the nests: their scatter, structures, matriarchs and crowds, GameSandboxNests.cs)
         // Away: a wild one far from every person goes (once a second).
         if (now >= _wildSweep)
         {
@@ -264,16 +265,7 @@ public sealed partial class Game
     /// </summary>
     internal const bool WildLeapsOnCurved = true;
 
-    // ---- Nests' hooks (thread E: wilds.nests). Until nests exist the ground is as the rules say. ----
-
-    /// <summary>A multiplier on the count at a spot (a nest's territory raises it). 1: none.</summary>
-    private float WildNestScale(Vector3 at) => 1f;
-
-    /// <summary>Is a spot quiet because the nest that owned it was destroyed (cleared for good, saved with the world)?</summary>
-    private bool WildCleared(Vector3 at) => false;
-
-    /// <summary>Is a nest near <paramref name="p"/> raising its alarm (a surge's "alarm" trigger)?</summary>
-    private bool WildAlarm(Player p) => false;
+    // ---- Nests' hooks (thread E: wilds.nests): WildNestScale, WildCleared, WildAlarm and WildNestToward are in GameSandboxNests.cs. ----
 
     // ---- The crowd tier's hook (thread G: crowds on round worlds). ----
 
@@ -349,9 +341,17 @@ public sealed partial class Game
         GravityFrames.Frame(p.Position, out var right, out var up, out var north);
         var look = GravityFrames.FlatForward(p.Position, p.Yaw);
         var pl = World.Map.Planetoid;
+        // Inside a live nest's territory they come from its side (within about 65 degrees of the bearing to it).
+        var fromNest = WildNestToward(p, out var nest);
+        var toNest = 0f;
+        if (fromNest)
+        {
+            var v = nest - p.Position;
+            toNest = MathF.Atan2(Vector3.Dot(v, right), Vector3.Dot(v, north));
+        }
         for (var tries = 0; tries < 4; tries++)
         {
-            var a = SbRand() * MathF.Tau;
+            var a = fromNest ? toNest + (SbRand() - 0.5f) * 2.3f : SbRand() * MathF.Tau;
             var dist = w.Near + SbRand() * (w.Far - w.Near);
             var dir = right * MathF.Sin(a) + north * MathF.Cos(a);
             if (Vector3.Dot(dir, look) > 0.64f && dist < 60f)
@@ -394,6 +394,8 @@ public sealed partial class Game
         var h = pl.HeightAt(x, y, z);
         var slope = WildsGround.Slope(pl, x, y, z, h);
         var q = WildsGround.Quiet(w, pl, x, y, z, h, slope);
+        if (q == WildQuiet.Mask && WildNestScale(at) > 1)
+            q = WildQuiet.None; // (a live nest's territory: the noise mask's quiet stretches don't hold there)
         if (q != WildQuiet.None)
         {
             WildQuietCount[(int)q]++;
@@ -436,5 +438,6 @@ public sealed partial class Game
         WildSurgeWanted = 0;
         ResetAmbush(); // (ZombiesAmbush.cs)
         ZFlow.Clear();
+        ResetNests(); // (GameSandboxNests.cs)
     }
 }

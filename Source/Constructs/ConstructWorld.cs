@@ -468,6 +468,7 @@ public sealed partial class ConstructWorld
         DrillBores.Clear(); // (the drill kit's bores in the cone: the next world's bodies reuse the ids, ConstructDrillRig)
         DrillPieces.Clear();
         PlannerOn.Clear(); // (the Works Planner's caches: WorksPlanner)
+        PitPlans.Clear(); // (the world's pit plans go with it: PitPlans.cs)
         PlannerKitStations.Clear();
         PlannerKitWork.Clear();
         OvenSplit.Clear(); // (and which ovens build their kits split: ConstructBakeOven.PrintFor)
