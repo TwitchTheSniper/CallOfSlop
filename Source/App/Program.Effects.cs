@@ -26,6 +26,7 @@ public static unsafe partial class Program
         (LampShadows.On, LampShadows.Size, LampShadows.Slots) = (_settings.LampShadows > VideoLevel.Low, _settings.LampShadows == VideoLevel.High ? 384 : 256, LightGrid.MaxShadowed); // (the first 32 lamps lit, as every lit lamp was: an unshadowed one shone through walls; ConstructLamps lights the rest only where the eye sees them)
         LampBeams.On = _settings.LampBeams;
         VolumeFog.On = _settings.VolumeFog;
+        PostFx.EyeOn = _settings.EyeAdjust;
         PostFx.ContactOn = _settings.ContactShadows; // (any Post effects level: one small pass per near body)
         Gfx.MarkGlow = LightGrid.MarkGlow = PostFx.Bloom;
         ConstructRender.OcclusionSetting = _settings.HiddenCulling;

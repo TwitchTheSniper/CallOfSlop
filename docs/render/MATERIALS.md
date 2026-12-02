@@ -189,6 +189,15 @@ back buffer is resolved once into a texture, and everything works from that at s
   RG32F texture made once per rebuild from its boxes in its own frame: r the blurred cover, g the lowest bottom over the cell) is read
   under a scissor round its box on screen, every pixel's depth taken back to the body's frame, and the ground darkened by cover, fading
   out by 3 m below the hull. Multiplied in rgb only, like the AO, so the bloom's mark stays. Shares the AO's depth copy when both run.
+- **Eye adjustment** (dark-first lighting brief L3, 2026-12-02): Settings > Video > Eye adjustment, on by default and at any Post
+  effects level (`eye_adjust`; `--no-eye-adjust` forces it off for a before picture or a bench). `PostFx.Eye.cs`: after the first-person
+  gun and before the HUD, the frame's centre-weighted log-average brightness (the bloom's copy of the world when it made one, else a copy
+  of its own) goes to a 256x128 target and its mips to one texel; a one-texel pass eases a gain toward `EyeKey / average` (0.22), held
+  between 1 and `EyeMaxGain` (2), from last frame's gain (two one-texel targets in turn: nothing is read back); a full-screen pass
+  multiplies rgb by it (blend `DST_COLOR, ONE`, discarded at a gain of 1). Open ground by day averages over the key, so it is drawn
+  exactly as before; an unlit room at the 3% floor opens to twice as bright over `EyeOpenSeconds` (2.5 s) and closes again over
+  `EyeCloseSeconds` (0.45 s) in daylight. A frame gap over 1 s (a load) starts it at its target. The gun is lit by the light at the eye,
+  so it adapts with the room; the HUD and menus never pass through it.
 
 `PerfGpuPass`: Ambient occlusion, Particles, Bloom and heat haze are their own lines in the F9 window; `--gl-bench` has `particles` and `post`.
 
