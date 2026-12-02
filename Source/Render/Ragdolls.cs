@@ -747,7 +747,7 @@ public static class Ragdolls
 
     /// <summary>Is a zombie at <paramref name="feet"/> close enough to the blast that killed it to be blown apart (and gore on)?</summary>
     public static bool ZombieGibbed(Vector3 blast, float radius, Vector3 feet) =>
-        Gibs.Mode != GoreMode.Off && Vector3.Distance(blast, feet + new Vector3(0, 1.1f, 0)) <= radius * ZombieGibFraction;
+        Gibs.Mode != GoreMode.Off && Vector3.Distance(blast, GravityFrames.Above(feet, 1.1f)) <= radius * ZombieGibFraction; // (a planet: its chest along the local up)
 
     /// <summary>
     /// A player's body blown apart (the kill's "gibbed" flag): gibs in their colours, flung from the blast, and their
@@ -818,7 +818,7 @@ public static class Ragdolls
         {
             if (now - b.Born > within)
                 continue;
-            var dist = Vector3.Distance(b.Pos, feet + new Vector3(0, 1f, 0));
+            var dist = Vector3.Distance(b.Pos, GravityFrames.Above(feet, 1f));
             if (dist < b.Radius + 1.5f && dist < bestD)
                 (best, bestD) = (b, dist);
         }
@@ -1000,10 +1000,11 @@ public static class Ragdolls
             if (d.KillId == Game.MeleeKillId && d.Killer != 255)
             {
                 // A shove: flat away from the swing, a little up; the upper body takes it.
+                var up = GravityFrames.UpAt(chest); // (a planet: flat and up in its local frame, not the world's)
                 var away = chest - d.Source;
-                away.Y = 0;
+                away -= up * Vector3.Dot(away, up);
                 away = away.LengthSquared() > 1e-4f ? Vector3.Normalize(away) : -fwd;
-                away = Vector3.Normalize(away + new Vector3(0, 0.3f, 0));
+                away = Vector3.Normalize(away + up * 0.3f);
                 for (var i = 0; i < RagdollRig.Count; i++)
                     sim.Push(i, away * ((i <= RagdollRig.Head ? 3.2f : 1.2f) * share));
             }
@@ -1053,7 +1054,7 @@ public static class Ragdolls
     /// </summary>
     private static int HitParticle(Ragdoll sim, Vector3 source, Vector3 dir, ref Foliage.Rng rng)
     {
-        var side = Vector3.Cross(dir, Vector3.UnitY);
+        var side = Vector3.Cross(dir, GravityFrames.UpAt(source)); // (a planet: across its local up)
         side = side.LengthSquared() > 1e-6f ? Vector3.Normalize(side) : Vector3.UnitX;
         var off = side * ((rng.Next() - 0.5f) * 0.4f) + Vector3.Cross(side, dir) * ((rng.Next() - 0.5f) * 0.4f);
         var best = (int)RagdollRig.Belly;
@@ -1098,7 +1099,7 @@ public static class Ragdolls
             if (!body.HatOff || !body.HatResting || Vector3.Distance(body.HatPos, center) > radius)
                 return false;
             body.HatResting = false;
-            body.HatVel = Vector3.Normalize(body.HatPos - center + new Vector3(0, 1f, 0)) * (strength * 0.6f);
+            body.HatVel = Vector3.Normalize(body.HatPos - center + GravityFrames.UpAt(body.HatPos)) * (strength * 0.6f);
             body.CacheCount = -1;
             return true;
         }
@@ -1106,7 +1107,7 @@ public static class Ragdolls
         var pelvis = sim.Pelvis;
         if (Vector3.Distance(pelvis, center) > radius + 1.5f)
             return false;
-        if (!killed && !Knockback.InSight(Physics, center, pelvis + new Vector3(0, 0.3f, 0)))
+        if (!killed && !Knockback.InSight(Physics, center, GravityFrames.Above(pelvis, 0.3f)))
             return false;
         for (var i = 0; i < RagdollRig.Count; i++)
         {
@@ -1129,7 +1130,7 @@ public static class Ragdolls
         else if (body.HatOff && body.HatResting)
         {
             body.HatResting = false; // the hat flies again
-            body.HatVel = Vector3.Normalize(body.HatPos - center + new Vector3(0, 1f, 0)) * (strength * 0.6f);
+            body.HatVel = Vector3.Normalize(body.HatPos - center + GravityFrames.UpAt(body.HatPos)) * (strength * 0.6f);
         }
         return true;
     }

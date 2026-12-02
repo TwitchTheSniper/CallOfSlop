@@ -417,11 +417,13 @@ public sealed partial class Game
         ZSpeed.Sprint => ZRules.SprintSpeed,
         ZSpeed.Run => ZRules.RunSpeed,
         _ => ZRules.WalkSpeed,
-    }) * z.Kind.SpeedMult * (z.SlowUntil > _zNow ? ZRules.SlowMult : 1f) * (z.Limbs != 0 ? LimbSpeedMult(z) : 1f); // its type's speed (ZombieTypes.cs); plasma slows (ZombiesAmmoEffects.cs); a lost leg limps, both crawl (ZombieLimbs.cs)
+    }) * z.Kind.SpeedMult * (z.SlowUntil > _zNow ? ZRules.SlowMult : 1f) * (z.Limbs != 0 ? LimbSpeedMult(z) : 1f) * z.Wade; // its type's speed (ZombieTypes.cs); plasma slows (ZombiesAmmoEffects.cs); a lost leg limps, both crawl (ZombieLimbs.cs)
 
     private void ThinkZombie(ZombiesMap zm, Zombie z, double now)
     {
         HordeFrame.At = z.Position; // (the ground plane its sums use: a planet's local one, HordeFrame.cs)
+        if (ZFlowOn)
+            ZWaterTick(z); // a planetoid's water where it stands: its pace, deep water (ZombiesWater.cs)
         if (now < z.StunnedUntil && z.State != ZState.Scaling && !z.Kind.StunImmune) // (a brute shrugs stuns off: ZombieTypes.cs)
         {
             MoveZombie(z, z.Yaw, false, false);
@@ -603,6 +605,11 @@ public sealed partial class Game
         z.Target = target?.Id ?? byte.MaxValue;
         if (target == null && !lured)
         {
+            if (ZInDeep(z))
+            {
+                MoveZombie(z, HordeFrame.Yaw(ZWaterShore(z, z.Position, now) - z.Position), true, false); // (never left standing on deep water: ZombiesWater.cs)
+                return;
+            }
             MoveZombie(z, z.Yaw, false, false); // nobody standing: wait
             return;
         }
@@ -701,6 +708,13 @@ public sealed partial class Game
         }
         var jump = false;
         var p = ZFlowOn ? ZFlow.Steer(z.Position, goal) : ai.Steer(z, goal, goalNode, out jump); // (a planetoid: CurvedFlow.cs)
+        if (ZFlowOn && !ZWaterWay(z, ref p, now))
+        {
+            MoveZombie(z, HordeFrame.Yaw(goal - z.Position), false, false); // deep water ahead: it stands at the edge, facing its prey (ZombiesWater.cs)
+            z.StuckAt = now;
+            z.StuckPos = z.Position;
+            return;
+        }
         var to = p - z.Position;
         var yaw = HordeFrame.Yaw(to);
         if (now < z.UnstickUntil)

@@ -358,7 +358,8 @@ public sealed partial class Game
             return; // (over the top already: it lands inside)
         var free = z.FreeClimb; // a wall climber on a wall of its own (ZombieTypes.cs): the same fall, off its own wall
         var outDir = free ? z.ClimbOut : _climbOut;
-        var height = MathF.Max(0, p.Y - (free ? z.ClimbFrom.Y : _climbWall.Y));
+        var up = free ? GravityFrames.UpAt(z.ClimbFrom) : Vector3.UnitY; // (a free climber's wall may be on a planet: its local up)
+        var height = MathF.Max(0, free ? Vector3.Dot(p - z.ClimbFrom, up) : p.Y - _climbWall.Y);
         z.VaultAt = -1;
         z.ScaleRank = -1;
         z.ScaleClimber = false;
@@ -366,7 +367,7 @@ public sealed partial class Game
         z.FreeClimb = false;
         z.ClimbRetryAt = now + 3.0;
         z.Sim.Position = p + outDir * 0.35f;
-        z.Sim.Velocity = outDir * c.FallPush + new Vector3(0, 1f, 0);
+        z.Sim.Velocity = outDir * c.FallPush + up;
         z.Sim.Grounded = false;
         z.StunnedUntil = Math.Max(z.StunnedUntil, now + MathF.Sqrt(2 * height / 9.8f) + c.FallStun);
         z.Hm.Node = -1;
