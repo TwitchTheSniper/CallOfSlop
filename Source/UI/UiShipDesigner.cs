@@ -49,6 +49,9 @@ public sealed partial class Ui
     private double _sdToastUntil, _sdNow;
     private string _sdTip = "";
     private bool _sdFileOpen;
+    /// <summary>What the open dialog is (with <see cref="_sdFileOpen"/>): 0 the design file's text, 1 Load (a list of saved designs), 2 Save as (a name).</summary>
+    private int _sdDlgKind;
+    private ImInputString? _sdSaveName;
     private ImInputString? _sdFileText;
     private string _sdFileMsg = "";
 
@@ -763,7 +766,7 @@ public sealed partial class Ui
             ImGui.SameLine(0, 10 * _scale);
         }
         // The right-hand group measured (Karl, 2026-11-30: a guessed width ran BACK off the edge at 1600 px): New from..., Undo, Redo,
-        // Design file, Keep in my designs, then BACK, or APPLY TO SHIP and CANCEL when docked.
+        // Design file, Load, Save, Save as, then BACK, or APPLY TO SHIP and CANCEL when docked.
         if (ShipDesignerPlanner != null)
         {
             SlicerBar(width);
@@ -771,7 +774,7 @@ public sealed partial class Ui
         }
         var st = ImGui.GetStyle();
         float Btn(string t) => ImGui.CalcTextSize(t).X + 2 * st.FramePadding.X + st.ItemSpacing.X;
-        var groupW = 130 * _scale + st.ItemSpacing.X + Btn("Undo") + Btn("Redo") + Btn("Design file") + Btn("Keep in my designs")
+        var groupW = 130 * _scale + st.ItemSpacing.X + Btn("Undo") + Btn("Redo") + Btn("Design file") + Btn("Load") + Btn("Save") + Btn("Save as")
             + (ShipDesignerDock != null ? Btn("APPLY TO SHIP") + Btn("CANCEL [Esc]") : Btn("BACK [Esc]")) + st.WindowPadding.X;
         var right = ImGui.GetWindowPos().X + width - groupW;
         ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX() + 20 * _scale, right - ImGui.GetWindowPos().X));
@@ -823,17 +826,34 @@ public sealed partial class Ui
             _sdFileText ??= new ImInputString(1 << 21);
             ImGuiSafe.SetInput(_sdFileText, _sd!.Save());
             _sdFileMsg = "";
+            _sdDlgKind = 0;
             _sdFileOpen = true;
         }
         ImGui.SameLine();
-        if (ImGui.Button("Keep in my designs##sdkeep"u8))
+        if (ImGui.Button("Load##sdloadbtn"u8))
         {
-            var json = _sd!.Save();
-            var name = DesignNameOf(json);
-            Toast(ShipDesignStore.Keep(name, json) ? $"Kept as {ShipDesignStore.FileOf(name)}: Sandbox Creative's parts menu lists it under Designs." : "Not kept: the file couldn't be written (see the log).");
+            _sdDlgKind = 1;
+            _sdFileMsg = "";
+            _sdFileOpen = true;
         }
         if (ImGui.IsItemHovered())
-            ImGuiSafe.SetTooltip("Keeps this design under its name in your ShipDesigns folder, so Creative can spawn it (one of that name is replaced)");
+            ImGuiSafe.SetTooltip("Opens a design you saved (your ShipDesigns folder) or a shipped one, in place of this one");
+        ImGui.SameLine();
+        if (ImGui.Button("Save##sdsave"u8))
+            SaveDesignAs(null);
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Saves this design under its name in your ShipDesigns folder, so Creative can spawn it (one of that name is replaced)");
+        ImGui.SameLine();
+        if (ImGui.Button("Save as##sdsaveas"u8))
+        {
+            _sdSaveName ??= new ImInputString(120);
+            ImGuiSafe.SetInput(_sdSaveName, DesignNameOf(_sd!.Save()));
+            _sdDlgKind = 2;
+            _sdFileMsg = "";
+            _sdFileOpen = true;
+        }
+        if (ImGui.IsItemHovered())
+            ImGuiSafe.SetTooltip("Saves this design under a name you give it (and renames it)");
         ImGui.SameLine();
         if (ShipDesignerDock != null)
         {
@@ -888,8 +908,23 @@ public sealed partial class Ui
         }
     }
 
+    /// <summary>Saves the open design in the ShipDesigns folder, under <paramref name="newName"/> (renaming it first) or, null, its own name.</summary>
+    private void SaveDesignAs(string? newName)
+    {
+        if (newName != null)
+            Cmd(new JsonObject { ["op"] = "rename", ["name"] = newName });
+        var json = _sd!.Save();
+        var name = DesignNameOf(json);
+        Toast(ShipDesignStore.Keep(name, json) ? $"Saved as {ShipDesignStore.FileOf(name)}: Sandbox Creative's parts menu lists it under Designs." : "Not saved: the file couldn't be written (see the log).");
+    }
+
     private void DesignFileDialog()
     {
+        if (_sdDlgKind != 0)
+        {
+            DesignListDialog();
+            return;
+        }
         var vp = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(vp.WorkPos + vp.WorkSize * 0.5f, ImGuiCond.Always, new float2(0.5f, 0.5f));
         ImGui.SetNextWindowSize(new float2(MathF.Min(760 * _scale, vp.WorkSize.X - 40), MathF.Min(560 * _scale, vp.WorkSize.Y - 40)));
@@ -923,6 +958,76 @@ public sealed partial class Ui
                 _sdFileOpen = false;
             if (_sdFileMsg.Length > 0)
                 ImGuiSafe.TextColored(SdDimText, _sdFileMsg);
+        }
+        ImGui.End();
+        ImGui.PopStyleColor();
+        ImGui.PopStyleVar();
+    }
+
+    /// <summary>The Load list (saved and shipped designs, click one to open it) and the Save as name box.</summary>
+    private void DesignListDialog()
+    {
+        var vp = ImGui.GetMainViewport();
+        ImGui.SetNextWindowPos(vp.WorkPos + vp.WorkSize * 0.5f, ImGuiCond.Always, new float2(0.5f, 0.5f));
+        var h = _sdDlgKind == 1 ? 480 * _scale : 170 * _scale;
+        ImGui.SetNextWindowSize(new float2(MathF.Min(460 * _scale, vp.WorkSize.X - 40), MathF.Min(h, vp.WorkSize.Y - 40)));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new float2(14 * _scale, 12 * _scale));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, SdPanel);
+        if (ImGui.Begin(_sdDlgKind == 1 ? "Load a design##sdlistdlg" : "Save as##sdlistdlg", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove))
+        {
+            if (_sdDlgKind == 1)
+            {
+                ImGuiSafe.TextColoredWrapped(SdDimText, "Click a design to open it. The one open now is replaced (Undo brings it back).");
+                var avail = ImGui.GetContentRegionAvail();
+                if (ImGui.BeginChild("##sdlist"u8, new float2(avail.X, avail.Y - 36 * _scale)))
+                {
+                    var n = 0;
+                    foreach (var d in ShipDesignStore.List())
+                    {
+                        if (d.Current)
+                            continue; // the working copy (shipdesign.json) is what is open already
+                        var label = d.Name + (d.Shipped ? "  (shipped)" : "") + "##sdl" + n++;
+                        if (ImGui.Selectable(label))
+                        {
+                            var a = Cmd(new JsonObject { ["op"] = "load", ["json"] = d.Json });
+                            var err = Str(a, "error");
+                            _sdFileMsg = err.Length > 0 ? "Not loaded: " + err : "";
+                            if (err.Length == 0)
+                            {
+                                Select(null, 0);
+                                _sdFramePending = true;
+                                _sdFileOpen = false;
+                            }
+                        }
+                    }
+                    if (n == 0)
+                        ImGuiSafe.TextColored(SdDimText, "No saved designs yet. Use Save or Save as.");
+                }
+                ImGui.EndChild();
+            }
+            else
+            {
+                ImGuiSafe.TextColoredWrapped(SdDimText, "Name for this design. One of that name in your ShipDesigns folder is replaced.");
+                ImGui.SetNextItemWidth(-1);
+                var enter = ImGui.InputText("##sdsavename"u8, _sdSaveName!, ImGuiInputTextFlags.EnterReturnsTrue);
+                if (ImGui.Button("Save##sdsaveok"u8) || enter)
+                {
+                    var nm = ImGuiSafe.Text(_sdSaveName!).Trim();
+                    if (nm.Length > 0)
+                    {
+                        SaveDesignAs(nm);
+                        _sdFileOpen = false;
+                    }
+                }
+                ImGui.SameLine();
+            }
+            if (ImGui.Button("Close##sdlistclose"u8))
+                _sdFileOpen = false;
+            if (_sdFileMsg.Length > 0)
+            {
+                ImGui.SameLine();
+                ImGuiSafe.TextColored(SdDimText, _sdFileMsg);
+            }
         }
         ImGui.End();
         ImGui.PopStyleColor();
