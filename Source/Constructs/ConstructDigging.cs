@@ -30,6 +30,18 @@ public sealed class DiggingTable
     public float ScoopFullForce = 8f, ScoopBiteSeconds = 0.25f, ScoopLogShare = 0.75f;
     public int ScoopOpsPerStep = 4;
 
+    /// <summary>Loose ground slumps (GameSandboxSlump.cs; docs/sandbox/TERRAIN-DIGGING.md "Slumping"): the angles of repose in degrees (dug dirt,
+    /// sand, dirt laid as fill; stone and ground as built hold any face), the spacing of the columns compared, the least overhang that moves, a
+    /// move's scoop radius, its moves a scoop step (10 Hz, out of <see cref="ScoopOpsPerStep"/>: two ops a move), the columns looked at a tick,
+    /// the passes a spot gets while it still moves, the spot a move looks round after, how far what comes off runs on down a slope still too steep to rest on, and its share of the log.</summary>
+    public bool SlumpOn = true;
+    public float SlumpDirt = 40f, SlumpSand = 33f, SlumpFill = 35f, SlumpStep = 1f, SlumpMinExcess = 0.2f, SlumpMinRadius = 0.4f, SlumpMaxRadius = 0.8f;
+    public float SlumpFollow = 3f, SlumpLogShare = 0.7f, SlumpRunout = 24f;
+    public int SlumpMovesPerStep = 1, SlumpScanPerTick = 48, SlumpPasses = 8;
+
+    /// <summary>The log's length at which slumping stops.</summary>
+    public int SlumpLogCap => (int)(TerrainEdits.MaxOps * SlumpLogShare);
+
     /// <summary>What each <see cref="TerrainMaterial"/> gives (grass, dirt, rock, sand).</summary>
     public readonly GroundKind[] Ground = [GroundKind.Dirt, GroundKind.Dirt, GroundKind.Stone, GroundKind.Sand];
 
@@ -98,6 +110,30 @@ public sealed class DiggingTable
                                     break;
                                 default: throw new FormatException($"unknown key \"scoops.{q.Name}\"");
                             }
+                        break;
+                    case "slump":
+                        foreach (var q in p.Value.EnumerateObject())
+                            switch (q.Name)
+                            {
+                                case "about": break;
+                                case "on": t.SlumpOn = q.Value.ValueKind == JsonValueKind.True ? true : q.Value.ValueKind == JsonValueKind.False ? false : throw new FormatException("\"slump.on\" is true or false"); break;
+                                case "dirt": t.SlumpDirt = Num(q.Value, "slump.dirt", 10, 89); break;
+                                case "sand": t.SlumpSand = Num(q.Value, "slump.sand", 10, 89); break;
+                                case "fill": t.SlumpFill = Num(q.Value, "slump.fill", 10, 89); break;
+                                case "step": t.SlumpStep = Num(q.Value, "slump.step", 0.25f, 4); break;
+                                case "minExcess": t.SlumpMinExcess = Num(q.Value, "slump.minExcess", 0.05f, 4); break;
+                                case "minRadius": t.SlumpMinRadius = Num(q.Value, "slump.minRadius", 0.1f, 2); break;
+                                case "maxRadius": t.SlumpMaxRadius = Num(q.Value, "slump.maxRadius", 0.1f, 2); break;
+                                case "runout": t.SlumpRunout = Num(q.Value, "slump.runout", 0, 64); break;
+                                case "follow": t.SlumpFollow = Num(q.Value, "slump.follow", 1, 16); break;
+                                case "logShare": t.SlumpLogShare = Num(q.Value, "slump.logShare", 0, 1); break;
+                                case "movesPerStep": t.SlumpMovesPerStep = (int)Num(q.Value, "slump.movesPerStep", 0, 16); break;
+                                case "scanPerTick": t.SlumpScanPerTick = (int)Num(q.Value, "slump.scanPerTick", 1, 1024); break;
+                                case "passes": t.SlumpPasses = (int)Num(q.Value, "slump.passes", 1, 64); break;
+                                default: throw new FormatException($"unknown key \"slump.{q.Name}\"");
+                            }
+                        if (t.SlumpMinRadius > t.SlumpMaxRadius)
+                            throw new FormatException("\"slump.minRadius\" is more than \"slump.maxRadius\"");
                         break;
                     case "units":
                         foreach (var q in p.Value.EnumerateObject())
