@@ -3556,7 +3556,10 @@
           "surge": {
             "zombies": 60,
             "seconds": 240,
-            "on": "night"
+            "on": [
+              "night",
+              "alarm"
+            ]
           }
         },
         "lowland jungle": {
@@ -3575,7 +3578,10 @@
           "surge": {
             "zombies": 48,
             "seconds": 90,
-            "on": "noise"
+            "on": [
+              "noise",
+              "alarm"
+            ]
           }
         },
         "highland jungle": {
@@ -3625,7 +3631,10 @@
           "surge": {
             "zombies": 40,
             "seconds": 60,
-            "on": "noise"
+            "on": [
+              "noise",
+              "alarm"
+            ]
           }
         },
         "flowering slope": {
@@ -3662,7 +3671,10 @@
           "surge": {
             "zombies": 30,
             "seconds": 120,
-            "on": "night"
+            "on": [
+              "night",
+              "alarm"
+            ]
           },
           "crawlers": 0.6
         },
@@ -3703,6 +3715,69 @@
           "every": 3,
           "runners": 0,
           "danger": 1
+        }
+      },
+      "nests": {
+        "spacing": 1500,
+        "clear": 1500,
+        "territory": 320,
+        "chance": 0.6,
+        "show": 650,
+        "hide": 850,
+        "seed": 2012,
+        "matriarch": {
+          "share": 0.08,
+          "type": "juggernaut",
+          "danger": 4
+        },
+        "kinds": {
+          "spire": {
+            "part": "Termite Spire Nest",
+            "base": 1.5,
+            "scale": 3,
+            "climb": 150,
+            "horde": 700
+          },
+          "hive": {
+            "part": "Hive Tree Nest",
+            "base": 1.5,
+            "scale": 3,
+            "climb": 180,
+            "horde": 600
+          },
+          "pit": {
+            "part": "Drowned Pit Nest",
+            "base": 1.5,
+            "scale": 3.5,
+            "climb": 200,
+            "horde": 800
+          },
+          "burrow": {
+            "part": "Burrow Nest",
+            "base": 1.3,
+            "scale": 2.5,
+            "climb": 240,
+            "horde": 400
+          },
+          "spore": {
+            "part": "Spore Tower Nest",
+            "base": 1.5,
+            "scale": 3,
+            "climb": 240,
+            "horde": 300
+          }
+        },
+        "biomes": {
+          "savanna": "spire",
+          "lowland jungle": "hive",
+          "highland jungle": "hive",
+          "palm grove": "hive",
+          "banana plantation": "hive",
+          "coastal swamp": "pit",
+          "rice paddies": "pit",
+          "karst towers": "burrow",
+          "cloud forest": "spore",
+          "flowering slope": "spore"
         }
       }
     }
