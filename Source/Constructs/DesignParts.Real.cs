@@ -36,20 +36,57 @@ public static partial class DesignParts
             Console.WriteLine($"[design] REFUSED the {a.P.Kind} {e.Id}: the game has no part \"{key}\" to build it as; it is made as structure");
             return;
         }
-        var (_, ya, za) = DesignCatalogue.Axes(a.W);
         if (!r.Skin)
         {
+            var (_, ya, za) = DesignCatalogue.Axes(a.W);
             AsReal(e, t, key, V(ya), V(za), a.O, a.P.Kind);
             return;
         }
+        var st = DesignRealParts.Stand(r, a.W, [t.BoundsMin.X, t.BoundsMin.Y, t.BoundsMin.Z], [t.BoundsMax.X, t.BoundsMax.Y, t.BoundsMax.Z]);
+        var up = V(DesignCatalogue.Axes(a.W).Y);
+        var foot = a.O + up * (float)st.Lift;
+        if (r.Inside)
+        {
+            // Under the skin: the element is the part (as in a room), welded to its band by its socket facing out to the skin.
+            if (AsReal(e, t, key, V(st.Y), V(st.Z), foot, a.P.Kind, into: up, footAt: V(st.Foot)))
+                RealSystem(a, e);
+            return;
+        }
         // On the skin: the pad stays this element (its drawing less the part's, which is its leaf); the part stands on its top.
-        var pad = DesignRealParts.Pad(a.W, [t.BoundsMin.X, t.BoundsMin.Y, t.BoundsMin.Z], [t.BoundsMax.X, t.BoundsMax.Y, t.BoundsMax.Z]);
-        if (pad.Tilt > DesignRealParts.MaxTilt)
-            Console.WriteLine($"[design] the {a.P.Kind} {e.Id} stands {pad.Tilt:0} degrees off the skin: its pad is {pad.Top - pad.Bottom:0.00} m deep");
+        if (st.Pad.Tilt > DesignRealParts.MaxTilt)
+            Console.WriteLine($"[design] the {a.P.Kind} {e.Id} stands {st.Pad.Tilt:0} degrees off the skin: its pad is {st.Pad.Top - st.Pad.Bottom:0.00} m deep");
         var x = new Element { Id = $"{e.Id}.part", Kind = "piece", Name = a.P.Kind };
-        if (!AsReal(x, t, key, V(ya), V(za), a.O + V(ya) * (float)pad.Top, a.P.Kind))
+        if (!AsReal(x, t, key, V(st.Y), V(st.Z), foot, a.P.Kind, into: -up, footAt: V(st.Foot)))
             return;
         a.Els.Add(x);
         Weld(a.Els, a.At, a.Els.Count - 1);
+        RealSystem(a, x);
+    }
+
+    /// <summary>
+    /// What a real skin part does for the ship past being itself: a floodlight is on the helm's lights switch (its <see cref="Element.Fn"/>
+    /// "lamp": DesignParts.Systems.cs, AddSystems) and takes the piece's beam colour and aim as its own settings; a grapple or cutter is
+    /// on the helm's hook key ("breach").
+    /// </summary>
+    private static void RealSystem(in PieceAt a, Element x)
+    {
+        if (DesignFittings.IsLight(a.P.Kind))
+        {
+            x.Fn = "lamp";
+            var colour = int.TryParse(a.P.Beam.AsSpan(1), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var c) ? c : 0xfff4d0;
+            // (the piece's aim, its beam in the ship, put in the part's frame: the part's lamp turns its own beam by its Aim settings)
+            var (_, dir, _) = DesignFittings.Beam(a.P, a.W) ?? ([0, 0, 0], [0, 1, 0], 0);
+            var local = Vector3.Transform(Vector3.Normalize(V(dir)), Quaternion.Conjugate(Rot24.Quat(x.Rot)));
+            var (pitch, yaw) = ConstructLamps.AimOf(ConstructParts.Find(x.Real)?.LightDir ?? -Vector3.UnitZ, local);
+            x.RealCfg = [(CfgKey.Colour, colour), (CfgKey.Pitch, pitch), (CfgKey.TargetHeading, yaw)];
+        }
+        else if (a.P.Kind is "Hull grapple" or "Breaching cutter")
+            x.Fn = "breach";
+    }
+
+    public sealed partial class Element
+    {
+        /// <summary>A real part's own settings past its part's defaults, set once it is added (DesignParts.Real.cs: a floodlight's colour and aim). Null: none.</summary>
+        public (CfgKey Key, float Value)[]? RealCfg;
     }
 }

@@ -706,7 +706,14 @@ public sealed class LargeSystems : IPartGenerator
         p.Sock("-y", [0, y0, 0], "-y");
         p.Sock("+z", [0, 0, h], "+z");
         p.Stats(8 * c.X * c.X / 4.0, 40 * c.X, 2);
-        p.Set(("logic", S(("kind", "lamp"))), ("power", 250 * c.X * c.X / 4.0), ("config", LampConfig("#fff4d0")), ("faces", "forward"));
+        // A spot out of its lens (-z), aimed by two settings (Ship Designer brief C, 2026-12-02: a ship's floodlight keeps the designer's aim
+        // and reach; S 30 m in a 30 degree half cone, M 60 m in 24, L 160 m in 18: a bigger reflector throws a tighter beam).
+        var (range, cone) = c == Small ? (30, 30) : c == Medium ? (60, 24) : (160, 18);
+        var config = LampConfig("#fff4d0");
+        config.Add(Num("pitch", "Aim up", "Light", "deg", -90, 90, 1, "Turns the beam up from straight out of the lens (down when below 0).", 0));
+        config.Add(Num("targetHeading", "Aim round", "Light", "deg", -180, 180, 1, "Turns the beam round, about the floodlight's up.", 0));
+        p.Set(("logic", S(("kind", "lamp"))), ("power", 250 * c.X * c.X / 4.0), ("config", config), ("faces", "forward"),
+            ("light", S(("range", range), ("cone", cone), ("dir", Py.L(0, 0, -1)), ("at", Py.L(0, y0 + h, -h - 0.01 * c.X)))));
         return p;
     }
 

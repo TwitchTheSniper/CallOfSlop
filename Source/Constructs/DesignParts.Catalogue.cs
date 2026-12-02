@@ -53,10 +53,13 @@ public static partial class DesignParts
     /// <paramref name="up"/> and its +Z nearest <paramref name="ahead"/> (a square turn), its footprint's middle and lowest face on
     /// <paramref name="foot"/>, welded by its plain structure socket that faces down most (into the skin or the floor), its one box its
     /// bounds. False (logged; the element stays as it was) when the part has no socket to weld it by. The catalogue part piece's and every
-    /// table kind's (DesignParts.Real.cs) way to a real part.
+    /// table kind's (DesignParts.Real.cs) way to a real part. A skin kind that stands another way up names the socket's way in
+    /// (<paramref name="into"/>: the socket facing most along it welds; default <c>-up</c>) and its point on the skin (<paramref name="footAt"/>,
+    /// part frame; default the footprint's middle and lowest face).
     /// </summary>
-    private static bool AsReal(Element e, ConstructPartDef t, string key, Vector3 up, Vector3 ahead, Vector3 foot, string kind)
+    private static bool AsReal(Element e, ConstructPartDef t, string key, Vector3 up, Vector3 ahead, Vector3 foot, string kind, Vector3? into = null, Vector3? footAt = null)
     {
+        var inward = into ?? -up;
         e.Rot = Facing(ahead, up);
         var q = Rot24.Quat(e.Rot);
         // Welded by its plain structure socket that faces into the skin most (never a joint's leaf, a die, bay, tier or module socket,
@@ -68,7 +71,7 @@ public static partial class DesignParts
             {
                 if (pass == 0 && (t.Sockets[s].Kind != SocketKind.Struct || s == t.LeafIndex))
                     continue;
-                var d = Vector3.Dot(Vector3.Transform(ConstructParts.DirVector(t.Sockets[s].Dir), q), up);
+                var d = -Vector3.Dot(Vector3.Transform(ConstructParts.DirVector(t.Sockets[s].Dir), q), inward);
                 if (d < best)
                     (sock, best) = (s, d);
             }
@@ -79,8 +82,7 @@ public static partial class DesignParts
             Console.WriteLine($"[design] REFUSED the {kind} {e.Id}: \"{key}\" has no socket to weld it to the hull by; it is made as structure");
             return false;
         }
-        var footAt = new Vector3((t.BoundsMin.X + t.BoundsMax.X) * 0.5f, t.BoundsMin.Y, (t.BoundsMin.Z + t.BoundsMax.Z) * 0.5f);
-        var at = foot - Vector3.Transform(footAt, q);
+        var at = foot - Vector3.Transform(footAt ?? new Vector3((t.BoundsMin.X + t.BoundsMax.X) * 0.5f, t.BoundsMin.Y, (t.BoundsMin.Z + t.BoundsMax.Z) * 0.5f), q);
         // One box, its bounds: its place among the elements and the welds only (each element box counts against MaxHulls, and the
         // real part collides as itself; merge review 2026-12-01: a big machine's hundreds of boxes would push rooms' floors past the cap).
         var bmid = at + Vector3.Transform((t.BoundsMin + t.BoundsMax) * 0.5f, q);
