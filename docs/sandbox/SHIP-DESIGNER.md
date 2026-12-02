@@ -294,6 +294,10 @@ Nozzle XS, its train inside) is a part only: the Retro drive piece converts to i
   (`ConstructLamps.Aimed`; the settings use `CfgKey.Pitch` and `TargetHeading`, the enum being full). A grapple or cutter is on the helm's
   hook key. A Shell magazine that feeds a module socket still holds that socket's hidden store (`SocketMagazines`); the magazine part
   itself comes empty.
+- **Cargo hatch.** Each cargo hatch carries the game's Cargo Port's rules on a small hidden box in its frame (`DesignParts.CargoPortIn`):
+  held by a Docking Clamp with the hatch within 8 m of a Cargo Dock, the dock loads and unloads the ship's stores (`LinkDocks`), and the
+  port keeps its manifest. `--design-check` prints the port. RCS quads and landing legs go to brief E, mounts and rings to F; the light
+  switch and the docking hatch lids stay designer-built (Sean, 2026-12-02).
 - **Size.** A kind with several parts shows a pick of them in place of the Size slider (saved as `"part"` only when not the first); Size is
   always 1, and an old design's Size is put back to 1 on load.
 - **Mirror and Pair.** A copy is the part turned. A part that isn't the same across its own x (details aside: `DesignRealParts.Symmetric`)

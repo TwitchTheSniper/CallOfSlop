@@ -148,6 +148,8 @@ public static partial class DesignCheck
         // The pieces built as the game's own parts (DesignRealParts, DesignParts.Real.cs): each with its power, on the ship's one circuit by its welds.
         foreach (var g in Enumerable.Range(0, scratch.PartCount).Where(i => !DesignParts.IsDesign(scratch.DefOf(i)) && DesignRealParts.Table.Any(r => r.Sizes.Any(z => z.Part == scratch.DefOf(i).Name))).GroupBy(i => scratch.DefOf(i).Name))
             Console.WriteLine($"[design] real part: {g.Count()} x {g.Key}, {(scratch.DefOf(g.First()).Electric ? $"electric, {g.Count(i => scratch.Parts[i].Powered)} on the circuit (the ship {(scratch.Electrical ? "is" : "isn't")} electrical)" : "needs no power")}");
+        if (LinkDocks.PortOf(scratch) is var port and >= 0)
+            Console.WriteLine($"[design] cargo port: part {port} at its cargo hatch (a Cargo Dock within {LinkDocks.PortReach:0} m of it loads the ship while a clamp holds it)");
         Console.WriteLine($"[design] elements (made in {DesignParts.LastBuildMs:0} ms, its longest step {DesignParts.LastStepMs:0.0} ms): {DesignParts.LastSummary}");
         {
             // The designer's stats view weighs and pushes as these parts do (DesignStats.cs): its numbers beside the parts' sums, so a drift shows.
@@ -164,7 +166,7 @@ public static partial class DesignCheck
         // with no hull was listed as "no collider" until 2026-11-29, the switches among them, though they collide as their boxes.
         var hulless = els.Where(e => e.Kind is not ("floor" or "nozzle" or "flight") && e.Hulls.Length == 0).ToList();
         bool Nothing(DesignParts.Element e) => e.Boxes is not { Count: > 0 } && (e.NoCollider || e.Kind == "band");
-        bool Hidden(DesignParts.Element e) => e.Fn is "relay" or "roomlights" || e.Kind is "lift" or "turret" or "armour" or "service" || e.Name is "Turret trunnion" || e.Id.EndsWith(".lamps", StringComparison.Ordinal);
+        bool Hidden(DesignParts.Element e) => e.Fn is "relay" or "roomlights" or "cargoport" || e.Kind is "lift" or "turret" or "armour" or "service" || e.Name is "Turret trunnion" || e.Id.EndsWith(".lamps", StringComparison.Ordinal);
         Console.WriteLine($"[design] with no hull: {hulless.Count(e => e.Boxes is { Count: > 0 })} collide as their own boxes, {hulless.Count(e => e.Boxes is not { Count: > 0 } && !Nothing(e))} as their bounds' box, "
             + $"{hulless.Count(e => Nothing(e) && Hidden(e))} hidden ones meet nothing (relays, rams, lamps)");
         foreach (var e in hulless.Where(e => Nothing(e) && !Hidden(e)))
