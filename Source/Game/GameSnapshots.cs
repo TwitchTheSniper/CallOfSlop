@@ -46,7 +46,7 @@ public sealed partial class Game
         Id = p.Id, Position = p.Position, Velocity = p.Sim.Velocity, Yaw = p.Yaw, Pitch = p.Pitch,
         Health = (byte)Math.Clamp(p.Health, 0, 255), Alive = p.Alive, Grounded = p.Sim.Grounded, Stance = p.Sim.Stance,
         Weapon = p.Weapon, Boost = p.Sim.BoostTicks, MantleTicks = p.Sim.MantleTicks, MantleTo = p.Sim.MantleTo,
-        Shield = p.ShieldCharges, Regen = p.Regenerating, Blood = p.Blood,
+        Shield = p.ShieldCharges, Regen = p.Regenerating, Blood = p.Blood, Lamp = p.Flashlight && p.Alive,
         RideBody = p.Alive ? p.Sim.RideBody : (ushort)0, RideSeg = p.Sim.RideSeg, RideLocal = p.Sim.RideLocal, RideUp = p.Sim.RideUp,
         RideLadder = p.Alive && p.Sim.RideBody != 0 && p.Sim.RideLadder != 0 ? (ushort)(p.Sim.RideLadderPart + 1) : (ushort)0,
         Noclip = p.Alive && p.Sim.Noclip,
@@ -212,6 +212,8 @@ public sealed partial class Game
             p.ShieldCharges = e.Shield;
             p.Regenerating = e.Regen;
             p.Blood = e.Blood; // blood marks (BodyBlood.cs)
+            if (e.Id != LocalId)
+                p.Flashlight = e.Lamp; // (the local player's own is FlashlightOn: GameSandboxFlashlight.cs)
             if (e.Id == LocalId)
             {
                 if (_snapIn.Own is { } o)

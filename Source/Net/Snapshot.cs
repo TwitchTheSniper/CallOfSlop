@@ -15,6 +15,7 @@ public struct SnapPlayer
     public Vector3 MantleTo;
     public byte Shield; // Last Stand shield charges left (0-3)
     public bool Regen; // health regenerating
+    public bool Lamp; // Sandbox: the flashlight is on (protocol 546; GameSandboxFlashlight.cs)
     public uint Blood; // blood marks: hit parts, generation, last hit direction (BloodMarks; protocol 33)
     public ushort SeatBody; // Sandbox: sitting in this construct (0: not); Yaw is then the look relative to the seat (protocol 80)
     public ushort SeatPart;
@@ -138,7 +139,7 @@ public struct PlayerMask : IEquatable<PlayerMask>
 public static class Snapshot
 {
     public const int HeaderBytes = 1 + 4 + 4 + 1 + 4 + 1 + 1 + 1 + 8; // (the shortest: one mask word)
-    public const int FastBytes = 28; // 24 + the blood marks (protocol 33)
+    public const int FastBytes = 29; // 24 + the blood marks (protocol 33) + the flashlight byte (protocol 546)
     public const int MantleBytes = 10;
     public const int SeatBytes = 4; // (protocol 80)
     public const int RideBytes = 16; // (protocol 102: kind 254, construct, segment, the feet in its frame; protocol 130: the rider's up, 3 x i8)
@@ -211,7 +212,7 @@ public static class Snapshot
             .U8(p.Health)
             .U8((byte)((p.Alive ? 1 : 0) | (p.Grounded ? 2 : 0) | ((int)p.Stance << 2) | (mantling ? 16 : 0) | (Math.Min((int)p.Shield, 3) << 5)
                        | (p.Regen ? 128 : 0)))
-            .U8(p.Weapon).U8(p.Boost).U32(p.Blood);
+            .U8(p.Weapon).U8(p.Boost).U32(p.Blood).U8((byte)(p.Lamp ? 1 : 0));
         if (seated)
             w.U8(0).U16(p.SeatBody).U16(p.SeatPart);
         else if (riding)
@@ -247,6 +248,7 @@ public static class Snapshot
         p.Weapon = r.U8();
         p.Boost = r.U8();
         p.Blood = r.U32();
+        p.Lamp = (r.U8() & 1) != 0;
         if ((flags & 16) != 0 && r.Has(NoclipBytes))
         {
             p.MantleTicks = r.U8();

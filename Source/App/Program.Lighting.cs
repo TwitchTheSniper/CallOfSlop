@@ -26,6 +26,8 @@ public static unsafe partial class Program
         ConstructLamps.EyeLight = ConstructLamps.EyeDir = Vector3.Zero; // (the gun's lamps at the eye: none unless the lamps are added below)
         if (!LightGrid.DynamicEnabled)
             return;
+        if (_game.SandboxOn)
+            AddFlashlights(eye, fwd); // (the characters' flashlights, yours and the others': below)
         if (World.Map.LightBake == null)
         {
             if (_game.SandboxOn)
@@ -53,6 +55,24 @@ public static unsafe partial class Program
             PartAmbience.AddLights(_game.Constructs, eye, now, _game.TickAlpha, _game.IsServer);
         if (_game.SandboxOn)
             ConstructLamps.AddLights(_game.Constructs, eye, _game.TickAlpha, _game.IsServer); // (phase 7b: the lights left over go to lamps on constructs, nearest first)
+    }
+
+    private const float FlashlightRange = 28f, FlashlightCosHalf = 0.86f; // (a spot of about 30 degrees)
+
+    private static readonly Vector3 FlashlightColour = new(2.1f, 2.0f, 1.8f);
+
+    /// <summary>This frame's flashlights: yours from the camera along the view, each other living player's from their eye along their look (GameSandboxFlashlight.cs). No allocation.</summary>
+    private static void AddFlashlights(Vector3 eye, Vector3 fwd)
+    {
+        if (_game.FlashlightOn && _game.Players.TryGetValue(_game.LocalId, out var local) && local.Alive && !_game.SandboxSeatedHere)
+            LightGrid.AddDynamic(eye + fwd * 0.25f, FlashlightColour, FlashlightRange, fwd, FlashlightCosHalf);
+        foreach (var p in _game.Players.Values)
+        {
+            if (p.Id == _game.LocalId || !p.Flashlight || !p.Alive)
+                continue;
+            var look = p.RenderRide ? Vector3.Transform(World.Forward(p.RenderRideYaw, p.RenderPitch), p.RenderRideRot) : World.Forward(p.RenderYaw, p.RenderPitch);
+            LightGrid.AddDynamic(p.RenderEye + look * 0.25f, FlashlightColour, FlashlightRange, look, FlashlightCosHalf);
+        }
     }
 
     /// <summary>The clock --light-shots draws at, so two runs give the same pictures.</summary>

@@ -942,7 +942,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 544: ship logistics' tubes (B5 step 2, ShipTubes.cs, GameShipTubes.cs): CBodyKind.Tubes (a design's tube carriers and its machines' spares).
     // 545: Ship Designer engines (thrusters and their add-ons): a design with an engine piece builds its Hull Mount, nozzle and train as real
     //      parts, and design tanks feed thrusters and injectors with no pipe, so an older peer builds different elements; no message changed.
-    public const ushort ProtocolVersion = 545;
+    // 546: the character's flashlight (Karl, 2026-12-02): CActKind.Flashlight (u8 on) at its end; a snapshot's fast entry ends its blood word with a u8 of lamp bits (Snapshot.FastBytes 28 -> 29).
+    public const ushort ProtocolVersion = 546;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;
