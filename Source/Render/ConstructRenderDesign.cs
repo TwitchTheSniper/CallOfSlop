@@ -42,7 +42,7 @@ public static partial class ConstructRender
         public int BakeDoors = int.MinValue, BakeDue = -1;
         public ulong BakeLights; // (the room switches as last baked: DesignLightSwitches.Key)
         public Matrix4x4 World; // (its rest frame to the world as last drawn: the gun's sample of its sky, EyeSky)
-        public long BakeAt = long.MinValue; // (when its last whole bake started: a battle's holes bake at most once a second, FullBakeGap)
+        public long BakeAt, BakeNext; // (when its last whole bake started, and the next may: a battle's holes bake at most half the time, FullBakeGap)
     }
 
     /// <summary>A mesh of a design body that moves on its own: a moving segment's parts (Part -1), or one door part (or leaf).</summary>
@@ -189,6 +189,10 @@ public static partial class ConstructRender
             {
                 if (r.Ship is { } ship)
                 {
+                    // (the next whole bake waits as long as this one took, a second at least: holed designs in a battle keep the
+                    // bake threads busy half the time at most, each whole bake tracing the sky over the whole hull)
+                    var now = Environment.TickCount64;
+                    set.BakeNext = now + Math.Max(FullBakeGap, now - set.BakeAt);
                     set.Ship = ship;
                     if (set.Filling is { } f)
                         gfx.FreeShipGrid(f);
@@ -242,7 +246,7 @@ public static partial class ConstructRender
             return;
         var full = set.BakeFull || set.Ship == null;
         var now = Environment.TickCount64;
-        if (full && set.Ship != null && now - set.BakeAt < FullBakeGap)
+        if (full && set.Ship != null && now < set.BakeNext)
             return; // (a battle's holes: the next whole bake waits for the gap, and takes every hole since)
         if (full)
             set.BakeAt = now;
@@ -257,26 +261,47 @@ public static partial class ConstructRender
     /// walls round it do, not the dark interiors' maps. <paramref name="amb"/>: the share eased (0..1, before the floor); <paramref name="sun"/>:
     /// 1 when a ray towards the sun leaves the design's still parts, else 0. False: the eye is in no baked design's grid.
     /// </summary>
-    public static bool EyeSky(Vector3 eye, Vector3 sunDir, out float amb, out float sun)
+    public static bool EyeSky(Vector3 eye, Vector3 sunDir, out float amb, out float sun, out Vector3 lamp, out Vector3 lampDir)
     {
-        (amb, sun) = (1f, 1f);
+        (amb, sun, lamp, lampDir) = (1f, 1f, Vector3.Zero, Vector3.Zero);
+        // Designs nest (a Shuttle in the Zero Day's bay, two berthed together): the smallest grid holding the eye is the one you are in.
+        DesignSet best = null;
+        var bestVol = float.MaxValue;
+        var bestP = Vector3.Zero;
         foreach (var set in _designs.Values)
         {
-            if (set.Grid == null || set.Ship is not { } ship || set.Seen != _designFrame || !Matrix4x4.Invert(set.World, out var inv))
+            if (set.Grid == null || set.Ship is not { } s || set.Seen != _designFrame || !Matrix4x4.Invert(set.World, out var inv))
                 continue;
-            var p = Vector3.Transform(eye, inv);
-            if (!ShipLightBake.SampleSky(ship, p, out amb))
+            var q = Vector3.Transform(eye, inv);
+            if (!ShipLightBake.SampleSky(s, q, out _))
                 continue;
-            if (amb <= 0f)
-                sun = 0f;
-            else
-            {
-                var d = Vector3.TransformNormal(sunDir, inv);
-                var g = ship.Grid;
-                sun = d.LengthSquared() < 1e-8f || ship.SkyBlocked(p, Vector3.Normalize(d) * ((g.NX + g.NY + g.NZ) * g.Cell)) ? 0f : 1f;
-            }
-            return true;
+            var g = s.Grid;
+            var vol = (float)g.NX * g.NY * g.NZ * g.Cell * g.Cell * g.Cell;
+            if (vol < bestVol)
+                (best, bestVol, bestP) = (set, vol, q);
         }
+        if (best == null)
+            return false;
+        var ship = best.Ship;
+        var p = bestP;
+        ShipLightBake.SampleSky(ship, p, out amb);
+        // The baked lamps at the eye (they are no live lamps, so ConstructLamps.EyeLight holds none of them): as Lighting.Glsl's
+        // ShipRead scales them, the frame's strength; their way back to the world's frame.
+        if (ShipLightBake.SampleLight(ship, p, out lamp, out var bd))
+        {
+            lamp *= ConstructLamps.FrameStrength;
+            lampDir = Vector3.TransformNormal(bd, best.World) * (lamp.X + lamp.Y + lamp.Z);
+        }
+        Matrix4x4.Invert(best.World, out var wi);
+        if (amb <= 0f)
+            sun = 0f;
+        else
+        {
+            var d = Vector3.TransformNormal(sunDir, wi);
+            var gr = ship.Grid;
+            sun = d.LengthSquared() < 1e-8f || ship.SkyBlocked(p, Vector3.Normalize(d) * ((gr.NX + gr.NY + gr.NZ) * gr.Cell)) ? 0f : 1f;
+        }
+        return true;
         return false;
     }
 

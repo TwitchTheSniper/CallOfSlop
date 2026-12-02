@@ -556,10 +556,15 @@ public static unsafe class LightGrid
         WorldShadows.EndWorld();
         RoomShade.BeginProbe(); // (the dark interiors' maps are read at the eye: the gun is as dark as the room)
         // (aboard a baked design, its sky at the eye instead: ShipLightBake.Sky.cs, as its walls round the eye have it)
-        if (RoomShade.On && ConstructRender.EyeSky(eye, Lighting.Current.SunDir, out var amb, out var sun))
-            _eyeSky = new Vector2(1f + RoomShade.Floor + (1f - RoomShade.Floor) * amb, sun);
+        var (light, ldir) = (ConstructLamps.EyeLight, ConstructLamps.EyeDir);
+        if (ConstructRender.EyeSky(eye, Lighting.Current.SunDir, out var amb, out var sun, out var baked, out var bakedDir))
+        {
+            if (RoomShade.On)
+                _eyeSky = new Vector2(1f + RoomShade.Floor + (1f - RoomShade.Floor) * amb, sun);
+            (light, ldir) = (light + baked, ldir + bakedDir); // (its baked lamps too: they light its walls but are no live lamps)
+        }
         FillProbe(ref _block, bake, eye, view, time);
-        FillProbeLamps(ref _block, ConstructLamps.EyeLight, ConstructLamps.EyeDir, view);
+        FillProbeLamps(ref _block, light, ldir, view);
         Send();
         _eyeSky = Vector2.Zero;
     }

@@ -403,8 +403,10 @@ is in `DesignParts.cs` (the bill of materials):
   open to none at the skin, and a cell and a half out a sloped side's filter reached back into it: dark patches on the Grafter's
   nose); sky ambient is `mix(Floor, 1, share)`, 1 past the grid,
   and `gLitAmb` follows it. The sun stays on its shadow maps. A door's bake traces the sky again within 6 m of the door's old and new
-  places (`SkyReach`); a part shot off still bakes the whole body, at most once a second (`ConstructRender.FullBakeGap`). The
-  first-person gun reads the share at the eye and a ray to the sun through the still parts (`ConstructRender.EyeSky`). Other
+  places (`SkyReach`); a part shot off still bakes the whole body, the next whole bake waiting as long as the last took and a
+  second at least (`ConstructRender.FullBakeGap`). The first-person gun reads the share at the eye, a ray to the sun through the
+  still parts and the baked lamps' light there (they are no live lamps), from the smallest design's grid holding the eye, so a
+  craft in a ship's bay lights the gun as its own walls (`ConstructRender.EyeSky`, `ShipLightBake.SampleLight`). Other
   bodies' pixels inside a design (a docked craft, loose parts, people) keep `RoomShade`. On the cloud's 4 cores the Horizon Freighter's
   sky takes 64 million rays, about 7 s, and its grid 38.7 MB (32.5 MB lamps alone); `--design-check NAME --light-bake` compares the
   door bakes' sky with a whole bake's too.

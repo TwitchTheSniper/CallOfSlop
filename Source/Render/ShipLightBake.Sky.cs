@@ -229,6 +229,59 @@ public static partial class ShipLightBake
     }
 
     /// <summary>
+    /// The baked lamps' light at body rest-frame point <paramref name="p"/> (linear, before the frame's strength) and its way (towards
+    /// the lamps, in the body's frame; length = how one-sided), trilinear over the cells: the first-person gun's lamps aboard a design,
+    /// whose baked lamps are no live lamps (ConstructRender.EyeSky). False outside the grid.
+    /// </summary>
+    public static bool SampleLight(Ship ship, Vector3 p, out Vector3 rgb, out Vector3 dir)
+    {
+        var g = ship.Grid;
+        var c = (p - g.Origin) / g.Cell - new Vector3(0.5f);
+        (rgb, dir) = (Vector3.Zero, Vector3.Zero);
+        if (c.X < -0.5f || c.Y < -0.5f || c.Z < -0.5f || c.X > g.NX - 0.5f || c.Y > g.NY - 0.5f || c.Z > g.NZ - 0.5f)
+            return false;
+        int x = (int)MathF.Floor(c.X), y = (int)MathF.Floor(c.Y), z = (int)MathF.Floor(c.Z);
+        float fx = c.X - x, fy = c.Y - y, fz = c.Z - z;
+        Span<sbyte> d = stackalloc sbyte[4];
+        for (var o = 0; o < 8; o++)
+        {
+            var w = ((o & 1) != 0 ? fx : 1f - fx) * ((o & 2) != 0 ? fy : 1f - fy) * ((o & 4) != 0 ? fz : 1f - fz);
+            if (!OldSafe(g, Math.Clamp(x + (o & 1), 0, g.NX - 1), Math.Clamp(y + ((o >> 1) & 1), 0, g.NY - 1), Math.Clamp(z + (o >> 2), 0, g.NZ - 1), out var l, d))
+                continue;
+            if (l == 0)
+                continue;
+            var sc = MathF.Pow(2f, (int)(l >> 27) - 15 - 9);
+            rgb += w * sc * new Vector3(l & 511, (l >> 9) & 511, (l >> 18) & 511);
+            dir += w * new Vector3(d[0], d[1], d[2]) / 127f;
+        }
+        return true;
+    }
+
+    // Old() for a reader on the main thread while a door's re-bake may be growing the atlas: a slot past the arrays it holds now is skipped.
+    private static bool OldSafe(Grid g, int x, int y, int z, out uint light, Span<sbyte> dir)
+    {
+        (light, dir[0], dir[1], dir[2], dir[3]) = (0, 0, 0, 0, 0);
+        var index = g.Index;
+        var bi = ((z / Brick) * g.BY + y / Brick) * g.BX + x / Brick;
+        if (bi >= index.Length)
+            return false;
+        var id = index[bi];
+        if ((id & SkyBit) != 0 || id == 0)
+            return false;
+        var slot = (int)id - 1;
+        int tx = g.AX * Stored, ty = g.AY * Stored;
+        int sx = slot % g.AX * Stored + x % Brick, sy = slot / g.AX % g.AY * Stored + y % Brick, sz = slot / (g.AX * g.AY) * Stored + z % Brick;
+        var t = ((long)sz * ty + sy) * tx + sx;
+        var lights = g.Light;
+        var dirs = g.Dir;
+        if (t >= lights.Length || t * 4 + 3 >= dirs.Length)
+            return false;
+        light = lights[t];
+        dirs.AsSpan((int)(t * 4), 4).CopyTo(dir);
+        return true;
+    }
+
+    /// <summary>
     /// Every cell's sky value over a grid, in bricks of <see cref="Brick"/>: a brick all one value (shut 0 or open 127) holds no array.
     /// Reads past the grid take the nearest cell inside (as the atlas's stored copies do).
     /// </summary>
@@ -284,7 +337,11 @@ public static partial class ShipLightBake
                         for (var x = 0; x < ex && same; x++)
                             same = a[(z * Brick + y) * Brick + x] == first;
                 if (same)
-                    (_b[bi], _open[bi]) = (null, first == 127 ? (byte)1 : (byte)0);
+                {
+                    // _open first: the gun's eye sample (main thread) may read this brick while a door's re-bake compacts it.
+                    _open[bi] = first == 127 ? (byte)1 : (byte)0;
+                    System.Threading.Volatile.Write(ref _b[bi], null);
+                }
                 else
                     arrays++;
             }
