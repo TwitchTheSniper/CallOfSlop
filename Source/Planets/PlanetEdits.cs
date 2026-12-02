@@ -891,17 +891,13 @@ public sealed partial class PlanetEdits : IDigGround
         y /= d;
         z /= d;
         var up = new Vector3((float)x, (float)y, (float)z);
-        _p.Locate(x, y, z, out var f, out var fi, out var fj);
-        double gi = fi * Sub, gj = fj * Sub;
-        int ci = Math.Clamp((int)Math.Floor(gi), 0, Cols - 1), cj = Math.Clamp((int)Math.Floor(gj), 0, Cols - 1);
-        var c = Col(f, ci, cj);
-        if (c >= 0)
+        // The column as drawn (walls rounded: GroundSkin.Node) and where in it, before the stretch.
+        var dug = ColumnAt(x, y, z, out var f, out var ci, out var cj, out var u, out var v, out var c);
+        if (dug)
         {
             var a = (float)(d - _r);
             const float near = 0.04f;
             // Every end slopes (GroundSkin): the nearest within reach, the highest top first.
-            EnsureTops(f, ci / Sub, cj / Sub);
-            float u = (float)Math.Clamp(gi - ci, 0, 1), v = (float)Math.Clamp(gj - cj, 0, 1);
             Span<float> buf = stackalloc float[GroundSkin.MaxEnds];
             var k = SkinIn(c, u, v, buf);
             if (k[^1] > k[^2] && MathF.Abs(a - k[^1]) < near)
@@ -912,20 +908,26 @@ public sealed partial class PlanetEdits : IDigGround
             if (float.IsFinite(k[0]) && k[1] > k[0] && MathF.Abs(a - k[0]) < near)
                 return -up;
         }
-        var ei = Math.Abs(gi - Math.Round(gi));
-        var ej = Math.Abs(gj - Math.Round(gj));
+        // A wall: the nearer column edge, along its moved nodes.
+        Vector2 m00 = default, m10 = default, m01 = default, m11 = default;
+        if (dug)
+            Moves(c, ci, cj, out m00, out m10, out m01, out m11);
         double ax, ay, az, bx, by, bz;
-        if (ei < ej)
+        if (MathF.Min(u, 1 - u) < MathF.Min(v, 1 - v))
         {
-            var li = Math.Round(gi) / Sub;
-            _p.DirOf(f, li, (double)cj / Sub, out ax, out ay, out az);
-            _p.DirOf(f, li, (cj + 1.0) / Sub, out bx, out by, out bz);
+            var e1 = u >= 0.5f;
+            Vector2 mp = e1 ? m10 : m00, mq = e1 ? m11 : m01;
+            var li = ci + (e1 ? 1 : 0);
+            _p.DirOf(f, (li + mp.X) / Sub, (cj + mp.Y) / Sub, out ax, out ay, out az);
+            _p.DirOf(f, (li + mq.X) / Sub, (cj + 1 + mq.Y) / Sub, out bx, out by, out bz);
         }
         else
         {
-            var lj = Math.Round(gj) / Sub;
-            _p.DirOf(f, (double)ci / Sub, lj, out ax, out ay, out az);
-            _p.DirOf(f, (ci + 1.0) / Sub, lj, out bx, out by, out bz);
+            var e1 = v >= 0.5f;
+            Vector2 mp = e1 ? m01 : m00, mq = e1 ? m11 : m10;
+            var lj = cj + (e1 ? 1 : 0);
+            _p.DirOf(f, (ci + mp.X) / Sub, (lj + mp.Y) / Sub, out ax, out ay, out az);
+            _p.DirOf(f, (ci + 1 + mq.X) / Sub, (lj + mq.Y) / Sub, out bx, out by, out bz);
         }
         var n = Vector3.Cross(new Vector3((float)ax, (float)ay, (float)az), new Vector3((float)bx, (float)by, (float)bz));
         var len = n.Length();

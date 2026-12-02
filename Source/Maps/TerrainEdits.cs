@@ -421,26 +421,37 @@ public sealed partial class TerrainEdits : IDigGround
     public Vector3 HitNormal(ReadOnlySpan<float> s, Vector3 p, Vector3 dir)
     {
         const float near = 0.04f;
-        if (ColumnAt(p.X, p.Z, out _, out _, out var u, out var v, out var c))
+        if (!ColumnAt(p.X, p.Z, out var ci, out var cj, out var u, out var v, out var c))
+            return dir.Y > 0 ? -Vector3.UnitY : Vector3.UnitY;
+        // Every end slopes (GroundSkin): the nearest within reach, the highest top first.
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        var k = Skin(c, u, v, skin);
+        if (MathF.Abs(p.Y - k[^1]) < near)
+            return TopNormal(c, u, v);
+        for (var e = k.Length - 2; e > 0; e--)
+            if (MathF.Abs(p.Y - k[e]) < near)
+                return EndNormal(c, e, u, v);
+        // A wall: the nearer column edge, along its moved nodes (walls round off: GroundSkin.Node), facing back along the ray.
+        Moves(c, ci, cj, out var m00, out var m10, out var m01, out var m11);
+        Vector2 a, b;
+        if (MathF.Min(u, 1 - u) < MathF.Min(v, 1 - v))
         {
-            // Every end slopes (GroundSkin): the nearest within reach, the highest top first.
-            Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
-            var k = Skin(c, u, v, skin);
-            if (MathF.Abs(p.Y - k[^1]) < near)
-                return TopNormal(c, u, v);
-            for (var e = k.Length - 2; e > 0; e--)
-                if (MathF.Abs(p.Y - k[e]) < near)
-                    return EndNormal(c, e, u, v);
+            var e1 = u >= 0.5f;
+            a = new Vector2(ci + (e1 ? 1 : 0), cj) + (e1 ? m10 : m00);
+            b = new Vector2(ci + (e1 ? 1 : 0), cj + 1) + (e1 ? m11 : m01);
         }
-        var fx = (p.X - _t.OriginX) / Size;
-        var fz = (p.Z - _t.OriginZ) / Size;
-        var ex = MathF.Abs(fx - MathF.Round(fx));
-        var ez = MathF.Abs(fz - MathF.Round(fz));
-        if (ex < ez && MathF.Abs(dir.X) > 1e-4f)
-            return new Vector3(-MathF.Sign(dir.X), 0, 0);
-        if (MathF.Abs(dir.Z) > 1e-4f)
-            return new Vector3(0, 0, -MathF.Sign(dir.Z));
-        return dir.Y > 0 ? -Vector3.UnitY : Vector3.UnitY;
+        else
+        {
+            var e1 = v >= 0.5f;
+            a = new Vector2(ci, cj + (e1 ? 1 : 0)) + (e1 ? m01 : m00);
+            b = new Vector2(ci + 1, cj + (e1 ? 1 : 0)) + (e1 ? m11 : m10);
+        }
+        var along = b - a;
+        var n = new Vector3(along.Y, 0, -along.X);
+        if (n.LengthSquared() < 1e-12f)
+            return dir.Y > 0 ? -Vector3.UnitY : Vector3.UnitY;
+        n = Vector3.Normalize(n);
+        return Vector3.Dot(n, dir) > 0 ? -n : n;
     }
 
     // ---- Changes ------------------------------------------------------------------------------------------------

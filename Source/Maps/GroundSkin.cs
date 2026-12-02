@@ -154,8 +154,8 @@ public static class GroundSkin
     /// moves of all the heights with a wall at the node are averaged by height, and a node whose walls are lower than
     /// <see cref="TerrainEdits.MinSmoothStep"/> moves in proportion, so a small step barely bends.
     /// <para>Every face that meets a node takes its move (a column's quad stretched bilinearly over its four nodes'), so
-    /// nothing opens between faces; the caller keeps a node with an untouched column, the terrain's edge or a column that
-    /// keeps its own ground (a floating island's) still, so the seam with the heightfield stays exact.</para>
+    /// nothing opens between faces; the caller keeps a node with an untouched column, the terrain's edge or (on a planetoid)
+    /// a face's edge still, so the seams with the heightfield and the next face stay exact.</para>
     /// </summary>
     [SkipLocalsInit] // (stack scratch, written before it is read)
     public static void Node(ReadOnlySpan<float> ends, ReadOnlySpan<int> off, ReadOnlySpan<int> len, out float dx, out float dz)
