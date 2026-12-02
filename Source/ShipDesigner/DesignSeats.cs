@@ -170,10 +170,12 @@ public static class DesignSeats
             var (a0, a1) = Across(o[al], reach);
             o[ax] = In(at[ax], a0, a1, reach);
         }
-        if (p.Turn != 0)
+        // (a piece built as a game part turns in square steps only, as its part does: DesignRealParts)
+        var turn = DesignRealParts.Is(p.Kind) ? Math.Round(p.Turn / 90) * 90 : p.Turn;
+        if (turn != 0)
         {
             // Turned about the floor's normal (positive: to the right, seen from above).
-            var a = -p.Turn * Math.PI / 180;
+            var a = -turn * Math.PI / 180;
             var side = Cross(face, up);
             double c = Math.Cos(a), sn = Math.Sin(a);
             face = [face[0] * c + side[0] * sn, face[1] * c + side[1] * sn, face[2] * c + side[2] * sn];
