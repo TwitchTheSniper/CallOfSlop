@@ -2116,11 +2116,11 @@ public sealed partial class Game : IDisposable
                 SendNavState(sender); // the ships under orders (GameNav.cs)
                 SendCrewSeats(sender); // the crews' stand-ins (GameCrew.cs)
                 SendHandsUp(sender); // surrendered crew, hands up (GameCrewHandsUp.cs)
-                SendPitPlans(sender); // the world's pit plans (GameSandboxPitPlans.cs)
                 SendCrewRosters(sender); // own crews and prizes (GameCrewHire.cs)
                 SendLogicState(sender); // map logic: doors, lamps, levers, controlled movers (GameLogic.cs)
                 SendCorpseState(sender); // the bodies lying about (GameCorpses.cs)
                 Module.OnClientJoined(this, sender); // the active mode's own state (Sandbox: every construct)
+                SendPitPlans(sender); // the world's pit plans, after the constructs (their arrival clears the client's ConstructWorld): GameSandboxPitPlans.cs
                 if (VoteOpen)
                 {
                     RefitBallot(); // an option too small for everyone now is replaced (MapVote.cs)
