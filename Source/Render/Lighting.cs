@@ -155,7 +155,7 @@ public static unsafe class Lighting
             mat4 uShadowVP;  // world less uShadowC to the sun shadow map's u, v and stored depth (SunShadows.cs)
             vec4 uShadowC;   // xyz: the map's centre; w: the normal offset (m)
             vec4 uShadowQ;   // x: 1 while the map is live; y: the soft edge's radius (uv); z: the depth sign; w: the depth bias
-            vec4 uKeyQ;      // x: the key light's multiplier (0: not set, 1)
+            vec4 uKeyQ;      // x: the key light's multiplier (0: not set, 1); y: the gun's pass aboard a baked design, 1 + the ambient at the eye (0: not); z: its sun there
             mat4 uRoomVP[8]; // world less uRoomC to each dark-interiors map's u, v and stored depth (RoomShade.cs; the size is RoomShade.Layers)
             vec4 uRoomC;     // xyz: the maps' centre (the camera); w: the normal offset (m)
             vec4 uRoomQ;     // x: 1 while the maps are live; y: the ambient a shut room keeps; z: 1 in the gun's pass (read at the eye); w: the signed depth bias
@@ -345,6 +345,12 @@ public static unsafe class Lighting
         {
             amb = 1.0;
             sun = 1.0;
+            if (uKeyQ.y > 0.5) // (the gun's pass aboard a baked ship design: its sky at the eye, ShipLightBake.Sky.cs; LightGrid.BeginViewModel)
+            {
+                amb = uKeyQ.y - 1.0;
+                sun = uKeyQ.z;
+                return;
+            }
             if (uRoomQ.x < 0.5)
                 return;
             bool probe = uRoomQ.z > 0.5;
@@ -480,45 +486,75 @@ public static unsafe class Lighting
             return lc * f * (face * cone + SpotFill * wide) * LampShadow(i, p, n);
         }
 
-        // A ship design's baked room light (ShipLightBake.cs, Karl 2026-11-28: no cap on a room's lamps), only in the design mesh's
-        // program (SHIP_GRID: Renderer.Design.cs). Read a cell and a half off the surface, so a thin wall's far side never reads the
-        // room behind it. Its lamps are marked among the frame's dynamic lights (uDynSpot's w 3) and left out here.
+        // A ship design's baked room light (ShipLightBake.cs, Karl 2026-11-28: no cap on a room's lamps) and its sky (ShipLightBake.Sky.cs,
+        // dark-first lighting L1, Sean 2026-12-02), only in the design mesh's program (SHIP_GRID: Renderer.Design.cs). Read once a pixel
+        // (ShipRead, at the top of ApplyLightAt) a cell and a half off the surface, so a thin wall's far side never reads the room behind
+        // it. Its lamps are marked among the frame's dynamic lights (uDynSpot's w 3) and left out here. The sky's share takes the place of
+        // the dark interiors' maps (RoomShade) for the design's own pixels: open (1) past the grid and in an open brick, the floor in a
+        // brick with none (dark where unknown).
         #ifdef SHIP_GRID
-        uniform sampler3D uShipA;  // the atlas of bricks that hold light (ShipLightBake.Grid): rgb the light reaching the cell (RGB9E5)
-        uniform sampler3D uShipB;  // ...xyz its average direction (length: how one-sided)
-        uniform usampler3D uShipI; // each brick of 8 cells: its place in the atlas + 1, 0 none (no light there)
+        uniform sampler3D uShipA;  // the atlas of bricks that hold light or a mixed sky (ShipLightBake.Grid): rgb the light reaching the cell (RGB9E5)
+        uniform sampler3D uShipB;  // ...xyz its average direction (length: how one-sided), w the sky's share (eased: 1 open)
+        uniform usampler3D uShipI; // each brick of 8 cells: its place in the atlas + 1, 0 none (no light, no sky), 0xffffffff no light and all open sky, top bit set its place in uShipSky + 1
+        uniform sampler3D uShipSky; // the atlas of bricks with no light and a mixed sky: r the sky's share
+        uniform vec4 uShipS;       // xyz: the sky's atlas's size in texels; w: its bricks across
         uniform mat4 uShipM;       // world to the grid's cells
-        uniform vec4 uShipQ;       // x: 1 while the body has one, y: the frame's lamp strength, z: the normal offset (m)
+        uniform vec4 uShipQ;       // x: 1 while the body has one, y: the frame's lamp strength, z: the normal offset (m), w: the sky's floor (under 0: no sky, RoomShade's maps)
         uniform vec4 uShipN;       // xyz: the grid's size in cells; w: the atlas's bricks across
         uniform vec4 uShipR;       // xyz: the atlas's size in texels; w: its bricks down
-        vec3 ShipLight(vec3 p, vec3 n)
+        vec3 gShipLit = vec3(0.0); // (ShipRead's: the baked lamps' light at the pixel)
+        float gShipSky = -1.0;     // (...and the sky's share, -1 where the grid doesn't say: RoomShade's maps then)
+        void ShipRead(vec3 p, vec3 n)
         {
+            gShipLit = vec3(0.0);
+            gShipSky = -1.0;
             if (uShipQ.x < 0.5)
-                return vec3(0.0);
+                return;
+            float sky = uShipQ.w >= 0.0 ? 1.0 : -1.0;
             vec3 g = (uShipM * vec4(p + n * uShipQ.z, 1.0)).xyz - 0.5; // (in cells, from the first cell's centre)
             if (any(lessThan(g, vec3(-0.5))) || any(greaterThan(g, uShipN.xyz - 0.5)))
-                return vec3(0.0);
+            {
+                gShipSky = sky; // (past the hull's mesh: open)
+                return;
+            }
             // The brick of the low corner of the 8 cells round the point: its stored block holds its high neighbours' first cells
             // too (ShipLightBake.Stored), so the hardware's filtering inside it is the whole grid's.
             ivec3 c0 = clamp(ivec3(floor(g)), ivec3(0), ivec3(uShipN.xyz) - 1);
             ivec3 br = c0 / 8;
             uint id = texelFetch(uShipI, br, 0).r;
-            if (id == 0u)
-                return vec3(0.0);
+            if (id == 0u || id == 0xffffffffu)
+            {
+                gShipSky = id == 0u ? min(sky, 0.0) : sky; // (none: shut, the floor; open: the open sky, no lamp)
+                return;
+            }
+            vec3 local = clamp(g - vec3(br * 8), vec3(0.0), vec3(8.0));
+            if ((id & 0x80000000u) != 0u) // (no lamp, a mixed sky: its own atlas, a byte a cell)
+            {
+                int ks = int(id & 0x7fffffffu) - 1;
+                int sx = int(uShipS.w + 0.5), sy = int(uShipS.y / 9.0 + 0.5);
+                ivec3 ss = ivec3(ks % sx, (ks / sx) % sy, ks / (sx * sy));
+                gShipSky = sky < 0.0 ? -1.0 : clamp(texture(uShipSky, (vec3(ss * 9) + local + 0.5) / uShipS.xyz).r, 0.0, 1.0);
+                return;
+            }
             int k = int(id) - 1;
             int ax = int(uShipN.w + 0.5), ay = int(uShipR.w + 0.5);
             ivec3 slot = ivec3(k % ax, (k / ax) % ay, k / (ax * ay));
-            vec3 local = clamp(g - vec3(br * 8), vec3(0.0), vec3(8.0));
             vec3 uvw = (vec3(slot * 9) + local + 0.5) / uShipR.xyz;
             vec3 a = texture(uShipA, uvw).rgb;
             vec4 b = texture(uShipB, uvw);
+            gShipSky = sky < 0.0 ? -1.0 : clamp(b.w, 0.0, 1.0);
             float one = min(length(b.xyz), 1.0);
             vec3 nb = normalize(mat3(uShipM) * n); // (the baked direction is in the body's frame, as the grid is: a ship turned off its rest heading shaded its faces by the wrong side, 2026-11-29)
             float face = mix(0.6, max(dot(nb, b.xyz / max(one, 1e-3)) * 0.8 + 0.2, 0.0), one); // (DynLight's face, by the light's direction)
-            return a * face * uShipQ.y;
+            gShipLit = a * face * uShipQ.y;
         }
+        vec3 ShipLight(vec3 p, vec3 n) { return gShipLit; } // (as ShipRead read it at this pixel)
         #define SHIP_SKIP(i) if (uDynSpot(i).w > 2.5) continue;
+        #define SHIP_FLOOR uShipQ.w
         #else
+        void ShipRead(vec3 p, vec3 n) { }
+        const float gShipSky = -1.0;
+        #define SHIP_FLOOR 0.0
         vec3 ShipLight(vec3 p, vec3 n) { return vec3(0.0); }
         #define SHIP_SKIP(i)
         #endif
@@ -540,7 +576,14 @@ public static unsafe class Lighting
         {
             float key = uKeyQ.x > 0.0 ? uKeyQ.x : 1.0;
             float room, roomSun;
-            RoomShade(p, n, room, roomSun);
+            ShipRead(p, n);
+            if (gShipSky >= 0.0) // (a ship design's own pixels: the sky as baked, ShipLightBake.Sky.cs; the sun stays on its shadow maps)
+            {
+                room = mix(SHIP_FLOOR, 1.0, gShipSky);
+                roomSun = gShipSky;
+            }
+            else
+                RoomShade(p, n, room, roomSun);
             gLitAmb = room;
             float shade = SunShadow(p, n);
             if (uShadowQ.x < 0.5)
