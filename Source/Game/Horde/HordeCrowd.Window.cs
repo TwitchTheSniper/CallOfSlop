@@ -139,8 +139,13 @@ public sealed partial class HordeCrowd
             case 1: // the trunks and rocks, tile by tile
             {
                 var tiles = (side + WinTile - 1) / WinTile;
+                var stopAt = t0 + (long)(WindowSliceMs * Stopwatch.Frequency / 1000);
                 for (var k = 0; k < WindowTilesPerTick && _wRow < tiles * tiles; k++, _wRow++)
+                {
+                    if (k > 0 && Stopwatch.GetTimestamp() > stopAt)
+                        break; // (a dense forest: the rest next tick)
                     BlockTile(planet, b, side, cell, _wRow % tiles * WinTile, _wRow / tiles * WinTile);
+                }
                 if (_wRow >= tiles * tiles)
                 {
                     _wPhase = 2;

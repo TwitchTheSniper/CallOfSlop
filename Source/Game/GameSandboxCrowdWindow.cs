@@ -42,13 +42,10 @@ public sealed partial class Game
             return true;
         }
         if (Crowd.WindowBuilding)
+            return false; // (the one being laid: wait for it, wherever it is, so two groups never restart each other's)
+        if (Crowd.Windowed && Crowd.Total > 0)
         {
-            if (Crowd.Total > 0 || Vector3.Distance(Crowd.WindowTarget, at) < CrowdWindowRecentre)
-                return false; // (the one being laid: wait for it)
-        }
-        else if (Crowd.Windowed && Crowd.Total > 0)
-        {
-            // (Can't happen through the Spawn tab, which checks SandboxCrowdCovers; a spawner's group: at the window's edge.)
+            // (A group queued while the crowd was empty, far from the window another group then laid: at the window's edge.)
             var l = Crowd.Frame.ToLocal(at);
             var e = CrowdWindowGround.Half - margin;
             at = new Vector3(Math.Clamp(l.X, -e, e), l.Y, Math.Clamp(l.Z, -e, e));
