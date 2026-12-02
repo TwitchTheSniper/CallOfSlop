@@ -209,6 +209,21 @@ The numbers are the game's: the mass densities and the drives' and RCS's thrusts
 - **First-run steps.** These head the Checks dock while any is left: shape a hull, draw rooms, put in a bridge, add a way aboard, make a seat the helm, clear the errors. The model ticks them from the design as it is (`DesignHelp.FirstRun`, sent as the scene's `firstRun`), so nothing is stored. A click goes where the step is done (the same jumps as the checks, plus `tab:T`). Hide puts them away for the session.
 - **One set of colours.** `DesignHelp.Theme` holds the designer's colours. The game's editor draws with them (SdOn, SdOff, SdBad and the rest), and the page builds its dark theme from the catalogue's `theme`. The page's light theme is its own.
 
+## Piece tools: Move, Rotate and a window's Corners (Sean, 2026-12-02)
+
+A picked piece in the Exterior tab has a Tool row at the top of its panel: Free (drag it anywhere on the skin, as before), Move (W:
+two arrows on the skin, one up the hull and one along it, 10 cm steps through `movePiece`), Rotate (E: a ring about the skin's normal,
+5 degree steps through `setPiece`'s turn) and, for a Hull window, Corners (T). Esc goes back to Free. The game draws and drags them
+(`UI/UiShipDesignerPieceTools.cs`); the page has no handles for pieces yet.
+
+Corners turns the window's shape to `Custom` (`DesignWindowCorners`): a rectangle's four corners, a hexagon's six, a round or oval
+window as four bent edges. A yellow block per corner moves it (5 cm snap), a blue dot per edge bends it out into a curve (a quadratic
+whose middle stands up to half the edge's length out); a double-click on a dot, or Add corner, splits that edge; Remove corner,
+Straighten and Square are on the panel. The corners are kept as shares of the glass's half height and width (`pts`, with `bends`
+per edge), so the Width and Height sliders still scale the shape, and its box is always round the farthest corner. Every cut, glass
+fan and frame rim takes a convex outline round the window's middle, so `setWindowShape` refuses an outline that folds in or leaves
+the middle, and the tool says why instead of sending it. Up to 12 corners.
+
 ## The right-click menu (Karl, 2026-11-30)
 
 A right click with no drag (under 5 px of travel) picks what is under the pointer and opens the actions that fit it; a right drag
