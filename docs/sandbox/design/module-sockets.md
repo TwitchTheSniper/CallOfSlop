@@ -54,7 +54,19 @@ few questions still open; the text assumes each recommended default.
 ### 2.1 Sizes
 
 Sockets and modules grow in **whole metres**: a footprint is W x L with 1 <= W <= L <= 30. **Built now**: 1x1, 1x2, 1x3,
-2x2, 2x3, 3x3. Every number that depends on size comes from a rule in the table, not a list, so a 6x10 socket later is a
+2x2, 2x3, 3x3.
+
+**Sized sockets (Sean, 2026-12-02).** Any other size is pressed: a Press with a Plate die and its Pattern set to *module socket*,
+*module plug* or *module stand* presses a steel, metal or bronze plate blank into one whose footprint is the blank's across by its
+length (`Pressed Part (plate.modsocket plate 130x10x250 steel)` is a 1.3x2.5 m socket). Sides go in **10 cm steps** (Sean chose 0.1 m
+over 0.25 m), 0.8 m to 25.5 m when a side isn't a whole metre (W and L are bytes of tenths), whole metres up to 30 m. The part is the
+socket generator's own (`ModuleSocketParts.SizedText`, a `"module"` pattern body: `Pressed.BuildModule`, `ModuleRefusal`), so it looks and
+works as the file sizes do; a big one thins its back and top socket grids to stay within 64 sockets (Small grid off past 3x3-ish, then a
+2 m, 4 m Medium pitch) and its bolts to 48. A footprint off the whole metre is **fine** (`"fine": true`, `ConstructPartDef.ModFine`,
+`CModSocket.Fine`: W and L count 10 cm steps, its origin still the middle of its first metre cell); a whole-metre pressed one is a plain
+size and takes the file sizes' modules. A fine plug fits only a fine socket of the same tenths; a module blueprint's block says
+`"fine": true` with W and L in tenths. Faction ships carry no fine sockets, so module choice skips fine modules. Mass is the blank's
+at most (the press rule), seconds to attach at most 60. Not yet: round sized sockets, sized adapters. Every number that depends on size comes from a rule in the table, not a list, so a 6x10 socket later is a
 key, not new code.
 
 | Rule | Value (proposed) | 1x1 | 2x2 | 3x3 | 10x10 | 30x30 |

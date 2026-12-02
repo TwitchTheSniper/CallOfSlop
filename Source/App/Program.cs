@@ -560,6 +560,8 @@ public static unsafe partial class Program
             PlanetRenderer.FarDugOff = true; // coarse planet pages as built over dug ground, as before (a before picture, a cost check)
         if (args.Any(a => a.Equals("--no-volume-fog", StringComparison.OrdinalIgnoreCase)))
             VolumeFog.ForcedOff = true; // no volumetric fog over planetoids whatever the Video setting (a before picture)
+        if (args.Any(a => a.Equals("--no-eye-adjust", StringComparison.OrdinalIgnoreCase)))
+            PostFx.EyeForcedOff = true; // no eye adjustment whatever the Video setting (a before picture, a cost check: Fx/PostFx.Eye.cs)
         if (args.Any(a => a.Equals("--no-contact", StringComparison.OrdinalIgnoreCase)))
             PostFx.ContactForcedOff = true; // no contact shadows under bodies whatever the Video setting (a before picture)
         if (args.Any(a => a.Equals("--no-light-clusters", StringComparison.OrdinalIgnoreCase)))
@@ -2578,6 +2580,8 @@ public static unsafe partial class Program
             GunModel.AdsCutaway = 0;
         }
         pass.Dispose();
+        using (Perf.Pass(PerfArea.PostFx, PerfGpuPass.Eye))
+            PostFx.ApplyEye(Gfx, fb.X, fb.Y, now); // (the eye's exposure over the world and the gun, not the HUD: Fx/PostFx.Eye.cs)
 
         // ---- HUD ------------------------------------------------------------
         Gfx.MarkGlow = false;
