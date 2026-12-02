@@ -140,7 +140,7 @@ public sealed partial class HordeCrowd
         (_mCols, _mRows) = DensitySize(_mCell);
         var n = _mCols * _mRows;
         MassCount = new int[n];
-        MassKind = MassKind.Length > 0 ? new int[n * CrowdKinds.Max] : []; // (a window's move keeps the crowd's types: HordeCrowd.Window.cs)
+        MassKind = MassKind.Length > 0 || Kinds.N > 1 ? new int[n * CrowdKinds.Max] : []; // (a window's move keeps the crowd's types: HordeCrowd.Window.cs; types taken before the mass had cells count from here)
         Array.Clear(MassKindTotal);
         MassVX = new float[n];
         MassVZ = new float[n];

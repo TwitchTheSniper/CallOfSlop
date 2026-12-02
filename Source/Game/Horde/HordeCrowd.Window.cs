@@ -364,6 +364,7 @@ public sealed partial class HordeCrowd
         _flowPhase = 0;
         _flowReady = false;
         var massTotal = MassTotal;
+        var hadKinds = MassKind.Length > 0;
         Span<int> kindTotal = stackalloc int[CrowdKinds.Max];
         MassKindTotal.CopyTo(kindTotal);
         SetupGrids(half, half); // (the mass's arrays are made again: same size, all empty)
@@ -373,10 +374,17 @@ public sealed partial class HordeCrowd
             Array.Copy(_wMassVX, MassVX, Math.Min(mn, MassVX.Length));
             Array.Copy(_wMassVZ, MassVZ, Math.Min(mn, MassVZ.Length));
             MassTotal = massTotal;
-            if (MassKind.Length > 0 && _wMassKind.Length == MassKind.Length)
+            if (MassKind.Length > 0 && hadKinds && _wMassKind.Length == MassKind.Length)
             {
                 Array.Copy(_wMassKind, MassKind, MassKind.Length);
                 kindTotal.CopyTo(MassKindTotal);
+            }
+            else if (MassKind.Length > 0)
+            {
+                // (The old mass kept no counts by type: all it held were walkers.)
+                for (var c = 0; c < MassCount.Length; c++)
+                    MassKind[c * CrowdKinds.Max] = MassCount[c];
+                MassKindTotal[0] = MassTotal;
             }
         }
         _waitWindow = false;

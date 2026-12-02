@@ -34,6 +34,9 @@ public sealed class CrowdKinds
     /// <summary>Each slot's health against the walker's (a particle let out of the mass, or added, gets the mass health times this).</summary>
     public readonly float[] HealthMult = new float[Max];
 
+    /// <summary>Each slot's own gait (ZSpeed; -1: the round's mix), as ZombieTypeDef.Gait.</summary>
+    public readonly int[] Gait = new int[Max];
+
     public CrowdKinds() => Reset();
 
     /// <summary>Walkers only.</summary>
@@ -76,6 +79,7 @@ public sealed class CrowdKinds
         Width[s] = def.Width;
         Height[s] = def.Height;
         HealthMult[s] = def.HealthFixed > 0 ? 1f : MathF.Max(0.05f, def.HealthMult);
+        Gait[s] = def.Gait;
     }
 
     /// <summary>Copies <paramref name="o"/>'s slots (a joined client's table into the drawing's).</summary>
@@ -92,6 +96,7 @@ public sealed class CrowdKinds
             Width[s] = o.Width[s];
             Height[s] = o.Height[s];
             HealthMult[s] = o.HealthMult[s];
+            Gait[s] = o.Gait[s];
         }
         Recount();
     }

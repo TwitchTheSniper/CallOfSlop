@@ -418,6 +418,8 @@ public sealed partial class Game
     private void ResetSandboxWilds()
     {
         Array.Clear(_wildNext);
+        Array.Clear(_wildCrowdAt);
+        WildCrowdRaised = 0;
         _wildSweep = 0;
         WildRaised = WildGone = 0;
         Array.Clear(WildByType);

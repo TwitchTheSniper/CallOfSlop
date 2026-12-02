@@ -210,15 +210,17 @@ public sealed partial class Game
             var i = _crowdSleepIdx[k];
             var z = Horde[i];
             var pos = Crowd.Frame.ToLocal(z.Position);
+            var full = Crowd.Count >= Crowd.X.Length;
+            // The particles full (a huge horde packed round the players): a healthy one far out goes straight into the mass
+            // (its cell), a hurt one stays awake (only the particles carry wounds of their own). Checked before its type
+            // takes a slot, so one that stays awake doesn't use up one of the crowd's eight.
+            if (full && (!tuning.Mass || z.Health != z.MaxHealth || z.Limbs != 0 || Crowd.MassCount.Length == 0))
+                continue;
             var kind = Crowd.KindSlot(z.Type, ZRules.TypeAt(z.Type)); // (its type goes with it: HordeCrowd.Kinds.cs)
             if (kind < 0)
                 continue; // (the crowd carries all the types it can: this one stays awake)
-            if (Crowd.Count >= Crowd.X.Length)
+            if (full)
             {
-                // The particles are full (a huge horde packed round the players): a healthy one far out goes straight into
-                // the mass (its cell), a hurt one stays awake (only the particles carry wounds of their own).
-                if (!tuning.Mass || z.Health != z.MaxHealth || z.Limbs != 0 || Crowd.MassCount.Length == 0)
-                    continue;
                 Crowd.AddMass(pos.X, pos.Z, kind);
             }
             else

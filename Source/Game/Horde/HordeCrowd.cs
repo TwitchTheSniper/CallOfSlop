@@ -536,6 +536,8 @@ public sealed partial class HordeCrowd
         PX[i] = PZ[i] = 0;
         var h = Hash(seed);
         var pace = Pace;
+        if (cls < 0 && kind > 0 && Kinds.Gait[kind] >= 0)
+            cls = Kinds.Gait[kind]; // (a type with its own gait keeps it: a skitterer sprints, a brute walks)
         var k = cls >= 0 && pace.ByRound ? (byte)Math.Min(cls, (int)ZSpeed.Sprint) : pace.ClassOf(seed);
         Cls[i] = k;
         Kind[i] = (byte)kind;
@@ -706,7 +708,7 @@ public sealed partial class HordeCrowd
             else
             {
                 Held[i] = false;
-                if (best > merge2 && HP[i] >= MassHP)
+                if (best > merge2 && HP[i] >= MassHP * Kinds.HealthMult[Kind[i]] - 0.01f) // (unhurt for its type: HordeCrowd.Kinds.cs)
                 {
                     if (!soft)
                     {
