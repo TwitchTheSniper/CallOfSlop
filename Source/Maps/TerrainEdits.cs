@@ -592,6 +592,9 @@ public sealed partial class TerrainEdits : IDigGround
         return 1;
     }
 
+    /// <summary>Laid ground the measures counted, by kind (<see cref="IDigGround.Loose"/>; hard rock, GroundHardness.cs).</summary>
+    public float[] Loose { get; } = new float[(int)GroundKind.COUNT];
+
     /// <summary>
     /// What <paramref name="op"/> would change, without changing it: the cubic metres it would take out, by what they are made
     /// of (a dig), or put in (a fill, all under its own kind). Returns the total. A dig reads each column: what a fill laid
@@ -668,7 +671,7 @@ public sealed partial class TerrainEdits : IDigGround
             if (b <= a)
                 continue;
             total += (b - a) * cell;
-            var laid = FillBands.Take(bands, a, b, byKind, cell); // (what fills laid there, by kind; the rest is the map's own ground)
+            var laid = FillBands.Take(bands, a, b, byKind, Loose, cell); // (what fills laid there, by kind; the rest is the map's own ground)
             var deep = MathF.Min(b, stoneBelow);
             var inStone = deep > a ? deep - a - FillBands.Overlap(bands, a, deep) : 0;
             byKind[(int)GroundKind.Stone] += inStone * cell;

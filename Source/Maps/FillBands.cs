@@ -40,8 +40,11 @@ public static class FillBands
         return sum;
     }
 
-    /// <summary>Adds the laid ground in [<paramref name="a"/>, <paramref name="b"/>] to <paramref name="byKind"/> by kind, times <paramref name="area"/>. Returns the metres laid.</summary>
-    public static float Take(ReadOnlySpan<float> bands, float a, float b, Span<float> byKind, float area)
+    /// <summary>
+    /// Adds the laid ground in [<paramref name="a"/>, <paramref name="b"/>] to <paramref name="byKind"/> and to <paramref name="loose"/> (what digs as
+    /// loose ground: GroundHardness.cs) by kind, times <paramref name="area"/>. Returns the metres laid.
+    /// </summary>
+    public static float Take(ReadOnlySpan<float> bands, float a, float b, Span<float> byKind, Span<float> loose, float area)
     {
         var sum = 0f;
         for (var k = 0; k < bands.Length; k += Stride)
@@ -51,6 +54,7 @@ public static class FillBands
                 continue;
             sum += d;
             byKind[(int)bands[k + 2]] += d * area;
+            loose[(int)bands[k + 2]] += d * area;
         }
         return sum;
     }

@@ -112,7 +112,7 @@ public sealed partial class PlanetEdits
                 var w = MathF.Max(dusting * t * t * (3 - 2 * t), rim * rim * (0.75f + 0.25f * (float)n));
                 col = Vector3.Lerp(col, new Vector3(own.X, own.Y, own.Z), Math.Clamp(w, 0f, 1f));
             }
-            _topColour[c] = new Vector4(col, Math.Clamp(rock, 0f, 1f + Loose)); // (Loose: a fill's or an ore face's)
+            _topColour[c] = new Vector4(col, Math.Clamp(rock, 0f, 1f + LooseShade)); // (LooseShade: a fill's or an ore face's)
         }
         _coloursMade[ord] = true;
     }

@@ -262,7 +262,7 @@ public sealed unsafe partial class PlanetRenderer
         Native.glUniform1f(_dlGround, (float)Material.Dirt);
         Native.glUniform1f(_dlRock, (float)Material.Dirt); // (dug ground is loose: the rock layer's slab lines ran across every crater)
         // The world's rock layers run on through its dug walls (the strata, as on its cliffs), with their bedding on steep faces;
-        // fills and ore faces don't take them (PlanetEdits.Loose). --no-dug-strata: as before (a before picture).
+        // fills and ore faces don't take them (PlanetEdits.LooseShade). --no-dug-strata: as before (a before picture).
         SetStrata(pl, _dlStrata, _dlStrataP, _dlStrataM, _dlStrataR);
         if (DugStrataOff)
             Native.glUniform4f(_dlStrataM, 0, 0, 0, 0);
@@ -416,7 +416,7 @@ public sealed unsafe partial class PlanetRenderer
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Vector3 color, float rock)
         {
             var b0 = (uint)Verts.Count;
-            var col = new Vector4(color, Math.Clamp(rock, 0f, 1f + PlanetEdits.Loose)); // (over 1: no rock layers: PlanetEdits.Loose)
+            var col = new Vector4(color, Math.Clamp(rock, 0f, 1f + PlanetEdits.LooseShade)); // (over 1: no rock layers: PlanetEdits.LooseShade)
             Verts.Add(new DugVertex { Pos = a, Normal = n, Color = col });
             Verts.Add(new DugVertex { Pos = b, Normal = n, Color = col });
             Verts.Add(new DugVertex { Pos = c, Normal = n, Color = col });

@@ -402,6 +402,9 @@ public sealed partial class PlanetEdits : IDigGround
         return ci0 <= ci1 && cj0 <= cj1;
     }
 
+    /// <summary>Laid ground the measures counted, by kind (<see cref="IDigGround.Loose"/>; hard rock, GroundHardness.cs).</summary>
+    public float[] Loose { get; } = new float[(int)GroundKind.COUNT];
+
     /// <summary>What <paramref name="op"/> would change (cubic metres, by kind of ground), without changing it. As <see cref="TerrainEdits.Measure"/>.</summary>
     public float Measure(in DigOp op, ReadOnlySpan<GroundKind> surfaceGives, float stoneDepth, Span<float> byKind)
     {
@@ -462,7 +465,7 @@ public sealed partial class PlanetEdits : IDigGround
             if (b <= a)
                 continue;
             total += (b - a) * area;
-            var laid = FillBands.Take(bands, a, b, byKind, area); // (what fills laid there, by kind; the rest is the world's own ground)
+            var laid = FillBands.Take(bands, a, b, byKind, Loose, area); // (what fills laid there, by kind; the rest is the world's own ground)
             var deep = MathF.Min(b, stoneBelow);
             var inStone = deep > a ? deep - a - FillBands.Overlap(bands, a, deep) : 0;
             byKind[(int)GroundKind.Stone] += inStone * area;
@@ -1369,14 +1372,14 @@ public sealed partial class PlanetEdits : IDigGround
     /// <summary>How a column looks at an altitude on a dug face: a fill's own colour, else freshly dug ground by its depth, in the world's colours (<see cref="TerrainEdits.DugShade"/>).</summary>
     /// <remarks>
     /// The world's own ground takes its rock layers where it is rocky (the ground shader's strata, per pixel); a fill or an ore face
-    /// doesn't, and says so by its rockiness plus <see cref="Loose"/> (PlanetRenderer's shader takes it off again).
+    /// doesn't, and says so by its rockiness plus <see cref="LooseShade"/> (PlanetRenderer's shader takes it off again).
     /// </remarks>
     private (Vector3 Color, float Rock) Shade(int c, float y, bool covered, Dir3 dir)
     {
         var kind = FillBands.KindAt(Bands(c), y);
         var (col, rock) = Shade(c, y, covered, kind);
         if (kind >= 0)
-            return (col, rock + Loose);
+            return (col, rock + LooseShade);
         if (_p.OreShade is not { } ore)
             return (col, rock);
         var depth = _orig[c] - y;
@@ -1384,15 +1387,15 @@ public sealed partial class PlanetEdits : IDigGround
             return (col, rock);
         var r = _r + y;
         var at = new Vector3((float)(_p.Cx + dir.X * r), (float)(_p.Cy + dir.Y * r), (float)(_p.Cz + dir.Z * r));
-        return ore.OreTint(at, depth, out var tint) ? (Vector3.Lerp(col, tint * (covered ? 0.6f : 1f), TerrainEdits.OreShadeShare), rock + Loose) : (col, rock);
+        return ore.OreTint(at, depth, out var tint) ? (Vector3.Lerp(col, tint * (covered ? 0.6f : 1f), TerrainEdits.OreShadeShare), rock + LooseShade) : (col, rock);
     }
 
     /// <summary>
     /// Added to a dug face's rockiness where no rock layers are to be drawn on it (a fill, an ore face): the shader reads a vertex's
-    /// rockiness over 1 as that much "loose" (up to all of it at <see cref="Loose"/>) and takes it off, so a corner shared by a fill and the
+    /// rockiness over 1 as that much "loose" (up to all of it at <see cref="LooseShade"/>) and takes it off, so a corner shared by a fill and the
     /// world's own ground blends between the two.
     /// </summary>
-    public const float Loose = 2f;
+    public const float LooseShade = 2f;
 
     private (Vector3 Color, float Rock) Shade(int c, float y, bool covered, int kind)
     {
@@ -1426,7 +1429,7 @@ public sealed partial class PlanetEdits : IDigGround
         if (depth < 0.01f)
             return (new Vector3(own.X, own.Y, own.Z), own.W);
         var (col, rock) = Shade(c, y, false, dir);
-        var loose = rock > 1.5f ? Loose : 0; // (an ore face: the fade is in its colour, not its flag)
+        var loose = rock > 1.5f ? LooseShade : 0; // (an ore face: the fade is in its colour, not its flag)
         var f = depth / TerrainEdits.ShadeFade;
         return (Vector3.Lerp(new Vector3(own.X, own.Y, own.Z), col, f), own.W + (rock - loose - own.W) * f + loose);
     }

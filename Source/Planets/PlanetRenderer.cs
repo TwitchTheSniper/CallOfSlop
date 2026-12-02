@@ -362,7 +362,7 @@ public sealed unsafe partial class PlanetRenderer
             float wet = smoothstep(mix(0.45, 0.97, wall), mix(0.65, 1.02, wall), -vColor.a);
             vec3 lit = vec3(0.0);
             vec3 base = vColor.rgb;
-            // Dug ground (PlanetEdits.Loose): a rockiness over 1 marks a fill or an ore face, which takes no rock layers; it is
+            // Dug ground (PlanetEdits.LooseShade): a rockiness over 1 marks a fill or an ore face, which takes no rock layers; it is
             // taken off again here (a corner a fill shares with the world's own ground blends: loose rises from 1 to 2).
             float loose = clamp(vColor.a - 1.0, 0.0, 1.0);
             float ra = clamp(vColor.a - 2.0 * loose, 0.0, 1.0);
