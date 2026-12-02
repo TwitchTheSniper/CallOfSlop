@@ -260,12 +260,15 @@ public sealed unsafe partial class PlanetRenderer
         var fog = gfx.FogColor;
         Native.glUniform3f(_dlFog, fog.X, fog.Y, fog.Z);
         Native.glUniform2f(_dlFogRange, gfx.FogRange.X, gfx.FogRange.Y);
-        // Past the next level the ground over a chunk has no mask, so its blocks are under that ground (a heap on top is too
-        // small to see from there), and no chunk past the horizon shows.
-        var reach = _range[Math.Min(2, _levels - 1)];
-        foreach (var m in _dug.Values)
+        // Only blocks under a level-0 page drawn this frame (one whose mask cuts their cells out): past those the coarse
+        // pages take the dug tops themselves (PlanetRendererFar.cs), and a block drawn there would fight them.
+        var e = pl.EditsIfMade;
+        foreach (var (key, m) in _dug)
         {
-            if (m.IndexCount == 0 || !SphereTouchesBox(cam, reach, m.Min, m.Max) || !TerrainRenderer.Visible(planes, m.Min, m.Max))
+            if (m.IndexCount == 0 || e == null || !TerrainRenderer.Visible(planes, m.Min, m.Max))
+                continue;
+            e.BlockOf(key, out var face, out var i0, out var j0);
+            if (!_pageOf.TryGetValue(KeyOf(face, 0, i0 / PageCells, j0 / PageCells), out var page) || _pageUsed[page] != _frame)
                 continue;
             Native.glUniform3f(_dlOrigin, m.Origin.X, m.Origin.Y, m.Origin.Z);
             m.Vao.Bind();
