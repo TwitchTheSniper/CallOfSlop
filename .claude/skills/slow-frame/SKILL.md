@@ -44,7 +44,7 @@ Both traces slow the frame while they run: use them to find the place, never for
 
 ## 4. Show the fix
 
-1. Build the base and the change into separate folders (`dotnet build -c Release --no-restore -o ..\bench-base`), and run `--bench --out` from each, back to back, alone on the PC.
+1. Build the base and the change into separate folders (`dotnet build -c Release --no-restore -nologo -p:NoWarn=BRUTALCORE0011 -o ..\bench-base`), and run `--bench --out` from each, back to back, alone on the PC.
 2. `--bench-compare base.json new.json`: a spot is WORSE when its median fps fell past the noise (5%) or its 99th percentile rose past twice that; the exit code is the number of WORSE spots.
 3. Report the spots that moved, in numbers, and what you could not measure. A change that costs frames needs the user's OK before it merges; a fix that wins at one spot and loses at another is reported as both.
 4. If the cause was one seen before, add its line to `.claude/rules/performance.md`.
