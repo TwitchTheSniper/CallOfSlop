@@ -112,16 +112,18 @@ public static class DesignSeats
         var b = d.Box(r);
         // An interior piece (DesignFurnishings) keeps its own half sizes in from the walls; a wall one backs onto the nearest wall.
         var s = Math.Max(0.25, p.Size);
+        // (a piece built as a game part takes the part's own footprint and height, at its own size: DesignRealParts)
+        var (fHx, fHz, fH) = DesignRealParts.Half(p) is { } rh ? (rh.Hx, rh.Hz, rh.H) : fur is null ? (0, 0, 0) : (fur.Hx * s, fur.Hz * s, fur.H * s);
         // (and stands on its shell's floor, clear of its walls: DesignScene.FloorTop, ShellDepth)
         var wall = fur is null ? 0 : DesignScene.ShellDepth(r) + (r.Wear is "Worn" or "Wrecked" ? DesignScene.WearDepth : 0); // (a worn room's panels stand further off its walls)
-        double inX = fur is null ? Inset : fur.Hx * s + 0.02 + wall, inZ = fur is null ? Inset : fur.Hz * s + 0.02 + wall;
+        double inX = fur is null ? Inset : fHx + 0.02 + wall, inZ = fur is null ? Inset : fHz + 0.02 + wall;
         double In(double v, double lo, double hi, double inset) => hi - lo <= 2 * inset ? (lo + hi) / 2 : Math.Clamp(v, lo + inset, hi - inset);
         // Plan axes a (across) and l (along), the floor's up axis; stacked decks have up as -z (a floor is the deck's aft face).
         int ax = 0, al = d.Stacked ? 1 : 2, upA = d.Stacked ? 2 : 1;
         // A room out to the hull reaches past its box to the skin on the sides that expand (Karl, 2026-11-30: furniture kept to the box
         // left a wide empty strip along a slanted hull): the across limits there are the skin's, at every height the piece stands to and
         // along its whole footprint, less the side's lining (SkinOff), so a piece goes against the outer wall where it fits under the skin.
-        var top = (fur is null ? SeatH : fur.H * s) + (fur is null ? 0 : DesignScene.FloorTop(r));
+        var top = (fur is null ? SeatH : fH) + (fur is null ? 0 : DesignScene.FloorTop(r));
         var (bl, br) = r.ToHull ? DesignScene.Expands(d, r) : (false, false);
         (double Lo, double Hi) Across(double v, double half)
         {

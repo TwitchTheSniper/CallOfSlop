@@ -1283,7 +1283,8 @@ public static partial class DesignScene
         }
         PieceWeapons.Check(d, c); // weapons' reserved volumes (Karl, 2026-11-26)
         DesignEngines.Check(d, c); // engines' trains by the game's rules, and their fuel (Karl, 2026-12-01)
-        DesignCatalogue.Check(d, c); // catalogue part pieces with no part, or one the game doesn't know (Sean, 2026-12-01)
+        DesignCatalogue.Check(d, c);
+        DesignRealParts.Check(d, c); // pieces built as game parts: unknown parts, mirrored copies of one-sided parts, skin parts tilted past 15 degrees (brief A, 2026-12-02) // catalogue part pieces with no part, or one the game doesn't know (Sean, 2026-12-01)
         DesignSeats.Check(d, c); // a helm to fly it (Karl, 2026-11-26)
         DesignFurnishings.Check(d, c); // interior pieces that fit their rooms (Karl, 2026-11-27)
         DesignSwitchPieces.Check(d, c); // light switches with a room and lights to work (Karl, 2026-11-30)
@@ -1910,7 +1911,7 @@ public static partial class DesignScene
         }
         else if (kind.Socket == "shaft")
             PieceKinds.BoardingHatch(m, HatchWellDepth(d, p, w)); // (its well in to the floor over it and no further)
-        else if (!DesignHangar.Draw(d, p, w, m, shut) && !DesignFittings.Draw(p, w, m) && !DesignCatalogue.Draw(p, w, m) && !DesignEngines.Draw(p, w, m) && !DesignLightBars.Draw(d, p, m) && !DesignSwitchPieces.Draw(d, p, m) && !DesignArmour.Draw(d, p, m))
+        else if (!DesignRealParts.Draw(p, w, m) && !DesignHangar.Draw(d, p, w, m, shut) && !DesignFittings.Draw(p, w, m) && !DesignCatalogue.Draw(p, w, m) && !DesignEngines.Draw(p, w, m) && !DesignLightBars.Draw(d, p, m) && !DesignSwitchPieces.Draw(d, p, m) && !DesignArmour.Draw(d, p, m))
             kind.Draw(m);
         if (p.RecessClad && p.Recess > 0)
         {
@@ -2175,7 +2176,7 @@ public static partial class DesignScene
               .Append(",\"gapAuto\":").Append(ShipDesign.S(AutoGap(d, h, kind.Opening is null ? 0 : 0.15 * p.Size * p.Hole + p.Clad)))
               .Append(",\"onPair\":").Append(h.Copies == 2 ? "true" : "false").Append(",\"turn\":").Append(ShipDesign.S(p.Turn))
               .Append(",\"glassW\":").Append(ShipDesign.S(p.GlassW)).Append(",\"glassH\":").Append(ShipDesign.S(p.GlassH)).Append(",\"shape\":").Append(Q(p.Shape))
-              .Append(DesignHangar.SceneJson(d, p)).Append(DesignFittings.SceneJson(d, p, w)).Append(DesignSeats.SceneJson(p)).Append(DesignRamp.SceneJson(p, p.Kind == DesignRamp.Kind ? RampDepth(d, p, w) ?? 0 : 0)).Append(DesignLightBars.SceneJson(d, p)).Append(DesignSwitchPieces.SceneJson(d, p)).Append(DesignArmour.SceneJson(p)).Append(DesignCatalogue.SceneJson(p)).Append(DesignEngines.SceneJson(p))
+              .Append(DesignHangar.SceneJson(d, p)).Append(DesignFittings.SceneJson(d, p, w)).Append(DesignSeats.SceneJson(p)).Append(DesignRamp.SceneJson(p, p.Kind == DesignRamp.Kind ? RampDepth(d, p, w) ?? 0 : 0)).Append(DesignLightBars.SceneJson(d, p)).Append(DesignSwitchPieces.SceneJson(d, p)).Append(DesignArmour.SceneJson(p)).Append(DesignCatalogue.SceneJson(p)).Append(DesignRealParts.SceneJson(p)).Append(DesignEngines.SceneJson(p))
               .Append(",\"room\":").Append(p.Room).Append(",\"socket\":").Append(kind.Socket is null ? "null" : Q(kind.Socket)).Append(",\"ok\":").Append(c.PieceOk.GetValueOrDefault(p.Id, true) ? "true" : "false")
               .Append(",\"at\":[").Append(ShipDesign.S(w.O[0])).Append(',').Append(ShipDesign.S(w.O[1])).Append(',').Append(ShipDesign.S(w.O[2])).Append("],\"mesh\":");
             sb.Append(mesh);

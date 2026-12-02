@@ -124,7 +124,7 @@ public static class DesignStats
                     f.Gunners += copies;
                 continue;
             }
-            f.PieceKg += DesignEngines.Is(p.Kind) ? DesignEngines.Kg(p) * copies : pieceKg(p); // (an engine is the game's parts: their own masses)
+            f.PieceKg += DesignEngines.Is(p.Kind) ? DesignEngines.Kg(p) * copies : DesignRealParts.Of(p.Kind) is { } rp && DesignRealParts.Kg(p) is var rkg and > 0 ? (rkg + (rp.Skin ? DesignRealParts.PadKg(d, p) : 0)) * copies : pieceKg(p); // (a real part's own mass, and a skin one's pad: DesignRealParts) // (an engine is the game's parts: their own masses)
             if (PieceWeapons.MountOf(p.Kind) is not null)
                 f.Guns += copies;
             if (p.Kind == "Life support unit")

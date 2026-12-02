@@ -18,6 +18,11 @@
     <!-- The engines' part files (DesignEngines.PartText): drawn from the game's own parts, as the game draws them. -->
     <EmbeddedResource Include="../../Constructs/Parts/EngineTrain/*.json" LogicalName="parts/EngineTrain/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Constructs/Parts/ShipWorks/DriveNozzle*.json;../../Constructs/Parts/ShipWorks/DriveCore*.json;../../Constructs/Parts/ShipWorks/FuelPump*.json;../../Constructs/Parts/ShipWorks/CoolantExchanger*.json;../../Constructs/Parts/ShipWorks/HullMount*.json;../../Constructs/Parts/ShipWorks/TurretRing*.json" LogicalName="parts/ShipWorks/%(Filename)%(Extension)" />
+    <!-- The pieces built as game parts (DesignRealParts.Table): drawn from the parts' own files. -->
+    <EmbeddedResource Include="../../Constructs/Parts/Interior/Furniture/Locker.json" LogicalName="parts/Interior/Furniture/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/CrewFittings/CrashCouch.json" LogicalName="parts/CrewFittings/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Containers/StandardContainer?m.json" LogicalName="parts/Containers/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Constructs/Parts/Systems/Control/LongRangeSensor.json" LogicalName="parts/Systems/Control/%(Filename)%(Extension)" />
     <!-- The module sockets' part (PieceWeapons: a Module socket draws the game's Round Module Socket). -->
     <EmbeddedResource Include="../../Constructs/Parts/Modules/Round/RoundModuleSocket*.json" LogicalName="parts/Modules/Round/%(Filename)%(Extension)" />
   </ItemGroup>
