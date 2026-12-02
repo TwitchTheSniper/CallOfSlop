@@ -49,6 +49,7 @@ public static partial class SelfTest
     {
         var previous = World.Map;
         var previousMover = World.Mover;
+        DiggingTable.Current.SlumpOn = false; // (these count the drill's own ops: GameSandboxSlump.cs adds its own; the finally loads the table again)
         try
         {
             SculptBasics();
@@ -600,6 +601,7 @@ public static partial class SelfTest
             away.Y = t.Sample(away.X, away.Z);
             var near = new Vector3(stand.X + 0.7f, 0, stand.Z);
             near.Y = t.Sample(near.X, near.Z);
+            inv.Materials[dirtId] = 500; // (a fill takes about 100 dirt a cubic metre: enough for the refusals to be about the place)
             SculptLook(g, me, near);
             Refused("over your own feet", "bury", () => Click([GameAction.Aim]));
             var beam = ConstructBuild.PlaceNew(g.Constructs, ConstructParts.Need("Square Beam 0.5 m"), away + new Vector3(0.6f, 0, 0), 0);
@@ -766,6 +768,8 @@ public static partial class SelfTest
         var clock = Stopwatch.StartNew();
         var now = 0.0;
         var wasInfinite = sb.InfiniteParts;
+        var slump = DiggingTable.Current.SlumpOn;
+        DiggingTable.Current.SlumpOn = false; // (these count the drill's own ops: GameSandboxSlump.cs adds its own)
         yard.RestoreProps();
         World.SetMap(yard);
         TerrainData Copy()
@@ -888,6 +892,7 @@ public static partial class SelfTest
         }
         finally
         {
+            DiggingTable.Current.SlumpOn = slump;
             sb.InfiniteParts = wasInfinite;
             yard.RestoreProps();
             World.SetMap(previous);

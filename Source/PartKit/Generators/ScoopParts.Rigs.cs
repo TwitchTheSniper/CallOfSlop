@@ -15,7 +15,7 @@ namespace CallOfSlop.PartKit.Generators;
 ///                    mouth. While another half's lip meets its lip the grab is shut and holds its load at any angle ("pair").
 ///   Wheel Bucket     a bucket wheel's: short and wide, a rounded back and a bolting flange for the rim; it tips out at the top of the turn.
 ///   Ladder Bucket    a bucket ladder's: a tub with a plain lip and two link lugs on its back for the chain's pins.
-/// Mass, capacity and cut force follow the scoop kit's rules (ScoopParts.Make): the fill box's volume at 10 units a cubic metre, the
+/// Mass, capacity and cut force follow the scoop kit's rules (ScoopParts.Make): the fill box's volume at a bin's 400 units a cubic metre, the
 /// plate's area at the class's weight, and the cut force by the width to the power 1.5, never under 2.5 times the bucket's weight.
 /// </summary>
 public sealed partial class ScoopParts
@@ -41,12 +41,12 @@ public sealed partial class ScoopParts
         }
     }
 
-    /// <summary>The scoop block and the store: the fill box from its corners, capacity at 10 units a cubic metre.</summary>
+    /// <summary>The scoop block and the store: the fill box from its corners, capacity at a bin's 400 units a cubic metre.</summary>
     private static void Store(Part p, double[] fmin, double[] fmax, double xl, double xh, double edgeY, double edgeZ, double[] rimA, double[] rimB, double[] mouth,
         double reach, double force, double bite, int bites, int spill, double pour, params (string Key, object? Value)[] more)
     {
         var volume = (fmax[0] - fmin[0]) * (fmax[1] - fmin[1]) * (fmax[2] - fmin[2]);
-        var capacity = Math.Max(2, Py.RoundInt(volume * Units));
+        var capacity = Math.Clamp(Py.RoundInt(volume * Units), 2, ConstructStoreVolume.MaxBulk);
         var scoop = new PyDict
         {
             ["edge"] = Py.L(Vec(xl, edgeY, edgeZ), Vec(xh, edgeY, edgeZ)),

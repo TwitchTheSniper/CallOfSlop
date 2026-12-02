@@ -39,6 +39,8 @@ public static partial class SelfTest
     {
         var previous = World.Map;
         var previousMover = World.Mover;
+        var slump = DiggingTable.Current.SlumpOn;
+        DiggingTable.Current.SlumpOn = false; // (these count the ops craters and drills make: GameSandboxSlump.cs adds its own)
         try
         {
             World.Mover = ClassicMover.Instance;
@@ -55,6 +57,7 @@ public static partial class SelfTest
         }
         finally
         {
+            DiggingTable.Current.SlumpOn = slump;
             World.Mover = previousMover;
             World.SetMap(previous);
         }

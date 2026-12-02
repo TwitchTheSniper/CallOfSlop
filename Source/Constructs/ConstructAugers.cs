@@ -81,7 +81,7 @@ public static class ConstructAugers
         if (pull < 0.01f)
             return; // (no gravity: nothing falls out of the spout)
         var down = gravity / pull;
-        a.Pour = MathF.Min(a.Pour + d.AugerRate * ConstructScoops.Every / World.TickRate, d.BulkCapacity);
+        a.Pour = MathF.Min(a.Pour + d.AugerRate * RecyclingTable.Current.BinShare(st.Material) * ConstructScoops.Every / World.TickRate, d.BulkCapacity); // (by volume: loose ground and ore are a quarter of the units a cubic metre)
         var units = Math.Min((int)a.Pour, st.Amount);
         if (units <= 0)
             return;

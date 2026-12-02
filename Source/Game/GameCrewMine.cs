@@ -503,7 +503,7 @@ public sealed partial class Game
     }
 
     private bool MineBinTakes(Construct c, int bin, byte mat) =>
-        Constructs.StoreOf(c, bin) is { KindN: 0 } st && (st.Amount == 0 || st.Material == mat) && ConstructStorage.BinTakes(c.DefOf(bin), mat) && st.Amount < ConstructStorage.Capacity(c, bin);
+        Constructs.StoreOf(c, bin) is { KindN: 0 } st && (st.Amount == 0 || st.Material == mat) && ConstructStorage.BinTakes(c.DefOf(bin), mat) && st.Amount < ConstructStorage.Capacity(c, bin, st);
 
     /// <summary>Home: the shell left standing by the bin (the body wakes in the chair and walks back to the rack), or the drill carried back to the rack.</summary>
     private void MineHome(int k, Construct c, CrewShip s)

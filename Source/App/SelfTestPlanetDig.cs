@@ -17,6 +17,8 @@ public static partial class SelfTest
     private static void CheckPlanetDig()
     {
         var previous = World.Map;
+        var slump = DiggingTable.Current.SlumpOn;
+        DiggingTable.Current.SlumpOn = false; // (these count the ops a crater and the drill make: GameSandboxSlump.cs adds its own)
         try
         {
             var map = TestPlanet();
@@ -45,6 +47,7 @@ public static partial class SelfTest
         }
         finally
         {
+            DiggingTable.Current.SlumpOn = slump;
             World.Map.RestoreProps();
             World.SetMap(previous);
         }

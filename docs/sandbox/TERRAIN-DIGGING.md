@@ -174,6 +174,37 @@ towards dirt. A change marks the coarse pages over it, made again two a frame wh
 the old page is drawn until the new one is in. Reading tops costs at most `FarDugMs` (1 ms) a frame. `--no-far-dug`
 leaves the coarse pages as built (a before picture). Window verb `crater R [TARGET]` (host) digs a crater to look at:
 `crater 60 geo 30,30; view geo 30,30|1000,400,0`. Flat streamed terrain still shows dug ground only near the camera.
+### Water in dug ground
+
+A pit dug below a sea's or a lake's level and joined to it by dug ground floods to that level (terrain brief H,
+2026-12-02; `Source/Planets/PlanetEditsWater.cs`). A sea's water as built is its flat top, which is ground; in dug cells
+the columns are the ground, so the water there is worked out as a **flood**:
+
+- **Sources.** When a cell is first dug, `FloodStep` sorts it: near a wet sea (its reach and two cells) or not. In one near,
+  a column whose ground as built is the sea's water top is a source at that sea's level (`Planetoid.SeaLevelAt`), and so is
+  one on a face's seam whose untouched neighbour over the seam is (within a face a dug border column touches the cell
+  beside it, so that ground is a column of its own).
+- **Spread.** From every source whose highest top is still at or under its level, the water runs four ways through dug
+  columns whose highest top is under the level (over cells and face seams). A flooded column holds water from its highest
+  top to the level. Filled ground over the level is dry, a dam across a trench dries what is past it, and a pit nothing
+  joins stays dry. Caves and tunnels under a top don't fill. Rivers keep the ground as built.
+- **Cost.** Worked out again only when the ground or the sources change, a slice a call: at most `FloodBudget` columns and
+  0.25 ms of sorting cells. The answer in use is the last finished one (two buffers), so water lags a dig by a few ticks.
+  A 40 m blast crater on a shore floods 24,000 columns in about 18 steps, the slowest about 1.3 ms (warm code). The
+  server steps it in the Sandbox tick (for the zombies); every peer's renderer steps its own planetoid's (nothing on the
+  wire: every peer has the same columns).
+- **Answers.** `Planetoid.WaterDepth` keeps its signatures and its answers on undug ground. In a dug column near a sea it
+  answers from the flood: the water over the column's top (or over height `h` in the fields' overload; nothing over the
+  level or down a cave), and in a column of the sea's own at least the sea's depth there; a dry one -1.
+  `CrowdDeepWater` (the crowd's walls) still reads the ground as built.
+- **Drawing.** `PlanetRendererFlood.cs`: a quad per flooded column at the level, 5 mm up, one mesh per drawing block, drawn
+  with the dug blocks' program, whose fragment shader draws a fourth channel under -1 as water of that depth (waves,
+  foam, the deep's colour). Its edges follow the columns. It is drawn where the dug blocks under it are (under level-0
+  pages); past them the coarse pages show the dug tops as ground, with no water yet.
+- **Trying it.** `--flood-check [--map Tangle] [--at LAT,LON]` (headless, `floodcheck.log`): a trench from a lake's water
+  inland, a pit beside it, a dam, a 40 m shore crater, the depths along each and the slowest step. In a window run,
+  `flood [LAT,LON]` digs the same on the host through `Game.Dig` and `flood read` prints this peer's flood.
+- **Later.** Canals and rivers in dug ground, dams that hold a level of their own, pumps, water under roofs, the crowd.
 
 ## Rules
 
@@ -187,6 +218,7 @@ leaves the coarse pages as built (a before picture). Window verb `crater R [TARG
   the world. Each scoop keeps R(k)^2 = R(k-1)^2 - step^2, so it always meets the one
   before it and leaves no shelf on open ground (a steep slope may keep a thin lip: overhangs are allowed, as below).
 - **Scoops.** A bucket on an arm takes bites when it is really pushed in, and pours dirt, stone and sand back as fill (docs/sandbox/CONSTRUCTS.md "Scoops"). Same ops, same log.
+- **Slumping.** Loose ground left too steep slides down by itself ([Slumping](#slumping)).
 - **Network.** The server applies an op and broadcasts it (`Msg.TerrainDig`, 15 bytes per op, protocol 108). A joiner
   gets the ground's state by block, nearest first, then the live ops ([Pit blocks](#pit-blocks)). The ops use no trigonometry, so every peer
   ends with the same ground. Only ops that changed something are logged, and nothing limits how many there are.
@@ -207,7 +239,7 @@ leaves the coarse pages as built (a before picture). Window verb `crater R [TARG
 
 The ground drill (tool wheel; `ConstructTool.GroundDrill`, wire byte 7; held model `Constructs/Tools/HandDrill.json`) digs and
 fills with the crosshair. The numbers are in `Constructs/Digging.json` (`DiggingTable`, ConstructDigging.cs): 5 m reach, a
-ball of 0.8 m radius, one every 0.3 s while held, 10 units a cubic metre both ways.
+ball of 0.8 m radius, one every 0.3 s while held, 100 units a cubic metre both ways (1,600 kg of dirt: gathering-and-salvage.md "Weight and mixed loads").
 
 - **LMB digs** a `DigKind.Scoop` at the aimed ground through `Game.Dig`. Bedrock holds; the drill module's 1.5 m limit doesn't
   apply. The tool stays on while held and bores deeper at the rate; digging has nothing of its own to act on, and it stops
@@ -335,6 +367,39 @@ place, not by the order cells were dug).
   writing every block is about 205 ms (120 us a block: once, after an old save loads, spread by the upkeep), and with the blobs kept a
   save's state takes 1 ms. A joiner replays it in 174 ms (the folded log took 299 ms). The upkeep is 3 us a tick, at worst 0.28 ms when it
   writes a block. The worst op in the pit is 0.14 ms (a fold was 4 ms). Before this the server stopped at 65,536 ops.
+
+## Slumping
+
+Heaps and dirt walls behave like dirt; rock holds a face (`GameSandboxSlump.cs`, numbers under `"slump"` in `Constructs/Digging.json`).
+
+- **Where it looks.** Every op the server applies (`Game.Dig`) notes a spot round it, its radius plus two steps (a grade or bench
+  cut: its middle and half its run more; at most 72 m). The queue holds 64 spots; a new op where one already is starts that
+  one over. Each tick the server looks at `scanPerTick` (48) points of the spots, on a grid `step` (1 m) apart in the ground's
+  own frame (a planetoid's tangent plane), every other pass shifted half a step. A spot gets a second pass always and more while
+  it still moves ground (`passes`, 8), then leaves the queue. A move notes a small spot of its own (`follow`, 3 m), so a slide
+  carries on up a wall.
+- **What is too steep.** Each point's highest top is compared with its neighbours a step along both axes and both diagonals.
+  A pair moves when one of them is dug or filled (ground nobody touched holds any face) and the high one stands over the low one by
+  more than its angle of repose allows, and by more than the ground as built did there, by at least `minExcess` (0.2 m). The
+  angle is the material's: sand 33 degrees, dirt laid as fill (its top over the surface as built) 35, dug dirt 40. What the
+  material is comes from `Measure` of the scoop, as digging gives it: stone (more than 3 m under the surface as built, rock,
+  stone fills) holds a face, so a 10 m bench wall in dirt slumps only in its top 3 m.
+- **A move.** A `DigKind.Scoop` off the high column's edge (radius half the excess, 0.4 to 0.8 m) and a fill of the same
+  kind at the foot. What comes off runs on downhill (`runout`, 24 m at most) while the ground under it is still steeper than it
+  rests at, so a crater's rim gathers in its bowl. The fill's ball sits 0.4 of its radius under the foot's top (a low cap, no
+  air under its sides) and is sized by `Measure` after the scoop for what the scoop really took, read off the columns round it
+  (a thin roof falls in with a scoop: more than `Measure` says), plus what earlier fills of that kind came short of (carried
+  up to 8 cubic metres). Volume is kept to about 1% over thousands of moves. Both are ordinary ops through `Game.Dig`: every
+  peer applies the same ops, a joiner replays them, a save keeps them, and nothing new is on the wire.
+- **Who it spares.** Nothing is filled onto a player or a body, and no ground is taken from under one: a move whose scoop
+  ball would touch one holds (`FillBuries`' rule both ways, a body by its whole box). The caves a fresh world digs for itself don't slump.
+- **Its bounds.** Moves come out of the scoops' op budget: two ops a move, at most `movesPerStep` (1) a scoop step of 0.1 s,
+  only while `ScoopOps` has two left. Its own work in a tick is a few hundredths of a millisecond (0.5 ms at most on the cloud
+  box); the dig ops it makes cost what any op costs (since the ground is kept by block, no fold spikes).
+- **How fast.** About 0.1 to 1 cubic metre a move, ten moves a second. Tried headless on Construct Yard and Tangle: a tipped heap
+  of six fills settles in 6-9 s, a 2.5 m trench in 8 s (a player 2 m from its lip stays standing), a 10 m bench wall in dirt in
+  about 5 minutes; a 30 m crater's rim is still sliding after 15 minutes. `movesPerStep` speeds it up at the cost of the scoops'
+  budget. `"on": false` turns it off.
 
 ## Next slices
 

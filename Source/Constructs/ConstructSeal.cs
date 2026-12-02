@@ -322,7 +322,7 @@ public static class ConstructSeal
         {
             amount = st?.Amount ?? 0; // (parts in crates stay: only bulk runs out)
             ConstructStoreVolume.Usable(c, part, out var bmin, out var bmax);
-            total = ConstructStoreVolume.UnitsFor(bmin, bmax);
+            total = ConstructStoreVolume.UnitsFor(bmin, bmax) * (st is { Amount: > 0 } ? RecyclingTable.Current.BinShare(st.Material) : 1); // (loose bulk by volume: a box full of dirt holds a quarter of the units)
         }
         if (amount <= 0)
             return;
