@@ -2578,8 +2578,8 @@ public static unsafe partial class Program
             GunModel.AdsCutaway = 0;
         }
         pass.Dispose();
-        using (Perf.Pass(PerfArea.PostFx, PerfGpuPass.PostFx))
-            PostFx.ApplyEye(Gfx, fb.X, fb.Y, (float)FrameDt); // (the eye's exposure over the world and the gun, not the HUD: Fx/PostFx.Eye.cs)
+        using (Perf.Pass(PerfArea.PostFx, PerfGpuPass.Eye))
+            PostFx.ApplyEye(Gfx, fb.X, fb.Y, now); // (the eye's exposure over the world and the gun, not the HUD: Fx/PostFx.Eye.cs)
 
         // ---- HUD ------------------------------------------------------------
         Gfx.MarkGlow = false;

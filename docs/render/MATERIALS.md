@@ -196,7 +196,8 @@ back buffer is resolved once into a texture, and everything works from that at s
   between 1 and `EyeMaxGain` (2), from last frame's gain (two one-texel targets in turn: nothing is read back); a full-screen pass
   multiplies rgb by it (blend `DST_COLOR, ONE`, discarded at a gain of 1). Open ground by day averages over the key, so it is drawn
   exactly as before; an unlit room at the 3% floor opens to twice as bright over `EyeOpenSeconds` (2.5 s) and closes again over
-  `EyeCloseSeconds` (0.45 s) in daylight. A frame gap over 1 s (a load) starts it at its target. The gun is lit by the light at the eye,
+  `EyeCloseSeconds` (0.45 s) in daylight. A gap of over half a second since its last frame (a load, a menu) starts it at its
+  target. Its GPU time is its own F9 line, Eye adjustment. The gun is lit by the light at the eye,
   so it adapts with the room; the HUD and menus never pass through it.
 
 `PerfGpuPass`: Ambient occlusion, Particles, Bloom and heat haze are their own lines in the F9 window; `--gl-bench` has `particles` and `post`.

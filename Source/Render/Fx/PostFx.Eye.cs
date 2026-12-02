@@ -87,7 +87,8 @@ public static unsafe partial class PostFx
     private static GlProgram _eyeLum, _eyeAdapt, _eyeApply;
     private static int _lEyeLumTexel, _lEyeAdapt, _lEyeTau;
     private static readonly Target EyeLum = new(), EyeA = new(), EyeB = new();
-    private static bool _eyeReady, _eyeBroken, _eyeFlip, _eyeReset = true;
+    private static bool _eyeReady, _eyeBroken, _eyeFlip, _eyeBlitChecked, _eyeReset = true;
+    private static double _eyeLastAt = double.NegativeInfinity; // (Glfw time of the last frame it ran: a gap means a load or a menu)
     private static long _sceneCopiedAt = -1; // (the render frame, StreamRing.Frame, Apply last copied the back buffer into Scene)
 
     public static bool Eye => EyeOn && !EyeForcedOff;
@@ -128,10 +129,13 @@ public static unsafe partial class PostFx
 
     /// <summary>
     /// The eye's exposure over the world and the first-person gun: call once a main frame, after the gun and before the HUD.
-    /// <paramref name="dt"/> is the frame's time; a long gap (a load, a pause) starts the eye afresh at its target.
+    /// <paramref name="now"/> is the frame's clock (s); a gap of over half a second since it last ran (a load, a menu: the world isn't
+    /// drawn then, and FrameDt is capped at 0.1 s, so it can't tell) starts the eye afresh at its target.
     /// </summary>
-    public static void ApplyEye(Renderer gfx, int w, int h, float dt)
+    public static void ApplyEye(Renderer gfx, int w, int h, double now)
     {
+        var gap = now - _eyeLastAt;
+        _eyeLastAt = now;
         if (!Eye || w <= 0 || h <= 0)
         {
             _eyeReset = true;
@@ -142,10 +146,27 @@ public static unsafe partial class PostFx
         Resize(w, h);
         if (_sceneCopiedAt != StreamRing.Frame)
         {
-            // No bloom or haze copy this frame: the back buffer as it is now (the gun in it too).
+            // No bloom or haze copy this frame: the back buffer as it is now (the gun in it too). The first blit is checked on its
+            // own (glGetError only, pending errors cleared first, as Apply's), so a failed copy turns the eye off with a log line
+            // rather than measuring an undefined picture.
+            if (!_eyeBlitChecked)
+                for (var k = 0; k < 16 && Native.glGetError() != 0; k++) { }
             Native.glBindFramebuffer(GL_READ_FRAMEBUFFER, Renderer.MainFbo);
             Native.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, Scene.Fbo);
             Native.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            if (!_eyeBlitChecked)
+            {
+                _eyeBlitChecked = true;
+                var e = (uint)Native.glGetError();
+                if (e != 0)
+                {
+                    Console.WriteLine($"[postfx] eye adjustment off: the back buffer could not be copied (GL error 0x{e:x}, {w}x{h})");
+                    _eyeBroken = true;
+                    _eyeReady = false;
+                    End(gfx, w, h);
+                    return;
+                }
+            }
         }
         Begin();
         _eyeLum.Use();
@@ -159,8 +180,8 @@ public static unsafe partial class PostFx
         var (prev, next) = _eyeFlip ? (EyeB, EyeA) : (EyeA, EyeB);
         _eyeFlip = !_eyeFlip;
         _eyeAdapt.Use();
-        var reset = _eyeReset || dt > 1f;
-        Native.glUniform4f(_lEyeAdapt, Math.Clamp(dt, 0f, 1f), reset ? 1f : 0f, EyeKey, EyeMaxGain);
+        var reset = _eyeReset || gap > 0.5;
+        Native.glUniform4f(_lEyeAdapt, (float)Math.Clamp(gap, 0.0, 0.1), reset ? 1f : 0f, EyeKey, EyeMaxGain);
         Native.glUniform2f(_lEyeTau, EyeOpenSeconds, EyeCloseSeconds);
         Bind(Unit1, prev.Tex);
         Pass(next);
