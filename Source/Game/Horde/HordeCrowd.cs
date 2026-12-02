@@ -334,14 +334,17 @@ public sealed partial class HordeCrowd
     public long Bytes => (long)X.Length * (10 * 4 + 8 + 1 + 1 + 4 + 8 + 4 + 8 + 8) + (long)_walk.Length * (1 + 1 + 24 + (_gnd.Length > 0 ? 4 : 0)) + (long)_sStart.Length * 8 + (long)MassCount.Length * 21;
 
     /// <summary>
-    /// Can a crowd on <paramref name="map"/> hold zombies at (x, z)? Not on a round world (a planetoid or point gravity: the
-    /// crowd's ground is a plane), and only inside the grid <see cref="Setup"/> lays from the map's west and north edges
+    /// Can a crowd on <paramref name="map"/> hold zombies at (x, z)? On a planetoid big enough for a window (CrowdWindow.cs),
+    /// anywhere (the game checks the spot against the window: Game.SandboxCrowdCovers); not under other point gravity; on a
+    /// flat map only inside the grid <see cref="Setup"/> lays from the map's west and north edges
     /// (at most 1,024 flow cells a side, about 2 km: a bigger map's middle is past it). docs/sandbox/MASS-HORDE.md, "On
     /// Sandbox maps".
     /// </summary>
     public static bool Covers(Map map, CrowdTuning tuning, float x, float z)
     {
-        if (map.Planetoid != null || map.PointGravity != null)
+        if (map.Planetoid != null)
+            return CrowdWindowGround.Fits(map.Planetoid); // (a round world: a window is laid where the crowd is, HordeCrowd.Window.cs; the game says whether this spot is in it)
+        if (map.PointGravity != null)
             return false;
         var cell = MathF.Max(0.5f, tuning.FlowCell);
         var w = Math.Clamp((int)MathF.Ceiling(map.HalfX * 2 / cell), 1, 1024) * cell;
@@ -356,6 +359,11 @@ public sealed partial class HordeCrowd
         if (ReferenceEquals(_setupMap, map) && Y == floorY && _cell == MathF.Max(0.5f, Tuning.FlowCell) && _sCell == MathF.Max(0.4f, Tuning.SeparationRadius) && _mCell == MathF.Max(1f, Tuning.NetCell))
             return;
         _setupMap = map;
+        Frame = default; // (a flat map: no window, HordeCrowd.Window.cs)
+        _wb = null;
+        _wGround = null;
+        _wPlanet = null;
+        _waitWindow = false;
         Y = floorY;
         _terrain = map.Terrain;
         _halfX = map.HalfX;
@@ -406,21 +414,30 @@ public sealed partial class HordeCrowd
                 }
                 _nmask[r * _cols + c] = m;
             }
+        SetupGrids(map.HalfX, map.HalfZ);
+    }
+
+    /// <summary>The separation grid over the map (or the window), the flow's targets and the mass tier, after the flow cells are laid.</summary>
+    private void SetupGrids(float halfX, float halfZ)
+    {
         _sCell = MathF.Max(0.4f, Tuning.SeparationRadius);
-        _sMinX = -map.HalfX - _sCell;
-        _sMinZ = -map.HalfZ - _sCell;
-        _sFullCols = _sCols = Math.Clamp((int)MathF.Ceiling((map.HalfX * 2 + 2 * _sCell) / _sCell), 1, 4096);
-        _sFullRows = _sRows = Math.Clamp((int)MathF.Ceiling((map.HalfZ * 2 + 2 * _sCell) / _sCell), 1, 4096);
+        _sMinX = -halfX - _sCell;
+        _sMinZ = -halfZ - _sCell;
+        _sFullCols = _sCols = Math.Clamp((int)MathF.Ceiling((halfX * 2 + 2 * _sCell) / _sCell), 1, 4096);
+        _sFullRows = _sRows = Math.Clamp((int)MathF.Ceiling((halfZ * 2 + 2 * _sCell) / _sCell), 1, 4096);
         _sC0 = _sR0 = 0;
-        _sStart = new int[_sCols * _sRows + 1];
-        _sFill = new int[_sCols * _sRows];
+        if (_sStart.Length != _sCols * _sRows + 1)
+        {
+            _sStart = new int[_sCols * _sRows + 1];
+            _sFill = new int[_sCols * _sRows];
+        }
         _flowTick = -1_000_000;
         Array.Fill(_targetCell, -1);
         SetupMass();
     }
 
     /// <summary>Set up for a map (<see cref="Setup"/>): before that there is nothing to tick.</summary>
-    public bool Ready => _sStart.Length > 0;
+    public bool Ready => _sStart.Length > 0 && !_waitWindow;
 
     /// <summary>Grows the particle arrays to <paramref name="n"/> (allocates only when it grows).</summary>
     public void Reserve(int n)

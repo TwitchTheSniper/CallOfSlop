@@ -30,7 +30,7 @@ public sealed unsafe partial class Renderer
     private CrowdGl[]? _crowd;
     private bool _crowdBroken;
     private GlProgram _crowdProgram;
-    private int _cLocViewProj, _cLocCam, _cLocFog, _cLocFogRange, _cLocTex, _cLocAnim, _cLocFrames, _cLocDbgA, _cLocDbgB, _cLocBaseY;
+    private int _cLocViewProj, _cLocCam, _cLocFog, _cLocFogRange, _cLocTex, _cLocAnim, _cLocFrames, _cLocDbgA, _cLocDbgB, _cLocBaseY, _cLocFrame;
     private StreamRing? _crowdRing;
     private int _crowdRingGen = -1;
 
@@ -55,6 +55,8 @@ public sealed unsafe partial class Renderer
         Native.glUniform3f(_cLocDbgA, CrowdTierYellow.X, CrowdTierYellow.Y, CrowdTierYellow.Z);
         Native.glUniform3f(_cLocDbgB, CrowdTierOrange.X, CrowdTierOrange.Y, CrowdTierOrange.Z);
         Native.glUniform1f(_cLocBaseY, inst.BaseY);
+        var frame = inst.Frame; // (a round world's crowd window to the world; identity on a flat map)
+        Native.glUniformMatrix4fv(_cLocFrame, 1, false, &frame.M11);
         var ring = RenderCaps.PersistentBuffers ? _crowdRing ??= new StreamRing(CrowdInstances.Bytes, 65536, "Renderer.crowdRing") : null;
         if (ring != null ? _crowdRingGen != ring.Generation : _crowdRingGen >= 0)
         {
@@ -148,6 +150,7 @@ public sealed unsafe partial class Renderer
         uniform sampler2D uAnim;
         uniform float uFrames;
         uniform float uBaseY;
+        uniform mat4 uFrame; // the crowd's frame to the world (a round world's window; identity on a flat map)
         uniform vec3 uDbgA;
         uniform vec3 uDbgB;
         out vec3 vWorld;
@@ -182,9 +185,10 @@ public sealed unsafe partial class Renderer
             float s = sin(yaw), c = cos(yaw);
             // Turned to its yaw (World.FlatForward: yaw 0 faces -z).
             vec3 w = vec3(local.x * c - local.z * s, local.y, local.x * s + local.z * c) + vec3(iXZ.x, iYPhase.x + uBaseY, iXZ.y);
+            w = (uFrame * vec4(w, 1.0)).xyz;
             vWorld = w;
             vRel = w;
-            vNormal = normalize(vec3(n.x * c - n.z * s, n.y, n.x * s + n.z * c));
+            vNormal = normalize(mat3(uFrame) * vec3(n.x * c - n.z * s, n.y, n.x * s + n.z * c));
             // The box's own frame, for the shared materials' patterns (the box shader's inputs, as Renderer's instanced
             // draw writes them): a crowd that leaves them out doesn't link, and nothing of it is drawn.
             vSize = vec3(length(r0.xyz), length(r1.xyz), length(r2.xyz));
@@ -240,6 +244,7 @@ public sealed unsafe partial class Renderer
             _cLocAnim = Loc("uAnim\0"u8);
             _cLocFrames = Loc("uFrames\0"u8);
             _cLocBaseY = Loc("uBaseY\0"u8);
+            _cLocFrame = Loc("uFrame\0"u8);
             _cLocDbgA = Loc("uDbgA\0"u8);
             _cLocDbgB = Loc("uDbgB\0"u8);
             _crowdProgram.Use();

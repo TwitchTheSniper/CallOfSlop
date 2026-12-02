@@ -310,7 +310,7 @@ public sealed partial class Game
                 note = $"only {room:N0} more zombies fit under the cap ({SandboxZombieCap:N0})";
                 count = room;
             }
-            if (count > SpawnIndividualsMax && !HordeCrowd.Covers(World.Map, ZRules.Crowd, feet.X, feet.Z))
+            if (count > SpawnIndividualsMax && !SandboxCrowdCovers(feet))
                 note = "the far crowd doesn't reach this spot yet: these come as full zombies, up to their cap";
             if (by.Id != LocalId)
             {
@@ -358,7 +358,7 @@ public sealed partial class Game
             Owner = by.Id,
             // (A big group goes into the crowd tiers where the crowd's grid reaches; elsewhere, on a round world or past
             // the grid on a big map, it comes as individuals up to their cap: MASS-HORDE.md, "On Sandbox maps".)
-            Crowded = kind == SbSpawnKind.Zombies && count > SpawnIndividualsMax && HordeCrowd.Covers(World.Map, ZRules.Crowd, feet.X, feet.Z),
+            Crowded = kind == SbSpawnKind.Zombies && count > SpawnIndividualsMax && SandboxCrowdCovers(feet),
         });
         return note;
     }
@@ -521,6 +521,7 @@ public sealed partial class Game
         // (only this part is timed as Zombies: the spawners and the queue above are the "Spawn queue, spawners" row's alone)
         AllocProfile.Mark("spawns: zombies");
         using var perf = Perf.Measure(PerfArea.Zombies);
+        SandboxCrowdWindowTick(); // a round world's crowd window: laid a slice a tick, moved with the people (GameSandboxCrowdWindow.cs)
         var zLive = Horde.Count > 0 || Crowd.Total > 0;
         if (zLive || _crowdRound != _zFlushRound)
             _zFlushUntil = ServerTick + ZFlushTicks; // (the last zombie gone, or Clear all: the empty crowd still goes out)
@@ -577,6 +578,8 @@ public sealed partial class Game
                 {
                     var n = Math.Min(j.Left, crowd);
                     var made = SandboxCrowdAdd(j.At, j.Radius, n);
+                    if (made < 0)
+                        continue; // (a round world's crowd window is still being laid round it: GameSandboxCrowdWindow.cs)
                     crowd -= n;
                     j.Left -= n; // (what didn't fit is dropped: the particles and the mass were full)
                     j.Done += made;
@@ -736,7 +739,7 @@ public sealed partial class Game
     /// <summary>Server: the crowd tier set up for the Sandbox map (once a map; the first big group does it).</summary>
     private void SandboxCrowdSetup()
     {
-        if (_sbCrowdReady && Crowd.Ready)
+        if (_sbCrowdReady && (Crowd.Ready || Crowd.WindowBuilding))
             return;
         var tuning = ZRules.Crowd;
         Crowd.Tuning = tuning;
@@ -744,8 +747,13 @@ public sealed partial class Game
         Crowd.SetGoal(false);
         Crowd.Hold = false;
         StressState = StressPhase.Off;
-        var g = ConstructWorld.Ground(World.Query, 0, 0);
-        Crowd.Setup(World.Map, float.IsFinite(g.Y) ? g.Y : 0f, HordeCrowd.ParticleCap);
+        if (World.Map.Planetoid is { } planet)
+            Crowd.SetupWindowed(World.Map, planet, HordeCrowd.ParticleCap); // (a round world: a window, laid where the first group is: GameSandboxCrowdWindow.cs)
+        else
+        {
+            var g = ConstructWorld.Ground(World.Query, 0, 0);
+            Crowd.Setup(World.Map, float.IsFinite(g.Y) ? g.Y : 0f, HordeCrowd.ParticleCap);
+        }
         Crowd.Clear();
         Crowd.MassHP = CrowdZombieHealth(1);
         _crowdRound = (_crowdRound + 1) & 0xFFFF; // (clients get a keyframe)
@@ -756,19 +764,21 @@ public sealed partial class Game
     /// <summary>
     /// Server: <paramref name="n"/> zombies of a big group into the crowd round its spot (within <paramref name="radius"/>):
     /// the first few thousand as particles, the rest straight into the mass tier (a count per cell: a big horde costs
-    /// cells, not zombies). Returns how many went in (fewer when the particles and the mass are full).
+    /// cells, not zombies). Returns how many went in (fewer when the particles and the mass are full; -1 on a round world while the window round the spot is still being laid: the job waits).
     /// </summary>
     private int SandboxCrowdAdd(Vector3 at, float radius, int n)
     {
         SandboxCrowdSetup();
+        if (World.Map.Planetoid != null && !SandboxCrowdWindowFor(ref at, radius))
+            return -1; // (its window is still being laid: the job waits)
         if (!Crowd.Ready)
             return 0;
         var made = 0;
         var hp = Crowd.MassHP;
         var mass = Crowd.Tuning.Mass && Crowd.MassCount.Length > 0;
         var particles = Math.Min(4000, Crowd.X.Length);
-        var hx = World.Map.HalfX - 1;
-        var hz = World.Map.HalfZ - 1;
+        var hx = Crowd.Windowed ? CrowdWindowGround.Half - 4 : World.Map.HalfX - 1;
+        var hz = Crowd.Windowed ? CrowdWindowGround.Half - 4 : World.Map.HalfZ - 1;
         for (var k = 0; k < n; k++)
         {
             float x = at.X, z = at.Z;

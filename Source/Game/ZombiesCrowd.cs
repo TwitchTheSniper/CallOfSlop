@@ -127,6 +127,20 @@ public sealed partial class Game
         for (var id = 0; id < 256 && targets < _crowdTX.Length; id++)
             if (Players.TryGetValue((byte)id, out var p) && ZPrey(p))
             {
+                if (Crowd.Windowed)
+                {
+                    // A round world: the crowd's window frame (HordeCrowd.Window.cs); people outside the window aren't hunted by it.
+                    var f = Crowd.Frame;
+                    var lp = f.ToLocal(p.Position);
+                    if (MathF.Abs(lp.X) > CrowdWindowGround.Half || MathF.Abs(lp.Z) > CrowdWindowGround.Half)
+                        continue;
+                    _crowdTX[targets] = lp.X;
+                    _crowdTZ[targets] = lp.Z;
+                    var (yaw, pitch) = f.Angles(GravityFrames.Forward(p.Position, p.Yaw, p.Pitch));
+                    sight.AddView(f.ToLocal(GravityFrames.Above(p.Position, World.EyeHeight)), yaw, pitch);
+                    targets++;
+                    continue;
+                }
                 _crowdTX[targets] = p.Position.X;
                 _crowdTZ[targets] = p.Position.Z;
                 sight.AddView(p.Position + new Vector3(0, World.EyeHeight, 0), p.Yaw, p.Pitch);
@@ -154,7 +168,9 @@ public sealed partial class Game
             alive++;
             if (targets == 0)
                 continue;
-            var pos = z.Position;
+            var pos = Crowd.Frame.ToLocal(z.Position); // (the window's frame on a round world)
+            if (Crowd.Windowed && (MathF.Abs(pos.X) > CrowdWindowGround.Half - 4 || MathF.Abs(pos.Z) > CrowdWindowGround.Half - 4))
+                continue; // (outside the window: it stays awake)
             var score = sight.Score(pos.X, pos.Y + 1f, pos.Z, out var seen, out var nearest);
             if (seen)
                 z.CrowdSeenAt = now;
@@ -192,7 +208,7 @@ public sealed partial class Game
         {
             var i = _crowdSleepIdx[k];
             var z = Horde[i];
-            var pos = z.Position;
+            var pos = Crowd.Frame.ToLocal(z.Position);
             if (Crowd.Count >= Crowd.X.Length)
             {
                 // The particles are full (a huge horde packed round the players): a healthy one far out goes straight into
@@ -203,7 +219,7 @@ public sealed partial class Game
             }
             else
             {
-                var v = (pos - z.PrevPos) / World.TickDt;
+                var v = (pos - Crowd.Frame.ToLocal(z.PrevPos)) / World.TickDt;
                 var pi = Crowd.Add(pos.X, pos.Z, v.X, v.Z, z.Id, ServerTick, z.Health, (int)z.Speed); // (its speed class goes with it)
                 if (pi >= 0)
                 {
@@ -233,8 +249,9 @@ public sealed partial class Game
         foreach (var z in Horde)
             if (z.State != ZState.Dead && b < Crowd.BlockX.Length)
             {
-                Crowd.BlockX[b] = z.Position.X;
-                Crowd.BlockZ[b] = z.Position.Z;
+                var bp = Crowd.Frame.ToLocal(z.Position);
+                Crowd.BlockX[b] = bp.X;
+                Crowd.BlockZ[b] = bp.Z;
                 b++;
             }
         Crowd.BlockCount = b;
@@ -280,6 +297,8 @@ public sealed partial class Game
                     CrowdWokeUnseen++;
             }
             Crowd.RemoveAt(i);
+            var local = at;
+            at = Crowd.Frame.ToWorld(at); // (a round world: out of the window's frame)
             var z = SpawnZombie(zm, spawner, now, at, type: 0); // (a walker: the crowd carries no types yet, see HordeCrowd.Mass.cs; ZombieTypes.cs)
             z.Health = Math.Clamp((int)MathF.Ceiling(hp), 1, z.MaxHealth); // (a crowd zombie hurt by a blast stays hurt)
             if (Crowd.Pace.ByRound)
@@ -290,12 +309,12 @@ public sealed partial class Game
             SetZState(z, ZState.Chase, now); // (straight in: no rising out of the ground)
             z.CrowdWokeAt = z.CrowdSeenAt = now;
             if (vx * vx + vz * vz > 1e-4f)
-                z.Yaw = z.RenderYaw = MathF.Atan2(vx, -vz);
+                z.Yaw = z.RenderYaw = Crowd.Windowed ? GravityFrames.YawOf(at, Crowd.Frame.DirToWorld(new Vector3(vx, 0, vz))) : MathF.Atan2(vx, -vz);
             if (Crowd.Tuning.SoftWake)
             {
                 z.Gait = walked / (4f * ZombieAnim.StrideHalf(z.Speed)) * MathF.Tau % (MathF.Tau * 150); // (its point in the walk, as the crowd drew it)
                 if (hleft > 0)
-                    (z.CrowdOff, z.CrowdOffLeft, z.CrowdOffDur, z.CrowdOffYaw) = (hoff, hleft, hleft, hyaw);
+                    (z.CrowdOff, z.CrowdOffLeft, z.CrowdOffDur, z.CrowdOffYaw) = (Crowd.Frame.DirToWorld(hoff), hleft, hleft, CrowdYawToWorld(local, hyaw));
             }
             _zAlive++;
             Crowd.Promoted++;
@@ -320,11 +339,12 @@ public sealed partial class Game
             z.CrowdTook = true;
             // (Within a few metres: the client's picture of the cells trails the server by a send or two, more with lag, and a
             // crowd chasing a car is metres on by then; the offset is eased out below, so a far take-over slides, never pops.)
-            if (DrawnCrowd is { } a && a.TakeOver(z.RenderPos.X, z.RenderPos.Z, CrowdTakeOverReach, (int)z.Speed, counted: true, out var pose) >= 0)
+            var rp = CrowdDrawFrame.ToLocal(z.RenderPos); // (the drawn crowd's frame: a round world's window)
+            if (DrawnCrowd is { } a && a.TakeOver(rp.X, rp.Z, CrowdTakeOverReach, (int)z.Speed, counted: true, out var pose) >= 0)
             {
-                var off = new Vector3(pose.X - z.RenderPos.X, 0, pose.Z - z.RenderPos.Z);
+                var off = CrowdDrawFrame.DirToWorld(new Vector3(pose.X - rp.X, 0, pose.Z - rp.Z));
                 var dur = Math.Clamp(off.Length() / CrowdView.HandSpeed, CrowdView.HandMin, CrowdView.HandMax);
-                (z.CrowdOff, z.CrowdOffLeft, z.CrowdOffDur, z.CrowdOffYaw) = (off, dur, dur, pose.Yaw);
+                (z.CrowdOff, z.CrowdOffLeft, z.CrowdOffDur, z.CrowdOffYaw) = (off, dur, dur, CrowdYawToWorld(CrowdDrawFrame, rp, pose.Yaw));
                 z.Gait = pose.Walk / (4f * ZombieAnim.StrideHalf(z.Speed)) * MathF.Tau % (MathF.Tau * 150);
                 z.AnimPrevSet = false; // (its drawn speed starts afresh, from the crowd's walk)
             }
@@ -492,11 +512,15 @@ public sealed partial class Game
         if (!CrowdOn || Crowd.Total == 0)
             return false;
         var head = false;
+        var wo = o;
+        var wd = d;
+        o = Crowd.Frame.ToLocal(o); // (a round world: the ray in the window's frame, a rigid move, so distances hold)
+        d = Crowd.Frame.DirToLocal(d);
         var i = Crowd.Count > 0 ? Crowd.RayHit(o, d, ref dist, out head) : -1;
         if (Crowd.MassTotal > 0 && Crowd.MassRayHit(o, d, ref dist, -1f, out var cell, out var slot, out var mHead))
         {
             var damageAt = rayDamage * def.DamageMultAt(dist) * PenFactor(dist); // (at the hit, as on an individual)
-            CrowdMassShotAdd(cell, slot, damageAt * (mHead ? headMult * ZRules.ZombieHeadMult : 1f), mHead, (o, d, dist));
+            CrowdMassShotAdd(cell, slot, damageAt * (mHead ? headMult * ZRules.ZombieHeadMult : 1f), mHead, (wo, wd, dist)); // (the world's ray: the pierce casts it)
             return true; // (nearer than the particle, if any: the mass test ran to the particle's distance)
         }
         if (i < 0)
@@ -617,10 +641,12 @@ public sealed partial class Game
         var end = MathF.Min(dist + ZRules.PierceRange, World.Query.Raycast(o, d, dist + ZRules.PierceRange, QueryFilter.Shots));
         var after = dist + 1e-3f;
         var dmg = MathF.Max(1, MathF.Round(mainDamage * ZRules.PierceFraction));
+        var lo = Crowd.Frame.ToLocal(o);
+        var ld = Crowd.Frame.DirToLocal(d);
         for (var p = 0; p < ZRules.PierceTargets; p++)
         {
             var reach = end;
-            if (!Crowd.MassRayHit(o, d, ref reach, after, out var cell, out var slot, out _))
+            if (!Crowd.MassRayHit(lo, ld, ref reach, after, out var cell, out var slot, out _))
                 break;
             Fx(ZFxKind.Pierce, o + d * reach, Sfx.FleshHit3D);
             CrowdMassShotAdd(cell, slot, dmg, false, default);
@@ -635,7 +661,10 @@ public sealed partial class Game
     /// </summary>
     internal void CrowdBlast(Player owner, Vector3 center, float radius, float maxDamage, double now)
     {
-        if (!CrowdOn || Crowd.Total == 0 || MathF.Abs(center.Y - Crowd.GroundAt(center.X, center.Z)) > radius + HordeCrowd.BodyHeight)
+        if (!CrowdOn || Crowd.Total == 0)
+            return;
+        center = Crowd.Frame.ToLocal(center); // (a round world: the window's frame)
+        if (MathF.Abs(center.Y - Crowd.GroundAt(center.X, center.Z)) > radius + HordeCrowd.BodyHeight)
             return;
         var drops = 0;
         if (Crowd.Count > 0)
@@ -675,7 +704,7 @@ public sealed partial class Game
                     if (dist > radius)
                         continue;
                     var dmg = maxDamage * MathF.Pow(1f - dist / radius, 1.4f);
-                    if (CrowdMassDamage(owner, cell, slot, dmg, head: false, explosive: true, drops: drops < CrowdBlastDrops, now))
+                    if (CrowdMassDamage(owner, cell, slot, dmg, head: false, explosive: true, drops: drops < CrowdBlastDrops, now)) // (its drop at the world spot: CrowdMassDamage)
                     {
                         drops++;
                         CrowdBlastKills++;
@@ -705,7 +734,7 @@ public sealed partial class Game
             EarnPoints(attacker, ZRules.HitPoints, now);
             return false;
         }
-        var at = new Vector3(Crowd.X[i], Crowd.GroundAt(Crowd.X[i], Crowd.Z[i]), Crowd.Z[i]);
+        var at = Crowd.Frame.ToWorld(new Vector3(Crowd.X[i], Crowd.GroundAt(Crowd.X[i], Crowd.Z[i]), Crowd.Z[i]));
         Crowd.RemoveAt(i);
         CrowdKillCredit(attacker, at, head, explosive, drops, now);
         return true;
@@ -733,7 +762,7 @@ public sealed partial class Game
             EarnPoints(attacker, ZRules.HitPoints, now);
             return false;
         }
-        var at = Crowd.MassFeet(cell, slot);
+        var at = Crowd.Frame.ToWorld(Crowd.MassFeet(cell, slot));
         Crowd.KillMass(cell, slot);
         CrowdKillCredit(attacker, at, head, explosive, drops, now);
         return true;
