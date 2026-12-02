@@ -71,6 +71,7 @@ public static partial class Program
     private static readonly SculptStroke _sculpt = new();
     internal static readonly SandboxSculptWheel SculptWheel = new();
     private static long _sculptHintKey = -1;
+    private static float _sculptHard = 1; // (the last scoop's hardness: the next waits this many repeats, as the server charges: hard rock)
 
     internal static SculptStroke Sculpt => _sculpt;
 
@@ -228,8 +229,14 @@ public static partial class Program
                 break;
             }
             default:
-                if (_sculpt.Step(lmb, rmb, have, at, g.SculptRadius(table, me.Id, creative), repeat, now, up, out var fill))
+                if (_sculpt.Step(lmb, rmb, have, at, g.SculptRadius(table, me.Id, creative), repeat * (lmb ? _sculptHard : 1), now, up, out var fill))
+                {
+                    if (!fill)
+                        _sculptHard = MathF.Min(MathF.Max(1, g.SculptHardness(at, g.SculptRadius(table, me.Id, creative))), 1 + Game.MaxSculptDebt); // (hard rock: the next scoop waits as the server's rate does, GameSandboxSculpt.cs)
                     g.SandboxSculpt(fill ? DigKind.FillDirt + (byte)kind : DigKind.Scoop, at);
+                }
+                else if (!lmb)
+                    _sculptHard = 1;
                 else if ((lmb || rmb) && !have)
                     why = "Aim at bare ground in reach";
                 break;
@@ -240,6 +247,7 @@ public static partial class Program
         var key = ((long)dirt << 40) | ((long)stone << 26) | ((long)sand << 12) | ((long)kind << 2) | (inv.Infinite ? 1L : 0L);
         key = key * 31 + ((long)mode << 1) + (_slopeHave ? 1 : 0);
         key = key * 31 + (long)MathF.Round(slopeLen * 10) * 4099 + (long)MathF.Round(slopeRise * 10);
+        key = key * 31 + (long)MathF.Round(_sculptHard * 10);
         if (key != _sculptHintKey || g.SandboxSculptHint.Length == 0)
         {
             _sculptHintKey = key;
@@ -250,6 +258,7 @@ public static partial class Program
                 SandboxSculptWheel.DrillMode.Clean => $"{SandboxKeys.Fire}: fill holes and dig marks with {name}",
                 SandboxSculptWheel.DrillMode.Slope when _slopeHave => $"Slope {slopeLen:0.0} m, rises {slopeRise:0.0} m: {SandboxKeys.Fire}: the other end, {SandboxKeys.Aim}: cancel, fills with {name}",
                 SandboxSculptWheel.DrillMode.Slope => $"{SandboxKeys.Fire}: the slope's first end, fills with {name}",
+                _ when _sculptHard >= 1.2f => $"{SandboxKeys.Fire}: dig (hard ground, {_sculptHard:0.0} x slower), {SandboxKeys.Aim}: put back {name}",
                 _ => $"{SandboxKeys.Fire}: dig, {SandboxKeys.Aim}: put back {name}",
             };
             g.SandboxSculptHint = $"{what} (wheel: modes and material), carrying dirt {dirt}, stone {stone}, sand {sand}";

@@ -98,7 +98,7 @@ public sealed partial class Construct
 /// </summary>
 public static partial class ConstructCutters
 {
-    public const float DirtEnergy = 50_000f, SandEnergy = 35_000f, StoneEnergy = 150_000f, OreEnergy = 100_000f; // J a cubic metre (design page)
+    public const float DirtEnergy = 50_000f; // J a cubic metre of dirt (design page); other ground is this times its hardness (GroundHardness.cs)
     public const float BenchEvery = 1f; // metres of advance between bench cuts
     public const float PlungeEvery = 0.5f; // metres of plunge between them
     public const float ChainSpeed = 1.2f; // m/s: how fast the drawn links go round (a look only)
@@ -747,6 +747,7 @@ public static partial class ConstructCutters
         var ore = default(OreTake);
         var hasOre = world.Resources is { } field && field.OreCutBox(oa, ob, op.Radius, kept && op != asked ? PitPlan.HeightOf(op.To) - PitPlan.HeightOf(op.At) : height, out ore);
         var share = hasOre ? ore.Share : 0f;
+        var hard = g.Hardness(in op, vol, share); // (the measure above, before the dig: hard rock, GroundHardness.cs)
         if (g.Dig(op) == 0)
             return;
         // The ground's own material (the kind most of it is), and the ore of the body it passed through.
@@ -758,11 +759,9 @@ public static partial class ConstructCutters
         for (var k = 0; k < vol.Length; k++)
             groundUnits += vol[k] * (1 - share) * table.Units[k];
         var oreUnits = hasOre ? ore.UnitsIn(total) : 0;
-        // Cutting energy of what it met: the share of each.
-        var e2 = 0f;
-        for (var k = 0; k < vol.Length; k++)
-            e2 += vol[k] * (1 - share) * ((GroundKind)k switch { GroundKind.Stone => StoneEnergy, GroundKind.Sand => SandEnergy, _ => DirtEnergy });
-        s.Energy = (e2 + total * share * OreEnergy) / total;
+        // Cutting energy of what it met: dirt's times how hard it was (GroundHardness: each kind's share, stone by its rock layer, rubble and
+        // heaps as loose ground, ore at its own; the table's stone 3, sand 0.7 and ore 2 are the design page's 150, 35 and 100 kJ).
+        s.Energy = DirtEnergy * hard;
         CutOre += (long)oreUnits;
         CutGround += (long)groundUnits;
         if (oreUnits >= 1)

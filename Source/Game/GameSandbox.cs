@@ -2529,7 +2529,11 @@ public sealed partial class Game
     /// <summary>A blast near constructs (grenades, kill streaks, explosive props): every part in range takes its share. <paramref name="by"/>: whose blast (255: nobody known).</summary>
     private void SandboxBlast(Vector3 center, float radius, float damage, float crater = 0, byte by = 255)
     {
-        if (crater > 0)
+        if (_blastKeepsGround)
+        {
+            // (a Blast Charge down a hole: its crater is dug at the charge, not where its blast comes out: GameSandboxBlasting.cs)
+        }
+        else if (crater > 0)
             BlastCraterSized(center, crater); // a bomb's own crater (GameTerrainDig.cs)
         else
             BlastCrater(center, radius); // the ground too (GameTerrainDig.cs)

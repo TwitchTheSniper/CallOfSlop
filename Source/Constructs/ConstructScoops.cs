@@ -59,6 +59,7 @@ public struct CScoop
     public float Pour; // units on their way out
     public float Cool, Linger; // to the next bite; how long it still shows as digging
     public bool Stone; // its last bite was in stone
+    public float Hardness; // how hard its last bite was against dirt (hard rock, GroundHardness.cs; 0: none yet, read as 1)
     public float Hard; // it found nothing it can cut: its boxes meet the ground for this long
 }
 
@@ -72,6 +73,9 @@ public interface IScoopGround
     bool LogRoom { get; }
 
     float Measure(in DigOp op, Span<float> byKind);
+
+    /// <summary>How hard the last <see cref="Measure"/> (of <paramref name="op"/>, into <paramref name="byKind"/>) is against dirt, an ore body's share given (GroundHardness.cs).</summary>
+    float Hardness(in DigOp op, ReadOnlySpan<float> byKind, float oreShare);
 
     /// <summary>Applies an op (logged, sent, wakes what rests nearby). Returns the columns it changed.</summary>
     int Dig(DigOp op);
@@ -401,11 +405,15 @@ public static class ConstructScoops
         var cutting = !full && moving && along >= CutAlong * speed;
         var into = moving && Depth(query, mid + way * Feel) > Depth(query, mid) + 0.01f; // (going deeper, not coming out)
         var table = DiggingTable.Current;
-        var force = sd.CutForce * (s.Stone ? 1 + (table.ScoopHardness[(int)GroundKind.Stone] - 1) * (1 - sd.StoneRate) : 1f); // (a scoop made for stone feels it least)
+        // Harder ground (GroundHardness.cs) holds it back more and fills it slower; a scoop made for stone (StoneRate 1) feels it least.
+        // Over the table's plain stone the push and the rate go as they went in stone before; loose rubble digs as dirt.
+        var over = MathF.Max(0, (s.Hardness > 0 ? s.Hardness : 1) - 1);
+        var force = sd.CutForce * (1 + over * (1 - sd.StoneRate));
+        var rate = 1 / (1 + over / MathF.Max(table.Hardness[(int)GroundKind.Stone] - 1, 0.1f) * (1 / sd.StoneRate - 1));
         var hold = 1f;
         if (cutting)
         {
-            s.Cut += sd.Width * Math.Clamp(depth + Slack, 0.02f, sd.Reach) * along * dt * (s.Stone ? sd.StoneRate : 1f);
+            s.Cut += sd.Width * Math.Clamp(depth + Slack, 0.02f, sd.Reach) * along * dt * rate;
             s.Cut = MathF.Min(s.Cut, sd.BiteVolume * MaxBacklog);
             s.Linger = BusyLinger;
             if (s.Cut >= sd.BiteVolume && s.Cool <= 0 && world.ScoopOps < table.ScoopOpsPerStep)
@@ -489,6 +497,7 @@ public static class ConstructScoops
         var ore = default(OreTake);
         var hasOre = world.Resources is { } field && field.OreCut(centre, r, out ore);
         var share = hasOre ? ore.Share : 0f;
+        s.Hardness = g.Hardness(in probe, vol, share); // (the probe's measure, just above: hard rock)
         // What it holds on to, and which one that is: a scoop holds one material.
         var best = -1;
         var kept = 0f;
