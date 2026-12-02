@@ -1,16 +1,16 @@
 {
-  // The Gleaner start's opening (Story/Starts/Gleaner.json; Karl, 2026-11-30, milestone 1 "The lap": start in a small Ship Designer ship).
+  // The Grafter start's opening (Story/Starts/Grafter.json; Karl, 2026-11-30, milestone 1 "The lap": start in a small Ship Designer ship).
   // "design" names a shipped Ship Designer design (Constructs/Designs) in place of a blueprint; with no "wake" spots, people wake standing
   // by its seats, the helm's first (GameSpaceStart.OpeningSeatSpot).
   "format": "call-of-slop-opening/1",
   "warden": "",
   "wreck": "",
-  "design": "Gleaner", // a Salvager tug, 34 m: two decks, a 2 x 2 m pair of storage bins in its hold, four 2,000 L fuel tanks, a small reactor
+  "design": "Grafter", // Karl's salvage shuttle, 15 m: one deck (bridge, cabin, a hold with a stern ramp), a 2,000 L fuel tank, no reactor
   "orbit": 5800, // m over Caledon, as the Interactions start (past the sky's edge, clear of Ben Slop): about 465 m/s round
   // Caledon Highport, the Traders' station, 40 km up: sell there, refuel there, and buy your next ship there.
   "stations": [{ "blueprint": "Caledon Highport", "orbit": 40000 }],
   "beats": {
-    "placeholder": { "time": 4.0, "caption": "The Gleaner: a second-hand salvage tug, its tanks full and its hold empty. Caledon Highport hangs 40 km up. The Traders pay in what they owe." },
+    "placeholder": { "time": 4.0, "caption": "The Grafter: a second-hand salvage shuttle, its tank full and its hold empty. Caledon Highport hangs 40 km up. The Traders pay in what they owe." },
     "wake": { "time": 3.5, "lines": [] }
   },
   "skip": "skip the opening"

@@ -159,7 +159,7 @@
       // Shipyard (the lap, step 3, 2026-11-30): Ship Designer ships for tab plus goods out of the buyer's own bins, built beside the station.
       // A stand-in until Twitch's factories build ships; prices are first guesses to tune by play.
       "shipyard": [
-        { "design": "Gleaner", "tab": 800, "goods": { "steel": 200 } },
+        { "design": "Grafter", "tab": 300, "goods": { "steel": 80 } },
         { "design": "Horizon Freighter", "tab": 4000, "goods": { "steel": 600, "circuits": 60 } }
       ]
     },
