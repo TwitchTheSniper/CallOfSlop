@@ -183,8 +183,9 @@ rockiness, which grows with depth under the surface as built (`TerrainEdits.DugS
 bands line up with them. Steep dug faces also show their bedding: thin layers by height (by distance from the world's middle, so
 they never move with the texture origin), faded out on floors and where they would be under a pixel apart (`uDugWalls`).
 
-- **Fills and ore faces take neither.** `PlanetEdits.Shade` adds `LooseShade` (2) to their rockiness; the shader reads a
-  rockiness over 1 as "loose" (all of it at 2) and takes it off, so a corner a fill shares with the world's own ground blends.
+- **Fills and ore faces take neither.** `PlanetEdits.Shade` adds `LooseShade` (2) to their rockiness; the dug mesh splits it off
+  into a loose flag of its own per vertex (`DugVertex.Of`, a fourth attribute), so the GPU blends the flag and the rockiness
+  apart, and a corner a fill shares with the world's own ground (`TopVertex`) goes to whichever most of its columns are.
   Rubble, a dirt heap or a sand fill keeps its own grain and colour; an ore body's face keeps its outcrop tint.
 - `--no-dug-strata`: dug faces as before (a before picture). Flat maps have no strata (no flat map has a `strata` block), so
   nothing changed there. Costs a few shader instructions a dug pixel; no mesh or tick cost.

@@ -1058,7 +1058,7 @@ public sealed partial class PlanetEdits : IDigGround
                 {
                     // A lower top: it slopes between its corners too (GroundSkin).
                     var (col, rock) = shaded ? Shade(c, End(c, k + 1)[4], true, new Dir3(ux, uy, uz)) : default;
-                    EndFace(ref sink, ctx, c, k + 1, ringCol, rs, a, b, d00, d10, d01, d11, md, up, along, across, new Vector4(col, Math.Clamp(rock, 0f, 1f)));
+                    EndFace(ref sink, ctx, c, k + 1, ringCol, rs, a, b, d00, d10, d01, d11, md, up, along, across, new Vector4(col, Math.Clamp(rock, 0f, 1f + LooseShade)));
                 }
                 else
                 {
@@ -1095,7 +1095,7 @@ public sealed partial class PlanetEdits : IDigGround
                 {
                     // An underside: it slopes between its corners too (GroundSkin).
                     var (bc, br) = shaded ? Shade(c, End(c, k)[4], true, new Dir3(ux, uy, uz)) : default;
-                    EndFace(ref sink, ctx, c, k, ringCol, rs, a, b, d00, d10, d01, d11, md, up, along, across, new Vector4(bc * 0.85f, Math.Clamp(br, 0f, 1f)));
+                    EndFace(ref sink, ctx, c, k, ringCol, rs, a, b, d00, d10, d01, d11, md, up, along, across, new Vector4(bc * 0.85f, Math.Clamp(br, 0f, 1f + LooseShade)));
                 }
                 else if (float.IsFinite(lo)) // (a hollow planetoid's cavity roof under a dug cell: the cavity's own drawing leaves dug cells out)
                 {
@@ -1212,6 +1212,7 @@ public sealed partial class PlanetEdits : IDigGround
         int va = a + 1 + (q & 1), vb = b + 1 + (q >> 1);
         float di = 0, dj = 0;
         var n = 0;
+        var loose = 0;
         colour = default;
         for (var k = 0; k < 4; k++)
         {
@@ -1221,10 +1222,18 @@ public sealed partial class PlanetEdits : IDigGround
                 continue; // (not dug, over the face's edge, or a top of its own there)
             di += (t[1] + t[3] - t[0] - t[2]) * 0.5f;
             dj += (t[2] + t[3] - t[0] - t[1]) * 0.5f;
-            colour += _topColour[ringCol[mb * rs + ma]];
+            var tc = _topColour[ringCol[mb * rs + ma]];
+            if (tc.W > 1.5f)
+            {
+                tc.W -= LooseShade; // (a fill's: averaged apart, so the mean of a fill and the world's own ground isn't read as rock)
+                loose++;
+            }
+            colour += tc;
             n++;
         }
         colour /= n; // (its own column is always one of them)
+        if (loose * 2 > n)
+            colour.W += LooseShade; // (the corner is a fill's if most of its columns are)
         normal = Vector3.Cross(across + up * (dj / n), along + up * (di / n));
         var len = normal.Length();
         if (len < 1e-12f)
@@ -1372,7 +1381,7 @@ public sealed partial class PlanetEdits : IDigGround
     /// <summary>How a column looks at an altitude on a dug face: a fill's own colour, else freshly dug ground by its depth, in the world's colours (<see cref="TerrainEdits.DugShade"/>).</summary>
     /// <remarks>
     /// The world's own ground takes its rock layers where it is rocky (the ground shader's strata, per pixel); a fill or an ore face
-    /// doesn't, and says so by its rockiness plus <see cref="LooseShade"/> (PlanetRenderer's shader takes it off again).
+    /// doesn't, and says so by its rockiness plus <see cref="LooseShade"/> (PlanetRendererDug splits it off into the vertex's own loose flag).
     /// </remarks>
     private (Vector3 Color, float Rock) Shade(int c, float y, bool covered, Dir3 dir)
     {
@@ -1391,9 +1400,9 @@ public sealed partial class PlanetEdits : IDigGround
     }
 
     /// <summary>
-    /// Added to a dug face's rockiness where no rock layers are to be drawn on it (a fill, an ore face): the shader reads a vertex's
-    /// rockiness over 1 as that much "loose" (up to all of it at <see cref="LooseShade"/>) and takes it off, so a corner shared by a fill and the
-    /// world's own ground blends between the two.
+    /// Added to a dug face's rockiness where no rock layers are to be drawn on it (a fill, an ore face). The dug mesh's vertices split it off
+    /// into a loose flag of their own (PlanetRendererDug.DugVertex.Of), which the GPU blends apart from the rockiness; where columns' colours are
+    /// averaged (TopVertex) the flag is averaged apart too and goes to the corner whose columns are mostly loose.
     /// </summary>
     public const float LooseShade = 2f;
 
