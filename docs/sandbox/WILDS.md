@@ -21,6 +21,7 @@ A map's `"sandbox"` section may hold `"wilds"` (`SandboxWilds`, MapSandbox.cs; T
 | `slope` | 42 | Nothing rises on ground steeper than this (degrees; a planetoid's). |
 | `safe` | none | Circles where nothing rises: `{"lat", "lon", "radius"}` on a planetoid, `{"x", "z", "radius"}` on a flat map. Zombies may still follow a person in. |
 | `biomes` | none | Rows by planetoid biome name (fields included): `zombies`, `every`, `runners`, `danger`, `cast` (type key to weight), `surge` and `crawlers` (Ambushes). A row's unset values are the section's. |
+| `nests` | none | On a planetoid: the sources of the hordes (Nests, below). |
 
 Survival and Creative alike. Server only: they are ordinary zombies of the Sandbox's horde (nobody's, under the host's
 zombie cap and the individual tier's), so clients see them through the zombie stream as any spawned zombie. People are
@@ -54,8 +55,8 @@ planetoid with `biomes` rows (`WildsGround.cs` holds the rules; the game and the
   ring (a spot as an individual's), until the crowd holds what the surge wants. They carry their types
   (MASS-HORDE.md "Kinds"), promote to individuals as the cap frees, and stay when the surge ends: a horde is there until
   it is killed. The check reports what was wanted and queued (`--cap N` sets a small individual cap to try it).
-- **Nests' hooks** (thread E): `WildNestScale(at)` (a multiplier on the count), `WildCleared(at)` (quiet for good),
-  `WildAlarm(p)`.
+- **Nests** (below) raise the count in their territory (`WildNestScale`), keep a destroyed one's ground quiet for good
+  (`WildCleared`), turn the risings to their side (`WildNestToward`) and raise an alarm (`WildAlarm`).
 
 Tangle's rows (TangleWorld.cs `Wilds()`): swamp 14 every 2 s (mire, walker, bloater, grabber; night surge 60),
 lowland jungle 9 every 3 s (walker, stalker, dropper, pouncer, a few brutes, a very rare juggernaut; noise surge 48),
@@ -161,6 +162,49 @@ dropper up a trunk).
 See them: `--window-shot OUT.png --do "ztype mire,stalker,dropper,barkback,hollow,sporer 9; wait 110"` (host: one of
 each rising in a row 9 m ahead, facing the eye).
 
+## Nests
+
+Thread E (Sean, 2026-12-02: "sources by biome: mostly structures you destroy, rarely a matriarch you kill"; cleared nests
+stay cleared; nests feed endless hordes until destroyed). `Source/Game/GameSandboxNests.cs`, the scatter in
+`WildNestSites.cs`, the structures in `Source/PartKit/Generators/NestParts.cs` (`--gen-parts nest_parts`).
+
+- **Where.** `wilds.nests` (`WildNests`, MapSandbox.cs) scatters sites by its `seed` over a jittered Fibonacci lattice
+  (one candidate per lattice cell, a step of 1.15 x `spacing`): kept where a seeded roll passes `chance`, the ground is
+  land a zombie stands on (not water, not past the wilds' `slope`, not a high flat top), its strongest biome names a kind
+  in `biomes`, it is at least `spacing` from every kept site and `clear` from every safe circle's centre (the landing). A
+  site is a `matriarch` instead of a structure by its `share`. The scatter is a function of the map, laid on a worker at
+  the first tick (Tangle: 458 nests in about 20 ms), so a site's id is its place in the lattice and only what changed is
+  saved: the world file's NEST section (cleared, or hurt and its health), read on a load and on landing on a planetoid.
+- **Territory** (`territory` m round the site). The count round a person inside is times the kind's `base` at once,
+  climbing to times its `scale` over `climb` seconds inside (it cools at half that rate when nobody is in). Risings come
+  from the nest's side (within about 65 degrees of the bearing to it), and the noise mask's quiet stretches don't hold
+  there. Behind the individuals the crowd tier is topped up towards the kind's `horde` times the climb (all of it in an
+  alarm), a batch of up to 200 every 3 s, on the ground between the person and the nest (220 m from them at most, so the
+  crowd's window holds it), as the biome's cast: endless, refilled as they die, until the nest is destroyed. Kills change
+  nothing.
+- **The structure** (a nest part: Termite Spire, Hive Tree, Drowned Pit, Burrow, Spore Tower; group Nests, unlisted, never
+  an item) is stood on its site, anchored and sunk 0.5 m, while a person is within `show` (650 m) and taken away past
+  `hide` (850 m), its health kept. It is a construct, so every weapon that hurts a construct hurts it (its armour is the
+  kind's: the burrow's 80 turns rounds, a blast brings it down). At no health it stays as a dead husk ("onBreak":
+  "disable") until people leave; taken apart, it is gone; either way the nest is cleared. A nest's body is never written
+  into a world save (`Construct.WildNest`): its nest stands it again.
+- **The matriarch** (`matriarch.type`, the juggernaut, health times `danger`) rises on her site within `show` and goes
+  past `hide`, her health kept; she is never sent away by the wilds or demoted into the crowd. Killing her clears it.
+- **Alarm.** Hurting a nest (or her), or a person within 40 m of it, raises its alarm for the kind's `alarm` seconds: its
+  climb counts as full, its horde is fed in full and a row's surge with `"on": "alarm"` fires round people in its
+  territory.
+- **Cleared** for good: its territory raises nothing (`WildQuiet.Cleared`), and the people near are told. Clients see a
+  structure as any construct (its health on the look line, the husk when it dies) and the matriarch as any zombie.
+- Cost: once a second over the sites (a dot per person each), the ground found with the scatter; 0.1 ms the worst sweep
+  warm on the cloud box, a structure's stand 0.3 ms.
+
+Tangle's (TangleWorld.cs): spacing 1.5 km, none within 1.5 km of the landing, territory 320 m, chance 0.6, 8% matriarchs
+(danger 4); termite spires on the savanna (base 1.5, scale 3, climb 150 s, horde 700), hive trees in the lowland and highland
+jungle, palms and bananas (3, 180 s, 600), drowned pits in the swamps and paddies (3.5, 200 s, 800), burrows in the karst
+(2.5, 240 s, 400), spore towers in the cloud forest and on the flowering slopes (3, 240 s, 300). Every surge row also
+fires on a nest's alarm. Not done (wave 3, thread F): signs (sound, dressing, command-view marks), loot, the measured nest
+fight on the Windows PC; the matriarch doesn't keep to her nest; the "gorge walls" burrow site (no gorge-wall biome).
+
 ## Trying it
 
 `--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S] [--cap N]` (SelfTestWildsCheck.cs) stands an immune host at the pole (inside the
@@ -171,6 +215,14 @@ fields (laid, solved, blocked and reachable cells, their cost warm, a relay afte
 `wildscheck.log`. A host inside a safe circle must see nothing rise. On the cloud box (2026-12-02), 60 s at 30, 60: 25
 raised (lowland and highland jungle, a noise surge after the shot), the whole tick 0.66 ms mean; at the pole, nothing.
 The 2026-11-30 figures in thick jungle at 5, 100: 13 raised, 11 reached the host, the fields 0.01 ms a tick.
+
+`--wilds-check --nests [--seconds S]` (SelfTestWildsNests.cs) lays the scatter (count by kind, the time, the nearest to
+the landing, the closest pair), stands an immune host 200 m from the structure nest nearest the landing for S seconds (90):
+the structure stood, the climb, the share of risings from the nest's side, the crowd fed, the tick and the nests' sweep
+less the JIT; then hurts it (the alarm), destroys it (cleared, risings refused on its ground), takes the host away (the husk
+goes), stands another warm (its cost), raises and kills a matriarch (cleared), and reads the save's NEST bytes into a new
+game (still cleared). On the cloud box (2026-12-02): 458 nests laid in 18 ms, 7 of 8 risings from the nest's side, 290 sent
+into the crowd, the sweep 0.1 ms, a stand 0.3 ms; the crowd's first window there takes up to a minute to lay.
 
 `--zombie-planet-check [--map Tangle] [--seconds S]` (SelfTestZombiePlanet.cs) raises single zombies with the wilds off,
 each scene its own game, to `zombieplanet.log`: a walker ashore with the host out on the crater lake at 40, 60 (it stops
