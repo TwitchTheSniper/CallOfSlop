@@ -18,6 +18,27 @@ public enum ZombieDress : byte
 }
 
 /// <summary>
+/// How a type lies in wait in the wilds (a type's "lurk": the ambush thread of the Tangle wilds, Source/Game/ZombiesAmbush.cs).
+/// Sent in the type state byte's bits 3-5 (protocol 552); never renumber.
+/// </summary>
+public enum ZombieLurk : byte
+{
+    None,
+
+    /// <summary>Standing stiff as a dead snag (the barkback).</summary>
+    Snag,
+
+    /// <summary>Lying flat in a crop (a crawler in maize or rice).</summary>
+    Prone,
+
+    /// <summary>Lying under shallow water (the mire).</summary>
+    Under,
+
+    /// <summary>Clinging to a tree trunk 6 to 12 m up (the dropper); it drops on whoever walks under.</summary>
+    Perch,
+}
+
+/// <summary>
 /// One kind of zombie (the rules file's "types" section: Parts/Tables/ZombiesRules.json; docs/archive/ZOMBIES-MODE.md,
 /// "Zombie types"). Everything about a type is data: its health (a multiplier on the round's health, or a fixed
 /// number), gait and speed, damage, reach and swing, size (the drawn body, the hit box and the body players are held off
@@ -117,6 +138,11 @@ public sealed class ZombieTypeDef
     /// <summary>Its dress: moss, bark, reeds, fungus or vines over the body, drawn only up close (none: the plain body). A bark-dressed type's armour plates are bark, not steel.</summary>
     public ZombieDress Dress;
 
+    /// <summary>How it lies in wait when the wilds raise it (none: it rises out of the ground and hunts), and how near a person comes before it wakes (m; a perched one: how far out across the ground it drops on them).</summary>
+    public ZombieLurk Lurk;
+
+    public float WakeRange = 10f;
+
     /// <summary>The furthest it reaches (m): its reach multiplier x the rules' reach. Every type keeps under <see cref="MaxReach"/>.</summary>
     public float ReachFor(ZombiesRules r) => r.ZombieReach * ReachMult;
 
@@ -197,7 +223,7 @@ public sealed class ZombieTypeDef
                 Key = "mire", Label = "Mire", HealthMult = 2f, Gait = (int)ZSpeed.Walk, SpeedMult = 0.85f, DamageMult = 0.6f, ReachMult = 1.15f, WindupMult = 1.1f,
                 Width = 1.2f, Height = 1.05f, Skin = new Vector3(0.306f, 0.353f, 0.322f), Shirt = new Vector3(0.243f, 0.251f, 0.22f), Pants = new Vector3(0.227f, 0.188f, 0.141f),
                 VoicePitch = 0.8f, VoiceGain = 1.1f, PointsMult = 2f, LimbHealthMult = 1.4f, Weight = new RoundCurve([(1, 0f)]), MaxAlive = 12,
-                GrabSeconds = 4f, GrabDamage = 10f, Dress = ZombieDress.Reeds,
+                GrabSeconds = 4f, GrabDamage = 10f, Dress = ZombieDress.Reeds, Lurk = ZombieLurk.Under, WakeRange = 7f,
             },
             new()
             {
@@ -211,14 +237,14 @@ public sealed class ZombieTypeDef
                 Key = "dropper", Label = "Dropper", HealthMult = 0.45f, Gait = (int)ZSpeed.Run, SpeedMult = 1.1f, DamageMult = 1.2f, ReachMult = 1f, WindupMult = 0.7f,
                 Width = 0.8f, Height = 0.85f, Skin = new Vector3(0.416f, 0.478f, 0.282f), Shirt = new Vector3(0.243f, 0.29f, 0.165f), Pants = new Vector3(0.18f, 0.204f, 0.125f),
                 VoicePitch = 1.25f, VoiceGain = 0.9f, PointsMult = 1.5f, LimbHealthMult = 0.6f, Weight = new RoundCurve([(1, 0f)]), MaxAlive = 8,
-                PounceRange = 8f, PounceSpeed = 10f, PounceCooldown = 5f, Dress = ZombieDress.Vines,
+                PounceRange = 8f, PounceSpeed = 10f, PounceCooldown = 5f, Dress = ZombieDress.Vines, Lurk = ZombieLurk.Perch, WakeRange = 6f,
             },
             new()
             {
                 Key = "barkback", Label = "Barkback", HealthMult = 1.6f, Gait = (int)ZSpeed.Walk, SpeedMult = 0.95f, DamageMult = 1.3f, ReachMult = 1.15f, WindupMult = 1.2f,
                 Width = 1.15f, Height = 1.15f, Skin = new Vector3(0.353f, 0.29f, 0.22f), Shirt = new Vector3(0.29f, 0.227f, 0.165f), Pants = new Vector3(0.227f, 0.18f, 0.133f),
                 VoicePitch = 0.7f, VoiceGain = 1.2f, PointsMult = 2f, LimbHealthMult = 1.5f, Weight = new RoundCurve([(1, 0f)]), MaxAlive = 8,
-                Armour = 250, StunImmune = true, Dress = ZombieDress.Bark,
+                Armour = 250, StunImmune = true, Dress = ZombieDress.Bark, Lurk = ZombieLurk.Snag, WakeRange = 12f,
             },
             new()
             {
@@ -339,10 +365,16 @@ public sealed class ZombieTypeDef
                     t.Dress = Enum.TryParse<ZombieDress>(dn, true, out var dr) && Enum.IsDefined(dr) && dn.Length > 0 && !char.IsAsciiDigit(dn[0]) ? dr
                         : throw new WeaponFileException($"{w}: none, moss, bark, reeds, fungus or vines");
                     break;
+                case "lurk":
+                    var ln = WeaponFile.Text(v, w);
+                    t.Lurk = Enum.TryParse<ZombieLurk>(ln, true, out var lk) && Enum.IsDefined(lk) && ln.Length > 0 && !char.IsAsciiDigit(ln[0]) ? lk
+                        : throw new WeaponFileException($"{w}: none, snag, prone, under or perch");
+                    break;
+                case "wakeRange": t.WakeRange = Real(v, w, 1, 40); break;
                 default:
                     throw new WeaponFileException($"{where}: unknown type key \"{p.Name}\" (label, enabled, healthMult, healthFixed, gait, speedMult, damageMult, reachMult, windupMult, swingMult, "
                                                   + "scale, width, height, skin, shirt, pants, voicePitch, voiceGain, pointsMult, limbHealthMult, severs, firstRound, weight, maxAlive, pack, tearMult, "
-                                                  + "knockback, stunImmune, armour, grabSeconds, grabDamage, pounceRange, pounceSpeed, pounceCooldown, climbHeight, climbSpeed, burstRadius, burstDamage, bossEvery, dress; "
+                                                  + "knockback, stunImmune, armour, grabSeconds, grabDamage, pounceRange, pounceSpeed, pounceCooldown, climbHeight, climbSpeed, burstRadius, burstDamage, bossEvery, dress, lurk, wakeRange; "
                                                   + "no type has a ranged attack)");
             }
         }

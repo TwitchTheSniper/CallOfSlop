@@ -460,6 +460,9 @@ public sealed class WildBiome
     /// <summary>Seconds between risings, the runners' share and the health scale (unset: the section's).</summary>
     public float Every, Runners = -1, Danger;
 
+    /// <summary>The share of the walkers risen here that lie in wait flat in the crop instead (maize, rice: the ambush, Game/ZombiesAmbush.cs); 0: none.</summary>
+    public float Crawlers;
+
     /// <summary>The cast: zombie type keys (ZombiesRules.json) and their weights. A key with no type yet rises as the walker, with a log line.</summary>
     public readonly List<string> CastKeys = new();
 
@@ -503,8 +506,9 @@ public sealed class WildBiome
                         throw new MapFileException($"{source}: {where}.cast: the weights add to 0");
                     break;
                 case "surge": b.Surge = WildSurge.Read(q.Value, source, where + ".surge"); break;
+                case "crawlers": b.Crawlers = SandboxMap.Num(q.Value, source, where + ".crawlers", 0, 1); break;
                 default:
-                    throw new MapFileException($"{source}: {where}: unknown key \"{q.Name}\" (zombies, every, runners, danger, cast, surge)");
+                    throw new MapFileException($"{source}: {where}: unknown key \"{q.Name}\" (zombies, every, runners, danger, cast, surge, crawlers)");
             }
         if (b.Zombies < 0)
             throw new MapFileException($"{source}: {where}: needs \"zombies\" (0: none rise here)");

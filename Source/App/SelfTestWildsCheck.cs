@@ -157,7 +157,7 @@ public static partial class SelfTest
                     lastPos[z.Id] = (z.Position, now);
                 else if (now - lp.T >= 5)
                 {
-                    if (Vector3.Distance(lp.P, z.Position) < 1f && d > 6f && z.State == ZState.Chase)
+                    if (Vector3.Distance(lp.P, z.Position) < 1f && d > 6f && z.State == ZState.Chase && z.Lurk == ZombieLurk.None) // (one lying in wait stands still on purpose: ZombiesAmbush.cs)
                         stuck.Add(z.Id);
                     lastPos[z.Id] = (z.Position, now);
                 }
@@ -182,6 +182,8 @@ public static partial class SelfTest
         var quiet = string.Join(", ", g.WildQuietCount.Select((n, i) => (n, i)).Where(t => t.n > 0).Select(t => $"{(WildQuiet)t.i} {t.n}"));
         Line($"  a shot at 3/4 of the run: {(g.WildSurgeWanted > 0 ? $"a surge wanted {g.WildSurgeWanted} past the individual cap, {g.WildCrowdRaised} queued into the crowd; the crowd holds {g.Crowd.Total} ({CrowdKindsLine(g)})" : "no surge past the individual cap")}");
         Line($"  risings by biome: {(byBiome == "" ? "none" : byBiome)}; by type: {(byType == "" ? "none" : byType)}; tries refused: {(quiet == "" ? "none" : quiet)}");
+        var lurked = string.Join(", ", g.WildLurked.Select((n, i) => (n, i)).Where(t => t.n > 0).Select(t => $"{(ZombieLurk)t.i} {t.n} (woke {g.WildWoke[t.i]})"));
+        Line($"  lying in wait (ZombiesAmbush.cs): {(lurked == "" ? "none" : lurked)}; {g.WildDrops} drop(s) from a perch");
         var safe = WildsGround.InSafe(w, pl, dir.X, dir.Y, dir.Z);
         if (safe)
         {

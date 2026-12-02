@@ -226,6 +226,11 @@ public static class TangleWorld
                 row["cast"] = c;
             return row;
         }
+        static JsonObject Crawl(JsonObject row, double share)
+        {
+            row["crawlers"] = share; // (the walkers' share that lie flat in the crop until a person comes near: ZombiesAmbush.cs)
+            return row;
+        }
         static JsonObject Surge(JsonObject row, int zombies, double seconds, string on)
         {
             row["surge"] = new JsonObject { ["zombies"] = zombies, ["seconds"] = seconds, ["on"] = new JsonArray(on, "alarm") }; // (and a nest's alarm, thread E)
@@ -247,8 +252,8 @@ public static class TangleWorld
                 ["cloud forest"] = Row(3, 6, 0.5, 1.2, ("hollow", 2), ("walker", 1)), // nearly empty, silent, fast in the mist
                 ["savanna"] = Surge(Row(4, 5, 0.8, 0.8, ("skitterer", 2), ("walker", 1), ("pouncer", 1)), 40, 60, "noise"), // open: packs seen 150 m off
                 ["flowering slope"] = Row(2, 8, 0.2, 1, ("sporer", 1), ("walker", 1)), // pretty and nearly safe
-                ["rice paddies"] = Row(8, 2.5, 0.2, 1, ("mire", 2), ("walker", 2), ("grabber", 1)),
-                ["maize field"] = Surge(Row(10, 2.5, 0.3, 1, ("walker", 3), ("armoured", 0.3)), 30, 120, "night"), // you can't see your feet (crawlers: thread D)
+                ["rice paddies"] = Crawl(Row(8, 2.5, 0.2, 1, ("mire", 2), ("walker", 2), ("grabber", 1)), 0.4),
+                ["maize field"] = Crawl(Surge(Row(10, 2.5, 0.3, 1, ("walker", 3), ("armoured", 0.3)), 30, 120, "night"), 0.6), // you can't see your feet: crawlers lie in the crop
                 ["banana plantation"] = Row(5, 4, 0.25, 1, ("walker", 3), ("dropper", 1), ("armoured", 0.3)),
                 ["tea garden"] = Row(3, 4, 0.25, 1, ("walker", 3), ("armoured", 0.3)),
                 ["palm grove"] = Row(6, 4, 0.25, 1, ("walker", 3), ("dropper", 1), ("pouncer", 0.5)),

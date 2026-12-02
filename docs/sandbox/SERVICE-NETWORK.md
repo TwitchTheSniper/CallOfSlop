@@ -1,5 +1,12 @@
 # The shell service network (phases B1 and B2, 2026-11-30)
 
+**Shelved (Sean, 2026-12-02).** "Smaller ships definitely don't handle it well": the in-wall service network is on the back burner,
+and may come back for bigger ships. `DesignNetwork.Shelved` (DesignNetwork.Route.cs) is true, so `Route` returns an empty network: no
+design carries runs, a mesh, cables, cuts, Service Shells, rail totes or tubes, and the Engineer's panel opens no Services map. The
+designer (game and page) hides the Show > Service network tick and the Service pieces' group (a design that holds them still loads), and
+`--design-check`'s `--network`, `--cuts`, `--tubes`, `--totes` and `--shells` say it is shelved and pass without running. Nothing of it is
+in the self-test or CI. Everything below is kept as it was built: set `Shelved` to false to bring it all back, and run those checks again.
+
 The design's runs that service shells walk, routed from the hull and rooms by the Ship Designer itself. The design is under
 `docs/sandbox/design/four-concepts/` on the project-thread branch (DECISIONS.md wins; neon/06-network-data-routing.md). B1 is the
 network as data, its routing, its checks and stats, and the Service layer. B2 (neon/07) gives it a body: its runs drawn at their true size

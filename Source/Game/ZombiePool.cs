@@ -56,6 +56,10 @@ public sealed partial class Zombie
         UnstickYaw = 0;
         StuckStage = 0;
         StuckSpellSpot = null;
+        Lurk = ZombieLurk.None; // (ZombiesAmbush.cs)
+        LurkCheckAt = 0;
+        LurkPlates = 0;
+        PounceSpeedNow = 0;
         Array.Clear(History);
         PrevPos = RenderPos = default;
         RenderYaw = 0;
@@ -124,7 +128,7 @@ public sealed partial class Zombie
 
         // Source/Audio/ZombieSounds.cs
         HeadHitTick = -1e9;
-        VoxInit = VoxDead = false;
+        VoxInit = VoxDead = VoxLurk = false;
         VoxState = default;
         VoxAttack = VoxFlinch = VoxNext = VoxUntil = VoxHurtAt = 0;
         VoxGait = 0;
