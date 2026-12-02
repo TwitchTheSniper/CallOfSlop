@@ -116,7 +116,7 @@ public static class DesignStats
             var copies = (p.Mirror ? 2 : 1) * (p.Pair && h.Copies == 2 ? 2 : 1);
             if (p.Kind == DesignSeats.Kind)
             {
-                f.OtherKg += SeatKg * p.Size * copies;
+                f.OtherKg += (DesignRealParts.Kg(p) is var skg and > 0 ? skg : SeatKg * p.Size) * copies; // (the seat's part's own mass: DesignRealParts)
                 f.Seats += copies;
                 if (p.Role == "Helm")
                     f.Helms += copies;

@@ -149,5 +149,8 @@ public static partial class DesignParts
 
         /// <summary>The real part's socket its welds name.</summary>
         public int RealSocket;
+
+        /// <summary>The real part's setting as built (a seat's Station: DesignParts.Real.cs), or -1 for its part's default.</summary>
+        public int RealSetting = -1;
     }
 }
