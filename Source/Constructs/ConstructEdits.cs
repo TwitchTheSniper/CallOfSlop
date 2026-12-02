@@ -837,7 +837,7 @@ public sealed partial class ConstructEdits
         if (ConstructParts.Get(part) is not { } def)
             return "no such part";
         if (def.CreativeOnly && !InfiniteParts)
-            return $"the {def.Name} is creative-only (a Zombies-economy part)";
+            return def.Generated ? $"the {def.Name} is creative-only (a Zombies-economy part)" : $"the {def.Name} is creative-only";
         if (def.PhysicsOnly || def.RuntimeMade)
         {
             // Decision 21: the creative inventory spawns a physics-only part as a body in front of you (never into the hands). A made part

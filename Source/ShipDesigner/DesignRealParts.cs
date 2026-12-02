@@ -42,6 +42,12 @@ public static class DesignRealParts
         ("Standard Container 3m", "Containers/StandardContainer3m.json"),
     ];
 
+    private static readonly (string, string)[] Tanks =
+    [
+        ("Ship Fuel Tank S", "ShipFittings/ShipFuelTankS.json"),
+        ("Ship Fuel Tank L", "ShipFittings/ShipFuelTankL.json"),
+    ];
+
     private static readonly (string, string)[] Floods =
     [
         ("Floodlight", "Systems/Lights/Floodlight.json"),
@@ -79,7 +85,7 @@ public static class DesignRealParts
 
     /// <summary>
     /// The table. Brief A's proof pieces (two in rooms, a cargo container in three sizes, one on the skin); brief B the rooms' furniture (Sean,
-    /// 2026-12-02); brief C adds the skin's systems. Every file named here is built into the web page (tools/ship-designer/ShipDesigner.Web.csproj).
+    /// 2026-12-02); brief C adds the skin's systems; brief D its new parts (ShipFittingParts). Every file named here is built into the web page (tools/ship-designer/ShipDesigner.Web.csproj).
     /// </summary>
     public static readonly Real[] Table =
     [
@@ -141,6 +147,13 @@ public static class DesignRealParts
         new("Ammo socket", [("Ammo Socket", "Ammo/AmmoSocket.json")], true, Inside: true),
         new("Shell magazine", [("Shell Magazine Large", "Systems/Weapons/ShellMagazineLarge.json"), ("Shell Magazine Medium", "Systems/Weapons/ShellMagazineMedium.json")], true, Inside: true),
         new("Ammo hoist", [("Ammo Hoist Medium 8 m", "Systems/Weapons/AmmoHoistMedium8m.json"), ("Ammo Hoist Large 8 m", "Systems/Weapons/AmmoHoistLarge8m.json")], true, Out: "-x", Inside: true),
+        // Brief D's new parts (ShipFittingParts in the part kit): the designer's drawings made loose parts.
+        new("Fuel tank S", [Tanks[0], Tanks[1]], false),
+        new("Fuel tank L", [Tanks[1], Tanks[0]], false),
+        new("Air scrubber", [("Air Scrubber", "ShipFittings/AirScrubber.json")], false),
+        new("Sensor mast", [("Sensor Mast", "ShipFittings/SensorMast.json")], true),
+        new(DesignFurnishings.CrewConsole, [("Crew Console", "ShipFittings/CrewConsole.json")], false),
+        new(DesignFurnishings.CrewBench, [("Crew Hiring Bench", "ShipFittings/CrewHiringBench.json")], false),
     ];
 
     /// <summary>Kinds retired by brief B, and the kind an old design's piece becomes on load (Cargo racks: the Store racks hold, list and chute; Sean, 2026-12-02).</summary>

@@ -4,7 +4,7 @@ namespace CallOfSlop;
 /// Design parts, fuel and power (Karl, 2026-11-30: milestone 1, "The lap", step 2: a design ship burns fuel and draws power). The Ship
 /// Designer's Fuel tank S and L and Reactor S, M and L (DesignFurnishings, groups Tanks and Power) are working parts in game:
 /// <list type="bullet">
-/// <item>A fuel tank holds <see cref="TankLitres"/> by its size cubed (its volume), and comes full on a spawn (Construct.FinishRebuild).</item>
+/// <item>A fuel tank is the real Ship Fuel Tank S or L (2,000 and 12,000 L: DesignRealParts.Table, brief D), and comes full on a spawn (Construct.FinishRebuild).</item>
 /// <item>A design's drives, lift drives, retros and RCS burn fuel (<see cref="BurnPerMn"/> litres a second for each MN at full), and a reactor
 /// burns a little all the time it runs (<see cref="Reactors"/>). A ship's plumbing is taken as laid: every working tank aboard feeds every one of
 /// them, with no pipes (<see cref="ConstructPartDef.ShipPlumbed"/>, Construct.FuelReaches). With every tank dry or shot away, nothing pushes.</item>
@@ -18,9 +18,6 @@ public static partial class DesignParts
     /// <summary>Litres of fuel a second, per MN of a design thruster's force at full (the Zero Day's 2.25 MN bell burns 4.5).</summary>
     public const float BurnPerMn = 2f;
 
-    /// <summary>Litres a fuel tank piece holds at size 1, by kind (its frame's volume, about; the Zero Day's tanks hold 2,800).</summary>
-    private static readonly Dictionary<string, float> TankLitres = new(StringComparer.Ordinal) { ["Fuel tank S"] = 2_000f, ["Fuel tank L"] = 12_000f };
-
     /// <summary>A reactor piece at size 1: kW it makes, litres of fuel a second at full (a share of a drive's: an hour at full is about a drive's minute).</summary>
     private static readonly Dictionary<string, (float Kw, float Burn)> Reactors = new(StringComparer.Ordinal)
     {
@@ -29,21 +26,13 @@ public static partial class DesignParts
         ["Reactor L"] = (20_000f, 0.4f),
     };
 
-    private static ConstructPartDef? _tankTemplate, _plantTemplate;
+    private static ConstructPartDef? _plantTemplate;
 
     private static void RegisterPower(KindTable k)
     {
-        foreach (var (kind, litres) in TankLitres)
-            k.Piece(kind, (in PieceAt a) => (a.E.Fn, a.E.Litres) = ("fuel", litres * a.S * a.S * a.S));
         foreach (var (kind, r) in Reactors)
             k.Piece(kind, (in PieceAt a) => (a.E.Fn, a.E.PlantKw, a.E.PlantBurn) = ("plant", r.Kw * a.S * a.S * a.S, r.Burn * a.S * a.S * a.S));
         // (the Battery bank is the game's Ship Battery Bank: DesignRealParts, DesignParts.Real.cs)
-        k.Fn("fuel", e =>
-        {
-            var d = (_tankTemplate ??= ConstructParts.Parse(TankJson, "a design fuel tank's template")).ShallowCopy();
-            d.FuelCapacity = Math.Clamp(e.Litres, 1f, 1_000_000f);
-            return d;
-        });
         k.Fn("plant", e =>
         {
             var d = (_plantTemplate ??= ConstructParts.Parse(PlantJson, "a design reactor's template")).ShallowCopy();
@@ -54,14 +43,6 @@ public static partial class DesignParts
             return d;
         });
     }
-
-    private const string TankJson = """
-        {"format":"call-of-slop-construct-part/1","name":"Design fuel tank","description":"A fuel tank of a ship from the Ship Designer.","group":"Production","section":"Designs",
-         "role":"fueltank","tool":"welder","mass":10,"health":100,"material":"steel","color":"#8a8f96","attachSeconds":4,"stage":true,"centreSockets":false,
-         "fuelTank":{"capacity":1000},
-         "boxes":[{"min":[-0.5,-0.01,-0.5],"max":[0.5,0.01,0.5]}],
-         "sockets":[{"name":"back","at":[0,-0.01,0],"dir":"-y"}]}
-        """;
 
     private const string PlantJson = """
         {"format":"call-of-slop-construct-part/1","name":"Design reactor","description":"A reactor of a ship from the Ship Designer.","group":"Production","section":"Designs",

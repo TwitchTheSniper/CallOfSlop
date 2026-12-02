@@ -1,0 +1,311 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Retro Pod",
+  "description": "A housing on the skin for a small brake drive: weld a Drive Nozzle XS to its front plate's mount, facing ahead, and the nozzle's Reaction Chamber XS and Fuel Injector XS on behind it, inside, through the plate's hole. What a ship stops on.",
+  "group": "Ship",
+  "section": "Ship fittings",
+  "role": "frame",
+  "tool": "welder",
+  "mass": 260.0,
+  "health": 900,
+  "armour": 30,
+  "material": "steel",
+  "color": "#2f3237",
+  "attachSeconds": 4.0,
+  "boxes": [
+    {
+      "min": [
+        -0.5,
+        0.0,
+        -1.0
+      ],
+      "max": [
+        0.5,
+        0.06,
+        0.94
+      ],
+      "color": "#2f3237",
+      "finish": "painted plating"
+    },
+    {
+      "min": [
+        -0.5,
+        0.84,
+        -1.0
+      ],
+      "max": [
+        0.5,
+        0.9,
+        0.94
+      ],
+      "color": "#2f3237",
+      "finish": "painted plating"
+    },
+    {
+      "min": [
+        -0.5,
+        0.06,
+        -1.0
+      ],
+      "max": [
+        -0.44,
+        0.84,
+        0.94
+      ],
+      "color": "#2f3237",
+      "finish": "painted plating"
+    },
+    {
+      "min": [
+        0.44,
+        0.06,
+        -1.0
+      ],
+      "max": [
+        0.5,
+        0.84,
+        0.94
+      ],
+      "color": "#2f3237",
+      "finish": "painted plating"
+    },
+    {
+      "min": [
+        -0.44,
+        0.06,
+        -1.0
+      ],
+      "max": [
+        0.44,
+        0.84,
+        -0.94
+      ],
+      "color": "#2f3237",
+      "finish": "painted plating"
+    },
+    {
+      "min": [
+        -0.5,
+        0.0,
+        0.94
+      ],
+      "max": [
+        0.5,
+        0.09,
+        1.0
+      ],
+      "color": "#4b5058",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.5,
+        0.81,
+        0.94
+      ],
+      "max": [
+        0.5,
+        0.9,
+        1.0
+      ],
+      "color": "#4b5058",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.5,
+        0.09,
+        0.94
+      ],
+      "max": [
+        -0.36,
+        0.81,
+        1.0
+      ],
+      "color": "#4b5058",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        0.36,
+        0.09,
+        0.94
+      ],
+      "max": [
+        0.5,
+        0.81,
+        1.0
+      ],
+      "color": "#4b5058",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.44,
+        0.01,
+        1.003
+      ],
+      "max": [
+        0.44,
+        0.89,
+        1.04
+      ],
+      "color": "#6c737b",
+      "detail": true,
+      "shape": "tube",
+      "segments": 20,
+      "front": "+z",
+      "inner": 0.818,
+      "finish": "dirty steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.48,
+        0.02,
+        1.0
+      ],
+      "max": [
+        -0.4,
+        0.08,
+        1.012
+      ],
+      "color": "#d8a628",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        0.4,
+        0.02,
+        1.0
+      ],
+      "max": [
+        0.48,
+        0.08,
+        1.012
+      ],
+      "color": "#d8a628",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.48,
+        0.82,
+        1.0
+      ],
+      "max": [
+        -0.4,
+        0.88,
+        1.012
+      ],
+      "color": "#d8a628",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        0.4,
+        0.82,
+        1.0
+      ],
+      "max": [
+        0.48,
+        0.88,
+        1.012
+      ],
+      "color": "#d8a628",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.42,
+        0.03,
+        -1.4
+      ],
+      "max": [
+        0.42,
+        0.87,
+        -0.996
+      ],
+      "color": "#4b5058",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 16,
+      "front": "-z",
+      "taper": [
+        0.5,
+        0.5
+      ],
+      "finish": "painted plating",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.512,
+        0.896,
+        -0.52
+      ],
+      "max": [
+        0.512,
+        0.912,
+        -0.48
+      ],
+      "color": "#16181b",
+      "detail": true,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.512,
+        0.896,
+        -0.02
+      ],
+      "max": [
+        0.512,
+        0.912,
+        0.02
+      ],
+      "color": "#16181b",
+      "detail": true,
+      "finish": "steel"
+    },
+    {
+      "min": [
+        -0.512,
+        0.896,
+        0.48
+      ],
+      "max": [
+        0.512,
+        0.912,
+        0.52
+      ],
+      "color": "#16181b",
+      "detail": true,
+      "finish": "steel"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "mount",
+      "at": [
+        0.0,
+        0.45,
+        1.0
+      ],
+      "dir": "+z"
+    }
+  ]
+}

@@ -1,0 +1,305 @@
+{
+  "format": "call-of-slop-construct-part/1",
+  "name": "Ship Fuel Tank S",
+  "description": "An upright ship's fuel tank in its frame, 2,000 L. On a ship from the Ship Designer it feeds every drive aboard with no pipes laid; elsewhere run a pipe from its Fuel out. A hit holes it.",
+  "group": "Ship",
+  "section": "Ship fittings",
+  "role": "fueltank",
+  "tool": "welder",
+  "fuelTank": {
+    "capacity": 2000
+  },
+  "ports": [
+    {
+      "name": "Fuel out",
+      "type": "pipe",
+      "dir": "out",
+      "fluid": "fuel",
+      "at": [
+        0.8,
+        0.06,
+        0
+      ],
+      "face": "+x"
+    }
+  ],
+  "mass": 260.0,
+  "health": 900,
+  "armour": 10,
+  "material": "steel",
+  "color": "#b8bdc4",
+  "attachSeconds": 4.0,
+  "boxes": [
+    {
+      "min": [
+        -0.8,
+        0.0,
+        -0.8
+      ],
+      "max": [
+        0.8,
+        0.12,
+        0.8
+      ],
+      "color": "#2f3237",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.49,
+        0.12,
+        -0.49
+      ],
+      "max": [
+        0.49,
+        1.82,
+        0.49
+      ],
+      "hidden": true
+    },
+    {
+      "min": [
+        -0.7,
+        0.116,
+        -0.7
+      ],
+      "max": [
+        0.7,
+        1.69,
+        0.7
+      ],
+      "color": "#b8bdc4",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 18,
+      "front": "+y",
+      "finish": "painted steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.7,
+        1.686,
+        -0.7
+      ],
+      "max": [
+        0.7,
+        1.82,
+        0.7
+      ],
+      "color": "#b8bdc4",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 18,
+      "front": "+y",
+      "taper": [
+        0.4,
+        0.4
+      ],
+      "finish": "painted steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.12,
+        1.816,
+        -0.12
+      ],
+      "max": [
+        0.12,
+        1.9,
+        0.12
+      ],
+      "color": "#6c737b",
+      "detail": true,
+      "shape": "cylinder",
+      "segments": 8,
+      "front": "+y",
+      "finish": "steel",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.72,
+        0.76,
+        -0.72
+      ],
+      "max": [
+        0.72,
+        0.88,
+        0.72
+      ],
+      "color": "#d9a23d",
+      "detail": true,
+      "shape": "tube",
+      "segments": 18,
+      "front": "+y",
+      "inner": 0.96,
+      "finish": "hazard paint",
+      "paintable": false
+    },
+    {
+      "min": [
+        -0.79,
+        0.12,
+        -0.79
+      ],
+      "max": [
+        -0.71,
+        1.14,
+        -0.71
+      ],
+      "color": "#4b5058",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        0.71,
+        0.12,
+        -0.79
+      ],
+      "max": [
+        0.79,
+        1.14,
+        -0.71
+      ],
+      "color": "#4b5058",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.79,
+        0.12,
+        0.71
+      ],
+      "max": [
+        -0.71,
+        1.14,
+        0.79
+      ],
+      "color": "#4b5058",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        0.71,
+        0.12,
+        0.71
+      ],
+      "max": [
+        0.79,
+        1.14,
+        0.79
+      ],
+      "color": "#4b5058",
+      "finish": "dirty steel"
+    },
+    {
+      "min": [
+        -0.7,
+        0.03,
+        0.8
+      ],
+      "max": [
+        -0.525,
+        0.09,
+        0.812
+      ],
+      "color": "#d8a628",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        -0.35,
+        0.03,
+        0.8
+      ],
+      "max": [
+        -0.175,
+        0.09,
+        0.812
+      ],
+      "color": "#d8a628",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        0.0,
+        0.03,
+        0.8
+      ],
+      "max": [
+        0.175,
+        0.09,
+        0.812
+      ],
+      "color": "#d8a628",
+      "detail": true,
+      "finish": "hazard paint"
+    },
+    {
+      "min": [
+        0.35,
+        0.03,
+        0.8
+      ],
+      "max": [
+        0.525,
+        0.09,
+        0.812
+      ],
+      "color": "#d8a628",
+      "detail": true,
+      "finish": "hazard paint"
+    }
+  ],
+  "sockets": [
+    {
+      "name": "bottom",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dir": "-y"
+    },
+    {
+      "name": "top",
+      "at": [
+        0.0,
+        0.12,
+        0.0
+      ],
+      "dir": "+y"
+    },
+    {
+      "name": "wall",
+      "at": [
+        0.0,
+        0.125,
+        -0.8
+      ],
+      "dir": "-z"
+    },
+    {
+      "name": "+x",
+      "at": [
+        0.8,
+        0.06,
+        0.0
+      ],
+      "dir": "+x"
+    },
+    {
+      "name": "-x",
+      "at": [
+        -0.8,
+        0.06,
+        0.0
+      ],
+      "dir": "-x"
+    }
+  ]
+}
