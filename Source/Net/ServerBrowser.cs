@@ -951,7 +951,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      so an older peer builds different elements; no message changed.
     // 552: the wilds' ambushes (ZombiesAmbush.cs): Msg.ZEnts' type state byte carries a zombie's lurk in bits 3-5, and a walker
     //      lying in wait sends its type and type state bytes too (the type-follows bit set with type 0).
-    public const ushort ProtocolVersion = 552;
+    // 553: the wilds' nests (GameSandboxNests.cs): five part files in Constructs/Parts/Nests came in, so part ids after them move; no message changed.
+    public const ushort ProtocolVersion = 553;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

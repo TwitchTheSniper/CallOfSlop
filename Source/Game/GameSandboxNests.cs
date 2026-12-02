@@ -33,6 +33,7 @@ public sealed partial class Game
         public double AlarmUntil, FeedAt, SpawnAt;
         public Construct? Body;
         public ushort Queen;
+        public bool BlockedSaid; // (the "something stands on its site" line, once)
     }
 
     private List<NestSite>? _nestSites;
@@ -193,7 +194,13 @@ public sealed partial class Game
         {
             if (l.Queen != 0)
             {
-                if (!_zById.TryGetValue(l.Queen, out var q) || q.SbNest != s.Id + 1 || q.State == ZState.Dead)
+                if (!_zById.TryGetValue(l.Queen, out var q) || q.SbNest != s.Id + 1)
+                {
+                    l.Queen = 0; // (gone without dying, as a host's Clear all takes her: she rises again, her health kept; a death is NestQueenDied's)
+                    l.SpawnAt = now + 10;
+                    return;
+                }
+                if (q.State == ZState.Dead)
                 {
                     l.Queen = 0;
                     if (!l.Cleared)
@@ -254,6 +261,13 @@ public sealed partial class Game
             _nestKindMissing[s.Kind] = true;
             return;
         }
+        if (NestSiteTaken(l.At) is { } there)
+        {
+            if (!l.BlockedSaid)
+                Console.WriteLine($"[nests] nest {s.Id} ({kind.Key}): body {there.Id} stands on its site, so it stands no structure while that is there");
+            l.BlockedSaid = true;
+            return;
+        }
         var t0 = Stopwatch.GetTimestamp();
         var yaw = (float)(WildNestSites.Hash(n.Seed, s.Id, 5) * MathF.Tau);
         var body = ConstructBuild.PlaceNew(Constructs, def, l.At, yaw);
@@ -311,6 +325,33 @@ public sealed partial class Game
         Horde.RemoveAt(i);
         _zById.Remove(z.Id);
         FreeZombieSlot(z);
+    }
+
+    /// <summary>How far round a site a structure needs clear ground (the biggest nest part is about 9 m across, the burrow's mound 10).</summary>
+    private const float NestRoom = 12;
+
+    /// <summary>A body (a base, a parked vehicle, a wreck) on a nest's site: a nest is never stood inside one (anchored and pinned, it would throw it out). Rare: only when a structure is about to stand.</summary>
+    private Construct? NestSiteTaken(Vector3 at)
+    {
+        foreach (var c in Constructs.Bodies)
+            if (!c.WildNest && c.PartCount > 0 && Vector3.Distance(c.WorldCom, at) < c.Radius + NestRoom)
+                return c;
+        return null;
+    }
+
+    /// <summary>A dead matriarch leaves the horde (ZombieAI's sweep of the dead): her nest is cleared, even if the once-a-second sweep never saw her dead.</summary>
+    private void NestQueenDied(Zombie z)
+    {
+        if (_nestSites is not { } sites || World.Map.Sandbox?.Wilds?.Nests is not { } n)
+            return;
+        for (var i = 0; i < _nestLive.Length && i < sites.Count; i++)
+            if (_nestLive[i] is { } l && l.Queen == z.Id && sites[i].Id + 1 == z.SbNest)
+            {
+                l.Queen = 0;
+                if (!l.Cleared)
+                    NestCleared(n, sites[i], l, "its matriarch was killed");
+                return;
+            }
     }
 
     private void NestCleared(WildNests n, in NestSite s, NestLive l, string how)
