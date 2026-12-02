@@ -19,6 +19,8 @@ namespace CallOfSlop;
 /// </summary>
 public sealed partial class Game
 {
+    private readonly List<DigOp> _saveGround = new(); // (the dug ground's state by block for a save: WorldCapture)
+
     /// <summary>The world this host plays (null: not a saved world; a client never has one).</summary>
     public WorldSession? WorldSession { get; private set; }
 
@@ -229,9 +231,12 @@ public sealed partial class Game
         s.GroundOnPlanet = World.Map.Planetoid != null;
         if (DigGroundIfMade is { } g)
         {
-            WorldSnapshot.Grow(ref s.Ops, g.Ops.Count);
-            g.Ops.CopyTo(s.Ops);
-            s.OpCount = g.Ops.Count;
+            // The dug ground as state by block, no ops (PitBlocks.cs): a world dug for weeks saves what it is, not how it got there.
+            g.State(_saveGround, Vector3.Zero);
+            WorldSnapshot.Grow(ref s.Ops, _saveGround.Count);
+            _saveGround.CopyTo(s.Ops);
+            s.OpCount = _saveGround.Count;
+            _saveGround.Clear();
         }
         s.Resources = World.Map.ResourcesIfMade?.Capture();
         s.PlanetCentre = World.Map.Planetoid?.Center;

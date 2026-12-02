@@ -57,7 +57,7 @@ public sealed partial class PlanetEdits : IDigGround
     /// <summary>A hollow planetoid's cavity roof (<see cref="Planetoid.Inner"/>; -infinity when solid): no span is solid below it.</summary>
     private readonly float _inner;
 
-    /// <summary>Every op applied since the map was last restored, in order.</summary>
+    /// <summary>The recent ops applied, in order (<see cref="PitBlocks.LogWindow"/>; saves and joiners get the state by block: <see cref="State"/>).</summary>
     public readonly List<DigOp> Log = new();
 
     List<DigOp> IDigGround.Ops => Log;
@@ -262,13 +262,13 @@ public sealed partial class PlanetEdits : IDigGround
 
     /// <summary>
     /// Applies one op (logged; quantise it first when it will be sent). Returns the columns it changed (0: nothing to dig,
-    /// nothing to fill, or the log is full).
+    /// or nothing to fill).
     /// </summary>
     public int Apply(DigOp op)
     {
         if (op.Kind == DigKind.PitBlock)
             return ApplyPitBlock(in op);
-        if (Log.Count >= PitBlocks.HardCap || !(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
+        if (!(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
             return 0;
         if (op.Kind == DigKind.BenchCut)
             return Logged(ApplyBench(in op), in op);

@@ -18,7 +18,7 @@ public sealed class DiggingTable
     /// <summary>The drill's shaping modes (GroundShape): Flatten's pad and Fill slope's half width; Clean holes' disc (metres).</summary>
     public float ShapeRadius = 1.5f, CleanRadius = 2f;
 
-    public float Reach = 5f, ScoopRadius = 0.8f, RepeatSeconds = 0.3f, StoneDepth = 3f, MaxAboveSurface = 16f, LogShare = 0.75f;
+    public float Reach = 5f, ScoopRadius = 0.8f, RepeatSeconds = 0.3f, StoneDepth = 3f, MaxAboveSurface = 16f;
 
     /// <summary>Units of carried material per cubic metre, by <see cref="GroundKind"/>.</summary>
     public readonly float[] Units = [10f, 10f, 10f];
@@ -26,8 +26,8 @@ public sealed class DiggingTable
     /// <summary>How hard each <see cref="GroundKind"/> holds a scoop back, against dirt (docs/sandbox/CONSTRUCTS.md "Scoops").</summary>
     public readonly float[] ScoopHardness = [1f, 3f, 0.7f];
 
-    /// <summary>Scoops: how much harder the ground holds one that can't cut (full, or pushed any way but edge first); the shortest time between one scoop's bites; bites a step (10 Hz) in the whole world; their share of the log.</summary>
-    public float ScoopFullForce = 8f, ScoopBiteSeconds = 0.25f, ScoopLogShare = 0.75f;
+    /// <summary>Scoops: how much harder the ground holds one that can't cut (full, or pushed any way but edge first); the shortest time between one scoop's bites; bites a step (10 Hz) in the whole world.</summary>
+    public float ScoopFullForce = 8f, ScoopBiteSeconds = 0.25f;
     public int ScoopOpsPerStep = 4;
 
     /// <summary>What each <see cref="TerrainMaterial"/> gives (grass, dirt, rock, sand).</summary>
@@ -44,12 +44,6 @@ public sealed class DiggingTable
 
     /// <summary>Sets the table in use (the self-test; null: load the file again).</summary>
     public static void Use(DiggingTable? t) => _current = t;
-
-    /// <summary>The log's length at which the tool stops.</summary>
-    public int LogCap => (int)(TerrainEdits.MaxOps * LogShare);
-
-    /// <summary>The log's length at which scoops stop.</summary>
-    public int ScoopLogCap => (int)(TerrainEdits.MaxOps * ScoopLogShare);
 
     public static DiggingTable Load(string path)
     {
@@ -83,14 +77,14 @@ public sealed class DiggingTable
                     case "repeatSeconds": t.RepeatSeconds = Num(p.Value, p.Name, 0.05f, 5); break;
                     case "stoneDepth": t.StoneDepth = Num(p.Value, p.Name, 0, 100); break;
                     case "maxAboveSurface": t.MaxAboveSurface = Num(p.Value, p.Name, 0, 200); break;
-                    case "logShare": t.LogShare = Num(p.Value, p.Name, 0, 1); break;
+                    case "logShare": break; // (read and left: the log no longer stops anything, PitBlocks.cs)
                     case "scoops":
                         foreach (var q in p.Value.EnumerateObject())
                             switch (q.Name)
                             {
                                 case "fullForce": t.ScoopFullForce = Num(q.Value, "scoops.fullForce", 1, 100); break;
                                 case "biteSeconds": t.ScoopBiteSeconds = Num(q.Value, "scoops.biteSeconds", 0.05f, 10); break;
-                                case "logShare": t.ScoopLogShare = Num(q.Value, "scoops.logShare", 0, 1); break;
+                                case "logShare": break; // (the same)
                                 case "opsPerStep": t.ScoopOpsPerStep = (int)Num(q.Value, "scoops.opsPerStep", 1, 64); break;
                                 case "hardness":
                                     foreach (var h in q.Value.EnumerateObject())

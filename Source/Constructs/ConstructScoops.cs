@@ -68,7 +68,7 @@ public interface IScoopGround
     /// <summary>Does ground get dug in this game on this map? Off: scoops are solid, and what they tip out is left as bundles.</summary>
     bool Live { get; }
 
-    /// <summary>Is there room in the terrain log?</summary>
+    /// <summary>Can the ground take a change now? (Once room in the terrain log; the log no longer fills: PitBlocks.cs.)</summary>
     bool LogRoom { get; }
 
     float Measure(in DigOp op, Span<float> byKind);
