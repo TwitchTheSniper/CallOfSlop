@@ -191,8 +191,8 @@ public static partial class ConstructRender
                 {
                     // (the next whole bake waits as long as this one took, a second at least: holed designs in a battle keep the
                     // bake threads busy half the time at most, each whole bake tracing the sky over the whole hull)
-                    var now = Environment.TickCount64;
-                    set.BakeNext = now + Math.Max(FullBakeGap, now - set.BakeAt);
+                    var bakedAt = Environment.TickCount64;
+                    set.BakeNext = bakedAt + Math.Max(FullBakeGap, bakedAt - set.BakeAt);
                     set.Ship = ship;
                     if (set.Filling is { } f)
                         gfx.FreeShipGrid(f);
