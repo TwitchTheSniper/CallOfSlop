@@ -37,7 +37,7 @@ public static class ShipDesignStore
             Console.WriteLine($"[ship designer] {UnreadName} not written");
     }
 
-    /// <summary>The players' own designs (main menu > SHIP DESIGNER, "Keep in my designs"): one file a design, named after it (SavePaths.SaveFolders).</summary>
+    /// <summary>The players' own designs (main menu > SHIP DESIGNER, Save, Save as): one file a design, named after it (SavePaths.SaveFolders).</summary>
     public const string FolderName = "ShipDesigns";
 
     public static string Folder => Path.Combine(SavePaths.Folder, FolderName);
