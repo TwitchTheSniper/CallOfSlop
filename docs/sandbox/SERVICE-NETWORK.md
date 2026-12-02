@@ -46,7 +46,10 @@ data back". A hit that breaks parts off waits for the body's rebuild before it s
 **Code.**
 
 - `DesignService.cs`: the network's mesh (`Mesh`, cached by `Key`) and the five service pieces (`Furs`, group `Service`). Drawn only
-  outside the rooms (a corridor's soffit inside it), then pulled inside the skin; faces that meet are 2 to 5 mm apart.
+  where a run's whole section is clear of the rooms (past their walls' lining) and the doorways (`OpenSpace`, `ShipNetwork.Doorways`; a
+  corridor's soffit inside its own corridor), then pulled inside the skin; faces that meet are 2 to 5 mm apart. A room's port is laid
+  0.3 m clear of its doorways where it has wall elsewhere. `--design-check NAME --network` counts the mesh's triangles that show in a room
+  or doorway (none should).
 - `DesignNetwork.Cables.cs`: power from the Reactor or Engineering ports (else the Bridge, else the main nook), data from the Bridge; a
   shortest way to every port and hatch; the Bridge's power and the Engineering or Reactor's data and every gun hatch's are critical and
   laid again round the first way (`TrunkAvoid`), marked `Trunk`. A design with no second way round (the cockpit-window Zero Day) carries
@@ -162,6 +165,9 @@ The pneumatic tubes carry spares to the machines that wear (`Constructs/ShipTube
 - **Check:** `--design-check Gleaner --tubes` on a host with a joined client: the machine and the stores, cassettes put in the hold's bin
   and carried to the rack with every one counted, the client's rack, a round fitting them, a riding carrier's save read back, and a
   carrier lost on a cut tube.
+- **Small ships (2026-12-01, Karl's Grafter).** A hull cabinet's CO2 Scrubber is a serviced machine as a room's unit is, reached
+  through its room's port; a Shell bay is joined to the nearest run within a room's reach (10 m), not 4 m, so a small ship whose rooms fill
+  the hull still reaches its hatches.
 - Not yet: food, med kits and data cards (nothing in the game uses them yet), the Smart terminal's chutes as tubes, drawn carriers in
   the ducts, priorities in combat, far ships as rates.
 

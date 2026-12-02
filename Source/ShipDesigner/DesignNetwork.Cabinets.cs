@@ -66,8 +66,10 @@ public static partial class DesignNetwork
             var p = new[] { (l.Front + l.T[0].Back0) / 2, l.Floor + 0.3, l.C.Z };
             var n = g.Node(p, NetNodeKind.Nook, "Shell bay");
             g.N[n].RoomId = l.R.Id;
+            // (a room's reach, as a Shell nook piece's: on a small ship whose rooms fill the hull the runs are few and short, and a bay
+            // 4 m from the nearest was left with no way out, so no hatch could be reached: Karl's Grafter, 2026-12-01)
             var (e, t, dist) = g.Nearest(p);
-            if (e >= 0 && dist <= Reach)
+            if (e >= 0 && dist <= RoomReach)
                 g.Edge(n, g.Split(e, t, Reuse), NetEdgeClass.PortBranch, 0.3f, 0.3f, false, true);
         }
     }

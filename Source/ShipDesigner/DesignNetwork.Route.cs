@@ -131,6 +131,9 @@ public static partial class DesignNetwork
         if (d.Hulls.Count == 0 || d.Decks.Count == 0 || d.Rooms.Count == 0)
             return net;
         check ??= DesignScene.Run(d);
+        foreach (var q in check.Doors)
+            if (!DesignScene.IsHole(q))
+                net.Doorways.Add(DoorwayBox(d, q));
         var g = new G(d);
         var f = new Frame(d);
         var runs = new List<Run>();
@@ -168,7 +171,7 @@ public static partial class DesignNetwork
         Stitch(g);
         CabinetNooks(d, g); // (each Shell bay column: DesignNetwork.Cabinets.cs)
         Nooks(d, f, g, runs, net);
-        Ports(d, f, g);
+        Ports(d, f, g, net.Doorways);
         Hatches(d, g);
         Flaps(d, f, g, check);
         // Shielded: a riser runs inside its own shaft; every other run near a reactor is bare (the check below names them).
@@ -705,8 +708,31 @@ public static partial class DesignNetwork
         }
     }
 
+    /// <summary>How far a room's port (its skirting flap and the spur to it) keeps from a doorway's box, m.</summary>
+    internal const double PortDoorClear = 0.3;
+
+    /// <summary>A doorway's box in the ship's frame (x0, x1, y0, y1, z0, z1) from its entry in the checks' doors (DesignClad.DoorAt: foot,
+    /// half width, top): its half width each way across the plan (the wall's way is not kept, so both), from just under its foot to just
+    /// over its top.</summary>
+    internal static double[] DoorwayBox(ShipDesign d, double[] q)
+    {
+        double h = DesignScene.DoorHalf(q) + 0.05, top = DesignScene.DoorTop(q) + 0.05;
+        return d.Stacked
+            ? [q[0] - h, q[0] + h, q[1] - h, q[1] + h, q[2] - top, q[2] + 0.05]
+            : [q[0] - h, q[0] + h, q[1] - 0.05, q[1] + top, q[2] - h, q[2] + h];
+    }
+
+    /// <summary>Whether ship-frame point p is within <paramref name="clear"/> of any doorway's box.</summary>
+    internal static bool NearDoorway(List<double[]> doorways, double[] p, double clear)
+    {
+        foreach (var b in doorways)
+            if (p[0] > b[0] - clear && p[0] < b[1] + clear && p[1] > b[2] - clear && p[1] < b[3] + clear && p[2] > b[4] - clear && p[2] < b[5] + clear)
+                return true;
+        return false;
+    }
+
     /// <summary>A wall port for each room the network passes within 3 m (a corridor's soffit grilles are its own way in).</summary>
-    private static void Ports(ShipDesign d, Frame f, G g)
+    private static void Ports(ShipDesign d, Frame f, G g, List<double[]> doorways)
     {
         for (var ri = 0; ri < d.Rooms.Count; ri++)
         {
@@ -716,6 +742,7 @@ public static partial class DesignNetwork
             var b = f.BoxOf(ri);
             // The nearest point of any run to the room's box, and the box's point nearest it (the port in its wall, at the floor).
             (int E, double T, double D, double[] Q) best = (-1, 0, double.MaxValue, []);
+            var byDoor = best;
             for (var e = 0; e < g.E.Count; e++)
             {
                 if (g.E[e].Class == NetEdgeClass.PortBranch)
@@ -728,10 +755,20 @@ public static partial class DesignNetwork
                     var (x, v, u) = f.Of(w);
                     double cx = SafeClamp(x, b[0] + 0.1, b[1] - 0.1), cv = SafeClamp(v, b[2] + 0.1, b[3] - 0.1), cu = SafeClamp(u, b[4] + 0.05, b[4] + 0.3);
                     var dd = Math.Sqrt((x - cx) * (x - cx) + (v - cv) * (v - cv) + (u - cu) * (u - cu));
-                    if (dd < best.D)
-                        best = (e, t, dd, f.W(cx, cv, cu));
+                    var q = f.W(cx, cv, cu);
+                    // (not in a doorway or beside one where the room has wall elsewhere: on a small ship the run nearest a room is often
+                    // the one through its door's wall, and the port's flap and spur stood in the doorway)
+                    if (NearDoorway(doorways, q, PortDoorClear))
+                    {
+                        if (dd < byDoor.D)
+                            byDoor = (e, t, dd, q);
+                    }
+                    else if (dd < best.D)
+                        best = (e, t, dd, q);
                 }
             }
+            if (best.E < 0 || best.D > PortReach)
+                best = byDoor; // (only by a door: there, rather than no port)
             if (best.E < 0 || best.D > PortReach)
                 continue;
             var at = g.Split(best.E, best.T, Reuse);

@@ -83,6 +83,10 @@ public sealed class ShipNetwork
     /// <summary>The cables' sources (DesignNetwork.Cables.cs): the nodes power comes from (the reactor's or engine room's port) and data from
     /// (the bridge's), by node id. Every port and hatch is a load of both; the run time (ShipNetworkState) finds what an uncut cable still reaches.</summary>
     public readonly List<byte> PowerSources = [], DataSources = [];
+    /// <summary>The doorways between rooms (and a socket's way aboard) as boxes in the ship's frame (x0, x1, y0, y1, z0, z1), from the checks
+    /// the routing ran: a run's mesh never shows in one (its walls are cut there), and a room's port is laid clear of them. Not routed data:
+    /// nothing in the hash or on the wire.</summary>
+    public readonly List<double[]> Doorways = [];
 
     public int Errors => Issues.Count(i => i.Level == "error");
 }

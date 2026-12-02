@@ -150,6 +150,8 @@ public static class DesignService
         foreach (var e in net.Edges)
             sb.Append(e.A).Append('-').Append(e.B).Append((int)e.Class).Append(e.HasRail ? 'r' : '.').Append(e.HasTube ? 't' : '.').Append(e.Power ? 'p' : '.')
               .Append(e.Data ? 'd' : '.').Append(e.Trunk ? 'k' : '.').Append(ShipDesign.S(e.Width)).Append(';');
+        foreach (var b in net.Doorways) // (the mesh is kept out of them: a door slid along a wall moves what shows of a run in it)
+            sb.Append('D').Append(ShipDesign.S(b[0])).Append(',').Append(ShipDesign.S(b[2])).Append(',').Append(ShipDesign.S(b[4])).Append(',').Append(ShipDesign.S(b[1] - b[0])).Append(';');
         return sb.ToString();
     }
 
@@ -174,9 +176,11 @@ public static class DesignService
         if (net.Edges.Count == 0)
             yield break;
         var m = new DesignMesh();
-        var boxes = new List<double[]>(d.Rooms.Count); // (each room's outer box, ship frame: x0, x1, y0, y1, z0, z1)
-        foreach (var r in d.Rooms)
-            boxes.Add(DesignScene.Outer(d, r));
+        var open = OpenSpace(d, net);
+        var openSoffit = new List<double[]>(open.Count); // (a soffit is its corridor's own: kept out of every other room and the doorways)
+        for (var i = 0; i < open.Count; i++)
+            if (i >= d.Rooms.Count || d.Rooms[i].Kind != "Corridor")
+                openSoffit.Add(open[i]);
         var glow = new List<(EFrame F, double[] B, string C)>();
         var flapDrawn = new HashSet<int>();
         for (var ei = 0; ei < net.Edges.Count; ei++)
@@ -193,7 +197,9 @@ public static class DesignService
                 continue;
             var soffit = e.Class == NetEdgeClass.SoffitDuct;
             // The stretches of it outside every room's box (a soffit is the corridor's own; a spur stops at the wall it meets).
-            var spans = soffit ? [(0.0, f.L)] : Outside(f, boxes, e.Class == NetEdgeClass.Riser ? 0.0 : 0.02);
+            // Each run is tested by its whole section, not its centreline: a run laid along the wall two small rooms share stood half its
+            // width into each, and one in a wall through a doorway showed in the doorway (Karl's Grafter, 2026-12-01).
+            var spans = Clear(f, soffit ? openSoffit : open, Section(e));
             foreach (var (z0, z1) in spans)
             {
                 if (z1 - z0 < 0.04)
@@ -216,9 +222,9 @@ public static class DesignService
                 if (node.Kind != NetNodeKind.FlapValve || e.Class == NetEdgeClass.PortBranch || f.L < FlapGap / 2 + 0.05)
                     continue;
                 var at = end == 0 ? FlapGap / 2 : f.L - FlapGap / 2;
-                if (!InsideAny(boxes, f.At(0, 0, at), 0.02))
+                if (Clear(open, f, Section(e), at))
                     Flap(m, f, e, at, end == 0 ? 1 : -1, glow);
-                if (flapDrawn.Add(node.Id) && !InsideAny(boxes, P(node), 0.02))
+                if (flapDrawn.Add(node.Id) && Clear(open, f, Section(e), f.L * end))
                     Seal(m, f, e, end == 0 ? 0 : f.L);
             }
             // The fittings at a spur's far end: a hatch's lamp, a port's skirting flap where the spur meets the wall.
@@ -242,7 +248,7 @@ public static class DesignService
                 continue;
             var f = FrameOf(d, P(net.Nodes[run.A]), P(net.Nodes[run.B]));
             var along = V.Dot(P(n) - f.O, f.Z);
-            if (!InsideAny(boxes, P(n), 0.02))
+            if (Clear(open, f, Section(run), along))
                 Nook(m, f, run, along);
         }
         if (glow.Count > 0)
@@ -267,6 +273,77 @@ public static class DesignService
         return m;
     }
 
+    /// <summary>
+    /// Where a run's mesh may not be: each room's outer box less its walls' lining (a run may stand in a wall, behind the lining, but no
+    /// further in; 2 cm in where the room has no lining), and each doorway's box (<see cref="ShipNetwork.Doorways"/>: the walls are cut
+    /// there). Ship frame, x0, x1, y0, y1, z0, z1.
+    /// </summary>
+    internal static List<double[]> OpenSpace(ShipDesign d, ShipNetwork net)
+    {
+        var o = new List<double[]>(d.Rooms.Count + net.Doorways.Count);
+        foreach (var r in d.Rooms)
+        {
+            var b = DesignScene.Outer(d, r);
+            var t = Math.Max(0.02, Math.Min(r.WallThick, Room.WallThickMax) - 0.01);
+            o.Add([b[0] + t, b[1] - t, b[2] + t, b[3] - t, b[4] + t, b[5] - t]);
+        }
+        o.AddRange(net.Doorways);
+        return o;
+    }
+
+    /// <summary>A run's half section (across, up) as its mesh draws it: a crawlway's 0.9 x 0.8 m, a spur's 0.22 m, a duct's own.</summary>
+    private static (double X, double Y) Section(NetEdge e) =>
+        e.Class == NetEdgeClass.PortBranch ? (0.13, 0.13) : e.Width >= 0.8f ? (0.45, 0.4) : (e.Width / 2.0, e.Height / 2.0);
+
+    /// <summary>Whether a run's section (half sizes <paramref name="s"/>) at <paramref name="z"/> along it is clear of every open space:
+    /// its centre, corners and sides' middles.</summary>
+    private static bool Clear(List<double[]> open, in EFrame f, (double X, double Y) s, double z)
+    {
+        for (var i = -1; i <= 1; i++)
+            for (var j = -1; j <= 1; j++)
+                if (InsideAny(open, f.At(i * s.X, j * s.Y, z), 0))
+                    return false;
+        return true;
+    }
+
+    /// <summary>The stretches (from, to along the edge) where its whole section is clear of every open space, sampled every 5 cm.</summary>
+    private static List<(double, double)> Clear(in EFrame f, List<double[]> all, (double X, double Y) s)
+    {
+        var o = new List<(double, double)>();
+        // Only the spaces the run's swept section can meet (its box over both ends' corners): most runs meet one or two of them.
+        double[] lo = [double.MaxValue, double.MaxValue, double.MaxValue], hi = [double.MinValue, double.MinValue, double.MinValue];
+        for (var i = -1; i <= 1; i += 2)
+            for (var j = -1; j <= 1; j += 2)
+                foreach (var z in new[] { 0, f.L })
+                {
+                    var c = f.At(i * s.X, j * s.Y, z);
+                    (lo[0], lo[1], lo[2]) = (Math.Min(lo[0], c.X), Math.Min(lo[1], c.Y), Math.Min(lo[2], c.Z));
+                    (hi[0], hi[1], hi[2]) = (Math.Max(hi[0], c.X), Math.Max(hi[1], c.Y), Math.Max(hi[2], c.Z));
+                }
+        var open = new List<double[]>();
+        foreach (var b in all)
+            if (b[0] < hi[0] && b[1] > lo[0] && b[2] < hi[1] && b[3] > lo[1] && b[4] < hi[2] && b[5] > lo[2])
+                open.Add(b);
+        if (open.Count == 0)
+            return [(0.0, f.L)];
+        var n = Math.Max(1, (int)Math.Ceiling(f.L / 0.05));
+        double? start = null;
+        for (var k = 0; k <= n; k++)
+        {
+            var z = f.L * k / n;
+            if (Clear(open, f, s, z))
+                start ??= z;
+            else if (start is { } s0)
+            {
+                o.Add((s0, f.L * (k - 1) / n));
+                start = null;
+            }
+        }
+        if (start is { } s2)
+            o.Add((s2, f.L));
+        return o;
+    }
+
     /// <summary>Whether ship-frame point <paramref name="p"/> is inside any room's box shrunk by <paramref name="margin"/>.</summary>
     private static bool InsideAny(List<double[]> boxes, V p, double margin)
     {
@@ -274,29 +351,6 @@ public static class DesignService
             if (p.X > b[0] + margin && p.X < b[1] - margin && p.Y > b[2] + margin && p.Y < b[3] - margin && p.Z > b[4] + margin && p.Z < b[5] - margin)
                 return true;
         return false;
-    }
-
-    /// <summary>The stretches (from, to along the edge) outside every room's box, sampled every 5 cm.</summary>
-    private static List<(double, double)> Outside(in EFrame f, List<double[]> boxes, double margin)
-    {
-        var o = new List<(double, double)>();
-        var n = Math.Max(1, (int)Math.Ceiling(f.L / 0.05));
-        double? start = null;
-        for (var k = 0; k <= n; k++)
-        {
-            var z = f.L * k / n;
-            var free = !InsideAny(boxes, f.At(0, 0, z), margin);
-            if (free)
-                start ??= z;
-            else if (start is { } s)
-            {
-                o.Add((s, f.L * (k - 1) / n));
-                start = null;
-            }
-        }
-        if (start is { } s2)
-            o.Add((s2, f.L));
-        return o;
     }
 
     /// <summary>Which way across is the edge's inboard (towards the ship's centreline; the keel's port wall), as a sign of its x.</summary>

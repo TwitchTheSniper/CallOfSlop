@@ -47,6 +47,39 @@ public static partial class DesignCheck
         Console.WriteLine($"[design] network stats: length {net.LengthM:0.0} m, hatches reached {net.HatchesReached}/{net.HatchesTotal}, longest trip from a nook {net.LongestTripS:0.0} s, round {net.RoundTimeS:0} s");
         foreach (var (level, text) in net.Issues)
             Console.WriteLine($"[design]   network {level}: {text}");
+        // What of the network's mesh shows in a room or a doorway (past a room's lining, or in a doorway's box; corridors left out, whose
+        // soffits are meant to show): none should.
+        {
+            var mesh = DesignService.Mesh(d, net);
+            var open = DesignService.OpenSpace(d, net);
+            for (var ri = d.Rooms.Count - 1; ri >= 0; ri--)
+                if (d.Rooms[ri].Kind == "Corridor")
+                    open.RemoveAt(ri); // (a corridor's soffit hangs under its ceiling on purpose)
+            var shows = new List<(double X, double Y, double Z)>();
+            for (var t = 0; t < mesh.Tris; t++)
+            {
+                double x = 0, y = 0, z = 0;
+                for (var k = 0; k < 3; k++)
+                    (x, y, z) = (x + mesh.P[t * 9 + k * 3] / 3, y + mesh.P[t * 9 + k * 3 + 1] / 3, z + mesh.P[t * 9 + k * 3 + 2] / 3);
+                foreach (var b in open)
+                    if (x > b[0] + 0.01 && x < b[1] - 0.01 && y > b[2] + 0.01 && y < b[3] - 0.01 && z > b[4] + 0.01 && z < b[5] - 0.01)
+                    {
+                        shows.Add((x, y, z));
+                        break;
+                    }
+            }
+            var places = new List<(double X, double Y, double Z, int N)>();
+            foreach (var p in shows)
+            {
+                var i = places.FindIndex(q => Math.Abs(q.X - p.X) < 0.6 && Math.Abs(q.Y - p.Y) < 0.6 && Math.Abs(q.Z - p.Z) < 0.6);
+                if (i < 0)
+                    places.Add((p.X, p.Y, p.Z, 1));
+                else
+                    places[i] = places[i] with { N = places[i].N + 1 };
+            }
+            Console.WriteLine($"[design] network mesh: {mesh.Tris} triangles, {net.Doorways.Count} doorways, {shows.Count} triangles show in a room or doorway" +
+                (places.Count > 0 ? ": " + string.Join("; ", places.OrderByDescending(q => q.N).Take(8).Select(q => $"{q.N} at ({q.X:0.##}, {q.Y:0.##}, {q.Z:0.##})")) : ""));
+        }
         if (h1 != h2)
             run.Fail($"the network routed again from the saved design differs ({h1} against {h2})");
         if (net.Nodes.Count > ShipNetwork.MaxNodes || net.Edges.Count > ShipNetwork.MaxEdges)
