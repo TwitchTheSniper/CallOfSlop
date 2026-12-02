@@ -66,6 +66,7 @@ public sealed class CurvedFlow
         public readonly bool[] Block = new bool[N * N];
         public readonly float[] Wade = new float[N * N]; // the pace there (1 dry, less in shallows: WadeMult)
         public readonly float[] Dist = new float[N * N];
+        public ulong WetSeas, WetRivers; // the waters that may lie on it (Planetoid.WaterNear when laid): its cells read only their depths
         public int Target = -1; // the cell the distances were solved from
         public int Laid; // cells laid so far (building)
         public int TilesDone; // block tiles done (building)
@@ -225,7 +226,9 @@ public sealed class CurvedFlow
     private bool Lay(Planetoid planet, Field f, ref int budget)
     {
         var centre = planet.Center;
-        var wet = planet.HasSeasCached;
+        if (f.Laid == 0)
+            (f.WetSeas, f.WetRivers) = planet.WaterNear(f.O, N * Cell * 0.75f); // (the field's corners: half its diagonal and a little)
+        var wet = (f.WetSeas | f.WetRivers) != 0;
         var radius = planet.Radius;
         var tl = Stopwatch.GetTimestamp();
         while (f.Laid < N * N && budget > 0)
@@ -242,7 +245,7 @@ public sealed class CurvedFlow
             if (wet && !f.Block[k])
             {
                 var u = (g - centre) / f.Height[k];
-                var depth = planet.WaterDepth(u.X, u.Y, u.Z, f.Height[k] - radius);
+                var depth = planet.WaterDepth(u.X, u.Y, u.Z, f.Height[k] - radius, f.WetSeas, f.WetRivers);
                 if (depth > DeepWater)
                     f.Block[k] = true; // (deep water: a wall)
                 else

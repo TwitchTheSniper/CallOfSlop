@@ -3,12 +3,13 @@ using System.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--zombie-planet-check [--map Tangle] [--seconds S]</c>: headless, single zombies on a planetoid's round ground against a
+/// <c>--zombie-planet-check [--map Tangle] [--seconds S] [--probe LAT,LON]</c>: headless, single zombies on a planetoid's round ground against a
 /// still host (immune), with the map's wilds off (brief B of the Tangle wilds: Sean 2026-12-02). Five scenes, each its own
 /// game: a walker on a lake's shore with the host out on deep water (it must stop at the edge); a walker raised on deep
 /// water with the host ashore (it must walk out); a walker across a river from the host (wades, or stops if deep); a
 /// pouncer on the equator's side of the world (its leap must arc over the local ground, not along the world's +Y); a wall
 /// climber at a rock's foot with the host on top. Writes <c>zombieplanet.log</c> next to the self-test log; touches nothing else.
+/// <c>--probe LAT,LON</c> instead prints a 60 m square of the water round that spot (. dry, ~ shallows, # deep).
 /// Not a self-test section: run by hand.
 /// </summary>
 public static partial class SelfTest
@@ -35,6 +36,22 @@ public static partial class SelfTest
             }
             map.RestoreProps();
             World.SetMap(map);
+            if (After("--probe") is { } pr && pr.Split(',') is [var pa, var pb])
+            {
+                var c = GroundAt(pl, DirOf(float.Parse(pa, System.Globalization.CultureInfo.InvariantCulture), float.Parse(pb, System.Globalization.CultureInfo.InvariantCulture)) * (float)pl.Radius);
+                GravityFrames.Frame(c, out var pe, out _, out var pn);
+                for (var j = -15; j <= 15; j++)
+                {
+                    var row = new System.Text.StringBuilder();
+                    for (var i = -15; i <= 15; i++)
+                    {
+                        var d = pl.WaterDepth(GroundAt(pl, c - pl.Center + pe * (i * 2f) + pn * (j * 2f)));
+                        row.Append(d < 0 ? '.' : d > CurvedFlow.DeepWater ? '#' : '~');
+                    }
+                    Line(row.ToString());
+                }
+                return 0;
+            }
             var wilds = map.Sandbox.Wilds;
             map.Sandbox.Wilds = null; // (only the zombies each scene raises)
             try
