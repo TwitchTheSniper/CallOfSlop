@@ -427,7 +427,10 @@ distance squared) each get a looping roar at the cluster's centre of mass, as lo
 `roarFull` (240) zombies, fewer by the square root, none under 12). A voice keeps its cluster while the cluster is
 still there and eases to its spot and loudness, so the roar never jumps. The loop is 4 s of 28 low throats groaning
 over each other at random over a rumble (two variants, so two clusters never sound in step), on the zombie voices
-row. Individuals keep their own voices (`ZombieSounds`, 8 vocal and 8 step voices).
+row. Individuals keep their own voices (`ZombieSounds`, 8 vocal and 8 step voices). The Sandbox's crowds roar too
+(2026-12-02, WILDS.md "Signs and loot"); on a round world the cells and the ear are in the crowd window's frame and each
+voice is put back on the world (`CrowdRoar.Frame`'s frame; `--crowd-world-check` prints the first voice's height over the
+ground).
 
 ## On Sandbox maps
 

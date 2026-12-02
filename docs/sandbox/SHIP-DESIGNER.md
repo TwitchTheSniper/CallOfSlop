@@ -260,6 +260,29 @@ and so on): a part that works loose works on a design with nothing more.
   catalogue parts: a ship spawned from a design carries them in Creative and Survival alike. There is no vehicle designer in the repo;
   when one comes it can take the same key and `Element.Real` path.
 
+## Pieces built as real parts (Sean, 2026-12-02)
+
+"Where possible, use existing parts with function." One table, `DesignRealParts.Table` (`Source/ShipDesigner/DesignRealParts.cs`), maps a
+piece kind to the game parts it may be, each with its file under `Constructs/Parts` (built into the web page,
+`tools/ship-designer/ShipDesigner.Web.csproj`). A kind in the table keeps its name, palette group and placing; only its route changes: the
+game builds it as the real part (`DesignParts.Real.cs`, through the catalogue piece's `AsReal`), which works, saves, recycles and goes over
+the wire as the loose part does. Brief A's kinds: Locker, Crash couch, Container 1, 2 and 3 m (Standard Containers), Long-range sensor.
+The table grows in briefs B and C (/mnt/project-files/ship-designer-parts/BRIEFS.md).
+
+- **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's
+  own footprint and height; the part's footprint middle and lowest face on that point, its +Z the way the piece faces, turned to the
+  nearest square turn. Welded to the hull band it stands over, as every piece is (the band and the room's shell are one body).
+- **On the skin.** The part stands square to the ship on a designer-drawn pad (`DesignRealParts.Pad`) from the curved skin up to a flat
+  top; the pad is the piece's element, the part an element of its own welded to it. Past 15 degrees between the skin and the square turn
+  the checks warn and the build logs the pad's depth.
+- **Size.** A kind with several parts shows a pick of them in place of the Size slider (saved as `"part"` only when not the first); Size is
+  always 1, and an old design's Size is put back to 1 on load.
+- **Mirror and Pair.** A copy is the part turned. A part that isn't the same across its own x (details aside: `DesignRealParts.Symmetric`)
+  refuses mirror and pair with a reason, and the checks warn on an old design that has them. None of brief A's parts is one-sided.
+- **Power and light.** A part that draws power is on the ship's circuit by its welds (ConstructPower walks links), with nothing wired by
+  hand. Real parts are not in the design's merged mesh, so they cast no shadow in the rooms' baked light (`ShipLightBake`).
+- **Checking.** `--design-check` lists each real part on the body (`real part: N x NAME`, and whether it is on the circuit).
+
 ## Engines: thrusters and their add-ons (Karl, 2026-12-01)
 
 `DesignEngines.cs`. The Engines group holds the game's four thrusters as skin pieces: Drive Nozzle XS, S, M and L, each on its Hull Mount
@@ -389,6 +412,27 @@ is in `DesignParts.cs` (the bill of materials):
   the CPU's tracer runs, and it stays the reference: `--light-bake --gpu` bakes in a hidden window and compares the GPU's whole
   bake with the CPU's cell by cell (Light Test, a Zero Day copy: the same rays, 0.2% of lit cells a rounding apart, 1 by more than
   2%); `--bake-budget MS` and `--frame-ms MS` (0: straight on) set the pace.
+- **Baked sky** (dark-first lighting L1, Sean 2026-12-02: option B, dark where unknown, a 3% floor; `ShipLightBake.Sky.cs`): the
+  same bake stores how open the sky is at every cell, so a design's own pixels no longer ask the dark interiors' camera-centred maps
+  (`RoomShade`, which gave the dark bubble, the hull X and black hull sides). The grid now spans the whole mesh and 40 cm round it
+  (a design with no lamp gets one too). A traced cell casts 48 rays over the sphere against the design's mesh (windows and open
+  doors let them by); twice the share that leaves, capped at 1 and eased as `RoomShade` eased its share, is the share of the half a
+  surface a cell and a half away faces, so a flat hull side reads 1. The 20 cm voxels are flooded from the grid's edge through air
+  (the outside) and through air and glass (where the sky gets to): a cell no sky can reach is 0 with no ray, a cell of the outside
+  more than a voxel from any surface is 1 with no ray, other far air takes one trace a voxel, and every cell near a surface is traced.
+  The value is the w of the light atlas's direction texel; a brick with no light and a mixed sky goes into a byte-a-cell atlas of its
+  own (index top bit), one all open is marked open in the index (`ShipLightBake.Open`) and one all shut is left out: the shader reads
+  that as the floor. `Lighting.Glsl` `ShipRead` reads the grid once a pixel, the sky 4 cells off the surface (the share steps from
+  open to none at the skin, and a cell and a half out a sloped side's filter reached back into it: dark patches on the Grafter's
+  nose); sky ambient is `mix(Floor, 1, share)`, 1 past the grid,
+  and `gLitAmb` follows it. The sun stays on its shadow maps. A door's bake traces the sky again within 6 m of the door's old and new
+  places (`SkyReach`); a part shot off still bakes the whole body, the next whole bake waiting as long as the last took and a
+  second at least (`ConstructRender.FullBakeGap`). The first-person gun reads the share at the eye, a ray to the sun through the
+  still parts and the baked lamps' light there (they are no live lamps), from the smallest design's grid holding the eye, so a
+  craft in a ship's bay lights the gun as its own walls (`ConstructRender.EyeSky`, `ShipLightBake.SampleLight`). Other
+  bodies' pixels inside a design (a docked craft, loose parts, people) keep `RoomShade`. On the cloud's 4 cores the Horizon Freighter's
+  sky takes 64 million rays, about 7 s, and its grid 38.7 MB (32.5 MB lamps alone); `--design-check NAME --light-bake` compares the
+  door bakes' sky with a whole bake's too.
 - **Room light switches** (Karl, 2026-11-28; `DesignParts.Switches.cs`, `DesignLightSwitches.cs`): each lit room (its ceiling
   strips, its room light bars) gets a light switch on the wall inside its first door, on the latch side 1.25 m up (a room with no
   door: its first wall), and a button by each other door wired into it. The switch is a Toggle, on at the spawn: F flips it, a

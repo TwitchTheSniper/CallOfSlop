@@ -66,6 +66,7 @@ public sealed partial class Game
         DigMirror?.Edits.Apply(op);
         PlanetDigMirror?.Edits.Apply(op);
         AfterDig(op);
+        NoteSlump(in op); // (loose ground round it may slump: GameSandboxSlump.cs)
         _w.Begin(Msg.TerrainDig).U16(1);
         WriteDigOp(_w, op);
         Net.Broadcast(_w.Span, PacketReliability.ReliableOrdered);
@@ -96,7 +97,7 @@ public sealed partial class Game
         if (op.Sliced)
             w.U8(op.Slice).U8(op.Slices); // (protocol 195: a band of a big crater)
         if (GroundShape.HasTo(op.Kind))
-            w.Vec(op.To); // (protocol 215: a grade's far end; 538: a bench cut's; 556: a bore's)
+            w.Vec(op.To); // (protocol 215: a grade's far end; 538: a bench cut's; 557: a bore's)
     }
 
     public static bool ReadDigOp(ref PacketReader r, out DigOp op)

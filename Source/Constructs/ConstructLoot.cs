@@ -152,6 +152,26 @@ public static class ConstructLoot
         return put;
     }
 
+    /// <summary>
+    /// A table's haul with no container (a wild nest's spill, WILDS.md "Signs and loot"): its rolls into <paramref name="into"/> as
+    /// part and count, at most <paramref name="most"/> pieces in all. Rare (a nest cleared), so the list is the caller's.
+    /// </summary>
+    public static int Roll(ConstructWorld world, LootTable t, int extraRolls, int most, List<(ConstructPartDef Part, int Count)> into)
+    {
+        var s = world.NextLootSeed();
+        if (t.TotalWeight <= 0 || Next(ref s) / 4294967296f < t.Empty)
+            return 0;
+        var put = 0;
+        for (int k = 0, rolls = Between(ref s, t.RollsMin, t.RollsMax) + extraRolls; k < rolls && put < most; k++)
+        {
+            var item = Pick(t, ref s);
+            var want = Math.Min(Between(ref s, item.Min, item.Max), most - put);
+            into.Add((item.Part, want));
+            put += want;
+        }
+        return put;
+    }
+
     /// <summary>A blueprint's <c>"stored"</c> entry: <c>{"step": n, "slot": k, "part": "Box Mag", "count": 2}</c>, an item (never physics-only) for that container's slot.</summary>
     public static (int Step, int Slot, string Part, int Count) ParseStored(JsonElement e, string file, int k)
     {

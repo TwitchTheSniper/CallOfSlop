@@ -709,7 +709,6 @@ where it has one. Line numbers are those of this audit.
 | Data sanity | `HardMaxPlayers` | `Maps/MapPlayers.cs:19` | `32` | - | Kept |
 | Cost budget | `LogWindow`, `UpkeepMs` | `Maps/PitBlocks.cs` | `8192` ops kept; `0.5` ms a tick | dug ground is state by block (saves, joiners); the log is only recent ops. `MaxOps` (65,536, the server's stop) removed 2026-12-02 | Kept |
 | Data sanity | `MaxSpans` | `Maps/TerrainEdits.cs:86` | `16` | - | Kept |
-| Data sanity | `MaxLevels` | `Maps/TerrainEditsSmooth.cs:29` | `4 * MaxSpans * 2 + 2` | - | Kept |
 | Data sanity | `Budget` | `Maps/TerrainStream.cs:23` | `1536` | - | Kept |
 | Data sanity | `MaxWidth` | `Media/MediaBlock.cs:13` | `1280` | - | Kept |
 | Data sanity | `MaxHeight` | `Media/MediaBlock.cs:13` | `720` | - | Kept |

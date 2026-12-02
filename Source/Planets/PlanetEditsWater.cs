@@ -93,6 +93,48 @@ public sealed partial class PlanetEdits
     }
 
     /// <summary>
+    /// A hash of the flooded columns within the cap of unit direction (x, y, z) whose cosine is over <paramref name="cos"/>
+    /// (with their levels and depths in half metres, up to 2 m), 0 for none: a crowd window or a zombie field laid over
+    /// them is stale when it changes. Digging on in water already past 2 m deep leaves it as it was. Cells wholly outside
+    /// the cap are skipped by their centres, so the cost is the touched cells' count plus the columns of those in reach.
+    /// </summary>
+    public ulong FloodHashWithin(double x, double y, double z, double cos)
+    {
+        if (_pubStamp == 0 || _floodedPub.Count == 0)
+            return 0;
+        ulong h = 0;
+        var capAngle = Math.Acos(Math.Clamp(cos, -1, 1));
+        var n = Sub * Sub;
+        var cells = Math.Min(_touchedCells.Count, _pubCols / n);
+        for (var t = 0; t < cells; t++)
+        {
+            var k = _touchedCells[t];
+            var face = k / (_n * _n);
+            var rest = k - face * _n * _n;
+            int i = rest % _n, j = rest / _n;
+            _p.DirOf(face, i + 0.5, j + 0.5, out var cx, out var cy, out var cz);
+            _p.DirOf(face, i, j, out var ox, out var oy, out var oz);
+            var cellAngle = Math.Acos(Math.Clamp(cx * ox + cy * oy + cz * oz, -1, 1)) * 1.5; // (a margin: corners differ a little)
+            if (Math.Acos(Math.Clamp(cx * x + cy * y + cz * z, -1, 1)) > capAngle + cellAngle)
+                continue;
+            for (var o = 0; o < n; o++)
+            {
+                var c = t * n + o;
+                if (!Flood(c, out var level))
+                    continue;
+                _p.DirOf(face, i + (o % Sub + 0.5) / Sub, j + (o / Sub + 0.5) / Sub, out var dx, out var dy, out var dz);
+                if (dx * x + dy * y + dz * z <= cos)
+                    continue;
+                var top = _count[c] > 0 ? _spans[c][_count[c] * 2 - 1] : 0f;
+                var depth = (uint)Math.Clamp((int)MathF.Floor((level - top) * 2), -1, 4) + 1; // (0 dry over the level ... 5 past 2 m)
+                var v = (ulong)(uint)c * 0x9E3779B97F4A7C15UL ^ (ulong)(uint)BitConverter.SingleToInt32Bits(level) << 17 ^ depth;
+                h += v * 0xBF58476D1CE4E5B9UL | 1; // (order free)
+            }
+        }
+        return h;
+    }
+
+    /// <summary>
     /// The water's depth in flooded column <paramref name="c"/> (for its look): over its highest top, and in a column of
     /// the sea's own (its top as built is the water's) at least the sea's depth there.
     /// </summary>

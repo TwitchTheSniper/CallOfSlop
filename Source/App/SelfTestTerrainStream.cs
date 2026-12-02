@@ -429,7 +429,7 @@ public static partial class SelfTest
         for (var i = i0; i <= i1; i++)
             e.CellFaces(i, j, ref count);
         var facesMs = sw.Elapsed.TotalMilliseconds;
-        // As the renderer draws it: rims smoothed (cut and filled corners), checked against the shape it draws.
+        // As the renderer draws it (walls rounded: GroundSkin.Node), checked against the shape it draws.
         var drawnMs = double.MaxValue;
         for (var pass = 0; pass < 3; pass++) // (the best of three: the first pass pays for the JIT)
         {
@@ -437,13 +437,13 @@ public static partial class SelfTest
             sw.Restart();
             for (var j = j0; j <= j1; j++)
             for (var i = i0; i <= i1; i++)
-                e.CellFaces(i, j, ref smoothCount, smooth: true);
+                e.CellFaces(i, j, ref smoothCount);
             drawnMs = Math.Min(drawnMs, sw.Elapsed.TotalMilliseconds);
         }
         var drawn = new DrawnFaceCheck { E = e };
         for (var j = j0; j <= j1; j++)
         for (var i = i0; i <= i1; i++)
-            e.CellFaces(i, j, ref drawn, smooth: true);
+            e.CellFaces(i, j, ref drawn);
         Line($"  island drawn smoothed: {drawn.Triangles} triangles ({drawn.Slants} slanted corners) in {drawnMs:0} ms; {drawn.Wrong} faces disagree with the drawn shape");
         if (drawn.Wrong > 0 || drawn.Slants < 1000)
             Fail($"terrain streaming: the island's smoothed rims are wrong: {drawn.Wrong} of {drawn.Faces} faces, {drawn.Slants} slanted corners (first: {drawn.First})");

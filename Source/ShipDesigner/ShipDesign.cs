@@ -475,13 +475,13 @@ public sealed class Piece
         return o;
     }
 
-    private JsonObject Write() => DesignEngines.Write(this, DesignCatalogue.Write(this, DesignSwitchPieces.Write(this, DesignWindowPieces.Write(this, DesignArmour.Write(this, DesignRecess.Write(this, DesignLightBars.Write(this, DesignRamp.Write(this, DesignSeats.Write(this, DesignFittings.Write(this, DesignHangar.Write(this, new()
+    private JsonObject Write() => DesignEngines.Write(this, DesignRealParts.Write(this, DesignCatalogue.Write(this, DesignSwitchPieces.Write(this, DesignWindowPieces.Write(this, DesignArmour.Write(this, DesignRecess.Write(this, DesignLightBars.Write(this, DesignRamp.Write(this, DesignSeats.Write(this, DesignFittings.Write(this, DesignHangar.Write(this, new()
     {
         ["kind"] = Kind, ["surface"] = Surface, ["z"] = ShipDesign.R(Z), ["t"] = ShipDesign.R4(T), ["u"] = ShipDesign.R(U), ["v"] = ShipDesign.R(V),
         ["side"] = Side, ["copy"] = Copy, ["mirror"] = Mirror, ["pair"] = Pair, ["size"] = ShipDesign.R(Size), ["recess"] = ShipDesign.R(Recess), ["clad"] = ShipDesign.R(Clad), ["turn"] = ShipDesign.R(Turn), ["room"] = Room,
         ["gap"] = ShipDesign.R(Gap), ["hole"] = ShipDesign.R(Hole), ["depth"] = ShipDesign.R(Depth), ["double"] = Double,
         ["feed"] = Feed, ["fit"] = Fit,
-    })))))))))));
+    }))))))))))));
 
     /// <summary>The longest module socket's design name and design JSON a piece keeps (a turret design is a few hundred bytes).</summary>
     public const int MaxModuleName = 64, MaxModuleDesign = 4096;
@@ -489,7 +489,7 @@ public sealed class Piece
     /// <summary>Reads a piece (its hull is set by the caller).</summary>
     public static Piece FromJson(JsonObject o, int id)
     {
-        var p = DesignEngines.Read(o, DesignCatalogue.Read(o, DesignSwitchPieces.Read(o, DesignWindowPieces.Read(o, DesignArmour.Read(o, DesignRecess.Read(o, DesignLightBars.Read(o, DesignRamp.Read(o, DesignSeats.Read(o, DesignFittings.Read(o, DesignHangar.Read(o, Read(o, id))))))))))));
+        var p = DesignEngines.Read(o, DesignRealParts.Read(o, DesignCatalogue.Read(o, DesignSwitchPieces.Read(o, DesignWindowPieces.Read(o, DesignArmour.Read(o, DesignRecess.Read(o, DesignLightBars.Read(o, DesignRamp.Read(o, DesignSeats.Read(o, DesignFittings.Read(o, DesignHangar.Read(o, Read(o, id)))))))))))));
         if ((string?)o["fit"] is { } fit && PieceWeapons.Fits(p.Kind, fit))
             p.Fit = fit;
         if (o["at"] is JsonArray { Count: 3 } at && DesignSeats.Placeable(p.Kind))

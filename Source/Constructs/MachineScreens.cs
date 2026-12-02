@@ -423,7 +423,7 @@ public static class MachineScreens
             _ => ConstructGatherer.StallWord(d, (GatherStall)st.Blocked),
         });
         Amount(card, 2, "Bin ", st.Amount, RecyclingTable.Current.NameOf(st.Material));
-        card.Bar = Math.Clamp(st.Amount / (float)Math.Max(1, d.BulkCapacity), 0, 1);
+        card.Bar = BulkLoads.FullShare(d, st, d.BulkCapacity); // (loose bulk by volume: terrain brief C)
         for (var l = 0; l < PanelCard.MaxLines; l++)
             card.Clip(l, card.Cols);
     }

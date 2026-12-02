@@ -31,7 +31,7 @@ public static partial class Program
         return best;
     }
 
-    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "flood" or "crater" or "digbore" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
+    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "flood" or "crater" or "well" or "digbore" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
 
     private static bool WsPlayVerb(Game g, Player me, string verb, string arg)
     {
@@ -873,6 +873,22 @@ public static partial class Program
                 me.Teleport(bstand);
                 me.Sim.Velocity = Vector3.Zero;
                 WsSay(string.Create(ci, $"digbore: {bw[0]} {blen:0} m, {br * 2:0.#} m across{(bheld ? ", held" : "")}: {bops} ops, {bcut} columns; stood at {bstand:0.0}, ground under {(World.Map.Planetoid is { } bpl ? bpl.Altitude(bstand) : 0):0.00} m; ops logged {g.DigOps}"));
+                _wsWait = 30;
+                return true;
+            }
+            case "well": // host, a server shortcut: "well R DEPTH [TARGET]": scoops of radius R m down DEPTH m from TARGET (as "view" takes it; default the feet), a well with steep sides: dug walls rounding off (TERRAIN-DIGGING.md "Rounded walls")
+            {
+                var ww = arg.Trim().Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+                if (!g.IsServer || ww.Length < 2 || !float.TryParse(ww[0], System.Globalization.CultureInfo.InvariantCulture, out var wr)
+                    || !float.TryParse(ww[1], System.Globalization.CultureInfo.InvariantCulture, out var wd)
+                    || (ww.Length > 2 ? WsTourTarget(g, ww[2], me) : me.Position) is not { } wat)
+                {
+                    WsFail($"well R DEPTH [TARGET] (host): \"{arg}\"");
+                    return true;
+                }
+                for (var y = 0f; y <= wd; y += MathF.Max(0.25f, wr * 0.4f))
+                    g.Dig(new DigOp(DigKind.Scoop, wat - GravityFrames.UpAt(wat) * y, Math.Clamp(wr, 0.3f, 8f)));
+                WsSay(string.Create(ci, $"well: radius {wr:0.0} m, {wd:0.0} m deep at {wat:0.0}; ops logged {g.DigOps}"));
                 _wsWait = 30;
                 return true;
             }

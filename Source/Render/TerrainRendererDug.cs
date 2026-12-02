@@ -120,7 +120,7 @@ public sealed unsafe partial class TerrainRenderer
         int i0 = c % per * DigBlocks.Cells, i1 = Math.Min(i0 + DigBlocks.Cells, t.CountX - 1), j0 = c / per * DigBlocks.Cells, j1 = Math.Min(j0 + DigBlocks.Cells, t.CountZ - 1);
         for (var j = j0; j < j1; j++)
         for (var i = i0; i < i1; i++)
-            e.CellFaces(i, j, ref sink, smooth: true);
+            e.CellFaces(i, j, ref sink);
         if (_dug.Remove(c, out var old))
             FreeDugMesh(old);
         if (_dugIdx.Count == 0)

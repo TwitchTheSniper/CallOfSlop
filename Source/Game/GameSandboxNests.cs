@@ -34,6 +34,8 @@ public sealed partial class Game
         public Construct? Body;
         public ushort Queen;
         public bool BlockedSaid; // (the "something stands on its site" line, once)
+        public bool AlarmSaid; // (the "roused" notice, once an alarm: thread F)
+        public readonly ulong[] Told = new ulong[(MaxPlayers + 63) / 64]; // (people told it is near, until they go past hide: thread F)
     }
 
     private List<NestSite>? _nestSites;
@@ -50,7 +52,7 @@ public sealed partial class Game
     /// <summary>The nests laid on this map (null until laid), nests cleared and zombies the nests sent into the crowd in this match (the check).</summary>
     public IReadOnlyList<NestSite>? NestSites => _nestSites;
 
-    public int NestsCleared, NestCrowdFed, NestBodiesMade;
+    public int NestsCleared, NestCrowdFed, NestBodiesMade, NestLootDropped, NestsTold;
     public double NestLayMs, NestSweepWorstMs, NestSweepJitMs, NestStandLastMs;
 
     /// <summary>Server, each Sandbox tick before the wilds' risings: lay the sites (once), then once a second stand, take away and watch the nests.</summary>
@@ -158,6 +160,7 @@ public sealed partial class Game
             {
                 if (l.Heat > 0)
                     l.Heat = MathF.Max(0, l.Heat - 0.5f / n.Kinds[s.Kind].Climb);
+                Array.Clear(l.Told); // (everyone past hide: told again when they come back)
                 continue; // (nobody within a few km: nothing to do; its climb cools)
             }
             var d = who < 0 ? float.MaxValue : MathF.Acos(Math.Clamp(best, -1f, 1f)) * (float)pl.Radius;
@@ -167,6 +170,7 @@ public sealed partial class Game
                 l.AtSet = true;
             }
             NestWatch(w, n, i, s, l, d, now);
+            NestTell(n, s, l, prey, pl, now);
             if (l.Cleared)
             {
                 if (d < n.Territory + w.Far + 60)
@@ -217,7 +221,11 @@ public sealed partial class Game
                 }
             }
             else if (!l.Cleared && d < n.Show && now >= l.SpawnAt)
+            {
+                if (World.Map.Planetoid is { } qpl)
+                    l.At = NestGround(qpl, s);
                 NestQueenRise(n, s, l, now);
+            }
             return;
         }
         if (l.Body is { } c)
@@ -249,6 +257,12 @@ public sealed partial class Game
                 Constructs.Remove(c); // (far from everyone: taken away, its health kept; a cleared one's husk goes for good)
                 l.Body = null;
             }
+            else if (!l.Cleared && World.Map.Planetoid is { } dpl && dpl.EditsIfMade is { Any: true } && NestGroundMoved(dpl, s, l))
+            {
+                Constructs.Remove(c); // (dug out from under it, or buried: stood again on the ground as it is, its health kept)
+                l.Body = null;
+                l.SpawnAt = now;
+            }
             return;
         }
         if (l.Cleared || d >= n.Show || now < l.SpawnAt)
@@ -261,6 +275,8 @@ public sealed partial class Game
             _nestKindMissing[s.Kind] = true;
             return;
         }
+        if (World.Map.Planetoid is { } gpl)
+            l.At = NestGround(gpl, s); // (dug or filled since the scatter: stood on the ground as it is now)
         if (NestSiteTaken(l.At) is { } there)
         {
             if (!l.BlockedSaid)
@@ -361,6 +377,7 @@ public sealed partial class Game
         NestsCleared++;
         var name = s.Matriarch ? "a matriarch's nest" : $"the {n.Kinds[s.Kind].Part.Replace(" Nest", "").ToLowerInvariant()}";
         Console.WriteLine($"[nests] nest {s.Id} ({(s.Matriarch ? "matriarch" : n.Kinds[s.Kind].Key)}) cleared: {how}");
+        NestLoot(s, l);
         foreach (var p in Players.Values)
             if (WildPrey(p) && Vector3.DistanceSquared(p.Position, l.At) < n.Hide * n.Hide)
                 SandboxHands.Notices.Add((p.Id, $"Nest destroyed: the ground round {name} is quiet for good"));
@@ -537,7 +554,7 @@ public sealed partial class Game
         _nestMapLaid = null;
         _nestLive = [];
         _nestSweep = 0;
-        NestsCleared = NestCrowdFed = NestBodiesMade = 0;
+        NestsCleared = NestCrowdFed = NestBodiesMade = NestLootDropped = NestsTold = 0;
         NestSweepWorstMs = 0;
         Array.Clear(_nestKindMissing);
     }

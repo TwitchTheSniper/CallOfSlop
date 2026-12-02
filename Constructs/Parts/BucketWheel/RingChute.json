@@ -29,8 +29,8 @@
   "storage": {
     "bulk": {
       "material": "any",
-      "capacity": 400,
-      "chuteLoad": 200,
+      "capacity": 3200,
+      "chuteLoad": 1600,
       "min": [
         -0.36,
         0.3,

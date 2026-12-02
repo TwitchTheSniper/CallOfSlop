@@ -1128,6 +1128,7 @@ public sealed partial class Game
         }
         ZSounds.Frame(Audio, Horde, dt); // their voices and footsteps, from what this side knows (Source/Audio/ZombieSounds.cs)
         CrowdRoarFrame(dt); // a mass-horde map: the crowd's roar by cluster (ZombiesCrowdSound.cs)
+        NestSignsFrame(now); // the Sandbox on a planetoid: the nests' calls and the ones seen (GameSandboxNestSigns.cs)
         if (Local is { } me)
         {
             var zp = ZP(me);
