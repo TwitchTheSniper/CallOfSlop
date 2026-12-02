@@ -1033,7 +1033,10 @@ public static partial class DesignParts
         }
         // (a Smart Terminal's Network chuted to every store aboard, after the wires so they take only the links left: DesignParts.Storage.cs;
         // each module socket's hidden ammo store fed into its plate's Ammo A: DesignParts.Turrets.cs)
-        if (StoreChutes(world, c, made, partOf) + SocketFeeds(world, c, made, partOf) > 0 || wires)
+        var chutes = StoreChutes(world, c, made, partOf);
+        if (chutes > 0)
+            Console.WriteLine($"[design] \"{made.E.Name}\": {chutes} chutes from its Smart Terminals to its stores");
+        if (chutes + SocketFeeds(world, c, made, partOf) > 0 || wires)
             c.Rebuild();
         FillSocketStores(world, c, made, partOf); // (full, as a spawned ship's ammo boxes are: DesignParts.Turrets.cs)
         if (FitBuckets(world, c, made, partOf) > 0) // (each mining pad's pressed bucket, before a turret's merge rebuilds the body: DesignParts.Buckets.cs)

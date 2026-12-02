@@ -267,7 +267,7 @@ piece kind to the game parts it may be, each with its file under `Constructs/Par
 `tools/ship-designer/ShipDesigner.Web.csproj`). A kind in the table keeps its name, palette group and placing; only its route changes: the
 game builds it as the real part (`DesignParts.Real.cs`, through the catalogue piece's `AsReal`), which works, saves, recycles and goes over
 the wire as the loose part does. Brief A's kinds: Locker, Crash couch, Container 1, 2 and 3 m (Standard Containers), Long-range sensor.
-The table grows in briefs B and C (/mnt/project-files/ship-designer-parts/BRIEFS.md).
+Brief B adds the rooms' furniture (below); the table grows in brief C (/mnt/project-files/ship-designer-parts/BRIEFS.md).
 
 - **In a room.** Placed as furniture is (`DesignSeats.PlaceOf`: on the floor, or backed onto the nearest wall, facing in) with the part's
   own footprint and height; the part's footprint middle and lowest face on that point, its +Z the way the piece faces, turned to the
@@ -282,6 +282,26 @@ The table grows in briefs B and C (/mnt/project-files/ship-designer-parts/BRIEFS
 - **Power and light.** A part that draws power is on the ship's circuit by its welds (ConstructPower walks links), with nothing wired by
   hand. Real parts are not in the design's merged mesh, so they cast no shadow in the rooms' baked light (`ShipLightBake`).
 - **Checking.** `--design-check` lists each real part on the body (`real part: N x NAME`, and whether it is on the circuit).
+
+### Brief B: the rooms' furniture (2026-12-02)
+
+Every room piece with a game part is that part: the seat, Battery bank (Ship Battery Bank, 24 MJ in place of the drawn bank's 60), Power
+board, Life support unit, Oxygen tanks, Gravity generator, Water tank (Fluid Tank), Container cradle, Crate stack, the Shelf bays and Store
+racks (each a pick of its family's three sizes), Smart terminal, Bunk, Suit locker, MMU dock, Chart table, Engineer's panel, Gunnery console,
+the galley, hygiene and medical pieces, Repair bench, Tool rack, Gun rack, Ammo crates and Jump drive. Their drawings are gone: the designer
+draws the part.
+
+- **Seat.** Its part follows its role, not a pick: the Helm is the Bridge Helm, every other role a Crew Station set to the role's Station
+  (`DesignSeats.StationOf`, `Element.RealSetting`). The part faces its -z (`DesignRealParts.Real.Back`), so it is turned half round. It stays
+  the systems' seat (`Fn` "seat" and its role on the real element): the hidden flight computer and Fire Directors hang on it as before. It
+  turns in square steps, as every real part does; the drawn seat's free yaw is gone.
+- **Stores.** A real Shelf bay, Store rack or Smart terminal keeps `Fn` "store:PART", so `StoreChutes` still chutes every terminal to every
+  store aboard; the chutes stay hidden on a design body (`DesignParts.IsDesignBody`: its first part is a design part). The Storage bin stays
+  the designer's walled Storage Volume (its box is set from the piece; a real part has its file's defaults).
+- **Bunk.** A real Bunk on a design body is a berth (`DesignParts.IsBerth`, read by `GameCrewMuster`); a Bunk on any other body isn't.
+- **Engineer's panel.** The real part reads the circuit's charge. The Services map the drawn one opened is shelved with the service network.
+- **Retired.** Cargo racks: a design that has them loads them as Store rack 2 (`DesignRealParts.Retired`).
+- Left for brief D: Air scrubber, Sensor and Comms consoles, the Crew console and bench, the Utilities console, the reactors and fuel tanks.
 
 ## Engines: thrusters and their add-ons (Karl, 2026-12-01)
 
