@@ -333,6 +333,9 @@ public sealed class ClassicMover : IMover
         return World.ClampToArena(feet);
     }
 
+    /// <summary>Where a body over (or just in) the ground at a point would stand: on the ground under it.</summary>
+    private static Vector3 Landed(ITerrainCollision terrain, Vector3 p) => p with { Y = terrain.GroundBelow(p.X, p.Z, p.Y) };
+
     private Vector3 MoveAxis(PhysicsWorld phys, Vector3 feet, float delta, bool alongX, ref Vector3 velocity, bool grounded, float height)
     {
         if (delta == 0)
@@ -415,10 +418,14 @@ public sealed class ClassicMover : IMover
             // A cave's ceiling (or a dug overhang) lower than the head: a wall too. Only when the head would go further into
             // it than where we stand, so nobody gets wedged under a lip walking up the ground below it (crouch to go in),
             // and nobody already under one is stuck (moving out of it is always allowed).
+            // Judged where the body would stand (on the ground under it, not in the air over it): a jump under a roof onto
+            // ground that rises would land the head in the roof (dug floors and roofs slope: GroundSkin).
             if (terrain.HasVoids && p != feet)
             {
-                var over = TerrainHeadroom.Over(terrain, p, height);
-                if (over > 0 && over > TerrainHeadroom.Over(terrain, feet, height) + 0.001f)
+                // Both where the body is now (mid-jump under a lower lip) and where it would land.
+                var over = MathF.Max(TerrainHeadroom.Over(terrain, p, height), TerrainHeadroom.Over(terrain, Landed(terrain, p), height));
+                var was = MathF.Max(TerrainHeadroom.Over(terrain, feet, height), TerrainHeadroom.Over(terrain, Landed(terrain, feet), height));
+                if (over > 0 && over > was + 0.001f)
                 {
                     p = feet;
                     if (alongX)

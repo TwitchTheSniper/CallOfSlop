@@ -115,7 +115,7 @@ public sealed partial class Ui
         var t = ModuleSocketTable.Current;
         var style = (ModStyle)Math.Clamp((int)Val(CfgKey.ModStyle, 0), 0, ModuleSocketTable.StyleLabels.Length - 1);
         var depth = style == ModStyle.Proud ? 0 : MathF.Max(t.StepOf(d.ModCells), Val(CfgKey.ModDepth, t.StepOf(d.ModCells)));
-        var above = Val(CfgKey.ModAbove, 0) is var a && a > 0 ? a : ModuleSocketTable.DefaultAbove(d.ModW, d.ModCells);
+        var above = Val(CfgKey.ModAbove, 0) is var a && a > 0 ? a : ModuleSocketTable.DefaultAbove(d);
         var thick = ModuleSockets.Thickness(d);
         var behind = style switch { ModStyle.Proud => 0, ModStyle.Through => thick + depth, _ => MathF.Max(depth, thick + 0.02f) };
         var room = style == ModStyle.Flush ? 0 : above;

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace CallOfSlop;
 
@@ -20,6 +21,9 @@ public sealed partial class PlanetEdits
     private Vector3[] _ownColour = [];
     // Per column: the biomes' dirt and rock colours there (zero until made), which dug faces shade towards.
     private Vector3[] _ownDirt = [], _ownRock = [];
+    // Per column with more than one span: its lower ends' corners and middles (GroundSkin), GroundTops.Stride floats an
+    // end from its second (the lowest span's bottom is never a surface) to the one under its highest top.
+    private float[]?[] _lower = [];
 
     private int CellOrdinal(int first) => first / (Sub * Sub);
 
@@ -35,6 +39,7 @@ public sealed partial class PlanetEdits
         Array.Resize(ref _ownColour, _spans.Length);
         Array.Resize(ref _ownDirt, _spans.Length);
         Array.Resize(ref _ownRock, _spans.Length);
+        Array.Resize(ref _lower, _spans.Length);
         Array.Resize(ref _coloursMade, cells);
     }
 
@@ -118,6 +123,7 @@ public sealed partial class PlanetEdits
         return first;
     }
 
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     private void MakeTops(int face, int i, int j, int first, int ord)
     {
         var vs = Sub + 1;
@@ -126,6 +132,15 @@ public sealed partial class PlanetEdits
         Span<float> top = stackalloc float[4];
         Span<float> delta = stackalloc float[4];
         Span<float> h = stackalloc float[4];
+        // The four columns' span ends at a corner, and their corner heights (GroundSkin), where any has more than one span.
+        Span<float> all = stackalloc float[4 * GroundSkin.MaxEnds];
+        Span<float> ends = stackalloc float[4 * GroundSkin.MaxEnds];
+        Span<int> off = stackalloc int[4];
+        Span<int> len = stackalloc int[4];
+        Span<bool> use = stackalloc bool[4];
+        Span<int> cols = stackalloc int[4];
+        for (var c = first; c < first + Sub * Sub; c++)
+            LowerRoom(c);
         for (var b = 0; b < vs; b++)
         for (var a = 0; a < vs; a++)
         {
@@ -137,12 +152,13 @@ public sealed partial class PlanetEdits
             {
                 int ci = vi - 1 + (k & 1), cj = vj - 1 + (k >> 1);
                 bool offI = (uint)ci >= (uint)Cols, offJ = (uint)cj >= (uint)Cols;
+                cols[k] = -1;
                 if (offI && offJ)
                 {
                     kind[k] = GroundTops.None; // (a cube's corner: three columns meet there, not four)
                     continue;
                 }
-                var c = offI || offJ ? Neighbour(face, ci, cj) : Col(face, ci, cj);
+                var c = cols[k] = offI || offJ ? Neighbour(face, ci, cj) : Col(face, ci, cj);
                 if (c < 0)
                 {
                     kind[k] = GroundTops.Untouched;
@@ -157,6 +173,26 @@ public sealed partial class PlanetEdits
                 kind[k] = top[k] > lo[k] ? GroundTops.Dug : GroundTops.None; // (dug open to a hollow planetoid's cavity: nothing there)
             }
             GroundTops.Corner(kind, lo, top, delta, at, (float)Size, h);
+            // Every lower end too (GroundSkin), where any column at the corner has one (over a face's edge as well).
+            var multi = false;
+            for (var k = 0; k < 4; k++)
+            {
+                var c = cols[k];
+                off[k] = k * GroundSkin.MaxEnds;
+                len[k] = c < 0 ? 0 : _count[c] * 2;
+                use[k] = kind[k] == GroundTops.Dug;
+                if (c < 0)
+                    continue;
+                multi |= len[k] > 2;
+                _spans[c].AsSpan(0, len[k]).CopyTo(all.Slice(off[k]));
+            }
+            if (multi)
+            {
+                GroundSkin.Corner(all, off, len, use, h, ends);
+                for (var k = 0; k < 4; k++)
+                    if (len[k] > 0 && use[k])
+                        h[k] = ends[off[k] + len[k] - 1];
+            }
             // The corner is (1,1) of the column before it both ways, (0,1) of the one before it in j, and so on.
             for (var k = 0; k < 4; k++)
             {
@@ -166,6 +202,21 @@ public sealed partial class PlanetEdits
                 var c = first + cb * Sub + ca;
                 _tops[c * GroundTops.Stride + 3 - k] = kind[k] == GroundTops.Dug ? h[k] : _spans[c][_count[c] * 2 - 1];
                 _tops[c * GroundTops.Stride + 4] = _spans[c][_count[c] * 2 - 1];
+                if (multi && len[k] > 2)
+                {
+                    var low = _lower[c]!;
+                    for (var e = 1; e < len[k] - 1; e++)
+                        low[(e - 1) * GroundTops.Stride + 3 - k] = ends[off[k] + e];
+                }
+            }
+        }
+        for (var c = first; c < first + Sub * Sub; c++)
+        {
+            var n = _count[c] * 2;
+            for (var e = 1; e < n - 1; e++)
+            {
+                var t = new Span<float>(_lower[c]!, (e - 1) * GroundTops.Stride, GroundTops.Stride);
+                t[4] = GroundSkin.Middle(t, _spans[c][e]);
             }
         }
         for (var c = first; c < first + Sub * Sub; c++)
@@ -237,13 +288,82 @@ public sealed partial class PlanetEdits
         return Vector3.Dot(n, up) < 0 ? -n : n;
     }
 
-    /// <summary>The ground's normal at a point of the dug column in a unit direction (its top's slope when the point is on or over the highest span; else "up").</summary>
+    /// <summary>The ground's normal at a point of the dug column in a unit direction: of the surface the ground under it is (a top's slope), else "up".</summary>
     public Vector3 NormalAt(double x, double y, double z, float alt)
     {
         var up = new Vector3((float)x, (float)y, (float)z);
         if (!ColumnAt(x, y, z, out var f, out var ci, out var cj, out var u, out var v, out var c))
             return up;
-        var s = _spans[c];
-        return alt >= s[_count[c] * 2 - 2] ? TopNormal(f, ci, cj, c, u, v) : up;
+        Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+        var s = Skin(c, u, v, skin);
+        if (alt >= s[^2])
+            return TopNormal(f, ci, cj, c, u, v);
+        for (var e = s.Length - 3; e > 0; e -= 2)
+            if (alt >= s[e - 1])
+                return EndNormal(f, ci, cj, c, e, u, v);
+        return up;
+    }
+
+    /// <summary>Room for column <paramref name="c"/>'s lower ends' corners (<see cref="_lower"/>), when it has more than one span.</summary>
+    private void LowerRoom(int c)
+    {
+        var need = (_count[c] * 2 - 2) * GroundTops.Stride;
+        if (need > 0 && (_lower[c] is not { } l || l.Length < need))
+            _lower[c] = new float[Math.Max(need, 4 * GroundTops.Stride)];
+    }
+
+    /// <summary>End <paramref name="e"/> of column <paramref name="c"/> at its corner <paramref name="q"/> (0..3), its cell's tops made: the lowest end is level.</summary>
+    private float EndCorner(int c, int e, int q)
+    {
+        var n = _count[c] * 2;
+        if (e == n - 1)
+            return _tops[c * GroundTops.Stride + q];
+        return e == 0 ? _spans[c][0] : _lower[c]![(e - 1) * GroundTops.Stride + q];
+    }
+
+    /// <summary>End <paramref name="e"/> (not the lowest) of column <paramref name="c"/>: its corners and middle (<see cref="GroundTops.Stride"/> floats).</summary>
+    private ReadOnlySpan<float> End(int c, int e) =>
+        e == _count[c] * 2 - 1 ? Tops(c) : new ReadOnlySpan<float>(_lower[c]!, (e - 1) * GroundTops.Stride, GroundTops.Stride);
+
+    /// <summary>Column <paramref name="c"/>'s span ends at (u, v) across it, as the joined skin has them (<see cref="GroundSkin"/>), in order.</summary>
+    private ReadOnlySpan<float> Skin(int c, float u, float v, Span<float> into)
+    {
+        var n = _count[c] * 2;
+        into[0] = _spans[c][0];
+        for (var e = 1; e < n; e++)
+            into[e] = MathF.Max(GroundTops.At(End(c, e), u, v), into[e - 1]);
+        return into[..n];
+    }
+
+    /// <summary>
+    /// The joined skin of the dug column in unit direction (x, y, z) (<see cref="GroundSkin"/>): its spans as they stand
+    /// right there, every end sloping, written to <paramref name="into"/> (at least <see cref="GroundSkin.MaxEnds"/> floats);
+    /// false where the ground is untouched.
+    /// </summary>
+    public bool TrySkin(double x, double y, double z, Span<float> into, out ReadOnlySpan<float> spans)
+    {
+        spans = default;
+        if (_cols == 0 || !ColumnAt(x, y, z, out _, out _, out _, out var u, out var v, out var c))
+            return false;
+        spans = Skin(c, u, v, into);
+        return true;
+    }
+
+    /// <summary>The normal of end <paramref name="e"/> of a dug column at (u, v): out of a top, down from an underside.</summary>
+    private Vector3 EndNormal(int face, int ci, int cj, int c, int e, float u, float v)
+    {
+        GroundTops.Slope(End(c, e), u, v, out var di, out var dj);
+        _p.DirOf(face, (double)ci / Sub, (double)cj / Sub, out var ax, out var ay, out var az);
+        _p.DirOf(face, (ci + 1.0) / Sub, (double)cj / Sub, out var bx, out var by, out var bz);
+        _p.DirOf(face, (double)ci / Sub, (cj + 1.0) / Sub, out var ex, out var ey, out var ez);
+        var along = new Vector3((float)((bx - ax) * _r), (float)((by - ay) * _r), (float)((bz - az) * _r));
+        var across = new Vector3((float)((ex - ax) * _r), (float)((ey - ay) * _r), (float)((ez - az) * _r));
+        var up = Vector3.Normalize(new Vector3((float)(bx + ex), (float)(by + ey), (float)(bz + ez)));
+        var n = Vector3.Cross(across + up * dj, along + up * di);
+        var len = n.Length();
+        n = len < 1e-12f ? up : n / len;
+        if (Vector3.Dot(n, up) < 0)
+            n = -n;
+        return (e & 1) == 1 ? n : -n;
     }
 }
