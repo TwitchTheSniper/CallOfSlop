@@ -10,7 +10,7 @@ namespace CallOfSlop;
 /// runs of one material each, drawn as a heap riding on the rubber. It meets parts by their chute ports (<see cref="ConstructRoutes.PortType"/>),
 /// and its width is set as a conveyor's is (<see cref="CRoute.ConvW"/>, the wheel while it is aimed at). Its numbers (design page, "The bulk
 /// belt"): speed 2 + b m/s for a belt b metres wide, capacity 0.1 b^2 m3 a metre of belt, so 0.1 b^2 (2 + b) m3/s, and units by each
-/// material's units a cubic metre of loose bulk (<see cref="UnitsPerM3"/>: a 1 m belt carries 18 iron ore a second, a 2 m one 96).
+/// material's units a cubic metre of loose bulk (<see cref="UnitsPerM3"/>: a 1 m belt carries 30 iron ore a second, a 2 m one 160).
 /// <para>
 /// Runs, not particles: each belt keeps at most <see cref="MaxRuns"/> runs (a material, its front and back along the belt, its units),
 /// stepped at 10 Hz with nothing allocated. The run at the head pours into the input; an input that takes no more stops the belt, and a
@@ -42,12 +42,8 @@ public static class BulkBelts
     /// <summary>Cubic metres a metre of belt carries full.</summary>
     public static float M3PerMetre(int widthCm) => LoadShare * (widthCm / 100f) * (widthCm / 100f);
 
-    /// <summary>Units of loose <paramref name="material"/> a cubic metre (ore at the design page's 60, cover dirt and stone 10, the rest 100).</summary>
-    public static float UnitsPerM3(byte material)
-    {
-        var name = RecyclingTable.Current.NameOf(material);
-        return name.EndsWith(" ore", StringComparison.Ordinal) ? 60f : name is "dirt" or "stone" or "sand" ? 10f : 100f;
-    }
+    /// <summary>Units of loose <paramref name="material"/> a cubic metre: a bin's (Recycling.json "looseUnitsPerM3": dug ground and ore 100, the rest 400).</summary>
+    public static float UnitsPerM3(byte material) => RecyclingTable.Current.LooseOf(material);
 
     /// <summary>Units a second a belt this wide carries of <paramref name="material"/> (its look line and the docs' numbers).</summary>
     public static float UnitsPerSecond(int widthCm, byte material) => M3PerMetre(widthCm) * Speed(widthCm) * UnitsPerM3(material);

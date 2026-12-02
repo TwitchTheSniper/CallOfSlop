@@ -362,10 +362,11 @@ public static partial class SelfTest
             hugeCap.Frozen = true;
             Want(ConstructStorage.Capacity(hugeCap, hv) == ConstructStoreVolume.MaxBulk, $"a 40 m box stops at the cap ({ConstructStorage.Capacity(hugeCap, hv)})");
             var hs = w.StoreOf(hugeCap, hv)!;
-            Want(w.Deposit(hugeCap, hv, int.MaxValue, gold) == ConstructStoreVolume.MaxBulk && hs.Amount == ConstructStoreVolume.MaxBulk, $"a full huge box ({hs.Amount})");
+            var hugeHolds = (int)MathF.Floor(ConstructStoreVolume.MaxBulk * table.BinShare(gold) + 1e-3f); // (loose ore packs a quarter of the cap's units: brief C)
+            Want(w.Deposit(hugeCap, hv, int.MaxValue, gold) == hugeHolds && hs.Amount == hugeHolds, $"a full huge box ({hs.Amount}, want {hugeHolds})");
             Want(w.Deposit(hugeCap, hv, 5, gold) == 0, "nothing more goes in");
             Load();
-            var hkg = ConstructStoreVolume.MaxBulk * table.WeightOf(gold);
+            var hkg = hugeHolds * table.WeightOf(gold);
             Want(MathF.Abs(hugeCap.LoadMass - hkg) < 1 && float.IsFinite(hugeCap.InvInertiaLocal.M11) && hugeCap.InvInertiaLocal.M11 > 0 && hugeCap.InvMass > 0, $"the huge load's numbers ({hugeCap.LoadMass}, {hugeCap.InvInertiaLocal.M11})");
             var r0 = w.LoadRefreshes;
             w.Withdraw(hugeCap, hv, 1);
@@ -405,7 +406,7 @@ public static partial class SelfTest
         var ss = sw.StoreOf(chain, sv)!;
         CbBox(chain, sv, new Vector3(6, 6, 6), Vector3.Zero);
         var capChain = ConstructStorage.Capacity(chain, sv);
-        sw.Deposit(chain, sv, capChain, ore);
+        var held = sw.Deposit(chain, sv, capChain, ore); // (loose ore: a quarter of the box's units)
         chain.Rebuild();
         var chainTag = chain.Parts[sv].Tag;
         sw.RemovePart(chain, i1);
@@ -415,7 +416,7 @@ public static partial class SelfTest
         var ps = sw.StoreOf(piece, pv);
         var capPiece = ps == null ? -1 : ConstructStorage.Capacity(piece, pv);
         Line($"custom bins: a split: {capChain} units on the chain, {capPiece} on the piece that kept it, {ps?.Amount} held, {piece.LoadMass:0} kg");
-        Want(ps == ss && ss.Amount == capChain && piece.LoadMass == capChain * table.WeightOf(ore) && capPiece == capChain, $"a split keeps the load and the box ({ss.Amount}, {capPiece}, {piece.LoadMass})");
+        Want(ps == ss && held > 0 && ss.Amount == held && piece.LoadMass == held * table.WeightOf(ore) && capPiece == capChain, $"a split keeps the load and the box ({ss.Amount}, {capPiece}, {piece.LoadMass})");
         var pSt = new ConstructEdits { Inventory = new SandboxInventories(), InfiniteParts = false };
         ref var ph = ref pSt.Hand(me);
         ph.Tool = ConstructTool.Welder;

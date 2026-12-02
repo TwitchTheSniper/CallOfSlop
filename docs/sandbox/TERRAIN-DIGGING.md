@@ -221,7 +221,7 @@ the columns are the ground, so the water there is worked out as a **flood**:
 
 The ground drill (tool wheel; `ConstructTool.GroundDrill`, wire byte 7; held model `Constructs/Tools/HandDrill.json`) digs and
 fills with the crosshair. The numbers are in `Constructs/Digging.json` (`DiggingTable`, ConstructDigging.cs): 5 m reach, a
-ball of 0.8 m radius, one every 0.3 s while held, 10 units a cubic metre both ways.
+ball of 0.8 m radius, one every 0.3 s while held, 100 units a cubic metre both ways (1,600 kg of dirt: gathering-and-salvage.md "Weight and mixed loads").
 
 - **LMB digs** a `DigKind.Scoop` at the aimed ground through `Game.Dig`. Bedrock holds; the drill module's 1.5 m limit doesn't
   apply. The tool stays on while held and bores deeper at the rate; digging has nothing of its own to act on, and it stops
