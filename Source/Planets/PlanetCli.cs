@@ -329,9 +329,12 @@ public static class PlanetCli
         else
             Console.WriteLine("in no star system (no body in Systems/*.json names this map)");
 
+        var wilds = m.Sandbox?.Wilds;
         if (png != null)
         {
             var rgb = new byte[w * hgt * 3];
+            var threat = wilds != null ? new byte[w * hgt * 3] : null;
+            var shares = new float[PlanetBiomes.MaxBiomes];
             var sun = Vector3.Normalize(new Vector3(-0.6f, 0.7f, 0.2f)); // in the picture's own frame: lit from the upper left
             for (var j = 0; j < hgt; j++)
             for (var i = 0; i < w; i++)
@@ -366,11 +369,19 @@ public static class PlanetCli
                 rgb[o] = (byte)Math.Clamp(col.X * light * 255, 0, 255);
                 rgb[o + 1] = (byte)Math.Clamp(col.Y * light * 255, 0, 255);
                 rgb[o + 2] = (byte)Math.Clamp(col.Z * light * 255, 0, 255);
+                if (threat != null)
+                    Put(threat, o, Threat(wilds!, p, bx, by, bz, h, slope, shares, col) * light);
             }
             MapKit.PngWriter.Write(png, w, hgt, rgb);
             Console.WriteLine($"picture: {png} ({w} x {hgt}: longitude -180 to 180 across, north up, rows even in area)");
+            if (threat != null)
+            {
+                var tp = Path.ChangeExtension(png, null) + "-threat.png";
+                MapKit.PngWriter.Write(tp, w, hgt, threat);
+                Console.WriteLine($"threat: {tp} (the wilds: grey quiet ground, yellow to red the zombies round a person standing there, up to {MaxCount(wilds!)})");
+            }
             foreach (var z in zooms)
-                Zoom(p, z, Path.ChangeExtension(png, null) + $"-zoom{z[0]:0.##}_{z[1]:0.##}.png");
+                Zoom(p, z, Path.ChangeExtension(png, null) + $"-zoom{z[0]:0.##}_{z[1]:0.##}.png", wilds);
         }
         return 0;
     }
@@ -379,8 +390,10 @@ public static class PlanetCli
     /// <c>--zoom LAT,LON,KM</c> (with --png): a 600 x 600 picture of the ground KM km square round a place, north up, coloured
     /// as the drawing colours it (biomes, marks, seas and rivers) and lit from the upper left: rivers, banks and falls.
     /// </summary>
-    private static void Zoom(Planetoid p, double[] z, string png)
+    private static void Zoom(Planetoid p, double[] z, string png, SandboxWilds? wilds)
     {
+        var threat = wilds != null ? new byte[600 * 600 * 3] : null;
+        var shares = new float[PlanetBiomes.MaxBiomes];
         const int Px = 600;
         double lat0 = z[0] * Math.PI / 180, lon0 = z[1] * Math.PI / 180, size = z[2] * 1000, cellM = size / Px;
         Dir(lat0, lon0, out var cx, out var cy, out var cz);
@@ -430,9 +443,48 @@ public static class PlanetCli
             rgb[o] = (byte)Math.Clamp(col.X * light * 255, 0, 255);
             rgb[o + 1] = (byte)Math.Clamp(col.Y * light * 255, 0, 255);
             rgb[o + 2] = (byte)Math.Clamp(col.Z * light * 255, 0, 255);
+            if (threat != null)
+                Put(threat, o, Threat(wilds!, p, bx, by, bz, h, slope, shares, col) * light);
         }
         MapKit.PngWriter.Write(png, Px, Px, rgb);
         Console.WriteLine($"zoom: {png} ({z[2]} km square round {z[0]}, {z[1]}, north up)");
+        if (threat != null)
+        {
+            var tp = Path.ChangeExtension(png, null) + "-threat.png";
+            MapKit.PngWriter.Write(tp, Px, Px, threat);
+            Console.WriteLine($"threat: {tp}");
+        }
+    }
+
+    /// <summary>The most zombies any row (or the default) puts round a person: the threat picture's red.</summary>
+    private static int MaxCount(SandboxWilds w) => Math.Max(w.Default.Zombies, w.Biomes.Count == 0 ? 0 : w.Biomes.Max(b => b.Zombies));
+
+    /// <summary>
+    /// A threat picture's colour at a place (the wilds' rules, WildsGround.cs): quiet ground grey (water a blue grey), else
+    /// yellow to red by the count round a person standing there, over the ground's own colour.
+    /// </summary>
+    private static Vector3 Threat(SandboxWilds w, Planetoid p, double x, double y, double z, double h, float slope, float[] shares, Vector3 ground)
+    {
+        var q = WildsGround.Quiet(w, p, x, y, z, h, slope);
+        var grey = ground.X * 0.2f + ground.Y * 0.6f + ground.Z * 0.2f;
+        if (q == WildQuiet.Water)
+            return Vector3.Lerp(new Vector3(grey), new Vector3(0.45f, 0.55f, 0.65f), 0.6f);
+        if (q != WildQuiet.None)
+            return Vector3.Lerp(new Vector3(grey), new Vector3(0.75f), 0.55f);
+        var sum = WildsGround.Shares(p, x, y, z, h, slope, shares);
+        var n = w.Biomes.Count > 0 ? WildsGround.Count(w, shares, sum) : w.Zombies;
+        if (n < 0.5f)
+            return Vector3.Lerp(new Vector3(grey), new Vector3(0.75f), 0.55f);
+        var t = Math.Clamp(n / Math.Max(MaxCount(w), 1), 0f, 1f);
+        var c = Vector3.Lerp(new Vector3(1f, 0.9f, 0.3f), new Vector3(0.8f, 0.08f, 0.08f), t);
+        return Vector3.Lerp(new Vector3(grey), c, 0.75f);
+    }
+
+    private static void Put(byte[] rgb, int o, Vector3 c)
+    {
+        rgb[o] = (byte)Math.Clamp(c.X * 255, 0, 255);
+        rgb[o + 1] = (byte)Math.Clamp(c.Y * 255, 0, 255);
+        rgb[o + 2] = (byte)Math.Clamp(c.Z * 255, 0, 255);
     }
 
     /// <summary>
