@@ -179,7 +179,11 @@ the columns are the ground, so the water there is worked out as a **flood**:
 - **Answers.** `Planetoid.WaterDepth` keeps its signatures and its answers on undug ground. In a dug column near a sea it
   answers from the flood: the water over the column's top (or over height `h` in the fields' overload; nothing over the
   level or down a cave), and in a column of the sea's own at least the sea's depth there; a dry one -1.
-  `CrowdDeepWater` (the crowd's walls) still reads the ground as built.
+  `CrowdDeepWater` (the crowd window's walls) reads the flood the same way (a column of the sea's own is always too deep).
+  The crowd window and the individuals' fields (`CurvedFlow`) lay their walls once, so each keeps a hash of the flooded
+  columns under it when laid (`FloodHashWithin`, about 1 ms over a 40 m crater's 24,000); when `FloodVersion` moves, a
+  field compares it at most every 2 s (one field a tick) and a window every 5 s, and is laid again at the same spot
+  when it differs (the old one carries on until the new one is in).
 - **Drawing.** `PlanetRendererFlood.cs`: a quad per flooded column at the level, 5 mm up, one mesh per drawing block, drawn
   with the dug blocks' program, whose fragment shader draws a fourth channel under -1 as water of that depth (waves,
   foam, the deep's colour). Its edges follow the columns. It is drawn where the dug blocks under it are (under level-0
@@ -187,7 +191,7 @@ the columns are the ground, so the water there is worked out as a **flood**:
 - **Trying it.** `--flood-check [--map Tangle] [--at LAT,LON]` (headless, `floodcheck.log`): a trench from a lake's water
   inland, a pit beside it, a dam, a 40 m shore crater, the depths along each and the slowest step. In a window run,
   `flood [LAT,LON]` digs the same on the host through `Game.Dig` and `flood read` prints this peer's flood.
-- **Later.** Canals and rivers in dug ground, dams that hold a level of their own, pumps, water under roofs, the crowd.
+- **Later.** Canals and rivers in dug ground, dams that hold a level of their own, pumps, water under roofs.
 
 ## Rules
 
