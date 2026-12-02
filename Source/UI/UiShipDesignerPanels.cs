@@ -1377,6 +1377,8 @@ public sealed partial class Ui
             var sock = Has(k, "socket");
             H2(Str(p, "kind"), B(p, "ok", true) ? "fits" : "see checks");
             Hint(Str(k, "desc"));
+            if (!Plan)
+                PieceToolsPanel(PtPiece); // (Free, Move, Rotate, a window's Corners: UiShipDesignerPieceTools.cs)
             var bay = Has(p, "bay"); // a hangar bay's size is its own width, height and depth (HangarControls), not the Size slider
             var plate = B(p, "armour"); // an armour plate has its own width, height and stand-off, and sits on struts, not in a recess
             var glazed = Str(p, "socket") == "window";
@@ -1390,7 +1392,7 @@ public sealed partial class Ui
                 Slider("Height", Math.Round(D(p, "glassH", 1.1) * 100), 30, 400, 5, " cm", v => Cmd(C("setPiece", ("id", pid), ("glassH", v / 100))), "pcgh");
                 Label("Shape");
                 var shape = Str(p, "shape", "Rect");
-                foreach (var (sk, st) in new[] { ("Rect", "Square"), ("Round", "Round"), ("Oval", "Oval"), ("Arch", "Arched"), ("Hex", "Hexagon") })
+                foreach (var (sk, st) in new[] { ("Rect", "Square"), ("Round", "Round"), ("Oval", "Oval"), ("Arch", "Arched"), ("Hex", "Hexagon"), (ShipDesigner.DesignWindowCorners.Shape, "Own corners") })
                 {
                     if (sk != "Rect")
                         Row();
