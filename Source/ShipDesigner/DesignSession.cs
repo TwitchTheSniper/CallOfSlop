@@ -197,7 +197,7 @@ public sealed class DesignSession
     private static string Basic()
     {
         var sb = new StringBuilder("{\"pieces\":[");
-        sb.AppendJoin(',', PieceKinds.All.Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"group\":{DesignScene.Q(k.Group)},\"where\":{DesignScene.Q(k.Where)},\"socket\":{(k.Socket is null ? "null" : DesignScene.Q(k.Socket))},\"needs\":{DesignScene.Q(k.Needs)},\"desc\":{DesignScene.Q(k.Desc)},\"service\":{(k.Service ? "true" : "false")}}}"));
+        sb.AppendJoin(',', PieceKinds.All.Where(k => !DesignNetwork.Shelved || k.Group != DesignService.Group).Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"group\":{DesignScene.Q(k.Group)},\"where\":{DesignScene.Q(k.Where)},\"socket\":{(k.Socket is null ? "null" : DesignScene.Q(k.Socket))},\"needs\":{DesignScene.Q(k.Needs)},\"desc\":{DesignScene.Q(k.Desc)},\"service\":{(k.Service ? "true" : "false")}}}"));
         sb.Append("],\"rooms\":[");
         sb.AppendJoin(',', RoomKinds.All.Select(k => $"{{\"name\":{DesignScene.Q(k.Name)},\"colour\":{DesignScene.Q(k.Colour)},\"desc\":{DesignScene.Q(k.Desc)}}}"));
         sb.Append("],\"sections\":[");
@@ -206,6 +206,7 @@ public sealed class DesignSession
         sb.Append("],\"starts\":[").AppendJoin(',', DesignTemplates.Starts.Select(DesignScene.Q));
         sb.Append("],\"startRoles\":[").AppendJoin(',', DesignTemplates.Starts.Select(n => DesignScene.Q(DesignTemplates.StartRole(n))));
         sb.Append("],\"thumb\":[").Append(DesignThumb.W).Append(',').Append(DesignThumb.H).Append(']');
+        sb.Append(",\"serviceNetwork\":").Append(DesignNetwork.Shelved ? "false" : "true"); // (the Service layer offered: DesignNetwork.Shelved)
         DesignHelp.Json(sb); // (the key sheet and the colours: usability step 8)
         return sb.Append('}').ToString();
     }

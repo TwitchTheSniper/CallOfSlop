@@ -152,6 +152,10 @@ public sealed partial class Game
             InitLimbs(z0); // (limbs from the new health)
         }
         z0.Yaw = z0.RenderYaw = GravityFrames.YawOf(feet, p.Position - feet); // (rising, facing the one it came for)
+        // An ambush (ZombiesAmbush.cs): a type with a lurk, or a crop's crawler, lies in wait near the spot instead of rising.
+        var lurk = WildLurkFor(row, t, type);
+        if (lurk != ZombieLurk.None && WildLurkPlace(lurk, ref feet, out var lurkYaw))
+            LurkStart(z0, lurk, feet, lurkYaw, now);
         _zAlive++;
         _sbZombieSpawns++;
         WildRaised++;
@@ -430,6 +434,7 @@ public sealed partial class Game
         Array.Clear(_wildSurgeFor);
         Array.Fill(_wildNoiseAt, double.NegativeInfinity);
         WildSurgeWanted = 0;
+        ResetAmbush(); // (ZombiesAmbush.cs)
         ZFlow.Clear();
     }
 }
