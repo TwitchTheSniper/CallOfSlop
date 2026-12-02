@@ -18,7 +18,7 @@ public sealed class DiggingTable
     /// <summary>The drill's shaping modes (GroundShape): Flatten's pad and Fill slope's half width; Clean holes' disc (metres).</summary>
     public float ShapeRadius = 1.5f, CleanRadius = 2f;
 
-    public float Reach = 5f, ScoopRadius = 0.8f, RepeatSeconds = 0.3f, StoneDepth = 3f, MaxAboveSurface = 16f, LogShare = 0.75f;
+    public float Reach = 5f, ScoopRadius = 0.8f, RepeatSeconds = 0.3f, StoneDepth = 3f, MaxAboveSurface = 16f;
 
     /// <summary>Units of carried material per cubic metre, by <see cref="GroundKind"/>.</summary>
     public readonly float[] Units = [10f, 10f, 10f];
@@ -26,21 +26,18 @@ public sealed class DiggingTable
     /// <summary>How hard each <see cref="GroundKind"/> holds a scoop back, against dirt (docs/sandbox/CONSTRUCTS.md "Scoops").</summary>
     public readonly float[] ScoopHardness = [1f, 3f, 0.7f];
 
-    /// <summary>Scoops: how much harder the ground holds one that can't cut (full, or pushed any way but edge first); the shortest time between one scoop's bites; bites a step (10 Hz) in the whole world; their share of the log.</summary>
-    public float ScoopFullForce = 8f, ScoopBiteSeconds = 0.25f, ScoopLogShare = 0.75f;
+    /// <summary>Scoops: how much harder the ground holds one that can't cut (full, or pushed any way but edge first); the shortest time between one scoop's bites; bites a step (10 Hz) in the whole world.</summary>
+    public float ScoopFullForce = 8f, ScoopBiteSeconds = 0.25f;
     public int ScoopOpsPerStep = 4;
 
     /// <summary>Loose ground slumps (GameSandboxSlump.cs; docs/sandbox/TERRAIN-DIGGING.md "Slumping"): the angles of repose in degrees (dug dirt,
     /// sand, dirt laid as fill; stone and ground as built hold any face), the spacing of the columns compared, the least overhang that moves, a
     /// move's scoop radius, its moves a scoop step (10 Hz, out of <see cref="ScoopOpsPerStep"/>: two ops a move), the columns looked at a tick,
-    /// the passes a spot gets while it still moves, the spot a move looks round after, how far what comes off runs on down a slope still too steep to rest on, and its share of the log.</summary>
+    /// the passes a spot gets while it still moves, the spot a move looks round after, and how far what comes off runs on down a slope still too steep to rest on.</summary>
     public bool SlumpOn = true;
     public float SlumpDirt = 40f, SlumpSand = 33f, SlumpFill = 35f, SlumpStep = 1f, SlumpMinExcess = 0.2f, SlumpMinRadius = 0.4f, SlumpMaxRadius = 0.8f;
-    public float SlumpFollow = 3f, SlumpLogShare = 0.7f, SlumpRunout = 24f;
+    public float SlumpFollow = 3f, SlumpRunout = 24f;
     public int SlumpMovesPerStep = 1, SlumpScanPerTick = 48, SlumpPasses = 8;
-
-    /// <summary>The log's length at which slumping stops.</summary>
-    public int SlumpLogCap => (int)(TerrainEdits.MaxOps * SlumpLogShare);
 
     /// <summary>Pit plans (docs/sandbox/TERRAIN-DIGGING.md "Pit plans"): the survey's reach and first depths, the hand bench's strip, layer and rate.</summary>
     public float SurveyReach = 60f, PadDepth = 3f, PitDepth = 8f, BenchHeight = 2f, BenchWidth = 2f, RampWidth = 4f, BenchStrip = 1f, BenchLayer = 2f, BenchSeconds = 1.5f;
@@ -59,12 +56,6 @@ public sealed class DiggingTable
 
     /// <summary>Sets the table in use (the self-test; null: load the file again).</summary>
     public static void Use(DiggingTable? t) => _current = t;
-
-    /// <summary>The log's length at which the tool stops.</summary>
-    public int LogCap => (int)(TerrainEdits.MaxOps * LogShare);
-
-    /// <summary>The log's length at which scoops stop.</summary>
-    public int ScoopLogCap => (int)(TerrainEdits.MaxOps * ScoopLogShare);
 
     public static DiggingTable Load(string path)
     {
@@ -98,14 +89,14 @@ public sealed class DiggingTable
                     case "repeatSeconds": t.RepeatSeconds = Num(p.Value, p.Name, 0.05f, 5); break;
                     case "stoneDepth": t.StoneDepth = Num(p.Value, p.Name, 0, 100); break;
                     case "maxAboveSurface": t.MaxAboveSurface = Num(p.Value, p.Name, 0, 200); break;
-                    case "logShare": t.LogShare = Num(p.Value, p.Name, 0, 1); break;
+                    case "logShare": break; // (read and left: the log no longer stops anything, PitBlocks.cs)
                     case "scoops":
                         foreach (var q in p.Value.EnumerateObject())
                             switch (q.Name)
                             {
                                 case "fullForce": t.ScoopFullForce = Num(q.Value, "scoops.fullForce", 1, 100); break;
                                 case "biteSeconds": t.ScoopBiteSeconds = Num(q.Value, "scoops.biteSeconds", 0.05f, 10); break;
-                                case "logShare": t.ScoopLogShare = Num(q.Value, "scoops.logShare", 0, 1); break;
+                                case "logShare": break; // (the same)
                                 case "opsPerStep": t.ScoopOpsPerStep = (int)Num(q.Value, "scoops.opsPerStep", 1, 64); break;
                                 case "hardness":
                                     foreach (var h in q.Value.EnumerateObject())
@@ -129,7 +120,6 @@ public sealed class DiggingTable
                                 case "maxRadius": t.SlumpMaxRadius = Num(q.Value, "slump.maxRadius", 0.1f, 2); break;
                                 case "runout": t.SlumpRunout = Num(q.Value, "slump.runout", 0, 64); break;
                                 case "follow": t.SlumpFollow = Num(q.Value, "slump.follow", 1, 16); break;
-                                case "logShare": t.SlumpLogShare = Num(q.Value, "slump.logShare", 0, 1); break;
                                 case "movesPerStep": t.SlumpMovesPerStep = (int)Num(q.Value, "slump.movesPerStep", 0, 16); break;
                                 case "scanPerTick": t.SlumpScanPerTick = (int)Num(q.Value, "slump.scanPerTick", 1, 1024); break;
                                 case "passes": t.SlumpPasses = (int)Num(q.Value, "slump.passes", 1, 64); break;

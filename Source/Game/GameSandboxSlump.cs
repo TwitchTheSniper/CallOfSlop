@@ -10,7 +10,7 @@ namespace CallOfSlop;
 /// through <see cref="Dig"/>, so every peer gets the same ops and nothing new is on the wire. Stone holds a face, and so does ground nobody
 /// dug (the steepness must be the digging's). What a fill comes short of is owed to the next one of its kind, so volume is kept. A move
 /// never fills onto a player or a body, nor takes ground from under one (<see cref="SlumpBlocked"/>, <see cref="FillBuries"/>'s rule by a body's whole box). Moves come out of the scoops' op budget
-/// (<see cref="ConstructWorld.ScoopOps"/>), at most <c>slump.movesPerStep</c> a scoop step, and stop at the slump's own share of the log.
+/// (<see cref="ConstructWorld.ScoopOps"/>), at most <c>slump.movesPerStep</c> a scoop step.
 /// </summary>
 public sealed partial class Game
 {
@@ -121,8 +121,8 @@ public sealed partial class Game
             _slumpCount = 0;
             return;
         }
-        if (DigGroundIfMade is not { } g || !ReferenceEquals(g, _slumpGround) || g.Ops.Count >= table.SlumpLogCap)
-            return; // (the queue keeps: the log may have room again once it folds)
+        if (DigGroundIfMade is not { } g || !ReferenceEquals(g, _slumpGround))
+            return;
         var budget = table.SlumpScanPerTick;
         var step = table.SlumpStep;
         while (budget > 0 && _slumpCount > 0)
@@ -369,7 +369,7 @@ public sealed partial class Game
         // Ground holds under a player or a body standing on it, as it never fills onto one.
         if (SlumpBlocked(g, scoop with { Kind = DigKind.FillDirt }))
             return 0;
-        if (_slumpMoves >= table.SlumpMovesPerStep || Constructs.ScoopOps + 2 > table.ScoopOpsPerStep || g.Ops.Count + 2 > table.SlumpLogCap)
+        if (_slumpMoves >= table.SlumpMovesPerStep || Constructs.ScoopOps + 2 > table.ScoopOpsPerStep)
             return -1;
         // What comes off runs on down while the ground under it is still steeper than it rests at (a crater's bowl, a stone face), so a
         // heap gathers at the foot, not a metre down a long slope.
