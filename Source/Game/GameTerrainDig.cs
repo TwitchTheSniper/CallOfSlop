@@ -40,7 +40,7 @@ public sealed partial class Game
         if (!IsServer || !TerrainDigLive || !(blastRadius > 0))
             return;
         var r = Math.Clamp(blastRadius * CraterPerBlast, CraterMin, CraterMax);
-        Dig(new DigOp(DigKind.Crater, at, r));
+        CraterDig(at, r, DiggingTable.Current.RubbleShare); // (with its rubble in rock: GameSandboxBlasting.cs)
     }
 
     /// <summary>Server: a crater of its own size (a bomb prop's "crater"; Sandbox only).</summary>
@@ -48,7 +48,7 @@ public sealed partial class Game
     {
         if (!IsServer || !TerrainDigLive || !(craterRadius > 0))
             return;
-        Dig(new DigOp(DigKind.Crater, at, Math.Clamp(craterRadius, CraterMin, BigCraterMax)));
+        CraterDig(at, Math.Clamp(craterRadius, CraterMin, BigCraterMax), DiggingTable.Current.RubbleShare);
     }
 
     /// <summary>Server: a working drill's scoop (the hook of <see cref="ConstructWorld.DrillDig"/>; Sandbox only: off, the drill still taps).</summary>
@@ -97,7 +97,7 @@ public sealed partial class Game
         if (op.Sliced)
             w.U8(op.Slice).U8(op.Slices); // (protocol 195: a band of a big crater)
         if (GroundShape.HasTo(op.Kind))
-            w.Vec(op.To); // (protocol 215: a grade's far end; 538: a bench cut's; 557: a bore's)
+            w.Vec(op.To); // (protocol 215: a grade's far end; 538: a bench cut's; 558: a bore's)
     }
 
     public static bool ReadDigOp(ref PacketReader r, out DigOp op)

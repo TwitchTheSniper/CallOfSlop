@@ -243,7 +243,7 @@ the columns are the ground, so the water there is worked out as a **flood**:
 
 The ground drill (tool wheel; `ConstructTool.GroundDrill`, wire byte 7; held model `Constructs/Tools/HandDrill.json`) digs and
 fills with the crosshair. The numbers are in `Constructs/Digging.json` (`DiggingTable`, ConstructDigging.cs): 5 m reach, a
-ball of 0.8 m radius, one every 0.3 s while held, 100 units a cubic metre both ways (1,600 kg of dirt: gathering-and-salvage.md "Weight and mixed loads").
+ball of 0.8 m radius, one every 0.3 s while held (slower in hard ground: [Hard rock](#hard-rock)), 100 units a cubic metre both ways (1,600 kg of dirt: gathering-and-salvage.md "Weight and mixed loads").
 
 - **LMB digs** a `DigKind.Scoop` at the aimed ground through `Game.Dig`. Bedrock holds; the drill module's 1.5 m limit doesn't
   apply. The tool stays on while held and bores deeper at the rate; digging has nothing of its own to act on, and it stops
@@ -316,7 +316,7 @@ the rigs, and the ground drill's Bench mode inside a pit plan (below). A 24 m x 
 
 ## Bores
 
-`DigKind.Bore` (protocol 557; `GroundBore.cs`, `TerrainEditsBore.cs`, `PlanetEditsBore.cs`) cuts a shaft, a decline or a tunnel in one op, for
+`DigKind.Bore` (protocol 558; `GroundBore.cs`, `TerrainEditsBore.cs`, `PlanetEditsBore.cs`) cuts a shaft, a decline or a tunnel in one op, for
 underground mining (design: https://claude.ai/artifact/8kEhhhcDpwAbVZcjocLtVK). The op is a round cut of its radius along the straight line
 `At` to `To`, any way at all (down: a shaft; sloped: a decline; level: a tunnel), its ends round (a capsule), so bores laid end to end along a
 turning line leave no wedge between them. Each column is a line (vertical on flat ground, out from the centre on a planetoid) and a capsule
@@ -441,9 +441,58 @@ Heaps and dirt walls behave like dirt; rock holds a face (`GameSandboxSlump.cs`,
   about 5 minutes; a 30 m crater's rim is still sliding after 15 minutes. `movesPerStep` speeds it up at the cost of the scoops'
   budget. `"on": false` turns it off.
 
+## Hard rock
+
+Terrain brief G (2026-12-02). How hard ground is to dig is one table, the `hardness` block of `Constructs/Digging.json`
+(`DiggingTable.Hardness`, `LooseHardness`, `OreHardness`, `Layers`), and every digger reads it through `GroundHardness.cs`:
+
+- **The kinds.** Dirt 1, stone 3, sand 0.7: a factor on the time a dig takes (1 is dirt's pace).
+- **Rock layers.** Stone is harder or softer by the world's rock band at that depth: the same bands the dug walls draw
+  (`TerrainData.StrataRock`; a flat map's bands by height with a noise warp, a planetoid's by altitude with `StrataWarp`). The band's
+  shade picks a factor from `layers` (1, 1.5, 0.8, 2, 1.25, 1.75 as shipped), so a pit meets softer and harder beds as it goes down.
+- **Loose ground** (anything a fill laid: a pour, the drill's RMB, blast rubble) digs at `loose` (1) whatever it is made of.
+  The measure tells laid ground from native (`IDigGround.Loose`, summed in `CutVolume` beside the kinds).
+- **Ore** digs at `ore` (2), weighted by the share of the cut that is ore (`OreCut`).
+
+A cut's hardness is its measured volume's mean of these (`GroundHardness.Of`). Who reads it:
+
+- **The ground drill.** A scoop in hard ground leaves a debt on the server's rate bucket (`hardness - 1` actions, at most
+  `Game.MaxSculptDebt`, 8), and the client paces its next scoop by the same measure (`Game.SculptHardness`, both sides), so it
+  slows rather than being refused. The HUD says "dig (hard ground, 2.4 x slower)" from 1.2 up. Bench mode does the same per strip
+  (`BenchHardness`).
+- **Scoops.** A bucket's cut force and bite rate fall with hardness past dirt's by its `stoneRate`: a Rock Bucket feels it least
+  (CONSTRUCTS.md, gathering-and-salvage.md "Scoops").
+- **Chains and wheels** (trenchers, bucket wheels, ladders). A cut's energy is dirt's times its hardness (`ConstructCutters`).
+- **Drill rigs.** A bore's pace in stone is the stone hardness times the layer at its tip (`ConstructDrillRig`).
+
+## Blasting
+
+A blast in rock leaves most of what it broke in its crater's floor as loose rubble (`Game.CraterDig`,
+`GameSandboxBlasting.cs`). The crater's op is dug as before; then a `FillStone` lens holding `blasting.rubble` (0.6) of the stone
+the crater measured is laid in its floor: a fill ball sunk half its radius under the floor, sized from a flat floor's cap and
+corrected with up to three measures. Both are ordinary ops through `Game.Dig`, so they are logged, sent and saved, and nothing
+new is on the wire. Rubble is laid ground, so a bucket or the drill loads it at loose ground's ease. Dirt and sand are thrown out.
+Craters under `minCrater` (1 m) or over 8 m (`Game.RubbleMaxCrater`; the measures would cost a tick too much) leave none, and
+rubble that would bury a player or a body is left out with a `[dig] rubble ... left out` line. Ore in a blast stays in the
+deposit's count: digging the rubble over an ore body gives ore as any dig there does. Sizing a lens costs 0.02-2 ms (a rare
+7 ms on Tangle); a 6 m crater's own dig costs about 10 ms, as before.
+
+**Drill and blast.** The drill kit's **Blast Charge** (`Constructs/Parts/DrillKit/BlastCharge.json`, `DrillKitParts.Charge`;
+logic kind `blastcharge`, an `explosive` part) fires on a rising wire input: a Switch or any logic on its body, or across bodies.
+A Rotary Head notes each hole it bores (`ConstructWorld.NoteHole`: collar, way down, depth; 64 kept, server only, not saved: a
+rig notes its hole again when it next bores). A fired charge whose foot is within `holeReach` (1.2 m) of a collar takes that
+hole: it sits down it as far as `burden` (0.8) of its crater, the blast's effects (players, parts, props, fireball) come out at
+the collar, and its crater is dug at the charge, leaving `holeRubble` (0.9) of the stone as rubble: rock broken in place for a
+shovel. Away from a hole it blasts where it stands, as any blast. Shot or burnt it cooks off like any warhead. A charge is used
+up (`ConstructBlastCharges.cs`; a fire is queued in the logic and done after it, like drops and decouples).
+
+**Try it headless:** `--blast-check [--map NAME] [--no-net]` (Proving Ground by default, `--map Tangle` for a round world)
+prints the hardness down a line and the layers met, open blasts and their rubble and sizing time, a charge down a 5 m hole fired by a
+wired Switch, one in the open, and on a flat map whether a joined client ends with the host's ground.
+
 ## Next slices
 
-1. Nav patches around craters, foliage removed over dug ground, rock that digs slower.
+1. Nav patches around craters, foliage removed over dug ground.
 2. Underground mining on bores (briefs K2-K6): lamps and dark voids, the road header and decline, the boring machine and lining, the shaft
    and its hoist, core logs.
 3. Artillery.

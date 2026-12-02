@@ -318,6 +318,10 @@ public static class ConstructLogic
                     case CLogic.BombRack:
                         next = ConstructOrdnance.StepRack(world, c, i, ref p, on);
                         break;
+                    case CLogic.BlastCharge:
+                        ConstructBlastCharges.Step(world, c, i, ref p, on); // (a rising input fires it: after the logic, ConstructBlastCharges.Fire)
+                        next = 0;
+                        break;
                     case CLogic.AntiGrav:
                         next = count[i] == 0 || on ? 1 : 0;
                         if (next > 0)
