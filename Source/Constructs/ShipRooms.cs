@@ -367,7 +367,7 @@ public static class ShipRooms
             default:
                 var f = R.WayNamed[i] ? LeafOpen(c, R.WayPart[i]) : 1;
                 if (R.WayNamed2[i])
-                    f = MathF.Min(f, LeafOpen(c, R.WayPart2[i]));
+                    f = w.Side ? (f + LeafOpen(c, R.WayPart2[i])) * 0.5f : MathF.Min(f, LeafOpen(c, R.WayPart2[i])); // (two leaves side by side: half each)
                 return w.Area * f;
         }
     }

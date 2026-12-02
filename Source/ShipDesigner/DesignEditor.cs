@@ -631,7 +631,8 @@ public sealed class DesignEditor
                         return "no more doors";
                     d.Doors.Add(k = DesignDoors.New(d, Str(o, "kind")));
                 }
-                d.Doors.RemoveAll(q => q.Kind == "Wall" && q.Joins(a, b)); // (a door put back where one was taken out)
+                // (a Wall marker for the pair stays: a placed door wins over it, and a drag that passes on or is let go off the plan leaves
+                // the automatic door the player took out still out)
                 if (k.A != a.Id && k.A != b.Id || k.B != a.Id && k.B != b.Id)
                     k.Into = 0; // (a door moved to another pair of rooms opens into the bigger again)
                 (k.A, k.B, k.T) = (a.Id, b.Id, t);

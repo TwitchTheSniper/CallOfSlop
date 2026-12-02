@@ -67,6 +67,9 @@ public static partial class DesignParts
             {
                 // Two leaves, each sliding into the wall on its own side, worked as one (a staged group of leads alone: either's F moves both).
                 var e2 = Leaf($"door{k.Id}.1", name, leaf2, 0, leaf2.Tris, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ);
+                var ax2 = across == 0 ? 2 : 0;
+                if (Math.Min(Math.Abs(at[ax2] - s0[ax2]), Math.Abs(s1[ax2] - at[ax2])) + 0.05 < k.W / 2)
+                    Console.WriteLine($"[design] \"{d.Name}\": the door between {DesignScene.Name(a)} and {DesignScene.Name(b)} has two leaves, and the wall on one side is too short for its leaf (it shows past the wall's end)");
                 Slide(e, -along, DoorSeconds);
                 Slide(e2, along, DoorSeconds);
                 var seq = (ushort)(els.Count + 1); // (unique on the body: the leaf's element index, as a boarding hatch's group)
@@ -89,7 +92,14 @@ public static partial class DesignParts
             if (!hinged && room + 0.05 >= width)
                 Slide(e, way, DoorSeconds);
             else
+            {
                 Swing(e, leaf, 0, leaf.Tris, way, Vector3.UnitY, into * (across == 0 ? Vector3.UnitX : Vector3.UnitZ), DoorSeconds);
+                // (a leaf wider than the room it swings into is deep: it opens through the far wall)
+                var swingInto = into > 0 == (across == 0 ? (a.X0 + a.X1) / 2 > at[0] : (a.Z0 + a.Z1) / 2 > at[2]) ? a : b;
+                var deep = across == 0 ? swingInto.X1 - swingInto.X0 : swingInto.Z1 - swingInto.Z0;
+                if (deep + 0.05 < width)
+                    Console.WriteLine($"[design] \"{d.Name}\": the {width:0.0} m hinged door between {DesignScene.Name(a)} and {DesignScene.Name(b)} swings into {DesignScene.Name(swingInto)}, {deep:0.0} m deep: it opens through the far wall (make it slide, or open it into the other room)");
+            }
             els.Add(e);
             foreach (var r in new[] { a, b })
                 if (Shell(r) is var s and >= 0)
