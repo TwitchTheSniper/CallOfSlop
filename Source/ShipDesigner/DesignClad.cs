@@ -1411,11 +1411,18 @@ public static partial class DesignScene
         double fl = d.Stacked ? b[5] : b[2], ce = d.Stacked ? b[4] : b[3];
         double a0 = b[0], a1 = b[1], l0 = d.Stacked ? b[2] : b[4], l1 = d.Stacked ? b[3] : b[5];
         var o = new List<double[]>();
+        double[]? ob = null; // (a room out to the hull: its outer box, for a window on the skin beside its box)
         foreach (var q in doors)
         {
             const double on = 0.05; // (a door's foot is on the room's wall, a hole's inside its plan)
             if (q[0] < a0 - on || q[0] > a1 + on || q[al] < l0 - on || q[al] > l1 + on)
-                continue;
+            {
+                if (!r.ToHull || !IsWindow(q) || IsCeilingWindow(d, q))
+                    continue;
+                ob ??= DesignScene.Outer(d, r);
+                if (q[0] < ob[0] - on || q[0] > ob[1] + on || q[al] < ob[2 * al] - on || q[al] > ob[2 * al + 1] + on)
+                    continue;
+            }
             if (IsCeilingWindow(d, q) ? Math.Abs(q[up] - ce) < HoleLevel
                 : IsWindow(q) ? (d.Stacked ? fl - q[up] : q[up] - fl) is var sill && sill > -DoorLevel && sill < Math.Abs(ce - fl) - 0.1
                 : IsHole(q) ? Math.Abs(q[up] - fl) < DoorLevel || Math.Abs(q[up] - ce) < HoleLevel : Math.Abs(q[up] - fl) < DoorLevel)
@@ -1465,6 +1472,10 @@ public static partial class DesignScene
         int ax = 0, al = d.Stacked ? 1 : 2, up = d.Stacked ? 2 : 1;
         var lo = new[] { b[0], b[2], b[4] };
         var hi = new[] { b[1], b[3], b[5] };
+        // (a room out to the hull: its walls are on the skin, out to its outer box, where a window on the skin beside its box opens them)
+        var ob = r.ToHull ? DesignScene.Outer(d, r) : b;
+        var olo = new[] { ob[0], ob[2], ob[4] };
+        var ohi = new[] { ob[1], ob[3], ob[5] };
         // Only this room's doorways: a door in a wall at its floor, a hole through its floor or its ceiling (walkable rooms, step 4: a door's
         // clearance once cut a notch in both rooms' floors, and in the ceiling and walls of the room under it).
         var doors = DoorsOf(d, r, allDoors);
@@ -1547,12 +1558,14 @@ public static partial class DesignScene
                     // (only on its own wall: an end wall's cells out to the hull lie within its reach of a window near that end, and were cut too,
                     // so the void behind the end wall showed through; 2026-11-29, --gaps on Karl's Zero Day bridge)
                     int wn = (int)q[6], wa = wn == ax ? al : ax;
-                    if (Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < half && rise > 0 && rise < DoorTop(q) && p[wa] > lo[wa] && p[wa] < hi[wa])
+                    if (Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < half && rise > 0 && rise < DoorTop(q) && p[wa] > olo[wa] && p[wa] < ohi[wa])
                         return false;
                     // Its ceiling where the skin over it is under the glass's head (bent down onto the skin by the clip after, so it would
                     // line the glass from inside: the nose of a raked cockpit, a room's glass or a hull window on a sloping nose).
                     // (a hull window's: to its glass's sides, not its opening's 5 cm margin, which showed the skin beside a nose window's glass)
-                    if (flat && rise > 0 && Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < (IsGlassWay(q) ? half : half - 0.04))
+                    // (and so its wall over its head where the skin there is under the head: that wall is bent down across the glass too, as
+                    // the top row of the Grafter's bridge end wall was, 2026-12-02)
+                    if ((flat || wn != ax && rise >= DoorTop(q) - 0.01) && rise > 0 && Math.Abs(p[wn] - q[wn]) < q[7] && Math.Abs(p[wa] - q[wa]) < (IsGlassWay(q) ? half : half - 0.04))
                     {
                         var head = (double[])p.Clone();
                         head[up] = q[up] + (d.Stacked ? -1 : 1) * (DoorTop(q) - (IsGlassWay(q) ? 0.02 : 0.07)); // (a hull window's opening stands 5 cm over its glass)
@@ -2434,6 +2447,24 @@ public static partial class DesignScene
             foreach (var e in new[] { q[va_] - hv, q[va_] + hv })
                 if (e > s0 + 0.002 && e < s1 - 0.002)
                     vs.Add(e);
+            // (a window in an end wall: a slice edge too where the skin over it rises past its head, so the ceiling bent down onto the skin
+            // stops at the glass's head; Karl's Grafter, 2026-12-02: one slice ran on past it, kept by its middle, and lay across the glass)
+            if (IsWindow(q) && !IsCeilingWindow(d, q) && (int)q[6] == va_)
+            {
+                var head = new double[3];
+                head[0] = q[0];
+                head[up_] = q[up_] + (d.Stacked ? -1 : 1) * (DoorTop(q) - (IsGlassWay(q) ? 0.02 : 0.07));
+                bool In(double v) { head[va_] = v; return d.Hulls.Any(h => h.Depth(head[0], head[1], head[2]) > 0); }
+                const double step = 0.02;
+                var was = In(q[va_] - hv);
+                for (var v = q[va_] - hv + step; v <= q[va_] + hv + 1e-9; v += step)
+                {
+                    var now = In(v);
+                    if (now != was && v - step / 2 > s0 + 0.002 && v - step / 2 < s1 - 0.002)
+                        vs.Add(v - step / 2);
+                    was = now;
+                }
+            }
             var fu = d.Stacked ? dk.Floor - q[up_] : q[up_] - dk.Floor;
             if (IsCeilingWindow(d, q)) { }
             else if (IsWindow(q))
