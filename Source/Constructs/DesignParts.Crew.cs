@@ -21,5 +21,5 @@ public static partial class DesignParts
     public static bool IsBunk(ConstructPartDef d) => ElementOf(d) is { Kind: "piece", Name: "Bunk" };
 
     /// <summary>Whether part <paramref name="i"/> of a design body is a bunk (a berth for its hands): the game's Bunk, as a design's Bunk piece is since brief B (DesignRealParts), or an older design's drawn one.</summary>
-    public static bool IsBerth(Construct c, int i) => c.DefOf(i) is var d && (IsBunk(d) || d.Name == "Bunk" && !d.IsNamedRuntime && IsDesignBody(c));
+    public static bool IsBerth(Construct c, int i) => c.DefOf(i) is var d && (IsBunk(d) || d.Name == "Bunk" && !d.IsNamedRuntime && c.HasDesign);
 }

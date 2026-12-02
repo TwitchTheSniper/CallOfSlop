@@ -744,6 +744,8 @@ public static partial class DesignParts
             LastRefusal = OldRoom(id)
                 ? $"\"{id}\" is a room's floor slab from before walkable rooms (protocol 475), whose shells are elements \"room<n>\" now: an old body keeps its other parts and loses that floor (spawn the design again for its rooms)"
                 : $"no element \"{id}\" in its design";
+        else if (made.Elements[k].Real is { Length: > 0 } real)
+            LastRefusal = $"\"{id}\" ({made.Elements[k].Name}) is the game's \"{real}\" now, built as that part (DesignRealParts, 2026-12-02): a body saved before keeps its other parts and loses it (spawn the design again)";
         else
         {
             def = PartOf(made, made.Elements[k], name);
@@ -923,7 +925,8 @@ public static partial class DesignParts
 
     /// <summary>
     /// The seat F on a design body's hull sits a player in (ConstructEdits.Use; its rooms aren't walkable yet): its helm when free, else its
-    /// first free working seat; -1 when <paramref name="part"/> isn't a design part or the body has no free seat. Not per tick.
+    /// first free working seat (a design's seats are the game's Bridge Helm and Crew Stations since brief B: any seat on a design body); -1 when
+    /// <paramref name="part"/> isn't a design part or the body has no free seat. Not per tick.
     /// </summary>
     public static int BoardSeat(Construct c, int part)
     {
@@ -934,7 +937,7 @@ public static partial class DesignParts
         {
             ref var p = ref c.Parts[i];
             var d = c.DefOf(i);
-            if (d.Role != PartRole.Seat || !IsDesign(d) || p.Broken || p.SitterPlus1 != 0 || i == c.DriveSeat && c.Driver != 255)
+            if (d.Role != PartRole.Seat || !IsDesign(d) && !c.HasDesign || p.Broken || p.SitterPlus1 != 0 || i == c.DriveSeat && c.Driver != 255)
                 continue;
             if (d.Helm)
                 return i;

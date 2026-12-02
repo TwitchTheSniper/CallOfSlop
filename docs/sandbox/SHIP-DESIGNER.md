@@ -296,9 +296,11 @@ draws the part.
   the systems' seat (`Fn` "seat" and its role on the real element): the hidden flight computer and Fire Directors hang on it as before. It
   turns in square steps, as every real part does; the drawn seat's free yaw is gone.
 - **Stores.** A real Shelf bay, Store rack or Smart terminal keeps `Fn` "store:PART", so `StoreChutes` still chutes every terminal to every
-  store aboard; the chutes stay hidden on a design body (`DesignParts.IsDesignBody`: its first part is a design part). The Storage bin stays
+  store aboard; the chutes stay hidden on a design body (`Construct.HasDesign`; a player's own Network chute there is hidden too), and a terminal with no battery or reactor aboard still works unpowered (`ConstructBeacons`). The Storage bin stays
   the designer's walled Storage Volume (its box is set from the piece; a real part has its file's defaults).
 - **Bunk.** A real Bunk on a design body is a berth (`DesignParts.IsBerth`, read by `GameCrewMuster`); a Bunk on any other body isn't.
+- **Boarding.** F on the hull sits you in the helm (`BoardSeat` takes any seat on a design body); a real seat or store in reach takes F instead.
+- **Old saves.** A body saved before keeps its other parts and loses these pieces (logged as REFUSED with the part they are now): spawn the design again.
 - **Engineer's panel.** The real part reads the circuit's charge. The Services map the drawn one opened is shelved with the service network.
 - **Retired.** Cargo racks: a design that has them loads them as Store rack 2 (`DesignRealParts.Retired`).
 - Left for brief D: Air scrubber, Sensor and Comms consoles, the Crew console and bench, the Utilities console, the reactors and fuel tanks.
