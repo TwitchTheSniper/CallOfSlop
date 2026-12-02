@@ -2240,6 +2240,10 @@ public static partial class ConstructPhysics
     /// A joint's load this tick: gravity on what it carries (its segment and everything hanging on it, and the riders),
     /// about its axis (N m) or along it (N), and the inertia it moves with; its axis and pivot in the world.
     /// </summary>
+    /// <summary>The pull on a body at a point, as its step gives it (the integration above): its frame's in a moving construct, else the world's there.</summary>
+    internal static Vector3 BodyPull(Construct c, Vector3 at)
+        => c.Framed ? c.FrameG : GravityFrames.Curved || GravityFrames.HookCount > 0 ? ConstructGravity.GravityFor(c, at) : new Vector3(0, -GravityAccel, 0);
+
     private static void JointLoad(Construct c, int j, int riders, out float load, out float inertia, out Vector3 axis, out Vector3 pivot, out Vector3 com, out float mass)
     {
         ref var jt = ref c.Joints[j];
@@ -2249,7 +2253,7 @@ public static partial class ConstructPhysics
         pivot = pt + Vector3.Transform(jt.Pivot, pq);
         mass = c.SegMass[seg] + riders * Construct.RiderMass + c.DeckLoad(seg); // (what stands on it on wheels: ConstructDeck.cs)
         com = c.ToWorld(c.SegNow[seg]); // (as the joints further down stand: PoseCarried)
-        var down = new Vector3(0, -GravityAccel * mass, 0);
+        var down = BodyPull(c, com) * mass; // (the pull the body falls by: a planetoid's towards its centre, a deck's in a frame; world -Y turned a slewing house on a round world's side against its own arm)
         if (jt.Slides)
         {
             load = Vector3.Dot(down, axis);
@@ -2362,7 +2366,7 @@ public static partial class ConstructPhysics
             if (jt.Slides && jt.SideLoad > 0)
             {
                 // A piston's side load: gravity across its axis on what it carries (and its riders), against what it takes.
-                var w = GravityAccel * (c.SegMass[seg] + riders * Construct.RiderMass + c.DeckLoad(seg));
+                var w = BodyPull(c, carried).Length() * mass; // (the pull JointLoad took: its axis share is the load)
                 var across = MathF.Sqrt(MathF.Max(0, w * w - load * load));
                 _jSide[slot] = across / jt.SideLoad;
                 _jRating[slot] = jt.Strength / MathF.Max(1, _jSide[slot]); // (pushed sideways past what it takes, it holds less along its axis)
