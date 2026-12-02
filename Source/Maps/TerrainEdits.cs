@@ -235,8 +235,8 @@ public sealed partial class TerrainEdits : IDigGround
     private float[][] _spans = [];
     private int[] _count = [];
     private float[] _orig = [];
-    private byte[] _fillKind = []; // per column: 0 none, else 1 + the GroundKind of the last fill here
-    private float[] _fillLo = []; // per column: the ground from here up reads as that fill (one fill per column, the last one: FillLo's note)
+    private float[]?[] _bands = []; // per column: the ground fills laid there, by kind (FillBands; made on its first fill)
+    private byte[] _bandN = []; // per column: how many bands
     private int _cols;
     private readonly List<int> _touchedCells = new();
     private readonly TerrainIsland[] _islands;
@@ -660,8 +660,7 @@ public sealed partial class TerrainEdits : IDigGround
         var orig = col >= 0 ? _orig[col] : _t.BaseGroundTop(_t.OriginX + (ci + 0.5f) * Size, _t.OriginZ + (cj + 0.5f) * Size);
         var surface = (int)SurfaceKindAt(ci, cj, col, surfaceGives);
         var stoneBelow = orig - stoneDepth;
-        var fillFrom = col >= 0 && _fillKind[col] != 0 ? _fillLo[col] : float.PositiveInfinity;
-        var fillKind = col >= 0 && _fillKind[col] != 0 ? _fillKind[col] - 1 : 0;
+        var bands = col >= 0 ? Bands(col) : default;
         for (var k = 0; k < spans.Length; k += 2)
         {
             var a = MathF.Max(spans[k], lo);
@@ -669,12 +668,11 @@ public sealed partial class TerrainEdits : IDigGround
             if (b <= a)
                 continue;
             total += (b - a) * cell;
-            var inFill = MathF.Max(b - MathF.Max(a, fillFrom), 0); // (the part that was laid down, the rest is the map's own ground)
-            byKind[fillKind] += inFill * cell;
-            b -= inFill;
-            var inStone = MathF.Max(MathF.Min(b, stoneBelow) - a, 0);
+            var laid = FillBands.Take(bands, a, b, byKind, cell); // (what fills laid there, by kind; the rest is the map's own ground)
+            var deep = MathF.Min(b, stoneBelow);
+            var inStone = deep > a ? deep - a - FillBands.Overlap(bands, a, deep) : 0;
             byKind[(int)GroundKind.Stone] += inStone * cell;
-            byKind[surface] += MathF.Max(b - a - inStone, 0) * cell;
+            byKind[surface] += MathF.Max(b - a - laid - inStone, 0) * cell;
         }
         return total;
     }
@@ -781,8 +779,8 @@ public sealed partial class TerrainEdits : IDigGround
             Array.Resize(ref _spans, size); // (once, to the crater's size: not doubling as it digs)
             Array.Resize(ref _count, size);
             Array.Resize(ref _orig, size);
-            Array.Resize(ref _fillKind, size);
-            Array.Resize(ref _fillLo, size);
+            Array.Resize(ref _bands, size);
+            Array.Resize(ref _bandN, size);
             GrowTops();
         }
         var made = 0;
@@ -832,8 +830,8 @@ public sealed partial class TerrainEdits : IDigGround
             Array.Resize(ref _spans, size);
             Array.Resize(ref _count, size);
             Array.Resize(ref _orig, size);
-            Array.Resize(ref _fillKind, size);
-            Array.Resize(ref _fillLo, size);
+            Array.Resize(ref _bands, size);
+            Array.Resize(ref _bandN, size);
             GrowTops();
         }
         for (var b = 0; b < Sub; b++)
@@ -845,7 +843,7 @@ public sealed partial class TerrainEdits : IDigGround
             var z = _t.OriginZ + (j * Sub + b + 0.5f) * Size;
             _count[c] = BaseSpans(x, z, s, out _orig[c]);
             LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
-            _fillKind[c] = 0;
+            _bandN[c] = 0;
         }
         _cols += n;
         slot = first + 1;
@@ -867,7 +865,27 @@ public sealed partial class TerrainEdits : IDigGround
         o[..m].CopyTo(s);
         _count[c] = m / 2;
         LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
+        if (_bandN[c] != 0)
+        {
+            Span<float> b = stackalloc float[FillBands.Max * FillBands.Stride];
+            SetBands(c, b[..FillBands.Cut(Bands(c), lo, hi, b)]);
+        }
         return true;
+    }
+
+    /// <summary>Column <paramref name="c"/>'s fill bands (<see cref="FillBands"/>).</summary>
+    private ReadOnlySpan<float> Bands(int c) => _bandN[c] == 0 ? default : new ReadOnlySpan<float>(_bands[c], 0, _bandN[c] * FillBands.Stride);
+
+    private void SetBands(int c, ReadOnlySpan<float> b)
+    {
+        if (b.Length > 0)
+        {
+            var a = _bands[c];
+            if (a == null || a.Length < b.Length)
+                _bands[c] = a = new float[FillBands.Max * FillBands.Stride];
+            b.CopyTo(a);
+        }
+        _bandN[c] = (byte)(b.Length / FillBands.Stride);
     }
 
     /// <summary>
@@ -915,24 +933,23 @@ public sealed partial class TerrainEdits : IDigGround
     /// <summary>
     /// Adds [lo, hi] to column <paramref name="c"/>'s spans, joining what it meets (a gap under <see cref="MinSpan"/> closes
     /// too), and remembers the fill. False when it was all solid already, or the column has no room for another span.
-    /// <para>A column remembers one fill, the last one, from its lowest point up: a fill of another kind over it changes
-    /// how the fill below reads and is drawn, so a stack of stone with dirt on top digs as dirt. Spans per kind would
-    /// be exact and cost a list per column; the simple rule has no way to make ground out of nothing.</para>
+    /// <para>Each stretch of air it closed becomes a fill band of its kind (<see cref="FillBands"/>), so a stack of stone
+    /// with dirt on top digs back as stone and dirt.</para>
     /// </summary>
     private bool Add(int c, float lo, float hi, DigKind kind)
     {
         var s = _spans[c];
         Span<float> o = stackalloc float[(MaxSpans + 1) * 2];
-        var m = AddSpans(new ReadOnlySpan<float>(s, 0, _count[c] * 2), lo, hi, o, out var airFrom);
+        var m = AddSpans(new ReadOnlySpan<float>(s, 0, _count[c] * 2), lo, hi, o, out _);
         if (m < 0)
             return false;
+        Span<float> b = stackalloc float[FillBands.Max * FillBands.Stride];
+        SetBands(c, b[..FillBands.Lay(Bands(c), new ReadOnlySpan<float>(s, 0, _count[c] * 2), lo, hi, GroundShape.GroundOf(kind), b)]);
         if (s.Length < m)
             _spans[c] = s = new float[Math.Max(m, s.Length * 2)];
         o[..m].CopyTo(s);
         _count[c] = m / 2;
         LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
-        _fillLo[c] = _fillKind[c] == 0 ? airFrom : MathF.Min(_fillLo[c], airFrom);
-        _fillKind[c] = (byte)(GroundShape.GroundOf(kind) + 1);
         Highest = MathF.Max(Highest, s[m - 1]);
         return true;
     }
@@ -1307,7 +1324,7 @@ public sealed partial class TerrainEdits : IDigGround
     private (Vector3 Color, float Rock) Shade(int c, float y, bool covered, float x, float z)
     {
         var (col, rock) = Shade(c, y, covered);
-        if (_t.OreShade is not { } ore || _fillKind[c] != 0 && y >= _fillLo[c] - 0.01f)
+        if (_t.OreShade is not { } ore || FillBands.KindAt(Bands(c), y) >= 0)
             return (col, rock);
         var depth = _orig[c] - y;
         return depth > OreShadeFrom && ore.OreTint(new Vector3(x, y, z), depth, out var tint) ? (Vector3.Lerp(col, tint * (covered ? 0.6f : 1f), OreShadeShare), rock) : (col, rock);
@@ -1319,9 +1336,10 @@ public sealed partial class TerrainEdits : IDigGround
     private (Vector3 Color, float Rock) Shade(int c, float y, bool covered)
     {
         var sf = _t.Surface;
-        if (_fillKind[c] == 0 || y < _fillLo[c] - 0.01f)
+        var kind = FillBands.KindAt(Bands(c), y);
+        if (kind < 0)
             return DugShade(sf, OwnColour(c), _orig[c] - y, covered);
-        var (col, rock) = (GroundKind)(_fillKind[c] - 1) switch
+        var (col, rock) = (GroundKind)kind switch
         {
             GroundKind.Stone => (sf.StoneFill, 1f),
             GroundKind.Sand => (sf.Sand, 0.2f),
@@ -1338,7 +1356,7 @@ public sealed partial class TerrainEdits : IDigGround
     {
         var depth = _orig[c] - y;
         float x = _t.OriginX + (ci + 0.5f) * Size, z = _t.OriginZ + (cj + 0.5f) * Size;
-        if (covered || _fillKind[c] != 0 || depth >= ShadeFade || depth <= -0.01f)
+        if (covered || FillBands.KindAt(Bands(c), y) >= 0 || depth >= ShadeFade || depth <= -0.01f)
             return Shade(c, y, covered, x, z);
         var own = SurfaceColour(ci, cj, IslandColumn(c, ci, cj) ? _orig[c] : float.NaN);
         if (depth < 0.01f)

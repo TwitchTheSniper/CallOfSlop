@@ -17,6 +17,9 @@ public sealed unsafe partial class PlanetRenderer
     public const double DugRebuildMs = 2.0;
 
     private const int DugSide = PageCells + 2;
+    /// <summary>--no-dug-strata: dug walls take no rock layers or bedding (a before picture).</summary>
+    public static bool DugStrataOff;
+
     private const int DugUnit = 8; // (0: the box texture array, 5-7 and 9: other renderers, 10-11: the pages, 12-14: the light grid)
 
     private const string DugVertexSrc = """
@@ -52,6 +55,7 @@ public sealed unsafe partial class PlanetRenderer
     private uint _dugTex;
 
     private GlProgram _dugProgram;
+    private int _dlStrata, _dlStrataP, _dlStrataM, _dlStrataR, _dlDugWalls;
     private int _dlViewProj, _dlCenter, _dlTexOrigin, _dlOrigin, _dlTex, _dlGround, _dlRock, _dlFog, _dlFogRange, _dlToLocal, _dlDip, _dlCam;
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -257,6 +261,12 @@ public sealed unsafe partial class PlanetRenderer
         Native.glUniform1i(_dlTex, 0);
         Native.glUniform1f(_dlGround, (float)Material.Dirt);
         Native.glUniform1f(_dlRock, (float)Material.Dirt); // (dug ground is loose: the rock layer's slab lines ran across every crater)
+        // The world's rock layers run on through its dug walls (the strata, as on its cliffs), with their bedding on steep faces;
+        // fills and ore faces don't take them (PlanetEdits.Loose). --no-dug-strata: as before (a before picture).
+        SetStrata(pl, _dlStrata, _dlStrataP, _dlStrataM, _dlStrataR);
+        if (DugStrataOff)
+            Native.glUniform4f(_dlStrataM, 0, 0, 0, 0);
+        Native.glUniform1f(_dlDugWalls, DugStrataOff ? 0f : 1f);
         var fog = gfx.FogColor;
         Native.glUniform3f(_dlFog, fog.X, fog.Y, fog.Z);
         Native.glUniform2f(_dlFogRange, gfx.FogRange.X, gfx.FogRange.Y);
@@ -337,6 +347,11 @@ public sealed unsafe partial class PlanetRenderer
         _dlFogRange = Uniform(_dugProgram, "uFogRange\0"u8);
         _dlToLocal = Uniform(_dugProgram, "uToLocal\0"u8);
         _dlDip = Uniform(_dugProgram, "uDip\0"u8);
+        _dlStrata = Uniform(_dugProgram, "uStrata\0"u8);
+        _dlStrataP = Uniform(_dugProgram, "uStrataP\0"u8);
+        _dlStrataM = Uniform(_dugProgram, "uStrataM\0"u8);
+        _dlStrataR = Uniform(_dugProgram, "uStrataR\0"u8);
+        _dlDugWalls = Uniform(_dugProgram, "uDugWalls\0"u8);
         Lighting.Upload(_dugProgram);
         // Chunks built headless (before GL) are built again with buffers.
         _dugSeen.Clear();
@@ -401,7 +416,7 @@ public sealed unsafe partial class PlanetRenderer
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Vector3 color, float rock)
         {
             var b0 = (uint)Verts.Count;
-            var col = new Vector4(color, Math.Clamp(rock, 0f, 1f));
+            var col = new Vector4(color, Math.Clamp(rock, 0f, 1f + PlanetEdits.Loose)); // (over 1: no rock layers: PlanetEdits.Loose)
             Verts.Add(new DugVertex { Pos = a, Normal = n, Color = col });
             Verts.Add(new DugVertex { Pos = b, Normal = n, Color = col });
             Verts.Add(new DugVertex { Pos = c, Normal = n, Color = col });

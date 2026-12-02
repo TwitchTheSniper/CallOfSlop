@@ -165,6 +165,7 @@ public sealed unsafe partial class PlanetRenderer
         uniform vec4 uStrataP;    // band (m), tilt (m), wobble (m), mix
         uniform vec4 uStrataM;    // the shades' mean (rgb), how many shades (0: no strata)
         uniform float uStrataR;   // the radius heights are measured from
+        uniform float uDugWalls;  // 1: dug ground (PlanetRendererDug), whose walls show their bedding
         out vec4 FragColor;
 
         // Rock strata per pixel (TerrainData.StrataRock, StrataBand and StrataWarp work the same out on the CPU for the
@@ -361,15 +362,30 @@ public sealed unsafe partial class PlanetRenderer
             float wet = smoothstep(mix(0.45, 0.97, wall), mix(0.65, 1.02, wall), -vColor.a);
             vec3 lit = vec3(0.0);
             vec3 base = vColor.rgb;
+            // Dug ground (PlanetEdits.Loose): a rockiness over 1 marks a fill or an ore face, which takes no rock layers; it is
+            // taken off again here (a corner a fill shares with the world's own ground blends: loose rises from 1 to 2).
+            float loose = clamp(vColor.a - 1.0, 0.0, 1.0);
+            float ra = clamp(vColor.a - 2.0 * loose, 0.0, 1.0);
             if (uStrataM.w > 0.5)
             {
                 // (in uniform control flow: fwidth needs the neighbouring pixels' values)
                 vec3 strata = StrataRock(base, StrataU(vWorld - uCenter));
-                base = mix(base, strata, clamp(vColor.a, 0.0, 1.0));
+                base = mix(base, strata, ra * (1.0 - loose));
+            }
+            if (uDugWalls > 0.5)
+            {
+                // A dug wall in the world's own ground shows its bedding: thin layers by height, laid along the wall's own plane
+                // (by height over the middle, so they line up with the strata and never move with the texture origin), faded
+                // out where they would be under a pixel apart and on floors. Fills and ore faces keep their grain.
+                vec3 rel = vWorld - uCenter;
+                float hb = length(rel) * 2.3 + 0.9 * sin(rel.x / 5.3 + rel.z / 7.1) + 0.6 * sin(rel.y / 4.1 - rel.x / 6.7);
+                float lam = sin(hb) * sin(hb * 0.43 + 1.7) * 0.6 + sin(hb * 3.1 + 0.4) * 0.4;
+                float steep = 1.0 - abs(dot(n, up));
+                float show = smoothstep(0.35, 0.75, steep) * (1.0 - smoothstep(0.6, 1.6, fwidth(hb))) * ra * (1.0 - loose);
+                base *= 1.0 + 0.16 * lam * show;
             }
             if (wet < 1.0)
             {
-                float ra = clamp(vColor.a, 0.0, 1.0);
                 float ground = Tri(vTex * 0.5, w, uGroundLayer);
                 float rock = ra > 0.01 ? Tri(vTex * 0.13 + 0.37, w, uRockLayer) : 0.0;
                 vec3 col = base * mix(ground, rock, ra) * 1.25;
@@ -1096,7 +1112,13 @@ public sealed unsafe partial class PlanetRenderer
         Native.glUniform2f(g.FogRange, gfx.FogRange.X, gfx.FogRange.Y);
         Native.glUniform1f(g.WaterTime, (float)(WaterClock.Elapsed.TotalSeconds % 3600.0));
         // The rock's strata (the world's own: each biome's rock brightness comes in with the vertex colour).
-        var surf = src.Planet.Surface;
+        SetStrata(src.Planet, g.Strata, g.StrataP, g.StrataM, g.StrataR);
+    }
+
+    /// <summary>Sets the program in use's strata uniforms from the world's surface (none: off). The ground's and the dug ground's.</summary>
+    private static void SetStrata(Planetoid planet, int strata, int strataP, int strataM, int strataR)
+    {
+        var surf = planet.Surface;
         if (surf.Strata is { Length: > 0 } shades)
         {
             var sv = stackalloc float[6 * 4];
@@ -1108,14 +1130,14 @@ public sealed unsafe partial class PlanetRenderer
                 sv[k * 4 + 2] = c6.Z;
                 sv[k * 4 + 3] = 0;
             }
-            Native.glUniform4fv(g.Strata, 6, sv);
-            Native.glUniform4f(g.StrataP, (float)surf.StrataBand, (float)surf.StrataTilt, (float)surf.StrataWobble, (float)surf.StrataMix);
+            Native.glUniform4fv(strata, 6, sv);
+            Native.glUniform4f(strataP, (float)surf.StrataBand, (float)surf.StrataTilt, (float)surf.StrataWobble, (float)surf.StrataMix);
             var mean = TerrainData.StrataMean(shades);
-            Native.glUniform4f(g.StrataM, mean.X, mean.Y, mean.Z, Math.Min(shades.Length, 6));
-            Native.glUniform1f(g.StrataR, (float)src.Planet.Radius);
+            Native.glUniform4f(strataM, mean.X, mean.Y, mean.Z, Math.Min(shades.Length, 6));
+            Native.glUniform1f(strataR, (float)planet.Radius);
         }
         else
-            Native.glUniform4f(g.StrataM, 0, 0, 0, 0);
+            Native.glUniform4f(strataM, 0, 0, 0, 0);
     }
 
     /// <summary>The waves' clock (the seas' motion is only drawn, so wall time serves).</summary>

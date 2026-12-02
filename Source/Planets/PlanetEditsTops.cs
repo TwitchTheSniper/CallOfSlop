@@ -102,7 +102,7 @@ public sealed partial class PlanetEdits
             if (_p.OreShade != null)
                 ColDir(face, i * Sub + a, j * Sub + b, out ox, out oy, out oz); // (only the ore's tint asks where the column is)
             var (col, rock) = TopShade(c, own, _spans[c][_count[c] * 2 - 1], new Dir3(ox, oy, oz));
-            if (dusting > 0 && _fillKind[c] != 0)
+            if (dusting > 0 && FillBands.KindAt(Bands(c), _spans[c][_count[c] * 2 - 1]) >= 0)
             {
                 // The ground's own colour blown over made ground: long streaks across the face's grid, thick in places and bare in others.
                 double x = i + (a + 0.5) / Sub, z = j + (b + 0.5) / Sub;
@@ -112,7 +112,7 @@ public sealed partial class PlanetEdits
                 var w = MathF.Max(dusting * t * t * (3 - 2 * t), rim * rim * (0.75f + 0.25f * (float)n));
                 col = Vector3.Lerp(col, new Vector3(own.X, own.Y, own.Z), Math.Clamp(w, 0f, 1f));
             }
-            _topColour[c] = new Vector4(col, Math.Clamp(rock, 0f, 1f));
+            _topColour[c] = new Vector4(col, Math.Clamp(rock, 0f, 1f + Loose)); // (Loose: a fill's or an ore face's)
         }
         _coloursMade[ord] = true;
     }

@@ -59,10 +59,10 @@ public sealed partial class PlanetEdits
             if (slot == 0)
                 continue;
             for (var c = slot - 1; c < slot - 1 + Sub * Sub; c++)
-                if (_count[c] == 1 && _fillKind[c] == 0 && _spans[c][0] == float.NegativeInfinity && _spans[c][1] == _orig[c])
+                if (_count[c] == 1 && _bandN[c] == 0 && _spans[c][0] == float.NegativeInfinity && _spans[c][1] == _orig[c])
                     w.AsBuilt(); // (as Touch made it)
                 else
-                    w.Column(new ReadOnlySpan<float>(_spans[c], 0, _count[c] * 2), _fillKind[c], _fillLo[c]);
+                    w.Column(new ReadOnlySpan<float>(_spans[c], 0, _count[c] * 2), Bands(c));
         }
         return w.Done();
     }
@@ -79,6 +79,7 @@ public sealed partial class PlanetEdits
         BlockOf(op.Key, out var face, out var i0, out var j0);
         int i1 = Math.Min(i0 + DigBlocks.Cells, _n) - 1, j1 = Math.Min(j0 + DigBlocks.Cells, _n) - 1;
         Span<float> s = stackalloc float[(MaxSpans + 1) * 2];
+        Span<float> bands = stackalloc float[FillBands.Max * FillBands.Stride];
         var set = 0;
         try
         {
@@ -90,7 +91,7 @@ public sealed partial class PlanetEdits
                 var first = Touch(face, i, j);
                 for (var c = first; c < first + Sub * Sub; c++)
                 {
-                    var n = r.Column(s, out var fk, out var flo);
+                    var n = r.Column(s, bands, out var nb);
                     if (n < 0)
                         throw new EndOfStreamException();
                     if (n == 0)
@@ -100,8 +101,7 @@ public sealed partial class PlanetEdits
                     s[..(n * 2)].CopyTo(_spans[c]);
                     _count[c] = n;
                     LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
-                    _fillKind[c] = fk;
-                    _fillLo[c] = flo;
+                    SetBands(c, bands[..nb]);
                     MaxRise = MathF.Max(MaxRise, s[n * 2 - 1] - _orig[c]);
                     if (s[1] <= _inner)
                         OpenToCavity = true;
@@ -262,9 +262,7 @@ public sealed partial class PlanetEdits
             h = (h ^ (uint)k) * 1099511628211UL;
             for (var c = first; c < first + Sub * Sub; c++)
             {
-                h = (h ^ (uint)_count[c] ^ ((uint)_fillKind[c] << 8)) * 1099511628211UL;
-                if (_fillKind[c] != 0)
-                    h = (h ^ BitConverter.SingleToUInt32Bits(_fillLo[c])) * 1099511628211UL;
+                h = FillBands.Hash((h ^ (uint)_count[c]) * 1099511628211UL, Bands(c));
                 for (var q = 0; q < _count[c] * 2; q++)
                     h = (h ^ BitConverter.SingleToUInt32Bits(_spans[c][q])) * 1099511628211UL;
             }
