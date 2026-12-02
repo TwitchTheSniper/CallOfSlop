@@ -2467,12 +2467,12 @@ public static partial class DesignScene
                 // (and where the skin crosses its sides, half up it: on skin that runs out across the ship as it goes along, a window
                 // facing along the ship had one slice whose middle lay past its side, kept whole across the glass; Karl's Grafter,
                 // 2026-12-02: a tall window on the hull's step showed the bridge's lining behind it as a grey plate)
-                var sideAt = new double[3];
-                sideAt[up_] = q[up_] + (d.Stacked ? -1 : 1) * DoorTop(q) / 2;
+                // (where the shell's cells are kept by: their probe just outside the shell, DesignScene.Edges, not the skin 7 cm further out)
+                var sideUp = (d.Stacked ? dk.Floor - q[up_] : q[up_] - dk.Floor) + DoorTop(q) / 2;
+                var midX = (r.X0 + r.X1) / 2;
                 foreach (var sx in new[] { q[0] - DoorHalf(q), q[0] + DoorHalf(q) })
                 {
-                    sideAt[0] = sx;
-                    bool InSide(double v) { sideAt[va_] = v; return d.Hulls.Any(h => h.Depth(sideAt[0], sideAt[1], sideAt[2]) > 0); }
+                    bool InSide(double v) { var (el, er) = Edges(d, r, v, sideUp); return sx > midX ? er + 0.03 > sx : el - 0.03 < sx; }
                     var was2 = InSide(q[va_] - hv);
                     for (var v = q[va_] - hv + step; v <= q[va_] + hv + 1e-9; v += step)
                     {
