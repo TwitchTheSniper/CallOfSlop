@@ -105,6 +105,9 @@ public sealed class WorldSnapshot
     public byte[]? Fleet; // the NPC powers' groups and admirals (CrewFleet.SaveBytes; the FLET section)
     public byte[]? Powers; // the NPC powers' relations, pacts and news (PowerRelations.SaveBytes; the POWR section)
     public byte[]? Controllers; // the powers' controllers: stocks, places, ships, missions (PowerControllers.SaveBytes; the CTRL section, after POWR)
+    public PitPlan[] PitPlans = []; // the world's pit plans (PitPlans.cs; the PITS section)
+    public int PitPlanCount;
+    public ushort PitPlanNext = 1;
     public byte[]? Markets; // the stations' stock (main world only) and this world's moorings (Game/GameStationSave.cs; the MRKT section)
     public byte[]? Nests; // the wilds' nests cleared or hurt, by site (Game/GameSandboxNests.cs; the NEST section)
     public byte[]? LinkLedger; // the host's link ledger (LinkLedger.SaveBytes; the LINK section), the main world's only

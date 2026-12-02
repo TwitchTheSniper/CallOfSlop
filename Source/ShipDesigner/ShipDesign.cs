@@ -408,6 +408,7 @@ public sealed class Piece
     public bool Double = true; // a window's: double glazed (an outer and an inner pane, a reveal between)
     public double GlassW = DesignWindowPieces.DefW, GlassH = DesignWindowPieces.DefH; // a window's opening, metres (DesignWindowPieces, Karl 2026-11-29)
     public string Shape = "Rect"; // a window's outline (WindowShapes)
+    public List<double> Pts = [], Bends = []; // a Custom window's corners (X, Z as shares of its half height and width) and its edges' bends (DesignWindowCorners, Sean 2026-12-02)
     public int Feed; // an ammo socket's gun (a piece id; 0: the nearest weapon)
     // Hangar pieces' own (DesignHangar, Karl 2026-11-26): a bay's door size and type; a lift's or ramp deck's size and travel; a fitting's bay and spot in it.
     public double BayW = 20, BayH = 8, BayD = 20; // a bay's own volume across, tall and deep (Karl 2026-11-27; DesignHangar.Of)
@@ -562,7 +563,7 @@ public sealed class RoomDoor
 /// <summary>Window outlines (Karl, 2026-11-24): the shapes a Window piece's glass and its cut through the skin take.</summary>
 public static class WindowShapes
 {
-    public static readonly string[] All = ["Rect", "Round", "Oval", "Arch", "Hex"];
+    public static readonly string[] All = ["Rect", "Round", "Oval", "Arch", "Hex", DesignWindowCorners.Shape];
 
     /// <summary>A shaped window's outline round its middle, counter-clockwise, as (across, up) offsets, in RimPoints points evenly
     /// spaced along it. Every shape is convex, so a hole cut from it and a fan of glass from its middle both work.</summary>

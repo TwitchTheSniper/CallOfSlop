@@ -1,16 +1,25 @@
 {
-  "about": "A ship design's rooms lit by their own lamps, on the Proving Ground in creative: the dynamic lights' cost (the clusters, LightGrid.cs) aboard, looking down a chain of open doorways. The design is \"design\" or --design FILE (its spots' \"local\" points are in that design's frame: these fit the Zero Day). Run once with Baked ship lighting on and once off (settings baked_ship_light=False in the --save-dir), and with --no-light-clusters for the before. docs/perf/BENCHMARK.md",
+  "about": "A ship design's rooms lit by their own lamps, on the Proving Ground in creative: the dynamic lights' cost (the clusters, LightGrid.cs) and the dark-interior maps aboard. The design is \"design\" or --design FILE (its spots' \"local\" points are in that design's body frame: these fit the Horizon Freighter, the biggest shipped design, 19 lamp-lit rooms on two decks). The setup opens the deck 1 chain (corridor, ladder room, corridor, Engineering) and the deck 2 bridge and Reactor doors. aboard_walk walks the length of the deck 1 corridor while it measures (the near dark-interior maps re-centre every metre), so it stays last: its held key outlasts the spot. Run once with Baked ship lighting on and once off (settings baked_ship_light=False in the --save-dir), and with --no-light-clusters or --no-dark-interiors for the before. docs/perf/BENCHMARK.md",
   "map": "Proving Ground",
   "survival": false,
   "calm": true,
-  "design": "Zero Day",
-  "setup": ["local 0.3,1.2,11.5 0.3,1.2,13", "wait 10", "use", "wait 60", "local 0,1.2,14 0,1.2,16", "wait 10", "use", "wait 60"],
+  "design": "Horizon Freighter",
+  "setup": [
+    "local 0,1.9,11.6 0,1.6,13", "wait 10", "use", "wait 60",
+    "local 0,1.9,14 0,1.6,15", "wait 10", "use", "wait 60",
+    "local 0,1.9,31.6 0,1.6,33", "wait 10", "use", "wait 60",
+    "local 0,5.1,11.6 0,4.8,13", "wait 10", "use", "wait 60",
+    "local 0,5.1,34.6 0,4.8,36", "wait 10", "use", "wait 60"
+  ],
   "size": "1600x900",
   "settle": 300,
   "frames": 600,
   "spots": [
-    { "name": "aboard_aft", "do": "local 0.3,1.2,5 0,1.2,30" },
-    { "name": "aboard_fore", "do": "local 0,1.2,31 0,1.2,5" },
-    { "name": "aboard_room", "do": "local 0.3,1.2,12.5 3,1.2,12.5" }
+    { "name": "aboard_aft", "do": "local 0,1.9,9 0,1.9,41" },
+    { "name": "aboard_fore", "do": "local 0,1.9,41 0,1.9,9" },
+    { "name": "aboard_room", "do": "local 4,1.9,15.5 1.5,1.4,26.5" },
+    { "name": "aboard_deck2", "do": "local 0,5.1,10 0,5.1,41" },
+    { "name": "outside_day", "do": "local -30,0.5,20 0,2.5,22" },
+    { "name": "aboard_walk", "do": "local 0,1.9,15.6 0,1.9,33; hold MoveForward 5", "settle": 30 }
   ]
 }

@@ -15,6 +15,8 @@ public static class SandboxKeys
     public static string SelMove = "M", SelCopy = "O", SelPaint = "P", SelWeld = "U", SelSave = ",", SelTool = ".", Switch = "K";
     /// <summary>The build stations' keys (the build bar).</summary>
     public static string BuildMirror = "M", BuildLine = "O", BuildReplace = "P", BuildGantry = "U", GantryKeys = "";
+    /// <summary>The ground drill's Survey mode: depth (the build plane's keys) and a pit's benches or a ramp's width (the ghost turn's keys).</summary>
+    public static string PlaneUp = "Page Up", PlaneDown = "Page Down", TurnUp = "Up", TurnDown = "Down", TurnLeft = "Left", TurnRight = "Right";
 
     /// <summary>Single keys, as the seat controls panel shows them (Game/GameSeatControls.cs).</summary>
     public static string KForward = "W", KBack = "S", KLeft = "A", KRight = "D", KCrouch = "Left Ctrl", KRollLeft = "Q", KRollRight = "E", KHook = "G", KEject = "L", KRadar = "MMB", KDampeners = "Z", KStability = "U", KMouseSteer = "M", KGear = "B", KReactor = "P", KThrusters = "I", KLights = "K";
@@ -85,7 +87,7 @@ public static class SandboxKeys
             GameAction.MoveForward => "W", GameAction.MoveBack => "S", GameAction.MoveLeft => "A", GameAction.MoveRight => "D", GameAction.Jump => "Space",
             GameAction.CrouchHold => "Left Ctrl", GameAction.Sprint or GameAction.FreeRouting => "Left Shift", GameAction.Interact => "F", GameAction.Fire => "LMB",
             GameAction.Aim => "RMB", GameAction.Reload => "R", GameAction.SandboxDrop => "Delete", GameAction.SandboxInventory => "Tab", GameAction.ToolWheel => "Mouse 4", GameAction.Weapon3 => "3",
-            GameAction.BuildMirror => "M", GameAction.BuildLine => "O", GameAction.BuildReplace => "P", GameAction.BuildGantry => "U", GameAction.BuildPlaneUp => "Page Up", GameAction.BuildPlaneDown => "Page Down", GameAction.GantryOrbit => "Left Alt",
+            GameAction.BuildMirror => "M", GameAction.BuildLine => "O", GameAction.BuildReplace => "P", GameAction.BuildGantry => "U", GameAction.BuildPlaneUp => "Page Up", GameAction.BuildPlaneDown => "Page Down", GameAction.GantryOrbit => "Left Alt", GameAction.RotateUp => "Up", GameAction.RotateDown => "Down", GameAction.RotateLeft => "Left", GameAction.RotateRight => "Right",
             GameAction.SelectMove => "M", GameAction.SelectCopy => "O", GameAction.SelectPaint => "P", GameAction.SelectWeld => "U", GameAction.SelectSave => ",", GameAction.SelectTool => ".", GameAction.SeatRollLeft => "Q", GameAction.SeatRollRight => "E", GameAction.SnapSwitch => "K",
             GameAction.SeatHook => "G", GameAction.SeatEject => "L", GameAction.SeatRadar => "MMB", GameAction.SeatDampeners => "Z", GameAction.SeatStability => "U", GameAction.SeatMouseSteer => "M", GameAction.SeatGear => "B", GameAction.SeatReactor => "P", GameAction.SeatThrusters => "I", GameAction.SeatLights => "K", _ => "?",
         };
@@ -130,6 +132,12 @@ public static class SandboxKeys
         BuildLine = K(GameAction.BuildLine);
         BuildReplace = K(GameAction.BuildReplace);
         BuildGantry = K(GameAction.BuildGantry);
+        PlaneUp = K(GameAction.BuildPlaneUp);
+        PlaneDown = K(GameAction.BuildPlaneDown);
+        TurnUp = K(GameAction.RotateUp);
+        TurnDown = K(GameAction.RotateDown);
+        TurnLeft = K(GameAction.RotateLeft);
+        TurnRight = K(GameAction.RotateRight);
         GantryKeys = $"{K(GameAction.GantryOrbit)}: orbit, wheel: zoom, {K(GameAction.BuildPlaneUp)}/{K(GameAction.BuildPlaneDown)}: plane, {BuildGantry}: leave";
         var steer = $"{K(GameAction.MoveLeft)}/{K(GameAction.MoveRight)}: steer";
         var brake = $"{K(GameAction.Jump)}: brake";
