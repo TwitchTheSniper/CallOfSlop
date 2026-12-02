@@ -31,7 +31,7 @@ public static partial class Program
         return best;
     }
 
-    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
+    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "crater" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
 
     private static bool WsPlayVerb(Game g, Player me, string verb, string arg)
     {
@@ -804,6 +804,20 @@ public static partial class Program
                     me.Teleport(floor + cup * 0.05f);
                 }
                 WsSay(string.Create(ci, $"cave: {cn} at {cf.Num("lat", 0):0.00},{cf.Num("lon", 0):0.00}: chamber middle {mid:0.0}, floor {floor:0.0} ({Vector3.Distance(mid, floor):0.0} m under it), {cpl.Altitude(floor + cup):0.00} m over the ground 1 m up; the top {cpl.SurfaceRadius(Vector3.Normalize(floor - cpl.Center), out _) - Vector3.Distance(floor, cpl.Center):0.0} m over the floor; up {cup:0.00}; dug ground: {(cpl.EditsIfMade is { } ce ? $"any {ce.Any}, version {ce.Version}, generation {ce.Generation}" : "none")}, planetoid {System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(cpl)}; ops logged {g.DigOps}, read {g.DigOpsRead}"));
+                _wsWait = 30;
+                return true;
+            }
+            case "crater": // host, a server shortcut: "crater R [TARGET]": a bomb's crater of radius R m (60 most) dug through Game.Dig at TARGET (as "view" takes it; default the feet): the far view of pits
+            {
+                var cw = arg.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                if (!g.IsServer || cw.Length == 0 || !float.TryParse(cw[0], System.Globalization.CultureInfo.InvariantCulture, out var cr)
+                    || (cw.Length > 1 ? WsTourTarget(g, cw[1], me) : me.Position) is not { } cat)
+                {
+                    WsFail($"crater R [TARGET] (host): \"{arg}\"");
+                    return true;
+                }
+                g.BlastCraterSized(cat, cr);
+                WsSay(string.Create(ci, $"crater: radius {cr:0.0} m at {cat:0.0}; ops logged {g.DigOps}"));
                 _wsWait = 30;
                 return true;
             }
