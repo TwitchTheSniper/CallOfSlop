@@ -57,7 +57,7 @@ public static class CockpitFns
             case SeatFn.Dampeners:
                 return ConstructFlight.HasDampeners(c) && !ConstructFlight.DampenersOff(c) ? 1 : 0;
             case SeatFn.MouseSteer:
-                return ConstructFlight.HasMouseSteer(c) && !ConstructFlight.MouseSteerOff(c) ? 1 : 0;
+                return ConstructFlight.HasMouseSteer(c) && !ConstructFlight.MouseSteerOff(c) && !ConstructFlight.StabilityOff(c) ? 1 : 0; // (stability off, the mouse only looks round)
             case SeatFn.Stability:
                 return ConstructFlight.HasDampeners(c) && !ConstructFlight.StabilityOff(c) ? 1 : 0;
             case SeatFn.Reactor:

@@ -1152,8 +1152,10 @@ public static partial class ConstructFlight
         var mouse = MouseOn(c, p, d, seat);
         // Ship keys with stability control off (Level, the seat's stability key): the turn keys only burn, nothing holds the attitude. The autopilot, an order
         // and a crew fly it with it on, as with the dampeners (they level a ship to land it). The mouse doesn't steer it then (MouseOn): it looks round.
-        var freeTurn = pattern == FlightPattern.Ship && !level && !autopilot && !c.CrewAims && c.NavThrottle < 0;
-        if (pattern == FlightPattern.Ship && (autopilot || c.CrewAims || c.NavThrottle >= 0))
+        // Nobody at the controls (the pilot got up, a joined pilot left), it holds its attitude and its weight whatever the switches say, as it stays armed.
+        var piloted = seat >= 0 && seat < c.PartCount && (c.Parts[seat].Keys & CPart.Occupied) != 0;
+        var freeTurn = pattern == FlightPattern.Ship && !level && piloted && !autopilot && !c.CrewAims && c.NavThrottle < 0;
+        if (pattern == FlightPattern.Ship && (autopilot || c.CrewAims || c.NavThrottle >= 0 || !piloted))
             level = true;
         var trimPitch = Rad(ConstructConfig.Get(p, d, CfgKey.TrimPitch, 0));
         var trimRoll = Rad(ConstructConfig.Get(p, d, CfgKey.TrimRoll, 0));
@@ -1559,7 +1561,8 @@ public static partial class ConstructFlight
                 // orbit is the space flight's.
                 s.HoldAlt = height;
                 s.AltHeld = true;
-                var burn = c.Mass * 3 * ground * (a.Front * (ask.Forward * maxSpeed) + a.Right * (ask.Side * maxSpeed) + a.Up * (ask.Lift * (ask.Lift > 0 ? maxClimb : maxDescent)));
+                var burn = c.Mass * 3 * ground * (a.Front * (ask.Forward * maxSpeed) + a.Right * (ask.Side * maxSpeed) + a.Up * (ask.Lift * (ask.Lift > 0 ? maxClimb : maxDescent)))
+                           + (c.SpaceShip == 0 && !piloted ? up * MathF.Max(0, weight - c.LiftNow) : Vector3.Zero); // (left with nobody at the controls: held up, not dropped)
                 demand[FlightEffectors.Forward] = Vector3.Dot(burn, a.Front);
                 demand[FlightEffectors.Up] = Vector3.Dot(burn, a.Up);
                 demand[FlightEffectors.Right] = Vector3.Dot(burn, a.Right);

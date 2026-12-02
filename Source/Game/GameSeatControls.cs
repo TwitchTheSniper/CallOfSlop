@@ -446,7 +446,7 @@ public sealed partial class Game
             Lamp("", "stability control", !ConstructFlight.StabilityOff(c));
         }
         if (ConstructFlight.HasMouseSteer(c))
-            Lamp("", "mouse steering", !ConstructFlight.MouseSteerOff(c));
+            Lamp("", "mouse steering", !ConstructFlight.MouseSteerOff(c) && !ConstructFlight.StabilityOff(c));
         if (reactor)
             Lamp("", "reactor on", !ConstructShutdown.ReactorOff(c));
         if (thrust)
