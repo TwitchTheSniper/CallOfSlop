@@ -7,7 +7,7 @@ namespace CallOfSlop;
 public static partial class SelfTest
 {
     /// <summary>
-    /// "Space bubble" (phase 3, docs/space/SPACE.md "The bubble"): the Planetoid map is the Dev system's Planetoid (same
+    /// "Space bubble" (phase 3, docs/space/SPACE.md "The bubble"): a planetoid map (Tangle) is its system's body (same
     /// centre and radius); the sun's direction in the game is the star's real way (straight up at the sub-solar point,
     /// straight down at its antipode, the same point <c>--space-sim</c> prints); the Dev system starts in the Planetoid's
     /// northern summer so its polar spawn has the sun up; the equator has two sunrises and two sunsets in 48 h; the
@@ -20,19 +20,22 @@ public static partial class SelfTest
     private static void CheckSpaceBubble()
     {
         StarSystems.Reload();
-        if (Maps.Find("Planetoid") is not { Planetoid: { } pl } map)
+        // The sun and moon checks run on the Dev system's Planetoid (orbits only), the map's checks on Tangle in Frostreach
+        // (the Dev map Planetoid did both until the Dev pack was archived, 2026-12-02).
+        if (!StarSystems.ByFile("Dev.json", out var entry) || entry.System.IndexOf("Planetoid") is not (>= 0 and var body))
         {
-            Fail("space bubble: the Planetoid map is missing");
+            Fail("space bubble: the Dev system or its Planetoid is missing");
             return;
         }
-        if (!StarSystems.ForMap(map.Name, out var entry, out var body))
+        if (TestPlanet() is not { Planetoid: { } pl } map || !StarSystems.ForMap(map.Name, out var mapEntry, out var mapBody))
         {
-            Fail($"space bubble: no star system names the Planetoid map ({string.Join("; ", StarSystems.Errors)})");
+            Fail($"space bubble: Tangle is missing or no star system names it ({string.Join("; ", StarSystems.Errors)})");
             return;
         }
         var sys = entry.System;
         var bubble = new SpaceBubble(sys, body);
-        Line($"space bubble: {map.Name} is {sys.Bodies[body].Name} in {sys.Name} ({sys.File}, hash {entry.Hash:x8}); moon: {(bubble.Moon >= 0 ? sys.Bodies[bubble.Moon].Name : "none")}");
+        var radius = sys.Bodies[body].Radius;
+        Line($"space bubble: {sys.Bodies[body].Name} in {sys.Name} ({sys.File}, hash {entry.Hash:x8}); moon: {(bubble.Moon >= 0 ? sys.Bodies[bubble.Moon].Name : "none")}; the map {map.Name} is {mapEntry.System.Bodies[mapBody].Name} in {mapEntry.System.Name}");
 
         // ---- A system's start time: read, and refused with a reason when bad -------------------------------------------
         const string mini = "\"bodies\": [{ \"name\": \"S\", \"gm\": 1e20, \"radius\": 1e8 }]";
@@ -49,11 +52,14 @@ public static partial class SelfTest
             }
 
         // ---- The map is the body ---------------------------------------------------------------------------------------
+        {
+            var mapBubble = new SpaceBubble(mapEntry.System, mapBody);
+            var centre = mapBubble.BodyInGame(mapBody, mapEntry.System.Start);
+            if ((centre - Vec3d.From(pl.Center)).Length > 1e-3 || Math.Abs(mapEntry.System.Bodies[mapBody].Radius - pl.Radius) > 1e-6
+                || (mapBubble.GameCentre - Vec3d.From(map.PlanetCenter)).Length > 1e-3)
+                Fail($"space bubble: the body's centre in the game {centre} (radius {mapEntry.System.Bodies[mapBody].Radius}) isn't the map's planetoid centre {pl.Center} (radius {pl.Radius})");
+        }
         var t0 = sys.Start;
-        var centre = bubble.BodyInGame(body, t0);
-        if ((centre - Vec3d.From(pl.Center)).Length > 1e-3 || Math.Abs(sys.Bodies[body].Radius - pl.Radius) > 1e-6
-            || (bubble.GameCentre - Vec3d.From(map.PlanetCenter)).Length > 1e-3)
-            Fail($"space bubble: the body's centre in the game {centre} (radius {sys.Bodies[body].Radius}) isn't the map's planetoid centre {pl.Center} (radius {pl.Radius})");
 
         // ---- The sun ---------------------------------------------------------------------------------------------------
         // Independently of the bubble's own maths: the sub-solar point in the body's turning frame (as --space-sim works it
@@ -64,7 +70,7 @@ public static partial class SelfTest
             var fixedPose = sys.PoseOf(new FrameRef(FrameKind.BodyFixed, body), t);
             var sub = fixedPose.Rot.InverseRotate(SpacePos.Origin - sys.PositionOf(body, t)).Normalized();
             var (aUp, aNorth, aEast) = StarSystem.SurfaceAxes(bubble.Latitude, bubble.Longitude);
-            Vector3 OnGround(Vec3d dirFixed) => (bubble.GameCentre + new Vec3d(Vec3d.Dot(dirFixed, aEast), Vec3d.Dot(dirFixed, aUp), -Vec3d.Dot(dirFixed, aNorth)) * (pl.Radius + 2)).ToVector3();
+            Vector3 OnGround(Vec3d dirFixed) => (bubble.GameCentre + new Vec3d(Vec3d.Dot(dirFixed, aEast), Vec3d.Dot(dirFixed, aUp), -Vec3d.Dot(dirFixed, aNorth)) * (radius + 2)).ToVector3();
             var over = bubble.SunElevation(t, OnGround(sub));
             var under = bubble.SunElevation(t, OnGround(-sub));
             if (over < 89.9 || under > -89.9)
@@ -76,7 +82,7 @@ public static partial class SelfTest
         if (poleSun < 20)
             Fail($"space bubble: the Dev system should start in the Planetoid's northern summer (the sun {poleSun:0.0} degrees over the pole, want 20 or more)");
         // The equator: two sunrises and two sunsets in 48 hours, the sun high at noon and low at midnight.
-        var equator = new Vector3((float)(pl.Radius + 2), (float)bubble.GameCentre.Y, 0);
+        var equator = new Vector3((float)(radius + 2), (float)bubble.GameCentre.Y, 0);
         int rises = 0, sets = 0;
         double hi = -90, lo = 90, prev = bubble.SunElevation(t0, equator);
         for (var m = 10; m <= 48 * 60; m += 10)
@@ -121,7 +127,7 @@ public static partial class SelfTest
                 Fail($"space bubble: {plain.Name} is in no system but has a bubble");
         }
 
-        SpaceBubbleNet(map, pl, entry);
+        SpaceBubbleNet(map, pl, mapEntry, mapBody);
     }
 
     /// <summary>The sky takes the bubble's sun and moon, gives the map's own back after, and allocates nothing a frame.</summary>
@@ -129,7 +135,7 @@ public static partial class SelfTest
     {
         if (map.Skybox is not { } sky)
         {
-            Fail("space bubble: the Planetoid map has no sky to follow the sun");
+            Fail("space bubble: Tangle has no sky to follow the sun");
             return;
         }
         var before = (sky.SunDirection, sky.MoonDirection, sky.Moon, sky.MoonSize);
@@ -156,7 +162,7 @@ public static partial class SelfTest
     }
 
     /// <summary>A real host and client (and a late joiner) over the transport with lag and loss: bubble, clock, speed, ships.</summary>
-    private static void SpaceBubbleNet(Map map, Planetoid pl, StarSystems.Entry entry)
+    private static void SpaceBubbleNet(Map map, Planetoid pl, StarSystems.Entry entry, int body)
     {
         const ushort port = 26511;
         var clock = Stopwatch.StartNew();
@@ -187,7 +193,7 @@ public static partial class SelfTest
             server.Constructs.Remove(c);
         Pump(server, [a], 1.0, ref now, clock);
         var hs = server.Space;
-        Want(hs?.Flight != null && hs.Bubble.Body == server.Space!.System.IndexOf("Planetoid"), "the host has the Planetoid's bubble");
+        Want(hs?.Flight != null && hs.Bubble.Body == body, $"the host has {map.Name}'s bubble");
         Want(a.Space is { IsHost: false } cs && cs.Hash == entry.Hash && cs.Bubble.Body == hs?.Bubble.Body && ReferenceEquals(cs.System, entry.System),
             $"the client has the same bubble ({(a.Space == null ? "none" : $"{a.Space.System.File} body {a.Space.Bubble.Body}")})");
         if (hs?.Flight is not { } flight || a.Space is not { } cl)
@@ -220,11 +226,11 @@ public static partial class SelfTest
         server.RequestTimeSpeed(1);
         Pump(server, [a], 0.6, ref now, clock);
 
-        // Ships: 40 in orbit round the Planetoid (three packets' worth), checked at the host's time within a metre.
+        // Ships: 40 in orbit round the planet (three packets' worth), checked at the host's time within a metre.
         var mu = flight.System.Bodies[hs.Bubble.Body].Mu;
         for (var k = 0; k < 40; k++)
         {
-            var r = 14_000.0 + k * 400;
+            var r = flight.System.Bodies[hs.Bubble.Body].Radius * 1.4 + k * 400; // (14 km round the 10 km Planetoid before)
             var (s, c) = Math.SinCos(k * 0.7);
             var inc = k * 0.05;
             var pos = new Vec3d(r * c, r * s * Math.Cos(inc), r * s * Math.Sin(inc));

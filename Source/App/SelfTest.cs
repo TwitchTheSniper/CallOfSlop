@@ -218,7 +218,7 @@ public static partial class SelfTest
     internal static readonly (string Name, double Seconds)[] ShardHeavy =
     [
         ("Interaction sweep", 116), ("Sandbox full hands", 48), ("Joint chain network", 39), ("Ride frame", 37), ("Magazine sockets", 35),
-        ("Terrain digging", 34), ("Terrain streaming", 34), ("Terrain", 26), ("Sandbox physics gun feel", 25), ("Gathering network", 22),
+        ("Terrain digging", 34), ("Terrain streaming map", 34), ("Terrain", 26), ("Sandbox physics gun feel", 25), ("Gathering network", 22),
         ("Link tool online", 21), ("Wheel orders", 21), ("Refining network", 19), ("Powder charge", 17.5), ("Assembling network", 17.4),
         ("Sandbox body sync", 17.2), ("Salvage haul network", 16.4), ("Space bubble", 14), ("Flexible joints network", 12.6), ("Mods", 12.2),
         ("Compound collision", 11.7), ("Construct placement", 11.3), ("Constructs", 10.6), ("Large systems network", 10.5),
@@ -304,6 +304,9 @@ public static partial class SelfTest
         "Updates", "Update cleanup", "Frame cap", "Perf window", "UI frame spikes", "HUD layout",
         // made for a failure, run by name (Tests only when asked)
         "Rover floor route",
+        // Karl, 2026-12-02: the Dev map pack is archived (Maps/Dev/pack.json "archived"); these parts ran on its 25 km Streamed
+        // Terrain map ("Terrain streaming" keeps the inline lab map's check)
+        "Terrain streaming map",
     };
 
     private static int _archivedSkipped;
@@ -350,7 +353,8 @@ public static partial class SelfTest
         Section("Terrain sculpting network", CheckTerrainSculptNet); // SelfTestSculpt.cs: a real host, a client and a late joiner end with identical ground, each peer on its own copy of the terrain
         Section("Terrain digging", CheckTerrainDig); // SelfTestTerrainDig.cs: dug ground (craters, tunnels): queries, rays, walking, faces vs collision, wire, speed, host + client
         Section("Dev infinite ammo", CheckDevInfiniteAmmo); // SelfTestDevAmmo.cs: the host's F7 toggle (guns and grenades, lobby state)
-        Section("Terrain streaming", CheckTerrainStream); // SelfTestTerrainStream.cs: streamed terrain (25 km Dev map): tiles match the whole grid, made and dropped, prefetch, bake
+        Section("Terrain streaming", CheckTerrainStream); // SelfTestTerrainStream.cs: streamed terrain: a small lab map's tiles match the whole grid
+        Section("Terrain streaming map", CheckTerrainStreamMap); // the archived 25 km Dev map: tiles made and dropped, prefetch, bake, play, digging, bombs, the island (archived: run by name)
         Section("Planetoid", CheckPlanetoid); // SelfTestPlanetoid.cs: a 10 km cube-sphere planetoid (Dev map): seams meet exactly, rays, walks at the pole, equator and a cube corner, the drawing's pages, fingerprint
         Section("Space frames", CheckSpaceFrames); // SelfTestSpace.cs: the space layer (Source/Space): fixed-point positions, the ns clock, Kepler rails, the frame tree and the game's bubble, star system files
         Section("Space ships", CheckSpaceShips); // SelfTestSpaceShips.cs: ships as test particles in a system's gravity (Source/Space/SpaceShips.cs): symplectic and adaptive steps, hand-overs, rails, speed, the predictor, client sampling, the budget
@@ -792,12 +796,13 @@ public static partial class SelfTest
                 Fail("Sandbox pack: the Dev pack still lists Construct Yard");
             else if (sbPack.Order < 900 || sbPack.InTrueRandom || sbPack.Description.Length == 0 || sbPack.Maps.Any(m => m.Sandbox == null))
                 Fail("Sandbox pack: needs a high order, trueRandom false, a description and only maps with a sandbox section");
-            else if (!GameModes.ForMap(yardMap).Contains(GameMode.Sandbox) || Maps.All[0].Pack == sbPack)
-                Fail("Sandbox pack: Sandbox isn't offered on Construct Yard, or the pack leads the map list");
-            // The first map in the list is Proto Box (Maps/Dev/ProtoBox.json, order 1): many tests use the first map. The
-            // Legacy, Cluttered, World Tour and Space packs were removed on 2026-11-12 (in git history before that day).
-            if (Maps.All[0].Name != "Proto Box")
-                Fail($"the list's first map is {Maps.All[0].Name} (expected Proto Box: many tests use the first map)");
+            else if (!GameModes.ForMap(yardMap).Contains(GameMode.Sandbox))
+                Fail("Sandbox pack: Sandbox isn't offered on Construct Yard");
+            // The first map in the list is Construct Yard (Maps/Sandbox/ConstructYard.json, order 1): many tests use the first
+            // map. It was Proto Box until the Dev pack was archived (2026-12-02). The Legacy, Cluttered, World Tour and Space
+            // packs were removed on 2026-11-12 (in git history before that day).
+            if (Maps.All[0].Name != "Construct Yard")
+                Fail($"the list's first map is {Maps.All[0].Name} (expected Construct Yard: many tests use the first map)");
             else if (Maps.Packs.Any(p => p.Folder is "Classic" or "CollisionPoint" or "HighGround" or "Legacy" or "Cluttered" or "World" or "Space"))
                 Fail("a removed pack folder (Classic, CollisionPoint, HighGround, Legacy, Cluttered, World, Space) is still there");
         }

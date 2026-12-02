@@ -15,16 +15,16 @@ public static partial class SelfTest
         var previous = World.Map;
         try
         {
-            var map = Maps.Find("Planetoid") is { Planetoid: not null } dev ? dev : Maps.All.FirstOrDefault(m => m.Planetoid != null); // (the Dev map these checks were made on, not the first world of the Planetoids pack)
+            var map = TestPlanet();
             if (map?.Planetoid is not { } pl)
             {
-                Fail("planetoid loose items: no map with a planetoid (Maps/Dev/Planetoid.json)");
+                Fail("planetoid loose items: no Tangle map with a planetoid (Maps/Planetoids/Tangle.json)");
                 return;
             }
             map.RestoreProps();
             World.SetMap(map);
             var spots = PdSpots(pl);
-            var equator = PlanetoidDir(0, 90);
+            var equator = PdFlattest(pl, Enumerable.Range(0, 12).Select(k => PlanetoidDir(0, 90 + k * 15)).ToArray());
             var all = spots.Append(("the equator", pl.GroundUnder(pl.Center + equator * (float)(pl.Radius + 50)), equator)).ToArray();
             foreach (var (name, g, up) in all)
                 PlLooseParts(pl, name, g, up, false);

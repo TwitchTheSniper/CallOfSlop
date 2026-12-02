@@ -41,7 +41,7 @@ public static unsafe partial class Program
         if (double.TryParse(Arg("--seconds"), System.Globalization.CultureInfo.InvariantCulture, out var s))
             _megaSecs = Math.Clamp(s, 5, 120);
         _settings.Mode = GameMode.Sandbox;
-        _settings.MapName = (Maps.Find(Arg("--map") ?? "Planetoid") ?? Maps.All[0]).Name;
+        _settings.MapName = (Maps.Find(Arg("--map") ?? "Tangle") ?? Maps.All[0]).Name;
         _settings.MapRandom = false;
         _settings.Bots = _settings.HostBots = 0;
         _settings.AutoStart = 0;

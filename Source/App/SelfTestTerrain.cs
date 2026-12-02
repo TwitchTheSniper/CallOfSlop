@@ -6,7 +6,7 @@ namespace CallOfSlop;
 /// <summary>
 /// The "Terrain" self-test section: heightfield generation (deterministic, identical to the Python map tools),
 /// bilinear sampling, ray casts, walking on slopes and into cliffs, mantling onto banks, grenades resting on
-/// slopes, placing boxes and spawns on the ground, fingerprints and round trips, and a bot match on the demo map.
+/// slopes, placing boxes and spawns on the ground, fingerprints and round trips.
 /// </summary>
 public static partial class SelfTest
 {
@@ -61,7 +61,7 @@ public static partial class SelfTest
             TerrainThrowables();
             TerrainPlacement();
             TerrainFiles();
-            TerrainDemoMap();
+            // (the Terrain Test demo map and its bot match went with the Dev pack, archived 2026-12-02)
         }
         finally
         {
@@ -429,12 +429,16 @@ public static partial class SelfTest
             Fail("changing the terrain didn't change the map's fingerprint");
 
         // Flat maps: identical with "terrain": null, so old maps keep their fingerprints.
-        var proto = Maps.Find("Proto Box");
-        if (proto?.SourceFile != null)
+        // (a small flat box, Proto Box's file until the Dev pack was archived, 2026-12-02)
+        const string flat = """
+            { "name": "Flat Box", "halfX": 20, "halfZ": 20, "ops": [
+              { "op": "Ground", "color": [0.42, 0.42, 0.44] }, { "op": "Perimeter", "height": 6, "color": [0.62, 0.62, 0.64] },
+              { "op": "Prop", "x": 0, "z": 0, "w": 4, "h": 2, "d": 4, "color": [0.95, 0.5, 0.15] }, { "op": "Spawn", "x": -16, "z": -16 } ] }
+            """;
         {
-            var text = File.ReadAllText(Path.Combine(Maps.Folder, proto.SourceFile));
-            var withNull = MapFile.Load(text.Replace("\"ops\":", "\"terrain\": null, \"ops\":"), "proto null terrain");
-            if (withNull.ContentHash != MapFile.Load(text, "proto").ContentHash || withNull.HasTerrain || proto.HasTerrain)
+            var plain = MapFile.Load(flat, "flat box");
+            var withNull = MapFile.Load(flat.Replace("\"ops\":", "\"terrain\": null, \"ops\":"), "flat box null terrain");
+            if (withNull.ContentHash != plain.ContentHash || withNull.HasTerrain || plain.HasTerrain)
                 Fail("\"terrain\": null changed a flat map");
         }
 
@@ -472,63 +476,5 @@ public static partial class SelfTest
         catch (MapFileException ex) when (ex.Message.Contains("anchor", StringComparison.Ordinal))
         {
         }
-    }
-
-    // ---- The demo map ---------------------------------------------------------------------
-
-    private static void TerrainDemoMap()
-    {
-        var demo = Maps.Find("Terrain Test");
-        if (demo == null)
-        {
-            if (Directory.Exists(Maps.Folder))
-                Fail("Maps/Dev/TerrainTest.json (the terrain demo) didn't load");
-            return;
-        }
-        var t = demo.Terrain!;
-        Line($"demo '{demo.Name}': {t.CountX} x {t.CountZ} samples, heights {t.MinHeight:0.00} to {t.MaxHeight:0.00} m, fingerprint {t.Hash:x8}, "
-             + $"{demo.Solid.Count} boxes, {demo.Spawns.Count} spawns, {demo.Waypoints.Count} waypoints");
-        var badSpawns = demo.Spawns.Count(p => p.Y < demo.GroundHeight(p.X, p.Z) - 0.01f || demo.IsBlocked(p) || (MathF.Abs(p.Y - demo.GroundHeight(p.X, p.Z)) < 0.05f && demo.IsSteep(p.X, p.Z)));
-        if (badSpawns > 0)
-            Fail($"{badSpawns} demo spawn(s) are under the ground, inside geometry or on steep ground");
-        if (demo.Spawns.Count < 8)
-            Fail("the demo map has fewer than 8 spawns");
-
-        // A full bot match: nobody stuck, nobody below the ground.
-        using var game = new Game(NetPeer.Offline(), new Audio(), "SelfTest", Weapons.DefaultPrimary.Id, Weapons.DefaultSecondary.Id,
-            bots: Game.ClassicPlayers - 1, botSkill: BotDifficulty.Normal, mapId: demo.Id);
-        game.MapVoteEnabled = false;
-        const double dt = 1.0 / World.TickRate;
-        var now = 0.0;
-        var travel = new Dictionary<byte, float>();
-        var last = new Dictionary<byte, Vector3>();
-        var below = 0;
-        var worstTick = 0.0;
-        for (var i = 0; i < 90 * World.TickRate; i++)
-        {
-            now += dt;
-            var t0 = Stopwatch.GetTimestamp();
-            game.Update(now, dt);
-            if (i > 60)
-                worstTick = Math.Max(worstTick, Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
-            foreach (var p in game.Players.Values)
-                if (p.Alive && p.Position.Y < demo.GroundHeight(p.Position.X, p.Position.Z) - 0.05f)
-                    below++;
-            if (i % 60 != 0)
-                continue;
-            foreach (var p in game.Players.Values.Where(p => p.Bot != null && p.Alive))
-            {
-                if (last.TryGetValue(p.Id, out var lp))
-                    travel[p.Id] = travel.GetValueOrDefault(p.Id) + Vector3.Distance(lp, p.Position);
-                last[p.Id] = p.Position;
-            }
-        }
-        var stuck = travel.Count(kv => kv.Value < 15f);
-        var kills = game.Players.Values.Sum(p => (int)p.Kills);
-        Line($"demo bot match: kills {kills}, avg bot travel {(travel.Count > 0 ? travel.Values.Average() : 0):0} m, stuck bots {stuck}, below ground {below} player-ticks, worst tick {worstTick:0.00} ms");
-        if (stuck > 0)
-            Fail($"{stuck} bot(s) got stuck on the terrain demo");
-        if (below > 0)
-            Fail("players ended up below the terrain");
     }
 }

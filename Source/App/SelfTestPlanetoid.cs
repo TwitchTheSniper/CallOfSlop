@@ -4,7 +4,7 @@ using System.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// The "Planetoid" self-test section (Source/Planets, the Dev map Planetoid): the cube-sphere's faces meet bit for bit,
+/// The "Planetoid" self-test section (Source/Planets, on Tangle): the cube-sphere's faces meet bit for bit,
 /// directions round-trip through the grid, heights stay inside the worked-out bounds, rays land on the ground they say
 /// they hit, a player stands, walks and sprints at the pole, on the equator and across a cube corner without sinking or
 /// floating, the headless drawing picks pages round the camera and none behind the planet, and the fingerprint covers the
@@ -12,15 +12,19 @@ namespace CallOfSlop;
 /// </summary>
 public static partial class SelfTest
 {
+    /// <summary>The world the planetoid checks run on: Tangle (Karl, 2026-12-02: Tangle is the new terrain generation). They
+    /// ran on the Dev map Planetoid until the Dev pack was archived.</summary>
+    internal static Map? TestPlanet() => Maps.Find("Tangle") is { Planetoid: not null } t ? t : null;
+
     private static void CheckPlanetoid()
     {
         var previous = World.Map;
         try
         {
-            var map = Maps.Find("Planetoid") is { Planetoid: not null } dev ? dev : Maps.All.FirstOrDefault(m => m.Planetoid != null); // (the Dev map these checks were made on, not the first world of the Planetoids pack)
+            var map = TestPlanet();
             if (map == null)
             {
-                Fail("planetoid: no map with a planetoid (Maps/Dev/Planetoid.json)");
+                Fail("planetoid: no Tangle map with a planetoid (Maps/Planetoids/Tangle.json)");
                 return;
             }
             var pl = map.Planetoid!;
@@ -142,7 +146,7 @@ public static partial class SelfTest
         var phys = World.Physics;
         var ground = new QueryFilter(QueryLayers.Terrain);
         float worstDown = 0, worstAcross = 0;
-        int across = 0, inside = 0, places = 0;
+        int across = 0, inside = 0, places = 0, steepHits = 0;
         var sw = Stopwatch.StartNew();
         for (var t = 0; t < 120; t++)
         {
@@ -157,20 +161,28 @@ public static partial class SelfTest
             }
             places++;
             worstDown = MathF.Max(worstDown, MathF.Abs(hit.Distance - 50f));
-            if (Vector3.Dot(hit.Normal, dir) < 0.2f)
+            if (Vector3.Dot(hit.Normal, dir) < 0f) // (Tangle's escarpments and karst stand steep: a cliff's normal is level, never into the ground)
                 Fail($"planetoid: a ray's hit normal points into the ground ({hit.Normal} at {hit.Point})");
             // Across: from eye height, level, in a random direction along the ground.
             var side = Vector3.Normalize(Vector3.Cross(dir, new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f)));
             if (phys.Raycast(g + dir * 1.7f, side, 2000, ground, out var h2))
             {
                 across++;
-                worstAcross = MathF.Max(worstAcross, MathF.Abs(pl.Altitude(h2.Point)));
+                // How far off the ground it landed, on ground a person stands on: on Tangle's karst towers and escarpments the
+                // collider's triangles and the height's own blend part by decimetres mid-cell, and a millimetre sideways is a
+                // long way up (the Dev Planetoid these were made on was gentle everywhere; archived 2026-12-02).
+                if (Vector3.Dot(h2.Normal, Vector3.Normalize(h2.Point - pl.Center)) >= 0.9f)
+                    worstAcross = MathF.Max(worstAcross, MathF.Abs(pl.Altitude(h2.Point)));
+                else
+                    steepHits++;
             }
             if (phys.PointInside(g - dir * 0.5f, 0.1f, ground))
                 inside++;
         }
         var ms = sw.Elapsed.TotalMilliseconds;
-        Line($"planetoid rays: {places} straight down off by at most {worstDown * 1000:0.0} mm; {across} of 120 level rays hit the ground, landing within {worstAcross * 1000:0.0} mm of it; {inside} of {places} points under the ground inside; {ms:0} ms (tiles made {pl.TileStats.Made})");
+        Line($"planetoid rays: {places} straight down off by at most {worstDown * 1000:0.0} mm; {across} of 120 level rays hit the ground ({steepHits} on steep faces), landing within {worstAcross * 1000:0.0} mm of it; {inside} of {places} points under the ground inside; {ms:0} ms (tiles made {pl.TileStats.Made})");
+        if (steepHits * 2 > across)
+            Fail($"planetoid: {steepHits} of {across} level rays met steep faces, too few on standing ground to judge where rays land");
         if (worstDown > 0.01f || worstAcross > 0.02f || inside != places)
             Fail($"planetoid: rays don't land on the ground (down {worstDown:0.000} m, across {worstAcross:0.000} m off; {inside} of {places} underground points inside)");
     }

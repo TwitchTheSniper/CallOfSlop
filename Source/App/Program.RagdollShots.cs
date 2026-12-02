@@ -6,7 +6,7 @@ namespace CallOfSlop;
 /// <summary>
 /// <c>--ragdoll-shots [Map] [--ragdoll-legacy] [--ragdoll-only a,b]</c>: picture strips of ragdoll deaths (Source/Render/Ragdolls.cs),
 /// written next to the log as smoke_ragdoll_&lt;scenario&gt;_&lt;frame&gt;.bmp (frames at fixed times after the kill, side
-/// on), then the game quits. Each scenario is one body on an open spot of the map (Proto Box by default) killed one way
+/// on), then the game quits. Each scenario is one body on an open spot of the map (Construct Yard by default) killed one way
 /// (a rifle, a sniper, a shotgun, a pistol, a headshot, a frag, ...). <c>--ragdoll-legacy</c> uses the tuning of the
 /// old ragdolls (hard limits, no relax pull, the old shot push) for before/after pictures. Uses the smoke test's
 /// throwaway save copy; runs under a virtual X server with Mesa's software GL.
@@ -113,7 +113,7 @@ public static unsafe partial class Program
     private static void RunRagdollShots(string[] args)
     {
         var name = args.SkipWhile(a => !a.Equals("--ragdoll-shots", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault(a => !a.StartsWith("--"));
-        var map = (name != null ? Maps.Find(name) : null) ?? Maps.Find("Proto Box") ?? Maps.All[0];
+        var map = (name != null ? Maps.Find(name) : null) ?? Maps.All[0];
         var legacy = args.Any(a => a.Equals("--ragdoll-legacy", StringComparison.OrdinalIgnoreCase));
         var only = args.SkipWhile(a => !a.Equals("--ragdoll-only", StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault()?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         World.SetMap(map);

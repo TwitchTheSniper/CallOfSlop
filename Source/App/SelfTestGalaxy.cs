@@ -9,10 +9,10 @@ public static partial class SelfTest
     /// <summary>
     /// "Galaxy" (phase 6, docs/space/GALAXY.md): the galaxy tier and the jump drive. The shipped systems load in light-years
     /// (Dev and Frostreach, the Survival world's one system), an eleventh file and two systems on one spot are refused, and a jump arrives in a circular
-    /// orbit at the target's edge. Then a real host and client with lag and loss, Sandbox on the Planetoid: the Jumper
+    /// orbit at the target's edge. Then a real host and client with lag and loss, Sandbox on Tangle: the Jumper
     /// blueprint is put in orbit with the host in its seat; with too little charge the jump key does nothing but say why;
-    /// charged, it jumps to Frostreach (its ship keeps its id and moves to Frostreach's flight, the batteries pay the energy), the host
-    /// sees Frostreach's sky with the Dev star among the far stars, the client follows the ship there and says where it is; W
+    /// charged, it jumps to the Dev system (its ship keeps its id and moves to that system's flight, the batteries pay the energy), the host
+    /// sees the Dev system's sky with Frostreach's star among the far stars, the client follows the ship there and says where it is; W
     /// still pushes it; it jumps back home; and the tick with a ship away allocates nothing.
     /// </summary>
     private static void CheckGalaxy()
@@ -85,22 +85,31 @@ public static partial class SelfTest
             Want(ex.Message.Contains("unknown key \"warp\""), $"an unknown key in \"galaxy\" is refused ({ex.Message})");
         }
 
-        JumpScene(problems, dev, frost);
+        try
+        {
+            JumpScene(problems, frost, dev);
+        }
+        finally
+        {
+            World.SetMap(Maps.All[0]); // (Tangle's ground and gravity mustn't reach the next section: maps-and-worlds.md)
+        }
         foreach (var p in problems)
             Fail($"galaxy: {p}");
     }
 
-    /// <summary>The jump drive in play: host + client, the Jumper in orbit round the Planetoid, to Frostreach and back.</summary>
-    private static void JumpScene(List<string> problems, int dev, int frost)
+    /// <summary>The jump drive in play: host + client, the Jumper in orbit round Tangle, to the other system (Dev) and back.</summary>
+    private static void JumpScene(List<string> problems, int home, int target)
     {
         void Want(bool ok, string what)
         {
             if (!ok)
                 problems.Add(what);
         }
-        if (Maps.Find("Planetoid") is not { Planetoid: { } pl } map || ConstructBuild.FindBlueprint("Jumper") is not { } bp)
+        // (on Tangle in Frostreach, jumping to the Dev system and back; the Dev map Planetoid, in the Dev system, until the
+        // Dev pack was archived, 2026-12-02)
+        if (TestPlanet() is not { Planetoid: { } pl } map || ConstructBuild.FindBlueprint("Jumper") is not { } bp)
         {
-            problems.Add("the Planetoid map or the Jumper blueprint is missing");
+            problems.Add("Tangle or the Jumper blueprint is missing");
             return;
         }
         const ushort port = 26533;
@@ -121,7 +130,7 @@ public static partial class SelfTest
             return;
         }
         var lagged = server.Net.SimulateBadNetwork(40, 8, 3) & a.Net.SimulateBadNetwork(40, 8, 3);
-        Want(space.GalaxyIndex == dev && a.Space.GalaxyIndex == dev && a.Space.GalaxyOk, $"both peers place the bubble in the Dev system of one galaxy (host {space.GalaxyIndex}, client {a.Space.GalaxyIndex}, same {a.Space.GalaxyOk})");
+        Want(space.GalaxyIndex == home && a.Space.GalaxyIndex == home && a.Space.GalaxyOk, $"both peers place the bubble in the home system of one galaxy (host {space.GalaxyIndex}, client {a.Space.GalaxyIndex}, same {a.Space.GalaxyOk})");
         me.ImmuneUntil = now + 1e6;
         server.RequestRespawn();
         for (var wait = 0; wait < 40 && !me.Alive; wait++)
@@ -182,7 +191,7 @@ public static partial class SelfTest
         // ---- Too little charge: the key says why and nothing happens -----------------------------------------------------
         var why1 = server.JumpProblem(space, ship, drive, out var to, out var ly, out var cost);
         Line($"galaxy: the Jumper: {ship.Mass:0} kg, {ship.ChargeCapacity:0} kJ; target 1 is {(to >= 0 ? Galaxy.System(to).Name : "none")} at {ly:0.00} ly for {cost:0} kJ ({why1 ?? "can go"})");
-        Want(why1 == null && to == frost && cost > 50 && cost < ship.ChargeCapacity * 0.6f, $"target 1 is Frostreach, within reach and charge ({why1}; {cost:0} of {ship.ChargeCapacity:0} kJ)");
+        Want(why1 == null && to == target && cost > 50 && cost < ship.ChargeCapacity * 0.6f, $"target 1 is the other system, within reach and charge ({why1}; {cost:0} of {ship.ChargeCapacity:0} kJ)");
         var full = ship.Charge;
         ship.Charge = cost * 0.5f;
         Press();
@@ -190,7 +199,7 @@ public static partial class SelfTest
         Want((ship.Parts[drive].State & 1) == 0 && ship.SpaceAway == 0 && line != null && line.Contains("kJ, the batteries hold"), $"with too little charge it won't charge, and says why ({line})");
         ship.Charge = full;
 
-        // ---- To Frostreach -------------------------------------------------------------------------------------------------
+        // ---- To the other system -------------------------------------------------------------------------------------------------
         Press();
         Want((ship.Parts[drive].State & 1) != 0, "the jump key starts the charge");
         var charging = server.SpaceJumpLine(ship);
@@ -198,18 +207,18 @@ public static partial class SelfTest
         var half = ship.Parts[drive].Out;
         for (var wait = 0; wait < 120 && ship.SpaceAway == 0; wait++)
             PumpFast(server, [a], 0.1, ref now);
-        var away = space.Away[frost];
+        var away = space.Away[target];
         var ai = away?.Ships.IndexOfId(id) ?? -1;
-        var es = Galaxy.System(frost);
+        var es = Galaxy.System(target);
         var dist = ai >= 0 ? (away!.Ships.PositionOf(ai) - es.PositionOf(es.ArrivalBody, away.Ships.Time)).Length : 0;
-        Line($"galaxy: charging ({charging}), {half * 100:0}% after 4 s; jumped: away {ship.SpaceAway}, ship {ai} in Frostreach's flight {dist / 1000:0.0} km from {es.Bodies[es.ArrivalBody].Name}, charge {full:0} to {ship.Charge:0} kJ");
+        Line($"galaxy: charging ({charging}), {half * 100:0}% after 4 s; jumped: away {ship.SpaceAway}, ship {ai} in the other system's flight {dist / 1000:0.0} km from {es.Bodies[es.ArrivalBody].Name}, charge {full:0} to {ship.Charge:0} kJ");
         Want(half > 0.35f && half < 0.65f, $"the drive charges over its time ({half * 100:0}% after 4 of 8 s)");
-        Want(ship.SpaceAway == frost + 1 && ai >= 0 && flight.Ships.IndexOfId(id) < 0 && ship.SpaceShip == id, $"it jumps: the ship moves to Frostreach's flight with its id (away {ship.SpaceAway}, index {ai})");
-        Want(Math.Abs(dist - es.Arrival) < es.Arrival * 0.01, $"it arrives in orbit round Frostreach's world ({dist / 1000:0.0} of {es.Arrival / 1000:0.0} km)");
+        Want(ship.SpaceAway == target + 1 && ai >= 0 && flight.Ships.IndexOfId(id) < 0 && ship.SpaceShip == id, $"it jumps: the ship moves to the other system's flight with its id (away {ship.SpaceAway}, index {ai})");
+        Want(Math.Abs(dist - es.Arrival) < es.Arrival * 0.01, $"it arrives in orbit round the other system's world ({dist / 1000:0.0} of {es.Arrival / 1000:0.0} km)");
         Want(full - ship.Charge > cost * 0.95f, $"the batteries pay the jump ({full - ship.Charge:0} kJ of {cost:0})");
         Want(server.SpaceSeated(me), "the driver is still seated");
 
-        // The host's view: Frostreach's sky, the Dev star among the far stars, the sun where Frostreach's star is.
+        // The host's view: the other system's sky, the home star among the far stars, the sun where the other system's star is.
         var t = server.SpaceRenderTime;
         var viewOk = server.SpaceAwayView(t, out var vsys, out var vpose, out var vg, out var vbody);
         var view = new SpaceSkyView();
@@ -217,30 +226,30 @@ public static partial class SelfTest
             view.Update(vsys, vpose, -1, t, ship.WorldCom);
         var devStar = -1;
         for (var k = 0; k < view.StarCount; k++)
-            if (view.Stars[k].Body == dev)
+            if (view.Stars[k].Body == home)
                 devStar = k;
-        var wantDev = vpose.Rot.InverseRotate(Galaxy.DirectionTo(frost, dev)).ToVector3();
+        var wantDev = vpose.Rot.InverseRotate(Galaxy.DirectionTo(target, home)).ToVector3();
         var sunWant = Vector3.Normalize((vpose.FromEcliptic(es.PositionOf(0, t)) - Vec3d.From(ship.WorldCom)).ToVector3());
-        Want(viewOk && vg == frost && ReferenceEquals(vbody, ship) && view.StarCount == Galaxy.Count - 1 && devStar >= 0
+        Want(viewOk && vg == target && ReferenceEquals(vbody, ship) && view.StarCount == Galaxy.Count - 1 && devStar >= 0
              && Vector3.Dot(view.Stars[devStar].Dir, wantDev) > 0.9999f && Vector3.Dot(view.StarDirection, sunWant) > 0.9999f && view.BodyCount == Math.Min(es.Count - 1, SpaceSkyView.MaxBodies),
-            $"the host rides in Frostreach's sky: its bodies, its star as the sun and the Dev star among {view.StarCount} far stars (view {viewOk}, galaxy {vg}, bodies {view.BodyCount})");
+            $"the host rides in the other system's sky: its bodies, its star as the sun and the home star among {view.StarCount} far stars (view {viewOk}, galaxy {vg}, bodies {view.BodyCount})");
         // The client follows it there. (PumpFast's 1.5 game seconds are about 0.1 s of real time, and the lag is real: wait for the news, bounded.)
         PumpFast(server, [a], 1.5, ref now);
-        for (var wait = 0; wait < 60 && a.Constructs.Get(ship.Id)?.SpaceAway != frost + 1; wait++)
+        for (var wait = 0; wait < 60 && a.Constructs.Get(ship.Id)?.SpaceAway != target + 1; wait++)
             Pump(server, [a], 0.1, ref now, clock);
         var copy = a.Constructs.Get(ship.Id);
         var th = flight.Clock.Now;
         var cpos = default(SpacePos);
         var cg = -1;
-        var seenOk = copy != null && a.SpaceAwayShip(copy, th, out cg, out cpos, out _) && cg == frost;
+        var seenOk = copy != null && a.SpaceAwayShip(copy, th, out cg, out cpos, out _) && cg == target;
         ai = away!.Ships.IndexOfId(id);
         var off = seenOk && ai >= 0 ? (cpos - away.Ships.PositionOf(ai)).Length : double.NaN;
         var cline = copy == null ? null : a.SpaceAwayLine(copy);
         Line($"galaxy: the client: away {copy?.SpaceAway}, its ship {off:0.0} m from the host's; line: {cline ?? "none"}; lag and loss {(lagged ? "on" : "NOT on")}");
-        Want(copy is { SpaceAway: var ca } && ca == frost + 1 && off < 50 && cline != null && cline.StartsWith("In space in Frostreach"),
-            $"the client follows the ship in Frostreach and says where it is (away {copy?.SpaceAway}, {off:0.0} m off, {cline})");
+        Want(copy is { SpaceAway: var ca } && ca == target + 1 && off < 50 && cline != null && cline.StartsWith($"In space in {Galaxy.System(target).Name}"),
+            $"the client follows the ship in the other system and says where it is (away {copy?.SpaceAway}, {off:0.0} m off, {cline})");
 
-        // W still pushes it, in Frostreach's axes.
+        // W still pushes it, in the other system's axes.
         var v0 = away.Ships.VelocityOf(ai);
         server.HeldButtons = Buttons.Forward;
         PumpFast(server, [a], 1.0, ref now);
@@ -249,7 +258,7 @@ public static partial class SelfTest
         ai = away.Ships.IndexOfId(id);
         var dv = ai >= 0 ? (away.Ships.VelocityOf(ai) - v0).Length : 0;
         var grav = es.Bodies[es.ArrivalBody].Mu / (es.Arrival * es.Arrival) * 1.5;
-        Want(dv > grav * 3 + 1, $"W pushes the ship in Frostreach ({dv:0.00} m/s in 1.5 s; gravity alone {grav:0.00})");
+        Want(dv > grav * 3 + 1, $"W pushes the ship in the other system ({dv:0.00} m/s in 1.5 s; gravity alone {grav:0.00})");
 
         // ---- No allocation with a ship away ----------------------------------------------------------------------------
         server.SpaceAwayBefore(space);
@@ -273,14 +282,17 @@ public static partial class SelfTest
         for (var wait = 0; wait < 120 && ship.SpaceAway != 0; wait++)
             PumpFast(server, [a], 0.1, ref now);
         var hi = flight.Ships.IndexOfId(id);
-        var ds = Galaxy.System(dev);
+        var ds = Galaxy.System(home);
         var hd = hi >= 0 ? (flight.Ships.PositionOf(hi) - ds.PositionOf(ds.ArrivalBody, flight.Ships.Time)).Length : 0;
         PumpFast(server, [a], 1.0, ref now);
-        for (var wait = 0; wait < 50 && copy is { SpaceAway: not 0 }; wait++)
+        for (var wait = 0; wait < 50 && copy != null && copy.SpaceAway != (ds.ArrivalBody == space.Bubble.Body ? 0 : home + 1); wait++)
             Pump(server, [a], 0.1, ref now, clock); // (the client hears it over the lagged link: real time)
-        Line($"galaxy: home: parked {ship.SpaceAway}, ship {hi} in the Dev flight {hd / 1000:0.0} km from {ds.Bodies[ds.ArrivalBody].Name}; Frostreach's flight holds {away.Ships.Count}; the client's copy parked {copy?.SpaceAway}");
-        Want(ship.SpaceAway == 0 && hi >= 0 && away.Ships.Count == 0 && Math.Abs(hd - ds.Arrival) < ds.Arrival * 0.01 && copy is { SpaceAway: 0 },
-            $"it jumps home: back in the Dev system's flight in orbit round its world, within the bubble's reach again, and the client knows (parked {ship.SpaceAway}, index {hi}, {hd / 1000:0.0} of {ds.Arrival / 1000:0.0} km, client {copy?.SpaceAway})");
+        Line($"galaxy: home: parked {ship.SpaceAway}, ship {hi} in the home flight {hd / 1000:0.0} km from {ds.Bodies[ds.ArrivalBody].Name}; the other system's flight holds {away.Ships.Count}; the client's copy parked {copy?.SpaceAway}");
+        // (Arriving by the home system's world: within the bubble's reach when that world is the bubble's, parked in the home
+        // flight otherwise, as Frostreach arrives by Glacier and the bubble is on Tangle.)
+        var parkedHome = ds.ArrivalBody == space.Bubble.Body ? 0 : home + 1;
+        Want(ship.SpaceAway == parkedHome && hi >= 0 && away.Ships.Count == 0 && Math.Abs(hd - ds.Arrival) < ds.Arrival * 0.01 && copy?.SpaceAway == parkedHome,
+            $"it jumps home: back in the home system's flight in orbit round its world, within the bubble's reach again, and the client knows (parked {ship.SpaceAway}, index {hi}, {hd / 1000:0.0} of {ds.Arrival / 1000:0.0} km, client {copy?.SpaceAway})");
         // Brought back within reach of the bubble, it is posed from its ship again.
         if (hi >= 0)
         {

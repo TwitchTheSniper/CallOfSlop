@@ -6,7 +6,7 @@ public static partial class SelfTest
 {
     /// <summary>
     /// The weather (Source/Weather, docs/weather/WEATHER.md): the "weather" map section (round trip, readable errors),
-    /// Streamed Terrain having it, and the simulation on a 128-cell copy of that map's settings: deterministic whether
+    /// and the simulation on a 128-cell copy of the old Streamed Terrain map's settings: deterministic whether
     /// stepped whole or a few rows at a time, no allocations per step, trade winds blowing west, a storm forming by
     /// itself within six days, a seeded depression over warm sea becoming a hurricane that turns anticlockwise, has a
     /// clear eye and moves west, a hurricane put over land dying, and the sky's cloud texture following the clouds.
@@ -42,14 +42,15 @@ public static partial class SelfTest
                 Fail($"weather section: {bad} gave \"{ex.Message}\", not a reason with \"{why}\"");
             }
         }
-        var file = Path.Combine(AppContext.BaseDirectory, "Maps", "Dev", "StreamedTerrain.json");
-        var streamed = File.Exists(file) ? MapFile.Load(File.ReadAllText(file), "Dev/StreamedTerrain.json") : null; // (not Maps.All: this section stays quick alone)
-        if (streamed?.Weather == null || streamed.Skybox == null)
-            Fail("Streamed Terrain should have weather and a procedural sky");
+        // The simulation runs on the weather of the Streamed Terrain map (seed 7, latitude 24), written here since that map
+        // was archived with the Dev pack (2026-12-02).
+        var streamed = SkyProbe("\"weather\": { \"seed\": 7, \"latitude\": 24 },", "selftest/weather-probe.json");
+        if (streamed.Weather is not { Seed: 7, Latitude: 24 })
+            Fail("weather section: the probe didn't read seed 7, latitude 24");
         if (Keybinds.Defaults[(int)GameAction.WeatherMap] != Keybinds.Key(Brutal.GlfwApi.GlfwKey.F11))
             Fail("the weather map should default to F11");
 
-        var settings = (streamed?.Weather ?? new WeatherSettings { Seed = 7 }).Clone();
+        var settings = (streamed.Weather ?? new WeatherSettings { Seed = 7 }).Clone();
         settings.Cells = 128;
 
         // ---- Determinism: whole steps and row-sliced steps agree ------------------------------------------------------

@@ -12,7 +12,7 @@ paths:
 
 Each line below is a past failure's rule. Add a new one at the end: date, what went wrong, why, the rule.
 
-- Seeded digests (`SelfTestModeModules.cs`) and pinned hashes (`SelfTestPackAssets.cs`) change with gameplay timing, props and maps; re-record them from the failure message. Many tests use the first map (Proto Box, `order` 1): new maps get a high order. CPU-time tick checks measure on Windows only (`SelfTestTiming.Available`).
+- Seeded digests (`SelfTestModeModules.cs`) and pinned hashes (`SelfTestPackAssets.cs`) change with gameplay timing, props and maps; re-record them from the failure message. Many tests use the first map (Construct Yard, `order` 1): new maps get a high order. No check uses a map of the archived Dev pack; planet checks use Tangle (`SelfTest.TestPlanet`). CPU-time tick checks measure on Windows only (`SelfTestTiming.Available`).
 - An offline scene with bots spawns the local player through `SpawnLocalSafely`. A wall-clock loopback check waits for the state it needs with a deadline (`WaitFor`, `MatchWithin`), and frame loops never burst after a stall.
 - An unknown part id in a test is `ConstructParts.All.Count`, never a fixed number. A scripted-clock fire test resets `NextFireTime` after giving a gun.
 - A section that changes a shared map restores it in its `finally`. A section that fails in its part of the suite but passes alone depends on a neighbour's leftovers: bisect with `--selftest-only "Earlier, Failing"` pairs, give it a `needs`, or reproduce with a manual full run plus a DIAG line, not by guessing at neighbours.

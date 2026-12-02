@@ -3,7 +3,7 @@
   "name": "Construct Yard",
   "description": "Sandbox test yard: buggies, gates, a lift, turrets, guns (a gunner turret, a hood gun, a sentry, a gun bench) and targets, a parts rack, loose parts, a ramp up to a deck and room to drive.",
   "author": "Call of Slop",
-  "order": 930,
+  "order": 1,
   "prototypeGrid": true,
   "halfX": 32,
   "halfZ": 32,

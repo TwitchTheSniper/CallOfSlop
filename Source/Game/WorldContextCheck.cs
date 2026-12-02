@@ -5,7 +5,7 @@ namespace CallOfSlop;
 
 /// <summary>
 /// <c>--two-planetoids [SECONDS]</c>: a headless dev check that two server Games run in one process on different maps
-/// (<see cref="WorldContext"/>, docs/space/FREE-TRAVEL.md). A Buggy drops at the pole of the Planetoid and of Bluestone,
+/// (<see cref="WorldContext"/>, docs/space/FREE-TRAVEL.md). A Buggy drops at the pole of Tangle and of Caledon,
 /// first each world alone, then both ticking turn about; every body must end exactly where its lone run put it, and each
 /// world must see its own map and gravity while entered. Prints one line per world and the cost of the swaps; the exit
 /// code is the number of problems.
@@ -29,10 +29,10 @@ public static class WorldContextCheck
         if (at >= 0 && at + 1 < args.Length && double.TryParse(args[at + 1], System.Globalization.CultureInfo.InvariantCulture, out var s))
             seconds = Math.Clamp(s, 1, 60);
         Space.StarSystems.Reload();
-        if (Maps.Find("Planetoid") is not { Planetoid: not null } a || Maps.Find("Bluestone") is not { Planetoid: not null } b
+        if (Maps.Find("Tangle") is not { Planetoid: not null } a || Maps.Find("Caledon") is not { Planetoid: not null } b
             || ConstructBuild.FindBlueprint("Buggy") is not { } bp)
         {
-            Console.WriteLine("[two-planetoids] the Planetoid or Bluestone map, or the Buggy blueprint, is missing");
+            Console.WriteLine("[two-planetoids] the Tangle or Caledon map, or the Buggy blueprint, is missing");
             return 1;
         }
         var problems = new List<string>();
@@ -56,10 +56,10 @@ public static class WorldContextCheck
         var bothB = Final(rb, 0, null, problems); // (its pose, already ticked turn about)
         var swaps = WorldContext.Swaps - swaps0;
 
-        Compare("Planetoid", aloneA, both, problems);
-        Compare("Bluestone", aloneB, bothB, problems);
-        Traces("Planetoid", first: aloneRunA, then: ra, problems);
-        Traces("Bluestone", first: aloneRunB, then: rb, problems);
+        Compare("Tangle", aloneA, both, problems);
+        Compare("Caledon", aloneB, bothB, problems);
+        Traces("Tangle", first: aloneRunA, then: ra, problems);
+        Traces("Caledon", first: aloneRunB, then: rb, problems);
         Console.WriteLine($"[two-planetoids] {ticks} ticks each, turn about: {ms:0} ms for both worlds, {swaps} world swaps");
         foreach (var p in problems)
             Console.WriteLine($"[two-planetoids] PROBLEM: {p}");

@@ -15,7 +15,7 @@ paths:
 
 Add a new line at the end: date, what went wrong, why, the rule.
 
-- **Maps belong to another developer** (CLAUDE.md "Who owns what"): map development and destructible terrain are handed off. For map work read `Maps/README.md` and `docs/mapkit/MAPKIT.md` first. Many tests use the first map (Proto Box, `order` 1): new maps get a high order.
+- **Maps belong to another developer** (CLAUDE.md "Who owns what"): map development and destructible terrain are handed off. For map work read `Maps/README.md` and `docs/mapkit/MAPKIT.md` first. Many tests use the first map (Construct Yard, `order` 1; Proto Box until the Dev pack was archived on 2026-12-02): new maps get a high order. `Maps/Dev` is archived (`pack.json` `"archived": true`): nothing loads, builds or tests its maps; planet checks run on Tangle (`SelfTest.TestPlanet`).
 - **Baked maps** (`Source/Maps/MapBake*.cs`) write every field of a built `Map`. A field set after a map is built is marked `[NotBaked]`; a new kind of shared library object needs a root in `MapBake.IndexFor`.
 - **A world per Game** (docs/space/FREE-TRAVEL.md). Several Games can run in one process on different maps: each enters its `Game.Place` (`WorldContext`) before ticking, and `World.Enter` swaps the statics (`World.Map`, `Physics`, gravity). A new static that holds one world's state is added to `WorldContext`'s swap, or kept in the Game or the map; code acting on a Game outside its `Update` enters its `Place` first.
 - A static initializer never loads data that can lead back to its caller (2026-11-10: `World`'s initializer loaded the maps, a sandbox map looked up a blueprint, and the blueprints' Lazy was already running): take it on first use (`World.Map`).

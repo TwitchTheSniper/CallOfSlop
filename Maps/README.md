@@ -1,6 +1,6 @@
 # Making maps for Call of Slop
 
-Every map is a single `.json` file, kept in a **map pack**: a folder in this `Maps` folder. The maps that ship with the game are ordinary map files in packs: `Sandbox`, `Planetoids`, `Zombies` and `Dev` (test maps, Proto Box and Pocket Planet among them). Open any of them to see how a real map is put together. The Legacy, Cluttered, World Tour and Space packs were removed on 2026-11-12 (the game is Sandbox now); they are in git history, last in commit 7748ca82 (`git show 7748ca82:Maps/Legacy/02-Courtyard.json`).
+Every map is a single `.json` file, kept in a **map pack**: a folder in this `Maps` folder. The maps that ship with the game are ordinary map files in packs: `Sandbox`, `Planetoids` and `Zombies`. `Dev` (the old test maps, Proto Box and Pocket Planet among them) is archived: its `pack.json` says `"archived": true`, so its files stay in the folder but the game loads, builds and tests none of them (Karl, 2026-12-02). Any pack can be archived the same way. Open any of them to see how a real map is put together. The Legacy, Cluttered, World Tour and Space packs were removed on 2026-11-12 (the game is Sandbox now); they are in git history, last in commit 7748ca82 (`git show 7748ca82:Maps/Legacy/02-Courtyard.json`).
 
 To add a map, drop its file into a pack folder, for example your own `Maps/MyPack/Bunker.json`, then click **Refresh maps** in the lobby. You don't need to restart or recompile. See [Map packs](#map-packs) below.
 
