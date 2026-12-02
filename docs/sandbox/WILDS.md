@@ -20,7 +20,7 @@ A map's `"sandbox"` section may hold `"wilds"` (`SandboxWilds`, MapSandbox.cs; T
 | `quiet`, `quietScale` | 0.3, 600 | On a planetoid: the share of the ground a slow noise mask (that many metres across) keeps quiet. |
 | `slope` | 42 | Nothing rises on ground steeper than this (degrees; a planetoid's). |
 | `safe` | none | Circles where nothing rises: `{"lat", "lon", "radius"}` on a planetoid, `{"x", "z", "radius"}` on a flat map. Zombies may still follow a person in. |
-| `biomes` | none | Rows by planetoid biome name (fields included): `zombies`, `every`, `runners`, `danger`, `cast` (type key to weight) and `surge`. A row's unset values are the section's. |
+| `biomes` | none | Rows by planetoid biome name (fields included): `zombies`, `every`, `runners`, `danger`, `cast` (type key to weight), `surge` and `crawlers` (Ambushes). A row's unset values are the section's. |
 
 Survival and Creative alike. Server only: they are ordinary zombies of the Sandbox's horde (nobody's, under the host's
 zombie cap and the individual tier's), so clients see them through the zombie stream as any spawned zombie. People are
@@ -124,8 +124,39 @@ existing special retuned; every one has Zombies weight 0, so only the wilds' bio
 A type's `dress` (none, moss, bark, reeds, fungus, vines) is a few boxes over the body in its upper-body, head and
 forearm frames (`Source/Render/ZombieDress.cs`), drawn only at the body's detail range and kept on the ragdoll (the
 upper-body pieces); none shares a face plane with a body box. A bark-dressed type's armour plates are drawn in bark,
-not steel. Gibs and ragdolls keep the type's colours. Perching (dropper) and standing dormant as a snag (barkback) or
-under water (mire) are the ambush thread's; until then they hunt like the special they come from.
+not steel. Gibs and ragdolls keep the type's colours. The dropper, the barkback and the mire lie in wait when the wilds
+raise them ("Ambushes" below).
+
+## Ambushes
+
+Brief D of the Tangle wilds (Sean, 2026-12-02; `Source/Game/ZombiesAmbush.cs`). A type's `lurk` in
+`Parts/Tables/ZombiesRules.json` (none, snag, prone, under, perch) and its `wakeRange` (m) say how it waits when the wilds
+raise it; a wilds row's `crawlers` (0 to 1) is the share of its walkers that lie flat in the crop instead of rising.
+
+| Lurk | Who | Where it waits | Wakes |
+| --- | --- | --- | --- |
+| snag | barkback (wake 12 m) | where it rose, standing stiff, arms up like dead branches, head hung | lurches straight off |
+| prone | a row's crawlers: maize 0.6, rice 0.4 (walkers, wake 10 m) | flat in the crop where it rose | climbs up out of the crop (the rising) |
+| under | mire (wake 7 m) | the nearest shallows (0.4 m to the deep line, `CurvedFlow.DeepWater`) within 16 m, a metre down | climbs up out of the water |
+| perch | dropper (6 m across the ground) | up the nearest trunk within 14 m at least 7.5 m tall, 6 to 12 m up, clinging and facing it | drops: a leap down that lands on the person (the pounce's air state, its speed set to land there), then a swipe where it lands |
+
+A lurker costs no AI and no steering: it is out of the horde controller (`Zombie.HordeActive`), its think is skipped, it
+is never moved, no field is laid for it, the crowd never demotes it, and it looks for the nearest person four times a
+second. It wakes when a person comes within its wake range, when it is hurt (a shot, a plate off, a blast's stagger),
+or when a person within twice its range fires. With no place for it (no trunk, no shallows, a flat map for those two)
+it rises and hunts like the special it comes from. It holds nobody off (a snag does, as a trunk would), is silent until
+it wakes (one growl then), a mire's hit box lies a metre down in the water and a crawler's is the prone box. Clients see
+the lurk in the type state byte's bits 3-5 (protocol 552; a walker lying in wait sends its type bytes too) and draw the
+waiting pose (`ZAnimMode.Lurk`).
+
+Try it: `--zombie-planet-check --ambush` (SelfTestZombieAmbush.cs, to `zombieplanet.log`) lays each kind with the host 40 m
+off for 4 s (it must not move or wake), then stands the host near it (it must wake within a second and reach the host;
+the dropper must drop once from at least 5 m), hurts a snag 60 m off (it must wake at once and come), and reports the
+zombie tick with 100 snags round the host against 100 hunting barkbacks. On the cloud box (2026-12-02): every kind woke
+in 0.03 s; the dropper fell 10 m and reached the host in 1.5 s; 100 snags 0.05 ms a tick against 4.3 ms hunting.
+`--wilds-check` reports what lay in wait by kind and how many woke. A window: `--do "look 90 0; zlurk snag,prone 4 hold"`
+lays them ahead of the host (`hold`: they never look for anyone, so they can be seen up close; `zlurk perch 3 hold` for a
+dropper up a trunk).
 
 See them: `--window-shot OUT.png --do "ztype mire,stalker,dropper,barkback,hollow,sporer 9; wait 110"` (host: one of
 each rising in a row 9 m ahead, facing the eye).

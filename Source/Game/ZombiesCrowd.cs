@@ -166,8 +166,8 @@ public sealed partial class Game
             if (z.State == ZState.Dead)
                 continue;
             alive++;
-            if (targets == 0)
-                continue;
+            if (targets == 0 || z.Lurk != ZombieLurk.None)
+                continue; // (a lurker lies where it was laid: ZombiesAmbush.cs)
             var pos = Crowd.Frame.ToLocal(z.Position); // (the window's frame on a round world)
             if (Crowd.Windowed && (MathF.Abs(pos.X) > CrowdWindowGround.Half - 4 || MathF.Abs(pos.Z) > CrowdWindowGround.Half - 4))
                 continue; // (outside the window: it stays awake)

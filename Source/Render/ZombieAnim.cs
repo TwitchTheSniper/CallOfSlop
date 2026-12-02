@@ -30,6 +30,9 @@ public enum ZAnimMode : byte
     /// the climbing cycle, one per 0.9 m climbed).
     /// </summary>
     Scaling,
+
+    /// <summary>Lying in wait (<see cref="ZombieAnimInput.Lurk"/>, ZombiesAmbush.cs): stiff as a snag, flat in the crop, under the water or clinging to a trunk.</summary>
+    Lurk,
 }
 
 /// <summary>
@@ -85,6 +88,9 @@ public struct ZombieAnimInput
     public float Yaw;
     public ZAnimMode Mode;
     public ZSpeed Speed;
+
+    /// <summary>How it lies in wait (<see cref="ZAnimMode.Lurk"/>).</summary>
+    public ZombieLurk Lurk;
     public ushort Id;
 
     /// <summary>The limbs it has lost (<see cref="Zombie.Limbs"/>: bit 0 right arm, 1 left arm, 2 right leg, 3 left leg). 0: whole.</summary>
@@ -352,6 +358,9 @@ public static class ZombieAnim
                 break;
             case ZAnimMode.Scaling:
                 ScaleTargets(a, look, out t);
+                break;
+            case ZAnimMode.Lurk:
+                LurkTargets(a, look, out t);
                 break;
             default:
                 if (a.Limbs == 15)
@@ -760,6 +769,69 @@ public static class ZombieAnim
         var stepL = new Vector3(-0.17f, 0.12f + 0.34f * MathF.Max(0, s), -0.3f);
         t.FootR = Vector3.Lerp(setR, stepR, m);
         t.FootL = Vector3.Lerp(setL, stepL, m);
+    }
+
+    /// <summary>
+    /// Lying in wait (the wilds' ambushes, Source/Game/ZombiesAmbush.cs). A snag: upright and stiff, arms up and crooked like
+    /// dead branches, the head hung, a lean of its own and no sway. Flat in the crop: a crawler's pose, still. Under the
+    /// water: the same, a metre lower (the water's top is its feet). On a trunk: facing it, upright, hands high on the bark
+    /// and feet braced against it (the trunk is a body's width in front), breathing slowly.
+    /// </summary>
+    private static void LurkTargets(in ZombieAnimInput a, in ZombieLook look, out ZombieTargets t)
+    {
+        switch (a.Lurk)
+        {
+            case ZombieLurk.Prone:
+            case ZombieLurk.Under:
+            {
+                var still = a;
+                still.Move = 0;
+                still.Gait = 0;
+                Crawl(still, look, out t);
+                t.Pelvis.Y -= 0.08f; // (flatter: in the crop, not crawling)
+                t.HeadNod = -0.7f;
+                if (a.Lurk == ZombieLurk.Under)
+                {
+                    t.Pelvis.Y -= 1.0f;
+                    t.HandR.Y -= 1.0f;
+                    t.HandL.Y -= 1.0f;
+                    t.FootR.Y -= 1.0f;
+                    t.FootL.Y -= 1.0f;
+                }
+                return;
+            }
+            case ZombieLurk.Perch:
+            {
+                var breathe = MathF.Sin(a.Time * 0.9f) * 0.015f;
+                t = default;
+                t.Pelvis = new Vector3(0, PelvisY - 0.12f + breathe, 0.04f);
+                t.Pitch = 0.12f;
+                t.HeadNod = 0.35f; // (looking down past its shoulder at the ground)
+                t.HeadRoll = look.HeadRoll * 0.4f;
+                t.HandR = new Vector3(0.2f, 1.86f, -0.4f);
+                t.HandL = new Vector3(-0.2f, 1.66f, -0.42f);
+                t.FootR = new Vector3(0.2f, 0.18f, -0.3f);
+                t.FootL = new Vector3(-0.2f, 0.02f, -0.24f);
+                return;
+            }
+            default:
+            {
+                // A snag: stiff, arms up and out like dead branches (which arm is higher by its look), the head hung.
+                var s = look.ReachSide;
+                t = default;
+                t.Pelvis = new Vector3(0, PelvisY, 0);
+                t.Pitch = -0.04f + look.Lean * 0.5f;
+                t.Roll = 0.1f * s;
+                t.Twist = 0.15f * s;
+                t.HeadNod = -0.55f;
+                t.HeadRoll = 0.3f * s;
+                t.HandR = new Vector3(0.62f, 1.78f + (s > 0 ? 0.22f : 0f), 0.08f);
+                t.HandL = new Vector3(-0.66f, 1.52f + (s < 0 ? 0.22f : 0f), -0.1f);
+                t.FootR = new Vector3(0.09f, 0, 0.02f);
+                t.FootL = new Vector3(-0.09f, 0, -0.02f);
+                return;
+            }
+        }
     }
 
     /// <summary>The swipe: the arm winds up behind, strikes across right as the damage lands (at the windup), then recovers.</summary>
