@@ -483,7 +483,7 @@ on the frame's up.
 - **Drawing.** `CrowdView.Prepare` takes the camera and the frustum into the frame; the crowd's shader takes each
   instance out through `uFrame` (identity on flat maps).
 - **Not yet.** Constructs aren't walls (as on every map); the crowd surface and roar are the Zombies mode's only.
-- **Check.** `--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--cap N] [--at LAT,LON] [--mix]`
+- **Check.** `--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--cap N] [--at LAT,LON] [--mix] [--fill]` (`--fill`: the promote range widened to 70 m and the individuals filled to the cap before the measure, so a cap is timed full; at 22 m only about 100 fit round one person)
   (SelfTestCrowdWorld.cs, writes `crowdworld.log`; `--mix` queues the group as every biome row's cast, as a surge does,
   and checks the types: by slot after waking and sleeping, across the window's move, the mass's counts adding up, and a
   client's copy).
