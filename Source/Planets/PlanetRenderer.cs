@@ -426,6 +426,7 @@ public sealed unsafe partial class PlanetRenderer
     private readonly Dictionary<long, int> _pageOf = new(MaxPages * 2);
     private readonly long[] _pageKey = new long[MaxPages];
     private readonly int[] _pageUsed = new int[MaxPages];
+    private readonly int[] _pageDrawn = new int[MaxPages]; // the frame a level-0 page's quarters were last picked (its dug blocks draw then)
     private readonly Vector3[] _pageOrigin = new Vector3[MaxPages];
     private readonly Vector3[] _pageMin = new Vector3[MaxPages * 5], _pageMax = new Vector3[MaxPages * 5]; // the page, then its four quarters
     private readonly float[] _pageTop = new float[MaxPages * 5]; // the same five: the farthest vertex from the centre
@@ -802,6 +803,8 @@ public sealed unsafe partial class PlanetRenderer
         _pageUsed[page] = _frame;
         if (level == 0 || !SphereTouchesBox(_cam, _range[level - 1], min, max))
         {
+            if (level == 0)
+                _pageDrawn[page] = _frame;
             for (var q = 0; q < 4; q++)
                 AddQuarter(page, level, q);
             return true;

@@ -262,14 +262,24 @@ public sealed unsafe partial class PlanetRenderer
         Native.glUniform2f(_dlFogRange, gfx.FogRange.X, gfx.FogRange.Y);
         // Only blocks under a level-0 page drawn this frame (one whose mask cuts their cells out): past those the coarse
         // pages take the dug tops themselves (PlanetRendererFar.cs), and a block drawn there would fight them.
+        // (--no-far-dug: as before, out to level 2's range, where a heap on top of unmasked ground still shows)
         var e = pl.EditsIfMade;
+        var reach = _range[Math.Min(2, _levels - 1)];
         foreach (var (key, m) in _dug)
         {
             if (m.IndexCount == 0 || e == null || !TerrainRenderer.Visible(planes, m.Min, m.Max))
                 continue;
-            e.BlockOf(key, out var face, out var i0, out var j0);
-            if (!_pageOf.TryGetValue(KeyOf(face, 0, i0 / PageCells, j0 / PageCells), out var page) || _pageUsed[page] != _frame)
-                continue;
+            if (FarDugOff)
+            {
+                if (!SphereTouchesBox(cam, reach, m.Min, m.Max))
+                    continue;
+            }
+            else
+            {
+                e.BlockOf(key, out var face, out var i0, out var j0);
+                if (!_pageOf.TryGetValue(KeyOf(face, 0, i0 / PageCells, j0 / PageCells), out var page) || _pageDrawn[page] != _frame)
+                    continue;
+            }
             Native.glUniform3f(_dlOrigin, m.Origin.X, m.Origin.Y, m.Origin.Z);
             m.Vao.Bind();
             PerfCounters.Draw(m.IndexCount);
