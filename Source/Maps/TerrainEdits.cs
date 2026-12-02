@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace CallOfSlop;
 
@@ -420,14 +421,16 @@ public sealed partial class TerrainEdits : IDigGround
     public Vector3 HitNormal(ReadOnlySpan<float> s, Vector3 p, Vector3 dir)
     {
         const float near = 0.04f;
-        if (ColumnAt(p.X, p.Z, out _, out _, out var u, out var v, out var c) && MathF.Abs(p.Y - GroundTops.At(Tops(c), u, v)) < near)
-            return TopNormal(c, u, v); // (the highest span's top slopes: GroundTops)
-        for (var k = 0; k < s.Length; k += 2)
+        if (ColumnAt(p.X, p.Z, out _, out _, out var u, out var v, out var c))
         {
-            if (k < s.Length - 2 && MathF.Abs(p.Y - s[k + 1]) < near)
-                return Vector3.UnitY;
-            if (k > 0 && MathF.Abs(p.Y - s[k]) < near)
-                return -Vector3.UnitY;
+            // Every end slopes (GroundSkin): the nearest within reach, the highest top first.
+            Span<float> skin = stackalloc float[GroundSkin.MaxEnds];
+            var k = Skin(c, u, v, skin);
+            if (MathF.Abs(p.Y - k[^1]) < near)
+                return TopNormal(c, u, v);
+            for (var e = k.Length - 2; e > 0; e--)
+                if (MathF.Abs(p.Y - k[e]) < near)
+                    return EndNormal(c, e, u, v);
         }
         var fx = (p.X - _t.OriginX) / Size;
         var fz = (p.Z - _t.OriginZ) / Size;
@@ -830,6 +833,7 @@ public sealed partial class TerrainEdits : IDigGround
             var x = _t.OriginX + (i * Sub + a + 0.5f) * Size;
             var z = _t.OriginZ + (j * Sub + b + 0.5f) * Size;
             _count[c] = BaseSpans(x, z, s, out _orig[c]);
+            LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
             _fillKind[c] = 0;
         }
         _cols += n;
@@ -851,6 +855,7 @@ public sealed partial class TerrainEdits : IDigGround
             _spans[c] = s = new float[Math.Max(m, s.Length * 2)];
         o[..m].CopyTo(s);
         _count[c] = m / 2;
+        LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
         return true;
     }
 
@@ -914,6 +919,7 @@ public sealed partial class TerrainEdits : IDigGround
             _spans[c] = s = new float[Math.Max(m, s.Length * 2)];
         o[..m].CopyTo(s);
         _count[c] = m / 2;
+        LowerRoom(c); // (the skin's room is made with the spans, so a query never allocates)
         _fillLo[c] = _fillKind[c] == 0 ? airFrom : MathF.Min(_fillLo[c], airFrom);
         _fillKind[c] = (byte)(GroundShape.GroundOf(kind) + 1);
         Highest = MathF.Max(Highest, s[m - 1]);
@@ -978,6 +984,7 @@ public sealed partial class TerrainEdits : IDigGround
     /// <para><paramref name="smooth"/> (drawing only): rims are drawn with cut and filled corners (TerrainEditsSmooth.cs),
     /// so a hole's outline reads as a smooth curve, not a staircase of columns. Collision stays the columns.</para>
     /// </summary>
+    [SkipLocalsInit] // (stack scratch, written before it is read)
     public void CellFaces<T>(int i, int j, ref T sink, bool smooth = false) where T : struct, IDigFaceSink
     {
         if (!Touched(i, j))
@@ -1027,7 +1034,6 @@ public sealed partial class TerrainEdits : IDigGround
             }
             var s = new ReadOnlySpan<float>(_spans[c], 0, _count[c] * 2);
             float x0 = _t.OriginX + ci * Size, x1 = x0 + Size, z0 = _t.OriginZ + cj * Size, z1 = z0 + Size;
-            var top = s[^1];
             var island = _islands.Length > 0 && IslandColumn(c, ci, cj); // (a floating island's column: TerrainIslands.cs)
             var rk = (b + 1) * rs + a + 1;
             var t = ring.Slice(rk * GroundTops.Stride, GroundTops.Stride);
@@ -1037,8 +1043,9 @@ public sealed partial class TerrainEdits : IDigGround
                 var covered = k + 2 < s.Length;
                 if (covered)
                 {
-                    var (col, rock) = shaded ? TopShade(c, ci, cj, hi, covered) : default;
-                    Emit(ref sink, new(x0, hi, z0), new(x0, hi, z1), new(x1, hi, z1), new(x1, hi, z0), Vector3.UnitY, col, rock);
+                    // A lower top: it slopes between its corners too (GroundSkin).
+                    var (col, rock) = shaded ? TopShade(c, ci, cj, End(c, k + 1)[4], covered) : default;
+                    EndFace(ref sink, c, k + 1, ringCol, rs, a, b, x0, x1, z0, z1, new Vector4(col, Math.Clamp(rock, 0f, 1f)));
                 }
                 else
                 {
@@ -1071,16 +1078,96 @@ public sealed partial class TerrainEdits : IDigGround
                 }
                 if (k > 0)
                 {
-                    var (bc, br) = Shade(c, lo, !island, x0 + Size * 0.5f, z0 + Size * 0.5f); // (an island's underside sees the sky below: not darkened as cover)
-                    Emit(ref sink, new(x0, lo, z0), new(x1, lo, z0), new(x1, lo, z1), new(x0, lo, z1), -Vector3.UnitY, bc * 0.85f, br);
+                    // An underside: it slopes between its corners too (GroundSkin).
+                    var (bc, br) = shaded ? Shade(c, End(c, k)[4], !island, x0 + Size * 0.5f, z0 + Size * 0.5f) : default; // (an island's underside sees the sky below: not darkened as cover)
+                    EndFace(ref sink, c, k, ringCol, rs, a, b, x0, x1, z0, z1, new Vector4(bc * 0.85f, Math.Clamp(br, 0f, 1f)));
                 }
             }
-            // Each side: the edge p..q, this column's top at its ends, the next column's (ring) and its corners there.
-            Side(ref sink, s, c, top, ci - 1, cj, new(x0, z0), new(x0, z1), -Vector3.UnitX, t[0], t[2], ringCol[rk - 1], ring.Slice((rk - 1) * GroundTops.Stride, GroundTops.Stride), 1, 3, cornerBase[b * vs + a], cornerBase[(b + 1) * vs + a]);
-            Side(ref sink, s, c, top, ci + 1, cj, new(x1, z1), new(x1, z0), Vector3.UnitX, t[3], t[1], ringCol[rk + 1], ring.Slice((rk + 1) * GroundTops.Stride, GroundTops.Stride), 2, 0, cornerBase[(b + 1) * vs + a + 1], cornerBase[b * vs + a + 1]);
-            Side(ref sink, s, c, top, ci, cj - 1, new(x1, z0), new(x0, z0), -Vector3.UnitZ, t[1], t[0], ringCol[rk - rs], ring.Slice((rk - rs) * GroundTops.Stride, GroundTops.Stride), 3, 2, cornerBase[b * vs + a + 1], cornerBase[b * vs + a]);
-            Side(ref sink, s, c, top, ci, cj + 1, new(x0, z1), new(x1, z1), Vector3.UnitZ, t[2], t[3], ringCol[rk + rs], ring.Slice((rk + rs) * GroundTops.Stride, GroundTops.Stride), 0, 1, cornerBase[(b + 1) * vs + a], cornerBase[(b + 1) * vs + a + 1]);
+            // Each side: the edge p..q, this column's corners at its ends, the next column and its corners there.
+            Side(ref sink, s, c, ci - 1, cj, new(x0, z0), new(x0, z1), -Vector3.UnitX, 0, 2, ringCol[rk - 1], 1, 3, cornerBase[b * vs + a], cornerBase[(b + 1) * vs + a]);
+            Side(ref sink, s, c, ci + 1, cj, new(x1, z1), new(x1, z0), Vector3.UnitX, 3, 1, ringCol[rk + 1], 2, 0, cornerBase[(b + 1) * vs + a + 1], cornerBase[b * vs + a + 1]);
+            Side(ref sink, s, c, ci, cj - 1, new(x1, z0), new(x0, z0), -Vector3.UnitZ, 1, 0, ringCol[rk - rs], 3, 2, cornerBase[b * vs + a + 1], cornerBase[b * vs + a]);
+            Side(ref sink, s, c, ci, cj + 1, new(x0, z1), new(x1, z1), Vector3.UnitZ, 2, 3, ringCol[rk + rs], 0, 1, cornerBase[(b + 1) * vs + a], cornerBase[(b + 1) * vs + a + 1]);
         }
+    }
+
+    /// <summary>
+    /// A lower end of column <paramref name="c"/> (a covered top, odd <paramref name="e"/>, or an underside, even), sloping
+    /// between its corners (<see cref="GroundSkin"/>): two triangles, or a fan round its middle, facing up or down, with
+    /// shading normals shared with the ends beside it that meet it at a corner. (a, b): the column in its cell.
+    /// </summary>
+    private void EndFace<T>(ref T sink, int c, int e, ReadOnlySpan<int> ringCol, int rs, int a, int b, float x0, float x1, float z0, float z1, Vector4 colour)
+        where T : struct, IDigFaceSink
+    {
+        var t = End(c, e);
+        var down = (e & 1) == 0;
+        Vector3 p00 = new(x0, t[0], z0), p10 = new(x1, t[1], z0), p01 = new(x0, t[2], z1), p11 = new(x1, t[3], z1);
+        var up = down ? -Vector3.UnitY : Vector3.UnitY;
+        Vector3 n00 = up, n10 = up, n01 = up, n11 = up, nm = up;
+        if (sink.Shaded)
+        {
+            n00 = EndVertex(ringCol, rs, a, b, 0, e, t[0], down);
+            n10 = EndVertex(ringCol, rs, a, b, 1, e, t[1], down);
+            n01 = EndVertex(ringCol, rs, a, b, 2, e, t[2], down);
+            n11 = EndVertex(ringCol, rs, a, b, 3, e, t[3], down);
+            nm = Vector3.Normalize(new Vector3(-(t[1] + t[3] - t[0] - t[2]) * 0.5f, Size, -(t[2] + t[3] - t[0] - t[1]) * 0.5f)) * (down ? -1 : 1);
+        }
+        if (!GroundTops.Fans(t))
+        {
+            if (down)
+                sink.Smooth(p00, p10, p11, p01, n00, n10, n11, n01, colour, colour, colour, colour);
+            else
+                sink.Smooth(p00, p01, p11, p10, n00, n01, n11, n10, colour, colour, colour, colour);
+            return;
+        }
+        var pm = new Vector3((x0 + x1) * 0.5f, t[4], (z0 + z1) * 0.5f);
+        if (down)
+        {
+            sink.Tri(pm, p01, p00, nm, n01, n00, colour, colour, colour);
+            sink.Tri(pm, p11, p01, nm, n11, n01, colour, colour, colour);
+            sink.Tri(pm, p10, p11, nm, n10, n11, colour, colour, colour);
+            sink.Tri(pm, p00, p10, nm, n00, n10, colour, colour, colour);
+        }
+        else
+        {
+            sink.Tri(pm, p00, p01, nm, n00, n01, colour, colour, colour);
+            sink.Tri(pm, p01, p11, nm, n01, n11, colour, colour, colour);
+            sink.Tri(pm, p11, p10, nm, n11, n10, colour, colour, colour);
+            sink.Tri(pm, p10, p00, nm, n10, n00, colour, colour, colour);
+        }
+    }
+
+    /// <summary>
+    /// The shading normal of a lower end at its corner <paramref name="q"/> (height <paramref name="mine"/>): the mean slope
+    /// of the ends of the same kind in the columns round the corner that meet it there, as <see cref="TopVertex"/> does for
+    /// the highest tops, so a tunnel's roof is lit as one surface and not a facet a column.
+    /// </summary>
+    private Vector3 EndVertex(ReadOnlySpan<int> ringCol, int rs, int a, int b, int q, int e, float mine, bool down)
+    {
+        int va = a + 1 + (q & 1), vb = b + 1 + (q >> 1);
+        float dx = 0, dz = 0;
+        var n = 0;
+        for (var k = 0; k < 4; k++)
+        {
+            var nc = ringCol[(vb - 1 + (k >> 1)) * rs + va - 1 + (k & 1)];
+            if (nc < 0)
+                continue;
+            var len = _count[nc] * 2;
+            for (var f = (e & 1) == 1 ? 1 : 2; f < len; f += 2)
+            {
+                if (!(MathF.Abs(EndCorner(nc, f, 3 - k) - mine) < GroundSkin.SameSurface))
+                    continue;
+                var t = End(nc, f);
+                dx += (t[1] + t[3] - t[0] - t[2]) * 0.5f;
+                dz += (t[2] + t[3] - t[0] - t[1]) * 0.5f;
+                n++;
+                break;
+            }
+        }
+        if (n == 0)
+            return down ? -Vector3.UnitY : Vector3.UnitY;
+        var nv = Vector3.Normalize(new Vector3(-dx / n, Size, -dz / n));
+        return down ? -nv : nv;
     }
 
     /// <summary>
@@ -1113,106 +1200,60 @@ public sealed partial class TerrainEdits : IDigGround
     }
 
     /// <summary>
-    /// The sides of one column facing neighbour (ni, nj) along the edge p..q (outward normal <paramref name="n"/>). The
-    /// column's top is at <paramref name="tp"/>, <paramref name="tq"/> at the edge's ends; the neighbour (<paramref name="nc"/>,
-    /// -1 not dug) has its tops in <paramref name="nt"/>, corners <paramref name="np"/> and <paramref name="nq"/> at the
-    /// ends; the ground as built is at <paramref name="sp"/>, <paramref name="sq"/> there.
+    /// The sides of one column facing neighbour (ni, nj) along the edge p..q (outward normal <paramref name="n"/>): where
+    /// this column is solid and the next is not, from both columns' span ends at the edge's ends (this one's corners
+    /// <paramref name="qp"/>, <paramref name="qq"/>; the next one's, <paramref name="nc"/>, at <paramref name="np"/>,
+    /// <paramref name="nq"/>), every end sloping (<see cref="GroundSkin.Walls"/>). Where the next column is untouched
+    /// (<paramref name="nc"/> -1) it is solid up to the ground as built, <paramref name="sp"/> to <paramref name="sq"/>
+    /// along the edge, and this column draws the faces both ways (untouched ground draws only its surface).
     /// </summary>
-    private void Side<T>(ref T sink, ReadOnlySpan<float> s, int c, float top, int ni, int nj, Vector2 p, Vector2 q, Vector3 n,
-        float tp, float tq, int nc, ReadOnlySpan<float> nt, int np, int nq, float sp, float sq) where T : struct, IDigFaceSink
+    [SkipLocalsInit] // (stack scratch, written before it is read)
+    private void Side<T>(ref T sink, ReadOnlySpan<float> s, int c, int ni, int nj, Vector2 p, Vector2 q, Vector3 n,
+        int qp, int qq, int nc, int np, int nq, float sp, float sq) where T : struct, IDigFaceSink
     {
         if ((uint)ni >= (uint)ColsX || (uint)nj >= (uint)ColsZ)
             return; // the terrain's edge
-        var topK = s.Length - 2;
+        var len = s.Length;
+        Span<float> aP = stackalloc float[GroundSkin.MaxEnds];
+        Span<float> aQ = stackalloc float[GroundSkin.MaxEnds];
+        Span<float> bP = stackalloc float[GroundSkin.MaxEnds];
+        Span<float> bQ = stackalloc float[GroundSkin.MaxEnds];
+        // The lowest span reaches down for ever: clamp it under bedrock so the walls' lines stay finite (-inf less -inf is NaN).
+        var floor = Bedrock - 1000f;
+        for (var e = 0; e < len; e++)
+        {
+            aP[e] = MathF.Max(EndCorner(c, e, qp), floor);
+            aQ[e] = MathF.Max(EndCorner(c, e, qq), floor);
+        }
+        Span<GroundSkin.WallPiece> pieces = stackalloc GroundSkin.WallPiece[GroundSkin.MaxPieces];
+        var topSpan = len / 2 - 1;
+        int nlen, w;
         if (nc >= 0)
         {
-            // Both dug: where this column is solid and the next is not, facing out (the next column draws its own).
-            var ns = new ReadOnlySpan<float>(_spans[nc], 0, _count[nc] * 2);
-            var nTop = ns.Length - 2;
-            float ntp = nt[np], ntq = nt[nq];
-            for (var k = 0; k < s.Length; k += 2)
+            nlen = _count[nc] * 2;
+            for (var f = 0; f < nlen; f++)
             {
-                var lo = s[k];
-                var hi = s[k + 1];
-                var covered = k < topK;
-                // Walk the next column's spans that overlap [lo, hi]: the gaps between them are open faces.
-                var y = lo;
-                var onTop = false; // (y is the next column's sloping top)
-                var done = false;
-                for (var m = 0; m < ns.Length && y < hi; m += 2)
-                {
-                    if (ns[m + 1] <= y)
-                        continue;
-                    if (ns[m] >= hi)
-                        break;
-                    if (ns[m] > y)
-                        Wall(ref sink, p, q, y, y, ns[m], ns[m], n, c, covered);
-                    y = MathF.Max(y, ns[m + 1]);
-                    if (m != nTop)
-                        continue;
-                    onTop = true;
-                    if (k == topK)
-                    {
-                        // Two tops side by side: the wall is what this one stands over the other (nothing where they are one surface).
-                        Between(ref sink, p, q, ntp, ntq, tp, tq, n, c, false);
-                        done = true;
-                    }
-                }
-                if (done)
-                    continue;
-                if (k == topK)
-                {
-                    if (onTop || y < hi)
-                        Between(ref sink, p, q, onTop ? ntp : y, onTop ? ntq : y, tp, tq, n, c, false);
-                }
-                else if (y < hi)
-                    Between(ref sink, p, q, onTop ? ntp : y, onTop ? ntq : y, hi, hi, n, c, covered);
+                bP[f] = MathF.Max(EndCorner(nc, f, np), floor);
+                bQ[f] = MathF.Max(EndCorner(nc, f, nq), floor);
             }
+            w = GroundSkin.Walls(aP[..len], aQ[..len], bP[..nlen], bQ[..nlen], pieces);
+            for (var k = 0; k < w; k++)
+                Piece(ref sink, p, q, pieces[k], n, c, pieces[k].Span < topSpan);
             return;
         }
         // The next column is untouched heightfield: solid up to its surface along the shared edge.
-        for (var k = 0; k < s.Length; k += 2)
-        {
-            float lo = s[k], hi = s[k + 1];
-            var covered = k < topK;
-            if (!covered && lo <= MathF.Min(sp, sq))
-            {
-                // The highest span: its sloping top against the ground as built, standing over it or dug under it.
-                Between(ref sink, p, q, sp, sq, tp, tq, n, c, false);
-                Between(ref sink, p, q, tp, tq, sp, sq, -n, c, MathF.Max(sp, sq) < top);
-                continue;
-            }
-            // This column's ground standing above the next one's surface: faces out. Air over this span (up to the next
-            // span, or the sky) below the next column's surface: the dug wall, facing in.
-            var g1 = covered ? s[k + 2] : float.PositiveInfinity;
-            Sloped(ref sink, p, q, sp, sq, lo, hi, true, n, c, covered);
-            Sloped(ref sink, p, q, sp, sq, hi, g1, false, -n, c, covered || MathF.Max(sp, sq) < top);
-        }
+        (bP[0], bP[1], bQ[0], bQ[1]) = (floor, MathF.Max(sp, floor), floor, MathF.Max(sq, floor));
+        w = GroundSkin.Walls(aP[..len], aQ[..len], bP[..2], bQ[..2], pieces);
+        for (var k = 0; k < w; k++)
+            Piece(ref sink, p, q, pieces[k], n, c, pieces[k].Span < topSpan);
+        // Air in this column under the next one's surface: the dug wall, facing in.
+        w = GroundSkin.Walls(bP[..2], bQ[..2], aP[..len], aQ[..len], pieces);
+        for (var k = 0; k < w; k++)
+            Piece(ref sink, p, q, pieces[k], -n, c, pieces[k].Under < topSpan || MathF.Max(sp, sq) < s[^1]);
     }
 
-    /// <summary>
-    /// The wall along p..q between a lower line (<paramref name="loP"/>, <paramref name="loQ"/>) and an upper one, where the
-    /// upper really is above: all of it, the part to one side of where they cross, or nothing.
-    /// </summary>
-    private void Between<T>(ref T sink, Vector2 p, Vector2 q, float loP, float loQ, float hiP, float hiQ, Vector3 n, int c, bool covered) where T : struct, IDigFaceSink
-    {
-        const float eps = 0.001f;
-        float dp = hiP - loP, dq = hiQ - loQ;
-        if (dp <= eps && dq <= eps)
-            return;
-        if (dp >= -eps && dq >= -eps)
-        {
-            Wall(ref sink, p, q, loP, loQ, MathF.Max(hiP, loP), MathF.Max(hiQ, loQ), n, c, covered);
-            return;
-        }
-        var u = dp / (dp - dq);
-        var m = Vector2.Lerp(p, q, u);
-        var h = loP + (loQ - loP) * u;
-        if (dp > 0)
-            Wall(ref sink, p, m, loP, h, hiP, h, n, c, covered);
-        else
-            Wall(ref sink, m, q, h, loQ, h, hiQ, n, c, covered);
-    }
+    private void Piece<T>(ref T sink, Vector2 p, Vector2 q, in GroundSkin.WallPiece w, Vector3 n, int c, bool covered) where T : struct, IDigFaceSink =>
+        Wall(ref sink, Vector2.Lerp(p, q, w.U0), Vector2.Lerp(p, q, w.U1), w.Lo0, w.Lo1, w.Hi0, w.Hi1, n, c, covered);
 
     /// <summary>
     /// <see cref="Side{T}"/> for a column with a level top (a smoothed rim's: TerrainEditsSmooth.cs), whose neighbours'

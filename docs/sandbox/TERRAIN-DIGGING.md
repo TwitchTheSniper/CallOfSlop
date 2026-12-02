@@ -15,8 +15,8 @@ overhangs, tunnels and caves above caves are all just spans.
 - **Queries.** `TerrainData.Sample`, `GroundBelow`, `CeilingAbove`, `SolidAt`, `NormalBelow` and the ray cast answer
   from a dug column first. `HeightfieldCollision.HasVoids` is true once anything is dug, so movement, grenades and
   ragdolls take their cave-aware paths. A column's highest top slopes (see "Smooth tops"): height, normal, solidity and
-  ray hits all read that slope. Lower tops and undersides are level. Between columns whose changes differ a lot there is
-  still a wall: a ledge up to `World.StepHeight` is a step, and anything higher is a wall.
+  ray hits all read that slope, and so do every lower top and underside (see "Every surface slopes"). Between columns
+  whose ends don't meet there is still a wall.
 - **Drawing.** Only the faces where solid meets air are drawn (`TerrainEdits.CellFaces`). Where a dug column meets
   untouched ground, its wall follows that ground's sloping surface so the seam is closed. The terrain renderer turns dug
   cells into degenerate triangles in place (a chunk's index range never changes length). The faces go into one small
@@ -75,6 +75,38 @@ out from the spans, the same on every peer.
   or one next to it changes (`Bump`). The arrays grow with the columns, so a query never allocates.
 - **Level still:** floating islands' columns and the columns along a smoothed rim on flat maps. On a planetoid a tall
   rim's outline is still the column grid's staircase seen from above.
+
+## Every surface slopes
+
+The joined skin's first stage (2026-12-02, `GroundSkin.cs`): every span end, each top and each underside of each span,
+has corner heights shared with the columns beside it, the way the highest top has (above). A ledge, a cave's floor and
+a tunnel's roof slope across columns as one surface instead of standing as level squares. Nothing is stored, sent or
+saved for it; it is worked out from the spans when a cell's tops are made, the same on every peer.
+
+- **Which ends meet.** At a corner, an end meets an end of the same kind (top with top, underside with underside) in a
+  column beside it when their spans overlap in height and so does the air beside them: nothing solid in either column
+  lies between the two (`GroundSkin.Match`). It takes the mean of the ends it meets; a lower top that meets another
+  column's open (highest) top takes that top's height, so a tunnel's floor runs out into the pit it opens on. The
+  highest top keeps its own rules (above: the ground as built, untouched ground pinning it). A cave's roof or floor
+  that runs out to untouched ground ends at a wall there.
+- **Order.** A column's ends stay in order at every corner (`GroundSkin.Order`): a span at least `MinSpan` thick (a
+  thin span's underside and top go to their mean less and plus half of it), and a tunnel's floor and roof may meet at
+  a corner but never cross. A lower end's middle is the span's own end, held within `MiddleSlack` of its corners'
+  mean, so volumes and depths stay as dug.
+- **Walls.** On the edge between two columns the wall is what one column's solid leaves uncovered by the other's,
+  measured from both columns' corners at the edge's two ends (`GroundSkin.Walls`): where lines cross the edge is cut,
+  so every piece lies between two straight lines, and where two ends share both corners there is no wall. Against
+  untouched ground it is solid up to the ground as built, and the dug column draws the faces both ways.
+- **Queries.** `TerrainData.GroundBelow`, `CeilingAbove`, `SolidAt`, `NormalBelow` and the ray read the sloped ends
+  (`TerrainEdits.TrySkin`; on a planetoid `PlanetEdits.TrySkin`, `Altitude`, `GroundUnder`, `NormalUnder`,
+  `SegmentHit`, `HitNormal`), so feet on a cave's floor rest on what is drawn. A column's lower ends' corners are kept
+  per column (`_lower`, five floats an end), made room for when its spans change, so a query never allocates.
+- **The classic mover** judges a roof over a move where the body would stand on the ground under it, so a jump under a
+  roof onto a rising floor doesn't land the head in the roof.
+- **Shading.** Ends that meet at a corner share a shading normal there (`EndVertex`); undersides take the dug and ore
+  shades as before.
+- **Not yet:** walls still stand on the column grid (stage 2 rounds them), and floating islands and smoothed rims keep
+  level ends.
 
 ## What it costs
 

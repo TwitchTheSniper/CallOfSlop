@@ -101,10 +101,18 @@ design meshes 1.3 ms of it drawn one by one; with every design body's solid mesh
 (`Renderer.QueueDesign`, `FlushDesigns`) and their hidden design elements skipped part by part (`ConstructRender.NoLook`),
 render 0.8 / 0.9-1.1 ms and median fps 619 / 425 to 843-1031 / 862-891.
 
-`tools/bench/litship.json` (`--bench litship [--design FILE]`) boards a ship design (`"design"`, the Zero Day; its spots are
-`"do"` actions in place of a `"view"`: the window tool's `local X,Y,Z LX,LY,LZ` in the design's frame), opens its doors and
-looks down its rooms: the dynamic lights' cost (the clusters, docs/render/OPENGL46.md). Each spot also records `lampsLit`,
-`lampsNear` and `lightsSent`. Run it with Baked ship lighting on and off (`baked_ship_light=False` in the `--save-dir`'s
+`tools/bench/litship.json` (`--bench litship [--design FILE]`) boards a ship design (`"design"`, the Horizon Freighter, the
+biggest shipped design, with 19 lamp-lit rooms on two decks; until 2026-12-02 it named the deleted Zero Day design and failed
+at start-up). Its spots are `"do"` actions in place of a `"view"`: the window tool's `local X,Y,Z LX,LY,LZ` in the design's
+body frame (`--design-check NAME --air` prints each room's floor). The setup opens the deck 1 chain of doors and two on
+deck 2; the spots look down that chain both ways (`aboard_aft`, `aboard_fore`), into a lit room (`aboard_room`), down the deck
+2 corridor (`aboard_deck2`), at the hull from outside by day (`outside_day`), and walk the deck 1 corridor while measuring
+(`aboard_walk`): the dynamic lights' cost (the clusters, docs/render/OPENGL46.md) and the dark-interior maps', whose near
+ring re-centres every metre walked. Each spot also records `lampsLit`, `lampsNear` and `lightsSent`.
+
+**Moving spots.** A spot may have both a `"view"` and a `"do"`: the view first, then the actions. `"do": "hold MoveForward 5"`
+with a short `"settle"` moves the eye while the spot measures (`aboard_walk`, and `works_walk` in `factory.json`, which flies
+into the works' bays). The held key outlasts the spot, so a moving spot goes last in its file. Run it with Baked ship lighting on and off (`baked_ship_light=False` in the `--save-dir`'s
 settings) and with `--no-light-clusters` for the before.
 
 `tools/bench/*.json`: `map`, `survival`, `calm`, `start` (a story start), `size`, `settle`, `frames`, `setup` (window-tool

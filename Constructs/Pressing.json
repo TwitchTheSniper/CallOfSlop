@@ -2376,6 +2376,33 @@
      "body": "like",
      "along": "z",
      "dieFeatures": false
+    },
+    {
+     "id": "modsocket",
+     "like": "Module Socket 1x1",
+     "label": "module socket",
+     "preset": "plate 100x10x100 steel",
+     "auto": false,
+     "body": "module",
+     "dieFeatures": false
+    },
+    {
+     "id": "modplug",
+     "like": "Module Plug 1x1",
+     "label": "module plug",
+     "preset": "plate 100x10x100 steel",
+     "auto": false,
+     "body": "module",
+     "dieFeatures": false
+    },
+    {
+     "id": "modstand",
+     "like": "Module Stand 1x1",
+     "label": "module stand",
+     "preset": "plate 100x10x100 steel",
+     "auto": false,
+     "body": "module",
+     "dieFeatures": false
     }
    ]
   },
