@@ -43,6 +43,7 @@ public sealed partial class PlanetEdits
     private int[] _queue = new int[256];
     private int _qHead, _qTail;
     private int _passFor = -1, _passWet, _scan;
+    private int _passCols, _pubCols; // (columns sorted when the pass in work, and the one in use, started: later ones it doesn't speak for)
     private bool _passOn;
 
     /// <summary>Bumped each time a newly worked-out flood is put in use (the drawing remakes its water then).</summary>
@@ -81,8 +82,8 @@ public sealed partial class PlanetEdits
         sea = false;
         ColumnAt(x, y, z, out var f, out var ci, out var cj);
         var c = Col(f, ci, cj);
-        if (c < 0)
-            return false;
+        if (c < 0 || c >= _pubCols || Generation != _seenGeneration)
+            return false; // (untouched, or dug since the flood in use was worked out, or a new match's ground not yet sorted: the ground as built answers)
         top = _count[c] > 0 ? _spans[c][_count[c] * 2 - 1] : float.NegativeInfinity;
         sea = c < _wSrc.Length && !float.IsNaN(_wSrc[c]);
         if (Flood(c, out level))
@@ -163,6 +164,7 @@ public sealed partial class PlanetEdits
             _passOn = true;
             _passFor = Version;
             _passWet = _wetCols.Count;
+            _passCols = _cellsSeen * Sub * Sub;
             _workStamp = Math.Max(_pubStamp, _workStamp) + 1;
             _floodedWork.Clear();
             _scan = 0;
@@ -214,6 +216,7 @@ public sealed partial class PlanetEdits
         // Done: put it in use.
         _pubIsA = !_pubIsA;
         _pubStamp = _workStamp;
+        _pubCols = _passCols;
         (_floodedPub, _floodedWork) = (_floodedWork, _floodedPub);
         _passOn = false;
         FloodVersion++;
@@ -339,6 +342,7 @@ public sealed partial class PlanetEdits
         _passOn = false;
         _passFor = -1;
         _passWet = 0;
+        _passCols = _pubCols = 0;
         _qHead = _qTail = 0;
         FloodVersion++;
     }

@@ -97,10 +97,10 @@ public sealed partial class Planetoid
     {
         if (!HasSeasCached)
             return -1;
-        if (_edits is { Any: true, Wet: true } e && e.DugWater(x, y, z, out var level, out _, out var sea))
+        if (_edits is { Any: true, Wet: true } e && e.DugWater(x, y, z, out var level, out var top, out var sea))
         {
-            if (float.IsNaN(level) || h > level + WaterTolerance)
-                return -1;
+            if (float.IsNaN(level) || h > level + WaterTolerance || h < top - 0.5)
+                return -1; // (dry, over the water, or a cave's floor under the column's top)
             var depth = (float)Math.Max(level - h, 0);
             return sea ? Math.Max(depth, WaterDepthBuilt(x, y, z, h, seaMask, riverMask)) : depth;
         }
