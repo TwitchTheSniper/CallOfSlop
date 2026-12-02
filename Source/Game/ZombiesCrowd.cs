@@ -188,7 +188,7 @@ public sealed partial class Game
             // slowed (those end in a moment; a burn's damage is still to pay), or one just woken.
             if (z.State != ZState.Chase || now - z.CrowdWokeAt < tuning.MinAwake || z.Slug || z.Grabbing || z.PounceUntil > now
                 || z.BurnUntil > now || z.StunnedUntil > now || z.SlowUntil > now || z.SbBody != 0 // (nor a Sandbox spawner's own: it counts them, GameSandboxSpawns.cs)
-                || z.SbWild || !CrowdCarries(z.Type)) // (nor a wild one, which the wilds count, nor a type the crowd can't take: CrowdCarries)
+                || z.SbWild || z.SbNest != 0 || !CrowdCarries(z.Type)) // (nor a wild one, which the wilds count, nor a nest's matriarch, which its nest watches, nor a type the crowd can't take: CrowdCarries)
                 continue;
             var healthy = z.Health == z.MaxHealth && z.Limbs == 0;
             // Far: a healthy one as soon as it counts past the demote range (awake a while); a stray (hurt, or a limb
