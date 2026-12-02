@@ -312,7 +312,7 @@ public static class ModuleFitters
                     break;
                 foreach (var st in sb.ModSockets)
                 {
-                    if (!st.Stand || st.Module >= 0 || st.W != s.W || st.L != s.L || st.Round != s.Round || st.InTheWay >= 0 || Busy(world, sb, st.Plate))
+                    if (!st.Stand || st.Module >= 0 || st.W != s.W || st.L != s.L || st.Round != s.Round || st.Fine != s.Fine || st.Cells != s.Cells || st.InTheWay >= 0 || Busy(world, sb, st.Plate))
                         continue;
                     stands++;
                     var fitter = IdleFitter(world, wj, rig, face, FaceOf(sb, st.Plate), kg, out var no);

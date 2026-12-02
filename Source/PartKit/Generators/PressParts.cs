@@ -792,7 +792,7 @@ public sealed partial class PressParts : IPartGenerator
             Pattern("steel", "Steel Plate", "steel plate", "plate 50x10x50 steel"),
             Pattern("tread", "Tread Plate 1 m", "tread plate", "plate 100x10x100 steel", features: treads),
             Pattern("armour", "Armour Plate 1 m", "armour plate", "plate 100x20x100 steel", features: rivets),
-            Pattern("grate", "Mesh Grate 1 m", "ribbed plate", "plate 100x10x100 steel", features: ribs)).And(More("plate")).And(Phase2("plate")).And(RigPatterns("plate")).And(Trench("plate")).And(WheelDie("plate")).And(StockpileDie("plate"));
+            Pattern("grate", "Mesh Grate 1 m", "ribbed plate", "plate 100x10x100 steel", features: ribs)).And(More("plate")).And(Phase2("plate")).And(RigPatterns("plate")).And(Trench("plate")).And(WheelDie("plate")).And(StockpileDie("plate")).And(SocketDie("plate"));
         var dies = Py.L(
             SizedDie("Bracket", ["l-angle", "plate", "solid"], metals, [10, 2880], [10, 800], [0.5, 8], 1, 0.02, bracket, bracketPatterns),
             SizedDie("Housing", ["hollow", "solid"], metals, [15, 2880], [15, 3200], [0.5, 8], 2, 0.01, housing, housingPatterns),
