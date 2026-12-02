@@ -82,7 +82,7 @@ public sealed partial class Game
     }
 
     /// <summary>The stance a zombie's hit box has: a crawler's is a prone body's (long and low along its facing).</summary>
-    public static Stance ZombieStance(Zombie z) => z.Crawler ? Stance.Prone : Stance.Stand;
+    public static Stance ZombieStance(Zombie z) => z.Crawler || z.Lurk is ZombieLurk.Prone or ZombieLurk.Under ? Stance.Prone : Stance.Stand; // (lying in the crop or the water: ZombiesAmbush.cs)
 
     /// <summary>A zombie's hit box with its feet at <paramref name="feet"/>: a player's, scaled about the feet by its type's width and height (ZombieTypes.cs).</summary>
     public static Box ZombieBox(Zombie z, Vector3 feet, float yaw)

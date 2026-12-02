@@ -474,7 +474,7 @@
       "label": "Mire", "healthMult": 2, "gait": "walk", "speedMult": 0.85, "damageMult": 0.6, "reachMult": 1.15, "windupMult": 1.1,
       "width": 1.2, "height": 1.05, "skin": "#4e5a52", "shirt": "#3e4038", "pants": "#3a3024", "voicePitch": 0.8, "voiceGain": 1.1,
       "pointsMult": 2, "limbHealthMult": 1.4, "weight": [[1, 0]], "maxAlive": 12,
-      "grabSeconds": 4, "grabDamage": 10, "dress": "reeds"
+      "grabSeconds": 4, "grabDamage": 10, "dress": "reeds", "lurk": "under", "wakeRange": 7
     },
     "stalker": {
       "note": "Lowland jungle: leaf green, runs low, leaps from 6 m, comes in twos.",
@@ -484,18 +484,18 @@
       "pounceRange": 6, "pounceSpeed": 9, "pounceCooldown": 4, "dress": "vines"
     },
     "dropper": {
-      "note": "The tree zombie (jungle crowns, palms): frail, a long leap; perching on a trunk is the ambush thread's.",
+      "note": "The tree zombie (jungle crowns, palms): frail, a long leap; in the wilds it perches on a trunk 6 to 12 m up (lurk perch) and drops on whoever walks under.",
       "label": "Dropper", "healthMult": 0.45, "gait": "run", "speedMult": 1.1, "damageMult": 1.2, "reachMult": 1, "windupMult": 0.7,
       "width": 0.8, "height": 0.85, "skin": "#6a7a48", "shirt": "#3e4a2a", "pants": "#2e3420", "voicePitch": 1.25, "voiceGain": 0.9,
       "pointsMult": 1.5, "limbHealthMult": 0.6, "weight": [[1, 0]], "maxAlive": 8,
-      "pounceRange": 8, "pounceSpeed": 10, "pounceCooldown": 5, "dress": "vines"
+      "pounceRange": 8, "pounceSpeed": 10, "pounceCooldown": 5, "dress": "vines", "lurk": "perch", "wakeRange": 6
     },
     "barkback": {
-      "note": "The forest zombie (highland jungle): bark plates take shots before the body; standing as a dead snag is the ambush thread's.",
+      "note": "The forest zombie (highland jungle): bark plates take shots before the body; in the wilds it stands as a dead snag (lurk snag) until you are 12 m off.",
       "label": "Barkback", "healthMult": 1.6, "gait": "walk", "speedMult": 0.95, "damageMult": 1.3, "reachMult": 1.15, "windupMult": 1.2,
       "width": 1.15, "height": 1.15, "skin": "#5a4a38", "shirt": "#4a3a2a", "pants": "#3a2e22", "voicePitch": 0.7, "voiceGain": 1.2,
       "pointsMult": 2, "limbHealthMult": 1.5, "weight": [[1, 0]], "maxAlive": 8,
-      "armour": 250, "stunImmune": true, "dress": "bark"
+      "armour": 250, "stunImmune": true, "dress": "bark", "lurk": "snag", "wakeRange": 12
     },
     "hollow": {
       "note": "Cloud forest: pale, nearly silent, sprints. Few of them.",

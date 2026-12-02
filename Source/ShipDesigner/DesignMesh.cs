@@ -199,6 +199,25 @@ public sealed class DesignMesh
 
     public void World() => Frame(0, 0, 0, [1, 0, 0], [0, 1, 0], [0, 0, 1]);
 
+    /// <summary>
+    /// Draws <paramref name="draw"/> in a frame set within the current one (its origin and axes in the current frame's units, scaled as it
+    /// is), then puts the current frame back: a game part drawn in its own frame on a piece (<see cref="DesignEngines.DrawPart"/>).
+    /// </summary>
+    public void Within(double ox, double oy, double oz, double[] ax, double[] ay, double[] az, Action draw)
+    {
+        var was = (_ox, _oy, _oz, _x, _y, _z, _scale, _across);
+        var (wx, wy, wz) = Map(ox, oy, oz);
+        var (zx, zy, zz) = Map(0, 0, 0);
+        double[] Dir(double[] v)
+        {
+            var (a, b, c) = Map(v[0], v[1], v[2]);
+            return [a - zx, b - zy, c - zz];
+        }
+        Frame(wx, wy, wz, Dir(ax), Dir(ay), Dir(az));
+        try { draw(); }
+        finally { (_ox, _oy, _oz, _x, _y, _z, _scale, _across) = was; }
+    }
+
     private (double, double, double) Map(double x, double y, double z)
     {
         x *= _scale * _across; y *= _scale; z *= _scale * _across;
