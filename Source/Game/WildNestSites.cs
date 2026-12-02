@@ -2,8 +2,8 @@ using System.Numerics;
 
 namespace CallOfSlop;
 
-/// <summary>One nest's spot (a function of the map: its id is its place in the scatter, so a save names it by that).</summary>
-public readonly record struct NestSite(int Id, Vector3 Dir, byte Kind, bool Matriarch, byte Biome);
+/// <summary>One nest's spot (a function of the map: its id is its place in the scatter, so a save names it by that); <c>Ground</c>: the ground's distance from the centre there (the ground mesh's height at its vertices; within centimetres of its triangles).</summary>
+public readonly record struct NestSite(int Id, Vector3 Dir, byte Kind, bool Matriarch, byte Biome, float Ground);
 
 /// <summary>
 /// The nests' scatter (thread E: <see cref="WildNests"/>): a jittered Fibonacci lattice over the sphere, one candidate a lattice
@@ -90,7 +90,8 @@ public static class WildNestSites
                 }
             if (near)
                 continue;
-            sites.Add(new NestSite(i, new Vector3((float)x, (float)y, (float)z), (byte)n.KindOf[best], Hash(n.Seed, i, 4) < n.Matriarch, (byte)best));
+            var dir = new Vector3((float)x, (float)y, (float)z);
+            sites.Add(new NestSite(i, dir, (byte)n.KindOf[best], Hash(n.Seed, i, 4) < n.Matriarch, (byte)best, (float)(p.Radius + h))); // (the ground mesh's vertex height there: no tile is made off the main thread for it)
         }
         return sites;
     }

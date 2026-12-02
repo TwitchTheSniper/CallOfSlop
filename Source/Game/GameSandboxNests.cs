@@ -50,7 +50,7 @@ public sealed partial class Game
     public IReadOnlyList<NestSite>? NestSites => _nestSites;
 
     public int NestsCleared, NestCrowdFed, NestBodiesMade;
-    public double NestLayMs;
+    public double NestLayMs, NestSweepWorstMs, NestSweepJitMs, NestStandLastMs;
 
     /// <summary>Server, each Sandbox tick before the wilds' risings: lay the sites (once), then once a second stand, take away and watch the nests.</summary>
     private void SandboxNestsTick(SandboxWilds w, double now)
@@ -66,7 +66,13 @@ public sealed partial class Game
         if (now < _nestSweep)
             return;
         _nestSweep = now + 1.0;
+        var j0 = System.Runtime.JitInfo.GetCompilationTime(true);
+        var t0 = Stopwatch.GetTimestamp();
         NestsSweep(w, n, pl, now);
+        var ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        var jit = (System.Runtime.JitInfo.GetCompilationTime(true) - j0).TotalMilliseconds;
+        NestSweepWorstMs = Math.Max(NestSweepWorstMs, ms - jit); // (the check's measure: less the JIT, which a first call pays once)
+        NestSweepJitMs += jit;
     }
 
     /// <summary>The scatter, on a worker (about 800 candidates, each a height, a slope and the biome shares); taken when done.</summary>
@@ -156,7 +162,7 @@ public sealed partial class Game
             var d = who < 0 ? float.MaxValue : MathF.Acos(Math.Clamp(best, -1f, 1f)) * (float)pl.Radius;
             if (!l.AtSet)
             {
-                l.At = pl.Center + s.Dir * pl.SurfaceRadius(s.Dir, out _);
+                l.At = pl.Center + s.Dir * s.Ground; // (found on the worker with the scatter)
                 l.AtSet = true;
             }
             NestWatch(w, n, i, s, l, d, now);
@@ -248,6 +254,7 @@ public sealed partial class Game
             _nestKindMissing[s.Kind] = true;
             return;
         }
+        var t0 = Stopwatch.GetTimestamp();
         var yaw = (float)(WildNestSites.Hash(n.Seed, s.Id, 5) * MathF.Tau);
         var body = ConstructBuild.PlaceNew(Constructs, def, l.At, yaw);
         if (body == null)
@@ -270,6 +277,7 @@ public sealed partial class Game
         body.Rebuild();
         l.Body = body;
         NestBodiesMade++;
+        NestStandLastMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
     }
 
     /// <summary>The matriarch rises on her nest's site, her health as she was left.</summary>
@@ -336,7 +344,7 @@ public sealed partial class Game
         var from = Vector3.Normalize(p.Position - pl.Center);
         var t = MathF.Min(1f, 220f / MathF.Max(d, 1f)) * (0.85f + 0.15f * SbRand());
         var dir = Vector3.Normalize(Vector3.Lerp(from, s.Dir, t));
-        var feet = pl.Center + dir * pl.SurfaceRadius(dir, out _);
+        var feet = pl.Center + dir * (float)(pl.Radius + pl.HeightAt(dir.X, dir.Y, dir.Z)); // (one height: SurfaceRadius may make a whole ground tile there)
         if (!SandboxCrowdCovers(feet))
             return;
         _sbJobs.Add(new SbJob
@@ -489,7 +497,21 @@ public sealed partial class Game
         _nestLive = [];
         _nestSweep = 0;
         NestsCleared = NestCrowdFed = NestBodiesMade = 0;
+        NestSweepWorstMs = 0;
         Array.Clear(_nestKindMissing);
+    }
+
+    /// <summary>Check: zombies queued for the crowd and not yet in it.</summary>
+    internal int CrowdQueued
+    {
+        get
+        {
+            var q = 0;
+            foreach (var j in _sbJobs)
+                if (j.Crowded)
+                    q += j.Left;
+            return q;
+        }
     }
 
     /// <summary>Check (--wilds-check --nests): the live state of nest <paramref name="i"/> of <see cref="NestSites"/>.</summary>

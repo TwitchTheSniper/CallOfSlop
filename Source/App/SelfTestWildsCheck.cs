@@ -4,7 +4,7 @@ using System.Numerics;
 namespace CallOfSlop;
 
 /// <summary>
-/// <c>--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]</c>: headless, a map's wild zombies (GameSandboxWilds.cs)
+/// <c>--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]</c> (<c>--nests</c>: the nests instead, SelfTestWildsNests.cs): headless, a map's wild zombies (GameSandboxWilds.cs)
 /// round a host standing still (immune) on a planetoid, at the pole, 700 m off it and at a jungle spot (or the one named), a shot at
 /// three quarters of the run (a noise surge). Per spot:
 /// the trunks (a shot meets one, a body inside one is blocked, a walk into one stops at it), then S game seconds (60
@@ -41,8 +41,11 @@ public static partial class SelfTest
             }
             map.RestoreProps();
             World.SetMap(map);
-            foreach (var (la2, lo2) in spots)
-                failed += WildsSpot(map, la2, lo2, seconds);
+            if (args.Any(a => a.Equals("--nests", StringComparison.OrdinalIgnoreCase)))
+                failed += WildsNests(map, After("--seconds") != null ? seconds : 90); // (the nests instead: SelfTestWildsNests.cs)
+            else
+                foreach (var (la2, lo2) in spots)
+                    failed += WildsSpot(map, la2, lo2, seconds);
             Line(failed == 0 ? "DONE" : $"DONE, {failed} problem(s)");
         }
         return failed;
