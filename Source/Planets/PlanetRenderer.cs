@@ -150,6 +150,7 @@ public sealed unsafe partial class PlanetRenderer
         in vec4 vColor;
         #ifdef DUG_FACES
         in float vLoose; // dug ground: 1 on a fill or an ore face, which takes no rock layers (PlanetRendererDug, PlanetEdits.LooseShade)
+        in float vSky;   // dug ground: the share of the sky that reaches it (PlanetEdits.SkyAt; mines are dark, brief K2)
         #endif
         uniform sampler2DArray uTex;
         #ifdef DUG_MASK
@@ -394,6 +395,9 @@ public sealed unsafe partial class PlanetRenderer
                 float ground = Tri(vTex * 0.5, w, uGroundLayer);
                 float rock = ra > 0.01 ? Tri(vTex * 0.13 + 0.37, w, uRockLayer) : 0.0;
                 vec3 col = base * mix(ground, rock, ra) * 1.25;
+                #ifdef DUG_FACES
+                gUnderSky = vSky; // (sky and sun fall to the floor where little sky reaches: Lighting.cs)
+                #endif
                 lit = ApplyLightAt(col, n, 0.0, vWorld);
                 // ApplyLightAt's ambient leans on uUp (the camera's up in a star system, world +Y otherwise: LightSetup.Up); here the
                 // sky is above this point's own "up", so swap the one for the other, scaled as ApplyLightAt scaled its own (gLitAmb).
