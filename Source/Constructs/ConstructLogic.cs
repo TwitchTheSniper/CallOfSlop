@@ -255,6 +255,9 @@ public static class ConstructLogic
                     case CLogic.PlannerConsole:
                         next = PlannerConsoleRows.GapCount(c, i); // (how many gaps the works check found on its network)
                         break;
+                    case CLogic.Utilities:
+                        next = LogicInputs.Utilities(c, i, ref p, d);
+                        break;
                     case CLogic.Cipher:
                         next = p.Mem; // (a data centre terminal's carrier: the server sets it, GameStoryFragments.cs)
                         break;

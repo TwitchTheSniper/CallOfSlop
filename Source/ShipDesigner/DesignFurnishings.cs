@@ -85,12 +85,12 @@ public static partial class DesignFurnishings
         new(CrewConsole, "Crew", 0.55, 0.22, 1.8, true, "The crew console: the ship's roster and its articles. Use it to see your hands, and, docked at a station, to sign on people looking for a berth (docs/sandbox/crew.md). Each hand wants a bunk, food and water from the hold, and a share of the take.", CrewConsoleDraw),
         new(CrewBench, "Crew", 0.6, 0.4, 1.4, true, "The crew hiring bench, for debugging crew (docs/sandbox/crew.md \"The crew hiring bench\"): the crew console's panel and a Debug tab. Hire anyone from any power, free and anywhere, fire, kill and heal hands, set their skill, experience, morale and loyalty, put them at any station, turn their bodies off and on, and run a crew day. Works for the host or in Creative.", CrewBenchDraw),
         // ---- Command
-        new(DesignArmour.Console, "Command", 0.6, 0.15, 1.6, true, "A utilities console in the wall: eight numbered buttons (1 to 4 on the top row, 5 to 8 below). Each armour plate set to a button is worked by it: a press has their rams push them out, another lets them go.", UtilitiesConsole),
+        new(DesignArmour.Console, "Command", 0.6, 0.15, 1.6, true, "A utilities console in the wall: eight numbered buttons (1 to 4 on the top row, 5 to 8 below). Each armour plate set to a button is worked by it: a press has their rams push them out, another lets them go. Each button is also an output, on or off, to wire to anything (the game's Utilities Console).", Real),
         new("Chart table", "Command", 0.8, 0.5, 1.0, false, "A lit chart table for plotting (the game's Chart Table).", Real),
         new("Engineer's panel", "Command", 0.8, 0.2, 1.9, true, "A wall panel of gauges for the ship's systems (the game's Engineer's Panel): it reads the circuit's charge.", Real),
-        new("Sensor console", "Command", 0.6, 0.4, 1.4, true, "A sensor operator's console: a sweep screen and a track board.", m => Desk(m, Gl, 1)),
+        new(SensorConsole, "Command", 0.6, 0.4, 1.4, true, "A sensor operator's console: a sweep screen and a track board, and a stool. Sit at it for the radar scope; its own 10 km set locks a contact for the missiles with no Fire Director (the game's Sensor Console).", Real),
         new("Gunnery console", "Command", 0.6, 0.4, 1.4, true, "A gunnery console with a sight screen and arming switches (the game's Gunnery Console).", Real),
-        new("Comms console", "Command", 0.6, 0.4, 1.4, true, "A comms desk: a handset, a set of dials and a screen.", m => Desk(m, Green, 3)),
+        new(CommsConsole, "Command", 0.6, 0.4, 1.4, true, "A comms desk: a handset, a set of dials and a screen. A long-range radio sender: what is wired into it goes out on its channel to 50 km (the game's Comms Console).", Real),
         // ---- Galley
         new("Mess table", "Galley", 1.2, 0.95, 0.9, false, "A mess table with a bench either side (the game's Ship Mess Table).", Real),
         new("Galley range", "Galley", 0.9, 0.35, 1.9, true, "A galley counter with its hob and a hood (the game's Ship Galley Range).", Real),
@@ -213,14 +213,14 @@ public static partial class DesignFurnishings
             m.Box(sx * (r + 0.02) - 0.08, plinth - 0.01, -0.08, sx * (r + 0.02) + 0.08, h - 0.6 * r, 0.08, Steel);
     }
 
-    /// <summary>The utilities console (Karl, 2026-11-27: "a utilities console, similar to the in-wall bits"): a slim wall cabinet, its
-    /// face with two rows of four heavy guarded buttons, each its own leaf (<see cref="DesignArmour.ButtonLeaf"/> + its number - 1) that the
-    /// game makes a button of its own (DesignParts.Armour.cs).</summary>
     /// <summary>The crew console's kind (DesignParts.Crew.cs opens the Crew panel from it).</summary>
     public const string CrewConsole = "Crew console";
 
     /// <summary>The crew hiring bench's kind (DesignParts.Crew.cs: the Crew panel with its Debug tab, UiCrewBench.cs).</summary>
     public const string CrewBench = "Crew hiring bench";
+
+    /// <summary>The sensor and comms desks' kinds (built as the Sensor and Comms Consoles: DesignRealParts.Table).</summary>
+    public const string SensorConsole = "Sensor console", CommsConsole = "Comms console";
 
     private static void CrewBenchDraw(DesignMesh m)
     {
@@ -254,20 +254,6 @@ public static partial class DesignFurnishings
         m.Box(0.33, 0.926, 0.1, 0.41, 0.936, 0.12, Green);
         Front(m, -0.5, 0.15, 0.5, 0.8, 0.12, A); // the articles' drawer front
         m.Box(-0.1, 0.62, 0.122, 0.1, 0.66, 0.15, Steel); // its pull
-    }
-
-    private static void UtilitiesConsole(DesignMesh m)
-    {
-        Body(m, 0.6, 0.15, 1.6, G);
-        Front(m, -0.52, 0.85, 0.52, 1.5, 0.15, A);
-        Front(m, -0.52, 0.2, 0.52, 0.75, 0.15, Steel); // (its service hatch)
-        m.Box(-0.6, 1.56, -0.15, 0.6, 1.6, 0.17, Am);
-        for (var k = 0; k < DesignArmour.ConsoleButtons; k++)
-        {
-            double x = -0.39 + (k % 4) * 0.26, y = k < 4 ? 1.25 : 0.98;
-            m.Box(x - 0.1, y - 0.1, 0.156, x + 0.1, y + 0.1, 0.17, Bk); // (its guard ring)
-            m.Leaf(DesignArmour.ButtonLeaf + k, () => m.Box(x - 0.065, y - 0.065, 0.16, x + 0.065, y + 0.065, 0.2, k < 4 ? Red : Am));
-        }
     }
 
     private static void Scrubber(DesignMesh m)

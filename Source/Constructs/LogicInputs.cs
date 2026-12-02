@@ -60,9 +60,49 @@ public static class LogicInputs
         return open != ConstructConfig.Get(p, d, CfgKey.Invert, 0) >= 0.5f ? 1 : 0;
     }
 
+    /// <summary>The keyed parts: a press names one of their key boxes.</summary>
+    public static bool Keyed(ConstructPartDef d) => d.Logic is CLogic.Numpad or CLogic.CodeLock or CLogic.Utilities;
+
+    /// <summary>
+    /// A utilities console's step: its buttons' bits (<see cref="CfgKey.Value"/>, a setting, so a save and a join keep them) put out on
+    /// its eight outputs, 1 or 0 each. Its <see cref="CPart.Reading"/> is the bits, which clients read for the look line.
+    /// </summary>
+    public static float Utilities(Construct c, int part, ref CPart p, ConstructPartDef d)
+    {
+        var bits = UtilityBits(p, d);
+        p.Reading = bits;
+        var at = c.PortBase.Length > part ? c.PortBase[part] : -1;
+        if (at >= 0)
+            for (var k = 0; k < LogicBlocks.BusWidth; k++)
+                c.PortOut[at + k] = (bits >> k) & 1;
+        p.Out1 = (bits >> 1) & 1;
+        return bits & 1;
+    }
+
+    /// <summary>A utilities console's buttons that are on, a bit each (button 1 is bit 0).</summary>
+    public static int UtilityBits(in CPart p, ConstructPartDef d) => (int)Math.Clamp(ConstructConfig.Get(p, d, CfgKey.Value, 0), 0, (1 << LogicBlocks.BusWidth) - 1);
+
+    /// <summary>The look line's state of a utilities console: the buttons that are on.</summary>
+    public static string UtilityLook(int bits)
+    {
+        if (bits == 0)
+            return "all off";
+        var s = "on:";
+        for (var k = 0; k < LogicBlocks.BusWidth; k++)
+            if ((bits >> k & 1) != 0)
+                s += " " + (char)('1' + k);
+        return s;
+    }
+
     /// <summary>Server: a key goes down.</summary>
     public static void Press(ref CPart p, ConstructPartDef d, char key)
     {
+        if (d.Logic == CLogic.Utilities)
+        {
+            if (key is >= '1' and < (char)('1' + LogicBlocks.BusWidth))
+                SetValue(ref p, d, UtilityBits(p, d) ^ 1 << (key - '1'));
+            return;
+        }
         var numpad = d.Logic == CLogic.Numpad;
         if (key is >= '0' and <= '9')
         {
@@ -116,7 +156,7 @@ public static class LogicInputs
 
 public sealed partial class ConstructEdits
 {
-    /// <summary>Server: a key of a Numpad or Code Lock pressed. Anyone in reach may press one; a lock's code is its defence.</summary>
+    /// <summary>Server: a key of a Numpad, Code Lock or utilities console pressed. Anyone in reach may press one; a lock's code is its defence.</summary>
     public string? KeyPress(ConstructWorld world, Vector3 eye, ushort body, ushort part, char key)
     {
         if (world.Get(body) is not { } c || part >= c.PartCount || c.Loose)
@@ -125,7 +165,7 @@ public sealed partial class ConstructEdits
             c.Rebuild();
         ref var p = ref c.Parts[part];
         var d = p.D;
-        if (d.Logic is not (CLogic.Numpad or CLogic.CodeLock))
+        if (!LogicInputs.Keyed(d))
             return "that keypad is gone";
         if (p.Broken)
             return $"the {d.Name} is wrecked";
@@ -134,7 +174,11 @@ public sealed partial class ConstructEdits
         LogicInputs.Press(ref p, d, key);
         world.ReadingDirty.Add((c.Id, part));
         c.Wake();
-        return null;
+        if (d.Logic != CLogic.Utilities)
+            return null;
+        world.StructureDirty.Add(c.Id); // (its bits are a setting: clients hear them with the body's)
+        // A utilities console's button also works the design's armour plates set to its number (DesignParts.Armour.cs).
+        return key is >= '1' and <= '8' ? DesignParts.ArmourPlates(world, c, key.ToString()) : null;
     }
 
     /// <summary>Server: a message set on a sign or the labels on a lamp bank, in hand or by the configure tool: the configure tool's permission rule, no tool needed.</summary>
