@@ -93,6 +93,29 @@ public sealed partial class PlanetEdits
     }
 
     /// <summary>
+    /// A hash of the flooded columns within the cap of unit direction (x, y, z) whose cosine is over <paramref name="cos"/>
+    /// (with their levels and tops), 0 for none: a crowd window or a zombie field laid over them is stale when it changes.
+    /// A walk over every flooded column: asked only when <see cref="FloodVersion"/> moved, and at most every few seconds.
+    /// </summary>
+    public ulong FloodHashWithin(double x, double y, double z, double cos)
+    {
+        ulong h = 0;
+        var list = _floodedPub;
+        for (var k = 0; k < list.Count; k++)
+        {
+            var c = list[k];
+            ColumnOf(c, out var f, out var ci, out var cj);
+            _p.DirOf(f, (ci + 0.5) / Sub, (cj + 0.5) / Sub, out var dx, out var dy, out var dz);
+            if (dx * x + dy * y + dz * z <= cos || !Flood(c, out var level))
+                continue;
+            var top = _count[c] > 0 ? _spans[c][_count[c] * 2 - 1] : 0f;
+            var v = (ulong)(uint)c * 0x9E3779B97F4A7C15UL ^ (ulong)(uint)BitConverter.SingleToInt32Bits(level) << 17 ^ (uint)BitConverter.SingleToInt32Bits(top);
+            h += v * 0xBF58476D1CE4E5B9UL | 1; // (order free: the list's order may change between passes)
+        }
+        return h;
+    }
+
+    /// <summary>
     /// The water's depth in flooded column <paramref name="c"/> (for its look): over its highest top, and in a column of
     /// the sea's own (its top as built is the water's) at least the sea's depth there.
     /// </summary>
