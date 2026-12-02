@@ -2502,7 +2502,8 @@ function shipWide(I) {
     el("div", { class: "row" },
       el("button", { class: S.manualDoors ? "" : "on", onclick: () => { if (S.manualDoors) { cmd({ op: "doorPlacement", manual: false }); toast("Every two rooms that share a wall get a doorway. Undo takes it back.", true); rebuild(); panels(); } } }, "Automatic"),
       el("button", { class: S.manualDoors ? "on" : "", onclick: () => { if (!S.manualDoors) { cmd({ op: "doorPlacement", manual: true }); toast("Only the doors you place are cut: a shared wall with none stays a wall. Undo takes it back.", true); rebuild(); panels(); } } }, "Manual")),
-    el("p", { class: "hint" }, S.manualDoors ? "Place each door yourself: pick a room, Add a door, then click the room beside it. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a doorway, in the middle of the wall unless you place the door."),
+    ...(!S.manualDoors ? [el("button", { onclick: () => { const a = cmd({ op: "autoDoors" }); toast(a.error || "Automatic doorways are now placed doors: click any door to move, resize or remove it. Undo takes it back.", !a.error); rebuild(); panels(); } }, "Pick automatic doors")] : []),
+    el("p", { class: "hint" }, S.manualDoors ? "Place each door yourself: pick a room, Add a door, then click the room beside it. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a doorway. Click Pick automatic doors to select, move or remove any of them."),
     el("h3", {}, "Room interiors"),
     el("button", { onclick: () => { const a = cmd({ op: "fillUnset" }); toast(a.error || (S.manualDoors ? "Rooms with no interior got Clean cladding. Undo takes it back." : "Rooms with no interior got Clean cladding, and touching rooms with no door got the default door. Undo takes it back."), !a.error); rebuild(); panels(); } }, "Fill unset rooms"),
     el("p", { class: "hint" }, S.manualDoors ? "Rooms with interior Off get the Clean style. Rooms you set are kept." : "Rooms with interior Off get the Clean style; rooms that share a wall and have no door get a default door. Rooms and doors you set are kept."),
@@ -2709,7 +2710,7 @@ function inspectorBody() {
     if (p.kind === "Window")
       I.append(el("div", { class: "row" }, ...["Rect", "Round", "Oval", "Arch"].map(sh => el("button", { class: p.shape === sh ? "on" : "", onclick: () => cmd({ op: "setDoor", id: p.id, shape: sh }) }, sh === "Rect" ? "Square" : sh))),
         sl("Width", "w", p.w, 30, 400, 5, " cm", 100), ...(p.shape === "Round" ? [] : [sl("Height", "h", p.h, 30, 240, 5, " cm", 100)]), sl("Sill", "sill", p.sill, 0, 200, 5, " cm", 100));
-    I.append(el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: "delDoor", id: p.id }); select(null, 0); } }, p.kind === "Window" ? "Delete" : "Back to the middle")));
+    I.append(el("div", { class: "row" }, el("button", { onclick: () => { cmd({ op: p.kind === "Window" ? "delDoor" : "noDoor", id: p.id }); select(null, 0); } }, p.kind === "Window" ? "Delete" : "Remove door")));
     return;
   }
   if (sel.kind === "passage") {
@@ -3209,7 +3210,7 @@ window.addEventListener("keydown", e => {
     else if (sel.kind === "riser") { cmd({ op: "delRiser", id: sel.id }); select(null, 0); }
     else if (sel.kind === "cabinet") { cmd({ op: "delCabinet", id: sel.id }); select(null, 0); }
     else if (sel.kind === "passage") { cmd({ op: "delPassage", id: sel.id }); select(null, 0); }
-    else if (sel.kind === "door") { cmd({ op: "delDoor", id: sel.id }); select(null, 0); }
+    else if (sel.kind === "door") { const p = (S.placedDoors || []).find(q => q.id === sel.id); if (p) cmd({ op: p.kind === "Window" ? "delDoor" : "noDoor", id: sel.id }); select(null, 0); }
     else if (sel.kind === "hull") { const a = cmd({ op: "delHull", hull: sel.id }); if (!a.error) select(null, 0); }
   } else if (insideTab() && !roomView && ["PageUp", "PageDown", "[", "]"].includes(e.key)) { e.preventDefault(); setPlanDeck(nextDeck(e.key === "PageUp" || e.key === "]" ? 1 : -1)); } // ([ and ] too: usability step 6)
   else if (!ctrl && !e.shiftKey && ["1", "2", "3"].includes(e.key)) { if (e.key === "1") setMode("hull"); else if (e.key === "2") setMode("pieces"); else if (!insideTab()) setInsideView(insideLast); } // (1 to 3: the tabs)

@@ -204,7 +204,7 @@ public sealed class ShipDesign
                 var (a, b) = ((int?)dob["a"] ?? -1, (int?)dob["b"] ?? -1);
                 if (a >= 0 && b >= 0 && a < d.Rooms.Count && b < d.Rooms.Count && a != b)
                     d.Doors.Add(new RoomDoor { Id = d.Take(dob), A = d.Rooms[a].Id, B = d.Rooms[b].Id, T = Math.Clamp(F(dob["t"], 0.5), 0, 1),
-                        Kind = (string?)dob["kind"] == "Window" ? "Window" : "Door", Shape = RoomDoor.Shapes.Contains((string?)dob["shape"]) ? (string)dob["shape"]! : "Rect",
+                        Kind = (string?)dob["kind"] is "Window" or "Wall" ? (string)dob["kind"]! : "Door", Shape = RoomDoor.Shapes.Contains((string?)dob["shape"]) ? (string)dob["shape"]! : "Rect",
                         W = Math.Clamp(F(dob["w"], (string?)dob["kind"] == "Window" ? 1.2 : 0.9), 0.3, 6), H = Math.Clamp(F(dob["h"], (string?)dob["kind"] == "Window" ? 0.8 : 2.1), 0.3, 3), Sill = Math.Clamp(F(dob["sill"], 1), 0, 3) });
             }
         // Passages through an arm name their rooms and their arm by place in the list.
@@ -544,7 +544,7 @@ public sealed class RoomDoor
 {
     public int Id, A, B;
     public double T = 0.5;
-    public string Kind = "Door"; // Door, or Window (Karl, 2026-11-24: windows between rooms, sized, in shapes)
+    public string Kind = "Door"; // Door, Window (Karl, 2026-11-24), or Wall (Karl, 2026-12-02: an automatic door taken out)
     public string Shape = "Rect"; // a window's: Rect, Round, Oval, Arch
     public double W = 1.2, H = 0.8, Sill = 1.0;
     public static readonly string[] Shapes = ["Rect", "Round", "Oval", "Arch"];

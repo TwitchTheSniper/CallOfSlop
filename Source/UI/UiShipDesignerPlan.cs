@@ -852,7 +852,12 @@ public sealed partial class Ui
             Cmd(C("doorPlacement", ("manual", true)));
             Toast("Only the doors you place are cut: a shared wall with none stays a wall. Undo takes it back.", true);
         }
-        Hint(ManualDoors ? "Place each door yourself: pick a room, Add a door, then click the room beside it. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a doorway, in the middle of the wall unless you place the door.");
+        if (!ManualDoors && ImGui.Button("Pick automatic doors##sddpa"u8))
+        {
+            var a = Cmd(C("autoDoors"));
+            Toast(Str(a, "error") is { Length: > 0 } e ? e : "Automatic doorways are now placed doors: click any door to move, resize or remove it. Undo takes it back.", Str(a, "error").Length == 0);
+        }
+        Hint(ManualDoors ? "Place each door yourself: pick a room, Add a door, then click the room beside it. Rooms with no door between them are not joined." : "Rooms on one deck that share 0.9 m of wall get a doorway. Click Pick automatic doors to select, move or remove any of them.");
         H3("Room interiors");
         if (ImGui.Button("Fill unset rooms##sdfill"u8))
         {

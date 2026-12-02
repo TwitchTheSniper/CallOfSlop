@@ -1175,9 +1175,9 @@ public sealed partial class Ui
                     Sl("Height", "h", D(p, "h"), 30, 240, 5, " cm", 100);
                 Sl("Sill", "sill", D(p, "sill"), 0, 200, 5, " cm", 100);
             }
-            if (ImGui.Button(kind == "Window" ? "Delete##sddd" : "Back to the middle##sddd"))
+            if (ImGui.Button(kind == "Window" ? "Delete##sddd" : "Remove door##sddd"))
             {
-                Cmd(C("delDoor", ("id", pid)));
+                Cmd(C(kind == "Window" ? "delDoor" : "noDoor", ("id", pid)));
                 Select(null, 0);
             }
             return;
