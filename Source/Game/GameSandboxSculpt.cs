@@ -86,7 +86,8 @@ public sealed partial class Game
         if (GroundShape.IsBore(kind) && !SandboxInfiniteParts)
             return "the Bore mode is for Creative worlds";
         var table = DiggingTable.Current;
-        if (SegmentDistance(at, to, eye) > table.Reach * ShellFrames.ScaleOf(p) + 0.75f) // (a robot shell's frame reaches as far as its size)
+        var bore = GroundShape.IsBore(kind);
+        if ((bore ? Vector3.Distance(at, eye) - GroundBore.MaxLength : SegmentDistance(at, to, eye)) > table.Reach * ShellFrames.ScaleOf(p) + 0.75f) // (a robot shell's frame reaches as far as its size; a Creative bore starts within a bore's length of reach, so a shaft goes on from where the last ended)
             return "too far away";
         if (Vector3.Distance(at, to) > GroundShape.MaxLength)
             return $"too long: a slope is at most {GroundShape.MaxLength:0} m";

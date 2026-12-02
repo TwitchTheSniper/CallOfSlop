@@ -335,7 +335,7 @@ them changes nothing on every peer.
   blocks like every op.
 - **The drill's Bore mode** (Creative only, to try it by hand; the second row of the drill's ring): LMB on the ground is its start, LMB
   again cuts it from there along the crosshair, as long as set, and the next starts where it ended, so a shaft or a tunnel goes on a click
-  at a time. RMB lets go. The build-plane keys set the length (1 m, 4 m with Sprint), the rotate keys up and down the radius (0.25 m, 1 m),
+  at a time (the server takes a bore whose start is within the drill's reach plus a bore's length of the eye). RMB lets go. The build-plane keys set the length (1 m, 4 m with Sprint), the rotate keys up and down the radius (0.25 m, 1 m),
   R cycles plain, flat floor, held, held and flat. The outline is a ring across the line at each end and four lines along it. Pit plans
   don't stop it.
 - **Window verb** `digbore shaft R DEPTH [held]` (a flat-footed shaft under the feet, the player put on its foot) and `digbore drift R LEN [held]`
