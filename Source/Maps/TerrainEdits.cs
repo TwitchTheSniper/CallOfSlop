@@ -8,7 +8,7 @@ namespace CallOfSlop;
 /// ticks (Game.MegaDigTick), each band an op of its own in the log, so no tick and no peer digs a whole one at once (docs/sandbox/TERRAIN-DIGGING.md,
 /// "Big craters"). Slices 0 or 1: the whole op.</para>
 /// <para>A <see cref="DigKind.PitBlock"/> (protocol 538) carries no place: <paramref name="Key"/> names its drawing block and <paramref name="Blob"/>
-/// holds the block's columns as they were when it was folded (<see cref="PitBlocks"/>).</para></summary>
+/// holds the block's columns as they stood when it was written (<see cref="PitBlocks"/>).</para></summary>
 public readonly record struct DigOp(DigKind Kind, Vector3 At, float Radius, byte Slice = 0, byte Slices = 0, Vector3 To = default, int Key = 0, byte[]? Blob = null)
 {
     /// <summary>The extra bytes of a grade (<see cref="DigKind.GradeDirt"/>..: its far end, <see cref="To"/>), on the wire and in a save.</summary>
@@ -97,8 +97,8 @@ public enum DigKind : byte
     BenchCut,
 
     /// <summary>
-    /// A folded pit block (protocol 538; <see cref="PitBlocks"/>): one drawing block's columns as they stood, put in the log in place of the
-    /// ops that made them. Never asked for: the ground makes it itself when ops inside a block pass <see cref="PitBlocks.FoldAt"/>.
+    /// A pit block (protocol 538; <see cref="PitBlocks"/>): one drawing block's columns as they stand, what a world save and a joiner get in place
+    /// of the ops that made them. Never asked for: the ground writes it itself (<see cref="IDigGround.State"/>).
     /// </summary>
     PitBlock,
 }
@@ -141,7 +141,7 @@ public interface IDigFaceSink
 /// tunnels and caves above caves are all the same thing: spans. Drawn as blocks (only the faces where solid meets air),
 /// and every terrain query (<see cref="TerrainData"/>, so movement, rays, grenades, physics bodies) answers from the spans.
 /// <para>Runtime state only: never baked, never in the map's fingerprint, cleared when a match restarts the map
-/// (<see cref="Map.RestoreBuildings"/>). The server keeps the ops in <see cref="Log"/> and every peer applies the same ops
+/// (<see cref="Map.RestoreBuildings"/>). Every peer applies the server's ops
 /// in the same order with the same maths (no trigonometry), so every peer ends with the same ground.</para>
 /// </summary>
 public sealed partial class TerrainEdits : IDigGround
@@ -186,12 +186,6 @@ public sealed partial class TerrainEdits : IDigGround
         return hi;
     }
 
-    /// <summary>
-    /// Most ops a match keeps (joiners replay them); past this the ground stops changing. 65,536 ops are about 980 KB to a
-    /// joiner: the log stays smaller than a state of columns would be (a column is about 8 bytes, a dug cell up to 64 columns).
-    /// </summary>
-    public const int MaxOps = 65536;
-
     /// <summary>Most spans a column holds; a dig that would split a column past it leaves that column as it is.</summary>
     public const int MaxSpans = 16;
 
@@ -224,7 +218,7 @@ public sealed partial class TerrainEdits : IDigGround
     /// <summary>Bumped on every change anywhere (one compare per frame for the renderer).</summary>
     public int Version { get; private set; }
 
-    /// <summary>Every op applied since the map was last restored, in order.</summary>
+    /// <summary>The recent ops applied, in order (<see cref="PitBlocks.LogWindow"/>; saves and joiners get the state by block: <see cref="State"/>).</summary>
     public readonly List<DigOp> Log = new();
 
     List<DigOp> IDigGround.Ops => Log;
@@ -453,13 +447,13 @@ public sealed partial class TerrainEdits : IDigGround
 
     /// <summary>
     /// Applies one op (logged; quantise it first when it will be sent). Returns the columns it changed (0: nothing to dig,
-    /// nothing to fill, out of the map, or the log is full).
+    /// nothing to fill, or out of the map).
     /// </summary>
     public int Apply(DigOp op)
     {
         if (op.Kind == DigKind.PitBlock)
             return ApplyPitBlock(in op);
-        if (Log.Count >= PitBlocks.HardCap || !(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
+        if (!(op.Radius > 0) || !float.IsFinite(op.At.X + op.At.Y + op.At.Z))
             return 0;
         if (op.Kind == DigKind.BenchCut)
             return Logged(ApplyBench(in op), in op);

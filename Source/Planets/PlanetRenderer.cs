@@ -539,6 +539,7 @@ public sealed unsafe partial class PlanetRenderer
         }
         ResetDug();
         ResetFar();
+        ResetFlood();
         ResetCavity();
         _src = p == null ? null : new Source(p, _gen, ore);
         if (_src == null)
@@ -742,6 +743,7 @@ public sealed unsafe partial class PlanetRenderer
         TakeResults(src, UploadsPerFrame);
         UpdateDug(src.Planet);
         UpdateFar(src);
+        UpdateFlood(src.Planet); // (water over flooded dug ground: PlanetRendererFlood.cs)
         // Near ground first (the faces here, the quarters in Select): one draw shades in this order, so what the ground
         // nearer the camera hides never gets as far as the fragment shader.
         Span<float> near = stackalloc float[6];
@@ -1063,6 +1065,7 @@ public sealed unsafe partial class PlanetRenderer
             }
         }
         DrawDug(gfx, src.Planet, planes, to, toLocal); // (PlanetEdits.Emit winds every quad to its normal)
+        DrawFlood(gfx, src.Planet, planes, to, toLocal); // (water over flooded dug ground, over the blocks it covers)
         Native.glDisable(GlCapability.CullFace);
         DrawCavity(gfx, src.Planet); // a hollow planetoid's cavity (PlanetRendererCavity.cs), after the ground that hides most of it
     }

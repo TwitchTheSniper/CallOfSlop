@@ -196,8 +196,8 @@ developer, 2026-11-02: plentiful, but a forest has a lot of trees and an iron ve
   touching within 25 cm of the ground, and also over a hole: not above the surface as built with the floor at most 2.25 m
   below (`DrillShaft.Touches`), so digging never moves the ground away. A drill lifted out stops; brought back, or a
   second drill set there, it resumes with no more ops. 1.5 m is chosen so a player who falls in mantles out: a deeper hole
-  needs shelves wider than a half-metre column, which is a trap. Bounds: one scoop a gather step across the world, and
-  drills stop at half of `TerrainEdits.MaxOps`, leaving blasts the rest. Each scoop is a little lower and narrower than the
+  needs shelves wider than a half-metre column, which is a trap. Bounds: one scoop a gather step across the world (the
+  terrain log no longer stops them: TERRAIN-DIGGING.md "Pit blocks"). Each scoop is a little lower and narrower than the
   last, so the holes leave no overhang on open ground. An anchored construct never moves, so one over a hole stays where it
   is, hanging; a free one wakes and settles in (`Game.AfterDig`), and a loose drill keeps digging where it comes to rest.
 - **Outcrops** (`ResourceOutcrops.cs`, `"outcrop"` in `Resources.json`: `tint`, `spacing`, `size`). Each underground deposit
@@ -326,7 +326,7 @@ Every bucket is also a Ship Designer piece (Mining group: SHIP-DESIGNER.md "Mini
 - *What it gets.* The ground's own material, through the table: dirt, stone under 3 m or on rock, sand, or what a fill laid. A scoop holds one material, the most of its first bite. Later bites give only that; a bite that is less than half that stops it ("this ground isn't dirt: tip it out first"), and the ground holds it as if it were full. A scoop given ore by hand or chute doesn't dig.
 - *Full.* It stops digging. The ground holds it at `fullForce` (8) times its cut force against going deeper, and lets it go coming out. An edge that isn't leading is the same. A scoop that isn't in the ground meets it with its boxes, like any part.
 - *Wedged.* Ground goes in half-metre columns, and a bucket can lodge on one between the points it feels at. A joint it hangs on pushing past 1.5 times its rating within 30 cm of the ground counts as being in it, so an arm can always bring a full bucket out. Bedrock and the map's edge can't be cut: it meets those as a solid.
-- *Limits.* Scoops stop at 75% of the terrain log (`scoops.logShare`). A loose scoop, a broken one, and any scoop where ground can't be dug (`Game.TerrainDigLive` false: Destruction off, no terrain) is solid and doesn't dig. A planetoid digs through the same calls; that hasn't been run.
+- *Limits.* A loose scoop, a broken one, and any scoop where ground can't be dug (`Game.TerrainDigLive` false: Destruction off, no terrain) is solid and doesn't dig. A planetoid digs through the same calls; that hasn't been run.
 
 **Tipping** (10 Hz, sleeping bodies too while there is a load). Where gravity's up stands against `mouth`: past `spillDegrees` the contents leave at up to capacity / `pourSeconds`, a fifth of that just past the angle, all of it about 20 degrees past. With no gravity nothing falls out, and with its lip in the ground nothing can.
 

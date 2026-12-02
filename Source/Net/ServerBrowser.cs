@@ -955,9 +955,11 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     //      takes kind bytes 0xF0-0xF3 for the survey (add: u8 shape, 3 x vec stakes, 4 x f32 depth, bench height, bench width, ramp width;
     //      remove and guard: u16 plan id) and the hand bench (vec at).
     // 554: the wilds' nests (GameSandboxNests.cs): five part files in Constructs/Parts/Nests came in, so part ids after them move; no message changed.
-    // 555: hard rock and blasting (terrain brief G, 2026-12-02; TERRAIN-DIGGING.md "Hard rock", "Blasting"): the Blast Charge's part file came in
+    // 555: dug ground as state by block (brief F, 2026-12-02): a joiner gets a pit block for every dug block, nearest first, in place of the
+    //      op log, and a pit block's blob may be layout 2 (a column still as built in one byte), which an older peer refuses; no message changed.
+    // 556: hard rock and blasting (terrain brief G, 2026-12-02; TERRAIN-DIGGING.md "Hard rock", "Blasting"): the Blast Charge's part file came in
     //      (Constructs/Parts/DrillKit), so part ids after it move; no message changed (rubble is an ordinary FillStone op).
-    public const ushort ProtocolVersion = 555;
+    public const ushort ProtocolVersion = 556;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

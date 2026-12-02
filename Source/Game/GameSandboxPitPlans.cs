@@ -149,8 +149,6 @@ public sealed partial class Game
             return null; // (faster than the rate: a client keeps it, and bunched packets are let through at 70%; a strip in hard rock waits longer)
         _benchAt[p.Id] = now;
         var e = DigGround!;
-        if (e.Ops.Count >= table.LogCap)
-            return $"the ground has taken all the changes it can this match ({e.Ops.Count:N0}): nothing more can be dug or filled";
         var set = Constructs.PitPlans;
         var i = set.At(at);
         if (i < 0)
