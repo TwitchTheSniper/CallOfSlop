@@ -3647,7 +3647,8 @@
             "mire": 2,
             "walker": 2,
             "grabber": 1
-          }
+          },
+          "crawlers": 0.4
         },
         "maize field": {
           "zombies": 10,
@@ -3662,7 +3663,8 @@
             "zombies": 30,
             "seconds": 120,
             "on": "night"
-          }
+          },
+          "crawlers": 0.6
         },
         "banana plantation": {
           "zombies": 5,
