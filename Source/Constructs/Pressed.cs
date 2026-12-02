@@ -130,7 +130,7 @@ public static class Pressed
             return false;
         var aspect = k.L / (float)across;
         return aspect >= die.AspectMin - 1e-4f && aspect <= die.AspectMax + 1e-4f && PressClass(across) >= 0 && (!die.AspectPreset || p.Preset.W == 0 || Proportioned(p, k) == (k.W, k.H, k.L))
-            && (!p.PresetsOnly || IsPresetBlank(die, p, k));
+            && (!p.PresetsOnly || IsPresetBlank(die, p, k)) && (!p.ModuleBody || ModuleFits(k));
     }
 
     /// <summary>Is <paramref name="k"/> one of this pattern's presets' blanks (a <see cref="PressPattern.PresetsOnly"/> pattern takes only those).</summary>
@@ -846,7 +846,20 @@ public static class Pressed
     /// 10 cm steps, from <see cref="ModuleSocketTable.FineLeast"/> tenths; up to <see cref="ModuleSocketTable.FineMost"/> tenths when a side
     /// isn't a whole metre, else whole metres up to <see cref="ModuleSocketTable.MostSide"/>.
     /// </summary>
-    public static string? ModuleRefusal(in ExtrusionKey k)
+    public static string? ModuleRefusal(in ExtrusionKey k) => ModuleFits(k) ? null : ModuleWhy(k);
+
+    /// <summary><see cref="ModuleRefusal"/> without its text (a press's bay asks it every step through <see cref="Fits"/>: nothing allocates).</summary>
+    public static bool ModuleFits(in ExtrusionKey k)
+    {
+        if (RecyclingTable.Current.NameOf(k.Material) is not ("steel" or "metal" or "bronze") || k.W % 10 != 0 || k.L % 10 != 0)
+            return false;
+        int w = k.W / 10, l = k.L / 10;
+        if (w < ModuleSocketTable.FineLeast)
+            return false;
+        return w % 10 == 0 && l % 10 == 0 ? ModuleSocketTable.ValidSize(w / 10, l / 10) : l <= ModuleSocketTable.FineMost;
+    }
+
+    private static string ModuleWhy(in ExtrusionKey k)
     {
         if (RecyclingTable.Current.NameOf(k.Material) is not ("steel" or "metal" or "bronze"))
             return "a module socket is pressed from steel, metal or bronze plate";
@@ -856,8 +869,8 @@ public static class Pressed
         if (w < ModuleSocketTable.FineLeast)
             return $"a module socket is at least {ModuleSocketTable.FineLeast / 10f:0.0} m across";
         if (w % 10 == 0 && l % 10 == 0)
-            return ModuleSocketTable.ValidSize(w / 10, l / 10) ? null : $"a module socket of whole metres is at most {ModuleSocketTable.MostSide} m long";
-        return l <= ModuleSocketTable.FineMost ? null : $"a module socket with a side off the whole metre is at most {ModuleSocketTable.FineMost / 10f:0.0} m long (a whole-metre one up to {ModuleSocketTable.MostSide} m)";
+            return $"a module socket of whole metres is at most {ModuleSocketTable.MostSide} m long";
+        return $"a module socket with a side off the whole metre is at most {ModuleSocketTable.FineMost / 10f:0.0} m long (a whole-metre one up to {ModuleSocketTable.MostSide} m)";
     }
 
     /// <summary>
