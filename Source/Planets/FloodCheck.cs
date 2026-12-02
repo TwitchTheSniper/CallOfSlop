@@ -60,6 +60,7 @@ public static class FloodCheck
             var e = pl.Edits;
             var lv = (float)level;
             // The trench: 6 m into the water to 30 m inland, open from the ground down to 2.5 m under the level.
+            var hash0 = HordeCrowd.FloodHash(pl, sh);
             Trench(pl, e.Apply, sh, east, -6f, 30f, lv - 2.5f);
             // A pit beside it, 20 m north, that nothing joins: as deep.
             Trench(pl, e.Apply, sh + north * 20f, east, 8f, 18f, lv - 2.5f);
@@ -67,6 +68,9 @@ public static class FloodCheck
             Line($"dug: {e.TouchedCells} cells, {e.Log.Count} ops; flooded {e.Flooded.Count} columns; slowest flood step {slowest:F3} ms");
             problems += Along(pl, "trench", sh, east, -4f, 28f, wantWet: true);
             problems += Along(pl, "pit (not joined)", sh + north * 20f, east, 10f, 16f, wantWet: false);
+            problems += Crowd(pl, "crowd walls, trench", sh, east, 0f, 28f, wantDeep: true);
+            problems += Crowd(pl, "crowd walls, pit", sh + north * 20f, east, 10f, 16f, wantDeep: false);
+            var hash1 = HordeCrowd.FloodHash(pl, sh);
             problems += Along(pl, "lake past the trench (untouched)", sh + north * -12f, east, -14f, -8f, wantWet: true);
             problems += Along(pl, "land past the trench (untouched)", sh + north * -12f, east, 12f, 20f, wantWet: false);
             // A dam across the trench 12 m inland, up over the level: the trench inland of it is dry.
@@ -77,6 +81,15 @@ public static class FloodCheck
             Line($"dammed: flooded {e.Flooded.Count} columns; slowest flood step {slowest:F3} ms (the first pass's includes the JIT)");
             problems += Along(pl, "trench, the lake's side of the dam", sh, east, -4f, 8f, wantWet: true);
             problems += Along(pl, "trench past the dam", sh, east, 16f, 28f, wantWet: false);
+            problems += Crowd(pl, "crowd walls, trench past the dam", sh, east, 16f, 28f, wantDeep: false);
+            var hash2 = HordeCrowd.FloodHash(pl, sh);
+            var far = HordeCrowd.FloodHash(pl, pl.Center + Vector3.Normalize(sh - pl.Center + north * 3000f) * (float)pl.Radius);
+            Line($"the crowd window's flood hash: {hash0:X} before, {hash1:X} dug, {hash2:X} dammed; 3 km away {far:X} (a window there isn't laid again)");
+            if (hash0 != 0 || hash1 == 0 || hash1 == hash2 || far != 0)
+            {
+                Line("  <- wrong: a window must be laid again when the flood under it changes, and only then");
+                problems++;
+            }
             // The fields' overload, as CurvedFlow asks it: a height on the trench's floor against one on the dam.
             var floor = GroundAt(pl, sh - pl.Center + east * 4f);
             var fd = Vector3.Normalize(floor - pl.Center);
@@ -98,6 +111,10 @@ public static class FloodCheck
             }
             Line($"a 40 m crater on the shore: {e.TouchedCells} cells; flooded {e.Flooded.Count} columns after {steps} steps; slowest {slowest:F3} ms; {GC.CollectionCount(0) - gcs} collections meanwhile");
             problems += Along(pl, "the crater, out from the lake", bang, east, -10f, 30f, wantWet: true);
+            HordeCrowd.FloodHash(pl, bang);
+            var th = Stopwatch.GetTimestamp();
+            var ch = HordeCrowd.FloodHash(pl, bang);
+            Line($"the crowd window's flood hash over the crater: {ch:X} in {Stopwatch.GetElapsedTime(th).TotalMilliseconds:F2} ms ({e.Flooded.Count} flooded columns walked)");
             Line(problems == 0 ? "DONE" : $"DONE, {problems} problem(s)");
         }
         return problems;
@@ -176,6 +193,23 @@ public static class FloodCheck
                 wrong++;
         }
         Line($"{what}:{row}{(wrong > 0 ? $"  <- {wrong} wrong (want {(wantWet ? "water" : "dry")})" : "")}");
+        return wrong > 0 ? 1 : 0;
+    }
+
+    private static int Crowd(Planetoid pl, string what, Vector3 shore, Vector3 east, float from, float to, bool wantDeep)
+    {
+        var row = new System.Text.StringBuilder();
+        var wrong = 0;
+        for (var d = from; d <= to; d += 2f)
+        {
+            var g = GroundAt(pl, shore - pl.Center + east * d);
+            var rel = g - pl.Center;
+            var deep = pl.CrowdDeepWater(Vector3.Normalize(rel), rel.Length() - (float)pl.Radius, CrowdWindowGround.WadeDepth);
+            row.Append(deep ? " deep" : " -");
+            if (deep != wantDeep)
+                wrong++;
+        }
+        Line($"{what}:{row}{(wrong > 0 ? $"  <- {wrong} wrong (want {(wantDeep ? "deep" : "walkable")})" : "")}");
         return wrong > 0 ? 1 : 0;
     }
 

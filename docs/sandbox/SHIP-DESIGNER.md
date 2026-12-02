@@ -432,6 +432,27 @@ is in `DesignParts.cs` (the bill of materials):
   the CPU's tracer runs, and it stays the reference: `--light-bake --gpu` bakes in a hidden window and compares the GPU's whole
   bake with the CPU's cell by cell (Light Test, a Zero Day copy: the same rays, 0.2% of lit cells a rounding apart, 1 by more than
   2%); `--bake-budget MS` and `--frame-ms MS` (0: straight on) set the pace.
+- **Baked sky** (dark-first lighting L1, Sean 2026-12-02: option B, dark where unknown, a 3% floor; `ShipLightBake.Sky.cs`): the
+  same bake stores how open the sky is at every cell, so a design's own pixels no longer ask the dark interiors' camera-centred maps
+  (`RoomShade`, which gave the dark bubble, the hull X and black hull sides). The grid now spans the whole mesh and 40 cm round it
+  (a design with no lamp gets one too). A traced cell casts 48 rays over the sphere against the design's mesh (windows and open
+  doors let them by); twice the share that leaves, capped at 1 and eased as `RoomShade` eased its share, is the share of the half a
+  surface a cell and a half away faces, so a flat hull side reads 1. The 20 cm voxels are flooded from the grid's edge through air
+  (the outside) and through air and glass (where the sky gets to): a cell no sky can reach is 0 with no ray, a cell of the outside
+  more than a voxel from any surface is 1 with no ray, other far air takes one trace a voxel, and every cell near a surface is traced.
+  The value is the w of the light atlas's direction texel; a brick with no light and a mixed sky goes into a byte-a-cell atlas of its
+  own (index top bit), one all open is marked open in the index (`ShipLightBake.Open`) and one all shut is left out: the shader reads
+  that as the floor. `Lighting.Glsl` `ShipRead` reads the grid once a pixel, the sky 4 cells off the surface (the share steps from
+  open to none at the skin, and a cell and a half out a sloped side's filter reached back into it: dark patches on the Grafter's
+  nose); sky ambient is `mix(Floor, 1, share)`, 1 past the grid,
+  and `gLitAmb` follows it. The sun stays on its shadow maps. A door's bake traces the sky again within 6 m of the door's old and new
+  places (`SkyReach`); a part shot off still bakes the whole body, the next whole bake waiting as long as the last took and a
+  second at least (`ConstructRender.FullBakeGap`). The first-person gun reads the share at the eye, a ray to the sun through the
+  still parts and the baked lamps' light there (they are no live lamps), from the smallest design's grid holding the eye, so a
+  craft in a ship's bay lights the gun as its own walls (`ConstructRender.EyeSky`, `ShipLightBake.SampleLight`). Other
+  bodies' pixels inside a design (a docked craft, loose parts, people) keep `RoomShade`. On the cloud's 4 cores the Horizon Freighter's
+  sky takes 64 million rays, about 7 s, and its grid 38.7 MB (32.5 MB lamps alone); `--design-check NAME --light-bake` compares the
+  door bakes' sky with a whole bake's too.
 - **Room light switches** (Karl, 2026-11-28; `DesignParts.Switches.cs`, `DesignLightSwitches.cs`): each lit room (its ceiling
   strips, its room light bars) gets a light switch on the wall inside its first door, on the latch side 1.25 m up (a room with no
   door: its first wall), and a button by each other door wired into it. The switch is a Toggle, on at the spawn: F flips it, a

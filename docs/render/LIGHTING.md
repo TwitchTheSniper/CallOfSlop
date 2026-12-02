@@ -142,6 +142,9 @@ lighting" checks the key and the grid change). `LightBake.BakeMs` is `[NotBaked]
   near maps' outer 15% and fades to the sky only at its own edge. It moves in 16 m steps and is drawn one map a frame, each map
   keeping its own centre, so a step or a changed body costs one extra depth pass a frame for eight frames. Block fields
   `uRoomFarVP[8]` and `uRoomF` at the end; the gun's pass reads the near maps alone.
+  **Ship designs** (dark-first lighting L1, 2026-12-02): a design's own pixels take the sky's share baked with its lamps instead
+  (`ShipLightBake.Sky.cs`, docs/sandbox/SHIP-DESIGNER.md "Baked sky"; `uShipQ.w` the floor, under 0 with Dark interiors off), and the
+  gun's pass aboard one takes it at the eye (`uKeyQ.y` 1 + the ambient, `uKeyQ.z` the sun there). Everything else keeps the maps.
 - **Lamp shadows** (`LampShadows.cs`, Karl 2026-11-21: lamps lit the room beyond their wall). Each lamp `ConstructLamps` lights
   (the nearest few) is offered a slot; a slot holds six depth faces round the lamp (a 2D array of 16-bit depth on texture unit 22,
   `uLampShadow`, six layers a slot), drawn from its own body's boxes and any body near it, in the body's own frame, holding the

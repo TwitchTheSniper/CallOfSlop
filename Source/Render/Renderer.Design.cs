@@ -29,13 +29,15 @@ public sealed unsafe partial class Renderer
     // ---- A design body's baked room light (ShipLightBake.cs; Lighting.Glsl's ShipLight) --------------------------------------------
 
     /// <summary>The texture units of a ship's light grid (0-24 are taken: VideoFeeds.Unit, SheetUnit).</summary>
-    private const int ShipUnitA = 25, ShipUnitB = 26, ShipUnitI = 27;
+    private const int ShipUnitA = 25, ShipUnitB = 26, ShipUnitI = 27, ShipUnitS = 33; // (28-30 are the clouds', 31 and 32 taken)
 
     /// <summary>A baked ship light grid on the GPU: its two 3D textures and where they lie in the body's rest frame.</summary>
     public sealed class ShipGridGpu
     {
-        internal uint TexA, TexB, TexI;
-        public Vector3 Origin, Cells, Atlas; // (the grid's low corner in the body's rest frame; its size in cells; the atlas's size in texels)
+        internal uint TexA, TexB, TexI, TexS;
+        public Vector3 Origin, Cells, Atlas, SkyAtlas; // (the grid's low corner in the body's rest frame; its size in cells; the atlas's size in texels; the sky's atlas's)
+        public int SkyX; // (the sky's atlas's bricks across)
+        internal int FillSZ; // (the sky's atlas's layers sent so far)
         public int AtlasX, AtlasY; // (the atlas's bricks across and down)
         public float Cell;
         public long Bytes;
@@ -44,7 +46,7 @@ public sealed unsafe partial class Renderer
         public bool Ready; // (all of it sent: drawn)
     }
 
-    private int _dShipM = -1, _dShipQ = -1, _dShipN = -1, _dShipR = -1, _dGlow = -1, _dHeatP = -1, _dHeatN = -1, _dHeatF = -1, _dWear = -1, _ddWear = -1, _dAnimT = -1, _ddAnimT = -1;
+    private int _dShipM = -1, _dShipQ = -1, _dShipN = -1, _dShipR = -1, _dShipS = -1, _dGlow = -1, _dHeatP = -1, _dHeatN = -1, _dHeatF = -1, _dWear = -1, _ddWear = -1, _dAnimT = -1, _ddAnimT = -1;
     private Vector3 _shipHeatP, _shipHeatN, _shipFlow;
     private CladWear _shipWear;
 
@@ -104,6 +106,8 @@ public sealed unsafe partial class Renderer
 
     /// <summary>The design draws that follow light their strips by these room switch glow groups (null: all lit as built).</summary>
     public void ShipGlow(Vector3[]? glow) => _shipGlow = glow;
+    /// <summary>uShipQ's w: the floor of a baked sky's ambient (RoomShade.Floor, Sean 2026-12-02: 3% everywhere); under 0 with Dark interiors off (the sky's share left out: open everywhere, as RoomShade then is).</summary>
+    private static float ShipSkyFloor => RoomShade.On ? RoomShade.Floor : -1f;
     private ShipGridGpu? _shipGrid;
     private Matrix4x4 _shipM;
     private float _shipStrength;
@@ -117,7 +121,12 @@ public sealed unsafe partial class Renderer
     {
         if (Recorder != null || !InitDesign())
             return null;
-        var m = new ShipGridGpu { TexA = ShipTexture(true), TexB = ShipTexture(true), TexI = ShipTexture(false) };
+        var m = new ShipGridGpu { TexA = ShipTexture(true), TexB = ShipTexture(true), TexI = ShipTexture(false), TexS = ShipTexture(true) };
+        int stx = g.SAX * ShipLightBake.Stored, sty = g.SAY * ShipLightBake.Stored, stz = g.SAZ * ShipLightBake.Stored;
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitS);
+        Native.glBindTexture(GL_TEXTURE_3D, m.TexS);
+        Native.glTexImage3D(GL_TEXTURE_3D, 0, (int)GL_R8_SNORM, stx, sty, stz, 0, GL_RED, GL_BYTE, null);
+        (m.SkyAtlas, m.SkyX) = (new Vector3(stx, sty, stz), g.SAX);
         int tx = g.AX * ShipLightBake.Stored, ty = g.AY * ShipLightBake.Stored, tz = g.AZ * ShipLightBake.Stored;
         Native.glActiveTexture(GL_TEXTURE0 + ShipUnitA);
         Native.glBindTexture(GL_TEXTURE_3D, m.TexA);
@@ -156,6 +165,21 @@ public sealed unsafe partial class Renderer
         m.FillZ = z1;
         if (z1 < tz)
             return false;
+        // Then the sky's atlas (a byte a cell), as many layers again.
+        int stx = g.SAX * ShipLightBake.Stored, sty = g.SAY * ShipLightBake.Stored, stz = g.SAZ * ShipLightBake.Stored;
+        if (m.FillSZ < stz)
+        {
+            var slayer = (long)stx * sty;
+            var s1 = Math.Min(stz, m.FillSZ + Math.Max(1, (int)(bytes / slayer)));
+            Native.glActiveTexture(GL_TEXTURE0 + ShipUnitS);
+            Native.glBindTexture(GL_TEXTURE_3D, m.TexS);
+            fixed (sbyte* sk = g.SkyAtlas)
+                Native.glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, m.FillSZ, stx, sty, s1 - m.FillSZ, GL_RED, GL_BYTE, sk + m.FillSZ * slayer);
+            Native.glActiveTexture(GL_TEXTURE0);
+            m.FillSZ = s1;
+            if (s1 < stz)
+                return false;
+        }
         UploadShipIndex(m, g);
         m.Ready = true;
         _shipGrid = null;
@@ -163,7 +187,7 @@ public sealed unsafe partial class Renderer
     }
 
     [ThreadStatic] private static uint[]? _brickLight;
-    [ThreadStatic] private static sbyte[]? _brickDir;
+    [ThreadStatic] private static sbyte[]? _brickDir, _brickSky;
 
     /// <summary>
     /// Atlas bricks <paramref name="slots"/> (a door's bake wrote them in <paramref name="g"/>), from <paramref name="at"/>, at most
@@ -184,6 +208,22 @@ public sealed unsafe partial class Renderer
         for (var end = Math.Min(slots.Count, at + most); at < end; at++)
         {
             var slot = slots[at];
+            if (slot < 0)
+            {
+                // (a brick of the sky's own atlas: ShipLightBake.Sky.cs)
+                var k = ~slot;
+                var sky = _brickSky ??= new sbyte[S * S * S];
+                int stx = g.SAX * S, sty = g.SAY * S;
+                int qx = k % g.SAX * S, qy = k / g.SAX % g.SAY * S, qz = k / (g.SAX * g.SAY) * S;
+                for (var z = 0; z < S; z++)
+                    for (var y = 0; y < S; y++)
+                        Array.Copy(g.SkyAtlas, ((long)(qz + z) * sty + qy + y) * stx + qx, sky, (z * S + y) * S, S);
+                Native.glActiveTexture(GL_TEXTURE0 + ShipUnitS);
+                Native.glBindTexture(GL_TEXTURE_3D, m.TexS);
+                fixed (sbyte* b = sky)
+                    Native.glTexSubImage3D(GL_TEXTURE_3D, 0, qx, qy, qz, S, S, S, GL_RED, GL_BYTE, b);
+                continue;
+            }
             int sx = slot % g.AX * S, sy = slot / g.AX % g.AY * S, sz = slot / (g.AX * g.AY) * S;
             for (var z = 0; z < S; z++)
                 for (var y = 0; y < S; y++)
@@ -239,9 +279,9 @@ public sealed unsafe partial class Renderer
     {
         if (g.TexA == 0)
             return;
-        var t = stackalloc uint[3] { g.TexA, g.TexB, g.TexI };
-        Native.glDeleteTextures(3, (GlTexture*)t);
-        (g.TexA, g.TexB, g.TexI) = (0, 0, 0);
+        var t = stackalloc uint[4] { g.TexA, g.TexB, g.TexI, g.TexS };
+        Native.glDeleteTextures(4, (GlTexture*)t);
+        (g.TexA, g.TexB, g.TexI, g.TexS) = (0, 0, 0, 0);
         if (ReferenceEquals(_shipGrid, g))
             _shipGrid = null;
     }
@@ -269,6 +309,8 @@ public sealed unsafe partial class Renderer
         Native.glBindTexture(GL_TEXTURE_3D, g.TexB);
         Native.glActiveTexture(GL_TEXTURE0 + ShipUnitI);
         Native.glBindTexture(GL_TEXTURE_3D, g.TexI);
+        Native.glActiveTexture(GL_TEXTURE0 + ShipUnitS);
+        Native.glBindTexture(GL_TEXTURE_3D, g.TexS);
         Native.glActiveTexture(GL_TEXTURE0);
     }
 
@@ -360,9 +402,10 @@ public sealed unsafe partial class Renderer
                 }
                 fixed (Matrix4x4* sm = &d.ShipM)
                     Native.glUniformMatrix4fv(_dShipM, 1, false, &sm->M11);
-                Native.glUniform4f(_dShipQ, 1f, d.Strength, sg.Offset, 0f);
+                Native.glUniform4f(_dShipQ, 1f, d.Strength, sg.Offset, ShipSkyFloor);
                 Native.glUniform4f(_dShipN, sg.Cells.X, sg.Cells.Y, sg.Cells.Z, sg.AtlasX);
                 Native.glUniform4f(_dShipR, sg.Atlas.X, sg.Atlas.Y, sg.Atlas.Z, sg.AtlasY);
+                Native.glUniform4f(_dShipS, sg.SkyAtlas.X, sg.SkyAtlas.Y, sg.SkyAtlas.Z, sg.SkyX);
                 gridOn = 1;
             }
             else if (gridOn != 0)
@@ -524,13 +567,14 @@ public sealed unsafe partial class Renderer
                 fixed (byte* p = name)
                     return Native.glGetUniformLocation(_designProgram, p);
             }
-            (_dShipM, _dShipQ, _dShipN, _dShipR) = (Loc("uShipM\0"u8), Loc("uShipQ\0"u8), Loc("uShipN\0"u8), Loc("uShipR\0"u8));
+            (_dShipM, _dShipQ, _dShipN, _dShipR, _dShipS) = (Loc("uShipM\0"u8), Loc("uShipQ\0"u8), Loc("uShipN\0"u8), Loc("uShipR\0"u8), Loc("uShipS\0"u8));
             _dGlow = Loc("uGlow\0"u8);
             _dAnimT = Loc("uAnimT\0"u8);
             (_dHeatP, _dHeatN, _dHeatF, _dWear) = (Loc("uHeatP\0"u8), Loc("uHeatN\0"u8), Loc("uHeatF\0"u8), Loc("uWear\0"u8));
             Native.glUniform1i(Loc("uShipI\0"u8), ShipUnitI);
             Native.glUniform1i(Loc("uShipA\0"u8), ShipUnitA);
             Native.glUniform1i(Loc("uShipB\0"u8), ShipUnitB);
+            Native.glUniform1i(Loc("uShipSky\0"u8), ShipUnitS);
             MakeDesignDepth();
             _program.Use();
             _vao.Bind();
@@ -637,9 +681,10 @@ public sealed unsafe partial class Renderer
         {
             var sm = _shipM;
             Native.glUniformMatrix4fv(_dShipM, 1, false, &sm.M11);
-            Native.glUniform4f(_dShipQ, 1f, _shipStrength, sg.Offset, 0f);
+            Native.glUniform4f(_dShipQ, 1f, _shipStrength, sg.Offset, ShipSkyFloor);
             Native.glUniform4f(_dShipN, sg.Cells.X, sg.Cells.Y, sg.Cells.Z, sg.AtlasX);
             Native.glUniform4f(_dShipR, sg.Atlas.X, sg.Atlas.Y, sg.Atlas.Z, sg.AtlasY);
+            Native.glUniform4f(_dShipS, sg.SkyAtlas.X, sg.SkyAtlas.Y, sg.SkyAtlas.Z, sg.SkyX);
         }
         else
             Native.glUniform4f(_dShipQ, 0f, 0f, 0f, 0f);
