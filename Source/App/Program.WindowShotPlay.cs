@@ -31,11 +31,7 @@ public static partial class Program
         return best;
     }
 
-<<<<<<< HEAD
-    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "flood" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
-=======
-    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "crater" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
->>>>>>> 9479cd7d525712f7991c9ca9ecda0d52484d62de
+    private static bool WsPlayKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "sit" or "seated" or "getout" or "recycle" or "clip" or "partinfo" or "partlook" or "hands" or "cabto" or "damage" or "makeengine" or "standon" or "aimintake" or "feetup" or "cave" or "flood" or "crater" or "spawnbp" or "bringon" or "dropmotion" or "shellwear" or "shellleave" or "shellfix" or "shells" or "hopper" or "shellgantry" or "shellpod" or "modsock" or "spider";
 
     private static bool WsPlayVerb(Game g, Player me, string verb, string arg)
     {
@@ -811,7 +807,6 @@ public static partial class Program
                 _wsWait = 30;
                 return true;
             }
-<<<<<<< HEAD
             case "flood": // "flood [LAT,LON]" ("flood read": only the report): host, a server shortcut through Game.Dig (every peer gets the ops): FloodCheck's trench, pit and shore crater at a lake's shore (Tangle's 40, 60); any peer: the water this peer's flood gives there
             {
                 if (World.Map.Planetoid is not { } fpl)
@@ -832,7 +827,9 @@ public static partial class Program
                 }
                 var fe = fpl.EditsIfMade;
                 WsSay(string.Create(ci, $"flood: dug cells {fe?.TouchedCells ?? 0}, version {fe?.Version ?? 0}; flooded columns {fe?.Flooded.Count ?? 0} (settled {fe?.FloodSettled ?? false}), flood version {fe?.FloodVersion ?? 0}"));
-=======
+                _wsWait = 30;
+                return true;
+            }
             case "crater": // host, a server shortcut: "crater R [TARGET]": a bomb's crater of radius R m (60 most) dug through Game.Dig at TARGET (as "view" takes it; default the feet): the far view of pits
             {
                 var cw = arg.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
@@ -844,7 +841,6 @@ public static partial class Program
                 }
                 g.BlastCraterSized(cat, cr);
                 WsSay(string.Create(ci, $"crater: radius {cr:0.0} m at {cat:0.0}; ops logged {g.DigOps}"));
->>>>>>> 9479cd7d525712f7991c9ca9ecda0d52484d62de
                 _wsWait = 30;
                 return true;
             }

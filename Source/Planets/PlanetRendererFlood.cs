@@ -212,11 +212,25 @@ public sealed unsafe partial class PlanetRenderer
             _floodTime = Uniform(_dugProgram, "uWaterTime\0"u8);
         if (_floodTime >= 0)
             Native.glUniform1f(_floodTime, (float)(WaterClock.Elapsed.TotalSeconds % 3600.0));
-        var reach = _range[Math.Min(2, _levels - 1)]; // (as the dug blocks under it: DrawDug)
-        foreach (var m in _flood.Values)
+        // Where the dug blocks under it are drawn (DrawDug): under a level-0 page drawn this frame; past those the coarse
+        // pages carry the dug tops as ground (PlanetRendererFar.cs) and no water yet.
+        var reach = _range[Math.Min(2, _levels - 1)];
+        var e = pl.EditsIfMade;
+        foreach (var (key, m) in _flood)
         {
-            if (m.IndexCount == 0 || !SphereTouchesBox(cam, reach, m.Min, m.Max) || !TerrainRenderer.Visible(planes, m.Min, m.Max))
+            if (m.IndexCount == 0 || e == null || !TerrainRenderer.Visible(planes, m.Min, m.Max))
                 continue;
+            if (FarDugOff)
+            {
+                if (!SphereTouchesBox(cam, reach, m.Min, m.Max))
+                    continue;
+            }
+            else
+            {
+                e.BlockOf(key, out var face, out var i0, out var j0);
+                if (!_pageOf.TryGetValue(KeyOf(face, 0, i0 / PageCells, j0 / PageCells), out var page) || _pageDrawn[page] != _frame)
+                    continue;
+            }
             Native.glUniform3f(_dlOrigin, m.Origin.X, m.Origin.Y, m.Origin.Z);
             m.Vao.Bind();
             PerfCounters.Draw(m.IndexCount);

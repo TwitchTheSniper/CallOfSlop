@@ -150,7 +150,8 @@ the columns are the ground, so the water there is worked out as a **flood**:
   `CrowdDeepWater` (the crowd's walls) still reads the ground as built.
 - **Drawing.** `PlanetRendererFlood.cs`: a quad per flooded column at the level, 5 mm up, one mesh per drawing block, drawn
   with the dug blocks' program, whose fragment shader draws a fourth channel under -1 as water of that depth (waves,
-  foam, the deep's colour). Its edges follow the columns.
+  foam, the deep's colour). Its edges follow the columns. It is drawn where the dug blocks under it are (under level-0
+  pages); past them the coarse pages show the dug tops as ground, with no water yet.
 - **Trying it.** `--flood-check [--map Tangle] [--at LAT,LON]` (headless, `floodcheck.log`): a trench from a lake's water
   inland, a pit beside it, a dam, a 40 m shore crater, the depths along each and the slowest step. In a window run,
   `flood [LAT,LON]` digs the same on the host through `Game.Dig` and `flood read` prints this peer's flood.

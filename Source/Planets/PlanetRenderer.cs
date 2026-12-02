@@ -538,11 +538,8 @@ public sealed unsafe partial class PlanetRenderer
             _pageDug[k] = false;
         }
         ResetDug();
-<<<<<<< HEAD
-        ResetFlood();
-=======
         ResetFar();
->>>>>>> 9479cd7d525712f7991c9ca9ecda0d52484d62de
+        ResetFlood();
         ResetCavity();
         _src = p == null ? null : new Source(p, _gen, ore);
         if (_src == null)
@@ -745,11 +742,8 @@ public sealed unsafe partial class PlanetRenderer
         planes.CopyTo(_planes);
         TakeResults(src, UploadsPerFrame);
         UpdateDug(src.Planet);
-<<<<<<< HEAD
-        UpdateFlood(src.Planet); // (water over flooded dug ground: PlanetRendererFlood.cs)
-=======
         UpdateFar(src);
->>>>>>> 9479cd7d525712f7991c9ca9ecda0d52484d62de
+        UpdateFlood(src.Planet); // (water over flooded dug ground: PlanetRendererFlood.cs)
         // Near ground first (the faces here, the quarters in Select): one draw shades in this order, so what the ground
         // nearer the camera hides never gets as far as the fragment shader.
         Span<float> near = stackalloc float[6];
