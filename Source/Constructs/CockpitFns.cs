@@ -11,6 +11,7 @@ public enum SeatFn : byte
     Gear, // its landing leg pods down (ConstructDoors.ToggleGear)
     Caution, // MASTER CAUTION: lit while a caution is new; a press acknowledges it
     HoldFire, // the crew's order: hold fire (lit) or fire at will; worked from the command seat only (CockpitStations.Commands)
+    Stability, // its stability control (ConstructFlight.ToggleStability; a saved number, added at the end)
     COUNT,
 }
 
@@ -23,7 +24,7 @@ public enum SeatFn : byte
 /// </summary>
 public static class CockpitFns
 {
-    public static readonly string[] Options = ["None", "Dampeners", "Mouse steering", "Reactor", "Thrusters", "Landing legs", "Master caution", "Crew hold fire"];
+    public static readonly string[] Options = ["None", "Dampeners", "Mouse steering", "Reactor", "Thrusters", "Landing legs", "Master caution", "Crew hold fire", "Stability"];
 
     /// <summary>Set by the game (server): does the craft's own crew hold fire, and the order given (true: hold fire). Null: no crew (a check).</summary>
     public static Func<Construct, bool>? CrewHoldsFire;
@@ -44,9 +45,9 @@ public static class CockpitFns
         return v is > 0 and < (int)SeatFn.COUNT ? (SeatFn)v : SeatFn.None;
     }
 
-    /// <summary>The craft's cautions as bits: 1 dampeners off, 2 reactor down, 4 thrusters down.</summary>
+    /// <summary>The craft's cautions as bits: 1 dampeners off, 2 reactor down, 4 thrusters down, 8 stability control off.</summary>
     public static ushort Cautions(Construct c) =>
-        (ushort)((ConstructFlight.DampenersOff(c) ? 1 : 0) | (ConstructShutdown.ReactorOff(c) ? 2 : 0) | (ConstructShutdown.ThrustersOff(c) ? 4 : 0));
+        (ushort)((ConstructFlight.DampenersOff(c) ? 1 : 0) | (ConstructShutdown.ReactorOff(c) ? 2 : 0) | (ConstructShutdown.ThrustersOff(c) ? 4 : 0) | (ConstructFlight.StabilityOff(c) ? 8 : 0));
 
     /// <summary>The logic tick (server): the output a part with Function <paramref name="fn"/> shows now. MASTER CAUTION keeps the cautions it was acknowledged for in <c>Count</c>.</summary>
     public static float Shown(Construct c, ref CPart p, SeatFn fn)
@@ -57,6 +58,8 @@ public static class CockpitFns
                 return ConstructFlight.HasDampeners(c) && !ConstructFlight.DampenersOff(c) ? 1 : 0;
             case SeatFn.MouseSteer:
                 return ConstructFlight.HasMouseSteer(c) && !ConstructFlight.MouseSteerOff(c) ? 1 : 0;
+            case SeatFn.Stability:
+                return ConstructFlight.HasDampeners(c) && !ConstructFlight.StabilityOff(c) ? 1 : 0;
             case SeatFn.Reactor:
                 return ConstructShutdown.HasReactor(c) && !ConstructShutdown.ReactorOff(c) ? 1 : 0;
             case SeatFn.Thrusters:
@@ -85,6 +88,8 @@ public static class CockpitFns
                 return ConstructFlight.ToggleDampeners(world, c);
             case SeatFn.MouseSteer:
                 return ConstructFlight.ToggleMouseSteer(world, c);
+            case SeatFn.Stability:
+                return ConstructFlight.ToggleStability(world, c);
             case SeatFn.Reactor:
                 return ConstructShutdown.ToggleReactor(world, c);
             case SeatFn.Thrusters:

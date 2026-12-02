@@ -235,7 +235,7 @@ public static partial class ConstructFlight
         {
             FlightPattern.Plane => SandboxKeys.FlyPlane,
             FlightPattern.Rocket => SandboxKeys.FlyRocket,
-            FlightPattern.Ship => ConstructConfig.Get(p, p.D, CfgKey.MouseAim, 0) >= 0.5f ? SandboxKeys.FlyShip : SandboxKeys.FlyShipKeys,
+            FlightPattern.Ship => ConstructConfig.Get(p, p.D, CfgKey.MouseAim, 0) >= 0.5f && !LevelOffShip(c, p, p.D) ? SandboxKeys.FlyShip : SandboxKeys.FlyShipKeys,
             _ => SandboxKeys.FlyRotor,
         };
     }
@@ -715,7 +715,10 @@ public static partial class ConstructFlight
 
     /// <summary>Mouse aim is on and somebody is in its seat.</summary>
     private static bool MouseOn(Construct c, in CPart p, ConstructPartDef d, int seat) =>
-        (c.CrewAims || ConstructConfig.Get(p, d, CfgKey.MouseAim, 0) >= 0.5f) && seat >= 0 && seat < c.PartCount && (c.Parts[seat].Keys & CPart.Occupied) != 0;
+        (c.CrewAims || ConstructConfig.Get(p, d, CfgKey.MouseAim, 0) >= 0.5f && !LevelOffShip(c, p, d)) && seat >= 0 && seat < c.PartCount && (c.Parts[seat].Keys & CPart.Occupied) != 0;
+
+    /// <summary>On Ship keys with stability control off (Level): then the mouse doesn't steer the nose, it only looks round, and the turn keys only burn (Karl, 2026-12-02).</summary>
+    private static bool LevelOffShip(Construct c, in CPart p, ConstructPartDef d) => ConstructConfig.Get(p, d, CfgKey.Level, 1) < 0.5f && KeysOf(c, p, d) == FlightPattern.Ship;
 
     /// <summary>
     /// Does the look of whoever sits in <paramref name="seat"/> steer this craft's nose (a stabilizer on Ship keys with mouse aim, taking its orders from that seat)? Then the view
@@ -726,7 +729,7 @@ public static partial class ConstructFlight
         if (c.StabCount == 0 || c.Stabs[0].Part >= c.PartCount || seat < 0 || seat >= c.PartCount)
             return false;
         ref var p = ref c.Parts[c.Stabs[0].Part];
-        return KeysOf(c, p, p.D) == FlightPattern.Ship && ConstructConfig.Get(p, p.D, CfgKey.MouseAim, 0) >= 0.5f && SeatFor(c, c.Stabs[0].Part) == seat;
+        return KeysOf(c, p, p.D) == FlightPattern.Ship && ConstructConfig.Get(p, p.D, CfgKey.MouseAim, 0) >= 0.5f && !LevelOffShip(c, p, p.D) && SeatFor(c, c.Stabs[0].Part) == seat;
     }
 
     /// <summary>Is it a ship (its first stabilizer on Ship keys)? Its pilot flies by the mouse and the couch's side sticks, so no steering wheel is drawn (Karl, 2026-11-18). On every peer, from the structure alone.</summary>
@@ -841,6 +844,31 @@ public static partial class ConstructFlight
             return false;
         ref var p = ref c.Parts[c.Stabs[0].Part];
         return ConstructConfig.Get(p, p.D, CfgKey.Dampeners, 1) < 0.5f;
+    }
+
+    /// <summary>
+    /// Its stability control is off (Ship keys: the stabilizer's "Stabilise level" setting, which the seat's stability key flips; Karl, 2026-12-02). Off, nothing
+    /// holds its attitude: the turn keys only burn while held, a turn goes on when they are let go and it is never brought level. The mouse doesn't steer the
+    /// nose then (it looks round, as with mouse steering off), and the autopilot, an order and a crew always fly with it on, as with the dampeners.
+    /// </summary>
+    public static bool StabilityOff(Construct c)
+    {
+        if (!HasDampeners(c))
+            return false;
+        ref var p = ref c.Parts[c.Stabs[0].Part];
+        return ConstructConfig.Get(p, p.D, CfgKey.Level, 1) < 0.5f;
+    }
+
+    /// <summary>Server: the seat's stability key flips its stabilizer's Stabilise level setting (Ship keys only). A refusal's reason, or null.</summary>
+    public static string? ToggleStability(ConstructWorld world, Construct c)
+    {
+        if (!HasDampeners(c))
+            return "this craft has no stability control (a Flight Stabilizer on Ship keys)";
+        ref var p = ref c.Parts[c.Stabs[0].Part];
+        Put(ref p, p.D, CfgKey.Level, StabilityOff(c) ? 1 : 0);
+        world.StructureDirty.Add(c.Id);
+        c.Wake();
+        return null;
     }
 
     /// <summary>Does this craft fly on Ship keys with a Mouse aim setting, so its seat's mouse steering key means something (on every peer, from the structure alone)?</summary>
@@ -1122,6 +1150,11 @@ public static partial class ConstructFlight
         var strength = ConstructConfig.Get(p, d, CfgKey.Strength, 100) / 100f;
         var level = ConstructConfig.Get(p, d, CfgKey.Level, 1) >= 0.5f;
         var mouse = MouseOn(c, p, d, seat);
+        // Ship keys with stability control off (Level, the seat's stability key): the turn keys only burn, nothing holds the attitude. The autopilot, an order
+        // and a crew fly it with it on, as with the dampeners (they level a ship to land it). The mouse doesn't steer it then (MouseOn): it looks round.
+        var freeTurn = pattern == FlightPattern.Ship && !level && !autopilot && !c.CrewAims && c.NavThrottle < 0;
+        if (pattern == FlightPattern.Ship && (autopilot || c.CrewAims || c.NavThrottle >= 0))
+            level = true;
         var trimPitch = Rad(ConstructConfig.Get(p, d, CfgKey.TrimPitch, 0));
         var trimRoll = Rad(ConstructConfig.Get(p, d, CfgKey.TrimRoll, 0));
         if (s.Repulsors)
@@ -1426,7 +1459,7 @@ public static partial class ConstructFlight
             !float.IsNaN(acroPitch) ? acroPitch : Math.Clamp(loop * response.X * idle * pitchErr, -rates.X, rates.X),
             !float.IsNaN(acroRoll) ? acroRoll : Math.Clamp(loop * response.Y * idle * rollErr, -rates.Y, rates.Y),
             yawRate);
-        var rateErr = want - a.Rate;
+        var rateErr = freeTurn && !s.Flipping ? want : want - a.Rate; // (stability off: what the keys ask, whatever it turns at now, and nought let go)
         var torque = default(Vector3); // (N m, for the mix)
         var units = default(Vector3); // (-1..1, for the outputs)
         var kRate = (pattern == FlightPattern.Ship && s.HasRcs ? MathF.Min(3f * loop, ShipRateLag / turnSpool) : 3f * loop) * preset.Y; // (a ship's rate loop over its jets' spool lag, damped: with no air to stop its turns any more it rang)
@@ -1520,13 +1553,13 @@ public static partial class ConstructFlight
             if (Coasts(c, p, d, autopilot) || spaceFree)
             {
                 // Dampeners off (the pilot's seat key, CfgKey.Dampeners): no drift is cancelled. The keys burn along its axes as hard as they would from a
-                // standstill, and let go it coasts on whatever it has, so a pilot can match another ship's speed by hand. It still turns as asked and stops a
-                // turn: only the way it goes is left alone. Under the sky's edge its weight is still held up (it would drop out of a chase); out there, as a
-                // ship in the star system (GameSpaceLaunch.cs), the orbit is the space flight's and nothing is held.
+                // standstill, and let go it coasts on whatever it has, so a pilot can match another ship's speed by hand. Its weight isn't held up either
+                // (Karl, 2026-12-02: dampeners off left the lift jets burning): let go under a sky, it falls, and Shift burns it up. Its turns are the
+                // stability control's (Level, its own seat key): only the way it goes is left alone here. Out in the star system (GameSpaceLaunch.cs) the
+                // orbit is the space flight's.
                 s.HoldAlt = height;
                 s.AltHeld = true;
-                var burn = c.Mass * 3 * ground * (a.Front * (ask.Forward * maxSpeed) + a.Right * (ask.Side * maxSpeed) + a.Up * (ask.Lift * (ask.Lift > 0 ? maxClimb : maxDescent)))
-                           + (c.SpaceShip == 0 ? up * MathF.Max(0, weight - c.LiftNow) : Vector3.Zero);
+                var burn = c.Mass * 3 * ground * (a.Front * (ask.Forward * maxSpeed) + a.Right * (ask.Side * maxSpeed) + a.Up * (ask.Lift * (ask.Lift > 0 ? maxClimb : maxDescent)));
                 demand[FlightEffectors.Forward] = Vector3.Dot(burn, a.Front);
                 demand[FlightEffectors.Up] = Vector3.Dot(burn, a.Up);
                 demand[FlightEffectors.Right] = Vector3.Dot(burn, a.Right);

@@ -53,7 +53,7 @@ public sealed partial class Game
         var hintKind = hint == null ? 0 : ReferenceEquals(hint, SandboxKeys.PilotUndock) ? 1 : ReferenceEquals(hint, SandboxKeys.PilotLaunch) ? 2 : 3;
         var turret = ConstructModules.ActiveGun(c, seat);
         var key = (long)c.Id << 48 ^ (long)seat << 36 ^ (long)c.RebuildStamp << 12 ^ (long)SandboxKeys.Stamp * 1000003L
-                  ^ (ConstructFlight.DampenersOff(c) ? 1L : 0) ^ (ConstructFlight.MouseSteerOff(c) ? 2L : 0) ^ (long)gear << 2 ^ (long)hintKind << 4
+                  ^ (ConstructFlight.DampenersOff(c) ? 1L : 0) ^ (ConstructFlight.StabilityOff(c) ? 1L << 40 : 0) ^ (ConstructFlight.MouseSteerOff(c) ? 2L : 0) ^ (long)gear << 2 ^ (long)hintKind << 4
                   ^ (RadarCraft == c && RadarCanLock ? 1L << 6 : 0) ^ (long)(turret + 1) << 7 ^ (c.DriveSeat == seat ? 1L << 62 : 0)
                   ^ (c.EngineRunning ? 1L << 61 : 0) ^ (long)c.StabCount << 56
                   ^ (ConstructShutdown.ReactorOff(c) ? 1L << 59 : 0) ^ (ConstructShutdown.ThrustersOff(c) ? 1L << 60 : 0)
@@ -87,7 +87,7 @@ public sealed partial class Game
             {
                 case FlightPattern.Ship:
                 {
-                    var mouse = !ConstructFlight.MouseSteerOff(c) && ConstructConfig.Get(p, p.D, CfgKey.MouseAim, 0) >= 0.5f;
+                    var mouse = !ConstructFlight.MouseSteerOff(c) && !ConstructFlight.StabilityOff(c) && ConstructConfig.Get(p, p.D, CfgKey.MouseAim, 0) >= 0.5f;
                     if (mouse)
                         Row("MOUSE", "", "steer the nose");
                     Row(SandboxKeys.KForward, SandboxKeys.KBack, "forward, back");
@@ -96,6 +96,8 @@ public sealed partial class Game
                     Row(SandboxKeys.Sprint, SandboxKeys.KCrouch, "up, down");
                     if (ConstructFlight.HasDampeners(c))
                         Lamp(SandboxKeys.KDampeners, "inertia dampeners", !ConstructFlight.DampenersOff(c));
+                    if (ConstructFlight.HasDampeners(c))
+                        Lamp(SandboxKeys.KStability, "stability control", !ConstructFlight.StabilityOff(c));
                     if (ConstructFlight.HasMouseSteer(c))
                         Lamp(SandboxKeys.KMouseSteer, "mouse steering", mouse);
                     break;
@@ -439,7 +441,10 @@ public sealed partial class Game
             return;
         Head("HELM", "read only");
         if (dampers)
+        {
             Lamp("", "inertia dampeners", !ConstructFlight.DampenersOff(c));
+            Lamp("", "stability control", !ConstructFlight.StabilityOff(c));
+        }
         if (ConstructFlight.HasMouseSteer(c))
             Lamp("", "mouse steering", !ConstructFlight.MouseSteerOff(c));
         if (reactor)

@@ -946,7 +946,8 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 547: zombie types past 16 (the Tangle's biome types, 2026-12-02): Msg.ZEnts carries a typed zombie's type in a byte of its own (bit 4 of the limbs byte says it follows), ZombieTypeDef.MaxTypes 16 -> 64.
     // 548: the crowd on round worlds (HordeCrowd.Window.cs): Msg.ZCrowd's keyframe ends with a u8 windowed and, when 1, the window's origin (3 x f32).
     // 549: the crowd's zombie types (HordeCrowd.Kinds.cs): every Msg.ZCrowd carries, before its entries, the types the crowd holds (u8 n; per slot a u8 type and a u8 share).
-    public const ushort ProtocolVersion = 549;
+    // 550: stability control (Karl, 2026-12-02): CActKind.Stability (u16 body) in RemovedTalk's slot (the enum is full), the seat's key for a ship's Stabilise level; dampeners off no longer hold a ship's weight.
+    public const ushort ProtocolVersion = 550;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

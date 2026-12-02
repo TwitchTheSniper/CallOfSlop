@@ -17,7 +17,7 @@ public static class SandboxKeys
     public static string BuildMirror = "M", BuildLine = "O", BuildReplace = "P", BuildGantry = "U", GantryKeys = "";
 
     /// <summary>Single keys, as the seat controls panel shows them (Game/GameSeatControls.cs).</summary>
-    public static string KForward = "W", KBack = "S", KLeft = "A", KRight = "D", KCrouch = "Left Ctrl", KRollLeft = "Q", KRollRight = "E", KHook = "G", KEject = "L", KRadar = "MMB", KDampeners = "Z", KMouseSteer = "M", KGear = "B", KReactor = "P", KThrusters = "I", KLights = "K";
+    public static string KForward = "W", KBack = "S", KLeft = "A", KRight = "D", KCrouch = "Left Ctrl", KRollLeft = "Q", KRollRight = "E", KHook = "G", KEject = "L", KRadar = "MMB", KDampeners = "Z", KStability = "U", KMouseSteer = "M", KGear = "B", KReactor = "P", KThrusters = "I", KLights = "K";
 
     /// <summary>The key an input reader's key name stands for (ConstructParts.ReaderKeys).</summary>
     public static string ReaderKey(string name) => name switch
@@ -26,7 +26,7 @@ public static class SandboxKeys
     };
 
     /// <summary>The key lines a seat shows.</summary>
-    public static string Drive = "", DriveStart = "", DriveShift = "", Fly = "", FlyPlane = "", FlyRotor = "", FlyRocket = "", FlyShip = "", FlyShipKeys = "", DampenersOff = "", DampenersHeld = "", ThrustersOff = "", ReactorOff = "", MouseSteerOff = "", GearLower = "", GearRaise = "", Gunner = "", GunnerTurrets = "", GetOut = "";
+    public static string Drive = "", DriveStart = "", DriveShift = "", Fly = "", FlyPlane = "", FlyRotor = "", FlyRocket = "", FlyShip = "", FlyShipKeys = "", DampenersOff = "", DampenersHeld = "", StabilityOff = "", StabilityHeld = "", ThrustersOff = "", ReactorOff = "", MouseSteerOff = "", GearLower = "", GearRaise = "", Gunner = "", GunnerTurrets = "", GetOut = "";
 
     /// <summary>The pilot's key lines on a rail or in a dock, and an ejection seat's (ConstructCarrier.Hint).</summary>
     public static string EvaDock = "", EvaFly = "", PilotHook = "", PilotLaunch = "", PilotUndock = "", PilotEject = "", PilotOpenChute = "", PilotOpenGlider = "", PilotCut = "", PilotGlide = "";
@@ -87,7 +87,7 @@ public static class SandboxKeys
             GameAction.Aim => "RMB", GameAction.Reload => "R", GameAction.SandboxDrop => "Delete", GameAction.SandboxInventory => "Tab", GameAction.ToolWheel => "Mouse 4", GameAction.Weapon3 => "3",
             GameAction.BuildMirror => "M", GameAction.BuildLine => "O", GameAction.BuildReplace => "P", GameAction.BuildGantry => "U", GameAction.BuildPlaneUp => "Page Up", GameAction.BuildPlaneDown => "Page Down", GameAction.GantryOrbit => "Left Alt",
             GameAction.SelectMove => "M", GameAction.SelectCopy => "O", GameAction.SelectPaint => "P", GameAction.SelectWeld => "U", GameAction.SelectSave => ",", GameAction.SelectTool => ".", GameAction.SeatRollLeft => "Q", GameAction.SeatRollRight => "E", GameAction.SnapSwitch => "K",
-            GameAction.SeatHook => "G", GameAction.SeatEject => "L", GameAction.SeatRadar => "MMB", GameAction.SeatDampeners => "Z", GameAction.SeatMouseSteer => "M", GameAction.SeatGear => "B", GameAction.SeatReactor => "P", GameAction.SeatThrusters => "I", GameAction.SeatLights => "K", _ => "?",
+            GameAction.SeatHook => "G", GameAction.SeatEject => "L", GameAction.SeatRadar => "MMB", GameAction.SeatDampeners => "Z", GameAction.SeatStability => "U", GameAction.SeatMouseSteer => "M", GameAction.SeatGear => "B", GameAction.SeatReactor => "P", GameAction.SeatThrusters => "I", GameAction.SeatLights => "K", _ => "?",
         };
         Use = K(GameAction.Interact);
         Fire = K(GameAction.Fire);
@@ -118,6 +118,7 @@ public static class SandboxKeys
         KEject = K(GameAction.SeatEject);
         KRadar = K(GameAction.SeatRadar);
         KDampeners = K(GameAction.SeatDampeners);
+        KStability = K(GameAction.SeatStability);
         KMouseSteer = K(GameAction.SeatMouseSteer);
         KGear = K(GameAction.SeatGear);
         KReactor = K(GameAction.SeatReactor);
@@ -154,14 +155,17 @@ public static class SandboxKeys
         FlyRotor = $"{pitch}: forward, back, {sides}: yaw, {seatRoll}: roll, {lift}: climb, descend, {GetOut}";
         FlyRocket = $"{pitch}: lean on, back, {sides}: lean left, right, {seatRoll}: spin, {lift}: throttle, {GetOut}";
         var damp = K(GameAction.SeatDampeners);
+        var stab = K(GameAction.SeatStability);
         var mouseKey = K(GameAction.SeatMouseSteer);
-        FlyShip = $"mouse: steer the nose, {pitch}: forward, back, {sides}: slide, {seatRoll}: roll, {lift}: up, down, {damp}: dampeners, {mouseKey}: let go of the mouse, {GetOut}";
+        FlyShip = $"mouse: steer the nose, {pitch}: forward, back, {sides}: slide, {seatRoll}: roll, {lift}: up, down, {damp}: dampeners, {stab}: stability, {mouseKey}: let go of the mouse, {GetOut}";
         GearLower = $"Landing gear up - {K(GameAction.SeatGear)}: lower it";
         GearRaise = $"Landing gear down - {K(GameAction.SeatGear)}: raise it";
-        FlyShipKeys = $"{pitch}: forward, back, {sides}: yaw, {seatRoll}: roll, {lift}: up, down, {damp}: dampeners, {mouseKey}: mouse steering, {GetOut}";
+        FlyShipKeys = $"{pitch}: forward, back, {sides}: yaw, {seatRoll}: roll, {lift}: up, down, {damp}: dampeners, {stab}: stability, {mouseKey}: mouse steering, {GetOut}";
         MouseSteerOff = $"MOUSE STEERING OFF: the mouse looks round, the nose holds - {mouseKey}: take control";
         DampenersOff = $"DAMPENERS OFF: it coasts, the keys only burn - {damp}: on";
         DampenersHeld = $"DAMPENERS OFF, held on while the autopilot or an order flies it - {damp}: on";
+        StabilityOff = $"STABILITY OFF: nothing holds its attitude, the turn keys only burn, the mouse looks round - {stab}: on";
+        StabilityHeld = $"STABILITY OFF, held on while the autopilot or an order flies it - {stab}: on";
         Gunner = $"{Fire}: shoot, {GetOut}";
         GunnerTurrets = $"{Fire}: shoot, {Aim}: next turret, {GetOut}";
         const string spin = "mouse or wheel: spin (Shift: free, Ctrl: 5 deg)";
