@@ -719,6 +719,7 @@ public static unsafe partial class PostFx
                 return;
             }
         }
+        _sceneCopiedAt = StreamRing.Frame; // (the eye adjustment measures this copy: the world before the bloom, PostFx.Eye.cs)
         Begin();
         if (haze)
             DrawHaze(gfx, w, h, time);
