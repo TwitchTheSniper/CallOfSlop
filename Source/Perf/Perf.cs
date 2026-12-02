@@ -80,7 +80,6 @@ public enum PerfArea : byte
     Audio, // voice chat, music state
     Render, // the 3D scene (the CPU side of every pass; GPU time is in PerfGpu)
     Buildings, //   buildings and the map's boxes, movers
-    City, //   a planetoid's city (CityRenderer.cs)
     Terrain, //   terrain
     Props, //   props and debris
     Meshes, //   mesh and model ops
@@ -182,7 +181,7 @@ public static class Perf
         "Machines, production", "Recyclers, gatherers, smelters, ovens", "Assemblers, crafting, lines", "Extruders, presses", "Extruders, formers, cutters", "Extruder body rebuilds", "Presses, die lathes", "Feeds into bays", "Press body rebuilds", "Conveyors", "Conveyor body rebuilds", "Roller runs synced", "Riders moved", "Routers, piles, refresh",
         "Stations, arms, cranes", "Logistics, beacons", "Seals, lift cells", "Bin loads, modules, cargo, frames", "Spawns, pilots, debris", "Spawn queue, spawners", "Dock rebuilds", "Vehicle, blueprint builds", "Held spawns", "AI pilots", "Shots fired", "Debris", "Flush to clients", "Changed bodies sent", "Colony, duties", "Story",
         "Projectiles", "Props, logic, destruction", "Space, travel", "Terrain streaming", "Player moves", "Bots + nav", "Net send (snapshots)", "Client prediction",
-        "Frame state, sounds", "Audio, voice", "Render (CPU)", "Buildings", "City", "Terrain", "Props", "Meshes", "Foliage",
+        "Frame state, sounds", "Audio, voice", "Render (CPU)", "Buildings", "Terrain", "Props", "Meshes", "Foliage",
         "Decals", "Sky", "Players", "Entities, zombies", "Constructs (draw)",
         "Sun shadows", "Pick, still or moving", "Caster lists made", "Still map redrawn", "Moving bodies", "Dark interiors", "Lamp shadows", "Bodies: cull, chunks, parts", "Flames, engine effects", "Designs, far detail", "Merged plans made", "Merged chunks: cull, queue", "Chunk meshes built", "Waiting chunks, part by part", "Walked parts (moving, lit)", "Machine work, panes, stored", "Idle machine meshes made", "Unmerged bodies, part by part", "Panels, volumes, frost", "Flush: merged draws, batch", "Links, tracks, legs, ropes, panels", "Sweep, couplings", "Tracks", "Walker legs", "Routed links drawn", "Ropes, shells, world links", "Display panels, flashes",
         "Shells, crew stand-ins", "Beams, sounds, ambience", "Effects", "Particles", "Particle step", "Lamp beams", "Particle draw", "Snow", "Post effects", "View model", "HUD (2D)", "Ragdolls", "UI (ImGui)",
@@ -224,7 +223,7 @@ public static class Perf
         Under(PerfArea.ConstructLogic, PerfArea.CLinks, PerfArea.CPower, PerfArea.CRoutes, PerfArea.CWeapons, PerfArea.CLogicBlocks, PerfArea.CDoors);
         Under(PerfArea.Zombies, PerfArea.Horde);
         Under(PerfArea.Particles, PerfArea.FxStep, PerfArea.FxBeams, PerfArea.FxDraw, PerfArea.FxSnow);
-        Under(PerfArea.Render, PerfArea.Buildings, PerfArea.City, PerfArea.Terrain, PerfArea.Props, PerfArea.Meshes, PerfArea.Foliage, PerfArea.Decals, PerfArea.Sky,
+        Under(PerfArea.Render, PerfArea.Buildings, PerfArea.Terrain, PerfArea.Props, PerfArea.Meshes, PerfArea.Foliage, PerfArea.Decals, PerfArea.Sky,
             PerfArea.Bodies, PerfArea.Entities, PerfArea.ConstructDraw, PerfArea.Effects, PerfArea.Particles, PerfArea.PostFx, PerfArea.ViewModel, PerfArea.Hud, PerfArea.Ragdolls);
         Under(PerfArea.Ui, PerfArea.UiNewFrame, PerfArea.UiHud, PerfArea.UiMenus, PerfArea.UiDev, PerfArea.UiPerf, PerfArea.UiDraw);
         return p;

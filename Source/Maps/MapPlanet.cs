@@ -45,8 +45,6 @@ public sealed partial class Map
             var list = new List<IMeshCollider>(SolidMeshes.Count);
             foreach (var i in SolidMeshes)
                 list.Add(TriangleMeshCollider.FromMesh(MeshPlacements[i].BuildCollision(), Matrix4x4.Identity));
-            if (CityGeometry is { } city)
-                list.AddRange(city.Colliders); // a planetoid's city: its buildings, pavements and lamp posts (docs/planets/CITY.md)
             _solidCollidersOf = SolidMeshes.Count;
             return _solidColliders = list;
         }

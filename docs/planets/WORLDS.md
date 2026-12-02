@@ -26,7 +26,7 @@ keeps what floats can't hold (PLANETS.md "Origin").
 | Frostreach | Mille | 4 km, 8 | hollow: a golden crust stepped in layers, 254 m thick, round a glowing cavity | a terrace | inside the cavity |
 | Frostreach (moonlet of Mille) | Crumb | 2.4 km, 1.5 | a grey lump of rubble pocked with craters; the sky's edge only 2.8 km up (`"sky"` in make_worlds.py) | none | the Magpie start wakes over it (docs/story/STARTS.md): iron, stone and sand, the ores a tier 1 drill works |
 | Frostreach (moon of Caledon) | Tangle | 16 km, 10 | jungle from pole to pole: emergent giants over a closed canopy, palms, ferns, karst towers on the slopes, ridged volcanic peaks with cloud forest, gorges, crater lakes and murky seas with palm swamp (Karl, 2026-11-29) | none yet | gold and copper; to be populated with zombies |
-| Frostreach (moon of Glacier) | Slopolis | 14 km, 10 | one city over the north (docs/planets/CITY.md), hills beyond | none: the free port | towers, streets, the elevated loop |
+| Frostreach (moon of Glacier) | Slopolis | 14 km, 10 | hills and old quarries under a dusk sky (its city went on 2026-12-02) | none: the free port | the Traders' Slopolis Exchange overhead |
 
 ## Places kept flat
 
@@ -86,7 +86,7 @@ mountains' tops and each other. The feature is PLANETS.md "Seas".
 | World | Seas | Under water |
 | --- | --- | --- |
 | Caledon | five, the biggest about 10 km across its middle; a grey-green northern sea with shingle shores | 11% |
-| Slopolis | two, beyond the city | 7% |
+| Slopolis | two | 7% |
 | Glacier | three, frozen flat (water in the ice's colours) | 5% |
 | Cinder | three dry sea beds: old ash plains with paler crusts | none |
 | Redrock | one dry sea bed: salt pans | none |
