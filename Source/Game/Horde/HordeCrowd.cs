@@ -331,7 +331,7 @@ public sealed partial class HordeCrowd
     /// <summary>The flow grid's size (cells) and the bytes the crowd's arrays hold (self-test: memory).</summary>
     public int FlowCells => _cols * _rows;
 
-    public long Bytes => (long)X.Length * (10 * 4 + 8 + 1 + 1 + 4 + 8 + 4 + 8 + 8) + (long)_walk.Length * (1 + 1 + 24 + (_gnd.Length > 0 ? 4 : 0)) + (long)_sStart.Length * 8 + (long)MassCount.Length * 21;
+    public long Bytes => (long)X.Length * (10 * 4 + 8 + 1 + 1 + 1 + 4 + 8 + 4 + 8 + 8) + (long)_walk.Length * (1 + 1 + 24 + (_gnd.Length > 0 ? 4 : 0)) + (long)_sStart.Length * 8 + (long)MassCount.Length * 21 + (long)MassKind.Length * 4;
 
     /// <summary>
     /// Can a crowd on <paramref name="map"/> hold zombies at (x, z)? On a planetoid big enough for a window (CrowdWindow.cs),
@@ -452,6 +452,7 @@ public sealed partial class HordeCrowd
         Array.Resize(ref DZ, n);
         Array.Resize(ref Spd, n);
         Array.Resize(ref Cls, n);
+        Array.Resize(ref Kind, n);
         Array.Resize(ref PX, n);
         Array.Resize(ref PZ, n);
         Array.Resize(ref Next, n);
@@ -520,7 +521,7 @@ public sealed partial class HordeCrowd
     /// own, put back to sleep; -1: rolled from the seed with the round's mix, <see cref="CrowdPace.ClassOf"/>), so a zombie
     /// keeps its pace across demotion and promotion.
     /// </summary>
-    public int Add(float x, float z, float vx, float vz, uint seed, long tick, float hp = 100f, int cls = -1)
+    public int Add(float x, float z, float vx, float vz, uint seed, long tick, float hp = 100f, int cls = -1, int kind = 0)
     {
         if (Count >= X.Length)
             return -1;
@@ -537,6 +538,7 @@ public sealed partial class HordeCrowd
         var pace = Pace;
         var k = cls >= 0 && pace.ByRound ? (byte)Math.Min(cls, (int)ZSpeed.Sprint) : pace.ClassOf(seed);
         Cls[i] = k;
+        Kind[i] = (byte)kind;
         Spd[i] = pace.SpeedOf(k) * pace.Factor(h);
         Next[i] = tick + 1 + (h >> 16) % (uint)Math.Max(1, Tuning.ThinkMax);
         Held[i] = false;
@@ -565,6 +567,7 @@ public sealed partial class HordeCrowd
         DZ[i] = DZ[last];
         Spd[i] = Spd[last];
         Cls[i] = Cls[last];
+        Kind[i] = Kind[last];
         PX[i] = PX[last];
         PZ[i] = PZ[last];
         Next[i] = Next[last];

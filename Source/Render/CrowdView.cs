@@ -80,6 +80,7 @@ public sealed class CrowdView
         var gen = host ? g.Crowd.WindowGen : g.CrowdSeen.FrameGen;
         g.CrowdDrawFrame = frame;
         inst.Frame = frame.Matrix;
+        inst.Kinds = host ? g.Crowd.Kinds : g.CrowdSeen.Kinds; // (the types it carries: each drawn zombie's colours and size, HordeCrowd.Kinds.cs)
         cam = frame.ToLocal(cam);
         if (frame.On && viewProj is { } vp)
             ZombieAnim.SetFrustum(frame.Matrix * vp);

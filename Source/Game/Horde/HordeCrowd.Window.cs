@@ -55,7 +55,7 @@ public sealed partial class HordeCrowd
     private float[] _wGnd = [];
     private bool[] _wWalk = [], _wBlock = [];
     private byte[] _wMask = [];
-    private int[] _wMass = [];
+    private int[] _wMass = [], _wMassKind = [];
     private float[] _wMassVX = [], _wMassVZ = [];
     private readonly List<ContactShape> _wShapes = new(256);
 
@@ -301,6 +301,12 @@ public sealed partial class HordeCrowd
                 _wMassVZ = new float[mn];
             }
             Array.Clear(_wMass);
+            if (MassKind.Length > 0)
+            {
+                if (_wMassKind.Length != MassKind.Length)
+                    _wMassKind = new int[MassKind.Length];
+                Array.Clear(_wMassKind);
+            }
             Array.Clear(_wMassVX);
             Array.Clear(_wMassVZ);
             for (var c = 0; c < mn; c++)
@@ -316,6 +322,9 @@ public sealed partial class HordeCrowd
                 var nc = Math.Clamp((int)((l.Z + half) / _mCell), 0, _mRows - 1) * _mCols + Math.Clamp((int)((l.X + half) / _mCell), 0, _mCols - 1);
                 var v = nf.DirToLocal(old.DirToWorld(new Vector3(MassVX[c], 0, MassVZ[c])));
                 _wMass[nc] += MassCount[c];
+                if (MassKind.Length > 0)
+                    for (var s = 0; s < CrowdKinds.Max; s++)
+                        _wMassKind[nc * CrowdKinds.Max + s] += MassKind[c * CrowdKinds.Max + s]; // (each type with it)
                 _wMassVX[nc] = v.X;
                 _wMassVZ[nc] = v.Z;
             }
@@ -355,6 +364,8 @@ public sealed partial class HordeCrowd
         _flowPhase = 0;
         _flowReady = false;
         var massTotal = MassTotal;
+        Span<int> kindTotal = stackalloc int[CrowdKinds.Max];
+        MassKindTotal.CopyTo(kindTotal);
         SetupGrids(half, half); // (the mass's arrays are made again: same size, all empty)
         if (carry)
         {
@@ -362,6 +373,11 @@ public sealed partial class HordeCrowd
             Array.Copy(_wMassVX, MassVX, Math.Min(mn, MassVX.Length));
             Array.Copy(_wMassVZ, MassVZ, Math.Min(mn, MassVZ.Length));
             MassTotal = massTotal;
+            if (MassKind.Length > 0 && _wMassKind.Length == MassKind.Length)
+            {
+                Array.Copy(_wMassKind, MassKind, MassKind.Length);
+                kindTotal.CopyTo(MassKindTotal);
+            }
         }
         _waitWindow = false;
         _wb = null;

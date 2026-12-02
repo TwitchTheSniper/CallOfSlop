@@ -12,10 +12,10 @@ namespace CallOfSlop;
 /// <see cref="CrowdTuning.MassPerTick"/> each way a tick. Only an unhurt particle merges; a mass zombie hurt by a shot or a
 /// blast keeps its health in the wound pool (HordeCrowd.MassHits.cs), every other one has <see cref="MassHP"/>. <see cref="Total"/> = particles + mass, always.
 /// <para>
-/// Zombie types (feat/zombie-types): the mass holds one count a cell. When types reach the mass, each cell takes a count
-/// per type (a second index: cell * kinds + kind) at the four places a count moves: <see cref="TickMass"/>'s merge
-/// (the particle's type), flux (each type's share) and release (the type the particle gets back), and
-/// <see cref="KillMass"/> (the kill's type for the credit). Nothing else reads the counts by type.
+/// Zombie types (HordeCrowd.Kinds.cs): beside its total each cell keeps a count per type slot
+/// (cell * kinds + slot), moved where a count moves: <see cref="TickMass"/>'s merge (the particle's slot), flux (taken by
+/// the cell's counts) and release (the slot the particle gets back), <see cref="KillMass"/> (the kill's type for the
+/// credit), seeding and a window's move; only while the crowd carries more than walkers.
 /// </para>
 /// </summary>
 public sealed partial class HordeCrowd
@@ -140,6 +140,8 @@ public sealed partial class HordeCrowd
         (_mCols, _mRows) = DensitySize(_mCell);
         var n = _mCols * _mRows;
         MassCount = new int[n];
+        MassKind = MassKind.Length > 0 ? new int[n * CrowdKinds.Max] : []; // (a window's move keeps the crowd's types: HordeCrowd.Window.cs)
+        Array.Clear(MassKindTotal);
         MassVX = new float[n];
         MassVZ = new float[n];
         _mNext = new int[n];
@@ -162,6 +164,7 @@ public sealed partial class HordeCrowd
     private void ClearMass()
     {
         Array.Clear(MassCount);
+        ResetKinds(); // (empty: walkers only again)
         Array.Clear(MassVX);
         Array.Clear(MassVZ);
         Array.Clear(_mFlux);
@@ -174,12 +177,11 @@ public sealed partial class HordeCrowd
         Math.Clamp((int)((z - MinZ) / _mCell), 0, _mRows - 1) * _mCols + Math.Clamp((int)((x - MinX) / _mCell), 0, _mCols - 1);
 
     /// <summary>Puts one zombie in the mass at (x, z) (seeding, merging).</summary>
-    public void AddMass(float x, float z)
+    public void AddMass(float x, float z, int kind = 0)
     {
         if (MassCount.Length == 0)
             return;
-        MassCount[MassCellOf(x, z)]++;
-        MassTotal++;
+        MassPut(MassCellOf(x, z), kind, 1);
     }
 
     /// <summary>
@@ -236,8 +238,7 @@ public sealed partial class HordeCrowd
             var w = 1f / (MassCount[c] + 1);
             MassVX[c] += (VX[i] - MassVX[c]) * w;
             MassVZ[c] += (VZ[i] - MassVZ[c]) * w;
-            MassCount[c]++;
-            MassTotal++;
+            MassPut(c, Kind[i], 1); // (its type with it: HordeCrowd.Kinds.cs)
             Merged++;
             if (Tuning.SoftWake)
             {
@@ -332,6 +333,7 @@ public sealed partial class HordeCrowd
             _mFlux[c] -= move;
             if (_wHead[c] >= 0)
                 MoveWounds(c, _mNext[c], move, u, _mNext[u]); // (the top slots go downstream, wounds and all)
+            MassMoveKinds(c, u, move, _mNext[c]); // (each type its share: HordeCrowd.Kinds.cs)
             _mNext[c] -= move;
             _mNext[u] += move;
         }
@@ -375,7 +377,8 @@ public sealed partial class HordeCrowd
                 }
                 if (!Walkable(x, z) || Packed(x, z))
                     break; // (no room in the cell: they stay in the mass for now)
-                var p = Add(x, z, MassVX[c], MassVZ[c], _mRng, tick, TakeTop(c, MassCount[c])); // (a wounded one comes out hurt)
+                var kind = MassTakeKind(c, MassCount[c]); // (its type: HordeCrowd.Kinds.cs)
+                var p = Add(x, z, MassVX[c], MassVZ[c], _mRng, tick, TakeTop(c, MassCount[c]) * Kinds.HealthMult[kind], kind: kind); // (a wounded one comes out hurt)
                 if (p >= 0)
                     Born[p] = tick;
                 Note(2, x, z, 0);
@@ -484,7 +487,8 @@ public sealed partial class HordeCrowd
             {
                 if (!FreeSpot(cx, cz, out var x, out var z))
                     break; // (no room in the cell: they stay in the mass for now)
-                var p = Add(x, z, MassVX[c], MassVZ[c], _mRng, tick, TakeTop(c, MassCount[c])); // (a wounded one comes out hurt)
+                var kind = MassTakeKind(c, MassCount[c]); // (its type: HordeCrowd.Kinds.cs)
+                var p = Add(x, z, MassVX[c], MassVZ[c], _mRng, tick, TakeTop(c, MassCount[c]) * Kinds.HealthMult[kind], kind: kind); // (a wounded one comes out hurt)
                 if (p >= 0)
                 {
                     Born[p] = tick;
@@ -585,8 +589,7 @@ public sealed partial class HordeCrowd
                     if (!_mWalk[k] || MassCount[k] >= perCell)
                         continue;
                     var add = Math.Min(perCell - MassCount[k], n - put);
-                    MassCount[k] += add;
-                    MassTotal += add;
+                    MassPut(k, 0, add);
                     put += add;
                 }
         return put;

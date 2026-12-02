@@ -22,6 +22,7 @@ public static partial class SelfTest
         var seconds = double.TryParse(After("--seconds"), inv, out var s) ? Math.Clamp(s, 3, 300) : 20;
         var mapName = After("--map") ?? "Tangle";
         _cwCap = int.TryParse(After("--cap"), out var cap) ? cap : 0;
+        _cwMix = args.Any(a => a.Equals("--mix", StringComparison.OrdinalIgnoreCase));
         var sizes = (After("--crowd") ?? "5000,20000").Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 64).ToArray();
         float lat = 30, lon = 60;
         if (After("--at") is { } at && at.Split(',') is [var la, var lo])
@@ -78,12 +79,25 @@ public static partial class SelfTest
         GravityFrames.Frame(me.Position, out var right, out _, out var north);
         var spot = ConstructWorld.Ground(World.Query, me.Position + north * 90f);
         me.Yaw = me.RenderYaw = GravityFrames.YawOf(me.Position, spot - me.Position); // (looking at the group: what is seen wakes first)
-        var why = g.SandboxSpawnRequest(me, SbSpawnKind.Zombies, BotDifficulty.Normal, SbLoadKind.Class, 0, 0, size, spot);
+        string? why;
+        if (_cwMix && map.Sandbox?.Wilds is { Biomes.Count: > 0 } wilds)
+        {
+            // Every biome row's cast, a share each (as surges past the cap queue them: GameSandboxWilds.cs), so the crowd
+            // carries as many types as it can and the rest rise as walkers.
+            var rows = wilds.Biomes.Where(b => b.CastKeys.Count > 0).ToList();
+            for (var k = 0; k < rows.Count; k++)
+                g.SelfTestQueueCrowdCast(spot, size / rows.Count + (k == 0 ? size % rows.Count : 0), rows[k]);
+            why = $"queued as the casts of {rows.Count} biome rows";
+        }
+        else
+            why = g.SandboxSpawnRequest(me, SbSpawnKind.Zombies, BotDifficulty.Normal, SbLoadKind.Class, 0, 0, size, spot);
         Line($"{size}: host at {me.Position.X:F0},{me.Position.Y:F0},{me.Position.Z:F0}; asked for {size} zombies 90 m north: {why ?? "queued"}");
         // The window laid and the group in.
         var waited = 0;
         var wall0 = Stopwatch.GetTimestamp();
-        while (waited < 60 * 60 && g.Crowd.Total + g.Horde.Count < size * 9 / 10)
+        // (Until 60 s of real time: the window waits for the tiles' worker, which runs in real time while the ticks here run
+        // uncapped, so a tick count alone ran out before it on a busy box.)
+        while (Stopwatch.GetElapsedTime(wall0).TotalSeconds < 60 && g.Crowd.Total + g.Horde.Count < size * 9 / 10)
         {
             g.Update(now += 1 / 60.0, 1 / 60f);
             waited++;
@@ -145,6 +159,9 @@ public static partial class SelfTest
         var nearest = CrowdNearest(g, me.Position);
         var alive = g.Horde.Count(z => z.State != ZState.Dead);
         Line($"  {seconds} s: tick mean {sorted.Average():F2} ms, p95 {sorted[(int)(sorted.Length * 0.95)]:F2} ms, worst {sorted[^1]:F2} ms; the crowd's own {crowdMs / Math.Max(1, ticks - warm):F2} ms a tick,; {g.CrowdIndividualCap} individuals at most; {alloc} B a tick after warm-up");
+        Line($"  types: {CrowdKindsLine(g)}");
+        if (KindsOutOfStep(g) is { } bad0)
+            Bad(bad0);
         Line($"  woken {g.Crowd.Promoted - promoted0}, put back {g.Crowd.Demoted}; {alive} individuals, {g.Crowd.Count} particles, {g.Crowd.MassTotal} in the mass; nearest particle {nearest0:F0} m at the start, {nearest:F0} m at the end");
         if (g.Crowd.Promoted == promoted0 && alive == 0)
             Bad("no crowd zombie woke near the host");
@@ -158,12 +175,16 @@ public static partial class SelfTest
         me.Teleport(to + GravityFrames.UpAt(to) * 0.05f);
         var wait = 0;
         g.Crowd.WindowWorstStepMs = 0;
-        while (wait < 60 * 60 && g.Crowd.WindowMoves == moves0)
+        var wall1 = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(wall1).TotalSeconds < 60 && g.Crowd.WindowMoves == moves0)
         {
             g.Update(now += 1 / 60.0, 1 / 60f);
             wait++;
         }
         var total1 = g.Crowd.Total + g.Horde.Count(z => z.State != ZState.Dead);
+        Line($"  types after the move: {CrowdKindsLine(g)}");
+        if (KindsOutOfStep(g) is { } bad)
+            Bad(bad);
         var o = g.Crowd.Frame.ToLocal(me.Position);
         Line($"  walked 260 m: a new window after {wait} ticks ({g.Crowd.WindowBuildTicks} laying, worst slice {g.Crowd.WindowWorstStepMs:F2} ms in phase {g.Crowd.WindowWorstPhase}, put in {g.Crowd.WindowInstallMs:F2} ms); host {MathF.Sqrt(o.X * o.X + o.Z * o.Z):F0} m from its middle; "
             + $"zombies {total0} before, {total1} after, {g.Crowd.WindowHeld} held at an edge");
@@ -182,6 +203,12 @@ public static partial class SelfTest
         Line($"  client keyframe: {w.Length} B, window {(pic.Frame.On ? "on" : "OFF")} at {Vector3.Distance(pic.Frame.O, g.Crowd.Frame.O):F3} m from the host's, {pic.Total} zombies in its cells");
         if (!pic.Frame.On || Vector3.Distance(pic.Frame.O, g.Crowd.Frame.O) > 0.01f)
             Bad("the client's picture has no window, or another one");
+        var same = pic.Kinds.N == g.Crowd.Kinds.N;
+        for (var k = 0; k < pic.Kinds.N && same; k++)
+            same = pic.Kinds.Type[k] == g.Crowd.Kinds.Type[k] && Math.Abs(pic.Kinds.Share[k] - g.Crowd.Kinds.Share[k]) <= 1;
+        Line($"  client's types: {pic.Kinds.N} ({string.Join(", ", Enumerable.Range(0, pic.Kinds.N).Select(k => $"{g.ZRules.TypeAt(pic.Kinds.Type[k]).Key} {pic.Kinds.Share[k]}/255"))})");
+        if (!same)
+            Bad("the client's types aren't the host's");
         var steps = 0;
         while (pic.GroundForDrawing(out var waiting) == null || waiting)
         {
@@ -196,6 +223,38 @@ public static partial class SelfTest
     }
 
     private static int _cwCap;
+    private static bool _cwMix;
+
+    /// <summary>The crowd's types: each slot's count (particles and mass), and the individuals' types.</summary>
+    internal static string CrowdKindsLine(Game g)
+    {
+        var k = g.Crowd.Kinds;
+        var crowd = string.Join(", ", Enumerable.Range(0, k.N).Select(s => $"{g.ZRules.TypeAt(k.Type[s]).Key} {g.Crowd.KindTotal(s)}"));
+        var ind = string.Join(", ", g.Horde.Where(z => z.State != ZState.Dead).GroupBy(z => z.Type).OrderBy(x => x.Key).Select(x => $"{g.ZRules.TypeAt(x.Key).Key} {x.Count()}"));
+        return $"crowd {(crowd == "" ? "none" : crowd)}; awake {(ind == "" ? "none" : ind)}";
+    }
+
+    /// <summary>Do the mass's counts by type add up to its counts (each cell and in all)?</summary>
+    private static string? KindsOutOfStep(Game g)
+    {
+        var c = g.Crowd;
+        if (c.MassKind.Length == 0)
+            return c.Kinds.N > 1 && c.MassTotal > 0 ? "the crowd carries types but the mass keeps no counts of them" : null;
+        long sum = 0;
+        for (var cell = 0; cell < c.MassCount.Length; cell++)
+        {
+            var n = 0;
+            for (var s = 0; s < CrowdKinds.Max; s++)
+                n += c.MassKind[cell * CrowdKinds.Max + s];
+            if (n != c.MassCount[cell])
+                return $"mass cell {cell}: {c.MassCount[cell]} zombies, {n} by type";
+            sum += n;
+        }
+        var totals = 0;
+        for (var s = 0; s < CrowdKinds.Max; s++)
+            totals += c.MassKindTotal[s];
+        return sum != c.MassTotal || totals != c.MassTotal ? $"the mass holds {c.MassTotal}, {sum} by cell type counts, {totals} by type totals" : null;
+    }
 
     private static float CrowdNearest(Game g, Vector3 at)
     {

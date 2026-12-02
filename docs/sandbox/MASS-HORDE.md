@@ -483,8 +483,43 @@ on the frame's up.
 - **Drawing.** `CrowdView.Prepare` takes the camera and the frustum into the frame; the crowd's shader takes each
   instance out through `uFrame` (identity on flat maps).
 - **Not yet.** Constructs aren't walls (as on every map); the crowd surface and roar are the Zombies mode's only.
-- **Check.** `--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--cap N] [--at LAT,LON]`
-  (SelfTestCrowdWorld.cs, writes `crowdworld.log`).
+- **Check.** `--crowd-world-check [--map Tangle] [--crowd 5000,20000] [--seconds S] [--cap N] [--at LAT,LON] [--mix]`
+  (SelfTestCrowdWorld.cs, writes `crowdworld.log`; `--mix` queues the group as every biome row's cast, as a surge does,
+  and checks the types: by slot after waking and sleeping, across the window's move, the mass's counts adding up, and a
+  client's copy).
+
+### Kinds: the types in a horde
+
+A crowd carries up to eight zombie types (`CrowdKinds.Max`; Sean, 2026-12-02: every variety, in large numbers when the
+situation demands it). `CrowdKinds` is the table (slot 0 always the walker), `HordeCrowd.Kinds.cs` the counts:
+
+- **Particles** hold their slot (`HordeCrowd.Kind`). A promoted particle wakes as its type
+  (`Kinds.Type[Kind[i]]`, ZombiesCrowd.cs), and a typed individual goes back to sleep with it (`CrowdCarries`: any type
+  the table holds or has room for; never a boss). A type's `maxAlive` caps the ones that rise awake as wilds, not a horde.
+- **Mass cells** keep a count per slot beside their total (`MassKind`, cell * 8 + slot), moved where a count moves: a
+  merge, the flux (each moving zombie's slot drawn from the cell's counts), a release, a kill (`KillMass` returns the
+  slot: the kill's points are its type's), seeding and a window's move. While the crowd holds walkers only the counts by
+  slot aren't kept at all (`MassKind` empty), so a horde of walkers costs what it did.
+- **Health.** A particle gets the mass health times its type's (`CrowdKinds.HealthMult`); a mass zombie's own health is
+  the walker's (its wounds are per slot, not per type).
+- **Where they come from.** A Spawn-tab group with "mixed" rolls each zombie's type as the individuals do; a wild surge
+  past the individual cap queues crowd groups of the biome's cast (`WildSurgeOverflow`, docs/sandbox/WILDS.md). A ninth
+  type rises as the walker; an empty crowd starts its table again.
+- **Drawing.** Each instance's last byte holds its slot (top four bits) and held (bit 3). The shader recolours the
+  rig's skin, shirt and trousers boxes (each a shade of the walker's, so the type's colours keep the shade) and scales
+  the rig by the type's width and height (`uKind*` uniforms, Renderer.Crowd.cs). The host's particles draw their own
+  slot; a drawn agent (the host's mass and everything a client draws) takes a slot from its look by the crowd's shares
+  (`CrowdKinds.Pick`), so the far crowd shows the mix without a slot per agent on the wire. The dress pieces (ZombieDress)
+  are the individuals' only.
+- **Network.** Every `Msg.ZCrowd` carries the table before its entries (protocol 549: u8 n, then per slot its type and
+  its share in 255ths, from `HordeCrowd.CountKinds` with the network's counts); a client rebuilds its slots from its own
+  rules when the types change.
+
+Measured (2026-12-02, cloud box, `--crowd 5000 --seconds 45 --mix`): eight types carried (walker 3,832, mire 323,
+hollow 262, armoured 178, grabber 133, barkback 110, bloater 51, brute 39; the casts' stalkers, droppers, pouncers and
+climbers rise as walkers on a round world until their leaps work there, sporer and skitterer past the eighth slot), 85
+woken with their types, the counts unchanged across a window move and the same table on the client; tick 1.32 ms mean,
+the crowd's own 0.59 ms.
 
 Measured on the 2-core cloud box (2026-12-02, Tangle 30, 60, 30 s, host still and immune, looking at the group):
 

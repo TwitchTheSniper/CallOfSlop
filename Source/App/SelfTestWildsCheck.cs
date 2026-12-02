@@ -19,6 +19,7 @@ public static partial class SelfTest
         string? After(string flag) => args.SkipWhile(a => !a.Equals(flag, StringComparison.OrdinalIgnoreCase)).Skip(1).FirstOrDefault();
         var seconds = double.TryParse(After("--seconds"), System.Globalization.CultureInfo.InvariantCulture, out var s) ? Math.Clamp(s, 5, 300) : 60;
         var mapName = After("--map") ?? "Tangle";
+        _wcCap = int.TryParse(After("--cap"), out var cap) ? cap : 0;
         var spots = new List<(float Lat, float Lon)> { (89.9f, 0), (87.5f, 0), (30, 60) }; // (the pole is in the landing's safe ring; 87.5 is 700 m out)
         if (After("--at") is { } at && at.Split(',') is [var la, var lo]
             && float.TryParse(la, System.Globalization.CultureInfo.InvariantCulture, out var lat) && float.TryParse(lo, System.Globalization.CultureInfo.InvariantCulture, out var lon))
@@ -47,6 +48,8 @@ public static partial class SelfTest
         return failed;
     }
 
+    private static int _wcCap;
+
     private static int WildsSpot(Map map, float lat, float lon, double seconds)
     {
         var problems = 0;
@@ -66,6 +69,8 @@ public static partial class SelfTest
             Line($"{lat},{lon}: no local player");
             return 1;
         }
+        if (_wcCap > 0)
+            g.ZRules.Crowd.IndividualCap = _wcCap; // (--cap: a small individual cap, so a surge passes it and its rest goes to the crowd)
         Line($"{lat},{lon}: host at {me.Position.X:F0},{me.Position.Y:F0},{me.Position.Z:F0}, {pl.Altitude(me.Position):F2} m over the ground");
         // The trunks: the nearest one round the host.
         var shapes = new List<ContactShape>();
@@ -172,7 +177,7 @@ public static partial class SelfTest
             .Select(t => $"{(t.i == 0 ? "no biome" : names.ElementAtOrDefault(t.i - 1) ?? $"#{t.i}")} {t.n}"));
         var byType = string.Join(", ", g.WildByType.Select((n, i) => (n, i)).Where(t => t.n > 0).Select(t => $"{g.ZRules.TypeAt(t.i).Key} {t.n}"));
         var quiet = string.Join(", ", g.WildQuietCount.Select((n, i) => (n, i)).Where(t => t.n > 0).Select(t => $"{(WildQuiet)t.i} {t.n}"));
-        Line($"  a shot at 3/4 of the run: {(g.WildSurgeWanted > 0 ? $"a surge wanted {g.WildSurgeWanted} past the individual cap" : "no surge past the individual cap")}");
+        Line($"  a shot at 3/4 of the run: {(g.WildSurgeWanted > 0 ? $"a surge wanted {g.WildSurgeWanted} past the individual cap, {g.WildCrowdRaised} queued into the crowd; the crowd holds {g.Crowd.Total} ({CrowdKindsLine(g)})" : "no surge past the individual cap")}");
         Line($"  risings by biome: {(byBiome == "" ? "none" : byBiome)}; by type: {(byType == "" ? "none" : byType)}; tries refused: {(quiet == "" ? "none" : quiet)}");
         var safe = WildsGround.InSafe(w, pl, dir.X, dir.Y, dir.Z);
         if (safe)

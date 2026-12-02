@@ -188,7 +188,7 @@ public sealed partial class Game
             // slowed (those end in a moment; a burn's damage is still to pay), or one just woken.
             if (z.State != ZState.Chase || now - z.CrowdWokeAt < tuning.MinAwake || z.Slug || z.Grabbing || z.PounceUntil > now
                 || z.BurnUntil > now || z.StunnedUntil > now || z.SlowUntil > now || z.SbBody != 0 // (nor a Sandbox spawner's own: it counts them, GameSandboxSpawns.cs)
-                || z.SbWild || z.Type != 0) // (nor a wild one, which the wilds count, nor a typed one: the crowd carries walkers only)
+                || z.SbWild || !CrowdCarries(z.Type)) // (nor a wild one, which the wilds count, nor a type the crowd can't take: CrowdCarries)
                 continue;
             var healthy = z.Health == z.MaxHealth && z.Limbs == 0;
             // Far: a healthy one as soon as it counts past the demote range (awake a while); a stray (hurt, or a limb
@@ -210,18 +210,21 @@ public sealed partial class Game
             var i = _crowdSleepIdx[k];
             var z = Horde[i];
             var pos = Crowd.Frame.ToLocal(z.Position);
+            var kind = Crowd.KindSlot(z.Type, ZRules.TypeAt(z.Type)); // (its type goes with it: HordeCrowd.Kinds.cs)
+            if (kind < 0)
+                continue; // (the crowd carries all the types it can: this one stays awake)
             if (Crowd.Count >= Crowd.X.Length)
             {
                 // The particles are full (a huge horde packed round the players): a healthy one far out goes straight into
                 // the mass (its cell), a hurt one stays awake (only the particles carry wounds of their own).
                 if (!tuning.Mass || z.Health != z.MaxHealth || z.Limbs != 0 || Crowd.MassCount.Length == 0)
                     continue;
-                Crowd.AddMass(pos.X, pos.Z);
+                Crowd.AddMass(pos.X, pos.Z, kind);
             }
             else
             {
                 var v = (pos - Crowd.Frame.ToLocal(z.PrevPos)) / World.TickDt;
-                var pi = Crowd.Add(pos.X, pos.Z, v.X, v.Z, z.Id, ServerTick, z.Health, (int)z.Speed); // (its speed class goes with it)
+                var pi = Crowd.Add(pos.X, pos.Z, v.X, v.Z, z.Id, ServerTick, z.Health, (int)z.Speed, kind); // (its speed class and type go with it)
                 if (pi >= 0)
                 {
                     Crowd.RestUntil[pi] = ServerTick + (long)(tuning.MinAwake * World.TickRate);
@@ -282,6 +285,7 @@ public sealed partial class Game
             var vz = Crowd.VZ[i];
             var hp = Crowd.HP[i];
             var cls = (ZSpeed)Crowd.Cls[i];
+            var type = Crowd.Kinds.Type[Crowd.Kind[i]]; // (it wakes as the type it was: HordeCrowd.Kinds.cs)
             // (Visual: what is left of its hand-over from the mass, and its point in the walk, go with it.)
             var hw = Crowd.HandWeight(i);
             var hoff = new Vector3(Crowd.HandX[i] * hw, 0, Crowd.HandZ[i] * hw);
@@ -300,7 +304,7 @@ public sealed partial class Game
             Crowd.RemoveAt(i);
             var local = at;
             at = Crowd.Frame.ToWorld(at); // (a round world: out of the window's frame)
-            var z = SpawnZombie(zm, spawner, now, at, type: 0); // (a walker: the crowd carries no types yet, see HordeCrowd.Mass.cs; ZombieTypes.cs)
+            var z = SpawnZombie(zm, spawner, now, at, type: type);
             z.Health = Math.Clamp((int)MathF.Ceiling(hp), 1, z.MaxHealth); // (a crowd zombie hurt by a blast stays hurt)
             if (Crowd.Pace.ByRound)
                 z.Speed = cls; // (its speed class from the crowd: no jump in pace as it wakes; CrowdPace.cs)
@@ -736,8 +740,9 @@ public sealed partial class Game
             return false;
         }
         var at = Crowd.Frame.ToWorld(new Vector3(Crowd.X[i], Crowd.GroundAt(Crowd.X[i], Crowd.Z[i]), Crowd.Z[i]));
+        var type = Crowd.Kinds.Type[Crowd.Kind[i]];
         Crowd.RemoveAt(i);
-        CrowdKillCredit(attacker, at, head, explosive, drops, now);
+        CrowdKillCredit(attacker, at, head, explosive, drops, now, type);
         return true;
     }
 
@@ -764,9 +769,22 @@ public sealed partial class Game
             return false;
         }
         var at = Crowd.Frame.ToWorld(Crowd.MassFeet(cell, slot));
-        Crowd.KillMass(cell, slot);
-        CrowdKillCredit(attacker, at, head, explosive, drops, now);
+        var kind = Crowd.KillMass(cell, slot);
+        CrowdKillCredit(attacker, at, head, explosive, drops, now, kind > 0 ? Crowd.Kinds.Type[kind] : 0);
         return true;
+    }
+
+    /// <summary>
+    /// Can a zombie of <paramref name="type"/> go to sleep in the crowd? Its type is one the crowd carries or has room
+    /// for (<see cref="CrowdKinds.Max"/>), and not a boss.
+    /// </summary>
+    private bool CrowdCarries(int type)
+    {
+        if (type <= 0)
+            return true;
+        if (ZRules.TypeAt(type).BossEvery > 0)
+            return false;
+        return Crowd.Kinds.Find(type) >= 0 || Crowd.Kinds.N < CrowdKinds.Max || Crowd.Total == 0;
     }
 
     /// <summary>Server: crowd and mass zombies hit, by the player credited (since the start; --zrange-host's log).</summary>
@@ -780,10 +798,10 @@ public sealed partial class Game
 
     /// <summary>
     /// Server: one crowd or mass zombie killed by <paramref name="attacker"/> at <paramref name="at"/>, credited exactly
-    /// as an individual's kill (DamageZombie): the count, kills, headshots, kill points (a walker's: the crowd
-    /// holds walkers only), and the drop and power-up rolls when <paramref name="drops"/>.
+    /// as an individual's kill (DamageZombie): the count, kills, headshots, kill points (its type's,
+    /// <paramref name="type"/>), and the drop and power-up rolls when <paramref name="drops"/>.
     /// </summary>
-    private void CrowdKillCredit(Player attacker, Vector3 at, bool head, bool explosive, bool drops, double now)
+    private void CrowdKillCredit(Player attacker, Vector3 at, bool head, bool explosive, bool drops, double now, int type = 0)
     {
         CrowdNoteKill();
         var zp = ZP(attacker);
@@ -792,7 +810,7 @@ public sealed partial class Game
             zp.Headshots++;
         attacker.Kills++;
         var killPoints = head ? ZRules.HeadshotKillPoints + (int)PerkSum(zp, static d => d.HeadshotPoints) : ZRules.KillPoints;
-        EarnPoints(attacker, (int)MathF.Round(killPoints * ZRules.TypeAt(0).PointsMult), now);
+        EarnPoints(attacker, (int)MathF.Round(killPoints * ZRules.TypeAt(type).PointsMult), now);
         if (drops)
         {
             CrowdDropRolls++;

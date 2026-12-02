@@ -142,7 +142,7 @@ public static unsafe partial class Program
         s.Split(',') is [var x, var y, var z] && float.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out var a)
         && float.TryParse(y, System.Globalization.CultureInfo.InvariantCulture, out var b) && float.TryParse(z, System.Globalization.CultureInfo.InvariantCulture, out var c) ? new Vector3(a, b, c) : null;
 
-    private static bool WsKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "design" or "extr" or "oven" or "plate" or "fitpart" or "inv" or "fuel" or "cutter" or "put" or "side" or "walk" or "ray" or "guns" or "engines" or "bundle" or "drag" or "mousemove" or "station" or "subbp" or "linked" or "bpui" or "lifter" or "aimlink" or "aim" or "near" or "from" or "inside" or "me" or "mmu" or "coast" or "person" or "use" or "waitnear" or "key" or "touch" or "ladder" or "ladderclimb" or "wheel" or "wait" or "tool" or "mains" or "panel" or "shot" or "rain" or "deposit" or "fill" or "link" or "click" or "clickup" or "esc" or "ui" or "picker" or "bring" or "craft" or "disown" or "saveload" or "stock" or "feed" or "kit" or "poke" or "joints" or "local" or "timed" or "saveworld" or "loadworld" or "logi" or "period" or "gang" or "incident" or "plannertab" or "ztype" || WsGhostKnown(action) || WsDockKnown(action) || WsNavKnown(action) || WsTourKnown(action) || WsScriptKnown(action) || WsPlayKnown(action) || WsHeldKnown(action) || WsBoreKnown(action);
+    private static bool WsKnown(string action) => action.Split(' ', 2)[0].ToLowerInvariant() is "design" or "extr" or "oven" or "plate" or "fitpart" or "inv" or "fuel" or "cutter" or "put" or "side" or "walk" or "ray" or "guns" or "engines" or "bundle" or "drag" or "mousemove" or "station" or "subbp" or "linked" or "bpui" or "lifter" or "aimlink" or "aim" or "near" or "from" or "inside" or "me" or "mmu" or "coast" or "person" or "use" or "waitnear" or "key" or "touch" or "ladder" or "ladderclimb" or "wheel" or "wait" or "tool" or "mains" or "panel" or "shot" or "rain" or "deposit" or "fill" or "link" or "click" or "clickup" or "esc" or "ui" or "picker" or "bring" or "craft" or "disown" or "saveload" or "stock" or "feed" or "kit" or "poke" or "joints" or "local" or "timed" or "saveworld" or "loadworld" or "logi" or "period" or "gang" or "incident" or "plannertab" or "ztype" or "zcrowd" || WsGhostKnown(action) || WsDockKnown(action) || WsNavKnown(action) || WsTourKnown(action) || WsScriptKnown(action) || WsPlayKnown(action) || WsHeldKnown(action) || WsBoreKnown(action);
 
     private static void WsSay(string s)
     {
@@ -1120,6 +1120,21 @@ public static unsafe partial class Program
                     }
                     Console.WriteLine($"[window-shot] ztype {keys[i]} at {feet.X:0.0},{feet.Y:0.0},{feet.Z:0.0}");
                 }
+                _wsWait = 1;
+                return;
+            }
+            case "zcrowd" when g.IsServer: // host: "zcrowd N [DIST]": a crowd group of N, DIST m (default 60) ahead: every biome row's cast on a map with them, as a surge past the cap (MASS-HORDE.md "Kinds"), else walkers
+            {
+                var zargs = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var n = zargs.Length > 0 && int.TryParse(zargs[0], out var zn) ? Math.Clamp(zn, 65, Game.SpawnZombieMax) : 2000;
+                var dist = zargs.Length > 1 && float.TryParse(zargs[1], System.Globalization.CultureInfo.InvariantCulture, out var dd) ? dd : 60f;
+                var at = ConstructWorld.Ground(World.Query, me.Position + GravityFrames.FlatForward(me.Position, me.Yaw) * dist);
+                if (World.Map.Sandbox?.Wilds is { Biomes.Count: > 0 } wilds && wilds.Biomes.Where(b => b.CastKeys.Count > 0).ToList() is { Count: > 0 } rows)
+                    for (var k = 0; k < rows.Count; k++)
+                        g.SelfTestQueueCrowdCast(at, n / rows.Count + (k == 0 ? n % rows.Count : 0), rows[k]);
+                else if (g.SandboxSpawnRequest(me, SbSpawnKind.Zombies, BotDifficulty.Normal, SbLoadKind.Class, 0, 1, n, at) is { } why)
+                    Console.WriteLine($"[window-shot] zcrowd: {why}");
+                Console.WriteLine($"[window-shot] zcrowd {n} at {at.X:0.0},{at.Y:0.0},{at.Z:0.0}");
                 _wsWait = 1;
                 return;
             }
