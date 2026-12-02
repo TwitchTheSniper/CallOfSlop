@@ -127,6 +127,7 @@ public enum CActKind : byte
     NetworkRounds, // u16 body, u8 on: a design's Service Shells go round its low-Tune machines, or don't (protocol 528; the Services map, GameNetworkShells.cs)
     NetworkLink, // u16 body, u16 part (an Engineer's panel), u8 shell (254: any, 255: let go): drive a Service Shell (protocol 531; GameNetworkDrive.cs)
     NetworkDrive, // u16 body, u8 shell, u8 node, u8 run, u8 next, u8 along (0..255), u8 op (1: splice): the driven shell's place (protocol 531; GameNetworkDrive.cs)
+    Flashlight, // u8 on: the player's flashlight on or off (protocol 546; GameSandboxFlashlight.cs)
 }
 
 /// <summary>
@@ -1642,6 +1643,9 @@ public sealed partial class Game
                     return "not in a seat of that craft";
                 return ConstructFlight.ToggleDampeners(Constructs, craft);
             }
+            case CActKind.Flashlight:
+                p.Flashlight = r.U8() != 0; // (replicated in the snapshot's fast entry: GameSandboxFlashlight.cs)
+                return null;
             case CActKind.MmuOff:
                 return SandboxMmuOff(p); // (GameSandboxEva.cs)
             case CActKind.MouseSteer:
