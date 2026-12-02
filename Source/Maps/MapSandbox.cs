@@ -262,11 +262,28 @@ public sealed class SandboxMap
                             case "gone": w.Gone = Number(q.Value, source, "sandbox.wilds.gone", 40, 600); break;
                             case "every": w.Every = Number(q.Value, source, "sandbox.wilds.every", 0.2f, 120); break;
                             case "runners": w.Runners = Number(q.Value, source, "sandbox.wilds.runners", 0, 1); break;
+                            case "danger": w.Danger = Number(q.Value, source, "sandbox.wilds.danger", 0.1f, 20); break;
+                            case "quiet": w.Quiet = Number(q.Value, source, "sandbox.wilds.quiet", 0, 0.95f); break;
+                            case "quietscale": w.QuietScale = Number(q.Value, source, "sandbox.wilds.quietScale", 50, 20000); break;
+                            case "slope": w.Slope = Number(q.Value, source, "sandbox.wilds.slope", 5, 90); break;
+                            case "safe":
+                                if (q.Value.ValueKind != JsonValueKind.Array)
+                                    throw new MapFileException($"{source}: sandbox.wilds.safe must be an array of circles");
+                                foreach (var c in q.Value.EnumerateArray())
+                                    w.Safe.Add(WildSafe.Read(c, source));
+                                break;
+                            case "biomes":
+                                if (q.Value.ValueKind != JsonValueKind.Object)
+                                    throw new MapFileException($"{source}: sandbox.wilds.biomes must be an object of rows by biome name");
+                                foreach (var b in q.Value.EnumerateObject())
+                                    w.Biomes.Add(WildBiome.Read(b.Name, b.Value, source));
+                                break;
                             default:
-                                throw new MapFileException($"{source}: sandbox.wilds: unknown key \"{q.Name}\" (zombies, near, far, gone, every, runners)");
+                                throw new MapFileException($"{source}: sandbox.wilds: unknown key \"{q.Name}\" (zombies, near, far, gone, every, runners, danger, quiet, quietScale, slope, safe, biomes)");
                         }
                     if (w.Far < w.Near + 5 || w.Gone < w.Far + 20)
                         throw new MapFileException($"{source}: sandbox.wilds: far must be at least near + 5 and gone at least far + 20");
+                    w.Finish();
                     s.Wilds = w;
                     break;
                 default:
@@ -284,6 +301,8 @@ public sealed class SandboxMap
             throw new MapFileException($"{source}: sandbox.{what}: each needs \"{key}\": [construct index, blueprint step]");
         return (c, step);
     }
+
+    internal static float Num(JsonElement e, string source, string where, float lo, float hi) => Number(e, source, where, lo, hi);
 
     private static float Number(JsonElement e, string source, string where, float lo, float hi)
     {
@@ -351,4 +370,217 @@ public sealed class SandboxWilds
 
     /// <summary>The share that run rather than walk.</summary>
     public float Runners = 0.25f;
+
+    /// <summary>Health scale of the zombies risen here (1: the Sandbox's own; Tangle wilds, Sean 2026-12-02).</summary>
+    public float Danger = 1f;
+
+    /// <summary>
+    /// On a planetoid: the share of the ground a slow noise mask keeps quiet (no risings), and the mask's size in metres,
+    /// so stretches of every biome are empty. Flat maps have no mask.
+    /// </summary>
+    public float Quiet = 0.3f, QuietScale = 600;
+
+    /// <summary>Nothing rises on ground steeper than this (degrees; a planetoid's ground).</summary>
+    public float Slope = 42;
+
+    /// <summary>Circles where nothing rises (the landing: Sean 2026-12-02, 300 m). Zombies may still follow a person in.</summary>
+    public readonly List<WildSafe> Safe = new();
+
+    /// <summary>
+    /// Rows by biome name (a planetoid's biomes, fields included): each biome's count, cadence, runners, danger and cast.
+    /// Ground in no row's biome (or no biome) takes <see cref="Default"/>, the section's own values.
+    /// </summary>
+    public readonly List<WildBiome> Biomes = new();
+
+    /// <summary>The section's own values as a row (walkers only): ground no row names.</summary>
+    public WildBiome Default = new() { Name = "" };
+
+    /// <summary>Each planetoid biome's row in <see cref="Biomes"/> (-1: the default), set by <see cref="Check"/>.</summary>
+    public int[] RowOf = [];
+
+    /// <summary>The quiet mask's cut (noise under it is quiet), found from a sampling of the sphere on first use.</summary>
+    [NotBaked]
+    public float QuietCut = float.NaN;
+
+    /// <summary>Fills the rows' unset values from the section's (after reading).</summary>
+    public void Finish()
+    {
+        Default = new WildBiome { Name = "", Zombies = Zombies, Every = Every, Runners = Runners, Danger = Danger };
+        Default.CastKeys.Add("walker");
+        Default.CastWeights.Add(1);
+        foreach (var b in Biomes)
+        {
+            b.Every = b.Every > 0 ? b.Every : Every;
+            b.Runners = b.Runners >= 0 ? b.Runners : Runners;
+            b.Danger = b.Danger > 0 ? b.Danger : Danger;
+            if (b.CastKeys.Count == 0)
+            {
+                b.CastKeys.Add("walker");
+                b.CastWeights.Add(1);
+            }
+        }
+    }
+
+    /// <summary>Against the map's planetoid (after both are read): every row names one of its biomes; safe circles placed by latitude need one.</summary>
+    public void Check(Planetoid? p, string source)
+    {
+        var names = p?.Biomes?.List.Select(b => b.Name).ToList() ?? [];
+        RowOf = new int[names.Count];
+        Array.Fill(RowOf, -1);
+        foreach (var (b, i) in Biomes.Select((b, i) => (b, i)))
+        {
+            var k = names.FindIndex(n => n.Equals(b.Name, StringComparison.OrdinalIgnoreCase));
+            if (k < 0)
+                throw new MapFileException($"{source}: sandbox.wilds.biomes: no biome \"{b.Name}\" on this map ({(names.Count == 0 ? "it has none" : string.Join(", ", names))})");
+            if (RowOf[k] >= 0)
+                throw new MapFileException($"{source}: sandbox.wilds.biomes: \"{b.Name}\" twice");
+            RowOf[k] = i;
+        }
+        if (p == null && Safe.Any(c => c.OnSphere))
+            throw new MapFileException($"{source}: sandbox.wilds.safe: lat and lon need a planetoid (use x and z on a flat map)");
+    }
+
+    /// <summary>The row for planetoid biome <paramref name="biome"/> (-1 or one with no row: the default).</summary>
+    public WildBiome Row(int biome) => biome >= 0 && biome < RowOf.Length && RowOf[biome] >= 0 ? Biomes[RowOf[biome]] : Default;
+}
+
+/// <summary>A row of <see cref="SandboxWilds.Biomes"/>: what rises on one biome's ground.</summary>
+public sealed class WildBiome
+{
+    public string Name = "";
+
+    /// <summary>How many round a person standing wholly in this biome (0: none rise here).</summary>
+    public int Zombies;
+
+    /// <summary>Seconds between risings, the runners' share and the health scale (unset: the section's).</summary>
+    public float Every, Runners = -1, Danger;
+
+    /// <summary>The cast: zombie type keys (ZombiesRules.json) and their weights. A key with no type yet rises as the walker, with a log line.</summary>
+    public readonly List<string> CastKeys = new();
+
+    public readonly List<float> CastWeights = new();
+
+    /// <summary>A bigger count for a while on a trigger (null: none).</summary>
+    public WildSurge? Surge;
+
+    /// <summary>The cast as type indices and running weights, for the rules they were found in (the game's: GameSandboxWilds.cs).</summary>
+    [NotBaked]
+    public object? CastRules;
+
+    [NotBaked]
+    public int[] CastTypes = [];
+
+    [NotBaked]
+    public float[] CastCum = [];
+
+    public static WildBiome Read(string name, JsonElement e, string source)
+    {
+        var where = $"sandbox.wilds.biomes.{name}";
+        if (e.ValueKind != JsonValueKind.Object)
+            throw new MapFileException($"{source}: {where} must be an object");
+        var b = new WildBiome { Name = name, Zombies = -1 };
+        foreach (var q in e.EnumerateObject())
+            switch (q.Name.ToLowerInvariant())
+            {
+                case "zombies": b.Zombies = (int)SandboxMap.Num(q.Value, source, where + ".zombies", 0, SandboxWilds.MaxZombies); break;
+                case "every": b.Every = SandboxMap.Num(q.Value, source, where + ".every", 0.2f, 120); break;
+                case "runners": b.Runners = SandboxMap.Num(q.Value, source, where + ".runners", 0, 1); break;
+                case "danger": b.Danger = SandboxMap.Num(q.Value, source, where + ".danger", 0.1f, 20); break;
+                case "cast":
+                    if (q.Value.ValueKind != JsonValueKind.Object)
+                        throw new MapFileException($"{source}: {where}.cast must be an object of type key to weight");
+                    foreach (var c in q.Value.EnumerateObject())
+                    {
+                        b.CastKeys.Add(c.Name);
+                        b.CastWeights.Add(SandboxMap.Num(c.Value, source, $"{where}.cast.{c.Name}", 0, 1000));
+                    }
+                    if (b.CastWeights.Sum() <= 0)
+                        throw new MapFileException($"{source}: {where}.cast: the weights add to 0");
+                    break;
+                case "surge": b.Surge = WildSurge.Read(q.Value, source, where + ".surge"); break;
+                default:
+                    throw new MapFileException($"{source}: {where}: unknown key \"{q.Name}\" (zombies, every, runners, danger, cast, surge)");
+            }
+        if (b.Zombies < 0)
+            throw new MapFileException($"{source}: {where}: needs \"zombies\" (0: none rise here)");
+        return b;
+    }
+}
+
+/// <summary>
+/// A row's surge (Sean 2026-12-02: "large quantities of zombies when the situation demands it"): on its trigger, the count
+/// round a person standing in that biome becomes <see cref="Zombies"/> for <see cref="Seconds"/>, rising four times as
+/// fast. Past the individual cap the rest is handed to the crowd tier.
+/// </summary>
+public sealed class WildSurge
+{
+    public const int MaxZombies = 20000;
+    public const byte Noise = 1, Night = 2, Alarm = 4;
+
+    public int Zombies;
+    public float Seconds = 60;
+
+    /// <summary>Its triggers: <see cref="Noise"/> (the person's shots and blasts), <see cref="Night"/> (sun 6 degrees under their horizon), <see cref="Alarm"/> (a nest's).</summary>
+    public byte On;
+
+    public static WildSurge Read(JsonElement e, string source, string where)
+    {
+        if (e.ValueKind != JsonValueKind.Object)
+            throw new MapFileException($"{source}: {where} must be an object (zombies, seconds, on)");
+        var s = new WildSurge { Zombies = -1 };
+        foreach (var q in e.EnumerateObject())
+            switch (q.Name.ToLowerInvariant())
+            {
+                case "zombies": s.Zombies = (int)SandboxMap.Num(q.Value, source, where + ".zombies", 1, MaxZombies); break;
+                case "seconds": s.Seconds = SandboxMap.Num(q.Value, source, where + ".seconds", 1, 3600); break;
+                case "on":
+                    var names = q.Value.ValueKind == JsonValueKind.Array ? q.Value.EnumerateArray().Select(v => v.GetString() ?? "").ToList() : [q.Value.GetString() ?? ""];
+                    foreach (var n in names)
+                        s.On |= n.ToLowerInvariant() switch
+                        {
+                            "noise" => Noise,
+                            "night" => Night,
+                            "alarm" => Alarm,
+                            _ => throw new MapFileException($"{source}: {where}.on: \"{n}\" is not a trigger (noise, night, alarm)"),
+                        };
+                    break;
+                default:
+                    throw new MapFileException($"{source}: {where}: unknown key \"{q.Name}\" (zombies, seconds, on)");
+            }
+        if (s.Zombies < 0 || s.On == 0)
+            throw new MapFileException($"{source}: {where}: needs \"zombies\" and \"on\"");
+        return s;
+    }
+}
+
+/// <summary>A circle of <see cref="SandboxWilds.Safe"/>: by latitude and longitude on a planetoid, or x and z on a flat map.</summary>
+public sealed class WildSafe
+{
+    public bool OnSphere;
+    public float Lat, Lon, X, Z, Radius;
+
+    /// <summary>The centre's unit direction (on a sphere).</summary>
+    public Vector3 Dir => new(MathF.Cos(Lat * MathF.PI / 180) * MathF.Sin(Lon * MathF.PI / 180), MathF.Sin(Lat * MathF.PI / 180), MathF.Cos(Lat * MathF.PI / 180) * MathF.Cos(Lon * MathF.PI / 180));
+
+    public static WildSafe Read(JsonElement e, string source)
+    {
+        const string where = "sandbox.wilds.safe";
+        if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("radius", out var r))
+            throw new MapFileException($"{source}: {where}: each circle is {{\"lat\", \"lon\", \"radius\"}} or {{\"x\", \"z\", \"radius\"}}");
+        var c = new WildSafe { Radius = SandboxMap.Num(r, source, where + ".radius", 1, 20000) };
+        if (e.TryGetProperty("lat", out var la) && e.TryGetProperty("lon", out var lo))
+        {
+            c.OnSphere = true;
+            c.Lat = SandboxMap.Num(la, source, where + ".lat", -90, 90);
+            c.Lon = SandboxMap.Num(lo, source, where + ".lon", -360, 360);
+        }
+        else if (e.TryGetProperty("x", out var x) && e.TryGetProperty("z", out var z))
+        {
+            c.X = SandboxMap.Num(x, source, where + ".x", -1e6f, 1e6f);
+            c.Z = SandboxMap.Num(z, source, where + ".z", -1e6f, 1e6f);
+        }
+        else
+            throw new MapFileException($"{source}: {where}: a circle needs lat and lon, or x and z");
+        return c;
+    }
 }

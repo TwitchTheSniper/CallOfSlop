@@ -3525,12 +3525,184 @@
       }
     },
     "wilds": {
-      "zombies": 12,
+      "zombies": 9,
       "near": 35,
       "far": 80,
       "gone": 170,
       "every": 3,
-      "runners": 0.25
+      "runners": 0.25,
+      "quiet": 0.3,
+      "quietScale": 600,
+      "slope": 42,
+      "safe": [
+        {
+          "lat": 90,
+          "lon": 0,
+          "radius": 300
+        }
+      ],
+      "biomes": {
+        "coastal swamp": {
+          "zombies": 14,
+          "every": 2,
+          "runners": 0.1,
+          "danger": 1,
+          "cast": {
+            "mire": 3,
+            "walker": 2,
+            "bloater": 1,
+            "grabber": 1
+          },
+          "surge": {
+            "zombies": 60,
+            "seconds": 240,
+            "on": "night"
+          }
+        },
+        "lowland jungle": {
+          "zombies": 9,
+          "every": 3,
+          "runners": 0.25,
+          "danger": 1,
+          "cast": {
+            "walker": 4,
+            "stalker": 2,
+            "dropper": 1,
+            "pouncer": 0.5,
+            "brute": 0.2,
+            "juggernaut": 0.02
+          },
+          "surge": {
+            "zombies": 48,
+            "seconds": 90,
+            "on": "noise"
+          }
+        },
+        "highland jungle": {
+          "zombies": 7,
+          "every": 3.5,
+          "runners": 0.2,
+          "danger": 1.3,
+          "cast": {
+            "walker": 3,
+            "barkback": 2,
+            "dropper": 1,
+            "brute": 0.5,
+            "juggernaut": 0.03
+          }
+        },
+        "karst towers": {
+          "zombies": 5,
+          "every": 4,
+          "runners": 0.3,
+          "danger": 1.2,
+          "cast": {
+            "climber": 2,
+            "walker": 2,
+            "armoured": 1
+          }
+        },
+        "cloud forest": {
+          "zombies": 3,
+          "every": 6,
+          "runners": 0.5,
+          "danger": 1.2,
+          "cast": {
+            "hollow": 2,
+            "walker": 1
+          }
+        },
+        "savanna": {
+          "zombies": 4,
+          "every": 5,
+          "runners": 0.8,
+          "danger": 0.8,
+          "cast": {
+            "skitterer": 2,
+            "walker": 1,
+            "pouncer": 1
+          },
+          "surge": {
+            "zombies": 40,
+            "seconds": 60,
+            "on": "noise"
+          }
+        },
+        "flowering slope": {
+          "zombies": 2,
+          "every": 8,
+          "runners": 0.2,
+          "danger": 1,
+          "cast": {
+            "sporer": 1,
+            "walker": 1
+          }
+        },
+        "rice paddies": {
+          "zombies": 8,
+          "every": 2.5,
+          "runners": 0.2,
+          "danger": 1,
+          "cast": {
+            "mire": 2,
+            "walker": 2,
+            "grabber": 1
+          }
+        },
+        "maize field": {
+          "zombies": 10,
+          "every": 2.5,
+          "runners": 0.3,
+          "danger": 1,
+          "cast": {
+            "walker": 3,
+            "armoured": 0.3
+          },
+          "surge": {
+            "zombies": 30,
+            "seconds": 120,
+            "on": "night"
+          }
+        },
+        "banana plantation": {
+          "zombies": 5,
+          "every": 4,
+          "runners": 0.25,
+          "danger": 1,
+          "cast": {
+            "walker": 3,
+            "dropper": 1,
+            "armoured": 0.3
+          }
+        },
+        "tea garden": {
+          "zombies": 3,
+          "every": 4,
+          "runners": 0.25,
+          "danger": 1,
+          "cast": {
+            "walker": 3,
+            "armoured": 0.3
+          }
+        },
+        "palm grove": {
+          "zombies": 6,
+          "every": 4,
+          "runners": 0.25,
+          "danger": 1,
+          "cast": {
+            "walker": 3,
+            "dropper": 1,
+            "pouncer": 0.5
+          }
+        },
+        "glade": {
+          "zombies": 0,
+          "every": 3,
+          "runners": 0,
+          "danger": 1
+        }
+      }
     }
   },
   "teamSpawns": [

@@ -117,11 +117,12 @@ public sealed partial class Game
 
     /// <summary>
     /// A zombie that has lost a limb carries one more byte (protocol 65): the top bit of its id says so, the byte holds the
-    /// lost limbs (bits 0-3: right arm, left arm, right leg, left leg; both legs is a crawler). Since protocol 73 the same
-    /// byte's top four bits are its type (Source/Game/ZombieTypes.cs; the flag is set for any typed zombie too), and a
-    /// typed zombie carries one byte more again: its type state (armour plates on, holding a player). 9 + 80 x 14 = 1129 bytes at most.
+    /// lost limbs (bits 0-3: right arm, left arm, right leg, left leg; both legs is a crawler). A typed zombie sets the flag
+    /// too, with bit 4 of that byte (<see cref="ZEntTypeFollows"/>), and carries two bytes more: its type
+    /// (Source/Game/ZombieTypes.cs; its own byte since protocol 547, up to <see cref="ZombieTypeDef.MaxTypes"/>; protocol 73
+    /// had it in the top four bits) and its type state (armour plates on, holding a player). 9 + 80 x 15 = 1209 bytes at most.
     /// </summary>
-    public const int ZEntLimbBytes = 1, ZEntTypeBytes = 1, ZEntLimbFlag = 0x8000;
+    public const int ZEntLimbBytes = 1, ZEntTypeBytes = 2, ZEntLimbFlag = 0x8000, ZEntTypeFollows = 0x10;
 
     /// <summary>The header of <see cref="Msg.ZEnts"/>: the message id, the tick, the horde's size and the entry count (protocol 58).</summary>
     public const int ZEntsHeader = 1 + 4 + 2 + 2;
@@ -240,6 +241,19 @@ public sealed partial class Game
         if (view != null && n > ZEntsMax)
             Array.Sort(_zEntKey, _zEntIdx, 0, n);
         var send = Math.Min(n, ZEntsMax);
+        // Within one datagram (protocol 547: a typed zombie's type is a byte of its own, so 80 typed, limbless ones at
+        // windows would pass it): the last few wait for the next snapshot. The gone list's count byte is kept free.
+        var bytes = ZEntsHeader + 1;
+        for (var k = 0; k < send; k++)
+        {
+            var z = Horde[_zEntIdx[k]];
+            bytes += ZEntBytes - 1 + (ZEntHasWindow(z.State) ? 1 : 0) + (z.Limbs != 0 || z.Type != 0 ? ZEntLimbBytes : 0) + (z.Type != 0 ? ZEntTypeBytes : 0);
+            if (bytes > ZEntsDatagram)
+            {
+                send = k;
+                break;
+            }
+        }
         if (view != null)
         {
             // Self-test and log figures: how many zombies were near this viewer, and the most snapshots one well inside
@@ -272,9 +286,9 @@ public sealed partial class Game
                 w.U8(z.Window is >= 0 and < 255 ? (byte)z.Window : (byte)255);
             if (extra)
             {
-                w.U8((byte)((z.Limbs & AllLimbs) | (z.Type << 4))); // the lost limbs (protocol 65, ZombieLimbs.cs) and the type (protocol 73, ZombieTypes.cs)
+                w.U8((byte)((z.Limbs & AllLimbs) | (z.Type != 0 ? ZEntTypeFollows : 0))); // the lost limbs (protocol 65, ZombieLimbs.cs) and whether a type byte follows (protocol 547)
                 if (z.Type != 0)
-                    w.U8(z.TypeState); // plates on, holding someone
+                    w.U8(z.Type).U8(z.TypeState); // its type (ZombieTypes.cs, its own byte since protocol 547), plates on, holding someone
             }
             if (view != null && z.Id <= MaxZombieId)
             {
@@ -323,7 +337,7 @@ public sealed partial class Game
             if (z.Id <= MaxZombieId)
                 _zHordeIds[z.Id >> 6] |= 1UL << (z.Id & 63);
         // News first, so a burst of zombies put back goes out in one send; then the repeats (each goes three times). Never
-        // past one datagram (a full packet of typed, limbless zombies at windows is 1129 bytes).
+        // past one datagram (the entries are trimmed to fit it, WriteZEnts).
         var gone = 0;
         var room = Math.Min(ZGoneMax, (ZEntsDatagram - w.Length) / 2);
         for (var pass = 0; pass < 2; pass++)
@@ -806,9 +820,11 @@ public sealed partial class Game
             var health = r.U8();
             var state = (ZState)(sb & 7); // (7: on a climbable face, protocol 68)
             var window = ZEntHasWindow(state) && r.Has(1) ? r.U8() : (byte)255;
-            var extra = (rawId & ZEntLimbFlag) != 0 && r.Has(1) ? r.U8() : 0; // (protocol 65: the limbs; 73: the type in the top bits)
+            var extra = (rawId & ZEntLimbFlag) != 0 && r.Has(1) ? r.U8() : 0; // (protocol 65: the limbs; 547: bit 4, a type byte follows)
             var limbs = (byte)(extra & AllLimbs);
-            var type = (byte)(extra >> 4);
+            var type = (extra & ZEntTypeFollows) != 0 && r.Has(1) ? r.U8() : (byte)0; // (its own byte since protocol 547)
+            if (type >= ZombieTypeDef.MaxTypes)
+                type = 0;
             var typeState = type != 0 && r.Has(1) ? r.U8() : (byte)0;
             if (_zById.TryGetValue(id, out var known) && known.Snaps.Count > 0 && tick <= known.Snaps[^1].Tick)
                 continue; // a late packet: this zombie already has newer news

@@ -6,20 +6,61 @@ used for its Spawn tab, now at home on a round world.
 
 ## The wilds (`Source/Game/GameSandboxWilds.cs`)
 
-A map's `"sandbox"` section may hold `"wilds"` (`SandboxWilds`, MapSandbox.cs; Tangle's comes from
-`tools/planets/make_worlds.py`):
+A map's `"sandbox"` section may hold `"wilds"` (`SandboxWilds`, MapSandbox.cs; Tangle's is written by
+`Source/Planets/Worlds/TangleWorld.cs`, `--gen-planet Tangle`):
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `zombies` | 12 | How many round each person (0 to 64; 0: none). |
+| `zombies` | 12 | How many round each person (0 to 64; 0: none) on ground no biome row names. |
 | `near`, `far` | 35, 80 | They rise out of the ground between these distances (m), never within 50 degrees of where the person looks unless past 60 m, not in a trunk, a rock or a construct, and not 25 m above or below them. |
 | `gone` | 170 | A wild zombie further than this from every person goes. |
 | `every` | 3 | Seconds between risings per person while there are fewer (half that under half the count). |
-| `runners` | 0.25 | The share that run; the rest walk. |
+| `runners` | 0.25 | The share that run; the rest walk (a type with its own gait keeps it). |
+| `danger` | 1 | Health scale of the zombies risen (the Sandbox has no rounds). |
+| `quiet`, `quietScale` | 0.3, 600 | On a planetoid: the share of the ground a slow noise mask (that many metres across) keeps quiet. |
+| `slope` | 42 | Nothing rises on ground steeper than this (degrees; a planetoid's). |
+| `safe` | none | Circles where nothing rises: `{"lat", "lon", "radius"}` on a planetoid, `{"x", "z", "radius"}` on a flat map. Zombies may still follow a person in. |
+| `biomes` | none | Rows by planetoid biome name (fields included): `zombies`, `every`, `runners`, `danger`, `cast` (type key to weight) and `surge`. A row's unset values are the section's. |
 
 Survival and Creative alike. Server only: they are ordinary zombies of the Sandbox's horde (nobody's, under the host's
 zombie cap and the individual tier's), so clients see them through the zombie stream as any spawned zombie. People are
 hunted; spawned bots are not counted as people (enemy bots are on nobody's side, friendly bots fight them).
+
+### By biome (Sean, 2026-12-02)
+
+Zombies belong to the ground they rise from (design page https://claude.ai/artifact/AgcauAHsMFBX4X9DbFdnpj). On a
+planetoid with `biomes` rows (`WildsGround.cs` holds the rules; the game and the threat picture read the same answer):
+
+- **Round a person** the count and the cadence blend the rows by the biomes' shares where they stand
+  (`PlanetBiomes.Weights` with the fields), so a person in a glade draws none and one on a swamp's edge draws most.
+- **At a spot** (each of the four tries a rising takes), read by direction before any ray: quiet ground raises nothing;
+  else a biome is picked by its share there, a row with 0 raises nothing, and the row's count against the person's is the
+  chance it rises, so the jungle side of a savanna edge fills and the grass side stays thin. The zombie's type is picked
+  from that row's cast by weight, its gait by the row's runners unless the type has its own, its health scaled by the
+  row's danger; a pack type (skitterer) brings its pack up round it.
+- **Quiet ground**, all read at the spot (`WildQuiet`): a safe circle, slope past `slope`, water (`Planetoid.IsWater`),
+  a high flat top (`Planetoid.OnHighTop`: inside a tepui's wall, a karst tower's top), the noise mask (its cut found
+  from 4,096 even samples of the sphere once), a biome row of 0, and (thread E) a cleared nest's ground.
+- **Casts.** Every zombie type has a place (Sean, 2026-12-02); a key with no type yet (mire, stalker, dropper,
+  barkback, hollow, sporer: thread C) rises as the walker with one `[wilds]` log line per row, and so do pouncers and
+  climbers on a round world until their leaps and climbs work along the local up (`WildLeapsOnCurved`, thread B). A type
+  with an alive cap (the juggernaut) rises as the walker once its cap is out.
+- **Surge** (Sean, 2026-12-02: "large quantities of zombies when the situation demands it"): a row's
+  `"surge": {"zombies": N, "seconds": S, "on": "noise" | "night" | "alarm" | [...]}`. When the row with the most share
+  where a person stands has one and its trigger is on (their shot at a zombie or blast in the last 3 s; the sun 6 degrees
+  under their horizon; a nest's alarm, thread E), their count is N for S seconds and risings come four times as fast.
+  Individuals stop at the server's caps; what a surge wants past them goes to `WildSurgeOverflow`, the crowd tier's
+  hook (thread G: crowds on round worlds), and the check reports it.
+- **Nests' hooks** (thread E): `WildNestScale(at)` (a multiplier on the count), `WildCleared(at)` (quiet for good),
+  `WildAlarm(p)`.
+
+Tangle's rows (TangleWorld.cs `Wilds()`): swamp 14 every 2 s (mire, walker, bloater, grabber; night surge 60),
+lowland jungle 9 every 3 s (walker, stalker, dropper, pouncer, a few brutes, a very rare juggernaut; noise surge 48),
+highland jungle 7 every 3.5 s, danger 1.3 (walker, barkback, dropper, brute, rare juggernaut), karst 5 (climber, walker,
+armoured), cloud forest 3 every 6 s (hollow, walker), savanna 4 every 5 s, 80% runners (skitterer packs, walker,
+pouncer; noise surge 40), flowering slope 2 every 8 s (sporer, walker), paddies 8 (mire, walker, grabber), maize 10
+(walker, armoured; night surge 30), plantations and palms 3 to 6, glades 0; a third of every biome quiet by the mask and
+nothing within 300 m of the landing at the pole.
 
 ## Zombies on a round world
 
@@ -41,16 +82,46 @@ hunted; spawned bots are not counted as people (enemy bots are on nobody's side,
   the planet's local up: a person is pushed out of a zombie and a walking zombie held off a standing person.
 - Not done: the
   stuck watch's later stages (re-path, nudge) need a nav graph, the special types' leaps and climbs still think in world
-  +Y (the wilds raise walkers and runners only), and a dead zombie's ragdoll falls along the world's gravity there.
+  +Y (thread B), and a dead zombie's ragdoll falls along the world's gravity there.
+
+## Biome types
+
+Six types for the Tangle's biomes (2026-12-02; design https://claude.ai/artifact/AgcauAHsMFBX4X9DbFdnpj), appended to
+`Parts/Tables/ZombiesRules.json` "types" and `ZombieTypeDef.Defaults` after the juggernaut (a type's index is a wire
+value: never reorder or renumber), which makes 15 types. `ZombieTypeDef.MaxTypes` is 64 since protocol 547 (Sean, 2026-12-02: every variety usable): a typed zombie's type is a byte of its own in Msg.ZEnts, where it was 4 bits (16 types). Each is an
+existing special retuned; every one has Zombies weight 0, so only the wilds' biome casts (by key) raise them.
+
+| Key | Biome | From | What it is |
+| --- | --- | --- | --- |
+| mire | coastal swamp, paddies | grabber | slow, twice a walker's health, holds you 4 s; reeds |
+| stalker | lowland jungle | pouncer | leaf green, leaps from 6 m, comes in twos (`pack` 1); vines |
+| dropper | jungle crowns, palms | pouncer | the tree zombie: frail, a longer leap (8 m); vines |
+| barkback | highland jungle | armoured | bark plates (250 each) take shots first, shrugs off staggers; bark |
+| hollow | cloud forest | skitterer | pale, sprints, nearly silent (`voiceGain` 0.25); moss |
+| sporer | flowering slope | bloater | pink caps, bursts within 2 m (45) when it dies or lands a swipe; fungus |
+
+A type's `dress` (none, moss, bark, reeds, fungus, vines) is a few boxes over the body in its upper-body, head and
+forearm frames (`Source/Render/ZombieDress.cs`), drawn only at the body's detail range and kept on the ragdoll (the
+upper-body pieces); none shares a face plane with a body box. A bark-dressed type's armour plates are drawn in bark,
+not steel. Gibs and ragdolls keep the type's colours. Perching (dropper) and standing dormant as a snag (barkback) or
+under water (mire) are the ambush thread's; until then they hunt like the special they come from.
+
+See them: `--window-shot OUT.png --do "ztype mire,stalker,dropper,barkback,hollow,sporer 9; wait 110"` (host: one of
+each rising in a row 9 m ahead, facing the eye).
 
 ## Trying it
 
-`--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]` (SelfTestWildsCheck.cs) stands an immune host at the pole and
-in Tangle's jungle (5, 100 when named; 30, 60 by default with the pole): a shot at the nearest trunk, a body inside it, a
-walk into it, then S seconds of the wilds (raised, sent away, reached the host, stood stuck), the fields (laid, solved,
-blocked and reachable cells, their cost warm, a relay after the host steps 30 m) and the tick, to `wildscheck.log`.
-On the cloud box, 60 s in thick jungle at 5, 100: 13 raised, 11 reached the host, none stuck, the fields 0.01 ms a tick
-(worst 1.25 ms warm, a solve 0.8 ms), the whole tick 0.5-0.75 ms mean.
+`--wilds-check [--map Tangle] [--at LAT,LON] [--seconds S]` (SelfTestWildsCheck.cs) stands an immune host at the pole (inside the
+landing's safe ring), 700 m off it (87.5, 0) and in Tangle's jungle (30, 60; or one spot named), 60 s each: a shot at the nearest trunk, a body inside it, a
+walk into it, then S seconds of the wilds (raised, sent away, reached the host, stood stuck; risings by biome and by
+type, spawn tries refused by reason; a shot at three quarters of the run and what a surge wanted past the cap), the
+fields (laid, solved, blocked and reachable cells, their cost warm, a relay after the host steps 30 m) and the tick, to
+`wildscheck.log`. A host inside a safe circle must see nothing rise. On the cloud box (2026-12-02), 60 s at 30, 60: 25
+raised (lowland and highland jungle, a noise surge after the shot), the whole tick 0.66 ms mean; at the pole, nothing.
+The 2026-11-30 figures in thick jungle at 5, 100: 13 raised, 11 reached the host, the fields 0.01 ms a tick.
+
+`--check-planetoid FILE --png OUT.png [--zoom LAT,LON,KM]` also writes `OUT-threat.png` (and a threat picture per zoom)
+for a map with wilds: grey quiet ground (blue grey water), yellow to red the count round a person standing there.
 
 A window: `--window-shot OUT.png --map Tangle --spawn-at 15802,1405,-2786 --do "wait 60; feetup 0.3; wait 1800; look 0 -5;
 shot a"` (`--spawn-at` on a planetoid stands the player on the ground under that point; `feetup` takes noclip off, and a

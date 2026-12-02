@@ -90,6 +90,9 @@ public sealed class RagdollBody
     public ArmColors Arms;
     public Vector3 ZShirt, ZSkin, ZPants;
 
+    /// <summary>A zombie's dress (its type's moss, bark, reeds, fungus or vines: Source/Render/ZombieDress.cs), carried on the torso.</summary>
+    public ZombieDress ZDress;
+
     /// <summary>The body's final blood marks: an amount per <see cref="BloodPart"/> (0-1; BodyBloodRender.RagdollAmounts) and a pattern seed.</summary>
     public readonly float[] Blood = new float[8];
     public float BloodSeed;
@@ -584,6 +587,7 @@ public static class Ragdolls
         {
             body.Hat = null;
             (body.ZShirt, body.ZSkin, body.ZPants) = (ZombieShirt, ZombieSkin, ZombiePants);
+            body.ZDress = ZombieDress.None;
             return;
         }
         var p = game.Players.GetValueOrDefault(owner);
@@ -725,6 +729,7 @@ public static class Ragdolls
         body.Owner = 255;
         body.Hat = null;
         (body.ZShirt, body.ZSkin, body.ZPants) = z.Type == 0 ? (ZombieShirt, ZombieSkin, ZombiePants) : (z.Kind.Shirt, z.Kind.Skin, z.Kind.Pants); // (its type's colours)
+        body.ZDress = z.Kind.Dress;
         SetBlood(body, 0x10000u + z.Id, 0);
         Spawn(body, d, now, ZombieLife);
         body.ZId = z.Id;
@@ -961,7 +966,10 @@ public static class Ragdolls
         if (look == RagdollLook.Soldier)
             BuildSoldierLook(body, "Test", d.Victim, color);
         else
+        {
             (body.ZShirt, body.ZSkin, body.ZPants) = (ZombieShirt, ZombieSkin, ZombiePants);
+            body.ZDress = ZombieDress.None;
+        }
         Array.Clear(body.Blood); // clean unless the test sets some (SetBlood)
         body.BloodSeed = 0;
         Spawn(body, d, now, look == RagdollLook.Zombie ? ZombieLife : PlayerLife);
@@ -1470,6 +1478,9 @@ public static class Ragdolls
                 sink.Box(p.Size, p.Center, upper, zc.Of(p.Paint));
             }
             sink.Blood = 0;
+            for (var k = ZombieDressLook.Count(b.ZDress) - 1; k >= 0; k--)
+                if (ZombieDressLook.UpperPiece(b.ZDress, k, out var ds, out var dc, out var dcol))
+                    sink.Box(ds, dc, upper, dcol);
             return;
         }
 

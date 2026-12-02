@@ -190,6 +190,7 @@ public sealed partial class Game
     /// <summary>Server: a player fired a gun in Zombies: groups in earshot that aren't fighting turn on them.</summary>
     private void HordeGunfire(Player shooter, double now)
     {
+        WildNoise(shooter, now); // (the wilds' surges: GameSandboxWilds.cs)
         if (Horde.Count > 0)
             HordeAI.Stimulus(HordeStimulusKind.Gunfire, shooter.Position, 0, shooter.Id, now);
     }
@@ -197,6 +198,7 @@ public sealed partial class Game
     /// <summary>Server: a blast at <paramref name="at"/>: the zombies near it stagger and scatter, then regroup and turn on the thrower.</summary>
     private void HordeExplosion(Player? owner, Vector3 at, float radius, double now)
     {
+        WildNoise(owner, now);
         if (Horde.Count == 0)
             return;
         HordeAI.Stimulus(HordeStimulusKind.Explosion, at, radius, owner?.Id ?? 255, now);

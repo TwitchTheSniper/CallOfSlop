@@ -1189,6 +1189,46 @@ public sealed partial class Planetoid
     public IEnumerable<string> SeaSummary() => Seas.Select(p =>
         $"{(p.Flag ? "sea" : "dry bed")} at {p.F.Num("lat", 0):0.#}, {p.F.Num("lon", 0):0.#} ({p.R / 1000:0.#} km) level {p.G:0} m");
 
+    [NotBaked]
+    private Placed[]? _tops;
+
+    /// <summary>The features with high flat tops: round escarpments (tepuis) and karst fields.</summary>
+    private Placed[] Tops => _tops ??= PlacedFeatures.Where(p => p.Local && (p.F.Type == "karst" || (p.F.Type == "escarpment" && !p.Flag))).ToArray();
+
+    /// <summary>
+    /// Is unit direction (x, y, z) on a high flat top behind sheer walls: a tepui's top inside its wall, or a karst tower's
+    /// top (Tangle wilds, Sean 2026-12-02: walkers can't climb there, so nothing rises there; they make base sites). Only
+    /// the few top features are asked, each by its own cheap shape, so it costs far less than a height.
+    /// </summary>
+    public bool OnHighTop(double x, double y, double z)
+    {
+        foreach (var p in Tops)
+        {
+            var c = x * p.Dx + y * p.Dy + z * p.Dz;
+            if (c <= p.CosReach)
+                continue;
+            double tx = x - c * p.Dx, ty = y - c * p.Dy, tz = z - c * p.Dz;
+            var s = Math.Sqrt(tx * tx + ty * ty + tz * tz);
+            var ang = Math.Atan2(s, c);
+            var d = ang * Radius;
+            double lx = 0, lz = 0;
+            if (s > 1e-12)
+            {
+                var k = ang * Radius / s;
+                lx = (tx * p.Ex + ty * p.Ey + tz * p.Ez) * k;
+                lz = -(tx * p.Nx + ty * p.Ny + tz * p.Nz) * k;
+            }
+            if (p.F.Type == "karst")
+            {
+                if (d <= p.R && Karst(p, lx, lz) >= 0.5 * p.A) // (a tower's top: at least 0.6 of the field's height; its walls are past the slope rule anyway)
+                    return true;
+            }
+            else if (EscarpmentSd(p, x, y, z, lx, lz, out var wgt, out _) < -p.C && wgt > 0)
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>Is the ground at unit direction (x, y, z), height h, a sea's water (its flat top)?</summary>
     public bool IsWater(double x, double y, double z, double h)
     {

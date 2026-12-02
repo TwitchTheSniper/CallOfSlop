@@ -442,7 +442,9 @@ public static unsafe partial class Program
             : ZombieAnim.Draw(Gfx, pose, kind.Shirt, kind.Skin, kind.Pants, detail, lod, z.State != ZState.Dead, z.Limbs);
         BodyBloodRender.Unbind(Gfx);
         if (z.Plates != 0)
-            boxes += ZombieAnim.DrawPlates(Gfx, pose, z.Plates); // an armoured one's helmet and chest plate
+            boxes += ZombieAnim.DrawPlates(Gfx, pose, z.Plates, kind.Dress == ZombieDress.Bark); // an armoured one's helmet and chest plate (a barkback's are bark)
+        if (detail && !lod && kind.Dress != ZombieDress.None)
+            boxes += ZombieDressLook.Draw(Gfx, pose, kind.Dress, z.Limbs); // its type's moss, bark, reeds, fungus or vines (Source/Render/ZombieDress.cs)
         if (a.Mode == ZAnimMode.Rising && a.Phase < 0.9f)
         {
             // Dirt thrown up round the hole.

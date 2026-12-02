@@ -452,6 +452,9 @@ public static partial class ConstructRender
     /// <summary>Part <paramref name="i"/>'s look at its place in the body's rest frame, from vertex <paramref name="at"/> on (at most <paramref name="n"/>): the next free one.</summary>
     private static int AddLook(Construct c, int i, DesignParts.Look l, float[] pos, float[] nor, uint[] col, int at, int n, Glass which = Glass.All)
     {
+        if (which == Glass.Only && l.GlassVertices == 0)
+            return at; // (no glass in it: none of it goes in the glass mesh. Without this a hull band's whole skin filled the glass
+                       // mesh's room first and the windows after it were cut short or left out: Karl's Grafter, 2026-12-02)
         ref var p = ref c.Parts[i];
         var skin = which != Glass.Only && DesignParts.IsBand(p.D); // (the hull's skin and cladding: the reentry glow's, SkinAlpha)
         c.RestPose(p.Seg, out var sq, out var st);
