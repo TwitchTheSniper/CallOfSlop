@@ -476,7 +476,7 @@ on the frame's up.
   (`GameSandboxCrowdWindow.cs`); the old one runs on until it is put in, the particles and the mass's counts carried into
   the new frame (any past its edge held at the edge: none lost; the mass's wounded heal). A big group asked for outside a
   window that has zombies comes as individuals with a note. People outside the window aren't hunted by it.
-- **Network.** `Msg.ZCrowd`'s keyframe ends with the window's origin (protocol 547); the client works out the frame from
+- **Network.** `Msg.ZCrowd`'s keyframe ends with the window's origin (protocol 548); the client works out the frame from
   it and lays its own window ground at most 1 ms a frame (`CrowdPicture.GroundForDrawing`), drawing nothing meanwhile.
   A window move is a new keyframe, and the drawn agents start afresh in the new frame (a visible pop at the far crowd).
 - **Drawing.** `CrowdView.Prepare` takes the camera and the frustum into the frame; the crowd's shader takes each

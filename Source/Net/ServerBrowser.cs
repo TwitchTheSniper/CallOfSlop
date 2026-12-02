@@ -943,8 +943,9 @@ public readonly record struct ServerInfo(string Name, string MapName, byte Playe
     // 545: Ship Designer engines (thrusters and their add-ons): a design with an engine piece builds its Hull Mount, nozzle and train as real
     //      parts, and design tanks feed thrusters and injectors with no pipe, so an older peer builds different elements; no message changed.
     // 546: the character's flashlight (Karl, 2026-12-02): CActKind.Flashlight (u8 on) at its end; a snapshot's fast entry ends its blood word with a u8 of lamp bits (Snapshot.FastBytes 28 -> 29).
-    // 547: the crowd on round worlds (HordeCrowd.Window.cs): Msg.ZCrowd's keyframe ends with a u8 windowed and, when 1, the window's origin (3 x f32).
-    public const ushort ProtocolVersion = 547;
+    // 547: zombie types past 16 (the Tangle's biome types, 2026-12-02): Msg.ZEnts carries a typed zombie's type in a byte of its own (bit 4 of the limbs byte says it follows), ZombieTypeDef.MaxTypes 16 -> 64.
+    // 548: the crowd on round worlds (HordeCrowd.Window.cs): Msg.ZCrowd's keyframe ends with a u8 windowed and, when 1, the window's origin (3 x f32).
+    public const ushort ProtocolVersion = 548;
 
     /// <summary>The server info's old one-byte version field holds this: "the version is in the 'V' extension" (protocol 243).</summary>
     public const byte VersionEscape = 255;

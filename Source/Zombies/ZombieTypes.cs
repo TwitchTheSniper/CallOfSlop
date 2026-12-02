@@ -4,6 +4,20 @@ using System.Text.Json;
 namespace CallOfSlop;
 
 /// <summary>
+/// What a type wears over its body (a type's "dress": a few extra boxes drawn near, Source/Render/ZombieDress.cs). Values
+/// are only read from the rules file by name, never sent: the type index on the wire names the type, and its dress with it.
+/// </summary>
+public enum ZombieDress : byte
+{
+    None,
+    Moss,
+    Bark,
+    Reeds,
+    Fungus,
+    Vines,
+}
+
+/// <summary>
 /// One kind of zombie (the rules file's "types" section: Parts/Tables/ZombiesRules.json; docs/archive/ZOMBIES-MODE.md,
 /// "Zombie types"). Everything about a type is data: its health (a multiplier on the round's health, or a fixed
 /// number), gait and speed, damage, reach and swing, size (the drawn body, the hit box and the body players are held off
@@ -14,8 +28,8 @@ namespace CallOfSlop;
 /// </summary>
 public sealed class ZombieTypeDef
 {
-    /// <summary>At most this many types (the type index is 4 bits in Msg.ZEnts).</summary>
-    public const int MaxTypes = 16;
+    /// <summary>At most this many types (the type index is its own byte in Msg.ZEnts since protocol 547; it was 4 bits and 16 types before). The per-type counts are arrays of this size.</summary>
+    public const int MaxTypes = 64;
 
     /// <summary>
     /// The furthest any type may reach (m, its reach multiplier x the rules' reach): a swipe's length, never a shot or a
@@ -100,6 +114,9 @@ public sealed class ZombieTypeDef
     /// <summary>A boss: one comes every this many rounds (0: not a boss), on top of the round's count, with a health bar on the HUD.</summary>
     public int BossEvery;
 
+    /// <summary>Its dress: moss, bark, reeds, fungus or vines over the body, drawn only up close (none: the plain body). A bark-dressed type's armour plates are bark, not steel.</summary>
+    public ZombieDress Dress;
+
     /// <summary>The furthest it reaches (m): its reach multiplier x the rules' reach. Every type keeps under <see cref="MaxReach"/>.</summary>
     public float ReachFor(ZombiesRules r) => r.ZombieReach * ReachMult;
 
@@ -172,6 +189,50 @@ public sealed class ZombieTypeDef
                 Width = 1.8f, Height = 2f, Skin = new Vector3(0.26f, 0.28f, 0.22f), Shirt = new Vector3(0.3f, 0.12f, 0.1f), Pants = new Vector3(0.1f, 0.1f, 0.12f),
                 VoicePitch = 0.5f, VoiceGain = 2f, PointsMult = 10f, Severs = false, FirstRound = 10, Weight = new RoundCurve([(1, 0f)]), MaxAlive = 1,
                 TearMult = 4f, Knockback = 9f, StunImmune = true, BossEvery = 10,
+            },
+            // The Tangle's biome types (2026-12-02, docs/sandbox/WILDS.md "Biome types"): each an existing special retuned,
+            // weight 0 in Zombies (the wilds' biome casts name them). Appended: the index is a wire value, never renumbered.
+            new()
+            {
+                Key = "mire", Label = "Mire", HealthMult = 2f, Gait = (int)ZSpeed.Walk, SpeedMult = 0.85f, DamageMult = 0.6f, ReachMult = 1.15f, WindupMult = 1.1f,
+                Width = 1.2f, Height = 1.05f, Skin = new Vector3(0.306f, 0.353f, 0.322f), Shirt = new Vector3(0.243f, 0.251f, 0.22f), Pants = new Vector3(0.227f, 0.188f, 0.141f),
+                VoicePitch = 0.8f, VoiceGain = 1.1f, PointsMult = 2f, LimbHealthMult = 1.4f, Weight = new RoundCurve([(1, 0f)]), MaxAlive = 12,
+                GrabSeconds = 4f, GrabDamage = 10f, Dress = ZombieDress.Reeds,
+            },
+            new()
+            {
+                Key = "stalker", Label = "Stalker", HealthMult = 0.7f, Gait = (int)ZSpeed.Run, SpeedMult = 1.15f, DamageMult = 1f, ReachMult = 1.05f, WindupMult = 0.8f,
+                Width = 0.9f, Height = 0.95f, Skin = new Vector3(0.235f, 0.478f, 0.267f), Shirt = new Vector3(0.141f, 0.282f, 0.122f), Pants = new Vector3(0.11f, 0.204f, 0.094f),
+                VoicePitch = 1.1f, VoiceGain = 0.85f, PointsMult = 1.5f, LimbHealthMult = 0.8f, Weight = new RoundCurve([(1, 0f)]), MaxAlive = 16, Pack = 1,
+                PounceRange = 6f, PounceSpeed = 9f, PounceCooldown = 4f, Dress = ZombieDress.Vines,
+            },
+            new()
+            {
+                Key = "dropper", Label = "Dropper", HealthMult = 0.45f, Gait = (int)ZSpeed.Run, SpeedMult = 1.1f, DamageMult = 1.2f, ReachMult = 1f, WindupMult = 0.7f,
+                Width = 0.8f, Height = 0.85f, Skin = new Vector3(0.416f, 0.478f, 0.282f), Shirt = new Vector3(0.243f, 0.29f, 0.165f), Pants = new Vector3(0.18f, 0.204f, 0.125f),
+                VoicePitch = 1.25f, VoiceGain = 0.9f, PointsMult = 1.5f, LimbHealthMult = 0.6f, Weight = new RoundCurve([(1, 0f)]), MaxAlive = 8,
+                PounceRange = 8f, PounceSpeed = 10f, PounceCooldown = 5f, Dress = ZombieDress.Vines,
+            },
+            new()
+            {
+                Key = "barkback", Label = "Barkback", HealthMult = 1.6f, Gait = (int)ZSpeed.Walk, SpeedMult = 0.95f, DamageMult = 1.3f, ReachMult = 1.15f, WindupMult = 1.2f,
+                Width = 1.15f, Height = 1.15f, Skin = new Vector3(0.353f, 0.29f, 0.22f), Shirt = new Vector3(0.29f, 0.227f, 0.165f), Pants = new Vector3(0.227f, 0.18f, 0.133f),
+                VoicePitch = 0.7f, VoiceGain = 1.2f, PointsMult = 2f, LimbHealthMult = 1.5f, Weight = new RoundCurve([(1, 0f)]), MaxAlive = 8,
+                Armour = 250, StunImmune = true, Dress = ZombieDress.Bark,
+            },
+            new()
+            {
+                Key = "hollow", Label = "Hollow", HealthMult = 0.5f, Gait = (int)ZSpeed.Sprint, SpeedMult = 1.1f, DamageMult = 0.8f, ReachMult = 1f, WindupMult = 0.75f, SwingMult = 0.8f,
+                Width = 0.85f, Height = 1.05f, Skin = new Vector3(0.722f, 0.753f, 0.706f), Shirt = new Vector3(0.541f, 0.58f, 0.549f), Pants = new Vector3(0.416f, 0.447f, 0.424f),
+                VoicePitch = 1.3f, VoiceGain = 0.25f, PointsMult = 1.25f, LimbHealthMult = 0.6f, Weight = new RoundCurve([(1, 0f)]), MaxAlive = 6,
+                Dress = ZombieDress.Moss,
+            },
+            new()
+            {
+                Key = "sporer", Label = "Sporer", HealthMult = 1.4f, Gait = (int)ZSpeed.Walk, SpeedMult = 0.9f, DamageMult = 0.8f,
+                Width = 1.3f, Height = 1.05f, Skin = new Vector3(0.69f, 0.416f, 0.541f), Shirt = new Vector3(0.478f, 0.29f, 0.361f), Pants = new Vector3(0.29f, 0.204f, 0.25f),
+                VoicePitch = 0.85f, VoiceGain = 1f, PointsMult = 2f, Severs = false, Weight = new RoundCurve([(1, 0f)]), MaxAlive = 4,
+                BurstRadius = 2f, BurstDamage = 45, Dress = ZombieDress.Fungus,
             },
         ];
     }
@@ -273,10 +334,15 @@ public sealed class ZombieTypeDef
                 case "burstRadius": t.BurstRadius = Real(v, w, 0, 3); break;
                 case "burstDamage": t.BurstDamage = Whole(v, w, 0, 1000); break;
                 case "bossEvery": t.BossEvery = Whole(v, w, 0, 1000); break;
+                case "dress":
+                    var dn = WeaponFile.Text(v, w);
+                    t.Dress = Enum.TryParse<ZombieDress>(dn, true, out var dr) && Enum.IsDefined(dr) && dn.Length > 0 && !char.IsAsciiDigit(dn[0]) ? dr
+                        : throw new WeaponFileException($"{w}: none, moss, bark, reeds, fungus or vines");
+                    break;
                 default:
                     throw new WeaponFileException($"{where}: unknown type key \"{p.Name}\" (label, enabled, healthMult, healthFixed, gait, speedMult, damageMult, reachMult, windupMult, swingMult, "
                                                   + "scale, width, height, skin, shirt, pants, voicePitch, voiceGain, pointsMult, limbHealthMult, severs, firstRound, weight, maxAlive, pack, tearMult, "
-                                                  + "knockback, stunImmune, armour, grabSeconds, grabDamage, pounceRange, pounceSpeed, pounceCooldown, climbHeight, climbSpeed, burstRadius, burstDamage, bossEvery; "
+                                                  + "knockback, stunImmune, armour, grabSeconds, grabDamage, pounceRange, pounceSpeed, pounceCooldown, climbHeight, climbSpeed, burstRadius, burstDamage, bossEvery, dress; "
                                                   + "no type has a ranged attack)");
             }
         }
