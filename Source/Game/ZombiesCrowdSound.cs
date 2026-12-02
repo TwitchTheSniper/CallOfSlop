@@ -16,7 +16,7 @@ public sealed partial class Game
     /// <summary>Client and host, each frame (from <see cref="UpdateZombiesFrame"/>).</summary>
     private void CrowdRoarFrame(float dt)
     {
-        var on = Mode == GameMode.Zombies && ZRules.Crowd.Roar && CrowdSurfaceBind();
+        var on = (Mode == GameMode.Zombies || SandboxOn) && ZRules.Crowd.Roar && CrowdSurfaceBind(); // (the Sandbox's crowds too: a nest's horde is heard before it is seen, WILDS.md "Signs and loot")
         if (!on)
         {
             if (_roarWas)
@@ -27,7 +27,8 @@ public sealed partial class Game
         _roarWas = true;
         Roar.Full = ZRules.Crowd.RoarFull;
         var ear = Local is { } me ? me.Eye : Audio.ListenerPosition;
-        Roar.Frame(Audio, CrowdGround, ear, dt);
+        var frame = IsServer && CrowdOn && Crowd.Ready ? Crowd.Frame : CrowdSeen.Frame; // (a round world's window: its cells are in its tangent frame)
+        Roar.Frame(Audio, CrowdGround, frame.ToLocal(ear), dt, frame);
     }
 
     /// <summary>Self-test: one frame of the roar director with the ear at <paramref name="ear"/>.</summary>

@@ -170,6 +170,7 @@ public sealed partial class Ui
             CmdBackdrop(dl, fade, now);
             CmdGrid(dl, s, fade);
             CmdBodies(dl, session, s, fade, now);
+            CmdNests(dl, session, fade); // (the wild nests seen on this world: UiCommandNests.cs)
             CmdLinks(dl, session, s, fade, now); // (the logistics layer, when on: UiCommandLinks.cs)
             CmdHaulers(dl, session, s, fade); // (with it, the station haulers out on a leg as records: UiCommandHaulers.cs)
             CmdFactions(dl, session, s, fade, now); // (the factions layer, when on: UiCommandFactions.cs)
