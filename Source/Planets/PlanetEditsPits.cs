@@ -128,28 +128,6 @@ public sealed partial class PlanetEdits
         return Math.Max(set, 1);
     }
 
-    /// <summary>Every column of block <paramref name="key"/>'s dug cells: its middle's unit direction and its top's distance from the centre (the city's damage mask).</summary>
-    public void DugColumns(int key, List<(Vector3 Dir, float TopRadius)> into)
-    {
-        if (_slot == null || key < 0 || key >= 6 * BlocksPerSide * BlocksPerSide)
-            return;
-        BlockOf(key, out var face, out var i0, out var j0);
-        for (var j = j0; j < Math.Min(j0 + DigBlocks.Cells, _n); j++)
-        for (var i = i0; i < Math.Min(i0 + DigBlocks.Cells, _n); i++)
-        {
-            var slot = SlotAt(face, i, j);
-            if (slot == 0)
-                continue;
-            for (var b = 0; b < Sub; b++)
-            for (var a = 0; a < Sub; a++)
-            {
-                var c = slot - 1 + b * Sub + a;
-                ColDir(face, i * Sub + a, j * Sub + b, out var x, out var y, out var z);
-                into.Add((new Vector3((float)x, (float)y, (float)z), (float)_r + _spans[c][_count[c] * 2 - 1]));
-            }
-        }
-    }
-
     // ---- Bench cuts -------------------------------------------------------------------------------------------------
 
     /// <summary>

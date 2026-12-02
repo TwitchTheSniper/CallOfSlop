@@ -182,7 +182,7 @@ public sealed partial class Ui
         sb.Append(c, $"allocated per frame: {s.AllocBytes:0} B main thread, {s.AllocAllBytes:0} B all threads; GC: gen0 {s.Gc0}, gen1 {s.Gc1}, gen2 {s.Gc2} ({s.GcFrames} frames with one), paused {s.GcPauseMs:0.0} ms in all ({(s.Gc0 > 0 ? s.GcPauseMs / s.Gc0 : 0):0.0} ms each)\n");
         sb.Append(c, $"draw calls {s.Draws:0}, triangles {s.Triangles:0}, instances {s.Instances:0} per frame\n");
         if (PlanetRenderer.LastDrawn is { Instances: > 0 } pg) // (the last frame's, when the recording stopped)
-            sb.Append(c, $"planet ground (last frame): {pg.Instances} quarters, {pg.Masked} of them masked (dug or city), {pg.Triangles} triangles, {pg.Pages} pages held; dynamic lights sent {LightGrid.LastSent}, lamps lit {ConstructLamps.LastLit}\n");
+            sb.Append(c, $"planet ground (last frame): {pg.Instances} quarters, {pg.Masked} of them masked (dug), {pg.Triangles} triangles, {pg.Pages} pages held; dynamic lights sent {LightGrid.LastSent}, lamps lit {ConstructLamps.LastLit}\n");
         if (s.OtherCores >= 0.05)
             sb.Append(c, $"NOT ALONE: {s.Others} used {s.OtherCores:0.0} cores while recording\n");
 
